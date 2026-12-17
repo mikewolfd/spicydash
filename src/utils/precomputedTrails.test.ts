@@ -183,7 +183,7 @@ test('buildFederationRecursiveCteSql emits valid DuckDB WITH RECURSIVE SQL with 
 
 test('buildAllPrecomputedTrails produces 12 clean citizen-safe trails without em dashes, schema leakage, or fictional targetRecordIds', () => {
   const mockGraph = createMockFederationGraph();
-  const trails = buildAllPrecomputedTrails(mockGraph, undefined, '2026-06-01T00:00:00.000Z');
+  const trails = buildAllPrecomputedTrails(mockGraph, '2026-06-01T00:00:00.000Z');
   assert.equal(trails.length, 12);
   assert.equal(NAMED_CIVIC_TRAIL_SPECS.length, 12);
 
@@ -195,8 +195,9 @@ test('buildAllPrecomputedTrails produces 12 clean citizen-safe trails without em
     assert.ok(trail.duckdbRecursiveCteSql.includes('WITH RECURSIVE'));
     assert.ok(trail.duckdbTraverseSql.includes('SELECT'));
     assert.ok(trail.plainSteps.length >= 2);
-    assert.ok(trail.headlineMetrics.length >= 2);
-    assert.ok(trail.topMatches.length >= 1);
+    assert.equal(trail.headlineMetrics.length, trail.hops.length ? 3 : 0);
+    assert.equal(trail.hopCount, trail.hops.length);
+    assert.deepEqual(trail.topMatches, []);
 
     assert.ok(
       !trail.duckdbTraverseSql.includes('seed-v42-39c25a2dd540'),
@@ -208,7 +209,6 @@ test('buildAllPrecomputedTrails produces 12 clean citizen-safe trails without em
       trail.question,
       ...trail.plainSteps,
       ...trail.headlineMetrics.flatMap((m) => [m.label, m.value]),
-      ...trail.topMatches.flatMap((m) => [m.label, m.detail]),
     ];
     for (const text of userFacingTexts) {
       assert.ok(!text.includes('\u2014'), `Found em dash in trail "${trail.id}": ${text}`);
@@ -221,17 +221,6 @@ test('buildAllPrecomputedTrails produces 12 clean citizen-safe trails without em
       );
     }
 
-    for (const match of trail.topMatches) {
-      assert.equal(
-        match.targetRecordId,
-        undefined,
-        `Unexpected fictional targetRecordId "${match.targetRecordId}" in trail "${trail.id}"`
-      );
-      assert.ok(
-        match.targetArchetype && match.targetKey,
-        `Expected live archetype target on "${match.label}" in trail "${trail.id}"`
-      );
-    }
   }
 
   const orgRecipes = buildSpicyEntitiesSqlRecipes('org', mockGraph);
@@ -259,7 +248,6 @@ test('resolvePrecomputedTrail upgrades trail to live route with read_parquet SQL
   const resolved = resolvePrecomputedTrail(
     flagshipSpec,
     mockGraph,
-    { agencyCount: 412, federationCatalogCount: 5 },
     '2026-06-01T12:00:00.000Z'
   );
 
@@ -279,31 +267,37 @@ test('resolvePrecomputedTrail upgrades trail to live route with read_parquet SQL
     /read_parquet\('https:\/\/data\.spicygov\.ai\/spicyentities\/live-rel\/organization_crosswalk\.parquet'\)/
   );
   assert.match(resolved.duckdbRecursiveCteSql, /record-graph\.json/);
-  assert.ok(
-    resolved.headlineMetrics.some((m) => m.label === 'Verified Agencies' && m.value === '412')
-  );
+  assert.deepEqual(resolved.headlineMetrics, [
+    { label: 'Datasets', value: '4' },
+    { label: 'Joins', value: '3' },
+    { label: 'Cross-catalog joins', value: '3' },
+  ]);
+  assert.deepEqual(resolved.topMatches, []);
 });
 
-test('getTrailsForContext matches by insightId, archetype, recordTemplate, and falls back to flagship', () => {
+test('Dashboards only offer matching live paths, while records can use template recipes', () => {
   const trails = buildAllPrecomputedTrails(null);
 
-  const byInsight = getTrailsForContext(trails, { insightId: 'insight-rulemaking', limit: 2 });
-  assert.ok(byInsight.length >= 1);
-  assert.ok(byInsight.every((t) => t.insightIds.includes('insight-rulemaking')));
+  const ctx = { insightId: 'insight-rulemaking', tables: [{ tableName: 'oira_reviews', plainRole: '', filterHint: '' }] };
+  assert.deepEqual(getTrailsForContext(trails, ctx), []);
+  const live = { ...trails[0], insightIds: [ctx.insightId], source: 'live' as const,
+    hops: [{ fromKey: 'spicygov.oira-reviews', toKey: 'refspec.agency-registry-organizations' }] as typeof trails[0]['hops'] };
+  assert.deepEqual(getTrailsForContext([live], ctx), [live]);
+  assert.deepEqual(getTrailsForContext([live], { ...ctx, tables: [] }), []);
 
-  const byArchetype = getTrailsForContext(trails, { archetype: 'lobbyist-witness', limit: 2 });
-  assert.ok(byArchetype.length >= 1);
-  assert.ok(byArchetype.some((t) => t.id === 'trail-lobbyists-to-witnesses'));
-
-  const byTemplate = getTrailsForContext(trails, { recordTemplate: 'bill', limit: 2 });
-  assert.ok(byTemplate.length >= 1);
+  const agency = { archetype: 'federal-agency' as const };
+  assert.deepEqual(getTrailsForContext(trails, agency), []);
+  assert.deepEqual(getTrailsForContext([live], agency), [live]);
+  assert.deepEqual(getTrailsForContext([live], { recordTemplate: 'agency' }), [live]);
+  assert.deepEqual(getTrailsForContext([live], { recordTemplate: 'bill' }), []);
+  const bundled = { ...live, source: 'bundle' as const };
+  assert.deepEqual(getTrailsForContext([bundled], ctx), [bundled]);
 
   const fallback = getTrailsForContext(trails, { insightId: 'nonexistent-insight' });
-  assert.equal(fallback.length, 1);
-  assert.equal(fallback[0].id, 'trail-agency-to-hearing-witnesses');
+  assert.deepEqual(fallback, []);
 });
 
-test('attachTrailsAndEnrichInsight injects inline cross-branch column and is idempotent', () => {
+test('Unverified paths leave dashboard measures and table columns unchanged', () => {
   const trails = buildAllPrecomputedTrails(null);
   const sampleInsight: InsightDashboard = {
     id: 'insight-rulemaking',
@@ -371,12 +365,9 @@ test('attachTrailsAndEnrichInsight injects inline cross-branch column and is ide
     searchKeywords: ['rulemaking'],
   };
 
-  const agencyAliasCountByCode = new Map<string, number>([['EPA', 7]]);
-  const enriched = attachTrailsAndEnrichInsight(sampleInsight, trails, {
-    agencyAliasCountByCode,
-  });
+  const enriched = attachTrailsAndEnrichInsight(sampleInsight, trails);
 
-  assert.ok(enriched.precomputedTrails && enriched.precomputedTrails.length >= 1);
+  assert.equal(enriched.precomputedTrails, undefined);
   const primaryTable = enriched.tables[0];
   assert.equal(primaryTable.columns.length, 3);
   assert.equal(
@@ -384,8 +375,6 @@ test('attachTrailsAndEnrichInsight injects inline cross-branch column and is ide
     false
   );
 
-  const enrichedAgain = attachTrailsAndEnrichInsight(enriched, trails, {
-    agencyAliasCountByCode,
-  });
+  const enrichedAgain = attachTrailsAndEnrichInsight(enriched, trails);
   assert.equal(enrichedAgain.tables[0].columns.length, 3);
 });

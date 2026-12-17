@@ -61,7 +61,7 @@ export function ConnectedTrailsStrip({
           </span>
           <span aria-hidden="true">·</span>
           <span>
-            Precomputed across {activeTrail.catalogCount} public{' '}
+            Query across {activeTrail.catalogCount} public{' '}
             {activeTrail.catalogCount === 1 ? 'archive' : 'archives'}
           </span>
         </div>
@@ -141,7 +141,7 @@ export function ConnectedTrailsStrip({
       {/* Precomputed Metrics + Top Clickable Matched Entities */}
       <div className="mt-4 grid grid-cols-1 lg:grid-cols-12 gap-4 border-t border-[#edf1eb] pt-3.5">
         {/* Headline Metrics (Tabular Numerals) */}
-        <div className="lg:col-span-4 flex flex-wrap lg:flex-nowrap items-baseline gap-x-5 gap-y-2">
+        <div className={`flex flex-wrap items-baseline gap-x-5 gap-y-2 ${activeTrail.topMatches.length ? "lg:col-span-4" : "lg:col-span-full"}`}>
           {activeTrail.headlineMetrics.slice(0, 3).map((metric) => (
             <div key={metric.label} className="min-w-0">
               <div className="font-mono text-base font-semibold text-[#1a211d] tabular-nums">
@@ -154,53 +154,54 @@ export function ConnectedTrailsStrip({
           ))}
         </div>
 
-        {/* Clickable Matched Records */}
-        <div className="lg:col-span-8 lg:border-l lg:border-[#edf1eb] lg:pl-4 space-y-1.5">
-          <div className="text-xs font-semibold text-muted">
-            Key connected records
+        {activeTrail.topMatches.length > 0 && (
+          <div className="lg:col-span-8 lg:border-l lg:border-[#edf1eb] lg:pl-4 space-y-1.5">
+            <div className="text-xs font-semibold text-muted">
+              Key connected records
+            </div>
+            <ul className="space-y-1.5">
+              {activeTrail.topMatches.slice(0, 3).map((match, idx) => (
+                <li
+                  key={`${activeTrail.id}-match-${idx}`}
+                  className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 text-xs"
+                >
+                  <span className="font-semibold text-[#1a211d]">
+                    {match.targetRecordId && onOpenRecordId ? (
+                      <button
+                        type="button"
+                        onClick={() => onOpenRecordId(match.targetRecordId!)}
+                        className="text-left text-[#245c3a] underline decoration-input-border underline-offset-2 hover:decoration-[#245c3a] cursor-pointer"
+                      >
+                        {match.label}
+                      </button>
+                    ) : match.targetArchetype &&
+                      match.targetKey &&
+                      onOpenArchetype ? (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onOpenArchetype(match.targetArchetype!, match.targetKey!)
+                        }
+                        className="text-left text-[#245c3a] underline decoration-input-border underline-offset-2 hover:decoration-[#245c3a] cursor-pointer"
+                      >
+                        {match.label}
+                      </button>
+                    ) : (
+                      <CivicLink
+                        text={match.label}
+                        colKey={match.colKey}
+                        accent
+                      />
+                    )}
+                  </span>
+                  <span className="text-[#4f6055] text-xs">
+                    {match.detail}
+                  </span>
+                </li>
+              ))}
+            </ul>
           </div>
-          <ul className="space-y-1.5">
-            {activeTrail.topMatches.slice(0, 3).map((match, idx) => (
-              <li
-                key={`${activeTrail.id}-match-${idx}`}
-                className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 text-xs"
-              >
-                <span className="font-semibold text-[#1a211d]">
-                  {match.targetRecordId && onOpenRecordId ? (
-                    <button
-                      type="button"
-                      onClick={() => onOpenRecordId(match.targetRecordId!)}
-                      className="text-left text-[#245c3a] underline decoration-input-border underline-offset-2 hover:decoration-[#245c3a] cursor-pointer"
-                    >
-                      {match.label}
-                    </button>
-                  ) : match.targetArchetype &&
-                    match.targetKey &&
-                    onOpenArchetype ? (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        onOpenArchetype(match.targetArchetype!, match.targetKey!)
-                      }
-                      className="text-left text-[#245c3a] underline decoration-input-border underline-offset-2 hover:decoration-[#245c3a] cursor-pointer"
-                    >
-                      {match.label}
-                    </button>
-                  ) : (
-                    <CivicLink
-                      text={match.label}
-                      colKey={match.colKey}
-                      accent
-                    />
-                  )}
-                </span>
-                <span className="text-[#4f6055] text-xs">
-                  {match.detail}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </div>
+        )}
       </div>
     </section>
   );

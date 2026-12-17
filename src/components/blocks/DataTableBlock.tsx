@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react';
 import { ArrowRight, ArrowUpDown, Download, ExternalLink } from 'lucide-react';
-import { DataTableSection, InlineCellVisual } from '../../types/civic';
+import type { DataTableColumn, DataTableRow, DataTableSection, InlineCellVisual } from '../../types/civic';
 import { computeDivergingBarMetrics } from '../../utils/chartMath';
 import { composeOfficialSourceLink } from '../../utils/officialUrlComposer';
 import { ActionDestination, SourceLink } from '../ActionDestination';
 import { CivicLink } from '../CivicLink';
+import { RecordList } from './RecordList';
 import { TableVisualizer } from './TableVisualizers';
 
 import { exportVisibleRows } from '../../utils/ddkBridge';
@@ -140,6 +141,68 @@ function renderInlineCellVisual(vis: InlineCellVisual, alignRight: boolean) {
   return null;
 }
 
+function CellContent({ row, col, colIdx }: { row: DataTableRow; col: DataTableColumn; colIdx: number }) {
+  const val = row.cells[col.key] ?? '';
+  const inlineVis = row.inlineVisuals?.[col.key];
+  const cellDest = row.cellDestinations?.[col.key];
+  const cellHref = row.cellHrefs?.[col.key];
+  const cellSubtext = row.cellSubtext?.[col.key];
+  const congressContext = row.cells.congress
+    ? `${col.officialIdType ?? col.label} ${row.cells.congress}`
+    : col.officialIdType ?? col.label;
+  // Never infer external links merely because col.mono is true!
+  // Only compose official URLs when column declares officialIdType or an explicit federal ID column key.
+  const isExplicitOfficialCol =
+    Boolean(col.officialIdType) ||
+    /^(?:rin|docket|usc|stat|cfr|plaw|table3|gaoReport|bill|cik|ein|bioguide|uei|npi|govinfo)$/i.test(
+      col.key
+    );
+  const official =
+    !cellDest && !cellHref && isExplicitOfficialCol
+      ? composeOfficialSourceLink(val, congressContext)
+      : null;
+  return (
+    <>
+      <div
+        className={`inline-flex items-center gap-1.5 ${
+          colIdx === 0
+            ? 'font-medium text-[#1a211d]'
+            : 'text-[#3a4a40]'
+        }`}
+      >
+        {cellDest ? (
+          <ActionDestination
+            destination={cellDest}
+            text={val}
+            accent={col.mono}
+          />
+        ) : cellHref?.url ? (
+          <SourceLink link={cellHref} text={val} />
+        ) : official ? (
+          <SourceLink link={official} text={val} />
+        ) : (
+          <CivicLink
+            text={val}
+            colKey={col.key}
+            colLabel={col.label}
+            targetRecordId={
+              colIdx === 0 ? row.targetRecordId : undefined
+            }
+            accent={col.mono}
+          />
+        )}
+      </div>
+      {cellSubtext && (
+        <div className="mt-0.5 font-sans text-xs font-normal leading-snug text-[#596a5f] whitespace-normal">
+          {cellSubtext}
+        </div>
+      )}
+      {inlineVis &&
+        renderInlineCellVisual(inlineVis, col.align === 'right')}
+    </>
+  );
+}
+
 export function DataTableBlock({
   section,
   onOpenRecordId,
@@ -195,6 +258,8 @@ export function DataTableBlock({
   const hasRowDestinations = section.rows.some(
     (r) => r.rowDestination && r.rowDestination.kind !== 'none'
   );
+  const useRecords = !hasRowDestinations && section.columns.some(col => col.fullWidth);
+  const emptyText = section.rows.length ? 'No rows match this filter. Clear it to see all rows in this table.' : 'No rows available for this release.';
   const totalCols = section.columns.length + (hasRowDestinations ? 1 : 0);
   const isDense = totalCols >= 5;
   const cellPad = isDense ? 'px-1.5' : 'px-2.5';
@@ -253,6 +318,28 @@ export function DataTableBlock({
             </div>
           )}
 
+          {!showVisual && useRecords && (
+            <select
+              aria-label={`Sort ${section.title}`}
+              value={sortCol ? `${sortCol}:${sortDir}` : ''}
+              onChange={e => {
+                const [column, direction] = e.target.value.split(':');
+                setSortCol(column || null);
+                setSortDir(direction === 'asc' ? 'asc' : 'desc');
+              }}
+              className="max-w-full rounded-md border border-input-border bg-white px-2 py-1 text-xs"
+            >
+              <option value="">Default order</option>
+              {section.columns.filter(c => c.sortable !== false).flatMap(c =>
+                ['asc', 'desc'].map(dir => (
+                  <option key={c.key + dir} value={`${c.key}:${dir}`}>
+                    {c.label} · {dir === 'asc' ? 'ascending' : 'descending'}
+                  </option>
+                ))
+              )}
+            </select>
+          )}
+
           {!showVisual && section.rows.length > 4 && (
             <input
               type="text"
@@ -308,6 +395,17 @@ export function DataTableBlock({
           visual={section.visual}
           onOpenRecordId={onOpenRecordId}
         />
+      ) : useRecords ? (
+        <div className="mt-4">
+          <RecordList<DataTableRow>
+            rows={visibleRows}
+            emptyText={emptyText}
+            fields={section.columns.map((col, colIdx) => ({
+              label: col.label, mono: col.mono, fullWidth: col.fullWidth,
+              render: row => <CellContent row={row} col={col} colIdx={colIdx} />,
+            }))}
+          />
+        </div>
       ) : (
         <div className="mt-4 overflow-x-auto">
           <table
@@ -351,32 +449,13 @@ export function DataTableBlock({
             <tbody className="divide-y divide-[#edf1eb]">
               {!visibleRows.length && (
                 <tr><td colSpan={totalCols} className="py-6 text-center text-sm text-muted">
-                  {section.rows.length ? 'No rows match this filter. Clear it to see all rows in this table.' : 'No rows available for this release.'}
+                  {emptyText}
                 </td></tr>
               )}
               {visibleRows.map((row, rowIdx) => (
                 <tr key={`${row.id}-${rowIdx}`} className="hover:bg-[#fcfcf7]">
                   {section.columns.map((col, colIdx) => {
-                    const val = row.cells[col.key] ?? '';
-                    const inlineVis = row.inlineVisuals?.[col.key];
-                    const cellDest = row.cellDestinations?.[col.key];
-                    const cellHref = row.cellHrefs?.[col.key];
-                    const cellSubtext = row.cellSubtext?.[col.key];
-                    const keepNoWrap = col.mono && val.length <= 13;
-                    const congressContext = row.cells.congress
-                      ? `${col.officialIdType ?? col.label} ${row.cells.congress}`
-                      : col.officialIdType ?? col.label;
-                    // Never infer external links merely because col.mono is true!
-                    // Only compose official URLs when column declares officialIdType or an explicit federal ID column key.
-                    const isExplicitOfficialCol =
-                      Boolean(col.officialIdType) ||
-                      /^(?:rin|docket|usc|stat|cfr|plaw|table3|gaoReport|bill|cik|ein|bioguide|uei|npi|govinfo)$/i.test(
-                        col.key
-                      );
-                    const official =
-                      !cellDest && !cellHref && isExplicitOfficialCol
-                        ? composeOfficialSourceLink(val, congressContext)
-                        : null;
+                    const keepNoWrap = col.mono && (row.cells[col.key]?.length ?? 0) <= 13;
                     return (
                       <td
                         key={col.key}
@@ -390,42 +469,7 @@ export function DataTableBlock({
                             : ''
                         }`}
                       >
-                        <div
-                          className={`inline-flex items-center gap-1.5 ${
-                            colIdx === 0
-                              ? 'font-medium text-[#1a211d]'
-                              : 'text-[#3a4a40]'
-                          }`}
-                        >
-                          {cellDest ? (
-                            <ActionDestination
-                              destination={cellDest}
-                              text={val}
-                              accent={col.mono}
-                            />
-                          ) : cellHref?.url ? (
-                            <SourceLink link={cellHref} text={val} />
-                          ) : official ? (
-                            <SourceLink link={official} text={val} />
-                          ) : (
-                            <CivicLink
-                              text={val}
-                              colKey={col.key}
-                              colLabel={col.label}
-                              targetRecordId={
-                                colIdx === 0 ? row.targetRecordId : undefined
-                              }
-                              accent={col.mono}
-                            />
-                          )}
-                        </div>
-                        {cellSubtext && (
-                          <div className="mt-0.5 font-sans text-xs font-normal leading-snug text-[#596a5f] whitespace-normal">
-                            {cellSubtext}
-                          </div>
-                        )}
-                        {inlineVis &&
-                          renderInlineCellVisual(inlineVis, col.align === 'right')}
+                        <CellContent row={row} col={col} colIdx={colIdx} />
                       </td>
                     );
                   })}

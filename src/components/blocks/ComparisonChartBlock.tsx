@@ -375,7 +375,7 @@ function BarLineComboChart({
           </>
         ) : (
           <div className="text-muted">
-            Hover or focus any fiscal year column to inspect spending composition, tax receipts, and year-over-year deficit trajectory.
+            Hover over a year or focus it with the keyboard to see spending by category, revenue and the deficit.
           </div>
         )}
       </div>

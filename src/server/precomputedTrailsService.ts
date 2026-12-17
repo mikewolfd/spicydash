@@ -13,17 +13,12 @@ import {
   buildAllPrecomputedTrails,
   getTrailsForContext,
 } from '../utils/precomputedTrails.ts';
-import type {
-  InlineTableEnrichmentContext,
-  LiveTrailStatsSnapshot,
-} from '../utils/precomputedTrails.ts';
 import { getMultiCatalogData } from './multiCatalogGraphService.ts';
 
 interface CachedBundle {
   releaseId: string;
   computedAtMs: number;
   bundle: PrecomputedTrailsBundle;
-  enrichmentCtx: InlineTableEnrichmentContext;
 }
 
 const STATIC_BUNDLE_PATH = path.resolve(
@@ -46,14 +41,9 @@ function tryReadStaticBundle(
     if (!parsed || !Array.isArray(parsed.trails) || parsed.trails.length === 0) {
       return null;
     }
-    if (
-      expectedReleaseId &&
-      parsed.releaseId &&
-      parsed.releaseId !== expectedReleaseId &&
-      parsed.releaseShortId !== expectedReleaseId.slice(0, 12)
-    ) {
-      return null;
-    }
+    // Bundles with hand-entered examples or guessed routes predate source-based metrics.
+    if (!expectedReleaseId || parsed.releaseId !== expectedReleaseId ||
+        parsed.trails.some(t => !t.hops.length || t.topMatches.length > 0)) return null;
     return {
       ...parsed,
       source: 'bundle',
@@ -70,50 +60,6 @@ async function computeReleaseBundle(forceRefresh = false): Promise<CachedBundle>
   const releaseId = fed?.releaseId ?? data.entitiesRelease ?? 'baseline';
   const releaseShortId = fed?.releaseShortId ?? releaseId.slice(0, 12);
 
-  // Build lookup context for inline table enrichment
-  const agencyAliasCountByCode = new Map<string, number>();
-  const agencyNameByCode = new Map<string, string>();
-  const aliasCountsByResource = new Map<string, number>();
-  for (const al of data.agencyAliases) {
-    aliasCountsByResource.set(
-      al.fr_resource,
-      (aliasCountsByResource.get(al.fr_resource) ?? 0) + 1
-    );
-  }
-  for (const ag of data.agencies) {
-    const aliasCount = Math.max(1, aliasCountsByResource.get(ag.resource_iri) ?? 0);
-    if (ag.short_name) {
-      agencyAliasCountByCode.set(ag.short_name.toUpperCase(), aliasCount);
-      agencyNameByCode.set(ag.short_name.toUpperCase(), ag.name);
-    }
-    for (const code of ag.regulations_gov_codes ?? []) {
-      agencyAliasCountByCode.set(code.toUpperCase(), aliasCount);
-      agencyNameByCode.set(code.toUpperCase(), ag.name);
-    }
-  }
-
-  const conflictCountByOrgLower = new Map<string, number>();
-  const conflictDisplayByOrgLower = new Map<string, string>();
-  for (const e of data.edges) {
-    if (!e.conflict) continue;
-    const label = e.objectKind.toLowerCase().includes('org')
-      ? e.objectLabel
-      : e.subjectLabel;
-    if (!label) continue;
-    const key = label.toLowerCase();
-    conflictCountByOrgLower.set(key, (conflictCountByOrgLower.get(key) ?? 0) + 1);
-    if (!conflictDisplayByOrgLower.has(key)) {
-      conflictDisplayByOrgLower.set(key, label);
-    }
-  }
-
-  const enrichmentCtx: InlineTableEnrichmentContext = {
-    agencyAliasCountByCode,
-    agencyNameByCode,
-    conflictCountByOrgLower,
-    committeeCount: data.congressionalCommittees.filter((c) => c.is_current).length,
-  };
-
   // Prefer pre-built static DuckDB release bundle when it matches the active release
   const staticBundle = !forceRefresh ? tryReadStaticBundle(releaseId) : null;
   if (staticBundle) {
@@ -121,49 +67,11 @@ async function computeReleaseBundle(forceRefresh = false): Promise<CachedBundle>
       releaseId,
       computedAtMs: Date.now(),
       bundle: staticBundle,
-      enrichmentCtx,
     };
   }
 
-  const topConflictOrgs = Array.from(conflictCountByOrgLower.entries())
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, 4)
-    .map(([key, count]) => ({
-      name: conflictDisplayByOrgLower.get(key) ?? key,
-      count,
-    }));
-
-  const topCommittees = data.congressionalCommittees
-    .filter((c) => c.is_current && c.name)
-    .slice(0, 4)
-    .map((c) => ({
-      name: c.name,
-      chamber: c.chamber
-        ? c.chamber.charAt(0).toUpperCase() + c.chamber.slice(1)
-        : 'Congressional',
-      code: c.system_code,
-    }));
-
-  const liveStats: LiveTrailStatsSnapshot = {
-    agencyCount: data.agencies.length,
-    committeeCount: data.congressionalCommittees.filter((c) => c.is_current).length,
-    recordingCount: data.congressionalRecordingCount,
-    channelCount: data.congressionalChannels.length,
-    edgeCount: data.edges.length,
-    conflictEdgeCount: data.edges.filter((e) => e.conflict).length,
-    witnessDecisionCount: data.witnessDecisions.length,
-    popularActCount: data.popularActs.length,
-    identifierGrammarCount: data.identifierDefinitions.length,
-    federationCatalogCount: fed?.catalogs.length,
-    federationNodeCount: fed?.nodeCount,
-    federationEdgeCount: fed?.edgeCount,
-    federationBridgeCount: fed?.crossCatalogBridgeCount,
-    topCommittees,
-    topConflictOrgs,
-  };
-
   const computedAt = new Date().toISOString();
-  const trails = buildAllPrecomputedTrails(fed, liveStats, computedAt);
+  const trails = buildAllPrecomputedTrails(fed, computedAt).filter(t => t.source === 'live');
   const bundle: PrecomputedTrailsBundle = {
     releaseId,
     releaseShortId,
@@ -178,7 +86,6 @@ async function computeReleaseBundle(forceRefresh = false): Promise<CachedBundle>
     releaseId,
     computedAtMs: Date.now(),
     bundle,
-    enrichmentCtx,
   };
 }
 
@@ -248,11 +155,7 @@ export async function enrichInsightWithPrecomputedTrails(
   if (state.bundle.source === 'baseline') {
     return insight;
   }
-  return attachTrailsAndEnrichInsight(
-    insight,
-    state.bundle.trails,
-    state.enrichmentCtx
-  );
+  return attachTrailsAndEnrichInsight(insight, state.bundle.trails);
 }
 
 export async function enrichInsightsWithPrecomputedTrails(
@@ -263,7 +166,7 @@ export async function enrichInsightsWithPrecomputedTrails(
     return insights;
   }
   return insights.map((ins) =>
-    attachTrailsAndEnrichInsight(ins, state.bundle.trails, state.enrichmentCtx)
+    attachTrailsAndEnrichInsight(ins, state.bundle.trails)
   );
 }
 

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { describeCoverage } from './extendedLiveInsights.ts';
+import { describeCoverage, formatVersionDates } from './extendedLiveInsights.ts';
 import { committeeReports } from './committeeReports.ts';
 import { summarizeFecMatters } from './fecMatters.ts';
 
@@ -39,4 +39,11 @@ test('FEC collections can repeat a matter. A determination of zero is distinct f
   assert.deepEqual(summary.determinations.map(f => f.amount), [50, 0]);
   assert.equal(summary.missingOrConflicting, 2);
   assert.equal(summary.total, 50);
+});
+
+test('Partial dates identify the dated printing in a version comparison', () => {
+  assert.equal(formatVersionDates('2020-11-16', ''), 'First version only · 2020-11-16');
+  assert.equal(formatVersionDates('', '2021-05-01'), 'Second version only · 2021-05-01');
+  assert.equal(formatVersionDates('', ''), 'Undated');
+  assert.equal(formatVersionDates('2020-11-16', '2021-05-01'), '2020-11-16 to 2021-05-01');
 });

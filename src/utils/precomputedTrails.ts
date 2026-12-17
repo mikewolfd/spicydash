@@ -6,7 +6,6 @@ import type {
   InsightDashboard,
   PrecomputedTrail,
   PrecomputedTrailEntityRecipe,
-  PrecomputedTrailMatch,
   PrecomputedTrailMetric,
 } from '../types/civic.ts';
 import {
@@ -26,29 +25,6 @@ export interface NamedCivicTrailSpec {
   archetypes: EntityArchetypeId[];
   templates?: EntityTemplate[];
   recipeKinds?: ('org' | 'person' | 'witness')[];
-  baselineHops: number;
-  baselineCatalogs: string[];
-  baselineMetrics: PrecomputedTrailMetric[];
-  baselineMatches: PrecomputedTrailMatch[];
-}
-
-export interface LiveTrailStatsSnapshot {
-  agencyCount?: number;
-  committeeCount?: number;
-  recordingCount?: number;
-  channelCount?: number;
-  edgeCount?: number;
-  conflictEdgeCount?: number;
-  witnessDecisionCount?: number;
-  popularActCount?: number;
-  identifierGrammarCount?: number;
-  federationCatalogCount?: number;
-  federationNodeCount?: number;
-  federationEdgeCount?: number;
-  federationBridgeCount?: number;
-  topAgencies?: { code: string; name: string; subAgencyCount: number }[];
-  topCommittees?: { name: string; chamber: string; code: string }[];
-  topConflictOrgs?: { name: string; count: number }[];
 }
 
 const DATASET_DISPLAY_LABELS: Record<string, string> = {
@@ -286,17 +262,13 @@ LIMIT 50;`
   ];
 }
 
-/**
- * Curated registry of 12 precomputed cross-branch civic trails mapped across
- * all 7 insight pillars and core entity archetypes.
- * Every topMatch targets a real live federal entity archetype (zero fictional records).
- */
+// Recipes describe potential joins. The selected federation determines which ones exist.
 export const NAMED_CIVIC_TRAIL_SPECS: NamedCivicTrailSpec[] = [
   {
     id: 'trail-agency-to-hearing-witnesses',
-    title: 'Agency Rules to Congressional Witness Organizations',
+    title: 'Agency identifiers and congressional witness organizations',
     question:
-      'Traces federal rulemaking agencies through the official agency registry into congressional hearing witness rosters.',
+      'Which organizations in the federal agency registry can be matched to a witness organization by identifier?',
     plainSteps: [
       'Unified Organization Crosswalk',
       'Agency Rulemaking Activity',
@@ -315,42 +287,12 @@ export const NAMED_CIVIC_TRAIL_SPECS: NamedCivicTrailSpec[] = [
     archetypes: ['federal-agency', 'federal-rule', 'congressional-committee'],
     templates: ['agency', 'rule'],
     recipeKinds: ['org'],
-    baselineHops: 6,
-    baselineCatalogs: ['spicyentities', 'spicyregs', 'spicygov', 'refspec', 'congressional-tech'],
-    baselineMetrics: [
-      { label: 'Connected Archives', value: '5' },
-      { label: 'Active Committees', value: '240' },
-      { label: 'Verified Agencies', value: '472' },
-    ],
-    baselineMatches: [
-      {
-        label: 'Environmental Protection Agency',
-        detail: 'EPA · Linked across rules, agency anchors & hearing witnesses',
-        colKey: 'agency',
-        targetArchetype: 'federal-agency',
-        targetKey: 'Environmental Protection Agency',
-      },
-      {
-        label: 'Department of Health and Human Services',
-        detail: 'HHS · Connected to Medicare spending & committee testimony',
-        colKey: 'agency',
-        targetArchetype: 'federal-agency',
-        targetKey: 'Department of Health and Human Services',
-      },
-      {
-        label: 'Federal Communications Commission',
-        detail: 'FCC · Bridged across rulemaking dockets & oversight hearings',
-        colKey: 'agency',
-        targetArchetype: 'federal-agency',
-        targetKey: 'Federal Communications Commission',
-      },
-    ],
   },
   {
     id: 'trail-agency-lineage-oversight',
-    title: 'Federal Agency Lineage to Congressional Oversight',
+    title: 'Federal agency records in the witness directory',
     question:
-      'Connects historical agency names and successor reorganizations directly to congressional committee testimony records.',
+      'Use agency identifiers to look up organizations in the congressional witness directory. This query does not follow transfers between agencies.',
     plainSteps: [
       'Federal Agency Registry',
       'Agency Anchors & Successors',
@@ -368,36 +310,6 @@ export const NAMED_CIVIC_TRAIL_SPECS: NamedCivicTrailSpec[] = [
     archetypes: ['federal-agency', 'executive-order'],
     templates: ['agency'],
     recipeKinds: ['org'],
-    baselineHops: 2,
-    baselineCatalogs: ['refspec', 'congressional-tech'],
-    baselineMetrics: [
-      { label: 'Canonical Agencies', value: '472' },
-      { label: 'Hearing Recordings', value: '17,696' },
-      { label: 'Verified Hops', value: '2' },
-    ],
-    baselineMatches: [
-      {
-        label: 'Environmental Protection Agency',
-        detail: 'Active agency anchor matched to congressional witness records',
-        colKey: 'agency',
-        targetArchetype: 'federal-agency',
-        targetKey: 'Environmental Protection Agency',
-      },
-      {
-        label: 'Department of Energy',
-        detail: 'Linked across reorganization records & committee oversight',
-        colKey: 'agency',
-        targetArchetype: 'federal-agency',
-        targetKey: 'Department of Energy',
-      },
-      {
-        label: 'Securities and Exchange Commission',
-        detail: 'Connected across financial filings & oversight committees',
-        colKey: 'agency',
-        targetArchetype: 'federal-agency',
-        targetKey: 'Securities and Exchange Commission',
-      },
-    ],
   },
   {
     id: 'trail-lawmaker-to-hearings',
@@ -420,36 +332,6 @@ export const NAMED_CIVIC_TRAIL_SPECS: NamedCivicTrailSpec[] = [
     archetypes: ['member-of-congress', 'congressional-committee', 'hearing-video'],
     templates: ['person'],
     recipeKinds: ['person', 'witness'],
-    baselineHops: 1,
-    baselineCatalogs: ['congressional-tech', 'spicyentities'],
-    baselineMetrics: [
-      { label: 'Hearing Recordings', value: '17,696' },
-      { label: 'Committee Channels', value: '119' },
-      { label: 'Active Committees', value: '240' },
-    ],
-    baselineMatches: [
-      {
-        label: 'Senate Commerce, Science, and Transportation',
-        detail: 'Active Senate committee · Hearing recordings & witness rosters',
-        colKey: 'committee',
-        targetArchetype: 'congressional-committee',
-        targetKey: 'Committee on Commerce, Science, and Transportation',
-      },
-      {
-        label: 'House Energy and Commerce',
-        detail: 'Active House committee · Health, telecom & regulatory oversight',
-        colKey: 'committee',
-        targetArchetype: 'congressional-committee',
-        targetKey: 'Committee on Energy and Commerce',
-      },
-      {
-        label: 'Senate Appropriations Committee',
-        detail: 'Active Senate committee · Agency funding & oversight testimony',
-        colKey: 'committee',
-        targetArchetype: 'congressional-committee',
-        targetKey: 'Committee on Appropriations',
-      },
-    ],
   },
   {
     id: 'trail-bill-sponsors-identity',
@@ -467,36 +349,6 @@ export const NAMED_CIVIC_TRAIL_SPECS: NamedCivicTrailSpec[] = [
     archetypes: ['bill-diff', 'popular-act', 'usc-section'],
     templates: ['bill'],
     recipeKinds: ['person'],
-    baselineHops: 1,
-    baselineCatalogs: ['congressional-tech', 'spicyentities'],
-    baselineMetrics: [
-      { label: 'Popular Federal Acts', value: '20,865' },
-      { label: 'Connected Archives', value: '2' },
-      { label: 'Verified Hops', value: '1' },
-    ],
-    baselineMatches: [
-      {
-        label: 'Clean Water Act',
-        detail: 'Popular federal act linked to U.S. Code & agency rules',
-        colKey: 'act',
-        targetArchetype: 'popular-act',
-        targetKey: 'Clean Water Act',
-      },
-      {
-        label: 'Inflation Reduction Act',
-        detail: 'Major statute · Linked to CBO scores & Medicare drug spending',
-        colKey: 'act',
-        targetArchetype: 'popular-act',
-        targetKey: 'Inflation Reduction Act',
-      },
-      {
-        label: 'Clean Air Act',
-        detail: 'Major statute · Linked to EPA rules & court review dockets',
-        colKey: 'act',
-        targetArchetype: 'popular-act',
-        targetKey: 'Clean Air Act',
-      },
-    ],
   },
   {
     id: 'trail-contractors-to-parent-family',
@@ -513,44 +365,12 @@ export const NAMED_CIVIC_TRAIL_SPECS: NamedCivicTrailSpec[] = [
     insightIds: [
       'insight-contracting-atlas',
       'insight-corporate-footprint',
-      'insight-corporate-distress',
       'insight-healthcare',
       'insight-pharma-integrity',
-      'insight-provider-integrity',
     ],
     archetypes: ['corporate-family', 'hospital-research', 'healthcare-provider'],
     templates: ['organization'],
     recipeKinds: ['org'],
-    baselineHops: 2,
-    baselineCatalogs: ['spicygov', 'spicyregs', 'spicyentities'],
-    baselineMetrics: [
-      { label: 'Connected Archives', value: '3' },
-      { label: 'ID Formats Checked', value: '66' },
-      { label: 'Rollup Scope', value: 'Parent Group' },
-    ],
-    baselineMatches: [
-      {
-        label: 'Eli Lilly and Company',
-        detail: 'Parent pharma group · Linked across Medicare spend, lobbying & SAM',
-        colKey: 'organization',
-        targetArchetype: 'corporate-family',
-        targetKey: 'Eli Lilly and Company',
-      },
-      {
-        label: 'Lockheed Martin',
-        detail: 'Major federal contractor · Rolled up across parent & subsidiary UEIs',
-        colKey: 'organization',
-        targetArchetype: 'corporate-family',
-        targetKey: 'Lockheed Martin',
-      },
-      {
-        label: 'UnitedHealth Group',
-        detail: 'Healthcare parent group · Connected across CMS & lobbying disclosures',
-        colKey: 'organization',
-        targetArchetype: 'corporate-family',
-        targetKey: 'UnitedHealth Group',
-      },
-    ],
   },
   {
     id: 'trail-pacs-to-parent-orgs',
@@ -578,36 +398,6 @@ export const NAMED_CIVIC_TRAIL_SPECS: NamedCivicTrailSpec[] = [
     archetypes: ['pac-committee', 'nonprofit-527', 'foreign-principal'],
     templates: ['organization'],
     recipeKinds: ['org'],
-    baselineHops: 2,
-    baselineCatalogs: ['spicygov', 'spicyregs', 'spicyentities'],
-    baselineMetrics: [
-      { label: 'Connected Archives', value: '3' },
-      { label: 'Committee Key', value: 'FEC ID' },
-      { label: 'Verified Hops', value: '2' },
-    ],
-    baselineMatches: [
-      {
-        label: 'PhRMA',
-        detail: 'Industry trade association · Linked across lobbying & PAC disclosures',
-        colKey: 'organization',
-        targetArchetype: 'corporate-family',
-        targetKey: 'PhRMA',
-      },
-      {
-        label: 'U.S. Chamber of Commerce',
-        detail: 'Top federal spender · Connected across LDA lobbying & outside spending',
-        colKey: 'organization',
-        targetArchetype: 'corporate-family',
-        targetKey: 'U.S. Chamber of Commerce',
-      },
-      {
-        label: 'National Association of Realtors',
-        detail: 'Connected across FEC PACs, lobbying filings & congressional committees',
-        colKey: 'organization',
-        targetArchetype: 'pac-committee',
-        targetKey: 'National Association of Realtors',
-      },
-    ],
   },
   {
     id: 'trail-lobbyists-to-witnesses',
@@ -632,29 +422,6 @@ export const NAMED_CIVIC_TRAIL_SPECS: NamedCivicTrailSpec[] = [
     archetypes: ['lobbyist-witness', 'executive-official', 'federal-judge'],
     templates: ['person'],
     recipeKinds: ['witness', 'person'],
-    baselineHops: 2,
-    baselineCatalogs: ['spicyentities'],
-    baselineMetrics: [
-      { label: 'Witness Match Audits', value: '1,200+' },
-      { label: 'Standing Power Links', value: '146K+' },
-      { label: 'Traversal Depth', value: '2 hops' },
-    ],
-    baselineMatches: [
-      {
-        label: 'Revolving Door & Official Disclosures',
-        detail: 'Cross-checks hearing witnesses against registered Senate LDA lobbyists',
-        colKey: 'topic',
-        targetArchetype: 'lobbyist-witness',
-        targetKey: 'witness-lobbyist-overlap',
-      },
-      {
-        label: 'Senate Commerce Committee',
-        detail: 'Tracked hearing rosters with verified witness affiliations',
-        colKey: 'committee',
-        targetArchetype: 'congressional-committee',
-        targetKey: 'Committee on Commerce, Science, and Transportation',
-      },
-    ],
   },
   {
     id: 'trail-agencies-to-comment-volume',
@@ -676,29 +443,6 @@ export const NAMED_CIVIC_TRAIL_SPECS: NamedCivicTrailSpec[] = [
     archetypes: ['federal-agency', 'federal-rule'],
     templates: ['agency', 'rule'],
     recipeKinds: ['org'],
-    baselineHops: 2,
-    baselineCatalogs: ['spicygov', 'spicyregs', 'spicyentities'],
-    baselineMetrics: [
-      { label: 'Connected Archives', value: '3' },
-      { label: 'Join Key', value: 'Agency Code' },
-      { label: 'Verified Hops', value: '2' },
-    ],
-    baselineMatches: [
-      {
-        label: 'Environmental Protection Agency',
-        detail: 'EPA · High public comment volume & active OIRA reviews',
-        colKey: 'agency',
-        targetArchetype: 'federal-agency',
-        targetKey: 'Environmental Protection Agency',
-      },
-      {
-        label: 'Department of Transportation',
-        detail: 'DOT · Active safety rules & OIRA review queue',
-        colKey: 'agency',
-        targetArchetype: 'federal-agency',
-        targetKey: 'Department of Transportation',
-      },
-    ],
   },
   {
     id: 'trail-bills-across-archives',
@@ -716,29 +460,6 @@ export const NAMED_CIVIC_TRAIL_SPECS: NamedCivicTrailSpec[] = [
     archetypes: ['bill-diff', 'hearing-video'],
     templates: ['bill'],
     recipeKinds: ['person'],
-    baselineHops: 1,
-    baselineCatalogs: ['spicyregs', 'congressional-tech'],
-    baselineMetrics: [
-      { label: 'Connected Archives', value: '2' },
-      { label: 'Join Key', value: 'Bill ID' },
-      { label: 'Verified Hops', value: '1' },
-    ],
-    baselineMatches: [
-      {
-        label: 'H.R. 815 (118th Congress)',
-        detail: 'National security package · Linked across bill text & roll-call votes',
-        colKey: 'bill',
-        targetArchetype: 'bill-diff',
-        targetKey: 'hr815-118',
-      },
-      {
-        label: 'Clean Water Act',
-        detail: 'Landmark federal statute · Linked to U.S. Code & committee hearings',
-        colKey: 'act',
-        targetArchetype: 'popular-act',
-        targetKey: 'Clean Water Act',
-      },
-    ],
   },
   {
     id: 'trail-org-standing-conflicts',
@@ -760,22 +481,6 @@ export const NAMED_CIVIC_TRAIL_SPECS: NamedCivicTrailSpec[] = [
     archetypes: ['corporate-family', 'corporate-insider', 'federal-judge'],
     templates: ['organization'],
     recipeKinds: ['org'],
-    baselineHops: 1,
-    baselineCatalogs: ['spicyentities'],
-    baselineMetrics: [
-      { label: 'Pre-Flagged Conflicts', value: '9,418' },
-      { label: 'Standing Ties', value: '146,700+' },
-      { label: 'Verified Hops', value: '1' },
-    ],
-    baselineMatches: [
-      {
-        label: 'Eli Lilly and Company',
-        detail: 'Surfaces officials with standing ownership or former-role overlaps',
-        colKey: 'organization',
-        targetArchetype: 'corporate-family',
-        targetKey: 'Eli Lilly and Company',
-      },
-    ],
   },
   {
     id: 'trail-agency-id-integrity',
@@ -793,35 +498,12 @@ export const NAMED_CIVIC_TRAIL_SPECS: NamedCivicTrailSpec[] = [
     archetypes: ['federal-agency', 'atlas-concept', 'place-district'],
     templates: ['place'],
     recipeKinds: ['org'],
-    baselineHops: 1,
-    baselineCatalogs: ['spicyregs', 'spicyentities'],
-    baselineMetrics: [
-      { label: 'Connected Archives', value: '5' },
-      { label: 'Verified Datasets', value: '323' },
-      { label: 'Verified Links', value: '487' },
-    ],
-    baselineMatches: [
-      {
-        label: 'Environmental Protection Agency',
-        detail: 'EPA · Verified identifier match across 5 public archives',
-        colKey: 'agency',
-        targetArchetype: 'federal-agency',
-        targetKey: 'Environmental Protection Agency',
-      },
-      {
-        label: 'Federal Trade Commission',
-        detail: 'FTC · Verified agency code & crosswalk resolution',
-        colKey: 'agency',
-        targetArchetype: 'federal-agency',
-        targetKey: 'Federal Trade Commission',
-      },
-    ],
   },
   {
     id: 'trail-fcc-filings-bridge',
     title: 'FCC Telecom Filings Across Regulatory Archives',
     question:
-      'Cross-verifies FCC submission records and direct filing document URLs across public regulatory archives.',
+      'Which FCC submission IDs occur in both archives?',
     plainSteps: [
       'Federal Telecom Filings',
       'FCC Filing URL Archive',
@@ -833,22 +515,6 @@ export const NAMED_CIVIC_TRAIL_SPECS: NamedCivicTrailSpec[] = [
     archetypes: ['federal-rule'],
     templates: ['rule'],
     recipeKinds: ['org'],
-    baselineHops: 1,
-    baselineCatalogs: ['spicygov', 'spicyregs'],
-    baselineMetrics: [
-      { label: 'Connected Archives', value: '2' },
-      { label: 'Join Key', value: 'Submission ID' },
-      { label: 'Verified Hops', value: '1' },
-    ],
-    baselineMatches: [
-      {
-        label: 'Federal Communications Commission',
-        detail: 'FCC · Direct filing links cross-checked across archives',
-        colKey: 'agency',
-        targetArchetype: 'federal-agency',
-        targetKey: 'Federal Communications Commission',
-      },
-    ],
   },
 ];
 
@@ -877,13 +543,12 @@ FROM read_json('https://data.spicygov.ai/ddk-catalogs/federation/current.json');
 
 /**
  * Resolves a single NamedCivicTrailSpec against the live FederationGraphPayload
- * and live catalog statistics snapshot, emitting executable DuckDB traverse SQL,
+ * and emits executable DuckDB traverse SQL,
  * a parameterized WITH RECURSIVE CTE, dynamic breadcrumbs, Python Polars, and CLI snippets.
  */
 export function resolvePrecomputedTrail(
   spec: NamedCivicTrailSpec,
   federationGraph: FederationGraphPayload | null,
-  liveStats?: LiveTrailStatsSnapshot,
   computedAt = new Date().toISOString()
 ): PrecomputedTrail {
   const fromParts = splitDatasetKey(spec.fromDataset);
@@ -900,8 +565,8 @@ export function resolvePrecomputedTrail(
   const isLiveRoute = Boolean(route?.found && route.hops.length > 0);
   const hops: FederationRouteHop[] = isLiveRoute && route ? route.hops : [];
   const catalogsTouched =
-    isLiveRoute && route ? route.catalogsTouched : spec.baselineCatalogs;
-  const hopCount = isLiveRoute && route ? route.hopCount : spec.baselineHops;
+    isLiveRoute && route ? route.catalogsTouched : [];
+  const hopCount = hops.length;
   const plainSteps = derivePlainStepsFromHops(hops, spec.plainSteps);
 
   const duckdbRecursiveCteSql = buildFederationRecursiveCteSql({
@@ -929,122 +594,12 @@ export function resolvePrecomputedTrail(
       ? route.cliCommand
       : `curl -sL "https://data.spicygov.ai/ddk-catalogs/federation/current.json" | jq '.release_id'`;
 
-  const headlineMetrics: PrecomputedTrailMetric[] = spec.baselineMetrics.map(
-    (m) => {
-      if (!liveStats) return m;
-      if (m.label === 'Verified Agencies' && liveStats.agencyCount) {
-        return {
-          ...m,
-          value: liveStats.agencyCount.toLocaleString('en-US'),
-        };
-      }
-      if (m.label === 'Canonical Agencies' && liveStats.agencyCount) {
-        return {
-          ...m,
-          value: liveStats.agencyCount.toLocaleString('en-US'),
-        };
-      }
-      if (m.label === 'Active Committees' && liveStats.committeeCount) {
-        return {
-          ...m,
-          value: liveStats.committeeCount.toLocaleString('en-US'),
-        };
-      }
-      if (m.label === 'Hearing Recordings' && liveStats.recordingCount) {
-        return {
-          ...m,
-          value: liveStats.recordingCount.toLocaleString('en-US'),
-        };
-      }
-      if (m.label === 'Committee Channels' && liveStats.channelCount) {
-        return {
-          ...m,
-          value: liveStats.channelCount.toLocaleString('en-US'),
-        };
-      }
-      if (m.label === 'Pre-Flagged Conflicts' && liveStats.conflictEdgeCount) {
-        return {
-          ...m,
-          value: liveStats.conflictEdgeCount.toLocaleString('en-US'),
-        };
-      }
-      if (m.label === 'Witness Match Audits' && liveStats.witnessDecisionCount) {
-        return {
-          ...m,
-          value: liveStats.witnessDecisionCount.toLocaleString('en-US'),
-        };
-      }
-      if (m.label === 'Popular Federal Acts' && liveStats.popularActCount) {
-        return {
-          ...m,
-          value: liveStats.popularActCount.toLocaleString('en-US'),
-        };
-      }
-      if (m.label === 'ID Formats Checked' && liveStats.identifierGrammarCount) {
-        return {
-          ...m,
-          value: String(liveStats.identifierGrammarCount),
-        };
-      }
-      if (m.label === 'Verified Datasets' && liveStats.federationNodeCount) {
-        return {
-          ...m,
-          value: liveStats.federationNodeCount.toLocaleString('en-US'),
-        };
-      }
-      if (m.label === 'Verified Links' && liveStats.federationEdgeCount) {
-        return {
-          ...m,
-          value: liveStats.federationEdgeCount.toLocaleString('en-US'),
-        };
-      }
-      if (m.label === 'Connected Archives' && isLiveRoute) {
-        return {
-          ...m,
-          value: String(catalogsTouched.length),
-        };
-      }
-      if (m.label === 'Verified Hops' && isLiveRoute) {
-        return {
-          ...m,
-          value: String(hopCount),
-        };
-      }
-      return m;
-    }
-  );
-
-  const topMatches: PrecomputedTrailMatch[] = [...spec.baselineMatches];
-  if (
-    spec.id === 'trail-lawmaker-to-hearings' &&
-    liveStats?.topCommittees &&
-    liveStats.topCommittees.length > 0
-  ) {
-    const dynamicCommittees = liveStats.topCommittees.slice(0, 3).map((c) => ({
-      label: c.name,
-      detail: `${c.chamber} committee · Hearing recordings & witness rosters`,
-      colKey: 'committee',
-      targetArchetype: 'congressional-committee' as EntityArchetypeId,
-      targetKey: c.name,
-    }));
-    topMatches.splice(0, topMatches.length, ...dynamicCommittees);
-  } else if (
-    spec.id === 'trail-org-standing-conflicts' &&
-    liveStats?.topConflictOrgs &&
-    liveStats.topConflictOrgs.length > 0
-  ) {
-    topMatches.splice(
-      0,
-      topMatches.length,
-      ...liveStats.topConflictOrgs.slice(0, 3).map((org) => ({
-        label: org.name,
-        detail: `${org.count} flagged standing relationships across public records`,
-        colKey: 'organization',
-        targetArchetype: 'corporate-family' as EntityArchetypeId,
-        targetKey: org.name,
-      }))
-    );
-  }
+  // A route proves that join keys are available. Only executing the query can establish matches.
+  const headlineMetrics: PrecomputedTrailMetric[] = isLiveRoute ? [
+    { label: 'Datasets', value: String(new Set(hops.flatMap(h => [h.fromKey, h.toKey])).size) },
+    { label: 'Joins', value: String(hopCount) },
+    { label: 'Cross-catalog joins', value: String(hops.filter(h => h.isCrossCatalog).length) },
+  ] : [];
 
   const entityRecipes: PrecomputedTrailEntityRecipe[] = [];
   for (const kind of spec.recipeKinds ?? []) {
@@ -1065,7 +620,7 @@ export function resolvePrecomputedTrail(
     catalogsTouched,
     hops,
     headlineMetrics,
-    topMatches,
+    topMatches: [],
     duckdbTraverseSql,
     duckdbRecursiveCteSql,
     pythonPolars,
@@ -1083,11 +638,10 @@ export function resolvePrecomputedTrail(
  */
 export function buildAllPrecomputedTrails(
   federationGraph: FederationGraphPayload | null,
-  liveStats?: LiveTrailStatsSnapshot,
   computedAt = new Date().toISOString()
 ): PrecomputedTrail[] {
   return NAMED_CIVIC_TRAIL_SPECS.map((spec) =>
-    resolvePrecomputedTrail(spec, federationGraph, liveStats, computedAt)
+    resolvePrecomputedTrail(spec, federationGraph, computedAt)
   );
 }
 
@@ -1099,65 +653,46 @@ export function getTrailsForContext(
   allTrails: PrecomputedTrail[],
   ctx: {
     insightId?: string;
+    tables?: InsightDashboard['ddkTables'];
     archetype?: EntityArchetypeId;
     recordTemplate?: EntityTemplate;
     limit?: number;
   }
 ): PrecomputedTrail[] {
   const cap = ctx.limit ?? 2;
-  if (allTrails.length === 0) return [];
+  const available = allTrails.filter(t => t.source !== 'baseline' && t.hops.length > 0);
+  if (!available.length) return [];
 
   let matched: PrecomputedTrail[] = [];
   if (ctx.insightId) {
-    matched = allTrails.filter((t) => t.insightIds.includes(ctx.insightId!));
+    // A dashboard can only recommend a published path that touches one of its actual sources.
+    const normalize = (key: string) => (key.includes('.') ? key : 'spicygov.' + key).replaceAll('_', '-');
+    const inputs = new Set(ctx.tables?.map(t => normalize(t.tableName)));
+    return available.filter(t => t.insightIds.includes(ctx.insightId!) &&
+      t.hops.some(h => !ctx.tables || inputs.has(normalize(h.fromKey)) || inputs.has(normalize(h.toKey)))
+    ).slice(0, cap);
   }
   if (matched.length === 0 && ctx.archetype) {
-    matched = allTrails.filter((t) => t.archetypes.includes(ctx.archetype!));
+    matched = available.filter((t) => t.archetypes.includes(ctx.archetype!));
   }
   if (matched.length === 0 && ctx.recordTemplate) {
     const specById = new Map(NAMED_CIVIC_TRAIL_SPECS.map((s) => [s.id, s]));
-    matched = allTrails.filter((t) =>
+    matched = available.filter((t) =>
       specById.get(t.id)?.templates?.includes(ctx.recordTemplate!)
     );
-  }
-  if (matched.length === 0) {
-    const flagship =
-      allTrails.find((t) => t.id === 'trail-agency-to-hearing-witnesses') ??
-      allTrails[0];
-    return flagship ? [flagship] : [];
   }
   return matched.slice(0, cap);
 }
 
-export interface InlineTableEnrichmentContext {
-  agencyAliasCountByCode?: Map<string, number>;
-  agencyNameByCode?: Map<string, string>;
-  conflictCountByOrgLower?: Map<string, number>;
-  committeeCount?: number;
-}
-
-/**
- * Attaches matching catalog SQL trails to an InsightDashboard for the Data
- * Catalog / SQL drawer without injecting unrelated cross-branch columns into
- * evidence tables.
- */
 export function attachTrailsAndEnrichInsight(
   insight: InsightDashboard,
-  allTrails: PrecomputedTrail[],
-  _enrichmentCtx?: InlineTableEnrichmentContext
+  allTrails: PrecomputedTrail[]
 ): InsightDashboard {
   const relevantTrails = getTrailsForContext(allTrails, {
     insightId: insight.id,
+    tables: insight.ddkTables,
     limit: 2,
   });
-  const primaryTrail = relevantTrails[0];
-  if (!primaryTrail) {
-    return insight;
-  }
-
-  return {
-    ...insight,
-    precomputedTrails: relevantTrails,
-  };
+  return relevantTrails.length ? { ...insight, precomputedTrails: relevantTrails } : insight;
 }
 

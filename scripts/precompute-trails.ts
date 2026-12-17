@@ -81,16 +81,7 @@ async function main() {
   );
 
   const computedAt = new Date().toISOString();
-  const trails = buildAllPrecomputedTrails(
-    fedGraph,
-    {
-      federationCatalogCount: fedGraph.catalogs.length,
-      federationNodeCount: fedGraph.nodeCount,
-      federationEdgeCount: fedGraph.edgeCount,
-      federationBridgeCount: fedGraph.crossCatalogBridgeCount,
-    },
-    computedAt
-  );
+  const trails = buildAllPrecomputedTrails(fedGraph, computedAt).filter(t => t.source === 'live');
 
   for (const trail of trails) {
     const dir = path.join(trailsDir, trail.id);
@@ -111,7 +102,7 @@ async function main() {
       if (matched !== null) {
         trail.headlineMetrics = [
           {
-            label: 'Verified Sample Rows',
+            label: 'Rows in returned groups',
             value: matched.toLocaleString('en-US'),
           },
           ...trail.headlineMetrics.slice(0, 2),

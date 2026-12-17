@@ -43,7 +43,7 @@ test('all 15 extended live insight IDs are registered as valid live dashboard ID
   }
 });
 
-test('all 12 precomputed civic trails map across all 30 dashboards without fictional records', () => {
+test('catalog trail examples avoid fictional records and unrelated dashboard assignments', () => {
   const trails = buildAllPrecomputedTrails(null);
   assert.equal(trails.length, 12);
   const coveredInsights = new Set<string>();
@@ -51,22 +51,13 @@ test('all 12 precomputed civic trails map across all 30 dashboards without ficti
     for (const id of trail.insightIds) {
       coveredInsights.add(id);
     }
-    for (const match of trail.topMatches) {
-      assert.equal(
-        match.targetRecordId,
-        undefined,
-        `Trail ${trail.id} match "${match.label}" must not reference a fictional targetRecordId`
-      );
-      assert.ok(match.targetArchetype && match.targetKey);
-    }
+    assert.deepEqual(trail.topMatches, []);
+    assert.deepEqual(trail.headlineMetrics, []);
+    assert.equal(trail.catalogCount, 0);
   }
 
-  for (const extendedId of EXTENDED_LIVE_INSIGHT_IDS) {
-    assert.ok(
-      coveredInsights.has(extendedId),
-      `Expected extended live dashboard ${extendedId} to be mapped to at least one precomputed trail`
-    );
-  }
+  assert.equal(coveredInsights.has('insight-provider-integrity'), false);
+  assert.equal(coveredInsights.has('insight-corporate-distress'), false);
 });
 
 test('archetype registry has zero fictional curatedRecordId bindings', () => {

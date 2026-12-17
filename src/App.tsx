@@ -569,6 +569,7 @@ export default function App() {
           ? activeInsight.precomputedTrails
           : getTrailsForContext(allPrecomputedTrails, {
               insightId: activeInsight.id,
+              tables: activeInsight.ddkTables,
               limit: 2,
             });
       return {

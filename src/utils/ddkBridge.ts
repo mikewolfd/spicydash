@@ -427,13 +427,13 @@ export function buildTableSnippets(
   const live = liveIndex?.byTableName[tableRef.tableName];
 
   const isMultiFile = (live?.fileCount ?? 0) > 1;
-  const parquetUrl = live?.parquetUrl;
+  const parquetUrl = live?.parquetUrl ?? tableRef.parquetUrl;
   const icebergUrl = live?.icebergMetadataUrl;
 
-  if (live && (parquetUrl || icebergUrl)) {
+  if (parquetUrl || (isMultiFile && icebergUrl)) {
     const duckdb =
       isMultiFile && icebergUrl
-        ? `-- Pull "${tableRef.tableName}" (${live.fileCount} Parquet files) from the Data Catalog
+        ? `-- Pull "${tableRef.tableName}" (${live?.fileCount} Parquet files) from the Data Catalog
 INSTALL httpfs; LOAD httpfs;
 INSTALL iceberg; LOAD iceberg;
 

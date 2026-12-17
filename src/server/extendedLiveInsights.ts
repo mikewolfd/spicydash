@@ -1,6 +1,7 @@
+import { docketCoverage, openPaymentsTotals } from './publishedSummaries.ts';
 import { formatFecMatterLabel, summarizeFecMatters } from './fecMatters.ts';
 import { committeeReports, REPORT_COLUMNS } from './committeeReports.ts';
-import { DashboardSources } from './dashboardSources.ts';
+import { DashboardSources, distinctKeys, optionalSortValue, reportedYes } from './dashboardSources.ts';
 import {
   asyncBufferFromUrl,
   parquetMetadataAsync,
@@ -85,6 +86,13 @@ function isoDateOrEmpty(v: unknown): string {
   return '';
 }
 
+export function formatVersionDates(from: string, to: string): string {
+  if (from && to) return `${from} to ${to}`;
+  if (from) return `First version only · ${from}`;
+  if (to) return `Second version only · ${to}`;
+  return 'Undated';
+}
+
 function fmtDate(v: unknown, fallback = 'Undated'): string {
   const iso = isoDateOrEmpty(v);
   if (iso) return iso;
@@ -101,14 +109,44 @@ function spanOf(values: Iterable<string>): string {
   return !start ? 'Dates unavailable' : start === end ? start : `${start} to ${end}`;
 }
 
-function clip(text: string, maxLen = 78): string {
-  const clean = text.replace(/\s+/g, ' ').trim();
-  if (clean.length <= maxLen) return clean;
-  const budget = Math.max(8, maxLen - 3);
-  const sliced = clean.slice(0, budget);
-  const lastSpace = sliced.lastIndexOf(' ');
-  const boundary = lastSpace >= Math.floor(budget * 0.55) ? sliced.slice(0, lastSpace) : sliced;
-  return `${boundary.replace(/[,;:.\-\u2013\u2014]+$/, '').trimEnd()}...`;
+async function openReleaseTable(manifest: ExtendedManifestView, tableName: string) {
+  const entry = manifest.byTableName[tableName];
+  if (!entry?.url) throw new Error(`Missing release table ${tableName}`);
+  assertAllowedParquetUrl(entry.url);
+  const canBufferDirectly =
+    typeof entry.byteLength === 'number' &&
+    entry.byteLength > 0 &&
+    entry.byteLength <= 8 * 1024 * 1024;
+
+  let file: ArrayBuffer | Awaited<ReturnType<typeof asyncBufferFromUrl>>;
+  if (canBufferDirectly) {
+    const res = await resilientParquetFetch(
+      entry.url,
+      { redirect: 'error' },
+      { retries: 3, timeoutMs: 35_000 }
+    );
+    if (!res.ok) {
+      throw new Error(`HTTP ${res.status} fetching ${tableName}`);
+    }
+    file = await res.arrayBuffer();
+  } else {
+    file = await asyncBufferFromUrl({
+      url: entry.url,
+      byteLength: entry.byteLength,
+      fetch: (input, init) =>
+        resilientParquetFetch(input, init, {
+          retries: 3,
+          timeoutMs: 30_000,
+        }),
+    });
+  }
+
+  const meta = await parquetMetadataAsync(file);
+  const fileRows = Number(meta.num_rows);
+  const totalRows = entry.rowCount;
+  if (fileRows !== totalRows) throw new Error('Incomplete release table ' + tableName);
+  if (totalRows !== manifest.tableRowCounts[tableName]) throw new Error('Inconsistent release count ' + tableName);
+  return { file, meta };
 }
 
 interface CachedSlice {
@@ -162,45 +200,16 @@ export async function readBoundedParquetSlice<T extends Record<string, unknown>>
       let lastErr: unknown;
       for (let attempt = 0; attempt < 4; attempt++) {
         try {
-          const canBufferDirectly =
-            typeof entry.byteLength === 'number' &&
-            entry.byteLength > 0 &&
-            entry.byteLength <= 8 * 1024 * 1024;
-
-          let file: ArrayBuffer | Awaited<ReturnType<typeof asyncBufferFromUrl>>;
-          if (canBufferDirectly) {
-            const res = await resilientParquetFetch(
-              entry.url,
-              { redirect: 'error' },
-              { retries: 3, timeoutMs: 35_000 }
-            );
-            if (!res.ok) {
-              throw new Error(`HTTP ${res.status} fetching ${tableName}`);
-            }
-            file = await res.arrayBuffer();
-          } else {
-            file = await asyncBufferFromUrl({
-              url: entry.url,
-              byteLength: entry.byteLength,
-              fetch: (input, init) =>
-                resilientParquetFetch(input, init, {
-                  retries: 3,
-                  timeoutMs: 30_000,
-                }),
-            });
-          }
-
-          const meta = await parquetMetadataAsync(file);
-          const fileRows = Number(meta.num_rows ?? 0);
-          const totalRows = entry.rowCount;
-          if (fileRows !== totalRows) throw new Error('Incomplete release table ' + tableName);
-          if (fileRows === 0 || totalRows === 0) {
+          const { file, meta } = await openReleaseTable(manifest, tableName);
+          const fileRows = entry.rowCount;
+          const totalRows = fileRows;
+          if (fileRows === 0) {
             return { rows: [], totalRows, sampled: false };
           }
           const readCount = Math.min(fileRows, boundedMax);
           const rowStart = fileRows > readCount ? Math.max(0, fileRows - readCount) : 0;
           const rows = (await parquetReadObjects({
-            file,
+            file, metadata: meta,
             compressors,
             columns,
             rowStart,
@@ -293,7 +302,7 @@ function topCounts(
   }
   return Array.from(counts.entries())
     .map(([key, count]) => ({ key, count }))
-    .sort((a, b) => b.count - a.count);
+    .sort((a, b) => b.count - a.count || a.key.localeCompare(b.key, 'en-US'));
 }
 
 /**
@@ -316,13 +325,6 @@ export async function buildExtendedLiveInsight(
     const result = await readBoundedParquetSlice(manifest, table, columns, ceiling, ceiling);
     sources.add(table, describeCoverage(table, result, size));
     return result;
-  };
-  const preview = async (table: string, columns: string[]) => {
-    sources.reserve(table);
-    const result = await readBoundedParquetSlice(manifest, table, columns);
-    const scope = describeCoverage(table, result, manifest.tableRowCounts[table], true);
-    sources.add(table, scope);
-    return { ...result, scope };
   };
   const releaseId = manifest.releaseId;
   const updatedDate = manifest.updatedDate;
@@ -427,7 +429,7 @@ export async function buildExtendedLiveInsight(
       const rows: DataTableRow[] = topRecipients.map((r, idx) => ({
         id: `contract-${idx}`,
         cells: {
-          recipient: clip(r.name, 48),
+          recipient: r.name,
           uei: r.uei,
           awards: `${r.awards.size.toLocaleString('en-US')} (${r.txCount} tx)`,
           amount: formatUsdCompact(r.netObligated),
@@ -448,11 +450,6 @@ export async function buildExtendedLiveInsight(
         dataSource: 'live',
         cardHeadline: `${formatUsdCompact(totalNetObligated)} net in ${txScopePhrase} and ${leases.totalRows.toLocaleString('en-US')} GSA leases`,
         cardSummary: `This USAspending sample covers ${distinctAwards.size.toLocaleString('en-US')} awards from ${agencyLabel} in ${fyLabel}. The nationwide GSA lease inventory is separate.`,
-        cardStats: [
-          { label: 'Net obligations', value: formatUsdCompact(totalNetObligated) },
-          { label: 'GSA leases', value: leases.totalRows.toLocaleString('en-US') },
-          { label: 'Awards in extract', value: distinctAwards.size.toLocaleString('en-US') },
-        ],
         whyItMatters: `This view separates the catalog's bounded USAspending assistance extract (${txScopePhrase}) from the full nationwide GSA building lease inventory.`,
         takeaways: [
           `Net obligations in the USAspending extract total ${formatUsdCompact(totalNetObligated)} across ${txs.totalRows.toLocaleString('en-US')} transactions (including ${negativeAdjustmentCount} downward adjustments), ${distinctAwards.size.toLocaleString('en-US')} distinct awards, and ${distinctUeis.size.toLocaleString('en-US')} recipient UEIs.`,
@@ -564,11 +561,6 @@ export async function buildExtendedLiveInsight(
         dataSource: 'live',
         cardHeadline: `${allowancePages.totalRows.toLocaleString('en-US')} House allowance pages & ${reports.length} committee reports`,
         cardSummary: `${parsedPages.length.toLocaleString('en-US')} of ${allowancePages.totalRows.toLocaleString('en-US')} House allowance pages yielded ${totalExtractedRecords.toLocaleString('en-US')} entries. Browse ${reports.length} House and Senate committee reports by issue date.`,
-        cardStats: [
-          { label: 'Allowance Pages', value: allowancePages.totalRows.toLocaleString('en-US') },
-          { label: 'Committee Reports', value: String(reports.length) },
-          { label: 'House Filings', value: formatRowCount(houseDisclosures.totalRows) },
-        ],
         stats: [
           {
             label: 'Allowance Pages',
@@ -591,12 +583,13 @@ export async function buildExtendedLiveInsight(
           {
             label: 'House Disclosures',
             value: houseDisclosures.totalRows.toLocaleString('en-US'),
-            plainNote: 'Member financial filings',
+            plainNote: 'House financial disclosure index entries across filing types',
             stafferNote: 'Total rows in house_disclosure_filings',
           },
         ],
         comparisonChart: {
           id: 'office-allowance-by-year',
+          sourceTable: 'house_allowance_summary_pages',
           title: 'House Allowance Summary Coverage by Year',
           subtitle: 'Pages in the seven latest reporting years, including pages without usable entries. The last year may be incomplete.',
           primarySeriesName: 'Summary Pages',
@@ -674,7 +667,7 @@ export async function buildExtendedLiveInsight(
         },
         sortValues: {
           contribution: num(r.contribution),
-          ownership: num(r.ownership_percentage),
+          ...optionalSortValue('ownership', r.ownership_percentage),
         },
       }));
 
@@ -685,11 +678,6 @@ export async function buildExtendedLiveInsight(
         dataSource: 'live',
         cardHeadline: `${principals.totalRows.toLocaleString('en-US')} FARA foreign principals and ${foreignLobby.totalRows.toLocaleString('en-US')} LDA foreign entities`,
         cardSummary: `See which countries appear most often in foreign agent registrations. Compare contributions reported separately in Senate lobbying filings.`,
-        cardStats: [
-          { label: 'FARA principals', value: formatRowCount(principals.totalRows) },
-          { label: 'FARA registrants', value: formatRowCount(registrants.totalRows) },
-          { label: 'LDA foreign ties', value: formatRowCount(foreignLobby.totalRows) },
-        ],
         whyItMatters: `Foreign principals registered under DOJ FARA and foreign-affiliated entities disclosed in Senate lobbying reports.`,
         takeaways: [
           `${principals.totalRows.toLocaleString('en-US')} FARA foreign principal records and ${registrants.totalRows.toLocaleString('en-US')} registrant records are in this release.`,
@@ -785,7 +773,7 @@ export async function buildExtendedLiveInsight(
           receipts: r.total_sched_a == null ? 'Not reported' : formatUsdCompact(num(r.total_sched_a)),
           spending: formatUsdCompact(num(r.total_sched_b)),
         },
-        sortValues: { spending: num(r.total_sched_b), receipts: num(r.total_sched_a) },
+        sortValues: { spending: num(r.total_sched_b), ...optionalSortValue('receipts', r.total_sched_a) },
       }));
       const reports = inYear.length.toLocaleString('en-US');
       const subtitle = `Reporting periods ending in ${year} through ${latest}. Each bar represents one original report. Amendments are excluded and later corrections may change the amounts.`;
@@ -851,11 +839,6 @@ export async function buildExtendedLiveInsight(
         ...base, updatedDate, releaseId, dataSource: 'live',
         cardHeadline: `${countLabel} distinct FEC legal matters`,
         cardSummary: `${countLabel} Federal Election Commission matters include ${rows.length} administrative fine determinations totaling ${total}. Lobbying filings report convictions separately.`,
-        cardStats: [
-          { label: 'FEC matters', value: countLabel },
-          { label: 'Determinations', value: total },
-          { label: 'Lobbying filings', value: filings.toLocaleString('en-US') },
-        ],
         stats: [
           {
             label: 'FEC legal matters', value: countLabel,
@@ -958,13 +941,8 @@ export async function buildExtendedLiveInsight(
         updatedDate,
         releaseId,
         dataSource: 'live',
-        cardHeadline: `${senateTx.totalRows.toLocaleString('en-US')} Senate trades, ${execTx.totalRows} executive trades, and ${formatRowCount(houseFilings.totalRows)} House filings`,
+        cardHeadline: `${senateTx.totalRows.toLocaleString('en-US')} Senate transactions, ${execTx.totalRows} executive transactions, and ${formatRowCount(houseFilings.totalRows)} House filings`,
         cardSummary: `Senate transactions cover ${senateDates}. Executive disclosures cover ${execDates}. House filings and judicial gifts are counted separately.`,
-        cardStats: [
-          { label: 'Senate trades', value: senateTx.totalRows.toLocaleString('en-US') },
-          { label: 'Exec trades', value: execTx.totalRows.toLocaleString('en-US') },
-          { label: 'Judicial gifts', value: courtGifts.totalRows.toLocaleString('en-US') },
-        ],
         stats: [
           {
             label: 'Senate Transactions',
@@ -981,7 +959,7 @@ export async function buildExtendedLiveInsight(
           {
             label: 'House Filings',
             value: houseFilings.totalRows.toLocaleString('en-US'),
-            plainNote: 'Member financial reports',
+            plainNote: 'House financial disclosure index entries across filing types',
             stafferNote: 'Total rows in house_disclosure_filings',
           },
           {
@@ -993,6 +971,7 @@ export async function buildExtendedLiveInsight(
         ],
         comparisonChart: {
           id: 'three-branch-top-tickers',
+          sourceTable: 'senate_disclosure_transactions',
           title: 'Most frequent tickers in Senate disclosures',
           subtitle: `Transactions dated ${senateDates}. Rows without a ticker are excluded from this chart.`,
           primarySeriesName: 'Disclosed Trades',
@@ -1061,11 +1040,6 @@ export async function buildExtendedLiveInsight(
         dataSource: 'live',
         cardHeadline: `${formatRowCount(disclosures.totalRows)} judicial disclosures and ${formatRowCount(reimbursements.totalRows)} reimbursement entries`,
         cardSummary: `Judges reported ${reimbursements.totalRows.toLocaleString('en-US')} reimbursements in disclosure years ${period}. A filing can include multiple entries for a single trip.`,
-        cardStats: [
-          { label: 'Judge filings', value: formatRowCount(disclosures.totalRows) },
-          { label: 'Reimbursements', value: formatRowCount(reimbursements.totalRows) },
-          { label: 'Panel seats', value: formatRowCount(panels.totalRows) },
-        ],
         stats: [
           {
             label: 'Judge Disclosures',
@@ -1094,6 +1068,7 @@ export async function buildExtendedLiveInsight(
         ],
         comparisonChart: {
           id: 'judicial-travel-sponsors',
+          sourceTable: 'court_financial_disclosure_reimbursements',
           title: 'Most frequently named reimbursement sources',
           subtitle: `Grouped by source name as filed. Excludes ${excluded.toLocaleString('en-US')} blank or redacted entries. Spelling variations can appear separately.`,
           primarySeriesName: 'Reimbursements',
@@ -1141,14 +1116,15 @@ export async function buildExtendedLiveInsight(
         count('administration_policy_statements'),
       ]);
 
-      const largestDiffs = [...diffs.rows]
+      let latestVersionDate = '';
+      let undatedPairs = 0;
+      const largestDiffs = diffs.rows
         .map((r) => {
           const fromDate = isoDateOrEmpty(r.from_version_date);
           const toDate = isoDateOrEmpty(r.to_version_date);
-          const dateLabel =
-            fromDate && toDate
-              ? `${fromDate} to ${toDate}`
-              : toDate || fromDate || 'Undated';
+          if (fromDate > latestVersionDate) latestVersionDate = fromDate;
+          if (toDate > latestVersionDate) latestVersionDate = toDate;
+          if (!fromDate || !toDate) undatedPairs++;
           return {
             billId: str(r.bill_id, 'Bill'),
             transition: `${str(r.from_version_code, 'v1')} -> ${str(r.to_version_code, 'v2')}`,
@@ -1157,17 +1133,12 @@ export async function buildExtendedLiveInsight(
             modified: num(r.modified_count),
             totalChurn:
               num(r.added_count) + num(r.removed_count) + num(r.modified_count),
-            date: dateLabel,
+            date: formatVersionDates(fromDate, toDate),
             sortDate: toDate || fromDate,
           };
         })
         .sort((a, b) => b.totalChurn - a.totalChurn)
         .slice(0, 12);
-
-      const latestVersionDate = diffs.rows.reduce((max, r) => {
-        const d = isoDateOrEmpty(r.to_version_date) || isoDateOrEmpty(r.from_version_date);
-        return d > max ? d : max;
-      }, '');
 
       const rows: DataTableRow[] = largestDiffs.map((d, idx) => ({
         id: `diff-${idx}`,
@@ -1197,15 +1168,10 @@ export async function buildExtendedLiveInsight(
         dataSource: 'live',
         cardHeadline: `${diffs.totalRows.toLocaleString('en-US')} bill version comparisons and ${saps.totalRows.toLocaleString('en-US')} policy statements`,
         cardSummary: `Compare ${diffs.totalRows.toLocaleString('en-US')} pairs of bill versions across ${billCount.toLocaleString('en-US')} bills. Each comparison counts sections added, removed or edited.`,
-        cardStats: [
-          { label: 'Version comparisons', value: formatRowCount(diffs.totalRows) },
-          { label: 'Policy statements', value: formatRowCount(saps.totalRows) },
-          { label: 'Top bill churn', value: (largestDiffs[0]?.totalChurn ?? 0).toLocaleString('en-US') },
-        ],
         whyItMatters: `Section-by-section diffs measure exact additions, edits, and deletions between consecutive congressional bill versions.`,
         takeaways: [
           `${diffs.totalRows.toLocaleString('en-US')} version-to-version legislative section diffs are indexed in section_diffs.`,
-          `Largest rewrite ${diffScopeLabel}: ${largestDiffs[0]?.billId ?? 'Top bill'} (${(largestDiffs[0]?.totalChurn ?? 0).toLocaleString('en-US')} sections in ${largestDiffs[0]?.transition ?? 'transition'}).`,
+          `Most section changes ${diffScopeLabel}: ${largestDiffs[0]?.billId ?? 'Top bill'} (${(largestDiffs[0]?.totalChurn ?? 0).toLocaleString('en-US')} sections in ${largestDiffs[0]?.transition ?? 'transition'}).`,
           `${saps.totalRows.toLocaleString('en-US')} White House Statements of Administration Policy are indexed in administration_policy_statements.`,
         ],
         stats: [
@@ -1222,7 +1188,7 @@ export async function buildExtendedLiveInsight(
             stafferNote: 'Total rows in administration_policy_statements',
           },
           {
-            label: 'Largest rewrite',
+            label: 'Most section changes',
             value: largestDiffs[0]?.billId ?? 'Listed',
             plainNote: `${(largestDiffs[0]?.totalChurn ?? 0).toLocaleString('en-US')} sections changed`,
             scopeNote: 'All version pairs in the release',
@@ -1231,8 +1197,10 @@ export async function buildExtendedLiveInsight(
           {
             label: 'Latest version date',
             value: latestVersionDate || 'Undated',
-            plainNote: 'Most recent dated bill printing',
-            stafferNote: 'Max to_version_date in section_diffs',
+            plainNote: undatedPairs
+              ? `${undatedPairs.toLocaleString('en-US')} comparisons lack a date for one or both versions.`
+              : 'Most recent dated bill printing',
+            stafferNote: 'Latest from_version_date or to_version_date in section_diffs',
           },
         ],
         comparisonChart: {
@@ -1291,7 +1259,7 @@ export async function buildExtendedLiveInsight(
         eos.rows.map((r) => str(r.executive_order_number)).filter(Boolean)
       ).size;
 
-      const byPresident = topCounts(eos.rows, 'president_name', 'Unspecified').slice(0, 7);
+      const byPresident = topCounts(eos.rows, 'president_name', 'Unspecified');
       const recentEos = [...eos.rows]
         .filter((r) => str(r.title) || str(r.executive_order_number))
         .sort((a, b) => {
@@ -1339,7 +1307,7 @@ export async function buildExtendedLiveInsight(
           id: `eo-${eoNum || docNum || idx}`,
           cells: {
             eo: eoNum ? `EO ${eoNum}` : docNum || 'Unnumbered',
-            title: clip(str(r.title, 'Executive order'), 58),
+            title: str(r.title, 'Executive order'),
             president: str(r.president_name, 'Not listed'),
             signed: signed || 'Undated',
             published: published || 'Undated',
@@ -1373,11 +1341,6 @@ export async function buildExtendedLiveInsight(
         dataSource: 'live',
         cardHeadline: `${distinctEoNumbers.toLocaleString('en-US')} distinct executive orders (${eos.totalRows.toLocaleString('en-US')} observations) and ${saps.totalRows.toLocaleString('en-US')} SAPs`,
         cardSummary: `Browse ${distinctEoNumbers.toLocaleString('en-US')} executive orders by signing date and read the White House position on selected bills.`,
-        cardStats: [
-          { label: 'Distinct EOs', value: distinctEoNumbers.toLocaleString('en-US') },
-          { label: 'Policy statements', value: saps.totalRows.toLocaleString('en-US') },
-          { label: 'Latest EO', value: latestEoNum ? `EO ${latestEoNum}` : 'Listed' },
-        ],
         whyItMatters: `Executive orders and formal White House Statements of Administration Policy document presidential directives and positions on pending bills.`,
         takeaways: [
           `${distinctEoNumbers.toLocaleString('en-US')} distinct executive order numbers across ${eos.totalRows.toLocaleString('en-US')} observation rows in executive_order_observations.`,
@@ -1386,9 +1349,9 @@ export async function buildExtendedLiveInsight(
         ],
         stats: [
           {
-            label: 'Distinct executive orders',
+            label: 'Distinct order numbers',
             value: distinctEoNumbers.toLocaleString('en-US'),
-            plainNote: `${eos.totalRows.toLocaleString('en-US')} observation rows in release`,
+            plainNote: `${eos.totalRows.toLocaleString('en-US')} observations. ${eos.rows.filter(r => !str(r.executive_order_number)).length} have no order number.`,
             stafferNote: 'Distinct executive_order_number in executive_order_observations',
           },
           {
@@ -1406,8 +1369,8 @@ export async function buildExtendedLiveInsight(
           },
           {
             label: 'Presidents covered',
-            value: String(byPresident.length),
-            plainNote: 'Administrations in archive',
+            value: String(distinctKeys(eos.rows, r => str(r.president_name))),
+            plainNote: 'Distinct president names in the archive',
             stafferNote: 'Distinct president_name values in executive_order_observations',
           },
         ],
@@ -1429,7 +1392,7 @@ export async function buildExtendedLiveInsight(
         tables: [
           {
             id: 'exec-recent-orders',
-            title: 'Most recent executive orders',
+            title: 'Recent executive order records',
             subtitle: `Sorted by signing date descending (undated rows last) across all ${eos.totalRows.toLocaleString('en-US')} observations.`,
             sourceTable: 'executive_order_observations',
             columns: [
@@ -1483,16 +1446,11 @@ export async function buildExtendedLiveInsight(
         dataSource: 'live',
         cardHeadline: `${formatRowCount(cfrSections.totalRows)} CFR sections and ${formatRowCount(cfrRefs.totalRows)} Federal Register citations`,
         cardSummary: `Federal Register documents cited the Code of Federal Regulations ${cfrRefs.totalRows.toLocaleString('en-US')} times from ${dates}. The court records below form a separate collection.`,
-        cardStats: [
-          { label: 'CFR sections', value: formatRowCount(cfrSections.totalRows) },
-          { label: 'FR citations', value: formatRowCount(cfrRefs.totalRows) },
-          { label: 'Court dockets', value: formatRowCount(dockets.totalRows) },
-        ],
         stats: [
           {
-            label: 'CFR sections',
+            label: 'CFR section records',
             value: cfrSections.totalRows.toLocaleString('en-US'),
-            plainNote: 'Codified agency rules',
+            plainNote: 'Section entries in the published Code of Federal Regulations editions',
             stafferNote: 'Total rows in cfr_sections',
           },
           {
@@ -1512,7 +1470,7 @@ export async function buildExtendedLiveInsight(
             label: 'Most cited title',
             value: byCfrTitle.length ? `Title ${byCfrTitle[0].key}` : 'Unavailable',
             plainNote: `${(byCfrTitle[0]?.count ?? 0).toLocaleString('en-US')} references`,
-            stafferNote: 'Top CFR title in recent Federal Register citations',
+            stafferNote: 'Top CFR title across federal_register_cfr_references',
           },
         ],
         comparisonChart: {
@@ -1592,10 +1550,10 @@ export async function buildExtendedLiveInsight(
           submissionId: submission,
           proceeding,
           filer: str(
-            firstFiler.name || firstProc.description_display || firstProc.description,
-            'FCC Filing'
+            firstFiler.name, 'Filer unavailable'
           ),
-          bureau: str(firstBureau.name || firstProc.bureau_name, 'FCC Bureau'),
+          bureau: str(firstBureau.name || firstProc.bureau_name, 'Unspecified')
+            .replace(/\s+&\s+/g, ' and ').replace(/\s+/g, ' '),
           subType: str(r.submission_type, 'Filing'),
           date: fmtDate(r.date_received),
         };
@@ -1634,8 +1592,8 @@ export async function buildExtendedLiveInsight(
           };
         }
         const cellSubtext: Record<string, string> = {};
-        if (procTotal && procTotal > 1) {
-          cellSubtext.proceeding = `${procTotal.toLocaleString('en-US')} filings`;
+        if (procTotal) {
+          cellSubtext.proceeding = `${procTotal.toLocaleString('en-US')} ${procTotal === 1 ? 'filing' : 'filings'}`;
         }
         return {
           id: `fcc-${r.submissionId || idx}`,
@@ -1660,11 +1618,6 @@ export async function buildExtendedLiveInsight(
         dataSource: 'live',
         cardHeadline: `${fcc.totalRows.toLocaleString('en-US')} FCC ECFS filings & ${formatRowCount(frDockets.totalRows)} possible Federal Register docket links`,
         cardSummary: `${fcc.totalRows.toLocaleString('en-US')} FCC filings reference ${submissionsByProceeding.size.toLocaleString('en-US')} proceedings. One filing can name more than one proceeding.`,
-        cardStats: [
-          { label: 'FCC Filings', value: formatRowCount(fcc.totalRows) },
-          { label: 'FR Dockets', value: formatRowCount(frDockets.totalRows) },
-          { label: 'Top Bureau', value: clip(byBureau[0]?.key ?? 'FCC', 20) },
-        ],
         whyItMatters: `Independent commissions like the FCC run their own electronic comment and proceeding systems outside executive rulemaking portals, making direct ECFS docket tracking essential for telecom and broadband oversight.`,
         takeaways: [
           `${fcc.totalRows.toLocaleString('en-US')} FCC ECFS filings are indexed in this release, with latest receipts dated ${recentFcc[0]?.date ?? 'Undated'}.`,
@@ -1699,8 +1652,9 @@ export async function buildExtendedLiveInsight(
         ],
         comparisonChart: {
           id: 'fcc-filings-by-bureau',
-          title: 'FCC Proceeding Filings by Bureau',
-          subtitle: `Top seven labels ${fccScopeLabel}. Each filing counts once under its first listed bureau or the bureau of its first proceeding.`,
+          sourceTable: 'fcc_filings',
+          title: 'FCC submissions by first listed bureau',
+          subtitle: `Each filing counts once under its first listed bureau or the bureau of its first proceeding. We group “&” with “and” in bureau names.`,
           primarySeriesName: 'Filings',
           unit: 'count',
           points: makeBars(
@@ -1736,6 +1690,7 @@ export async function buildExtendedLiveInsight(
           [
             'publication_number',
             'publication_title',
+            'recommendation',
             'publication_date',
             'agency',
             'status',
@@ -1748,9 +1703,7 @@ export async function buildExtendedLiveInsight(
       ]);
 
       const openRecs = recs.rows.filter((r) => r.listed_open === true);
-      const priorityOpenRecs = openRecs.filter((r) =>
-        /priority|yes|true/i.test(str(r.priority))
-      );
+      const priorityOpenRecs = openRecs.filter(r => reportedYes(r.priority));
       const openAgencySet = new Set(
         openRecs.map((r) => str(r.agency)).filter(Boolean)
       );
@@ -1779,8 +1732,9 @@ export async function buildExtendedLiveInsight(
           id: `gao-${pubNum}-${idx}`,
           cells: {
             reportNum: pubNum,
-            title: clip(str(r.publication_title, 'GAO audit report'), 60),
-            agency: clip(str(r.agency, 'Federal agency'), 34),
+            title: str(r.publication_title, 'GAO report'),
+            recommendation: str(r.recommendation, 'Text unavailable'),
+            agency: str(r.agency, 'Recipient unavailable'),
             status: str(r.status, 'Open'),
             published: fmtDate(r.publication_date),
           },
@@ -1795,20 +1749,11 @@ export async function buildExtendedLiveInsight(
         updatedDate,
         releaseId,
         dataSource: 'live',
-        cardHeadline: `${openRecs.length.toLocaleString('en-US')} open GAO recommendations across ${openAgencySet.size.toLocaleString('en-US')} agencies`,
-        cardSummary: `${openRecs.length.toLocaleString('en-US')} recommendations listed as open across ${openReportSet.size.toLocaleString('en-US')} GAO reports, alongside ${reports.totalRows.toLocaleString('en-US')} published GAO reports.`,
-        cardStats: [
-          {
-            label: 'Open recommendations',
-            value: openRecs.length.toLocaleString('en-US'),
-            tone: 'alert',
-          },
-          { label: 'Agencies with open items', value: openAgencySet.size.toLocaleString('en-US') },
-          { label: 'GAO reports', value: formatRowCount(reports.totalRows) },
-        ],
+        cardHeadline: `${openRecs.length.toLocaleString('en-US')} open GAO recommendations across ${openAgencySet.size.toLocaleString('en-US')} recipients`,
+        cardSummary: `${openRecs.length.toLocaleString('en-US')} recommendations are listed as open across ${openReportSet.size.toLocaleString('en-US')} reports. Review the actions GAO recommended and who received them.`,
         whyItMatters: `Recommendations listed as open track unresolved GAO audit items separately from the full historical GAO report archive.`,
         takeaways: [
-          `${openRecs.length.toLocaleString('en-US')} ${recsScope} are listed as open across ${openAgencySet.size.toLocaleString('en-US')} agencies and ${openReportSet.size.toLocaleString('en-US')} reports (${priorityOpenRecs.length.toLocaleString('en-US')} priority).`,
+          `${openRecs.length.toLocaleString('en-US')} ${recsScope} are listed as open across ${openAgencySet.size.toLocaleString('en-US')} recipients and ${openReportSet.size.toLocaleString('en-US')} reports (${priorityOpenRecs.length.toLocaleString('en-US')} priority).`,
           `${byAgency[0]?.key ?? 'Leading agency'} has the highest open count (${(byAgency[0]?.count ?? 0).toLocaleString('en-US')} open recommendations).`,
           `The separate GAO reports archive holds ${reports.totalRows.toLocaleString('en-US')} published audit reports.`,
         ],
@@ -1816,7 +1761,7 @@ export async function buildExtendedLiveInsight(
           {
             label: 'Open recommendations',
             value: openRecs.length.toLocaleString('en-US'),
-            plainNote: `${openAgencySet.size.toLocaleString('en-US')} agencies · ${openReportSet.size.toLocaleString('en-US')} reports`,
+            plainNote: `${openAgencySet.size.toLocaleString('en-US')} recipients · ${openReportSet.size.toLocaleString('en-US')} reports`,
             scopeNote: 'Items listed as open by GAO',
             stafferNote: 'Rows where listed_open === true in gao_recommendations',
           },
@@ -1841,8 +1786,8 @@ export async function buildExtendedLiveInsight(
         ],
         comparisonChart: {
           id: 'gao-open-by-agency',
-          title: 'Agencies with the most open GAO recommendations',
-          subtitle: `Recommendations listed as open (${openRecs.length.toLocaleString('en-US')} open across ${openAgencySet.size.toLocaleString('en-US')} agencies and ${openReportSet.size.toLocaleString('en-US')} reports).`,
+          title: 'Recipients with the most open GAO recommendations',
+          subtitle: `Recommendations listed as open (${openRecs.length.toLocaleString('en-US')} open across ${openAgencySet.size.toLocaleString('en-US')} recipients and ${openReportSet.size.toLocaleString('en-US')} reports).`,
           sourceTable: 'gao_recommendations',
           primarySeriesName: 'Open recommendations',
           unit: 'count',
@@ -1862,10 +1807,11 @@ export async function buildExtendedLiveInsight(
             sourceTable: 'gao_recommendations',
             columns: [
               { key: 'reportNum', label: 'GAO #', mono: true, officialIdType: 'gao' },
-              { key: 'title', label: 'Audit report title' },
-              { key: 'agency', label: 'Target agency' },
-              { key: 'status', label: 'Status' },
               { key: 'published', label: 'Published', mono: true },
+              { key: 'agency', label: 'Recipient' },
+              { key: 'status', label: 'Status' },
+              { key: 'title', label: 'Report title', fullWidth: true },
+              { key: 'recommendation', label: 'Recommended action', fullWidth: true },
             ],
             rows,
           },
@@ -1874,132 +1820,49 @@ export async function buildExtendedLiveInsight(
     }
 
     case 'insight-provider-integrity': {
-      const [openPayments, exclusions, hospReports] = await Promise.all([
-        preview('cms_open_payments_summaries', [
-          'program_year',
-          'name',
-          'recipient_type',
-          'state',
-          'general_amount_usd',
-        ]),
-        count('sam_exclusion_observations'),
-        read('hospital_cost_reports',
-          ['ccn', 'cohort_year', 'fiscal_end'],
-          5_000
-        ),
+      const table = 'cms_open_payments_summaries';
+      const { file, meta } = await openReleaseTable(manifest, table);
+      // Let Parquet prune irrelevant row groups. Position and file order do not determine coverage.
+      const rows = await parquetReadObjects({
+        file, metadata: meta, compressors,
+        columns: ['aggregation_level', 'program_year', 'recipient_type', 'state', 'country_code',
+          'payment_category', 'category_amount_usd', 'category_payment_count'],
+        filter: { aggregation_level: { $in: ['national', 'states'] } },
+      });
+      const { year, general, research, states } = openPaymentsTotals(rows);
+      const scope = `${year} payments to physicians and non-physician practitioners. Teaching hospitals are excluded.`;
+      sources.add(table, `National and state summaries for ${year}. Individual recipient rows are excluded.`);
+      const stats = [general, research].flatMap(({ category, amount, payments }) => [
+        { label: `${category} payments`, value: formatUsdCompact(amount), plainNote: scope, stafferNote: 'National category_amount_usd' },
+        { label: `${category} payment count`, value: payments.toLocaleString('en-US'), plainNote: `${year} national count. A recipient can receive multiple payments.`, stafferNote: 'National category_payment_count' },
       ]);
-
-      const cohortYears = Array.from(
-        new Set(
-          hospReports.rows
-            .map((r) => num(r.cohort_year))
-            .filter((y) => y >= 1990 && y <= 2100)
-        )
-      ).sort((a, b) => a - b);
-      const cohortLabel =
-        cohortYears.length === 1
-          ? `${cohortYears[0]} cohort`
-          : cohortYears.length > 1
-            ? `${cohortYears[0]}-${cohortYears[cohortYears.length - 1]} cohorts`
-            : 'Historical cohort';
-
-      const topRecipients = [...openPayments.rows]
-        .filter((r) => str(r.name) && num(r.general_amount_usd) > 0)
-        .sort((a, b) => num(b.general_amount_usd) - num(a.general_amount_usd))
-        .slice(0, 12);
-      const byState = topCounts(openPayments.rows, 'state', 'Not listed').slice(0, 7);
-
-      const rows: DataTableRow[] = topRecipients.map((r, idx) => ({
-        id: `op-${idx}`,
-        cells: {
-          recipient: str(r.name),
-          type: str(r.recipient_type, 'Not listed'),
-          state: str(r.state, 'Not listed'),
-          year: str(r.program_year, 'Unknown'),
-          amount: formatUsdCompact(num(r.general_amount_usd)),
-        },
-        sortValues: {
-          amount: num(r.general_amount_usd),
-        },
-      }));
-
       return {
-        ...base,
-        updatedDate,
-        releaseId,
-        dataSource: 'live',
-        cardHeadline: `${formatRowCount(openPayments.totalRows)} Open Payments summary rows and ${hospReports.totalRows.toLocaleString('en-US')} hospital cost reports (${cohortLabel})`,
-        cardSummary: `Preview CMS general payment summaries alongside hospital cost reports (${cohortLabel}). The separate federal exclusion count does not identify any recipient shown here.`,
-        cardStats: [
-          { label: 'Summary rows', value: formatRowCount(openPayments.totalRows) },
-          { label: 'SAM exclusions', value: formatRowCount(exclusions.totalRows), tone: 'alert' },
-          { label: `Hospital reports (${cohortLabel})`, value: hospReports.totalRows.toLocaleString('en-US') },
-        ],
-        whyItMatters: `CMS Open Payments recipient summary rows, SAM.gov federal exclusion records, and CMS hospital cost reports indexed in separate federal tables.`,
-        takeaways: [
-          `${openPayments.totalRows.toLocaleString('en-US')} CMS Open Payments summary rows (not raw individual payment transactions) are indexed in cms_open_payments_summaries.`,
-          `${exclusions.totalRows.toLocaleString('en-US')} SAM.gov exclusion observations are indexed in sam_exclusion_observations.`,
-          `${hospReports.totalRows.toLocaleString('en-US')} CMS hospital cost reports cover the ${cohortLabel} in hospital_cost_reports.`,
-        ],
-        stats: [
-          {
-            label: 'Open Payments summary rows',
-            value: openPayments.totalRows.toLocaleString('en-US'),
-            plainNote: 'Summary rows (not raw payments)',
-            stafferNote: 'Total rows in cms_open_payments_summaries',
-          },
-          {
-            label: 'SAM exclusions',
-            value: exclusions.totalRows.toLocaleString('en-US'),
-            plainNote: 'Exclusion observations',
-            stafferNote: 'Total rows in sam_exclusion_observations',
-          },
-          {
-            label: 'Hospital cost reports',
-            value: hospReports.totalRows.toLocaleString('en-US'),
-            plainNote: `${cohortLabel}`,
-            stafferNote: 'Total rows and cohort_year in hospital_cost_reports',
-          },
-          {
-            label: 'Top sampled summary',
-            value: topRecipients.length ? formatUsdCompact(num(topRecipients[0].general_amount_usd)) : 'Unavailable',
-            plainNote: str(topRecipients[0]?.name, 'No positive amounts in preview'),
-            scopeNote: openPayments.scope,
-            stafferNote: 'Max general_amount_usd in sampled row group',
-          },
-        ],
+        ...base, updatedDate, releaseId, dataSource: 'live', stats,
+        cardHeadline: `${formatUsdCompact(general.amount)} in general payments to clinicians in ${year}`,
+        cardSummary: `Compare general payments by recipient state with national totals for general and research payments in ${year}.`,
+        plainSummary: scope,
         comparisonChart: {
-          id: 'provider-payments-by-state',
-          title: 'CMS Open Payments summary rows by state (sampled)',
-          subtitle: `${openPayments.scope}. This selection is neither random nor representative of national payment patterns.`,
-          sourceTable: 'cms_open_payments_summaries',
-          primarySeriesName: 'Summary rows',
-          unit: 'count',
-          points: makeBars(
-            byState.map((s) => ({
-              label: s.key,
-              value: s.count,
-              valueLabel: `${s.count.toLocaleString('en-US')} rows`,
-            }))
-          ),
+          id: 'general-payments-by-state', sourceTable: table, unit: 'usd',
+          title: `Largest general payment totals by recipient state in ${year}`,
+          subtitle: `${scope} State totals come from U.S. geographic summaries. National totals are reported separately.`,
+          primarySeriesName: 'General payments',
+          points: makeBars(states.map(({ state, amount, payments }) => ({
+            label: state, value: amount, valueLabel: formatUsdCompact(amount), meta: `${payments.toLocaleString('en-US')} payments`,
+          }))),
         },
-        tables: [
-          {
-            id: 'provider-open-payments-table',
-            title: 'Top sampled CMS Open Payments summary rows',
-            subtitle: `Highest general payment amounts in this preview. A summary can combine several payments.`,
-            scopeNote: openPayments.scope,
-            sourceTable: 'cms_open_payments_summaries',
-            columns: [
-              { key: 'recipient', label: 'Recipient' },
-              { key: 'type', label: 'Recipient type' },
-              { key: 'state', label: 'State', mono: true },
-              { key: 'year', label: 'Program year', mono: true },
-              { key: 'amount', label: 'General payments', align: 'right', mono: true },
-            ],
-            rows,
-          },
-        ],
+        tables: [{
+          id: 'provider-open-payments-table', sourceTable: table,
+          title: `General payments by recipient location in ${year}`,
+          subtitle: 'U.S. states, territories and military postal codes, ordered by reported amount. Payments to recipients outside the U.S. are excluded from this table.',
+          columns: [
+            { key: 'state', label: 'Location' }, { key: 'payments', label: 'Payments', align: 'right' },
+            { key: 'amount', label: 'General payments', align: 'right' },
+          ],
+          rows: states.map(({ state, payments, amount }) => ({
+            id: state, cells: { state, payments: payments.toLocaleString('en-US'), amount: amount.toLocaleString('en-US', { style: 'currency', currency: 'USD' }) },
+            sortValues: { payments, amount },
+          })),
+        }],
       };
     }
 
@@ -2054,11 +1917,6 @@ export async function buildExtendedLiveInsight(
         dataSource: 'live',
         cardHeadline: `${scdbCases.totalRows.toLocaleString('en-US')} Supreme Court decisions and ${formatRowCount(justiceVotes.totalRows)} justice votes`,
         cardSummary: `The Supreme Court Database covers ${scdbCases.totalRows.toLocaleString('en-US')} decisions from the ${terms} terms. It flags ${alterations.toLocaleString('en-US')} decisions as altering precedent.`,
-        cardStats: [
-          { label: 'SCOTUS cases', value: scdbCases.totalRows.toLocaleString('en-US') },
-          { label: 'Justice votes', value: justiceVotes.totalRows.toLocaleString('en-US') },
-          { label: 'Lower dockets', value: formatRowCount(dockets.totalRows) },
-        ],
         stats: [
           {
             label: 'SCOTUS decisions',
@@ -2120,118 +1978,50 @@ export async function buildExtendedLiveInsight(
     }
 
     case 'insight-corporate-distress': {
-      const [secFilings, secFacts, bankruptcies] = await Promise.all([
-        read('sec_filings', ['form'], 10_000),
-        count('sec_reported_facts'),
-        preview('courtlistener_bankruptcy_dockets',
-          ['court_id', 'docket_number', 'case_name', 'date_filed', 'dump_date']),
+      const archive = 'courtlistener_bankruptcy_dockets';
+      const [filings, { meta }] = await Promise.all([
+        read('sec_filings', ['form', 'filing_date', 'cik', 'is_amendment'], 10_000),
+        openReleaseTable(manifest, archive),
       ]);
-
-      const observedDumpDates = Array.from(
-        new Set(
-          bankruptcies.rows
-            .map((r) => isoDateOrEmpty(r.dump_date))
-            .filter(Boolean)
-        )
-      ).sort();
-      const dumpDateLabel =
-        observedDumpDates.length > 0
-          ? observedDumpDates[observedDumpDates.length - 1]
-          : 'Historical dump';
-
-      const byForm = topCounts(secFilings.rows, 'form', 'SEC form').slice(0, 7);
-      const recentBankruptcies = [...bankruptcies.rows]
-        .filter((r) => str(r.case_name))
-        .sort((a, b) =>
-          isoDateOrEmpty(b.date_filed).localeCompare(isoDateOrEmpty(a.date_filed))
-        )
-        .slice(0, 12);
-
-      const rows: DataTableRow[] = recentBankruptcies.map((r, idx) => ({
-        id: `bk-${idx}`,
-        cells: {
-          debtor: clip(str(r.case_name, 'Bankruptcy filing'), 48),
-          court: str(r.court_id, 'Bankr. Ct.').toUpperCase(),
-          docket: str(r.docket_number, 'Listed'),
-          filed: fmtDate(r.date_filed),
-        },
-      }));
-
+      const { date, missing, laterDate } = docketCoverage(meta);
+      const dockets = Number(meta.num_rows).toLocaleString('en-US');
+      sources.add(archive, 'Snapshot date and filing date coverage across all Parquet row groups');
+      const facts = count('sec_reported_facts').totalRows.toLocaleString('en-US');
+      const coverage = spanOf(filings.rows.map(r => isoDateOrEmpty(r.filing_date)));
+      const issuers = new Set(filings.rows.map(r => str(r.cik)).filter(Boolean)).size;
+      const byForm = topCounts(filings.rows, 'form');
+      const filingCount = filings.totalRows.toLocaleString('en-US');
+      const scope = `${filingCount} filings for ${issuers} SEC registrant identifiers, ${coverage}.`;
+      const stats = [
+        { label: 'Bankruptcy dockets', value: dockets, plainNote: `CourtListener snapshot of ${date}. ${missing.toLocaleString('en-US')} rows lack a filing date.`, stafferNote: 'Archive row count' },
+        { label: 'Snapshot date', value: date, plainNote: laterDate ? 'The archive includes some filing dates later than this snapshot.' : 'CourtListener archive date', stafferNote: 'dump_date across all row groups' },
+        { label: 'SEC filings', value: filingCount, plainNote: scope, stafferNote: 'sec_filings' },
+        { label: 'SEC financial facts', value: facts, plainNote: 'Individual reported values in a separate extract. Several can come from one filing.', stafferNote: 'sec_reported_facts' },
+      ];
       return {
-        ...base,
-        updatedDate,
-        releaseId,
-        dataSource: 'live',
-        cardHeadline: `${formatRowCount(bankruptcies.totalRows)} bankruptcy dockets (${dumpDateLabel} snapshot) and ${secFilings.totalRows.toLocaleString('en-US')} SEC filings`,
-        cardSummary: `Explore a preview of the ${dumpDateLabel} CourtListener bankruptcy archive. The SEC filings chart is a separate collection without a link to individual dockets.`,
-        cardStats: [
-          { label: 'Bankruptcy dockets', value: formatRowCount(bankruptcies.totalRows) },
-          { label: 'Archive snapshot', value: dumpDateLabel },
-          { label: 'SEC filings', value: secFilings.totalRows.toLocaleString('en-US') },
-        ],
-        whyItMatters: `Historical federal bankruptcy court dockets from CourtListener paired with SEC corporate filing records in the catalog.`,
-        takeaways: [
-          `${formatRowCount(bankruptcies.totalRows)} federal bankruptcy dockets are archived from the CourtListener ${dumpDateLabel} snapshot (bounded ${bankruptcies.rows.length.toLocaleString('en-US')}-row sample shown).`,
-          `${secFilings.totalRows.toLocaleString('en-US')} SEC corporate filings and ${secFacts.totalRows.toLocaleString('en-US')} reported financial facts are indexed separately.`,
-        ],
-        stats: [
-          {
-            label: 'Bankruptcy dockets',
-            value: bankruptcies.totalRows.toLocaleString('en-US'),
-            plainNote: `CourtListener ${dumpDateLabel} snapshot`,
-            scopeNote: bankruptcies.scope,
-            stafferNote: 'Total rows in courtlistener_bankruptcy_dockets',
-          },
-          {
-            label: 'Snapshot date',
-            value: dumpDateLabel,
-            plainNote: 'CourtListener archive snapshot date',
-            stafferNote: 'Observed dump_date in courtlistener_bankruptcy_dockets',
-          },
-          {
-            label: 'SEC filings',
-            value: secFilings.totalRows.toLocaleString('en-US'),
-            plainNote: 'Tracked corporate disclosures',
-            stafferNote: 'Total rows in sec_filings',
-          },
-          {
-            label: 'SEC financial facts',
-            value: secFacts.totalRows.toLocaleString('en-US'),
-            plainNote: 'Structured XBRL facts',
-            stafferNote: 'Total rows in sec_reported_facts',
-          },
-        ],
+        ...base, updatedDate, releaseId, dataSource: 'live', stats,
+        cardHeadline: `${dockets} bankruptcy dockets in the ${date} snapshot`,
+        cardSummary: `Check coverage of the ${date} bankruptcy archive and the separate SEC filing extract. The data does not link registrants to bankruptcy cases.`,
         comparisonChart: {
-          id: 'distress-sec-forms',
-          title: 'Indexed SEC corporate filings by form type',
-          subtitle: 'Counts across indexed SEC EDGAR filings.',
-          sourceTable: 'sec_filings',
-          primarySeriesName: 'SEC filings',
-          unit: 'count',
-          points: makeBars(
-            byForm.map((f) => ({
-              label: `Form ${f.key}`,
-              value: f.count,
-              valueLabel: `${f.count} filings`,
-            }))
-          ),
+          id: 'distress-sec-forms', title: 'Most frequent forms in the SEC extract', subtitle: scope,
+          sourceTable: 'sec_filings', primarySeriesName: 'SEC filings', unit: 'count',
+          points: makeBars(byForm.map(f => ({ label: `Form ${f.key}`, value: f.count }))),
         },
-        tables: [
-          {
-            id: 'distress-bankruptcy-table',
-            title: 'Sampled federal bankruptcy court dockets',
-            subtitle: `${bankruptcies.scope}. These examples show the latest filing dates within the preview only.`,
-            scopeNote: `The CourtListener snapshot is dated ${dumpDateLabel}. Use the source table to search beyond these rows.`,
-            sourceTable: 'courtlistener_bankruptcy_dockets',
-            columns: [
-              { key: 'debtor', label: 'Case / debtor name' },
-              { key: 'court', label: 'Bankruptcy court', mono: true },
-              { key: 'docket', label: 'Docket #', mono: true },
-              { key: 'filed', label: 'Date filed', mono: true },
-            ],
-            rows,
-          },
-        ],
+        tables: [{
+          id: 'sec-filing-coverage', sourceTable: 'sec_filings',
+          title: 'Filing dates and amendments by SEC form',
+          subtitle: `${scope} Amendments are included in the filing count. These filings are independent of the bankruptcy archive.`,
+          columns: [
+            { key: 'form', label: 'Form' }, { key: 'count', label: 'Filings', align: 'right' },
+            { key: 'amendments', label: 'Amendments', align: 'right' }, { key: 'dates', label: 'Filing dates' },
+          ],
+          rows: byForm.map(({ key, count }) => {
+            const rows = filings.rows.filter(r => str(r.form, 'Unspecified') === key);
+            const amendments = rows.filter(r => r.is_amendment === true).length;
+            return { id: key, cells: { form: key, count: String(count), amendments: String(amendments),
+              dates: spanOf(rows.map(r => isoDateOrEmpty(r.filing_date))) }, sortValues: { count, amendments } };
+          }),
+        }],
       };
     }
 

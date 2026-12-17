@@ -492,9 +492,9 @@ export const DASHBOARD_DIRECTORY_30: InsightDashboard[] = [
     servingTable: 'S11 macro_insight_panels',
     kicker: 'Rulemaking · FCC ECFS + Federal Register',
     accentClass: 'text-[#1d5c63]',
-    title: 'FCC proceedings and independent agency filings',
+    title: 'FCC filings and proceedings',
     cardSummary:
-      'FCC Electronic Comment Filing System proceedings and filings alongside independent agency Federal Register notices.',
+      'Find FCC submissions by proceeding and see which bureaus receive the most filings.',
     searchKeywords: [
       'fcc',
       'ecfs',
@@ -525,16 +525,16 @@ export const DASHBOARD_DIRECTORY_30: InsightDashboard[] = [
     taskId: 'P3-26',
     pillar: 'healthcare',
     servingTable: 'S11 macro_insight_panels',
-    kicker: 'Healthcare · CMS Open Payments + HCRIS + SAM',
+    kicker: 'Healthcare · CMS Open Payments',
     accentClass: 'text-[#8c3b23]',
-    title: 'Open Payments summaries and hospital cost reports',
+    title: 'Industry payments to clinicians',
     cardSummary:
-      'CMS Open Payments summary rows, hospital cost report cohorts, and SAM.gov exclusion records.',
+      'Compare general and research payments to physicians and non-physician practitioners in CMS Open Payments.',
     searchKeywords: [
       'open payments',
-      'hospitals',
-      'cost reports',
-      'sam exclusions',
+      'physicians',
+      'practitioners',
+      'research payments',
       'cms',
     ],
   }),
@@ -564,9 +564,9 @@ export const DASHBOARD_DIRECTORY_30: InsightDashboard[] = [
     servingTable: 'S11 macro_insight_panels',
     kicker: 'Courts · CourtListener Bankruptcy + SEC',
     accentClass: 'text-[#4f467a]',
-    title: 'Bankruptcy dockets',
+    title: 'Bankruptcy archive and SEC filing coverage',
     cardSummary:
-      'Federal bankruptcy court dockets from the indexed CourtListener snapshot alongside SEC company filings.',
+      'Check the dates covered by the CourtListener archive and explore forms in a separate SEC filing extract.',
     searchKeywords: ['bankruptcy', 'dockets', 'chapter 11', 'courts', 'sec'],
   }),
   makeDirectoryEntry({

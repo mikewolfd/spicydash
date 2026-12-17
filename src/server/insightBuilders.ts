@@ -1,3 +1,4 @@
+import { appearanceKey, lobbyistKey, reportedYes, witnessMeasures } from './dashboardSources.ts';
 import { findAgencyRecord, type AgencyLookupCandidate } from '../utils/federalAgencyProfile.ts';
 import type { CivicDestination } from '../types/civic.ts';
 import type {
@@ -11,10 +12,8 @@ import type {
   RangeBarItem,
   ScorecardItem,
   StackedSplitItem,
-  ThresholdBarItem,
 } from '../types/civic.ts';
 import {
-  computeDaysSince,
   computeDumbbellSpan,
   computeYoYPercent,
 } from '../utils/chartMath.ts';
@@ -108,6 +107,8 @@ export interface OiraReviewRow {
 }
 
 export interface OiraMeetingRow {
+  meeting_date?: string | Date | null;
+  meeting_status?: string | null;
   rin?: string | null;
   agency_code?: string | null;
   requestor_organization?: string | null;
@@ -323,40 +324,6 @@ const LDA_ISSUE_LABELS: Record<string, string> = {
   GOV: 'Government Contracting',
 };
 
-const DRUG_MANUFACTURER_DISPLAY: Record<string, string> = {
-  'bms primarycare': 'Bristol Myers Squibb / Pfizer',
-  'boehringer ing.': 'Boehringer Ingelheim / Eli Lilly',
-  'novo nordisk': 'Novo Nordisk',
-  'eli lilly & co.': 'Eli Lilly',
-  'janssen pharm.': 'Janssen (Johnson & Johnson)',
-  'janssen biotech': 'Janssen (Johnson & Johnson)',
-  'abbvie us llc': 'AbbVie',
-  'sanofi-aventis': 'Sanofi / Regeneron',
-  'regeneron pharm': 'Regeneron',
-  'astrazeneca': 'AstraZeneca',
-  'gilead sciences': 'Gilead Sciences',
-  'merck sharp & d': 'Merck',
-  'amgen': 'Amgen',
-  'vertex pharmace': 'Vertex Pharmaceuticals',
-  'pfizer us pharm': 'Pfizer',
-  'novartis': 'Novartis',
-};
-
-const PART_B_KNOWN_MAKERS: Record<string, string> = {
-  keytruda: 'Merck',
-  'darzalex faspro': 'Janssen (Johnson & Johnson)',
-  prolia: 'Amgen',
-  eylea: 'Regeneron',
-  'eylea hd': 'Regeneron',
-  opdivo: 'Bristol Myers Squibb',
-  ocrevus: 'Genentech (Roche)',
-  vabysmo: 'Genentech (Roche)',
-  'tecentriq': 'Genentech (Roche)',
-  'imfinzi': 'AstraZeneca',
-  'padcev': 'Astellas / Pfizer',
-  'enhertu': 'Daiichi Sankyo / AstraZeneca',
-};
-
 function cleanDrugBrand(raw: string): string {
   return raw
     .replace(/\*+$/g, '')
@@ -364,20 +331,6 @@ function cleanDrugBrand(raw: string): string {
     .trim();
 }
 
-function normalizeManufacturer(raw: string | null | undefined, brand: string): string {
-  const cleaned = (raw ?? '').trim();
-  if (cleaned && cleaned.toLowerCase() !== 'overall') {
-    const mapped = DRUG_MANUFACTURER_DISPLAY[cleaned.toLowerCase()];
-    if (mapped) return mapped;
-    return cleaned;
-  }
-  const byBrand = PART_B_KNOWN_MAKERS[cleanDrugBrand(brand).toLowerCase()];
-  return byBrand ?? 'CMS Reported Brand';
-}
-
-// ---------------------------------------------------------------------------
-// 1. FEDERAL BUDGET, DEBT & CBO HISTORY
-// ---------------------------------------------------------------------------
 export function buildBudgetInsight(
   base: InsightDashboard,
   evalActuals: CboEvalActualRow[],
@@ -624,7 +577,7 @@ export function buildBudgetInsight(
     const prevRow = idx > 0 ? recent5[idx - 1][1] : null;
     const yoy = prevRow ? computeYoYPercent(row.outlayTotal, prevRow.outlayTotal) : null;
     const yoyLabel =
-      yoy != null ? `${yoy >= 0 ? '+' : ''}${yoy.toFixed(1)}% YoY` : gdpPct || `FY ${fy}`;
+      yoy != null ? `${yoy >= 0 ? '+' : ''}${yoy.toFixed(1)}% outlays` : gdpPct || `FY ${fy}`;
 
     return {
       label: `FY ${fy}`,
@@ -635,7 +588,7 @@ export function buildBudgetInsight(
       secondaryValue: Number((row.revenueTotal / 1000).toFixed(2)),
       secondaryLabel: `${formatUsdCompact(row.revenueTotal * 1e9)} revenue`,
       lineValue: Number((defB / 1000).toFixed(2)),
-      lineLabel: `-${formatUsdCompact(defB * 1e9)}`,
+      lineLabel: formatUsdCompact(defB * 1e9),
       note: `Mandatory ${formatUsdCompact(row.mandatory * 1e9)} · Discretionary ${formatUsdCompact(row.discretionary * 1e9)} · Net interest ${formatUsdCompact(row.netInterest * 1e9)}.`,
     };
   });
@@ -768,11 +721,6 @@ export function buildBudgetInsight(
     updatedDate: ctx.updatedDate,
     cardHeadline: `FY ${latestFy} federal spending totaled ${formatUsdCompact(outlaysUsd)}`,
     cardSummary: `CBO historical actuals for fiscal year ${latestFy} show ${formatUsdCompact(revUsd)} in revenue and a ${formatUsdCompact(deficitUsd)} deficit. Net interest accounted for ${formatUsdCompact(interestUsd)} of spending.`,
-    cardStats: [
-      { label: `FY ${latestFy} Outlays`, value: formatUsdCompact(outlaysUsd) },
-      { label: 'Net Interest', value: formatUsdCompact(interestUsd), tone: 'alert' },
-      ...(hasDebt ? [{ label: 'National Debt', value: debtLabel }] : []),
-    ],
     stackedPreview: hasFullSplit
       ? [
           { label: `${earnedBenefitsPct}% SS & Medicare`, pct: earnedBenefitsPct, color: '#245c3a' },
@@ -828,7 +776,7 @@ export function buildBudgetInsight(
       id: 'cbo-actual-outlays-vs-revenue',
       variant: 'bar-line-combo',
       title: `Federal outlays, revenue, and annual deficit (FY ${recent5[0][0]} to FY ${latestFy})`,
-      subtitle: `${cboVintageNote}. Vertical bars compare annual outlays vs. tax revenue ($T); the line tracks the annual deficit.`,
+      subtitle: `${cboVintageNote}. Bars compare outlays and revenue in trillions of dollars. The line shows the size of the annual deficit.`,
       primarySeriesName: 'Actual federal outlays ($T)',
       secondarySeriesName: 'Actual tax revenue ($T)',
       lineSeriesName: 'Annual deficit ($T)',
@@ -1108,7 +1056,7 @@ export function buildMoneyInsight(
     return {
       label,
       callout: `${formatUsdCompact(agg.inHouse)} expenses · ${formatUsdCompact(agg.firmIncome)} firm income`,
-      meta: `${agg.filings.toLocaleString('en-US')} filings · Code ${code}`,
+      meta: `${agg.filings.toLocaleString('en-US')} filings with amounts · Code ${code}`,
       primaryValue: inHouseM,
       primaryLabel: `${formatUsdCompact(agg.inHouse)} in-house expenses`,
       secondaryValue: firmM,
@@ -1220,26 +1168,6 @@ export function buildMoneyInsight(
   }
   const cardSummary = summaryParts.length > 0 ? summaryParts.join(' ') : base.cardSummary;
 
-  const cardStats: InsightDashboard['cardStats'] = [];
-  if (hasInHouse) {
-    cardStats.push({
-      label: `${latestYear} Expenses`,
-      value: formatUsdCompact(totalInHouseExpensesUsd),
-    });
-  }
-  if (hasFirmIncome) {
-    cardStats.push({
-      label: `${latestYear} Firm Income`,
-      value: formatUsdCompact(totalFirmIncomeUsd),
-    });
-  }
-  if (hasFecCycle) {
-    cardStats.push({
-      label: `${primaryCycle} FEC (${primaryCycleCandidateCount || 'partial'} cands)`,
-      value: formatUsdCompact(primaryCycleUsd),
-    });
-  }
-
   const takeaways: string[] = [];
   if (hasInHouse && hasFirmIncome) {
     takeaways.push(
@@ -1271,7 +1199,7 @@ export function buildMoneyInsight(
   if (irs527Count > 0 || orgCommitteeCount > 0) {
     const parts: string[] = [];
     if (irs527Count > 0) parts.push(`${irs527Count.toLocaleString('en-US')} IRS 527 political organization records`);
-    if (orgCommitteeCount > 0) parts.push(`${orgCommitteeCount.toLocaleString('en-US')} organization-to-committee links`);
+    if (orgCommitteeCount > 0) parts.push(`${orgCommitteeCount.toLocaleString('en-US')} organization and committee name candidates`);
     takeaways.push(`Cross-referenced registry tables include ${parts.join(' and ')}.`);
   }
 
@@ -1308,15 +1236,15 @@ export function buildMoneyInsight(
   }
   if (orgCommitteeCount > 0 && stats.length < 4) {
     stats.push({
-      label: 'Org-PAC Links',
+      label: 'Possible committee matches',
       value: orgCommitteeCount.toLocaleString('en-US'),
-      scopeNote: 'Catalog registry rows',
-      plainNote: 'Organizations matched to FEC committees in the catalog.',
+      scopeNote: 'Name similarity alone cannot establish affiliation.',
+      plainNote: 'Organization and FEC committee name pairs flagged for review.',
       stafferNote: 'org_committee_links · catalog rows',
     });
   } else if (irs527Count > 0 && stats.length < 4) {
     stats.push({
-      label: 'IRS 527 Filings',
+      label: 'IRS 527 registry rows',
       value: irs527Count.toLocaleString('en-US'),
       scopeNote: 'Catalog registry rows',
       plainNote: 'Tax-exempt political organization IDs.',
@@ -1398,15 +1326,15 @@ export function buildMoneyInsight(
       columns: [
         { key: 'pac', label: 'Outside Spender (FEC)' },
         { key: 'cycle', label: 'Cycle', mono: true },
-        { key: 'posture', label: 'Ad Mix' },
-        { key: 'topTarget', label: 'Largest Target Race' },
+        { key: 'posture', label: 'Spending split' },
+        { key: 'topTarget', label: 'Largest candidate entry' },
         { key: 'total', label: `${primaryCycle} Spend`, align: 'right', mono: true },
       ],
       rows: spenderRows,
       visual: {
         kind: 'stacked-split',
-        primarySeriesName: 'Oppose Candidate Ads',
-        secondarySeriesName: 'Support Candidate Ads',
+        primarySeriesName: 'Opposing a candidate',
+        secondarySeriesName: 'Supporting a candidate',
         primaryColor: '#b84434',
         secondaryColor: '#2f6f8f',
         items: topSpenders.map((agg, idx): StackedSplitItem => {
@@ -1417,7 +1345,7 @@ export function buildMoneyInsight(
           return {
             id: `live-ie-${agg.cycle}-${idx}`,
             label: truncateText(titleCaseOrg(agg.name), 42),
-            sublabel: `${agg.cycle} cycle · Top target: ${targetName}`,
+            sublabel: `${agg.cycle} cycle · Largest entry: ${targetName}`,
             primaryValue: agg.oppose,
             secondaryValue: agg.support,
             totalValue: agg.total,
@@ -1426,7 +1354,7 @@ export function buildMoneyInsight(
             secondaryPct: supportPct,
             primaryText: `${formatUsdCompact(agg.oppose)} oppose (${opposePct}%)`,
             secondaryText: `${formatUsdCompact(agg.support)} support (${supportPct}%)`,
-            detail: `Positive-amount ${agg.cycle}-cycle FEC independent expenditures (partial coverage). Largest recorded target race: ${targetName}.`,
+            detail: `Positive-amount ${agg.cycle}-cycle FEC independent expenditures (partial coverage). Largest candidate entry for one position: ${targetName}.`,
             stafferNote: `fec_outside_spending_spenders · cycle ${agg.cycle}`,
           };
         }),
@@ -1442,7 +1370,6 @@ export function buildMoneyInsight(
     updatedDate: ctx.updatedDate,
     cardHeadline,
     cardSummary,
-    cardStats,
     plainSummary: `Senate Lobbying Disclosure Act (LDA) quarterly profiles report two distinct, overlapping metrics that cannot be combined: in-house lobbying expenses (which can include fees paid to outside firms) and outside lobbying firm income. Separately, Federal Election Commission (FEC) outside spending profiles report one candidate, election cycle, and support/oppose posture per profile with partial catalog coverage.`,
     whyItMatters: '',
     takeaways,
@@ -1453,7 +1380,7 @@ export function buildMoneyInsight(
             id: 'lobby-issues-live',
             variant: 'horizontal',
             title: `Top ${latestYear} Federal Lobbying Issues: In-House Expenses vs. Firm Income`,
-            subtitle: `Shown as separate non-additive bars for ${latestYear} Senate LDA issue disclosures. In-house expenses can include outside firm fees, and multi-issue filings appear in each tagged issue.`,
+            subtitle: `Each ${latestYear} lobbying filing contributes its full amount to every issue it names. These are overlapping totals. In-house expenses can also include outside firm fees.`,
             primarySeriesName: 'In-House Expenses ($M)',
             secondarySeriesName: 'Outside Firm Income ($M)',
             unit: 'usd',
@@ -1504,16 +1431,10 @@ export function buildRulemakingInsight(
   const underReview = oiraReviews.filter(
     (r) => String(r.review_status ?? '').toLowerCase() === 'under review'
   );
-  const meetingsByAgency = new Map<string, number>();
-  const meetingsByRin = new Map<string, number>();
-  for (const m of oiraMeetings) {
-    const ag = String(m.agency_code ?? '').trim().toUpperCase();
-    const rin = String(m.rin ?? '').trim();
-    if (ag) meetingsByAgency.set(ag, (meetingsByAgency.get(ag) ?? 0) + 1);
-    if (rin) meetingsByRin.set(rin, (meetingsByRin.get(rin) ?? 0) + 1);
-  }
-
-  // Recent concluded reviews (2024+) with valid review_days
+  // A RIN can be used for several reviews. The log does not have a review-specific join key.
+  const completedMeetings = oiraMeetings.filter(r => r.meeting_status === 'Completed');
+  const meetingDates = completedMeetings.map(r => toIsoDate(r.meeting_date)).filter(Boolean).sort();
+  const meetingPeriod = meetingDates.length ? `${meetingDates[0]} to ${meetingDates.at(-1)}` : 'Dates unavailable';
   const agencyDays = new Map<string, { sumDays: number; count: number; majorCount: number }>();
   const allRecentDays: number[] = [];
 
@@ -1525,231 +1446,98 @@ export function buildRulemakingInsight(
       existing.add(name);
       officeNames.set(code, existing);
     }
-    if (String(r.review_status ?? '').toLowerCase() === 'under review') continue;
-    const days = r.review_days != null ? toNum(r.review_days) : -1;
+    if (String(r.review_status ?? '').toLowerCase() !== 'concluded') continue;
+    const days = r.review_days == null || !String(r.review_days).trim() ? NaN : Number(r.review_days);
     const recDate = toIsoDate(r.received_date);
-    if (days < 0 || !recDate || recDate < '2024-01-01') continue;
+    if (!Number.isFinite(days) || days < 0 || !recDate || recDate < '2024-01-01') continue;
     allRecentDays.push(days);
     const ag = code;
     if (!ag) continue;
     const cur = agencyDays.get(ag) ?? { sumDays: 0, count: 0, majorCount: 0 };
     cur.sumDays += days;
     cur.count += 1;
-    if (r.economically_significant || r.major) cur.majorCount += 1;
+    if (reportedYes(r.economically_significant) || reportedYes(r.major)) cur.majorCount += 1;
     agencyDays.set(ag, cur);
   }
 
   allRecentDays.sort((a, b) => a - b);
   const medianOiraDays =
     allRecentDays.length > 0
-      ? Math.round(allRecentDays[Math.floor(allRecentDays.length / 2)])
+      ? (allRecentDays[Math.floor((allRecentDays.length - 1) / 2)] + allRecentDays[Math.floor(allRecentDays.length / 2)]) / 2
       : null;
 
   const overallStat = lifecycleStats.find(
     (s) => !s.agency_code && String(s.stratum ?? '').toLowerCase() === 'all'
   );
   const overallRulesCount = overallStat ? Math.round(toNum(overallStat.rules)) : null;
-  const overallMedianDays = overallStat ? Math.round(toNum(overallStat.median_days)) : null;
+  const overallMedianDays = overallStat?.median_days == null ? null : Number(overallStat.median_days);
 
-  // Pick top 6 highest-volume agencies with >= 25 recent reviews, sorted by average review days desc
-  const topAgencies = [...agencyDays.entries()]
+  const ranked = [...agencyDays.entries()]
     .filter(([, v]) => v.count >= 25)
-    .map(([code, v]) => ({
-      code,
-      avgDays: Math.round(v.sumDays / v.count),
-      count: v.count,
-      majorCount: v.majorCount,
-      meetings: meetingsByAgency.get(code) ?? 0,
-    }))
-    .sort((a, b) => b.avgDays - a.avgDays)
+    .map(([code, v]) => ({ code, mean: v.sumDays / v.count, ...v }))
+    .sort((a, b) => b.mean - a.mean || a.code.localeCompare(b.code))
     .slice(0, 6);
+  if (!ranked.length || medianOiraDays == null) return base;
 
-  if (topAgencies.length === 0) return base;
-
-  const chartPoints: ComparisonPoint[] = topAgencies.map((ag) => ({
-    ...office(ag.code),
-    meta: `${ag.count} reviews · ${ag.meetings} logged OIRA meetings`,
-    primaryValue: ag.avgDays,
-    primaryLabel: `${ag.avgDays} days avg`,
-    secondaryValue: 90,
-    secondaryLabel: '90-day benchmark',
-    note:
-      ag.avgDays > 90
-        ? `Exceeds the 90-day Executive Order 12866 review benchmark across ${ag.count} recent concluded reviews (${ag.majorCount} economically significant/major).`
-        : `Completed within the 90-day standard review benchmark across ${ag.count} recent concluded reviews (${ag.majorCount} economically significant/major).`,
-  }));
-
-  const activeSorted = [...underReview]
-    .sort((a, b) => {
-      const mDiff = (meetingsByRin.get(String(b.rin ?? '')) ?? 0) - (meetingsByRin.get(String(a.rin ?? '')) ?? 0);
-      if (mDiff !== 0) return mDiff;
-      return toIsoDate(b.received_date).localeCompare(toIsoDate(a.received_date));
-    })
-    .slice(0, 6);
-
-  const maxActiveDays = Math.max(
-    120,
-    ...activeSorted.map((r) => computeDaysSince(toIsoDate(r.received_date)) ?? 0)
-  );
-
-  const activeRows: DataTableRow[] = activeSorted.map((r, idx) => {
-    const rin = String(r.rin ?? 'N/A').trim();
-    const ag = String(r.agency_code ?? '').trim();
-    const recIso = toIsoDate(r.received_date);
-    const mtgs = meetingsByRin.get(rin) ?? 0;
-    const daysHeld = computeDaysSince(recIso);
-    return {
-      id: `live-oira-${idx}`,
-      cells: {
-        rule: truncateText(String(r.title ?? 'Federal Rulemaking'), 62),
-        agency: ag || 'Federal',
-        rin,
-        stage: String(r.stage ?? 'Active'),
-        received: formatShortDate(recIso),
-        meetings: String(mtgs),
-      },
-      cellDestinations: { agency: office(ag).destination },
-      sortValues: { received: recIso, meetings: mtgs },
-      inlineVisuals:
-        daysHeld != null
-          ? {
-              received: {
-                kind: 'threshold-bar',
-                value: daysHeld,
-                max: maxActiveDays,
-                threshold: 90,
-                sublabel:
-                  daysHeld > 90
-                    ? `${daysHeld}d held (>90d limit)`
-                    : `${daysHeld}d held`,
-              },
-            }
-          : undefined,
-      stafferNote: `${r.agency_name ?? ag} · oira_reviews status: ${r.review_status}`,
-    };
-  });
-
-  const slowest = topAgencies[0];
-
-  return {
-    ...base,
-    title: 'Federal rulemaking and OIRA reviews',
-    dataSource: 'live',
-    releaseId: ctx.releaseId,
-    updatedDate: ctx.updatedDate,
-    cardHeadline:
-      medianOiraDays != null
-        ? `${underReview.length} rules pending at OIRA · ${medianOiraDays}-day median concluded review (since Jan 2024)`
-        : `${underReview.length} rules pending at OIRA`,
-    cardSummary: `${underReview.length.toLocaleString('en-US')} reviews are pending at the Office of Information and Regulatory Affairs.${medianOiraDays != null ? ` Completed reviews received since January 2024 took a median of ${medianOiraDays} days.` : ''}`,
-    cardStats: [
-      { label: 'Pending Queue', value: String(underReview.length) },
-      ...(medianOiraDays != null ? [{ label: 'Concluded Median', value: `${medianOiraDays}d` }] : []),
-      { label: 'OIRA Meetings', value: oiraMeetings.length.toLocaleString('en-US') },
-    ],
-    plainSummary: `OIRA tracks Executive Order 12866 regulatory reviews against a 90-day benchmark. The ${underReview.length} pending reviews currently in queue are reported separately from the ${medianOiraDays ?? 'N/A'}-day median duration for concluded reviews received since January 2024.`,
-    whyItMatters: `${underReview.length} rules are awaiting OIRA clearance alongside ${oiraMeetings.length.toLocaleString('en-US')} logged outside-party meetings.`,
-    takeaways: [
-      `${underReview.length} rules are currently pending in the OIRA queue out of ${oiraReviews.length.toLocaleString('en-US')} total logged reviews.`,
-      `Concluded OIRA reviews received since Jan 2024 had a ${medianOiraDays ?? 'N/A'}-day median duration (${office(slowest.code).label} averaged ${slowest.avgDays} days).`,
-      ...(overallRulesCount != null && overallMedianDays != null
-        ? [
-            `Across ${overallRulesCount.toLocaleString('en-US')} historical rulemakings, median proposal-to-final duration is ${overallMedianDays} days.`,
-          ]
-        : []),
-    ],
-    stats: [
-      {
-        label: 'Pending OIRA queue',
-        value: String(underReview.length),
-        plainNote: 'Rules currently under White House review (separate from concluded median)',
-        stafferNote: "oira_reviews · status='Under Review'",
-      },
-      ...(medianOiraDays != null
-        ? [
-            {
-              label: 'Concluded review median',
-              value: `${medianOiraDays} days`,
-              plainNote: `Concluded OIRA reviews received since Jan 2024 (${allRecentDays.length.toLocaleString('en-US')} reviews; vs. 90-day benchmark)`,
-              stafferNote: 'oira_reviews · concluded received_date >= 2024-01-01',
-            },
-          ]
-        : []),
-      ...(overallRulesCount != null && overallMedianDays != null
-        ? [
-            {
-              label: 'Proposal-to-final median',
-              value: `${overallMedianDays} days`,
-              plainNote: `${formatRowCount(overallRulesCount)} historical rulemakings`,
-              stafferNote: 'agency_lifecycle_stats · stratum=all',
-            },
-          ]
-        : []),
-      {
-        label: 'Logged OIRA meetings',
-        value: oiraMeetings.length.toLocaleString('en-US'),
-        plainNote: 'Meetings with outside parties during review',
-        scopeNote: `The separate comment archive covers ${commentPeriodsRowCount.toLocaleString('en-US')} comment periods.`,
-        stafferNote: 'oira_meetings · catalog rows',
-      },
-    ],
-    comparisonChart: {
-      id: 'oira-avg-days-live',
-      variant: 'benchmark-bar',
-      benchmarkValue: 90,
-      benchmarkLabel: '90-day EO 12866 benchmark',
-      title: 'Average concluded OIRA review time by agency (received since Jan 2024)',
-      subtitle: 'Average calendar days for concluded EO 12866 reviews received since Jan 2024 (agencies with 25+ concluded reviews) vs. the 90-day benchmark.',
-      primarySeriesName: 'Avg. concluded review days',
-      secondarySeriesName: 'EO 12866 90-day benchmark',
-      unit: 'days',
-      sourceTable: 'oira_reviews',
-      points: chartPoints,
-    },
-    tables: [
-      {
-        id: 'live-active-oira-rules',
-        title: 'Active Federal Rules Currently Under OIRA Review',
-        subtitle: 'Queue of rules awaiting White House clearance, plotted by days held against the 90-day EO 12866 benchmark alongside logged outside meetings.',
-        sourceTable: 'oira_reviews',
-        columns: [
-          { key: 'rule', label: 'Rule Title' },
-          { key: 'agency', label: 'Agency', mono: true },
-          { key: 'rin', label: 'RIN', mono: true, officialIdType: 'rin' },
-          { key: 'stage', label: 'Stage' },
-          { key: 'received', label: 'Received', align: 'right', mono: true },
-          { key: 'meetings', label: 'Mtgs', align: 'right', mono: true },
-        ],
-        rows: activeRows,
-        visual: {
-          kind: 'threshold-bars',
-          thresholdValue: 90,
-          thresholdLabel: 'EO 12866 90-day benchmark',
-          unitLabel: 'd',
-          items: activeSorted.map((r, idx): ThresholdBarItem => {
-            const rin = String(r.rin ?? 'N/A').trim();
-            const ag = String(r.agency_code ?? 'Federal').trim();
-            const recIso = toIsoDate(r.received_date);
-            const mtgs = meetingsByRin.get(rin) ?? 0;
-            const daysHeld = computeDaysSince(recIso) ?? 0;
-            const overDelta = daysHeld - 90;
-            return {
-              id: `live-oira-${idx}`,
-              label: truncateText(String(r.title ?? 'Federal Rulemaking'), 56),
-              sublabel: `${ag} · RIN ${rin} · ${String(r.stage ?? 'Active')}`,
-              value: daysHeld,
-              valueLabel:
-                overDelta > 0
-                  ? `${daysHeld}d (+${overDelta}d over)`
-                  : `${daysHeld}d held`,
-              meta: `${mtgs} OIRA mtg${mtgs === 1 ? '' : 's'}`,
-              detail: `Received ${formatShortDate(recIso)} (${String(r.stage ?? 'Active')}). ${mtgs} outside-party meeting${mtgs === 1 ? '' : 's'} logged with White House OIRA reviewers.`,
-              stafferNote: `${r.agency_name ?? ag} · RIN ${rin}`,
-            };
-          }),
+  const pendingRows = underReview.filter(r => toIsoDate(r.received_date))
+    .sort((a,b) => toIsoDate(a.received_date).localeCompare(toIsoDate(b.received_date)) ||
+      String(a.rin).localeCompare(String(b.rin)))
+    .slice(0, 6)
+    .map((r, idx): DataTableRow => {
+      const agency = String(r.agency_code ?? '').trim();
+      const received = toIsoDate(r.received_date);
+      return {
+        id: `live-oira-${idx}`,
+        cells: {
+          rule: String(r.title || 'Title unavailable'), agency: agency || 'Unknown',
+          rin: String(r.rin || 'Not listed'), stage: String(r.stage || 'Not listed'),
+          received: formatShortDate(received),
         },
-      },
-    ],
+        cellDestinations: { agency: office(agency).destination },
+        sortValues: { received },
+      };
+    });
+
+  const count = underReview.length.toLocaleString('en-US');
+  const period = 'received since January 2024';
+  const headline = `${count} reviews pending at OIRA · ${medianOiraDays} days median for concluded reviews`;
+  const summary = `The Office of Information and Regulatory Affairs lists ${count} pending reviews. Completed reviews ${period} took a median of ${medianOiraDays} days.`;
+  const stats: InsightDashboard['stats'] = [
+    { label: 'Pending OIRA reviews', value: count, plainNote: 'Marked under review in this release', stafferNote: "oira_reviews · Under Review" },
+    { label: 'Concluded review median', value: `${medianOiraDays} days`, plainNote: `${allRecentDays.length.toLocaleString('en-US')} concluded reviews ${period} with a recorded duration`, stafferNote: 'oira_reviews · Concluded' },
+    ...(overallRulesCount != null && overallMedianDays != null ? [{
+      label: 'Proposal-to-final median', value: `${overallMedianDays} days`,
+      plainNote: `Published estimate for ${overallRulesCount.toLocaleString('en-US')} rulemakings across agencies. This covers a different process from OIRA review.`,
+      stafferNote: 'agency_lifecycle_stats · all',
+    }] : []),
+    { label: 'Completed meeting entries', value: completedMeetings.length.toLocaleString('en-US'),
+      plainNote: `${meetingPeriod}. The log covers a separate period and can contain repeated entries.`,
+      scopeNote: `${oiraMeetings.length.toLocaleString('en-US')} log rows across all statuses. The comment archive has ${commentPeriodsRowCount.toLocaleString('en-US')} period records.`,
+      stafferNote: 'oira_meetings · Completed' },
+  ];
+  return {
+    ...base, dataSource: 'live', releaseId: ctx.releaseId, updatedDate: ctx.updatedDate,
+    cardHeadline: headline, cardSummary: summary, plainSummary: summary, stats,
+    comparisonChart: {
+      id: 'oira-avg-days-live', title: 'Longest average OIRA reviews by office',
+      subtitle: `Offices with at least 25 concluded reviews ${period}, ranked by mean calendar days. The overall median above includes smaller offices.`,
+      primarySeriesName: 'Average days', unit: 'days', sourceTable: 'oira_reviews',
+      points: ranked.map(({ code, mean, count, majorCount }) => ({
+        ...office(code), primaryValue: Math.round(mean), primaryLabel: `${Math.round(mean)} days`,
+        meta: `${count} reviews · ${majorCount} marked major or economically significant`,
+      })),
+    },
+    tables: [{
+      id: 'live-active-oira-rules', title: 'Oldest pending reviews by receipt date',
+      subtitle: 'The review log identifies pending rules. A rule number can recur across reviews, so it cannot identify which meetings belong to this review.',
+      sourceTable: 'oira_reviews',
+      columns: [
+        { key: 'rule', label: 'Rule title' }, { key: 'agency', label: 'Office', mono: true },
+        { key: 'rin', label: 'RIN', mono: true, officialIdType: 'rin' },
+        { key: 'stage', label: 'Stage' }, { key: 'received', label: 'Received', align: 'right', mono: true },
+      ],
+      rows: pendingRows,
+    }],
   };
 }
 
@@ -1802,15 +1590,16 @@ export function buildHealthcareInsight(
     const brand = cleanDrugBrand(String(r.brand_name ?? ''));
     if (!brand) continue;
     const key = makeDrugKey(r.brand_name, r.generic_name);
-    const maker = normalizeManufacturer(r.manufacturer_name, brand);
+    const maker = r.manufacturer_name?.trim();
+    if (!maker || maker.toLowerCase() === 'overall') continue;
     const cur = mftrsByKey.get(key) ?? new Map<string, number>();
     cur.set(maker, (cur.get(maker) ?? 0) + toNum(r.total_spending_usd));
     mftrsByKey.set(key, cur);
   }
 
-  const formatMakerLabel = (key: string, brand: string): string => {
+  const formatMakerLabel = (key: string): string => {
     const map = mftrsByKey.get(key);
-    if (!map || map.size === 0) return 'All manufacturers';
+    if (!map || map.size === 0) return 'Manufacturer unavailable';
     const sorted = [...map.entries()].sort((a, b) => b[1] - a[1]);
     if (sorted.length === 1) return sorted[0][0];
     return `${sorted[0][0]} (+${sorted.length - 1} more)`;
@@ -1876,7 +1665,7 @@ export function buildHealthcareInsight(
       combinedByKey.set(exactKey, {
         brand,
         generic,
-        manufacturer: formatMakerLabel(exactKey, brand),
+        manufacturer: formatMakerLabel(exactKey),
         partDUsd,
         medicaidUsd,
         totalUsd: partDUsd + medicaidUsd,
@@ -1923,14 +1712,16 @@ export function buildHealthcareInsight(
   const uniqueHospitalCcns = new Set(
     hospitalReports.map((h) => String(h.ccn ?? '')).filter(Boolean)
   );
-  let totalHospitalBeds = 0;
-  const latestBedsByCcn = new Map<string, number>();
+  const bedsByFacility = new Map<string, Set<number>>();
   for (const m of hospitalMeasures) {
-    if (String(m.measure ?? '').toLowerCase() === 'hospital_beds' && m.ccn) {
-      latestBedsByCcn.set(String(m.ccn), toNum(m.value));
-    }
+    if (m.measure !== 'hospital_beds' || !m.ccn || !uniqueHospitalCcns.has(m.ccn) ||
+        m.value == null || !String(m.value).trim() || !Number.isFinite(Number(m.value))) continue;
+    const values = bedsByFacility.get(m.ccn) ?? new Set<number>();
+    values.add(Number(m.value));
+    bedsByFacility.set(m.ccn, values);
   }
-  for (const beds of latestBedsByCcn.values()) totalHospitalBeds += beds;
+  const reportedBeds = [...bedsByFacility.values()].filter(values => values.size === 1);
+  const totalHospitalBeds = reportedBeds.reduce((total, values) => total + [...values][0], 0);
 
   const chartPoints: ComparisonPoint[] = leaders.map((d) => ({
     label: d.generic ? `${d.brand} (${d.generic})` : d.brand,
@@ -2014,8 +1805,8 @@ export function buildHealthcareInsight(
     {
       id: 'hc-live-2',
       cells: {
-        cohort: `CMS Part B clinic biologics (${maxBY})`,
-        records: `${partB.filter((r) => Math.round(toNum(r.benefit_year)) === maxBY).length.toLocaleString('en-US')} biologics`,
+        cohort: `CMS Part B drug codes (${maxBY})`,
+        records: `${partB.filter((r) => Math.round(toNum(r.benefit_year)) === maxBY).length.toLocaleString('en-US')} codes`,
         keyFigure: formatUsdCompact(partBTotalAll),
         context: `Separate physician-administered Part B cohort (${maxBY}, excluded from Part D + Medicaid sum)`,
       },
@@ -2027,7 +1818,7 @@ export function buildHealthcareInsight(
         cohort: `CMS hospital cost reports (${hospitalCohortLabel})`,
         records: `${uniqueHospitalCcns.size.toLocaleString('en-US')} hospitals`,
         keyFigure: `${Math.round(totalHospitalBeds).toLocaleString('en-US')} beds`,
-        context: `${hospitalReports.length.toLocaleString('en-US')} CMS-2552-10 cost reports (${hospitalCohortLabel})`,
+        context: `Counted one value per facility for ${reportedBeds.length.toLocaleString('en-US')} facility IDs. Missing or conflicting counts are excluded.`,
       },
       sortValues: { keyFigure: 3 },
     },
@@ -2035,8 +1826,8 @@ export function buildHealthcareInsight(
       id: 'hc-live-4',
       cells: {
         cohort: 'Open Payments summary rows and SAM exclusions',
-        records: `${formatRowCount(openPaymentsRowCount)} summary rows`,
-        keyFigure: `${formatRowCount(samExclusionsRowCount)} SAM rows`,
+        records: `${openPaymentsRowCount.toLocaleString('en-US')} summary rows`,
+        keyFigure: `${samExclusionsRowCount.toLocaleString('en-US')} SAM rows`,
         context: 'CMS Open Payments summary rows (not individual transactions) alongside SAM.gov exclusions',
       },
       sortValues: { keyFigure: 4 },
@@ -2052,7 +1843,7 @@ export function buildHealthcareInsight(
       sourceTable: 'cms_part_d_drug_spending',
       columns: [
         { key: 'drug', label: 'Brand (Generic)' },
-        { key: 'manufacturer', label: 'Reported manufacturers' },
+        { key: 'manufacturer', label: 'Part D manufacturer by spending' },
         { key: 'partD', label: `Part D (${combinedYear})`, align: 'right', mono: true },
         { key: 'medicaid', label: `Medicaid (${combinedYear})`, align: 'right', mono: true },
         { key: 'total', label: 'Combined gross', align: 'right', mono: true },
@@ -2130,8 +1921,8 @@ export function buildHealthcareInsight(
       kind: 'coverage-grid',
       items: oversightRows.map((r, idx): CoverageCardItem => {
         const labels: [string, string, CoverageCardItem['tone']][] = [
-          ['Part D gross', 'All-mftr drugs', 'forest'],
-          ['Part B gross', 'Biologics', 'teal'],
+          ['Part D gross', 'All manufacturers', 'forest'],
+          ['Part B gross', 'Drug codes', 'teal'],
           ['Beds reported', 'Unique CCNs', 'marigold'],
           ['SAM exclusions', 'Summary rows', 'crimson'],
         ];
@@ -2162,11 +1953,6 @@ export function buildHealthcareInsight(
     updatedDate: ctx.updatedDate,
     cardHeadline: `Top ${leaders.length} Part D & Medicaid drugs reached ${formatUsdCompact(leadingTotalUsd)} (${combinedYear}, before rebates)`,
     cardSummary: `In ${combinedYear}, Medicare Part D and Medicaid spent ${formatUsdCompact(leadingTotalUsd)} before rebates on the top ${leaders.length} drugs listed in both programs. ${leader.brand} ranked first.`,
-    cardStats: [
-      { label: `Top ${leaders.length} (${combinedYear})`, value: formatUsdCompact(leadingTotalUsd) },
-      { label: 'Hospital cohort', value: hospitalCohortLabel },
-      { label: 'SAM exclusions', value: formatRowCount(samExclusionsRowCount), tone: 'alert' },
-    ],
     plainSummary: `Top ${leaders.length} combined Medicare Part D and Medicaid drugs totaled ${formatUsdCompact(leadingTotalUsd)} in ${combinedYear} gross spending before rebates (${formatUsdCompact(leadingPartDUsd)} Part D + ${formatUsdCompact(leadingMedicaidUsd)} Medicaid), using all-manufacturer totals matched on exact brand and generic name. Medicare Part B (${maxBY}) is reported in a separate table below.`,
     whyItMatters: `Hospital cost reports in this release cover the ${hospitalCohortLabel} (${uniqueHospitalCcns.size.toLocaleString('en-US')} unique facilities), and Open Payments reflects summary totals rather than individual transactions.`,
     takeaways: [
@@ -2226,22 +2012,15 @@ export function buildRevolvingDoorInsight(
   courtDisclosuresRowCount: number,
   ctx: LiveBuildContext
 ): InsightDashboard {
-  const accepted = identityDecisions.filter((r) => {
-    const d = String(r.decision ?? '').toLowerCase();
-    return d === 'accepted' || d === 'accept';
-  });
+  const { accepted, distinctWitnessCount, distinctLobbyistCount } = witnessMeasures(identityDecisions);
   if (accepted.length === 0 && senateTx.length === 0) return base;
 
-  const distinctWitnessKeys = new Set<string>();
-  const distinctLobbyistIds = new Set<string>();
   let maxAsOfIso = '';
 
   const byOrg = new Map<string, { decisions: number; witnesses: Set<string>; lobbyists: Set<string> }>();
   for (const r of accepted) {
-    const wk = String(r.witness_key_current ?? r.witness_key ?? r.stated_name ?? '').trim();
-    if (wk) distinctWitnessKeys.add(wk);
-    const lid = String(r.lda_lobbyist_id ?? r.external_native_id ?? '').trim();
-    if (lid) distinctLobbyistIds.add(lid);
+    const wk = appearanceKey(r);
+    const lid = lobbyistKey(r);
     const rawAsOf = toIsoDate(r.as_of ?? r.decided_at);
     if (rawAsOf && rawAsOf > maxAsOfIso) maxAsOfIso = rawAsOf;
 
@@ -2261,8 +2040,6 @@ export function buildRevolvingDoorInsight(
   }
 
   const acceptedDecisionsCount = accepted.length;
-  const distinctWitnessCount = distinctWitnessKeys.size;
-  const distinctLobbyistCount = distinctLobbyistIds.size;
   const asOfDateLabel = maxAsOfIso ? formatShortDate(maxAsOfIso) : ctx.updatedDate;
 
   const topOrgs = [...byOrg.entries()]
@@ -2274,7 +2051,7 @@ export function buildRevolvingDoorInsight(
 
   const chartPoints: ComparisonPoint[] = topOrgs.map(([org, info]) => ({
     label: truncateText(org, 44),
-    meta: `${info.witnesses.size} distinct witness${info.witnesses.size === 1 ? '' : 'es'} · ${info.lobbyists.size} lobbyist${info.lobbyists.size === 1 ? '' : 's'}`,
+    meta: `${info.witnesses.size} distinct hearing appearances · ${info.lobbyists.size} lobbyist${info.lobbyists.size === 1 ? '' : 's'}`,
     primaryValue: info.decisions,
     primaryLabel: `${info.decisions} accepted decisions`,
     note: `Accepted witness-to-lobbyist decisions for ${truncateText(org, 50)} (spicyentities.witness_appearance_decisions joined to congressional-tech.witnesses).`,
@@ -2296,15 +2073,15 @@ export function buildRevolvingDoorInsight(
     const chamberStr = r.chamber
       ? `${String(r.chamber).charAt(0).toUpperCase()}${String(r.chamber).slice(1).toLowerCase()} hearing`
       : String(r.role ?? 'Hearing witness -> LDA lobbyist').replace(/_/g, ' ');
-    const lid = String(r.lda_lobbyist_id ?? r.external_native_id ?? '').trim();
+    const lid = lobbyistKey(r) ?? '';
     const pkg = String(r.witness_package_id ?? '').trim();
     return {
       id: `live-wad-${idx}`,
       cells: {
         person: displayName,
-        org: truncateText(displayOrg, 48),
+        org: displayOrg,
         role: chamberStr,
-        verified: lid || formatShortDate(toIsoDate(r.as_of ?? r.decided_at)),
+        verified: lid || 'Not listed',
       },
       cellHrefs: pkg
         ? {
@@ -2315,7 +2092,7 @@ export function buildRevolvingDoorInsight(
             },
           }
         : undefined,
-      sortValues: { verified: toIsoDate(r.as_of ?? r.decided_at) },
+      sortValues: { verified: lid },
       stafferNote: `spicyentities.witness_appearance_decisions · witness_key_current ${r.witness_key_current ?? r.witness_key ?? 'N/A'} · lda_lobbyist_id ${lid || 'N/A'}`,
     };
   });
@@ -2334,9 +2111,9 @@ export function buildRevolvingDoorInsight(
     return {
       id: `live-stx-${idx}`,
       cells: {
-        asset: `${truncateText(String(t.asset_name ?? ''), 38)}${ticker}`,
-        action: String(t.transaction_type ?? 'Trade'),
-        owner: String(t.owner ?? 'Self'),
+        asset: `${t.asset_name}${ticker}`,
+        action: String(t.transaction_type ?? 'Not listed'),
+        owner: String(t.owner ?? 'Not listed'),
         amount: String(t.amount_raw ?? formatUsdCompact(toNum(t.amount_lower_usd))),
         date: formatShortDate(toIsoDate(t.transaction_date)),
       },
@@ -2357,11 +2134,6 @@ export function buildRevolvingDoorInsight(
     updatedDate: asOfDateLabel,
     cardHeadline: `Lobbyist hearing appearances & official financial disclosures`,
     cardSummary: `${acceptedDecisionsCount.toLocaleString('en-US')} accepted matches link ${distinctWitnessCount.toLocaleString('en-US')} hearing appearances to ${distinctLobbyistCount.toLocaleString('en-US')} registered ${distinctLobbyistCount === 1 ? 'lobbyist' : 'lobbyists'}${asOfSuffix}. The financial disclosures cover separate records.`,
-    cardStats: [
-      { label: 'Accepted Decisions', value: acceptedDecisionsCount.toLocaleString('en-US') },
-      { label: 'Witness Appearances', value: distinctWitnessCount.toLocaleString('en-US') },
-      { label: 'Distinct Lobbyists', value: distinctLobbyistCount.toLocaleString('en-US') },
-    ],
     plainSummary: `Federal ethics disclosures span three distinct public records: confirmed matches linking congressional hearing witness appearances to registered Senate LDA lobbyists, STOCK Act periodic transaction reports filed by members of Congress in dollar ranges, and annual federal judicial financial disclosure filings.`,
     whyItMatters: '',
     takeaways: [
@@ -2404,7 +2176,7 @@ export function buildRevolvingDoorInsight(
     comparisonChart: {
       id: 'revolving-door-orgs-live',
       title: 'Top stated organizations in accepted witness-lobbyist decisions',
-      subtitle: `Ranked by confirmed witness-to-lobbyist matches from congressional hearing rosters${asOfSuffix}.`,
+      subtitle: `Ranked by accepted decisions. One appearance may have multiple matches${asOfSuffix}.`,
       primarySeriesName: 'Accepted Witness-Lobbyist Decisions',
       unit: 'count',
       sourceTable: 'spicyentities.witness-appearance-decisions',
@@ -2414,7 +2186,7 @@ export function buildRevolvingDoorInsight(
       {
         id: 'live-revolving-matches',
         title: 'Accepted hearing witness-to-lobbyist decisions',
-        subtitle: `Confirmed matches linking congressional hearing witnesses to Senate LDA lobbyists${asOfSuffix}.`,
+        subtitle: `Accepted matches between hearing appearances and registered lobbyist records${asOfSuffix}.`,
         scopeNote: `${acceptedDecisionsCount.toLocaleString('en-US')} accepted decisions · ${distinctWitnessCount.toLocaleString('en-US')} witness appearances · ${distinctLobbyistCount.toLocaleString('en-US')} distinct LDA lobbyists`,
         sourceTable: 'spicyentities.witness-appearance-decisions',
         columns: [
@@ -2429,8 +2201,8 @@ export function buildRevolvingDoorInsight(
         ? [
             {
               id: 'live-senate-stock-trades',
-              title: 'Largest Recent Senate STOCK Act Financial Transactions',
-              subtitle: 'Highest-value disclosed trades parsed from official Senate Periodic Transaction Reports (plotted on a log dollar range scale).',
+              title: 'Senate disclosures with the highest reported upper bounds',
+              subtitle: 'Transactions ranked by the upper bound of each reported range, then by date. Open-ended ranges have no upper bound and are excluded.',
               sourceTable: 'senate_disclosure_transactions',
               columns: [
                 { key: 'asset', label: 'Asset & Ticker' },
@@ -2460,7 +2232,7 @@ export function buildRevolvingDoorInsight(
                 ],
                 items: topSenateTx.map((t, idx): RangeBarItem => {
                   const ticker = t.ticker && t.ticker !== '--' ? ` (${t.ticker})` : '';
-                  const actRaw = String(t.transaction_type ?? 'Trade');
+                  const actRaw = String(t.transaction_type ?? 'Not listed');
                   const actLower = actRaw.toLowerCase();
                   const directionKey: RangeBarItem['directionKey'] = actLower.includes('purchase')
                     ? 'purchase'
@@ -2478,7 +2250,7 @@ export function buildRevolvingDoorInsight(
                   return {
                     id: `live-stx-${idx}`,
                     label: `${truncateText(String(t.asset_name ?? ''), 38)}${ticker}`,
-                    sublabel: String(t.owner ?? 'Self'),
+                    sublabel: String(t.owner ?? 'Not listed'),
                     lowValue: low,
                     highValue: high,
                     rangeLabel: String(t.amount_raw ?? `${formatUsdCompact(low)} - ${formatUsdCompact(high)}`),
@@ -2486,7 +2258,7 @@ export function buildRevolvingDoorInsight(
                     directionLabel: actRaw,
                     color,
                     dateLabel: formatShortDate(toIsoDate(t.transaction_date)),
-                    detail: `Owner: ${String(t.owner ?? 'Self')} · Trade date ${formatShortDate(toIsoDate(t.transaction_date))}.`,
+                    detail: `Owner: ${String(t.owner ?? 'Not listed')} · Trade date ${formatShortDate(toIsoDate(t.transaction_date))}.`,
                     stafferNote: `senate_disclosure_transactions · filing year ${t.filing_year ?? 'Recent'}`,
                   };
                 }),
@@ -2542,16 +2314,20 @@ export function buildScorecardsInsight(
     identities.set(id, identities.has(id) && identities.get(id) !== accepted ? null : accepted);
   }
 
+  let numericRatings = 0;
   const lcvByBio = new Map<string, number | null>();
   const heritageByBio = new Map<string, number | null>();
   for (const r of ratings) {
+    if (r.value_number == null || !String(r.value_number).trim()) continue;
+    const val = Number(r.value_number);
+    if (!Number.isFinite(val)) continue;
+    numericRatings++;
     const scores = r.scorecard_id === lcvCard.scorecard_id && r.metric_id === 'annual'
       ? lcvByBio : r.scorecard_id === heritageCard.scorecard_id && r.metric_id === 'overall'
         ? heritageByBio : null;
-    if (!scores || r.value_number == null || String(r.value_number).trim() === '') continue;
+    if (!scores) continue;
     const bio = identities.get(`${r.scorecard_id}::${r.publisher_member_key}`);
-    const val = Number(r.value_number);
-    if (!bio || !Number.isFinite(val) || val < 0 || val > 100) continue;
+    if (!bio || val < 0 || val > 100) continue;
     scores.set(bio, scores.has(bio) && scores.get(bio) !== val ? null : val);
   }
 
@@ -2705,11 +2481,6 @@ export function buildScorecardsInsight(
     updatedDate: ctx.updatedDate,
     cardHeadline: `${scored.length} current members with both ratings`,
     cardSummary: `Compare ${lcvPeriod} League of Conservation Voters (LCV) scores with Heritage Action ratings for the ${heritagePeriod}. ${scored.length} current members have a verified match and a published score in both.`,
-    cardStats: [
-      { label: 'Publishers', value: String(publishers.length) },
-      { label: 'Editions', value: String(scorecards.length) },
-      { label: 'Matched members', value: String(scored.length) },
-    ],
     plainSummary: 'Each group selects its own votes, time period and scoring method.',
     whyItMatters: 'A small gap between these ratings cannot establish bipartisan voting.',
     takeaways: [],
@@ -2723,7 +2494,7 @@ export function buildScorecardsInsight(
       {
         label: 'Scorecard Editions',
         value: String(scorecards.length),
-        plainNote: `${formatRowCount(ratings.length)} published member scores`,
+        plainNote: `${numericRatings.toLocaleString('en-US')} of ${ratings.length.toLocaleString('en-US')} rating records have a numeric value.`,
         stafferNote: 'scorecards + scorecard_member_ratings',
       },
       {

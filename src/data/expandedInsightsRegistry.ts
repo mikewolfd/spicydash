@@ -13,7 +13,7 @@ const graphTables: Record<string, Omit<DataTableSection, 'rows'>> = {
       { key: 'date', label: 'Effective Date', mono: true },
       { key: 'from', label: 'Former Agency' },
       { key: 'to', label: 'Successor Agency' },
-      { key: 'basis', label: 'Reason for Change' },
+      { key: 'basis', label: 'Source notes on the effective date', fullWidth: true },
     ],
   },
   'insight-corporate-shadow-footprint': {
@@ -73,7 +73,7 @@ const graphTables: Record<string, Omit<DataTableSection, 'rows'>> = {
       { key: 'org', label: 'Organization' },
       { key: 'appearances', label: 'Testimony links', align: 'right', mono: true },
       { key: 'current', label: 'Current Links', align: 'right', mono: true },
-      { key: 'role', label: 'Testimony Context' },
+      { key: 'role', label: 'Example role' },
     ],
   },
   'insight-popular-act-churn': {

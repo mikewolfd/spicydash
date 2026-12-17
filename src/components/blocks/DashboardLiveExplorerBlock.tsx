@@ -1,4 +1,5 @@
 import type { ExplorerRequest } from '../../utils/destinationModel';
+import { RecordList } from './RecordList';
 import { ActionDestination } from '../ActionDestination';
 import { useEffect, useState } from 'react';
 import { ArrowRight, ExternalLink, Search } from 'lucide-react';
@@ -101,7 +102,7 @@ export function DashboardLiveExplorerBlock({
   const count = data && ('hits' in data ? data.hits.length : data.items.length);
   const resultCount = (
     <span role="status" className="text-xs text-muted tabular-nums">
-      {count == null ? 'Searching…' : `${count} shown · up to ${explorer.limit} results${request.query ? ` for “${request.query}”` : ''}`}
+      {count == null ? 'Searching…' : `${count}${agencyHistory ? (count === 1 ? ' outcome' : ' outcomes') : ''} shown · up to ${explorer.limit} results${request.query ? ` for “${request.query}”` : ''}`}
     </span>
   );
 
@@ -532,8 +533,8 @@ export function DashboardLiveExplorerBlock({
                 {agencyHistory ? 'Agency reorganizations' : 'Organization name and status changes'}
               </h2>
               <p className="mt-0.5 text-xs sm:text-sm text-[#4f6055]">
-                {agencyHistory ? 'Find an agency by its current or previous name.' :
-                  'Filter mergers, splits and name changes by organization, event type or identifier. Inactive records retain their historical names.'}
+                {agencyHistory ? 'Search RefSpec by predecessor or successor. Each result shows one outcome. A reorganization can have several successors.' :
+                  'Search SpicyEntities by organization, event type or identifier. Inactive records retain their historical names.'}
               </p>
             </div>
             {resultCount}
@@ -567,66 +568,35 @@ export function DashboardLiveExplorerBlock({
             </button>
           </form>
 
-          <div className="overflow-x-auto border-t border-[#edf1eb]">
-            <table className="w-full text-left border-collapse text-xs">
-              <thead>
-                <tr className="border-b border-[#dfe5dc] bg-[#f3f6f1] text-xs font-semibold uppercase tracking-wide text-[#4f6055]">
-                  <th className="px-3.5 py-2.5">Effective Date</th>
-                  <th className="px-3.5 py-2.5">{agencyHistory ? 'Successor' : 'Organization'}</th>
-                  <th className="px-3.5 py-2.5">Change Type</th>
-                  <th className="px-3.5 py-2.5">Source</th>
-                  <th className="px-3.5 py-2.5">{agencyHistory ? 'Predecessor and evidence' : 'Related record and evidence'}</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#edf1eb]">
-                {lifecycleItems.length === 0 ? (
-                  <tr>
-                    <td
-                      colSpan={5}
-                      className="px-3.5 py-6 text-center text-muted"
-                    >
-                      {loading
-                        ? 'Loading history...'
-                        : 'No recorded transitions matched that filter.'}
-                    </td>
-                  </tr>
-                ) : (
-                  lifecycleItems.map((ev, idx) => (
-                    <tr
-                      key={`${ev.id}-${idx}`}
-                      className="hover:bg-[#fcfcf7]"
-                    >
-                      <td className="px-3.5 py-2.5 font-mono text-[#1a211d] tabular-nums whitespace-nowrap">
-                        {ev.date || 'Unknown'}
-                      </td>
-                      <td className="px-3.5 py-2.5 font-medium text-[#1a211d]">
-                        <ActionDestination text={ev.entityName} destination={ev.entityDestination ?? { kind: 'none' }} />
-                      </td>
-                      <td className="px-3.5 py-2.5 font-medium text-[#245c3a]">
-                        {formatLifecycleEventKind(ev.eventKind)}
-                      </td>
-                      <td className="px-3.5 py-2.5 text-muted">
-                        {ev.sourceCatalog === 'refspec'
-                          ? 'RefSpec'
-                          : 'SpicyEntities'}
-                      </td>
-                      <td className="px-3.5 py-2.5 text-[#4f6055]">
-                        {ev.relatedName ? (
-                          <>
-                            <ActionDestination text={ev.relatedName} destination={ev.relatedDestination ?? { kind: 'none' }} />
-                            {' · '}
-                            <details className="mt-1"><summary className="cursor-pointer font-medium text-forest">Source notes</summary>{ev.evidence}</details>
-                          </>
-                        ) : (
-                          ev.evidence
-                        )}
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
+          <RecordList
+            rows={lifecycleItems}
+            emptyText={loading ? 'Loading history...' : 'No recorded transitions matched that filter.'}
+            fields={[
+              { label: 'Effective date', mono: true, render: ev => ev.date || 'Unknown' },
+              {
+                label: agencyHistory ? 'Successor' : 'Organization',
+                render: ev => <ActionDestination text={ev.entityName} destination={ev.entityDestination ?? { kind: 'none' }} />,
+              },
+              { label: 'Change', render: ev => agencyHistory ? null : formatLifecycleEventKind(ev.eventKind) },
+              {
+                label: agencyHistory ? 'Predecessor' : 'Related organization',
+                render: ev => ev.relatedName
+                  ? <ActionDestination text={ev.relatedName} destination={ev.relatedDestination ?? { kind: 'none' }} />
+                  : null,
+              },
+              {
+                label: 'Evidence', fullWidth: true,
+                render: ev => ev.evidence ? (
+                  <details>
+                    <summary className="cursor-pointer font-medium text-forest">
+                      {ev.sourceCatalog === 'refspec' ? 'RefSpec' : 'SpicyEntities'} source notes
+                    </summary>
+                    <p className="mt-2 text-ink">{ev.evidence}</p>
+                  </details>
+                ) : null,
+              },
+            ]}
+          />
         </div>
       )}
     </section>

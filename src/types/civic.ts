@@ -102,6 +102,8 @@ export interface CrossBranchLink {
 }
 
 export interface DdkTableRef {
+  /** Manifest location for a released file outside the federation relationship graph. */
+  parquetUrl?: string;
   tableName: string;
   plainRole: string;
   filterHint: string;
@@ -145,6 +147,8 @@ export interface DataTableColumn {
   align?: 'left' | 'right';
   mono?: boolean;
   sortable?: boolean;
+  /** A long text field that needs a full line in a labeled record. */
+  fullWidth?: boolean;
   /** Explicit official identifier type required before composing external URLs for cells in this column */
   officialIdType?: OfficialIdType;
 }

@@ -123,7 +123,7 @@ test('buildHealthcareInsight strictly uses all_manufacturers for Part D + Medica
   );
 
   assert.equal(result.dataSource, 'live');
-  assert.equal(result.comparisonChart.points[0].meta, 'Bristol Myers Squibb / Pfizer');
+  assert.equal(result.comparisonChart.points[0].meta, 'BMS Primarycare');
   assert.match(result.cardSummary, /top 2 drugs listed in both programs/);
   assert.equal(result.tables[0].rows.length, result.comparisonChart.points.length);
   assert.ok(result.tables[0].rows[0].cells.drug.startsWith('Eliquis'));
@@ -154,6 +154,7 @@ test('buildMoneyInsight, buildRulemakingInsight, buildRevolvingDoorInsight, and 
     ctx
   );
   assert.equal(money.dataSource, 'live');
+  assert.equal(money.stats.find(stat => stat.label === 'Possible committee matches')?.value, '15,004');
   assert.equal(money.tables[0].rows[0].cells.org, 'Chamber of Commerce of the U.S.A.');
 
   const rules = buildRulemakingInsight(
@@ -167,8 +168,9 @@ test('buildMoneyInsight, buildRulemakingInsight, buildRevolvingDoorInsight, and 
         stage: 'Final Rule',
         review_status: 'Concluded',
         received_date: '2025-05-01',
-        review_days: 92,
-        major: true,
+        review_days: i < 15 ? 91 : 93,
+        major: i === 0 ? 'Yes' : 'No',
+        economically_significant: 'No',
       })),
       {
         rin: '1557-AF63',
@@ -180,7 +182,10 @@ test('buildMoneyInsight, buildRulemakingInsight, buildRevolvingDoorInsight, and 
         received_date: '2026-12-11',
       },
     ],
-    [{ rin: '1557-AF63', agency_code: 'OCC', requestor_organization: 'Bank Group' }],
+    [
+      { rin: '1557-AF63', meeting_date: '2024-01-01', meeting_status: 'Completed' },
+      { rin: '1557-AF63', meeting_date: '2024-03-01', meeting_status: 'Cancelled' },
+    ],
     [{ agency_code: null, stratum: 'all', rules: 35449, finals: 26057, median_days: 259 }],
     642056,
     ctx,
@@ -191,7 +196,11 @@ test('buildMoneyInsight, buildRulemakingInsight, buildRevolvingDoorInsight, and 
   assert.deepEqual(rules.tables[0].rows[0].cellDestinations?.agency, { kind: 'none' });
   assert.equal(rules.dataSource, 'live');
   assert.equal(rules.stats[0].value, '1');
+  assert.equal(rules.stats[1].value, '92 days');
+  assert.equal(rules.stats[3].value, '1');
+  assert.ok(!('meetings' in rules.tables[0].rows[0].cells));
   assert.equal(rules.comparisonChart.points[0].primaryValue, 92);
+  assert.equal(rules.comparisonChart.points[0].meta, '30 reviews · 1 marked major or economically significant');
 
   const revolving = buildRevolvingDoorInsight(
     baseOf('insight-revolving-door'),

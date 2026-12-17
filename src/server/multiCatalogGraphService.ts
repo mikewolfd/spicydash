@@ -1,4 +1,4 @@
-import { measuredCounts, sourceTables } from './dashboardSources.ts';
+import { distinctKeys, measuredCounts, sourceTables, withCardFigures, witnessMeasures } from './dashboardSources.ts';
 import { topicProfile, type Bill } from './topics.ts';
 import { committeeIndex, committeeNameHistory, type CommitteeEntry } from './directory.ts';
 import { DirectoryNames, type Name, indexPeople, isoDate, personMatch, personSummary, personType, termTable, namesTable } from './directory.ts';
@@ -283,6 +283,7 @@ interface MultiCatalogDataCache {
   projectedAsOfDate: string;
   witnessAsOfDate: string;
   identifierDefinitions: RefspecIdentifierRow[];
+  identifierDefinitionsUrl: string;
   agencies: RefspecAgencyRow[];
   agencyAliases: RefspecAliasRow[];
   agencySuccessors: RefspecSuccessorRow[];
@@ -502,25 +503,15 @@ async function readParquetFromUrl(
   columns: string[],
   label: string
 ): Promise<Record<string, unknown>[]> {
-  if (!url) return [];
+  if (!url) throw new Error('Missing table location for ' + label);
   assertAllowedParquetUrl(url);
 
   return withParquetSlot(async () => {
-    try {
-      const buffer = await ddkFetchArrayBuffer(url, {
-        timeoutMs: PARQUET_FETCH_TIMEOUT_MS,
-        retries: 2,
-      });
-      const rows = await parquetReadObjects({
-        file: buffer,
-        compressors,
-        columns,
-      });
-      return rows as unknown as Record<string, unknown>[];
-    } catch (err) {
-      console.warn(`[multi-catalog] Failed reading ${label}:`, err);
-      return [];
-    }
+    const file = await ddkFetchArrayBuffer(url, {
+      timeoutMs: PARQUET_FETCH_TIMEOUT_MS,
+      retries: 2,
+    });
+    return parquetReadObjects({ file, compressors, columns });
   });
 }
 
@@ -530,8 +521,10 @@ async function readManifestParquet(
   columns: string[]
 ): Promise<Record<string, unknown>[]> {
   const entry = manifest.byTable[tableName];
-  if (!entry?.url) return [];
-  return readParquetFromUrl(entry.url, columns, tableName);
+  if (!entry?.url) throw new Error('Missing release table ' + tableName);
+  const rows = await readParquetFromUrl(entry.url, columns, tableName);
+  if (rows.length !== entry.rowCount) throw new Error('Incomplete release table ' + tableName);
+  return rows;
 }
 
 function fmtIsoDate(v: unknown): string {
@@ -1049,12 +1042,6 @@ function uniqueCommitteeByName(committees: CommitteeEntry[], normalized: string)
   return matches.length === 1 ? matches[0] : undefined;
 }
 
-function formatShortNumber(n: number): string {
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(2)}M`;
-  if (n >= 10_000) return `${Math.round(n / 1_000)}K`;
-  return n.toLocaleString('en-US');
-}
-
 function formatUscCitation(act: RefspecPopularActRow | undefined): string {
   if (!act) return 'U.S. Code';
   if (act.usc_title && act.usc_section) {
@@ -1279,13 +1266,9 @@ export async function getMultiCatalogData(
           ['video_key', 'recording_scope'],
           'congressional-tech.recordings'
         ),
-        ctWitnessesUrl
-          ? readParquetFromUrl(
-              ctWitnessesUrl,
-              ['witness_key', 'name', 'organization', 'position', 'package_id'],
-              'congressional-tech.witnesses'
-            ).catch(() => [])
-          : Promise.resolve([]),
+        readParquetFromUrl(ctWitnessesUrl,
+          ['witness_key', 'name', 'organization', 'position', 'package_id'],
+          'congressional-tech.witnesses'),
       ]);
 
       const agencies: RefspecAgencyRow[] = agencyRows.map((r) => ({
@@ -1668,6 +1651,7 @@ export async function getMultiCatalogData(
         entitiesUpdatedDate: entitiesMan.updatedDate || projectedAsOfDate || witnessAsOfDate,
         projectedAsOfDate,
         witnessAsOfDate,
+        identifierDefinitionsUrl: refspecMan.byTable['identifier-definitions'].url,
         identifierDefinitions: idDefRows.map((r) => ({
           name: str(r.name),
           concept: str(r.concept),
@@ -4360,7 +4344,7 @@ export async function queryLifecycleTimeline(
   return {
     totalLifecycleEvents: data.lifecycleEvents.length,
     totalRedirects: data.entityRedirects.length,
-    totalAgencyEvents: data.agencyEvents.length,
+    totalAgencyEvents: distinctKeys(data.agencyEvents, event => event.event_id),
     items: items.slice(0, safeLimit),
   };
 }
@@ -4478,22 +4462,8 @@ export async function getHydratedExpandedInsights(): Promise<InsightDashboard[]>
     }
   }
 
-  const acceptedWitnessRows = data.witnessDecisions.filter(
-    (w) =>
-      w.decision.toLowerCase() === 'accepted' ||
-      w.decision.toLowerCase() === 'accept'
-  );
+  const { accepted: acceptedWitnessRows, distinctWitnessCount, distinctLobbyistCount } = witnessMeasures(data.witnessDecisions);
   const witnessAcceptedCount = acceptedWitnessRows.length;
-  const distinctWitnessCurrentSet = new Set<string>();
-  const distinctLobbyistIdSet = new Set<string>();
-  for (const w of acceptedWitnessRows) {
-    const wk = (w.witness_key_current || w.witness_key).trim();
-    if (wk) distinctWitnessCurrentSet.add(wk);
-    const lid = w.lda_lobbyist_id.trim();
-    if (lid) distinctLobbyistIdSet.add(lid);
-  }
-  const distinctWitnessCount = distinctWitnessCurrentSet.size;
-  const distinctLobbyistCount = distinctLobbyistIdSet.size;
 
   const relationships = 'spicyentities.projected-relationships';
   const relationshipSources = sourceTables({
@@ -4507,7 +4477,7 @@ export async function getHydratedExpandedInsights(): Promise<InsightDashboard[]>
       case 'insight-agency-lineage': {
         const agencyCount = data.agencies.length;
         const aliasCount = data.agencyAliases.filter(a => a.fr_relation === 'same').length;
-        const eventCount = data.agencyEvents.length;
+        const eventCount = distinctKeys(data.agencyEvents, event => event.event_id);
         const succCount = data.agencySuccessors.length;
         return {
           ...base,
@@ -4523,21 +4493,17 @@ export async function getHydratedExpandedInsights(): Promise<InsightDashboard[]>
           updatedDate: refspecDate,
           cardHeadline: `${agencyCount.toLocaleString('en-US')} federal agencies and ${eventCount.toLocaleString('en-US')} reorganizations`,
           cardSummary: `Tracks ${agencyCount.toLocaleString('en-US')} federal agencies, ${aliasCount.toLocaleString('en-US')} alternate names, and ${succCount.toLocaleString('en-US')} successor links.`,
-          cardStats: [
-            { label: 'Agencies', value: String(agencyCount) },
-            { label: 'Alternate names', value: String(aliasCount) },
-            { label: 'Transitions', value: String(succCount) },
-          ],
           ...measuredCounts('Federal agency registry', 'An agency can have several names or successors. The categories overlap.',
             'refspec.agency-registry-events', [
-              ['Agency records', agencyCount, 'Includes former agencies'],
-              ['Alternate names', aliasCount, 'Names mapped to the same agency'],
-              ['Reorganizations', eventCount, 'Dated events'],
-              ['Successor links', succCount, 'Predecessor and successor pairs'],
+              ['Agency records', agencyCount, 'Includes former agencies', 'refspec.agency-registry-organizations'],
+              ['Alternate names', aliasCount, 'Names mapped to the same agency', 'refspec.agency-registry-aliases'],
+              ['Reorganizations', eventCount, 'Distinct events. A split can have multiple successors.'],
+              ['Successor links', succCount, 'Predecessor and successor pairs', 'refspec.agency-registry-current-successors'],
             ]),
           tables: [
             {
               ...base.tables[0],
+              subtitle: 'One row per outcome. A single reorganization can transfer responsibilities to several agencies.',
               rows: [...data.agencyEvents].sort((a,b) => b.effective_date.localeCompare(a.effective_date)).map((ev, idx) => ({
                 id: `${ev.event_id || 'agency-ev'}-${idx}`,
                 cells: {
@@ -4571,14 +4537,9 @@ export async function getHydratedExpandedInsights(): Promise<InsightDashboard[]>
           dataSource: 'live',
           releaseId: data.entitiesRelease,
           updatedDate: entitiesDate,
-          cardHeadline: `${upCount.toLocaleString('en-US')} corporate parent links and ${connCount.toLocaleString('en-US')} connected PACs`,
+          cardHeadline: `${upCount.toLocaleString('en-US')} corporate parent links and ${connCount.toLocaleString('en-US')} committee-to-organization links`,
           cardSummary: `Links ${upCount.toLocaleString('en-US')} corporate parent relationships and ${connCount.toLocaleString('en-US')} FEC committee relationships across ${data.edges.length.toLocaleString('en-US')} indexed entity links${data.projectedAsOfDate ? ` (as of ${data.projectedAsOfDate})` : ''}.`,
           plainSummary: `Connects parent corporations, subsidiaries, and FEC-affiliated political action committees across ${data.edges.length.toLocaleString('en-US')} indexed relationship records${data.projectedAsOfDate ? ` (as of ${data.projectedAsOfDate})` : ''}.`,
-          cardStats: [
-            ...(upCount > 0 ? [{ label: 'Parent links', value: upCount.toLocaleString('en-US') }] : []),
-            ...(connCount > 0 ? [{ label: 'Committee links', value: connCount.toLocaleString('en-US') }] : []),
-            { label: 'Total Links', value: formatShortNumber(data.edges.length) },
-          ],
           tables: [
             {
               ...base.tables[0],
@@ -4610,13 +4571,8 @@ export async function getHydratedExpandedInsights(): Promise<InsightDashboard[]>
           dataSource: 'live',
           releaseId: data.entitiesRelease,
           updatedDate: entitiesDate,
-          cardHeadline: `${tenPct.toLocaleString('en-US')} 10% ownership stakes and ${dir.toLocaleString('en-US')} board director roles`,
-          cardSummary: `Tracks ${tenPct.toLocaleString('en-US')} SEC 10% beneficial ownership stakes, ${dir.toLocaleString('en-US')} board director roles, and ${off.toLocaleString('en-US')} officer records${data.projectedAsOfDate ? ` (as of ${data.projectedAsOfDate})` : ''}.`,
-          cardStats: [
-            { label: '10% Owners', value: tenPct.toLocaleString('en-US') },
-            { label: 'Directors', value: dir.toLocaleString('en-US') },
-            { label: 'Officers', value: off.toLocaleString('en-US') },
-          ],
+          cardHeadline: `${tenPct.toLocaleString('en-US')} reported 10% owner links and ${dir.toLocaleString('en-US')} board director roles`,
+          cardSummary: `Tracks ${tenPct.toLocaleString('en-US')} reported 10% owner links, ${dir.toLocaleString('en-US')} board director roles, and ${off.toLocaleString('en-US')} officer records${data.projectedAsOfDate ? ` (as of ${data.projectedAsOfDate})` : ''}.`,
           ddkTables: relationshipSources,
           ...measuredCounts('Ownership and board relationships', 'Relationship records' + now + '. One person may appear in several filings.', relationships, [
             ['10% owner links', tenPct, 'Reported ownership relationships'],
@@ -4657,11 +4613,6 @@ export async function getHydratedExpandedInsights(): Promise<InsightDashboard[]>
           updatedDate: entitiesDate,
           cardHeadline: `${jfc.toLocaleString('en-US')} joint fundraising links and ${lpac.toLocaleString('en-US')} leadership PAC sponsor links`,
           cardSummary: `Maps ${jfc.toLocaleString('en-US')} joint fundraising links, ${lpac.toLocaleString('en-US')} leadership PAC sponsor links, and ${pcc.toLocaleString('en-US')} principal campaign committee links${data.projectedAsOfDate ? ` (as of ${data.projectedAsOfDate})` : ''}.`,
-          cardStats: [
-            { label: 'JFC Links', value: jfc.toLocaleString('en-US') },
-            { label: 'Leadership PACs', value: lpac.toLocaleString('en-US') },
-            { label: 'Campaign Cmtes', value: formatShortNumber(pcc) },
-          ],
           ddkTables: relationshipSources,
           ...measuredCounts('Campaign committee relationships', 'Records by relationship type' + now + ', including historical links.', relationships, [
             ['Principal committee', pcc, 'Principal campaign committee links'],
@@ -4709,11 +4660,6 @@ export async function getHydratedExpandedInsights(): Promise<InsightDashboard[]>
           plainSummary:
             'Tracks entity relationship records carrying a data conflict flag (where source records disagree or require review, not a finding of misconduct) alongside recorded former-official role transitions.',
           whyItMatters: '',
-          cardStats: [
-            { label: 'Data Conflict Flags', value: conflicts.toLocaleString('en-US'), tone: 'alert' },
-            { label: 'Current Flags', value: currentConflicts.toLocaleString('en-US') },
-            { label: 'Former Officials', value: former.toLocaleString('en-US') },
-          ],
           stats: [
             {
               label: 'Data conflict flags',
@@ -4835,7 +4781,7 @@ export async function getHydratedExpandedInsights(): Promise<InsightDashboard[]>
                 {
                   id: 'hearing-witness-lobbyist-decisions',
                   title: 'Accepted hearing witness-to-lobbyist matches',
-                  subtitle: `Confirmed matches linking congressional hearing witnesses to registered Senate LDA lobbyists${witnessAsOfDate ? ` (as of ${witnessAsOfDate})` : ''}.`,
+                  subtitle: `Accepted matches between hearing appearances and registered lobbyist records${witnessAsOfDate ? ` (as of ${witnessAsOfDate})` : ''}.`,
                   scopeNote: `${witnessAcceptedCount.toLocaleString('en-US')} accepted decisions · ${distinctWitnessCount.toLocaleString('en-US')} witness appearances (one person can appear multiple times) · ${distinctLobbyistCount.toLocaleString('en-US')} distinct Senate LDA lobbyists`,
                   sourceTable: 'spicyentities.witness-appearance-decisions',
                   columns: [
@@ -4894,27 +4840,25 @@ export async function getHydratedExpandedInsights(): Promise<InsightDashboard[]>
             'congressional-tech.witnesses': 'Hearing appearance and organization records',
             [relationships]: 'Witness, organization and committee links',
             'congressional-tech.channels': 'Video channels for committees',
+            'congressional-tech.recordings': 'Indexed videos, including excerpts and recordings of unknown scope',
+            'congressional-tech.committees': 'Committee names and chamber codes',
+            'spicyentities.organization-crosswalk': 'Organization names for testimony links',
           }),
           dataSource: 'live',
           releaseId: data.entitiesRelease,
           updatedDate: witnessAsOfDate,
           cardHeadline: `Congressional hearings and witness appearances`,
           cardSummary: `${witnessAcceptedCount.toLocaleString('en-US')} accepted witness-lobbyist decisions covering ${distinctWitnessCount.toLocaleString('en-US')} witness appearances and ${distinctLobbyistCount.toLocaleString('en-US')} LDA lobbyists${asOfSuffix}.`,
-          cardStats: [
-            { label: 'Accepted Decisions', value: witnessAcceptedCount.toLocaleString('en-US') },
-            { label: 'Witness Appearances', value: distinctWitnessCount.toLocaleString('en-US') },
-            { label: 'Distinct Lobbyists', value: distinctLobbyistCount.toLocaleString('en-US') },
-          ],
           takeaways: [
             `Entity matching records ${witnessAcceptedCount.toLocaleString('en-US')} accepted witness-to-lobbyist decisions${asOfSuffix}, spanning ${distinctWitnessCount.toLocaleString('en-US')} distinct witness appearances (one person can appear multiple times) and ${distinctLobbyistCount.toLocaleString('en-US')} distinct registered Senate LDA lobbyists.`,
             ...(testified > 0
               ? [
-                  `Relationship records link ${testified.toLocaleString('en-US')} witness appearances to organizations across committee hearings.`,
+                  `The catalog records ${testified.toLocaleString('en-US')} testimony links to organizations. One appearance can have several links.`,
                 ]
               : []),
             ...(data.congressionalRecordingCount > 0
               ? [
-                  `Congressional Tech indexes ${data.congressionalRecordingCount.toLocaleString('en-US')} hearing video recordings across ${activeCommittees.length} active committees.`,
+                  `Congressional Tech indexes ${data.congressionalRecordingCount.toLocaleString('en-US')} videos, including excerpts. Its directory separately lists ${activeCommittees.length} active committees.`,
                 ]
               : []),
           ],
@@ -4970,7 +4914,7 @@ export async function getHydratedExpandedInsights(): Promise<InsightDashboard[]>
                 ? [{ label: 'Former official links', primaryValue: formerCount, primaryLabel: `${formerCount.toLocaleString('en-US')} links` }]
                 : []),
               ...(committeeMemberCount > 0
-                ? [{ label: 'Committee member seats', primaryValue: committeeMemberCount, primaryLabel: `${committeeMemberCount.toLocaleString('en-US')} seats` }]
+                ? [{ label: 'Committee membership links', primaryValue: committeeMemberCount, primaryLabel: `${committeeMemberCount.toLocaleString('en-US')} seats` }]
                 : []),
               { label: 'Accepted witness-lobbyist decisions', primaryValue: witnessAcceptedCount, primaryLabel: `${witnessAcceptedCount.toLocaleString('en-US')} decisions` },
               { label: 'Distinct witness appearances', primaryValue: distinctWitnessCount, primaryLabel: `${distinctWitnessCount.toLocaleString('en-US')} appearances` },
@@ -4992,14 +4936,7 @@ export async function getHydratedExpandedInsights(): Promise<InsightDashboard[]>
           releaseId: data.refspecRelease,
           updatedDate: refspecDate,
           cardHeadline: `${data.popularActs.length.toLocaleString('en-US')} Popular Name Table index entries across ${titleCounts.size} U.S.C. titles`,
-          cardSummary: `Indexes U.S. House Popular Name Table entries (including multiple citations per statute and ${crossRefCount.toLocaleString('en-US')} see-also cross-references).`,
-          cardStats: [
-            { label: 'Index Entries', value: data.popularActs.length.toLocaleString('en-US') },
-            { label: 'U.S.C. Titles', value: String(titleCounts.size) },
-            ...(topTitles[0]
-              ? [{ label: 'Top Title', value: `Title ${topTitles[0][0]}` }]
-              : []),
-          ],
+          cardSummary: `Indexes U.S. House Popular Name Table entries (including multiple citations per statute and ${crossRefCount.toLocaleString('en-US')} name references and renamings).`,
           stats: [
             {
               label: 'Index entries',
@@ -5009,9 +4946,9 @@ export async function getHydratedExpandedInsights(): Promise<InsightDashboard[]>
               stafferNote: 'refspec.usc-popular-names',
             },
             {
-              label: 'See-also cross-references',
+              label: 'Name references and renamings',
               value: crossRefCount.toLocaleString('en-US'),
-              plainNote: 'Alias entries pointing to canonical act names',
+              plainNote: 'Entries pointing to another name, including renamed laws',
               stafferNote: 'see_also populated without direct U.S.C. citation',
             },
             {
@@ -5047,8 +4984,8 @@ export async function getHydratedExpandedInsights(): Promise<InsightDashboard[]>
             {
               ...base.tables[0],
               title: 'Popular Name Table index entries and cross-references',
-              subtitle: 'Includes direct U.S. Code citations and see-also alias entries from the U.S. House Popular Name Table.',
-              scopeNote: `${data.popularActs.length.toLocaleString('en-US')} total index entries (${withCitations.length.toLocaleString('en-US')} with direct U.S.C. citations, ${crossRefCount.toLocaleString('en-US')} see-also cross-references).`,
+              subtitle: 'Includes direct U.S. Code citations and name references from the U.S. House Popular Name Table.',
+              scopeNote: `${data.popularActs.length.toLocaleString('en-US')} total index entries (${withCitations.length.toLocaleString('en-US')} with direct U.S.C. citations, ${crossRefCount.toLocaleString('en-US')} name references and renamings).`,
               sourceTable: 'refspec.usc-popular-names',
               columns: [
                 { key: 'name', label: 'Popular Name Entry' },
@@ -5119,20 +5056,15 @@ export async function getHydratedExpandedInsights(): Promise<InsightDashboard[]>
             'refspec.atlas-relations': 'Published links between terms',
           }),
           stats: measuredCounts('Vocabulary coverage', '', 'refspec.atlas-concepts', [
-            ['Vocabularies', data.atlasSchemes.length, 'Source lists'],
+            ['Vocabularies', data.atlasSchemes.length, 'Source lists', 'refspec.atlas-schemes'],
             ['Source entries', data.atlasConcepts.length, 'A term may be used in multiple vocabularies'],
-            ['Relationships', data.atlasRelations.length, 'Includes links within each vocabulary'],
+            ['Relationships', data.atlasRelations.length, 'Includes links within each vocabulary', 'refspec.atlas-relations'],
           ]).stats,
           dataSource: 'live',
           releaseId: data.refspecRelease,
           updatedDate: refspecDate,
           cardHeadline: `${data.atlasConcepts.length.toLocaleString('en-US')} vocabulary entries across ${data.atlasSchemes.length} vocabularies`,
           cardSummary: `Compare how Congress, agencies and courts classify the same subject. A term can have several meanings across the ${data.atlasSchemes.length} vocabularies.`,
-          cardStats: [
-            { label: 'Topic Lists', value: String(data.atlasSchemes.length) },
-            { label: 'Topics', value: data.atlasConcepts.length.toLocaleString('en-US') },
-            { label: 'Cross-Links', value: data.atlasRelations.length.toLocaleString('en-US') },
-          ],
           comparisonChart: {
             ...base.comparisonChart,
             primarySeriesName: 'Vocabulary entries',
@@ -5219,32 +5151,24 @@ export async function getHydratedExpandedInsights(): Promise<InsightDashboard[]>
         return {
           ...base,
           title: 'Entity matching and identifier verification',
-          ddkTables: sourceTables({
+          ddkTables: [...sourceTables({
             'spicyentities.entity-lifecycle-events': 'Organization name and status changes',
             'spicyentities.entity-redirects': 'Superseded and current identifiers',
             'spicyentities.organization-crosswalk': 'Organization names and status',
             'spicyentities.witness-appearance-decisions': 'Witness matching decisions',
-          }),
+          }), {
+            tableName: 'refspec.identifier-definitions', plainRole: 'Identifier patterns from the RefSpec release',
+            filterHint: '', parquetUrl: data.identifierDefinitionsUrl,
+          }],
           dataSource: 'live',
           releaseId: fed?.releaseShortId || data.entitiesRelease,
           updatedDate: entitiesDate || refspecDate,
           cardHeadline: fed
             ? `${fed.catalogs.length} linked federal archives and ${fed.nodeCount.toLocaleString('en-US')} indexed datasets`
-            : `${data.identifierDefinitions.length} federal identifier formats and ${data.lifecycleEvents.length.toLocaleString('en-US')} status events`,
+            : `${data.identifierDefinitions.length} identifier formats and ${data.lifecycleEvents.length.toLocaleString('en-US')} status events`,
           cardSummary: fed
             ? `Connects ${fed.nodeCount.toLocaleString('en-US')} datasets across ${fed.catalogs.length} public archives with ${data.lifecycleEvents.length.toLocaleString('en-US')} entity status events and ${data.entityRedirects.length.toLocaleString('en-US')} merged IDs.`
-            : `Documents ${data.identifierDefinitions.length} federal identifier formats, ${data.lifecycleEvents.length.toLocaleString('en-US')} entity status events, and ${data.entityRedirects.length.toLocaleString('en-US')} merged IDs.`,
-          cardStats: fed
-            ? [
-                { label: 'Connected Archives', value: String(fed.catalogs.length) },
-                { label: 'Indexed Datasets', value: fed.nodeCount.toLocaleString('en-US') },
-                { label: 'Graph Links', value: fed.edgeCount.toLocaleString('en-US') },
-              ]
-            : [
-                { label: 'ID Formats', value: String(data.identifierDefinitions.length) },
-                { label: 'History Events', value: data.lifecycleEvents.length.toLocaleString('en-US') },
-                { label: 'Merged IDs', value: data.entityRedirects.length.toLocaleString('en-US') },
-              ],
+            : `Documents ${data.identifierDefinitions.length} identifier formats, ${data.lifecycleEvents.length.toLocaleString('en-US')} entity status events, and ${data.entityRedirects.length.toLocaleString('en-US')} merged IDs.`,
           stats: fed
             ? [
                 {
@@ -5267,10 +5191,10 @@ export async function getHydratedExpandedInsights(): Promise<InsightDashboard[]>
                   stafferNote: 'spicyentities.entity_lifecycle_events',
                 },
                 {
-                  label: 'Official Federal ID Formats',
+                  label: 'Identifier formats',
                   value: String(data.identifierDefinitions.length),
-                  plainNote: `${data.entityRedirects.length.toLocaleString('en-US')} merged or retired IDs tracked`,
-                  stafferNote: 'refspec.identifier-definitions + spicyentities.entity_redirects',
+                  plainNote: `RefSpec patterns for public and third-party identifiers`,
+                  stafferNote: 'refspec.identifier-definitions',
                 },
               ]
             : base.stats,
@@ -5281,9 +5205,9 @@ export async function getHydratedExpandedInsights(): Promise<InsightDashboard[]>
             subtitle: 'These measures describe different kinds of records and cannot be added together.',
             points: [
               {
-                label: 'Witness-to-Lobbyist Match Audits',
+                label: 'Witness matching decisions',
                 primaryValue: data.witnessDecisions.length,
-                primaryLabel: `${data.witnessDecisions.length.toLocaleString('en-US')} audits`,
+                primaryLabel: `${data.witnessDecisions.length.toLocaleString('en-US')} decisions`,
               },
               {
                 label: 'Recorded Status Changes',
@@ -5291,21 +5215,21 @@ export async function getHydratedExpandedInsights(): Promise<InsightDashboard[]>
                 primaryLabel: `${data.lifecycleEvents.length.toLocaleString('en-US')} events`,
               },
               {
-                label: 'Merged & Updated IDs',
+                label: 'Redirected identifiers',
                 primaryValue: data.entityRedirects.length,
                 primaryLabel: `${data.entityRedirects.length.toLocaleString('en-US')} merged IDs`,
               },
               ...(fed
                 ? [
                     {
-                      label: 'Recorded Links Across Archives',
+                      label: 'All dataset relationships',
                       primaryValue: fed.edgeCount,
                       primaryLabel: `${fed.edgeCount.toLocaleString('en-US')} links (${fed.crossCatalogBridgeCount} cross-archive)`,
                     },
                   ]
                 : [
                     {
-                      label: 'Official Federal ID Formats',
+                      label: 'Identifier formats',
                       primaryValue: data.identifierDefinitions.length,
                       primaryLabel: `${data.identifierDefinitions.length} formats`,
                     },
@@ -5320,7 +5244,7 @@ export async function getHydratedExpandedInsights(): Promise<InsightDashboard[]>
                     title: 'Datasets in the DDK record graph',
                     subtitle:
                       'Datasets with a published relationship. Some tables have no links and are outside this graph.',
-                    scopeNote: 'Counts only datasets in the published record graph.',
+                    scopeNote: 'Each cross-archive link appears in the counts for both archives it connects.',
                     columns: [
                       { key: 'collection', label: 'Public Record Archive' },
                       { key: 'datasets', label: 'Datasets', align: 'right' as const },
@@ -5351,5 +5275,5 @@ export async function getHydratedExpandedInsights(): Promise<InsightDashboard[]>
         return null;
     }
   });
-  return graphViews.filter((view): view is InsightDashboard => view !== null);
+  return graphViews.filter((view): view is InsightDashboard => view !== null).map(withCardFigures);
 }

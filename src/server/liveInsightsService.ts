@@ -1,4 +1,4 @@
-import { DashboardSources } from './dashboardSources.ts';
+import { DashboardSources, withCardFigures } from './dashboardSources.ts';
 import { parquetReadObjects } from 'hyparquet';
 import { compressors } from 'hyparquet-compressors';
 import { CORE_INSIGHT_IDS, DASHBOARD_DIRECTORY_30, DASHBOARD_DIRECTORY_BY_ID as BASE_BY_ID } from '../data/dashboardDirectory.ts';
@@ -301,11 +301,7 @@ async function computeSingleInsight(
           'economically_significant',
           'major',
         ]),
-        read<OiraMeetingRow>('oira_meetings', [
-          'rin',
-          'agency_code',
-          'requestor_organization',
-        ]),
+        read<OiraMeetingRow>('oira_meetings', ['meeting_status', 'meeting_date']),
         read<AgencyLifecycleStatRow>('agency_lifecycle_stats', [
           'agency_code',
           'stratum',
@@ -495,13 +491,13 @@ async function computeCachedLiveInsight(
 
     pending = runner
       .then((data) => {
-        const tagged: InsightDashboard = {
+        const tagged = withCardFigures({
           ...data,
           ddkTables: sources.describe(data),
           releaseId: manifest.releaseId,
           title: base.title,
           kicker: base.kicker,
-        };
+        });
         insightCache.set(insightId, {
           releaseId: manifest.releaseId,
           computedAt: Date.now(),
@@ -575,7 +571,10 @@ export async function getAllLiveInsights(
 
   const [manifest, expandedGraphInsights] = await Promise.all([
     getManifest(force),
-    getHydratedExpandedInsights(),
+    getHydratedExpandedInsights().catch(error => {
+      console.warn('[live-insights] Cross-catalog dashboards unavailable', error);
+      return [];
+    }),
   ]);
 
   const liveGraphById = new Map<string, InsightDashboard>();
