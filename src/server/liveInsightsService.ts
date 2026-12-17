@@ -1,11 +1,7 @@
 import { DashboardSources } from './dashboardSources.ts';
 import { parquetReadObjects } from 'hyparquet';
 import { compressors } from 'hyparquet-compressors';
-import {
-  CORE_INSIGHT_PILLARS,
-  EXPANDED_24_INSIGHTS,
-} from '../data/expandedInsightsRegistry.ts';
-import { INSIGHT_DASHBOARDS } from '../data/insightsAndTopics.ts';
+import { CORE_INSIGHT_IDS, DASHBOARD_DIRECTORY_30, DASHBOARD_DIRECTORY_BY_ID as BASE_BY_ID } from '../data/dashboardDirectory.ts';
 import type { InsightDashboard } from '../types/civic.ts';
 import {
   ddkFetchArrayBuffer,
@@ -85,23 +81,6 @@ export interface LiveInsightsEnvelope {
   failedIds?: string[];
 }
 
-const CORE_TAGGED_INSIGHTS: InsightDashboard[] = INSIGHT_DASHBOARDS.map(
-  (ins) => ({
-    ...ins,
-    pillar: CORE_INSIGHT_PILLARS[ins.id]?.pillar,
-    servingTable: CORE_INSIGHT_PILLARS[ins.id]?.servingTable,
-  })
-);
-
-const ALL_30_BASE_INSIGHTS: InsightDashboard[] = [
-  ...CORE_TAGGED_INSIGHTS,
-  ...EXPANDED_24_INSIGHTS,
-];
-
-const CORE_INSIGHT_IDS = new Set(CORE_TAGGED_INSIGHTS.map((i) => i.id));
-const VALID_INSIGHT_IDS = new Set(ALL_30_BASE_INSIGHTS.map((i) => i.id));
-const BASE_BY_ID = new Map(ALL_30_BASE_INSIGHTS.map((i) => [i.id, i]));
-
 let manifestCache: CatalogManifestCache | null = null;
 let manifestInFlight: Promise<CatalogManifestCache> | null = null;
 const insightCache = new Map<
@@ -112,7 +91,7 @@ const insightInFlight = new Map<string, Promise<InsightDashboard>>();
 let lastManualRefreshAt = 0;
 
 export function isValidInsightId(id: string): boolean {
-  return VALID_INSIGHT_IDS.has(id);
+  return BASE_BY_ID.has(id);
 }
 
 export function assertAllowedCatalogUrl(rawUrl: string): URL {
@@ -214,6 +193,7 @@ async function readParquetTable<T>(
     compressors,
     columns,
   });
+  if (rows.length !== entry.rowCount) throw new Error('Incomplete release table ' + tableName);
   return rows as unknown as T[];
 }
 
@@ -223,7 +203,7 @@ async function computeSingleInsight(
   sources: DashboardSources
 ): Promise<InsightDashboard> {
   const read = <T>(table: string, columns: string[]) => {
-    sources.add(table, '');
+    sources.add(table, 'All ' + manifest.tableRowCounts[table].toLocaleString('en-US') + ' rows available for analysis');
     return readParquetTable<T>(manifest, table, columns);
   };
   const base = BASE_BY_ID.get(insightId);
@@ -415,7 +395,7 @@ async function computeSingleInsight(
           ]
         ),
         read<HouseDisclosureReportRow>('house_disclosure_reports',
-          ['index_year', 'transaction_count', 'filer_name_raw', 'state_district_raw']
+          ['index_year', 'transaction_count', 'extraction_status']
         ),
       ]);
       return buildRevolvingDoorInsight(
@@ -457,12 +437,14 @@ async function computeSingleInsight(
             'scorecard_id',
             'publisher_member_key',
             'bioguide_id',
+            'resolution_status',
           ]),
           read<ScorecardComparisonRow>('scorecard_action_comparisons',
-            ['scorecard_id', 'comparison_status']
+            ['scorecard_id', 'comparison_status', 'vote_id']
           ),
           read<MemberRow>('members', [
             'bioguide_id',
+            'roster',
             'name_official_full',
             'name_first',
             'name_last',
@@ -499,7 +481,8 @@ async function computeCachedLiveInsight(
     return cached.data;
   }
 
-  let pending = insightInFlight.get(insightId);
+  const requestKey = manifest.releaseId + ':' + insightId;
+  let pending = insightInFlight.get(requestKey);
   if (!pending) {
     const base = BASE_BY_ID.get(insightId);
     if (!base) {
@@ -516,9 +499,8 @@ async function computeCachedLiveInsight(
           ...data,
           ddkTables: sources.describe(data),
           releaseId: manifest.releaseId,
-          pillar: CORE_INSIGHT_PILLARS[insightId]?.pillar ?? data.pillar,
-          servingTable:
-            CORE_INSIGHT_PILLARS[insightId]?.servingTable ?? data.servingTable,
+          title: base.title,
+          kicker: base.kicker,
         };
         insightCache.set(insightId, {
           releaseId: manifest.releaseId,
@@ -528,9 +510,9 @@ async function computeCachedLiveInsight(
         return tagged;
       })
       .finally(() => {
-        insightInFlight.delete(insightId);
+        insightInFlight.delete(requestKey);
       });
-    insightInFlight.set(insightId, pending);
+    insightInFlight.set(requestKey, pending);
   }
 
   return pending;
@@ -605,7 +587,7 @@ export async function getAllLiveInsights(
 
   // Compute core 6 + extended 15 live Parquet insights in bounded batches of 3
   const parquetIds = [
-    ...CORE_TAGGED_INSIGHTS.map((i) => i.id),
+    ...CORE_INSIGHT_IDS,
     ...Array.from(EXTENDED_LIVE_INSIGHT_IDS),
   ];
 
@@ -629,7 +611,7 @@ export async function getAllLiveInsights(
 
   // Assemble all 30 insights in canonical order, including ONLY genuinely live results (zero static fallback!)
   const orderedLive: InsightDashboard[] = [];
-  for (const base of ALL_30_BASE_INSIGHTS) {
+  for (const base of DASHBOARD_DIRECTORY_30) {
     const fromParquet = liveParquetById.get(base.id);
     if (fromParquet) {
       orderedLive.push(fromParquet);

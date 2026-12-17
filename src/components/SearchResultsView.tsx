@@ -26,7 +26,7 @@ import {
 import { formatIdentifierName } from '../utils/formatters';
 import { fetchMultiCatalogSearch } from '../utils/multiCatalogClient';
 import { detectQueryIntent } from '../utils/resolver';
-import { matchesBoundaryAwareQuery } from '../utils/searchMatching';
+import { DIRECTORY_RESULT_LIMIT, groupDirectoryMatches, matchesBoundaryAwareQuery, matchesDashboard } from '../utils/searchMatching';
 import { ConnectionTracerBlock } from './blocks/ConnectionTracerBlock';
 import { LiveErrorPanel } from './blocks/LiveErrorPanel';
 import { SearchBar } from './SearchBar';
@@ -112,43 +112,9 @@ export function SearchResultsView({
     };
   }, [trimmedQuery, retryNonce]);
 
-  const matchTypeBuckets = useMemo(() => {
-    const counts = new Map<
-      string,
-      {
-        key: string;
-        label: string;
-        count: number;
-        archetype: EntityArchetypeId;
-        isIdentifier: boolean;
-      }
-    >();
-    for (const m of liveMatches) {
-      const isIdentifier = Boolean(m.identifierMatched);
-      const bucketKey = isIdentifier ? 'official-id' : m.archetypeLabel;
-      const existing = counts.get(bucketKey);
-      if (existing) {
-        existing.count += 1;
-      } else {
-        counts.set(bucketKey, {
-          key: bucketKey,
-          label: isIdentifier ? 'Official ID' : m.archetypeLabel,
-          count: 1,
-          archetype: m.archetype,
-          isIdentifier,
-        });
-      }
-    }
-    return Array.from(counts.values());
-  }, [liveMatches]);
-
-  const filteredLiveMatches = useMemo(() => {
-    if (activeTypeFilter === 'all') return liveMatches;
-    return liveMatches.filter((m) => {
-      const bucketKey = m.identifierMatched ? 'official-id' : m.archetype;
-      return bucketKey === activeTypeFilter;
-    });
-  }, [liveMatches, activeTypeFilter]);
+  const matchTypeBuckets = useMemo(() => groupDirectoryMatches(liveMatches), [liveMatches]);
+  const filteredLiveMatches = activeTypeFilter === 'all' ? liveMatches
+    : matchTypeBuckets.find(bucket => bucket.key === activeTypeFilter)?.matches ?? [];
 
   const matchingTopics = useMemo(() => {
     if (!trimmedQuery) return [];
@@ -163,22 +129,16 @@ export function SearchResultsView({
 
   const matchingInsights = useMemo(() => {
     if (!trimmedQuery) return insights;
-    return insights.filter((ins) =>
-      matchesBoundaryAwareQuery(trimmedQuery, {
-        title: ins.title,
-        subtitle: ins.cardHeadline,
-        keywords: ins.searchKeywords,
-      })
-    );
+    return insights.filter(ins => matchesDashboard(trimmedQuery, ins));
   }, [trimmedQuery, insights]);
 
   const totalCount =
-    matchingTopics.length + matchingInsights.length + liveMatches.length;
+    matchingTopics.length + matchingInsights.length + filteredLiveMatches.length;
 
   const headingText = trimmedQuery
-    ? searchLoading && totalCount === 0
+    ? searchLoading
       ? `Searching public records for “${trimmedQuery}”...`
-      : `${totalCount} ${totalCount === 1 ? 'result' : 'results'} for “${trimmedQuery}”`
+      : `${totalCount} ${totalCount === 1 ? 'match' : 'matches'} shown for “${trimmedQuery}”`
     : `Browse ${insights.length} research dashboards`;
 
   const topicVisual = getTopicVisual();
@@ -237,10 +197,10 @@ export function SearchResultsView({
             </h1>
             <p className="mt-1 text-xs sm:text-sm text-[#4f6055]">
               {detectedIdLabel
-                ? `Recognized official federal ID: ${detectedIdLabel}.`
+                ? `The query fits the ${detectedIdLabel} format.`
                 : intent.kind !== 'general'
-                  ? `Recognized ${intent.label} (${intent.normalized}) across federal records.`
-                  : 'Searched across federal agencies, statutes, congressional committees, entity disclosures, policy topics, and dashboards.'}
+                  ? `Possible ${intent.label} format (${intent.normalized}).`
+                  : `Search covers the public directory, policy topics and dashboards. Up to ${DIRECTORY_RESULT_LIMIT} directory matches are shown, with limits by type.`}
             </p>
           </div>
           {trimmedQuery && (
@@ -287,12 +247,12 @@ export function SearchResultsView({
           <section className="mb-8">
             <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
               <h2 className="text-xs font-semibold uppercase tracking-wide text-[#245c3a]">
-                Federal Directory Matches
+                Directory matches
               </h2>
-              <span className="font-mono text-xs text-muted tabular-nums">
+              <span role="status" className="font-mono text-xs text-muted tabular-nums">
                 {filteredLiveMatches.length === liveMatches.length
-                  ? `${liveMatches.length} public records`
-                  : `Showing ${filteredLiveMatches.length} of ${liveMatches.length} public records`}
+                  ? `${liveMatches.length} directory matches`
+                  : `Showing ${filteredLiveMatches.length} of ${liveMatches.length} directory matches`}
               </span>
             </div>
 
@@ -355,7 +315,7 @@ export function SearchResultsView({
                           active ? 'text-white/80' : 'opacity-70'
                         }`}
                       >
-                        {bucket.count}
+                        {bucket.matches.length}
                       </span>
                     </button>
                   );
@@ -469,10 +429,13 @@ export function SearchResultsView({
           <section className="mb-8">
             <div className="mb-3 flex items-baseline justify-between">
               <h2 className="text-xs font-semibold uppercase tracking-wide text-[#245c3a]">
-                Matching Dashboards &amp; Policy Topics
+                Dashboards and collections
               </h2>
               <span className="font-mono text-xs text-muted tabular-nums">
-                {matchingTopics.length + matchingInsights.length} dashboards
+                {[
+                  matchingInsights.length ? `${matchingInsights.length} dashboard${matchingInsights.length === 1 ? '' : 's'}` : '',
+                  matchingTopics.length ? `${matchingTopics.length} collection${matchingTopics.length === 1 ? '' : 's'}` : '',
+                ].filter(Boolean).join(' · ')}
               </span>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -567,7 +530,7 @@ export function SearchResultsView({
                         {insight.title}
                       </div>
                       <div className="mt-0.5 text-xs text-[#4f6055] line-clamp-1">
-                        {insight.cardHeadline || insight.cardSummary}
+                        {insight.cardSummary || insight.cardHeadline}
                       </div>
                     </div>
                     <ArrowRight
@@ -584,11 +547,10 @@ export function SearchResultsView({
         {!searchLoading && !searchError && totalCount === 0 && (
           <div className="rounded-xl border border-[#dfe5dc] bg-white p-10 text-center max-w-2xl">
             <h2 className="font-editorial font-normal text-2xl text-[#1a211d]">
-              No matching public records found
+              No matches in this directory
             </h2>
             <p className="mt-2 text-sm text-[#4f6055]">
-              Try searching for a federal agency, landmark statute, congressional
-              committee, company, or federal identifier.
+              This search checks indexed names, topics and IDs. Try a shorter name or an official identifier. Other records may be available in the data catalog.
             </p>
             <div className="mt-5 flex flex-wrap justify-center gap-2">
               {['EPA', 'Clean Water Act', 'Medicare'].map((term) => (

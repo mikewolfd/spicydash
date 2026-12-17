@@ -195,6 +195,7 @@ export interface SenateDisclosureTxRow {
 }
 
 export interface HouseDisclosureReportRow {
+  extraction_status?: string | null;
   index_year?: number | bigint | string | null;
   transaction_count?: number | bigint | string | null;
   filer_name_raw?: string | null;
@@ -224,17 +225,20 @@ export interface ScorecardRatingRow {
 }
 
 export interface ScorecardLinkRow {
+  resolution_status?: string | null;
   scorecard_id?: string | null;
   publisher_member_key?: string | null;
   bioguide_id?: string | null;
 }
 
 export interface ScorecardComparisonRow {
+  vote_id?: string | null;
   scorecard_id?: string | null;
   comparison_status?: string | null;
 }
 
 export interface MemberRow {
+  roster?: string | null;
   bioguide_id?: string | null;
   name_official_full?: string | null;
   name_first?: string | null;
@@ -245,7 +249,6 @@ export interface MemberRow {
   current_term_district?: number | string | null;
 }
 
-const US_HOUSEHOLDS = 132_000_000;
 
 function toNum(v: unknown): number {
   if (v == null || v === '') return 0;
@@ -608,8 +611,6 @@ export function buildBudgetInsight(
   const corpPct =
     latest.revenueTotal > 0 ? Math.round((latest.corpTax / latest.revenueTotal) * 100) : 0;
 
-  const perHouseholdOutlay = Math.round(outlaysUsd / US_HOUSEHOLDS / 1000);
-  const perHouseholdRev = Math.round(revUsd / US_HOUSEHOLDS / 1000);
 
   const chartPoints: ComparisonPoint[] = recent5.map(([fy, row], idx) => {
     const defB =
@@ -639,6 +640,7 @@ export function buildBudgetInsight(
     };
   });
 
+  const distinctBillCount = new Set(costEstimates.map(row => row.bill_id).filter(Boolean)).size;
   const sortedBills = [...costEstimates]
     .filter((b) => b.title && b.pub_date)
     .sort((a, b) => toIsoDate(b.pub_date).localeCompare(toIsoDate(a.pub_date)))
@@ -647,28 +649,8 @@ export function buildBudgetInsight(
   const billRows: DataTableRow[] = sortedBills.map((b, idx) => {
     const pubIso = toIsoDate(b.pub_date);
     const titleStr = String(b.title ?? '').trim();
-    const descStr = truncateText(String(b.description ?? 'CBO cost estimate'), 110);
-    const descLower = descStr.toLowerCase();
+    const descStr = String(b.description ?? '').trim() || 'No description provided';
     const cites = Math.round(toNum(b.report_citation_count));
-    const stageTone: 'forest' | 'teal' | 'marigold' | 'neutral' =
-      descLower.includes('enacted') || descLower.includes('public law')
-        ? 'forest'
-        : descLower.includes('passed')
-          ? 'teal'
-          : descLower.includes('ordered reported') || descLower.includes('committee')
-            ? 'marigold'
-            : 'neutral';
-    const stageTag =
-      descLower.includes('enacted') || descLower.includes('public law')
-        ? 'Enacted law'
-        : descLower.includes('passed')
-          ? 'Passed chamber'
-          : descLower.includes('ordered reported')
-            ? 'Committee reported'
-            : cites > 0
-              ? `${cites} report citation${cites === 1 ? '' : 's'}`
-              : 'CBO estimate';
-
     const congressUrl =
       (b.bill_id ? composeCongressBillUrl(b.bill_id, b.congress) : null) ??
       composeCongressBillUrl(titleStr, b.congress);
@@ -676,7 +658,7 @@ export function buildBudgetInsight(
     return {
       id: `live-cbo-${idx}`,
       cells: {
-        bill: truncateText(titleStr, 66),
+        bill: titleStr,
         stage: descStr,
         congress: b.congress ? `${b.congress}th` : 'Recent',
         published: formatShortDate(pubIso),
@@ -693,9 +675,6 @@ export function buildBudgetInsight(
       sortValues: {
         published: pubIso,
         congress: toNum(b.congress),
-      },
-      inlineVisuals: {
-        stage: { kind: 'stance', stanceLabel: stageTag, tone: stageTone },
       },
       stafferNote: `bill_id ${b.bill_id ?? 'N/A'} · ${cites} committee report citation${cites === 1 ? '' : 's'}`,
     };
@@ -781,31 +760,14 @@ export function buildBudgetInsight(
         },
       ];
 
-  const baseDdkTables = base.ddkTables.some(
-    (t) => t.tableName === 'cbo_historical_budget'
-  )
-    ? base.ddkTables
-    : [
-        {
-          tableName: 'cbo_historical_budget',
-          plainRole:
-            'CBO Historical Budget Data (outlays, revenues, deficits, and spending components)',
-          filterHint: activeVintage
-            ? `WHERE vintage = '${activeVintage}' AND unit = 'billions_of_dollars'`
-            : "WHERE unit = 'billions_of_dollars'",
-        },
-        ...base.ddkTables,
-      ];
-
   return {
     ...base,
     title: 'Federal budget, debt, and CBO history',
     dataSource: 'live',
     releaseId: ctx.releaseId,
     updatedDate: ctx.updatedDate,
-    ddkTables: baseDdkTables,
     cardHeadline: `FY ${latestFy} federal spending totaled ${formatUsdCompact(outlaysUsd)}`,
-    cardSummary: `CBO historical actuals: ${formatUsdCompact(revUsd)} revenue, ${formatUsdCompact(deficitUsd)} deficit, and ${formatUsdCompact(interestUsd)} net interest in FY ${latestFy}.`,
+    cardSummary: `CBO historical actuals for fiscal year ${latestFy} show ${formatUsdCompact(revUsd)} in revenue and a ${formatUsdCompact(deficitUsd)} deficit. Net interest accounted for ${formatUsdCompact(interestUsd)} of spending.`,
     cardStats: [
       { label: `FY ${latestFy} Outlays`, value: formatUsdCompact(outlaysUsd) },
       { label: 'Net Interest', value: formatUsdCompact(interestUsd), tone: 'alert' },
@@ -823,14 +785,14 @@ export function buildBudgetInsight(
           { label: `${discPct}% Discretionary`, pct: discPct, color: '#4d7f5e' },
           { label: `${intPct}% Interest`, pct: intPct, color: '#9a5b13' },
         ],
-    plainSummary: `${cboVintageNote}: federal outlays totaled ${formatUsdCompact(outlaysUsd)} (~$${perHouseholdOutlay}K per U.S. household) against ${formatUsdCompact(revUsd)} in revenues (~$${perHouseholdRev}K per household), leaving a ${formatUsdCompact(deficitUsd)} deficit and ${formatUsdCompact(interestUsd)} in net interest.`,
+    plainSummary: `${cboVintageNote}: federal outlays totaled ${formatUsdCompact(outlaysUsd)} against ${formatUsdCompact(revUsd)} in revenues, leaving a ${formatUsdCompact(deficitUsd)} deficit and ${formatUsdCompact(interestUsd)} in net interest.`,
     whyItMatters: hasDebt
       ? `Separate daily Treasury Debt to the Penny data recorded ${debtLabel} in gross federal debt${publicDebtUsd > 0 ? ` (${formatUsdCompact(publicDebtUsd)} held by the public)` : ''} as of ${debtDateStr}.`
       : `Net debt interest reached ${formatUsdCompact(interestUsd)} (${intPct}% of outlays) in FY ${latestFy}.`,
     takeaways: [
       `FY ${latestFy} actual outlays totaled ${formatUsdCompact(outlaysUsd)} against ${formatUsdCompact(revUsd)} in revenues${indivPct > 0 ? ` (${indivPct}% individual income, ${payrollPct}% payroll, ${corpPct}% corporate)` : ''}, leaving a ${formatUsdCompact(deficitUsd)} deficit${deficitPctGdpStr ? ` (${deficitPctGdpStr})` : ''}.`,
       `Net interest totaled ${formatUsdCompact(interestUsd)} (${intPct}% of FY ${latestFy} outlays), while discretionary spending totaled ${formatUsdCompact(discUsd)}.`,
-      `Catalog includes ${formatRowCount(costEstimates.length)} published CBO bill cost estimates${hasDebt ? ` alongside daily Treasury debt records through ${debtDateStr}` : ''}.`,
+      `Catalog includes ${distinctBillCount.toLocaleString('en-US')} bills with CBO cost estimates${hasDebt ? ` alongside daily Treasury debt records through ${debtDateStr}` : ''}.`,
     ],
     stats: [
       {
@@ -884,12 +846,12 @@ export function buildBudgetInsight(
       ? [
           {
             id: 'cbo-recent-cost-estimates',
-            title: 'Recent bills scored by CBO',
-            subtitle: `Latest published CBO cost estimates (${formatRowCount(costEstimates.length)} scored bills in catalog).`,
+            title: 'Recent CBO cost estimates',
+            subtitle: `${costEstimates.length.toLocaleString('en-US')} bill and publication pairs cover ${distinctBillCount.toLocaleString('en-US')} distinct bills. A bill can have several estimates.`,
             sourceTable: 'cbo_cost_estimates',
             columns: [
               { key: 'bill', label: 'Legislation' },
-              { key: 'stage', label: 'Legislative stage' },
+              { key: 'stage', label: 'CBO description' },
               { key: 'congress', label: 'Congress', align: 'right', mono: true },
               { key: 'published', label: 'Published', align: 'right', mono: true },
             ],
@@ -1253,7 +1215,7 @@ export function buildMoneyInsight(
   }
   if (hasFecCycle) {
     summaryParts.push(
-      `${primaryCycle} FEC outside spend: ${formatUsdCompact(primaryCycleUsd)} across ${fecScopeShort} (partial coverage).`
+      `The ${primaryCycle} FEC sample covers ${formatUsdCompact(primaryCycleUsd)} in outside spending across ${fecScopeShort}.`
     );
   }
   const cardSummary = summaryParts.length > 0 ? summaryParts.join(' ') : base.cardSummary;
@@ -1610,7 +1572,7 @@ export function buildRulemakingInsight(
     primaryValue: ag.avgDays,
     primaryLabel: `${ag.avgDays} days avg`,
     secondaryValue: 90,
-    secondaryLabel: '90-day limit',
+    secondaryLabel: '90-day benchmark',
     note:
       ag.avgDays > 90
         ? `Exceeds the 90-day Executive Order 12866 review benchmark across ${ag.count} recent concluded reviews (${ag.majorCount} economically significant/major).`
@@ -1679,7 +1641,7 @@ export function buildRulemakingInsight(
       medianOiraDays != null
         ? `${underReview.length} rules pending at OIRA · ${medianOiraDays}-day median concluded review (since Jan 2024)`
         : `${underReview.length} rules pending at OIRA`,
-    cardSummary: `${oiraReviews.length.toLocaleString('en-US')} OIRA reviews, ${oiraMeetings.length.toLocaleString('en-US')} logged outside meetings, and ${formatRowCount(commentPeriodsRowCount)} comment periods.`,
+    cardSummary: `${underReview.length.toLocaleString('en-US')} reviews are pending at the Office of Information and Regulatory Affairs.${medianOiraDays != null ? ` Completed reviews received since January 2024 took a median of ${medianOiraDays} days.` : ''}`,
     cardStats: [
       { label: 'Pending Queue', value: String(underReview.length) },
       ...(medianOiraDays != null ? [{ label: 'Concluded Median', value: `${medianOiraDays}d` }] : []),
@@ -1726,7 +1688,8 @@ export function buildRulemakingInsight(
       {
         label: 'Logged OIRA meetings',
         value: oiraMeetings.length.toLocaleString('en-US'),
-        plainNote: 'Outside-party White House meetings',
+        plainNote: 'Meetings with outside parties during review',
+        scopeNote: `The separate comment archive covers ${commentPeriodsRowCount.toLocaleString('en-US')} comment periods.`,
         stafferNote: 'oira_meetings · catalog rows',
       },
     ],
@@ -1734,7 +1697,7 @@ export function buildRulemakingInsight(
       id: 'oira-avg-days-live',
       variant: 'benchmark-bar',
       benchmarkValue: 90,
-      benchmarkLabel: '90-day EO 12866 limit',
+      benchmarkLabel: '90-day EO 12866 benchmark',
       title: 'Average concluded OIRA review time by agency (received since Jan 2024)',
       subtitle: 'Average calendar days for concluded EO 12866 reviews received since Jan 2024 (agencies with 25+ concluded reviews) vs. the 90-day benchmark.',
       primarySeriesName: 'Avg. concluded review days',
@@ -1747,7 +1710,7 @@ export function buildRulemakingInsight(
       {
         id: 'live-active-oira-rules',
         title: 'Active Federal Rules Currently Under OIRA Review',
-        subtitle: 'Queue of rules awaiting White House clearance, plotted by days held against the 90-day EO 12866 review limit alongside logged outside meetings.',
+        subtitle: 'Queue of rules awaiting White House clearance, plotted by days held against the 90-day EO 12866 benchmark alongside logged outside meetings.',
         sourceTable: 'oira_reviews',
         columns: [
           { key: 'rule', label: 'Rule Title' },
@@ -1761,7 +1724,7 @@ export function buildRulemakingInsight(
         visual: {
           kind: 'threshold-bars',
           thresholdValue: 90,
-          thresholdLabel: 'EO 12866 90-day limit',
+          thresholdLabel: 'EO 12866 90-day benchmark',
           unitLabel: 'd',
           items: activeSorted.map((r, idx): ThresholdBarItem => {
             const rin = String(r.rin ?? 'N/A').trim();
@@ -1817,10 +1780,9 @@ export function buildHealthcareInsight(
   const sharedYears = [...partDYears]
     .filter((y) => medicaidYears.has(y))
     .sort((a, b) => a - b);
-  const maxDY = Math.max(0, ...partDYears);
   const maxBY = Math.max(0, ...partB.map((r) => Math.round(toNum(r.benefit_year))));
-  const maxMY = Math.max(0, ...medicaidYears);
-  const combinedYear = sharedYears[sharedYears.length - 1] ?? maxDY;
+  const combinedYear = sharedYears.at(-1);
+  if (combinedYear == null) return base;
 
   const makeDrugKey = (
     brandRaw: string | null | undefined,
@@ -1856,7 +1818,6 @@ export function buildHealthcareInsight(
 
   // Aggregate Medicaid strictly on aggregation_level = 'all_manufacturers' for the same benefit_year
   const medicaidByKey = new Map<string, number>();
-  const medicaidByBrandOnly = new Map<string, number>();
   for (const r of medicaid) {
     if (Math.round(toNum(r.benefit_year)) !== combinedYear) continue;
     if (String(r.aggregation_level ?? '').toLowerCase() !== 'all_manufacturers') {
@@ -1865,17 +1826,9 @@ export function buildHealthcareInsight(
     const brand = cleanDrugBrand(String(r.brand_name ?? ''));
     if (!brand) continue;
     const spend = toNum(r.total_spending_usd);
-    const hasGeneric = Boolean(cleanDrugBrand(String(r.generic_name ?? '')));
-    if (hasGeneric) {
-      const exactKey = makeDrugKey(r.brand_name, r.generic_name);
-      medicaidByKey.set(exactKey, (medicaidByKey.get(exactKey) ?? 0) + spend);
-    } else {
-      const bKey = brand.toLowerCase();
-      medicaidByBrandOnly.set(
-        bKey,
-        (medicaidByBrandOnly.get(bKey) ?? 0) + spend
-      );
-    }
+    if (!cleanDrugBrand(String(r.generic_name ?? '')) || r.total_spending_usd == null) continue;
+    const exactKey = makeDrugKey(r.brand_name, r.generic_name);
+    medicaidByKey.set(exactKey, (medicaidByKey.get(exactKey) ?? 0) + spend);
   }
 
   interface CombinedPartDMedicaidDrug {
@@ -1904,6 +1857,8 @@ export function buildHealthcareInsight(
     const partDUsd = toNum(r.total_spending_usd);
     if (partDUsd <= 0) continue;
 
+    const medicaidUsd = medicaidByKey.get(exactKey);
+    if (medicaidUsd == null) continue;
     const existing = combinedByKey.get(exactKey);
     const beneficiaries = Math.round(toNum(r.beneficiaries));
     if (existing) {
@@ -1915,11 +1870,6 @@ export function buildHealthcareInsight(
           ? existing.partDUsd / existing.beneficiaries
           : existing.perPatientUsd;
     } else {
-      const medicaidUsd =
-        medicaidByKey.get(exactKey) ??
-        (medicaidByKey.size === 0
-          ? medicaidByBrandOnly.get(brand.toLowerCase()) ?? 0
-          : 0);
       const perPatientUsd =
         toNum(r.spending_per_beneficiary_usd) ||
         (beneficiaries > 0 ? partDUsd / beneficiaries : 0);
@@ -1939,13 +1889,11 @@ export function buildHealthcareInsight(
   const rankedCombined = [...combinedByKey.values()].sort(
     (a, b) => b.totalUsd - a.totalUsd
   );
-  const top6 = rankedCombined.slice(0, 6);
-  if (top6.length === 0) return base;
-
-  const top5 = top6.slice(0, 5);
-  const top5PartDUsd = top5.reduce((s, d) => s + d.partDUsd, 0);
-  const top5MedicaidUsd = top5.reduce((s, d) => s + d.medicaidUsd, 0);
-  const top5TotalUsd = top5PartDUsd + top5MedicaidUsd;
+  const leaders = rankedCombined.slice(0, 5);
+  if (!leaders.length) return base;
+  const leadingPartDUsd = leaders.reduce((s, d) => s + d.partDUsd, 0);
+  const leadingMedicaidUsd = leaders.reduce((s, d) => s + d.medicaidUsd, 0);
+  const leadingTotalUsd = leadingPartDUsd + leadingMedicaidUsd;
 
   // Separate Medicare Part B cohort (never merged into the Part D + Medicaid combined total)
   const topPartB = [...partB]
@@ -1984,7 +1932,7 @@ export function buildHealthcareInsight(
   }
   for (const beds of latestBedsByCcn.values()) totalHospitalBeds += beds;
 
-  const chartPoints: ComparisonPoint[] = top6.map((d) => ({
+  const chartPoints: ComparisonPoint[] = leaders.map((d) => ({
     label: d.generic ? `${d.brand} (${d.generic})` : d.brand,
     callout: `${formatUsdCompact(d.totalUsd)} combined`,
     meta: d.manufacturer,
@@ -1995,7 +1943,7 @@ export function buildHealthcareInsight(
     note: `All-manufacturers ${combinedYear} gross spending before rebates · ${formatRowCount(d.beneficiaries)} Medicare Part D patients (~$${Math.round(d.perPatientUsd).toLocaleString('en-US')}/yr Part D avg).`,
   }));
 
-  const drugRows: DataTableRow[] = top6.map((d, idx) => ({
+  const drugRows: DataTableRow[] = leaders.map((d, idx) => ({
     id: `live-drug-${idx}`,
     cells: {
       drug: d.generic ? `${d.brand} (${d.generic})` : d.brand,
@@ -2095,11 +2043,11 @@ export function buildHealthcareInsight(
     },
   ];
 
-  const leader = top6[0];
+  const leader = leaders[0];
   const tables: InsightDashboard['tables'] = [
     {
       id: 'cms-drug-manufacturers-live',
-      title: `Top 6 Medicare Part D and Medicaid drugs (${combinedYear}, before rebates)`,
+      title: `Top ${leaders.length} Medicare Part D and Medicaid drugs (${combinedYear}, before rebates)`,
       subtitle: `Combined across all-manufacturer totals and matched on exact brand and generic name for ${combinedYear}. Medicare Part B is reported separately below.`,
       sourceTable: 'cms_part_d_drug_spending',
       columns: [
@@ -2127,7 +2075,7 @@ export function buildHealthcareInsight(
         legend: [
           { key: 'Part D', label: 'Part D + Medicaid (all-manufacturer totals)', color: '#245c3a' },
         ],
-        points: top6
+        points: leaders
           .filter((d) => d.beneficiaries > 0 && d.perPatientUsd > 0)
           .map((d, idx): BubblePoint => ({
             id: `live-drug-${idx}`,
@@ -2206,51 +2154,31 @@ export function buildHealthcareInsight(
     },
   });
 
-  const baseDdkTables = base.ddkTables.some(
-    (t) => t.tableName === 'cms_medicaid_drug_spending'
-  )
-    ? base.ddkTables
-    : [
-        base.ddkTables[0],
-        {
-          tableName: 'cms_medicaid_drug_spending',
-          plainRole: 'Medicaid prescription drug gross spending by brand and generic name',
-          filterHint: `WHERE benefit_year = ${combinedYear} AND aggregation_level = 'all_manufacturers'`,
-        },
-        {
-          tableName: 'cms_part_b_drug_spending',
-          plainRole: 'Medicare Part B clinic-administered drug spending (separate cohort)',
-          filterHint: `WHERE benefit_year = ${maxBY}`,
-        },
-        ...base.ddkTables.slice(1),
-      ].filter(Boolean);
-
   return {
     ...base,
     title: 'Medicare and Medicaid drug spending and hospitals',
     dataSource: 'live',
     releaseId: ctx.releaseId,
     updatedDate: ctx.updatedDate,
-    ddkTables: baseDdkTables,
-    cardHeadline: `Top 5 Part D & Medicaid drugs reached ${formatUsdCompact(top5TotalUsd)} (${combinedYear}, before rebates)`,
-    cardSummary: `${formatUsdCompact(top5PartDUsd)} Part D + ${formatUsdCompact(top5MedicaidUsd)} Medicaid gross spending led by ${leader.brand}; Part B and ${hospitalCohortLabel} hospital reports kept separate.`,
+    cardHeadline: `Top ${leaders.length} Part D & Medicaid drugs reached ${formatUsdCompact(leadingTotalUsd)} (${combinedYear}, before rebates)`,
+    cardSummary: `In ${combinedYear}, Medicare Part D and Medicaid spent ${formatUsdCompact(leadingTotalUsd)} before rebates on the top ${leaders.length} drugs listed in both programs. ${leader.brand} ranked first.`,
     cardStats: [
-      { label: `Top 5 (${combinedYear})`, value: formatUsdCompact(top5TotalUsd) },
+      { label: `Top ${leaders.length} (${combinedYear})`, value: formatUsdCompact(leadingTotalUsd) },
       { label: 'Hospital cohort', value: hospitalCohortLabel },
       { label: 'SAM exclusions', value: formatRowCount(samExclusionsRowCount), tone: 'alert' },
     ],
-    plainSummary: `Top 5 combined Medicare Part D and Medicaid drugs totaled ${formatUsdCompact(top5TotalUsd)} in ${combinedYear} gross spending before rebates (${formatUsdCompact(top5PartDUsd)} Part D + ${formatUsdCompact(top5MedicaidUsd)} Medicaid), using all-manufacturer totals matched on exact brand and generic name. Medicare Part B (${maxBY}) is reported in a separate table below.`,
+    plainSummary: `Top ${leaders.length} combined Medicare Part D and Medicaid drugs totaled ${formatUsdCompact(leadingTotalUsd)} in ${combinedYear} gross spending before rebates (${formatUsdCompact(leadingPartDUsd)} Part D + ${formatUsdCompact(leadingMedicaidUsd)} Medicaid), using all-manufacturer totals matched on exact brand and generic name. Medicare Part B (${maxBY}) is reported in a separate table below.`,
     whyItMatters: `Hospital cost reports in this release cover the ${hospitalCohortLabel} (${uniqueHospitalCcns.size.toLocaleString('en-US')} unique facilities), and Open Payments reflects summary totals rather than individual transactions.`,
     takeaways: [
-      `Top 5 Part D + Medicaid drugs (${combinedYear}, across all manufacturers, before rebates): ${formatUsdCompact(top5TotalUsd)} (${formatUsdCompact(top5PartDUsd)} Part D + ${formatUsdCompact(top5MedicaidUsd)} Medicaid).`,
+      `Top ${leaders.length} Part D + Medicaid drugs (${combinedYear}, across all manufacturers, before rebates): ${formatUsdCompact(leadingTotalUsd)} (${formatUsdCompact(leadingPartDUsd)} Part D + ${formatUsdCompact(leadingMedicaidUsd)} Medicaid).`,
       `Medicare Part B clinic-administered drugs (${maxBY}) are tracked separately and excluded from the Part D + Medicaid combined ranking.`,
       `Hospital cost reports cover ${hospitalReports.length.toLocaleString('en-US')} filings (${hospitalCohortLabel}) alongside ${formatRowCount(openPaymentsRowCount)} Open Payments summary records and ${formatRowCount(samExclusionsRowCount)} SAM.gov exclusion records.`,
     ],
     stats: [
       {
-        label: `Top 5 Part D + Medicaid (${combinedYear})`,
-        value: formatUsdCompact(top5TotalUsd),
-        plainNote: `${formatUsdCompact(top5PartDUsd)} Part D + ${formatUsdCompact(top5MedicaidUsd)} Medicaid before rebates (all-manufacturer totals; excludes Part B)`,
+        label: `Top ${leaders.length} Part D + Medicaid (${combinedYear})`,
+        value: formatUsdCompact(leadingTotalUsd),
+        plainNote: `${formatUsdCompact(leadingPartDUsd)} Part D + ${formatUsdCompact(leadingMedicaidUsd)} Medicaid before rebates (all-manufacturer totals; excludes Part B)`,
         stafferNote: `cms_part_d + cms_medicaid (${combinedYear}, all_manufacturers)`,
       },
       {
@@ -2261,13 +2189,13 @@ export function buildHealthcareInsight(
       },
       {
         label: 'Open Payments summary rows',
-        value: formatRowCount(openPaymentsRowCount),
+        value: openPaymentsRowCount.toLocaleString('en-US'),
         plainNote: 'Aggregated summary records (not individual payments)',
         stafferNote: 'cms_open_payments_summaries · rows',
       },
       {
         label: 'SAM exclusion records',
-        value: formatRowCount(samExclusionsRowCount),
+        value: samExclusionsRowCount.toLocaleString('en-US'),
         plainNote: 'Federal billing and contract exclusion observations',
         stafferNote: 'sam_exclusion_observations · rows',
       },
@@ -2341,7 +2269,8 @@ export function buildRevolvingDoorInsight(
     .sort((a, b) => b[1].decisions - a[1].decisions)
     .slice(0, 6);
 
-  const houseTxTotal = houseReports.reduce((s, r) => s + Math.round(toNum(r.transaction_count)), 0);
+  const parsedReports = houseReports.filter(r => r.extraction_status === 'native_layout');
+  const houseTxTotal = parsedReports.reduce((s, r) => s + Math.round(toNum(r.transaction_count)), 0);
 
   const chartPoints: ComparisonPoint[] = topOrgs.map(([org, info]) => ({
     label: truncateText(org, 44),
@@ -2427,7 +2356,7 @@ export function buildRevolvingDoorInsight(
     releaseId: ctx.releaseId,
     updatedDate: asOfDateLabel,
     cardHeadline: `Lobbyist hearing appearances & official financial disclosures`,
-    cardSummary: `${acceptedDecisionsCount.toLocaleString('en-US')} accepted witness-lobbyist decisions (${distinctWitnessCount.toLocaleString('en-US')} witness appearances, ${distinctLobbyistCount.toLocaleString('en-US')} LDA lobbyists${asOfSuffix}) plus STOCK Act trades and judge filings.`,
+    cardSummary: `${acceptedDecisionsCount.toLocaleString('en-US')} accepted matches link ${distinctWitnessCount.toLocaleString('en-US')} hearing appearances to ${distinctLobbyistCount.toLocaleString('en-US')} registered ${distinctLobbyistCount === 1 ? 'lobbyist' : 'lobbyists'}${asOfSuffix}. The financial disclosures cover separate records.`,
     cardStats: [
       { label: 'Accepted Decisions', value: acceptedDecisionsCount.toLocaleString('en-US') },
       { label: 'Witness Appearances', value: distinctWitnessCount.toLocaleString('en-US') },
@@ -2437,7 +2366,7 @@ export function buildRevolvingDoorInsight(
     whyItMatters: '',
     takeaways: [
       `Entity matching records ${acceptedDecisionsCount.toLocaleString('en-US')} accepted witness-to-lobbyist decisions${asOfSuffix}, spanning ${distinctWitnessCount.toLocaleString('en-US')} distinct witness appearances (one person can appear multiple times) and ${distinctLobbyistCount.toLocaleString('en-US')} distinct registered Senate LDA lobbyists.`,
-      `Congressional STOCK Act records currently include ${senateTx.length.toLocaleString('en-US')} Senate transactions and ${houseTxTotal.toLocaleString('en-US')} House transactions across ${houseReports.length.toLocaleString('en-US')} Periodic Transaction Reports.`,
+      `Congressional STOCK Act records currently include ${senateTx.length.toLocaleString('en-US')} Senate transactions and ${houseTxTotal.toLocaleString('en-US')} House transactions extracted from ${parsedReports.length.toLocaleString('en-US')} of ${houseReports.length.toLocaleString('en-US')} reports.`,
       `Federal judicial oversight covers ${courtDisclosuresRowCount.toLocaleString('en-US')} published federal judge financial disclosure filings.`,
     ],
     stats: [
@@ -2458,15 +2387,16 @@ export function buildRevolvingDoorInsight(
         targetSectionId: matchRows.length > 0 ? 'live-revolving-matches' : undefined,
       },
       {
-        label: 'Senate & House Trades',
-        value: formatRowCount(senateTx.length + houseTxTotal),
-        plainNote: `${senateTx.length.toLocaleString('en-US')} Senate transactions · ${houseTxTotal.toLocaleString('en-US')} House transactions (${houseReports.length.toLocaleString('en-US')} PTRs)`,
+        label: 'Disclosed transactions',
+        value: (senateTx.length + houseTxTotal).toLocaleString('en-US'),
+        plainNote: `${senateTx.length.toLocaleString('en-US')} Senate transactions · ${houseTxTotal.toLocaleString('en-US')} House transactions`,
+        scopeNote: `House data extracted from ${parsedReports.length.toLocaleString('en-US')} of ${houseReports.length.toLocaleString('en-US')} reports.`,
         stafferNote: 'senate_disclosure_transactions + house_disclosure_reports',
         targetSectionId: txRows.length > 0 ? 'live-senate-stock-trades' : undefined,
       },
       {
         label: 'Judge Disclosures',
-        value: formatRowCount(courtDisclosuresRowCount),
+        value: courtDisclosuresRowCount.toLocaleString('en-US'),
         plainNote: 'Federal judicial financial disclosure filings',
         stafferNote: 'court_financial_disclosures · rows',
       },
@@ -2581,7 +2511,7 @@ export function buildScorecardsInsight(
   members: MemberRow[],
   ctx: LiveBuildContext
 ): InsightDashboard {
-  // Automatically pick latest LCV, Heritage Action, and AFL-CIO scorecards
+  // Each publisher uses its own reporting period.
   const pickLatest = (pubId: string): ScorecardMetaRow | undefined =>
     scorecards
       .filter((s) => String(s.publisher_id ?? '').toLowerCase() === pubId)
@@ -2593,104 +2523,36 @@ export function buildScorecardsInsight(
 
   const lcvCard = pickLatest('lcv');
   const heritageCard = pickLatest('heritage_action');
-  const aflCard = pickLatest('afl_cio');
 
   if (!lcvCard || !heritageCard) return base;
 
-  const targetIds = new Set(
-    [lcvCard.scorecard_id, heritageCard.scorecard_id, aflCard?.scorecard_id].filter(Boolean) as string[]
-  );
-
-  // Map (scorecard_id + publisher_member_key) -> bioguide_id
-  const keyToBio = new Map<string, string>();
-  for (const l of links) {
-    if (!l.scorecard_id || !targetIds.has(l.scorecard_id) || !l.bioguide_id || !l.publisher_member_key) {
-      continue;
-    }
-    keyToBio.set(`${l.scorecard_id}::${l.publisher_member_key}`, l.bioguide_id);
+  const memberByBio = new Map(members
+    .filter(m => m.bioguide_id && m.roster === 'current')
+    .map(m => [m.bioguide_id!, m]));
+  // A seat may change hands. Even a publisher identifier can conflict with the
+  // published match. Resolve identity once and exclude disagreements.
+  const identities = new Map<string, string | null>();
+  for (const link of links) {
+    const { scorecard_id: card, publisher_member_key: key, bioguide_id: bio } = link;
+    if (card !== lcvCard.scorecard_id && card !== heritageCard.scorecard_id) continue;
+    if (!key) continue;
+    const id = `${card}::${key}`;
+    const conflict = /^[A-Z]\d{6}$/.test(key) && key !== bio;
+    const accepted = link.resolution_status === 'resolved' && bio && !conflict ? bio : null;
+    identities.set(id, identities.has(id) && identities.get(id) !== accepted ? null : accepted);
   }
 
-  const memberByBio = new Map<string, MemberRow>();
-  const houseBioBySeat = new Map<string, string>();
-  const senateBioByStateLast = new Map<string, string>();
-  for (const m of members) {
-    if (!m.bioguide_id) continue;
-    memberByBio.set(m.bioguide_id, m);
-    const st = String(m.current_term_state ?? '').toUpperCase().trim();
-    const tType = String(m.current_term_type ?? '').toLowerCase();
-    if (st && tType === 'rep') {
-      const distNum = Number(m.current_term_district ?? 0);
-      const distKey = Number.isFinite(distNum) ? String(distNum) : '0';
-      houseBioBySeat.set(`${st}:${distKey}`, m.bioguide_id);
-    } else if (st && tType === 'sen') {
-      const last = String(m.name_last ?? '').toLowerCase().replace(/[^a-z]/g, '');
-      if (last) senateBioByStateLast.set(`${st}:${last}`, m.bioguide_id);
-    }
-  }
-
-  const resolvePublisherMemberKey = (scorecardId: string, rawKey: string): string => {
-    const linked = keyToBio.get(`${scorecardId}::${rawKey}`);
-    if (linked) return linked;
-    if (/^[A-Z]\d{6}$/.test(rawKey)) return rawKey;
-    // Handle AFL-CIO style keys: "House:Rep.%20Aaron%20Bean:FL:4" or "Senate:Sen.%20Susan%20Collins:ME:"
-    const parts = rawKey.split(':');
-    if (parts.length >= 3) {
-      const chamberPart = parts[0].toLowerCase();
-      const statePart = parts[2].toUpperCase().trim();
-      if (chamberPart === 'house' && parts.length >= 4) {
-        const distPart = String(Number(parts[3] || 0));
-        const bySeat = houseBioBySeat.get(`${statePart}:${distPart}`);
-        if (bySeat) return bySeat;
-      } else if (chamberPart === 'senate') {
-        let decodedName = parts[1];
-        try {
-          decodedName = decodeURIComponent(parts[1]);
-        } catch {
-          // keep raw name if malformed encoding
-        }
-        const cleaned = decodedName
-          .replace(/^(Sen\.|Rep\.)\s*/i, '')
-          .replace(/\b(Jr\.?|Sr\.?|II|III|IV)\b/gi, '')
-          .trim();
-        const tokens = cleaned.split(/\s+/).filter(Boolean);
-        const last = (tokens[tokens.length - 1] ?? '').toLowerCase().replace(/[^a-z]/g, '');
-        if (last) {
-          const bySen = senateBioByStateLast.get(`${statePart}:${last}`);
-          if (bySen) return bySen;
-        }
-      }
-    }
-    return '';
-  };
-
-  // Extract 0-100 annual/overall score per bioguide_id
-  const lcvByBio = new Map<string, number>();
-  const heritageByBio = new Map<string, number>();
-  const aflByBio = new Map<string, number>();
-
+  const lcvByBio = new Map<string, number | null>();
+  const heritageByBio = new Map<string, number | null>();
   for (const r of ratings) {
-    if (!r.scorecard_id || !targetIds.has(r.scorecard_id)) continue;
-    const metric = String(r.metric_id ?? '').toLowerCase();
-    const val = toNum(r.value_number);
-    if (val < 0 || val > 100) continue;
-
-    const bio = resolvePublisherMemberKey(r.scorecard_id, String(r.publisher_member_key ?? ''));
-    if (!bio) continue;
-
-    if (r.scorecard_id === lcvCard.scorecard_id && (metric === 'annual' || metric === 'score')) {
-      lcvByBio.set(bio, Math.round(val));
-    } else if (
-      r.scorecard_id === heritageCard.scorecard_id &&
-      (metric === 'overall' || metric === 'session' || metric === 'score')
-    ) {
-      heritageByBio.set(bio, Math.round(val));
-    } else if (
-      aflCard &&
-      r.scorecard_id === aflCard.scorecard_id &&
-      (metric === 'senate:annual' || metric === 'house:annual' || metric === 'annual')
-    ) {
-      aflByBio.set(bio, Math.round(val));
-    }
+    const scores = r.scorecard_id === lcvCard.scorecard_id && r.metric_id === 'annual'
+      ? lcvByBio : r.scorecard_id === heritageCard.scorecard_id && r.metric_id === 'overall'
+        ? heritageByBio : null;
+    if (!scores || r.value_number == null || String(r.value_number).trim() === '') continue;
+    const bio = identities.get(`${r.scorecard_id}::${r.publisher_member_key}`);
+    const val = Number(r.value_number);
+    if (!bio || !Number.isFinite(val) || val < 0 || val > 100) continue;
+    scores.set(bio, scores.has(bio) && scores.get(bio) !== val ? null : val);
   }
 
   interface ScoredMember {
@@ -2702,15 +2564,14 @@ export function buildScorecardsInsight(
     seatLabel: string;
     lcv: number;
     heritage: number;
-    afl?: number;
   }
 
   const scored: ScoredMember[] = [];
   for (const [bio, lcv] of lcvByBio.entries()) {
     const heritage = heritageByBio.get(bio);
-    if (heritage == null) continue;
+    if (lcv == null || heritage == null) continue;
     const m = memberByBio.get(bio);
-    if (!m) continue;
+    if (!m || (m.current_term_type !== 'rep' && m.current_term_type !== 'sen')) continue;
     const partyRaw = String(m.current_term_party ?? '');
     const party = partyRaw.startsWith('Dem')
       ? 'D'
@@ -2740,65 +2601,31 @@ export function buildScorecardsInsight(
       seatLabel,
       lcv,
       heritage,
-      afl: aflByBio.get(bio),
     });
   }
 
   if (scored.length === 0) return base;
 
-  const avgGroup = (list: ScoredMember[]) => {
-    if (list.length === 0) return { lcv: 0, heritage: 0, count: 0 };
-    const lcv = Math.round(list.reduce((s, m) => s + m.lcv, 0) / list.length);
-    const heritage = Math.round(list.reduce((s, m) => s + m.heritage, 0) / list.length);
-    return { lcv, heritage, count: list.length };
-  };
+  const lcvPeriod = lcvCard.year_text || lcvCard.scorecard_id;
+  const heritagePeriod = heritageCard.congress_text ? `${heritageCard.congress_text}th Congress` : heritageCard.scorecard_id;
+  const chartPoints: ComparisonPoint[] = [];
+  for (const chamber of ['Senate', 'House']) {
+    for (const [party, label] of [['D', 'Democrats'], ['R', 'Republicans'], ['I', 'Independents']]) {
+      const group = scored.filter(m => m.chamber === chamber && m.party === party);
+      if (!group.length) continue;
+      const mean = (key: 'lcv' | 'heritage') => Math.round(group.reduce((s, m) => s + m[key], 0) / group.length);
+      const lcv = mean('lcv');
+      const heritage = mean('heritage');
+      chartPoints.push({
+        label: `${chamber} ${label}`,
+        meta: `${group.length} matched ${group.length === 1 ? 'member' : 'members'}`,
+        primaryValue: lcv, primaryLabel: `${lcv}% LCV`,
+        secondaryValue: heritage, secondaryLabel: `${heritage}% Heritage`,
+      });
+    }
+  }
 
-  const senD = avgGroup(scored.filter((m) => m.chamber === 'Senate' && (m.party === 'D' || m.party === 'I')));
-  const senR = avgGroup(scored.filter((m) => m.chamber === 'Senate' && m.party === 'R'));
-  const houseD = avgGroup(scored.filter((m) => m.chamber === 'House' && m.party === 'D'));
-  const houseR = avgGroup(scored.filter((m) => m.chamber === 'House' && m.party === 'R'));
-
-  const chartPoints: ComparisonPoint[] = [
-    {
-      label: 'Senate Democrats & Independents',
-      meta: `${senD.count} sitting Senators`,
-      primaryValue: senD.lcv,
-      primaryLabel: `${senD.lcv}% LCV`,
-      secondaryValue: senD.heritage,
-      secondaryLabel: `${senD.heritage}% Heritage`,
-      note: `Average ${lcvCard.year_text ?? '2025'} LCV environmental score vs. ${heritageCard.congress_text ?? '119'}th Congress Heritage Action conservative score.`,
-    },
-    {
-      label: 'Senate Republicans',
-      meta: `${senR.count} sitting Senators`,
-      primaryValue: senR.lcv,
-      primaryLabel: `${senR.lcv}% LCV`,
-      secondaryValue: senR.heritage,
-      secondaryLabel: `${senR.heritage}% Heritage`,
-      note: `Average Senate Republican alignment across ${senR.count} matched lawmakers.`,
-    },
-    {
-      label: 'House Democrats',
-      meta: `${houseD.count} sitting Representatives`,
-      primaryValue: houseD.lcv,
-      primaryLabel: `${houseD.lcv}% LCV`,
-      secondaryValue: houseD.heritage,
-      secondaryLabel: `${houseD.heritage}% Heritage`,
-      note: `Average House Democratic alignment across ${houseD.count} matched lawmakers.`,
-    },
-    {
-      label: 'House Republicans',
-      meta: `${houseR.count} sitting Representatives`,
-      primaryValue: houseR.lcv,
-      primaryLabel: `${houseR.lcv}% LCV`,
-      secondaryValue: houseR.heritage,
-      secondaryLabel: `${houseR.heritage}% Heritage`,
-      note: `Average House Republican alignment across ${houseR.count} matched lawmakers.`,
-    },
-  ];
-
-  // Pick 8 most bipartisan / crossover lawmakers (smallest |lcv - heritage| difference!)
-  const crossoverMembers = [...scored]
+  const closestRatings = [...scored]
     .sort((a, b) => {
       const diffA = Math.abs(a.lcv - a.heritage);
       const diffB = Math.abs(b.lcv - b.heritage);
@@ -2807,19 +2634,17 @@ export function buildScorecardsInsight(
     })
     .slice(0, 8);
 
-  const memberRows: DataTableRow[] = crossoverMembers.map((m) => ({
+  const memberRows: DataTableRow[] = closestRatings.map((m) => ({
     id: `live-sc-${m.bio}`,
     cells: {
       lawmaker: m.name,
       seat: m.seatLabel,
       lcv: `${m.lcv}%`,
       heritage: `${m.heritage}%`,
-      afl: m.afl != null ? `${m.afl}%` : 'N/A',
     },
     sortValues: {
       lcv: m.lcv,
       heritage: m.heritage,
-      afl: m.afl ?? -1,
     },
     stafferNote: `bioguide_id ${m.bio} · ${lcvCard.scorecard_id} vs ${heritageCard.scorecard_id}`,
   }));
@@ -2837,6 +2662,7 @@ export function buildScorecardsInsight(
     'exact_match',
   ]);
   const compByCard = new Map<string, { matched: number; total: number }>();
+  const rollCalls = new Set<string>();
   let totalVerified = 0;
   for (const c of comparisons) {
     const sid = String(c.scorecard_id ?? '');
@@ -2844,7 +2670,8 @@ export function buildScorecardsInsight(
     const cur = compByCard.get(sid) ?? { matched: 0, total: 0 };
     cur.total += 1;
     const st = String(c.comparison_status ?? '').toLowerCase();
-    if (VERIFIED_STATUSES.has(st)) {
+    if (VERIFIED_STATUSES.has(st) && c.vote_id) {
+      rollCalls.add(c.vote_id);
       cur.matched += 1;
       totalVerified += 1;
     }
@@ -2861,18 +2688,14 @@ export function buildScorecardsInsight(
       const pct = Math.round((v.matched / v.total) * 100);
       return {
         group: meta?.publisher_name_text ?? sid,
-        topic: `Roll-call verification · ${v.total.toLocaleString('en-US')} votes checked`,
+        topic: 'Share of comparison rows linked to a roll call',
         score: pct,
         maxScore: 100,
         cycle: meta?.year_text ?? (meta?.congress_text ? `${meta.congress_text}th Congress` : 'Latest'),
-        plainNote: `${v.matched.toLocaleString('en-US')} of ${v.total.toLocaleString('en-US')} scored member votes verified against official Congress.gov roll calls (not an ideology score).`,
+        plainNote: `${v.matched.toLocaleString('en-US')} of ${v.total.toLocaleString('en-US')} comparisons have a roll-call match. Multiple comparisons can refer to the same vote.`,
         stafferMethodology: `scorecard_action_comparisons · ${sid}`,
       };
     });
-
-  const crossoverCount = scored.filter(
-    (m) => Math.abs(m.lcv - m.heritage) <= 50
-  ).length;
 
   return {
     ...base,
@@ -2880,25 +2703,21 @@ export function buildScorecardsInsight(
     dataSource: 'live',
     releaseId: ctx.releaseId,
     updatedDate: ctx.updatedDate,
-    cardHeadline: `${publishers.length} advocacy publishers & ${scorecards.length} scorecards across ${scored.length} sitting lawmakers`,
-    cardSummary: `Compares ${lcvCard.year_text ?? '2025'} LCV environmental, ${heritageCard.congress_text ?? '119'}th Heritage Action conservative, and AFL-CIO labor ratings against official roll calls.`,
+    cardHeadline: `${scored.length} current members with both ratings`,
+    cardSummary: `Compare ${lcvPeriod} League of Conservation Voters (LCV) scores with Heritage Action ratings for the ${heritagePeriod}. ${scored.length} current members have a verified match and a published score in both.`,
     cardStats: [
       { label: 'Publishers', value: String(publishers.length) },
       { label: 'Editions', value: String(scorecards.length) },
-      { label: 'Matched Members', value: String(scored.length) },
+      { label: 'Matched members', value: String(scored.length) },
     ],
-    plainSummary: `Interest groups across the political spectrum publish 0-to-100 scorecards grading every member of Congress. A score is NOT a neutral "quality" grade: it measures the percentage of times a lawmaker voted the way that specific advocacy group wanted (for example, LCV grades environmental votes, AFL-CIO grades labor union priorities, and Heritage Action grades conservative positions).`,
-    whyItMatters: `Viewing opposing scorecards side by side across all ${scored.length} matched members of Congress prevents cherry-picking and immediately reveals the ${crossoverCount} moderate or crossover lawmakers who split their votes between opposing coalitions.`,
-    takeaways: [
-      `Public records track ${publishers.length} advocacy publishers and ${scorecards.length} historical scorecard editions, with ${formatRowCount(comparisons.length)} individual scored votes audited against official Congress.gov roll-call records.`,
-      `In the 119th Congress / 2025 cohort, Senate Democrats averaged ${senD.lcv}% LCV vs. ${senD.heritage}% Heritage Action, while Senate Republicans averaged ${senR.lcv}% LCV vs. ${senR.heritage}% Heritage Action.`,
-      `${crossoverCount} sitting lawmakers recorded a crossover gap of 50 points or less between environmental (LCV) and conservative (Heritage Action) scorecards, listed in the table below.`,
-    ],
+    plainSummary: 'Each group selects its own votes, time period and scoring method.',
+    whyItMatters: 'A small gap between these ratings cannot establish bipartisan voting.',
+    takeaways: [],
     stats: [
       {
         label: 'Scorecard Publishers',
         value: String(publishers.length),
-        plainNote: 'Environmental, labor, business & conservative',
+        plainNote: 'Organizations with a scorecard in the catalog',
         stafferNote: 'scorecard_publishers · catalog rows',
       },
       {
@@ -2908,23 +2727,23 @@ export function buildScorecardsInsight(
         stafferNote: 'scorecards + scorecard_member_ratings',
       },
       {
-        label: 'Cross-Matched Seats',
+        label: 'Members in both ratings',
         value: String(scored.length),
-        plainNote: 'Sitting lawmakers in both LCV & Heritage',
+        plainNote: 'Current roster only. Missing scores and unresolved identities are excluded.',
         stafferNote: 'scorecard_member_links -> members',
       },
       {
-        label: 'Votes Matched',
-        value: formatRowCount(totalVerified || comparisons.length),
-        plainNote: 'Checked against Congress.gov roll calls',
+        label: 'Distinct roll calls',
+        value: rollCalls.size.toLocaleString('en-US'),
+        plainNote: `${totalVerified.toLocaleString('en-US')} matched comparisons across all scorecards`,
         stafferNote: 'scorecard_action_comparisons',
       },
     ],
     comparisonChart: {
       id: 'scorecard-party-chamber-live',
       variant: 'polarization-dumbbell',
-      title: 'Environmental (LCV) vs. Conservative (Heritage Action) Party Averages',
-      subtitle: `Shared 0-to-100% alignment scale across ${scored.length} matched sitting members of Congress (${lcvCard.scorecard_id} vs. ${heritageCard.scorecard_id}). Connecting bars highlight the exact partisan gap.`,
+      title: 'Average ratings by party and chamber',
+      subtitle: `Each dot shows the average of the matched members’ ratings. The two groups select different votes and cover different periods.`,
       primarySeriesName: 'LCV Environmental Score (%)',
       secondarySeriesName: 'Heritage Action Conservative Score (%)',
       unit: 'percent',
@@ -2934,15 +2753,14 @@ export function buildScorecardsInsight(
     tables: [
       {
         id: 'live-crossover-lawmakers',
-        title: 'Most Bipartisan / Crossover Sitting Lawmakers',
-        subtitle: 'Sitting members of Congress with the tightest spread across LCV environmental, Heritage Action conservative, and AFL-CIO labor ratings (0% to 100% scale).',
+        title: 'Members with the smallest rating gaps',
+        subtitle: 'Ranked by the absolute difference between LCV and Heritage Action scores. Similar scores alone cannot establish bipartisan voting.',
         sourceTable: 'scorecard_member_ratings',
         columns: [
           { key: 'lawmaker', label: 'Lawmaker' },
           { key: 'seat', label: 'Party & Seat', mono: true },
           { key: 'lcv', label: 'LCV', align: 'right', mono: true },
           { key: 'heritage', label: 'Heritage', align: 'right', mono: true },
-          { key: 'afl', label: 'AFL-CIO', align: 'right', mono: true },
         ],
         rows: memberRows,
         visual: {
@@ -2953,15 +2771,11 @@ export function buildScorecardsInsight(
           series: [
             { key: 'lcv', label: 'LCV Environmental', color: '#245c3a' },
             { key: 'heritage', label: 'Heritage Conservative', color: '#995e0d' },
-            { key: 'afl', label: 'AFL-CIO Labor', color: '#2f6f8f' },
           ],
-          items: crossoverMembers.map((m): DumbbellItem => {
+          items: closestRatings.map((m): DumbbellItem => {
             const dots = [
               { seriesKey: 'lcv', value: m.lcv, label: `${m.lcv}%` },
               { seriesKey: 'heritage', value: m.heritage, label: `${m.heritage}%` },
-              ...(m.afl != null
-                ? [{ seriesKey: 'afl', value: m.afl, label: `${m.afl}%` }]
-                : []),
             ];
             const span = computeDumbbellSpan(dots.map((d) => d.value));
             return {
@@ -2976,7 +2790,7 @@ export function buildScorecardsInsight(
         },
       },
     ],
-    scorecardSectionTitle: 'Scorecard Roll-Call Verification Coverage',
-    scorecards: topVerifiedCards.length ? topVerifiedCards : base.scorecards,
+    scorecardSectionTitle: 'Roll-call matching coverage',
+    scorecards: topVerifiedCards,
   };
 }

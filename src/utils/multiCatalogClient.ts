@@ -1,3 +1,4 @@
+import { fetchApiJson } from './api';
 import {
   AtlasConceptHit,
   CatalogStatusSummary,
@@ -36,21 +37,6 @@ export interface GraphSummaryResponse {
     from: { id: string; label: string };
     to: { id: string; label: string };
   };
-}
-
-async function fetchApiJson<T>(url: string, signal?: AbortSignal): Promise<T> {
-  const res = await fetch(url, signal ? { signal } : undefined);
-  if (!res.ok) {
-    let detail = `Live catalog request failed (HTTP ${res.status}).`;
-    try {
-      const body = (await res.json()) as { error?: string };
-      if (body?.error) detail = body.error;
-    } catch {
-      // ignore non-JSON error body
-    }
-    throw new Error(detail);
-  }
-  return (await res.json()) as T;
 }
 
 export function fetchLiveActivity(

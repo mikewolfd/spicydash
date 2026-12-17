@@ -27,6 +27,7 @@ export interface DashboardShellProps {
   title: string;
   subtitle: string;
   onOpenCatalogDrawer: () => void;
+  csvLabel?: string;
   onExportCsv?: () => void;
   csvSaved?: boolean;
   stats: KeyStat[];
@@ -53,6 +54,7 @@ export function DashboardShell({
   subtitle,
   onOpenCatalogDrawer,
   onExportCsv,
+  csvLabel = 'Export CSV',
   csvSaved = false,
   stats,
   mainColumn,
@@ -147,12 +149,12 @@ export function DashboardShell({
                         className="h-3.5 w-3.5 text-[#245c3a]"
                         aria-hidden="true"
                       />
-                      <span>CSV Saved</span>
+                      <span role="status">Download started</span>
                     </>
                   ) : (
                     <>
                       <Download className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>Export CSV</span>
+                      <span>{csvLabel}</span>
                     </>
                   )}
                 </button>

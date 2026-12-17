@@ -1,3 +1,5 @@
+import { formatFecMatterLabel, formatFecStatusLabel } from './fecMatters.ts';
+import { committeeReports, REPORT_COLUMNS } from './committeeReports.ts';
 import type {
   LiveActivityFeedPayload,
   LiveActivityItem,
@@ -6,7 +8,6 @@ import { formatUsdCompact } from '../utils/formatters.ts';
 import {
   formatAdministrationTag,
   formatOrdinal,
-  parseCommitteeActivityReportMeta,
 } from '../utils/homepageFormatting.ts';
 import {
   composeFccFilingUrl,
@@ -144,51 +145,6 @@ export function filterRecentActivityWindow(
     windowDays,
     excludedOlderCount: items.length - recent.length,
   };
-}
-
-function humanizeSnakeCase(raw: string): string {
-  return raw
-    .trim()
-    .replace(/[_-]+/g, ' ')
-    .replace(/\s+/g, ' ')
-    .split(' ')
-    .filter(Boolean)
-    .map((word) => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
-    .join(' ');
-}
-
-export function formatFecMatterLabel(rawType: string): string {
-  const norm = rawType.trim().toLowerCase().replace(/[\s-]+/g, '_');
-  switch (norm) {
-    case 'administrative_fine':
-    case 'admin_fine':
-    case 'af':
-      return 'Administrative Fine';
-    case 'mur':
-    case 'matter_under_review':
-      return 'Enforcement Matter (MUR)';
-    case 'adr':
-    case 'alternative_dispute_resolution':
-      return 'Alternative Dispute Resolution (ADR)';
-    case 'audit':
-      return 'Audit';
-    case 'ao':
-    case 'advisory_opinion':
-      return 'Advisory Opinion';
-    case '':
-      return 'Enforcement Matter';
-    default:
-      return humanizeSnakeCase(rawType);
-  }
-}
-
-export function formatFecStatusLabel(rawStatus: string): string {
-  const s = rawStatus.trim();
-  if (!s) return '';
-  if (/[_-]/.test(s) || s === s.toLowerCase()) {
-    return humanizeSnakeCase(s);
-  }
-  return s;
 }
 
 /**
@@ -338,9 +294,9 @@ async function computeLiveActivityFeed(
         'ticker',
         'asset_name',
         'transaction_type',
-        'amount',
+        'amount_raw',
       ],
-      500
+      1500
     ),
     readBoundedParquetSlice(
       manifest,
@@ -386,15 +342,7 @@ async function computeLiveActivityFeed(
     readBoundedParquetSlice(
       manifest,
       'house_activity_reports',
-      [
-        'package_id',
-        'congress',
-        'covered_congress',
-        'title',
-        'committee_name',
-        'date_issued',
-        'distinct_bills',
-      ],
+      REPORT_COLUMNS,
       300
     ),
   ]);
@@ -747,7 +695,7 @@ async function computeLiveActivityFeed(
         asset: str(r.asset_name),
         ticker: str(r.ticker),
         txType: str(r.transaction_type, 'Transaction'),
-        amount: str(r.amount),
+        amount: str(r.amount_raw),
         owner: str(r.owner),
       }))
       .filter((r) => r.asset && r.date)
@@ -785,7 +733,7 @@ async function computeLiveActivityFeed(
         ddkTable: 'senate_disclosure_transactions',
         targetInsightId: 'insight-three-branch-trading',
         externalUrl: isHttpUrl(r.sourceUrl) ? r.sourceUrl : undefined,
-        externalLabel: isHttpUrl(r.sourceUrl) ? 'Senate eFD' : undefined,
+        externalLabel: isHttpUrl(r.sourceUrl) ? 'Senate eFD · access notice first' : undefined,
       });
       added++;
     }
@@ -943,35 +891,12 @@ async function computeLiveActivityFeed(
     }
   }
 
-  // 11. Oversight: Congressional Committee Reports (deduplicated strictly on stable package_id; uses real rawTitle)
   if (houseActRes.status === 'fulfilled') {
-    const valid = houseActRes.value.rows
-      .map((r) => ({
-        packageId: str(r.package_id),
-        congress: str(r.congress),
-        coveredCongress: str(r.covered_congress),
-        rawTitle: str(r.title),
-        committee: str(r.committee_name),
-        date: fmtDate(r.date_issued),
-        bills: num(r.distinct_bills),
-      }))
-      .filter((r) => (r.rawTitle || r.committee) && r.date)
-      .sort((a, b) => compareDescDate(a.date, b.date));
-
-    const seenPackages = new Set<string>();
-    let added = 0;
+    const valid = committeeReports(houseActRes.value.rows)
+      .filter(r => (r.rawTitle || r.committee) && fmtDate(r.date))
+      .slice(0, 3);
     for (const r of valid) {
-      if (added >= 3) break;
-      if (r.packageId) {
-        if (seenPackages.has(r.packageId)) continue;
-        seenPackages.add(r.packageId);
-      }
-      const meta = parseCommitteeActivityReportMeta({
-        packageId: r.packageId,
-        congress: r.congress,
-        coveredCongress: r.coveredCongress,
-        title: r.rawTitle,
-      });
+      const { meta } = r;
       const displayTitle = buildHouseActivityReportTitle(
         r.rawTitle,
         meta.reportCitation
@@ -981,10 +906,10 @@ async function computeLiveActivityFeed(
           ? `${meta.chamber} ${r.committee}`
           : r.committee,
         meta.periodLabel ? `Covering ${meta.periodLabel}` : '',
-        r.bills > 0 ? `${r.bills} bills cited` : '',
+        r.bills ? `${r.bills} bills cited` : '',
       ].filter(Boolean);
       items.push({
-        id: `committee-report-${r.packageId || `${r.date}-${added}`}`,
+        id: `committee-report-${r.packageId}`,
         date: r.date,
         branch: 'legislative',
         stream: 'oversight',
@@ -994,7 +919,7 @@ async function computeLiveActivityFeed(
             ? `${meta.chamber} ${r.committee}`
             : r.committee || 'Congressional Committee',
         entitySubtitle: [meta.chamber, meta.reportCitation].filter(Boolean).join(' · '),
-        outcome: r.bills > 0 ? `${r.bills} bills cited` : '',
+        outcome: r.bills ? `${r.bills} bills cited` : '',
         tone: 'neutral',
         plainDetail: detailParts.join(' · '),
         stafferCitation: [meta.reportCitation || r.packageId, r.committee, meta.periodLabel]
@@ -1005,7 +930,6 @@ async function computeLiveActivityFeed(
         externalUrl: meta.govInfoUrl,
         externalLabel: meta.govInfoUrl ? 'GovInfo' : undefined,
       });
-      added++;
     }
   }
 
@@ -1044,7 +968,7 @@ async function computeLiveActivityFeed(
     excludedOlderCount: windowed.excludedOlderCount,
     sampledScopeNote:
       windowed.windowStart && windowed.windowEnd
-        ? `Sampled federal filings with full dates in the latest ${windowed.windowDays}-day window. Older and full-history records are available in the dashboards above.`
+        ? `Sampled federal filings with full dates in the latest ${windowed.windowDays}-day window. Each source contributes a limited number of dated examples.`
         : 'Sampled recent federal filings from public catalog tables.',
     items: recentItems,
   };

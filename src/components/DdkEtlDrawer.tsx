@@ -942,7 +942,7 @@ export function DdkEtlDrawer({
                 className="inline-flex items-center gap-1.5 rounded-md border border-input-border bg-white px-3 py-2 text-xs font-semibold text-[#1a211d] hover:border-[#245c3a] hover:text-[#245c3a] whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <Download className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Export Summary CSV</span>
+                <span>Key figures CSV</span>
               </button>
             )}
           </div>

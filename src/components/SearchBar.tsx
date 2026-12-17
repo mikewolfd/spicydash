@@ -20,7 +20,7 @@ import {
 } from '../utils/destinationModel';
 import { fetchMultiCatalogSearch } from '../utils/multiCatalogClient';
 import { detectQueryIntent } from '../utils/resolver';
-import { matchesBoundaryAwareQuery } from '../utils/searchMatching';
+import { matchesBoundaryAwareQuery, matchesDashboard } from '../utils/searchMatching';
 
 interface SearchBarProps {
   value: string;
@@ -152,18 +152,12 @@ export function SearchBar({
 
     for (const ins of insights) {
       if (items.length >= 7) break;
-      if (
-        matchesBoundaryAwareQuery(trimmed, {
-          title: ins.title,
-          subtitle: ins.cardHeadline,
-          keywords: ins.searchKeywords,
-        })
-      ) {
+      if (matchesDashboard(trimmed, ins)) {
         items.push({
           kind: 'insight',
           id: `ins-${ins.id}`,
           title: ins.title,
-          subtitle: ins.cardHeadline || ins.cardSummary,
+          subtitle: ins.cardSummary || ins.cardHeadline,
           categoryLabel: ins.kicker,
           matchHint: 'Dashboard',
           insight: ins,

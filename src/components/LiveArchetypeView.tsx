@@ -1235,12 +1235,12 @@ export function LiveArchetypeView({
               <h2 className="font-editorial font-normal text-xl text-[#1a211d]">
                 {dossier.notFound
                   ? `No matching ${dossier.archetypeLabel.toLowerCase()} record found`
-                  : 'No linked relationship rows on file for this identifier'}
+                  : 'No linked records in this release'}
               </h2>
               <p className="mt-1.5 text-sm leading-relaxed text-[#4f6055] max-w-2xl">
                 {dossier.notFound
-                  ? `No ${dossier.archetypeLabel.toLowerCase()} record matched “${dossier.title}” in the currently loaded federal catalog snapshot. CivicLedger does not substitute an unrelated record when an exact match is missing.`
-                  : 'No standing entity-graph relationship rows matched this record’s exact identifier in the currently loaded catalog snapshot. You can search across federal records for alternate names or inspect the source catalog tables directly.'}
+                  ? `The directory has no exact match for “${dossier.title}”. Search by name or another identifier.`
+                  : 'The directory lists this record. Search its name to find related entries in other sources.'}
               </p>
               <div className="mt-4 flex flex-wrap items-center gap-2.5">
                 <ActionDestination

@@ -1,3 +1,4 @@
+import type { ExplorerRequest } from '../utils/destinationModel';
 import { useState } from 'react';
 import {
   getStableDashboardKicker,
@@ -9,8 +10,7 @@ import {
   LiveDdkIndex,
   TopicLens,
 } from '../types/civic';
-import { exportTableRowsToCsv } from '../utils/ddkBridge';
-import { triggerFileDownload } from '../utils/downloadFile';
+import { downloadKeyFigures } from '../utils/downloadFile';
 import { CatalogTablesBlock } from './blocks/CatalogTablesBlock';
 import { ComparisonChartBlock } from './blocks/ComparisonChartBlock';
 import {
@@ -24,6 +24,8 @@ import { ScorecardListBlock } from './blocks/ScorecardListBlock';
 
 interface InsightDashboardViewProps {
   insight: InsightDashboard;
+  explorer?: ExplorerRequest;
+  onExplore: (request: ExplorerRequest) => void;
   searchQuery: string;
   onSearchQueryChange: (val: string) => void;
   onSubmitSearch: (query: string) => void;
@@ -39,6 +41,8 @@ interface InsightDashboardViewProps {
 
 export function InsightDashboardView({
   insight,
+  explorer,
+  onExplore,
   searchQuery,
   onSearchQueryChange,
   onSubmitSearch,
@@ -68,18 +72,7 @@ export function InsightDashboardView({
   }
 
   function handleExportCsv() {
-    const primaryTable = insight.tables[0];
-    if (!primaryTable) return;
-    const headers = primaryTable.columns.map((c) => c.label);
-    const rows = primaryTable.rows.map((r) =>
-      primaryTable.columns.map((c) => r.cells[c.key] ?? '')
-    );
-    const csv = exportTableRowsToCsv(insight.id, headers, rows);
-    triggerFileDownload(
-      csv,
-      `${insight.id}-insight.csv`,
-      'text/csv;charset=utf-8'
-    );
+    downloadKeyFigures(insight);
     setCsvSaved(true);
     setTimeout(() => setCsvSaved(false), 1800);
   }
@@ -101,7 +94,8 @@ export function InsightDashboardView({
       title={stableTitle}
       subtitle={resolvedSubtitle}
       onOpenCatalogDrawer={() => onOpenCatalogDrawer()}
-      onExportCsv={insight.tables.length > 0 ? handleExportCsv : undefined}
+      csvLabel="Key figures CSV"
+      onExportCsv={insight.stats.length > 0 ? handleExportCsv : undefined}
       csvSaved={csvSaved}
       stats={insight.stats}
       mainColumn={
@@ -124,7 +118,10 @@ export function InsightDashboardView({
 
           {hasLiveExplorerForInsight(insight.id) ? (
             <DashboardLiveExplorerBlock
+              key={insight.id}
               insightId={insight.id}
+              submitted={explorer}
+              onExplore={onExplore}
               onOpenArchetype={onOpenArchetype}
             />
           ) : (

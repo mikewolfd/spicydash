@@ -101,6 +101,7 @@ test('buildHealthcareInsight strictly uses all_manufacturers for Part D + Medica
   const result = buildHealthcareInsight(
     baseOf('insight-healthcare'),
     [
+      { benefit_year: 2024, brand_name: 'Part D only', generic_name: 'Absent', manufacturer_name: 'Overall', aggregation_level: 'all_manufacturers', total_spending_usd: 50_000_000_000 },
       { benefit_year: 2024, brand_name: 'Eliquis', generic_name: 'Apixaban', manufacturer_name: 'Overall', aggregation_level: 'all_manufacturers', total_spending_usd: 20_770_000_000, beneficiaries: 4_424_796, spending_per_beneficiary_usd: 4694 },
       { benefit_year: 2024, brand_name: 'Eliquis', generic_name: 'Apixaban', manufacturer_name: 'BMS Primarycare', aggregation_level: 'single_manufacturer', total_spending_usd: 20_770_000_000, beneficiaries: 4_424_796, spending_per_beneficiary_usd: 4694 },
       { benefit_year: 2024, brand_name: 'Humira(Cf) Pen', generic_name: 'Adalimumab', manufacturer_name: 'Overall', aggregation_level: 'all_manufacturers', total_spending_usd: 6_200_000_000, beneficiaries: 92_000, spending_per_beneficiary_usd: 67391 },
@@ -123,6 +124,8 @@ test('buildHealthcareInsight strictly uses all_manufacturers for Part D + Medica
 
   assert.equal(result.dataSource, 'live');
   assert.equal(result.comparisonChart.points[0].meta, 'Bristol Myers Squibb / Pfizer');
+  assert.match(result.cardSummary, /top 2 drugs listed in both programs/);
+  assert.equal(result.tables[0].rows.length, result.comparisonChart.points.length);
   assert.ok(result.tables[0].rows[0].cells.drug.startsWith('Eliquis'));
   assert.equal(result.tables[0].rows[0].cells.total, '$22.06B');
   assert.ok(result.tables[0].rows[1].cells.drug.startsWith('Humira(Cf) Pen'));
@@ -213,9 +216,12 @@ test('buildMoneyInsight, buildRulemakingInsight, buildRevolvingDoorInsight, and 
       { scorecard_id: 'lcv:2025', metric_id: 'annual', publisher_member_key: 'sen-1', value_number: 65 },
       { scorecard_id: 'heritage_action:119', metric_id: 'overall', publisher_member_key: 'M000001', value_number: 45 },
     ],
-    [{ scorecard_id: 'lcv:2025', publisher_member_key: 'sen-1', bioguide_id: 'M000001' }],
+    [
+      { scorecard_id: 'lcv:2025', publisher_member_key: 'sen-1', bioguide_id: 'M000001', resolution_status: 'resolved' },
+      { scorecard_id: 'heritage_action:119', publisher_member_key: 'M000001', bioguide_id: 'M000001', resolution_status: 'resolved' },
+    ],
     Array.from({ length: 120 }, () => ({ scorecard_id: 'lcv:2025', comparison_status: 'matched' })),
-    [{ bioguide_id: 'M000001', name_official_full: 'Jane Doe', current_term_type: 'sen', current_term_state: 'ME', current_term_party: 'Republican' }],
+    [{ bioguide_id: 'M000001', roster: 'current', name_official_full: 'Jane Doe', current_term_type: 'sen', current_term_state: 'ME', current_term_party: 'Republican' }],
     ctx
   );
   assert.equal(sc.dataSource, 'live');
@@ -406,10 +412,38 @@ test('buildRevolvingDoorInsight counts accepted decisions, distinct witness_key_
   assert.ok(result.stats[0].plainNote.includes('2 witness appearances'));
   assert.ok(result.stats[0].plainNote.includes('1 distinct LDA lobbyists'));
   assert.equal(result.updatedDate, 'Nov 22, 2026');
-  assert.ok(result.cardSummary.includes('3 accepted witness-lobbyist decisions'));
-  assert.ok(result.cardSummary.includes('2 witness appearances'));
-  assert.ok(result.cardSummary.includes('1 LDA lobbyists'));
+  assert.ok(result.cardSummary.includes('3 accepted matches'));
+  assert.ok(result.cardSummary.includes('2 hearing appearances'));
+  assert.ok(result.cardSummary.includes('1 registered lobbyist'));
   assert.ok(result.takeaways[0].includes('Nov 22, 2026'));
   assert.ok(!JSON.stringify(result).includes('Excluded Person'));
 });
 
+
+test('Scorecards require a current verified pair, preserve zero and distinguish roll calls from comparisons', () => {
+  const cards = [
+    { scorecard_id: 'lcv:2025', publisher_id: 'lcv', year_text: '2025' },
+    { scorecard_id: 'heritage_action:119', publisher_id: 'heritage_action', congress_text: '119' },
+  ];
+  const members = ['A', 'B', 'C', 'D', 'E'].map(letter => ({
+    bioguide_id: letter + '000001', roster: letter === 'B' ? 'historical' : 'current',
+    name_official_full: letter + ' Smith', current_term_type: 'rep', current_term_party: 'Independent',
+  }));
+  const links = members.flatMap((m, i) => cards.map(({ scorecard_id }, j) => ({
+    scorecard_id, bioguide_id: m.bioguide_id,
+    publisher_member_key: i === 2 && j === 1 ? 'Z000001' : m.bioguide_id,
+    resolution_status: i === 3 ? 'unresolved' : 'resolved',
+  })));
+  const ratings = links.map(link => ({
+    ...link, metric_id: link.scorecard_id === 'lcv:2025' ? 'annual' : 'overall',
+    value_number: link.bioguide_id === 'E000001' ? null : 0,
+  }));
+  const comparisons = ['same', 'different', 'present', 'unresolved'].map((comparison_status, i) => ({
+    scorecard_id: cards[0].scorecard_id, comparison_status, vote_id: i < 2 ? 'vote1' : 'vote' + i,
+  }));
+  const sc = buildScorecardsInsight(baseOf('insight-scorecards'), [], cards, ratings, links, comparisons, members, ctx);
+  assert.equal(sc.stats[2].value, '1');
+  assert.equal(sc.tables[0].rows[0].cells.lcv, '0%');
+  assert.equal(sc.stats[3].value, '2');
+  assert.match(sc.stats[3].plainNote, /3 matched comparisons/);
+});

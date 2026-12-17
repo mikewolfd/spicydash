@@ -6,7 +6,6 @@ import {
   PILLAR_ORDER,
 } from '../data/archetypeRegistry';
 import {
-  CORE_INSIGHT_PILLARS,
   EXPANDED_24_INSIGHTS,
 } from '../data/expandedInsightsRegistry';
 import { INSIGHT_DASHBOARDS } from '../data/insightsAndTopics';
@@ -411,10 +410,7 @@ test('Registry invariants: all 22 archetypes and all 30 insights across register
   assert.equal(INSIGHT_DASHBOARDS.length, 6);
   assert.equal(EXPANDED_24_INSIGHTS.length, 24);
   const all30 = [
-    ...INSIGHT_DASHBOARDS.map((i) => ({
-      ...i,
-      pillar: CORE_INSIGHT_PILLARS[i.id]?.pillar,
-    })),
+    ...INSIGHT_DASHBOARDS,
     ...EXPANDED_24_INSIGHTS,
   ];
   assert.equal(all30.length, 30);

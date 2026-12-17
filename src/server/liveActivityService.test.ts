@@ -1,11 +1,10 @@
+import { formatFecMatterLabel, formatFecStatusLabel } from './fecMatters.ts';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { LiveActivityItem } from '../types/civic.ts';
 import {
   buildHouseActivityReportTitle,
   filterRecentActivityWindow,
-  formatFecMatterLabel,
-  formatFecStatusLabel,
   parseStrictIsoDate,
   subtractUtcDays,
 } from './liveActivityService.ts';

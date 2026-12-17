@@ -3,7 +3,7 @@ import { DASHBOARD_DIRECTORY_30 } from '../data/dashboardDirectory.ts';
 import { isSourceSearch } from '../utils/officialUrlComposer.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DirectoryNames, indexPeople, personMatch, termTable } from './directory.ts';
+import { committeeIndex, committeeNameHistory, DirectoryNames, indexPeople, personMatch, termTable } from './directory.ts';
 import { subjectBills, topicProfile } from './topics.ts';
 import { createAtlas } from '../utils/graphKernel.ts';
 import { duckDbTableFilter } from '../utils/ddkBridge.ts';
@@ -121,4 +121,22 @@ test('Distinguish FCC filing search from an individual filing, including redirec
   assert.ok(isSourceSearch('https://www.fcc.gov/ecfs/search/search-filings/results?q=16-21'));
   assert.ok(!isSourceSearch('https://www.fcc.gov/ecfs/search/search-filings/filing/26110087232'));
   assert.ok(!isSourceSearch('https://www.fcc.gov/ecfs/filing/26110087232'));
+});
+
+test('Historical committees round-trip through their code and prior organization links without active membership', () => {
+  const old = {
+    system_code: 'jcfm00', name: 'Medicare Commission Committee', chamber: 'joint',
+    parentCode: '', committee_type: 'other', is_current: false, website: '',
+    names: [{ name: 'Bipartisan Commission on the Future of Medicare', start: '1997-08-05', end: '1999-03-16' }],
+  };
+  const current = { ...old, system_code: 'ssfi00', name: 'Finance Committee', is_current: true };
+  const index = committeeIndex([old, current], new Map([['jcfm00', 'org:old'], ['ssfi00', 'org:active']]));
+  assert.equal(index.keyFor(old), old.system_code);
+  assert.equal(index.lookup('JCFM00'), old);
+  assert.equal(index.lookup('org:old'), old);
+  assert.equal(index.lookup(index.keyFor(current)), current);
+  assert.equal(committeeNameHistory(old).rows[0].cells.end, '1999-03-16');
+  const ambiguous = committeeIndex([old, current], new Map([['jcfm00', 'org:x'], ['ssfi00', 'org:x']]));
+  assert.equal(ambiguous.lookup('org:x'), undefined);
+  assert.equal(ambiguous.keyFor(current), 'ssfi00');
 });

@@ -1,7 +1,6 @@
 import { ExternalLink } from 'lucide-react';
 import { DdkTableRef, LiveDdkIndex } from '../../types/civic';
 import { DDK_CATALOG_WEB_URL } from '../../utils/ddkBridge';
-import { formatRowCount } from '../../utils/formatters';
 
 interface CatalogTablesBlockProps {
   tables: DdkTableRef[];
@@ -20,7 +19,7 @@ export function CatalogTablesBlock({
     <section className="rounded-xl border border-[#dfe5dc] bg-white p-5 sm:p-6">
       <div className="flex items-baseline justify-between gap-2">
         <h2 className="font-editorial font-normal text-xl text-[#1a211d]">
-          Data Catalog Tables
+          Source tables
         </h2>
         <a
           href={DDK_CATALOG_WEB_URL}
@@ -33,8 +32,7 @@ export function CatalogTablesBlock({
         </a>
       </div>
       <p className="mt-1 text-xs text-[#4f6055]">
-        Pull single tables or verified cross-table SQL joins straight into
-        DuckDB, Python, or curl.
+        Open a query to preview the source rows. Use the full dataset to calculate totals.
       </p>
 
       <ul className="mt-4 divide-y divide-[#edf1eb]">
@@ -54,7 +52,8 @@ export function CatalogTablesBlock({
                 </div>
                 {live && (
                   <div className="mt-0.5 font-mono text-xs text-muted tabular-nums">
-                    {formatRowCount(live.rowCount)} rows · {live.fileCount}{' '}
+                    {!/^(All|Last) [\d,]+ /.test(t.plainRole) && `${live.rowCount.toLocaleString('en-US')} rows · `}
+                    {live.fileCount}{' '}
                     {live.fileCount === 1 ? 'file' : 'files'}
                   </div>
                 )}

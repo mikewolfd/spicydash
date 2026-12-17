@@ -1,3 +1,10 @@
+import type { InsightDashboard } from '../types/civic';
+import { exportKeyFigures } from './ddkBridge';
+
+export function downloadKeyFigures(insight: InsightDashboard): void {
+  triggerFileDownload(exportKeyFigures(insight), `${insight.id}-key-figures.csv`, 'text/csv;charset=utf-8');
+}
+
 export function triggerFileDownload(
   content: string,
   filename: string,

@@ -90,9 +90,9 @@ function BarLineComboChart({
     const pX = hasSecondary ? cx - barW - barGap / 2 : cx - barW / 2;
     const sX = cx + barGap / 2;
     const pY = yForLeft(Math.abs(pt.primaryValue));
-    const pH = Math.max(4, padT + plotH - pY);
+    const pH = Math.max(0, padT + plotH - pY);
     const sY = hasSecondary ? yForLeft(Math.abs(pt.secondaryValue!)) : padT + plotH;
-    const sH = hasSecondary ? Math.max(4, padT + plotH - sY) : 0;
+    const sH = hasSecondary ? Math.max(0, padT + plotH - sY) : 0;
     const lY = pt.lineValue != null ? yForLine(Math.abs(pt.lineValue)) : null;
 
     // Place line callout below the dot when dot is near bars above it, or above if well clear
@@ -423,15 +423,15 @@ function BenchmarkBarChart({
             className="absolute top-0 -translate-x-1/2 font-sans text-xs font-semibold text-[#b84434] whitespace-nowrap"
             style={{ left: `${benchmarkPct}%` }}
           >
-            {benchmark}d limit
+            {benchmark}d reference
           </span>
         </div>
-        <span className="text-right font-sans font-semibold">Avg. vs. Limit</span>
+        <span className="text-right font-sans font-semibold">Avg. days</span>
       </div>
 
       <div className="divide-y divide-[#edf1eb]">
         {chart.points.map((pt, idx) => {
-          const widthPct = Math.max(4, projectLinearPercent(pt.primaryValue, 0, axisMax));
+          const widthPct = projectLinearPercent(pt.primaryValue, 0, axisMax);
           const delta = Math.round(pt.primaryValue - benchmark);
           const isOver = pt.primaryValue > benchmark;
           const isNear = !isOver && pt.primaryValue >= benchmark * 0.78;
@@ -442,7 +442,7 @@ function BenchmarkBarChart({
               ? 'text-[#824e09]'
               : 'text-[#245c3a]';
           const deltaText =
-            delta > 0 ? `+${delta}d over` : delta === 0 ? 'At limit' : `${Math.abs(delta)}d under`;
+            delta > 0 ? `+${delta}d over` : delta === 0 ? 'At benchmark' : `${Math.abs(delta)}d under`;
           const isActive = hoveredIdx === idx;
           const isDimmed = hoveredIdx != null && !isActive;
 
@@ -547,7 +547,7 @@ function StackedCompositionChart({
         const pVal = Math.abs(pt.primaryValue);
         const sVal = Math.abs(pt.secondaryValue ?? 0);
         const total = pVal + sVal;
-        const barWidthPct = Math.max(6, (total / maxTotal) * 100);
+        const barWidthPct = Math.max(0, (total / maxTotal) * 100);
         const pShare = total > 0 ? Math.round((pVal / total) * 100) : 100;
         const sShare = Math.max(0, 100 - pShare);
         const isActive = hoveredIdx === idx;
@@ -722,7 +722,7 @@ function PolarizationDumbbellChart({
                   className="absolute h-1.5 rounded-full bg-input-border"
                   style={{
                     left: `${leftPct}%`,
-                    width: `${Math.max(1, rightPct - leftPct)}%`,
+                    width: `${Math.max(0, rightPct - leftPct)}%`,
                   }}
                 />
                 {/* Primary dot (LCV) */}
@@ -776,7 +776,7 @@ function PolarizationDumbbellChart({
           </div>
         ) : (
           <span className="text-muted">
-            Wider connecting bars reveal sharper partisan divergence between opposing environmental and conservative scorecards.
+            The line shows the difference in percentage points between the two group averages.
           </span>
         )}
       </div>
@@ -836,18 +836,18 @@ export function ComparisonChartBlock({
             </span>
             <span className="inline-flex items-center gap-1.5">
               <span className="h-2.5 w-2.5 rounded-xs bg-[#995e0d]" aria-hidden="true" />
-              <span>Approaching limit</span>
+              <span>Near benchmark</span>
             </span>
             <span className="inline-flex items-center gap-1.5">
               <span className="h-2.5 w-2.5 rounded-xs bg-[#245c3a]" aria-hidden="true" />
-              <span>Within limit</span>
+              <span>Below benchmark</span>
             </span>
             <span className="inline-flex items-center gap-1.5">
               <span
                 className="inline-block h-3 w-0 border-l-2 border-dashed border-[#b84434]"
                 aria-hidden="true"
               />
-              <span>{chart.benchmarkLabel ?? chart.secondarySeriesName ?? '90-day limit'}</span>
+              <span>{chart.benchmarkLabel ?? chart.secondarySeriesName ?? '90-day benchmark'}</span>
             </span>
           </>
         ) : (
@@ -897,21 +897,12 @@ export function ComparisonChartBlock({
         <PolarizationDumbbellChart chart={chart} />
       ) : (
         <div className="mt-4 space-y-4">
-          {chart.points.map((pt) => {
-            const pWidth = Math.max(
-              4,
-              Math.round((Math.abs(pt.primaryValue) / maxVal) * 100)
-            );
-            const sWidth =
-              pt.secondaryValue != null
-                ? Math.max(
-                    4,
-                    Math.round((Math.abs(pt.secondaryValue) / maxVal) * 100)
-                  )
-                : null;
-
+          {chart.points.map((pt, index) => {
+            const pWidth = projectLinearPercent(Math.abs(pt.primaryValue), 0, maxVal);
+            const sWidth = pt.secondaryValue == null
+              ? null : projectLinearPercent(Math.abs(pt.secondaryValue), 0, maxVal);
             return (
-              <div key={pt.label} className="space-y-1.5">
+              <div key={`${pt.label}-${index}`} className="space-y-1.5">
                 <div className="flex flex-wrap items-baseline justify-between gap-2 text-xs sm:text-sm">
                   <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 min-w-0">
                     <CivicLink

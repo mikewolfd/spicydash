@@ -1,13 +1,8 @@
+import type { ExplorerRequest } from '../../utils/destinationModel';
 import { ActionDestination } from '../ActionDestination';
-import { FormEvent, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ArrowRight, ExternalLink, Search } from 'lucide-react';
-import {
-  AtlasConceptHit,
-  ConflictTriangleItem,
-  EntityArchetypeId,
-  LifecycleTimelineItem,
-  PopularActLineageItem,
-} from '../../types/civic';
+import type { EntityArchetypeId } from '../../types/civic';
 import {
   formatLifecycleEventKind,
   formatRelationshipLabel,
@@ -23,191 +18,92 @@ import { composeOfficialSourceLink } from '../../utils/officialUrlComposer';
 import { CivicLink } from '../CivicLink';
 
 interface DashboardLiveExplorerBlockProps {
-  insightId: string;
+  insightId: ExplorerId;
+  submitted?: ExplorerRequest;
+  onExplore: (request: ExplorerRequest) => void;
   onOpenArchetype: (archetype: EntityArchetypeId, key: string) => void;
 }
 
-const SUPPORTED_INSIGHT_IDS = new Set([
-  'insight-popular-act-churn',
-  'insight-topic-atlas',
-  'insight-pre-flagged-conflicts',
-  'insight-agency-lineage',
-  'insight-catalog-integrity',
-]);
+const explorers = {
+  'insight-popular-act-churn': {
+    initial: 'Clean Water', limit: 25,
+    load: ({ query }: ExplorerRequest, limit: number) => fetchLivingLawLineage(query, limit),
+  },
+  'insight-topic-atlas': {
+    initial: 'Energy', limit: 12,
+    load: ({ query, filter }: ExplorerRequest, limit: number) => fetchAtlasBridge(query, filter, limit),
+  },
+  'insight-pre-flagged-conflicts': {
+    initial: '', limit: 20,
+    load: ({ filter }: ExplorerRequest, limit: number) => fetchConflictTriangles(filter, limit),
+  },
+  'insight-agency-lineage': {
+    initial: '', limit: 20,
+    load: ({ query }: ExplorerRequest, limit: number) => fetchLifecycleTimeline(query, limit, 'agencies'),
+  },
+  'insight-catalog-integrity': {
+    initial: '', limit: 20,
+    load: ({ query }: ExplorerRequest, limit: number) => fetchLifecycleTimeline(query, limit, 'entities'),
+  },
+};
 
-export function hasLiveExplorerForInsight(insightId: string): boolean {
-  return SUPPORTED_INSIGHT_IDS.has(insightId);
+type ExplorerId = keyof typeof explorers;
+type ExplorerResult = Awaited<ReturnType<typeof explorers[ExplorerId]['load']>>;
+
+export function hasLiveExplorerForInsight(insightId: string): insightId is ExplorerId {
+  return Object.hasOwn(explorers, insightId);
 }
 
 export function DashboardLiveExplorerBlock({
   insightId,
+  submitted,
+  onExplore,
   onOpenArchetype,
 }: DashboardLiveExplorerBlockProps) {
-  // 1. Landmark Federal Acts search
-  const [lawQuery, setLawQuery] = useState('Clean Water');
-  const [lawTotal, setLawTotal] = useState<number | null>(null);
-  const [lawItems, setLawItems] = useState<PopularActLineageItem[]>([]);
-  const [lawLoading, setLawLoading] = useState(false);
-
-  // 2. Policy Topics search
-  const [atlasQuery, setAtlasQuery] = useState('Energy');
-  const [atlasScheme, setAtlasScheme] = useState('all');
-  const [atlasSchemes, setAtlasSchemes] = useState<
-    { scheme: string; name: string }[]
-  >([]);
-  const [atlasHits, setAtlasHits] = useState<AtlasConceptHit[]>([]);
-  const [atlasTotal, setAtlasTotal] = useState<number | null>(null);
-  const [atlasLoading, setAtlasLoading] = useState(false);
-
-  // 3. Flagged relationship records filter
-  const [conflictFilter, setConflictFilter] = useState<
-    'all' | 'relationship-conflict' | 'revolving-door'
-  >('all');
-  const [conflictItems, setConflictItems] = useState<ConflictTriangleItem[]>(
-    []
-  );
-  const [conflictTotal, setConflictTotal] = useState<number | null>(null);
-  const [conflictLoading, setConflictLoading] = useState(false);
-
+  const explorer = explorers[insightId];
   const agencyHistory = insightId === 'insight-agency-lineage';
-  const historyScope = agencyHistory ? 'agencies' : 'entities';
-  const [lifecycleQuery, setLifecycleQuery] = useState('');
-  const [lifecycleItems, setLifecycleItems] = useState<LifecycleTimelineItem[]>(
-    []
-  );
-  const [lifecycleCounts, setLifecycleCounts] = useState<{
-    agencies: number;
-    events: number;
-    redirects: number;
-  } | null>(null);
-  const [lifecycleLoading, setLifecycleLoading] = useState(false);
+  const [initial] = useState({ query: explorer.initial, filter: 'all' });
+  const request = submitted ?? initial;
+  const [query, setQuery] = useState(request.query);
+  useEffect(() => setQuery(request.query), [request]);
+  const [response, setResponse] = useState<{ request: ExplorerRequest; data?: ExplorerResult }>();
+  const loading = response?.request !== request;
+  const data = loading ? undefined : response.data;
 
   useEffect(() => {
     let active = true;
+    explorer.load(request, explorer.limit).then(
+      data => { if (active) setResponse({ request, data }); },
+      () => { if (active) setResponse({ request }); }
+    );
+    return () => { active = false; };
+  }, [explorer, request]);
 
-    if (insightId === 'insight-popular-act-churn') {
-      setLawLoading(true);
-      fetchLivingLawLineage(lawQuery, 25)
-        .then((res) => {
-          if (!active) return;
-          setLawTotal(res.totalPopularActs);
-          setLawItems(res.items);
-        })
-        .catch(() => {})
-        .finally(() => {
-          if (active) setLawLoading(false);
-        });
-    } else if (insightId === 'insight-topic-atlas') {
-      setAtlasLoading(true);
-      fetchAtlasBridge(atlasQuery, atlasScheme, 18)
-        .then((res) => {
-          if (!active) return;
-          setAtlasSchemes(res.schemes);
-          setAtlasTotal(res.totalConcepts);
-          setAtlasHits(res.hits);
-        })
-        .catch(() => {})
-        .finally(() => {
-          if (active) setAtlasLoading(false);
-        });
-    } else if (insightId === 'insight-pre-flagged-conflicts') {
-      setConflictLoading(true);
-      fetchConflictTriangles(conflictFilter, 30)
-        .then((res) => {
-          if (!active) return;
-          setConflictTotal(res.totalConflicts);
-          setConflictItems(res.items);
-        })
-        .catch(() => {})
-        .finally(() => {
-          if (active) setConflictLoading(false);
-        });
-    } else if (
-      insightId === 'insight-agency-lineage' ||
-      insightId === 'insight-catalog-integrity'
-    ) {
-      setLifecycleLoading(true);
-      fetchLifecycleTimeline(lifecycleQuery, 20, historyScope)
-        .then((res) => {
-          if (!active) return;
-          setLifecycleItems(res.items);
-          setLifecycleCounts({
-            agencies: res.totalAgencyEvents,
-            events: res.totalLifecycleEvents,
-            redirects: res.totalRedirects,
-          });
-        })
-        .catch(() => {})
-        .finally(() => {
-          if (active) setLifecycleLoading(false);
-        });
-    }
-
-    return () => {
-      active = false;
-    };
-  }, [insightId]);
-
-  if (!SUPPORTED_INSIGHT_IDS.has(insightId)) {
-    return null;
+  function search(nextQuery = query, filter = request.filter) {
+    onExplore({ query: nextQuery.trim().slice(0, 100), filter });
   }
 
-  async function handleLawSearch(e?: FormEvent, nextQuery?: string) {
-    if (e) e.preventDefault();
-    const q = nextQuery ?? lawQuery;
-    setLawLoading(true);
-    try {
-      const res = await fetchLivingLawLineage(q, 25);
-      setLawTotal(res.totalPopularActs);
-      setLawItems(res.items);
-    } finally {
-      setLawLoading(false);
-    }
+  if (!loading && !data) {
+    return (
+      <section role="alert" className="rounded-xl border border-[#dfe5dc] bg-white p-5">
+        <p>We couldn’t load results{request.query ? ` for “${request.query}”` : ''}. Your search is saved here.</p>
+        <button type="button" onClick={() => onExplore({ ...request })}
+          className="mt-2 rounded-md bg-[#245c3a] px-4 py-2 text-sm font-semibold text-white">Retry search</button>
+      </section>
+    );
   }
 
-  async function handleAtlasSearch(e?: FormEvent, nextScheme?: string) {
-    if (e) e.preventDefault();
-    const s = nextScheme ?? atlasScheme;
-    setAtlasLoading(true);
-    try {
-      const res = await fetchAtlasBridge(atlasQuery, s, 18);
-      setAtlasSchemes(res.schemes);
-      setAtlasTotal(res.totalConcepts);
-      setAtlasHits(res.hits);
-    } finally {
-      setAtlasLoading(false);
-    }
-  }
-
-  async function handleConflictFilter(
-    nextFilter: 'all' | 'relationship-conflict' | 'revolving-door'
-  ) {
-    setConflictFilter(nextFilter);
-    setConflictLoading(true);
-    try {
-      const res = await fetchConflictTriangles(nextFilter, 30);
-      setConflictTotal(res.totalConflicts);
-      setConflictItems(res.items);
-    } finally {
-      setConflictLoading(false);
-    }
-  }
-
-  async function handleLifecycleSearch(e?: FormEvent) {
-    if (e) e.preventDefault();
-    setLifecycleLoading(true);
-    try {
-      const res = await fetchLifecycleTimeline(lifecycleQuery, 20, historyScope);
-      setLifecycleItems(res.items);
-      setLifecycleCounts({
-        agencies: res.totalAgencyEvents,
-        events: res.totalLifecycleEvents,
-        redirects: res.totalRedirects,
-      });
-    } finally {
-      setLifecycleLoading(false);
-    }
-  }
+  const lawItems = data && 'totalPopularActs' in data ? data.items : [];
+  const atlasHits = data && 'hits' in data ? data.hits : [];
+  const atlasSchemes = response?.data && 'schemes' in response.data ? response.data.schemes : [];
+  const conflictItems = data && 'totalConflicts' in data ? data.items : [];
+  const lifecycleItems = data && 'totalLifecycleEvents' in data ? data.items : [];
+  const count = data && ('hits' in data ? data.hits.length : data.items.length);
+  const resultCount = (
+    <span role="status" className="text-xs text-muted tabular-nums">
+      {count == null ? 'Searching…' : `${count} shown · up to ${explorer.limit} results${request.query ? ` for “${request.query}”` : ''}`}
+    </span>
+  );
 
   return (
     <section className="rounded-xl border border-[#dfe5dc] bg-white p-5 sm:p-6">
@@ -217,22 +113,17 @@ export function DashboardLiveExplorerBlock({
           <div className="flex flex-wrap items-baseline justify-between gap-2 pb-3 border-b border-[#edf1eb]">
             <div>
               <h2 className="font-editorial font-normal text-2xl text-[#1a211d]">
-                Search All Landmark Federal Laws
+                Look up laws by popular name
               </h2>
               <p className="mt-0.5 text-xs sm:text-sm text-[#4f6055]">
-                Look up any famous act by popular name or U.S. Code title to
-                see the U.S. Code sections and public profile behind it.
+                Search by act name or U.S. Code title number. Table III keys identify entries in the U.S. Code classification tables.
               </p>
             </div>
-            <span className="font-mono text-xs text-muted tabular-nums">
-              {lawTotal != null
-                ? `${lawTotal.toLocaleString('en-US')} laws indexed`
-                : 'Loading index...'}
-            </span>
+            {resultCount}
           </div>
 
           <form
-            onSubmit={(e) => handleLawSearch(e)}
+            onSubmit={e => { e.preventDefault(); search(); }}
             className="flex flex-wrap items-center gap-2.5"
           >
             <div className="relative flex-1 min-w-[220px]">
@@ -242,8 +133,9 @@ export function DashboardLiveExplorerBlock({
               />
               <input
                 type="text"
-                value={lawQuery}
-                onChange={(e) => setLawQuery(e.target.value)}
+                maxLength={100}
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
                 aria-label="Search landmark federal laws"
                 placeholder="Search any act (e.g. Clean Water Act, Social Security, Title 42)..."
                 className="w-full rounded-md border border-input-border bg-[#fcfcf7] pl-9 pr-3 py-2 text-sm text-[#1a211d] focus:border-[#245c3a] focus:outline-none"
@@ -251,10 +143,10 @@ export function DashboardLiveExplorerBlock({
             </div>
             <button
               type="submit"
-              disabled={lawLoading}
+              disabled={loading}
               className="rounded-md bg-[#245c3a] px-4 py-2 text-sm font-semibold text-white whitespace-nowrap hover:bg-[#1b472c] cursor-pointer"
             >
-              {lawLoading ? 'Searching...' : 'Search Laws'}
+              {loading ? 'Searching...' : 'Search Laws'}
             </button>
           </form>
 
@@ -270,8 +162,8 @@ export function DashboardLiveExplorerBlock({
                 key={sample}
                 type="button"
                 onClick={() => {
-                  setLawQuery(sample);
-                  handleLawSearch(undefined, sample);
+                  setQuery(sample);
+                  search(sample);
                 }}
                 className="font-semibold text-[#245c3a] hover:underline cursor-pointer"
               >
@@ -287,17 +179,17 @@ export function DashboardLiveExplorerBlock({
                   <th className="px-3.5 py-2.5">Popular Act Name</th>
                   <th className="px-3.5 py-2.5">U.S. Code Section</th>
                   <th className="px-3.5 py-2.5">Statutes at Large</th>
-                  <th className="px-3.5 py-2.5">Public Law</th>
+                  <th className="px-3.5 py-2.5">Table III key</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#edf1eb]">
                 {lawItems.length === 0 ? (
                   <tr>
                     <td
-                      colSpan={5}
+                      colSpan={4}
                       className="px-3.5 py-6 text-center text-muted"
                     >
-                      {lawLoading
+                      {loading
                         ? 'Searching federal laws...'
                         : 'No laws matched that search term. Try a broader act name or U.S. Code title.'}
                     </td>
@@ -436,22 +328,17 @@ export function DashboardLiveExplorerBlock({
           <div className="flex flex-wrap items-baseline justify-between gap-2 pb-3 border-b border-[#edf1eb]">
             <div>
               <h2 className="font-editorial font-normal text-2xl text-[#1a211d]">
-                Translate Policy Topics Across Branches
+                Compare policy terms across topic lists
               </h2>
               <p className="mt-0.5 text-xs sm:text-sm text-[#4f6055]">
-                Search official terms across Congress, federal courts, lobbying
-                filings, and executive agencies to find matching equivalents.
+                Choose a list or search across all lists. Terms with the same name open together so you can compare how each source classifies them.
               </p>
             </div>
-            <span className="font-mono text-xs text-muted tabular-nums">
-              {atlasTotal != null
-                ? `${atlasTotal.toLocaleString('en-US')} policy topics`
-                : 'Loading topics...'}
-            </span>
+            {resultCount}
           </div>
 
           <form
-            onSubmit={(e) => handleAtlasSearch(e)}
+            onSubmit={e => { e.preventDefault(); search(); }}
             className="flex flex-wrap items-center gap-2.5"
           >
             <div className="relative flex-1 min-w-[220px]">
@@ -461,8 +348,9 @@ export function DashboardLiveExplorerBlock({
               />
               <input
                 type="text"
-                value={atlasQuery}
-                onChange={(e) => setAtlasQuery(e.target.value)}
+                maxLength={100}
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
                 aria-label="Search policy topics across government"
                 placeholder="Search any policy subject (e.g. Energy, Healthcare, Antitrust, Water)..."
                 className="w-full rounded-md border border-input-border bg-[#fcfcf7] pl-9 pr-3 py-2 text-sm text-[#1a211d] focus:border-[#245c3a] focus:outline-none"
@@ -470,14 +358,11 @@ export function DashboardLiveExplorerBlock({
             </div>
             <select
               aria-label="Filter by government topic list"
-              value={atlasScheme}
-              onChange={(e) => {
-                setAtlasScheme(e.target.value);
-                handleAtlasSearch(undefined, e.target.value);
-              }}
+              value={request.filter}
+              onChange={e => search(query, e.target.value)}
               className="rounded-md border border-input-border bg-[#fcfcf7] px-3 py-2 text-xs font-medium text-[#1a211d] max-w-[260px]"
             >
-              <option value="all">All 30 Official Topic Lists</option>
+              <option value="all">All topic lists</option>
               {atlasSchemes.map((s) => (
                 <option key={s.scheme} value={s.scheme}>
                   {s.name || s.scheme}
@@ -486,21 +371,24 @@ export function DashboardLiveExplorerBlock({
             </select>
             <button
               type="submit"
-              disabled={atlasLoading}
+              disabled={loading}
               className="rounded-md bg-[#245c3a] px-4 py-2 text-sm font-semibold text-white whitespace-nowrap hover:bg-[#1b472c] cursor-pointer"
             >
-              {atlasLoading ? 'Searching...' : 'Find Matches'}
+              {loading ? 'Searching...' : 'Find Matches'}
             </button>
           </form>
 
+          {!loading && atlasHits.length === 0 && (
+            <p className="text-sm text-muted">No terms match. Try fewer words or select all topic lists.</p>
+          )}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-            {atlasHits.slice(0, 12).map((hit, idx) => (
+            {atlasHits.map((hit, idx) => (
               <div
                 key={`${hit.resource}-${idx}`}
                 className="rounded-lg border border-[#dfe5dc] bg-[#fcfcf7] p-4"
               >
                 <div className="flex items-center justify-between gap-2 text-xs text-muted">
-                  <span className="font-semibold text-[#245c3a] truncate">
+                  <span className="font-semibold text-[#245c3a] [overflow-wrap:anywhere]">
                     <CivicLink
                       text={hit.schemeShortName}
                       colKey="scheme"
@@ -519,7 +407,7 @@ export function DashboardLiveExplorerBlock({
                 {hit.related.length > 0 && (
                   <div className="mt-2 space-y-1 border-t border-[#edf1eb] pt-2 text-xs text-[#4f6055]">
                     {hit.related.slice(0, 3).map((rel, rIdx) => (
-                      <div key={rIdx} className="truncate">
+                      <div key={rIdx} className="[overflow-wrap:anywhere]">
                         <span className="font-medium text-muted">
                           {formatTopicRelationLabel(rel.predicate)}:
                         </span>{' '}
@@ -548,19 +436,13 @@ export function DashboardLiveExplorerBlock({
           <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#edf1eb]">
             <div>
               <h2 className="font-editorial font-normal text-2xl text-[#1a211d]">
-                Filter Flagged Relationship Records
+                Review flags and former officials
               </h2>
               <p className="mt-0.5 text-xs sm:text-sm text-[#4f6055]">
-                Switch between source data conflict flags (not a finding of
-                misconduct) and former-official transitions, then open any
-                record profile.
+                A flag identifies a disagreement in the source data. A former role describes a relationship. Neither establishes misconduct.
               </p>
             </div>
-            <span className="font-mono text-xs font-semibold text-[#8c3b23] tabular-nums">
-              {conflictTotal != null
-                ? `${conflictTotal.toLocaleString('en-US')} flagged records`
-                : 'Loading records...'}
-            </span>
+            {resultCount}
           </div>
 
           <div
@@ -570,17 +452,18 @@ export function DashboardLiveExplorerBlock({
           >
             {(
               [
-                ['all', 'All Flagged'],
-                ['relationship-conflict', 'Overlapping Roles'],
+                ['all', 'Both categories'],
+                ['relationship-conflict', 'Data conflicts'],
                 ['revolving-door', 'Former Officials'],
               ] as const
             ).map(([key, label]) => (
               <button
                 key={key}
                 type="button"
-                onClick={() => handleConflictFilter(key)}
+                aria-pressed={request.filter === key}
+                onClick={() => search('', key)}
                 className={`rounded-md border px-3 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
-                  conflictFilter === key
+                  request.filter === key
                     ? 'border-[#245c3a] bg-[#245c3a] text-white'
                     : 'border-[#dfe5dc] bg-[#fcfcf7] text-[#3a4a40] hover:border-[#245c3a]'
                 }`}
@@ -597,21 +480,21 @@ export function DashboardLiveExplorerBlock({
                   <th className="px-3.5 py-2.5">Person or organization</th>
                   <th className="px-3.5 py-2.5">Role / Connection</th>
                   <th className="px-3.5 py-2.5">Related record</th>
-                  <th className="px-3.5 py-2.5">Flag Type</th>
+                  <th className="px-3.5 py-2.5">Category</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#edf1eb]">
-                {conflictLoading ? (
+                {loading || !conflictItems.length ? (
                   <tr>
                     <td
                       colSpan={4}
                       className="px-3.5 py-6 text-center text-muted"
                     >
-                      Loading flagged records...
+                      {loading ? 'Loading records…' : 'No records match this category.'}
                     </td>
                   </tr>
                 ) : (
-                  conflictItems.slice(0, 20).map((item, idx) => (
+                  conflictItems.map((item, idx) => (
                     <tr
                       key={`${item.id}-${idx}`}
                       className="hover:bg-[#fcfcf7]"
@@ -653,15 +536,11 @@ export function DashboardLiveExplorerBlock({
                   'Filter mergers, splits and name changes by organization, event type or identifier. Inactive records retain their historical names.'}
               </p>
             </div>
-            <span className="font-mono text-xs text-muted tabular-nums">
-              {lifecycleCounts
-                ? agencyHistory ? `${lifecycleCounts.agencies} agency changes` : `Latest matches from ${lifecycleCounts.events.toLocaleString('en-US')} changes`
-                : 'Loading counts...'}
-            </span>
+            {resultCount}
           </div>
 
           <form
-            onSubmit={handleLifecycleSearch}
+            onSubmit={e => { e.preventDefault(); search(); }}
             className="flex flex-wrap items-center gap-2.5"
           >
             <div className="relative flex-1 min-w-[220px]">
@@ -671,8 +550,9 @@ export function DashboardLiveExplorerBlock({
               />
               <input
                 type="text"
-                value={lifecycleQuery}
-                onChange={(e) => setLifecycleQuery(e.target.value)}
+                maxLength={100}
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
                 aria-label="Filter reorganizations and status changes"
                 placeholder={agencyHistory ? 'Agency or predecessor name' : 'Organization, change or ID'}
                 className="w-full rounded-md border border-input-border bg-[#fcfcf7] pl-9 pr-3 py-2 text-sm text-[#1a211d] focus:border-[#245c3a] focus:outline-none"
@@ -680,10 +560,10 @@ export function DashboardLiveExplorerBlock({
             </div>
             <button
               type="submit"
-              disabled={lifecycleLoading}
+              disabled={loading}
               className="rounded-md bg-[#245c3a] px-4 py-2 text-sm font-semibold text-white whitespace-nowrap hover:bg-[#1b472c] cursor-pointer"
             >
-              {lifecycleLoading ? 'Filtering...' : 'Filter History'}
+              {loading ? 'Filtering...' : 'Filter History'}
             </button>
           </form>
 
@@ -705,13 +585,13 @@ export function DashboardLiveExplorerBlock({
                       colSpan={5}
                       className="px-3.5 py-6 text-center text-muted"
                     >
-                      {lifecycleLoading
+                      {loading
                         ? 'Loading history...'
                         : 'No recorded transitions matched that filter.'}
                     </td>
                   </tr>
                 ) : (
-                  lifecycleItems.slice(0, 20).map((ev, idx) => (
+                  lifecycleItems.map((ev, idx) => (
                     <tr
                       key={`${ev.id}-${idx}`}
                       className="hover:bg-[#fcfcf7]"

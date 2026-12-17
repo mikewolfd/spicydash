@@ -1,11 +1,16 @@
 import { useMemo, useState } from 'react';
-import { ArrowRight, ArrowUpDown, ExternalLink } from 'lucide-react';
+import { ArrowRight, ArrowUpDown, Download, ExternalLink } from 'lucide-react';
 import { DataTableSection, InlineCellVisual } from '../../types/civic';
 import { computeDivergingBarMetrics } from '../../utils/chartMath';
 import { composeOfficialSourceLink } from '../../utils/officialUrlComposer';
 import { ActionDestination, SourceLink } from '../ActionDestination';
 import { CivicLink } from '../CivicLink';
 import { TableVisualizer } from './TableVisualizers';
+
+import { exportVisibleRows } from '../../utils/ddkBridge';
+import { triggerFileDownload } from '../../utils/downloadFile';
+
+const collator = new Intl.Collator('en-US', { numeric: true, sensitivity: 'base' });
 
 interface DataTableBlockProps {
   section: DataTableSection;
@@ -66,7 +71,7 @@ function renderInlineCellVisual(vis: InlineCellVisual, alignRight: boolean) {
   }
 
   if (vis.kind === 'bar' && vis.value != null && vis.max != null && vis.max > 0) {
-    const pct = Math.max(5, Math.min(100, (vis.value / vis.max) * 100));
+    const pct = Math.max(0, Math.min(100, (vis.value / vis.max) * 100));
     const fillColor =
       vis.tone === 'marigold'
         ? '#d99b1e'
@@ -95,7 +100,7 @@ function renderInlineCellVisual(vis: InlineCellVisual, alignRight: boolean) {
     vis.max != null &&
     vis.max > 0
   ) {
-    const pct = Math.max(5, Math.min(100, (vis.value / vis.max) * 100));
+    const pct = Math.max(0, Math.min(100, (vis.value / vis.max) * 100));
     const thresholdPct =
       vis.threshold != null ? Math.min(100, (vis.threshold / vis.max) * 100) : null;
     const isOver = vis.threshold != null && vis.value > vis.threshold;
@@ -117,7 +122,7 @@ function renderInlineCellVisual(vis: InlineCellVisual, alignRight: boolean) {
           />
           {thresholdPct != null && (
             <span
-              title={`${vis.threshold}-day standard review limit`}
+              title={`${vis.threshold}-day review benchmark`}
               className="pointer-events-none absolute -top-0.5 -bottom-0.5 w-0.5 bg-[#1a211d]/50"
               style={{ left: `${thresholdPct}%` }}
             />
@@ -155,7 +160,9 @@ export function DataTableBlock({
     const q = filterText.trim().toLowerCase();
     const filtered = q
       ? section.rows.filter((row) =>
-          Object.values(row.cells).some((v) => v.toLowerCase().includes(q))
+          section.columns.some(({ key }) =>
+            [row.cells[key], row.cellSubtext?.[key]].some(text => text?.toLowerCase().includes(q))
+          )
         )
       : section.rows;
 
@@ -167,11 +174,14 @@ export function DataTableBlock({
       if (typeof av === 'number' && typeof bv === 'number') {
         return sortDir === 'asc' ? av - bv : bv - av;
       }
-      return sortDir === 'asc'
-        ? String(av).localeCompare(String(bv))
-        : String(bv).localeCompare(String(av));
+      const order = collator.compare(String(av), String(bv));
+      return sortDir === 'asc' ? order : -order;
     });
-  }, [section.rows, sortCol, sortDir, filterText]);
+  }, [section.rows, section.columns, sortCol, sortDir, filterText]);
+
+  function downloadRows() {
+    triggerFileDownload(exportVisibleRows(section, visibleRows), `${section.id}.csv`, 'text/csv;charset=utf-8');
+  }
 
   function handleSort(colKey: string) {
     if (sortCol === colKey) {
@@ -209,7 +219,7 @@ export function DataTableBlock({
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
+        <div className="flex max-w-full flex-wrap items-center gap-2">
           {hasVisual && (
             <div
               role="group"
@@ -248,10 +258,27 @@ export function DataTableBlock({
               type="text"
               value={filterText}
               onChange={(e) => setFilterText(e.target.value)}
-              placeholder="Filter rows..."
+              placeholder="Filter these rows"
               aria-label={`Filter ${section.title}`}
               className="w-36 sm:w-40 rounded-md border border-input-border bg-[#fcfcf7] px-2.5 py-1 text-xs text-[#1a211d] placeholder:text-muted focus:border-[#245c3a] focus:outline-none"
             />
+          )}
+
+          {!showVisual && section.rows.length > 0 && (
+            <>
+              <span role="status" className="text-xs tabular-nums text-muted">
+                {visibleRows.length} of {section.rows.length} {section.rows.length === 1 ? 'row' : 'rows'}
+              </span>
+              <button
+                type="button"
+                disabled={!visibleRows.length}
+                aria-label={`Download visible rows for ${section.title} as CSV`}
+                onClick={downloadRows}
+                className="inline-flex items-center gap-1 rounded-md border border-input-border px-2.5 py-1.5 text-xs font-semibold text-[#245c3a] hover:bg-[#e9f1ea] cursor-pointer disabled:opacity-60 disabled:cursor-default"
+              >
+                <Download size={14} aria-hidden="true" /> CSV
+              </button>
+            </>
           )}
 
           {section.trailId && onInspectTrail && (
@@ -322,6 +349,11 @@ export function DataTableBlock({
               </tr>
             </thead>
             <tbody className="divide-y divide-[#edf1eb]">
+              {!visibleRows.length && (
+                <tr><td colSpan={totalCols} className="py-6 text-center text-sm text-muted">
+                  {section.rows.length ? 'No rows match this filter. Clear it to see all rows in this table.' : 'No rows available for this release.'}
+                </td></tr>
+              )}
               {visibleRows.map((row, rowIdx) => (
                 <tr key={`${row.id}-${rowIdx}`} className="hover:bg-[#fcfcf7]">
                   {section.columns.map((col, colIdx) => {

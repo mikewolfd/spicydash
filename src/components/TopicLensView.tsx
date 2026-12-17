@@ -42,7 +42,7 @@ export function TopicLensView({
   insights,
 }: TopicLensViewProps) {
   const linkedInsights = topic.insightIds.flatMap(id => insights.filter(ins => ins.id === id));
-  const tables = Array.from(new Map(linkedInsights.flatMap(i => i.ddkTables).map(t => [t.tableName, t])).values());
+  const tables = Array.from(new Map(linkedInsights.filter(i => i.dataSource === 'live').flatMap(i => i.ddkTables).map(t => [t.tableName, t])).values());
   return (
     <DashboardShell
       backLabel={backLabel}
@@ -68,7 +68,7 @@ export function TopicLensView({
                 Related Dashboards
               </h2>
               <p className="mt-1 text-xs text-[#4f6055]">
-                Dashboards tracking federal records across this policy area.
+                This collection opens each dashboard with its full coverage. Figures are not filtered by the collection name.
               </p>
               <ul className="mt-4 divide-y divide-[#edf1eb]">
                 {linkedInsights.map((ins) => {
@@ -97,7 +97,7 @@ export function TopicLensView({
                             {ins.title}
                           </div>
                           <div className="mt-0.5 text-xs text-muted">
-                            {ins.cardHeadline}
+                            {ins.cardSummary || ins.cardHeadline}
                           </div>
                         </div>
                         <ArrowRight

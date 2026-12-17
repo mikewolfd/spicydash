@@ -4,6 +4,11 @@ import type { DdkTableRef, InsightDashboard } from '../types/civic.ts';
 export class DashboardSources {
   private inputs = new Map<string, DdkTableRef>();
 
+  // Reserve in declaration order before asynchronous file reads begin.
+  reserve(tableName: string) {
+    if (!this.inputs.has(tableName)) this.add(tableName, '');
+  }
+
   add(tableName: string, plainRole: string) {
     this.inputs.set(tableName, { tableName, plainRole, filterHint: '' });
   }
@@ -17,12 +22,7 @@ export class DashboardSources {
 
   describe(insight: InsightDashboard): DdkTableRef[] {
     if (insight.dataSource !== 'live') throw new Error('No verified results for ' + insight.id);
-    const table = (key: string) => key.replaceAll('_', '-');
-    const original = new Map(insight.ddkTables.map(t => [table(t.tableName), t]));
-    return Array.from(this.inputs.values(), source => {
-      const role = original.get(table(source.tableName))?.plainRole;
-      return { ...source, plainRole: source.plainRole || role || source.tableName.replaceAll('_', ' ') };
-    });
+    return Array.from(this.inputs.values());
   }
 }
 

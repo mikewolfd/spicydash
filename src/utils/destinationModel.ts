@@ -51,10 +51,12 @@ export type CivicDestination =
       kind: 'none';
     };
 
+export type ExplorerRequest = { query: string; filter: string };
+
 export type ParsedAppRoute =
   | { kind: 'home'; section?: 'dashboards' | 'activity' }
   | { kind: 'results'; query: string }
-  | { kind: 'insight'; insightId: string }
+  | { kind: 'insight'; insightId: string; explorer?: ExplorerRequest }
   | { kind: 'topic'; topicId: string }
   | { kind: 'archetype'; archetype: EntityArchetypeId; key: string };
 
@@ -121,8 +123,13 @@ export function buildAppRouteHash(route: ParsedAppRoute): string {
       return route.query.trim()
         ? `#/search?q=${encodeURIComponent(route.query.trim())}`
         : '#/search';
-    case 'insight':
-      return `#/dashboard/${encodeURIComponent(route.insightId)}`;
+    case 'insight': {
+      const base = `#/dashboard/${encodeURIComponent(route.insightId)}`;
+      if (!route.explorer) return base;
+      const params = new URLSearchParams({ q: route.explorer.query });
+      if (route.explorer.filter !== 'all') params.set('filter', route.explorer.filter);
+      return `${base}?${params}`;
+    }
     case 'topic':
       return `#/topic/${encodeURIComponent(route.topicId)}`;
     case 'archetype':
@@ -177,6 +184,12 @@ export function parseAppHashRoute(rawHash: string): ParsedAppRoute | null {
   if (segments[0] === 'dashboard' && segments[1]) {
     try {
       const insightId = decodeURIComponent(segments[1]).trim();
+      const params = new URLSearchParams(queryPart);
+      if (insightId && (params.has('q') || params.has('filter'))) {
+        const query = (params.get('q') ?? '').trim().slice(0, 100);
+        const filter = (params.get('filter') || 'all').slice(0, 256);
+        return { kind: 'insight', insightId, explorer: { query, filter } };
+      }
       if (insightId) return { kind: 'insight', insightId };
     } catch {
       return null;

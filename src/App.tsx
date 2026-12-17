@@ -10,6 +10,7 @@ import {
   CivicNavigationProvider,
 } from './context/CivicNavigationContext';
 import {
+  type ParsedAppRoute,
   buildAppRouteHash,
   jumpToSectionById,
   parseAppHashRoute,
@@ -34,7 +35,6 @@ import {
 import {
   DDK_CATALOG_WEB_URL,
   DDK_POINTER_URL,
-  exportTableRowsToCsv,
   fetchLiveCatalogGraph,
   fetchLiveDdkIndex,
 } from './utils/ddkBridge';
@@ -48,18 +48,13 @@ import {
   fetchPrecomputedTrails,
 } from './utils/multiCatalogClient';
 import { getTrailsForContext } from './utils/precomputedTrails';
-import { triggerFileDownload } from './utils/downloadFile';
+import { downloadKeyFigures } from './utils/downloadFile';
 
 const InsightDashboardView = lazy(() => import('./components/InsightDashboardView').then(module => ({ default: module.InsightDashboardView })));
 const DdkEtlDrawer = lazy(() => import('./components/DdkEtlDrawer').then(module => ({ default: module.DdkEtlDrawer })));
 const LiveArchetypeView = lazy(() => import('./components/LiveArchetypeView').then(module => ({ default: module.LiveArchetypeView })));
 
-type ViewState =
-  | { kind: 'home' }
-  | { kind: 'results'; query: string }
-  | { kind: 'insight'; insightId: string }
-  | { kind: 'topic'; topicId: string }
-  | { kind: 'archetype'; archetype: EntityArchetypeId; key: string };
+type ViewState = ParsedAppRoute;
 
 function readInitialRouteFromHash(): {
   view: ViewState;
@@ -77,41 +72,11 @@ function readInitialRouteFromHash(): {
       section: parsed?.kind === 'home' ? parsed.section ?? null : null,
     };
   }
-  if (parsed.kind === 'results') {
-    return {
-      view: { kind: 'results', query: parsed.query },
-      query: parsed.query,
-      section: null,
-    };
-  }
-  if (parsed.kind === 'insight') {
-    return {
-      view: { kind: 'insight', insightId: parsed.insightId },
-      query: '',
-      section: null,
-    };
-  }
-  if (parsed.kind === 'topic') {
-    return {
-      view: { kind: 'topic', topicId: parsed.topicId },
-      query: '',
-      section: null,
-    };
-  }
-  return {
-    view: { kind: 'archetype', archetype: parsed.archetype, key: parsed.key },
-    query: '',
-    section: null,
-  };
+  return { view: parsed, query: parsed.kind === 'results' ? parsed.query : '', section: null };
 }
 
 function writeHashForRoute(
-  route:
-    | { kind: 'home'; section?: 'dashboards' | 'activity' }
-    | { kind: 'results'; query: string }
-    | { kind: 'insight'; insightId: string }
-    | { kind: 'topic'; topicId: string }
-    | { kind: 'archetype'; archetype: EntityArchetypeId; key: string },
+  route: ViewState,
   trail: ViewState[] = [],
   replace = false
 ) {
@@ -285,8 +250,7 @@ export default function App() {
     const existing = insightsById.get(view.insightId);
     if (
       existing &&
-      existing.dataSource === 'live' &&
-      activeInsightRetryNonce === 0
+      existing.dataSource === 'live'
     ) {
       setActiveInsightError(null);
       setActiveInsightLoading(false);
@@ -374,7 +338,10 @@ export default function App() {
   const mainRef = useRef<HTMLDivElement>(null);
   const previousView = useRef(view);
   useEffect(() => {
-    if (view !== previousView.current && !(view.kind === 'results' && previousView.current.kind === 'results') && !pendingScrollTargetRef.current) {
+    const previous = previousView.current;
+    const refining = (view.kind === 'results' && previous.kind === 'results') ||
+      (view.kind === 'insight' && previous.kind === 'insight' && view.insightId === previous.insightId);
+    if (view !== previous && !refining && !pendingScrollTargetRef.current) {
       mainRef.current?.focus({ preventScroll: true });
     }
     previousView.current = view;
@@ -427,28 +394,9 @@ export default function App() {
         }
         return;
       }
-      if (parsed.kind === 'results') {
-        setQueryInput(parsed.query);
-        setView({ kind: 'results', query: parsed.query });
-        window.scrollTo({ top: 0, behavior: 'auto' });
-        return;
-      }
-      if (parsed.kind === 'insight') {
-        setActiveInsightRetryNonce(0);
-        setView({ kind: 'insight', insightId: parsed.insightId });
-        window.scrollTo({ top: 0, behavior: 'auto' });
-        return;
-      }
-      if (parsed.kind === 'topic') {
-        setView({ kind: 'topic', topicId: parsed.topicId });
-        window.scrollTo({ top: 0, behavior: 'auto' });
-        return;
-      }
-      setView({
-        kind: 'archetype',
-        archetype: parsed.archetype,
-        key: parsed.key,
-      });
+      if (parsed.kind === 'results') setQueryInput(parsed.query);
+      if (parsed.kind === 'insight') setActiveInsightRetryNonce(0);
+      setView(parsed);
       window.scrollTo({ top: 0, behavior: 'auto' });
     }
     window.addEventListener('hashchange', handleHashRouteChange);
@@ -615,7 +563,6 @@ export default function App() {
     onExportCsv?: () => void;
   } | null>(() => {
     if (activeInsight) {
-      const primaryTable = activeInsight.tables[0];
       const trails =
         activeInsight.precomputedTrails &&
         activeInsight.precomputedTrails.length > 0
@@ -628,26 +575,15 @@ export default function App() {
         title: activeInsight.title,
         tables: activeInsight.ddkTables,
         trails,
-        onExportCsv: primaryTable
-          ? () => {
-              const headers = primaryTable.columns.map((c) => c.label);
-              const rows = primaryTable.rows.map((r) =>
-                primaryTable.columns.map((c) => r.cells[c.key] ?? '')
-              );
-              const csv = exportTableRowsToCsv(activeInsight.id, headers, rows);
-              triggerFileDownload(
-                csv,
-                `${activeInsight.id}-insight.csv`,
-                'text/csv;charset=utf-8'
-              );
-            }
+        onExportCsv: activeInsight.stats.length
+          ? () => downloadKeyFigures(activeInsight)
           : undefined,
       };
     }
     if (activeTopic) {
       return {
         title: activeTopic.name,
-        tables: Array.from(new Map(liveInsights.filter(i => activeTopic.insightIds.includes(i.id))
+        tables: Array.from(new Map(liveInsights.filter(i => i.dataSource === 'live' && activeTopic.insightIds.includes(i.id))
           .flatMap(i => i.ddkTables).map(table => [table.tableName, table])).values()),
         trails: [],
       };
@@ -753,6 +689,12 @@ export default function App() {
             <Suspense fallback={<p role="status" className="p-6 text-secondary">Loading dashboard…</p>}>
               <InsightDashboardView
                 insight={activeInsight}
+                explorer={view.explorer}
+                onExplore={explorer => {
+                  const next = { ...view, explorer };
+                  setView(next);
+                  writeHashForRoute(next, history, true);
+                }}
                 searchQuery={queryInput}
                 onSearchQueryChange={setQueryInput}
                 onSubmitSearch={handleSubmitSearch}

@@ -1,3 +1,32 @@
+import type { InsightDashboard, LiveSearchMatch } from '../types/civic.ts';
+
+export const DIRECTORY_RESULT_LIMIT = 24;
+
+// A filter always shows the same matches it counted. Different display roles
+// can share a profile route, such as an organization and a political committee.
+export function groupDirectoryMatches(matches: LiveSearchMatch[]) {
+  const buckets = new Map<string, {
+    key: string; label: string; isIdentifier: boolean;
+    archetype: LiveSearchMatch['archetype']; matches: LiveSearchMatch[];
+  }>();
+  for (const m of matches) {
+    const isIdentifier = Boolean(m.identifierMatched);
+    const label = isIdentifier ? 'Official ID' : m.archetypeLabel;
+    const bucket = buckets.get(label) ?? { key: label, label, archetype: m.archetype, isIdentifier, matches: [] as LiveSearchMatch[] };
+    bucket.matches.push(m);
+    buckets.set(label, bucket);
+  }
+  return [...buckets.values()];
+}
+
+export function matchesDashboard(query: string, insight: InsightDashboard) {
+  return matchesBoundaryAwareQuery(query, {
+    title: insight.title,
+    subtitle: insight.cardSummary,
+    keywords: insight.searchKeywords,
+  });
+}
+
 /**
  * Boundary-aware search matching shared across live suggestions, search results,
  * and server multi-catalog lookup.

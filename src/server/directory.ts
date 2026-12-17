@@ -184,3 +184,47 @@ export function namesTable(names: Name[], member = false): DataTableSection {
     })),
   };
 }
+
+// Committee codes identify directory entries even when an organization is
+// inactive or has no relationship rows in SpicyEntities.
+export interface CommitteeEntry {
+  system_code: string;
+  name: string;
+  chamber: string;
+  committee_type: string;
+  website: string;
+  is_current: boolean;
+  parentCode: string;
+  names: { name: string; start: string; end: string }[];
+}
+
+export function committeeIndex(entries: CommitteeEntry[], orgByCode: Map<string, string>) {
+  const byCode = new Map(entries.map(c => [c.system_code.toLowerCase(), c]));
+  const byOrg = new Map<string, CommitteeEntry | null>();
+  for (const [code, org] of orgByCode) {
+    const c = byCode.get(code);
+    if (c) byOrg.set(org, byOrg.has(org) && byOrg.get(org) !== c ? null : c);
+  }
+  return {
+    lookup(key: string) {
+      const id = key.toLowerCase();
+      return byCode.get(id) ?? byOrg.get(id) ?? undefined;
+    },
+    keyFor(c: CommitteeEntry) {
+      const org = orgByCode.get(c.system_code.toLowerCase());
+      return c.is_current && org && byOrg.get(org) === c ? org : c.system_code;
+    },
+  };
+}
+
+export function committeeNameHistory(c: CommitteeEntry): DataTableSection {
+  return {
+    id: 'committee-names', title: 'Committee names over time',
+    subtitle: 'Congressional Tech lists these names and dates for committee code ' + c.system_code.toUpperCase() + '.',
+    sourceTable: 'congressional-tech.committees',
+    columns: [{ key: 'name', label: 'Name' }, { key: 'start', label: 'From' }, { key: 'end', label: 'Through' }],
+    rows: c.names.map(({ name, start, end }, i) => ({
+      id: String(i), cells: { name, start: start || 'Unspecified', end: end || 'No end listed' },
+    })),
+  };
+}

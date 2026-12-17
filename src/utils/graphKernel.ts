@@ -313,7 +313,7 @@ function readCodes(raw?: string): string[] {
 
 export const topicKey = (text: string) => text.trim().toLowerCase().replace(/\s+/g, ' ');
 
-function schemeLabel(scheme: string) {
+export function schemeLabel(scheme: string) {
   return scheme.replace(/^urn:ref:atlas-resource-scheme:/, '').replace(/[:-]/g, ' ')
     .replace(/\b\w/g, letter => letter.toUpperCase())
     .replace(/\b(Crs|Api|Omb|Cfr|Lda|Usc|Fec|Naics|Gao|A11)\b/g, word => word.toUpperCase());
@@ -321,14 +321,14 @@ function schemeLabel(scheme: string) {
 
 // The index lives with one release. Same-label records share a page while
 // keeping their source identifiers, definitions and relationship directions.
-export function createAtlas(concepts: AtlasConcept[], relations: Relation[]) {
+export function createAtlas(concepts: AtlasConcept[], relations: Relation[], names = new Map<string, string>()) {
   const byId = new Map<string, AtlasConceptHit>();
   const byLabel = new Map<string, AtlasConceptHit[]>();
   for (const c of concepts) {
     if (!c.pref_label || !c.resource || byId.has(c.resource)) continue;
     const label = c.pref_label.trim();
     const hit: AtlasConceptHit = {
-      resource: c.resource, label, scheme: c.scheme, schemeShortName: schemeLabel(c.scheme),
+      resource: c.resource, label, scheme: c.scheme, schemeShortName: names.get(c.scheme) || schemeLabel(c.scheme),
       definition: c.definition || undefined, codes: readCodes(c.notations_json), related: [],
     };
     byId.set(c.resource, hit);

@@ -60,7 +60,7 @@ function RankedBarVisual({
 
       <div className="space-y-3.5">
         {items.map((item) => {
-          const widthPct = Math.max(4, (Math.abs(item.value) / maxVal) * 100);
+          const widthPct = Math.max(0, (Math.abs(item.value) / maxVal) * 100);
           const isActive = activeId === item.id;
           const isDimmed = activeId != null && !isActive;
 
@@ -177,7 +177,7 @@ function StackedSplitVisual({
 
       <div className="space-y-4">
         {items.map((item) => {
-          const totalWidthPct = Math.max(8, (item.totalValue / maxTotal) * 100);
+          const totalWidthPct = Math.max(0, (item.totalValue / maxTotal) * 100);
           const isActive = activeId === item.id;
           const isDimmed = activeId != null && !isActive;
 
@@ -813,7 +813,7 @@ function DumbbellVisual({
                   className="absolute h-1.5 rounded-full bg-input-border"
                   style={{
                     left: `${leftPct}%`,
-                    width: `${Math.max(1, rightPct - leftPct)}%`,
+                    width: `${Math.max(0, rightPct - leftPct)}%`,
                   }}
                 />
                 {/* Series dots */}
@@ -897,7 +897,7 @@ function DumbbellVisual({
           </>
         ) : (
           <span className="text-muted">
-            Hover or focus any lawmaker track to compare exact environmental, conservative, and labor ratings side by side.
+            Hover over a member or focus their row to compare the two published scores.
           </span>
         )}
       </div>
@@ -1030,7 +1030,7 @@ function RangeBarVisual({
                   className="absolute h-2.5 rounded-full"
                   style={{
                     left: `${leftPct}%`,
-                    width: `${Math.max(4, rightPct - leftPct)}%`,
+                    width: `${Math.max(0, rightPct - leftPct)}%`,
                     backgroundColor: item.color,
                   }}
                 />
@@ -1196,15 +1196,15 @@ function ThresholdBarsVisual({
       <div className="mb-3 flex flex-wrap items-center gap-4 text-xs text-[#4f6055]">
         <span className="inline-flex items-center gap-1.5">
           <span className="h-2.5 w-2.5 rounded-xs bg-[#b84434]" aria-hidden="true" />
-          <span>Past {thresholdValue}{unitLabel} limit</span>
+          <span>Past {thresholdValue}{unitLabel} benchmark</span>
         </span>
         <span className="inline-flex items-center gap-1.5">
           <span className="h-2.5 w-2.5 rounded-xs bg-[#995e0d]" aria-hidden="true" />
-          <span>Approaching limit</span>
+          <span>Near benchmark</span>
         </span>
         <span className="inline-flex items-center gap-1.5">
           <span className="h-2.5 w-2.5 rounded-xs bg-[#245c3a]" aria-hidden="true" />
-          <span>Within standard window</span>
+          <span>Below benchmark</span>
         </span>
         <span className="inline-flex items-center gap-1.5">
           <span
@@ -1234,7 +1234,7 @@ function ThresholdBarsVisual({
             style={{ left: `${thresholdPct}%` }}
           >
             {thresholdValue}
-            {unitLabel} limit
+            {unitLabel} benchmark
           </span>
         </div>
         <span className="text-right font-sans font-semibold">Hold & Meetings</span>
@@ -1242,7 +1242,7 @@ function ThresholdBarsVisual({
 
       <div className="divide-y divide-[#edf1eb]">
         {items.map((item) => {
-          const widthPct = Math.max(4, projectLinearPercent(item.value, 0, axisMax));
+          const widthPct = Math.max(0, projectLinearPercent(item.value, 0, axisMax));
           const isOver = item.value > thresholdValue;
           const isNear = !isOver && item.value >= thresholdValue * 0.75;
           const barColor = isOver ? '#b84434' : isNear ? '#995e0d' : '#245c3a';

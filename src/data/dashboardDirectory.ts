@@ -1,5 +1,4 @@
 import type {
-  DdkTableRef,
   InsightDashboard,
   InsightPillar,
 } from '../types/civic.ts';
@@ -13,17 +12,10 @@ interface DirectorySeed {
   accentClass: string;
   title: string;
   cardSummary: string;
-  tables: string[];
   searchKeywords: string[];
 }
 
 function makeDirectoryEntry(seed: DirectorySeed): InsightDashboard {
-  const ddkTables: DdkTableRef[] = seed.tables.map((tableName) => ({
-    tableName,
-    plainRole: seed.cardSummary,
-    filterHint: 'LIMIT 100',
-  }));
-
   return {
     id: seed.id,
     taskId: seed.taskId,
@@ -51,14 +43,14 @@ function makeDirectoryEntry(seed: DirectorySeed): InsightDashboard {
     },
     tables: [],
     relatedRecordIds: [],
-    ddkTables,
+    ddkTables: [],
     searchKeywords: seed.searchKeywords,
     dataSource: 'directory',
   };
 }
 
 /**
- * Clean, number-free directory metadata for all 30 dashboards.
+ * Shared dashboard metadata. Only verified inputs may populate source tables and figures.
  * Renders immediately on cold paint while live Parquet and graph figures hydrate.
  */
 export const DASHBOARD_DIRECTORY_30: InsightDashboard[] = [
@@ -72,13 +64,9 @@ export const DASHBOARD_DIRECTORY_30: InsightDashboard[] = [
     title: 'Federal budget, debt, and CBO history',
     cardSummary:
       'Historical federal outlays, revenues, deficits, daily Treasury debt, and published CBO cost estimates.',
-    tables: [
-      'cbo_historical_budget',
-      'treasury_debt_observations',
-      'cbo_cost_estimates',
-    ],
     searchKeywords: [
       'budget',
+      'social security',
       'deficit',
       'debt',
       'cbo',
@@ -98,11 +86,6 @@ export const DASHBOARD_DIRECTORY_30: InsightDashboard[] = [
     title: 'Lobbying filings and FEC outside spending',
     cardSummary:
       'Quarterly Senate lobbying firm income and in-house expenses kept separate alongside FEC outside spending by cycle.',
-    tables: [
-      'lobbying_quarterly_profiles',
-      'fec_outside_spending_profiles',
-      'irs527_eains',
-    ],
     searchKeywords: [
       'money',
       'lobbying',
@@ -123,7 +106,6 @@ export const DASHBOARD_DIRECTORY_30: InsightDashboard[] = [
     title: 'Federal rulemaking and OIRA reviews',
     cardSummary:
       'Active and concluded White House OIRA regulatory reviews, outside stakeholder meetings, and agency timelines.',
-    tables: ['oira_reviews', 'oira_meetings', 'agency_lifecycle_stats'],
     searchKeywords: [
       'rulemaking',
       'oira',
@@ -144,11 +126,6 @@ export const DASHBOARD_DIRECTORY_30: InsightDashboard[] = [
     title: 'Medicare and Medicaid drug spending and hospitals',
     cardSummary:
       'CMS Part D and Medicaid prescription spending before rebates, Medicare Part B biologics, and hospital cost reports.',
-    tables: [
-      'cms_part_d_drug_spending',
-      'cms_medicaid_drug_spending',
-      'hospital_cost_reports',
-    ],
     searchKeywords: [
       'healthcare',
       'drugs',
@@ -171,11 +148,6 @@ export const DASHBOARD_DIRECTORY_30: InsightDashboard[] = [
     title: 'Witness appearances and financial disclosures',
     cardSummary:
       'Congressional witness appearances matched to lobbying disclosures alongside House, Senate, and judicial financial filings.',
-    tables: [
-      'spicyentities.witness-appearance-decisions',
-      'senate_disclosure_transactions',
-      'court_financial_disclosures',
-    ],
     searchKeywords: [
       'revolving door',
       'ethics',
@@ -195,13 +167,11 @@ export const DASHBOARD_DIRECTORY_30: InsightDashboard[] = [
     title: 'Advocacy scorecards and congressional votes',
     cardSummary:
       'Published advocacy group ratings cross-checked against member identities and recorded congressional actions.',
-    tables: [
-      'scorecard_member_ratings',
-      'scorecard_member_links',
-      'scorecard_action_comparisons',
-    ],
     searchKeywords: [
       'scorecards',
+      'lcv',
+      'heritage action',
+      'league of conservation voters',
       'votes',
       'ratings',
       'congress',
@@ -218,13 +188,10 @@ export const DASHBOARD_DIRECTORY_30: InsightDashboard[] = [
     accentClass: 'text-[#245c3a]',
     title: 'Federal assistance awards and GSA leases',
     cardSummary:
-      'Net federal assistance obligations in the available USAspending extract alongside active GSA building leases by state.',
-    tables: ['usaspending_transactions', 'gsa_iolp_leases', 'sam_entities'],
+      'Net federal assistance obligations in the available USAspending extract alongside listed GSA building leases by state.',
     searchKeywords: [
       'awards',
-      'contracts',
       'usaspending',
-      'sam',
       'gsa',
       'leases',
       'assistance',
@@ -240,7 +207,6 @@ export const DASHBOARD_DIRECTORY_30: InsightDashboard[] = [
     title: 'Federal agency history and reorganizations',
     cardSummary:
       'Tracked federal agencies, historical aliases, identifier bridges, and dated succession events.',
-    tables: ['agency-registry-organizations', 'agency_stats'],
     searchKeywords: [
       'agency',
       'lineage',
@@ -260,13 +226,11 @@ export const DASHBOARD_DIRECTORY_30: InsightDashboard[] = [
     title: 'House allowances and committee reports',
     cardSummary:
       'House allowance summary pages, committee activity reports and financial disclosure filings.',
-    tables: ['house_allowance_summary_pages', 'house_activity_reports', 'house_disclosure_filings'],
     searchKeywords: [
       'mra',
       'house disbursements',
-      'senate spending',
       'office budget',
-      'payroll',
+      'committee activity reports',
     ],
   }),
   makeDirectoryEntry({
@@ -279,7 +243,6 @@ export const DASHBOARD_DIRECTORY_30: InsightDashboard[] = [
     title: 'Foreign agent registrations',
     cardSummary:
       'DOJ FARA foreign principal registrations by country, noting rows without a reported termination date.',
-    tables: ['fara_foreign_principals'],
     searchKeywords: [
       'fara',
       'foreign agents',
@@ -296,8 +259,7 @@ export const DASHBOARD_DIRECTORY_30: InsightDashboard[] = [
     accentClass: 'text-[#8c5a10]',
     title: 'Corporate parent and committee links',
     cardSummary:
-      'Subsidiaries grouped under parent corporations alongside connected PAC sponsorships and hearing testimony.',
-    tables: ['projected_relationships', 'org_committee_links'],
+      'Compare recorded parent company links with political committee sponsorships.',
     searchKeywords: [
       'ultimate parent',
       'subsidiaries',
@@ -315,7 +277,6 @@ export const DASHBOARD_DIRECTORY_30: InsightDashboard[] = [
     title: 'SEC 10% ownership and corporate boards',
     cardSummary:
       'Reported 10% beneficial owners, board director seats, and executive officer links across public records.',
-    tables: ['projected_relationships', 'sec_filings', 'irs990_officers'],
     searchKeywords: [
       'ownership',
       'ten percent owner',
@@ -329,20 +290,18 @@ export const DASHBOARD_DIRECTORY_30: InsightDashboard[] = [
     taskId: 'P3-09',
     pillar: 'money',
     servingTable: 'S04 graph_edges_by_subject',
-    kicker: 'Money · IRS 527 + IRS 990 + FEC',
+    kicker: 'Money · IRS Form 8872',
     accentClass: 'text-[#8c5a10]',
     title: 'Political organization filings',
     cardSummary:
-      'IRS Section 527 notices, election authority links to FEC committees, and Form 990 nonprofit filings.',
-    tables: ['irs527_eains', 'irs990_grants', 'irs990_filings'],
+      'Compare individual receipts and expenditure reports from Section 527 political organizations.',
     searchKeywords: [
       'irs 527',
-      'irs 990',
-      'grants',
+      'irs form 8872',
+      'campaign expenditures',
       'ein',
       'nonprofit',
       'political organizations',
-      'fec',
     ],
   }),
   makeDirectoryEntry({
@@ -355,7 +314,6 @@ export const DASHBOARD_DIRECTORY_30: InsightDashboard[] = [
     title: 'Joint fundraising and leadership PACs',
     cardSummary:
       'Candidate campaign committees, joint fundraising participants, and lawmaker-sponsored leadership PAC links.',
-    tables: ['projected_relationships', 'fec_committees', 'fec_account_transfers'],
     searchKeywords: [
       'jfc',
       'joint fundraising',
@@ -371,12 +329,13 @@ export const DASHBOARD_DIRECTORY_30: InsightDashboard[] = [
     servingTable: 'S11 macro_insight_panels',
     kicker: 'Money · FEC + Senate LDA',
     accentClass: 'text-[#8c5a10]',
-    title: 'FEC enforcement and lobbying conviction filings',
+    title: 'FEC legal matters and lobbying disclosures',
     cardSummary:
       'FEC legal matters and LD-203 lobbying conviction disclosure rows grouped by filing.',
-    tables: ['fec_legal_matters', 'lobbying_conviction_disclosures'],
     searchKeywords: [
       'fec legal',
+      'administrative fines',
+      'civil penalties',
       'enforcement',
       'mur',
       'convictions',
@@ -394,7 +353,6 @@ export const DASHBOARD_DIRECTORY_30: InsightDashboard[] = [
     title: 'Relationship data flags and former officials',
     cardSummary:
       'Relationship records carrying source-data conflict flags alongside former federal official role links.',
-    tables: ['projected_relationships', 'person_identity_decisions'],
     searchKeywords: [
       'conflict flag',
       'former official',
@@ -411,12 +369,7 @@ export const DASHBOARD_DIRECTORY_30: InsightDashboard[] = [
     accentClass: 'text-[#8c3b23]',
     title: 'Official financial disclosure transactions',
     cardSummary:
-      'Reported stock and asset transactions across Senate, House, executive branch, and judicial disclosures.',
-    tables: [
-      'senate_disclosure_transactions',
-      'executive_disclosure_transactions',
-      'court_financial_disclosure_investments',
-    ],
+      'Compare Senate and executive transactions, House filing counts and judicial gift disclosures.',
     searchKeywords: [
       'stock trades',
       'financial disclosures',
@@ -434,11 +387,7 @@ export const DASHBOARD_DIRECTORY_30: InsightDashboard[] = [
     accentClass: 'text-[#8c3b23]',
     title: 'Judicial disclosures and travel',
     cardSummary:
-      'Federal judge financial disclosure filings, reported investments, and privately funded travel records.',
-    tables: [
-      'court_financial_disclosures',
-      'court_financial_disclosure_investments',
-    ],
+      'Explore judges’ reimbursement entries, filing years, reported purposes and funding sources.',
     searchKeywords: [
       'judicial',
       'judges',
@@ -457,7 +406,6 @@ export const DASHBOARD_DIRECTORY_30: InsightDashboard[] = [
     title: 'Changes between bill versions',
     cardSummary:
       'Section-level additions, removals, and modifications between sequential congressional bill versions.',
-    tables: ['section_diffs', 'financial_changes'],
     searchKeywords: [
       'bill diffs',
       'bill versions',
@@ -476,11 +424,6 @@ export const DASHBOARD_DIRECTORY_30: InsightDashboard[] = [
     title: 'Congressional hearings and witness appearances',
     cardSummary:
       'Committee hearing transcripts, organizational witness appearances, and matched lobbyist disclosures.',
-    tables: [
-      'spicyentities.witness-appearance-decisions',
-      'congressional-tech.witnesses',
-      'projected_relationships',
-    ],
     searchKeywords: [
       'hearings',
       'witnesses',
@@ -499,13 +442,12 @@ export const DASHBOARD_DIRECTORY_30: InsightDashboard[] = [
     title: 'Popular Acts index and U.S. Code references',
     cardSummary:
       'Popular Act names mapped to U.S. Code titles, sections, Public Laws, and see-also cross-references.',
-    tables: ['table3_records', 'uscode_edition_sections'],
     searchKeywords: [
       'popular acts',
       'statutes',
       'us code',
       'clean water act',
-      'table 3',
+      'popular names',
     ],
   }),
   makeDirectoryEntry({
@@ -518,17 +460,11 @@ export const DASHBOARD_DIRECTORY_30: InsightDashboard[] = [
     title: 'Executive orders and White House bill statements',
     cardSummary:
       'Published executive orders sorted by signing date alongside presidential Statements of Administration Policy.',
-    tables: [
-      'executive_order_observations',
-      'administration_policy_statements',
-      'nominations',
-    ],
     searchKeywords: [
       'executive orders',
       'white house',
       'sap',
       'bill statements',
-      'nominations',
     ],
   }),
   makeDirectoryEntry({
@@ -540,8 +476,7 @@ export const DASHBOARD_DIRECTORY_30: InsightDashboard[] = [
     accentClass: 'text-[#1d5c63]',
     title: 'Agency and court records',
     cardSummary:
-      'Rule targets, Code of Federal Regulations sections, and selected federal administrative court dockets.',
-    tables: ['rule_targets', 'cfr_sections', 'court_dockets'],
+      'Federal Register references to the Code of Federal Regulations and dockets classified as administrative review.',
     searchKeywords: [
       'cfr',
       'ecfr',
@@ -560,14 +495,12 @@ export const DASHBOARD_DIRECTORY_30: InsightDashboard[] = [
     title: 'FCC proceedings and independent agency filings',
     cardSummary:
       'FCC Electronic Comment Filing System proceedings and filings alongside independent agency Federal Register notices.',
-    tables: ['fcc_proceedings', 'fcc_filings', 'federal_register_documents'],
     searchKeywords: [
       'fcc',
       'ecfs',
       'broadband',
       'telecom',
       'independent agencies',
-      'ferc',
     ],
   }),
   makeDirectoryEntry({
@@ -579,14 +512,12 @@ export const DASHBOARD_DIRECTORY_30: InsightDashboard[] = [
     accentClass: 'text-[#1d5c63]',
     title: 'GAO audits and open recommendations',
     cardSummary:
-      'Open GAO recommendations by agency and report alongside the published GAO report and bid-protest catalog.',
-    tables: ['gao_recommendations', 'gao_reports', 'gao_decisions'],
+      'Open Government Accountability Office recommendations by agency and report, including priority items.',
     searchKeywords: [
       'gao',
       'audits',
       'recommendations',
       'oversight',
-      'bid protests',
     ],
   }),
   makeDirectoryEntry({
@@ -599,11 +530,6 @@ export const DASHBOARD_DIRECTORY_30: InsightDashboard[] = [
     title: 'Open Payments summaries and hospital cost reports',
     cardSummary:
       'CMS Open Payments summary rows, hospital cost report cohorts, and SAM.gov exclusion records.',
-    tables: [
-      'cms_open_payments_summaries',
-      'hospital_cost_reports',
-      'sam_exclusion_observations',
-    ],
     searchKeywords: [
       'open payments',
       'hospitals',
@@ -621,8 +547,7 @@ export const DASHBOARD_DIRECTORY_30: InsightDashboard[] = [
     accentClass: 'text-[#4f467a]',
     title: 'Supreme Court cases and votes',
     cardSummary:
-      'Supreme Court Database cases and justice votes paired with federal court dockets and opinion citations.',
-    tables: ['scdb_cases', 'scdb_justice_votes', 'court_dockets'],
+      'Compare Supreme Court decisions by chief justice, review vote splits and see which decisions altered precedent.',
     searchKeywords: [
       'supreme court',
       'scdb',
@@ -642,7 +567,6 @@ export const DASHBOARD_DIRECTORY_30: InsightDashboard[] = [
     title: 'Bankruptcy dockets',
     cardSummary:
       'Federal bankruptcy court dockets from the indexed CourtListener snapshot alongside SEC company filings.',
-    tables: ['courtlistener_bankruptcy_dockets', 'sec_reported_facts'],
     searchKeywords: ['bankruptcy', 'dockets', 'chapter 11', 'courts', 'sec'],
   }),
   makeDirectoryEntry({
@@ -650,12 +574,11 @@ export const DASHBOARD_DIRECTORY_30: InsightDashboard[] = [
     taskId: 'P3-29',
     pillar: 'reference',
     servingTable: 'S05 vocabulary_bridge',
-    kicker: 'Reference · RefSpec Policy Vocabularies',
+    kicker: 'Reference · Policy vocabularies',
     accentClass: 'text-[#4f467a]',
     title: 'Federal policy topic vocabularies',
     cardSummary:
       'Official legislative, regulatory, and policy subject schemes linked across government classification systems.',
-    tables: ['bill_subjects', 'lobbying_activities'],
     searchKeywords: [
       'topics',
       'vocabularies',
@@ -670,12 +593,11 @@ export const DASHBOARD_DIRECTORY_30: InsightDashboard[] = [
     taskId: 'P3-30',
     pillar: 'reference',
     servingTable: 'S10 catalog_quality_audit',
-    kicker: 'Reference · Entity Registry + RefSpec',
+    kicker: 'Reference · Public identifiers',
     accentClass: 'text-[#4f467a]',
     title: 'Entity matching and identifier verification',
     cardSummary:
-      'Cross-registry identifier grammars, entity redirects, lifecycle events, and witness matching decisions.',
-    tables: ['person_identity_decisions', 'org_committee_links'],
+      'Look up changes in organization names and identifiers, including splits, mergers and corrections.',
     searchKeywords: [
       'entity matching',
       'identifiers',
@@ -685,6 +607,11 @@ export const DASHBOARD_DIRECTORY_30: InsightDashboard[] = [
     ],
   }),
 ];
+
+export const CORE_INSIGHT_IDS = new Set([
+  'insight-budget', 'insight-money-influence', 'insight-rulemaking',
+  'insight-healthcare', 'insight-revolving-door', 'insight-scorecards',
+]);
 
 export const DASHBOARD_DIRECTORY_BY_ID: ReadonlyMap<string, InsightDashboard> =
   new Map(DASHBOARD_DIRECTORY_30.map((entry) => [entry.id, entry]));

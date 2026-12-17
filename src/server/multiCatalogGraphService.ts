@@ -1,5 +1,6 @@
 import { measuredCounts, sourceTables } from './dashboardSources.ts';
 import { topicProfile, type Bill } from './topics.ts';
+import { committeeIndex, committeeNameHistory, type CommitteeEntry } from './directory.ts';
 import { DirectoryNames, type Name, indexPeople, isoDate, personMatch, personSummary, personType, termTable, namesTable } from './directory.ts';
 import { asyncBufferFromUrl, parquetReadObjects, parquetMetadataAsync } from 'hyparquet';
 import { compressors } from 'hyparquet-compressors';
@@ -36,7 +37,7 @@ import {
   normalizeEntityMatchText,
 } from '../utils/entityGraphMatching.ts';
 import { isIdentifierLikeQuery } from '../utils/entityLinkResolver.ts';
-import { matchesBoundaryAwareQuery } from '../utils/searchMatching.ts';
+import { DIRECTORY_RESULT_LIMIT, matchesBoundaryAwareQuery } from '../utils/searchMatching.ts';
 import {
   DDK_FEDERATION_POINTER_URL,
   findFederationRoute,
@@ -51,7 +52,7 @@ import {
   buildAgencyLineageStages,
   detectRefspecIdentifier,
   extractConflictTriangles,
-  createAtlas, topicKey,
+  createAtlas, schemeLabel, topicKey,
   resolveUltimateParent,
 } from '../utils/graphKernel.ts';
 import { mergeCompatiblePopularActRows } from '../utils/popularActsMerge.ts';
@@ -236,15 +237,6 @@ interface EntityRedirectRow {
   since: string;
 }
 
-interface CongressionalCommitteeRow {
-  system_code: string;
-  name: string;
-  chamber: string;
-  committee_type: string;
-  website: string;
-  is_current: boolean;
-}
-
 interface CongressionalChannelRow {
   handle: string;
   channel_id: string;
@@ -307,7 +299,8 @@ interface MultiCatalogDataCache {
   witnessDecisions: WitnessDecisionRow[];
   lifecycleEvents: LifecycleEventRow[];
   entityRedirects: EntityRedirectRow[];
-  congressionalCommittees: CongressionalCommitteeRow[];
+  congressionalCommittees: CommitteeEntry[];
+  committees: ReturnType<typeof committeeIndex>;
   congressionalChannels: CongressionalChannelRow[];
   congressionalRecordingCount: number;
   people: ReturnType<typeof indexPeople>;
@@ -1041,6 +1034,21 @@ function cleanNodeLabel(rawId: string, system: string, kind: string): string {
   return trimmed;
 }
 
+function uniqueCommitteeByName(committees: CommitteeEntry[], normalized: string) {
+  const exact = committees.filter(c =>
+    [c.name, `${c.chamber} ${c.name}`, ...c.names.map(n => n.name)]
+      .some(label => normalizeEntityMatchText(label) === normalized));
+  if (exact.length) return exact.length === 1 ? exact[0] : undefined;
+  const core = (s: string) => s.replace(/\b(senate|house|joint|u s|united states|committee on|committee)\b/g, ' ')
+    .replace(/\s+/g, ' ').trim();
+  const key = core(normalized);
+  if (key.length < 12) return undefined;
+  const chamber = normalized.match(/\b(senate|house|joint)\b/)?.[1];
+  const matches = committees.filter(c => c.is_current && (!chamber || chamber === c.chamber.toLowerCase())
+    && core(normalizeEntityMatchText(c.name)) === key);
+  return matches.length === 1 ? matches[0] : undefined;
+}
+
 function formatShortNumber(n: number): string {
   if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(2)}M`;
   if (n >= 10_000) return `${Math.round(n / 1_000)}K`;
@@ -1053,7 +1061,7 @@ function formatUscCitation(act: RefspecPopularActRow | undefined): string {
     return `${act.usc_title} U.S.C. § ${act.usc_section}`;
   }
   if (act.usc_title) return `Title ${act.usc_title} U.S.C.`;
-  if (act.table3_key) return `Public Law Ref ${act.table3_key}`;
+  if (act.table3_key) return `Table III key ${act.table3_key}`;
   return 'U.S. Code Cross-Reference';
 }
 
@@ -1071,7 +1079,7 @@ function formatPopularActSubtitle(act: RefspecPopularActRow): string {
         : `Stat. Vol. ${act.statutes_at_large_volume}`
     );
   }
-  if (act.table3_key) {
+  if (/^\d{2,3}-\d+$/.test(act.table3_key)) {
     parts.push(`Public Law ${act.table3_key}`);
   }
   return parts.join(' · ') || 'Federal Popular Act Name';
@@ -1258,7 +1266,7 @@ export async function getMultiCatalogData(
         ]),
         readParquetFromUrl(
           congressionalTable('committees'),
-          ['system_code', 'name', 'chamber', 'committee_type', 'website', 'is_current'],
+          ['system_code', 'name', 'chamber', 'committee_type', 'website', 'is_current', 'names', 'parent_system_code'],
           'congressional-tech.committees'
         ),
         readParquetFromUrl(
@@ -1291,11 +1299,15 @@ export async function getMultiCatalogData(
         current_successors: strArray(r.current_successors),
       }));
 
-      const congressionalCommittees: CongressionalCommitteeRow[] = ctCommitteeRows.map((r) => ({
+      const congressionalCommittees: CommitteeEntry[] = ctCommitteeRows.map((r) => ({
         system_code: str(r.system_code),
         name: str(r.name),
         chamber: str(r.chamber),
         committee_type: str(r.committee_type),
+        parentCode: str(r.parent_system_code),
+        names: Array.isArray(r.names) ? r.names.filter(n => n?.name).map(n => ({
+          name: str(n.name), start: isoDate(n.start), end: isoDate(n.end),
+        })) : [],
         website: str(r.website),
         is_current: bool(r.is_current),
       }));
@@ -1628,6 +1640,10 @@ export async function getMultiCatalogData(
         formatUtcShortDate(maxWitnessAsOfIso ? `${maxWitnessAsOfIso}T12:00:00Z` : '') ||
         entitiesMan.updatedDate;
 
+      const atlasSchemes = atlasSchemeRows.map(r => ({
+        scheme: str(r.scheme),
+        name: str(r.name).trim() || schemeLabel(str(r.scheme)),
+      }));
       const atlasConcepts = atlasConceptRows.map((r) => ({
           resource: str(r.resource),
           pref_label: str(r.pref_label),
@@ -1692,11 +1708,8 @@ export async function getMultiCatalogData(
           statutes_at_large_volume: str(r.statutes_at_large_volume),
           statutes_at_large_page: str(r.statutes_at_large_page),
         })),
-        atlasSchemes: atlasSchemeRows.map((r) => ({
-          scheme: str(r.scheme),
-          name: str(r.name),
-        })),
-        atlas: createAtlas(atlasConcepts, atlasRelations),
+        atlasSchemes,
+        atlas: createAtlas(atlasConcepts, atlasRelations, new Map(atlasSchemes.map(s => [s.scheme, s.name]))),
         atlasConcepts, atlasRelations,
         edges,
         csrIndex: (() => {
@@ -1749,6 +1762,7 @@ export async function getMultiCatalogData(
           since: str(r.since),
         })),
         congressionalCommittees,
+        committees: committeeIndex(congressionalCommittees, committeeOrgIdByCode),
         congressionalChannels,
         congressionalRecordingCount: ctRecordingRows.length,
         people, names, agencyOrg, agencyByOrg, inactiveNames,
@@ -2071,13 +2085,13 @@ export async function searchMultiCatalog(rawQuery: string): Promise<{
 
   // 4. Congressional Committees (from federated committees.parquet, bound to canonical org_id when present)
   if (data.congressionalCommittees.length > 0) {
+    const exact = data.committees.lookup(lower);
     const matchedCommittees = data.congressionalCommittees
       .filter((c) => {
-        if (idLike) return c.system_code.toLowerCase() === lower;
-        if (c.system_code.toLowerCase() === lower) {
-          return true;
-        }
-        return matchesBoundaryAwareQuery(q, { title: `${c.chamber} ${c.name}` });
+        if (exact) return exact === c;
+        if (idLike) return false;
+        return matchesBoundaryAwareQuery(q, { title: `${c.chamber} ${c.name}` })
+          || c.names.some(n => matchesBoundaryAwareQuery(q, { title: n.name }));
       })
       .sort((a, b) => Number(b.is_current) - Number(a.is_current))
       .slice(0, 5);
@@ -2099,22 +2113,24 @@ export async function searchMultiCatalog(rawQuery: string): Promise<{
         ? c.chamber.charAt(0).toUpperCase() + c.chamber.slice(1)
         : 'Congressional';
       matches.push({
-        key: canonicalOrgId ?? c.system_code,
+        key: data.committees.keyFor(c),
         archetype: 'congressional-committee',
         archetypeLabel: 'Congressional Committee',
         engineGroup: 'organizations',
         title: c.name,
         subtitle: [
           chamberLabel,
+          !matchesBoundaryAwareQuery(q, { title: `${c.chamber} ${c.name}` })
+            ? c.names.find(n => matchesBoundaryAwareQuery(q, { title: n.name }))?.name : '',
           c.is_current ? 'Active Committee' : 'Historical Committee',
           `Code ${c.system_code.toUpperCase()}`,
           linkedCount > 0 ? `${linkedCount.toLocaleString('en-US')} linked records` : '',
         ]
           .filter(Boolean)
           .join(' · '),
-        catalog: canonicalOrgId ? 'spicyentities' : 'congressional-tech',
+        catalog: 'congressional-tech',
       });
-      if (canonicalOrgId) {
+      if (canonicalOrgId && data.committees.lookup(canonicalOrgId) === c) {
         seenMatchKeys.add(`congressional-committee:${canonicalOrgId.toLowerCase()}`);
       }
       seenMatchKeys.add(`committee-code:${codeLower}`);
@@ -2196,7 +2212,7 @@ export async function searchMultiCatalog(rawQuery: string): Promise<{
   return {
     query: q,
     detectedIdentifiers: validDetected,
-    matches: matches.slice(0, 24),
+    matches: matches.slice(0, DIRECTORY_RESULT_LIMIT),
   };
 }
 
@@ -3081,7 +3097,7 @@ export async function getArchetypeDossier(
     }
     if (primary?.table3_key) {
       identifiers.push({
-        label: 'Public Law Ref',
+        label: primaryPubLawLink ? 'Public law' : 'Table III key',
         value: primary.table3_key,
         system: primaryPubLawLink ? 'public_law' : 'plain',
         href: primaryPubLawLink?.url,
@@ -3160,7 +3176,7 @@ export async function getArchetypeDossier(
                 { key: 'act', label: 'Popular Act Name' },
                 { key: 'usc', label: 'U.S. Code Section', mono: true },
                 { key: 'stat', label: 'Statutes at Large', mono: true },
-                { key: 'table3', label: 'Public Law Ref', mono: true },
+                { key: 'table3', label: 'Table III key', mono: true },
                 { key: 'release', label: 'Code Edition', mono: true },
               ],
               rows: matchingActs.slice(0, 100).map((a, idx) => {
@@ -3491,67 +3507,23 @@ export async function getArchetypeDossier(
       return extId ? data.orgMetaById.get(extId) : undefined;
     })();
 
-  let exactCommittee: CongressionalCommitteeRow | undefined =
-    archetype === 'congressional-committee' ||
-    resolvedOrg?.orgKind === 'congressional_committee'
-      ? data.congressionalCommittees.find((c) => {
-          const codeLower = c.system_code.toLowerCase();
-          if (codeLower === lowerKey) return true;
-          if (
-            resolvedOrg?.committeeSystemCode &&
-            codeLower === resolvedOrg.committeeSystemCode.toLowerCase()
-          ) {
-            return true;
-          }
-          if (resolvedOrg && data.committeeOrgIdByCode.get(codeLower) === resolvedOrg.orgId) {
-            return true;
-          }
-          const cNorm = normalizeEntityMatchText(c.name);
-          const cWithChamber = normalizeEntityMatchText(`${c.chamber} ${c.name}`);
-          if (cNorm === normKey || cWithChamber === normKey) return true;
-          // Exact stripped "Committee on X" <-> "X Committee" equivalence (e.g. Senate Commerce, Science, and Transportation)
-          const stripCmte = (s: string) =>
-            s
-              .replace(/\b(senate|house|joint|u s|united states)\b/g, ' ')
-              .replace(/\b(committee on|committee)\b/g, ' ')
-              .replace(/\s+/g, ' ')
-              .trim();
-          const keyCore = stripCmte(normKey);
-          const cmteCore = stripCmte(cNorm);
-          if (keyCore.length >= 12 && cmteCore === keyCore) {
-            const wantsSenate = /\bsenate\b/.test(normKey);
-            const wantsHouse = /\bhouse\b/.test(normKey);
-            if (wantsSenate && c.chamber.toLowerCase() !== 'senate') return false;
-            if (wantsHouse && c.chamber.toLowerCase() !== 'house') return false;
-            return c.is_current;
-          }
-          return false;
-        })
-      : undefined;
-
-  if (!exactCommittee && resolvedOrg?.committeeSystemCode) {
-    exactCommittee = data.congressionalCommittees.find(
-      (c) => c.system_code.toLowerCase() === resolvedOrg!.committeeSystemCode!.toLowerCase()
-    );
-  }
-  if (!resolvedOrg && exactCommittee) {
-    const cmteOrgId = data.committeeOrgIdByCode.get(exactCommittee.system_code.toLowerCase());
-    if (cmteOrgId) {
-      resolvedOrg = data.orgMetaById.get(cmteOrgId);
-    }
-  }
+  const exactCommittee = archetype === 'congressional-committee' || resolvedOrg?.committeeSystemCode
+    ? data.committees.lookup(key) ?? data.committees.lookup(resolvedOrg?.committeeSystemCode ?? '') ??
+      uniqueCommitteeByName(data.congressionalCommittees, normKey)
+    : undefined;
+  const committeeOrg = exactCommittee && data.committeeOrgIdByCode.get(exactCommittee.system_code.toLowerCase());
+  if (committeeOrg) resolvedOrg = data.orgMetaById.get(committeeOrg);
 
   const person = data.people.byId.get(lowerKey) ?? data.people.byExternal.get(lowerKey);
   const resolvedPersonName = person?.name;
-  const canonicalEntityId =
-    resolvedOrg?.orgId ?? person?.id;
+  const canonicalEntityId = resolvedOrg?.orgId ?? committeeOrg ?? person?.id;
 
   const rawAllMatchedEdges = canonicalEntityId
     ? data.edges.filter(
         (e) =>
           e.subjectId === canonicalEntityId || e.objectId === canonicalEntityId
       )
-    : matchEntityGraphEdges(data.edges, key, {
+    : exactCommittee ? [] : matchEntityGraphEdges(data.edges, key, {
         isRelTypeKey,
         maxRows: 500,
       });
@@ -3692,7 +3664,7 @@ export async function getArchetypeDossier(
       externalLinks.push({ label: samLink.label, url: samLink.url });
     }
   }
-  if (exactCommittee?.website && /^https?:\/\//i.test(exactCommittee.website)) {
+  if (exactCommittee?.is_current && exactCommittee.website && /^https?:\/\//i.test(exactCommittee.website)) {
     externalLinks.push({
       label: 'Official Committee Website',
       url: exactCommittee.website,
@@ -3724,6 +3696,10 @@ export async function getArchetypeDossier(
       label: 'Committee Code',
       value: exactCommittee.system_code.toUpperCase(),
       system: 'plain',
+    });
+    const parent = data.committees.lookup(exactCommittee.parentCode);
+    if (parent) identifiers.push({
+      label: 'Parent committee', value: `${parent.name} (${parent.system_code.toUpperCase()})`, system: 'plain',
     });
     if (exactCommittee.chamber) {
       identifiers.push({
@@ -4027,6 +4003,7 @@ export async function getArchetypeDossier(
     if (person.terms.length) tables.unshift(termTable(person));
     if (person.names.length) tables.push(namesTable(person.names, true));
   }
+  if (exactCommittee?.names.length) tables.push(committeeNameHistory(exactCommittee));
   const otherNames = data.names.byId.get(canonicalEntityId ?? '');
   if (otherNames?.length) tables.push(namesTable(otherNames));
 
@@ -4057,8 +4034,8 @@ export async function getArchetypeDossier(
       : person ? personSummary(person) : resolvedSubtitle,
     notFound: isUnresolvedEntity ? true : undefined,
     suggestedSearchQuery: displayTitle,
-    catalogSources: person ? ['spicyentities', ...(person.terms.length ? ['congressional-tech'] : [])] : spec.catalogs,
-    servingTable: person ? 'person_crosswalk' : spec.servingTable,
+    catalogSources: exactCommittee ? ['congressional-tech', ...(committeeOrg ? ['spicyentities'] : [])] : person ? ['spicyentities', ...(person.terms.length ? ['congressional-tech'] : [])] : spec.catalogs,
+    servingTable: exactCommittee ? 'congressional-tech.committees' : person ? 'person_crosswalk' : spec.servingTable,
     rollupMode,
     supportsParentRollup: Boolean(parentOrg),
     parentOrg,
@@ -4076,6 +4053,11 @@ export async function getArchetypeDossier(
     destinations: profileDestinations(data, matchedEdges, notableTwoHopPaths),
     tables,
     ddkTables: [
+      ...(exactCommittee ? [{
+        tableName: 'congressional-tech.committees',
+        plainRole: 'Committee name, history, chamber, parent and current status',
+        filterHint: '', whereSql: `system_code = '${exactCommittee.system_code.replaceAll("'", "''")}'`,
+      }] : []),
       ...(person ? [{
         tableName: 'spicyentities.person_crosswalk',
         plainRole: 'Person, role and public identifiers',
@@ -4095,11 +4077,12 @@ export async function getArchetypeDossier(
         plainRole: 'Other names for this identifier',
         filterHint: "entity_id = '" + filterIdValue + "'",
       }] : []),
-      {
+      ...(!exactCommittee || committeeOrg ? [{
         tableName: 'spicyentities.projected_relationships',
         plainRole: 'Indexed relationship records across people, committees, and organizations',
         filterHint: `subject_entity_id = '${filterIdValue}' OR object_entity_id = '${filterIdValue}'`,
-      },
+        whereSql: canonicalEntityId ? `subject_entity_id = '${filterIdValue}' OR object_entity_id = '${filterIdValue}'` : undefined,
+      }] : []),
       ...(resolvedOrg ? [{
         tableName: 'spicyentities.organization_crosswalk',
         plainRole: 'Canonical organization IDs linked to SEC CIK, FEC, SAM.gov UEI, and LDA identifiers',
@@ -4519,13 +4502,7 @@ export async function getHydratedExpandedInsights(): Promise<InsightDashboard[]>
     'spicyentities.person-crosswalk': 'Public names and roles of people',
   });
   const now = data.projectedAsOfDate ? ' as of ' + data.projectedAsOfDate : '';
-  const graphViews = EXPANDED_24_INSIGHTS.map((template): InsightDashboard | null => {
-    // Reuse layout metadata and column definitions, never illustrative narrative or counts.
-    const base: InsightDashboard = {
-      ...template, plainSummary: '', whyItMatters: '', stafferBrief: '', takeaways: [],
-      relatedRecordIds: [], stats: [], cardStats: [], ddkTables: [], tables: template.tables.map(table => ({ ...table, rows: [] })),
-      comparisonChart: { ...template.comparisonChart, points: [] },
-    };
+  const graphViews = EXPANDED_24_INSIGHTS.map((base): InsightDashboard | null => {
     switch (base.id) {
       case 'insight-agency-lineage': {
         const agencyCount = data.agencies.length;
@@ -5056,6 +5033,7 @@ export async function getHydratedExpandedInsights(): Promise<InsightDashboard[]>
           ],
           comparisonChart: {
             ...base.comparisonChart,
+            primarySeriesName: 'Index entries',
             sourceTable: 'refspec.usc-popular-names',
             title: 'Popular Name Table index entries by U.S.C. title',
             subtitle: 'Counts reflect index entries (multiple citations per act included), not unique statutes.',
@@ -5075,7 +5053,7 @@ export async function getHydratedExpandedInsights(): Promise<InsightDashboard[]>
               columns: [
                 { key: 'name', label: 'Popular Name Entry' },
                 { key: 'usc', label: 'U.S. Code / See Also', mono: true },
-                { key: 'pubLaw', label: 'Public Law', mono: true },
+                { key: 'pubLaw', label: 'Table III key', mono: true },
                 { key: 'stat', label: 'Statutes at Large', mono: true },
               ],
               rows: (() => {
@@ -5148,8 +5126,8 @@ export async function getHydratedExpandedInsights(): Promise<InsightDashboard[]>
           dataSource: 'live',
           releaseId: data.refspecRelease,
           updatedDate: refspecDate,
-          cardHeadline: `${data.atlasConcepts.length.toLocaleString('en-US')} federal policy topics across ${data.atlasSchemes.length} vocabularies`,
-          cardSummary: `Crosswalks ${data.atlasConcepts.length.toLocaleString('en-US')} official CRS, lobbying, rulemaking, and court subject terms across ${data.atlasSchemes.length} vocabularies.`,
+          cardHeadline: `${data.atlasConcepts.length.toLocaleString('en-US')} vocabulary entries across ${data.atlasSchemes.length} vocabularies`,
+          cardSummary: `Compare how Congress, agencies and courts classify the same subject. A term can have several meanings across the ${data.atlasSchemes.length} vocabularies.`,
           cardStats: [
             { label: 'Topic Lists', value: String(data.atlasSchemes.length) },
             { label: 'Topics', value: data.atlasConcepts.length.toLocaleString('en-US') },
@@ -5157,15 +5135,16 @@ export async function getHydratedExpandedInsights(): Promise<InsightDashboard[]>
           ],
           comparisonChart: {
             ...base.comparisonChart,
+            primarySeriesName: 'Vocabulary entries',
             sourceTable: 'refspec.atlas-concepts',
-            title: 'Largest policy vocabularies',
-            subtitle: 'Number of entries in each source vocabulary. Similar labels may have different meanings.',
+            title: 'Largest reference lists',
+            subtitle: 'Counts include subject terms, codes and other classifications. The same name can appear in more than one list.',
             points: topSchemes.slice(0, 6).map(([scheme, count]) => ({
               label:
                 schemeNameMap.get(scheme) ||
                 scheme.replace(/^urn:ref:atlas-resource-scheme:/, ''),
               primaryValue: count,
-              primaryLabel: `${count.toLocaleString('en-US')} topics`,
+              primaryLabel: `${count.toLocaleString('en-US')} entries`,
             })),
           },
           tables: [
@@ -5297,7 +5276,7 @@ export async function getHydratedExpandedInsights(): Promise<InsightDashboard[]>
             : base.stats,
           comparisonChart: {
             ...base.comparisonChart,
-            sourceTable: 'spicyentities.entity-lifecycle-events',
+            primarySeriesName: 'Records',
             title: 'Identity records and archive links',
             subtitle: 'These measures describe different kinds of records and cannot be added together.',
             points: [
@@ -5340,7 +5319,7 @@ export async function getHydratedExpandedInsights(): Promise<InsightDashboard[]>
                     id: 'federated-archives-overview',
                     title: 'Datasets in the DDK record graph',
                     subtitle:
-                      'How five open federal archives connect bills, agencies, people, hearings, and rulemaking without manual guesswork.',
+                      'Datasets with a published relationship. Some tables have no links and are outside this graph.',
                     scopeNote: 'Counts only datasets in the published record graph.',
                     columns: [
                       { key: 'collection', label: 'Public Record Archive' },

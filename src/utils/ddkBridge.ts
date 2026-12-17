@@ -3,6 +3,9 @@ import {
   CatalogRelationship,
   CivicRecord,
   DdkTableRef,
+  InsightDashboard,
+  DataTableSection,
+  DataTableRow,
   LiveCatalogGraph,
   LiveDdkIndex,
   LiveDdkTableInfo,
@@ -618,4 +621,22 @@ export function exportTableRowsToCsv(
     [safeTitle, ...r].map(escapeCsvCell).join(',')
   );
   return [headerLine, ...dataLines].join('\n');
+}
+
+export function exportKeyFigures(insight: Pick<InsightDashboard, 'id' | 'releaseId' | 'stats'>): string {
+  return exportTableRowsToCsv(
+    insight.id,
+    ['Measure', 'Value', 'Unit', 'Explanation', 'Scope', 'Release'],
+    insight.stats.map(stat => [
+      stat.label, stat.value, stat.unit ?? '', stat.plainNote, stat.scopeNote ?? '', insight.releaseId ?? '',
+    ])
+  );
+}
+
+export function exportVisibleRows(section: DataTableSection, rows: DataTableRow[]): string {
+  return exportTableRowsToCsv(
+    section.id,
+    section.columns.map(col => col.label),
+    rows.map(row => section.columns.map(col => row.cells[col.key] ?? ''))
+  );
 }

@@ -132,3 +132,14 @@ test('isPlainLeftClick allows unmodified primary clicks and defers modifier/midd
     false
   );
 });
+
+test('Dashboard searches survive Back and reload including empty queries and vocabulary filters', () => {
+  for (const explorer of [
+    { query: 'Medicare & Medicaid', filter: 'urn:ref:atlas-resource-scheme:crs-legislative-subject-terms' },
+    { query: '', filter: 'all' },
+    { query: '', filter: 'relationship-conflict' },
+  ]) {
+    const route = { kind: 'insight' as const, insightId: 'insight-topic-atlas', explorer };
+    assert.deepEqual(parseAppHashRoute(buildAppRouteHash(route)), route);
+  }
+});

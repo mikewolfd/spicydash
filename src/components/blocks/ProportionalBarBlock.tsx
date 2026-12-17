@@ -32,8 +32,8 @@ export function ProportionalBarBlock({
       <div className="mt-5 space-y-4">
         {items.map((item) => {
           const widthPct = useAmountScale
-            ? Math.max(3, Math.round((Math.abs(item.amountUsd) / maxAmount) * 100))
-            : Math.max(6, Math.round((item.sharePct / maxShare) * 100));
+            ? (Math.abs(item.amountUsd) / maxAmount) * 100
+            : (item.sharePct / maxShare) * 100;
           return (
             <div key={item.label}>
               <div className="flex flex-wrap items-baseline justify-between gap-2 text-sm">

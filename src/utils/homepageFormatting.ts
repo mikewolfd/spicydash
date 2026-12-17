@@ -160,6 +160,21 @@ const SOURCE_LABELS_BY_TABLE: Record<string, string> = {
   fec_account_transfers: 'FEC',
   fec_legal_matters: 'FEC',
   irs527_eains: 'IRS 527',
+  irs527_form8872: 'IRS Form 8872',
+  court_financial_disclosure_gifts: 'CourtListener',
+  court_financial_disclosure_reimbursements: 'CourtListener',
+  fara_registrants: 'DOJ FARA',
+  federal_register_cfr_references: 'Federal Register',
+  federal_register_docket_candidates: 'Federal Register',
+  hospital_cost_report_measures: 'CMS HCRIS',
+  house_allowance_summary_pages: 'House of Representatives',
+  house_activity_reports: 'GovInfo',
+  house_disclosure_filings: 'House Clerk',
+  house_disclosure_reports: 'House Clerk',
+  lobbying_foreign_entities: 'Senate LDA',
+  members: 'Congress.gov',
+  scorecard_publishers: 'Advocacy Scorecards',
+  scorecards: 'Advocacy Scorecards',
   irs990_grants: 'IRS 990',
   irs990_filings: 'IRS 990',
   irs990_officers: 'IRS 990',
@@ -203,7 +218,7 @@ const SOURCE_LABELS_BY_TABLE: Record<string, string> = {
   scdb_cases: 'SCDB',
   scorecard_member_ratings: 'Advocacy Scorecards',
   scorecard_member_links: 'Advocacy Scorecards',
-  scorecard_action_comparisons: 'Congress.gov',
+  scorecard_action_comparisons: 'Advocacy Scorecards',
   fara_foreign_principals: 'DOJ FARA',
   foreign_assistance_observations: 'ForeignAssistance.gov',
   ofac_entity_observations: 'OFAC',
@@ -246,21 +261,12 @@ function deriveSourcesFromTables(tables: { tableName: string }[] | undefined): s
 }
 
 function extractExplicitPeriod(text: string): string | null {
-  const fyMatch = text.match(/\bFY\s*20\d{2}\b/);
-  if (fyMatch) return fyMatch[0].replace(/\s+/, ' ');
-
-  const congMatch = text.match(/\b1\d{2}(?:st|nd|rd|th)\s+Congress\b/i);
-  if (congMatch) return congMatch[0];
-
-  const yearMatches = text.match(/\b(202[0-9]|201[0-9])\b/g);
-  if (yearMatches && yearMatches.length > 0) {
-    const unique = Array.from(new Set(yearMatches)).sort();
-    return unique.length === 1
-      ? unique[0]
-      : `${unique[0]}–${unique[unique.length - 1]}`;
-  }
-
-  return null;
+  // A cohort year, a filing year and a release year do not define a range.
+  const years = new Set(text.match(/\b(?:17|18|19|20)\d{2}\b/g));
+  const congresses = new Set(text.match(/\b1\d{2}(?:st|nd|rd|th)\s+Congress\b/gi));
+  if (years.size + congresses.size !== 1) return null;
+  const fiscal = text.match(/\bFY\s*(?:19|20)\d{2}\b/i);
+  return fiscal?.[0] ?? [...congresses, ...years][0];
 }
 
 function stripLiveMarketingCopy(text: string): string {
