@@ -191,7 +191,7 @@ async function startServer() {
       res.status(400).json({ error: 'Invalid entity archetype' });
       return;
     }
-    const key = String(req.params.key ?? '').slice(0, 160);
+    const key = String(req.params.key ?? '').slice(0, 1024);
     const rollup: RollupMode = req.query.rollup === 'legal' ? 'legal' : 'parent';
     try {
       const dossier = await getArchetypeDossier(
@@ -297,7 +297,8 @@ async function startServer() {
     try {
       const q = String(req.query.q ?? '').slice(0, 100);
       const limit = Math.max(1, Math.min(80, Number(req.query.limit) || 35));
-      const result = await queryLifecycleTimeline(q, limit);
+      const scope = req.query.scope;
+      const result = await queryLifecycleTimeline(q, limit, scope === 'agencies' || scope === 'entities' ? scope : 'all');
       res.setHeader('Cache-Control', 'public, max-age=180');
       res.json(result);
     } catch (err) {

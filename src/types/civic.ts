@@ -105,6 +105,8 @@ export interface DdkTableRef {
   tableName: string;
   plainRole: string;
   filterHint: string;
+  /** Only for predicates generated from source-backed fields with quoted literals. */
+  whereSql?: string;
 }
 
 export interface LifecycleStage {
@@ -442,6 +444,7 @@ export type InsightPillar =
   | 'legislation'
   | 'rulemaking'
   | 'healthcare'
+  | 'reference'
   | 'courts';
 
 export type RollupMode = 'legal' | 'parent';
@@ -523,14 +526,8 @@ export interface TopicLens {
   id: string;
   name: string;
   subtitle: string;
-  plainSummary: string;
-  whyItMatters: string;
-  takeaways: string[];
-  conceptTags: { concept: string; code: string }[];
   keywords: string[];
-  recordIds: string[];
   insightIds: string[];
-  ddkTables: DdkTableRef[];
 }
 
 export interface SearchHit {
@@ -589,7 +586,7 @@ export interface CatalogStatusSummary {
   title: string;
   releaseShortId: string;
   tableCount: number;
-  totalRows: number;
+  totalRows?: number;
   status: 'live' | 'fallback';
 }
 
@@ -766,6 +763,7 @@ export interface ExecutiveOrderDocumentContent {
 }
 
 export interface LiveArchetypeDossier {
+  destinations?: Record<string, CivicDestination>;
   key: string;
   archetype: EntityArchetypeId;
   archetypeLabel: string;
@@ -871,6 +869,8 @@ export interface GraphPathResult {
 }
 
 export interface ConflictTriangleItem {
+  subjectDestination?: CivicDestination;
+  objectDestination?: CivicDestination;
   id: string;
   conflictKind: 'relationship-conflict' | 'revolving-door' | 'ownership-interlock' | 'panel-recusal';
   officialId: string;
@@ -890,10 +890,13 @@ export interface AtlasConceptHit {
   scheme: string;
   schemeShortName: string;
   definition?: string;
-  related: { predicate: string; targetLabel: string; targetScheme: string; targetResource: string }[];
+  codes: string[];
+  related: { crossVocabulary: boolean; predicate: string; targetLabel: string; targetScheme: string; targetResource: string }[];
 }
 
 export interface LifecycleTimelineItem {
+  entityDestination?: CivicDestination;
+  relatedDestination?: CivicDestination;
   id: string;
   date: string;
   entityId: string;
@@ -958,7 +961,6 @@ export interface LiveActivityFeedPayload {
   computedAt: string;
   source: 'live';
   items: LiveActivityItem[];
-  starterChips: LiveStarterChip[];
   windowStart?: string;
   windowEnd?: string;
   windowDays?: number;

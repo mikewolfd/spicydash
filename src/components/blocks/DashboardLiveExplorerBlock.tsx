@@ -1,3 +1,4 @@
+import { ActionDestination } from '../ActionDestination';
 import { FormEvent, useEffect, useState } from 'react';
 import { ArrowRight, ExternalLink, Search } from 'lucide-react';
 import {
@@ -68,7 +69,8 @@ export function DashboardLiveExplorerBlock({
   const [conflictTotal, setConflictTotal] = useState<number | null>(null);
   const [conflictLoading, setConflictLoading] = useState(false);
 
-  // 4. Lifecycle / Agency history search
+  const agencyHistory = insightId === 'insight-agency-lineage';
+  const historyScope = agencyHistory ? 'agencies' : 'entities';
   const [lifecycleQuery, setLifecycleQuery] = useState('');
   const [lifecycleItems, setLifecycleItems] = useState<LifecycleTimelineItem[]>(
     []
@@ -125,7 +127,7 @@ export function DashboardLiveExplorerBlock({
       insightId === 'insight-catalog-integrity'
     ) {
       setLifecycleLoading(true);
-      fetchLifecycleTimeline(lifecycleQuery, 25)
+      fetchLifecycleTimeline(lifecycleQuery, 20, historyScope)
         .then((res) => {
           if (!active) return;
           setLifecycleItems(res.items);
@@ -195,7 +197,7 @@ export function DashboardLiveExplorerBlock({
     if (e) e.preventDefault();
     setLifecycleLoading(true);
     try {
-      const res = await fetchLifecycleTimeline(lifecycleQuery, 25);
+      const res = await fetchLifecycleTimeline(lifecycleQuery, 20, historyScope);
       setLifecycleItems(res.items);
       setLifecycleCounts({
         agencies: res.totalAgencyEvents,
@@ -222,7 +224,7 @@ export function DashboardLiveExplorerBlock({
                 see the U.S. Code sections and public profile behind it.
               </p>
             </div>
-            <span className="font-mono text-xs text-[#6c7d72] tabular-nums">
+            <span className="font-mono text-xs text-muted tabular-nums">
               {lawTotal != null
                 ? `${lawTotal.toLocaleString('en-US')} laws indexed`
                 : 'Loading index...'}
@@ -235,7 +237,7 @@ export function DashboardLiveExplorerBlock({
           >
             <div className="relative flex-1 min-w-[220px]">
               <Search
-                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6c7d72]"
+                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted"
                 aria-hidden="true"
               />
               <input
@@ -244,7 +246,7 @@ export function DashboardLiveExplorerBlock({
                 onChange={(e) => setLawQuery(e.target.value)}
                 aria-label="Search landmark federal laws"
                 placeholder="Search any act (e.g. Clean Water Act, Social Security, Title 42)..."
-                className="w-full rounded-md border border-[#bbcaba] bg-[#fcfcf7] pl-9 pr-3 py-2 text-sm text-[#1a211d] focus:border-[#245c3a] focus:outline-none"
+                className="w-full rounded-md border border-input-border bg-[#fcfcf7] pl-9 pr-3 py-2 text-sm text-[#1a211d] focus:border-[#245c3a] focus:outline-none"
               />
             </div>
             <button
@@ -256,7 +258,7 @@ export function DashboardLiveExplorerBlock({
             </button>
           </form>
 
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#6c7d72]">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
             <span>Quick examples:</span>
             {[
               'Clean Air Act',
@@ -281,12 +283,11 @@ export function DashboardLiveExplorerBlock({
           <div className="overflow-x-auto border-t border-[#edf1eb]">
             <table className="w-full text-left border-collapse text-xs">
               <thead>
-                <tr className="border-b border-[#dfe5dc] bg-[#f3f6f1] text-[11px] font-semibold uppercase tracking-wide text-[#4f6055]">
+                <tr className="border-b border-[#dfe5dc] bg-[#f3f6f1] text-xs font-semibold uppercase tracking-wide text-[#4f6055]">
                   <th className="px-3.5 py-2.5">Popular Act Name</th>
                   <th className="px-3.5 py-2.5">U.S. Code Section</th>
                   <th className="px-3.5 py-2.5">Statutes at Large</th>
                   <th className="px-3.5 py-2.5">Public Law</th>
-                  <th className="px-3.5 py-2.5 text-right">Profile</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#edf1eb]">
@@ -294,7 +295,7 @@ export function DashboardLiveExplorerBlock({
                   <tr>
                     <td
                       colSpan={5}
-                      className="px-3.5 py-6 text-center text-[#6c7d72]"
+                      className="px-3.5 py-6 text-center text-muted"
                     >
                       {lawLoading
                         ? 'Searching federal laws...'
@@ -350,7 +351,7 @@ export function DashboardLiveExplorerBlock({
                         ) : uscText ? (
                           <span>{uscText}</span>
                         ) : seeAlsoTarget ? (
-                          <span className="font-sans text-[12px] text-[#4f6055]">
+                          <span className="font-sans text-xs text-[#4f6055]">
                             See:{' '}
                             <CivicLink
                               text={seeAlsoTarget}
@@ -442,7 +443,7 @@ export function DashboardLiveExplorerBlock({
                 filings, and executive agencies to find matching equivalents.
               </p>
             </div>
-            <span className="font-mono text-xs text-[#6c7d72] tabular-nums">
+            <span className="font-mono text-xs text-muted tabular-nums">
               {atlasTotal != null
                 ? `${atlasTotal.toLocaleString('en-US')} policy topics`
                 : 'Loading topics...'}
@@ -455,7 +456,7 @@ export function DashboardLiveExplorerBlock({
           >
             <div className="relative flex-1 min-w-[220px]">
               <Search
-                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6c7d72]"
+                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted"
                 aria-hidden="true"
               />
               <input
@@ -464,7 +465,7 @@ export function DashboardLiveExplorerBlock({
                 onChange={(e) => setAtlasQuery(e.target.value)}
                 aria-label="Search policy topics across government"
                 placeholder="Search any policy subject (e.g. Energy, Healthcare, Antitrust, Water)..."
-                className="w-full rounded-md border border-[#bbcaba] bg-[#fcfcf7] pl-9 pr-3 py-2 text-sm text-[#1a211d] focus:border-[#245c3a] focus:outline-none"
+                className="w-full rounded-md border border-input-border bg-[#fcfcf7] pl-9 pr-3 py-2 text-sm text-[#1a211d] focus:border-[#245c3a] focus:outline-none"
               />
             </div>
             <select
@@ -474,7 +475,7 @@ export function DashboardLiveExplorerBlock({
                 setAtlasScheme(e.target.value);
                 handleAtlasSearch(undefined, e.target.value);
               }}
-              className="rounded-md border border-[#bbcaba] bg-[#fcfcf7] px-3 py-2 text-xs font-medium text-[#1a211d] max-w-[260px]"
+              className="rounded-md border border-input-border bg-[#fcfcf7] px-3 py-2 text-xs font-medium text-[#1a211d] max-w-[260px]"
             >
               <option value="all">All 30 Official Topic Lists</option>
               {atlasSchemes.map((s) => (
@@ -498,7 +499,7 @@ export function DashboardLiveExplorerBlock({
                 key={`${hit.resource}-${idx}`}
                 className="rounded-lg border border-[#dfe5dc] bg-[#fcfcf7] p-4"
               >
-                <div className="flex items-center justify-between gap-2 text-[11px] text-[#6c7d72]">
+                <div className="flex items-center justify-between gap-2 text-xs text-muted">
                   <span className="font-semibold text-[#245c3a] truncate">
                     <CivicLink
                       text={hit.schemeShortName}
@@ -507,36 +508,28 @@ export function DashboardLiveExplorerBlock({
                       className="font-semibold"
                     />
                   </span>
-                  <button
-                    type="button"
-                    onClick={() => onOpenArchetype('atlas-concept', hit.label)}
-                    className="inline-flex items-center gap-1 font-semibold text-[#245c3a] hover:underline whitespace-nowrap cursor-pointer"
-                  >
-                    <span>Open profile</span>
-                    <ArrowRight className="h-3 w-3" aria-hidden="true" />
-                  </button>
                 </div>
                 <div className="mt-1 font-editorial text-lg text-[#1a211d]">
                   <CivicLink
                     text={hit.label}
                     explicitArchetype="atlas-concept"
-                    explicitKey={hit.label}
+                    explicitKey={hit.resource}
                   />
                 </div>
                 {hit.related.length > 0 && (
                   <div className="mt-2 space-y-1 border-t border-[#edf1eb] pt-2 text-xs text-[#4f6055]">
                     {hit.related.slice(0, 3).map((rel, rIdx) => (
                       <div key={rIdx} className="truncate">
-                        <span className="font-medium text-[#6c7d72]">
+                        <span className="font-medium text-muted">
                           {formatTopicRelationLabel(rel.predicate)}:
                         </span>{' '}
                         <CivicLink
                           text={rel.targetLabel}
                           explicitArchetype="atlas-concept"
-                          explicitKey={rel.targetLabel}
+                          explicitKey={rel.targetResource}
                           className="font-medium"
                         />{' '}
-                        <span className="text-[#6c7d72]">
+                        <span className="text-muted">
                           ({rel.targetScheme})
                         </span>
                       </div>
@@ -600,20 +593,19 @@ export function DashboardLiveExplorerBlock({
           <div className="overflow-x-auto border-t border-[#edf1eb]">
             <table className="w-full text-left border-collapse text-xs">
               <thead>
-                <tr className="border-b border-[#dfe5dc] bg-[#f3f6f1] text-[11px] font-semibold uppercase tracking-wide text-[#4f6055]">
-                  <th className="px-3.5 py-2.5">Person</th>
+                <tr className="border-b border-[#dfe5dc] bg-[#f3f6f1] text-xs font-semibold uppercase tracking-wide text-[#4f6055]">
+                  <th className="px-3.5 py-2.5">Person or organization</th>
                   <th className="px-3.5 py-2.5">Role / Connection</th>
-                  <th className="px-3.5 py-2.5">Organization</th>
+                  <th className="px-3.5 py-2.5">Related record</th>
                   <th className="px-3.5 py-2.5">Flag Type</th>
-                  <th className="px-3.5 py-2.5 text-right">Profile</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#edf1eb]">
                 {conflictLoading ? (
                   <tr>
                     <td
-                      colSpan={5}
-                      className="px-3.5 py-6 text-center text-[#6c7d72]"
+                      colSpan={4}
+                      className="px-3.5 py-6 text-center text-muted"
                     >
                       Loading flagged records...
                     </td>
@@ -625,43 +617,18 @@ export function DashboardLiveExplorerBlock({
                       className="hover:bg-[#fcfcf7]"
                     >
                       <td className="px-3.5 py-2.5 font-medium text-[#1a211d]">
-                        <CivicLink
-                          text={item.officialName}
-                          explicitArchetype="executive-official"
-                          explicitKey={item.officialId}
-                          className="font-medium"
-                        />
+                        <ActionDestination text={item.officialName} destination={item.subjectDestination ?? { kind: 'none' }} />
                       </td>
                       <td className="px-3.5 py-2.5 text-[#4f6055]">
                         {formatRelationshipLabel(item.relationshipType)}
                       </td>
                       <td className="px-3.5 py-2.5 font-medium text-[#1a211d]">
-                        <CivicLink
-                          text={item.organizationName}
-                          explicitArchetype="corporate-family"
-                          explicitKey={item.organizationId}
-                          className="font-medium"
-                        />
+                        <ActionDestination text={item.organizationName} destination={item.objectDestination ?? { kind: 'none' }} />
                       </td>
                       <td className="px-3.5 py-2.5 font-semibold text-[#8c3b23]">
                         {item.conflictKind === 'relationship-conflict'
                           ? 'Data conflict flag'
                           : 'Former Official'}
-                      </td>
-                      <td className="px-3.5 py-2.5 text-right">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            onOpenArchetype(
-                              'executive-official',
-                              item.officialId
-                            )
-                          }
-                          className="inline-flex items-center gap-1 font-semibold text-[#245c3a] hover:underline whitespace-nowrap cursor-pointer"
-                        >
-                          <span>Profile</span>
-                          <ArrowRight className="h-3 w-3" aria-hidden="true" />
-                        </button>
                       </td>
                     </tr>
                   ))
@@ -679,16 +646,16 @@ export function DashboardLiveExplorerBlock({
           <div className="flex flex-wrap items-baseline justify-between gap-2 pb-3 border-b border-[#edf1eb]">
             <div>
               <h2 className="font-editorial font-normal text-2xl text-[#1a211d]">
-                Search Recorded Reorganizations & Status Changes
+                {agencyHistory ? 'Agency reorganizations' : 'Organization name and status changes'}
               </h2>
               <p className="mt-0.5 text-xs sm:text-sm text-[#4f6055]">
-                Filter agency mergers, name changes, and dated public filing
-                updates by agency name or event type.
+                {agencyHistory ? 'Find an agency by its current or previous name.' :
+                  'Filter mergers, splits and name changes by organization, event type or identifier. Inactive records retain their historical names.'}
               </p>
             </div>
-            <span className="font-mono text-xs text-[#6c7d72] tabular-nums">
+            <span className="font-mono text-xs text-muted tabular-nums">
               {lifecycleCounts
-                ? `${lifecycleCounts.agencies} agency changes · ${lifecycleCounts.events.toLocaleString('en-US')} recorded updates · ${lifecycleCounts.redirects} merged IDs`
+                ? agencyHistory ? `${lifecycleCounts.agencies} agency changes` : `Latest matches from ${lifecycleCounts.events.toLocaleString('en-US')} changes`
                 : 'Loading counts...'}
             </span>
           </div>
@@ -699,7 +666,7 @@ export function DashboardLiveExplorerBlock({
           >
             <div className="relative flex-1 min-w-[220px]">
               <Search
-                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6c7d72]"
+                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted"
                 aria-hidden="true"
               />
               <input
@@ -707,8 +674,8 @@ export function DashboardLiveExplorerBlock({
                 value={lifecycleQuery}
                 onChange={(e) => setLifecycleQuery(e.target.value)}
                 aria-label="Filter reorganizations and status changes"
-                placeholder="Filter by agency name, change type, or ID..."
-                className="w-full rounded-md border border-[#bbcaba] bg-[#fcfcf7] pl-9 pr-3 py-2 text-sm text-[#1a211d] focus:border-[#245c3a] focus:outline-none"
+                placeholder={agencyHistory ? 'Agency or predecessor name' : 'Organization, change or ID'}
+                className="w-full rounded-md border border-input-border bg-[#fcfcf7] pl-9 pr-3 py-2 text-sm text-[#1a211d] focus:border-[#245c3a] focus:outline-none"
               />
             </div>
             <button
@@ -723,12 +690,12 @@ export function DashboardLiveExplorerBlock({
           <div className="overflow-x-auto border-t border-[#edf1eb]">
             <table className="w-full text-left border-collapse text-xs">
               <thead>
-                <tr className="border-b border-[#dfe5dc] bg-[#f3f6f1] text-[11px] font-semibold uppercase tracking-wide text-[#4f6055]">
+                <tr className="border-b border-[#dfe5dc] bg-[#f3f6f1] text-xs font-semibold uppercase tracking-wide text-[#4f6055]">
                   <th className="px-3.5 py-2.5">Effective Date</th>
-                  <th className="px-3.5 py-2.5">Agency / Organization</th>
+                  <th className="px-3.5 py-2.5">{agencyHistory ? 'Successor' : 'Organization'}</th>
                   <th className="px-3.5 py-2.5">Change Type</th>
-                  <th className="px-3.5 py-2.5">Record Type</th>
-                  <th className="px-3.5 py-2.5">Details</th>
+                  <th className="px-3.5 py-2.5">Source</th>
+                  <th className="px-3.5 py-2.5">{agencyHistory ? 'Predecessor and evidence' : 'Related record and evidence'}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#edf1eb]">
@@ -736,7 +703,7 @@ export function DashboardLiveExplorerBlock({
                   <tr>
                     <td
                       colSpan={5}
-                      className="px-3.5 py-6 text-center text-[#6c7d72]"
+                      className="px-3.5 py-6 text-center text-muted"
                     >
                       {lifecycleLoading
                         ? 'Loading history...'
@@ -750,43 +717,25 @@ export function DashboardLiveExplorerBlock({
                       className="hover:bg-[#fcfcf7]"
                     >
                       <td className="px-3.5 py-2.5 font-mono text-[#1a211d] tabular-nums whitespace-nowrap">
-                        {ev.date}
+                        {ev.date || 'Unknown'}
                       </td>
                       <td className="px-3.5 py-2.5 font-medium text-[#1a211d]">
-                        <CivicLink
-                          text={ev.entityName}
-                          explicitArchetype={
-                            ev.sourceCatalog === 'refspec'
-                              ? 'federal-agency'
-                              : 'corporate-family'
-                          }
-                          explicitKey={ev.entityId || ev.entityName}
-                          className="font-medium"
-                        />
+                        <ActionDestination text={ev.entityName} destination={ev.entityDestination ?? { kind: 'none' }} />
                       </td>
                       <td className="px-3.5 py-2.5 font-medium text-[#245c3a]">
                         {formatLifecycleEventKind(ev.eventKind)}
                       </td>
-                      <td className="px-3.5 py-2.5 text-[#6c7d72]">
+                      <td className="px-3.5 py-2.5 text-muted">
                         {ev.sourceCatalog === 'refspec'
-                          ? 'Federal Agencies'
-                          : 'Public Filings'}
+                          ? 'RefSpec'
+                          : 'SpicyEntities'}
                       </td>
                       <td className="px-3.5 py-2.5 text-[#4f6055]">
                         {ev.relatedName ? (
                           <>
-                            <CivicLink
-                              text={ev.relatedName}
-                              explicitArchetype={
-                                ev.sourceCatalog === 'refspec'
-                                  ? 'federal-agency'
-                                  : 'corporate-family'
-                              }
-                              explicitKey={ev.relatedId || ev.relatedName}
-                              className="font-medium"
-                            />
-                            {' → '}
-                            {ev.evidence}
+                            <ActionDestination text={ev.relatedName} destination={ev.relatedDestination ?? { kind: 'none' }} />
+                            {' · '}
+                            <details className="mt-1"><summary className="cursor-pointer font-medium text-forest">Source notes</summary>{ev.evidence}</details>
                           </>
                         ) : (
                           ev.evidence

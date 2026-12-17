@@ -39,7 +39,7 @@ export function StageStepperBlock({
               target="_blank"
               rel="noopener noreferrer"
               title={`Read existing comments on docket ${openComment.docketId}`}
-              className="inline-flex items-center gap-1 text-xs font-medium text-[#4f6055] underline decoration-[#bbcaba] underline-offset-2 hover:text-[#245c3a] hover:decoration-[#245c3a] whitespace-nowrap"
+              className="inline-flex items-center gap-1 text-xs font-medium text-[#4f6055] underline decoration-input-border underline-offset-2 hover:text-[#245c3a] hover:decoration-[#245c3a] whitespace-nowrap"
             >
               <span>Read {openComment.commentCount.toLocaleString('en-US')} comments</span>
               <ExternalLink className="h-3 w-3" aria-hidden="true" />
@@ -78,12 +78,12 @@ export function StageStepperBlock({
             >
               <div className="flex items-center justify-between gap-2">
                 <span
-                  className={`inline-flex h-5 w-5 items-center justify-center rounded-full font-mono text-[11px] font-semibold ${
+                  className={`inline-flex h-5 w-5 items-center justify-center rounded-full font-mono text-xs font-semibold ${
                     isComplete
                       ? 'bg-[#245c3a] text-white'
                       : isCurrent
                         ? 'bg-[#d99b1e] text-white'
-                        : 'bg-[#edf1eb] text-[#6c7d72]'
+                        : 'bg-[#edf1eb] text-muted'
                   }`}
                 >
                   {isComplete ? (
@@ -93,7 +93,7 @@ export function StageStepperBlock({
                   )}
                 </span>
                 {stage.date && (
-                  <span className="font-mono text-[11px] text-[#6c7d72] tabular-nums">
+                  <span className="font-mono text-xs text-muted tabular-nums">
                     {stage.date}
                   </span>
                 )}
@@ -102,7 +102,7 @@ export function StageStepperBlock({
                 {stage.label}
               </div>
               {stage.detail && (
-                <div className="mt-0.5 text-[11px] leading-snug text-[#4f6055]">
+                <div className="mt-0.5 text-xs leading-snug text-[#4f6055]">
                   {stage.detail}
                 </div>
               )}

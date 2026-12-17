@@ -291,7 +291,7 @@ export function composeOfficialSourceLink(
     return {
       url: `https://www.federalregister.gov/documents/search?conditions%5Bregulation_id_number%5D=${encodeURIComponent(rin)}`,
       sourceName: 'Federal Register',
-      label: `View RIN ${rin} on Federal Register`,
+      label: `Search Federal Register for RIN ${rin}`,
     };
   }
 
@@ -538,7 +538,7 @@ export function composeOfficialSourceLink(
     return {
       url: `https://sam.gov/search/?index=ei&page=1&sort=-relevance&sfm%5BsimpleSearch%5D%5BkeywordRadio%5D=ALL&sfm%5BsimpleSearch%5D%5BkeywordTags%5D%5B0%5D%5Bkey%5D=${encodeURIComponent(ueiValue)}&sfm%5BsimpleSearch%5D%5BkeywordTags%5D%5B0%5D%5Bvalue%5D=${encodeURIComponent(ueiValue)}`,
       sourceName: 'SAM.gov',
-      label: `Look up UEI ${ueiValue} on SAM.gov`,
+      label: `Search SAM.gov for UEI ${ueiValue}`,
     };
   }
 
@@ -649,4 +649,13 @@ export function parseExecutiveOrderRenditions(
   }
 
   return { htmlUrl, pdfUrl };
+}
+
+// The Bioguide's /search/bio/{id} is a direct record. An agency's
+// parameterized results page is a search even when it carries an exact ID.
+export function isSourceSearch(url: string) {
+  const parsed = new URL(url, 'https://localhost');
+  return (parsed.hostname === 'www.fcc.gov' && /^\/ecfs\/search\/search-filings(?:\/results)?\/?$/.test(parsed.pathname)) ||
+    (/\/search\/?$/i.test(parsed.pathname) && Boolean(parsed.search)) ||
+    (parsed.hostname === 'projects.propublica.org' && parsed.pathname.endsWith('/search'));
 }

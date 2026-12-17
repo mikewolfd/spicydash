@@ -1,3 +1,4 @@
+import { DashboardSources } from './dashboardSources.ts';
 import { parquetReadObjects } from 'hyparquet';
 import { compressors } from 'hyparquet-compressors';
 import {
@@ -11,6 +12,7 @@ import {
   ddkFetchJsonWithMeta,
 } from '../utils/ddkFetch.ts';
 import {
+  getMultiCatalogData,
   getHydratedExpandedInsights,
   getWitnessAppearanceDecisions,
 } from './multiCatalogGraphService.ts';
@@ -205,7 +207,7 @@ async function readParquetTable<T>(
   columns: string[]
 ): Promise<T[]> {
   const entry = manifest.byTableName[tableName];
-  if (!entry?.url) return [];
+  if (!entry?.url) throw new Error('Missing table ' + tableName);
   const buffer = await fetchArrayBufferWithRetry(entry.url);
   const rows = await parquetReadObjects({
     file: buffer,
@@ -217,8 +219,13 @@ async function readParquetTable<T>(
 
 async function computeSingleInsight(
   insightId: string,
-  manifest: CatalogManifestCache
+  manifest: CatalogManifestCache,
+  sources: DashboardSources
 ): Promise<InsightDashboard> {
+  const read = <T>(table: string, columns: string[]) => {
+    sources.add(table, '');
+    return readParquetTable<T>(manifest, table, columns);
+  };
   const base = BASE_BY_ID.get(insightId);
   if (!base) {
     throw new Error(`Unknown insight ID: ${insightId}`);
@@ -234,12 +241,10 @@ async function computeSingleInsight(
     case 'insight-budget': {
       const [historicalBudget, evalActuals, debtObs, costEstimates] =
         await Promise.all([
-          readParquetTable<CboHistoricalBudgetRow>(
-            manifest,
-            'cbo_historical_budget',
+          read<CboHistoricalBudgetRow>('cbo_historical_budget',
             ['vintage', 'date', 'variable', 'value', 'unit', 'category']
           ),
-          readParquetTable<CboEvalActualRow>(manifest, 'cbo_eval_actuals', [
+          read<CboEvalActualRow>('cbo_eval_actuals', [
             'component',
             'category',
             'subcategory',
@@ -247,12 +252,10 @@ async function computeSingleInsight(
             'actual_value_billions',
             'gdp_billions',
           ]),
-          readParquetTable<TreasuryDebtRow>(
-            manifest,
-            'treasury_debt_observations',
+          read<TreasuryDebtRow>('treasury_debt_observations',
             ['record_date', 'total_debt_usd', 'public_debt_usd']
           ),
-          readParquetTable<CboCostEstimateRow>(manifest, 'cbo_cost_estimates', [
+          read<CboCostEstimateRow>('cbo_cost_estimates', [
             'bill_id',
             'congress',
             'pub_date',
@@ -274,7 +277,7 @@ async function computeSingleInsight(
     case 'insight-money-influence': {
       const [lobbyQuarterly, lobbyIssues, outsideSpenders, outsideProfiles] =
         await Promise.all([
-          readParquetTable<LobbyQuarterlyRow>(manifest, 'lobbying_quarterly_profiles', [
+          read<LobbyQuarterlyRow>('lobbying_quarterly_profiles', [
             'client_name',
             'registrant_name',
             'filing_year',
@@ -282,19 +285,13 @@ async function computeSingleInsight(
             'income',
             'expenses',
           ]),
-          readParquetTable<LobbyIssueRow>(
-            manifest,
-            'lobbying_issue_financial_observations',
+          read<LobbyIssueRow>('lobbying_issue_financial_observations',
             ['issue_code', 'income', 'expenses', 'period_start']
           ),
-          readParquetTable<FecOutsideSpenderRow>(
-            manifest,
-            'fec_outside_spending_spenders',
+          read<FecOutsideSpenderRow>('fec_outside_spending_spenders',
             ['spender_name', 'candidate_name', 'support_oppose', 'total', 'source_cycle']
           ),
-          readParquetTable<FecOutsideProfileRow>(
-            manifest,
-            'fec_outside_spending_profiles',
+          read<FecOutsideProfileRow>('fec_outside_spending_profiles',
             ['candidate_id', 'candidate_name', 'support_oppose', 'total', 'source_cycle']
           ),
         ]);
@@ -303,16 +300,16 @@ async function computeSingleInsight(
         lobbyQuarterly,
         lobbyIssues,
         outsideSpenders,
-        manifest.tableRowCounts['irs527_eains'] ?? 0,
-        manifest.tableRowCounts['org_committee_links'] ?? 0,
+        sources.count('irs527_eains', manifest.tableRowCounts),
+        sources.count('org_committee_links', manifest.tableRowCounts),
         ctx,
         outsideProfiles
       );
     }
 
     case 'insight-rulemaking': {
-      const [oiraReviews, oiraMeetings, lifecycleStats] = await Promise.all([
-        readParquetTable<OiraReviewRow>(manifest, 'oira_reviews', [
+      const [oiraReviews, oiraMeetings, lifecycleStats, agencies] = await Promise.all([
+        read<OiraReviewRow>('oira_reviews', [
           'rin',
           'agency_code',
           'agency_name',
@@ -324,33 +321,35 @@ async function computeSingleInsight(
           'economically_significant',
           'major',
         ]),
-        readParquetTable<OiraMeetingRow>(manifest, 'oira_meetings', [
+        read<OiraMeetingRow>('oira_meetings', [
           'rin',
           'agency_code',
           'requestor_organization',
         ]),
-        readParquetTable<AgencyLifecycleStatRow>(manifest, 'agency_lifecycle_stats', [
+        read<AgencyLifecycleStatRow>('agency_lifecycle_stats', [
           'agency_code',
           'stratum',
           'rules',
           'finals',
           'median_days',
         ]),
+        getMultiCatalogData().then(data => data.agencies).catch(() => []),
       ]);
+      if (agencies.length) sources.add('refspec.agency-registry-organizations', 'Agency names for review records');
       return buildRulemakingInsight(
         base,
         oiraReviews,
         oiraMeetings,
         lifecycleStats,
-        manifest.tableRowCounts['comment_periods'] ?? 0,
-        ctx
+        sources.count('comment_periods', manifest.tableRowCounts),
+        ctx, agencies
       );
     }
 
     case 'insight-healthcare': {
       const [partD, partB, medicaid, hospitalReports, hospitalMeasures] =
         await Promise.all([
-          readParquetTable<CmsPartDRow>(manifest, 'cms_part_d_drug_spending', [
+          read<CmsPartDRow>('cms_part_d_drug_spending', [
             'benefit_year',
             'brand_name',
             'generic_name',
@@ -360,7 +359,7 @@ async function computeSingleInsight(
             'beneficiaries',
             'spending_per_beneficiary_usd',
           ]),
-          readParquetTable<CmsPartBRow>(manifest, 'cms_part_b_drug_spending', [
+          read<CmsPartBRow>('cms_part_b_drug_spending', [
             'benefit_year',
             'brand_name',
             'generic_name',
@@ -369,20 +368,18 @@ async function computeSingleInsight(
             'beneficiaries',
             'spending_per_beneficiary_usd',
           ]),
-          readParquetTable<CmsMedicaidRow>(manifest, 'cms_medicaid_drug_spending', [
+          read<CmsMedicaidRow>('cms_medicaid_drug_spending', [
             'benefit_year',
             'brand_name',
             'generic_name',
             'aggregation_level',
             'total_spending_usd',
           ]),
-          readParquetTable<HospitalCostReportRow>(manifest, 'hospital_cost_reports', [
+          read<HospitalCostReportRow>('hospital_cost_reports', [
             'ccn',
             'cohort_year',
           ]),
-          readParquetTable<HospitalMeasureRow>(
-            manifest,
-            'hospital_cost_report_measures',
+          read<HospitalMeasureRow>('hospital_cost_report_measures',
             ['ccn', 'measure', 'value']
           ),
         ]);
@@ -393,18 +390,18 @@ async function computeSingleInsight(
         medicaid,
         hospitalReports,
         hospitalMeasures,
-        manifest.tableRowCounts['cms_open_payments_summaries'] ?? 0,
-        manifest.tableRowCounts['sam_exclusion_observations'] ?? 0,
+        sources.count('cms_open_payments_summaries', manifest.tableRowCounts),
+        sources.count('sam_exclusion_observations', manifest.tableRowCounts),
         ctx
       );
     }
 
     case 'insight-revolving-door': {
+      sources.add('spicyentities.witness-appearance-decisions', 'Witness and lobbyist match decisions');
+      sources.add('congressional-tech.witnesses', 'Appearance records and hearing identifiers');
       const [witnessData, senateTx, houseReports] = await Promise.all([
         getWitnessAppearanceDecisions(),
-        readParquetTable<SenateDisclosureTxRow>(
-          manifest,
-          'senate_disclosure_transactions',
+        read<SenateDisclosureTxRow>('senate_disclosure_transactions',
           [
             'filing_year',
             'transaction_date',
@@ -417,9 +414,7 @@ async function computeSingleInsight(
             'amount_upper_usd',
           ]
         ),
-        readParquetTable<HouseDisclosureReportRow>(
-          manifest,
-          'house_disclosure_reports',
+        read<HouseDisclosureReportRow>('house_disclosure_reports',
           ['index_year', 'transaction_count', 'filer_name_raw', 'state_district_raw']
         ),
       ]);
@@ -428,7 +423,7 @@ async function computeSingleInsight(
         witnessData.rows,
         senateTx,
         houseReports,
-        manifest.tableRowCounts['court_financial_disclosures'] ?? 0,
+        sources.count('court_financial_disclosures', manifest.tableRowCounts),
         {
           ...ctx,
           updatedDate: witnessData.asOfDate || ctx.updatedDate,
@@ -439,12 +434,12 @@ async function computeSingleInsight(
     case 'insight-scorecards': {
       const [publishers, scorecards, ratings, links, comparisons, members] =
         await Promise.all([
-          readParquetTable<ScorecardPublisherRow>(manifest, 'scorecard_publishers', [
+          read<ScorecardPublisherRow>('scorecard_publishers', [
             'publisher_id',
             'name',
             'abbreviation',
           ]),
-          readParquetTable<ScorecardMetaRow>(manifest, 'scorecards', [
+          read<ScorecardMetaRow>('scorecards', [
             'scorecard_id',
             'publisher_id',
             'publisher_name_text',
@@ -452,23 +447,21 @@ async function computeSingleInsight(
             'congress_text',
             'year_text',
           ]),
-          readParquetTable<ScorecardRatingRow>(manifest, 'scorecard_member_ratings', [
+          read<ScorecardRatingRow>('scorecard_member_ratings', [
             'scorecard_id',
             'metric_id',
             'publisher_member_key',
             'value_number',
           ]),
-          readParquetTable<ScorecardLinkRow>(manifest, 'scorecard_member_links', [
+          read<ScorecardLinkRow>('scorecard_member_links', [
             'scorecard_id',
             'publisher_member_key',
             'bioguide_id',
           ]),
-          readParquetTable<ScorecardComparisonRow>(
-            manifest,
-            'scorecard_action_comparisons',
+          read<ScorecardComparisonRow>('scorecard_action_comparisons',
             ['scorecard_id', 'comparison_status']
           ),
-          readParquetTable<MemberRow>(manifest, 'members', [
+          read<MemberRow>('members', [
             'bioguide_id',
             'name_official_full',
             'name_first',
@@ -512,15 +505,16 @@ async function computeCachedLiveInsight(
     if (!base) {
       throw new Error(`Unknown insight ID: ${insightId}`);
     }
+    const sources = new DashboardSources();
     const runner = EXTENDED_LIVE_INSIGHT_IDS.has(insightId)
-      ? buildExtendedLiveInsight(base, manifest)
-      : computeSingleInsight(insightId, manifest);
+      ? buildExtendedLiveInsight(base, manifest, sources)
+      : computeSingleInsight(insightId, manifest, sources);
 
     pending = runner
       .then((data) => {
         const tagged: InsightDashboard = {
           ...data,
-          dataSource: 'live',
+          ddkTables: sources.describe(data),
           releaseId: manifest.releaseId,
           pillar: CORE_INSIGHT_PILLARS[insightId]?.pillar ?? data.pillar,
           servingTable:

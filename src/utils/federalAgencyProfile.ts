@@ -134,35 +134,26 @@ export function findAgencyRecord<T extends AgencyLookupCandidate>(
   const lowerKey = cleanKey.toLowerCase();
 
   // 1. Exact identifier / slug / acronym / Regulations.gov code match
-  const exactId = agencies.find(
+  const exactId = agencies.filter(
     (a) =>
       a.resource_iri.toLowerCase() === lowerKey ||
       a.slug.toLowerCase() === lowerKey ||
       a.short_name.toLowerCase() === lowerKey ||
       a.regulations_gov_codes.some((c) => c.toLowerCase() === lowerKey)
   );
-  if (exactId) return exactId;
+  if (exactId.length) return exactId.length === 1 ? exactId[0] : undefined;
 
   // 2. Exact name or Department variant match ("Department of Justice" <-> "Justice Department")
   const keyVariants = new Set(
     getAgencyNameVariants(cleanKey).map((v) => v.toLowerCase())
   );
-  const exactName = agencies.find((a) => {
+  const exactName = agencies.filter((a) => {
     if (keyVariants.has(a.name.toLowerCase())) return true;
     const agencyVariants = getAgencyNameVariants(a.name, a.short_name);
     return agencyVariants.some((v) => v.toLowerCase() === lowerKey);
   });
-  if (exactName) return exactName;
+  if (exactName.length === 1) return exactName[0];
 
-  // 3. Word-boundary substring match on agency name
-  const escaped = lowerKey.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const wordRe = new RegExp(`\\b${escaped}\\b`, 'i');
-  const byWord = agencies.find((a) => wordRe.test(a.name));
-  if (byWord) return byWord;
-
-  if (lowerKey.length >= 5) {
-    return agencies.find((a) => a.name.toLowerCase().includes(lowerKey));
-  }
   return undefined;
 }
 
@@ -490,7 +481,7 @@ export function buildFederalAgencyStats(
 
   if (input.aliasCount > 0) {
     candidates.push({
-      label: 'Historical Names',
+      label: 'Alternate names',
       value: fmtCount(input.aliasCount),
       unit: 'names',
       scopeNote: 'Exact in agency registry',

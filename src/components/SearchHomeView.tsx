@@ -89,25 +89,26 @@ const STREAM_FILTERS: { key: FeedStream; label: string }[] = [
 const STREAM_FALLBACK_DASHBOARD_ID: Partial<Record<FeedStream, string>> = {
   legislation: 'insight-bill-diffs',
   rulemaking: 'insight-rulemaking',
-  courts: 'insight-courts',
-  money: 'insight-money',
-  oversight: 'insight-oversight',
+  courts: 'insight-judiciary-precedent',
+  money: 'insight-money-influence',
+  oversight: 'insight-gao-oversight',
 };
 
 const PROPOSE_DASHBOARD_URL = buildProposeDashboardGithubUrl();
 
-const DEFAULT_STARTER_CHIPS: LiveStarterChip[] = [
+const starterChips: LiveStarterChip[] = [
+  { label: 'Medicare', query: 'Medicare', archetype: 'atlas-concept', entityKey: 'Medicare' },
   {
     label: 'FCC',
     query: 'Federal Communications Commission',
     archetype: 'federal-agency',
-    entityKey: 'Federal Communications Commission',
+    entityKey: 'urn:ref:federal-register-agency:161',
   },
   {
     label: 'EPA',
     query: 'Environmental Protection Agency',
     archetype: 'federal-agency',
-    entityKey: 'Environmental Protection Agency',
+    entityKey: 'urn:ref:federal-register-agency:145',
   },
   {
     label: 'Clean Water Act',
@@ -116,7 +117,7 @@ const DEFAULT_STARTER_CHIPS: LiveStarterChip[] = [
     entityKey: 'Clean Water Act',
   },
   {
-    label: 'Eli Lilly & Co (SEC)',
+    label: 'Eli Lilly (SEC)',
     query: 'Eli Lilly & Co',
     archetype: 'corporate-family',
     entityKey: 'org:24d2f6d5d536fbb2',
@@ -184,11 +185,6 @@ export function SearchHomeView({
       ? filteredInsights.slice(0, 6)
       : filteredInsights;
 
-  const starterChips =
-    activityFeed?.starterChips && activityFeed.starterChips.length > 0
-      ? activityFeed.starterChips
-      : DEFAULT_STARTER_CHIPS;
-
   const activityItems = activityFeed?.items ?? [];
 
   const filteredFeed = useMemo(() => {
@@ -231,18 +227,15 @@ export function SearchHomeView({
         key: item.targetKey,
       };
     }
-    if (item.targetInsightId && insightsById.has(item.targetInsightId)) {
-      return {
-        kind: 'dashboard',
-        insightId: item.targetInsightId,
-      };
-    }
     return { kind: 'none' };
   }
 
-  function handleCopyAiUrl() {
-    if (navigator.clipboard) {
-      navigator.clipboard.writeText(AI_CONNECTION_URL).catch(() => {});
+  async function handleCopyAiUrl() {
+    try {
+      await navigator.clipboard.writeText(AI_CONNECTION_URL);
+    } catch {
+      window.prompt('Copy the MCP URL', AI_CONNECTION_URL);
+      return;
     }
     setCopiedAiUrl(true);
     setTimeout(() => setCopiedAiUrl(false), 1800);
@@ -270,18 +263,18 @@ export function SearchHomeView({
   return (
     <main className="mx-auto max-w-[1160px] px-4 sm:px-6 pb-16">
       {/* 1. Balanced Editorial Search Hero */}
-      <section className="grid grid-cols-1 lg:grid-cols-[minmax(0,660px)_minmax(260px,1fr)] gap-6 lg:gap-10 items-center pt-6 sm:pt-9 pb-8 sm:pb-10">
+      <section className="grid grid-cols-1 lg:grid-cols-[minmax(0,690px)_minmax(260px,1fr)] gap-6 lg:gap-10 items-center pt-6 sm:pt-9 pb-8 sm:pb-10">
         <div className="min-w-0">
           <h1 className="font-editorial font-normal text-[38px] sm:text-[52px] tracking-tight text-[#1a211d] leading-[1.06] text-balance">
             Search across
             <em className="italic text-[#245c3a] block">government.</em>
           </h1>
 
-          <p className="mt-4 max-w-[660px] text-[15px] sm:text-base leading-relaxed text-[#4f6055]">
+          <p className="mt-4 max-w-[690px] text-[15px] sm:text-base leading-relaxed text-[#4f6055]">
             Find federal bills, rules, spending, agencies, and public officials.
           </p>
 
-          <div className="mt-6 max-w-[660px]">
+          <div className="mt-6 max-w-[690px]">
             <SearchBar
               value={query}
               onChange={onQueryChange}
@@ -291,17 +284,16 @@ export function SearchHomeView({
               onSelectArchetype={onOpenArchetype}
               insights={insights}
               variant="hero"
-              autoFocus
             />
           </div>
 
           <div
             role="group"
-            aria-label="Example profiles"
-            className="mt-3.5 flex flex-wrap items-center gap-1.5 text-xs text-[#4f6055]"
+            aria-label="Explore examples"
+            className="mt-3.5 flex flex-wrap items-center gap-2 text-xs text-[#4f6055]"
           >
-            <span className="sr-only sm:not-sr-only text-[11px] font-medium text-[#5c6e63] whitespace-nowrap">
-              Example profiles
+            <span className="sr-only">
+              Explore examples
             </span>
             {starterChips.map((chip) => {
               const chipVisual = chip.archetype
@@ -323,7 +315,7 @@ export function SearchHomeView({
                       e.preventDefault();
                       onOpenArchetype(chip.archetype!, chip.entityKey!);
                     }}
-                    className="inline-flex max-w-full items-center gap-1 rounded-md border border-[#d6e0d4] bg-white px-2 py-1 text-xs font-medium text-[#1a211d] underline decoration-[#245c3a]/35 underline-offset-2 transition-colors hover:border-[#245c3a] hover:bg-[#f3f7f2] hover:text-[#245c3a] hover:decoration-[#245c3a] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#245c3a] whitespace-nowrap"
+                    className="inline-flex max-w-full items-center gap-1 rounded-md border border-[#d6e0d4] bg-white px-2 py-1.5 text-xs font-medium text-[#1a211d] underline decoration-[#245c3a]/35 underline-offset-2 transition-colors hover:border-[#245c3a] hover:bg-[#f3f7f2] hover:text-[#245c3a] hover:decoration-[#245c3a] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#245c3a] whitespace-nowrap"
                   >
                     <ChipIcon
                       className="h-3 w-3 shrink-0"
@@ -373,7 +365,7 @@ export function SearchHomeView({
         aria-labelledby="dashboards-heading"
         className="scroll-mt-24 border-t border-[#dfe5dc] pt-8 sm:pt-10"
       >
-        <div className="mb-5 flex flex-col md:flex-row md:items-end justify-between gap-4">
+        <div className="mb-5 flex flex-col lg:flex-row lg:items-end justify-between gap-4">
           <div className="max-w-xl">
             <h2
               id="dashboards-heading"
@@ -403,7 +395,7 @@ export function SearchHomeView({
               rel="noopener noreferrer"
               title="Opens a public GitHub issue draft in mikewolfd/spicygov"
               aria-label="Propose a dashboard (opens a public GitHub issue draft)"
-              className="inline-flex w-full sm:w-auto min-h-[44px] sm:min-h-[36px] items-center justify-center gap-1.5 rounded-md border border-[#bbcaba] bg-white px-3.5 py-2 text-xs font-semibold text-[#1a211d] transition-colors hover:border-[#245c3a] hover:text-[#245c3a] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#245c3a] focus-visible:ring-offset-2 whitespace-nowrap"
+              className="inline-flex w-full sm:w-auto min-h-[44px] sm:min-h-[36px] items-center justify-center gap-1.5 rounded-md border border-input-border bg-white px-3.5 py-2 text-xs font-semibold text-[#1a211d] transition-colors hover:border-[#245c3a] hover:text-[#245c3a] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#245c3a] focus-visible:ring-offset-2 whitespace-nowrap"
             >
               <span>Propose a dashboard</span>
               <span className="font-normal text-[#596a5f]">(GitHub)</span>
@@ -431,7 +423,7 @@ export function SearchHomeView({
                   onChangePillar(next);
                   if (next === 'all') onChangeShowAllInsights(false);
                 }}
-                className="min-h-[44px] flex-1 min-w-0 rounded-md border border-[#bbcaba] bg-white px-3 py-2 text-sm font-medium text-[#1a211d] focus:border-[#245c3a] focus:outline-none focus:ring-2 focus:ring-[#245c3a]/20"
+                className="min-h-[44px] flex-1 min-w-0 rounded-md border border-input-border bg-white px-3 py-2 text-sm font-medium text-[#1a211d] focus:border-[#245c3a] focus:outline-none focus:ring-2 focus:ring-[#245c3a]/20"
               >
                 <option value="all">All topics ({pillarCounts.all})</option>
                 {PILLAR_ORDER.map((pillarKey) => (
@@ -459,14 +451,13 @@ export function SearchHomeView({
             <div className="hidden sm:flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5 lg:gap-3">
               <div className="flex flex-wrap items-center gap-1 lg:gap-1.5">
                 <div
-                  role="tablist"
+                  role="group"
                   aria-label="Filter dashboards by topic"
                   className="flex flex-wrap items-center gap-1 lg:gap-1.5"
                 >
                   <button
                     type="button"
-                    role="tab"
-                    aria-selected={activePillar === 'all'}
+                    aria-pressed={activePillar === 'all'}
                     onClick={() => {
                       onChangePillar('all');
                       onChangeShowAllInsights(false);
@@ -487,8 +478,7 @@ export function SearchHomeView({
                       <button
                         key={pillarKey}
                         type="button"
-                        role="tab"
-                        aria-selected={active}
+                        aria-pressed={active}
                         onClick={() => onChangePillar(pillarKey)}
                         className={`inline-flex items-center gap-1 lg:gap-1.5 rounded-md border px-2 lg:px-3 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#245c3a] focus-visible:ring-offset-1 cursor-pointer ${
                           active
@@ -520,7 +510,7 @@ export function SearchHomeView({
                 )}
               </div>
               {dashboardCountLabel && (
-                <span className="shrink-0 whitespace-nowrap font-mono text-xs text-[#596a5f] tabular-nums">
+                <span className="min-w-0 font-mono text-xs text-muted tabular-nums">
                   {dashboardCountLabel}
                 </span>
               )}
@@ -615,13 +605,13 @@ export function SearchHomeView({
                       {card.heading}
                     </h3>
 
-                    <p className="mt-2 text-[13px] leading-relaxed text-[#4f6055]">
+                    <p className="mt-2 text-xs leading-relaxed text-[#4f6055]">
                       {card.detail}
                     </p>
                   </div>
 
                   {card.sourceAndPeriod && (
-                    <div className="mt-4 pt-3 border-t border-[#edf1eb] text-[12px] leading-snug text-[#596a5f]">
+                    <div className="mt-4 pt-3 border-t border-[#edf1eb] text-xs leading-snug text-[#596a5f]">
                       {card.sourceAndPeriod}
                     </div>
                   )}
@@ -636,7 +626,7 @@ export function SearchHomeView({
             <button
               type="button"
               onClick={() => onChangeShowAllInsights(!showAllInsights)}
-              className="inline-flex items-center gap-1.5 rounded-md border border-[#bbcaba] bg-white px-4 py-2 text-xs font-semibold text-[#1a211d] transition-colors hover:border-[#245c3a] hover:text-[#245c3a] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#245c3a] cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-md border border-input-border bg-white px-4 py-2 text-xs font-semibold text-[#1a211d] transition-colors hover:border-[#245c3a] hover:text-[#245c3a] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#245c3a] cursor-pointer"
             >
               <span>
                 {showAllInsights
@@ -668,7 +658,7 @@ export function SearchHomeView({
                 : 'Latest dated orders, policy statements, rules, court filings, disclosures, and oversight reports from sampled federal sources.'}
             </p>
           </div>
-          <span className="shrink-0 whitespace-nowrap font-mono text-xs text-[#596a5f] tabular-nums">
+          <span className="min-w-0 font-mono text-xs text-muted tabular-nums">
             {activityLoading && !activityFeed
               ? 'Loading...'
               : activityFeed
@@ -698,7 +688,7 @@ export function SearchHomeView({
                   onChangeStream(e.target.value as FeedStream);
                   onChangeShowAllFeed(false);
                 }}
-                className="min-h-[42px] flex-1 min-w-0 rounded-md border border-[#bbcaba] bg-white px-3 py-2 text-sm font-medium text-[#1a211d] focus:border-[#245c3a] focus:outline-none focus:ring-2 focus:ring-[#245c3a]/20"
+                className="min-h-[42px] flex-1 min-w-0 rounded-md border border-input-border bg-white px-3 py-2 text-sm font-medium text-[#1a211d] focus:border-[#245c3a] focus:outline-none focus:ring-2 focus:ring-[#245c3a]/20"
               >
                 {STREAM_FILTERS.map((f) => (
                   <option key={f.key} value={f.key}>
@@ -722,7 +712,7 @@ export function SearchHomeView({
 
             <div className="hidden sm:flex flex-wrap items-center gap-1.5">
               <div
-                role="tablist"
+                role="group"
                 aria-label="Filter recent activity by category"
                 className="flex flex-wrap items-center gap-1.5"
               >
@@ -732,8 +722,7 @@ export function SearchHomeView({
                     <button
                       key={f.key}
                       type="button"
-                      role="tab"
-                      aria-selected={active}
+                      aria-pressed={active}
                       onClick={() => {
                         onChangeStream(f.key);
                         onChangeShowAllFeed(false);
@@ -815,8 +804,7 @@ export function SearchHomeView({
                   </p>
                   {fallbackId && fallbackTitle && (
                     <p className="text-xs text-[#596a5f]">
-                      Full and historical records for this category are
-                      available in{' '}
+                      Explore related records in{' '}
                       <ActionDestination
                         destination={{
                           kind: 'dashboard',
@@ -862,7 +850,7 @@ export function SearchHomeView({
                 primaryDest.kind !== 'dashboard' &&
                 Boolean(item.targetInsightId && targetInsight && targetInsightTitle);
               const showExplicitSearch =
-                primaryDest.kind === 'none' && Boolean(item.entityName);
+                primaryDest.kind === 'none' && !showRelatedDashboard && Boolean(item.entityName);
 
               return (
                 <li
@@ -994,7 +982,7 @@ export function SearchHomeView({
             <button
               type="button"
               onClick={() => onChangeShowAllFeed(!showAllFeed)}
-              className="inline-flex items-center gap-1.5 rounded-md border border-[#bbcaba] bg-white px-4 py-2 text-xs font-semibold text-[#1a211d] transition-colors hover:border-[#245c3a] hover:text-[#245c3a] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#245c3a] cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-md border border-input-border bg-white px-4 py-2 text-xs font-semibold text-[#1a211d] transition-colors hover:border-[#245c3a] hover:text-[#245c3a] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#245c3a] cursor-pointer"
             >
               <span>
                 {showAllFeed ? 'Show fewer items' : 'Show more recent items'}
@@ -1048,7 +1036,7 @@ export function SearchHomeView({
                     target="_blank"
                     rel="noopener noreferrer"
                     title={`SpicyGov catalog.ddk.json (release ${liveDdkIndex.releaseShortId})`}
-                    className="inline-flex items-center gap-1.5 rounded-md border border-[#bbcaba] bg-[#fcfcf7] px-3 py-2 font-mono text-xs font-medium text-[#1a211d] transition-colors hover:border-[#245c3a] hover:text-[#245c3a] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#245c3a]"
+                    className="inline-flex items-center gap-1.5 rounded-md border border-input-border bg-[#fcfcf7] px-3 py-2 font-mono text-xs font-medium text-[#1a211d] transition-colors hover:border-[#245c3a] hover:text-[#245c3a] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#245c3a]"
                   >
                     <span>Catalog JSON</span>
                     <ExternalLink className="h-3 w-3" aria-hidden="true" />
@@ -1058,7 +1046,7 @@ export function SearchHomeView({
                     href={DDK_POINTER_URL}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 rounded-md border border-[#bbcaba] bg-[#fcfcf7] px-3 py-2 font-mono text-xs font-medium text-[#1a211d] transition-colors hover:border-[#245c3a] hover:text-[#245c3a] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#245c3a]"
+                    className="inline-flex items-center gap-1.5 rounded-md border border-input-border bg-[#fcfcf7] px-3 py-2 font-mono text-xs font-medium text-[#1a211d] transition-colors hover:border-[#245c3a] hover:text-[#245c3a] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#245c3a]"
                   >
                     <span>Release pointer</span>
                     <ExternalLink className="h-3 w-3" aria-hidden="true" />
@@ -1076,7 +1064,7 @@ export function SearchHomeView({
                   <h2 className="font-editorial font-normal text-xl text-[#1a211d]">
                     Connect to AI (MCP)
                   </h2>
-                  <p className="font-mono text-xs text-[#596a5f] truncate">
+                  <p className="font-mono text-xs text-muted break-all">
                     {AI_CONNECTION_URL}
                   </p>
                 </div>
@@ -1089,7 +1077,7 @@ export function SearchHomeView({
                 <button
                   type="button"
                   onClick={handleCopyAiUrl}
-                  className="inline-flex items-center gap-1.5 rounded-md border border-[#bbcaba] bg-[#fcfcf7] px-3.5 py-2 text-xs font-semibold text-[#1a211d] transition-colors hover:border-[#245c3a] hover:text-[#245c3a] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#245c3a] cursor-pointer"
+                  className="inline-flex items-center gap-1.5 rounded-md border border-input-border bg-[#fcfcf7] px-3.5 py-2 text-xs font-semibold text-[#1a211d] transition-colors hover:border-[#245c3a] hover:text-[#245c3a] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#245c3a] cursor-pointer"
                 >
                   {copiedAiUrl ? (
                     <>

@@ -48,11 +48,11 @@ export function ProportionalBarBlock({
                     {item.valueLabel ?? formatUsdCompact(item.amountUsd)}
                   </span>
                   {item.shareLabel ? (
-                    <span className="text-xs text-[#6c7d72]">
+                    <span className="text-xs text-muted">
                       ({item.shareLabel})
                     </span>
                   ) : !item.hideSharePct ? (
-                    <span className="text-xs text-[#6c7d72]">
+                    <span className="text-xs text-muted">
                       ({item.sharePct}%)
                     </span>
                   ) : null}
@@ -64,7 +64,7 @@ export function ProportionalBarBlock({
                   style={{ width: `${widthPct}%` }}
                 />
               </div>
-              <div className="mt-1 text-xs text-[#6c7d72]">
+              <div className="mt-1 text-xs text-muted">
                 {item.sourceLabel}
               </div>
             </div>

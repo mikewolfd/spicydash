@@ -1,3 +1,4 @@
+import { DashboardSources } from './dashboardSources.ts';
 import {
   asyncBufferFromUrl,
   parquetMetadataAsync,
@@ -272,17 +273,24 @@ function topCounts(
  */
 export async function buildExtendedLiveInsight(
   base: InsightDashboard,
-  manifest: ExtendedManifestView
+  manifest: ExtendedManifestView,
+  sources = new DashboardSources()
 ): Promise<InsightDashboard> {
+  const read = async (table: string, columns: string[], max?: number, cap?: number) => {
+    const result = await readBoundedParquetSlice(manifest, table, columns, max, cap);
+    const scope = result.sampled
+      ? `First ${result.rows.length.toLocaleString('en-US')} of ${result.totalRows.toLocaleString('en-US')} rows`
+      : `All ${result.rows.length.toLocaleString('en-US')} rows`;
+    sources.add(table, scope + ' · ' + columns.slice(0, 3).join(', '));
+    return result;
+  };
   const releaseId = manifest.releaseId;
   const updatedDate = manifest.updatedDate;
 
   switch (base.id) {
     case 'insight-contracting-atlas': {
       const [txs, leases] = await Promise.all([
-        readBoundedParquetSlice(
-          manifest,
-          'usaspending_transactions',
+        read('usaspending_transactions',
           [
             'recipient_name',
             'recipient_uei',
@@ -297,9 +305,7 @@ export async function buildExtendedLiveInsight(
           5_000,
           5_000
         ),
-        readBoundedParquetSlice(
-          manifest,
-          'gsa_iolp_leases',
+        read('gsa_iolp_leases',
           [
             'asset_name',
             'city',
@@ -498,7 +504,7 @@ export async function buildExtendedLiveInsight(
 
     case 'insight-office-spending': {
       const [allowancePages, activityReports, houseDisclosures] = await Promise.all([
-        readBoundedParquetSlice(manifest, 'house_allowance_summary_pages', [
+        read('house_allowance_summary_pages', [
           'report_year',
           'report_period_start',
           'report_period_end',
@@ -506,7 +512,7 @@ export async function buildExtendedLiveInsight(
           'record_count',
           'page_status',
         ], 250),
-        readBoundedParquetSlice(manifest, 'house_activity_reports', [
+        read('house_activity_reports', [
           'congress',
           'title',
           'committee_name',
@@ -514,7 +520,7 @@ export async function buildExtendedLiveInsight(
           'distinct_bills',
           'stated_page_count',
         ], 200),
-        readBoundedParquetSlice(manifest, 'house_disclosure_filings', [
+        read('house_disclosure_filings', [
           'first',
           'last',
           'state_district',
@@ -631,9 +637,7 @@ export async function buildExtendedLiveInsight(
 
     case 'insight-foreign-footprint': {
       const [principals, registrants, foreignLobby] = await Promise.all([
-        readBoundedParquetSlice(
-          manifest,
-          'fara_foreign_principals',
+        read('fara_foreign_principals',
           [
             'registration_number',
             'principal_name',
@@ -645,9 +649,7 @@ export async function buildExtendedLiveInsight(
           25_000,
           25_000
         ),
-        readBoundedParquetSlice(
-          manifest,
-          'fara_registrants',
+        read('fara_registrants',
           [
             'registration_number',
             'registrant_name',
@@ -657,9 +659,7 @@ export async function buildExtendedLiveInsight(
           10_000,
           10_000
         ),
-        readBoundedParquetSlice(
-          manifest,
-          'lobbying_foreign_entities',
+        read('lobbying_foreign_entities',
           [
             'name',
             'country_display',
@@ -790,7 +790,7 @@ export async function buildExtendedLiveInsight(
 
     case 'insight-nonprofit-grant-flow': {
       const [form8872, eains] = await Promise.all([
-        readBoundedParquetSlice(manifest, 'irs527_form8872', [
+        read('irs527_form8872', [
           'organization_name',
           'ein',
           'mailing_address_state',
@@ -798,7 +798,7 @@ export async function buildExtendedLiveInsight(
           'total_sched_a',
           'total_sched_b',
         ], 4000),
-        readBoundedParquetSlice(manifest, 'irs527_eains', [
+        read('irs527_eains', [
           'election_authority_id_number',
           'state_issued',
         ], 2500),
@@ -830,7 +830,7 @@ export async function buildExtendedLiveInsight(
         .sort((a, b) => b.spending + b.receipts - (a.spending + a.receipts))
         .slice(0, 12);
       const totalSampleSpend = ranked.reduce((s, r) => s + r.spending, 0);
-      const irs990Count = manifest.tableRowCounts['irs990_filings'] ?? 0;
+      const irs990Count = sources.count('irs990_filings', manifest.tableRowCounts);
 
       const rows: DataTableRow[] = ranked.map((r, idx) => ({
         id: `527-${idx}`,
@@ -929,9 +929,7 @@ export async function buildExtendedLiveInsight(
 
     case 'insight-fec-fara-enforcement': {
       const [matters, convictions] = await Promise.all([
-        readBoundedParquetSlice(
-          manifest,
-          'fec_legal_matters',
+        read('fec_legal_matters',
           [
             'native_matter_id',
             'matter_type',
@@ -944,9 +942,7 @@ export async function buildExtendedLiveInsight(
           5_000,
           5_000
         ),
-        readBoundedParquetSlice(
-          manifest,
-          'lobbying_conviction_disclosures',
+        read('lobbying_conviction_disclosures',
           ['filing_uuid', 'first_name', 'last_name', 'date', 'description'],
           5_000,
           5_000
@@ -1077,14 +1073,14 @@ export async function buildExtendedLiveInsight(
 
     case 'insight-three-branch-trading': {
       const [execTx, senateTx, houseFilings, courtGifts] = await Promise.all([
-        readBoundedParquetSlice(manifest, 'executive_disclosure_transactions', [
+        read('executive_disclosure_transactions', [
           'description_raw',
           'transaction_type_raw',
           'transaction_date_raw',
           'amount_raw',
           'notification_over_30_days_raw',
         ], 500),
-        readBoundedParquetSlice(manifest, 'senate_disclosure_transactions', [
+        read('senate_disclosure_transactions', [
           'filing_year',
           'transaction_date',
           'owner',
@@ -1094,11 +1090,11 @@ export async function buildExtendedLiveInsight(
           'amount_raw',
           'amount_upper_usd',
         ], 1200),
-        readBoundedParquetSlice(manifest, 'house_disclosure_filings', [
+        read('house_disclosure_filings', [
           'year_raw',
           'filing_type',
         ], 2000),
-        readBoundedParquetSlice(manifest, 'court_financial_disclosure_gifts', [
+        read('court_financial_disclosure_gifts', [
           'source',
           'description',
           'value',
@@ -1219,23 +1215,23 @@ export async function buildExtendedLiveInsight(
 
     case 'insight-judicial-recusal': {
       const [disclosures, reimbursements, gifts, panels] = await Promise.all([
-        readBoundedParquetSlice(manifest, 'court_financial_disclosures', [
+        read('court_financial_disclosures', [
           'year',
           'report_type',
           'is_amended',
         ], 4000),
-        readBoundedParquetSlice(manifest, 'court_financial_disclosure_reimbursements', [
+        read('court_financial_disclosure_reimbursements', [
           'source',
           'location',
           'purpose',
           'date_raw',
         ], 3000),
-        readBoundedParquetSlice(manifest, 'court_financial_disclosure_gifts', [
+        read('court_financial_disclosure_gifts', [
           'source',
           'description',
           'value',
         ], 2100),
-        readBoundedParquetSlice(manifest, 'court_opinion_cluster_panels', [
+        read('court_opinion_cluster_panels', [
           'cluster_id',
           'person_id',
         ], 1000),
@@ -1335,9 +1331,7 @@ export async function buildExtendedLiveInsight(
 
     case 'insight-bill-diffs': {
       const [diffs, saps] = await Promise.all([
-        readBoundedParquetSlice(
-          manifest,
-          'section_diffs',
+        read('section_diffs',
           [
             'bill_id',
             'from_version_code',
@@ -1351,9 +1345,7 @@ export async function buildExtendedLiveInsight(
           50_000,
           50_000
         ),
-        readBoundedParquetSlice(
-          manifest,
-          'administration_policy_statements',
+        read('administration_policy_statements',
           ['administration', 'congress', 'document_title', 'date_issued'],
           5_000,
           5_000
@@ -1495,9 +1487,7 @@ export async function buildExtendedLiveInsight(
 
     case 'insight-exec-leg-friction': {
       const [eos, saps] = await Promise.all([
-        readBoundedParquetSlice(
-          manifest,
-          'executive_order_observations',
+        read('executive_order_observations',
           [
             'executive_order_number',
             'document_number',
@@ -1509,9 +1499,7 @@ export async function buildExtendedLiveInsight(
           5_000,
           5_000
         ),
-        readBoundedParquetSlice(
-          manifest,
-          'administration_policy_statements',
+        read('administration_policy_statements',
           ['administration', 'congress', 'document_title', 'date_issued', 'rescinded'],
           5_000,
           5_000
@@ -1680,20 +1668,20 @@ export async function buildExtendedLiveInsight(
 
     case 'insight-loper-bright-risk': {
       const [cfrRefs, cfrSections, dockets] = await Promise.all([
-        readBoundedParquetSlice(manifest, 'federal_register_cfr_references', [
+        read('federal_register_cfr_references', [
           'title',
           'part',
           'document_number',
           'publication_date',
         ], 3000),
-        readBoundedParquetSlice(manifest, 'cfr_sections', [
+        read('cfr_sections', [
           'cfr_ref',
           'title',
           'part',
           'heading',
           'edition_year',
         ], 1500),
-        readBoundedParquetSlice(manifest, 'court_dockets', [
+        read('court_dockets', [
           'case_name',
           'court',
           'docket_number',
@@ -1715,7 +1703,7 @@ export async function buildExtendedLiveInsight(
       const rows: DataTableRow[] = tableSource.map((r, idx) => ({
         id: `loper-${idx}`,
         cells: {
-          caseName: clip(str(r.case_name, 'Federal Court Case'), 48),
+          caseName: str(r.case_name, 'Federal Court Case'),
           court: str(r.court, 'Federal Court'),
           docket: str(r.docket_number, 'N/A'),
           filed: fmtDate(r.date_filed),
@@ -1807,9 +1795,7 @@ export async function buildExtendedLiveInsight(
 
     case 'insight-telecom-independent': {
       const [fcc, frDockets] = await Promise.all([
-        readBoundedParquetSlice(
-          manifest,
-          'fcc_filings',
+        read('fcc_filings',
           [
             'id_submission',
             'proceedings',
@@ -1822,9 +1808,7 @@ export async function buildExtendedLiveInsight(
           20_000,
           20_000
         ),
-        readBoundedParquetSlice(
-          manifest,
-          'federal_register_docket_candidates',
+        read('federal_register_docket_candidates',
           ['docket_id', 'document_number', 'publication_date'],
           1500
         ),
@@ -1884,7 +1868,7 @@ export async function buildExtendedLiveInsight(
         if (procUrl) {
           cellHrefs.proceeding = {
             url: procUrl,
-            label: `Open FCC ECFS proceeding ${r.proceeding}`,
+            label: `Search FCC filings for proceeding ${r.proceeding}`,
           };
         }
         if (filingUrl) {
@@ -1996,9 +1980,7 @@ export async function buildExtendedLiveInsight(
 
     case 'insight-gao-oversight': {
       const [recs, reports] = await Promise.all([
-        readBoundedParquetSlice(
-          manifest,
-          'gao_recommendations',
+        read('gao_recommendations',
           [
             'publication_number',
             'publication_title',
@@ -2011,9 +1993,7 @@ export async function buildExtendedLiveInsight(
           10_000,
           10_000
         ),
-        readBoundedParquetSlice(
-          manifest,
-          'gao_reports',
+        read('gao_reports',
           ['report_number', 'title', 'published_date', 'product_type'],
           1500
         ),
@@ -2151,7 +2131,7 @@ export async function buildExtendedLiveInsight(
 
     case 'insight-provider-integrity': {
       const [openPayments, exclusions, hospReports] = await Promise.all([
-        readBoundedParquetSlice(manifest, 'cms_open_payments_summaries', [
+        read('cms_open_payments_summaries', [
           'program_year',
           'name',
           'recipient_type',
@@ -2159,14 +2139,12 @@ export async function buildExtendedLiveInsight(
           'payment_category',
           'general_amount_usd',
         ], 2500),
-        readBoundedParquetSlice(manifest, 'sam_exclusion_observations', [
+        read('sam_exclusion_observations', [
           'native_id',
           'snapshot_date',
           'member_name',
         ], 1500),
-        readBoundedParquetSlice(
-          manifest,
-          'hospital_cost_reports',
+        read('hospital_cost_reports',
           ['ccn', 'cohort_year', 'fiscal_end'],
           5_000,
           5_000
@@ -2291,7 +2269,7 @@ export async function buildExtendedLiveInsight(
 
     case 'insight-judiciary-precedent': {
       const [scdbCases, justiceVotes, dockets] = await Promise.all([
-        readBoundedParquetSlice(manifest, 'scdb_cases', [
+        read('scdb_cases', [
           'term',
           'chief',
           'case_name',
@@ -2302,11 +2280,11 @@ export async function buildExtendedLiveInsight(
           'precedent_alteration',
           'us_cite',
         ], 3500),
-        readBoundedParquetSlice(manifest, 'scdb_justice_votes', [
+        read('scdb_justice_votes', [
           'justice_name',
           'majority',
         ], 2500),
-        readBoundedParquetSlice(manifest, 'court_dockets', [
+        read('court_dockets', [
           'court',
           'case_name',
         ], 1000),
@@ -2327,7 +2305,7 @@ export async function buildExtendedLiveInsight(
       const rows: DataTableRow[] = recentCases.slice(0, 12).map((r, idx) => ({
         id: `scdb-${idx}`,
         cells: {
-          caseName: clip(str(r.case_name, 'Supreme Court decision'), 48),
+          caseName: str(r.case_name, 'Supreme Court decision'),
           term: str(r.term, 'Listed'),
           vote: `${num(r.maj_votes)}-${num(r.min_votes)}`,
           cite: str(r.us_cite, fmtDate(r.date_decision)),
@@ -2420,23 +2398,21 @@ export async function buildExtendedLiveInsight(
 
     case 'insight-corporate-distress': {
       const [secFilings, secFacts, bankruptcies] = await Promise.all([
-        readBoundedParquetSlice(manifest, 'sec_filings', [
+        read('sec_filings', [
           'cik',
           'form',
           'filing_date',
           'accession',
           'is_amendment',
         ], 1000),
-        readBoundedParquetSlice(manifest, 'sec_reported_facts', [
+        read('sec_reported_facts', [
           'cik',
           'concept',
           'unit',
           'value_text',
           'fiscal_year',
         ], 500),
-        readBoundedParquetSlice(
-          manifest,
-          'courtlistener_bankruptcy_dockets',
+        read('courtlistener_bankruptcy_dockets',
           ['court_id', 'docket_number', 'case_name', 'date_filed', 'dump_date'],
           1500
         ),

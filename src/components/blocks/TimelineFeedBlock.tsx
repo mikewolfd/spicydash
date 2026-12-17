@@ -98,7 +98,7 @@ export function TimelineFeedBlock({
           return (
             <li key={ev.id} className="py-4 first:pt-1 last:pb-0">
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                <div className="flex items-center gap-x-2 text-[#6c7d72]">
+                <div className="flex items-center gap-x-2 text-muted">
                   <time className="font-mono font-medium text-[#3a4a40]">
                     {ev.date}
                   </time>
@@ -130,7 +130,7 @@ export function TimelineFeedBlock({
                     target="_blank"
                     rel="noopener noreferrer"
                     title={`Read existing comments on docket ${ev.openComment.docketId}`}
-                    className="font-mono text-[#4f6055] tabular-nums underline decoration-[#bbcaba] underline-offset-2 hover:text-[#245c3a] hover:decoration-[#245c3a]"
+                    className="font-mono text-[#4f6055] tabular-nums underline decoration-input-border underline-offset-2 hover:text-[#245c3a] hover:decoration-[#245c3a]"
                   >
                     {ev.openComment.commentCount.toLocaleString('en-US')} comments filed
                   </a>

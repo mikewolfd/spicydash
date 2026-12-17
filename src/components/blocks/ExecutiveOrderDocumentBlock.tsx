@@ -84,7 +84,7 @@ export function ExecutiveOrderDocumentBlock({
               aria-hidden="true"
             />
             <div className="space-y-1 text-xs sm:text-sm text-[#3f3422]">
-              <div className="text-[11px] font-semibold uppercase tracking-wide text-[#8a5a18]">
+              <div className="text-xs font-semibold uppercase tracking-wide text-[#8a5a18]">
                 Federal Register Disposition &amp; Legal Notes
               </div>
               {content.dispositionNotes && (
@@ -140,7 +140,7 @@ export function ExecutiveOrderDocumentBlock({
                 {/* Agencies & Departments Named */}
                 {content.mentionedAgencies.length > 0 && (
                   <div>
-                    <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-[#6c7d72]">
+                    <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted">
                       <Building2 className="h-3.5 w-3.5 text-[#245c3a]" aria-hidden="true" />
                       <span>Federal Agencies Named ({content.mentionedAgencies.length})</span>
                     </div>
@@ -154,7 +154,7 @@ export function ExecutiveOrderDocumentBlock({
                       >
                         <span className="truncate">{ag.name}</span>
                         <span
-                          className="shrink-0 text-[11px] font-semibold text-[#6c7d72] group-hover:text-[#245c3a]"
+                          className="shrink-0 text-xs font-semibold text-muted group-hover:text-[#245c3a]"
                           aria-hidden="true"
                         >
                           Profile →
@@ -169,7 +169,7 @@ export function ExecutiveOrderDocumentBlock({
             {/* Prior Executive Orders Referenced */}
             {content.referencedOrders.length > 0 && (
               <div>
-                <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-[#6c7d72]">
+                <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted">
                   <ScrollText className="h-3.5 w-3.5 text-[#245c3a]" aria-hidden="true" />
                   <span>Executive Orders Cited ({content.referencedOrders.length})</span>
                 </div>
@@ -188,13 +188,13 @@ export function ExecutiveOrderDocumentBlock({
                             EO {ref.eoNumber}
                           </span>
                           <span
-                            className={`rounded border px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${getRelationTone(ref.relation)}`}
+                            className={`rounded border px-1.5 py-0.5 text-xs font-semibold uppercase tracking-wide ${getRelationTone(ref.relation)}`}
                           >
                             {ref.relation}
                           </span>
                         </div>
                         {ref.context && (
-                          <p className="mt-1 text-[11px] leading-snug text-[#4f6055] line-clamp-2">
+                          <p className="mt-1 text-xs leading-snug text-[#4f6055] line-clamp-2">
                             {ref.context}
                           </p>
                         )}
@@ -208,7 +208,7 @@ export function ExecutiveOrderDocumentBlock({
             {/* Statutes & CFR Citations */}
             {content.citedStatutes.length > 0 && (
               <div>
-                <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-[#6c7d72]">
+                <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted">
                   <BookOpen className="h-3.5 w-3.5 text-[#245c3a]" aria-hidden="true" />
                   <span>Statutes &amp; Rules Cited ({content.citedStatutes.length})</span>
                 </div>
@@ -281,7 +281,7 @@ export function ExecutiveOrderDocumentBlock({
                 type="button"
                 onClick={() => setExpanded((prev) => !prev)}
                 aria-expanded={expanded}
-                className="inline-flex items-center gap-1.5 rounded-md border border-[#bbcaba] bg-[#fcfcf7] px-3.5 py-2 text-xs font-semibold text-[#1a211d] hover:border-[#245c3a] hover:text-[#245c3a] transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 rounded-md border border-input-border bg-[#fcfcf7] px-3.5 py-2 text-xs font-semibold text-[#1a211d] hover:border-[#245c3a] hover:text-[#245c3a] transition-colors cursor-pointer"
               >
                 {expanded ? (
                   <>
@@ -326,7 +326,7 @@ export function ExecutiveOrderDocumentBlock({
           <div className="p-5 sm:p-7 max-w-4xl space-y-6">
             {content.preamble && (
               <div className="border-l-2 border-[#dfe5dc] pl-4 space-y-1">
-                <div className="text-[11px] font-semibold uppercase tracking-wide text-[#6c7d72]">
+                <div className="text-xs font-semibold uppercase tracking-wide text-muted">
                   Source excerpt
                 </div>
                 <p className="text-sm leading-relaxed text-[#4f6055] italic">
@@ -361,7 +361,7 @@ export function ExecutiveOrderDocumentBlock({
 
             {hasCollapsedSections && !expanded && (
               <div className="pt-2 border-t border-[#edf1eb] flex flex-wrap items-center justify-between gap-3">
-                <p className="text-xs text-[#6c7d72]">
+                <p className="text-xs text-muted">
                   Showing sections 1 to {INITIAL_VISIBLE_SECTIONS} of{' '}
                   {content.sections.length}.
                 </p>

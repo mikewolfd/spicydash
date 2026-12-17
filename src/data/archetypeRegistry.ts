@@ -365,42 +365,38 @@ export const PILLAR_META: Record<
   { label: string; shortLabel: string; description: string }
 > = {
   fiscal: {
-    label: 'Fiscal, Budget & Footprint',
-    shortLabel: 'Fiscal & Budget',
-    description: 'Federal spending, budget forecast accuracy, contractor dependence, agency mergers, congressional office budgets, and foreign aid.',
+    label: 'Federal budget and spending', shortLabel: 'Fiscal',
+    description: 'Compare annual budgets, assistance awards, federal leases and congressional office expenses.',
   },
   money: {
-    label: 'Money, Lobbying & Ownership',
-    shortLabel: 'Money & Power',
-    description: 'Corporate lobbying, FEC outside spending, parent-company footprints, major shareholders, shared board seats, and joint fundraising.',
+    label: 'Lobbying, elections and ownership', shortLabel: 'Money',
+    description: 'Explore lobbying disclosures, campaign spending, corporate ownership and enforcement records.',
   },
   ethics: {
-    label: 'Revolving Door & Ethics',
-    shortLabel: 'Ethics & Conflicts',
-    description: 'Former officials turned lobbyists, overlapping-role conflicts, stock trades timed to policy action, and federal judge recusal reviews.',
+    label: 'Ethics and disclosures', shortLabel: 'Ethics',
+    description: 'Review foreign agent registrations, public officials’ disclosures, witness matches and relationship data flags.',
   },
   legislation: {
-    label: 'Legislation, Hearings & Law',
-    shortLabel: 'Legislation',
-    description: 'Interest-group scorecards vs. votes, quiet bill rewrites, congressional witness representation, landmark law changes, and presidential vetoes.',
+    label: 'Legislation, hearings and law', shortLabel: 'Legislation',
+    description: 'Compare bill versions, votes, hearing records, public laws and executive orders.',
   },
   rulemaking: {
-    label: 'Rulemaking, Agencies & Oversight',
-    shortLabel: 'Rulemaking',
-    description: 'White House rule delays, agency authority under court challenge, telecom and energy dockets, and unfulfilled watchdog recommendations.',
+    label: 'Rulemaking and oversight', shortLabel: 'Rulemaking',
+    description: 'Track rule reviews, agency filings and audit recommendations.',
   },
   healthcare: {
-    label: 'Healthcare, Pharma & Safety Net',
-    shortLabel: 'Healthcare',
-    description: 'Medicare and Medicaid prescription drug costs by manufacturer, hospital consolidation, industry doctor payments, and barred providers.',
+    label: 'Healthcare spending and payments', shortLabel: 'Healthcare',
+    description: 'Compare Medicare and Medicaid drug spending, industry payments and hospital cost reports.',
   },
   courts: {
-    label: 'Courts, Bankruptcy & Public Data',
-    shortLabel: 'Courts & Policy',
-    description: 'Federal court precedent trends, bankrupt companies holding federal contracts, cross-branch policy topics, and public record quality.',
+    label: 'Courts and bankruptcy', shortLabel: 'Courts',
+    description: 'Explore Supreme Court decisions, justice votes and bankruptcy dockets.',
+  },
+  reference: {
+    label: 'Reference tools', shortLabel: 'Reference',
+    description: 'Trace agency reorganizations, look up policy terms and check how records are matched.',
   },
 };
-
 export const PILLAR_ORDER: InsightPillar[] = [
   'fiscal',
   'money',
@@ -409,4 +405,5 @@ export const PILLAR_ORDER: InsightPillar[] = [
   'rulemaking',
   'healthcare',
   'courts',
+  'reference',
 ];

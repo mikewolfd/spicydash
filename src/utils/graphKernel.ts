@@ -209,7 +209,8 @@ export function resolveUltimateParent(
  */
 export function extractConflictTriangles(
   edges: GraphEdgeRecord[],
-  limit = 60
+  limit = 60,
+  filter = 'all'
 ): ConflictTriangleItem[] {
   const items: ConflictTriangleItem[] = [];
 
@@ -221,6 +222,7 @@ export function extractConflictTriangles(
         ? 'revolving-door'
         : 'ownership-interlock';
 
+    if (filter !== 'all' && filter !== kind) continue;
     items.push({
       id: e.key,
       conflictKind: kind,
@@ -295,79 +297,92 @@ export function buildAgencyLineageStages(
  * Translates a search query across refspec's 30-scheme Vocabulary Atlas
  * using pref_label search + SKOS atlas-relations links.
  */
-export function queryAtlasVocabularyBridge(
-  query: string,
-  schemeFilter: string,
-  concepts: { resource: string; pref_label: string; definition?: string | null; scheme: string }[],
-  relations: { subject: string; predicate: string; object: string }[],
-  limit = 24
-): AtlasConceptHit[] {
-  const q = query.trim().toLowerCase();
-  const conceptByIri = new Map(concepts.map((c) => [c.resource, c]));
-  const relsBySubject = new Map<string, { predicate: string; object: string }[]>();
+type AtlasConcept = {
+  resource: string; pref_label: string; scheme: string;
+  definition?: string | null; notations_json?: string;
+};
+type Relation = { subject: string; predicate: string; object: string };
 
-  for (const r of relations) {
-    if (!relsBySubject.has(r.subject)) relsBySubject.set(r.subject, []);
-    relsBySubject.get(r.subject)!.push({ predicate: r.predicate, object: r.object });
-  }
+function readCodes(raw?: string): string[] {
+  if (!raw) return [];
+  try {
+    const codes = JSON.parse(raw);
+    return Array.isArray(codes) ? codes.map(String) : [];
+  } catch { return []; }
+}
 
-  const formatScheme = (s: string) =>
-    s
-      .replace(/^urn:ref:atlas-resource-scheme:/, '')
-      .replace(/[:-]/g, ' ')
-      .replace(/\b\w/g, (ch) => ch.toUpperCase());
+export const topicKey = (text: string) => text.trim().toLowerCase().replace(/\s+/g, ' ');
 
-  const isIdLike =
-    Boolean(q) &&
-    (/^\d[\d\-:./]{1,20}$/.test(q) ||
-      /^\d{2,3}-pn-\d+$/i.test(q) ||
-      (!/\s/.test(q) && /\d/.test(q) && q.length <= 20 && /^[a-z0-9\-:._/]+$/i.test(q)));
-  const escapedQ = q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const exactTokenRe = q ? new RegExp(`(?:^|[^a-z0-9])${escapedQ}(?:$|[^a-z0-9])`, 'i') : null;
+function schemeLabel(scheme: string) {
+  return scheme.replace(/^urn:ref:atlas-resource-scheme:/, '').replace(/[:-]/g, ' ')
+    .replace(/\b\w/g, letter => letter.toUpperCase())
+    .replace(/\b(Crs|Api|Omb|Cfr|Lda|Usc|Fec|Naics|Gao|A11)\b/g, word => word.toUpperCase());
+}
 
-  const hits: AtlasConceptHit[] = [];
+// The index lives with one release. Same-label records share a page while
+// keeping their source identifiers, definitions and relationship directions.
+export function createAtlas(concepts: AtlasConcept[], relations: Relation[]) {
+  const byId = new Map<string, AtlasConceptHit>();
+  const byLabel = new Map<string, AtlasConceptHit[]>();
   for (const c of concepts) {
-    if (schemeFilter && schemeFilter !== 'all' && c.scheme !== schemeFilter) continue;
-    const label = c.pref_label || '';
-    if (q) {
-      if (isIdLike) {
-        // For identifier-like queries (e.g. "24-30"), require an exact resource suffix or whole-token match in pref_label,
-        // NEVER arbitrary substring hits inside unrelated court URNs or numeric strings.
-        const resourceTail = (c.resource.split(':').pop() || '').toLowerCase();
-        const labelMatch = Boolean(exactTokenRe && exactTokenRe.test(label));
-        if (resourceTail !== q && !labelMatch) {
-          continue;
-        }
-      } else if (
-        !label.toLowerCase().includes(q) &&
-        !c.resource.toLowerCase().includes(q)
-      ) {
-        continue;
+    if (!c.pref_label || !c.resource || byId.has(c.resource)) continue;
+    const label = c.pref_label.trim();
+    const hit: AtlasConceptHit = {
+      resource: c.resource, label, scheme: c.scheme, schemeShortName: schemeLabel(c.scheme),
+      definition: c.definition || undefined, codes: readCodes(c.notations_json), related: [],
+    };
+    byId.set(c.resource, hit);
+    const key = topicKey(label);
+    const group = byLabel.get(key) ?? [];
+    group.push(hit);
+    byLabel.set(key, group);
+  }
+  for (const r of relations) {
+    const from = byId.get(r.subject);
+    const to = byId.get(r.object);
+    if (!from || !to) continue;
+    from.related.push({
+      predicate: formatTopicRelationLabel(r.predicate),
+      targetLabel: to.label, targetScheme: to.schemeShortName, targetResource: to.resource,
+      crossVocabulary: from.scheme !== to.scheme,
+    });
+  }
+  function exact(key: string) {
+    return byLabel.get(topicKey(byId.get(key)?.label ?? key)) ?? [];
+  }
+  function search(input: string, scheme: string, limit: number, group = false) {
+    const q = topicKey(input);
+    const isIdentifier = !/\s/.test(q) && /\d/.test(q);
+    const token = isIdentifier ? new RegExp('(?:^|[^a-z0-9])' + q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?:$|[^a-z0-9])') : null;
+    const ranked: AtlasConceptHit[][] = [[], [], [], []];
+    for (const [label, entries] of byLabel) {
+      const rank = !q || label === q ? 0 : token ? (token.test(label) ? 2 : -1)
+        : label.startsWith(q) ? 2 : label.includes(' ' + q) ? 3 : -1;
+      for (const item of entries) {
+        if (scheme && scheme !== 'all' && item.scheme !== scheme) continue;
+        const code = item.codes.some(c => c.toLowerCase() === q) || item.resource.toLowerCase() === q
+          || (isIdentifier && item.resource.toLowerCase().endsWith(':' + q));
+        if (code || rank >= 0) ranked[code && rank !== 0 ? 1 : rank].push(item);
       }
     }
-
-    const outgoing = relsBySubject.get(c.resource) ?? [];
-    const related = outgoing.slice(0, 6).map((rel) => {
-      const target = conceptByIri.get(rel.object);
-      const predLabel = formatTopicRelationLabel(rel.predicate);
-      return {
-        predicate: predLabel,
-        targetLabel: target?.pref_label ?? rel.object.split(':').pop() ?? rel.object,
-        targetScheme: target ? formatScheme(target.scheme) : 'Other Federal Directory',
-        targetResource: rel.object,
-      };
-    });
-
-    hits.push({
-      resource: c.resource,
-      label,
-      scheme: c.scheme,
-      schemeShortName: formatScheme(c.scheme),
-      definition: c.definition || undefined,
-      related,
-    });
-    if (hits.length >= limit) break;
+    const seen = new Set<string>();
+    const results: AtlasConceptHit[] = [];
+    for (const items of ranked) {
+      for (const hit of items) {
+        const key = topicKey(hit.label);
+        if (group && seen.has(key)) continue;
+        seen.add(key);
+        results.push(hit);
+        if (results.length >= limit) return results;
+      }
+    }
+    return results;
   }
+  return { exact, search };
+}
 
-  return hits;
+export function queryAtlasVocabularyBridge(
+  query: string, schemeFilter: string, concepts: AtlasConcept[], relations: Relation[], limit = 24,
+) {
+  return createAtlas(concepts, relations).search(query, schemeFilter, limit);
 }

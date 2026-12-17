@@ -54,6 +54,8 @@ function escapeRegExp(value: string): string {
 
 export interface CsrGraphIndexOptions {
   hubDegreeThreshold?: number;
+  /** A filing label may describe one relationship. Use directory names for nodes. */
+  identity?: (id: string) => { label: string; kind: string } | undefined;
   /** Optional extra aliases mapping lowercase alias -> canonical node ID or label */
   aliases?: Map<string, string>;
 }
@@ -95,7 +97,6 @@ export function buildCsrGraphIndex(
   const nodeLabels: string[] = [];
   const nodeKinds: string[] = [];
   const nodeLowerLabels: string[] = [];
-  const nodeIsOpaque: Uint8Array[] = [];
 
   const getOrCreateNode = (
     rawId: string,
@@ -118,11 +119,12 @@ export function buildCsrGraphIndex(
       return existing;
     }
     const idx = nodeIds.length;
-    const label = (rawLabel || id).trim();
+    const identity = options.identity?.(id);
+    const label = (identity?.label || rawLabel || id).trim();
     nodeIndexById.set(lowerId, idx);
     nodeIds.push(id);
     nodeLabels.push(label);
-    nodeKinds.push((rawKind || 'organization').trim());
+    nodeKinds.push((identity?.kind || rawKind || 'organization').trim());
     nodeLowerLabels.push(label.toLowerCase());
     return idx;
   };
@@ -158,7 +160,6 @@ export function buildCsrGraphIndex(
     opaqueFlags[u] = isOpaqueIdentifierLabel(nodeLabels[u]) ? 1 : 0;
     offsets[u + 1] = offsets[u] + nodeDegrees[u];
   }
-  void nodeIsOpaque;
 
   // Pass 2: fill CSR adjacency arrays
   const totalSlots = offsets[nodeCount];

@@ -22,14 +22,13 @@ import {
   getArchetypeVisual,
 } from '../utils/dataTypeVisuals';
 import {
-  buildDestinationHref,
   isPlainLeftClick,
   jumpToSectionById,
 } from '../utils/destinationModel';
 import { formatRelationshipLabel } from '../utils/formatters';
 import { fetchArchetypeDossier } from '../utils/multiCatalogClient';
-import { composeOfficialSourceLink } from '../utils/officialUrlComposer';
-import { ActionDestination } from './ActionDestination';
+import { composeOfficialSourceLink, isSourceSearch } from '../utils/officialUrlComposer';
+import { ActionDestination, SourceLink } from './ActionDestination';
 import { ConnectionTracerBlock } from './blocks/ConnectionTracerBlock';
 import { ExecutiveOrderDocumentBlock } from './blocks/ExecutiveOrderDocumentBlock';
 import { LiveErrorPanel } from './blocks/LiveErrorPanel';
@@ -41,7 +40,7 @@ interface LiveArchetypeViewProps {
   onBack: () => void;
   backLabel: string;
   onOpenArchetype: (archetype: EntityArchetypeId, key: string) => void;
-  onOpenCatalogDrawer?: (tableName?: string, trailId?: string) => void;
+  onOpenCatalogDrawer?: (record: LiveArchetypeDossier) => void;
 }
 
 const INITIAL_TABLE_ROWS = 10;
@@ -112,8 +111,8 @@ function DossierEvidenceTable({ tbl }: { tbl: DataTableSection }) {
               </p>
             )}
           </div>
-          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-            <span className="font-mono text-[11px] text-[#6c7d72] tabular-nums">
+          <div className="flex flex-wrap items-center gap-2.5 min-w-0 max-w-full">
+            <span className="font-mono text-xs text-muted tabular-nums">
               {countSummary}
             </span>
             {tbl.rows.length > 6 && (
@@ -122,7 +121,7 @@ function DossierEvidenceTable({ tbl }: { tbl: DataTableSection }) {
                   Filter {tbl.title}
                 </label>
                 <Search
-                  className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#6c7d72]"
+                  className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted"
                   aria-hidden="true"
                 />
                 <input
@@ -134,7 +133,7 @@ function DossierEvidenceTable({ tbl }: { tbl: DataTableSection }) {
                     setVisibleCount(INITIAL_TABLE_ROWS);
                   }}
                   placeholder="Filter loaded rows..."
-                  className="w-44 sm:w-52 rounded-md border border-[#bbcaba] bg-[#fcfcf7] pl-8 pr-2.5 py-1.5 text-xs text-[#1a211d] placeholder:text-[#6c7d72] focus-visible:border-[#245c3a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#245c3a]/30"
+                  className="max-w-full w-44 sm:w-52 rounded-md border border-input-border bg-[#fcfcf7] pl-8 pr-2.5 py-1.5 text-xs text-[#1a211d] placeholder:text-muted focus-visible:border-[#245c3a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#245c3a]/30"
                 />
               </div>
             )}
@@ -145,7 +144,7 @@ function DossierEvidenceTable({ tbl }: { tbl: DataTableSection }) {
       <div className="overflow-x-auto">
         <table className="w-full text-left border-collapse text-xs sm:text-sm">
           <thead>
-            <tr className="border-b border-[#dfe5dc] bg-[#f3f6f1]/70 text-[11px] font-semibold uppercase tracking-wide text-[#4f6055]">
+            <tr className="border-b border-[#dfe5dc] bg-[#f3f6f1]/70 text-xs font-semibold uppercase tracking-wide text-[#4f6055]">
               {tbl.columns.map((col) => (
                 <th
                   key={col.key}
@@ -163,7 +162,7 @@ function DossierEvidenceTable({ tbl }: { tbl: DataTableSection }) {
               <tr>
                 <td
                   colSpan={tbl.columns.length}
-                  className="px-4 py-6 text-center text-xs text-[#6c7d72]"
+                  className="px-4 py-6 text-center text-xs text-muted"
                 >
                   {tbl.fetchFailed
                     ? 'Could not retrieve rows from this source right now.'
@@ -192,10 +191,6 @@ function DossierEvidenceTable({ tbl }: { tbl: DataTableSection }) {
                         val.toLowerCase().includes('conflict');
                       const isEoTitleCell =
                         isEoTable && col.key === 'title' && Boolean(rowEoNum);
-                      const isSubAgencyNameCell =
-                        tbl.id === 'agency-subagencies' &&
-                        col.key === 'name' &&
-                        row.cells.kind === 'Sub-Agency';
                       const isDirectExternalCol =
                         Boolean(col.officialIdType) ||
                         col.key === 'docNum' ||
@@ -234,20 +229,9 @@ function DossierEvidenceTable({ tbl }: { tbl: DataTableSection }) {
                               className="font-medium"
                             />
                           ) : cellHref?.url ? (
-                            <a
-                              href={cellHref.url}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              aria-label={cellHref.label}
-                              title={cellHref.label}
-                              className="inline-flex items-baseline gap-1 font-medium text-[#245c3a] underline decoration-[#245c3a]/40 underline-offset-2 hover:decoration-[#245c3a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#245c3a] rounded-xs"
-                            >
-                              <span>{val}</span>
-                              <ExternalLink
-                                className="h-3 w-3 shrink-0 translate-y-[1px]"
-                                aria-hidden="true"
-                              />
-                            </a>
+                            <SourceLink link={cellHref} text={val} />
+                          ) : tbl.id.startsWith('topic-') || tbl.id === 'agency-subagencies' || tbl.id.endsWith('-names') ? (
+                            <span>{val}</span>
                           ) : isEoTitleCell ? (
                             <CivicLink
                               text={val}
@@ -255,27 +239,8 @@ function DossierEvidenceTable({ tbl }: { tbl: DataTableSection }) {
                               explicitKey={rowEoNum}
                               className="font-medium text-[#1a211d] hover:text-[#245c3a]"
                             />
-                          ) : isSubAgencyNameCell ? (
-                            <CivicLink
-                              text={val}
-                              explicitArchetype="federal-agency"
-                              explicitKey={val}
-                              className="font-medium text-[#1a211d] hover:text-[#245c3a]"
-                            />
                           ) : directOfficial ? (
-                            <a
-                              href={directOfficial.url}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              aria-label={directOfficial.label}
-                              className="inline-flex items-center gap-1 text-[#245c3a] underline decoration-[#245c3a]/40 underline-offset-2 hover:decoration-[#245c3a] whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#245c3a] rounded-xs"
-                            >
-                              <span>{val}</span>
-                              <ExternalLink
-                                className="h-3 w-3 shrink-0"
-                                aria-hidden="true"
-                              />
-                            </a>
+                            <SourceLink link={directOfficial} text={val} />
                           ) : (
                             <CivicLink
                               text={val}
@@ -284,7 +249,12 @@ function DossierEvidenceTable({ tbl }: { tbl: DataTableSection }) {
                               accent={col.mono}
                             />
                           )}
-                          {cellSubtext && (
+                          {cellSubtext && tbl.id === 'topic-classifications' ? (
+                            <details className="mt-1 max-w-64 text-sm text-secondary">
+                              <summary className="cursor-pointer">Source ID</summary>
+                              <code className="break-all">{cellSubtext}</code>
+                            </details>
+                          ) : cellSubtext && (
                             <div className="mt-1 font-sans text-xs font-normal leading-relaxed text-[#4f6055] whitespace-normal">
                               {cellSubtext}
                             </div>
@@ -302,7 +272,7 @@ function DossierEvidenceTable({ tbl }: { tbl: DataTableSection }) {
 
       {(hasMoreRows || isExpanded) && (
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#edf1eb] bg-[#fcfcf7] px-5 py-3 text-xs">
-          <span className="font-mono text-[#6c7d72] tabular-nums">
+          <span className="font-mono text-muted tabular-nums">
             Showing {displayedRows.length} of {filteredRows.length}{' '}
             {filterText.trim() ? 'filtered' : 'loaded'} rows
           </span>
@@ -315,7 +285,7 @@ function DossierEvidenceTable({ tbl }: { tbl: DataTableSection }) {
                     Math.min(filteredRows.length, prev + TABLE_PAGE_STEP)
                   )
                 }
-                className="rounded-md border border-[#bbcaba] bg-white px-3 py-1.5 font-semibold text-[#245c3a] hover:border-[#245c3a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#245c3a] cursor-pointer"
+                className="rounded-md border border-input-border bg-white px-3 py-1.5 font-semibold text-[#245c3a] hover:border-[#245c3a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#245c3a] cursor-pointer"
               >
                 Show{' '}
                 {Math.min(
@@ -357,18 +327,22 @@ export function LiveArchetypeView({
   const [activeRoleFilter, setActiveRoleFilter] = useState<string>('all');
   const [relSearchText, setRelSearchText] = useState('');
 
-  const spec = ALL_22_ARCHETYPES.find((a) => a.id === archetype);
+  const spec = ALL_22_ARCHETYPES.find((a) => a.id === (dossier?.archetype ?? archetype));
 
   useEffect(() => {
     let active = true;
     setLoading(true);
+    setDossier(null);
     setError(null);
     setVisibleRelCount(15);
     setActiveRoleFilter('all');
     setRelSearchText('');
     fetchArchetypeDossier(archetype, entityKey)
       .then((res) => {
-        if (active) setDossier(res);
+        if (active) {
+          setDossier(res);
+          document.title = res.title + ' · CivicLedger';
+        }
       })
       .catch((err) => {
         if (active) {
@@ -399,9 +373,9 @@ export function LiveArchetypeView({
       if (edge.conflict) conflictRows += 1;
       if (edge.relationshipType === 'committee_member') {
         if (edge.isCurrent) {
-          bump('committee_member:current', 'Current member');
+          bump('committee_member:current', 'Current membership');
         } else {
-          bump('committee_member:former', 'Former member');
+          bump('committee_member:former', 'Former membership');
         }
       } else {
         bump(edge.relationshipType, formatRelationshipLabel(edge.relationshipType));
@@ -460,7 +434,7 @@ export function LiveArchetypeView({
   }, [dossier]);
 
   const engineMeta = spec ? ENGINE_GROUP_META[spec.engineGroup] : null;
-  const typeVisual = getArchetypeVisual(archetype);
+  const typeVisual = getArchetypeVisual(dossier?.archetype ?? archetype);
   const TypeIcon = typeVisual.Icon;
 
   const statsGridClass =
@@ -521,7 +495,7 @@ export function LiveArchetypeView({
             style={{ borderTopColor: typeVisual.accentHex }}
             className="rounded-xl border border-[#dfe5dc] border-t-[3px] bg-white p-6 sm:p-7"
           >
-            <div className="flex flex-wrap items-center gap-2 text-xs text-[#6c7d72]">
+            <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
               <span
                 style={{
                   backgroundColor: typeVisual.bgHex,
@@ -574,7 +548,9 @@ export function LiveArchetypeView({
               </div>
 
               <div className="flex flex-wrap items-center gap-2 shrink-0">
-                {dossier.externalLinks?.map((ext, idx) => (
+                {dossier.externalLinks?.map((ext, idx) => isSourceSearch(ext.url) ? (
+                  <SourceLink key={ext.url} link={ext} text={ext.label} />
+                ) : (
                   <a
                     key={`${ext.label}-${ext.url}`}
                     href={ext.url}
@@ -583,7 +559,7 @@ export function LiveArchetypeView({
                     className={`inline-flex items-center gap-1.5 rounded-md px-3.5 py-2 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#245c3a] focus-visible:ring-offset-1 ${
                       idx === 0
                         ? 'bg-[#245c3a] text-white hover:bg-[#1b472c]'
-                        : 'border border-[#bbcaba] bg-[#fcfcf7] text-[#1a211d] hover:border-[#245c3a] hover:text-[#245c3a]'
+                        : 'border border-input-border bg-[#fcfcf7] text-[#1a211d] hover:border-[#245c3a] hover:text-[#245c3a]'
                     }`}
                   >
                     <span>{ext.label}</span>
@@ -598,17 +574,17 @@ export function LiveArchetypeView({
                         .getElementById('dossier-connection-tracer')
                         ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
                     }}
-                    className="inline-flex items-center gap-1.5 rounded-md border border-[#bbcaba] bg-[#fcfcf7] px-3.5 py-2 text-xs font-semibold text-[#1a211d] hover:border-[#245c3a] hover:text-[#245c3a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#245c3a] cursor-pointer"
+                    className="inline-flex items-center gap-1.5 rounded-md border border-input-border bg-[#fcfcf7] px-3.5 py-2 text-xs font-semibold text-[#1a211d] hover:border-[#245c3a] hover:text-[#245c3a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#245c3a] cursor-pointer"
                   >
                     <GitBranch className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>Check a connection</span>
                   </button>
                 )}
-                {onOpenCatalogDrawer && (
+                {onOpenCatalogDrawer && dossier.ddkTables.length > 0 && (
                   <button
                     type="button"
                     onClick={() =>
-                      onOpenCatalogDrawer(dossier.ddkTables[0]?.tableName)
+                      onOpenCatalogDrawer(dossier)
                     }
                     className="inline-flex items-center gap-1.5 rounded-md border border-[#dfe5dc] bg-white px-3 py-2 text-xs font-semibold text-[#4f6055] hover:border-[#245c3a] hover:text-[#245c3a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#245c3a] cursor-pointer"
                   >
@@ -679,10 +655,15 @@ export function LiveArchetypeView({
                 </div>
               )}
 
+            {dossier.archetype === 'atlas-concept' ? (
+              <div className="mt-4"><ActionDestination
+                text={dossier.title} destination={{ kind: 'search', query: dossier.title, label: 'Search all records for “' + dossier.title + '”' }}
+              /></div>
+            ) : (
             <div className="mt-5 grid grid-cols-1 lg:grid-cols-12 gap-6 border-t border-[#edf1eb] pt-5">
               <div className="lg:col-span-8 space-y-2">
                 {archetype === 'executive-order' && dossier.documentContent && (
-                  <div className="text-[11px] font-semibold uppercase tracking-wide text-[#6c7d72]">
+                  <div className="text-xs font-semibold uppercase tracking-wide text-muted">
                     Source excerpt (Federal Register)
                   </div>
                 )}
@@ -699,7 +680,7 @@ export function LiveArchetypeView({
                 )}
               </div>
               <div className="lg:col-span-4 border-t lg:border-t-0 lg:border-l border-[#edf1eb] pt-4 lg:pt-0 lg:pl-5">
-                <div className="text-[11px] font-semibold uppercase tracking-wide text-[#6c7d72]">
+                <div className="text-xs font-semibold uppercase tracking-wide text-muted">
                   {dossier.identifiersHeading ?? 'Official IDs'}
                 </div>
                 <dl className="mt-2 space-y-1.5 text-xs">
@@ -716,29 +697,16 @@ export function LiveArchetypeView({
                     return (
                       <div
                         key={`${ident.label}-${ident.value}`}
-                        className="flex items-baseline justify-between gap-2"
+                        className="flex flex-col min-[460px]:flex-row min-[460px]:items-baseline justify-between gap-1 min-w-0"
                       >
-                        <dt className="text-[#4f6055] shrink-0">
+                        <dt className="text-[#4f6055]">
                           {ident.label}
                         </dt>
-                        <dd className="flex items-center justify-end gap-1.5 font-mono text-[#1a211d] truncate text-right">
+                        <dd className="flex min-w-0 items-center min-[460px]:justify-end gap-1.5 font-mono text-ink min-[460px]:text-right">
                           {official ? (
-                            <a
-                              href={official.url}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              aria-label={official.label}
-                              title={official.label}
-                              className="inline-flex items-center gap-1.5 text-[#245c3a] underline decoration-[#245c3a]/40 underline-offset-2 hover:decoration-[#245c3a] truncate whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#245c3a] rounded-xs"
-                            >
-                              <span className="truncate">{ident.value}</span>
-                              <ExternalLink
-                                className="h-3 w-3 shrink-0"
-                                aria-hidden="true"
-                              />
-                            </a>
+                            <SourceLink link={official} text={ident.value} />
                           ) : ident.system === 'plain' ? (
-                            <span className="truncate">{ident.value}</span>
+                            <span className="min-w-0 [overflow-wrap:anywhere]">{ident.value}</span>
                           ) : (
                             <CivicLink
                               text={ident.value}
@@ -753,6 +721,7 @@ export function LiveArchetypeView({
                 </dl>
               </div>
             </div>
+            )}
           </section>
 
           {/* KPI Strip — keyboard-accessible jump links when tied to an evidence section */}
@@ -777,7 +746,7 @@ export function LiveArchetypeView({
                         {st.value}
                       </span>
                       {st.unit && (
-                        <span className="text-[11px] font-medium text-[#6c7d72] truncate">
+                        <span className="text-xs font-medium text-muted truncate">
                           {st.unit}
                         </span>
                       )}
@@ -786,12 +755,12 @@ export function LiveArchetypeView({
                       {st.plainNote}
                     </p>
                     {st.scopeNote && (
-                      <p className="mt-1.5 text-[11px] leading-snug text-[#6c7d72]">
+                      <p className="mt-1.5 text-xs leading-snug text-muted">
                         {st.scopeNote}
                       </p>
                     )}
                     {st.targetSectionId && (
-                      <span className="mt-2 inline-block text-[11px] font-semibold text-[#245c3a] group-hover:underline">
+                      <span className="mt-2 inline-block text-xs font-semibold text-[#245c3a] group-hover:underline">
                         Jump to records
                       </span>
                     )}
@@ -847,7 +816,7 @@ export function LiveArchetypeView({
           )}
 
           {/* For Federal Agency profiles, surface evidence tables right below the linked metrics */}
-          {archetype === 'federal-agency' &&
+          {dossier.archetype === 'federal-agency' &&
             dossier.tables.map((tbl) => (
               <DossierEvidenceTable key={`primary-${tbl.id}`} tbl={tbl} />
             ))}
@@ -893,7 +862,7 @@ export function LiveArchetypeView({
                         className={`font-semibold ${
                           stage.status === 'current'
                             ? 'text-[#245c3a]'
-                            : 'text-[#6c7d72]'
+                            : 'text-muted'
                         }`}
                       >
                         {stage.status === 'current'
@@ -919,7 +888,7 @@ export function LiveArchetypeView({
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="min-w-0 flex-1">
                     <h2 className="font-editorial font-normal text-2xl text-[#1a211d]">
-                      {archetype === 'congressional-committee'
+                      {dossier.archetype === 'congressional-committee'
                         ? 'Members and relationships'
                         : 'Public-record relationships'}
                     </h2>
@@ -928,8 +897,8 @@ export function LiveArchetypeView({
                       canonical ID in SpicyEntities.
                     </p>
                   </div>
-                  <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-                    <span className="font-mono text-[11px] text-[#6c7d72] tabular-nums">
+                  <div className="flex flex-wrap items-center gap-2.5 min-w-0 max-w-full">
+                    <span className="font-mono text-xs text-muted tabular-nums">
                       Showing{' '}
                       {Math.min(visibleRelCount, filteredRelationships.length)} of{' '}
                       {filteredRelationships.length.toLocaleString('en-US')}{' '}
@@ -948,7 +917,7 @@ export function LiveArchetypeView({
                           Filter relationships
                         </label>
                         <Search
-                          className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#6c7d72]"
+                          className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted"
                           aria-hidden="true"
                         />
                         <input
@@ -960,7 +929,7 @@ export function LiveArchetypeView({
                             setVisibleRelCount(15);
                           }}
                           placeholder="Filter by name or role..."
-                          className="w-44 sm:w-52 rounded-md border border-[#bbcaba] bg-[#fcfcf7] pl-8 pr-2.5 py-1.5 text-xs text-[#1a211d] placeholder:text-[#6c7d72] focus-visible:border-[#245c3a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#245c3a]/30"
+                          className="max-w-full w-44 sm:w-52 rounded-md border border-input-border bg-[#fcfcf7] pl-8 pr-2.5 py-1.5 text-xs text-[#1a211d] placeholder:text-muted focus-visible:border-[#245c3a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#245c3a]/30"
                         />
                       </div>
                     )}
@@ -992,8 +961,8 @@ export function LiveArchetypeView({
                         >
                           <span>{opt.label}</span>{' '}
                           <span
-                            className={`font-mono text-[11px] tabular-nums ${
-                              isSelected ? 'text-white/85' : 'text-[#6c7d72]'
+                            className={`font-mono text-xs tabular-nums ${
+                              isSelected ? 'text-white/85' : 'text-muted'
                             }`}
                           >
                             ({opt.count.toLocaleString('en-US')})
@@ -1008,7 +977,7 @@ export function LiveArchetypeView({
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse text-xs sm:text-sm">
                   <thead>
-                    <tr className="border-b border-[#dfe5dc] bg-[#f3f6f1]/70 text-[11px] font-semibold uppercase tracking-wide text-[#4f6055]">
+                    <tr className="border-b border-[#dfe5dc] bg-[#f3f6f1]/70 text-xs font-semibold uppercase tracking-wide text-[#4f6055]">
                       <th className="px-4 py-3">Connected person or organization</th>
                       <th className="px-4 py-3">Role</th>
                       <th className="px-4 py-3">Dates / status</th>
@@ -1020,7 +989,7 @@ export function LiveArchetypeView({
                       <tr>
                         <td
                           colSpan={4}
-                          className="px-4 py-6 text-center text-xs text-[#6c7d72]"
+                          className="px-4 py-6 text-center text-xs text-muted"
                         >
                           No loaded relationships match this filter.
                         </td>
@@ -1030,8 +999,7 @@ export function LiveArchetypeView({
                         .slice(0, visibleRelCount)
                         .map((edge, idx) => {
                           const objectIsSelf =
-                            edge.objectLabel.toLowerCase() ===
-                              dossier.title.toLowerCase() ||
+                            edge.objectId === dossier.key ||
                             (dossier.graphNodeId &&
                               edge.objectId === dossier.graphNodeId);
                           const counterpartId = objectIsSelf
@@ -1044,7 +1012,6 @@ export function LiveArchetypeView({
                             objectIsSelf ? edge.subjectKind : edge.objectKind
                           ).toLowerCase();
                           const isNomination = counterpartKind === 'nomination';
-                          const isOrg = counterpartKind.includes('org');
                           const nomLink = isNomination
                             ? composeOfficialSourceLink(
                                 counterpartId,
@@ -1058,8 +1025,8 @@ export function LiveArchetypeView({
                           const roleLabel =
                             edge.relationshipType === 'committee_member'
                               ? edge.isCurrent
-                                ? 'Current committee member'
-                                : 'Former committee member'
+                                ? 'Current committee membership'
+                                : 'Former committee membership'
                               : formatRelationshipLabel(edge.relationshipType);
 
                           return (
@@ -1087,12 +1054,7 @@ export function LiveArchetypeView({
                                 ) : (
                                   <CivicLink
                                     text={counterpartLabel}
-                                    explicitArchetype={
-                                      isOrg
-                                        ? 'corporate-family'
-                                        : 'lobbyist-witness'
-                                    }
-                                    explicitKey={counterpartId}
+                                    destination={dossier.destinations?.[counterpartId] ?? { kind: 'none' }}
                                     className="font-semibold text-[#1a211d] hover:text-[#245c3a]"
                                   />
                                 )}
@@ -1102,7 +1064,7 @@ export function LiveArchetypeView({
                                   {roleLabel}
                                 </span>
                                 {edge.conflict && (
-                                  <span className="ml-2 inline-block text-[11px] font-semibold text-[#8c3b23]">
+                                  <span className="ml-2 inline-block text-xs font-semibold text-[#8c3b23]">
                                     · Data conflict flag
                                   </span>
                                 )}
@@ -1124,7 +1086,7 @@ export function LiveArchetypeView({
               {(filteredRelationships.length > visibleRelCount ||
                 visibleRelCount > 15) && (
                 <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#edf1eb] bg-[#fcfcf7] px-5 py-3 text-xs">
-                  <span className="font-mono text-[#6c7d72] tabular-nums">
+                  <span className="font-mono text-muted tabular-nums">
                     Showing{' '}
                     {Math.min(visibleRelCount, filteredRelationships.length)} of{' '}
                     {filteredRelationships.length.toLocaleString('en-US')} rows
@@ -1138,7 +1100,7 @@ export function LiveArchetypeView({
                             Math.min(filteredRelationships.length, prev + 25)
                           )
                         }
-                        className="rounded-md border border-[#bbcaba] bg-white px-3 py-1.5 font-semibold text-[#245c3a] hover:border-[#245c3a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#245c3a] cursor-pointer"
+                        className="rounded-md border border-input-border bg-white px-3 py-1.5 font-semibold text-[#245c3a] hover:border-[#245c3a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#245c3a] cursor-pointer"
                       >
                         Show{' '}
                         {Math.min(
@@ -1176,17 +1138,13 @@ export function LiveArchetypeView({
                     organizations (filtering out broad super-hubs).
                   </p>
                 </div>
-                <span className="font-mono text-xs text-[#6c7d72] tabular-nums">
+                <span className="font-mono text-xs text-muted tabular-nums">
                   Top {dossier.notableTwoHopPaths.length} indirect links
                 </span>
               </div>
 
               <div className="mt-4 divide-y divide-[#edf1eb]">
                 {dossier.notableTwoHopPaths.map((path) => {
-                  const viaIsOrg = path.via.kind.toLowerCase().includes('org');
-                  const targetIsOrg = path.target.kind
-                    .toLowerCase()
-                    .includes('org');
                   return (
                     <div
                       key={path.id}
@@ -1194,24 +1152,21 @@ export function LiveArchetypeView({
                     >
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                          <span className="rounded bg-[#e9f1ea] px-1.5 py-0.5 text-[11px] font-medium text-[#245c3a]">
+                          <span className="rounded bg-[#e9f1ea] px-1.5 py-0.5 text-xs font-medium text-[#245c3a]">
                             {formatRelationshipLabel(
                               path.firstEdge.relationshipType
                             )}
                           </span>
-                          <span className="text-[#6c7d72]">via</span>
+                          <span className="text-muted">via</span>
                           <CivicLink
                             text={path.via.label}
-                            explicitArchetype={
-                              viaIsOrg ? 'corporate-family' : 'lobbyist-witness'
-                            }
-                            explicitKey={path.via.id}
+                            destination={dossier.destinations?.[path.via.id] ?? { kind: 'none' }}
                             className="font-semibold text-[#1a211d]"
                           />
-                          <span className="text-[#6c7d72]" aria-hidden="true">
+                          <span className="text-muted" aria-hidden="true">
                             →
                           </span>
-                          <span className="rounded bg-[#eaf2f8] px-1.5 py-0.5 text-[11px] font-medium text-[#235070]">
+                          <span className="rounded bg-[#eaf2f8] px-1.5 py-0.5 text-xs font-medium text-[#235070]">
                             {formatRelationshipLabel(
                               path.secondEdge.relationshipType
                             )}
@@ -1225,15 +1180,10 @@ export function LiveArchetypeView({
                         <div className="mt-1 text-sm font-semibold text-[#1a211d]">
                           <CivicLink
                             text={path.target.label}
-                            explicitArchetype={
-                              targetIsOrg
-                                ? 'corporate-family'
-                                : 'lobbyist-witness'
-                            }
-                            explicitKey={path.target.id}
+                            destination={dossier.destinations?.[path.target.id] ?? { kind: 'none' }}
                             className="font-semibold"
                           />
-                          <span className="ml-2 font-mono text-[11px] font-normal text-[#6c7d72] tabular-nums">
+                          <span className="ml-2 font-mono text-xs font-normal text-muted tabular-nums">
                             ({path.target.degree}{' '}
                             {path.target.degree === 1 ? 'link' : 'links'})
                           </span>
@@ -1246,28 +1196,6 @@ export function LiveArchetypeView({
                           </p>
                         )}
                       </div>
-                      <a
-                        href={buildDestinationHref({
-                          kind: 'archetype',
-                          archetype: targetIsOrg
-                            ? 'corporate-family'
-                            : 'lobbyist-witness',
-                          key: path.target.id,
-                        })}
-                        onClick={(e) => {
-                          if (!isPlainLeftClick(e)) return;
-                          e.preventDefault();
-                          onOpenArchetype(
-                            targetIsOrg
-                              ? 'corporate-family'
-                              : 'lobbyist-witness',
-                            path.target.id
-                          );
-                        }}
-                        className="shrink-0 self-start sm:self-center rounded-md border border-[#dfe5dc] bg-white px-2.5 py-1 text-xs font-semibold text-[#245c3a] underline decoration-[#245c3a]/35 underline-offset-2 hover:border-[#245c3a] hover:decoration-[#245c3a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#245c3a]"
-                      >
-                        Inspect
-                      </a>
                     </div>
                   );
                 })}
@@ -1289,7 +1217,7 @@ export function LiveArchetypeView({
           )}
 
           {/* Structured Data Tables (rendered below graph blocks for non-agency archetypes, skipping duplicate archetype-edges) */}
-          {archetype !== 'federal-agency' &&
+          {dossier.archetype !== 'federal-agency' &&
             secondaryTables.map((tbl) => (
               <DossierEvidenceTable key={tbl.id} tbl={tbl} />
             ))}
@@ -1325,7 +1253,7 @@ export function LiveArchetypeView({
                 <button
                   type="button"
                   onClick={onBack}
-                  className="inline-flex items-center gap-1.5 rounded-md border border-[#bbcaba] bg-white px-3.5 py-2 text-xs font-semibold text-[#1a211d] hover:border-[#245c3a] hover:text-[#245c3a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#245c3a] cursor-pointer"
+                  className="inline-flex items-center gap-1.5 rounded-md border border-input-border bg-white px-3.5 py-2 text-xs font-semibold text-[#1a211d] hover:border-[#245c3a] hover:text-[#245c3a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#245c3a] cursor-pointer"
                 >
                   <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>{backLabel}</span>
@@ -1334,7 +1262,7 @@ export function LiveArchetypeView({
                   <button
                     type="button"
                     onClick={() =>
-                      onOpenCatalogDrawer(dossier.ddkTables[0]?.tableName)
+                      onOpenCatalogDrawer(dossier)
                     }
                     className="inline-flex items-center gap-1.5 rounded-md bg-[#245c3a] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#1b472c] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#245c3a] cursor-pointer"
                   >

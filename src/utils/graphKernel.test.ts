@@ -389,7 +389,7 @@ test('Plain-English formatters translate raw schema predicates, relationships, e
   assert.equal(formatIdentifierName('fec_committee_id'), 'FEC Committee ID');
 });
 
-test('Registry invariants: all 22 archetypes and all 30 insights across 7 pillars exist with zero em dashes and no schema leakage', () => {
+test('Registry invariants: all 22 archetypes and all 30 insights across registered categories exist with zero em dashes and no schema leakage', () => {
   assert.equal(ALL_22_ARCHETYPES.length, 22);
   const archIds = new Set(ALL_22_ARCHETYPES.map((a) => a.id));
   assert.equal(archIds.size, 22);
@@ -420,7 +420,7 @@ test('Registry invariants: all 22 archetypes and all 30 insights across 7 pillar
   assert.equal(all30.length, 30);
   assert.equal(new Set(all30.map((i) => i.id)).size, 30);
 
-  // Every one of the 7 pillars has at least 2 dashboards
+  // Every category has at least 2 dashboards
   for (const pillar of PILLAR_ORDER) {
     const count = all30.filter((i) => i.pillar === pillar).length;
     assert.ok(count >= 2, `Pillar ${pillar} expected >= 2 insights, got ${count}`);

@@ -38,7 +38,7 @@ export function ScorecardListBlock({
                       className="font-semibold"
                     />
                   </div>
-                  <div className="text-xs text-[#6c7d72]">
+                  <div className="text-xs text-muted">
                     <CivicLink
                       text={sc.topic}
                       colKey="topic"
@@ -49,7 +49,7 @@ export function ScorecardListBlock({
                 </div>
                 <div className="shrink-0 font-mono text-sm font-semibold text-[#1a211d] tabular-nums">
                   {sc.score}
-                  <span className="text-xs font-normal text-[#6c7d72]">
+                  <span className="text-xs font-normal text-muted">
                     /{sc.maxScore}
                   </span>
                 </div>

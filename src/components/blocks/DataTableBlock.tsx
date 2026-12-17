@@ -3,7 +3,7 @@ import { ArrowRight, ArrowUpDown, ExternalLink } from 'lucide-react';
 import { DataTableSection, InlineCellVisual } from '../../types/civic';
 import { computeDivergingBarMetrics } from '../../utils/chartMath';
 import { composeOfficialSourceLink } from '../../utils/officialUrlComposer';
-import { ActionDestination } from '../ActionDestination';
+import { ActionDestination, SourceLink } from '../ActionDestination';
 import { CivicLink } from '../CivicLink';
 import { TableVisualizer } from './TableVisualizers';
 
@@ -27,7 +27,7 @@ function renderInlineCellVisual(vis: InlineCellVisual, alignRight: boolean) {
               ? 'text-[#2f6f8f]'
               : 'text-[#56685d]';
     return (
-      <div className={`mt-0.5 text-[11px] font-medium ${toneClass}`}>
+      <div className={`mt-0.5 text-xs font-medium ${toneClass}`}>
         {vis.stanceLabel}
       </div>
     );
@@ -57,7 +57,7 @@ function renderInlineCellVisual(vis: InlineCellVisual, alignRight: boolean) {
           />
         </div>
         {vis.sublabel && (
-          <div className={`mt-0.5 font-mono text-[10px] tabular-nums ${textColor}`}>
+          <div className={`mt-0.5 font-mono text-xs tabular-nums ${textColor}`}>
             {vis.sublabel}
           </div>
         )}
@@ -124,7 +124,7 @@ function renderInlineCellVisual(vis: InlineCellVisual, alignRight: boolean) {
           )}
         </div>
         {vis.sublabel && (
-          <div className={`mt-0.5 font-mono text-[10px] tabular-nums ${textColor}`}>
+          <div className={`mt-0.5 font-mono text-xs tabular-nums ${textColor}`}>
             {vis.sublabel}
           </div>
         )}
@@ -195,7 +195,7 @@ export function DataTableBlock({
       className="scroll-mt-24 rounded-xl border border-[#dfe5dc] bg-white p-5 sm:p-6"
     >
       <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
-        <div className="min-w-[260px] flex-1">
+        <div className="min-w-0 basis-64 grow">
           <h2 className="font-editorial font-normal text-2xl text-[#1a211d]">
             {section.title}
           </h2>
@@ -250,7 +250,7 @@ export function DataTableBlock({
               onChange={(e) => setFilterText(e.target.value)}
               placeholder="Filter rows..."
               aria-label={`Filter ${section.title}`}
-              className="w-36 sm:w-40 rounded-md border border-[#bbcaba] bg-[#fcfcf7] px-2.5 py-1 text-xs text-[#1a211d] placeholder:text-[#6c7d72] focus:border-[#245c3a] focus:outline-none"
+              className="w-36 sm:w-40 rounded-md border border-input-border bg-[#fcfcf7] px-2.5 py-1 text-xs text-[#1a211d] placeholder:text-muted focus:border-[#245c3a] focus:outline-none"
             />
           )}
 
@@ -289,9 +289,11 @@ export function DataTableBlock({
             }`}
           >
             <thead>
-              <tr className="border-b border-[#dfe5dc] text-[11px] font-semibold text-[#6c7d72]">
+              <tr className="border-b border-[#dfe5dc] text-xs font-semibold text-muted">
                 {section.columns.map((col) => (
                   <th
+                    scope="col"
+                    aria-sort={sortCol === col.key ? (sortDir === 'asc' ? 'ascending' : 'descending') : undefined}
                     key={col.key}
                     className={`py-2.5 ${cellPad} first:pl-0 last:pr-0 align-bottom leading-snug ${
                       col.align === 'right' ? 'text-right' : 'text-left'
@@ -306,7 +308,8 @@ export function DataTableBlock({
                         }`}
                       >
                         <span>{col.label}</span>
-                        <ArrowUpDown className="h-3 w-3 shrink-0 opacity-60" aria-hidden="true" />
+                        {sortCol === col.key ? <span aria-hidden="true">{sortDir === 'asc' ? '↑' : '↓'}</span> :
+                          <ArrowUpDown className="h-3 w-3 shrink-0" aria-hidden="true" />}
                       </button>
                     ) : (
                       col.label
@@ -349,7 +352,7 @@ export function DataTableBlock({
                           col.align === 'right' ? 'text-right' : 'text-left'
                         } ${
                           col.mono
-                            ? `font-mono text-[11px] sm:text-xs tabular-nums ${
+                            ? `font-mono text-xs sm:text-xs tabular-nums ${
                                 keepNoWrap ? 'whitespace-nowrap' : ''
                               }`
                             : ''
@@ -369,35 +372,9 @@ export function DataTableBlock({
                               accent={col.mono}
                             />
                           ) : cellHref?.url ? (
-                            <a
-                              href={cellHref.url}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              aria-label={cellHref.label}
-                              title={cellHref.label}
-                              className="inline-flex items-center gap-1.5 text-[#245c3a] underline decoration-[#245c3a]/55 underline-offset-2 hover:decoration-[#245c3a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#245c3a] rounded-xs"
-                            >
-                              <span>{val}</span>
-                              <ExternalLink
-                                className="h-3 w-3 shrink-0"
-                                aria-hidden="true"
-                              />
-                            </a>
+                            <SourceLink link={cellHref} text={val} />
                           ) : official ? (
-                            <a
-                              href={official.url}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              aria-label={official.label}
-                              title={official.label}
-                              className="inline-flex items-center gap-1.5 text-[#245c3a] underline decoration-[#245c3a]/55 underline-offset-2 hover:decoration-[#245c3a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#245c3a] rounded-xs"
-                            >
-                              <span>{val}</span>
-                              <ExternalLink
-                                className="h-3 w-3 shrink-0"
-                                aria-hidden="true"
-                              />
-                            </a>
+                            <SourceLink link={official} text={val} />
                           ) : (
                             <CivicLink
                               text={val}
@@ -411,7 +388,7 @@ export function DataTableBlock({
                           )}
                         </div>
                         {cellSubtext && (
-                          <div className="mt-0.5 font-sans text-[11px] font-normal leading-snug text-[#596a5f] whitespace-normal">
+                          <div className="mt-0.5 font-sans text-xs font-normal leading-snug text-[#596a5f] whitespace-normal">
                             {cellSubtext}
                           </div>
                         )}

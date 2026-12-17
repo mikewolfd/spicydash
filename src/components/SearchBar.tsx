@@ -81,7 +81,6 @@ export function SearchBar({
   autoFocus = false,
 }: SearchBarProps) {
   const [open, setOpen] = useState(false);
-  const [activeIndex, setActiveIndex] = useState(-1);
   const [liveMatches, setLiveMatches] = useState<LiveSearchMatch[]>([]);
   const [isCompactViewport, setIsCompactViewport] = useState(() =>
     typeof window !== 'undefined' ? window.innerWidth < 640 : false
@@ -103,14 +102,13 @@ export function SearchBar({
     placeholder ??
     (isCompactViewport
       ? 'Name or ID'
-      : 'Agency, company, law, committee, or federal ID');
+      : 'Name, topic, law, agency or federal ID');
 
   const trimmed = value.trim();
   const lower = trimmed.toLowerCase();
   const intent = detectQueryIntent(value);
 
   useEffect(() => {
-    setActiveIndex(-1);
     setLiveMatches([]);
     if (trimmed.length < 2) {
       return;
@@ -187,8 +185,8 @@ export function SearchBar({
           id: `topic-${topic.id}`,
           title: topic.name,
           subtitle: topic.subtitle,
-          categoryLabel: 'Policy Topic',
-          matchHint: 'Cross-branch lens',
+          categoryLabel: 'Dashboard collection',
+          matchHint: 'Collection',
           topic,
         });
       }
@@ -214,10 +212,6 @@ export function SearchBar({
 
   function selectSuggestion(item: LiveDropdownItem) {
     setOpen(false);
-    if (item.kind === 'archetype' && item.externalUrl) {
-      onSubmit(value);
-      return;
-    }
     if (item.kind === 'archetype' && onSelectArchetype) {
       onSelectArchetype(item.archetype, item.entityKey);
     } else if (item.kind === 'insight' && onSelectInsight) {
@@ -229,42 +223,29 @@ export function SearchBar({
     }
   }
 
-  function handleKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
-    if (e.key === 'Escape') {
+  function handleKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
+    if (!showDropdown) return;
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      inputRef.current?.focus();
       setOpen(false);
-      setActiveIndex(-1);
-      return;
-    }
-
-    if (showDropdown && e.key === 'ArrowDown') {
-      e.preventDefault();
-      setActiveIndex((prev) => (prev + 1) % suggestions.length);
-      return;
-    }
-
-    if (showDropdown && e.key === 'ArrowUp') {
-      e.preventDefault();
-      setActiveIndex((prev) =>
-        prev <= 0 ? suggestions.length - 1 : prev - 1
-      );
-      return;
-    }
-
-    if (e.key === 'Enter') {
-      e.preventDefault();
-      if (showDropdown && activeIndex >= 0 && suggestions[activeIndex]) {
-        selectSuggestion(suggestions[activeIndex]);
-      } else {
-        setOpen(false);
-        onSubmit(value);
-      }
+    } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      const options = Array.from(document.getElementById(listboxId)?.querySelectorAll<HTMLElement>('a,button') ?? []);
+      const current = options.indexOf(document.activeElement as HTMLElement);
+      const next = current + (event.key === 'ArrowDown' ? 1 : -1);
+      if (current < 0 && next < -1) options.at(-1)?.focus();
+      else (options[next] ?? inputRef.current)?.focus();
     }
   }
 
   const isHero = variant === 'hero';
 
   return (
-    <div ref={containerRef} className="relative w-full">
+    <div ref={containerRef} className="relative w-full" onKeyDown={handleKeyDown}
+      onBlur={event => {
+        if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setOpen(false);
+      }}>
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -272,10 +253,10 @@ export function SearchBar({
           onSubmit(value);
         }}
         role="search"
-        className={`flex w-full items-center bg-white border transition-all focus-within:border-[#245c3a] focus-within:ring-2 focus-within:ring-[#245c3a]/20 ${
+        className={`flex w-full items-center bg-white border transition-all focus-within:border-[#245c3a] focus-within:ring-2 focus-within:ring-forest ${
           isHero
-            ? 'min-h-[54px] rounded-lg border-[#a9b9a6] pl-4 pr-2 py-1.5 shadow-[0_1px_2px_rgba(26,33,29,0.05)]'
-            : 'rounded-md border-[#bbcaba] px-3 py-1'
+            ? 'min-h-[54px] rounded-lg border-input-border pl-4 pr-2 py-1.5 shadow-[0_1px_2px_rgba(26,33,29,0.05)]'
+            : 'rounded-md border-input-border px-3 py-1'
         }`}
       >
         <Search
@@ -295,13 +276,10 @@ export function SearchBar({
             setOpen(true);
           }}
           onFocus={() => setOpen(true)}
-          onKeyDown={handleKeyDown}
           placeholder={resolvedPlaceholder}
           aria-label="Search public federal records, topics, and dashboards"
-          aria-autocomplete="list"
-          aria-expanded={showDropdown}
           aria-controls={showDropdown ? listboxId : undefined}
-          className={`w-full min-w-0 bg-transparent pr-2 text-[#1a211d] placeholder:text-[#66776c] focus:outline-none ${
+          className={`w-full min-w-0 bg-transparent pr-2 text-[#1a211d] placeholder:text-muted focus:outline-none ${
             isHero ? 'text-base py-2' : 'text-sm py-1'
           }`}
         />
@@ -315,7 +293,7 @@ export function SearchBar({
               inputRef.current?.focus();
             }}
             aria-label="Clear search query"
-            className="mr-1.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-[#6c7d72] hover:bg-[#f3f6f1] hover:text-[#1a211d] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#245c3a] cursor-pointer"
+            className="mr-1.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-muted hover:bg-[#f3f6f1] hover:text-[#1a211d] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#245c3a] cursor-pointer"
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>
@@ -334,9 +312,9 @@ export function SearchBar({
       {showDropdown && (
         <div
           id={listboxId}
-          role="listbox"
+          role="group"
           aria-label="Matching public records, topics, and dashboards"
-          className="absolute left-0 right-0 top-full z-40 mt-1.5 overflow-hidden rounded-lg border border-[#dfe5dc] bg-white shadow-lg"
+          className="absolute left-0 right-0 top-full z-40 mt-1.5 max-h-[50dvh] overflow-y-auto overscroll-contain rounded-lg border border-[#dfe5dc] bg-white shadow-lg"
         >
           <div className="border-b border-[#edf1eb] bg-[#fcfcf7] px-3.5 py-2 text-xs font-medium text-[#4f6055] flex items-center justify-between gap-2">
             <span>
@@ -344,13 +322,12 @@ export function SearchBar({
                 ? `Detected ${intent.label}: ${intent.normalized}`
                 : 'Jump directly to a profile or dashboard'}
             </span>
-            <span className="font-mono text-[11px] text-[#6c7d72] shrink-0">
+            <span className="hidden sm:inline text-xs text-muted shrink-0">
               Enter for all results
             </span>
           </div>
           <ul className="divide-y divide-[#edf1eb]">
-            {suggestions.map((item, idx) => {
-              const isHighlighted = idx === activeIndex;
+            {suggestions.map((item) => {
               const vis =
                 item.kind === 'archetype'
                   ? getArchetypeVisual(item.archetype, {
@@ -362,17 +339,14 @@ export function SearchBar({
               const ItemIcon = vis.Icon;
 
               return (
-                <li key={item.id} role="option" aria-selected={isHighlighted}>
+                <li key={item.id}>
                   {item.kind === 'archetype' && item.externalUrl ? (
                     <a
                       href={item.externalUrl}
                       target="_blank"
                       rel="noopener noreferrer"
                       onClick={() => setOpen(false)}
-                      onMouseEnter={() => setActiveIndex(idx)}
-                      className={`flex w-full items-center justify-between gap-3 px-3.5 py-2.5 text-left transition-colors ${
-                        isHighlighted ? 'bg-[#f3f6f1]' : 'hover:bg-[#f3f6f1]'
-                      }`}
+                      className={`flex w-full items-center justify-between gap-3 px-3.5 py-2.5 text-left transition-colors hover:bg-sage-tint focus-visible:bg-sage-soft focus-visible:outline-offset-[-3px]`}
                     >
                       <div className="flex items-start gap-2.5 min-w-0">
                         <span
@@ -390,7 +364,7 @@ export function SearchBar({
                           <div className="truncate text-sm font-semibold text-[#1a211d]">
                             {formatDisplayRecordTitle(item.title)}
                           </div>
-                          <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-xs text-[#6c7d72]">
+                          <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-xs text-muted">
                             <span
                               style={{ color: vis.textHex }}
                               className="font-semibold"
@@ -398,7 +372,7 @@ export function SearchBar({
                               {item.categoryLabel}
                             </span>
                             <span aria-hidden="true">·</span>
-                            <span className="font-mono text-[11px] text-[#4f6055]">
+                            <span className="font-mono text-xs text-[#4f6055]">
                               {item.matchHint}
                             </span>
                             <span aria-hidden="true">·</span>
@@ -443,10 +417,7 @@ export function SearchBar({
                         e.preventDefault();
                         selectSuggestion(item);
                       }}
-                      onMouseEnter={() => setActiveIndex(idx)}
-                      className={`flex w-full items-center justify-between gap-3 px-3.5 py-2.5 text-left transition-colors ${
-                        isHighlighted ? 'bg-[#f3f6f1]' : 'hover:bg-[#f3f6f1]'
-                      }`}
+                      className={`flex w-full items-center justify-between gap-3 px-3.5 py-2.5 text-left transition-colors hover:bg-sage-tint focus-visible:bg-sage-soft focus-visible:outline-offset-[-3px]`}
                     >
                       <div className="flex items-start gap-2.5 min-w-0">
                         <span
@@ -464,7 +435,7 @@ export function SearchBar({
                           <div className="truncate text-sm font-semibold text-[#1a211d] underline decoration-[#245c3a]/40 underline-offset-2">
                             {formatDisplayRecordTitle(item.title)}
                           </div>
-                          <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-xs text-[#6c7d72]">
+                          <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-xs text-muted">
                             <span
                               style={{ color: vis.textHex }}
                               className="font-semibold"
@@ -472,7 +443,7 @@ export function SearchBar({
                               {item.categoryLabel}
                             </span>
                             <span aria-hidden="true">·</span>
-                            <span className="font-mono text-[11px] text-[#4f6055]">
+                            <span className="font-mono text-xs text-[#4f6055]">
                               {item.matchHint}
                             </span>
                             <span aria-hidden="true">·</span>
@@ -481,7 +452,7 @@ export function SearchBar({
                         </div>
                       </div>
                       <ArrowRight
-                        className="h-4 w-4 shrink-0 text-[#6c7d72]"
+                        className="h-4 w-4 shrink-0 text-muted"
                         aria-hidden="true"
                       />
                     </a>
@@ -492,8 +463,7 @@ export function SearchBar({
           </ul>
           <button
             type="button"
-            onMouseDown={(e) => {
-              e.preventDefault();
+            onClick={() => {
               setOpen(false);
               onSubmit(value);
             }}

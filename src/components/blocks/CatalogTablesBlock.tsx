@@ -53,7 +53,7 @@ export function CatalogTablesBlock({
                   {t.plainRole}
                 </div>
                 {live && (
-                  <div className="mt-0.5 font-mono text-[11px] text-[#6c7d72] tabular-nums">
+                  <div className="mt-0.5 font-mono text-xs text-muted tabular-nums">
                     {formatRowCount(live.rowCount)} rows · {live.fileCount}{' '}
                     {live.fileCount === 1 ? 'file' : 'files'}
                   </div>
@@ -63,7 +63,7 @@ export function CatalogTablesBlock({
                 type="button"
                 onClick={() => onOpenCatalogDrawer(t.tableName)}
                 aria-label={`Get SQL query for ${t.tableName}`}
-                className="shrink-0 rounded-md border border-[#bbcaba] bg-[#fcfcf7] px-2.5 py-1 text-xs font-semibold text-[#1a211d] transition-colors hover:border-[#245c3a] hover:bg-[#e9f1ea] hover:text-[#245c3a] cursor-pointer whitespace-nowrap"
+                className="shrink-0 rounded-md border border-input-border bg-[#fcfcf7] px-2.5 py-1 text-xs font-semibold text-[#1a211d] transition-colors hover:border-[#245c3a] hover:bg-[#e9f1ea] hover:text-[#245c3a] cursor-pointer whitespace-nowrap"
               >
                 Get Query
               </button>

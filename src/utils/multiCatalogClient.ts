@@ -143,7 +143,8 @@ export function fetchAtlasBridge(
 
 export function fetchLifecycleTimeline(
   query = '',
-  limit = 35
+  limit = 35,
+  scope: 'agencies' | 'entities' | 'all' = 'all'
 ): Promise<{
   totalLifecycleEvents: number;
   totalRedirects: number;
@@ -151,7 +152,7 @@ export function fetchLifecycleTimeline(
   items: LifecycleTimelineItem[];
 }> {
   return fetchApiJson(
-    `/api/graph/lifecycle?q=${encodeURIComponent(query)}&limit=${limit}`
+    `/api/graph/lifecycle?q=${encodeURIComponent(query)}&limit=${limit}&scope=${scope}`
   );
 }
 

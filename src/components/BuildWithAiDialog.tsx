@@ -1,3 +1,4 @@
+import { Modal } from './Modal';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Check, Copy, ExternalLink, RotateCcw, X } from 'lucide-react';
 import { LiveDdkIndex } from '../types/civic';
@@ -39,7 +40,6 @@ export function BuildWithAiDialog({
   const [showManualCopy, setShowManualCopy] = useState(false);
   const [statusMessage, setStatusMessage] = useState('');
 
-  const dialogRef = useRef<HTMLDivElement | null>(null);
   const questionInputRef = useRef<HTMLTextAreaElement | null>(null);
   const manualPromptRef = useRef<HTMLTextAreaElement | null>(null);
 
@@ -71,42 +71,8 @@ export function BuildWithAiDialog({
       questionInputRef.current?.focus();
     });
 
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        onClose();
-        return;
-      }
-      if (event.key === 'Tab' && dialogRef.current) {
-        const focusable = Array.from(
-          dialogRef.current.querySelectorAll<HTMLElement>(
-            'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])'
-          )
-        ).filter((el) => el.offsetParent !== null);
-        if (focusable.length === 0) return;
-        const first = focusable[0];
-        const last = focusable[focusable.length - 1];
-        if (event.shiftKey && document.activeElement === first) {
-          event.preventDefault();
-          last.focus();
-        } else if (!event.shiftKey && document.activeElement === last) {
-          event.preventDefault();
-          first.focus();
-        }
-      }
-    };
-
-    document.addEventListener('keydown', handleKeyDown);
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-
-    return () => {
-      cancelAnimationFrame(raf);
-      document.removeEventListener('keydown', handleKeyDown);
-      document.body.style.overflow = prevOverflow;
-      triggerRef?.current?.focus();
-    };
-  }, [open, onClose, triggerRef]);
+    return () => cancelAnimationFrame(raf);
+  }, [open]);
 
   if (!open) return null;
 
@@ -149,18 +115,8 @@ export function BuildWithAiDialog({
   const isEdited = question.trim() !== DEFAULT_AI_QUESTION;
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#1a211d]/45 p-4 backdrop-blur-[1px]"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
+    <Modal titleId={headingId} descriptionId={descId} onClose={onClose}>
       <div
-        ref={dialogRef}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={headingId}
-        aria-describedby={descId}
         className="w-full max-w-xl max-h-[90vh] overflow-y-auto rounded-xl border border-[#dfe5dc] bg-[#fcfcf7] shadow-xl"
       >
         <div className="flex items-start justify-between gap-4 border-b border-[#dfe5dc] px-5 py-4 sm:px-6">
@@ -211,7 +167,7 @@ export function BuildWithAiDialog({
               rows={2}
               value={question}
               onChange={(e) => setQuestion(e.target.value)}
-              className="mt-1.5 w-full rounded-lg border border-[#bbcaba] bg-white px-3 py-2 text-sm text-[#1a211d] placeholder:text-[#6c7d72] focus:border-[#245c3a] focus:outline-none focus:ring-2 focus:ring-[#245c3a]/25"
+              className="mt-1.5 w-full rounded-lg border border-input-border bg-white px-3 py-2 text-sm text-[#1a211d] placeholder:text-muted focus:border-[#245c3a] focus:outline-none focus:ring-2 focus:ring-[#245c3a]/25"
             />
           </div>
 
@@ -232,10 +188,10 @@ export function BuildWithAiDialog({
                 <ExternalLink className="h-3 w-3" aria-hidden="true" />
               </a>
             </div>
-            <p className="font-mono text-[11px] text-[#4f6055] break-all">
+            <p className="font-mono text-xs text-[#4f6055] break-all">
               {catalogUrl}
             </p>
-            <p className="text-[11px] text-[#5c6e63]">
+            <p className="text-xs text-muted">
               Also includes the public federation pointer (
               <span className="font-mono break-all">{FEDERATION_POINTER_URL}</span>
               ) for related catalogs.
@@ -264,7 +220,7 @@ export function BuildWithAiDialog({
             <button
               type="button"
               onClick={handleCopyCatalogLink}
-              className="inline-flex items-center gap-1.5 rounded-md border border-[#bbcaba] bg-white px-3.5 py-2 text-xs sm:text-sm font-semibold text-[#1a211d] transition-colors hover:border-[#245c3a] hover:text-[#245c3a] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#245c3a] cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-md border border-input-border bg-white px-3.5 py-2 text-xs sm:text-sm font-semibold text-[#1a211d] transition-colors hover:border-[#245c3a] hover:text-[#245c3a] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#245c3a] cursor-pointer"
             >
               {copiedCatalog ? (
                 <>
@@ -300,7 +256,7 @@ export function BuildWithAiDialog({
             <div>
               <label
                 htmlFor="manual-ai-prompt-text"
-                className="block text-[11px] font-semibold text-[#4f6055]"
+                className="block text-xs font-semibold text-[#4f6055]"
               >
                 Ready-to-paste prompt
               </label>
@@ -311,12 +267,12 @@ export function BuildWithAiDialog({
                 rows={8}
                 value={promptText}
                 onFocus={(e) => e.currentTarget.select()}
-                className="mt-1 w-full rounded-lg border border-[#dfe5dc] bg-white p-3 font-mono text-[11px] leading-relaxed text-[#1a211d] focus:border-[#245c3a] focus:outline-none focus:ring-2 focus:ring-[#245c3a]/25"
+                className="mt-1 w-full rounded-lg border border-[#dfe5dc] bg-white p-3 font-mono text-xs leading-relaxed text-[#1a211d] focus:border-[#245c3a] focus:outline-none focus:ring-2 focus:ring-[#245c3a]/25"
               />
             </div>
           )}
         </div>
       </div>
-    </div>
+    </Modal>
   );
 }

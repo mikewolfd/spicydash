@@ -1,3 +1,4 @@
+import { isSourceSearch } from '../utils/officialUrlComposer';
 import { ReactNode } from 'react';
 import { ArrowDown, ExternalLink, Search } from 'lucide-react';
 import { useCivicNavigation } from '../context/CivicNavigationContext';
@@ -67,7 +68,7 @@ export function ActionDestination({
           e.stopPropagation();
           nav?.openSearch(destination.query);
         }}
-        className={`inline-flex items-center gap-1.5 rounded-md border border-[#bbcaba] bg-[#f8faf7] px-2.5 py-1 text-xs font-medium text-[#1a211d] no-underline transition-colors hover:border-[#245c3a] hover:bg-[#e9f1ea] hover:text-[#245c3a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#245c3a] focus-visible:ring-offset-1 cursor-pointer ${className}`}
+        className={`inline-flex items-center gap-1.5 rounded-md border border-input-border bg-[#f8faf7] px-2.5 py-1 text-xs font-medium text-[#1a211d] no-underline transition-colors hover:border-[#245c3a] hover:bg-[#e9f1ea] hover:text-[#245c3a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#245c3a] focus-visible:ring-offset-1 cursor-pointer ${className}`}
       >
         <Search className="h-3.5 w-3.5 shrink-0 text-[#245c3a]" aria-hidden="true" />
         <span>{children ?? visibleLabel}</span>
@@ -77,6 +78,16 @@ export function ActionDestination({
 
   // Outbound official record or explicitly labelled generic source browser
   if (destination.kind === 'external') {
+    if (isSourceSearch(destination.url)) {
+      const label = /^Search /i.test(destination.label) ? destination.label : 'Search for ' + text;
+      return (
+        <a href={destination.url} target="_blank" rel="noopener noreferrer" onClick={e => e.stopPropagation()}
+          className="inline-flex items-center gap-1.5 rounded-md border border-input-border bg-paper px-2 py-1 text-xs font-medium text-forest no-underline hover:bg-sage-soft">
+          <Search className="size-3.5 shrink-0" aria-hidden="true" />
+          <span>{label}</span><ExternalLink className="size-3 shrink-0" aria-hidden="true" />
+        </a>
+      );
+    }
     const isBrowse = Boolean(destination.isGenericBrowse);
     return (
       <a
@@ -128,9 +139,7 @@ export function ActionDestination({
 
   // Verified in-app record, dashboard, or topic link: unmistakably underlined <a href="#/...">
   const href = buildDestinationHref(destination);
-  const baseLinkClass = accent
-    ? 'text-[#245c3a] underline decoration-[#245c3a]/55 underline-offset-2 hover:text-[#1b472c] hover:decoration-[#1b472c]'
-    : 'text-[#245c3a] underline decoration-[#245c3a]/55 underline-offset-2 hover:text-[#1b472c] hover:decoration-[#1b472c]';
+  const baseLinkClass = 'text-forest underline decoration-forest/60 underline-offset-2 hover:text-forest-hover hover:decoration-forest';
 
   return (
     <a
@@ -141,9 +150,13 @@ export function ActionDestination({
         e.stopPropagation();
         nav.navigateToDestination(destination);
       }}
-      className={`rounded-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#245c3a] focus-visible:ring-offset-1 ${baseLinkClass} ${className}`}
+      className={`inline-block max-w-full rounded-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#245c3a] focus-visible:ring-offset-1 ${baseLinkClass} ${className}`}
     >
       {children ?? text}
     </a>
   );
+}
+
+export function SourceLink({ link, text }: { link: { url: string; label: string }; text: string }) {
+  return <ActionDestination destination={{ kind: 'external', ...link, publisher: new URL(link.url, 'https://localhost').hostname }} text={text} />;
 }

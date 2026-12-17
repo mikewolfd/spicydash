@@ -110,8 +110,8 @@ export function Header({
         aria-label="Mobile navigation"
         className="md:hidden border-t border-[#edf1eb] bg-[#fcfcf7]"
       >
-        <div className="mx-auto flex h-10 max-w-[1160px] items-center justify-between gap-3 px-4 text-xs">
-          <div className="flex items-center gap-4">
+        <div className="mx-auto flex flex-wrap min-h-11 max-w-[1160px] items-center justify-between gap-x-1 gap-y-1 px-3 text-xs">
+          <div className="flex items-center gap-3">
             <a
               href="#explore-dashboards"
               onClick={(e) => {
@@ -134,7 +134,7 @@ export function Header({
               aria-current={activeSection === 'activity' ? 'page' : undefined}
               className={navLinkClass(activeSection === 'activity')}
             >
-              Recent activity
+              <span className="min-[380px]:hidden">Activity</span><span className="hidden min-[380px]:inline">Recent activity</span>
             </a>
           </div>
           <a
@@ -143,7 +143,7 @@ export function Header({
             rel="noopener noreferrer"
             className="sm:hidden inline-flex items-center gap-1 whitespace-nowrap font-medium text-[#4f6055] hover:text-[#245c3a] rounded-sm px-1 py-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#245c3a]"
           >
-            <span>Connect to AI</span>
+            <span className="min-[380px]:hidden">AI setup</span><span className="hidden min-[380px]:inline">Connect to AI</span>
             <ExternalLink className="h-3 w-3" aria-hidden="true" />
           </a>
         </div>

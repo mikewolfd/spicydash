@@ -409,6 +409,11 @@ function getScanExpression(
   };
 }
 
+export function duckDbTableFilter(table: DdkTableRef): string {
+  if (table.whereSql) return 'WHERE ' + table.whereSql;
+  return table.filterHint ? '-- ' + table.filterHint.replace(/[\r\n]+/g, ' ') : '';
+}
+
 export function buildTableSnippets(
   tables: DdkTableRef[],
   tableName: string,
@@ -433,7 +438,7 @@ SELECT *
 FROM iceberg_scan(
   '${icebergUrl}'
 )
--- ${tableRef.filterHint}
+${duckDbTableFilter(tableRef)}
 LIMIT 100;`
         : `-- Pull "${tableRef.tableName}" directly over HTTPS from the Data Catalog (no login)
 INSTALL httpfs; LOAD httpfs;
@@ -442,7 +447,7 @@ SELECT *
 FROM read_parquet(
   '${parquetUrl}'
 )
--- ${tableRef.filterHint}
+${duckDbTableFilter(tableRef)}
 LIMIT 100;`;
 
     const python =
@@ -490,7 +495,7 @@ INSTALL httpfs; LOAD httpfs;
 -- Replace <parquet_url> from the Data Catalog manifest:
 SELECT *
 FROM read_parquet('<parquet_url>')
--- ${tableRef.filterHint}
+${duckDbTableFilter(tableRef)}
 LIMIT 100;`,
     python: `import urllib.request, json, polars as pl
 

@@ -109,7 +109,7 @@ export function ResultsDashboard({
                 target="_blank"
                 rel="noopener noreferrer"
                 title={`Read existing comments on docket ${record.openComment.docketId}`}
-                className="underline decoration-[#bbcaba] underline-offset-2 hover:text-[#245c3a] hover:decoration-[#245c3a]"
+                className="underline decoration-input-border underline-offset-2 hover:text-[#245c3a] hover:decoration-[#245c3a]"
               >
                 {record.openComment.commentCount.toLocaleString('en-US')} public
                 comments filed
@@ -154,7 +154,7 @@ export function ResultsDashboard({
               ))}
             </span>
           </div>
-          <span className="text-[11px] text-[#6c7d72]">
+          <span className="text-xs text-muted">
             Covers Census population data, congressional district boundaries,
             and federal spending in these ZIP codes
           </span>

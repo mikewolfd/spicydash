@@ -1,3 +1,4 @@
+import { Modal } from './Modal';
 import { useEffect, useMemo, useState } from 'react';
 import {
   ArrowRight,
@@ -19,6 +20,7 @@ import type {
 import {
   buildCatalogJoinSnippets,
   buildTableSnippets,
+  duckDbTableFilter,
   DDK_CATALOG_WEB_URL,
   findConceptsForTable,
   findRelationshipsForTable,
@@ -122,14 +124,6 @@ export function DdkEtlDrawer({
     setToolTab('duckdb');
     setCopied(false);
   }, [defaultTable, defaultTrailId, initialTrailId, precomputedTrails.length, title]);
-
-  useEffect(() => {
-    function handleKey(e: KeyboardEvent) {
-      if (e.key === 'Escape') onClose();
-    }
-    document.addEventListener('keydown', handleKey);
-    return () => document.removeEventListener('keydown', handleKey);
-  }, [onClose]);
 
   const peerTableNames = useMemo(
     () => effectiveTables.map((t) => t.tableName),
@@ -350,7 +344,7 @@ export function DdkEtlDrawer({
         effectiveTables[0];
       return {
         tableName: selectedTable,
-        duckdb: `-- Pull "${resolvedFedNode.key}" (${resolvedFedNode.catalogTitle}) over HTTPS\nINSTALL httpfs; LOAD httpfs;\n\nSELECT *\nFROM read_parquet(\n  '${loc}'\n)\n${tblRef?.filterHint ? `-- ${tblRef.filterHint}\n` : ''}LIMIT 100;`,
+        duckdb: `-- Pull "${resolvedFedNode.key}" (${resolvedFedNode.catalogTitle}) over HTTPS\nINSTALL httpfs; LOAD httpfs;\n\nSELECT *\nFROM read_parquet(\n  '${loc}'\n)\n${tblRef ? duckDbTableFilter(tblRef) + '\n' : ''}LIMIT 100;`,
         python: `import polars as pl\n\n# Stream public Parquet from ${resolvedFedNode.catalogTitle}\ndf = pl.scan_parquet("${loc}").limit(500).collect()\nprint(df.head())`,
         cli: `# Download the immutable Parquet file directly via curl\ncurl -L -o ${resolvedFedNode.alias}.parquet \\\n  "${loc}"`,
         isLiveUrl: true,
@@ -449,33 +443,25 @@ export function DdkEtlDrawer({
   }
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex justify-end bg-[#1a211d]/40 backdrop-blur-[1px]"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
+    <Modal titleId="catalog-drawer-title" onClose={onClose} side>
       <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="catalog-drawer-title"
         className="flex h-full w-full max-w-2xl flex-col bg-[#fcfcf7] shadow-2xl border-l border-[#dfe5dc]"
       >
         {/* Header */}
         <div className="flex items-start justify-between gap-4 border-b border-[#dfe5dc] bg-white px-6 py-4">
           <div>
             <div className="text-xs font-semibold text-[#245c3a]">
-              Data Catalog · Pre-Bound SQL &amp; Recursive CTE Audit
+              Data catalog
             </div>
             <h2
               id="catalog-drawer-title"
               className="mt-0.5 font-editorial font-normal text-2xl text-[#1a211d]"
             >
-              Inspect &amp; Reproduce: {title}
+              {title}
             </h2>
-            <p className="mt-0.5 font-mono text-[11px] text-[#6c7d72]">
+            <p className="mt-0.5 font-mono text-xs text-muted">
               {federationGraph
-                ? `${federationGraph.catalogs.length} federated catalogs · ${federationGraph.nodeCount} datasets · ${federationGraph.edgeCount} verified links`
+                ? `${federationGraph.catalogs.length} federated catalogs · ${federationGraph.nodeCount} datasets · ${federationGraph.edgeCount} declared relationships`
                 : liveDdkIndex
                   ? `SpicyGov release ${liveDdkIndex.releaseShortId} · ${liveDdkIndex.tableCount} tables`
                   : 'Open Parquet & Iceberg warehouse'}
@@ -488,7 +474,7 @@ export function DdkEtlDrawer({
             type="button"
             onClick={onClose}
             aria-label="Close Data Catalog drawer"
-            className="rounded-md p-1.5 text-[#6c7d72] hover:bg-[#f3f6f1] hover:text-[#1a211d] cursor-pointer"
+            className="rounded-md p-1.5 text-muted hover:bg-[#f3f6f1] hover:text-[#1a211d] cursor-pointer"
           >
             <X className="h-5 w-5" aria-hidden="true" />
           </button>
@@ -504,7 +490,7 @@ export function DdkEtlDrawer({
             <div
               role="group"
               aria-label="Query mode"
-              className="inline-flex rounded-md bg-[#f3f6f1] p-1 border border-[#dfe5dc]"
+              className="inline-flex flex-wrap rounded-md bg-[#f3f6f1] p-1 border border-[#dfe5dc]"
             >
               <button
                 type="button"
@@ -591,7 +577,7 @@ export function DdkEtlDrawer({
                           <span className="text-xs font-semibold text-[#1a211d]">
                             {trail.title}
                           </span>
-                          <span className="font-mono text-[11px] text-[#245c3a] tabular-nums">
+                          <span className="font-mono text-xs text-[#245c3a] tabular-nums">
                             {trail.hopCount}{' '}
                             {trail.hopCount === 1 ? 'hop' : 'hops'} ·{' '}
                             {trail.catalogCount}{' '}
@@ -618,7 +604,7 @@ export function DdkEtlDrawer({
                       {activeTrail.question}
                     </p>
                   </div>
-                  <span className="font-mono text-[11px] text-[#6c7d72] tabular-nums">
+                  <span className="font-mono text-xs text-muted tabular-nums">
                     {activeTrail.catalogsTouched.map(catalogLabel).join(' -> ')}
                   </span>
                 </div>
@@ -628,10 +614,10 @@ export function DdkEtlDrawer({
                     {activeTrail.hops.map((hop, idx) => (
                       <li
                         key={`${hop.edgeId}-${idx}`}
-                        className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-[#f3f6f1] px-3 py-1.5 text-[11px]"
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-[#f3f6f1] px-3 py-1.5 text-xs"
                       >
                         <div className="flex flex-wrap items-center gap-1.5 font-mono text-[#1a211d]">
-                          <span className="font-semibold text-[#6c7d72]">
+                          <span className="font-semibold text-muted">
                             {idx + 1}.
                           </span>
                           <span>{hop.fromKey}</span>
@@ -647,7 +633,7 @@ export function DdkEtlDrawer({
                             {hop.toFields.join(', ')}
                           </span>
                           {hop.isCrossCatalog && (
-                            <span className="font-sans text-[10px] font-semibold text-[#1d4c30]">
+                            <span className="font-sans text-xs font-semibold text-[#1d4c30]">
                               · Cross-archive
                             </span>
                           )}
@@ -670,7 +656,7 @@ export function DdkEtlDrawer({
                 {activeTrail.entityRecipes &&
                   activeTrail.entityRecipes.length > 0 && (
                     <div className="border-t border-[#edf1eb] pt-3">
-                      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                         <span className="font-semibold text-[#4f6055]">
                           Entity SQL recipes (spicyentities):
                         </span>
@@ -701,7 +687,7 @@ export function DdkEtlDrawer({
                                 setToolTab('duckdb');
                                 setCopied(false);
                               }}
-                              className={`rounded-md border px-2.5 py-1 text-[11px] font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                              className={`rounded-md border px-2.5 py-1 text-xs font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                                 selected
                                   ? 'border-[#245c3a] bg-[#e9f1ea] text-[#1d4c30]'
                                   : 'border-[#dfe5dc] bg-[#fcfcf7] text-[#3a4a40] hover:border-[#9eb3a1]'
@@ -740,7 +726,7 @@ export function DdkEtlDrawer({
                         setSelectedTable(t.tableName);
                         setCopied(false);
                       }}
-                      className={`rounded-md border px-3 py-1.5 font-mono text-xs font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                      className={`rounded-md border px-3 py-1.5 font-mono text-xs font-medium min-w-0 break-all text-left transition-colors cursor-pointer ${
                         active
                           ? 'border-[#245c3a] bg-[#e9f1ea] text-[#1d4c30]'
                           : 'border-[#dfe5dc] bg-white text-[#3a4a40] hover:border-[#9eb3a1]'
@@ -758,7 +744,7 @@ export function DdkEtlDrawer({
                     {tableRef.plainRole}
                   </div>
                   {liveInfo ? (
-                    <div className="mt-1 font-mono text-[11px] text-[#4f6055] tabular-nums">
+                    <div className="mt-1 font-mono text-xs text-[#4f6055] tabular-nums">
                       SpicyGov · {formatRowCount(liveInfo.rowCount)} rows ·{' '}
                       {formatBytesCompact(liveInfo.sizeBytes)} ·{' '}
                       {liveInfo.fileCount}{' '}
@@ -767,18 +753,18 @@ export function DdkEtlDrawer({
                         : 'Parquet files (Iceberg)'}
                     </div>
                   ) : activeFedNode ? (
-                    <div className="mt-1 font-mono text-[11px] text-[#4f6055]">
+                    <div className="mt-1 font-mono text-xs text-[#4f6055]">
                       {catalogLabel(activeFedNode.catalogId)} · {activeFedNode.key}
                     </div>
                   ) : (
-                    <div className="mt-1 font-mono text-[11px] text-[#6c7d72]">
+                    <div className="mt-1 font-mono text-xs text-muted">
                       Federation Index: {DDK_FEDERATION_POINTER_URL}
                     </div>
                   )}
 
                   {concepts.length > 0 && (
-                    <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-[#edf1eb] pt-2 text-[11px] text-[#4f6055]">
-                      <span className="font-semibold text-[#6c7d72]">
+                    <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-[#edf1eb] pt-2 text-xs text-[#4f6055]">
+                      <span className="font-semibold text-muted">
                         Shared fields:
                       </span>
                       {concepts.map((c) => (
@@ -820,12 +806,12 @@ export function DdkEtlDrawer({
                           {selectedTable} + {item.peerLabel}
                         </span>
                         {item.isCrossCatalog && item.peerCatalog && (
-                          <span className="font-sans text-[10px] font-semibold text-[#1d4c30]">
+                          <span className="font-sans text-xs font-semibold text-[#1d4c30]">
                             · {catalogLabel(item.peerCatalog)}
                           </span>
                         )}
                       </span>
-                      <span className="font-mono text-[11px] text-[#245c3a]">
+                      <span className="font-mono text-xs text-[#245c3a]">
                         {item.joinKeysLabel}
                       </span>
                     </div>
@@ -844,16 +830,15 @@ export function DdkEtlDrawer({
           <div>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div
-                role="tablist"
+                role="group"
                 aria-label="Query format"
-                className="inline-flex rounded-md bg-[#f3f6f1] p-1 border border-[#dfe5dc]"
+                className="inline-flex flex-wrap rounded-md bg-[#f3f6f1] p-1 border border-[#dfe5dc]"
               >
                 {availableTabs.map((tab) => (
                   <button
                     key={tab.id}
                     type="button"
-                    role="tab"
-                    aria-selected={effectiveToolTab === tab.id}
+                    aria-pressed={effectiveToolTab === tab.id}
                     onClick={() => {
                       setToolTab(tab.id);
                       setCopied(false);
@@ -872,7 +857,7 @@ export function DdkEtlDrawer({
               <button
                 type="button"
                 onClick={handleCopy}
-                className="inline-flex items-center gap-1.5 rounded-md border border-[#bbcaba] bg-white px-3 py-1.5 text-xs font-semibold text-[#1a211d] hover:border-[#245c3a] hover:text-[#245c3a] whitespace-nowrap shrink-0 cursor-pointer"
+                className="inline-flex items-center gap-1.5 rounded-md border border-input-border bg-white px-3 py-1.5 text-xs font-semibold text-[#1a211d] hover:border-[#245c3a] hover:text-[#245c3a] whitespace-nowrap shrink-0 cursor-pointer"
               >
                 {copied ? (
                   <>
@@ -911,7 +896,7 @@ export function DdkEtlDrawer({
                 href={snippets.parquetUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 rounded-md border border-[#bbcaba] bg-white px-3 py-2 text-xs font-semibold text-[#1a211d] hover:border-[#245c3a] hover:text-[#245c3a] whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-1.5 rounded-md border border-input-border bg-white px-3 py-2 text-xs font-semibold text-[#1a211d] hover:border-[#245c3a] hover:text-[#245c3a] whitespace-nowrap shrink-0"
               >
                 <span>Direct Parquet File</span>
                 <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
@@ -922,7 +907,7 @@ export function DdkEtlDrawer({
                 href={federationGraph.graphUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 rounded-md border border-[#bbcaba] bg-white px-3 py-2 text-xs font-semibold text-[#1a211d] hover:border-[#245c3a] hover:text-[#245c3a] whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-1.5 rounded-md border border-input-border bg-white px-3 py-2 text-xs font-semibold text-[#1a211d] hover:border-[#245c3a] hover:text-[#245c3a] whitespace-nowrap shrink-0"
               >
                 <span>Record Graph JSON</span>
                 <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
@@ -933,7 +918,7 @@ export function DdkEtlDrawer({
                 href={federationGraph.routesSqlUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 rounded-md border border-[#bbcaba] bg-white px-3 py-2 text-xs font-semibold text-[#1a211d] hover:border-[#245c3a] hover:text-[#245c3a] whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-1.5 rounded-md border border-input-border bg-white px-3 py-2 text-xs font-semibold text-[#1a211d] hover:border-[#245c3a] hover:text-[#245c3a] whitespace-nowrap shrink-0"
               >
                 <span>DDK routes.sql</span>
                 <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
@@ -944,7 +929,7 @@ export function DdkEtlDrawer({
                 href={snippets.icebergMetadataUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 rounded-md border border-[#bbcaba] bg-white px-3 py-2 text-xs font-semibold text-[#1a211d] hover:border-[#245c3a] hover:text-[#245c3a] whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-1.5 rounded-md border border-input-border bg-white px-3 py-2 text-xs font-semibold text-[#1a211d] hover:border-[#245c3a] hover:text-[#245c3a] whitespace-nowrap shrink-0"
               >
                 <span>Iceberg Metadata JSON</span>
                 <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
@@ -954,7 +939,7 @@ export function DdkEtlDrawer({
               <button
                 type="button"
                 onClick={onExportCsv}
-                className="inline-flex items-center gap-1.5 rounded-md border border-[#bbcaba] bg-white px-3 py-2 text-xs font-semibold text-[#1a211d] hover:border-[#245c3a] hover:text-[#245c3a] whitespace-nowrap shrink-0 cursor-pointer"
+                className="inline-flex items-center gap-1.5 rounded-md border border-input-border bg-white px-3 py-2 text-xs font-semibold text-[#1a211d] hover:border-[#245c3a] hover:text-[#245c3a] whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <Download className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Export Summary CSV</span>
@@ -979,6 +964,6 @@ export function DdkEtlDrawer({
           </a>
         </div>
       </div>
-    </div>
+    </Modal>
   );
 }

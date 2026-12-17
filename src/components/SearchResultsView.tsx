@@ -125,7 +125,7 @@ export function SearchResultsView({
     >();
     for (const m of liveMatches) {
       const isIdentifier = Boolean(m.identifierMatched);
-      const bucketKey = isIdentifier ? 'official-id' : m.archetype;
+      const bucketKey = isIdentifier ? 'official-id' : m.archetypeLabel;
       const existing = counts.get(bucketKey);
       if (existing) {
         existing.count += 1;
@@ -207,7 +207,7 @@ export function SearchResultsView({
             className={`inline-flex items-center gap-1.5 rounded-md border px-3.5 py-2 text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
               showTracer
                 ? 'border-[#245c3a] bg-[#245c3a] text-white'
-                : 'border-[#bbcaba] bg-white text-[#1a211d] hover:border-[#245c3a] hover:text-[#245c3a]'
+                : 'border-input-border bg-white text-[#1a211d] hover:border-[#245c3a] hover:text-[#245c3a]'
             }`}
           >
             <GitBranch className="h-3.5 w-3.5" aria-hidden="true" />
@@ -289,7 +289,7 @@ export function SearchResultsView({
               <h2 className="text-xs font-semibold uppercase tracking-wide text-[#245c3a]">
                 Federal Directory Matches
               </h2>
-              <span className="font-mono text-[11px] text-[#6c7d72] tabular-nums">
+              <span className="font-mono text-xs text-muted tabular-nums">
                 {filteredLiveMatches.length === liveMatches.length
                   ? `${liveMatches.length} public records`
                   : `Showing ${filteredLiveMatches.length} of ${liveMatches.length} public records`}
@@ -298,25 +298,24 @@ export function SearchResultsView({
 
             {matchTypeBuckets.length > 1 && (
               <div
-                role="tablist"
+                role="group"
                 aria-label="Filter directory results by record type"
                 className="mb-4 flex flex-wrap items-center gap-2"
               >
                 <button
                   type="button"
-                  role="tab"
-                  aria-selected={activeTypeFilter === 'all'}
+                  aria-pressed={activeTypeFilter === 'all'}
                   onClick={() => setActiveTypeFilter('all')}
                   className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
                     activeTypeFilter === 'all'
                       ? 'border-[#1a211d] bg-[#1a211d] text-white'
-                      : 'border-[#dfe5dc] bg-white text-[#4f6055] hover:border-[#bbcaba] hover:text-[#1a211d]'
+                      : 'border-[#dfe5dc] bg-white text-[#4f6055] hover:border-input-border hover:text-[#1a211d]'
                   }`}
                 >
                   <span>All types</span>
                   <span
-                    className={`font-mono text-[10px] tabular-nums ${
-                      activeTypeFilter === 'all' ? 'text-white/80' : 'text-[#6c7d72]'
+                    className={`font-mono text-xs tabular-nums ${
+                      activeTypeFilter === 'all' ? 'text-white/80' : 'text-muted'
                     }`}
                   >
                     {liveMatches.length}
@@ -332,8 +331,7 @@ export function SearchResultsView({
                     <button
                       key={bucket.key}
                       type="button"
-                      role="tab"
-                      aria-selected={active}
+                      aria-pressed={active}
                       onClick={() => setActiveTypeFilter(bucket.key)}
                       style={
                         active
@@ -353,7 +351,7 @@ export function SearchResultsView({
                       <BucketIcon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                       <span>{bucket.label}</span>
                       <span
-                        className={`font-mono text-[10px] tabular-nums ${
+                        className={`font-mono text-xs tabular-nums ${
                           active ? 'text-white/80' : 'opacity-70'
                         }`}
                       >
@@ -374,7 +372,7 @@ export function SearchResultsView({
                 const cardInner = (
                   <>
                     <div>
-                      <div className="flex items-center justify-between gap-2 text-[11px]">
+                      <div className="flex items-center justify-between gap-2 text-xs">
                         <span className="inline-flex items-center gap-2 min-w-0">
                           <span
                             style={{
@@ -418,7 +416,7 @@ export function SearchResultsView({
                             <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
                           </>
                         ) : (
-                          <span>Open profile →</span>
+                          <span>{m.archetype === 'atlas-concept' ? 'Open topic' : 'Open profile'} →</span>
                         )}
                       </span>
                     </div>
@@ -473,7 +471,7 @@ export function SearchResultsView({
               <h2 className="text-xs font-semibold uppercase tracking-wide text-[#245c3a]">
                 Matching Dashboards &amp; Policy Topics
               </h2>
-              <span className="font-mono text-[11px] text-[#6c7d72] tabular-nums">
+              <span className="font-mono text-xs text-muted tabular-nums">
                 {matchingTopics.length + matchingInsights.length} dashboards
               </span>
             </div>
@@ -510,7 +508,7 @@ export function SearchResultsView({
                         style={{ color: topicVisual.textHex }}
                         className="font-semibold"
                       >
-                        Policy Topic · {topic.conceptTags.length} official codes
+                        Dashboard collection
                       </span>
                     </div>
                     <div className="mt-1.5 font-editorial text-xl text-[#1a211d] underline decoration-[#245c3a]/35 underline-offset-2 group-hover:text-[#245c3a] group-hover:decoration-[#245c3a]">
@@ -573,7 +571,7 @@ export function SearchResultsView({
                       </div>
                     </div>
                     <ArrowRight
-                      className="h-4 w-4 shrink-0 text-[#6c7d72] group-hover:text-[#245c3a]"
+                      className="h-4 w-4 shrink-0 text-muted group-hover:text-[#245c3a]"
                       aria-hidden="true"
                     />
                   </a>
@@ -598,7 +596,7 @@ export function SearchResultsView({
                   key={term}
                   type="button"
                   onClick={() => onSubmitSearch(term)}
-                  className="inline-flex items-center gap-1.5 rounded-md border border-[#bbcaba] bg-[#fcfcf7] px-3.5 py-2 text-sm font-medium text-[#1a211d] no-underline hover:border-[#245c3a] hover:text-[#245c3a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#245c3a] cursor-pointer"
+                  className="inline-flex items-center gap-1.5 rounded-md border border-input-border bg-[#fcfcf7] px-3.5 py-2 text-sm font-medium text-[#1a211d] no-underline hover:border-[#245c3a] hover:text-[#245c3a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#245c3a] cursor-pointer"
                 >
                   <Search className="h-3.5 w-3.5 text-[#245c3a]" aria-hidden="true" />
                   <span>Search for {term}</span>

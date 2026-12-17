@@ -113,11 +113,11 @@ function BarLineComboChart({
 
   return (
     <div className="mt-4">
-      <div className="w-full overflow-hidden rounded-lg border border-[#edf1eb] bg-[#fcfcf7] p-2 sm:p-3">
+      <div role="region" aria-label="Scrollable chart" tabIndex={0} className="w-full overflow-x-auto rounded-lg border border-[#edf1eb] bg-[#fcfcf7] p-2 sm:p-3">
         <svg
           viewBox={`0 0 ${W} ${H}`}
-          className="block h-auto w-full"
-          role="img"
+          className="block h-auto w-full min-w-[43.75rem]"
+          role="group"
           aria-label={`${chart.title} vertical bar and trend line chart`}
         >
           {/* Horizontal gridlines + Left Y-axis ticks */}
@@ -137,8 +137,8 @@ function BarLineComboChart({
                   x={padL - 10}
                   y={y + 4}
                   textAnchor="end"
-                  fontSize="11"
-                  fill="#6c7d72"
+                  fontSize="13"
+                  fill="var(--color-muted)"
                   className="font-mono"
                 >
                   {formatAxisTick(tickVal, chart.unit)}
@@ -157,7 +157,7 @@ function BarLineComboChart({
                   x={padL + plotW + 10}
                   y={y + 4}
                   textAnchor="start"
-                  fontSize="11"
+                  fontSize="13"
                   fill={lineColor}
                   className="font-mono"
                 >
@@ -203,10 +203,8 @@ function BarLineComboChart({
                   }
                 }}
                 style={{
-                  opacity: isDimmed ? 0.5 : 1,
                   transition: 'opacity 150ms ease',
                   cursor: 'pointer',
-                  outline: 'none',
                 }}
               >
                 {/* Invisible full-column hover target */}
@@ -233,7 +231,7 @@ function BarLineComboChart({
                   x={pX + barW / 2}
                   y={pY - 6}
                   textAnchor="middle"
-                  fontSize="10.5"
+                  fontSize="13"
                   fontWeight="600"
                   fill="#245c3a"
                   className="font-mono"
@@ -250,15 +248,15 @@ function BarLineComboChart({
                       width={barW}
                       height={sH}
                       rx={3}
-                      fill={isActive ? '#bc8214' : '#d99b1e'}
+                      fill={isActive ? '#76480a' : '#995e0d'}
                     />
                     <text
                       x={sX + barW / 2}
                       y={sY - 6}
                       textAnchor="middle"
-                      fontSize="10.5"
+                      fontSize="13"
                       fontWeight="600"
-                      fill="#9a6510"
+                      fill="#824e09"
                       className="font-mono"
                     >
                       {shortBarValue(pt.secondaryLabel)}
@@ -271,7 +269,7 @@ function BarLineComboChart({
                   x={cx}
                   y={padT + plotH + 20}
                   textAnchor="middle"
-                  fontSize="12"
+                  fontSize="13"
                   fontWeight="600"
                   fill={isActive ? '#245c3a' : '#1a211d'}
                 >
@@ -282,7 +280,7 @@ function BarLineComboChart({
                     x={cx}
                     y={padT + plotH + 36}
                     textAnchor="middle"
-                    fontSize="10.5"
+                    fontSize="13"
                     fill="#56685d"
                     className="font-mono"
                   >
@@ -331,7 +329,7 @@ function BarLineComboChart({
                         x={cx}
                         y={labelY}
                         textAnchor="middle"
-                        fontSize="10.5"
+                        fontSize="13"
                         fontWeight="700"
                         fill={lineColor}
                         stroke="#fcfcf7"
@@ -357,7 +355,7 @@ function BarLineComboChart({
             <div>
               <span className="font-semibold text-[#1a211d]">{activePoint.label}</span>
               {activePoint.meta && (
-                <span className="ml-2 font-mono text-[#6c7d72]">{activePoint.meta}</span>
+                <span className="ml-2 font-mono text-muted">{activePoint.meta}</span>
               )}
               {activePoint.note && (
                 <div className="mt-0.5 text-[#4f6055]">{activePoint.note}</div>
@@ -366,7 +364,7 @@ function BarLineComboChart({
             <div className="flex flex-wrap items-center gap-3 font-mono tabular-nums whitespace-nowrap shrink-0">
               <span className="font-semibold text-[#245c3a]">{activePoint.primaryLabel}</span>
               {activePoint.secondaryLabel && (
-                <span className="font-semibold text-[#9a6510]">{activePoint.secondaryLabel}</span>
+                <span className="font-semibold text-[#824e09]">{activePoint.secondaryLabel}</span>
               )}
               {activePoint.lineLabel && (
                 <span className="font-semibold" style={{ color: lineColor }}>
@@ -376,7 +374,7 @@ function BarLineComboChart({
             </div>
           </>
         ) : (
-          <div className="text-[#6c7d72]">
+          <div className="text-muted">
             Hover or focus any fiscal year column to inspect spending composition, tax receipts, and year-over-year deficit trajectory.
           </div>
         )}
@@ -409,7 +407,7 @@ function BenchmarkBarChart({
   return (
     <div className="mt-4">
       {/* Axis header showing shared benchmark line callout */}
-      <div className="hidden sm:grid sm:grid-cols-[200px_1fr_132px] items-end gap-4 pb-2 border-b border-[#dfe5dc] text-[11px] font-mono text-[#6c7d72]">
+      <div className="hidden sm:grid sm:grid-cols-[200px_1fr_132px] items-end gap-4 pb-2 border-b border-[#dfe5dc] text-xs font-mono text-muted">
         <span className="font-sans font-semibold">Agency</span>
         <div className="relative h-8">
           {ticks.map((t) => (
@@ -422,7 +420,7 @@ function BenchmarkBarChart({
             </span>
           ))}
           <span
-            className="absolute top-0 -translate-x-1/2 font-sans text-[10px] font-semibold text-[#b84434] whitespace-nowrap"
+            className="absolute top-0 -translate-x-1/2 font-sans text-xs font-semibold text-[#b84434] whitespace-nowrap"
             style={{ left: `${benchmarkPct}%` }}
           >
             {benchmark}d limit
@@ -437,11 +435,11 @@ function BenchmarkBarChart({
           const delta = Math.round(pt.primaryValue - benchmark);
           const isOver = pt.primaryValue > benchmark;
           const isNear = !isOver && pt.primaryValue >= benchmark * 0.78;
-          const barColor = isOver ? '#b84434' : isNear ? '#d99b1e' : '#245c3a';
+          const barColor = isOver ? '#b84434' : isNear ? '#995e0d' : '#245c3a';
           const statusColor = isOver
             ? 'text-[#b84434]'
             : isNear
-              ? 'text-[#9a6510]'
+              ? 'text-[#824e09]'
               : 'text-[#245c3a]';
           const deltaText =
             delta > 0 ? `+${delta}d over` : delta === 0 ? 'At limit' : `${Math.abs(delta)}d under`;
@@ -458,7 +456,7 @@ function BenchmarkBarChart({
               onBlur={() => setHoveredIdx(null)}
               aria-label={`${pt.label}: ${pt.primaryLabel}, ${deltaText} (${benchmark}-day benchmark)`}
               className={`grid grid-cols-1 sm:grid-cols-[200px_1fr_132px] items-center gap-2 sm:gap-4 py-3 transition-opacity duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#245c3a] ${
-                isDimmed ? 'opacity-55' : 'opacity-100'
+                isDimmed ? '' : 'focus-within:bg-sage-tint'
               }`}
             >
               <div className="min-w-0">
@@ -476,7 +474,7 @@ function BenchmarkBarChart({
                   </CivicLink>
                 </div>
                 {pt.meta && (
-                  <div className="text-[11px] text-[#56685d] truncate">{pt.meta}</div>
+                  <div className="text-xs text-[#56685d] truncate">{pt.meta}</div>
                 )}
               </div>
 
@@ -497,7 +495,7 @@ function BenchmarkBarChart({
 
               <div className="flex sm:flex-col items-baseline sm:items-end justify-between sm:justify-center gap-2 sm:gap-0 font-mono text-xs tabular-nums whitespace-nowrap">
                 <span className="font-semibold text-[#1a211d]">{pt.primaryLabel}</span>
-                <span className={`text-[11px] font-medium ${statusColor}`}>{deltaText}</span>
+                <span className={`text-xs font-medium ${statusColor}`}>{deltaText}</span>
               </div>
             </div>
           );
@@ -517,7 +515,7 @@ function BenchmarkBarChart({
             )}
           </div>
         ) : (
-          <span className="text-[#6c7d72]">
+          <span className="text-muted">
             Dashed vertical line marks the {benchmark}-day Executive Order 12866 review benchmark. Hover any agency for full volume and major-rule context.
           </span>
         )}
@@ -565,7 +563,7 @@ function StackedCompositionChart({
             onBlur={() => setHoveredIdx(null)}
             aria-label={`${pt.label}: ${pt.callout ?? ''} (${pt.primaryLabel}${pt.secondaryLabel ? `, ${pt.secondaryLabel}` : ''})`}
             className={`rounded-md py-0.5 transition-opacity duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#245c3a] ${
-              isDimmed ? 'opacity-55' : 'opacity-100'
+              isDimmed ? '' : 'focus-within:bg-sage-tint'
             }`}
           >
             <div className="flex flex-wrap items-baseline justify-between gap-2 text-xs sm:text-sm">
@@ -589,7 +587,7 @@ function StackedCompositionChart({
               <div className="flex flex-wrap items-baseline gap-2.5 font-mono text-xs tabular-nums">
                 <span className="text-[#245c3a]">{pt.primaryLabel}</span>
                 {pt.secondaryLabel && (
-                  <span className="text-[#9a6510]">{pt.secondaryLabel}</span>
+                  <span className="text-[#824e09]">{pt.secondaryLabel}</span>
                 )}
                 {pt.callout && (
                   <span className="font-semibold text-[#1a211d]">{pt.callout}</span>
@@ -610,7 +608,7 @@ function StackedCompositionChart({
                 )}
                 {sShare > 0 && (
                   <div
-                    className="h-full bg-[#d99b1e]"
+                    className="h-full bg-[#995e0d]"
                     style={{ width: `${sShare}%` }}
                   />
                 )}
@@ -633,7 +631,7 @@ function StackedCompositionChart({
             )}
           </div>
         ) : (
-          <span className="text-[#6c7d72]">
+          <span className="text-muted">
             Bar length shows combined total while segments show the exact share of each funding channel. Hover any row for full context.
           </span>
         )}
@@ -656,7 +654,7 @@ function PolarizationDumbbellChart({
 
   return (
     <div className="mt-4">
-      <div className="hidden sm:grid sm:grid-cols-[232px_1fr_118px] items-center gap-4 pb-2 border-b border-[#dfe5dc] text-[11px] font-mono text-[#6c7d72]">
+      <div className="hidden sm:grid sm:grid-cols-[232px_1fr_118px] items-center gap-4 pb-2 border-b border-[#dfe5dc] text-xs font-mono text-muted">
         <span className="font-sans font-semibold">Chamber & Party Caucus</span>
         <div className="relative h-4">
           {ticks.map((t) => (
@@ -692,7 +690,7 @@ function PolarizationDumbbellChart({
               onBlur={() => setHoveredIdx(null)}
               aria-label={`${pt.label}: ${pt.primaryLabel} vs ${pt.secondaryLabel ?? ''}, ${span.spread}-point gap`}
               className={`grid grid-cols-1 sm:grid-cols-[232px_1fr_118px] items-center gap-2 sm:gap-4 py-3.5 transition-opacity duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#245c3a] ${
-                isDimmed ? 'opacity-55' : 'opacity-100'
+                isDimmed ? '' : 'focus-within:bg-sage-tint'
               }`}
             >
               <div className="min-w-0">
@@ -705,7 +703,7 @@ function PolarizationDumbbellChart({
                   />
                 </div>
                 {pt.meta && (
-                  <div className="text-[11px] text-[#56685d]">{pt.meta}</div>
+                  <div className="text-xs text-[#56685d]">{pt.meta}</div>
                 )}
               </div>
 
@@ -721,7 +719,7 @@ function PolarizationDumbbellChart({
                 ))}
                 <div className="h-1 w-full rounded-full bg-[#edf1eb]" />
                 <div
-                  className="absolute h-1.5 rounded-full bg-[#bbcaba]"
+                  className="absolute h-1.5 rounded-full bg-input-border"
                   style={{
                     left: `${leftPct}%`,
                     width: `${Math.max(1, rightPct - leftPct)}%`,
@@ -737,7 +735,7 @@ function PolarizationDumbbellChart({
                 {pt.secondaryValue != null && (
                   <span
                     title={pt.secondaryLabel}
-                    className="absolute h-4 w-4 -translate-x-1/2 -translate-y-1/2 top-1/2 rounded-full border-2 border-white bg-[#d99b1e] shadow-xs"
+                    className="absolute h-4 w-4 -translate-x-1/2 -translate-y-1/2 top-1/2 rounded-full border-2 border-white bg-[#995e0d] shadow-xs"
                     style={{ left: `${projectLinearPercent(sVal, 0, 100)}%` }}
                   />
                 )}
@@ -746,10 +744,10 @@ function PolarizationDumbbellChart({
               <div className="flex sm:flex-col items-baseline sm:items-end justify-between sm:justify-center gap-2 sm:gap-0 font-mono text-xs tabular-nums whitespace-nowrap">
                 <div>
                   <span className="font-semibold text-[#245c3a]">{Math.round(pVal)}%</span>
-                  <span className="mx-1 text-[#bbcaba]">/</span>
-                  <span className="font-semibold text-[#9a6510]">{Math.round(sVal)}%</span>
+                  <span className="mx-1 text-input-border">/</span>
+                  <span className="font-semibold text-[#824e09]">{Math.round(sVal)}%</span>
                 </div>
-                <span className="text-[11px] text-[#6c7d72]">{span.spread}-pt gap</span>
+                <span className="text-xs text-muted">{span.spread}-pt gap</span>
               </div>
             </div>
           );
@@ -766,8 +764,8 @@ function PolarizationDumbbellChart({
             </span>
             {activePoint.secondaryLabel && (
               <>
-                <span className="mx-1.5 text-[#bbcaba]">vs.</span>
-                <span className="font-mono text-[#9a6510] font-semibold">
+                <span className="mx-1.5 text-input-border">vs.</span>
+                <span className="font-mono text-[#824e09] font-semibold">
                   {activePoint.secondaryLabel}
                 </span>
               </>
@@ -777,7 +775,7 @@ function PolarizationDumbbellChart({
             )}
           </div>
         ) : (
-          <span className="text-[#6c7d72]">
+          <span className="text-muted">
             Wider connecting bars reveal sharper partisan divergence between opposing environmental and conservative scorecards.
           </span>
         )}
@@ -837,7 +835,7 @@ export function ComparisonChartBlock({
               <span>Exceeds benchmark</span>
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-xs bg-[#d99b1e]" aria-hidden="true" />
+              <span className="h-2.5 w-2.5 rounded-xs bg-[#995e0d]" aria-hidden="true" />
               <span>Approaching limit</span>
             </span>
             <span className="inline-flex items-center gap-1.5">
@@ -864,7 +862,7 @@ export function ComparisonChartBlock({
             {chart.secondarySeriesName && (
               <span className="inline-flex items-center gap-1.5">
                 <span
-                  className={`h-2.5 w-2.5 ${isDumbbell ? 'rounded-full' : 'rounded-xs'} bg-[#d99b1e]`}
+                  className={`h-2.5 w-2.5 ${isDumbbell ? 'rounded-full' : 'rounded-xs'} bg-[#995e0d]`}
                   aria-hidden="true"
                 />
                 <span>{chart.secondarySeriesName}</span>
@@ -934,7 +932,7 @@ export function ComparisonChartBlock({
                   <div className="flex items-baseline gap-3 font-mono text-xs tabular-nums">
                     <span className="font-semibold text-[#245c3a]">{pt.primaryLabel}</span>
                     {pt.secondaryLabel && (
-                      <span className="font-semibold text-[#9a6510]">{pt.secondaryLabel}</span>
+                      <span className="font-semibold text-[#824e09]">{pt.secondaryLabel}</span>
                     )}
                   </div>
                 </div>
@@ -949,14 +947,14 @@ export function ComparisonChartBlock({
                   {sWidth != null && (
                     <div className="h-2 w-full overflow-hidden rounded-full bg-[#edf1eb]">
                       <div
-                        className="h-full rounded-full bg-[#d99b1e]"
+                        className="h-full rounded-full bg-[#995e0d]"
                         style={{ width: `${sWidth}%` }}
                       />
                     </div>
                   )}
                 </div>
 
-                {pt.note && <div className="text-xs text-[#6c7d72]">{pt.note}</div>}
+                {pt.note && <div className="text-xs text-muted">{pt.note}</div>}
               </div>
             );
           })}

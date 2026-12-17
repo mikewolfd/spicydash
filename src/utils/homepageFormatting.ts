@@ -13,6 +13,7 @@ export const SHORT_TOPIC_LABELS: Record<InsightPillar, string> = {
   rulemaking: 'Rulemaking',
   healthcare: 'Healthcare',
   courts: 'Courts',
+  reference: 'Reference',
 };
 
 const MONTHS_SHORT = [
@@ -231,7 +232,10 @@ function deriveSourcesFromTables(tables: { tableName: string }[] | undefined): s
   const seen = new Set<string>();
   const labels: string[] = [];
   for (const t of tables) {
-    const mapped = SOURCE_LABELS_BY_TABLE[t.tableName];
+    const mapped = SOURCE_LABELS_BY_TABLE[t.tableName] ??
+      (t.tableName.startsWith('refspec.') ? 'RefSpec' :
+        t.tableName.startsWith('spicyentities.') ? 'SpicyEntities' :
+        t.tableName.startsWith('congressional-tech.') ? 'Congressional Tech' : undefined);
     if (mapped && !seen.has(mapped)) {
       seen.add(mapped);
       labels.push(mapped);

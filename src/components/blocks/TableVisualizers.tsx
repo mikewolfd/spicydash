@@ -74,7 +74,7 @@ function RankedBarVisual({
               onBlur={() => setActiveId(null)}
               aria-label={`${item.label}: ${item.valueLabel}${item.sublabel ? `, ${item.sublabel}` : ''}`}
               className={`rounded-md py-1 transition-opacity duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#245c3a] ${
-                isDimmed ? 'opacity-60' : 'opacity-100'
+                isDimmed ? '' : 'focus-within:bg-sage-tint'
               }`}
             >
               <div className="flex flex-wrap items-baseline justify-between gap-2 text-xs sm:text-sm">
@@ -99,7 +99,7 @@ function RankedBarVisual({
 
                 <div className="flex items-baseline gap-2.5 font-mono text-xs tabular-nums shrink-0">
                   {item.meta && (
-                    <span className="text-[#6c7d72]">{item.meta}</span>
+                    <span className="text-muted">{item.meta}</span>
                   )}
                   <span className="font-semibold text-[#1a211d]">
                     {item.valueLabel}
@@ -191,7 +191,7 @@ function StackedSplitVisual({
               onBlur={() => setActiveId(null)}
               aria-label={`${item.label}: ${item.totalLabel} total. ${item.primaryText}, ${item.secondaryText}`}
               className={`rounded-md py-0.5 transition-opacity duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#245c3a] ${
-                isDimmed ? 'opacity-60' : 'opacity-100'
+                isDimmed ? '' : 'focus-within:bg-sage-tint'
               }`}
             >
               <div className="flex flex-wrap items-baseline justify-between gap-2 text-xs sm:text-sm">
@@ -215,7 +215,7 @@ function StackedSplitVisual({
                 </div>
 
                 <div className="flex items-baseline gap-2.5 font-mono text-xs tabular-nums shrink-0">
-                  <span className="text-[#6c7d72]">
+                  <span className="text-muted">
                     {item.primaryPct >= item.secondaryPct
                       ? `${item.primaryPct}% oppose`
                       : `${item.secondaryPct}% support`}
@@ -278,7 +278,7 @@ function StackedSplitVisual({
             </div>
           </>
         ) : (
-          <span className="text-[#6c7d72]">
+          <span className="text-muted">
             Hover or focus any spender bar to inspect exact oppose vs. support ad totals and top targeted race.
           </span>
         )}
@@ -435,14 +435,14 @@ function BubbleScatterVisual({
             </span>
           ))}
         </div>
-        <span className="font-mono text-[11px] text-[#6c7d72]">{sizeNote}</span>
+        <span className="font-mono text-xs text-muted">{sizeNote}</span>
       </div>
 
-      <div className="w-full overflow-hidden rounded-lg border border-[#edf1eb] bg-[#fcfcf7] p-2">
+      <div role="region" aria-label="Scrollable chart" tabIndex={0} className="w-full overflow-x-auto rounded-lg border border-[#edf1eb] bg-[#fcfcf7] p-2">
         <svg
           viewBox={`0 0 ${W} ${H}`}
-          className="h-auto w-full block"
-          role="img"
+          className="h-auto w-full block min-w-[43.75rem]"
+          role="group"
           aria-label={`Bubble scatter plot comparing ${xAxisLabel} and ${yAxisLabel}`}
         >
           {/* Subtle quadrant reference lines */}
@@ -469,8 +469,8 @@ function BubbleScatterVisual({
               <text
                 x={padL + 8}
                 y={padT - 8}
-                fontSize="10"
-                fill="#7a8c80"
+                fontSize="13"
+                fill="var(--color-muted)"
                 className="font-sans"
               >
                 {quadrantLabels.topLeft}
@@ -479,8 +479,8 @@ function BubbleScatterVisual({
                 x={padL + plotW - 4}
                 y={padT - 8}
                 textAnchor="end"
-                fontSize="10"
-                fill="#7a8c80"
+                fontSize="13"
+                fill="var(--color-muted)"
                 className="font-sans"
               >
                 {quadrantLabels.bottomRight}
@@ -505,8 +505,8 @@ function BubbleScatterVisual({
                   x={padL - 10}
                   y={y + 4}
                   textAnchor="end"
-                  fontSize="11"
-                  fill="#6c7d72"
+                  fontSize="13"
+                  fill="var(--color-muted)"
                   className="font-mono"
                 >
                   {t.label}
@@ -532,8 +532,8 @@ function BubbleScatterVisual({
                   x={x}
                   y={padT + plotH + 18}
                   textAnchor="middle"
-                  fontSize="11"
-                  fill="#6c7d72"
+                  fontSize="13"
+                  fill="var(--color-muted)"
                   className="font-mono"
                 >
                   {t.label}
@@ -563,7 +563,7 @@ function BubbleScatterVisual({
             x={padL + plotW / 2}
             y={H - 10}
             textAnchor="middle"
-            fontSize="11"
+            fontSize="13"
             fontWeight="600"
             fill="#4f6055"
           >
@@ -573,7 +573,7 @@ function BubbleScatterVisual({
             x={16}
             y={padT + plotH / 2}
             textAnchor="middle"
-            fontSize="11"
+            fontSize="13"
             fontWeight="600"
             fill="#4f6055"
             transform={`rotate(-90 16 ${padT + plotH / 2})`}
@@ -604,10 +604,8 @@ function BubbleScatterVisual({
                   }
                 }}
                 style={{
-                  opacity: isDimmed ? 0.35 : 1,
                   transition: 'opacity 150ms ease',
                   cursor: 'pointer',
-                  outline: 'none',
                 }}
               >
                 {needsLeader && (
@@ -634,7 +632,7 @@ function BubbleScatterVisual({
                   x={labelX}
                   y={labelY}
                   textAnchor={labelAnchor}
-                  fontSize="11.5"
+                  fontSize="13"
                   fontWeight={isActive ? '700' : '600'}
                   fill="#1a211d"
                 >
@@ -677,13 +675,13 @@ function BubbleScatterVisual({
                 {activePoint.sizeLabel} total
               </span>
               <span className="text-[#4f6055]">{activePoint.xLabel} patients</span>
-              <span className="font-semibold text-[#9a6510]">
+              <span className="font-semibold text-[#824e09]">
                 {activePoint.yLabel}
               </span>
             </div>
           </>
         ) : (
-          <div className="text-[#6c7d72]">
+          <div className="text-muted">
             Hover or click any bubble to inspect manufacturer, total public spending, patient count, and average annual cost per patient.
           </div>
         )}
@@ -732,7 +730,7 @@ function DumbbellVisual({
       </div>
 
       {/* Axis header */}
-      <div className="hidden sm:grid sm:grid-cols-[200px_1fr_140px] items-center gap-4 pb-2 border-b border-[#dfe5dc] text-[11px] font-mono text-[#6c7d72]">
+      <div className="hidden sm:grid sm:grid-cols-[200px_1fr_140px] items-center gap-4 pb-2 border-b border-[#dfe5dc] text-xs font-mono text-muted">
         <span className="font-sans font-semibold">Lawmaker</span>
         <div className="relative h-4">
           {ticks.map((t) => (
@@ -771,7 +769,7 @@ function DumbbellVisual({
               onBlur={() => setActiveId(null)}
               aria-label={`${item.label} (${item.sublabel ?? ''}): ${item.dots.map((d) => `${seriesByKey.get(d.seriesKey)?.label ?? d.seriesKey} ${d.label}`).join(', ')}`}
               className={`grid grid-cols-1 sm:grid-cols-[200px_1fr_140px] items-center gap-2 sm:gap-4 py-3 transition-opacity duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#245c3a] ${
-                isDimmed ? 'opacity-55' : 'opacity-100'
+                isDimmed ? '' : 'focus-within:bg-sage-tint'
               }`}
             >
               <div className="min-w-0">
@@ -790,7 +788,7 @@ function DumbbellVisual({
                   </CivicLink>
                 </div>
                 {item.sublabel && (
-                  <div className="font-mono text-[11px] text-[#6c7d72]">
+                  <div className="font-mono text-xs text-muted">
                     {item.sublabel}
                   </div>
                 )}
@@ -812,7 +810,7 @@ function DumbbellVisual({
                 <div className="h-1 w-full rounded-full bg-[#edf1eb]" />
                 {/* Connecting span line between min & max dot */}
                 <div
-                  className="absolute h-1.5 rounded-full bg-[#bbcaba]"
+                  className="absolute h-1.5 rounded-full bg-input-border"
                   style={{
                     left: `${leftPct}%`,
                     width: `${Math.max(1, rightPct - leftPct)}%`,
@@ -851,11 +849,11 @@ function DumbbellVisual({
                   return (
                     <span key={s.key} className="inline-flex items-center">
                       {idx > 0 && (
-                        <span className="mr-1.5 text-[#bbcaba]">/</span>
+                        <span className="mr-1.5 text-input-border">/</span>
                       )}
                       <span
                         className="font-semibold"
-                        style={{ color: dot ? s.color : '#8a9990' }}
+                        style={{ color: dot ? s.color : 'var(--color-muted)' }}
                       >
                         {dot ? dot.label : 'N/A'}
                       </span>
@@ -898,7 +896,7 @@ function DumbbellVisual({
             </div>
           </>
         ) : (
-          <span className="text-[#6c7d72]">
+          <span className="text-muted">
             Hover or focus any lawmaker track to compare exact environmental, conservative, and labor ratings side by side.
           </span>
         )}
@@ -941,13 +939,13 @@ function RangeBarVisual({
             </span>
           ))}
         </div>
-        <span className="font-mono text-[11px] text-[#6c7d72]">
+        <span className="font-mono text-xs text-muted">
           Log dollar scale (disclosed range)
         </span>
       </div>
 
       {/* Log axis ticks */}
-      <div className="hidden sm:grid sm:grid-cols-[220px_1fr_132px] items-center gap-4 pb-2 border-b border-[#dfe5dc] text-[11px] font-mono text-[#6c7d72]">
+      <div className="hidden sm:grid sm:grid-cols-[220px_1fr_132px] items-center gap-4 pb-2 border-b border-[#dfe5dc] text-xs font-mono text-muted">
         <span className="font-sans font-semibold">Asset & Owner</span>
         <div className="relative h-4">
           {ticks.map((t) => {
@@ -985,7 +983,7 @@ function RangeBarVisual({
               onBlur={() => setActiveId(null)}
               aria-label={`${item.label}: ${item.directionLabel}, ${item.rangeLabel}${item.dateLabel ? ` on ${item.dateLabel}` : ''}`}
               className={`grid grid-cols-1 sm:grid-cols-[220px_1fr_132px] items-center gap-2 sm:gap-4 py-3 transition-opacity duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#245c3a] ${
-                isDimmed ? 'opacity-55' : 'opacity-100'
+                isDimmed ? '' : 'focus-within:bg-sage-tint'
               }`}
             >
               <div className="min-w-0">
@@ -997,7 +995,7 @@ function RangeBarVisual({
                     className="font-semibold"
                   />
                 </div>
-                <div className="mt-0.5 text-[11px] text-[#56685d] flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                <div className="mt-0.5 text-xs text-[#56685d] flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
                   <span
                     className="font-semibold whitespace-nowrap"
                     style={{ color: item.color }}
@@ -1008,7 +1006,7 @@ function RangeBarVisual({
                     <span className="whitespace-nowrap">· {item.sublabel}</span>
                   )}
                   {item.dateLabel && (
-                    <span className="font-mono text-[#6c7d72] whitespace-nowrap">
+                    <span className="font-mono text-muted whitespace-nowrap">
                       · {item.dateLabel}
                     </span>
                   )}
@@ -1052,7 +1050,7 @@ function RangeBarVisual({
                 />
               </div>
 
-              <div className="font-mono text-[11px] sm:text-xs font-semibold tabular-nums text-[#1a211d] sm:text-right">
+              <div className="font-mono text-xs sm:text-xs font-semibold tabular-nums text-[#1a211d] sm:text-right">
                 {item.rangeLabel}
               </div>
             </div>
@@ -1067,18 +1065,18 @@ function RangeBarVisual({
             <span className="font-semibold text-[#1a211d]">
               {activeItem.label}
             </span>
-            <span className="mx-1.5 text-[#bbcaba]">·</span>
+            <span className="mx-1.5 text-input-border">·</span>
             <span style={{ color: activeItem.color }} className="font-semibold">
               {activeItem.directionLabel}
             </span>
-            <span className="mx-1.5 text-[#bbcaba]">·</span>
+            <span className="mx-1.5 text-input-border">·</span>
             <span className="font-mono tabular-nums">{activeItem.rangeLabel}</span>
             {activeItem.detail && (
               <span className="ml-2 text-[#56685d]">{activeItem.detail}</span>
             )}
           </div>
         ) : (
-          <span className="text-[#6c7d72]">
+          <span className="text-muted">
             STOCK Act disclosures report dollar ranges rather than exact amounts. Hover or focus any trade bar for full filing context.
           </span>
         )}
@@ -1099,7 +1097,7 @@ function CoverageGridVisual({
 }) {
   const accentMap: Record<NonNullable<CoverageCardItem['tone']>, string> = {
     forest: 'text-[#245c3a]',
-    marigold: 'text-[#9a6510]',
+    marigold: 'text-[#824e09]',
     teal: 'text-[#2f6f8f]',
     crimson: 'text-[#b84434]',
   };
@@ -1141,7 +1139,7 @@ function CoverageGridVisual({
 
             <div className="grid grid-cols-2 gap-3 border-t border-[#e5ebe2] pt-3">
               <div>
-                <div className="text-[11px] text-[#6c7d72]">
+                <div className="text-xs text-muted">
                   {item.primaryLabel}
                 </div>
                 <div
@@ -1151,7 +1149,7 @@ function CoverageGridVisual({
                 </div>
               </div>
               <div>
-                <div className="text-[11px] text-[#6c7d72]">
+                <div className="text-xs text-muted">
                   {item.secondaryLabel}
                 </div>
                 <div className="mt-0.5 font-mono text-base font-semibold tabular-nums text-[#1a211d]">
@@ -1201,7 +1199,7 @@ function ThresholdBarsVisual({
           <span>Past {thresholdValue}{unitLabel} limit</span>
         </span>
         <span className="inline-flex items-center gap-1.5">
-          <span className="h-2.5 w-2.5 rounded-xs bg-[#d99b1e]" aria-hidden="true" />
+          <span className="h-2.5 w-2.5 rounded-xs bg-[#995e0d]" aria-hidden="true" />
           <span>Approaching limit</span>
         </span>
         <span className="inline-flex items-center gap-1.5">
@@ -1218,7 +1216,7 @@ function ThresholdBarsVisual({
       </div>
 
       {/* Axis header */}
-      <div className="hidden sm:grid sm:grid-cols-[240px_1fr_140px] items-end gap-4 pb-2 border-b border-[#dfe5dc] text-[11px] font-mono text-[#6c7d72]">
+      <div className="hidden sm:grid sm:grid-cols-[240px_1fr_140px] items-end gap-4 pb-2 border-b border-[#dfe5dc] text-xs font-mono text-muted">
         <span className="font-sans font-semibold">Active Rule & Agency</span>
         <div className="relative h-8">
           {ticks.map((t) => (
@@ -1232,7 +1230,7 @@ function ThresholdBarsVisual({
             </span>
           ))}
           <span
-            className="absolute top-0 -translate-x-1/2 font-sans text-[10px] font-semibold text-[#b84434] whitespace-nowrap"
+            className="absolute top-0 -translate-x-1/2 font-sans text-xs font-semibold text-[#b84434] whitespace-nowrap"
             style={{ left: `${thresholdPct}%` }}
           >
             {thresholdValue}
@@ -1247,11 +1245,11 @@ function ThresholdBarsVisual({
           const widthPct = Math.max(4, projectLinearPercent(item.value, 0, axisMax));
           const isOver = item.value > thresholdValue;
           const isNear = !isOver && item.value >= thresholdValue * 0.75;
-          const barColor = isOver ? '#b84434' : isNear ? '#d99b1e' : '#245c3a';
+          const barColor = isOver ? '#b84434' : isNear ? '#995e0d' : '#245c3a';
           const statusColor = isOver
             ? 'text-[#b84434]'
             : isNear
-              ? 'text-[#9a6510]'
+              ? 'text-[#824e09]'
               : 'text-[#245c3a]';
           const isActive = activeId === item.id;
           const isDimmed = activeId != null && !isActive;
@@ -1266,7 +1264,7 @@ function ThresholdBarsVisual({
               onBlur={() => setActiveId(null)}
               aria-label={`${item.label}: ${item.valueLabel}${item.meta ? `, ${item.meta}` : ''}`}
               className={`grid grid-cols-1 sm:grid-cols-[240px_1fr_140px] items-center gap-2 sm:gap-4 py-3 transition-opacity duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#245c3a] ${
-                isDimmed ? 'opacity-55' : 'opacity-100'
+                isDimmed ? '' : 'focus-within:bg-sage-tint'
               }`}
             >
               <div className="min-w-0">
@@ -1284,7 +1282,7 @@ function ThresholdBarsVisual({
                   </CivicLink>
                 </div>
                 {item.sublabel && (
-                  <div className="mt-0.5 text-[11px] text-[#56685d] truncate">
+                  <div className="mt-0.5 text-xs text-[#56685d] truncate">
                     {item.sublabel}
                   </div>
                 )}
@@ -1307,7 +1305,7 @@ function ThresholdBarsVisual({
               <div className="flex sm:flex-col items-baseline sm:items-end justify-between sm:justify-center gap-2 sm:gap-0 font-mono text-xs tabular-nums whitespace-nowrap">
                 <span className={`font-semibold ${statusColor}`}>{item.valueLabel}</span>
                 {item.meta && (
-                  <span className="text-[11px] text-[#56685d]">{item.meta}</span>
+                  <span className="text-xs text-[#56685d]">{item.meta}</span>
                 )}
               </div>
             </div>
@@ -1325,7 +1323,7 @@ function ThresholdBarsVisual({
             )}
           </div>
         ) : (
-          <span className="text-[#6c7d72]">
+          <span className="text-muted">
             Hover or focus any active rulemaking bar to inspect RIN, White House submission date, and outside-party meeting activity.
           </span>
         )}

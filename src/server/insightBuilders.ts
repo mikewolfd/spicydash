@@ -1,3 +1,5 @@
+import { findAgencyRecord, type AgencyLookupCandidate } from '../utils/federalAgencyProfile.ts';
+import type { CivicDestination } from '../types/civic.ts';
 import type {
   BubblePoint,
   ComparisonPoint,
@@ -350,30 +352,6 @@ const PART_B_KNOWN_MAKERS: Record<string, string> = {
   'imfinzi': 'AstraZeneca',
   'padcev': 'Astellas / Pfizer',
   'enhertu': 'Daiichi Sankyo / AstraZeneca',
-};
-
-const AGENCY_DISPLAY_NAMES: Record<string, string> = {
-  EPA: 'EPA (Environment)',
-  HHS: 'HHS / CMS (Healthcare)',
-  CMS: 'CMS (Medicare & Medicaid)',
-  FDA: 'FDA (Food & Drugs)',
-  DOT: 'DOT (Transportation)',
-  FAA: 'FAA (Aviation)',
-  DOE: 'DOE (Energy)',
-  TREAS: 'Treasury & IRS',
-  IRS: 'IRS (Tax Rules)',
-  DHS: 'DHS (Homeland Security)',
-  USDA: 'USDA (Agriculture)',
-  DOL: 'DOL (Labor)',
-  DOD: 'DOD (Defense)',
-  DOI: 'DOI (Interior)',
-  DOC: 'Commerce (DOC)',
-  DOJ: 'Justice (DOJ)',
-  VA: 'Veterans Affairs (VA)',
-  HUD: 'HUD (Housing)',
-  ED: 'Education (ED)',
-  OCC: 'OCC (Banking)',
-  ACF: 'HHS / ACF (Family Services)',
 };
 
 function cleanDrugBrand(raw: string): string {
@@ -730,6 +708,7 @@ export function buildBudgetInsight(
     ? [
         {
           label: 'Social Security (mandatory)',
+          destination: { kind: 'archetype', archetype: 'atlas-concept', key: 'Social Security' } as const,
           amountUsd: ssUsd,
           sharePct: ssPct,
           sourceLabel: `Earned benefits funded by payroll taxes${payrollTaxUsd > 0 ? ` (FY ${latestFy} payroll tax receipts: ${formatUsdCompact(payrollTaxUsd)})` : ''}.`,
@@ -737,6 +716,7 @@ export function buildBudgetInsight(
         },
         {
           label: 'Medicare (mandatory)',
+          destination: { kind: 'archetype', archetype: 'atlas-concept', key: 'Medicare' } as const,
           amountUsd: medicareUsd,
           sharePct: medicarePct,
           sourceLabel:
@@ -1266,7 +1246,7 @@ export function buildMoneyInsight(
   const summaryParts: string[] = [];
   if (hasInHouse && hasFirmIncome) {
     summaryParts.push(
-      `Kept separate (expenses can include firm fees; incomplete coverage).`
+      `Selected ${latestYear} filings report ${formatUsdCompact(totalInHouseExpensesUsd)} in expenses and ${formatUsdCompact(totalFirmIncomeUsd)} in firm income. Read them separately because expenses can include fees.`
     );
   } else if (hasLobby) {
     summaryParts.push(`Selected ${latestYear} Senate LDA profiles (incomplete coverage).`);
@@ -1543,8 +1523,22 @@ export function buildRulemakingInsight(
   oiraMeetings: OiraMeetingRow[],
   lifecycleStats: AgencyLifecycleStatRow[],
   commentPeriodsRowCount: number,
-  ctx: LiveBuildContext
+  ctx: LiveBuildContext,
+  agencies: AgencyLookupCandidate[] = []
 ): InsightDashboard {
+  // OIRA office codes are local to the review file. Prefer the publisher's full
+  // name and link only when a directory entry resolves without ambiguity.
+  const officeNames = new Map<string, Set<string>>();
+  function office(code: string) {
+    const names = officeNames.get(code);
+    const label = names?.size === 1 ? [...names][0] : code;
+    const agency = names && names.size > 1 ? undefined :
+      findAgencyRecord(agencies, label) ?? findAgencyRecord(agencies, code);
+    const destination: CivicDestination = agency
+      ? { kind: 'archetype', archetype: 'federal-agency', key: agency.resource_iri }
+      : { kind: 'none' };
+    return { label, destination };
+  }
   const underReview = oiraReviews.filter(
     (r) => String(r.review_status ?? '').toLowerCase() === 'under review'
   );
@@ -1562,12 +1556,19 @@ export function buildRulemakingInsight(
   const allRecentDays: number[] = [];
 
   for (const r of oiraReviews) {
+    const code = String(r.agency_code ?? '').trim().toUpperCase();
+    const name = r.agency_name?.trim();
+    if (name && code) {
+      const existing = officeNames.get(code) ?? new Set<string>();
+      existing.add(name);
+      officeNames.set(code, existing);
+    }
     if (String(r.review_status ?? '').toLowerCase() === 'under review') continue;
     const days = r.review_days != null ? toNum(r.review_days) : -1;
     const recDate = toIsoDate(r.received_date);
     if (days < 0 || !recDate || recDate < '2024-01-01') continue;
     allRecentDays.push(days);
-    const ag = String(r.agency_code ?? '').trim().toUpperCase();
+    const ag = code;
     if (!ag) continue;
     const cur = agencyDays.get(ag) ?? { sumDays: 0, count: 0, majorCount: 0 };
     cur.sumDays += days;
@@ -1604,17 +1605,12 @@ export function buildRulemakingInsight(
   if (topAgencies.length === 0) return base;
 
   const chartPoints: ComparisonPoint[] = topAgencies.map((ag) => ({
-    label: AGENCY_DISPLAY_NAMES[ag.code] ?? `${ag.code} Rules`,
+    ...office(ag.code),
     meta: `${ag.count} reviews · ${ag.meetings} logged OIRA meetings`,
     primaryValue: ag.avgDays,
     primaryLabel: `${ag.avgDays} days avg`,
     secondaryValue: 90,
     secondaryLabel: '90-day limit',
-    destination: {
-      kind: 'archetype',
-      archetype: 'federal-agency',
-      key: ag.code,
-    },
     note:
       ag.avgDays > 90
         ? `Exceeds the 90-day Executive Order 12866 review benchmark across ${ag.count} recent concluded reviews (${ag.majorCount} economically significant/major).`
@@ -1650,15 +1646,7 @@ export function buildRulemakingInsight(
         received: formatShortDate(recIso),
         meetings: String(mtgs),
       },
-      cellDestinations: ag
-        ? {
-            agency: {
-              kind: 'archetype',
-              archetype: 'federal-agency',
-              key: ag,
-            },
-          }
-        : undefined,
+      cellDestinations: { agency: office(ag).destination },
       sortValues: { received: recIso, meetings: mtgs },
       inlineVisuals:
         daysHeld != null
@@ -1701,7 +1689,7 @@ export function buildRulemakingInsight(
     whyItMatters: `${underReview.length} rules are awaiting OIRA clearance alongside ${oiraMeetings.length.toLocaleString('en-US')} logged outside-party meetings.`,
     takeaways: [
       `${underReview.length} rules are currently pending in the OIRA queue out of ${oiraReviews.length.toLocaleString('en-US')} total logged reviews.`,
-      `Concluded OIRA reviews received since Jan 2024 had a ${medianOiraDays ?? 'N/A'}-day median duration (${AGENCY_DISPLAY_NAMES[slowest.code] ?? slowest.code} averaged ${slowest.avgDays} days).`,
+      `Concluded OIRA reviews received since Jan 2024 had a ${medianOiraDays ?? 'N/A'}-day median duration (${office(slowest.code).label} averaged ${slowest.avgDays} days).`,
       ...(overallRulesCount != null && overallMedianDays != null
         ? [
             `Across ${overallRulesCount.toLocaleString('en-US')} historical rulemakings, median proposal-to-final duration is ${overallMedianDays} days.`,
@@ -2964,7 +2952,7 @@ export function buildScorecardsInsight(
           unit: '%',
           series: [
             { key: 'lcv', label: 'LCV Environmental', color: '#245c3a' },
-            { key: 'heritage', label: 'Heritage Conservative', color: '#d99b1e' },
+            { key: 'heritage', label: 'Heritage Conservative', color: '#995e0d' },
             { key: 'afl', label: 'AFL-CIO Labor', color: '#2f6f8f' },
           ],
           items: crossoverMembers.map((m): DumbbellItem => {

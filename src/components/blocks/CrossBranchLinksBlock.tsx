@@ -48,7 +48,7 @@ export function CrossBranchLinksBlock({
         <h2 className="font-editorial font-normal text-2xl text-[#1a211d]">
           {title}
         </h2>
-        <span className="font-mono text-xs text-[#6c7d72] tabular-nums">
+        <span className="font-mono text-xs text-muted tabular-nums">
           {totalCount} linked
         </span>
       </div>
@@ -98,7 +98,7 @@ export function CrossBranchLinksBlock({
                     textAnchor="middle"
                     dominantBaseline="central"
                     fill="#FFFFFF"
-                    fontSize="11"
+                    fontSize="14"
                     fontFamily="IBM Plex Mono, monospace"
                     fontWeight="600"
                   >
@@ -109,7 +109,7 @@ export function CrossBranchLinksBlock({
                     y="68"
                     textAnchor="middle"
                     fill={hasActivity ? '#1a211d' : '#8a9a8e'}
-                    fontSize="11"
+                    fontSize="14"
                     fontFamily="Plus Jakarta Sans, sans-serif"
                     fontWeight={isSelf ? '700' : '500'}
                   >
@@ -147,12 +147,12 @@ export function CrossBranchLinksBlock({
                       <div className="mt-0.5 text-sm font-semibold text-[#1a211d] group-hover:text-[#245c3a]">
                         {target.name}
                       </div>
-                      <div className="mt-0.5 text-xs leading-relaxed text-[#6c7d72]">
+                      <div className="mt-0.5 text-xs leading-relaxed text-muted">
                         {link.plainWhy}
                       </div>
                     </div>
                     <ArrowRight
-                      className="mt-1 h-4 w-4 shrink-0 text-[#6c7d72] transition-transform group-hover:translate-x-0.5 group-hover:text-[#245c3a]"
+                      className="mt-1 h-4 w-4 shrink-0 text-muted transition-transform group-hover:translate-x-0.5 group-hover:text-[#245c3a]"
                       aria-hidden="true"
                     />
                   </button>
@@ -182,12 +182,12 @@ export function CrossBranchLinksBlock({
                       <div className="mt-0.5 text-sm font-semibold text-[#1a211d] group-hover:text-[#245c3a]">
                         {target.name}
                       </div>
-                      <div className="mt-0.5 text-xs leading-relaxed text-[#6c7d72] line-clamp-2">
+                      <div className="mt-0.5 text-xs leading-relaxed text-muted line-clamp-2">
                         {target.subtitle}
                       </div>
                     </div>
                     <ArrowRight
-                      className="mt-1 h-4 w-4 shrink-0 text-[#6c7d72] transition-transform group-hover:translate-x-0.5 group-hover:text-[#245c3a]"
+                      className="mt-1 h-4 w-4 shrink-0 text-muted transition-transform group-hover:translate-x-0.5 group-hover:text-[#245c3a]"
                       aria-hidden="true"
                     />
                   </button>

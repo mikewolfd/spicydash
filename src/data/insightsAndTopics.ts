@@ -1347,179 +1347,27 @@ export const INSIGHT_DASHBOARDS: InsightDashboard[] = [
  */
 export const TOPIC_LENSES: TopicLens[] = [
   {
-    id: 'topic-energy',
-    name: 'Energy & Clean Grid',
-    subtitle: 'Cross-branch lens across legislation, FERC/EPA rulemaking, lobbying, and courts',
-    plainSummary:
-      'Brings together every active bill, agency rule, committee hearing, lobbying campaign, and federal lawsuit shaping America’s electric grid and utility costs.',
-    whyItMatters:
-      'Energy policy moves simultaneously in Congress (H.R. 4182), at federal agencies (EPA & FERC rules), and in federal appeals courts.',
-    takeaways: [
-      'Congress enacted the $8.4B Clean Grid Modernization Act (H.R. 4182) with bipartisan support to cut multistate power-line permit waits from 7 years to 2 years.',
-      'FERC has an active public comment window open through Dec 27, 2026 (RIN 1902-AG44) to write the implementing permitting and landowner-notice rules.',
-      'Energy and electric utilities spent $498M lobbying Washington in 2026, while Apex Energy Corp simultaneously seeks grid grants and sues the EPA over power-plant water limits.',
-    ],
-    conceptTags: [
-      { concept: 'crs-subject', code: 'Energy / Electric Power' },
-      { concept: 'lda-general-issue-code', code: 'ENG / UTI' },
-      { concept: 'federal-register-topic', code: 'Electric Utilities' },
-    ],
-    keywords: ['energy', 'grid', 'power', 'electric', 'electricity', 'utility', 'utilities', 'transmission'],
-    recordIds: [
-      'hr-4182-clean-grid',
-      'rule-ferc-grid-siting-2026',
-      'apex-energy-corp',
-      'cmte-senate-energy',
-      'case-apex-v-epa',
-      'sen-elena-vance',
-      'rep-marcus-thorne',
-      'lobbyist-claire-bennett',
-    ],
+    id: 'topic-energy', name: 'Energy & Clean Grid',
+    subtitle: 'Explore federal rules and lobbying disclosures related to energy.',
+    keywords: ['energy', 'grid', 'electricity', 'utilities', 'transmission'],
     insightIds: ['insight-money-influence', 'insight-rulemaking'],
-    ddkTables: [
-      {
-        tableName: 'bill_subjects',
-        plainRole: 'CRS policy area and subject tags for energy bills',
-        filterHint: "WHERE policy_area = 'Energy'",
-      },
-      {
-        tableName: 'lobbying_activities',
-        plainRole: 'Lobbying disclosures tagged with Energy (ENG) or Utilities (UTI)',
-        filterHint: "WHERE general_issue_code IN ('ENG', 'UTI')",
-      },
-      {
-        tableName: 'unified_agenda',
-        plainRole: 'Active DOE, FERC, and EPA energy rulemakings',
-        filterHint: "WHERE agency_code IN ('DOE', 'FERC', 'EPA')",
-      },
-    ],
   },
   {
-    id: 'topic-healthcare',
-    name: 'Healthcare & Hospital Antitrust',
-    subtitle: 'Cross-branch lens across CMS drug spend, nonprofit hospitals, FTC enforcement, and courts',
-    plainSummary:
-      'Connects Medicare & Medicaid drug outlays by manufacturer, IRS Form 990 nonprofit hospital finances, FTC merger challenges, and federal antitrust trials.',
-    whyItMatters:
-      'Hospital concentration and prescription drug prices are the two largest drivers of family health insurance premiums and federal Medicare outlays.',
-    takeaways: [
-      'Just five brand-name drugs (Eliquis, Ozempic, Jardiance, Keytruda, and Eylea) accounted for $56.2B in combined annual Medicare and Medicaid spending.',
-      'The FTC and DOJ sued in Manhattan federal court to block Meridian Health Systems’ $2.9B buyout of three community hospitals, which would give it 68% of local beds.',
-      'Healthcare & Pharmaceuticals led every U.S. industry in Washington lobbying ($742M across Q1-Q3 2026).',
-    ],
-    conceptTags: [
-      { concept: 'crs-subject', code: 'Health / Medicare' },
-      { concept: 'lda-general-issue-code', code: 'HCR / MMM' },
-      { concept: 'federal-register-topic', code: 'Health Care' },
-    ],
-    keywords: ['healthcare', 'health', 'hospital', 'hospitals', 'medicare', 'medicaid', 'antitrust', 'drugs', 'pharma'],
-    recordIds: [
-      'case-ftc-v-meridian',
-      'meridian-health-systems',
-      'ftc-agency',
-      'judge-david-callahan',
-    ],
+    id: 'topic-healthcare', name: 'Health care',
+    subtitle: 'Compare drug spending and hospital data, then explore lobbying disclosures.',
+    keywords: ['healthcare', 'health', 'hospital', 'hospitals', 'medicare', 'medicaid', 'drugs', 'pharma'],
     insightIds: ['insight-healthcare', 'insight-money-influence'],
-    ddkTables: [
-      {
-        tableName: 'cms_part_d_drug_spending',
-        plainRole: 'Medicare Part D prescription drug costs',
-        filterHint: 'LIMIT 100',
-      },
-      {
-        tableName: 'hospital_cost_reports',
-        plainRole: 'Hospital bed counts, charity care, and Medicare shares',
-        filterHint: 'LIMIT 100',
-      },
-      {
-        tableName: 'irs990_filings',
-        plainRole: 'Nonprofit hospital revenue and executive pay',
-        filterHint: 'LIMIT 100',
-      },
-    ],
   },
   {
-    id: 'topic-environment',
-    name: 'Environment & Clean Water',
-    subtitle: 'Cross-branch lens across EPA rulemaking, public comments, White House OIRA, and courts',
-    plainSummary:
-      'Tracks major environmental regulations from proposed drafts and tens of thousands of public comments through White House review and D.C. Circuit litigation.',
-    whyItMatters:
-      'Shows both sides of major environmental rules: drinking-water protection downstream from power plants alongside compliance costs argued by regulated utilities.',
-    takeaways: [
-      'EPA’s 2026 Clean Water Rule (RIN 2040-AG12) requires zero-discharge heavy-metal filters at 140 power plants after drawing 42,810 public comments and 19 White House OIRA meetings.',
-      'A three-judge D.C. Circuit panel heard oral arguments in Apex Energy Corp v. EPA in November 2026, testing agency water-filter authority after Loper Bright ended automatic judicial deference.',
-      '58% of EPA’s $9.6B annual spending flows directly to states and towns for clean-water pipe and treatment-plant upgrades.',
-    ],
-    conceptTags: [
-      { concept: 'crs-subject', code: 'Environmental Protection' },
-      { concept: 'lda-general-issue-code', code: 'ENV / CAW' },
-      { concept: 'federal-register-topic', code: 'Water Pollution Control' },
-    ],
+    id: 'topic-environment', name: 'Environment and clean water',
+    subtitle: 'Explore rulemaking, public comments and congressional scorecards.',
     keywords: ['environment', 'water', 'clean water', 'climate', 'pollution', 'emissions', 'epa'],
-    recordIds: [
-      'epa-agency',
-      'rule-epa-clean-water-2026',
-      'case-apex-v-epa',
-      'apex-energy-corp',
-      'place-oh-09',
-    ],
     insightIds: ['insight-rulemaking', 'insight-scorecards'],
-    ddkTables: [
-      {
-        tableName: 'comments',
-        plainRole: 'Citizen and industry comments on EPA dockets',
-        filterHint: "WHERE docket_id LIKE 'EPA-%'",
-      },
-      {
-        tableName: 'oira_meetings',
-        plainRole: 'White House outside-party meetings on environmental rules',
-        filterHint: "WHERE rin LIKE '20%'",
-      },
-      {
-        tableName: 'court_dockets',
-        plainRole: 'Federal court challenges to EPA rules',
-        filterHint: "WHERE case_name ILIKE '%EPA%'",
-      },
-    ],
   },
   {
-    id: 'topic-budget',
-    name: 'Federal Budget, Taxes & Spending',
-    subtitle: 'Cross-branch lens across CBO baselines, Treasury actuals, and local USAspending grants',
-    plainSummary:
-      'Unifies the $7.14T federal budget outlook, congressional bill cost estimates, and real contract and grant dollars landing in local congressional districts.',
-    whyItMatters:
-      'Connects macro national debt numbers ($36.2T) straight down to local infrastructure grants, hospital funding, and federal office leases.',
-    takeaways: [
-      'FY 2026 federal outlays ($7.14T) exceed tax revenues ($5.28T) by $1.86T, with net debt interest reaching $1.00T/year (14% of the total budget).',
-      'Every major bill is scored over 10 years by the nonpartisan CBO before Congress votes, such as H.R. 4182 (+$3.1B net after $5.3B in corridor lease fees).',
-      'District-level USAspending and GSA lease tables trace federal dollars directly to local ZIP codes, such as $1.28B flowing into Ohio District 9.',
-    ],
-    conceptTags: [
-      { concept: 'crs-subject', code: 'Economics & Public Finance' },
-      { concept: 'lda-general-issue-code', code: 'BUD / TAX' },
-      { concept: 'gao-recommendation-topic', code: 'Budget & Spending' },
-    ],
-    keywords: ['budget', 'taxes', 'tax', 'spending', 'deficit', 'debt', 'contracts', 'grants'],
-    recordIds: ['cbo-budget-outlook', 'hr-4182-clean-grid', 'place-oh-09', 'sen-elena-vance'],
+    id: 'topic-budget', name: 'Federal budget and spending',
+    subtitle: 'Explore federal budget history and lobbying expenditures.',
+    keywords: ['budget', 'taxes', 'tax', 'spending', 'deficit', 'debt'],
     insightIds: ['insight-budget', 'insight-money-influence'],
-    ddkTables: [
-      {
-        tableName: 'cbo_ten_year_budget',
-        plainRole: 'Official 10-year federal budget baseline',
-        filterHint: 'LIMIT 100',
-      },
-      {
-        tableName: 'treasury_statement_periods',
-        plainRole: 'Monthly Treasury actual receipts and outlays',
-        filterHint: 'LIMIT 100',
-      },
-      {
-        tableName: 'usaspending_awards',
-        plainRole: 'Federal contracts and grants by agency and district',
-        filterHint: 'LIMIT 100',
-      },
-    ],
   },
 ];

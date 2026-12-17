@@ -1,7 +1,6 @@
 import type {
   LiveActivityFeedPayload,
   LiveActivityItem,
-  LiveStarterChip,
 } from '../types/civic.ts';
 import { formatUsdCompact } from '../utils/formatters.ts';
 import {
@@ -629,7 +628,7 @@ async function computeLiveActivityFeed(
         plainDetail: detailParts.join(' · '),
         stafferCitation: `SAP | ${cleanAdmin} | ${r.congress ? `${formatOrdinal(r.congress)} Congress` : 'Congress'} | ${r.date}`,
         ddkTable: 'administration_policy_statements',
-        targetInsightId: 'insight-bill-diffs',
+        targetInsightId: 'insight-exec-leg-friction',
         externalUrl: isHttpUrl(r.pdfUrl) ? r.pdfUrl : undefined,
         externalLabel: isHttpUrl(r.pdfUrl) ? 'Source PDF' : undefined,
       });
@@ -1034,39 +1033,6 @@ async function computeLiveActivityFeed(
     usedIds.add(candidate);
   }
 
-  const starterChips: LiveStarterChip[] = [
-    {
-      label: 'FCC',
-      query: 'Federal Communications Commission',
-      archetype: 'federal-agency',
-      entityKey: 'Federal Communications Commission',
-    },
-    {
-      label: 'EPA',
-      query: 'Environmental Protection Agency',
-      archetype: 'federal-agency',
-      entityKey: 'Environmental Protection Agency',
-    },
-    {
-      label: 'Clean Water Act',
-      query: 'Clean Water Act',
-      archetype: 'popular-act',
-      entityKey: 'Clean Water Act',
-    },
-    {
-      label: 'Eli Lilly & Co (SEC)',
-      query: 'Eli Lilly & Co',
-      archetype: 'corporate-family',
-      entityKey: 'org:24d2f6d5d536fbb2',
-    },
-    {
-      label: 'Senate Commerce',
-      query: 'Senate Commerce',
-      archetype: 'congressional-committee',
-      entityKey: 'org:4c41c16f45592986',
-    },
-  ];
-
   const payload: LiveActivityFeedPayload = {
     releaseId: manifest.releaseId,
     releaseShortId: manifest.releaseShortId,
@@ -1081,7 +1047,6 @@ async function computeLiveActivityFeed(
         ? `Sampled federal filings with full dates in the latest ${windowed.windowDays}-day window. Older and full-history records are available in the dashboards above.`
         : 'Sampled recent federal filings from public catalog tables.',
     items: recentItems,
-    starterChips,
   };
 
   cachedActivity = {

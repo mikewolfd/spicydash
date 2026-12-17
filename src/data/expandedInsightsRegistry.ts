@@ -1,3 +1,4 @@
+import { DASHBOARD_DIRECTORY_BY_ID } from './dashboardDirectory.ts';
 import type {
   ComparisonChartSection,
   DataTableSection,
@@ -25,7 +26,6 @@ export const CORE_INSIGHT_PILLARS: Record<
 interface CompactInsightBlueprint {
   id: string;
   taskId: string;
-  pillar: InsightPillar;
   servingTable: string;
   kicker: string;
   accentClass: string;
@@ -48,13 +48,14 @@ interface CompactInsightBlueprint {
 function makeDashboard(bp: CompactInsightBlueprint): InsightDashboard {
   return {
     ...bp,
+    pillar: DASHBOARD_DIRECTORY_BY_ID.get(bp.id)?.pillar,
     updatedDate: 'Updated Live',
     dataSource: 'fallback',
   };
 }
 
 /**
- * 24 narrative-first public-interest dashboards across 7 policy pillars.
+ * Additional dashboard templates. The directory owns their categories.
  * Nine are hydrated live at runtime from public federal datasets by multiCatalogGraphService.ts.
  */
 export const EXPANDED_24_INSIGHTS: InsightDashboard[] = [
@@ -62,7 +63,6 @@ export const EXPANDED_24_INSIGHTS: InsightDashboard[] = [
   makeDashboard({
     id: 'insight-contracting-atlas',
     taskId: 'P3-02',
-    pillar: 'fiscal',
     servingTable: 'S03 corporate_parent_rollups',
     kicker: 'Federal Contracts · Spending + Leases + Corporate Filings',
     accentClass: 'text-[#245c3a]',
@@ -135,7 +135,6 @@ export const EXPANDED_24_INSIGHTS: InsightDashboard[] = [
   makeDashboard({
     id: 'insight-agency-lineage',
     taskId: 'P3-03',
-    pillar: 'fiscal',
     servingTable: 'S07 agency_lineage_metrics',
     kicker: 'Agency History · Federal Register + Budget Continuity',
     accentClass: 'text-[#245c3a]',
@@ -204,7 +203,6 @@ export const EXPANDED_24_INSIGHTS: InsightDashboard[] = [
   makeDashboard({
     id: 'insight-office-spending',
     taskId: 'P3-04',
-    pillar: 'fiscal',
     servingTable: 'S11 macro_insight_panels',
     kicker: 'Congressional Operations · House & Senate Office Budgets',
     accentClass: 'text-[#245c3a]',
@@ -275,7 +273,6 @@ export const EXPANDED_24_INSIGHTS: InsightDashboard[] = [
   makeDashboard({
     id: 'insight-foreign-footprint',
     taskId: 'P3-05',
-    pillar: 'fiscal',
     servingTable: 'S11 macro_insight_panels',
     kicker: 'Foreign Policy · U.S. Aid + Foreign Lobbying + Sanctions',
     accentClass: 'text-[#245c3a]',
@@ -347,7 +344,6 @@ export const EXPANDED_24_INSIGHTS: InsightDashboard[] = [
   makeDashboard({
     id: 'insight-corporate-shadow-footprint',
     taskId: 'P3-07',
-    pillar: 'money',
     servingTable: 'S03 corporate_parent_rollups',
     kicker: 'Corporate Influence · Parent Companies + PACs + Testimony',
     accentClass: 'text-[#8c5a10]',
@@ -416,7 +412,6 @@ export const EXPANDED_24_INSIGHTS: InsightDashboard[] = [
   makeDashboard({
     id: 'insight-ownership-interlocks',
     taskId: 'P3-08',
-    pillar: 'money',
     servingTable: 'S04 graph_edges_by_subject',
     kicker: 'Corporate Governance · Major Owners + Shared Directors',
     accentClass: 'text-[#8c5a10]',
@@ -485,7 +480,6 @@ export const EXPANDED_24_INSIGHTS: InsightDashboard[] = [
   makeDashboard({
     id: 'insight-nonprofit-grant-flow',
     taskId: 'P3-09',
-    pillar: 'money',
     servingTable: 'S04 graph_edges_by_subject',
     kicker: 'Dark Money & Grants · Nonprofits → 527 Groups → PACs',
     accentClass: 'text-[#8c5a10]',
@@ -557,7 +551,6 @@ export const EXPANDED_24_INSIGHTS: InsightDashboard[] = [
   makeDashboard({
     id: 'insight-jfc-coalitions',
     taskId: 'P3-10',
-    pillar: 'money',
     servingTable: 'S04 graph_edges_by_subject',
     kicker: 'Campaign Finance · Joint Fundraising & Leadership PACs',
     accentClass: 'text-[#8c5a10]',
@@ -627,7 +620,6 @@ export const EXPANDED_24_INSIGHTS: InsightDashboard[] = [
   makeDashboard({
     id: 'insight-fec-fara-enforcement',
     taskId: 'P3-11',
-    pillar: 'money',
     servingTable: 'S11 macro_insight_panels',
     kicker: 'Political Compliance · FEC Violations + Campaign Debt + FARA',
     accentClass: 'text-[#8c5a10]',
@@ -699,7 +691,6 @@ export const EXPANDED_24_INSIGHTS: InsightDashboard[] = [
   makeDashboard({
     id: 'insight-pre-flagged-conflicts',
     taskId: 'P3-13',
-    pillar: 'ethics',
     servingTable: 'S06 conflict_triangles',
     kicker: 'Ethics & Conflicts · Revolving Door + Role Overlaps',
     accentClass: 'text-[#8c3b23]',
@@ -768,7 +759,6 @@ export const EXPANDED_24_INSIGHTS: InsightDashboard[] = [
   makeDashboard({
     id: 'insight-three-branch-trading',
     taskId: 'P3-14',
-    pillar: 'ethics',
     servingTable: 'S06 conflict_triangles',
     kicker: 'Official Stock Trades · Congress + Executive + Judiciary',
     accentClass: 'text-[#8c3b23]',
@@ -839,7 +829,6 @@ export const EXPANDED_24_INSIGHTS: InsightDashboard[] = [
   makeDashboard({
     id: 'insight-judicial-recusal',
     taskId: 'P3-15',
-    pillar: 'ethics',
     servingTable: 'S06 conflict_triangles',
     kicker: 'Judicial Ethics · Stock Holdings + Panel Recusals + Travel',
     accentClass: 'text-[#8c3b23]',
@@ -910,7 +899,6 @@ export const EXPANDED_24_INSIGHTS: InsightDashboard[] = [
   makeDashboard({
     id: 'insight-bill-diffs',
     taskId: 'P3-17',
-    pillar: 'legislation',
     servingTable: 'S08 law_cfr_court_lineage',
     kicker: 'Legislative Text · Version Diffs + Spending Changes + Veto Threats',
     accentClass: 'text-[#245c3a]',
@@ -990,7 +978,6 @@ export const EXPANDED_24_INSIGHTS: InsightDashboard[] = [
   makeDashboard({
     id: 'insight-hearing-intelligence',
     taskId: 'P3-18',
-    pillar: 'legislation',
     servingTable: 'S12 cross_catalog_events',
     kicker: 'Congressional Hearings · Testimony + Witnesses + Lobbying',
     accentClass: 'text-[#245c3a]',
@@ -1061,7 +1048,6 @@ export const EXPANDED_24_INSIGHTS: InsightDashboard[] = [
   makeDashboard({
     id: 'insight-popular-act-churn',
     taskId: 'P3-19',
-    pillar: 'legislation',
     servingTable: 'S08 law_cfr_court_lineage',
     kicker: 'Federal Statutes · Popular Laws + U.S. Code Evolution',
     accentClass: 'text-[#245c3a]',
@@ -1130,7 +1116,6 @@ export const EXPANDED_24_INSIGHTS: InsightDashboard[] = [
   makeDashboard({
     id: 'insight-exec-leg-friction',
     taskId: 'P3-20',
-    pillar: 'legislation',
     servingTable: 'S11 macro_insight_panels',
     kicker: 'Separation of Powers · Vetoes + Executive Orders + Confirmations',
     accentClass: 'text-[#245c3a]',
@@ -1206,7 +1191,6 @@ export const EXPANDED_24_INSIGHTS: InsightDashboard[] = [
   makeDashboard({
     id: 'insight-loper-bright-risk',
     taskId: 'P3-22',
-    pillar: 'rulemaking',
     servingTable: 'S08 law_cfr_court_lineage',
     kicker: 'Administrative Law · Statutes + Federal Rules + Courts',
     accentClass: 'text-[#1c5f56]',
@@ -1278,7 +1262,6 @@ export const EXPANDED_24_INSIGHTS: InsightDashboard[] = [
   makeDashboard({
     id: 'insight-telecom-independent',
     taskId: 'P3-23',
-    pillar: 'rulemaking',
     servingTable: 'S11 macro_insight_panels',
     kicker: 'Independent Commissions · FCC + FERC + FTC + SEC',
     accentClass: 'text-[#1c5f56]',
@@ -1349,7 +1332,6 @@ export const EXPANDED_24_INSIGHTS: InsightDashboard[] = [
   makeDashboard({
     id: 'insight-gao-oversight',
     taskId: 'P3-24',
-    pillar: 'rulemaking',
     servingTable: 'S07 agency_lineage_metrics',
     kicker: 'Government Watchdog · GAO Audits + Open Fixes + Bid Protests',
     accentClass: 'text-[#1c5f56]',
@@ -1423,7 +1405,6 @@ export const EXPANDED_24_INSIGHTS: InsightDashboard[] = [
   makeDashboard({
     id: 'insight-provider-integrity',
     taskId: 'P3-26',
-    pillar: 'healthcare',
     servingTable: 'S11 macro_insight_panels',
     kicker: 'Healthcare Integrity · Pharma Payments + Barred Providers + Hospitals',
     accentClass: 'text-[#1c5f56]',
@@ -1495,7 +1476,6 @@ export const EXPANDED_24_INSIGHTS: InsightDashboard[] = [
   makeDashboard({
     id: 'insight-judiciary-precedent',
     taskId: 'P3-27',
-    pillar: 'courts',
     servingTable: 'S08 law_cfr_court_lineage',
     kicker: 'Federal Courts · Trial Dockets + Circuit Splits + Supreme Court',
     accentClass: 'text-[#394a6d]',
@@ -1566,7 +1546,6 @@ export const EXPANDED_24_INSIGHTS: InsightDashboard[] = [
   makeDashboard({
     id: 'insight-corporate-distress',
     taskId: 'P3-28',
-    pillar: 'courts',
     servingTable: 'S03 corporate_parent_rollups',
     kicker: 'Taxpayer Risk · Bankruptcies + Federal Contracts + Leases',
     accentClass: 'text-[#8c3b23]',
@@ -1636,7 +1615,6 @@ export const EXPANDED_24_INSIGHTS: InsightDashboard[] = [
   makeDashboard({
     id: 'insight-topic-atlas',
     taskId: 'P3-29',
-    pillar: 'courts',
     servingTable: 'S09 atlas_topic_rollups',
     kicker: 'Policy Index · Bills + Rules + Lobbying + Courts',
     accentClass: 'text-[#394a6d]',
@@ -1704,7 +1682,6 @@ export const EXPANDED_24_INSIGHTS: InsightDashboard[] = [
   makeDashboard({
     id: 'insight-catalog-integrity',
     taskId: 'P3-30',
-    pillar: 'courts',
     servingTable: 'S02 entity_dossiers',
     kicker: 'Public Record Verification · Identity Audits + Source Trail',
     accentClass: 'text-[#394a6d]',

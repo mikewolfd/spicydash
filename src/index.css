@@ -5,15 +5,20 @@
   --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 
+  --text-xs: 0.875rem;
+  --text-xs--line-height: 1.45;
+  --text-sm: 0.9375rem;
+  --text-sm--line-height: 1.5;
+
   --color-paper: #fcfcf7;
   --color-surface: #ffffff;
   --color-sage-tint: #f3f6f1;
   --color-sage-soft: #e9f1ea;
   --color-line: #dfe5dc;
-  --color-input-border: #bbcaba;
+  --color-input-border: #687b70;
   --color-ink: #1a211d;
   --color-secondary: #4f6055;
-  --color-muted: #6c7d72;
+  --color-muted: #54665a;
   --color-forest: #245c3a;
   --color-forest-hover: #1b472c;
   --color-marigold: #d99b1e;
@@ -36,6 +41,23 @@
     font-variant-numeric: tabular-nums;
   }
 }
+
+  :focus-visible:not(#main-content, [tabindex="-1"]) {
+    outline: 3px solid var(--color-forest);
+    outline-offset: 3px;
+  }
+
+  :where(button, a, input, textarea, select, summary) {
+    scroll-margin-block: 8rem 1rem;
+  }
+
+  form[role="search"]:focus-within input:focus-visible { outline: none; }
+  ::placeholder { color: var(--color-muted); opacity: 1; }
+  body:has(dialog[open]) { overflow: hidden; }
+  :where(h1, h2, h3, td, dd, p, a) { overflow-wrap: anywhere; }
+  @media (max-width: 40rem) {
+    input:not([type=checkbox]), textarea, select { font-size: 1rem; }
+  }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {

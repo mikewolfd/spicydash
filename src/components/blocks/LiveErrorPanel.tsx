@@ -39,7 +39,7 @@ export function LiveErrorPanel({
             <p className="mt-1 text-xs sm:text-sm leading-relaxed text-[#5c362c] max-w-2xl">
               {detail}
             </p>
-            <p className="mt-1.5 text-[11px] text-[#7a4b3f]">
+            <p className="mt-1.5 text-xs text-[#7a4b3f]">
               CivicLedger only displays live verified public records and does not
               substitute placeholder numbers when the catalog is temporarily
               unreachable.

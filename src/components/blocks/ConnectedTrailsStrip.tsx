@@ -55,7 +55,7 @@ export function ConnectedTrailsStrip({
     >
       {/* Top Kicker + Optional Trail Switcher + Single Inspect Query CTA */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[#6c7d72]">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
           <span className="font-semibold text-[#245c3a]">
             Connected Across Government
           </span>
@@ -69,7 +69,7 @@ export function ConnectedTrailsStrip({
         <div className="flex flex-wrap items-center gap-2">
           {trails.length > 1 && (
             <div
-              role="tablist"
+              role="group"
               aria-label="Precomputed trails for this view"
               className="inline-flex items-center rounded-md border border-[#dfe5dc] bg-[#f3f6f1] p-0.5 text-xs"
             >
@@ -79,8 +79,7 @@ export function ConnectedTrailsStrip({
                   <button
                     key={trail.id}
                     type="button"
-                    role="tab"
-                    aria-selected={selected}
+                    aria-pressed={selected}
                     onClick={() => setActiveId(trail.id)}
                     className={`rounded-sm px-2.5 py-1 font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                       selected
@@ -98,7 +97,7 @@ export function ConnectedTrailsStrip({
           <button
             type="button"
             onClick={() => onInspectTrail(activeTrail.id)}
-            className="inline-flex items-center gap-1.5 rounded-md border border-[#bbcaba] bg-white px-3 py-1.5 text-xs font-semibold text-[#1a211d] hover:border-[#245c3a] hover:text-[#245c3a] whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1.5 rounded-md border border-input-border bg-white px-3 py-1.5 text-xs font-semibold text-[#1a211d] hover:border-[#245c3a] hover:text-[#245c3a] whitespace-nowrap shrink-0 transition-colors cursor-pointer"
           >
             <Code2 className="h-3.5 w-3.5 text-[#245c3a]" aria-hidden="true" />
             <span>Inspect Query</span>
@@ -148,7 +147,7 @@ export function ConnectedTrailsStrip({
               <div className="font-mono text-base font-semibold text-[#1a211d] tabular-nums">
                 {metric.value}
               </div>
-              <div className="text-[11px] text-[#6c7d72] leading-tight">
+              <div className="text-xs text-muted leading-tight">
                 {metric.label}
               </div>
             </div>
@@ -157,7 +156,7 @@ export function ConnectedTrailsStrip({
 
         {/* Clickable Matched Records */}
         <div className="lg:col-span-8 lg:border-l lg:border-[#edf1eb] lg:pl-4 space-y-1.5">
-          <div className="text-[11px] font-semibold text-[#6c7d72]">
+          <div className="text-xs font-semibold text-muted">
             Key connected records
           </div>
           <ul className="space-y-1.5">
@@ -171,7 +170,7 @@ export function ConnectedTrailsStrip({
                     <button
                       type="button"
                       onClick={() => onOpenRecordId(match.targetRecordId!)}
-                      className="text-left text-[#245c3a] underline decoration-[#bbcaba] underline-offset-2 hover:decoration-[#245c3a] cursor-pointer"
+                      className="text-left text-[#245c3a] underline decoration-input-border underline-offset-2 hover:decoration-[#245c3a] cursor-pointer"
                     >
                       {match.label}
                     </button>
@@ -183,7 +182,7 @@ export function ConnectedTrailsStrip({
                       onClick={() =>
                         onOpenArchetype(match.targetArchetype!, match.targetKey!)
                       }
-                      className="text-left text-[#245c3a] underline decoration-[#bbcaba] underline-offset-2 hover:decoration-[#245c3a] cursor-pointer"
+                      className="text-left text-[#245c3a] underline decoration-input-border underline-offset-2 hover:decoration-[#245c3a] cursor-pointer"
                     >
                       {match.label}
                     </button>
@@ -195,7 +194,7 @@ export function ConnectedTrailsStrip({
                     />
                   )}
                 </span>
-                <span className="text-[#4f6055] text-[11px]">
+                <span className="text-[#4f6055] text-xs">
                   {match.detail}
                 </span>
               </li>

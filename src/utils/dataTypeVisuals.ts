@@ -286,6 +286,8 @@ export function getTopicVisual(): DataTypeVisual {
 
 export function getPillarVisual(pillar?: InsightPillar): DataTypeVisual {
   switch (pillar) {
+    case 'reference':
+      return getTopicVisual();
     case 'fiscal':
       return {
         family: 'dashboard',

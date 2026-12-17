@@ -180,8 +180,12 @@ test('buildMoneyInsight, buildRulemakingInsight, buildRevolvingDoorInsight, and 
     [{ rin: '1557-AF63', agency_code: 'OCC', requestor_organization: 'Bank Group' }],
     [{ agency_code: null, stratum: 'all', rules: 35449, finals: 26057, median_days: 259 }],
     642056,
-    ctx
+    ctx,
+    [{ resource_iri: 'urn:agency:145', fr_id: '145', short_name: 'EPA', parent: '',
+       regulations_gov_codes: ['EPA'], name: 'Environmental Protection Agency', slug: 'environmental-protection-agency' }]
   );
+  assert.deepEqual(rules.comparisonChart.points[0].destination, { kind: 'archetype', archetype: 'federal-agency', key: 'urn:agency:145' });
+  assert.deepEqual(rules.tables[0].rows[0].cellDestinations?.agency, { kind: 'none' });
   assert.equal(rules.dataSource, 'live');
   assert.equal(rules.stats[0].value, '1');
   assert.equal(rules.comparisonChart.points[0].primaryValue, 92);

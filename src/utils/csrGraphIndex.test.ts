@@ -122,3 +122,13 @@ test('getNotableTwoHopConnections suppresses super-hubs and ranks conflict + hig
   assert.equal(notable[0].target.label, 'Apex Pharma Corp');
   assert.equal(notable[0].hasConflict, true);
 });
+
+test('Use person names for nodes while retaining the nomination on its relationship', () => {
+  const edge = makeEdge('e1', 'p1', 'Presidential Nomination PN873 (111th Congress)', 'org', 'State Department');
+  const index = buildCsrGraphIndex([edge], {
+    identity: id => id === 'p1' ? { label: 'William E. Kennard', kind: 'person' } : undefined,
+  });
+  assert.equal(index.getNodeById('p1')?.label, 'William E. Kennard');
+  assert.equal(index.getNodeById('org')?.label, 'State Department');
+  assert.match(edge.subjectLabel, /PN873/);
+});

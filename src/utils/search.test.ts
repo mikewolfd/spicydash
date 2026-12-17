@@ -61,8 +61,8 @@ test('resolveCrossBranchLinks resolves every link across ALL_CIVIC_RECORDS, INSI
     }
   }
   for (const topic of TOPIC_LENSES) {
-    for (const rid of topic.recordIds) {
-      assert.ok(ids.has(rid), `Broken recordId "${rid}" in ${topic.id}`);
+    for (const id of topic.insightIds) {
+      assert.ok(INSIGHT_DASHBOARDS.some(ins => ins.id === id), `Unknown dashboard "${id}" in ${topic.id}`);
     }
   }
 });

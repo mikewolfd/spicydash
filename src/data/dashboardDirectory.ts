@@ -233,9 +233,9 @@ export const DASHBOARD_DIRECTORY_30: InsightDashboard[] = [
   makeDirectoryEntry({
     id: 'insight-agency-lineage',
     taskId: 'P3-03',
-    pillar: 'fiscal',
+    pillar: 'reference',
     servingTable: 'S07 agency_lineage_metrics',
-    kicker: 'Fiscal · Agency Registry',
+    kicker: 'Reference · Agency Registry',
     accentClass: 'text-[#245c3a]',
     title: 'Federal agency history and reorganizations',
     cardSummary:
@@ -255,12 +255,12 @@ export const DASHBOARD_DIRECTORY_30: InsightDashboard[] = [
     taskId: 'P3-04',
     pillar: 'fiscal',
     servingTable: 'S11 macro_insight_panels',
-    kicker: 'Fiscal · House Clerk + Senate',
+    kicker: 'Fiscal · House Clerk',
     accentClass: 'text-[#245c3a]',
-    title: 'Congressional office disbursements',
+    title: 'House allowances and committee reports',
     cardSummary:
-      'Quarterly House and semi-annual Senate member office vouchers broken down by spending category.',
-    tables: ['house_disbursements', 'senate_disbursements'],
+      'House allowance summary pages, committee activity reports and financial disclosure filings.',
+    tables: ['house_allowance_summary_pages', 'house_activity_reports', 'house_disclosure_filings'],
     searchKeywords: [
       'mra',
       'house disbursements',
@@ -272,9 +272,9 @@ export const DASHBOARD_DIRECTORY_30: InsightDashboard[] = [
   makeDirectoryEntry({
     id: 'insight-foreign-footprint',
     taskId: 'P3-05',
-    pillar: 'fiscal',
+    pillar: 'ethics',
     servingTable: 'S11 macro_insight_panels',
-    kicker: 'Fiscal · DOJ FARA',
+    kicker: 'Ethics · DOJ FARA',
     accentClass: 'text-[#245c3a]',
     title: 'Foreign agent registrations',
     cardSummary:
@@ -648,9 +648,9 @@ export const DASHBOARD_DIRECTORY_30: InsightDashboard[] = [
   makeDirectoryEntry({
     id: 'insight-topic-atlas',
     taskId: 'P3-29',
-    pillar: 'courts',
+    pillar: 'reference',
     servingTable: 'S05 vocabulary_bridge',
-    kicker: 'Courts · RefSpec Policy Vocabularies',
+    kicker: 'Reference · RefSpec Policy Vocabularies',
     accentClass: 'text-[#4f467a]',
     title: 'Federal policy topic vocabularies',
     cardSummary:
@@ -668,9 +668,9 @@ export const DASHBOARD_DIRECTORY_30: InsightDashboard[] = [
   makeDirectoryEntry({
     id: 'insight-catalog-integrity',
     taskId: 'P3-30',
-    pillar: 'courts',
+    pillar: 'reference',
     servingTable: 'S10 catalog_quality_audit',
-    kicker: 'Courts · Entity Registry + RefSpec',
+    kicker: 'Reference · Entity Registry + RefSpec',
     accentClass: 'text-[#4f467a]',
     title: 'Entity matching and identifier verification',
     cardSummary:

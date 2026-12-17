@@ -1,9 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, ExternalLink } from 'lucide-react';
-import { DdkEtlDrawer } from './components/DdkEtlDrawer';
 import { Header } from './components/Header';
-import { InsightDashboardView } from './components/InsightDashboardView';
-import { LiveArchetypeView } from './components/LiveArchetypeView';
 import { SearchHomeView } from './components/SearchHomeView';
 import { SearchResultsView } from './components/SearchResultsView';
 import { TopicLensView } from './components/TopicLensView';
@@ -52,6 +49,10 @@ import {
 } from './utils/multiCatalogClient';
 import { getTrailsForContext } from './utils/precomputedTrails';
 import { triggerFileDownload } from './utils/downloadFile';
+
+const InsightDashboardView = lazy(() => import('./components/InsightDashboardView').then(module => ({ default: module.InsightDashboardView })));
+const DdkEtlDrawer = lazy(() => import('./components/DdkEtlDrawer').then(module => ({ default: module.DdkEtlDrawer })));
+const LiveArchetypeView = lazy(() => import('./components/LiveArchetypeView').then(module => ({ default: module.LiveArchetypeView })));
 
 type ViewState =
   | { kind: 'home' }
@@ -111,6 +112,7 @@ function writeHashForRoute(
     | { kind: 'insight'; insightId: string }
     | { kind: 'topic'; topicId: string }
     | { kind: 'archetype'; archetype: EntityArchetypeId; key: string },
+  trail: ViewState[] = [],
   replace = false
 ) {
   if (typeof window === 'undefined') return;
@@ -118,9 +120,9 @@ function writeHashForRoute(
   if (window.location.hash === nextHash) return;
   try {
     if (replace) {
-      window.history.replaceState(null, '', nextHash);
+      window.history.replaceState({ civicTrail: trail }, '', nextHash);
     } else {
-      window.history.pushState(null, '', nextHash);
+      window.history.pushState({ civicTrail: trail }, '', nextHash);
     }
   } catch {
     window.location.hash = nextHash;
@@ -186,6 +188,7 @@ export default function App() {
     open: boolean;
     tableName?: string;
     trailId?: string;
+    record?: { title: string; tables: DdkTableRef[] };
   }>({ open: false });
 
   useEffect(() => {
@@ -368,17 +371,33 @@ export default function App() {
     []
   );
 
+  const mainRef = useRef<HTMLDivElement>(null);
+  const previousView = useRef(view);
+  useEffect(() => {
+    if (view !== previousView.current && !(view.kind === 'results' && previousView.current.kind === 'results') && !pendingScrollTargetRef.current) {
+      mainRef.current?.focus({ preventScroll: true });
+    }
+    previousView.current = view;
+    const name = view.kind === 'results' ? 'Results for ' + view.query
+      : view.kind === 'insight' ? insightsById.get(view.insightId)?.title
+      : view.kind === 'topic' ? topicsById.get(view.topicId)?.name
+      : view.kind === 'archetype' ? 'Public record' : 'Search across government';
+    document.title = (name || 'Federal data') + ' · CivicLedger';
+  }, [view, insightsById, topicsById]);
+
   const pushView = useCallback(
     (next: ViewState) => {
       if (view.kind === 'home') {
         homeScrollYRef.current = window.scrollY;
       }
-      setHistory((prev) => [...prev.slice(-12), view]);
+      if (buildAppRouteHash(next) === window.location.hash) return;
+      const trail = [...history.slice(-12), view];
+      setHistory(trail);
       setView(next);
-      writeHashForRoute(next);
+      writeHashForRoute(next, trail);
       window.scrollTo({ top: 0, behavior: 'auto' });
     },
-    [view]
+    [view, history]
   );
 
   const scrollToHomeSection = useCallback(
@@ -396,6 +415,7 @@ export default function App() {
       const parsed = parseAppHashRoute(window.location.hash);
       if (!parsed) return; // Keep current view for plain same-page section anchors (#agency-oira-rules)
       setEtlDrawer({ open: false });
+      setHistory(window.history.state?.civicTrail ?? []);
       if (parsed.kind === 'home') {
         setHomeFocusSection(parsed.section ?? null);
         if (parsed.section) {
@@ -556,24 +576,9 @@ export default function App() {
   function handleBack() {
     setEtlDrawer({ open: false });
     if (history.length > 0) {
-      const prev = history[history.length - 1];
-      setHistory((h) => h.slice(0, -1));
-      if (prev.kind === 'home') {
-        restoreHomeScrollRef.current = true;
-      } else {
-        restoreHomeScrollRef.current = false;
-      }
-      setView(prev);
-      writeHashForRoute(prev);
-      if (prev.kind === 'results') {
-        setQueryInput(prev.query);
-      }
-      if (prev.kind !== 'home') {
-        window.scrollTo({ top: 0, behavior: 'auto' });
-      }
-    } else {
-      handleGoHome();
-    }
+      restoreHomeScrollRef.current = history.at(-1)?.kind === 'home';
+      window.history.back();
+    } else handleGoHome();
   }
 
   const activeInsight =
@@ -600,7 +605,7 @@ export default function App() {
       const top = topicsById.get(prev.topicId);
       return top ? `Back to ${top.name}` : 'Back';
     }
-    return `Back to ${prev.key}`;
+    return /^(org|person|urn):/.test(prev.key) ? 'Back to previous record' : `Back to ${prev.key}`;
   }, [history, insightsById, topicsById]);
 
   const drawerContext = useMemo<{
@@ -642,40 +647,14 @@ export default function App() {
     if (activeTopic) {
       return {
         title: activeTopic.name,
-        tables: activeTopic.ddkTables,
-        trails: getTrailsForContext(allPrecomputedTrails, { limit: 2 }),
+        tables: Array.from(new Map(liveInsights.filter(i => activeTopic.insightIds.includes(i.id))
+          .flatMap(i => i.ddkTables).map(table => [table.tableName, table])).values()),
+        trails: [],
       };
     }
-    if (view.kind === 'archetype') {
-      const archetypeLabel =
-        ALL_22_ARCHETYPES.find((a) => a.id === view.archetype)?.label ??
-        'Public Record';
-      const baseTables: DdkTableRef[] = [
-        {
-          tableName: 'projected_relationships',
-          plainRole:
-            'Linked people, companies, and organizations in the entity graph',
-          filterHint: `subject_entity_id = '${view.key}'`,
-        },
-        {
-          tableName: 'agency-registry-organizations',
-          plainRole: 'Federal agencies, former names, and agency codes',
-          filterHint: 'SELECT * FROM agency_registry_organizations LIMIT 50',
-        },
-      ];
-      if (
-        etlDrawer.tableName &&
-        !baseTables.some((t) => t.tableName === etlDrawer.tableName)
-      ) {
-        baseTables.unshift({
-          tableName: etlDrawer.tableName,
-          plainRole: `Primary source table for ${archetypeLabel.toLowerCase()} records`,
-          filterHint: `SELECT * FROM ${etlDrawer.tableName.replace(/[^a-zA-Z0-9_]/g, '_')} LIMIT 50`,
-        });
-      }
+    if (view.kind === 'archetype' && etlDrawer.record) {
       return {
-        title: `${archetypeLabel}: ${view.key}`,
-        tables: baseTables,
+        ...etlDrawer.record,
         trails: getTrailsForContext(allPrecomputedTrails, {
           archetype: view.archetype,
           limit: 2,
@@ -683,11 +662,13 @@ export default function App() {
       };
     }
     return null;
-  }, [activeInsight, activeTopic, view, allPrecomputedTrails, etlDrawer.tableName]);
+  }, [activeInsight, activeTopic, view, allPrecomputedTrails, etlDrawer.record, liveInsights]);
 
   return (
     <CivicNavigationProvider actions={navActions}>
       <div className="min-h-screen flex flex-col bg-[#fcfcf7] text-[#1a211d]">
+        <a href="#main-content" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:bg-white focus:p-3 focus:underline"
+          onClick={e => { e.preventDefault(); mainRef.current?.focus(); }}>Skip to content</a>
         <Header
           activeSection={
             view.kind === 'insight'
@@ -700,7 +681,7 @@ export default function App() {
           onGoToSection={handleGoToSection}
         />
 
-        <div className="flex-1">
+        <div ref={mainRef} id="main-content" tabIndex={-1} className="flex-1 focus:outline-none">
           {view.kind === 'home' && (
             <SearchHomeView
               query={queryInput}
@@ -735,7 +716,9 @@ export default function App() {
               query={queryInput}
               onQueryChange={(val) => {
                 setQueryInput(val);
-                setView({ kind: 'results', query: val });
+                const next = { kind: 'results' as const, query: val };
+                setView(next);
+                writeHashForRoute(next, history, true);
               }}
               onSubmitSearch={handleSubmitSearch}
               onOpenInsight={handleOpenInsight}
@@ -744,41 +727,47 @@ export default function App() {
               onReset={() => {
                 setQueryInput('');
                 setView({ kind: 'results', query: '' });
+                writeHashForRoute({ kind: 'results', query: '' }, history, true);
               }}
               insights={liveInsights}
             />
           )}
 
           {view.kind === 'archetype' && (
-            <LiveArchetypeView
-              archetype={view.archetype}
-              entityKey={view.key}
-              onBack={handleBack}
-              backLabel={backLabel}
-              onOpenArchetype={handleOpenArchetype}
-              onOpenCatalogDrawer={(tableName, trailId) =>
-                setEtlDrawer({ open: true, tableName, trailId })
-              }
-            />
+            <Suspense fallback={<p role="status" className="p-6 text-secondary">Loading record…</p>}>
+              <LiveArchetypeView
+                key={buildAppRouteHash(view)}
+                archetype={view.archetype}
+                entityKey={view.key}
+                onBack={handleBack}
+                backLabel={backLabel}
+                onOpenArchetype={handleOpenArchetype}
+                onOpenCatalogDrawer={({ title, ddkTables }) =>
+                  setEtlDrawer({ open: true, tableName: ddkTables[0]?.tableName, record: { title, tables: ddkTables } })
+                }
+              />
+            </Suspense>
           )}
 
           {view.kind === 'insight' && activeInsight && (
-            <InsightDashboardView
-              insight={activeInsight}
-              searchQuery={queryInput}
-              onSearchQueryChange={setQueryInput}
-              onSubmitSearch={handleSubmitSearch}
-              onOpenInsight={handleOpenInsight}
-              onOpenTopic={handleOpenTopic}
-              onOpenArchetype={handleOpenArchetype}
-              onBack={handleBack}
-              backLabel={backLabel}
-              onOpenCatalogDrawer={(tableName, trailId) =>
-                setEtlDrawer({ open: true, tableName, trailId })
-              }
-              liveDdkIndex={liveDdkIndex}
-              allInsights={liveInsights}
-            />
+            <Suspense fallback={<p role="status" className="p-6 text-secondary">Loading dashboard…</p>}>
+              <InsightDashboardView
+                insight={activeInsight}
+                searchQuery={queryInput}
+                onSearchQueryChange={setQueryInput}
+                onSubmitSearch={handleSubmitSearch}
+                onOpenInsight={handleOpenInsight}
+                onOpenTopic={handleOpenTopic}
+                onOpenArchetype={handleOpenArchetype}
+                onBack={handleBack}
+                backLabel={backLabel}
+                onOpenCatalogDrawer={(tableName, trailId) =>
+                  setEtlDrawer({ open: true, tableName, trailId })
+                }
+                liveDdkIndex={liveDdkIndex}
+                allInsights={liveInsights}
+              />
+            </Suspense>
           )}
 
           {view.kind === 'insight' && !activeInsight && (
@@ -885,20 +874,22 @@ export default function App() {
         </footer>
 
         {etlDrawer.open && drawerContext && (
-          <DdkEtlDrawer
-            title={drawerContext.title}
-            tables={drawerContext.tables}
-            initialTableName={etlDrawer.tableName}
-            initialTrailId={etlDrawer.trailId}
-            precomputedTrails={drawerContext.trails}
-            liveDdkIndex={liveDdkIndex}
-            liveCatalogGraph={liveCatalogGraph}
-            catalogGraphLoading={catalogGraphLoading}
-            federationGraph={federationGraph}
-            federationLoading={federationLoading}
-            onExportCsv={drawerContext.onExportCsv}
-            onClose={() => setEtlDrawer({ open: false })}
-          />
+          <Suspense fallback={<p role="status" className="p-6 text-secondary">Loading source tables…</p>}>
+            <DdkEtlDrawer
+              title={drawerContext.title}
+              tables={drawerContext.tables}
+              initialTableName={etlDrawer.tableName}
+              initialTrailId={etlDrawer.trailId}
+              precomputedTrails={drawerContext.trails}
+              liveDdkIndex={liveDdkIndex}
+              liveCatalogGraph={liveCatalogGraph}
+              catalogGraphLoading={catalogGraphLoading}
+              federationGraph={federationGraph}
+              federationLoading={federationLoading}
+              onExportCsv={drawerContext.onExportCsv}
+              onClose={() => setEtlDrawer({ open: false })}
+            />
+          </Suspense>
         )}
       </div>
     </CivicNavigationProvider>

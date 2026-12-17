@@ -86,7 +86,9 @@ function NodeAutocompleteInput({
   }, []);
 
   return (
-    <div ref={containerRef} className="relative">
+    <div ref={containerRef} className="relative"
+      onKeyDown={event => { if (event.key === 'Escape') { document.getElementById(id)?.focus(); setOpen(false); } }}
+      onBlur={event => { if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setOpen(false); }}>
       <label
         htmlFor={id}
         className="block text-xs font-semibold text-[#3a4a40] mb-1"
@@ -104,16 +106,16 @@ function NodeAutocompleteInput({
           setOpen(true);
         }}
         placeholder={placeholder}
-        className="w-full rounded-md border border-[#bbcaba] bg-[#fcfcf7] px-3 py-2 text-sm text-[#1a211d] focus:border-[#245c3a] focus:outline-none"
+        className="w-full rounded-md border border-input-border bg-[#fcfcf7] px-3 py-2 text-sm text-[#1a211d] focus:border-[#245c3a] focus:outline-none"
       />
       {open && (nodes.length > 0 || loading) && (
         <div
-          role="listbox"
+          role="group"
           aria-label={`${label} suggestions`}
           className="absolute left-0 right-0 top-full z-30 mt-1 max-h-64 overflow-y-auto rounded-lg border border-[#dfe5dc] bg-white shadow-lg"
         >
           {loading && nodes.length === 0 ? (
-            <div className="px-3 py-2.5 text-xs text-[#6c7d72]">
+            <div className="px-3 py-2.5 text-xs text-muted">
               Searching indexed people &amp; organizations...
             </div>
           ) : (
@@ -123,10 +125,7 @@ function NodeAutocompleteInput({
                 <button
                   key={node.id}
                   type="button"
-                  role="option"
-                  aria-selected={false}
-                  onMouseDown={(e) => {
-                    e.preventDefault();
+                  onClick={() => {
                     onSelectNode(node);
                     setOpen(false);
                   }}
@@ -151,7 +150,7 @@ function NodeAutocompleteInput({
                       {node.label}
                     </span>
                   </span>
-                  <span className="shrink-0 font-mono text-[11px] text-[#6c7d72] tabular-nums">
+                  <span className="shrink-0 font-mono text-xs text-muted tabular-nums">
                     {node.degree} {node.degree === 1 ? 'link' : 'links'}
                   </span>
                 </button>
@@ -253,7 +252,7 @@ export function ConnectionTracerBlock({
           </p>
         </div>
         {summary && (
-          <span className="font-mono text-xs text-[#6c7d72] tabular-nums">
+          <span className="font-mono text-xs text-muted tabular-nums">
             {summary.nodeCount
               ? `${summary.nodeCount.toLocaleString('en-US')} indexed entities · `
               : ''}
@@ -323,7 +322,7 @@ export function ConnectionTracerBlock({
             id="conn-hops-select"
             value={maxHops}
             onChange={(e) => setMaxHops(Number(e.target.value))}
-            className="w-full rounded-md border border-[#bbcaba] bg-[#fcfcf7] px-3 py-2 text-sm text-[#1a211d] focus:border-[#245c3a] focus:outline-none"
+            className="w-full rounded-md border border-input-border bg-[#fcfcf7] px-3 py-2 text-sm text-[#1a211d] focus:border-[#245c3a] focus:outline-none"
           >
             <option value={2}>Up to 2 steps</option>
             <option value={3}>Up to 3 steps</option>
@@ -347,7 +346,7 @@ export function ConnectionTracerBlock({
 
       {isAnchored && suggestedTargets.length > 0 && (
         <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-[#4f6055]">
-          <span className="text-[#6c7d72]">Verified 2-step targets:</span>
+          <span className="text-muted">Verified 2-step targets:</span>
           {suggestedTargets.slice(0, 4).map((target) => (
             <button
               key={target.id}
@@ -414,7 +413,7 @@ export function ConnectionTracerBlock({
                   className="flex flex-wrap items-center justify-between gap-3 py-2.5 text-xs"
                 >
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-mono font-semibold text-[#6c7d72] tabular-nums">
+                    <span className="font-mono font-semibold text-muted tabular-nums">
                       Step {idx + 1}
                     </span>
                     <CivicLink
@@ -427,7 +426,7 @@ export function ConnectionTracerBlock({
                       explicitKey={edge.subjectId}
                       className="font-semibold"
                     />
-                    <span className="rounded bg-[#e9f1ea] px-1.5 py-0.5 text-[11px] font-medium text-[#245c3a]">
+                    <span className="rounded bg-[#e9f1ea] px-1.5 py-0.5 text-xs font-medium text-[#245c3a]">
                       {formatRelationshipLabel(edge.relationshipType)}
                     </span>
                     <CivicLink
