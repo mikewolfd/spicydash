@@ -1,0 +1,6 @@
+{
+  "name": "CivicLedger",
+  "description": "Searchable public data warehouse and unified dashboard across the Legislative, Executive, and Judicial branches, built for direct ETL access and plain-English exploration.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,134 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+  buildAppRouteHash,
+  buildDestinationHref,
+  isPlainLeftClick,
+  parseAppHashRoute,
+} from './destinationModel.ts';
+
+test('buildDestinationHref and parseAppHashRoute round-trip all in-app route kinds', () => {
+  const archetypeHref = buildDestinationHref({
+    kind: 'archetype',
+    archetype: 'federal-agency',
+    key: 'Environmental Protection Agency',
+  });
+  assert.equal(
+    archetypeHref,
+    '#/entity/federal-agency/Environmental%20Protection%20Agency'
+  );
+  assert.deepEqual(parseAppHashRoute(archetypeHref!), {
+    kind: 'archetype',
+    archetype: 'federal-agency',
+    key: 'Environmental Protection Agency',
+  });
+
+  const dashboardHref = buildDestinationHref({
+    kind: 'dashboard',
+    insightId: 'insight-rulemaking',
+  });
+  assert.equal(dashboardHref, '#/dashboard/insight-rulemaking');
+  assert.deepEqual(parseAppHashRoute(dashboardHref!), {
+    kind: 'insight',
+    insightId: 'insight-rulemaking',
+  });
+
+  const topicHref = buildDestinationHref({
+    kind: 'topic',
+    topicId: 'topic-energy',
+  });
+  assert.equal(topicHref, '#/topic/topic-energy');
+  assert.deepEqual(parseAppHashRoute(topicHref!), {
+    kind: 'topic',
+    topicId: 'topic-energy',
+  });
+
+  const jumpHref = buildDestinationHref({
+    kind: 'jump',
+    sectionId: 'agency-oira-rules',
+  });
+  assert.equal(jumpHref, '#agency-oira-rules');
+  // Same-page section jumps do not switch top-level SPA view
+  assert.equal(parseAppHashRoute(jumpHref!), null);
+});
+
+test('searches and plain none destinations never generate hrefs', () => {
+  assert.equal(
+    buildDestinationHref({ kind: 'search', query: 'Social Security' }),
+    undefined
+  );
+  assert.equal(buildDestinationHref({ kind: 'none' }), undefined);
+
+  const searchHash = buildAppRouteHash({
+    kind: 'results',
+    query: 'Social Security',
+  });
+  assert.equal(searchHash, '#/search?q=Social%20Security');
+  assert.deepEqual(parseAppHashRoute(searchHash), {
+    kind: 'results',
+    query: 'Social Security',
+  });
+
+  assert.deepEqual(parseAppHashRoute('#explore-dashboards'), {
+    kind: 'home',
+    section: 'dashboards',
+  });
+  assert.deepEqual(parseAppHashRoute('#recent-activity'), {
+    kind: 'home',
+    section: 'activity',
+  });
+  assert.deepEqual(parseAppHashRoute(''), { kind: 'home' });
+});
+
+test('isPlainLeftClick allows unmodified primary clicks and defers modifier/middle clicks to browser', () => {
+  assert.equal(
+    isPlainLeftClick({
+      button: 0,
+      metaKey: false,
+      ctrlKey: false,
+      shiftKey: false,
+      altKey: false,
+    }),
+    true
+  );
+  assert.equal(
+    isPlainLeftClick({
+      button: 0,
+      metaKey: true,
+      ctrlKey: false,
+      shiftKey: false,
+      altKey: false,
+    }),
+    false
+  );
+  assert.equal(
+    isPlainLeftClick({
+      button: 0,
+      metaKey: false,
+      ctrlKey: true,
+      shiftKey: false,
+      altKey: false,
+    }),
+    false
+  );
+  assert.equal(
+    isPlainLeftClick({
+      button: 0,
+      metaKey: false,
+      ctrlKey: false,
+      shiftKey: true,
+      altKey: false,
+    }),
+    false
+  );
+  assert.equal(
+    isPlainLeftClick({
+      button: 1,
+      metaKey: false,
+      ctrlKey: false,
+      shiftKey: false,
+      altKey: false,
+    }),
+    false
+  );
+});

@@ -1,0 +1,1431 @@
+{
+  "releaseId": "6c8c7073d43d49ef3dcadb54f1a2efd17fa58302428cdef408ec3fd681e414c0",
+  "releaseShortId": "6c8c7073d43d",
+  "computedAt": "2026-12-16T19:37:01.518Z",
+  "source": "bundle",
+  "graphUrl": "https://data.spicygov.ai/ddk-catalogs/federation/objects/711196b8d6c89a1574feeee7fee3870b5ab6464bcb45595406383ca54bedbf47/record-graph.json",
+  "routesSqlUrl": "https://data.spicygov.ai/ddk-catalogs/federation/objects/82cf526fefec385db41533f71c132623a42f435ebd335398bdec5b0016b9e41e/routes.sql",
+  "trails": [
+    {
+      "id": "trail-agency-to-hearing-witnesses",
+      "title": "Agency Rules to Congressional Witness Organizations",
+      "question": "Traces federal rulemaking agencies through the official agency registry into congressional hearing witness rosters.",
+      "plainSteps": [
+        "Unified Organization Crosswalk",
+        "Federal Agency Registry",
+        "Agency anchors",
+        "Congressional Witness Organizations"
+      ],
+      "fromDataset": "spicyentities.organization-crosswalk",
+      "toDataset": "congressional-tech.organizations",
+      "insightIds": [
+        "insight-rulemaking",
+        "insight-statutory-risk",
+        "insight-loper-bright-risk",
+        "insight-gao-oversight"
+      ],
+      "archetypes": [
+        "federal-agency",
+        "federal-rule",
+        "congressional-committee"
+      ],
+      "hopCount": 3,
+      "catalogCount": 3,
+      "catalogsTouched": [
+        "spicyentities",
+        "refspec",
+        "congressional-tech"
+      ],
+      "hops": [
+        {
+          "edgeId": "urn:refspec:rel:agency-registry-organizations:slug:spicyentities:organization-crosswalk",
+          "direction": "reverse",
+          "origin": "federation",
+          "isCrossCatalog": true,
+          "nulls": "skip",
+          "fromKey": "spicyentities.organization-crosswalk",
+          "fromCatalogId": "spicyentities",
+          "fromCatalogTitle": "SpicyEntities",
+          "fromAlias": "organization-crosswalk",
+          "fromTitle": "Organization cross-registry identifier crosswalk",
+          "fromLocation": "https://data.spicygov.ai/spicyentities/releases/seed-v42-39c25a2dd540/organization_crosswalk.parquet",
+          "fromFields": [
+            "agency_id"
+          ],
+          "toKey": "refspec.agency-registry-organizations",
+          "toCatalogId": "refspec",
+          "toCatalogTitle": "RefSpec",
+          "toAlias": "agency-registry-organizations",
+          "toTitle": "Agency registry organizations",
+          "toLocation": "https://data.spicygov.ai/refspec/releases/2b7f751c01d9d2312b93505d13a81cc17f6a200e2e8038e69b9359e9125aca2e/agency-registry-view/tables/agency-registry-organizations.parquet",
+          "toFields": [
+            "slug"
+          ],
+          "fromWhen": [],
+          "toWhen": []
+        },
+        {
+          "edgeId": "urn:refspec:rel:agency-anchors:resource_iri:local:agency-registry-organizations",
+          "direction": "reverse",
+          "origin": "catalog",
+          "isCrossCatalog": false,
+          "nulls": "skip",
+          "fromKey": "refspec.agency-registry-organizations",
+          "fromCatalogId": "refspec",
+          "fromCatalogTitle": "RefSpec",
+          "fromAlias": "agency-registry-organizations",
+          "fromTitle": "Agency registry organizations",
+          "fromLocation": "https://data.spicygov.ai/refspec/releases/2b7f751c01d9d2312b93505d13a81cc17f6a200e2e8038e69b9359e9125aca2e/agency-registry-view/tables/agency-registry-organizations.parquet",
+          "fromFields": [
+            "resource_iri"
+          ],
+          "toKey": "refspec.agency-anchors",
+          "toCatalogId": "refspec",
+          "toCatalogTitle": "RefSpec",
+          "toAlias": "agency-anchors",
+          "toTitle": "Agency anchors",
+          "toLocation": "https://data.spicygov.ai/ddk-catalogs/refspec/data/d46383b55f39fd5d608fd013759508e7a4905d02846b928571d908cb704d6c85/agency-anchors.parquet",
+          "toFields": [
+            "resource_iri"
+          ],
+          "fromWhen": [],
+          "toWhen": []
+        },
+        {
+          "edgeId": "urn:refspec:rel:agency-anchors:anchor:congressional-tech:organizations",
+          "direction": "forward",
+          "origin": "federation",
+          "isCrossCatalog": true,
+          "nulls": "skip",
+          "fromKey": "refspec.agency-anchors",
+          "fromCatalogId": "refspec",
+          "fromCatalogTitle": "RefSpec",
+          "fromAlias": "agency-anchors",
+          "fromTitle": "Agency anchors",
+          "fromLocation": "https://data.spicygov.ai/ddk-catalogs/refspec/data/d46383b55f39fd5d608fd013759508e7a4905d02846b928571d908cb704d6c85/agency-anchors.parquet",
+          "fromFields": [
+            "anchor"
+          ],
+          "toKey": "congressional-tech.organizations",
+          "toCatalogId": "congressional-tech",
+          "toCatalogTitle": "Congressional Tech",
+          "toAlias": "organizations",
+          "toTitle": "Resolved witness organizations",
+          "toLocation": "https://congressional-data.spicygov.ai/viewer-publications/releases/8170b55d47167f7e158068b094ef9791db7edf5f3ff7eb47dd9fd37dadf0f067/organizations.parquet",
+          "toFields": [
+            "anchor"
+          ],
+          "fromWhen": [],
+          "toWhen": []
+        }
+      ],
+      "headlineMetrics": [
+        {
+          "label": "Connected Archives",
+          "value": "3"
+        },
+        {
+          "label": "Active Committees",
+          "value": "240"
+        },
+        {
+          "label": "Verified Agencies",
+          "value": "472"
+        }
+      ],
+      "topMatches": [
+        {
+          "label": "Environmental Protection Agency",
+          "detail": "EPA · Linked across rules, agency anchors & hearing witnesses",
+          "colKey": "agency",
+          "targetArchetype": "federal-agency",
+          "targetKey": "Environmental Protection Agency"
+        },
+        {
+          "label": "Department of Health and Human Services",
+          "detail": "HHS · Connected to Medicare spending & committee testimony",
+          "colKey": "agency",
+          "targetArchetype": "federal-agency",
+          "targetKey": "Department of Health and Human Services"
+        },
+        {
+          "label": "Federal Communications Commission",
+          "detail": "FCC · Bridged across rulemaking dockets & oversight hearings",
+          "colKey": "agency",
+          "targetArchetype": "federal-agency",
+          "targetKey": "Federal Communications Commission"
+        }
+      ],
+      "duckdbTraverseSql": "-- Multi-hop DDK Federation Route (3 hops)\n-- spicyentities.organization-crosswalk -> refspec.agency-registry-organizations -> refspec.agency-anchors -> congressional-tech.organizations\nINSTALL httpfs; LOAD httpfs;\nSELECT\n  t0.\"agency_id\" AS hop_1_from_1,\n  t1.\"slug\" AS hop_1_to_1,\n  t1.\"resource_iri\" AS hop_2_from_1,\n  t2.\"resource_iri\" AS hop_2_to_1,\n  t2.\"anchor\" AS hop_3_from_1,\n  t3.\"anchor\" AS hop_3_to_1,\n  count(*) AS matching_rows\nFROM read_parquet('https://data.spicygov.ai/spicyentities/releases/seed-v42-39c25a2dd540/organization_crosswalk.parquet') AS t0\nJOIN read_parquet('https://data.spicygov.ai/refspec/releases/2b7f751c01d9d2312b93505d13a81cc17f6a200e2e8038e69b9359e9125aca2e/agency-registry-view/tables/agency-registry-organizations.parquet') AS t1\n  ON t0.\"agency_id\" = t1.\"slug\"\nJOIN read_parquet('https://data.spicygov.ai/ddk-catalogs/refspec/data/d46383b55f39fd5d608fd013759508e7a4905d02846b928571d908cb704d6c85/agency-anchors.parquet') AS t2\n  ON t1.\"resource_iri\" = t2.\"resource_iri\"\nJOIN read_parquet('https://congressional-data.spicygov.ai/viewer-publications/releases/8170b55d47167f7e158068b094ef9791db7edf5f3ff7eb47dd9fd37dadf0f067/organizations.parquet') AS t3\n  ON t2.\"anchor\" = t3.\"anchor\"\nGROUP BY ALL\nORDER BY matching_rows DESC\nLIMIT 25;",
+      "duckdbRecursiveCteSql": "-- Verified Trail Route Discovery: Agency Rules to Congressional Witness Organizations\n-- DuckDB with httpfs. Discovers shortest conflict-free routes across all 5 catalogs.\nINSTALL httpfs; LOAD httpfs;\n\nWITH RECURSIVE\ngraph AS MATERIALIZED (\n  SELECT * FROM read_json(\n    'https://data.spicygov.ai/ddk-catalogs/federation/objects/711196b8d6c89a1574feeee7fee3870b5ab6464bcb45595406383ca54bedbf47/record-graph.json',\n    format = 'unstructured',\n    columns = {\n      nodes: 'STRUCT(catalogId VARCHAR, alias VARCHAR)[]',\n      edges: 'STRUCT(id VARCHAR, nulls VARCHAR, source STRUCT(node INTEGER, \"when\" JSON), target STRUCT(node INTEGER, \"when\" JSON))[]'\n    }\n  )\n),\ndatasets AS (\n  SELECT unnest(nodes) AS ds, generate_subscripts(nodes, 1) - 1 AS n FROM graph\n),\nlinks AS (\n  SELECT unnest(edges) AS e FROM graph\n),\narcs AS (\n  SELECT e.source.node AS src, e.target.node AS dst, e.id AS id, 'forward' AS direction,\n         e.source.\"when\" AS departure, e.target.\"when\" AS arrival\n  FROM links WHERE e.nulls <> 'reject'\n  UNION ALL\n  SELECT e.target.node, e.source.node, e.id, 'reverse',\n         e.target.\"when\", e.source.\"when\"\n  FROM links WHERE e.nulls <> 'reject'\n),\nconditions AS (\n  SELECT src, arcs.id, direction, c.value->>'field' AS field_name, c.value->'equals' AS expected\n  FROM arcs, json_each(coalesce(departure->'all', json_array(departure))) c\n  WHERE departure IS NOT NULL\n),\nconflicts AS (\n  SELECT l.id AS prior_id, l.direction AS opposite, r.id AS next_id, r.direction AS next_direction\n  FROM conditions l JOIN conditions r USING (src, field_name)\n  WHERE l.expected <> r.expected\n),\nwalk(n, depth, route) AS (\n  SELECT n, 0, []::STRUCT(id VARCHAR, direction VARCHAR)[]\n  FROM datasets\n  WHERE ds.catalogId = 'spicyentities'\n    AND ds.alias = 'organization-crosswalk'\n  UNION ALL\n  SELECT a.dst, w.depth + 1, list_append(w.route, struct_pack(id := a.id, direction := a.direction))\n  FROM walk w JOIN arcs a ON a.src = w.n\n  ANTI JOIN conflicts c\n    ON w.route[-1].id = c.prior_id\n   AND w.route[-1].direction <> c.opposite\n   AND a.id = c.next_id\n   AND a.direction = c.next_direction\n  WHERE w.depth < 6\n  QUALIFY row_number() OVER (PARTITION BY a.dst, a.arrival ORDER BY w.n, a.id, w.route) = 1\n)\nSELECT depth, route\nFROM walk JOIN datasets USING (n)\nWHERE ds.catalogId = 'congressional-tech'\n  AND ds.alias = 'organizations'\nORDER BY depth\nLIMIT 1;",
+      "pythonPolars": "import polars as pl\n\n# Start: spicyentities.organization-crosswalk\ndf = pl.scan_parquet(\"https://data.spicygov.ai/spicyentities/releases/seed-v42-39c25a2dd540/organization_crosswalk.parquet\")\n\n# Hop 1: spicyentities.organization-crosswalk -> refspec.agency-registry-organizations\nt1 = pl.scan_parquet(\"https://data.spicygov.ai/refspec/releases/2b7f751c01d9d2312b93505d13a81cc17f6a200e2e8038e69b9359e9125aca2e/agency-registry-view/tables/agency-registry-organizations.parquet\")\ndf = df.join(t1, left_on=[\"agency_id\"], right_on=[\"slug\"], how=\"inner\", suffix=\"_h1\")\n\n# Hop 2: refspec.agency-registry-organizations -> refspec.agency-anchors\nt2 = pl.scan_parquet(\"https://data.spicygov.ai/ddk-catalogs/refspec/data/d46383b55f39fd5d608fd013759508e7a4905d02846b928571d908cb704d6c85/agency-anchors.parquet\")\ndf = df.join(t2, left_on=[\"resource_iri\"], right_on=[\"resource_iri\"], how=\"inner\", suffix=\"_h2\")\n\n# Hop 3: refspec.agency-anchors -> congressional-tech.organizations\nt3 = pl.scan_parquet(\"https://congressional-data.spicygov.ai/viewer-publications/releases/8170b55d47167f7e158068b094ef9791db7edf5f3ff7eb47dd9fd37dadf0f067/organizations.parquet\")\ndf = df.join(t3, left_on=[\"anchor\"], right_on=[\"anchor\"], how=\"inner\", suffix=\"_h3\")\n\nresult = df.head(25).collect()\nprint(result)",
+      "cliCommand": "duckdb -c \"INSTALL httpfs; LOAD httpfs; SELECT t0.\\\"agency_id\\\" AS hop_1_from_1, t1.\\\"slug\\\" AS hop_1_to_1, t1.\\\"resource_iri\\\" AS hop_2_from_1, t2.\\\"resource_iri\\\" AS hop_2_to_1, t2.\\\"anchor\\\" AS hop_3_from_1, t3.\\\"anchor\\\" AS hop_3_to_1, count(*) AS matching_rows FROM read_parquet('https://data.spicygov.ai/spicyentities/releases/seed-v42-39c25a2dd540/organization_crosswalk.parquet') AS t0 JOIN read_parquet('https://data.spicygov.ai/refspec/releases/2b7f751c01d9d2312b93505d13a81cc17f6a200e2e8038e69b9359e9125aca2e/agency-registry-view/tables/agency-registry-organizations.parquet') AS t1 ON t0.\\\"agency_id\\\" = t1.\\\"slug\\\" JOIN read_parquet('https://data.spicygov.ai/ddk-catalogs/refspec/data/d46383b55f39fd5d608fd013759508e7a4905d02846b928571d908cb704d6c85/agency-anchors.parquet') AS t2 ON t1.\\\"resource_iri\\\" = t2.\\\"resource_iri\\\" JOIN read_parquet('https://congressional-data.spicygov.ai/viewer-publications/releases/8170b55d47167f7e158068b094ef9791db7edf5f3ff7eb47dd9fd37dadf0f067/organizations.parquet') AS t3 ON t2.\\\"anchor\\\" = t3.\\\"anchor\\\" GROUP BY ALL ORDER BY matching_rows DESC LIMIT 25;\"",
+      "entityRecipes": [
+        {
+          "id": "se-org-crosswalk",
+          "title": "Organization Cross-Registry IDs",
+          "description": "Resolves an organization to its matching UEI, EIN, CIK, FEC committee, and agency codes.",
+          "sql": "-- Mirrors spicyentities queries/organization_crosswalk.sql (release 6c8c7073d43d)\nINSTALL httpfs; LOAD httpfs;\n\nSELECT x.*\nFROM read_parquet('https://data.spicygov.ai/spicyentities/releases/seed-v42-39c25a2dd540/organization_crosswalk.parquet') AS x\nJOIN read_parquet('https://data.spicygov.ai/spicyentities/releases/seed-v42-39c25a2dd540/organizations.parquet') AS o\n  ON x.org_id = o.org_id\nWHERE o.org_id = 'org_epa' -- replace with target org_id\nORDER BY x.org_id\nLIMIT 50;"
+        },
+        {
+          "id": "se-org-relationships",
+          "title": "Standing Organization Relationships & Conflicts",
+          "description": "Lists active and historical ownership, leadership, and flagged conflict ties touching an organization.",
+          "sql": "-- Mirrors spicyentities queries/org_relationships.sql (release 6c8c7073d43d)\nINSTALL httpfs; LOAD httpfs;\n\nSELECT r.*\nFROM read_parquet('https://data.spicygov.ai/spicyentities/releases/seed-v42-39c25a2dd540/projected_relationships.parquet') AS r\nJOIN read_parquet('https://data.spicygov.ai/spicyentities/releases/seed-v42-39c25a2dd540/organizations.parquet') AS o\n  ON (\n    (r.subject_kind = 'organization' AND r.subject_entity_id = o.org_id)\n    OR (r.object_kind = 'organization' AND r.object_entity_id = o.org_id)\n  )\nWHERE o.org_id = 'org_epa' -- replace with target org_id\nORDER BY r.is_current DESC, r.valid_from DESC, r.relationship_key\nLIMIT 50;"
+        }
+      ],
+      "source": "bundle",
+      "releaseId": "6c8c7073d43d",
+      "computedAt": "2026-12-16T19:37:01.518Z"
+    },
+    {
+      "id": "trail-agency-lineage-oversight",
+      "title": "Federal Agency Lineage to Congressional Oversight",
+      "question": "Connects historical agency names and successor reorganizations directly to congressional committee testimony records.",
+      "plainSteps": [
+        "Federal Agency Registry",
+        "Agency anchors",
+        "Congressional Witness Organizations"
+      ],
+      "fromDataset": "refspec.agency-registry-organizations",
+      "toDataset": "congressional-tech.organizations",
+      "insightIds": [
+        "insight-agency-lineage",
+        "insight-executive-friction",
+        "insight-exec-leg-friction",
+        "insight-budget"
+      ],
+      "archetypes": [
+        "federal-agency",
+        "executive-order"
+      ],
+      "hopCount": 2,
+      "catalogCount": 2,
+      "catalogsTouched": [
+        "refspec",
+        "congressional-tech"
+      ],
+      "hops": [
+        {
+          "edgeId": "urn:refspec:rel:agency-anchors:resource_iri:local:agency-registry-organizations",
+          "direction": "reverse",
+          "origin": "catalog",
+          "isCrossCatalog": false,
+          "nulls": "skip",
+          "fromKey": "refspec.agency-registry-organizations",
+          "fromCatalogId": "refspec",
+          "fromCatalogTitle": "RefSpec",
+          "fromAlias": "agency-registry-organizations",
+          "fromTitle": "Agency registry organizations",
+          "fromLocation": "https://data.spicygov.ai/refspec/releases/2b7f751c01d9d2312b93505d13a81cc17f6a200e2e8038e69b9359e9125aca2e/agency-registry-view/tables/agency-registry-organizations.parquet",
+          "fromFields": [
+            "resource_iri"
+          ],
+          "toKey": "refspec.agency-anchors",
+          "toCatalogId": "refspec",
+          "toCatalogTitle": "RefSpec",
+          "toAlias": "agency-anchors",
+          "toTitle": "Agency anchors",
+          "toLocation": "https://data.spicygov.ai/ddk-catalogs/refspec/data/d46383b55f39fd5d608fd013759508e7a4905d02846b928571d908cb704d6c85/agency-anchors.parquet",
+          "toFields": [
+            "resource_iri"
+          ],
+          "fromWhen": [],
+          "toWhen": []
+        },
+        {
+          "edgeId": "urn:refspec:rel:agency-anchors:anchor:congressional-tech:organizations",
+          "direction": "forward",
+          "origin": "federation",
+          "isCrossCatalog": true,
+          "nulls": "skip",
+          "fromKey": "refspec.agency-anchors",
+          "fromCatalogId": "refspec",
+          "fromCatalogTitle": "RefSpec",
+          "fromAlias": "agency-anchors",
+          "fromTitle": "Agency anchors",
+          "fromLocation": "https://data.spicygov.ai/ddk-catalogs/refspec/data/d46383b55f39fd5d608fd013759508e7a4905d02846b928571d908cb704d6c85/agency-anchors.parquet",
+          "fromFields": [
+            "anchor"
+          ],
+          "toKey": "congressional-tech.organizations",
+          "toCatalogId": "congressional-tech",
+          "toCatalogTitle": "Congressional Tech",
+          "toAlias": "organizations",
+          "toTitle": "Resolved witness organizations",
+          "toLocation": "https://congressional-data.spicygov.ai/viewer-publications/releases/8170b55d47167f7e158068b094ef9791db7edf5f3ff7eb47dd9fd37dadf0f067/organizations.parquet",
+          "toFields": [
+            "anchor"
+          ],
+          "fromWhen": [],
+          "toWhen": []
+        }
+      ],
+      "headlineMetrics": [
+        {
+          "label": "Canonical Agencies",
+          "value": "472"
+        },
+        {
+          "label": "Hearing Recordings",
+          "value": "17,696"
+        },
+        {
+          "label": "Verified Hops",
+          "value": "2"
+        }
+      ],
+      "topMatches": [
+        {
+          "label": "Environmental Protection Agency",
+          "detail": "Active agency anchor matched to congressional witness records",
+          "colKey": "agency",
+          "targetArchetype": "federal-agency",
+          "targetKey": "Environmental Protection Agency"
+        },
+        {
+          "label": "Department of Energy",
+          "detail": "Linked across reorganization records & committee oversight",
+          "colKey": "agency",
+          "targetArchetype": "federal-agency",
+          "targetKey": "Department of Energy"
+        },
+        {
+          "label": "Securities and Exchange Commission",
+          "detail": "Connected across financial filings & oversight committees",
+          "colKey": "agency",
+          "targetArchetype": "federal-agency",
+          "targetKey": "Securities and Exchange Commission"
+        }
+      ],
+      "duckdbTraverseSql": "-- Multi-hop DDK Federation Route (2 hops)\n-- refspec.agency-registry-organizations -> refspec.agency-anchors -> congressional-tech.organizations\nINSTALL httpfs; LOAD httpfs;\nSELECT\n  t0.\"resource_iri\" AS hop_1_from_1,\n  t1.\"resource_iri\" AS hop_1_to_1,\n  t1.\"anchor\" AS hop_2_from_1,\n  t2.\"anchor\" AS hop_2_to_1,\n  count(*) AS matching_rows\nFROM read_parquet('https://data.spicygov.ai/refspec/releases/2b7f751c01d9d2312b93505d13a81cc17f6a200e2e8038e69b9359e9125aca2e/agency-registry-view/tables/agency-registry-organizations.parquet') AS t0\nJOIN read_parquet('https://data.spicygov.ai/ddk-catalogs/refspec/data/d46383b55f39fd5d608fd013759508e7a4905d02846b928571d908cb704d6c85/agency-anchors.parquet') AS t1\n  ON t0.\"resource_iri\" = t1.\"resource_iri\"\nJOIN read_parquet('https://congressional-data.spicygov.ai/viewer-publications/releases/8170b55d47167f7e158068b094ef9791db7edf5f3ff7eb47dd9fd37dadf0f067/organizations.parquet') AS t2\n  ON t1.\"anchor\" = t2.\"anchor\"\nGROUP BY ALL\nORDER BY matching_rows DESC\nLIMIT 25;",
+      "duckdbRecursiveCteSql": "-- Verified Trail Route Discovery: Federal Agency Lineage to Congressional Oversight\n-- DuckDB with httpfs. Discovers shortest conflict-free routes across all 5 catalogs.\nINSTALL httpfs; LOAD httpfs;\n\nWITH RECURSIVE\ngraph AS MATERIALIZED (\n  SELECT * FROM read_json(\n    'https://data.spicygov.ai/ddk-catalogs/federation/objects/711196b8d6c89a1574feeee7fee3870b5ab6464bcb45595406383ca54bedbf47/record-graph.json',\n    format = 'unstructured',\n    columns = {\n      nodes: 'STRUCT(catalogId VARCHAR, alias VARCHAR)[]',\n      edges: 'STRUCT(id VARCHAR, nulls VARCHAR, source STRUCT(node INTEGER, \"when\" JSON), target STRUCT(node INTEGER, \"when\" JSON))[]'\n    }\n  )\n),\ndatasets AS (\n  SELECT unnest(nodes) AS ds, generate_subscripts(nodes, 1) - 1 AS n FROM graph\n),\nlinks AS (\n  SELECT unnest(edges) AS e FROM graph\n),\narcs AS (\n  SELECT e.source.node AS src, e.target.node AS dst, e.id AS id, 'forward' AS direction,\n         e.source.\"when\" AS departure, e.target.\"when\" AS arrival\n  FROM links WHERE e.nulls <> 'reject'\n  UNION ALL\n  SELECT e.target.node, e.source.node, e.id, 'reverse',\n         e.target.\"when\", e.source.\"when\"\n  FROM links WHERE e.nulls <> 'reject'\n),\nconditions AS (\n  SELECT src, arcs.id, direction, c.value->>'field' AS field_name, c.value->'equals' AS expected\n  FROM arcs, json_each(coalesce(departure->'all', json_array(departure))) c\n  WHERE departure IS NOT NULL\n),\nconflicts AS (\n  SELECT l.id AS prior_id, l.direction AS opposite, r.id AS next_id, r.direction AS next_direction\n  FROM conditions l JOIN conditions r USING (src, field_name)\n  WHERE l.expected <> r.expected\n),\nwalk(n, depth, route) AS (\n  SELECT n, 0, []::STRUCT(id VARCHAR, direction VARCHAR)[]\n  FROM datasets\n  WHERE ds.catalogId = 'refspec'\n    AND ds.alias = 'agency-registry-organizations'\n  UNION ALL\n  SELECT a.dst, w.depth + 1, list_append(w.route, struct_pack(id := a.id, direction := a.direction))\n  FROM walk w JOIN arcs a ON a.src = w.n\n  ANTI JOIN conflicts c\n    ON w.route[-1].id = c.prior_id\n   AND w.route[-1].direction <> c.opposite\n   AND a.id = c.next_id\n   AND a.direction = c.next_direction\n  WHERE w.depth < 6\n  QUALIFY row_number() OVER (PARTITION BY a.dst, a.arrival ORDER BY w.n, a.id, w.route) = 1\n)\nSELECT depth, route\nFROM walk JOIN datasets USING (n)\nWHERE ds.catalogId = 'congressional-tech'\n  AND ds.alias = 'organizations'\nORDER BY depth\nLIMIT 1;",
+      "pythonPolars": "import polars as pl\n\n# Start: refspec.agency-registry-organizations\ndf = pl.scan_parquet(\"https://data.spicygov.ai/refspec/releases/2b7f751c01d9d2312b93505d13a81cc17f6a200e2e8038e69b9359e9125aca2e/agency-registry-view/tables/agency-registry-organizations.parquet\")\n\n# Hop 1: refspec.agency-registry-organizations -> refspec.agency-anchors\nt1 = pl.scan_parquet(\"https://data.spicygov.ai/ddk-catalogs/refspec/data/d46383b55f39fd5d608fd013759508e7a4905d02846b928571d908cb704d6c85/agency-anchors.parquet\")\ndf = df.join(t1, left_on=[\"resource_iri\"], right_on=[\"resource_iri\"], how=\"inner\", suffix=\"_h1\")\n\n# Hop 2: refspec.agency-anchors -> congressional-tech.organizations\nt2 = pl.scan_parquet(\"https://congressional-data.spicygov.ai/viewer-publications/releases/8170b55d47167f7e158068b094ef9791db7edf5f3ff7eb47dd9fd37dadf0f067/organizations.parquet\")\ndf = df.join(t2, left_on=[\"anchor\"], right_on=[\"anchor\"], how=\"inner\", suffix=\"_h2\")\n\nresult = df.head(25).collect()\nprint(result)",
+      "cliCommand": "duckdb -c \"INSTALL httpfs; LOAD httpfs; SELECT t0.\\\"resource_iri\\\" AS hop_1_from_1, t1.\\\"resource_iri\\\" AS hop_1_to_1, t1.\\\"anchor\\\" AS hop_2_from_1, t2.\\\"anchor\\\" AS hop_2_to_1, count(*) AS matching_rows FROM read_parquet('https://data.spicygov.ai/refspec/releases/2b7f751c01d9d2312b93505d13a81cc17f6a200e2e8038e69b9359e9125aca2e/agency-registry-view/tables/agency-registry-organizations.parquet') AS t0 JOIN read_parquet('https://data.spicygov.ai/ddk-catalogs/refspec/data/d46383b55f39fd5d608fd013759508e7a4905d02846b928571d908cb704d6c85/agency-anchors.parquet') AS t1 ON t0.\\\"resource_iri\\\" = t1.\\\"resource_iri\\\" JOIN read_parquet('https://congressional-data.spicygov.ai/viewer-publications/releases/8170b55d47167f7e158068b094ef9791db7edf5f3ff7eb47dd9fd37dadf0f067/organizations.parquet') AS t2 ON t1.\\\"anchor\\\" = t2.\\\"anchor\\\" GROUP BY ALL ORDER BY matching_rows DESC LIMIT 25;\"",
+      "entityRecipes": [
+        {
+          "id": "se-org-crosswalk",
+          "title": "Organization Cross-Registry IDs",
+          "description": "Resolves an organization to its matching UEI, EIN, CIK, FEC committee, and agency codes.",
+          "sql": "-- Mirrors spicyentities queries/organization_crosswalk.sql (release 6c8c7073d43d)\nINSTALL httpfs; LOAD httpfs;\n\nSELECT x.*\nFROM read_parquet('https://data.spicygov.ai/spicyentities/releases/seed-v42-39c25a2dd540/organization_crosswalk.parquet') AS x\nJOIN read_parquet('https://data.spicygov.ai/spicyentities/releases/seed-v42-39c25a2dd540/organizations.parquet') AS o\n  ON x.org_id = o.org_id\nWHERE o.org_id = 'org_epa' -- replace with target org_id\nORDER BY x.org_id\nLIMIT 50;"
+        },
+        {
+          "id": "se-org-relationships",
+          "title": "Standing Organization Relationships & Conflicts",
+          "description": "Lists active and historical ownership, leadership, and flagged conflict ties touching an organization.",
+          "sql": "-- Mirrors spicyentities queries/org_relationships.sql (release 6c8c7073d43d)\nINSTALL httpfs; LOAD httpfs;\n\nSELECT r.*\nFROM read_parquet('https://data.spicygov.ai/spicyentities/releases/seed-v42-39c25a2dd540/projected_relationships.parquet') AS r\nJOIN read_parquet('https://data.spicygov.ai/spicyentities/releases/seed-v42-39c25a2dd540/organizations.parquet') AS o\n  ON (\n    (r.subject_kind = 'organization' AND r.subject_entity_id = o.org_id)\n    OR (r.object_kind = 'organization' AND r.object_entity_id = o.org_id)\n  )\nWHERE o.org_id = 'org_epa' -- replace with target org_id\nORDER BY r.is_current DESC, r.valid_from DESC, r.relationship_key\nLIMIT 50;"
+        }
+      ],
+      "source": "bundle",
+      "releaseId": "6c8c7073d43d",
+      "computedAt": "2026-12-16T19:37:01.518Z"
+    },
+    {
+      "id": "trail-lawmaker-to-hearings",
+      "title": "Lawmaker Profiles to Committee Hearing Archives",
+      "question": "Links recorded congressional members and committee video archives to unified cross-registry person profiles.",
+      "plainSteps": [
+        "Congressional Member Archive",
+        "Cross-Registry Person IDs"
+      ],
+      "fromDataset": "congressional-tech.members",
+      "toDataset": "spicyentities.person-crosswalk",
+      "insightIds": [
+        "insight-scorecards",
+        "insight-hearing-intelligence",
+        "insight-congress-spending",
+        "insight-office-spending"
+      ],
+      "archetypes": [
+        "member-of-congress",
+        "congressional-committee",
+        "hearing-video"
+      ],
+      "hopCount": 1,
+      "catalogCount": 2,
+      "catalogsTouched": [
+        "congressional-tech",
+        "spicyentities"
+      ],
+      "hops": [
+        {
+          "edgeId": "urn:ddk:viewer:spicygov:member-crosswalk",
+          "direction": "forward",
+          "origin": "federation",
+          "isCrossCatalog": true,
+          "nulls": "skip",
+          "fromKey": "congressional-tech.members",
+          "fromCatalogId": "congressional-tech",
+          "fromCatalogTitle": "Congressional Tech",
+          "fromAlias": "members",
+          "fromTitle": "Current and historical members",
+          "fromLocation": "https://congressional-data.spicygov.ai/viewer-publications/releases/8170b55d47167f7e158068b094ef9791db7edf5f3ff7eb47dd9fd37dadf0f067/members.parquet",
+          "fromFields": [
+            "bioguide_id"
+          ],
+          "toKey": "spicyentities.person-crosswalk",
+          "toCatalogId": "spicyentities",
+          "toCatalogTitle": "SpicyEntities",
+          "toAlias": "person-crosswalk",
+          "toTitle": "Person cross-registry identifier crosswalk",
+          "toLocation": "https://data.spicygov.ai/spicyentities/releases/seed-v42-39c25a2dd540/person_crosswalk.parquet",
+          "toFields": [
+            "bioguide_id"
+          ],
+          "fromWhen": [],
+          "toWhen": []
+        }
+      ],
+      "headlineMetrics": [
+        {
+          "label": "Hearing Recordings",
+          "value": "17,696"
+        },
+        {
+          "label": "Committee Channels",
+          "value": "119"
+        },
+        {
+          "label": "Active Committees",
+          "value": "240"
+        }
+      ],
+      "topMatches": [
+        {
+          "label": "Senate Commerce, Science, and Transportation",
+          "detail": "Active Senate committee · Hearing recordings & witness rosters",
+          "colKey": "committee",
+          "targetArchetype": "congressional-committee",
+          "targetKey": "Committee on Commerce, Science, and Transportation"
+        },
+        {
+          "label": "House Energy and Commerce",
+          "detail": "Active House committee · Health, telecom & regulatory oversight",
+          "colKey": "committee",
+          "targetArchetype": "congressional-committee",
+          "targetKey": "Committee on Energy and Commerce"
+        },
+        {
+          "label": "Senate Appropriations Committee",
+          "detail": "Active Senate committee · Agency funding & oversight testimony",
+          "colKey": "committee",
+          "targetArchetype": "congressional-committee",
+          "targetKey": "Committee on Appropriations"
+        }
+      ],
+      "duckdbTraverseSql": "-- Multi-hop DDK Federation Route (1 hop)\n-- congressional-tech.members -> spicyentities.person-crosswalk\nINSTALL httpfs; LOAD httpfs;\nSELECT\n  t0.\"bioguide_id\" AS hop_1_from_1,\n  t1.\"bioguide_id\" AS hop_1_to_1,\n  count(*) AS matching_rows\nFROM read_parquet('https://congressional-data.spicygov.ai/viewer-publications/releases/8170b55d47167f7e158068b094ef9791db7edf5f3ff7eb47dd9fd37dadf0f067/members.parquet') AS t0\nJOIN read_parquet('https://data.spicygov.ai/spicyentities/releases/seed-v42-39c25a2dd540/person_crosswalk.parquet') AS t1\n  ON t0.\"bioguide_id\" = t1.\"bioguide_id\"\nGROUP BY ALL\nORDER BY matching_rows DESC\nLIMIT 25;",
+      "duckdbRecursiveCteSql": "-- Verified Trail Route Discovery: Lawmaker Profiles to Committee Hearing Archives\n-- DuckDB with httpfs. Discovers shortest conflict-free routes across all 5 catalogs.\nINSTALL httpfs; LOAD httpfs;\n\nWITH RECURSIVE\ngraph AS MATERIALIZED (\n  SELECT * FROM read_json(\n    'https://data.spicygov.ai/ddk-catalogs/federation/objects/711196b8d6c89a1574feeee7fee3870b5ab6464bcb45595406383ca54bedbf47/record-graph.json',\n    format = 'unstructured',\n    columns = {\n      nodes: 'STRUCT(catalogId VARCHAR, alias VARCHAR)[]',\n      edges: 'STRUCT(id VARCHAR, nulls VARCHAR, source STRUCT(node INTEGER, \"when\" JSON), target STRUCT(node INTEGER, \"when\" JSON))[]'\n    }\n  )\n),\ndatasets AS (\n  SELECT unnest(nodes) AS ds, generate_subscripts(nodes, 1) - 1 AS n FROM graph\n),\nlinks AS (\n  SELECT unnest(edges) AS e FROM graph\n),\narcs AS (\n  SELECT e.source.node AS src, e.target.node AS dst, e.id AS id, 'forward' AS direction,\n         e.source.\"when\" AS departure, e.target.\"when\" AS arrival\n  FROM links WHERE e.nulls <> 'reject'\n  UNION ALL\n  SELECT e.target.node, e.source.node, e.id, 'reverse',\n         e.target.\"when\", e.source.\"when\"\n  FROM links WHERE e.nulls <> 'reject'\n),\nconditions AS (\n  SELECT src, arcs.id, direction, c.value->>'field' AS field_name, c.value->'equals' AS expected\n  FROM arcs, json_each(coalesce(departure->'all', json_array(departure))) c\n  WHERE departure IS NOT NULL\n),\nconflicts AS (\n  SELECT l.id AS prior_id, l.direction AS opposite, r.id AS next_id, r.direction AS next_direction\n  FROM conditions l JOIN conditions r USING (src, field_name)\n  WHERE l.expected <> r.expected\n),\nwalk(n, depth, route) AS (\n  SELECT n, 0, []::STRUCT(id VARCHAR, direction VARCHAR)[]\n  FROM datasets\n  WHERE ds.catalogId = 'congressional-tech'\n    AND ds.alias = 'members'\n  UNION ALL\n  SELECT a.dst, w.depth + 1, list_append(w.route, struct_pack(id := a.id, direction := a.direction))\n  FROM walk w JOIN arcs a ON a.src = w.n\n  ANTI JOIN conflicts c\n    ON w.route[-1].id = c.prior_id\n   AND w.route[-1].direction <> c.opposite\n   AND a.id = c.next_id\n   AND a.direction = c.next_direction\n  WHERE w.depth < 6\n  QUALIFY row_number() OVER (PARTITION BY a.dst, a.arrival ORDER BY w.n, a.id, w.route) = 1\n)\nSELECT depth, route\nFROM walk JOIN datasets USING (n)\nWHERE ds.catalogId = 'spicyentities'\n  AND ds.alias = 'person-crosswalk'\nORDER BY depth\nLIMIT 1;",
+      "pythonPolars": "import polars as pl\n\n# Start: congressional-tech.members\ndf = pl.scan_parquet(\"https://congressional-data.spicygov.ai/viewer-publications/releases/8170b55d47167f7e158068b094ef9791db7edf5f3ff7eb47dd9fd37dadf0f067/members.parquet\")\n\n# Hop 1: congressional-tech.members -> spicyentities.person-crosswalk\nt1 = pl.scan_parquet(\"https://data.spicygov.ai/spicyentities/releases/seed-v42-39c25a2dd540/person_crosswalk.parquet\")\ndf = df.join(t1, left_on=[\"bioguide_id\"], right_on=[\"bioguide_id\"], how=\"inner\", suffix=\"_h1\")\n\nresult = df.head(25).collect()\nprint(result)",
+      "cliCommand": "duckdb -c \"INSTALL httpfs; LOAD httpfs; SELECT t0.\\\"bioguide_id\\\" AS hop_1_from_1, t1.\\\"bioguide_id\\\" AS hop_1_to_1, count(*) AS matching_rows FROM read_parquet('https://congressional-data.spicygov.ai/viewer-publications/releases/8170b55d47167f7e158068b094ef9791db7edf5f3ff7eb47dd9fd37dadf0f067/members.parquet') AS t0 JOIN read_parquet('https://data.spicygov.ai/spicyentities/releases/seed-v42-39c25a2dd540/person_crosswalk.parquet') AS t1 ON t0.\\\"bioguide_id\\\" = t1.\\\"bioguide_id\\\" GROUP BY ALL ORDER BY matching_rows DESC LIMIT 25;\"",
+      "entityRecipes": [
+        {
+          "id": "se-person-crosswalk",
+          "title": "Person Cross-Registry Identifiers",
+          "description": "Maps a public figure across Bioguide, FEC, FJC judicial IDs, and lobbying registries.",
+          "sql": "-- Mirrors spicyentities queries/person_crosswalk.sql (release 6c8c7073d43d)\nINSTALL httpfs; LOAD httpfs;\n\nSELECT x.*\nFROM read_parquet('https://data.spicygov.ai/spicyentities/releases/seed-v42-39c25a2dd540/person_crosswalk.parquet') AS x\nJOIN read_parquet('https://data.spicygov.ai/spicyentities/releases/seed-v42-39c25a2dd540/people.parquet') AS p\n  ON x.person_id = p.person_id\nWHERE p.person_id = 'person_example' -- replace with target person_id\nORDER BY x.person_id\nLIMIT 50;"
+        },
+        {
+          "id": "se-person-redirects",
+          "title": "Merged & Superseded Person IDs (1-Hop)",
+          "description": "Audits identity merges and redirects touching a person record.",
+          "sql": "-- Mirrors spicyentities queries/person_redirects.sql (release 6c8c7073d43d)\nINSTALL httpfs; LOAD httpfs;\n\nSELECT r.*\nFROM read_parquet('https://data.spicygov.ai/spicyentities/releases/seed-v42-39c25a2dd540/entity_redirects.parquet') AS r\nJOIN read_parquet('https://data.spicygov.ai/spicyentities/releases/seed-v42-39c25a2dd540/people.parquet') AS p\n  ON r.entity_kind = 'person'\n AND (r.superseded_id = p.person_id OR r.current_id = p.person_id)\nORDER BY r.since DESC, r.superseded_id\nLIMIT 50;"
+        },
+        {
+          "id": "se-witness-lobbyist-2hop",
+          "title": "2-Hop Witness-to-Lobbyist Traversal",
+          "description": "Links canonical people through entity identifiers to congressional witness-lobbyist match decisions.",
+          "sql": "-- Mirrors spicyentities 2-hop traversal (release 6c8c7073d43d): people -> entity_identifiers -> witness_appearance_decisions\nINSTALL httpfs; LOAD httpfs;\n\nSELECT w.*\nFROM read_parquet('https://data.spicygov.ai/spicyentities/releases/seed-v42-39c25a2dd540/witness_appearance_decisions.parquet') AS w\nWHERE EXISTS (\n  SELECT 1\n  FROM read_parquet('https://data.spicygov.ai/spicyentities/releases/seed-v42-39c25a2dd540/people.parquet') AS p\n  JOIN read_parquet('https://data.spicygov.ai/spicyentities/releases/seed-v42-39c25a2dd540/entity_identifiers.parquet') AS i\n    ON i.entity_kind = 'person'\n   AND i.person_id = p.person_id\n  WHERE (\n    (i.source_system = 'ct_witness_appearance'\n      AND (i.source_identifier = w.witness_key OR i.source_identifier = w.witness_key_current))\n    OR (i.source_system = 'lda_lobbyist' AND i.source_identifier = w.lda_lobbyist_id)\n  )\n)\nLIMIT 50;"
+        }
+      ],
+      "source": "bundle",
+      "releaseId": "6c8c7073d43d",
+      "computedAt": "2026-12-16T19:37:01.518Z"
+    },
+    {
+      "id": "trail-bill-sponsors-identity",
+      "title": "Bill Sponsors to Verified Public Identity Records",
+      "question": "Connects archived congressional legislation and bill sponsors directly to unified federal identifier records.",
+      "plainSteps": [
+        "Congressional Bill Archive",
+        "Unified Federal Identifiers"
+      ],
+      "fromDataset": "congressional-tech.bills",
+      "toDataset": "spicyentities.entity-identifiers",
+      "insightIds": [
+        "insight-bill-diffs",
+        "insight-living-law",
+        "insight-topic-atlas"
+      ],
+      "archetypes": [
+        "bill-diff",
+        "popular-act",
+        "usc-section"
+      ],
+      "hopCount": 1,
+      "catalogCount": 2,
+      "catalogsTouched": [
+        "congressional-tech",
+        "spicyentities"
+      ],
+      "hops": [
+        {
+          "edgeId": "urn:ddk:viewer:spicygov:bill-sponsor",
+          "direction": "forward",
+          "origin": "federation",
+          "isCrossCatalog": true,
+          "nulls": "skip",
+          "fromKey": "congressional-tech.bills",
+          "fromCatalogId": "congressional-tech",
+          "fromCatalogTitle": "Congressional Tech",
+          "fromAlias": "bills",
+          "fromTitle": "Referenced bills and embedded legislative facts",
+          "fromLocation": "https://congressional-data.spicygov.ai/viewer-publications/releases/8170b55d47167f7e158068b094ef9791db7edf5f3ff7eb47dd9fd37dadf0f067/bills.parquet",
+          "fromFields": [
+            "sponsor_bioguide_id"
+          ],
+          "toKey": "spicyentities.entity-identifiers",
+          "toCatalogId": "spicyentities",
+          "toCatalogTitle": "SpicyEntities",
+          "toAlias": "entity-identifiers",
+          "toTitle": "Cross-registry entity identifier index",
+          "toLocation": "https://data.spicygov.ai/spicyentities/releases/seed-v42-39c25a2dd540/entity_identifiers.parquet",
+          "toFields": [
+            "source_identifier"
+          ],
+          "fromWhen": [],
+          "toWhen": [
+            {
+              "field": "entity_kind",
+              "equals": "person"
+            },
+            {
+              "field": "source_system",
+              "equals": "bioguide"
+            }
+          ]
+        }
+      ],
+      "headlineMetrics": [
+        {
+          "label": "Popular Federal Acts",
+          "value": "20,865"
+        },
+        {
+          "label": "Connected Archives",
+          "value": "2"
+        },
+        {
+          "label": "Verified Hops",
+          "value": "1"
+        }
+      ],
+      "topMatches": [
+        {
+          "label": "Clean Water Act",
+          "detail": "Popular federal act linked to U.S. Code & agency rules",
+          "colKey": "act",
+          "targetArchetype": "popular-act",
+          "targetKey": "Clean Water Act"
+        },
+        {
+          "label": "Inflation Reduction Act",
+          "detail": "Major statute · Linked to CBO scores & Medicare drug spending",
+          "colKey": "act",
+          "targetArchetype": "popular-act",
+          "targetKey": "Inflation Reduction Act"
+        },
+        {
+          "label": "Clean Air Act",
+          "detail": "Major statute · Linked to EPA rules & court review dockets",
+          "colKey": "act",
+          "targetArchetype": "popular-act",
+          "targetKey": "Clean Air Act"
+        }
+      ],
+      "duckdbTraverseSql": "-- Multi-hop DDK Federation Route (1 hop)\n-- congressional-tech.bills -> spicyentities.entity-identifiers\nINSTALL httpfs; LOAD httpfs;\nSELECT\n  t0.\"sponsor_bioguide_id\" AS hop_1_from_1,\n  t1.\"source_identifier\" AS hop_1_to_1,\n  count(*) AS matching_rows\nFROM read_parquet('https://congressional-data.spicygov.ai/viewer-publications/releases/8170b55d47167f7e158068b094ef9791db7edf5f3ff7eb47dd9fd37dadf0f067/bills.parquet') AS t0\nJOIN read_parquet('https://data.spicygov.ai/spicyentities/releases/seed-v42-39c25a2dd540/entity_identifiers.parquet') AS t1\n  ON t0.\"sponsor_bioguide_id\" = t1.\"source_identifier\"\nWHERE t1.\"entity_kind\" = 'person'\n  AND t1.\"source_system\" = 'bioguide'\nGROUP BY ALL\nORDER BY matching_rows DESC\nLIMIT 25;",
+      "duckdbRecursiveCteSql": "-- Verified Trail Route Discovery: Bill Sponsors to Verified Public Identity Records\n-- DuckDB with httpfs. Discovers shortest conflict-free routes across all 5 catalogs.\nINSTALL httpfs; LOAD httpfs;\n\nWITH RECURSIVE\ngraph AS MATERIALIZED (\n  SELECT * FROM read_json(\n    'https://data.spicygov.ai/ddk-catalogs/federation/objects/711196b8d6c89a1574feeee7fee3870b5ab6464bcb45595406383ca54bedbf47/record-graph.json',\n    format = 'unstructured',\n    columns = {\n      nodes: 'STRUCT(catalogId VARCHAR, alias VARCHAR)[]',\n      edges: 'STRUCT(id VARCHAR, nulls VARCHAR, source STRUCT(node INTEGER, \"when\" JSON), target STRUCT(node INTEGER, \"when\" JSON))[]'\n    }\n  )\n),\ndatasets AS (\n  SELECT unnest(nodes) AS ds, generate_subscripts(nodes, 1) - 1 AS n FROM graph\n),\nlinks AS (\n  SELECT unnest(edges) AS e FROM graph\n),\narcs AS (\n  SELECT e.source.node AS src, e.target.node AS dst, e.id AS id, 'forward' AS direction,\n         e.source.\"when\" AS departure, e.target.\"when\" AS arrival\n  FROM links WHERE e.nulls <> 'reject'\n  UNION ALL\n  SELECT e.target.node, e.source.node, e.id, 'reverse',\n         e.target.\"when\", e.source.\"when\"\n  FROM links WHERE e.nulls <> 'reject'\n),\nconditions AS (\n  SELECT src, arcs.id, direction, c.value->>'field' AS field_name, c.value->'equals' AS expected\n  FROM arcs, json_each(coalesce(departure->'all', json_array(departure))) c\n  WHERE departure IS NOT NULL\n),\nconflicts AS (\n  SELECT l.id AS prior_id, l.direction AS opposite, r.id AS next_id, r.direction AS next_direction\n  FROM conditions l JOIN conditions r USING (src, field_name)\n  WHERE l.expected <> r.expected\n),\nwalk(n, depth, route) AS (\n  SELECT n, 0, []::STRUCT(id VARCHAR, direction VARCHAR)[]\n  FROM datasets\n  WHERE ds.catalogId = 'congressional-tech'\n    AND ds.alias = 'bills'\n  UNION ALL\n  SELECT a.dst, w.depth + 1, list_append(w.route, struct_pack(id := a.id, direction := a.direction))\n  FROM walk w JOIN arcs a ON a.src = w.n\n  ANTI JOIN conflicts c\n    ON w.route[-1].id = c.prior_id\n   AND w.route[-1].direction <> c.opposite\n   AND a.id = c.next_id\n   AND a.direction = c.next_direction\n  WHERE w.depth < 6\n  QUALIFY row_number() OVER (PARTITION BY a.dst, a.arrival ORDER BY w.n, a.id, w.route) = 1\n)\nSELECT depth, route\nFROM walk JOIN datasets USING (n)\nWHERE ds.catalogId = 'spicyentities'\n  AND ds.alias = 'entity-identifiers'\nORDER BY depth\nLIMIT 1;",
+      "pythonPolars": "import polars as pl\n\n# Start: congressional-tech.bills\ndf = pl.scan_parquet(\"https://congressional-data.spicygov.ai/viewer-publications/releases/8170b55d47167f7e158068b094ef9791db7edf5f3ff7eb47dd9fd37dadf0f067/bills.parquet\")\n\n# Hop 1: congressional-tech.bills -> spicyentities.entity-identifiers\nt1 = pl.scan_parquet(\"https://data.spicygov.ai/spicyentities/releases/seed-v42-39c25a2dd540/entity_identifiers.parquet\")\nt1 = t1.filter(pl.col(\"entity_kind\") == \"person\")\nt1 = t1.filter(pl.col(\"source_system\") == \"bioguide\")\ndf = df.join(t1, left_on=[\"sponsor_bioguide_id\"], right_on=[\"source_identifier\"], how=\"inner\", suffix=\"_h1\")\n\nresult = df.head(25).collect()\nprint(result)",
+      "cliCommand": "duckdb -c \"INSTALL httpfs; LOAD httpfs; SELECT t0.\\\"sponsor_bioguide_id\\\" AS hop_1_from_1, t1.\\\"source_identifier\\\" AS hop_1_to_1, count(*) AS matching_rows FROM read_parquet('https://congressional-data.spicygov.ai/viewer-publications/releases/8170b55d47167f7e158068b094ef9791db7edf5f3ff7eb47dd9fd37dadf0f067/bills.parquet') AS t0 JOIN read_parquet('https://data.spicygov.ai/spicyentities/releases/seed-v42-39c25a2dd540/entity_identifiers.parquet') AS t1 ON t0.\\\"sponsor_bioguide_id\\\" = t1.\\\"source_identifier\\\" WHERE t1.\\\"entity_kind\\\" = 'person' AND t1.\\\"source_system\\\" = 'bioguide' GROUP BY ALL ORDER BY matching_rows DESC LIMIT 25;\"",
+      "entityRecipes": [
+        {
+          "id": "se-person-crosswalk",
+          "title": "Person Cross-Registry Identifiers",
+          "description": "Maps a public figure across Bioguide, FEC, FJC judicial IDs, and lobbying registries.",
+          "sql": "-- Mirrors spicyentities queries/person_crosswalk.sql (release 6c8c7073d43d)\nINSTALL httpfs; LOAD httpfs;\n\nSELECT x.*\nFROM read_parquet('https://data.spicygov.ai/spicyentities/releases/seed-v42-39c25a2dd540/person_crosswalk.parquet') AS x\nJOIN read_parquet('https://data.spicygov.ai/spicyentities/releases/seed-v42-39c25a2dd540/people.parquet') AS p\n  ON x.person_id = p.person_id\nWHERE p.person_id = 'person_example' -- replace with target person_id\nORDER BY x.person_id\nLIMIT 50;"
+        },
+        {
+          "id": "se-person-redirects",
+          "title": "Merged & Superseded Person IDs (1-Hop)",
+          "description": "Audits identity merges and redirects touching a person record.",
+          "sql": "-- Mirrors spicyentities queries/person_redirects.sql (release 6c8c7073d43d)\nINSTALL httpfs; LOAD httpfs;\n\nSELECT r.*\nFROM read_parquet('https://data.spicygov.ai/spicyentities/releases/seed-v42-39c25a2dd540/entity_redirects.parquet') AS r\nJOIN read_parquet('https://data.spicygov.ai/spicyentities/releases/seed-v42-39c25a2dd540/people.parquet') AS p\n  ON r.entity_kind = 'person'\n AND (r.superseded_id = p.person_id OR r.current_id = p.person_id)\nORDER BY r.since DESC, r.superseded_id\nLIMIT 50;"
+        }
+      ],
+      "source": "bundle",
+      "releaseId": "6c8c7073d43d",
+      "computedAt": "2026-12-16T19:37:01.518Z"
+    },
+    {
+      "id": "trail-contractors-to-parent-family",
+      "title": "Federal Contractors to Parent Corporate Families",
+      "question": "Resolves SAM.gov federal contractor registrations to canonical corporate parent identities across spending and influence datasets.",
+      "plainSteps": [
+        "Federal Contractor Registry",
+        "Unified Federal Identifiers"
+      ],
+      "fromDataset": "spicygov.sam-entities",
+      "toDataset": "spicyentities.entity-identifiers",
+      "insightIds": [
+        "insight-contracting-atlas",
+        "insight-corporate-footprint",
+        "insight-corporate-distress",
+        "insight-healthcare",
+        "insight-pharma-integrity",
+        "insight-provider-integrity"
+      ],
+      "archetypes": [
+        "corporate-family",
+        "hospital-research",
+        "healthcare-provider"
+      ],
+      "hopCount": 1,
+      "catalogCount": 2,
+      "catalogsTouched": [
+        "spicygov",
+        "spicyentities"
+      ],
+      "hops": [
+        {
+          "edgeId": "urn:spicy-regs:rel:sam_entities:uei:to:spicyentities:entity-identifiers:source_identifier",
+          "direction": "forward",
+          "origin": "federation",
+          "isCrossCatalog": true,
+          "nulls": "skip",
+          "fromKey": "spicygov.sam-entities",
+          "fromCatalogId": "spicygov",
+          "fromCatalogTitle": "SpicyGov",
+          "fromAlias": "sam-entities",
+          "fromTitle": "Federal entity registry",
+          "fromLocation": "https://data.spicygov.ai/generations/sam-entities/cefabb0dcf8dcc2b3b8ba929a3d3bb7dac0b18fd62a3c4bcd5552cdce18b9b82/sam_entities.parquet",
+          "fromFields": [
+            "uei"
+          ],
+          "toKey": "spicyentities.entity-identifiers",
+          "toCatalogId": "spicyentities",
+          "toCatalogTitle": "SpicyEntities",
+          "toAlias": "entity-identifiers",
+          "toTitle": "Cross-registry entity identifier index",
+          "toLocation": "https://data.spicygov.ai/spicyentities/releases/seed-v42-39c25a2dd540/entity_identifiers.parquet",
+          "toFields": [
+            "source_identifier"
+          ],
+          "fromWhen": [],
+          "toWhen": [
+            {
+              "field": "entity_kind",
+              "equals": "organization"
+            },
+            {
+              "field": "source_system",
+              "equals": "sam"
+            }
+          ]
+        }
+      ],
+      "headlineMetrics": [
+        {
+          "label": "Connected Archives",
+          "value": "2"
+        },
+        {
+          "label": "ID Formats Checked",
+          "value": "66"
+        },
+        {
+          "label": "Rollup Scope",
+          "value": "Parent Group"
+        }
+      ],
+      "topMatches": [
+        {
+          "label": "Eli Lilly and Company",
+          "detail": "Parent pharma group · Linked across Medicare spend, lobbying & SAM",
+          "colKey": "organization",
+          "targetArchetype": "corporate-family",
+          "targetKey": "Eli Lilly and Company"
+        },
+        {
+          "label": "Lockheed Martin",
+          "detail": "Major federal contractor · Rolled up across parent & subsidiary UEIs",
+          "colKey": "organization",
+          "targetArchetype": "corporate-family",
+          "targetKey": "Lockheed Martin"
+        },
+        {
+          "label": "UnitedHealth Group",
+          "detail": "Healthcare parent group · Connected across CMS & lobbying disclosures",
+          "colKey": "organization",
+          "targetArchetype": "corporate-family",
+          "targetKey": "UnitedHealth Group"
+        }
+      ],
+      "duckdbTraverseSql": "-- Multi-hop DDK Federation Route (1 hop)\n-- spicygov.sam-entities -> spicyentities.entity-identifiers\nINSTALL httpfs; LOAD httpfs;\nSELECT\n  t0.\"uei\" AS hop_1_from_1,\n  t1.\"source_identifier\" AS hop_1_to_1,\n  count(*) AS matching_rows\nFROM read_parquet('https://data.spicygov.ai/generations/sam-entities/cefabb0dcf8dcc2b3b8ba929a3d3bb7dac0b18fd62a3c4bcd5552cdce18b9b82/sam_entities.parquet') AS t0\nJOIN read_parquet('https://data.spicygov.ai/spicyentities/releases/seed-v42-39c25a2dd540/entity_identifiers.parquet') AS t1\n  ON t0.\"uei\" = t1.\"source_identifier\"\nWHERE t1.\"entity_kind\" = 'organization'\n  AND t1.\"source_system\" = 'sam'\nGROUP BY ALL\nORDER BY matching_rows DESC\nLIMIT 25;",
+      "duckdbRecursiveCteSql": "-- Verified Trail Route Discovery: Federal Contractors to Parent Corporate Families\n-- DuckDB with httpfs. Discovers shortest conflict-free routes across all 5 catalogs.\nINSTALL httpfs; LOAD httpfs;\n\nWITH RECURSIVE\ngraph AS MATERIALIZED (\n  SELECT * FROM read_json(\n    'https://data.spicygov.ai/ddk-catalogs/federation/objects/711196b8d6c89a1574feeee7fee3870b5ab6464bcb45595406383ca54bedbf47/record-graph.json',\n    format = 'unstructured',\n    columns = {\n      nodes: 'STRUCT(catalogId VARCHAR, alias VARCHAR)[]',\n      edges: 'STRUCT(id VARCHAR, nulls VARCHAR, source STRUCT(node INTEGER, \"when\" JSON), target STRUCT(node INTEGER, \"when\" JSON))[]'\n    }\n  )\n),\ndatasets AS (\n  SELECT unnest(nodes) AS ds, generate_subscripts(nodes, 1) - 1 AS n FROM graph\n),\nlinks AS (\n  SELECT unnest(edges) AS e FROM graph\n),\narcs AS (\n  SELECT e.source.node AS src, e.target.node AS dst, e.id AS id, 'forward' AS direction,\n         e.source.\"when\" AS departure, e.target.\"when\" AS arrival\n  FROM links WHERE e.nulls <> 'reject'\n  UNION ALL\n  SELECT e.target.node, e.source.node, e.id, 'reverse',\n         e.target.\"when\", e.source.\"when\"\n  FROM links WHERE e.nulls <> 'reject'\n),\nconditions AS (\n  SELECT src, arcs.id, direction, c.value->>'field' AS field_name, c.value->'equals' AS expected\n  FROM arcs, json_each(coalesce(departure->'all', json_array(departure))) c\n  WHERE departure IS NOT NULL\n),\nconflicts AS (\n  SELECT l.id AS prior_id, l.direction AS opposite, r.id AS next_id, r.direction AS next_direction\n  FROM conditions l JOIN conditions r USING (src, field_name)\n  WHERE l.expected <> r.expected\n),\nwalk(n, depth, route) AS (\n  SELECT n, 0, []::STRUCT(id VARCHAR, direction VARCHAR)[]\n  FROM datasets\n  WHERE ds.catalogId = 'spicygov'\n    AND ds.alias = 'sam-entities'\n  UNION ALL\n  SELECT a.dst, w.depth + 1, list_append(w.route, struct_pack(id := a.id, direction := a.direction))\n  FROM walk w JOIN arcs a ON a.src = w.n\n  ANTI JOIN conflicts c\n    ON w.route[-1].id = c.prior_id\n   AND w.route[-1].direction <> c.opposite\n   AND a.id = c.next_id\n   AND a.direction = c.next_direction\n  WHERE w.depth < 6\n  QUALIFY row_number() OVER (PARTITION BY a.dst, a.arrival ORDER BY w.n, a.id, w.route) = 1\n)\nSELECT depth, route\nFROM walk JOIN datasets USING (n)\nWHERE ds.catalogId = 'spicyentities'\n  AND ds.alias = 'entity-identifiers'\nORDER BY depth\nLIMIT 1;",
+      "pythonPolars": "import polars as pl\n\n# Start: spicygov.sam-entities\ndf = pl.scan_parquet(\"https://data.spicygov.ai/generations/sam-entities/cefabb0dcf8dcc2b3b8ba929a3d3bb7dac0b18fd62a3c4bcd5552cdce18b9b82/sam_entities.parquet\")\n\n# Hop 1: spicygov.sam-entities -> spicyentities.entity-identifiers\nt1 = pl.scan_parquet(\"https://data.spicygov.ai/spicyentities/releases/seed-v42-39c25a2dd540/entity_identifiers.parquet\")\nt1 = t1.filter(pl.col(\"entity_kind\") == \"organization\")\nt1 = t1.filter(pl.col(\"source_system\") == \"sam\")\ndf = df.join(t1, left_on=[\"uei\"], right_on=[\"source_identifier\"], how=\"inner\", suffix=\"_h1\")\n\nresult = df.head(25).collect()\nprint(result)",
+      "cliCommand": "duckdb -c \"INSTALL httpfs; LOAD httpfs; SELECT t0.\\\"uei\\\" AS hop_1_from_1, t1.\\\"source_identifier\\\" AS hop_1_to_1, count(*) AS matching_rows FROM read_parquet('https://data.spicygov.ai/generations/sam-entities/cefabb0dcf8dcc2b3b8ba929a3d3bb7dac0b18fd62a3c4bcd5552cdce18b9b82/sam_entities.parquet') AS t0 JOIN read_parquet('https://data.spicygov.ai/spicyentities/releases/seed-v42-39c25a2dd540/entity_identifiers.parquet') AS t1 ON t0.\\\"uei\\\" = t1.\\\"source_identifier\\\" WHERE t1.\\\"entity_kind\\\" = 'organization' AND t1.\\\"source_system\\\" = 'sam' GROUP BY ALL ORDER BY matching_rows DESC LIMIT 25;\"",
+      "entityRecipes": [
+        {
+          "id": "se-org-crosswalk",
+          "title": "Organization Cross-Registry IDs",
+          "description": "Resolves an organization to its matching UEI, EIN, CIK, FEC committee, and agency codes.",
+          "sql": "-- Mirrors spicyentities queries/organization_crosswalk.sql (release 6c8c7073d43d)\nINSTALL httpfs; LOAD httpfs;\n\nSELECT x.*\nFROM read_parquet('https://data.spicygov.ai/spicyentities/releases/seed-v42-39c25a2dd540/organization_crosswalk.parquet') AS x\nJOIN read_parquet('https://data.spicygov.ai/spicyentities/releases/seed-v42-39c25a2dd540/organizations.parquet') AS o\n  ON x.org_id = o.org_id\nWHERE o.org_id = 'org_epa' -- replace with target org_id\nORDER BY x.org_id\nLIMIT 50;"
+        },
+        {
+          "id": "se-org-relationships",
+          "title": "Standing Organization Relationships & Conflicts",
+          "description": "Lists active and historical ownership, leadership, and flagged conflict ties touching an organization.",
+          "sql": "-- Mirrors spicyentities queries/org_relationships.sql (release 6c8c7073d43d)\nINSTALL httpfs; LOAD httpfs;\n\nSELECT r.*\nFROM read_parquet('https://data.spicygov.ai/spicyentities/releases/seed-v42-39c25a2dd540/projected_relationships.parquet') AS r\nJOIN read_parquet('https://data.spicygov.ai/spicyentities/releases/seed-v42-39c25a2dd540/organizations.parquet') AS o\n  ON (\n    (r.subject_kind = 'organization' AND r.subject_entity_id = o.org_id)\n    OR (r.object_kind = 'organization' AND r.object_entity_id = o.org_id)\n  )\nWHERE o.org_id = 'org_epa' -- replace with target org_id\nORDER BY r.is_current DESC, r.valid_from DESC, r.relationship_key\nLIMIT 50;"
+        }
+      ],
+      "source": "bundle",
+      "releaseId": "6c8c7073d43d",
+      "computedAt": "2026-12-16T19:37:01.518Z"
+    },
+    {
+      "id": "trail-pacs-to-parent-orgs",
+      "title": "Political Committees to Linked Parent Organizations",
+      "question": "Bridges FEC political committees and Super PACs to their connected corporate, union, or nonprofit identities.",
+      "plainSteps": [
+        "FEC Political Committees",
+        "Unified Federal Identifiers"
+      ],
+      "fromDataset": "spicygov.fec-committees",
+      "toDataset": "spicyentities.entity-identifiers",
+      "insightIds": [
+        "insight-money-influence",
+        "insight-dark-money-flows",
+        "insight-nonprofit-grant-flow",
+        "insight-jfc-coalitions",
+        "insight-foreign-influence",
+        "insight-foreign-footprint",
+        "insight-foreign-aid-fara",
+        "insight-fec-fara-enforcement"
+      ],
+      "archetypes": [
+        "pac-committee",
+        "nonprofit-527",
+        "foreign-principal"
+      ],
+      "hopCount": 1,
+      "catalogCount": 2,
+      "catalogsTouched": [
+        "spicygov",
+        "spicyentities"
+      ],
+      "hops": [
+        {
+          "edgeId": "urn:spicy-regs:rel:fec_committees:committee_id:to:spicyentities:entity-identifiers:source_identifier",
+          "direction": "forward",
+          "origin": "federation",
+          "isCrossCatalog": true,
+          "nulls": "skip",
+          "fromKey": "spicygov.fec-committees",
+          "fromCatalogId": "spicygov",
+          "fromCatalogTitle": "SpicyGov",
+          "fromAlias": "fec-committees",
+          "fromTitle": "Political committees",
+          "fromLocation": "https://data.spicygov.ai/generations/fec-committees/61b910949547b9bfa7e23c3a6029a2a52fc72a40983277c135488b95e51635ca/fec_committees.parquet",
+          "fromFields": [
+            "committee_id"
+          ],
+          "toKey": "spicyentities.entity-identifiers",
+          "toCatalogId": "spicyentities",
+          "toCatalogTitle": "SpicyEntities",
+          "toAlias": "entity-identifiers",
+          "toTitle": "Cross-registry entity identifier index",
+          "toLocation": "https://data.spicygov.ai/spicyentities/releases/seed-v42-39c25a2dd540/entity_identifiers.parquet",
+          "toFields": [
+            "source_identifier"
+          ],
+          "fromWhen": [],
+          "toWhen": [
+            {
+              "field": "entity_kind",
+              "equals": "organization"
+            },
+            {
+              "field": "source_system",
+              "equals": "fec_committee"
+            }
+          ]
+        }
+      ],
+      "headlineMetrics": [
+        {
+          "label": "Connected Archives",
+          "value": "2"
+        },
+        {
+          "label": "Committee Key",
+          "value": "FEC ID"
+        },
+        {
+          "label": "Verified Hops",
+          "value": "1"
+        }
+      ],
+      "topMatches": [
+        {
+          "label": "PhRMA",
+          "detail": "Industry trade association · Linked across lobbying & PAC disclosures",
+          "colKey": "organization",
+          "targetArchetype": "corporate-family",
+          "targetKey": "PhRMA"
+        },
+        {
+          "label": "U.S. Chamber of Commerce",
+          "detail": "Top federal spender · Connected across LDA lobbying & outside spending",
+          "colKey": "organization",
+          "targetArchetype": "corporate-family",
+          "targetKey": "U.S. Chamber of Commerce"
+        },
+        {
+          "label": "National Association of Realtors",
+          "detail": "Connected across FEC PACs, lobbying filings & congressional committees",
+          "colKey": "organization",
+          "targetArchetype": "pac-committee",
+          "targetKey": "National Association of Realtors"
+        }
+      ],
+      "duckdbTraverseSql": "-- Multi-hop DDK Federation Route (1 hop)\n-- spicygov.fec-committees -> spicyentities.entity-identifiers\nINSTALL httpfs; LOAD httpfs;\nSELECT\n  t0.\"committee_id\" AS hop_1_from_1,\n  t1.\"source_identifier\" AS hop_1_to_1,\n  count(*) AS matching_rows\nFROM read_parquet('https://data.spicygov.ai/generations/fec-committees/61b910949547b9bfa7e23c3a6029a2a52fc72a40983277c135488b95e51635ca/fec_committees.parquet') AS t0\nJOIN read_parquet('https://data.spicygov.ai/spicyentities/releases/seed-v42-39c25a2dd540/entity_identifiers.parquet') AS t1\n  ON t0.\"committee_id\" = t1.\"source_identifier\"\nWHERE t1.\"entity_kind\" = 'organization'\n  AND t1.\"source_system\" = 'fec_committee'\nGROUP BY ALL\nORDER BY matching_rows DESC\nLIMIT 25;",
+      "duckdbRecursiveCteSql": "-- Verified Trail Route Discovery: Political Committees to Linked Parent Organizations\n-- DuckDB with httpfs. Discovers shortest conflict-free routes across all 5 catalogs.\nINSTALL httpfs; LOAD httpfs;\n\nWITH RECURSIVE\ngraph AS MATERIALIZED (\n  SELECT * FROM read_json(\n    'https://data.spicygov.ai/ddk-catalogs/federation/objects/711196b8d6c89a1574feeee7fee3870b5ab6464bcb45595406383ca54bedbf47/record-graph.json',\n    format = 'unstructured',\n    columns = {\n      nodes: 'STRUCT(catalogId VARCHAR, alias VARCHAR)[]',\n      edges: 'STRUCT(id VARCHAR, nulls VARCHAR, source STRUCT(node INTEGER, \"when\" JSON), target STRUCT(node INTEGER, \"when\" JSON))[]'\n    }\n  )\n),\ndatasets AS (\n  SELECT unnest(nodes) AS ds, generate_subscripts(nodes, 1) - 1 AS n FROM graph\n),\nlinks AS (\n  SELECT unnest(edges) AS e FROM graph\n),\narcs AS (\n  SELECT e.source.node AS src, e.target.node AS dst, e.id AS id, 'forward' AS direction,\n         e.source.\"when\" AS departure, e.target.\"when\" AS arrival\n  FROM links WHERE e.nulls <> 'reject'\n  UNION ALL\n  SELECT e.target.node, e.source.node, e.id, 'reverse',\n         e.target.\"when\", e.source.\"when\"\n  FROM links WHERE e.nulls <> 'reject'\n),\nconditions AS (\n  SELECT src, arcs.id, direction, c.value->>'field' AS field_name, c.value->'equals' AS expected\n  FROM arcs, json_each(coalesce(departure->'all', json_array(departure))) c\n  WHERE departure IS NOT NULL\n),\nconflicts AS (\n  SELECT l.id AS prior_id, l.direction AS opposite, r.id AS next_id, r.direction AS next_direction\n  FROM conditions l JOIN conditions r USING (src, field_name)\n  WHERE l.expected <> r.expected\n),\nwalk(n, depth, route) AS (\n  SELECT n, 0, []::STRUCT(id VARCHAR, direction VARCHAR)[]\n  FROM datasets\n  WHERE ds.catalogId = 'spicygov'\n    AND ds.alias = 'fec-committees'\n  UNION ALL\n  SELECT a.dst, w.depth + 1, list_append(w.route, struct_pack(id := a.id, direction := a.direction))\n  FROM walk w JOIN arcs a ON a.src = w.n\n  ANTI JOIN conflicts c\n    ON w.route[-1].id = c.prior_id\n   AND w.route[-1].direction <> c.opposite\n   AND a.id = c.next_id\n   AND a.direction = c.next_direction\n  WHERE w.depth < 6\n  QUALIFY row_number() OVER (PARTITION BY a.dst, a.arrival ORDER BY w.n, a.id, w.route) = 1\n)\nSELECT depth, route\nFROM walk JOIN datasets USING (n)\nWHERE ds.catalogId = 'spicyentities'\n  AND ds.alias = 'entity-identifiers'\nORDER BY depth\nLIMIT 1;",
+      "pythonPolars": "import polars as pl\n\n# Start: spicygov.fec-committees\ndf = pl.scan_parquet(\"https://data.spicygov.ai/generations/fec-committees/61b910949547b9bfa7e23c3a6029a2a52fc72a40983277c135488b95e51635ca/fec_committees.parquet\")\n\n# Hop 1: spicygov.fec-committees -> spicyentities.entity-identifiers\nt1 = pl.scan_parquet(\"https://data.spicygov.ai/spicyentities/releases/seed-v42-39c25a2dd540/entity_identifiers.parquet\")\nt1 = t1.filter(pl.col(\"entity_kind\") == \"organization\")\nt1 = t1.filter(pl.col(\"source_system\") == \"fec_committee\")\ndf = df.join(t1, left_on=[\"committee_id\"], right_on=[\"source_identifier\"], how=\"inner\", suffix=\"_h1\")\n\nresult = df.head(25).collect()\nprint(result)",
+      "cliCommand": "duckdb -c \"INSTALL httpfs; LOAD httpfs; SELECT t0.\\\"committee_id\\\" AS hop_1_from_1, t1.\\\"source_identifier\\\" AS hop_1_to_1, count(*) AS matching_rows FROM read_parquet('https://data.spicygov.ai/generations/fec-committees/61b910949547b9bfa7e23c3a6029a2a52fc72a40983277c135488b95e51635ca/fec_committees.parquet') AS t0 JOIN read_parquet('https://data.spicygov.ai/spicyentities/releases/seed-v42-39c25a2dd540/entity_identifiers.parquet') AS t1 ON t0.\\\"committee_id\\\" = t1.\\\"source_identifier\\\" WHERE t1.\\\"entity_kind\\\" = 'organization' AND t1.\\\"source_system\\\" = 'fec_committee' GROUP BY ALL ORDER BY matching_rows DESC LIMIT 25;\"",
+      "entityRecipes": [
+        {
+          "id": "se-org-crosswalk",
+          "title": "Organization Cross-Registry IDs",
+          "description": "Resolves an organization to its matching UEI, EIN, CIK, FEC committee, and agency codes.",
+          "sql": "-- Mirrors spicyentities queries/organization_crosswalk.sql (release 6c8c7073d43d)\nINSTALL httpfs; LOAD httpfs;\n\nSELECT x.*\nFROM read_parquet('https://data.spicygov.ai/spicyentities/releases/seed-v42-39c25a2dd540/organization_crosswalk.parquet') AS x\nJOIN read_parquet('https://data.spicygov.ai/spicyentities/releases/seed-v42-39c25a2dd540/organizations.parquet') AS o\n  ON x.org_id = o.org_id\nWHERE o.org_id = 'org_epa' -- replace with target org_id\nORDER BY x.org_id\nLIMIT 50;"
+        },
+        {
+          "id": "se-org-relationships",
+          "title": "Standing Organization Relationships & Conflicts",
+          "description": "Lists active and historical ownership, leadership, and flagged conflict ties touching an organization.",
+          "sql": "-- Mirrors spicyentities queries/org_relationships.sql (release 6c8c7073d43d)\nINSTALL httpfs; LOAD httpfs;\n\nSELECT r.*\nFROM read_parquet('https://data.spicygov.ai/spicyentities/releases/seed-v42-39c25a2dd540/projected_relationships.parquet') AS r\nJOIN read_parquet('https://data.spicygov.ai/spicyentities/releases/seed-v42-39c25a2dd540/organizations.parquet') AS o\n  ON (\n    (r.subject_kind = 'organization' AND r.subject_entity_id = o.org_id)\n    OR (r.object_kind = 'organization' AND r.object_entity_id = o.org_id)\n  )\nWHERE o.org_id = 'org_epa' -- replace with target org_id\nORDER BY r.is_current DESC, r.valid_from DESC, r.relationship_key\nLIMIT 50;"
+        }
+      ],
+      "source": "bundle",
+      "releaseId": "6c8c7073d43d",
+      "computedAt": "2026-12-16T19:37:01.518Z"
+    },
+    {
+      "id": "trail-lobbyists-to-witnesses",
+      "title": "Registered Lobbyists to Congressional Hearing Witnesses",
+      "question": "Traces registered federal lobbyists and former officials across identity records into audited congressional hearing witness appearances.",
+      "plainSteps": [
+        "Public Figure Directory",
+        "Unified Federal Identifiers",
+        "Witness-Lobbyist Match Audit"
+      ],
+      "fromDataset": "spicyentities.people",
+      "toDataset": "spicyentities.witness-appearance-decisions",
+      "insightIds": [
+        "insight-revolving-door",
+        "insight-stock-timing",
+        "insight-three-branch-trading",
+        "insight-judicial-ethics",
+        "insight-judicial-recusal"
+      ],
+      "archetypes": [
+        "lobbyist-witness",
+        "executive-official",
+        "federal-judge"
+      ],
+      "hopCount": 2,
+      "catalogCount": 1,
+      "catalogsTouched": [
+        "spicyentities"
+      ],
+      "hops": [],
+      "headlineMetrics": [
+        {
+          "label": "Witness Match Audits",
+          "value": "1,200+"
+        },
+        {
+          "label": "Standing Power Links",
+          "value": "146K+"
+        },
+        {
+          "label": "Traversal Depth",
+          "value": "2 hops"
+        }
+      ],
+      "topMatches": [
+        {
+          "label": "Revolving Door & Official Disclosures",
+          "detail": "Cross-checks hearing witnesses against registered Senate LDA lobbyists",
+          "colKey": "topic",
+          "targetArchetype": "lobbyist-witness",
+          "targetKey": "witness-lobbyist-overlap"
+        },
+        {
+          "label": "Senate Commerce Committee",
+          "detail": "Tracked hearing rosters with verified witness affiliations",
+          "colKey": "committee",
+          "targetArchetype": "congressional-committee",
+          "targetKey": "Committee on Commerce, Science, and Transportation"
+        }
+      ],
+      "duckdbTraverseSql": "-- Precomputed Civic Trail: Registered Lobbyists to Congressional Hearing Witnesses\n-- Connects spicyentities.people -> spicyentities.witness-appearance-decisions\n-- Loads the current DDK federation manifest to inspect pinned release URLs.\nINSTALL httpfs; LOAD httpfs;\n\nSELECT release_id, created_at, federation_url\nFROM read_json('https://data.spicygov.ai/ddk-catalogs/federation/current.json');",
+      "duckdbRecursiveCteSql": "-- Verified Trail Route Discovery: Registered Lobbyists to Congressional Hearing Witnesses\n-- DuckDB with httpfs. Discovers shortest conflict-free routes across all 5 catalogs.\nINSTALL httpfs; LOAD httpfs;\n\nWITH RECURSIVE\ngraph AS MATERIALIZED (\n  SELECT * FROM read_json(\n    'https://data.spicygov.ai/ddk-catalogs/federation/objects/711196b8d6c89a1574feeee7fee3870b5ab6464bcb45595406383ca54bedbf47/record-graph.json',\n    format = 'unstructured',\n    columns = {\n      nodes: 'STRUCT(catalogId VARCHAR, alias VARCHAR)[]',\n      edges: 'STRUCT(id VARCHAR, nulls VARCHAR, source STRUCT(node INTEGER, \"when\" JSON), target STRUCT(node INTEGER, \"when\" JSON))[]'\n    }\n  )\n),\ndatasets AS (\n  SELECT unnest(nodes) AS ds, generate_subscripts(nodes, 1) - 1 AS n FROM graph\n),\nlinks AS (\n  SELECT unnest(edges) AS e FROM graph\n),\narcs AS (\n  SELECT e.source.node AS src, e.target.node AS dst, e.id AS id, 'forward' AS direction,\n         e.source.\"when\" AS departure, e.target.\"when\" AS arrival\n  FROM links WHERE e.nulls <> 'reject'\n  UNION ALL\n  SELECT e.target.node, e.source.node, e.id, 'reverse',\n         e.target.\"when\", e.source.\"when\"\n  FROM links WHERE e.nulls <> 'reject'\n),\nconditions AS (\n  SELECT src, arcs.id, direction, c.value->>'field' AS field_name, c.value->'equals' AS expected\n  FROM arcs, json_each(coalesce(departure->'all', json_array(departure))) c\n  WHERE departure IS NOT NULL\n),\nconflicts AS (\n  SELECT l.id AS prior_id, l.direction AS opposite, r.id AS next_id, r.direction AS next_direction\n  FROM conditions l JOIN conditions r USING (src, field_name)\n  WHERE l.expected <> r.expected\n),\nwalk(n, depth, route) AS (\n  SELECT n, 0, []::STRUCT(id VARCHAR, direction VARCHAR)[]\n  FROM datasets\n  WHERE ds.catalogId = 'spicyentities'\n    AND ds.alias = 'people'\n  UNION ALL\n  SELECT a.dst, w.depth + 1, list_append(w.route, struct_pack(id := a.id, direction := a.direction))\n  FROM walk w JOIN arcs a ON a.src = w.n\n  ANTI JOIN conflicts c\n    ON w.route[-1].id = c.prior_id\n   AND w.route[-1].direction <> c.opposite\n   AND a.id = c.next_id\n   AND a.direction = c.next_direction\n  WHERE w.depth < 6\n  QUALIFY row_number() OVER (PARTITION BY a.dst, a.arrival ORDER BY w.n, a.id, w.route) = 1\n)\nSELECT depth, route\nFROM walk JOIN datasets USING (n)\nWHERE ds.catalogId = 'spicyentities'\n  AND ds.alias = 'witness-appearance-decisions'\nORDER BY depth\nLIMIT 1;",
+      "pythonPolars": "import urllib.request, json\n\n# Load live DDK federation manifest for Registered Lobbyists to Congressional Hearing Witnesses\nfed = json.loads(urllib.request.urlopen(\"https://data.spicygov.ai/ddk-catalogs/federation/current.json\").read())\nprint(\"Release:\", fed[\"release_id\"])",
+      "cliCommand": "curl -sL \"https://data.spicygov.ai/ddk-catalogs/federation/current.json\" | jq '.release_id'",
+      "entityRecipes": [
+        {
+          "id": "se-witness-lobbyist-2hop",
+          "title": "2-Hop Witness-to-Lobbyist Traversal",
+          "description": "Links canonical people through entity identifiers to congressional witness-lobbyist match decisions.",
+          "sql": "-- Mirrors spicyentities 2-hop traversal (release 6c8c7073d43d): people -> entity_identifiers -> witness_appearance_decisions\nINSTALL httpfs; LOAD httpfs;\n\nSELECT w.*\nFROM read_parquet('https://data.spicygov.ai/spicyentities/releases/seed-v42-39c25a2dd540/witness_appearance_decisions.parquet') AS w\nWHERE EXISTS (\n  SELECT 1\n  FROM read_parquet('https://data.spicygov.ai/spicyentities/releases/seed-v42-39c25a2dd540/people.parquet') AS p\n  JOIN read_parquet('https://data.spicygov.ai/spicyentities/releases/seed-v42-39c25a2dd540/entity_identifiers.parquet') AS i\n    ON i.entity_kind = 'person'\n   AND i.person_id = p.person_id\n  WHERE (\n    (i.source_system = 'ct_witness_appearance'\n      AND (i.source_identifier = w.witness_key OR i.source_identifier = w.witness_key_current))\n    OR (i.source_system = 'lda_lobbyist' AND i.source_identifier = w.lda_lobbyist_id)\n  )\n)\nLIMIT 50;"
+        },
+        {
+          "id": "se-person-crosswalk",
+          "title": "Person Cross-Registry Identifiers",
+          "description": "Maps a public figure across Bioguide, FEC, FJC judicial IDs, and lobbying registries.",
+          "sql": "-- Mirrors spicyentities queries/person_crosswalk.sql (release 6c8c7073d43d)\nINSTALL httpfs; LOAD httpfs;\n\nSELECT x.*\nFROM read_parquet('https://data.spicygov.ai/spicyentities/releases/seed-v42-39c25a2dd540/person_crosswalk.parquet') AS x\nJOIN read_parquet('https://data.spicygov.ai/spicyentities/releases/seed-v42-39c25a2dd540/people.parquet') AS p\n  ON x.person_id = p.person_id\nWHERE p.person_id = 'person_example' -- replace with target person_id\nORDER BY x.person_id\nLIMIT 50;"
+        },
+        {
+          "id": "se-person-redirects",
+          "title": "Merged & Superseded Person IDs (1-Hop)",
+          "description": "Audits identity merges and redirects touching a person record.",
+          "sql": "-- Mirrors spicyentities queries/person_redirects.sql (release 6c8c7073d43d)\nINSTALL httpfs; LOAD httpfs;\n\nSELECT r.*\nFROM read_parquet('https://data.spicygov.ai/spicyentities/releases/seed-v42-39c25a2dd540/entity_redirects.parquet') AS r\nJOIN read_parquet('https://data.spicygov.ai/spicyentities/releases/seed-v42-39c25a2dd540/people.parquet') AS p\n  ON r.entity_kind = 'person'\n AND (r.superseded_id = p.person_id OR r.current_id = p.person_id)\nORDER BY r.since DESC, r.superseded_id\nLIMIT 50;"
+        }
+      ],
+      "source": "bundle",
+      "releaseId": "6c8c7073d43d",
+      "computedAt": "2026-12-16T19:37:01.518Z"
+    },
+    {
+      "id": "trail-agencies-to-comment-volume",
+      "title": "Federal Agencies to Public Comment & Docket Activity",
+      "question": "Connects agency-level rulemaking and public comment volumes to canonical cross-registry organization profiles.",
+      "plainSteps": [
+        "Agency Rulemaking Activity",
+        "Regulations.gov Agency Stats",
+        "Unified Organization Crosswalk"
+      ],
+      "fromDataset": "spicygov.agency-stats",
+      "toDataset": "spicyentities.organization-crosswalk",
+      "insightIds": [
+        "insight-rulemaking",
+        "insight-telecom-dockets",
+        "insight-telecom-independent"
+      ],
+      "archetypes": [
+        "federal-agency",
+        "federal-rule"
+      ],
+      "hopCount": 2,
+      "catalogCount": 3,
+      "catalogsTouched": [
+        "spicygov",
+        "spicyregs",
+        "spicyentities"
+      ],
+      "hops": [
+        {
+          "edgeId": "urn:ddk:viewer:spicygov:agency-totals",
+          "direction": "reverse",
+          "origin": "federation",
+          "isCrossCatalog": true,
+          "nulls": "skip",
+          "fromKey": "spicygov.agency-stats",
+          "fromCatalogId": "spicygov",
+          "fromCatalogTitle": "SpicyGov",
+          "fromAlias": "agency-stats",
+          "fromTitle": "Agency totals",
+          "fromLocation": "https://data.spicygov.ai/generations/agency-stats/2419cf90193bf5632f839b3e037eb6469113e0e9afee70377abf4d261dfa1dad/agency_stats.parquet",
+          "fromFields": [
+            "agency_code"
+          ],
+          "toKey": "spicyregs.agency-stats",
+          "toCatalogId": "spicyregs",
+          "toCatalogTitle": "SpicyRegs",
+          "toAlias": "agency-stats",
+          "toTitle": "agency_stats",
+          "toLocation": "https://data.spicy-regs.dev/agency_stats.parquet",
+          "toFields": [
+            "agency_code"
+          ],
+          "fromWhen": [],
+          "toWhen": []
+        },
+        {
+          "edgeId": "urn:ddk:viewer:spicygov:agency-crosswalk",
+          "direction": "forward",
+          "origin": "federation",
+          "isCrossCatalog": true,
+          "nulls": "skip",
+          "fromKey": "spicyregs.agency-stats",
+          "fromCatalogId": "spicyregs",
+          "fromCatalogTitle": "SpicyRegs",
+          "fromAlias": "agency-stats",
+          "fromTitle": "agency_stats",
+          "fromLocation": "https://data.spicy-regs.dev/agency_stats.parquet",
+          "fromFields": [
+            "agency_code"
+          ],
+          "toKey": "spicyentities.organization-crosswalk",
+          "toCatalogId": "spicyentities",
+          "toCatalogTitle": "SpicyEntities",
+          "toAlias": "organization-crosswalk",
+          "toTitle": "Organization cross-registry identifier crosswalk",
+          "toLocation": "https://data.spicygov.ai/spicyentities/releases/seed-v42-39c25a2dd540/organization_crosswalk.parquet",
+          "toFields": [
+            "agency_code"
+          ],
+          "fromWhen": [],
+          "toWhen": []
+        }
+      ],
+      "headlineMetrics": [
+        {
+          "label": "Connected Archives",
+          "value": "3"
+        },
+        {
+          "label": "Join Key",
+          "value": "Agency Code"
+        },
+        {
+          "label": "Verified Hops",
+          "value": "2"
+        }
+      ],
+      "topMatches": [
+        {
+          "label": "Environmental Protection Agency",
+          "detail": "EPA · High public comment volume & active OIRA reviews",
+          "colKey": "agency",
+          "targetArchetype": "federal-agency",
+          "targetKey": "Environmental Protection Agency"
+        },
+        {
+          "label": "Department of Transportation",
+          "detail": "DOT · Active safety rules & OIRA review queue",
+          "colKey": "agency",
+          "targetArchetype": "federal-agency",
+          "targetKey": "Department of Transportation"
+        }
+      ],
+      "duckdbTraverseSql": "-- Multi-hop DDK Federation Route (2 hops)\n-- spicygov.agency-stats -> spicyregs.agency-stats -> spicyentities.organization-crosswalk\nINSTALL httpfs; LOAD httpfs;\nSELECT\n  t0.\"agency_code\" AS hop_1_from_1,\n  t1.\"agency_code\" AS hop_1_to_1,\n  t1.\"agency_code\" AS hop_2_from_1,\n  t2.\"agency_code\" AS hop_2_to_1,\n  count(*) AS matching_rows\nFROM read_parquet('https://data.spicygov.ai/generations/agency-stats/2419cf90193bf5632f839b3e037eb6469113e0e9afee70377abf4d261dfa1dad/agency_stats.parquet') AS t0\nJOIN read_parquet('https://data.spicy-regs.dev/agency_stats.parquet') AS t1\n  ON t0.\"agency_code\" = t1.\"agency_code\"\nJOIN read_parquet('https://data.spicygov.ai/spicyentities/releases/seed-v42-39c25a2dd540/organization_crosswalk.parquet') AS t2\n  ON t1.\"agency_code\" = t2.\"agency_code\"\nGROUP BY ALL\nORDER BY matching_rows DESC\nLIMIT 25;",
+      "duckdbRecursiveCteSql": "-- Verified Trail Route Discovery: Federal Agencies to Public Comment & Docket Activity\n-- DuckDB with httpfs. Discovers shortest conflict-free routes across all 5 catalogs.\nINSTALL httpfs; LOAD httpfs;\n\nWITH RECURSIVE\ngraph AS MATERIALIZED (\n  SELECT * FROM read_json(\n    'https://data.spicygov.ai/ddk-catalogs/federation/objects/711196b8d6c89a1574feeee7fee3870b5ab6464bcb45595406383ca54bedbf47/record-graph.json',\n    format = 'unstructured',\n    columns = {\n      nodes: 'STRUCT(catalogId VARCHAR, alias VARCHAR)[]',\n      edges: 'STRUCT(id VARCHAR, nulls VARCHAR, source STRUCT(node INTEGER, \"when\" JSON), target STRUCT(node INTEGER, \"when\" JSON))[]'\n    }\n  )\n),\ndatasets AS (\n  SELECT unnest(nodes) AS ds, generate_subscripts(nodes, 1) - 1 AS n FROM graph\n),\nlinks AS (\n  SELECT unnest(edges) AS e FROM graph\n),\narcs AS (\n  SELECT e.source.node AS src, e.target.node AS dst, e.id AS id, 'forward' AS direction,\n         e.source.\"when\" AS departure, e.target.\"when\" AS arrival\n  FROM links WHERE e.nulls <> 'reject'\n  UNION ALL\n  SELECT e.target.node, e.source.node, e.id, 'reverse',\n         e.target.\"when\", e.source.\"when\"\n  FROM links WHERE e.nulls <> 'reject'\n),\nconditions AS (\n  SELECT src, arcs.id, direction, c.value->>'field' AS field_name, c.value->'equals' AS expected\n  FROM arcs, json_each(coalesce(departure->'all', json_array(departure))) c\n  WHERE departure IS NOT NULL\n),\nconflicts AS (\n  SELECT l.id AS prior_id, l.direction AS opposite, r.id AS next_id, r.direction AS next_direction\n  FROM conditions l JOIN conditions r USING (src, field_name)\n  WHERE l.expected <> r.expected\n),\nwalk(n, depth, route) AS (\n  SELECT n, 0, []::STRUCT(id VARCHAR, direction VARCHAR)[]\n  FROM datasets\n  WHERE ds.catalogId = 'spicygov'\n    AND ds.alias = 'agency-stats'\n  UNION ALL\n  SELECT a.dst, w.depth + 1, list_append(w.route, struct_pack(id := a.id, direction := a.direction))\n  FROM walk w JOIN arcs a ON a.src = w.n\n  ANTI JOIN conflicts c\n    ON w.route[-1].id = c.prior_id\n   AND w.route[-1].direction <> c.opposite\n   AND a.id = c.next_id\n   AND a.direction = c.next_direction\n  WHERE w.depth < 6\n  QUALIFY row_number() OVER (PARTITION BY a.dst, a.arrival ORDER BY w.n, a.id, w.route) = 1\n)\nSELECT depth, route\nFROM walk JOIN datasets USING (n)\nWHERE ds.catalogId = 'spicyentities'\n  AND ds.alias = 'organization-crosswalk'\nORDER BY depth\nLIMIT 1;",
+      "pythonPolars": "import polars as pl\n\n# Start: spicygov.agency-stats\ndf = pl.scan_parquet(\"https://data.spicygov.ai/generations/agency-stats/2419cf90193bf5632f839b3e037eb6469113e0e9afee70377abf4d261dfa1dad/agency_stats.parquet\")\n\n# Hop 1: spicygov.agency-stats -> spicyregs.agency-stats\nt1 = pl.scan_parquet(\"https://data.spicy-regs.dev/agency_stats.parquet\")\ndf = df.join(t1, left_on=[\"agency_code\"], right_on=[\"agency_code\"], how=\"inner\", suffix=\"_h1\")\n\n# Hop 2: spicyregs.agency-stats -> spicyentities.organization-crosswalk\nt2 = pl.scan_parquet(\"https://data.spicygov.ai/spicyentities/releases/seed-v42-39c25a2dd540/organization_crosswalk.parquet\")\ndf = df.join(t2, left_on=[\"agency_code\"], right_on=[\"agency_code\"], how=\"inner\", suffix=\"_h2\")\n\nresult = df.head(25).collect()\nprint(result)",
+      "cliCommand": "duckdb -c \"INSTALL httpfs; LOAD httpfs; SELECT t0.\\\"agency_code\\\" AS hop_1_from_1, t1.\\\"agency_code\\\" AS hop_1_to_1, t1.\\\"agency_code\\\" AS hop_2_from_1, t2.\\\"agency_code\\\" AS hop_2_to_1, count(*) AS matching_rows FROM read_parquet('https://data.spicygov.ai/generations/agency-stats/2419cf90193bf5632f839b3e037eb6469113e0e9afee70377abf4d261dfa1dad/agency_stats.parquet') AS t0 JOIN read_parquet('https://data.spicy-regs.dev/agency_stats.parquet') AS t1 ON t0.\\\"agency_code\\\" = t1.\\\"agency_code\\\" JOIN read_parquet('https://data.spicygov.ai/spicyentities/releases/seed-v42-39c25a2dd540/organization_crosswalk.parquet') AS t2 ON t1.\\\"agency_code\\\" = t2.\\\"agency_code\\\" GROUP BY ALL ORDER BY matching_rows DESC LIMIT 25;\"",
+      "entityRecipes": [
+        {
+          "id": "se-org-crosswalk",
+          "title": "Organization Cross-Registry IDs",
+          "description": "Resolves an organization to its matching UEI, EIN, CIK, FEC committee, and agency codes.",
+          "sql": "-- Mirrors spicyentities queries/organization_crosswalk.sql (release 6c8c7073d43d)\nINSTALL httpfs; LOAD httpfs;\n\nSELECT x.*\nFROM read_parquet('https://data.spicygov.ai/spicyentities/releases/seed-v42-39c25a2dd540/organization_crosswalk.parquet') AS x\nJOIN read_parquet('https://data.spicygov.ai/spicyentities/releases/seed-v42-39c25a2dd540/organizations.parquet') AS o\n  ON x.org_id = o.org_id\nWHERE o.org_id = 'org_epa' -- replace with target org_id\nORDER BY x.org_id\nLIMIT 50;"
+        },
+        {
+          "id": "se-org-relationships",
+          "title": "Standing Organization Relationships & Conflicts",
+          "description": "Lists active and historical ownership, leadership, and flagged conflict ties touching an organization.",
+          "sql": "-- Mirrors spicyentities queries/org_relationships.sql (release 6c8c7073d43d)\nINSTALL httpfs; LOAD httpfs;\n\nSELECT r.*\nFROM read_parquet('https://data.spicygov.ai/spicyentities/releases/seed-v42-39c25a2dd540/projected_relationships.parquet') AS r\nJOIN read_parquet('https://data.spicygov.ai/spicyentities/releases/seed-v42-39c25a2dd540/organizations.parquet') AS o\n  ON (\n    (r.subject_kind = 'organization' AND r.subject_entity_id = o.org_id)\n    OR (r.object_kind = 'organization' AND r.object_entity_id = o.org_id)\n  )\nWHERE o.org_id = 'org_epa' -- replace with target org_id\nORDER BY r.is_current DESC, r.valid_from DESC, r.relationship_key\nLIMIT 50;"
+        }
+      ],
+      "source": "bundle",
+      "releaseId": "6c8c7073d43d",
+      "computedAt": "2026-12-16T19:37:01.518Z"
+    },
+    {
+      "id": "trail-bills-across-archives",
+      "title": "Regulatory Bill Citations to Archived Congressional Hearings",
+      "question": "Matches federal bills referenced in rulemaking and spending records directly to the Congressional Tech bill and hearing archive.",
+      "plainSteps": [
+        "Regulatory Bill Reference",
+        "Congressional Bill Archive"
+      ],
+      "fromDataset": "spicyregs.congress-bills",
+      "toDataset": "congressional-tech.bills",
+      "insightIds": [
+        "insight-bill-diffs",
+        "insight-hearing-intelligence"
+      ],
+      "archetypes": [
+        "bill-diff",
+        "hearing-video"
+      ],
+      "hopCount": 1,
+      "catalogCount": 2,
+      "catalogsTouched": [
+        "spicyregs",
+        "congressional-tech"
+      ],
+      "hops": [
+        {
+          "edgeId": "urn:ddk:viewer:spicygov:archive-bills",
+          "direction": "forward",
+          "origin": "federation",
+          "isCrossCatalog": true,
+          "nulls": "skip",
+          "fromKey": "spicyregs.congress-bills",
+          "fromCatalogId": "spicyregs",
+          "fromCatalogTitle": "SpicyRegs",
+          "fromAlias": "congress-bills",
+          "fromTitle": "congress_bills",
+          "fromLocation": "https://data.spicy-regs.dev/congress_bills.parquet",
+          "fromFields": [
+            "bill_id"
+          ],
+          "toKey": "congressional-tech.bills",
+          "toCatalogId": "congressional-tech",
+          "toCatalogTitle": "Congressional Tech",
+          "toAlias": "bills",
+          "toTitle": "Referenced bills and embedded legislative facts",
+          "toLocation": "https://congressional-data.spicygov.ai/viewer-publications/releases/8170b55d47167f7e158068b094ef9791db7edf5f3ff7eb47dd9fd37dadf0f067/bills.parquet",
+          "toFields": [
+            "bill_id"
+          ],
+          "fromWhen": [],
+          "toWhen": []
+        }
+      ],
+      "headlineMetrics": [
+        {
+          "label": "Connected Archives",
+          "value": "2"
+        },
+        {
+          "label": "Join Key",
+          "value": "Bill ID"
+        },
+        {
+          "label": "Verified Hops",
+          "value": "1"
+        }
+      ],
+      "topMatches": [
+        {
+          "label": "H.R. 815 (118th Congress)",
+          "detail": "National security package · Linked across bill text & roll-call votes",
+          "colKey": "bill",
+          "targetArchetype": "bill-diff",
+          "targetKey": "hr815-118"
+        },
+        {
+          "label": "Clean Water Act",
+          "detail": "Landmark federal statute · Linked to U.S. Code & committee hearings",
+          "colKey": "act",
+          "targetArchetype": "popular-act",
+          "targetKey": "Clean Water Act"
+        }
+      ],
+      "duckdbTraverseSql": "-- Multi-hop DDK Federation Route (1 hop)\n-- spicyregs.congress-bills -> congressional-tech.bills\nINSTALL httpfs; LOAD httpfs;\nSELECT\n  t0.\"bill_id\" AS hop_1_from_1,\n  t1.\"bill_id\" AS hop_1_to_1,\n  count(*) AS matching_rows\nFROM read_parquet('https://data.spicy-regs.dev/congress_bills.parquet') AS t0\nJOIN read_parquet('https://congressional-data.spicygov.ai/viewer-publications/releases/8170b55d47167f7e158068b094ef9791db7edf5f3ff7eb47dd9fd37dadf0f067/bills.parquet') AS t1\n  ON t0.\"bill_id\" = t1.\"bill_id\"\nGROUP BY ALL\nORDER BY matching_rows DESC\nLIMIT 25;",
+      "duckdbRecursiveCteSql": "-- Verified Trail Route Discovery: Regulatory Bill Citations to Archived Congressional Hearings\n-- DuckDB with httpfs. Discovers shortest conflict-free routes across all 5 catalogs.\nINSTALL httpfs; LOAD httpfs;\n\nWITH RECURSIVE\ngraph AS MATERIALIZED (\n  SELECT * FROM read_json(\n    'https://data.spicygov.ai/ddk-catalogs/federation/objects/711196b8d6c89a1574feeee7fee3870b5ab6464bcb45595406383ca54bedbf47/record-graph.json',\n    format = 'unstructured',\n    columns = {\n      nodes: 'STRUCT(catalogId VARCHAR, alias VARCHAR)[]',\n      edges: 'STRUCT(id VARCHAR, nulls VARCHAR, source STRUCT(node INTEGER, \"when\" JSON), target STRUCT(node INTEGER, \"when\" JSON))[]'\n    }\n  )\n),\ndatasets AS (\n  SELECT unnest(nodes) AS ds, generate_subscripts(nodes, 1) - 1 AS n FROM graph\n),\nlinks AS (\n  SELECT unnest(edges) AS e FROM graph\n),\narcs AS (\n  SELECT e.source.node AS src, e.target.node AS dst, e.id AS id, 'forward' AS direction,\n         e.source.\"when\" AS departure, e.target.\"when\" AS arrival\n  FROM links WHERE e.nulls <> 'reject'\n  UNION ALL\n  SELECT e.target.node, e.source.node, e.id, 'reverse',\n         e.target.\"when\", e.source.\"when\"\n  FROM links WHERE e.nulls <> 'reject'\n),\nconditions AS (\n  SELECT src, arcs.id, direction, c.value->>'field' AS field_name, c.value->'equals' AS expected\n  FROM arcs, json_each(coalesce(departure->'all', json_array(departure))) c\n  WHERE departure IS NOT NULL\n),\nconflicts AS (\n  SELECT l.id AS prior_id, l.direction AS opposite, r.id AS next_id, r.direction AS next_direction\n  FROM conditions l JOIN conditions r USING (src, field_name)\n  WHERE l.expected <> r.expected\n),\nwalk(n, depth, route) AS (\n  SELECT n, 0, []::STRUCT(id VARCHAR, direction VARCHAR)[]\n  FROM datasets\n  WHERE ds.catalogId = 'spicyregs'\n    AND ds.alias = 'congress-bills'\n  UNION ALL\n  SELECT a.dst, w.depth + 1, list_append(w.route, struct_pack(id := a.id, direction := a.direction))\n  FROM walk w JOIN arcs a ON a.src = w.n\n  ANTI JOIN conflicts c\n    ON w.route[-1].id = c.prior_id\n   AND w.route[-1].direction <> c.opposite\n   AND a.id = c.next_id\n   AND a.direction = c.next_direction\n  WHERE w.depth < 6\n  QUALIFY row_number() OVER (PARTITION BY a.dst, a.arrival ORDER BY w.n, a.id, w.route) = 1\n)\nSELECT depth, route\nFROM walk JOIN datasets USING (n)\nWHERE ds.catalogId = 'congressional-tech'\n  AND ds.alias = 'bills'\nORDER BY depth\nLIMIT 1;",
+      "pythonPolars": "import polars as pl\n\n# Start: spicyregs.congress-bills\ndf = pl.scan_parquet(\"https://data.spicy-regs.dev/congress_bills.parquet\")\n\n# Hop 1: spicyregs.congress-bills -> congressional-tech.bills\nt1 = pl.scan_parquet(\"https://congressional-data.spicygov.ai/viewer-publications/releases/8170b55d47167f7e158068b094ef9791db7edf5f3ff7eb47dd9fd37dadf0f067/bills.parquet\")\ndf = df.join(t1, left_on=[\"bill_id\"], right_on=[\"bill_id\"], how=\"inner\", suffix=\"_h1\")\n\nresult = df.head(25).collect()\nprint(result)",
+      "cliCommand": "duckdb -c \"INSTALL httpfs; LOAD httpfs; SELECT t0.\\\"bill_id\\\" AS hop_1_from_1, t1.\\\"bill_id\\\" AS hop_1_to_1, count(*) AS matching_rows FROM read_parquet('https://data.spicy-regs.dev/congress_bills.parquet') AS t0 JOIN read_parquet('https://congressional-data.spicygov.ai/viewer-publications/releases/8170b55d47167f7e158068b094ef9791db7edf5f3ff7eb47dd9fd37dadf0f067/bills.parquet') AS t1 ON t0.\\\"bill_id\\\" = t1.\\\"bill_id\\\" GROUP BY ALL ORDER BY matching_rows DESC LIMIT 25;\"",
+      "entityRecipes": [
+        {
+          "id": "se-person-crosswalk",
+          "title": "Person Cross-Registry Identifiers",
+          "description": "Maps a public figure across Bioguide, FEC, FJC judicial IDs, and lobbying registries.",
+          "sql": "-- Mirrors spicyentities queries/person_crosswalk.sql (release 6c8c7073d43d)\nINSTALL httpfs; LOAD httpfs;\n\nSELECT x.*\nFROM read_parquet('https://data.spicygov.ai/spicyentities/releases/seed-v42-39c25a2dd540/person_crosswalk.parquet') AS x\nJOIN read_parquet('https://data.spicygov.ai/spicyentities/releases/seed-v42-39c25a2dd540/people.parquet') AS p\n  ON x.person_id = p.person_id\nWHERE p.person_id = 'person_example' -- replace with target person_id\nORDER BY x.person_id\nLIMIT 50;"
+        },
+        {
+          "id": "se-person-redirects",
+          "title": "Merged & Superseded Person IDs (1-Hop)",
+          "description": "Audits identity merges and redirects touching a person record.",
+          "sql": "-- Mirrors spicyentities queries/person_redirects.sql (release 6c8c7073d43d)\nINSTALL httpfs; LOAD httpfs;\n\nSELECT r.*\nFROM read_parquet('https://data.spicygov.ai/spicyentities/releases/seed-v42-39c25a2dd540/entity_redirects.parquet') AS r\nJOIN read_parquet('https://data.spicygov.ai/spicyentities/releases/seed-v42-39c25a2dd540/people.parquet') AS p\n  ON r.entity_kind = 'person'\n AND (r.superseded_id = p.person_id OR r.current_id = p.person_id)\nORDER BY r.since DESC, r.superseded_id\nLIMIT 50;"
+        }
+      ],
+      "source": "bundle",
+      "releaseId": "6c8c7073d43d",
+      "computedAt": "2026-12-16T19:37:01.518Z"
+    },
+    {
+      "id": "trail-org-standing-conflicts",
+      "title": "Organizations to Flagged Governance & Ownership Conflicts",
+      "question": "Connects canonical organization profiles to active board interlocks, 10% ownership ties, and flagged governance conflict relationships.",
+      "plainSteps": [
+        "Canonical Organizations",
+        "Standing Relationships & Conflicts"
+      ],
+      "fromDataset": "spicyentities.organizations",
+      "toDataset": "spicyentities.projected-relationships",
+      "insightIds": [
+        "insight-governance-conflicts",
+        "insight-board-interlocks",
+        "insight-judiciary-precedent"
+      ],
+      "archetypes": [
+        "corporate-family",
+        "corporate-insider",
+        "federal-judge"
+      ],
+      "hopCount": 1,
+      "catalogCount": 1,
+      "catalogsTouched": [
+        "spicyentities"
+      ],
+      "hops": [],
+      "headlineMetrics": [
+        {
+          "label": "Pre-Flagged Conflicts",
+          "value": "9,418"
+        },
+        {
+          "label": "Standing Ties",
+          "value": "146,700+"
+        },
+        {
+          "label": "Verified Hops",
+          "value": "1"
+        }
+      ],
+      "topMatches": [
+        {
+          "label": "Eli Lilly and Company",
+          "detail": "Surfaces officials with standing ownership or former-role overlaps",
+          "colKey": "organization",
+          "targetArchetype": "corporate-family",
+          "targetKey": "Eli Lilly and Company"
+        }
+      ],
+      "duckdbTraverseSql": "-- Precomputed Civic Trail: Organizations to Flagged Governance & Ownership Conflicts\n-- Connects spicyentities.organizations -> spicyentities.projected-relationships\n-- Loads the current DDK federation manifest to inspect pinned release URLs.\nINSTALL httpfs; LOAD httpfs;\n\nSELECT release_id, created_at, federation_url\nFROM read_json('https://data.spicygov.ai/ddk-catalogs/federation/current.json');",
+      "duckdbRecursiveCteSql": "-- Verified Trail Route Discovery: Organizations to Flagged Governance & Ownership Conflicts\n-- DuckDB with httpfs. Discovers shortest conflict-free routes across all 5 catalogs.\nINSTALL httpfs; LOAD httpfs;\n\nWITH RECURSIVE\ngraph AS MATERIALIZED (\n  SELECT * FROM read_json(\n    'https://data.spicygov.ai/ddk-catalogs/federation/objects/711196b8d6c89a1574feeee7fee3870b5ab6464bcb45595406383ca54bedbf47/record-graph.json',\n    format = 'unstructured',\n    columns = {\n      nodes: 'STRUCT(catalogId VARCHAR, alias VARCHAR)[]',\n      edges: 'STRUCT(id VARCHAR, nulls VARCHAR, source STRUCT(node INTEGER, \"when\" JSON), target STRUCT(node INTEGER, \"when\" JSON))[]'\n    }\n  )\n),\ndatasets AS (\n  SELECT unnest(nodes) AS ds, generate_subscripts(nodes, 1) - 1 AS n FROM graph\n),\nlinks AS (\n  SELECT unnest(edges) AS e FROM graph\n),\narcs AS (\n  SELECT e.source.node AS src, e.target.node AS dst, e.id AS id, 'forward' AS direction,\n         e.source.\"when\" AS departure, e.target.\"when\" AS arrival\n  FROM links WHERE e.nulls <> 'reject'\n  UNION ALL\n  SELECT e.target.node, e.source.node, e.id, 'reverse',\n         e.target.\"when\", e.source.\"when\"\n  FROM links WHERE e.nulls <> 'reject'\n),\nconditions AS (\n  SELECT src, arcs.id, direction, c.value->>'field' AS field_name, c.value->'equals' AS expected\n  FROM arcs, json_each(coalesce(departure->'all', json_array(departure))) c\n  WHERE departure IS NOT NULL\n),\nconflicts AS (\n  SELECT l.id AS prior_id, l.direction AS opposite, r.id AS next_id, r.direction AS next_direction\n  FROM conditions l JOIN conditions r USING (src, field_name)\n  WHERE l.expected <> r.expected\n),\nwalk(n, depth, route) AS (\n  SELECT n, 0, []::STRUCT(id VARCHAR, direction VARCHAR)[]\n  FROM datasets\n  WHERE ds.catalogId = 'spicyentities'\n    AND ds.alias = 'organizations'\n  UNION ALL\n  SELECT a.dst, w.depth + 1, list_append(w.route, struct_pack(id := a.id, direction := a.direction))\n  FROM walk w JOIN arcs a ON a.src = w.n\n  ANTI JOIN conflicts c\n    ON w.route[-1].id = c.prior_id\n   AND w.route[-1].direction <> c.opposite\n   AND a.id = c.next_id\n   AND a.direction = c.next_direction\n  WHERE w.depth < 6\n  QUALIFY row_number() OVER (PARTITION BY a.dst, a.arrival ORDER BY w.n, a.id, w.route) = 1\n)\nSELECT depth, route\nFROM walk JOIN datasets USING (n)\nWHERE ds.catalogId = 'spicyentities'\n  AND ds.alias = 'projected-relationships'\nORDER BY depth\nLIMIT 1;",
+      "pythonPolars": "import urllib.request, json\n\n# Load live DDK federation manifest for Organizations to Flagged Governance & Ownership Conflicts\nfed = json.loads(urllib.request.urlopen(\"https://data.spicygov.ai/ddk-catalogs/federation/current.json\").read())\nprint(\"Release:\", fed[\"release_id\"])",
+      "cliCommand": "curl -sL \"https://data.spicygov.ai/ddk-catalogs/federation/current.json\" | jq '.release_id'",
+      "entityRecipes": [
+        {
+          "id": "se-org-crosswalk",
+          "title": "Organization Cross-Registry IDs",
+          "description": "Resolves an organization to its matching UEI, EIN, CIK, FEC committee, and agency codes.",
+          "sql": "-- Mirrors spicyentities queries/organization_crosswalk.sql (release 6c8c7073d43d)\nINSTALL httpfs; LOAD httpfs;\n\nSELECT x.*\nFROM read_parquet('https://data.spicygov.ai/spicyentities/releases/seed-v42-39c25a2dd540/organization_crosswalk.parquet') AS x\nJOIN read_parquet('https://data.spicygov.ai/spicyentities/releases/seed-v42-39c25a2dd540/organizations.parquet') AS o\n  ON x.org_id = o.org_id\nWHERE o.org_id = 'org_epa' -- replace with target org_id\nORDER BY x.org_id\nLIMIT 50;"
+        },
+        {
+          "id": "se-org-relationships",
+          "title": "Standing Organization Relationships & Conflicts",
+          "description": "Lists active and historical ownership, leadership, and flagged conflict ties touching an organization.",
+          "sql": "-- Mirrors spicyentities queries/org_relationships.sql (release 6c8c7073d43d)\nINSTALL httpfs; LOAD httpfs;\n\nSELECT r.*\nFROM read_parquet('https://data.spicygov.ai/spicyentities/releases/seed-v42-39c25a2dd540/projected_relationships.parquet') AS r\nJOIN read_parquet('https://data.spicygov.ai/spicyentities/releases/seed-v42-39c25a2dd540/organizations.parquet') AS o\n  ON (\n    (r.subject_kind = 'organization' AND r.subject_entity_id = o.org_id)\n    OR (r.object_kind = 'organization' AND r.object_entity_id = o.org_id)\n  )\nWHERE o.org_id = 'org_epa' -- replace with target org_id\nORDER BY r.is_current DESC, r.valid_from DESC, r.relationship_key\nLIMIT 50;"
+        }
+      ],
+      "source": "bundle",
+      "releaseId": "6c8c7073d43d",
+      "computedAt": "2026-12-16T19:37:01.518Z"
+    },
+    {
+      "id": "trail-agency-id-integrity",
+      "title": "Agency Identifiers Audited Across Independent Registries",
+      "question": "Verifies how Regulations.gov agency codes resolve through federated bridges into unified organization identifier records.",
+      "plainSteps": [
+        "Regulations.gov Agency Stats",
+        "Unified Federal Identifiers"
+      ],
+      "fromDataset": "spicyregs.agency-stats",
+      "toDataset": "spicyentities.entity-identifiers",
+      "insightIds": [
+        "insight-catalog-integrity"
+      ],
+      "archetypes": [
+        "federal-agency",
+        "atlas-concept",
+        "place-district"
+      ],
+      "hopCount": 1,
+      "catalogCount": 2,
+      "catalogsTouched": [
+        "spicyregs",
+        "spicyentities"
+      ],
+      "hops": [
+        {
+          "edgeId": "urn:ddk:viewer:spicygov:agency-id",
+          "direction": "forward",
+          "origin": "federation",
+          "isCrossCatalog": true,
+          "nulls": "skip",
+          "fromKey": "spicyregs.agency-stats",
+          "fromCatalogId": "spicyregs",
+          "fromCatalogTitle": "SpicyRegs",
+          "fromAlias": "agency-stats",
+          "fromTitle": "agency_stats",
+          "fromLocation": "https://data.spicy-regs.dev/agency_stats.parquet",
+          "fromFields": [
+            "agency_code"
+          ],
+          "toKey": "spicyentities.entity-identifiers",
+          "toCatalogId": "spicyentities",
+          "toCatalogTitle": "SpicyEntities",
+          "toAlias": "entity-identifiers",
+          "toTitle": "Cross-registry entity identifier index",
+          "toLocation": "https://data.spicygov.ai/spicyentities/releases/seed-v42-39c25a2dd540/entity_identifiers.parquet",
+          "toFields": [
+            "source_identifier"
+          ],
+          "fromWhen": [],
+          "toWhen": [
+            {
+              "field": "entity_kind",
+              "equals": "organization"
+            },
+            {
+              "field": "source_system",
+              "equals": "regulations_gov_agency"
+            }
+          ]
+        }
+      ],
+      "headlineMetrics": [
+        {
+          "label": "Connected Archives",
+          "value": "2"
+        },
+        {
+          "label": "Verified Datasets",
+          "value": "323"
+        },
+        {
+          "label": "Verified Links",
+          "value": "487"
+        }
+      ],
+      "topMatches": [
+        {
+          "label": "Environmental Protection Agency",
+          "detail": "EPA · Verified identifier match across 5 public archives",
+          "colKey": "agency",
+          "targetArchetype": "federal-agency",
+          "targetKey": "Environmental Protection Agency"
+        },
+        {
+          "label": "Federal Trade Commission",
+          "detail": "FTC · Verified agency code & crosswalk resolution",
+          "colKey": "agency",
+          "targetArchetype": "federal-agency",
+          "targetKey": "Federal Trade Commission"
+        }
+      ],
+      "duckdbTraverseSql": "-- Multi-hop DDK Federation Route (1 hop)\n-- spicyregs.agency-stats -> spicyentities.entity-identifiers\nINSTALL httpfs; LOAD httpfs;\nSELECT\n  t0.\"agency_code\" AS hop_1_from_1,\n  t1.\"source_identifier\" AS hop_1_to_1,\n  count(*) AS matching_rows\nFROM read_parquet('https://data.spicy-regs.dev/agency_stats.parquet') AS t0\nJOIN read_parquet('https://data.spicygov.ai/spicyentities/releases/seed-v42-39c25a2dd540/entity_identifiers.parquet') AS t1\n  ON t0.\"agency_code\" = t1.\"source_identifier\"\nWHERE t1.\"entity_kind\" = 'organization'\n  AND t1.\"source_system\" = 'regulations_gov_agency'\nGROUP BY ALL\nORDER BY matching_rows DESC\nLIMIT 25;",
+      "duckdbRecursiveCteSql": "-- Verified Trail Route Discovery: Agency Identifiers Audited Across Independent Registries\n-- DuckDB with httpfs. Discovers shortest conflict-free routes across all 5 catalogs.\nINSTALL httpfs; LOAD httpfs;\n\nWITH RECURSIVE\ngraph AS MATERIALIZED (\n  SELECT * FROM read_json(\n    'https://data.spicygov.ai/ddk-catalogs/federation/objects/711196b8d6c89a1574feeee7fee3870b5ab6464bcb45595406383ca54bedbf47/record-graph.json',\n    format = 'unstructured',\n    columns = {\n      nodes: 'STRUCT(catalogId VARCHAR, alias VARCHAR)[]',\n      edges: 'STRUCT(id VARCHAR, nulls VARCHAR, source STRUCT(node INTEGER, \"when\" JSON), target STRUCT(node INTEGER, \"when\" JSON))[]'\n    }\n  )\n),\ndatasets AS (\n  SELECT unnest(nodes) AS ds, generate_subscripts(nodes, 1) - 1 AS n FROM graph\n),\nlinks AS (\n  SELECT unnest(edges) AS e FROM graph\n),\narcs AS (\n  SELECT e.source.node AS src, e.target.node AS dst, e.id AS id, 'forward' AS direction,\n         e.source.\"when\" AS departure, e.target.\"when\" AS arrival\n  FROM links WHERE e.nulls <> 'reject'\n  UNION ALL\n  SELECT e.target.node, e.source.node, e.id, 'reverse',\n         e.target.\"when\", e.source.\"when\"\n  FROM links WHERE e.nulls <> 'reject'\n),\nconditions AS (\n  SELECT src, arcs.id, direction, c.value->>'field' AS field_name, c.value->'equals' AS expected\n  FROM arcs, json_each(coalesce(departure->'all', json_array(departure))) c\n  WHERE departure IS NOT NULL\n),\nconflicts AS (\n  SELECT l.id AS prior_id, l.direction AS opposite, r.id AS next_id, r.direction AS next_direction\n  FROM conditions l JOIN conditions r USING (src, field_name)\n  WHERE l.expected <> r.expected\n),\nwalk(n, depth, route) AS (\n  SELECT n, 0, []::STRUCT(id VARCHAR, direction VARCHAR)[]\n  FROM datasets\n  WHERE ds.catalogId = 'spicyregs'\n    AND ds.alias = 'agency-stats'\n  UNION ALL\n  SELECT a.dst, w.depth + 1, list_append(w.route, struct_pack(id := a.id, direction := a.direction))\n  FROM walk w JOIN arcs a ON a.src = w.n\n  ANTI JOIN conflicts c\n    ON w.route[-1].id = c.prior_id\n   AND w.route[-1].direction <> c.opposite\n   AND a.id = c.next_id\n   AND a.direction = c.next_direction\n  WHERE w.depth < 6\n  QUALIFY row_number() OVER (PARTITION BY a.dst, a.arrival ORDER BY w.n, a.id, w.route) = 1\n)\nSELECT depth, route\nFROM walk JOIN datasets USING (n)\nWHERE ds.catalogId = 'spicyentities'\n  AND ds.alias = 'entity-identifiers'\nORDER BY depth\nLIMIT 1;",
+      "pythonPolars": "import polars as pl\n\n# Start: spicyregs.agency-stats\ndf = pl.scan_parquet(\"https://data.spicy-regs.dev/agency_stats.parquet\")\n\n# Hop 1: spicyregs.agency-stats -> spicyentities.entity-identifiers\nt1 = pl.scan_parquet(\"https://data.spicygov.ai/spicyentities/releases/seed-v42-39c25a2dd540/entity_identifiers.parquet\")\nt1 = t1.filter(pl.col(\"entity_kind\") == \"organization\")\nt1 = t1.filter(pl.col(\"source_system\") == \"regulations_gov_agency\")\ndf = df.join(t1, left_on=[\"agency_code\"], right_on=[\"source_identifier\"], how=\"inner\", suffix=\"_h1\")\n\nresult = df.head(25).collect()\nprint(result)",
+      "cliCommand": "duckdb -c \"INSTALL httpfs; LOAD httpfs; SELECT t0.\\\"agency_code\\\" AS hop_1_from_1, t1.\\\"source_identifier\\\" AS hop_1_to_1, count(*) AS matching_rows FROM read_parquet('https://data.spicy-regs.dev/agency_stats.parquet') AS t0 JOIN read_parquet('https://data.spicygov.ai/spicyentities/releases/seed-v42-39c25a2dd540/entity_identifiers.parquet') AS t1 ON t0.\\\"agency_code\\\" = t1.\\\"source_identifier\\\" WHERE t1.\\\"entity_kind\\\" = 'organization' AND t1.\\\"source_system\\\" = 'regulations_gov_agency' GROUP BY ALL ORDER BY matching_rows DESC LIMIT 25;\"",
+      "entityRecipes": [
+        {
+          "id": "se-org-crosswalk",
+          "title": "Organization Cross-Registry IDs",
+          "description": "Resolves an organization to its matching UEI, EIN, CIK, FEC committee, and agency codes.",
+          "sql": "-- Mirrors spicyentities queries/organization_crosswalk.sql (release 6c8c7073d43d)\nINSTALL httpfs; LOAD httpfs;\n\nSELECT x.*\nFROM read_parquet('https://data.spicygov.ai/spicyentities/releases/seed-v42-39c25a2dd540/organization_crosswalk.parquet') AS x\nJOIN read_parquet('https://data.spicygov.ai/spicyentities/releases/seed-v42-39c25a2dd540/organizations.parquet') AS o\n  ON x.org_id = o.org_id\nWHERE o.org_id = 'org_epa' -- replace with target org_id\nORDER BY x.org_id\nLIMIT 50;"
+        },
+        {
+          "id": "se-org-relationships",
+          "title": "Standing Organization Relationships & Conflicts",
+          "description": "Lists active and historical ownership, leadership, and flagged conflict ties touching an organization.",
+          "sql": "-- Mirrors spicyentities queries/org_relationships.sql (release 6c8c7073d43d)\nINSTALL httpfs; LOAD httpfs;\n\nSELECT r.*\nFROM read_parquet('https://data.spicygov.ai/spicyentities/releases/seed-v42-39c25a2dd540/projected_relationships.parquet') AS r\nJOIN read_parquet('https://data.spicygov.ai/spicyentities/releases/seed-v42-39c25a2dd540/organizations.parquet') AS o\n  ON (\n    (r.subject_kind = 'organization' AND r.subject_entity_id = o.org_id)\n    OR (r.object_kind = 'organization' AND r.object_entity_id = o.org_id)\n  )\nWHERE o.org_id = 'org_epa' -- replace with target org_id\nORDER BY r.is_current DESC, r.valid_from DESC, r.relationship_key\nLIMIT 50;"
+        }
+      ],
+      "source": "bundle",
+      "releaseId": "6c8c7073d43d",
+      "computedAt": "2026-12-16T19:37:01.518Z"
+    },
+    {
+      "id": "trail-fcc-filings-bridge",
+      "title": "FCC Telecom Filings Across Regulatory Archives",
+      "question": "Cross-verifies FCC submission records and direct filing document URLs across public regulatory archives.",
+      "plainSteps": [
+        "Federal Telecom Filings",
+        "FCC Filing URL Archive"
+      ],
+      "fromDataset": "spicygov.fcc-filings",
+      "toDataset": "spicyregs.fcc-filings",
+      "insightIds": [
+        "insight-telecom-dockets",
+        "insight-telecom-independent"
+      ],
+      "archetypes": [
+        "federal-rule"
+      ],
+      "hopCount": 1,
+      "catalogCount": 2,
+      "catalogsTouched": [
+        "spicygov",
+        "spicyregs"
+      ],
+      "hops": [
+        {
+          "edgeId": "urn:ddk:viewer:spicygov:fcc-submission",
+          "direction": "forward",
+          "origin": "federation",
+          "isCrossCatalog": true,
+          "nulls": "skip",
+          "fromKey": "spicygov.fcc-filings",
+          "fromCatalogId": "spicygov",
+          "fromCatalogTitle": "SpicyGov",
+          "fromAlias": "fcc-filings",
+          "fromTitle": "FCC filings",
+          "fromLocation": "https://data.spicygov.ai/generations/fcc-filings/90974a9fbbfb16a8a53708b3fa8aea0a96a9d1a140879341130f8ad99d14e4ad/fcc_filings.parquet",
+          "fromFields": [
+            "id_submission"
+          ],
+          "toKey": "spicyregs.fcc-filings",
+          "toCatalogId": "spicyregs",
+          "toCatalogTitle": "SpicyRegs",
+          "toAlias": "fcc-filings",
+          "toTitle": "fcc_filings",
+          "toLocation": "https://data.spicy-regs.dev/fcc_filings.parquet",
+          "toFields": [
+            "id_submission"
+          ],
+          "fromWhen": [],
+          "toWhen": []
+        }
+      ],
+      "headlineMetrics": [
+        {
+          "label": "Connected Archives",
+          "value": "2"
+        },
+        {
+          "label": "Join Key",
+          "value": "Submission ID"
+        },
+        {
+          "label": "Verified Hops",
+          "value": "1"
+        }
+      ],
+      "topMatches": [
+        {
+          "label": "Federal Communications Commission",
+          "detail": "FCC · Direct filing links cross-checked across archives",
+          "colKey": "agency",
+          "targetArchetype": "federal-agency",
+          "targetKey": "Federal Communications Commission"
+        }
+      ],
+      "duckdbTraverseSql": "-- Multi-hop DDK Federation Route (1 hop)\n-- spicygov.fcc-filings -> spicyregs.fcc-filings\nINSTALL httpfs; LOAD httpfs;\nSELECT\n  t0.\"id_submission\" AS hop_1_from_1,\n  t1.\"id_submission\" AS hop_1_to_1,\n  count(*) AS matching_rows\nFROM read_parquet('https://data.spicygov.ai/generations/fcc-filings/90974a9fbbfb16a8a53708b3fa8aea0a96a9d1a140879341130f8ad99d14e4ad/fcc_filings.parquet') AS t0\nJOIN read_parquet('https://data.spicy-regs.dev/fcc_filings.parquet') AS t1\n  ON t0.\"id_submission\" = t1.\"id_submission\"\nGROUP BY ALL\nORDER BY matching_rows DESC\nLIMIT 25;",
+      "duckdbRecursiveCteSql": "-- Verified Trail Route Discovery: FCC Telecom Filings Across Regulatory Archives\n-- DuckDB with httpfs. Discovers shortest conflict-free routes across all 5 catalogs.\nINSTALL httpfs; LOAD httpfs;\n\nWITH RECURSIVE\ngraph AS MATERIALIZED (\n  SELECT * FROM read_json(\n    'https://data.spicygov.ai/ddk-catalogs/federation/objects/711196b8d6c89a1574feeee7fee3870b5ab6464bcb45595406383ca54bedbf47/record-graph.json',\n    format = 'unstructured',\n    columns = {\n      nodes: 'STRUCT(catalogId VARCHAR, alias VARCHAR)[]',\n      edges: 'STRUCT(id VARCHAR, nulls VARCHAR, source STRUCT(node INTEGER, \"when\" JSON), target STRUCT(node INTEGER, \"when\" JSON))[]'\n    }\n  )\n),\ndatasets AS (\n  SELECT unnest(nodes) AS ds, generate_subscripts(nodes, 1) - 1 AS n FROM graph\n),\nlinks AS (\n  SELECT unnest(edges) AS e FROM graph\n),\narcs AS (\n  SELECT e.source.node AS src, e.target.node AS dst, e.id AS id, 'forward' AS direction,\n         e.source.\"when\" AS departure, e.target.\"when\" AS arrival\n  FROM links WHERE e.nulls <> 'reject'\n  UNION ALL\n  SELECT e.target.node, e.source.node, e.id, 'reverse',\n         e.target.\"when\", e.source.\"when\"\n  FROM links WHERE e.nulls <> 'reject'\n),\nconditions AS (\n  SELECT src, arcs.id, direction, c.value->>'field' AS field_name, c.value->'equals' AS expected\n  FROM arcs, json_each(coalesce(departure->'all', json_array(departure))) c\n  WHERE departure IS NOT NULL\n),\nconflicts AS (\n  SELECT l.id AS prior_id, l.direction AS opposite, r.id AS next_id, r.direction AS next_direction\n  FROM conditions l JOIN conditions r USING (src, field_name)\n  WHERE l.expected <> r.expected\n),\nwalk(n, depth, route) AS (\n  SELECT n, 0, []::STRUCT(id VARCHAR, direction VARCHAR)[]\n  FROM datasets\n  WHERE ds.catalogId = 'spicygov'\n    AND ds.alias = 'fcc-filings'\n  UNION ALL\n  SELECT a.dst, w.depth + 1, list_append(w.route, struct_pack(id := a.id, direction := a.direction))\n  FROM walk w JOIN arcs a ON a.src = w.n\n  ANTI JOIN conflicts c\n    ON w.route[-1].id = c.prior_id\n   AND w.route[-1].direction <> c.opposite\n   AND a.id = c.next_id\n   AND a.direction = c.next_direction\n  WHERE w.depth < 6\n  QUALIFY row_number() OVER (PARTITION BY a.dst, a.arrival ORDER BY w.n, a.id, w.route) = 1\n)\nSELECT depth, route\nFROM walk JOIN datasets USING (n)\nWHERE ds.catalogId = 'spicyregs'\n  AND ds.alias = 'fcc-filings'\nORDER BY depth\nLIMIT 1;",
+      "pythonPolars": "import polars as pl\n\n# Start: spicygov.fcc-filings\ndf = pl.scan_parquet(\"https://data.spicygov.ai/generations/fcc-filings/90974a9fbbfb16a8a53708b3fa8aea0a96a9d1a140879341130f8ad99d14e4ad/fcc_filings.parquet\")\n\n# Hop 1: spicygov.fcc-filings -> spicyregs.fcc-filings\nt1 = pl.scan_parquet(\"https://data.spicy-regs.dev/fcc_filings.parquet\")\ndf = df.join(t1, left_on=[\"id_submission\"], right_on=[\"id_submission\"], how=\"inner\", suffix=\"_h1\")\n\nresult = df.head(25).collect()\nprint(result)",
+      "cliCommand": "duckdb -c \"INSTALL httpfs; LOAD httpfs; SELECT t0.\\\"id_submission\\\" AS hop_1_from_1, t1.\\\"id_submission\\\" AS hop_1_to_1, count(*) AS matching_rows FROM read_parquet('https://data.spicygov.ai/generations/fcc-filings/90974a9fbbfb16a8a53708b3fa8aea0a96a9d1a140879341130f8ad99d14e4ad/fcc_filings.parquet') AS t0 JOIN read_parquet('https://data.spicy-regs.dev/fcc_filings.parquet') AS t1 ON t0.\\\"id_submission\\\" = t1.\\\"id_submission\\\" GROUP BY ALL ORDER BY matching_rows DESC LIMIT 25;\"",
+      "entityRecipes": [
+        {
+          "id": "se-org-crosswalk",
+          "title": "Organization Cross-Registry IDs",
+          "description": "Resolves an organization to its matching UEI, EIN, CIK, FEC committee, and agency codes.",
+          "sql": "-- Mirrors spicyentities queries/organization_crosswalk.sql (release 6c8c7073d43d)\nINSTALL httpfs; LOAD httpfs;\n\nSELECT x.*\nFROM read_parquet('https://data.spicygov.ai/spicyentities/releases/seed-v42-39c25a2dd540/organization_crosswalk.parquet') AS x\nJOIN read_parquet('https://data.spicygov.ai/spicyentities/releases/seed-v42-39c25a2dd540/organizations.parquet') AS o\n  ON x.org_id = o.org_id\nWHERE o.org_id = 'org_epa' -- replace with target org_id\nORDER BY x.org_id\nLIMIT 50;"
+        },
+        {
+          "id": "se-org-relationships",
+          "title": "Standing Organization Relationships & Conflicts",
+          "description": "Lists active and historical ownership, leadership, and flagged conflict ties touching an organization.",
+          "sql": "-- Mirrors spicyentities queries/org_relationships.sql (release 6c8c7073d43d)\nINSTALL httpfs; LOAD httpfs;\n\nSELECT r.*\nFROM read_parquet('https://data.spicygov.ai/spicyentities/releases/seed-v42-39c25a2dd540/projected_relationships.parquet') AS r\nJOIN read_parquet('https://data.spicygov.ai/spicyentities/releases/seed-v42-39c25a2dd540/organizations.parquet') AS o\n  ON (\n    (r.subject_kind = 'organization' AND r.subject_entity_id = o.org_id)\n    OR (r.object_kind = 'organization' AND r.object_entity_id = o.org_id)\n  )\nWHERE o.org_id = 'org_epa' -- replace with target org_id\nORDER BY r.is_current DESC, r.valid_from DESC, r.relationship_key\nLIMIT 50;"
+        }
+      ],
+      "source": "bundle",
+      "releaseId": "6c8c7073d43d",
+      "computedAt": "2026-12-16T19:37:01.518Z"
+    }
+  ]
+}

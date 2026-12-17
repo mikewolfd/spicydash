@@ -1,0 +1,411 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { INSIGHT_DASHBOARDS } from '../data/insightsAndTopics';
+import {
+  buildBudgetInsight,
+  buildHealthcareInsight,
+  buildMoneyInsight,
+  buildRulemakingInsight,
+  buildRevolvingDoorInsight,
+  buildScorecardsInsight,
+  LiveBuildContext,
+} from './insightBuilders';
+import { assertAllowedCatalogUrl, isValidInsightId } from './liveInsightsService';
+
+const ctx: LiveBuildContext = {
+  releaseId: '8e766c67b129bbbf12e0',
+  releaseShortId: '8e766c67b129',
+  updatedDate: 'Dec 15, 2026',
+  tableRowCounts: {
+    cms_open_payments_summaries: 999723,
+    sam_exclusion_observations: 169188,
+    comment_periods: 642056,
+  },
+};
+
+function baseOf(id: string) {
+  const found = INSIGHT_DASHBOARDS.find((i) => i.id === id);
+  assert.ok(found, `Missing base insight ${id}`);
+  return found;
+}
+
+test('URL allowlist and insight ID validation block untrusted hosts and unknown IDs', () => {
+  assert.equal(isValidInsightId('insight-budget'), true);
+  assert.equal(isValidInsightId('insight-unknown'), false);
+  assert.doesNotThrow(() =>
+    assertAllowedCatalogUrl('https://data.spicygov.ai/ddk-catalogs/spicy-regs/current.json')
+  );
+  assert.throws(() => assertAllowedCatalogUrl('http://data.spicygov.ai/test.parquet'));
+  assert.throws(() => assertAllowedCatalogUrl('https://169.254.169.254/latest/meta-data/'));
+  assert.throws(() => assertAllowedCatalogUrl('https://evil.example.com/file.parquet'));
+});
+
+test('buildBudgetInsight automatically selects latest fiscal year, computes debt and spending shares', () => {
+  const result = buildBudgetInsight(
+    baseOf('insight-budget'),
+    [
+      { component: 'outlay', category: 'Total', subcategory: 'Total', fiscal_year: 2024, actual_value_billions: 6750, gdp_billions: 28800 },
+      { component: 'revenue', category: 'Total', subcategory: 'Total', fiscal_year: 2024, actual_value_billions: 4920, gdp_billions: 28800 },
+      { component: 'outlay', category: 'Total', subcategory: 'Total', fiscal_year: 2025, actual_value_billions: 7016, gdp_billions: 30000 },
+      { component: 'outlay', category: 'Mandatory', subcategory: 'Total Mandatory', fiscal_year: 2025, actual_value_billions: 4174, gdp_billions: 30000 },
+      { component: 'outlay', category: 'Mandatory', subcategory: 'Social Security', fiscal_year: 2025, actual_value_billions: 1575, gdp_billions: 30000 },
+      { component: 'outlay', category: 'Mandatory', subcategory: 'Medicare', fiscal_year: 2025, actual_value_billions: 988, gdp_billions: 30000 },
+      { component: 'outlay', category: 'Mandatory', subcategory: 'Medicaid', fiscal_year: 2025, actual_value_billions: 668, gdp_billions: 30000 },
+      { component: 'outlay', category: 'Discretionary', subcategory: 'Total Discretionary', fiscal_year: 2025, actual_value_billions: 1872, gdp_billions: 30000 },
+      { component: 'outlay', category: 'Net Interest', subcategory: 'Net Interest', fiscal_year: 2025, actual_value_billions: 970, gdp_billions: 30000 },
+      { component: 'revenue', category: 'Total', subcategory: 'Total', fiscal_year: 2025, actual_value_billions: 5235, gdp_billions: 30000 },
+      { component: 'deficit', category: 'Total', subcategory: 'Total', fiscal_year: 2025, actual_value_billions: -1782, gdp_billions: 30000 },
+    ],
+    [{ record_date: '2026-10-28', total_debt_usd: 40_551_000_000_000, public_debt_usd: 32_671_000_000_000 }],
+    [{ bill_id: '119-hr-8883', congress: '119', pub_date: '2026-12-14T21:29:00Z', title: 'H.R. 8883, Test Act', description: 'Ordered reported', report_citation_count: 2 }],
+    ctx
+  );
+
+  assert.equal(result.dataSource, 'live');
+  assert.equal(result.stats[0].value, '$7.02T');
+  assert.equal(result.stats[2].value, '$970B');
+  assert.equal(result.stats[3].value, '$40.55T');
+  assert.equal(result.comparisonChart.points.length, 2);
+  assert.equal(result.tables[0].rows[0].cells.bill, 'H.R. 8883, Test Act');
+});
+
+test('buildBudgetInsight prefers latest cbo_historical_budget vintage and preserves FY2025 actuals separately from Treasury daily debt', () => {
+  const result = buildBudgetInsight(
+    baseOf('insight-budget'),
+    [],
+    [{ record_date: '2026-10-28', total_debt_usd: 40_551_000_000_000, public_debt_usd: 32_671_000_000_000 }],
+    [{ bill_id: '119-hr-8883', congress: '119', pub_date: '2026-12-14T21:29:00Z', title: 'H.R. 8883, Test Act', description: 'Ordered reported', report_citation_count: 2 }],
+    ctx,
+    [
+      { vintage: '2025-01', variable: 'outlays', date: 'FY2025', value: 6800, unit: 'billions_of_dollars' },
+      { vintage: '2026-02', variable: 'outlays', date: 'FY2025', value: 7009.986, unit: 'billions_of_dollars' },
+      { vintage: '2026-02', variable: 'revenues', date: 'FY2025', value: 5234.616, unit: 'billions_of_dollars' },
+      { vintage: '2026-02', variable: 'deficit_total', date: 'FY2025', value: -1775.37, unit: 'billions_of_dollars' },
+      { vintage: '2026-02', variable: 'deficit_total', date: 'FY2025', value: -5.8, unit: 'percent_of_gdp' },
+      { vintage: '2026-02', variable: 'mand_total', date: 'FY2025', value: 4168.0, unit: 'billions_of_dollars' },
+      { vintage: '2026-02', variable: 'disc_total', date: 'FY2025', value: 1872.0, unit: 'billions_of_dollars' },
+      { vintage: '2026-02', variable: 'outlays_net_interest', date: 'FY2025', value: 969.938, unit: 'billions_of_dollars' },
+    ]
+  );
+
+  assert.equal(result.dataSource, 'live');
+  assert.equal(result.stats[0].value, '$7.01T');
+  assert.equal(result.stats[1].value, '$5.23T');
+  assert.equal(result.stats[2].value, '$969.94B');
+  assert.equal(result.stats[3].value, '$40.55T');
+  assert.equal(result.comparisonChart.sourceTable, 'cbo_historical_budget');
+  assert.ok(result.cardSummary.includes('$1.78T'));
+});
+
+test('buildHealthcareInsight strictly uses all_manufacturers for Part D + Medicaid, preserves Humira(Cf) Pen, separates Part B, and surfaces hospital cohort_year', () => {
+  const result = buildHealthcareInsight(
+    baseOf('insight-healthcare'),
+    [
+      { benefit_year: 2024, brand_name: 'Eliquis', generic_name: 'Apixaban', manufacturer_name: 'Overall', aggregation_level: 'all_manufacturers', total_spending_usd: 20_770_000_000, beneficiaries: 4_424_796, spending_per_beneficiary_usd: 4694 },
+      { benefit_year: 2024, brand_name: 'Eliquis', generic_name: 'Apixaban', manufacturer_name: 'BMS Primarycare', aggregation_level: 'single_manufacturer', total_spending_usd: 20_770_000_000, beneficiaries: 4_424_796, spending_per_beneficiary_usd: 4694 },
+      { benefit_year: 2024, brand_name: 'Humira(Cf) Pen', generic_name: 'Adalimumab', manufacturer_name: 'Overall', aggregation_level: 'all_manufacturers', total_spending_usd: 6_200_000_000, beneficiaries: 92_000, spending_per_beneficiary_usd: 67391 },
+      { benefit_year: 2024, brand_name: 'Humira(Cf) Pen', generic_name: 'Adalimumab', manufacturer_name: 'Abbvie Us Llc', aggregation_level: 'single_manufacturer', total_spending_usd: 6_200_000_000, beneficiaries: 92_000, spending_per_beneficiary_usd: 67391 },
+    ],
+    [
+      { benefit_year: 2024, brand_name: 'Keytruda', generic_name: 'Pembrolizumab', hcpcs_code: 'J9271', total_spending_usd: 5_990_000_000, beneficiaries: 75_361, spending_per_beneficiary_usd: 79484 },
+    ],
+    [
+      { benefit_year: 2024, brand_name: 'Eliquis', generic_name: 'Apixaban', aggregation_level: 'all_manufacturers', total_spending_usd: 1_290_000_000 },
+      { benefit_year: 2024, brand_name: 'Humira(Cf) Pen', generic_name: 'Adalimumab', aggregation_level: 'all_manufacturers', total_spending_usd: 2_300_000_000 },
+      { benefit_year: 2024, brand_name: 'Humira(Cf) Pen', generic_name: 'Adalimumab', aggregation_level: 'single_manufacturer', total_spending_usd: 99_000_000_000 },
+    ],
+    [{ ccn: '100001', cohort_year: 2010 }],
+    [{ ccn: '100001', measure: 'hospital_beds', value: 450 }],
+    999723,
+    169188,
+    ctx
+  );
+
+  assert.equal(result.dataSource, 'live');
+  assert.equal(result.comparisonChart.points[0].meta, 'Bristol Myers Squibb / Pfizer');
+  assert.ok(result.tables[0].rows[0].cells.drug.startsWith('Eliquis'));
+  assert.equal(result.tables[0].rows[0].cells.total, '$22.06B');
+  assert.ok(result.tables[0].rows[1].cells.drug.startsWith('Humira(Cf) Pen'));
+  assert.equal(result.tables[0].rows[1].cells.total, '$8.50B');
+  // Part B must be in its own separate table, never merged into Part D + Medicaid
+  assert.equal(result.tables[1].id, 'cms-part-b-biologics-live');
+  assert.ok(result.tables[1].rows[0].cells.drug.startsWith('Keytruda'));
+  assert.equal(result.tables[1].rows[0].cells.hcpcs, 'J9271');
+  assert.ok(result.stats[1].label.includes('2010 cohort'));
+  assert.ok(result.stats[2].label.toLowerCase().includes('summary'));
+});
+
+test('buildMoneyInsight, buildRulemakingInsight, buildRevolvingDoorInsight, and buildScorecardsInsight compute live outputs', () => {
+  const money = buildMoneyInsight(
+    baseOf('insight-money-influence'),
+    Array.from({ length: 55 }, (_, i) => ({
+      client_name: i < 5 ? 'CHAMBER OF COMMERCE OF THE U.S.A.' : `CORP ${i}`,
+      filing_year: 2025,
+      income: 0,
+      expenses: 1_000_000,
+    })),
+    [{ issue_code: 'TAX', income: 2_000_000, expenses: 5_000_000, period_start: '2025-01-01' }],
+    [{ spender_name: 'SENATE LEADERSHIP FUND', candidate_name: 'BROWN, SHERROD', support_oppose: 'O', total: 100_000_000, source_cycle: 2024 }],
+    18331,
+    15004,
+    ctx
+  );
+  assert.equal(money.dataSource, 'live');
+  assert.equal(money.tables[0].rows[0].cells.org, 'Chamber of Commerce of the U.S.A.');
+
+  const rules = buildRulemakingInsight(
+    baseOf('insight-rulemaking'),
+    [
+      ...Array.from({ length: 30 }, (_, i) => ({
+        rin: `2040-AA${i}`,
+        agency_code: 'EPA',
+        agency_name: 'Environmental Protection Agency',
+        title: `Rule ${i}`,
+        stage: 'Final Rule',
+        review_status: 'Concluded',
+        received_date: '2025-05-01',
+        review_days: 92,
+        major: true,
+      })),
+      {
+        rin: '1557-AF63',
+        agency_code: 'OCC',
+        agency_name: 'OCC',
+        title: 'Active Bank Rule',
+        stage: 'Proposed Rule',
+        review_status: 'Under Review',
+        received_date: '2026-12-11',
+      },
+    ],
+    [{ rin: '1557-AF63', agency_code: 'OCC', requestor_organization: 'Bank Group' }],
+    [{ agency_code: null, stratum: 'all', rules: 35449, finals: 26057, median_days: 259 }],
+    642056,
+    ctx
+  );
+  assert.equal(rules.dataSource, 'live');
+  assert.equal(rules.stats[0].value, '1');
+  assert.equal(rules.comparisonChart.points[0].primaryValue, 92);
+
+  const revolving = buildRevolvingDoorInsight(
+    baseOf('insight-revolving-door'),
+    [{ decision: 'accepted', stated_name: 'Mark Wagner', stated_org: 'Johnson Controls, Inc.', role: 'witness_appearance_lobbyist', decided_at: '2026-11-28' }],
+    [{ filing_year: 2025, transaction_date: '2025-10-10', owner: 'Self', ticker: 'NVDA', asset_name: 'NVIDIA Corp', transaction_type: 'Purchase', amount_raw: '$100,001 - $250,000', amount_lower_usd: 100001, amount_upper_usd: 250000 }],
+    [{ index_year: 2025, transaction_count: 14 }],
+    32336,
+    ctx
+  );
+  assert.equal(revolving.dataSource, 'live');
+  assert.equal(revolving.stats[0].value, '1');
+  assert.equal(revolving.tables[1].rows[0].cells.asset, 'NVIDIA Corp (NVDA)');
+
+  const sc = buildScorecardsInsight(
+    baseOf('insight-scorecards'),
+    [{ publisher_id: 'lcv', name: 'LCV' }, { publisher_id: 'heritage_action', name: 'Heritage Action' }],
+    [
+      { scorecard_id: 'lcv:2025', publisher_id: 'lcv', publisher_name_text: 'LCV', year_text: '2025' },
+      { scorecard_id: 'heritage_action:119', publisher_id: 'heritage_action', publisher_name_text: 'Heritage Action', congress_text: '119' },
+    ],
+    [
+      { scorecard_id: 'lcv:2025', metric_id: 'annual', publisher_member_key: 'sen-1', value_number: 65 },
+      { scorecard_id: 'heritage_action:119', metric_id: 'overall', publisher_member_key: 'M000001', value_number: 45 },
+    ],
+    [{ scorecard_id: 'lcv:2025', publisher_member_key: 'sen-1', bioguide_id: 'M000001' }],
+    Array.from({ length: 120 }, () => ({ scorecard_id: 'lcv:2025', comparison_status: 'matched' })),
+    [{ bioguide_id: 'M000001', name_official_full: 'Jane Doe', current_term_type: 'sen', current_term_state: 'ME', current_term_party: 'Republican' }],
+    ctx
+  );
+  assert.equal(sc.dataSource, 'live');
+  assert.equal(sc.tables[0].rows[0].cells.lawmaker, 'Sen. Jane Doe');
+  assert.equal(sc.tables[0].rows[0].cells.lcv, '65%');
+  assert.equal(sc.tables[0].rows[0].cells.heritage, '45%');
+});
+
+test('buildBudgetInsight attaches exact Congress.gov bill URL on H.R. 8883 and never invents $38.00T when treasury rows are missing', () => {
+  const result = buildBudgetInsight(
+    baseOf('insight-budget'),
+    [
+      { component: 'outlay', category: 'Total', subcategory: 'Total', fiscal_year: 2025, actual_value_billions: 7016, gdp_billions: 30000 },
+      { component: 'revenue', category: 'Total', subcategory: 'Total', fiscal_year: 2025, actual_value_billions: 5235, gdp_billions: 30000 },
+    ],
+    [],
+    [{ bill_id: '119-hr-8883', congress: '119', pub_date: '2026-12-14T21:29:00Z', title: 'H.R. 8883, Test Act', description: 'Ordered reported', report_citation_count: 2 }],
+    ctx
+  );
+
+  assert.equal(
+    result.tables[0].rows[0].cellHrefs?.bill?.url,
+    'https://www.congress.gov/bill/119th-congress/house-bill/8883'
+  );
+  assert.ok(!result.stats.some((s) => s.value === '$38.00T'));
+  assert.ok(!result.plainSummary.includes('$38.00T'));
+});
+
+test('buildMoneyInsight keeps lobbying income and expenses strictly separate, enforces selection_status, scopes FEC profiles per cycle, and omits hardcoded fallbacks', () => {
+  const money = buildMoneyInsight(
+    baseOf('insight-money-influence'),
+    [
+      // Selected in-house expenses: $3.3B ($2.0B + $1.3B)
+      {
+        client_name: 'NATIONAL ASSOCIATION OF REALTORS',
+        registrant_name: 'NATIONAL ASSOCIATION OF REALTORS',
+        filing_year: 2025,
+        selection_status: 'selected',
+        income: 0,
+        expenses: 2_000_000_000,
+      },
+      {
+        client_name: 'PHRMA',
+        registrant_name: 'PHRMA',
+        filing_year: 2025,
+        selection_status: 'selected',
+        income: 0,
+        expenses: 1_300_000_000,
+      },
+      // Selected outside firm income: $2.8B
+      {
+        client_name: 'ACME CORP',
+        registrant_name: 'BROWNSTEIN HYATT FARBER SCHRECK',
+        filing_year: 2025,
+        selection_status: 'selected',
+        income: 2_800_000_000,
+        expenses: 0,
+      },
+      // Unresolved row MUST NOT be included in selected totals
+      {
+        client_name: 'UNRESOLVED CLIENT',
+        registrant_name: 'UNRESOLVED FIRM',
+        filing_year: 2025,
+        selection_status: 'unresolved',
+        income: 900_000_000,
+        expenses: 900_000_000,
+      },
+    ],
+    [{ issue_code: 'HCR', income: 1_000_000, expenses: 9_000_000, period_start: '2025-01-01' }],
+    [
+      { spender_name: 'SENATE LEADERSHIP FUND', candidate_name: 'CANDIDATE A', support_oppose: 'O', total: 40_000_000, source_cycle: 2024 },
+      { spender_name: 'SENATE LEADERSHIP FUND', candidate_name: 'CANDIDATE B', support_oppose: 'S', total: 100_000_000, source_cycle: 2026 },
+      { spender_name: 'CONGRESSIONAL LEADERSHIP FUND', candidate_name: 'CANDIDATE C', support_oppose: 'O', total: 80_000_000, source_cycle: 2026 },
+    ],
+    18331,
+    15004,
+    ctx,
+    [
+      { candidate_id: 'S001', candidate_name: 'CANDIDATE B', support_oppose: 'S', total: 100_000_000, source_cycle: '2026' },
+      { candidate_id: 'S001', candidate_name: 'CANDIDATE B', support_oppose: 'O', total: 20_000_000, source_cycle: '2026' },
+      { candidate_id: 'H002', candidate_name: 'CANDIDATE C', support_oppose: 'O', total: 60_000_000, source_cycle: '2026' },
+      { candidate_id: 'S999', candidate_name: 'OLD CAND', support_oppose: 'O', total: 40_000_000, source_cycle: '2024' },
+    ]
+  );
+
+  // NEVER sum income ($2.80B) + expenses ($3.30B) into $6.10B anywhere!
+  const serialized = JSON.stringify(money);
+  assert.ok(!serialized.includes('$6.10B'), 'Income and expenses must never be summed');
+  assert.ok(!serialized.includes('$6.1B'), 'Income and expenses must never be summed');
+
+  // Unresolved rows must be excluded from selected totals ($3.30B expenses, $2.80B firm income)
+  assert.equal(money.stats[0].label, '2025 In-House Expenses');
+  assert.equal(money.stats[0].value, '$3.30B');
+  assert.equal(money.stats[1].label, '2025 Firm Income');
+  assert.equal(money.stats[1].value, '$2.80B');
+  assert.ok(money.stats[0].plainNote.includes('1 unresolved excluded'));
+  assert.ok(money.cardHeadline.includes('$3.30B'));
+  assert.ok(money.cardHeadline.includes('$2.80B'));
+  assert.ok(money.cardSummary.includes('separate'));
+  assert.ok(money.cardSummary.includes('2 candidates (3 profiles)'));
+
+  // Separate tables for in-house expenses, outside firm income, and FEC outside spenders
+  assert.equal(money.tables[0].id, 'live-top-inhouse-lobbying');
+  assert.equal(money.tables[1].id, 'live-top-lobbying-firms');
+  const fecTable = money.tables[2];
+  assert.ok(fecTable);
+  assert.equal(fecTable.id, 'live-fec-outside-spenders');
+  assert.equal(fecTable.rows[0].cells.cycle, '2026');
+  assert.equal(fecTable.rows[0].cells.total, '$100M');
+  assert.ok(!fecTable.rows.some((r) => r.cells.total === '$140M'));
+  assert.ok(!fecTable.title.includes('Super PAC'));
+  assert.ok(!fecTable.columns.some((c) => c.label.includes('Super PAC')));
+  assert.ok(!JSON.stringify(money.stats).includes('Super PAC'));
+  assert.ok(!money.cardHeadline.includes('Super PAC'));
+  assert.ok(!money.cardSummary.includes('Super PAC'));
+
+  // FEC 2026 profile stat shows exact candidate & profile scope ($180M across 2 candidates, 3 profiles)
+  const fecStat = money.stats.find((s) => s.label.includes('2026 FEC'));
+  assert.ok(fecStat);
+  assert.equal(fecStat.value, '$180M');
+  assert.ok(fecStat.scopeNote?.includes('2 candidates (3 profiles)'));
+
+  // Missing rows must NEVER emit hardcoded fallback names or dollar amounts
+  const emptyMoney = buildMoneyInsight(
+    baseOf('insight-money-influence'),
+    [],
+    [],
+    [],
+    0,
+    0,
+    ctx,
+    []
+  );
+  const serializedEmpty = JSON.stringify(emptyMoney);
+  assert.ok(!serializedEmpty.includes('Top Trade Group'));
+  assert.ok(!serializedEmpty.includes('Top Super PAC'));
+  assert.ok(!serializedEmpty.includes('$50M+'));
+  assert.ok(!serializedEmpty.includes('$300M+'));
+});
+
+test('buildRevolvingDoorInsight counts accepted decisions, distinct witness_key_current, and distinct lda_lobbyist_id separately', () => {
+  const result = buildRevolvingDoorInsight(
+    baseOf('insight-revolving-door'),
+    [
+      {
+        decision: 'accepted',
+        witness_key_current: 'w:1',
+        lda_lobbyist_id: 'lda:100',
+        witness_name: 'Jane Smith',
+        witness_org: 'Acme Energy',
+        as_of: '2026-11-22',
+      },
+      {
+        // Same witness_key_current after redirect, same lobbyist -> 2 decisions, 1 witness, 1 lobbyist
+        decision: 'accepted',
+        witness_key_current: 'w:1',
+        lda_lobbyist_id: 'lda:100',
+        witness_name: 'Jane Smith',
+        witness_org: 'Acme Energy',
+        as_of: '2026-11-22',
+      },
+      {
+        // Different witness_key_current, same lda_lobbyist_id -> 3 decisions, 2 witnesses, 1 lobbyist
+        decision: 'accepted',
+        witness_key_current: 'w:2',
+        lda_lobbyist_id: 'lda:100',
+        witness_name: 'Jane Q. Smith',
+        witness_org: 'Acme Energy',
+        as_of: '2026-11-20',
+      },
+      {
+        // Rejected decision MUST be excluded
+        decision: 'rejected',
+        witness_key_current: 'w:99',
+        lda_lobbyist_id: 'lda:999',
+        witness_name: 'Excluded Person',
+        witness_org: 'Excluded Org',
+        as_of: '2026-11-22',
+      },
+    ],
+    [],
+    [],
+    32336,
+    ctx
+  );
+
+  assert.equal(result.stats[0].value, '3');
+  assert.ok(result.stats[0].plainNote.includes('2 witness appearances'));
+  assert.ok(result.stats[0].plainNote.includes('1 distinct LDA lobbyists'));
+  assert.equal(result.updatedDate, 'Nov 22, 2026');
+  assert.ok(result.cardSummary.includes('3 accepted witness-lobbyist decisions'));
+  assert.ok(result.cardSummary.includes('2 witness appearances'));
+  assert.ok(result.cardSummary.includes('1 LDA lobbyists'));
+  assert.ok(result.takeaways[0].includes('Nov 22, 2026'));
+  assert.ok(!JSON.stringify(result).includes('Excluded Person'));
+});
+

@@ -1,0 +1,180 @@
+export function formatUsdCompact(amount: number): string {
+  const abs = Math.abs(amount);
+  const sign = amount < 0 ? '-' : '';
+  if (abs >= 1_000_000_000_000) {
+    return `${sign}$${(abs / 1_000_000_000_000).toFixed(2)}T`;
+  }
+  if (abs >= 1_000_000_000) {
+    return `${sign}$${(abs / 1_000_000_000).toFixed(2).replace(/\.00$/, '')}B`;
+  }
+  if (abs >= 1_000_000) {
+    return `${sign}$${(abs / 1_000_000).toFixed(2).replace(/\.00$/, '')}M`;
+  }
+  if (abs >= 1_000) {
+    return `${sign}$${Math.round(abs / 1_000).toLocaleString('en-US')}K`;
+  }
+  return `${sign}$${abs.toLocaleString('en-US')}`;
+}
+
+export function formatRowCount(rows: number): string {
+  if (rows >= 999_500_000) {
+    return `${(rows / 1_000_000_000).toFixed(1)}B`;
+  }
+  if (rows >= 999_500) {
+    return `${(rows / 1_000_000).toFixed(1)}M`;
+  }
+  if (rows >= 1_000) {
+    return `${Math.round(rows / 1_000).toLocaleString('en-US')}K`;
+  }
+  return rows.toLocaleString('en-US');
+}
+
+export function formatBytesCompact(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes < 0) return '0 B';
+  if (bytes >= 1_000_000_000) {
+    return `${(bytes / 1_000_000_000).toFixed(2)} GB`;
+  }
+  if (bytes >= 1_000_000) {
+    return `${(bytes / 1_000_000).toFixed(1)} MB`;
+  }
+  if (bytes >= 1_000) {
+    return `${Math.round(bytes / 1_000).toLocaleString('en-US')} KB`;
+  }
+  return `${bytes.toLocaleString('en-US')} B`;
+}
+
+export function escapeCsvCell(value: string | number | null | undefined): string {
+  const str = value == null ? '' : String(value);
+  if (/[",\r\n]/.test(str)) {
+    return `"${str.replace(/"/g, '""')}"`;
+  }
+  return str;
+}
+
+const RELATIONSHIP_LABELS: Record<string, string> = {
+  ultimate_parent: 'Parent company',
+  connected_organization: 'Connected PAC sponsor',
+  former_official_of: 'Former official',
+  testified_representing: 'Testified for',
+  ten_percent_owner_of: 'Major shareholder (10%+)',
+  director_of: 'Board director',
+  officer_of: 'Officer',
+  joint_fundraising_participant: 'Joint fundraising partner',
+  leadership_pac_sponsor: 'Leadership PAC sponsor',
+  principal_campaign_committee: 'Principal campaign committee',
+  authorized_committee: 'Authorized committee',
+  candidate_committee: 'Candidate committee',
+  committee_member: 'Committee member',
+  appointed_to: 'Appointed official',
+  subsidiary_of: 'Subsidiary',
+  affiliated_with: 'Affiliated organization',
+  lobbied_for: 'Lobbied for',
+};
+
+export function formatRelationshipLabel(raw: string | null | undefined): string {
+  if (!raw) return 'Connected record';
+  const normalized = raw.trim().toLowerCase().replace(/[\s-]+/g, '_');
+  if (RELATIONSHIP_LABELS[normalized]) {
+    return RELATIONSHIP_LABELS[normalized];
+  }
+  const spaced = raw.trim().replace(/[_-]+/g, ' ');
+  return spaced.charAt(0).toUpperCase() + spaced.slice(1);
+}
+
+const LIFECYCLE_EVENT_LABELS: Record<string, string> = {
+  agency_succession: 'Agency reorganization',
+  status_change: 'Status update',
+  lifecycle_event: 'Status update',
+  activated: 'Activated',
+  deactivated: 'Deactivated',
+  merged: 'Merged',
+  renamed: 'Renamed',
+  split: 'Split',
+  transferred: 'Transferred',
+  created: 'Created',
+  retired: 'Retired',
+  dissolved: 'Dissolved',
+  reorganization: 'Reorganization',
+};
+
+export function formatLifecycleEventKind(raw: string | null | undefined): string {
+  if (!raw) return 'Status update';
+  const normalized = raw.trim().toLowerCase().replace(/[\s-]+/g, '_');
+  if (LIFECYCLE_EVENT_LABELS[normalized]) {
+    return LIFECYCLE_EVENT_LABELS[normalized];
+  }
+  const spaced = raw.trim().replace(/[_-]+/g, ' ');
+  return spaced.charAt(0).toUpperCase() + spaced.slice(1);
+}
+
+const TOPIC_RELATION_LABELS: Record<string, string> = {
+  exactmatch: 'Exact match',
+  closematch: 'Close match',
+  broadmatch: 'Broader topic',
+  narrowmatch: 'Narrower topic',
+  relatedmatch: 'Related topic',
+  related: 'Related topic',
+  broader: 'Broader topic',
+  narrower: 'Narrower topic',
+};
+
+export function formatTopicRelationLabel(raw: string | null | undefined): string {
+  if (!raw) return 'Related topic';
+  const short = raw.split(/[#/]/).pop() || raw;
+  const compact = short.trim().toLowerCase().replace(/[\s_-]+/g, '');
+  if (TOPIC_RELATION_LABELS[compact]) {
+    return TOPIC_RELATION_LABELS[compact];
+  }
+  const spaced = short
+    .replace(/([a-z])([A-Z])/g, '$1 $2')
+    .replace(/[_-]+/g, ' ')
+    .trim();
+  return spaced.charAt(0).toUpperCase() + spaced.slice(1).toLowerCase();
+}
+
+const ID_ACRONYMS = new Set([
+  'id',
+  'rin',
+  'fec',
+  'ein',
+  'uei',
+  'cik',
+  'npi',
+  'irs',
+  'sam',
+  'sec',
+  'cfr',
+  'usc',
+  'fr',
+  'fjc',
+  'gao',
+  'fcc',
+  'ferc',
+  'cms',
+  'ccn',
+  'fda',
+  'epa',
+  'ftc',
+  'lda',
+  'fara',
+  'crs',
+  'oge',
+  'pac',
+  'gsa',
+  'zip',
+]);
+
+export function formatIdentifierName(raw: string | null | undefined): string {
+  if (!raw) return 'Official ID';
+  return raw
+    .trim()
+    .split(/[_-\s]+/)
+    .filter(Boolean)
+    .map((word) => {
+      const lower = word.toLowerCase();
+      if (ID_ACRONYMS.has(lower)) return lower.toUpperCase();
+      return lower.charAt(0).toUpperCase() + lower.slice(1);
+    })
+    .join(' ');
+}
+
