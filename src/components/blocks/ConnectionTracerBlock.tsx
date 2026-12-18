@@ -1,11 +1,12 @@
-import { useEffect, useRef, useState } from 'react';
-import { ArrowRight, Building2, GitBranch, UserCheck } from 'lucide-react';
+import { Fragment, useEffect, useRef, useState } from 'react';
+import { Building2, GitBranch, UserCheck } from 'lucide-react';
 import {
   EntityArchetypeId,
   GraphNodeSummary,
   GraphPathResult,
 } from '../../types/civic';
 import { formatRelationshipLabel } from '../../utils/formatters';
+import { buildOrderedPathChain } from '../../utils/graphKernel';
 import {
   fetchGraphNodes,
   fetchGraphPath,
@@ -168,7 +169,7 @@ export function ConnectionTracerBlock({
   anchorLabel,
   initialFrom,
   suggestedTargets = [],
-  onOpenArchetype,
+  onOpenArchetype: _onOpenArchetype,
   sectionId,
 }: ConnectionTracerBlockProps) {
   const isAnchored = Boolean(anchorKey);
@@ -390,82 +391,128 @@ export function ConnectionTracerBlock({
         <p className="mt-3 text-xs font-medium text-[#8c3b23]">{error}</p>
       )}
 
-      {result && (
-        <div className="mt-4 border-t border-[#edf1eb] pt-4">
-          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-            <span
-              className={`font-semibold ${
-                result.found ? 'text-[#245c3a]' : 'text-[#8c3b23]'
-              }`}
-            >
-              {result.found
-                ? `Connected in ${result.hopCount} step${result.hopCount === 1 ? '' : 's'}`
-                : 'No connection found within the step limit'}
-            </span>
-            <span className="text-[#4f6055]">{result.note}</span>
-          </div>
+      {result && (() => {
+        const chain = buildOrderedPathChain(result);
+        const roleDetails = chain
+          ? chain.hops
+              .map((h) => h.edge.roleDetail?.trim())
+              .filter((d): d is string => Boolean(d))
+          : [];
+        const uniqueRoleDetails = roleDetails.filter((detail, i) => {
+          const lower = detail.toLowerCase();
+          return !roleDetails.some(
+            (other, j) =>
+              i !== j &&
+              other.length >= detail.length &&
+              other.toLowerCase().includes(lower) &&
+              (other.length > detail.length || j < i)
+          );
+        });
 
-          {result.edges.length > 0 && (
-            <ol className="mt-3 divide-y divide-[#edf1eb] border-t border-[#edf1eb]">
-              {result.edges.map((edge, idx) => (
-                <li
-                  key={`${edge.key}-${idx}`}
-                  className="flex flex-wrap items-center justify-between gap-3 py-2.5 text-xs"
+        const renderChainNode = (
+          node: { id: string; label: string; kind: string },
+          isCurrentAnchor: boolean
+        ) => {
+          if (isCurrentAnchor) {
+            return (
+              <span className="font-semibold text-[#1a211d]">{node.label}</span>
+            );
+          }
+          return (
+            <CivicLink
+              text={node.label}
+              explicitArchetype={
+                node.kind.toLowerCase().includes('org')
+                  ? 'corporate-family'
+                  : 'lobbyist-witness'
+              }
+              explicitKey={node.id}
+              className="font-semibold"
+            />
+          );
+        };
+
+        return (
+          <div className="mt-4 border-t border-[#edf1eb] pt-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span
+                className={`font-semibold ${
+                  result.found ? 'text-[#245c3a]' : 'text-[#8c3b23]'
+                }`}
+              >
+                {result.found
+                  ? `Connected in ${result.hopCount} step${result.hopCount === 1 ? '' : 's'}`
+                  : 'No connection found within the step limit'}
+              </span>
+              <span className="text-[#4f6055]">{result.note}</span>
+            </div>
+
+            {chain && (
+              <div className="mt-3 rounded-lg border border-[#e4eae1] bg-[#fcfcf7] px-3.5 py-3">
+                <div
+                  role="list"
+                  aria-label="Connection chain"
+                  className="flex flex-wrap items-center gap-x-2 gap-y-2 text-xs sm:text-sm"
                 >
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-mono font-semibold text-muted tabular-nums">
-                      Step {idx + 1}
-                    </span>
-                    <CivicLink
-                      text={edge.subjectLabel}
-                      explicitArchetype={
-                        edge.subjectKind.toLowerCase().includes('org')
-                          ? 'corporate-family'
-                          : 'lobbyist-witness'
-                      }
-                      explicitKey={edge.subjectId}
-                      className="font-semibold"
-                    />
-                    <span className="rounded bg-[#e9f1ea] px-1.5 py-0.5 text-xs font-medium text-[#245c3a]">
-                      {formatRelationshipLabel(edge.relationshipType)}
-                    </span>
-                    <CivicLink
-                      text={edge.objectLabel}
-                      explicitArchetype={
-                        edge.objectKind.toLowerCase().includes('org')
-                          ? 'corporate-family'
-                          : 'lobbyist-witness'
-                      }
-                      explicitKey={edge.objectId}
-                      className="font-semibold"
-                    />
-                    {edge.conflict && (
-                      <span className="font-semibold text-[#8c3b23]">
-                        · Conflict Flagged
-                      </span>
-                    )}
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      onOpenArchetype(
-                        edge.objectKind.toLowerCase().includes('org')
-                          ? 'corporate-family'
-                          : 'lobbyist-witness',
-                        edge.objectId
+                  <span role="listitem">
+                    {renderChainNode(
+                      chain.startNode,
+                      Boolean(
+                        isAnchored &&
+                          anchorKey &&
+                          chain.startNode.id.toLowerCase() ===
+                            anchorKey.toLowerCase()
                       )
-                    }
-                    className="inline-flex items-center gap-1 font-semibold text-[#245c3a] hover:underline whitespace-nowrap cursor-pointer"
-                  >
-                    <span>Open profile</span>
-                    <ArrowRight className="h-3 w-3" aria-hidden="true" />
-                  </button>
-                </li>
-              ))}
-            </ol>
-          )}
-        </div>
-      )}
+                    )}
+                  </span>
+
+                  {chain.hops.map((hop, idx) => {
+                    const relLabel = formatRelationshipLabel(
+                      hop.edge.relationshipType
+                    );
+                    const isForward = hop.direction === 'forward';
+                    const relationTitle = `${hop.edge.subjectLabel} · ${relLabel} · ${hop.edge.objectLabel}`;
+                    return (
+                      <Fragment key={`${hop.edge.key}-${idx}`}>
+                        <span
+                          title={relationTitle}
+                          className="inline-flex items-center gap-1 rounded bg-[#e9f1ea] px-2 py-0.5 text-xs font-medium text-[#245c3a]"
+                        >
+                          {!isForward && <span aria-hidden="true">←</span>}
+                          <span>{relLabel}</span>
+                          {isForward && <span aria-hidden="true">→</span>}
+                        </span>
+                        {hop.edge.conflict && (
+                          <span className="text-xs font-semibold text-[#8c3b23]">
+                            (Conflict flagged)
+                          </span>
+                        )}
+                        <span role="listitem">
+                          {renderChainNode(
+                            hop.nextNode,
+                            Boolean(
+                              isAnchored &&
+                                anchorKey &&
+                                hop.nextNode.id.toLowerCase() ===
+                                  anchorKey.toLowerCase()
+                            )
+                          )}
+                        </span>
+                      </Fragment>
+                    );
+                  })}
+                </div>
+
+                {uniqueRoleDetails.length > 0 && (
+                  <p className="mt-2 text-xs leading-relaxed text-[#4f6055] line-clamp-2">
+                    {uniqueRoleDetails.join(' · ')}
+                  </p>
+                )}
+              </div>
+            )}
+          </div>
+        );
+      })()}
     </section>
   );
 }

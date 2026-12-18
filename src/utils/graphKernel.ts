@@ -386,3 +386,100 @@ export function queryAtlasVocabularyBridge(
 ) {
   return createAtlas(concepts, relations).search(query, schemeFilter, limit);
 }
+
+export interface OrderedPathNode {
+  id: string;
+  label: string;
+  kind: string;
+}
+
+export interface OrderedPathHop {
+  edge: GraphEdgeRecord;
+  /** 'forward' when edge.subjectId === previous node; 'reverse' when edge.objectId === previous node */
+  direction: 'forward' | 'reverse';
+  nextNode: OrderedPathNode;
+}
+
+export interface OrderedPathChain {
+  startNode: OrderedPathNode;
+  hops: OrderedPathHop[];
+}
+
+/**
+ * Orients a shortest-path edge list sequentially from `result.fromId` to `result.toId`
+ * so each entity in the chain (including shared bridge people/organizations) appears once.
+ */
+export function buildOrderedPathChain(
+  result: GraphPathResult
+): OrderedPathChain | null {
+  if (!result.found || result.edges.length === 0) return null;
+
+  const first = result.edges[0];
+  const fromKey = result.fromId.trim().toLowerCase();
+
+  let startNode: OrderedPathNode;
+  if (first.subjectId.toLowerCase() === fromKey) {
+    startNode = {
+      id: first.subjectId,
+      label: first.subjectLabel || result.fromLabel,
+      kind: first.subjectKind,
+    };
+  } else if (first.objectId.toLowerCase() === fromKey) {
+    startNode = {
+      id: first.objectId,
+      label: first.objectLabel || result.fromLabel,
+      kind: first.objectKind,
+    };
+  } else if (result.edges.length > 1) {
+    const second = result.edges[1];
+    const secondIds = new Set([
+      second.subjectId.toLowerCase(),
+      second.objectId.toLowerCase(),
+    ]);
+    if (secondIds.has(first.subjectId.toLowerCase())) {
+      startNode = {
+        id: first.objectId,
+        label: first.objectLabel || result.fromLabel,
+        kind: first.objectKind,
+      };
+    } else {
+      startNode = {
+        id: first.subjectId,
+        label: first.subjectLabel || result.fromLabel,
+        kind: first.subjectKind,
+      };
+    }
+  } else {
+    startNode = {
+      id: first.subjectId,
+      label: first.subjectLabel || result.fromLabel,
+      kind: first.subjectKind,
+    };
+  }
+
+  const hops: OrderedPathHop[] = [];
+  let currentId = startNode.id.toLowerCase();
+
+  for (const edge of result.edges) {
+    if (edge.subjectId.toLowerCase() === currentId) {
+      const nextNode: OrderedPathNode = {
+        id: edge.objectId,
+        label: edge.objectLabel,
+        kind: edge.objectKind,
+      };
+      hops.push({ edge, direction: 'forward', nextNode });
+      currentId = nextNode.id.toLowerCase();
+    } else {
+      const nextNode: OrderedPathNode = {
+        id: edge.subjectId,
+        label: edge.subjectLabel,
+        kind: edge.subjectKind,
+      };
+      hops.push({ edge, direction: 'reverse', nextNode });
+      currentId = nextNode.id.toLowerCase();
+    }
+  }
+
+  return { startNode, hops };
+}
+

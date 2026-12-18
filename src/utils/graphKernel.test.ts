@@ -12,6 +12,7 @@ import { INSIGHT_DASHBOARDS } from '../data/insightsAndTopics';
 import { GraphEdgeRecord } from '../types/civic';
 import {
   buildAgencyLineageStages,
+  buildOrderedPathChain,
   detectRefspecIdentifier,
   extractConflictTriangles,
   findShortestGraphPath,
@@ -446,3 +447,67 @@ test('Registry invariants: all 22 archetypes and all 30 insights across register
     );
   }
 });
+
+test('buildOrderedPathChain orders a 2-hop path from start to target without repeating the bridge person', () => {
+  const pathResult = {
+    fromId: 'org:fcc',
+    fromLabel: 'Federal Communications Commission',
+    toId: 'org:commerce',
+    toLabel: 'Commerce, Science, and Transportation Committee',
+    found: true,
+    hopCount: 2,
+    note: 'Verified in 2 steps across pre-compiled public records.',
+    edges: [
+      {
+        key: 'e1',
+        subjectId: 'person:greg',
+        subjectLabel: 'GREG ORLANDO',
+        subjectKind: 'person',
+        objectId: 'org:fcc',
+        objectLabel: 'Federal Communications Commission',
+        objectKind: 'org',
+        relationshipType: 'former_official_of',
+        roleDetail: 'FCC, Chief of Staff',
+        conflict: false,
+        sourceCatalog: 'spicyentities',
+      },
+      {
+        key: 'e2',
+        subjectId: 'person:greg',
+        subjectLabel: 'GREG ORLANDO',
+        subjectKind: 'person',
+        objectId: 'org:commerce',
+        objectLabel: 'Commerce, Science, and Transportation Committee',
+        objectKind: 'org',
+        relationshipType: 'former_official_of',
+        roleDetail: 'Senate Commerce, Counsel',
+        conflict: false,
+        sourceCatalog: 'spicyentities',
+      },
+    ],
+  };
+
+  const chain = buildOrderedPathChain(pathResult);
+  assert.ok(chain);
+  assert.equal(chain.startNode.id, 'org:fcc');
+  assert.equal(chain.hops.length, 2);
+  assert.equal(chain.hops[0].direction, 'reverse');
+  assert.equal(chain.hops[0].nextNode.id, 'person:greg');
+  assert.equal(chain.hops[1].direction, 'forward');
+  assert.equal(chain.hops[1].nextNode.id, 'org:commerce');
+
+  const renderedLabels = [
+    chain.startNode.label,
+    ...chain.hops.map((h) => h.nextNode.label),
+  ];
+  assert.deepEqual(renderedLabels, [
+    'Federal Communications Commission',
+    'GREG ORLANDO',
+    'Commerce, Science, and Transportation Committee',
+  ]);
+  assert.equal(
+    renderedLabels.filter((l) => l === 'GREG ORLANDO').length,
+    1
+  );
+});
+
