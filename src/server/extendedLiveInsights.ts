@@ -1,4 +1,8 @@
-import { asNumber as num, asString as str } from '../utils/civicPrimitives.ts';
+import {
+  asNumber as num,
+  asString as str,
+  formatIsoDate,
+} from '../utils/civicPrimitives.ts';
 import { docketCoverage, openPaymentsTotals } from './publishedSummaries.ts';
 import { formatFecMatterLabel, summarizeFecMatters } from './fecMatters.ts';
 import { committeeReports, REPORT_COLUMNS } from './committeeReports.ts';
@@ -25,7 +29,7 @@ import {
   assertAllowedParquetUrl,
   resilientParquetFetch,
 } from '../utils/parquetRangeReader.ts';
-import { TtlCache } from './ttlCache.ts';
+import { TtlCache } from '../utils/ttlCache.ts';
 
 export interface ExtendedManifestEntry {
   url: string;
@@ -60,17 +64,7 @@ export const EXTENDED_LIVE_INSIGHT_IDS = new Set<string>([
 ]);
 
 
-function isoDateOrEmpty(v: unknown): string {
-  if (!v) return '';
-  if (v instanceof Date && !Number.isNaN(v.getTime())) {
-    return v.toISOString().slice(0, 10);
-  }
-  const s = String(v).trim();
-  if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
-  const parsed = Date.parse(s);
-  if (!Number.isNaN(parsed)) return new Date(parsed).toISOString().slice(0, 10);
-  return '';
-}
+const isoDateOrEmpty = (v: unknown): string => formatIsoDate(v);
 
 export function formatVersionDates(from: string, to: string): string {
   if (from && to) return `${from} to ${to}`;
@@ -79,8 +73,8 @@ export function formatVersionDates(from: string, to: string): string {
   return 'Undated';
 }
 
-function fmtDate(v: unknown, fallback = 'Undated'): string {
-  const iso = isoDateOrEmpty(v);
+function formatDateOrFallback(v: unknown, fallback = 'Undated'): string {
+  const iso = formatIsoDate(v);
   if (iso) return iso;
   const s = v === null || v === undefined ? '' : String(v).trim();
   return s ? s.slice(0, 16) : fallback;
@@ -734,7 +728,7 @@ export async function buildExtendedLiveInsight(
         id: `form-${str(r.form_id_number)}`,
         cells: {
           org: str(r.organization_name, 'Name unavailable'),
-          period: `${fmtDate(r.period_begin_date)} to ${fmtDate(r.period_end_date)}`,
+          period: `${formatDateOrFallback(r.period_begin_date)} to ${formatDateOrFallback(r.period_end_date)}`,
           form: str(r.form_id_number),
           receipts: r.total_sched_a == null ? 'Not reported' : formatUsdCompact(num(r.total_sched_a)),
           spending: formatUsdCompact(num(r.total_sched_b)),
@@ -894,7 +888,7 @@ export async function buildExtendedLiveInsight(
               branch, asset: str(r.asset_name || r.description_raw, 'Not listed'),
               ticker: str(r.ticker, 'Not listed'),
               action: str(r.transaction_type || r.transaction_type_raw, 'Not listed'),
-              amount: str(r.amount_raw, 'Not listed'), date: fmtDate(r.transaction_date),
+              amount: str(r.amount_raw, 'Not listed'), date: formatDateOrFallback(r.transaction_date),
             },
           }));
       }
@@ -1400,7 +1394,7 @@ export async function buildExtendedLiveInsight(
           caseName: str(r.case_name, 'Federal Court Case'),
           court: str(r.court, 'Federal Court'),
           docket: str(r.docket_number, 'N/A'),
-          filed: fmtDate(r.date_filed),
+          filed: formatDateOrFallback(r.date_filed),
           suit: str(r.nature_of_suit),
         },
       }));
@@ -1521,7 +1515,7 @@ export async function buildExtendedLiveInsight(
           bureau: str(firstBureau.name || firstProc.bureau_name, 'Unspecified')
             .replace(/\s+&\s+/g, ' and ').replace(/\s+/g, ' '),
           subType: str(r.submission_type, 'Filing'),
-          date: fmtDate(r.date_received),
+          date: formatDateOrFallback(r.date_received),
         };
       });
 
@@ -1702,7 +1696,7 @@ export async function buildExtendedLiveInsight(
             recommendation: str(r.recommendation, 'Text unavailable'),
             agency: str(r.agency, 'Recipient unavailable'),
             status: str(r.status, 'Open'),
-            published: fmtDate(r.publication_date),
+            published: formatDateOrFallback(r.publication_date),
           },
           cellHrefs: Object.keys(cellHrefs).length > 0 ? cellHrefs : undefined,
         };
@@ -1868,7 +1862,7 @@ export async function buildExtendedLiveInsight(
           caseName: str(r.case_name, 'Supreme Court decision'),
           term: str(r.term, 'Listed'),
           vote: `${num(r.maj_votes)}-${num(r.min_votes)}`,
-          cite: str(r.us_cite, fmtDate(r.date_decision)),
+          cite: str(r.us_cite, formatDateOrFallback(r.date_decision)),
           precedent: r.precedent_alteration == null ? 'Unknown' : num(r.precedent_alteration) === 1 ? 'Yes' : 'No',
         },
         sortValues: {

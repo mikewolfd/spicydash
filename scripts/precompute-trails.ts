@@ -18,19 +18,11 @@ import {
   DDK_FEDERATION_POINTER_URL,
   parseFederationRecordGraph,
 } from '../src/utils/federationGraph.ts';
-import { assertAllowedParquetUrl } from '../src/utils/parquetRangeReader.ts';
+import { ddkFetchJson } from '../src/utils/ddkFetch.ts';
 import { buildAllPrecomputedTrails } from '../src/utils/precomputedTrails.ts';
 
 async function fetchJsonStrict(url: string): Promise<unknown> {
-  assertAllowedParquetUrl(url);
-  const res = await fetch(url, {
-    redirect: 'error',
-    signal: AbortSignal.timeout(20_000),
-  });
-  if (!res.ok) {
-    throw new Error(`HTTP ${res.status} fetching ${url}`);
-  }
-  return res.json();
+  return ddkFetchJson(url, { timeoutMs: 20_000, retries: 2 });
 }
 
 function tryRunDuckdbCount(sql: string): number | null {

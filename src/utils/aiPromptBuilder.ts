@@ -8,7 +8,7 @@ export const DEFAULT_AI_QUESTION =
 
 export { FEDERATION_POINTER_URL, SPICYGOV_POINTER_URL };
 
-export const PROPOSE_DASHBOARD_GITHUB_BASE =
+const PROPOSE_DASHBOARD_GITHUB_BASE =
   'https://github.com/mikewolfd/spicygov/issues/new';
 
 export function isDefaultGaoQuestion(question: string): boolean {

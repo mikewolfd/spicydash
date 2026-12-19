@@ -28,7 +28,7 @@ import { formatUsdCompact } from '../utils/formatters.ts';
 import { readBoundedParquetSlice } from './extendedLiveInsights.ts';
 import { getLiveManifest } from './manifestService.ts';
 import { logDegradedRead } from './logger.ts';
-import { TtlCache } from './ttlCache.ts';
+import { TtlCache } from '../utils/ttlCache.ts';
 
 type RawRow = Record<string, unknown>;
 
@@ -134,7 +134,7 @@ function emptyDossier(
 // ============================================================================
 // 1. MEMBER OF CONGRESS (bioguide_id or full name)
 // ============================================================================
-export async function buildMemberOfCongressDossier(
+async function buildMemberOfCongressDossier(
   spec: ArchetypeSpec,
   key: string,
   rollupMode: RollupMode
@@ -513,7 +513,7 @@ export async function buildMemberOfCongressDossier(
 // ============================================================================
 // 2. FEDERAL JUDGE & JUSTICE (FJC nid or judge name)
 // ============================================================================
-export async function buildFederalJudgeDossier(
+async function buildFederalJudgeDossier(
   spec: ArchetypeSpec,
   key: string,
   rollupMode: RollupMode
@@ -1001,7 +1001,7 @@ export async function buildFederalJudgeDossier(
 // ============================================================================
 // 3. HEALTHCARE PROVIDER & PHYSICIAN (NPI or provider name)
 // ============================================================================
-export async function buildHealthcareProviderDossier(
+async function buildHealthcareProviderDossier(
   spec: ArchetypeSpec,
   key: string,
   rollupMode: RollupMode
@@ -1195,7 +1195,7 @@ export async function buildHealthcareProviderDossier(
 // ============================================================================
 // 4. NONPROFIT / IRS 527 POLITICAL ORGANIZATION (EIN or org name)
 // ============================================================================
-export async function buildNonprofit527Dossier(
+async function buildNonprofit527Dossier(
   spec: ArchetypeSpec,
   key: string,
   rollupMode: RollupMode
@@ -1419,7 +1419,7 @@ export async function buildNonprofit527Dossier(
 // ============================================================================
 // 5. HOSPITAL & RESEARCH INSTITUTION (CMS CCN)
 // ============================================================================
-export async function buildHospitalResearchDossier(
+async function buildHospitalResearchDossier(
   spec: ArchetypeSpec,
   key: string,
   rollupMode: RollupMode
@@ -1525,7 +1525,7 @@ export async function buildHospitalResearchDossier(
 // ============================================================================
 // 6. FOREIGN PRINCIPAL & COUNTRY (FARA registration_number, principal name, or country)
 // ============================================================================
-export async function buildForeignPrincipalDossier(
+async function buildForeignPrincipalDossier(
   spec: ArchetypeSpec,
   key: string,
   rollupMode: RollupMode
@@ -1721,7 +1721,7 @@ export async function buildForeignPrincipalDossier(
 // ============================================================================
 // 7. BILL & TEXT CHANGES (bill_id like hr815-118 or bill title)
 // ============================================================================
-export async function buildBillDiffDossier(
+async function buildBillDiffDossier(
   spec: ArchetypeSpec,
   key: string,
   rollupMode: RollupMode
@@ -2114,7 +2114,7 @@ export async function buildBillDiffDossier(
 // ============================================================================
 // 8. COURT CASE & SCOTUS PRECEDENT (scdb_cases by case_id, docket, or case_name)
 // ============================================================================
-export async function buildCourtCaseDossier(
+async function buildCourtCaseDossier(
   spec: ArchetypeSpec,
   key: string,
   rollupMode: RollupMode
@@ -2279,7 +2279,7 @@ export async function buildCourtCaseDossier(
 // ============================================================================
 // 9. CONGRESSIONAL HEARING & TRANSCRIPT (package_id or title)
 // ============================================================================
-export async function buildHearingVideoDossier(
+async function buildHearingVideoDossier(
   spec: ArchetypeSpec,
   key: string,
   rollupMode: RollupMode
@@ -2390,7 +2390,7 @@ export async function buildHearingVideoDossier(
 // ============================================================================
 // 10. PLACE / CONGRESSIONAL DISTRICT (e.g. CA-12, DC, District of Columbia, or state code)
 // ============================================================================
-export async function buildPlaceDistrictDossier(
+async function buildPlaceDistrictDossier(
   spec: ArchetypeSpec,
   key: string,
   rollupMode: RollupMode
@@ -2628,7 +2628,7 @@ export async function buildPlaceDistrictDossier(
 // ============================================================================
 // 11. REAL FEDERAL RULE DOSSIER (OIRA reviews + stakeholder meetings by RIN)
 // ============================================================================
-export async function buildFederalRuleDossier(
+async function buildFederalRuleDossier(
   spec: ArchetypeSpec,
   key: string,
   rollupMode: RollupMode
@@ -3200,5 +3200,3 @@ export async function buildSpecializedArchetypeDossier(
       return null;
   }
 }
-
-export { emptyDossier };

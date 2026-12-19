@@ -18,6 +18,8 @@ import type {
   LiveDdkIndex,
   PrecomputedTrail,
 } from '../types/civic';
+import { fetchApiJson } from '../utils/api';
+import { copyTextToClipboard } from '../utils/clipboard';
 import { triggerFileDownload } from '../utils/downloadFile';
 import { buildCsvDocument } from '../utils/displayNormalization';
 import {
@@ -119,9 +121,11 @@ export function DdkEtlDrawer({
     initialMode === 'single' ? 'preview' : 'duckdb'
   );
   const [copied, setCopied] = useState(false);
+  const [copyError, setCopyError] = useState(false);
   const [previewData, setPreviewData] = useState<CatalogTablePreviewResponse | null>(null);
   const [previewLoading, setPreviewLoading] = useState(false);
   const [previewError, setPreviewError] = useState<string | null>(null);
+  const [previewRetryNonce, setPreviewRetryNonce] = useState(0);
 
   useEffect(() => {
     setSelectedTable(defaultTable);
@@ -132,34 +136,40 @@ export function DdkEtlDrawer({
     setQueryMode(nextMode);
     setToolTab(nextMode === 'single' ? 'preview' : 'duckdb');
     setCopied(false);
+    setCopyError(false);
   }, [defaultTable, defaultTrailId, initialTrailId, precomputedTrails.length, title]);
 
   useEffect(() => {
     if (queryMode !== 'single' || toolTab !== 'preview' || !selectedTable) {
       return;
     }
-    let cancelled = false;
+    const controller = new AbortController();
     setPreviewLoading(true);
     setPreviewError(null);
-    fetch(`/api/catalog/preview?table=${encodeURIComponent(selectedTable)}&limit=20`)
-      .then((res) => (res.ok ? res.json() : Promise.reject(new Error('Preview unavailable'))))
-      .then((data: CatalogTablePreviewResponse) => {
-        if (!cancelled) {
+    fetchApiJson<CatalogTablePreviewResponse>(
+      `/api/catalog/preview?table=${encodeURIComponent(selectedTable)}&limit=20`,
+      controller.signal
+    )
+      .then((data) => {
+        if (!controller.signal.aborted) {
           setPreviewData(data);
           setPreviewLoading(false);
         }
       })
-      .catch(() => {
-        if (!cancelled) {
-          setPreviewData(null);
-          setPreviewLoading(false);
-          setPreviewError('Live row preview is available for SpicyGov catalog tables; use DuckDB SQL or the direct Parquet link for external federation catalogs.');
-        }
+      .catch((err: unknown) => {
+        if (controller.signal.aborted) return;
+        const message =
+          err instanceof Error && err.message
+            ? err.message
+            : 'Unable to load live table preview.';
+        setPreviewData(null);
+        setPreviewLoading(false);
+        setPreviewError(message);
       });
     return () => {
-      cancelled = true;
+      controller.abort();
     };
-  }, [queryMode, toolTab, selectedTable]);
+  }, [queryMode, toolTab, selectedTable, previewRetryNonce]);
 
   const peerTableNames = useMemo(
     () => effectiveTables.map((t) => t.tableName),
@@ -482,13 +492,16 @@ export function DdkEtlDrawer({
           { id: 'cli', label: 'curl / CLI' },
         ];
 
-  function handleCopy() {
-    if (navigator.clipboard) {
-      // CL-DEBT(AXIOM-IV, owner:frontend, remove-when:clipboard-toast-lands): browser may block clipboard in iframe
-      navigator.clipboard.writeText(activeCode).catch(() => undefined);
+  async function handleCopy() {
+    setCopyError(false);
+    const ok = await copyTextToClipboard(activeCode);
+    if (ok) {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    } else {
+      setCopied(false);
+      setCopyError(true);
     }
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1800);
   }
 
   return (
@@ -995,17 +1008,40 @@ export function DdkEtlDrawer({
                       </table>
                     </div>
                   </div>
+                ) : previewError ? (
+                  <div
+                    role="alert"
+                    className="flex flex-wrap items-center justify-between gap-3 p-4 text-xs text-[#6e2c18] bg-[#fdf5f3]"
+                  >
+                    <div className="min-w-0 flex-1 leading-relaxed">
+                      <p className="font-semibold">Live row preview failed to load.</p>
+                      <p className="mt-1 text-[#6e2c18]/90">{previewError}</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setPreviewRetryNonce((n) => n + 1)}
+                      className="rounded-md border border-[#8c3b23]/40 bg-white px-3 py-1.5 font-semibold text-[#6e2c18] hover:border-[#8c3b23] cursor-pointer shrink-0"
+                    >
+                      Retry
+                    </button>
+                  </div>
                 ) : (
                   <div className="p-4 text-xs text-[#4f6055] leading-relaxed">
-                    {previewError ||
-                      'Live row preview is not available for this catalog table. Switch to DuckDB SQL or download the direct Parquet file below.'}
+                    No preview rows returned for this catalog table. Switch to DuckDB SQL or download the direct Parquet file below.
                   </div>
                 )}
               </div>
             ) : (
-              <pre className="mt-3 overflow-x-auto rounded-lg bg-[#152019] p-4 font-mono text-xs leading-relaxed text-[#f2f6f2] whitespace-pre-wrap break-all">
-                <code>{activeCode}</code>
-              </pre>
+              <>
+                {copyError && (
+                  <p role="alert" className="mt-2 text-xs text-[#8c3b23]">
+                    Clipboard access is unavailable in this browser context. Select the code below to copy it manually.
+                  </p>
+                )}
+                <pre className="mt-3 overflow-x-auto rounded-lg bg-[#152019] p-4 font-mono text-xs leading-relaxed text-[#f2f6f2] whitespace-pre-wrap break-all">
+                  <code>{activeCode}</code>
+                </pre>
+              </>
             )}
           </div>
 

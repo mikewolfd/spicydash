@@ -12,6 +12,7 @@ import {
   queryDashboardExplorer,
 } from './src/server/dashboardExplorerService.ts';
 import {
+  apiNotFoundHandler,
   asyncRoute,
   clampInt,
   clampStr,
@@ -533,6 +534,9 @@ async function startServer() {
       }
     )
   );
+
+  // Any unmatched /api/* path must return a JSON 404 instead of falling through to the HTML SPA shell.
+  app.use('/api', apiNotFoundHandler);
 
   if (process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await import('vite');

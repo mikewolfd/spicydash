@@ -27,7 +27,6 @@ import {
 } from 'lucide-react';
 import type {
   EntityArchetypeId,
-  FeedStream,
   InsightPillar,
 } from '../types/civic';
 
@@ -342,53 +341,6 @@ export function getPillarVisual(pillar?: InsightPillar): DataTypeVisual {
         family: 'dashboard',
         shortLabel: 'Live Dashboard',
         Icon: BarChart3,
-        ...PALETTE.agency,
-      };
-  }
-}
-
-export function getActivityStreamVisual(stream: FeedStream): DataTypeVisual {
-  switch (stream) {
-    case 'rulemaking':
-      return {
-        family: 'rule',
-        shortLabel: 'Executive & Rules',
-        Icon: FileText,
-        ...PALETTE.rule,
-      };
-    case 'legislation':
-      return {
-        family: 'law',
-        shortLabel: 'Legislation',
-        Icon: BookOpen,
-        ...PALETTE.law,
-      };
-    case 'courts':
-      return {
-        family: 'court',
-        shortLabel: 'Courts',
-        Icon: Scale,
-        ...PALETTE.court,
-      };
-    case 'money':
-      return {
-        family: 'money',
-        shortLabel: 'Money & Disclosures',
-        Icon: Coins,
-        ...PALETTE.money,
-      };
-    case 'oversight':
-      return {
-        family: 'agency',
-        shortLabel: 'Oversight',
-        Icon: ShieldAlert,
-        ...PALETTE.agency,
-      };
-    default:
-      return {
-        family: 'agency',
-        shortLabel: 'Federal Activity',
-        Icon: Activity,
         ...PALETTE.agency,
       };
   }

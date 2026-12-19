@@ -19,7 +19,7 @@ import {
   matchesExternalAgencyName,
   matchesOiraAgency,
 } from '../utils/federalAgencyProfile.ts';
-import { TtlCache } from './ttlCache.ts';
+import { TtlCache } from '../utils/ttlCache.ts';
 
 interface TopicScopeConfig {
   id: string;

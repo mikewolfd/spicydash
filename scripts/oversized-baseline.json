@@ -1,0 +1,18 @@
+{
+  "src/server/multiCatalogGraphService.ts": 5848,
+  "src/server/dashboardExplorerService.ts": 3906,
+  "src/server/entityDossierBuilders.ts": 3203,
+  "src/server/insightBuilders.ts": 2566,
+  "src/server/extendedLiveInsights.ts": 1992,
+  "src/components/LiveArchetypeView.tsx": 1489,
+  "src/components/blocks/TableVisualizers.tsx": 1415,
+  "src/components/blocks/ConnectionTracerBlock.tsx": 1406,
+  "src/types/civic.ts": 1205,
+  "src/utils/csrGraphIndex.ts": 1151,
+  "src/components/SearchHomeView.tsx": 1138,
+  "src/components/DdkEtlDrawer.tsx": 1137,
+  "src/server/liveActivityService.ts": 991,
+  "src/components/blocks/ComparisonChartBlock.tsx": 968,
+  "src/App.tsx": 871,
+  "src/utils/displayNormalization.ts": 851
+}

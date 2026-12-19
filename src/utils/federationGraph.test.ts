@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import {
   findDirectFederationLinks,
   findFederationRoute,
-  getSuggestedFederationTargets,
   hasWhenConflict,
   parseFederationRecordGraph,
   resolveFederationNode,
@@ -194,19 +193,5 @@ describe('federationGraph', () => {
     const links = findDirectFederationLinks(graph, 'agency_stats');
     assert.equal(links.length, 2);
     assert.equal(links.every((l) => l.edge.isCrossCatalog), true);
-  });
-
-  it('suggests only conflict-free reachable targets with exact hop counts', () => {
-    const graph = parseFederationRecordGraph(SAMPLE_FEDERATION, SAMPLE_RECORD_GRAPH);
-    const targets = getSuggestedFederationTargets(
-      graph,
-      'spicyentities.organization-crosswalk',
-      6
-    );
-    const keys = targets.map((t) => t.key);
-    assert.ok(keys.includes('congressional-tech.organizations'));
-    assert.ok(!keys.includes('spicygov.members')); // blocked by nulls:reject and when conflict
-    const ctOrg = targets.find((t) => t.key === 'congressional-tech.organizations');
-    assert.equal(ctOrg?.hops, 3);
   });
 });

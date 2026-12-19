@@ -1,3 +1,4 @@
+import { escapeRegExp } from './civicPrimitives.ts';
 import type { InsightDashboard, LiveSearchMatch } from '../types/civic.ts';
 
 export const DIRECTORY_RESULT_LIMIT = 24;
@@ -35,21 +36,12 @@ export function matchesDashboard(query: string, insight: InsightDashboard) {
  * short acronym keyword "sec" (SEC ownership / bankruptcy dashboards).
  */
 
-function escapeRegExp(str: string): string {
-  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
-
 export function normalizeSearchText(raw: string): string {
   return raw
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
-}
-
-export function tokenizeSearchText(raw: string): string[] {
-  const norm = normalizeSearchText(raw);
-  return norm ? norm.split(' ') : [];
 }
 
 /**

@@ -9,7 +9,7 @@ import {
   buildSpicyEntitiesSqlRecipes,
 } from '../utils/precomputedTrails.ts';
 import { ALL_22_ARCHETYPES } from '../data/archetypeRegistry.ts';
-import { INSIGHT_DASHBOARDS } from '../data/insightsAndTopics.ts';
+import { DASHBOARD_DIRECTORY_30 } from '../data/dashboardDirectory.ts';
 import { buildBudgetInsight } from './insightBuilders.ts';
 
 const BANNED_FICTIONAL_PATTERNS = [
@@ -106,7 +106,7 @@ test('buildSpicyEntitiesSqlRecipes resolves manifest fallback cleanly when feder
 });
 
 test('buildBudgetInsight splits spending into 6 transparent funding/governance rows with payroll-tax and annual-vote clarity', () => {
-  const base = INSIGHT_DASHBOARDS.find((d) => d.id === 'insight-budget');
+  const base = DASHBOARD_DIRECTORY_30.find((d) => d.id === 'insight-budget');
   assert.ok(base);
   const sampleActuals = [
     { fiscal_year: 2025, component: 'outlay', category: 'Total', subcategory: 'Total', actual_value_billions: 7020, gdp_billions: 30000 },

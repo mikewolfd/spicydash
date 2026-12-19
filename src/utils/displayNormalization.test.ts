@@ -42,6 +42,9 @@ test('formatting helpers humanize SAP tags, bill version codes, stock actions, d
   assert.equal(formatAdministrationTag('trump_47'), 'Trump Administration (47th)');
   assert.equal(formatAdministrationTag('biden_46'), 'Biden Administration (46th)');
   assert.equal(formatAdministrationTag('47-trump'), 'Trump Administration (47th)');
+  assert.equal(formatAdministrationTag('46-Biden'), 'Biden Administration (46th)');
+  assert.equal(formatAdministrationTag('Obama'), 'Obama Administration');
+  assert.equal(formatAdministrationTag(''), 'White House');
   assert.equal(formatBillVersionCode('eh'), 'Engrossed (House)');
   assert.equal(formatBillVersionCode('enr'), 'Enrolled Bill');
   assert.equal(formatStockAction('P'), 'Purchase');

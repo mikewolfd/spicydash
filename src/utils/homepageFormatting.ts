@@ -56,26 +56,6 @@ export function formatReadableDate(rawDate: string | undefined | null): string {
 
 export { formatOrdinal };
 
-/**
- * Cleans raw administration tags like "47-Trump" or "46-Biden" into
- * natural editorial text ("Trump administration") without exposing archive slugs.
- */
-export function formatAdministrationTag(raw: string | undefined | null): string {
-  const s = (raw ?? '').trim();
-  if (!s) return 'White House';
-
-  const numbered = s.match(/^(\d{1,2})[-_\s]+([A-Za-z][A-Za-z\s.'-]+)$/);
-  if (numbered) {
-    const lastName = numbered[2].replace(/\s+administration$/i, '').trim();
-    return `${lastName} administration`;
-  }
-
-  if (/administration$/i.test(s)) {
-    return s.replace(/Administration$/, 'administration');
-  }
-  return `${s} administration`;
-}
-
 export interface CommitteeActivityReportMeta {
   chamber: 'Senate' | 'House' | '';
   reportCitation: string;

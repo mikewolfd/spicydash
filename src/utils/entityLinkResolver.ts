@@ -39,22 +39,6 @@ export function isNonLinkableValue(raw: string): boolean {
 }
 
 /**
- * Returns true if the text is a federal bill reference (e.g. "H.R. 8883", "S. 1042, Clean Air Act",
- * "119-hr-4182"). Prevents federal bills whose title contains "Act" from being misrouted as a U.S.C. Popular Act.
- */
-export function isFederalBillString(raw: string): boolean {
-  const val = raw.trim();
-  return (
-    /^(\d{2,3})-(hr|s|hjres|sjres|hconres|sconres|hres|sres)-([1-9]\d{0,4})$/i.test(
-      val
-    ) ||
-    /^(?:(\d{2,3})(?:st|nd|rd|th)?\s+Cong\.?\s+)?(H\.?R\.?|S\.?|H\.?J\.?Res\.?|S\.?J\.?Res\.?|H\.?Con\.?Res\.?|S\.?Con\.?Res\.?|H\.?Res\.?|S\.?Res\.?)(?:\s+|\.\s*)([1-9]\d{0,4})(?:\b|$)/i.test(
-      val
-    )
-  );
-}
-
-/**
  * Returns true when a query string looks like a formal federal identifier or code
  * rather than a human/organization name.
  */

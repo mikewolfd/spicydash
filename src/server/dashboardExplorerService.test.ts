@@ -128,8 +128,8 @@ test('buildCsvDocument properly escapes quotes, commas, and newlines', () => {
       { name: 'Plain Corp', note: 'Clean text' },
     ]
   );
-  const lines = csv.split('\n');
-  assert.equal(lines[0], 'Entity Name,Details');
-  assert.equal(lines[1], '"Acme, Inc.","Said ""hello"" world"');
-  assert.equal(lines[2], 'Plain Corp,Clean text');
+  assert.equal(
+    csv,
+    'Entity Name,Details\n"Acme, Inc.","Said ""hello""\nworld"\nPlain Corp,Clean text'
+  );
 });

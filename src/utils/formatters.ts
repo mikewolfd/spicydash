@@ -43,14 +43,6 @@ export function formatBytesCompact(bytes: number): string {
   return `${bytes.toLocaleString('en-US')} B`;
 }
 
-export function escapeCsvCell(value: string | number | null | undefined): string {
-  const str = value == null ? '' : String(value);
-  if (/[",\r\n]/.test(str)) {
-    return `"${str.replace(/"/g, '""')}"`;
-  }
-  return str;
-}
-
 const RELATIONSHIP_LABELS: Record<string, string> = {
   ultimate_parent: 'Parent company',
   connected_organization: 'Connected PAC sponsor',

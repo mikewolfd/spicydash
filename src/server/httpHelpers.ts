@@ -29,7 +29,7 @@ export function clampInt(
   return Math.max(min, Math.min(max, base));
 }
 
-export function sanitizeDownloadFilename(name: string, fallback = 'export.csv'): string {
+function sanitizeDownloadFilename(name: string, fallback = 'export.csv'): string {
   const cleaned = name
     .replace(/[\r\n"\\]+/g, '')
     .replace(/[^a-z0-9._-]+/gi, '-')
@@ -103,3 +103,12 @@ export function asyncRoute(
     }
   };
 }
+
+/**
+ * Catch-all JSON 404 handler mounted at `/api` before SPA HTML fallbacks so
+ * unknown API endpoints never return an HTML 200 app shell.
+ */
+export function apiNotFoundHandler(_req: Request, res: Response): void {
+  res.status(404).json({ error: 'API route not found' });
+}
+

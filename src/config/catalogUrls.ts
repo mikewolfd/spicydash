@@ -24,3 +24,12 @@ export const DDK_FEDERATION_POINTER_URL =
 
 export const CONGRESSIONAL_TECH_CATALOG_URL =
   'https://ddk.spicygov.ai/api/catalogs/congressional-tech';
+
+export const ALLOWED_DDK_HOSTS: ReadonlySet<string> = new Set([
+  'data.spicygov.ai',
+  'ddk.spicygov.ai',
+  'congressional-data.spicygov.ai',
+  'civictechdc-data.spicygov.ai',
+  'data.spicy-regs.dev',
+]);
+

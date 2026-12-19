@@ -1,10 +1,3 @@
-import {
-  CivicRecord,
-  InsightDashboard,
-  TopicLens,
-} from '../types/civic';
-import { searchCivicRecords } from './search';
-
 export interface QueryIntent {
   kind:
     | 'zip'
@@ -23,38 +16,6 @@ export interface QueryIntent {
   label: string;
   normalized: string;
 }
-
-export type UniversalSuggestion =
-  | {
-      kind: 'record';
-      id: string;
-      title: string;
-      subtitle: string;
-      categoryLabel: string;
-      matchHint: string;
-      score: number;
-      record: CivicRecord;
-    }
-  | {
-      kind: 'insight';
-      id: string;
-      title: string;
-      subtitle: string;
-      categoryLabel: string;
-      matchHint: string;
-      score: number;
-      insight: InsightDashboard;
-    }
-  | {
-      kind: 'topic';
-      id: string;
-      title: string;
-      subtitle: string;
-      categoryLabel: string;
-      matchHint: string;
-      score: number;
-      topic: TopicLens;
-    };
 
 export function detectQueryIntent(rawQuery: string): QueryIntent {
   const q = rawQuery.trim();
@@ -102,109 +63,4 @@ export function detectQueryIntent(rawQuery: string): QueryIntent {
   }
 
   return { kind: 'general', label: 'Search', normalized: q.toLowerCase() };
-}
-
-export function getUniversalSuggestions(
-  rawQuery: string,
-  records: CivicRecord[],
-  insights: InsightDashboard[],
-  topics: TopicLens[],
-  limit = 7
-): UniversalSuggestion[] {
-  const q = rawQuery.trim();
-  if (!q) return [];
-
-  const lower = q.toLowerCase();
-  const intent = detectQueryIntent(q);
-  const out: UniversalSuggestion[] = [];
-
-  // 1. Entity records (including ZIP codes, official IDs, names, aliases)
-  const recordHits = searchCivicRecords(q, records, 'all');
-  for (const hit of recordHits) {
-    let score = hit.score;
-    let matchHint = hit.matchedIn[0] || hit.record.kind;
-
-    if (
-      intent.kind === 'zip' &&
-      hit.record.zipCodes?.includes(intent.normalized)
-    ) {
-      score += 180;
-      matchHint = `ZIP ${intent.normalized}`;
-    } else if (intent.kind !== 'general' && hit.matchedIn.includes('Official ID')) {
-      score += 40;
-      matchHint = intent.label;
-    }
-
-    out.push({
-      kind: 'record',
-      id: `rec:${hit.record.id}`,
-      title: hit.record.name,
-      subtitle: hit.record.subtitle,
-      categoryLabel: hit.record.kind,
-      matchHint,
-      score,
-      record: hit.record,
-    });
-  }
-
-  // 2. Topic Lenses (attribute concepts)
-  for (const topic of topics) {
-    let score = 0;
-    const tName = topic.name.toLowerCase();
-    if (tName === lower) score = 155;
-    else if (topic.keywords.some((k) => k.toLowerCase() === lower)) score = 145;
-    else if (tName.includes(lower)) score = 95;
-    else if (topic.keywords.some((k) => k.toLowerCase().includes(lower) || lower.includes(k.toLowerCase()))) {
-      score = 72;
-    }
-
-    if (score > 0) {
-      out.push({
-        kind: 'topic',
-        id: `topic:${topic.id}`,
-        title: `Topic: ${topic.name}`,
-        subtitle: topic.subtitle,
-        categoryLabel: 'Policy Topic',
-        matchHint: 'Cross-Branch Topic',
-        score,
-        topic,
-      });
-    }
-  }
-
-  // 3. Insight Dashboards
-  for (const ins of insights) {
-    let score = 0;
-    const iTitle = ins.title.toLowerCase();
-    const iHead = ins.cardHeadline.toLowerCase();
-    if (iTitle.includes(lower) || iHead.includes(lower)) {
-      score = 88;
-    } else if (
-      ins.searchKeywords.some(
-        (kw) => kw.toLowerCase().includes(lower) || lower.includes(kw.toLowerCase())
-      )
-    ) {
-      score = 64;
-    }
-
-    if (score > 0) {
-      out.push({
-        kind: 'insight',
-        id: `insight:${ins.id}`,
-        title: ins.title,
-        subtitle: ins.cardHeadline,
-        categoryLabel: 'High-Level Insight',
-        matchHint: 'Insight Dashboard',
-        score,
-        insight: ins,
-      });
-    }
-  }
-
-  return out
-    .sort((a, b) => {
-      if (b.score !== a.score) return b.score - a.score;
-      return a.title.localeCompare(b.title);
-    })
-    .slice(0, limit);
 }

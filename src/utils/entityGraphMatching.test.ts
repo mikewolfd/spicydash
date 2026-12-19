@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { GraphEdgeRecord } from '../types/civic';
 import { matchEntityGraphEdges } from './entityGraphMatching';
-import { queryAtlasVocabularyBridge } from './graphKernel';
+import { createAtlas } from './graphKernel';
 
 const SAMPLE_EDGES: GraphEdgeRecord[] = [
   {
@@ -89,7 +89,7 @@ test('matchEntityGraphEdges matches exact IDs, colon-suffixes, and normalized la
   assert.deepEqual(matchEntityGraphEdges(SAMPLE_EDGES, 'Senate'), []);
 });
 
-test('queryAtlasVocabularyBridge blocks arbitrary substring hits for identifier-like queries like 24-30', () => {
+test('createAtlas.search blocks arbitrary substring hits for identifier-like queries like 24-30', () => {
   const concepts = [
     {
       resource: 'urn:ref:court:tx-506-24-300',
@@ -105,7 +105,7 @@ test('queryAtlasVocabularyBridge blocks arbitrary substring hits for identifier-
     },
   ];
 
-  const hits = queryAtlasVocabularyBridge('24-30', 'all', concepts, []);
+  const hits = createAtlas(concepts, []).search('24-30', 'all', 24);
   assert.equal(hits.length, 1);
   assert.equal(hits[0].resource, 'urn:ref:fcc-proceeding:24-30');
   assert.ok(

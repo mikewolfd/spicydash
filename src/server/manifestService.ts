@@ -1,10 +1,11 @@
 /**
- * Shared L4 server-core service for resolving the live primary SpicyGov DDK
- * catalog manifest and reading complete Parquet tables with bounded TTL caching
- * and single-flight request coalescing.
+ * Shared L4 server-core service for resolving live SpicyGov / DDK catalog
+ * manifests and reading complete Parquet tables with bounded TTL caching and
+ * single-flight request coalescing.
  *
- * Extracted from liveInsightsService.ts so all L5 domain services depend
- * strictly downward on L4 without introducing runtime import cycles.
+ * Extracted from liveInsightsService.ts and multiCatalogGraphService.ts so all
+ * L5 domain services depend strictly downward on L4 with one canonical manifest
+ * loader and zero runtime import cycles.
  */
 import { parquetReadObjects } from 'hyparquet';
 import { compressors } from 'hyparquet-compressors';
@@ -12,19 +13,25 @@ import {
   DDK_ALLOWED_CATALOG_HOST as ALLOWED_CATALOG_HOST,
   DDK_POINTER_URL,
 } from '../config/catalogUrls.ts';
+import { formatUtcShortDate } from '../utils/civicPrimitives.ts';
 import {
   ddkFetchArrayBuffer,
   ddkFetchJsonWithMeta,
 } from '../utils/ddkFetch.ts';
-import { TtlCache } from './ttlCache.ts';
+import { TtlCache } from '../utils/ttlCache.ts';
 
 const MANIFEST_TTL_MS = 15 * 60 * 1000;
 const FETCH_TIMEOUT_MS = 35_000;
-const MANIFEST_CACHE_KEY = 'primary-manifest';
 
 interface RawManifestTable {
   table_name: string;
   members?: { url: string; rows?: number; size?: number }[];
+}
+
+export interface ManifestTableEntry {
+  url: string;
+  rowCount: number;
+  byteLength?: number;
 }
 
 export interface CatalogManifestCache {
@@ -32,13 +39,15 @@ export interface CatalogManifestCache {
   releaseShortId: string;
   updatedDate: string;
   fetchedAt: number;
-  byTableName: Record<string, { url: string; rowCount: number; byteLength?: number }>;
+  tableCount: number;
+  totalRows: number;
+  byTableName: Record<string, ManifestTableEntry>;
   tableRowCounts: Record<string, number>;
 }
 
 const manifestStore = new TtlCache<CatalogManifestCache>({
   ttlMs: MANIFEST_TTL_MS,
-  maxEntries: 2,
+  maxEntries: 8,
 });
 
 export function assertAllowedCatalogUrl(rawUrl: string): URL {
@@ -54,28 +63,37 @@ async function fetchArrayBufferWithRetry(url: string, retries = 3): Promise<Arra
   return ddkFetchArrayBuffer(url, { timeoutMs: FETCH_TIMEOUT_MS, retries });
 }
 
-async function fetchLiveManifest(): Promise<CatalogManifestCache> {
-  assertAllowedCatalogUrl(DDK_POINTER_URL);
-  const { data: pointer, lastModified } = await ddkFetchJsonWithMeta<{
+async function loadCatalogManifest(
+  pointerUrl: string,
+  retries = 3
+): Promise<CatalogManifestCache> {
+  assertAllowedCatalogUrl(pointerUrl);
+  const { data: pointer, lastModified: ptrLastMod } = await ddkFetchJsonWithMeta<{
     release_id?: string;
+    published_at?: string;
+    created_at?: string;
     release_manifest?: { remote_key?: string };
-  }>(DDK_POINTER_URL, { timeoutMs: FETCH_TIMEOUT_MS, retries: 3 });
+  }>(pointerUrl, { timeoutMs: FETCH_TIMEOUT_MS, retries });
   const manifestKey = pointer.release_manifest?.remote_key;
-  if (!manifestKey) throw new Error('Missing release_manifest.remote_key');
+  if (!manifestKey) throw new Error(`Missing release_manifest.remote_key for ${pointerUrl}`);
 
   const manUrl = `https://${ALLOWED_CATALOG_HOST}/${manifestKey.replace(/^\/+/, '')}`;
   assertAllowedCatalogUrl(manUrl);
-  const { data: manifest } = await ddkFetchJsonWithMeta<{
+  const { data: manifest, lastModified: manLastMod } = await ddkFetchJsonWithMeta<{
     release_id?: string;
+    published_at?: string;
+    created_at?: string;
     logical_tables?: RawManifestTable[];
-  }>(manUrl, { timeoutMs: FETCH_TIMEOUT_MS, retries: 3 });
+  }>(manUrl, { timeoutMs: FETCH_TIMEOUT_MS, retries });
 
-  const byTableName: Record<string, { url: string; rowCount: number; byteLength?: number }> = {};
+  const byTableName: Record<string, ManifestTableEntry> = {};
   const tableRowCounts: Record<string, number> = {};
+  let totalRows = 0;
 
   for (const lt of manifest.logical_tables ?? []) {
     const members = lt.members ?? [];
-    const rowCount = members.reduce((s, m) => s + (m.rows ?? 0), 0);
+    const rowCount = members.reduce((s, m) => s + Number(m.rows ?? 0), 0);
+    totalRows += rowCount;
     const url = members[0]?.url ?? '';
     const byteLength = typeof members[0]?.size === 'number' ? members[0].size : undefined;
     byTableName[lt.table_name] = { url, rowCount, byteLength };
@@ -83,34 +101,50 @@ async function fetchLiveManifest(): Promise<CatalogManifestCache> {
   }
 
   const releaseId = pointer.release_id || manifest.release_id || '';
-  const updatedDate = lastModified
-    ? new Date(lastModified).toLocaleDateString('en-US', {
-        month: 'short',
-        day: '2-digit',
-        year: 'numeric',
-        timeZone: 'UTC',
-      })
-    : new Date().toLocaleDateString('en-US', {
-        month: 'short',
-        day: '2-digit',
-        year: 'numeric',
-        timeZone: 'UTC',
-      });
+  const updatedDate =
+    formatUtcShortDate(
+      manifest.published_at ||
+        manifest.created_at ||
+        pointer.published_at ||
+        pointer.created_at ||
+        manLastMod ||
+        ptrLastMod
+    ) || formatUtcShortDate(new Date());
 
   return {
     releaseId,
     releaseShortId: releaseId.slice(0, 12),
     updatedDate,
     fetchedAt: Date.now(),
+    tableCount: Object.keys(byTableName).length,
+    totalRows,
     byTableName,
     tableRowCounts,
   };
 }
 
+/**
+ * Resolves any DDK catalog manifest by pointer URL with bounded TTL caching and
+ * single-flight coalescing.
+ */
+export async function getCatalogManifest(
+  pointerUrl: string,
+  forceRefresh = false
+): Promise<CatalogManifestCache> {
+  return manifestStore.getOrLoad(
+    pointerUrl,
+    () => loadCatalogManifest(pointerUrl),
+    forceRefresh
+  );
+}
+
+/**
+ * Resolves the primary SpicyGov DDK catalog manifest.
+ */
 export async function getLiveManifest(
   forceRefresh = false
 ): Promise<CatalogManifestCache> {
-  return manifestStore.getOrLoad(MANIFEST_CACHE_KEY, fetchLiveManifest, forceRefresh);
+  return getCatalogManifest(DDK_POINTER_URL, forceRefresh);
 }
 
 /**

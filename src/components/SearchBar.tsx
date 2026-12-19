@@ -120,8 +120,11 @@ export function SearchBar({
         .then((res) => {
           if (active) setLiveMatches(res.matches.slice(0, 5));
         })
-        .catch(() => {
-          if (active && !controller.signal.aborted) setLiveMatches([]);
+        .catch((err) => {
+          if (active && !controller.signal.aborted) {
+            console.warn('[SearchBar] live suggestion search failed:', err);
+            setLiveMatches([]);
+          }
         });
     }, 140);
     return () => {

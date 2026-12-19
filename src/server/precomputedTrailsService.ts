@@ -14,7 +14,7 @@ import {
   getTrailsForContext,
 } from '../utils/precomputedTrails.ts';
 import { getMultiCatalogData } from './multiCatalogGraphService.ts';
-import { TtlCache } from './ttlCache.ts';
+import { TtlCache } from '../utils/ttlCache.ts';
 
 interface CachedBundle {
   releaseId: string;

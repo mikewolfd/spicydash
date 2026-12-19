@@ -69,7 +69,7 @@ export function formatNominationRecordLabel(raw: string): string | null {
  * Extract a concise Senate nomination reference like "PN24-7 (119th Congress)"
  * suitable for appending to role details without replacing the nominee's name.
  */
-export function formatNominationCitation(raw: string): string | null {
+function formatNominationCitation(raw: string): string | null {
   const full = formatNominationRecordLabel(raw);
   if (!full) return null;
   return full.replace(/^Presidential Nomination\s+/i, '');

@@ -931,6 +931,14 @@ export interface LiveArchetypeDossier {
   notFound?: boolean;
   /** Intentional search term offered when a requested profile key was not found */
   suggestedSearchQuery?: string;
+  /** Present when one or more upstream catalog tables failed to refresh and cached data is shown */
+  staleData?: StaleDataNotice;
+}
+
+export interface StaleDataNotice {
+  stale: true;
+  asOf: string;
+  sources: string[];
 }
 
 export interface PrecomputedTrailMetric {

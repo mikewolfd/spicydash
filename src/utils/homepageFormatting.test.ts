@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  formatAdministrationTag,
   formatDashboardCard,
   formatHumanSourceTableName,
   formatReadableDate,
@@ -13,12 +12,6 @@ test('formatReadableDate converts ISO dates cleanly without timezone drift', () 
   assert.equal(formatReadableDate('2025-02-04'), 'Feb 4, 2025');
   assert.equal(formatReadableDate('2024'), '2024');
   assert.equal(formatReadableDate(''), 'Undated');
-});
-
-test('formatAdministrationTag eliminates raw numbered archive tags like 47-Trump', () => {
-  assert.equal(formatAdministrationTag('47-Trump'), 'Trump administration');
-  assert.equal(formatAdministrationTag('46-Biden'), 'Biden administration');
-  assert.equal(formatAdministrationTag(''), 'White House');
 });
 
 test('parseCommitteeActivityReportMeta distinguishes Senate vs House reports by package_id and period', () => {

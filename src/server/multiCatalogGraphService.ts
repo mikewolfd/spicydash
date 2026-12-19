@@ -6,8 +6,13 @@ import {
 } from '../config/catalogUrls.ts';
 import { distinctKeys, measuredCounts, sourceTables, withCardFigures, witnessMeasures } from './dashboardSources.ts';
 import { logDegradedRead, warnNull } from './logger.ts';
-import { TtlCache } from './ttlCache.ts';
-import { asRawString as str } from '../utils/civicPrimitives.ts';
+import { TtlCache } from '../utils/ttlCache.ts';
+import {
+  asRawString as str,
+  formatIsoDate,
+  formatUtcShortDate,
+  truncateText,
+} from '../utils/civicPrimitives.ts';
 import { topicProfile, type Bill } from './topics.ts';
 import { committeeIndex, committeeNameHistory, type CommitteeEntry } from './directory.ts';
 import { DirectoryNames, type Name, indexPeople, isoDate, personMatch, personSummary, personType, termTable, namesTable } from './directory.ts';
@@ -34,6 +39,7 @@ import type {
   LiveSearchMatch,
   PopularActLineageItem,
   RollupMode,
+  StaleDataNotice,
 } from '../types/civic.ts';
 import {
   cleanRoleDetail,
@@ -107,8 +113,12 @@ import {
   readBoundedParquetSlice,
   type ExtendedManifestView,
 } from './extendedLiveInsights.ts';
-import { getLiveManifest } from './manifestService.ts';
-
+import {
+  getCatalogManifest,
+  getLiveManifest,
+  type CatalogManifestCache,
+  type ManifestTableEntry,
+} from './manifestService.ts';
 
 const CACHE_TTL_MS = 15 * 60 * 1000;
 const FETCH_TIMEOUT_MS = 20_000;
@@ -132,19 +142,7 @@ async function withParquetSlot<T>(fn: () => Promise<T>): Promise<T> {
   }
 }
 
-interface ManifestTableEntry {
-  url: string;
-  rowCount: number;
-}
-
-interface CatalogManifest {
-  releaseId: string;
-  releaseShortId: string;
-  updatedDate: string;
-  tableCount: number;
-  totalRows: number;
-  byTable: Record<string, ManifestTableEntry>;
-}
+type CatalogManifest = CatalogManifestCache;
 
 interface RefspecIdentifierRow {
   name: string;
@@ -402,6 +400,74 @@ interface AgencyActivitySlices {
   fccReleaseTotalRows: number;
   fccSampleSize: number;
   fccFailed: boolean;
+  stale: boolean;
+  staleAsOf: string | null;
+}
+
+export interface StaleFallbackSlot<T> {
+  value: T;
+  loadedAt: string;
+}
+
+export interface StaleLoadOutcome<T> {
+  data: T;
+  failed: boolean;
+  stale: boolean;
+  asOf: string | null;
+}
+
+/**
+ * Executes a live catalog load and, if refresh fails when a prior successful
+ * snapshot exists, returns that snapshot explicitly marked `stale: true` with
+ * its `asOf` ISO timestamp instead of presenting stale data as live (Axiom I).
+ */
+export async function loadWithStaleFallback<T>(options: {
+  load: () => Promise<T>;
+  getLastGood: () => StaleFallbackSlot<T> | null;
+  setLastGood: (slot: StaleFallbackSlot<T>) => void;
+  emptyValue: T;
+  onError: (err: unknown) => void;
+  nowIso?: () => string;
+}): Promise<StaleLoadOutcome<T>> {
+  const nowIso = options.nowIso ?? (() => new Date().toISOString());
+  try {
+    const value = await options.load();
+    const loadedAt = nowIso();
+    options.setLastGood({ value, loadedAt });
+    return { data: value, failed: false, stale: false, asOf: loadedAt };
+  } catch (err) {
+    options.onError(err);
+    const prior = options.getLastGood();
+    if (prior) {
+      return {
+        data: prior.value,
+        failed: false,
+        stale: true,
+        asOf: prior.loadedAt,
+      };
+    }
+    return {
+      data: options.emptyValue,
+      failed: true,
+      stale: false,
+      asOf: null,
+    };
+  }
+}
+
+export function buildStaleDataNotice(
+  checks: { label: string; stale?: boolean; asOf?: string | null }[]
+): StaleDataNotice | undefined {
+  const staleEntries = checks.filter((c) => c.stale && c.asOf);
+  if (staleEntries.length === 0) return undefined;
+  const oldestAsOf = staleEntries
+    .map((c) => c.asOf as string)
+    .sort((a, b) => a.localeCompare(b))[0];
+  return {
+    stale: true,
+    asOf: oldestAsOf,
+    sources: Array.from(new Set(staleEntries.map((c) => c.label))),
+  };
 }
 
 const DATA_STORE = new TtlCache<MultiCatalogDataCache>({
@@ -412,17 +478,19 @@ const DATA_STORE = new TtlCache<MultiCatalogDataCache>({
 const EO_ARCHIVE_STORE = new TtlCache<{
   rows: ExecutiveOrderArchiveRow[];
   failed: boolean;
+  stale: boolean;
+  asOf: string | null;
 }>({
   ttlMs: CACHE_TTL_MS,
   maxEntries: 1,
 });
-let lastGoodEoArchive: ExecutiveOrderArchiveRow[] = [];
+let lastGoodEoArchive: StaleFallbackSlot<ExecutiveOrderArchiveRow[]> | null = null;
 
 const AGENCY_ACTIVITY_STORE = new TtlCache<AgencyActivitySlices>({
   ttlMs: CACHE_TTL_MS,
   maxEntries: 1,
 });
-let lastGoodAgencyActivity: AgencyActivitySlices | null = null;
+let lastGoodAgencyActivity: StaleFallbackSlot<AgencyActivitySlices> | null = null;
 
 const ARCHETYPE_BY_ID = new Map(ALL_22_ARCHETYPES.map((a) => [a.id, a]));
 
@@ -436,19 +504,6 @@ function bool(v: unknown): boolean {
   return v === true || v === 'true' || v === 1;
 }
 
-function formatUtcShortDate(raw: string | null | undefined): string {
-  const s = (raw ?? '').trim();
-  if (!s) return '';
-  const d = new Date(s);
-  if (Number.isNaN(d.getTime())) return '';
-  return d.toLocaleDateString('en-US', {
-    month: 'short',
-    day: '2-digit',
-    year: 'numeric',
-    timeZone: 'UTC',
-  });
-}
-
 async function safeFetchJsonWithMeta(
   rawUrl: string
 ): Promise<{ data: unknown; lastModified: string | null }> {
@@ -458,60 +513,6 @@ async function safeFetchJsonWithMeta(
 async function safeFetchJson(rawUrl: string): Promise<unknown> {
   const { data } = await safeFetchJsonWithMeta(rawUrl);
   return data;
-}
-
-async function fetchCatalogManifest(pointerUrl: string): Promise<CatalogManifest> {
-  const { data: ptrRaw, lastModified: ptrLastMod } = await safeFetchJsonWithMeta(pointerUrl);
-  const ptr = ptrRaw as {
-    release_id?: string;
-    published_at?: string;
-    created_at?: string;
-    release_manifest?: { remote_key?: string };
-  };
-  const remoteKey = ptr.release_manifest?.remote_key;
-  if (!remoteKey) throw new Error(`Missing remote_key for ${pointerUrl}`);
-
-  const manifestUrl = `https://data.spicygov.ai/${remoteKey.replace(/^\/+/, '')}`;
-  const { data: manifestRaw, lastModified: manLastMod } = await safeFetchJsonWithMeta(manifestUrl);
-  const manifest = manifestRaw as {
-    release_id?: string;
-    published_at?: string;
-    created_at?: string;
-    logical_tables?: {
-      table_name: string;
-      members?: { url: string; rows?: number }[];
-    }[];
-  };
-
-  const byTable: Record<string, ManifestTableEntry> = {};
-  let totalRows = 0;
-  for (const lt of manifest.logical_tables ?? []) {
-    const members = lt.members ?? [];
-    const rowCount = members.reduce((sum, m) => sum + Number(m.rows ?? 0), 0);
-    totalRows += rowCount;
-    byTable[lt.table_name] = {
-      url: members[0]?.url ?? '',
-      rowCount,
-    };
-  }
-  const releaseId = ptr.release_id || manifest.release_id || '';
-  const updatedDate =
-    formatUtcShortDate(
-      manifest.published_at ||
-        manifest.created_at ||
-        ptr.published_at ||
-        ptr.created_at ||
-        manLastMod ||
-        ptrLastMod
-    ) || '';
-  return {
-    releaseId,
-    releaseShortId: releaseId.slice(0, 12),
-    updatedDate,
-    tableCount: Object.keys(byTable).length,
-    totalRows,
-    byTable,
-  };
 }
 
 async function readParquetFromUrl(
@@ -536,23 +537,11 @@ async function readManifestParquet(
   tableName: string,
   columns: string[]
 ): Promise<Record<string, unknown>[]> {
-  const entry = manifest.byTable[tableName];
+  const entry = manifest.byTableName[tableName];
   if (!entry?.url) throw new Error('Missing release table ' + tableName);
   const rows = await readParquetFromUrl(entry.url, columns, tableName);
   if (rows.length !== entry.rowCount) throw new Error('Incomplete release table ' + tableName);
   return rows;
-}
-
-function fmtIsoDate(v: unknown): string {
-  if (!v) return '';
-  if (v instanceof Date && !Number.isNaN(v.getTime())) {
-    return v.toISOString().slice(0, 10);
-  }
-  const s = String(v).trim();
-  if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
-  const parsed = Date.parse(s);
-  if (!Number.isNaN(parsed)) return new Date(parsed).toISOString().slice(0, 10);
-  return '';
 }
 
 async function readParquetColumnsRange(
@@ -577,92 +566,134 @@ async function readParquetColumnsRange(
 async function getExecutiveOrderArchive(): Promise<{
   rows: ExecutiveOrderArchiveRow[];
   failed: boolean;
+  stale: boolean;
+  asOf: string | null;
 }> {
-  try {
-    return await EO_ARCHIVE_STORE.getOrLoad('eo-archive', async () => {
-      const spicygovMan = await fetchCatalogManifest(SPICYGOV_POINTER_URL);
-      const rawRows = await readManifestParquet(
-        spicygovMan,
-        'executive_order_observations',
-        [
-          'executive_order_number',
-          'document_number',
-          'signing_date',
-          'publication_date',
-          'title',
-          'president_name',
-          'body_text',
-          'offered_renditions_json',
-          'raw_metadata_json',
-        ]
-      );
+  const cachedFresh = EO_ARCHIVE_STORE.get('eo-archive');
+  if (cachedFresh) return cachedFresh;
 
-      const rows: ExecutiveOrderArchiveRow[] = rawRows
-        .map((r) => {
-          const eoNumber = str(r.executive_order_number);
-          const documentNumber = str(r.document_number);
-          const links = parseExecutiveOrderRenditions(
-            r.offered_renditions_json,
-            documentNumber,
-            eoNumber
-          );
-          return {
-            eoNumber,
-            documentNumber,
-            signingDate: fmtIsoDate(r.signing_date),
-            publicationDate: fmtIsoDate(r.publication_date),
-            title: str(r.title),
-            president: str(r.president_name) || 'White House',
-            bodyText: str(r.body_text),
-            rawMetadataJson: str(r.raw_metadata_json),
-            htmlUrl: links.htmlUrl,
-            pdfUrl: links.pdfUrl,
-          };
-        })
-        .filter((r) => Boolean(r.title || r.eoNumber))
-        .sort((a, b) =>
-          (b.signingDate || b.publicationDate).localeCompare(
-            a.signingDate || a.publicationDate
-          )
+  const outcome = await loadWithStaleFallback<ExecutiveOrderArchiveRow[]>({
+    load: async () => {
+      const cached = await EO_ARCHIVE_STORE.getOrLoad('eo-archive', async () => {
+        const spicygovMan = await getCatalogManifest(SPICYGOV_POINTER_URL);
+        const rawRows = await readManifestParquet(
+          spicygovMan,
+          'executive_order_observations',
+          [
+            'executive_order_number',
+            'document_number',
+            'signing_date',
+            'publication_date',
+            'title',
+            'president_name',
+            'body_text',
+            'offered_renditions_json',
+            'raw_metadata_json',
+          ]
         );
 
-      if (rows.length === 0) {
-        throw new Error('Empty executive_order_observations result');
-      }
-      lastGoodEoArchive = rows;
-      return { rows, failed: false };
-    });
-  } catch (err) {
-    logDegradedRead('multiCatalog', 'executive_order_observations', err);
-    if (lastGoodEoArchive.length > 0) {
-      return { rows: lastGoodEoArchive, failed: false };
-    }
-    return { rows: [], failed: true };
-  }
+        const rows: ExecutiveOrderArchiveRow[] = rawRows
+          .map((r) => {
+            const eoNumber = str(r.executive_order_number);
+            const documentNumber = str(r.document_number);
+            const links = parseExecutiveOrderRenditions(
+              r.offered_renditions_json,
+              documentNumber,
+              eoNumber
+            );
+            return {
+              eoNumber,
+              documentNumber,
+              signingDate: formatIsoDate(r.signing_date),
+              publicationDate: formatIsoDate(r.publication_date),
+              title: str(r.title),
+              president: str(r.president_name) || 'White House',
+              bodyText: str(r.body_text),
+              rawMetadataJson: str(r.raw_metadata_json),
+              htmlUrl: links.htmlUrl,
+              pdfUrl: links.pdfUrl,
+            };
+          })
+          .filter((r) => Boolean(r.title || r.eoNumber))
+          .sort((a, b) =>
+            (b.signingDate || b.publicationDate).localeCompare(
+              a.signingDate || a.publicationDate
+            )
+          );
+
+        if (rows.length === 0) {
+          throw new Error('Empty executive_order_observations result');
+        }
+        return {
+          rows,
+          failed: false,
+          stale: false,
+          asOf: new Date().toISOString(),
+        };
+      });
+      return cached.rows;
+    },
+    getLastGood: () => lastGoodEoArchive,
+    setLastGood: (slot) => {
+      lastGoodEoArchive = slot;
+    },
+    emptyValue: [],
+    onError: (err) => logDegradedRead('multiCatalog', 'executive_order_observations', err),
+  });
+
+  return {
+    rows: outcome.data,
+    failed: outcome.failed,
+    stale: outcome.stale,
+    asOf: outcome.asOf,
+  };
 }
 
 async function getAgencyActivitySlices(): Promise<AgencyActivitySlices> {
-  try {
-    return await AGENCY_ACTIVITY_STORE.getOrLoad('agency-activity', async () => {
-      const spicygovMan = await fetchCatalogManifest(SPICYGOV_POINTER_URL);
-      const manifestView: ExtendedManifestView = {
-        releaseId: spicygovMan.releaseId,
-        releaseShortId: spicygovMan.releaseShortId,
-        updatedDate: new Date().toISOString().slice(0, 10),
-        byTableName: spicygovMan.byTable,
-        tableRowCounts: Object.fromEntries(
-          Object.entries(spicygovMan.byTable).map(([k, v]) => [k, v.rowCount])
-        ),
-      };
+  const cachedFresh = AGENCY_ACTIVITY_STORE.get('agency-activity');
+  if (cachedFresh) return cachedFresh;
 
-      const oiraEntry = spicygovMan.byTable['oira_reviews'];
-      const gaoEntry = spicygovMan.byTable['gao_recommendations'];
-      const gaoReportsEntry = spicygovMan.byTable['gao_reports'];
-      const fccEntry = spicygovMan.byTable['fcc_filings'];
+  const emptySlices: AgencyActivitySlices = {
+    oiraRules: [],
+    oiraAgencyPairs: null,
+    oiraSampleSize: 0,
+    oiraTableTotalRows: 0,
+    oiraFailed: true,
+    gaoRecs: [],
+    gaoReportsByNumber: new Map(),
+    gaoSampleSize: 0,
+    gaoTableTotalRows: 0,
+    gaoIsExact: false,
+    gaoFailed: true,
+    fccFilings: [],
+    fccProceedingCounts: new Map(),
+    fccReleaseTotalRows: 0,
+    fccSampleSize: 0,
+    fccFailed: true,
+    stale: false,
+    staleAsOf: null,
+  };
 
-      const oiraTableTotalRows = oiraEntry?.rowCount ?? 0;
-      const gaoTableTotalRows = gaoEntry?.rowCount ?? 0;
-      const fccReleaseTotalRows = fccEntry?.rowCount ?? 0;
+  const outcome = await loadWithStaleFallback<AgencyActivitySlices>({
+    load: async () =>
+      AGENCY_ACTIVITY_STORE.getOrLoad('agency-activity', async () => {
+        const spicygovMan = await getCatalogManifest(SPICYGOV_POINTER_URL);
+        const manifestView: ExtendedManifestView = {
+          releaseId: spicygovMan.releaseId,
+          releaseShortId: spicygovMan.releaseShortId,
+          updatedDate: new Date().toISOString().slice(0, 10),
+          byTableName: spicygovMan.byTableName,
+          tableRowCounts: spicygovMan.tableRowCounts,
+        };
+
+        const oiraEntry = spicygovMan.byTableName['oira_reviews'];
+        const gaoEntry = spicygovMan.byTableName['gao_recommendations'];
+        const gaoReportsEntry = spicygovMan.byTableName['gao_reports'];
+        const fccEntry = spicygovMan.byTableName['fcc_filings'];
+
+        const oiraTableTotalRows = oiraEntry?.rowCount ?? 0;
+        const gaoTableTotalRows = gaoEntry?.rowCount ?? 0;
+        const fccReleaseTotalRows = fccEntry?.rowCount ?? 0;
 
       // Bounded columnar reads:
       // - gao_recommendations (~1.8 MB, 5.7K rows) + gao_reports (53.7K rows, 5 light columns) -> exact agency counts + authoritative GAO.gov URLs & report numbers.
@@ -784,7 +815,7 @@ async function getAgencyActivitySlices(): Promise<AgencyActivitySlices> {
             title: str(r.title),
             stage: str(r.stage) || 'Rulemaking',
             status: str(r.review_status) || 'Active',
-            receivedDate: fmtIsoDate(r.received_date),
+            receivedDate: formatIsoDate(r.received_date),
             econSignificant: bool(r.economically_significant),
           }))
           .filter((r) => Boolean(r.title))
@@ -811,7 +842,7 @@ async function getAgencyActivitySlices(): Promise<AgencyActivitySlices> {
         const reportId = str(rep.report_id).trim().toLowerCase();
         const reportNumber = str(rep.report_number).trim().toUpperCase();
         const title = str(rep.title).trim();
-        const publishedDate = fmtIsoDate(rep.published_date);
+        const publishedDate = formatIsoDate(rep.published_date);
         const rawUrl = str(rep.url).trim();
         const url = /^https?:\/\//i.test(rawUrl)
           ? rawUrl
@@ -865,11 +896,11 @@ async function getAgencyActivitySlices(): Promise<AgencyActivitySlices> {
             pubNum,
             title,
             recommendation: str(r.recommendation).trim(),
-            date: fmtIsoDate(r.publication_date) || joinedReport?.publishedDate || '',
+            date: formatIsoDate(r.publication_date) || joinedReport?.publishedDate || '',
             agency: str(r.agency).trim(),
             status,
             listedOpen,
-            statusAsOf: fmtIsoDate(r.status_as_of),
+            statusAsOf: formatIsoDate(r.status_as_of),
             priority: str(r.priority).trim(),
             url: joinedReport?.url || fallbackLink,
           };
@@ -910,7 +941,7 @@ async function getAgencyActivitySlices(): Promise<AgencyActivitySlices> {
           docket: str(p0.name || p0.id_proceeding).trim(),
           filer: str(f0.name || p0.description_display || p0.description).trim(),
           bureau: str(b0.name || p0.bureau_name).trim() || 'FCC',
-          date: fmtIsoDate(r.date_received || p0.created_date),
+          date: formatIsoDate(r.date_received || p0.created_date),
           submissionType: str(r.submission_type).trim() || 'Filing',
         };
         if (row.filer || row.docket || row.submissionId) {
@@ -954,33 +985,27 @@ async function getAgencyActivitySlices(): Promise<AgencyActivitySlices> {
         fccReleaseTotalRows,
         fccSampleSize,
         fccFailed,
+        stale: false,
+        staleAsOf: new Date().toISOString(),
       };
-      lastGoodAgencyActivity = slices;
       return slices;
-    });
-  } catch (err) {
-    logDegradedRead('multiCatalog', 'agencyActivitySlices', err);
-    return (
-      lastGoodAgencyActivity ?? {
-        oiraRules: [],
-        oiraAgencyPairs: null,
-        oiraSampleSize: 0,
-        oiraTableTotalRows: 0,
-        oiraFailed: true,
-        gaoRecs: [],
-        gaoReportsByNumber: new Map(),
-        gaoSampleSize: 0,
-        gaoTableTotalRows: 0,
-        gaoIsExact: false,
-        gaoFailed: true,
-        fccFilings: [],
-        fccProceedingCounts: new Map(),
-        fccReleaseTotalRows: 0,
-        fccSampleSize: 0,
-        fccFailed: true,
-      }
-    );
+    }),
+    getLastGood: () => lastGoodAgencyActivity,
+    setLastGood: (slot) => {
+      lastGoodAgencyActivity = slot;
+    },
+    emptyValue: emptySlices,
+    onError: (err) => logDegradedRead('multiCatalog', 'agencyActivitySlices', err),
+  });
+
+  if (outcome.stale) {
+    return {
+      ...outcome.data,
+      stale: true,
+      staleAsOf: outcome.asOf,
+    };
   }
+  return outcome.data;
 }
 
 async function fetchLiveFederationGraph(): Promise<FederationGraphPayload | null> {
@@ -1075,7 +1100,7 @@ function formatPopularActSubtitle(act: RefspecPopularActRow): string {
 // row objects for the entire label and identifier tables alongside the index.
 async function scanTable(manifest: CatalogManifest, table: string, columns: string[],
   visit: (rows: Record<string, unknown>[]) => void) {
-  const entry = manifest.byTable[table];
+  const entry = manifest.byTableName[table];
   if (!entry?.url) throw new Error('Missing identity table ' + table);
   await withParquetSlot(async () => {
     const file = await ddkFetchArrayBuffer(entry.url, { timeoutMs: PARQUET_FETCH_TIMEOUT_MS, retries: 2 });
@@ -1098,9 +1123,9 @@ export async function getMultiCatalogData(
     async () => {
       try {
       const [refspecMan, entitiesMan, spicygovMan, ctCatalogRaw, federationGraph] = await Promise.all([
-        fetchCatalogManifest(REFSPEC_POINTER_URL),
-        fetchCatalogManifest(SPICYENTITIES_POINTER_URL),
-        fetchCatalogManifest(SPICYGOV_POINTER_URL).catch(warnNull('multiCatalogGraphService', 'spicygovManifest')),
+        getCatalogManifest(REFSPEC_POINTER_URL, forceRefresh),
+        getCatalogManifest(SPICYENTITIES_POINTER_URL, forceRefresh),
+        getCatalogManifest(SPICYGOV_POINTER_URL, forceRefresh).catch(warnNull('multiCatalogGraphService', 'spicygovManifest')),
         safeFetchJson(CONGRESSIONAL_TECH_URL).catch(warnNull('multiCatalogGraphService', 'congressionalTechCatalog')),
         fetchLiveFederationGraph(),
       ]);
@@ -1426,7 +1451,7 @@ export async function getMultiCatalogData(
         relationshipCounts[relType] = (relationshipCounts[relType] ?? 0) + 1;
         const isConflict = bool(r.conflict);
         if (isConflict) conflictEdgeCount += 1;
-        const rowAsOf = fmtIsoDate(r.as_of);
+        const rowAsOf = formatIsoDate(r.as_of);
         if (rowAsOf && rowAsOf > maxProjectedAsOfIso) maxProjectedAsOfIso = rowAsOf;
 
         const subjectId = str(r.subject_entity_id).trim() || str(r.subject_identifier).trim();
@@ -1502,8 +1527,8 @@ export async function getMultiCatalogData(
           objectLabel,
           objectKind,
           roleDetail,
-          validFrom: fmtIsoDate(r.valid_from) || undefined,
-          validThrough: fmtIsoDate(r.valid_through) || undefined,
+          validFrom: formatIsoDate(r.valid_from) || undefined,
+          validThrough: formatIsoDate(r.valid_through) || undefined,
           isCurrent: bool(r.is_current),
           conflict: isConflict,
           sourceCatalog: 'spicyentities',
@@ -1658,7 +1683,7 @@ export async function getMultiCatalogData(
         entitiesUpdatedDate: entitiesMan.updatedDate || projectedAsOfDate || witnessAsOfDate,
         projectedAsOfDate,
         witnessAsOfDate,
-        identifierDefinitionsUrl: refspecMan.byTable['identifier-definitions'].url,
+        identifierDefinitionsUrl: refspecMan.byTableName['identifier-definitions'].url,
         identifierDefinitions: idDefRows.map((r) => ({
           name: str(r.name),
           concept: str(r.concept),
@@ -1757,7 +1782,7 @@ export async function getMultiCatalogData(
         congressionalChannels,
         congressionalRecordingCount: ctRecordingRows.length,
         people, names, agencyOrg, agencyByOrg, inactiveNames,
-        billSubjects: spicygovMan?.byTable.bill_subjects,
+        billSubjects: spicygovMan?.byTableName.bill_subjects,
         orgMetaById,
 
         orgIdByExternalId,
@@ -1892,15 +1917,6 @@ function buildOrgSubtitle(org: OrgEntityMeta): string {
     parts.push('No linked records in entity graph');
   }
   return parts.join(' · ');
-}
-
-function clipOnWordBoundary(text: string, maxLen: number): string {
-  const clean = text.replace(/\s+/g, ' ').trim();
-  if (clean.length <= maxLen) return clean;
-  const slice = clean.slice(0, maxLen);
-  const lastSpace = slice.lastIndexOf(' ');
-  const cut = lastSpace >= Math.floor(maxLen * 0.6) ? slice.slice(0, lastSpace) : slice;
-  return `${cut.replace(/[,;:\-–]+$/, '').trimEnd()}...`;
 }
 
 export async function searchMultiCatalog(rawQuery: string): Promise<{
@@ -2748,7 +2764,7 @@ export async function getArchetypeDossier(
           const recPrefix = r.recNumber ? `Rec. ${r.recNumber}: ` : '';
           const recText =
             r.recommendation && r.recommendation.toLowerCase() !== r.title.toLowerCase()
-              ? `${recPrefix}${clipOnWordBoundary(r.recommendation, 180)}`
+              ? `${recPrefix}${truncateText(r.recommendation, 180, '...')}`
               : recPrefix
                 ? `Recommendation ${r.recNumber}`
                 : '';
@@ -3086,6 +3102,19 @@ export async function getArchetypeDossier(
       parentAgency ? `Component of ${parentAgency.name}` : 'Federal Agency Profile',
     ].filter(Boolean);
 
+    const agencyStaleData = buildStaleDataNotice([
+      {
+        label: 'agency regulatory, audit, and filing tables',
+        stale: activitySlices.stale,
+        asOf: activitySlices.staleAsOf,
+      },
+      {
+        label: 'Executive Orders archive',
+        stale: eoArchive.stale,
+        asOf: eoArchive.asOf,
+      },
+    ]);
+
     return {
       key: agency.resource_iri,
       archetype: 'federal-agency',
@@ -3123,6 +3152,7 @@ export async function getArchetypeDossier(
       destinations: profileDestinations(data, relatedEdges, agencyNotablePaths),
       tables,
       ddkTables,
+      ...(agencyStaleData ? { staleData: agencyStaleData } : {}),
     };
   }
 
@@ -3520,7 +3550,8 @@ export async function getArchetypeDossier(
 
   // Specialized Executive Order dossier backed by executive_order_observations
   if (archetype === 'executive-order') {
-    const { rows: orders } = await getExecutiveOrderArchive();
+    const eoArchive = await getExecutiveOrderArchive();
+    const orders = eoArchive.rows;
     const cleanedNum = key
       .replace(/^(?:Executive\s+Order|E\.?O\.?)[\s-]*(?:No\.?\s*)?/i, '')
       .trim();
@@ -3645,6 +3676,14 @@ export async function getArchetypeDossier(
       pubDate ? `Published ${pubDate}` : '',
     ].filter(Boolean);
 
+    const eoStaleData = buildStaleDataNotice([
+      {
+        label: 'Executive Orders archive',
+        stale: eoArchive.stale,
+        asOf: eoArchive.asOf,
+      },
+    ]);
+
     return {
       key: eoNum || docNum || key,
       archetype,
@@ -3660,6 +3699,7 @@ export async function getArchetypeDossier(
       notableTwoHopPaths: [],
       precomputedTrails: [],
       conflictCount: 0,
+      ...(eoStaleData ? { staleData: eoStaleData } : {}),
       plainSummary:
         parsedSections.leadSummary ||
         `President ${president} signed ${eoNum ? `Executive Order ${eoNum}` : 'this executive order'}${signingDate ? ` on ${signingDate}` : ''}${pubDate ? ` (published in the Federal Register on ${pubDate})` : ''}.`,
@@ -4168,7 +4208,7 @@ export async function getArchetypeDossier(
                   relation: relLabel,
                   object: e.objectLabel,
                   dates: formatEdgeDates(e),
-                  detail: e.roleDetail ? clipOnWordBoundary(e.roleDetail, 140) : '-',
+                  detail: e.roleDetail ? truncateText(e.roleDetail, 140, '...') : '-',
                   ...(conflictCount > 0
                     ? { flag: e.conflict ? 'Data conflict flag' : '-' }
                     : {}),

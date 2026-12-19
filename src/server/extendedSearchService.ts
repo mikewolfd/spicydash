@@ -8,7 +8,7 @@ import {
   formatBillCode as fmtBill,
 } from '../utils/civicPrimitives.ts';
 import { warnEmpty } from './logger.ts';
-import { TtlCache } from './ttlCache.ts';
+import { TtlCache } from '../utils/ttlCache.ts';
 
 interface ExtendedSearchIndex {
   fetchedAt: number;

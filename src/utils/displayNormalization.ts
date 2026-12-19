@@ -3,7 +3,7 @@
  * Keeps ALL-CAPS registry strings readable, adds explicit date context,
  * removes noisy partial role strings, and escapes CSV safely.
  */
-import { formatOrdinal } from './civicPrimitives.ts';
+import { escapeCsvCell, formatOrdinal } from './civicPrimitives.ts';
 
 const PRESERVED_ACRONYMS = new Set([
   'FCC',
@@ -333,11 +333,13 @@ export function normalizeCaseName(raw: string | null | undefined): string {
 
 export function formatAdministrationTag(raw: string | null | undefined): string {
   const cleaned = String(raw ?? '').replace(/\s+/g, ' ').trim();
-  if (!cleaned) return 'Administration';
+  if (!cleaned) return 'White House';
   const numFirst = cleaned.match(/^(\d+)[_\-\s]+(.+)$/);
   if (numFirst) {
     const num = Number(numFirst[1]);
-    const name = normalizeDisplayName(numFirst[2].replace(/_/g, ' '));
+    const name = normalizeDisplayName(
+      numFirst[2].replace(/_/g, ' ').replace(/\s+administration$/i, '').trim()
+    );
     return `${name} Administration (${formatOrdinal(num)})`;
   }
   const nameFirst = cleaned.match(/^([a-zA-Z]+)[_\-\s]+(\d+)$/);
@@ -346,7 +348,10 @@ export function formatAdministrationTag(raw: string | null | undefined): string 
     const num = Number(nameFirst[2]);
     return `${name} Administration (${formatOrdinal(num)})`;
   }
-  return normalizeDisplayName(cleaned.replace(/_/g, ' '));
+  const stripped = normalizeDisplayName(
+    cleaned.replace(/_/g, ' ').replace(/\s+administration$/i, '').trim()
+  );
+  return stripped ? `${stripped} Administration` : 'White House';
 }
 
 const BILL_VERSION_LABELS: Record<string, string> = {
@@ -831,20 +836,6 @@ export function cleanRoleDetail(raw: string | null | undefined, personName?: str
     }
   }
   return isMostlyUppercase(s) ? normalizeDisplayName(s) : s;
-}
-
-/**
- * Escapes a single CSV field per RFC 4180 and neutralizes leading spreadsheet formula characters.
- */
-export function escapeCsvCell(value: unknown): string {
-  let str = String(value ?? '').replace(/\r?\n/g, ' ');
-  if (/^[=+\-@\t\r]/.test(str)) {
-    str = `'${str}`;
-  }
-  if (/[",]/.test(str)) {
-    return `"${str.replace(/"/g, '""')}"`;
-  }
-  return str;
 }
 
 export function buildCsvDocument(

@@ -123,3 +123,69 @@ export function formatBillIdLabel(billId: string): string {
   if (!match) return billId;
   return formatBillCode(match[2], match[3]);
 }
+
+const GENUINE_NEGATIVE_NUMBER_RE = /^-(?:\d+(?:\.\d+)?|\.\d+)$/;
+
+/**
+ * Escapes a single CSV field per RFC 4180 and neutralizes leading spreadsheet
+ * formula-injection characters (=, +, -, @, tab, CR) while preserving genuine
+ * negative numbers (e.g. -42, -12.5) as numeric values.
+ */
+export function escapeCsvCell(value: unknown): string {
+  if (value === null || value === undefined) return '';
+  if (typeof value === 'number') {
+    return Number.isFinite(value) ? String(value) : '';
+  }
+  let str = String(value);
+  if (/^[=+\-@\t\r]/.test(str) && !GENUINE_NEGATIVE_NUMBER_RE.test(str)) {
+    str = `'${str}`;
+  }
+  if (/[",\r\n]/.test(str)) {
+    return `"${str.replace(/"/g, '""')}"`;
+  }
+  return str;
+}
+
+/**
+ * Escapes all RegExp metacharacters in a literal string.
+ */
+export function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/**
+ * Coerces a Date or date-like string into a YYYY-MM-DD ISO calendar date.
+ * Returns `fallback` (default empty string) when the input cannot be parsed.
+ */
+export function formatIsoDate(value: unknown, fallback = ''): string {
+  if (value === null || value === undefined || value === '') return fallback;
+  if (value instanceof Date && !Number.isNaN(value.getTime())) {
+    return value.toISOString().slice(0, 10);
+  }
+  const s = String(value).trim();
+  if (!s) return fallback;
+  if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
+  const parsed = Date.parse(s);
+  if (!Number.isNaN(parsed)) return new Date(parsed).toISOString().slice(0, 10);
+  return fallback;
+}
+
+/**
+ * Formats a Date, timestamp, or date string into a short UTC display date
+ * (e.g. "Dec 16, 2026"). Returns `fallback` (default empty string) if invalid.
+ */
+export function formatUtcShortDate(
+  value: string | number | Date | null | undefined,
+  fallback = ''
+): string {
+  if (value === null || value === undefined || value === '') return fallback;
+  const d = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(d.getTime())) return fallback;
+  return d.toLocaleDateString('en-US', {
+    month: 'short',
+    day: '2-digit',
+    year: 'numeric',
+    timeZone: 'UTC',
+  });
+}
+

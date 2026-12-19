@@ -28,6 +28,7 @@ import {
   isPlainLeftClick,
   jumpToSectionById,
 } from '../utils/destinationModel';
+import { formatUtcShortDate } from '../utils/civicPrimitives';
 import {
   formatRelationshipDateContext,
   normalizeDisplayName,
@@ -394,8 +395,8 @@ export function LiveArchetypeView({
           setExpandedRelGroups({});
         }
       })
-      .catch(() => {
-        // Fallback smoothly to initial dossier.relationships slice if request fails
+      .catch((err) => {
+        console.warn('[LiveArchetypeView] relationship page load failed:', err);
       })
       .finally(() => {
         if (active) setRelLoading(false);
@@ -648,6 +649,30 @@ export function LiveArchetypeView({
                 )}
               </div>
             </div>
+
+            {/* Stale Cache Disclosure Notice (Axiom I) */}
+            {dossier.staleData?.stale && (
+              <div
+                role="status"
+                className="mt-4 flex flex-wrap items-center gap-3 rounded-lg border border-[#c9b484]/60 bg-[#fbf8ee] px-4 py-3 text-xs text-[#5d4a1f]"
+              >
+                <AlertTriangle
+                  className="h-4 w-4 shrink-0 text-[#8a6a1f]"
+                  aria-hidden="true"
+                />
+                <span className="font-semibold">
+                  Showing cached catalog data as of{' '}
+                  {formatUtcShortDate(dossier.staleData.asOf) || dossier.staleData.asOf}
+                  {dossier.staleData.asOf.includes('T')
+                    ? ` (${dossier.staleData.asOf.slice(11, 16)} UTC)`
+                    : ''}
+                  .
+                </span>
+                <span className="text-[#5d4a1f]/90">
+                  Live refresh failed for {dossier.staleData.sources.join(' and ')}; displayed records reflect the last successful load.
+                </span>
+              </div>
+            )}
 
             {/* Neutral Source Data Conflict Flag Notice */}
             {dossier.conflictCount > 0 && (

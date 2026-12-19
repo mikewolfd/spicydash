@@ -3,6 +3,8 @@ import test from 'node:test';
 import { exportKeyFigures, exportVisibleRows } from './ddkBridge.ts';
 import { groupDirectoryMatches } from './searchMatching.ts';
 import { formatDashboardCard } from './homepageFormatting.ts';
+import { DASHBOARD_DIRECTORY_30 } from '../data/dashboardDirectory.ts';
+import { TOPIC_LENSES } from '../data/insightsAndTopics.ts';
 import type { LiveSearchMatch } from '../types/civic.ts';
 
 test('A directory filter contains precisely the entries counted, including explicit identifiers', () => {
@@ -35,4 +37,13 @@ test('Key figures carry the release and scope. Table exports follow visible colu
   assert.equal(exportVisibleRows({
     id: 'records', title: 'Records', subtitle: '', columns: [{ key: 'id', label: 'ID' }], rows,
   }, [rows[2], rows[0]]), 'dataset,ID\nrecords,c\nrecords,a');
+});
+
+test('Every TOPIC_LENSES insightId resolves to a live dashboard in DASHBOARD_DIRECTORY_30', () => {
+  const liveIds = new Set(DASHBOARD_DIRECTORY_30.map((d) => d.id));
+  for (const topic of TOPIC_LENSES) {
+    for (const id of topic.insightIds) {
+      assert.ok(liveIds.has(id), `Unknown dashboard "${id}" in ${topic.id}`);
+    }
+  }
 });

@@ -71,101 +71,6 @@ export function detectRefspecIdentifier(
 }
 
 /**
- * Bidirectional / bounded BFS shortest-path finder over standing graph edges.
- * Enforces hard maxHops (<= 4) and maxVisitedNodes bounds for fast, safe traversal.
- */
-export function findShortestGraphPath(
-  edges: GraphEdgeRecord[],
-  startId: string,
-  targetId: string,
-  maxHops = 4,
-  maxVisitedNodes = 8000
-): GraphPathResult {
-  const safeMaxHops = Math.max(1, Math.min(4, maxHops));
-  const adjacency = new Map<string, { neighbor: string; edge: GraphEdgeRecord }[]>();
-  const labels = new Map<string, string>();
-
-  for (const e of edges) {
-    if (!e.subjectId || !e.objectId) continue;
-    labels.set(e.subjectId, e.subjectLabel || e.subjectId);
-    labels.set(e.objectId, e.objectLabel || e.objectId);
-    if (!adjacency.has(e.subjectId)) adjacency.set(e.subjectId, []);
-    if (!adjacency.has(e.objectId)) adjacency.set(e.objectId, []);
-    adjacency.get(e.subjectId)!.push({ neighbor: e.objectId, edge: e });
-    adjacency.get(e.objectId)!.push({ neighbor: e.subjectId, edge: e });
-  }
-
-  const fromLabel = labels.get(startId) ?? startId;
-  const toLabel = labels.get(targetId) ?? targetId;
-
-  if (startId === targetId) {
-    return {
-      fromId: startId,
-      fromLabel,
-      toId: targetId,
-      toLabel,
-      found: true,
-      hopCount: 0,
-      edges: [],
-      note: 'Both names point to the same public record.',
-    };
-  }
-
-  const visited = new Set<string>([startId]);
-  const parentEdge = new Map<string, { prev: string; edge: GraphEdgeRecord }>();
-  let frontier: string[] = [startId];
-
-  for (let depth = 1; depth <= safeMaxHops && frontier.length > 0; depth++) {
-    const nextFrontier: string[] = [];
-    for (const node of frontier) {
-      const neighbors = adjacency.get(node) ?? [];
-      for (const { neighbor, edge } of neighbors) {
-        if (visited.has(neighbor)) continue;
-        visited.add(neighbor);
-        parentEdge.set(neighbor, { prev: node, edge });
-
-        if (neighbor === targetId) {
-          const pathEdges: GraphEdgeRecord[] = [];
-          let curr = targetId;
-          while (curr !== startId) {
-            const step = parentEdge.get(curr);
-            if (!step) break;
-            pathEdges.unshift(step.edge);
-            curr = step.prev;
-          }
-          return {
-            fromId: startId,
-            fromLabel,
-            toId: targetId,
-            toLabel,
-            found: true,
-            hopCount: pathEdges.length,
-            edges: pathEdges,
-            note: `Found a verified ${pathEdges.length}-step connection across ${visited.size.toLocaleString('en-US')} public records.`,
-          };
-        }
-
-        if (visited.size < maxVisitedNodes) {
-          nextFrontier.push(neighbor);
-        }
-      }
-    }
-    frontier = nextFrontier;
-  }
-
-  return {
-    fromId: startId,
-    fromLabel,
-    toId: targetId,
-    toLabel,
-    found: false,
-    hopCount: 0,
-    edges: [],
-    note: `No connection found within ${safeMaxHops} steps across ${visited.size.toLocaleString('en-US')} public records.`,
-  };
-}
-
-/**
  * Resolves any organization entity up to its canonical Ultimate Parent using
  * spicyentities.projected_relationships (`ultimate_parent` / `connected_organization`).
  */
@@ -379,12 +284,6 @@ export function createAtlas(concepts: AtlasConcept[], relations: Relation[], nam
     return results;
   }
   return { exact, search };
-}
-
-export function queryAtlasVocabularyBridge(
-  query: string, schemeFilter: string, concepts: AtlasConcept[], relations: Relation[], limit = 24,
-) {
-  return createAtlas(concepts, relations).search(query, schemeFilter, limit);
 }
 
 export interface OrderedPathNode {

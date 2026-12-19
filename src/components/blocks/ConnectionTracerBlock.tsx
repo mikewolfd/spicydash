@@ -99,7 +99,8 @@ function NodeAutocompleteInput({
         .then((res) => {
           if (active) setNodes(res);
         })
-        .catch(() => {
+        .catch((err) => {
+          console.warn('[ConnectionTracerBlock] node lookup failed:', err);
           if (active) setNodes([]);
         })
         .finally(() => {
@@ -300,7 +301,8 @@ export function ConnectionTracerBlock({
           setActiveTab('trace');
         }
       })
-      .catch(() => {
+      .catch((err) => {
+        console.warn('[ConnectionTracerBlock] neighborhood analysis failed:', err);
         if (active) setAnalysis(null);
       })
       .finally(() => {

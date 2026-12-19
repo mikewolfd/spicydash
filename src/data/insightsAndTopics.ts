@@ -1,7 +1,4 @@
 import type { TopicLens } from '../types/civic.ts';
-import { DASHBOARD_DIRECTORY_30, CORE_INSIGHT_IDS } from './dashboardDirectory.ts';
-
-export const INSIGHT_DASHBOARDS = DASHBOARD_DIRECTORY_30.filter(d => CORE_INSIGHT_IDS.has(d.id));
 
 // Curated collections open unfiltered dashboards. Indexed policy concepts
 // resolve separately through the published topic directory.

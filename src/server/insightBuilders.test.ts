@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { INSIGHT_DASHBOARDS } from '../data/insightsAndTopics';
+import { DASHBOARD_DIRECTORY_30 } from '../data/dashboardDirectory.ts';
 import {
   buildBudgetInsight,
   buildHealthcareInsight,
@@ -24,7 +24,7 @@ const ctx: LiveBuildContext = {
 };
 
 function baseOf(id: string) {
-  const found = INSIGHT_DASHBOARDS.find((i) => i.id === id);
+  const found = DASHBOARD_DIRECTORY_30.find((i) => i.id === id);
   assert.ok(found, `Missing base insight ${id}`);
   return found;
 }

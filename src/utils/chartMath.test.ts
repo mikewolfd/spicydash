@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   computeBubbleRadius,
-  computeDaysSince,
   computeDivergingBarMetrics,
   computeDumbbellSpan,
   computeLogDomain,
@@ -42,12 +41,6 @@ test('computeLogDomain produces well-spaced ticks and compact formatting', () =>
   assert.ok(domain.ticks.length >= 3 && domain.ticks.length <= 5);
   assert.equal(formatCompactAxisNumber(50_000, 'usd'), '$50K');
   assert.equal(formatCompactAxisNumber(2_500_000, 'count'), '2.5M');
-});
-
-test('computeDaysSince calculates calendar holds and guards invalid dates', () => {
-  assert.equal(computeDaysSince('2026-07-10', '2026-12-15'), 158);
-  assert.equal(computeDaysSince('2026-12-15', '2026-12-15'), 0);
-  assert.equal(computeDaysSince('invalid', '2026-12-15'), null);
 });
 
 test('computeDumbbellSpan returns exact min, max, and spread', () => {

@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   buildDestinationHref,
-  isFederalBillString,
   isIdentifierLikeQuery,
   isNonLinkableValue,
   resolveVerifiedDestination,
@@ -194,10 +193,6 @@ test('classifies identifiers and federal bills accurately and builds canonical h
   assert.equal(isIdentifierLikeQuery('111-pn-220'), true);
   assert.equal(isIdentifierLikeQuery('CHRG-119hhrg58123'), true);
   assert.equal(isIdentifierLikeQuery('Clean Water Act'), false);
-
-  assert.equal(isFederalBillString('H.R. 8883, Test Act'), true);
-  assert.equal(isFederalBillString('S. 1042, Clean Air Modernization Act'), true);
-  assert.equal(isFederalBillString('Clean Water Act'), false);
 
   assert.equal(
     buildDestinationHref({

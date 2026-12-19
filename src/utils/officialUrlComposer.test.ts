@@ -1,80 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  composeExistingCommentsUrl,
   composeOfficialSourceLink,
-  composeOpenCommentUrl,
-  composeRegulationsDocketUrl,
-  composeSubmitCommentUrl,
   parseExecutiveOrderRenditions,
 } from './officialUrlComposer';
-
-test('composeSubmitCommentUrl vs composeExistingCommentsUrl cleanly separate leaving a comment from reading existing comments', () => {
-  assert.equal(
-    composeRegulationsDocketUrl('EPA-HQ-OW-2022-0128', '2040-AG12'),
-    'https://www.regulations.gov/docket/EPA-HQ-OW-2022-0128'
-  );
-  assert.equal(
-    composeRegulationsDocketUrl('RM22-7-000'),
-    'https://elibrary.ferc.gov/eLibrary/docketsheet?docket_number=RM22-7-000'
-  );
-  assert.equal(
-    composeRegulationsDocketUrl(undefined, '2040-AG12'),
-    'https://www.regulations.gov/search?filter=2040-AG12'
-  );
-
-  // Regulations.gov with documentId: submit -> /commenton/{docId}, existing -> /docket/{docketId}/comments
-  const regOpen = {
-    docketId: 'EPA-R06-OAR-2026-3301',
-    documentId: 'EPA-R06-OAR-2026-3301-0001',
-    closesDate: 'Jan 14, 2027',
-    commentCount: 412,
-    regulationsUrl: 'https://www.regulations.gov/',
-  };
-  assert.equal(
-    composeSubmitCommentUrl(regOpen),
-    'https://www.regulations.gov/commenton/EPA-R06-OAR-2026-3301-0001'
-  );
-  assert.equal(
-    composeExistingCommentsUrl(regOpen),
-    'https://www.regulations.gov/docket/EPA-R06-OAR-2026-3301/comments'
-  );
-
-  // Regulations.gov without documentId: submit -> /docket/{docketId}/document (where Comment button lives), existing -> /comments
-  const regDocketOnly = {
-    docketId: 'EPA-HQ-OW-2022-0128',
-    rin: '2040-AG12',
-    closesDate: 'Dec 27, 2026',
-    commentCount: 6420,
-    regulationsUrl: 'https://www.regulations.gov/',
-  };
-  assert.equal(
-    composeOpenCommentUrl(regDocketOnly),
-    'https://www.regulations.gov/docket/EPA-HQ-OW-2022-0128/document'
-  );
-  assert.equal(
-    composeExistingCommentsUrl(regDocketOnly),
-    'https://www.regulations.gov/docket/EPA-HQ-OW-2022-0128/comments'
-  );
-
-  // FERC docket: submit -> FERC eComment form (QuickComment.aspx) even if regulationsUrl mistakenly stored eLibrary;
-  // existing -> FERC eLibrary docket sheet
-  const fercOpen = {
-    docketId: 'RM22-7-000',
-    closesDate: 'Dec 27, 2026',
-    commentCount: 6420,
-    regulationsUrl:
-      'https://elibrary.ferc.gov/eLibrary/docketsheet?docket_number=RM22-7-000',
-  };
-  assert.equal(
-    composeSubmitCommentUrl(fercOpen),
-    'https://ferconline.ferc.gov/QuickComment.aspx'
-  );
-  assert.equal(
-    composeExistingCommentsUrl(fercOpen),
-    'https://elibrary.ferc.gov/eLibrary/docketsheet?docket_number=RM22-7-000'
-  );
-});
 
 test('composeOfficialSourceLink resolves verified working official URLs for federal identifiers', () => {
   assert.equal(

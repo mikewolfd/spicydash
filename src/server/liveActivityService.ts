@@ -4,11 +4,8 @@ import type {
   LiveActivityFeedPayload,
   LiveActivityItem,
 } from '../types/civic.ts';
+import { formatAdministrationTag } from '../utils/displayNormalization.ts';
 import { formatUsdCompact } from '../utils/formatters.ts';
-import {
-  formatAdministrationTag,
-  formatOrdinal,
-} from '../utils/homepageFormatting.ts';
 import {
   composeFccFilingUrl,
   composeFccProceedingUrl,
@@ -18,19 +15,20 @@ import {
 import {
   asNumber as num,
   asString as str,
+  formatOrdinal,
   truncateText,
 } from '../utils/civicPrimitives.ts';
+import { TtlCache } from '../utils/ttlCache.ts';
 import { readBoundedParquetSlice } from './extendedLiveInsights.ts';
 import { getLiveManifest } from './manifestService.ts';
 import { logDegradedRead } from './logger.ts';
-import { TtlCache } from './ttlCache.ts';
 
 const ACTIVITY_CACHE = new TtlCache<LiveActivityFeedPayload>({
   ttlMs: 15 * 60 * 1000,
   maxEntries: 1,
 });
 
-export const RECENT_ACTIVITY_WINDOW_DAYS = 365;
+const RECENT_ACTIVITY_WINDOW_DAYS = 365;
 
 /**
  * Parses a strict full ISO calendar date (YYYY-MM-DD) and caps it at maxIsoDate
@@ -151,10 +149,6 @@ export function buildHouseActivityReportTitle(
     return clip(cleanRaw, maxLen);
   }
   return citation ? `Congressional Committee Report (${citation})` : 'Congressional Committee Report';
-}
-
-function fmtDate(v: unknown): string {
-  return parseStrictIsoDate(v);
 }
 
 const clip = (text: string, maxLen = 112): string => truncateText(text, maxLen, '...');
@@ -355,7 +349,7 @@ async function computeLiveActivityFeed(
         title: str(r.title),
         stage: str(r.stage, 'Rulemaking review'),
         status: str(r.review_status),
-        date: fmtDate(r.received_date),
+        date: parseStrictIsoDate(r.received_date),
         econ: Boolean(r.economically_significant),
       }))
       .filter((r) => r.title && r.agency && r.date)
@@ -434,7 +428,7 @@ async function computeLiveActivityFeed(
           name: headline,
           proc: str(firstProc.name || firstProc.id_proceeding),
           bureau: bureauName,
-          date: fmtDate(r.date_received || firstProc.created_date),
+          date: parseStrictIsoDate(r.date_received || firstProc.created_date),
           subType: str(r.submission_type, 'Filing'),
         };
       })
@@ -489,7 +483,7 @@ async function computeLiveActivityFeed(
         num: str(r.executive_order_number),
         docNum: str(r.document_number),
         title: str(r.title),
-        date: fmtDate(r.signing_date),
+        date: parseStrictIsoDate(r.signing_date),
         president: str(r.president_name),
         renditionsJson: r.offered_renditions_json,
       }))
@@ -547,7 +541,7 @@ async function computeLiveActivityFeed(
         title: str(r.document_title),
         admin: str(r.administration),
         congress: str(r.congress),
-        date: fmtDate(r.date_issued),
+        date: parseStrictIsoDate(r.date_issued),
         pdfUrl: str(r.archived_pdf_url),
       }))
       .filter((r) => r.title && r.date)
@@ -601,7 +595,7 @@ async function computeLiveActivityFeed(
         caseName: str(r.case_name),
         court: str(r.court, 'Federal court'),
         docket: str(r.docket_number),
-        date: fmtDate(r.date_filed),
+        date: parseStrictIsoDate(r.date_filed),
         suit: str(r.nature_of_suit),
       }))
       .filter((r) => r.caseName && r.date)
@@ -650,7 +644,7 @@ async function computeLiveActivityFeed(
       .map((r) => ({
         caseId: str(r.case_id),
         caseName: str(r.case_name),
-        date: fmtDate(r.date_decision),
+        date: parseStrictIsoDate(r.date_decision),
         term: str(r.term),
         maj: num(r.maj_votes),
         min: num(r.min_votes),
@@ -700,7 +694,7 @@ async function computeLiveActivityFeed(
         reportId: str(r.report_id),
         rowNum: str(r.row_number),
         sourceUrl: str(r.source_url),
-        date: fmtDate(r.transaction_date),
+        date: parseStrictIsoDate(r.transaction_date),
         asset: str(r.asset_name),
         ticker: str(r.ticker),
         txType: str(r.transaction_type, 'Transaction'),
@@ -758,7 +752,7 @@ async function computeLiveActivityFeed(
         title: str(r.title),
         statusLabel: formatFecStatusLabel(str(r.status)),
         penalty: num(r.final_determination_amount),
-        date: fmtDate(r.report_year),
+        date: parseStrictIsoDate(r.report_year),
         sourceUrl: str(r.source_url),
       }))
       .filter((r) => r.title && r.date)
@@ -808,7 +802,7 @@ async function computeLiveActivityFeed(
         reg: str(r.registration_number),
         principal: str(r.principal_name),
         country: str(r.country),
-        date: fmtDate(r.registration_date),
+        date: parseStrictIsoDate(r.registration_date),
         status: str(r.relationship_status),
       }))
       .filter((r) => r.principal && r.date)
@@ -857,7 +851,7 @@ async function computeLiveActivityFeed(
       .map((r) => ({
         pub: str(r.publication_number),
         title: str(r.publication_title),
-        date: fmtDate(r.publication_date),
+        date: parseStrictIsoDate(r.publication_date),
         agency: str(r.agency),
         status: str(r.status),
         priority: str(r.priority),
@@ -902,7 +896,7 @@ async function computeLiveActivityFeed(
 
   if (houseActRes.status === 'fulfilled') {
     const valid = committeeReports(houseActRes.value.rows)
-      .filter(r => (r.rawTitle || r.committee) && fmtDate(r.date))
+      .filter(r => (r.rawTitle || r.committee) && parseStrictIsoDate(r.date))
       .slice(0, 3);
     for (const r of valid) {
       const { meta } = r;

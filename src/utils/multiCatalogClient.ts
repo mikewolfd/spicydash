@@ -1,21 +1,16 @@
 import { fetchApiJson } from './api';
 import type {
-  AtlasConceptHit,
   CatalogStatusSummary,
-  ConflictTriangleItem,
   DashboardExploreResponse,
   EntityArchetypeId,
   EntityRelationshipsPageResponse,
   FederationGraphPayload,
-  FederationRoutePayload,
   GraphNeighborhoodAnalysis,
   GraphNodeSummary,
   GraphPathResult,
-  LifecycleTimelineItem,
   LiveActivityFeedPayload,
   LiveArchetypeDossier,
   LiveSearchMatch,
-  PopularActLineageItem,
   PrecomputedTrailsBundle,
   RollupMode,
   TopicBriefingPayload,
@@ -49,10 +44,6 @@ export function fetchLiveActivity(
 ): Promise<LiveActivityFeedPayload> {
   const url = refresh ? '/api/activity?refresh=1' : '/api/activity';
   return fetchApiJson(url);
-}
-
-export function fetchCatalogStatuses(): Promise<{ catalogs: CatalogStatusSummary[] }> {
-  return fetchApiJson('/api/catalogs/status');
 }
 
 export function fetchMultiCatalogSearch(
@@ -110,65 +101,8 @@ export function fetchGraphNeighborhood(
   );
 }
 
-export function fetchConflictTriangles(
-  kind = 'all',
-  limit = 40
-): Promise<{ totalConflicts: number; items: ConflictTriangleItem[] }> {
-  return fetchApiJson(
-    `/api/graph/conflicts?kind=${encodeURIComponent(kind)}&limit=${limit}`
-  );
-}
-
-export function fetchLivingLawLineage(
-  query: string,
-  limit = 30
-): Promise<{ totalPopularActs: number; items: PopularActLineageItem[] }> {
-  return fetchApiJson(
-    `/api/graph/lineage?q=${encodeURIComponent(query)}&limit=${limit}`
-  );
-}
-
-export function fetchAtlasBridge(
-  query: string,
-  scheme = 'all',
-  limit = 24
-): Promise<{
-  schemes: { scheme: string; name: string }[];
-  totalConcepts: number;
-  hits: AtlasConceptHit[];
-}> {
-  return fetchApiJson(
-    `/api/graph/atlas?q=${encodeURIComponent(query)}&scheme=${encodeURIComponent(scheme)}&limit=${limit}`
-  );
-}
-
-export function fetchLifecycleTimeline(
-  query = '',
-  limit = 35,
-  scope: 'agencies' | 'entities' | 'all' = 'all'
-): Promise<{
-  totalLifecycleEvents: number;
-  totalRedirects: number;
-  totalAgencyEvents: number;
-  items: LifecycleTimelineItem[];
-}> {
-  return fetchApiJson(
-    `/api/graph/lifecycle?q=${encodeURIComponent(query)}&limit=${limit}&scope=${scope}`
-  );
-}
-
 export function fetchFederationGraph(): Promise<FederationGraphPayload> {
   return fetchApiJson('/api/federation/graph');
-}
-
-export function fetchFederationRoute(
-  from: string,
-  to: string,
-  maxHops = 6
-): Promise<FederationRoutePayload> {
-  return fetchApiJson(
-    `/api/federation/route?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&maxHops=${maxHops}`
-  );
 }
 
 export function fetchPrecomputedTrails(params?: {

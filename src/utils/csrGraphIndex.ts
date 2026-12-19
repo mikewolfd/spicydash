@@ -1,3 +1,4 @@
+import { escapeRegExp } from './civicPrimitives.ts';
 import type {
   GraphEdgeRecord,
   GraphNeighborhoodAnalysis,
@@ -19,7 +20,7 @@ import { BoundedLruCache } from './parquetRangeReader.ts';
  * this (e.g. generic umbrella committees or massive agencies) are skipped by
  * default during multi-hop expansion so paths surface meaningful specific ties.
  */
-export const DEFAULT_HUB_DEGREE_THRESHOLD = 300;
+const DEFAULT_HUB_DEGREE_THRESHOLD = 300;
 
 const HIGH_SIGNAL_REL_WEIGHT: Record<string, number> = {
   former_official_of: 30,
@@ -53,10 +54,6 @@ export function isOpaqueIdentifierLabel(label: string): boolean {
     return true;
   }
   return false;
-}
-
-function escapeRegExp(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
 export interface CsrGraphIndexOptions {

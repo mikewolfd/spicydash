@@ -1,7 +1,6 @@
 import {
   CatalogConceptRef,
   CatalogRelationship,
-  CivicRecord,
   DdkTableRef,
   InsightDashboard,
   DataTableSection,
@@ -15,7 +14,9 @@ import {
   DDK_DATA_ORIGIN,
   DDK_POINTER_URL,
 } from '../config/catalogUrls.ts';
-import { escapeCsvCell } from './formatters';
+import { fetchApiJson, type FetchApiJsonOptions } from './api.ts';
+import { escapeCsvCell } from './civicPrimitives.ts';
+import { TtlCache } from './ttlCache.ts';
 
 export { DDK_CATALOG_WEB_URL, DDK_POINTER_URL };
 
@@ -163,7 +164,7 @@ export function parseLiveCatalogGraph(raw: RawCatalogDdk): LiveCatalogGraph {
  * Verified baseline relationships extracted from catalog.ddk.json so join queries
  * work immediately even before the 4.5MB catalog file finishes streaming.
  */
-export const FALLBACK_CATALOG_RELATIONSHIPS: CatalogRelationship[] = [
+const FALLBACK_CATALOG_RELATIONSHIPS: CatalogRelationship[] = [
   {
     id: 'rel:roll_call_votes:bill_id:congress_bills:bill_id',
     sourceTable: 'roll_call_votes',
@@ -292,54 +293,77 @@ export const FALLBACK_CATALOG_RELATIONSHIPS: CatalogRelationship[] = [
   },
 ];
 
-let liveIndexPromise: Promise<LiveDdkIndex> | null = null;
-let liveCatalogPromise: Promise<LiveCatalogGraph> | null = null;
+const DDK_CLIENT_CACHE_TTL_MS = 15 * 60 * 1000;
+const DDK_CLIENT_TIMEOUT_MS = 20_000;
 
-export async function fetchLiveDdkIndex(): Promise<LiveDdkIndex> {
-  if (liveIndexPromise) return liveIndexPromise;
+const liveIndexCache = new TtlCache<LiveDdkIndex>({
+  ttlMs: DDK_CLIENT_CACHE_TTL_MS,
+  maxEntries: 2,
+});
 
-  liveIndexPromise = (async () => {
-    const ptrRes = await fetch(DDK_POINTER_URL);
-    if (!ptrRes.ok) throw new Error(`Catalog pointer HTTP ${ptrRes.status}`);
-    const pointer: RawPointer = await ptrRes.json();
-    const manifestKey = pointer.release_manifest?.remote_key;
-    if (!manifestKey) throw new Error('Missing release_manifest.remote_key');
+const liveCatalogCache = new TtlCache<LiveCatalogGraph>({
+  ttlMs: DDK_CLIENT_CACHE_TTL_MS,
+  maxEntries: 2,
+});
 
-    const manRes = await fetch(`${DDK_DATA_ORIGIN}${manifestKey}`);
-    if (!manRes.ok) throw new Error(`Catalog manifest HTTP ${manRes.status}`);
-    const manifest: RawManifest = await manRes.json();
+export async function fetchLiveDdkIndex(
+  options?: Pick<FetchApiJsonOptions, 'timeoutMs' | 'fetchImpl'> & {
+    forceRefresh?: boolean;
+  }
+): Promise<LiveDdkIndex> {
+  const fetchOpts: FetchApiJsonOptions = {
+    timeoutMs: options?.timeoutMs ?? DDK_CLIENT_TIMEOUT_MS,
+    cache: 'default',
+    fetchImpl: options?.fetchImpl,
+  };
+  return liveIndexCache.getOrLoad(
+    DDK_POINTER_URL,
+    async () => {
+      const pointer = await fetchApiJson<RawPointer>(
+        DDK_POINTER_URL,
+        undefined,
+        fetchOpts
+      );
+      const manifestKey = pointer.release_manifest?.remote_key;
+      if (!manifestKey) throw new Error('Missing release_manifest.remote_key');
 
-    return parseLiveDdkIndex(pointer, manifest);
-  })().catch((err) => {
-    liveIndexPromise = null;
-    throw err;
-  });
-
-  return liveIndexPromise;
+      const manifest = await fetchApiJson<RawManifest>(
+        `${DDK_DATA_ORIGIN}${manifestKey.replace(/^\/+/, '')}`,
+        undefined,
+        fetchOpts
+      );
+      return parseLiveDdkIndex(pointer, manifest);
+    },
+    options?.forceRefresh ?? false
+  );
 }
 
 export async function fetchLiveCatalogGraph(
-  catalogDdkUrl?: string
+  catalogDdkUrl?: string,
+  options?: Pick<FetchApiJsonOptions, 'timeoutMs' | 'fetchImpl'> & {
+    forceRefresh?: boolean;
+  }
 ): Promise<LiveCatalogGraph> {
-  if (liveCatalogPromise) return liveCatalogPromise;
-
-  liveCatalogPromise = (async () => {
-    let url = catalogDdkUrl;
-    if (!url) {
-      const idx = await fetchLiveDdkIndex();
-      url = idx.catalogDdkUrl;
-    }
-    if (!url) throw new Error('Missing catalog.ddk.json artifact URL');
-    const res = await fetch(url);
-    if (!res.ok) throw new Error(`Catalog JSON HTTP ${res.status}`);
-    const raw: RawCatalogDdk = await res.json();
-    return parseLiveCatalogGraph(raw);
-  })().catch((err) => {
-    liveCatalogPromise = null;
-    throw err;
-  });
-
-  return liveCatalogPromise;
+  const fetchOpts: FetchApiJsonOptions = {
+    timeoutMs: options?.timeoutMs ?? DDK_CLIENT_TIMEOUT_MS,
+    cache: 'default',
+    fetchImpl: options?.fetchImpl,
+  };
+  const cacheKey = catalogDdkUrl || '__default_catalog_graph__';
+  return liveCatalogCache.getOrLoad(
+    cacheKey,
+    async () => {
+      let url = catalogDdkUrl;
+      if (!url) {
+        const idx = await fetchLiveDdkIndex(options);
+        url = idx.catalogDdkUrl;
+      }
+      if (!url) throw new Error('Missing catalog.ddk.json artifact URL');
+      const raw = await fetchApiJson<RawCatalogDdk>(url, undefined, fetchOpts);
+      return parseLiveCatalogGraph(raw);
+    },
+    options?.forceRefresh ?? false
+  );
 }
 
 export function findRelationshipsForTable(
@@ -512,14 +536,6 @@ curl -sL "${DDK_POINTER_URL}" | jq '.iceberg_snapshots[] | select(.table_name ==
   };
 }
 
-export function buildDdkEtlSnippets(
-  record: CivicRecord,
-  tableName: string,
-  liveIndex: LiveDdkIndex | null
-): DdkEtlSnippets {
-  return buildTableSnippets(record.ddkTables, tableName, liveIndex);
-}
-
 export function buildCatalogJoinSnippets(
   rel: CatalogRelationship,
   liveIndex: LiveDdkIndex | null
@@ -578,38 +594,6 @@ curl -sL "${DDK_POINTER_URL}" | jq '.iceberg_snapshots[] | select(.table_name ==
     icebergMetadataUrl:
       liveIndex?.byTableName[rel.sourceTable]?.icebergMetadataUrl,
   };
-}
-
-export function exportRecordToCsv(record: CivicRecord): string {
-  const headers = [
-    'entity_uid',
-    'entity_name',
-    'branch',
-    'event_date',
-    'event_title',
-    'outcome',
-    'plain_detail',
-    'staffer_citation',
-    'catalog_table',
-  ];
-
-  const rows = record.events.map((ev) =>
-    [
-      record.entityUid,
-      record.name,
-      ev.branch,
-      ev.date,
-      ev.title,
-      ev.outcome,
-      ev.plainDetail,
-      ev.stafferCitation,
-      ev.ddkTable,
-    ]
-      .map(escapeCsvCell)
-      .join(',')
-  );
-
-  return [headers.join(','), ...rows].join('\n');
 }
 
 export function exportTableRowsToCsv(

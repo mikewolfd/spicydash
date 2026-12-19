@@ -24,6 +24,7 @@ import {
   TopicLens,
 } from '../types/civic';
 import { buildProposeDashboardGithubUrl } from '../utils/aiPromptBuilder';
+import { copyTextToClipboard } from '../utils/clipboard';
 import {
   getArchetypeVisual,
   getPillarVisual,
@@ -238,12 +239,13 @@ export function SearchHomeView({
   }
 
   async function handleCopyAiUrl() {
-    try {
-      await navigator.clipboard.writeText(AI_CONNECTION_URL);
+    const ok = await copyTextToClipboard(AI_CONNECTION_URL);
+    if (ok) {
       setCopyAiFallback(false);
       setCopiedAiUrl(true);
       setTimeout(() => setCopiedAiUrl(false), 1800);
-    } catch {
+    } else {
+      setCopiedAiUrl(false);
       setCopyAiFallback(true);
     }
   }

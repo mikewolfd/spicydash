@@ -133,21 +133,6 @@ export function computeLogDomain(
   };
 }
 
-export function computeDaysSince(
-  isoDate: string,
-  referenceIso?: string
-): number | null {
-  if (!isoDate || isoDate.length < 10) return null;
-  const startMs = Date.parse(`${isoDate.slice(0, 10)}T00:00:00Z`);
-  if (Number.isNaN(startMs)) return null;
-  const refMs = referenceIso
-    ? Date.parse(`${referenceIso.slice(0, 10)}T00:00:00Z`)
-    : Date.now();
-  if (Number.isNaN(refMs)) return null;
-  const diffDays = Math.round((refMs - startMs) / (1000 * 60 * 60 * 24));
-  return Math.max(0, diffDays);
-}
-
 export function computeDumbbellSpan(values: number[]): {
   min: number;
   max: number;

@@ -17,6 +17,7 @@ import {
   computeDumbbellSpan,
   computeYoYPercent,
 } from '../utils/chartMath.ts';
+import { truncateText as clipText } from '../utils/civicPrimitives.ts';
 import { formatRowCount, formatUsdCompact } from '../utils/formatters.ts';
 import { composeCongressBillUrl } from '../utils/officialUrlComposer.ts';
 
@@ -295,11 +296,8 @@ function titleCaseOrg(raw: string): string {
     .join(' ');
 }
 
-function truncateText(text: string, maxLen: number): string {
-  const clean = text.trim().replace(/\s+/g, ' ');
-  if (clean.length <= maxLen) return clean;
-  return `${clean.slice(0, maxLen - 1).trimEnd()}...`;
-}
+const truncateText = (text: string, maxLen: number): string =>
+  clipText(text, maxLen, '...');
 
 const LDA_ISSUE_LABELS: Record<string, string> = {
   TAX: 'Taxation & IRS Policy',

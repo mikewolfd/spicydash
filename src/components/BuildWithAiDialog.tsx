@@ -8,24 +8,13 @@ import {
   FEDERATION_POINTER_URL,
   SPICYGOV_POINTER_URL,
 } from '../utils/aiPromptBuilder';
+import { copyTextToClipboard } from '../utils/clipboard';
 
 interface BuildWithAiDialogProps {
   open: boolean;
   onClose: () => void;
   liveDdkIndex: LiveDdkIndex | null;
   triggerRef?: React.RefObject<HTMLButtonElement | null>;
-}
-
-async function copyTextWithStatus(text: string): Promise<boolean> {
-  if (typeof navigator === 'undefined' || !navigator.clipboard?.writeText) {
-    return false;
-  }
-  try {
-    await navigator.clipboard.writeText(text);
-    return true;
-  } catch {
-    return false;
-  }
 }
 
 export function BuildWithAiDialog({
@@ -77,7 +66,7 @@ export function BuildWithAiDialog({
   if (!open) return null;
 
   async function handleCopyPrompt() {
-    const ok = await copyTextWithStatus(promptText);
+    const ok = await copyTextToClipboard(promptText);
     if (ok) {
       setCopiedPrompt(true);
       setStatusMessage('Prompt copied to clipboard. Paste it into your coding agent.');
@@ -95,7 +84,7 @@ export function BuildWithAiDialog({
   }
 
   async function handleCopyCatalogLink() {
-    const ok = await copyTextWithStatus(catalogUrl);
+    const ok = await copyTextToClipboard(catalogUrl);
     if (ok) {
       setCopiedCatalog(true);
       setStatusMessage('Catalog URL copied to clipboard.');

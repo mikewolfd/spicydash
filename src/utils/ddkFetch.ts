@@ -9,15 +9,10 @@
  * - Never overrides or monkeypatches `globalThis.fetch`
  */
 
-export const CIVICLEDGER_USER_AGENT = 'CivicLedger/1.0';
+import { ALLOWED_DDK_HOSTS } from '../config/catalogUrls.ts';
 
-export const ALLOWED_DDK_HOSTS: ReadonlySet<string> = new Set([
-  'data.spicygov.ai',
-  'ddk.spicygov.ai',
-  'congressional-data.spicygov.ai',
-  'civictechdc-data.spicygov.ai',
-  'data.spicy-regs.dev',
-]);
+export const CIVICLEDGER_USER_AGENT = 'CivicLedger/1.0';
+export { ALLOWED_DDK_HOSTS };
 
 const RETRYABLE_HTTP_STATUSES = new Set([408, 409, 425, 429, 500, 502, 503, 504]);
 
@@ -28,7 +23,7 @@ export interface DdkFetchOptions {
   fetchImpl?: typeof fetch;
 }
 
-export function isRetryableDdkStatus(status: number): boolean {
+function isRetryableDdkStatus(status: number): boolean {
   return RETRYABLE_HTTP_STATUSES.has(status);
 }
 

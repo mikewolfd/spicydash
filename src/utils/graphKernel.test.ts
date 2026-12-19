@@ -6,24 +6,24 @@ import {
   PILLAR_ORDER,
 } from '../data/archetypeRegistry';
 import {
+  CORE_INSIGHT_IDS,
+  DASHBOARD_DIRECTORY_30,
+} from '../data/dashboardDirectory.ts';
+import {
   EXPANDED_24_INSIGHTS,
 } from '../data/expandedInsightsRegistry';
-import { INSIGHT_DASHBOARDS } from '../data/insightsAndTopics';
 import { GraphEdgeRecord } from '../types/civic';
 import {
   buildAgencyLineageStages,
   buildOrderedPathChain,
+  createAtlas,
   detectRefspecIdentifier,
   extractConflictTriangles,
-  findShortestGraphPath,
-  queryAtlasVocabularyBridge,
   resolveUltimateParent,
 } from './graphKernel';
 import {
   assertAllowedParquetUrl,
   BoundedLruCache,
-  RowGroupBound,
-  selectMatchingRowGroups,
 } from './parquetRangeReader';
 
 test('assertAllowedParquetUrl enforces strict HTTPS and SpicyGov host allowlist', () => {
@@ -43,32 +43,6 @@ test('assertAllowedParquetUrl enforces strict HTTPS and SpicyGov host allowlist'
   assert.throws(() =>
     assertAllowedParquetUrl('https://evil.example.com/file.parquet')
   );
-});
-
-test('selectMatchingRowGroups prunes sorted Parquet row groups for exact and prefix keys', () => {
-  const bounds: RowGroupBound[] = [
-    { index: 0, rowStart: 0, rowEnd: 100, minValue: 'A000001', maxValue: 'C999999' },
-    { index: 1, rowStart: 100, rowEnd: 200, minValue: 'D000001', maxValue: 'M999999' },
-    { index: 2, rowStart: 200, rowEnd: 300, minValue: 'N000001', maxValue: 'Z999999' },
-    { index: 3, rowStart: 300, rowEnd: 400, minValue: null, maxValue: null },
-  ];
-
-  // Exact match hits group 1 + conservative missing-stats group 3
-  const exact = selectMatchingRowGroups(bounds, 'H001234', false);
-  assert.deepEqual(
-    exact.map((g) => g.index),
-    [1, 3]
-  );
-
-  // Prefix match hits group 0 + conservative group 3
-  const prefix = selectMatchingRowGroups(bounds, 'B12', true);
-  assert.deepEqual(
-    prefix.map((g) => g.index),
-    [0, 3]
-  );
-
-  // Empty target returns empty array
-  assert.deepEqual(selectMatchingRowGroups(bounds, '   ', false), []);
 });
 
 test('BoundedLruCache evicts least recently used entry when exceeding capacity', () => {
@@ -160,7 +134,6 @@ test('detectRefspecIdentifier accurately identifies official civic ID grammars',
 test('dataTypeVisuals maps every archetype and pillar cleanly and formats underscore titles', async () => {
   const {
     formatDisplayRecordTitle,
-    getActivityStreamVisual,
     getArchetypeVisual,
     getPillarVisual,
   } = await import('./dataTypeVisuals');
@@ -185,69 +158,12 @@ test('dataTypeVisuals maps every archetype and pillar cleanly and formats unders
     getArchetypeVisual('popular-act').accentHex,
     getArchetypeVisual('atlas-concept').accentHex
   );
-  assert.ok(getActivityStreamVisual('courts').Icon);
 
   assert.equal(
     formatDisplayRecordTitle('Program integrity_Medicare and State health'),
     'Program integrity: Medicare and State health'
   );
   assert.equal(formatDisplayRecordTitle('FEC_COMMITTEE_01'), 'FEC_COMMITTEE_01');
-});
-
-test('findShortestGraphPath computes bounded multi-hop BFS paths and enforces hop caps', () => {
-  const edges: GraphEdgeRecord[] = [
-    {
-      key: 'e1',
-      relationshipType: 'former_official_of',
-      subjectId: 'p1',
-      subjectLabel: 'Alice',
-      subjectKind: 'person',
-      objectId: 'org1',
-      objectLabel: 'FERC',
-      objectKind: 'organization',
-      conflict: true,
-      sourceCatalog: 'spicyentities',
-    },
-    {
-      key: 'e2',
-      relationshipType: 'connected_organization',
-      subjectId: 'pac1',
-      subjectLabel: 'Grid PAC',
-      subjectKind: 'organization',
-      objectId: 'org1',
-      objectLabel: 'FERC',
-      objectKind: 'organization',
-      conflict: false,
-      sourceCatalog: 'spicyentities',
-    },
-    {
-      key: 'e3',
-      relationshipType: 'joint_fundraising_participant',
-      subjectId: 'pac1',
-      subjectLabel: 'Grid PAC',
-      subjectKind: 'organization',
-      objectId: 'sen1',
-      objectLabel: 'Sen. Vance',
-      objectKind: 'person',
-      conflict: false,
-      sourceCatalog: 'spicyentities',
-    },
-  ];
-
-  const found = findShortestGraphPath(edges, 'p1', 'sen1', 4);
-  assert.equal(found.found, true);
-  assert.equal(found.hopCount, 3);
-  assert.deepEqual(
-    found.edges.map((e) => e.key),
-    ['e1', 'e2', 'e3']
-  );
-
-  const capped = findShortestGraphPath(edges, 'p1', 'sen1', 2);
-  assert.equal(capped.found, false);
-
-  const same = findShortestGraphPath(edges, 'p1', 'p1', 4);
-  assert.equal(same.found, true);
-  assert.equal(same.hopCount, 0);
 });
 
 test('resolveUltimateParent walks subsidiary hierarchies safely and guards cycles', () => {
@@ -341,7 +257,7 @@ test('buildAgencyLineageStages builds ordered agency succession timeline', () =>
   assert.match(stages[0].label, /Bureau of Industry and Security/);
 });
 
-test('queryAtlasVocabularyBridge translates concepts across schemes via SKOS links', () => {
+test('createAtlas translates concepts across schemes via SKOS links', () => {
   const concepts = [
     {
       resource: 'urn:atlas:crs:energy',
@@ -364,7 +280,7 @@ test('queryAtlasVocabularyBridge translates concepts across schemes via SKOS lin
     },
   ];
 
-  const hits = queryAtlasVocabularyBridge('energy', 'all', concepts, relations, 10);
+  const hits = createAtlas(concepts, relations).search('energy', 'all', 10);
   assert.equal(hits.length, 2);
   assert.equal(hits[0].related.length, 1);
   assert.equal(hits[0].related[0].predicate, 'Exact match');
@@ -408,12 +324,10 @@ test('Registry invariants: all 22 archetypes and all 30 insights across register
     );
   }
 
-  assert.equal(INSIGHT_DASHBOARDS.length, 6);
+  const coreInsights = DASHBOARD_DIRECTORY_30.filter((d) => CORE_INSIGHT_IDS.has(d.id));
+  assert.equal(coreInsights.length, 6);
   assert.equal(EXPANDED_24_INSIGHTS.length, 24);
-  const all30 = [
-    ...INSIGHT_DASHBOARDS,
-    ...EXPANDED_24_INSIGHTS,
-  ];
+  const all30 = DASHBOARD_DIRECTORY_30;
   assert.equal(all30.length, 30);
   assert.equal(new Set(all30.map((i) => i.id)).size, 30);
 

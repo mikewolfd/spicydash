@@ -4,11 +4,15 @@ import {
   asNumber,
   asRawString,
   asString,
+  escapeCsvCell,
+  escapeRegExp,
   formatBillCode,
   formatBillIdLabel,
   formatCongressFilter,
   formatCongressSession,
+  formatIsoDate,
   formatOrdinal,
+  formatUtcShortDate,
   truncateText,
 } from './civicPrimitives.ts';
 
@@ -74,4 +78,44 @@ test('Congress and bill formatters produce canonical labels', () => {
   assert.equal(formatBillCode('xyz', 9), 'XYZ 9');
   assert.equal(formatBillIdLabel('119-hconres-42'), 'H.Con.Res. 42');
   assert.equal(formatBillIdLabel('legacy-slug'), 'legacy-slug');
+});
+
+test('escapeCsvCell guards spreadsheet formula prefixes while keeping genuine negative numbers numeric', () => {
+  // Formula-injection vectors (=, +, -, @, tab, CR)
+  assert.equal(escapeCsvCell('=SUM(A1:A2)'), "'=SUM(A1:A2)");
+  assert.equal(escapeCsvCell('+1+1'), "'+1+1");
+  assert.equal(escapeCsvCell('-1+1'), "'-1+1");
+  assert.equal(escapeCsvCell('-cmd|"/C calc"!A0'), '"\'-cmd|""/C calc""!A0"');
+  assert.equal(escapeCsvCell('@SUM(1+1)'), "'@SUM(1+1)");
+  assert.equal(escapeCsvCell('\t=1+1'), "'\t=1+1");
+  assert.equal(escapeCsvCell('\r=1+1'), '"\'\r=1+1"');
+
+  // Genuine negative numbers export as plain numbers (no leading apostrophe)
+  assert.equal(escapeCsvCell(-42), '-42');
+  assert.equal(escapeCsvCell('-42'), '-42');
+  assert.equal(escapeCsvCell('-12.50'), '-12.50');
+  assert.equal(escapeCsvCell('-.5'), '-.5');
+  assert.equal(escapeCsvCell(' -100.25 '), ' -100.25 ');
+
+  // RFC-4180 quoting for commas, quotes, CR, and LF
+  assert.equal(escapeCsvCell('Eli Lilly, Inc.'), '"Eli Lilly, Inc."');
+  assert.equal(escapeCsvCell('He said "hi"'), '"He said ""hi"""');
+  assert.equal(escapeCsvCell('line1\nline2'), '"line1\nline2"');
+  assert.equal(escapeCsvCell('line1\r\nline2'), '"line1\r\nline2"');
+  assert.equal(escapeCsvCell(null), '');
+  assert.equal(escapeCsvCell(undefined), '');
+});
+
+test('escapeRegExp and shared date formatters work identically across callers', () => {
+  const escaped = escapeRegExp('H.R. (119) [a+b]?');
+  assert.equal(new RegExp(escaped).test('H.R. (119) [a+b]?'), true);
+  assert.equal(new RegExp(escaped).test('HXRX (119) [a+b]?'), false);
+
+  assert.equal(formatIsoDate('2026-12-15T14:30:00Z'), '2026-12-15');
+  assert.equal(formatIsoDate(new Date('2025-07-04T00:00:00Z')), '2025-07-04');
+  assert.equal(formatIsoDate('not-a-date'), '');
+
+  assert.equal(formatUtcShortDate('2026-12-15T14:30:00Z'), 'Dec 15, 2026');
+  assert.equal(formatUtcShortDate('2025-01-05'), 'Jan 05, 2025');
+  assert.equal(formatUtcShortDate('invalid', 'Fallback'), 'Fallback');
 });

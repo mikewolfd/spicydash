@@ -13,7 +13,7 @@ import {
 } from '../utils/civicPrimitives.ts';
 import { getLiveManifest } from './manifestService.ts';
 import { logDegradedRead, warnEmpty, warnNull } from './logger.ts';
-import { TtlCache } from './ttlCache.ts';
+import { TtlCache } from '../utils/ttlCache.ts';
 import { readBoundedParquetSlice as _readBoundedParquetSlice } from './extendedLiveInsights.ts';
 import {
   getMultiCatalogData,
@@ -44,7 +44,7 @@ import {
 import { formatBillIdLabel, formatCongressFilter, formatCongressSession } from './topics.ts';
 import { composeCongressBillUrl } from '../utils/officialUrlComposer.ts';
 
-async function readBoundedParquetSlice(
+async function readExplorerSliceRows(
   manifest: Parameters<typeof _readBoundedParquetSlice>[0],
   tableName: string,
   columns: string[],
@@ -148,7 +148,7 @@ async function loadExplorerDataset(
       const activeTab = tabs.some((t) => t.id === requestedTab) ? requestedTab! : 'estimates';
 
       if (activeTab === 'history') {
-        const raw = await readBoundedParquetSlice(
+        const raw = await readExplorerSliceRows(
           manifest,
           'cbo_eval_actuals',
           ['component', 'category', 'subcategory', 'fiscal_year', 'actual_value_billions', 'gdp_billions'],
@@ -217,7 +217,7 @@ async function loadExplorerDataset(
           rows,
         };
       } else {
-        const raw = await readBoundedParquetSlice(
+        const raw = await readExplorerSliceRows(
           manifest,
           'cbo_cost_estimates',
           ['bill_id', 'congress', 'bill_type', 'bill_number', 'publication_id', 'pub_date', 'title', 'description'],
@@ -288,7 +288,7 @@ async function loadExplorerDataset(
       const activeTab = tabs.some((t) => t.id === requestedTab) ? requestedTab! : 'leases';
 
       if (activeTab === 'exclusions') {
-        const raw = await readBoundedParquetSlice(
+        const raw = await readExplorerSliceRows(
           manifest,
           'sam_exclusion_observations',
           ['native_id', 'name_raw', 'first_name_raw', 'last_name_raw', 'classification_raw', 'uei', 'snapshot_date'],
@@ -343,7 +343,7 @@ async function loadExplorerDataset(
           rows,
         };
       } else if (activeTab === 'opportunities') {
-        const raw = await readBoundedParquetSlice(
+        const raw = await readExplorerSliceRows(
           manifest,
           'sam_opportunity_observations',
           ['native_id', 'title_raw', 'solicitation_number', 'department_raw', 'sub_tier_raw', 'office_raw', 'posted_date_raw'],
@@ -410,7 +410,7 @@ async function loadExplorerDataset(
         };
       } else if (activeTab === 'awards') {
         const [raw, multi] = await Promise.all([
-          readBoundedParquetSlice(
+          readExplorerSliceRows(
             manifest,
             'usaspending_transactions',
             [
@@ -525,7 +525,7 @@ async function loadExplorerDataset(
           rows,
         };
       } else {
-        const raw = await readBoundedParquetSlice(
+        const raw = await readExplorerSliceRows(
           manifest,
           'gsa_iolp_leases',
           ['location_code', 'asset_name', 'street_address', 'city', 'state', 'zip_code', 'rentable_square_feet_raw', 'congressional_district', 'asset_type'],
@@ -590,7 +590,7 @@ async function loadExplorerDataset(
       const activeTab = tabs.some((t) => t.id === requestedTab) ? requestedTab! : 'reports';
 
       if (activeTab === 'senate') {
-        const raw = await readBoundedParquetSlice(
+        const raw = await readExplorerSliceRows(
           manifest,
           'senate_expenditures',
           ['package_id', 'office', 'appropriation_title', 'account_title', 'section_heading', 'row_kind', 'period_start', 'period_end', 'funding_year', 'amounts', 'cells', 'printed_page'],
@@ -676,7 +676,7 @@ async function loadExplorerDataset(
           rows,
         };
       } else if (activeTab === 'allowances') {
-        const raw = await readBoundedParquetSlice(
+        const raw = await readExplorerSliceRows(
           manifest,
           'house_allowance_summary_pages',
           ['package_id', 'report_year', 'report_period_start', 'report_period_end', 'printed_page', 'record_count', 'source_url'],
@@ -728,7 +728,7 @@ async function loadExplorerDataset(
           rows,
         };
       } else {
-        const raw = await readBoundedParquetSlice(
+        const raw = await readExplorerSliceRows(
           manifest,
           'house_activity_reports',
           ['package_id', 'congress', 'title', 'committee_name', 'committee_system_code', 'date_issued', 'associated_bill_count', 'associated_law_count'],
@@ -794,7 +794,7 @@ async function loadExplorerDataset(
       const activeTab = tabs.some((t) => t.id === requestedTab) ? requestedTab! : 'issues';
 
       if (activeTab === 'spenders') {
-        const raw = await readBoundedParquetSlice(
+        const raw = await readExplorerSliceRows(
           manifest,
           'fec_outside_spending_spenders',
           ['spender_id', 'spender_name', 'candidate_name', 'support_oppose', 'total', 'source_cycle', 'reported_transaction_count'],
@@ -885,7 +885,7 @@ async function loadExplorerDataset(
           rows,
         };
       } else {
-        const raw = await readBoundedParquetSlice(
+        const raw = await readExplorerSliceRows(
           manifest,
           'lobbying_issue_financial_observations',
           ['issue_code', 'income', 'expenses', 'period_start', 'period_end'],
@@ -1040,7 +1040,7 @@ async function loadExplorerDataset(
       const activeTab = tabs.some((t) => t.id === requestedTab) ? requestedTab! : 'orgs';
 
       if (activeTab === 'contributions') {
-        const raw = await readBoundedParquetSlice(
+        const raw = await readExplorerSliceRows(
           manifest,
           'irs527_contributions',
           ['org_name', 'ein', 'contributor_name', 'contributor_employer', 'contributor_address_state', 'contribution_amount', 'contribution_date'],
@@ -1090,7 +1090,7 @@ async function loadExplorerDataset(
           rows,
         };
       } else if (activeTab === 'expenditures') {
-        const raw = await readBoundedParquetSlice(
+        const raw = await readExplorerSliceRows(
           manifest,
           'irs527_expenditures',
           ['org_name', 'ein', 'recipient_name', 'expenditure_purpose', 'expenditure_amount', 'expenditure_date'],
@@ -1138,7 +1138,7 @@ async function loadExplorerDataset(
           rows,
         };
       } else {
-        const raw = await readBoundedParquetSlice(
+        const raw = await readExplorerSliceRows(
           manifest,
           'irs527_form8871',
           ['ein', 'organization_name', 'mailing_address_city', 'mailing_address_state', 'custodian_name', 'established_date'],
@@ -1193,7 +1193,7 @@ async function loadExplorerDataset(
     }
 
     case 'insight-jfc-coalitions': {
-      const raw = await readBoundedParquetSlice(
+      const raw = await readExplorerSliceRows(
         manifest,
         'fec_committees',
         ['committee_id', 'name', 'committee_type_full', 'designation_full', 'party_full', 'state', 'treasurer_name', 'last_file_date'],
@@ -1255,7 +1255,7 @@ async function loadExplorerDataset(
       const activeTab = tabs.some((t) => t.id === requestedTab) ? requestedTab! : 'fec';
 
       if (activeTab === 'ld203') {
-        const raw = await readBoundedParquetSlice(
+        const raw = await readExplorerSliceRows(
           manifest,
           'lobbying_conviction_disclosures',
           ['filing_uuid', 'first_name', 'middle_name', 'last_name', 'suffix', 'date', 'description'],
@@ -1314,7 +1314,7 @@ async function loadExplorerDataset(
           rows,
         };
       } else {
-        const raw = await readBoundedParquetSlice(
+        const raw = await readExplorerSliceRows(
           manifest,
           'fec_legal_matters',
           ['matter_id', 'native_matter_id', 'matter_type', 'title', 'description'],
@@ -1382,14 +1382,14 @@ async function loadExplorerDataset(
 
       if (activeTab === 'house') {
         const [txRows, repRows] = await Promise.all([
-          readBoundedParquetSlice(
+          readExplorerSliceRows(
             manifest,
             'house_disclosure_transactions',
             ['transaction_id', 'report_id', 'asset_raw', 'action_raw', 'transaction_date_raw', 'amount_raw', 'owner_raw', 'source_uri'],
             2000,
             3000
           ).catch(warnEmpty('dashboardExplorer', 'slice')),
-          readBoundedParquetSlice(
+          readExplorerSliceRows(
             manifest,
             'house_disclosure_reports',
             ['report_id', 'filer_name_raw', 'state_district_raw', 'signed_date_raw', 'source_uri'],
@@ -1457,14 +1457,14 @@ async function loadExplorerDataset(
         };
       } else if (activeTab === 'executive') {
         const [txRows, filRows] = await Promise.all([
-          readBoundedParquetSlice(
+          readExplorerSliceRows(
             manifest,
             'executive_disclosure_transactions',
             ['transaction_id', 'filing_id', 'description_raw', 'transaction_type_raw', 'transaction_date_raw', 'amount_raw', 'source_url'],
             500,
             1000
           ).catch(warnEmpty('dashboardExplorer', 'slice')),
-          readBoundedParquetSlice(
+          readExplorerSliceRows(
             manifest,
             'executive_disclosure_filings',
             ['filing_id', 'official_name', 'position_raw', 'agency_raw', 'source_url'],
@@ -1545,14 +1545,14 @@ async function loadExplorerDataset(
         };
       } else {
         const [txRows, repRows] = await Promise.all([
-          readBoundedParquetSlice(
+          readExplorerSliceRows(
             manifest,
             'senate_disclosure_transactions',
             ['report_id', 'row_number', 'transaction_date', 'asset_name', 'ticker', 'transaction_type', 'amount_raw', 'owner', 'source_url'],
             1200,
             2000
           ).catch(warnEmpty('dashboardExplorer', 'slice')),
-          readBoundedParquetSlice(
+          readExplorerSliceRows(
             manifest,
             'senate_disclosure_reports',
             ['report_id', 'first_name', 'last_name', 'filer_label', 'source_url'],
@@ -1626,14 +1626,14 @@ async function loadExplorerDataset(
       const activeTab = tabs.some((t) => t.id === requestedTab) ? requestedTab! : 'reimbursements';
 
       const [discRows, peopleRows] = await Promise.all([
-        readBoundedParquetSlice(
+        readExplorerSliceRows(
           manifest,
           'court_financial_disclosures',
           ['financial_disclosure_id', 'person_id', 'year', 'download_filepath'],
           33000,
           35000
         ).catch(warnEmpty('dashboardExplorer', 'slice')),
-        readBoundedParquetSlice(
+        readExplorerSliceRows(
           manifest,
           'court_people',
           ['person_id', 'name_first', 'name_middle', 'name_last', 'name_suffix', 'slug', 'fjc_id'],
@@ -1660,7 +1660,7 @@ async function loadExplorerDataset(
       }
 
       if (activeTab === 'gifts') {
-        const giftRows = await readBoundedParquetSlice(
+        const giftRows = await readExplorerSliceRows(
           manifest,
           'court_financial_disclosure_gifts',
           ['gift_id', 'financial_disclosure_id', 'source', 'description', 'value'],
@@ -1721,7 +1721,7 @@ async function loadExplorerDataset(
           rows,
         };
       } else {
-        const reimbRows = await readBoundedParquetSlice(
+        const reimbRows = await readExplorerSliceRows(
           manifest,
           'court_financial_disclosure_reimbursements',
           ['reimbursement_id', 'financial_disclosure_id', 'source', 'location', 'purpose', 'date_raw'],
@@ -1788,7 +1788,7 @@ async function loadExplorerDataset(
       const activeTab = tabs.some((t) => t.id === requestedTab) ? requestedTab! : 'fara';
 
       if (activeTab === 'lda') {
-        const raw = await readBoundedParquetSlice(
+        const raw = await readExplorerSliceRows(
           manifest,
           'lobbying_foreign_entities',
           ['filing_uuid', 'name', 'country_display', 'country', 'contribution', 'ownership_percentage'],
@@ -1850,14 +1850,14 @@ async function loadExplorerDataset(
         };
       } else {
         const [fpRows, regRows] = await Promise.all([
-          readBoundedParquetSlice(
+          readExplorerSliceRows(
             manifest,
             'fara_foreign_principals',
             ['registration_number', 'principal_name', 'country', 'registration_date', 'termination_date', 'relationship_status'],
             3500,
             5000
           ).catch(warnEmpty('dashboardExplorer', 'slice')),
-          readBoundedParquetSlice(
+          readExplorerSliceRows(
             manifest,
             'fara_registrants',
             ['registration_number', 'registrant_name'],
@@ -2053,7 +2053,7 @@ async function loadExplorerDataset(
       ];
       const activeTab = tabs.some((t) => t.id === requestedTab) ? requestedTab! : 'diffs';
 
-      const billRows = await readBoundedParquetSlice(
+      const billRows = await readExplorerSliceRows(
         manifest,
         'congress_bills',
         ['bill_id', 'congress', 'bill_type', 'bill_number', 'title', 'policy_area'],
@@ -2080,7 +2080,7 @@ async function loadExplorerDataset(
       };
 
       if (activeTab === 'sections') {
-        const raw = await readBoundedParquetSlice(
+        const raw = await readExplorerSliceRows(
           manifest,
           'section_diff_items',
           ['bill_id', 'from_version_code', 'to_version_code', 'op', 'section_number', 'heading', 'financial_amounts_changed'],
@@ -2144,7 +2144,7 @@ async function loadExplorerDataset(
           rows,
         };
       } else {
-        const raw = await readBoundedParquetSlice(
+        const raw = await readExplorerSliceRows(
           manifest,
           'section_diffs',
           ['bill_id', 'from_version_code', 'to_version_code', 'to_version_date', 'added_count', 'modified_count', 'removed_count', 'item_count'],
@@ -2215,28 +2215,28 @@ async function loadExplorerDataset(
 
     case 'insight-scorecards': {
       const [ratingRows, linkRows, scorecardRows, memberRows] = await Promise.all([
-        readBoundedParquetSlice(
+        readExplorerSliceRows(
           manifest,
           'scorecard_member_ratings',
           ['scorecard_id', 'metric_id', 'publisher_member_key', 'value_text', 'value_number', 'value_status_text', 'source_url'],
           6000,
           8000
         ).catch(warnEmpty('dashboardExplorer', 'slice')),
-        readBoundedParquetSlice(
+        readExplorerSliceRows(
           manifest,
           'scorecard_member_links',
           ['scorecard_id', 'publisher_member_key', 'bioguide_id'],
           220000,
           250000
         ).catch(warnEmpty('dashboardExplorer', 'slice')),
-        readBoundedParquetSlice(
+        readExplorerSliceRows(
           manifest,
           'scorecards',
           ['scorecard_id', 'publisher_name_text', 'title', 'congress_text', 'year_text', 'source_url'],
           500,
           600
         ).catch(warnEmpty('dashboardExplorer', 'slice')),
-        readBoundedParquetSlice(
+        readExplorerSliceRows(
           manifest,
           'members',
           ['bioguide_id', 'name_official_full', 'name_first', 'name_last', 'current_term_party', 'current_term_state'],
@@ -2335,7 +2335,7 @@ async function loadExplorerDataset(
     }
 
     case 'insight-hearing-intelligence': {
-      const raw = await readBoundedParquetSlice(
+      const raw = await readExplorerSliceRows(
         manifest,
         'hearing_transcripts',
         ['package_id', 'congress', 'chamber', 'title', 'held_date', 'date_issued', 'jacket_number', 'detail_source_url'],
@@ -2404,7 +2404,7 @@ async function loadExplorerDataset(
       const activeTab = tabs.some((t) => t.id === requestedTab) ? requestedTab! : 'orders';
 
       if (activeTab === 'saps') {
-        const raw = await readBoundedParquetSlice(
+        const raw = await readExplorerSliceRows(
           manifest,
           'administration_policy_statements',
           ['statement_id', 'administration', 'congress', 'document_title', 'date_issued', 'archived_pdf_url'],
@@ -2452,7 +2452,7 @@ async function loadExplorerDataset(
           rows,
         };
       } else {
-        const raw = await readBoundedParquetSlice(
+        const raw = await readExplorerSliceRows(
           manifest,
           'executive_order_observations',
           ['executive_order_number', 'document_number', 'title', 'president_name', 'signing_date'],
@@ -2557,7 +2557,7 @@ async function loadExplorerDataset(
       const activeTab = tabs.some((t) => t.id === requestedTab) ? requestedTab! : 'reviews';
 
       if (activeTab === 'meetings') {
-        const raw = await readBoundedParquetSlice(
+        const raw = await readExplorerSliceRows(
           manifest,
           'oira_meetings',
           ['meeting_id', 'rin', 'agency_name', 'agency_code', 'title', 'meeting_date', 'requestor_organization', 'requestor_name', 'url'],
@@ -2611,7 +2611,7 @@ async function loadExplorerDataset(
           rows,
         };
       } else {
-        const raw = await readBoundedParquetSlice(
+        const raw = await readExplorerSliceRows(
           manifest,
           'oira_reviews',
           ['rin', 'agency_code', 'agency_name', 'title', 'stage', 'review_status', 'received_date', 'review_days', 'economically_significant'],
@@ -2670,7 +2670,7 @@ async function loadExplorerDataset(
     }
 
     case 'insight-loper-bright-risk': {
-      const raw = await readBoundedParquetSlice(
+      const raw = await readExplorerSliceRows(
         manifest,
         'court_dockets',
         ['cl_docket_id', 'case_name', 'court', 'docket_number', 'date_filed', 'nature_of_suit', 'cause', 'assigned_to'],
@@ -2730,7 +2730,7 @@ async function loadExplorerDataset(
     }
 
     case 'insight-telecom-independent': {
-      const raw = await readBoundedParquetSlice(
+      const raw = await readExplorerSliceRows(
         manifest,
         'fcc_filings',
         ['id_submission', 'bureaus', 'date_received', 'submission_type', 'proceedings', 'filers'],
@@ -2798,7 +2798,7 @@ async function loadExplorerDataset(
     }
 
     case 'insight-gao-oversight': {
-      const raw = await readBoundedParquetSlice(
+      const raw = await readExplorerSliceRows(
         manifest,
         'gao_recommendations',
         ['recommendation_id', 'publication_number', 'publication_title', 'publication_date', 'agency', 'status', 'priority', 'recommendation'],
@@ -2875,7 +2875,7 @@ async function loadExplorerDataset(
       const activeTab = tabs.some((t) => t.id === requestedTab) ? requestedTab! : 'partd';
 
       if (activeTab === 'hospitals') {
-        const raw = await readBoundedParquetSlice(
+        const raw = await readExplorerSliceRows(
           manifest,
           'hospital_cost_reports',
           ['report_id', 'ccn', 'form', 'cohort_year', 'report_status_raw', 'fiscal_begin', 'fiscal_end', 'period_days'],
@@ -2922,7 +2922,7 @@ async function loadExplorerDataset(
           rows,
         };
       } else if (activeTab === 'partb') {
-        const raw = await readBoundedParquetSlice(
+        const raw = await readExplorerSliceRows(
           manifest,
           'cms_part_b_drug_spending',
           ['hcpcs_code', 'brand_name', 'generic_name', 'benefit_year', 'total_spending_usd', 'beneficiaries', 'spending_per_beneficiary_usd'],
@@ -2975,7 +2975,7 @@ async function loadExplorerDataset(
           rows,
         };
       } else if (activeTab === 'medicaid') {
-        const raw = await readBoundedParquetSlice(
+        const raw = await readExplorerSliceRows(
           manifest,
           'cms_medicaid_drug_spending',
           ['brand_name', 'generic_name', 'manufacturer_name', 'benefit_year', 'total_spending_usd', 'claims'],
@@ -3028,7 +3028,7 @@ async function loadExplorerDataset(
           rows,
         };
       } else {
-        const raw = await readBoundedParquetSlice(
+        const raw = await readExplorerSliceRows(
           manifest,
           'cms_part_d_drug_spending',
           ['brand_name', 'generic_name', 'manufacturer_name', 'benefit_year', 'total_spending_usd', 'beneficiaries', 'spending_per_beneficiary_usd'],
@@ -3095,7 +3095,7 @@ async function loadExplorerDataset(
       const activeTab = tabs.some((t) => t.id === requestedTab) ? requestedTab! : 'providers';
 
       if (activeTab === 'payments') {
-        const raw = await readBoundedParquetSlice(
+        const raw = await readExplorerSliceRows(
           manifest,
           'cms_open_payments_summaries',
           ['observation_id', 'program_year', 'name', 'recipient_type', 'npi', 'state', 'general_amount_usd', 'research_amount_usd', 'category_amount_usd'],
@@ -3149,7 +3149,7 @@ async function loadExplorerDataset(
           rows,
         };
       } else {
-        const raw = await readBoundedParquetSlice(
+        const raw = await readExplorerSliceRows(
           manifest,
           'cms_medicare_provider',
           ['npi', 'last_or_organization_name', 'first_name', 'specialty', 'city', 'state', 'beneficiaries', 'services', 'medicare_payment_usd'],
@@ -3212,7 +3212,7 @@ async function loadExplorerDataset(
     // 7. COURTS
     // ------------------------------------------------------------------
     case 'insight-judiciary-precedent': {
-      const raw = await readBoundedParquetSlice(
+      const raw = await readExplorerSliceRows(
         manifest,
         'scdb_cases',
         ['case_id', 'term', 'chief', 'case_name', 'date_decision', 'us_cite', 'maj_votes', 'min_votes', 'precedent_alteration'],
@@ -3283,7 +3283,7 @@ async function loadExplorerDataset(
 
       if (activeTab === 'sec') {
         const [filRows, multi] = await Promise.all([
-          readBoundedParquetSlice(
+          readExplorerSliceRows(
             manifest,
             'sec_filings',
             ['cik', 'accession', 'form', 'filing_date', 'filing_url', 'primary_document_url'],
@@ -3342,7 +3342,7 @@ async function loadExplorerDataset(
         };
       } else if (activeTab === 'facts') {
         const [factRows, multi] = await Promise.all([
-          readBoundedParquetSlice(
+          readExplorerSliceRows(
             manifest,
             'sec_reported_facts',
             ['cik', 'label', 'concept', 'value_text', 'unit', 'fiscal_year', 'form', 'filing_url'],
@@ -3396,7 +3396,7 @@ async function loadExplorerDataset(
           rows,
         };
       } else {
-        const raw = await readBoundedParquetSlice(
+        const raw = await readExplorerSliceRows(
           manifest,
           'courtlistener_bankruptcy_dockets',
           ['cl_docket_id', 'court_id', 'docket_number', 'case_name', 'date_filed', 'date_terminated', 'assigned_to_str'],

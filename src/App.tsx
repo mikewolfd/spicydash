@@ -163,8 +163,8 @@ export default function App() {
       .then((index) => {
         if (active) setLiveDdkIndex(index);
       })
-      .catch(() => {
-        // Non-blocking catalog metadata counter
+      .catch((err) => {
+        console.warn('[App] live DDK catalog index unavailable:', err);
       });
     fetchPrecomputedTrails()
       .then((bundle) => {
@@ -172,8 +172,8 @@ export default function App() {
           setAllPrecomputedTrails(bundle.trails);
         }
       })
-      .catch(() => {
-        // Explicit zero fallback: leave trails empty if unreachable
+      .catch((err) => {
+        console.warn('[App] precomputed trails unavailable:', err);
       });
     return () => {
       active = false;
@@ -300,7 +300,8 @@ export default function App() {
       .then((graph) => {
         setLiveCatalogGraph(graph);
       })
-      .catch(() => {
+      .catch((err) => {
+        console.warn('[App] live catalog graph fetch failed:', err);
         graphFetchStartedRef.current = false;
       })
       .finally(() => {
@@ -323,7 +324,8 @@ export default function App() {
       .then((fed) => {
         setFederationGraph(fed);
       })
-      .catch(() => {
+      .catch((err) => {
+        console.warn('[App] federation graph fetch failed:', err);
         federationFetchStartedRef.current = false;
       })
       .finally(() => {
