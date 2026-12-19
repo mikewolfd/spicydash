@@ -4,7 +4,13 @@ import { isSourceSearch } from '../utils/officialUrlComposer.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { committeeIndex, committeeNameHistory, DirectoryNames, indexPeople, personMatch, termTable } from './directory.ts';
-import { subjectBills, topicProfile } from './topics.ts';
+import {
+  formatBillIdLabel,
+  formatCongressFilter,
+  formatCongressSession,
+  subjectBills,
+  topicProfile,
+} from './topics.ts';
 import { createAtlas } from '../utils/graphKernel.ts';
 import { duckDbTableFilter } from '../utils/ddkBridge.ts';
 
@@ -94,6 +100,27 @@ test('Count each bill once for exact subjects and preserve partial coverage and 
   assert.equal(page.stats[2].scopeNote, '1 across vocabularies');
   assert.equal(page.tables.at(-1)?.rows[1].cellDestinations?.term.kind, 'none');
   assert.equal(duckDbTableFilter(page.ddkTables.at(-1)!), "WHERE list_contains(subjects, 'Medicare')");
+
+  // Verify Congress, bill count, and sample bill cells are all clickable links
+  assert.equal(formatCongressSession(119), '119th Congress (2025–2026)');
+  assert.equal(formatCongressFilter(101), '101st Congress');
+  assert.equal(formatBillIdLabel('119-s-2'), 'S. 2');
+  const byCong = page.tables.find((t) => t.id === 'topic-bills')!;
+  assert.equal(byCong.rows[0].cells.congress, '119th Congress (2025–2026)');
+  assert.equal(byCong.rows[0].cells.example, 'S. 2');
+  assert.equal(byCong.rows[0].cellDestinations?.congress?.kind, 'dashboard');
+  assert.equal(byCong.rows[0].cellDestinations?.count?.kind, 'dashboard');
+  assert.equal(byCong.rows[0].cellDestinations?.example?.kind, 'archetype');
+  assert.equal(
+    byCong.rows[0].cellDestinations?.example?.kind === 'archetype'
+      ? byCong.rows[0].cellDestinations.example.archetype
+      : null,
+    'bill-diff'
+  );
+  const recentTbl = page.tables.find((t) => t.id === 'topic-recent-bills')!;
+  assert.equal(recentTbl.rows.length, 2);
+  assert.equal(recentTbl.rows[0].cellDestinations?.bill?.kind, 'archetype');
+  assert.equal(recentTbl.rows[0].cellDestinations?.title?.kind, 'archetype');
 });
 
 test('Escape text in executable subject filters, keep descriptive hints inert, and distinguish failed reads from zero', async () => {

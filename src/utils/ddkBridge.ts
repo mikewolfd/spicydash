@@ -10,12 +10,14 @@ import {
   LiveDdkIndex,
   LiveDdkTableInfo,
 } from '../types/civic';
+import {
+  DDK_CATALOG_WEB_URL,
+  DDK_DATA_ORIGIN,
+  DDK_POINTER_URL,
+} from '../config/catalogUrls.ts';
 import { escapeCsvCell } from './formatters';
 
-export const DDK_CATALOG_WEB_URL = 'https://ddk.spicygov.ai/';
-export const DDK_POINTER_URL =
-  'https://data.spicygov.ai/ddk-catalogs/spicy-regs/current.json';
-const DDK_DATA_ORIGIN = 'https://data.spicygov.ai/';
+export { DDK_CATALOG_WEB_URL, DDK_POINTER_URL };
 
 interface RawPointer {
   release_id: string;

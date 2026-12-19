@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   formatAdministrationTag,
   formatDashboardCard,
+  formatHumanSourceTableName,
   formatReadableDate,
   parseCommitteeActivityReportMeta,
 } from './homepageFormatting.ts';
@@ -65,7 +66,7 @@ test('formatDashboardCard preserves stable directory titles before and after hyd
     pillar: 'money',
     title: 'Corporate parent and committee links',
     cardHeadline: 'Corporate families span contracts, PACs, and Hill testimony',
-    cardSummary: '3,463 parent groups and 15,010 connected PAC links in SpicyEntities.',
+    cardSummary: '3,463 parent groups and 15,010 connected PAC links across public records.',
     updatedDate: 'Dec 16, 2026',
     dataSource: 'live',
     ddkTables: [
@@ -75,7 +76,7 @@ test('formatDashboardCard preserves stable directory titles before and after hyd
   });
   assert.equal(corporateDir.heading, 'Corporate parent and committee links');
   assert.equal(corporateLive.heading, 'Corporate parent and committee links');
-  assert.equal(corporateLive.sourceAndPeriod, 'SpicyEntities, Entity Registry');
+  assert.equal(corporateLive.sourceAndPeriod, 'Entity Registry');
 
   const healthcare = formatDashboardCard({
     id: 'insight-healthcare',
@@ -97,4 +98,29 @@ test('formatDashboardCard preserves stable directory titles before and after hyd
   );
   assert.ok(!/^Live\s/i.test(healthcare.detail));
   assert.equal(healthcare.sourceAndPeriod, 'CMS, CMS HCRIS · 2024');
+});
+
+test('formatHumanSourceTableName hides internal catalog prefixes like refspec and spicyentities', () => {
+  assert.equal(
+    formatHumanSourceTableName('refspec.agency-registry-organizations'),
+    'Federal Agency Directory'
+  );
+  assert.equal(
+    formatHumanSourceTableName('spicyentities.projected-relationships'),
+    'Public-Record Relationships'
+  );
+  assert.equal(
+    formatHumanSourceTableName('refspec.custom-cfr-index'),
+    'Custom CFR Index'
+  );
+  for (const raw of [
+    'refspec.agency-registry-events',
+    'refspec.atlas-concepts',
+    'spicyentities.entity-lifecycle-events',
+    'spicyentities.witness-appearance-decisions',
+    'spicyentities.organization_crosswalk',
+  ]) {
+    const label = formatHumanSourceTableName(raw);
+    assert.doesNotMatch(label, /refspec|spicyentit/i);
+  }
 });

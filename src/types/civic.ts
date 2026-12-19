@@ -1,5 +1,56 @@
-import type { CivicDestination } from '../utils/destinationModel.ts';
-export type { CivicDestination } from '../utils/destinationModel.ts';
+export type ExplorerRequest = {
+  query: string;
+  filter: string;
+  sort?: string;
+  dir?: 'asc' | 'desc';
+  page?: number;
+  tab?: string;
+};
+
+/**
+ * Single discriminated destination model shared across charts, tables, search,
+ * suggestions, profiles, and the activity feed.
+ */
+export type CivicDestination =
+  | {
+      kind: 'archetype';
+      archetype: EntityArchetypeId;
+      key: string;
+      label?: string;
+    }
+  | {
+      kind: 'dashboard';
+      insightId: string;
+      label?: string;
+      explorer?: Partial<ExplorerRequest>;
+    }
+  | {
+      kind: 'topic';
+      topicId: string;
+      label?: string;
+    }
+  | {
+      kind: 'external';
+      url: string;
+      publisher: string;
+      label: string;
+      /** True for generic source directories/browsers that must stay separate from record titles */
+      isGenericBrowse?: boolean;
+    }
+  | {
+      kind: 'jump';
+      sectionId: string;
+      label?: string;
+      filterRole?: string;
+    }
+  | {
+      kind: 'search';
+      query: string;
+      label?: string;
+    }
+  | {
+      kind: 'none';
+    };
 
 export type BranchKey = 'legislative' | 'executive' | 'judicial' | 'money';
 
@@ -106,7 +157,7 @@ export interface DdkTableRef {
   parquetUrl?: string;
   tableName: string;
   plainRole: string;
-  filterHint: string;
+  filterHint?: string;
   /** Only for predicates generated from source-backed fields with quoted literals. */
   whereSql?: string;
 }
@@ -740,6 +791,83 @@ export interface NotableTwoHopPath {
   summary: string;
 }
 
+export type NetworkClusterId =
+  | 'revolving_door'
+  | 'cross_sector'
+  | 'ownership_governance'
+  | 'political_network'
+  | 'testimony';
+
+export interface NetworkBridgeEvidence {
+  id: string;
+  label: string;
+  kind: string;
+  degree: number;
+  relToAnchor: string;
+  relToTarget: string;
+  roleDetail?: string;
+  conflict: boolean;
+}
+
+export interface WeightedNetworkLink {
+  target: GraphNodeSummary;
+  clusterId: NetworkClusterId;
+  clusterLabel: string;
+  sharedBridgeCount: number;
+  /** Adamic-Adar structural tie weight: sum(1 / log2(deg(bridge) + 1)) */
+  adamicAdarScore: number;
+  /** 1..100 normalized strength relative to the strongest corridor for this entity */
+  relativeStrength: number;
+  /** True when target also has a direct 1-hop edge with the anchor (closed 3-node triangle) */
+  isClosedTriangle: boolean;
+  /** True when bridges cross distinct civic domains (e.g. former official + testimony/ownership) */
+  crossDomain: boolean;
+  hasConflict: boolean;
+  bridges: NetworkBridgeEvidence[];
+}
+
+export interface KeystoneBridgeItem {
+  node: GraphNodeSummary;
+  roleAtAnchor: string;
+  outsideReachCount: number;
+  brokerageScore: number;
+  crossDomain: boolean;
+  hasConflict: boolean;
+  topConnections: {
+    id: string;
+    label: string;
+    kind: string;
+    relationshipLabel: string;
+  }[];
+}
+
+export interface NetworkClusterSummary {
+  id: NetworkClusterId;
+  label: string;
+  description: string;
+  count: number;
+  totalSharedBridges: number;
+}
+
+export interface GraphNeighborhoodAnalysis {
+  found: boolean;
+  anchor: GraphNodeSummary;
+  narrativeHighlight: string;
+  summary: {
+    directConnections: number;
+    weightedPartnersCount: number;
+    multiBridgePartnersCount: number;
+    closedTrianglesCount: number;
+    keystoneCount: number;
+    scannedNeighbors: number;
+    skippedSuperHubs: number;
+    hubDegreeThreshold: number;
+  };
+  clusters: NetworkClusterSummary[];
+  strongestLinks: WeightedNetworkLink[];
+  keystoneBridges: KeystoneBridgeItem[];
+}
+
 export interface ExecutiveOrderSection {
   number: string;
   heading: string;
@@ -972,4 +1100,97 @@ export interface LiveActivityFeedPayload {
   sampledScopeNote?: string;
 }
 
+export interface DashboardExplorerTab {
+  id: string;
+  label: string;
+  description?: string;
+  sourceTable?: string;
+}
 
+export interface DashboardExplorerFilterOption {
+  value: string;
+  label: string;
+  count?: number;
+}
+
+export interface DashboardExploreResponse {
+  insightId: string;
+  title: string;
+  subtitle: string;
+  searchPlaceholder: string;
+  sourceTable: string;
+  tabs?: DashboardExplorerTab[];
+  activeTab: string;
+  filterLabel?: string;
+  filterOptions?: DashboardExplorerFilterOption[];
+  activeFilter: string;
+  query: string;
+  sort?: string;
+  dir: 'asc' | 'desc';
+  page: number;
+  pageSize: number;
+  totalRows: number;
+  totalPages: number;
+  scannedRows?: number;
+  sourceTotalRows?: number;
+  scopeNote?: string;
+  columns: DataTableColumn[];
+  rows: DataTableRow[];
+}
+
+export interface TopicBriefingPayload {
+  id: string;
+  name: string;
+  subtitle: string;
+  plainSummary: string;
+  stats: KeyStat[];
+  agencies: {
+    key: string;
+    name: string;
+    shortName: string;
+    ruleCount: number;
+    gaoCount: number;
+  }[];
+  pendingRules: DataTableSection;
+  recentBills: DataTableSection;
+  lobbyingIssues: DataTableSection;
+  policyConcepts: {
+    label: string;
+    scheme: string;
+    definition?: string;
+  }[];
+  dashboardLinks: {
+    insightId: string;
+    title: string;
+    summary: string;
+    kicker: string;
+    filterHint: string;
+    explorer?: { query?: string; filter?: string; tab?: string };
+  }[];
+  ddkTables: DdkTableRef[];
+  releaseId: string;
+  updatedDate: string;
+}
+
+export interface EntityRelationshipsPageResponse {
+  key: string;
+  title: string;
+  totalRelationships: number;
+  filteredTotal: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+  query: string;
+  roleFilter: string;
+  roleCounts: { role: string; label: string; count: number }[];
+  relationships: GraphEdgeRecord[];
+  destinations: Record<string, CivicDestination>;
+}
+
+export interface CatalogTablePreviewResponse {
+  tableName: string;
+  rowCount: number;
+  columns: string[];
+  rows: Record<string, string>[];
+  parquetUrl?: string;
+}

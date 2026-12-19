@@ -1,3 +1,4 @@
+import { asNumber as num, asString as str } from '../utils/civicPrimitives.ts';
 import { docketCoverage, openPaymentsTotals } from './publishedSummaries.ts';
 import { formatFecMatterLabel, summarizeFecMatters } from './fecMatters.ts';
 import { committeeReports, REPORT_COLUMNS } from './committeeReports.ts';
@@ -24,6 +25,7 @@ import {
   assertAllowedParquetUrl,
   resilientParquetFetch,
 } from '../utils/parquetRangeReader.ts';
+import { TtlCache } from './ttlCache.ts';
 
 export interface ExtendedManifestEntry {
   url: string;
@@ -57,22 +59,6 @@ export const EXTENDED_LIVE_INSIGHT_IDS = new Set<string>([
   'insight-corporate-distress',
 ]);
 
-function num(v: unknown): number {
-  if (typeof v === 'number' && Number.isFinite(v)) return v;
-  if (typeof v === 'bigint') return Number(v);
-  if (typeof v === 'string') {
-    const cleaned = v.replace(/[$,\s]/g, '');
-    const parsed = Number(cleaned);
-    return Number.isFinite(parsed) ? parsed : 0;
-  }
-  return 0;
-}
-
-function str(v: unknown, fallback = ''): string {
-  if (v === null || v === undefined) return fallback;
-  const s = String(v).trim();
-  return s || fallback;
-}
 
 function isoDateOrEmpty(v: unknown): string {
   if (!v) return '';
@@ -150,16 +136,15 @@ async function openReleaseTable(manifest: ExtendedManifestView, tableName: strin
 }
 
 interface CachedSlice {
-  releaseId: string;
-  cachedAt: number;
   rows: Record<string, unknown>[];
   totalRows: number;
   sampled: boolean;
 }
 
-const SLICE_CACHE_TTL_MS = 15 * 60 * 1000;
-const sliceCache = new Map<string, CachedSlice>();
-const sliceInFlight = new Map<string, Promise<{ rows: Record<string, unknown>[]; totalRows: number; sampled: boolean }>>();
+const SLICE_STORE = new TtlCache<CachedSlice>({
+  ttlMs: 15 * 60 * 1000,
+  maxEntries: 128,
+});
 
 /**
  * Reads a bounded slice of rows from a remote Parquet file via HTTP Range requests
@@ -171,7 +156,8 @@ export async function readBoundedParquetSlice<T extends Record<string, unknown>>
   tableName: string,
   columns: string[],
   maxRows = 1500,
-  hardCap = 1500
+  hardCap = 1500,
+  options?: { fromHead?: boolean }
 ): Promise<{ rows: T[]; totalRows: number; sampled: boolean }> {
   const entry = manifest.byTableName[tableName];
   if (!entry?.url) {
@@ -180,72 +166,52 @@ export async function readBoundedParquetSlice<T extends Record<string, unknown>>
   assertAllowedParquetUrl(entry.url);
 
   const boundedMax = Math.min(maxRows, Math.max(1500, hardCap));
-  const cacheKey = `${manifest.releaseId}::${tableName}::${columns.join(',')}::${boundedMax}`;
-  const cached = sliceCache.get(cacheKey);
-  if (
-    cached &&
-    cached.releaseId === manifest.releaseId &&
-    Date.now() - cached.cachedAt < SLICE_CACHE_TTL_MS
-  ) {
-    return {
-      rows: cached.rows as T[],
-      totalRows: cached.totalRows,
-      sampled: cached.sampled,
-    };
-  }
+  const fromHead = Boolean(options?.fromHead);
+  const cacheKey = `${manifest.releaseId}::${tableName}::${columns.join(',')}::${boundedMax}::${fromHead ? 'head' : 'tail'}`;
 
-  let pending = sliceInFlight.get(cacheKey);
-  if (!pending) {
-    pending = (async () => {
-      let lastErr: unknown;
-      for (let attempt = 0; attempt < 4; attempt++) {
-        try {
-          const { file, meta } = await openReleaseTable(manifest, tableName);
-          const fileRows = entry.rowCount;
-          const totalRows = fileRows;
-          if (fileRows === 0) {
-            return { rows: [], totalRows, sampled: false };
-          }
-          const readCount = Math.min(fileRows, boundedMax);
-          const rowStart = fileRows > readCount ? Math.max(0, fileRows - readCount) : 0;
-          const rows = (await parquetReadObjects({
-            file, metadata: meta,
-            compressors,
-            columns,
-            rowStart,
-            rowEnd: rowStart + readCount,
-          })) as unknown as Record<string, unknown>[];
-          const result = {
-            rows,
-            totalRows,
-            sampled: totalRows > readCount,
-          };
-          sliceCache.set(cacheKey, {
-            releaseId: manifest.releaseId,
-            cachedAt: Date.now(),
-            ...result,
-          });
-          return result;
-        } catch (err) {
-          lastErr = err;
-          const msg = err instanceof Error ? err.message : String(err);
-          if (msg.startsWith('Incomplete release table') || msg.includes('parquet column not found') || msg.includes('not found in DDK catalog')) {
-            throw err;
-          }
-          if (attempt < 3) {
-            const jitter = Math.floor(Math.random() * 250);
-            await new Promise((r) => setTimeout(r, 450 * (attempt + 1) + jitter));
-          }
+  const res = await SLICE_STORE.getOrLoad(cacheKey, async () => {
+    let lastErr: unknown;
+    for (let attempt = 0; attempt < 4; attempt++) {
+      try {
+        const { file, meta } = await openReleaseTable(manifest, tableName);
+        const fileRows = entry.rowCount;
+        const totalRows = fileRows;
+        if (fileRows === 0) {
+          return { rows: [], totalRows, sampled: false };
+        }
+        const readCount = Math.min(fileRows, boundedMax);
+        const rowStart = fromHead
+          ? 0
+          : fileRows > readCount
+            ? Math.max(0, fileRows - readCount)
+            : 0;
+        const rows = (await parquetReadObjects({
+          file, metadata: meta,
+          compressors,
+          columns,
+          rowStart,
+          rowEnd: rowStart + readCount,
+        })) as unknown as Record<string, unknown>[];
+        return {
+          rows,
+          totalRows,
+          sampled: totalRows > readCount,
+        };
+      } catch (err) {
+        lastErr = err;
+        const msg = err instanceof Error ? err.message : String(err);
+        if (msg.startsWith('Incomplete release table') || msg.includes('parquet column not found') || msg.includes('not found in DDK catalog')) {
+          throw err;
+        }
+        if (attempt < 3) {
+          const jitter = Math.floor(Math.random() * 250);
+          await new Promise((r) => setTimeout(r, 450 * (attempt + 1) + jitter));
         }
       }
-      throw lastErr instanceof Error ? lastErr : new Error(String(lastErr));
-    })().finally(() => {
-      sliceInFlight.delete(cacheKey);
-    });
-    sliceInFlight.set(cacheKey, pending);
-  }
+    }
+    throw lastErr instanceof Error ? lastErr : new Error(String(lastErr));
+  });
 
-  const res = await pending;
   return {
     rows: res.rows as T[],
     totalRows: res.totalRows,

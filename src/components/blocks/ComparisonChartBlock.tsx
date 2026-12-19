@@ -12,6 +12,7 @@ interface ComparisonChartBlockProps {
   chart: ComparisonChartSection;
   onOpenRecordId?: (recordId: string) => void;
   onOpenCatalogTable?: (tableName: string) => void;
+  onFilterSelect?: (filterValue: string) => void;
 }
 
 function formatAxisTick(
@@ -791,6 +792,7 @@ export function ComparisonChartBlock({
   chart,
   onOpenRecordId,
   onOpenCatalogTable,
+  onFilterSelect,
 }: ComparisonChartBlockProps) {
   const maxVal = Math.max(
     ...chart.points.flatMap((p) => [
@@ -904,22 +906,31 @@ export function ComparisonChartBlock({
             return (
               <div key={`${pt.label}-${index}`} className="space-y-1.5">
                 <div className="flex flex-wrap items-baseline justify-between gap-2 text-xs sm:text-sm">
-                  <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 min-w-0">
-                    <CivicLink
-                      text={pt.label}
-                      destination={pt.destination}
-                      targetRecordId={pt.targetRecordId}
-                      className="inline-flex items-center gap-1 font-semibold"
-                    >
-                      <span>{pt.label}</span>
-                      {pt.targetRecordId && (
-                        <ArrowRight className="h-3 w-3 shrink-0" aria-hidden="true" />
+                    <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 min-w-0">
+                      <CivicLink
+                        text={pt.label}
+                        destination={pt.destination}
+                        targetRecordId={pt.targetRecordId}
+                        className="inline-flex items-center gap-1 font-semibold"
+                      >
+                        <span>{pt.label}</span>
+                        {pt.targetRecordId && (
+                          <ArrowRight className="h-3 w-3 shrink-0" aria-hidden="true" />
+                        )}
+                      </CivicLink>
+                      {pt.meta && (
+                        <span className="text-xs font-normal text-[#56685d]">· {pt.meta}</span>
                       )}
-                    </CivicLink>
-                    {pt.meta && (
-                      <span className="text-xs font-normal text-[#56685d]">· {pt.meta}</span>
-                    )}
-                  </div>
+                      {onFilterSelect && (
+                        <button
+                          type="button"
+                          onClick={() => onFilterSelect(pt.label)}
+                          className="text-xs font-medium text-[#245c3a] hover:underline cursor-pointer"
+                        >
+                          Filter table
+                        </button>
+                      )}
+                    </div>
                   <div className="flex items-baseline gap-3 font-mono text-xs tabular-nums">
                     <span className="font-semibold text-[#245c3a]">{pt.primaryLabel}</span>
                     {pt.secondaryLabel && (

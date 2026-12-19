@@ -20,10 +20,10 @@ export function ScorecardListBlock({
 
       <div className="mt-4 space-y-4">
         {scorecards.map((sc) => {
-          const pct = Math.min(
-            100,
-            Math.max(0, Math.round((sc.score / sc.maxScore) * 100))
-          );
+          const pct =
+            sc.maxScore > 0
+              ? Math.min(100, Math.max(0, Math.round((sc.score / sc.maxScore) * 100)))
+              : 0;
           return (
             <div
               key={`${sc.group}-${sc.topic}`}

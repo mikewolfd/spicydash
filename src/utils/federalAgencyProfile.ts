@@ -1,4 +1,5 @@
 import type { KeyStat } from '../types/civic.ts';
+import { formatOrdinal as ordinalCongress } from './civicPrimitives.ts';
 
 export interface AgencyLookupCandidate {
   resource_iri: string;
@@ -47,22 +48,6 @@ const DEPARTMENTS_WITH_THE = new Set([
   'navy',
 ]);
 
-function ordinalCongress(numStr: string): string {
-  const n = Number(numStr);
-  if (!Number.isFinite(n)) return `${numStr}th`;
-  const mod100 = n % 100;
-  if (mod100 >= 11 && mod100 <= 13) return `${n}th`;
-  switch (n % 10) {
-    case 1:
-      return `${n}st`;
-    case 2:
-      return `${n}nd`;
-    case 3:
-      return `${n}rd`;
-    default:
-      return `${n}th`;
-  }
-}
 
 /**
  * Detect presidential nomination IDs like "111-pn-220", "111 Pn 220", or
@@ -78,6 +63,61 @@ export function formatNominationRecordLabel(raw: string): string | null {
   const cong = ordinalCongress(m[1]);
   const num = m[2];
   return `Presidential Nomination PN${num} (${cong} Congress)`;
+}
+
+/**
+ * Extract a concise Senate nomination reference like "PN24-7 (119th Congress)"
+ * suitable for appending to role details without replacing the nominee's name.
+ */
+export function formatNominationCitation(raw: string): string | null {
+  const full = formatNominationRecordLabel(raw);
+  if (!full) return null;
+  return full.replace(/^Presidential Nomination\s+/i, '');
+}
+
+/**
+ * Resolves the display label and kind for a graph edge endpoint, always
+ * prioritizing a resolved canonical person/organization name over a Senate
+ * nomination identifier while preserving the nomination citation for role details.
+ */
+export function resolveRelationshipEndpointDisplay(params: {
+  canonicalName?: string;
+  identifier: string;
+  entityId: string;
+  rawKind: string;
+  fallbackLabel: string;
+}): {
+  label: string;
+  kind: string;
+  nominationCitation?: string;
+} {
+  const canonical = params.canonicalName?.trim();
+  const nomLabel =
+    formatNominationRecordLabel(params.identifier) ||
+    formatNominationRecordLabel(params.entityId);
+  const nomCitation =
+    formatNominationCitation(params.identifier) ||
+    formatNominationCitation(params.entityId) ||
+    undefined;
+
+  if (canonical) {
+    return {
+      label: canonical,
+      kind: params.rawKind,
+      nominationCitation: nomCitation,
+    };
+  }
+  if (nomLabel) {
+    return {
+      label: nomLabel,
+      kind: 'nomination',
+      nominationCitation: nomCitation,
+    };
+  }
+  return {
+    label: params.fallbackLabel,
+    kind: params.rawKind,
+  };
 }
 
 /**
@@ -190,10 +230,36 @@ export function matchesExternalAgencyName(
   );
 }
 
+const OMB_RIN_PREFIX_BY_AGENCY: Record<string, RegExp> = {
+  HHS: /^09\d{2}-/,
+  TREAS: /^15\d{2}-/,
+  DOE: /^19\d{2}-/,
+  EPA: /^20\d{2}-/,
+  DOT: /^21\d{2}-/,
+  HUD: /^25\d{2}-/,
+  VA: /^29\d{2}-/,
+  DOD: /^07\d{2}-/,
+  DOJ: /^11\d{2}-/,
+  DOI: /^10\d{2}-/,
+  USDA: /^05\d{2}-/,
+  DOC: /^06\d{2}-/,
+  DOL: /^12\d{2}-/,
+  ED: /^18\d{2}-/,
+  DHS: /^16\d{2}-/,
+  FCC: /^3060-/,
+  NRC: /^3150-/,
+  SEC: /^3235-/,
+  FTC: /^3084-/,
+  FERC: /^1902-/,
+  IRS: /^1545-/,
+  CMS: /^0938-/,
+  FDA: /^0910-/,
+};
+
 /**
  * Match an OIRA review row (with agencyName, agencyCode, and optional RIN) to a
- * federal agency, including child sub-agencies and EPA's official OMB RIN 20xx series
- * (since OIRA files modern EPA reviews under program offices like OW, OAR, OCSPP, OLEM).
+ * federal agency, including child sub-agencies and official OMB 4-digit RIN prefixes
+ * (since OIRA files modern agency reviews under sub-bureau program office codes).
  */
 export function matchesOiraAgency(
   candidateName: string,
@@ -215,12 +281,23 @@ export function matchesOiraAgency(
   ) {
     return true;
   }
-  if (
-    (shortName?.trim().toUpperCase() === 'EPA' ||
-      agencyName.trim().toLowerCase() === 'environmental protection agency') &&
-    /^20\d{2}-/.test(candidateRin.trim())
-  ) {
-    return true;
+  const cleanRin = candidateRin.trim();
+  if (cleanRin) {
+    const candidateKeys = [
+      shortName?.trim().toUpperCase() || '',
+      ...regGovCodes.map((c) => c.trim().toUpperCase()),
+    ].filter(Boolean);
+    const lowerName = agencyName.trim().toLowerCase();
+    if (lowerName === 'environmental protection agency') candidateKeys.push('EPA');
+    if (lowerName.includes('health and human services')) candidateKeys.push('HHS');
+    if (lowerName.includes('treasury')) candidateKeys.push('TREAS');
+    if (lowerName.includes('nuclear regulatory')) candidateKeys.push('NRC');
+    if (lowerName.includes('energy') && lowerName.includes('department')) candidateKeys.push('DOE');
+    if (lowerName.includes('federal communications commission')) candidateKeys.push('FCC');
+    for (const k of candidateKeys) {
+      const re = OMB_RIN_PREFIX_BY_AGENCY[k];
+      if (re && re.test(cleanRin)) return true;
+    }
   }
   if (subAgencies.length > 0) {
     return subAgencies.some((sub) =>
@@ -234,6 +311,94 @@ export function matchesOiraAgency(
     );
   }
   return false;
+}
+
+/**
+ * Primary statutory CFR title & part ranges for major federal agencies so
+ * agency profiles surface their core regulations alongside ethics/admin parts.
+ */
+const PRIMARY_CFR_RANGES_BY_AGENCY: Record<string, { title: number; minPart: number; maxPart: number }> = {
+  FCC: { title: 47, minPart: 0, maxPart: 101 },
+  EPA: { title: 40, minPart: 1, maxPart: 1099 },
+  NRC: { title: 10, minPart: 0, maxPart: 199 },
+  FERC: { title: 18, minPart: 1, maxPart: 399 },
+  FDA: { title: 21, minPart: 1, maxPart: 1299 },
+  SEC: { title: 17, minPart: 200, maxPart: 300 },
+  FTC: { title: 16, minPart: 0, maxPart: 999 },
+  FAA: { title: 14, minPart: 1, maxPart: 199 },
+  IRS: { title: 26, minPart: 1, maxPart: 602 },
+};
+
+export function matchesAgencyPrimaryCfr(
+  resource: string,
+  shortName?: string,
+  regGovCodes: string[] = []
+): boolean {
+  const m = resource.match(/^urn:ref:cfr-part:(\d+):(\d+)$/i);
+  if (!m) return false;
+  const title = Number(m[1]);
+  const part = Number(m[2]);
+  const keys = [shortName?.toUpperCase() || '', ...regGovCodes.map((c) => c.toUpperCase())].filter(Boolean);
+  for (const k of keys) {
+    const range = PRIMARY_CFR_RANGES_BY_AGENCY[k];
+    if (range && title === range.title && part >= range.minPart && part <= range.maxPart) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Parse a Treasury Account Symbol URN like "urn:ref:treasury-account:027%200100"
+ * or "urn:ref:treasury-account:027X0100" into a clean account symbol and fund type.
+ */
+export function extractTreasuryAccountSymbol(
+  resource?: string
+): { symbol: string; availability: string } | null {
+  if (!resource) return null;
+  const m = resource.match(/^urn:ref:treasury-account:(.+)$/i);
+  if (!m) return null;
+  let raw = m[1].trim();
+  try {
+    raw = decodeURIComponent(raw).trim();
+  } catch {
+    // Preserve raw URN token if malformed percent-encoding appears
+  }
+  const noYear = raw.match(/^(\d{3})X(\d{4})$/i);
+  if (noYear) {
+    return { symbol: `${noYear[1]}-X-${noYear[2]}`, availability: 'No-year appropriation' };
+  }
+  const annual = raw.match(/^(\d{3})\s+(\d{4})$/);
+  if (annual) {
+    return { symbol: `${annual[1]}-${annual[2]}`, availability: 'Annual / multi-year' };
+  }
+  return { symbol: raw.replace(/\s+/g, '-'), availability: 'Treasury account' };
+}
+
+/**
+ * Strip redundant agency prefixes/suffixes from Treasury Account Symbol labels
+ * such as "Federal Communication Commission — Salaries and Expenses, Federal Communications Commission".
+ */
+export function cleanTreasuryAccountLabel(label: string, agencyName: string): string {
+  let clean = label.trim();
+  // Remove leading "<Agency Name> — " (allowing minor singular/plural typo like Communication vs Communications)
+  const dashIdx = clean.indexOf(' — ');
+  if (dashIdx > 0) {
+    clean = clean.slice(dashIdx + 3).trim();
+  }
+  const variants = getAgencyNameVariants(agencyName);
+  for (const v of variants) {
+    if (v.length < 6) continue;
+    const escaped = v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    clean = clean.replace(new RegExp(`,\\s*${escaped}\\s*$`, 'i'), '').trim();
+  }
+  // Also strip trailing ", <short stem>" like ", Agriculture" or ", Commerce"
+  const deptStem = agencyName.match(/^(?:Department\s+of\s+(?:the\s+)?)?(.+?)(?:\s+Department)?$/i)?.[1]?.trim();
+  if (deptStem && deptStem.length >= 5) {
+    const escaped = deptStem.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    clean = clean.replace(new RegExp(`,\\s*${escaped}\\s*$`, 'i'), '').trim();
+  }
+  return clean || label.trim();
 }
 
 /**
@@ -262,6 +427,10 @@ export function extractCfrNotation(
     const cfrPart = resource.match(/^urn:ref:cfr-part:(\d+):(\d+)$/i);
     if (cfrPart) {
       return `${cfrPart[1]} CFR Part ${cfrPart[2]}`;
+    }
+    const court = resource.match(/^urn:ref:courtlistener-jurisdiction:([a-z0-9_-]+)$/i);
+    if (court) {
+      return court[1].toUpperCase();
     }
   }
 
@@ -458,10 +627,10 @@ export function buildFederalAgencyStats(
       label: 'CFR & Legal Concepts',
       value: fmtCount(input.atlasConceptCount),
       unit: 'concepts',
-      scopeNote: 'Exact in RefSpec Atlas',
+      scopeNote: 'Official legal & regulatory index',
       plainNote:
-        'Code of Federal Regulations parts and legal subject terms mapped to this agency in RefSpec.',
-      stafferNote: 'Matched rows in refspec atlas-concepts.',
+        'Code of Federal Regulations parts and legal subject terms mapped to this agency.',
+      stafferNote: 'Matched rows in legal concepts index.',
       targetSectionId: 'agency-cfr-concepts',
     });
   }
@@ -562,7 +731,7 @@ export function buildFederalAgencySummary(
   }
   if (input.atlasConceptCount > 0) {
     parts.push(
-      `${fmtCount(input.atlasConceptCount)} RefSpec CFR & legal ${input.atlasConceptCount === 1 ? 'concept' : 'concepts'}`
+      `${fmtCount(input.atlasConceptCount)} CFR & legal ${input.atlasConceptCount === 1 ? 'concept' : 'concepts'}`
     );
   }
   if (input.subAgencyCount > 0) {

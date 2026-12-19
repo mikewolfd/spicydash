@@ -34,6 +34,26 @@ export interface ActionDestinationProps {
  * - Intentional searches: <button type="button"> with magnifier + visible "Search for ..." (NEVER underlined)
  * - Plain labels (kind === 'none'): plain <span>
  */
+function isSafeExternalHref(rawUrl: string): boolean {
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return false;
+  if (trimmed.startsWith('#/')) return true;
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+  } catch {
+    return false;
+  }
+}
+
+function safeHostname(rawUrl: string): string {
+  try {
+    return new URL(rawUrl, 'https://localhost').hostname;
+  } catch {
+    return 'official source';
+  }
+}
+
 export function ActionDestination({
   destination,
   text,
@@ -78,6 +98,13 @@ export function ActionDestination({
 
   // Outbound official record or explicitly labelled generic source browser
   if (destination.kind === 'external') {
+    if (!isSafeExternalHref(destination.url)) {
+      return (
+        <span className={fallbackClassName || className}>
+          {children ?? text}
+        </span>
+      );
+    }
     if (isSourceSearch(destination.url)) {
       const label = /^Search /i.test(destination.label) ? destination.label : 'Search for ' + text;
       return (
@@ -158,5 +185,5 @@ export function ActionDestination({
 }
 
 export function SourceLink({ link, text }: { link: { url: string; label: string }; text: string }) {
-  return <ActionDestination destination={{ kind: 'external', ...link, publisher: new URL(link.url, 'https://localhost').hostname }} text={text} />;
+  return <ActionDestination destination={{ kind: 'external', ...link, publisher: safeHostname(link.url) }} text={text} />;
 }

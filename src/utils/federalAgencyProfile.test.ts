@@ -3,11 +3,15 @@ import test from 'node:test';
 import {
   buildFederalAgencyStats,
   buildFederalAgencySummary,
+  cleanTreasuryAccountLabel,
   extractCfrNotation,
+  extractTreasuryAccountSymbol,
   findAgencyRecord,
   formatNominationRecordLabel,
   getAgencyNameVariants,
+  matchesAgencyPrimaryCfr,
   matchesExternalAgencyName,
+  matchesOiraAgency,
 } from './federalAgencyProfile';
 
 test('getAgencyNameVariants bridges RefSpec X Department and Department of X naming', () => {
@@ -224,5 +228,38 @@ test('buildFederalAgencyStats links metrics to evidence tables, distinguishes ex
   assert.ok(!/verified/i.test(summary));
   assert.ok(summary.includes('18 entity relationship records'));
   assert.ok(summary.includes('15 GAO recommendations'));
-  assert.ok(summary.includes('23 RefSpec CFR & legal concepts'));
+  assert.ok(summary.includes('23 CFR & legal concepts'));
+  assert.doesNotMatch(summary, /refspec|spicyentit/i);
+});
+
+test('extractTreasuryAccountSymbol, cleanTreasuryAccountLabel, matchesAgencyPrimaryCfr, and matchesOiraAgency work accurately', () => {
+  assert.deepEqual(extractTreasuryAccountSymbol('urn:ref:treasury-account:027%200100'), {
+    symbol: '027-0100',
+    availability: 'Annual / multi-year',
+  });
+  assert.deepEqual(extractTreasuryAccountSymbol('urn:ref:treasury-account:027X0100'), {
+    symbol: '027-X-0100',
+    availability: 'No-year appropriation',
+  });
+  assert.equal(
+    cleanTreasuryAccountLabel(
+      'Federal Communication Commission — Salaries and Expenses, Federal Communications Commission',
+      'Federal Communications Commission'
+    ),
+    'Salaries and Expenses'
+  );
+  assert.equal(matchesAgencyPrimaryCfr('urn:ref:cfr-part:47:15', 'FCC', ['FCC']), true);
+  assert.equal(matchesAgencyPrimaryCfr('urn:ref:cfr-part:40:60', 'FCC', ['FCC']), false);
+  assert.equal(
+    matchesOiraAgency('Centers for Medicare & Medicaid Services', 'CMS', '0938-AV12', 'Health and Human Services Department', 'HHS', ['HHS']),
+    true
+  );
+  assert.equal(
+    matchesOiraAgency('Internal Revenue Service', 'IRS', '1545-BQ99', 'Treasury Department', 'TREAS', ['TREAS']),
+    true
+  );
+  assert.equal(
+    matchesOiraAgency('Nuclear Regulatory Commission', 'NRC', '3150-AK12', 'Nuclear Regulatory Commission', 'NRC', ['NRC']),
+    true
+  );
 });

@@ -1,9 +1,12 @@
-import { useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowDown,
   ArrowLeft,
   Building2,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   Database,
   ExternalLink,
   GitBranch,
@@ -14,7 +17,7 @@ import { ALL_22_ARCHETYPES, ENGINE_GROUP_META } from '../data/archetypeRegistry'
 import {
   DataTableSection,
   EntityArchetypeId,
-  GraphEdgeRecord,
+  EntityRelationshipsPageResponse,
   LiveArchetypeDossier,
 } from '../types/civic';
 import {
@@ -25,9 +28,17 @@ import {
   isPlainLeftClick,
   jumpToSectionById,
 } from '../utils/destinationModel';
+import {
+  formatRelationshipDateContext,
+  normalizeDisplayName,
+} from '../utils/displayNormalization';
 import { formatRelationshipLabel } from '../utils/formatters';
-import { fetchArchetypeDossier } from '../utils/multiCatalogClient';
+import {
+  fetchArchetypeDossier,
+  fetchEntityRelationshipsPage,
+} from '../utils/multiCatalogClient';
 import { composeOfficialSourceLink, isSourceSearch } from '../utils/officialUrlComposer';
+import { groupProfileRelationships } from '../utils/relationshipGrouping';
 import { ActionDestination, SourceLink } from './ActionDestination';
 import { ConnectionTracerBlock } from './blocks/ConnectionTracerBlock';
 import { ExecutiveOrderDocumentBlock } from './blocks/ExecutiveOrderDocumentBlock';
@@ -249,12 +260,7 @@ function DossierEvidenceTable({ tbl }: { tbl: DataTableSection }) {
                               accent={col.mono}
                             />
                           )}
-                          {cellSubtext && tbl.id === 'topic-classifications' ? (
-                            <details className="mt-1 max-w-64 text-sm text-secondary">
-                              <summary className="cursor-pointer">Source ID</summary>
-                              <code className="break-all">{cellSubtext}</code>
-                            </details>
-                          ) : cellSubtext && (
+                          {cellSubtext && (
                             <div className="mt-1 font-sans text-xs font-normal leading-relaxed text-[#4f6055] whitespace-normal">
                               {cellSubtext}
                             </div>
@@ -323,9 +329,14 @@ export function LiveArchetypeView({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [retryNonce, setRetryNonce] = useState(0);
-  const [visibleRelCount, setVisibleRelCount] = useState(15);
   const [activeRoleFilter, setActiveRoleFilter] = useState<string>('all');
   const [relSearchText, setRelSearchText] = useState('');
+  const [relSubmittedQuery, setRelSubmittedQuery] = useState('');
+  const [relPage, setRelPage] = useState(1);
+  const [relPageData, setRelPageData] =
+    useState<EntityRelationshipsPageResponse | null>(null);
+  const [relLoading, setRelLoading] = useState(false);
+  const [expandedRelGroups, setExpandedRelGroups] = useState<Record<string, boolean>>({});
 
   const spec = ALL_22_ARCHETYPES.find((a) => a.id === (dossier?.archetype ?? archetype));
 
@@ -334,9 +345,12 @@ export function LiveArchetypeView({
     setLoading(true);
     setDossier(null);
     setError(null);
-    setVisibleRelCount(15);
     setActiveRoleFilter('all');
     setRelSearchText('');
+    setRelSubmittedQuery('');
+    setRelPage(1);
+    setRelPageData(null);
+    setExpandedRelGroups({});
     fetchArchetypeDossier(archetype, entityKey)
       .then((res) => {
         if (active) {
@@ -359,7 +373,54 @@ export function LiveArchetypeView({
     };
   }, [archetype, entityKey, retryNonce]);
 
+  // Fetch uncapped, server-paginated relationships whenever the dossier has graph relationships
+  useEffect(() => {
+    if (!dossier) return;
+    if (dossier.relationships.length === 0 && !dossier.inConnectionGraph) {
+      setRelPageData(null);
+      return;
+    }
+    let active = true;
+    setRelLoading(true);
+    fetchEntityRelationshipsPage(dossier.archetype, dossier.key, {
+      q: relSubmittedQuery,
+      role: activeRoleFilter,
+      page: relPage,
+      pageSize: 25,
+    })
+      .then((pageRes) => {
+        if (active) {
+          setRelPageData(pageRes);
+          setExpandedRelGroups({});
+        }
+      })
+      .catch(() => {
+        // Fallback smoothly to initial dossier.relationships slice if request fails
+      })
+      .finally(() => {
+        if (active) setRelLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [
+    dossier,
+    activeRoleFilter,
+    relSubmittedQuery,
+    relPage,
+  ]);
+
   const roleFilterOptions = useMemo(() => {
+    if (relPageData && relPageData.totalRelationships > 0) {
+      return [
+        { id: 'all', label: 'All', count: relPageData.totalRelationships },
+        ...relPageData.roleCounts.map((rc) => ({
+          id: rc.role,
+          label: rc.label,
+          count: rc.count,
+        })),
+      ];
+    }
     const rels = dossier?.relationships ?? [];
     if (rels.length === 0) return [];
     const counts = new Map<string, { id: string; label: string; count: number }>();
@@ -386,43 +447,36 @@ export function LiveArchetypeView({
       items.push({ id: 'conflict', label: 'Data conflict flag', count: conflictRows });
     }
     return [{ id: 'all', label: 'All', count: rels.length }, ...items];
-  }, [dossier?.relationships]);
+  }, [relPageData, dossier?.relationships]);
 
-  const filteredRelationships = useMemo(() => {
-    const rels = dossier?.relationships ?? [];
-    const byRole =
-      activeRoleFilter === 'all'
-        ? rels
-        : activeRoleFilter === 'conflict'
-          ? rels.filter((e) => e.conflict)
-          : activeRoleFilter === 'committee_member:current'
-            ? rels.filter(
-                (e) => e.relationshipType === 'committee_member' && e.isCurrent
-              )
-            : activeRoleFilter === 'committee_member:former'
-              ? rels.filter(
-                  (e) => e.relationshipType === 'committee_member' && !e.isCurrent
-                )
-              : rels.filter((e) => e.relationshipType === activeRoleFilter);
-    const q = relSearchText.trim().toLowerCase();
-    if (!q) return byRole;
-    return byRole.filter((e) =>
-      `${e.subjectLabel} ${e.objectLabel} ${e.roleDetail ?? ''} ${formatRelationshipLabel(e.relationshipType)}`
-        .toLowerCase()
-        .includes(q)
-    );
-  }, [dossier?.relationships, activeRoleFilter, relSearchText]);
+  const activeRelationships = useMemo(() => {
+    if (relPageData) return relPageData.relationships;
+    return dossier?.relationships ?? [];
+  }, [relPageData, dossier?.relationships]);
 
-  const formatEdgeDates = (e: GraphEdgeRecord): string => {
-    if (e.validFrom && e.validThrough && e.validFrom !== e.validThrough) {
-      return `${e.validFrom} to ${e.validThrough}`;
-    }
-    if (e.validFrom && e.isCurrent) {
-      return `${e.validFrom} to present`;
-    }
-    if (e.validFrom) return e.validFrom;
-    if (e.validThrough) return `Through ${e.validThrough}`;
-    return e.isCurrent ? 'Current' : 'Undated';
+  const mergedDestinations = useMemo(
+    () => ({
+      ...(dossier?.destinations ?? {}),
+      ...(relPageData?.destinations ?? {}),
+    }),
+    [dossier?.destinations, relPageData?.destinations]
+  );
+
+  const groupedRelationships = useMemo(() => {
+    if (!dossier) return [];
+    return groupProfileRelationships(activeRelationships, {
+      dossierKey: dossier.key,
+      graphNodeId: dossier.graphNodeId,
+      canonicalId: relPageData?.key,
+      selfTitle: dossier.title,
+    });
+  }, [dossier, activeRelationships, relPageData?.key]);
+
+  const toggleRelGroup = (groupKey: string) => {
+    setExpandedRelGroups((prev) => ({
+      ...prev,
+      [groupKey]: !prev[groupKey],
+    }));
   };
 
   const secondaryTables = useMemo(() => {
@@ -784,7 +838,8 @@ export function LiveArchetypeView({
                         if (resolvedTargetId === 'profile-relationships') {
                           setActiveRoleFilter(st.filterRole ?? 'all');
                           setRelSearchText('');
-                          setVisibleRelCount(15);
+                          setRelSubmittedQuery('');
+                          setRelPage(1);
                         }
                         jumpToSectionById(resolvedTargetId);
                       }}
@@ -878,8 +933,8 @@ export function LiveArchetypeView({
             </section>
           )}
 
-          {/* Unified, filterable relationships section (replaces duplicate Connected Records + archetype-edges table) */}
-          {dossier.relationships.length > 0 && (
+          {/* Unified, server-paginated relationships section (reconciles 100% with hero KPI counts) */}
+          {(dossier.relationships.length > 0 || (relPageData && relPageData.totalRelationships > 0)) && (
             <section
               id="profile-relationships"
               className="scroll-mt-24 rounded-xl border border-[#dfe5dc] bg-white overflow-hidden"
@@ -889,32 +944,46 @@ export function LiveArchetypeView({
                   <div className="min-w-0 flex-1">
                     <h2 className="font-editorial font-normal text-2xl text-[#1a211d]">
                       {dossier.archetype === 'congressional-committee'
-                        ? 'Members and relationships'
-                        : 'Public-record relationships'}
+                        ? 'Committee members & connected records'
+                        : 'Connected people & organizations'}
                     </h2>
                     <p className="mt-1 text-xs sm:text-sm text-[#4f6055]">
-                      Direct relationship records tied strictly to this profile&apos;s
-                      canonical ID in SpicyEntities.
+                      Documented roles, former officials, memberships, and congressional testimony linked directly to this record—ranked with recent and active ties first.
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2.5 min-w-0 max-w-full">
                     <span className="font-mono text-xs text-muted tabular-nums">
-                      Showing{' '}
-                      {Math.min(visibleRelCount, filteredRelationships.length)} of{' '}
-                      {filteredRelationships.length.toLocaleString('en-US')}{' '}
-                      {activeRoleFilter !== 'all' || relSearchText.trim()
-                        ? `filtered (${dossier.relationships.length.toLocaleString('en-US')} loaded)`
-                        : filteredRelationships.length === 1
-                          ? 'record'
-                          : 'records'}
+                      {relPageData ? (
+                        relPageData.filteredTotal > 0 ? (
+                          `Showing ${(relPageData.page - 1) * relPageData.pageSize + 1}–${Math.min(
+                            relPageData.page * relPageData.pageSize,
+                            relPageData.filteredTotal
+                          )} of ${relPageData.filteredTotal.toLocaleString('en-US')}${
+                            relPageData.filteredTotal < relPageData.totalRelationships
+                              ? ` filtered (${relPageData.totalRelationships.toLocaleString('en-US')} total)`
+                              : ' records'
+                          }`
+                        ) : (
+                          `0 of ${relPageData.totalRelationships.toLocaleString('en-US')} records`
+                        )
+                      ) : (
+                        `${dossier.relationships.length.toLocaleString('en-US')} records`
+                      )}
                     </span>
-                    {dossier.relationships.length > 6 && (
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        setRelSubmittedQuery(relSearchText.trim());
+                        setRelPage(1);
+                      }}
+                      className="flex items-center gap-1.5"
+                    >
                       <div className="relative">
                         <label
                           htmlFor="filter-profile-relationships"
                           className="sr-only"
                         >
-                          Filter relationships
+                          Search all connected people and organizations
                         </label>
                         <Search
                           className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted"
@@ -924,15 +993,33 @@ export function LiveArchetypeView({
                           id="filter-profile-relationships"
                           type="text"
                           value={relSearchText}
-                          onChange={(e) => {
-                            setRelSearchText(e.target.value);
-                            setVisibleRelCount(15);
-                          }}
-                          placeholder="Filter by name or role..."
+                          onChange={(e) => setRelSearchText(e.target.value)}
+                          placeholder="Search all ties..."
                           className="max-w-full w-44 sm:w-52 rounded-md border border-input-border bg-[#fcfcf7] pl-8 pr-2.5 py-1.5 text-xs text-[#1a211d] placeholder:text-muted focus-visible:border-[#245c3a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#245c3a]/30"
                         />
                       </div>
-                    )}
+                      <button
+                        type="submit"
+                        disabled={relLoading}
+                        className="rounded-md bg-[#245c3a] px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-[#1b472c] cursor-pointer"
+                      >
+                        Find
+                      </button>
+                      {(relSubmittedQuery || activeRoleFilter !== 'all') && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setRelSearchText('');
+                            setRelSubmittedQuery('');
+                            setActiveRoleFilter('all');
+                            setRelPage(1);
+                          }}
+                          className="rounded-md border border-[#dfe5dc] bg-white px-2 py-1.5 text-xs font-medium text-[#4f6055] hover:border-[#245c3a] cursor-pointer"
+                        >
+                          Reset
+                        </button>
+                      )}
+                    </form>
                   </div>
                 </div>
 
@@ -950,7 +1037,7 @@ export function LiveArchetypeView({
                           type="button"
                           onClick={() => {
                             setActiveRoleFilter(opt.id);
-                            setVisibleRelCount(15);
+                            setRelPage(1);
                           }}
                           aria-pressed={isSelected}
                           className={`rounded-md border px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#245c3a] cursor-pointer ${
@@ -979,154 +1066,250 @@ export function LiveArchetypeView({
                   <thead>
                     <tr className="border-b border-[#dfe5dc] bg-[#f3f6f1]/70 text-xs font-semibold uppercase tracking-wide text-[#4f6055]">
                       <th className="px-4 py-3">Connected person or organization</th>
-                      <th className="px-4 py-3">Role</th>
-                      <th className="px-4 py-3">Dates / status</th>
-                      <th className="px-4 py-3">Detail</th>
+                      <th className="px-4 py-3 sm:min-w-[168px]">Role</th>
+                      <th className="px-4 py-3">Date &amp; context</th>
+                      <th className="px-4 py-3">Role details</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#edf1eb]">
-                    {filteredRelationships.length === 0 ? (
+                  <tbody className={`divide-y divide-[#edf1eb] ${relLoading ? 'opacity-60' : ''}`}>
+                    {groupedRelationships.length === 0 ? (
                       <tr>
                         <td
                           colSpan={4}
                           className="px-4 py-6 text-center text-xs text-muted"
                         >
-                          No loaded relationships match this filter.
+                          {relLoading
+                            ? 'Loading connected records...'
+                            : 'No relationships match this search or role filter.'}
                         </td>
                       </tr>
                     ) : (
-                      filteredRelationships
-                        .slice(0, visibleRelCount)
-                        .map((edge, idx) => {
-                          const objectIsSelf =
-                            edge.objectId === dossier.key ||
-                            (dossier.graphNodeId &&
-                              edge.objectId === dossier.graphNodeId);
-                          const counterpartId = objectIsSelf
-                            ? edge.subjectId
-                            : edge.objectId;
-                          const counterpartLabel = objectIsSelf
-                            ? edge.subjectLabel
-                            : edge.objectLabel;
-                          const counterpartKind = (
-                            objectIsSelf ? edge.subjectKind : edge.objectKind
-                          ).toLowerCase();
-                          const isNomination = counterpartKind === 'nomination';
-                          const nomLink = isNomination
-                            ? composeOfficialSourceLink(
-                                counterpartId,
-                                'nomination'
-                              ) ??
-                              composeOfficialSourceLink(
-                                counterpartLabel,
-                                'nomination'
-                              )
-                            : null;
-                          const roleLabel =
-                            edge.relationshipType === 'committee_member'
-                              ? edge.isCurrent
-                                ? 'Current committee membership'
-                                : 'Former committee membership'
-                              : formatRelationshipLabel(edge.relationshipType);
+                      groupedRelationships.map((group, idx) => {
+                        const isNomination = group.counterpartKind === 'nomination';
+                        const nomLink = isNomination
+                          ? composeOfficialSourceLink(group.counterpartId, 'nomination') ??
+                            composeOfficialSourceLink(group.counterpartLabel, 'nomination')
+                          : null;
+                        const isMulti = group.totalRecords > 1;
+                        const isExpanded = Boolean(expandedRelGroups[group.groupKey]);
+                        const panelId = `rel-group-panel-${idx}`;
+                        const cleanName = normalizeDisplayName(group.counterpartLabel);
+                        const primaryEdge = activeRelationships.find(
+                          (e) =>
+                            e.subjectId === group.counterpartId ||
+                            e.objectId === group.counterpartId
+                        );
+                        const contextualDate = isMulti
+                          ? group.dateSummary
+                          : primaryEdge
+                            ? formatRelationshipDateContext({
+                                relationshipType: primaryEdge.relationshipType,
+                                validFrom: primaryEdge.validFrom,
+                                validThrough: primaryEdge.validThrough,
+                                isCurrent: primaryEdge.isCurrent,
+                              })
+                            : group.dateSummary;
 
-                          return (
+                        return (
+                          <Fragment key={group.groupKey}>
                             <tr
-                              key={`${edge.key}-${idx}`}
-                              className="hover:bg-[#fcfcf7] transition-colors"
+                              className={`transition-colors ${
+                                isExpanded ? 'bg-[#f8faf7]' : 'hover:bg-[#fcfcf7]'
+                              }`}
                             >
                               <td className="px-4 py-3 align-top font-medium text-[#1a211d]">
-                                {nomLink ? (
-                                  <a
-                                    href={nomLink.url}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    aria-label={nomLink.label}
-                                    className="inline-flex items-baseline gap-1 text-[#245c3a] underline decoration-[#245c3a]/40 underline-offset-2 hover:decoration-[#245c3a]"
-                                  >
-                                    <span>{counterpartLabel}</span>
-                                    <ExternalLink
-                                      className="h-3 w-3 shrink-0 translate-y-[1px]"
-                                      aria-hidden="true"
+                                <div>
+                                  {nomLink ? (
+                                    <a
+                                      href={nomLink.url}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      aria-label={nomLink.label}
+                                      className="inline-flex items-baseline gap-1 text-[#245c3a] underline decoration-[#245c3a]/40 underline-offset-2 hover:decoration-[#245c3a]"
+                                    >
+                                      <span>{cleanName}</span>
+                                      <ExternalLink
+                                        className="h-3 w-3 shrink-0 translate-y-[1px]"
+                                        aria-hidden="true"
+                                      />
+                                    </a>
+                                  ) : isNomination ? (
+                                    <span>{cleanName}</span>
+                                  ) : (
+                                    <CivicLink
+                                      text={cleanName}
+                                      destination={
+                                        mergedDestinations[group.counterpartId] ?? {
+                                          kind: 'none',
+                                        }
+                                      }
+                                      className="font-semibold text-[#1a211d] hover:text-[#245c3a]"
                                     />
-                                  </a>
-                                ) : isNomination ? (
-                                  <span>{counterpartLabel}</span>
-                                ) : (
-                                  <CivicLink
-                                    text={counterpartLabel}
-                                    destination={dossier.destinations?.[counterpartId] ?? { kind: 'none' }}
-                                    className="font-semibold text-[#1a211d] hover:text-[#245c3a]"
-                                  />
+                                  )}
+                                </div>
+                                {isMulti && (
+                                  <button
+                                    type="button"
+                                    onClick={() => toggleRelGroup(group.groupKey)}
+                                    aria-expanded={isExpanded}
+                                    aria-controls={panelId}
+                                    aria-label={`${
+                                      isExpanded ? 'Hide' : 'Show'
+                                    } ${group.totalRecords} underlying records for ${cleanName}`}
+                                    className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-[#245c3a] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#245c3a] rounded-xs cursor-pointer"
+                                  >
+                                    {isExpanded ? (
+                                      <ChevronDown
+                                        className="h-3.5 w-3.5 shrink-0"
+                                        aria-hidden="true"
+                                      />
+                                    ) : (
+                                      <ChevronRight
+                                        className="h-3.5 w-3.5 shrink-0"
+                                        aria-hidden="true"
+                                      />
+                                    )}
+                                    <span className="font-mono tabular-nums">
+                                      {group.totalRecords} records on this page
+                                    </span>
+                                  </button>
                                 )}
                               </td>
                               <td className="px-4 py-3 align-top text-[#3a4a40]">
-                                <span className="font-medium text-[#245c3a]">
-                                  {roleLabel}
-                                </span>
-                                {edge.conflict && (
-                                  <span className="ml-2 inline-block text-xs font-semibold text-[#8c3b23]">
-                                    · Data conflict flag
+                                <div className="space-y-1.5">
+                                  {group.roles.map((role) => (
+                                    <div key={role.roleKey}>
+                                      <div className="flex items-baseline gap-x-1.5 whitespace-nowrap">
+                                        <span className="font-medium text-[#245c3a]">
+                                          {role.roleLabel}
+                                        </span>
+                                        {role.count > 1 && (
+                                          <span className="font-mono text-xs text-muted tabular-nums">
+                                            ×{role.count}
+                                          </span>
+                                        )}
+                                      </div>
+                                      {role.sourceLabel && (
+                                        <div
+                                          title={role.reason}
+                                          className="text-[11px] leading-snug text-[#64756a] whitespace-nowrap"
+                                        >
+                                          via {role.sourceLabel}
+                                        </div>
+                                      )}
+                                    </div>
+                                  ))}
+                                  {group.conflictCount > 0 && (
+                                    <div className="text-xs font-semibold text-[#8c3b23] whitespace-nowrap">
+                                      {group.conflictCount === 1
+                                        ? 'Data conflict flag'
+                                        : `${group.conflictCount} data conflict flags`}
+                                    </div>
+                                  )}
+                                </div>
+                              </td>
+                              <td className="px-4 py-3 align-top font-mono text-xs text-[#4f6055] tabular-nums whitespace-nowrap">
+                                {contextualDate || group.dateSummary || 'Date not listed'}
+                              </td>
+                              <td className="px-4 py-3 align-top text-xs text-[#4f6055]">
+                                <span>{group.detailSummary}</span>
+                                {group.extraDetailCount > 0 && (
+                                  <span className="ml-1.5 font-mono text-muted">
+                                    +{group.extraDetailCount} more
                                   </span>
                                 )}
                               </td>
-                              <td className="px-4 py-3 align-top font-mono text-xs text-[#4f6055] tabular-nums whitespace-nowrap">
-                                {formatEdgeDates(edge)}
-                              </td>
-                              <td className="px-4 py-3 align-top text-xs text-[#4f6055]">
-                                {edge.roleDetail || 'Recorded'}
-                              </td>
                             </tr>
-                          );
-                        })
+                            {isMulti && isExpanded && (
+                              <tr id={panelId} className="bg-[#fcfcf7]">
+                                <td colSpan={4} className="px-4 sm:px-6 py-3">
+                                  <div className="border-l-2 border-[#245c3a]/35 pl-3.5 space-y-2">
+                                    <div className="text-xs font-medium text-[#4f6055]">
+                                      Recorded history for{' '}
+                                      <span className="font-semibold text-[#1a211d]">
+                                        {cleanName}
+                                      </span>{' '}
+                                      ({group.totalRecords} underlying{' '}
+                                      {group.totalRecords === 1 ? 'record' : 'records'})
+                                    </div>
+                                    <ul className="divide-y divide-[#edf1eb]">
+                                      {group.entries.map((entry) => (
+                                        <li
+                                          key={entry.key}
+                                          className="flex flex-col sm:flex-row sm:items-baseline gap-1 sm:gap-4 py-1.5 first:pt-0.5 last:pb-0 text-xs"
+                                        >
+                                          <span className="font-mono text-[#4f6055] tabular-nums sm:w-28 shrink-0">
+                                            {entry.dateLabel}
+                                          </span>
+                                          <span className="font-medium text-[#245c3a] sm:w-48 shrink-0">
+                                            {entry.roleLabel}
+                                            {entry.count > 1 && (
+                                              <span className="ml-1.5 font-mono text-muted tabular-nums">
+                                                ×{entry.count}
+                                              </span>
+                                            )}
+                                          </span>
+                                          <span className="text-[#3a4a40] flex-1 min-w-0">
+                                            {entry.detail}
+                                            {entry.conflictCount > 0 && (
+                                              <span className="ml-2 font-semibold text-[#8c3b23]">
+                                                · Data conflict flag
+                                              </span>
+                                            )}
+                                          </span>
+                                        </li>
+                                      ))}
+                                    </ul>
+                                  </div>
+                                </td>
+                              </tr>
+                            )}
+                          </Fragment>
+                        );
+                      })
                     )}
                   </tbody>
                 </table>
               </div>
 
-              {(filteredRelationships.length > visibleRelCount ||
-                visibleRelCount > 15) && (
+              {relPageData && relPageData.totalPages > 1 && (
                 <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#edf1eb] bg-[#fcfcf7] px-5 py-3 text-xs">
                   <span className="font-mono text-muted tabular-nums">
-                    Showing{' '}
-                    {Math.min(visibleRelCount, filteredRelationships.length)} of{' '}
-                    {filteredRelationships.length.toLocaleString('en-US')} rows
+                    Page {relPageData.page} of{' '}
+                    {relPageData.totalPages.toLocaleString('en-US')} (
+                    {relPageData.filteredTotal.toLocaleString('en-US')} matching records)
                   </span>
                   <div className="flex items-center gap-2">
-                    {visibleRelCount < filteredRelationships.length && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setVisibleRelCount((prev) =>
-                            Math.min(filteredRelationships.length, prev + 25)
-                          )
-                        }
-                        className="rounded-md border border-input-border bg-white px-3 py-1.5 font-semibold text-[#245c3a] hover:border-[#245c3a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#245c3a] cursor-pointer"
-                      >
-                        Show{' '}
-                        {Math.min(
-                          25,
-                          filteredRelationships.length - visibleRelCount
-                        )}{' '}
-                        more
-                      </button>
-                    )}
-                    {visibleRelCount > 15 && (
-                      <button
-                        type="button"
-                        onClick={() => setVisibleRelCount(15)}
-                        className="rounded-md border border-[#dfe5dc] bg-white px-3 py-1.5 font-medium text-[#4f6055] hover:border-[#245c3a] hover:text-[#1a211d] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#245c3a] cursor-pointer"
-                      >
-                        Show fewer
-                      </button>
-                    )}
+                    <button
+                      type="button"
+                      disabled={relPageData.page <= 1 || relLoading}
+                      onClick={() => setRelPage((p) => Math.max(1, p - 1))}
+                      className="inline-flex items-center gap-1 rounded-md border border-input-border bg-white px-3 py-1.5 font-semibold text-[#1a211d] hover:border-[#245c3a] hover:text-[#245c3a] disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
+                    >
+                      <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Previous</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={relPageData.page >= relPageData.totalPages || relLoading}
+                      onClick={() =>
+                        setRelPage((p) => Math.min(relPageData.totalPages, p + 1))
+                      }
+                      className="inline-flex items-center gap-1 rounded-md border border-input-border bg-white px-3 py-1.5 font-semibold text-[#1a211d] hover:border-[#245c3a] hover:text-[#245c3a] disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
+                    >
+                      <span>Next</span>
+                      <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
                   </div>
                 </div>
               )}
             </section>
           )}
 
-          {/* Pre-Compiled Hub-Filtered 2-Hop Notable Connections */}
-          {dossier.notableTwoHopPaths && dossier.notableTwoHopPaths.length > 0 && (
+          {/* Pre-Compiled Hub-Filtered 2-Hop Notable Connections (shown ONLY when ConnectionTracerBlock is not rendered to eliminate redundancy) */}
+          {!dossier.inConnectionGraph &&
+            dossier.notableTwoHopPaths &&
+            dossier.notableTwoHopPaths.length > 0 && (
             <section className="rounded-xl border border-[#dfe5dc] bg-white p-5 sm:p-6">
               <div className="flex flex-wrap items-baseline justify-between gap-2 pb-3 border-b border-[#edf1eb]">
                 <div>

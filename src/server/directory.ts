@@ -158,7 +158,7 @@ export function personMatch(person: Person): LiveSearchMatch {
 export function termTable(person: Person): DataTableSection {
   return {
     id: 'congressional-service', title: 'Service in Congress',
-    subtitle: 'Congressional Tech lists these terms under Bioguide ID ' + person.bioguide + '. Term end dates can be in the future.',
+    subtitle: 'Official congressional service terms recorded under Bioguide ID ' + person.bioguide + '.',
     sourceTable: 'congressional-tech.members',
     columns: [
       { key: 'seat', label: 'Chamber' }, { key: 'state', label: 'State or district' },
@@ -176,7 +176,7 @@ export function termTable(person: Person): DataTableSection {
 export function namesTable(names: Name[], member = false): DataTableSection {
   return {
     id: member ? 'member-names' : 'directory-names', title: member ? 'Member names' : 'Other names on record',
-    subtitle: member ? 'The legislator directory lists these names for this Bioguide ID.' : 'SpicyEntities associates these labels with the same identifier.',
+    subtitle: member ? 'The legislator directory lists these names for this Bioguide ID.' : 'Alternate, former, and short names recorded for this same organization or person.',
     sourceTable: member ? 'spicygov.members' : 'spicyentities.entity_labels',
     columns: [{ key: 'name', label: 'Name' }, { key: 'kind', label: 'Use' }, { key: 'through', label: 'Through' }],
     rows: names.map((name, i) => ({
@@ -220,7 +220,7 @@ export function committeeIndex(entries: CommitteeEntry[], orgByCode: Map<string,
 export function committeeNameHistory(c: CommitteeEntry): DataTableSection {
   return {
     id: 'committee-names', title: 'Committee names over time',
-    subtitle: 'Congressional Tech lists these names and dates for committee code ' + c.system_code.toUpperCase() + '.',
+    subtitle: 'Official committee names and service dates recorded for committee code ' + c.system_code.toUpperCase() + '.',
     sourceTable: 'congressional-tech.committees',
     columns: [{ key: 'name', label: 'Name' }, { key: 'start', label: 'From' }, { key: 'end', label: 'Through' }],
     rows: c.names.map(({ name, start, end }, i) => ({

@@ -34,6 +34,10 @@ export interface DashboardShellProps {
   mainColumn: ReactNode;
   sideRail: ReactNode;
   topBanner?: ReactNode;
+  /** When 'full-width', mainColumn spans full width and sideRail renders compactly below with zero dead rail whitespace */
+  layoutMode?: 'two-column' | 'full-width';
+  /** Explicit reporting snapshot / data-as-of label rendered cleanly in the header */
+  dataAsOfLabel?: string;
 }
 
 export function DashboardShell({
@@ -60,7 +64,21 @@ export function DashboardShell({
   mainColumn,
   sideRail,
   topBanner,
+  layoutMode = 'two-column',
+  dataAsOfLabel,
 }: DashboardShellProps) {
+  const effectiveMetaItems = [
+    ...metaItems.filter(
+      (item) =>
+        item &&
+        item.trim().length > 0 &&
+        !/^updated\s*(live|today)?$/i.test(item.trim())
+    ),
+    ...(dataAsOfLabel && !metaItems.some((m) => m.includes(dataAsOfLabel))
+      ? [dataAsOfLabel]
+      : []),
+  ];
+
   return (
     <div className="pb-16">
       {/* Compact Workspace Navigation & Universal Search Strip */}
@@ -101,22 +119,15 @@ export function DashboardShell({
                 <span className={`font-semibold ${kickerClassName}`}>
                   {kickerText}
                 </span>
-                {metaItems
-                  .filter(
-                    (item) =>
-                      item &&
-                      item.trim().length > 0 &&
-                      !/^updated\s*(live|today)?$/i.test(item.trim())
-                  )
-                  .map((item, idx) => (
-                    <span
-                      key={`${item}-${idx}`}
-                      className="inline-flex items-center gap-x-2"
-                    >
-                      <span aria-hidden="true">·</span>
-                      <span>{item}</span>
-                    </span>
-                  ))}
+                {effectiveMetaItems.map((item, idx) => (
+                  <span
+                    key={`${item}-${idx}`}
+                    className="inline-flex items-center gap-x-2"
+                  >
+                    <span aria-hidden="true">·</span>
+                    <span>{item}</span>
+                  </span>
+                ))}
               </div>
 
               <h1 className="mt-2 font-editorial font-normal text-3xl sm:text-[40px] leading-[1.12] tracking-tight text-[#1a211d]">
@@ -200,7 +211,7 @@ export function DashboardShell({
                     {stat.plainNote}
                   </div>
                   {stat.scopeNote && (
-                    <div className="mt-1 text-xs leading-snug text-muted">
+                    <div className="mt-1.5 border-t border-[#edf1eb] pt-1.5 font-mono text-[11px] leading-snug text-muted">
                       {stat.scopeNote}
                     </div>
                   )}
@@ -237,11 +248,18 @@ export function DashboardShell({
           </section>
         )}
 
-        {/* Main 2-Column Editorial Dashboard */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          <div className="lg:col-span-7 space-y-6">{mainColumn}</div>
-          <div className="lg:col-span-5 space-y-6">{sideRail}</div>
-        </div>
+        {/* Adaptive Editorial Dashboard Grid: Full-width when rail only has provenance, 2-col when rail has primary blocks */}
+        {layoutMode === 'full-width' ? (
+          <div className="space-y-6">
+            <div className="space-y-6">{mainColumn}</div>
+            {sideRail && <div className="space-y-6">{sideRail}</div>}
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            <div className="lg:col-span-7 space-y-6">{mainColumn}</div>
+            <div className="lg:col-span-5 space-y-6">{sideRail}</div>
+          </div>
+        )}
       </main>
     </div>
   );

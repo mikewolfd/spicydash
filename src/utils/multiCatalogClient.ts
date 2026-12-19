@@ -1,11 +1,14 @@
 import { fetchApiJson } from './api';
-import {
+import type {
   AtlasConceptHit,
   CatalogStatusSummary,
   ConflictTriangleItem,
+  DashboardExploreResponse,
   EntityArchetypeId,
+  EntityRelationshipsPageResponse,
   FederationGraphPayload,
   FederationRoutePayload,
+  GraphNeighborhoodAnalysis,
   GraphNodeSummary,
   GraphPathResult,
   LifecycleTimelineItem,
@@ -13,7 +16,9 @@ import {
   LiveArchetypeDossier,
   LiveSearchMatch,
   PopularActLineageItem,
+  PrecomputedTrailsBundle,
   RollupMode,
+  TopicBriefingPayload,
 } from '../types/civic';
 
 export interface GraphSummaryResponse {
@@ -95,6 +100,16 @@ export function fetchGraphPath(
   );
 }
 
+export function fetchGraphNeighborhood(
+  key: string,
+  maxLinks = 12,
+  maxKeystones = 6
+): Promise<GraphNeighborhoodAnalysis> {
+  return fetchApiJson(
+    `/api/graph/neighborhood?key=${encodeURIComponent(key)}&maxLinks=${maxLinks}&maxKeystones=${maxKeystones}`
+  );
+}
+
 export function fetchConflictTriangles(
   kind = 'all',
   limit = 40
@@ -161,7 +176,7 @@ export function fetchPrecomputedTrails(params?: {
   archetype?: EntityArchetypeId;
   template?: string;
   limit?: number;
-}): Promise<import('../types/civic').PrecomputedTrailsBundle> {
+}): Promise<PrecomputedTrailsBundle> {
   const qs = new URLSearchParams();
   if (params?.insightId) qs.set('insightId', params.insightId);
   if (params?.archetype) qs.set('archetype', params.archetype);
@@ -170,3 +185,58 @@ export function fetchPrecomputedTrails(params?: {
   const suffix = qs.toString() ? `?${qs.toString()}` : '';
   return fetchApiJson(`/api/trails${suffix}`);
 }
+
+export function fetchTopicBriefing(
+  topicId: string
+): Promise<TopicBriefingPayload> {
+  return fetchApiJson(`/api/topics/${encodeURIComponent(topicId)}`);
+}
+
+export function fetchDashboardExplore(
+  insightId: string,
+  params: {
+    q?: string;
+    filter?: string;
+    tab?: string;
+    sort?: string;
+    dir?: 'asc' | 'desc';
+    page?: number;
+    pageSize?: number;
+  },
+  signal?: AbortSignal
+): Promise<DashboardExploreResponse> {
+  const qs = new URLSearchParams();
+  if (params.q) qs.set('q', params.q);
+  if (params.filter && params.filter !== 'all') qs.set('filter', params.filter);
+  if (params.tab) qs.set('tab', params.tab);
+  if (params.sort) qs.set('sort', params.sort);
+  if (params.dir) qs.set('dir', params.dir);
+  if (params.page && params.page > 1) qs.set('page', String(params.page));
+  if (params.pageSize) qs.set('pageSize', String(params.pageSize));
+  const suffix = qs.toString() ? `?${qs.toString()}` : '';
+  return fetchApiJson(`/api/insights/${encodeURIComponent(insightId)}/explore${suffix}`, signal);
+}
+
+export function fetchEntityRelationshipsPage(
+  archetype: EntityArchetypeId,
+  key: string,
+  params: {
+    q?: string;
+    role?: string;
+    page?: number;
+    pageSize?: number;
+  },
+  signal?: AbortSignal
+): Promise<EntityRelationshipsPageResponse> {
+  const qs = new URLSearchParams();
+  if (params.q) qs.set('q', params.q);
+  if (params.role && params.role !== 'all') qs.set('role', params.role);
+  if (params.page && params.page > 1) qs.set('page', String(params.page));
+  if (params.pageSize) qs.set('pageSize', String(params.pageSize));
+  const suffix = qs.toString() ? `?${qs.toString()}` : '';
+  return fetchApiJson(
+    `/api/entities/${encodeURIComponent(archetype)}/${encodeURIComponent(key)}/relationships${suffix}`,
+    signal
+  );
+}
+

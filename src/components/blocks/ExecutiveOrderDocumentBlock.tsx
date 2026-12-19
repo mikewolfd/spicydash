@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   BookOpen,
   Building2,
@@ -8,6 +8,7 @@ import {
   FileText,
   Scale,
   ScrollText,
+  Search,
 } from 'lucide-react';
 import type {
   EntityArchetypeId,
@@ -39,6 +40,7 @@ export function ExecutiveOrderDocumentBlock({
   onOpenArchetype,
 }: ExecutiveOrderDocumentBlockProps) {
   const [expanded, setExpanded] = useState(false);
+  const [textFilter, setTextFilter] = useState('');
 
   const hasReferences =
     content.mentionedAgencies.length > 0 ||
@@ -48,11 +50,23 @@ export function ExecutiveOrderDocumentBlock({
   const hasDocumentText =
     content.sections.length > 0 || Boolean(content.preamble.trim());
 
+  const cleanFilter = textFilter.trim().toLowerCase();
+  const matchedSections = useMemo(() => {
+    if (!cleanFilter) return content.sections;
+    return content.sections.filter(
+      (sec) =>
+        sec.heading.toLowerCase().includes(cleanFilter) ||
+        sec.paragraphs.some((p) => p.toLowerCase().includes(cleanFilter))
+    );
+  }, [content.sections, cleanFilter]);
+
   const INITIAL_VISIBLE_SECTIONS = 3;
-  const hasCollapsedSections = content.sections.length > INITIAL_VISIBLE_SECTIONS;
-  const visibleSections = expanded
-    ? content.sections
-    : content.sections.slice(0, INITIAL_VISIBLE_SECTIONS);
+  const hasCollapsedSections =
+    !cleanFilter && matchedSections.length > INITIAL_VISIBLE_SECTIONS;
+  const visibleSections =
+    expanded || Boolean(cleanFilter)
+      ? matchedSections
+      : matchedSections.slice(0, INITIAL_VISIBLE_SECTIONS);
 
   const handleJumpToSection = (sectionNum: string) => {
     const idx = content.sections.findIndex((s) => s.number === sectionNum);
@@ -276,26 +290,48 @@ export function ExecutiveOrderDocumentBlock({
               </p>
             </div>
 
-            {hasCollapsedSections && (
-              <button
-                type="button"
-                onClick={() => setExpanded((prev) => !prev)}
-                aria-expanded={expanded}
-                className="inline-flex items-center gap-1.5 rounded-md border border-input-border bg-[#fcfcf7] px-3.5 py-2 text-xs font-semibold text-[#1a211d] hover:border-[#245c3a] hover:text-[#245c3a] transition-colors cursor-pointer"
-              >
-                {expanded ? (
-                  <>
-                    <span>Show first {INITIAL_VISIBLE_SECTIONS} sections</span>
-                    <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
-                  </>
-                ) : (
-                  <>
-                    <span>Expand all {content.sections.length} sections</span>
-                    <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
-                  </>
-                )}
-              </button>
-            )}
+            <div className="flex flex-wrap items-center gap-2.5">
+              {content.sections.length > 0 && (
+                <div className="relative">
+                  <label htmlFor="eo-text-search" className="sr-only">
+                    Search within this executive order
+                  </label>
+                  <Search
+                    className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted"
+                    aria-hidden="true"
+                  />
+                  <input
+                    id="eo-text-search"
+                    type="text"
+                    value={textFilter}
+                    onChange={(e) => setTextFilter(e.target.value)}
+                    placeholder="Search order text..."
+                    className="w-44 sm:w-52 rounded-md border border-input-border bg-[#fcfcf7] pl-8 pr-2.5 py-1.5 text-xs text-[#1a211d] placeholder:text-muted focus:border-[#245c3a] focus:outline-none"
+                  />
+                </div>
+              )}
+
+              {hasCollapsedSections && (
+                <button
+                  type="button"
+                  onClick={() => setExpanded((prev) => !prev)}
+                  aria-expanded={expanded}
+                  className="inline-flex items-center gap-1.5 rounded-md border border-input-border bg-[#fcfcf7] px-3.5 py-2 text-xs font-semibold text-[#1a211d] hover:border-[#245c3a] hover:text-[#245c3a] transition-colors cursor-pointer"
+                >
+                  {expanded ? (
+                    <>
+                      <span>Show first {INITIAL_VISIBLE_SECTIONS} sections</span>
+                      <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+                    </>
+                  ) : (
+                    <>
+                      <span>Expand all {content.sections.length} sections</span>
+                      <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                    </>
+                  )}
+                </button>
+              )}
+            </div>
           </div>
 
           {/* Section Outline Navigation Bar */}
@@ -336,27 +372,33 @@ export function ExecutiveOrderDocumentBlock({
             )}
 
             <div className="space-y-6">
-              {visibleSections.map((sec) => (
-                <article
-                  key={`section-${sec.number}`}
-                  id={`eo-section-${sec.number}`}
-                  className="scroll-mt-20 space-y-2.5"
-                >
-                  <h3 className="text-base font-semibold text-[#1a211d] flex items-baseline gap-2">
-                    <span className="font-mono text-xs font-semibold uppercase tracking-wide text-[#245c3a] shrink-0">
-                      Section {sec.number}
-                    </span>
-                    {sec.heading && sec.heading !== `Section ${sec.number}` && (
-                      <span>{sec.heading}</span>
-                    )}
-                  </h3>
-                  <div className="space-y-2.5 text-sm leading-relaxed text-[#25302a]">
-                    {sec.paragraphs.map((para, pIdx) => (
-                      <p key={`s-${sec.number}-p-${pIdx}`}>{para}</p>
-                    ))}
-                  </div>
-                </article>
-              ))}
+              {cleanFilter && matchedSections.length === 0 ? (
+                <p className="text-sm text-muted">
+                  No sections in this order contain “{textFilter.trim()}”.
+                </p>
+              ) : (
+                visibleSections.map((sec) => (
+                  <article
+                    key={`section-${sec.number}`}
+                    id={`eo-section-${sec.number}`}
+                    className="scroll-mt-20 space-y-2.5"
+                  >
+                    <h3 className="text-base font-semibold text-[#1a211d] flex items-baseline gap-2">
+                      <span className="font-mono text-xs font-semibold uppercase tracking-wide text-[#245c3a] shrink-0">
+                        Section {sec.number}
+                      </span>
+                      {sec.heading && sec.heading !== `Section ${sec.number}` && (
+                        <span>{sec.heading}</span>
+                      )}
+                    </h3>
+                    <div className="space-y-2.5 text-sm leading-relaxed text-[#25302a]">
+                      {sec.paragraphs.map((para, pIdx) => (
+                        <p key={`s-${sec.number}-p-${pIdx}`}>{para}</p>
+                      ))}
+                    </div>
+                  </article>
+                ))
+              )}
             </div>
 
             {hasCollapsedSections && !expanded && (

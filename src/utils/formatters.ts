@@ -81,6 +81,90 @@ export function formatRelationshipLabel(raw: string | null | undefined): string 
   return spaced.charAt(0).toUpperCase() + spaced.slice(1);
 }
 
+export interface RelationshipProvenance {
+  sourceLabel: string;
+  reason: string;
+}
+
+const RELATIONSHIP_PROVENANCE: Record<string, RelationshipProvenance> = {
+  appointed_to: {
+    sourceLabel: 'Senate nomination',
+    reason: 'Nominated by the President in Senate nomination records',
+  },
+  former_official_of: {
+    sourceLabel: 'Lobbying disclosure',
+    reason: 'Disclosed prior covered government service on a federal lobbying filing',
+  },
+  testified_representing: {
+    sourceLabel: 'Congressional hearing',
+    reason: 'Appeared as a witness before Congress representing this organization',
+  },
+  committee_member: {
+    sourceLabel: 'Congressional roster',
+    reason: 'Recorded on official House or Senate committee assignment rosters',
+  },
+  principal_campaign_committee: {
+    sourceLabel: 'FEC campaign filing',
+    reason: 'Primary campaign committee registered with the Federal Election Commission',
+  },
+  authorized_committee: {
+    sourceLabel: 'FEC campaign filing',
+    reason: 'Committee authorized by the candidate in FEC filings',
+  },
+  candidate_committee: {
+    sourceLabel: 'FEC campaign filing',
+    reason: 'Candidate committee registered with the Federal Election Commission',
+  },
+  linked_candidate_committee: {
+    sourceLabel: 'FEC campaign filing',
+    reason: 'Candidate-to-committee linkage on file with the FEC',
+  },
+  joint_fundraising_participant: {
+    sourceLabel: 'FEC campaign filing',
+    reason: 'Joint fundraising participant listed on FEC filings',
+  },
+  leadership_pac_sponsor: {
+    sourceLabel: 'FEC campaign filing',
+    reason: 'Leadership PAC sponsor listed in FEC records',
+  },
+  connected_organization: {
+    sourceLabel: 'FEC PAC filing',
+    reason: 'Sponsoring organization listed on the PAC’s FEC statement of organization',
+  },
+  ten_percent_owner_of: {
+    sourceLabel: 'SEC ownership filing',
+    reason: 'Disclosed 10%+ beneficial ownership in SEC Form 3, 4, or 5 filings',
+  },
+  director_of: {
+    sourceLabel: 'SEC insider filing',
+    reason: 'Listed as a corporate board director in SEC insider filings',
+  },
+  officer_of: {
+    sourceLabel: 'SEC insider filing',
+    reason: 'Listed as a corporate executive officer in SEC insider filings',
+  },
+  ultimate_parent: {
+    sourceLabel: 'Corporate registry',
+    reason: 'Recorded corporate parent–subsidiary ownership link',
+  },
+  subsidiary_of: {
+    sourceLabel: 'Corporate registry',
+    reason: 'Recorded corporate subsidiary relationship',
+  },
+  lobbied_for: {
+    sourceLabel: 'Lobbying disclosure',
+    reason: 'Listed on a federal Lobbying Disclosure Act filing',
+  },
+};
+
+export function getRelationshipProvenance(
+  raw: string | null | undefined
+): RelationshipProvenance | null {
+  if (!raw) return null;
+  const base = raw.split(':')[0].trim().toLowerCase().replace(/[\s-]+/g, '_');
+  return RELATIONSHIP_PROVENANCE[base] ?? null;
+}
+
 const LIFECYCLE_EVENT_LABELS: Record<string, string> = {
   agency_succession: 'Agency reorganization',
   status_change: 'Status update',

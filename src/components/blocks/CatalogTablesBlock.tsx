@@ -1,6 +1,7 @@
 import { ExternalLink } from 'lucide-react';
 import { DdkTableRef, LiveDdkIndex } from '../../types/civic';
 import { DDK_CATALOG_WEB_URL } from '../../utils/ddkBridge';
+import { formatHumanSourceTableName } from '../../utils/homepageFormatting';
 
 interface CatalogTablesBlockProps {
   tables: DdkTableRef[];
@@ -19,7 +20,7 @@ export function CatalogTablesBlock({
     <section className="rounded-xl border border-[#dfe5dc] bg-white p-5 sm:p-6">
       <div className="flex items-baseline justify-between gap-2">
         <h2 className="font-editorial font-normal text-xl text-[#1a211d]">
-          Source tables
+          Source datasets
         </h2>
         <a
           href={DDK_CATALOG_WEB_URL}
@@ -32,20 +33,21 @@ export function CatalogTablesBlock({
         </a>
       </div>
       <p className="mt-1 text-xs text-[#4f6055]">
-        Open a query to preview the source rows. Use the full dataset to calculate totals.
+        Open a query to inspect the underlying public files or calculate full totals.
       </p>
 
       <ul className="mt-4 divide-y divide-[#edf1eb]">
         {tables.map((t) => {
           const live = liveDdkIndex?.byTableName[t.tableName];
+          const displayTitle = formatHumanSourceTableName(t.tableName);
           return (
             <li
               key={t.tableName}
               className="flex items-start justify-between gap-3 py-3 first:pt-1 last:pb-0"
             >
               <div className="min-w-0">
-                <div className="font-mono text-xs font-semibold text-[#1a211d] break-all">
-                  {t.tableName}
+                <div className="text-xs font-semibold text-[#1a211d] leading-snug">
+                  {displayTitle}
                 </div>
                 <div className="mt-0.5 text-xs text-[#4f6055]">
                   {t.plainRole}
@@ -61,7 +63,7 @@ export function CatalogTablesBlock({
               <button
                 type="button"
                 onClick={() => onOpenCatalogDrawer(t.tableName)}
-                aria-label={`Get SQL query for ${t.tableName}`}
+                aria-label={`Get SQL query for ${displayTitle}`}
                 className="shrink-0 rounded-md border border-input-border bg-[#fcfcf7] px-2.5 py-1 text-xs font-semibold text-[#1a211d] transition-colors hover:border-[#245c3a] hover:bg-[#e9f1ea] hover:text-[#245c3a] cursor-pointer whitespace-nowrap"
               >
                 Get Query

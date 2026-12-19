@@ -56,6 +56,8 @@ export function SearchResultsView({
   const lower = trimmedQuery.toLowerCase();
   const intent = detectQueryIntent(trimmedQuery);
   const [liveMatches, setLiveMatches] = useState<LiveSearchMatch[]>([]);
+  const [totalDirectoryMatches, setTotalDirectoryMatches] = useState<number>(0);
+  const [visibleMatchLimit, setVisibleMatchLimit] = useState<number>(18);
   const [searchLoading, setSearchLoading] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
   const [retryNonce, setRetryNonce] = useState(0);
@@ -67,7 +69,9 @@ export function SearchResultsView({
   useEffect(() => {
     const requestId = ++requestIdRef.current;
     setActiveTypeFilter('all');
+    setVisibleMatchLimit(18);
     setLiveMatches([]);
+    setTotalDirectoryMatches(0);
     setDetectedIdLabel(null);
     setSearchError(null);
 
@@ -83,6 +87,11 @@ export function SearchResultsView({
         .then((res) => {
           if (requestIdRef.current !== requestId) return;
           setLiveMatches(res.matches);
+          setTotalDirectoryMatches(
+            typeof (res as { totalMatches?: number }).totalMatches === 'number'
+              ? (res as { totalMatches?: number }).totalMatches!
+              : res.matches.length
+          );
           setDetectedIdLabel(
             res.detectedIdentifiers[0]
               ? `${formatIdentifierName(res.detectedIdentifiers[0].name)} (${res.detectedIdentifiers[0].description})`
@@ -115,6 +124,17 @@ export function SearchResultsView({
   const matchTypeBuckets = useMemo(() => groupDirectoryMatches(liveMatches), [liveMatches]);
   const filteredLiveMatches = activeTypeFilter === 'all' ? liveMatches
     : matchTypeBuckets.find(bucket => bucket.key === activeTypeFilter)?.matches ?? [];
+  const paginatedLiveMatches = filteredLiveMatches.slice(0, visibleMatchLimit);
+
+  // Only pre-fill ConnectionTracer when the query matched a traceable person/organization/agency/committee
+  const traceableMatch = useMemo(
+    () =>
+      liveMatches.find((m) =>
+        m.engineGroup === 'organizations' ||
+        m.engineGroup === 'people'
+      ),
+    [liveMatches]
+  );
 
   const matchingTopics = useMemo(() => {
     if (!trimmedQuery) return [];
@@ -138,7 +158,7 @@ export function SearchResultsView({
   const headingText = trimmedQuery
     ? searchLoading
       ? `Searching public records for “${trimmedQuery}”...`
-      : `${totalCount} ${totalCount === 1 ? 'match' : 'matches'} shown for “${trimmedQuery}”`
+      : `${(activeTypeFilter === 'all' ? Math.max(totalCount, totalDirectoryMatches + matchingTopics.length + matchingInsights.length) : totalCount).toLocaleString('en-US')} ${totalCount === 1 ? 'match' : 'matches'} for “${trimmedQuery}”`
     : `Browse ${insights.length} research dashboards`;
 
   const topicVisual = getTopicVisual();
@@ -184,7 +204,7 @@ export function SearchResultsView({
         {showTracer && (
           <div className="mb-8">
             <ConnectionTracerBlock
-              initialFrom={trimmedQuery}
+              initialFrom={traceableMatch ? traceableMatch.title : ''}
               onOpenArchetype={onOpenArchetype}
             />
           </div>
@@ -200,7 +220,7 @@ export function SearchResultsView({
                 ? `The query fits the ${detectedIdLabel} format.`
                 : intent.kind !== 'general'
                   ? `Possible ${intent.label} format (${intent.normalized}).`
-                  : `Search covers the public directory, policy topics and dashboards. Up to ${DIRECTORY_RESULT_LIMIT} directory matches are shown, with limits by type.`}
+                  : 'Searching federal agencies, lawmakers, judges, bills, rules, court cases, organizations, policy topics, and dashboards.'}
             </p>
           </div>
           {trimmedQuery && (
@@ -250,9 +270,11 @@ export function SearchResultsView({
                 Directory matches
               </h2>
               <span role="status" className="font-mono text-xs text-muted tabular-nums">
-                {filteredLiveMatches.length === liveMatches.length
-                  ? `${liveMatches.length} directory matches`
-                  : `Showing ${filteredLiveMatches.length} of ${liveMatches.length} directory matches`}
+                {activeTypeFilter === 'all' && totalDirectoryMatches > paginatedLiveMatches.length
+                  ? `Showing ${paginatedLiveMatches.length} of ${totalDirectoryMatches.toLocaleString('en-US')} matches`
+                  : filteredLiveMatches.length > paginatedLiveMatches.length
+                    ? `Showing ${paginatedLiveMatches.length} of ${filteredLiveMatches.length} matches`
+                    : `${filteredLiveMatches.length} directory ${filteredLiveMatches.length === 1 ? 'match' : 'matches'}`}
               </span>
             </div>
 
@@ -324,7 +346,7 @@ export function SearchResultsView({
             )}
 
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
-              {filteredLiveMatches.map((m, idx) => {
+              {paginatedLiveMatches.map((m, idx) => {
                 const vis = getArchetypeVisual(m.archetype, {
                   isIdentifier: Boolean(m.identifierMatched),
                 });
@@ -421,6 +443,19 @@ export function SearchResultsView({
                 );
               })}
             </div>
+            {filteredLiveMatches.length > paginatedLiveMatches.length && (
+              <div className="mt-4 flex justify-start">
+                <button
+                  type="button"
+                  onClick={() => setVisibleMatchLimit((n) => n + 18)}
+                  className="inline-flex items-center gap-1.5 rounded-md border border-input-border bg-white px-4 py-2 text-xs font-semibold text-[#1a211d] hover:border-[#245c3a] hover:text-[#245c3a] cursor-pointer"
+                >
+                  <span>
+                    Show more matches ({filteredLiveMatches.length - paginatedLiveMatches.length} remaining)
+                  </span>
+                </button>
+              </div>
+            )}
           </section>
         )}
 

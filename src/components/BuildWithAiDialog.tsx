@@ -161,13 +161,42 @@ export function BuildWithAiDialog({
                 </button>
               )}
             </div>
+            <div className="mt-1.5 flex flex-wrap gap-1.5">
+              {[
+                {
+                  label: 'Lobbying vs. OIRA rules',
+                  text: 'Compare quarterly healthcare lobbying spending against pending HHS and FDA rules under OIRA review.',
+                },
+                {
+                  label: 'Revolving-door officials',
+                  text: 'Find former federal agency officials who later registered as lobbyists or testified before Congress on related agencies.',
+                },
+                {
+                  label: 'Medicare drugs & contracts',
+                  text: 'List the top 15 Medicare Part D drugs by spending alongside their manufacturers’ lobbying and federal contract totals.',
+                },
+              ].map((preset) => (
+                <button
+                  key={preset.label}
+                  type="button"
+                  onClick={() => setQuestion(preset.text)}
+                  className={`rounded-md border px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer ${
+                    question.trim() === preset.text
+                      ? 'border-[#245c3a] bg-[#e9f1ea] text-[#1d4c30]'
+                      : 'border-[#dfe5dc] bg-white text-[#4f6055] hover:border-[#9eb3a1] hover:text-[#1a211d]'
+                  }`}
+                >
+                  {preset.label}
+                </button>
+              ))}
+            </div>
             <textarea
               ref={questionInputRef}
               id={questionId}
               rows={2}
               value={question}
               onChange={(e) => setQuestion(e.target.value)}
-              className="mt-1.5 w-full rounded-lg border border-input-border bg-white px-3 py-2 text-sm text-[#1a211d] placeholder:text-muted focus:border-[#245c3a] focus:outline-none focus:ring-2 focus:ring-[#245c3a]/25"
+              className="mt-2 w-full rounded-lg border border-input-border bg-white px-3 py-2 text-sm text-[#1a211d] placeholder:text-muted focus:border-[#245c3a] focus:outline-none focus:ring-2 focus:ring-[#245c3a]/25"
             />
           </div>
 

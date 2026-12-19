@@ -1,0 +1,26 @@
+/**
+ * Single source of truth for all public DDK catalog and federation endpoints.
+ * Both browser utilities and server services import from this module so
+ * endpoint updates only ever touch one file.
+ */
+export const DDK_CATALOG_WEB_URL = 'https://ddk.spicygov.ai/';
+export const DDK_DATA_ORIGIN = 'https://data.spicygov.ai/';
+export const DDK_ALLOWED_CATALOG_HOST = 'data.spicygov.ai';
+
+export const SPICYGOV_POINTER_URL =
+  'https://data.spicygov.ai/ddk-catalogs/spicy-regs/current.json';
+
+/** Backwards-compatible alias for the primary SpicyGov release pointer. */
+export const DDK_POINTER_URL = SPICYGOV_POINTER_URL;
+
+export const REFSPEC_POINTER_URL =
+  'https://data.spicygov.ai/ddk-catalogs/refspec/current.json';
+
+export const SPICYENTITIES_POINTER_URL =
+  'https://data.spicygov.ai/ddk-catalogs/spicyentities/current.json';
+
+export const DDK_FEDERATION_POINTER_URL =
+  'https://data.spicygov.ai/ddk-catalogs/federation/current.json';
+
+export const CONGRESSIONAL_TECH_CATALOG_URL =
+  'https://ddk.spicygov.ai/api/catalogs/congressional-tech';

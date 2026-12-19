@@ -4,18 +4,19 @@ import { Header } from './components/Header';
 import { SearchHomeView } from './components/SearchHomeView';
 import { SearchResultsView } from './components/SearchResultsView';
 import { TopicLensView } from './components/TopicLensView';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { LiveErrorPanel } from './components/blocks/LiveErrorPanel';
 import {
   CivicNavigationActions,
   CivicNavigationProvider,
 } from './context/CivicNavigationContext';
 import {
+  type ExplorerRequest,
   type ParsedAppRoute,
   buildAppRouteHash,
   jumpToSectionById,
   parseAppHashRoute,
 } from './utils/destinationModel';
-import { ALL_22_ARCHETYPES } from './data/archetypeRegistry';
 import { DASHBOARD_DIRECTORY_30 } from './data/dashboardDirectory';
 import { TOPIC_LENSES } from './data/insightsAndTopics';
 import {
@@ -460,16 +461,22 @@ export default function App() {
     pushView({ kind: 'results', query: cleaned });
   }
 
-  function handleOpenInsight(insight: InsightDashboard) {
+  function handleOpenInsight(
+    insight: InsightDashboard,
+    explorer?: ExplorerRequest
+  ) {
     setEtlDrawer({ open: false });
     setActiveInsightRetryNonce(0);
-    pushView({ kind: 'insight', insightId: insight.id });
+    pushView({ kind: 'insight', insightId: insight.id, explorer });
   }
 
-  function handleOpenDashboardById(insightId: string) {
+  function handleOpenDashboardById(
+    insightId: string,
+    explorer?: ExplorerRequest
+  ) {
     setEtlDrawer({ open: false });
     setActiveInsightRetryNonce(0);
-    pushView({ kind: 'insight', insightId });
+    pushView({ kind: 'insight', insightId, explorer });
   }
 
   function handleOpenTopic(topic: TopicLens) {
@@ -489,7 +496,17 @@ export default function App() {
         return;
       }
       if (destination.kind === 'dashboard') {
-        handleOpenDashboardById(destination.insightId);
+        const exp = destination.explorer
+          ? {
+              query: destination.explorer.query ?? '',
+              filter: destination.explorer.filter ?? 'all',
+              tab: destination.explorer.tab,
+              sort: destination.explorer.sort,
+              dir: destination.explorer.dir,
+              page: destination.explorer.page,
+            }
+          : undefined;
+        handleOpenDashboardById(destination.insightId, exp);
         return;
       }
       if (destination.kind === 'topic') {
@@ -619,6 +636,10 @@ export default function App() {
         />
 
         <div ref={mainRef} id="main-content" tabIndex={-1} className="flex-1 focus:outline-none">
+          <ErrorBoundary
+            resetKey={buildAppRouteHash(view)}
+            onReset={handleGoHome}
+          >
           {view.kind === 'home' && (
             <SearchHomeView
               query={queryInput}
@@ -765,6 +786,7 @@ export default function App() {
               insights={liveInsights}
             />
           )}
+          </ErrorBoundary>
         </div>
 
         <footer className="border-t border-[#dfe5dc] bg-[#fcfcf7]">
@@ -817,22 +839,28 @@ export default function App() {
         </footer>
 
         {etlDrawer.open && drawerContext && (
-          <Suspense fallback={<p role="status" className="p-6 text-secondary">Loading source tables…</p>}>
-            <DdkEtlDrawer
-              title={drawerContext.title}
-              tables={drawerContext.tables}
-              initialTableName={etlDrawer.tableName}
-              initialTrailId={etlDrawer.trailId}
-              precomputedTrails={drawerContext.trails}
-              liveDdkIndex={liveDdkIndex}
-              liveCatalogGraph={liveCatalogGraph}
-              catalogGraphLoading={catalogGraphLoading}
-              federationGraph={federationGraph}
-              federationLoading={federationLoading}
-              onExportCsv={drawerContext.onExportCsv}
-              onClose={() => setEtlDrawer({ open: false })}
-            />
-          </Suspense>
+          <ErrorBoundary
+            resetKey={`${etlDrawer.tableName ?? ''}:${etlDrawer.trailId ?? ''}`}
+            title="Could not open the source data drawer"
+            onReset={() => setEtlDrawer({ open: false })}
+          >
+            <Suspense fallback={<p role="status" className="p-6 text-secondary">Loading source tables…</p>}>
+              <DdkEtlDrawer
+                title={drawerContext.title}
+                tables={drawerContext.tables}
+                initialTableName={etlDrawer.tableName}
+                initialTrailId={etlDrawer.trailId}
+                precomputedTrails={drawerContext.trails}
+                liveDdkIndex={liveDdkIndex}
+                liveCatalogGraph={liveCatalogGraph}
+                catalogGraphLoading={catalogGraphLoading}
+                federationGraph={federationGraph}
+                federationLoading={federationLoading}
+                onExportCsv={drawerContext.onExportCsv}
+                onClose={() => setEtlDrawer({ open: false })}
+              />
+            </Suspense>
+          </ErrorBoundary>
         )}
       </div>
     </CivicNavigationProvider>

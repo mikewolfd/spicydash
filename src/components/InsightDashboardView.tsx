@@ -10,17 +10,16 @@ import {
   LiveDdkIndex,
   TopicLens,
 } from '../types/civic';
+import { jumpToSectionById } from '../utils/destinationModel';
 import { downloadKeyFigures } from '../utils/downloadFile';
 import { CatalogTablesBlock } from './blocks/CatalogTablesBlock';
 import { ComparisonChartBlock } from './blocks/ComparisonChartBlock';
-import {
-  DashboardLiveExplorerBlock,
-  hasLiveExplorerForInsight,
-} from './blocks/DashboardLiveExplorerBlock';
+import { ConnectionTracerBlock } from './blocks/ConnectionTracerBlock';
 import { DashboardShell } from './blocks/DashboardShell';
 import { DataTableBlock } from './blocks/DataTableBlock';
 import { ProportionalBarBlock } from './blocks/ProportionalBarBlock';
 import { ScorecardListBlock } from './blocks/ScorecardListBlock';
+import { UnifiedLiveExplorerBlock } from './blocks/UnifiedLiveExplorerBlock';
 
 interface InsightDashboardViewProps {
   insight: InsightDashboard;
@@ -29,7 +28,7 @@ interface InsightDashboardViewProps {
   searchQuery: string;
   onSearchQueryChange: (val: string) => void;
   onSubmitSearch: (query: string) => void;
-  onOpenInsight: (insight: InsightDashboard) => void;
+  onOpenInsight: (insight: InsightDashboard, explorer?: ExplorerRequest) => void;
   onOpenTopic: (topic: TopicLens) => void;
   onOpenArchetype: (archetype: EntityArchetypeId, key: string) => void;
   onBack: () => void;
@@ -67,6 +66,20 @@ export function InsightDashboardView({
         ? cleanHeadline
         : '';
 
+  const visualTables = insight.tables.filter((section) => Boolean(section.visual));
+  const visualTableIds = new Set(visualTables.map((t) => t.id));
+  const normalizedStats = insight.stats.map((stat) =>
+    stat.targetSectionId && !visualTableIds.has(stat.targetSectionId)
+      ? { ...stat, targetSectionId: 'dashboard-live-explorer' }
+      : stat
+  );
+
+  const hasScorecards = Boolean(
+    insight.scorecards &&
+      insight.scorecards.length > 0 &&
+      insight.scorecardSectionTitle
+  );
+
   function handleOpenRecordId(queryOrId: string) {
     onSubmitSearch(queryOrId);
   }
@@ -75,6 +88,18 @@ export function InsightDashboardView({
     downloadKeyFigures(insight);
     setCsvSaved(true);
     setTimeout(() => setCsvSaved(false), 1800);
+  }
+
+  function handleChartFilterSelect(filterValue: string) {
+    const cleaned = filterValue.trim();
+    if (!cleaned) return;
+    onExplore({
+      query: cleaned,
+      filter: 'all',
+      tab: explorer?.tab,
+      page: 1,
+    });
+    jumpToSectionById('dashboard-live-explorer');
   }
 
   return (
@@ -91,19 +116,36 @@ export function InsightDashboardView({
       kickerText={stableKicker}
       kickerClassName={insight.accentClass}
       metaItems={[]}
+      dataAsOfLabel={
+        insight.updatedDate && insight.updatedDate !== 'Live'
+          ? `Data through ${insight.updatedDate}`
+          : undefined
+      }
+      layoutMode={hasScorecards ? 'two-column' : 'full-width'}
       title={stableTitle}
       subtitle={resolvedSubtitle}
       onOpenCatalogDrawer={() => onOpenCatalogDrawer()}
       csvLabel="Key figures CSV"
       onExportCsv={insight.stats.length > 0 ? handleExportCsv : undefined}
       csvSaved={csvSaved}
-      stats={insight.stats}
+      stats={normalizedStats}
       mainColumn={
         <>
+          {insight.id === 'insight-connection-tracer' && (
+            <ConnectionTracerBlock
+              onOpenArchetype={onOpenArchetype}
+              initialFrom="Federal Communications Commission"
+              initialTo="AT&T"
+              title="Trace Public-Record Connections Between Any Two Entities"
+              subtitle="Find the shortest documented path linking two federal agencies, companies, committees, or individuals across congressional, lobbying, and oversight records."
+            />
+          )}
+
           <ComparisonChartBlock
             chart={insight.comparisonChart}
             onOpenRecordId={handleOpenRecordId}
             onOpenCatalogTable={(tableName) => onOpenCatalogDrawer(tableName)}
+            onFilterSelect={handleChartFilterSelect}
           />
 
           {insight.moneyItems &&
@@ -116,41 +158,37 @@ export function InsightDashboardView({
               />
             )}
 
-          {hasLiveExplorerForInsight(insight.id) ? (
-            <DashboardLiveExplorerBlock
-              key={insight.id}
-              insightId={insight.id}
-              submitted={explorer}
-              onExplore={onExplore}
-              onOpenArchetype={onOpenArchetype}
+          {visualTables.map((section) => (
+            <DataTableBlock
+              key={section.id}
+              section={section}
+              onOpenRecordId={handleOpenRecordId}
+              onOpenCatalogTable={(tableName) =>
+                onOpenCatalogDrawer(tableName)
+              }
+              onInspectTrail={(trailId) =>
+                onOpenCatalogDrawer(undefined, trailId)
+              }
             />
-          ) : (
-            insight.tables.map((section) => (
-              <DataTableBlock
-                key={section.id}
-                section={section}
-                onOpenRecordId={handleOpenRecordId}
-                onOpenCatalogTable={(tableName) =>
-                  onOpenCatalogDrawer(tableName)
-                }
-                onInspectTrail={(trailId) =>
-                  onOpenCatalogDrawer(undefined, trailId)
-                }
-              />
-            ))
-          )}
+          ))}
+
+          <UnifiedLiveExplorerBlock
+            key={insight.id}
+            insightId={insight.id}
+            submitted={explorer}
+            onExplore={onExplore}
+            onOpenCatalogTable={(tableName) => onOpenCatalogDrawer(tableName)}
+          />
         </>
       }
       sideRail={
         <>
-          {insight.scorecards &&
-            insight.scorecards.length > 0 &&
-            insight.scorecardSectionTitle && (
-              <ScorecardListBlock
-                title={insight.scorecardSectionTitle}
-                scorecards={insight.scorecards}
-              />
-            )}
+          {hasScorecards && insight.scorecards && insight.scorecardSectionTitle && (
+            <ScorecardListBlock
+              title={insight.scorecardSectionTitle}
+              scorecards={insight.scorecards}
+            />
+          )}
 
           <CatalogTablesBlock
             tables={insight.ddkTables}

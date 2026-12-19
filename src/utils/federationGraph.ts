@@ -8,8 +8,12 @@ import type {
   FederationRoutePayload,
 } from '../types/civic.ts';
 
-export const DDK_FEDERATION_POINTER_URL =
-  'https://data.spicygov.ai/ddk-catalogs/federation/current.json';
+import {
+  DDK_DATA_ORIGIN,
+  DDK_FEDERATION_POINTER_URL,
+} from '../config/catalogUrls.ts';
+
+export { DDK_FEDERATION_POINTER_URL };
 
 interface RawWhenClause {
   field?: string;
@@ -523,7 +527,7 @@ export function buildFederationRouteSnippets(
   hops: FederationRouteHop[]
 ): { duckdbSql: string; pythonPolars: string; cliCommand: string } {
   if (hops.length === 0) {
-    const loc = startNode.location || `https://data.spicygov.ai/${startNode.alias}.parquet`;
+    const loc = startNode.location || `${DDK_DATA_ORIGIN}/${startNode.alias}.parquet`;
     return {
       duckdbSql: `SELECT * FROM read_parquet('${loc}') LIMIT 25;`,
       pythonPolars: `import polars as pl\ndf = pl.scan_parquet("${loc}").head(25).collect()\nprint(df)`,
@@ -572,14 +576,14 @@ export function buildFederationRouteSnippets(
       addWhere(`${rightAlias}.${sqlIdent(cond.field)} = ${sqlLiteral(cond.equals)}`);
     }
 
-    const toUrl = hop.toLocation || `https://data.spicygov.ai/${hop.toAlias}.parquet`;
+    const toUrl = hop.toLocation || `${DDK_DATA_ORIGIN}/${hop.toAlias}.parquet`;
     const onExpr = onParts.length > 0 ? onParts.join(' AND ') : 'TRUE';
     joins.push(
       `JOIN read_parquet('${toUrl}') AS ${rightAlias}\n  ON ${onExpr}`
     );
   });
 
-  const startUrl = startNode.location || `https://data.spicygov.ai/${startNode.alias}.parquet`;
+  const startUrl = startNode.location || `${DDK_DATA_ORIGIN}/${startNode.alias}.parquet`;
   const whereBlock =
     whereClauses.length > 0 ? `\nWHERE ${whereClauses.join('\n  AND ')}` : '';
 
@@ -606,7 +610,7 @@ export function buildFederationRouteSnippets(
     `df = pl.scan_parquet("${startUrl}")`,
   ];
   hops.forEach((hop, idx) => {
-    const toUrl = hop.toLocation || `https://data.spicygov.ai/${hop.toAlias}.parquet`;
+    const toUrl = hop.toLocation || `${DDK_DATA_ORIGIN}/${hop.toAlias}.parquet`;
     const rightVar = `t${idx + 1}`;
     polarsLines.push(``, `# Hop ${idx + 1}: ${hop.fromKey} -> ${hop.toKey}`);
     polarsLines.push(`${rightVar} = pl.scan_parquet("${toUrl}")`);
@@ -657,7 +661,7 @@ export function buildFederationRecursiveCteSql(params: {
   const safeGraphUrl =
     params.graphUrl && params.graphUrl.startsWith('https://')
       ? params.graphUrl
-      : 'https://data.spicygov.ai/ddk-catalogs/federation/current.json';
+      : DDK_FEDERATION_POINTER_URL;
   const hopCap = Math.max(1, Math.min(8, Math.floor(params.maxHops ?? 6)));
   const titleComment = params.label
     ? `-- Verified Trail Route Discovery: ${params.label.replace(/[\r\n]+/g, ' ')}\n`
@@ -800,21 +804,21 @@ export function getSuggestedFederationTargets(
   if (!start) return [];
 
   const preferredLabels: Record<string, string> = {
-    'congressional-tech.organizations': 'Hearing Witness Orgs (Congressional Tech)',
-    'congressional-tech.meetings': 'Congressional Hearings (Congressional Tech)',
-    'congressional-tech.committees': 'House & Senate Committees (Congressional Tech)',
-    'congressional-tech.members': 'Hearing Members (Congressional Tech)',
-    'congressional-tech.bills': 'Hearing Bills (Congressional Tech)',
-    'spicyentities.organization-crosswalk': 'Org ID Crosswalk (SpicyEntities)',
-    'spicyentities.entity-identifiers': 'Cross-System Entity IDs (SpicyEntities)',
-    'refspec.agency-registry-organizations': 'Federal Agency Registry (RefSpec)',
-    'refspec.agency-anchors': 'Agency Anchors (RefSpec)',
-    'spicyregs.oira-meetings': 'OIRA Lobbying Meetings (SpicyRegs)',
-    'spicyregs.dockets': 'Rulemaking Dockets (SpicyRegs)',
-    'spicyregs.agency-stats': 'Agency Rulemaking Stats (SpicyRegs)',
-    'spicygov.members': 'Members of Congress (SpicyGov)',
-    'spicygov.congress-bills': 'Federal Bills (SpicyGov)',
-    'spicygov.agency-stats': 'Federal Agency Stats (SpicyGov)',
+    'congressional-tech.organizations': 'Hearing Witness Organizations',
+    'congressional-tech.meetings': 'Congressional Hearings',
+    'congressional-tech.committees': 'House & Senate Committees',
+    'congressional-tech.members': 'Hearing Members of Congress',
+    'congressional-tech.bills': 'Congressional Hearing Bills',
+    'spicyentities.organization-crosswalk': 'Organization ID Directory',
+    'spicyentities.entity-identifiers': 'Cross-Agency Entity IDs',
+    'refspec.agency-registry-organizations': 'Federal Agency Directory',
+    'refspec.agency-anchors': 'Agency Lineage Anchors',
+    'spicyregs.oira-meetings': 'OIRA Lobbying Meetings',
+    'spicyregs.dockets': 'Federal Rulemaking Dockets',
+    'spicyregs.agency-stats': 'Agency Rulemaking Stats',
+    'spicygov.members': 'Members of Congress',
+    'spicygov.congress-bills': 'Federal Bills',
+    'spicygov.agency-stats': 'Federal Agency Stats',
   };
 
   // Build adjacency honoring nulls !== 'reject'

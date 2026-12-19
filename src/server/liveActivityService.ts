@@ -15,36 +15,20 @@ import {
   composeOfficialSourceLink,
   parseExecutiveOrderRenditions,
 } from '../utils/officialUrlComposer.ts';
+import {
+  asNumber as num,
+  asString as str,
+  truncateText,
+} from '../utils/civicPrimitives.ts';
 import { readBoundedParquetSlice } from './extendedLiveInsights.ts';
-import { getLiveManifest } from './liveInsightsService.ts';
+import { getLiveManifest } from './manifestService.ts';
+import { logDegradedRead } from './logger.ts';
+import { TtlCache } from './ttlCache.ts';
 
-const CACHE_TTL_MS = 15 * 60 * 1000;
-
-interface CachedActivity {
-  releaseId: string;
-  computedAtMs: number;
-  payload: LiveActivityFeedPayload;
-}
-
-let cachedActivity: CachedActivity | null = null;
-let inFlightActivity: Promise<LiveActivityFeedPayload> | null = null;
-
-function str(v: unknown, fallback = ''): string {
-  if (v === null || v === undefined) return fallback;
-  const s = String(v).trim();
-  return s || fallback;
-}
-
-function num(v: unknown): number {
-  if (typeof v === 'number' && Number.isFinite(v)) return v;
-  if (typeof v === 'bigint') return Number(v);
-  if (typeof v === 'string') {
-    const cleaned = v.replace(/[$,\s]/g, '');
-    const parsed = Number(cleaned);
-    return Number.isFinite(parsed) ? parsed : 0;
-  }
-  return 0;
-}
+const ACTIVITY_CACHE = new TtlCache<LiveActivityFeedPayload>({
+  ttlMs: 15 * 60 * 1000,
+  maxEntries: 1,
+});
 
 export const RECENT_ACTIVITY_WINDOW_DAYS = 365;
 
@@ -173,14 +157,7 @@ function fmtDate(v: unknown): string {
   return parseStrictIsoDate(v);
 }
 
-function clip(text: string, maxLen = 112): string {
-  const clean = text.replace(/\s+/g, ' ').trim();
-  if (clean.length <= maxLen) return clean;
-  const slice = clean.slice(0, maxLen - 3);
-  const lastSpace = slice.lastIndexOf(' ');
-  const cut = lastSpace >= Math.floor(maxLen * 0.6) ? slice.slice(0, lastSpace) : slice;
-  return `${cut.replace(/[,;:\-–]+$/, '').trimEnd()}...`;
-}
+const clip = (text: string, maxLen = 112): string => truncateText(text, maxLen, '...');
 
 function compareDescDate(a: string, b: string): number {
   return b.localeCompare(a);
@@ -347,6 +324,25 @@ async function computeLiveActivityFeed(
     ),
   ]);
 
+  const settledSlices: Array<[string, PromiseSettledResult<unknown>]> = [
+    ['oira_reviews', oiraRes],
+    ['fcc_filings', fccRes],
+    ['executive_order_observations', eoRes],
+    ['administration_policy_statements', sapRes],
+    ['court_dockets', docketRes],
+    ['scdb_cases', scdbRes],
+    ['senate_disclosure_transactions', senateTxRes],
+    ['fec_legal_matters', fecRes],
+    ['fara_foreign_principals', faraRes],
+    ['gao_recommendations', gaoRes],
+    ['house_activity_reports', houseActRes],
+  ];
+  for (const [tableName, result] of settledSlices) {
+    if (result.status === 'rejected') {
+      logDegradedRead('liveActivity', tableName, result.reason);
+    }
+  }
+
   const items: LiveActivityItem[] = [];
 
   // 1. Rulemaking: OIRA reviews (deduplicated strictly on stable RIN; generic RegInfo browser kept separate from title)
@@ -368,7 +364,7 @@ async function computeLiveActivityFeed(
     const seenRins = new Set<string>();
     let added = 0;
     for (const r of valid) {
-      if (added >= 4) break;
+      if (added >= 6) break;
       if (r.rin) {
         if (seenRins.has(r.rin)) continue;
         seenRins.add(r.rin);
@@ -420,11 +416,24 @@ async function computeLiveActivityFeed(
         const firstProc = procs[0] ?? {};
         const firstFiler = filers[0] ?? {};
         const firstBureau = bureaus[0] ?? {};
+        const filerName = str(firstFiler.name);
+        const procDesc = str(firstProc.description_display || firstProc.description);
+        const bureauName = str(firstBureau.name || firstProc.bureau_name);
+        const isBareBureau =
+          !filerName ||
+          (bureauName && filerName.toLowerCase() === bureauName.toLowerCase()) ||
+          /\b(?:bureau|office of|division|commission)\b/i.test(filerName);
+        const headline =
+          procDesc && isBareBureau
+            ? procDesc
+            : procDesc && filerName
+              ? `${filerName}: ${procDesc}`
+              : procDesc || filerName;
         return {
           submissionId: str(r.id_submission),
-          name: str(firstFiler.name || firstProc.description_display || firstProc.description),
+          name: headline,
           proc: str(firstProc.name || firstProc.id_proceeding),
-          bureau: str(firstBureau.name || firstProc.bureau_name),
+          bureau: bureauName,
           date: fmtDate(r.date_received || firstProc.created_date),
           subType: str(r.submission_type, 'Filing'),
         };
@@ -435,7 +444,7 @@ async function computeLiveActivityFeed(
     const seenSub = new Set<string>();
     let added = 0;
     for (const r of valid) {
-      if (added >= 2) break;
+      if (added >= 4) break;
       if (r.submissionId) {
         if (seenSub.has(r.submissionId)) continue;
         seenSub.add(r.submissionId);
@@ -455,7 +464,7 @@ async function computeLiveActivityFeed(
         date: r.date,
         branch: 'executive',
         stream: 'rulemaking',
-        title: clip(r.name, 108),
+        title: clip(r.name, 114),
         entityName: 'Federal Communications Commission',
         entitySubtitle: r.bureau || 'FCC ECFS',
         outcome: r.proc ? `Docket ${r.proc}` : r.subType,
@@ -490,7 +499,7 @@ async function computeLiveActivityFeed(
     const seenEo = new Set<string>();
     let added = 0;
     for (const r of valid) {
-      if (added >= 3) break;
+      if (added >= 5) break;
       const stableId = r.docNum || r.num;
       if (stableId) {
         if (seenEo.has(stableId)) continue;
@@ -547,7 +556,7 @@ async function computeLiveActivityFeed(
     const seenSap = new Set<string>();
     let added = 0;
     for (const r of valid) {
-      if (added >= 3) break;
+      if (added >= 6) break;
       if (r.statementId) {
         if (seenSap.has(r.statementId)) continue;
         seenSap.add(r.statementId);
@@ -601,7 +610,7 @@ async function computeLiveActivityFeed(
     const seenDockets = new Set<string>();
     let added = 0;
     for (const r of valid) {
-      if (added >= 3) break;
+      if (added >= 6) break;
       if (r.docketId) {
         if (seenDockets.has(r.docketId)) continue;
         seenDockets.add(r.docketId);
@@ -653,7 +662,7 @@ async function computeLiveActivityFeed(
     const seenCases = new Set<string>();
     let added = 0;
     for (const r of valid) {
-      if (added >= 2) break;
+      if (added >= 4) break;
       if (r.caseId) {
         if (seenCases.has(r.caseId)) continue;
         seenCases.add(r.caseId);
@@ -704,7 +713,7 @@ async function computeLiveActivityFeed(
     const seenTx = new Set<string>();
     let added = 0;
     for (const r of valid) {
-      if (added >= 3) break;
+      if (added >= 5) break;
       const stableId = r.reportId
         ? `${r.reportId}:${r.rowNum || added}`
         : '';
@@ -758,7 +767,7 @@ async function computeLiveActivityFeed(
     const seenFec = new Set<string>();
     let added = 0;
     for (const r of valid) {
-      if (added >= 2) break;
+      if (added >= 4) break;
       if (r.matterId) {
         if (seenFec.has(r.matterId)) continue;
         seenFec.add(r.matterId);
@@ -808,7 +817,7 @@ async function computeLiveActivityFeed(
     const seenFara = new Set<string>();
     let added = 0;
     for (const r of valid) {
-      if (added >= 2) break;
+      if (added >= 4) break;
       if (r.reg) {
         if (seenFara.has(r.reg)) continue;
         seenFara.add(r.reg);
@@ -859,7 +868,7 @@ async function computeLiveActivityFeed(
     const seenPub = new Set<string>();
     let added = 0;
     for (const r of valid) {
-      if (added >= 4) break;
+      if (added >= 6) break;
       if (r.pub) {
         if (seenPub.has(r.pub)) continue;
         seenPub.add(r.pub);
@@ -973,32 +982,15 @@ async function computeLiveActivityFeed(
     items: recentItems,
   };
 
-  cachedActivity = {
-    releaseId: manifest.releaseId,
-    computedAtMs: Date.now(),
-    payload,
-  };
-
   return payload;
 }
 
 export async function getLiveActivityFeed(
   forceRefresh = false
 ): Promise<LiveActivityFeedPayload> {
-  const now = Date.now();
-  if (
-    !forceRefresh &&
-    cachedActivity &&
-    now - cachedActivity.computedAtMs < CACHE_TTL_MS
-  ) {
-    return cachedActivity.payload;
-  }
-
-  if (!inFlightActivity) {
-    inFlightActivity = computeLiveActivityFeed(forceRefresh).finally(() => {
-      inFlightActivity = null;
-    });
-  }
-
-  return inFlightActivity;
+  return ACTIVITY_CACHE.getOrLoad(
+    'live-activity',
+    () => computeLiveActivityFeed(forceRefresh),
+    forceRefresh
+  );
 }

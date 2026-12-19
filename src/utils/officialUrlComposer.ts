@@ -1,26 +1,13 @@
 import type { OpenCommentInfo } from '../types/civic.ts';
+import {
+  BILL_TYPE_LABELS,
+  formatOrdinal as congressOrdinal,
+} from './civicPrimitives.ts';
 
 export interface ComposedOfficialLink {
   url: string;
   sourceName: string;
   label: string;
-}
-
-function congressOrdinal(numStr: string): string {
-  const n = Number(numStr);
-  if (!Number.isFinite(n)) return `${numStr}th`;
-  const mod100 = n % 100;
-  if (mod100 >= 11 && mod100 <= 13) return `${n}th`;
-  switch (n % 10) {
-    case 1:
-      return `${n}st`;
-    case 2:
-      return `${n}nd`;
-    case 3:
-      return `${n}rd`;
-    default:
-      return `${n}th`;
-  }
 }
 
 function isFercDocket(val: string): boolean {
@@ -89,17 +76,7 @@ export function composeCongressBillUrl(
   const typeSlug = typeSlugMap[rawType];
   if (!typeSlug) return null;
 
-  const displayTypeMap: Record<string, string> = {
-    hr: 'H.R.',
-    s: 'S.',
-    hjres: 'H.J.Res.',
-    sjres: 'S.J.Res.',
-    hconres: 'H.Con.Res.',
-    sconres: 'S.Con.Res.',
-    hres: 'H.Res.',
-    sres: 'S.Res.',
-  };
-  const displayBill = `${displayTypeMap[rawType] ?? rawType.toUpperCase()} ${num}`;
+  const displayBill = `${BILL_TYPE_LABELS[rawType] ?? rawType.toUpperCase()} ${num}`;
   const ord = congressOrdinal(congress);
   return {
     url: `https://www.congress.gov/bill/${ord}-congress/${typeSlug}/${num}`,

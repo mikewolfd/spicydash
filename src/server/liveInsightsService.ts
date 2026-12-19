@@ -1,12 +1,14 @@
 import { DashboardSources, withCardFigures } from './dashboardSources.ts';
-import { parquetReadObjects } from 'hyparquet';
-import { compressors } from 'hyparquet-compressors';
+import { warnEmpty } from './logger.ts';
+import {
+  assertAllowedCatalogUrl,
+  getLiveManifest,
+  readParquetTable,
+  type CatalogManifestCache,
+} from './manifestService.ts';
+import { TtlCache } from './ttlCache.ts';
 import { CORE_INSIGHT_IDS, DASHBOARD_DIRECTORY_30, DASHBOARD_DIRECTORY_BY_ID as BASE_BY_ID } from '../data/dashboardDirectory.ts';
 import type { InsightDashboard } from '../types/civic.ts';
-import {
-  ddkFetchArrayBuffer,
-  ddkFetchJsonWithMeta,
-} from '../utils/ddkFetch.ts';
 import {
   getMultiCatalogData,
   getHydratedExpandedInsights,
@@ -52,26 +54,11 @@ import type {
   TreasuryDebtRow,
 } from './insightBuilders.ts';
 
-const DDK_POINTER_URL =
-  'https://data.spicygov.ai/ddk-catalogs/spicy-regs/current.json';
-const ALLOWED_CATALOG_HOST = 'data.spicygov.ai';
+
 const CACHE_TTL_MS = 15 * 60 * 1000;
 const REFRESH_COOLDOWN_MS = 30 * 1000;
-const FETCH_TIMEOUT_MS = 35_000;
 
-interface RawManifestTable {
-  table_name: string;
-  members?: { url: string; rows?: number; size?: number }[];
-}
-
-interface CatalogManifestCache {
-  releaseId: string;
-  releaseShortId: string;
-  updatedDate: string;
-  fetchedAt: number;
-  byTableName: Record<string, { url: string; rowCount: number; byteLength?: number }>;
-  tableRowCounts: Record<string, number>;
-}
+export { assertAllowedCatalogUrl, getLiveManifest, type CatalogManifestCache };
 
 export interface LiveInsightsEnvelope {
   releaseId: string;
@@ -81,120 +68,14 @@ export interface LiveInsightsEnvelope {
   failedIds?: string[];
 }
 
-let manifestCache: CatalogManifestCache | null = null;
-let manifestInFlight: Promise<CatalogManifestCache> | null = null;
-const insightCache = new Map<
-  string,
-  { releaseId: string; computedAt: number; data: InsightDashboard }
->();
-const insightInFlight = new Map<string, Promise<InsightDashboard>>();
+const insightStore = new TtlCache<InsightDashboard>({
+  ttlMs: CACHE_TTL_MS,
+  maxEntries: 64,
+});
 let lastManualRefreshAt = 0;
 
 export function isValidInsightId(id: string): boolean {
   return BASE_BY_ID.has(id);
-}
-
-export function assertAllowedCatalogUrl(rawUrl: string): URL {
-  const parsed = new URL(rawUrl);
-  if (parsed.protocol !== 'https:' || parsed.hostname !== ALLOWED_CATALOG_HOST) {
-    throw new Error(`Disallowed catalog host: ${parsed.hostname}`);
-  }
-  return parsed;
-}
-
-async function fetchArrayBufferWithRetry(url: string, retries = 3): Promise<ArrayBuffer> {
-  assertAllowedCatalogUrl(url);
-  return ddkFetchArrayBuffer(url, { timeoutMs: FETCH_TIMEOUT_MS, retries });
-}
-
-export async function getLiveManifest(
-  forceRefresh = false
-): Promise<CatalogManifestCache> {
-  return getManifest(forceRefresh);
-}
-
-async function getManifest(forceRefresh = false): Promise<CatalogManifestCache> {
-  const now = Date.now();
-  if (!forceRefresh && manifestCache && now - manifestCache.fetchedAt < CACHE_TTL_MS) {
-    return manifestCache;
-  }
-  if (manifestInFlight) return manifestInFlight;
-
-  manifestInFlight = (async () => {
-    assertAllowedCatalogUrl(DDK_POINTER_URL);
-    const { data: pointer, lastModified } = await ddkFetchJsonWithMeta<{
-      release_id?: string;
-      release_manifest?: { remote_key?: string };
-    }>(DDK_POINTER_URL, { timeoutMs: FETCH_TIMEOUT_MS, retries: 3 });
-    const manifestKey = pointer.release_manifest?.remote_key;
-    if (!manifestKey) throw new Error('Missing release_manifest.remote_key');
-
-    const manUrl = `https://${ALLOWED_CATALOG_HOST}/${manifestKey.replace(/^\/+/, '')}`;
-    assertAllowedCatalogUrl(manUrl);
-    const { data: manifest } = await ddkFetchJsonWithMeta<{
-      release_id?: string;
-      logical_tables?: RawManifestTable[];
-    }>(manUrl, { timeoutMs: FETCH_TIMEOUT_MS, retries: 3 });
-
-    const byTableName: Record<string, { url: string; rowCount: number; byteLength?: number }> = {};
-    const tableRowCounts: Record<string, number> = {};
-
-    for (const lt of manifest.logical_tables ?? []) {
-      const members = lt.members ?? [];
-      const rowCount = members.reduce((s, m) => s + (m.rows ?? 0), 0);
-      const url = members[0]?.url ?? '';
-      const byteLength = typeof members[0]?.size === 'number' ? members[0].size : undefined;
-      byTableName[lt.table_name] = { url, rowCount, byteLength };
-      tableRowCounts[lt.table_name] = rowCount;
-    }
-
-    const releaseId = pointer.release_id || manifest.release_id || '';
-    const updatedDate = lastModified
-      ? new Date(lastModified).toLocaleDateString('en-US', {
-          month: 'short',
-          day: '2-digit',
-          year: 'numeric',
-          timeZone: 'UTC',
-        })
-      : new Date().toLocaleDateString('en-US', {
-          month: 'short',
-          day: '2-digit',
-          year: 'numeric',
-          timeZone: 'UTC',
-        });
-
-    const result: CatalogManifestCache = {
-      releaseId,
-      releaseShortId: releaseId.slice(0, 12),
-      updatedDate,
-      fetchedAt: Date.now(),
-      byTableName,
-      tableRowCounts,
-    };
-    manifestCache = result;
-    return result;
-  })().finally(() => {
-    manifestInFlight = null;
-  });
-
-  return manifestInFlight;
-}
-
-async function readParquetTable<T>(
-  manifest: CatalogManifestCache,
-  tableName: string,
-  columns: string[]
-): Promise<T[]> {
-  const entry = manifest.byTableName[tableName];
-  if (!entry?.url) throw new Error('Missing table ' + tableName);
-  const buffer = await fetchArrayBufferWithRetry(entry.url);
-  const rows = await parquetReadObjects({
-    file: buffer,
-    compressors,
-    columns,
-  });
-  if (rows.length !== entry.rowCount) throw new Error('Incomplete release table ' + tableName);
-  return rows as unknown as T[];
 }
 
 async function computeSingleInsight(
@@ -309,7 +190,7 @@ async function computeSingleInsight(
           'finals',
           'median_days',
         ]),
-        getMultiCatalogData().then(data => data.agencies).catch(() => []),
+        getMultiCatalogData().then(data => data.agencies).catch(warnEmpty('liveInsightsService', 'agencies')),
       ]);
       if (agencies.length) sources.add('refspec.agency-registry-organizations', 'Agency names for review records');
       return buildRulemakingInsight(
@@ -472,46 +353,28 @@ async function computeCachedLiveInsight(
   manifest: CatalogManifestCache,
   force: boolean
 ): Promise<InsightDashboard> {
-  const cached = insightCache.get(insightId);
-  if (!force && cached && cached.releaseId === manifest.releaseId) {
-    return cached.data;
+  const base = BASE_BY_ID.get(insightId);
+  if (!base) {
+    throw new Error(`Unknown insight ID: ${insightId}`);
   }
-
-  const requestKey = manifest.releaseId + ':' + insightId;
-  let pending = insightInFlight.get(requestKey);
-  if (!pending) {
-    const base = BASE_BY_ID.get(insightId);
-    if (!base) {
-      throw new Error(`Unknown insight ID: ${insightId}`);
-    }
-    const sources = new DashboardSources();
-    const runner = EXTENDED_LIVE_INSIGHT_IDS.has(insightId)
-      ? buildExtendedLiveInsight(base, manifest, sources)
-      : computeSingleInsight(insightId, manifest, sources);
-
-    pending = runner
-      .then((data) => {
-        const tagged = withCardFigures({
-          ...data,
-          ddkTables: sources.describe(data),
-          releaseId: manifest.releaseId,
-          title: base.title,
-          kicker: base.kicker,
-        });
-        insightCache.set(insightId, {
-          releaseId: manifest.releaseId,
-          computedAt: Date.now(),
-          data: tagged,
-        });
-        return tagged;
-      })
-      .finally(() => {
-        insightInFlight.delete(requestKey);
+  const requestKey = `${manifest.releaseId}:${insightId}`;
+  return insightStore.getOrLoad(
+    requestKey,
+    async () => {
+      const sources = new DashboardSources();
+      const data = EXTENDED_LIVE_INSIGHT_IDS.has(insightId)
+        ? await buildExtendedLiveInsight(base, manifest, sources)
+        : await computeSingleInsight(insightId, manifest, sources);
+      return withCardFigures({
+        ...data,
+        ddkTables: sources.describe(data),
+        releaseId: manifest.releaseId,
+        title: base.title,
+        kicker: base.kicker,
       });
-    insightInFlight.set(requestKey, pending);
-  }
-
-  return pending;
+    },
+    force
+  );
 }
 
 export async function getLiveInsightById(
@@ -551,7 +414,7 @@ export async function getLiveInsightById(
     };
   }
 
-  const manifest = await getManifest(force);
+  const manifest = await getLiveManifest(force);
   const data = await computeCachedLiveInsight(insightId, manifest, force);
   return {
     releaseId: manifest.releaseId,
@@ -570,7 +433,7 @@ export async function getAllLiveInsights(
   if (force) lastManualRefreshAt = now;
 
   const [manifest, expandedGraphInsights] = await Promise.all([
-    getManifest(force),
+    getLiveManifest(force),
     getHydratedExpandedInsights().catch(error => {
       console.warn('[live-insights] Cross-catalog dashboards unavailable', error);
       return [];

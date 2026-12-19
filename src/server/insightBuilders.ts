@@ -2054,7 +2054,7 @@ export function buildRevolvingDoorInsight(
     meta: `${info.witnesses.size} distinct hearing appearances · ${info.lobbyists.size} lobbyist${info.lobbyists.size === 1 ? '' : 's'}`,
     primaryValue: info.decisions,
     primaryLabel: `${info.decisions} accepted decisions`,
-    note: `Accepted witness-to-lobbyist decisions for ${truncateText(org, 50)} (spicyentities.witness_appearance_decisions joined to congressional-tech.witnesses).`,
+    note: `Verified matches between congressional hearing witnesses and registered lobbyists for ${truncateText(org, 50)}.`,
   }));
 
   const recentMatches = [...accepted]

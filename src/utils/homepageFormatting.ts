@@ -4,6 +4,7 @@ import type {
   InsightPillar,
 } from '../types/civic.ts';
 import { getStableDashboardTitle } from '../data/dashboardDirectory.ts';
+import { formatOrdinal } from './civicPrimitives.ts';
 
 export const SHORT_TOPIC_LABELS: Record<InsightPillar, string> = {
   fiscal: 'Fiscal',
@@ -53,20 +54,7 @@ export function formatReadableDate(rawDate: string | undefined | null): string {
   return s;
 }
 
-/**
- * Formats ordinal numbers (118 -> "118th", 119 -> "119th", 47 -> "47th").
- */
-export function formatOrdinal(n: number | string): string {
-  const parsed = typeof n === 'number' ? n : Number(String(n).trim());
-  if (!Number.isFinite(parsed) || parsed <= 0) return String(n);
-  const mod100 = parsed % 100;
-  if (mod100 >= 11 && mod100 <= 13) return `${parsed}th`;
-  const mod10 = parsed % 10;
-  if (mod10 === 1) return `${parsed}st`;
-  if (mod10 === 2) return `${parsed}nd`;
-  if (mod10 === 3) return `${parsed}rd`;
-  return `${parsed}th`;
-}
+export { formatOrdinal };
 
 /**
  * Cleans raw administration tags like "47-Trump" or "46-Biden" into
@@ -180,13 +168,28 @@ const SOURCE_LABELS_BY_TABLE: Record<string, string> = {
   irs990_officers: 'IRS 990',
   org_committee_links: 'Entity Registry',
   person_identity_decisions: 'Entity Registry',
-  witness_appearance_decisions: 'SpicyEntities',
-  'spicyentities.witness-appearance-decisions': 'SpicyEntities',
-  'spicyentities.projected-relationships': 'SpicyEntities',
-  projected_relationships: 'SpicyEntities',
-  'agency-registry-organizations': 'RefSpec',
-  'congressional-tech.witnesses': 'Congressional Tech',
-  'congressional-tech.channels': 'Congressional Tech',
+  witness_appearance_decisions: 'Hearing & Lobbying Registry',
+  'spicyentities.witness-appearance-decisions': 'Hearing & Lobbying Registry',
+  'spicyentities.projected-relationships': 'Entity Registry',
+  projected_relationships: 'Entity Registry',
+  'spicyentities.organization-crosswalk': 'Entity Registry',
+  'spicyentities.person-crosswalk': 'Entity Registry',
+  'spicyentities.entity-labels': 'Entity Registry',
+  'spicyentities.entity_labels': 'Entity Registry',
+  'spicyentities.entity-lifecycle-events': 'Organization History',
+  'spicyentities.entity-redirects': 'Entity Registry',
+  'agency-registry-organizations': 'Federal Agency Registry',
+  'refspec.agency-registry-organizations': 'Federal Agency Registry',
+  'refspec.agency-registry-events': 'Federal Agency Registry',
+  'refspec.agency-registry-aliases': 'Federal Agency Registry',
+  'refspec.agency-registry-current-successors': 'Federal Agency Registry',
+  'refspec.usc-popular-names': 'U.S. Code',
+  'refspec.atlas-concepts': 'Federal Vocabularies',
+  'refspec.atlas-schemes': 'Federal Vocabularies',
+  'refspec.atlas-relations': 'Federal Vocabularies',
+  'refspec.identifier-definitions': 'Federal ID Standards',
+  'congressional-tech.witnesses': 'Congressional Hearings',
+  'congressional-tech.channels': 'Congressional Hearings',
   unified_agenda: 'OIRA',
   oira_meetings: 'OIRA',
   oira_reviews: 'OIRA',
@@ -239,8 +242,103 @@ const SOURCE_LABELS_BY_TABLE: Record<string, string> = {
   gao_reports: 'GAO',
   gao_recommendations: 'GAO',
   gao_decisions: 'GAO',
-  bill_subjects: 'CRS / RefSpec',
+  bill_subjects: 'CRS / Congress.gov',
 };
+
+const HUMAN_TABLE_TITLES: Record<string, string> = {
+  'refspec.agency-registry-organizations': 'Federal Agency Directory',
+  'refspec.agency-registry-events': 'Agency Reorganization History',
+  'refspec.agency-registry-aliases': 'Agency Alternate Names',
+  'refspec.agency-registry-current-successors': 'Agency Successor Map',
+  'refspec.agency-registry-anchors': 'Agency Lineage Anchors',
+  'refspec.agency-anchors': 'Agency Lineage Anchors',
+  'refspec.usc-popular-names': 'U.S. Code Popular Names',
+  'refspec.atlas-concepts': 'Federal Legal & Policy Terms',
+  'atlas-concepts': 'Federal Legal & Policy Terms',
+  'refspec.atlas-schemes': 'Official Government Vocabularies',
+  'refspec.atlas-relations': 'Related Policy Terms',
+  'refspec.identifier-definitions': 'Official Federal ID Formats',
+  'spicyentities.projected-relationships': 'Public-Record Relationships',
+  'spicyentities.projected_relationships': 'Public-Record Relationships',
+  projected_relationships: 'Public-Record Relationships',
+  'spicyentities.organization-crosswalk': 'Organization Directory',
+  'spicyentities.organization_crosswalk': 'Organization Directory',
+  'spicyentities.organizations': 'Organizations Directory',
+  'spicyentities.person-crosswalk': 'Public Officials & People Directory',
+  'spicyentities.person_crosswalk': 'Public Officials & People Directory',
+  'spicyentities.people': 'Public Figure Directory',
+  'spicyentities.entity-labels': 'Alternate & Historical Names',
+  'spicyentities.entity_labels': 'Alternate & Historical Names',
+  'spicyentities.entity-identifiers': 'Cross-Agency Entity IDs',
+  'spicyentities.entity-lifecycle-events': 'Organization Name & Status Changes',
+  'spicyentities.entity-redirects': 'Merged Organization & Person IDs',
+  'spicyentities.witness-appearance-decisions': 'Witness & Lobbyist Matches',
+  witness_appearance_decisions: 'Witness & Lobbyist Matches',
+  'congressional-tech.witnesses': 'Congressional Hearing Witnesses',
+  'congressional-tech.committees': 'Congressional Committee Roster',
+  'congressional-tech.members': 'Congressional Member Service History',
+  'congressional-tech.meetings': 'Congressional Hearings',
+  'congressional-tech.organizations': 'Hearing Witness Organizations',
+  'congressional-tech.bills': 'Congressional Hearing Bills',
+};
+
+const UPPERCASE_TABLE_TOKENS = new Set([
+  'cfr',
+  'cms',
+  'crs',
+  'doj',
+  'ecfs',
+  'epa',
+  'eo',
+  'fara',
+  'fcc',
+  'fec',
+  'gao',
+  'gsa',
+  'hcris',
+  'id',
+  'ids',
+  'iolp',
+  'irs',
+  'lda',
+  'ofac',
+  'oge',
+  'oira',
+  'pac',
+  'rin',
+  'sam',
+  'scdb',
+  'sec',
+  'usc',
+]);
+
+/**
+ * Converts internal catalog-prefixed dataset identifiers (e.g.
+ * `refspec.agency-registry-events` or `spicyentities.projected-relationships`)
+ * into intuitive plain-English dataset titles for non-technical readers.
+ */
+export function formatHumanSourceTableName(tableName: string): string {
+  const trimmed = tableName.trim();
+  if (!trimmed) return 'Public Dataset';
+  if (HUMAN_TABLE_TITLES[trimmed]) return HUMAN_TABLE_TITLES[trimmed];
+
+  const stripped = trimmed.replace(
+    /^(?:refspec|spicyentities|spicygov|spicyregs|congressional-tech)\./i,
+    ''
+  );
+  if (HUMAN_TABLE_TITLES[stripped]) return HUMAN_TABLE_TITLES[stripped];
+
+  return stripped
+    .split(/[-_.]+/)
+    .filter(Boolean)
+    .map((part) => {
+      const lower = part.toLowerCase();
+      if (UPPERCASE_TABLE_TOKENS.has(lower)) return lower.toUpperCase();
+      if (/^irs\d+$/i.test(lower)) return lower.toUpperCase();
+      return lower.charAt(0).toUpperCase() + lower.slice(1);
+    })
+    .join(' ');
+}
 
 function deriveSourcesFromTables(tables: { tableName: string }[] | undefined): string[] {
   if (!tables || tables.length === 0) return [];
@@ -248,9 +346,9 @@ function deriveSourcesFromTables(tables: { tableName: string }[] | undefined): s
   const labels: string[] = [];
   for (const t of tables) {
     const mapped = SOURCE_LABELS_BY_TABLE[t.tableName] ??
-      (t.tableName.startsWith('refspec.') ? 'RefSpec' :
-        t.tableName.startsWith('spicyentities.') ? 'SpicyEntities' :
-        t.tableName.startsWith('congressional-tech.') ? 'Congressional Tech' : undefined);
+      (t.tableName.startsWith('refspec.') ? 'Federal Reference Registry' :
+        t.tableName.startsWith('spicyentities.') ? 'Entity Registry' :
+        t.tableName.startsWith('congressional-tech.') ? 'Congressional Hearings' : undefined);
     if (mapped && !seen.has(mapped)) {
       seen.add(mapped);
       labels.push(mapped);

@@ -14,6 +14,7 @@ import {
   getTrailsForContext,
 } from '../utils/precomputedTrails.ts';
 import { getMultiCatalogData } from './multiCatalogGraphService.ts';
+import { TtlCache } from './ttlCache.ts';
 
 interface CachedBundle {
   releaseId: string;
@@ -26,10 +27,10 @@ const STATIC_BUNDLE_PATH = path.resolve(
   'data',
   'precomputed-trails.json'
 );
-const CACHE_TTL_MS = 15 * 60 * 1000;
-
-let cached: CachedBundle | null = null;
-let inFlight: Promise<CachedBundle> | null = null;
+const BUNDLE_CACHE = new TtlCache<CachedBundle>({
+  ttlMs: 15 * 60 * 1000,
+  maxEntries: 1,
+});
 
 function tryReadStaticBundle(
   expectedReleaseId?: string
@@ -90,21 +91,11 @@ async function computeReleaseBundle(forceRefresh = false): Promise<CachedBundle>
 }
 
 async function getCachedState(forceRefresh = false): Promise<CachedBundle> {
-  const now = Date.now();
-  if (!forceRefresh && cached && now - cached.computedAtMs < CACHE_TTL_MS) {
-    return cached;
-  }
-  if (!inFlight) {
-    inFlight = computeReleaseBundle(forceRefresh)
-      .then((res) => {
-        cached = res;
-        return res;
-      })
-      .finally(() => {
-        inFlight = null;
-      });
-  }
-  return inFlight;
+  return BUNDLE_CACHE.getOrLoad(
+    'trails-bundle',
+    () => computeReleaseBundle(forceRefresh),
+    forceRefresh
+  );
 }
 
 export async function getPrecomputedTrailsBundle(

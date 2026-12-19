@@ -117,10 +117,16 @@ const starterChips: LiveStarterChip[] = [
     entityKey: 'Clean Water Act',
   },
   {
-    label: 'Eli Lilly (SEC)',
+    label: 'Eli Lilly',
     query: 'Eli Lilly & Co',
     archetype: 'corporate-family',
     entityKey: 'org:24d2f6d5d536fbb2',
+  },
+  {
+    label: 'EO 14108',
+    query: 'Executive Order 14108',
+    archetype: 'executive-order',
+    entityKey: '14108',
   },
   {
     label: 'Senate Commerce',
@@ -158,6 +164,7 @@ export function SearchHomeView({
 }: SearchHomeViewProps) {
   const [imgError, setImgError] = useState(false);
   const [copiedAiUrl, setCopiedAiUrl] = useState(false);
+  const [copyAiFallback, setCopyAiFallback] = useState(false);
   const [aiDialogOpen, setAiDialogOpen] = useState(false);
   const aiTriggerRef = useRef<HTMLButtonElement | null>(null);
 
@@ -233,12 +240,12 @@ export function SearchHomeView({
   async function handleCopyAiUrl() {
     try {
       await navigator.clipboard.writeText(AI_CONNECTION_URL);
+      setCopyAiFallback(false);
+      setCopiedAiUrl(true);
+      setTimeout(() => setCopiedAiUrl(false), 1800);
     } catch {
-      window.prompt('Copy the MCP URL', AI_CONNECTION_URL);
-      return;
+      setCopyAiFallback(true);
     }
-    setCopiedAiUrl(true);
-    setTimeout(() => setCopiedAiUrl(false), 1800);
   }
 
   const dashboardCountLabel = useMemo(() => {
@@ -271,7 +278,7 @@ export function SearchHomeView({
           </h1>
 
           <p className="mt-4 max-w-[690px] text-[15px] sm:text-base leading-relaxed text-[#4f6055]">
-            Find federal bills, rules, spending, agencies, and public officials.
+            Search federal agencies, lawmakers, judges, bills, rules, court cases, lobbying, and public spending.
           </p>
 
           <div className="mt-6 max-w-[690px]">
@@ -375,7 +382,7 @@ export function SearchHomeView({
             </h2>
             <p className="mt-1 text-sm text-[#4f6055]">
               {activePillar === 'all'
-                ? 'See what you can build with federal data.'
+                ? 'Live searchable federal dashboards across spending, influence, ethics, legislation, rulemaking, healthcare, and courts.'
                 : PILLAR_META[activePillar].description}
             </p>
           </div>
@@ -1071,7 +1078,10 @@ export function SearchHomeView({
               </div>
               <p className="mt-2.5 text-sm leading-relaxed text-[#4f6055]">
                 Connect Claude, ChatGPT, or a local coding agent to inspect
-                tables and build custom views.
+                tables and ask cross-government questions directly — e.g.,{' '}
+                <span className="italic text-[#1a211d]">
+                  “Which top Medicare drug makers lobbied Congress while FDA rules were under review?”
+                </span>
               </p>
               <div className="mt-4 flex flex-wrap items-center gap-2.5">
                 <button
@@ -1103,6 +1113,11 @@ export function SearchHomeView({
                   <span>Setup guide</span>
                   <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
                 </a>
+                {copyAiFallback && (
+                  <span role="status" className="text-xs text-[#4f6055]">
+                    Clipboard unavailable — select and copy the URL above.
+                  </span>
+                )}
               </div>
             </div>
           </div>

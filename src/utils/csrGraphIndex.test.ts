@@ -132,3 +132,75 @@ test('Use person names for nodes while retaining the nomination on its relations
   assert.equal(index.getNodeById('org')?.label, 'State Department');
   assert.match(edge.subjectLabel, /PN873/);
 });
+
+test('analyzeNeighborhood computes Adamic-Adar weighted corridors, closed triangles, clusters, and keystone bridges', () => {
+  const edges: GraphEdgeRecord[] = [
+    // Corridor 1: FCC <-> Senate Commerce via 2 distinct former officials (plus a duplicate-name record that must NOT inflate count)
+    makeEdge('r1', 'p_a', 'Alice Monroe', 'org_fcc', 'FCC', 'former_official_of'),
+    makeEdge('r2', 'p_a', 'Alice Monroe', 'org_com', 'Senate Commerce', 'former_official_of'),
+    makeEdge('r3', 'p_b', 'Ben Carter', 'org_fcc', 'FCC', 'former_official_of'),
+    makeEdge('r4', 'p_b', 'Ben Carter', 'org_com', 'Senate Commerce', 'former_official_of'),
+    makeEdge('r5', 'p_b_dup', 'Ben Carter', 'org_fcc', 'FCC', 'former_official_of'),
+    makeEdge('r6', 'p_b_dup', 'Ben Carter', 'org_com', 'Senate Commerce', 'former_official_of'),
+
+    // Cross-sector + closed triangle: FCC <-> Telecom Corp via Alice (former_official -> director_of) AND direct edge
+    makeEdge('c1', 'p_a', 'Alice Monroe', 'org_tel', 'Telecom Corp', 'director_of', true),
+    makeEdge('c2', 'org_fcc', 'FCC', 'org_tel', 'Telecom Corp', 'testified_representing'),
+
+    // Alice also bridges to 2 more outside orgs so she is the top keystone connector
+    makeEdge('k1', 'p_a', 'Alice Monroe', 'org_out1', 'Broadband Coalition', 'testified_representing'),
+    makeEdge('k2', 'p_a', 'Alice Monroe', 'org_out2', 'Spectrum Forum', 'testified_representing'),
+  ];
+
+  const index = buildCsrGraphIndex(edges);
+  const analysis = index.analyzeNeighborhood('org_fcc');
+
+  assert.equal(analysis.found, true);
+  assert.equal(analysis.summary.multiBridgePartnersCount, 1);
+  assert.equal(analysis.summary.closedTrianglesCount, 2);
+
+  // Senate Commerce should be #1 with exactly 2 unique shared connectors (Ben Carter deduplicated!)
+  const top = analysis.strongestLinks[0];
+  assert.equal(top.target.label, 'Senate Commerce');
+  assert.equal(top.sharedBridgeCount, 2);
+  assert.equal(top.clusterId, 'revolving_door');
+  assert.equal(top.relativeStrength, 100);
+  assert.ok(top.adamicAdarScore > 0);
+
+  // Telecom Corp should be flagged as closed triangle + cross_sector + conflict
+  const telecom = analysis.strongestLinks.find((l) => l.target.label === 'Telecom Corp');
+  assert.ok(telecom);
+  assert.equal(telecom.isClosedTriangle, true);
+  assert.equal(telecom.clusterId, 'cross_sector');
+  assert.equal(telecom.hasConflict, true);
+
+  // Alice Monroe should be the top keystone connector bridging to 3 non-direct outside orgs
+  assert.ok(analysis.keystoneBridges.length >= 1);
+  assert.equal(analysis.keystoneBridges[0].node.label, 'Alice Monroe');
+  assert.equal(analysis.keystoneBridges[0].outsideReachCount, 3);
+  assert.equal(analysis.keystoneBridges[0].crossDomain, true);
+});
+
+test('analyzeNeighborhood collapses middle-initial variants like JASON C. SCISM and JASON SCISM into one connector', () => {
+  const edges: GraphEdgeRecord[] = [
+    makeEdge('j1', 'p_jason_full', 'JASON C. SCISM', 'org_fcc', 'FCC', 'former_official_of'),
+    makeEdge('j2', 'p_jason_full', 'JASON C. SCISM', 'org_house', 'U.S. House of Representatives', 'former_official_of'),
+    makeEdge('j3', 'p_jason_short', 'JASON SCISM', 'org_fcc', 'FCC', 'former_official_of'),
+    makeEdge('j4', 'p_jason_short', 'JASON SCISM', 'org_house', 'U.S. House of Representatives', 'former_official_of'),
+    makeEdge('t1', 'p_terry', 'TERRY HAINES', 'org_fcc', 'FCC', 'former_official_of'),
+    makeEdge('t2', 'p_terry', 'TERRY HAINES', 'org_house', 'U.S. House of Representatives', 'former_official_of'),
+  ];
+
+  const index = buildCsrGraphIndex(edges);
+  const analysis = index.analyzeNeighborhood('org_fcc');
+  const house = analysis.strongestLinks.find(
+    (l) => l.target.label === 'U.S. House of Representatives'
+  );
+  assert.ok(house);
+  assert.equal(house.sharedBridgeCount, 2);
+  assert.equal(house.bridges.length, 2);
+  const labels = house.bridges.map((b) => b.label).sort();
+  assert.deepEqual(labels, ['JASON C. SCISM', 'TERRY HAINES']);
+});
+
+

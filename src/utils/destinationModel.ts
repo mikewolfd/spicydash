@@ -1,57 +1,10 @@
-import type { EntityArchetypeId } from '../types/civic.ts';
+import type {
+  CivicDestination,
+  EntityArchetypeId,
+  ExplorerRequest,
+} from '../types/civic.ts';
 
-/**
- * Single discriminated destination model shared across charts, tables, search,
- * suggestions, profiles, and the activity feed.
- *
- * Every interactive element maps cleanly to one semantic type:
- * - archetype / dashboard / topic: verified in-app record/view link (<a href="#/...">)
- * - external: substantiated outbound source link (<a target="_blank" rel="noopener noreferrer">)
- * - jump: same-page section anchor (<a href="#sectionId">) with down cue
- * - search: intentional search action (<button type="button">) with magnifier — NEVER an underlined link
- * - none: plain non-interactive text (<span>)
- */
-export type CivicDestination =
-  | {
-      kind: 'archetype';
-      archetype: EntityArchetypeId;
-      key: string;
-      label?: string;
-    }
-  | {
-      kind: 'dashboard';
-      insightId: string;
-      label?: string;
-    }
-  | {
-      kind: 'topic';
-      topicId: string;
-      label?: string;
-    }
-  | {
-      kind: 'external';
-      url: string;
-      publisher: string;
-      label: string;
-      /** True for generic source directories/browsers that must stay separate from record titles */
-      isGenericBrowse?: boolean;
-    }
-  | {
-      kind: 'jump';
-      sectionId: string;
-      label?: string;
-      filterRole?: string;
-    }
-  | {
-      kind: 'search';
-      query: string;
-      label?: string;
-    }
-  | {
-      kind: 'none';
-    };
-
-export type ExplorerRequest = { query: string; filter: string };
+export type { CivicDestination, ExplorerRequest };
 
 export type ParsedAppRoute =
   | { kind: 'home'; section?: 'dashboards' | 'activity' }
@@ -85,6 +38,22 @@ const VALID_ARCHETYPES: ReadonlySet<string> = new Set<EntityArchetypeId>([
   'place-district',
 ]);
 
+function appendExplorerParams(
+  base: string,
+  explorer?: Partial<ExplorerRequest>
+): string {
+  if (!explorer) return base;
+  const params = new URLSearchParams();
+  if (explorer.query && explorer.query.trim()) params.set('q', explorer.query.trim());
+  if (explorer.filter && explorer.filter !== 'all') params.set('filter', explorer.filter);
+  if (explorer.tab) params.set('tab', explorer.tab);
+  if (explorer.sort) params.set('sort', explorer.sort);
+  if (explorer.dir && explorer.sort) params.set('dir', explorer.dir);
+  if (explorer.page && explorer.page > 1) params.set('page', String(explorer.page));
+  const qs = params.toString();
+  return qs ? `${base}?${qs}` : base;
+}
+
 /**
  * Generates the canonical href for any link-like destination so rendered anchors,
  * modifier-clicks (Cmd/Ctrl/Shift/middle-click), and SPA click handlers always agree.
@@ -97,7 +66,10 @@ export function buildDestinationHref(
     case 'archetype':
       return `#/entity/${encodeURIComponent(destination.archetype)}/${encodeURIComponent(destination.key)}`;
     case 'dashboard':
-      return `#/dashboard/${encodeURIComponent(destination.insightId)}`;
+      return appendExplorerParams(
+        `#/dashboard/${encodeURIComponent(destination.insightId)}`,
+        destination.explorer
+      );
     case 'topic':
       return `#/topic/${encodeURIComponent(destination.topicId)}`;
     case 'external':
@@ -126,9 +98,18 @@ export function buildAppRouteHash(route: ParsedAppRoute): string {
     case 'insight': {
       const base = `#/dashboard/${encodeURIComponent(route.insightId)}`;
       if (!route.explorer) return base;
-      const params = new URLSearchParams({ q: route.explorer.query });
-      if (route.explorer.filter !== 'all') params.set('filter', route.explorer.filter);
-      return `${base}?${params}`;
+      const params = new URLSearchParams();
+      params.set('q', route.explorer.query.trim());
+      if (route.explorer.filter && route.explorer.filter !== 'all') {
+        params.set('filter', route.explorer.filter);
+      }
+      if (route.explorer.tab) params.set('tab', route.explorer.tab);
+      if (route.explorer.sort) params.set('sort', route.explorer.sort);
+      if (route.explorer.dir && route.explorer.sort) params.set('dir', route.explorer.dir);
+      if (route.explorer.page && route.explorer.page > 1) {
+        params.set('page', String(route.explorer.page));
+      }
+      return `${base}?${params.toString()}`;
     }
     case 'topic':
       return `#/topic/${encodeURIComponent(route.topicId)}`;
@@ -185,10 +166,33 @@ export function parseAppHashRoute(rawHash: string): ParsedAppRoute | null {
     try {
       const insightId = decodeURIComponent(segments[1]).trim();
       const params = new URLSearchParams(queryPart);
-      if (insightId && (params.has('q') || params.has('filter'))) {
-        const query = (params.get('q') ?? '').trim().slice(0, 100);
+      if (
+        insightId &&
+        (params.has('q') ||
+          params.has('filter') ||
+          params.has('tab') ||
+          params.has('sort') ||
+          params.has('page'))
+      ) {
+        const query = (params.get('q') ?? '').trim().slice(0, 120);
         const filter = (params.get('filter') || 'all').slice(0, 256);
-        return { kind: 'insight', insightId, explorer: { query, filter } };
+        const tab = (params.get('tab') || '').trim().slice(0, 64) || undefined;
+        const sort = (params.get('sort') || '').trim().slice(0, 64) || undefined;
+        const rawDir = params.get('dir');
+        const dir: 'asc' | 'desc' | undefined =
+          rawDir === 'asc' || rawDir === 'desc' ? rawDir : undefined;
+        const parsedPage = Number.parseInt(params.get('page') || '1', 10);
+        const page = Number.isFinite(parsedPage) && parsedPage > 1 ? parsedPage : undefined;
+        const explorer: ExplorerRequest = { query, filter };
+        if (tab) explorer.tab = tab;
+        if (sort) explorer.sort = sort;
+        if (dir) explorer.dir = dir;
+        if (page) explorer.page = page;
+        return {
+          kind: 'insight',
+          insightId,
+          explorer,
+        };
       }
       if (insightId) return { kind: 'insight', insightId };
     } catch {

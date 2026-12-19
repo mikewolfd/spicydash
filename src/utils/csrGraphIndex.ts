@@ -1,9 +1,16 @@
 import type {
   GraphEdgeRecord,
+  GraphNeighborhoodAnalysis,
   GraphNodeSummary,
   GraphPathResult,
+  KeystoneBridgeItem,
+  NetworkBridgeEvidence,
+  NetworkClusterId,
+  NetworkClusterSummary,
   NotableTwoHopPath,
+  WeightedNetworkLink,
 } from '../types/civic.ts';
+import { normalizeBridgeIdentityKey } from './corridorGrouping.ts';
 import { formatRelationshipLabel } from './formatters.ts';
 import { BoundedLruCache } from './parquetRangeReader.ts';
 
@@ -76,6 +83,10 @@ export interface CsrGraphIndex {
     nodeQuery: string,
     limit?: number
   ): NotableTwoHopPath[];
+  analyzeNeighborhood(
+    nodeQuery: string,
+    options?: { maxLinks?: number; maxKeystones?: number }
+  ): GraphNeighborhoodAnalysis;
   getNodeById(id: string): GraphNodeSummary | null;
 }
 
@@ -222,6 +233,7 @@ export function buildCsrGraphIndex(
   }
 
   const notableCache = new BoundedLruCache<NotableTwoHopPath[]>(512);
+  const neighborhoodCache = new BoundedLruCache<GraphNeighborhoodAnalysis>(256);
   const buildTimeMs = Date.now() - startMs;
 
   const toSummary = (idx: number): GraphNodeSummary => ({
@@ -643,6 +655,483 @@ export function buildCsrGraphIndex(
     return ranked;
   };
 
+  type CivicDomain =
+    | 'public_service'
+    | 'ownership_governance'
+    | 'political_network'
+    | 'testimony';
+
+  const classifyRelDomain = (relType: string): CivicDomain => {
+    switch (relType) {
+      case 'former_official_of':
+      case 'appointed_to':
+        return 'public_service';
+      case 'ten_percent_owner_of':
+      case 'director_of':
+      case 'officer_of':
+      case 'ultimate_parent':
+        return 'ownership_governance';
+      case 'testified_representing':
+        return 'testimony';
+      default:
+        return 'political_network';
+    }
+  };
+
+  const CLUSTER_META: Record<
+    NetworkClusterId,
+    { label: string; description: string }
+  > = {
+    revolving_door: {
+      label: 'Revolving door & service',
+      description: 'Shared former officials, appointees, or public-service personnel.',
+    },
+    cross_sector: {
+      label: 'Cross-sector bridges',
+      description:
+        'Intermediaries spanning two domains, such as government service plus corporate governance or testimony.',
+    },
+    ownership_governance: {
+      label: 'Ownership & boards',
+      description: 'Shared 10%+ investors, corporate parents, officers, or directors.',
+    },
+    political_network: {
+      label: 'Committees & campaigns',
+      description: 'Shared committee members, PAC sponsors, or campaign committees.',
+    },
+    testimony: {
+      label: 'Congressional testimony',
+      description: 'Shared witnesses representing or testifying across entities.',
+    },
+  };
+
+  const normalizeNameKey = (label: string): string =>
+    label
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, ' ')
+      .trim();
+
+  /**
+   * Graph-theory ego-network intelligence:
+   * - Weighted 2-hop projection scored by Adamic-Adar specificity sum(1 / log2(deg(w) + 1))
+   * - Multi-bridge corridor grouping (deduplicated by bridge identity & normalized name)
+   * - Closed 3-node triangle detection (target also has a direct 1-hop edge with anchor)
+   * - Structural-hole / cross-sector domain detection
+   * - Local brokerage centrality for keystone connectors
+   */
+  const analyzeNeighborhood = (
+    nodeQuery: string,
+    opts?: { maxLinks?: number; maxKeystones?: number }
+  ): GraphNeighborhoodAnalysis => {
+    const maxLinks = Math.max(4, Math.min(24, opts?.maxLinks ?? 12));
+    const maxKeystones = Math.max(3, Math.min(10, opts?.maxKeystones ?? 6));
+    const startIdx = resolveNodeIndex(nodeQuery);
+
+    if (startIdx < 0) {
+      return {
+        found: false,
+        anchor: { id: nodeQuery, label: nodeQuery, kind: 'unknown', degree: 0 },
+        narrativeHighlight:
+          'This record is not indexed in the entity relationship graph.',
+        summary: {
+          directConnections: 0,
+          weightedPartnersCount: 0,
+          multiBridgePartnersCount: 0,
+          closedTrianglesCount: 0,
+          keystoneCount: 0,
+          scannedNeighbors: 0,
+          skippedSuperHubs: 0,
+          hubDegreeThreshold,
+        },
+        clusters: [],
+        strongestLinks: [],
+        keystoneBridges: [],
+      };
+    }
+
+    const cacheKey = `${startIdx}:${maxLinks}:${maxKeystones}`;
+    const cached = neighborhoodCache.get(cacheKey);
+    if (cached) return cached;
+
+    const anchor = toSummary(startIdx);
+    const startBegin = offsets[startIdx];
+    const startEnd = offsets[startIdx + 1];
+
+    // 1. Collect unique direct neighbors and best incident edge per neighbor
+    const directBestEdge = new Map<number, GraphEdgeRecord>();
+    for (let slot = startBegin; slot < startEnd; slot++) {
+      const nb = neighbors[slot];
+      if (nb === startIdx) continue;
+      const e = edges[edgeIndices[slot]];
+      const existing = directBestEdge.get(nb);
+      if (
+        !existing ||
+        (HIGH_SIGNAL_REL_WEIGHT[e.relationshipType] ?? 8) >
+          (HIGH_SIGNAL_REL_WEIGHT[existing.relationshipType] ?? 8) ||
+        (e.conflict && !existing.conflict)
+      ) {
+        directBestEdge.set(nb, e);
+      }
+    }
+
+    const directNeighbors = Array.from(directBestEdge.keys());
+    // Prioritize non-super-hub neighbors with higher-signal relationships when capping massive nodes
+    const sortedNeighbors = directNeighbors.slice().sort((a, b) => {
+      const aHub = nodeDegrees[a] > hubDegreeThreshold ? 1 : 0;
+      const bHub = nodeDegrees[b] > hubDegreeThreshold ? 1 : 0;
+      if (aHub !== bHub) return aHub - bHub;
+      const wa = HIGH_SIGNAL_REL_WEIGHT[directBestEdge.get(a)!.relationshipType] ?? 8;
+      const wb = HIGH_SIGNAL_REL_WEIGHT[directBestEdge.get(b)!.relationshipType] ?? 8;
+      if (wa !== wb) return wb - wa;
+      // Prefer moderate-degree specific bridges over 1-degree dead ends
+      const aBridgeable = nodeDegrees[a] >= 2 ? 1 : 0;
+      const bBridgeable = nodeDegrees[b] >= 2 ? 1 : 0;
+      if (aBridgeable !== bBridgeable) return bBridgeable - aBridgeable;
+      return nodeDegrees[b] - nodeDegrees[a];
+    });
+
+    const MAX_SCAN_NEIGHBORS = 600;
+    const MAX_SECOND_HOPS = 250;
+    let scannedNeighbors = 0;
+    let skippedSuperHubs = 0;
+
+    interface TargetAccum {
+      targetIdx: number;
+      isClosedTriangle: boolean;
+      adamicAdarScore: number;
+      bridgesByName: Map<string, NetworkBridgeEvidence>;
+      domainCounts: Record<CivicDomain, number>;
+      crossDomainCount: number;
+      conflictCount: number;
+    }
+
+    const targets = new Map<number, TargetAccum>();
+    const keystoneCandidates: KeystoneBridgeItem[] = [];
+
+    for (let i = 0; i < sortedNeighbors.length && i < MAX_SCAN_NEIGHBORS; i++) {
+      const viaIdx = sortedNeighbors[i];
+      const viaDeg = nodeDegrees[viaIdx];
+      if (viaDeg > hubDegreeThreshold) {
+        skippedSuperHubs += 1;
+        continue;
+      }
+      scannedNeighbors += 1;
+      if (viaDeg < 2) continue;
+
+      const edge1 = directBestEdge.get(viaIdx)!;
+      const domain1 = classifyRelDomain(edge1.relationshipType);
+      const aaContribution = 1 / Math.log2(viaDeg + 1);
+      const viaNameKey =
+        normalizeBridgeIdentityKey(nodeLabels[viaIdx], nodeKinds[viaIdx]) ||
+        nodeIds[viaIdx];
+
+      const viaBegin = offsets[viaIdx];
+      const viaEnd = offsets[viaIdx + 1];
+      const secondCap = Math.min(viaEnd - viaBegin, MAX_SECOND_HOPS);
+
+      // Deduplicate targets reached via this specific bridge `viaIdx`
+      const viaSeenTargets = new Set<number>();
+      const outsideTargetsForBridge: {
+        idx: number;
+        edge2: GraphEdgeRecord;
+        score: number;
+        crossDomain: boolean;
+      }[] = [];
+
+      for (let j = 0; j < secondCap; j++) {
+        const slot2 = viaBegin + j;
+        const targetIdx = neighbors[slot2];
+        if (targetIdx === startIdx || targetIdx === viaIdx) continue;
+        if (viaSeenTargets.has(targetIdx)) continue;
+        if (opaqueFlags[targetIdx] === 1) continue;
+        viaSeenTargets.add(targetIdx);
+
+        const edge2 = edges[edgeIndices[slot2]];
+        const domain2 = classifyRelDomain(edge2.relationshipType);
+        const crossDomain = domain1 !== domain2;
+        const isClosedTriangle = directBestEdge.has(targetIdx);
+        const conflict = Boolean(edge1.conflict || edge2.conflict);
+
+        let acc = targets.get(targetIdx);
+        if (!acc) {
+          acc = {
+            targetIdx,
+            isClosedTriangle,
+            adamicAdarScore: 0,
+            bridgesByName: new Map(),
+            domainCounts: {
+              public_service: 0,
+              ownership_governance: 0,
+              political_network: 0,
+              testimony: 0,
+            },
+            crossDomainCount: 0,
+            conflictCount: 0,
+          };
+          targets.set(targetIdx, acc);
+        }
+
+        if (!acc.bridgesByName.has(viaNameKey)) {
+          acc.adamicAdarScore += aaContribution;
+          acc.domainCounts[domain1] += 1;
+          acc.domainCounts[domain2] += 1;
+          if (crossDomain) acc.crossDomainCount += 1;
+          if (conflict) acc.conflictCount += 1;
+          const roleNotes = [edge1.roleDetail?.trim(), edge2.roleDetail?.trim()].filter(
+            (x): x is string => Boolean(x)
+          );
+          const dedupedNote = roleNotes.filter((note, idx) => {
+            const low = note.toLowerCase();
+            return !roleNotes.some(
+              (o, jIdx) =>
+                idx !== jIdx &&
+                o.length >= note.length &&
+                o.toLowerCase().includes(low) &&
+                (o.length > note.length || jIdx < idx)
+            );
+          });
+          acc.bridgesByName.set(viaNameKey, {
+            id: nodeIds[viaIdx],
+            label: nodeLabels[viaIdx],
+            kind: nodeKinds[viaIdx],
+            degree: viaDeg,
+            relToAnchor: formatRelationshipLabel(edge1.relationshipType),
+            relToTarget: formatRelationshipLabel(edge2.relationshipType),
+            roleDetail: dedupedNote.join(' · ') || undefined,
+            conflict,
+          });
+        } else {
+          // Prefer the fuller display name (e.g. "JASON C. SCISM" over "JASON SCISM")
+          const existingBridge = acc.bridgesByName.get(viaNameKey)!;
+          if (nodeLabels[viaIdx].length > existingBridge.label.length) {
+            existingBridge.label = nodeLabels[viaIdx];
+          }
+          if (conflict) existingBridge.conflict = true;
+        }
+
+        // For keystone brokerage, track outside readable targets not already direct 1-hop neighbors
+        if (!isClosedTriangle) {
+          const w2 = HIGH_SIGNAL_REL_WEIGHT[edge2.relationshipType] ?? 8;
+          outsideTargetsForBridge.push({
+            idx: targetIdx,
+            edge2,
+            score: w2 + (crossDomain ? 12 : 0) + (conflict ? 20 : 0),
+            crossDomain,
+          });
+        }
+      }
+
+      if (opaqueFlags[viaIdx] === 0 && outsideTargetsForBridge.length >= 2) {
+        outsideTargetsForBridge.sort(
+          (a, b) => b.score - a.score || nodeDegrees[b.idx] - nodeDegrees[a.idx]
+        );
+        const hasCross = outsideTargetsForBridge.some((t) => t.crossDomain);
+        const hasConf =
+          Boolean(edge1.conflict) ||
+          outsideTargetsForBridge.some((t) => Boolean(t.edge2.conflict));
+        // Local brokerage centrality: distinct outside entities reached weighted by specificity
+        const brokerageScore =
+          outsideTargetsForBridge.length * aaContribution *
+          (hasCross ? 1.25 : 1) *
+          (hasConf ? 1.15 : 1);
+
+        // Deduplicate topConnections by normalized label
+        const seenConnNames = new Set<string>();
+        const topConnections: KeystoneBridgeItem['topConnections'] = [];
+        for (const item of outsideTargetsForBridge) {
+          const lbl = nodeLabels[item.idx];
+          const nk = normalizeNameKey(lbl);
+          if (seenConnNames.has(nk)) continue;
+          seenConnNames.add(nk);
+          topConnections.push({
+            id: nodeIds[item.idx],
+            label: lbl,
+            kind: nodeKinds[item.idx],
+            relationshipLabel: formatRelationshipLabel(item.edge2.relationshipType),
+          });
+          if (topConnections.length >= 4) break;
+        }
+
+        keystoneCandidates.push({
+          node: toSummary(viaIdx),
+          roleAtAnchor: formatRelationshipLabel(edge1.relationshipType),
+          outsideReachCount: outsideTargetsForBridge.length,
+          brokerageScore: Math.round(brokerageScore * 100) / 100,
+          crossDomain: hasCross,
+          hasConflict: hasConf,
+          topConnections,
+        });
+      }
+    }
+
+    // 2. Rank weighted 2-hop linkages & classify clusters
+    const resolveClusterId = (acc: TargetAccum): NetworkClusterId => {
+      const bridgeCount = acc.bridgesByName.size;
+      if (acc.crossDomainCount > 0 && acc.crossDomainCount >= Math.ceil(bridgeCount * 0.5)) {
+        return 'cross_sector';
+      }
+      const dc = acc.domainCounts;
+      const entries: [CivicDomain, number][] = [
+        ['public_service', dc.public_service],
+        ['ownership_governance', dc.ownership_governance],
+        ['political_network', dc.political_network],
+        ['testimony', dc.testimony],
+      ];
+      entries.sort((a, b) => b[1] - a[1]);
+      const topDomain = entries[0][0];
+      if (topDomain === 'public_service') return 'revolving_door';
+      if (topDomain === 'ownership_governance') return 'ownership_governance';
+      if (topDomain === 'testimony') return 'testimony';
+      return 'political_network';
+    };
+
+    const allTargetAccs = Array.from(targets.values());
+    // Deduplicate targets with identical normalized labels (keeping the stronger record)
+    const bestAccByTargetName = new Map<string, TargetAccum>();
+    for (const acc of allTargetAccs) {
+      const key = normalizeNameKey(nodeLabels[acc.targetIdx]) || nodeIds[acc.targetIdx];
+      const existing = bestAccByTargetName.get(key);
+      if (
+        !existing ||
+        acc.bridgesByName.size > existing.bridgesByName.size ||
+        (acc.bridgesByName.size === existing.bridgesByName.size &&
+          acc.adamicAdarScore > existing.adamicAdarScore)
+      ) {
+        bestAccByTargetName.set(key, acc);
+      }
+    }
+
+    const dedupedAccs = Array.from(bestAccByTargetName.values());
+    const multiBridgePartnersCount = dedupedAccs.filter(
+      (a) => a.bridgesByName.size >= 2
+    ).length;
+    const closedTrianglesCount = dedupedAccs.filter(
+      (a) => a.isClosedTriangle
+    ).length;
+
+    const rankScore = (acc: TargetAccum): number => {
+      // Multi-bridge Adamic-Adar weight dominates; closed triangles and cross-domain ties boost priority
+      const bridgeCount = acc.bridgesByName.size;
+      return (
+        acc.adamicAdarScore * 100 +
+        (bridgeCount >= 2 ? 60 : 0) +
+        (acc.isClosedTriangle ? 25 : 0) +
+        (acc.crossDomainCount > 0 ? 20 : 0) +
+        (acc.conflictCount > 0 ? 15 : 0)
+      );
+    };
+
+    dedupedAccs.sort(
+      (a, b) =>
+        rankScore(b) - rankScore(a) ||
+        b.bridgesByName.size - a.bridgesByName.size ||
+        b.adamicAdarScore - a.adamicAdarScore
+    );
+
+    const topAccs = dedupedAccs.slice(0, maxLinks);
+    const maxAa = Math.max(
+      ...topAccs.map((a) => a.adamicAdarScore),
+      0.001
+    );
+
+    const strongestLinks: WeightedNetworkLink[] = topAccs.map((acc) => {
+      const clusterId = resolveClusterId(acc);
+      const bridges = Array.from(acc.bridgesByName.values())
+        .sort(
+          (a, b) =>
+            Number(b.conflict) - Number(a.conflict) || a.degree - b.degree
+        )
+        .slice(0, 8);
+      return {
+        target: toSummary(acc.targetIdx),
+        clusterId,
+        clusterLabel: CLUSTER_META[clusterId].label,
+        sharedBridgeCount: acc.bridgesByName.size,
+        adamicAdarScore: Math.round(acc.adamicAdarScore * 100) / 100,
+        relativeStrength: Math.max(
+          8,
+          Math.min(100, Math.round((acc.adamicAdarScore / maxAa) * 100))
+        ),
+        isClosedTriangle: acc.isClosedTriangle,
+        crossDomain: acc.crossDomainCount > 0,
+        hasConflict: acc.conflictCount > 0,
+        bridges,
+      };
+    });
+
+    // Cluster summaries over the returned strongestLinks so counts always match the filter chips
+    const clusterMap = new Map<NetworkClusterId, NetworkClusterSummary>();
+    for (const link of strongestLinks) {
+      let c = clusterMap.get(link.clusterId);
+      if (!c) {
+        c = {
+          id: link.clusterId,
+          label: CLUSTER_META[link.clusterId].label,
+          description: CLUSTER_META[link.clusterId].description,
+          count: 0,
+          totalSharedBridges: 0,
+        };
+        clusterMap.set(link.clusterId, c);
+      }
+      c.count += 1;
+      c.totalSharedBridges += link.sharedBridgeCount;
+    }
+    const clusters = Array.from(clusterMap.values()).sort(
+      (a, b) => b.totalSharedBridges - a.totalSharedBridges || b.count - a.count
+    );
+
+    // Deduplicate keystone bridges by normalized name
+    keystoneCandidates.sort(
+      (a, b) =>
+        b.brokerageScore - a.brokerageScore ||
+        b.outsideReachCount - a.outsideReachCount
+    );
+    const seenKeystoneNames = new Set<string>();
+    const keystoneBridges: KeystoneBridgeItem[] = [];
+    for (const kb of keystoneCandidates) {
+      const nk =
+        normalizeBridgeIdentityKey(kb.node.label, kb.node.kind) || kb.node.id;
+      if (seenKeystoneNames.has(nk)) continue;
+      seenKeystoneNames.add(nk);
+      keystoneBridges.push(kb);
+      if (keystoneBridges.length >= maxKeystones) break;
+    }
+
+    // Build one honest, data-grounded plain-English takeaway
+    let narrativeHighlight = `Scanned ${scannedNeighbors.toLocaleString('en-US')} direct connections around ${anchor.label}.`;
+    const topLink = strongestLinks[0];
+    const topKeystone = keystoneBridges[0];
+    if (topLink && topLink.sharedBridgeCount >= 2) {
+      narrativeHighlight = `Strongest corridor: ${topLink.sharedBridgeCount} shared ${topLink.sharedBridgeCount === 1 ? 'connector' : 'connectors'} link ${anchor.label} with ${topLink.target.label} (${topLink.clusterLabel.toLowerCase()}).`;
+    } else if (topKeystone) {
+      narrativeHighlight = `Top keystone connector: ${topKeystone.node.label} (${topKeystone.roleAtAnchor.toLowerCase()}) links ${anchor.label} to ${topKeystone.outsideReachCount} outside ${topKeystone.outsideReachCount === 1 ? 'entity' : 'entities'}.`;
+    } else if (topLink) {
+      narrativeHighlight = `Top indirect link connects ${anchor.label} with ${topLink.target.label} via ${topLink.bridges[0]?.label ?? 'a shared record'}.`;
+    }
+
+    const analysis: GraphNeighborhoodAnalysis = {
+      found: true,
+      anchor,
+      narrativeHighlight,
+      summary: {
+        directConnections: directNeighbors.length,
+        weightedPartnersCount: dedupedAccs.length,
+        multiBridgePartnersCount,
+        closedTrianglesCount,
+        keystoneCount: keystoneBridges.length,
+        scannedNeighbors,
+        skippedSuperHubs,
+        hubDegreeThreshold,
+      },
+      clusters,
+      strongestLinks,
+      keystoneBridges,
+    };
+
+    neighborhoodCache.set(cacheKey, analysis);
+    return analysis;
+  };
+
   return {
     nodeCount,
     edgeCount,
@@ -655,6 +1144,7 @@ export function buildCsrGraphIndex(
     searchNodes,
     findBidirectionalShortestPath,
     getNotableTwoHopConnections,
+    analyzeNeighborhood,
     getNodeById: (id: string) => {
       const idx = nodeIndexById.get(id.trim().toLowerCase());
       return idx !== undefined ? toSummary(idx) : null;

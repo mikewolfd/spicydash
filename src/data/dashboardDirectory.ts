@@ -136,6 +136,11 @@ export const DASHBOARD_DIRECTORY_30: InsightDashboard[] = [
       'eliquis',
       'ozempic',
       'humira',
+      'keytruda',
+      'jardiance',
+      'xarelto',
+      'pharma',
+      'prescription',
     ],
   }),
   makeDirectoryEntry({
@@ -186,15 +191,19 @@ export const DASHBOARD_DIRECTORY_30: InsightDashboard[] = [
     servingTable: 'S03 corporate_parent_rollups',
     kicker: 'Fiscal · USAspending + GSA',
     accentClass: 'text-[#245c3a]',
-    title: 'Federal assistance awards and GSA leases',
+    title: 'Federal awards, exclusions, and GSA leases',
     cardSummary:
-      'Net federal assistance obligations in the available USAspending extract alongside listed GSA building leases by state.',
+      'Searchable USAspending assistance awards, SAM.gov debarments and solicitations, and GSA leased federal offices.',
     searchKeywords: [
       'awards',
+      'contracts',
+      'grants',
       'usaspending',
       'gsa',
       'leases',
       'assistance',
+      'sam',
+      'exclusions',
     ],
   }),
   makeDirectoryEntry({
@@ -292,9 +301,9 @@ export const DASHBOARD_DIRECTORY_30: InsightDashboard[] = [
     servingTable: 'S04 graph_edges_by_subject',
     kicker: 'Money · IRS Form 8872',
     accentClass: 'text-[#8c5a10]',
-    title: 'Political organization filings',
+    title: 'Political organization filings (IRS 527)',
     cardSummary:
-      'Compare individual receipts and expenditure reports from Section 527 political organizations.',
+      'Searchable IRS Section 527 political organization registrations, Form 8872 reports, contributions, and expenditures.',
     searchKeywords: [
       'irs 527',
       'irs form 8872',
@@ -302,6 +311,7 @@ export const DASHBOARD_DIRECTORY_30: InsightDashboard[] = [
       'ein',
       'nonprofit',
       'political organizations',
+      'contributions',
     ],
   }),
   makeDirectoryEntry({
@@ -350,14 +360,15 @@ export const DASHBOARD_DIRECTORY_30: InsightDashboard[] = [
     servingTable: 'S06 conflict_triangles',
     kicker: 'Ethics · Entity Graph',
     accentClass: 'text-[#8c3b23]',
-    title: 'Relationship data flags and former officials',
+    title: 'Data conflict flags and former officials',
     cardSummary:
-      'Relationship records carrying source-data conflict flags alongside former federal official role links.',
+      'Searchable source-data discrepancy flags separated cleanly from former federal officials registered in public filings.',
     searchKeywords: [
       'conflict flag',
       'former official',
       'revolving door',
       'entity graph',
+      'conflicts',
     ],
   }),
   makeDirectoryEntry({
@@ -474,15 +485,18 @@ export const DASHBOARD_DIRECTORY_30: InsightDashboard[] = [
     servingTable: 'S08 living_law_index',
     kicker: 'Rulemaking · eCFR + Court Dockets',
     accentClass: 'text-[#1d5c63]',
-    title: 'Agency and court records',
+    title: 'Agency regulations and administrative court challenges',
     cardSummary:
-      'Federal Register references to the Code of Federal Regulations and dockets classified as administrative review.',
+      'Searchable APA lawsuits challenging federal agencies alongside Code of Federal Regulations (CFR) citation intensity.',
     searchKeywords: [
       'cfr',
       'ecfr',
       'agency rules',
       'court dockets',
       'administrative law',
+      'loper bright',
+      'apa',
+      'chevron',
     ],
   }),
   makeDirectoryEntry({
@@ -564,10 +578,10 @@ export const DASHBOARD_DIRECTORY_30: InsightDashboard[] = [
     servingTable: 'S11 macro_insight_panels',
     kicker: 'Courts · CourtListener Bankruptcy + SEC',
     accentClass: 'text-[#4f467a]',
-    title: 'Bankruptcy archive and SEC filing coverage',
+    title: 'Bankruptcy filings and SEC corporate reports',
     cardSummary:
-      'Check the dates covered by the CourtListener archive and explore forms in a separate SEC filing extract.',
-    searchKeywords: ['bankruptcy', 'dockets', 'chapter 11', 'courts', 'sec'],
+      'Searchable named federal bankruptcy dockets (2022 archive snapshot) alongside live SEC issuer filings and reported financial facts.',
+    searchKeywords: ['bankruptcy', 'dockets', 'chapter 11', 'courts', 'sec', 'edgar', '10-k'],
   }),
   makeDirectoryEntry({
     id: 'insight-topic-atlas',

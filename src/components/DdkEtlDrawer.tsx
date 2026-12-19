@@ -11,12 +11,15 @@ import {
   X,
 } from 'lucide-react';
 import type {
+  CatalogTablePreviewResponse,
   DdkTableRef,
   FederationGraphPayload,
   LiveCatalogGraph,
   LiveDdkIndex,
   PrecomputedTrail,
 } from '../types/civic';
+import { triggerFileDownload } from '../utils/downloadFile';
+import { buildCsvDocument } from '../utils/displayNormalization';
 import {
   buildCatalogJoinSnippets,
   buildTableSnippets,
@@ -32,6 +35,7 @@ import {
   resolveFederationNode,
 } from '../utils/federationGraph';
 import { formatBytesCompact, formatRowCount } from '../utils/formatters';
+import { formatHumanSourceTableName } from '../utils/homepageFormatting';
 
 interface DdkEtlDrawerProps {
   title: string;
@@ -48,15 +52,15 @@ interface DdkEtlDrawerProps {
   onClose: () => void;
 }
 
-type ToolTab = 'duckdb' | 'cte' | 'python' | 'cli';
+type ToolTab = 'preview' | 'duckdb' | 'cte' | 'python' | 'cli';
 type QueryMode = 'trails' | 'single' | 'join';
 
 const CATALOG_BADGE_LABELS: Record<string, string> = {
-  spicygov: 'SpicyGov',
-  spicyentities: 'SpicyEntities',
-  refspec: 'RefSpec',
-  'congressional-tech': 'Congressional Tech',
-  spicyregs: 'SpicyRegs',
+  spicygov: 'Federal Records',
+  spicyentities: 'Entity Directory',
+  refspec: 'Agency & Legal Reference',
+  'congressional-tech': 'Congressional Hearings',
+  spicyregs: 'Federal Rulemaking',
 };
 
 function catalogLabel(id: string): string {
@@ -111,19 +115,51 @@ export function DdkEtlDrawer({
   const [selectedJoinId, setSelectedJoinId] = useState<string>('');
   const [selectedTrailId, setSelectedTrailId] = useState<string>(defaultTrailId);
   const [selectedRecipeId, setSelectedRecipeId] = useState<string>('');
-  const [toolTab, setToolTab] = useState<ToolTab>('duckdb');
+  const [toolTab, setToolTab] = useState<ToolTab>(
+    initialMode === 'single' ? 'preview' : 'duckdb'
+  );
   const [copied, setCopied] = useState(false);
+  const [previewData, setPreviewData] = useState<CatalogTablePreviewResponse | null>(null);
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const [previewError, setPreviewError] = useState<string | null>(null);
 
   useEffect(() => {
     setSelectedTable(defaultTable);
     setSelectedTrailId(defaultTrailId);
     setSelectedRecipeId('');
-    setQueryMode(
-      initialTrailId && precomputedTrails.length > 0 ? 'trails' : 'single'
-    );
-    setToolTab('duckdb');
+    const nextMode: QueryMode =
+      initialTrailId && precomputedTrails.length > 0 ? 'trails' : 'single';
+    setQueryMode(nextMode);
+    setToolTab(nextMode === 'single' ? 'preview' : 'duckdb');
     setCopied(false);
   }, [defaultTable, defaultTrailId, initialTrailId, precomputedTrails.length, title]);
+
+  useEffect(() => {
+    if (queryMode !== 'single' || toolTab !== 'preview' || !selectedTable) {
+      return;
+    }
+    let cancelled = false;
+    setPreviewLoading(true);
+    setPreviewError(null);
+    fetch(`/api/catalog/preview?table=${encodeURIComponent(selectedTable)}&limit=20`)
+      .then((res) => (res.ok ? res.json() : Promise.reject(new Error('Preview unavailable'))))
+      .then((data: CatalogTablePreviewResponse) => {
+        if (!cancelled) {
+          setPreviewData(data);
+          setPreviewLoading(false);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setPreviewData(null);
+          setPreviewLoading(false);
+          setPreviewError('Live row preview is available for SpicyGov catalog tables; use DuckDB SQL or the direct Parquet link for external federation catalogs.');
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [queryMode, toolTab, selectedTable]);
 
   const peerTableNames = useMemo(
     () => effectiveTables.map((t) => t.tableName),
@@ -409,8 +445,13 @@ export function DdkEtlDrawer({
     effectiveTables[0];
 
   const showCteTab = queryMode === 'trails' && Boolean(snippets.cte);
+  const showPreviewTab = queryMode === 'single';
   const effectiveToolTab: ToolTab =
-    toolTab === 'cte' && !showCteTab ? 'duckdb' : toolTab;
+    toolTab === 'cte' && !showCteTab
+      ? 'duckdb'
+      : toolTab === 'preview' && !showPreviewTab
+        ? 'duckdb'
+        : toolTab;
 
   const activeCode =
     effectiveToolTab === 'duckdb'
@@ -428,15 +469,23 @@ export function DdkEtlDrawer({
         { id: 'python', label: 'Python (Polars)' },
         { id: 'cli', label: 'curl / CLI' },
       ]
-    : [
-        { id: 'duckdb', label: 'DuckDB SQL' },
-        { id: 'python', label: 'Python (Polars)' },
-        { id: 'cli', label: 'curl / CLI' },
-      ];
+    : showPreviewTab
+      ? [
+          { id: 'preview', label: 'Preview & CSV' },
+          { id: 'duckdb', label: 'DuckDB SQL' },
+          { id: 'python', label: 'Python (Polars)' },
+          { id: 'cli', label: 'curl / CLI' },
+        ]
+      : [
+          { id: 'duckdb', label: 'DuckDB SQL' },
+          { id: 'python', label: 'Python (Polars)' },
+          { id: 'cli', label: 'curl / CLI' },
+        ];
 
   function handleCopy() {
     if (navigator.clipboard) {
-      navigator.clipboard.writeText(activeCode).catch(() => {});
+      // CL-DEBT(AXIOM-IV, owner:frontend, remove-when:clipboard-toast-lands): browser may block clipboard in iframe
+      navigator.clipboard.writeText(activeCode).catch(() => undefined);
     }
     setCopied(true);
     setTimeout(() => setCopied(false), 1800);
@@ -616,16 +665,18 @@ export function DdkEtlDrawer({
                         key={`${hop.edgeId}-${idx}`}
                         className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-[#f3f6f1] px-3 py-1.5 text-xs"
                       >
-                        <div className="flex flex-wrap items-center gap-1.5 font-mono text-[#1a211d]">
-                          <span className="font-semibold text-muted">
+                        <div className="flex flex-wrap items-center gap-1.5 text-[#1a211d]">
+                          <span className="font-mono font-semibold text-muted">
                             {idx + 1}.
                           </span>
-                          <span>{hop.fromKey}</span>
+                          <span>{formatHumanSourceTableName(hop.fromKey)}</span>
                           <ArrowRight
                             className="h-3 w-3 text-[#245c3a]"
                             aria-hidden="true"
                           />
-                          <span className="font-semibold">{hop.toKey}</span>
+                          <span className="font-semibold">
+                            {formatHumanSourceTableName(hop.toKey)}
+                          </span>
                         </div>
                         <div className="flex items-center gap-2 font-mono text-[#245c3a]">
                           <span>
@@ -644,21 +695,22 @@ export function DdkEtlDrawer({
                 ) : (
                   <div className="border-t border-[#edf1eb] pt-2.5 text-xs text-[#4f6055]">
                     Route endpoints:{' '}
-                    <span className="font-mono text-[#1a211d]">
-                      {activeTrail.fromDataset} -&gt; {activeTrail.toDataset}
+                    <span className="font-medium text-[#1a211d]">
+                      {formatHumanSourceTableName(activeTrail.fromDataset)} -&gt;{' '}
+                      {formatHumanSourceTableName(activeTrail.toDataset)}
                     </span>
                     . Switch to the <strong>Recursive CTE</strong> tab to run
                     live path discovery directly in DuckDB.
                   </div>
                 )}
 
-                {/* Entity SQL Recipes from spicyentities queries/*.sql */}
+                {/* Entity SQL Recipes */}
                 {activeTrail.entityRecipes &&
                   activeTrail.entityRecipes.length > 0 && (
                     <div className="border-t border-[#edf1eb] pt-3">
                       <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                         <span className="font-semibold text-[#4f6055]">
-                          Entity SQL recipes (spicyentities):
+                          Entity &amp; relationship SQL recipes:
                         </span>
                         {activeRecipe && (
                           <button
@@ -726,13 +778,13 @@ export function DdkEtlDrawer({
                         setSelectedTable(t.tableName);
                         setCopied(false);
                       }}
-                      className={`rounded-md border px-3 py-1.5 font-mono text-xs font-medium min-w-0 break-all text-left transition-colors cursor-pointer ${
+                      className={`rounded-md border px-3 py-1.5 text-xs font-medium min-w-0 text-left transition-colors cursor-pointer ${
                         active
                           ? 'border-[#245c3a] bg-[#e9f1ea] text-[#1d4c30]'
                           : 'border-[#dfe5dc] bg-white text-[#3a4a40] hover:border-[#9eb3a1]'
                       }`}
                     >
-                      {t.tableName}
+                      {formatHumanSourceTableName(t.tableName)}
                     </button>
                   );
                 })}
@@ -753,8 +805,9 @@ export function DdkEtlDrawer({
                         : 'Parquet files (Iceberg)'}
                     </div>
                   ) : activeFedNode ? (
-                    <div className="mt-1 font-mono text-xs text-[#4f6055]">
-                      {catalogLabel(activeFedNode.catalogId)} · {activeFedNode.key}
+                    <div className="mt-1 text-xs text-[#4f6055]">
+                      {catalogLabel(activeFedNode.catalogId)} ·{' '}
+                      {formatHumanSourceTableName(activeFedNode.key)}
                     </div>
                   ) : (
                     <div className="mt-1 font-mono text-xs text-muted">
@@ -854,28 +907,106 @@ export function DdkEtlDrawer({
                 ))}
               </div>
 
-              <button
-                type="button"
-                onClick={handleCopy}
-                className="inline-flex items-center gap-1.5 rounded-md border border-input-border bg-white px-3 py-1.5 text-xs font-semibold text-[#1a211d] hover:border-[#245c3a] hover:text-[#245c3a] whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                {copied ? (
-                  <>
-                    <Check className="h-3.5 w-3.5 text-[#245c3a]" />
-                    <span>Copied</span>
-                  </>
-                ) : (
-                  <>
-                    <Copy className="h-3.5 w-3.5" />
-                    <span>Copy Query</span>
-                  </>
-                )}
-              </button>
+              {effectiveToolTab === 'preview' ? (
+                previewData && previewData.rows.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const csv = buildCsvDocument(
+                        previewData.columns.map((c) => ({ key: c, label: c })),
+                        previewData.rows
+                      );
+                      triggerFileDownload(
+                        csv,
+                        `${previewData.tableName}-sample.csv`,
+                        'text/csv;charset=utf-8'
+                      );
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-md border border-input-border bg-white px-3 py-1.5 text-xs font-semibold text-[#1a211d] hover:border-[#245c3a] hover:text-[#245c3a] whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Download sample CSV</span>
+                  </button>
+                )
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleCopy}
+                  className="inline-flex items-center gap-1.5 rounded-md border border-input-border bg-white px-3 py-1.5 text-xs font-semibold text-[#1a211d] hover:border-[#245c3a] hover:text-[#245c3a] whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  {copied ? (
+                    <>
+                      <Check className="h-3.5 w-3.5 text-[#245c3a]" />
+                      <span>Copied</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="h-3.5 w-3.5" />
+                      <span>Copy Query</span>
+                    </>
+                  )}
+                </button>
+              )}
             </div>
 
-            <pre className="mt-3 overflow-x-auto rounded-lg bg-[#152019] p-4 font-mono text-xs leading-relaxed text-[#f2f6f2] whitespace-pre-wrap break-all">
-              <code>{activeCode}</code>
-            </pre>
+            {effectiveToolTab === 'preview' ? (
+              <div className="mt-3 rounded-lg border border-[#dfe5dc] bg-white overflow-hidden">
+                {previewLoading ? (
+                  <div className="p-5 text-xs text-muted">
+                    Loading first 20 live rows from {formatHumanSourceTableName(selectedTable)}...
+                  </div>
+                ) : previewData && previewData.rows.length > 0 ? (
+                  <div>
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#edf1eb] bg-[#f8faf7] px-3.5 py-2 text-xs text-[#4f6055]">
+                      <span>
+                        Showing first <strong className="font-mono text-[#1a211d]">{previewData.rows.length}</strong> of{' '}
+                        <strong className="font-mono text-[#1a211d]">{previewData.rowCount.toLocaleString('en-US')}</strong> rows ({previewData.columns.length} key columns)
+                      </span>
+                    </div>
+                    <div className="overflow-x-auto max-h-80">
+                      <table className="w-full border-collapse text-left text-xs">
+                        <thead className="sticky top-0 bg-[#fcfcf7] border-b border-[#dfe5dc]">
+                          <tr>
+                            {previewData.columns.map((col) => (
+                              <th
+                                key={col}
+                                className="px-3 py-2 font-mono text-[11px] font-semibold text-muted whitespace-nowrap"
+                              >
+                                {col}
+                              </th>
+                            ))}
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-[#edf1eb]">
+                          {previewData.rows.map((row, idx) => (
+                            <tr key={`prev-${idx}`} className="hover:bg-[#fcfcf7]">
+                              {previewData.columns.map((col) => (
+                                <td
+                                  key={`${idx}-${col}`}
+                                  className="px-3 py-2 text-[#1a211d] max-w-[220px] truncate"
+                                  title={row[col]}
+                                >
+                                  {row[col] || '—'}
+                                </td>
+                              ))}
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="p-4 text-xs text-[#4f6055] leading-relaxed">
+                    {previewError ||
+                      'Live row preview is not available for this catalog table. Switch to DuckDB SQL or download the direct Parquet file below.'}
+                  </div>
+                )}
+              </div>
+            ) : (
+              <pre className="mt-3 overflow-x-auto rounded-lg bg-[#152019] p-4 font-mono text-xs leading-relaxed text-[#f2f6f2] whitespace-pre-wrap break-all">
+                <code>{activeCode}</code>
+              </pre>
+            )}
           </div>
 
           {/* Direct File & Catalog Links */}

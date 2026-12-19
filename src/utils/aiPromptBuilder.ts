@@ -1,11 +1,12 @@
+import {
+  DDK_FEDERATION_POINTER_URL as FEDERATION_POINTER_URL,
+  SPICYGOV_POINTER_URL,
+} from '../config/catalogUrls.ts';
+
 export const DEFAULT_AI_QUESTION =
   'Which agencies have the most open GAO recommendations?';
 
-export const FEDERATION_POINTER_URL =
-  'https://data.spicygov.ai/ddk-catalogs/federation/current.json';
-
-export const SPICYGOV_POINTER_URL =
-  'https://data.spicygov.ai/ddk-catalogs/spicy-regs/current.json';
+export { FEDERATION_POINTER_URL, SPICYGOV_POINTER_URL };
 
 export const PROPOSE_DASHBOARD_GITHUB_BASE =
   'https://github.com/mikewolfd/spicygov/issues/new';

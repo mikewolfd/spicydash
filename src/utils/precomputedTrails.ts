@@ -9,6 +9,10 @@ import type {
   PrecomputedTrailMetric,
 } from '../types/civic.ts';
 import {
+  DDK_FEDERATION_POINTER_URL,
+  SPICYENTITIES_POINTER_URL,
+} from '../config/catalogUrls.ts';
+import {
   buildFederationRecursiveCteSql,
   findFederationRoute,
 } from './federationGraph.ts';
@@ -28,25 +32,25 @@ export interface NamedCivicTrailSpec {
 }
 
 const DATASET_DISPLAY_LABELS: Record<string, string> = {
-  'spicyentities.organization-crosswalk': 'Unified Organization Crosswalk',
-  'spicyentities.organizations': 'Canonical Organizations',
-  'spicyentities.projected-relationships': 'Standing Relationships & Conflicts',
-  'spicyentities.person-crosswalk': 'Cross-Registry Person IDs',
+  'spicyentities.organization-crosswalk': 'Organization Directory',
+  'spicyentities.organizations': 'Organizations Directory',
+  'spicyentities.projected-relationships': 'Public-Record Relationships',
+  'spicyentities.person-crosswalk': 'Public Officials & People Directory',
   'spicyentities.people': 'Public Figure Directory',
-  'spicyentities.entity-identifiers': 'Unified Federal Identifiers',
-  'spicyentities.entity-redirects': 'Merged Identity Redirects',
-  'spicyentities.witness-appearance-decisions': 'Witness-Lobbyist Match Audit',
+  'spicyentities.entity-identifiers': 'Official Federal Identifiers',
+  'spicyentities.entity-redirects': 'Merged Organization & Person IDs',
+  'spicyentities.witness-appearance-decisions': 'Witness & Lobbyist Matches',
   'spicygov.agency-stats': 'Agency Rulemaking Activity',
   'spicyregs.agency-stats': 'Regulations.gov Agency Stats',
   'spicygov.sam-entities': 'Federal Contractor Registry',
-  'spicyregs.sam-entities': 'Regulatory Contractor Mirror',
+  'spicyregs.sam-entities': 'Regulatory Contractor Records',
   'spicygov.fec-committees': 'FEC Political Committees',
-  'spicyregs.fec-committees': 'Regulatory Committee Mirror',
-  'spicyregs.congress-bills': 'Regulatory Bill Reference',
+  'spicyregs.fec-committees': 'Regulatory Committee Records',
+  'spicyregs.congress-bills': 'Regulatory Bill References',
   'spicygov.fcc-filings': 'Federal Telecom Filings',
-  'spicyregs.fcc-filings': 'FCC Filing URL Archive',
-  'refspec.agency-registry-organizations': 'Federal Agency Registry',
-  'refspec.agency-registry-anchors': 'Agency Anchors & Successors',
+  'spicyregs.fcc-filings': 'FCC Filing Archive',
+  'refspec.agency-registry-organizations': 'Federal Agency Directory',
+  'refspec.agency-registry-anchors': 'Agency Lineage & Successors',
   'congressional-tech.organizations': 'Congressional Witness Organizations',
   'congressional-tech.members': 'Congressional Member Archive',
   'congressional-tech.bills': 'Congressional Bill Archive',
@@ -140,7 +144,7 @@ export function buildSpicyEntitiesSqlRecipes(
 INSTALL httpfs; LOAD httpfs;
 
 SELECT release_id, release_manifest
-FROM read_json('https://data.spicygov.ai/ddk-catalogs/spicyentities/current.json');`;
+FROM read_json('${SPICYENTITIES_POINTER_URL}');`;
 
   if (kind === 'org') {
     return [
@@ -448,7 +452,7 @@ export const NAMED_CIVIC_TRAIL_SPECS: NamedCivicTrailSpec[] = [
     id: 'trail-bills-across-archives',
     title: 'Regulatory Bill Citations to Archived Congressional Hearings',
     question:
-      'Matches federal bills referenced in rulemaking and spending records directly to the Congressional Tech bill and hearing archive.',
+      'Matches federal bills referenced in rulemaking and spending records directly to the Congressional bill and hearing archive.',
     plainSteps: [
       'Regulatory Bill Reference',
       'Congressional Bill Archive',
@@ -538,7 +542,7 @@ function buildBaselineTraverseSql(spec: NamedCivicTrailSpec): string {
 INSTALL httpfs; LOAD httpfs;
 
 SELECT release_id, created_at, federation_url
-FROM read_json('https://data.spicygov.ai/ddk-catalogs/federation/current.json');`;
+FROM read_json('${DDK_FEDERATION_POINTER_URL}');`;
 }
 
 /**
@@ -587,12 +591,12 @@ export function resolvePrecomputedTrail(
   const pythonPolars =
     isLiveRoute && route
       ? route.pythonPolars
-      : `import urllib.request, json\n\n# Load live DDK federation manifest for ${spec.title}\nfed = json.loads(urllib.request.urlopen("https://data.spicygov.ai/ddk-catalogs/federation/current.json").read())\nprint("Release:", fed["release_id"])`;
+      : `import urllib.request, json\n\n# Load live DDK federation manifest for ${spec.title}\nfed = json.loads(urllib.request.urlopen("${DDK_FEDERATION_POINTER_URL}").read())\nprint("Release:", fed["release_id"])`;
 
   const cliCommand =
     isLiveRoute && route
       ? route.cliCommand
-      : `curl -sL "https://data.spicygov.ai/ddk-catalogs/federation/current.json" | jq '.release_id'`;
+      : `curl -sL "${DDK_FEDERATION_POINTER_URL}" | jq '.release_id'`;
 
   // A route proves that join keys are available. Only executing the query can establish matches.
   const headlineMetrics: PrecomputedTrailMetric[] = isLiveRoute ? [
