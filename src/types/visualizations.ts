@@ -1,3 +1,4 @@
+import type { CoverageState } from './coverage.ts';
 import type {
   BranchKey,
   CivicDestination,
@@ -14,6 +15,7 @@ export interface KeyStat {
   filterRole?: string;
   unit?: string;
   scopeNote?: string;
+  coverage?: CoverageState;
 }
 
 export interface MoneyItem {
@@ -300,6 +302,7 @@ export interface DataTableSection {
   isSampled?: boolean;
   scopeNote?: string;
   fetchFailed?: boolean;
+  coverage?: CoverageState;
 }
 
 export interface ComparisonPoint {

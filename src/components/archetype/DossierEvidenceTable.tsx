@@ -6,6 +6,7 @@ import type {
   DataTableRow,
   DataTableSection,
 } from '../../types/visualizations';
+import { formatCoverageEmptyMessage } from '../../utils/coverageDisplay';
 import { composeOfficialSourceLink } from '../../utils/officialUrlComposer';
 import { ActionDestination, SourceLink } from '../ActionDestination';
 import { CivicLink } from '../CivicLink';
@@ -117,13 +118,20 @@ export function DossierEvidenceTable({ tbl }: { tbl: DataTableSection }) {
     tbl.id === 'recent-executive-orders' ||
     tbl.id === 'agency-executive-orders';
 
-  const countSummary = tbl.fetchFailed
-    ? 'Source query unavailable'
-    : filterText.trim()
-      ? `Showing ${displayedRows.length.toLocaleString('en-US')} of ${filteredRows.length.toLocaleString('en-US')} filtered rows (${tbl.rows.length.toLocaleString('en-US')} loaded)`
-      : typeof tbl.totalMatches === 'number' && tbl.totalMatches > tbl.rows.length
-        ? `Showing ${displayedRows.length.toLocaleString('en-US')} of ${tbl.rows.length.toLocaleString('en-US')} loaded (${tbl.totalMatches.toLocaleString('en-US')} total matches)`
-        : `Showing ${displayedRows.length.toLocaleString('en-US')} of ${tbl.rows.length.toLocaleString('en-US')} ${tbl.rows.length === 1 ? 'record' : 'records'}`;
+  const countSummary =
+    tbl.coverage?.state === 'failed' || tbl.fetchFailed
+      ? 'Source query unavailable'
+      : tbl.coverage?.state === 'not_covered'
+        ? 'Outside source coverage'
+        : tbl.coverage?.state === 'not_loaded'
+          ? 'Not loaded'
+          : tbl.coverage?.state === 'partial_sample' && tbl.rows.length === 0
+            ? `Sampled (${tbl.coverage.loadedRows.toLocaleString('en-US')} of ${tbl.coverage.sourceTotalRows.toLocaleString('en-US')} rows checked)`
+            : filterText.trim()
+              ? `Showing ${displayedRows.length.toLocaleString('en-US')} of ${filteredRows.length.toLocaleString('en-US')} filtered rows (${tbl.rows.length.toLocaleString('en-US')} loaded)`
+              : typeof tbl.totalMatches === 'number' && tbl.totalMatches > tbl.rows.length
+                ? `Showing ${displayedRows.length.toLocaleString('en-US')} of ${tbl.rows.length.toLocaleString('en-US')} loaded (${tbl.totalMatches.toLocaleString('en-US')} total matches)`
+                : `Showing ${displayedRows.length.toLocaleString('en-US')} of ${tbl.rows.length.toLocaleString('en-US')} ${tbl.rows.length === 1 ? 'record' : 'records'}`;
 
   const titleColIndex = useMemo(() => {
     const preferred = tbl.columns.findIndex((c) =>
@@ -132,11 +140,13 @@ export function DossierEvidenceTable({ tbl }: { tbl: DataTableSection }) {
     return preferred >= 0 ? preferred : 0;
   }, [tbl.columns]);
 
-  const emptyText = tbl.fetchFailed
-    ? 'Could not retrieve rows from this source right now.'
-    : filterText.trim()
-      ? `No loaded rows match “${filterText.trim()}”.`
-      : 'No matching rows were returned for this record.';
+  const emptyText = tbl.coverage
+    ? formatCoverageEmptyMessage(tbl.coverage)
+    : tbl.fetchFailed
+      ? 'Could not retrieve rows from this source right now.'
+      : filterText.trim()
+        ? `No loaded rows match “${filterText.trim()}”.`
+        : 'No matching rows were returned for this record.';
 
   return (
     <Card id={tbl.id} className="scroll-mt-24">

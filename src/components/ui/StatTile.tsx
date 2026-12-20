@@ -1,5 +1,7 @@
 import type { MouseEvent } from 'react';
 import { ArrowDown } from 'lucide-react';
+import type { CoverageState } from '../../types/coverage';
+import { formatCoverageStatDisplay } from '../../utils/coverageDisplay';
 
 export interface StatTileProps {
   label: string;
@@ -7,6 +9,7 @@ export interface StatTileProps {
   unit?: string;
   sublabel?: string;
   scopeNote?: string;
+  coverage?: CoverageState;
   href?: string;
   actionLabel?: string;
   tone?: 'default' | 'forest' | 'marigold' | 'crimson' | 'teal';
@@ -28,6 +31,7 @@ export function StatTile({
   unit,
   sublabel,
   scopeNote,
+  coverage,
   href,
   actionLabel,
   tone = 'default',
@@ -36,6 +40,11 @@ export function StatTile({
 }: StatTileProps) {
   const isInteractive = Boolean(href || onClick);
   const effectiveToneClass = isInteractive ? 'text-link' : VALUE_TONE_CLASSES[tone];
+  const formattedCoverage = coverage ? formatCoverageStatDisplay(coverage) : null;
+  const displayedValue = formattedCoverage ? formattedCoverage.displayValue : value;
+  const displayedScopeNote = scopeNote ?? formattedCoverage?.scopeNote;
+  const displayedUnit =
+    formattedCoverage && !formattedCoverage.isExactCount ? undefined : unit;
 
   const content = (
     <>
@@ -52,19 +61,19 @@ export function StatTile({
         <span
           className={`font-mono text-lg sm:text-xl font-semibold tabular-nums whitespace-nowrap ${effectiveToneClass}`}
         >
-          {value}
+          {displayedValue}
         </span>
-        {unit && (
+        {displayedUnit && (
           <span className="font-sans text-xs font-medium text-ink-muted">
-            {unit}
+            {displayedUnit}
           </span>
         )}
       </div>
       {sublabel && (
         <p className="mt-1.5 font-sans text-xs leading-snug text-ink-secondary">{sublabel}</p>
       )}
-      {scopeNote && (
-        <p className="mt-1 font-sans text-xs leading-snug text-ink-muted">{scopeNote}</p>
+      {displayedScopeNote && (
+        <p className="mt-1 font-sans text-xs leading-snug text-ink-muted">{displayedScopeNote}</p>
       )}
       {actionLabel && (
         <span className="mt-2 inline-block font-sans text-xs font-semibold text-link group-hover:underline">

@@ -4,6 +4,7 @@ import {
   parquetReadObjects,
 } from 'hyparquet';
 import { compressors } from 'hyparquet-compressors';
+import type { CoverageState } from '../../types/coverage.ts';
 import {
   assertAllowedParquetUrl,
   resilientParquetFetch,
@@ -30,54 +31,229 @@ interface CachedSlice {
   sampled: boolean;
 }
 
+type OpenedReleaseTable = {
+  file: ArrayBuffer | Awaited<ReturnType<typeof asyncBufferFromUrl>>;
+  meta: Awaited<ReturnType<typeof parquetMetadataAsync>>;
+};
+
 const SLICE_STORE = new TtlCache<CachedSlice>({
   ttlMs: 15 * 60 * 1000,
   maxEntries: 128,
 });
 
+const TABLE_HANDLE_CACHE = new TtlCache<OpenedReleaseTable>({
+  ttlMs: 15 * 60 * 1000,
+  maxEntries: 48,
+});
+
+const CONGRESS_RANGE_CACHE = new TtlCache<{ minCongress: number; maxCongress: number } | null>({
+  ttlMs: 15 * 60 * 1000,
+  maxEntries: 48,
+});
+
+const ROW_GROUP_KEY_CACHE = new TtlCache<{
+  rows: Record<string, unknown>[];
+  totalRows: number;
+  rowGroupsRead: number;
+  totalRowGroups: number;
+}>({
+  ttlMs: 10 * 60 * 1000,
+  maxEntries: 256,
+});
+
+const UTF8_DECODER = new TextDecoder();
+
+function statValueToString(val: unknown): string | null {
+  if (val == null) return null;
+  if (val instanceof Uint8Array) return UTF8_DECODER.decode(val);
+  return String(val);
+}
+
 export async function openReleaseTable(
   manifest: ExtendedManifestView,
   tableName: string
-) {
-  const entry = manifest.byTableName[tableName];
-  if (!entry?.url) throw new Error(`Missing release table ${tableName}`);
-  assertAllowedParquetUrl(entry.url);
-  const canBufferDirectly =
-    typeof entry.byteLength === 'number' &&
-    entry.byteLength > 0 &&
-    entry.byteLength <= 8 * 1024 * 1024;
+): Promise<OpenedReleaseTable> {
+  const cacheKey = `${manifest.releaseId}::${tableName}`;
+  return TABLE_HANDLE_CACHE.getOrLoad(cacheKey, async () => {
+    const entry = manifest.byTableName[tableName];
+    if (!entry?.url) throw new Error(`Missing release table ${tableName}`);
+    assertAllowedParquetUrl(entry.url);
+    const canBufferDirectly =
+      typeof entry.byteLength === 'number' &&
+      entry.byteLength > 0 &&
+      entry.byteLength <= 8 * 1024 * 1024;
 
-  let file: ArrayBuffer | Awaited<ReturnType<typeof asyncBufferFromUrl>>;
-  if (canBufferDirectly) {
-    const res = await resilientParquetFetch(
-      entry.url,
-      { redirect: 'error' },
-      { retries: 3, timeoutMs: 35_000 }
-    );
-    if (!res.ok) {
-      throw new Error(`HTTP ${res.status} fetching ${tableName}`);
+    let file: ArrayBuffer | Awaited<ReturnType<typeof asyncBufferFromUrl>>;
+    if (canBufferDirectly) {
+      const res = await resilientParquetFetch(
+        entry.url,
+        { redirect: 'error' },
+        { retries: 3, timeoutMs: 35_000 }
+      );
+      if (!res.ok) {
+        throw new Error(`HTTP ${res.status} fetching ${tableName}`);
+      }
+      file = await res.arrayBuffer();
+    } else {
+      file = await asyncBufferFromUrl({
+        url: entry.url,
+        byteLength: entry.byteLength,
+        fetch: (input, init) =>
+          resilientParquetFetch(input, init, {
+            retries: 3,
+            timeoutMs: 30_000,
+          }),
+      });
     }
-    file = await res.arrayBuffer();
-  } else {
-    file = await asyncBufferFromUrl({
-      url: entry.url,
-      byteLength: entry.byteLength,
-      fetch: (input, init) =>
-        resilientParquetFetch(input, init, {
-          retries: 3,
-          timeoutMs: 30_000,
-        }),
-    });
-  }
 
-  const meta = await parquetMetadataAsync(file);
-  const fileRows = Number(meta.num_rows);
-  const totalRows = entry.rowCount;
-  if (fileRows !== totalRows) throw new Error('Incomplete release table ' + tableName);
-  if (totalRows !== manifest.tableRowCounts[tableName]) {
-    throw new Error('Inconsistent release count ' + tableName);
+    const meta = await parquetMetadataAsync(file);
+    const fileRows = Number(meta.num_rows);
+    const totalRows = entry.rowCount;
+    if (fileRows !== totalRows) throw new Error('Incomplete release table ' + tableName);
+    if (totalRows !== manifest.tableRowCounts[tableName]) {
+      throw new Error('Inconsistent release count ' + tableName);
+    }
+    return { file, meta };
+  });
+}
+
+/**
+ * Computes the covered Congress range from Parquet row-group statistics on a
+ * bill_id column (cached per release and table). Returns null when stats are absent.
+ */
+export async function getTableCongressRange(
+  manifest: ExtendedManifestView,
+  tableName: string,
+  keyColumn = 'bill_id'
+): Promise<{ minCongress: number; maxCongress: number } | null> {
+  const cacheKey = `${manifest.releaseId}::${tableName}::${keyColumn}`;
+  return CONGRESS_RANGE_CACHE.getOrLoad(cacheKey, async () => {
+    const { meta } = await openReleaseTable(manifest, tableName);
+    let minCong = Infinity;
+    let maxCong = -Infinity;
+    for (const rg of meta.row_groups ?? []) {
+      const col = rg.columns?.find(
+        (c) => c.meta_data?.path_in_schema?.join('.') === keyColumn
+      );
+      const st = col?.meta_data?.statistics;
+      for (const raw of [st?.min_value ?? st?.min, st?.max_value ?? st?.max]) {
+        const str = statValueToString(raw);
+        const m = str?.match(/^(\d+)-/);
+        if (m) {
+          const num = Number(m[1]);
+          if (num > 0) {
+            if (num < minCong) minCong = num;
+            if (num > maxCong) maxCong = num;
+          }
+        }
+      }
+    }
+    if (!Number.isFinite(minCong) || !Number.isFinite(maxCong)) return null;
+    return { minCongress: minCong, maxCongress: maxCong };
+  });
+}
+
+/**
+ * Reads ALL rows matching any candidate key in `keyColumn` by skipping every
+ * Parquet row group whose min/max statistics exclude all candidate keys.
+ * Ensures single-entity lookups (bills, summaries, committees, section diffs)
+ * return complete, truthful counts without downloading entire multi-hundred-MB files.
+ */
+export async function readRowsByRowGroupKey<T extends Record<string, unknown>>(
+  manifest: ExtendedManifestView,
+  tableName: string,
+  keyColumn: string,
+  candidateKeys: string[],
+  columns: string[]
+): Promise<{
+  rows: T[];
+  totalRows: number;
+  rowGroupsRead: number;
+  totalRowGroups: number;
+  coverage: Extract<CoverageState, { state: 'complete' | 'confirmed_empty' }>;
+}> {
+  const cleanKeys = Array.from(
+    new Set(candidateKeys.map((k) => k.trim()).filter(Boolean))
+  );
+  if (cleanKeys.length === 0) {
+    return {
+      rows: [],
+      totalRows: manifest.byTableName[tableName]?.rowCount ?? 0,
+      rowGroupsRead: 0,
+      totalRowGroups: 0,
+      coverage: { state: 'confirmed_empty', sourceTotalRows: 0 },
+    };
   }
-  return { file, meta };
+  const lowerKeys = new Set(cleanKeys.map((k) => k.toLowerCase()));
+  const cacheKey = `${manifest.releaseId}::${tableName}::${keyColumn}::${cleanKeys.sort().join('|')}::${columns.join(',')}`;
+
+  const res = await ROW_GROUP_KEY_CACHE.getOrLoad(cacheKey, async () => {
+    const { file, meta } = await openReleaseTable(manifest, tableName);
+    const totalRows = Number(meta.num_rows);
+    const rowGroups = meta.row_groups ?? [];
+    const matched: Record<string, unknown>[] = [];
+    let rowGroupsRead = 0;
+    let rowOffset = 0;
+
+    for (const rg of rowGroups) {
+      const nRows = Number(rg.num_rows);
+      const colMeta = rg.columns?.find(
+        (c) => c.meta_data?.path_in_schema?.join('.') === keyColumn
+      );
+      const st = colMeta?.meta_data?.statistics;
+      const min = statValueToString(st?.min_value ?? st?.min);
+      const max = statValueToString(st?.max_value ?? st?.max);
+
+      const couldMatch =
+        min == null ||
+        max == null ||
+        cleanKeys.some((k) => {
+          const kl = k.toLowerCase();
+          const minL = min.toLowerCase();
+          const maxL = max.toLowerCase();
+          return (k >= min && k <= max) || (kl >= minL && kl <= maxL);
+        });
+
+      if (couldMatch) {
+        rowGroupsRead++;
+        const rows = (await parquetReadObjects({
+          file,
+          metadata: meta,
+          compressors,
+          columns,
+          rowStart: rowOffset,
+          rowEnd: rowOffset + nRows,
+        })) as unknown as Record<string, unknown>[];
+        for (const r of rows) {
+          const val = r[keyColumn];
+          if (val != null && lowerKeys.has(String(val).trim().toLowerCase())) {
+            matched.push(r);
+          }
+        }
+      }
+      rowOffset += nRows;
+    }
+
+    return {
+      rows: matched,
+      totalRows,
+      rowGroupsRead,
+      totalRowGroups: rowGroups.length,
+    };
+  });
+
+  const coverage: Extract<CoverageState, { state: 'complete' | 'confirmed_empty' }> =
+    res.rows.length > 0
+      ? { state: 'complete', count: res.rows.length, totalRows: res.totalRows }
+      : { state: 'confirmed_empty', sourceTotalRows: res.totalRows };
+
+  return {
+    rows: res.rows as T[],
+    totalRows: res.totalRows,
+    rowGroupsRead: res.rowGroupsRead,
+    totalRowGroups: res.totalRowGroups,
+    coverage,
+  };
 }
 
 export async function readFilteredReleaseTable(
@@ -108,7 +284,7 @@ export async function readBoundedParquetSlice<T extends Record<string, unknown>>
   maxRows = 1500,
   hardCap = 1500,
   options?: { fromHead?: boolean }
-): Promise<{ rows: T[]; totalRows: number; sampled: boolean }> {
+): Promise<{ rows: T[]; totalRows: number; sampled: boolean; coverage: CoverageState }> {
   const entry = manifest.byTableName[tableName];
   if (!entry?.url) {
     throw new Error(`Live table "${tableName}" not found in DDK catalog manifest.`);
@@ -167,10 +343,23 @@ export async function readBoundedParquetSlice<T extends Record<string, unknown>>
     throw lastErr instanceof Error ? lastErr : new Error(String(lastErr));
   });
 
+  const coverage: CoverageState = res.sampled
+    ? {
+        state: 'partial_sample',
+        loadedRows: res.rows.length,
+        sourceTotalRows: res.totalRows,
+        matchedInSample: res.rows.length,
+        reason: fromHead ? 'bounded head slice' : 'bounded tail slice',
+      }
+    : res.rows.length > 0
+      ? { state: 'complete', count: res.rows.length, totalRows: res.totalRows }
+      : { state: 'confirmed_empty', sourceTotalRows: res.totalRows };
+
   return {
     rows: res.rows as T[],
     totalRows: res.totalRows,
     sampled: res.sampled,
+    coverage,
   };
 }
 

@@ -14,6 +14,7 @@
     "check": "tsx scripts/check-standards.ts && npm run lint && npm test && npm run build",
     "check:visual": "tsx scripts/check-visual.ts",
     "check:schemas": "tsx scripts/check-schemas.ts",
+    "check:coverage": "tsx scripts/check-coverage.ts",
     "precompute:trails": "tsx scripts/precompute-trails.ts"
   },
   "dependencies": {

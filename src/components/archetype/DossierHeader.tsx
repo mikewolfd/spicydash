@@ -111,7 +111,7 @@ export function DossierHeader({
           </p>
         </div>
 
-        <ControlRow className="shrink-0">
+        <ControlRow className="min-w-0 max-w-full shrink-0">
           {dossier.externalLinks?.map((ext, idx) =>
             isSourceSearch(ext.url) ? (
               <SourceLink
@@ -127,13 +127,13 @@ export function DossierHeader({
                 target="_blank"
                 rel="noopener noreferrer"
                 data-primary-action={idx === 0 ? 'true' : undefined}
-                className={`inline-flex min-h-11 sm:min-h-0 sm:h-9 items-center justify-center gap-1.5 rounded-md border px-3.5 font-sans text-sm font-semibold whitespace-nowrap transition-colors ${
+                className={`inline-flex min-h-11 sm:min-h-0 sm:h-9 max-w-full items-center justify-center gap-1.5 rounded-md border px-3.5 py-2 sm:py-0 font-sans text-sm font-semibold text-center sm:whitespace-nowrap transition-colors ${
                   idx === 0
                     ? 'border-accent-line bg-accent text-inverse hover:bg-accent-hover'
                     : 'border-line-strong bg-card text-ink hover:border-accent-line hover:bg-subtle'
                 }`}
               >
-                <span>{ext.label}</span>
+                <span className="min-w-0 break-words">{ext.label}</span>
                 <ExternalLinkIcon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               </a>
             )

@@ -36,6 +36,7 @@ export function DossierStatsStrip({
                 unit={st.unit}
                 sublabel={st.plainNote}
                 scopeNote={st.scopeNote}
+                coverage={st.coverage}
                 href={`#${resolvedTargetId}`}
                 actionLabel="Jump to records"
                 onClick={(e) => {
@@ -58,6 +59,7 @@ export function DossierStatsStrip({
               unit={st.unit}
               sublabel={st.plainNote}
               scopeNote={st.scopeNote}
+              coverage={st.coverage}
             />
           );
         })}
