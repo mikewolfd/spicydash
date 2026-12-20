@@ -42,6 +42,7 @@ export function matchesDashboard(query: string, insight: InsightDashboard) {
 export function normalizeSearchText(raw: string): string {
   return raw
     .toLowerCase()
+    .replace(/&/g, ' and ')
     .replace(/[^a-z0-9]+/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();

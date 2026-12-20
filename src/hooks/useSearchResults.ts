@@ -24,6 +24,60 @@ import {
 export interface UseSearchResultsOptions {
   initialTypeFilter?: string;
   onChangeTypeFilter?: (filterKey: string) => void;
+  initialExactOnly?: boolean;
+  onChangeExactOnly?: (exact: boolean) => void;
+  initialLimit?: number;
+  onChangeLimit?: (limit: number) => void;
+}
+
+function buildSearchHeadingText(args: {
+  trimmedQuery: string;
+  insightCount: number;
+  searchError: string | null;
+  localUnsupported: string | null;
+  searchLoading: boolean;
+  effectiveTypeFilter: string;
+  totalCount: number;
+  totalDirectoryMatches: number;
+  topicCount: number;
+  matchingInsightCount: number;
+}): string {
+  // Never show contradictory match counts beside an error alert (UX-23)
+  if (!args.trimmedQuery) return `Browse ${args.insightCount} research dashboards`;
+  if (args.searchError) return 'Search unavailable';
+  if (args.localUnsupported) return `Nothing matched “${args.trimmedQuery}”`;
+  if (args.searchLoading) return `Searching public records for “${args.trimmedQuery}”…`;
+  const count =
+    args.effectiveTypeFilter === 'all'
+      ? Math.max(args.totalCount, args.totalDirectoryMatches + args.topicCount + args.matchingInsightCount)
+      : args.totalCount;
+  return `${count.toLocaleString('en-US')} ${args.totalCount === 1 ? 'match' : 'matches'} for “${args.trimmedQuery}”`;
+}
+
+function matchLocalTopicsAndInsights(
+  trimmedQuery: string,
+  localUnsupported: string | null,
+  insights: InsightDashboard[]
+) {
+  if (!trimmedQuery) return { matchingTopics: [], matchingInsights: insights };
+  if (localUnsupported) return { matchingTopics: [], matchingInsights: [] };
+  const alias = lookupSearchAlias(trimmedQuery);
+  const aliasTopicIds = new Set(
+    alias?.targets.map((t) => t.topicId).filter((x): x is string => Boolean(x)) ?? []
+  );
+  const aliasInsightIds = new Set(
+    alias?.targets.map((t) => t.insightId).filter((x): x is string => Boolean(x)) ?? []
+  );
+  return {
+    matchingTopics: TOPIC_LENSES.filter(
+      (t) =>
+        aliasTopicIds.has(t.id) ||
+        matchesBoundaryAwareQuery(trimmedQuery, { title: t.name, subtitle: t.subtitle, keywords: t.keywords })
+    ),
+    matchingInsights: insights.filter(
+      (ins) => aliasInsightIds.has(ins.id) || matchesDashboard(trimmedQuery, ins)
+    ),
+  };
 }
 
 export function useSearchResults(
@@ -38,12 +92,12 @@ export function useSearchResults(
 
   const [liveMatches, setLiveMatches] = useState<LiveSearchMatch[]>([]);
   const [totalDirectoryMatches, setTotalDirectoryMatches] = useState(0);
-  const [visibleMatchLimit, setVisibleMatchLimit] = useState(18);
+  const [localLimit, setLocalLimit] = useState(options.initialLimit ?? 18);
   const [searchLoading, setSearchLoading] = useState(false);
   const [searchSlow, setSearchSlow] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
   const [retryNonce, setRetryNonce] = useState(0);
-  const [exactOnly, setExactOnly] = useState(false);
+  const [localExactOnly, setLocalExactOnly] = useState(Boolean(options.initialExactOnly));
   const [detectedIdLabel, setDetectedIdLabel] = useState<string | null>(null);
   const [correction, setCorrection] = useState<SearchCorrectionMeta | null>(null);
   const [guidanceMessage, setGuidanceMessage] = useState<string | null>(null);
@@ -66,6 +120,13 @@ export function useSearchResults(
       ? options.initialTypeFilter || 'all'
       : localTypeFilter;
 
+  const visibleMatchLimit =
+    options.onChangeLimit !== undefined ? options.initialLimit ?? 18 : localLimit;
+  const exactOnly =
+    options.onChangeExactOnly !== undefined
+      ? Boolean(options.initialExactOnly)
+      : localExactOnly;
+
   const setActiveTypeFilter = useCallback(
     (next: string) => {
       if (options.onChangeTypeFilter) {
@@ -81,15 +142,11 @@ export function useSearchResults(
     const queryChanged = prevQueryRef.current !== trimmedQuery;
     prevQueryRef.current = trimmedQuery;
     if (queryChanged) {
-      setExactOnly(false);
-      setVisibleMatchLimit(18);
-      if (options.onChangeTypeFilter) {
-        // Keep URL-supplied filter if it arrived with this query
-      } else {
-        setLocalTypeFilter('all');
-      }
+      if (!options.onChangeExactOnly) setLocalExactOnly(false);
+      if (!options.onChangeLimit) setLocalLimit(18);
+      if (!options.onChangeTypeFilter) setLocalTypeFilter('all');
     }
-  }, [trimmedQuery, options.onChangeTypeFilter]);
+  }, [trimmedQuery, options.onChangeTypeFilter, options.onChangeExactOnly, options.onChangeLimit]);
 
   useEffect(() => {
     const requestId = ++requestIdRef.current;
@@ -190,55 +247,37 @@ export function useSearchResults(
     [liveMatches]
   );
 
-  const matchingTopics = useMemo(() => {
-    if (!trimmedQuery || localUnsupported) return [];
-    const alias = lookupSearchAlias(trimmedQuery);
-    const aliasTopicIds = new Set(
-      alias?.targets.map((t) => t.topicId).filter((x): x is string => Boolean(x)) ?? []
-    );
-    return TOPIC_LENSES.filter(
-      (t) =>
-        aliasTopicIds.has(t.id) ||
-        matchesBoundaryAwareQuery(trimmedQuery, {
-          title: t.name,
-          subtitle: t.subtitle,
-          keywords: t.keywords,
-        })
-    );
-  }, [trimmedQuery, localUnsupported]);
-
-  const matchingInsights = useMemo(() => {
-    if (!trimmedQuery) return insights;
-    if (localUnsupported) return [];
-    const alias = lookupSearchAlias(trimmedQuery);
-    const aliasInsightIds = new Set(
-      alias?.targets.map((t) => t.insightId).filter((x): x is string => Boolean(x)) ?? []
-    );
-    return insights.filter(
-      (ins) => aliasInsightIds.has(ins.id) || matchesDashboard(trimmedQuery, ins)
-    );
-  }, [trimmedQuery, insights, localUnsupported]);
+  const { matchingTopics, matchingInsights } = useMemo(
+    () => matchLocalTopicsAndInsights(trimmedQuery, localUnsupported, insights),
+    [trimmedQuery, localUnsupported, insights]
+  );
 
   const totalCount =
     matchingTopics.length + matchingInsights.length + filteredLiveMatches.length;
 
-  // Never show contradictory match counts beside an error alert (UX-23)
-  const headingText = !trimmedQuery
-    ? `Browse ${insights.length} research dashboards`
-    : searchError
-      ? 'Search unavailable'
-      : localUnsupported
-        ? `Nothing matched “${trimmedQuery}”`
-        : searchLoading
-          ? `Searching public records for “${trimmedQuery}”…`
-          : `${(effectiveTypeFilter === 'all' ? Math.max(totalCount, totalDirectoryMatches + matchingTopics.length + matchingInsights.length) : totalCount).toLocaleString('en-US')} ${totalCount === 1 ? 'match' : 'matches'} for “${trimmedQuery}”`;
+  const headingText = buildSearchHeadingText({
+    trimmedQuery,
+    insightCount: insights.length,
+    searchError,
+    localUnsupported,
+    searchLoading,
+    effectiveTypeFilter,
+    totalCount,
+    totalDirectoryMatches,
+    topicCount: matchingTopics.length,
+    matchingInsightCount: matchingInsights.length,
+  });
 
   const retrySearch = useCallback(() => setRetryNonce((n) => n + 1), []);
-  const searchOriginalQuery = useCallback(() => setExactOnly(true), []);
-  const showMoreMatches = useCallback(
-    () => setVisibleMatchLimit((n) => n + 18),
-    []
-  );
+  const searchOriginalQuery = useCallback(() => {
+    if (options.onChangeExactOnly) options.onChangeExactOnly(true);
+    else setLocalExactOnly(true);
+  }, [options.onChangeExactOnly]);
+  const showMoreMatches = useCallback(() => {
+    const nextLimit = visibleMatchLimit + 18;
+    if (options.onChangeLimit) options.onChangeLimit(nextLimit);
+    else setLocalLimit(nextLimit);
+  }, [options.onChangeLimit, visibleMatchLimit]);
 
   return {
     trimmedQuery,

@@ -1,5 +1,6 @@
 import { lazy, Suspense } from 'react';
 import { ArrowLeft } from 'lucide-react';
+import { isKnownDashboardId } from '../data/dashboardDirectory';
 import type {
   DdkTableRef,
   EntityArchetypeId,
@@ -13,13 +14,14 @@ import type {
   TopicLens,
 } from '../types/entities';
 import {
+  type ArchetypeRelState,
   type ExplorerRequest,
-  buildAppRouteHash,
 } from '../utils/destinationModel';
 import type { AppViewState } from '../hooks/useCivicRouter';
 import { SearchHomeView } from './SearchHomeView';
 import { SearchResultsView } from './SearchResultsView';
 import { TopicLensView } from './TopicLensView';
+import { NotFoundView } from './NotFoundView';
 import { LiveErrorPanel } from './blocks/LiveErrorPanel';
 import { Card } from './ui/Card';
 
@@ -39,12 +41,17 @@ export interface AppMainRouterProps {
   queryInput: string;
   onQueryChange: (val: string) => void;
   onReplaceResultsQuery: (val: string) => void;
+  onUpdateResultsState?: (patch: { typeFilter?: string; exact?: boolean; limit?: number }) => void;
+  onUpdateArchetypeRelState?: (relState: ArchetypeRelState) => void;
+  onSearchHeadingChange?: (heading: string) => void;
+  onArchetypeTitleChange?: (title: string) => void;
   onUpdateActiveExplorer: (explorer: ExplorerRequest) => void;
   onSubmitSearch: (query: string) => void;
   onOpenInsight: (insight: InsightDashboard, explorer?: ExplorerRequest) => void;
   onOpenTopic: (topic: TopicLens) => void;
   onOpenArchetype: (archetype: EntityArchetypeId, key: string) => void;
   onBack: () => void;
+  onGoHome?: () => void;
   backLabel: string;
   onOpenCatalogDrawer: (tableName?: string, trailId?: string) => void;
   onOpenArchetypeDrawer: (record: { title: string; ddkTables: DdkTableRef[] }) => void;
@@ -78,12 +85,17 @@ export function AppMainRouter({
   queryInput,
   onQueryChange,
   onReplaceResultsQuery,
+  onUpdateResultsState,
+  onUpdateArchetypeRelState,
+  onSearchHeadingChange,
+  onArchetypeTitleChange,
   onUpdateActiveExplorer,
   onSubmitSearch,
   onOpenInsight,
   onOpenTopic,
   onOpenArchetype,
   onBack,
+  onGoHome,
   backLabel,
   onOpenCatalogDrawer,
   onOpenArchetypeDrawer,
@@ -111,6 +123,8 @@ export function AppMainRouter({
   homeShowAllFeed,
   onChangeHomeShowAllFeed,
 }: AppMainRouterProps) {
+  const goHomeHandler = onGoHome ?? onBack;
+
   if (view.kind === 'home') {
     return (
       <SearchHomeView
@@ -146,6 +160,25 @@ export function AppMainRouter({
     return (
       <SearchResultsView
         query={queryInput}
+        typeFilter={view.typeFilter ?? 'all'}
+        onChangeTypeFilter={
+          onUpdateResultsState
+            ? (typeFilter) => onUpdateResultsState({ typeFilter })
+            : undefined
+        }
+        exactOnly={Boolean(view.exact)}
+        onChangeExactOnly={
+          onUpdateResultsState
+            ? (exact) => onUpdateResultsState({ exact })
+            : undefined
+        }
+        limit={view.limit ?? 18}
+        onChangeLimit={
+          onUpdateResultsState
+            ? (limit) => onUpdateResultsState({ limit })
+            : undefined
+        }
+        onHeadingChange={onSearchHeadingChange}
         onQueryChange={onReplaceResultsQuery}
         onSubmitSearch={onSubmitSearch}
         onOpenInsight={onOpenInsight}
@@ -161,15 +194,48 @@ export function AppMainRouter({
     return (
       <Suspense fallback={<p role="status" className="p-6 text-sm text-ink-secondary">Loading record…</p>}>
         <LiveArchetypeView
-          key={buildAppRouteHash(view)}
+          key={`${view.archetype}:${view.key}`}
           archetype={view.archetype}
           entityKey={view.key}
+          relState={view.relState}
+          onRelStateChange={onUpdateArchetypeRelState}
+          onTitleResolved={onArchetypeTitleChange}
           onBack={onBack}
+          onGoHome={goHomeHandler}
           backLabel={backLabel}
+          searchQuery={queryInput}
+          onSearchQueryChange={onQueryChange}
+          onSubmitSearch={onSubmitSearch}
+          onOpenInsight={onOpenInsight}
+          onOpenTopic={onOpenTopic}
           onOpenArchetype={onOpenArchetype}
           onOpenCatalogDrawer={onOpenArchetypeDrawer}
+          insights={liveInsights}
         />
       </Suspense>
+    );
+  }
+
+  const notFoundShared = {
+    backLabel,
+    onBack,
+    onGoHome: goHomeHandler,
+    searchQuery: queryInput,
+    onSearchQueryChange: onQueryChange,
+    onSubmitSearch,
+    onOpenInsight,
+    onOpenTopic,
+    onOpenArchetype,
+    insights: liveInsights,
+  };
+
+  if (view.kind === 'insight' && !isKnownDashboardId(view.insightId)) {
+    return (
+      <NotFoundView
+        heading="Dashboard not found"
+        detail={`No research dashboard exists with ID “${view.insightId}”. Search for a topic or browse the 30 dashboards from the home page.`}
+        {...notFoundShared}
+      />
     );
   }
 
@@ -209,9 +275,7 @@ export function AppMainRouter({
         </button>
         {activeInsightLoading ? (
           <Card as="section" className="p-8 text-center">
-            <p className="font-editorial text-2xl text-ink">
-              Loading dashboard…
-            </p>
+            <p className="font-editorial text-2xl text-ink">Loading dashboard…</p>
             <p className="mt-1.5 text-sm text-ink-secondary">
               Querying public DDK Parquet tables for source federal records.
             </p>
@@ -219,10 +283,7 @@ export function AppMainRouter({
         ) : (
           <LiveErrorPanel
             title="Could not load this dashboard"
-            detail={
-              activeInsightError ??
-              'The public DDK catalog did not return this dashboard.'
-            }
+            detail={activeInsightError ?? 'The public DDK catalog did not return this dashboard.'}
             onRetry={onRetryActiveInsight}
             retryLabel="Retry dashboard"
           />
@@ -250,5 +311,21 @@ export function AppMainRouter({
     );
   }
 
-  return null;
+  if (view.kind === 'topic') {
+    return (
+      <NotFoundView
+        heading="Topic not found"
+        detail={`No topic briefing exists with ID “${view.topicId}”. Search for a subject or return home to explore available briefings.`}
+        {...notFoundShared}
+      />
+    );
+  }
+
+  return (
+    <NotFoundView
+      heading="Page not found"
+      detail={`We could not find a page for “${view.kind === 'not-found' ? view.path : ''}”. Search federal records below or return home.`}
+      {...notFoundShared}
+    />
+  );
 }

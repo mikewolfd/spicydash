@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import type { EntityArchetypeId } from '../types/navigation';
 import type { EntityRelationshipsPageResponse } from '../types/graph';
 import type { LiveArchetypeDossier } from '../types/entities';
+import { formatDisplayRecordTitle } from '../utils/dataTypeVisuals';
+import type { ArchetypeRelState } from '../utils/destinationModel';
 import { formatRelationshipLabel } from '../utils/formatters';
 import {
   fetchArchetypeDossier,
@@ -55,18 +57,29 @@ function computeRoleFilterOptions(
   return [{ id: 'all', label: 'All', count: rels.length }, ...items];
 }
 
+export interface UseArchetypeDossierOptions {
+  initialRelState?: ArchetypeRelState;
+  onRelStateChange?: (state: ArchetypeRelState) => void;
+  onTitleResolved?: (title: string) => void;
+}
+
 export function useArchetypeDossier(
   archetype: EntityArchetypeId,
-  entityKey: string
+  entityKey: string,
+  options: UseArchetypeDossierOptions = {}
 ) {
+  const initialRole = options.initialRelState?.role || 'all';
+  const initialRq = options.initialRelState?.rq || '';
+  const initialPage = options.initialRelState?.page ?? 1;
+
   const [dossier, setDossier] = useState<LiveArchetypeDossier | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [retryNonce, setRetryNonce] = useState(0);
-  const [activeRoleFilter, setActiveRoleFilter] = useState<string>('all');
-  const [relSearchText, setRelSearchText] = useState('');
-  const [relSubmittedQuery, setRelSubmittedQuery] = useState('');
-  const [relPage, setRelPage] = useState(1);
+  const [activeRoleFilter, setActiveRoleFilterState] = useState<string>(initialRole);
+  const [relSearchText, setRelSearchText] = useState(initialRq);
+  const [relSubmittedQuery, setRelSubmittedQueryState] = useState(initialRq);
+  const [relPage, setRelPageState] = useState(initialPage);
   const [relPageData, setRelPageData] =
     useState<EntityRelationshipsPageResponse | null>(null);
   const [relLoading, setRelLoading] = useState(false);
@@ -78,15 +91,29 @@ export function useArchetypeDossier(
   const [deferredSummaryText, setDeferredSummaryText] = useState<string | null>(null);
   const [deferredSummaryLoading, setDeferredSummaryLoading] = useState(false);
 
+  const onTitleResolved = options.onTitleResolved;
+  const onRelStateChange = options.onRelStateChange;
+
+  const setActiveRoleFilter = (role: string) => {
+    setActiveRoleFilterState(role);
+    onRelStateChange?.({ role, rq: relSubmittedQuery, page: 1 });
+  };
+
+  const setRelSubmittedQuery = (rq: string) => {
+    setRelSubmittedQueryState(rq);
+    onRelStateChange?.({ role: activeRoleFilter, rq, page: 1 });
+  };
+
+  const setRelPage = (page: number) => {
+    setRelPageState(page);
+    onRelStateChange?.({ role: activeRoleFilter, rq: relSubmittedQuery, page });
+  };
+
   useEffect(() => {
     const controller = new AbortController();
     setLoading(true);
     setDossier(null);
     setError(null);
-    setActiveRoleFilter('all');
-    setRelSearchText('');
-    setRelSubmittedQuery('');
-    setRelPage(1);
     setRelPageData(null);
     setRelError(null);
     setExpandedRelGroups({});
@@ -96,7 +123,11 @@ export function useArchetypeDossier(
       .then((res) => {
         if (!controller.signal.aborted) {
           setDossier(res);
-          document.title = res.title + ' · CivicLedger';
+          const resolvedTitle = res.notFound
+            ? 'Record not found'
+            : formatDisplayRecordTitle(res.title);
+          if (onTitleResolved) onTitleResolved(resolvedTitle);
+          else document.title = resolvedTitle + ' · CivicLedger';
         }
       })
       .catch((err) => {
@@ -104,6 +135,7 @@ export function useArchetypeDossier(
           setError(
             err instanceof Error ? err.message : 'Unable to load record profile'
           );
+          if (onTitleResolved) onTitleResolved('Could not load record');
         }
       })
       .finally(() => {
@@ -112,7 +144,7 @@ export function useArchetypeDossier(
     return () => {
       controller.abort();
     };
-  }, [archetype, entityKey, retryNonce]);
+  }, [archetype, entityKey, retryNonce, onTitleResolved]);
 
   useEffect(() => {
     if (!dossier) return;
@@ -238,10 +270,11 @@ export function useArchetypeDossier(
   };
 
   const resetRelationshipFilters = (role = 'all') => {
-    setActiveRoleFilter(role);
+    setActiveRoleFilterState(role);
     setRelSearchText('');
-    setRelSubmittedQuery('');
-    setRelPage(1);
+    setRelSubmittedQueryState('');
+    setRelPageState(1);
+    onRelStateChange?.({ role, rq: '', page: 1 });
   };
 
   return {

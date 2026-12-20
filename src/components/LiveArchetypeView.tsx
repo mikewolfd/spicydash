@@ -1,7 +1,12 @@
 import { ArrowLeft } from 'lucide-react';
 import { useArchetypeDossier } from '../hooks/useArchetypeDossier';
 import type { EntityArchetypeId } from '../types/navigation';
-import type { LiveArchetypeDossier } from '../types/entities';
+import type {
+  InsightDashboard,
+  LiveArchetypeDossier,
+  TopicLens,
+} from '../types/entities';
+import type { ArchetypeRelState } from '../utils/destinationModel';
 import { DossierEmptyNotice } from './archetype/DossierEmptyNotice';
 import { DossierEvidenceTable } from './archetype/DossierEvidenceTable';
 import { DossierHeader } from './archetype/DossierHeader';
@@ -14,27 +19,71 @@ import { DossierStatsStrip } from './archetype/DossierStatsStrip';
 import { ConnectionTracerBlock } from './blocks/ConnectionTracerBlock';
 import { ExecutiveOrderDocumentBlock } from './blocks/ExecutiveOrderDocumentBlock';
 import { LiveErrorPanel } from './blocks/LiveErrorPanel';
+import { NotFoundView } from './NotFoundView';
 import { Card } from './ui/Card';
 
 interface LiveArchetypeViewProps {
   archetype: EntityArchetypeId;
   entityKey: string;
+  relState?: ArchetypeRelState;
+  onRelStateChange?: (state: ArchetypeRelState) => void;
+  onTitleResolved?: (title: string) => void;
   onBack: () => void;
+  onGoHome?: () => void;
   backLabel: string;
+  searchQuery?: string;
+  onSearchQueryChange?: (val: string) => void;
+  onSubmitSearch?: (query: string) => void;
+  onOpenInsight?: (insight: InsightDashboard) => void;
+  onOpenTopic?: (topic: TopicLens) => void;
   onOpenArchetype: (archetype: EntityArchetypeId, key: string) => void;
   onOpenCatalogDrawer?: (record: LiveArchetypeDossier) => void;
+  insights?: InsightDashboard[];
 }
 
 export function LiveArchetypeView({
   archetype,
   entityKey,
+  relState,
+  onRelStateChange,
+  onTitleResolved,
   onBack,
+  onGoHome,
   backLabel,
+  searchQuery = '',
+  onSearchQueryChange,
+  onSubmitSearch,
+  onOpenInsight,
+  onOpenTopic,
   onOpenArchetype,
   onOpenCatalogDrawer,
+  insights = [],
 }: LiveArchetypeViewProps) {
-  const state = useArchetypeDossier(archetype, entityKey);
+  const state = useArchetypeDossier(archetype, entityKey, {
+    initialRelState: relState,
+    onRelStateChange,
+    onTitleResolved,
+  });
   const { dossier } = state;
+
+  if (dossier && dossier.notFound) {
+    return (
+      <NotFoundView
+        heading="Record not found"
+        detail={`No ${dossier.archetypeLabel.toLowerCase()} record was found for ID “${entityKey}”. Check the identifier or search by name below.`}
+        backLabel={backLabel}
+        onBack={onBack}
+        onGoHome={onGoHome ?? onBack}
+        searchQuery={searchQuery}
+        onSearchQueryChange={onSearchQueryChange ?? (() => undefined)}
+        onSubmitSearch={onSubmitSearch ?? (() => undefined)}
+        onOpenInsight={onOpenInsight}
+        onOpenTopic={onOpenTopic}
+        onOpenArchetype={onOpenArchetype}
+        insights={insights}
+      />
+    );
+  }
 
   return (
     <main className="mx-auto max-w-6xl px-4 sm:px-6 pt-5 pb-20">

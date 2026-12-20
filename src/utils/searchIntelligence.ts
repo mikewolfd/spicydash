@@ -67,6 +67,7 @@ function cleanSpaces(raw: string): string {
 export function normalizeAliasKey(raw: string): string {
   return raw
     .toLowerCase()
+    .replace(/&/g, ' and ')
     .replace(/\b([a-z])\.([a-z])\.([a-z])\./g, '$1$2$3')
     .replace(/\b(h|s)\.j\.res\./g, '$1jres')
     .replace(/\b(h|s)\.res\./g, '$1res')
@@ -75,6 +76,30 @@ export function normalizeAliasKey(raw: string): string {
     .replace(/[^a-z0-9]+/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+const LAW_CONNECTOR_WORDS = new Set([
+  'of', 'the', 'and', 'for', 'in', 'on', 'to', 'by', 'at', 'a', 'an', 'with', 'or', 'as', 'from',
+]);
+
+/**
+ * Computes the standard initialism of a federal statute title by stripping
+ * parenthetical acronyms and trailing "of YYYY", dropping short connectors,
+ * and joining remaining leading letters (e.g., HIPAA, FERPA, NEPA, ERISA).
+ */
+export function computeLawAcronym(title: string): string {
+  const cleaned = title
+    .replace(/\([^)]*\)/g, ' ')
+    .replace(/\bof\s+(?:1[789]|20)\d{2}\b/gi, ' ')
+    .replace(/&/g, ' ')
+    .replace(/[^a-zA-Z0-9\s-]+/g, ' ')
+    .trim();
+  if (!cleaned) return '';
+  const words = cleaned
+    .split(/[\s-]+/)
+    .filter((w) => w.length > 0 && !/^\d+$/.test(w) && !LAW_CONNECTOR_WORDS.has(w.toLowerCase()));
+  if (words.length < 3) return '';
+  return words.map((w) => w[0].toLowerCase()).join('');
 }
 
 export function lookupSearchAlias(rawQuery: string): SearchAliasEntry | undefined {
@@ -405,7 +430,7 @@ function scoreMatchRelevance(query: string, match: LiveSearchMatch, parsed: Pars
   if (match.archetype === 'federal-agency') {
     const firstSub = normalizeAliasKey(match.subtitle.split(' · ')[0] ?? '');
     if (match.identifierMatched || (firstSub && firstSub === normQ)) {
-      score += 460;
+      score += 560;
     }
   }
 
@@ -440,7 +465,23 @@ function scoreMatchRelevance(query: string, match: LiveSearchMatch, parsed: Pars
     score -= 35;
   }
 
-  if (match.identifierMatched && match.archetype !== 'federal-agency') score += 200;
+  // General federal law acronym match (L3) ranks strongly below exact agency acronym (+560)
+  if (match.archetype === 'popular-act' && match.identifierMatched) {
+    score += 380;
+  }
+
+  // Demote unconfirmed same-name duplicate records strictly below confirmed ones (L6)
+  if (/not confirmed as the same person/i.test(match.subtitle)) {
+    score -= 120;
+  }
+
+  if (
+    match.identifierMatched &&
+    match.archetype !== 'federal-agency' &&
+    match.archetype !== 'popular-act'
+  ) {
+    score += 200;
+  }
   return score;
 }
 
@@ -516,7 +557,7 @@ export function rankAndDedupeSearchMatches(rawQuery: string, matches: LiveSearch
       if (!hasDetail) {
         return {
           ...labeled,
-          subtitle: `${labeled.archetypeLabel} · Unverified identity (${labeled.catalog} record ${labeled.key})`,
+          subtitle: `${labeled.archetypeLabel} · Another record with this name, not confirmed as the same person`,
         };
       }
       if (!labeled.subtitle.includes(labeled.key) && labeled.key.length <= 24) {

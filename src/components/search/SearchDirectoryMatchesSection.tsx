@@ -1,4 +1,5 @@
-import { ExternalLink } from 'lucide-react';
+import { useState } from 'react';
+import { ChevronDown, ChevronUp, ExternalLink } from 'lucide-react';
 import type { EntityArchetypeId } from '../../types/navigation';
 import type { LiveSearchMatch } from '../../types/entities';
 import {
@@ -9,6 +10,7 @@ import {
   buildDestinationHref,
   isPlainLeftClick,
 } from '../../utils/destinationModel';
+import { normalizeAliasKey } from '../../utils/searchIntelligence';
 import { Button } from '../ui/Button';
 import { FilterChip } from '../ui/FilterChip';
 import { StatusBadge } from '../ui/StatusBadge';
@@ -33,6 +35,137 @@ export interface SearchDirectoryMatchesSectionProps {
   onOpenArchetype: (archetype: EntityArchetypeId, key: string) => void;
 }
 
+interface GroupedDisplayItem {
+  groupKey: string;
+  primary: LiveSearchMatch;
+  members: LiveSearchMatch[];
+  isCorporateGroup: boolean;
+}
+
+export function groupDuplicateCorporateMatches(matches: LiveSearchMatch[]): GroupedDisplayItem[] {
+  const result: GroupedDisplayItem[] = [];
+  const corpGroupIndex = new Map<string, number>();
+
+  for (const m of matches) {
+    if (m.archetype === 'corporate-family' && !m.externalUrl) {
+      const normTitle = normalizeAliasKey(formatDisplayRecordTitle(m.title));
+      if (normTitle) {
+        const existingIdx = corpGroupIndex.get(normTitle);
+        if (existingIdx !== undefined) {
+          result[existingIdx].members.push(m);
+          result[existingIdx].isCorporateGroup = true;
+          continue;
+        }
+        corpGroupIndex.set(normTitle, result.length);
+        result.push({
+          groupKey: `corp-group:${normTitle}`,
+          primary: m,
+          members: [m],
+          isCorporateGroup: false,
+        });
+        continue;
+      }
+    }
+    result.push({
+      groupKey: `${m.archetype}:${m.key}`,
+      primary: m,
+      members: [m],
+      isCorporateGroup: false,
+    });
+  }
+  return result;
+}
+
+interface CorporateRegistrationGroupCardProps {
+  groupKey: string;
+  primary: LiveSearchMatch;
+  members: LiveSearchMatch[];
+  isExpanded: boolean;
+  onToggle: (groupKey: string) => void;
+  onOpenArchetype: (archetype: EntityArchetypeId, key: string) => void;
+}
+
+function CorporateRegistrationGroupCard({
+  groupKey,
+  primary,
+  members,
+  isExpanded,
+  onToggle,
+  onOpenArchetype,
+}: CorporateRegistrationGroupCardProps) {
+  const vis = getArchetypeVisual(primary.archetype, {
+    isIdentifier: Boolean(primary.identifierMatched),
+  });
+  const TypeIcon = vis.Icon;
+  const displayTitle = formatDisplayRecordTitle(primary.title);
+
+  return (
+    <div className="flex flex-col justify-between rounded-lg border border-line bg-card p-4 text-left">
+      <div>
+        <div className="flex items-center justify-between gap-2 text-xs">
+          <span className="inline-flex items-center gap-1.5 min-w-0 text-ink-secondary">
+            <TypeIcon className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span className="font-semibold truncate">{primary.archetypeLabel}</span>
+          </span>
+          <StatusBadge tone="info">{members.length} registrations</StatusBadge>
+        </div>
+        <div className="mt-2 font-editorial text-lg text-ink leading-snug">
+          {displayTitle}
+        </div>
+        <div className="mt-1 text-xs text-ink-secondary">
+          {members.length} separate registrations share this name (not confirmed as the same legal entity).
+        </div>
+      </div>
+
+      {isExpanded && (
+        <ul className="mt-3 space-y-2 border-t border-line-subtle pt-3">
+          {members.map((reg) => {
+            const regHref = buildDestinationHref({
+              kind: 'archetype',
+              archetype: reg.archetype,
+              key: reg.key,
+            });
+            return (
+              <li key={`${reg.archetype}:${reg.key}`}>
+                <a
+                  href={regHref}
+                  onClick={(e) => {
+                    if (!isPlainLeftClick(e)) return;
+                    e.preventDefault();
+                    onOpenArchetype(reg.archetype, reg.key);
+                  }}
+                  className="block rounded-md border border-line-subtle bg-subtle px-2.5 py-2 text-xs hover:border-accent-line"
+                >
+                  <div className="font-semibold text-link">Open registration →</div>
+                  <div className="mt-0.5 text-ink-secondary">{reg.subtitle}</div>
+                </a>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+
+      <div className="mt-3 pt-2 border-t border-line-subtle flex items-center justify-between text-xs">
+        <button
+          type="button"
+          aria-expanded={isExpanded}
+          onClick={() => onToggle(groupKey)}
+          className="inline-flex items-center gap-1 font-semibold text-link hover:underline"
+        >
+          <span>
+            {isExpanded ? 'Hide registrations' : `View all ${members.length} registrations`}
+          </span>
+          {isExpanded ? (
+            <ChevronUp className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          ) : (
+            <ChevronDown className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          )}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export function SearchDirectoryMatchesSection({
   liveMatches,
   filteredLiveMatches,
@@ -44,6 +177,18 @@ export function SearchDirectoryMatchesSection({
   onShowMore,
   onOpenArchetype,
 }: SearchDirectoryMatchesSectionProps) {
+  const [expandedGroups, setExpandedGroups] = useState<Set<string>>(() => new Set());
+  const displayItems = groupDuplicateCorporateMatches(paginatedLiveMatches);
+
+  const toggleGroup = (groupKey: string) => {
+    setExpandedGroups((prev) => {
+      const next = new Set(prev);
+      if (next.has(groupKey)) next.delete(groupKey);
+      else next.add(groupKey);
+      return next;
+    });
+  };
+
   return (
     <section className="mb-8">
       <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
@@ -94,11 +239,27 @@ export function SearchDirectoryMatchesSection({
       )}
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
-        {paginatedLiveMatches.map((m, idx) => {
+        {displayItems.map((item, idx) => {
+          const m = item.primary;
           const vis = getArchetypeVisual(m.archetype, {
             isIdentifier: Boolean(m.identifierMatched),
           });
           const TypeIcon = vis.Icon;
+
+          if (item.isCorporateGroup) {
+            return (
+              <CorporateRegistrationGroupCard
+                key={`${item.groupKey}-${idx}`}
+                groupKey={item.groupKey}
+                primary={m}
+                members={item.members}
+                isExpanded={expandedGroups.has(item.groupKey)}
+                onToggle={toggleGroup}
+                onOpenArchetype={onOpenArchetype}
+              />
+            );
+          }
+
           const cardInner = (
             <>
               <div>

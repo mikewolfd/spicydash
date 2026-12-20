@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ArrowRight, GitBranch, RotateCcw, Search } from 'lucide-react';
 import { useSearchResults } from '../hooks/useSearchResults';
 import type { EntityArchetypeId } from '../types/navigation';
@@ -17,6 +17,11 @@ interface SearchResultsViewProps {
   query: string;
   typeFilter?: string;
   onChangeTypeFilter?: (filterKey: string) => void;
+  exactOnly?: boolean;
+  onChangeExactOnly?: (exact: boolean) => void;
+  limit?: number;
+  onChangeLimit?: (limit: number) => void;
+  onHeadingChange?: (heading: string) => void;
   onQueryChange: (value: string) => void;
   onSubmitSearch: (query: string) => void;
   onOpenInsight: (insight: InsightDashboard) => void;
@@ -26,10 +31,63 @@ interface SearchResultsViewProps {
   insights: InsightDashboard[];
 }
 
+function SearchResultsNotices({
+  correction,
+  aliasNote,
+  missingCaseNote,
+  intentNote,
+  onSearchOriginal,
+}: {
+  correction: { reason: string; originalQuery: string } | null;
+  aliasNote: string | null;
+  missingCaseNote: string | null;
+  intentNote: { modifier: string; label: string; href: string } | null;
+  onSearchOriginal: () => void;
+}) {
+  return (
+    <>
+      {correction && (
+        <Notice tone="info" className="mb-6 flex flex-wrap items-center justify-between gap-2">
+          <span>{correction.reason}</span>
+          <button
+            type="button"
+            onClick={onSearchOriginal}
+            className="text-sm font-semibold text-link underline underline-offset-2 cursor-pointer"
+          >
+            Search &ldquo;{correction.originalQuery}&rdquo; instead
+          </button>
+        </Notice>
+      )}
+      {aliasNote && !missingCaseNote && !correction && (
+        <Notice tone="info" className="mb-6">{aliasNote}</Notice>
+      )}
+      {intentNote && (
+        <Notice tone="info" className="mb-6 flex flex-wrap items-center justify-between gap-2">
+          <span>
+            Showing records matching your main search term. Looking specifically for &ldquo;{intentNote.modifier}&rdquo;?
+          </span>
+          <a
+            href={intentNote.href}
+            className="inline-flex items-center gap-1 text-sm font-semibold text-link underline underline-offset-2"
+          >
+            <span>{intentNote.label}</span>
+            <ArrowRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          </a>
+        </Notice>
+      )}
+    </>
+  );
+}
+
 export function SearchResultsView({
   query,
   typeFilter,
   onChangeTypeFilter,
+  exactOnly,
+  onChangeExactOnly,
+  limit,
+  onChangeLimit,
+  onHeadingChange,
   onQueryChange,
   onSubmitSearch,
   onOpenInsight,
@@ -70,7 +128,15 @@ export function SearchResultsView({
   } = useSearchResults(query, insights, {
     initialTypeFilter: typeFilter,
     onChangeTypeFilter,
+    initialExactOnly: exactOnly,
+    onChangeExactOnly,
+    initialLimit: limit,
+    onChangeLimit,
   });
+
+  useEffect(() => {
+    onHeadingChange?.(headingText);
+  }, [headingText, onHeadingChange]);
 
   const prioritizeTopics = matchingTopics.length > 0 && trimmedQuery.split(/\s+/).length >= 2;
 
@@ -140,39 +206,13 @@ export function SearchResultsView({
           )}
         </div>
 
-        {correction && (
-          <Notice tone="info" className="mb-6 flex flex-wrap items-center justify-between gap-2">
-            <span>{correction.reason}</span>
-            <button
-              type="button"
-              onClick={searchOriginalQuery}
-              className="text-sm font-semibold text-link underline underline-offset-2 cursor-pointer"
-            >
-              Search &ldquo;{correction.originalQuery}&rdquo; instead
-            </button>
-          </Notice>
-        )}
-
-        {aliasNote && !missingCaseNote && !correction && (
-          <Notice tone="info" className="mb-6">
-            {aliasNote}
-          </Notice>
-        )}
-
-        {intentNote && (
-          <Notice tone="info" className="mb-6 flex flex-wrap items-center justify-between gap-2">
-            <span>
-              Showing records matching your main search term. Looking specifically for &ldquo;{intentNote.modifier}&rdquo;?
-            </span>
-            <a
-              href={intentNote.href}
-              className="inline-flex items-center gap-1 text-sm font-semibold text-link underline underline-offset-2"
-            >
-              <span>{intentNote.label}</span>
-              <ArrowRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            </a>
-          </Notice>
-        )}
+        <SearchResultsNotices
+          correction={correction}
+          aliasNote={aliasNote}
+          missingCaseNote={missingCaseNote}
+          intentNote={intentNote ?? null}
+          onSearchOriginal={searchOriginalQuery}
+        />
 
         {searchError && (
           <div className="mb-8">

@@ -110,7 +110,9 @@ export default function App() {
   });
 
   const nextActiveInsightId =
-    router.view.kind === 'insight' ? router.view.insightId : null;
+    router.view.kind === 'insight' && bootstrap.insightsById.has(router.view.insightId)
+      ? router.view.insightId
+      : null;
   if (nextActiveInsightId !== activeInsightIdForFetch) {
     setActiveInsightIdForFetch(nextActiveInsightId);
   }
@@ -188,12 +190,17 @@ export default function App() {
               queryInput={router.queryInput}
               onQueryChange={router.setQueryInput}
               onReplaceResultsQuery={router.replaceResultsQuery}
+              onUpdateResultsState={router.updateResultsState}
+              onUpdateArchetypeRelState={router.updateArchetypeRelState}
+              onSearchHeadingChange={router.setSearchHeading}
+              onArchetypeTitleChange={router.setActiveArchetypeTitle}
               onUpdateActiveExplorer={router.updateActiveExplorer}
               onSubmitSearch={router.handleSubmitSearch}
               onOpenInsight={router.handleOpenInsight}
               onOpenTopic={router.handleOpenTopic}
               onOpenArchetype={router.handleOpenArchetype}
               onBack={router.handleBack}
+              onGoHome={router.handleGoHome}
               backLabel={router.backLabel}
               onOpenCatalogDrawer={(tableName, trailId) =>
                 setEtlDrawer({ open: true, tableName, trailId })

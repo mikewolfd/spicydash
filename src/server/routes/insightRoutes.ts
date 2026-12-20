@@ -70,7 +70,7 @@ export function registerInsightRoutes(app: Express): void {
       async (req, res) => {
         const id = clampStr(req.params.id, 100);
         if (!isValidInsightId(id)) {
-          res.status(400).json({ error: 'Invalid insight dashboard ID' });
+          res.status(404).json({ error: 'Dashboard not found', notFound: true });
           return;
         }
         const payload = await getLiveInsightById(id, req.query.refresh === '1');
@@ -96,7 +96,7 @@ export function registerInsightRoutes(app: Express): void {
       async (req, res) => {
         const id = clampStr(req.params.id, 100);
         if (!isValidInsightId(id)) {
-          res.status(400).json({ error: 'Invalid insight dashboard ID' });
+          res.status(404).json({ error: 'Dashboard not found', notFound: true });
           return;
         }
         const params = {

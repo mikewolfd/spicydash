@@ -6,6 +6,7 @@ import { getAgencyNameVariants } from '../../utils/federalAgencyMatching.ts';
 import { detectRefspecIdentifier, topicKey } from '../../utils/graphKernel.ts';
 import {
   buildUnsupportedQueryMessage,
+  computeLawAcronym,
   lookupSearchAlias,
   normalizeAliasKey,
   parseStructuredQuery,
@@ -160,7 +161,9 @@ export function matchPopularActSearchRows(
   idLike: boolean
 ): LiveSearchMatch[] {
   const normalizedQuery = lower.replace(/§\s*/g, '').replace(/\s+/g, ' ').trim();
-  const bestActByName = new Map<string, RefspecPopularActRow>();
+  const compactQuery = lower.replace(/[^a-z0-9]/g, '');
+  const isAcronymQuery = /^[a-z]{3,8}$/.test(compactQuery);
+  const bestActByName = new Map<string, { act: RefspecPopularActRow; acronymMatch: boolean; priority: number }>();
 
   for (const act of popularActs) {
     const uscStr = act.usc_title ? `${act.usc_title} u.s.c. ${act.usc_section}`.toLowerCase() : '';
@@ -170,6 +173,16 @@ export function matchPopularActSearchRows(
     const statNoDot = act.statutes_at_large_volume
       ? `${act.statutes_at_large_volume} stat ${act.statutes_at_large_page}`.toLowerCase()
       : '';
+    const actLower = act.name.toLowerCase();
+    const computedAcronym = isAcronymQuery ? computeLawAcronym(act.name) : '';
+    const exactAcronym =
+      isAcronymQuery &&
+      (computedAcronym === compactQuery ||
+        actLower === compactQuery ||
+        actLower.includes(`(${compactQuery})`));
+    const wordAcronym =
+      isAcronymQuery && !exactAcronym && new RegExp(`(?:^|[^a-z0-9])${compactQuery}(?:[^a-z0-9]|$)`).test(actLower);
+
     const isHit = idLike
       ? Boolean(
           (act.table3_key && act.table3_key.toLowerCase() === normalizedQuery) ||
@@ -177,26 +190,32 @@ export function matchPopularActSearchRows(
             (statStr && (statStr === normalizedQuery || statNoDot === normalizedQuery))
         )
       : Boolean(
-          matchesBoundaryAwareQuery(q, { title: act.name }) ||
+          exactAcronym ||
+            wordAcronym ||
+            matchesBoundaryAwareQuery(q, { title: act.name }) ||
             (uscStr && (uscStr.includes(normalizedQuery) || normalizedQuery.includes(uscStr))) ||
             (statStr && (statStr.includes(normalizedQuery) || statNoDot.includes(normalizedQuery))) ||
             (act.table3_key && act.table3_key.toLowerCase() === normalizedQuery)
         );
     if (isHit) {
+      const priority = exactAcronym ? 3 : wordAcronym ? 2 : 1;
       const existing = bestActByName.get(act.name);
       if (
         !existing ||
-        (!existing.usc_title && act.usc_title) ||
-        (!existing.usc_section && act.usc_section)
+        priority > existing.priority ||
+        (priority === existing.priority &&
+          ((!existing.act.usc_title && act.usc_title) ||
+            (!existing.act.usc_section && act.usc_section)))
       ) {
-        bestActByName.set(act.name, act);
+        bestActByName.set(act.name, { act, acronymMatch: exactAcronym, priority });
       }
     }
   }
 
   return Array.from(bestActByName.values())
+    .sort((a, b) => b.priority - a.priority || a.act.name.length - b.act.name.length)
     .slice(0, 6)
-    .map((act) => ({
+    .map(({ act, acronymMatch }) => ({
       key: act.name,
       archetype: 'popular-act',
       archetypeLabel: 'Major federal law',
@@ -204,6 +223,7 @@ export function matchPopularActSearchRows(
       title: act.name,
       subtitle: formatPopularActSubtitle(act),
       catalog: 'refspec',
+      ...(acronymMatch ? { identifierMatched: q.toUpperCase() } : {}),
     }));
 }
 
@@ -346,6 +366,17 @@ async function runCoreCatalogSearch(
   }
 
   const nameHits = idLike ? new Map<string, { score: number; alternative?: Name }>() : data.names.search(q);
+  if (!idLike && (/\band\b/i.test(q) || q.includes('&'))) {
+    const altQ = q.includes('&')
+      ? q.replace(/\s*&\s*/g, ' and ').replace(/\s+/g, ' ').trim()
+      : q.replace(/\band\b/gi, '&').replace(/\s+/g, ' ').trim();
+    if (altQ && altQ.toLowerCase() !== lower) {
+      for (const [id, hit] of data.names.search(altQ)) {
+        const prev = nameHits.get(id);
+        if (!prev || hit.score > prev.score) nameHits.set(id, hit);
+      }
+    }
+  }
   const directPerson = data.people.byId.get(lower) ?? data.people.byExternal.get(lower);
   const directOrgId =
     (data.orgMetaById.has(lower) ? lower : data.orgIdByExternalId.get(lower)) ??

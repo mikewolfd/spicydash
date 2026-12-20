@@ -62,21 +62,21 @@ const CASES: SearchBenchmarkCase[] = [
   { id: 1, query: 'HR 1', category: 'Bill ID', expectDescription: 'H.R. 1 bill (no Christopher/Rohrabacher)', check: (r) => {
     const t = firstTitle(r);
     const bad = /christopher|rohrabacher|rohrbough/i.test(t);
-    return { ok: !bad && (/^H\.?R\.?\s*1\b/i.test(t) || r.matches.length === 0), actual: t };
+    return { ok: !bad && r.matches.length > 0 && /^H\.?R\.?\s*1\b/i.test(t), actual: t };
   }},
   { id: 2, query: 'H.R. 1', category: 'Bill ID', expectDescription: 'H.R. 1 bill', check: (r) => {
     const t = firstTitle(r);
-    return { ok: !/christopher|rohrabacher/i.test(t) && (/^H\.?R\.?\s*1\b/i.test(t) || r.matches.length === 0), actual: t };
+    return { ok: !/christopher|rohrabacher/i.test(t) && r.matches.length > 0 && /^H\.?R\.?\s*1\b/i.test(t), actual: t };
   }},
-  { id: 3, query: '111-hr-3590', category: 'Bill key', expectDescription: 'Affordable Care Act (111-hr-3590)', check: (r) => ({ ok: r.matches[0]?.key === '111-hr-3590' || r.matches.length === 0, actual: firstTitle(r) }) },
-  { id: 4, query: '117-hr-3684', category: 'Bill key', expectDescription: 'Infrastructure Act (117-hr-3684)', check: (r) => ({ ok: r.matches[0]?.key === '117-hr-3684' || r.matches.length === 0, actual: firstTitle(r) }) },
-  { id: 5, query: '117-hr-5376', category: 'Bill key', expectDescription: 'Inflation Reduction Act (117-hr-5376)', check: (r) => ({ ok: r.matches[0]?.key === '117-hr-5376' || r.matches.length === 0, actual: firstTitle(r) }) },
-  { id: 6, query: '116-hr-748', category: 'Bill key', expectDescription: 'CARES Act (116-hr-748)', check: (r) => ({ ok: r.matches[0]?.key === '116-hr-748' || r.matches.length === 0, actual: firstTitle(r) }) },
-  { id: 7, query: 'S 1', category: 'Bill ID', expectDescription: 'S. 1 bill (no substring noise)', check: (r) => ({ ok: r.matches.length === 0 || /^S\.?\s*1\b/i.test(firstTitle(r)), actual: firstTitle(r) }) },
+  { id: 3, query: '111-hr-3590', category: 'Bill key', expectDescription: 'Affordable Care Act (111-hr-3590)', check: (r) => ({ ok: r.matches.length > 0 && r.matches[0]?.key === '111-hr-3590', actual: firstTitle(r) }) },
+  { id: 4, query: '117-hr-3684', category: 'Bill key', expectDescription: 'Infrastructure Act (117-hr-3684)', check: (r) => ({ ok: r.matches.length > 0 && r.matches[0]?.key === '117-hr-3684', actual: firstTitle(r) }) },
+  { id: 5, query: '117-hr-5376', category: 'Bill key', expectDescription: 'Inflation Reduction Act (117-hr-5376)', check: (r) => ({ ok: r.matches.length > 0 && r.matches[0]?.key === '117-hr-5376', actual: firstTitle(r) }) },
+  { id: 6, query: '116-hr-748', category: 'Bill key', expectDescription: 'CARES Act (116-hr-748)', check: (r) => ({ ok: r.matches.length > 0 && r.matches[0]?.key === '116-hr-748', actual: firstTitle(r) }) },
+  { id: 7, query: 'S 1', category: 'Bill ID', expectDescription: 'S. 1 bill (no substring noise)', check: (r) => ({ ok: r.matches.length > 0 && /^S\.?\s*1\b/i.test(firstTitle(r)), actual: firstTitle(r) }) },
   { id: 8, query: 'EO 12866', category: 'Exec order', expectDescription: 'EO 12866 or honest archive coverage range', check: (r) => ({ ok: /12866/.test(firstTitle(r)) || Boolean(r.guidanceMessage && /Executive Orders\s+\d+/i.test(r.guidanceMessage)), actual: r.guidanceMessage ? `(coverage: ${r.guidanceMessage})` : firstTitle(r) }) },
   { id: 9, query: 'E.O. 12866', category: 'Exec order', expectDescription: 'EO 12866 or honest archive coverage range', check: (r) => ({ ok: /12866/.test(firstTitle(r)) || Boolean(r.guidanceMessage && /Executive Orders\s+\d+/i.test(r.guidanceMessage)), actual: r.guidanceMessage ? `(coverage: ${r.guidanceMessage})` : firstTitle(r) }) },
-  { id: 10, query: '2060-AV09', category: 'RIN', expectDescription: 'Federal rule 2060-AV09 or empty if outside slice', check: (r) => ({ ok: r.matches.length === 0 || r.matches[0].key.toUpperCase() === '2060-AV09', actual: firstTitle(r) }) },
-  { id: 11, query: '2060-av09', category: 'RIN (lower)', expectDescription: 'Federal rule 2060-AV09 or empty if outside slice', check: (r) => ({ ok: r.matches.length === 0 || r.matches[0].key.toUpperCase() === '2060-AV09', actual: firstTitle(r) }) },
+  { id: 10, query: '2060-AV09', category: 'RIN', expectDescription: 'Federal rule 2060-AV09', check: (r) => ({ ok: r.matches.length > 0 && r.matches[0].key.toUpperCase() === '2060-AV09', actual: firstTitle(r) }) },
+  { id: 11, query: '2060-av09', category: 'RIN (lower)', expectDescription: 'Federal rule 2060-AV09', check: (r) => ({ ok: r.matches.length > 0 && r.matches[0].key.toUpperCase() === '2060-AV09', actual: firstTitle(r) }) },
   { id: 12, query: '33 U.S.C. 1251', category: 'U.S. Code', expectDescription: 'Clean Water Act / 33 U.S.C. 1251', check: (r) => ({ ok: r.matches.length > 0 && /clean water|1251/i.test(firstTitle(r) + r.matches[0].subtitle), actual: firstTitle(r) }) },
   { id: 13, query: '40 CFR', category: 'CFR cite', expectDescription: 'CFR match or clean guidance', check: (r) => ({ ok: !/christopher|rohrabacher/i.test(firstTitle(r)), actual: firstTitle(r) }) },
   { id: 14, query: 'pfizer', category: 'Company', expectDescription: 'Pfizer Inc. above Pitzer College; deduped', check: (r) => {
@@ -124,6 +124,31 @@ const CASES: SearchBenchmarkCase[] = [
   { id: 44, query: 'nope-zz', category: 'Zero results', expectDescription: 'Zero results with suggested examples', check: (r) => ({ ok: r.matches.length === 0 && Boolean(r.suggestedExamples?.length), actual: r.matches.length === 0 ? `(0 matches, ${r.suggestedExamples?.length ?? 0} examples)` : firstTitle(r) }) },
   { id: 45, query: '   ', category: 'Empty query', expectDescription: 'Empty query, zero matches', check: (r) => ({ ok: r.matches.length === 0, actual: '(empty query)' }) },
   { id: 46, query: 'Unknown', category: 'Placeholder key', expectDescription: 'Placeholder blocked with guidance', check: (r) => ({ ok: r.matches.length === 0 && Boolean(r.guidanceMessage), actual: r.guidanceMessage ? '(placeholder guidance)' : firstTitle(r) }) },
+  { id: 47, query: 'johnson and johnson', category: 'L2 &/and', expectDescription: 'Johnson & Johnson company match', check: (r) => ({ ok: r.matches.some((m) => m.archetype === 'corporate-family' && /johnson\s*(&|and)\s*johnson/i.test(m.title)), actual: firstTitle(r) }) },
+  { id: 48, query: 'hipaa', category: 'L3 Law acronym', expectDescription: 'Health Insurance Portability and Accountability Act', check: (r) => ({ ok: r.matches.length > 0 && /health insurance portability/i.test(firstTitle(r)), actual: firstTitle(r) }) },
+  { id: 49, query: 'ferpa', category: 'L3 Law acronym', expectDescription: 'Family Educational Rights and Privacy Act', check: (r) => ({ ok: r.matches.length > 0 && /family educational rights/i.test(firstTitle(r)), actual: firstTitle(r) }) },
+  { id: 50, query: 'foia', category: 'L3 Law acronym', expectDescription: 'Freedom of Information Act / FOIA statute', check: (r) => ({ ok: r.matches.length > 0 && /foia|freedom of information/i.test(firstTitle(r)), actual: firstTitle(r) }) },
+  { id: 51, query: 'nepa', category: 'L3 Law acronym', expectDescription: 'National Environmental Policy Act', check: (r) => ({ ok: r.matches.length > 0 && /national environmental policy/i.test(firstTitle(r)), actual: firstTitle(r) }) },
+  { id: 52, query: 'erisa', category: 'L3 Law acronym', expectDescription: 'ERISA / Employee Retirement Income Security Act', check: (r) => ({ ok: r.matches.length > 0 && /erisa|employee retirement income/i.test(firstTitle(r)), actual: firstTitle(r) }) },
+  { id: 53, query: 'fisa', category: 'L3 Law acronym', expectDescription: 'FISA statute', check: (r) => ({ ok: r.matches.length > 0 && /fisa|foreign intelligence surveillance/i.test(firstTitle(r)), actual: firstTitle(r) }) },
+  { id: 54, query: 'rico', category: 'L3 Law acronym', expectDescription: 'RICO / Racketeer Influenced and Corrupt Organizations Act', check: (r) => ({ ok: r.matches.length > 0 && /rico|racketeer influenced/i.test(firstTitle(r)), actual: firstTitle(r) }) },
+  { id: 55, query: 'cobra', category: 'L3 Law acronym', expectDescription: 'COBRA / Consolidated Omnibus Budget Reconciliation Act', check: (r) => ({ ok: r.matches.length > 0 && /cobra|consolidated omnibus budget/i.test(firstTitle(r)), actual: firstTitle(r) }) },
+  { id: 56, query: 'tarp', category: 'L3 Law acronym', expectDescription: 'Emergency Economic Stabilization Act of 2008 / TARP', check: (r) => ({ ok: r.matches.length > 0 && /emergency economic stabilization|troubled asset relief/i.test(firstTitle(r)), actual: firstTitle(r) }) },
+  { id: 57, query: 'agricluture', category: 'L4 Typo swap', expectDescription: 'Suggests/auto-corrects to Agriculture', check: (r) => ({ ok: r.correction?.correctedQuery === 'Agriculture' || /agriculture/i.test(firstTitle(r)), actual: r.correction ? `-> ${r.correction.correctedQuery} (${firstTitle(r)})` : firstTitle(r) }) },
+  { id: 58, query: 'enviornment', category: 'L4 Typo swap', expectDescription: 'Suggests/auto-corrects to Environment', check: (r) => ({ ok: r.correction?.correctedQuery === 'Environment' || /environment/i.test(firstTitle(r)), actual: r.correction ? `-> ${r.correction.correctedQuery} (${firstTitle(r)})` : firstTitle(r) }) },
+  { id: 59, query: 'heatlh', category: 'L4 Typo swap', expectDescription: 'Suggests/auto-corrects to Health', check: (r) => ({ ok: r.correction?.correctedQuery === 'Health' || /^health\b/i.test(firstTitle(r)), actual: r.correction ? `-> ${r.correction.correctedQuery} (${firstTitle(r)})` : firstTitle(r) }) },
+  { id: 60, query: 'goverment', category: 'L4 Typo swap', expectDescription: 'Suggests/auto-corrects to Government', check: (r) => ({ ok: r.correction?.correctedQuery === 'Government' || /government/i.test(firstTitle(r)), actual: r.correction ? `-> ${r.correction.correctedQuery} (${firstTitle(r)})` : firstTitle(r) }) },
+  { id: 61, query: 'pentagom', category: 'L4 Typo swap', expectDescription: 'Suggests/auto-corrects to Pentagon', check: (r) => ({ ok: r.correction?.correctedQuery === 'Pentagon' || /pentagon|defense/i.test(firstTitle(r)), actual: r.correction ? `-> ${r.correction.correctedQuery} (${firstTitle(r)})` : firstTitle(r) }) },
+  { id: 62, query: 'raytheon', category: 'L5 Duplicate corps', expectDescription: 'Returns Raytheon Company registrations for UI grouping', check: (r) => {
+    const corps = r.matches.filter((m) => m.archetype === 'corporate-family' && /raytheon company/i.test(m.title));
+    return { ok: corps.length >= 2, actual: `${firstTitle(r)} (${corps.length} Raytheon Company registrations)` };
+  }},
+  { id: 63, query: 'clarence thomas', category: 'L6 Clean duplicate', expectDescription: 'No internal dataset name in subtitle; confirmed judge #1', check: (r) => {
+    const hasLeak = r.matches.some((m) => /spicyentities|spicygov|refspec|congressional-tech|unverified identity/i.test(m.subtitle));
+    const confirmedFirst = r.matches[0]?.archetype === 'federal-judge' && !/not confirmed as the same person/i.test(r.matches[0].subtitle);
+    const secondOk = r.matches.length < 2 || r.matches[1].title.toLowerCase() !== 'clarence thomas' || /not confirmed as the same person/i.test(r.matches[1].subtitle);
+    return { ok: r.matches.length > 0 && !hasLeak && confirmedFirst && secondOk, actual: `${firstTitle(r)} | ${r.matches[1]?.subtitle ?? '(single match)'}` };
+  }},
 ];
 
 function fetchSearchBenchmarkJson<T>(url: string, timeoutMs: number): Promise<T> {
@@ -182,7 +207,7 @@ async function run(): Promise<void> {
     try {
       res = await fetchSearchBenchmarkJson<MultiCatalogSearchResponse>(
         `${baseUrl}/api/search?q=${encodeURIComponent(q)}`,
-        15_000
+        30_000
       );
     } catch (err) {
       failed++;

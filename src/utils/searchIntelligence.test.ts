@@ -2,10 +2,12 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   buildUnsupportedQueryMessage,
+  computeLawAcronym,
   containsTokenAtBoundary,
   damerauLevenshtein,
   lookupSearchAlias,
   matchesAllTokensAtBoundary,
+  normalizeAliasKey,
   parseStructuredQuery,
   rankAndDedupeSearchMatches,
   SEARCH_ALIASES,
@@ -127,7 +129,10 @@ test('rankAndDedupeSearchMatches ranks Pfizer Inc. above Pitzer College, dedupes
       catalog: 'spicyentities',
     },
   ]);
-  assert.notEqual(dupPeople[0].subtitle, dupPeople[1].subtitle);
+  assert.match(dupPeople[0].subtitle, /Another record with this name, not confirmed as the same person/);
+  assert.match(dupPeople[1].subtitle, /Another record with this name, not confirmed as the same person/);
+  assert.ok(!/spicyentities|spicygov|refspec|\bp1\b|\bp2\b/i.test(dupPeople[0].subtitle));
+  assert.ok(!/spicyentities|spicygov|refspec|\bp1\b|\bp2\b/i.test(dupPeople[1].subtitle));
 
   const lawPair = rankAndDedupeSearchMatches('affordable care act', [
     {
@@ -151,4 +156,50 @@ test('rankAndDedupeSearchMatches ranks Pfizer Inc. above Pitzer College, dedupes
   ]);
   assert.ok(lawPair[0].relatedHref);
   assert.ok(lawPair[1].relatedHref);
+});
+
+test('L2/L3/L4/L6: & equals and, law acronyms, transposition typos, and clean unconfirmed duplicate wording', () => {
+  // L2: & and 'and' normalize identically
+  assert.equal(normalizeAliasKey('Johnson & Johnson'), normalizeAliasKey('johnson and johnson'));
+  assert.equal(containsTokenAtBoundary('Johnson & Johnson', 'johnson and johnson'), true);
+
+  // L3: computed acronyms from law titles + curated TARP/FISA aliases
+  assert.equal(computeLawAcronym('Health Insurance Portability and Accountability Act of 1996'), 'hipaa');
+  assert.equal(computeLawAcronym('Family Educational Rights and Privacy Act of 1974'), 'ferpa');
+  assert.equal(computeLawAcronym('National Environmental Policy Act of 1969'), 'nepa');
+  assert.equal(computeLawAcronym('Employee Retirement Income Security Act of 1974'), 'erisa');
+  assert.equal(lookupSearchAlias('tarp')?.targets[0]?.preferredTitle, 'Emergency Economic Stabilization Act of 2008');
+
+  // L4: adjacent-letter swap typos
+  assert.equal(suggestTypoCorrection('agricluture', false)?.corrected, 'Agriculture');
+  assert.equal(suggestTypoCorrection('enviornment', false)?.corrected, 'Environment');
+  assert.equal(suggestTypoCorrection('heatlh', false)?.corrected, 'Health');
+  assert.equal(suggestTypoCorrection('goverment', false)?.corrected, 'Government');
+  assert.equal(suggestTypoCorrection('pentagom', false)?.corrected, 'Pentagon');
+
+  // L6: no internal dataset names in duplicate subtitles; confirmed record ranked #1
+  const judges = rankAndDedupeSearchMatches('clarence thomas', [
+    {
+      key: 'person:5bb6bd33ea7f45aa',
+      archetype: 'federal-judge',
+      archetypeLabel: 'Federal judge',
+      engineGroup: 'people',
+      title: 'Clarence Thomas',
+      subtitle: 'Federal judge',
+      catalog: 'spicyentities',
+    },
+    {
+      key: '1388686',
+      archetype: 'federal-judge',
+      archetypeLabel: 'Federal judge',
+      engineGroup: 'people',
+      title: 'Clarence Thomas',
+      subtitle: 'Federal Judicial Center Directory · Born 1948',
+      catalog: 'spicygov',
+    },
+  ]);
+  assert.equal(judges.length, 2);
+  assert.equal(judges[0].key, '1388686');
+  assert.match(judges[1].subtitle, /Another record with this name, not confirmed as the same person/);
+  assert.equal(/spicyentities|spicygov|refspec|unverified identity/i.test(judges[1].subtitle), false);
 });

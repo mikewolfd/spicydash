@@ -2,16 +2,64 @@ import type {
   CivicDestination,
   EntityArchetypeId,
   ExplorerRequest,
+  FeedStream,
+  InsightPillar,
 } from '../types/navigation.ts';
 
 export type { CivicDestination, ExplorerRequest };
 
+export interface HomeRouteState {
+  section?: 'dashboards' | 'activity';
+  pillar?: 'all' | InsightPillar;
+  stream?: FeedStream;
+  allDashboards?: boolean;
+  allFeed?: boolean;
+}
+
+export interface ArchetypeRelState {
+  role?: string;
+  rq?: string;
+  page?: number;
+}
+
 export type ParsedAppRoute =
-  | { kind: 'home'; section?: 'dashboards' | 'activity' }
-  | { kind: 'results'; query: string }
+  | ({ kind: 'home' } & HomeRouteState)
+  | {
+      kind: 'results';
+      query: string;
+      typeFilter?: string;
+      exact?: boolean;
+      limit?: number;
+    }
   | { kind: 'insight'; insightId: string; explorer?: ExplorerRequest }
   | { kind: 'topic'; topicId: string }
-  | { kind: 'archetype'; archetype: EntityArchetypeId; key: string };
+  | {
+      kind: 'archetype';
+      archetype: EntityArchetypeId;
+      key: string;
+      relState?: ArchetypeRelState;
+    }
+  | { kind: 'not-found'; path: string };
+
+const VALID_PILLARS: ReadonlySet<string> = new Set<InsightPillar>([
+  'fiscal',
+  'money',
+  'ethics',
+  'legislation',
+  'rulemaking',
+  'healthcare',
+  'reference',
+  'courts',
+]);
+
+const VALID_STREAMS: ReadonlySet<string> = new Set<FeedStream>([
+  'all',
+  'legislation',
+  'rulemaking',
+  'courts',
+  'money',
+  'oversight',
+]);
 
 const VALID_ARCHETYPES: ReadonlySet<string> = new Set<EntityArchetypeId>([
   'member-of-congress',
@@ -87,14 +135,32 @@ export function buildDestinationHref(
  */
 export function buildAppRouteHash(route: ParsedAppRoute): string {
   switch (route.kind) {
-    case 'home':
+    case 'home': {
+      const params = new URLSearchParams();
+      if (route.pillar && route.pillar !== 'all') params.set('pillar', route.pillar);
+      if (route.stream && route.stream !== 'all') params.set('stream', route.stream);
+      if (route.allDashboards) params.set('allDashboards', '1');
+      if (route.allFeed) params.set('allFeed', '1');
+      const qs = params.toString();
+      if (qs) {
+        if (route.section) params.set('section', route.section);
+        return `#/?${params.toString()}`;
+      }
       if (route.section === 'dashboards') return '#explore-dashboards';
       if (route.section === 'activity') return '#recent-activity';
       return '#/';
-    case 'results':
-      return route.query.trim()
-        ? `#/search?q=${encodeURIComponent(route.query.trim())}`
-        : '#/search';
+    }
+    case 'results': {
+      const params = new URLSearchParams();
+      if (route.query.trim()) params.set('q', route.query.trim());
+      if (route.typeFilter && route.typeFilter !== 'all') {
+        params.set('type', route.typeFilter);
+      }
+      if (route.exact) params.set('exact', '1');
+      if (route.limit && route.limit > 18) params.set('limit', String(route.limit));
+      const qs = params.toString().replace(/\+/g, '%20');
+      return qs ? `#/search?${qs}` : '#/search';
+    }
     case 'insight': {
       const base = `#/dashboard/${encodeURIComponent(route.insightId)}`;
       if (!route.explorer) return base;
@@ -113,8 +179,19 @@ export function buildAppRouteHash(route: ParsedAppRoute): string {
     }
     case 'topic':
       return `#/topic/${encodeURIComponent(route.topicId)}`;
-    case 'archetype':
-      return `#/entity/${encodeURIComponent(route.archetype)}/${encodeURIComponent(route.key)}`;
+    case 'archetype': {
+      const base = `#/entity/${encodeURIComponent(route.archetype)}/${encodeURIComponent(route.key)}`;
+      const rs = route.relState;
+      if (!rs) return base;
+      const params = new URLSearchParams();
+      if (rs.role && rs.role !== 'all') params.set('role', rs.role);
+      if (rs.rq && rs.rq.trim()) params.set('rq', rs.rq.trim());
+      if (rs.page && rs.page > 1) params.set('page', String(rs.page));
+      const qs = params.toString();
+      return qs ? `${base}?${qs}` : base;
+    }
+    case 'not-found':
+      return route.path || '#/not-found';
   }
 }
 
@@ -143,6 +220,22 @@ export function parseAppHashRoute(rawHash: string): ParsedAppRoute | null {
   const [pathPart, queryPart] = routePath.split('?');
   const segments = pathPart.split('/').filter(Boolean);
 
+  if (segments.length === 0) {
+    const params = new URLSearchParams(queryPart ?? '');
+    const rawPillar = params.get('pillar') ?? '';
+    const rawStream = params.get('stream') ?? '';
+    const rawSection = params.get('section') ?? '';
+    const home: ParsedAppRoute = { kind: 'home' };
+    if (VALID_PILLARS.has(rawPillar)) home.pillar = rawPillar as InsightPillar;
+    if (VALID_STREAMS.has(rawStream)) home.stream = rawStream as FeedStream;
+    if (params.get('allDashboards') === '1') home.allDashboards = true;
+    if (params.get('allFeed') === '1') home.allFeed = true;
+    if (rawSection === 'dashboards' || rawSection === 'activity') {
+      home.section = rawSection;
+    }
+    return home;
+  }
+
   if (segments[0] === 'entity' && segments[1] && segments[2]) {
     let archetype = '';
     let key = '';
@@ -150,17 +243,25 @@ export function parseAppHashRoute(rawHash: string): ParsedAppRoute | null {
       archetype = decodeURIComponent(segments[1]);
       key = decodeURIComponent(segments.slice(2).join('/'));
     } catch {
-      // Malformed percent-encoding in entity hash segment
-      return null;
+      // Malformed percent-encoding in entity hash segment maps to not-found
+      return { kind: 'not-found', path: hash };
     }
     if (VALID_ARCHETYPES.has(archetype) && key.trim()) {
+      const params = new URLSearchParams(queryPart ?? '');
+      const role = (params.get('role') ?? '').trim().slice(0, 80) || undefined;
+      const rq = (params.get('rq') ?? '').trim().slice(0, 120) || undefined;
+      const parsedPage = Number.parseInt(params.get('page') || '1', 10);
+      const page = Number.isFinite(parsedPage) && parsedPage > 1 ? parsedPage : undefined;
+      const relState =
+        role || rq || page ? { role, rq, page } : undefined;
       return {
         kind: 'archetype',
         archetype: archetype as EntityArchetypeId,
         key: key.trim(),
+        ...(relState ? { relState } : {}),
       };
     }
-    return null;
+    return { kind: 'not-found', path: hash };
   }
 
   if (segments[0] === 'dashboard' && segments[1]) {
@@ -197,8 +298,8 @@ export function parseAppHashRoute(rawHash: string): ParsedAppRoute | null {
       }
       if (insightId) return { kind: 'insight', insightId };
     } catch {
-      // Malformed percent-encoding in dashboard hash segment
-      return null;
+      // Malformed percent-encoding in dashboard hash segment maps to not-found
+      return { kind: 'not-found', path: hash };
     }
   }
 
@@ -207,18 +308,28 @@ export function parseAppHashRoute(rawHash: string): ParsedAppRoute | null {
       const topicId = decodeURIComponent(segments[1]).trim();
       if (topicId) return { kind: 'topic', topicId };
     } catch {
-      // Malformed percent-encoding in topic hash segment
-      return null;
+      // Malformed percent-encoding in topic hash segment maps to not-found
+      return { kind: 'not-found', path: hash };
     }
   }
 
   if (segments[0] === 'search') {
     const params = new URLSearchParams(queryPart ?? '');
     const q = (params.get('q') ?? '').trim();
-    return { kind: 'results', query: q };
+    const typeFilter = (params.get('type') ?? '').trim().slice(0, 80) || undefined;
+    const exact = params.get('exact') === '1' ? true : undefined;
+    const rawLimit = Number.parseInt(params.get('limit') || '18', 10);
+    const limit = Number.isFinite(rawLimit) && rawLimit > 18 ? Math.min(rawLimit, 200) : undefined;
+    return {
+      kind: 'results',
+      query: q,
+      ...(typeFilter && typeFilter !== 'all' ? { typeFilter } : {}),
+      ...(exact ? { exact } : {}),
+      ...(limit ? { limit } : {}),
+    };
   }
 
-  return null;
+  return { kind: 'not-found', path: hash };
 }
 
 /**

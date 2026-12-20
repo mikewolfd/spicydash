@@ -143,3 +143,35 @@ test('Dashboard searches survive Back and reload including empty queries and voc
     assert.deepEqual(parseAppHashRoute(buildAppRouteHash(route)), route);
   }
 });
+
+test('B1 and B4: home, search, and profile URL states round-trip and unknown paths become not-found', () => {
+  const homeRoute = {
+    kind: 'home' as const,
+    pillar: 'money' as const,
+    stream: 'legislation' as const,
+    allDashboards: true,
+    allFeed: true,
+  };
+  assert.deepEqual(parseAppHashRoute(buildAppRouteHash(homeRoute)), homeRoute);
+
+  const searchRoute = {
+    kind: 'results' as const,
+    query: 'pfizer',
+    typeFilter: 'Company',
+    exact: true,
+    limit: 36,
+  };
+  assert.deepEqual(parseAppHashRoute(buildAppRouteHash(searchRoute)), searchRoute);
+
+  const archetypeRoute = {
+    kind: 'archetype' as const,
+    archetype: 'member-of-congress' as const,
+    key: 'P000197',
+    relState: { role: 'sponsored', rq: 'health', page: 2 },
+  };
+  assert.deepEqual(parseAppHashRoute(buildAppRouteHash(archetypeRoute)), archetypeRoute);
+
+  assert.equal(parseAppHashRoute('#/does-not-exist')?.kind, 'not-found');
+  assert.equal(parseAppHashRoute('#/entity/not-an-archetype/123')?.kind, 'not-found');
+  assert.equal(parseAppHashRoute('#/entity/federal-agency/%E0%A4%A')?.kind, 'not-found');
+});

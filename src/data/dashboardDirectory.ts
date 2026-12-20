@@ -628,15 +628,19 @@ export const CORE_INSIGHT_IDS = new Set([
 export const DASHBOARD_DIRECTORY_BY_ID: ReadonlyMap<string, InsightDashboard> =
   new Map(DASHBOARD_DIRECTORY_30.map((entry) => [entry.id, entry]));
 
+export function isKnownDashboardId(id: string | undefined): boolean {
+  return Boolean(id && DASHBOARD_DIRECTORY_BY_ID.has(id));
+}
+
 export function getStableDashboardTitle(
   id: string | undefined,
-  fallbackTitle: string
+  fallbackTitle?: string
 ): string {
   if (id) {
     const entry = DASHBOARD_DIRECTORY_BY_ID.get(id);
     if (entry) return entry.title;
   }
-  return fallbackTitle;
+  return fallbackTitle ?? 'Dashboard not found';
 }
 
 export function getStableDashboardKicker(

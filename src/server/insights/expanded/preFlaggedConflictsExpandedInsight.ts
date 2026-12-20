@@ -15,7 +15,7 @@ export function hydratePreFlaggedConflictsInsight(
 
   return {
     ...base,
-    title: 'Relationship data flags and former officials',
+    title: base.title,
     ddkTables: relationshipSources,
     comparisonChart: measuredCounts(
       'Flagged relationships by status',

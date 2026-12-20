@@ -203,8 +203,10 @@ describe('LiveArchetypeView states', () => {
       />
     );
 
-    assert.ok(
-      await screen.findByText(/No matching Federal Agency record found/i)
-    );
+    assert.ok(await screen.findByRole('heading', { level: 1, name: /Record not found/i }));
+    assert.ok(screen.getByText(/No federal agency record was found for ID “UNKNOWN-AGENCY”/i));
+    assert.ok(screen.getByRole('button', { name: /Go to home/i }));
+    assert.ok(screen.queryByText('Retry record fetch') === null);
+    assert.equal(document.title, 'Record not found · CivicLedger');
   });
 });
