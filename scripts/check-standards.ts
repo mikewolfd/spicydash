@@ -19,6 +19,7 @@
  *  15. CL-VIS-1 CSS token contrast matrix and global wrap discipline
  *  16. Capped/bounded dossier reads must capture and propagate CoverageState
  *  17. Every source file in the repo graph must have a row in docs/DAG_COMPLIANCE_INVENTORY.csv
+ *  18. Never pass DOM nodes or React elements to assert.equal/strictEqual/deepEqual in tests
  *
  * Usage:
  *   npx tsx scripts/check-standards.ts
@@ -29,6 +30,7 @@ import { fileURLToPath } from 'node:url';
 import { buildRepoGraph, findMissingCsvInventoryViolations, isTestFile } from './dagShared.ts';
 import {
   findAnyOrTsIgnore,
+  findDomAssertEqualViolations,
   findDuplicateTopLevelFunctions,
   findFunctionsWithLineCounts,
   findHardcodedCatalogUrls,
@@ -109,7 +111,10 @@ export function checkRepoStandards(
     // Rule 1: any or TypeScript suppression directives (all files)
     violations.push(...findAnyOrTsIgnore(f.relPath, f.content));
 
-    if (!testFile) {
+    if (testFile) {
+      // Rule 18: forbid DOM node / React element assertions inside assert.equal/deepEqual
+      violations.push(...findDomAssertEqualViolations(f.relPath, f.content));
+    } else {
       // Rule 2: uncommented empty catches & bare silent catches
       violations.push(...findUncommentedEmptyCatches(f.relPath, f.content));
       // Rule 3: silent .catch fallbacks

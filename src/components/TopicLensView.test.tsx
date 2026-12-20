@@ -138,7 +138,7 @@ describe('TopicLensView states', () => {
       assert.ok(screen.getByText('Catalog updated Dec 19, 2026'));
       assert.ok(screen.getByText('Food and Drug Administration'));
     });
-    assert.equal(screen.queryByText(/Data through/i), null);
+    assert.ok(screen.queryByText(/Data through/i) === null);
     assert.equal(calls, 2);
   });
 });

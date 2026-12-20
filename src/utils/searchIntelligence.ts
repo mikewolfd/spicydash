@@ -13,7 +13,7 @@ import {
   type SearchAliasTarget,
 } from '../data/searchAliases.ts';
 import { isPlaceholderEntityKey } from './civicPrimitives.ts';
-import { normalizeDisplayName } from './displayNormalization.ts';
+import { normalizeCaseName, normalizeDisplayName } from './displayNormalization.ts';
 
 export { SEARCH_ALIASES, TYPO_VOCABULARY, VERIFIED_SEARCH_EXAMPLES };
 export type { SearchAliasEntry, SearchAliasTarget };
@@ -266,17 +266,158 @@ const ARCHETYPE_AUTHORITY: Record<EntityArchetypeId, number> = {
   'lobbyist-witness': 36,
 };
 
+const FIRST_NAME_NICKNAME_GROUPS: readonly (readonly string[])[] = [
+  ['bernie', 'bernard'],
+  ['ted', 'rafael', 'theodore', 'edward'],
+  ['chuck', 'charles', 'charlie'],
+  ['mike', 'michael'],
+  ['bob', 'rob', 'bobby', 'robert'],
+  ['bill', 'billy', 'will', 'william'],
+  ['dick', 'rick', 'rich', 'richard'],
+  ['jim', 'jimmy', 'james'],
+  ['joe', 'joseph'],
+  ['tom', 'tommy', 'thomas'],
+  ['liz', 'beth', 'elizabeth'],
+  ['mitch', 'addison', 'mitchell'],
+  ['pat', 'patrick', 'patricia'],
+  ['chris', 'christopher'],
+  ['dan', 'danny', 'daniel'],
+  ['sam', 'samuel'],
+  ['ed', 'eddie', 'edward'],
+  ['tim', 'timothy'],
+  ['steve', 'steven', 'stephen'],
+  ['matt', 'matthew'],
+  ['ben', 'benjamin'],
+  ['al', 'albert', 'alan'],
+  ['ron', 'ronald'],
+  ['don', 'donald'],
+  ['pete', 'peter'],
+  ['tony', 'anthony'],
+  ['nick', 'nicholas'],
+  ['greg', 'gregory'],
+  ['jeff', 'jeffrey'],
+  ['dave', 'david'],
+  ['andy', 'andrew'],
+  ['josh', 'joshua'],
+  ['ken', 'kenneth'],
+  ['larry', 'lawrence'],
+  ['jerry', 'gerald'],
+  ['alex', 'alexander', 'alexandria'],
+];
+
+const NICKNAME_MAP = new Map<string, Set<string>>();
+for (const group of FIRST_NAME_NICKNAME_GROUPS) {
+  for (const name of group) {
+    let set = NICKNAME_MAP.get(name);
+    if (!set) {
+      set = new Set<string>();
+      NICKNAME_MAP.set(name, set);
+    }
+    for (const alt of group) set.add(alt);
+  }
+}
+
+export function getFirstNameVariants(firstName: string): string[] {
+  const norm = normalizeAliasKey(firstName);
+  if (!norm) return [];
+  const set = NICKNAME_MAP.get(norm);
+  return set ? Array.from(set) : [norm];
+}
+
+export function matchesPersonNameWithNicknames(
+  candidateName: string,
+  queryName: string
+): boolean {
+  const cTokens = normalizeAliasKey(candidateName).split(' ').filter(Boolean);
+  const qTokens = normalizeAliasKey(queryName).split(' ').filter(Boolean);
+  if (qTokens.length < 2 || cTokens.length < 2) return false;
+  const qLast = qTokens[qTokens.length - 1];
+  const cLast = cTokens[cTokens.length - 1];
+  if (qLast !== cLast) return false;
+  const qFirstVars = new Set(getFirstNameVariants(qTokens[0]));
+  return cTokens.slice(0, -1).some((tok) => qFirstVars.has(tok));
+}
+
+function extractBioguideId(match: LiveSearchMatch): string | null {
+  if (/^[A-Z]\d{6}$/i.test(match.key)) return match.key.toUpperCase();
+  const m = match.subtitle.match(/\bBioguide\s+([A-Z]\d{6})\b/i);
+  return m ? m[1].toUpperCase() : null;
+}
+
+const SUBSIDIARY_KEYWORDS =
+  /\b(?:distribution|services|operations|support|logistics|aerospace|capital|financial|holdings|leasing|properties|ventures|solutions|sikorsky|environmental|consulting|partners)\b/i;
+
+function parseLinkedRecordCount(subtitle: string): number {
+  const m = subtitle.match(/(\d[\d,]*)\s+linked\s+records?/i);
+  return m ? Number(m[1].replace(/,/g, '')) || 0 : 0;
+}
+
+function parseCongressNumber(subtitle: string): number {
+  const m = subtitle.match(/\b(\d{2,3})(?:st|nd|rd|th)\s+Congress\b/i);
+  return m ? Number(m[1]) || 0 : 0;
+}
+
+function scoreCorporateMatch(normQ: string, match: LiveSearchMatch): number {
+  const titleNorm = normalizeAliasKey(match.title);
+  const titleNoThe = titleNorm.replace(/^the\s+/, '');
+  const baseTitle = titleNoThe
+    .replace(/\s+(?:inc|incorporated|corp|corporation|llc|llp|co|company|ltd)$/, '')
+    .trim();
+  const words = baseTitle.split(' ').filter(Boolean);
+
+  let bonus = 0;
+  if (baseTitle === normQ) bonus += 40;
+  else if (
+    titleNoThe.startsWith(`${normQ} `) &&
+    words.length <= 2 &&
+    !SUBSIDIARY_KEYWORDS.test(match.title)
+  ) {
+    bonus += 160;
+  } else if (SUBSIDIARY_KEYWORDS.test(match.title) && !SUBSIDIARY_KEYWORDS.test(normQ)) {
+    bonus -= 60;
+  }
+  const linked = parseLinkedRecordCount(match.subtitle);
+  bonus += Math.min(linked, 40) * 1.5;
+  if (/\bSEC\s+CIK\b/i.test(match.subtitle)) bonus += 25;
+  return bonus;
+}
+
 function scoreMatchRelevance(query: string, match: LiveSearchMatch, parsed: ParsedStructuredQuery): number {
   const normQ = normalizeAliasKey(query);
   const titleNorm = normalizeAliasKey(match.title);
   let score = (ARCHETYPE_AUTHORITY[match.archetype] ?? 30) * 0.25;
 
-  if (parsed.kind === 'bill_key' && match.key.toLowerCase() === parsed.canonical.toLowerCase()) score += 500;
-  else if (parsed.kind === 'bill_number' && match.archetype === 'bill-diff' && normalizeAliasKey(match.title.split(':')[0] ?? '') === normalizeAliasKey(parsed.canonical)) score += 480;
-  else if (parsed.kind === 'executive_order' && match.archetype === 'executive-order' && match.key === parsed.eoNumber) score += 500;
-  else if (parsed.kind === 'rin' && match.archetype === 'federal-rule' && match.key.toUpperCase() === parsed.canonical) score += 500;
+  if (parsed.kind === 'bill_key' && match.key.toLowerCase() === parsed.canonical.toLowerCase()) {
+    score += 500;
+  } else if (
+    parsed.kind === 'bill_number' &&
+    match.archetype === 'bill-diff' &&
+    normalizeAliasKey(match.title.split(':')[0] ?? '') === normalizeAliasKey(parsed.canonical)
+  ) {
+    score += 480 + parseCongressNumber(match.subtitle) * 2;
+  } else if (parsed.kind === 'executive_order' && match.archetype === 'executive-order' && match.key === parsed.eoNumber) {
+    score += 500;
+  } else if (parsed.kind === 'rin' && match.archetype === 'federal-rule' && match.key.toUpperCase() === parsed.canonical) {
+    score += 500;
+  }
 
-  const baseTitle = titleNorm.replace(/\s+(?:inc|incorporated|corp|corporation|llc|llp|co|company|ltd)$/, '').trim();
+  // General federal agency acronym / short-name match across ALL agencies (A2)
+  if (match.archetype === 'federal-agency') {
+    const firstSub = normalizeAliasKey(match.subtitle.split(' · ')[0] ?? '');
+    if (match.identifierMatched || (firstSub && firstSub === normQ)) {
+      score += 460;
+    }
+  }
+
+  // Person full name (including common first-name nicknames) beats PACs/programs (A4)
+  if (
+    (match.archetype === 'member-of-congress' || match.archetype === 'federal-judge') &&
+    (titleNorm === normQ || matchesPersonNameWithNicknames(match.title, query))
+  ) {
+    score += 290;
+  }
+
+  const baseTitle = titleNorm.replace(/^the\s+/, '').replace(/\s+(?:inc|incorporated|corp|corporation|llc|llp|co|company|ltd)$/, '').trim();
   if (titleNorm === normQ) score += 240;
   else if (baseTitle === normQ) score += 225;
   else if (titleNorm.startsWith(`${normQ} `)) score += 140;
@@ -284,8 +425,50 @@ function scoreMatchRelevance(query: string, match: LiveSearchMatch, parsed: Pars
   else if (normQ.length >= 4 && (titleNorm.split(' ')[0] ?? '').startsWith(normQ)) score += 120;
   else if (match.aliasNote) score += 180;
 
-  if (match.identifierMatched) score += 200;
+  if (match.archetype === 'corporate-family') {
+    score += scoreCorporateMatch(normQ, match);
+  }
+
+  // Demote court cases on plain company/word queries lacking legal-citation cues (A6)
+  const looksLegalQuery = /\b(?:v|vs|court|case|scotus|amendment|u\.s\.)\b/i.test(query);
+  if (match.archetype === 'court-case' && !looksLegalQuery) {
+    score -= 90;
+  }
+
+  // Demote PACs/committees on plain person/company/law queries
+  if (match.archetype === 'pac-committee' && !/\b(?:pac|committee|fund)\b/i.test(query)) {
+    score -= 35;
+  }
+
+  if (match.identifierMatched && match.archetype !== 'federal-agency') score += 200;
   return score;
+}
+
+function mergeMemberMatch(prev: LiveSearchMatch, next: LiveSearchMatch): LiveSearchMatch {
+  const prevIsGraph = prev.key.startsWith('person:');
+  const nextIsGraph = next.key.startsWith('person:');
+  const canonical = nextIsGraph && !prevIsGraph ? next : prev;
+  const secondary = canonical === prev ? next : prev;
+  const spanMatch = secondary.subtitle.match(/\b(\d{4}\s*[–-]\s*(?:\d{4}|present))\b/i);
+  let subtitle = canonical.subtitle;
+  if (spanMatch && !subtitle.includes(spanMatch[1])) {
+    subtitle = `${subtitle} · ${spanMatch[1]}`;
+  }
+  if (secondary.subtitle.length > subtitle.length && !prevIsGraph && !nextIsGraph) {
+    subtitle = secondary.subtitle;
+  }
+  return { ...canonical, subtitle };
+}
+
+function labelDuplicateCompanyRegistry(match: LiveSearchMatch): LiveSearchMatch {
+  if (match.archetype !== 'corporate-family') return match;
+  if (/\bSEC\s+CIK\b/i.test(match.subtitle) && !/^SEC filing registrant/i.test(match.subtitle)) {
+    return { ...match, subtitle: `SEC filing registrant · ${match.subtitle}` };
+  }
+  if (/\bUEI\s+/i.test(match.subtitle) && !/^Federal contractor/i.test(match.subtitle)) {
+    return { ...match, subtitle: `Federal contractor (SAM.gov) · ${match.subtitle}` };
+  }
+  return match;
 }
 
 export function rankAndDedupeSearchMatches(rawQuery: string, matches: LiveSearchMatch[]): LiveSearchMatch[] {
@@ -294,10 +477,25 @@ export function rankAndDedupeSearchMatches(rawQuery: string, matches: LiveSearch
 
   for (const m of matches) {
     if (isPlaceholderEntityKey(m.key)) continue;
-    const canonKey = `${m.archetype}:${m.key.toLowerCase()}`;
-    const normalized: LiveSearchMatch = { ...m, title: normalizeDisplayName(m.title) || m.title };
+    const formattedTitle =
+      m.archetype === 'court-case'
+        ? normalizeCaseName(m.title) || m.title
+        : normalizeDisplayName(m.title) || m.title;
+    const normalized: LiveSearchMatch = { ...m, title: formattedTitle };
+
+    const bioguide = m.archetype === 'member-of-congress' ? extractBioguideId(m) : null;
+    const canonKey = bioguide
+      ? `member-of-congress:bioguide:${bioguide}`
+      : `${m.archetype}:${m.key.toLowerCase()}`;
+
     const prev = byCanonical.get(canonKey);
-    if (!prev || normalized.subtitle.length > prev.subtitle.length) byCanonical.set(canonKey, normalized);
+    if (!prev) {
+      byCanonical.set(canonKey, normalized);
+    } else if (bioguide) {
+      byCanonical.set(canonKey, mergeMemberMatch(prev, normalized));
+    } else if (normalized.subtitle.length > prev.subtitle.length) {
+      byCanonical.set(canonKey, normalized);
+    }
   }
 
   const uniqueList = Array.from(byCanonical.values());
@@ -310,15 +508,37 @@ export function rankAndDedupeSearchMatches(rawQuery: string, matches: LiveSearch
   const disambiguated = uniqueList.map((m) => {
     const tk = `${m.archetype}:${normalizeAliasKey(m.title)}`;
     if ((titleCounts.get(tk) ?? 0) > 1) {
-      const hasDetail = m.subtitle && m.subtitle.trim().length > 0 && m.subtitle.toLowerCase() !== m.archetypeLabel.toLowerCase();
-      if (!hasDetail) return { ...m, subtitle: `${m.archetypeLabel} · Unverified identity (${m.catalog} record ${m.key})` };
-      if (!m.subtitle.includes(m.key) && m.key.length <= 24) return { ...m, subtitle: `${m.subtitle} · ID ${m.key}` };
+      const labeled = labelDuplicateCompanyRegistry(m);
+      const hasDetail =
+        labeled.subtitle &&
+        labeled.subtitle.trim().length > 0 &&
+        labeled.subtitle.toLowerCase() !== labeled.archetypeLabel.toLowerCase();
+      if (!hasDetail) {
+        return {
+          ...labeled,
+          subtitle: `${labeled.archetypeLabel} · Unverified identity (${labeled.catalog} record ${labeled.key})`,
+        };
+      }
+      if (!labeled.subtitle.includes(labeled.key) && labeled.key.length <= 24) {
+        return { ...labeled, subtitle: `${labeled.subtitle} · ID ${labeled.key}` };
+      }
+      return labeled;
     }
     return m;
   });
 
-  const scored = disambiguated.map((m) => ({ m, score: scoreMatchRelevance(rawQuery, m, parsed) }));
-  scored.sort((a, b) => b.score - a.score || a.m.title.length - b.m.title.length || a.m.key.localeCompare(b.m.key));
+  const scored = disambiguated.map((m) => ({
+    m,
+    score: scoreMatchRelevance(rawQuery, m, parsed),
+    congress: parsed.kind === 'bill_number' ? parseCongressNumber(m.subtitle) : 0,
+  }));
+  scored.sort(
+    (a, b) =>
+      b.score - a.score ||
+      b.congress - a.congress ||
+      a.m.title.length - b.m.title.length ||
+      a.m.key.localeCompare(b.m.key)
+  );
   return linkLawPairs(scored.map((s) => s.m));
 }
 

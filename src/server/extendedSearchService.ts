@@ -2,11 +2,16 @@ import type { LiveSearchMatch } from '../types/entities.ts';
 import { isPlaceholderEntityKey } from '../utils/civicPrimitives.ts';
 import {
   matchesAllTokensAtBoundary,
+  matchesPersonNameWithNicknames,
   normalizeAliasKey,
   parseStructuredQuery,
 } from '../utils/searchIntelligence.ts';
 import { TtlCache } from '../utils/ttlCache.ts';
-import { readBoundedParquetSlice } from './core/parquetSlice.ts';
+import {
+  readBoundedParquetSlice,
+  readFullTableColumns,
+  readRowsByRowGroupKey,
+} from './core/parquetSlice.ts';
 import {
   mapBillSearchRows,
   mapCaseSearchRows,
@@ -56,12 +61,13 @@ async function getExtendedSearchIndex(): Promise<ExtendedSearchIndex> {
         2500,
         4000
       ),
-      read(
+      readFullTableColumns<Record<string, unknown>>(
+        manifest,
         'members',
-        ['bioguide_id', 'name_official_full', 'name_first', 'name_last', 'first_term_start', 'last_term_end'],
-        3500,
-        6000
-      ),
+        ['bioguide_id', 'name_official_full', 'name_first', 'name_last', 'first_term_start', 'last_term_end']
+      )
+        .then((r) => r.rows)
+        .catch(warnEmpty('extendedSearch', 'members')),
       read(
         'fjc_judges',
         ['nid', 'first_name', 'middle_name_raw', 'last_name', 'suffix_raw', 'birth_year_raw'],
@@ -135,60 +141,136 @@ async function getExtendedSearchIndex(): Promise<ExtendedSearchIndex> {
   });
 }
 
-function searchStructuredExtendedRecords(
+function formatBillSearchMatch(
+  b: ExtendedSearchIndex['bills'][number],
+  identifierMatched: string
+): LiveSearchMatch {
+  return {
+    key: b.billId,
+    archetype: 'bill-diff',
+    archetypeLabel: 'Congressional bill',
+    engineGroup: 'legal-policy',
+    title: `${b.code}: ${b.title.length > 92 ? `${b.title.slice(0, 89)}…` : b.title}`,
+    subtitle: [
+      b.congress ? `${b.congress}th Congress` : '',
+      b.policyArea,
+      b.sponsor ? `Sponsor: ${b.sponsor}` : '',
+    ]
+      .filter(Boolean)
+      .join(' · '),
+    catalog: 'spicygov',
+    identifierMatched,
+  };
+}
+
+function formatOiraSearchMatch(
+  r: ExtendedSearchIndex['oiraRules'][number],
+  identifierMatched: string
+): LiveSearchMatch {
+  return {
+    key: r.rin,
+    archetype: 'federal-rule',
+    archetypeLabel: 'Federal rule (OIRA)',
+    engineGroup: 'legal-policy',
+    title: r.title.length > 96 ? `${r.title.slice(0, 93)}…` : r.title,
+    subtitle: [r.agency, `RIN ${r.rin}`, r.stage].filter(Boolean).join(' · '),
+    catalog: 'spicygov',
+    identifierMatched,
+  };
+}
+
+function formatEoSearchMatch(
+  eo: ExtendedSearchIndex['executiveOrders'][number],
+  identifierMatched: string
+): LiveSearchMatch {
+  return {
+    key: eo.eoNumber || eo.docNumber,
+    archetype: 'executive-order',
+    archetypeLabel: 'Executive order',
+    engineGroup: 'legal-policy',
+    title: eo.eoNumber ? `Executive Order ${eo.eoNumber}: ${eo.title}` : eo.title,
+    subtitle: [eo.president, eo.signingDate ? `Signed ${eo.signingDate}` : '']
+      .filter(Boolean)
+      .join(' · '),
+    catalog: 'spicygov',
+    identifierMatched,
+  };
+}
+
+async function searchStructuredExtendedRecords(
   idx: ExtendedSearchIndex,
   parsed: ReturnType<typeof parseStructuredQuery>
-): LiveSearchMatch[] | null {
+): Promise<LiveSearchMatch[] | null> {
   if (parsed.kind === 'bill_key' || parsed.kind === 'bill_number') {
-    const out: LiveSearchMatch[] = [];
-    const exactBills = idx.bills.filter((b) => {
-      if (parsed.kind === 'bill_key') {
-        return b.billId.toLowerCase() === parsed.canonical.toLowerCase();
-      }
-      return normalizeAliasKey(b.code) === normalizeAliasKey(parsed.canonical);
-    });
-    // Prefer most recent Congress first
-    exactBills.sort((a, b) => Number(b.congress || 0) - Number(a.congress || 0));
-    for (const b of exactBills.slice(0, 5)) {
-      out.push({
-        key: b.billId,
-        archetype: 'bill-diff',
-        archetypeLabel: 'Congressional bill',
-        engineGroup: 'legal-policy',
-        title: `${b.code}: ${b.title.length > 92 ? `${b.title.slice(0, 89)}…` : b.title}`,
-        subtitle: [
-          b.congress ? `${b.congress}th Congress` : '',
-          b.policyArea,
-          b.sponsor ? `Sponsor: ${b.sponsor}` : '',
-        ]
-          .filter(Boolean)
-          .join(' · '),
-        catalog: 'spicygov',
-        identifierMatched: parsed.canonical,
+    let matchedBills = idx.bills.filter((b) =>
+      parsed.kind === 'bill_key'
+        ? b.billId.toLowerCase() === parsed.canonical.toLowerCase()
+        : normalizeAliasKey(b.code) === normalizeAliasKey(parsed.canonical)
+    );
+
+    if (matchedBills.length === 0) {
+      const manifest = await getLiveManifest();
+      const candidateKeys =
+        parsed.kind === 'bill_key'
+          ? [parsed.canonical]
+          : ['119', '118', '117', '116', '115', '114'].map(
+              (c) => `${c}-${parsed.billChamber}-${parsed.billNumber}`
+            );
+      const res = await readRowsByRowGroupKey(
+        manifest,
+        'congress_bills',
+        'bill_id',
+        candidateKeys,
+        ['bill_id', 'congress', 'bill_type', 'bill_number', 'title', 'policy_area', 'sponsor_full_name', 'latest_action_date']
+      ).catch((err) => {
+        warnEmpty('extendedSearch', 'congress_bills:keyed')(err);
+        return { rows: [] as Record<string, unknown>[] };
       });
+      matchedBills = mapBillSearchRows(res.rows);
     }
-    return out;
+
+    matchedBills.sort((a, b) => Number(b.congress || 0) - Number(a.congress || 0));
+    return matchedBills.slice(0, 5).map((b) => formatBillSearchMatch(b, parsed.canonical));
   }
 
-  // Structured RIN lookup skips noisy text scans
   if (parsed.kind === 'rin') {
-    const out: LiveSearchMatch[] = [];
-    for (const r of idx.oiraRules) {
-      if (isPlaceholderEntityKey(r.rin)) continue;
-      if (r.rin.toUpperCase() === parsed.canonical) {
-        out.push({
-          key: r.rin,
-          archetype: 'federal-rule',
-          archetypeLabel: 'Federal rule (OIRA)',
-          engineGroup: 'legal-policy',
-          title: r.title.length > 96 ? `${r.title.slice(0, 93)}…` : r.title,
-          subtitle: [r.agency, `RIN ${r.rin}`, r.stage].filter(Boolean).join(' · '),
-          catalog: 'spicygov',
-          identifierMatched: r.rin,
-        });
-      }
+    let matchedRules = idx.oiraRules.filter(
+      (r) => !isPlaceholderEntityKey(r.rin) && r.rin.toUpperCase() === parsed.canonical
+    );
+    if (matchedRules.length === 0) {
+      const manifest = await getLiveManifest();
+      const res = await readRowsByRowGroupKey(
+        manifest,
+        'oira_reviews',
+        'rin',
+        [parsed.canonical],
+        ['rin', 'agency_name', 'agency_code', 'title', 'stage', 'received_date']
+      ).catch((err) => {
+        warnEmpty('extendedSearch', 'oira_reviews:keyed')(err);
+        return { rows: [] as Record<string, unknown>[] };
+      });
+      matchedRules = mapOiraSearchRows(res.rows).filter((r) => !isPlaceholderEntityKey(r.rin));
     }
-    return out;
+    return matchedRules.map((r) => formatOiraSearchMatch(r, r.rin));
+  }
+
+  if (parsed.kind === 'executive_order' && parsed.eoNumber) {
+    let matchedEos = idx.executiveOrders.filter((eo) => eo.eoNumber === parsed.eoNumber);
+    if (matchedEos.length === 0) {
+      const manifest = await getLiveManifest();
+      const res = await readRowsByRowGroupKey(
+        manifest,
+        'executive_order_observations',
+        'executive_order_number',
+        [parsed.eoNumber],
+        ['executive_order_number', 'document_number', 'title', 'president_name', 'signing_date']
+      ).catch((err) => {
+        warnEmpty('extendedSearch', 'executive_order_observations:keyed')(err);
+        return { rows: [] as Record<string, unknown>[] };
+      });
+      matchedEos = mapExecutiveOrderSearchRows(res.rows);
+    }
+    return matchedEos.slice(0, 5).map((eo) => formatEoSearchMatch(eo, parsed.canonical));
   }
 
   return null;
@@ -221,7 +303,7 @@ export async function searchExtendedCivicRecords(
   if (terms.length === 0) return [];
 
   const idx = await getExtendedSearchIndex();
-  const structuredMatches = searchStructuredExtendedRecords(idx, parsed);
+  const structuredMatches = await searchStructuredExtendedRecords(idx, parsed);
   if (structuredMatches !== null) return structuredMatches;
 
   const matchesAllTerms = (haystack: string) =>
@@ -229,10 +311,10 @@ export async function searchExtendedCivicRecords(
 
   const out: LiveSearchMatch[] = [];
 
-  // 1. Members of Congress (up to 4)
+  // 1. Members of Congress (up to 6 — matches official names and common nicknames)
   for (const m of idx.members) {
-    if (out.filter((x) => x.archetype === 'member-of-congress').length >= 4) break;
-    if (matchesAllTerms(m.searchText)) {
+    if (out.filter((x) => x.archetype === 'member-of-congress').length >= 6) break;
+    if (matchesAllTerms(m.searchText) || matchesPersonNameWithNicknames(m.name, trimmed)) {
       out.push({
         key: m.bioguideId,
         archetype: 'member-of-congress',

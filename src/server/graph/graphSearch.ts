@@ -50,14 +50,20 @@ function scoreAgencySearchMatches(
       const label = alias.get(ag.resource_iri);
       const orgId = data.agencyOrg.get(ag.resource_iri);
       const nameHit = orgId ? nameHits.get(orgId) : undefined;
+      const computedInitials = ag.name
+        .split(/[\s-]+/)
+        .filter((w) => w.length > 0 && !/^(?:of|the|and|for|in|on|to|by|at)$/i.test(w))
+        .map((w) => w[0].toLowerCase())
+        .join('');
       const exact = [
         ag.name,
         ag.short_name,
         ag.slug,
         ag.resource_iri,
+        computedInitials.length >= 2 ? computedInitials : '',
         ...ag.regulations_gov_codes,
         ...getAgencyNameVariants(ag.name),
-      ].some((v) => v.toLowerCase() === lower);
+      ].some((v) => v && v.toLowerCase() === lower);
       const score = exact
         ? 120
         : label
@@ -72,17 +78,18 @@ function scoreAgencySearchMatches(
             : !exact && nameHit?.alternative
               ? nameHit.alternative.kind + ' “' + nameHit.alternative.label + '”'
               : '';
-      return [{ ag, score, context }];
+      return [{ ag, score, context, exact }];
     })
     .sort((a, b) => b.score - a.score || a.ag.name.length - b.ag.name.length);
 
-  const matches: LiveSearchMatch[] = agencyScored.slice(0, 6).map(({ ag, context }) => ({
+  const matches: LiveSearchMatch[] = agencyScored.slice(0, 6).map(({ ag, context, exact }) => ({
     key: ag.resource_iri,
     archetype: 'federal-agency',
     archetypeLabel: 'Federal agency',
     engineGroup: 'organizations',
     title: ag.name,
     catalog: 'refspec',
+    ...(exact ? { identifierMatched: q.toUpperCase() } : {}),
     subtitle: [
       ag.short_name,
       context,
@@ -305,6 +312,7 @@ async function runCoreCatalogSearch(
 ): Promise<{
   matches: LiveSearchMatch[];
   detectedIdentifiers: { name: string; concept: string; description: string }[];
+  coverageGuidance?: string;
 }> {
   const lower = q.toLowerCase();
   const parsed = parseStructuredQuery(q);
@@ -377,13 +385,28 @@ async function runCoreCatalogSearch(
     }
   }
 
+  let coverageGuidance: string | undefined;
   const isEoOrFrQuery =
     parsed.kind === 'executive_order' ||
     /^(?:FR\s+)?(\d{2,4}-\d{4,6})$/i.test(q);
   if (isEoOrFrQuery) {
     const { rows: orders } = await getExecutiveOrderArchive();
     const eoHit = matchDirectExecutiveOrderSearch(q, orders);
-    if (eoHit) matches.unshift(eoHit);
+    if (eoHit) {
+      matches.unshift(eoHit);
+    } else if (parsed.kind === 'executive_order' && orders.length > 0) {
+      const eoNums = orders
+        .map((o) => Number(o.eoNumber))
+        .filter((n) => Number.isFinite(n) && n > 0)
+        .sort((a, b) => a - b);
+      const years = orders
+        .map((o) => (o.signingDate || o.publicationDate).slice(0, 4))
+        .filter((y) => /^\d{4}$/.test(y))
+        .sort();
+      if (eoNums.length > 0 && years.length > 0) {
+        coverageGuidance = `Executive Order ${parsed.eoNumber ?? q} is not in the indexed archive. The archive currently covers Executive Orders ${eoNums[0]}–${eoNums[eoNums.length - 1]} (${years[0]}–${years[years.length - 1]}).`;
+      }
+    }
   }
 
   if (allowExtended && !idLike && q.length >= 2) {
@@ -413,7 +436,7 @@ async function runCoreCatalogSearch(
     return true;
   });
 
-  return { matches, detectedIdentifiers: validDetected };
+  return { matches, detectedIdentifiers: validDetected, coverageGuidance };
 }
 
 export async function searchMultiCatalog(
@@ -522,12 +545,11 @@ export async function searchMultiCatalog(
       }
       const sub = await runCoreCatalogSearch(data, target.query, true);
       const rankedSub = rankAndDedupeSearchMatches(target.query, sub.matches);
-      const preferred =
-        rankedSub.find(
-          (m) =>
-            (!target.archetype || m.archetype === target.archetype) &&
-            normalizeAliasKey(m.title).includes(normalizeAliasKey(target.preferredTitle))
-        ) ?? rankedSub[0];
+      const preferred = rankedSub.find(
+        (m) =>
+          (!target.archetype || m.archetype === target.archetype) &&
+          normalizeAliasKey(m.title).includes(normalizeAliasKey(target.preferredTitle))
+      ) ?? (!target.archetype ? rankedSub[0] : undefined);
       if (preferred) {
         effectiveMatches.push({ ...preferred, aliasNote: target.sourceNote });
       }
@@ -587,20 +609,37 @@ export async function searchMultiCatalog(
     ranked = [...promoted, ...rest];
   }
 
-  // Step 4: Typo auto-correction ONLY when there is no good match (Amendment 1)
-  if (!options.exact && ranked.length === 0 && !aliasEntry && !missingCaseNote) {
-    const agencyVocab = data.agencies.slice(0, 60).map((a) => a.name);
-    const suggestion = suggestTypoCorrection(q, false, agencyVocab);
-    if (suggestion) {
-      const correctedRes = await runCoreCatalogSearch(data, suggestion.corrected, true);
-      const correctedRanked = rankAndDedupeSearchMatches(suggestion.corrected, correctedRes.matches);
-      if (correctedRanked.length > 0) {
-        ranked = correctedRanked;
-        correction = {
-          originalQuery: q,
-          correctedQuery: suggestion.corrected,
-          reason: `No exact matches for “${q}”. Showing results for “${suggestion.corrected}”.`,
-        };
+  // Step 4: Typo auto-correction ONLY when there is no good match (Amendment 1 & A5)
+  if (!options.exact && !aliasEntry && !missingCaseNote && !primary.coverageGuidance) {
+    const normQ = normalizeAliasKey(q);
+    const hasStrongMatch = ranked.some((m) => {
+      const tn = normalizeAliasKey(m.title);
+      const base = tn.replace(/^the\s+/, '').replace(/\s+(?:inc|corp|corporation|llc|co|company|ltd)$/, '');
+      return (
+        Boolean(m.identifierMatched) ||
+        Boolean(m.aliasNote) ||
+        tn === normQ ||
+        base === normQ ||
+        m.archetype === 'federal-agency' ||
+        m.archetype === 'popular-act' ||
+        m.archetype === 'member-of-congress' ||
+        m.archetype === 'atlas-concept'
+      );
+    });
+    if (!hasStrongMatch) {
+      const agencyVocab = data.agencies.slice(0, 60).map((a) => a.name);
+      const suggestion = suggestTypoCorrection(q, false, agencyVocab);
+      if (suggestion) {
+        const correctedRes = await runCoreCatalogSearch(data, suggestion.corrected, true);
+        const correctedRanked = rankAndDedupeSearchMatches(suggestion.corrected, correctedRes.matches);
+        if (correctedRanked.length > 0) {
+          ranked = correctedRanked;
+          correction = {
+            originalQuery: q,
+            correctedQuery: suggestion.corrected,
+            reason: `Showing results for “${suggestion.corrected}” instead of “${q}”.`,
+          };
+        }
       }
     }
   }
@@ -614,6 +653,7 @@ export async function searchMultiCatalog(
     ...(correction ? { correction } : {}),
     ...(aliasNote ? { aliasNote } : {}),
     ...(missingCaseNote ? { missingCaseNote } : {}),
+    ...(primary.coverageGuidance ? { guidanceMessage: primary.coverageGuidance } : {}),
     ...(intentNote ? { intentNote } : {}),
     ...(ranked.length === 0 ? { suggestedExamples: [...VERIFIED_SEARCH_EXAMPLES] } : {}),
   };

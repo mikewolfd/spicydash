@@ -20,7 +20,21 @@ const PRESERVED_ACRONYMS = new Set([
   'SEIU', 'UAW', 'IBEW', 'NRA', 'AMA', 'AHA', 'ABA', 'CPA', 'CFR', 'USC',
   'APA', 'SCOTUS', 'FERC', 'NERC', 'FDIC', 'CFPB', 'NLRB', 'EEOC', 'SBA',
   'SSA', 'USPTO', 'CFTC', 'NRC', 'NTSB', 'FAA', 'FEMA', 'USPS', 'NIH', 'CDC',
-  'OPM', 'FHLB', 'FHA', 'USAA', '3M', 'U.S.', 'U.S.C.',
+  'OPM', 'FHLB', 'FHA', 'USAA', '3M', 'U.S.', 'U.S.A.', 'U.S.C.', 'RCRA',
+  'AOC', 'ACA', 'STL', 'CARES', 'PATRIOT', 'IRS', 'CDC', 'NASA', 'FBI', 'CIA',
+  'NSA', 'DEA', 'ATF', 'TSA', 'CBP', 'BLM', 'NPS', 'FWS', 'USFS', 'HUD',
+  'USAID', 'DARPA', 'NSF', 'NNSA',
+]);
+
+// Acronyms that are unambiguous (never ordinary English words) so they are safe
+// to uppercase even when the source string is already mixed-case.
+const SAFE_MIXED_CASE_ACRONYMS = new Set([
+  'AOC', 'ACA', 'STL', 'CDC', 'CARES', 'PATRIOT', 'RCRA', 'NASA', 'IRS', 'EPA',
+  'FDA', 'FEC', 'GAO', 'SEC', 'CBO', 'FBI', 'CIA', 'NSA', 'OSHA', 'NOAA', 'FEMA',
+  'FTC', 'CFR', 'USC', 'SCOTUS', 'FARA', 'LDA', 'FJC', 'OIRA', 'OMB', 'OGE',
+  'CMS', 'HHS', 'LLC', 'LLP', 'PAC', 'JFC', 'USA', 'USAID', 'DARPA', 'FERC',
+  'FDIC', 'CFPB', 'NLRB', 'EEOC', 'USPTO', 'CFTC', 'NTSB', 'USPS', 'NIH', 'FHLB',
+  'FHA', 'USAA', 'IBM', 'NNSA', 'ATF', 'TSA', 'CBP',
 ]);
 
 const MIXED_CASE_BRANDS: Record<string, string> = {
@@ -56,7 +70,7 @@ const KNOWN_SINGLE_ROLES = new Set([
 ]);
 
 export function isMostlyUppercase(text: string): boolean {
-  const letters = text.replace(/[^A-Za-z]/g, '');
+  const letters = text.replace(/\bet\s+al\.?/gi, '').replace(/[^A-Za-z]/g, '');
   if (letters.length < 3) return false;
   let upper = 0;
   for (let i = 0; i < letters.length; i++) {
@@ -140,35 +154,65 @@ function titleCaseToken(token: string, isFirst: boolean, isLast: boolean): strin
   return `${prefix}${lowerCore.charAt(0).toUpperCase()}${lowerCore.slice(1)}${suffix}`;
 }
 
+function normalizePunctuationAndAbbreviations(input: string): string {
+  return input
+    .replace(/\bU\.\s*S\.\s*A\.(?=$|[\s,;:])/gi, 'U.S.A.')
+    .replace(/\bU\.\s*S\.\s*C\.(?=$|[\s,;:])/gi, 'U.S.C.')
+    .replace(/\bU\.\s*S\.(?=$|[\s,;:])/gi, 'U.S.')
+    .replace(/\b(Inc|Corp|Co|Ltd)\.\.,/gi, '$1.,')
+    .replace(/\b(Inc|Corp|Co|Ltd)\.\.(?=$|\s|,)/gi, '$1.')
+    .replace(/\bet\s+al\.(?=$|[\s,;:])/gi, 'et al.');
+}
+
+function fixMixedCaseAcronyms(input: string): string {
+  return input.replace(/\b([A-Za-z]{2,8})\b/g, (word) => {
+    const upper = word.toUpperCase();
+    return SAFE_MIXED_CASE_ACRONYMS.has(upper) ? upper : word;
+  });
+}
+
 /**
  * Normalizes ALL-CAPS or all-lowercase person and organization names into clean
  * editorial Title Case while preserving acronyms (FCC, EPA, LLC, PAC, III, etc.).
  */
 export function normalizeDisplayName(raw: string | null | undefined): string {
-  const cleaned = String(raw ?? '').replace(/\s+/g, ' ').trim();
+  const cleaned = normalizePunctuationAndAbbreviations(
+    String(raw ?? '').replace(/\s+/g, ' ').trim()
+  );
   if (!cleaned) return '';
 
   if (!isMostlyUppercase(cleaned) && !isMostlyLowercase(cleaned)) {
-    return cleaned
-      .replace(/\b(jr|sr)\.?(?=$|,|\s)/gi, (m) =>
-        m.toLowerCase().startsWith('j') ? 'Jr.' : 'Sr.'
-      )
-      .replace(/\b(iii|ii|iv)\b/gi, (m) => m.toUpperCase())
-      .replace(/\s+V\.(\s+)/g, ' v.$1');
+    return fixMixedCaseAcronyms(
+      cleaned
+        .replace(/\b(jr|sr)\.?(?=$|,|\s)/gi, (m) =>
+          m.toLowerCase().startsWith('j') ? 'Jr.' : 'Sr.'
+        )
+        .replace(/\b(iii|ii|iv)\b/gi, (m) => m.toUpperCase())
+        .replace(/\s+V\.(\s+)/g, ' v.$1')
+    );
   }
 
   const tokens = cleaned.split(' ');
-  return tokens
+  const titled = tokens
     .map((tok, i) => titleCaseToken(tok, i === 0, i === tokens.length - 1))
     .join(' ');
+  return normalizePunctuationAndAbbreviations(fixMixedCaseAcronyms(titled));
 }
 
 export function normalizeCaseName(raw: string | null | undefined): string {
-  const base = normalizeDisplayName(raw);
-  if (!base) return '';
-  return base
-    .replace(/\s+(?:V|Vs)\.?\s+/g, ' v. ')
-    .replace(/\s+v\s+/g, ' v. ');
+  const prepped = normalizePunctuationAndAbbreviations(
+    String(raw ?? '').replace(/\s+/g, ' ').trim()
+  );
+  if (!prepped) return '';
+  // Title-case each party side independently so ALL-CAPS parties normalize
+  // cleanly even when the other side is already mixed-case.
+  const sides = prepped.split(/\s+(?:v\.?|vs\.?|V\.?|VS\.?)\s+/);
+  const formatted = sides
+    .map((side) => normalizeDisplayName(side))
+    .join(' v. ');
+  return normalizePunctuationAndAbbreviations(formatted)
+    .replace(/\s+v\.\s+/gi, ' v. ')
+    .replace(/\bEt\s+[Aa][Ll]\./g, 'et al.');
 }
 
 export function normalizeHearingTitle(raw: string | null | undefined): string {

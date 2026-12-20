@@ -747,5 +747,46 @@ export function findPackageLockViolations(root: string): ViolationItem[] {
 
   return violations;
 }
+/**
+ * Rule 18: Prevent passing DOM nodes or React elements to assert.equal /
+ * strictEqual / deepEqual / deepStrictEqual (Node inspects the full happy-dom
+ * tree on mismatch, causing runaway memory use / OOM kills).
+ */
+export function findDomAssertEqualViolations(
+  relPath: string,
+  code: string
+): ViolationItem[] {
+  if (!isTestFile(relPath) || !isCodeFile(relPath)) return [];
+  const violations: ViolationItem[] = [];
+  const scrubbed = stripComments(code);
+  const domArgPattern =
+    /\b(?:document\.(?:activeElement|body|documentElement|head)|document\.querySelector(?:All)?\s*\(|screen\.(?:get|find|query)(?:All)?By\w+\s*\(|React\.createElement\s*\()/;
+  const assertRe = /\bassert\.(?:equal|strictEqual|deepEqual|deepStrictEqual)\s*\(/g;
 
+  for (const m of scrubbed.matchAll(assertRe)) {
+    const startIdx = m.index ?? 0;
+    const openParen = scrubbed.indexOf('(', startIdx);
+    if (openParen < 0) continue;
+    const closeParen = findMatchingDelim(scrubbed, openParen, '(', ')');
+    if (closeParen < 0) continue;
+    const argsText = scrubbed.slice(openParen + 1, closeParen);
 
+    // Allow reading scalar properties/methods (e.g. .value, .getAttribute(...), .length, .textContent).
+    const strippedScalarAccess = argsText
+      .replace(
+        /\b(?:document\.(?:activeElement|body|documentElement|head)|screen\.(?:get|find|query)(?:All)?By\w+\([^)]*\))\s*\??\.\s*(?:value|textContent|innerHTML|outerHTML|tagName|id|className|getAttribute|hasAttribute|querySelectorAll|length|children\.length|disabled|checked)\b/g,
+        ''
+      );
+    if (domArgPattern.test(strippedScalarAccess)) {
+      violations.push({
+        rule: 'no-dom-assert-equal',
+        file: relPath,
+        line: lineNumberAt(scrubbed, startIdx),
+        detail:
+          'Do not pass DOM nodes or React elements to assert.equal/strictEqual/deepEqual; compare with assert.ok(a === b) or assert scalar properties instead',
+      });
+    }
+  }
+
+  return violations;
+}

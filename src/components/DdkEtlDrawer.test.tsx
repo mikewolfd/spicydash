@@ -61,9 +61,9 @@ describe('DdkEtlDrawer', () => {
 
     const alert = await screen.findByRole('alert');
     assert.match(alert.textContent ?? '', /Live row preview failed to load\./);
-    assert.equal(
-      screen.queryByText(/No preview rows returned for this catalog table/i),
-      null
+    assert.ok(
+      screen.queryByText(/No preview rows returned for this catalog table/i) ===
+        null
     );
 
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
@@ -125,6 +125,6 @@ describe('DdkEtlDrawer', () => {
         /Clipboard access is unavailable in this browser context/
       );
     });
-    assert.equal(screen.queryByText('Copied'), null);
+    assert.ok(screen.queryByText('Copied') === null);
   });
 });

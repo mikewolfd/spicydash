@@ -42,12 +42,22 @@ test('normalizeDisplayName fixes ALL-CAPS person and company names while preserv
   assert.equal(normalizeDisplayName('U.S. CHAMBER OF COMMERCE PAC'), 'U.S. Chamber of Commerce PAC');
   assert.equal(normalizeDisplayName('COMMITTEE OF THE WHOLE AND FRIENDS LLC'), 'Committee of the Whole and Friends LLC');
   assert.equal(normalizeDisplayName('Department of Energy'), 'Department of Energy');
+  assert.equal(normalizeDisplayName('Aoc Connect, LLC'), 'AOC Connect, LLC');
+  assert.equal(normalizeDisplayName('Aca International LLC'), 'ACA International LLC');
+  assert.equal(normalizeDisplayName('Cares Act'), 'CARES Act');
+  assert.equal(normalizeDisplayName('Stl Partnership CDC'), 'STL Partnership CDC');
+  assert.equal(normalizeDisplayName('USA Patriot Act'), 'USA PATRIOT Act');
+  assert.equal(normalizeDisplayName('Rcra Hazardous Waste'), 'RCRA Hazardous Waste');
 });
 
 test('normalizeCaseName preserves lowercase v. and never turns it into Roman numeral V', () => {
   assert.equal(normalizeCaseName('LOPER BRIGHT ENTERPRISES V. RAIMONDO'), 'Loper Bright Enterprises v. Raimondo');
   assert.equal(normalizeCaseName('UNITED STATES V. EPA'), 'United States v. EPA');
   assert.equal(normalizeCaseName('ROE V. WADE'), 'Roe v. Wade');
+  assert.equal(
+    normalizeCaseName('EXXON COMPANY, U. S. A., et al. v. SOFEC, INC., et al.'),
+    'Exxon Company, U.S.A., et al. v. Sofec, Inc., et al.'
+  );
   assert.equal(normalizeDisplayName('Smith v. Jones'), 'Smith v. Jones');
 });
 

@@ -114,7 +114,7 @@ describe('SearchBar keyboard navigation', () => {
     assert.equal(input.getAttribute('aria-autocomplete'), 'list');
     assert.equal(input.getAttribute('aria-expanded'), 'false');
 
-    fireEvent.focus(input);
+    input.focus();
     fireEvent.change(input, { target: { value: 'healthcare' } });
 
     const listbox = await screen.findByRole('listbox', {
@@ -126,7 +126,7 @@ describe('SearchBar keyboard navigation', () => {
 
     // ArrowDown highlights first option via aria-activedescendant while keeping focus in input
     fireEvent.keyDown(input, { key: 'ArrowDown' });
-    assert.equal(document.activeElement, input);
+    assert.ok(document.activeElement === input);
     assert.equal(input.getAttribute('aria-activedescendant'), options[0].id);
     assert.equal(options[0].getAttribute('aria-selected'), 'true');
 
@@ -143,12 +143,12 @@ describe('SearchBar keyboard navigation', () => {
     // Escape closes dropdown, clears active descendant, keeps text & focus
     fireEvent.keyDown(input, { key: 'Escape' });
     await waitFor(() => {
-      assert.equal(screen.queryByRole('listbox'), null);
+      assert.ok(screen.queryByRole('listbox') === null);
     });
     assert.equal(input.getAttribute('aria-expanded'), 'false');
     assert.equal(input.getAttribute('aria-activedescendant'), null);
     assert.equal((input as HTMLInputElement).value, 'healthcare');
-    assert.equal(document.activeElement, input);
+    assert.ok(document.activeElement === input);
 
     // Submitting form calls onSubmit with current query
     fireEvent.submit(input.closest('form') as HTMLFormElement);

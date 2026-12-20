@@ -76,7 +76,7 @@ describe('CopyButton', () => {
     await waitFor(() => {
       assert.equal(screen.getByRole('button').textContent, 'Copy failed');
     });
-    assert.equal(screen.queryByText('Copied'), null);
+    assert.ok(screen.queryByText('Copied') === null);
     assert.deepEqual(results, [false]);
   });
 
@@ -98,6 +98,6 @@ describe('CopyButton', () => {
     await waitFor(() => {
       assert.equal(screen.getByRole('button').textContent, 'Copy failed');
     });
-    assert.equal(screen.queryByText('Copied'), null);
+    assert.ok(screen.queryByText('Copied') === null);
   });
 });
