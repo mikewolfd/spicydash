@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ChevronLeft, ChevronRight, Search } from 'lucide-react';
+import { ChevronLeft, ChevronRight, RotateCcw, Search } from 'lucide-react';
 import type { RoleFilterOption } from '../../hooks/useArchetypeDossier';
 import { useIsPhone } from '../../hooks/useMediaQuery';
 import type { CivicDestination } from '../../types/navigation';
@@ -280,11 +280,22 @@ export function DossierRelationshipsSection({
             <Button type="submit" variant="secondary" disabled={relLoading}>
               Find
             </Button>
-            {(relSubmittedQuery || activeRoleFilter !== 'all') && (
-              <Button variant="ghost" onClick={onResetFilters}>
-                Reset
-              </Button>
-            )}
+            {(relSubmittedQuery.trim() || relSearchText.trim() || activeRoleFilter !== 'all') && (() => {
+              const count =
+                (relSubmittedQuery.trim() || relSearchText.trim() ? 1 : 0) +
+                (activeRoleFilter !== 'all' ? 1 : 0);
+              return (
+                <>
+                  <span className="text-xs font-semibold text-link tabular-nums whitespace-nowrap">
+                    {count} {count === 1 ? 'filter' : 'filters'} active
+                  </span>
+                  <Button variant="secondary" size="compact" onClick={onResetFilters}>
+                    <RotateCcw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span>Clear filters</span>
+                  </Button>
+                </>
+              );
+            })()}
           </ControlRow>
         </form>
 

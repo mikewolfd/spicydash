@@ -7,7 +7,10 @@ import {
 } from '../../hooks/useUrlWidgetParams';
 import type { DataTableRow, DataTableSection } from '../../types/visualizations';
 import { exportVisibleRows } from '../../utils/ddkBridge';
-import { triggerFileDownload } from '../../utils/downloadFile';
+import {
+  buildCivicCsvFilename,
+  triggerFileDownload,
+} from '../../utils/downloadFile';
 import { ActionDestination } from '../ActionDestination';
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
@@ -57,9 +60,11 @@ export function DataTableBlock({
 
   const [filterText, setFilterText] = useUrlWidgetParam(`${paramPrefix}f`, '');
   const [phoneVisibleCount, setPhoneVisibleCount] = useState(PHONE_INITIAL_ROWS);
+  const [csvStatus, setCsvStatus] = useState<{ kind: 'ok' | 'error'; message: string } | null>(null);
 
   useEffect(() => {
     setPhoneVisibleCount(PHONE_INITIAL_ROWS);
+    setCsvStatus(null);
   }, [section.id, filterText]);
 
   const showVisual = hasVisual && viewMode === 'visual';
@@ -93,11 +98,27 @@ export function DataTableBlock({
   const hasMoreOnPhone = isPhone && visibleRows.length > renderedRows.length;
 
   function downloadRows() {
-    triggerFileDownload(
-      exportVisibleRows(section, visibleRows),
-      `${section.id}.csv`,
-      'text/csv;charset=utf-8'
-    );
+    try {
+      const filename = buildCivicCsvFilename({
+        baseTitle: section.title || section.id,
+        queryText: filterText.trim() || undefined,
+      });
+      triggerFileDownload(
+        exportVisibleRows(section, visibleRows),
+        filename,
+        'text/csv;charset=utf-8'
+      );
+      setCsvStatus({
+        kind: 'ok',
+        message: `Downloaded ${visibleRows.length.toLocaleString('en-US')} ${visibleRows.length === 1 ? 'row' : 'rows'} to ${filename}.`,
+      });
+    } catch (err) {
+      console.error('Table CSV download failed:', err);
+      setCsvStatus({
+        kind: 'error',
+        message: 'Could not download CSV for this table.',
+      });
+    }
   }
 
   function handleSort(colKey: string) {
@@ -152,6 +173,7 @@ export function DataTableBlock({
           visibleRowCount={visibleRows.length}
           displayedRowCount={renderedRows.length}
           onDownloadCsv={downloadRows}
+          csvStatus={csvStatus}
           onInspectTrail={onInspectTrail}
           onOpenCatalogTable={onOpenCatalogTable}
         />

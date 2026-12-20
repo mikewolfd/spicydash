@@ -1,8 +1,17 @@
-import { Download } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { Columns3, Download } from 'lucide-react';
 import type { DrawerToolTab } from '../../hooks/useDdkDrawerState';
 import type { CatalogTablePreviewResponse } from '../../types/catalog';
 import { buildCsvDocument } from '../../utils/displayNormalization';
-import { triggerFileDownload } from '../../utils/downloadFile';
+import {
+  buildCivicCsvFilename,
+  triggerFileDownload,
+} from '../../utils/downloadFile';
+import {
+  formatPreviewCellValue,
+  formatPreviewColumnHeading,
+  partitionPreviewColumns,
+} from '../../utils/drawerSnippetBuilder';
 import { formatHumanSourceTableName } from '../../utils/homepageFormatting';
 import { AsyncState } from '../ui/AsyncState';
 import { Button } from '../ui/Button';
@@ -40,6 +49,60 @@ export function DrawerOutputPanel({
   onCopyResult,
   onRetryPreview,
 }: DrawerOutputPanelProps) {
+  const [showTechnicalCols, setShowTechnicalCols] = useState(false);
+  const [csvStatus, setCsvStatus] = useState<{
+    kind: 'ok' | 'error';
+    message: string;
+  } | null>(null);
+
+  useEffect(() => {
+    setShowTechnicalCols(false);
+    setCsvStatus(null);
+  }, [selectedTable]);
+
+  const { readableColumns, technicalColumns } = useMemo(() => {
+    if (!previewData) return { readableColumns: [], technicalColumns: [] };
+    return partitionPreviewColumns(previewData.columns, previewData.rows);
+  }, [previewData]);
+
+  const visibleColumns = showTechnicalCols
+    ? [...readableColumns, ...technicalColumns]
+    : readableColumns;
+
+  function handleDownloadSampleCsv() {
+    if (!previewData || previewData.rows.length === 0) return;
+    try {
+      const filename = buildCivicCsvFilename({
+        baseTitle: formatHumanSourceTableName(previewData.tableName),
+        suffix: 'sample',
+      });
+      const cols = visibleColumns.map((c) => ({
+        key: c,
+        label: formatPreviewColumnHeading(c),
+      }));
+      const formattedRows = previewData.rows.map((row) => {
+        const out: Record<string, string> = {};
+        for (const col of visibleColumns) {
+          const formatted = formatPreviewCellValue(col, row[col]);
+          out[col] = formatted === '—' ? '' : formatted;
+        }
+        return out;
+      });
+      const csv = buildCsvDocument(cols, formattedRows);
+      triggerFileDownload(csv, filename, 'text/csv;charset=utf-8');
+      setCsvStatus({
+        kind: 'ok',
+        message: `Downloaded ${previewData.rows.length.toLocaleString('en-US')} sample ${previewData.rows.length === 1 ? 'row' : 'rows'} to ${filename}.`,
+      });
+    } catch (err) {
+      console.error('Drawer sample CSV download failed:', err);
+      setCsvStatus({
+        kind: 'error',
+        message: 'Could not download sample CSV.',
+      });
+    }
+  }
+
   return (
     <div>
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -64,17 +127,7 @@ export function DrawerOutputPanel({
             <Button
               variant="secondary"
               size="compact"
-              onClick={() => {
-                const csv = buildCsvDocument(
-                  previewData.columns.map((c) => ({ key: c, label: c })),
-                  previewData.rows
-                );
-                triggerFileDownload(
-                  csv,
-                  `${previewData.tableName}-sample.csv`,
-                  'text/csv;charset=utf-8'
-                );
-              }}
+              onClick={handleDownloadSampleCsv}
             >
               <Download className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Download sample CSV</span>
@@ -91,6 +144,23 @@ export function DrawerOutputPanel({
           />
         )}
       </div>
+
+      {csvStatus && effectiveToolTab === 'preview' && (
+        <div
+          role={csvStatus.kind === 'error' ? 'alert' : 'status'}
+          aria-live="polite"
+          className={`mt-2 flex flex-wrap items-center gap-2 text-xs ${
+            csvStatus.kind === 'error' ? 'text-danger-ink' : 'text-ink-secondary'
+          }`}
+        >
+          <span>{csvStatus.message}</span>
+          {csvStatus.kind === 'error' && (
+            <Button variant="secondary" size="compact" onClick={handleDownloadSampleCsv}>
+              Try again
+            </Button>
+          )}
+        </div>
+      )}
 
       {effectiveToolTab === 'preview' ? (
         <div className="mt-3 rounded-lg border border-line bg-card overflow-hidden">
@@ -115,19 +185,36 @@ export function DrawerOutputPanel({
                   <strong className="font-mono text-ink">
                     {previewData.rowCount.toLocaleString('en-US')}
                   </strong>{' '}
-                  rows ({previewData.columns.length} key columns)
+                  rows ({visibleColumns.length} {visibleColumns.length === 1 ? 'column' : 'columns'})
                 </span>
+                {technicalColumns.length > 0 && (
+                  <Button
+                    variant="ghost"
+                    size="compact"
+                    aria-pressed={showTechnicalCols}
+                    onClick={() => setShowTechnicalCols((v) => !v)}
+                  >
+                    <Columns3 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span>
+                      {showTechnicalCols
+                        ? 'Hide technical columns'
+                        : `Show technical columns (${technicalColumns.length})`}
+                    </span>
+                  </Button>
+                )}
               </div>
               <div className="overflow-x-auto max-h-80">
                 <table className="w-full border-collapse text-left text-xs">
                   <thead className="sticky top-0 bg-paper border-b border-line">
                     <tr>
-                      {previewData.columns.map((col) => (
+                      {visibleColumns.map((col) => (
                         <th
                           key={col}
-                          className="px-3 py-2 font-mono text-xs font-semibold text-ink-muted whitespace-nowrap"
+                          scope="col"
+                          title={col}
+                          className="px-3 py-2 font-sans text-xs font-semibold text-ink-secondary whitespace-nowrap"
                         >
-                          {col}
+                          {formatPreviewColumnHeading(col)}
                         </th>
                       ))}
                     </tr>
@@ -135,15 +222,18 @@ export function DrawerOutputPanel({
                   <tbody className="divide-y divide-line-subtle">
                     {previewData.rows.map((row, idx) => (
                       <tr key={`prev-${idx}`} className="hover:bg-subtle">
-                        {previewData.columns.map((col) => (
-                          <td
-                            key={`${idx}-${col}`}
-                            className="px-3 py-2 text-ink max-w-64 break-words align-top"
-                            title={row[col]}
-                          >
-                            {row[col] || '—'}
-                          </td>
-                        ))}
+                        {visibleColumns.map((col) => {
+                          const formatted = formatPreviewCellValue(col, row[col]);
+                          return (
+                            <td
+                              key={`${idx}-${col}`}
+                              className="px-3 py-2 text-ink max-w-64 break-words align-top"
+                              title={row[col] || undefined}
+                            >
+                              {formatted}
+                            </td>
+                          );
+                        })}
                       </tr>
                     ))}
                   </tbody>

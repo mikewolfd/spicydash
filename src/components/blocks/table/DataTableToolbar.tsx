@@ -1,4 +1,4 @@
-import { Download } from 'lucide-react';
+import { Download, RotateCcw } from 'lucide-react';
 import type { DataTableSection } from '../../../types/visualizations';
 import { Button } from '../../ui/Button';
 import { ControlRow, SelectField, TextInput } from '../../ui/ControlRow';
@@ -18,6 +18,7 @@ export interface DataTableToolbarProps {
   visibleRowCount: number;
   displayedRowCount: number;
   onDownloadCsv: () => void;
+  csvStatus?: { kind: 'ok' | 'error'; message: string } | null;
   onInspectTrail?: (trailId: string) => void;
   onOpenCatalogTable?: (tableName: string) => void;
 }
@@ -37,9 +38,11 @@ export function DataTableToolbar({
   visibleRowCount,
   displayedRowCount,
   onDownloadCsv,
+  csvStatus = null,
   onInspectTrail,
   onOpenCatalogTable,
 }: DataTableToolbarProps) {
+  const hasFilterActive = filterText.trim().length > 0;
   return (
     <div className="space-y-2 max-w-full">
       <ControlRow>
@@ -100,14 +103,27 @@ export function DataTableToolbar({
         )}
 
         {!showVisual && section.rows.length > 4 && (
-          <TextInput
-            type="text"
-            value={filterText}
-            onChange={(e) => onChangeFilterText(e.target.value)}
-            placeholder="Filter these rows"
-            aria-label={`Filter ${section.title}`}
-            className="w-full sm:w-44"
-          />
+          <>
+            <TextInput
+              type="text"
+              value={filterText}
+              onChange={(e) => onChangeFilterText(e.target.value)}
+              placeholder="Filter these rows"
+              aria-label={`Filter ${section.title}`}
+              className="w-full sm:w-44"
+            />
+            {hasFilterActive && (
+              <>
+                <span className="text-xs font-semibold text-link tabular-nums whitespace-nowrap">
+                  1 filter active
+                </span>
+                <Button variant="secondary" size="compact" onClick={() => onChangeFilterText('')}>
+                  <RotateCcw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>Clear filters</span>
+                </Button>
+              </>
+            )}
+          </>
         )}
 
         {!showVisual && section.rows.length > 0 && (
@@ -141,6 +157,22 @@ export function DataTableToolbar({
             ? `Showing ${displayedRowCount.toLocaleString('en-US')} of ${visibleRowCount.toLocaleString('en-US')} matching rows (${section.rows.length.toLocaleString('en-US')} total)`
             : `Showing ${visibleRowCount.toLocaleString('en-US')} of ${section.rows.length.toLocaleString('en-US')} ${section.rows.length === 1 ? 'row' : 'rows'}`}
         </p>
+      )}
+      {csvStatus && (
+        <div
+          role={csvStatus.kind === 'error' ? 'alert' : 'status'}
+          aria-live="polite"
+          className={`flex flex-wrap items-center gap-2 text-xs ${
+            csvStatus.kind === 'error' ? 'text-danger-ink' : 'text-ink-secondary'
+          }`}
+        >
+          <span>{csvStatus.message}</span>
+          {csvStatus.kind === 'error' && (
+            <Button variant="secondary" size="compact" onClick={onDownloadCsv}>
+              Try again
+            </Button>
+          )}
+        </div>
       )}
     </div>
   );

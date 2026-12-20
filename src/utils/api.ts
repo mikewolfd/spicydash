@@ -112,3 +112,34 @@ export async function fetchApiJson<T>(
     }
   }
 }
+
+export interface CsvDownloadResult {
+  blob: Blob;
+  filename: string;
+  rowCount: number | null;
+}
+
+export async function fetchCsvDownload(
+  url: string,
+  fallbackFilename = 'civicledger-records.csv'
+): Promise<CsvDownloadResult> {
+  const response = await fetch(url, {
+    headers: { Accept: 'text/csv, text/plain;q=0.9' },
+  });
+  if (!response.ok) {
+    throw new Error(`Export returned HTTP ${response.status}`);
+  }
+  const contentType = response.headers.get('content-type') || '';
+  if (contentType.includes('text/html')) {
+    throw new Error('Server returned an unexpected HTML page instead of CSV.');
+  }
+  const disposition = response.headers.get('content-disposition');
+  const match = disposition?.match(/filename="?([^";\r\n]+)"?/i);
+  const filename = match?.[1]?.trim() || fallbackFilename;
+  const rawCount = response.headers.get('x-export-row-count');
+  const parsedCount = rawCount != null && rawCount !== '' ? Number(rawCount) : NaN;
+  const rowCount = Number.isFinite(parsedCount) && parsedCount >= 0 ? parsedCount : null;
+  const blob = await response.blob();
+  return { blob, filename, rowCount };
+}
+

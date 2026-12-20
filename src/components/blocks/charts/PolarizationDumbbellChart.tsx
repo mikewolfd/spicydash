@@ -1,20 +1,80 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { ComparisonChartSection } from '../../../types/visualizations';
 import { computeDumbbellSpan, projectLinearPercent } from '../../../utils/chartMath';
 import { CivicLink } from '../../CivicLink';
+import {
+  ChartFrame,
+  handleChartItemKeyDown,
+  isInteractiveChild,
+} from '../../ui/ChartFrame';
 
 export interface PolarizationDumbbellChartProps {
   chart: ComparisonChartSection;
 }
 
 export function PolarizationDumbbellChart({ chart }: PolarizationDumbbellChartProps) {
-  const [selectedIdx, setSelectedIdx] = useState<number>(0);
+  const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
+  const itemRefs = useRef<Array<HTMLDivElement | null>>([]);
   const ticks = [0, 25, 50, 75, 100];
-  const safeIdx = selectedIdx < chart.points.length ? selectedIdx : 0;
-  const activePoint = chart.points[safeIdx] ?? null;
+  const safeIdx =
+    selectedIdx !== null && selectedIdx < chart.points.length ? selectedIdx : null;
+  const activePoint = safeIdx !== null ? chart.points[safeIdx] ?? null : null;
+
+  const toggleIdx = (idx: number) => {
+    setSelectedIdx((prev) => (prev === idx ? null : idx));
+  };
+
+  const tableHeaders = [
+    'Chamber and caucus',
+    chart.primarySeriesName || 'Group A',
+    ...(chart.secondarySeriesName ? [chart.secondarySeriesName] : ['Group B']),
+    'Gap',
+  ];
+  const tableRows = chart.points.map((pt) => {
+    const pVal = pt.primaryValue;
+    const sVal = pt.secondaryValue ?? pVal;
+    const span = computeDumbbellSpan([pVal, sVal]);
+    return {
+      label: pt.label,
+      values: [pt.primaryLabel, pt.secondaryLabel ?? `${Math.round(sVal)}%`, `${span.spread} pts`],
+    };
+  });
+
+  const inspector = activePoint ? (
+    <div className="font-sans text-xs text-ink-secondary">
+      <span className="font-semibold text-ink">{activePoint.label}:</span>{' '}
+      <span className="font-mono text-link font-semibold">
+        {activePoint.primaryLabel}
+      </span>
+      {activePoint.secondaryLabel && (
+        <>
+          <span className="mx-1.5 text-ink-muted">vs.</span>
+          <span className="font-mono text-warn-ink font-semibold">
+            {activePoint.secondaryLabel}
+          </span>
+        </>
+      )}
+      {activePoint.note && (
+        <span className="ml-2 text-ink-secondary">{activePoint.note}</span>
+      )}
+    </div>
+  ) : (
+    <span className="font-sans text-xs text-ink-muted">
+      Tap or press Enter on any row to inspect group scores and gaps, or use arrow keys to move across rows.
+    </span>
+  );
 
   return (
-    <div className="mt-4">
+    <ChartFrame
+      ariaLabel={`${chart.title} polarization dumbbell chart`}
+      chartVariant="polarization-dumbbell"
+      scrollBox={false}
+      inspector={inspector}
+      inspectorOpen={activePoint !== null}
+      onCloseInspector={() => setSelectedIdx(null)}
+      tableHeaders={tableHeaders}
+      tableRows={tableRows}
+    >
       <div className="hidden sm:grid sm:grid-cols-12 items-center gap-4 pb-2 border-b border-line text-xs font-mono text-ink-muted">
         <span className="sm:col-span-4 font-sans font-semibold text-ink-secondary">
           Chamber and party caucus
@@ -48,21 +108,31 @@ export function PolarizationDumbbellChart({ chart }: PolarizationDumbbellChartPr
 
           return (
             <div
-              key={pt.label}
+              key={`${pt.label}-${idx}`}
+              ref={(el) => {
+                itemRefs.current[idx] = el;
+              }}
               role="button"
               tabIndex={0}
-              onMouseEnter={() => setSelectedIdx(idx)}
-              onFocus={() => setSelectedIdx(idx)}
-              onClick={() => setSelectedIdx(idx)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault();
-                  setSelectedIdx(idx);
-                }
+              data-chart-item-idx={idx}
+              aria-pressed={isActive}
+              onClick={(e) => {
+                if (isInteractiveChild(e.target)) return;
+                toggleIdx(idx);
               }}
+              onKeyDown={(e) =>
+                handleChartItemKeyDown({
+                  e,
+                  idx,
+                  count: chart.points.length,
+                  itemRefs,
+                  onSelect: setSelectedIdx,
+                  onToggle: toggleIdx,
+                })
+              }
               aria-label={`${pt.label}: ${pt.primaryLabel} vs ${pt.secondaryLabel ?? ''}, ${span.spread}-point gap`}
-              className={`grid grid-cols-1 sm:grid-cols-12 items-center gap-2 sm:gap-4 py-3 px-2 rounded-md cursor-pointer transition-colors ${
-                isActive ? 'bg-subtle' : 'hover:bg-subtle'
+              className={`grid grid-cols-1 sm:grid-cols-12 items-center gap-2 sm:gap-4 py-3 px-2 rounded-md cursor-pointer transition-colors focus:outline-none focus:ring-2 focus:ring-accent ${
+                isActive ? 'bg-subtle ring-1 ring-accent/40' : 'hover:bg-subtle'
               }`}
             >
               <div className="sm:col-span-4 min-w-0">
@@ -147,32 +217,7 @@ export function PolarizationDumbbellChart({ chart }: PolarizationDumbbellChartPr
           );
         })}
       </div>
-
-      <div className="mt-3 rounded-md border border-line-subtle bg-paper px-3.5 py-2.5 font-sans text-xs text-ink-secondary">
-        {activePoint ? (
-          <div>
-            <span className="font-semibold text-ink">{activePoint.label}:</span>{' '}
-            <span className="font-mono text-link font-semibold">
-              {activePoint.primaryLabel}
-            </span>
-            {activePoint.secondaryLabel && (
-              <>
-                <span className="mx-1.5 text-ink-muted">vs.</span>
-                <span className="font-mono text-warn-ink font-semibold">
-                  {activePoint.secondaryLabel}
-                </span>
-              </>
-            )}
-            {activePoint.note && (
-              <span className="ml-2 text-ink-secondary">{activePoint.note}</span>
-            )}
-          </div>
-        ) : (
-          <span className="text-ink-muted">
-            The connecting line shows the percentage-point gap between the two group averages.
-          </span>
-        )}
-      </div>
-    </div>
+    </ChartFrame>
   );
 }
+

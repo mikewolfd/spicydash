@@ -76,6 +76,57 @@ function CollapsedDashboardTableCard({
   );
 }
 
+function ExtraDashboardTablesSection({
+  extraVisualTables,
+  expandedExtraTables,
+  allExtrasOpen,
+  onToggleAll,
+  onExpandOne,
+  onOpenRecordId,
+  onOpenCatalogDrawer,
+}: {
+  extraVisualTables: InsightDashboard['tables'];
+  expandedExtraTables: Set<string>;
+  allExtrasOpen: boolean;
+  onToggleAll: () => void;
+  onExpandOne: (id: string) => void;
+  onOpenRecordId: (id: string) => void;
+  onOpenCatalogDrawer: (tableName?: string, trailId?: string) => void;
+}) {
+  if (extraVisualTables.length === 0) return null;
+  return (
+    <>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="text-xs font-semibold text-ink-secondary">
+          More dashboard sections ({extraVisualTables.length})
+        </span>
+        <Button variant="secondary" size="compact" onClick={onToggleAll}>
+          {allExtrasOpen ? 'Collapse extra sections' : 'Open all sections'}
+        </Button>
+      </div>
+      {extraVisualTables.map((section) =>
+        expandedExtraTables.has(section.id) ? (
+          <DataTableBlock
+            key={section.id}
+            section={section}
+            onOpenRecordId={onOpenRecordId}
+            onOpenCatalogTable={(tableName) => onOpenCatalogDrawer(tableName)}
+            onInspectTrail={(trailId) => onOpenCatalogDrawer(undefined, trailId)}
+          />
+        ) : (
+          <CollapsedDashboardTableCard
+            key={section.id}
+            id={section.id}
+            title={section.title}
+            rowCount={section.rows.length}
+            onExpand={() => onExpandOne(section.id)}
+          />
+        )
+      )}
+    </>
+  );
+}
+
 export function InsightDashboardView({
   insight,
   explorer,
@@ -94,10 +145,13 @@ export function InsightDashboardView({
   omitShellHeading = false,
 }: InsightDashboardViewProps) {
   const [csvSaved, setCsvSaved] = useState(false);
+  const [csvStatus, setCsvStatus] = useState<{ kind: 'ok' | 'error'; message: string } | null>(null);
   const [expandedExtraTables, setExpandedExtraTables] = useState<Set<string>>(() => new Set());
 
   useEffect(() => {
     setExpandedExtraTables(new Set());
+    setCsvStatus(null);
+    setCsvSaved(false);
   }, [insight.id]);
 
   const stableTitle = getStableDashboardTitle(insight.id, insight.title);
@@ -144,9 +198,22 @@ export function InsightDashboardView({
   }
 
   function handleExportCsv() {
-    downloadKeyFigures(insight);
-    setCsvSaved(true);
-    setTimeout(() => setCsvSaved(false), 1800);
+    try {
+      const { filename, rowCount } = downloadKeyFigures(insight);
+      setCsvSaved(true);
+      setCsvStatus({
+        kind: 'ok',
+        message: `Downloaded ${rowCount.toLocaleString('en-US')} key ${rowCount === 1 ? 'figure' : 'figures'} to ${filename}.`,
+      });
+      setTimeout(() => setCsvSaved(false), 1800);
+    } catch (err) {
+      console.error('Key figures CSV download failed:', err);
+      setCsvSaved(false);
+      setCsvStatus({
+        kind: 'error',
+        message: 'Could not download key figures CSV.',
+      });
+    }
   }
 
   function handleChartFilterSelect(filterValue: string) {
@@ -189,9 +256,10 @@ export function InsightDashboardView({
       primaryActionLabel="Explore records"
       primaryActionTargetId="dashboard-live-explorer"
       onOpenCatalogDrawer={() => onOpenCatalogDrawer()}
-      csvLabel="Download CSV"
+      csvLabel="Download key figures"
       onExportCsv={insight.stats.length > 0 ? handleExportCsv : undefined}
       csvSaved={csvSaved}
+      csvStatus={csvStatus}
       stats={normalizedStats}
       omitShellHeading={omitShellHeading}
       mainColumn={
@@ -207,6 +275,7 @@ export function InsightDashboardView({
           )}
 
           <ComparisonChartBlock
+            key={`${insight.id}-comparison`}
             chart={insight.comparisonChart}
             onOpenRecordId={handleOpenRecordId}
             onOpenCatalogTable={(tableName) => onOpenCatalogDrawer(tableName)}
@@ -217,6 +286,7 @@ export function InsightDashboardView({
             insight.moneyItems.length > 0 &&
             insight.moneySectionTitle && (
               <ProportionalBarBlock
+                key={`${insight.id}-money`}
                 title={insight.moneySectionTitle}
                 note={insight.moneySectionNote ?? ''}
                 items={insight.moneyItems}
@@ -225,7 +295,7 @@ export function InsightDashboardView({
 
           {primaryVisualTables.map((section) => (
             <DataTableBlock
-              key={section.id}
+              key={`${insight.id}-${section.id}`}
               section={section}
               onOpenRecordId={handleOpenRecordId}
               onOpenCatalogTable={(tableName) =>
@@ -237,56 +307,25 @@ export function InsightDashboardView({
             />
           ))}
 
-          {extraVisualTables.length > 0 && (
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-xs font-semibold text-ink-secondary">
-                More dashboard sections ({extraVisualTables.length})
-              </span>
-              <Button
-                variant="secondary"
-                size="compact"
-                onClick={() =>
-                  setExpandedExtraTables(
-                    allExtrasOpen
-                      ? new Set()
-                      : new Set(extraVisualTables.map((s) => s.id))
-                  )
-                }
-              >
-                {allExtrasOpen ? 'Collapse extra sections' : 'Open all sections'}
-              </Button>
-            </div>
-          )}
-
-          {extraVisualTables.map((section) =>
-            expandedExtraTables.has(section.id) ? (
-              <DataTableBlock
-                key={section.id}
-                section={section}
-                onOpenRecordId={handleOpenRecordId}
-                onOpenCatalogTable={(tableName) =>
-                  onOpenCatalogDrawer(tableName)
-                }
-                onInspectTrail={(trailId) =>
-                  onOpenCatalogDrawer(undefined, trailId)
-                }
-              />
-            ) : (
-              <CollapsedDashboardTableCard
-                key={section.id}
-                id={section.id}
-                title={section.title}
-                rowCount={section.rows.length}
-                onExpand={() =>
-                  setExpandedExtraTables((prev) => {
-                    const next = new Set(prev);
-                    next.add(section.id);
-                    return next;
-                  })
-                }
-              />
-            )
-          )}
+          <ExtraDashboardTablesSection
+            extraVisualTables={extraVisualTables}
+            expandedExtraTables={expandedExtraTables}
+            allExtrasOpen={allExtrasOpen}
+            onToggleAll={() =>
+              setExpandedExtraTables(
+                allExtrasOpen ? new Set() : new Set(extraVisualTables.map((s) => s.id))
+              )
+            }
+            onExpandOne={(id) =>
+              setExpandedExtraTables((prev) => {
+                const next = new Set(prev);
+                next.add(id);
+                return next;
+              })
+            }
+            onOpenRecordId={handleOpenRecordId}
+            onOpenCatalogDrawer={onOpenCatalogDrawer}
+          />
 
           <UnifiedLiveExplorerBlock
             key={insight.id}

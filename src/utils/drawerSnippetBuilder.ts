@@ -16,6 +16,7 @@ import {
   resolveFederationNode,
   type DirectFederationLink,
 } from './federationGraph';
+import { formatBillVersionCode } from './civicLabelFormatters';
 
 const DRAWER_CATALOG_LABELS: Record<string, string> = {
   spicygov: 'Federal records',
@@ -329,3 +330,133 @@ export function resolveDrawerTabState(
 
   return { effectiveToolTab, activeCode, availableTabs };
 }
+
+const TECHNICAL_COL_RE =
+  /(?:^__|(?:^|_)(?:hash|sha256|md5|uuid|guid|urn|etag|checksum|digest|fingerprint|printing_id|source_record_id|record_id|row_id|raw_json|raw_payload|metadata_json|payload|blob|snapshot_id|commit_sha|commit_id|release_id|ingest_id|ingested_at|extracted_at|loaded_at|batch_id|run_id|file_key|object_key|remote_key|source_key|row_hash|content_hash|canonical_id|entity_key|node_key|edge_key|subject_id|object_id|filing_uuid|package_id|document_id|external_native_id)$)/i;
+
+const HEX_OR_URN_VALUE_RE = /^(?:[0-9a-f]{24,64}|urn:[a-z0-9._:-]+|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
+
+const FRIENDLY_COLUMN_LABELS: Record<string, string> = {
+  bill_id: 'Bill',
+  from_version_code: 'From version',
+  to_version_code: 'To version',
+  from_version_date: 'From date',
+  to_version_date: 'To date',
+  from_printing_id: 'From printing ID',
+  to_printing_id: 'To printing ID',
+  added_count: 'Added',
+  modified_count: 'Modified',
+  removed_count: 'Removed',
+  unchanged_count: 'Unchanged',
+  section_number: 'Section',
+  financial_amounts_changed: 'Dollar figures changed',
+  rin: 'RIN',
+  cik: 'CIK',
+  ein: 'EIN',
+  npi: 'NPI',
+  ccn: 'CCN',
+  uei: 'UEI',
+  bioguide_id: 'Bioguide ID',
+  committee_id: 'Committee ID',
+  matter_id: 'Matter ID',
+  docket_id: 'Docket ID',
+  case_id: 'Case ID',
+  eo_number: 'Executive order',
+  pub_date: 'Published date',
+  signing_date: 'Signed date',
+  received_date: 'Received date',
+  decision_date: 'Decision date',
+  date_decision: 'Decision date',
+};
+
+const UPPERCASE_COL_TOKENS = new Set([
+  'id', 'ids', 'rin', 'cik', 'ein', 'npi', 'ccn', 'uei', 'fec', 'sec', 'gao',
+  'gsa', 'epa', 'cms', 'irs', 'fcc', 'oira', 'pac', 'cfr', 'usc', 'lda', 'fara',
+  'eo', 'fy', 'url', 'pdf', 'usa', 'sap', 'scdb', 'acs', 'geoid',
+]);
+
+export function formatPreviewColumnHeading(colName: string): string {
+  const key = colName.trim().toLowerCase();
+  if (FRIENDLY_COLUMN_LABELS[key]) return FRIENDLY_COLUMN_LABELS[key];
+  const tokens = key.split(/[_\-.]+/).filter(Boolean);
+  if (tokens.length === 0) return colName;
+  return tokens
+    .map((tok, idx) => {
+      if (UPPERCASE_COL_TOKENS.has(tok)) return tok.toUpperCase();
+      if (idx === 0) return tok.charAt(0).toUpperCase() + tok.slice(1);
+      return tok;
+    })
+    .join(' ');
+}
+
+function scoreReadableColumn(colName: string): number {
+  const k = colName.toLowerCase();
+  if (/(?:^|_)(?:title|name|case_name|subject|heading|summary|description|organization|agency|bill_id|bill_number)$/.test(k)) return 0;
+  if (/(?:^|_)(?:from_version_code|to_version_code|version|stage|status|type|party|chamber|state|country|op|role|category)$/.test(k)) return 1;
+  if (/(?:date|year|period|filed|signed|published|received|decided)/.test(k)) return 2;
+  if (/(?:amount|total|spend|receipt|payment|outlay|revenue|count|added|modified|removed|votes|value|score)/.test(k)) return 3;
+  if (/_id$/.test(k)) return 5;
+  return 4;
+}
+
+export function isTechnicalPreviewColumn(
+  colName: string,
+  rows: Record<string, string>[]
+): boolean {
+  if (TECHNICAL_COL_RE.test(colName.trim())) return true;
+  const nonEmpty = rows
+    .map((r) => (r[colName] ?? '').trim())
+    .filter((v) => v.length > 0 && v !== '—');
+  if (nonEmpty.length === 0) return false;
+  const techHits = nonEmpty.filter(
+    (v) => HEX_OR_URN_VALUE_RE.test(v) || /^\s*[\[{].{20,}[\]}]\s*$/.test(v)
+  ).length;
+  return techHits / nonEmpty.length >= 0.7;
+}
+
+export interface PartitionedPreviewColumns {
+  readableColumns: string[];
+  technicalColumns: string[];
+}
+
+/**
+ * Splits preview columns into human-readable columns (ordered most readable first)
+ * and technical identifier/hash plumbing columns hidden behind a toggle (CL-UX-1 F6).
+ */
+export function partitionPreviewColumns(
+  columns: string[],
+  rows: Record<string, string>[]
+): PartitionedPreviewColumns {
+  const readable: string[] = [];
+  const technical: string[] = [];
+  for (const col of columns) {
+    if (isTechnicalPreviewColumn(col, rows)) {
+      technical.push(col);
+    } else {
+      readable.push(col);
+    }
+  }
+  readable.sort((a, b) => scoreReadableColumn(a) - scoreReadableColumn(b));
+  if (readable.length === 0 && technical.length > 0) {
+    return { readableColumns: technical, technicalColumns: [] };
+  }
+  return { readableColumns: readable, technicalColumns: technical };
+}
+
+const ISO_TIMESTAMP_RE = /^(\d{4}-\d{2}-\d{2})(?:T|\s+)\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?$/;
+
+/**
+ * Formats preview cell values cleanly: collapses ISO timestamps to YYYY-MM-DD (VIS-45)
+ * and expands raw bill version codes into readable labels (F6, F10).
+ */
+export function formatPreviewCellValue(colName: string, rawVal: string | undefined): string {
+  const val = (rawVal ?? '').trim();
+  if (!val) return '—';
+  const isoMatch = val.match(ISO_TIMESTAMP_RE);
+  if (isoMatch) return isoMatch[1];
+  if (/(?:^|_)(?:from_version_code|to_version_code|version_code)$/i.test(colName)) {
+    return formatBillVersionCode(val);
+  }
+  return val;
+}
+

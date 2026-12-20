@@ -271,7 +271,12 @@ export function SearchResultsView({
             totalDirectoryMatches={totalDirectoryMatches}
             matchTypeBuckets={matchTypeBuckets}
             activeTypeFilter={activeTypeFilter}
+            exactOnly={Boolean(exactOnly)}
             onSelectTypeFilter={setActiveTypeFilter}
+            onClearFilters={() => {
+              setActiveTypeFilter('all');
+              onChangeExactOnly?.(false);
+            }}
             onShowMore={showMoreMatches}
             onOpenArchetype={onOpenArchetype}
           />

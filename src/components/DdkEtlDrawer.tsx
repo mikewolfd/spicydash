@@ -90,50 +90,54 @@ export function DdkEtlDrawer({
         </div>
 
         <div className="flex-1 overflow-y-auto px-5 py-5 sm:px-6 space-y-5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="text-xs font-semibold text-ink-secondary">
-              1. Choose what to inspect
+          {(precomputedTrails.length > 0 || state.unifiedJoins.length > 0) && (
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="text-xs font-semibold text-ink-secondary">
+                Choose what to inspect
+              </div>
+              <div
+                role="group"
+                aria-label="Inspection mode"
+                className="flex flex-wrap items-center gap-1.5"
+              >
+                {precomputedTrails.length > 0 && (
+                  <FilterChip
+                    label="Multi-table guides"
+                    count={precomputedTrails.length}
+                    selected={state.queryMode === 'trails'}
+                    icon={<GitBranch className="h-3.5 w-3.5" aria-hidden="true" />}
+                    onClick={() => {
+                      state.setQueryMode('trails');
+                      state.setSelectedRecipeId('');
+                      state.setCopyError(false);
+                    }}
+                  />
+                )}
+                <FilterChip
+                  label="Single table"
+                  selected={state.queryMode === 'single'}
+                  onClick={() => {
+                    state.setQueryMode('single');
+                    state.setSelectedRecipeId('');
+                    state.setCopyError(false);
+                  }}
+                />
+                {state.unifiedJoins.length > 0 && (
+                  <FilterChip
+                    label="Connected tables"
+                    count={state.unifiedJoins.length}
+                    selected={state.queryMode === 'join'}
+                    icon={<Link2 className="h-3.5 w-3.5" aria-hidden="true" />}
+                    onClick={() => {
+                      state.setQueryMode('join');
+                      state.setSelectedRecipeId('');
+                      state.setCopyError(false);
+                    }}
+                  />
+                )}
+              </div>
             </div>
-            <div
-              role="group"
-              aria-label="Query mode"
-              className="flex flex-wrap items-center gap-1.5"
-            >
-              <FilterChip
-                label="Saved paths"
-                count={precomputedTrails.length}
-                selected={state.queryMode === 'trails'}
-                disabled={precomputedTrails.length === 0}
-                icon={<GitBranch className="h-3.5 w-3.5" aria-hidden="true" />}
-                onClick={() => {
-                  state.setQueryMode('trails');
-                  state.setSelectedRecipeId('');
-                  state.setCopyError(false);
-                }}
-              />
-              <FilterChip
-                label="Single table"
-                selected={state.queryMode === 'single'}
-                onClick={() => {
-                  state.setQueryMode('single');
-                  state.setSelectedRecipeId('');
-                  state.setCopyError(false);
-                }}
-              />
-              <FilterChip
-                label="Table links"
-                count={state.unifiedJoins.length}
-                selected={state.queryMode === 'join'}
-                disabled={state.unifiedJoins.length === 0}
-                icon={<Link2 className="h-3.5 w-3.5" aria-hidden="true" />}
-                onClick={() => {
-                  state.setQueryMode('join');
-                  state.setSelectedRecipeId('');
-                  state.setCopyError(false);
-                }}
-              />
-            </div>
-          </div>
+          )}
 
           {state.queryMode === 'trails' && state.activeTrail && (
             <DrawerTrailsPanel

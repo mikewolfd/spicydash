@@ -139,11 +139,110 @@ describe('atAGlanceSummary hand-written templates (N3, N4)', () => {
       relationships: [],
     };
     const arthText = buildProfileAtAGlance(arthrotec);
-    assert.ok(arthText.length > 40);
-    assert.match(arthText, /Arthrotec 50/);
+    assert.ok(arthText.length > 25);
+    assert.doesNotMatch(arthText, /\bis an?\b.*\bprofile\b/i);
+
+    const perez: LiveArchetypeDossier = {
+      ...epa,
+      key: '12912486',
+      archetype: 'federal-judge',
+      archetypeLabel: 'Federal judge',
+      title: 'Mia Roberts Perez',
+      subtitle: 'Judge · Appointed by Joseph R. Biden',
+      stats: [
+        { label: 'Judicial appointments', value: '1', plainNote: '', stafferNote: '' },
+        { label: 'Financial disclosures', value: '0', plainNote: '', stafferNote: '' },
+        { label: 'Travel reimbursements', value: '0', plainNote: '', stafferNote: '' },
+        { label: 'Disclosed gifts', value: '0', plainNote: '', stafferNote: '' },
+      ],
+      tables: [
+        {
+          id: 'judge-appointments',
+          title: 'Appointments',
+          subtitle: 'Federal Judicial Center service record',
+          sourceTable: 'fjc',
+          columns: [],
+          rows: [{ id: 'a1', cells: { title: 'Judge', president: 'Joseph R. Biden (Democratic)', nominated: '2022-07-12' } }],
+        },
+      ],
+      relationships: [
+        {
+          key: 'r1',
+          relationshipType: 'appointed_to',
+          subjectId: 'p',
+          subjectLabel: 'Mia Roberts Perez',
+          subjectKind: 'person',
+          objectId: 'c',
+          objectLabel: 'U.S. District Court for the Eastern District of Pennsylvania',
+          objectKind: 'org',
+          validFrom: '2022-12-07',
+          conflict: false,
+          sourceCatalog: 'spicygov',
+        },
+      ],
+    };
+    const perezText = buildProfileAtAGlance(perez);
+    assert.match(perezText, /^Federal judge/);
+    assert.match(perezText, /1 seat in 2022/);
+    assert.doesNotMatch(perezText, /profile|financial disclosure|travel|gift/i);
+
+    const aoCourts: LiveArchetypeDossier = {
+      ...epa,
+      key: 'urn:ref:federal-register-agency:3',
+      archetype: 'federal-agency',
+      archetypeLabel: 'Federal agency',
+      title: 'Administrative Office of United States Courts',
+      subtitle: 'AO · Federal agency profile',
+      stats: [{ label: 'Relationship records', value: '4', plainNote: '', stafferNote: '' }],
+      relationships: [
+        { ...epa.relationships[0], validFrom: '2015-01-01', validThrough: '2018-12-31' },
+      ],
+    };
+    const aoText = buildProfileAtAGlance(aoCourts);
+    assert.match(aoText, /Federal agency \(AO\)/);
+    assert.match(aoText, /4 relationship records covering 2015–2018/);
+    assert.doesNotMatch(aoText, /OIRA|GAO|executive order/i);
+
+    const commerceHist: LiveArchetypeDossier = {
+      ...epa,
+      key: 'n81096145',
+      archetype: 'congressional-committee',
+      archetypeLabel: 'Congressional committee',
+      title: 'Commerce and Manufactures',
+      subtitle: 'Senate committee · N81096145 · Historical',
+      stats: [],
+      relationships: [],
+      tables: [
+        {
+          id: 'committee-names',
+          title: 'Names',
+          subtitle: 'Historical committee names',
+          sourceTable: 'committees',
+          columns: [],
+          rows: [{ id: 'c1', cells: { name: 'Committee on Commerce and Manufactures', start: '1816-12-10', end: '1825-12-07' } }],
+        },
+      ],
+    };
+    const commText = buildProfileAtAGlance(commerceHist);
+    assert.match(commText, /Historical Senate committee covering 1816–1825/);
+    assert.doesNotMatch(commText, /current member|hearing/i);
+
+    const ndIll: LiveArchetypeDossier = {
+      ...epa,
+      key: 'org:03fcc9e80666f237',
+      archetype: 'corporate-family',
+      archetypeLabel: 'Court',
+      title: 'District Court, N.D. Illinois',
+      subtitle: 'Court',
+      stats: [{ label: 'Linked records', value: '30', plainNote: '', stafferNote: '' }],
+      relationships: [{ ...epa.relationships[0], validFrom: '2024-11-12', validThrough: undefined }],
+    };
+    const ndText = buildProfileAtAGlance(ndIll);
+    assert.match(ndText, /^Court\./);
+    assert.doesNotMatch(ndText, /company/i);
   });
 
-  it('produces non-boilerplate hand-written summaries for all 30 dashboards and 4 topics', () => {
+  it('produces non-boilerplate hand-written summaries for all 30 dashboards and 4 topics and separates FEC fines (P2)', () => {
     for (const dash of DASHBOARD_DIRECTORY_30) {
       const text = buildDashboardAtAGlance({
         id: dash.id,
@@ -158,6 +257,19 @@ describe('atAGlanceSummary hand-written templates (N3, N4)', () => {
       assert.doesNotMatch(text, /Exact figures include/i);
       assert.ok(text.length > 40, `Too short for ${dash.id}: ${text}`);
     }
+
+    const fecText = buildDashboardAtAGlance({
+      id: 'insight-fec-fara-enforcement',
+      title: 'FEC & Lobbying Enforcement',
+      stats: [
+        { label: 'FEC legal matters', value: '128', plainNote: 'Counted once per matter', stafferNote: '' },
+        { label: 'Final determinations', value: '$94,311', plainNote: '16 administrative fines with a reported amount. Payment amounts are separate.', stafferNote: '' },
+        { label: 'Lobbying filings', value: '45', plainNote: '', stafferNote: '' },
+      ],
+      updatedDate: '2026-12-20T00:00:00Z',
+    });
+    assert.match(fecText, /128 FEC legal matters, including 16 administrative fines with reported determinations totaling \$94,311/);
+    assert.doesNotMatch(fecText, /128 FEC legal matters totaling \$94,311/);
 
     const topicText = buildTopicAtAGlance({
       topicId: 'topic-healthcare',

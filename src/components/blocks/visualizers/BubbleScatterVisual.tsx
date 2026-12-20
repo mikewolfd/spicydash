@@ -1,8 +1,8 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import type { BubblePoint } from '../../../types/visualizations';
 import { computeBubbleScatterLayout } from '../../../utils/tableVisualizerGeometry';
 import { CivicLink } from '../../CivicLink';
-import { ChartFrame } from '../../ui/ChartFrame';
+import { ChartFrame, handleChartItemKeyDown } from '../../ui/ChartFrame';
 
 export interface BubbleScatterVisualProps {
   xAxisLabel: string;
@@ -19,7 +19,7 @@ function renderBubbleDetailBar(activePoint: BubblePoint | null) {
   if (!activePoint) {
     return (
       <div className="text-xs text-ink-muted">
-        Select any point to inspect manufacturer, total public spending, patient count, and average annual cost per patient.
+        Tap or press Enter on any point to inspect exact totals, or use arrow keys to move across points.
       </div>
     );
   }
@@ -48,7 +48,7 @@ function renderBubbleDetailBar(activePoint: BubblePoint | null) {
           {activePoint.detail ?? activePoint.groupLabel}
         </div>
       </div>
-      <div className="flex flex-wrap items-center gap-3 text-xs shrink-0">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs shrink-0">
         <span className="font-mono tabular-nums font-semibold text-link">
           {activePoint.sizeLabel}
         </span>
@@ -63,6 +63,135 @@ function renderBubbleDetailBar(activePoint: BubblePoint | null) {
   );
 }
 
+function renderBubbleGridAndAxes(params: {
+  height: number;
+  padL: number;
+  padT: number;
+  plotW: number;
+  plotH: number;
+  xAxisLabel: string;
+  yAxisLabel: string;
+  quadrantLabels?: { topLeft: string; bottomRight: string };
+  visibleXTicks: { value: number; label: string; x: number }[];
+  yTicks: { value: number; label: string; y: number }[];
+}) {
+  const {
+    height,
+    padL,
+    padT,
+    plotW,
+    plotH,
+    xAxisLabel,
+    yAxisLabel,
+    quadrantLabels,
+    visibleXTicks,
+    yTicks,
+  } = params;
+  return (
+    <>
+      <line
+        x1={padL + plotW / 2}
+        y1={padT}
+        x2={padL + plotW / 2}
+        y2={padT + plotH}
+        stroke="var(--color-chart-grid)"
+        strokeDasharray="4 4"
+      />
+      <line
+        x1={padL}
+        y1={padT + plotH / 2}
+        x2={padL + plotW}
+        y2={padT + plotH / 2}
+        stroke="var(--color-chart-grid)"
+        strokeDasharray="4 4"
+      />
+      {quadrantLabels && (
+        <>
+          <text
+            x={padL + 8}
+            y={padT - 8}
+            fontSize="12"
+            fill="var(--color-ink-muted)"
+            className="font-sans"
+          >
+            {quadrantLabels.topLeft}
+          </text>
+          <text
+            x={padL + plotW - 4}
+            y={padT - 8}
+            textAnchor="end"
+            fontSize="12"
+            fill="var(--color-ink-muted)"
+            className="font-sans"
+          >
+            {quadrantLabels.bottomRight}
+          </text>
+        </>
+      )}
+      {yTicks.map((t) => (
+        <g key={`y-${t.value}`}>
+          <line x1={padL} y1={t.y} x2={padL + plotW} y2={t.y} stroke="var(--color-chart-grid)" />
+          <text
+            x={padL - 10}
+            y={t.y + 4}
+            textAnchor="end"
+            fontSize="12"
+            fill="var(--color-ink-muted)"
+            className="font-mono"
+          >
+            {t.label}
+          </text>
+        </g>
+      ))}
+      {visibleXTicks.map((t) => (
+        <g key={`x-${t.value}`}>
+          <line x1={t.x} y1={padT} x2={t.x} y2={padT + plotH} stroke="var(--color-chart-grid)" />
+          <text
+            x={t.x}
+            y={padT + plotH + 18}
+            textAnchor="middle"
+            fontSize="12"
+            fill="var(--color-ink-muted)"
+            className="font-mono"
+            data-axis-label="x"
+          >
+            {t.label}
+          </text>
+        </g>
+      ))}
+      <line
+        x1={padL}
+        y1={padT + plotH}
+        x2={padL + plotW}
+        y2={padT + plotH}
+        stroke="var(--color-chart-axis)"
+      />
+      <line x1={padL} y1={padT} x2={padL} y2={padT + plotH} stroke="var(--color-chart-axis)" />
+      <text
+        x={padL + plotW / 2}
+        y={height - 10}
+        textAnchor="middle"
+        fontSize="12"
+        fontWeight="600"
+        fill="var(--color-ink-secondary)"
+      >
+        {xAxisLabel}
+      </text>
+      <text
+        x={16}
+        y={padT + plotH / 2}
+        textAnchor="middle"
+        fontSize="12"
+        fontWeight="600"
+        fill="var(--color-ink-secondary)"
+        transform={`rotate(-90 16 ${padT + plotH / 2})`}
+      >
+        {yAxisLabel}
+      </text>
+    </>
+  );
+}
+
 export function BubbleScatterVisual({
   xAxisLabel,
   yAxisLabel,
@@ -73,7 +202,8 @@ export function BubbleScatterVisual({
   legend,
   points,
 }: BubbleScatterVisualProps) {
-  const [activeId, setActiveId] = useState<string | null>(() => points[0]?.id ?? null);
+  const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
+  const itemRefs = useRef<Array<SVGGElement | null>>([]);
 
   const layout = useMemo(
     () => computeBubbleScatterLayout(points, xUnit, yUnit),
@@ -81,8 +211,23 @@ export function BubbleScatterVisual({
   );
   const { width, height, padL, padT, plotW, plotH, xTicks, yTicks, plotted } = layout;
 
-  const activePoint =
-    points.find((p) => p.id === activeId) ?? points[0] ?? null;
+  const visibleXTicks = useMemo(() => {
+    const kept: typeof xTicks = [];
+    for (const tick of xTicks) {
+      if (kept.length === 0 || Math.abs(tick.x - kept[kept.length - 1].x) >= 52) {
+        kept.push(tick);
+      }
+    }
+    return kept;
+  }, [xTicks]);
+
+  const safeIdx =
+    selectedIdx !== null && selectedIdx < plotted.length ? selectedIdx : null;
+  const activePoint = safeIdx !== null ? plotted[safeIdx]?.pt ?? null : null;
+
+  const toggleIdx = (idx: number) => {
+    setSelectedIdx((prev) => (prev === idx ? null : idx));
+  };
 
   const tableHeaders = ['Item', 'Group', xAxisLabel, yAxisLabel, 'Total'];
   const tableRows = points.map((p) => ({
@@ -108,7 +253,10 @@ export function BubbleScatterVisual({
 
       <ChartFrame
         ariaLabel={`Bubble scatter plot comparing ${xAxisLabel} and ${yAxisLabel}`}
+        chartVariant="bubble-scatter"
         inspector={renderBubbleDetailBar(activePoint)}
+        inspectorOpen={activePoint !== null}
+        onCloseInspector={() => setSelectedIdx(null)}
         tableHeaders={tableHeaders}
         tableRows={tableRows}
       >
@@ -118,134 +266,44 @@ export function BubbleScatterVisual({
           role="group"
           aria-label={`Bubble scatter plot comparing ${xAxisLabel} and ${yAxisLabel}`}
         >
-          <line
-            x1={padL + plotW / 2}
-            y1={padT}
-            x2={padL + plotW / 2}
-            y2={padT + plotH}
-            stroke="var(--color-chart-grid)"
-            strokeDasharray="4 4"
-          />
-          <line
-            x1={padL}
-            y1={padT + plotH / 2}
-            x2={padL + plotW}
-            y2={padT + plotH / 2}
-            stroke="var(--color-chart-grid)"
-            strokeDasharray="4 4"
-          />
+          {renderBubbleGridAndAxes({
+            height,
+            padL,
+            padT,
+            plotW,
+            plotH,
+            xAxisLabel,
+            yAxisLabel,
+            quadrantLabels,
+            visibleXTicks,
+            yTicks,
+          })}
 
-          {quadrantLabels && (
-            <>
-              <text
-                x={padL + 8}
-                y={padT - 8}
-                fontSize="12"
-                fill="var(--color-ink-muted)"
-                className="font-sans"
-              >
-                {quadrantLabels.topLeft}
-              </text>
-              <text
-                x={padL + plotW - 4}
-                y={padT - 8}
-                textAnchor="end"
-                fontSize="12"
-                fill="var(--color-ink-muted)"
-                className="font-sans"
-              >
-                {quadrantLabels.bottomRight}
-              </text>
-            </>
-          )}
-
-          {yTicks.map((t) => (
-            <g key={`y-${t.value}`}>
-              <line x1={padL} y1={t.y} x2={padL + plotW} y2={t.y} stroke="var(--color-chart-grid)" />
-              <text
-                x={padL - 10}
-                y={t.y + 4}
-                textAnchor="end"
-                fontSize="12"
-                fill="var(--color-ink-muted)"
-                className="font-mono"
-              >
-                {t.label}
-              </text>
-            </g>
-          ))}
-
-          {xTicks.map((t) => (
-            <g key={`x-${t.value}`}>
-              <line x1={t.x} y1={padT} x2={t.x} y2={padT + plotH} stroke="var(--color-chart-grid)" />
-              <text
-                x={t.x}
-                y={padT + plotH + 18}
-                textAnchor="middle"
-                fontSize="12"
-                fill="var(--color-ink-muted)"
-                className="font-mono"
-              >
-                {t.label}
-              </text>
-            </g>
-          ))}
-
-          <line
-            x1={padL}
-            y1={padT + plotH}
-            x2={padL + plotW}
-            y2={padT + plotH}
-            stroke="var(--color-chart-axis)"
-          />
-          <line
-            x1={padL}
-            y1={padT}
-            x2={padL}
-            y2={padT + plotH}
-            stroke="var(--color-chart-axis)"
-          />
-
-          <text
-            x={padL + plotW / 2}
-            y={height - 10}
-            textAnchor="middle"
-            fontSize="12"
-            fontWeight="600"
-            fill="var(--color-ink-secondary)"
-          >
-            {xAxisLabel}
-          </text>
-          <text
-            x={16}
-            y={padT + plotH / 2}
-            textAnchor="middle"
-            fontSize="12"
-            fontWeight="600"
-            fill="var(--color-ink-secondary)"
-            transform={`rotate(-90 16 ${padT + plotH / 2})`}
-          >
-            {yAxisLabel}
-          </text>
-
-          {plotted.map(({ pt, cx, cy, r, shortBrand, labelX, labelY, labelAnchor, needsLeader, showLabel }) => {
-            const isActive = activePoint?.id === pt.id;
+          {plotted.map(({ pt, cx, cy, r, shortBrand, labelX, labelY, labelAnchor, needsLeader, showLabel }, idx) => {
+            const isActive = safeIdx === idx;
             return (
               <g
                 key={pt.id}
+                ref={(el) => {
+                  itemRefs.current[idx] = el;
+                }}
                 role="button"
                 tabIndex={0}
-                className="cursor-pointer"
+                data-chart-item-idx={idx}
+                aria-pressed={isActive}
+                className="cursor-pointer focus:outline-none"
                 aria-label={`${pt.label} by ${pt.sublabel ?? 'manufacturer'}: ${pt.xLabel} patients, ${pt.yLabel} per patient, ${pt.sizeLabel} total`}
-                onMouseEnter={() => setActiveId(pt.id)}
-                onFocus={() => setActiveId(pt.id)}
-                onClick={() => setActiveId(pt.id)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    setActiveId(pt.id);
-                  }
-                }}
+                onClick={() => toggleIdx(idx)}
+                onKeyDown={(e) =>
+                  handleChartItemKeyDown({
+                    e,
+                    idx,
+                    count: plotted.length,
+                    itemRefs,
+                    onSelect: setSelectedIdx,
+                    onToggle: toggleIdx,
+                  })
+                }
               >
                 {showLabel && needsLeader && (
                   <line
@@ -261,9 +319,8 @@ export function BubbleScatterVisual({
                 <circle
                   cx={cx}
                   cy={cy}
-                  r={Math.max(46, r)}
+                  r={Math.max(22, r + 6)}
                   fill="transparent"
-                  pointerEvents="none"
                 />
                 <circle
                   cx={cx}
@@ -294,3 +351,4 @@ export function BubbleScatterVisual({
     </div>
   );
 }
+

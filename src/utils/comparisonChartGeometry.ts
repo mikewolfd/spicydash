@@ -78,6 +78,9 @@ export interface PlottedBarLinePoint {
   showPrimaryLabel: boolean;
   showSecondaryLabel: boolean;
   showLineLabel: boolean;
+  showXLabel: boolean;
+  showCallout: boolean;
+  shortXLabel: string;
   cleanCallout: string | null;
 }
 
@@ -185,6 +188,9 @@ export function computeBarLineComboLayout(
         ? rawCallout
         : null;
 
+    const shortXLabel =
+      pt.label.length > 14 && slotW < 105 ? `${pt.label.slice(0, 12).trimEnd()}…` : pt.label;
+
     return {
       pt,
       idx,
@@ -202,6 +208,9 @@ export function computeBarLineComboLayout(
       showPrimaryLabel: false,
       showSecondaryLabel: false,
       showLineLabel: false,
+      showXLabel: false,
+      showCallout: false,
+      shortXLabel,
       cleanCallout,
     };
   });
@@ -275,6 +284,24 @@ export function computeBarLineComboLayout(
         item.showLineLabel = true;
         placedBoxes.push(box);
         break;
+      }
+    }
+  }
+
+  // Priority 4: Place X-axis labels & callouts without horizontal collision
+  const placedXBoxes: LabelBox[] = [];
+  const placedCalloutBoxes: LabelBox[] = [];
+  for (const item of plotted) {
+    const xBox = estimateTextBox(item.cx, padT + plotH + 20, item.shortXLabel);
+    if (!placedXBoxes.some((b) => boxesOverlap(b, xBox, 8))) {
+      item.showXLabel = true;
+      placedXBoxes.push(xBox);
+    }
+    if (item.cleanCallout) {
+      const cBox = estimateTextBox(item.cx, padT + plotH + 38, item.cleanCallout);
+      if (!placedCalloutBoxes.some((b) => boxesOverlap(b, cBox, 8))) {
+        item.showCallout = true;
+        placedCalloutBoxes.push(cBox);
       }
     }
   }

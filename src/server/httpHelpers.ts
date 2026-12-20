@@ -55,10 +55,91 @@ export function sendCsvDownload(
   const safeName = sanitizeDownloadFilename(filename);
   res.setHeader('Content-Type', 'text/csv; charset=utf-8');
   res.setHeader('Content-Disposition', `attachment; filename="${safeName}"`);
+  res.setHeader('Access-Control-Expose-Headers', 'Content-Disposition, X-Export-Row-Count');
   if (typeof maxAgeSeconds === 'number') {
     res.setHeader('Cache-Control', `public, max-age=${maxAgeSeconds}`);
   }
   res.send(csv);
+}
+
+export interface StreamCsvOptions {
+  filename: string;
+  rowCount: number;
+  scopeComment?: string;
+  columns: { key: string; label: string }[];
+  rows: { cells: Record<string, string> }[];
+  escapeCell: (val: unknown) => string;
+  maxAgeSeconds?: number;
+  chunkSize?: number;
+}
+
+function writeChunkWithBackpressure(res: Response, chunk: string): Promise<void> {
+  if (res.write(chunk)) return Promise.resolve();
+  return new Promise<void>((resolve, reject) => {
+    const onDrain = () => {
+      cleanup();
+      resolve();
+    };
+    const onError = (err: Error) => {
+      cleanup();
+      reject(err);
+    };
+    const onClose = () => {
+      cleanup();
+      resolve();
+    };
+    const cleanup = () => {
+      res.off('drain', onDrain);
+      res.off('error', onError);
+      res.off('close', onClose);
+    };
+    res.once('drain', onDrain);
+    res.once('error', onError);
+    res.once('close', onClose);
+  });
+}
+
+/**
+ * Streams an entire CSV export in fixed-size row chunks so large tables (90k+ rows)
+ * export completely without building a multi-megabyte string in server RAM (CL-UX-1 F1).
+ */
+export async function streamCsvDownload(
+  res: Response,
+  options: StreamCsvOptions
+): Promise<void> {
+  const safeName = sanitizeDownloadFilename(options.filename);
+  const chunkSize = options.chunkSize ?? 500;
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+  res.setHeader('Content-Disposition', `attachment; filename="${safeName}"`);
+  res.setHeader('X-Export-Row-Count', String(options.rowCount));
+  res.setHeader('Access-Control-Expose-Headers', 'Content-Disposition, X-Export-Row-Count');
+  if (typeof options.maxAgeSeconds === 'number') {
+    res.setHeader('Cache-Control', `public, max-age=${options.maxAgeSeconds}`);
+  }
+
+  const headLines: string[] = [];
+  if (options.scopeComment) {
+    headLines.push(options.scopeComment);
+  }
+  headLines.push(options.columns.map((c) => options.escapeCell(c.label)).join(','));
+  await writeChunkWithBackpressure(res, `${headLines.join('\n')}\n`);
+
+  const keys = options.columns.map((c) => c.key);
+  const total = options.rows.length;
+  for (let start = 0; start < total; start += chunkSize) {
+    if (res.writableEnded || res.destroyed) return;
+    const end = Math.min(total, start + chunkSize);
+    const lines: string[] = [];
+    for (let i = start; i < end; i++) {
+      const cells = options.rows[i].cells;
+      lines.push(keys.map((k) => options.escapeCell(cells[k] ?? '')).join(','));
+    }
+    const suffix = end < total ? '\n' : '';
+    await writeChunkWithBackpressure(res, `${lines.join('\n')}${suffix}`);
+  }
+  if (!res.writableEnded) {
+    res.end();
+  }
 }
 
 export interface AsyncRouteOptions {

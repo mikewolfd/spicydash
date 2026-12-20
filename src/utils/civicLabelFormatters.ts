@@ -56,10 +56,21 @@ const BILL_VERSION_LABELS: Record<string, string> = {
   'engrossed-in-senate': 'Engrossed (Senate)',
   'engrossed-amendment-house': 'Engrossed amendment (House)',
   'engrossed-amendment-senate': 'Engrossed amendment (Senate)',
+  'engrossed-amendment-in-house': 'Engrossed amendment (House)',
+  'engrossed-amendment-in-senate': 'Engrossed amendment (Senate)',
   'referred-in-senate': 'Referred in Senate',
   'referred-in-house': 'Referred in House',
   'enrolled-bill': 'Enrolled bill',
   'placed-on-calendar-senate': 'Placed on calendar (Senate)',
+  'placed-on-calendar-house': 'Placed on calendar (House)',
+  'agreed-to-house': 'Agreed to (House)',
+  'agreed-to-senate': 'Agreed to (Senate)',
+  'public-print': 'Public print',
+  'public-law': 'Public law',
+  'reported-with-amendment-house': 'Reported with amendment (House)',
+  'reported-with-amendment-senate': 'Reported with amendment (Senate)',
+  'considered-and-passed-house': 'Considered and passed (House)',
+  'considered-and-passed-senate': 'Considered and passed (Senate)',
 };
 
 export function formatBillVersionCode(raw: string | null | undefined): string {

@@ -1,24 +1,80 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { ArrowRight } from 'lucide-react';
 import type { ComparisonChartSection } from '../../../types/visualizations';
 import { computeBenchmarkBarLayout } from '../../../utils/comparisonChartGeometry';
 import { CivicLink } from '../../CivicLink';
+import {
+  ChartFrame,
+  handleChartItemKeyDown,
+  isInteractiveChild,
+} from '../../ui/ChartFrame';
 
 export interface BenchmarkBarChartProps {
   chart: ComparisonChartSection;
 }
 
 export function BenchmarkBarChart({ chart }: BenchmarkBarChartProps) {
-  const [selectedIdx, setSelectedIdx] = useState<number>(0);
+  const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
+  const itemRefs = useRef<Array<HTMLDivElement | null>>([]);
   const { benchmark, benchmarkPct, ticks, rows } = useMemo(
     () => computeBenchmarkBarLayout(chart),
     [chart]
   );
-  const safeIdx = selectedIdx < chart.points.length ? selectedIdx : 0;
-  const activePoint = chart.points[safeIdx] ?? null;
+  const safeIdx =
+    selectedIdx !== null && selectedIdx < chart.points.length ? selectedIdx : null;
+  const activeRow = safeIdx !== null ? rows[safeIdx] ?? null : null;
+
+  const toggleIdx = (idx: number) => {
+    setSelectedIdx((prev) => (prev === idx ? null : idx));
+  };
+
+  const tableHeaders = [
+    'Agency',
+    chart.primarySeriesName || 'Average days',
+    `${benchmark}d benchmark delta`,
+  ];
+  const tableRows = rows.map(({ pt, deltaText }) => ({
+    label: pt.label,
+    values: [pt.primaryLabel, deltaText],
+  }));
+
+  const inspector = activeRow ? (
+    <div className="font-sans text-xs text-ink-secondary">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <div>
+          <span className="font-semibold text-ink">{activeRow.pt.label}</span>
+          {activeRow.pt.meta && (
+            <span className="ml-2 text-ink-muted">· {activeRow.pt.meta}</span>
+          )}
+        </div>
+        <div className="flex flex-wrap items-baseline gap-2 font-mono tabular-nums">
+          <span className="font-semibold text-ink">{activeRow.pt.primaryLabel}</span>
+          <span className={`font-medium ${activeRow.statusColorClass}`}>
+            {activeRow.deltaText}
+          </span>
+        </div>
+      </div>
+      {activeRow.pt.note && (
+        <div className="mt-1 text-ink-secondary">{activeRow.pt.note}</div>
+      )}
+    </div>
+  ) : (
+    <span className="font-sans text-xs text-ink-muted">
+      Dashed line marks the {benchmark}-day benchmark. Tap or press Enter on any agency bar to inspect details, or use arrow keys to move across bars.
+    </span>
+  );
 
   return (
-    <div className="mt-4">
+    <ChartFrame
+      ariaLabel={`${chart.title} benchmark chart`}
+      chartVariant="benchmark-bar"
+      scrollBox={false}
+      inspector={inspector}
+      inspectorOpen={activeRow !== null}
+      onCloseInspector={() => setSelectedIdx(null)}
+      tableHeaders={tableHeaders}
+      tableRows={tableRows}
+    >
       <div className="hidden sm:grid sm:grid-cols-12 items-end gap-4 pb-2 border-b border-line text-xs font-mono text-ink-muted">
         <span className="sm:col-span-3 font-sans font-semibold text-ink-secondary">Agency</span>
         <div className="sm:col-span-6 relative h-8">
@@ -56,21 +112,31 @@ export function BenchmarkBarChart({ chart }: BenchmarkBarChartProps) {
 
           return (
             <div
-              key={pt.label}
+              key={`${pt.label}-${idx}`}
+              ref={(el) => {
+                itemRefs.current[idx] = el;
+              }}
               role="button"
               tabIndex={0}
-              onMouseEnter={() => setSelectedIdx(idx)}
-              onFocus={() => setSelectedIdx(idx)}
-              onClick={() => setSelectedIdx(idx)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault();
-                  setSelectedIdx(idx);
-                }
+              data-chart-item-idx={idx}
+              aria-pressed={isActive}
+              onClick={(e) => {
+                if (isInteractiveChild(e.target)) return;
+                toggleIdx(idx);
               }}
+              onKeyDown={(e) =>
+                handleChartItemKeyDown({
+                  e,
+                  idx,
+                  count: rows.length,
+                  itemRefs,
+                  onSelect: setSelectedIdx,
+                  onToggle: toggleIdx,
+                })
+              }
               aria-label={`${pt.label}: ${pt.primaryLabel}, ${deltaText} (${benchmark}-day benchmark)`}
-              className={`grid grid-cols-1 sm:grid-cols-12 items-center gap-2 sm:gap-4 py-3 px-2 rounded-md cursor-pointer transition-colors ${
-                isActive ? 'bg-subtle' : 'hover:bg-subtle'
+              className={`grid grid-cols-1 sm:grid-cols-12 items-center gap-2 sm:gap-4 py-3 px-2 rounded-md cursor-pointer transition-colors focus:outline-none focus:ring-2 focus:ring-accent ${
+                isActive ? 'bg-subtle ring-1 ring-accent/40' : 'hover:bg-subtle'
               }`}
             >
               <div className="sm:col-span-3 min-w-0">
@@ -114,24 +180,7 @@ export function BenchmarkBarChart({ chart }: BenchmarkBarChartProps) {
           );
         })}
       </div>
-
-      <div className="mt-3 rounded-md border border-line-subtle bg-paper px-3.5 py-2.5 font-sans text-xs text-ink-secondary">
-        {activePoint ? (
-          <div>
-            <span className="font-semibold text-ink">{activePoint.label}</span>
-            {activePoint.meta && (
-              <span className="ml-2 text-ink-muted">· {activePoint.meta}</span>
-            )}
-            {activePoint.note && (
-              <div className="mt-0.5 text-ink-secondary">{activePoint.note}</div>
-            )}
-          </div>
-        ) : (
-          <span className="text-ink-muted">
-            Dashed vertical line marks the {benchmark}-day Executive Order 12866 review benchmark. Select any agency for full volume and major-rule context.
-          </span>
-        )}
-      </div>
-    </div>
+    </ChartFrame>
   );
 }
+

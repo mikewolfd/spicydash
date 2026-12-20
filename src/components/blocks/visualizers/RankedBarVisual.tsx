@@ -1,8 +1,12 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { ArrowRight } from 'lucide-react';
 import type { RankedBarItem } from '../../../types/visualizations';
 import { CivicLink } from '../../CivicLink';
-import { CardWell } from '../../ui/Card';
+import {
+  ChartFrame,
+  handleChartItemKeyDown,
+  isInteractiveChild,
+} from '../../ui/ChartFrame';
 
 export interface RankedBarVisualProps {
   legend?: { label: string; color: string }[];
@@ -10,9 +14,47 @@ export interface RankedBarVisualProps {
 }
 
 export function RankedBarVisual({ legend, items }: RankedBarVisualProps) {
-  const [activeId, setActiveId] = useState<string | null>(() => items[0]?.id ?? null);
+  const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
+  const itemRefs = useRef<Array<HTMLDivElement | null>>([]);
   const maxVal = Math.max(...items.map((i) => Math.abs(i.value)), 1);
-  const activeItem = items.find((i) => i.id === activeId) ?? items[0] ?? null;
+  const safeIdx =
+    selectedIdx !== null && selectedIdx < items.length ? selectedIdx : null;
+  const activeItem = safeIdx !== null ? items[safeIdx] ?? null : null;
+
+  const toggleIdx = (idx: number) => {
+    setSelectedIdx((prev) => (prev === idx ? null : idx));
+  };
+
+  const hasMeta = items.some((i) => Boolean(i.meta));
+  const tableHeaders = ['Item', 'Value', ...(hasMeta ? ['Context'] : [])];
+  const tableRows = items.map((item) => ({
+    label: item.label,
+    values: [item.valueLabel, ...(hasMeta ? [item.meta ?? '—'] : [])],
+  }));
+
+  const inspector = activeItem ? (
+    <div className="text-xs text-ink-secondary">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <div>
+          <span className="font-semibold text-ink">{activeItem.label}</span>
+          {activeItem.sublabel && (
+            <span className="ml-1.5 text-ink-muted">· {activeItem.sublabel}</span>
+          )}
+        </div>
+        <span className="font-mono font-semibold tabular-nums text-ink">
+          {activeItem.valueLabel}
+          {activeItem.meta ? ` · ${activeItem.meta}` : ''}
+        </span>
+      </div>
+      {activeItem.detail && (
+        <div className="mt-1 text-ink-secondary">{activeItem.detail}</div>
+      )}
+    </div>
+  ) : (
+    <span className="text-xs text-ink-muted">
+      Tap or press Enter on any bar to inspect exact figures, or use arrow keys to move across bars.
+    </span>
+  );
 
   return (
     <div className="mt-4">
@@ -29,80 +71,96 @@ export function RankedBarVisual({ legend, items }: RankedBarVisualProps) {
         </div>
       )}
 
-      <div className="space-y-3.5">
-        {items.map((item) => {
-          const widthPct = Math.max(0, (Math.abs(item.value) / maxVal) * 100);
-          const isActive = activeItem?.id === item.id;
+      <ChartFrame
+        ariaLabel="Ranked horizontal bar chart"
+        chartVariant="ranked-bars"
+        scrollBox={false}
+        inspector={inspector}
+        inspectorOpen={activeItem !== null}
+        onCloseInspector={() => setSelectedIdx(null)}
+        tableHeaders={tableHeaders}
+        tableRows={tableRows}
+      >
+        <div className="space-y-3">
+          {items.map((item, idx) => {
+            const widthPct = Math.max(0, (Math.abs(item.value) / maxVal) * 100);
+            const isActive = safeIdx === idx;
 
-          return (
-            <div
-              key={item.id}
-              tabIndex={0}
-              onMouseEnter={() => setActiveId(item.id)}
-              onFocus={() => setActiveId(item.id)}
-              onClick={() => setActiveId(item.id)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault();
-                  setActiveId(item.id);
+            return (
+              <div
+                key={item.id}
+                ref={(el) => {
+                  itemRefs.current[idx] = el;
+                }}
+                role="button"
+                tabIndex={0}
+                data-chart-item-idx={idx}
+                aria-pressed={isActive}
+                onClick={(e) => {
+                  if (isInteractiveChild(e.target)) return;
+                  toggleIdx(idx);
+                }}
+                onKeyDown={(e) =>
+                  handleChartItemKeyDown({
+                    e,
+                    idx,
+                    count: items.length,
+                    itemRefs,
+                    onSelect: setSelectedIdx,
+                    onToggle: toggleIdx,
+                  })
                 }
-              }}
-              aria-label={`${item.label}: ${item.valueLabel}${item.sublabel ? `, ${item.sublabel}` : ''}`}
-              className={`rounded-sm py-1 px-1.5 cursor-pointer ${
-                isActive ? 'bg-subtle' : ''
-              }`}
-            >
-              <div className="flex flex-wrap items-baseline justify-between gap-2 text-sm">
-                <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 min-w-0">
-                  <CivicLink
-                    text={item.label}
-                    destination={item.destination}
-                    targetRecordId={item.targetRecordId}
-                    className="inline-flex items-center gap-1 font-semibold"
-                  >
-                    <span>{item.label}</span>
-                    {item.targetRecordId && (
-                      <ArrowRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                    )}
-                  </CivicLink>
-                  {item.sublabel && (
-                    <span className="text-xs text-ink-muted">· {item.sublabel}</span>
-                  )}
-                </div>
-
-                <div className="flex items-baseline gap-2.5 text-xs shrink-0">
-                  {item.meta && <span className="text-ink-muted">{item.meta}</span>}
-                  <span className="font-mono font-semibold tabular-nums text-ink">
-                    {item.valueLabel}
-                  </span>
-                </div>
-              </div>
-
-              <svg
-                viewBox="0 0 400 10"
-                preserveAspectRatio="none"
-                className="mt-1.5 h-2.5 w-full block"
-                aria-hidden="true"
+                aria-label={`${item.label}: ${item.valueLabel}${item.sublabel ? `, ${item.sublabel}` : ''}`}
+                className={`rounded-md py-1.5 px-2 cursor-pointer transition-colors focus:outline-none focus:ring-2 focus:ring-accent ${
+                  isActive ? 'bg-subtle ring-1 ring-accent/40' : 'hover:bg-subtle'
+                }`}
               >
-                <rect width="400" height="10" rx="2" fill="var(--color-subtle)" />
-                <rect
-                  width={Math.max(2, (widthPct / 100) * 400)}
-                  height="10"
-                  rx="2"
-                  fill={item.color ?? 'var(--color-chart-1)'}
-                />
-              </svg>
-            </div>
-          );
-        })}
-      </div>
+                <div className="flex flex-wrap items-baseline justify-between gap-2 text-sm">
+                  <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 min-w-0">
+                    <CivicLink
+                      text={item.label}
+                      destination={item.destination}
+                      targetRecordId={item.targetRecordId}
+                      className="inline-flex items-center gap-1 font-semibold"
+                    >
+                      <span>{item.label}</span>
+                      {item.targetRecordId && (
+                        <ArrowRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      )}
+                    </CivicLink>
+                    {item.sublabel && (
+                      <span className="text-xs text-ink-muted">· {item.sublabel}</span>
+                    )}
+                  </div>
 
-      {activeItem && activeItem.detail && (
-        <CardWell className="mt-4 text-xs text-ink-secondary">
-          <span className="font-semibold text-ink">{activeItem.label}:</span>{' '}
-          <span>{activeItem.detail}</span>
-        </CardWell>
-      )}
+                  <div className="flex items-baseline gap-2.5 text-xs shrink-0">
+                    {item.meta && <span className="text-ink-muted">{item.meta}</span>}
+                    <span className="font-mono font-semibold tabular-nums text-ink">
+                      {item.valueLabel}
+                    </span>
+                  </div>
+                </div>
+
+                <svg
+                  viewBox="0 0 400 10"
+                  preserveAspectRatio="none"
+                  className="mt-1.5 h-2.5 w-full block"
+                  aria-hidden="true"
+                >
+                  <rect width="400" height="10" rx="2" fill="var(--color-subtle)" />
+                  <rect
+                    width={Math.max(2, (widthPct / 100) * 400)}
+                    height="10"
+                    rx="2"
+                    fill={item.color ?? 'var(--color-chart-1)'}
+                  />
+                </svg>
+              </div>
+            );
+          })}
+        </div>
+      </ChartFrame>
     </div>
   );
 }
+

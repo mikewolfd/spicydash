@@ -242,7 +242,7 @@ export function computeCsrNotableTwoHopPaths(
           secondEdge: edge2,
           hasConflict,
           score: Math.round(score * 10) / 10,
-          summary: `${formatRelationshipLabel(edge1.relationshipType)} via ${viaSummary.label} -> ${formatRelationshipLabel(edge2.relationshipType)}`,
+          summary: `${formatRelationshipLabel(edge1.relationshipType)} via ${viaSummary.label} → ${formatRelationshipLabel(edge2.relationshipType)}`,
         });
       }
     }

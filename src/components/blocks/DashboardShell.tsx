@@ -36,6 +36,7 @@ export interface DashboardShellProps {
   csvLabel?: string;
   onExportCsv?: () => void;
   csvSaved?: boolean;
+  csvStatus?: { kind: 'ok' | 'error'; message: string } | null;
   stats: KeyStat[];
   mainColumn: ReactNode;
   sideRail: ReactNode;
@@ -71,8 +72,9 @@ export function DashboardShell({
   subtitle,
   onOpenCatalogDrawer,
   onExportCsv,
-  csvLabel = 'Export CSV',
+  csvLabel = 'Download key figures',
   csvSaved = false,
+  csvStatus = null,
   stats,
   mainColumn,
   sideRail,
@@ -165,7 +167,7 @@ export function DashboardShell({
                       className="h-4 w-4 shrink-0 text-ok-ink"
                       aria-hidden="true"
                     />
-                    <span role="status">Download started</span>
+                    <span>Downloaded</span>
                   </>
                 ) : (
                   <>
@@ -177,6 +179,23 @@ export function DashboardShell({
             )}
           </ControlRow>
         </div>
+
+        {csvStatus && (
+          <div
+            role={csvStatus.kind === 'error' ? 'alert' : 'status'}
+            aria-live="polite"
+            className={`mt-3 flex flex-wrap items-center gap-2 border-t border-line-subtle pt-2.5 text-xs ${
+              csvStatus.kind === 'error' ? 'text-danger-ink' : 'text-ink-secondary'
+            }`}
+          >
+            <span>{csvStatus.message}</span>
+            {csvStatus.kind === 'error' && onExportCsv && (
+              <Button variant="secondary" size="compact" onClick={onExportCsv}>
+                Try again
+              </Button>
+            )}
+          </div>
+        )}
       </Card>
 
       {topBanner}

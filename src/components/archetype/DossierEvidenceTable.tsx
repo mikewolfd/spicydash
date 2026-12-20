@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Search } from 'lucide-react';
+import { RotateCcw, Search } from 'lucide-react';
 import { useIsPhone } from '../../hooks/useMediaQuery';
 import {
   makeWidgetParamPrefix,
@@ -251,6 +251,24 @@ export function DossierEvidenceTable({
                   className="w-full pl-9"
                 />
               </div>
+              {filterText.trim().length > 0 && (
+                <>
+                  <span className="text-xs font-semibold text-link tabular-nums whitespace-nowrap">
+                    1 filter active
+                  </span>
+                  <Button
+                    variant="secondary"
+                    size="compact"
+                    onClick={() => {
+                      setFilterText('');
+                      setVisibleCount(initialLimit);
+                    }}
+                  >
+                    <RotateCcw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span>Clear filters</span>
+                  </Button>
+                </>
+              )}
             </ControlRow>
           )}
         </div>

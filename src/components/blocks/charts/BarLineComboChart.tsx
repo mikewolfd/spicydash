@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
+import { ArrowRight } from 'lucide-react';
 import { useCivicNavigation } from '../../../context/CivicNavigationContext';
 import type {
   ComparisonChartSection,
@@ -8,24 +9,29 @@ import {
   computeBarLineComboLayout,
   extractShortBarValue,
 } from '../../../utils/comparisonChartGeometry';
-import { ChartFrame } from '../../ui/ChartFrame';
+import { ChartFrame, handleChartItemKeyDown } from '../../ui/ChartFrame';
 
 export interface BarLineComboChartProps {
   chart: ComparisonChartSection;
   onOpenRecordId?: (recordId: string) => void;
 }
 
-function renderBarLineInspector(
-  activePoint: ComparisonPoint | null,
-  pointCount: number
-) {
+function renderBarLineInspector(params: {
+  activePoint: ComparisonPoint | null;
+  pointCount: number;
+  onOpenPoint?: (pt: ComparisonPoint) => void;
+}) {
+  const { activePoint, pointCount, onOpenPoint } = params;
   if (!activePoint) {
     return (
       <div className="font-sans text-xs text-ink-muted">
-        Select a period to inspect spending, revenue, and deficit figures.
+        Tap or press Enter on any bar to inspect exact values{pointCount > 1 ? ', or use arrow keys to move across periods.' : '.'}
       </div>
     );
   }
+  const canOpen =
+    Boolean(activePoint.destination && activePoint.destination.kind !== 'none') ||
+    Boolean(activePoint.targetRecordId);
   return (
     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
       <div className="min-w-0">
@@ -36,13 +42,18 @@ function renderBarLineInspector(
         {activePoint.note && (
           <div className="mt-0.5 font-sans text-xs text-ink-secondary">{activePoint.note}</div>
         )}
-        {pointCount > 1 && (
-          <div className="mt-0.5 font-sans text-xs text-ink-muted">
-            Select any period bar above to compare details.
-          </div>
+        {canOpen && onOpenPoint && (
+          <button
+            type="button"
+            onClick={() => onOpenPoint(activePoint)}
+            className="mt-1 inline-flex items-center gap-1 font-sans text-xs font-medium text-link hover:underline"
+          >
+            <span>Open record</span>
+            <ArrowRight className="h-3 w-3 shrink-0" aria-hidden="true" />
+          </button>
         )}
       </div>
-      <div className="flex flex-wrap items-center gap-3 font-mono text-xs tabular-nums whitespace-nowrap shrink-0">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-xs tabular-nums">
         <span className="font-semibold text-link">{activePoint.primaryLabel}</span>
         {activePoint.secondaryLabel && (
           <span className="font-semibold text-warn-ink">{activePoint.secondaryLabel}</span>
@@ -59,7 +70,7 @@ function renderBarLineTrendOverlay(params: {
   linePath: string;
   lineColor: string;
   plotted: ReturnType<typeof computeBarLineComboLayout>['plotted'];
-  selectedIdx: number;
+  selectedIdx: number | null;
 }) {
   const { linePath, lineColor, plotted, selectedIdx } = params;
   return (
@@ -117,12 +128,56 @@ function renderBarLineTrendOverlay(params: {
   );
 }
 
+function renderBarLineAxes(layout: ReturnType<typeof computeBarLineComboLayout>) {
+  const { padL, plotW, useRightAxis, leftTicks, rightTicks, lineColor } = layout;
+  return (
+    <>
+      {leftTicks.map((tick) => (
+        <g key={`ly-${tick.label}`}>
+          <line
+            x1={padL}
+            y1={tick.y}
+            x2={padL + plotW}
+            y2={tick.y}
+            stroke={tick.value === 0 ? 'var(--color-chart-axis)' : 'var(--color-chart-grid)'}
+            strokeDasharray={tick.value === 0 ? undefined : '4 4'}
+          />
+          <text
+            x={padL - 10}
+            y={tick.y + 4}
+            textAnchor="end"
+            fontSize="12"
+            fill="var(--color-ink-muted)"
+            className="font-mono"
+          >
+            {tick.label}
+          </text>
+        </g>
+      ))}
+      {useRightAxis &&
+        rightTicks.map((tick) => (
+          <text
+            key={`ry-${tick.label}`}
+            x={padL + plotW + 10}
+            y={tick.y + 4}
+            textAnchor="start"
+            fontSize="12"
+            fill={lineColor}
+            className="font-mono"
+          >
+            {tick.label}
+          </text>
+        ))}
+    </>
+  );
+}
+
 export function BarLineComboChart({
   chart,
   onOpenRecordId,
 }: BarLineComboChartProps) {
-  const defaultIdx = Math.max(0, chart.points.length - 1);
-  const [selectedIdx, setSelectedIdx] = useState<number>(defaultIdx);
+  const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
+  const itemRefs = useRef<Array<SVGGElement | null>>([]);
   const civicNav = useCivicNavigation();
 
   const layout = useMemo(() => computeBarLineComboLayout(chart), [chart]);
@@ -132,24 +187,25 @@ export function BarLineComboChart({
     padL,
     padT,
     padB,
-    plotW,
     plotH,
     slotW,
     barW,
-    useRightAxis,
     hasLine,
     lineColor,
-    leftTicks,
-    rightTicks,
     plotted,
     linePath,
   } = layout;
 
-  const safeIdx = selectedIdx < chart.points.length ? selectedIdx : defaultIdx;
-  const activePoint: ComparisonPoint | null = chart.points[safeIdx] ?? null;
+  const safeIdx =
+    selectedIdx !== null && selectedIdx < chart.points.length ? selectedIdx : null;
+  const activePoint: ComparisonPoint | null =
+    safeIdx !== null ? chart.points[safeIdx] ?? null : null;
 
-  const activatePoint = (pt: ComparisonPoint, idx: number) => {
-    setSelectedIdx(idx);
+  const togglePoint = (idx: number) => {
+    setSelectedIdx((prev) => (prev === idx ? null : idx));
+  };
+
+  const openPointRecord = (pt: ComparisonPoint) => {
     if (pt.destination && pt.destination.kind !== 'none') {
       civicNav?.navigateToDestination(pt.destination);
     } else if (pt.targetRecordId && onOpenRecordId) {
@@ -175,7 +231,14 @@ export function BarLineComboChart({
   return (
     <ChartFrame
       ariaLabel={`${chart.title} chart`}
-      inspector={renderBarLineInspector(activePoint, chart.points.length)}
+      chartVariant={chart.variant ?? 'bar-line-combo'}
+      inspector={renderBarLineInspector({
+        activePoint,
+        pointCount: chart.points.length,
+        onOpenPoint: openPointRecord,
+      })}
+      inspectorOpen={activePoint !== null}
+      onCloseInspector={() => setSelectedIdx(null)}
       tableHeaders={tableHeaders}
       tableRows={tableRows}
     >
@@ -185,43 +248,7 @@ export function BarLineComboChart({
         role="group"
         aria-label={`${chart.title} vertical bar and trend line chart`}
       >
-        {leftTicks.map((tick) => (
-          <g key={`ly-${tick.label}`}>
-            <line
-              x1={padL}
-              y1={tick.y}
-              x2={padL + plotW}
-              y2={tick.y}
-              stroke={tick.value === 0 ? 'var(--color-chart-axis)' : 'var(--color-chart-grid)'}
-              strokeDasharray={tick.value === 0 ? undefined : '4 4'}
-            />
-            <text
-              x={padL - 10}
-              y={tick.y + 4}
-              textAnchor="end"
-              fontSize="12"
-              fill="var(--color-ink-muted)"
-              className="font-mono"
-            >
-              {tick.label}
-            </text>
-          </g>
-        ))}
-
-        {useRightAxis &&
-          rightTicks.map((tick) => (
-            <text
-              key={`ry-${tick.label}`}
-              x={padL + plotW + 10}
-              y={tick.y + 4}
-              textAnchor="start"
-              fontSize="12"
-              fill={lineColor}
-              className="font-mono"
-            >
-              {tick.label}
-            </text>
-          ))}
+        {renderBarLineAxes(layout)}
 
         {plotted.map(
           ({
@@ -237,25 +264,35 @@ export function BarLineComboChart({
             hasSecondary,
             showPrimaryLabel,
             showSecondaryLabel,
+            showXLabel,
+            showCallout,
+            shortXLabel,
             cleanCallout,
           }) => {
             const isActive = safeIdx === idx;
             return (
               <g
                 key={`${pt.label}-${idx}`}
+                ref={(el) => {
+                  itemRefs.current[idx] = el;
+                }}
                 role="button"
                 tabIndex={0}
+                data-chart-item-idx={idx}
+                aria-pressed={isActive}
                 aria-label={`${pt.label}: ${pt.primaryLabel}${pt.secondaryLabel ? `, ${pt.secondaryLabel}` : ''}${pt.lineLabel ? `, ${pt.lineLabel}` : ''}`}
-                onMouseEnter={() => setSelectedIdx(idx)}
-                onFocus={() => setSelectedIdx(idx)}
-                onClick={() => activatePoint(pt, idx)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    activatePoint(pt, idx);
-                  }
-                }}
-                className="cursor-pointer"
+                onClick={() => togglePoint(idx)}
+                onKeyDown={(e) =>
+                  handleChartItemKeyDown({
+                    e,
+                    idx,
+                    count: plotted.length,
+                    itemRefs,
+                    onSelect: setSelectedIdx,
+                    onToggle: togglePoint,
+                  })
+                }
+                className="cursor-pointer focus:outline-none"
               >
                 <rect
                   x={cx - slotW * 0.46}
@@ -264,6 +301,8 @@ export function BarLineComboChart({
                   height={plotH + padB}
                   rx={6}
                   fill={isActive ? 'var(--color-subtle)' : 'transparent'}
+                  stroke={isActive ? 'var(--color-accent)' : 'transparent'}
+                  strokeWidth={isActive ? 1.5 : 0}
                 />
 
                 <rect
@@ -314,18 +353,21 @@ export function BarLineComboChart({
                   </>
                 )}
 
-                <text
-                  x={cx}
-                  y={padT + plotH + 20}
-                  textAnchor="middle"
-                  fontSize="12"
-                  fontWeight="600"
-                  fill={isActive ? 'var(--color-link)' : 'var(--color-ink)'}
-                  className="font-mono"
-                >
-                  {pt.label}
-                </text>
-                {cleanCallout && (
+                {showXLabel && (
+                  <text
+                    x={cx}
+                    y={padT + plotH + 20}
+                    textAnchor="middle"
+                    fontSize="12"
+                    fontWeight="600"
+                    fill={isActive ? 'var(--color-link)' : 'var(--color-ink)'}
+                    className="font-mono"
+                    data-axis-label="x"
+                  >
+                    {shortXLabel}
+                  </text>
+                )}
+                {showCallout && cleanCallout && (
                   <text
                     x={cx}
                     y={padT + plotH + 38}
@@ -354,3 +396,4 @@ export function BarLineComboChart({
     </ChartFrame>
   );
 }
+

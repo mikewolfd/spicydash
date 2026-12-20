@@ -220,7 +220,7 @@ export function buildRevolvingDoorInsight(
       'Not listed in witness roster';
     const chamberStr = r.chamber
       ? `${String(r.chamber).charAt(0).toUpperCase()}${String(r.chamber).slice(1).toLowerCase()} hearing`
-      : String(r.role ?? 'Hearing witness -> LDA lobbyist').replace(/_/g, ' ');
+      : String(r.role ?? 'Hearing witness → LDA lobbyist').replace(/_/g, ' ');
     const lid = lobbyistKey(r) ?? '';
     const pkg = String(r.witness_package_id ?? '').trim();
     return {

@@ -5,6 +5,7 @@ import {
   asString as str,
   formatIsoDate,
 } from '../../../utils/civicPrimitives.ts';
+import { formatBillVersionCode } from '../../../utils/civicLabelFormatters.ts';
 import {
   formatVersionDates,
   makeBars,
@@ -30,7 +31,7 @@ export function transformBillDiffs(
       if (!fromDate || !toDate) undatedPairs++;
       return {
         billId: str(r.bill_id, 'Bill'),
-        transition: `${str(r.from_version_code, 'v1')} -> ${str(r.to_version_code, 'v2')}`,
+        transition: `${formatBillVersionCode(str(r.from_version_code, 'v1'))} → ${formatBillVersionCode(str(r.to_version_code, 'v2'))}`,
         added: num(r.added_count),
         removed: num(r.removed_count),
         modified: num(r.modified_count),
@@ -133,7 +134,7 @@ export function transformBillDiffs(
         sourceTable: 'section_diffs',
         columns: [
           { key: 'bill', label: 'Bill ID', mono: true, officialIdType: 'bill' },
-          { key: 'transition', label: 'Version transition', mono: true },
+          { key: 'transition', label: 'Version transition' },
           { key: 'added', label: 'Added', align: 'right', mono: true },
           { key: 'modified', label: 'Modified', align: 'right', mono: true },
           { key: 'removed', label: 'Removed', align: 'right', mono: true },

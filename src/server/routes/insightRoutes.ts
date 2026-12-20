@@ -1,15 +1,16 @@
 import type { Express } from 'express';
 import { getLiveActivityFeed } from '../activity/feedService.ts';
 import {
-  exportDashboardExplorerCsv,
+  escapeCsvCell,
+  prepareDashboardExplorerCsvStream,
   queryDashboardExplorer,
 } from '../explorers/explorerService.ts';
 import {
   asyncRoute,
   clampInt,
   clampStr,
-  sendCsvDownload,
   sendJsonCached,
+  streamCsvDownload,
 } from '../httpHelpers.ts';
 import {
   getAllLiveInsights,
@@ -110,8 +111,12 @@ export function registerInsightRoutes(app: Express): void {
           pageSize: clampInt(req.query.pageSize, 5, 100, 25),
         };
         if (req.query.format === 'csv') {
-          const csvResult = await exportDashboardExplorerCsv(params);
-          sendCsvDownload(res, csvResult.filename, csvResult.csv, 120);
+          const plan = await prepareDashboardExplorerCsvStream(params);
+          await streamCsvDownload(res, {
+            ...plan,
+            escapeCell: escapeCsvCell,
+            maxAgeSeconds: 120,
+          });
           return;
         }
         const payload = await queryDashboardExplorer(params);

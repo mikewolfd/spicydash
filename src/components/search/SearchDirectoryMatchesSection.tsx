@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ChevronDown, ChevronUp, ExternalLink as ExternalLinkIcon } from 'lucide-react';
+import { ChevronDown, ChevronUp, ExternalLink as ExternalLinkIcon, RotateCcw } from 'lucide-react';
 import type { EntityArchetypeId } from '../../types/navigation';
 import type { LiveSearchMatch } from '../../types/entities';
 import {
@@ -31,7 +31,9 @@ export interface SearchDirectoryMatchesSectionProps {
   totalDirectoryMatches: number;
   matchTypeBuckets: DirectoryMatchBucket[];
   activeTypeFilter: string;
+  exactOnly?: boolean;
   onSelectTypeFilter: (filterKey: string) => void;
+  onClearFilters?: () => void;
   onShowMore: () => void;
   onOpenArchetype: (archetype: EntityArchetypeId, key: string, displayName?: string) => void;
 }
@@ -174,12 +176,15 @@ export function SearchDirectoryMatchesSection({
   totalDirectoryMatches,
   matchTypeBuckets,
   activeTypeFilter,
+  exactOnly = false,
   onSelectTypeFilter,
+  onClearFilters,
   onShowMore,
   onOpenArchetype,
 }: SearchDirectoryMatchesSectionProps) {
   const [expandedGroups, setExpandedGroups] = useState<Set<string>>(() => new Set());
   const displayItems = groupDuplicateCorporateMatches(paginatedLiveMatches);
+  const activeFilterCount = (activeTypeFilter !== 'all' ? 1 : 0) + (exactOnly ? 1 : 0);
 
   const toggleGroup = (groupKey: string) => {
     setExpandedGroups((prev) => {
@@ -236,6 +241,24 @@ export function SearchDirectoryMatchesSection({
               />
             );
           })}
+          {activeFilterCount > 0 && (
+            <>
+              <span className="text-xs font-semibold text-link tabular-nums whitespace-nowrap">
+                {activeFilterCount} {activeFilterCount === 1 ? 'filter' : 'filters'} active
+              </span>
+              <Button
+                variant="secondary"
+                size="compact"
+                onClick={() => {
+                  onSelectTypeFilter('all');
+                  onClearFilters?.();
+                }}
+              >
+                <RotateCcw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>Clear filters</span>
+              </Button>
+            </>
+          )}
         </div>
       )}
 

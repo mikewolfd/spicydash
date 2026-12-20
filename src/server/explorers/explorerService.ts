@@ -1,6 +1,12 @@
+import { getStableDashboardTitle } from '../../data/dashboardDirectory.ts';
 import type { DataTableRow } from '../../types/visualizations.ts';
 import type { DashboardExploreResponse } from '../../types/entities.ts';
+import { escapeCsvCell } from '../../utils/civicPrimitives.ts';
 import { buildCsvDocument } from '../../utils/displayNormalization.ts';
+import {
+  buildCivicCsvFilename,
+  formatCsvScopeComment,
+} from '../../utils/downloadFile.ts';
 import {
   formatExplorerScopeClause,
   formatExplorerScopeText,
@@ -19,7 +25,7 @@ import { EXPLORER_REGISTRY } from './registry.ts';
 
 const DATASET_CACHE = new TtlCache<ExplorerDataset>({
   ttlMs: 10 * 60 * 1000,
-  maxEntries: 64,
+  maxEntries: 6,
 });
 
 function isExplorerDashboardId(id: string): id is ExplorerDashboardId {
@@ -111,9 +117,17 @@ export async function queryDashboardExplorer(
   };
 }
 
-export async function exportDashboardExplorerCsv(
+export interface ExplorerCsvStreamPlan {
+  filename: string;
+  rowCount: number;
+  scopeComment?: string;
+  columns: { key: string; label: string }[];
+  rows: { cells: Record<string, string> }[];
+}
+
+export async function prepareDashboardExplorerCsvStream(
   params: DashboardExploreParams
-): Promise<{ filename: string; csv: string }> {
+): Promise<ExplorerCsvStreamPlan> {
   const isFullBillsTab = params.insightId === 'insight-bill-diffs' && params.tab === 'bills';
   const dataset = isFullBillsTab
     ? await buildCongressBillsDataset(params.query, params.filter)
@@ -124,31 +138,62 @@ export async function exportDashboardExplorerCsv(
     sort: params.sort,
     dir: params.dir,
     page: 1,
-    pageSize: 5000,
+    pageSize: Math.max(1, dataset.rows.length),
   });
 
-  const rawCsv = buildCsvDocument(
-    dataset.columns.map((c) => ({ key: c.key, label: c.label })),
-    matchingRows.slice(0, 5000).map((r) => r.cells)
-  );
   const effectiveSliceOrder = dataset.sliceOrder ?? 'last';
   const scopeClause = formatExplorerScopeClause({
     scannedRows: dataset.scannedRows,
     sourceTotalRows: dataset.sourceTotalRows,
     sliceOrder: effectiveSliceOrder,
   });
-  const exportedTruncated = matchingRows.length > 5000;
-  let csv = rawCsv;
-  if (scopeClause || exportedTruncated) {
+  let scopeComment: string | undefined;
+  if (scopeClause) {
     const scopeLine = formatExplorerScopeText({
       totalMatches: matchingRows.length,
       scannedRows: dataset.scannedRows,
       sourceTotalRows: dataset.sourceTotalRows,
       sliceOrder: effectiveSliceOrder,
     });
-    const exportSuffix = exportedTruncated ? ' (CSV capped at first 5,000 rows)' : '';
-    csv = `# Scope: ${scopeLine}${exportSuffix}\n${rawCsv}`;
+    scopeComment = formatCsvScopeComment(scopeLine);
   }
-  const safeId = `${params.insightId}-${dataset.activeTab}`.replace(/[^a-z0-9_-]/gi, '');
-  return { filename: `${safeId}.csv`, csv };
+
+  const baseTitle = getStableDashboardTitle(params.insightId, dataset.title);
+  const isNonDefaultTab =
+    Boolean(dataset.tabs && dataset.tabs.length > 1 && dataset.activeTab !== dataset.tabs[0]?.id);
+  const activeTabLabel = isNonDefaultTab
+    ? dataset.tabs?.find((t) => t.id === dataset.activeTab)?.label ?? dataset.activeTab
+    : undefined;
+  const activeFilterLabel =
+    params.filter && params.filter !== 'all'
+      ? dataset.filterOptions?.find((o) => o.value === params.filter)?.label ?? params.filter
+      : undefined;
+  const filename = buildCivicCsvFilename({
+    baseTitle,
+    tabLabel: activeTabLabel,
+    filterValue: activeFilterLabel,
+    queryText: params.query,
+  });
+
+  return {
+    filename,
+    rowCount: matchingRows.length,
+    scopeComment,
+    columns: dataset.columns.map((c) => ({ key: c.key, label: c.label })),
+    rows: matchingRows,
+  };
 }
+
+export async function exportDashboardExplorerCsv(
+  params: DashboardExploreParams
+): Promise<{ filename: string; csv: string; rowCount: number }> {
+  const plan = await prepareDashboardExplorerCsvStream(params);
+  const rawCsv = buildCsvDocument(
+    plan.columns,
+    plan.rows.map((r) => r.cells)
+  );
+  const csv = plan.scopeComment ? `${plan.scopeComment}\n${rawCsv}` : rawCsv;
+  return { filename: plan.filename, csv, rowCount: plan.rowCount };
+}
+
+export { escapeCsvCell };
