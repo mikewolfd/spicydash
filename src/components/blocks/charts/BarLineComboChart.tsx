@@ -262,12 +262,6 @@ export function BarLineComboChart({
             sY,
             sH,
             hasSecondary,
-            showPrimaryLabel,
-            showSecondaryLabel,
-            showXLabel,
-            showCallout,
-            shortXLabel,
-            cleanCallout,
           }) => {
             const isActive = safeIdx === idx;
             return (
@@ -313,76 +307,100 @@ export function BarLineComboChart({
                   rx={3}
                   fill={isActive ? 'var(--color-accent-hover)' : 'var(--color-chart-1)'}
                 />
-                {showPrimaryLabel && (
-                  <text
-                    x={pX + barW / 2}
-                    y={pY - 7}
-                    textAnchor="middle"
-                    fontSize="12"
-                    fontWeight="600"
-                    fill="var(--color-chart-1)"
-                    className="font-mono"
-                  >
-                    {extractShortBarValue(pt.primaryLabel)}
-                  </text>
-                )}
 
                 {hasSecondary && pt.secondaryLabel && (
-                  <>
-                    <rect
-                      x={sX}
-                      y={sY}
-                      width={barW}
-                      height={sH}
-                      rx={3}
-                      fill="var(--color-chart-2)"
-                    />
-                    {showSecondaryLabel && (
-                      <text
-                        x={sX + barW / 2}
-                        y={sY - 7}
-                        textAnchor="middle"
-                        fontSize="12"
-                        fontWeight="600"
-                        fill="var(--color-chart-2)"
-                        className="font-mono"
-                      >
-                        {extractShortBarValue(pt.secondaryLabel)}
-                      </text>
-                    )}
-                  </>
-                )}
-
-                {showXLabel && (
-                  <text
-                    x={cx}
-                    y={padT + plotH + 20}
-                    textAnchor="middle"
-                    fontSize="12"
-                    fontWeight="600"
-                    fill={isActive ? 'var(--color-link)' : 'var(--color-ink)'}
-                    className="font-mono"
-                    data-axis-label="x"
-                  >
-                    {shortXLabel}
-                  </text>
-                )}
-                {showCallout && cleanCallout && (
-                  <text
-                    x={cx}
-                    y={padT + plotH + 38}
-                    textAnchor="middle"
-                    fontSize="12"
-                    fill="var(--color-ink-muted)"
-                    className="font-mono"
-                  >
-                    {cleanCallout}
-                  </text>
+                  <rect
+                    x={sX}
+                    y={sY}
+                    width={barW}
+                    height={sH}
+                    rx={3}
+                    fill="var(--color-chart-2)"
+                  />
                 )}
               </g>
             );
           }
         )}
+
+        <g aria-hidden="true" className="pointer-events-none">
+          {plotted.map(
+            ({
+              pt,
+              idx,
+              cx,
+              pX,
+              pY,
+              sX,
+              sY,
+              hasSecondary,
+              showPrimaryLabel,
+              showSecondaryLabel,
+              showXLabel,
+              showCallout,
+              shortXLabel,
+              cleanCallout,
+            }) => {
+              const isActive = safeIdx === idx;
+              return (
+                <g key={`lbl-${pt.label}-${idx}`}>
+                  {showPrimaryLabel && (
+                    <text
+                      x={pX + barW / 2}
+                      y={pY - 7}
+                      textAnchor="middle"
+                      fontSize="12"
+                      fontWeight="600"
+                      fill="var(--color-chart-1)"
+                      className="font-mono"
+                    >
+                      {extractShortBarValue(pt.primaryLabel)}
+                    </text>
+                  )}
+                  {hasSecondary && pt.secondaryLabel && showSecondaryLabel && (
+                    <text
+                      x={sX + barW / 2}
+                      y={sY - 7}
+                      textAnchor="middle"
+                      fontSize="12"
+                      fontWeight="600"
+                      fill="var(--color-chart-2)"
+                      className="font-mono"
+                    >
+                      {extractShortBarValue(pt.secondaryLabel)}
+                    </text>
+                  )}
+                  {showXLabel && (
+                    <text
+                      x={cx}
+                      y={padT + plotH + 20}
+                      textAnchor="middle"
+                      fontSize="12"
+                      fontWeight="600"
+                      fill={isActive ? 'var(--color-link)' : 'var(--color-ink)'}
+                      className="font-mono"
+                      data-axis-label="x"
+                    >
+                      {shortXLabel}
+                    </text>
+                  )}
+                  {showCallout && cleanCallout && (
+                    <text
+                      x={cx}
+                      y={padT + plotH + 38}
+                      textAnchor="middle"
+                      fontSize="12"
+                      fill="var(--color-ink-muted)"
+                      className="font-mono"
+                    >
+                      {cleanCallout}
+                    </text>
+                  )}
+                </g>
+              );
+            }
+          )}
+        </g>
 
         {hasLine &&
           linePath &&

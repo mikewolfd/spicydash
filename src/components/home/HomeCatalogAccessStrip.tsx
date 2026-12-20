@@ -38,12 +38,11 @@ export function HomeCatalogAccessStrip({
                 <h2 className="font-editorial font-normal text-xl text-ink">
                   Query the data catalog
                 </h2>
-                {liveDdkIndex && (
-                  <p className="text-xs text-ink-muted tabular-nums">
-                    SpicyGov: {liveDdkIndex.tableCount} public tables ·{' '}
-                    {formatRowCount(liveDdkIndex.totalRows)} rows
-                  </p>
-                )}
+                <p className="text-xs text-ink-muted tabular-nums">
+                  {liveDdkIndex
+                    ? `SpicyGov: ${liveDdkIndex.tableCount} public tables · ${formatRowCount(liveDdkIndex.totalRows)} rows`
+                    : 'Public federal Parquet and Iceberg tables'}
+                </p>
               </div>
             </div>
             <p className="mt-2.5 text-sm leading-relaxed text-ink-secondary">

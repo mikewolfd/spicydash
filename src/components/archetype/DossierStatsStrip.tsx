@@ -3,24 +3,44 @@ import {
   isPlainLeftClick,
   jumpToSectionById,
 } from '../../utils/destinationModel';
+import {
+  extractSourceTableFromNote,
+  formatSourceAttributionLine,
+} from '../../utils/homepageFormatting';
 import { StatGrid } from '../ui/StatGrid';
 import { StatTile } from '../ui/StatTile';
 
 interface DossierStatsStripProps {
   dossier: LiveArchetypeDossier;
+  dataDateLabel?: string;
   onJumpToRelationships: (filterRole?: string) => void;
 }
 
 export function DossierStatsStrip({
   dossier,
+  dataDateLabel,
   onJumpToRelationships,
 }: DossierStatsStripProps) {
   if (dossier.stats.length === 0) return null;
+  const fallbackSourceTable = dossier.ddkTables[0]?.tableName || dossier.servingTable;
 
   return (
     <section aria-label="Key record metrics">
       <StatGrid>
         {dossier.stats.map((st) => {
+          const existingText = `${st.label} ${st.plainNote ?? ''} ${st.scopeNote ?? ''}`;
+          const hasPeriodOrDate =
+            /\b(?:FY\s?\d{2,4}|18\d{2}|19\d{2}|20\d{2}|as of|catalog updated|all-time|current)\b/i.test(
+              existingText
+            );
+          const sourceCaption =
+            formatSourceAttributionLine({
+              sourceTable: extractSourceTableFromNote(st.stafferNote),
+              fallbackSourceTable,
+              dataDateLabel: hasPeriodOrDate ? undefined : dataDateLabel,
+              includePrefix: false,
+            }) ?? undefined;
+
           if (st.targetSectionId) {
             const resolvedTargetId =
               (st.targetSectionId === 'archetype-edges' ||
@@ -36,9 +56,9 @@ export function DossierStatsStrip({
                 unit={st.unit}
                 sublabel={st.plainNote}
                 scopeNote={st.scopeNote}
+                sourceCaption={sourceCaption}
                 coverage={st.coverage}
                 href={`#${resolvedTargetId}`}
-                ariaLabel={`${st.value}${st.unit ? ` ${st.unit}` : ''} ${st.label.toLowerCase()}, jump to section`}
                 onClick={(e) => {
                   if (!isPlainLeftClick(e)) return;
                   e.preventDefault();
@@ -59,6 +79,7 @@ export function DossierStatsStrip({
               unit={st.unit}
               sublabel={st.plainNote}
               scopeNote={st.scopeNote}
+              sourceCaption={sourceCaption}
               coverage={st.coverage}
             />
           );

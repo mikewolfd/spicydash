@@ -456,15 +456,15 @@ function buildNeighborhoodNarrative(
   const topLink = strongestLinks[0];
   const topKeystone = keystoneBridges[0];
   if (topLink && topLink.sharedBridgeCount >= 2) {
-    return `Strongest corridor: ${topLink.sharedBridgeCount} shared ${topLink.sharedBridgeCount === 1 ? 'connector' : 'connectors'} link ${anchor.label} with ${topLink.target.label} (${topLink.clusterLabel.toLowerCase()}).`;
+    return `Most shared connections: ${topLink.sharedBridgeCount} shared ${topLink.sharedBridgeCount === 1 ? 'connector' : 'connectors'} link ${anchor.label} with ${topLink.target.label} (${topLink.clusterLabel.toLowerCase()}).`;
   }
   if (topKeystone) {
-    return `Top keystone connector: ${topKeystone.node.label} (${topKeystone.roleAtAnchor.toLowerCase()}) links ${anchor.label} to ${topKeystone.outsideReachCount} outside ${topKeystone.outsideReachCount === 1 ? 'entity' : 'entities'}.`;
+    return `Widest outside reach: ${topKeystone.node.label} (${topKeystone.roleAtAnchor.toLowerCase()}) connects ${anchor.label} to ${topKeystone.outsideReachCount} outside ${topKeystone.outsideReachCount === 1 ? 'entity' : 'entities'}.`;
   }
   if (topLink) {
     return `Top indirect link connects ${anchor.label} with ${topLink.target.label} via ${topLink.bridges[0]?.label ?? 'a shared record'}.`;
   }
-  return `Scanned ${scannedNeighbors.toLocaleString('en-US')} direct connections around ${anchor.label}.`;
+  return `Checked ${scannedNeighbors.toLocaleString('en-US')} direct connections around ${anchor.label}.`;
 }
 
 /**

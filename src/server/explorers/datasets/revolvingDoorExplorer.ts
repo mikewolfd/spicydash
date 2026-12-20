@@ -71,7 +71,7 @@ export async function loadRevolvingDoorExplorer(
     : 'former';
   const { rows, matchedCount } = transformRevolvingDoorExplorerRows(multi.edges, activeTab);
   return {
-    title: 'Explore revolving-door officials and congressional witnesses',
+    title: 'Explore former federal officials and congressional witnesses',
     subtitle:
       activeTab === 'witnesses'
         ? 'Individuals who testified before Congress representing companies, trade groups, or agencies.'

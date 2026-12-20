@@ -224,7 +224,8 @@ describe('atAGlanceSummary hand-written templates (N3, N4)', () => {
       ],
     };
     const commText = buildProfileAtAGlance(commerceHist);
-    assert.match(commText, /Historical Senate committee covering 1816–1825/);
+    assert.match(commText, /Historical Senate committee \(committee code N81096145\), active 1816–1825/);
+    assert.match(commText, /Committee on Commerce and Manufactures/);
     assert.doesNotMatch(commText, /current member|hearing/i);
 
     const ndIll: LiveArchetypeDossier = {
@@ -238,7 +239,8 @@ describe('atAGlanceSummary hand-written templates (N3, N4)', () => {
       relationships: [{ ...epa.relationships[0], validFrom: '2024-11-12', validThrough: undefined }],
     };
     const ndText = buildProfileAtAGlance(ndIll);
-    assert.match(ndText, /^Court\./);
+    assert.match(ndText, /^Federal district court \(Northern District of Illinois\)/);
+    assert.match(ndText, /30 linked records covering 2024/);
     assert.doesNotMatch(ndText, /company/i);
   });
 

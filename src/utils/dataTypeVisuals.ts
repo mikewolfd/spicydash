@@ -204,7 +204,7 @@ export function getPillarVisual(pillar?: InsightPillar): DataTypeVisual {
     case 'ethics':
       return {
         family: 'dashboard',
-        shortLabel: 'Ethics and conflicts',
+        shortLabel: 'Ethics and disclosures',
         Icon: ShieldAlert,
       };
     case 'legislation':

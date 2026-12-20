@@ -367,8 +367,13 @@ function runAuditCsv(): void {
     }
   }
 
+  const nonEmptyLines = csvLines.filter((line) => line.trim().length > 0);
+  const output = `${nonEmptyLines.join('\n')}\n`;
+  if (output.endsWith('\n\n')) {
+    throw new Error('Safety abort: output CSV ends with a blank line.');
+  }
   fs.mkdirSync(path.dirname(OUT_CSV), { recursive: true });
-  fs.writeFileSync(OUT_CSV, `${csvLines.join('\n')}\n`, 'utf8');
+  fs.writeFileSync(OUT_CSV, output, 'utf8');
 
   const statusCounts = mergedRecords.reduce<Record<string, number>>((acc, r) => {
     const st = r.status || 'unknown';

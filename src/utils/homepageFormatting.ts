@@ -429,7 +429,11 @@ export function formatDashboardCard(
 
   const parts: string[] = [];
   if (sources.length > 0) parts.push(sources.join(', '));
-  if (period) parts.push(period);
+  if (period) {
+    parts.push(period);
+  } else if (insight.updatedDate) {
+    parts.push(`Catalog updated ${formatReadableDate(insight.updatedDate)}`);
+  }
 
   return {
     topicLabel,
@@ -437,6 +441,52 @@ export function formatDashboardCard(
     detail,
     sourceAndPeriod: parts.join(' · '),
   };
+}
+
+/**
+ * Extracts a leading dataset/table identifier from an internal technical note
+ * (e.g. "senate_disclosure_transactions · filing year 2025") so UI captions can
+ * display its plain-English source name.
+ */
+export function extractSourceTableFromNote(stafferNote?: string): string | null {
+  if (!stafferNote) return null;
+  const first = stafferNote.trim().split(/[\s·+,(]+/)[0] ?? '';
+  if (!first || /^[A-Z]+\(/.test(first) || !/[a-z]/.test(first)) return null;
+  if (first.includes('_') || first.includes('.') || first.includes('-')) return first;
+  return null;
+}
+
+/**
+ * Formats a concise, honest source-and-date attribution caption for headline figures,
+ * charts, and tables (CL-UX-1 UX-56).
+ */
+export function formatSourceAttributionLine(params: {
+  sourceTable?: string | null;
+  fallbackSourceTable?: string | null;
+  dataDateLabel?: string | null;
+  sampledNote?: string | null;
+  includePrefix?: boolean;
+}): string | null {
+  const {
+    sourceTable,
+    fallbackSourceTable,
+    dataDateLabel,
+    sampledNote,
+    includePrefix = true,
+  } = params;
+  const rawTable = (sourceTable || fallbackSourceTable || '').trim();
+  const sourceName = rawTable ? formatHumanSourceTableName(rawTable) : '';
+  const parts: string[] = [];
+  if (sourceName) {
+    parts.push(includePrefix ? `Source: ${sourceName}` : sourceName);
+  }
+  if (dataDateLabel?.trim()) {
+    parts.push(dataDateLabel.trim());
+  }
+  if (sampledNote?.trim()) {
+    parts.push(sampledNote.trim());
+  }
+  return parts.length > 0 ? parts.join(' · ') : null;
 }
 
 const ACTIVITY_TYPE_BY_TABLE: Record<string, string> = {

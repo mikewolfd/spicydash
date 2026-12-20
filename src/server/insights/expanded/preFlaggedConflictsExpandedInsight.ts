@@ -18,12 +18,12 @@ export function hydratePreFlaggedConflictsInsight(
     title: base.title,
     ddkTables: relationshipSources,
     comparisonChart: measuredCounts(
-      'Flagged relationships by status',
-      'A data flag indicates a disagreement in source records. It does not establish misconduct.',
+      'Source-disagreement records by status',
+      'A data flag indicates a disagreement between source records. It does not establish misconduct.',
       relationshipsTable,
       [
-        ['Current', currentConflicts, 'Flagged and marked current'],
-        ['Other', conflicts - currentConflicts, 'Flagged without current status'],
+        ['Current', currentConflicts, 'Marked current in source data'],
+        ['Other', conflicts - currentConflicts, 'Not marked current'],
       ]
     ).comparisonChart,
     dataSource: 'live',
@@ -68,10 +68,10 @@ export function hydratePreFlaggedConflictsInsight(
       {
         ...base.tables[0],
         sourceTable: relationshipsTable,
-        title: 'Flagged relationship records and former-official links',
+        title: 'Source-disagreement records and former-official links',
         subtitle:
           'Source disagreements note where two public source files show conflicting values or overlapping dates for manual verification, not a finding of wrongdoing.',
-        scopeNote: `${currentConflicts.toLocaleString('en-US')} of ${conflicts.toLocaleString('en-US')} flagged relationship records are marked current.`,
+        scopeNote: `${currentConflicts.toLocaleString('en-US')} of ${conflicts.toLocaleString('en-US')} source-disagreement records are marked current.`,
         rows: conflictSample.map((c) => ({
           id: c.id,
           cells: {

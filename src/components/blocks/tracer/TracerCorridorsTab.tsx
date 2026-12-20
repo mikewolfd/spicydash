@@ -55,15 +55,15 @@ export function TracerCorridorsTab({
       {analysisLoading && !analysis ? (
         <AsyncState
           kind={analysisSlow ? 'slow' : 'loading'}
-          subject="connection corridors"
+          subject="shared connections"
           variant="rows"
           rows={3}
         />
       ) : analysisError ? (
         <AsyncState
           kind="failed"
-          subject="connection corridors"
-          title="Could not load connection corridors"
+          subject="shared connections"
+          title="Could not load shared connections"
           detail={analysisError}
           retryable={analysisRetryable}
           onRetry={onRetryAnalysis}
@@ -72,13 +72,13 @@ export function TracerCorridorsTab({
         />
       ) : !analysis || corridorItems.length === 0 ? (
         <CardWell className="text-sm text-ink-secondary">
-          No notable two-step connections were detected for {displayAnchor}. Try{' '}
+          No notable two-step connections were found for {displayAnchor}. Try{' '}
           <button
             type="button"
             onClick={onSwitchToTrace}
             className="font-semibold text-link underline underline-offset-2 cursor-pointer"
           >
-            Trace any path
+            Trace a path
           </button>{' '}
           to check a specific pair.
         </CardWell>
@@ -87,7 +87,7 @@ export function TracerCorridorsTab({
           {analysis.clusters.length > 1 && (
             <div
               role="group"
-              aria-label="Filter corridors by relationship cluster"
+              aria-label="Filter shared connections by relationship group"
               className="mb-3 flex flex-wrap items-center gap-2"
             >
               <FilterChip
@@ -134,8 +134,8 @@ export function TracerCorridorsTab({
             <div className="mt-2.5">
               <Button variant="ghost" size="compact" onClick={onToggleShowAll}>
                 {showAllCorridors
-                  ? 'Show top 6 corridors'
-                  : `Show all ${corridorItems.length} corridors`}
+                  ? 'Show top 6 connections'
+                  : `Show all ${corridorItems.length} connections`}
               </Button>
             </div>
           )}

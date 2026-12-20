@@ -68,7 +68,7 @@ export function CatalogTablesBlock({
                 variant="secondary"
                 size="compact"
                 onClick={() => onOpenCatalogDrawer(t.tableName)}
-                aria-label={`Get SQL query for ${displayTitle}`}
+                aria-label={`Get query for ${displayTitle}`}
                 className="shrink-0 self-start"
               >
                 Get query

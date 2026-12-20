@@ -171,9 +171,9 @@ LIMIT 50;`
       },
       {
         id: 'se-org-relationships',
-        title: 'Standing organization relationships and conflicts',
+        title: 'Standing organization relationships and source flags',
         description:
-          'Lists active and historical ownership, leadership, and flagged conflict ties touching an organization.',
+          'Lists active and historical ownership, leadership, and source-disagreement records touching an organization.',
         sql:
           rels && orgs
             ? `-- Mirrors spicyentities queries/org_relationships.sql (release ${releaseTag})
@@ -469,12 +469,12 @@ export const NAMED_CIVIC_TRAIL_SPECS: NamedCivicTrailSpec[] = [
   },
   {
     id: 'trail-org-standing-conflicts',
-    title: 'Organizations to flagged governance and ownership conflicts',
+    title: 'Organizations to governance, ownership, and source-disagreement records',
     question:
-      'Connects canonical organization profiles to active board interlocks, 10% ownership ties, and flagged governance conflict relationships.',
+      'Connects canonical organization profiles to active board interlocks, 10% ownership ties, and relationships with source disagreements.',
     plainSteps: [
       'Canonical organizations',
-      'Standing relationships and conflicts',
+      'Standing relationships and source flags',
     ],
     fromDataset: 'spicyentities.organizations',
     toDataset: 'spicyentities.projected-relationships',

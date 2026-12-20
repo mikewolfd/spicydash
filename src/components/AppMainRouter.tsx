@@ -23,8 +23,6 @@ import type { AppViewState } from '../hooks/useCivicRouter';
 import { SearchBar } from './SearchBar';
 import { SearchHomeView } from './SearchHomeView';
 import { SearchResultsView } from './SearchResultsView';
-import { TopicLensView } from './TopicLensView';
-import { NotFoundView } from './NotFoundView';
 import { AsyncState } from './ui/AsyncState';
 
 const InsightDashboardView = lazy(() =>
@@ -35,6 +33,16 @@ const InsightDashboardView = lazy(() =>
 const LiveArchetypeView = lazy(() =>
   import('./LiveArchetypeView').then((module) => ({
     default: module.LiveArchetypeView,
+  }))
+);
+const TopicLensView = lazy(() =>
+  import('./TopicLensView').then((module) => ({
+    default: module.TopicLensView,
+  }))
+);
+const NotFoundView = lazy(() =>
+  import('./NotFoundView').then((module) => ({
+    default: module.NotFoundView,
   }))
 );
 
@@ -139,20 +147,30 @@ function renderInsightRoute(props: AppMainRouterProps & { insightId: string; exp
 
   if (!isKnownDashboardId(insightId)) {
     return (
-      <NotFoundView
-        heading="Dashboard not found"
-        detail={`No research dashboard exists with ID “${insightId}”. Search for a topic or browse the 30 dashboards from the home page.`}
-        backLabel={backLabel}
-        onBack={onBack}
-        onGoHome={onGoHome ?? onBack}
-        searchQuery={queryInput}
-        onSearchQueryChange={onQueryChange}
-        onSubmitSearch={onSubmitSearch}
-        onOpenInsight={onOpenInsight}
-        onOpenTopic={onOpenTopic}
-        onOpenArchetype={onOpenArchetype}
-        insights={liveInsights}
-      />
+      <Suspense
+        fallback={
+          <main className="mx-auto max-w-6xl px-4 sm:px-6 pt-7 pb-16">
+            <h1 className="font-editorial font-normal text-2xl sm:text-3xl text-ink">
+              Dashboard not found
+            </h1>
+          </main>
+        }
+      >
+        <NotFoundView
+          heading="Dashboard not found"
+          detail={`No research dashboard exists with ID “${insightId}”. Search for a topic or browse the 30 dashboards from the home page.`}
+          backLabel={backLabel}
+          onBack={onBack}
+          onGoHome={onGoHome ?? onBack}
+          searchQuery={queryInput}
+          onSearchQueryChange={onQueryChange}
+          onSubmitSearch={onSubmitSearch}
+          onOpenInsight={onOpenInsight}
+          onOpenTopic={onOpenTopic}
+          onOpenArchetype={onOpenArchetype}
+          insights={liveInsights}
+        />
+      </Suspense>
     );
   }
 
@@ -440,39 +458,125 @@ export function AppMainRouter(props: AppMainRouterProps) {
   }
 
   if (view.kind === 'topic' && activeTopic) {
-    return (
-      <TopicLensView
-        topic={activeTopic}
-        searchQuery={queryInput}
-        onSearchQueryChange={onQueryChange}
-        onSubmitSearch={onSubmitSearch}
-        onOpenInsight={onOpenInsight}
-        onOpenTopic={onOpenTopic}
-        onOpenArchetype={onOpenArchetype}
-        onBack={onBack}
-        backLabel={backLabel}
-        onOpenCatalogDrawer={(tableName) => onOpenCatalogDrawer(tableName)}
-        liveDdkIndex={liveDdkIndex}
-        insights={liveInsights}
-      />
-    );
+    return renderTopicRoute(props, activeTopic);
   }
 
   if (view.kind === 'topic') {
     return (
-      <NotFoundView
-        heading="Topic not found"
-        detail={`No topic briefing exists with ID “${view.topicId}”. Search for a subject or return home to explore available briefings.`}
-        {...notFoundShared}
-      />
+      <Suspense
+        fallback={
+          <main className="mx-auto max-w-6xl px-4 sm:px-6 pt-7 pb-16">
+            <h1 className="font-editorial font-normal text-2xl sm:text-3xl text-ink">
+              Topic not found
+            </h1>
+          </main>
+        }
+      >
+        <NotFoundView
+          heading="Topic not found"
+          detail={`No topic briefing exists with ID “${view.topicId}”. Search for a subject or return home to explore available briefings.`}
+          {...notFoundShared}
+        />
+      </Suspense>
     );
   }
 
   return (
-    <NotFoundView
-      heading="Page not found"
-      detail={`We could not find a page for “${view.kind === 'not-found' ? view.path : ''}”. Search federal records below or return home.`}
-      {...notFoundShared}
-    />
+    <Suspense
+      fallback={
+        <main className="mx-auto max-w-6xl px-4 sm:px-6 pt-7 pb-16">
+          <h1 className="font-editorial font-normal text-2xl sm:text-3xl text-ink">
+            Page not found
+          </h1>
+        </main>
+      }
+    >
+      <NotFoundView
+        heading="Page not found"
+        detail={`We could not find a page for “${view.kind === 'not-found' ? view.path : ''}”. Search federal records below or return home.`}
+        {...notFoundShared}
+      />
+    </Suspense>
+  );
+}
+
+function renderTopicRoute(props: AppMainRouterProps, activeTopic: TopicLens) {
+  const {
+    queryInput,
+    onQueryChange,
+    onSubmitSearch,
+    onOpenInsight,
+    onOpenTopic,
+    onOpenArchetype,
+    onBack,
+    backLabel,
+    onOpenCatalogDrawer,
+    liveDdkIndex,
+    liveInsights,
+  } = props;
+
+  return (
+    <div className="pb-16">
+      <div className="border-b border-line bg-subtle">
+        <div className="mx-auto flex max-w-6xl flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 sm:px-6 py-3">
+          <button
+            type="button"
+            onClick={onBack}
+            className="inline-flex min-h-11 sm:min-h-9 items-center gap-1.5 self-start text-sm font-medium text-ink-secondary hover:text-link cursor-pointer min-w-0 text-left"
+          >
+            <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>{backLabel}</span>
+          </button>
+
+          <div className="w-full sm:max-w-md">
+            <SearchBar
+              value={queryInput}
+              onChange={onQueryChange}
+              onSubmit={onSubmitSearch}
+              onSelectInsight={onOpenInsight}
+              onSelectTopic={onOpenTopic}
+              onSelectArchetype={onOpenArchetype}
+              insights={liveInsights}
+              variant="compact"
+              placeholder="Jump to an agency, law, company, committee, or ID…"
+            />
+          </div>
+        </div>
+      </div>
+
+      <main className="mx-auto max-w-6xl px-4 sm:px-6 pt-6 sm:pt-7">
+        <h1 className="font-editorial font-normal text-2xl sm:text-3xl leading-tight tracking-tight text-ink">
+          {activeTopic.name}
+        </h1>
+
+        <Suspense
+          fallback={
+            <AsyncState
+              kind="loading"
+              subject="this topic briefing"
+              variant="cards"
+              rows={4}
+              className="mt-4"
+            />
+          }
+        >
+          <TopicLensView
+            topic={activeTopic}
+            searchQuery={queryInput}
+            onSearchQueryChange={onQueryChange}
+            onSubmitSearch={onSubmitSearch}
+            onOpenInsight={onOpenInsight}
+            onOpenTopic={onOpenTopic}
+            onOpenArchetype={onOpenArchetype}
+            onBack={onBack}
+            backLabel={backLabel}
+            onOpenCatalogDrawer={(tableName) => onOpenCatalogDrawer(tableName)}
+            liveDdkIndex={liveDdkIndex}
+            insights={liveInsights}
+            omitShellHeading
+          />
+        </Suspense>
+      </main>
+    </div>
   );
 }

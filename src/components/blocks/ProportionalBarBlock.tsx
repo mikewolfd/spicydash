@@ -14,6 +14,7 @@ interface ProportionalBarBlockProps {
   note: string;
   items: MoneyItem[];
   barColor?: string;
+  dataDateLabel?: string;
 }
 
 export function ProportionalBarBlock({
@@ -21,9 +22,10 @@ export function ProportionalBarBlock({
   note,
   items,
   barColor = 'var(--color-chart-1)',
+  dataDateLabel,
 }: ProportionalBarBlockProps) {
   const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
-  const itemRefs = useRef<Array<HTMLDivElement | null>>([]);
+  const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
   if (items.length === 0) return null;
 
   const useAmountScale = items.some((m) => m.hideSharePct);
@@ -109,29 +111,11 @@ export function ProportionalBarBlock({
             return (
               <div
                 key={`${item.label}-${idx}`}
-                ref={(el) => {
-                  itemRefs.current[idx] = el;
-                }}
-                role="button"
-                tabIndex={0}
-                data-chart-item-idx={idx}
-                aria-pressed={isActive}
-                aria-label={`${item.label}: ${formattedValue}${shareText}`}
                 onClick={(e) => {
                   if (isInteractiveChild(e.target)) return;
                   toggleIdx(idx);
                 }}
-                onKeyDown={(e) =>
-                  handleChartItemKeyDown({
-                    e,
-                    idx,
-                    count: items.length,
-                    itemRefs,
-                    onSelect: setSelectedIdx,
-                    onToggle: toggleIdx,
-                  })
-                }
-                className={`rounded-md p-2 cursor-pointer transition-colors focus:outline-none focus:ring-2 focus:ring-accent ${
+                className={`rounded-md p-2 transition-colors ${
                   isActive ? 'bg-subtle ring-1 ring-accent/40' : 'hover:bg-subtle'
                 }`}
               >
@@ -155,21 +139,43 @@ export function ProportionalBarBlock({
                     ) : null}
                   </div>
                 </div>
-                <svg
-                  viewBox="0 0 400 8"
-                  preserveAspectRatio="none"
-                  className="mt-1.5 h-2 w-full block"
-                  aria-hidden="true"
+                <button
+                  type="button"
+                  ref={(el) => {
+                    itemRefs.current[idx] = el;
+                  }}
+                  data-chart-item-idx={idx}
+                  aria-pressed={isActive}
+                  aria-label={`${item.label}: ${formattedValue}${shareText}`}
+                  onClick={() => toggleIdx(idx)}
+                  onKeyDown={(e) =>
+                    handleChartItemKeyDown({
+                      e,
+                      idx,
+                      count: items.length,
+                      itemRefs,
+                      onSelect: setSelectedIdx,
+                      onToggle: toggleIdx,
+                    })
+                  }
+                  className="mt-1 flex min-h-11 sm:min-h-6 w-full items-center rounded-sm py-1.5 cursor-pointer focus:outline-none focus:ring-2 focus:ring-accent"
                 >
-                  <rect width="400" height="8" rx="2" fill="var(--color-subtle)" />
-                  <rect
-                    width={Math.max(2, (widthPct / 100) * 400)}
-                    height="8"
-                    rx="2"
-                    fill={barColor}
-                  />
-                </svg>
-                <div className="mt-1 text-xs text-ink-muted">
+                  <svg
+                    viewBox="0 0 400 8"
+                    preserveAspectRatio="none"
+                    className="h-2 w-full block"
+                    aria-hidden="true"
+                  >
+                    <rect width="400" height="8" rx="2" fill="var(--color-subtle)" />
+                    <rect
+                      width={Math.max(2, (widthPct / 100) * 400)}
+                      height="8"
+                      rx="2"
+                      fill={barColor}
+                    />
+                  </svg>
+                </button>
+                <div className="mt-0.5 text-xs text-ink-muted">
                   {item.sourceLabel}
                 </div>
               </div>
@@ -177,6 +183,11 @@ export function ProportionalBarBlock({
           })}
         </div>
       </ChartFrame>
+      {dataDateLabel && (
+        <p className="mt-3 pt-2.5 border-t border-line-subtle font-sans text-xs text-ink-muted">
+          Source datasets listed per category above · {dataDateLabel}
+        </p>
+      )}
     </Card>
   );
 }

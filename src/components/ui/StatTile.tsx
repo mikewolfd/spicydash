@@ -10,6 +10,7 @@ export interface StatTileProps {
   unit?: string;
   sublabel?: string;
   scopeNote?: string;
+  sourceCaption?: string;
   coverage?: CoverageState;
   href?: string;
   actionLabel?: string;
@@ -33,6 +34,7 @@ export function StatTile({
   unit,
   sublabel,
   scopeNote,
+  sourceCaption,
   coverage,
   href,
   actionLabel,
@@ -82,6 +84,11 @@ export function StatTile({
       {displayedScopeNote && (
         <p className="mt-1 font-sans text-xs leading-snug text-ink-muted">
           {isInteractive ? displayedScopeNote : <GlossaryText text={displayedScopeNote} />}
+        </p>
+      )}
+      {sourceCaption && (
+        <p className="mt-1 font-sans text-xs leading-snug text-ink-muted">
+          {sourceCaption}
         </p>
       )}
       {actionLabel && (

@@ -116,16 +116,6 @@ export function ChartFrame({
         }
       }}
     >
-      {scrollBox && canScrollRight && (
-        <div
-          aria-hidden="true"
-          className="flex items-center justify-end gap-1.5 text-xs font-medium text-ink-secondary"
-        >
-          <span>Scroll chart horizontally</span>
-          <ArrowRight className="h-3.5 w-3.5 shrink-0" />
-        </div>
-      )}
-
       {scrollBox ? (
         <div
           ref={scrollRef}
@@ -175,17 +165,34 @@ export function ChartFrame({
         </div>
       )}
 
-      {hasTable && (
+      {(hasTable || scrollBox) && (
         <div>
-          <Button
-            variant="ghost"
-            size="compact"
-            aria-expanded={showDataTable}
-            onClick={() => setShowDataTable((open) => !open)}
-          >
-            <Table className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span>{showDataTable ? 'Hide chart data table' : 'View chart data table'}</span>
-          </Button>
+          <div className="flex items-center justify-between gap-2 min-h-8">
+            {hasTable ? (
+              <Button
+                variant="ghost"
+                size="compact"
+                aria-expanded={showDataTable}
+                onClick={() => setShowDataTable((open) => !open)}
+              >
+                <Table className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>{showDataTable ? 'Hide chart data table' : 'View chart data table'}</span>
+              </Button>
+            ) : (
+              <span />
+            )}
+            {scrollBox && (
+              <span
+                aria-hidden="true"
+                className={`inline-flex items-center gap-1 text-xs font-medium text-ink-secondary whitespace-nowrap ${
+                  canScrollRight ? 'visible' : 'invisible'
+                }`}
+              >
+                <span>Scroll chart</span>
+                <ArrowRight className="h-3.5 w-3.5 shrink-0" />
+              </span>
+            )}
+          </div>
           {showDataTable && tableHeaders && tableRows && (
             <div
               data-chart-data-table="true"

@@ -114,7 +114,7 @@ export function HomeActivityFeedSection({
         </span>
       </div>
 
-      {activityFeed && activityItems.length > 0 && (
+      {((activityFeed && activityItems.length > 0) || activityLoading) && (
         <div className="mb-4">
           <ControlRow className="sm:hidden">
             <label

@@ -646,6 +646,25 @@ export function findMissingCsvInventoryViolations(
   if (!fs.existsSync(csvPath)) return [];
 
   const raw = fs.readFileSync(csvPath, 'utf8');
+  const violations: Array<{ rule: string; file: string; detail: string }> = [];
+  if (/(?:\r?\n){2,}$/.test(raw)) {
+    violations.push({
+      rule: 'csv-inventory-coverage',
+      file: 'docs/DAG_COMPLIANCE_INVENTORY.csv',
+      detail: 'DAG compliance inventory CSV ends with an empty trailing line',
+    });
+  }
+  const rawBodyLines = raw.replace(/\r?\n$/, '').split(/\r?\n/);
+  const blankLineIndices = rawBodyLines
+    .map((l, idx) => (l.trim().length === 0 ? idx + 1 : -1))
+    .filter((n) => n > 0);
+  if (blankLineIndices.length > 0 && !/(?:\r?\n){2,}$/.test(raw)) {
+    violations.push({
+      rule: 'csv-inventory-coverage',
+      file: 'docs/DAG_COMPLIANCE_INVENTORY.csv',
+      detail: `DAG compliance inventory CSV contains empty line(s): ${blankLineIndices.join(', ')}`,
+    });
+  }
   const lines = raw.split(/\r?\n/).filter((l) => l.trim().length > 0);
   if (lines.length === 0) {
     return [
@@ -698,7 +717,6 @@ export function findMissingCsvInventoryViolations(
   }
 
   const MIN_REAL_REPO_CSV_ROWS = 378;
-  const violations: Array<{ rule: string; file: string; detail: string }> = [];
   const tracked = new Set<string>();
   const dataRowCount = lines.length - 1;
 

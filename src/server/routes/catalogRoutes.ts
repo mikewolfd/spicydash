@@ -17,6 +17,7 @@ import {
   sendCsvDownload,
   sendJsonCached,
 } from '../httpHelpers.ts';
+import { fetchLiveDdkIndex } from '../../utils/ddkBridge.ts';
 import { getPrecomputedTrailsForContext } from '../precomputedTrailsService.ts';
 
 const VALID_ARCHETYPES = new Set<string>(ALL_22_ARCHETYPES.map((a) => a.id));
@@ -45,6 +46,22 @@ export function registerCatalogRoutes(app: Express): void {
           return;
         }
         sendJsonCached(res, preview, 300);
+      }
+    )
+  );
+
+  app.get(
+    '/api/catalog/ddk-index',
+    asyncRoute(
+      {
+        label: 'api/catalog/ddk-index',
+        fallbackMessage: 'Unable to load the live data catalog index.',
+        retryable: true,
+        exposeError: false,
+      },
+      async (_req, res) => {
+        const index = await fetchLiveDdkIndex();
+        sendJsonCached(res, index, 300);
       }
     )
   );

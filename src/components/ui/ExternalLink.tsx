@@ -38,10 +38,19 @@ export function ExternalLink({
   if (!safeHref) return null;
 
   const content = children ?? label ?? safeHref;
-  const accessibleText =
-    ariaLabel && !/opens in new tab/i.test(ariaLabel)
+  const visibleText = typeof content === 'string' ? content.trim().toLowerCase() : null;
+  const normalizedAria = (ariaLabel ?? '').toLowerCase().replace(/[()[\]{}]/g, ' ');
+  const ariaMatchesVisible =
+    Boolean(ariaLabel) &&
+    visibleText !== null &&
+    (visibleText.length === 0 ||
+      normalizedAria.includes(visibleText) &&
+        !ariaLabel!.toLowerCase().includes(`(${visibleText})`));
+  const accessibleText = ariaMatchesVisible
+    ? !/opens in new tab/i.test(ariaLabel!)
       ? `${ariaLabel} (opens in new tab)`
-      : ariaLabel;
+      : ariaLabel
+    : undefined;
 
   if (variant === 'plain') {
     return (

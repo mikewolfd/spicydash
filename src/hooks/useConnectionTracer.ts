@@ -203,7 +203,7 @@ export function useConnectionTracer({
       })
       .catch((err) => {
         if (controller.signal.aborted) return;
-        const info = classifyFetchError(err, 'connection corridors');
+        const info = classifyFetchError(err, 'shared connections');
         setAnalysis(null);
         setAnalysisError(info.userMessage);
         setAnalysisRetryable(info.retryable);

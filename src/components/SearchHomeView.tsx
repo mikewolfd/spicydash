@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { lazy, Suspense, useRef, useState } from 'react';
 import type {
   EntityArchetypeId,
   FeedStream,
@@ -10,12 +10,17 @@ import type {
   LiveActivityFeedPayload,
   TopicLens,
 } from '../types/entities';
-import { BuildWithAiDialog } from './BuildWithAiDialog';
 import { HomeActivityFeedSection } from './home/HomeActivityFeedSection';
 import { HomeCatalogAccessStrip } from './home/HomeCatalogAccessStrip';
 import { HomeDashboardsSection } from './home/HomeDashboardsSection';
 import { HomeHeroSection } from './home/HomeHeroSection';
 import { GlossaryPageProvider } from './ui/TermDef';
+
+const BuildWithAiDialog = lazy(() =>
+  import('./BuildWithAiDialog').then((module) => ({
+    default: module.BuildWithAiDialog,
+  }))
+);
 
 interface SearchHomeViewProps {
   query: string;
@@ -131,12 +136,16 @@ export function SearchHomeView({
 
         <HomeCatalogAccessStrip liveDdkIndex={liveDdkIndex} />
 
-        <BuildWithAiDialog
-          open={aiDialogOpen}
-          onClose={() => setAiDialogOpen(false)}
-          liveDdkIndex={liveDdkIndex}
-          triggerRef={aiTriggerRef}
-        />
+        {aiDialogOpen && (
+          <Suspense fallback={null}>
+            <BuildWithAiDialog
+              open={aiDialogOpen}
+              onClose={() => setAiDialogOpen(false)}
+              liveDdkIndex={liveDdkIndex}
+              triggerRef={aiTriggerRef}
+            />
+          </Suspense>
+        )}
       </main>
     </GlossaryPageProvider>
   );

@@ -34,7 +34,7 @@ test('Two separate time frames do not imply continuous coverage', () => {
     title: 'Payments', cardHeadline: '2010 recipient cohort', cardSummary: '2024 disclosures',
     updatedDate: '2026', dataSource: 'live', ddkTables: [{ tableName: 'cms_open_payments_summaries' }],
   });
-  assert.equal(card.sourceAndPeriod, 'CMS Open Payments');
+  assert.equal(card.sourceAndPeriod, 'CMS Open Payments · Catalog updated 2026');
 });
 
 test('Key figures carry the release and scope. Table exports follow visible column and row order.', () => {

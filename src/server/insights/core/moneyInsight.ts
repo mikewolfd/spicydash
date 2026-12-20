@@ -357,7 +357,7 @@ export function buildMoneyInsight(
       label: 'Possible committee matches',
       value: orgCommitteeCount.toLocaleString('en-US'),
       scopeNote: 'Name similarity alone cannot establish affiliation.',
-      plainNote: 'Organization and FEC committee name pairs flagged for review.',
+      plainNote: 'Organization and FEC committee pairs with matching names; text match alone does not establish affiliation.',
       stafferNote: 'org_committee_links · catalog rows',
     });
   } else if (irs527Count > 0 && stats.length < 4) {

@@ -248,6 +248,33 @@ const PROFILE_SUMMARY_TEMPLATES: Record<EntityArchetypeId, ProfileSummaryBuilder
     const hierarchyRaw = statComplete(d.stats, /corporate hierarchy/i)?.replace(/\s+linked$/i, '');
     const hierarchy = countNoun(hierarchyRaw, 'corporate hierarchy link');
     const extra = recordsSentence([linked, hierarchy, testimony, owners, pacs], yearCoverageSuffix(d));
+    if (/^court$/i.test(recordClass) || /\bcourt\b/i.test(d.title)) {
+      const expandDistrict = (raw: string): string =>
+        raw
+          .replace(/\bN\.D\.\s*/g, 'Northern District of ')
+          .replace(/\bS\.D\.\s*/g, 'Southern District of ')
+          .replace(/\bE\.D\.\s*/g, 'Eastern District of ')
+          .replace(/\bW\.D\.\s*/g, 'Western District of ')
+          .replace(/\bC\.D\.\s*/g, 'Central District of ')
+          .replace(/\bM\.D\.\s*/g, 'Middle District of ')
+          .replace(/\bD\.\s*/g, 'District of ')
+          .replace(/\s+/g, ' ')
+          .trim();
+      const courtKind = /bankruptcy\s+court/i.test(d.title)
+        ? 'Federal bankruptcy court'
+        : /court\s+of\s+appeals/i.test(d.title)
+          ? 'Federal appeals court'
+          : /district\s+court/i.test(d.title)
+            ? 'Federal district court'
+            : /supreme\s+court/i.test(d.title)
+              ? 'Supreme court'
+              : 'Federal court';
+      const districtPart = d.title.includes(',')
+        ? expandDistrict(d.title.slice(d.title.indexOf(',') + 1))
+        : state ?? '';
+      const qualifier = districtPart ? ` (${districtPart})` : '';
+      return `${courtKind}${qualifier} in the public entity directory${!extra ? yearCoverageSuffix(d) : ''}.${extra || ' No linked relationship records are matched in this release.'}`;
+    }
     return `${recordClass}${state ? ` (${state})` : ''}${!extra ? yearCoverageSuffix(d) : ''}.${extra}`;
   },
   'nonprofit-527': (d) => {
@@ -331,16 +358,33 @@ const PROFILE_SUMMARY_TEMPLATES: Record<EntityArchetypeId, ProfileSummaryBuilder
     const statusId = findIdentifier(d, /^status$/i);
     const isHistorical = /historical|former|abolished|inactive/i.test(statusId ?? '')
       || parts.some((p) => /^historical$/i.test(p));
+    const code = findIdentifier(d, /committee code/i)
+      || parts.find((p) => /^[A-Z][A-Z0-9]{4,9}$/.test(p));
     const parent = findIdentifier(d, /parent committee/i);
     const head = isHistorical
       ? `Historical ${/^(?:senate|house)/i.test(chamberPart) ? chamberPart : chamberPart.toLowerCase()}`
       : chamberPart;
+    const codeClause = code ? ` (committee code ${code})` : '';
     const parentClause = parent ? ` under ${parent}` : '';
+    const nameRow = findTableRow(d, 'committee-names');
+    const officialName = nameRow?.name && nameRow.name.toLowerCase() !== d.title.toLowerCase()
+      ? nameRow.name
+      : null;
+    const yearRange = extractDossierYearRange(d);
     const members = countNoun(statComplete(d.stats, /current members/i), 'current member');
     const former = countNoun(statComplete(d.stats, /former officials/i), 'former-official record');
     const linked = countNoun(statComplete(d.stats, /linked records/i), 'linked record');
     const extra = recordsSentence([members, former, linked], yearCoverageSuffix(d));
-    return `${head}${parentClause}${!extra ? yearCoverageSuffix(d) : ''}.${extra}`;
+    if (!extra) {
+      const spanClause = yearRange
+        ? isHistorical
+          ? `, active ${yearRange}`
+          : `, covering ${yearRange}`
+        : '';
+      const nameClause = officialName ? ` under the official name ${officialName}` : '';
+      return `${head}${codeClause}${parentClause}${spanClause}${nameClause}. No direct relationship records are matched in the current entity directory.`;
+    }
+    return `${head}${codeClause}${parentClause}.${extra}`;
   },
   'popular-act': (d) => {
     const usc = findIdentifier(d, /primary u\.s\. code/i);

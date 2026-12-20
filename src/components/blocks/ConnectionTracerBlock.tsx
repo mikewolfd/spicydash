@@ -47,7 +47,7 @@ export function ConnectionTracerBlock({
             {title
               ? title
               : state.isAnchored
-                ? `Key linkages and network clusters around ${state.displayAnchor}`
+                ? `Shared connections around ${state.displayAnchor}`
                 : 'Trace how two people or organizations connect'}
           </h2>
           <p className="mt-1 text-sm text-ink-secondary leading-relaxed">
@@ -57,9 +57,9 @@ export function ConnectionTracerBlock({
                 ? state.analysis?.found
                   ? state.analysis.narrativeHighlight
                   : state.analysisLoading
-                    ? 'Scoring shared bridges, institutional corridors, and keystone connectors across the public-record graph...'
-                    : 'Explore weighted multi-bridge ties, keystone connectors, or trace any custom path.'
-                : 'Instant search across documented relationships connecting federal agencies, companies, committees, and individuals.'}
+                    ? 'Checking shared connections and outside links across public records...'
+                    : 'See shared connections, key people and groups linking to outside institutions, or trace a path between any two records.'
+                : 'Search documented relationships connecting federal agencies, companies, committees, and individuals.'}
           </p>
         </div>
 
@@ -80,8 +80,8 @@ export function ConnectionTracerBlock({
                   )}
                 </span>{' '}
                 {state.analysis.summary.multiBridgePartnersCount === 1
-                  ? 'multi-bridge corridor'
-                  : 'multi-bridge corridors'}
+                  ? 'multi-connector link'
+                  : 'multi-connector links'}
               </span>
             )}
             {state.analysis.summary.closedTrianglesCount > 0 && (
@@ -128,7 +128,7 @@ export function ConnectionTracerBlock({
           <FilterChip
             role="tab"
             active={state.activeTab === 'corridors'}
-            label="Strongest corridors"
+            label="Shared connections"
             count={state.allGroupedCorridorCount > 0 ? state.allGroupedCorridorCount : undefined}
             icon={<Layers className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
             onClick={() => state.setActiveTab('corridors')}
@@ -137,7 +137,7 @@ export function ConnectionTracerBlock({
           <FilterChip
             role="tab"
             active={state.activeTab === 'keystones'}
-            label="Keystone connectors"
+            label="Key connectors"
             count={
               state.analysis?.keystoneBridges &&
               state.analysis.keystoneBridges.length > 0
@@ -151,7 +151,7 @@ export function ConnectionTracerBlock({
           <FilterChip
             role="tab"
             active={state.activeTab === 'trace'}
-            label="Trace any path"
+            label="Trace a path"
             icon={<GitBranch className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
             onClick={() => state.setActiveTab('trace')}
           />

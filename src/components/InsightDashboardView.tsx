@@ -84,6 +84,8 @@ function ExtraDashboardTablesSection({
   onExpandOne,
   onOpenRecordId,
   onOpenCatalogDrawer,
+  dataDateLabel,
+  fallbackSourceTable,
 }: {
   extraVisualTables: InsightDashboard['tables'];
   expandedExtraTables: Set<string>;
@@ -92,6 +94,8 @@ function ExtraDashboardTablesSection({
   onExpandOne: (id: string) => void;
   onOpenRecordId: (id: string) => void;
   onOpenCatalogDrawer: (tableName?: string, trailId?: string) => void;
+  dataDateLabel?: string;
+  fallbackSourceTable?: string;
 }) {
   if (extraVisualTables.length === 0) return null;
   return (
@@ -109,6 +113,8 @@ function ExtraDashboardTablesSection({
           <DataTableBlock
             key={section.id}
             section={section}
+            dataDateLabel={dataDateLabel}
+            fallbackSourceTable={fallbackSourceTable}
             onOpenRecordId={onOpenRecordId}
             onOpenCatalogTable={(tableName) => onOpenCatalogDrawer(tableName)}
             onInspectTrail={(trailId) => onOpenCatalogDrawer(undefined, trailId)}
@@ -228,6 +234,9 @@ export function InsightDashboardView({
     jumpToSectionById('dashboard-live-explorer');
   }
 
+  const dataDateLabel = formatCatalogUpdatedLabel(insight.updatedDate);
+  const primarySourceTable = insight.ddkTables[0]?.tableName;
+
   return (
     <DashboardShell
       backLabel={backLabel}
@@ -242,7 +251,8 @@ export function InsightDashboardView({
       kickerText={stableKicker}
       kickerClassName="text-ink-secondary"
       metaItems={[]}
-      dataAsOfLabel={formatCatalogUpdatedLabel(insight.updatedDate)}
+      dataAsOfLabel={dataDateLabel}
+      defaultSourceTable={primarySourceTable}
       layoutMode={hasScorecards ? 'two-column' : 'full-width'}
       title={stableTitle}
       subtitle={resolvedSubtitle}
@@ -277,6 +287,8 @@ export function InsightDashboardView({
           <ComparisonChartBlock
             key={`${insight.id}-comparison`}
             chart={insight.comparisonChart}
+            dataDateLabel={dataDateLabel}
+            fallbackSourceTable={primarySourceTable}
             onOpenRecordId={handleOpenRecordId}
             onOpenCatalogTable={(tableName) => onOpenCatalogDrawer(tableName)}
             onFilterSelect={handleChartFilterSelect}
@@ -290,6 +302,7 @@ export function InsightDashboardView({
                 title={insight.moneySectionTitle}
                 note={insight.moneySectionNote ?? ''}
                 items={insight.moneyItems}
+                dataDateLabel={dataDateLabel}
               />
             )}
 
@@ -297,6 +310,8 @@ export function InsightDashboardView({
             <DataTableBlock
               key={`${insight.id}-${section.id}`}
               section={section}
+              dataDateLabel={dataDateLabel}
+              fallbackSourceTable={primarySourceTable}
               onOpenRecordId={handleOpenRecordId}
               onOpenCatalogTable={(tableName) =>
                 onOpenCatalogDrawer(tableName)
@@ -325,12 +340,15 @@ export function InsightDashboardView({
             }
             onOpenRecordId={handleOpenRecordId}
             onOpenCatalogDrawer={onOpenCatalogDrawer}
+            dataDateLabel={dataDateLabel}
+            fallbackSourceTable={primarySourceTable}
           />
 
           <UnifiedLiveExplorerBlock
             key={insight.id}
             insightId={insight.id}
             submitted={explorer}
+            dataDateLabel={dataDateLabel}
             onExplore={onExplore}
             onOpenCatalogTable={(tableName) => onOpenCatalogDrawer(tableName)}
           />

@@ -264,7 +264,7 @@ export function TracerPathTab({
                         {isForward && <span aria-hidden="true">→</span>}
                       </StatusBadge>
                       {hop.edge.conflict && (
-                        <StatusBadge tone="err">Conflict flagged</StatusBadge>
+                        <StatusBadge tone="info">Source disagreement</StatusBadge>
                       )}
                       <span role="listitem">
                         {renderChainNode(

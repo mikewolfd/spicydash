@@ -11,6 +11,7 @@ import {
   buildCivicCsvFilename,
   triggerFileDownload,
 } from '../../utils/downloadFile';
+import { formatSourceAttributionLine } from '../../utils/homepageFormatting';
 import { ActionDestination } from '../ActionDestination';
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
@@ -27,6 +28,8 @@ const PHONE_PAGE_STEP = 10;
 
 interface DataTableBlockProps {
   section: DataTableSection;
+  dataDateLabel?: string;
+  fallbackSourceTable?: string;
   onOpenRecordId?: (recordId: string) => void;
   onOpenCatalogTable?: (tableName: string) => void;
   onInspectTrail?: (trailId: string) => void;
@@ -34,6 +37,8 @@ interface DataTableBlockProps {
 
 export function DataTableBlock({
   section,
+  dataDateLabel,
+  fallbackSourceTable,
   onOpenRecordId,
   onOpenCatalogTable,
   onInspectTrail,
@@ -266,6 +271,40 @@ export function DataTableBlock({
           </div>
         </div>
       )}
+      <DataTableAttributionFooter
+        section={section}
+        dataDateLabel={dataDateLabel}
+        fallbackSourceTable={fallbackSourceTable}
+      />
     </Card>
+  );
+}
+
+function DataTableAttributionFooter({
+  section,
+  dataDateLabel,
+  fallbackSourceTable,
+}: {
+  section: DataTableSection;
+  dataDateLabel?: string;
+  fallbackSourceTable?: string;
+}) {
+  const sampledNote =
+    section.coverage?.state === 'partial_sample'
+      ? `Partial sample (${section.coverage.loadedRows.toLocaleString('en-US')} of ${section.coverage.sourceTotalRows.toLocaleString('en-US')} rows checked)`
+      : typeof section.totalMatches === 'number' && section.totalMatches > section.rows.length
+        ? `Showing ${section.rows.length.toLocaleString('en-US')} of ${section.totalMatches.toLocaleString('en-US')} matching rows`
+        : undefined;
+  const attribution = formatSourceAttributionLine({
+    sourceTable: section.sourceTable,
+    fallbackSourceTable,
+    dataDateLabel,
+    sampledNote,
+  });
+  if (!attribution) return null;
+  return (
+    <p className="mt-3 pt-2.5 border-t border-line-subtle font-sans text-xs text-ink-muted">
+      {attribution}
+    </p>
   );
 }

@@ -69,7 +69,7 @@ test('formatDashboardCard preserves stable directory titles before and after hyd
   });
   assert.equal(corporateDir.heading, 'Corporate parent and committee links');
   assert.equal(corporateLive.heading, 'Corporate parent and committee links');
-  assert.equal(corporateLive.sourceAndPeriod, 'Entity Registry');
+  assert.equal(corporateLive.sourceAndPeriod, 'Entity Registry · Catalog updated Dec 16, 2026');
 
   const healthcare = formatDashboardCard({
     id: 'insight-healthcare',

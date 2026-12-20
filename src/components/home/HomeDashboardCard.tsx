@@ -32,7 +32,6 @@ export function HomeDashboardCard({
         e.preventDefault();
         onOpenInsight(insight);
       }}
-      aria-label={`Open ${card.topicLabel} dashboard: ${card.heading}`}
       className="group flex flex-col justify-between rounded-lg border border-line bg-card p-5 text-left transition-colors hover:border-accent-line hover:bg-subtle"
     >
       <div>

@@ -30,15 +30,15 @@ export function TracerKeystonesTab({
       {analysisLoading && !analysis ? (
         <AsyncState
           kind={analysisSlow ? 'slow' : 'loading'}
-          subject="keystone connectors"
+          subject="key connectors"
           variant="cards"
           rows={2}
         />
       ) : analysisError ? (
         <AsyncState
           kind="failed"
-          subject="keystone connectors"
-          title="Could not load keystone connectors"
+          subject="key connectors"
+          title="Could not load key connectors"
           detail={analysisError}
           retryable={analysisRetryable}
           onRetry={onRetryAnalysis}
@@ -47,12 +47,12 @@ export function TracerKeystonesTab({
         />
       ) : !analysis || analysis.keystoneBridges.length === 0 ? (
         <CardWell className="text-sm text-ink-secondary">
-          No multi-institution keystone connectors were found in direct public-record connections for {displayAnchor}.
+          No key connectors linking to multiple outside institutions were found in direct public records for {displayAnchor}.
         </CardWell>
       ) : (
         <>
           <p className="mb-3 text-xs text-ink-secondary">
-            Direct ties of {displayAnchor} that bridge into the widest set of outside institutions.
+            People and organizations directly linked to {displayAnchor} that also connect to the widest set of outside institutions.
           </p>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             {analysis.keystoneBridges.map((kb) => {

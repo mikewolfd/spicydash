@@ -68,7 +68,7 @@ export const ALL_22_ARCHETYPES: ArchetypeSpec[] = [
     servingTable: 'S02 entity_dossiers',
     catalogs: ['spicyentities', 'spicygov'],
     supportsParentRollup: false,
-    description: 'FJC biography, judicial financial disclosures, panel opinions, SCOTUS votes, and parent-company litigant conflict checks.',
+    description: 'FJC biography, judicial financial disclosures, panel opinions, SCOTUS votes, and parent-company litigant disclosures.',
     sampleKey: 'federal_judge',
     sampleLabel: 'Federal judges and justices',
   },

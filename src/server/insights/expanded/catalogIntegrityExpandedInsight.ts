@@ -13,7 +13,7 @@ function plainArchiveCollectionLabel(id: string): { name: string; focus: string 
     case 'spicyentities':
       return {
         name: 'Connected people and organizations registry',
-        focus: 'Corporate parents, lobbying ties, official roles, and conflict flags',
+        focus: 'Corporate parents, lobbying ties, official roles, and source-disagreement flags',
       };
     case 'refspec':
       return {

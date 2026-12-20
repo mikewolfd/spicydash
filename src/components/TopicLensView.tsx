@@ -34,12 +34,15 @@ interface TopicLensViewProps {
   onOpenCatalogDrawer: (tableName?: string) => void;
   liveDdkIndex: LiveDdkIndex | null;
   insights: InsightDashboard[];
+  omitShellHeading?: boolean;
 }
 
 interface CollapsibleTopicTableProps {
   section: NonNullable<ReturnType<typeof useTopicBriefing>['briefing']>['recentBills'];
   open: boolean;
   showLabel: string;
+  dataDateLabel?: string;
+  fallbackSourceTable?: string;
   onExpand: () => void;
   onOpenCatalogTable: (tableName?: string) => void;
 }
@@ -48,6 +51,8 @@ function CollapsibleTopicTable({
   section,
   open,
   showLabel,
+  dataDateLabel,
+  fallbackSourceTable,
   onExpand,
   onOpenCatalogTable,
 }: CollapsibleTopicTableProps) {
@@ -56,6 +61,8 @@ function CollapsibleTopicTable({
     return (
       <DataTableBlock
         section={section}
+        dataDateLabel={dataDateLabel}
+        fallbackSourceTable={fallbackSourceTable}
         onOpenCatalogTable={onOpenCatalogTable}
       />
     );
@@ -92,6 +99,7 @@ export function TopicLensView({
   onOpenCatalogDrawer,
   liveDdkIndex,
   insights,
+  omitShellHeading = false,
 }: TopicLensViewProps) {
   const civicNav = useCivicNavigation();
   const [openAllTables, setOpenAllTables] = useState(false);
@@ -163,10 +171,10 @@ export function TopicLensView({
       onSelectArchetype={onOpenArchetype}
       insights={insights}
       kickerText="Cross-government topic briefing"
-      metaItems={[
-        'Filtered across agencies, rules, bills and lobbying',
-        formatCatalogUpdatedLabel(briefing?.updatedDate) ?? '',
-      ].filter(Boolean)}
+      metaItems={['Filtered across agencies, rules, bills and lobbying']}
+      dataAsOfLabel={
+        formatCatalogUpdatedLabel(briefing?.updatedDate) ?? 'Public catalog snapshot'
+      }
       title={topic.name}
       subtitle={topic.subtitle}
       atAGlance={
@@ -184,17 +192,20 @@ export function TopicLensView({
           ? 'Explore pending rules'
           : briefing && briefing.recentBills.rows.length > 0
             ? 'Explore recent bills'
-            : undefined
+            : 'Explore topic records'
       }
       primaryActionTargetId={
         briefing && briefing.pendingRules.rows.length > 0
           ? briefing.pendingRules.id
           : briefing && briefing.recentBills.rows.length > 0
             ? briefing.recentBills.id
-            : undefined
+            : 'topic-briefing-main'
       }
       onOpenCatalogDrawer={() => onOpenCatalogDrawer()}
+      defaultSourceTable={tables[0]?.tableName}
       stats={briefing?.stats ?? []}
+      statsLoading={loading && !briefing}
+      omitShellHeading={omitShellHeading}
       layoutMode="full-width"
       mainColumn={
         <>
@@ -212,26 +223,36 @@ export function TopicLensView({
           )}
 
           {loading && !briefing && (
-            <AsyncState
-              kind={slow ? 'slow' : 'loading'}
-              subject="this topic briefing"
-              variant="card"
-              rows={3}
-            />
+            <div id="topic-briefing-main" className="min-h-96">
+              <AsyncState
+                kind={slow ? 'slow' : 'loading'}
+                subject="this topic briefing"
+                variant="card"
+                rows={6}
+              />
+            </div>
           )}
 
           {briefing && (
-            <TopicBriefingOverview
-              topicName={topic.name}
-              briefing={briefing}
-              onOpenArchetype={onOpenArchetype}
-              onOpenFilteredDashboard={openFilteredDashboard}
-            />
+            <div id="topic-briefing-main">
+              <TopicBriefingOverview
+                topicName={topic.name}
+                briefing={briefing}
+                onOpenArchetype={onOpenArchetype}
+                onOpenFilteredDashboard={openFilteredDashboard}
+              />
+            </div>
           )}
 
           {briefing && briefing.pendingRules.rows.length > 0 && (
             <DataTableBlock
               section={briefing.pendingRules}
+              dataDateLabel={
+                briefing.updatedDate
+                  ? formatCatalogUpdatedLabel(briefing.updatedDate)
+                  : undefined
+              }
+              fallbackSourceTable={tables[0]?.tableName}
               onOpenCatalogTable={onOpenCatalogDrawer}
             />
           )}
@@ -259,6 +280,12 @@ export function TopicLensView({
                 section={briefing.recentBills}
                 open={openAllTables}
                 showLabel={`Show ${briefing.recentBills.rows.length} bills`}
+                dataDateLabel={
+                  briefing.updatedDate
+                    ? formatCatalogUpdatedLabel(briefing.updatedDate)
+                    : undefined
+                }
+                fallbackSourceTable={tables[0]?.tableName}
                 onExpand={() => setOpenAllTables(true)}
                 onOpenCatalogTable={onOpenCatalogDrawer}
               />
@@ -266,6 +293,12 @@ export function TopicLensView({
                 section={briefing.lobbyingIssues}
                 open={openAllTables}
                 showLabel={`Show ${briefing.lobbyingIssues.rows.length} lobbying filings`}
+                dataDateLabel={
+                  briefing.updatedDate
+                    ? formatCatalogUpdatedLabel(briefing.updatedDate)
+                    : undefined
+                }
+                fallbackSourceTable={tables[0]?.tableName}
                 onExpand={() => setOpenAllTables(true)}
                 onOpenCatalogTable={onOpenCatalogDrawer}
               />
@@ -273,43 +306,10 @@ export function TopicLensView({
           )}
 
           {briefing && briefing.policyConcepts.length > 0 && (
-            <Card as="section">
-              <div className="flex items-center gap-2">
-                <BookOpen className="h-4 w-4 text-link shrink-0" aria-hidden="true" />
-                <h2 className="font-editorial font-normal text-xl sm:text-2xl text-ink">
-                  Related federal policy terms
-                </h2>
-              </div>
-              <p className="mt-1 text-xs text-ink-secondary">
-                <GlossaryText text="Official subject classifications used across CRS bills, CFR regulations, and agency indexes." />
-              </p>
-              <div className="mt-4 flex flex-wrap gap-2">
-                {briefing.policyConcepts.map((c) => {
-                  const href = buildDestinationHref({
-                    kind: 'archetype',
-                    archetype: 'atlas-concept',
-                    key: c.label,
-                  });
-                  return (
-                    <a
-                      key={`${c.scheme}-${c.label}`}
-                      href={href}
-                      onClick={(e) => {
-                        if (!isPlainLeftClick(e)) return;
-                        e.preventDefault();
-                        onOpenArchetype('atlas-concept', c.label, c.label);
-                      }}
-                      className="inline-flex min-h-11 sm:min-h-8 items-center gap-1.5 rounded-md border border-line bg-paper px-3 py-1.5 text-xs font-medium text-ink hover:border-accent-line hover:text-link transition-colors"
-                    >
-                      <span>{c.label}</span>
-                      <span className="font-mono text-xs text-ink-muted">
-                        · {c.scheme}
-                      </span>
-                    </a>
-                  );
-                })}
-              </div>
-            </Card>
+            <TopicPolicyConceptsCard
+              policyConcepts={briefing.policyConcepts}
+              onOpenArchetype={onOpenArchetype}
+            />
           )}
         </>
       }
@@ -321,5 +321,51 @@ export function TopicLensView({
         />
       }
     />
+  );
+}
+
+function TopicPolicyConceptsCard({
+  policyConcepts,
+  onOpenArchetype,
+}: {
+  policyConcepts: Array<{ label: string; scheme: string }>;
+  onOpenArchetype: (archetype: EntityArchetypeId, key: string, displayName?: string) => void;
+}) {
+  return (
+    <Card as="section">
+      <div className="flex items-center gap-2">
+        <BookOpen className="h-4 w-4 text-link shrink-0" aria-hidden="true" />
+        <h2 className="font-editorial font-normal text-xl sm:text-2xl text-ink">
+          Related federal policy terms
+        </h2>
+      </div>
+      <p className="mt-1 text-xs text-ink-secondary">
+        <GlossaryText text="Official subject classifications used across CRS bills, CFR regulations, and agency indexes." />
+      </p>
+      <div className="mt-4 flex flex-wrap gap-2">
+        {policyConcepts.map((c) => {
+          const href = buildDestinationHref({
+            kind: 'archetype',
+            archetype: 'atlas-concept',
+            key: c.label,
+          });
+          return (
+            <a
+              key={`${c.scheme}-${c.label}`}
+              href={href}
+              onClick={(e) => {
+                if (!isPlainLeftClick(e)) return;
+                e.preventDefault();
+                onOpenArchetype('atlas-concept', c.label, c.label);
+              }}
+              className="inline-flex min-h-11 sm:min-h-8 items-center gap-1.5 rounded-md border border-line bg-paper px-3 py-1.5 text-xs font-medium text-ink hover:border-accent-line hover:text-link transition-colors"
+            >
+              <span>{c.label}</span>
+              <span className="font-mono text-xs text-ink-muted">· {c.scheme}</span>
+            </a>
+          );
+        })}
+      </div>
+    </Card>
   );
 }

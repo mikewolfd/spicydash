@@ -11,6 +11,7 @@ import type {
   DataTableSection,
 } from '../../types/visualizations';
 import { formatCoverageEmptyMessage } from '../../utils/coverageDisplay';
+import { formatSourceAttributionLine } from '../../utils/homepageFormatting';
 import { composeOfficialSourceLink } from '../../utils/officialUrlComposer';
 import { ActionDestination, SourceLink } from '../ActionDestination';
 import { CivicLink } from '../CivicLink';
@@ -112,10 +113,14 @@ function renderEvidenceCellContent(
 
 export function DossierEvidenceTable({
   tbl,
+  dataDateLabel,
+  fallbackSourceTable,
   defaultCollapsed = false,
   forceExpanded = false,
 }: {
   tbl: DataTableSection;
+  dataDateLabel?: string;
+  fallbackSourceTable?: string;
   defaultCollapsed?: boolean;
   forceExpanded?: boolean;
 }) {
@@ -341,6 +346,40 @@ export function DossierEvidenceTable({
           </ControlRow>
         </div>
       )}
+      <EvidenceTableAttribution
+        tbl={tbl}
+        dataDateLabel={dataDateLabel}
+        fallbackSourceTable={fallbackSourceTable}
+      />
     </Card>
+  );
+}
+
+function EvidenceTableAttribution({
+  tbl,
+  dataDateLabel,
+  fallbackSourceTable,
+}: {
+  tbl: DataTableSection;
+  dataDateLabel?: string;
+  fallbackSourceTable?: string;
+}) {
+  const sampledNote =
+    tbl.coverage?.state === 'partial_sample'
+      ? `Partial sample (${tbl.coverage.loadedRows.toLocaleString('en-US')} of ${tbl.coverage.sourceTotalRows.toLocaleString('en-US')} rows checked)`
+      : typeof tbl.totalMatches === 'number' && tbl.totalMatches > tbl.rows.length
+        ? `Loaded ${tbl.rows.length.toLocaleString('en-US')} of ${tbl.totalMatches.toLocaleString('en-US')} matches`
+        : undefined;
+  const attribution = formatSourceAttributionLine({
+    sourceTable: tbl.sourceTable,
+    fallbackSourceTable,
+    dataDateLabel,
+    sampledNote,
+  });
+  if (!attribution) return null;
+  return (
+    <p className="mt-3 pt-2.5 border-t border-line-subtle font-sans text-xs text-ink-muted">
+      {attribution}
+    </p>
   );
 }

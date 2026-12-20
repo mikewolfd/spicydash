@@ -333,7 +333,6 @@ export function SearchDirectoryMatchesSection({
                 href={m.externalUrl}
                 variant="plain"
                 hideIcon
-                ariaLabel={`${m.externalLabel || 'Open official record'} for ${displayTitle}`}
                 className="group flex flex-col justify-between rounded-lg border border-line bg-card p-4 text-left transition-colors hover:border-accent-line hover:bg-subtle"
               >
                 {cardInner}
@@ -346,16 +345,11 @@ export function SearchDirectoryMatchesSection({
             archetype: m.archetype,
             key: m.key,
           });
-          const actionAria =
-            m.archetype === 'atlas-concept'
-              ? `Open topic for ${displayTitle}`
-              : `Open profile for ${displayTitle}`;
 
           return (
             <a
               key={`${m.archetype}-${m.key}-${idx}`}
               href={profileHref}
-              aria-label={actionAria}
               onClick={(e) => {
                 if (!isPlainLeftClick(e)) return;
                 e.preventDefault();

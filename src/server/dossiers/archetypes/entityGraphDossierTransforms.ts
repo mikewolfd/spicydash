@@ -206,7 +206,7 @@ export function buildEntityGraphSummaryAndStats(
           : resolvedOrg
             ? `${displayTitle} is listed as a ${formatOrgKindLabel(resolvedOrg.orgKind)} with no supporting relationship records in this release. Same-name registrations in other federal systems (such as SEC, SAM.gov, or FEC) remain separate records.`
             : exactCommittee
-              ? `${exactCommittee.name} (${exactCommittee.system_code.toUpperCase()}) is listed in the congressional committee directory with no direct relationship records matched.`
+              ? `${exactCommittee.is_current ? 'Active' : 'Historical'} ${exactCommittee.chamber ? `${exactCommittee.chamber.charAt(0).toUpperCase() + exactCommittee.chamber.slice(1)} ` : 'congressional '}committee (${exactCommittee.system_code.toUpperCase()}) recorded in the congressional committee directory with no direct relationship records matched.`
               : `No supporting relationship records matched "${displayTitle}" in the indexed entity directory.`;
 
   const stats: LiveArchetypeDossier['stats'] = [];
@@ -243,8 +243,8 @@ export function buildEntityGraphSummaryAndStats(
         value: formerOfficialTotal.toLocaleString('en-US'),
         unit: formerOfficialTotal === 1 ? 'record' : 'records',
         scopeNote: projectedAsOfPhrase
-          ? `LDA and revolving-door disclosures · ${projectedAsOfPhrase}`
-          : 'LDA and revolving-door disclosures',
+          ? `LDA and former-official disclosures · ${projectedAsOfPhrase}`
+          : 'LDA and former-official disclosures',
         targetSectionId: 'profile-relationships',
         filterRole: 'former_official_of',
         plainNote: 'Former staff or officials listing prior service here.',

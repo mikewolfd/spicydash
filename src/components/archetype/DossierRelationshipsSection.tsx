@@ -44,6 +44,7 @@ interface DossierRelationshipsSectionProps {
   onSelectRole: (roleId: string) => void;
   onToggleGroup: (groupKey: string) => void;
   onPageChange: (nextPage: number) => void;
+  dataDateLabel?: string;
 }
 
 interface RelationshipsListBodyProps {
@@ -198,6 +199,7 @@ export function DossierRelationshipsSection({
   onSelectRole,
   onToggleGroup,
   onPageChange,
+  dataDateLabel,
 }: DossierRelationshipsSectionProps) {
   const isPhone = useIsPhone();
   const [showAllGroups, setShowAllGroups] = useState(false);
@@ -387,6 +389,9 @@ export function DossierRelationshipsSection({
           </ControlRow>
         </div>
       )}
+      <p className="border-t border-line-subtle px-4 sm:px-5 py-2.5 font-sans text-xs text-ink-muted">
+        Source: Public-record relationships{dataDateLabel ? ` · ${dataDateLabel}` : ''}
+      </p>
     </Card>
   );
 }

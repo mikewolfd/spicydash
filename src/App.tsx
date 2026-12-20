@@ -179,7 +179,7 @@ export default function App() {
           ref={router.mainRef}
           id="main-content"
           tabIndex={-1}
-          className="flex-1 focus:outline-none"
+          className="flex-1 min-h-screen focus:outline-none"
         >
           <ErrorBoundary
             resetKey={buildAppRouteHash(router.view)}

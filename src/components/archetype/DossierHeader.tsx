@@ -47,7 +47,7 @@ function renderDossierIdentifierRow(
     ? {
         url: ident.href,
         sourceName: ident.label,
-        label: `View ${ident.label} (${ident.value})`,
+        label: `View ${ident.label}: ${ident.value}`,
       }
     : ident.system === 'plain'
       ? null
@@ -86,7 +86,14 @@ export function DossierHeader({
   const engineMeta = spec ? ENGINE_GROUP_META[spec.engineGroup] : null;
   const typeVisual = getArchetypeVisual(dossier.archetype);
   const TypeIcon = typeVisual.Icon;
-  const typeLabel = getCapitalizedRecordTypeLabel(dossier.archetype, 1);
+  const defaultTypeLabel = getCapitalizedRecordTypeLabel(dossier.archetype, 1);
+  const specificLabel = dossier.archetypeLabel?.replace(/\s+profile$/i, '').trim();
+  const typeLabel =
+    dossier.archetype === 'corporate-family' &&
+    specificLabel &&
+    !/^(?:company|company and parent group|organization)$/i.test(specificLabel)
+      ? specificLabel
+      : defaultTypeLabel;
   const mergedSummary = buildProfileAtAGlance(dossier);
   const rawSubtitle = (dossier.subtitle ?? '').trim();
   const isCompactMetaSubtitle =
@@ -301,17 +308,31 @@ export function DossierHeader({
             </div>
           )}
         </div>
-        {dossier.identifiers.length > 0 && (
-          <div className="lg:col-span-4 border-t lg:border-t-0 lg:border-l border-line-subtle pt-4 lg:pt-0 lg:pl-5">
-            <div className="text-xs font-semibold text-ink-muted">
-              {dossier.identifiersHeading ?? 'Official IDs'}
-            </div>
-            <dl className="mt-2 space-y-1.5 text-xs">
-              {dossier.identifiers.map(renderDossierIdentifierRow)}
-            </dl>
-          </div>
-        )}
+        <DossierIdentifiersAside
+          heading={dossier.identifiersHeading}
+          identifiers={dossier.identifiers}
+        />
       </div>
     </Card>
+  );
+}
+
+function DossierIdentifiersAside({
+  heading,
+  identifiers,
+}: {
+  heading?: string;
+  identifiers: LiveArchetypeDossier['identifiers'];
+}) {
+  if (identifiers.length === 0) return null;
+  return (
+    <div className="lg:col-span-4 border-t lg:border-t-0 lg:border-l border-line-subtle pt-4 lg:pt-0 lg:pl-5">
+      <div className="text-xs font-semibold text-ink-muted">
+        {heading ?? 'Official IDs'}
+      </div>
+      <dl className="mt-2 space-y-1.5 text-xs">
+        {identifiers.map(renderDossierIdentifierRow)}
+      </dl>
+    </div>
   );
 }

@@ -1,9 +1,8 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { ArrowRight, GitBranch, RotateCcw, Search } from 'lucide-react';
 import { useSearchResults } from '../hooks/useSearchResults';
 import type { EntityArchetypeId } from '../types/navigation';
 import type { InsightDashboard, TopicLens } from '../types/entities';
-import { ConnectionTracerBlock } from './blocks/ConnectionTracerBlock';
 import { SearchBar } from './SearchBar';
 import { SearchDashboardsSection } from './search/SearchDashboardsSection';
 import { SearchDirectoryMatchesSection } from './search/SearchDirectoryMatchesSection';
@@ -12,6 +11,12 @@ import { Button } from './ui/Button';
 import { Card } from './ui/Card';
 import { Notice } from './ui/Notice';
 import { GlossaryPageProvider, GlossaryText } from './ui/TermDef';
+
+const ConnectionTracerBlock = lazy(() =>
+  import('./blocks/ConnectionTracerBlock').then((module) => ({
+    default: module.ConnectionTracerBlock,
+  }))
+);
 
 interface SearchResultsViewProps {
   query: string;
@@ -181,13 +186,24 @@ export function SearchResultsView({
           </div>
         </div>
 
-        <main id="main-content" className="mx-auto max-w-6xl px-4 sm:px-6 pt-7">
+        <main className="mx-auto max-w-6xl px-4 sm:px-6 pt-7">
           {showTracer && (
             <div className="mb-8">
-              <ConnectionTracerBlock
-                initialFrom={traceableMatch ? traceableMatch.title : ''}
-                onOpenArchetype={onOpenArchetype}
-              />
+              <Suspense
+                fallback={
+                  <AsyncState
+                    kind="loading"
+                    subject="connection tracer"
+                    variant="card"
+                    rows={3}
+                  />
+                }
+              >
+                <ConnectionTracerBlock
+                  initialFrom={traceableMatch ? traceableMatch.title : ''}
+                  onOpenArchetype={onOpenArchetype}
+                />
+              </Suspense>
             </div>
           )}
 
@@ -244,17 +260,17 @@ export function SearchResultsView({
         )}
 
         {searchLoading && trimmedQuery.length >= 2 && liveMatches.length === 0 && (
-          <div className="mb-8">
+          <div className="mb-8 min-h-96">
             <AsyncState
               kind={searchSlow ? 'slow' : 'loading'}
               subject="search results"
               variant="cards"
-              rows={3}
+              rows={6}
             />
           </div>
         )}
 
-        {!searchError && prioritizeTopics && (matchingTopics.length > 0 || matchingInsights.length > 0) && (
+        {!searchLoading && !searchError && prioritizeTopics && (matchingTopics.length > 0 || matchingInsights.length > 0) && (
           <SearchDashboardsSection
             matchingTopics={matchingTopics}
             matchingInsights={matchingInsights}
@@ -282,7 +298,7 @@ export function SearchResultsView({
           />
         )}
 
-        {!searchError && !prioritizeTopics && (matchingTopics.length > 0 || matchingInsights.length > 0) && (
+        {!searchLoading && !searchError && !prioritizeTopics && (matchingTopics.length > 0 || matchingInsights.length > 0) && (
           <SearchDashboardsSection
             matchingTopics={matchingTopics}
             matchingInsights={matchingInsights}
@@ -292,39 +308,59 @@ export function SearchResultsView({
         )}
 
         {!searchLoading && !searchError && (guidanceMessage || missingCaseNote || totalCount === 0) && (
-          <Card as="section" className="p-8 text-center max-w-2xl">
-            <h2 className="font-editorial font-normal text-2xl text-ink">
-              {missingCaseNote
-                ? 'Not in currently indexed records'
-                : guidanceMessage
-                  ? 'Try a supported search'
-                  : `No matches found for “${trimmedQuery}”`}
-            </h2>
-            <p className="mt-2 text-sm text-ink-secondary">
-              <GlossaryText
-                text={
-                  missingCaseNote ??
-                  guidanceMessage ??
-                  'This search checks names, bill numbers, topics, and official IDs across federal records. Check the spelling or try one of the examples below.'
-                }
-              />
-            </p>
-            <div className="mt-5 flex flex-wrap justify-center gap-2">
-              {suggestedExamples.map((term) => (
-                <Button
-                  key={term}
-                  variant="secondary"
-                  onClick={() => onSubmitSearch(term)}
-                >
-                  <Search className="h-3.5 w-3.5 shrink-0 text-link" aria-hidden="true" />
-                  <span>Search {term}</span>
-                </Button>
-              ))}
-            </div>
-          </Card>
+          <SearchEmptyOrGuidanceCard
+            trimmedQuery={trimmedQuery}
+            missingCaseNote={missingCaseNote}
+            guidanceMessage={guidanceMessage}
+            suggestedExamples={suggestedExamples}
+            onSubmitSearch={onSubmitSearch}
+          />
         )}
         </main>
       </div>
     </GlossaryPageProvider>
+  );
+}
+
+function SearchEmptyOrGuidanceCard({
+  trimmedQuery,
+  missingCaseNote,
+  guidanceMessage,
+  suggestedExamples,
+  onSubmitSearch,
+}: {
+  trimmedQuery: string;
+  missingCaseNote?: string | null;
+  guidanceMessage?: string | null;
+  suggestedExamples: string[];
+  onSubmitSearch: (q: string) => void;
+}) {
+  return (
+    <Card as="section" className="p-8 text-center max-w-2xl">
+      <h2 className="font-editorial font-normal text-2xl text-ink">
+        {missingCaseNote
+          ? 'Not in currently indexed records'
+          : guidanceMessage
+            ? 'Try a supported search'
+            : `No matches found for “${trimmedQuery}”`}
+      </h2>
+      <p className="mt-2 text-sm text-ink-secondary">
+        <GlossaryText
+          text={
+            missingCaseNote ??
+            guidanceMessage ??
+            'This search checks names, bill numbers, topics, and official IDs across federal records. Check the spelling or try one of the examples below.'
+          }
+        />
+      </p>
+      <div className="mt-5 flex flex-wrap justify-center gap-2">
+        {suggestedExamples.map((term) => (
+          <Button key={term} variant="secondary" onClick={() => onSubmitSearch(term)}>
+            <Search className="h-3.5 w-3.5 shrink-0 text-link" aria-hidden="true" />
+            <span>Search {term}</span>
+          </Button>
+        ))}
+      </div>
+    </Card>
   );
 }

@@ -3,6 +3,7 @@ import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useLiveExplorer } from '../../hooks/useLiveExplorer';
 import type { DataTableColumn, DataTableRow } from '../../types/visualizations';
 import type { ExplorerRequest } from '../../utils/destinationModel';
+import { formatSourceAttributionLine } from '../../utils/homepageFormatting';
 import { composeOfficialSourceLink } from '../../utils/officialUrlComposer';
 import { ActionDestination } from '../ActionDestination';
 import { CivicLink } from '../CivicLink';
@@ -21,6 +22,7 @@ import { ExplorerFilterBar } from './explorer/ExplorerFilterBar';
 interface UnifiedLiveExplorerBlockProps {
   insightId: string;
   submitted?: ExplorerRequest;
+  dataDateLabel?: string;
   onExplore: (request: ExplorerRequest) => void;
   onOpenCatalogTable?: (tableName: string) => void;
 }
@@ -110,6 +112,7 @@ function ExplorerCell({
 export function UnifiedLiveExplorerBlock({
   insightId,
   submitted,
+  dataDateLabel,
   onExplore,
   onOpenCatalogTable,
 }: UnifiedLiveExplorerBlockProps) {
@@ -274,6 +277,27 @@ export function UnifiedLiveExplorerBlock({
           </ControlRow>
         </div>
       )}
+      {data &&
+        (() => {
+          const totalRows = data.sourceTotalRows ?? 0;
+          const scannedRows = data.scannedRows ?? 0;
+          const sampledNote =
+            totalRows > scannedRows && scannedRows > 0
+              ? `Partial sample (${scannedRows.toLocaleString('en-US')} of ${totalRows.toLocaleString('en-US')} rows indexed)`
+              : totalRows > 0
+                ? `${totalRows.toLocaleString('en-US')} indexed rows`
+                : undefined;
+          const attribution = formatSourceAttributionLine({
+            sourceTable: data.sourceTable,
+            dataDateLabel,
+            sampledNote,
+          });
+          return attribution ? (
+            <p className="border-t border-line-subtle pt-2.5 font-sans text-xs text-ink-muted">
+              {attribution}
+            </p>
+          ) : null;
+        })()}
     </Card>
   );
 }

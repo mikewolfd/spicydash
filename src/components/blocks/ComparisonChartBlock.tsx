@@ -1,4 +1,5 @@
 import type { ComparisonChartSection } from '../../types/visualizations';
+import { formatSourceAttributionLine } from '../../utils/homepageFormatting';
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
 import { SectionHeader } from '../ui/SectionHeader';
@@ -10,6 +11,8 @@ import { StackedCompositionChart } from './charts/StackedCompositionChart';
 
 interface ComparisonChartBlockProps {
   chart: ComparisonChartSection;
+  dataDateLabel?: string;
+  fallbackSourceTable?: string;
   onOpenRecordId?: (recordId: string) => void;
   onOpenCatalogTable?: (tableName: string) => void;
   onFilterSelect?: (filterValue: string) => void;
@@ -17,6 +20,8 @@ interface ComparisonChartBlockProps {
 
 export function ComparisonChartBlock({
   chart,
+  dataDateLabel,
+  fallbackSourceTable,
   onOpenRecordId,
   onOpenCatalogTable,
   onFilterSelect,
@@ -25,6 +30,11 @@ export function ComparisonChartBlock({
   const isBenchmark = chart.variant === 'benchmark-bar';
   const isCombo =
     chart.variant === 'bar-line-combo' || chart.variant === 'vertical-grouped';
+  const attribution = formatSourceAttributionLine({
+    sourceTable: chart.sourceTable,
+    fallbackSourceTable,
+    dataDateLabel,
+  });
 
   return (
     <Card>
@@ -131,6 +141,12 @@ export function ComparisonChartBlock({
         <PolarizationDumbbellChart chart={chart} />
       ) : (
         <HorizontalComparisonChart chart={chart} onFilterSelect={onFilterSelect} />
+      )}
+
+      {attribution && (
+        <p className="mt-3 pt-2.5 border-t border-line-subtle font-sans text-xs text-ink-muted">
+          {attribution}
+        </p>
       )}
     </Card>
   );

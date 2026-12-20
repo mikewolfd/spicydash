@@ -184,6 +184,7 @@ export function useSearchBarState({
   const containerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const suppressFocusOpenRef = useRef(false);
+  const lastFetchedQueryRef = useRef<string>('');
 
   useEffect(() => {
     if (typeof window === 'undefined' || !window.matchMedia) return;
@@ -204,15 +205,27 @@ export function useSearchBarState({
   const intent = detectQueryIntent(value);
 
   useEffect(() => {
+    setActiveIndex(-1);
+    if (!open || trimmed.length < 2) {
+      if (trimmed.length < 2) {
+        lastFetchedQueryRef.current = '';
+        setLiveMatches([]);
+        setCorrectionLabel(null);
+        setSuggestionsError(null);
+        setSuggestionsRetryable(true);
+      }
+      setSuggestionsLoading(false);
+      return;
+    }
+    const fetchKey = `${trimmed}::${retryNonce}`;
+    if (lastFetchedQueryRef.current === fetchKey) {
+      setSuggestionsLoading(false);
+      return;
+    }
     setLiveMatches([]);
     setCorrectionLabel(null);
     setSuggestionsError(null);
     setSuggestionsRetryable(true);
-    setActiveIndex(-1);
-    if (trimmed.length < 2) {
-      setSuggestionsLoading(false);
-      return;
-    }
     const controller = new AbortController();
     let active = true;
     setSuggestionsLoading(true);
@@ -220,6 +233,7 @@ export function useSearchBarState({
       fetchMultiCatalogSearch(trimmed, controller.signal)
         .then((res) => {
           if (!active) return;
+          lastFetchedQueryRef.current = fetchKey;
           setLiveMatches(res.matches.slice(0, 6));
           setCorrectionLabel(
             res.correction
@@ -248,7 +262,7 @@ export function useSearchBarState({
       controller.abort();
       clearTimeout(timer);
     };
-  }, [trimmed, retryNonce]);
+  }, [trimmed, open, retryNonce]);
 
   const suggestions = useMemo<SearchDropdownItem[]>(
     () => buildSearchSuggestions(trimmed, liveMatches, insights),
@@ -322,7 +336,14 @@ export function useSearchBarState({
       setActiveIndex(-1);
       return;
     }
-    if (!showDropdown) return;
+    if (!showDropdown) {
+      if (event.key === 'ArrowDown' && trimmed.length > 0) {
+        event.preventDefault();
+        setOpen(true);
+        setActiveIndex(0);
+      }
+      return;
+    }
     if (event.key === 'Escape') {
       event.preventDefault();
       setOpen(false);

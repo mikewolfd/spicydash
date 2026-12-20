@@ -228,7 +228,6 @@ export function HomeDashboardsSection({
             href={PROPOSE_DASHBOARD_URL}
             variant="plain"
             title="Opens a public GitHub issue draft in mikewolfd/spicygov"
-            ariaLabel="Propose a dashboard (opens a public GitHub issue draft)"
             className="inline-flex w-full sm:w-auto min-h-11 sm:min-h-0 sm:h-9 items-center justify-center gap-1.5 rounded-md border border-line-strong bg-card px-3.5 text-sm font-semibold text-ink transition-colors hover:border-accent-line hover:bg-subtle whitespace-nowrap"
           >
             <span>Propose a dashboard</span>
@@ -237,7 +236,7 @@ export function HomeDashboardsSection({
         </ControlRow>
       </div>
 
-      {insights.length > 0 &&
+      {(insights.length > 0 || insightsLoading) &&
         renderDashboardTopicFilters({
           activePillar,
           pillarCounts,

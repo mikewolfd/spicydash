@@ -8,6 +8,10 @@ import type {
   TopicLens,
 } from '../../types/entities';
 import { isPlainLeftClick, jumpToSectionById } from '../../utils/destinationModel';
+import {
+  extractSourceTableFromNote,
+  formatSourceAttributionLine,
+} from '../../utils/homepageFormatting';
 import { SearchBar } from '../SearchBar';
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
@@ -50,6 +54,10 @@ export interface DashboardShellProps {
   /** Single filled primary in-site action button (CL-UX-1 D3) */
   primaryActionLabel?: string;
   primaryActionTargetId?: string;
+  /** Primary fallback source table when a KeyStat does not name a table in stafferNote */
+  defaultSourceTable?: string;
+  /** When true, reserves StatGrid height while async stats load to avoid CLS (G1). */
+  statsLoading?: boolean;
   /** When true, AppMainRouter renders the persistent top bar, <main>, and <h1> outside Suspense (N9). */
   omitShellHeading?: boolean;
 }
@@ -84,6 +92,8 @@ export function DashboardShell({
   atAGlance,
   primaryActionLabel,
   primaryActionTargetId,
+  defaultSourceTable,
+  statsLoading = false,
   omitShellHeading = false,
 }: DashboardShellProps) {
   const effectiveMetaItems = [
@@ -127,9 +137,9 @@ export function DashboardShell({
             )}
             {mergedSummary && (
               <p
-                className={`${
-                  omitShellHeading ? 'mt-2' : 'mt-2'
-                } text-sm sm:text-base leading-relaxed text-ink-secondary`}
+                className={`mt-2 text-sm sm:text-base leading-relaxed text-ink-secondary ${
+                  layoutMode === 'full-width' ? 'min-h-36 sm:min-h-20' : ''
+                }`.trim()}
               >
                 <GlossaryText text={mergedSummary} />
               </p>
@@ -201,38 +211,12 @@ export function DashboardShell({
       {topBanner}
 
       {/* Orphan-Free Key Figures Strip */}
-      {stats.length > 0 && (
-        <section aria-label="Key figures">
-          <StatGrid>
-            {stats.map((stat) => (
-              <StatTile
-                key={stat.label}
-                label={stat.label}
-                value={stat.value}
-                unit={stat.unit}
-                sublabel={stat.plainNote}
-                scopeNote={stat.scopeNote}
-                href={stat.targetSectionId ? `#${stat.targetSectionId}` : undefined}
-                ariaLabel={
-                  stat.targetSectionId
-                    ? `${stat.value}${stat.unit ? ` ${stat.unit}` : ''} ${stat.label.toLowerCase()}, jump to section`
-                    : undefined
-                }
-                onClick={
-                  stat.targetSectionId
-                    ? (e) => {
-                        if (!isPlainLeftClick(e)) return;
-                        if (jumpToSectionById(stat.targetSectionId!)) {
-                          e.preventDefault();
-                        }
-                      }
-                    : undefined
-                }
-              />
-            ))}
-          </StatGrid>
-        </section>
-      )}
+      <DashboardKeyFiguresStrip
+        stats={stats}
+        statsLoading={statsLoading}
+        defaultSourceTable={defaultSourceTable}
+        dataAsOfLabel={dataAsOfLabel}
+      />
 
       {/* Adaptive Editorial Dashboard Grid */}
       {layoutMode === 'full-width' ? (
@@ -290,5 +274,80 @@ export function DashboardShell({
         </main>
       </div>
     </GlossaryPageProvider>
+  );
+}
+
+function DashboardKeyFiguresStrip({
+  stats,
+  statsLoading,
+  defaultSourceTable,
+  dataAsOfLabel,
+}: {
+  stats: KeyStat[];
+  statsLoading: boolean;
+  defaultSourceTable?: string;
+  dataAsOfLabel?: string;
+}) {
+  if (stats.length > 0) {
+    return (
+      <section aria-label="Key figures">
+        <StatGrid>
+          {stats.map((stat) => {
+            const existingText = `${stat.label} ${stat.plainNote ?? ''} ${stat.scopeNote ?? ''}`;
+            const hasPeriodOrDate =
+              /\b(?:FY\s?\d{2,4}|19\d{2}|20\d{2}|as of|catalog updated|all-time|current)\b/i.test(
+                existingText
+              );
+            const sourceCaption =
+              formatSourceAttributionLine({
+                sourceTable: extractSourceTableFromNote(stat.stafferNote),
+                fallbackSourceTable: defaultSourceTable,
+                dataDateLabel: hasPeriodOrDate ? undefined : dataAsOfLabel,
+                includePrefix: false,
+              }) ?? undefined;
+            return (
+              <StatTile
+                key={stat.label}
+                label={stat.label}
+                value={stat.value}
+                unit={stat.unit}
+                sublabel={stat.plainNote}
+                scopeNote={stat.scopeNote}
+                sourceCaption={sourceCaption}
+                href={stat.targetSectionId ? `#${stat.targetSectionId}` : undefined}
+                onClick={
+                  stat.targetSectionId
+                    ? (e) => {
+                        if (!isPlainLeftClick(e)) return;
+                        if (jumpToSectionById(stat.targetSectionId!)) {
+                          e.preventDefault();
+                        }
+                      }
+                    : undefined
+                }
+              />
+            );
+          })}
+        </StatGrid>
+      </section>
+    );
+  }
+  if (!statsLoading) return null;
+  return (
+    <section aria-label="Loading key figures" aria-busy="true">
+      <StatGrid>
+        {Array.from({ length: 4 }, (_, idx) => (
+          <div
+            key={idx}
+            className="h-full min-h-40 rounded-lg border border-line bg-card p-4 space-y-2.5"
+          >
+            <div className="h-3.5 w-28 rounded-sm bg-subtle animate-pulse" />
+            <div className="h-7 w-20 rounded-sm bg-subtle animate-pulse" />
+            <div className="h-3.5 w-40 rounded-sm bg-subtle animate-pulse" />
+            <div className="h-3 w-32 rounded-sm bg-subtle animate-pulse" />
+          </div>
+        ))}
+      </StatGrid>
+    </section>
   );
 }

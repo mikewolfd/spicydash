@@ -147,10 +147,10 @@ function CollapsedTracerCard({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
           <h2 className="font-editorial font-semibold text-xl text-ink">
-            Connection tracer and shared corridors
+            Connection tracer and shared connections
           </h2>
           <p className="mt-0.5 text-xs text-ink-secondary">
-            Inspect multi-bridge corridors, keystone connectors, or trace paths from {title}.
+            See shared connections, key people and groups linking to outside institutions, or trace a path from {title}.
           </p>
         </div>
         <Button variant="secondary" onClick={onOpen}>
@@ -363,17 +363,16 @@ export function LiveArchetypeView({
             }}
           />
 
-          <DossierStatsStrip
+          <DossierEvidenceBlocks
             dossier={dossier}
-            onJumpToRelationships={(filterRole) =>
-              state.resetRelationshipFilters(filterRole)
-            }
-          />
-
-          <ProfileSectionToc
+            primaryTables={primaryTables}
+            collapsedTables={collapsedTables}
             tocItems={tocItems}
             collapsedCount={collapsedCount}
             openAllSections={openAllSections}
+            tracerExpanded={tracerExpanded}
+            state={state}
+            onOpenArchetype={onOpenArchetype}
             onOpenItem={(id) => {
               if (id === 'dossier-connection-tracer') setShowTracer(true);
               else if (collapsedTables.some((t) => t.id === id)) setOpenAllSections(true);
@@ -383,85 +382,8 @@ export function LiveArchetypeView({
               setOpenAllSections(next);
               setShowTracer(next);
             }}
+            onOpenTracer={() => setShowTracer(true)}
           />
-
-          {dossier.documentContent && (
-            <ExecutiveOrderDocumentBlock
-              content={dossier.documentContent}
-              onOpenArchetype={onOpenArchetype}
-            />
-          )}
-
-          {dossier.archetype === 'federal-agency' &&
-            primaryTables.map((tbl) => (
-              <DossierEvidenceTable key={`primary-${tbl.id}`} tbl={tbl} />
-            ))}
-
-          {dossier.lineageStages && dossier.lineageStages.length > 0 && (
-            <DossierLineageSection stages={dossier.lineageStages} />
-          )}
-
-          <DossierRelationshipsSection
-            dossier={dossier}
-            relPageData={state.relPageData}
-            relLoading={state.relLoading}
-            relSlow={state.relSlow}
-            relError={state.relError}
-            relRetryable={state.relRetryable}
-            onRetryRelationships={state.retryRelationships}
-            activeRoleFilter={state.activeRoleFilter}
-            relSearchText={state.relSearchText}
-            relSubmittedQuery={state.relSubmittedQuery}
-            roleFilterOptions={state.roleFilterOptions}
-            activeRelationships={state.activeRelationships}
-            mergedDestinations={state.mergedDestinations}
-            groupedRelationships={state.groupedRelationships}
-            expandedRelGroups={state.expandedRelGroups}
-            onSearchTextChange={state.setRelSearchText}
-            onSubmitSearch={() => {
-              state.setRelSubmittedQuery(state.relSearchText.trim());
-              state.setRelPage(1);
-            }}
-            onResetFilters={() => state.resetRelationshipFilters('all')}
-            onSelectRole={(roleId) => {
-              state.setActiveRoleFilter(roleId);
-              state.setRelPage(1);
-            }}
-            onToggleGroup={state.toggleRelGroup}
-            onPageChange={state.setRelPage}
-          />
-
-          <DossierTwoHopSection dossier={dossier} />
-
-          {dossier.inConnectionGraph &&
-            (tracerExpanded ? (
-              <ConnectionTracerBlock
-                sectionId="dossier-connection-tracer"
-                anchorKey={dossier.graphNodeId ?? dossier.key}
-                anchorLabel={dossier.title}
-                suggestedTargets={dossier.notableTwoHopPaths?.map((p) => p.target)}
-                onOpenArchetype={onOpenArchetype}
-              />
-            ) : (
-              <CollapsedTracerCard
-                title={formatDisplayRecordTitle(dossier.title)}
-                onOpen={() => setShowTracer(true)}
-              />
-            ))}
-
-          {dossier.archetype !== 'federal-agency' &&
-            primaryTables.map((tbl) => (
-              <DossierEvidenceTable key={tbl.id} tbl={tbl} />
-            ))}
-
-          {collapsedTables.map((tbl) => (
-            <DossierEvidenceTable
-              key={`extra-${tbl.id}`}
-              tbl={tbl}
-              defaultCollapsed={!openAllSections}
-              forceExpanded={openAllSections}
-            />
-          ))}
 
           {(dossier.notFound || !state.hasSupportingEvidence) && (
             <DossierEmptyNotice
@@ -486,5 +408,152 @@ export function LiveArchetypeView({
     >
       {body}
     </StandaloneProfileShell>
+  );
+}
+
+function DossierEvidenceBlocks({
+  dossier,
+  primaryTables,
+  collapsedTables,
+  tocItems,
+  collapsedCount,
+  openAllSections,
+  tracerExpanded,
+  state,
+  onOpenArchetype,
+  onOpenItem,
+  onToggleAll,
+  onOpenTracer,
+}: {
+  dossier: LiveArchetypeDossier;
+  primaryTables: LiveArchetypeDossier['tables'];
+  collapsedTables: LiveArchetypeDossier['tables'];
+  tocItems: Array<{ id: string; label: string }>;
+  collapsedCount: number;
+  openAllSections: boolean;
+  tracerExpanded: boolean;
+  state: ReturnType<typeof useArchetypeDossier>;
+  onOpenArchetype: (archetype: EntityArchetypeId, key: string, displayName?: string) => void;
+  onOpenItem: (id: string) => void;
+  onToggleAll: () => void;
+  onOpenTracer: () => void;
+}) {
+  const asOfMatch = dossier.plainSummary.match(
+    /\bas of\s+([A-Z][a-z]+\s+\d{1,2},\s+\d{4}|\d{4}-\d{2}-\d{2})/i
+  );
+  const dossierDateLabel = dossier.staleData?.asOf
+    ? `Saved data from ${dossier.staleData.asOf}`
+    : asOfMatch
+      ? `As of ${asOfMatch[1]}`
+      : 'Current catalog release';
+  const fallbackSourceTable = dossier.ddkTables[0]?.tableName || dossier.servingTable;
+
+  return (
+    <>
+      <DossierStatsStrip
+        dossier={dossier}
+        dataDateLabel={dossierDateLabel}
+        onJumpToRelationships={(filterRole) => state.resetRelationshipFilters(filterRole)}
+      />
+
+      <ProfileSectionToc
+        tocItems={tocItems}
+        collapsedCount={collapsedCount}
+        openAllSections={openAllSections}
+        onOpenItem={onOpenItem}
+        onToggleAll={onToggleAll}
+      />
+
+      {dossier.documentContent && (
+        <ExecutiveOrderDocumentBlock
+          content={dossier.documentContent}
+          onOpenArchetype={onOpenArchetype}
+        />
+      )}
+
+      {dossier.archetype === 'federal-agency' &&
+        primaryTables.map((tbl) => (
+          <DossierEvidenceTable
+            key={`primary-${tbl.id}`}
+            tbl={tbl}
+            dataDateLabel={dossierDateLabel}
+            fallbackSourceTable={fallbackSourceTable}
+          />
+        ))}
+
+      {dossier.lineageStages && dossier.lineageStages.length > 0 && (
+        <DossierLineageSection stages={dossier.lineageStages} />
+      )}
+
+      <DossierRelationshipsSection
+        dossier={dossier}
+        relPageData={state.relPageData}
+        relLoading={state.relLoading}
+        relSlow={state.relSlow}
+        relError={state.relError}
+        relRetryable={state.relRetryable}
+        onRetryRelationships={state.retryRelationships}
+        activeRoleFilter={state.activeRoleFilter}
+        relSearchText={state.relSearchText}
+        relSubmittedQuery={state.relSubmittedQuery}
+        roleFilterOptions={state.roleFilterOptions}
+        activeRelationships={state.activeRelationships}
+        mergedDestinations={state.mergedDestinations}
+        groupedRelationships={state.groupedRelationships}
+        expandedRelGroups={state.expandedRelGroups}
+        onSearchTextChange={state.setRelSearchText}
+        onSubmitSearch={() => {
+          state.setRelSubmittedQuery(state.relSearchText.trim());
+          state.setRelPage(1);
+        }}
+        onResetFilters={() => state.resetRelationshipFilters('all')}
+        onSelectRole={(roleId) => {
+          state.setActiveRoleFilter(roleId);
+          state.setRelPage(1);
+        }}
+        onToggleGroup={state.toggleRelGroup}
+        onPageChange={state.setRelPage}
+        dataDateLabel={dossierDateLabel}
+      />
+
+      <DossierTwoHopSection dossier={dossier} />
+
+      {dossier.inConnectionGraph &&
+        (tracerExpanded ? (
+          <ConnectionTracerBlock
+            sectionId="dossier-connection-tracer"
+            anchorKey={dossier.graphNodeId ?? dossier.key}
+            anchorLabel={dossier.title}
+            suggestedTargets={dossier.notableTwoHopPaths?.map((p) => p.target)}
+            onOpenArchetype={onOpenArchetype}
+          />
+        ) : (
+          <CollapsedTracerCard
+            title={formatDisplayRecordTitle(dossier.title)}
+            onOpen={onOpenTracer}
+          />
+        ))}
+
+      {dossier.archetype !== 'federal-agency' &&
+        primaryTables.map((tbl) => (
+          <DossierEvidenceTable
+            key={tbl.id}
+            tbl={tbl}
+            dataDateLabel={dossierDateLabel}
+            fallbackSourceTable={fallbackSourceTable}
+          />
+        ))}
+
+      {collapsedTables.map((tbl) => (
+        <DossierEvidenceTable
+          key={`extra-${tbl.id}`}
+          tbl={tbl}
+          dataDateLabel={dossierDateLabel}
+          fallbackSourceTable={fallbackSourceTable}
+          defaultCollapsed={!openAllSections}
+          forceExpanded={openAllSections}
+        />
+      ))}
+    </>
   );
 }

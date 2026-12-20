@@ -135,7 +135,7 @@ describe('TopicLensView states', () => {
     );
 
     await waitFor(() => {
-      assert.ok(screen.getByText('Catalog updated Dec 19, 2026'));
+      assert.ok(screen.getAllByText('Catalog updated Dec 19, 2026').length >= 1);
       assert.ok(screen.getByText('Food and Drug Administration'));
     });
     assert.ok(screen.queryByText(/Data through/i) === null);
