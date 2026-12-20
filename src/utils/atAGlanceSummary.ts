@@ -19,11 +19,53 @@ function isExactUsableStat(stat: KeyStat): boolean {
   return true;
 }
 
+const PRESERVE_ACRONYMS = new Set([
+  'OIRA', 'GAO', 'FARA', 'FEC', 'SEC', 'CMS', 'EPA', 'IRS', 'FDA', 'HHS',
+  'GSA', 'CBO', 'CRS', 'DOE', 'DOJ', 'DOD', 'DHS', 'OMB', 'NRC', 'FCC',
+  'OGE', 'ADR', 'APA', 'CFR', 'CIK', 'EIN', 'NPI', 'CCN', 'RIN', 'ACS',
+  'SCDB', 'SCOTUS', 'PAC', 'LDA', 'EO', 'FY', 'U.S.', 'U.S.C.', 'USA',
+  'Medicare', 'Medicaid', 'Congress', 'Senate', 'House', 'Supreme', 'White',
+]);
+
+function lowercaseStatLabel(raw: string): string {
+  return raw
+    .trim()
+    .split(/\s+/)
+    .map((word) => {
+      const stripped = word.replace(/[,;:()]+$/g, '');
+      const clean = word.replace(/[.,;:()]+$/g, '');
+      if (
+        PRESERVE_ACRONYMS.has(stripped) ||
+        PRESERVE_ACRONYMS.has(clean) ||
+        /^[A-Z]{2,6}s?$/.test(clean)
+      ) {
+        return word;
+      }
+      return word.toLowerCase();
+    })
+    .join(' ');
+}
+
 function formatStatPhrase(stat: KeyStat): string {
   const value = String(stat.value).trim();
-  const unit = stat.unit ? ` ${stat.unit.trim()}` : '';
-  const label = stat.label.trim().toLowerCase();
-  return `${value}${unit} ${label}`;
+  const label = lowercaseStatLabel(stat.label);
+  const unit = stat.unit ? stat.unit.trim().toLowerCase() : '';
+  if (!unit) return `${value} ${label}`;
+  const labelLower = label.toLowerCase();
+  const unitFirst = unit.split(/\s+/)[0] ?? '';
+  if (
+    labelLower.includes(unit) ||
+    (unitFirst.length >= 4 && labelLower.includes(unitFirst.replace(/s$/, '')))
+  ) {
+    return `${value} ${label}`;
+  }
+  return `${value} ${unit} (${label})`;
+}
+
+function withArticle(noun: string): string {
+  const trimmed = noun.trim();
+  if (/^u\.s\./i.test(trimmed)) return `a ${trimmed}`;
+  return /^[aeiou]/i.test(trimmed) ? `an ${trimmed}` : `a ${trimmed}`;
 }
 
 function formatIsoOrReadableDate(raw?: string | null): string | null {
@@ -88,8 +130,8 @@ function extractDossierDateCoverage(dossier: LiveArchetypeDossier): string | nul
  */
 export function buildProfileAtAGlance(dossier: LiveArchetypeDossier): string {
   const noun = getRecordTypeLabel(dossier.archetype, 1);
-  const title = dossier.title.trim();
-  const firstSentence = `${title} is a ${noun} profile built from public federal records.`;
+  const title = dossier.title.trim().replace(/\.+$/, '');
+  const firstSentence = `${title} is ${withArticle(noun)} profile built from public federal records.`;
 
   const exactStats = dossier.stats.filter(isExactUsableStat).slice(0, 3);
   const statsSentence =

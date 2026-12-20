@@ -193,16 +193,16 @@ export function buildEntityGraphSummaryAndStats(
   const projectedAsOfPhrase = projectedAsOfDate ? `as of ${projectedAsOfDate}` : '';
   const projectedAsOfScope = projectedAsOfDate
     ? `As of ${projectedAsOfDate}`
-    : 'Exact entity-graph match';
+    : 'Exact linked-record match';
 
   const plainSummary = isRinKey
     ? `Federal rulemaking proceeding tracked under Regulation Identifier Number (RIN) ${key.toUpperCase()}.`
     : totalEdgeCount > 0 && exactCommittee
       ? `${displayTitle} (${exactCommittee.system_code.toUpperCase()}) has ${totalEdgeCount.toLocaleString('en-US')} linked ${totalEdgeCount === 1 ? 'record' : 'records'}${projectedAsOfPhrase ? ` (${projectedAsOfPhrase})` : ''}: ${committeeMemberTotal.toLocaleString('en-US')} committee ${committeeMemberTotal === 1 ? 'membership' : 'memberships'} (${currentCommitteeMembers} current, ${formerCommitteeMembers} former) and ${formerOfficialTotal.toLocaleString('en-US')} former official ${formerOfficialTotal === 1 ? 'record' : 'records'}.`
       : totalEdgeCount > 0 && resolvedOrg
-        ? `${displayTitle} (${formatOrgKindLabel(resolvedOrg.orgKind)}${resolvedOrg.secCik ? `, SEC CIK ${resolvedOrg.secCik}` : resolvedOrg.fecCommitteeId ? `, FEC ${resolvedOrg.fecCommitteeId}` : ''}) has ${totalEdgeCount.toLocaleString('en-US')} linked ${totalEdgeCount === 1 ? 'record' : 'records'}${projectedAsOfPhrase ? ` (${projectedAsOfPhrase})` : ''}${conflictCount > 0 ? `, including ${conflictCount} source data conflict ${conflictCount === 1 ? 'flag' : 'flags'}` : ', with 0 conflict flags'}.`
+        ? `${displayTitle} (${formatOrgKindLabel(resolvedOrg.orgKind)}${resolvedOrg.secCik ? `, SEC CIK ${resolvedOrg.secCik}` : resolvedOrg.fecCommitteeId ? `, FEC ${resolvedOrg.fecCommitteeId}` : ''}) has ${totalEdgeCount.toLocaleString('en-US')} linked ${totalEdgeCount === 1 ? 'record' : 'records'}${projectedAsOfPhrase ? ` (${projectedAsOfPhrase})` : ''}${conflictCount > 0 ? `, including ${conflictCount} source ${conflictCount === 1 ? 'disagreement' : 'disagreements'}` : ', with 0 source disagreements'}.`
         : totalEdgeCount > 0
-          ? `${displayTitle} matches ${totalEdgeCount.toLocaleString('en-US')} direct relationship ${totalEdgeCount === 1 ? 'record' : 'records'}${projectedAsOfPhrase ? ` (${projectedAsOfPhrase})` : ''}.${conflictCount > 0 ? ` ${conflictCount} ${conflictCount === 1 ? 'record carries' : 'records carry'} a source data conflict flag.` : ''}`
+          ? `${displayTitle} matches ${totalEdgeCount.toLocaleString('en-US')} direct relationship ${totalEdgeCount === 1 ? 'record' : 'records'}${projectedAsOfPhrase ? ` (${projectedAsOfPhrase})` : ''}.${conflictCount > 0 ? ` Two sources disagree about ${conflictCount} linked ${conflictCount === 1 ? 'record' : 'records'}.` : ''}`
           : resolvedOrg
             ? `${displayTitle} is listed as a ${formatOrgKindLabel(resolvedOrg.orgKind)} with no supporting relationship records in this release. Same-name registrations in other federal systems (such as SEC, SAM.gov, or FEC) remain separate records.`
             : exactCommittee
@@ -297,11 +297,11 @@ export function buildEntityGraphSummaryAndStats(
       stats.push({
         label: 'Source disagreements',
         value: conflictCount.toLocaleString('en-US'),
-        unit: conflictCount === 1 ? 'flagged row' : 'flagged rows',
-        scopeNote: 'Source data flag (not a finding of misconduct)',
+        unit: conflictCount === 1 ? 'row' : 'rows',
+        scopeNote: 'Two sources disagree (not a finding of misconduct)',
         targetSectionId: 'profile-relationships',
         filterRole: 'conflict',
-        plainNote: 'Rows marked with a source data conflict flag.',
+        plainNote: 'Records where two public sources disagree on a linked detail.',
         stafferNote: 'projected_relationships where conflict = true.',
       });
     }

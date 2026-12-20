@@ -29,24 +29,24 @@ export function hydratePreFlaggedConflictsInsight(
     dataSource: 'live',
     releaseId: data.entitiesRelease,
     updatedDate: entitiesDate,
-    cardHeadline: `${conflicts.toLocaleString('en-US')} relationship data conflict flags (${currentConflicts.toLocaleString('en-US')} current)`,
-    cardSummary: `Source-record disagreement flags (not ethics conflicts or misconduct findings) alongside ${former.toLocaleString('en-US')} former-official links${data.projectedAsOfDate ? ` (as of ${data.projectedAsOfDate})` : ''}.`,
+    cardHeadline: `${conflicts.toLocaleString('en-US')} source disagreements (${currentConflicts.toLocaleString('en-US')} marked current)`,
+    cardSummary: `Records where two public sources disagree (not ethics violations or misconduct findings) alongside ${former.toLocaleString('en-US')} former-official links${data.projectedAsOfDate ? ` (as of ${data.projectedAsOfDate})` : ''}.`,
     plainSummary:
-      'Tracks entity relationship records carrying a data conflict flag (where source records disagree or require review, not a finding of misconduct) alongside recorded former-official role transitions.',
+      'Tracks linked records where two federal sources disagree on a role or date (not a finding of misconduct) alongside recorded former-official role transitions.',
     whyItMatters: '',
     stats: [
       {
         label: 'Source disagreements',
         value: conflicts.toLocaleString('en-US'),
-        scopeNote: `${currentConflicts.toLocaleString('en-US')} marked current · not ethics conflicts`,
-        plainNote: 'Relationship records where source filings disagree or require review',
+        scopeNote: `${currentConflicts.toLocaleString('en-US')} marked current · not ethics violations`,
+        plainNote: 'Relationship records where two public sources disagree',
         stafferNote: 'spicyentities.projected_relationships · conflict = true',
       },
       {
-        label: 'Current conflict flags',
+        label: 'Current source disagreements',
         value: currentConflicts.toLocaleString('en-US'),
-        scopeNote: `Out of ${conflicts.toLocaleString('en-US')} total flagged records`,
-        plainNote: 'Flagged relationship records marked as currently active',
+        scopeNote: `Out of ${conflicts.toLocaleString('en-US')} total disagreements`,
+        plainNote: 'Source disagreements on relationship records marked currently active',
         stafferNote: 'conflict = true AND is_current = true',
       },
       {

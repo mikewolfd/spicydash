@@ -2,6 +2,7 @@ import type { MouseEvent } from 'react';
 import { ArrowDown } from 'lucide-react';
 import type { CoverageState } from '../../types/coverage';
 import { formatCoverageStatDisplay } from '../../utils/coverageDisplay';
+import { GlossaryText } from './TermDef';
 
 export interface StatTileProps {
   label: string;
@@ -51,7 +52,9 @@ export function StatTile({
   const content = (
     <>
       <div className="flex items-center justify-between gap-2">
-        <span className="font-sans text-xs font-semibold text-ink-secondary">{label}</span>
+        <span className="font-sans text-xs font-semibold text-ink-secondary">
+          {isInteractive ? label : <GlossaryText text={label} />}
+        </span>
         {href && (
           <ArrowDown
             className="h-3.5 w-3.5 shrink-0 text-link"
@@ -72,10 +75,14 @@ export function StatTile({
         )}
       </div>
       {sublabel && (
-        <p className="mt-1.5 font-sans text-xs leading-snug text-ink-secondary">{sublabel}</p>
+        <p className="mt-1.5 font-sans text-xs leading-snug text-ink-secondary">
+          {isInteractive ? sublabel : <GlossaryText text={sublabel} />}
+        </p>
       )}
       {displayedScopeNote && (
-        <p className="mt-1 font-sans text-xs leading-snug text-ink-muted">{displayedScopeNote}</p>
+        <p className="mt-1 font-sans text-xs leading-snug text-ink-muted">
+          {isInteractive ? displayedScopeNote : <GlossaryText text={displayedScopeNote} />}
+        </p>
       )}
       {actionLabel && (
         <span className="mt-2 inline-block font-sans text-xs font-semibold text-link group-hover:underline">

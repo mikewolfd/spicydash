@@ -12,6 +12,7 @@ import { ActionDestination } from '../ActionDestination';
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
 import { ResponsiveDataTable } from '../ui/ResponsiveDataTable';
+import { GlossaryText } from '../ui/TermDef';
 import { RecordList } from './RecordList';
 import { TableVisualizer } from './TableVisualizers';
 import { DataTableCell } from './table/DataTableCell';
@@ -124,11 +125,11 @@ export function DataTableBlock({
             {section.title}
           </h2>
           <p className="mt-1 font-sans text-sm text-ink-secondary max-w-prose">
-            {section.subtitle}
+            <GlossaryText text={section.subtitle} />
           </p>
           {section.scopeNote && (
             <p className="mt-2 inline-block rounded-md bg-subtle px-3 py-1.5 font-sans text-xs text-ink-secondary">
-              {section.scopeNote}
+              <GlossaryText text={section.scopeNote} />
             </p>
           )}
         </div>

@@ -94,6 +94,40 @@ function ProfileSectionToc({
   );
 }
 
+function getProfilePrimaryJump(
+  dossier: LiveArchetypeDossier | null,
+  primaryTables: LiveArchetypeDossier['tables']
+): { targetId: string | null; label: string | null } {
+  if (primaryTables[0]) {
+    return {
+      targetId: primaryTables[0].id,
+      label: `View ${primaryTables[0].title.toLowerCase()}`,
+    };
+  }
+  if (dossier?.documentContent) {
+    return { targetId: 'executive-order-document', label: 'Read order text' };
+  }
+  if (dossier && dossier.relationships.length > 0) {
+    return { targetId: 'profile-relationships', label: 'View connections' };
+  }
+  return { targetId: null, label: null };
+}
+
+function buildProfileTocItems(
+  dossier: LiveArchetypeDossier | null,
+  primaryTables: LiveArchetypeDossier['tables'],
+  collapsedTables: LiveArchetypeDossier['tables']
+): Array<{ id: string; label: string }> {
+  if (!dossier) return [];
+  return [
+    ...primaryTables.map((t) => ({ id: t.id, label: t.title })),
+    ...(dossier.relationships.length > 0
+      ? [{ id: 'profile-relationships', label: 'Connections' }]
+      : []),
+    ...collapsedTables.map((t) => ({ id: t.id, label: t.title })),
+  ];
+}
+
 export function LiveArchetypeView({
   archetype,
   entityKey,
@@ -165,30 +199,9 @@ export function LiveArchetypeView({
     : [];
   const primaryTables = allTables.slice(0, 2);
   const collapsedTables = allTables.slice(2);
-  const primaryJumpTargetId =
-    primaryTables[0]?.id ??
-    (dossier?.documentContent
-      ? 'executive-order-document'
-      : dossier && dossier.relationships.length > 0
-        ? 'profile-relationships'
-        : null);
-  const primaryJumpLabel = primaryTables[0]
-    ? `View ${primaryTables[0].title.toLowerCase()}`
-    : dossier?.documentContent
-      ? 'Read order text'
-      : dossier && dossier.relationships.length > 0
-        ? 'View connections'
-        : null;
-
-  const tocItems = dossier
-    ? [
-        ...primaryTables.map((t) => ({ id: t.id, label: t.title })),
-        ...(dossier.relationships.length > 0
-          ? [{ id: 'profile-relationships', label: 'Connections' }]
-          : []),
-        ...collapsedTables.map((t) => ({ id: t.id, label: t.title })),
-      ]
-    : [];
+  const { targetId: primaryJumpTargetId, label: primaryJumpLabel } =
+    getProfilePrimaryJump(dossier, primaryTables);
+  const tocItems = buildProfileTocItems(dossier, primaryTables, collapsedTables);
 
   return (
     <GlossaryPageProvider resetKey={`${archetype}:${entityKey}`}>

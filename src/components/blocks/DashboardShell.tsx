@@ -132,7 +132,7 @@ export function DashboardShell({
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-muted">
                 <span className={`font-semibold ${kickerClassName}`}>
-                  {kickerText}
+                  <GlossaryText text={kickerText} />
                 </span>
                 {effectiveMetaItems.map((item, idx) => (
                   <span

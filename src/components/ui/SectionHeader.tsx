@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { GlossaryText } from './TermDef';
 
 export interface SectionHeaderProps {
   title: string;
@@ -45,7 +46,9 @@ export function SectionHeader({
         )}
         <Heading className={headingClass}>{title}</Heading>
         {subtitle && (
-          <p className="mt-1 font-sans text-sm text-ink-secondary max-w-prose">{subtitle}</p>
+          <p className="mt-1 font-sans text-sm text-ink-secondary max-w-prose">
+            <GlossaryText text={subtitle} />
+          </p>
         )}
       </div>
       {action && <div className="shrink-0 self-start">{action}</div>}

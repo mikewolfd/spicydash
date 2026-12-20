@@ -317,6 +317,36 @@ export const GLOSSARY_ENTRIES: GlossaryEntry[] = [
     definition: 'An internal catalog identifier string — hidden from reader copy unless you searched for it.',
   },
   {
+    term: 'MCP',
+    expansion: 'Model Context Protocol',
+    definition: 'An open standard for connecting AI tools directly to external data sources like this public catalog.',
+  },
+  {
+    term: 'MOU',
+    expansion: 'Memorandum of Understanding',
+    definition: 'A written agreement between agencies or organizations outlining how they will coordinate.',
+  },
+  {
+    term: 'NIH',
+    expansion: 'National Institutes of Health',
+    definition: 'The primary U.S. federal agency for biomedical and public health research.',
+  },
+  {
+    term: 'PFAS',
+    expansion: 'Per- and polyfluoroalkyl substances',
+    definition: 'Long-lasting synthetic chemicals regulated by the EPA in drinking water and industrial waste.',
+  },
+  {
+    term: 'SAM',
+    expansion: 'System for Award Management',
+    definition: 'The official federal registry (SAM.gov) where government contractors and grant recipients register.',
+  },
+  {
+    term: 'SAP',
+    expansion: 'Statement of Administration Policy',
+    definition: 'A formal White House statement explaining whether the president supports, opposes, or may veto a bill.',
+  },
+  {
     term: 'USDA',
     expansion: 'U.S. Department of Agriculture',
     definition: 'Cabinet department covering farming, food safety, forestry, and nutrition programs.',

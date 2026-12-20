@@ -33,7 +33,7 @@ export async function loadPreFlaggedConflictsExplorer(
       org: normalizeDisplayName(item.organizationName),
       detail: cleanRoleDetail(item.roleDetail, item.officialName) || '—',
       category:
-        item.conflictKind === 'relationship-conflict' ? 'Data discrepancy flag' : 'Former official',
+        item.conflictKind === 'relationship-conflict' ? 'Source disagreement' : 'Former official',
     },
     cellDestinations: {
       ...(item.subjectDestination ? { person: item.subjectDestination } : {}),
@@ -41,8 +41,8 @@ export async function loadPreFlaggedConflictsExplorer(
     },
   }));
   return {
-    title: 'Explore source data conflict flags and former officials',
-    subtitle: 'Data discrepancy flags highlight disagreements between federal registries (not findings of misconduct); former official rows are kept in a separate tab.',
+    title: 'Explore former officials and source disagreements',
+    subtitle: 'Source disagreements show where two federal registries differ on a role or date (not findings of misconduct); former official rows are kept in a separate tab.',
     searchPlaceholder: 'Search person, organization, or role…',
     sourceTable: 'spicyentities.projected_relationships',
     tabs: CONFLICT_TABS,

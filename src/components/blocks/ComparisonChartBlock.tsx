@@ -38,7 +38,7 @@ export function ComparisonChartBlock({
               size="compact"
               onClick={() => onOpenCatalogTable(chart.sourceTable!)}
             >
-              <span>Source data →</span>
+              <span>View source data →</span>
             </Button>
           ) : undefined
         }
