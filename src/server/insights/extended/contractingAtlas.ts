@@ -1,0 +1,227 @@
+import type { DataTableRow, InsightDashboard } from '../../../types/civic.ts';
+import {
+  asNumber as num,
+  asString as str,
+  formatIsoDate,
+} from '../../../utils/civicPrimitives.ts';
+import { formatUsdCompact } from '../../../utils/formatters.ts';
+import {
+  makeBars,
+  spanOf,
+  topCounts,
+  type ExtendedInsightContext,
+  type ExtendedTableSlice,
+} from './extendedHelpers.ts';
+
+export function transformContractingAtlas(
+  base: InsightDashboard,
+  releaseId: string,
+  updatedDate: string,
+  txs: ExtendedTableSlice,
+  leases: ExtendedTableSlice
+): InsightDashboard {
+  let totalNetObligated = 0;
+  let negativeAdjustmentCount = 0;
+  const distinctAwards = new Set<string>();
+  const distinctUeis = new Set<string>();
+  const fiscalYears = new Set<string>();
+  const agencyCodes = new Set<string>();
+  const awardFamilies = new Set<string>();
+
+  const byRecipient = new Map<
+    string,
+    {
+      name: string;
+      uei: string;
+      agencyCode: string;
+      state: string;
+      netObligated: number;
+      awards: Set<string>;
+      txCount: number;
+    }
+  >();
+
+  for (const r of txs.rows) {
+    const amt = num(r.federal_action_obligation);
+    totalNetObligated += amt;
+    if (amt < 0) negativeAdjustmentCount += 1;
+
+    const awardKey = str(r.award_key);
+    if (awardKey) distinctAwards.add(awardKey);
+    const uei = str(r.recipient_uei);
+    if (uei) distinctUeis.add(uei);
+    const fy = str(r.fiscal_year);
+    if (fy) fiscalYears.add(fy);
+    const ag = str(r.awarding_agency_code);
+    if (ag) agencyCodes.add(ag);
+    const fam = str(r.award_family);
+    if (fam) awardFamilies.add(fam);
+
+    const name = str(r.recipient_name, 'Unnamed recipient');
+    const key = uei || name.toLowerCase();
+    const prev = byRecipient.get(key) ?? {
+      name,
+      uei: uei || 'Not listed',
+      agencyCode: ag || 'Listed',
+      state: str(r.recipient_state_code, 'US'),
+      netObligated: 0,
+      awards: new Set<string>(),
+      txCount: 0,
+    };
+    prev.netObligated += amt;
+    if (awardKey) prev.awards.add(awardKey);
+    prev.txCount += 1;
+    byRecipient.set(key, prev);
+  }
+
+  const fyLabel =
+    fiscalYears.size > 0
+      ? Array.from(fiscalYears)
+          .sort()
+          .map((y) => `FY${y}`)
+          .join(', ')
+      : 'Observed fiscal years';
+  const agencyLabel =
+    agencyCodes.size > 0
+      ? `agency ${Array.from(agencyCodes).sort().join(', ')}`
+      : 'selected agency';
+  const familyLabel =
+    awardFamilies.size > 0
+      ? Array.from(awardFamilies).sort().join(', ')
+      : 'federal awards';
+  const txScopePhrase = `${fyLabel} ${agencyLabel} ${familyLabel} extract`;
+
+  const topRecipients = Array.from(byRecipient.values())
+    .sort((a, b) => b.netObligated - a.netObligated)
+    .slice(0, 12);
+
+  const leasesByState = topCounts(leases.rows, 'state', 'Other').slice(0, 7);
+
+  const rows: DataTableRow[] = topRecipients.map((r, idx) => ({
+    id: `contract-${idx}`,
+    cells: {
+      recipient: r.name,
+      uei: r.uei,
+      awards: `${r.awards.size.toLocaleString('en-US')} (${r.txCount} tx)`,
+      amount: formatUsdCompact(r.netObligated),
+      scope: `${fyLabel} · Agency ${r.agencyCode}`,
+    },
+    sortValues: {
+      awards: r.awards.size,
+      amount: r.netObligated,
+    },
+  }));
+
+  const leaseDates = spanOf(
+    leases.rows.map((r) => formatIsoDate(r.snapshot_date))
+  );
+
+  return {
+    ...base,
+    updatedDate,
+    releaseId,
+    dataSource: 'live',
+    cardHeadline: `${formatUsdCompact(totalNetObligated)} net in ${txScopePhrase} and ${leases.totalRows.toLocaleString('en-US')} GSA leases`,
+    cardSummary: `This USAspending sample covers ${distinctAwards.size.toLocaleString('en-US')} awards from ${agencyLabel} in ${fyLabel}. The nationwide GSA lease inventory is separate.`,
+    whyItMatters: `This view separates the catalog's bounded USAspending assistance extract (${txScopePhrase}) from the full nationwide GSA building lease inventory.`,
+    takeaways: [
+      `Net obligations in the USAspending extract total ${formatUsdCompact(totalNetObligated)} across ${txs.totalRows.toLocaleString('en-US')} transactions (including ${negativeAdjustmentCount} downward adjustments), ${distinctAwards.size.toLocaleString('en-US')} distinct awards, and ${distinctUeis.size.toLocaleString('en-US')} recipient UEIs.`,
+      `All ${leases.totalRows.toLocaleString('en-US')} GSA building leases are counted separately, led by ${leasesByState.slice(0, 3).map((s) => `${s.key} (${s.count})`).join(', ')}.`,
+    ],
+    stats: [
+      {
+        label: 'Net obligations (extract)',
+        value: formatUsdCompact(totalNetObligated),
+        plainNote: `${txScopePhrase}`,
+        scopeNote: `Net sum of ${txs.totalRows.toLocaleString('en-US')} transactions (${negativeAdjustmentCount} downward adjustments); not nationwide spending`,
+        stafferNote: 'Signed sum of federal_action_obligation in usaspending_transactions',
+      },
+      {
+        label: 'Distinct awards',
+        value: distinctAwards.size.toLocaleString('en-US'),
+        plainNote: `${distinctUeis.size.toLocaleString('en-US')} recipient UEIs in extract`,
+        scopeNote: 'Unique awards in the USAspending extract',
+        stafferNote: 'Distinct award_key / recipient_uei in usaspending_transactions',
+      },
+      {
+        label: 'GSA federal leases',
+        value: leases.totalRows.toLocaleString('en-US'),
+        plainNote: `Inventory dated ${leaseDates}`,
+        scopeNote: 'Includes records with past expiration dates.',
+        stafferNote: 'Total rows in gsa_iolp_leases',
+      },
+      {
+        label: 'Top lease state',
+        value: leasesByState[0]?.key ?? 'CA',
+        plainNote: `${(leasesByState[0]?.count ?? 0).toLocaleString('en-US')} GSA leases`,
+        scopeNote: leasesByState
+          .slice(0, 3)
+          .map((s) => `${s.key} ${s.count}`)
+          .join(' · '),
+        stafferNote: 'Full-table state counts in gsa_iolp_leases',
+      },
+    ],
+    comparisonChart: {
+      id: 'contracting-leases-state',
+      title: 'GSA federal leases by state',
+      subtitle: `The seven largest state totals in the ${leaseDates} inventory. Counts include all listed leases, regardless of expiration date.`,
+      sourceTable: 'gsa_iolp_leases',
+      primarySeriesName: 'GSA leases',
+      unit: 'count',
+      points: makeBars(
+        leasesByState.map((s) => ({
+          label: s.key,
+          value: s.count,
+          valueLabel: `${s.count.toLocaleString('en-US')} leases`,
+        }))
+      ),
+    },
+    tables: [
+      {
+        id: 'contracting-live-recipients',
+        title: 'Top recipients by net obligations',
+        subtitle: `Grouped by recipient UEI across all ${txs.totalRows.toLocaleString('en-US')} transactions in the ${txScopePhrase}.`,
+        scopeNote: `Net obligations (${formatUsdCompact(totalNetObligated)} total, including ${negativeAdjustmentCount} downward adjustments) across ${distinctAwards.size.toLocaleString('en-US')} awards and ${distinctUeis.size.toLocaleString('en-US')} distinct recipient UEIs.`,
+        sourceTable: 'usaspending_transactions',
+        columns: [
+          { key: 'recipient', label: 'Recipient' },
+          { key: 'uei', label: 'Recipient UEI', mono: true, officialIdType: 'uei' },
+          { key: 'awards', label: 'Awards (tx)', align: 'right', mono: true },
+          { key: 'amount', label: 'Net obligations', align: 'right', mono: true },
+          { key: 'scope', label: 'Extract scope' },
+        ],
+        rows,
+      },
+    ],
+  };
+}
+
+export async function buildContractingAtlasInsight(
+  ctx: ExtendedInsightContext
+): Promise<InsightDashboard> {
+  const [txs, leases] = await Promise.all([
+    ctx.read(
+      'usaspending_transactions',
+      [
+        'recipient_name',
+        'recipient_uei',
+        'recipient_state_code',
+        'awarding_agency_code',
+        'award_family',
+        'fiscal_year',
+        'federal_action_obligation',
+        'action_date',
+        'award_key',
+      ],
+      5_000
+    ),
+    ctx.read('gsa_iolp_leases', ['snapshot_date', 'state'], 20_000),
+  ]);
+  return transformContractingAtlas(
+    ctx.base,
+    ctx.releaseId,
+    ctx.updatedDate,
+    txs,
+    leases
+  );
+}

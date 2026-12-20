@@ -1,0 +1,285 @@
+import type {
+  CatalogStatusSummary,
+  FederationGraphPayload,
+  GraphEdgeRecord,
+} from '../../types/civic.ts';
+import type { CsrGraphIndex } from '../../utils/csrGraphIndex.ts';
+import type { createAtlas } from '../../utils/graphKernel.ts';
+import type {
+  CommitteeEntry,
+  committeeIndex,
+  DirectoryNames,
+  indexPeople,
+} from '../directory.ts';
+import type { ManifestTableEntry } from '../manifestService.ts';
+import type { Bill } from '../topics.ts';
+
+export interface RefspecIdentifierRow {
+  name: string;
+  concept: string;
+  description: string;
+  pattern: string | null;
+  multiplicity: string;
+}
+
+export interface RefspecAgencyRow {
+  resource_iri: string;
+  fr_id: string;
+  slug: string;
+  name: string;
+  short_name: string;
+  parent: string;
+  regulations_gov_codes: string[];
+  current_successors: string[];
+}
+
+export interface RefspecAliasRow {
+  alias_id: string;
+  name_key: string;
+  fr_resource: string;
+  fr_publisher_name: string;
+  fr_relation: string;
+  reasoning: string;
+}
+
+export interface RefspecSuccessorRow {
+  original: string;
+  successor: string;
+}
+
+export interface RefspecAgencyEventRow {
+  event_id: string;
+  effective_date: string;
+  date_basis: string;
+  originals: string[];
+  result: string;
+}
+
+export interface RefspecPopularActRow {
+  name: string;
+  name_key: string;
+  content_type?: string;
+  table3_key: string;
+  usc_title: string;
+  usc_section: string;
+  see_also?: string;
+  see_also_key?: string;
+  release_point: string;
+  statutes_at_large_volume: string;
+  statutes_at_large_page: string;
+}
+
+export interface RefspecAtlasSchemeRow {
+  scheme: string;
+  name: string;
+}
+
+export interface RefspecAtlasConceptRow {
+  resource: string;
+  pref_label: string;
+  definition: string;
+  scheme: string;
+  notations_json: string;
+}
+
+export interface RefspecAtlasRelationRow {
+  statement_id: string;
+  subject: string;
+  predicate: string;
+  object: string;
+}
+
+export interface WitnessDecisionRow {
+  decision_event_id: string;
+  as_of: string;
+  decision: string;
+  rule: string;
+  witness_key: string;
+  witness_key_current: string;
+  lda_lobbyist_id: string;
+  occasion: string;
+  chamber: string;
+  witness_name?: string;
+  witness_org?: string;
+  witness_position?: string;
+  witness_package_id?: string;
+}
+
+export interface LifecycleEventRow {
+  event_id: string;
+  entity_id: string;
+  entity_kind: string;
+  event_kind: string;
+  effective_on: string;
+  related_entity_id: string;
+  evidence: string;
+}
+
+export interface EntityRedirectRow {
+  superseded_id: string;
+  entity_kind: string;
+  current_id: string;
+  reason: string;
+  since: string;
+}
+
+export interface CongressionalChannelRow {
+  handle: string;
+  channel_id: string;
+  system_code: string;
+  committee_label: string;
+  role: string;
+  title: string;
+}
+
+export interface OrgEntityMeta {
+  orgId: string;
+  canonicalName: string;
+  orgKind: string;
+  parentOrgId: string;
+  secCik: string;
+  uei: string;
+  ein: string;
+  fecCommitteeId: string;
+  ldaRegistrantId: string;
+  ldaClientId: string;
+  agencyCode: string;
+  state: string;
+  edgeCount: number;
+  committeeSystemCode?: string;
+}
+
+export interface GaoReportMeta {
+  reportId: string;
+  reportNumber: string;
+  title: string;
+  publishedDate: string;
+  url: string;
+}
+
+export interface MultiCatalogDataCache {
+  loadedAt: number;
+  statuses: CatalogStatusSummary[];
+  federationGraph: FederationGraphPayload | null;
+  refspecRelease: string;
+  entitiesRelease: string;
+  refspecUpdatedDate: string;
+  entitiesUpdatedDate: string;
+  projectedAsOfDate: string;
+  witnessAsOfDate: string;
+  identifierDefinitions: RefspecIdentifierRow[];
+  identifierDefinitionsUrl: string;
+  agencies: RefspecAgencyRow[];
+  agencyAliases: RefspecAliasRow[];
+  agencySuccessors: RefspecSuccessorRow[];
+  agencyEvents: RefspecAgencyEventRow[];
+  popularActs: RefspecPopularActRow[];
+  atlasSchemes: RefspecAtlasSchemeRow[];
+  atlas: ReturnType<typeof createAtlas>;
+  atlasConcepts: RefspecAtlasConceptRow[];
+  atlasRelations: RefspecAtlasRelationRow[];
+  edges: GraphEdgeRecord[];
+  csrIndex: CsrGraphIndex;
+  relationshipCounts: Record<string, number>;
+  conflictEdgeCount: number;
+  witnessDecisions: WitnessDecisionRow[];
+  lifecycleEvents: LifecycleEventRow[];
+  entityRedirects: EntityRedirectRow[];
+  congressionalCommittees: CommitteeEntry[];
+  committees: ReturnType<typeof committeeIndex>;
+  congressionalChannels: CongressionalChannelRow[];
+  congressionalRecordingCount: number;
+  people: ReturnType<typeof indexPeople>;
+  names: DirectoryNames;
+  agencyOrg: Map<string, string>;
+  agencyByOrg: Map<string, RefspecAgencyRow>;
+  billSubjects?: ManifestTableEntry;
+  bills?: Promise<Bill[]>;
+  orgMetaById: Map<string, OrgEntityMeta>;
+  inactiveNames: Map<string, string>;
+  orgIdByExternalId: Map<string, string>;
+  committeeOrgIdByCode: Map<string, string>;
+  edgeCountByEntityId: Map<string, number>;
+}
+
+export interface ExecutiveOrderArchiveRow {
+  eoNumber: string;
+  documentNumber: string;
+  signingDate: string;
+  publicationDate: string;
+  title: string;
+  president: string;
+  bodyText: string;
+  rawMetadataJson: string;
+  htmlUrl: string;
+  pdfUrl?: string;
+}
+
+export interface AgencyOiraReviewRow {
+  rin: string;
+  agencyCode: string;
+  agencyName: string;
+  title: string;
+  stage: string;
+  status: string;
+  receivedDate: string;
+  econSignificant: boolean;
+}
+
+export interface AgencyGaoRecRow {
+  recId: string;
+  reportId: string;
+  recNumber: string;
+  pubNum: string;
+  title: string;
+  recommendation: string;
+  date: string;
+  agency: string;
+  status: string;
+  listedOpen: boolean;
+  statusAsOf: string;
+  priority: string;
+  url: string;
+}
+
+export interface AgencyFccFilingRow {
+  submissionId: string;
+  docket: string;
+  filer: string;
+  bureau: string;
+  date: string;
+  submissionType: string;
+}
+
+export interface AgencyActivitySlices {
+  oiraRules: AgencyOiraReviewRow[];
+  oiraAgencyPairs: { rin: string; agencyCode: string; agencyName: string }[] | null;
+  oiraSampleSize: number;
+  oiraTableTotalRows: number;
+  oiraFailed: boolean;
+  gaoRecs: AgencyGaoRecRow[];
+  gaoReportsByNumber: Map<string, GaoReportMeta>;
+  gaoSampleSize: number;
+  gaoTableTotalRows: number;
+  gaoIsExact: boolean;
+  gaoFailed: boolean;
+  fccFilings: AgencyFccFilingRow[];
+  fccProceedingCounts: Map<string, number>;
+  fccReleaseTotalRows: number;
+  fccSampleSize: number;
+  fccFailed: boolean;
+  stale: boolean;
+  staleAsOf: string | null;
+}
+
+export interface StaleFallbackSlot<T> {
+  value: T;
+  loadedAt: string;
+}
+
+export interface StaleLoadOutcome<T> {
+  data: T;
+  failed: boolean;
+  stale: boolean;
+  asOf: string | null;
+}

@@ -257,6 +257,7 @@ export function ConnectionTracerBlock({
   const [result, setResult] = useState<GraphPathResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [summary, setSummary] = useState<GraphSummaryResponse | null>(null);
+  const [summaryError, setSummaryError] = useState(false);
 
   useEffect(() => {
     if (anchorKey) {
@@ -305,27 +306,19 @@ export function ConnectionTracerBlock({
         console.warn('[ConnectionTracerBlock] neighborhood analysis failed:', err);
         if (active) setAnalysis(null);
       })
-      .finally(() => {
-        if (active) setAnalysisLoading(false);
-      });
-    return () => {
-      active = false;
-      };
+      .finally(() => { if (active) setAnalysisLoading(false); });
+    return () => { active = false; };
   }, [anchorKey]);
 
   useEffect(() => {
     let active = true;
     fetchGraphSummary()
-      .then((res) => {
-        if (active) setSummary(res);
-      })
+      .then((res) => { if (active) { setSummary(res); setSummaryError(false); } })
       .catch((err) => {
-        // CL-DEBT(AXIOM-IV, owner:frontend, remove-when:client-telemetry-lands): optional summary badge
         console.warn('[ConnectionTracerBlock] graph summary unavailable:', err);
+        if (active) setSummaryError(true);
       });
-    return () => {
-      active = false;
-    };
+    return () => { active = false; };
   }, []);
 
   async function runTrace(overrideFrom?: string, overrideTo?: string) {
@@ -450,6 +443,8 @@ export function ConnectionTracerBlock({
               : ''}
             {summary.totalEdges.toLocaleString('en-US')} verified links
           </span>
+        ) : summaryError ? (
+          <span className="font-mono text-xs text-muted">Graph index unavailable</span>
         ) : null}
       </div>
 

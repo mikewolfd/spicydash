@@ -232,17 +232,59 @@ export function stripCommentsAndStrings(code: string): string {
       continue;
     }
     if (ch === '/' && next === '/') {
-      while (i < code.length && code[i] !== '\n') i += 1;
+      while (i < code.length && code[i] !== '\n') {
+        out += ' ';
+        i += 1;
+      }
       continue;
     }
     if (ch === '/' && next === '*') {
+      out += '  ';
       i += 2;
       while (i < code.length && !(code[i] === '*' && code[i + 1] === '/')) {
-        if (code[i] === '\n') out += '\n';
+        out += code[i] === '\n' ? '\n' : ' ';
         i += 1;
       }
-      i += 2;
+      if (i + 1 < code.length) {
+        out += '  ';
+        i += 2;
+      }
       continue;
+    }
+    if (ch === '/' && next !== '/' && next !== '*') {
+      // Heuristic: `/` starts a regex literal when preceded by an operator/delimiter or keyword
+      const prevNonWs = out.trimEnd();
+      const prevCh = prevNonWs[prevNonWs.length - 1] ?? '';
+      const isRegexStart =
+        prevCh === '' ||
+        '(=,[!&|?:;{}\n+-*%^~<>'.includes(prevCh) ||
+        /\b(?:return|case|throw|in|of|typeof|void|delete|await|yield)$/.test(prevNonWs);
+      if (isRegexStart) {
+        let j = i + 1;
+        let inCharClass = false;
+        let closed = false;
+        while (j < code.length && code[j] !== '\n') {
+          const c = code[j];
+          if (c === '\\' && j + 1 < code.length) {
+            j += 2;
+            continue;
+          }
+          if (c === '[') inCharClass = true;
+          else if (c === ']') inCharClass = false;
+          else if (c === '/' && !inCharClass) {
+            closed = true;
+            break;
+          }
+          j += 1;
+        }
+        if (closed) {
+          out += '/';
+          for (let k = i + 1; k < j; k++) out += ' ';
+          out += '/';
+          i = j + 1;
+          continue;
+        }
+      }
     }
     out += ch;
     i += 1;
@@ -343,14 +385,22 @@ export function extractRawImports(
 
   const cleaned = stripComments(code);
 
-  const fromRe =
-    /(?:^|[\n;])[ \t]*(import|export)\s+(type\s+)?([\s\S]*?)\bfrom\s*(['"])([^'"]+)\4/g;
-  for (const m of cleaned.matchAll(fromRe)) {
-    const clause = m[3] ?? '';
-    const isExplicitType = Boolean(m[2]);
-    if (/[;{}]/.test(clause.replace(/\{[\s\S]*?\}/g, ''))) continue;
+  const importFromRe =
+    /(?:^|[\n;])[ \t]*import\s+(type\s+)?((?:[A-Za-z_$][\w$]*|\*\s+as\s+[A-Za-z_$][\w$]*|\{[^;{}]*\}|[A-Za-z_$][\w$]*\s*,\s*(?:\{[^;{}]*\}|\*\s+as\s+[A-Za-z_$][\w$]*)))\s+from\s*(['"])([^'"]+)\3/g;
+  for (const m of cleaned.matchAll(importFromRe)) {
+    const clause = m[2] ?? '';
+    const isExplicitType = Boolean(m[1]);
     const isTypeOnly = isExplicitType || isAllTypeNamedClause(clause);
-    found.push({ spec: m[5], kind: isTypeOnly ? 'type' : 'value' });
+    found.push({ spec: m[4], kind: isTypeOnly ? 'type' : 'value' });
+  }
+
+  const exportFromRe =
+    /(?:^|[\n;])[ \t]*export\s+(type\s+)?((?:\*(?:\s+as\s+[A-Za-z_$][\w$]*)?|\{[^;{}]*\}))\s+from\s*(['"])([^'"]+)\3/g;
+  for (const m of cleaned.matchAll(exportFromRe)) {
+    const clause = m[2] ?? '';
+    const isExplicitType = Boolean(m[1]);
+    const isTypeOnly = isExplicitType || isAllTypeNamedClause(clause);
+    found.push({ spec: m[4], kind: isTypeOnly ? 'type' : 'value' });
   }
 
   const sideEffectRe = /(?:^|[\n;])[ \t]*import\s*(['"])([^'"]+)\1/g;
@@ -362,6 +412,11 @@ export function extractRawImports(
   for (const m of cleaned.matchAll(dynamicRe)) {
     if (m[2] === '...') continue;
     found.push({ spec: m[2], kind: 'dynamic' });
+  }
+
+  const requireRe = /\brequire\s*\(\s*(['"])([^'"]+)\1\s*\)/g;
+  for (const m of cleaned.matchAll(requireRe)) {
+    found.push({ spec: m[2], kind: 'value' });
   }
 
   return found;
@@ -536,14 +591,17 @@ export function buildRepoGraph(
     const fromFile = byPath.get(e.from)!;
     const toFile = byPath.get(e.to)!;
     if (fromFile.level.rank === 7 || toFile.level.rank === 7) continue;
-    if (e.from.startsWith('src/components/') && e.to.startsWith('src/server/')) {
+    if (
+      (e.from.startsWith('src/components/') || e.from.startsWith('src/context/')) &&
+      e.to.startsWith('src/server/')
+    ) {
       layerViolations.push({
         from: e.from,
         to: e.to,
         fromLayer: fromFile.level.label,
         toLayer: toFile.level.label,
         kind: e.kind,
-        reason: 'UI component imports server module',
+        reason: 'UI module imports server module',
       });
       continue;
     }

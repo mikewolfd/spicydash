@@ -1,0 +1,280 @@
+import type { ArchetypeSpec } from '../../../data/archetypeRegistry.ts';
+import type {
+  DataTableSection,
+  LiveArchetypeDossier,
+  RollupMode,
+} from '../../../types/civic.ts';
+import {
+  asNumber as n,
+  asString as s,
+} from '../../../utils/civicPrimitives.ts';
+import {
+  normalizeDisplayName,
+  parseDistrictCode,
+  US_STATE_BY_ABBR,
+} from '../../../utils/displayNormalization.ts';
+import { formatUsdCompact } from '../../../utils/formatters.ts';
+import {
+  readCachedDossierSlice,
+  type RawDossierRow,
+} from '../dossierHelpers.ts';
+
+function formatPlaceFecOffice(officeRaw: string, distRaw: string): string {
+  const o = officeRaw.trim().toLowerCase();
+  if (o === 'h' || o === 'house') {
+    const dClean = distRaw.replace(/^0+/, '');
+    return dClean && /^\d+$/.test(dClean) ? `U.S. House (Dist. ${dClean})` : 'U.S. House (At-Large)';
+  }
+  if (o === 's' || o === 'senate') return 'U.S. Senate';
+  if (o === 'p' || o === 'president') return 'President';
+  return normalizeDisplayName(officeRaw) || 'Federal Office';
+}
+
+function buildPlaceDistrictTables(
+  acsMatches: RawDossierRow[],
+  fecMatches: RawDossierRow[],
+  leaseMatches: RawDossierRow[]
+): DataTableSection[] {
+  const tables: DataTableSection[] = [];
+
+  if (acsMatches.length > 0) {
+    tables.push({
+      id: 'district-demographics',
+      title: 'Census American Community Survey (ACS) Indicators',
+      subtitle: 'Official Census Bureau demographic and economic estimates for this congressional district.',
+      sourceTable: 'census_acs_congressional_district_observations',
+      columns: [
+        { key: 'measure', label: 'Census Indicator' },
+        { key: 'vintage', label: 'ACS Vintage', mono: true },
+        { key: 'estimate', label: 'Estimate', align: 'right', mono: true },
+        { key: 'moe', label: 'Margin of Error', align: 'right', mono: true },
+      ],
+      rows: acsMatches.slice(0, 40).map((a, idx) => ({
+        id: `acs-${idx}`,
+        cells: {
+          measure: s(a.measure).replace(/_/g, ' '),
+          vintage: s(a.vintage) || '—',
+          estimate: s(a.unit).toLowerCase().includes('usd')
+            ? formatUsdCompact(n(a.estimate))
+            : n(a.estimate).toLocaleString('en-US'),
+          moe: n(a.margin_of_error) ? `±${n(a.margin_of_error).toLocaleString('en-US')}` : '—',
+        },
+      })),
+    });
+  }
+
+  if (fecMatches.length > 0) {
+    tables.push({
+      id: 'district-elections',
+      title: 'Federal Election Results (FEC)',
+      subtitle: 'Certified federal candidate vote totals and shares for this jurisdiction.',
+      sourceTable: 'fec_election_results',
+      columns: [
+        { key: 'cycle', label: 'Cycle', mono: true },
+        { key: 'office', label: 'Office' },
+        { key: 'candidate', label: 'Candidate' },
+        { key: 'party', label: 'Party' },
+        { key: 'votes', label: 'Votes', align: 'right', mono: true },
+        { key: 'pct', label: 'Share', align: 'right', mono: true },
+      ],
+      rows: fecMatches.slice(0, 40).map((f, idx) => ({
+        id: `fec-el-${idx}`,
+        cells: {
+          cycle: s(f.source_cycle) || '—',
+          office: formatPlaceFecOffice(s(f.office), s(f.district)),
+          candidate: `${normalizeDisplayName(s(f.candidate_name))}${s(f.general_winner_raw) ? ' ★' : ''}`,
+          party: s(f.party) || '—',
+          votes: n(f.votes).toLocaleString('en-US'),
+          pct: s(f.percentage_raw) || '—',
+        },
+      })),
+    });
+  }
+
+  if (leaseMatches.length > 0) {
+    tables.push({
+      id: 'district-leases',
+      title: 'GSA Federal Office Leases',
+      subtitle: 'Largest federally leased facilities in this state or district.',
+      sourceTable: 'gsa_iolp_leases',
+      columns: [
+        { key: 'location', label: 'Location Code', mono: true },
+        { key: 'city', label: 'City & Facility' },
+        { key: 'type', label: 'Asset Type' },
+        { key: 'rsf', label: 'Sq. Ft.', align: 'right', mono: true },
+      ],
+      rows: leaseMatches.slice(0, 30).map((l, idx) => ({
+        id: `gsa-${idx}`,
+        cells: {
+          location: s(l.location_code) || '—',
+          city:
+            [normalizeDisplayName(s(l.city)), normalizeDisplayName(s(l.asset_name || l.street_address))]
+              .filter(Boolean)
+              .join(' · ') || '—',
+          type: normalizeDisplayName(s(l.asset_type)) || 'Office Lease',
+          rsf: n(l.rentable_square_feet_raw) > 0 ? Math.round(n(l.rentable_square_feet_raw)).toLocaleString('en-US') : '—',
+        },
+      })),
+    });
+  }
+
+  return tables;
+}
+
+export function transformPlaceDistrictDossier(
+  spec: ArchetypeSpec,
+  key: string,
+  rollupMode: RollupMode,
+  acsRows: RawDossierRow[],
+  fecRows: RawDossierRow[],
+  leaseRows: RawDossierRow[]
+): LiveArchetypeDossier | null {
+  const trimmed = key.trim();
+  const lower = trimmed.toLowerCase();
+  const parsed = parseDistrictCode(trimmed);
+  const stateCodeParam = parsed?.stateAbbr || '';
+  const stateNameLower = parsed?.stateName.toLowerCase() || '';
+  const distParam = parsed?.districtPadded ? parsed.districtPadded.replace(/^0+/, '') || '0' : '';
+
+  const acsMatches = acsRows.filter((a) => {
+    const nm = s(a.name).toLowerCase();
+    const geoid = s(a.district_geoid).toLowerCase();
+    const rowDist = s(a.congressional_district).replace(/^0+/, '') || '0';
+    if (geoid && geoid === lower) return true;
+    if (nm === lower) return true;
+    if (stateNameLower) {
+      const stateHit = nm.endsWith(`, ${stateNameLower}`) || nm === stateNameLower;
+      if (!stateHit) return false;
+      if (distParam) {
+        return rowDist === distParam || (distParam === '0' && /at large|district \(at large\)/i.test(nm));
+      }
+      return true;
+    }
+    return lower.length >= 6 && nm.includes(lower);
+  });
+
+  const fecMatches = fecRows
+    .filter((f) => {
+      const cand = s(f.candidate_name);
+      if (!cand || /^total|scattering|write-?in|none of these|over ?votes|under ?votes/i.test(cand)) {
+        return false;
+      }
+      if (stateCodeParam && s(f.state).toUpperCase() === stateCodeParam) {
+        if (!distParam) return true;
+        const rowDist = s(f.district).replace(/^0+/, '') || '0';
+        return rowDist === distParam;
+      }
+      return false;
+    })
+    .sort((a, b) => n(b.source_cycle) - n(a.source_cycle) || n(b.votes) - n(a.votes));
+
+  const leaseState = stateCodeParam;
+  const leaseMatches = leaseState
+    ? leaseRows
+        .filter((l) => {
+          if (s(l.state).toUpperCase() !== leaseState) return false;
+          if (distParam && s(l.congressional_district)) {
+            return (s(l.congressional_district).replace(/^0+/, '') || '0') === distParam;
+          }
+          return true;
+        })
+        .sort((a, b) => n(b.rentable_square_feet_raw) - n(a.rentable_square_feet_raw))
+    : [];
+
+  if (!acsMatches.length && !fecMatches.length && !leaseMatches.length) return null;
+
+  const stateFull = (stateCodeParam && US_STATE_BY_ABBR[stateCodeParam]?.name) || parsed?.stateName || '';
+  const title =
+    s(acsMatches[0]?.name) ||
+    (stateFull && distParam
+      ? `${stateFull} Congressional District ${distParam}`
+      : stateFull || trimmed.toUpperCase());
+
+  const tables = buildPlaceDistrictTables(acsMatches, fecMatches, leaseMatches);
+  const totalSqft = leaseMatches.reduce((acc, l) => acc + n(l.rentable_square_feet_raw), 0);
+
+  return {
+    key: parsed ? (parsed.districtPadded ? `${parsed.stateAbbr}-${parsed.districtPadded}` : parsed.stateAbbr) : trimmed,
+    archetype: 'place-district',
+    archetypeLabel: spec.label,
+    engineGroup: spec.engineGroup,
+    title,
+    subtitle: 'Congressional District & State Federal Footprint',
+    catalogSources: ['spicygov'],
+    servingTable: 'census_acs_congressional_district_observations',
+    rollupMode,
+    supportsParentRollup: false,
+    inConnectionGraph: false,
+    notableTwoHopPaths: [],
+    precomputedTrails: [],
+    conflictCount: 0,
+    plainSummary: `Federal geographic profile for ${title}, combining ${acsMatches.length} Census ACS indicators, ${fecMatches.length} federal election candidate results, and ${leaseMatches.length} active GSA office leases${totalSqft > 0 ? ` totaling ${Math.round(totalSqft).toLocaleString('en-US')} sq ft` : ''}.`,
+    whyItMatters:
+      'Connects local Census demographics, federal election outcomes, and physical federal real estate footprint in one place.',
+    identifiersHeading: 'Geographic Record',
+    identifiers: [
+      ...(s(acsMatches[0]?.district_geoid)
+        ? [{ label: 'District GEOID', value: s(acsMatches[0]?.district_geoid), system: 'plain' }]
+        : []),
+      ...(leaseState ? [{ label: 'State', value: leaseState, system: 'plain' }] : []),
+    ],
+    stats: [
+      {
+        label: 'Census indicators',
+        value: acsMatches.length.toLocaleString('en-US'),
+        targetSectionId: acsMatches.length > 0 ? 'district-demographics' : undefined,
+        plainNote: 'ACS demographic and economic metrics.',
+        stafferNote: 'census_acs_congressional_district_observations.',
+      },
+      {
+        label: 'Election records',
+        value: fecMatches.length.toLocaleString('en-US'),
+        targetSectionId: fecMatches.length > 0 ? 'district-elections' : undefined,
+        plainNote: 'Federal candidate vote rows matched.',
+        stafferNote: 'fec_election_results.',
+      },
+      {
+        label: 'GSA federal leases',
+        value: leaseMatches.length.toLocaleString('en-US'),
+        unit: totalSqft > 0 ? `${Math.round(totalSqft).toLocaleString('en-US')} sq ft` : undefined,
+        targetSectionId: leaseMatches.length > 0 ? 'district-leases' : undefined,
+        plainNote: 'Federally leased office buildings in jurisdiction.',
+        stafferNote: 'gsa_iolp_leases.',
+      },
+    ],
+    relationships: [],
+    tables,
+    ddkTables: [
+      { tableName: 'census_acs_congressional_district_observations', plainRole: 'Census ACS congressional district statistics' },
+      { tableName: 'fec_election_results', plainRole: 'Official federal election returns' },
+      { tableName: 'gsa_iolp_leases', plainRole: 'GSA federal office lease inventory' },
+    ],
+  };
+}
+
+export async function buildPlaceDistrictDossier(
+  spec: ArchetypeSpec,
+  key: string,
+  rollupMode: RollupMode
+): Promise<LiveArchetypeDossier | null> {
+  const [acsSlice, fecSlice, leasesSlice] = await Promise.all([
+    readCachedDossierSlice(
+      'census_acs_congressional_district_observations',
+      ['vintage', 'state_code', 'congressional_district', 'district_geoid', 'name', 'measure', 'unit', 'estimate', 'margin_of_error'],
+      1000
+    ),
+    readCachedDossierSlice(
+      'fec_election_results',
+      ['office', 'state', 'district', 'stage', 'candidate_name', 'party', 'votes', 'percentage_raw', 'general_winner_raw', 'source_cycle'],
+      25000,
+      true
+    ),
+    readCachedDossierSlice(
+      'gsa_iolp_leases',
+      ['location_code', 'asset_name', 'street_address', 'city', 'state', 'rentable_square_feet_raw', 'congressional_district', 'asset_type'],
+      4000
+    ),
+  ]);
+
+  return transformPlaceDistrictDossier(spec, key, rollupMode, acsSlice.rows, fecSlice.rows, leasesSlice.rows);
+}

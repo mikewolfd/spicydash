@@ -213,7 +213,10 @@ function readCodes(raw?: string): string[] {
   try {
     const codes = JSON.parse(raw);
     return Array.isArray(codes) ? codes.map(String) : [];
-  } catch { return []; }
+  } catch {
+    // Ignore malformed optional notations_json and treat as empty
+    return [];
+  }
 }
 
 export const topicKey = (text: string) => text.trim().toLowerCase().replace(/\s+/g, ' ');

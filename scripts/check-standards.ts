@@ -1,20 +1,19 @@
 /**
  * CL-SPEC-1 Automated Standards Gate (wired into `npm run check`).
  *
- * Exits with a non-zero code if ANY of the 11 rules fail:
+ * Exits with a non-zero code if ANY of the 12 rules fail:
  *   1. Explicit `any` or TypeScript ignore/expect-error directives
- *   2. Uncommented empty `catch {}` blocks
+ *   2. Uncommented empty `catch {}` or bare silent `catch` blocks
  *   3. Silent `.catch(...)` promise fallbacks without logging/error state
- *   4. Duplicate top-level `function` names across non-test files
+ *   4. Duplicate top-level function names across non-test files (declarations & arrows)
  *   5. Hardcoded catalog URLs outside `src/config/`
  *   6. Module-level `Map` caches or hand-rolled promise caches
- *   7. Raw `fetch(` outside shared helpers (`src/utils/api.ts`, `src/utils/ddkFetch.ts`)
+ *   7. Raw `fetch(`, `globalThis.fetch(`, `window.fetch(` outside shared helpers
  *   8. Layer violations (upward imports or UI -> server imports)
  *   9. Runtime dependency cycles (Tarjan SCC)
  *  10. Non-test modules under `src/` imported only by test files
- *  11. Non-test files over 800 lines (only allowlist: shrinking-only baseline
- *      in `scripts/oversized-baseline.json` — fails on any unlisted >800-line
- *      file OR any listed file exceeding its baseline line count).
+ *  11. Non-test files over 800 lines (shrinking-only baseline: `scripts/oversized-baseline.json`)
+ *  12. Non-test functions over 250 lines (shrinking-only baseline: `scripts/oversized-functions-baseline.json`)
  *
  * Usage:
  *   npx tsx scripts/check-standards.ts
@@ -26,6 +25,7 @@ import { buildRepoGraph, isTestFile } from './dagShared.ts';
 import {
   findAnyOrTsIgnore,
   findDuplicateTopLevelFunctions,
+  findFunctionsWithLineCounts,
   findHardcodedCatalogUrls,
   findModuleLevelMapCaches,
   findRawFetchCalls,
@@ -36,12 +36,17 @@ import {
 } from './standardsScanners.ts';
 
 export const FILE_LINE_CEILING = 800;
+export const FUNCTION_LINE_CEILING = 250;
 
 export interface StandardsCheckOptions {
   /** Optional map of pre-existing >800-line files -> max allowed line count (shrinking-only). */
   oversizedBaseline?: Record<string, number>;
   /** Override path to oversized-baseline.json when oversizedBaseline is not passed. */
   baselinePath?: string;
+  /** Optional map of pre-existing >250-line functions (`file::name`) -> max allowed line count. */
+  oversizedFunctionsBaseline?: Record<string, number>;
+  /** Override path to oversized-functions-baseline.json. */
+  functionsBaselinePath?: string;
 }
 
 export interface StandardsCheckResult {
@@ -51,11 +56,11 @@ export interface StandardsCheckResult {
   ratchetHints: string[];
 }
 
-export function loadOversizedBaseline(baselinePath: string): Record<string, number> {
+export function loadLineBaseline(baselinePath: string): Record<string, number> {
   if (!fs.existsSync(baselinePath)) return {};
   const parsed = JSON.parse(fs.readFileSync(baselinePath, 'utf8')) as unknown;
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-    throw new Error(`Invalid oversized baseline JSON at ${baselinePath}`);
+    throw new Error(`Invalid baseline JSON at ${baselinePath}`);
   }
   const out: Record<string, number> = {};
   for (const [key, val] of Object.entries(parsed as Record<string, unknown>)) {
@@ -73,13 +78,20 @@ export function checkRepoStandards(
 ): StandardsCheckResult {
   const baseline =
     options.oversizedBaseline ??
-    loadOversizedBaseline(
+    loadLineBaseline(
       options.baselinePath ?? path.join(root, 'scripts', 'oversized-baseline.json')
+    );
+  const fnBaseline =
+    options.oversizedFunctionsBaseline ??
+    loadLineBaseline(
+      options.functionsBaselinePath ??
+        path.join(root, 'scripts', 'oversized-functions-baseline.json')
     );
 
   const graph = buildRepoGraph(root, { includeAssets: true });
   const violations: ViolationItem[] = [];
   const ratchetHints: string[] = [];
+  const seenOversizedFnKeys = new Set<string>();
 
   for (const f of graph.files) {
     const testFile = isTestFile(f.relPath);
@@ -87,7 +99,7 @@ export function checkRepoStandards(
     violations.push(...findAnyOrTsIgnore(f.relPath, f.content));
 
     if (!testFile) {
-      // Rule 2: uncommented empty catches
+      // Rule 2: uncommented empty catches & bare silent catches
       violations.push(...findUncommentedEmptyCatches(f.relPath, f.content));
       // Rule 3: silent .catch fallbacks
       violations.push(...findSilentCatchFallbacks(f.relPath, f.content));
@@ -95,10 +107,10 @@ export function checkRepoStandards(
       violations.push(...findHardcodedCatalogUrls(f.relPath, f.content));
       // Rule 6: module-level Map caches / hand-rolled promise caches
       violations.push(...findModuleLevelMapCaches(f.relPath, f.content));
-      // Rule 7: raw fetch() outside shared helpers
+      // Rule 7: raw fetch() / globalThis.fetch() / window.fetch() outside shared helpers
       violations.push(...findRawFetchCalls(f.relPath, f.content));
 
-      // Rule 11: 800-line ceiling with shrinking-only baseline
+      // Rule 11: 800-line file ceiling with shrinking-only baseline
       const baselineLimit = baseline[f.relPath];
       if (f.lines > FILE_LINE_CEILING) {
         if (baselineLimit === undefined) {
@@ -123,10 +135,36 @@ export function checkRepoStandards(
           `${f.relPath}: now ${f.lines} lines <= ${FILE_LINE_CEILING} (remove from oversized-baseline.json)`
         );
       }
+
+      // Rule 12: 250-line function ceiling with shrinking-only baseline
+      for (const fn of findFunctionsWithLineCounts(f.relPath, f.content)) {
+        if (fn.lineCount <= FUNCTION_LINE_CEILING) continue;
+        seenOversizedFnKeys.add(fn.key);
+        const fnLimit = fnBaseline[fn.key];
+        if (fnLimit === undefined) {
+          violations.push({
+            rule: 'max-function-lines',
+            file: f.relPath,
+            line: fn.startLine,
+            detail: `Function "${fn.name}" has ${fn.lineCount} lines (limit ${FUNCTION_LINE_CEILING}) and is not in oversized-functions-baseline.json`,
+          });
+        } else if (fn.lineCount > fnLimit) {
+          violations.push({
+            rule: 'max-function-lines',
+            file: f.relPath,
+            line: fn.startLine,
+            detail: `Oversized function "${fn.name}" grew from baseline ${fnLimit} to ${fn.lineCount} lines (baseline may only shrink)`,
+          });
+        } else if (fn.lineCount < fnLimit) {
+          ratchetHints.push(
+            `${fn.key}: shrank ${fnLimit} -> ${fn.lineCount} lines (function baseline can be tightened)`
+          );
+        }
+      }
     }
   }
 
-  // Validate baseline entries themselves are > FILE_LINE_CEILING
+  // Validate file baseline entries are > FILE_LINE_CEILING
   for (const [file, limit] of Object.entries(baseline)) {
     if (limit <= FILE_LINE_CEILING) {
       violations.push({
@@ -134,6 +172,22 @@ export function checkRepoStandards(
         file,
         detail: `Baseline entry (${limit} lines) must not be <= ${FILE_LINE_CEILING}; remove it`,
       });
+    }
+  }
+
+  // Validate function baseline entries are > FUNCTION_LINE_CEILING
+  for (const [key, limit] of Object.entries(fnBaseline)) {
+    const file = key.split('::')[0] || key;
+    if (limit <= FUNCTION_LINE_CEILING) {
+      violations.push({
+        rule: 'max-function-lines',
+        file,
+        detail: `Function baseline entry "${key}" (${limit} lines) must not be <= ${FUNCTION_LINE_CEILING}; remove it`,
+      });
+    } else if (!seenOversizedFnKeys.has(key)) {
+      ratchetHints.push(
+        `${key}: no longer > ${FUNCTION_LINE_CEILING} lines (remove from oversized-functions-baseline.json)`
+      );
     }
   }
 

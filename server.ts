@@ -10,7 +10,7 @@ import {
 import {
   exportDashboardExplorerCsv,
   queryDashboardExplorer,
-} from './src/server/dashboardExplorerService.ts';
+} from './src/server/explorers/explorerService.ts';
 import {
   apiNotFoundHandler,
   asyncRoute,
@@ -21,29 +21,33 @@ import {
   sendJsonCached,
 } from './src/server/httpHelpers.ts';
 import { logDegradedRead } from './src/server/logger.ts';
-import { getLiveActivityFeed } from './src/server/liveActivityService.ts';
+import { getLiveActivityFeed } from './src/server/activity/feedService.ts';
 import {
   getAllLiveInsights,
   getLiveInsightById,
   isValidInsightId,
 } from './src/server/liveInsightsService.ts';
+import { getArchetypeDossier } from './src/server/dossiers/registry.ts';
 import {
-  getArchetypeDossier,
-  getCatalogStatuses,
   getEntityRelationshipsPage,
-  getFederationGraphPayload,
   getGraphSummary,
-  getMultiCatalogData,
   queryAtlasBridge,
   queryConflictTriangles,
-  queryFederationRoute,
   queryGraphNeighborhood,
   queryGraphPath,
   queryLifecycleTimeline,
   queryLivingLawLineage,
+} from './src/server/graph/graphQueries.ts';
+import {
   searchGraphNodes,
   searchMultiCatalog,
-} from './src/server/multiCatalogGraphService.ts';
+} from './src/server/graph/graphSearch.ts';
+import {
+  getCatalogStatuses,
+  getFederationGraphPayload,
+  getMultiCatalogData,
+  queryFederationRoute,
+} from './src/server/graph/graphStore.ts';
 import {
   attachPrecomputedTrailsToDossier,
   enrichInsightsWithPrecomputedTrails,

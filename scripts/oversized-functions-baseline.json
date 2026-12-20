@@ -1,0 +1,23 @@
+{
+  "server.ts::startServer": 510,
+  "src/App.tsx::App": 773,
+  "src/components/blocks/ComparisonChartBlock.tsx::BarLineComboChart": 347,
+  "src/components/blocks/ConnectionTracerBlock.tsx::ConnectionTracerBlock": 1179,
+  "src/components/blocks/DataTableBlock.tsx::DataTableBlock": 301,
+  "src/components/blocks/ExecutiveOrderDocumentBlock.tsx::ExecutiveOrderDocumentBlock": 394,
+  "src/components/blocks/TableVisualizers.tsx::BubbleScatterVisual": 399,
+  "src/components/blocks/UnifiedLiveExplorerBlock.tsx::UnifiedLiveExplorerBlock": 375,
+  "src/components/BuildWithAiDialog.tsx::BuildWithAiDialog": 277,
+  "src/components/DdkEtlDrawer.tsx::DdkEtlDrawer": 1065,
+  "src/components/LiveArchetypeView.tsx::DossierEvidenceTable": 259,
+  "src/components/LiveArchetypeView.tsx::LiveArchetypeView": 1168,
+  "src/components/SearchBar.tsx::SearchBar": 409,
+  "src/components/SearchHomeView.tsx::SearchHomeView": 998,
+  "src/components/SearchResultsView.tsx::SearchResultsView": 564,
+  "src/components/TopicLensView.tsx::TopicLensView": 309,
+  "src/server/extendedSearchService.ts::getExtendedSearchIndex": 306,
+  "src/server/topicBriefingService.ts::getLiveTopicBriefing": 453,
+  "src/utils/csrGraphIndex.ts::analyzeNeighborhood": 412,
+  "src/utils/csrGraphIndex.ts::buildCsrGraphIndex": 1056,
+  "src/utils/officialUrlComposer.ts::composeOfficialSourceLink": 367
+}

@@ -1,0 +1,146 @@
+import { asNumber as n, asString as s } from '../../../utils/civicPrimitives.ts';
+import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
+import { warnEmpty } from '../../logger.ts';
+import {
+  readExplorerSliceRows,
+  topFilterOptions,
+  type ExplorerDataset,
+  type ExplorerLoaderContext,
+  type ExplorerRow,
+} from '../explorerCore.ts';
+
+export function transformScorecardExplorerRows(
+  ratingRows: Record<string, unknown>[],
+  linkRows: Record<string, unknown>[],
+  scorecardRows: Record<string, unknown>[],
+  memberRows: Record<string, unknown>[]
+): ExplorerRow[] {
+  const memberByBio = new Map<string, { name: string; meta: string }>();
+  for (const m of memberRows) {
+    const bio = s(m.bioguide_id);
+    if (!bio) continue;
+    const name = normalizeDisplayName(
+      s(m.name_official_full) || `${s(m.name_first)} ${s(m.name_last)}`.trim()
+    );
+    const party = s(m.current_term_party);
+    const state = s(m.current_term_state);
+    memberByBio.set(bio, {
+      name,
+      meta: [party ? party.charAt(0) : '', state].filter(Boolean).join('-'),
+    });
+  }
+  const linkMap = new Map<string, string>();
+  for (const l of linkRows) {
+    const sc = s(l.scorecard_id);
+    const mk = s(l.publisher_member_key);
+    const bio = s(l.bioguide_id);
+    if (sc && mk && bio) linkMap.set(`${sc}::${mk}`, bio);
+  }
+  const scMeta = new Map<string, { label: string; publisher: string; url: string }>();
+  for (const sc of scorecardRows) {
+    const id = s(sc.scorecard_id);
+    if (!id) continue;
+    const pub = s(sc.publisher_name_text);
+    const title = s(sc.title);
+    const period =
+      s(sc.year_text) || (s(sc.congress_text) ? `${s(sc.congress_text)}th Congress` : '');
+    const label =
+      [pub, title || period].filter(Boolean).join(' — ') ||
+      normalizeDisplayName(id.replace(/[:_-]+/g, ' '));
+    scMeta.set(id, { label, publisher: pub || label, url: s(sc.source_url) });
+  }
+  const seenPair = new Set<string>();
+  const rows: ExplorerRow[] = [];
+  for (let i = 0; i < ratingRows.length; i++) {
+    const r = ratingRows[i];
+    const metric = s(r.metric_id).toLowerCase();
+    if (metric === 'possible_score' || metric === 'votes_possible' || metric === 'total_votes') {
+      continue;
+    }
+    const scId = s(r.scorecard_id);
+    const mkey = s(r.publisher_member_key);
+    const bio = linkMap.get(`${scId}::${mkey}`) || (memberByBio.has(mkey) ? mkey : '');
+    const member = bio ? memberByBio.get(bio) : undefined;
+    if (!member) continue;
+    const dedupeKey = `${scId}::${bio}`;
+    if (seenPair.has(dedupeKey)) continue;
+    seenPair.add(dedupeKey);
+    const meta = scMeta.get(scId);
+    const scLabel = meta?.label || normalizeDisplayName(scId.replace(/[:_-]+/g, ' '));
+    const url = s(r.source_url) || meta?.url || '';
+    const valNum = n(r.value_number);
+    const scoreText = s(r.value_text) || (Number.isFinite(valNum) ? `${valNum}%` : '—');
+    rows.push({
+      id: `sc-rat-${scId}-${bio}-${i}`,
+      _filterVal: meta?.publisher || scLabel,
+      cells: {
+        member: member.meta ? `${member.name} (${member.meta})` : member.name,
+        scorecard: scLabel,
+        score: scoreText,
+        status: normalizeDisplayName(s(r.value_status_text, 'Rated')),
+      },
+      cellDestinations: {
+        member: { kind: 'archetype', archetype: 'member-of-congress', key: bio },
+      },
+      cellHrefs: url.startsWith('http')
+        ? { scorecard: { url, label: 'Open published scorecard', external: true } }
+        : undefined,
+      sortValues: { score: valNum },
+    });
+  }
+  return rows;
+}
+
+export async function loadScorecardsExplorer(
+  ctx: ExplorerLoaderContext
+): Promise<ExplorerDataset> {
+  const [ratingRows, linkRows, scorecardRows, memberRows] = await Promise.all([
+    readExplorerSliceRows(
+      ctx.manifest,
+      'scorecard_member_ratings',
+      ['scorecard_id', 'metric_id', 'publisher_member_key', 'value_text', 'value_number', 'value_status_text', 'source_url'],
+      6000,
+      8000
+    ).catch(warnEmpty('dashboardExplorer', 'slice')),
+    readExplorerSliceRows(
+      ctx.manifest,
+      'scorecard_member_links',
+      ['scorecard_id', 'publisher_member_key', 'bioguide_id'],
+      220000,
+      250000
+    ).catch(warnEmpty('dashboardExplorer', 'slice')),
+    readExplorerSliceRows(
+      ctx.manifest,
+      'scorecards',
+      ['scorecard_id', 'publisher_name_text', 'title', 'congress_text', 'year_text', 'source_url'],
+      500,
+      600
+    ).catch(warnEmpty('dashboardExplorer', 'slice')),
+    readExplorerSliceRows(
+      ctx.manifest,
+      'members',
+      ['bioguide_id', 'name_official_full', 'name_first', 'name_last', 'current_term_party', 'current_term_state'],
+      15000,
+      20000
+    ).catch(warnEmpty('dashboardExplorer', 'slice')),
+  ]);
+  const rows = transformScorecardExplorerRows(ratingRows, linkRows, scorecardRows, memberRows);
+  return {
+    title: 'Explore Lawmaker Advocacy Scorecard Ratings',
+    subtitle: 'Published individual lawmaker scores across advocacy scorecards, matched to official Congressional Bioguide profiles.',
+    searchPlaceholder: 'Search lawmaker name, state, or advocacy group...',
+    sourceTable: 'scorecard_member_ratings',
+    activeTab: 'default',
+    filterLabel: 'Publisher',
+    filterOptions: topFilterOptions(rows.map((r) => r._filterVal || '')),
+    sourceTotalRows: ctx.tableCount('scorecard_member_ratings'),
+    scannedRows: ratingRows.length,
+    columns: [
+      { key: 'member', label: 'Lawmaker' },
+      { key: 'scorecard', label: 'Scorecard Edition' },
+      { key: 'score', label: 'Score', align: 'right', mono: true },
+      { key: 'status', label: 'Status' },
+    ],
+    rows,
+  };
+}

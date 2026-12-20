@@ -1,0 +1,386 @@
+import type { LiveArchetypeDossier } from '../../../types/civic.ts';
+import {
+  buildFederalAgencyStats,
+  buildFederalAgencySummary,
+  findAgencyRecord,
+  getAgencyNameVariants,
+  matchesExternalAgencyName,
+  matchesOiraAgency,
+} from '../../../utils/federalAgencyProfile.ts';
+import { buildAgencyLineageStages } from '../../../utils/graphKernel.ts';
+import { namesTable } from '../../directory.ts';
+import { getAgencyActivitySlices } from '../../graph/agencyActivitySlices.ts';
+import { getExecutiveOrderArchive } from '../../graph/eoArchive.ts';
+import { profileDestinations } from '../../graph/graphIndexBuilders.ts';
+import type {
+  AgencyActivitySlices,
+  ExecutiveOrderArchiveRow,
+  RefspecAgencyRow,
+} from '../../graph/graphTypes.ts';
+import { buildStaleDataNotice } from '../../graph/staleFallback.ts';
+import {
+  buildNotFoundDossier,
+  type ArchetypeDossierContext,
+} from '../dossierContext.ts';
+import {
+  buildAgencyDdkTables,
+  buildAgencyHierarchyTable,
+  humanizeAgencyRelatedEdges,
+  matchAgencyAtlasConcepts,
+} from './federalAgencyMatching.ts';
+import {
+  buildAgencyBudgetAccountsTable,
+  buildAgencyExecutiveOrdersTable,
+  buildAgencyFccTable,
+  buildAgencyGaoTable,
+  buildAgencyLegalConceptsTable,
+  buildAgencyOiraTable,
+} from './federalAgencyTables.ts';
+
+function buildAgencyIdentifiersAndLinks(
+  agency: RefspecAgencyRow,
+  parentAgency: RefspecAgencyRow | undefined,
+  isFcc: boolean
+): {
+  externalLinks: { label: string; url: string }[];
+  identifiers: LiveArchetypeDossier['identifiers'];
+} {
+  const externalLinks: { label: string; url: string }[] = [];
+  const frAgencyUrl = agency.slug
+    ? `https://www.federalregister.gov/agencies/${encodeURIComponent(agency.slug)}`
+    : undefined;
+  if (frAgencyUrl) {
+    externalLinks.push({ label: 'FederalRegister.gov Agency', url: frAgencyUrl });
+  }
+  const primaryRegCode = agency.regulations_gov_codes[0];
+  const regGovUrl = primaryRegCode
+    ? `https://www.regulations.gov/search?filter=${encodeURIComponent(primaryRegCode)}`
+    : undefined;
+  if (regGovUrl) {
+    externalLinks.push({
+      label: `Search Regulations.gov for ${primaryRegCode}`,
+      url: regGovUrl,
+    });
+  }
+  if (isFcc) {
+    externalLinks.push({
+      label: 'Search FCC filings',
+      url: 'https://www.fcc.gov/ecfs/search/search-filings',
+    });
+  }
+
+  const identifiers: LiveArchetypeDossier['identifiers'] = [];
+  if (agency.slug && frAgencyUrl) {
+    identifiers.push({
+      label: 'Federal Register',
+      value: agency.slug,
+      system: 'federal_register',
+      href: frAgencyUrl,
+    });
+  }
+  if (agency.fr_id) {
+    identifiers.push({ label: 'Federal Register ID', value: agency.fr_id, system: 'plain' });
+  }
+  if (agency.regulations_gov_codes.length) {
+    identifiers.push({
+      label: 'Regulations.gov Code',
+      value: agency.regulations_gov_codes.join(', '),
+      system: 'regulations_gov',
+      href: regGovUrl,
+    });
+  }
+  if (parentAgency) {
+    identifiers.push({ label: 'Parent Department', value: parentAgency.name });
+  }
+  return { externalLinks, identifiers };
+}
+
+function matchAgencyOperationalRecords(
+  agency: RefspecAgencyRow,
+  subAgencies: RefspecAgencyRow[],
+  agencyVariants: string[],
+  activitySlices: AgencyActivitySlices,
+  eoOrders: ExecutiveOrderArchiveRow[]
+) {
+  const matchedOira = activitySlices.oiraRules.filter((r) =>
+    matchesOiraAgency(
+      r.agencyName,
+      r.agencyCode,
+      r.rin,
+      agency.name,
+      agency.short_name,
+      agency.regulations_gov_codes,
+      subAgencies
+    )
+  );
+  const seenOiraRin = new Set<string>();
+  const uniqueOira = matchedOira.filter((r) => {
+    const k = r.rin || r.title.toLowerCase();
+    if (seenOiraRin.has(k)) return false;
+    seenOiraRin.add(k);
+    return true;
+  });
+
+  const oiraExactCount = activitySlices.oiraAgencyPairs
+    ? activitySlices.oiraAgencyPairs.filter((p) =>
+        matchesOiraAgency(
+          p.agencyName,
+          p.agencyCode,
+          p.rin,
+          agency.name,
+          agency.short_name,
+          agency.regulations_gov_codes,
+          subAgencies
+        )
+      ).length
+    : null;
+
+  const matchedGao = activitySlices.gaoRecs.filter((r) =>
+    matchesExternalAgencyName(
+      r.agency,
+      '',
+      agency.name,
+      agency.short_name,
+      agency.regulations_gov_codes
+    )
+  );
+
+  const isFcc =
+    agency.short_name?.toUpperCase() === 'FCC' ||
+    agency.slug === 'federal-communications-commission';
+  const matchedFccFilings = isFcc ? activitySlices.fccFilings : [];
+
+  const longVariants = agencyVariants.filter((v) => v.length >= 12);
+  const eoRegexes = longVariants.map(
+    (v) => new RegExp(`\\b${v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i')
+  );
+  const allMatchedOrders =
+    eoRegexes.length > 0
+      ? eoOrders.filter(
+          (o) =>
+            o.bodyText &&
+            eoRegexes.some((re) => re.test(o.title) || re.test(o.bodyText))
+        )
+      : [];
+
+  return {
+    matchedOira,
+    uniqueOira,
+    oiraExactCount,
+    matchedGao,
+    isFcc,
+    matchedFccFilings,
+    allMatchedOrders,
+  };
+}
+
+export async function buildFederalAgencyDossier(
+  ctx: ArchetypeDossierContext
+): Promise<LiveArchetypeDossier> {
+  const { spec, key, rollupMode, data } = ctx;
+  const agency = data.agencyByOrg.get(key) ?? findAgencyRecord(data.agencies, key);
+  if (!agency) {
+    return buildNotFoundDossier(spec, key, rollupMode);
+  }
+
+  const agencyName = agency.name;
+  const agencyVariants = getAgencyNameVariants(agencyName, agency.short_name);
+  const lowerVariants = agencyVariants.map((v) => v.toLowerCase());
+  const parentAgency = agency.parent
+    ? data.agencies.find((a) => a.resource_iri === agency.parent)
+    : undefined;
+
+  const agencyNameMap = new Map(data.agencies.map((a) => [a.resource_iri, a.name]));
+  const schemeNameMap = new Map(data.atlasSchemes.map((s) => [s.scheme, s.name]));
+
+  const lineageStages = buildAgencyLineageStages(
+    agency.resource_iri,
+    agencyNameMap,
+    data.agencySuccessors,
+    data.agencyEvents
+  );
+
+  const registryNames = data.agencyAliases.filter((a) => a.fr_resource === agency.resource_iri);
+  const aliases = registryNames.filter((a) => a.fr_relation === 'same');
+  const orgId = data.agencyOrg.get(agency.resource_iri);
+  const agencyNames = data.names.byId.get(orgId ?? '') ?? [];
+  const subAgencies = data.agencies.filter((a) => a.parent === agency.resource_iri);
+
+  const [activitySlices, eoArchive] = await Promise.all([
+    getAgencyActivitySlices(),
+    getExecutiveOrderArchive(),
+  ]);
+  const eoOrders = eoArchive.rows;
+
+  const allMatchedEdges = orgId
+    ? data.edges.filter((e) => e.subjectId === orgId || e.objectId === orgId)
+    : [];
+  const relatedEdges = humanizeAgencyRelatedEdges(allMatchedEdges);
+
+  const resolvedAgencyNode = orgId ? data.csrIndex.resolveNode(orgId) : null;
+  const agencyNotablePaths = resolvedAgencyNode
+    ? data.csrIndex.getNotableTwoHopConnections(resolvedAgencyNode.id, 6)
+    : [];
+  const connectedRecordCount = Math.max(
+    resolvedAgencyNode?.degree ?? 0,
+    allMatchedEdges.length
+  );
+
+  const { matchedLegalConcepts, matchedBudgetAccounts } = matchAgencyAtlasConcepts(
+    data.atlasConcepts,
+    agency,
+    agencyName,
+    lowerVariants
+  );
+
+  const {
+    matchedOira,
+    uniqueOira,
+    oiraExactCount,
+    matchedGao,
+    isFcc,
+    matchedFccFilings,
+    allMatchedOrders,
+  } = matchAgencyOperationalRecords(
+    agency,
+    subAgencies,
+    agencyVariants,
+    activitySlices,
+    eoOrders
+  );
+
+  const { externalLinks, identifiers } = buildAgencyIdentifiersAndLinks(
+    agency,
+    parentAgency,
+    isFcc
+  );
+
+  const metricsInput = {
+    agencyName,
+    shortName: agency.short_name,
+    parentName: parentAgency?.name,
+    isFcc,
+    subAgencyCount: subAgencies.length,
+    aliasCount: aliases.length,
+    reorgCount: lineageStages.length,
+    connectedRecordCount,
+    atlasConceptCount: matchedLegalConcepts.length,
+    oiraRuleCount: uniqueOira.length,
+    oiraExactCount,
+    oiraSampleSize: activitySlices.oiraSampleSize,
+    oiraTableTotalRows: activitySlices.oiraTableTotalRows,
+    oiraFailed: activitySlices.oiraFailed,
+    gaoRecommendationCount: matchedGao.length,
+    gaoSampleSize: activitySlices.gaoSampleSize,
+    gaoTableTotalRows: activitySlices.gaoTableTotalRows,
+    gaoIsExact: activitySlices.gaoIsExact,
+    gaoFailed: activitySlices.gaoFailed,
+    recentOrdersCount: allMatchedOrders.length,
+    eoArchiveTotal: eoOrders.length,
+    eoFailed: eoArchive.failed,
+    fccFilingCount: matchedFccFilings.length,
+    fccReleaseTotalRows: isFcc ? activitySlices.fccReleaseTotalRows : 0,
+    fccSampleSize: isFcc ? activitySlices.fccSampleSize : 0,
+    fccFailed: isFcc ? activitySlices.fccFailed : false,
+  };
+
+  const stats = buildFederalAgencyStats(metricsInput);
+  const plainSummary = buildFederalAgencySummary(metricsInput);
+
+  const tables: LiveArchetypeDossier['tables'] = [];
+  if (uniqueOira.length > 0) {
+    tables.push(buildAgencyOiraTable(uniqueOira, oiraExactCount, activitySlices));
+  }
+  if (matchedGao.length > 0) {
+    tables.push(buildAgencyGaoTable(matchedGao, activitySlices));
+  }
+  if (matchedFccFilings.length > 0) {
+    tables.push(buildAgencyFccTable(matchedFccFilings, activitySlices));
+  }
+  if (matchedLegalConcepts.length > 0) {
+    tables.push(buildAgencyLegalConceptsTable(matchedLegalConcepts, schemeNameMap));
+  }
+  if (matchedBudgetAccounts.length > 0) {
+    tables.push(buildAgencyBudgetAccountsTable(matchedBudgetAccounts));
+  }
+  if (allMatchedOrders.length > 0) {
+    tables.push(buildAgencyExecutiveOrdersTable(allMatchedOrders, eoOrders.length));
+  }
+  const hierarchyTable = buildAgencyHierarchyTable(data.agencies, agency, registryNames);
+  if (hierarchyTable) {
+    tables.unshift(hierarchyTable);
+  }
+  const otherNames = agencyNames.filter((n) => n.label !== agency.short_name);
+  if (otherNames.length) tables.push(namesTable(otherNames));
+
+  const ddkTables = buildAgencyDdkTables({
+    agency,
+    key,
+    agencyName,
+    orgId,
+    registryNamesCount: registryNames.length,
+    otherNamesCount: otherNames.length,
+    matchedConceptsCount: matchedLegalConcepts.length,
+    matchedOiraCount: matchedOira.length,
+    matchedGaoCount: matchedGao.length,
+    matchedFccCount: matchedFccFilings.length,
+  });
+
+  const subtitleParts = [
+    agency.short_name || '',
+    parentAgency ? `Component of ${parentAgency.name}` : 'Federal Agency Profile',
+  ].filter(Boolean);
+
+  const agencyStaleData = buildStaleDataNotice([
+    {
+      label: 'agency regulatory, audit, and filing tables',
+      stale: activitySlices.stale,
+      asOf: activitySlices.staleAsOf,
+    },
+    {
+      label: 'Executive Orders archive',
+      stale: eoArchive.stale,
+      asOf: eoArchive.asOf,
+    },
+  ]);
+
+  return {
+    key: agency.resource_iri,
+    archetype: 'federal-agency',
+    archetypeLabel: agency.current_successors.length ? 'Historical agency' : 'Federal agency',
+    engineGroup: spec.engineGroup,
+    title: agencyName,
+    subtitle: subtitleParts.join(' · '),
+    catalogSources: ['refspec', 'spicyentities', 'spicygov'],
+    servingTable: spec.servingTable,
+    rollupMode,
+    supportsParentRollup: false,
+    inConnectionGraph: Boolean(resolvedAgencyNode),
+    graphNodeId: resolvedAgencyNode?.id,
+    notableTwoHopPaths: agencyNotablePaths,
+    conflictCount: allMatchedEdges.filter((e) => e.conflict).length,
+    plainSummary,
+    whyItMatters: '',
+    externalLinks,
+    identifiersHeading: 'Agency Record',
+    identifiers,
+    stats,
+    lineageStages:
+      lineageStages.length > 0
+        ? lineageStages
+        : [
+            {
+              label: `Active Federal Agency — ${agencyName}`,
+              detail: parentAgency
+                ? `Component agency within ${parentAgency.name}. No predecessor mergers or formal renames are recorded in the Federal Register agency lineage table.`
+                : 'Independent or cabinet-level federal agency listed in the Federal Register directory with no recorded predecessor mergers or renames.',
+              status: 'current' as const,
+            },
+          ],
+    relationships: relatedEdges,
+    destinations: profileDestinations(data, relatedEdges, agencyNotablePaths),
+    tables,
+    ddkTables,
+    ...(agencyStaleData ? { staleData: agencyStaleData } : {}),
+  };
+}

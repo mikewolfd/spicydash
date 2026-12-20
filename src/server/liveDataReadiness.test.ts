@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
-import { EXTENDED_LIVE_INSIGHT_IDS } from './extendedLiveInsights.ts';
+import { EXTENDED_LIVE_INSIGHT_IDS } from './insights/extended/extendedHelpers.ts';
 import { isValidInsightId } from './liveInsightsService.ts';
 import {
   buildAllPrecomputedTrails,
@@ -10,7 +10,7 @@ import {
 } from '../utils/precomputedTrails.ts';
 import { ALL_22_ARCHETYPES } from '../data/archetypeRegistry.ts';
 import { DASHBOARD_DIRECTORY_30 } from '../data/dashboardDirectory.ts';
-import { buildBudgetInsight } from './insightBuilders.ts';
+import { buildBudgetInsight } from './insights/core/budgetInsight.ts';
 
 const BANNED_FICTIONAL_PATTERNS = [
   /Elena Vance/i,

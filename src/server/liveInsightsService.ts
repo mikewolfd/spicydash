@@ -1,5 +1,4 @@
 import { DashboardSources, withCardFigures } from './dashboardSources.ts';
-import { warnEmpty } from './logger.ts';
 import {
   assertAllowedCatalogUrl,
   getLiveManifest,
@@ -9,51 +8,11 @@ import {
 import { TtlCache } from '../utils/ttlCache.ts';
 import { CORE_INSIGHT_IDS, DASHBOARD_DIRECTORY_30, DASHBOARD_DIRECTORY_BY_ID as BASE_BY_ID } from '../data/dashboardDirectory.ts';
 import type { InsightDashboard } from '../types/civic.ts';
-import {
-  getMultiCatalogData,
-  getHydratedExpandedInsights,
-  getWitnessAppearanceDecisions,
-} from './multiCatalogGraphService.ts';
-import {
-  EXTENDED_LIVE_INSIGHT_IDS,
-  buildExtendedLiveInsight,
-} from './extendedLiveInsights.ts';
-import {
-  buildBudgetInsight,
-  buildHealthcareInsight,
-  buildMoneyInsight,
-  buildRulemakingInsight,
-  buildRevolvingDoorInsight,
-  buildScorecardsInsight,
-} from './insightBuilders.ts';
-import type {
-  AgencyLifecycleStatRow,
-  CboCostEstimateRow,
-  CboEvalActualRow,
-  CboHistoricalBudgetRow,
-  CmsMedicaidRow,
-  CmsPartBRow,
-  CmsPartDRow,
-  FecOutsideProfileRow,
-  FecOutsideSpenderRow,
-  HospitalCostReportRow,
-  HospitalMeasureRow,
-  HouseDisclosureReportRow,
-  LiveBuildContext,
-  LobbyIssueRow,
-  LobbyQuarterlyRow,
-  MemberRow,
-  OiraMeetingRow,
-  OiraReviewRow,
-  ScorecardComparisonRow,
-  ScorecardLinkRow,
-  ScorecardMetaRow,
-  ScorecardPublisherRow,
-  ScorecardRatingRow,
-  SenateDisclosureTxRow,
-  TreasuryDebtRow,
-} from './insightBuilders.ts';
-
+import { getHydratedExpandedInsights } from './insights/expanded/registry.ts';
+import { EXTENDED_LIVE_INSIGHT_IDS } from './insights/extended/extendedHelpers.ts';
+import { buildExtendedLiveInsight } from './insights/extended/registry.ts';
+import type { CoreInsightId, LiveBuildContext } from './insights/core/coreTypes.ts';
+import { CORE_INSIGHT_REGISTRY } from './insights/core/registry.ts';
 
 const CACHE_TTL_MS = 15 * 60 * 1000;
 const REFRESH_COOLDOWN_MS = 30 * 1000;
@@ -83,13 +42,13 @@ async function computeSingleInsight(
   manifest: CatalogManifestCache,
   sources: DashboardSources
 ): Promise<InsightDashboard> {
-  const read = <T>(table: string, columns: string[]) => {
-    sources.add(table, 'All ' + manifest.tableRowCounts[table].toLocaleString('en-US') + ' rows available for analysis');
-    return readParquetTable<T>(manifest, table, columns);
-  };
   const base = BASE_BY_ID.get(insightId);
   if (!base) {
     throw new Error(`Unknown insight ID: ${insightId}`);
+  }
+  const loader = CORE_INSIGHT_REGISTRY[insightId as CoreInsightId];
+  if (!loader) {
+    return base;
   }
   const ctx: LiveBuildContext = {
     releaseId: manifest.releaseId,
@@ -97,255 +56,21 @@ async function computeSingleInsight(
     updatedDate: manifest.updatedDate,
     tableRowCounts: manifest.tableRowCounts,
   };
-
-  switch (insightId) {
-    case 'insight-budget': {
-      const [historicalBudget, evalActuals, debtObs, costEstimates] =
-        await Promise.all([
-          read<CboHistoricalBudgetRow>('cbo_historical_budget',
-            ['vintage', 'date', 'variable', 'value', 'unit', 'category']
-          ),
-          read<CboEvalActualRow>('cbo_eval_actuals', [
-            'component',
-            'category',
-            'subcategory',
-            'fiscal_year',
-            'actual_value_billions',
-            'gdp_billions',
-          ]),
-          read<TreasuryDebtRow>('treasury_debt_observations',
-            ['record_date', 'total_debt_usd', 'public_debt_usd']
-          ),
-          read<CboCostEstimateRow>('cbo_cost_estimates', [
-            'bill_id',
-            'congress',
-            'pub_date',
-            'title',
-            'description',
-            'report_citation_count',
-          ]),
-        ]);
-      return buildBudgetInsight(
-        base,
-        evalActuals,
-        debtObs,
-        costEstimates,
-        ctx,
-        historicalBudget
+  return loader({
+    base,
+    manifest,
+    sources,
+    ctx,
+    read: <T>(table: string, columns: string[]) => {
+      sources.add(
+        table,
+        'All ' +
+          manifest.tableRowCounts[table].toLocaleString('en-US') +
+          ' rows available for analysis'
       );
-    }
-
-    case 'insight-money-influence': {
-      const [lobbyQuarterly, lobbyIssues, outsideSpenders, outsideProfiles] =
-        await Promise.all([
-          read<LobbyQuarterlyRow>('lobbying_quarterly_profiles', [
-            'client_name',
-            'registrant_name',
-            'filing_year',
-            'selection_status',
-            'income',
-            'expenses',
-          ]),
-          read<LobbyIssueRow>('lobbying_issue_financial_observations',
-            ['issue_code', 'income', 'expenses', 'period_start']
-          ),
-          read<FecOutsideSpenderRow>('fec_outside_spending_spenders',
-            ['spender_name', 'candidate_name', 'support_oppose', 'total', 'source_cycle']
-          ),
-          read<FecOutsideProfileRow>('fec_outside_spending_profiles',
-            ['candidate_id', 'candidate_name', 'support_oppose', 'total', 'source_cycle']
-          ),
-        ]);
-      return buildMoneyInsight(
-        base,
-        lobbyQuarterly,
-        lobbyIssues,
-        outsideSpenders,
-        sources.count('irs527_eains', manifest.tableRowCounts),
-        sources.count('org_committee_links', manifest.tableRowCounts),
-        ctx,
-        outsideProfiles
-      );
-    }
-
-    case 'insight-rulemaking': {
-      const [oiraReviews, oiraMeetings, lifecycleStats, agencies] = await Promise.all([
-        read<OiraReviewRow>('oira_reviews', [
-          'rin',
-          'agency_code',
-          'agency_name',
-          'title',
-          'stage',
-          'review_status',
-          'received_date',
-          'review_days',
-          'economically_significant',
-          'major',
-        ]),
-        read<OiraMeetingRow>('oira_meetings', ['meeting_status', 'meeting_date']),
-        read<AgencyLifecycleStatRow>('agency_lifecycle_stats', [
-          'agency_code',
-          'stratum',
-          'rules',
-          'finals',
-          'median_days',
-        ]),
-        getMultiCatalogData().then(data => data.agencies).catch(warnEmpty('liveInsightsService', 'agencies')),
-      ]);
-      if (agencies.length) sources.add('refspec.agency-registry-organizations', 'Agency names for review records');
-      return buildRulemakingInsight(
-        base,
-        oiraReviews,
-        oiraMeetings,
-        lifecycleStats,
-        sources.count('comment_periods', manifest.tableRowCounts),
-        ctx, agencies
-      );
-    }
-
-    case 'insight-healthcare': {
-      const [partD, partB, medicaid, hospitalReports, hospitalMeasures] =
-        await Promise.all([
-          read<CmsPartDRow>('cms_part_d_drug_spending', [
-            'benefit_year',
-            'brand_name',
-            'generic_name',
-            'manufacturer_name',
-            'aggregation_level',
-            'total_spending_usd',
-            'beneficiaries',
-            'spending_per_beneficiary_usd',
-          ]),
-          read<CmsPartBRow>('cms_part_b_drug_spending', [
-            'benefit_year',
-            'brand_name',
-            'generic_name',
-            'hcpcs_code',
-            'total_spending_usd',
-            'beneficiaries',
-            'spending_per_beneficiary_usd',
-          ]),
-          read<CmsMedicaidRow>('cms_medicaid_drug_spending', [
-            'benefit_year',
-            'brand_name',
-            'generic_name',
-            'aggregation_level',
-            'total_spending_usd',
-          ]),
-          read<HospitalCostReportRow>('hospital_cost_reports', [
-            'ccn',
-            'cohort_year',
-          ]),
-          read<HospitalMeasureRow>('hospital_cost_report_measures',
-            ['ccn', 'measure', 'value']
-          ),
-        ]);
-      return buildHealthcareInsight(
-        base,
-        partD,
-        partB,
-        medicaid,
-        hospitalReports,
-        hospitalMeasures,
-        sources.count('cms_open_payments_summaries', manifest.tableRowCounts),
-        sources.count('sam_exclusion_observations', manifest.tableRowCounts),
-        ctx
-      );
-    }
-
-    case 'insight-revolving-door': {
-      sources.add('spicyentities.witness-appearance-decisions', 'Witness and lobbyist match decisions');
-      sources.add('congressional-tech.witnesses', 'Appearance records and hearing identifiers');
-      const [witnessData, senateTx, houseReports] = await Promise.all([
-        getWitnessAppearanceDecisions(),
-        read<SenateDisclosureTxRow>('senate_disclosure_transactions',
-          [
-            'filing_year',
-            'transaction_date',
-            'owner',
-            'ticker',
-            'asset_name',
-            'transaction_type',
-            'amount_raw',
-            'amount_lower_usd',
-            'amount_upper_usd',
-          ]
-        ),
-        read<HouseDisclosureReportRow>('house_disclosure_reports',
-          ['index_year', 'transaction_count', 'extraction_status']
-        ),
-      ]);
-      return buildRevolvingDoorInsight(
-        base,
-        witnessData.rows,
-        senateTx,
-        houseReports,
-        sources.count('court_financial_disclosures', manifest.tableRowCounts),
-        {
-          ...ctx,
-          updatedDate: witnessData.asOfDate || ctx.updatedDate,
-        }
-      );
-    }
-
-    case 'insight-scorecards': {
-      const [publishers, scorecards, ratings, links, comparisons, members] =
-        await Promise.all([
-          read<ScorecardPublisherRow>('scorecard_publishers', [
-            'publisher_id',
-            'name',
-            'abbreviation',
-          ]),
-          read<ScorecardMetaRow>('scorecards', [
-            'scorecard_id',
-            'publisher_id',
-            'publisher_name_text',
-            'title',
-            'congress_text',
-            'year_text',
-          ]),
-          read<ScorecardRatingRow>('scorecard_member_ratings', [
-            'scorecard_id',
-            'metric_id',
-            'publisher_member_key',
-            'value_number',
-          ]),
-          read<ScorecardLinkRow>('scorecard_member_links', [
-            'scorecard_id',
-            'publisher_member_key',
-            'bioguide_id',
-            'resolution_status',
-          ]),
-          read<ScorecardComparisonRow>('scorecard_action_comparisons',
-            ['scorecard_id', 'comparison_status', 'vote_id']
-          ),
-          read<MemberRow>('members', [
-            'bioguide_id',
-            'roster',
-            'name_official_full',
-            'name_first',
-            'name_last',
-            'current_term_type',
-            'current_term_state',
-            'current_term_party',
-            'current_term_district',
-          ]),
-        ]);
-      return buildScorecardsInsight(
-        base,
-        publishers,
-        scorecards,
-        ratings,
-        links,
-        comparisons,
-        members,
-        ctx
-      );
-    }
-
-    default:
-      return base;
-  }
+      return readParquetTable<T>(manifest, table, columns);
+    },
+  });
 }
 
 async function computeCachedLiveInsight(

@@ -73,6 +73,21 @@ export function truncateText(
   return `${cut.replace(/[,;:\-–]+$/, '').trimEnd()}${ellipsis}`;
 }
 
+const DISCLOSURE_FORM_PREFIX_RE =
+  /^(?:(?:Business Entity|Non-Public Stock|Corporate Securities|Real Estate|Other Securities|Investment Fund|Private Equity|Limited Partnership|Venture Capital|Closely Held Business|Privately Held Company)\s+(?:Company|Name|Provider|Institution|Fund)|(?:Business Entity|Entity Name|Company))\s*:\s*/i;
+
+/**
+ * Strips boilerplate Senate eFD filing-form category prefixes (such as
+ * "Business Entity Company: Sweetgrass Land Co. LLC ...") so the underlying
+ * entity name survives chart-label truncation.
+ */
+export function stripDisclosureAssetPrefix(value: string): string {
+  const clean = value.replace(/\s+/g, ' ').trim();
+  const stripped = clean.replace(DISCLOSURE_FORM_PREFIX_RE, '').trim();
+  return stripped || clean;
+}
+
+
 /**
  * Format positive integers with English ordinal suffixes (e.g. 119 -> "119th").
  */

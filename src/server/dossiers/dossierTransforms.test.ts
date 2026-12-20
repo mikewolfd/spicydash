@@ -1,0 +1,400 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { ALL_22_ARCHETYPES } from '../../data/archetypeRegistry.ts';
+import {
+  parseDossierSortableDate,
+  SPECIALIZED_ARCHETYPE_IDS,
+  stripDossierHtml,
+} from './dossierHelpers.ts';
+import {
+  DOSSIER_REGISTRY,
+  SPECIALIZED_DOSSIER_REGISTRY,
+} from './registry.ts';
+import { assemblePopularActDossier } from './archetypes/popularActDossier.ts';
+import {
+  assembleExecutiveOrderDossier,
+  matchExecutiveOrderByKey,
+} from './archetypes/executiveOrderDossier.ts';
+import {
+  buildAgencyHierarchyTable,
+  humanizeAgencyRelatedEdges,
+} from './archetypes/federalAgencyMatching.ts';
+import {
+  joinMemberScorecardRatings,
+  matchMemberRecord,
+  transformMemberOfCongressDossier,
+} from './archetypes/memberOfCongressDossier.ts';
+import {
+  matchFjcJudgeRow,
+  transformCourtPeopleFallbackDossier,
+  transformFjcJudgeDossier,
+} from './archetypes/federalJudgeDossier.ts';
+import { transformHealthcareProviderDossier } from './archetypes/healthcareProviderDossier.ts';
+import { transformNonprofit527Dossier } from './archetypes/nonprofit527Dossier.ts';
+import { transformHospitalResearchDossier } from './archetypes/hospitalResearchDossier.ts';
+import { transformForeignPrincipalDossier } from './archetypes/foreignPrincipalDossier.ts';
+import {
+  matchBillRecordAndSubjects,
+  transformBillDiffDossier,
+} from './archetypes/billDiffDossier.ts';
+import { transformCourtCaseDossier } from './archetypes/courtCaseDossier.ts';
+import { transformHearingVideoDossier } from './archetypes/hearingVideoDossier.ts';
+import { transformPlaceDistrictDossier } from './archetypes/placeDistrictDossier.ts';
+import { transformFederalRuleDossier } from './archetypes/federalRuleDossier.ts';
+import { transformPacCommitteeEnrichment } from './archetypes/pacCommitteeDossier.ts';
+import { transformCorporateFamilyEnrichment } from './archetypes/corporateFamilyEnricher.ts';
+
+const specById = (id: string) => {
+  const found = ALL_22_ARCHETYPES.find((a) => a.id === id);
+  assert.ok(found, `Missing archetype spec for ${id}`);
+  return found;
+};
+
+test('SPECIALIZED_DOSSIER_REGISTRY covers every specialized archetype ID', () => {
+  const keys = Object.keys(SPECIALIZED_DOSSIER_REGISTRY).sort();
+  assert.deepEqual(keys, [...SPECIALIZED_ARCHETYPE_IDS].sort());
+});
+
+test('DOSSIER_REGISTRY covers all 22 entity archetype IDs', () => {
+  const keys = Object.keys(DOSSIER_REGISTRY).sort();
+  const expected = ALL_22_ARCHETYPES.map((a) => a.id).sort();
+  assert.deepEqual(keys, expected);
+});
+
+test('dossierHelpers parse dates and strip HTML cleanly', () => {
+  assert.equal(parseDossierSortableDate('2024-03-15'), Date.UTC(2024, 2, 15));
+  assert.equal(parseDossierSortableDate('03/15/2024'), Date.UTC(2024, 2, 15));
+  assert.equal(parseDossierSortableDate('20240315'), Date.UTC(2024, 2, 15));
+  assert.equal(stripDossierHtml('<p>Hello &amp; <b>world</b>&nbsp;!</p>'), 'Hello & world !');
+});
+
+test('transformMemberOfCongressDossier joins terms, bills, and scorecard ratings', () => {
+  const member = matchMemberRecord(
+    [
+      {
+        bioguide_id: 'P000197',
+        name_official_full: 'Nancy Pelosi',
+        name_first: 'Nancy',
+        name_last: 'Pelosi',
+        current_term_type: 'rep',
+        current_term_state: 'CA',
+        current_term_party: 'Democrat',
+        current_term_district: '11',
+      },
+    ],
+    'p000197'
+  );
+  assert.ok(member);
+  const ratings = joinMemberScorecardRatings(
+    'P000197',
+    [{ scorecard_id: 'sc1', publisher_member_key: 'm1', bioguide_id: 'P000197' }],
+    [{ scorecard_id: 'sc1', publisher_name_text: 'LCV', title: 'LCV Scorecard', year_text: '2024', source_url: 'https://example.org' }],
+    [
+      { scorecard_id: 'sc1', metric_id: 'score', publisher_member_key: 'm1', value_number: 98 },
+      { scorecard_id: 'sc1', metric_id: 'max_score', publisher_member_key: 'm1', value_number: 100 },
+    ]
+  );
+  assert.equal(ratings.length, 1);
+  assert.equal(ratings[0].score, '98%');
+
+  const dossier = transformMemberOfCongressDossier(
+    specById('member-of-congress'),
+    'legal',
+    member,
+    [{ bioguide_id: 'P000197', term_type: 'rep', term_start: '2023-01-03', term_end: '2025-01-03', term_state: 'CA', term_party: 'Democrat', term_district: '11' }],
+    [{ bill_id: 'hr1-118', congress: 118, bill_type: 'hr', bill_number: '1', title: 'Sample Act', introduced_date: '2023-01-10', sponsor_bioguide_id: 'P000197', cosponsor_count: 5 }],
+    [{ scorecard_id: 'sc1', publisher_member_key: 'm1', bioguide_id: 'P000197' }],
+    [{ scorecard_id: 'sc1', publisher_name_text: 'LCV', title: 'LCV Scorecard', year_text: '2024', source_url: 'https://example.org' }],
+    [{ scorecard_id: 'sc1', metric_id: 'score', publisher_member_key: 'm1', value_number: 98 }]
+  );
+  assert.equal(dossier.key, 'P000197');
+  assert.equal(dossier.tables.length, 3);
+  assert.equal(dossier.tables[0].id, 'member-terms');
+  assert.equal(dossier.tables[1].id, 'member-sponsored-bills');
+  assert.equal(dossier.tables[2].id, 'member-scorecards');
+});
+
+test('federalJudgeDossier handles FJC matches and CourtListener fallback', () => {
+  const fjcRow = matchFjcJudgeRow(
+    [{ nid: '1234', first_name: 'John', middle_name_raw: 'G.', last_name: 'Roberts', suffix_raw: 'Jr.' }],
+    'John Roberts'
+  );
+  assert.ok(fjcRow);
+  const fjcDossier = transformFjcJudgeDossier(
+    specById('federal-judge'),
+    'legal',
+    fjcRow,
+    [{ nid: '1234', service_ordinal: 2, appointment_title_raw: 'Chief Justice', appointing_president_raw: 'George W. Bush', appointing_president_party_raw: 'Republican', nomination_date: '2005-09-06' }],
+    [{ nid: '1234', service_ordinal: 2 }],
+    [{ person_id: '99', fjc_id: '1234', name_first: 'John', name_last: 'Roberts' }],
+    [{ financial_disclosure_id: 'd1', year: '2023', person_id: '99' }],
+    [{ financial_disclosure_id: 'd1', source: 'Law School', location: 'DC', purpose: 'Lecture' }],
+    []
+  );
+  assert.equal(fjcDossier.key, '1234');
+  assert.equal(fjcDossier.tables.length, 2);
+
+  const fallback = transformCourtPeopleFallbackDossier(
+    specById('federal-judge'),
+    'Jane Doe',
+    'legal',
+    [{ person_id: '500', slug: 'jane-doe', name_first: 'Jane', name_last: 'Doe' }],
+    [{ financial_disclosure_id: 'd2', year: '2024', person_id: '500', report_type: 'Annual' }],
+    [],
+    [{ financial_disclosure_id: 'd2', source: 'Bar Assoc', description: 'Plaque', value: '$50' }]
+  );
+  assert.ok(fallback);
+  assert.equal(fallback.servingTable, 'court_people');
+  assert.equal(fallback.tables.length, 2);
+});
+
+test('billDiffDossier matches bill subjects and builds section diffs', () => {
+  const matched = matchBillRecordAndSubjects(
+    'hr815-118',
+    [{ bill_id: 'hr815-118', congress: 118, bill_type: 'hr', bill_number: '815', title: 'Security Act', policy_area: 'Armed Forces', introduced_date: '2023-02-02', action_count: 10 }],
+    [{ bill_id: 'hr815-118', from_version_code: 'ih', to_version_code: 'eh', added_count: 2, modified_count: 3, removed_count: 1 }],
+    [{ bill_id: 'hr815-118', subjects: ['Defense', 'Appropriations'] }]
+  );
+  assert.ok(matched.matchedBill);
+  assert.deepEqual(matched.billSubjects, ['Appropriations', 'Defense']);
+
+  const dossier = transformBillDiffDossier(
+    specById('bill-diff'),
+    'legal',
+    'hr815-118',
+    matched.matchedBill,
+    matched.matchedDiffs,
+    matched.billSubjects,
+    [{ bill_id: 'hr815-118', summary_html: '<p>Funds national defense.</p>' }],
+    [{ bill_id: 'hr815-118', action_date: '2024-04-24', chamber: 'Senate', action_text: 'Became Public Law' }],
+    [{ bill_id: 'hr815-118', name: 'Appropriations' }],
+    [{ bill_id: 'hr815-118', seq: 1, op: 'modified', section_number: '101', heading: 'Funding', financial_amounts_changed: true }]
+  );
+  assert.equal(dossier.key, 'hr815-118');
+  assert.equal(dossier.tables.length, 4);
+  assert.equal(dossier.plainSummary, 'Funds national defense.');
+});
+
+test('remaining specialized dossier transforms return structured LiveArchetypeDossier', () => {
+  const provider = transformHealthcareProviderDossier(
+    specById('healthcare-provider'),
+    '1234567890',
+    'legal',
+    [{ npi: '1234567890', first_name: 'Alice', last_or_organization_name: 'Smith', specialty: 'Cardiology', city: 'Boston', state: 'MA', beneficiaries: 100, services: 250, medicare_payment_usd: 50000, benefit_year: '2022' }],
+    [{ npi: '1234567890', name: 'Alice Smith', program_year: '2022', payment_category: 'Speaking', general_amount_usd: 1000, research_amount_usd: 0, category_amount_usd: 1000 }]
+  );
+  assert.ok(provider);
+  assert.equal(provider.tables.length, 2);
+
+  const np527 = transformNonprofit527Dossier(
+    specById('nonprofit-527'),
+    'legal',
+    { ein: '12-3456789', organization_name: 'CIVIC ACTION 527', mailing_address_city: 'Austin', mailing_address_state: 'TX', established_date: '2020-01-01' },
+    [{ ein: '123456789', form_id_number: 'F1', period_begin_date: '2024-01-01', period_end_date: '2024-06-30', total_sched_a: 250000, total_sched_b: 120000 }],
+    [],
+    []
+  );
+  assert.equal(np527.key, '12-3456789');
+  assert.equal(np527.tables.length, 1);
+
+  const hosp = transformHospitalResearchDossier(
+    specById('hospital-research'),
+    '050001',
+    'legal',
+    [{ ccn: '050001', report_id: 'R1', form: '2552-10', cohort_year: '2010' }],
+    [{ ccn: '050001', measure: 'total_beds', unit: 'beds', value: 300, fiscal_begin: '2010-01-01', fiscal_end: '2010-12-31' }]
+  );
+  assert.ok(hosp);
+  assert.equal(hosp.key, '050001');
+
+  const fara = transformForeignPrincipalDossier(
+    specById('foreign-principal'),
+    'Japan',
+    'legal',
+    [{ registration_number: '100', principal_name: 'Embassy of Japan', country: 'Japan', registration_date: '2020-01-01', relationship_status: 'Active' }],
+    [{ registration_number: '100', registrant_name: 'Beltway Advisors LLC' }],
+    [{ registration_number: '100', document_id: 'D1', document_type: 'Supplemental', stamped_date: '2024-02-01' }]
+  );
+  assert.ok(fara);
+  assert.equal(fara.tables.length, 2);
+
+  const courtCase = transformCourtCaseDossier(
+    specById('court-case'),
+    '2023-001',
+    'legal',
+    [{ case_id: '2023-001', docket: '22-451', term: '2023', chief: 'Roberts', case_name: 'LOPER BRIGHT ENTERPRISES v. RAIMONDO', date_decision: '2024-06-28', maj_votes: '6', min_votes: '3', precedent_alteration: '1' }]
+  );
+  assert.ok(courtCase);
+  assert.equal(courtCase.stats[1].value, 'Altered');
+
+  const hearing = transformHearingVideoDossier(
+    specById('hearing-video'),
+    'CHRG-118shrg12345',
+    'legal',
+    [{ package_id: 'CHRG-118shrg12345', congress: '118', chamber: 'Senate', title: 'AI Oversight Hearing', held_date: '2024-05-01', body_text: 'The committee will come to order.' }]
+  );
+  assert.ok(hearing);
+  assert.equal(hearing.key, 'CHRG-118shrg12345');
+
+  const place = transformPlaceDistrictDossier(
+    specById('place-district'),
+    'CA-12',
+    'legal',
+    [{ name: 'Congressional District 12, California', district_geoid: '0612', congressional_district: '12', measure: 'median_income', unit: 'usd', estimate: 95000, vintage: '2022' }],
+    [{ state: 'CA', district: '12', office: 'H', candidate_name: 'Barbara Lee', party: 'DEM', votes: 200000, source_cycle: '2022', general_winner_raw: 'W' }],
+    [{ state: 'CA', congressional_district: '12', location_code: 'CA100', city: 'Oakland', rentable_square_feet_raw: 25000 }]
+  );
+  assert.ok(place);
+  assert.equal(place.tables.length, 3);
+
+  const rule = transformFederalRuleDossier(
+    specById('federal-rule'),
+    '2060-AV00',
+    'legal',
+    [{ rin: '2060-AV00', agency_name: 'EPA', title: 'Clean Air Standard', stage: 'Final Rule', received_date: '2024-01-15', review_days: 45, economically_significant: 'Yes', review_status: 'Concluded' }],
+    [{ rin: '2060-AV00', meeting_date: '2024-02-01', requestor_organization: 'Sierra Club', requestor_name: 'Alex Rivera' }]
+  );
+  assert.ok(rule);
+  assert.equal(rule.tables.length, 2);
+
+  const pacEnrich = transformPacCommitteeEnrichment(
+    { name: 'Future Forward', fecCommitteeId: 'C00669259' },
+    [{ spender_id: 'C00669259', spender_name: 'Future Forward', candidate_name: 'Candidate A', support_oppose: 'S', total: 5000000, source_cycle: '2024' }],
+    [{ entity_id: 'C00669259', entity_name: 'Future Forward', source_cycle: '2024', receipts: 10000000, disbursements: 8000000, cash_on_hand: 2000000 }]
+  );
+  assert.equal(pacEnrich.tables.length, 2);
+
+  const corpEnrich = transformCorporateFamilyEnrichment(
+    { name: 'Boeing Co.', secCik: '0000012927' },
+    [{ cik: '12927', form: '10-K', filing_date: '2024-01-31', accession: '0001-24-0001', filing_url: 'https://sec.gov/test' }],
+    [{ recipient_name: 'THE BOEING COMPANY', awarding_agency_code: '097', award_family: 'contract', award_key: 'K1', federal_action_obligation: 12000000, action_date: '2024-03-01' }],
+    [{ rin: '2120-AA01', meeting_date: '2024-02-10', requestor_organization: 'Boeing Company', requestor_name: 'Pat Smith', title: 'Aviation Safety' }]
+  );
+  assert.equal(corpEnrich.tables.length, 3);
+});
+
+test('assemblePopularActDossier resolves see_also cross-references and statutory placements', () => {
+  const dossier = assemblePopularActDossier(
+    specById('popular-act'),
+    'popular-act',
+    'Clean Water Act',
+    'parent',
+    [
+      {
+        name: 'Clean Water Act',
+        name_key: 'clean water act',
+        table3_key: '',
+        usc_title: '',
+        usc_section: '',
+        see_also: 'Federal Water Pollution Control Act',
+        see_also_key: 'federal water pollution control act',
+        release_point: '119-10',
+        statutes_at_large_volume: '',
+        statutes_at_large_page: '',
+      },
+      {
+        name: 'Federal Water Pollution Control Act',
+        name_key: 'federal water pollution control act',
+        table3_key: 'Pub. L. 92-500',
+        usc_title: '33',
+        usc_section: '1251',
+        release_point: '119-10',
+        statutes_at_large_volume: '86',
+        statutes_at_large_page: '816',
+      },
+    ]
+  );
+  assert.equal(dossier.title, 'Clean Water Act');
+  assert.equal(dossier.notFound, undefined);
+  assert.equal(dossier.tables[0]?.rows.length, 1);
+  assert.ok(dossier.plainSummary.includes('Federal Water Pollution Control Act'));
+});
+
+test('matchExecutiveOrderByKey and assembleExecutiveOrderDossier preserve stale status and identifiers', () => {
+  const orders = [
+    {
+      eoNumber: '14008',
+      documentNumber: '2021-02177',
+      signingDate: '2021-01-27',
+      publicationDate: '2021-02-01',
+      title: 'Tackling the Climate Crisis at Home and Abroad',
+      president: 'Joseph R. Biden Jr.',
+      bodyText: 'Section 1. Policy. The Environmental Protection Agency shall lead.',
+      rawMetadataJson: '',
+      htmlUrl: 'https://www.federalregister.gov/d/2021-02177',
+    },
+  ];
+  const { matched, cleanedNum } = matchExecutiveOrderByKey(orders, 'EO 14008');
+  assert.ok(matched);
+  assert.equal(cleanedNum, '14008');
+  const dossier = assembleExecutiveOrderDossier(
+    specById('executive-order'),
+    'executive-order',
+    'EO 14008',
+    'parent',
+    matched,
+    cleanedNum,
+    { stale: true, asOf: '2026-12-01T00:00:00.000Z' },
+    []
+  );
+  assert.equal(dossier.title, 'Executive Order 14008: Tackling the Climate Crisis at Home and Abroad');
+  assert.ok(dossier.staleData?.stale);
+});
+
+test('humanizeAgencyRelatedEdges and buildAgencyHierarchyTable transform agency records cleanly', () => {
+  const edges = humanizeAgencyRelatedEdges([
+    {
+      key: 'e1',
+      subjectId: '123456',
+      subjectLabel: '123456',
+      subjectKind: 'person',
+      objectId: 'org:epa',
+      objectLabel: 'EPA',
+      objectKind: 'agency',
+      relationshipType: 'former_official_of',
+      isCurrent: false,
+      conflict: false,
+      sourceCatalog: 'spicyentities',
+    },
+  ]);
+  assert.equal(edges[0]?.subjectLabel, 'Former Official (LDA #123456)');
+
+  const table = buildAgencyHierarchyTable(
+    [
+      {
+        resource_iri: 'urn:ref:federal-register-agency:145',
+        fr_id: '145',
+        slug: 'environmental-protection-agency',
+        name: 'Environmental Protection Agency',
+        short_name: 'EPA',
+        parent: '',
+        regulations_gov_codes: ['EPA'],
+        current_successors: [],
+      },
+      {
+        resource_iri: 'urn:ref:federal-register-agency:999',
+        fr_id: '999',
+        slug: 'office-of-air',
+        name: 'Office of Air and Radiation',
+        short_name: 'OAR',
+        parent: 'urn:ref:federal-register-agency:145',
+        regulations_gov_codes: [],
+        current_successors: [],
+      },
+    ],
+    {
+      resource_iri: 'urn:ref:federal-register-agency:145',
+      fr_id: '145',
+      slug: 'environmental-protection-agency',
+      name: 'Environmental Protection Agency',
+      short_name: 'EPA',
+      parent: '',
+      regulations_gov_codes: ['EPA'],
+      current_successors: [],
+    },
+    []
+  );
+  assert.ok(table);
+  assert.equal(table.rows.length, 1);
+  assert.equal(table.rows[0]?.cells.kind, 'Component');
+});

@@ -1,0 +1,112 @@
+import { SPICYGOV_POINTER_URL } from '../../config/catalogUrls.ts';
+import { asRawString as str, formatIsoDate } from '../../utils/civicPrimitives.ts';
+import { parseExecutiveOrderRenditions } from '../../utils/officialUrlComposer.ts';
+import { TtlCache } from '../../utils/ttlCache.ts';
+import { logDegradedRead } from '../logger.ts';
+import { getCatalogManifest } from '../manifestService.ts';
+import type { ExecutiveOrderArchiveRow, StaleFallbackSlot } from './graphTypes.ts';
+import { GRAPH_CACHE_TTL_MS, readManifestParquet } from './parquetLoaders.ts';
+import { loadWithStaleFallback } from './staleFallback.ts';
+
+const EO_ARCHIVE_STORE = new TtlCache<{
+  rows: ExecutiveOrderArchiveRow[];
+  failed: boolean;
+  stale: boolean;
+  asOf: string | null;
+}>({
+  ttlMs: GRAPH_CACHE_TTL_MS,
+  maxEntries: 1,
+});
+
+let lastGoodEoArchive: StaleFallbackSlot<ExecutiveOrderArchiveRow[]> | null = null;
+
+export function transformExecutiveOrderRows(
+  rawRows: Record<string, unknown>[]
+): ExecutiveOrderArchiveRow[] {
+  return rawRows
+    .map((r) => {
+      const eoNumber = str(r.executive_order_number);
+      const documentNumber = str(r.document_number);
+      const links = parseExecutiveOrderRenditions(
+        r.offered_renditions_json,
+        documentNumber,
+        eoNumber
+      );
+      return {
+        eoNumber,
+        documentNumber,
+        signingDate: formatIsoDate(r.signing_date),
+        publicationDate: formatIsoDate(r.publication_date),
+        title: str(r.title),
+        president: str(r.president_name) || 'White House',
+        bodyText: str(r.body_text),
+        rawMetadataJson: str(r.raw_metadata_json),
+        htmlUrl: links.htmlUrl,
+        pdfUrl: links.pdfUrl,
+      };
+    })
+    .filter((r) => Boolean(r.title || r.eoNumber))
+    .sort((a, b) =>
+      (b.signingDate || b.publicationDate).localeCompare(
+        a.signingDate || a.publicationDate
+      )
+    );
+}
+
+export async function getExecutiveOrderArchive(): Promise<{
+  rows: ExecutiveOrderArchiveRow[];
+  failed: boolean;
+  stale: boolean;
+  asOf: string | null;
+}> {
+  const cachedFresh = EO_ARCHIVE_STORE.get('eo-archive');
+  if (cachedFresh) return cachedFresh;
+
+  const outcome = await loadWithStaleFallback<ExecutiveOrderArchiveRow[]>({
+    load: async () => {
+      const cached = await EO_ARCHIVE_STORE.getOrLoad('eo-archive', async () => {
+        const spicygovMan = await getCatalogManifest(SPICYGOV_POINTER_URL);
+        const rawRows = await readManifestParquet(
+          spicygovMan,
+          'executive_order_observations',
+          [
+            'executive_order_number',
+            'document_number',
+            'signing_date',
+            'publication_date',
+            'title',
+            'president_name',
+            'body_text',
+            'offered_renditions_json',
+            'raw_metadata_json',
+          ]
+        );
+
+        const rows = transformExecutiveOrderRows(rawRows);
+        if (rows.length === 0) {
+          throw new Error('Empty executive_order_observations result');
+        }
+        return {
+          rows,
+          failed: false,
+          stale: false,
+          asOf: new Date().toISOString(),
+        };
+      });
+      return cached.rows;
+    },
+    getLastGood: () => lastGoodEoArchive,
+    setLastGood: (slot) => {
+      lastGoodEoArchive = slot;
+    },
+    emptyValue: [],
+    onError: (err) => logDegradedRead('multiCatalog', 'executive_order_observations', err),
+  });
+
+  return {
+    rows: outcome.data,
+    failed: outcome.failed,
+    stale: outcome.stale,
+    asOf: outcome.asOf,
+  };
+}

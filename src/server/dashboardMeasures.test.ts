@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { describeCoverage, formatVersionDates } from './extendedLiveInsights.ts';
+import { describeCoverage } from './core/parquetSlice.ts';
+import { formatVersionDates } from './insights/extended/extendedHelpers.ts';
 import { committeeReports } from './committeeReports.ts';
 import { summarizeFecMatters } from './fecMatters.ts';
 

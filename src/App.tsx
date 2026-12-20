@@ -91,7 +91,7 @@ function writeHashForRoute(
       window.history.pushState({ civicTrail: trail }, '', nextHash);
     }
   } catch {
-    window.location.hash = nextHash;
+    window.location.hash = nextHash; // Restricted iframe history API fallback
   }
 }
 

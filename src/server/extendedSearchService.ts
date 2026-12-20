@@ -1,6 +1,6 @@
 import type { LiveSearchMatch } from '../types/civic.ts';
 import { getLiveManifest } from './manifestService.ts';
-import { readBoundedParquetSlice } from './extendedLiveInsights.ts';
+import { readBoundedParquetSlice } from './core/parquetSlice.ts';
 import { normalizeDisplayName } from '../utils/displayNormalization.ts';
 import {
   asNumber as n,

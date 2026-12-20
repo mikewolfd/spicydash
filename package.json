@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "tsx server.ts",
     "start": "node --import tsx server.ts",
-    "test": "node --import tsx --test src/server/*.test.ts src/utils/*.test.ts scripts/*.test.ts",
+    "test": "node --import tsx --test 'src/server/**/*.test.ts' 'src/utils/*.test.ts' 'scripts/*.test.ts'",
     "build": "vite build",
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",

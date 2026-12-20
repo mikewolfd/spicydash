@@ -35,7 +35,8 @@ function tryRunDuckdbCount(sql: string): number | null {
     const rows = JSON.parse(out) as { matching_rows?: number }[];
     if (!Array.isArray(rows)) return null;
     return rows.reduce((sum, r) => sum + Number(r.matching_rows ?? 0), 0);
-  } catch {
+  } catch (err) {
+    console.warn('[precompute-trails] duckdb count failed:', err instanceof Error ? err.message : String(err));
     return null;
   }
 }

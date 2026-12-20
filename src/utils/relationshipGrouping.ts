@@ -41,7 +41,10 @@ export interface GroupedRelationship {
   entries: CollapsedRelationshipEntry[];
 }
 
-export function formatEdgeDates(edge: GraphEdgeRecord): string {
+export function formatEdgeDates(
+  edge: GraphEdgeRecord,
+  undatedFallback = 'Undated'
+): string {
   if (edge.validFrom && edge.validThrough && edge.validFrom !== edge.validThrough) {
     return `${edge.validFrom} to ${edge.validThrough}`;
   }
@@ -50,7 +53,7 @@ export function formatEdgeDates(edge: GraphEdgeRecord): string {
   }
   if (edge.validFrom) return edge.validFrom;
   if (edge.validThrough) return `Through ${edge.validThrough}`;
-  return edge.isCurrent ? 'Current' : 'Undated';
+  return edge.isCurrent ? 'Current' : undatedFallback;
 }
 
 function getEdgeRole(edge: GraphEdgeRecord): { roleKey: string; roleLabel: string } {

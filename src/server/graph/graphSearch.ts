@@ -1,0 +1,441 @@
+import type { GraphNodeSummary, LiveSearchMatch } from '../../types/civic.ts';
+import { normalizeEntityMatchText } from '../../utils/entityGraphMatching.ts';
+import { isIdentifierLikeQuery } from '../../utils/entityLinkResolver.ts';
+import { getAgencyNameVariants } from '../../utils/federalAgencyProfile.ts';
+import { detectRefspecIdentifier, topicKey } from '../../utils/graphKernel.ts';
+import { DIRECTORY_RESULT_LIMIT, matchesBoundaryAwareQuery } from '../../utils/searchMatching.ts';
+import { personMatch, type Name } from '../directory.ts';
+import { logDegradedRead } from '../logger.ts';
+import { getAgencyActivitySlices } from './agencyActivitySlices.ts';
+import { getExecutiveOrderArchive } from './eoArchive.ts';
+import {
+  archetypeForOrgKind,
+  buildOrgSubtitle,
+  formatOrgKindLabel,
+  formatPopularActSubtitle,
+} from './graphIndexBuilders.ts';
+import { getMultiCatalogData } from './graphStore.ts';
+import type {
+  ExecutiveOrderArchiveRow,
+  MultiCatalogDataCache,
+  RefspecPopularActRow,
+} from './graphTypes.ts';
+
+function scoreAgencySearchMatches(
+  data: MultiCatalogDataCache,
+  q: string,
+  lower: string,
+  normQ: string,
+  idLike: boolean,
+  nameHits: Map<string, { score: number; alternative?: Name }>
+): { matches: LiveSearchMatch[]; hasHighScoreAgency: boolean } {
+  const alias = new Map(
+    data.agencyAliases
+      .filter((a) => a.fr_resource && normalizeEntityMatchText(a.name_key) === normQ)
+      .map((a) => [a.fr_resource, a])
+  );
+  const agencyScored = data.agencies
+    .flatMap((ag) => {
+      const label = alias.get(ag.resource_iri);
+      const orgId = data.agencyOrg.get(ag.resource_iri);
+      const nameHit = orgId ? nameHits.get(orgId) : undefined;
+      const exact = [
+        ag.name,
+        ag.short_name,
+        ag.slug,
+        ag.resource_iri,
+        ...ag.regulations_gov_codes,
+        ...getAgencyNameVariants(ag.name),
+      ].some((v) => v.toLowerCase() === lower);
+      const score = exact
+        ? 120
+        : label
+          ? 105
+          : nameHit?.score ?? (!idLike && matchesBoundaryAwareQuery(q, { title: ag.name }) ? 30 : 0);
+      if (!score) return [];
+      const context =
+        label?.fr_relation === 'partOf'
+          ? 'Contains “' + q + '”'
+          : label?.fr_relation === 'same'
+            ? 'Alternate name “' + q + '”'
+            : !exact && nameHit?.alternative
+              ? nameHit.alternative.kind + ' “' + nameHit.alternative.label + '”'
+              : '';
+      return [{ ag, score, context }];
+    })
+    .sort((a, b) => b.score - a.score || a.ag.name.length - b.ag.name.length);
+
+  const matches: LiveSearchMatch[] = agencyScored.slice(0, 6).map(({ ag, context }) => ({
+    key: ag.resource_iri,
+    archetype: 'federal-agency',
+    archetypeLabel: 'Federal agency',
+    engineGroup: 'organizations',
+    title: ag.name,
+    catalog: 'refspec',
+    subtitle: [
+      ag.short_name,
+      context,
+      ag.current_successors.length && 'Historical record',
+      'Federal Register ' + ag.fr_id,
+    ]
+      .filter(Boolean)
+      .join(' · '),
+  }));
+
+  return {
+    matches,
+    hasHighScoreAgency: agencyScored.some((a) => a.score >= 100),
+  };
+}
+
+function collectDirectoryNameMatches(
+  data: MultiCatalogDataCache,
+  nameHits: Map<string, { score: number; alternative?: Name }>,
+  seenMatchKeys: Set<string>
+): LiveSearchMatch[] {
+  const rankedNames = Array.from(nameHits, ([id, hit]) => ({
+    id,
+    ...hit,
+    degree: data.edgeCountByEntityId.get(id) ?? 0,
+  })).sort((a, b) => b.score - a.score || b.degree - a.degree);
+
+  const matches: LiveSearchMatch[] = [];
+  let peopleCount = 0;
+  let orgCount = 0;
+
+  for (const { id, alternative } of rankedNames) {
+    const person = data.people.byId.get(id);
+    const org = data.orgMetaById.get(id);
+    if (data.agencyByOrg.has(id)) continue;
+    if ((person && peopleCount >= 6) || (org && orgCount >= 8)) continue;
+    const match: LiveSearchMatch | undefined = person
+      ? personMatch(person)
+      : org
+        ? {
+            key: org.orgId,
+            archetype: org.orgKind === 'federal_agency' ? 'corporate-family' : archetypeForOrgKind(org.orgKind),
+            archetypeLabel: formatOrgKindLabel(org.orgKind),
+            engineGroup: 'organizations',
+            title: org.canonicalName,
+            subtitle: buildOrgSubtitle(org),
+            catalog: 'spicyentities',
+          }
+        : undefined;
+    if (!match) continue;
+    if (alternative) {
+      match.subtitle = alternative.kind + ' “' + alternative.label + '” · ' + match.subtitle;
+    }
+    if (person) peopleCount++;
+    else orgCount++;
+    matches.push(match);
+    if (org?.committeeSystemCode) seenMatchKeys.add('committee-code:' + org.committeeSystemCode);
+    if (peopleCount === 6 && orgCount === 8) break;
+  }
+
+  return matches;
+}
+
+export function matchPopularActSearchRows(
+  popularActs: RefspecPopularActRow[],
+  q: string,
+  lower: string,
+  idLike: boolean
+): LiveSearchMatch[] {
+  const normalizedQuery = lower.replace(/§\s*/g, '').replace(/\s+/g, ' ').trim();
+  const bestActByName = new Map<string, RefspecPopularActRow>();
+
+  for (const act of popularActs) {
+    const uscStr = act.usc_title ? `${act.usc_title} u.s.c. ${act.usc_section}`.toLowerCase() : '';
+    const statStr = act.statutes_at_large_volume
+      ? `${act.statutes_at_large_volume} stat. ${act.statutes_at_large_page}`.toLowerCase()
+      : '';
+    const statNoDot = act.statutes_at_large_volume
+      ? `${act.statutes_at_large_volume} stat ${act.statutes_at_large_page}`.toLowerCase()
+      : '';
+    const isHit = idLike
+      ? Boolean(
+          (act.table3_key && act.table3_key.toLowerCase() === normalizedQuery) ||
+            (uscStr && uscStr === normalizedQuery) ||
+            (statStr && (statStr === normalizedQuery || statNoDot === normalizedQuery))
+        )
+      : Boolean(
+          matchesBoundaryAwareQuery(q, { title: act.name }) ||
+            (uscStr && (uscStr.includes(normalizedQuery) || normalizedQuery.includes(uscStr))) ||
+            (statStr && (statStr.includes(normalizedQuery) || statNoDot.includes(normalizedQuery))) ||
+            (act.table3_key && act.table3_key.toLowerCase() === normalizedQuery)
+        );
+    if (isHit) {
+      const existing = bestActByName.get(act.name);
+      if (
+        !existing ||
+        (!existing.usc_title && act.usc_title) ||
+        (!existing.usc_section && act.usc_section)
+      ) {
+        bestActByName.set(act.name, act);
+      }
+    }
+  }
+
+  return Array.from(bestActByName.values())
+    .slice(0, 6)
+    .map((act) => ({
+      key: act.name,
+      archetype: 'popular-act',
+      archetypeLabel: 'Major Federal Law',
+      engineGroup: 'legal-policy',
+      title: act.name,
+      subtitle: formatPopularActSubtitle(act),
+      catalog: 'refspec',
+    }));
+}
+
+function collectCommitteeSearchMatches(
+  data: MultiCatalogDataCache,
+  q: string,
+  lower: string,
+  idLike: boolean,
+  seenMatchKeys: Set<string>
+): LiveSearchMatch[] {
+  if (!data.congressionalCommittees.length) return [];
+  const exact = data.committees.lookup(lower);
+  const matchedCommittees = data.congressionalCommittees
+    .filter((c) => {
+      if (exact) return exact === c;
+      if (idLike) return false;
+      return (
+        matchesBoundaryAwareQuery(q, { title: `${c.chamber} ${c.name}` }) ||
+        c.names.some((n) => matchesBoundaryAwareQuery(q, { title: n.name }))
+      );
+    })
+    .sort((a, b) => Number(b.is_current) - Number(a.is_current))
+    .slice(0, 5);
+
+  const matches: LiveSearchMatch[] = [];
+  for (const c of matchedCommittees) {
+    const codeLower = c.system_code.toLowerCase();
+    if (seenMatchKeys.has(`committee-code:${codeLower}`)) continue;
+    const canonicalOrgId = data.committeeOrgIdByCode.get(codeLower);
+    if (canonicalOrgId && seenMatchKeys.has(`congressional-committee:${canonicalOrgId.toLowerCase()}`)) {
+      continue;
+    }
+    const linkedCount = canonicalOrgId ? data.edgeCountByEntityId.get(canonicalOrgId) ?? 0 : 0;
+    const chamberLabel = c.chamber
+      ? c.chamber.charAt(0).toUpperCase() + c.chamber.slice(1)
+      : 'Congressional';
+    matches.push({
+      key: data.committees.keyFor(c),
+      archetype: 'congressional-committee',
+      archetypeLabel: 'Congressional Committee',
+      engineGroup: 'organizations',
+      title: c.name,
+      subtitle: [
+        chamberLabel,
+        !matchesBoundaryAwareQuery(q, { title: `${c.chamber} ${c.name}` })
+          ? c.names.find((n) => matchesBoundaryAwareQuery(q, { title: n.name }))?.name
+          : '',
+        c.is_current ? 'Active Committee' : 'Historical Committee',
+        `Code ${c.system_code.toUpperCase()}`,
+        linkedCount > 0 ? `${linkedCount.toLocaleString('en-US')} linked records` : '',
+      ]
+        .filter(Boolean)
+        .join(' · '),
+      catalog: 'congressional-tech',
+    });
+    if (canonicalOrgId && data.committees.lookup(canonicalOrgId) === c) {
+      seenMatchKeys.add(`congressional-committee:${canonicalOrgId.toLowerCase()}`);
+    }
+    seenMatchKeys.add(`committee-code:${codeLower}`);
+  }
+  return matches;
+}
+
+export function matchDirectExecutiveOrderSearch(
+  q: string,
+  orders: ExecutiveOrderArchiveRow[]
+): LiveSearchMatch | null {
+  const eoQueryMatch = q.match(/^(?:Executive\s+Order|E\.?O\.?)\s*(?:No\.?\s*)?(\d{4,5})$/i);
+  if (eoQueryMatch) {
+    const eoNum = eoQueryMatch[1];
+    const hit = orders.find((o) => o.eoNumber === eoNum);
+    if (!hit) return null;
+    return {
+      key: eoNum,
+      archetype: 'executive-order',
+      archetypeLabel: 'Executive Order & White House Action',
+      engineGroup: 'legal-policy',
+      title: hit.title ? `Executive Order ${eoNum}: ${hit.title}` : `Executive Order ${eoNum}`,
+      subtitle: `${hit.president}${hit.signingDate ? ` · Signed ${hit.signingDate}` : ''}${hit.documentNumber ? ` · FR Doc ${hit.documentNumber}` : ''}`,
+      catalog: 'spicygov',
+    };
+  }
+
+  const frDocQueryMatch = q.match(/^(?:FR\s+)?(\d{2,4}-\d{4,6})$/i);
+  if (frDocQueryMatch) {
+    const docNum = frDocQueryMatch[1];
+    const hit = orders.find((o) => o.documentNumber.toLowerCase() === docNum.toLowerCase());
+    if (!hit) return null;
+    return {
+      key: hit.eoNumber || hit.documentNumber,
+      archetype: 'executive-order',
+      archetypeLabel: 'Executive Order & White House Action',
+      engineGroup: 'legal-policy',
+      title: hit.eoNumber ? `Executive Order ${hit.eoNumber}: ${hit.title}` : hit.title,
+      subtitle: `${hit.president}${hit.signingDate ? ` · Signed ${hit.signingDate}` : ''} · FR Doc ${hit.documentNumber}`,
+      catalog: 'spicygov',
+    };
+  }
+  return null;
+}
+
+export async function searchMultiCatalog(rawQuery: string): Promise<{
+  query: string;
+  detectedIdentifiers: { name: string; concept: string; description: string }[];
+  totalMatches: number;
+  matches: LiveSearchMatch[];
+}> {
+  const q = rawQuery.trim().slice(0, 120);
+  const data = await getMultiCatalogData();
+  if (!q) {
+    return { query: '', detectedIdentifiers: [], totalMatches: 0, matches: [] };
+  }
+
+  const lower = q.toLowerCase();
+  const idLike = isIdentifierLikeQuery(q);
+  const normQ = normalizeEntityMatchText(q);
+  const detected = detectRefspecIdentifier(q, data.identifierDefinitions).map((d) => ({
+    name: d.name,
+    concept: d.concept,
+    description: d.description,
+  }));
+
+  const matches: LiveSearchMatch[] = [];
+  const seenMatchKeys = new Set<string>();
+
+  const gaoQueryMatch = q.match(/^(GAO-\d{2}-\d{2,7}[A-Z0-9-]*)$/i);
+  if (gaoQueryMatch) {
+    const gaoNum = gaoQueryMatch[1].toUpperCase();
+    const activitySlices = await getAgencyActivitySlices();
+    const gaoRep = activitySlices.gaoReportsByNumber.get(gaoNum);
+    const gaoUrl = gaoRep?.url;
+    if (!gaoUrl) return { query: q, detectedIdentifiers: detected, totalMatches: 0, matches: [] };
+    matches.push({
+      key: gaoNum,
+      archetype: 'federal-rule',
+      archetypeLabel: 'GAO Oversight Report',
+      engineGroup: 'legal-policy',
+      title: gaoRep?.title ? `${gaoNum}: ${gaoRep.title}` : gaoNum,
+      subtitle: gaoRep?.publishedDate
+        ? `U.S. Government Accountability Office · Published ${gaoRep.publishedDate}`
+        : 'U.S. Government Accountability Office · GAO.gov',
+      catalog: 'spicygov',
+      externalUrl: gaoUrl,
+      externalLabel: 'Read on GAO.gov',
+    });
+    return {
+      query: q,
+      totalMatches: matches.length,
+      detectedIdentifiers: [
+        {
+          name: 'gao_report_number',
+          concept: 'urn:ref:concept:gao-report',
+          description: 'U.S. Government Accountability Office report publication number',
+        },
+      ],
+      matches,
+    };
+  }
+
+  const nameHits = idLike ? new Map<string, { score: number; alternative?: Name }>() : data.names.search(q);
+  const directPerson = data.people.byId.get(lower) ?? data.people.byExternal.get(lower);
+  const directOrgId =
+    (data.orgMetaById.has(lower) ? lower : data.orgIdByExternalId.get(lower)) ??
+    (/^(?:cik\s+)?\d{1,10}$/.test(lower)
+      ? data.orgIdByExternalId.get('cik:' + lower.replace(/^cik\s+/, '').padStart(10, '0'))
+      : undefined) ??
+    data.committeeOrgIdByCode.get(lower);
+  if (directPerson) nameHits.set(directPerson.id, { score: 200 });
+  if (directOrgId) nameHits.set(directOrgId, { score: 200 });
+
+  const agencyResults = scoreAgencySearchMatches(data, q, lower, normQ, idLike, nameHits);
+  matches.push(...agencyResults.matches);
+  matches.push(...collectDirectoryNameMatches(data, nameHits, seenMatchKeys));
+  matches.push(...matchPopularActSearchRows(data.popularActs, q, lower, idLike));
+  matches.push(...collectCommitteeSearchMatches(data, q, lower, idLike, seenMatchKeys));
+
+  for (const hit of data.atlas.search(q, 'all', 5, true)) {
+    const entries = data.atlas.exact(hit.label);
+    const schemes = new Set(entries.map((e) => e.scheme)).size;
+    const exact = topicKey(q) === topicKey(hit.label) || hit.codes.some((c) => c.toLowerCase() === lower);
+    const match: LiveSearchMatch = {
+      key: hit.label,
+      archetype: 'atlas-concept',
+      archetypeLabel: 'Policy topic',
+      engineGroup: 'legal-policy',
+      title: hit.label,
+      subtitle:
+        schemes === 1
+          ? hit.schemeShortName
+          : entries.length + ' entries across ' + schemes + ' vocabularies',
+      catalog: 'refspec',
+    };
+    if (exact && !agencyResults.hasHighScoreAgency && !directPerson && !directOrgId) {
+      matches.unshift(match);
+    } else {
+      matches.push(match);
+    }
+  }
+
+  const isEoOrFrQuery =
+    /^(?:Executive\s+Order|E\.?O\.?)\s*(?:No\.?\s*)?(\d{4,5})$/i.test(q) ||
+    /^(?:FR\s+)?(\d{2,4}-\d{4,6})$/i.test(q);
+  if (isEoOrFrQuery) {
+    const { rows: orders } = await getExecutiveOrderArchive();
+    const eoHit = matchDirectExecutiveOrderSearch(q, orders);
+    if (eoHit) matches.unshift(eoHit);
+  }
+
+  if (!idLike && q.length >= 2) {
+    try {
+      const { searchExtendedCivicRecords } = await import('../extendedSearchService.ts');
+      const extendedHits = await searchExtendedCivicRecords(q);
+      for (const hit of extendedHits) {
+        const dedupeKey = `${hit.archetype}:${hit.key.toLowerCase()}`;
+        const titleKey = `${hit.archetype}:title:${hit.title.toLowerCase().slice(0, 48)}`;
+        if (seenMatchKeys.has(dedupeKey) || seenMatchKeys.has(titleKey)) continue;
+        seenMatchKeys.add(dedupeKey);
+        seenMatchKeys.add(titleKey);
+        matches.push(hit);
+      }
+    } catch (err) {
+      logDegradedRead('multiCatalog', 'extendedSearch', err);
+    }
+  }
+
+  const validDetected = detected.filter((d) => {
+    const nm = d.name.toLowerCase();
+    if (nm.includes('regulations-gov-agency') || nm.includes('agency_code') || nm.includes('agency-code')) {
+      return data.agencies.some(
+        (ag) =>
+          ag.short_name.toLowerCase() === lower ||
+          ag.regulations_gov_codes.some((c) => c.toLowerCase() === lower)
+      );
+    }
+    return true;
+  });
+
+  const totalMatches = matches.length;
+  return {
+    query: q,
+    detectedIdentifiers: validDetected,
+    totalMatches,
+    matches: matches.slice(0, Math.max(DIRECTORY_RESULT_LIMIT, 48)),
+  };
+}
+
+export async function searchGraphNodes(
+  rawQuery: string,
+  limit = 10
+): Promise<GraphNodeSummary[]> {
+  const data = await getMultiCatalogData();
+  return data.csrIndex.searchNodes(rawQuery.trim().slice(0, 120), limit);
+}

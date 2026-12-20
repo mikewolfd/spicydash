@@ -4,7 +4,7 @@ import {
   buildStaleDataNotice,
   loadWithStaleFallback,
   type StaleFallbackSlot,
-} from './multiCatalogGraphService.ts';
+} from './graph/staleFallback.ts';
 
 test('loadWithStaleFallback returns fresh non-stale data on live load and marks stale with prior asOf on refresh failure', async () => {
   let slot: StaleFallbackSlot<string[]> | null = null;

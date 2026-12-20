@@ -1,0 +1,175 @@
+import type {
+  DataTableSection,
+  DdkTableRef,
+  KeyStat,
+} from '../../../types/civic.ts';
+import {
+  asNumber as n,
+  asString as s,
+  truncateText as clip,
+} from '../../../utils/civicPrimitives.ts';
+import {
+  formatCleanDateToken,
+  normalizeDisplayName,
+} from '../../../utils/displayNormalization.ts';
+import { formatUsdCompact } from '../../../utils/formatters.ts';
+import {
+  readCachedDossierSlice,
+  type RawDossierRow,
+} from '../dossierHelpers.ts';
+
+export function transformCorporateFamilyEnrichment(
+  opts: { name: string; secCik?: string },
+  secRows: RawDossierRow[],
+  awardRows: RawDossierRow[],
+  meetingRows: RawDossierRow[]
+): { tables: DataTableSection[]; stats: KeyStat[]; ddkTables: DdkTableRef[] } {
+  const tables: DataTableSection[] = [];
+  const stats: KeyStat[] = [];
+  const ddkTables: DdkTableRef[] = [];
+
+  const cleanName = opts.name.trim().toLowerCase();
+  const cleanCik = (opts.secCik ?? '').replace(/^0+/, '').trim();
+
+  const secMatches = cleanCik
+    ? secRows
+        .filter((f) => s(f.cik).replace(/^0+/, '') === cleanCik)
+        .sort((a, b) => s(b.filing_date).localeCompare(s(a.filing_date)))
+    : [];
+
+  if (secMatches.length > 0) {
+    tables.push({
+      id: 'corp-sec-filings',
+      title: 'SEC EDGAR Corporate Filings',
+      subtitle: 'Recent Securities and Exchange Commission disclosures matched to this company.',
+      sourceTable: 'sec_filings',
+      columns: [
+        { key: 'form', label: 'Form', mono: true },
+        { key: 'date', label: 'Filed', mono: true },
+        { key: 'cik', label: 'SEC CIK', mono: true },
+        { key: 'accession', label: 'Accession No.', mono: true },
+      ],
+      rows: secMatches.slice(0, 30).map((f, idx) => ({
+        id: `sec-${idx}`,
+        cells: {
+          form: s(f.form) || '—',
+          date: formatCleanDateToken(s(f.filing_date)) || '—',
+          cik: s(f.cik) || '—',
+          accession: s(f.accession) || '—',
+        },
+        cellHrefs: s(f.filing_url).startsWith('http')
+          ? { accession: { url: s(f.filing_url), label: 'Open SEC filing', external: true } }
+          : undefined,
+      })),
+    });
+    stats.push({
+      label: 'SEC filings',
+      value: secMatches.length.toLocaleString('en-US'),
+      targetSectionId: 'corp-sec-filings',
+      plainNote: 'EDGAR disclosures matched in the indexed corporate slice.',
+      stafferNote: 'sec_filings by CIK.',
+    });
+    ddkTables.push({ tableName: 'sec_filings', plainRole: 'SEC EDGAR corporate disclosure filings' });
+  }
+
+  const coreName = cleanName
+    .replace(/,?\s+(?:&|and)\s+(?:co\.?|company)\b/g, '')
+    .replace(/,?\s+\b(?:inc\.?|corp\.?|corporation|llc|llp|ltd\.?|limited|plc|co\.?|company|holdings?)\b\.?/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const matchOrgText = (text: string): boolean => {
+    const t = text.toLowerCase();
+    if (!t) return false;
+    if (cleanName.length >= 5 && t.includes(cleanName)) return true;
+    return coreName.length >= 5 && t.includes(coreName);
+  };
+
+  const awardMatches = awardRows
+    .filter((a) => matchOrgText(s(a.recipient_name)))
+    .sort((a, b) => n(b.federal_action_obligation) - n(a.federal_action_obligation));
+
+  if (awardMatches.length > 0) {
+    const totalAwards = awardMatches.reduce((acc, a) => acc + n(a.federal_action_obligation), 0);
+    tables.push({
+      id: 'corp-federal-awards',
+      title: 'Federal Contracts & Awards (USAspending)',
+      subtitle: 'Federal contract and assistance award transactions matched in USAspending.',
+      sourceTable: 'usaspending_transactions',
+      columns: [
+        { key: 'agency', label: 'Agency Code', mono: true },
+        { key: 'type', label: 'Award Type & Key' },
+        { key: 'date', label: 'Action Date', mono: true },
+        { key: 'amount', label: 'Obligated', align: 'right', mono: true },
+      ],
+      rows: awardMatches.slice(0, 30).map((a, idx) => ({
+        id: `awd-${idx}`,
+        cells: {
+          agency: s(a.awarding_agency_code) || '—',
+          type: [normalizeDisplayName(s(a.award_family)), s(a.award_key)].filter(Boolean).join(' · ') || '—',
+          date: formatCleanDateToken(s(a.action_date)) || '—',
+          amount: formatUsdCompact(n(a.federal_action_obligation)),
+        },
+      })),
+    });
+    stats.push({
+      label: 'Indexed federal awards',
+      value: formatUsdCompact(totalAwards),
+      unit: `${awardMatches.length} awards`,
+      targetSectionId: 'corp-federal-awards',
+      plainNote: 'Federal award transactions matched in USAspending.',
+      stafferNote: 'usaspending_transactions matched by recipient name.',
+    });
+    ddkTables.push({ tableName: 'usaspending_transactions', plainRole: 'USAspending federal contracts and grants' });
+  }
+
+  const meetingMatches = meetingRows
+    .filter((m) => matchOrgText(s(m.requestor_organization)))
+    .sort((a, b) => s(b.meeting_date).localeCompare(s(a.meeting_date)));
+
+  if (meetingMatches.length > 0) {
+    tables.push({
+      id: 'corp-oira-meetings',
+      title: 'White House OIRA Regulatory Meetings',
+      subtitle: 'EO 12866 stakeholder meetings where this company met with federal regulatory reviewers.',
+      sourceTable: 'oira_meetings',
+      columns: [
+        { key: 'date', label: 'Meeting Date', mono: true },
+        { key: 'rin', label: 'Rule RIN', mono: true },
+        { key: 'rule', label: 'Rule Title' },
+        { key: 'rep', label: 'Representative' },
+      ],
+      rows: meetingMatches.slice(0, 30).map((m, idx) => ({
+        id: `cmtg-${idx}`,
+        cells: {
+          date: formatCleanDateToken(s(m.meeting_date)) || '—',
+          rin: s(m.rin) || '—',
+          rule: clip(s(m.title) || '—', 120),
+          rep: normalizeDisplayName(s(m.requestor_name)) || '—',
+        },
+        cellDestinations: s(m.rin)
+          ? { rin: { kind: 'archetype', archetype: 'federal-rule', key: s(m.rin) } }
+          : undefined,
+      })),
+    });
+    ddkTables.push({ tableName: 'oira_meetings', plainRole: 'White House OIRA stakeholder meetings' });
+  }
+
+  return { tables, stats, ddkTables };
+}
+
+export async function enrichCorporateFamilyDossier(opts: {
+  name: string;
+  secCik?: string;
+}): Promise<{ tables: DataTableSection[]; stats: KeyStat[]; ddkTables: DdkTableRef[] }> {
+  const [secSlice, awardsSlice, meetingsSlice] = await Promise.all([
+    readCachedDossierSlice('sec_filings', ['cik', 'accession', 'form', 'filing_date', 'filing_url'], 2000),
+    readCachedDossierSlice(
+      'usaspending_transactions',
+      ['award_key', 'award_family', 'awarding_agency_code', 'recipient_name', 'recipient_uei', 'federal_action_obligation', 'action_date', 'fiscal_year'],
+      5000
+    ),
+    readCachedDossierSlice('oira_meetings', ['rin', 'meeting_date', 'requestor_name', 'requestor_organization', 'title'], 2000),
+  ]);
+
+  return transformCorporateFamilyEnrichment(opts, secSlice.rows, awardsSlice.rows, meetingsSlice.rows);
+}

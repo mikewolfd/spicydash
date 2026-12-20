@@ -1,0 +1,575 @@
+import {
+  CONGRESSIONAL_TECH_CATALOG_URL as CONGRESSIONAL_TECH_URL,
+  REFSPEC_POINTER_URL,
+  SPICYENTITIES_POINTER_URL,
+  SPICYGOV_POINTER_URL,
+} from '../../config/catalogUrls.ts';
+import type {
+  CatalogStatusSummary,
+  FederationGraphPayload,
+  FederationRoutePayload,
+} from '../../types/civic.ts';
+import {
+  asRawString as str,
+  formatUtcShortDate,
+} from '../../utils/civicPrimitives.ts';
+import {
+  DDK_FEDERATION_POINTER_URL,
+  findFederationRoute,
+  parseFederationRecordGraph,
+} from '../../utils/federationGraph.ts';
+import { createAtlas, schemeLabel } from '../../utils/graphKernel.ts';
+import { TtlCache } from '../../utils/ttlCache.ts';
+import {
+  committeeIndex,
+  DirectoryNames,
+  indexPeople,
+  isoDate,
+  type CommitteeEntry,
+} from '../directory.ts';
+import { warnNull } from '../logger.ts';
+import { getCatalogManifest, type CatalogManifestCache } from '../manifestService.ts';
+import {
+  buildAgencyAndCommitteeNameMaps,
+  buildCatalogStatuses,
+  buildCompiledCsrGraphIndex,
+  buildEnrichedWitnessDecisions,
+  buildProjectedGraphEdges,
+} from './graphIndexBuilders.ts';
+import type {
+  CongressionalChannelRow,
+  MultiCatalogDataCache,
+  OrgEntityMeta,
+  RefspecAgencyRow,
+  WitnessDecisionRow,
+} from './graphTypes.ts';
+import {
+  GRAPH_CACHE_TTL_MS,
+  parseGraphBool,
+  parseGraphStringArray,
+  readManifestParquet,
+  readParquetFromUrl,
+  safeFetchGraphJson,
+  scanCatalogTable,
+} from './parquetLoaders.ts';
+
+const DATA_STORE = new TtlCache<MultiCatalogDataCache>({
+  ttlMs: GRAPH_CACHE_TTL_MS,
+  maxEntries: 1,
+});
+
+async function fetchLiveFederationGraph(): Promise<FederationGraphPayload | null> {
+  try {
+    const pointer = (await safeFetchGraphJson(DDK_FEDERATION_POINTER_URL)) as {
+      release_id?: string;
+      federation?: { url?: string };
+    };
+    const fedUrl = pointer.federation?.url;
+    if (!fedUrl) return null;
+
+    const fedManifest = (await safeFetchGraphJson(fedUrl)) as {
+      graph?: { url?: string };
+    };
+    const graphUrl = fedManifest.graph?.url;
+    if (!graphUrl) return null;
+
+    const recordGraph = await safeFetchGraphJson(graphUrl);
+    return parseFederationRecordGraph(
+      fedManifest,
+      recordGraph,
+      pointer.release_id || 'live'
+    );
+  } catch (err) {
+    console.warn('[multi-catalog] Failed fetching DDK federation graph:', err);
+    return null;
+  }
+}
+
+async function scanOrganizationDirectoryTables(
+  entitiesMan: CatalogManifestCache,
+  agencies: RefspecAgencyRow[],
+  asOf: string,
+  edgeCountByEntityId: Map<string, number>,
+  people: ReturnType<typeof indexPeople>,
+  names: DirectoryNames
+): Promise<{
+  committeeOrgIdByCode: Map<string, string>;
+  inactiveNames: Map<string, string>;
+  orgMetaById: Map<string, OrgEntityMeta>;
+  orgIdByExternalId: Map<string, string>;
+  agencyOrg: Map<string, string>;
+  agencyByOrg: Map<string, RefspecAgencyRow>;
+}> {
+  const committeeOrgIdByCode = new Map<string, string>();
+  const committeeCodeByOrgId = new Map<string, string>();
+  const inactiveNames = new Map<string, string>();
+  const orgMetaById = new Map<string, OrgEntityMeta>();
+  const orgIdByExternalId = new Map<string, string>();
+  const agencyOrg = new Map<string, string>();
+  const agencyByOrg = new Map<string, RefspecAgencyRow>();
+  const bySlug = new Map(agencies.map((agency) => [agency.slug, agency]));
+
+  await scanCatalogTable(
+    entitiesMan,
+    'entity_identifiers',
+    ['entity_kind', 'source_system', 'source_identifier', 'org_id', 'valid_from', 'valid_through'],
+    (rows) => {
+      for (const row of rows) {
+        if (row.entity_kind !== 'organization' || row.source_system !== 'house_committee') continue;
+        if (isoDate(row.valid_from) > asOf || (row.valid_through && isoDate(row.valid_through) < asOf)) continue;
+        const code = str(row.source_identifier).toLowerCase();
+        const id = str(row.org_id);
+        if (!code || !id) continue;
+        committeeOrgIdByCode.set(code, id);
+        committeeCodeByOrgId.set(id, code);
+      }
+    }
+  );
+
+  await scanCatalogTable(
+    entitiesMan,
+    'organization_crosswalk',
+    [
+      'org_id',
+      'canonical_name',
+      'org_kind',
+      'parent_org_id',
+      'sec_cik',
+      'uei',
+      'ein',
+      'fec_committee_id',
+      'lda_registrant_id',
+      'lda_client_id',
+      'agency_code',
+      'agency_id',
+      'state',
+      'status',
+      'audience',
+    ],
+    (rows) => {
+      for (const o of rows) {
+        if (o.audience !== 'publishable') continue;
+        const orgId = str(o.org_id);
+        const canonicalName = str(o.canonical_name);
+        const orgKind = str(o.org_kind);
+        if (!orgId || !canonicalName) continue;
+        if (o.status !== 'active') {
+          inactiveNames.set(orgId, canonicalName);
+          continue;
+        }
+        const agency = bySlug.get(str(o.agency_id));
+        if (agency) {
+          agencyOrg.set(agency.resource_iri, orgId);
+          agencyByOrg.set(orgId, agency);
+        }
+        names.add(orgId, canonicalName);
+        const secCik = str(o.sec_cik).trim();
+        const uei = str(o.uei).trim();
+        const ein = str(o.ein).trim();
+        const fecCommitteeId = str(o.fec_committee_id).trim();
+        orgMetaById.set(orgId, {
+          orgId,
+          canonicalName: canonicalName || orgId,
+          orgKind,
+          parentOrgId: str(o.parent_org_id).trim(),
+          secCik,
+          uei,
+          ein,
+          fecCommitteeId,
+          ldaRegistrantId: str(o.lda_registrant_id).trim(),
+          ldaClientId: str(o.lda_client_id).trim(),
+          agencyCode: str(o.agency_code).trim(),
+          state: str(o.state).trim(),
+          edgeCount: edgeCountByEntityId.get(orgId) ?? 0,
+          committeeSystemCode: committeeCodeByOrgId.get(orgId),
+        });
+
+        if (secCik) {
+          orgIdByExternalId.set(`cik:${secCik.toLowerCase()}`, orgId);
+          orgIdByExternalId.set(secCik.toLowerCase(), orgId);
+        }
+        if (fecCommitteeId) {
+          orgIdByExternalId.set(fecCommitteeId.toLowerCase(), orgId);
+        }
+        if (uei) {
+          orgIdByExternalId.set(uei.toLowerCase(), orgId);
+        }
+      }
+    }
+  );
+
+  await scanCatalogTable(
+    entitiesMan,
+    'entity_labels',
+    ['entity_id', 'label', 'label_kind', 'valid_from', 'valid_through'],
+    (rows) => names.addLabels(rows, asOf, (id) => orgMetaById.has(id) || people.byId.has(id))
+  );
+
+  return {
+    committeeOrgIdByCode,
+    inactiveNames,
+    orgMetaById,
+    orgIdByExternalId,
+    agencyOrg,
+    agencyByOrg,
+  };
+}
+
+function normalizeCatalogReferenceRows(raw: {
+  idDefRows: Record<string, unknown>[];
+  aliasRows: Record<string, unknown>[];
+  successorRows: Record<string, unknown>[];
+  agencyEventRows: Record<string, unknown>[];
+  popularActRows: Record<string, unknown>[];
+  atlasSchemeRows: Record<string, unknown>[];
+  atlasConceptRows: Record<string, unknown>[];
+  atlasRelRows: Record<string, unknown>[];
+  lifecycleRows: Record<string, unknown>[];
+  redirectRows: Record<string, unknown>[];
+  ctChannelRows: Record<string, unknown>[];
+}) {
+  const atlasSchemes = raw.atlasSchemeRows.map((r) => ({
+    scheme: str(r.scheme),
+    name: str(r.name).trim() || schemeLabel(str(r.scheme)),
+  }));
+  const atlasConcepts = raw.atlasConceptRows.map((r) => ({
+    resource: str(r.resource),
+    pref_label: str(r.pref_label),
+    definition: str(r.definition),
+    scheme: str(r.scheme),
+    notations_json: str(r.notations_json),
+  }));
+  const atlasRelations = raw.atlasRelRows.map((r) => ({
+    statement_id: str(r.statement_id),
+    subject: str(r.subject),
+    predicate: str(r.predicate),
+    object: str(r.object),
+  }));
+  const congressionalChannels: CongressionalChannelRow[] = raw.ctChannelRows.map((r) => ({
+    handle: str(r.handle),
+    channel_id: str(r.channel_id),
+    system_code: str(r.system_code),
+    committee_label: str(r.committee_label),
+    role: str(r.role),
+    title: str(r.title),
+  }));
+  return {
+    identifierDefinitions: raw.idDefRows.map((r) => ({
+      name: str(r.name),
+      concept: str(r.concept),
+      description: str(r.description),
+      pattern: r.pattern ? str(r.pattern) : null,
+      multiplicity: str(r.multiplicity),
+    })),
+    agencyAliases: raw.aliasRows.map((r) => ({
+      alias_id: str(r.alias_id),
+      name_key: str(r.name_key),
+      fr_resource: str(r.fr_resource),
+      fr_publisher_name: str(r.fr_publisher_name),
+      fr_relation: str(r.fr_relation),
+      reasoning: str(r.reasoning),
+    })),
+    agencySuccessors: raw.successorRows.map((r) => ({
+      original: str(r.original),
+      successor: str(r.successor),
+    })),
+    agencyEvents: raw.agencyEventRows.map((r) => ({
+      event_id: str(r.event_id),
+      effective_date: isoDate(r.effective_date),
+      date_basis: str(r.date_basis),
+      originals: parseGraphStringArray(r.originals),
+      result: str(r.result),
+    })),
+    popularActs: raw.popularActRows.map((r) => ({
+      name: str(r.name),
+      name_key: str(r.name_key),
+      content_type: str(r.content_type),
+      table3_key: str(r.table3_key),
+      usc_title: str(r.usc_title),
+      usc_section: str(r.usc_section),
+      see_also: str(r.see_also),
+      see_also_key: str(r.see_also_key),
+      release_point: str(r.release_point),
+      statutes_at_large_volume: str(r.statutes_at_large_volume),
+      statutes_at_large_page: str(r.statutes_at_large_page),
+    })),
+    atlasSchemes,
+    atlas: createAtlas(
+      atlasConcepts,
+      atlasRelations,
+      new Map(atlasSchemes.map((s) => [s.scheme, s.name]))
+    ),
+    atlasConcepts,
+    atlasRelations,
+    lifecycleEvents: raw.lifecycleRows.map((r) => ({
+      event_id: str(r.event_id),
+      entity_id: str(r.entity_id),
+      entity_kind: str(r.entity_kind),
+      event_kind: str(r.event_kind),
+      effective_on: isoDate(r.effective_on),
+      related_entity_id: str(r.related_entity_id),
+      evidence: str(r.evidence),
+    })),
+    entityRedirects: raw.redirectRows.map((r) => ({
+      superseded_id: str(r.superseded_id),
+      entity_kind: str(r.entity_kind),
+      current_id: str(r.current_id),
+      reason: str(r.reason),
+      since: str(r.since),
+    })),
+    congressionalChannels,
+  };
+}
+
+async function loadMultiCatalogFresh(forceRefresh: boolean): Promise<MultiCatalogDataCache> {
+  const [refspecMan, entitiesMan, spicygovMan, ctCatalogRaw, federationGraph] = await Promise.all([
+    getCatalogManifest(REFSPEC_POINTER_URL, forceRefresh),
+    getCatalogManifest(SPICYENTITIES_POINTER_URL, forceRefresh),
+    getCatalogManifest(SPICYGOV_POINTER_URL, forceRefresh).catch(warnNull('multiCatalogGraphService', 'spicygovManifest')),
+    safeFetchGraphJson(CONGRESSIONAL_TECH_URL).catch(warnNull('multiCatalogGraphService', 'congressionalTechCatalog')),
+    fetchLiveFederationGraph(),
+  ]);
+
+  const congressionalTable = (alias: string) =>
+    federationGraph?.nodes.find((n) => n.catalogId === 'congressional-tech' && n.alias === alias)?.location ?? '';
+
+  const [
+    idDefRows,
+    agencyRows,
+    aliasRows,
+    successorRows,
+    agencyEventRows,
+    popularActRows,
+    atlasSchemeRows,
+    atlasConceptRows,
+    atlasRelRows,
+    relRows,
+    peopleRows,
+    memberRows,
+    memberNames,
+    witnessRows,
+    lifecycleRows,
+    redirectRows,
+    ctCommitteeRows,
+    ctChannelRows,
+    ctRecordingRows,
+    ctWitnessRows,
+  ] = await Promise.all([
+    readManifestParquet(refspecMan, 'identifier-definitions', ['name', 'concept', 'description', 'pattern', 'multiplicity']),
+    readManifestParquet(refspecMan, 'agency-registry-organizations', ['resource_iri', 'fr_id', 'slug', 'name', 'short_name', 'parent', 'regulations_gov_codes', 'current_successors']),
+    readManifestParquet(refspecMan, 'agency-registry-aliases', ['alias_id', 'name_key', 'fr_resource', 'fr_publisher_name', 'fr_relation', 'reasoning']),
+    readManifestParquet(refspecMan, 'agency-registry-current-successors', ['original', 'successor']),
+    readManifestParquet(refspecMan, 'agency-registry-events', ['event_id', 'effective_date', 'date_basis', 'originals', 'result']),
+    readManifestParquet(refspecMan, 'usc-popular-names', ['name', 'name_key', 'content_type', 'table3_key', 'usc_title', 'usc_section', 'see_also', 'see_also_key', 'release_point', 'statutes_at_large_volume', 'statutes_at_large_page']),
+    readManifestParquet(refspecMan, 'atlas-schemes', ['scheme', 'name']),
+    readManifestParquet(refspecMan, 'atlas-concepts', ['resource', 'pref_label', 'definition', 'scheme', 'notations_json']),
+    readManifestParquet(refspecMan, 'atlas-relations', ['statement_id', 'subject', 'predicate', 'object']),
+    readManifestParquet(entitiesMan, 'projected_relationships', ['relationship_key', 'as_of', 'relationship_type', 'subject_kind', 'subject_system', 'subject_identifier', 'subject_entity_id', 'object_kind', 'object_system', 'object_identifier', 'object_entity_id', 'role_detail', 'valid_from', 'valid_through', 'is_current', 'conflict']),
+    readManifestParquet(entitiesMan, 'person_crosswalk', ['person_id', 'canonical_name', 'primary_role', 'bioguide_id', 'fec_candidate_id', 'as_of', 'status', 'audience']),
+    readParquetFromUrl(congressionalTable('members'), ['bioguide_id', 'name', 'terms'], 'members'),
+    spicygovMan ? readManifestParquet(spicygovMan, 'members', ['bioguide_id', 'name_first', 'name_last', 'name_nickname', 'name_official_full', 'other_names']) : [],
+    readManifestParquet(entitiesMan, 'witness_appearance_decisions', ['decision_event_id', 'as_of', 'decision', 'rule', 'witness_key', 'witness_key_current', 'lda_lobbyist_id', 'occasion', 'chamber']),
+    readManifestParquet(entitiesMan, 'entity_lifecycle_events', ['event_id', 'entity_id', 'entity_kind', 'event_kind', 'effective_on', 'related_entity_id', 'evidence']),
+    readManifestParquet(entitiesMan, 'entity_redirects', ['superseded_id', 'entity_kind', 'current_id', 'reason', 'since']),
+    readParquetFromUrl(congressionalTable('committees'), ['system_code', 'name', 'chamber', 'committee_type', 'website', 'is_current', 'names', 'parent_system_code'], 'congressional-tech.committees'),
+    readParquetFromUrl(congressionalTable('channels'), ['handle', 'channel_id', 'system_code', 'committee_label', 'role', 'title'], 'congressional-tech.channels'),
+    readParquetFromUrl(congressionalTable('recordings'), ['video_key', 'recording_scope'], 'congressional-tech.recordings'),
+    readParquetFromUrl(congressionalTable('witnesses'), ['witness_key', 'name', 'organization', 'position', 'package_id'], 'congressional-tech.witnesses'),
+  ]);
+
+  if (!agencyRows.length || !peopleRows.length || !atlasConceptRows.length || !relRows.length) {
+    throw new Error('An essential catalog table could not be read. Please retry.');
+  }
+
+  const agencies: RefspecAgencyRow[] = agencyRows.map((r) => ({
+    resource_iri: str(r.resource_iri),
+    fr_id: str(r.fr_id),
+    slug: str(r.slug),
+    name: str(r.name),
+    short_name: str(r.short_name),
+    parent: str(r.parent),
+    regulations_gov_codes: parseGraphStringArray(r.regulations_gov_codes),
+    current_successors: parseGraphStringArray(r.current_successors),
+  }));
+
+  const congressionalCommittees: CommitteeEntry[] = ctCommitteeRows.map((r) => ({
+    system_code: str(r.system_code),
+    name: str(r.name),
+    chamber: str(r.chamber),
+    committee_type: str(r.committee_type),
+    parentCode: str(r.parent_system_code),
+    names: Array.isArray(r.names)
+      ? r.names
+          .filter((n: { name?: unknown }) => n?.name)
+          .map((n: { name?: unknown; start?: unknown; end?: unknown }) => ({
+            name: str(n.name),
+            start: isoDate(n.start),
+            end: isoDate(n.end),
+          }))
+      : [],
+    website: str(r.website),
+    is_current: parseGraphBool(r.is_current),
+  }));
+
+  const { agencyNameByIri, committeeNameByCode } = buildAgencyAndCommitteeNameMaps(
+    agencies,
+    congressionalCommittees
+  );
+
+  const edgeCountByEntityId = new Map<string, number>();
+  for (const row of relRows) {
+    for (const id of [row.subject_entity_id, row.object_entity_id]) {
+      if (id) edgeCountByEntityId.set(String(id), (edgeCountByEntityId.get(String(id)) ?? 0) + 1);
+    }
+  }
+
+  const names = new DirectoryNames();
+  const people = indexPeople(peopleRows, memberRows, names, memberNames);
+  const asOf = isoDate(peopleRows[0].as_of);
+
+  const {
+    committeeOrgIdByCode,
+    inactiveNames,
+    orgMetaById,
+    orgIdByExternalId,
+    agencyOrg,
+    agencyByOrg,
+  } = await scanOrganizationDirectoryTables(
+    entitiesMan,
+    agencies,
+    asOf,
+    edgeCountByEntityId,
+    people,
+    names
+  );
+
+  const { edges, relationshipCounts, conflictEdgeCount, maxProjectedAsOfIso } =
+    buildProjectedGraphEdges(relRows, people, orgMetaById, agencyNameByIri, committeeNameByCode);
+
+  const { witnessDecisions, maxWitnessAsOfIso } = buildEnrichedWitnessDecisions(
+    witnessRows,
+    ctWitnessRows
+  );
+
+  const projectedAsOfDate =
+    formatUtcShortDate(maxProjectedAsOfIso ? `${maxProjectedAsOfIso}T12:00:00Z` : '') ||
+    entitiesMan.updatedDate;
+  const witnessAsOfDate =
+    formatUtcShortDate(maxWitnessAsOfIso ? `${maxWitnessAsOfIso}T12:00:00Z` : '') ||
+    entitiesMan.updatedDate;
+
+  const normalizedRef = normalizeCatalogReferenceRows({
+    idDefRows,
+    aliasRows,
+    successorRows,
+    agencyEventRows,
+    popularActRows,
+    atlasSchemeRows,
+    atlasConceptRows,
+    atlasRelRows,
+    lifecycleRows,
+    redirectRows,
+    ctChannelRows,
+  });
+
+  return {
+    loadedAt: Date.now(),
+    statuses: buildCatalogStatuses({
+      spicygovMan,
+      entitiesMan,
+      refspecMan,
+      federationGraph,
+      ctCatalogRaw,
+      ctCommitteeCount: ctCommitteeRows.length,
+    }),
+    federationGraph,
+    refspecRelease: refspecMan.releaseShortId,
+    entitiesRelease: entitiesMan.releaseShortId,
+    refspecUpdatedDate: refspecMan.updatedDate,
+    entitiesUpdatedDate: entitiesMan.updatedDate || projectedAsOfDate || witnessAsOfDate,
+    projectedAsOfDate,
+    witnessAsOfDate,
+    identifierDefinitionsUrl: refspecMan.byTableName['identifier-definitions'].url,
+    agencies,
+    ...normalizedRef,
+    edges,
+    csrIndex: buildCompiledCsrGraphIndex(edges, agencies, committeeNameByCode, people, orgMetaById),
+    relationshipCounts,
+    conflictEdgeCount,
+    witnessDecisions,
+    congressionalCommittees,
+    committees: committeeIndex(congressionalCommittees, committeeOrgIdByCode),
+    congressionalRecordingCount: ctRecordingRows.length,
+    people,
+    names,
+    agencyOrg,
+    agencyByOrg,
+    inactiveNames,
+    billSubjects: spicygovMan?.byTableName.bill_subjects,
+    orgMetaById,
+    orgIdByExternalId,
+    committeeOrgIdByCode,
+    edgeCountByEntityId,
+  };
+}
+
+export async function getMultiCatalogData(forceRefresh = false): Promise<MultiCatalogDataCache> {
+  return DATA_STORE.getOrLoad(
+    'multi-catalog-data',
+    async () => {
+      try {
+        return await loadMultiCatalogFresh(forceRefresh);
+      } catch (err) {
+        console.error('[multi-catalog] Could not load the selected release', err);
+        throw err;
+      }
+    },
+    forceRefresh
+  );
+}
+
+export async function getCatalogStatuses(): Promise<CatalogStatusSummary[]> {
+  const data = await getMultiCatalogData();
+  return data.statuses;
+}
+
+export async function getWitnessAppearanceDecisions(): Promise<{
+  rows: WitnessDecisionRow[];
+  asOfDate: string;
+  entitiesRelease: string;
+}> {
+  const data = await getMultiCatalogData();
+  return {
+    rows: data.witnessDecisions,
+    asOfDate: data.witnessAsOfDate || data.entitiesUpdatedDate,
+    entitiesRelease: data.entitiesRelease,
+  };
+}
+
+export async function getFederationGraphPayload(): Promise<FederationGraphPayload | null> {
+  const data = await getMultiCatalogData();
+  return data.federationGraph;
+}
+
+export async function queryFederationRoute(
+  from: string,
+  to: string,
+  maxHops = 6
+): Promise<FederationRoutePayload> {
+  const data = await getMultiCatalogData();
+  if (!data.federationGraph) {
+    return {
+      found: false,
+      fromKey: from,
+      toKey: to,
+      hopCount: 0,
+      catalogsTouched: [],
+      hops: [],
+      duckdbSql: '',
+      pythonPolars: '',
+      cliCommand: '',
+      note: 'The federated catalog graph is currently unavailable.',
+    };
+  }
+  return findFederationRoute(data.federationGraph, from, to, maxHops);
+}

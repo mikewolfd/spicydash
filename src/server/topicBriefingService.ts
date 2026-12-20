@@ -6,8 +6,8 @@ import { DASHBOARD_DIRECTORY_BY_ID } from '../data/dashboardDirectory.ts';
 import { TOPIC_LENSES } from '../data/insightsAndTopics.ts';
 import { getLiveManifest } from './manifestService.ts';
 import { warnEmpty } from './logger.ts';
-import { readBoundedParquetSlice } from './extendedLiveInsights.ts';
-import { getMultiCatalogData } from './multiCatalogGraphService.ts';
+import { readBoundedParquetSlice } from './core/parquetSlice.ts';
+import { getMultiCatalogData } from './graph/graphStore.ts';
 import { formatUsdCompact } from '../utils/formatters.ts';
 import { normalizeDisplayName } from '../utils/displayNormalization.ts';
 import {

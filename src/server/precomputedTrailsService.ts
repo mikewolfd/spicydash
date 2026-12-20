@@ -13,7 +13,8 @@ import {
   buildAllPrecomputedTrails,
   getTrailsForContext,
 } from '../utils/precomputedTrails.ts';
-import { getMultiCatalogData } from './multiCatalogGraphService.ts';
+import { logDegradedRead } from './logger.ts';
+import { getMultiCatalogData } from './graph/graphStore.ts';
 import { TtlCache } from '../utils/ttlCache.ts';
 
 interface CachedBundle {
@@ -50,7 +51,8 @@ function tryReadStaticBundle(
       source: 'bundle',
       trails: parsed.trails.map((t) => ({ ...t, source: 'bundle' })),
     };
-  } catch {
+  } catch (err) {
+    logDegradedRead('precomputedTrails', 'tryReadStaticBundle', err);
     return null;
   }
 }

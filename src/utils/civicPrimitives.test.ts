@@ -13,6 +13,7 @@ import {
   formatIsoDate,
   formatOrdinal,
   formatUtcShortDate,
+  stripDisclosureAssetPrefix,
   truncateText,
 } from './civicPrimitives.ts';
 
@@ -54,6 +55,32 @@ test('truncateText prefers word boundaries and strips trailing punctuation', () 
   assert.equal(
     truncateText('Alpha, beta, gamma delta epsilon', 18, '...'),
     'Alpha, beta...'
+  );
+  assert.equal(
+    truncateText(
+      stripDisclosureAssetPrefix(
+        'Business Entity Company: Sweetgrass Land Co. LLC (Cheyenne, Wyoming) Description: Residential lots.'
+      ),
+      38,
+      '...'
+    ),
+    'Sweetgrass Land Co. LLC (Cheyenne...'
+  );
+  assert.equal(
+    stripDisclosureAssetPrefix('Non-Public Stock Company: Acme Holdings LLC'),
+    'Acme Holdings LLC'
+  );
+  assert.equal(
+    stripDisclosureAssetPrefix('Privately Held Company Name: Heartland Rail Corp'),
+    'Heartland Rail Corp'
+  );
+  assert.equal(
+    stripDisclosureAssetPrefix('Goldman Sachs Group'),
+    'Goldman Sachs Group'
+  );
+  assert.equal(
+    stripDisclosureAssetPrefix('Bitcoin Exchange/Platform: eToro'),
+    'Bitcoin Exchange/Platform: eToro'
   );
 });
 

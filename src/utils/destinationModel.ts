@@ -150,6 +150,7 @@ export function parseAppHashRoute(rawHash: string): ParsedAppRoute | null {
       archetype = decodeURIComponent(segments[1]);
       key = decodeURIComponent(segments.slice(2).join('/'));
     } catch {
+      // Malformed percent-encoding in entity hash segment
       return null;
     }
     if (VALID_ARCHETYPES.has(archetype) && key.trim()) {
@@ -196,6 +197,7 @@ export function parseAppHashRoute(rawHash: string): ParsedAppRoute | null {
       }
       if (insightId) return { kind: 'insight', insightId };
     } catch {
+      // Malformed percent-encoding in dashboard hash segment
       return null;
     }
   }
@@ -205,6 +207,7 @@ export function parseAppHashRoute(rawHash: string): ParsedAppRoute | null {
       const topicId = decodeURIComponent(segments[1]).trim();
       if (topicId) return { kind: 'topic', topicId };
     } catch {
+      // Malformed percent-encoding in topic hash segment
       return null;
     }
   }

@@ -1,0 +1,102 @@
+import type { InsightDashboard } from '../../../types/civic.ts';
+import {
+  describeCoverage,
+  readBoundedParquetSlice,
+  type ExtendedManifestView,
+} from '../../core/parquetSlice.ts';
+import { DashboardSources } from '../../dashboardSources.ts';
+import { buildBillDiffsInsight } from './billDiffs.ts';
+import { buildContractingAtlasInsight } from './contractingAtlas.ts';
+import { buildCorporateDistressInsight } from './corporateDistress.ts';
+import { buildExecLegFrictionInsight } from './execLegFriction.ts';
+import type {
+  ExtendedInsightBuilder,
+  ExtendedInsightContext,
+  ExtendedLiveInsightId,
+} from './extendedHelpers.ts';
+import { buildFecFaraEnforcementInsight } from './fecFaraEnforcement.ts';
+import { buildForeignFootprintInsight } from './foreignFootprint.ts';
+import { buildGaoOversightInsight } from './gaoOversight.ts';
+import { buildJudicialRecusalInsight } from './judicialRecusal.ts';
+import { buildJudiciaryPrecedentInsight } from './judiciaryPrecedent.ts';
+import { buildLoperBrightRiskInsight } from './loperBrightRisk.ts';
+import { buildNonprofitGrantFlowInsight } from './nonprofitGrantFlow.ts';
+import { buildOfficeSpendingInsight } from './officeSpending.ts';
+import { buildProviderIntegrityInsight } from './providerIntegrity.ts';
+import { buildTelecomIndependentInsight } from './telecomIndependent.ts';
+import { buildThreeBranchTradingInsight } from './threeBranchTrading.ts';
+
+/**
+ * Exhaustive compile-time registry of all 15 extended live insights.
+ * Adding an ExtendedLiveInsightId without registering a builder is a compile error.
+ */
+export const EXTENDED_INSIGHT_REGISTRY: Record<
+  ExtendedLiveInsightId,
+  ExtendedInsightBuilder
+> = {
+  'insight-contracting-atlas': buildContractingAtlasInsight,
+  'insight-office-spending': buildOfficeSpendingInsight,
+  'insight-foreign-footprint': buildForeignFootprintInsight,
+  'insight-nonprofit-grant-flow': buildNonprofitGrantFlowInsight,
+  'insight-fec-fara-enforcement': buildFecFaraEnforcementInsight,
+  'insight-three-branch-trading': buildThreeBranchTradingInsight,
+  'insight-judicial-recusal': buildJudicialRecusalInsight,
+  'insight-bill-diffs': buildBillDiffsInsight,
+  'insight-exec-leg-friction': buildExecLegFrictionInsight,
+  'insight-loper-bright-risk': buildLoperBrightRiskInsight,
+  'insight-telecom-independent': buildTelecomIndependentInsight,
+  'insight-gao-oversight': buildGaoOversightInsight,
+  'insight-provider-integrity': buildProviderIntegrityInsight,
+  'insight-judiciary-precedent': buildJudiciaryPrecedentInsight,
+  'insight-corporate-distress': buildCorporateDistressInsight,
+};
+
+/**
+ * Builds any of the 15 extended live insight dashboards directly from live DDK Parquet tables.
+ * Throws cleanly on upstream failure so the server returns an explicit error with zero fallback data.
+ */
+export async function buildExtendedLiveInsight(
+  base: InsightDashboard,
+  manifest: ExtendedManifestView,
+  sources = new DashboardSources()
+): Promise<InsightDashboard> {
+  const builder =
+    EXTENDED_INSIGHT_REGISTRY[base.id as ExtendedLiveInsightId];
+  if (!builder) {
+    throw new Error(`No extended live builder registered for ${base.id}`);
+  }
+
+  // A count, a complete ranking and a file preview are different operations.
+  // Keep an explicit ceiling for each scan. A larger release must never turn a
+  // ranking into an unlabelled sample or a count into a file download.
+  const ctx: ExtendedInsightContext = {
+    base,
+    manifest,
+    sources,
+    releaseId: manifest.releaseId,
+    updatedDate: manifest.updatedDate,
+    count: (table: string) => ({
+      totalRows: sources.count(table, manifest.tableRowCounts),
+    }),
+    read: async (table: string, columns: string[], ceiling: number) => {
+      const size = manifest.tableRowCounts[table];
+      if (size > ceiling) {
+        throw new Error(
+          `${table} exceeds the full-table limit of ${ceiling} rows`
+        );
+      }
+      sources.reserve(table);
+      const result = await readBoundedParquetSlice(
+        manifest,
+        table,
+        columns,
+        ceiling,
+        ceiling
+      );
+      sources.add(table, describeCoverage(table, result, size));
+      return result;
+    },
+  };
+
+  return builder(ctx);
+}

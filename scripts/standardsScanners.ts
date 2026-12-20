@@ -32,6 +32,14 @@ export interface ViolationItem {
   detail: string;
 }
 
+export interface FunctionLengthEntry {
+  key: string;
+  file: string;
+  name: string;
+  startLine: number;
+  lineCount: number;
+}
+
 function lineNumberAt(text: string, index: number): number {
   let line = 1;
   for (let i = 0; i < index && i < text.length; i++) {
@@ -53,6 +61,73 @@ function findMatchingDelim(
       depth -= 1;
       if (depth === 0) return i;
     }
+  }
+  return -1;
+}
+
+function skipWhitespace(text: string, idx: number): number {
+  let i = idx;
+  while (i < text.length && /\s/.test(text[i])) i += 1;
+  return i;
+}
+
+/**
+ * Given the character index right after `=` in a `const/let/var name = ...`
+ * declaration on scrubbed code, returns the index of the function body `{` if
+ * the initializer is a function expression or block arrow function, or `-2` if
+ * it is an expression-bodied arrow function, or `-1` if it is not a function.
+ */
+function inspectFunctionInitializer(scrubbed: string, afterEqIdx: number): number {
+  let i = skipWhitespace(scrubbed, afterEqIdx);
+  if (scrubbed.slice(i, i + 6).match(/^async\b/)) {
+    i = skipWhitespace(scrubbed, i + 5);
+  }
+  if (scrubbed.slice(i, i + 9).match(/^function\b/)) {
+    const parenIdx = scrubbed.indexOf('(', i + 8);
+    if (parenIdx < 0) return -1;
+    const closeParen = findMatchingDelim(scrubbed, parenIdx, '(', ')');
+    if (closeParen < 0) return -1;
+    const braceIdx = scrubbed.indexOf('{', closeParen + 1);
+    return braceIdx >= 0 ? braceIdx : -1;
+  }
+  // Optional generic parameter list: `<T, U extends ...>`
+  if (scrubbed[i] === '<') {
+    const closeAngle = findMatchingDelim(scrubbed, i, '<', '>');
+    if (closeAngle < 0) return -1;
+    i = skipWhitespace(scrubbed, closeAngle + 1);
+  }
+  if (scrubbed[i] === '(') {
+    const closeParen = findMatchingDelim(scrubbed, i, '(', ')');
+    if (closeParen < 0) return -1;
+    // Scan past optional return type annotation up to `=>` (stopping at `;` or statement break)
+    let j = closeParen + 1;
+    let angleDepth = 0;
+    let braceDepth = 0;
+    let parenDepth = 0;
+    while (j < scrubbed.length) {
+      const ch = scrubbed[j];
+      if (ch === '=' && scrubbed[j + 1] === '>' && angleDepth === 0 && braceDepth === 0 && parenDepth === 0) {
+        const bodyStart = skipWhitespace(scrubbed, j + 2);
+        return scrubbed[bodyStart] === '{' ? bodyStart : -2;
+      }
+      if (ch === ';' && braceDepth === 0 && parenDepth === 0) return -1;
+      if (ch === '{') braceDepth += 1;
+      else if (ch === '}') {
+        if (braceDepth === 0) return -1;
+        braceDepth -= 1;
+      } else if (ch === '(') parenDepth += 1;
+      else if (ch === ')') parenDepth = Math.max(0, parenDepth - 1);
+      else if (ch === '<') angleDepth += 1;
+      else if (ch === '>') angleDepth = Math.max(0, angleDepth - 1);
+      j += 1;
+    }
+    return -1;
+  }
+  // Single-parameter unparenthesized arrow: `x => ...`
+  const singleParam = scrubbed.slice(i).match(/^([A-Za-z_$][A-Za-z0-9_$]*)\s*=>/);
+  if (singleParam) {
+    const bodyStart = skipWhitespace(scrubbed, i + singleParam[0].length);
+    return scrubbed[bodyStart] === '{' ? bodyStart : -2;
   }
   return -1;
 }
@@ -88,7 +163,9 @@ export function findAnyOrTsIgnore(relPath: string, code: string): ViolationItem[
 }
 
 /**
- * Rule 2: Detect uncommented empty `catch { }` / `catch (e) { }` blocks.
+ * Rule 2: Detect uncommented empty `catch {}` blocks AND bare `catch` blocks
+ * that swallow errors (e.g., `catch { return null; }`) with no comment, log,
+ * rethrow, or error-state handling.
  */
 export function findUncommentedEmptyCatches(
   relPath: string,
@@ -103,12 +180,32 @@ export function findUncommentedEmptyCatches(
     const closeIdx = findMatchingDelim(scrubbed, openIdx, '{', '}');
     if (closeIdx < 0) continue;
     const rawInner = code.slice(openIdx + 1, closeIdx);
+    const scrubbedInner = scrubbed.slice(openIdx + 1, closeIdx);
+
     if (rawInner.trim().length === 0) {
       violations.push({
         rule: 'no-empty-catch',
         file: relPath,
         line: lineNumberAt(code, m.index ?? 0),
         detail: 'Uncommented empty catch block',
+      });
+      continue;
+    }
+
+    const hasComment = /\/\/|\/\*/.test(rawInner);
+    const handlesExplicitly =
+      /\b(?:console\.(?:warn|error|info|log)|logDegradedRead|warnEmpty|warnNull|throw|onError|next)\b/.test(
+        scrubbedInner
+      ) ||
+      /\bset(?:\w*)?Error\s*\(/.test(scrubbedInner) ||
+      /\.status\s*\(\s*[45]\d\d/.test(scrubbedInner);
+
+    if (!hasComment && !handlesExplicitly) {
+      violations.push({
+        rule: 'no-empty-catch',
+        file: relPath,
+        line: lineNumberAt(code, m.index ?? 0),
+        detail: 'Bare catch block swallows error without logging, rethrowing, or comment',
       });
     }
   }
@@ -138,7 +235,7 @@ export function findSilentCatchFallbacks(
       handlerText.includes('=>') || /^function\b/.test(handlerText);
     if (!isInlineFn) continue;
     const reportsOrRethrows =
-      /\b(?:console\.(?:warn|error|info|log)|logDegradedRead|warnEmpty|warnNull|throw)\b/.test(
+      /\b(?:console\.(?:warn|error|info|log)|logDegradedRead|warnEmpty|warnNull|throw|onError)\b/.test(
         handlerText
       ) || /\bset(?:\w*)?Error\s*\(/.test(handlerText);
     if (!reportsOrRethrows) {
@@ -154,7 +251,9 @@ export function findSilentCatchFallbacks(
 }
 
 /**
- * Rule 4: Detect duplicate top-level `function name(...)` declarations across non-test files.
+ * Rule 4: Detect duplicate top-level function names across non-test files,
+ * covering both `function name(...)` declarations and top-level
+ * `const/let/var name = (...) => ...` / `function(...)` bindings.
  */
 export function findDuplicateTopLevelFunctions(
   files: Array<{ relPath: string; content: string }>
@@ -165,24 +264,68 @@ export function findDuplicateTopLevelFunctions(
     if (isTestFile(file.relPath) || !isCodeFile(file.relPath)) continue;
     const scrubbed = stripCommentsAndStrings(file.content);
     let braceDepth = 0;
+    let lineStartOffset = 0;
     const lines = scrubbed.split('\n');
+
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i];
       if (braceDepth === 0) {
-        const match = line.match(
+        const fnMatch = line.match(
           /^\s*(?:export\s+)?(?:default\s+)?(?:async\s+)?function\s+([A-Za-z_$][A-Za-z0-9_$]*)\s*(?:<|\()/
         );
-        if (match) {
-          const fnName = match[1];
+        if (fnMatch) {
+          const fnName = fnMatch[1];
           const list = declsByName.get(fnName) ?? [];
           list.push({ file: file.relPath, line: i + 1 });
           declsByName.set(fnName, list);
+        } else {
+          const varMatch = line.match(
+            /^\s*(?:export\s+)?(?:const|let|var)\s+([A-Za-z_$][A-Za-z0-9_$]*)\b/
+          );
+          if (varMatch) {
+            // Find the top-level assignment `=` (skipping type annotations)
+            const declOffset = lineStartOffset + varMatch[0].length;
+            let k = declOffset;
+            let angleDepth = 0;
+            let localBrace = 0;
+            let parenDepth = 0;
+            let eqIdx = -1;
+            while (k < scrubbed.length) {
+              const ch = scrubbed[k];
+              if (ch === ';' && localBrace === 0 && parenDepth === 0) break;
+              if (
+                ch === '=' &&
+                scrubbed[k + 1] !== '>' &&
+                scrubbed[k + 1] !== '=' &&
+                angleDepth === 0 &&
+                localBrace === 0 &&
+                parenDepth === 0
+              ) {
+                eqIdx = k;
+                break;
+              }
+              if (ch === '{') localBrace += 1;
+              else if (ch === '}') localBrace = Math.max(0, localBrace - 1);
+              else if (ch === '(') parenDepth += 1;
+              else if (ch === ')') parenDepth = Math.max(0, parenDepth - 1);
+              else if (ch === '<') angleDepth += 1;
+              else if (ch === '>') angleDepth = Math.max(0, angleDepth - 1);
+              k += 1;
+            }
+            if (eqIdx >= 0 && inspectFunctionInitializer(scrubbed, eqIdx + 1) !== -1) {
+              const fnName = varMatch[1];
+              const list = declsByName.get(fnName) ?? [];
+              list.push({ file: file.relPath, line: i + 1 });
+              declsByName.set(fnName, list);
+            }
+          }
         }
       }
       for (const ch of line) {
         if (ch === '{') braceDepth += 1;
         else if (ch === '}') braceDepth = Math.max(0, braceDepth - 1);
       }
+      lineStartOffset += line.length + 1;
     }
   }
 
@@ -303,7 +446,8 @@ export function findModuleLevelMapCaches(
 }
 
 /**
- * Rule 7: Detect raw `fetch(` calls outside the shared fetch helpers.
+ * Rule 7: Detect raw `fetch(`, `globalThis.fetch(`, `window.fetch(`, and
+ * `self.fetch(` calls outside the shared fetch helpers.
  */
 export function findRawFetchCalls(relPath: string, code: string): ViolationItem[] {
   if (
@@ -315,8 +459,9 @@ export function findRawFetchCalls(relPath: string, code: string): ViolationItem[
   }
   const violations: ViolationItem[] = [];
   const scrubbed = stripCommentsAndStrings(code);
-  const fetchRe = /(?<![.\w$])fetch\s*\(/g;
-  for (const m of scrubbed.matchAll(fetchRe)) {
+
+  const bareFetchRe = /(?<![.\w$])fetch\s*\(/g;
+  for (const m of scrubbed.matchAll(bareFetchRe)) {
     const idx = m.index ?? 0;
     const prefix = scrubbed.slice(Math.max(0, idx - 16), idx);
     if (/\bfunction\s+$/.test(prefix)) continue;
@@ -328,6 +473,28 @@ export function findRawFetchCalls(relPath: string, code: string): ViolationItem[
         'Raw fetch() call outside shared fetch helpers (src/utils/api.ts or src/utils/ddkFetch.ts)',
     });
   }
+
+  const globalFetchRe = /\b(?:globalThis|window|self)\s*\.\s*fetch\s*\(/g;
+  for (const m of scrubbed.matchAll(globalFetchRe)) {
+    violations.push({
+      rule: 'no-raw-fetch',
+      file: relPath,
+      line: lineNumberAt(scrubbed, m.index ?? 0),
+      detail: `Raw ${m[0].replace(/\s+/g, '')}) call outside shared fetch helpers`,
+    });
+  }
+
+  const noComments = stripComments(code);
+  const bracketFetchRe = /\b(?:globalThis|window|self)\s*\[\s*['"]fetch['"]\s*\]\s*\(/g;
+  for (const m of noComments.matchAll(bracketFetchRe)) {
+    violations.push({
+      rule: 'no-raw-fetch',
+      file: relPath,
+      line: lineNumberAt(noComments, m.index ?? 0),
+      detail: 'Raw computed global fetch() call outside shared fetch helpers',
+    });
+  }
+
   return violations;
 }
 
@@ -351,4 +518,121 @@ export function findTestOnlyModules(graph: RepoGraph): ViolationItem[] {
     }
   }
   return violations;
+}
+
+/**
+ * Rule 12: Measure line lengths of all named function declarations and block
+ * arrow/function-expression bindings in non-test code files.
+ */
+export function findFunctionsWithLineCounts(
+  relPath: string,
+  code: string
+): FunctionLengthEntry[] {
+  if (!isCodeFile(relPath) || isTestFile(relPath)) return [];
+  const scrubbed = stripCommentsAndStrings(code);
+  const entries: FunctionLengthEntry[] = [];
+  const seenOffsets = new Set<number>();
+
+  // 1. Named `function foo(...) { ... }` declarations (top-level or nested)
+  const fnDeclRe =
+    /\b(?:async\s+)?function\s+([A-Za-z_$][A-Za-z0-9_$]*)\s*(?:<[^>]*>)?\s*\(/g;
+  for (const m of scrubbed.matchAll(fnDeclRe)) {
+    const startIdx = m.index ?? 0;
+    const parenIdx = startIdx + m[0].length - 1;
+    const closeParen = findMatchingDelim(scrubbed, parenIdx, '(', ')');
+    if (closeParen < 0) continue;
+    // Find body `{` after optional return type (skipping `;` for overload signatures)
+    let j = closeParen + 1;
+    let angleDepth = 0;
+    let typeParen = 0;
+    let openBrace = -1;
+    while (j < scrubbed.length) {
+      const ch = scrubbed[j];
+      if (ch === ';' && angleDepth === 0 && typeParen === 0) break;
+      if (ch === '{' && angleDepth === 0 && typeParen === 0) {
+        // Distinguish return-type object literal `: { a: number } {` from function body `{`
+        const before = scrubbed.slice(closeParen + 1, j).trim();
+        const matchClose = findMatchingDelim(scrubbed, j, '{', '}');
+        if (matchClose < 0) break;
+        const afterClose = skipWhitespace(scrubbed, matchClose + 1);
+        if (before.endsWith(':') && scrubbed[afterClose] === '{') {
+          j = matchClose + 1;
+          continue;
+        }
+        openBrace = j;
+        break;
+      }
+      if (ch === '(') typeParen += 1;
+      else if (ch === ')') typeParen = Math.max(0, typeParen - 1);
+      else if (ch === '<') angleDepth += 1;
+      else if (ch === '>') angleDepth = Math.max(0, angleDepth - 1);
+      j += 1;
+    }
+    if (openBrace < 0) continue;
+    const closeBrace = findMatchingDelim(scrubbed, openBrace, '{', '}');
+    if (closeBrace < 0) continue;
+    seenOffsets.add(openBrace);
+    const startLine = lineNumberAt(scrubbed, startIdx);
+    const endLine = lineNumberAt(scrubbed, closeBrace);
+    entries.push({
+      key: `${relPath}::${m[1]}`,
+      file: relPath,
+      name: m[1],
+      startLine,
+      lineCount: endLine - startLine + 1,
+    });
+  }
+
+  // 2. Named `const/let/var foo = (...) => { ... }` or `= function(...) { ... }`
+  const varFnRe =
+    /(?:^|[\n;])[ \t]*(?:export\s+)?(?:const|let|var)\s+([A-Za-z_$][A-Za-z0-9_$]*)\b/g;
+  for (const m of scrubbed.matchAll(varFnRe)) {
+    const startIdx = m.index ?? 0;
+    const name = m[1];
+    let k = startIdx + m[0].length;
+    let angleDepth = 0;
+    let localBrace = 0;
+    let parenDepth = 0;
+    let eqIdx = -1;
+    while (k < scrubbed.length) {
+      const ch = scrubbed[k];
+      if (ch === ';' && localBrace === 0 && parenDepth === 0) break;
+      if (
+        ch === '=' &&
+        scrubbed[k + 1] !== '>' &&
+        scrubbed[k + 1] !== '=' &&
+        angleDepth === 0 &&
+        localBrace === 0 &&
+        parenDepth === 0
+      ) {
+        eqIdx = k;
+        break;
+      }
+      if (ch === '{') localBrace += 1;
+      else if (ch === '}') localBrace = Math.max(0, localBrace - 1);
+      else if (ch === '(') parenDepth += 1;
+      else if (ch === ')') parenDepth = Math.max(0, parenDepth - 1);
+      else if (ch === '<') angleDepth += 1;
+      else if (ch === '>') angleDepth = Math.max(0, angleDepth - 1);
+      k += 1;
+    }
+    if (eqIdx < 0) continue;
+    const openBrace = inspectFunctionInitializer(scrubbed, eqIdx + 1);
+    if (openBrace < 0 || seenOffsets.has(openBrace)) continue;
+    const closeBrace = findMatchingDelim(scrubbed, openBrace, '{', '}');
+    if (closeBrace < 0) continue;
+    seenOffsets.add(openBrace);
+    const declStart = startIdx + (scrubbed[startIdx] === '\n' || scrubbed[startIdx] === ';' ? 1 : 0);
+    const startLine = lineNumberAt(scrubbed, declStart);
+    const endLine = lineNumberAt(scrubbed, closeBrace);
+    entries.push({
+      key: `${relPath}::${name}`,
+      file: relPath,
+      name,
+      startLine,
+      lineCount: endLine - startLine + 1,
+    });
+  }
+
+  return entries;
 }

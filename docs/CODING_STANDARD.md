@@ -26,11 +26,12 @@ Copy-pasted helpers diverge silently across agent iterations until the same bill
 ### Axiom III — Registry Over Monolith *(Bounded Blast Radius)*
 Adding one dashboard, dossier, or table explorer must never require editing a 4,000-line `switch` statement.
 - **SHALL:** Model extensible families (dashboards, explorers, entity dossiers, topic briefings) as **typed plugin registries**: *one feature = one cohesive module + one registry registration*.
-- **SHALL:** Enforce soft/hard file size ceilings:
+- **SHALL:** Enforce soft/hard file and function size ceilings:
   - Pure utilities & UI leaf components: **≤ 350 lines** (review trigger > 500)
   - Feature modules & server domain services: **≤ 600 lines** (hard ceiling **800**)
+  - Any single function or component: **≤ 250 lines** (hard ceiling enforced via shrinking-only baseline)
 - **SHALL NOT:** Mix transport (HTTP/Parquet I/O), transformation (pure logic), and presentation (JSX) in the same file.
-- **Enforcement:** CI file-length check (ratcheting baseline so existing monoliths cannot grow while being decomposed incrementally).
+- **Enforcement:** CI file-length and function-length checks in `scripts/check-standards.ts` (shrinking-only baselines `scripts/oversized-baseline.json` and `scripts/oversized-functions-baseline.json` so existing monoliths cannot grow while being decomposed).
 
 ### Axiom IV — Explicit Failure Surfaces *(No Silent Swallows)*
 Silent `.catch(() => {})` hides broken upstream tables, schema changes, and egress timeouts for weeks.
@@ -99,7 +100,7 @@ Because both humans and coding agents evolve this repo, every change must follow
 | Strict types, no `any`, no suppressed errors | `tsc --noEmit` (`strict: true`) | Hard fail (`npm run check`) |
 | Pure logic & cache/primitive invariants | `node --test` (`src/**/*.test.ts`) | Hard fail (`npm run check`) |
 | Production bundle integrity | `vite build` | Hard fail (`npm run check`) |
-| File-size ceiling & import DAG | Ratcheting script / ESLint boundaries | Warn on legacy, fail on new |
+| File-size (≤ 800L), function-size (≤ 250L) & import DAG | `scripts/check-standards.ts` (`npm run check`) | Hard fail (shrinking-only baselines) |
 | Duplicate URLs, `Map` caches, empty catches | Static grep / AST lint check | Fail in CI |
 | Security headers & zero-console-error routes | Automated smoke check | Release gate |
 | Citizen copy / no wire-schema leakage | Formatter tests + review | Review + test gate |

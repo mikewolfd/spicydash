@@ -1,16 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DASHBOARD_DIRECTORY_30 } from '../data/dashboardDirectory.ts';
-import {
-  buildBudgetInsight,
-  buildHealthcareInsight,
-  buildMoneyInsight,
-  buildRulemakingInsight,
-  buildRevolvingDoorInsight,
-  buildScorecardsInsight,
-  LiveBuildContext,
-} from './insightBuilders';
-import { assertAllowedCatalogUrl, isValidInsightId } from './liveInsightsService';
+import { buildBudgetInsight } from './insights/core/budgetInsight.ts';
+import { CORE_INSIGHT_IDS, type LiveBuildContext } from './insights/core/coreTypes.ts';
+import { buildHealthcareInsight } from './insights/core/healthcareInsight.ts';
+import { buildMoneyInsight } from './insights/core/moneyInsight.ts';
+import { CORE_INSIGHT_REGISTRY } from './insights/core/registry.ts';
+import { buildRevolvingDoorInsight } from './insights/core/revolvingDoorInsight.ts';
+import { buildRulemakingInsight } from './insights/core/rulemakingInsight.ts';
+import { buildScorecardsInsight } from './insights/core/scorecardsInsight.ts';
+import { assertAllowedCatalogUrl, isValidInsightId } from './liveInsightsService.ts';
 
 const ctx: LiveBuildContext = {
   releaseId: '8e766c67b129bbbf12e0',
@@ -205,14 +204,21 @@ test('buildMoneyInsight, buildRulemakingInsight, buildRevolvingDoorInsight, and 
   const revolving = buildRevolvingDoorInsight(
     baseOf('insight-revolving-door'),
     [{ decision: 'accepted', stated_name: 'Mark Wagner', stated_org: 'Johnson Controls, Inc.', role: 'witness_appearance_lobbyist', decided_at: '2026-11-28' }],
-    [{ filing_year: 2025, transaction_date: '2025-10-10', owner: 'Self', ticker: 'NVDA', asset_name: 'NVIDIA Corp', transaction_type: 'Purchase', amount_raw: '$100,001 - $250,000', amount_lower_usd: 100001, amount_upper_usd: 250000 }],
+    [
+      { filing_year: 2025, transaction_date: '2025-10-10', owner: 'Self', ticker: 'NVDA', asset_name: 'NVIDIA Corp', transaction_type: 'Purchase', amount_raw: '$100,001 - $250,000', amount_lower_usd: 100001, amount_upper_usd: 250000 },
+      { filing_year: 2025, transaction_date: '2025-10-12', owner: 'Self', ticker: '--', asset_name: 'Business Entity Company: Sweetgrass Land Co. LLC (Cheyenne, Wyoming) Description: Residential lots.', transaction_type: 'Sale', amount_raw: '$1,000,001 - $5,000,000', amount_lower_usd: 1000001, amount_upper_usd: 5000000 },
+    ],
     [{ index_year: 2025, transaction_count: 14 }],
     32336,
     ctx
   );
   assert.equal(revolving.dataSource, 'live');
   assert.equal(revolving.stats[0].value, '1');
-  assert.equal(revolving.tables[1].rows[0].cells.asset, 'NVIDIA Corp (NVDA)');
+  assert.equal(revolving.tables[1].rows[1].cells.asset, 'NVIDIA Corp (NVDA)');
+  assert.equal(
+    revolving.tables[1].visual?.kind === 'range-bar' ? revolving.tables[1].visual.items[0].label : '',
+    'Sweetgrass Land Co. LLC (Cheyenne...'
+  );
 
   const sc = buildScorecardsInsight(
     baseOf('insight-scorecards'),
@@ -455,4 +461,11 @@ test('Scorecards require a current verified pair, preserve zero and distinguish 
   assert.equal(sc.tables[0].rows[0].cells.lcv, '0%');
   assert.equal(sc.stats[3].value, '2');
   assert.match(sc.stats[3].plainNote, /3 matched comparisons/);
+});
+
+test('CORE_INSIGHT_REGISTRY covers every CoreInsightId with a loader function', () => {
+  assert.deepEqual(Object.keys(CORE_INSIGHT_REGISTRY).sort(), [...CORE_INSIGHT_IDS].sort());
+  for (const id of CORE_INSIGHT_IDS) {
+    assert.equal(typeof CORE_INSIGHT_REGISTRY[id], 'function');
+  }
 });

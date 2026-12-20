@@ -82,6 +82,7 @@ export function parseExecutiveOrderMetadata(
       topics,
     };
   } catch {
+    // Ignore malformed optional EO metadata JSON and return empty topics
     return { topics: [] };
   }
 }

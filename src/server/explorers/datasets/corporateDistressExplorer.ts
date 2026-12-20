@@ -1,0 +1,231 @@
+import type { DashboardExplorerTab } from '../../../types/civic.ts';
+import { asString as s } from '../../../utils/civicPrimitives.ts';
+import {
+  formatCourtName,
+  formatSecReportedValue,
+  normalizeCaseName,
+  normalizeDisplayName,
+  normalizeJudgeLookupName,
+} from '../../../utils/displayNormalization.ts';
+import { formatUsdCompact } from '../../../utils/formatters.ts';
+import { warnEmpty } from '../../logger.ts';
+import { getMultiCatalogData } from '../../graph/graphStore.ts';
+import {
+  readExplorerSliceRows,
+  topFilterOptions,
+  type ExplorerDataset,
+  type ExplorerLoaderContext,
+  type ExplorerMultiCatalogData,
+  type ExplorerRow,
+} from '../explorerCore.ts';
+
+const DISTRESS_TABS: DashboardExplorerTab[] = [
+  { id: 'bankruptcy', label: 'Named Bankruptcy Dockets (2022 Snapshot)', sourceTable: 'courtlistener_bankruptcy_dockets' },
+  { id: 'sec', label: 'SEC Corporate Filings', sourceTable: 'sec_filings' },
+  { id: 'facts', label: 'SEC Financial Facts', sourceTable: 'sec_reported_facts' },
+];
+
+export function transformSecFilingExplorerRows(
+  filRows: Record<string, unknown>[],
+  multi: Pick<ExplorerMultiCatalogData, 'orgIdByExternalId' | 'orgMetaById'>
+): ExplorerRow[] {
+  return filRows
+    .sort((a, b) => s(b.filing_date).localeCompare(s(a.filing_date)))
+    .map((r, i) => {
+      const rawCik = s(r.cik).replace(/^0+/, '');
+      const padCik = rawCik.padStart(10, '0');
+      const orgId = multi.orgIdByExternalId.get(`cik:${padCik}`);
+      const org = orgId ? multi.orgMetaById.get(orgId) : undefined;
+      const form = s(r.form, 'Filing');
+      const url = s(r.primary_document_url || r.filing_url);
+      return {
+        id: `sec-f-${s(r.accession) || i}`,
+        _filterVal: form,
+        cells: {
+          issuer: org ? normalizeDisplayName(org.canonicalName) : `SEC Issuer CIK ${padCik}`,
+          cik: padCik,
+          form,
+          date: s(r.filing_date).slice(0, 10) || '—',
+          accession: s(r.accession) || '—',
+        },
+        cellDestinations: org
+          ? { issuer: { kind: 'archetype', archetype: 'corporate-family', key: org.orgId } }
+          : undefined,
+        cellHrefs: url.startsWith('http')
+          ? { accession: { url, label: 'Open filing on SEC EDGAR', external: true } }
+          : undefined,
+        sortValues: { date: s(r.filing_date) },
+      };
+    });
+}
+
+export function transformSecFactExplorerRows(
+  factRows: Record<string, unknown>[],
+  multi: Pick<ExplorerMultiCatalogData, 'orgIdByExternalId' | 'orgMetaById'>
+): ExplorerRow[] {
+  return factRows.map((r, i) => {
+    const padCik = s(r.cik).replace(/^0+/, '').padStart(10, '0');
+    const orgId = multi.orgIdByExternalId.get(`cik:${padCik}`);
+    const org = orgId ? multi.orgMetaById.get(orgId) : undefined;
+    const url = s(r.filing_url);
+    const form = s(r.form, 'Filing');
+    return {
+      id: `sec-fact-${i}`,
+      _filterVal: form,
+      cells: {
+        issuer: org ? normalizeDisplayName(org.canonicalName) : `CIK ${padCik}`,
+        metric: s(r.label || r.concept),
+        value: formatSecReportedValue(s(r.value_text), s(r.unit), formatUsdCompact),
+        year: s(r.fiscal_year) || '—',
+        form,
+      },
+      cellDestinations: org
+        ? { issuer: { kind: 'archetype', archetype: 'corporate-family', key: org.orgId } }
+        : undefined,
+      cellHrefs: url.startsWith('http')
+        ? { form: { url, label: 'Open SEC filing', external: true } }
+        : undefined,
+    };
+  });
+}
+
+export function transformBankruptcyDocketRows(
+  raw: Record<string, unknown>[]
+): ExplorerRow[] {
+  return raw
+    .filter((r) => s(r.case_name))
+    .sort((a, b) => s(b.date_filed).localeCompare(s(a.date_filed)))
+    .map((r, i) => {
+      const did = s(r.cl_docket_id);
+      const court = formatCourtName(s(r.court_id, 'Bankruptcy Court'));
+      return {
+        id: `bk-${did || i}`,
+        _filterVal: court,
+        cells: {
+          caseName: normalizeCaseName(s(r.case_name)),
+          court,
+          docket: s(r.docket_number) || '—',
+          judge: normalizeJudgeLookupName(normalizeDisplayName(s(r.assigned_to_str))) || '—',
+          filed: s(r.date_filed).slice(0, 10) || '—',
+          terminated: s(r.date_terminated).slice(0, 10) || 'Open / Unlisted',
+        },
+        cellHrefs: {
+          caseName: {
+            url: did
+              ? `https://www.courtlistener.com/docket/${encodeURIComponent(did)}/`
+              : `https://www.courtlistener.com/?q=${encodeURIComponent(s(r.case_name))}`,
+            label: 'Inspect bankruptcy docket on CourtListener',
+            external: true,
+          },
+        },
+        sortValues: { filed: s(r.date_filed) },
+      };
+    });
+}
+
+export async function loadCorporateDistressExplorer(
+  ctx: ExplorerLoaderContext
+): Promise<ExplorerDataset> {
+  const activeTab = DISTRESS_TABS.some((t) => t.id === ctx.requestedTab)
+    ? ctx.requestedTab!
+    : 'bankruptcy';
+
+  if (activeTab === 'sec') {
+    const [filRows, multi] = await Promise.all([
+      readExplorerSliceRows(
+        ctx.manifest,
+        'sec_filings',
+        ['cik', 'accession', 'form', 'filing_date', 'filing_url', 'primary_document_url'],
+        600,
+        1000
+      ).catch(warnEmpty('dashboardExplorer', 'slice')),
+      getMultiCatalogData(),
+    ]);
+    const rows = transformSecFilingExplorerRows(filRows, multi);
+    return {
+      title: 'Explore Bankruptcy Filings & SEC Corporate Reports',
+      subtitle: 'Live SEC EDGAR filings (10-K, 10-Q, 8-K, Form 4) resolved to canonical corporate profiles.',
+      searchPlaceholder: 'Search issuer name, CIK, or SEC form type (e.g. 10-K, 8-K)...',
+      sourceTable: 'sec_filings',
+      tabs: DISTRESS_TABS,
+      activeTab,
+      filterLabel: 'SEC Form',
+      filterOptions: topFilterOptions(rows.map((r) => r._filterVal || '')),
+      sourceTotalRows: ctx.tableCount('sec_filings'),
+      scannedRows: filRows.length,
+      columns: [
+        { key: 'issuer', label: 'Company / Issuer' },
+        { key: 'cik', label: 'SEC CIK', mono: true, officialIdType: 'cik' },
+        { key: 'form', label: 'Form', mono: true },
+        { key: 'date', label: 'Filed Date', mono: true },
+        { key: 'accession', label: 'EDGAR Filing', mono: true },
+      ],
+      rows,
+    };
+  }
+
+  if (activeTab === 'facts') {
+    const [factRows, multi] = await Promise.all([
+      readExplorerSliceRows(
+        ctx.manifest,
+        'sec_reported_facts',
+        ['cik', 'label', 'concept', 'value_text', 'unit', 'fiscal_year', 'form', 'filing_url'],
+        200,
+        500
+      ).catch(warnEmpty('dashboardExplorer', 'slice')),
+      getMultiCatalogData(),
+    ]);
+    const rows = transformSecFactExplorerRows(factRows, multi);
+    return {
+      title: 'Explore Bankruptcy Filings & SEC Corporate Reports',
+      subtitle: 'Structured XBRL financial facts reported in SEC filings.',
+      searchPlaceholder: 'Search issuer, financial metric, or form...',
+      sourceTable: 'sec_reported_facts',
+      tabs: DISTRESS_TABS,
+      activeTab,
+      filterLabel: 'Form',
+      filterOptions: topFilterOptions(rows.map((r) => r._filterVal || '')),
+      sourceTotalRows: ctx.tableCount('sec_reported_facts'),
+      scannedRows: factRows.length,
+      columns: [
+        { key: 'issuer', label: 'Issuer' },
+        { key: 'metric', label: 'Reported Metric' },
+        { key: 'value', label: 'Value', align: 'right', mono: true },
+        { key: 'year', label: 'FY', mono: true },
+        { key: 'form', label: 'Form', mono: true },
+      ],
+      rows,
+    };
+  }
+
+  const raw = await readExplorerSliceRows(
+    ctx.manifest,
+    'courtlistener_bankruptcy_dockets',
+    ['cl_docket_id', 'court_id', 'docket_number', 'case_name', 'date_filed', 'date_terminated', 'assigned_to_str'],
+    2000,
+    3000
+  ).catch(warnEmpty('dashboardExplorer', 'slice'));
+  const rows = transformBankruptcyDocketRows(raw);
+  return {
+    title: 'Explore Bankruptcy Filings & SEC Corporate Reports',
+    subtitle: 'Named federal bankruptcy dockets from the CourtListener archive snapshot alongside live SEC EDGAR filings.',
+    searchPlaceholder: 'Search debtor / case name, court code (e.g. deb, nysb), or judge...',
+    sourceTable: 'courtlistener_bankruptcy_dockets',
+    tabs: DISTRESS_TABS,
+    activeTab,
+    filterLabel: 'Bankruptcy Court',
+    filterOptions: topFilterOptions(rows.map((r) => r._filterVal || ''), 20),
+    sourceTotalRows: ctx.tableCount('courtlistener_bankruptcy_dockets'),
+    scannedRows: raw.length,
+    scopeNote: 'Archive note: CourtListener bulk bankruptcy dockets are a historical archive snapshot (through 2022); switch to the SEC tabs for current corporate filings.',
+    columns: [
+      { key: 'caseName', label: 'Debtor / Case Name' },
+      { key: 'court', label: 'Court', mono: true },
+      { key: 'docket', label: 'Docket #', mono: true },
+      { key: 'judge', label: 'Judge' },
+      { key: 'filed', label: 'Filed', mono: true },
+      { key: 'terminated', label: 'Terminated', mono: true },
+    ],
+    rows,
+  };
+}

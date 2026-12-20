@@ -3,7 +3,11 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { checkRepoStandards, FILE_LINE_CEILING } from './check-standards.ts';
+import {
+  checkRepoStandards,
+  FILE_LINE_CEILING,
+  FUNCTION_LINE_CEILING,
+} from './check-standards.ts';
 
 function withTempRepo(
   files: Record<string, string>,
@@ -22,7 +26,7 @@ function withTempRepo(
   }
 }
 
-test('clean synthetic repo passes all 11 CL-SPEC-1 rules', () => {
+test('clean synthetic repo passes all 12 CL-SPEC-1 rules', () => {
   withTempRepo(
     {
       'src/config/urls.ts': `export const CATALOG_URL = 'https://data.spicygov.ai/ddk-catalogs/spicygov/current.json';\n`,
@@ -31,7 +35,10 @@ test('clean synthetic repo passes all 11 CL-SPEC-1 rules', () => {
       'src/App.tsx': `import { readUrl } from './utils/helper.ts';\nexport function App(): string { return readUrl(); }\n`,
     },
     (dir) => {
-      const res = checkRepoStandards(dir, { oversizedBaseline: {} });
+      const res = checkRepoStandards(dir, {
+        oversizedBaseline: {},
+        oversizedFunctionsBaseline: {},
+      });
       assert.equal(res.passed, true, JSON.stringify(res.violations));
       assert.equal(res.violations.length, 0);
     }
@@ -45,7 +52,7 @@ test('Rule 1: catches explicit any and @ts-ignore / @ts-expect-error', () => {
       'src/App.tsx': `import { parse } from './utils/badAny.ts';\nexport const v = parse(1);\n`,
     },
     (dir) => {
-      const res = checkRepoStandards(dir, { oversizedBaseline: {} });
+      const res = checkRepoStandards(dir, { oversizedBaseline: {}, oversizedFunctionsBaseline: {} });
       assert.equal(res.passed, false);
       const hits = res.violations.filter((v) => v.rule === 'no-any-or-ts-ignore');
       assert.ok(hits.length >= 3, `Expected >= 3 Rule 1 hits, got ${hits.length}`);
@@ -53,18 +60,23 @@ test('Rule 1: catches explicit any and @ts-ignore / @ts-expect-error', () => {
   );
 });
 
-test('Rule 2: catches uncommented empty catch blocks while allowing documented catch blocks', () => {
+test('Rule 2: catches empty catch AND bare catch returning a default without log or comment', () => {
   withTempRepo(
     {
-      'src/utils/badCatch.ts': `export function a(): void { try { JSON.parse('{'); } catch {} }\nexport function b(): void { try { JSON.parse('{'); } catch { /* intentional */ } }\n`,
-      'src/App.tsx': `import { a, b } from './utils/badCatch.ts';\na(); b();\n`,
+      'src/utils/badCatch.ts': [
+        `export function a(): void { try { JSON.parse('{'); } catch {} }`,
+        `export function b(): null { try { JSON.parse('{'); return null; } catch { return null; } }`,
+        `export function c(): null { try { JSON.parse('{'); return null; } catch { /* intentional */ return null; } }`,
+        `export function d(): null { try { JSON.parse('{'); return null; } catch (e) { console.warn(e); return null; } }`,
+      ].join('\n') + '\n',
+      'src/App.tsx': `import { a, b, c, d } from './utils/badCatch.ts';\na(); b(); c(); d();\n`,
     },
     (dir) => {
-      const res = checkRepoStandards(dir, { oversizedBaseline: {} });
+      const res = checkRepoStandards(dir, { oversizedBaseline: {}, oversizedFunctionsBaseline: {} });
       assert.equal(res.passed, false);
       const hits = res.violations.filter((v) => v.rule === 'no-empty-catch');
-      assert.equal(hits.length, 1);
-      assert.equal(hits[0].line, 1);
+      assert.equal(hits.length, 2, JSON.stringify(hits));
+      assert.deepEqual(hits.map((h) => h.line), [1, 2]);
     }
   );
 });
@@ -76,7 +88,7 @@ test('Rule 3: catches silent .catch fallbacks without logging or error state', (
       'src/App.tsx': `import { load } from './utils/badDotCatch.ts';\nexport const x = load(Promise.resolve('ok'));\n`,
     },
     (dir) => {
-      const res = checkRepoStandards(dir, { oversizedBaseline: {} });
+      const res = checkRepoStandards(dir, { oversizedBaseline: {}, oversizedFunctionsBaseline: {} });
       assert.equal(res.passed, false);
       const hits = res.violations.filter((v) => v.rule === 'no-silent-dot-catch');
       assert.equal(hits.length, 1);
@@ -84,20 +96,29 @@ test('Rule 3: catches silent .catch fallbacks without logging or error state', (
   );
 });
 
-test('Rule 4: catches duplicate top-level function names across non-test files', () => {
+test('Rule 4: catches duplicate top-level function declarations AND arrow-function const duplicates', () => {
   withTempRepo(
     {
-      'src/utils/a.ts': `export function fmtDate(v: string): string { return v; }\n`,
-      'src/utils/b.ts': `export function fmtDate(v: string): string { return v.trim(); }\n`,
-      'src/App.tsx': `import { fmtDate as fa } from './utils/a.ts';\nimport { fmtDate as fb } from './utils/b.ts';\nexport const x = fa('a') + fb('b');\n`,
+      'src/utils/a.ts': [
+        `export function fmtDate(v: string): string { return v; }`,
+        `export function escapeRegExp(v: string): string { return v; }`,
+      ].join('\n') + '\n',
+      'src/utils/b.ts': [
+        `export function fmtDate(v: string): string { return v.trim(); }`,
+        `const escapeRegExp = (v: string): string => v.trim();`,
+        `export function useLocal(v: string): string { return escapeRegExp(v); }`,
+      ].join('\n') + '\n',
+      'src/App.tsx': `import { fmtDate as fa, escapeRegExp } from './utils/a.ts';\nimport { fmtDate as fb, useLocal } from './utils/b.ts';\nexport const x = fa('a') + fb('b') + escapeRegExp('c') + useLocal('d');\n`,
     },
     (dir) => {
-      const res = checkRepoStandards(dir, { oversizedBaseline: {} });
+      const res = checkRepoStandards(dir, { oversizedBaseline: {}, oversizedFunctionsBaseline: {} });
       assert.equal(res.passed, false);
       const hits = res.violations.filter(
         (v) => v.rule === 'no-duplicate-top-level-function'
       );
-      assert.equal(hits.length, 2);
+      assert.equal(hits.length, 4, JSON.stringify(hits));
+      assert.ok(hits.some((h) => h.detail.includes('"escapeRegExp"')));
+      assert.ok(hits.some((h) => h.detail.includes('"fmtDate"')));
     }
   );
 });
@@ -109,7 +130,7 @@ test('Rule 5: catches hardcoded catalog URLs outside src/config/', () => {
       'src/App.tsx': `import { U } from './utils/badUrl.ts';\nexport const x = U;\n`,
     },
     (dir) => {
-      const res = checkRepoStandards(dir, { oversizedBaseline: {} });
+      const res = checkRepoStandards(dir, { oversizedBaseline: {}, oversizedFunctionsBaseline: {} });
       assert.equal(res.passed, false);
       const hits = res.violations.filter((v) => v.rule === 'no-hardcoded-catalog-url');
       assert.equal(hits.length, 1);
@@ -124,7 +145,7 @@ test('Rule 6: catches module-level Map caches and hand-rolled promise caches', (
       'src/App.tsx': `import { getVal } from './utils/badCache.ts';\nexport const x = getVal('a');\n`,
     },
     (dir) => {
-      const res = checkRepoStandards(dir, { oversizedBaseline: {} });
+      const res = checkRepoStandards(dir, { oversizedBaseline: {}, oversizedFunctionsBaseline: {} });
       assert.equal(res.passed, false);
       const hits = res.violations.filter((v) => v.rule === 'no-module-map-cache');
       assert.equal(hits.length, 2);
@@ -132,34 +153,44 @@ test('Rule 6: catches module-level Map caches and hand-rolled promise caches', (
   );
 });
 
-test('Rule 7: catches raw fetch() calls outside src/utils/api.ts and src/utils/ddkFetch.ts', () => {
+test('Rule 7: catches bare fetch(), globalThis.fetch(), and window.fetch() outside shared helpers', () => {
   withTempRepo(
     {
-      'src/utils/badFetch.ts': `export function ping(): Promise<Response> { return fetch('/api/health'); }\n`,
-      'src/App.tsx': `import { ping } from './utils/badFetch.ts';\nexport const x = ping;\n`,
+      'src/utils/badFetch.ts': [
+        `export function ping1(): Promise<Response> { return fetch('/api/health'); }`,
+        `export function ping2(): Promise<Response> { return globalThis.fetch('/api/health'); }`,
+        `export function ping3(): Promise<Response> { return window.fetch('/api/health'); }`,
+      ].join('\n') + '\n',
+      'src/App.tsx': `import { ping1, ping2, ping3 } from './utils/badFetch.ts';\nexport const x = [ping1, ping2, ping3];\n`,
     },
     (dir) => {
-      const res = checkRepoStandards(dir, { oversizedBaseline: {} });
+      const res = checkRepoStandards(dir, { oversizedBaseline: {}, oversizedFunctionsBaseline: {} });
       assert.equal(res.passed, false);
       const hits = res.violations.filter((v) => v.rule === 'no-raw-fetch');
-      assert.equal(hits.length, 1);
+      assert.equal(hits.length, 3, JSON.stringify(hits));
     }
   );
 });
 
-test('Rule 8: catches layer violations (upward imports and UI -> server imports)', () => {
+test('Rule 8: catches layer violations including component importing src/server even after export declarations', () => {
   withTempRepo(
     {
-      'src/server/svc.ts': `export const SVC = 1;\n`,
-      'src/utils/badLayer.ts': `import { SVC } from '../server/svc.ts';\nexport const V = SVC;\n`,
-      'src/components/BadComp.tsx': `import { SVC } from '../server/svc.ts';\nexport const C = SVC;\n`,
-      'src/App.tsx': `import { V } from './utils/badLayer.ts';\nimport { C } from './components/BadComp.tsx';\nexport const R = V + C;\n`,
+      'src/server/topics.ts': `export const zz = 1;\n`,
+      'src/utils/badLayer.ts': `import { zz } from '../server/topics.ts';\nexport const V = zz;\n`,
+      'src/components/Header.tsx': [
+        `export type HeaderSection = 'home' | 'other';`,
+        `export function Header() { return zz; }`,
+        `import { zz } from '../server/topics.ts';`,
+      ].join('\n') + '\n',
+      'src/App.tsx': `import { V } from './utils/badLayer.ts';\nimport { Header } from './components/Header.tsx';\nexport const R = V + Header();\n`,
     },
     (dir) => {
-      const res = checkRepoStandards(dir, { oversizedBaseline: {} });
+      const res = checkRepoStandards(dir, { oversizedBaseline: {}, oversizedFunctionsBaseline: {} });
       assert.equal(res.passed, false);
       const hits = res.violations.filter((v) => v.rule === 'no-layer-violation');
-      assert.equal(hits.length, 2);
+      assert.equal(hits.length, 2, JSON.stringify(hits));
+      assert.ok(hits.some((h) => h.file === 'src/components/Header.tsx'));
+      assert.ok(hits.some((h) => h.file === 'src/utils/badLayer.ts'));
     }
   );
 });
@@ -172,7 +203,7 @@ test('Rule 9: catches runtime dependency cycles', () => {
       'src/App.tsx': `import { useB } from './utils/cycleA.ts';\nexport const x = useB();\n`,
     },
     (dir) => {
-      const res = checkRepoStandards(dir, { oversizedBaseline: {} });
+      const res = checkRepoStandards(dir, { oversizedBaseline: {}, oversizedFunctionsBaseline: {} });
       assert.equal(res.passed, false);
       const hits = res.violations.filter((v) => v.rule === 'no-runtime-cycle');
       assert.equal(hits.length, 1);
@@ -188,7 +219,7 @@ test('Rule 10: catches non-test modules imported only by tests', () => {
       'src/App.tsx': `export const ok = true;\n`,
     },
     (dir) => {
-      const res = checkRepoStandards(dir, { oversizedBaseline: {} });
+      const res = checkRepoStandards(dir, { oversizedBaseline: {}, oversizedFunctionsBaseline: {} });
       assert.equal(res.passed, false);
       const hits = res.violations.filter((v) => v.rule === 'no-test-only-modules');
       assert.equal(hits.length, 1);
@@ -197,42 +228,77 @@ test('Rule 10: catches non-test modules imported only by tests', () => {
   );
 });
 
-test('Rule 11: enforces 800-line ceiling with a shrinking-only baseline', () => {
+test('Rule 11: enforces 800-line file ceiling with a shrinking-only baseline', () => {
   const makeLines = (n: number) =>
     `${Array.from({ length: n - 1 }, (_, i) => `const line_${i} = ${i};`).join('\n')}\nexport const total = ${n};`;
 
-  // Unlisted file over 800 lines MUST fail
   withTempRepo(
     {
       'src/utils/huge.ts': makeLines(FILE_LINE_CEILING + 5),
       'src/App.tsx': `import { total } from './utils/huge.ts';\nexport const x = total;\n`,
     },
     (dir) => {
-      const failUnlisted = checkRepoStandards(dir, { oversizedBaseline: {} });
+      const failUnlisted = checkRepoStandards(dir, { oversizedBaseline: {}, oversizedFunctionsBaseline: {} });
       assert.equal(failUnlisted.passed, false);
       assert.equal(
         failUnlisted.violations.filter((v) => v.rule === 'max-file-lines').length,
         1
       );
 
-      // Listed file that GREW past its baseline MUST fail
       const failGrew = checkRepoStandards(dir, {
         oversizedBaseline: { 'src/utils/huge.ts': FILE_LINE_CEILING + 2 },
+        oversizedFunctionsBaseline: {},
       });
       assert.equal(failGrew.passed, false);
       assert.match(failGrew.violations[0].detail, /grew/i);
 
-      // Listed file at or below its baseline PASSES (shrinking-only)
       const passAtBaseline = checkRepoStandards(dir, {
         oversizedBaseline: { 'src/utils/huge.ts': FILE_LINE_CEILING + 5 },
+        oversizedFunctionsBaseline: {},
       });
       assert.equal(passAtBaseline.passed, true);
 
       const passShrunk = checkRepoStandards(dir, {
         oversizedBaseline: { 'src/utils/huge.ts': FILE_LINE_CEILING + 20 },
+        oversizedFunctionsBaseline: {},
       });
       assert.equal(passShrunk.passed, true);
       assert.equal(passShrunk.ratchetHints.length, 1);
+    }
+  );
+});
+
+test('Rule 12: enforces 250-line function ceiling with a shrinking-only baseline', () => {
+  const body = Array.from({ length: FUNCTION_LINE_CEILING + 4 }, (_, i) => `  sum += ${i};`).join('\n');
+  const fnSource = `export function giantFn(): number {\n  let sum = 0;\n${body}\n  return sum;\n}\n`;
+
+  withTempRepo(
+    {
+      'src/utils/bigFn.ts': fnSource,
+      'src/App.tsx': `import { giantFn } from './utils/bigFn.ts';\nexport const x = giantFn();\n`,
+    },
+    (dir) => {
+      const failUnlisted = checkRepoStandards(dir, {
+        oversizedBaseline: {},
+        oversizedFunctionsBaseline: {},
+      });
+      assert.equal(failUnlisted.passed, false);
+      const hits = failUnlisted.violations.filter((v) => v.rule === 'max-function-lines');
+      assert.equal(hits.length, 1);
+
+      const failGrew = checkRepoStandards(dir, {
+        oversizedBaseline: {},
+        oversizedFunctionsBaseline: { 'src/utils/bigFn.ts::giantFn': FUNCTION_LINE_CEILING + 2 },
+      });
+      assert.equal(failGrew.passed, false);
+      assert.match(failGrew.violations[0].detail, /grew/i);
+
+      const passAtBaseline = checkRepoStandards(dir, {
+        oversizedBaseline: {},
+        oversizedFunctionsBaseline: { 'src/utils/bigFn.ts::giantFn': FUNCTION_LINE_CEILING + 10 },
+      });
+      assert.equal(passAtBaseline.passed, true);
+      assert.equal(passAtBaseline.ratchetHints.length, 1);
     }
   );
 });
