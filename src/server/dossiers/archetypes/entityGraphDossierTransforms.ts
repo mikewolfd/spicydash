@@ -295,7 +295,7 @@ export function buildEntityGraphSummaryAndStats(
     }
     if (conflictCount > 0) {
       stats.push({
-        label: 'Data conflict flags',
+        label: 'Source disagreements',
         value: conflictCount.toLocaleString('en-US'),
         unit: conflictCount === 1 ? 'flagged row' : 'flagged rows',
         scopeNote: 'Source data flag (not a finding of misconduct)',
@@ -364,7 +364,7 @@ export function buildEntityGraphRelationshipsTable(
             object: e.objectLabel,
             dates: formatEdgeDates(e, '—'),
             detail: e.roleDetail ? truncateText(e.roleDetail, 140, '…') : '-',
-            ...(conflictCount > 0 ? { flag: e.conflict ? 'Data conflict flag' : '-' } : {}),
+            ...(conflictCount > 0 ? { flag: e.conflict ? 'Source disagreement' : '-' } : {}),
           },
         };
       }),

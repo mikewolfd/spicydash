@@ -45,7 +45,7 @@ export function useLiveExplorer(
         sort: activeSort || undefined,
         dir: activeSort ? activeDir : undefined,
         page: activePage,
-        pageSize: 25,
+        pageSize: 10,
       },
       controller.signal
     )

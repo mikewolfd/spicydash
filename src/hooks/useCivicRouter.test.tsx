@@ -237,7 +237,7 @@ describe('useCivicRouter navigation behavior (B1-B6)', () => {
     );
     assert.equal(
       resolveBackLabel([{ kind: 'insight', insightId: 'insight-pre-flagged-conflicts' }], insightsById, topicsById),
-      'Back to Data conflict flags and former officials'
+      'Back to Former officials and source disagreements'
     );
     assert.equal(
       resolveBackLabel([{ kind: 'topic', topicId: TOPIC_LENSES[0].id }], insightsById, topicsById),
@@ -290,7 +290,7 @@ describe('useCivicRouter navigation behavior (B1-B6)', () => {
     }
     assert.equal(
       resolveDocumentTitle({ kind: 'insight', insightId: 'insight-pre-flagged-conflicts' }, insightsById, topicsById),
-      'Data conflict flags and former officials · CivicLedger'
+      'Former officials and source disagreements · CivicLedger'
     );
     for (const t of TOPIC_LENSES) {
       assert.equal(

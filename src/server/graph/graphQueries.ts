@@ -157,7 +157,7 @@ export function paginateEntityRelationships(params: {
   }
   const roleCounts = Array.from(roleCountMap.values()).sort((a, b) => b.count - a.count);
   if (conflictTotal > 0) {
-    roleCounts.push({ role: 'conflict', label: 'Data conflict flag', count: conflictTotal });
+    roleCounts.push({ role: 'conflict', label: 'Source disagreement', count: conflictTotal });
   }
 
   const roleFilter = (params.role ?? 'all').trim() || 'all';

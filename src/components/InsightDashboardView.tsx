@@ -10,6 +10,7 @@ import type {
   InsightDashboard,
   TopicLens,
 } from '../types/entities';
+import { buildDashboardAtAGlance } from '../utils/atAGlanceSummary';
 import { jumpToSectionById } from '../utils/destinationModel';
 import { downloadKeyFigures } from '../utils/downloadFile';
 import { formatCatalogUpdatedLabel } from '../utils/formatters';
@@ -121,8 +122,15 @@ export function InsightDashboardView({
       layoutMode={hasScorecards ? 'two-column' : 'full-width'}
       title={stableTitle}
       subtitle={resolvedSubtitle}
+      atAGlance={buildDashboardAtAGlance({
+        title: stableTitle,
+        stats: normalizedStats,
+        updatedDate: insight.updatedDate,
+      })}
+      primaryActionLabel="Explore records"
+      primaryActionTargetId="dashboard-live-explorer"
       onOpenCatalogDrawer={() => onOpenCatalogDrawer()}
-      csvLabel="Key figures CSV"
+      csvLabel="Download CSV"
       onExportCsv={insight.stats.length > 0 ? handleExportCsv : undefined}
       csvSaved={csvSaved}
       stats={normalizedStats}

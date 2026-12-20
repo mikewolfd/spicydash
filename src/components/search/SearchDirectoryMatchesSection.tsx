@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ChevronDown, ChevronUp, ExternalLink } from 'lucide-react';
+import { ChevronDown, ChevronUp, ExternalLink as ExternalLinkIcon } from 'lucide-react';
 import type { EntityArchetypeId } from '../../types/navigation';
 import type { LiveSearchMatch } from '../../types/entities';
 import {
@@ -12,6 +12,7 @@ import {
 } from '../../utils/destinationModel';
 import { normalizeAliasKey } from '../../utils/searchIntelligence';
 import { Button } from '../ui/Button';
+import { ExternalLink } from '../ui/ExternalLink';
 import { FilterChip } from '../ui/FilterChip';
 import { StatusBadge } from '../ui/StatusBadge';
 
@@ -260,6 +261,7 @@ export function SearchDirectoryMatchesSection({
             );
           }
 
+          const displayTitle = formatDisplayRecordTitle(m.title);
           const cardInner = (
             <>
               <div>
@@ -271,11 +273,11 @@ export function SearchDirectoryMatchesSection({
                     </span>
                   </span>
                   {m.conflictFlag && (
-                    <StatusBadge tone="info">Source data flag</StatusBadge>
+                    <StatusBadge tone="info">Source disagreement</StatusBadge>
                   )}
                 </div>
                 <div className="mt-2 font-editorial text-lg text-ink group-hover:text-link leading-snug">
-                  {formatDisplayRecordTitle(m.title)}
+                  {displayTitle}
                 </div>
                 <div className="mt-1 text-xs text-ink-secondary">{m.subtitle}</div>
                 {m.relatedLabel && m.relatedHref && (
@@ -289,8 +291,7 @@ export function SearchDirectoryMatchesSection({
                   {m.externalUrl ? (
                     <>
                       <span>{m.externalLabel || 'Open official record'}</span>
-                      <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                      <span className="sr-only"> (opens in new tab)</span>
+                      <ExternalLinkIcon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                     </>
                   ) : (
                     <span>
@@ -304,15 +305,16 @@ export function SearchDirectoryMatchesSection({
 
           if (m.externalUrl) {
             return (
-              <a
+              <ExternalLink
                 key={`${m.archetype}-${m.key}-${idx}`}
                 href={m.externalUrl}
-                target="_blank"
-                rel="noopener noreferrer"
+                variant="plain"
+                hideIcon
+                ariaLabel={`${m.externalLabel || 'Open official record'} for ${displayTitle}`}
                 className="group flex flex-col justify-between rounded-lg border border-line bg-card p-4 text-left transition-colors hover:border-accent-line hover:bg-subtle"
               >
                 {cardInner}
-              </a>
+              </ExternalLink>
             );
           }
 
@@ -321,11 +323,16 @@ export function SearchDirectoryMatchesSection({
             archetype: m.archetype,
             key: m.key,
           });
+          const actionAria =
+            m.archetype === 'atlas-concept'
+              ? `Open topic for ${displayTitle}`
+              : `Open profile for ${displayTitle}`;
 
           return (
             <a
               key={`${m.archetype}-${m.key}-${idx}`}
               href={profileHref}
+              aria-label={actionAria}
               onClick={(e) => {
                 if (!isPlainLeftClick(e)) return;
                 e.preventDefault();

@@ -36,7 +36,7 @@ export function hydratePreFlaggedConflictsInsight(
     whyItMatters: '',
     stats: [
       {
-        label: 'Data conflict flags',
+        label: 'Source disagreements',
         value: conflicts.toLocaleString('en-US'),
         scopeNote: `${currentConflicts.toLocaleString('en-US')} marked current · not ethics conflicts`,
         plainNote: 'Relationship records where source filings disagree or require review',
@@ -70,7 +70,7 @@ export function hydratePreFlaggedConflictsInsight(
         sourceTable: relationshipsTable,
         title: 'Flagged relationship records and former-official links',
         subtitle:
-          'Data conflict flags indicate source-record disagreement or overlapping dates for manual verification, not a finding of wrongdoing.',
+          'Source disagreements note where two public source files show conflicting values or overlapping dates for manual verification, not a finding of wrongdoing.',
         scopeNote: `${currentConflicts.toLocaleString('en-US')} of ${conflicts.toLocaleString('en-US')} flagged relationship records are marked current.`,
         rows: conflictSample.map((c) => ({
           id: c.id,
@@ -80,7 +80,7 @@ export function hydratePreFlaggedConflictsInsight(
             object: c.organizationName,
             status:
               c.conflictKind === 'relationship-conflict'
-                ? 'Data conflict flag'
+                ? 'Source disagreement'
                 : 'Former official',
           },
         })),

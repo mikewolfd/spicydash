@@ -1,5 +1,5 @@
 import { useMemo, type RefObject } from 'react';
-import { Code2, ExternalLink, RotateCcw } from 'lucide-react';
+import { Code2, RotateCcw } from 'lucide-react';
 import { PILLAR_META, PILLAR_ORDER } from '../../data/archetypeRegistry';
 import type { InsightPillar } from '../../types/navigation';
 import type { InsightDashboard } from '../../types/entities';
@@ -9,6 +9,7 @@ import { SHORT_TOPIC_LABELS } from '../../utils/homepageFormatting';
 import { AsyncState } from '../ui/AsyncState';
 import { Button } from '../ui/Button';
 import { ControlRow, SelectField } from '../ui/ControlRow';
+import { ExternalLink } from '../ui/ExternalLink';
 import { FilterChip } from '../ui/FilterChip';
 import { Notice } from '../ui/Notice';
 import { HomeDashboardCard } from './HomeDashboardCard';
@@ -218,18 +219,16 @@ export function HomeDashboardsSection({
             <Code2 className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>Build with your AI</span>
           </Button>
-          <a
+          <ExternalLink
             href={PROPOSE_DASHBOARD_URL}
-            target="_blank"
-            rel="noopener noreferrer"
+            variant="plain"
             title="Opens a public GitHub issue draft in mikewolfd/spicygov"
-            aria-label="Propose a dashboard (opens a public GitHub issue draft)"
+            ariaLabel="Propose a dashboard (opens a public GitHub issue draft)"
             className="inline-flex w-full sm:w-auto min-h-11 sm:min-h-0 sm:h-9 items-center justify-center gap-1.5 rounded-md border border-line-strong bg-card px-3.5 text-sm font-semibold text-ink transition-colors hover:border-accent-line hover:bg-subtle whitespace-nowrap"
           >
             <span>Propose a dashboard</span>
             <span className="font-normal text-ink-muted">(GitHub)</span>
-            <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-          </a>
+          </ExternalLink>
         </ControlRow>
       </div>
 

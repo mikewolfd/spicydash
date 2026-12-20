@@ -79,7 +79,7 @@ export function TracerSharedConnectorCard({
               </StatusBadge>
             )}
             {item.hasConflict && (
-              <StatusBadge tone="err">Data conflict flag</StatusBadge>
+              <StatusBadge tone="info">Source disagreement</StatusBadge>
             )}
           </div>
 
@@ -182,7 +182,7 @@ export function TracerSharedConnectorCard({
                       <StatusBadge tone="info">{b.relToTarget}</StatusBadge>
                     )}
                     {t.hasConflict && (
-                      <StatusBadge tone="err">Data conflict flag</StatusBadge>
+                      <StatusBadge tone="info">Source disagreement</StatusBadge>
                     )}
                   </div>
                   <button

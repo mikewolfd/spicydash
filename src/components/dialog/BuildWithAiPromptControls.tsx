@@ -1,5 +1,5 @@
 import type { RefObject } from 'react';
-import { Check, Copy, ExternalLink, RotateCcw } from 'lucide-react';
+import { Check, Copy, RotateCcw } from 'lucide-react';
 import {
   DEFAULT_AI_QUESTION,
   FEDERATION_POINTER_URL,
@@ -7,6 +7,7 @@ import {
 import { Button } from '../ui/Button';
 import { CardWell } from '../ui/Card';
 import { ControlRow } from '../ui/ControlRow';
+import { ExternalLink } from '../ui/ExternalLink';
 import { FilterChip } from '../ui/FilterChip';
 
 const AI_QUESTION_PRESETS = [
@@ -111,15 +112,13 @@ export function BuildWithAiPromptControls({
               ? `Resolved catalog JSON${releaseShortId ? ` (${releaseShortId})` : ''}`
               : 'SpicyGov release pointer'}
           </span>
-          <a
+          <ExternalLink
             href={catalogUrl}
-            target="_blank"
-            rel="noopener noreferrer"
+            variant="plain"
             className="inline-flex items-center gap-1 font-medium text-link hover:underline rounded-sm"
           >
             <span>Catalog JSON</span>
-            <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-          </a>
+          </ExternalLink>
         </div>
         <p className="font-mono text-xs text-ink-secondary civic-id-wrap">
           {catalogUrl}

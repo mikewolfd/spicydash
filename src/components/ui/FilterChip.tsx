@@ -35,17 +35,15 @@ export function FilterChip({
         ? 'border-accent-line bg-tint text-link font-semibold cursor-pointer'
         : 'border-line-strong bg-card text-ink hover:border-accent-line hover:bg-subtle font-medium cursor-pointer'
       : isSelected
-        ? 'border-accent-line bg-accent text-inverse font-semibold cursor-pointer'
+        ? 'border-accent-line bg-tint text-link font-semibold cursor-pointer'
         : 'border-line-strong bg-card text-ink hover:border-accent-line hover:bg-subtle font-medium cursor-pointer';
 
   const countClass =
     disabled
       ? 'bg-card text-ink-muted'
-      : isSelected && variant === 'solid'
-        ? 'bg-accent-hover text-inverse'
-        : isSelected && variant === 'tint'
-          ? 'bg-card text-link'
-          : 'bg-subtle text-ink-secondary';
+      : isSelected
+        ? 'bg-card text-link'
+        : 'bg-subtle text-ink-secondary';
 
   return (
     <button

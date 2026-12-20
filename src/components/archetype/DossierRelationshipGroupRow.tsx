@@ -1,5 +1,5 @@
 import { Fragment } from 'react';
-import { ChevronDown, ChevronRight, ExternalLink as ExternalLinkIcon } from 'lucide-react';
+import { ChevronDown, ChevronRight } from 'lucide-react';
 import type { CivicDestination } from '../../types/navigation';
 import type { GraphEdgeRecord } from '../../types/graph';
 import { formatRelationshipDateContext } from '../../utils/civicLabelFormatters';
@@ -7,6 +7,7 @@ import { normalizeDisplayName } from '../../utils/displayNormalization';
 import { composeOfficialSourceLink } from '../../utils/officialUrlComposer';
 import type { GroupedRelationship } from '../../utils/relationshipGrouping';
 import { CivicLink } from '../CivicLink';
+import { ExternalLink } from '../ui/ExternalLink';
 
 interface DossierRelationshipGroupRowProps {
   group: GroupedRelationship;
@@ -59,16 +60,14 @@ function RelationshipCounterpartLink({
 }) {
   if (nomLink) {
     return (
-      <a
+      <ExternalLink
         href={nomLink.url}
-        target="_blank"
-        rel="noopener noreferrer"
-        aria-label={nomLink.label}
+        variant="plain"
+        ariaLabel={nomLink.label}
         className="inline-flex items-baseline gap-1 text-link underline underline-offset-2 hover:text-accent-hover"
       >
         <span>{cleanName}</span>
-        <ExternalLinkIcon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-      </a>
+      </ExternalLink>
     );
   }
   if (isNomination) {
@@ -158,10 +157,10 @@ export function DossierRelationshipGroupRow({
               </div>
             ))}
             {group.conflictCount > 0 && (
-              <div className="text-xs font-semibold text-err-ink whitespace-nowrap">
+              <div className="text-xs font-semibold text-info-ink whitespace-nowrap">
                 {group.conflictCount === 1
-                  ? 'Data conflict flag'
-                  : `${group.conflictCount} data conflict flags`}
+                  ? 'Source disagreement'
+                  : `${group.conflictCount} source disagreements`}
               </div>
             )}
           </div>
@@ -210,8 +209,8 @@ export function DossierRelationshipGroupRow({
                     <span className="text-ink flex-1 min-w-0">
                       {entry.detail}
                       {entry.conflictCount > 0 && (
-                        <span className="ml-2 font-semibold text-err-ink">
-                          · Data conflict flag
+                        <span className="ml-2 font-semibold text-info-ink">
+                          · Source disagreement
                         </span>
                       )}
                     </span>
@@ -275,10 +274,10 @@ export function DossierRelationshipGroupCard({
       </dl>
 
       {group.conflictCount > 0 && (
-        <div className="mt-1.5 text-xs font-semibold text-err-ink">
+        <div className="mt-1.5 text-xs font-semibold text-info-ink">
           {group.conflictCount === 1
-            ? 'Data conflict flag'
-            : `${group.conflictCount} data conflict flags`}
+            ? 'Source disagreement'
+            : `${group.conflictCount} source disagreements`}
         </div>
       )}
 

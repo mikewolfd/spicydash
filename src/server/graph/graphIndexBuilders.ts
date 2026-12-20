@@ -180,7 +180,7 @@ export function buildOrgSubtitle(org: OrgEntityMeta): string {
       `${org.edgeCount.toLocaleString('en-US')} linked ${org.edgeCount === 1 ? 'record' : 'records'}`
     );
   } else {
-    parts.push('No linked records in entity graph');
+    parts.push('No linked public records found');
   }
   return parts.join(' · ');
 }

@@ -22,7 +22,7 @@ export function ExecutiveOrderDocumentBlock({
     content.sections.length > 0 || Boolean(content.preamble.trim());
 
   return (
-    <div className="space-y-6">
+    <div id="executive-order-document" className="scroll-mt-24 space-y-6">
       {(content.dispositionNotes || content.eoNotes) && (
         <section aria-label="Legal disposition notes">
           <Notice

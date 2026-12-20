@@ -54,7 +54,7 @@ function computeRoleFilterOptions(
   }
   const items = Array.from(counts.values()).sort((a, b) => b.count - a.count);
   if (conflictRows > 0) {
-    items.push({ id: 'conflict', label: 'Data conflict flag', count: conflictRows });
+    items.push({ id: 'conflict', label: 'Source disagreement', count: conflictRows });
   }
   return [{ id: 'all', label: 'All', count: rels.length }, ...items];
 }

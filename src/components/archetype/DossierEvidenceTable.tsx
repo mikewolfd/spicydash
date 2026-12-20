@@ -16,10 +16,11 @@ import { ActionDestination, SourceLink } from '../ActionDestination';
 import { CivicLink } from '../CivicLink';
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
+import { CellSourceToggle } from '../ui/CellSourceToggle';
 import { ControlRow, TextInput } from '../ui/ControlRow';
 import { ResponsiveDataTable } from '../ui/ResponsiveDataTable';
 
-const DESKTOP_INITIAL_ROWS = 10;
+const DESKTOP_INITIAL_ROWS = 5;
 const PHONE_INITIAL_ROWS = 4;
 const TABLE_PAGE_STEP = 20;
 
@@ -32,24 +33,9 @@ function renderEvidenceCellContent(
 ) {
   const val = row.cells[col.key] ?? '';
   const cellDestination = row.cellDestinations?.[col.key];
-  const cellHref = row.cellHrefs?.[col.key];
   const isEoTitleCell = isEoTable && col.key === 'title' && Boolean(rowEoNum);
-  const isDirectExternalCol =
-    Boolean(col.officialIdType) ||
-    col.key === 'docNum' ||
-    col.key === 'rin' ||
-    col.key === 'gaoReport' ||
-    col.key === 'citation';
-  const directOfficial =
-    !cellDestination &&
-    !cellHref &&
-    isDirectExternalCol &&
-    val &&
-    val !== 'N/A'
-      ? composeOfficialSourceLink(val, col.label)
-      : null;
 
-  if (cellDestination) {
+  if (cellDestination && cellDestination.kind !== 'external') {
     return (
       <ActionDestination
         destination={cellDestination}
@@ -58,9 +44,6 @@ function renderEvidenceCellContent(
         className="font-medium"
       />
     );
-  }
-  if (cellHref?.url) {
-    return <SourceLink link={cellHref} text={val} accent={col.mono} />;
   }
   if (
     tbl.id.startsWith('topic-') ||
@@ -79,8 +62,21 @@ function renderEvidenceCellContent(
       />
     );
   }
-  if (directOfficial) {
-    return <SourceLink link={directOfficial} text={val} accent={col.mono} />;
+  const externalLink =
+    cellDestination?.kind === 'external'
+      ? { url: cellDestination.url, label: cellDestination.label }
+      : row.cellHrefs?.[col.key] ??
+        ((Boolean(col.officialIdType) ||
+          col.key === 'docNum' ||
+          col.key === 'rin' ||
+          col.key === 'gaoReport' ||
+          col.key === 'citation') &&
+        val &&
+        val !== 'N/A'
+          ? composeOfficialSourceLink(val, col.label)
+          : null);
+  if (externalLink) {
+    return <CellSourceToggle link={externalLink} val={val} mono={col.mono} />;
   }
   return (
     <CivicLink
@@ -92,12 +88,26 @@ function renderEvidenceCellContent(
   );
 }
 
-export function DossierEvidenceTable({ tbl }: { tbl: DataTableSection }) {
+export function DossierEvidenceTable({
+  tbl,
+  defaultCollapsed = false,
+  forceExpanded = false,
+}: {
+  tbl: DataTableSection;
+  defaultCollapsed?: boolean;
+  forceExpanded?: boolean;
+}) {
   const isPhone = useIsPhone();
   const initialLimit = isPhone ? PHONE_INITIAL_ROWS : DESKTOP_INITIAL_ROWS;
   const paramPrefix = makeWidgetParamPrefix(tbl.id, 'tb');
   const [filterText, setFilterText] = useUrlWidgetParam(`${paramPrefix}f`, '');
   const [visibleCount, setVisibleCount] = useState(initialLimit);
+  const [isOpen, setIsOpen] = useState(!defaultCollapsed || forceExpanded);
+
+  useEffect(() => {
+    if (forceExpanded) setIsOpen(true);
+    else if (defaultCollapsed) setIsOpen(false);
+  }, [forceExpanded, defaultCollapsed]);
 
   useEffect(() => {
     setVisibleCount(initialLimit);
@@ -151,6 +161,31 @@ export function DossierEvidenceTable({ tbl }: { tbl: DataTableSection }) {
       : filterText.trim()
         ? `No loaded rows match “${filterText.trim()}”.`
         : 'No matching rows were returned for this record.';
+
+  if (defaultCollapsed && !isOpen) {
+    const totalLabel = (
+      typeof tbl.totalMatches === 'number' && tbl.totalMatches > tbl.rows.length
+        ? tbl.totalMatches
+        : tbl.rows.length
+    ).toLocaleString('en-US');
+    return (
+      <Card id={tbl.id} className="scroll-mt-24">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0">
+            <h2 className="font-editorial font-semibold text-xl text-ink">
+              {tbl.title}
+            </h2>
+            <p className="mt-0.5 font-sans text-xs text-ink-secondary">
+              {totalLabel} {tbl.rows.length === 1 ? 'row' : 'rows'} available
+            </p>
+          </div>
+          <Button variant="secondary" onClick={() => setIsOpen(true)}>
+            Show {tbl.rows.length.toLocaleString('en-US')} {tbl.rows.length === 1 ? 'row' : 'rows'}
+          </Button>
+        </div>
+      </Card>
+    );
+  }
 
   return (
     <Card id={tbl.id} className="scroll-mt-24">
@@ -218,12 +253,13 @@ export function DossierEvidenceTable({ tbl }: { tbl: DataTableSection }) {
               const val = row.cells[col.key] ?? '';
               const cellSubtext = row.cellSubtext?.[col.key];
               const isConflictCell =
-                col.key === 'flag' && val.toLowerCase().includes('conflict');
+                col.key === 'flag' &&
+                /(?:conflict|disagree)/i.test(val);
               const rowEoNum = isEoTable
                 ? (row.cells.eo ?? '').replace(/^EO\s+/i, '').trim()
                 : '';
               return (
-                <div className={isConflictCell ? 'font-semibold text-err-ink' : ''}>
+                <div className={isConflictCell ? 'font-medium text-info-ink' : ''}>
                   {renderEvidenceCellContent(tbl, row, col, isEoTable, rowEoNum)}
                   {cellSubtext && (
                     <div className="mt-1 font-sans text-xs font-normal leading-snug text-ink-secondary whitespace-normal line-clamp-2">

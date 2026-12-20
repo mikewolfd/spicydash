@@ -4,11 +4,12 @@ import { useLiveExplorer } from '../../hooks/useLiveExplorer';
 import type { DataTableColumn, DataTableRow } from '../../types/visualizations';
 import type { ExplorerRequest } from '../../utils/destinationModel';
 import { composeOfficialSourceLink } from '../../utils/officialUrlComposer';
-import { ActionDestination, SourceLink } from '../ActionDestination';
+import { ActionDestination } from '../ActionDestination';
 import { CivicLink } from '../CivicLink';
 import { AsyncState } from '../ui/AsyncState';
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
+import { CellSourceToggle } from '../ui/CellSourceToggle';
 import { ControlRow } from '../ui/ControlRow';
 import {
   ResponsiveDataTable,
@@ -48,12 +49,18 @@ function ExplorerCell({
           colIdx === 0 ? 'font-medium text-ink' : 'text-ink-secondary'
         }`}
       >
-        {cellDest ? (
+        {cellDest && cellDest.kind === 'external' ? (
+          <CellSourceToggle
+            link={{ url: cellDest.url, label: cellDest.label ?? `View source for ${val}` }}
+            val={val}
+            mono={col.mono}
+          />
+        ) : cellDest ? (
           <ActionDestination destination={cellDest} text={val} accent={col.mono} />
         ) : cellHref?.url ? (
-          <SourceLink link={cellHref} text={val} />
+          <CellSourceToggle link={cellHref} val={val} mono={col.mono} />
         ) : official ? (
-          <SourceLink link={official} text={val} />
+          <CellSourceToggle link={official} val={val} mono={col.mono} />
         ) : (
           <CivicLink
             text={val}

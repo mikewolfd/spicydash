@@ -70,7 +70,7 @@ export function TracerCorridorCard({
               </StatusBadge>
             )}
             {link.hasConflict && (
-              <StatusBadge tone="err">Data conflict flag</StatusBadge>
+              <StatusBadge tone="info">Source disagreement</StatusBadge>
             )}
           </div>
 
@@ -160,7 +160,7 @@ export function TracerCorridorCard({
                       </>
                     )}
                     {bridge.conflict && (
-                      <StatusBadge tone="err">Data conflict flag</StatusBadge>
+                      <StatusBadge tone="info">Source disagreement</StatusBadge>
                     )}
                   </div>
                   <span

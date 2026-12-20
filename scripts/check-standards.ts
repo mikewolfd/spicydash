@@ -21,6 +21,7 @@
  *  17. Every source file in the repo graph must have a row in docs/DAG_COMPLIANCE_INVENTORY.csv
  *  18. Never pass DOM nodes or React elements to assert.equal/strictEqual/deepEqual in tests
  *  19. Never render raw err.message or technical error strings in src/components/
+ *  20. Never use banned CL-UX-1 UX-31 jargon in reader-facing JSX text or server copy
  *
  * Usage:
  *   npx tsx scripts/check-standards.ts
@@ -48,7 +49,10 @@ import {
   findCssTokenAndWrapViolations,
   findVisualStandardViolations,
 } from './visualScanners.ts';
-import { findRawErrorRenderViolations } from './uxScanners.ts';
+import {
+  findBannedJargonViolations,
+  findRawErrorRenderViolations,
+} from './uxScanners.ts';
 
 export const FILE_LINE_CEILING = 800;
 export const FUNCTION_LINE_CEILING = 250;
@@ -133,6 +137,8 @@ export function checkRepoStandards(
       violations.push(...findDossierCappedReadViolations(f.relPath, f.content));
       // Rule 19: UI components must never render raw err.message or technical error strings
       violations.push(...findRawErrorRenderViolations(f.relPath, f.content));
+      // Rule 20: reader-facing copy must never use banned UX-31 jargon
+      violations.push(...findBannedJargonViolations(f.relPath, f.content));
 
       // Rule 11: 800-line file ceiling with shrinking-only baseline
       const baselineLimit = baseline[f.relPath];

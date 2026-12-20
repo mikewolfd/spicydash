@@ -20,6 +20,7 @@ import {
 } from './DossierRelationshipGroupRow';
 
 const PHONE_INITIAL_GROUPS = 4;
+const DESKTOP_INITIAL_GROUPS = 10;
 
 interface DossierRelationshipsSectionProps {
   dossier: LiveArchetypeDossier;
@@ -49,26 +50,28 @@ interface RelationshipsListBodyProps {
   isPhone: boolean;
   relLoading: boolean;
   groupedRelationships: GroupedRelationship[];
-  visiblePhoneGroups: GroupedRelationship[];
-  phoneShowAll: boolean;
+  visibleGroups: GroupedRelationship[];
+  initialLimit: number;
+  showAllGroups: boolean;
   expandedRelGroups: Record<string, boolean>;
   activeRelationships: GraphEdgeRecord[];
   mergedDestinations: Record<string, CivicDestination>;
   onToggleGroup: (groupKey: string) => void;
-  onTogglePhoneShowAll: () => void;
+  onToggleShowAllGroups: () => void;
 }
 
 function RelationshipsListBody({
   isPhone,
   relLoading,
   groupedRelationships,
-  visiblePhoneGroups,
-  phoneShowAll,
+  visibleGroups,
+  initialLimit,
+  showAllGroups,
   expandedRelGroups,
   activeRelationships,
   mergedDestinations,
   onToggleGroup,
-  onTogglePhoneShowAll,
+  onToggleShowAllGroups,
 }: RelationshipsListBodyProps) {
   if (isPhone) {
     return (
@@ -85,7 +88,7 @@ function RelationshipsListBody({
               aria-label="Connected people and organizations"
               className="divide-y divide-line-subtle"
             >
-              {visiblePhoneGroups.map((group, idx) => (
+              {visibleGroups.map((group, idx) => (
                 <DossierRelationshipGroupCard
                   key={group.groupKey}
                   group={group}
@@ -97,12 +100,12 @@ function RelationshipsListBody({
                 />
               ))}
             </ul>
-            {groupedRelationships.length > PHONE_INITIAL_GROUPS && (
+            {groupedRelationships.length > initialLimit && (
               <div className="border-t border-line-subtle px-4 py-3 flex justify-center">
-                <Button variant="secondary" onClick={onTogglePhoneShowAll}>
-                  {phoneShowAll
-                    ? `Show first ${PHONE_INITIAL_GROUPS} records`
-                    : `Show all ${groupedRelationships.length} records on this page`}
+                <Button variant="secondary" onClick={onToggleShowAllGroups}>
+                  {showAllGroups
+                    ? `Show first ${initialLimit} connected records`
+                    : `Show ${groupedRelationships.length - initialLimit} more connected records`}
                 </Button>
               </div>
             )}
@@ -146,7 +149,7 @@ function RelationshipsListBody({
               </td>
             </tr>
           ) : (
-            groupedRelationships.map((group, idx) => (
+            visibleGroups.map((group, idx) => (
               <DossierRelationshipGroupRow
                 key={group.groupKey}
                 group={group}
@@ -160,6 +163,15 @@ function RelationshipsListBody({
           )}
         </tbody>
       </table>
+      {groupedRelationships.length > initialLimit && (
+        <div className="border-t border-line-subtle px-4 py-3 flex justify-start">
+          <Button variant="secondary" onClick={onToggleShowAllGroups}>
+            {showAllGroups
+              ? `Show first ${initialLimit} connected records`
+              : `Show ${groupedRelationships.length - initialLimit} more connected records`}
+          </Button>
+        </div>
+      )}
     </div>
   );
 }
@@ -188,7 +200,7 @@ export function DossierRelationshipsSection({
   onPageChange,
 }: DossierRelationshipsSectionProps) {
   const isPhone = useIsPhone();
-  const [phoneShowAll, setPhoneShowAll] = useState(false);
+  const [showAllGroups, setShowAllGroups] = useState(false);
 
   if (
     dossier.relationships.length === 0 &&
@@ -197,10 +209,11 @@ export function DossierRelationshipsSection({
     return null;
   }
 
-  const visiblePhoneGroups =
-    phoneShowAll || groupedRelationships.length <= PHONE_INITIAL_GROUPS
+  const initialLimit = isPhone ? PHONE_INITIAL_GROUPS : DESKTOP_INITIAL_GROUPS;
+  const visibleGroups =
+    showAllGroups || groupedRelationships.length <= initialLimit
       ? groupedRelationships
-      : groupedRelationships.slice(0, PHONE_INITIAL_GROUPS);
+      : groupedRelationships.slice(0, initialLimit);
 
   return (
     <Card
@@ -319,13 +332,14 @@ export function DossierRelationshipsSection({
         isPhone={isPhone}
         relLoading={relLoading}
         groupedRelationships={groupedRelationships}
-        visiblePhoneGroups={visiblePhoneGroups}
-        phoneShowAll={phoneShowAll}
+        visibleGroups={visibleGroups}
+        initialLimit={initialLimit}
+        showAllGroups={showAllGroups}
         expandedRelGroups={expandedRelGroups}
         activeRelationships={activeRelationships}
         mergedDestinations={mergedDestinations}
         onToggleGroup={onToggleGroup}
-        onTogglePhoneShowAll={() => setPhoneShowAll((v) => !v)}
+        onToggleShowAllGroups={() => setShowAllGroups((v) => !v)}
       />
 
       {relPageData && relPageData.totalPages > 1 && (

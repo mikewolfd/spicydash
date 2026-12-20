@@ -2,7 +2,6 @@ import type { ReactNode } from 'react';
 import {
   AlertCircle,
   Clock,
-  ExternalLink,
   FileSearch,
   Info,
   RotateCcw,
@@ -10,6 +9,7 @@ import {
 import { sanitizeUserErrorText } from '../../utils/userSafeError';
 import { Button } from './Button';
 import { Card } from './Card';
+import { ExternalLink } from './ExternalLink';
 import { LoadingSkeleton } from './LoadingSkeleton';
 import { Notice } from './Notice';
 
@@ -178,16 +178,13 @@ export function AsyncState({
         className={className}
         action={
           externalUrl ? (
-            <a
+            <ExternalLink
               href={externalUrl}
-              target="_blank"
-              rel="noopener noreferrer"
+              variant="plain"
               className="inline-flex min-h-11 sm:min-h-8 items-center gap-1.5 text-sm font-semibold text-link underline underline-offset-2"
             >
               <span>{externalLabel || 'View official source'}</span>
-              <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span className="sr-only"> (opens in new tab)</span>
-            </a>
+            </ExternalLink>
           ) : (
             action
           )

@@ -120,7 +120,7 @@ export function DossierTwoHopSection({
                   {formatRelationshipLabel(path.secondEdge.relationshipType)}
                 </StatusBadge>
                 {path.hasConflict && (
-                  <StatusBadge tone="err">Data conflict flag</StatusBadge>
+                  <StatusBadge tone="info">Source disagreement</StatusBadge>
                 )}
               </div>
               <div className="mt-1 text-sm font-semibold text-ink">

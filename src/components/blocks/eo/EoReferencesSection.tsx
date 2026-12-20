@@ -1,11 +1,14 @@
-import { BookOpen, Building2, ExternalLink as ExternalLinkIcon, ScrollText } from 'lucide-react';
+import { useState } from 'react';
+import { BookOpen, Building2, ScrollText } from 'lucide-react';
 import type { EntityArchetypeId } from '../../../types/navigation';
 import type {
   ExecutiveOrderDocumentContent,
   ExecutiveOrderReferenceItem,
 } from '../../../types/entities';
 import { composeOfficialSourceLink } from '../../../utils/officialUrlComposer';
+import { Button } from '../../ui/Button';
 import { Card } from '../../ui/Card';
+import { ExternalLink } from '../../ui/ExternalLink';
 import { StatusBadge, type StatusTone } from '../../ui/StatusBadge';
 
 function getRelationTone(relation: ExecutiveOrderReferenceItem['relation']): StatusTone {
@@ -30,6 +33,11 @@ export function EoReferencesSection({
   content,
   onOpenArchetype,
 }: EoReferencesSectionProps) {
+  const [showAllStatutes, setShowAllStatutes] = useState(false);
+  const visibleStatutes =
+    showAllStatutes || content.citedStatutes.length <= 5
+      ? content.citedStatutes
+      : content.citedStatutes.slice(0, 5);
   const refGroupCount = [
     content.mentionedAgencies.length > 0,
     content.referencedOrders.length > 0,
@@ -130,21 +138,19 @@ export function EoReferencesSection({
               <span>Statutes and rules cited ({content.citedStatutes.length})</span>
             </div>
             <ul className="mt-2.5 space-y-2">
-              {content.citedStatutes.map((cit) => {
+              {visibleStatutes.map((cit) => {
                 const official = composeOfficialSourceLink(cit);
                 return (
                   <li key={cit}>
                     {official ? (
-                      <a
+                      <ExternalLink
                         href={official.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        aria-label={official.label}
+                        variant="plain"
+                        ariaLabel={official.label}
                         className="flex min-h-11 sm:min-h-9 items-center justify-between gap-2 rounded-md border border-line bg-paper px-3 py-2 text-xs font-mono text-link hover:border-accent-line transition-colors"
                       >
                         <span className="break-words">{cit}</span>
-                        <ExternalLinkIcon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                      </a>
+                      </ExternalLink>
                     ) : (
                       <div className="rounded-md border border-line bg-paper px-3 py-2 text-xs font-mono text-ink">
                         {cit}
@@ -154,6 +160,19 @@ export function EoReferencesSection({
                 );
               })}
             </ul>
+            {content.citedStatutes.length > 5 && (
+              <div className="mt-2.5">
+                <Button
+                  variant="secondary"
+                  size="compact"
+                  onClick={() => setShowAllStatutes((v) => !v)}
+                >
+                  {showAllStatutes
+                    ? 'Show first 5 citations'
+                    : `Show ${content.citedStatutes.length - 5} more citations`}
+                </Button>
+              </div>
+            )}
           </div>
         )}
       </div>

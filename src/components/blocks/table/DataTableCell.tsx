@@ -5,8 +5,9 @@ import type {
 } from '../../../types/visualizations';
 import { computeDivergingBarMetrics } from '../../../utils/chartMath';
 import { composeOfficialSourceLink } from '../../../utils/officialUrlComposer';
-import { ActionDestination, SourceLink } from '../../ActionDestination';
+import { ActionDestination } from '../../ActionDestination';
 import { CivicLink } from '../../CivicLink';
+import { CellSourceToggle } from '../../ui/CellSourceToggle';
 
 function renderInlineCellVisual(vis: InlineCellVisual, alignRight: boolean) {
   if (vis.kind === 'stance' && vis.stanceLabel) {
@@ -157,12 +158,18 @@ export function DataTableCell({ row, col, colIdx }: DataTableCellProps) {
           colIdx === 0 ? 'font-medium text-ink' : 'text-ink-secondary'
         }`}
       >
-        {cellDest ? (
+        {cellDest && cellDest.kind !== 'external' ? (
           <ActionDestination destination={cellDest} text={val} accent={col.mono} />
-        ) : cellHref?.url ? (
-          <SourceLink link={cellHref} text={val} accent={col.mono} />
-        ) : official ? (
-          <SourceLink link={official} text={val} accent={col.mono} />
+        ) : cellDest?.kind === 'external' || cellHref?.url || official ? (
+          <CellSourceToggle
+            link={
+              cellDest?.kind === 'external'
+                ? { url: cellDest.url, label: cellDest.label }
+                : (cellHref ?? official)!
+            }
+            val={val}
+            mono={col.mono}
+          />
         ) : (
           <CivicLink
             text={val}

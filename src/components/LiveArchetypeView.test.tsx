@@ -132,7 +132,7 @@ describe('LiveArchetypeView states', () => {
       />
     );
 
-    assert.ok(await screen.findByText('Could not load this public record'));
+    assert.ok(await screen.findByText('Could not load this federal agency'));
     fireEvent.click(
       screen.getByRole('button', { name: /Retry record fetch/i })
     );
@@ -205,7 +205,7 @@ describe('LiveArchetypeView states', () => {
     );
 
     assert.ok(await screen.findByRole('heading', { level: 1, name: /Record not found/i }));
-    assert.ok(screen.getByText(/No federal agency record was found for ID “UNKNOWN-AGENCY”/i));
+    assert.ok(screen.getByText(/No federal agency was found for ID “UNKNOWN-AGENCY”/i));
     assert.ok(screen.getByRole('button', { name: /Go to home/i }));
     assert.ok(screen.queryByText('Retry record fetch') === null);
     assert.equal(document.title, 'Record not found · CivicLedger');

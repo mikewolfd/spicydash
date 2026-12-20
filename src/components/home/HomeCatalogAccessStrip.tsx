@@ -1,11 +1,12 @@
 import { useState } from 'react';
-import { Database, ExternalLink, Plug } from 'lucide-react';
+import { Database, Plug } from 'lucide-react';
 import type { LiveDdkIndex } from '../../types/catalog';
 import { DDK_CATALOG_WEB_URL, DDK_POINTER_URL } from '../../utils/ddkBridge';
 import { formatRowCount } from '../../utils/formatters';
 import { Card } from '../ui/Card';
 import { ControlRow } from '../ui/ControlRow';
 import { CopyButton } from '../ui/CopyButton';
+import { ExternalLink } from '../ui/ExternalLink';
 
 const AI_CONNECTION_URL = 'https://spicygov.ai/mcp';
 
@@ -50,36 +51,30 @@ export function HomeCatalogAccessStrip({
               account or API key.
             </p>
             <ControlRow className="mt-4">
-              <a
+              <ExternalLink
                 href={DDK_CATALOG_WEB_URL}
-                target="_blank"
-                rel="noopener noreferrer"
+                variant="plain"
                 className={SECONDARY_LINK_CLASS}
               >
                 <span>Open data catalog</span>
-                <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              </a>
+              </ExternalLink>
               {liveDdkIndex?.catalogDdkUrl ? (
-                <a
+                <ExternalLink
                   href={liveDdkIndex.catalogDdkUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
+                  variant="plain"
                   title={`SpicyGov catalog.ddk.json (release ${liveDdkIndex.releaseShortId})`}
                   className={SECONDARY_LINK_CLASS}
                 >
                   <span>Catalog JSON</span>
-                  <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                </a>
+                </ExternalLink>
               ) : (
-                <a
+                <ExternalLink
                   href={DDK_POINTER_URL}
-                  target="_blank"
-                  rel="noopener noreferrer"
+                  variant="plain"
                   className={SECONDARY_LINK_CLASS}
                 >
                   <span>Release pointer</span>
-                  <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                </a>
+                </ExternalLink>
               )}
             </ControlRow>
           </div>
@@ -113,15 +108,13 @@ export function HomeCatalogAccessStrip({
                 errorLabel="Copy failed"
                 onCopyResult={(ok) => setCopyAiFallback(!ok)}
               />
-              <a
+              <ExternalLink
                 href="https://spicygov.ai/mcp/"
-                target="_blank"
-                rel="noopener noreferrer"
+                variant="plain"
                 className="inline-flex items-center justify-center gap-1.5 min-h-11 sm:min-h-0 sm:h-9 rounded-md px-3 text-sm font-semibold text-link hover:bg-subtle whitespace-nowrap"
               >
                 <span>Setup guide</span>
-                <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              </a>
+              </ExternalLink>
             </ControlRow>
             {copyAiFallback && (
               <p role="status" className="mt-2 text-xs text-ink-secondary">

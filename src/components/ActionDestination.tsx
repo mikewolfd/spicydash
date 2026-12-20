@@ -1,5 +1,5 @@
 import { ReactNode } from 'react';
-import { ArrowDown, ExternalLink, Search } from 'lucide-react';
+import { ArrowDown, Search } from 'lucide-react';
 import { useCivicNavigation } from '../context/CivicNavigationContext';
 import type { CivicDestination } from '../types/navigation';
 import {
@@ -8,6 +8,7 @@ import {
   jumpToSectionById,
 } from '../utils/destinationModel';
 import { isSourceSearch } from '../utils/officialUrlComposer';
+import { ExternalLink } from './ui/ExternalLink';
 
 export interface ActionDestinationProps {
   destination: CivicDestination;
@@ -97,24 +98,21 @@ export function ActionDestination({
       : destination.label;
     const isBrowse = Boolean(destination.isGenericBrowse);
     return (
-      <a
+      <ExternalLink
         href={destination.url}
-        target="_blank"
-        rel="noopener noreferrer"
-        aria-label={accessibleLabel}
+        ariaLabel={accessibleLabel}
         title={accessibleLabel}
+        mono={accent}
+        compact
         onClick={(e) => e.stopPropagation()}
-        className={`inline-flex min-h-11 sm:min-h-6 min-w-6 items-center gap-1 rounded-sm transition-colors underline underline-offset-2 ${
-          accent ? 'font-mono civic-id-wrap' : ''
-        } ${
+        className={`${
           isBrowse
             ? 'text-ink-secondary decoration-line hover:text-link hover:decoration-accent-line'
-            : 'text-link decoration-line hover:decoration-accent-line'
+            : ''
         } ${className}`.trim()}
       >
-        <span>{children ?? text}</span>
-        <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-      </a>
+        {children ?? text}
+      </ExternalLink>
     );
   }
 

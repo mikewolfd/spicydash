@@ -72,7 +72,10 @@ describe('AsyncState (CL-UX-1 UX-22 to UX-25)', () => {
       />
     );
     assert.ok(notCovered.container.textContent?.includes('2019–2026'));
-    assert.ok(notCovered.container.querySelector('a[href="https://www.congress.gov"]'));
+    const ext = notCovered.container.querySelector('a[href="https://www.congress.gov/"]');
+    assert.ok(ext !== null);
+    assert.equal(ext.getAttribute('rel'), 'noopener noreferrer');
+    assert.match(ext.textContent ?? '', /\(opens in new tab\)/);
   });
 
   it('sanitizes raw technical errors on failed state and hides Retry on non-retryable or not-found', async () => {

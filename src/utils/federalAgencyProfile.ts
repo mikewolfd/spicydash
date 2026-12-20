@@ -402,9 +402,9 @@ export function buildFederalAgencyStats(
       label: 'Relationship records',
       value: fmtCount(input.connectedRecordCount),
       unit: 'records',
-      scopeNote: 'Exact in entity graph',
+      scopeNote: 'Exact in linked public records',
       plainNote:
-        'Relationship records linking former officials, witnesses, nominations, and organizations in the entity graph.',
+        'Relationship records linking former officials, witnesses, nominations, and organizations across public filings.',
       stafferNote:
         'Uncapped node degree in compiled projected_relationships graph.',
       targetSectionId: 'agency-connected-records',

@@ -1,5 +1,5 @@
 import { ReactNode } from 'react';
-import { ArrowLeft, Check, Database, Download } from 'lucide-react';
+import { ArrowDown, ArrowLeft, Check, Database, Download } from 'lucide-react';
 import type { EntityArchetypeId } from '../../types/navigation';
 import type { KeyStat } from '../../types/visualizations';
 import type {
@@ -14,6 +14,7 @@ import { Card } from '../ui/Card';
 import { ControlRow } from '../ui/ControlRow';
 import { StatGrid } from '../ui/StatGrid';
 import { StatTile } from '../ui/StatTile';
+import { GlossaryPageProvider, GlossaryText } from '../ui/TermDef';
 
 export interface DashboardShellProps {
   backLabel: string;
@@ -43,6 +44,11 @@ export interface DashboardShellProps {
   layoutMode?: 'two-column' | 'full-width';
   /** Explicit reporting snapshot / data-as-of label rendered cleanly in the header */
   dataAsOfLabel?: string;
+  /** Rule-based 2-3 sentence At a glance paragraph (CL-UX-1 D2) */
+  atAGlance?: string;
+  /** Single filled primary in-site action button (CL-UX-1 D3) */
+  primaryActionLabel?: string;
+  primaryActionTargetId?: string;
 }
 
 export function DashboardShell({
@@ -71,6 +77,9 @@ export function DashboardShell({
   topBanner,
   layoutMode = 'two-column',
   dataAsOfLabel,
+  atAGlance,
+  primaryActionLabel,
+  primaryActionTargetId,
 }: DashboardShellProps) {
   const effectiveMetaItems = [
     ...metaItems.filter(
@@ -85,6 +94,7 @@ export function DashboardShell({
   ];
 
   return (
+    <GlossaryPageProvider resetKey={title}>
     <div className="pb-16">
       {/* Compact Workspace Navigation & Universal Search Strip */}
       <div className="border-b border-line bg-subtle">
@@ -139,14 +149,31 @@ export function DashboardShell({
                 {title}
               </h1>
               <p className="mt-1.5 text-sm sm:text-base text-ink-secondary">
-                {subtitle}
+                <GlossaryText text={subtitle} />
               </p>
             </div>
 
             <ControlRow className="shrink-0">
-              <Button variant="secondary" onClick={onOpenCatalogDrawer}>
+              {primaryActionLabel && primaryActionTargetId && (
+                <Button
+                  variant="primary"
+                  data-primary-action="true"
+                  onClick={() => jumpToSectionById(primaryActionTargetId)}
+                >
+                  <ArrowDown className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>{primaryActionLabel}</span>
+                </Button>
+              )}
+
+              <Button
+                variant={primaryActionLabel && primaryActionTargetId ? 'secondary' : 'primary'}
+                data-primary-action={
+                  primaryActionLabel && primaryActionTargetId ? undefined : 'true'
+                }
+                onClick={onOpenCatalogDrawer}
+              >
                 <Database className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>Source tables</span>
+                <span>View source tables</span>
               </Button>
 
               {onExportCsv && (
@@ -169,6 +196,12 @@ export function DashboardShell({
               )}
             </ControlRow>
           </div>
+          {atAGlance && (
+            <div className="mt-4 rounded-md border border-line-subtle bg-subtle px-4 py-3 text-sm leading-relaxed text-ink">
+              <strong className="font-semibold text-ink">At a glance:</strong>{' '}
+              <GlossaryText text={atAGlance} />
+            </div>
+          )}
         </Card>
 
         {topBanner}
@@ -186,7 +219,11 @@ export function DashboardShell({
                   sublabel={stat.plainNote}
                   scopeNote={stat.scopeNote}
                   href={stat.targetSectionId ? `#${stat.targetSectionId}` : undefined}
-                  actionLabel={stat.targetSectionId ? 'Jump to section' : undefined}
+                  ariaLabel={
+                    stat.targetSectionId
+                      ? `${stat.value}${stat.unit ? ` ${stat.unit}` : ''} ${stat.label.toLowerCase()}, jump to section`
+                      : undefined
+                  }
                   onClick={
                     stat.targetSectionId
                       ? (e) => {
@@ -217,5 +254,6 @@ export function DashboardShell({
         )}
       </main>
     </div>
+    </GlossaryPageProvider>
   );
 }

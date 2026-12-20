@@ -1,6 +1,6 @@
-import { ExternalLink as ExternalLinkIcon } from 'lucide-react';
 import { DDK_CATALOG_WEB_URL } from '../utils/ddkBridge';
 import { isPlainLeftClick } from '../utils/destinationModel';
+import { ExternalLink } from './ui/ExternalLink';
 
 export type HeaderSection = 'home' | 'dashboards' | 'activity' | 'other';
 
@@ -80,24 +80,20 @@ export function Header({
             aria-label="External data utilities"
             className="flex shrink-0 items-center gap-3 md:gap-4"
           >
-            <a
+            <ExternalLink
               href="https://spicygov.ai/mcp/"
-              target="_blank"
-              rel="noopener noreferrer"
+              variant="plain"
               className="inline-flex min-h-9 items-center gap-1 whitespace-nowrap text-sm font-medium text-ink-secondary transition-colors hover:text-link hover:underline underline-offset-4 rounded-sm px-1.5"
             >
               <span>Connect to AI</span>
-              <ExternalLinkIcon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            </a>
-            <a
+            </ExternalLink>
+            <ExternalLink
               href={DDK_CATALOG_WEB_URL}
-              target="_blank"
-              rel="noopener noreferrer"
+              variant="plain"
               className="inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-line-strong bg-card px-3.5 text-sm font-semibold text-ink transition-colors hover:border-accent-line hover:bg-subtle hover:text-link"
             >
               <span>Data catalog</span>
-              <ExternalLinkIcon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            </a>
+            </ExternalLink>
           </div>
         </div>
 
@@ -121,15 +117,13 @@ export function Header({
                 ✳
               </span>
             </a>
-            <a
+            <ExternalLink
               href={DDK_CATALOG_WEB_URL}
-              target="_blank"
-              rel="noopener noreferrer"
+              variant="plain"
               className="inline-flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-line-strong bg-card px-3 text-sm font-semibold text-ink transition-colors hover:border-accent-line hover:bg-subtle hover:text-link"
             >
               <span>Catalog</span>
-              <ExternalLinkIcon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            </a>
+            </ExternalLink>
           </div>
           <nav
             aria-label="Primary navigation"
@@ -159,15 +153,13 @@ export function Header({
             >
               Activity
             </a>
-            <a
+            <ExternalLink
               href="https://spicygov.ai/mcp/"
-              target="_blank"
-              rel="noopener noreferrer"
+              variant="plain"
               className="inline-flex min-h-11 items-center gap-1 whitespace-nowrap text-sm font-medium text-ink-secondary transition-colors hover:text-link hover:underline underline-offset-4 rounded-sm px-1.5"
             >
               <span>Connect to AI</span>
-              <ExternalLinkIcon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            </a>
+            </ExternalLink>
           </nav>
         </div>
       </div>

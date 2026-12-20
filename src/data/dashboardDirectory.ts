@@ -262,7 +262,7 @@ export const DASHBOARD_DIRECTORY_30: InsightDashboard[] = [
     taskId: 'P3-07',
     pillar: 'money',
     servingTable: 'S03 corporate_parent_rollups',
-    kicker: 'Money · Entity Graph + PACs',
+    kicker: 'Money · Linked Records + PACs',
     accentClass: 'text-ink-secondary',
     title: 'Corporate parent and committee links',
     cardSummary:
@@ -356,16 +356,16 @@ export const DASHBOARD_DIRECTORY_30: InsightDashboard[] = [
     taskId: 'P3-13',
     pillar: 'ethics',
     servingTable: 'S06 conflict_triangles',
-    kicker: 'Ethics · Entity Graph',
+    kicker: 'Ethics · Linked Records',
     accentClass: 'text-ink-secondary',
-    title: 'Data conflict flags and former officials',
+    title: 'Former officials and source disagreements',
     cardSummary:
       'Searchable source-data discrepancy flags separated cleanly from former federal officials registered in public filings.',
     searchKeywords: [
       'conflict flag',
       'former official',
       'revolving door',
-      'entity graph',
+      'linked public records',
       'conflicts',
     ],
   }),

@@ -1,9 +1,11 @@
+import { useEffect, useState } from 'react';
 import { BookOpen } from 'lucide-react';
 import { useCivicNavigation } from '../context/CivicNavigationContext';
 import { useTopicBriefing } from '../hooks/useTopicBriefing';
 import type { EntityArchetypeId } from '../types/navigation';
 import type { LiveDdkIndex } from '../types/catalog';
 import type { InsightDashboard, TopicLens } from '../types/entities';
+import { buildTopicAtAGlance } from '../utils/atAGlanceSummary';
 import {
   buildDestinationHref,
   isPlainLeftClick,
@@ -15,6 +17,7 @@ import { DashboardShell } from './blocks/DashboardShell';
 import { DataTableBlock } from './blocks/DataTableBlock';
 import { TopicBriefingOverview } from './topic/TopicBriefingOverview';
 import { AsyncState } from './ui/AsyncState';
+import { Button } from './ui/Button';
 import { Card } from './ui/Card';
 
 interface TopicLensViewProps {
@@ -32,6 +35,49 @@ interface TopicLensViewProps {
   insights: InsightDashboard[];
 }
 
+interface CollapsibleTopicTableProps {
+  section: NonNullable<ReturnType<typeof useTopicBriefing>['briefing']>['recentBills'];
+  open: boolean;
+  showLabel: string;
+  onExpand: () => void;
+  onOpenCatalogTable: (tableName?: string) => void;
+}
+
+function CollapsibleTopicTable({
+  section,
+  open,
+  showLabel,
+  onExpand,
+  onOpenCatalogTable,
+}: CollapsibleTopicTableProps) {
+  if (section.rows.length === 0) return null;
+  if (open) {
+    return (
+      <DataTableBlock
+        section={section}
+        onOpenCatalogTable={onOpenCatalogTable}
+      />
+    );
+  }
+  return (
+    <Card id={section.id} className="scroll-mt-24">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="font-editorial font-semibold text-xl text-ink">
+            {section.title}
+          </h2>
+          <p className="mt-0.5 text-xs text-ink-secondary">
+            {section.rows.length} rows available
+          </p>
+        </div>
+        <Button variant="secondary" onClick={onExpand}>
+          {showLabel}
+        </Button>
+      </div>
+    </Card>
+  );
+}
+
 export function TopicLensView({
   topic,
   searchQuery,
@@ -47,7 +93,18 @@ export function TopicLensView({
   insights,
 }: TopicLensViewProps) {
   const civicNav = useCivicNavigation();
+  const [openAllTables, setOpenAllTables] = useState(false);
   const { briefing, loading, slow, error, errorRetryable, retry } = useTopicBriefing(topic.id);
+
+  useEffect(() => {
+    setOpenAllTables(false);
+  }, [topic.id]);
+
+  useEffect(() => {
+    const onBeforePrint = () => setOpenAllTables(true);
+    window.addEventListener('beforeprint', onBeforePrint);
+    return () => window.removeEventListener('beforeprint', onBeforePrint);
+  }, []);
 
   const linkedInsights = topic.insightIds.flatMap((id) =>
     insights.filter((ins) => ins.id === id)
@@ -111,6 +168,29 @@ export function TopicLensView({
       ].filter(Boolean)}
       title={topic.name}
       subtitle={briefing?.plainSummary || topic.subtitle}
+      atAGlance={
+        briefing
+          ? buildTopicAtAGlance({
+              topicName: topic.name,
+              stats: briefing.stats,
+              updatedDate: briefing.updatedDate,
+            })
+          : undefined
+      }
+      primaryActionLabel={
+        briefing && briefing.pendingRules.rows.length > 0
+          ? 'Explore pending rules'
+          : briefing && briefing.recentBills.rows.length > 0
+            ? 'Explore recent bills'
+            : undefined
+      }
+      primaryActionTargetId={
+        briefing && briefing.pendingRules.rows.length > 0
+          ? briefing.pendingRules.id
+          : briefing && briefing.recentBills.rows.length > 0
+            ? briefing.recentBills.id
+            : undefined
+      }
       onOpenCatalogDrawer={() => onOpenCatalogDrawer()}
       stats={briefing?.stats ?? []}
       layoutMode="full-width"
@@ -154,18 +234,40 @@ export function TopicLensView({
             />
           )}
 
-          {briefing && briefing.recentBills.rows.length > 0 && (
-            <DataTableBlock
-              section={briefing.recentBills}
-              onOpenCatalogTable={onOpenCatalogDrawer}
-            />
-          )}
+          {briefing &&
+            (briefing.recentBills.rows.length > 0 ||
+              briefing.lobbyingIssues.rows.length > 0) && (
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-ink-secondary">
+                  More topic tables
+                </span>
+                <Button
+                  variant="secondary"
+                  size="compact"
+                  onClick={() => setOpenAllTables((v) => !v)}
+                >
+                  {openAllTables ? 'Collapse extra tables' : 'Open all sections'}
+                </Button>
+              </div>
+            )}
 
-          {briefing && briefing.lobbyingIssues.rows.length > 0 && (
-            <DataTableBlock
-              section={briefing.lobbyingIssues}
-              onOpenCatalogTable={onOpenCatalogDrawer}
-            />
+          {briefing && (
+            <>
+              <CollapsibleTopicTable
+                section={briefing.recentBills}
+                open={openAllTables}
+                showLabel={`Show ${briefing.recentBills.rows.length} bills`}
+                onExpand={() => setOpenAllTables(true)}
+                onOpenCatalogTable={onOpenCatalogDrawer}
+              />
+              <CollapsibleTopicTable
+                section={briefing.lobbyingIssues}
+                open={openAllTables}
+                showLabel={`Show ${briefing.lobbyingIssues.rows.length} lobbying filings`}
+                onExpand={() => setOpenAllTables(true)}
+                onOpenCatalogTable={onOpenCatalogDrawer}
+              />
+            </>
           )}
 
           {briefing && briefing.policyConcepts.length > 0 && (

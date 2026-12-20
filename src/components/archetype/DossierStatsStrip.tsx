@@ -38,7 +38,7 @@ export function DossierStatsStrip({
                 scopeNote={st.scopeNote}
                 coverage={st.coverage}
                 href={`#${resolvedTargetId}`}
-                actionLabel="Jump to records"
+                ariaLabel={`${st.value}${st.unit ? ` ${st.unit}` : ''} ${st.label.toLowerCase()}, jump to section`}
                 onClick={(e) => {
                   if (!isPlainLeftClick(e)) return;
                   e.preventDefault();

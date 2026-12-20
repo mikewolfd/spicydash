@@ -1,4 +1,4 @@
-import { ExternalLink, GitBranch, Link2, X } from 'lucide-react';
+import { GitBranch, Link2, X } from 'lucide-react';
 import { useDdkDrawerState } from '../hooks/useDdkDrawerState';
 import type { DdkTableRef } from '../types/navigation';
 import type {
@@ -13,6 +13,7 @@ import { DrawerOutputPanel } from './drawer/DrawerOutputPanel';
 import { DrawerTablesAndJoinsPanel } from './drawer/DrawerTablesAndJoinsPanel';
 import { DrawerTrailsPanel } from './drawer/DrawerTrailsPanel';
 import { Modal } from './Modal';
+import { ExternalLink } from './ui/ExternalLink';
 import { FilterChip } from './ui/FilterChip';
 
 interface DdkEtlDrawerProps {
@@ -99,7 +100,7 @@ export function DdkEtlDrawer({
               className="flex flex-wrap items-center gap-1.5"
             >
               <FilterChip
-                label="Verified trails"
+                label="Saved paths"
                 count={precomputedTrails.length}
                 selected={state.queryMode === 'trails'}
                 disabled={precomputedTrails.length === 0}
@@ -120,7 +121,7 @@ export function DdkEtlDrawer({
                 }}
               />
               <FilterChip
-                label="Direct joins"
+                label="Table links"
                 count={state.unifiedJoins.length}
                 selected={state.queryMode === 'join'}
                 disabled={state.unifiedJoins.length === 0}
@@ -205,18 +206,13 @@ export function DdkEtlDrawer({
 
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line bg-card px-5 py-4 sm:px-6">
           <span className="text-xs text-ink-secondary">
-            Explore all 5 federated catalogs and schemas in the DDK data catalog.
+            Explore all 5 connected catalogs and schemas in the public data catalog.
           </span>
-          <a
+          <ExternalLink
             href={DDK_CATALOG_WEB_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            data-primary-action="true"
-            className="inline-flex min-h-11 sm:min-h-0 sm:h-9 items-center gap-1.5 rounded-md border border-accent-line bg-accent px-3.5 text-sm font-semibold text-inverse hover:bg-accent-hover whitespace-nowrap shrink-0"
-          >
-            <span>Open data catalog</span>
-            <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-          </a>
+            variant="secondary"
+            label="Open data catalog"
+          />
         </div>
       </div>
     </Modal>

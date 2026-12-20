@@ -156,7 +156,7 @@ export function hydrateCatalogIntegrityInsight(
         ? [
             {
               id: 'federated-archives-overview',
-              title: 'Datasets in the DDK record graph',
+              title: 'Datasets in the public catalog',
               subtitle:
                 'Datasets with a published relationship. Some tables have no links and are outside this graph.',
               scopeNote: 'Each cross-archive link appears in the counts for both archives it connects.',

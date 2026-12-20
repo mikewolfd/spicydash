@@ -12,6 +12,7 @@ export interface StatTileProps {
   coverage?: CoverageState;
   href?: string;
   actionLabel?: string;
+  ariaLabel?: string;
   tone?: 'default' | 'forest' | 'marigold' | 'crimson' | 'teal';
   onClick?: (e: MouseEvent<HTMLElement>) => void;
   className?: string;
@@ -34,6 +35,7 @@ export function StatTile({
   coverage,
   href,
   actionLabel,
+  ariaLabel,
   tone = 'default',
   onClick,
   className = '',
@@ -87,6 +89,7 @@ export function StatTile({
     return (
       <a
         href={href}
+        aria-label={ariaLabel}
         onClick={onClick}
         className={`group block h-full min-h-11 rounded-lg border border-line bg-card p-4 transition-colors hover:border-accent-line hover:bg-subtle ${className}`.trim()}
       >
@@ -99,6 +102,7 @@ export function StatTile({
     return (
       <button
         type="button"
+        aria-label={ariaLabel}
         onClick={onClick}
         className={`group block h-full w-full min-h-11 rounded-lg border border-line bg-card p-4 text-left transition-colors hover:border-accent-line hover:bg-subtle cursor-pointer ${className}`.trim()}
       >

@@ -1,4 +1,5 @@
 import { ArrowLeft, Database } from 'lucide-react';
+import { getRecordTypeLabel } from '../../data/recordTypeLabels';
 import type { LiveArchetypeDossier } from '../../types/entities';
 import { ActionDestination } from '../ActionDestination';
 import { Button } from '../ui/Button';
@@ -28,7 +29,7 @@ export function DossierEmptyNotice({
     >
       <h2 className="font-editorial font-normal text-xl text-ink">
         {dossier.notFound
-          ? `No matching ${dossier.archetypeLabel.toLowerCase()} record found`
+          ? `No matching ${getRecordTypeLabel(dossier.archetype)} found`
           : 'No linked records in this release'}
       </h2>
       <p className="mt-1.5 text-sm leading-relaxed text-ink-secondary max-w-2xl">
