@@ -1,7 +1,7 @@
 import type {
   LiveActivityFeedPayload,
   LiveActivityItem,
-} from '../../types/civic.ts';
+} from '../../types/entities.ts';
 import { TtlCache } from '../../utils/ttlCache.ts';
 import { readBoundedParquetSlice } from '../core/parquetSlice.ts';
 import { logDegradedRead } from '../logger.ts';

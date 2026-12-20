@@ -1,4 +1,4 @@
-import type { LiveActivityItem } from '../../../types/civic.ts';
+import type { LiveActivityItem } from '../../../types/entities.ts';
 import { asString as str } from '../../../utils/civicPrimitives.ts';
 import { composeOfficialSourceLink } from '../../../utils/officialUrlComposer.ts';
 import {

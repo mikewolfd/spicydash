@@ -84,19 +84,10 @@ export function composeCongressBillUrl(
   };
 }
 
-/**
- * Compose an authoritative deep-linked official federal URL directly from a
- * canonical identifier, citation, or key. Every URL template here has been
- * verified against live federal endpoints so clicking never lands on a dead 404.
- */
-export function composeOfficialSourceLink(
-  rawValue: string,
-  labelHint = ''
+function matchRegulatoryAndDocketLink(
+  val: string,
+  hint: string
 ): ComposedOfficialLink | null {
-  const val = rawValue.trim();
-  if (!val || val.length < 3) return null;
-  const hint = labelHint.toLowerCase();
-
   // 1a. FERC eLibrary Docket Number (e.g. RM22-7-000, ER24-1012-000, CP23-411)
   if (/^(?:RM|ER|EL|CP|RP|AD|PL|EC)\d{2}-\d{1,5}(?:-\d{3})?$/i.test(val)) {
     const id = val.toUpperCase();
@@ -217,6 +208,13 @@ export function composeOfficialSourceLink(
     };
   }
 
+  return null;
+}
+
+function matchLegislativeAndStatutoryLink(
+  val: string,
+  hint: string
+): ComposedOfficialLink | null {
   // 5. Public Law (e.g. Public Law 119-84, P.L. 117-169, or bare 116-286 in Public Law columns)
   const plMatch = val.match(
     /^(?:Public Law|Pub\.?\s*L\.?|P\.?L\.?)\s*(\d{2,3})-(\d{1,4})$/i
@@ -262,7 +260,6 @@ export function composeOfficialSourceLink(
       : exactBillMatch![1] || congressHint || '119';
     return composeCongressBillUrl(val, congress);
   }
-  // Bill prefix followed by a title (e.g. "H.R. 8883, Test Act") when Congress is known via hint or prefix
   if (hint.includes('bill') || hint.includes('congress')) {
     const congressHint = hint.match(/\b(\d{2,3})(?:st|nd|rd|th)?\b/)?.[1];
     const billWithTitle = composeCongressBillUrl(val, congressHint);
@@ -297,7 +294,6 @@ export function composeOfficialSourceLink(
   );
   if (uscMatch) {
     const [, title, rawSection] = uscMatch;
-    // Only deep-link section via GovInfo when section starts with a digit (skips "note", "prec", etc.)
     if (/^\d/.test(rawSection)) {
       return {
         url: `https://www.govinfo.gov/link/uscode/${encodeURIComponent(title)}/${encodeURIComponent(rawSection)}?link-type=html`,
@@ -345,6 +341,13 @@ export function composeOfficialSourceLink(
     };
   }
 
+  return null;
+}
+
+function matchEntityAndIdentifierLink(
+  val: string,
+  hint: string
+): ComposedOfficialLink | null {
   // 10. Congressional Bioguide ID (e.g. S000148, P000197)
   if (/^[A-Z]\d{6}$/.test(val)) {
     return {
@@ -355,7 +358,6 @@ export function composeOfficialSourceLink(
   }
 
   // 11. FEC Committee ID (C00000935) & Candidate ID (S4OH00219)
-  // Using FEC's filtered browse URL auto-selects exact matches AND never returns a 404 page.
   if (/^C\d{8}$/.test(val)) {
     return {
       url: `https://www.fec.gov/data/committees/?q=${encodeURIComponent(val)}`,
@@ -382,7 +384,7 @@ export function composeOfficialSourceLink(
     };
   }
 
-  // 13. IRS EIN (e.g. 74-2891044) -> ProPublica Nonprofit Explorer search (never 404s; IRS TEOS blocks direct ?ein=)
+  // 13. IRS EIN (e.g. 74-2891044) -> ProPublica Nonprofit Explorer search
   if (/^\d{2}-\d{7}$/.test(val)) {
     return {
       url: `https://projects.propublica.org/nonprofits/search?q=${encodeURIComponent(val)}`,
@@ -392,7 +394,6 @@ export function composeOfficialSourceLink(
   }
 
   // 14. SAM.gov Unique Entity Identifier (UEI)
-  // Uses SAM.gov's actual keywordTags query parameter; only matches explicit SAM/UEI hints or `sam:` prefix.
   const samPrefixed = val.match(/^sam:([A-Z0-9]{12})$/i);
   const ueiValue = samPrefixed ? samPrefixed[1].toUpperCase() : val;
   if (
@@ -429,7 +430,6 @@ export function composeOfficialSourceLink(
   }
 
   // 16. 5-Digit ZIP Code — ONLY when explicitly prefixed with "ZIP" or hinted as ZIP/postal/ZCTA.
-  // Never infer a Census ZIP link from bare 5-digit identifiers (e.g., 5-digit LDA lobbyist IDs).
   const prefixedZipMatch = val.match(/^ZIP\s+(\d{5})$/i);
   const hintedZipMatch =
     !prefixedZipMatch && /\b(?:zip|postal|zcta)\b/i.test(hint)
@@ -455,6 +455,26 @@ export function composeOfficialSourceLink(
   }
 
   return null;
+}
+
+/**
+ * Compose an authoritative deep-linked official federal URL directly from a
+ * canonical identifier, citation, or key. Every URL template here has been
+ * verified against live federal endpoints so clicking never lands on a dead 404.
+ */
+export function composeOfficialSourceLink(
+  rawValue: string,
+  labelHint = ''
+): ComposedOfficialLink | null {
+  const val = rawValue.trim();
+  if (!val || val.length < 3) return null;
+  const hint = labelHint.toLowerCase();
+
+  return (
+    matchRegulatoryAndDocketLink(val, hint) ??
+    matchLegislativeAndStatutoryLink(val, hint) ??
+    matchEntityAndIdentifierLink(val, hint)
+  );
 }
 
 export interface ExecutiveOrderLinks {

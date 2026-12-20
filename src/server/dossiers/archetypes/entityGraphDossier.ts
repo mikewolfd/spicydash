@@ -1,5 +1,5 @@
 import { ALL_22_ARCHETYPES } from '../../../data/archetypeRegistry.ts';
-import type { LiveArchetypeDossier } from '../../../types/civic.ts';
+import type { LiveArchetypeDossier } from '../../../types/entities.ts';
 import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
 import {
   committeeNameHistory,

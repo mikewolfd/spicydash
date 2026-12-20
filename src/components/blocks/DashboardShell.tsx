@@ -1,12 +1,12 @@
 import { ReactNode } from 'react';
 import { ArrowDown, ArrowLeft, Check, Database, Download } from 'lucide-react';
-import {
+import type { EntityArchetypeId } from '../../types/navigation';
+import type { KeyStat } from '../../types/visualizations';
+import type {
   CivicRecord,
-  EntityArchetypeId,
   InsightDashboard,
-  KeyStat,
   TopicLens,
-} from '../../types/civic';
+} from '../../types/entities';
 import { isPlainLeftClick, jumpToSectionById } from '../../utils/destinationModel';
 import { SearchBar } from '../SearchBar';
 

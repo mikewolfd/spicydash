@@ -1,4 +1,5 @@
-import type { DashboardExplorerTab, EntityArchetypeId } from '../../../types/civic.ts';
+import type { EntityArchetypeId } from '../../../types/navigation.ts';
+import type { DashboardExplorerTab } from '../../../types/entities.ts';
 import { asNumber as n, asString as s } from '../../../utils/civicPrimitives.ts';
 import {
   normalizeDisplayName,

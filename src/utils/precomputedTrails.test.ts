@@ -12,10 +12,8 @@ import {
   getTrailsForContext,
   resolvePrecomputedTrail,
 } from './precomputedTrails.ts';
-import type {
-  FederationGraphPayload,
-  InsightDashboard,
-} from '../types/civic.ts';
+import type { FederationGraphPayload } from '../types/catalog.ts';
+import type { InsightDashboard } from '../types/entities.ts';
 
 function createMockFederationGraph(): FederationGraphPayload {
   return {

@@ -6,13 +6,16 @@ import {
   cleanTreasuryAccountLabel,
   extractCfrNotation,
   extractTreasuryAccountSymbol,
-  findAgencyRecord,
   formatNominationRecordLabel,
-  getAgencyNameVariants,
   matchesAgencyPrimaryCfr,
-  matchesExternalAgencyName,
-  matchesOiraAgency,
 } from './federalAgencyProfile';
+import {
+  findAgencyRecord,
+  getAgencyNameVariants,
+  matchesExternalAgencyName,
+  matchesGaoAgency,
+  matchesOiraAgency,
+} from './federalAgencyMatching';
 
 test('getAgencyNameVariants bridges RefSpec X Department and Department of X naming', () => {
   const justice = getAgencyNameVariants('Justice Department', 'DOJ');
@@ -263,3 +266,187 @@ test('extractTreasuryAccountSymbol, cleanTreasuryAccountLabel, matchesAgencyPrim
     true
   );
 });
+
+test('agency matching isolates Reagan-Udall Foundation, HHS OIG, EERE, TOIG, and siblings from parent/lookalike records (A2)', () => {
+  // 1. Reagan-Udall Foundation for the Food and Drug Administration must NEVER steal FDA rules or GAO recs
+  assert.equal(
+    matchesOiraAgency(
+      'Food and Drug Administration',
+      'FDA',
+      '0910-AI42',
+      'Reagan-Udall Foundation for the Food and Drug Administration',
+      '',
+      ['RUF']
+    ),
+    false
+  );
+  assert.equal(
+    matchesGaoAgency(
+      'Food and Drug Administration',
+      'Reagan-Udall Foundation for the Food and Drug Administration',
+      '',
+      ['RUF']
+    ),
+    false
+  );
+  // Reverse: FDA must never absorb Reagan-Udall Foundation records
+  assert.equal(
+    matchesExternalAgencyName(
+      'Reagan-Udall Foundation for the Food and Drug Administration',
+      'RUF',
+      'Food and Drug Administration',
+      'FDA',
+      ['FDA'],
+      ['HHS']
+    ),
+    false
+  );
+
+  // 2. HHS Inspector General must NEVER inherit HHS department rules/GAO recs or sibling FDA/CMS rules
+  assert.equal(
+    matchesOiraAgency(
+      'Centers for Medicare & Medicaid Services',
+      'CMS',
+      '0938-AV12',
+      'Inspector General Office, Health and Human Services Department',
+      'OIG HHS',
+      [],
+      [],
+      ['HHS']
+    ),
+    false
+  );
+  assert.equal(
+    matchesOiraAgency(
+      'Food and Drug Administration',
+      'FDA',
+      '0910-AI42',
+      'Inspector General Office, Health and Human Services Department',
+      'OIG HHS',
+      [],
+      [],
+      ['HHS']
+    ),
+    false
+  );
+  assert.equal(
+    matchesGaoAgency(
+      'Department of Health and Human Services',
+      'Inspector General Office, Health and Human Services Department',
+      'OIG HHS',
+      [],
+      [],
+      ['HHS']
+    ),
+    false
+  );
+  // HHS OIG DOES match its own 0936- OIRA rules and explicit HHS OIG GAO recs
+  assert.equal(
+    matchesOiraAgency(
+      'Office of the Inspector General',
+      'OIG',
+      '0936-AA11',
+      'Inspector General Office, Health and Human Services Department',
+      'OIG HHS',
+      [],
+      [],
+      ['HHS']
+    ),
+    true
+  );
+  assert.equal(
+    matchesGaoAgency(
+      'HHS Office of Inspector General',
+      'Inspector General Office, Health and Human Services Department',
+      'OIG HHS',
+      [],
+      [],
+      ['HHS']
+    ),
+    true
+  );
+
+  // 3. Parent (HHS) MAY include its children (FDA, CMS), NEVER the reverse, and NEVER siblings
+  const hhsChildren = [
+    { name: 'Food and Drug Administration', short_name: 'FDA', regulations_gov_codes: ['FDA'] },
+    { name: 'Centers for Medicare & Medicaid Services', short_name: 'CMS', regulations_gov_codes: ['CMS'] },
+  ];
+  assert.equal(
+    matchesGaoAgency(
+      'Food and Drug Administration',
+      'Health and Human Services Department',
+      'HHS',
+      ['HHS'],
+      hhsChildren
+    ),
+    true
+  );
+  assert.equal(
+    matchesGaoAgency(
+      'Department of Health and Human Services',
+      'Food and Drug Administration',
+      'FDA',
+      ['FDA'],
+      [],
+      ['HHS']
+    ),
+    false
+  );
+  assert.equal(
+    matchesOiraAgency(
+      'Centers for Medicare & Medicaid Services',
+      'CMS',
+      '0938-AV12',
+      'Food and Drug Administration',
+      'FDA',
+      ['FDA'],
+      [],
+      ['HHS']
+    ),
+    false
+  );
+
+  // 4. Child carrying parent short_name (EERE has short_name="DOE" in RefSpec) must NOT steal Energy Dept or FERC rules
+  assert.equal(
+    matchesOiraAgency(
+      'Departmental and Others',
+      'ENDEP',
+      '1901-AB01',
+      'Energy Efficiency and Renewable Energy Office',
+      'DOE',
+      ['EERE'],
+      [],
+      ['DOE']
+    ),
+    false
+  );
+  assert.equal(
+    matchesOiraAgency(
+      'Energy Efficiency and Renewable Energy',
+      'EE',
+      '1904-AE99',
+      'Energy Efficiency and Renewable Energy Office',
+      'DOE',
+      ['EERE'],
+      [],
+      ['DOE']
+    ),
+    true
+  );
+
+  // 5. Treasury OIG must NOT steal Treasury or IRS rules
+  assert.equal(
+    matchesOiraAgency(
+      'Internal Revenue Service',
+      'IRS',
+      '1545-BQ99',
+      'Inspector General Office, Treasury Department',
+      'TOIG',
+      [],
+      [],
+      ['TREAS']
+    ),
+    false
+  );
+});
+

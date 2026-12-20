@@ -1,9 +1,11 @@
-import type { DashboardExplorerTab } from '../../../types/civic.ts';
+import type { DashboardExplorerTab } from '../../../types/entities.ts';
 import { asNumber as n, asString as s } from '../../../utils/civicPrimitives.ts';
 import {
-  formatInvertedDepartmentName,
   normalizeDisplayName,
 } from '../../../utils/displayNormalization.ts';
+import {
+  formatInvertedDepartmentName,
+} from '../../../utils/civicLabelFormatters.ts';
 import { formatUsdCompact } from '../../../utils/formatters.ts';
 import { warnEmpty, warnNull } from '../../logger.ts';
 import { getMultiCatalogData } from '../../graph/graphStore.ts';

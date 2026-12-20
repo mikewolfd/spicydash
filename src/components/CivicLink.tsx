@@ -1,5 +1,8 @@
 import { ReactNode } from 'react';
-import type { CivicDestination, EntityArchetypeId } from '../types/civic';
+import type {
+  CivicDestination,
+  EntityArchetypeId,
+} from '../types/navigation';
 import { resolveVerifiedDestination } from '../utils/entityLinkResolver';
 import { ActionDestination } from './ActionDestination';
 

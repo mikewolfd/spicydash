@@ -1,4 +1,4 @@
-import type { GraphEdgeRecord } from '../types/civic.ts';
+import type { GraphEdgeRecord } from '../types/graph.ts';
 
 export function normalizeEntityMatchText(raw: string): string {
   return raw

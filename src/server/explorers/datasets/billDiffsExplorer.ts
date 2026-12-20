@@ -1,17 +1,19 @@
+import type { EntityArchetypeId } from '../../../types/navigation.ts';
 import type {
   DashboardExplorerFilterOption,
   DashboardExplorerTab,
-  EntityArchetypeId,
-} from '../../../types/civic.ts';
+} from '../../../types/entities.ts';
 import {
   asNumber as n,
   asString as s,
   formatBillCode as fmtBillCode,
 } from '../../../utils/civicPrimitives.ts';
 import {
-  formatBillVersionCode,
   normalizeDisplayName,
 } from '../../../utils/displayNormalization.ts';
+import {
+  formatBillVersionCode,
+} from '../../../utils/civicLabelFormatters.ts';
 import { composeCongressBillUrl } from '../../../utils/officialUrlComposer.ts';
 import { readBoundedParquetSlice } from '../../core/parquetSlice.ts';
 import { logDegradedRead, warnEmpty } from '../../logger.ts';

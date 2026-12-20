@@ -1,9 +1,9 @@
 import type { ArchetypeSpec } from '../../data/archetypeRegistry.ts';
 import type {
   EntityArchetypeId,
-  LiveArchetypeDossier,
   RollupMode,
-} from '../../types/civic.ts';
+} from '../../types/navigation.ts';
+import type { LiveArchetypeDossier } from '../../types/entities.ts';
 import {
   cleanRoleDetail,
   normalizeDisplayName,

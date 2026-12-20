@@ -1,11 +1,13 @@
-import type { LiveArchetypeDossier } from '../../../types/civic.ts';
+import type { LiveArchetypeDossier } from '../../../types/entities.ts';
+import {
+  findAgencyRecord,
+  getAgencyNameVariants,
+  matchesGaoAgency,
+  matchesOiraAgency,
+} from '../../../utils/federalAgencyMatching.ts';
 import {
   buildFederalAgencyStats,
   buildFederalAgencySummary,
-  findAgencyRecord,
-  getAgencyNameVariants,
-  matchesExternalAgencyName,
-  matchesOiraAgency,
 } from '../../../utils/federalAgencyProfile.ts';
 import { buildAgencyLineageStages } from '../../../utils/graphKernel.ts';
 import { namesTable } from '../../directory.ts';
@@ -97,11 +99,16 @@ function buildAgencyIdentifiersAndLinks(
 
 function matchAgencyOperationalRecords(
   agency: RefspecAgencyRow,
+  parentAgency: RefspecAgencyRow | undefined,
   subAgencies: RefspecAgencyRow[],
   agencyVariants: string[],
   activitySlices: AgencyActivitySlices,
   eoOrders: ExecutiveOrderArchiveRow[]
 ) {
+  const parentCodes = parentAgency
+    ? [parentAgency.short_name, ...parentAgency.regulations_gov_codes].filter(Boolean)
+    : [];
+
   const matchedOira = activitySlices.oiraRules.filter((r) =>
     matchesOiraAgency(
       r.agencyName,
@@ -110,7 +117,8 @@ function matchAgencyOperationalRecords(
       agency.name,
       agency.short_name,
       agency.regulations_gov_codes,
-      subAgencies
+      subAgencies,
+      parentCodes
     )
   );
   const seenOiraRin = new Set<string>();
@@ -130,18 +138,20 @@ function matchAgencyOperationalRecords(
           agency.name,
           agency.short_name,
           agency.regulations_gov_codes,
-          subAgencies
+          subAgencies,
+          parentCodes
         )
       ).length
     : null;
 
   const matchedGao = activitySlices.gaoRecs.filter((r) =>
-    matchesExternalAgencyName(
+    matchesGaoAgency(
       r.agency,
-      '',
       agency.name,
       agency.short_name,
-      agency.regulations_gov_codes
+      agency.regulations_gov_codes,
+      subAgencies,
+      parentCodes
     )
   );
 
@@ -243,6 +253,7 @@ export async function buildFederalAgencyDossier(
     allMatchedOrders,
   } = matchAgencyOperationalRecords(
     agency,
+    parentAgency,
     subAgencies,
     agencyVariants,
     activitySlices,

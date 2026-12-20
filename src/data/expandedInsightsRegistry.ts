@@ -1,5 +1,5 @@
 import { CORE_INSIGHT_IDS, DASHBOARD_DIRECTORY_30 } from './dashboardDirectory.ts';
-import type { DataTableSection } from '../types/civic.ts';
+import type { DataTableSection } from '../types/visualizations.ts';
 
 // Graph views provide rows at query time. A layout cannot supply example
 // figures, narrative, links or default rows to a live dashboard.

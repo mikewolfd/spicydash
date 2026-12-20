@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import type { GraphEdgeRecord } from '../types/civic';
+import type { GraphEdgeRecord } from '../types/graph';
 import { matchEntityGraphEdges } from './entityGraphMatching';
 import { createAtlas } from './graphKernel';
 

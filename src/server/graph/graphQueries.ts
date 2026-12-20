@@ -1,24 +1,24 @@
 import type {
-  AtlasConceptHit,
   CivicDestination,
-  ConflictTriangleItem,
   EntityArchetypeId,
+} from '../../types/navigation.ts';
+import type {
+  AtlasConceptHit,
+  ConflictTriangleItem,
   EntityRelationshipsPageResponse,
   GraphEdgeRecord,
   GraphNeighborhoodAnalysis,
   GraphPathResult,
   LifecycleTimelineItem,
   PopularActLineageItem,
-} from '../../types/civic.ts';
+} from '../../types/graph.ts';
 import { cleanRoleDetail, normalizeDisplayName } from '../../utils/displayNormalization.ts';
 import {
   matchEntityGraphEdges,
   normalizeEntityMatchText,
 } from '../../utils/entityGraphMatching.ts';
-import {
-  findAgencyRecord,
-  formatNominationRecordLabel,
-} from '../../utils/federalAgencyProfile.ts';
+import { findAgencyRecord } from '../../utils/federalAgencyMatching.ts';
+import { formatNominationRecordLabel } from '../../utils/federalAgencyProfile.ts';
 import { formatRelationshipLabel } from '../../utils/formatters.ts';
 import { extractConflictTriangles } from '../../utils/graphKernel.ts';
 import { mergeCompatiblePopularActRows } from '../../utils/popularActsMerge.ts';

@@ -1,12 +1,17 @@
-import type { DashboardExplorerTab } from '../../../types/civic.ts';
-import { asString as s } from '../../../utils/civicPrimitives.ts';
+import type { DashboardExplorerTab } from '../../../types/entities.ts';
 import {
-  formatCourtName,
-  formatSecReportedValue,
+  asString as s } from '../../../utils/civicPrimitives.ts';
+import {
   normalizeCaseName,
   normalizeDisplayName,
   normalizeJudgeLookupName,
 } from '../../../utils/displayNormalization.ts';
+import {
+  formatCourtName,
+} from '../../../utils/civicLabelFormatters.ts';
+import {
+  formatSecReportedValue,
+} from '../../../utils/civicLabelFormatters.ts';
 import { formatUsdCompact } from '../../../utils/formatters.ts';
 import { warnEmpty } from '../../logger.ts';
 import { getMultiCatalogData } from '../../graph/graphStore.ts';

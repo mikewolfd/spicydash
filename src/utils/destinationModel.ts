@@ -2,7 +2,7 @@ import type {
   CivicDestination,
   EntityArchetypeId,
   ExplorerRequest,
-} from '../types/civic.ts';
+} from '../types/navigation.ts';
 
 export type { CivicDestination, ExplorerRequest };
 

@@ -1,17 +1,19 @@
+import type { DdkTableRef } from '../../../types/navigation.ts';
 import type {
   DataTableSection,
-  DdkTableRef,
   KeyStat,
-} from '../../../types/civic.ts';
+} from '../../../types/visualizations.ts';
 import {
   asNumber as n,
   asString as s,
   truncateText as clip,
 } from '../../../utils/civicPrimitives.ts';
 import {
-  formatCleanDateToken,
   normalizeDisplayName,
 } from '../../../utils/displayNormalization.ts';
+import {
+  formatCleanDateToken,
+} from '../../../utils/civicLabelFormatters.ts';
 import { formatUsdCompact } from '../../../utils/formatters.ts';
 import {
   readCachedDossierSlice,

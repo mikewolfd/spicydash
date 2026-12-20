@@ -1,5 +1,8 @@
 import { TOPIC_LENSES } from '../data/insightsAndTopics.ts';
-import type { CivicDestination, EntityArchetypeId } from '../types/civic.ts';
+import type {
+  CivicDestination,
+  EntityArchetypeId,
+} from '../types/navigation.ts';
 import { buildDestinationHref } from './destinationModel.ts';
 import { composeOfficialSourceLink } from './officialUrlComposer.ts';
 

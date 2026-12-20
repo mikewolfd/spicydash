@@ -2,7 +2,7 @@ import { isSourceSearch } from '../utils/officialUrlComposer';
 import { ReactNode } from 'react';
 import { ArrowDown, ExternalLink, Search } from 'lucide-react';
 import { useCivicNavigation } from '../context/CivicNavigationContext';
-import type { CivicDestination } from '../types/civic';
+import type { CivicDestination } from '../types/navigation';
 import {
   buildDestinationHref,
   isPlainLeftClick,

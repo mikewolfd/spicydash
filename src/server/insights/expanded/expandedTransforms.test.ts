@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import type { GraphEdgeRecord } from '../../../types/civic.ts';
+import type { GraphEdgeRecord } from '../../../types/graph.ts';
 import { buildCsrGraphIndex } from '../../../utils/csrGraphIndex.ts';
 import { createAtlas } from '../../../utils/graphKernel.ts';
 import { committeeIndex, DirectoryNames, indexPeople } from '../../directory.ts';

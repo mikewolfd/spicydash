@@ -1,4 +1,4 @@
-import type { InsightDashboard } from '../../../types/civic.ts';
+import type { InsightDashboard } from '../../../types/entities.ts';
 import { sourceTables } from '../../dashboardSources.ts';
 import type { ExpandedGraphHydrationContext } from './expandedGraphHelpers.ts';
 

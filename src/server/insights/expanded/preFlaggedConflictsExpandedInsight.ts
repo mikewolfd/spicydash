@@ -1,4 +1,4 @@
-import type { InsightDashboard } from '../../../types/civic.ts';
+import type { InsightDashboard } from '../../../types/entities.ts';
 import { extractConflictTriangles } from '../../../utils/graphKernel.ts';
 import { measuredCounts } from '../../dashboardSources.ts';
 import type { ExpandedGraphHydrationContext } from './expandedGraphHelpers.ts';

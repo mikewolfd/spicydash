@@ -1,5 +1,6 @@
 import { ExternalLink } from 'lucide-react';
-import { DdkTableRef, LiveDdkIndex } from '../../types/civic';
+import type { DdkTableRef } from '../../types/navigation';
+import type { LiveDdkIndex } from '../../types/catalog';
 import { DDK_CATALOG_WEB_URL } from '../../utils/ddkBridge';
 import { formatHumanSourceTableName } from '../../utils/homepageFormatting';
 

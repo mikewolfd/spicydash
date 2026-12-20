@@ -1,4 +1,4 @@
-import type { EntityArchetypeId } from '../../../types/civic.ts';
+import type { EntityArchetypeId } from '../../../types/navigation.ts';
 import { queryLivingLawLineage } from '../../graph/graphQueries.ts';
 import {
   topFilterOptions,

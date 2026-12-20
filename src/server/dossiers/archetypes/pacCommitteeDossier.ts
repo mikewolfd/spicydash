@@ -1,11 +1,13 @@
 import type { ArchetypeSpec } from '../../../data/archetypeRegistry.ts';
 import type {
-  DataTableSection,
   DdkTableRef,
-  KeyStat,
-  LiveArchetypeDossier,
   RollupMode,
-} from '../../../types/civic.ts';
+} from '../../../types/navigation.ts';
+import type {
+  DataTableSection,
+  KeyStat,
+} from '../../../types/visualizations.ts';
+import type { LiveArchetypeDossier } from '../../../types/entities.ts';
 import {
   asNumber as n,
   asString as s,

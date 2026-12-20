@@ -1,8 +1,8 @@
 import type {
   CatalogStatusSummary,
   FederationGraphPayload,
-  GraphEdgeRecord,
-} from '../../types/civic.ts';
+} from '../../types/catalog.ts';
+import type { GraphEdgeRecord } from '../../types/graph.ts';
 import type { CsrGraphIndex } from '../../utils/csrGraphIndex.ts';
 import type { createAtlas } from '../../utils/graphKernel.ts';
 import type {

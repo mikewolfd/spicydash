@@ -1,19 +1,19 @@
 import type { ArchetypeSpec } from '../../../data/archetypeRegistry.ts';
-import type {
-  DataTableSection,
-  LiveArchetypeDossier,
-  RollupMode,
-} from '../../../types/civic.ts';
+import type { RollupMode } from '../../../types/navigation.ts';
+import type { DataTableSection } from '../../../types/visualizations.ts';
+import type { LiveArchetypeDossier } from '../../../types/entities.ts';
 import {
   asNumber as n,
   asString as s,
   truncateText as clip,
 } from '../../../utils/civicPrimitives.ts';
 import {
-  formatCleanDateToken,
   normalizeDisplayName,
   normalizeJudgeLookupName,
 } from '../../../utils/displayNormalization.ts';
+import {
+  formatCleanDateToken,
+} from '../../../utils/civicLabelFormatters.ts';
 import {
   readCachedDossierSlice,
   type RawDossierRow,
@@ -239,32 +239,13 @@ export function transformCourtPeopleFallbackDossier(
         ? [{ label: 'Birthplace', value: [s(cp.dob_city), s(cp.dob_state)].filter(Boolean).join(', '), system: 'plain' }]
         : []),
     ],
-    stats: [
-      {
-        label: 'Financial disclosures',
-        value: discIds.size.toLocaleString('en-US'),
-        unit: 'filings',
-        targetSectionId: discRows.length > 0 ? 'judge-disclosures' : undefined,
-        plainNote: 'Annual judicial financial disclosure filings indexed.',
-        stafferNote: 'court_financial_disclosures by person_id.',
-      },
-      {
-        label: 'Travel reimbursements',
-        value: reimb.length.toLocaleString('en-US'),
-        unit: 'trips',
-        targetSectionId: reimb.length > 0 ? 'judge-reimbursements' : undefined,
-        plainNote: 'Privately funded trips reported in financial disclosures.',
-        stafferNote: 'court_financial_disclosure_reimbursements.',
-      },
-      {
-        label: 'Disclosed gifts',
-        value: gifts.length.toLocaleString('en-US'),
-        unit: 'entries',
-        targetSectionId: gifts.length > 0 ? 'judge-gifts' : undefined,
-        plainNote: 'Reportable gifts recorded across disclosure filings.',
-        stafferNote: 'court_financial_disclosure_gifts.',
-      },
-    ],
+    stats: buildJudicialDisclosureStats({
+      disclosureCount: discIds.size,
+      reimbCount: reimb.length,
+      giftCount: gifts.length,
+      disclosureTargetSectionId: discRows.length > 0 ? 'judge-disclosures' : undefined,
+      disclosureStafferNote: 'court_financial_disclosures by person_id.',
+    }),
     relationships: [],
     tables: cpTables,
     ddkTables: [
@@ -284,6 +265,43 @@ export function transformCourtPeopleFallbackDossier(
       },
     ],
   };
+}
+
+function buildJudicialDisclosureStats(params: {
+  disclosureCount: number;
+  reimbCount: number;
+  giftCount: number;
+  disclosureTargetSectionId?: string;
+  disclosureStafferNote: string;
+}): LiveArchetypeDossier['stats'] {
+  return [
+    {
+      label: 'Financial disclosures',
+      value: params.disclosureCount.toLocaleString('en-US'),
+      unit: 'filings',
+      ...(params.disclosureTargetSectionId
+        ? { targetSectionId: params.disclosureTargetSectionId }
+        : {}),
+      plainNote: 'Annual judicial financial disclosure filings indexed.',
+      stafferNote: params.disclosureStafferNote,
+    },
+    {
+      label: 'Travel reimbursements',
+      value: params.reimbCount.toLocaleString('en-US'),
+      unit: 'trips',
+      targetSectionId: params.reimbCount > 0 ? 'judge-reimbursements' : undefined,
+      plainNote: 'Privately funded trips reported in financial disclosures.',
+      stafferNote: 'court_financial_disclosure_reimbursements.',
+    },
+    {
+      label: 'Disclosed gifts',
+      value: params.giftCount.toLocaleString('en-US'),
+      unit: 'entries',
+      targetSectionId: params.giftCount > 0 ? 'judge-gifts' : undefined,
+      plainNote: 'Reportable gifts recorded across disclosure filings.',
+      stafferNote: 'court_financial_disclosure_gifts.',
+    },
+  ];
 }
 
 export function transformFjcJudgeDossier(
@@ -422,29 +440,12 @@ export function transformFjcJudgeDossier(
         plainNote: 'Article III appointments recorded by the Federal Judicial Center.',
         stafferNote: 'fjc_appointments by nid.',
       },
-      {
-        label: 'Financial disclosures',
-        value: discIds.size.toLocaleString('en-US'),
-        unit: 'filings',
-        plainNote: 'Annual judicial financial disclosure filings indexed.',
-        stafferNote: 'court_financial_disclosures joined via court_people.',
-      },
-      {
-        label: 'Travel reimbursements',
-        value: reimb.length.toLocaleString('en-US'),
-        unit: 'trips',
-        targetSectionId: reimb.length > 0 ? 'judge-reimbursements' : undefined,
-        plainNote: 'Privately funded trips reported in financial disclosures.',
-        stafferNote: 'court_financial_disclosure_reimbursements.',
-      },
-      {
-        label: 'Disclosed gifts',
-        value: gifts.length.toLocaleString('en-US'),
-        unit: 'entries',
-        targetSectionId: gifts.length > 0 ? 'judge-gifts' : undefined,
-        plainNote: 'Reportable gifts recorded across disclosure filings.',
-        stafferNote: 'court_financial_disclosure_gifts.',
-      },
+      ...buildJudicialDisclosureStats({
+        disclosureCount: discIds.size,
+        reimbCount: reimb.length,
+        giftCount: gifts.length,
+        disclosureStafferNote: 'court_financial_disclosures joined via court_people.',
+      }),
     ],
     relationships: [],
     tables,

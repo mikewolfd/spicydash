@@ -1,4 +1,4 @@
-import { ScorecardItem } from '../../types/civic';
+import type { ScorecardItem } from '../../types/visualizations';
 import { CivicLink } from '../CivicLink';
 
 interface ScorecardListBlockProps {

@@ -1,20 +1,22 @@
 import type { ArchetypeSpec } from '../../../data/archetypeRegistry.ts';
-import type {
-  DataTableSection,
-  LiveArchetypeDossier,
-  RollupMode,
-} from '../../../types/civic.ts';
+import type { RollupMode } from '../../../types/navigation.ts';
+import type { DataTableSection } from '../../../types/visualizations.ts';
+import type { LiveArchetypeDossier } from '../../../types/entities.ts';
 import {
   asNumber as n,
   asString as s,
   BILL_TYPE_LABELS,
   truncateText as clip,
-} from '../../../utils/civicPrimitives.ts';
+  } from '../../../utils/civicPrimitives.ts';
 import {
-  formatBillVersionCode,
-  formatCleanDateToken,
   normalizeDisplayName,
 } from '../../../utils/displayNormalization.ts';
+import {
+  formatBillVersionCode,
+} from '../../../utils/civicLabelFormatters.ts';
+import {
+  formatCleanDateToken,
+} from '../../../utils/civicLabelFormatters.ts';
 import { formatCongressFilter, formatCongressSession } from '../../topics.ts';
 import {
   readCachedDossierSlice,

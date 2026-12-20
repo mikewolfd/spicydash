@@ -1,7 +1,8 @@
-import type { GraphNodeSummary, LiveSearchMatch } from '../../types/civic.ts';
+import type { GraphNodeSummary } from '../../types/graph.ts';
+import type { LiveSearchMatch } from '../../types/entities.ts';
 import { normalizeEntityMatchText } from '../../utils/entityGraphMatching.ts';
 import { isIdentifierLikeQuery } from '../../utils/entityLinkResolver.ts';
-import { getAgencyNameVariants } from '../../utils/federalAgencyProfile.ts';
+import { getAgencyNameVariants } from '../../utils/federalAgencyMatching.ts';
 import { detectRefspecIdentifier, topicKey } from '../../utils/graphKernel.ts';
 import { DIRECTORY_RESULT_LIMIT, matchesBoundaryAwareQuery } from '../../utils/searchMatching.ts';
 import { personMatch, type Name } from '../directory.ts';

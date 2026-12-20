@@ -1,4 +1,4 @@
-import type { InsightDashboard } from '../types/civic';
+import type { InsightDashboard } from '../types/entities';
 import { exportKeyFigures } from './ddkBridge';
 
 export function downloadKeyFigures(insight: InsightDashboard): void {

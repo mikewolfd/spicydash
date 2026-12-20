@@ -1,10 +1,10 @@
 import type {
   ComparisonPoint,
   DataTableRow,
-  InsightDashboard,
   RankedBarItem,
   StackedSplitItem,
-} from '../../../types/civic.ts';
+} from '../../../types/visualizations.ts';
+import type { InsightDashboard } from '../../../types/entities.ts';
 import { truncateText } from '../../../utils/civicPrimitives.ts';
 import { formatUsdCompact } from '../../../utils/formatters.ts';
 import {

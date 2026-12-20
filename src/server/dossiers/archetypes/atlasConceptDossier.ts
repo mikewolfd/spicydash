@@ -1,4 +1,4 @@
-import type { LiveArchetypeDossier } from '../../../types/civic.ts';
+import type { LiveArchetypeDossier } from '../../../types/entities.ts';
 import { asRawString as str } from '../../../utils/civicPrimitives.ts';
 import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
 import { readBoundedParquetSlice } from '../../core/parquetSlice.ts';

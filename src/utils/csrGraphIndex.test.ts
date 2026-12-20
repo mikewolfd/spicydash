@@ -1,10 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { GraphEdgeRecord } from '../types/civic';
-import {
-  buildCsrGraphIndex,
-  isOpaqueIdentifierLabel,
-} from './csrGraphIndex';
+import type { GraphEdgeRecord } from '../types/graph';
+import { buildCsrGraphIndex } from './csrGraphIndex.ts';
+import { isOpaqueIdentifierLabel } from './csrGraphState.ts';
 
 function makeEdge(
   key: string,

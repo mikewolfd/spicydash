@@ -1,4 +1,4 @@
-import type { StaleDataNotice } from '../../types/civic.ts';
+import type { StaleDataNotice } from '../../types/navigation.ts';
 import type { StaleFallbackSlot, StaleLoadOutcome } from './graphTypes.ts';
 
 export type { StaleFallbackSlot, StaleLoadOutcome };

@@ -6,7 +6,7 @@ import type {
   FederationNodeSummary,
   FederationRouteHop,
   FederationRoutePayload,
-} from '../types/civic.ts';
+} from '../types/catalog.ts';
 
 import {
   DDK_DATA_ORIGIN,

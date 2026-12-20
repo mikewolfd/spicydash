@@ -1,4 +1,5 @@
-import type { DataTableRow, InsightDashboard } from '../../../types/civic.ts';
+import type { DataTableRow } from '../../../types/visualizations.ts';
+import type { InsightDashboard } from '../../../types/entities.ts';
 import {
   asString as str,
   formatIsoDate,

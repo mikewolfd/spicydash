@@ -1,4 +1,4 @@
-import type { InsightDashboard } from '../../../types/civic.ts';
+import type { InsightDashboard } from '../../../types/entities.ts';
 import { composeOfficialSourceLink } from '../../../utils/officialUrlComposer.ts';
 import { mergeCompatiblePopularActRows } from '../../../utils/popularActsMerge.ts';
 import { sourceTables } from '../../dashboardSources.ts';

@@ -1,4 +1,4 @@
-import type { LiveArchetypeDossier } from '../../../types/civic.ts';
+import type { LiveArchetypeDossier } from '../../../types/entities.ts';
 import { truncateText } from '../../../utils/civicPrimitives.ts';
 import { extractCfrNotation } from '../../../utils/federalAgencyProfile.ts';
 import {

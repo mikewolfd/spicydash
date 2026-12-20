@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { DASHBOARD_DIRECTORY_BY_ID } from '../../../data/dashboardDirectory.ts';
-import type { InsightDashboard } from '../../../types/civic.ts';
+import type { InsightDashboard } from '../../../types/entities.ts';
 import { transformBillDiffs } from './billDiffs.ts';
 import { transformContractingAtlas } from './contractingAtlas.ts';
 import { transformCorporateDistress } from './corporateDistress.ts';

@@ -1,20 +1,26 @@
 import { fetchApiJson } from './api';
 import type {
-  CatalogStatusSummary,
-  DashboardExploreResponse,
   EntityArchetypeId,
-  EntityRelationshipsPageResponse,
+  RollupMode,
+} from '../types/navigation';
+import type {
+  CatalogStatusSummary,
   FederationGraphPayload,
+  PrecomputedTrailsBundle,
+} from '../types/catalog';
+import type {
+  EntityRelationshipsPageResponse,
   GraphNeighborhoodAnalysis,
   GraphNodeSummary,
   GraphPathResult,
+} from '../types/graph';
+import type {
+  DashboardExploreResponse,
   LiveActivityFeedPayload,
   LiveArchetypeDossier,
   LiveSearchMatch,
-  PrecomputedTrailsBundle,
-  RollupMode,
   TopicBriefingPayload,
-} from '../types/civic';
+} from '../types/entities';
 
 export interface GraphSummaryResponse {
   catalogs: CatalogStatusSummary[];
@@ -40,10 +46,11 @@ export interface GraphSummaryResponse {
 }
 
 export function fetchLiveActivity(
-  refresh = false
+  refresh = false,
+  signal?: AbortSignal
 ): Promise<LiveActivityFeedPayload> {
   const url = refresh ? '/api/activity?refresh=1' : '/api/activity';
-  return fetchApiJson(url);
+  return fetchApiJson(url, signal);
 }
 
 export function fetchMultiCatalogSearch(
@@ -51,6 +58,7 @@ export function fetchMultiCatalogSearch(
   signal?: AbortSignal
 ): Promise<{
   query: string;
+  totalMatches?: number;
   detectedIdentifiers: { name: string; concept: string; description: string }[];
   matches: LiveSearchMatch[];
 }> {
@@ -60,23 +68,29 @@ export function fetchMultiCatalogSearch(
 export function fetchArchetypeDossier(
   archetype: EntityArchetypeId,
   key: string,
-  rollupMode: RollupMode = 'legal'
+  rollupMode: RollupMode = 'legal',
+  signal?: AbortSignal
 ): Promise<LiveArchetypeDossier> {
   return fetchApiJson(
-    `/api/entities/${encodeURIComponent(archetype)}/${encodeURIComponent(key)}?rollup=${rollupMode}`
+    `/api/entities/${encodeURIComponent(archetype)}/${encodeURIComponent(key)}?rollup=${rollupMode}`,
+    signal
   );
 }
 
-export function fetchGraphSummary(): Promise<GraphSummaryResponse> {
-  return fetchApiJson('/api/graph/summary');
+export function fetchGraphSummary(
+  signal?: AbortSignal
+): Promise<GraphSummaryResponse> {
+  return fetchApiJson('/api/graph/summary', signal);
 }
 
 export async function fetchGraphNodes(
   query: string,
-  limit = 8
+  limit = 8,
+  signal?: AbortSignal
 ): Promise<GraphNodeSummary[]> {
   const data = await fetchApiJson<{ nodes: GraphNodeSummary[] }>(
-    `/api/graph/nodes?q=${encodeURIComponent(query)}&limit=${limit}`
+    `/api/graph/nodes?q=${encodeURIComponent(query)}&limit=${limit}`,
+    signal
   );
   return data.nodes ?? [];
 }
@@ -84,46 +98,56 @@ export async function fetchGraphNodes(
 export function fetchGraphPath(
   from: string,
   to: string,
-  maxHops = 4
+  maxHops = 4,
+  signal?: AbortSignal
 ): Promise<GraphPathResult> {
   return fetchApiJson(
-    `/api/graph/path?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&maxHops=${maxHops}`
+    `/api/graph/path?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&maxHops=${maxHops}`,
+    signal
   );
 }
 
 export function fetchGraphNeighborhood(
   key: string,
   maxLinks = 12,
-  maxKeystones = 6
+  maxKeystones = 6,
+  signal?: AbortSignal
 ): Promise<GraphNeighborhoodAnalysis> {
   return fetchApiJson(
-    `/api/graph/neighborhood?key=${encodeURIComponent(key)}&maxLinks=${maxLinks}&maxKeystones=${maxKeystones}`
+    `/api/graph/neighborhood?key=${encodeURIComponent(key)}&maxLinks=${maxLinks}&maxKeystones=${maxKeystones}`,
+    signal
   );
 }
 
-export function fetchFederationGraph(): Promise<FederationGraphPayload> {
-  return fetchApiJson('/api/federation/graph');
+export function fetchFederationGraph(
+  signal?: AbortSignal
+): Promise<FederationGraphPayload> {
+  return fetchApiJson('/api/federation/graph', signal);
 }
 
-export function fetchPrecomputedTrails(params?: {
-  insightId?: string;
-  archetype?: EntityArchetypeId;
-  template?: string;
-  limit?: number;
-}): Promise<PrecomputedTrailsBundle> {
+export function fetchPrecomputedTrails(
+  params?: {
+    insightId?: string;
+    archetype?: EntityArchetypeId;
+    template?: string;
+    limit?: number;
+  },
+  signal?: AbortSignal
+): Promise<PrecomputedTrailsBundle> {
   const qs = new URLSearchParams();
   if (params?.insightId) qs.set('insightId', params.insightId);
   if (params?.archetype) qs.set('archetype', params.archetype);
   if (params?.template) qs.set('template', params.template);
   if (params?.limit) qs.set('limit', String(params.limit));
   const suffix = qs.toString() ? `?${qs.toString()}` : '';
-  return fetchApiJson(`/api/trails${suffix}`);
+  return fetchApiJson(`/api/trails${suffix}`, signal);
 }
 
 export function fetchTopicBriefing(
-  topicId: string
+  topicId: string,
+  signal?: AbortSignal
 ): Promise<TopicBriefingPayload> {
-  return fetchApiJson(`/api/topics/${encodeURIComponent(topicId)}`);
+  return fetchApiJson(`/api/topics/${encodeURIComponent(topicId)}`, signal);
 }
 
 export function fetchDashboardExplore(

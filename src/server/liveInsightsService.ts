@@ -7,7 +7,7 @@ import {
 } from './manifestService.ts';
 import { TtlCache } from '../utils/ttlCache.ts';
 import { CORE_INSIGHT_IDS, DASHBOARD_DIRECTORY_30, DASHBOARD_DIRECTORY_BY_ID as BASE_BY_ID } from '../data/dashboardDirectory.ts';
-import type { InsightDashboard } from '../types/civic.ts';
+import type { InsightDashboard } from '../types/entities.ts';
 import { getHydratedExpandedInsights } from './insights/expanded/registry.ts';
 import { EXTENDED_LIVE_INSIGHT_IDS } from './insights/extended/extendedHelpers.ts';
 import { buildExtendedLiveInsight } from './insights/extended/registry.ts';

@@ -12,7 +12,7 @@ import {
 import {
   EXPANDED_24_INSIGHTS,
 } from '../data/expandedInsightsRegistry';
-import { GraphEdgeRecord } from '../types/civic';
+import type { GraphEdgeRecord } from '../types/graph';
 import {
   buildAgencyLineageStages,
   buildOrderedPathChain,

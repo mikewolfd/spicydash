@@ -3,6 +3,12 @@ import test from 'node:test';
 import {
   buildCsvDocument,
   cleanRoleDetail,
+  normalizeCaseName,
+  normalizeDisplayName,
+  normalizeHearingTitle,
+  normalizeJudgeLookupName,
+} from './displayNormalization.ts';
+import {
   formatAdministrationTag,
   formatBillVersionCode,
   formatCleanDateToken,
@@ -13,12 +19,10 @@ import {
   formatRelationshipDateContext,
   formatSecReportedValue,
   formatStockAction,
-  normalizeCaseName,
-  normalizeDisplayName,
-  normalizeHearingTitle,
-  normalizeJudgeLookupName,
+} from './civicLabelFormatters.ts';
+import {
   parseDistrictCode,
-} from './displayNormalization.ts';
+} from './districtParser.ts';
 
 test('normalizeDisplayName fixes ALL-CAPS person and company names while preserving acronyms', () => {
   assert.equal(normalizeDisplayName('ELI LILLY & CO'), 'Eli Lilly & Co.');

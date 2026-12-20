@@ -1,0 +1,318 @@
+import type { PrecomputedTrail } from './catalog.ts';
+import type { GraphEdgeRecord, NotableTwoHopPath } from './graph.ts';
+import type {
+  ArchetypeEngineGroup,
+  BranchKey,
+  CivicDestination,
+  DdkTableRef,
+  EntityArchetypeId,
+  EntityTemplate,
+  FeedStream,
+  InsightPillar,
+  RecordKind,
+  RollupMode,
+  StaleDataNotice,
+} from './navigation.ts';
+import type {
+  ComparisonChartSection,
+  CrossBranchLink,
+  DataTableColumn,
+  DataTableRow,
+  DataTableSection,
+  KeyStat,
+  LifecycleStage,
+  MoneyItem,
+  OpenCommentInfo,
+  ScorecardItem,
+  TimelineEvent,
+} from './visualizations.ts';
+
+export interface CivicRecord {
+  id: string;
+  entityUid: string;
+  name: string;
+  subtitle: string;
+  branch: BranchKey;
+  kind: RecordKind;
+  template?: EntityTemplate;
+  jurisdiction: string;
+  updatedDate: string;
+  plainSummary: string;
+  whyItMatters: string;
+  takeaways: string[];
+  stafferBrief: string;
+  identifiers: { label: string; value: string }[];
+  stats: KeyStat[];
+  moneySectionTitle: string;
+  moneySectionNote: string;
+  moneyItems: MoneyItem[];
+  scorecardSectionTitle: string;
+  scorecards: ScorecardItem[];
+  events: TimelineEvent[];
+  links: CrossBranchLink[];
+  ddkTables: DdkTableRef[];
+  searchAliases: string[];
+  lifecycle?: {
+    title: string;
+    subtitle: string;
+    stages: LifecycleStage[];
+  };
+  tables?: DataTableSection[];
+  openComment?: OpenCommentInfo;
+  zipCodes?: string[];
+  topics?: string[];
+}
+
+export interface InsightDashboard {
+  id: string;
+  taskId: string;
+  pillar?: InsightPillar;
+  servingTable?: string;
+  kicker: string;
+  accentClass: string;
+  title: string;
+  cardHeadline: string;
+  cardSummary: string;
+  cardStats: { label: string; value: string; tone?: 'default' | 'alert' }[];
+  stackedPreview?: { label: string; pct: number; color: string }[];
+  updatedDate: string;
+  plainSummary: string;
+  whyItMatters: string;
+  takeaways: string[];
+  stafferBrief: string;
+  stats: KeyStat[];
+  comparisonChart: ComparisonChartSection;
+  moneySectionTitle?: string;
+  moneySectionNote?: string;
+  moneyItems?: MoneyItem[];
+  tables: DataTableSection[];
+  scorecardSectionTitle?: string;
+  scorecards?: ScorecardItem[];
+  relatedRecordIds: string[];
+  ddkTables: DdkTableRef[];
+  searchKeywords: string[];
+  dataSource?: 'live' | 'fallback' | 'directory';
+  releaseId?: string;
+  precomputedTrails?: PrecomputedTrail[];
+}
+
+export interface TopicLens {
+  id: string;
+  name: string;
+  subtitle: string;
+  keywords: string[];
+  insightIds: string[];
+}
+
+export interface SearchHit {
+  record: CivicRecord;
+  score: number;
+  matchedIn: string[];
+}
+
+export interface LiveSearchMatch {
+  key: string;
+  archetype: EntityArchetypeId;
+  archetypeLabel: string;
+  engineGroup: ArchetypeEngineGroup;
+  title: string;
+  subtitle: string;
+  catalog:
+    | 'spicygov'
+    | 'spicyentities'
+    | 'refspec'
+    | 'congressional-tech'
+    | 'spicyregs'
+    | 'curated';
+  identifierMatched?: string;
+  conflictFlag?: boolean;
+  curatedRecordId?: string;
+  externalUrl?: string;
+  externalLabel?: string;
+}
+
+export interface ExecutiveOrderSection {
+  number: string;
+  heading: string;
+  paragraphs: string[];
+}
+
+export interface ExecutiveOrderReferenceItem {
+  eoNumber: string;
+  relation: 'Amends' | 'Revokes' | 'Supersedes' | 'Cites';
+  context: string;
+}
+
+export interface ExecutiveOrderDocumentContent {
+  preamble: string;
+  sections: ExecutiveOrderSection[];
+  wordCount: number;
+  frCitation?: string;
+  pageCount?: number;
+  dispositionNotes?: string;
+  eoNotes?: string;
+  effectiveOn?: string;
+  mentionedAgencies: { name: string; key: string }[];
+  referencedOrders: ExecutiveOrderReferenceItem[];
+  citedStatutes: string[];
+}
+
+export interface LiveArchetypeDossier {
+  destinations?: Record<string, CivicDestination>;
+  key: string;
+  archetype: EntityArchetypeId;
+  archetypeLabel: string;
+  engineGroup: ArchetypeEngineGroup;
+  title: string;
+  subtitle: string;
+  catalogSources: string[];
+  servingTable: string;
+  rollupMode: RollupMode;
+  supportsParentRollup: boolean;
+  parentOrg?: { id: string; name: string; subsidiaryCount: number };
+  conflictCount: number;
+  plainSummary: string;
+  whyItMatters: string;
+  identifiersHeading?: string;
+  identifiers: { label: string; value: string; system?: string; href?: string }[];
+  externalLinks?: { label: string; url: string }[];
+  documentContent?: ExecutiveOrderDocumentContent;
+  stats: KeyStat[];
+  lineageStages?: LifecycleStage[];
+  relationships: GraphEdgeRecord[];
+  tables: DataTableSection[];
+  ddkTables: DdkTableRef[];
+  relatedCuratedRecordId?: string;
+  precomputedTrails?: PrecomputedTrail[];
+  /** True when this record exists as a node in the pre-compiled CSR relationship graph */
+  inConnectionGraph?: boolean;
+  /** Resolved canonical graph node ID when inConnectionGraph is true */
+  graphNodeId?: string;
+  /** Pre-ranked hub-filtered 2-hop notable connections for this entity */
+  notableTwoHopPaths?: NotableTwoHopPath[];
+  /** True when no verified record matched the requested key (never falls back to another entity) */
+  notFound?: boolean;
+  /** Intentional search term offered when a requested profile key was not found */
+  suggestedSearchQuery?: string;
+  /** Present when one or more upstream catalog tables failed to refresh and cached data is shown */
+  staleData?: StaleDataNotice;
+}
+
+export interface LiveActivityItem {
+  id: string;
+  date: string;
+  branch: BranchKey;
+  stream: Exclude<FeedStream, 'all'>;
+  title: string;
+  entityName: string;
+  entitySubtitle: string;
+  outcome: string;
+  tone: 'positive' | 'negative' | 'caution' | 'neutral';
+  plainDetail: string;
+  stafferCitation: string;
+  ddkTable: string;
+  targetInsightId?: string;
+  targetArchetype?: EntityArchetypeId;
+  targetKey?: string;
+  /** Direct substantiated official record URL (never a generic directory browser) */
+  externalUrl?: string;
+  externalLabel?: string;
+  /** Explicit generic source browser kept visually and semantically separate from record links */
+  sourceBrowse?: {
+    url: string;
+    publisher: string;
+    label: string;
+  };
+}
+
+export interface LiveStarterChip {
+  label: string;
+  query: string;
+  archetype?: EntityArchetypeId;
+  entityKey?: string;
+}
+
+export interface LiveActivityFeedPayload {
+  releaseId: string;
+  releaseShortId: string;
+  computedAt: string;
+  source: 'live';
+  items: LiveActivityItem[];
+  windowStart?: string;
+  windowEnd?: string;
+  windowDays?: number;
+  excludedOlderCount?: number;
+  sampledScopeNote?: string;
+}
+
+export interface DashboardExplorerTab {
+  id: string;
+  label: string;
+  description?: string;
+  sourceTable?: string;
+}
+
+export interface DashboardExplorerFilterOption {
+  value: string;
+  label: string;
+  count?: number;
+}
+
+export interface DashboardExploreResponse {
+  insightId: string;
+  title: string;
+  subtitle: string;
+  searchPlaceholder: string;
+  sourceTable: string;
+  tabs?: DashboardExplorerTab[];
+  activeTab: string;
+  filterLabel?: string;
+  filterOptions?: DashboardExplorerFilterOption[];
+  activeFilter: string;
+  query: string;
+  sort?: string;
+  dir: 'asc' | 'desc';
+  page: number;
+  pageSize: number;
+  totalRows: number;
+  totalPages: number;
+  scannedRows?: number;
+  sourceTotalRows?: number;
+  scopeNote?: string;
+  columns: DataTableColumn[];
+  rows: DataTableRow[];
+}
+
+export interface TopicBriefingPayload {
+  id: string;
+  name: string;
+  subtitle: string;
+  plainSummary: string;
+  stats: KeyStat[];
+  agencies: {
+    key: string;
+    name: string;
+    shortName: string;
+    ruleCount: number;
+    gaoCount: number;
+  }[];
+  pendingRules: DataTableSection;
+  recentBills: DataTableSection;
+  lobbyingIssues: DataTableSection;
+  policyConcepts: {
+    label: string;
+    scheme: string;
+    definition?: string;
+  }[];
+  dashboardLinks: {
+    insightId: string;
+    title: string;
+    summary: string;
+    kicker: string;
+    filterHint: string;
+    explorer?: { query?: string; filter?: string; tab?: string };
+  }[];
+  ddkTables: DdkTableRef[];
+  releaseId: string;
+  updatedDate: string;
+}

@@ -1,0 +1,112 @@
+import type { Express } from 'express';
+import { ALL_22_ARCHETYPES } from '../../data/archetypeRegistry.ts';
+import type {
+  EntityArchetypeId,
+  EntityTemplate,
+} from '../../types/navigation.ts';
+import {
+  getCatalogTablePreview,
+  previewToCsv,
+} from '../catalogPreviewService.ts';
+import { searchMultiCatalog } from '../graph/graphSearch.ts';
+import { getCatalogStatuses } from '../graph/graphStore.ts';
+import {
+  asyncRoute,
+  clampInt,
+  clampStr,
+  sendCsvDownload,
+  sendJsonCached,
+} from '../httpHelpers.ts';
+import { getPrecomputedTrailsForContext } from '../precomputedTrailsService.ts';
+
+const VALID_ARCHETYPES = new Set<string>(ALL_22_ARCHETYPES.map((a) => a.id));
+
+export function registerCatalogRoutes(app: Express): void {
+  app.get(
+    '/api/catalog/preview',
+    asyncRoute(
+      {
+        label: 'api/catalog/preview',
+        status: 404,
+        fallbackMessage: 'Unable to preview requested catalog table.',
+      },
+      async (req, res) => {
+        const tableName = clampStr(req.query.table, 120).trim();
+        if (!tableName) {
+          res.status(400).json({ error: 'Missing required table query parameter' });
+          return;
+        }
+        const limit = clampInt(req.query.limit, 5, 50, 20);
+        const preview = await getCatalogTablePreview(tableName, limit);
+        if (req.query.format === 'csv') {
+          const csv = previewToCsv(preview);
+          const safeName = tableName.replace(/[^a-z0-9_-]+/gi, '-').toLowerCase();
+          sendCsvDownload(res, `civicledger-${safeName}-sample.csv`, csv);
+          return;
+        }
+        sendJsonCached(res, preview, 300);
+      }
+    )
+  );
+
+  app.get(
+    '/api/trails',
+    asyncRoute(
+      {
+        label: 'api/trails',
+        fallbackMessage: 'Unable to load live precomputed trails.',
+        retryable: true,
+      },
+      async (req, res) => {
+        const archetypeRaw = req.query.archetype
+          ? clampStr(req.query.archetype, 60)
+          : undefined;
+        const archetype =
+          archetypeRaw && VALID_ARCHETYPES.has(archetypeRaw)
+            ? (archetypeRaw as EntityArchetypeId)
+            : undefined;
+        const payload = await getPrecomputedTrailsForContext({
+          insightId: req.query.insightId ? clampStr(req.query.insightId, 80) : undefined,
+          archetype,
+          recordTemplate: req.query.template
+            ? (clampStr(req.query.template, 40) as EntityTemplate)
+            : undefined,
+          limit: req.query.limit ? clampInt(req.query.limit, 1, 12, 2) : undefined,
+        });
+        sendJsonCached(res, payload, 300);
+      }
+    )
+  );
+
+  app.get(
+    '/api/catalogs/status',
+    asyncRoute(
+      {
+        label: 'api/catalogs/status',
+        status: 500,
+        fallbackMessage: 'Unable to load catalog status',
+        exposeError: false,
+      },
+      async (_req, res) => {
+        const catalogs = await getCatalogStatuses();
+        sendJsonCached(res, { catalogs }, 300);
+      }
+    )
+  );
+
+  app.get(
+    '/api/search',
+    asyncRoute(
+      {
+        label: 'api/search',
+        fallbackMessage: 'Unable to execute live multi-catalog search.',
+        retryable: true,
+        exposeError: false,
+      },
+      async (req, res) => {
+        const payload = await searchMultiCatalog(clampStr(req.query.q, 120));
+        sendJsonCached(res, payload, 60);
+      }
+    )
+  );
+}

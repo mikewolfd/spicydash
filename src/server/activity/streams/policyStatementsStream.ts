@@ -1,6 +1,8 @@
-import type { LiveActivityItem } from '../../../types/civic.ts';
+import type { LiveActivityItem } from '../../../types/entities.ts';
 import { asString as str, formatOrdinal } from '../../../utils/civicPrimitives.ts';
-import { formatAdministrationTag } from '../../../utils/displayNormalization.ts';
+import {
+  formatAdministrationTag,
+} from '../../../utils/civicLabelFormatters.ts';
 import {
   clipActivityText,
   compareDescDate,

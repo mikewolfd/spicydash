@@ -4,14 +4,15 @@ import {
   getStableDashboardKicker,
   getStableDashboardTitle,
 } from '../data/dashboardDirectory';
-import {
-  EntityArchetypeId,
+import type { EntityArchetypeId } from '../types/navigation';
+import type { LiveDdkIndex } from '../types/catalog';
+import type {
   InsightDashboard,
-  LiveDdkIndex,
   TopicLens,
-} from '../types/civic';
+} from '../types/entities';
 import { jumpToSectionById } from '../utils/destinationModel';
 import { downloadKeyFigures } from '../utils/downloadFile';
+import { formatCatalogUpdatedLabel } from '../utils/formatters';
 import { CatalogTablesBlock } from './blocks/CatalogTablesBlock';
 import { ComparisonChartBlock } from './blocks/ComparisonChartBlock';
 import { ConnectionTracerBlock } from './blocks/ConnectionTracerBlock';
@@ -116,11 +117,7 @@ export function InsightDashboardView({
       kickerText={stableKicker}
       kickerClassName={insight.accentClass}
       metaItems={[]}
-      dataAsOfLabel={
-        insight.updatedDate && insight.updatedDate !== 'Live'
-          ? `Data through ${insight.updatedDate}`
-          : undefined
-      }
+      dataAsOfLabel={formatCatalogUpdatedLabel(insight.updatedDate)}
       layoutMode={hasScorecards ? 'two-column' : 'full-width'}
       title={stableTitle}
       subtitle={resolvedSubtitle}

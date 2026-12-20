@@ -8,7 +8,7 @@ import type {
   CatalogStatusSummary,
   FederationGraphPayload,
   FederationRoutePayload,
-} from '../../types/civic.ts';
+} from '../../types/catalog.ts';
 import {
   asRawString as str,
   formatUtcShortDate,

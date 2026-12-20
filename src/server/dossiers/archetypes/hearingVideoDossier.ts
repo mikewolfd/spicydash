@@ -1,17 +1,17 @@
 import type { ArchetypeSpec } from '../../../data/archetypeRegistry.ts';
-import type {
-  DataTableSection,
-  LiveArchetypeDossier,
-  RollupMode,
-} from '../../../types/civic.ts';
+import type { RollupMode } from '../../../types/navigation.ts';
+import type { DataTableSection } from '../../../types/visualizations.ts';
+import type { LiveArchetypeDossier } from '../../../types/entities.ts';
 import {
   asString as s,
   truncateText as clip,
 } from '../../../utils/civicPrimitives.ts';
 import {
-  formatCleanDateToken,
   normalizeHearingTitle,
 } from '../../../utils/displayNormalization.ts';
+import {
+  formatCleanDateToken,
+} from '../../../utils/civicLabelFormatters.ts';
 import {
   readCachedDossierSlice,
   type RawDossierRow,

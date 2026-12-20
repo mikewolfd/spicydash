@@ -1,9 +1,12 @@
-import type { LiveActivityItem } from '../../../types/civic.ts';
-import { asString as str } from '../../../utils/civicPrimitives.ts';
+import type { LiveActivityItem } from '../../../types/entities.ts';
 import {
   composeFccFilingUrl,
   composeFccProceedingUrl,
 } from '../../../utils/officialUrlComposer.ts';
+import {
+  FCC_FILINGS_BASE_COLUMNS,
+  parseFccFilingRow,
+} from '../../core/fccFilings.ts';
 import {
   clipActivityText,
   compareDescDate,
@@ -17,21 +20,10 @@ export function transformFccActivityRows(
 ): LiveActivityItem[] {
   const valid = rows
     .map((r) => {
-      const procs = Array.isArray(r.proceedings)
-        ? (r.proceedings as Record<string, unknown>[])
-        : [];
-      const filers = Array.isArray(r.filers)
-        ? (r.filers as Record<string, unknown>[])
-        : [];
-      const bureaus = Array.isArray(r.bureaus)
-        ? (r.bureaus as Record<string, unknown>[])
-        : [];
-      const firstProc = procs[0] ?? {};
-      const firstFiler = filers[0] ?? {};
-      const firstBureau = bureaus[0] ?? {};
-      const filerName = str(firstFiler.name);
-      const procDesc = str(firstProc.description_display || firstProc.description);
-      const bureauName = str(firstBureau.name || firstProc.bureau_name);
+      const parsed = parseFccFilingRow(r);
+      const filerName = parsed.firstFilerName;
+      const procDesc = parsed.firstProceedingDescription;
+      const bureauName = parsed.firstBureauName || parsed.firstProceedingBureauName;
       const isBareBureau =
         !filerName ||
         (bureauName && filerName.toLowerCase() === bureauName.toLowerCase()) ||
@@ -43,12 +35,15 @@ export function transformFccActivityRows(
             ? `${filerName}: ${procDesc}`
             : procDesc || filerName;
       return {
-        submissionId: str(r.id_submission),
+        submissionId: parsed.submissionId,
         name: headline,
-        proc: str(firstProc.name || firstProc.id_proceeding),
+        proc: parsed.firstProceedingName || parsed.firstProceedingId,
         bureau: bureauName,
-        date: parseStrictIsoDate(r.date_received || firstProc.created_date, maxIsoDate),
-        subType: str(r.submission_type, 'Filing'),
+        date: parseStrictIsoDate(
+          parsed.rawDateReceived || parsed.firstProceedingCreatedDate,
+          maxIsoDate
+        ),
+        subType: parsed.submissionType || 'Filing',
       };
     })
     .filter((r) => r.name && r.date)
@@ -104,14 +99,7 @@ export function transformFccActivityRows(
 export const fccStream: ActivityStreamDefinition = {
   id: 'fcc',
   table: 'fcc_filings',
-  columns: [
-    'id_submission',
-    'proceedings',
-    'filers',
-    'bureaus',
-    'date_received',
-    'submission_type',
-  ],
+  columns: [...FCC_FILINGS_BASE_COLUMNS],
   maxRows: 20_000,
   hardCap: 20_000,
   transform: transformFccActivityRows,

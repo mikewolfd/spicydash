@@ -2,7 +2,7 @@ import type {
   NetworkBridgeEvidence,
   NetworkClusterId,
   WeightedNetworkLink,
-} from '../types/civic.ts';
+} from '../types/graph.ts';
 
 export type CorridorDisplayItem =
   | {

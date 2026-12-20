@@ -1,4 +1,7 @@
-import type { AtlasConceptHit, DataTableSection, LiveArchetypeDossier, RollupMode } from '../types/civic.ts';
+import type { RollupMode } from '../types/navigation.ts';
+import type { DataTableSection } from '../types/visualizations.ts';
+import type { AtlasConceptHit } from '../types/graph.ts';
+import type { LiveArchetypeDossier } from '../types/entities.ts';
 import {
   formatBillIdLabel,
   formatCongressFilter,

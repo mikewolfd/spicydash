@@ -1,7 +1,5 @@
-import type {
-  InsightDashboard,
-  InsightPillar,
-} from '../types/civic.ts';
+import type { InsightPillar } from '../types/navigation.ts';
+import type { InsightDashboard } from '../types/entities.ts';
 
 interface DirectorySeed {
   id: string;

@@ -3,6 +3,10 @@ import { asRawString as str, formatIsoDate } from '../../utils/civicPrimitives.t
 import { composeOfficialSourceLink } from '../../utils/officialUrlComposer.ts';
 import { TtlCache } from '../../utils/ttlCache.ts';
 import {
+  FCC_FILINGS_BASE_COLUMNS,
+  parseFccFilingRow,
+} from '../core/fccFilings.ts';
+import {
   readBoundedParquetSlice,
   type ExtendedManifestView,
 } from '../core/parquetSlice.ts';
@@ -134,35 +138,25 @@ export function normalizeFccActivityFilings(
   const normalizedFccAll: AgencyFccFilingRow[] = [];
 
   for (const r of fccRawRows) {
-    const procs = Array.isArray(r.proceedings)
-      ? (r.proceedings as Record<string, unknown>[])
-      : [];
-    const filers = Array.isArray(r.filers)
-      ? (r.filers as Record<string, unknown>[])
-      : [];
-    const bureaus = Array.isArray(r.bureaus)
-      ? (r.bureaus as Record<string, unknown>[])
-      : [];
+    const parsed = parseFccFilingRow(r);
 
     const seenProcsInRow = new Set<string>();
-    for (const p of procs) {
-      const pName = str(p?.name || p?.id_proceeding).trim();
+    for (const pName of parsed.proceedingIds) {
       if (pName && !seenProcsInRow.has(pName)) {
         seenProcsInRow.add(pName);
         fccProceedingCounts.set(pName, (fccProceedingCounts.get(pName) ?? 0) + 1);
       }
     }
 
-    const p0 = procs[0] ?? {};
-    const f0 = filers[0] ?? {};
-    const b0 = bureaus[0] ?? {};
     const row: AgencyFccFilingRow = {
-      submissionId: str(r.id_submission).trim(),
-      docket: str(p0.name || p0.id_proceeding).trim(),
-      filer: str(f0.name || p0.description_display || p0.description).trim(),
-      bureau: str(b0.name || p0.bureau_name).trim() || 'FCC',
-      date: formatIsoDate(r.date_received || p0.created_date),
-      submissionType: str(r.submission_type).trim() || 'Filing',
+      submissionId: parsed.submissionId,
+      docket: parsed.firstProceedingName || parsed.firstProceedingId,
+      filer: parsed.firstFilerName || parsed.firstProceedingDescription,
+      bureau: parsed.firstBureauName || parsed.firstProceedingBureauName || 'FCC',
+      date: formatIsoDate(
+        parsed.rawDateReceived || parsed.firstProceedingCreatedDate
+      ),
+      submissionType: parsed.submissionType || 'Filing',
     };
     if (row.filer || row.docket || row.submissionId) {
       normalizedFccAll.push(row);
@@ -261,14 +255,7 @@ export async function getAgencyActivitySlices(): Promise<AgencyActivitySlices> {
           'status_as_of',
           'priority',
         ];
-        const fccCols = [
-          'id_submission',
-          'proceedings',
-          'filers',
-          'bureaus',
-          'date_received',
-          'submission_type',
-        ];
+        const fccCols = [...FCC_FILINGS_BASE_COLUMNS];
 
         const [oiraRes, oiraExactColsRes, gaoFullRes, gaoReportsRes, fccRes] = await Promise.allSettled([
           oiraEntry?.url && oiraTableTotalRows > 0

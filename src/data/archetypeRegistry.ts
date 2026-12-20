@@ -2,7 +2,7 @@ import type {
   ArchetypeEngineGroup,
   EntityArchetypeId,
   InsightPillar,
-} from '../types/civic.ts';
+} from '../types/navigation.ts';
 
 export interface ArchetypeSpec {
   id: EntityArchetypeId;

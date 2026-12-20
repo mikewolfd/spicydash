@@ -1,11 +1,16 @@
-import { asString as s } from '../../../utils/civicPrimitives.ts';
 import {
-  formatCourtName,
-  formatNatureOfSuit,
+  asString as s } from '../../../utils/civicPrimitives.ts';
+import {
   normalizeCaseName,
   normalizeDisplayName,
   normalizeJudgeLookupName,
 } from '../../../utils/displayNormalization.ts';
+import {
+  formatCourtName,
+} from '../../../utils/civicLabelFormatters.ts';
+import {
+  formatNatureOfSuit,
+} from '../../../utils/civicLabelFormatters.ts';
 import { warnEmpty } from '../../logger.ts';
 import {
   readExplorerSliceRows,

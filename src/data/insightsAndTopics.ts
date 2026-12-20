@@ -1,4 +1,4 @@
-import type { TopicLens } from '../types/civic.ts';
+import type { TopicLens } from '../types/entities.ts';
 
 // Curated collections open unfiltered dashboards. Indexed policy concepts
 // resolve separately through the published topic directory.

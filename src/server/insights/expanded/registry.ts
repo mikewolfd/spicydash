@@ -1,5 +1,5 @@
 import { EXPANDED_24_INSIGHTS } from '../../../data/expandedInsightsRegistry.ts';
-import type { InsightDashboard } from '../../../types/civic.ts';
+import type { InsightDashboard } from '../../../types/entities.ts';
 import { withCardFigures } from '../../dashboardSources.ts';
 import { getMultiCatalogData } from '../../graph/graphStore.ts';
 import type { MultiCatalogDataCache } from '../../graph/graphTypes.ts';

@@ -1,4 +1,4 @@
-import type { InsightDashboard } from '../../../types/civic.ts';
+import type { InsightDashboard } from '../../../types/entities.ts';
 import type { DashboardSources } from '../../dashboardSources.ts';
 import type { CatalogManifestCache } from '../../manifestService.ts';
 

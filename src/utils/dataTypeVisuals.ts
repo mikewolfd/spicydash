@@ -28,7 +28,7 @@ import {
 import type {
   EntityArchetypeId,
   InsightPillar,
-} from '../types/civic';
+} from '../types/navigation';
 
 export interface DataTypeVisual {
   family:

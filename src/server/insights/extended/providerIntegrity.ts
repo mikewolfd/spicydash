@@ -1,4 +1,4 @@
-import type { InsightDashboard } from '../../../types/civic.ts';
+import type { InsightDashboard } from '../../../types/entities.ts';
 import { formatUsdCompact } from '../../../utils/formatters.ts';
 import { readFilteredReleaseTable } from '../../core/parquetSlice.ts';
 import { openPaymentsTotals } from '../../publishedSummaries.ts';

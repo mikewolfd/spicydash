@@ -5,7 +5,7 @@ import { groupDirectoryMatches } from './searchMatching.ts';
 import { formatDashboardCard } from './homepageFormatting.ts';
 import { DASHBOARD_DIRECTORY_30 } from '../data/dashboardDirectory.ts';
 import { TOPIC_LENSES } from '../data/insightsAndTopics.ts';
-import type { LiveSearchMatch } from '../types/civic.ts';
+import type { LiveSearchMatch } from '../types/entities.ts';
 
 test('A directory filter contains precisely the entries counted, including explicit identifiers', () => {
   const topic: LiveSearchMatch = {

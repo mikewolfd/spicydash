@@ -1,10 +1,10 @@
 import type { ArchetypeSpec } from '../../../data/archetypeRegistry.ts';
+import type { EntityArchetypeId } from '../../../types/navigation.ts';
 import type {
-  EntityArchetypeId,
   GraphEdgeRecord,
   GraphNodeSummary,
   NotableTwoHopPath,
-} from '../../../types/civic.ts';
+} from '../../../types/graph.ts';
 import {
   cleanRoleDetail,
   normalizeDisplayName,

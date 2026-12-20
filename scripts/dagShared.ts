@@ -65,7 +65,7 @@ export const SKIP_DIRS = new Set([
 ]);
 
 export function isTestFile(relPath: string): boolean {
-  return /\.test\.[tj]sx?$/.test(relPath);
+  return /\.test\.[tj]sx?$/.test(relPath) || relPath.startsWith('src/test/');
 }
 
 export function isCodeFile(relPath: string): boolean {
@@ -129,6 +129,8 @@ export function classifyLayer(relPath: string): LayerInfo {
   if (relPath.startsWith('src/data/')) return { rank: 2, label: 'L2 data' };
   if (relPath.startsWith('src/utils/')) return { rank: 3, label: 'L3 utils' };
   if (relPath.startsWith('src/context/')) return { rank: 4, label: 'L4 context' };
+  if (relPath.startsWith('src/hooks/')) return { rank: 4, label: 'L4 hooks' };
+  if (relPath.startsWith('src/test/')) return { rank: 7, label: 'L7 test-helper' };
   if (
     relPath === 'src/server/httpHelpers.ts' ||
     relPath === 'src/server/logger.ts' ||
@@ -592,7 +594,9 @@ export function buildRepoGraph(
     const toFile = byPath.get(e.to)!;
     if (fromFile.level.rank === 7 || toFile.level.rank === 7) continue;
     if (
-      (e.from.startsWith('src/components/') || e.from.startsWith('src/context/')) &&
+      (e.from.startsWith('src/components/') ||
+        e.from.startsWith('src/context/') ||
+        e.from.startsWith('src/hooks/')) &&
       e.to.startsWith('src/server/')
     ) {
       layerViolations.push({

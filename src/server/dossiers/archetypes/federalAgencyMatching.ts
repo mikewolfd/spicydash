@@ -1,4 +1,5 @@
-import type { GraphEdgeRecord, LiveArchetypeDossier } from '../../../types/civic.ts';
+import type { GraphEdgeRecord } from '../../../types/graph.ts';
+import type { LiveArchetypeDossier } from '../../../types/entities.ts';
 import {
   cleanRoleDetail,
   normalizeDisplayName,

@@ -1,4 +1,4 @@
-import { MoneyItem } from '../../types/civic';
+import type { MoneyItem } from '../../types/visualizations';
 import { formatUsdCompact } from '../../utils/formatters';
 import { CivicLink } from '../CivicLink';
 

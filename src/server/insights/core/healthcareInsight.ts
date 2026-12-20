@@ -3,8 +3,8 @@ import type {
   ComparisonPoint,
   CoverageCardItem,
   DataTableRow,
-  InsightDashboard,
-} from '../../../types/civic.ts';
+} from '../../../types/visualizations.ts';
+import type { InsightDashboard } from '../../../types/entities.ts';
 import { formatRowCount, formatUsdCompact } from '../../../utils/formatters.ts';
 import {
   cleanDrugBrand,

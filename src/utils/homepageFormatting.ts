@@ -1,8 +1,8 @@
 import type {
   FeedStream,
-  InsightDashboard,
   InsightPillar,
-} from '../types/civic.ts';
+} from '../types/navigation.ts';
+import type { InsightDashboard } from '../types/entities.ts';
 import { getStableDashboardTitle } from '../data/dashboardDirectory.ts';
 import { formatOrdinal } from './civicPrimitives.ts';
 

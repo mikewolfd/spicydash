@@ -3,11 +3,15 @@ import path from 'node:path';
 import type {
   EntityArchetypeId,
   EntityTemplate,
-  InsightDashboard,
-  LiveArchetypeDossier,
+} from '../types/navigation.ts';
+import type {
   PrecomputedTrail,
   PrecomputedTrailsBundle,
-} from '../types/civic.ts';
+} from '../types/catalog.ts';
+import type {
+  InsightDashboard,
+  LiveArchetypeDossier,
+} from '../types/entities.ts';
 import {
   attachTrailsAndEnrichInsight,
   buildAllPrecomputedTrails,

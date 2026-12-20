@@ -1,12 +1,10 @@
-import type {
-  CivicDestination,
-  DataTableRow,
-  InsightDashboard,
-} from '../../../types/civic.ts';
+import type { CivicDestination } from '../../../types/navigation.ts';
+import type { DataTableRow } from '../../../types/visualizations.ts';
+import type { InsightDashboard } from '../../../types/entities.ts';
 import {
   findAgencyRecord,
   type AgencyLookupCandidate,
-} from '../../../utils/federalAgencyProfile.ts';
+} from '../../../utils/federalAgencyMatching.ts';
 import { reportedYes } from '../../dashboardSources.ts';
 import { warnEmpty } from '../../logger.ts';
 import { getMultiCatalogData } from '../../graph/graphStore.ts';

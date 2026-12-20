@@ -1,5 +1,8 @@
 import { createContext, ReactNode, useContext } from 'react';
-import type { CivicDestination, EntityArchetypeId } from '../types/civic';
+import type {
+  CivicDestination,
+  EntityArchetypeId,
+} from '../types/navigation';
 
 export interface CivicNavigationActions {
   navigateToDestination: (destination: CivicDestination) => void;

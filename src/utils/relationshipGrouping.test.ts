@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import type { GraphEdgeRecord } from '../types/civic.ts';
+import type { GraphEdgeRecord } from '../types/graph.ts';
 import { groupProfileRelationships } from './relationshipGrouping.ts';
 
 function makeEdge(overrides: Partial<GraphEdgeRecord>): GraphEdgeRecord {

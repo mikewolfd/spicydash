@@ -1,12 +1,1 @@
-{
-  "src/components/LiveArchetypeView.tsx": 1489,
-  "src/components/blocks/TableVisualizers.tsx": 1415,
-  "src/components/blocks/ConnectionTracerBlock.tsx": 1401,
-  "src/types/civic.ts": 1205,
-  "src/utils/csrGraphIndex.ts": 1151,
-  "src/components/SearchHomeView.tsx": 1138,
-  "src/components/DdkEtlDrawer.tsx": 1137,
-  "src/components/blocks/ComparisonChartBlock.tsx": 968,
-  "src/App.tsx": 871,
-  "src/utils/displayNormalization.ts": 851
-}
+{}

@@ -13,7 +13,7 @@
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import type { PrecomputedTrailsBundle } from '../src/types/civic.ts';
+import type { PrecomputedTrailsBundle } from '../src/types/catalog.ts';
 import {
   DDK_FEDERATION_POINTER_URL,
   parseFederationRecordGraph,

@@ -1,16 +1,21 @@
+import type { EntityArchetypeId } from '../../types/navigation.ts';
+import type {
+  DataTableColumn,
+  DataTableRow,
+} from '../../types/visualizations.ts';
 import type {
   DashboardExplorerFilterOption,
   DashboardExplorerTab,
-  DataTableColumn,
-  DataTableRow,
-  EntityArchetypeId,
-} from '../../types/civic.ts';
-import { asString as s } from '../../utils/civicPrimitives.ts';
+} from '../../types/entities.ts';
+import {
+  asString as s } from '../../utils/civicPrimitives.ts';
 import {
   cleanRoleDetail,
-  formatCleanDateToken,
   normalizeDisplayName,
 } from '../../utils/displayNormalization.ts';
+import {
+  formatCleanDateToken,
+} from '../../utils/civicLabelFormatters.ts';
 import {
   formatLifecycleEventKind,
   formatRelationshipLabel,

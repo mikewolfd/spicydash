@@ -1,13 +1,15 @@
 import type {
   EntityArchetypeId,
   EntityTemplate,
+} from '../types/navigation.ts';
+import type {
   FederationGraphPayload,
   FederationRouteHop,
-  InsightDashboard,
   PrecomputedTrail,
   PrecomputedTrailEntityRecipe,
   PrecomputedTrailMetric,
-} from '../types/civic.ts';
+} from '../types/catalog.ts';
+import type { InsightDashboard } from '../types/entities.ts';
 import {
   DDK_FEDERATION_POINTER_URL,
   SPICYENTITIES_POINTER_URL,

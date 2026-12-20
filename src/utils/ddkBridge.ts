@@ -1,14 +1,16 @@
-import {
-  CatalogConceptRef,
-  CatalogRelationship,
-  DdkTableRef,
-  InsightDashboard,
+import type { DdkTableRef } from '../types/navigation';
+import type {
   DataTableSection,
   DataTableRow,
+} from '../types/visualizations';
+import type {
+  CatalogConceptRef,
+  CatalogRelationship,
   LiveCatalogGraph,
   LiveDdkIndex,
   LiveDdkTableInfo,
-} from '../types/civic';
+} from '../types/catalog';
+import type { InsightDashboard } from '../types/entities';
 import {
   DDK_CATALOG_WEB_URL,
   DDK_DATA_ORIGIN,

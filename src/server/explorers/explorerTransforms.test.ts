@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { DASHBOARD_DIRECTORY_30 } from '../../data/dashboardDirectory.ts';
-import type { DataTableRow } from '../../types/civic.ts';
+import type { DataTableRow } from '../../types/visualizations.ts';
 import { buildCsvDocument } from '../../utils/displayNormalization.ts';
 import { transformCongressBillsCatalog } from './datasets/billDiffsExplorer.ts';
 import { transformBudgetHistoryRows } from './datasets/budgetExplorer.ts';

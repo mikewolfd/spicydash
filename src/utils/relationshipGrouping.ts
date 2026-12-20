@@ -1,4 +1,4 @@
-import type { GraphEdgeRecord } from '../types/civic.ts';
+import type { GraphEdgeRecord } from '../types/graph.ts';
 import {
   formatRelationshipLabel,
   getRelationshipProvenance,

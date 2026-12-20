@@ -1,9 +1,12 @@
-import type { DashboardExplorerTab, EntityArchetypeId } from '../../../types/civic.ts';
+import type { EntityArchetypeId } from '../../../types/navigation.ts';
+import type { DashboardExplorerTab } from '../../../types/entities.ts';
 import {
   cleanRoleDetail,
-  formatCleanDateToken,
   normalizeDisplayName,
 } from '../../../utils/displayNormalization.ts';
+import {
+  formatCleanDateToken,
+} from '../../../utils/civicLabelFormatters.ts';
 import { getMultiCatalogData } from '../../graph/graphStore.ts';
 import {
   topFilterOptions,

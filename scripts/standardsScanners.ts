@@ -72,6 +72,39 @@ function skipWhitespace(text: string, idx: number): number {
 }
 
 /**
+ * Scans forward from after a variable name in scrubbed code to locate its
+ * top-level assignment `=` (skipping type annotations and nested delimiters).
+ */
+function findTopLevelAssignmentEq(scrubbed: string, startOffset: number): number {
+  let k = startOffset;
+  let angleDepth = 0;
+  let localBrace = 0;
+  let parenDepth = 0;
+  while (k < scrubbed.length) {
+    const ch = scrubbed[k];
+    if (ch === ';' && localBrace === 0 && parenDepth === 0) return -1;
+    if (
+      ch === '=' &&
+      scrubbed[k + 1] !== '>' &&
+      scrubbed[k + 1] !== '=' &&
+      angleDepth === 0 &&
+      localBrace === 0 &&
+      parenDepth === 0
+    ) {
+      return k;
+    }
+    if (ch === '{') localBrace += 1;
+    else if (ch === '}') localBrace = Math.max(0, localBrace - 1);
+    else if (ch === '(') parenDepth += 1;
+    else if (ch === ')') parenDepth = Math.max(0, parenDepth - 1);
+    else if (ch === '<') angleDepth += 1;
+    else if (ch === '>') angleDepth = Math.max(0, angleDepth - 1);
+    k += 1;
+  }
+  return -1;
+}
+
+/**
  * Given the character index right after `=` in a `const/let/var name = ...`
  * declaration on scrubbed code, returns the index of the function body `{` if
  * the initializer is a function expression or block arrow function, or `-2` if
@@ -283,35 +316,10 @@ export function findDuplicateTopLevelFunctions(
             /^\s*(?:export\s+)?(?:const|let|var)\s+([A-Za-z_$][A-Za-z0-9_$]*)\b/
           );
           if (varMatch) {
-            // Find the top-level assignment `=` (skipping type annotations)
-            const declOffset = lineStartOffset + varMatch[0].length;
-            let k = declOffset;
-            let angleDepth = 0;
-            let localBrace = 0;
-            let parenDepth = 0;
-            let eqIdx = -1;
-            while (k < scrubbed.length) {
-              const ch = scrubbed[k];
-              if (ch === ';' && localBrace === 0 && parenDepth === 0) break;
-              if (
-                ch === '=' &&
-                scrubbed[k + 1] !== '>' &&
-                scrubbed[k + 1] !== '=' &&
-                angleDepth === 0 &&
-                localBrace === 0 &&
-                parenDepth === 0
-              ) {
-                eqIdx = k;
-                break;
-              }
-              if (ch === '{') localBrace += 1;
-              else if (ch === '}') localBrace = Math.max(0, localBrace - 1);
-              else if (ch === '(') parenDepth += 1;
-              else if (ch === ')') parenDepth = Math.max(0, parenDepth - 1);
-              else if (ch === '<') angleDepth += 1;
-              else if (ch === '>') angleDepth = Math.max(0, angleDepth - 1);
-              k += 1;
-            }
+            const eqIdx = findTopLevelAssignmentEq(
+              scrubbed,
+              lineStartOffset + varMatch[0].length
+            );
             if (eqIdx >= 0 && inspectFunctionInitializer(scrubbed, eqIdx + 1) !== -1) {
               const fnName = varMatch[1];
               const list = declsByName.get(fnName) ?? [];
@@ -589,33 +597,7 @@ export function findFunctionsWithLineCounts(
   for (const m of scrubbed.matchAll(varFnRe)) {
     const startIdx = m.index ?? 0;
     const name = m[1];
-    let k = startIdx + m[0].length;
-    let angleDepth = 0;
-    let localBrace = 0;
-    let parenDepth = 0;
-    let eqIdx = -1;
-    while (k < scrubbed.length) {
-      const ch = scrubbed[k];
-      if (ch === ';' && localBrace === 0 && parenDepth === 0) break;
-      if (
-        ch === '=' &&
-        scrubbed[k + 1] !== '>' &&
-        scrubbed[k + 1] !== '=' &&
-        angleDepth === 0 &&
-        localBrace === 0 &&
-        parenDepth === 0
-      ) {
-        eqIdx = k;
-        break;
-      }
-      if (ch === '{') localBrace += 1;
-      else if (ch === '}') localBrace = Math.max(0, localBrace - 1);
-      else if (ch === '(') parenDepth += 1;
-      else if (ch === ')') parenDepth = Math.max(0, parenDepth - 1);
-      else if (ch === '<') angleDepth += 1;
-      else if (ch === '>') angleDepth = Math.max(0, angleDepth - 1);
-      k += 1;
-    }
+    const eqIdx = findTopLevelAssignmentEq(scrubbed, startIdx + m[0].length);
     if (eqIdx < 0) continue;
     const openBrace = inspectFunctionInitializer(scrubbed, eqIdx + 1);
     if (openBrace < 0 || seenOffsets.has(openBrace)) continue;

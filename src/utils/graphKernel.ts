@@ -1,10 +1,10 @@
+import type { LifecycleStage } from '../types/visualizations.ts';
 import type {
   AtlasConceptHit,
   ConflictTriangleItem,
   GraphEdgeRecord,
   GraphPathResult,
-  LifecycleStage,
-} from '../types/civic.ts';
+} from '../types/graph.ts';
 import {
   formatRelationshipLabel,
   formatTopicRelationLabel,

@@ -1,5 +1,7 @@
 import givenNames from '../../third_party/congressional-tech/person-nicknames.json' with { type: 'json' };
-import type { DataTableSection, EntityArchetypeId, LiveSearchMatch } from '../types/civic.ts';
+import type { EntityArchetypeId } from '../types/navigation.ts';
+import type { DataTableSection } from '../types/visualizations.ts';
+import type { LiveSearchMatch } from '../types/entities.ts';
 import { normalizeSearchText } from '../utils/searchMatching.ts';
 
 type Row = Record<string, unknown>;

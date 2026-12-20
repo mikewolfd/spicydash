@@ -1,5 +1,6 @@
 import type { ArchetypeSpec } from '../../data/archetypeRegistry.ts';
-import type { LiveArchetypeDossier, RollupMode } from '../../types/civic.ts';
+import type { RollupMode } from '../../types/navigation.ts';
+import type { LiveArchetypeDossier } from '../../types/entities.ts';
 import { TtlCache } from '../../utils/ttlCache.ts';
 import { readBoundedParquetSlice } from '../core/parquetSlice.ts';
 import { logDegradedRead } from '../logger.ts';

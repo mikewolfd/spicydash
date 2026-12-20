@@ -1,8 +1,6 @@
-import type {
-  CivicDestination,
-  ComparisonPoint,
-  InsightDashboard,
-} from '../../../types/civic.ts';
+import type { CivicDestination } from '../../../types/navigation.ts';
+import type { ComparisonPoint } from '../../../types/visualizations.ts';
+import type { InsightDashboard } from '../../../types/entities.ts';
 import {
   asString as str,
   formatIsoDate,

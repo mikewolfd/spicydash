@@ -1,5 +1,5 @@
 import { fetchApiJson } from './api';
-import { InsightDashboard } from '../types/civic';
+import type { InsightDashboard } from '../types/entities';
 
 export interface LiveInsightsResponse {
   releaseId: string;

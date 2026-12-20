@@ -1,4 +1,4 @@
-import type { LiveActivityItem } from '../../types/civic.ts';
+import type { LiveActivityItem } from '../../types/entities.ts';
 import { truncateText } from '../../utils/civicPrimitives.ts';
 
 export type ActivityStreamId =

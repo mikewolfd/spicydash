@@ -1,5 +1,8 @@
 import { escapeRegExp } from './civicPrimitives.ts';
-import type { InsightDashboard, LiveSearchMatch } from '../types/civic.ts';
+import type {
+  InsightDashboard,
+  LiveSearchMatch,
+} from '../types/entities.ts';
 
 export const DIRECTORY_RESULT_LIMIT = 24;
 

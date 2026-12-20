@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import type { LiveActivityItem } from '../../types/civic.ts';
+import type { LiveActivityItem } from '../../types/entities.ts';
 import { formatFecMatterLabel, formatFecStatusLabel } from '../fecMatters.ts';
 import {
   buildHouseActivityReportTitle,

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import type { DdkTableRef } from '../types/civic.ts';
+import type { DdkTableRef } from '../types/navigation.ts';
 import {
   buildCatalogJoinSnippets,
   buildTableSnippets,

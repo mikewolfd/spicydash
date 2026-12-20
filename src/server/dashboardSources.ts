@@ -1,4 +1,5 @@
-import type { DdkTableRef, InsightDashboard } from '../types/civic.ts';
+import type { DdkTableRef } from '../types/navigation.ts';
+import type { InsightDashboard } from '../types/entities.ts';
 
 // A new list is created for each dashboard build, including cache hits on individual files.
 export class DashboardSources {

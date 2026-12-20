@@ -1,10 +1,10 @@
 import type { ArchetypeSpec } from '../../../data/archetypeRegistry.ts';
+import type { RollupMode } from '../../../types/navigation.ts';
 import type {
   DataTableSection,
   KeyStat,
-  LiveArchetypeDossier,
-  RollupMode,
-} from '../../../types/civic.ts';
+} from '../../../types/visualizations.ts';
+import type { LiveArchetypeDossier } from '../../../types/entities.ts';
 import {
   asNumber as n,
   asString as s,
@@ -12,9 +12,11 @@ import {
   truncateText as clip,
 } from '../../../utils/civicPrimitives.ts';
 import {
-  formatCleanDateToken,
   normalizeDisplayName,
 } from '../../../utils/displayNormalization.ts';
+import {
+  formatCleanDateToken,
+} from '../../../utils/civicLabelFormatters.ts';
 import {
   readCachedDossierSlice,
   type RawDossierRow,

@@ -2,9 +2,9 @@ import type {
   ComparisonPoint,
   DataTableRow,
   DumbbellItem,
-  InsightDashboard,
   ScorecardItem,
-} from '../../../types/civic.ts';
+} from '../../../types/visualizations.ts';
+import type { InsightDashboard } from '../../../types/entities.ts';
 import { computeDumbbellSpan } from '../../../utils/chartMath.ts';
 import {
   toNum,

@@ -1,4 +1,5 @@
-import type { DashboardExploreResponse, DataTableRow } from '../../types/civic.ts';
+import type { DataTableRow } from '../../types/visualizations.ts';
+import type { DashboardExploreResponse } from '../../types/entities.ts';
 import { buildCsvDocument } from '../../utils/displayNormalization.ts';
 import { TtlCache } from '../../utils/ttlCache.ts';
 import { getLiveManifest } from '../manifestService.ts';

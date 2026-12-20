@@ -2,7 +2,7 @@ import type {
   ExecutiveOrderDocumentContent,
   ExecutiveOrderReferenceItem,
   ExecutiveOrderSection,
-} from '../types/civic.ts';
+} from '../types/entities.ts';
 
 export interface ParsedExecutiveOrderMeta {
   frCitation?: string;

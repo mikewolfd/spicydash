@@ -1,4 +1,5 @@
-import type { DdkTableRef, InsightDashboard } from '../../../types/civic.ts';
+import type { DdkTableRef } from '../../../types/navigation.ts';
+import type { InsightDashboard } from '../../../types/entities.ts';
 import { formatRelationshipLabel } from '../../../utils/formatters.ts';
 import { sourceTables, witnessMeasures } from '../../dashboardSources.ts';
 import type { MultiCatalogDataCache, WitnessDecisionRow } from '../../graph/graphTypes.ts';

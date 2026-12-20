@@ -1,4 +1,4 @@
-import type { DashboardExplorerTab } from '../../../types/civic.ts';
+import type { DashboardExplorerTab } from '../../../types/entities.ts';
 import {
   asNumber as n,
   asString as s,

@@ -254,3 +254,57 @@ export function formatIdentifierName(raw: string | null | undefined): string {
     .join(' ');
 }
 
+/**
+ * Format a catalog manifest update date honestly as a catalog publication timestamp
+ * rather than falsely claiming source records span through that date.
+ */
+export function formatCatalogUpdatedLabel(
+  updatedDate?: string | null
+): string | undefined {
+  const trimmed = updatedDate?.trim();
+  if (!trimmed || trimmed.toLowerCase() === 'live') return undefined;
+  return `Catalog updated ${trimmed}`;
+}
+
+const PRESERVED_FILTER_TOKENS = new Set(['FCC', 'SEC', 'U.S.', 'OIRA', 'GAO', 'FEC', 'IRS', 'EPA', 'FDA', 'CMS', 'HHS', 'LDA', 'CFR']);
+
+function pluralizeNoun(word: string): string {
+  const lower = word.toLowerCase();
+  if (lower.endsWith('status')) return `${word}es`;
+  if (/(?:s|ss|sh|ch|x|z)$/i.test(lower)) return `${word}es`;
+  if (/[^aeiou]y$/i.test(lower)) return `${word.slice(0, -1)}ies`;
+  return `${word}s`;
+}
+
+function formatFilterPhrasePlural(phrase: string): string {
+  const tokens = phrase.trim().split(/\s+/).filter(Boolean);
+  if (tokens.length === 0) return 'categories';
+  return tokens
+    .map((token, idx) => {
+      const upper = token.toUpperCase();
+      const base = PRESERVED_FILTER_TOKENS.has(upper)
+        ? upper
+        : token === 'Code' && idx > 0 && tokens[idx - 1].toUpperCase() === 'U.S.'
+          ? 'Code'
+          : token.toLowerCase();
+      return idx === tokens.length - 1 ? pluralizeNoun(base) : base;
+    })
+    .join(' ');
+}
+
+/**
+ * Build a grammatically correct "All <plural>" option label for explorer filter selects
+ * (e.g. "Congress" -> "All congresses", "Agency" -> "All agencies", "Agency / Body" -> "All agencies & bodies").
+ */
+export function formatAllFilterOptionLabel(filterLabel?: string | null): string {
+  const trimmed = filterLabel?.trim();
+  if (!trimmed) return 'All categories';
+  if (trimmed.includes('/')) {
+    const parts = trimmed
+      .split('/')
+      .map((part) => formatFilterPhrasePlural(part))
+      .filter(Boolean);
+    return `All ${parts.join(' & ')}`;
+  }
+  return `All ${formatFilterPhrasePlural(trimmed)}`;
+}

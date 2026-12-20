@@ -1,8 +1,8 @@
 import type {
   ComparisonPoint,
   DataTableRow,
-  InsightDashboard,
-} from '../../../types/civic.ts';
+} from '../../../types/visualizations.ts';
+import type { InsightDashboard } from '../../../types/entities.ts';
 import { computeYoYPercent } from '../../../utils/chartMath.ts';
 import { formatUsdCompact } from '../../../utils/formatters.ts';
 import { composeCongressBillUrl } from '../../../utils/officialUrlComposer.ts';

@@ -1,6 +1,6 @@
 import { parquetMetadataAsync, asyncBufferFromUrl, parquetReadObjects } from 'hyparquet';
 import { compressors } from 'hyparquet-compressors';
-import type { CatalogTablePreviewResponse } from '../types/civic.ts';
+import type { CatalogTablePreviewResponse } from '../types/catalog.ts';
 import { assertAllowedCatalogUrl, getLiveManifest } from './manifestService.ts';
 import { buildCsvDocument } from '../utils/displayNormalization.ts';
 import { TtlCache } from '../utils/ttlCache.ts';

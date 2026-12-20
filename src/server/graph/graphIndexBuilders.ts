@@ -1,17 +1,19 @@
 import type {
-  CatalogStatusSummary,
   CivicDestination,
   EntityArchetypeId,
+} from '../../types/navigation.ts';
+import type {
+  CatalogStatusSummary,
   FederationGraphPayload,
-  GraphEdgeRecord,
-  LiveArchetypeDossier,
-} from '../../types/civic.ts';
+} from '../../types/catalog.ts';
+import type { GraphEdgeRecord } from '../../types/graph.ts';
+import type { LiveArchetypeDossier } from '../../types/entities.ts';
 import { asRawString as str, formatIsoDate } from '../../utils/civicPrimitives.ts';
 import { buildCsrGraphIndex, type CsrGraphIndex } from '../../utils/csrGraphIndex.ts';
 import { normalizeEntityMatchText } from '../../utils/entityGraphMatching.ts';
+import { getAgencyNameVariants } from '../../utils/federalAgencyMatching.ts';
 import {
   formatNominationRecordLabel,
-  getAgencyNameVariants,
   resolveRelationshipEndpointDisplay,
 } from '../../utils/federalAgencyProfile.ts';
 import {

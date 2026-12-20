@@ -1,10 +1,14 @@
-import type { DataTableRow, InsightDashboard } from '../../../types/civic.ts';
-import { asString as str } from '../../../utils/civicPrimitives.ts';
+import type { DataTableRow } from '../../../types/visualizations.ts';
+import type { InsightDashboard } from '../../../types/entities.ts';
 import { formatRowCount } from '../../../utils/formatters.ts';
 import {
   composeFccFilingUrl,
   composeFccProceedingUrl,
 } from '../../../utils/officialUrlComposer.ts';
+import {
+  FCC_FILINGS_BASE_COLUMNS,
+  parseFccFilingRow,
+} from '../../core/fccFilings.ts';
 import {
   formatDateOrFallback,
   makeBars,
@@ -22,22 +26,10 @@ export function transformTelecomIndependent(
 ): InsightDashboard {
   const submissionsByProceeding = new Map<string, Set<string>>();
   const normalizedFcc = fcc.rows.map((r) => {
-    const procs = Array.isArray(r.proceedings)
-      ? (r.proceedings as Record<string, unknown>[])
-      : [];
-    const filers = Array.isArray(r.filers)
-      ? (r.filers as Record<string, unknown>[])
-      : [];
-    const bureaus = Array.isArray(r.bureaus)
-      ? (r.bureaus as Record<string, unknown>[])
-      : [];
-    const firstProc = procs[0] ?? {};
-    const firstFiler = filers[0] ?? {};
-    const firstBureau = bureaus[0] ?? {};
-    const proceeding = str(firstProc.name, 'Not listed');
-    const submission = str(r.id_submission);
-    for (const proc of procs) {
-      const key = str(proc.name);
+    const parsed = parseFccFilingRow(r);
+    const proceeding = parsed.firstProceedingName || 'Not listed';
+    const submission = parsed.submissionId;
+    for (const key of parsed.proceedingNames) {
       if (!key || !submission) continue;
       const ids = submissionsByProceeding.get(key) ?? new Set<string>();
       ids.add(submission);
@@ -46,12 +38,12 @@ export function transformTelecomIndependent(
     return {
       submissionId: submission,
       proceeding,
-      filer: str(firstFiler.name, 'Filer unavailable'),
-      bureau: str(firstBureau.name || firstProc.bureau_name, 'Unspecified')
+      filer: parsed.firstFilerName || 'Filer unavailable',
+      bureau: (parsed.firstBureauName || parsed.firstProceedingBureauName || 'Unspecified')
         .replace(/\s+&\s+/g, ' and ')
         .replace(/\s+/g, ' '),
-      subType: str(r.submission_type, 'Filing'),
-      date: formatDateOrFallback(r.date_received),
+      subType: parsed.submissionType || 'Filing',
+      date: formatDateOrFallback(parsed.rawDateReceived),
     };
   });
 
@@ -192,15 +184,7 @@ export async function buildTelecomIndependentInsight(
   const [fcc, frDockets] = await Promise.all([
     ctx.read(
       'fcc_filings',
-      [
-        'id_submission',
-        'proceedings',
-        'filers',
-        'bureaus',
-        'submission_type',
-        'date_received',
-        'filing_status',
-      ],
+      [...FCC_FILINGS_BASE_COLUMNS, 'filing_status'],
       50_000
     ),
     ctx.count('federal_register_docket_candidates'),
