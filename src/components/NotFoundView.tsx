@@ -16,8 +16,9 @@ export interface NotFoundViewProps {
   onSubmitSearch: (query: string) => void;
   onOpenInsight?: (insight: InsightDashboard) => void;
   onOpenTopic?: (topic: TopicLens) => void;
-  onOpenArchetype?: (archetype: EntityArchetypeId, key: string) => void;
+  onOpenArchetype?: (archetype: EntityArchetypeId, key: string, displayName?: string) => void;
   insights?: InsightDashboard[];
+  omitShellHeading?: boolean;
 }
 
 /**
@@ -37,7 +38,47 @@ export function NotFoundView({
   onOpenTopic,
   onOpenArchetype,
   insights = [],
+  omitShellHeading = false,
 }: NotFoundViewProps) {
+  const card = (
+    <AsyncState
+      kind="not-found"
+      title={omitShellHeading ? undefined : heading}
+      detail={detail}
+      className={omitShellHeading ? 'mt-4 max-w-none' : 'max-w-none'}
+      action={
+        <>
+          <Button variant="primary" onClick={onGoHome}>
+            <Home className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>Go to home</span>
+          </Button>
+          <Button variant="secondary" onClick={onBack}>
+            <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>{backLabel}</span>
+          </Button>
+        </>
+      }
+    >
+      <div className="mt-6 max-w-xl">
+        <SearchBar
+          value={searchQuery}
+          onChange={onSearchQueryChange}
+          onSubmit={onSubmitSearch}
+          onSelectInsight={onOpenInsight}
+          onSelectTopic={onOpenTopic}
+          onSelectArchetype={onOpenArchetype}
+          insights={insights}
+          variant="compact"
+          submitVariant="primary"
+        />
+      </div>
+    </AsyncState>
+  );
+
+  if (omitShellHeading) {
+    return card;
+  }
+
   return (
     <main className="mx-auto max-w-4xl px-4 sm:px-6 pt-8 pb-20">
       <button
@@ -49,38 +90,7 @@ export function NotFoundView({
         <span>{backLabel}</span>
       </button>
 
-      <AsyncState
-        kind="not-found"
-        title={heading}
-        detail={detail}
-        className="max-w-none"
-        action={
-          <>
-            <Button variant="primary" onClick={onGoHome}>
-              <Home className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>Go to home</span>
-            </Button>
-            <Button variant="secondary" onClick={onBack}>
-              <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>{backLabel}</span>
-            </Button>
-          </>
-        }
-      >
-        <div className="mt-6 max-w-xl">
-          <SearchBar
-            value={searchQuery}
-            onChange={onSearchQueryChange}
-            onSubmit={onSubmitSearch}
-            onSelectInsight={onOpenInsight}
-            onSelectTopic={onOpenTopic}
-            onSelectArchetype={onOpenArchetype}
-            insights={insights}
-            variant="compact"
-            submitVariant="primary"
-          />
-        </div>
-      </AsyncState>
+      {card}
     </main>
   );
 }

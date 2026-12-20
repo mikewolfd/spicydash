@@ -19,6 +19,7 @@ import { TopicBriefingOverview } from './topic/TopicBriefingOverview';
 import { AsyncState } from './ui/AsyncState';
 import { Button } from './ui/Button';
 import { Card } from './ui/Card';
+import { GlossaryText } from './ui/TermDef';
 
 interface TopicLensViewProps {
   topic: TopicLens;
@@ -27,7 +28,7 @@ interface TopicLensViewProps {
   onSubmitSearch: (query: string) => void;
   onOpenInsight: (insight: InsightDashboard, explorer?: ExplorerRequest) => void;
   onOpenTopic: (topic: TopicLens) => void;
-  onOpenArchetype: (archetype: EntityArchetypeId, key: string) => void;
+  onOpenArchetype: (archetype: EntityArchetypeId, key: string, displayName?: string) => void;
   onBack: () => void;
   backLabel: string;
   onOpenCatalogDrawer: (tableName?: string) => void;
@@ -64,7 +65,7 @@ function CollapsibleTopicTable({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="font-editorial font-semibold text-xl text-ink">
-            {section.title}
+            <GlossaryText text={section.title} />
           </h2>
           <p className="mt-0.5 text-xs text-ink-secondary">
             {section.rows.length} rows available
@@ -167,10 +168,11 @@ export function TopicLensView({
         formatCatalogUpdatedLabel(briefing?.updatedDate) ?? '',
       ].filter(Boolean)}
       title={topic.name}
-      subtitle={briefing?.plainSummary || topic.subtitle}
+      subtitle={topic.subtitle}
       atAGlance={
         briefing
           ? buildTopicAtAGlance({
+              topicId: topic.id,
               topicName: topic.name,
               stats: briefing.stats,
               updatedDate: briefing.updatedDate,
@@ -279,7 +281,7 @@ export function TopicLensView({
                 </h2>
               </div>
               <p className="mt-1 text-xs text-ink-secondary">
-                Official subject classifications used across CRS bills, CFR regulations, and agency indexes.
+                <GlossaryText text="Official subject classifications used across CRS bills, CFR regulations, and agency indexes." />
               </p>
               <div className="mt-4 flex flex-wrap gap-2">
                 {briefing.policyConcepts.map((c) => {
@@ -295,7 +297,7 @@ export function TopicLensView({
                       onClick={(e) => {
                         if (!isPlainLeftClick(e)) return;
                         e.preventDefault();
-                        onOpenArchetype('atlas-concept', c.label);
+                        onOpenArchetype('atlas-concept', c.label, c.label);
                       }}
                       className="inline-flex min-h-11 sm:min-h-8 items-center gap-1.5 rounded-md border border-line bg-paper px-3 py-1.5 text-xs font-medium text-ink hover:border-accent-line hover:text-link transition-colors"
                     >

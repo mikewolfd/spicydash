@@ -11,6 +11,7 @@ import { AsyncState } from '../ui/AsyncState';
 import { Button } from '../ui/Button';
 import { ControlRow, SelectField } from '../ui/ControlRow';
 import { FilterChip } from '../ui/FilterChip';
+import { GlossaryText } from '../ui/TermDef';
 import { HomeActivityRow } from './HomeActivityRow';
 
 const STREAM_FILTERS: { key: FeedStream; label: string }[] = [
@@ -69,7 +70,7 @@ export function HomeActivityFeedSection({
     return activityItems.filter((item) => item.stream === activeStream);
   }, [activityItems, activeStream]);
 
-  const visibleFeed = showAllFeed ? filteredFeed : filteredFeed.slice(0, 8);
+  const visibleFeed = showAllFeed ? filteredFeed : filteredFeed.slice(0, 5);
   const fallbackId = STREAM_FALLBACK_DASHBOARD_ID[activeStream];
   const fallbackInsight = fallbackId ? insightsById.get(fallbackId) : undefined;
   const fallbackTitle = fallbackId
@@ -91,9 +92,13 @@ export function HomeActivityFeedSection({
             Recent activity
           </h2>
           <p className="mt-1 text-sm text-ink-secondary">
-            {activityFeed?.sampledScopeNote
-              ? activityFeed.sampledScopeNote
-              : 'Latest dated orders, policy statements, rules, court filings, disclosures, and oversight reports from sampled federal sources.'}
+            <GlossaryText
+              text={
+                activityFeed?.sampledScopeNote
+                  ? activityFeed.sampledScopeNote
+                  : 'Latest dated orders, policy statements, rules, court filings, disclosures, and oversight reports from sampled federal sources.'
+              }
+            />
           </p>
         </div>
         <span className="min-w-0 text-xs text-ink-muted tabular-nums">
@@ -241,13 +246,15 @@ export function HomeActivityFeedSection({
         </ol>
       )}
 
-      {filteredFeed.length > 8 && (
+      {filteredFeed.length > 5 && (
         <div className="mt-4 flex justify-start">
           <Button
             variant="secondary"
             onClick={() => onChangeShowAllFeed(!showAllFeed)}
           >
-            {showAllFeed ? 'Show fewer items' : 'Show more recent items'}
+            {showAllFeed
+              ? 'Show fewer items'
+              : `Show all ${filteredFeed.length.toLocaleString('en-US')} recent items`}
           </Button>
         </div>
       )}

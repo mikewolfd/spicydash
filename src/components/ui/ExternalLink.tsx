@@ -66,7 +66,7 @@ export function ExternalLink({
   const variantClasses =
     variant === 'secondary'
       ? 'min-h-11 sm:min-h-0 sm:h-9 max-w-full justify-center rounded-md border border-line-strong bg-card px-3.5 py-2 sm:py-0 text-sm font-semibold text-ink hover:border-accent-line hover:bg-subtle transition-colors sm:whitespace-nowrap'
-      : `text-link underline underline-offset-2 decoration-line hover:decoration-accent-line whitespace-nowrap ${
+      : `text-link underline underline-offset-2 decoration-line hover:decoration-accent-line whitespace-normal max-w-full min-w-11 sm:min-w-6 ${
           compact ? 'min-h-11 sm:min-h-6 py-1 sm:py-0 text-sm' : 'min-h-11 sm:min-h-7 text-sm'
         }`;
 

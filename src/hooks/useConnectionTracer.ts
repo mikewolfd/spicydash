@@ -28,10 +28,25 @@ export const CLUSTER_BADGE_STYLES: Record<NetworkClusterId, string> = {
   testimony: 'border-line bg-subtle text-ink-secondary',
 };
 
-export function archetypeForNodeKind(kind: string): EntityArchetypeId {
-  return kind.toLowerCase().includes('org')
-    ? 'corporate-family'
-    : 'lobbyist-witness';
+const PAC_OR_CAMPAIGN_REL_RE =
+  /(?:principal_campaign|leadership_pac|connected_pac|authorized_committee|joint_fundraising|campaign_committee|\bpac\b)/i;
+const PAC_OR_CAMPAIGN_LABEL_RE =
+  /\bPAC\b|Political Action Committee|\bfor Congress\b|\bfor Senate\b|\bfor President\b|\bVictory Fund\b|\bCampaign Committee\b|\bCommittee to Re-?Elect\b/i;
+
+export function archetypeForNodeKind(
+  kind: string,
+  hint?: { label?: string; rel?: string }
+): EntityArchetypeId {
+  if (kind.toLowerCase().includes('org')) {
+    if (
+      (hint?.rel && PAC_OR_CAMPAIGN_REL_RE.test(hint.rel)) ||
+      (hint?.label && PAC_OR_CAMPAIGN_LABEL_RE.test(hint.label))
+    ) {
+      return 'pac-committee';
+    }
+    return 'corporate-family';
+  }
+  return 'lobbyist-witness';
 }
 
 export interface UseConnectionTracerOptions {

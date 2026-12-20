@@ -1,5 +1,5 @@
 import type { ExplorerRequest } from '../utils/destinationModel';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   getStableDashboardKicker,
   getStableDashboardTitle,
@@ -22,6 +22,9 @@ import { DataTableBlock } from './blocks/DataTableBlock';
 import { ProportionalBarBlock } from './blocks/ProportionalBarBlock';
 import { ScorecardListBlock } from './blocks/ScorecardListBlock';
 import { UnifiedLiveExplorerBlock } from './blocks/UnifiedLiveExplorerBlock';
+import { Button } from './ui/Button';
+import { Card } from './ui/Card';
+import { GlossaryText } from './ui/TermDef';
 
 interface InsightDashboardViewProps {
   insight: InsightDashboard;
@@ -32,12 +35,45 @@ interface InsightDashboardViewProps {
   onSubmitSearch: (query: string) => void;
   onOpenInsight: (insight: InsightDashboard, explorer?: ExplorerRequest) => void;
   onOpenTopic: (topic: TopicLens) => void;
-  onOpenArchetype: (archetype: EntityArchetypeId, key: string) => void;
+  onOpenArchetype: (archetype: EntityArchetypeId, key: string, displayName?: string) => void;
   onBack: () => void;
   backLabel: string;
   onOpenCatalogDrawer: (tableName?: string, trailId?: string) => void;
   liveDdkIndex: LiveDdkIndex | null;
   allInsights?: InsightDashboard[];
+  omitShellHeading?: boolean;
+}
+
+function CollapsedDashboardTableCard({
+  id,
+  title,
+  rowCount,
+  onExpand,
+}: {
+  id: string;
+  title: string;
+  rowCount: number;
+  onExpand: () => void;
+}) {
+  const formattedCount = rowCount.toLocaleString('en-US');
+  const noun = rowCount === 1 ? 'row' : 'rows';
+  return (
+    <Card id={id} className="scroll-mt-24">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="font-editorial font-semibold text-xl text-ink">
+            <GlossaryText text={title} />
+          </h2>
+          <p className="mt-0.5 text-xs text-ink-secondary">
+            {formattedCount} {noun} available
+          </p>
+        </div>
+        <Button variant="secondary" onClick={onExpand}>
+          Show {formattedCount} {noun}
+        </Button>
+      </div>
+    </Card>
+  );
 }
 
 export function InsightDashboardView({
@@ -55,8 +91,15 @@ export function InsightDashboardView({
   onOpenCatalogDrawer,
   liveDdkIndex,
   allInsights = [],
+  omitShellHeading = false,
 }: InsightDashboardViewProps) {
   const [csvSaved, setCsvSaved] = useState(false);
+  const [expandedExtraTables, setExpandedExtraTables] = useState<Set<string>>(() => new Set());
+
+  useEffect(() => {
+    setExpandedExtraTables(new Set());
+  }, [insight.id]);
+
   const stableTitle = getStableDashboardTitle(insight.id, insight.title);
   const stableKicker = getStableDashboardKicker(insight.id, insight.kicker);
   const cleanSummary = (insight.cardSummary ?? '').trim();
@@ -69,6 +112,20 @@ export function InsightDashboardView({
         : '';
 
   const visualTables = insight.tables.filter((section) => Boolean(section.visual));
+  const primaryVisualTables = visualTables.slice(0, 2);
+  const extraVisualTables = visualTables.slice(2);
+  const allExtrasOpen =
+    extraVisualTables.length > 0 &&
+    extraVisualTables.every((s) => expandedExtraTables.has(s.id));
+
+  useEffect(() => {
+    const onBeforePrint = () => {
+      setExpandedExtraTables(new Set(extraVisualTables.map((s) => s.id)));
+    };
+    window.addEventListener('beforeprint', onBeforePrint);
+    return () => window.removeEventListener('beforeprint', onBeforePrint);
+  }, [extraVisualTables]);
+
   const visualTableIds = new Set(visualTables.map((t) => t.id));
   const normalizedStats = insight.stats.map((stat) =>
     stat.targetSectionId && !visualTableIds.has(stat.targetSectionId)
@@ -123,9 +180,11 @@ export function InsightDashboardView({
       title={stableTitle}
       subtitle={resolvedSubtitle}
       atAGlance={buildDashboardAtAGlance({
+        id: insight.id,
         title: stableTitle,
         stats: normalizedStats,
         updatedDate: insight.updatedDate,
+        fallbackSummary: resolvedSubtitle,
       })}
       primaryActionLabel="Explore records"
       primaryActionTargetId="dashboard-live-explorer"
@@ -134,6 +193,7 @@ export function InsightDashboardView({
       onExportCsv={insight.stats.length > 0 ? handleExportCsv : undefined}
       csvSaved={csvSaved}
       stats={normalizedStats}
+      omitShellHeading={omitShellHeading}
       mainColumn={
         <>
           {insight.id === 'insight-connection-tracer' && (
@@ -163,7 +223,7 @@ export function InsightDashboardView({
               />
             )}
 
-          {visualTables.map((section) => (
+          {primaryVisualTables.map((section) => (
             <DataTableBlock
               key={section.id}
               section={section}
@@ -176,6 +236,57 @@ export function InsightDashboardView({
               }
             />
           ))}
+
+          {extraVisualTables.length > 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-ink-secondary">
+                More dashboard sections ({extraVisualTables.length})
+              </span>
+              <Button
+                variant="secondary"
+                size="compact"
+                onClick={() =>
+                  setExpandedExtraTables(
+                    allExtrasOpen
+                      ? new Set()
+                      : new Set(extraVisualTables.map((s) => s.id))
+                  )
+                }
+              >
+                {allExtrasOpen ? 'Collapse extra sections' : 'Open all sections'}
+              </Button>
+            </div>
+          )}
+
+          {extraVisualTables.map((section) =>
+            expandedExtraTables.has(section.id) ? (
+              <DataTableBlock
+                key={section.id}
+                section={section}
+                onOpenRecordId={handleOpenRecordId}
+                onOpenCatalogTable={(tableName) =>
+                  onOpenCatalogDrawer(tableName)
+                }
+                onInspectTrail={(trailId) =>
+                  onOpenCatalogDrawer(undefined, trailId)
+                }
+              />
+            ) : (
+              <CollapsedDashboardTableCard
+                key={section.id}
+                id={section.id}
+                title={section.title}
+                rowCount={section.rows.length}
+                onExpand={() =>
+                  setExpandedExtraTables((prev) => {
+                    const next = new Set(prev);
+                    next.add(section.id);
+                    return next;
+                  })
+                }
+              />
+            )
+          )}
 
           <UnifiedLiveExplorerBlock
             key={insight.id}

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, GitBranch } from 'lucide-react';
 import { getRecordTypeLabel } from '../data/recordTypeLabels';
 import { useArchetypeDossier } from '../hooks/useArchetypeDossier';
 import type { EntityArchetypeId } from '../types/navigation';
@@ -8,6 +8,7 @@ import type {
   LiveArchetypeDossier,
   TopicLens,
 } from '../types/entities';
+import { formatActionHeadingLabel } from '../utils/atAGlanceSummary';
 import { formatDisplayRecordTitle } from '../utils/dataTypeVisuals';
 import { jumpToSectionById, type ArchetypeRelState } from '../utils/destinationModel';
 import { DossierEmptyNotice } from './archetype/DossierEmptyNotice';
@@ -24,6 +25,7 @@ import { ExecutiveOrderDocumentBlock } from './blocks/ExecutiveOrderDocumentBloc
 import { NotFoundView } from './NotFoundView';
 import { AsyncState } from './ui/AsyncState';
 import { Button } from './ui/Button';
+import { Card } from './ui/Card';
 import { GlossaryPageProvider } from './ui/TermDef';
 
 interface LiveArchetypeViewProps {
@@ -40,33 +42,35 @@ interface LiveArchetypeViewProps {
   onSubmitSearch?: (query: string) => void;
   onOpenInsight?: (insight: InsightDashboard) => void;
   onOpenTopic?: (topic: TopicLens) => void;
-  onOpenArchetype: (archetype: EntityArchetypeId, key: string) => void;
+  onOpenArchetype: (archetype: EntityArchetypeId, key: string, displayName?: string) => void;
   onOpenCatalogDrawer?: (record: LiveArchetypeDossier) => void;
   insights?: InsightDashboard[];
+  /** When true, AppMainRouter renders the single persistent <main>, back button, and <h1> outside Suspense (N9). */
+  omitShellHeading?: boolean;
 }
 
 interface ProfileSectionTocProps {
   tocItems: Array<{ id: string; label: string }>;
-  collapsedTables: LiveArchetypeDossier['tables'];
+  collapsedCount: number;
   openAllSections: boolean;
-  onOpenAll: () => void;
+  onOpenItem: (id: string) => void;
   onToggleAll: () => void;
 }
 
 function ProfileSectionToc({
   tocItems,
-  collapsedTables,
+  collapsedCount,
   openAllSections,
-  onOpenAll,
+  onOpenItem,
   onToggleAll,
 }: ProfileSectionTocProps) {
   if (tocItems.length <= 2) return null;
   return (
     <nav
       aria-label="Jump to section"
-      className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-line bg-subtle px-4 py-2.5 text-xs"
+      className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-line bg-subtle px-4 py-2 text-xs"
     >
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <span className="font-semibold text-ink-secondary">Sections:</span>
         {tocItems.map((item) => (
           <a
@@ -74,20 +78,20 @@ function ProfileSectionToc({
             href={`#${item.id}`}
             onClick={(e) => {
               e.preventDefault();
-              if (collapsedTables.some((t) => t.id === item.id)) onOpenAll();
+              onOpenItem(item.id);
               requestAnimationFrame(() => jumpToSectionById(item.id));
             }}
-            className="text-link underline underline-offset-2 decoration-line hover:decoration-accent-line"
+            className="inline-flex min-h-11 sm:min-h-6 items-center px-1.5 sm:px-1 text-link underline underline-offset-2 decoration-line hover:decoration-accent-line"
           >
             {item.label}
           </a>
         ))}
       </div>
-      {collapsedTables.length > 0 && (
+      {collapsedCount > 0 && (
         <Button variant="secondary" size="compact" onClick={onToggleAll}>
           {openAllSections
             ? 'Collapse extra sections'
-            : `Open all sections (${collapsedTables.length} more)`}
+            : `Open all sections (${collapsedCount} more)`}
         </Button>
       )}
     </nav>
@@ -101,7 +105,7 @@ function getProfilePrimaryJump(
   if (primaryTables[0]) {
     return {
       targetId: primaryTables[0].id,
-      label: `View ${primaryTables[0].title.toLowerCase()}`,
+      label: formatActionHeadingLabel('View', primaryTables[0].title),
     };
   }
   if (dossier?.documentContent) {
@@ -124,8 +128,119 @@ function buildProfileTocItems(
     ...(dossier.relationships.length > 0
       ? [{ id: 'profile-relationships', label: 'Connections' }]
       : []),
+    ...(dossier.inConnectionGraph
+      ? [{ id: 'dossier-connection-tracer', label: 'Connection tracer' }]
+      : []),
     ...collapsedTables.map((t) => ({ id: t.id, label: t.title })),
   ];
+}
+
+function CollapsedTracerCard({
+  title,
+  onOpen,
+}: {
+  title: string;
+  onOpen: () => void;
+}) {
+  return (
+    <Card as="section" id="dossier-connection-tracer" className="scroll-mt-24">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="font-editorial font-semibold text-xl text-ink">
+            Connection tracer and shared corridors
+          </h2>
+          <p className="mt-0.5 text-xs text-ink-secondary">
+            Inspect multi-bridge corridors, keystone connectors, or trace paths from {title}.
+          </p>
+        </div>
+        <Button variant="secondary" onClick={onOpen}>
+          <GitBranch className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>Open connection tracer</span>
+        </Button>
+      </div>
+    </Card>
+  );
+}
+
+function StandaloneProfileShell({
+  resetKey,
+  backLabel,
+  onBack,
+  heading,
+  omitShellHeading,
+  children,
+}: {
+  resetKey: string;
+  backLabel: string;
+  onBack: () => void;
+  heading: string;
+  omitShellHeading: boolean;
+  children: React.ReactNode;
+}) {
+  if (omitShellHeading) {
+    return <GlossaryPageProvider resetKey={resetKey}>{children}</GlossaryPageProvider>;
+  }
+  return (
+    <GlossaryPageProvider resetKey={resetKey}>
+      <main className="mx-auto max-w-6xl px-4 sm:px-6 pt-5 pb-20">
+        <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-line">
+          <button
+            type="button"
+            onClick={onBack}
+            className="inline-flex min-h-11 sm:min-h-9 items-center gap-1.5 text-sm font-medium text-ink-secondary hover:text-link rounded-sm cursor-pointer"
+          >
+            <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>{backLabel}</span>
+          </button>
+        </div>
+        <h1 className="mt-6 font-editorial font-normal text-2xl sm:text-3xl text-ink leading-tight">
+          {heading}
+        </h1>
+        {children}
+      </main>
+    </GlossaryPageProvider>
+  );
+}
+
+function ProfileStatusBlock({
+  loading,
+  slow,
+  error,
+  errorRetryable,
+  singularLabel,
+  onRetry,
+}: {
+  loading: boolean;
+  slow: boolean;
+  error: string | null;
+  errorRetryable: boolean;
+  singularLabel: string;
+  onRetry: () => void;
+}) {
+  if (loading) {
+    return (
+      <AsyncState
+        kind={slow ? 'slow' : 'loading'}
+        subject={`this ${singularLabel}`}
+        variant="card"
+        rows={4}
+        className="mt-4"
+      />
+    );
+  }
+  return (
+    <div className="mt-4">
+      <AsyncState
+        kind={errorRetryable ? 'failed' : 'not-found'}
+        subject={`this ${singularLabel}`}
+        title={errorRetryable ? `Could not load this ${singularLabel}` : undefined}
+        detail={error ?? undefined}
+        retryable={errorRetryable}
+        onRetry={errorRetryable ? onRetry : undefined}
+        retryLabel="Retry record fetch"
+      />
+    </div>
+  );
 }
 
 export function LiveArchetypeView({
@@ -145,8 +260,10 @@ export function LiveArchetypeView({
   onOpenArchetype,
   onOpenCatalogDrawer,
   insights = [],
+  omitShellHeading = false,
 }: LiveArchetypeViewProps) {
   const [openAllSections, setOpenAllSections] = useState(false);
+  const [showTracer, setShowTracer] = useState(false);
   const state = useArchetypeDossier(archetype, entityKey, {
     initialRelState: relState,
     onRelStateChange,
@@ -156,16 +273,28 @@ export function LiveArchetypeView({
 
   useEffect(() => {
     setOpenAllSections(false);
+    setShowTracer(false);
   }, [archetype, entityKey]);
 
   useEffect(() => {
-    const onBeforePrint = () => setOpenAllSections(true);
+    const onBeforePrint = () => {
+      setOpenAllSections(true);
+      setShowTracer(true);
+    };
     window.addEventListener('beforeprint', onBeforePrint);
     return () => window.removeEventListener('beforeprint', onBeforePrint);
   }, []);
 
   const singularLabel = getRecordTypeLabel(archetype, 1);
   const capitalizedLabel = singularLabel.charAt(0).toUpperCase() + singularLabel.slice(1);
+
+  useEffect(() => {
+    if (dossier?.notFound) {
+      onTitleResolved?.('Record not found');
+    } else if (state.error && !state.errorRetryable && !dossier) {
+      onTitleResolved?.(`${capitalizedLabel} not found`);
+    }
+  }, [dossier?.notFound, dossier, state.error, state.errorRetryable, capitalizedLabel, onTitleResolved]);
 
   if (dossier && dossier.notFound) {
     return (
@@ -182,6 +311,7 @@ export function LiveArchetypeView({
         onOpenTopic={onOpenTopic}
         onOpenArchetype={onOpenArchetype}
         insights={insights}
+        omitShellHeading={omitShellHeading}
       />
     );
   }
@@ -199,130 +329,112 @@ export function LiveArchetypeView({
     : [];
   const primaryTables = allTables.slice(0, 2);
   const collapsedTables = allTables.slice(2);
+  const collapsedCount = collapsedTables.length + (dossier?.inConnectionGraph && !showTracer ? 1 : 0);
   const { targetId: primaryJumpTargetId, label: primaryJumpLabel } =
     getProfilePrimaryJump(dossier, primaryTables);
   const tocItems = buildProfileTocItems(dossier, primaryTables, collapsedTables);
+  const tracerExpanded = showTracer || openAllSections;
 
-  return (
-    <GlossaryPageProvider resetKey={`${archetype}:${entityKey}`}>
-      <main className="mx-auto max-w-6xl px-4 sm:px-6 pt-5 pb-20">
-        <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-line">
-          <button
-            type="button"
-            onClick={onBack}
-            className="inline-flex min-h-11 sm:min-h-9 items-center gap-1.5 text-sm font-medium text-ink-secondary hover:text-link rounded-sm cursor-pointer"
-          >
-            <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>{backLabel}</span>
-          </button>
-        </div>
-
-        {/* Single persistent h1 stays mounted across loading -> error -> loaded (M1) */}
-        <h1 className="mt-6 font-editorial font-normal text-2xl sm:text-3xl text-ink leading-tight">
-          {persistentHeading}
-        </h1>
-
-        {state.loading && !dossier ? (
-          <AsyncState
-            kind={state.slow ? 'slow' : 'loading'}
-            subject={`this ${singularLabel}`}
-            variant="card"
-            rows={4}
-            className="mt-4"
+  const body = (
+    <>
+      {!dossier && (state.loading || state.error) ? (
+        <ProfileStatusBlock
+          loading={state.loading}
+          slow={state.slow}
+          error={state.error}
+          errorRetryable={state.errorRetryable}
+          singularLabel={singularLabel}
+          onRetry={state.retry}
+        />
+      ) : dossier ? (
+        <div className="mt-4 space-y-6">
+          <DossierHeader
+            archetype={archetype}
+            dossier={dossier}
+            onOpenCatalogDrawer={onOpenCatalogDrawer}
+            deferredSummaryText={state.deferredSummaryText}
+            deferredSummaryLoading={state.deferredSummaryLoading}
+            omitHeading
+            primaryJumpTargetId={primaryJumpTargetId}
+            primaryJumpLabel={primaryJumpLabel}
+            onOpenConnections={() => {
+              setShowTracer(true);
+              requestAnimationFrame(() => jumpToSectionById('dossier-connection-tracer'));
+            }}
           />
-        ) : state.error && !dossier ? (
-          <div className="mt-4">
-            <AsyncState
-              kind={state.errorRetryable ? 'failed' : 'not-found'}
-              subject={`this ${singularLabel}`}
-              title={
-                state.errorRetryable
-                  ? `Could not load this ${singularLabel}`
-                  : undefined
-              }
-              detail={state.error}
-              retryable={state.errorRetryable}
-              onRetry={state.errorRetryable ? state.retry : undefined}
-              retryLabel="Retry record fetch"
+
+          <DossierStatsStrip
+            dossier={dossier}
+            onJumpToRelationships={(filterRole) =>
+              state.resetRelationshipFilters(filterRole)
+            }
+          />
+
+          <ProfileSectionToc
+            tocItems={tocItems}
+            collapsedCount={collapsedCount}
+            openAllSections={openAllSections}
+            onOpenItem={(id) => {
+              if (id === 'dossier-connection-tracer') setShowTracer(true);
+              else if (collapsedTables.some((t) => t.id === id)) setOpenAllSections(true);
+            }}
+            onToggleAll={() => {
+              const next = !openAllSections;
+              setOpenAllSections(next);
+              setShowTracer(next);
+            }}
+          />
+
+          {dossier.documentContent && (
+            <ExecutiveOrderDocumentBlock
+              content={dossier.documentContent}
+              onOpenArchetype={onOpenArchetype}
             />
-          </div>
-        ) : dossier ? (
-          <div className="mt-4 space-y-6">
-            <DossierHeader
-              archetype={archetype}
-              dossier={dossier}
-              onOpenCatalogDrawer={onOpenCatalogDrawer}
-              deferredSummaryText={state.deferredSummaryText}
-              deferredSummaryLoading={state.deferredSummaryLoading}
-              omitHeading
-              primaryJumpTargetId={primaryJumpTargetId}
-              primaryJumpLabel={primaryJumpLabel}
-            />
+          )}
 
-            <DossierStatsStrip
-              dossier={dossier}
-              onJumpToRelationships={(filterRole) =>
-                state.resetRelationshipFilters(filterRole)
-              }
-            />
+          {dossier.archetype === 'federal-agency' &&
+            primaryTables.map((tbl) => (
+              <DossierEvidenceTable key={`primary-${tbl.id}`} tbl={tbl} />
+            ))}
 
-            <ProfileSectionToc
-              tocItems={tocItems}
-              collapsedTables={collapsedTables}
-              openAllSections={openAllSections}
-              onOpenAll={() => setOpenAllSections(true)}
-              onToggleAll={() => setOpenAllSections((v) => !v)}
-            />
+          {dossier.lineageStages && dossier.lineageStages.length > 0 && (
+            <DossierLineageSection stages={dossier.lineageStages} />
+          )}
 
-            {dossier.documentContent && (
-              <ExecutiveOrderDocumentBlock
-                content={dossier.documentContent}
-                onOpenArchetype={onOpenArchetype}
-              />
-            )}
+          <DossierRelationshipsSection
+            dossier={dossier}
+            relPageData={state.relPageData}
+            relLoading={state.relLoading}
+            relSlow={state.relSlow}
+            relError={state.relError}
+            relRetryable={state.relRetryable}
+            onRetryRelationships={state.retryRelationships}
+            activeRoleFilter={state.activeRoleFilter}
+            relSearchText={state.relSearchText}
+            relSubmittedQuery={state.relSubmittedQuery}
+            roleFilterOptions={state.roleFilterOptions}
+            activeRelationships={state.activeRelationships}
+            mergedDestinations={state.mergedDestinations}
+            groupedRelationships={state.groupedRelationships}
+            expandedRelGroups={state.expandedRelGroups}
+            onSearchTextChange={state.setRelSearchText}
+            onSubmitSearch={() => {
+              state.setRelSubmittedQuery(state.relSearchText.trim());
+              state.setRelPage(1);
+            }}
+            onResetFilters={() => state.resetRelationshipFilters('all')}
+            onSelectRole={(roleId) => {
+              state.setActiveRoleFilter(roleId);
+              state.setRelPage(1);
+            }}
+            onToggleGroup={state.toggleRelGroup}
+            onPageChange={state.setRelPage}
+          />
 
-            {dossier.archetype === 'federal-agency' &&
-              primaryTables.map((tbl) => (
-                <DossierEvidenceTable key={`primary-${tbl.id}`} tbl={tbl} />
-              ))}
+          <DossierTwoHopSection dossier={dossier} />
 
-            {dossier.lineageStages && dossier.lineageStages.length > 0 && (
-              <DossierLineageSection stages={dossier.lineageStages} />
-            )}
-
-            <DossierRelationshipsSection
-              dossier={dossier}
-              relPageData={state.relPageData}
-              relLoading={state.relLoading}
-              relSlow={state.relSlow}
-              relError={state.relError}
-              relRetryable={state.relRetryable}
-              onRetryRelationships={state.retryRelationships}
-              activeRoleFilter={state.activeRoleFilter}
-              relSearchText={state.relSearchText}
-              relSubmittedQuery={state.relSubmittedQuery}
-              roleFilterOptions={state.roleFilterOptions}
-              activeRelationships={state.activeRelationships}
-              mergedDestinations={state.mergedDestinations}
-              groupedRelationships={state.groupedRelationships}
-              expandedRelGroups={state.expandedRelGroups}
-              onSearchTextChange={state.setRelSearchText}
-              onSubmitSearch={() => {
-                state.setRelSubmittedQuery(state.relSearchText.trim());
-                state.setRelPage(1);
-              }}
-              onResetFilters={() => state.resetRelationshipFilters('all')}
-              onSelectRole={(roleId) => {
-                state.setActiveRoleFilter(roleId);
-                state.setRelPage(1);
-              }}
-              onToggleGroup={state.toggleRelGroup}
-              onPageChange={state.setRelPage}
-            />
-
-            <DossierTwoHopSection dossier={dossier} />
-
-            {dossier.inConnectionGraph && (
+          {dossier.inConnectionGraph &&
+            (tracerExpanded ? (
               <ConnectionTracerBlock
                 sectionId="dossier-connection-tracer"
                 anchorKey={dossier.graphNodeId ?? dossier.key}
@@ -330,33 +442,49 @@ export function LiveArchetypeView({
                 suggestedTargets={dossier.notableTwoHopPaths?.map((p) => p.target)}
                 onOpenArchetype={onOpenArchetype}
               />
-            )}
-
-            {dossier.archetype !== 'federal-agency' &&
-              primaryTables.map((tbl) => (
-                <DossierEvidenceTable key={tbl.id} tbl={tbl} />
-              ))}
-
-            {collapsedTables.map((tbl) => (
-              <DossierEvidenceTable
-                key={`extra-${tbl.id}`}
-                tbl={tbl}
-                defaultCollapsed={!openAllSections}
-                forceExpanded={openAllSections}
+            ) : (
+              <CollapsedTracerCard
+                title={formatDisplayRecordTitle(dossier.title)}
+                onOpen={() => setShowTracer(true)}
               />
             ))}
 
-            {(dossier.notFound || !state.hasSupportingEvidence) && (
-              <DossierEmptyNotice
-                dossier={dossier}
-                backLabel={backLabel}
-                onBack={onBack}
-                onOpenCatalogDrawer={onOpenCatalogDrawer}
-              />
-            )}
-          </div>
-        ) : null}
-      </main>
-    </GlossaryPageProvider>
+          {dossier.archetype !== 'federal-agency' &&
+            primaryTables.map((tbl) => (
+              <DossierEvidenceTable key={tbl.id} tbl={tbl} />
+            ))}
+
+          {collapsedTables.map((tbl) => (
+            <DossierEvidenceTable
+              key={`extra-${tbl.id}`}
+              tbl={tbl}
+              defaultCollapsed={!openAllSections}
+              forceExpanded={openAllSections}
+            />
+          ))}
+
+          {(dossier.notFound || !state.hasSupportingEvidence) && (
+            <DossierEmptyNotice
+              dossier={dossier}
+              backLabel={backLabel}
+              onBack={onBack}
+              onOpenCatalogDrawer={onOpenCatalogDrawer}
+            />
+          )}
+        </div>
+      ) : null}
+    </>
+  );
+
+  return (
+    <StandaloneProfileShell
+      resetKey={`${archetype}:${entityKey}`}
+      backLabel={backLabel}
+      onBack={onBack}
+      heading={persistentHeading}
+      omitShellHeading={omitShellHeading}
+    >
+      {body}
+    </StandaloneProfileShell>
   );
 }

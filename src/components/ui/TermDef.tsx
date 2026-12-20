@@ -19,20 +19,14 @@ const GlossarySeenContext = createContext<Set<string> | null>(null);
  * acronym is explained once at its first visible occurrence (CL-UX-1 UX-30).
  */
 export function GlossaryPageProvider({
-  resetKey,
   children,
 }: {
   resetKey?: string;
   children: ReactNode;
 }) {
-  const seenRef = useRef<Set<string>>(new Set());
-  const prevKeyRef = useRef(resetKey);
-  if (prevKeyRef.current !== resetKey) {
-    prevKeyRef.current = resetKey;
-    seenRef.current = new Set();
-  }
+  const seen = new Set<string>();
   return (
-    <GlossarySeenContext.Provider value={seenRef.current}>
+    <GlossarySeenContext.Provider value={seen}>
       {children}
     </GlossarySeenContext.Provider>
   );
@@ -90,9 +84,11 @@ export function TermDef({ term, children, className = '' }: TermDefProps) {
           e.stopPropagation();
           setOpen((prev) => !prev);
         }}
-        className="inline border-b border-dotted border-ink-muted text-inherit font-inherit hover:border-accent-line hover:text-link focus:outline-none focus:ring-2 focus:ring-accent-line rounded-sm cursor-help"
+        className="inline-flex min-h-11 min-w-11 sm:min-h-6 sm:min-w-6 -my-2.5 sm:-my-0.5 px-1 sm:px-0.5 items-center justify-center align-baseline text-inherit font-inherit hover:text-link focus:outline-none focus:ring-2 focus:ring-accent-line rounded-sm cursor-help"
       >
-        {children ?? entry.term}
+        <span className="border-b border-dotted border-ink-muted hover:border-accent-line leading-tight">
+          {children ?? entry.term}
+        </span>
       </button>
       {open && (
         <span

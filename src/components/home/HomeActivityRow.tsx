@@ -6,6 +6,7 @@ import {
   formatReadableDate,
 } from '../../utils/homepageFormatting';
 import { ActionDestination } from '../ActionDestination';
+import { GlossaryText } from '../ui/TermDef';
 
 function resolveActivityDestination(item: LiveActivityItem): CivicDestination {
   if (item.targetArchetype === 'executive-order' && item.targetKey) {
@@ -13,6 +14,7 @@ function resolveActivityDestination(item: LiveActivityItem): CivicDestination {
       kind: 'archetype',
       archetype: 'executive-order',
       key: item.targetKey,
+      label: item.title,
     };
   }
   if (item.externalUrl) {
@@ -28,6 +30,7 @@ function resolveActivityDestination(item: LiveActivityItem): CivicDestination {
       kind: 'archetype',
       archetype: item.targetArchetype,
       key: item.targetKey,
+      label: item.title,
     };
   }
   return { kind: 'none' };
@@ -94,7 +97,9 @@ export function HomeActivityRow({ item, insightsById }: HomeActivityRowProps) {
           item.sourceBrowse) && (
           <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-ink-secondary">
             {item.plainDetail && (
-              <span className="leading-snug">{item.plainDetail}</span>
+              <span className="leading-snug">
+                <GlossaryText text={item.plainDetail} />
+              </span>
             )}
 
             {showRelatedEntity && (
@@ -103,6 +108,7 @@ export function HomeActivityRow({ item, insightsById }: HomeActivityRowProps) {
                   kind: 'archetype',
                   archetype: item.targetArchetype!,
                   key: item.targetKey!,
+                  label: item.entityName,
                 }}
                 text={item.entityName}
                 className="font-medium"
@@ -131,7 +137,7 @@ export function HomeActivityRow({ item, insightsById }: HomeActivityRowProps) {
                   label: item.externalLabel ?? 'Original source',
                 }}
                 text={item.externalLabel ?? 'Original source'}
-                className="font-medium whitespace-nowrap"
+                className="font-medium"
               />
             )}
 

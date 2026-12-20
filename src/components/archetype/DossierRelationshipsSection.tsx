@@ -20,7 +20,7 @@ import {
 } from './DossierRelationshipGroupRow';
 
 const PHONE_INITIAL_GROUPS = 4;
-const DESKTOP_INITIAL_GROUPS = 10;
+const DESKTOP_INITIAL_GROUPS = 6;
 
 interface DossierRelationshipsSectionProps {
   dossier: LiveArchetypeDossier;

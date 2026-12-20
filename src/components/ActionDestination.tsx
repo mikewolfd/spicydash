@@ -132,7 +132,7 @@ export function ActionDestination({
             jumpToSectionById(destination.sectionId);
           }
         }}
-        className={`inline-flex min-h-11 sm:min-h-6 min-w-6 items-center gap-1 rounded-sm text-link underline decoration-line underline-offset-2 hover:decoration-accent-line ${className}`.trim()}
+        className={`inline-flex min-h-11 sm:min-h-6 min-w-11 sm:min-w-6 items-center gap-1 rounded-sm text-link underline decoration-line underline-offset-2 hover:decoration-accent-line ${className}`.trim()}
       >
         <span>{children ?? destination.label ?? text}</span>
         <ArrowDown className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -148,9 +148,13 @@ export function ActionDestination({
         if (!nav || !isPlainLeftClick(e)) return;
         e.preventDefault();
         e.stopPropagation();
-        nav.navigateToDestination(destination);
+        if (destination.kind === 'archetype' && !destination.label && text.trim()) {
+          nav.navigateToDestination({ ...destination, label: text.trim() });
+        } else {
+          nav.navigateToDestination(destination);
+        }
       }}
-      className={`inline-flex min-h-11 sm:min-h-6 min-w-6 items-center max-w-full rounded-sm text-link underline decoration-line underline-offset-2 hover:decoration-accent-line transition-colors ${
+      className={`inline-flex min-h-11 sm:min-h-6 min-w-11 sm:min-w-6 items-center max-w-full rounded-sm text-link underline decoration-line underline-offset-2 hover:decoration-accent-line transition-colors ${
         accent ? 'font-mono civic-id-wrap' : ''
       } ${className}`.trim()}
     >

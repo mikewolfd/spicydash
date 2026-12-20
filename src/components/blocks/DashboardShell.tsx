@@ -25,7 +25,7 @@ export interface DashboardShellProps {
   onSelectRecord?: (record: CivicRecord) => void;
   onSelectInsight: (insight: InsightDashboard) => void;
   onSelectTopic: (topic: TopicLens) => void;
-  onSelectArchetype?: (archetype: EntityArchetypeId, key: string) => void;
+  onSelectArchetype?: (archetype: EntityArchetypeId, key: string, displayName?: string) => void;
   insights?: InsightDashboard[];
   kickerText: string;
   kickerClassName?: string;
@@ -44,11 +44,13 @@ export interface DashboardShellProps {
   layoutMode?: 'two-column' | 'full-width';
   /** Explicit reporting snapshot / data-as-of label rendered cleanly in the header */
   dataAsOfLabel?: string;
-  /** Rule-based 2-3 sentence At a glance paragraph (CL-UX-1 D2) */
+  /** Single merged summary paragraph (CL-UX-1 N3) */
   atAGlance?: string;
   /** Single filled primary in-site action button (CL-UX-1 D3) */
   primaryActionLabel?: string;
   primaryActionTargetId?: string;
+  /** When true, AppMainRouter renders the persistent top bar, <main>, and <h1> outside Suspense (N9). */
+  omitShellHeading?: boolean;
 }
 
 export function DashboardShell({
@@ -80,6 +82,7 @@ export function DashboardShell({
   atAGlance,
   primaryActionLabel,
   primaryActionTargetId,
+  omitShellHeading = false,
 }: DashboardShellProps) {
   const effectiveMetaItems = [
     ...metaItems.filter(
@@ -92,168 +95,181 @@ export function DashboardShell({
       ? [dataAsOfLabel]
       : []),
   ];
+  const mergedSummary = (atAGlance || subtitle || '').trim();
 
-  return (
-    <GlossaryPageProvider resetKey={title}>
-    <div className="pb-16">
-      {/* Compact Workspace Navigation & Universal Search Strip */}
-      <div className="border-b border-line bg-subtle">
-        <div className="mx-auto flex max-w-6xl flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 sm:px-6 py-3">
-          <button
-            type="button"
-            onClick={onBack}
-            className="inline-flex min-h-11 sm:min-h-9 items-center gap-1.5 self-start text-sm font-medium text-ink-secondary hover:text-link cursor-pointer min-w-0 text-left"
-          >
-            <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>{backLabel}</span>
-          </button>
-
-          <div className="w-full sm:max-w-md">
-            <SearchBar
-              value={searchQuery}
-              onChange={onSearchQueryChange}
-              onSubmit={onSubmitSearch}
-              onSelectRecord={onSelectRecord}
-              onSelectInsight={onSelectInsight}
-              onSelectTopic={onSelectTopic}
-              onSelectArchetype={onSelectArchetype}
-              insights={insights}
-              variant="compact"
-              placeholder="Jump to an agency, law, company, committee, or ID…"
-            />
-          </div>
-        </div>
-      </div>
-
-      <main className="mx-auto max-w-6xl px-4 sm:px-6 pt-6 sm:pt-7 space-y-6">
-        {/* Identity / Insight Header & Controls */}
-        <Card as="section">
-          <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-5">
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-muted">
-                <span className={`font-semibold ${kickerClassName}`}>
-                  <GlossaryText text={kickerText} />
+  const innerContent = (
+    <div className={omitShellHeading ? 'mt-4 space-y-6' : 'space-y-6'}>
+      {/* Identity / Insight Header & Controls */}
+      <Card as="section">
+        <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-5">
+          <div className="min-w-0 max-w-3xl">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-muted">
+              <span className={`font-semibold ${kickerClassName}`}>
+                <GlossaryText text={kickerText} />
+              </span>
+              {effectiveMetaItems.map((item, idx) => (
+                <span
+                  key={`${item}-${idx}`}
+                  className="inline-flex items-center gap-x-2"
+                >
+                  <span aria-hidden="true">·</span>
+                  <span>{item}</span>
                 </span>
-                {effectiveMetaItems.map((item, idx) => (
-                  <span
-                    key={`${item}-${idx}`}
-                    className="inline-flex items-center gap-x-2"
-                  >
-                    <span aria-hidden="true">·</span>
-                    <span>{item}</span>
-                  </span>
-                ))}
-              </div>
+              ))}
+            </div>
 
+            {!omitShellHeading && (
               <h1 className="mt-2 font-editorial font-normal text-2xl sm:text-3xl leading-tight tracking-tight text-ink">
                 {title}
               </h1>
-              <p className="mt-1.5 text-sm sm:text-base text-ink-secondary">
-                <GlossaryText text={subtitle} />
-              </p>
-            </div>
-
-            <ControlRow className="shrink-0">
-              {primaryActionLabel && primaryActionTargetId && (
-                <Button
-                  variant="primary"
-                  data-primary-action="true"
-                  onClick={() => jumpToSectionById(primaryActionTargetId)}
-                >
-                  <ArrowDown className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span>{primaryActionLabel}</span>
-                </Button>
-              )}
-
-              <Button
-                variant={primaryActionLabel && primaryActionTargetId ? 'secondary' : 'primary'}
-                data-primary-action={
-                  primaryActionLabel && primaryActionTargetId ? undefined : 'true'
-                }
-                onClick={onOpenCatalogDrawer}
+            )}
+            {mergedSummary && (
+              <p
+                className={`${
+                  omitShellHeading ? 'mt-2' : 'mt-2'
+                } text-sm sm:text-base leading-relaxed text-ink-secondary`}
               >
-                <Database className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>View source tables</span>
+                <GlossaryText text={mergedSummary} />
+              </p>
+            )}
+          </div>
+
+          <ControlRow className="shrink-0">
+            {primaryActionLabel && primaryActionTargetId && (
+              <Button
+                variant="primary"
+                data-primary-action="true"
+                onClick={() => jumpToSectionById(primaryActionTargetId)}
+              >
+                <ArrowDown className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>{primaryActionLabel}</span>
               </Button>
+            )}
 
-              {onExportCsv && (
-                <Button variant="secondary" onClick={onExportCsv}>
-                  {csvSaved ? (
-                    <>
-                      <Check
-                        className="h-4 w-4 shrink-0 text-ok-ink"
-                        aria-hidden="true"
-                      />
-                      <span role="status">Download started</span>
-                    </>
-                  ) : (
-                    <>
-                      <Download className="h-4 w-4 shrink-0" aria-hidden="true" />
-                      <span>{csvLabel}</span>
-                    </>
-                  )}
-                </Button>
-              )}
-            </ControlRow>
-          </div>
-          {atAGlance && (
-            <div className="mt-4 rounded-md border border-line-subtle bg-subtle px-4 py-3 text-sm leading-relaxed text-ink">
-              <strong className="font-semibold text-ink">At a glance:</strong>{' '}
-              <GlossaryText text={atAGlance} />
-            </div>
-          )}
-        </Card>
+            <Button
+              variant={primaryActionLabel && primaryActionTargetId ? 'secondary' : 'primary'}
+              data-primary-action={
+                primaryActionLabel && primaryActionTargetId ? undefined : 'true'
+              }
+              onClick={onOpenCatalogDrawer}
+            >
+              <Database className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>View source tables</span>
+            </Button>
 
-        {topBanner}
+            {onExportCsv && (
+              <Button variant="secondary" onClick={onExportCsv}>
+                {csvSaved ? (
+                  <>
+                    <Check
+                      className="h-4 w-4 shrink-0 text-ok-ink"
+                      aria-hidden="true"
+                    />
+                    <span role="status">Download started</span>
+                  </>
+                ) : (
+                  <>
+                    <Download className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>{csvLabel}</span>
+                  </>
+                )}
+              </Button>
+            )}
+          </ControlRow>
+        </div>
+      </Card>
 
-        {/* Orphan-Free Key Figures Strip */}
-        {stats.length > 0 && (
-          <section aria-label="Key figures">
-            <StatGrid>
-              {stats.map((stat) => (
-                <StatTile
-                  key={stat.label}
-                  label={stat.label}
-                  value={stat.value}
-                  unit={stat.unit}
-                  sublabel={stat.plainNote}
-                  scopeNote={stat.scopeNote}
-                  href={stat.targetSectionId ? `#${stat.targetSectionId}` : undefined}
-                  ariaLabel={
-                    stat.targetSectionId
-                      ? `${stat.value}${stat.unit ? ` ${stat.unit}` : ''} ${stat.label.toLowerCase()}, jump to section`
-                      : undefined
-                  }
-                  onClick={
-                    stat.targetSectionId
-                      ? (e) => {
-                          if (!isPlainLeftClick(e)) return;
-                          if (jumpToSectionById(stat.targetSectionId!)) {
-                            e.preventDefault();
-                          }
+      {topBanner}
+
+      {/* Orphan-Free Key Figures Strip */}
+      {stats.length > 0 && (
+        <section aria-label="Key figures">
+          <StatGrid>
+            {stats.map((stat) => (
+              <StatTile
+                key={stat.label}
+                label={stat.label}
+                value={stat.value}
+                unit={stat.unit}
+                sublabel={stat.plainNote}
+                scopeNote={stat.scopeNote}
+                href={stat.targetSectionId ? `#${stat.targetSectionId}` : undefined}
+                ariaLabel={
+                  stat.targetSectionId
+                    ? `${stat.value}${stat.unit ? ` ${stat.unit}` : ''} ${stat.label.toLowerCase()}, jump to section`
+                    : undefined
+                }
+                onClick={
+                  stat.targetSectionId
+                    ? (e) => {
+                        if (!isPlainLeftClick(e)) return;
+                        if (jumpToSectionById(stat.targetSectionId!)) {
+                          e.preventDefault();
                         }
-                      : undefined
-                  }
-                />
-              ))}
-            </StatGrid>
-          </section>
-        )}
+                      }
+                    : undefined
+                }
+              />
+            ))}
+          </StatGrid>
+        </section>
+      )}
 
-        {/* Adaptive Editorial Dashboard Grid */}
-        {layoutMode === 'full-width' ? (
-          <div className="space-y-6">
-            <div className="space-y-6">{mainColumn}</div>
-            {sideRail && <div className="space-y-6">{sideRail}</div>}
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-            <div className="lg:col-span-7 space-y-6">{mainColumn}</div>
-            <div className="lg:col-span-5 space-y-6">{sideRail}</div>
-          </div>
-        )}
-      </main>
+      {/* Adaptive Editorial Dashboard Grid */}
+      {layoutMode === 'full-width' ? (
+        <div className="space-y-6">
+          <div className="space-y-6">{mainColumn}</div>
+          {sideRail && <div className="space-y-6">{sideRail}</div>}
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          <div className="lg:col-span-7 space-y-6">{mainColumn}</div>
+          <div className="lg:col-span-5 space-y-6">{sideRail}</div>
+        </div>
+      )}
     </div>
+  );
+
+  if (omitShellHeading) {
+    return <GlossaryPageProvider resetKey={title}>{innerContent}</GlossaryPageProvider>;
+  }
+
+  return (
+    <GlossaryPageProvider resetKey={title}>
+      <div className="pb-16">
+        {/* Compact Workspace Navigation & Universal Search Strip */}
+        <div className="border-b border-line bg-subtle">
+          <div className="mx-auto flex max-w-6xl flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 sm:px-6 py-3">
+            <button
+              type="button"
+              onClick={onBack}
+              className="inline-flex min-h-11 sm:min-h-9 items-center gap-1.5 self-start text-sm font-medium text-ink-secondary hover:text-link cursor-pointer min-w-0 text-left"
+            >
+              <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>{backLabel}</span>
+            </button>
+
+            <div className="w-full sm:max-w-md">
+              <SearchBar
+                value={searchQuery}
+                onChange={onSearchQueryChange}
+                onSubmit={onSubmitSearch}
+                onSelectRecord={onSelectRecord}
+                onSelectInsight={onSelectInsight}
+                onSelectTopic={onSelectTopic}
+                onSelectArchetype={onSelectArchetype}
+                insights={insights}
+                variant="compact"
+                placeholder="Jump to an agency, law, company, committee, or ID…"
+              />
+            </div>
+          </div>
+        </div>
+
+        <main className="mx-auto max-w-6xl px-4 sm:px-6 pt-6 sm:pt-7">
+          {innerContent}
+        </main>
+      </div>
     </GlossaryPageProvider>
   );
 }

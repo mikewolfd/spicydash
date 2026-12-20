@@ -18,7 +18,7 @@ interface SearchBarProps {
   onSelectRecord?: (record: CivicRecord) => void;
   onSelectInsight?: (insight: InsightDashboard) => void;
   onSelectTopic?: (topic: TopicLens) => void;
-  onSelectArchetype?: (archetype: EntityArchetypeId, key: string) => void;
+  onSelectArchetype?: (archetype: EntityArchetypeId, key: string, displayName?: string) => void;
   insights?: InsightDashboard[];
   variant?: 'hero' | 'compact';
   submitVariant?: 'primary' | 'secondary';

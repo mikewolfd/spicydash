@@ -52,7 +52,10 @@ export function TracerCorridorCard({
           <div className="flex flex-wrap items-center gap-2">
             <CivicLink
               text={link.target.label}
-              explicitArchetype={archetypeForNodeKind(link.target.kind)}
+              explicitArchetype={archetypeForNodeKind(link.target.kind, {
+                label: link.target.label,
+                rel: link.bridges[0]?.relToTarget,
+              })}
               explicitKey={link.target.id}
               className="text-sm font-semibold text-ink"
             />
@@ -148,7 +151,10 @@ export function TracerCorridorCard({
                   <div className="flex flex-wrap items-center gap-1.5">
                     <CivicLink
                       text={normalizeDisplayName(bridge.label)}
-                      explicitArchetype={archetypeForNodeKind(bridge.kind)}
+                      explicitArchetype={archetypeForNodeKind(bridge.kind, {
+                        label: bridge.label,
+                        rel: bridge.relToAnchor,
+                      })}
                       explicitKey={bridge.id}
                       className="font-semibold text-ink"
                     />

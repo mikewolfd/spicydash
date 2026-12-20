@@ -1,6 +1,7 @@
 import { lazy, Suspense } from 'react';
 import { ArrowLeft } from 'lucide-react';
 import { getStableDashboardTitle, isKnownDashboardId } from '../data/dashboardDirectory';
+import { getCapitalizedRecordTypeLabel, getRecordTypeLabel } from '../data/recordTypeLabels';
 import type {
   DdkTableRef,
   EntityArchetypeId,
@@ -13,11 +14,13 @@ import type {
   LiveActivityFeedPayload,
   TopicLens,
 } from '../types/entities';
+import { formatDisplayRecordTitle } from '../utils/dataTypeVisuals';
 import {
   type ArchetypeRelState,
   type ExplorerRequest,
 } from '../utils/destinationModel';
 import type { AppViewState } from '../hooks/useCivicRouter';
+import { SearchBar } from './SearchBar';
 import { SearchHomeView } from './SearchHomeView';
 import { SearchResultsView } from './SearchResultsView';
 import { TopicLensView } from './TopicLensView';
@@ -43,12 +46,13 @@ export interface AppMainRouterProps {
   onUpdateResultsState?: (patch: { typeFilter?: string; exact?: boolean; limit?: number }) => void;
   onUpdateArchetypeRelState?: (relState: ArchetypeRelState) => void;
   onSearchHeadingChange?: (heading: string) => void;
+  activeArchetypeTitle?: string | null;
   onArchetypeTitleChange?: (title: string) => void;
   onUpdateActiveExplorer: (explorer: ExplorerRequest) => void;
   onSubmitSearch: (query: string) => void;
   onOpenInsight: (insight: InsightDashboard, explorer?: ExplorerRequest) => void;
   onOpenTopic: (topic: TopicLens) => void;
-  onOpenArchetype: (archetype: EntityArchetypeId, key: string) => void;
+  onOpenArchetype: (archetype: EntityArchetypeId, key: string, displayName?: string) => void;
   onBack: () => void;
   onGoHome?: () => void;
   backLabel: string;
@@ -83,6 +87,29 @@ export interface AppMainRouterProps {
   onChangeHomeStream: (stream: FeedStream) => void;
   homeShowAllFeed: boolean;
   onChangeHomeShowAllFeed: (show: boolean) => void;
+}
+
+function resolveInitialArchetypeHeading(
+  archetype: EntityArchetypeId,
+  key: string,
+  activeArchetypeTitle?: string | null
+): string {
+  if (activeArchetypeTitle && activeArchetypeTitle.trim()) {
+    return activeArchetypeTitle.trim();
+  }
+  const trimmedKey = key.trim();
+  if (archetype === 'executive-order' && /^\d+$/.test(trimmedKey)) {
+    return `Executive Order ${trimmedKey}`;
+  }
+  if (
+    trimmedKey &&
+    !/^(?:org|person|urn|bill|plaw|cfr|usc|fec|ein|cik|npi|ccn|rin):/i.test(trimmedKey) &&
+    !/^\d{4,}$/.test(trimmedKey) &&
+    !/^[a-f0-9]{12,}$/i.test(trimmedKey)
+  ) {
+    return formatDisplayRecordTitle(trimmedKey);
+  }
+  return getCapitalizedRecordTypeLabel(archetype, 1);
 }
 
 function renderInsightRoute(props: AppMainRouterProps & { insightId: string; explorer?: ExplorerRequest }) {
@@ -129,75 +156,92 @@ function renderInsightRoute(props: AppMainRouterProps & { insightId: string; exp
     );
   }
 
-  if (activeInsight) {
-    const dashboardHeading = getStableDashboardTitle(insightId, activeInsight.title);
-    return (
-      <Suspense
-        fallback={
-          <main className="mx-auto max-w-6xl px-4 sm:px-6 pt-8 pb-20">
-            <h1 className="font-editorial font-normal text-2xl sm:text-3xl text-ink leading-tight">
-              {dashboardHeading}
-            </h1>
-            <AsyncState kind="loading" subject="this dashboard" className="mt-6" />
-          </main>
-        }
-      >
-        <InsightDashboardView
-          insight={activeInsight}
-          explorer={explorer}
-          onExplore={onUpdateActiveExplorer}
-          searchQuery={queryInput}
-          onSearchQueryChange={onQueryChange}
-          onSubmitSearch={onSubmitSearch}
-          onOpenInsight={onOpenInsight}
-          onOpenTopic={onOpenTopic}
-          onOpenArchetype={onOpenArchetype}
-          onBack={onBack}
-          backLabel={backLabel}
-          onOpenCatalogDrawer={onOpenCatalogDrawer}
-          liveDdkIndex={liveDdkIndex}
-          allInsights={liveInsights}
-        />
-      </Suspense>
-    );
-  }
-
   const dashboardHeading = getStableDashboardTitle(
     insightId,
-    liveInsights.find((i) => i.id === insightId)?.title
+    activeInsight?.title ?? liveInsights.find((i) => i.id === insightId)?.title
   );
+
+  // Single persistent h1 stays mounted outside Suspense and outside the loading/loaded switch (N9)
   return (
-    <main className="mx-auto max-w-6xl px-4 sm:px-6 pt-8 pb-20">
-      <button
-        type="button"
-        onClick={onBack}
-        className="mb-6 inline-flex min-h-11 sm:min-h-9 items-center gap-1.5 text-sm font-medium text-ink-secondary hover:text-link cursor-pointer"
-      >
-        <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
-        <span>{backLabel}</span>
-      </button>
-      <h1 className="mb-6 font-editorial font-normal text-2xl sm:text-3xl text-ink leading-tight">
-        {dashboardHeading}
-      </h1>
-      {activeInsightLoading ? (
-        <AsyncState
-          kind={activeInsightSlow ? 'slow' : 'loading'}
-          subject="this dashboard"
-          variant="cards"
-          rows={3}
-        />
-      ) : (
-        <AsyncState
-          kind="failed"
-          subject="this dashboard"
-          title="Could not load this dashboard"
-          detail={activeInsightError ?? undefined}
-          retryable={activeInsightRetryable}
-          onRetry={onRetryActiveInsight}
-          retryLabel="Retry dashboard"
-        />
-      )}
-    </main>
+    <div className="pb-16">
+      <div className="border-b border-line bg-subtle">
+        <div className="mx-auto flex max-w-6xl flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 sm:px-6 py-3">
+          <button
+            type="button"
+            onClick={onBack}
+            className="inline-flex min-h-11 sm:min-h-9 items-center gap-1.5 self-start text-sm font-medium text-ink-secondary hover:text-link cursor-pointer min-w-0 text-left"
+          >
+            <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>{backLabel}</span>
+          </button>
+
+          <div className="w-full sm:max-w-md">
+            <SearchBar
+              value={queryInput}
+              onChange={onQueryChange}
+              onSubmit={onSubmitSearch}
+              onSelectInsight={onOpenInsight}
+              onSelectTopic={onOpenTopic}
+              onSelectArchetype={onOpenArchetype}
+              insights={liveInsights}
+              variant="compact"
+              placeholder="Jump to an agency, law, company, committee, or ID…"
+            />
+          </div>
+        </div>
+      </div>
+
+      <main className="mx-auto max-w-6xl px-4 sm:px-6 pt-6 sm:pt-7">
+        <h1 className="font-editorial font-normal text-2xl sm:text-3xl leading-tight tracking-tight text-ink">
+          {dashboardHeading}
+        </h1>
+
+        {activeInsight ? (
+          <Suspense
+            fallback={
+              <AsyncState kind="loading" subject="this dashboard" variant="cards" rows={3} className="mt-4" />
+            }
+          >
+            <InsightDashboardView
+              insight={activeInsight}
+              explorer={explorer}
+              onExplore={onUpdateActiveExplorer}
+              searchQuery={queryInput}
+              onSearchQueryChange={onQueryChange}
+              onSubmitSearch={onSubmitSearch}
+              onOpenInsight={onOpenInsight}
+              onOpenTopic={onOpenTopic}
+              onOpenArchetype={onOpenArchetype}
+              onBack={onBack}
+              backLabel={backLabel}
+              onOpenCatalogDrawer={onOpenCatalogDrawer}
+              liveDdkIndex={liveDdkIndex}
+              allInsights={liveInsights}
+              omitShellHeading
+            />
+          </Suspense>
+        ) : activeInsightLoading ? (
+          <AsyncState
+            kind={activeInsightSlow ? 'slow' : 'loading'}
+            subject="this dashboard"
+            variant="cards"
+            rows={3}
+            className="mt-4"
+          />
+        ) : (
+          <AsyncState
+            kind="failed"
+            subject="this dashboard"
+            title="Could not load this dashboard"
+            detail={activeInsightError ?? undefined}
+            retryable={activeInsightRetryable}
+            onRetry={onRetryActiveInsight}
+            retryLabel="Retry dashboard"
+            className="mt-4"
+          />
+        )}
+      </main>
+    </div>
   );
 }
 
@@ -210,6 +254,7 @@ export function AppMainRouter(props: AppMainRouterProps) {
     onUpdateResultsState,
     onUpdateArchetypeRelState,
     onSearchHeadingChange,
+    activeArchetypeTitle,
     onArchetypeTitleChange,
     onSubmitSearch,
     onOpenInsight,
@@ -316,37 +361,64 @@ export function AppMainRouter(props: AppMainRouterProps) {
   }
 
   if (view.kind === 'archetype') {
+    const persistentHeading = resolveInitialArchetypeHeading(
+      view.archetype,
+      view.key,
+      activeArchetypeTitle
+    );
+    const singularLabel = getRecordTypeLabel(view.archetype, 1);
+
+    // Single persistent h1 stays mounted outside Suspense and outside loading/loaded transitions (N9)
     return (
-      <Suspense
-        fallback={
-          <main className="mx-auto max-w-6xl px-4 sm:px-6 pt-5 pb-20">
-            <h1 className="font-editorial font-normal text-2xl sm:text-3xl text-ink leading-tight">
-              Public record
-            </h1>
-            <AsyncState kind="loading" subject="this public record" className="mt-6" />
-          </main>
-        }
-      >
-        <LiveArchetypeView
-          key={`${view.archetype}:${view.key}`}
-          archetype={view.archetype}
-          entityKey={view.key}
-          relState={view.relState}
-          onRelStateChange={onUpdateArchetypeRelState}
-          onTitleResolved={onArchetypeTitleChange}
-          onBack={onBack}
-          onGoHome={goHomeHandler}
-          backLabel={backLabel}
-          searchQuery={queryInput}
-          onSearchQueryChange={onQueryChange}
-          onSubmitSearch={onSubmitSearch}
-          onOpenInsight={onOpenInsight}
-          onOpenTopic={onOpenTopic}
-          onOpenArchetype={onOpenArchetype}
-          onOpenCatalogDrawer={onOpenArchetypeDrawer}
-          insights={liveInsights}
-        />
-      </Suspense>
+      <main className="mx-auto max-w-6xl px-4 sm:px-6 pt-5 pb-20">
+        <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-line">
+          <button
+            type="button"
+            onClick={onBack}
+            className="inline-flex min-h-11 sm:min-h-9 items-center gap-1.5 text-sm font-medium text-ink-secondary hover:text-link rounded-sm cursor-pointer"
+          >
+            <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>{backLabel}</span>
+          </button>
+        </div>
+
+        <h1 className="mt-6 font-editorial font-normal text-2xl sm:text-3xl text-ink leading-tight">
+          {persistentHeading}
+        </h1>
+
+        <Suspense
+          fallback={
+            <AsyncState
+              kind="loading"
+              subject={`this ${singularLabel}`}
+              variant="card"
+              rows={4}
+              className="mt-4"
+            />
+          }
+        >
+          <LiveArchetypeView
+            key={`${view.archetype}:${view.key}`}
+            archetype={view.archetype}
+            entityKey={view.key}
+            relState={view.relState}
+            onRelStateChange={onUpdateArchetypeRelState}
+            onTitleResolved={onArchetypeTitleChange}
+            onBack={onBack}
+            onGoHome={goHomeHandler}
+            backLabel={backLabel}
+            searchQuery={queryInput}
+            onSearchQueryChange={onQueryChange}
+            onSubmitSearch={onSubmitSearch}
+            onOpenInsight={onOpenInsight}
+            onOpenTopic={onOpenTopic}
+            onOpenArchetype={onOpenArchetype}
+            onOpenCatalogDrawer={onOpenArchetypeDrawer}
+            insights={liveInsights}
+            omitShellHeading
+          />
+        </Suspense>
+      </main>
     );
   }
 

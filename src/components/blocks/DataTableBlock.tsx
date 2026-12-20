@@ -122,7 +122,7 @@ export function DataTableBlock({
       <div className="flex flex-col md:flex-row md:items-start md:justify-between gap-3 md:gap-6">
         <div className="min-w-0 md:flex-1">
           <h2 className="font-editorial font-semibold text-xl text-ink">
-            {section.title}
+            <GlossaryText text={section.title} />
           </h2>
           <p className="mt-1 font-sans text-sm text-ink-secondary max-w-prose">
             <GlossaryText text={section.subtitle} />
@@ -192,7 +192,9 @@ export function DataTableBlock({
               isPrimaryTitle: colIdx === 0,
               isWideText: Boolean(col.fullWidth),
               hasValue: (row) => Boolean(row.cells[col.key] || row.cellSubtext?.[col.key]),
-              renderCell: (row) => <DataTableCell row={row} col={col} colIdx={colIdx} />,
+              renderCell: (row, rowIdx) => (
+                <DataTableCell row={row} col={col} colIdx={colIdx} rowNumber={rowIdx + 1} />
+              ),
             }))}
             renderRowAction={(row) =>
               row.rowDestination && row.rowDestination.kind !== 'none' ? (

@@ -15,6 +15,7 @@ import {
   ResponsiveDataTable,
   type ResponsiveTableColumn,
 } from '../ui/ResponsiveDataTable';
+import { GlossaryText } from '../ui/TermDef';
 import { ExplorerFilterBar } from './explorer/ExplorerFilterBar';
 
 interface UnifiedLiveExplorerBlockProps {
@@ -28,10 +29,12 @@ function ExplorerCell({
   row,
   col,
   colIdx,
+  rowNumber,
 }: {
   row: DataTableRow;
   col: DataTableColumn;
   colIdx: number;
+  rowNumber: number;
 }) {
   const val = row.cells[col.key] ?? '';
   const cellDest = row.cellDestinations?.[col.key];
@@ -41,6 +44,17 @@ function ExplorerCell({
     !cellDest && !cellHref && Boolean(col.officialIdType)
       ? composeOfficialSourceLink(val, col.officialIdType ?? col.label)
       : null;
+
+  const rowContext =
+    row.cells.title ||
+    row.cells.name ||
+    row.cells.agency ||
+    row.cells.entity ||
+    row.cells.subject ||
+    row.cells.summary ||
+    Object.entries(row.cells).find(
+      ([k, v]) => k !== col.key && Boolean(v?.trim())
+    )?.[1];
 
   return (
     <>
@@ -54,13 +68,27 @@ function ExplorerCell({
             link={{ url: cellDest.url, label: cellDest.label ?? `View source for ${val}` }}
             val={val}
             mono={col.mono}
+            rowContext={rowContext}
+            rowNumber={rowNumber}
           />
         ) : cellDest ? (
           <ActionDestination destination={cellDest} text={val} accent={col.mono} />
         ) : cellHref?.url ? (
-          <CellSourceToggle link={cellHref} val={val} mono={col.mono} />
+          <CellSourceToggle
+            link={cellHref}
+            val={val}
+            mono={col.mono}
+            rowContext={rowContext}
+            rowNumber={rowNumber}
+          />
         ) : official ? (
-          <CellSourceToggle link={official} val={val} mono={col.mono} />
+          <CellSourceToggle
+            link={official}
+            val={val}
+            mono={col.mono}
+            rowContext={rowContext}
+            rowNumber={rowNumber}
+          />
         ) : (
           <CivicLink
             text={val}
@@ -129,7 +157,9 @@ export function UnifiedLiveExplorerBlock({
         const val = row.cells[col.key];
         return Boolean(val && val.trim().length > 0 && val.trim() !== '—');
       },
-      renderCell: (row) => <ExplorerCell row={row} col={col} colIdx={colIdx} />,
+      renderCell: (row, rowIdx) => (
+        <ExplorerCell row={row} col={col} colIdx={colIdx} rowNumber={rowIdx + 1} />
+      ),
     }));
   }, [data?.columns]);
 
@@ -143,11 +173,15 @@ export function UnifiedLiveExplorerBlock({
       <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-2 pb-3 border-b border-line-subtle">
         <div className="min-w-0">
           <h2 className="font-editorial font-normal text-xl sm:text-2xl text-ink">
-            {data?.title || 'Search and filter live federal records'}
+            <GlossaryText text={data?.title || 'Search and filter live federal records'} />
           </h2>
           <p className="mt-0.5 text-sm text-ink-secondary">
-            {data?.subtitle ||
-              'Search across the full indexed slice, sort any column, paginate, or export all matching rows as CSV.'}
+            <GlossaryText
+              text={
+                data?.subtitle ||
+                'Search across the full indexed slice, sort any column, paginate, or export all matching rows as CSV.'
+              }
+            />
           </p>
         </div>
         <div className="flex items-center gap-3 text-xs shrink-0">

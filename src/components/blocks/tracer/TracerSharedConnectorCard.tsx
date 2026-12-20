@@ -48,7 +48,10 @@ export function TracerSharedConnectorCard({
                 <Fragment key={t.target.id}>
                   <CivicLink
                     text={t.target.label}
-                    explicitArchetype={archetypeForNodeKind(t.target.kind)}
+                    explicitArchetype={archetypeForNodeKind(t.target.kind, {
+                      label: t.target.label,
+                      rel: t.bridges[0]?.relToTarget,
+                    })}
                     explicitKey={t.target.id}
                     className="text-sm font-semibold text-ink"
                   />
@@ -141,7 +144,10 @@ export function TracerSharedConnectorCard({
               <span className="text-xs text-ink-muted">Shared connector:</span>
               <CivicLink
                 text={normalizeDisplayName(item.bridge.label)}
-                explicitArchetype={archetypeForNodeKind(item.bridge.kind)}
+                explicitArchetype={archetypeForNodeKind(item.bridge.kind, {
+                  label: item.bridge.label,
+                  rel: item.bridge.relToAnchor,
+                })}
                 explicitKey={item.bridge.id}
                 className="font-semibold text-ink"
               />
@@ -174,7 +180,10 @@ export function TracerSharedConnectorCard({
                     <span className="text-ink-muted" aria-hidden="true">→</span>
                     <CivicLink
                       text={t.target.label}
-                      explicitArchetype={archetypeForNodeKind(t.target.kind)}
+                      explicitArchetype={archetypeForNodeKind(t.target.kind, {
+                        label: t.target.label,
+                        rel: b?.relToTarget,
+                      })}
                       explicitKey={t.target.id}
                       className="font-semibold text-ink"
                     />

@@ -5,6 +5,8 @@ export interface CellSourceToggleProps {
   link: { url: string; label: string };
   val: string;
   mono?: boolean;
+  rowContext?: string;
+  rowNumber?: number;
 }
 
 /**
@@ -12,14 +14,29 @@ export interface CellSourceToggleProps {
  * outbound source link only after the reader clicks "Source", keeping default
  * tables well below the 15-external-link ceiling without removing any source.
  */
-export function CellSourceToggle({ link, val, mono = false }: CellSourceToggleProps) {
+export function CellSourceToggle({
+  link,
+  val,
+  mono = false,
+  rowContext,
+  rowNumber,
+}: CellSourceToggleProps) {
   const [open, setOpen] = useState(false);
+  const trimmedVal = val.trim();
+  const trimmedContext = rowContext?.trim().slice(0, 90);
+  const baseSubject =
+    trimmedContext && trimmedContext.toLowerCase() !== trimmedVal.toLowerCase()
+      ? trimmedVal
+        ? `${trimmedVal} — ${trimmedContext}`
+        : trimmedContext
+      : trimmedVal || link.label || 'this record';
+  const subject = rowNumber ? `${baseSubject} (row ${rowNumber})` : baseSubject;
 
   return (
     <span className="inline-flex flex-col items-start gap-0.5">
       <span className={mono ? 'font-mono text-ink' : 'text-ink'}>{val}</span>
       {open ? (
-        <span className="inline-flex items-center gap-2 text-xs">
+        <span className="inline-flex flex-wrap items-center gap-2 text-xs">
           <SourceLink link={link} text={`View source (${val})`} accent={mono} />
           <button
             type="button"
@@ -27,7 +44,8 @@ export function CellSourceToggle({ link, val, mono = false }: CellSourceTogglePr
               e.stopPropagation();
               setOpen(false);
             }}
-            className="text-ink-muted underline underline-offset-2 hover:text-ink cursor-pointer"
+            aria-label={`Hide official source link for ${subject}`}
+            className="inline-flex min-h-11 min-w-11 sm:min-h-6 sm:min-w-6 items-center py-1 sm:py-0 text-ink-muted underline underline-offset-2 hover:text-ink cursor-pointer"
           >
             Hide
           </button>
@@ -40,8 +58,8 @@ export function CellSourceToggle({ link, val, mono = false }: CellSourceTogglePr
             setOpen(true);
           }}
           aria-expanded={false}
-          aria-label={`Show official source link for ${val}`}
-          className="text-xs text-ink-muted underline underline-offset-2 decoration-line hover:text-link hover:decoration-accent-line cursor-pointer"
+          aria-label={`Show official source link for ${subject}`}
+          className="inline-flex min-h-11 min-w-11 sm:min-h-6 sm:min-w-6 items-center py-1 sm:py-0 text-xs text-ink-muted underline underline-offset-2 decoration-line hover:text-link hover:decoration-accent-line cursor-pointer"
         >
           Source
         </button>

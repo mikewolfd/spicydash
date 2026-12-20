@@ -193,6 +193,7 @@ export default function App() {
               onUpdateResultsState={router.updateResultsState}
               onUpdateArchetypeRelState={router.updateArchetypeRelState}
               onSearchHeadingChange={router.setSearchHeading}
+              activeArchetypeTitle={router.activeArchetypeTitle}
               onArchetypeTitleChange={router.setActiveArchetypeTitle}
               onUpdateActiveExplorer={router.updateActiveExplorer}
               onSubmitSearch={router.handleSubmitSearch}

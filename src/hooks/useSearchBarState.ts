@@ -53,7 +53,7 @@ export interface UseSearchBarStateOptions {
   onSubmit: (query: string) => void;
   onSelectInsight?: (insight: InsightDashboard) => void;
   onSelectTopic?: (topic: TopicLens) => void;
-  onSelectArchetype?: (archetype: EntityArchetypeId, key: string) => void;
+  onSelectArchetype?: (archetype: EntityArchetypeId, key: string, displayName?: string) => void;
 }
 
 function buildSearchSuggestions(
@@ -298,7 +298,7 @@ export function useSearchBarState({
     setOpen(false);
     setActiveIndex(-1);
     if (item.kind === 'archetype' && onSelectArchetype) {
-      onSelectArchetype(item.archetype, item.entityKey);
+      onSelectArchetype(item.archetype, item.entityKey, item.title);
     } else if (item.kind === 'insight' && onSelectInsight) {
       onSelectInsight(item.insight);
     } else if (item.kind === 'topic' && onSelectTopic) {

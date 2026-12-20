@@ -35,9 +35,9 @@ export function EoReferencesSection({
 }: EoReferencesSectionProps) {
   const [showAllStatutes, setShowAllStatutes] = useState(false);
   const visibleStatutes =
-    showAllStatutes || content.citedStatutes.length <= 5
+    showAllStatutes || content.citedStatutes.length <= 3
       ? content.citedStatutes
-      : content.citedStatutes.slice(0, 5);
+      : content.citedStatutes.slice(0, 3);
   const refGroupCount = [
     content.mentionedAgencies.length > 0,
     content.referencedOrders.length > 0,
@@ -160,7 +160,7 @@ export function EoReferencesSection({
                 );
               })}
             </ul>
-            {content.citedStatutes.length > 5 && (
+            {content.citedStatutes.length > 3 && (
               <div className="mt-2.5">
                 <Button
                   variant="secondary"
@@ -168,8 +168,8 @@ export function EoReferencesSection({
                   onClick={() => setShowAllStatutes((v) => !v)}
                 >
                   {showAllStatutes
-                    ? 'Show first 5 citations'
-                    : `Show ${content.citedStatutes.length - 5} more citations`}
+                    ? 'Show first 3 citations'
+                    : `Show ${content.citedStatutes.length - 3} more citations`}
                 </Button>
               </div>
             )}

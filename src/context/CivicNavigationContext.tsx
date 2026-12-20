@@ -6,7 +6,7 @@ import type {
 
 export interface CivicNavigationActions {
   navigateToDestination: (destination: CivicDestination) => void;
-  openArchetype: (archetype: EntityArchetypeId, key: string) => void;
+  openArchetype: (archetype: EntityArchetypeId, key: string, displayName?: string) => void;
   openDashboard: (insightId: string) => void;
   openTopicId: (topicId: string) => void;
   openSearch: (query: string) => void;

@@ -44,7 +44,9 @@ export function SectionHeader({
             {eyebrow}
           </div>
         )}
-        <Heading className={headingClass}>{title}</Heading>
+        <Heading className={headingClass}>
+          <GlossaryText text={title} />
+        </Heading>
         {subtitle && (
           <p className="mt-1 font-sans text-sm text-ink-secondary max-w-prose">
             <GlossaryText text={subtitle} />

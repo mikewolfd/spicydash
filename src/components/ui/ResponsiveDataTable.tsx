@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { ArrowUpDown } from 'lucide-react';
 import { useIsPhone } from '../../hooks/useMediaQuery';
+import { GlossaryText } from './TermDef';
 
 export interface ResponsiveTableColumn<T> {
   key: string;
@@ -91,7 +92,7 @@ export function ResponsiveDataTable<T>({
                         className={col.isWideText ? 'col-span-2 min-w-0' : 'min-w-0'}
                       >
                         <dt className="font-sans text-xs font-medium text-ink-muted">
-                          {col.label}
+                          <GlossaryText text={col.label} />
                         </dt>
                         <dd
                           data-clamp-cell={col.mono ? undefined : 'true'}
@@ -158,7 +159,7 @@ export function ResponsiveDataTable<T>({
                     )}
                   </button>
                 ) : (
-                  col.label
+                  <GlossaryText text={col.label} />
                 )}
               </th>
             ))}

@@ -261,6 +261,13 @@ export function BubbleScatterVisual({
                 <circle
                   cx={cx}
                   cy={cy}
+                  r={Math.max(46, r)}
+                  fill="transparent"
+                  pointerEvents="none"
+                />
+                <circle
+                  cx={cx}
+                  cy={cy}
                   r={isActive ? r + 2.5 : r}
                   fill={pt.color}
                   fillOpacity={isActive ? 0.9 : 0.72}

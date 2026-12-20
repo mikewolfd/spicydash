@@ -33,7 +33,7 @@ export interface SearchDirectoryMatchesSectionProps {
   activeTypeFilter: string;
   onSelectTypeFilter: (filterKey: string) => void;
   onShowMore: () => void;
-  onOpenArchetype: (archetype: EntityArchetypeId, key: string) => void;
+  onOpenArchetype: (archetype: EntityArchetypeId, key: string, displayName?: string) => void;
 }
 
 interface GroupedDisplayItem {
@@ -83,7 +83,7 @@ interface CorporateRegistrationGroupCardProps {
   members: LiveSearchMatch[];
   isExpanded: boolean;
   onToggle: (groupKey: string) => void;
-  onOpenArchetype: (archetype: EntityArchetypeId, key: string) => void;
+  onOpenArchetype: (archetype: EntityArchetypeId, key: string, displayName?: string) => void;
 }
 
 function CorporateRegistrationGroupCard({
@@ -133,7 +133,7 @@ function CorporateRegistrationGroupCard({
                   onClick={(e) => {
                     if (!isPlainLeftClick(e)) return;
                     e.preventDefault();
-                    onOpenArchetype(reg.archetype, reg.key);
+                    onOpenArchetype(reg.archetype, reg.key, formatDisplayRecordTitle(reg.title));
                   }}
                   className="block rounded-md border border-line-subtle bg-subtle px-2.5 py-2 text-xs hover:border-accent-line"
                 >
@@ -151,7 +151,7 @@ function CorporateRegistrationGroupCard({
           type="button"
           aria-expanded={isExpanded}
           onClick={() => onToggle(groupKey)}
-          className="inline-flex items-center gap-1 font-semibold text-link hover:underline"
+          className="inline-flex min-h-11 sm:min-h-6 items-center gap-1 font-semibold text-link hover:underline cursor-pointer"
         >
           <span>
             {isExpanded ? 'Hide registrations' : `View all ${members.length} registrations`}
@@ -336,7 +336,7 @@ export function SearchDirectoryMatchesSection({
               onClick={(e) => {
                 if (!isPlainLeftClick(e)) return;
                 e.preventDefault();
-                onOpenArchetype(m.archetype, m.key);
+                onOpenArchetype(m.archetype, m.key, displayTitle);
               }}
               className="group flex flex-col justify-between rounded-lg border border-line bg-card p-4 text-left transition-colors hover:border-accent-line hover:bg-subtle"
             >

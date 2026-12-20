@@ -19,6 +19,7 @@ import { Card } from '../ui/Card';
 import { CellSourceToggle } from '../ui/CellSourceToggle';
 import { ControlRow, TextInput } from '../ui/ControlRow';
 import { ResponsiveDataTable } from '../ui/ResponsiveDataTable';
+import { GlossaryText } from '../ui/TermDef';
 
 const DESKTOP_INITIAL_ROWS = 5;
 const PHONE_INITIAL_ROWS = 4;
@@ -29,7 +30,8 @@ function renderEvidenceCellContent(
   row: DataTableRow,
   col: DataTableColumn,
   isEoTable: boolean,
-  rowEoNum: string
+  rowEoNum: string,
+  rowNumber: number
 ) {
   const val = row.cells[col.key] ?? '';
   const cellDestination = row.cellDestinations?.[col.key];
@@ -76,7 +78,27 @@ function renderEvidenceCellContent(
           ? composeOfficialSourceLink(val, col.label)
           : null);
   if (externalLink) {
-    return <CellSourceToggle link={externalLink} val={val} mono={col.mono} />;
+    const contextVal =
+      row.cells.title ||
+      row.cells.name ||
+      row.cells.rule ||
+      row.cells.action ||
+      row.cells.subject ||
+      row.cells.summary ||
+      row.cells.recommendation ||
+      row.cells.entity ||
+      Object.entries(row.cells).find(
+        ([k, v]) => k !== col.key && Boolean(v?.trim())
+      )?.[1];
+    return (
+      <CellSourceToggle
+        link={externalLink}
+        val={val}
+        mono={col.mono}
+        rowContext={contextVal}
+        rowNumber={rowNumber}
+      />
+    );
   }
   return (
     <CivicLink
@@ -173,7 +195,7 @@ export function DossierEvidenceTable({
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="min-w-0">
             <h2 className="font-editorial font-semibold text-xl text-ink">
-              {tbl.title}
+              <GlossaryText text={tbl.title} />
             </h2>
             <p className="mt-0.5 font-sans text-xs text-ink-secondary">
               {totalLabel} {tbl.rows.length === 1 ? 'row' : 'rows'} available
@@ -192,14 +214,14 @@ export function DossierEvidenceTable({
       <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
         <div className="min-w-0 sm:flex-1">
           <h2 className="font-editorial font-semibold text-xl text-ink">
-            {tbl.title}
+            <GlossaryText text={tbl.title} />
           </h2>
           <p className="mt-1 font-sans text-sm text-ink-secondary max-w-prose">
-            {tbl.subtitle}
+            <GlossaryText text={tbl.subtitle} />
           </p>
           {tbl.scopeNote && (
             <p className="mt-2 inline-block rounded-md bg-subtle px-3 py-1.5 font-sans text-xs text-ink-secondary">
-              {tbl.scopeNote}
+              <GlossaryText text={tbl.scopeNote} />
             </p>
           )}
         </div>
@@ -249,7 +271,7 @@ export function DossierEvidenceTable({
             isPrimaryTitle: colIdx === titleColIndex,
             isWideText: Boolean(col.fullWidth),
             hasValue: (row) => Boolean(row.cells[col.key] || row.cellSubtext?.[col.key]),
-            renderCell: (row) => {
+            renderCell: (row, rowIdx) => {
               const val = row.cells[col.key] ?? '';
               const cellSubtext = row.cellSubtext?.[col.key];
               const isConflictCell =
@@ -260,7 +282,7 @@ export function DossierEvidenceTable({
                 : '';
               return (
                 <div className={isConflictCell ? 'font-medium text-info-ink' : ''}>
-                  {renderEvidenceCellContent(tbl, row, col, isEoTable, rowEoNum)}
+                  {renderEvidenceCellContent(tbl, row, col, isEoTable, rowEoNum, rowIdx + 1)}
                   {cellSubtext && (
                     <div className="mt-1 font-sans text-xs font-normal leading-snug text-ink-secondary whitespace-normal line-clamp-2">
                       {cellSubtext}

@@ -697,14 +697,40 @@ export function findMissingCsvInventoryViolations(
     ];
   }
 
+  const MIN_REAL_REPO_CSV_ROWS = 378;
+  const violations: Array<{ rule: string; file: string; detail: string }> = [];
   const tracked = new Set<string>();
+  const dataRowCount = lines.length - 1;
+
   for (let i = 1; i < lines.length; i += 1) {
     const row = parseCsvRow(lines[i]);
+    if (row.length !== header.length) {
+      violations.push({
+        rule: 'csv-inventory-coverage',
+        file: 'docs/DAG_COMPLIANCE_INVENTORY.csv',
+        detail: `CSV line ${i + 1} (${row[fileIdx] ?? 'unknown'}) has ${row.length} fields; expected ${header.length} (check for unquoted commas)`,
+      });
+    }
     const fileVal = row[fileIdx]?.trim();
     if (fileVal) tracked.add(fileVal);
   }
 
-  const violations: Array<{ rule: string; file: string; detail: string }> = [];
+  if (dataRowCount < graph.files.length) {
+    violations.push({
+      rule: 'csv-inventory-coverage',
+      file: 'docs/DAG_COMPLIANCE_INVENTORY.csv',
+      detail: `CSV row count (${dataRowCount}) is fewer than repository source file count (${graph.files.length})`,
+    });
+  }
+
+  if (graph.files.length >= 100 && dataRowCount < MIN_REAL_REPO_CSV_ROWS) {
+    violations.push({
+      rule: 'csv-inventory-coverage',
+      file: 'docs/DAG_COMPLIANCE_INVENTORY.csv',
+      detail: `CSV row count (${dataRowCount}) dropped below protected minimum baseline (${MIN_REAL_REPO_CSV_ROWS})`,
+    });
+  }
+
   for (const f of graph.files) {
     if (!tracked.has(f.relPath)) {
       violations.push({

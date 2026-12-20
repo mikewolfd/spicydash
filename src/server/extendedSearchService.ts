@@ -141,6 +141,23 @@ async function getExtendedSearchIndex(): Promise<ExtendedSearchIndex> {
   });
 }
 
+export async function findMedicarePartDDrugByName(
+  rawKey: string
+): Promise<ExtendedSearchIndex['drugs'][number] | null> {
+  const norm = rawKey.trim().toLowerCase();
+  if (!norm) return null;
+  const idx = await getExtendedSearchIndex();
+  const exact = idx.drugs.find(
+    (d) =>
+      d.brand.trim().toLowerCase() === norm ||
+      `${d.brand} (${d.generic})`.trim().toLowerCase() === norm
+  );
+  if (exact) return exact;
+  return (
+    idx.drugs.find((d) => d.generic.trim().toLowerCase() === norm) ?? null
+  );
+}
+
 function formatBillSearchMatch(
   b: ExtendedSearchIndex['bills'][number],
   identifierMatched: string

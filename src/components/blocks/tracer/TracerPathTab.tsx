@@ -49,7 +49,7 @@ function renderChainNode(
   return (
     <CivicLink
       text={node.label}
-      explicitArchetype={archetypeForNodeKind(node.kind)}
+      explicitArchetype={archetypeForNodeKind(node.kind, { label: node.label })}
       explicitKey={node.id}
       className="font-semibold"
     />

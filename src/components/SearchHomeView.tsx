@@ -15,6 +15,7 @@ import { HomeActivityFeedSection } from './home/HomeActivityFeedSection';
 import { HomeCatalogAccessStrip } from './home/HomeCatalogAccessStrip';
 import { HomeDashboardsSection } from './home/HomeDashboardsSection';
 import { HomeHeroSection } from './home/HomeHeroSection';
+import { GlossaryPageProvider } from './ui/TermDef';
 
 interface SearchHomeViewProps {
   query: string;
@@ -22,7 +23,11 @@ interface SearchHomeViewProps {
   onSubmitSearch: (query: string) => void;
   onOpenInsight: (insight: InsightDashboard) => void;
   onOpenTopic: (topic: TopicLens) => void;
-  onOpenArchetype: (archetype: EntityArchetypeId, key: string) => void;
+  onOpenArchetype: (
+    archetype: EntityArchetypeId,
+    key: string,
+    displayName?: string
+  ) => void;
   liveDdkIndex: LiveDdkIndex | null;
   insights: InsightDashboard[];
   insightsLoading: boolean;
@@ -81,56 +86,58 @@ export function SearchHomeView({
   const aiTriggerRef = useRef<HTMLButtonElement | null>(null);
 
   return (
-    <main className="mx-auto max-w-6xl px-4 sm:px-6 pb-16">
-      <HomeHeroSection
-        query={query}
-        onQueryChange={onQueryChange}
-        onSubmitSearch={onSubmitSearch}
-        onOpenInsight={onOpenInsight}
-        onOpenTopic={onOpenTopic}
-        onOpenArchetype={onOpenArchetype}
-        insights={insights}
-      />
+    <GlossaryPageProvider resetKey="home">
+      <main className="mx-auto max-w-6xl px-4 sm:px-6 pb-16">
+        <HomeHeroSection
+          query={query}
+          onQueryChange={onQueryChange}
+          onSubmitSearch={onSubmitSearch}
+          onOpenInsight={onOpenInsight}
+          onOpenTopic={onOpenTopic}
+          onOpenArchetype={onOpenArchetype}
+          insights={insights}
+        />
 
-      <HomeDashboardsSection
-        insights={insights}
-        insightsLoading={insightsLoading}
-        insightsSlow={insightsSlow}
-        insightsError={insightsError}
-        insightsRetryable={insightsRetryable}
-        failedInsightCount={failedInsightCount}
-        onRetryInsights={onRetryInsights}
-        activePillar={activePillar}
-        onChangePillar={onChangePillar}
-        showAllInsights={showAllInsights}
-        onChangeShowAllInsights={onChangeShowAllInsights}
-        onOpenInsight={onOpenInsight}
-        onOpenAiDialog={() => setAiDialogOpen(true)}
-        aiTriggerRef={aiTriggerRef}
-      />
+        <HomeDashboardsSection
+          insights={insights}
+          insightsLoading={insightsLoading}
+          insightsSlow={insightsSlow}
+          insightsError={insightsError}
+          insightsRetryable={insightsRetryable}
+          failedInsightCount={failedInsightCount}
+          onRetryInsights={onRetryInsights}
+          activePillar={activePillar}
+          onChangePillar={onChangePillar}
+          showAllInsights={showAllInsights}
+          onChangeShowAllInsights={onChangeShowAllInsights}
+          onOpenInsight={onOpenInsight}
+          onOpenAiDialog={() => setAiDialogOpen(true)}
+          aiTriggerRef={aiTriggerRef}
+        />
 
-      <HomeActivityFeedSection
-        insights={insights}
-        activityFeed={activityFeed}
-        activityLoading={activityLoading}
-        activitySlow={activitySlow}
-        activityError={activityError}
-        activityRetryable={activityRetryable}
-        onRetryActivity={onRetryActivity}
-        activeStream={activeStream}
-        onChangeStream={onChangeStream}
-        showAllFeed={showAllFeed}
-        onChangeShowAllFeed={onChangeShowAllFeed}
-      />
+        <HomeActivityFeedSection
+          insights={insights}
+          activityFeed={activityFeed}
+          activityLoading={activityLoading}
+          activitySlow={activitySlow}
+          activityError={activityError}
+          activityRetryable={activityRetryable}
+          onRetryActivity={onRetryActivity}
+          activeStream={activeStream}
+          onChangeStream={onChangeStream}
+          showAllFeed={showAllFeed}
+          onChangeShowAllFeed={onChangeShowAllFeed}
+        />
 
-      <HomeCatalogAccessStrip liveDdkIndex={liveDdkIndex} />
+        <HomeCatalogAccessStrip liveDdkIndex={liveDdkIndex} />
 
-      <BuildWithAiDialog
-        open={aiDialogOpen}
-        onClose={() => setAiDialogOpen(false)}
-        liveDdkIndex={liveDdkIndex}
-        triggerRef={aiTriggerRef}
-      />
-    </main>
+        <BuildWithAiDialog
+          open={aiDialogOpen}
+          onClose={() => setAiDialogOpen(false)}
+          liveDdkIndex={liveDdkIndex}
+          triggerRef={aiTriggerRef}
+        />
+      </main>
+    </GlossaryPageProvider>
   );
 }

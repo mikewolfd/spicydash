@@ -79,7 +79,8 @@ export function TracerKeystonesTab({
                           <CivicLink
                             text={kb.node.label}
                             explicitArchetype={archetypeForNodeKind(
-                              kb.node.kind
+                              kb.node.kind,
+                              { label: kb.node.label, rel: kb.roleAtAnchor }
                             )}
                             explicitKey={kb.node.id}
                             className="text-sm font-semibold text-ink leading-snug block"
@@ -115,7 +116,8 @@ export function TracerKeystonesTab({
                               <CivicLink
                                 text={conn.label}
                                 explicitArchetype={archetypeForNodeKind(
-                                  conn.kind
+                                  conn.kind,
+                                  { label: conn.label, rel: conn.relationshipLabel }
                                 )}
                                 explicitKey={conn.id}
                                 className="font-medium text-ink leading-snug"

@@ -41,7 +41,7 @@ export function Button({
       ref={ref}
       type={type}
       data-primary-action={variant === 'primary' ? 'true' : undefined}
-      className={`inline-flex items-center justify-center gap-1.5 rounded-md font-sans font-semibold whitespace-nowrap transition-colors cursor-pointer disabled:cursor-not-allowed ${VARIANT_CLASSES[variant]} ${SIZE_CLASSES[size]} ${className}`.trim()}
+      className={`inline-flex items-center justify-center gap-1.5 rounded-md font-sans font-semibold max-w-full whitespace-normal sm:whitespace-nowrap text-center py-1.5 sm:py-0 transition-colors cursor-pointer disabled:cursor-not-allowed ${VARIANT_CLASSES[variant]} ${SIZE_CLASSES[size]} ${className}`.trim()}
       {...rest}
     >
       {children}

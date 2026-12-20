@@ -11,6 +11,7 @@ import { AsyncState } from './ui/AsyncState';
 import { Button } from './ui/Button';
 import { Card } from './ui/Card';
 import { Notice } from './ui/Notice';
+import { GlossaryPageProvider, GlossaryText } from './ui/TermDef';
 
 interface SearchResultsViewProps {
   query: string;
@@ -25,7 +26,11 @@ interface SearchResultsViewProps {
   onSubmitSearch: (query: string) => void;
   onOpenInsight: (insight: InsightDashboard) => void;
   onOpenTopic: (topic: TopicLens) => void;
-  onOpenArchetype: (archetype: EntityArchetypeId, key: string) => void;
+  onOpenArchetype: (
+    archetype: EntityArchetypeId,
+    key: string,
+    displayName?: string
+  ) => void;
   onReset: () => void;
   insights: InsightDashboard[];
 }
@@ -47,18 +52,22 @@ function SearchResultsNotices({
     <>
       {correction && (
         <Notice tone="info" className="mb-6 flex flex-wrap items-center justify-between gap-2">
-          <span>{correction.reason}</span>
+          <span>
+            <GlossaryText text={correction.reason} />
+          </span>
           <button
             type="button"
             onClick={onSearchOriginal}
-            className="text-sm font-semibold text-link underline underline-offset-2 cursor-pointer"
+            className="inline-flex min-h-11 sm:min-h-6 items-center text-sm font-semibold text-link underline underline-offset-2 cursor-pointer"
           >
             Search &ldquo;{correction.originalQuery}&rdquo; instead
           </button>
         </Notice>
       )}
       {aliasNote && !missingCaseNote && !correction && (
-        <Notice tone="info" className="mb-6">{aliasNote}</Notice>
+        <Notice tone="info" className="mb-6">
+          <GlossaryText text={aliasNote} />
+        </Notice>
       )}
       {intentNote && (
         <Notice tone="info" className="mb-6 flex flex-wrap items-center justify-between gap-2">
@@ -67,7 +76,7 @@ function SearchResultsNotices({
           </span>
           <a
             href={intentNote.href}
-            className="inline-flex items-center gap-1 text-sm font-semibold text-link underline underline-offset-2"
+            className="inline-flex min-h-11 sm:min-h-6 items-center gap-1 text-sm font-semibold text-link underline underline-offset-2"
           >
             <span>{intentNote.label}</span>
             <ArrowRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -141,63 +150,68 @@ export function SearchResultsView({
   const prioritizeTopics = matchingTopics.length > 0 && trimmedQuery.split(/\s+/).length >= 2;
 
   return (
-    <div className="pb-16">
-      <div className="border-b border-line bg-subtle">
-        <div className="mx-auto flex flex-wrap items-center justify-between gap-3 max-w-6xl px-4 sm:px-6 py-4">
-          <div className="flex-1 min-w-60 max-w-2xl">
-            <SearchBar
-              value={query}
-              onChange={onQueryChange}
-              onSubmit={onSubmitSearch}
-              onSelectInsight={onOpenInsight}
-              onSelectTopic={onOpenTopic}
-              onSelectArchetype={onOpenArchetype}
-              insights={insights}
-              variant="compact"
-              submitVariant="primary"
-            />
+    <GlossaryPageProvider resetKey={`search:${trimmedQuery}`}>
+      <div className="pb-16">
+        <div className="border-b border-line bg-subtle">
+          <div className="mx-auto flex flex-wrap items-center justify-between gap-3 max-w-6xl px-4 sm:px-6 py-4">
+            <div className="flex-1 min-w-60 max-w-2xl">
+              <SearchBar
+                value={query}
+                onChange={onQueryChange}
+                onSubmit={onSubmitSearch}
+                onSelectInsight={onOpenInsight}
+                onSelectTopic={onOpenTopic}
+                onSelectArchetype={onOpenArchetype}
+                insights={insights}
+                variant="compact"
+                submitVariant="primary"
+              />
+            </div>
+            <Button
+              variant="secondary"
+              onClick={() => setShowTracer((v) => !v)}
+              aria-expanded={showTracer}
+              className={showTracer ? 'border-accent-line bg-tint text-link' : ''}
+            >
+              <GitBranch className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>
+                {showTracer ? 'Hide connection tracer' : 'Check how two names connect'}
+              </span>
+            </Button>
           </div>
-          <Button
-            variant="secondary"
-            onClick={() => setShowTracer((v) => !v)}
-            aria-expanded={showTracer}
-            className={showTracer ? 'border-accent-line bg-tint text-link' : ''}
-          >
-            <GitBranch className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span>
-              {showTracer ? 'Hide connection tracer' : 'Check how two names connect'}
-            </span>
-          </Button>
         </div>
-      </div>
 
-      <main id="main-content" className="mx-auto max-w-6xl px-4 sm:px-6 pt-7">
-        {showTracer && (
-          <div className="mb-8">
-            <ConnectionTracerBlock
-              initialFrom={traceableMatch ? traceableMatch.title : ''}
-              onOpenArchetype={onOpenArchetype}
-            />
-          </div>
-        )}
+        <main id="main-content" className="mx-auto max-w-6xl px-4 sm:px-6 pt-7">
+          {showTracer && (
+            <div className="mb-8">
+              <ConnectionTracerBlock
+                initialFrom={traceableMatch ? traceableMatch.title : ''}
+                onOpenArchetype={onOpenArchetype}
+              />
+            </div>
+          )}
 
-        <div className="flex flex-wrap items-baseline justify-between gap-2 mb-6">
-          <div>
-            <h1 className="font-editorial font-normal text-2xl sm:text-3xl text-ink">
-              {headingText}
-            </h1>
-            <p className="mt-1 text-sm text-ink-secondary">
-              {searchError
-                ? 'We could not reach the public records directory right now.'
-                : guidanceMessage
-                  ? 'Try a supported search format below.'
-                  : detectedIdLabel
-                    ? `Matches the ${detectedIdLabel} format.`
-                    : intent.kind !== 'general' && intent.kind !== 'placeholder'
-                      ? `Recognized ${intent.label} format (${intent.normalized}).`
-                      : 'Searching federal agencies, lawmakers, judges, bills, rules, court cases, organizations, policy topics, and dashboards.'}
-            </p>
-          </div>
+          <div className="flex flex-wrap items-baseline justify-between gap-2 mb-6">
+            <div>
+              <h1 className="font-editorial font-normal text-2xl sm:text-3xl text-ink">
+                {headingText}
+              </h1>
+              <p className="mt-1 text-sm text-ink-secondary">
+                <GlossaryText
+                  text={
+                    searchError
+                      ? 'We could not reach the public records directory right now.'
+                      : guidanceMessage
+                        ? 'Try a supported search format below.'
+                        : detectedIdLabel
+                          ? `Matches the ${detectedIdLabel} format.`
+                          : intent.kind !== 'general' && intent.kind !== 'placeholder'
+                            ? `Recognized ${intent.label} format (${intent.normalized}).`
+                            : 'Searching federal agencies, lawmakers, judges, bills, rules, court cases, organizations, policy topics, and dashboards.'
+                  }
+                />
+              </p>
+            </div>
           {trimmedQuery && (
             <Button variant="ghost" size="compact" onClick={onReset}>
               <RotateCcw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -282,9 +296,13 @@ export function SearchResultsView({
                   : `No matches found for “${trimmedQuery}”`}
             </h2>
             <p className="mt-2 text-sm text-ink-secondary">
-              {missingCaseNote ??
-                guidanceMessage ??
-                'This search checks names, bill numbers, topics, and official IDs across federal records. Check the spelling or try one of the examples below.'}
+              <GlossaryText
+                text={
+                  missingCaseNote ??
+                  guidanceMessage ??
+                  'This search checks names, bill numbers, topics, and official IDs across federal records. Check the spelling or try one of the examples below.'
+                }
+              />
             </p>
             <div className="mt-5 flex flex-wrap justify-center gap-2">
               {suggestedExamples.map((term) => (
@@ -300,7 +318,8 @@ export function SearchResultsView({
             </div>
           </Card>
         )}
-      </main>
-    </div>
+        </main>
+      </div>
+    </GlossaryPageProvider>
   );
 }

@@ -12,6 +12,7 @@ import { ControlRow, SelectField } from '../ui/ControlRow';
 import { ExternalLink } from '../ui/ExternalLink';
 import { FilterChip } from '../ui/FilterChip';
 import { Notice } from '../ui/Notice';
+import { GlossaryText } from '../ui/TermDef';
 import { HomeDashboardCard } from './HomeDashboardCard';
 
 const PROPOSE_DASHBOARD_URL = buildProposeDashboardGithubUrl();
@@ -204,9 +205,13 @@ export function HomeDashboardsSection({
             Explore dashboards
           </h2>
           <p className="mt-1 text-sm text-ink-secondary">
-            {activePillar === 'all'
-              ? 'Live searchable federal dashboards across spending, influence, ethics, legislation, rulemaking, healthcare, and courts.'
-              : PILLAR_META[activePillar].description}
+            <GlossaryText
+              text={
+                activePillar === 'all'
+                  ? 'Live searchable federal dashboards across spending, influence, ethics, legislation, rulemaking, healthcare, and courts.'
+                  : PILLAR_META[activePillar].description
+              }
+            />
           </p>
         </div>
         <ControlRow className="w-full sm:w-auto shrink-0">

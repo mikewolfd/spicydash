@@ -15,6 +15,7 @@ import {
 } from '../../utils/destinationModel';
 import { ActionDestination } from '../ActionDestination';
 import { SearchBar } from '../SearchBar';
+import { GlossaryText } from '../ui/TermDef';
 
 const HERO_ENGRAVING_URL =
   '/src/assets/images/spicygov_civic_engraving_1797349435370.jpg';
@@ -65,7 +66,7 @@ interface HomeHeroSectionProps {
   onSubmitSearch: (query: string) => void;
   onOpenInsight: (insight: InsightDashboard) => void;
   onOpenTopic: (topic: TopicLens) => void;
-  onOpenArchetype: (archetype: EntityArchetypeId, key: string) => void;
+  onOpenArchetype: (archetype: EntityArchetypeId, key: string, displayName?: string) => void;
   insights: InsightDashboard[];
 }
 
@@ -89,7 +90,7 @@ export function HomeHeroSection({
         </h1>
 
         <p className="mt-4 max-w-2xl text-base leading-relaxed text-ink-secondary">
-          Search federal agencies, lawmakers, judges, bills, rules, court cases, lobbying, and public spending.
+          <GlossaryText text="Search federal agencies, lawmakers, judges, bills, rules, court cases, lobbying, and public spending." />
         </p>
 
         <div className="mt-6 max-w-2xl">
@@ -129,7 +130,7 @@ export function HomeHeroSection({
                   onClick={(e) => {
                     if (!isPlainLeftClick(e)) return;
                     e.preventDefault();
-                    onOpenArchetype(chip.archetype!, chip.entityKey!);
+                    onOpenArchetype(chip.archetype!, chip.entityKey!, chip.query || chip.label);
                   }}
                   className="inline-flex min-h-11 sm:min-h-8 max-w-full items-center gap-1.5 rounded-md border border-line bg-card px-2.5 py-1.5 text-xs font-medium text-ink transition-colors hover:border-accent-line hover:bg-subtle hover:text-link whitespace-nowrap"
                 >

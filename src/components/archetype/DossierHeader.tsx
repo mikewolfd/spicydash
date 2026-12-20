@@ -37,6 +37,7 @@ interface DossierHeaderProps {
   omitHeading?: boolean;
   primaryJumpTargetId?: string | null;
   primaryJumpLabel?: string | null;
+  onOpenConnections?: () => void;
 }
 
 function renderDossierIdentifierRow(
@@ -79,13 +80,20 @@ export function DossierHeader({
   omitHeading = false,
   primaryJumpTargetId,
   primaryJumpLabel,
+  onOpenConnections,
 }: DossierHeaderProps) {
   const spec = ALL_22_ARCHETYPES.find((a) => a.id === dossier.archetype);
   const engineMeta = spec ? ENGINE_GROUP_META[spec.engineGroup] : null;
   const typeVisual = getArchetypeVisual(dossier.archetype);
   const TypeIcon = typeVisual.Icon;
   const typeLabel = getCapitalizedRecordTypeLabel(dossier.archetype, 1);
-  const atAGlance = buildProfileAtAGlance(dossier);
+  const mergedSummary = buildProfileAtAGlance(dossier);
+  const rawSubtitle = (dossier.subtitle ?? '').trim();
+  const isCompactMetaSubtitle =
+    Boolean(rawSubtitle) &&
+    rawSubtitle.length <= 96 &&
+    !/[.!?]$/.test(rawSubtitle) &&
+    rawSubtitle.toLowerCase() !== typeLabel.toLowerCase();
 
   // Single filled primary button always acts inside CivicLedger (UX-28 / D3)
   const hasJumpPrimary = Boolean(primaryJumpTargetId && primaryJumpLabel);
@@ -128,9 +136,11 @@ export function DossierHeader({
               {formatDisplayRecordTitle(dossier.title)}
             </h1>
           )}
-          <p className={`${omitHeading ? '' : 'mt-1.5'} text-sm sm:text-base text-ink-secondary`}>
-            <GlossaryText text={dossier.subtitle} />
-          </p>
+          {isCompactMetaSubtitle && (
+            <p className={`${omitHeading ? '' : 'mt-1.5'} text-sm text-ink-secondary`}>
+              <GlossaryText text={rawSubtitle} />
+            </p>
+          )}
         </div>
 
         <ControlRow className="min-w-0 max-w-full shrink-0">
@@ -149,9 +159,13 @@ export function DossierHeader({
               variant={hasGraphPrimary ? 'primary' : 'secondary'}
               data-primary-action={hasGraphPrimary ? 'true' : undefined}
               onClick={() => {
-                document
-                  .getElementById('dossier-connection-tracer')
-                  ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                if (onOpenConnections) {
+                  onOpenConnections();
+                } else {
+                  document
+                    .getElementById('dossier-connection-tracer')
+                    ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                }
               }}
             >
               <GitBranch className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -244,45 +258,50 @@ export function DossierHeader({
           </div>
         )}
 
-      <div className="mt-4 rounded-md border border-line-subtle bg-subtle px-4 py-3 text-sm leading-relaxed text-ink">
-        <strong className="font-semibold text-ink">At a glance:</strong>{' '}
-        <GlossaryText text={atAGlance} />
-      </div>
-
-      {dossier.archetype === 'atlas-concept' ? (
-        <div className="mt-4">
-          <ActionDestination
-            text={dossier.title}
-            destination={{
-              kind: 'search',
-              query: dossier.title,
-              label: 'Search all records for “' + dossier.title + '”',
-            }}
-          />
-        </div>
-      ) : (
-        <div className="mt-5 grid grid-cols-1 lg:grid-cols-12 gap-6 border-t border-line-subtle pt-5">
-          <div className="lg:col-span-8 space-y-2">
-            {archetype === 'executive-order' && dossier.documentContent && (
-              <div className="text-xs font-semibold text-ink-muted">
-                Source excerpt (Federal Register)
-              </div>
-            )}
-            <p className="text-sm sm:text-base leading-relaxed text-ink">
-              <GlossaryText text={deferredSummaryText || dossier.plainSummary} />
+      <div className="mt-5 grid grid-cols-1 lg:grid-cols-12 gap-6 border-t border-line-subtle pt-5">
+        <div
+          className={
+            dossier.identifiers.length > 0 ? 'lg:col-span-8 space-y-2.5' : 'lg:col-span-12 space-y-2.5'
+          }
+        >
+          <p className="text-sm sm:text-base leading-relaxed text-ink">
+            <GlossaryText text={mergedSummary} />
+          </p>
+          {deferredSummaryText && (
+            <p className="text-sm leading-relaxed text-ink-secondary">
+              <strong className="font-semibold text-ink">CRS bill summary:</strong>{' '}
+              <GlossaryText text={deferredSummaryText} />
             </p>
-            {deferredSummaryLoading && !deferredSummaryText && (
-              <p className="text-xs text-ink-muted">
-                Loading full CRS bill summary…
-              </p>
-            )}
-            {dossier.whyItMatters?.trim() && (
+          )}
+          {deferredSummaryLoading && !deferredSummaryText && (
+            <p className="text-xs text-ink-muted">
+              Loading full CRS bill summary…
+            </p>
+          )}
+          {archetype === 'executive-order' &&
+            dossier.documentContent &&
+            dossier.plainSummary?.trim() && (
               <p className="text-sm leading-relaxed text-ink-secondary">
-                <strong className="font-semibold text-ink">Context:</strong>{' '}
-                <GlossaryText text={dossier.whyItMatters} />
+                <strong className="font-semibold text-ink">
+                  Source excerpt (Federal Register):
+                </strong>{' '}
+                <GlossaryText text={dossier.plainSummary} />
               </p>
             )}
-          </div>
+          {dossier.archetype === 'atlas-concept' && (
+            <div className="pt-1">
+              <ActionDestination
+                text={dossier.title}
+                destination={{
+                  kind: 'search',
+                  query: dossier.title,
+                  label: 'Search all records for “' + dossier.title + '”',
+                }}
+              />
+            </div>
+          )}
+        </div>
+        {dossier.identifiers.length > 0 && (
           <div className="lg:col-span-4 border-t lg:border-t-0 lg:border-l border-line-subtle pt-4 lg:pt-0 lg:pl-5">
             <div className="text-xs font-semibold text-ink-muted">
               {dossier.identifiersHeading ?? 'Official IDs'}
@@ -291,8 +310,8 @@ export function DossierHeader({
               {dossier.identifiers.map(renderDossierIdentifierRow)}
             </dl>
           </div>
-        </div>
-      )}
+        )}
+      </div>
     </Card>
   );
 }

@@ -8,6 +8,7 @@ import type {
   InsightPillar,
 } from '../types/navigation';
 import type { InsightDashboard, TopicLens } from '../types/entities';
+import { formatDisplayRecordTitle } from '../utils/dataTypeVisuals';
 import {
   type ArchetypeRelState,
   type ExplorerRequest,
@@ -268,8 +269,33 @@ function useHeadingFocusOnNav(args: {
   }, [args.view, args.mainRef, args.pendingScrollTargetRef, args.lastNavWasPopRef, args.onLeaveResults, args.onLeaveArchetype]);
 }
 
+function deriveImmediateArchetypeTitle(
+  archetype: EntityArchetypeId,
+  key: string,
+  displayName?: string
+): string | null {
+  const explicit = displayName?.trim();
+  if (explicit && !/^(?:open|view|show)\b/i.test(explicit)) {
+    return formatDisplayRecordTitle(explicit);
+  }
+  const trimmedKey = key.trim();
+  if (
+    trimmedKey &&
+    !/^(?:org|person|urn|bill|plaw|cfr|usc|fec|ein|cik|npi|ccn|rin):/i.test(trimmedKey) &&
+    !/^\d{4,}$/.test(trimmedKey) &&
+    !/^[a-f0-9]{12,}$/i.test(trimmedKey) &&
+    archetype !== 'executive-order'
+  ) {
+    return formatDisplayRecordTitle(trimmedKey);
+  }
+  if (archetype === 'executive-order' && /^\d+$/.test(trimmedKey)) {
+    return `Executive Order ${trimmedKey}`;
+  }
+  return null;
+}
+
 function createCivicNavActions(handlers: {
-  handleOpenArchetype: (archetype: EntityArchetypeId, key: string) => void;
+  handleOpenArchetype: (archetype: EntityArchetypeId, key: string, displayName?: string) => void;
   handleOpenDashboardById: (insightId: string, explorer?: ExplorerRequest) => void;
   handleOpenTopic: (topic: TopicLens) => void;
   handleSubmitSearch: (query: string) => void;
@@ -278,7 +304,7 @@ function createCivicNavActions(handlers: {
   return {
     navigateToDestination: (destination: CivicDestination) => {
       if (destination.kind === 'archetype') {
-        handlers.handleOpenArchetype(destination.archetype, destination.key);
+        handlers.handleOpenArchetype(destination.archetype, destination.key, destination.label);
       } else if (destination.kind === 'dashboard') {
         const exp = destination.explorer
           ? {
@@ -481,6 +507,9 @@ export function useCivicRouter({
       }
       if (parsed.kind === 'results') setQueryInput(parsed.query);
       if (parsed.kind === 'insight') onResetInsightRetry();
+      if (parsed.kind === 'archetype') {
+        setActiveArchetypeTitle(deriveImmediateArchetypeTitle(parsed.archetype, parsed.key));
+      }
       setView(parsed);
       if (isPop && savedY !== null) scroll.startScrollRestoration(savedY);
       else if (!isPop) window.scrollTo({ top: 0, behavior: 'auto' });
@@ -572,7 +601,11 @@ export function useCivicRouter({
   const handleOpenDashboardById = useCallback((insightId: string, explorer?: ExplorerRequest) => { onCloseDrawer(); onResetInsightRetry(); pushView({ kind: 'insight', insightId, explorer }); }, [onCloseDrawer, onResetInsightRetry, pushView]);
   const handleOpenInsight = useCallback((insight: InsightDashboard, explorer?: ExplorerRequest) => handleOpenDashboardById(insight.id, explorer), [handleOpenDashboardById]);
   const handleOpenTopic = useCallback((topic: TopicLens) => { onCloseDrawer(); pushView({ kind: 'topic', topicId: topic.id }); }, [onCloseDrawer, pushView]);
-  const handleOpenArchetype = useCallback((archetype: EntityArchetypeId, key: string) => { onCloseDrawer(); pushView({ kind: 'archetype', archetype, key }); }, [onCloseDrawer, pushView]);
+  const handleOpenArchetype = useCallback((archetype: EntityArchetypeId, key: string, displayName?: string) => {
+    onCloseDrawer();
+    setActiveArchetypeTitle(deriveImmediateArchetypeTitle(archetype, key, displayName));
+    pushView({ kind: 'archetype', archetype, key });
+  }, [onCloseDrawer, pushView]);
   const handleBack = useCallback(() => { onCloseDrawer(); if (history.length > 0) window.history.back(); else handleGoHome(); }, [history, onCloseDrawer, handleGoHome]);
   const updaters = useMemo(() => createRouteUpdaters({ setQueryInput, setView, replaceRouteInPlace }), [replaceRouteInPlace]);
   const navActions = useMemo(() => createCivicNavActions({ handleOpenArchetype, handleOpenDashboardById, handleOpenTopic, handleSubmitSearch, topicsById }), [handleOpenArchetype, handleOpenDashboardById, handleOpenTopic, handleSubmitSearch, topicsById]);
@@ -589,6 +622,6 @@ export function useCivicRouter({
     setHomeShowAllFeed: (allFeed: boolean) => updateHomeState({ allFeed }),
     mainRef, backLabel, navActions, handleGoHome, handleGoToSection,
     handleSubmitSearch, handleOpenInsight, handleOpenTopic, handleOpenArchetype, handleBack,
-    ...updaters, setSearchHeading, setActiveArchetypeTitle,
+    ...updaters, setSearchHeading, activeArchetypeTitle, setActiveArchetypeTitle,
   };
 }

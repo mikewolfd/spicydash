@@ -522,8 +522,35 @@ test('Rule 17 (DAG CSV): fails when a source file is missing from docs/DAG_COMPL
         oversizedFunctionsBaseline: {},
       });
       const hits = res.violations.filter((v) => v.rule === 'csv-inventory-coverage');
-      assert.equal(hits.length, 1, JSON.stringify(hits));
-      assert.equal(hits[0].file, 'src/utils/missing.ts');
+      assert.ok(
+        hits.some((h) => h.file === 'src/utils/missing.ts'),
+        JSON.stringify(hits)
+      );
+      assert.ok(
+        hits.some((h) => /fewer than repository source file count/.test(h.detail)),
+        JSON.stringify(hits)
+      );
+    }
+  );
+
+  withTempRepo(
+    {
+      'src/App.tsx': `export const ok = 1;\n`,
+      'docs/DAG_COMPLIANCE_INVENTORY.csv': [
+        'order,file,layer,lines,fan_in,fan_out,imports,status,reviewed,notes',
+        '1,src/App.tsx,L6 composition-root,1,0,0,,compliant,yes,unquoted, comma, note',
+      ].join('\n') + '\n',
+    },
+    (dir) => {
+      const res = checkRepoStandards(dir, {
+        oversizedBaseline: {},
+        oversizedFunctionsBaseline: {},
+      });
+      const hits = res.violations.filter((v) => v.rule === 'csv-inventory-coverage');
+      assert.ok(
+        hits.some((h) => /expected 10/.test(h.detail)),
+        JSON.stringify(hits)
+      );
     }
   );
 

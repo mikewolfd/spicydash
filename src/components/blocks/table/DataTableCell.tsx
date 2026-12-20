@@ -130,9 +130,10 @@ export interface DataTableCellProps {
   row: DataTableRow;
   col: DataTableColumn;
   colIdx: number;
+  rowNumber?: number;
 }
 
-export function DataTableCell({ row, col, colIdx }: DataTableCellProps) {
+export function DataTableCell({ row, col, colIdx, rowNumber }: DataTableCellProps) {
   const val = row.cells[col.key] ?? '';
   const inlineVis = row.inlineVisuals?.[col.key];
   const cellDest = row.cellDestinations?.[col.key];
@@ -169,6 +170,18 @@ export function DataTableCell({ row, col, colIdx }: DataTableCellProps) {
             }
             val={val}
             mono={col.mono}
+            rowContext={
+              row.cells.title ||
+              row.cells.name ||
+              row.cells.agency ||
+              row.cells.entity ||
+              row.cells.subject ||
+              row.cells.summary ||
+              Object.entries(row.cells).find(
+                ([k, v]) => k !== col.key && Boolean(v?.trim())
+              )?.[1]
+            }
+            rowNumber={rowNumber}
           />
         ) : (
           <CivicLink

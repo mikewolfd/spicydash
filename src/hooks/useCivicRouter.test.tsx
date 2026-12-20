@@ -49,7 +49,7 @@ function RouterTestHarness() {
       <button type="button" onClick={() => router.updateResultsState({ typeFilter: 'Company' })}>
         Filter Company
       </button>
-      <button type="button" onClick={() => router.handleOpenArchetype('corporate-family', 'org:pfizer')}>
+      <button type="button" onClick={() => router.handleOpenArchetype('corporate-family', 'org:pfizer', 'Pfizer Inc.')}>
         Open Pfizer Org
       </button>
       <button type="button" onClick={() => router.setHomePillar('money')}>
@@ -65,6 +65,7 @@ function RouterTestHarness() {
         onUpdateResultsState={router.updateResultsState}
         onUpdateArchetypeRelState={router.updateArchetypeRelState}
         onSearchHeadingChange={router.setSearchHeading}
+        activeArchetypeTitle={router.activeArchetypeTitle}
         onArchetypeTitleChange={router.setActiveArchetypeTitle}
         onUpdateActiveExplorer={router.updateActiveExplorer}
         onSubmitSearch={router.handleSubmitSearch}
@@ -322,6 +323,7 @@ describe('useCivicRouter navigation behavior (B1-B6)', () => {
     await waitFor(() => {
       loadingH1 = document.querySelector('#main-content h1');
       assert.ok(loadingH1 !== null);
+      assert.ok(loadingH1.textContent?.includes('Pfizer Inc.'), 'Loading h1 must show the clicked record name immediately');
       assert.ok(document.activeElement === loadingH1);
     });
 

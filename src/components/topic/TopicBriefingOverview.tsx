@@ -6,11 +6,12 @@ import {
   isPlainLeftClick,
 } from '../../utils/destinationModel';
 import { Card } from '../ui/Card';
+import { GlossaryText } from '../ui/TermDef';
 
 export interface TopicBriefingOverviewProps {
   topicName: string;
   briefing: TopicBriefingPayload;
-  onOpenArchetype: (archetype: EntityArchetypeId, key: string) => void;
+  onOpenArchetype: (archetype: EntityArchetypeId, key: string, displayName?: string) => void;
   onOpenFilteredDashboard: (
     insightId: string,
     explorer?: { query?: string; filter?: string; tab?: string }
@@ -37,7 +38,7 @@ export function TopicBriefingOverview({
           </h2>
         </div>
         <p className="mt-1 text-xs text-ink-secondary">
-          Federal agencies overseeing {topicName.toLowerCase()}, with sampled OIRA rulemaking and GAO oversight counts.
+          <GlossaryText text={`Federal agencies overseeing ${topicName.toLowerCase()}, with sampled OIRA rulemaking and GAO oversight counts.`} />
         </p>
         <ul className="mt-4 divide-y divide-line-subtle">
           {briefing.agencies.map((ag) => {
@@ -53,7 +54,7 @@ export function TopicBriefingOverview({
                   onClick={(e) => {
                     if (!isPlainLeftClick(e)) return;
                     e.preventDefault();
-                    onOpenArchetype('federal-agency', ag.key);
+                    onOpenArchetype('federal-agency', ag.key, ag.name);
                   }}
                   className="group flex min-h-11 items-center justify-between gap-3 text-left"
                 >
