@@ -105,7 +105,6 @@ export function HomeActivityRow({ item, insightsById }: HomeActivityRowProps) {
                   key: item.targetKey!,
                 }}
                 text={item.entityName}
-                accent
                 className="font-medium"
               />
             )}
@@ -119,7 +118,6 @@ export function HomeActivityRow({ item, insightsById }: HomeActivityRowProps) {
                     insightId: item.targetInsightId,
                   }}
                   text={targetInsightTitle}
-                  accent
                   className="font-medium"
                 />
               )}
@@ -133,7 +131,6 @@ export function HomeActivityRow({ item, insightsById }: HomeActivityRowProps) {
                   label: item.externalLabel ?? 'Original source',
                 }}
                 text={item.externalLabel ?? 'Original source'}
-                accent
                 className="font-medium whitespace-nowrap"
               />
             )}

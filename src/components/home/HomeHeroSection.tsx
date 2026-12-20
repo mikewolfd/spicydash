@@ -159,7 +159,7 @@ export function HomeHeroSection({
             alt="Pen-and-ink architectural engraving of the U.S. Capitol dome surrounded by oak trees and a golden sun"
             referrerPolicy="no-referrer"
             onError={() => setImgError(true)}
-            className="w-full max-w-sm h-auto object-contain mix-blend-multiply select-none"
+            className="w-full max-w-sm h-auto object-contain hero-engraving select-none"
           />
         ) : (
           <div className="flex h-60 w-full max-w-sm items-center justify-center rounded-lg border border-line bg-subtle p-6 text-center">

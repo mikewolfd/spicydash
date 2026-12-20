@@ -15,7 +15,7 @@ import { ControlRow, TextInput } from '../ui/ControlRow';
 import { ResponsiveDataTable } from '../ui/ResponsiveDataTable';
 
 const DESKTOP_INITIAL_ROWS = 10;
-const PHONE_INITIAL_ROWS = 5;
+const PHONE_INITIAL_ROWS = 4;
 const TABLE_PAGE_STEP = 20;
 
 function renderEvidenceCellContent(
@@ -140,8 +140,8 @@ export function DossierEvidenceTable({ tbl }: { tbl: DataTableSection }) {
 
   return (
     <Card id={tbl.id} className="scroll-mt-24">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0 flex-1">
+      <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
+        <div className="min-w-0 sm:flex-1">
           <h2 className="font-editorial font-semibold text-xl text-ink">
             {tbl.title}
           </h2>
@@ -154,7 +154,7 @@ export function DossierEvidenceTable({ tbl }: { tbl: DataTableSection }) {
             </p>
           )}
         </div>
-        <div className="flex flex-col sm:items-end gap-2 min-w-0 max-w-full">
+        <div className="flex w-full sm:w-auto flex-col sm:items-end gap-2 min-w-0 max-w-full">
           <span className="font-sans text-xs text-ink-muted">
             {countSummary}
           </span>

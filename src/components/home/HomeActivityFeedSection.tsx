@@ -204,7 +204,6 @@ export function HomeActivityFeedSection({
                 <ActionDestination
                   destination={{ kind: 'dashboard', insightId: fallbackId }}
                   text={fallbackTitle}
-                  accent
                   className="font-semibold"
                 />
                 .

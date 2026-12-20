@@ -47,13 +47,13 @@ export function DataTableToolbar({
           <div
             role="group"
             aria-label={`Display mode for ${section.title}`}
-            className="inline-flex min-h-11 sm:min-h-0 sm:h-9 items-center rounded-md border border-line-strong bg-subtle p-0.5"
+            className="inline-flex min-h-11 sm:min-h-0 sm:h-9 items-stretch overflow-hidden rounded-md border border-line-strong bg-subtle"
           >
             <button
               type="button"
               onClick={() => onChangeViewMode('visual')}
               aria-pressed={viewMode === 'visual'}
-              className={`h-full min-h-10 sm:min-h-0 rounded-sm px-3 font-sans text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`min-h-11 sm:min-h-0 sm:h-full px-3 font-sans text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 viewMode === 'visual'
                   ? 'bg-card text-ink'
                   : 'text-ink-secondary hover:text-ink'
@@ -65,7 +65,7 @@ export function DataTableToolbar({
               type="button"
               onClick={() => onChangeViewMode('table')}
               aria-pressed={viewMode === 'table'}
-              className={`h-full min-h-10 sm:min-h-0 rounded-sm px-3 font-sans text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`min-h-11 sm:min-h-0 sm:h-full border-l border-line-strong px-3 font-sans text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 viewMode === 'table'
                   ? 'bg-card text-ink'
                   : 'text-ink-secondary hover:text-ink'

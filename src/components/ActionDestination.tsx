@@ -73,7 +73,7 @@ export function ActionDestination({
           e.stopPropagation();
           nav?.openSearch(destination.query);
         }}
-        className={`inline-flex min-h-11 sm:min-h-7 items-center gap-1.5 rounded-md border border-line-strong bg-card px-2.5 py-1 font-sans text-sm font-medium text-ink no-underline transition-colors hover:border-accent-line hover:bg-subtle cursor-pointer ${className}`.trim()}
+        className={`inline-flex min-h-11 sm:min-h-0 sm:h-9 items-center gap-1.5 rounded-md border border-line-strong bg-card px-2.5 py-1 font-sans text-sm font-medium text-ink no-underline transition-colors hover:border-accent-line hover:bg-subtle cursor-pointer ${className}`.trim()}
       >
         <Search className="h-3.5 w-3.5 shrink-0 text-link" aria-hidden="true" />
         <span>{children ?? visibleLabel}</span>
@@ -104,7 +104,7 @@ export function ActionDestination({
         aria-label={accessibleLabel}
         title={accessibleLabel}
         onClick={(e) => e.stopPropagation()}
-        className={`inline-flex min-h-11 sm:min-h-6 items-center gap-1 rounded-sm transition-colors underline underline-offset-2 ${
+        className={`inline-flex min-h-11 sm:min-h-6 min-w-6 items-center gap-1 rounded-sm transition-colors underline underline-offset-2 ${
           accent ? 'font-mono civic-id-wrap' : ''
         } ${
           isBrowse
@@ -134,7 +134,7 @@ export function ActionDestination({
             jumpToSectionById(destination.sectionId);
           }
         }}
-        className={`inline-flex min-h-11 sm:min-h-6 items-center gap-1 rounded-sm text-link underline decoration-line underline-offset-2 hover:decoration-accent-line ${className}`.trim()}
+        className={`inline-flex min-h-11 sm:min-h-6 min-w-6 items-center gap-1 rounded-sm text-link underline decoration-line underline-offset-2 hover:decoration-accent-line ${className}`.trim()}
       >
         <span>{children ?? destination.label ?? text}</span>
         <ArrowDown className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -152,7 +152,7 @@ export function ActionDestination({
         e.stopPropagation();
         nav.navigateToDestination(destination);
       }}
-      className={`inline-flex min-h-11 sm:min-h-6 items-center max-w-full rounded-sm text-link underline decoration-line underline-offset-2 hover:decoration-accent-line transition-colors ${
+      className={`inline-flex min-h-11 sm:min-h-6 min-w-6 items-center max-w-full rounded-sm text-link underline decoration-line underline-offset-2 hover:decoration-accent-line transition-colors ${
         accent ? 'font-mono civic-id-wrap' : ''
       } ${className}`.trim()}
     >
@@ -165,16 +165,19 @@ export function SourceLink({
   link,
   text,
   accent = false,
+  className = '',
 }: {
   link: { url: string; label: string };
   text: string;
   accent?: boolean;
+  className?: string;
 }) {
   return (
     <ActionDestination
       destination={{ kind: 'external', ...link, publisher: safeHostname(link.url) }}
       text={text}
       accent={accent}
+      className={className}
     />
   );
 }

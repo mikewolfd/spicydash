@@ -41,7 +41,7 @@ export function ConnectionTracerBlock({
 
   return (
     <Card as="section" id={sectionId}>
-      <div className="flex flex-wrap items-baseline justify-between gap-2 pb-4 border-b border-line-subtle">
+      <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-2 pb-4 border-b border-line-subtle">
         <div className="min-w-0 flex-1">
           <h2 className="font-editorial font-normal text-xl sm:text-2xl text-ink">
             {title

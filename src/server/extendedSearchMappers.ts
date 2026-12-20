@@ -118,10 +118,10 @@ export function mapBillSearchRows(rows: Record<string, unknown>[]): ExtendedSear
 
 export function mapMemberSearchRows(rows: Record<string, unknown>[]): ExtendedSearchIndex['members'] {
   return rows
-    .filter((r) => s(r.bioguide_id) && (s(r.official_full) || s(r.last)))
+    .filter((r) => s(r.bioguide_id) && (s(r.name_official_full) || s(r.name_last)))
     .map((r) => {
       const name = normalizeDisplayName(
-        s(r.official_full) || `${s(r.first)} ${s(r.last)}`.trim()
+        s(r.name_official_full) || `${s(r.name_first)} ${s(r.name_last)}`.trim()
       );
       return {
         bioguideId: s(r.bioguide_id),

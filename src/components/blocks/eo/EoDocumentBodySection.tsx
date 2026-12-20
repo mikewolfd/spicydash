@@ -6,6 +6,7 @@ import { Card } from '../../ui/Card';
 import { ControlRow, TextInput } from '../../ui/ControlRow';
 
 const INITIAL_VISIBLE_SECTIONS = 3;
+const LONG_ORDER_WORD_THRESHOLD = 450;
 
 export interface EoDocumentBodySectionProps {
   content: ExecutiveOrderDocumentContent;
@@ -25,16 +26,23 @@ export function EoDocumentBodySection({ content }: EoDocumentBodySectionProps) {
     );
   }, [content.sections, cleanFilter]);
 
+  const isLongOrder =
+    content.wordCount > LONG_ORDER_WORD_THRESHOLD && content.sections.length > 0;
+  const collapseAllByDefault = isLongOrder && !cleanFilter && !expanded;
   const hasCollapsedSections =
-    !cleanFilter && matchedSections.length > INITIAL_VISIBLE_SECTIONS;
+    !cleanFilter &&
+    (isLongOrder || matchedSections.length > INITIAL_VISIBLE_SECTIONS);
   const visibleSections =
     expanded || Boolean(cleanFilter)
       ? matchedSections
-      : matchedSections.slice(0, INITIAL_VISIBLE_SECTIONS);
+      : isLongOrder
+        ? []
+        : matchedSections.slice(0, INITIAL_VISIBLE_SECTIONS);
 
   const handleJumpToSection = (sectionNum: string) => {
     const idx = content.sections.findIndex((s) => s.number === sectionNum);
-    if (idx >= INITIAL_VISIBLE_SECTIONS && !expanded) {
+    const isHidden = isLongOrder || idx >= INITIAL_VISIBLE_SECTIONS;
+    if (isHidden && !expanded) {
       setExpanded(true);
       window.setTimeout(() => {
         document
@@ -55,10 +63,10 @@ export function EoDocumentBodySection({ content }: EoDocumentBodySectionProps) {
       ariaLabel="Full executive order text"
       className="overflow-hidden"
     >
-      <div className="flex flex-wrap items-center justify-between gap-3 p-4 sm:p-6 border-b border-line-subtle">
-        <div>
-          <div className="flex items-center gap-2">
-            <FileText className="h-4 w-4 text-link shrink-0" aria-hidden="true" />
+      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 p-4 sm:p-6 border-b border-line-subtle">
+        <div className="min-w-0">
+          <div className="flex items-start gap-2">
+            <FileText className="h-4 w-4 text-link shrink-0 mt-1" aria-hidden="true" />
             <h2 className="font-editorial font-normal text-xl sm:text-2xl text-ink">
               Published order text (Federal Register source excerpt)
             </h2>
@@ -79,9 +87,9 @@ export function EoDocumentBodySection({ content }: EoDocumentBodySectionProps) {
           </p>
         </div>
 
-        <ControlRow>
+        <ControlRow className="shrink-0">
           {content.sections.length > 0 && (
-            <div className="relative">
+            <div className="relative w-full sm:w-auto">
               <label htmlFor="eo-text-search" className="sr-only">
                 Search within this executive order
               </label>
@@ -95,7 +103,7 @@ export function EoDocumentBodySection({ content }: EoDocumentBodySectionProps) {
                 value={textFilter}
                 onChange={(e) => setTextFilter(e.target.value)}
                 placeholder="Search order text..."
-                className="w-48 sm:w-56 pl-9 pr-3"
+                className="w-full sm:w-56 pl-9 pr-3"
               />
             </div>
           )}
@@ -108,12 +116,20 @@ export function EoDocumentBodySection({ content }: EoDocumentBodySectionProps) {
             >
               {expanded ? (
                 <>
-                  <span>Show first {INITIAL_VISIBLE_SECTIONS} sections</span>
+                  <span>
+                    {isLongOrder
+                      ? 'Collapse order text'
+                      : `Show first ${INITIAL_VISIBLE_SECTIONS} sections`}
+                  </span>
                   <ChevronUp className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 </>
               ) : (
                 <>
-                  <span>Expand all {content.sections.length} sections</span>
+                  <span>
+                    {isLongOrder
+                      ? `Read full order (${content.sections.length} sections)`
+                      : `Expand all ${content.sections.length} sections`}
+                  </span>
                   <ChevronDown className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 </>
               )}
@@ -157,47 +173,54 @@ export function EoDocumentBodySection({ content }: EoDocumentBodySectionProps) {
           </div>
         )}
 
-        <div className="space-y-6">
-          {cleanFilter && matchedSections.length === 0 ? (
-            <p className="text-sm text-ink-muted">
-              No sections in this order contain “{textFilter.trim()}”.
-            </p>
-          ) : (
-            visibleSections.map((sec) => (
-              <article
-                key={`section-${sec.number}`}
-                id={`eo-section-${sec.number}`}
-                className="scroll-mt-20 space-y-2.5"
-              >
-                <h3 className="text-base font-semibold text-ink flex items-baseline gap-2">
-                  <span className="font-mono text-xs font-semibold text-link shrink-0">
-                    Section {sec.number}
-                  </span>
-                  {sec.heading && sec.heading !== `Section ${sec.number}` && (
-                    <span>{sec.heading}</span>
-                  )}
-                </h3>
-                <div className="space-y-2.5 text-sm leading-relaxed text-ink">
-                  {sec.paragraphs.map((para, pIdx) => (
-                    <p key={`s-${sec.number}-p-${pIdx}`}>{para}</p>
-                  ))}
-                </div>
-              </article>
-            ))
-          )}
-        </div>
+        {visibleSections.length > 0 || (cleanFilter && matchedSections.length === 0) ? (
+          <div className="space-y-6">
+            {cleanFilter && matchedSections.length === 0 ? (
+              <p className="text-sm text-ink-muted">
+                No sections in this order contain “{textFilter.trim()}”.
+              </p>
+            ) : (
+              visibleSections.map((sec) => (
+                <article
+                  key={`section-${sec.number}`}
+                  id={`eo-section-${sec.number}`}
+                  className="scroll-mt-20 space-y-2.5"
+                >
+                  <h3 className="text-base font-semibold text-ink flex items-baseline gap-2">
+                    <span className="font-mono text-xs font-semibold text-link shrink-0">
+                      Section {sec.number}
+                    </span>
+                    {sec.heading && sec.heading !== `Section ${sec.number}` && (
+                      <span>{sec.heading}</span>
+                    )}
+                  </h3>
+                  <div className="space-y-2.5 text-sm leading-relaxed text-ink">
+                    {sec.paragraphs.map((para, pIdx) => (
+                      <p key={`s-${sec.number}-p-${pIdx}`}>{para}</p>
+                    ))}
+                  </div>
+                </article>
+              ))
+            )}
+          </div>
+        ) : null}
 
         {hasCollapsedSections && !expanded && (
           <div className="pt-3 border-t border-line-subtle flex flex-wrap items-center justify-between gap-3">
             <p className="text-xs text-ink-muted">
-              Showing sections 1 to {INITIAL_VISIBLE_SECTIONS} of {content.sections.length}.
+              {collapseAllByDefault
+                ? `Full text (${content.sections.length} sections, ${content.wordCount.toLocaleString('en-US')} words) is collapsed by default. Search above or select any section outline link to jump in.`
+                : `Showing sections 1 to ${INITIAL_VISIBLE_SECTIONS} of ${content.sections.length}.`}
             </p>
             <Button variant="secondary" onClick={() => setExpanded(true)}>
               <span>
-                Read remaining {content.sections.length - INITIAL_VISIBLE_SECTIONS}{' '}
-                {content.sections.length - INITIAL_VISIBLE_SECTIONS === 1
-                  ? 'section'
-                  : 'sections'}
+                {collapseAllByDefault
+                  ? `Read full order (${content.sections.length} sections)`
+                  : `Read remaining ${content.sections.length - INITIAL_VISIBLE_SECTIONS} ${
+                      content.sections.length - INITIAL_VISIBLE_SECTIONS === 1
+                        ? 'section'
+                        : 'sections'
+                    }`}
               </span>
               <ChevronDown className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             </Button>

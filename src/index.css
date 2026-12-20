@@ -109,6 +109,29 @@
     overflow-wrap: anywhere;
     word-break: break-word;
   }
+
+  .hero-engraving {
+    mix-blend-mode: multiply;
+    filter: contrast(1.08) brightness(1.07);
+  }
+}
+
+[data-clamp-cell] a {
+  max-width: 100%;
+}
+
+[data-clamp-cell] a > span:first-child {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  text-align: left;
+}
+
+@media (min-width: 64rem) {
+  [data-clamp-cell] a > span:first-child {
+    -webkit-line-clamp: 4;
+  }
 }
 
 :focus-visible:not(#main-content, [tabindex="-1"]) {

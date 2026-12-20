@@ -110,7 +110,7 @@ export function SearchBar({
           placeholder={resolvedPlaceholder}
           aria-label="Search public federal records, topics, and dashboards"
           aria-controls={showDropdown ? listboxId : undefined}
-          className={`w-full min-w-0 bg-transparent pr-2 text-ink placeholder:text-ink-muted focus:outline-none ${
+          className={`w-full min-w-0 min-h-11 sm:min-h-0 bg-transparent pr-2 text-ink placeholder:text-ink-muted focus:outline-none ${
             isHero ? 'text-base py-1.5' : 'text-base sm:text-sm py-1'
           }`}
         />

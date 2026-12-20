@@ -52,7 +52,7 @@ async function getExtendedSearchIndex(): Promise<ExtendedSearchIndex> {
       ),
       read(
         'members',
-        ['bioguide_id', 'official_full', 'first', 'last', 'first_term_start', 'last_term_end'],
+        ['bioguide_id', 'name_official_full', 'name_first', 'name_last', 'first_term_start', 'last_term_end'],
         3500,
         6000
       ),

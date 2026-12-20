@@ -48,14 +48,14 @@ export function StatTile({
           />
         )}
       </div>
-      <div className="mt-1.5 flex items-baseline gap-1.5 min-w-0">
+      <div className="mt-1.5 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 min-w-0">
         <span
-          className={`font-mono text-xl font-semibold tabular-nums truncate ${effectiveToneClass}`}
+          className={`font-mono text-lg sm:text-xl font-semibold tabular-nums whitespace-nowrap ${effectiveToneClass}`}
         >
           {value}
         </span>
         {unit && (
-          <span className="font-sans text-xs font-medium text-ink-muted truncate">
+          <span className="font-sans text-xs font-medium text-ink-muted">
             {unit}
           </span>
         )}

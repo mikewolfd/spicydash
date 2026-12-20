@@ -132,7 +132,7 @@ export function UnifiedLiveExplorerBlock({
       ariaLabel="Searchable federal records"
       className="scroll-mt-24 space-y-4"
     >
-      <div className="flex flex-wrap items-baseline justify-between gap-2 pb-3 border-b border-line-subtle">
+      <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-2 pb-3 border-b border-line-subtle">
         <div className="min-w-0">
           <h2 className="font-editorial font-normal text-xl sm:text-2xl text-ink">
             {data?.title || 'Search and filter live federal records'}

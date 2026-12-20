@@ -139,19 +139,19 @@ export function computeBarLineComboLayout(
   const rightAxisMax = useRightAxis ? computeNiceAxisMax(rawRightMax) : leftAxisMax;
   const rawRightTicks = [rightAxisMax, rightAxisMax * 0.5, 0];
 
-  const width = 760;
-  const height = 312;
-  const padL = 56;
-  const padR = useRightAxis ? 56 : 24;
-  const padT = 32;
-  const padB = 58;
+  const width = 840;
+  const height = 328;
+  const padL = 60;
+  const padR = useRightAxis ? 60 : 28;
+  const padT = 42;
+  const padB = 60;
   const plotW = width - padL - padR;
   const plotH = height - padT - padB;
 
   const n = Math.max(chart.points.length, 1);
   const slotW = plotW / n;
-  const barW = Math.min(34, Math.max(18, slotW * 0.28));
-  const barGap = 6;
+  const barW = Math.min(36, Math.max(18, slotW * 0.28));
+  const barGap = 8;
 
   const yForLeft = (v: number) =>
     padT + plotH - (Math.max(0, v) / leftAxisMax) * plotH;
@@ -173,10 +173,10 @@ export function computeBarLineComboLayout(
 
     const barTopAtCenter = Math.min(pY, hasSecondary ? sY : pY);
     const lineLabelAbove =
-      lY != null && (useRightAxis ? lY > padT + 22 : lY - 14 > barTopAtCenter + 16);
+      lY != null && (useRightAxis ? lY > padT + 26 : lY - 16 > barTopAtCenter + 18);
     const lineLabelY =
       lY != null
-        ? Math.min(padT + plotH - 8, Math.max(padT + 14, lineLabelAbove ? lY - 12 : lY + 18))
+        ? Math.min(padT + plotH - 10, Math.max(padT + 14, lineLabelAbove ? lY - 14 : lY + 20))
         : null;
 
     const rawCallout = pt.callout?.trim() || '';
@@ -206,36 +206,76 @@ export function computeBarLineComboLayout(
     };
   });
 
-  // Priority 1: Place trend-line labels first (if non-overlapping)
+  const barRects: LabelBox[] = [];
+  const nodeBoxes: LabelBox[] = [];
   for (const item of plotted) {
-    if (item.lY == null || item.lineLabelY == null || !item.pt.lineLabel) continue;
-    const box = estimateTextBox(item.cx, item.lineLabelY, item.pt.lineLabel);
-    if (!placedBoxes.some((b) => boxesOverlap(b, box, 6))) {
-      item.showLineLabel = true;
-      placedBoxes.push(box);
+    if (item.pH > 0) {
+      barRects.push({ x1: item.pX, y1: item.pY, x2: item.pX + barW, y2: item.pY + item.pH });
+    }
+    if (item.hasSecondary && item.sH > 0) {
+      barRects.push({ x1: item.sX, y1: item.sY, x2: item.sX + barW, y2: item.sY + item.sH });
+    }
+    if (item.lY != null) {
+      nodeBoxes.push({ x1: item.cx - 6, y1: item.lY - 6, x2: item.cx + 6, y2: item.lY + 6 });
     }
   }
 
-  // Priority 2: Place primary bar labels
+  const isInsidePlotBounds = (box: LabelBox) =>
+    box.x1 >= padL - 12 && box.x2 <= width - padR + 12 && box.y1 >= 6 && box.y2 <= padT + plotH - 4;
+
+  const isClearOfShapes = (box: LabelBox, gap = 4) =>
+    !barRects.some((b) => boxesOverlap(b, box, gap)) &&
+    !nodeBoxes.some((n) => boxesOverlap(n, box, gap));
+
+  // Priority 1: Place primary bar labels above bars
   for (const item of plotted) {
     const label = extractShortBarValue(item.pt.primaryLabel);
     const box = estimateTextBox(item.pX + barW / 2, item.pY - 7, label);
-    const overlapsAxis = box.y1 < 4;
-    if (!overlapsAxis && !placedBoxes.some((b) => boxesOverlap(b, box, 6))) {
+    if (
+      isInsidePlotBounds(box) &&
+      !nodeBoxes.some((n) => boxesOverlap(n, box, 4)) &&
+      !placedBoxes.some((b) => boxesOverlap(b, box, 6))
+    ) {
       item.showPrimaryLabel = true;
       placedBoxes.push(box);
     }
   }
 
-  // Priority 3: Place secondary bar labels
+  // Priority 2: Place secondary bar labels above bars
   for (const item of plotted) {
     if (!item.hasSecondary || !item.pt.secondaryLabel) continue;
     const label = extractShortBarValue(item.pt.secondaryLabel);
     const box = estimateTextBox(item.sX + barW / 2, item.sY - 7, label);
-    const overlapsAxis = box.y1 < 4;
-    if (!overlapsAxis && !placedBoxes.some((b) => boxesOverlap(b, box, 6))) {
+    if (
+      isInsidePlotBounds(box) &&
+      !nodeBoxes.some((n) => boxesOverlap(n, box, 4)) &&
+      !placedBoxes.some((b) => boxesOverlap(b, box, 6))
+    ) {
       item.showSecondaryLabel = true;
       placedBoxes.push(box);
+    }
+  }
+
+  // Priority 3: Place trend-line labels only where clear of bars, nodes, bounds, and placed labels
+  for (const item of plotted) {
+    if (item.lY == null || !item.pt.lineLabel) continue;
+    const candidateYs = item.lineLabelAbove
+      ? [item.lY - 14, item.lY + 20, item.lY - 26]
+      : [item.lY + 20, item.lY - 14, item.lY + 32];
+    for (const candidateY of candidateYs) {
+      if (candidateY < padT - 18 || candidateY > padT + plotH - 6) continue;
+      const box = estimateTextBox(item.cx, candidateY, item.pt.lineLabel);
+      if (
+        isInsidePlotBounds(box) &&
+        isClearOfShapes(box, 3) &&
+        !placedBoxes.some((b) => boxesOverlap(b, box, 6))
+      ) {
+        item.lineLabelY = candidateY;
+        item.lineLabelAbove = candidateY < item.lY;
+        item.showLineLabel = true;
+        placedBoxes.push(box);
+        break;
+      }
     }
   }
 

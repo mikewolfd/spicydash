@@ -48,6 +48,10 @@ export interface PageAuditSummary {
   lowContrastSamples: string[];
   svgTextOverlapCount: number;
   svgTextOverlapSamples: string[];
+  crushedHeadingCount: number;
+  crushedHeadingSamples: string[];
+  truncatedNumberCount: number;
+  truncatedNumberSamples: string[];
   consoleErrors: string[];
   pageErrors: string[];
   fontSizesSeen: number[];
@@ -159,6 +163,8 @@ const IN_PAGE_EVALUATOR_SOURCE = `function evaluatePageVisuals(cfg) {
   const primaryButtonSamples = [];
   const lowContrastSamples = [];
   const svgTextOverlapSamples = [];
+  const crushedHeadingSamples = [];
+  const truncatedNumberSamples = [];
 
   let textUnder12Count = 0;
   let midWordBreakCount = 0;
@@ -171,6 +177,8 @@ const IN_PAGE_EVALUATOR_SOURCE = `function evaluatePageVisuals(cfg) {
   let primaryButtonCount = 0;
   let lowContrastCount = 0;
   let svgTextOverlapCount = 0;
+  let crushedHeadingCount = 0;
+  let truncatedNumberCount = 0;
 
   const allEls = Array.from(document.querySelectorAll('body *'));
   for (const el of allEls) {
@@ -233,27 +241,60 @@ const IN_PAGE_EVALUATOR_SOURCE = `function evaluatePageVisuals(cfg) {
       }
     }
 
-    // Mid-word breaks on non-code, non-.civic-id-wrap visible text nodes
+    // Mid-word breaks on non-code, non-.civic-id-wrap visible text nodes (skip single-line elements)
     if (!isSvg && !el.closest('.civic-id-wrap, code, pre') && hasDirectText(el)) {
-      for (const node of el.childNodes) {
-        if (node.nodeType !== 3) continue;
-        const text = node.textContent || '';
-        const wordRe = /[A-Za-z]{4,}/g;
-        let wm;
-        while ((wm = wordRe.exec(text)) !== null) {
-          const range = document.createRange();
-          range.setStart(node, wm.index);
-          range.setEnd(node, wm.index + wm[0].length);
-          const rects = Array.from(range.getClientRects()).filter(r => r.width > 0.5 && r.height > 0.5);
-          if (rects.length > 1) {
-            const firstTop = rects[0].top;
-            const wrapsLine = rects.some(r => Math.abs(r.top - firstTop) > 4);
-            if (wrapsLine) {
-              midWordBreakCount++;
-              if (midWordSamples.length < 8) {
-                midWordSamples.push(wm[0] + ' in ' + describeEl(el));
+      const elRect = el.getBoundingClientRect();
+      const elFs = parseFloat(cs.fontSize) || 14;
+      if (elRect.height > elFs * 1.55) {
+        for (const node of el.childNodes) {
+          if (node.nodeType !== 3) continue;
+          const text = node.textContent || '';
+          const wordRe = /[A-Za-z]{4,}/g;
+          let wm;
+          while ((wm = wordRe.exec(text)) !== null) {
+            const range = document.createRange();
+            range.setStart(node, wm.index);
+            range.setEnd(node, wm.index + wm[0].length);
+            const rects = Array.from(range.getClientRects()).filter(r => r.width > 0.5 && r.height > 0.5);
+            if (rects.length > 1) {
+              const firstTop = rects[0].top;
+              const wrapsLine = rects.some(r => Math.abs(r.top - firstTop) > 4);
+              if (wrapsLine) {
+                midWordBreakCount++;
+                if (midWordSamples.length < 8) {
+                  midWordSamples.push(wm[0] + ' in ' + describeEl(el));
+                }
               }
             }
+          }
+        }
+      }
+    }
+
+    // Crushed section heading check (h2/h3 narrower than 140px with >= 10 chars)
+    if (!isSvg && (tag === 'h2' || tag === 'h3')) {
+      const hRect = el.getBoundingClientRect();
+      const hTxt = (el.textContent || '').replace(/\\s+/g, ' ').trim();
+      if (hTxt.length >= 10 && hRect.width < 140) {
+        crushedHeadingCount++;
+        if (crushedHeadingSamples.length < 8) {
+          crushedHeadingSamples.push(Math.round(hRect.width) + 'px ' + describeEl(el));
+        }
+      }
+    }
+
+    // Truncated numeric figure check (A2: never ellipsis/clip a number or unit)
+    if (!isSvg && hasDirectText(el)) {
+      const rawTxt = (el.textContent || '').replace(/\\s+/g, ' ').trim();
+      const looksNumeric = /^[\\s$€£+-]*\\d[\\d,.\\s]*(?:%|T|B|M|K|k|m|b|x|d|yr|yrs|days)?$/.test(rawTxt);
+      const isStatEl = Boolean(el.closest('[data-stat-value]')) || el.classList.contains('tabular-nums') || cs.fontFamily.toLowerCase().includes('mono');
+      if (looksNumeric && isStatEl && rawTxt.length >= 1) {
+        const hasEllipsis = cs.textOverflow === 'ellipsis' && el.scrollWidth > el.clientWidth + 1;
+        const hasClip = cs.overflowX === 'hidden' && el.scrollWidth > el.clientWidth + 1;
+        if (hasEllipsis || hasClip) {
+          truncatedNumberCount++;
+          if (truncatedNumberSamples.length < 8) {
+            truncatedNumberSamples.push(el.scrollWidth + '>' + el.clientWidth + ' "' + rawTxt + '" in ' + describeEl(el));
           }
         }
       }
@@ -452,6 +493,10 @@ const IN_PAGE_EVALUATOR_SOURCE = `function evaluatePageVisuals(cfg) {
     lowContrastSamples,
     svgTextOverlapCount,
     svgTextOverlapSamples,
+    crushedHeadingCount,
+    crushedHeadingSamples,
+    truncatedNumberCount,
+    truncatedNumberSamples,
     fontSizesSeen: Array.from(fontSizesSeen).sort((a, b) => a - b),
     textColorsSeen: Array.from(textColorsSeen).sort(),
   };

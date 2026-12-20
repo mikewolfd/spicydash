@@ -161,14 +161,14 @@ export function buildBillDiffTables(
       sourceTable: 'bill_actions',
       columns: [
         { key: 'date', label: 'Date', mono: true },
-        { key: 'chamber', label: 'Chamber' },
+        { key: 'type', label: 'Type' },
         { key: 'action', label: 'Action' },
       ],
       rows: actions.slice(0, 60).map((a, idx) => ({
         id: `ba-${idx}`,
         cells: {
           date: formatCleanDateToken(s(a.action_date)) || '—',
-          chamber: s(a.chamber) || '—',
+          type: s(a.action_type) || s(a.source_system_name) || '—',
           action: clip(s(a.action_text), 180),
         },
       })),
@@ -442,7 +442,7 @@ export async function buildBillDiffDossier(
 
   const [summariesSlice, actionsSlice, committeesSlice, diffItemsSlice] = await Promise.all([
     readCachedDossierSlice('bill_publisher_summaries', ['bill_id', 'action_date', 'action_desc', 'summary_html'], 6000, true),
-    readCachedDossierSlice('bill_actions', ['bill_id', 'action_date', 'action_text', 'action_type', 'chamber'], 8000, true),
+    readCachedDossierSlice('bill_actions', ['bill_id', 'action_date', 'action_text', 'action_type', 'source_system_name'], 8000, true),
     readCachedDossierSlice('bill_committees', ['bill_id', 'system_code', 'name', 'chamber'], 8000, true),
     readCachedDossierSlice(
       'section_diff_items',

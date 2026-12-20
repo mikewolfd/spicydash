@@ -72,6 +72,7 @@ export function ResponsiveDataTable<T>({
             >
               {titleCol && (
                 <div
+                  data-clamp-cell={titleCol.mono ? undefined : 'true'}
                   className={`font-sans text-sm font-semibold text-ink leading-snug line-clamp-3 ${
                     titleCol.mono ? 'font-mono civic-id-wrap' : ''
                   }`}
@@ -93,6 +94,7 @@ export function ResponsiveDataTable<T>({
                           {col.label}
                         </dt>
                         <dd
+                          data-clamp-cell={col.mono ? undefined : 'true'}
                           className={`mt-0.5 leading-snug line-clamp-2 ${
                             col.mono
                               ? 'font-mono text-xs tabular-nums civic-id-wrap text-ink'
@@ -187,7 +189,10 @@ export function ResponsiveDataTable<T>({
                       : 'font-sans text-sm text-ink'
                   }`}
                 >
-                  <div className={col.mono ? '' : 'line-clamp-4'}>
+                  <div
+                    data-clamp-cell={col.mono ? undefined : 'true'}
+                    className={col.mono ? '' : 'line-clamp-4'}
+                  >
                     {col.renderCell(row, rowIdx)}
                   </div>
                 </td>

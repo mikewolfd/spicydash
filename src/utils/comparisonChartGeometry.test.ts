@@ -84,7 +84,7 @@ describe('comparisonChartGeometry', () => {
     };
     const layout = computeBarLineComboLayout(chart);
     assert.equal(layout.useRightAxis, true);
-    assert.equal(layout.padR, 56);
+    assert.equal(layout.padR, 60);
     assert.equal(layout.rightTicks[0].label, '50%');
     assert.equal(layout.rightTicks[2].label, '0%');
   });

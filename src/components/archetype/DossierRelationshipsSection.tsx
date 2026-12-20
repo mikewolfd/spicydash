@@ -19,7 +19,7 @@ import {
   DossierRelationshipGroupRow,
 } from './DossierRelationshipGroupRow';
 
-const PHONE_INITIAL_GROUPS = 5;
+const PHONE_INITIAL_GROUPS = 4;
 
 interface DossierRelationshipsSectionProps {
   dossier: LiveArchetypeDossier;
@@ -206,8 +206,8 @@ export function DossierRelationshipsSection({
       className="scroll-mt-24 overflow-hidden"
     >
       <div className="p-4 sm:p-6 border-b border-line-subtle space-y-4">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="min-w-0 flex-1">
+        <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2">
+          <div className="min-w-0 sm:flex-1">
             <h2 className="font-editorial font-normal text-xl sm:text-2xl text-ink">
               {dossier.archetype === 'congressional-committee'
                 ? 'Committee members and connected records'

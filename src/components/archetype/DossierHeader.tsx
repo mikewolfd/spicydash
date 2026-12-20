@@ -114,7 +114,12 @@ export function DossierHeader({
         <ControlRow className="shrink-0">
           {dossier.externalLinks?.map((ext, idx) =>
             isSourceSearch(ext.url) ? (
-              <SourceLink key={ext.url} link={ext} text={ext.label} />
+              <SourceLink
+                key={ext.url}
+                link={ext}
+                text={ext.label}
+                className="sm:min-h-0 sm:h-9 px-2"
+              />
             ) : (
               <a
                 key={`${ext.label}-${ext.url}`}
