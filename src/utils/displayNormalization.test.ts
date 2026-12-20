@@ -32,6 +32,15 @@ test('normalizeDisplayName fixes ALL-CAPS person and company names while preserv
   assert.equal(normalizeDisplayName('PFIZER INC'), 'Pfizer Inc.');
   assert.equal(normalizeDisplayName('ACME HOLDINGS LLC'), 'Acme Holdings LLC');
   assert.equal(normalizeDisplayName('MCCONNELL & ASSOCIATES'), 'McConnell & Associates');
+  assert.equal(normalizeDisplayName("O'NEILL AND ASSOCIATES"), "O'Neill and Associates");
+  assert.equal(normalizeDisplayName('DEFAZIO FOR CONGRESS'), 'DeFazio for Congress');
+  assert.equal(normalizeDisplayName('AT&T INC'), 'AT&T Inc.');
+  assert.equal(normalizeDisplayName('3M COMPANY'), '3M Company');
+  assert.equal(normalizeDisplayName('EBAY INC'), 'eBay Inc.');
+  assert.equal(normalizeDisplayName('IBM CORP'), 'IBM Corp.');
+  assert.equal(normalizeDisplayName('USAA FEDERAL SAVINGS BANK'), 'USAA Federal Savings Bank');
+  assert.equal(normalizeDisplayName('U.S. CHAMBER OF COMMERCE PAC'), 'U.S. Chamber of Commerce PAC');
+  assert.equal(normalizeDisplayName('COMMITTEE OF THE WHOLE AND FRIENDS LLC'), 'Committee of the Whole and Friends LLC');
   assert.equal(normalizeDisplayName('Department of Energy'), 'Department of Energy');
 });
 

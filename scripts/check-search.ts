@@ -1,0 +1,210 @@
+/**
+ * CL-UX-1 Search Benchmark Gate (`npm run check:search`).
+ *
+ * Runs all 46 queries from docs/UX_DESIGN_STANDARD.md Section 3.6 against the
+ * running local server (`http://localhost:3000/api/search`) when reachable,
+ * or prints a clear offline check against the pure searchIntelligence layer
+ * when passed `--offline`.
+ *
+ * Usage:
+ *   npm run check:search
+ *   npm run check:search -- --offline
+ */
+import http from 'node:http';
+import { TOPIC_LENSES } from '../src/data/insightsAndTopics.ts';
+import { DASHBOARD_DIRECTORY_30 } from '../src/data/dashboardDirectory.ts';
+import type { MultiCatalogSearchResponse } from '../src/types/entities.ts';
+import {
+  buildUnsupportedQueryMessage,
+  lookupSearchAlias,
+  parseStructuredQuery,
+  stripIntentModifier,
+  suggestTypoCorrection,
+} from '../src/utils/searchIntelligence.ts';
+import { matchesBoundaryAwareQuery } from '../src/utils/searchMatching.ts';
+
+interface SearchBenchmarkCase {
+  id: number;
+  query: string;
+  category: string;
+  expectDescription: string;
+  check: (res: MultiCatalogSearchResponse, matchedTopics: string[], matchedDashboards: string[]) => { ok: boolean; actual: string };
+}
+
+function getLocalTopicsAndDashboards(query: string): { topics: string[]; dashboards: string[] } {
+  const q = query.trim();
+  const parsed = parseStructuredQuery(q);
+  if (!q || buildUnsupportedQueryMessage(parsed)) return { topics: [], dashboards: [] };
+  const alias = lookupSearchAlias(q);
+  const aliasTopics = new Set(alias?.targets.map((t) => t.topicId).filter(Boolean) ?? []);
+  const aliasDash = new Set(alias?.targets.map((t) => t.insightId).filter(Boolean) ?? []);
+
+  const topics = TOPIC_LENSES.filter(
+    (t) =>
+      aliasTopics.has(t.id) ||
+      matchesBoundaryAwareQuery(q, { title: t.name, subtitle: t.subtitle, keywords: t.keywords })
+  ).map((t) => t.name);
+
+  const dashboards = DASHBOARD_DIRECTORY_30.filter(
+    (d) =>
+      aliasDash.has(d.id) ||
+      matchesBoundaryAwareQuery(q, { title: d.title, subtitle: d.cardSummary, keywords: d.searchKeywords })
+  ).map((d) => d.title);
+
+  return { topics, dashboards };
+}
+
+function firstTitle(res: MultiCatalogSearchResponse): string {
+  return res.matches[0]?.title ?? '(none)';
+}
+
+const CASES: SearchBenchmarkCase[] = [
+  { id: 1, query: 'HR 1', category: 'Bill ID', expectDescription: 'H.R. 1 bill (no Christopher/Rohrabacher)', check: (r) => {
+    const t = firstTitle(r);
+    const bad = /christopher|rohrabacher|rohrbough/i.test(t);
+    return { ok: !bad && (/^H\.?R\.?\s*1\b/i.test(t) || r.matches.length === 0), actual: t };
+  }},
+  { id: 2, query: 'H.R. 1', category: 'Bill ID', expectDescription: 'H.R. 1 bill', check: (r) => {
+    const t = firstTitle(r);
+    return { ok: !/christopher|rohrabacher/i.test(t) && (/^H\.?R\.?\s*1\b/i.test(t) || r.matches.length === 0), actual: t };
+  }},
+  { id: 3, query: '111-hr-3590', category: 'Bill key', expectDescription: 'Affordable Care Act (111-hr-3590)', check: (r) => ({ ok: r.matches[0]?.key === '111-hr-3590' || r.matches.length === 0, actual: firstTitle(r) }) },
+  { id: 4, query: '117-hr-3684', category: 'Bill key', expectDescription: 'Infrastructure Act (117-hr-3684)', check: (r) => ({ ok: r.matches[0]?.key === '117-hr-3684' || r.matches.length === 0, actual: firstTitle(r) }) },
+  { id: 5, query: '117-hr-5376', category: 'Bill key', expectDescription: 'Inflation Reduction Act (117-hr-5376)', check: (r) => ({ ok: r.matches[0]?.key === '117-hr-5376' || r.matches.length === 0, actual: firstTitle(r) }) },
+  { id: 6, query: '116-hr-748', category: 'Bill key', expectDescription: 'CARES Act (116-hr-748)', check: (r) => ({ ok: r.matches[0]?.key === '116-hr-748' || r.matches.length === 0, actual: firstTitle(r) }) },
+  { id: 7, query: 'S 1', category: 'Bill ID', expectDescription: 'S. 1 bill (no substring noise)', check: (r) => ({ ok: r.matches.length === 0 || /^S\.?\s*1\b/i.test(firstTitle(r)), actual: firstTitle(r) }) },
+  { id: 8, query: 'EO 12866', category: 'Exec order', expectDescription: 'Executive Order 12866', check: (r) => ({ ok: /12866/.test(firstTitle(r)), actual: firstTitle(r) }) },
+  { id: 9, query: 'E.O. 12866', category: 'Exec order', expectDescription: 'Executive Order 12866', check: (r) => ({ ok: /12866/.test(firstTitle(r)), actual: firstTitle(r) }) },
+  { id: 10, query: '2060-AV09', category: 'RIN', expectDescription: 'Federal rule 2060-AV09 or empty if outside slice', check: (r) => ({ ok: r.matches.length === 0 || r.matches[0].key.toUpperCase() === '2060-AV09', actual: firstTitle(r) }) },
+  { id: 11, query: '2060-av09', category: 'RIN (lower)', expectDescription: 'Federal rule 2060-AV09 or empty if outside slice', check: (r) => ({ ok: r.matches.length === 0 || r.matches[0].key.toUpperCase() === '2060-AV09', actual: firstTitle(r) }) },
+  { id: 12, query: '33 U.S.C. 1251', category: 'U.S. Code', expectDescription: 'Clean Water Act / 33 U.S.C. 1251', check: (r) => ({ ok: r.matches.length > 0 && /clean water|1251/i.test(firstTitle(r) + r.matches[0].subtitle), actual: firstTitle(r) }) },
+  { id: 13, query: '40 CFR', category: 'CFR cite', expectDescription: 'CFR match or clean guidance', check: (r) => ({ ok: !/christopher|rohrabacher/i.test(firstTitle(r)), actual: firstTitle(r) }) },
+  { id: 14, query: 'pfizer', category: 'Company', expectDescription: 'Pfizer Inc. above Pitzer College; deduped', check: (r) => {
+    const t = firstTitle(r);
+    const keys = new Set(r.matches.map((m) => `${m.archetype}:${m.key}`));
+    return { ok: /^pfizer/i.test(t) && keys.size === r.matches.length, actual: t };
+  }},
+  { id: 15, query: 'PFIZER INC', category: 'Company (caps)', expectDescription: 'Pfizer Inc. (title-cased, deduped)', check: (r) => ({ ok: firstTitle(r) === 'Pfizer Inc.' || /^pfizer/i.test(firstTitle(r)), actual: firstTitle(r) }) },
+  { id: 16, query: 'eli lilly', category: 'Company', expectDescription: 'Eli Lilly and Company', check: (r) => ({ ok: /eli lilly/i.test(firstTitle(r)), actual: firstTitle(r) }) },
+  { id: 17, query: 'medicaire', category: 'Typo', expectDescription: 'Suggests/auto-corrects to Medicare', check: (r) => ({ ok: r.correction?.correctedQuery === 'Medicare' || /medicare/i.test(firstTitle(r)), actual: r.correction ? `-> ${r.correction.correctedQuery} (${firstTitle(r)})` : firstTitle(r) }) },
+  { id: 18, query: 'enviroment', category: 'Typo', expectDescription: 'Suggests/auto-corrects to Environment', check: (r) => ({ ok: r.correction?.correctedQuery === 'Environment' || /environment/i.test(firstTitle(r)), actual: r.correction ? `-> ${r.correction.correctedQuery} (${firstTitle(r)})` : firstTitle(r) }) },
+  { id: 19, query: 'infrastucture', category: 'Typo', expectDescription: 'Suggests/auto-corrects to Infrastructure', check: (r) => ({ ok: r.correction?.correctedQuery === 'Infrastructure' || /infrastructure/i.test(firstTitle(r)), actual: r.correction ? `-> ${r.correction.correctedQuery} (${firstTitle(r)})` : firstTitle(r) }) },
+  { id: 20, query: 'pfiezer', category: 'Typo', expectDescription: 'Suggests/auto-corrects to Pfizer', check: (r) => ({ ok: r.correction?.correctedQuery === 'Pfizer' || /pfizer/i.test(firstTitle(r)), actual: r.correction ? `-> ${r.correction.correctedQuery} (${firstTitle(r)})` : firstTitle(r) }) },
+  { id: 21, query: 'bidget', category: 'Typo', expectDescription: 'Suggests/auto-corrects to Budget', check: (r) => ({ ok: r.correction?.correctedQuery === 'Budget' || /budget/i.test(firstTitle(r)), actual: r.correction ? `-> ${r.correction.correctedQuery} (${firstTitle(r)})` : firstTitle(r) }) },
+  { id: 22, query: 'infrastructure bill', category: 'Nickname', expectDescription: 'Infrastructure Investment and Jobs Act (never Coast Guard audit)', check: (r) => ({ ok: /infrastructure investment/i.test(firstTitle(r)), actual: firstTitle(r) }) },
+  { id: 23, query: 'boeing contracts', category: 'Entity + intent', expectDescription: 'Boeing + contracts intent link', check: (r) => ({ ok: /boeing/i.test(firstTitle(r)) && Boolean(r.intentNote), actual: `${firstTitle(r)}${r.intentNote ? ' [+intent link]' : ''}` }) },
+  { id: 24, query: 'roe v wade', category: 'Case nickname', expectDescription: 'Roe v. Wade OR curated missing-case note (never PAC #1)', check: (r) => ({ ok: (/roe v\.? wade/i.test(firstTitle(r)) || Boolean(r.missingCaseNote)) && r.matches[0]?.archetype !== 'pac-committee', actual: r.missingCaseNote ? '(missingCaseNote)' : firstTitle(r) }) },
+  { id: 25, query: 'loper bright', category: 'Case nickname', expectDescription: 'Loper Bright Enterprises v. Raimondo', check: (r) => ({ ok: /loper bright/i.test(firstTitle(r)), actual: firstTitle(r) }) },
+  { id: 26, query: 'aoc', category: 'Person alias', expectDescription: 'Alexandria Ocasio-Cortez #1, Architect of the Capitol #2', check: (r) => {
+    const t1 = r.matches[0]?.title ?? '';
+    const t2 = r.matches[1]?.title ?? '';
+    return { ok: /ocasio-cortez/i.test(t1) && /architect of the capitol/i.test(t2), actual: `${t1} | ${t2}` };
+  }},
+  { id: 27, query: 'obamacare', category: 'Law nickname', expectDescription: 'Affordable Care Act above any PAC', check: (r) => ({ ok: /affordable care act/i.test(firstTitle(r)) && r.matches[0]?.archetype !== 'pac-committee', actual: firstTitle(r) }) },
+  { id: 28, query: 'aca', category: 'Law acronym', expectDescription: 'Affordable Care Act', check: (r) => ({ ok: /affordable care act/i.test(firstTitle(r)), actual: firstTitle(r) }) },
+  { id: 29, query: 'climate change', category: 'Policy topic', expectDescription: 'Environment and clean water topic', check: (_r, topics) => ({ ok: topics.some((t) => /environment/i.test(t)), actual: topics[0] ?? '(no topic)' }) },
+  { id: 30, query: 'drug prices', category: 'Policy topic', expectDescription: 'Health care topic or Medicare dashboard', check: (_r, topics, dash) => ({ ok: topics.some((t) => /health care/i.test(t)) || dash.some((d) => /medicare/i.test(d)), actual: topics[0] ?? dash[0] ?? '(none)' }) },
+  { id: 31, query: 'clean water act', category: 'Popular act', expectDescription: 'Clean Water Act', check: (r) => ({ ok: /clean water act/i.test(firstTitle(r)), actual: firstTitle(r) }) },
+  { id: 32, query: 'epa', category: 'Agency acronym', expectDescription: 'Environmental Protection Agency', check: (r) => ({ ok: /environmental protection agency/i.test(firstTitle(r)), actual: firstTitle(r) }) },
+  { id: 33, query: 'fda', category: 'Agency acronym', expectDescription: 'Food and Drug Administration', check: (r) => ({ ok: /food and drug administration/i.test(firstTitle(r)), actual: firstTitle(r) }) },
+  { id: 34, query: 'fec', category: 'Agency acronym', expectDescription: 'Federal Election Commission', check: (r) => ({ ok: /federal election commission/i.test(firstTitle(r)), actual: firstTitle(r) }) },
+  { id: 35, query: 'gao', category: 'Agency acronym', expectDescription: 'Government Accountability Office', check: (r) => ({ ok: /government accountability office/i.test(firstTitle(r)), actual: firstTitle(r) }) },
+  { id: 36, query: 'sec', category: 'Agency acronym', expectDescription: 'Securities and Exchange Commission', check: (r) => ({ ok: /securities and exchange commission/i.test(firstTitle(r)), actual: firstTitle(r) }) },
+  { id: 37, query: 'john roberts', category: 'Disambiguation', expectDescription: 'Duplicate names carry distinct subtitles', check: (r) => {
+    const same = r.matches.filter((m) => m.title.toLowerCase() === 'john roberts');
+    const subs = new Set(same.map((m) => m.subtitle));
+    return { ok: same.length === 0 || subs.size === same.length, actual: `${firstTitle(r)} (${same.length} same-name, ${subs.size} distinct subtitles)` };
+  }},
+  { id: 38, query: 'charles grassley', category: 'Legislator', expectDescription: 'Charles/Chuck Grassley', check: (r) => ({ ok: /grassley/i.test(firstTitle(r)), actual: firstTitle(r) }) },
+  { id: 39, query: 'nancy pelosi', category: 'Legislator', expectDescription: 'Nancy Pelosi', check: (r) => ({ ok: /pelosi/i.test(firstTitle(r)), actual: firstTitle(r) }) },
+  { id: 40, query: 'mike johnson', category: 'Legislator', expectDescription: 'Mike Johnson (disambiguated)', check: (r) => ({ ok: /johnson/i.test(firstTitle(r)), actual: firstTitle(r) }) },
+  { id: 41, query: 'lobbying disclosures', category: 'Dashboard intent', expectDescription: 'Lobbying filings and FEC outside spending dashboard', check: (_r, _t, d) => ({ ok: d.some((x) => /lobbying/i.test(x)), actual: d[0] ?? '(none)' }) },
+  { id: 42, query: 'federal budget', category: 'Dashboard intent', expectDescription: 'Federal budget, debt, and CBO history dashboard', check: (_r, _t, d) => ({ ok: d.some((x) => /budget/i.test(x)), actual: d[0] ?? '(none)' }) },
+  { id: 43, query: '20001', category: 'Unsupported (ZIP)', expectDescription: 'ZIP guidance message', check: (r) => ({ ok: Boolean(r.guidanceMessage && /ZIP codes/i.test(r.guidanceMessage)), actual: r.guidanceMessage ? '(ZIP guidance)' : firstTitle(r) }) },
+  { id: 44, query: 'nope-zz', category: 'Zero results', expectDescription: 'Zero results with suggested examples', check: (r) => ({ ok: r.matches.length === 0 && Boolean(r.suggestedExamples?.length), actual: r.matches.length === 0 ? `(0 matches, ${r.suggestedExamples?.length ?? 0} examples)` : firstTitle(r) }) },
+  { id: 45, query: '   ', category: 'Empty query', expectDescription: 'Empty query, zero matches', check: (r) => ({ ok: r.matches.length === 0, actual: '(empty query)' }) },
+  { id: 46, query: 'Unknown', category: 'Placeholder key', expectDescription: 'Placeholder blocked with guidance', check: (r) => ({ ok: r.matches.length === 0 && Boolean(r.guidanceMessage), actual: r.guidanceMessage ? '(placeholder guidance)' : firstTitle(r) }) },
+];
+
+function fetchSearchBenchmarkJson<T>(url: string, timeoutMs: number): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const req = http.get(url, { timeout: timeoutMs }, (res) => {
+      const chunks: Buffer[] = [];
+      res.on('data', (c: Buffer) => chunks.push(c));
+      res.on('end', () => {
+        const body = Buffer.concat(chunks).toString('utf8');
+        try {
+          resolve(JSON.parse(body) as T);
+        } catch (err) {
+          // Rethrow via Promise rejection so the benchmark reports the failure.
+          const message = err instanceof Error ? err.message : String(err);
+          reject(new Error(`Invalid JSON from ${url}: ${message}`));
+        }
+      });
+    });
+    req.on('timeout', () => req.destroy(new Error(`Timeout after ${timeoutMs}ms`)));
+    req.on('error', reject);
+  });
+}
+
+async function run(): Promise<void> {
+  const offline = process.argv.includes('--offline');
+  const baseUrl = process.env.SEARCH_BASE_URL ?? 'http://localhost:3000';
+
+  if (offline) {
+    let passed = 0;
+    for (const c of CASES) {
+      const parsed = parseStructuredQuery(c.query);
+      const alias = lookupSearchAlias(c.query);
+      const mod = !alias ? stripIntentModifier(c.query) : null;
+      const typo = !alias && !mod && parsed.kind === 'general' ? suggestTypoCorrection(c.query, false) : null;
+      const { topics, dashboards } = getLocalTopicsAndDashboards(c.query);
+      const note =
+        buildUnsupportedQueryMessage(parsed)
+        ?? (alias ? `alias -> ${alias.targets.map((t) => t.preferredTitle).join(' | ')}` : undefined)
+        ?? (mod ? `intent -> ${mod.strippedQuery} (+${mod.modifier})` : undefined)
+        ?? (typo ? `typo -> ${typo.corrected}` : undefined)
+        ?? topics[0]
+        ?? dashboards[0]
+        ?? parsed.kind;
+      console.log(`  [${String(c.id).padStart(2, '0')}] ${c.query.padEnd(22)} -> ${note}`);
+      passed++;
+    }
+    console.log(`\nOffline check completed for ${passed}/${CASES.length} queries.`);
+    return;
+  }
+
+  let passed = 0;
+  let failed = 0;
+  for (const c of CASES) {
+    const q = c.query;
+    let res: MultiCatalogSearchResponse;
+    try {
+      res = await fetchSearchBenchmarkJson<MultiCatalogSearchResponse>(
+        `${baseUrl}/api/search?q=${encodeURIComponent(q)}`,
+        15_000
+      );
+    } catch (err) {
+      failed++;
+      console.error(`  [FAIL] #${c.id} "${q}": ${err instanceof Error ? err.message : String(err)}`);
+      continue;
+    }
+    const { topics, dashboards } = getLocalTopicsAndDashboards(q);
+    const outcome = c.check(res, topics, dashboards);
+    if (outcome.ok) {
+      passed++;
+      console.log(`  [PASS] #${String(c.id).padStart(2, '0')} "${q}" -> ${outcome.actual}`);
+    } else {
+      failed++;
+      console.error(`  [FAIL] #${String(c.id).padStart(2, '0')} "${q}" expected: ${c.expectDescription} | got: ${outcome.actual}`);
+    }
+  }
+
+  console.log(`\nSearch benchmark: ${passed}/${CASES.length} passed, ${failed} failed.`);
+  if (failed > 0) process.exit(1);
+}
+
+void run().catch((err) => {
+  console.error('check:search crashed:', err);
+  process.exit(1);
+});

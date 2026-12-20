@@ -104,7 +104,8 @@ export function registerCatalogRoutes(app: Express): void {
         exposeError: false,
       },
       async (req, res) => {
-        const payload = await searchMultiCatalog(clampStr(req.query.q, 120));
+        const exact = req.query.exact === '1' || req.query.exact === 'true';
+        const payload = await searchMultiCatalog(clampStr(req.query.q, 120), { exact });
         sendJsonCached(res, payload, 60);
       }
     )

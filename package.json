@@ -15,6 +15,7 @@
     "check:visual": "tsx scripts/check-visual.ts",
     "check:schemas": "tsx scripts/check-schemas.ts",
     "check:coverage": "tsx scripts/check-coverage.ts",
+    "check:search": "tsx scripts/check-search.ts",
     "precompute:trails": "tsx scripts/precompute-trails.ts"
   },
   "dependencies": {

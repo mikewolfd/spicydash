@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { GitBranch, RotateCcw, Search } from 'lucide-react';
+import { ArrowRight, GitBranch, RotateCcw, Search } from 'lucide-react';
 import { useSearchResults } from '../hooks/useSearchResults';
 import type { EntityArchetypeId } from '../types/navigation';
 import type { InsightDashboard, TopicLens } from '../types/entities';
@@ -11,9 +11,12 @@ import { SearchDirectoryMatchesSection } from './search/SearchDirectoryMatchesSe
 import { Button } from './ui/Button';
 import { Card } from './ui/Card';
 import { LoadingSkeleton } from './ui/LoadingSkeleton';
+import { Notice } from './ui/Notice';
 
 interface SearchResultsViewProps {
   query: string;
+  typeFilter?: string;
+  onChangeTypeFilter?: (filterKey: string) => void;
   onQueryChange: (value: string) => void;
   onSubmitSearch: (query: string) => void;
   onOpenInsight: (insight: InsightDashboard) => void;
@@ -25,6 +28,8 @@ interface SearchResultsViewProps {
 
 export function SearchResultsView({
   query,
+  typeFilter,
+  onChangeTypeFilter,
   onQueryChange,
   onSubmitSearch,
   onOpenInsight,
@@ -48,13 +53,26 @@ export function SearchResultsView({
     totalCount,
     headingText,
     searchLoading,
+    searchSlow,
     searchError,
     detectedIdLabel,
+    correction,
+    guidanceMessage,
+    suggestedExamples,
+    aliasNote,
+    missingCaseNote,
+    intentNote,
     activeTypeFilter,
     setActiveTypeFilter,
     retrySearch,
+    searchOriginalQuery,
     showMoreMatches,
-  } = useSearchResults(query, insights);
+  } = useSearchResults(query, insights, {
+    initialTypeFilter: typeFilter,
+    onChangeTypeFilter,
+  });
+
+  const prioritizeTopics = matchingTopics.length > 0 && trimmedQuery.split(/\s+/).length >= 2;
 
   return (
     <div className="pb-16">
@@ -87,7 +105,7 @@ export function SearchResultsView({
         </div>
       </div>
 
-      <main className="mx-auto max-w-6xl px-4 sm:px-6 pt-7">
+      <main id="main-content" className="mx-auto max-w-6xl px-4 sm:px-6 pt-7">
         {showTracer && (
           <div className="mb-8">
             <ConnectionTracerBlock
@@ -103,11 +121,15 @@ export function SearchResultsView({
               {headingText}
             </h1>
             <p className="mt-1 text-sm text-ink-secondary">
-              {detectedIdLabel
-                ? `The query fits the ${detectedIdLabel} format.`
-                : intent.kind !== 'general'
-                  ? `Possible ${intent.label} format (${intent.normalized}).`
-                  : 'Searching federal agencies, lawmakers, judges, bills, rules, court cases, organizations, policy topics, and dashboards.'}
+              {searchError
+                ? 'We could not reach the public records directory right now.'
+                : guidanceMessage
+                  ? 'Try a supported search format below.'
+                  : detectedIdLabel
+                    ? `Matches the ${detectedIdLabel} format.`
+                    : intent.kind !== 'general' && intent.kind !== 'placeholder'
+                      ? `Recognized ${intent.label} format (${intent.normalized}).`
+                      : 'Searching federal agencies, lawmakers, judges, bills, rules, court cases, organizations, policy topics, and dashboards.'}
             </p>
           </div>
           {trimmedQuery && (
@@ -118,13 +140,47 @@ export function SearchResultsView({
           )}
         </div>
 
+        {correction && (
+          <Notice tone="info" className="mb-6 flex flex-wrap items-center justify-between gap-2">
+            <span>{correction.reason}</span>
+            <button
+              type="button"
+              onClick={searchOriginalQuery}
+              className="text-sm font-semibold text-link underline underline-offset-2 cursor-pointer"
+            >
+              Search &ldquo;{correction.originalQuery}&rdquo; instead
+            </button>
+          </Notice>
+        )}
+
+        {aliasNote && !missingCaseNote && !correction && (
+          <Notice tone="info" className="mb-6">
+            {aliasNote}
+          </Notice>
+        )}
+
+        {intentNote && (
+          <Notice tone="info" className="mb-6 flex flex-wrap items-center justify-between gap-2">
+            <span>
+              Showing records matching your main search term. Looking specifically for &ldquo;{intentNote.modifier}&rdquo;?
+            </span>
+            <a
+              href={intentNote.href}
+              className="inline-flex items-center gap-1 text-sm font-semibold text-link underline underline-offset-2"
+            >
+              <span>{intentNote.label}</span>
+              <ArrowRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            </a>
+          </Notice>
+        )}
+
         {searchError && (
           <div className="mb-8">
             <LiveErrorPanel
-              title="Federal directory search is temporarily unavailable"
+              title="Couldn't load search results"
               detail={searchError}
               onRetry={retrySearch}
-              retryLabel="Retry search"
+              retryLabel="Try again"
               compact
             />
           </div>
@@ -133,14 +189,28 @@ export function SearchResultsView({
         {searchLoading && trimmedQuery.length >= 2 && liveMatches.length === 0 && (
           <div className="mb-8">
             <LoadingSkeleton
-              label="Searching directory"
+              label="Loading search results…"
               variant="cards"
               rows={3}
             />
+            {searchSlow && (
+              <p role="status" className="mt-3 text-sm text-ink-muted">
+                Still loading — querying large federal source files. This can take up to 15 seconds on first load.
+              </p>
+            )}
           </div>
         )}
 
-        {liveMatches.length > 0 && (
+        {!searchError && prioritizeTopics && (matchingTopics.length > 0 || matchingInsights.length > 0) && (
+          <SearchDashboardsSection
+            matchingTopics={matchingTopics}
+            matchingInsights={matchingInsights}
+            onOpenTopic={onOpenTopic}
+            onOpenInsight={onOpenInsight}
+          />
+        )}
+
+        {!searchError && liveMatches.length > 0 && (
           <SearchDirectoryMatchesSection
             liveMatches={liveMatches}
             filteredLiveMatches={filteredLiveMatches}
@@ -154,7 +224,7 @@ export function SearchResultsView({
           />
         )}
 
-        {(matchingTopics.length > 0 || matchingInsights.length > 0) && (
+        {!searchError && !prioritizeTopics && (matchingTopics.length > 0 || matchingInsights.length > 0) && (
           <SearchDashboardsSection
             matchingTopics={matchingTopics}
             matchingInsights={matchingInsights}
@@ -163,23 +233,29 @@ export function SearchResultsView({
           />
         )}
 
-        {!searchLoading && !searchError && totalCount === 0 && (
+        {!searchLoading && !searchError && (guidanceMessage || missingCaseNote || totalCount === 0) && (
           <Card as="section" className="p-8 text-center max-w-2xl">
             <h2 className="font-editorial font-normal text-2xl text-ink">
-              No matches in this directory
+              {missingCaseNote
+                ? 'Not in currently indexed records'
+                : guidanceMessage
+                  ? 'Try a supported search'
+                  : `No matches found for “${trimmedQuery}”`}
             </h2>
             <p className="mt-2 text-sm text-ink-secondary">
-              This search checks indexed names, topics and IDs. Try a shorter name or an official identifier. Other records may be available in the data catalog.
+              {missingCaseNote ??
+                guidanceMessage ??
+                'This search checks names, bill numbers, topics, and official IDs across federal records. Check the spelling or try one of the examples below.'}
             </p>
             <div className="mt-5 flex flex-wrap justify-center gap-2">
-              {['EPA', 'Clean Water Act', 'Medicare'].map((term) => (
+              {suggestedExamples.map((term) => (
                 <Button
                   key={term}
                   variant="secondary"
                   onClick={() => onSubmitSearch(term)}
                 >
                   <Search className="h-3.5 w-3.5 shrink-0 text-link" aria-hidden="true" />
-                  <span>Search for {term}</span>
+                  <span>Search {term}</span>
                 </Button>
               ))}
             </div>

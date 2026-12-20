@@ -1,9 +1,19 @@
 import type { GraphNodeSummary } from '../../types/graph.ts';
-import type { LiveSearchMatch } from '../../types/entities.ts';
+import type { LiveSearchMatch, MultiCatalogSearchResponse } from '../../types/entities.ts';
 import { normalizeEntityMatchText } from '../../utils/entityGraphMatching.ts';
 import { isIdentifierLikeQuery } from '../../utils/entityLinkResolver.ts';
 import { getAgencyNameVariants } from '../../utils/federalAgencyMatching.ts';
 import { detectRefspecIdentifier, topicKey } from '../../utils/graphKernel.ts';
+import {
+  buildUnsupportedQueryMessage,
+  lookupSearchAlias,
+  normalizeAliasKey,
+  parseStructuredQuery,
+  rankAndDedupeSearchMatches,
+  stripIntentModifier,
+  suggestTypoCorrection,
+  VERIFIED_SEARCH_EXAMPLES,
+} from '../../utils/searchIntelligence.ts';
 import { DIRECTORY_RESULT_LIMIT, matchesBoundaryAwareQuery } from '../../utils/searchMatching.ts';
 import { personMatch, type Name } from '../directory.ts';
 import { logDegradedRead } from '../logger.ts';
@@ -288,20 +298,22 @@ export function matchDirectExecutiveOrderSearch(
   return null;
 }
 
-export async function searchMultiCatalog(rawQuery: string): Promise<{
-  query: string;
-  detectedIdentifiers: { name: string; concept: string; description: string }[];
-  totalMatches: number;
+async function runCoreCatalogSearch(
+  data: MultiCatalogDataCache,
+  q: string,
+  allowExtended: boolean
+): Promise<{
   matches: LiveSearchMatch[];
+  detectedIdentifiers: { name: string; concept: string; description: string }[];
 }> {
-  const q = rawQuery.trim().slice(0, 120);
-  const data = await getMultiCatalogData();
-  if (!q) {
-    return { query: '', detectedIdentifiers: [], totalMatches: 0, matches: [] };
-  }
-
   const lower = q.toLowerCase();
-  const idLike = isIdentifierLikeQuery(q);
+  const parsed = parseStructuredQuery(q);
+  const idLike =
+    isIdentifierLikeQuery(q) ||
+    parsed.kind === 'bill_key' ||
+    parsed.kind === 'bill_number' ||
+    parsed.kind === 'rin' ||
+    parsed.kind === 'executive_order';
   const normQ = normalizeEntityMatchText(q);
   const detected = detectRefspecIdentifier(q, data.identifierDefinitions).map((d) => ({
     name: d.name,
@@ -312,38 +324,17 @@ export async function searchMultiCatalog(rawQuery: string): Promise<{
   const matches: LiveSearchMatch[] = [];
   const seenMatchKeys = new Set<string>();
 
-  const gaoQueryMatch = q.match(/^(GAO-\d{2}-\d{2,7}[A-Z0-9-]*)$/i);
-  if (gaoQueryMatch) {
-    const gaoNum = gaoQueryMatch[1].toUpperCase();
-    const activitySlices = await getAgencyActivitySlices();
-    const gaoRep = activitySlices.gaoReportsByNumber.get(gaoNum);
-    const gaoUrl = gaoRep?.url;
-    if (!gaoUrl) return { query: q, detectedIdentifiers: detected, totalMatches: 0, matches: [] };
-    matches.push({
-      key: gaoNum,
-      archetype: 'federal-rule',
-      archetypeLabel: 'GAO oversight report',
-      engineGroup: 'legal-policy',
-      title: gaoRep?.title ? `${gaoNum}: ${gaoRep.title}` : gaoNum,
-      subtitle: gaoRep?.publishedDate
-        ? `U.S. Government Accountability Office · Published ${gaoRep.publishedDate}`
-        : 'U.S. Government Accountability Office · GAO.gov',
-      catalog: 'spicygov',
-      externalUrl: gaoUrl,
-      externalLabel: 'Read on GAO.gov',
-    });
-    return {
-      query: q,
-      totalMatches: matches.length,
-      detectedIdentifiers: [
-        {
-          name: 'gao_report_number',
-          concept: 'urn:ref:concept:gao-report',
-          description: 'U.S. Government Accountability Office report publication number',
-        },
-      ],
-      matches,
-    };
+  if (parsed.kind === 'bill_key' || parsed.kind === 'bill_number' || parsed.kind === 'rin' || parsed.kind === 'cfr') {
+    try {
+      const { searchExtendedCivicRecords } = await import('../extendedSearchService.ts');
+      const structuredHits = await searchExtendedCivicRecords(q);
+      matches.push(...structuredHits);
+    } catch (err) {
+      logDegradedRead('multiCatalog', 'extendedSearchStructured', err);
+    }
+    if (parsed.kind === 'bill_key' || parsed.kind === 'bill_number' || parsed.kind === 'rin') {
+      return { matches, detectedIdentifiers: detected };
+    }
   }
 
   const nameHits = idLike ? new Map<string, { score: number; alternative?: Name }>() : data.names.search(q);
@@ -387,7 +378,7 @@ export async function searchMultiCatalog(rawQuery: string): Promise<{
   }
 
   const isEoOrFrQuery =
-    /^(?:Executive\s+Order|E\.?O\.?)\s*(?:No\.?\s*)?(\d{4,5})$/i.test(q) ||
+    parsed.kind === 'executive_order' ||
     /^(?:FR\s+)?(\d{2,4}-\d{4,6})$/i.test(q);
   if (isEoOrFrQuery) {
     const { rows: orders } = await getExecutiveOrderArchive();
@@ -395,16 +386,14 @@ export async function searchMultiCatalog(rawQuery: string): Promise<{
     if (eoHit) matches.unshift(eoHit);
   }
 
-  if (!idLike && q.length >= 2) {
+  if (allowExtended && !idLike && q.length >= 2) {
     try {
       const { searchExtendedCivicRecords } = await import('../extendedSearchService.ts');
       const extendedHits = await searchExtendedCivicRecords(q);
       for (const hit of extendedHits) {
         const dedupeKey = `${hit.archetype}:${hit.key.toLowerCase()}`;
-        const titleKey = `${hit.archetype}:title:${hit.title.toLowerCase().slice(0, 48)}`;
-        if (seenMatchKeys.has(dedupeKey) || seenMatchKeys.has(titleKey)) continue;
+        if (seenMatchKeys.has(dedupeKey)) continue;
         seenMatchKeys.add(dedupeKey);
-        seenMatchKeys.add(titleKey);
         matches.push(hit);
       }
     } catch (err) {
@@ -424,12 +413,209 @@ export async function searchMultiCatalog(rawQuery: string): Promise<{
     return true;
   });
 
-  const totalMatches = matches.length;
+  return { matches, detectedIdentifiers: validDetected };
+}
+
+export async function searchMultiCatalog(
+  rawQuery: string,
+  options: { exact?: boolean } = {}
+): Promise<MultiCatalogSearchResponse> {
+  const q = rawQuery.trim().slice(0, 120);
+  const data = await getMultiCatalogData();
+  const parsed = parseStructuredQuery(q);
+
+  if (parsed.kind === 'empty') {
+    return {
+      query: '',
+      detectedIdentifiers: [],
+      totalMatches: 0,
+      matches: [],
+      suggestedExamples: [...VERIFIED_SEARCH_EXAMPLES],
+    };
+  }
+
+  const unsupportedMessage = buildUnsupportedQueryMessage(parsed);
+  if (unsupportedMessage) {
+    return {
+      query: q,
+      detectedIdentifiers: [],
+      totalMatches: 0,
+      matches: [],
+      guidanceMessage: unsupportedMessage,
+      suggestedExamples: [...VERIFIED_SEARCH_EXAMPLES],
+    };
+  }
+
+  const gaoQueryMatch = q.match(/^(GAO-\d{2}-\d{2,7}[A-Z0-9-]*)$/i);
+  if (gaoQueryMatch) {
+    const gaoNum = gaoQueryMatch[1].toUpperCase();
+    const activitySlices = await getAgencyActivitySlices();
+    const gaoRep = activitySlices.gaoReportsByNumber.get(gaoNum);
+    const gaoUrl = gaoRep?.url;
+    if (!gaoUrl) {
+      return {
+        query: q,
+        detectedIdentifiers: [],
+        totalMatches: 0,
+        matches: [],
+        suggestedExamples: [...VERIFIED_SEARCH_EXAMPLES],
+      };
+    }
+    return {
+      query: q,
+      totalMatches: 1,
+      detectedIdentifiers: [
+        {
+          name: 'gao_report_number',
+          concept: 'urn:ref:concept:gao-report',
+          description: 'U.S. Government Accountability Office report publication number',
+        },
+      ],
+      matches: [
+        {
+          key: gaoNum,
+          archetype: 'federal-rule',
+          archetypeLabel: 'GAO oversight report',
+          engineGroup: 'legal-policy',
+          title: gaoRep?.title ? `${gaoNum}: ${gaoRep.title}` : gaoNum,
+          subtitle: gaoRep?.publishedDate
+            ? `U.S. Government Accountability Office · Published ${gaoRep.publishedDate}`
+            : 'U.S. Government Accountability Office · GAO.gov',
+          catalog: 'spicygov',
+          externalUrl: gaoUrl,
+          externalLabel: 'Read on GAO.gov',
+        },
+      ],
+    };
+  }
+
+  const aliasEntry = lookupSearchAlias(q);
+  const intentMod = !aliasEntry ? stripIntentModifier(q) : null;
+
+  let effectiveMatches: LiveSearchMatch[] = [];
+  let detectedIdentifiers: { name: string; concept: string; description: string }[] = [];
+  let aliasNote: string | undefined;
+  let missingCaseNote: string | undefined;
+  let intentNote: MultiCatalogSearchResponse['intentNote'];
+  let correction: MultiCatalogSearchResponse['correction'];
+
+  // Step 1: Resolve neutral alias targets in explicit priority order (Amendments 2 & 3)
+  if (aliasEntry) {
+    aliasNote = aliasEntry.sourceNote;
+    for (const target of aliasEntry.targets) {
+      if (target.archetype === 'bill-diff' && target.entityKey) {
+        effectiveMatches.push({
+          key: target.entityKey,
+          archetype: 'bill-diff',
+          archetypeLabel: 'Congressional bill',
+          engineGroup: 'legal-policy',
+          title: target.preferredTitle,
+          subtitle: target.sourceNote,
+          catalog: 'spicygov',
+          aliasNote: target.sourceNote,
+        });
+        continue;
+      }
+      if (target.topicId || target.insightId) {
+        // Topics/dashboards are also matched client-side; include flag so caller gets aliasNote
+        continue;
+      }
+      const sub = await runCoreCatalogSearch(data, target.query, true);
+      const rankedSub = rankAndDedupeSearchMatches(target.query, sub.matches);
+      const preferred =
+        rankedSub.find(
+          (m) =>
+            (!target.archetype || m.archetype === target.archetype) &&
+            normalizeAliasKey(m.title).includes(normalizeAliasKey(target.preferredTitle))
+        ) ?? rankedSub[0];
+      if (preferred) {
+        effectiveMatches.push({ ...preferred, aliasNote: target.sourceNote });
+      }
+    }
+    if (aliasEntry.missingNote && effectiveMatches.length === 0) {
+      missingCaseNote = aliasEntry.missingNote;
+      return {
+        query: q,
+        detectedIdentifiers: [],
+        totalMatches: 0,
+        matches: [],
+        aliasNote,
+        missingCaseNote,
+        suggestedExamples: [...VERIFIED_SEARCH_EXAMPLES],
+      };
+    }
+  }
+
+  // Step 2: Run core search for the query (or stripped intent query, e.g. "boeing contracts" -> "boeing")
+  const primaryQuery = intentMod ? intentMod.strippedQuery : q;
+  const primary = await runCoreCatalogSearch(data, primaryQuery, true);
+  detectedIdentifiers = primary.detectedIdentifiers;
+  if (intentMod && primary.matches.length > 0) {
+    intentNote = {
+      modifier: intentMod.modifier,
+      label: intentMod.actionLabel,
+      href: `#/dashboard/${encodeURIComponent(intentMod.insightId)}?q=${encodeURIComponent(intentMod.strippedQuery)}`,
+    };
+    const tagged = primary.matches.map((m, i) =>
+      i === 0 ? { ...m, intentAction: { label: intentMod.actionLabel, href: intentNote!.href } } : m
+    );
+    effectiveMatches.push(...tagged);
+  } else {
+    effectiveMatches.push(...primary.matches);
+  }
+
+  // Step 3: Deduplicate, title-case, disambiguate, link law pairs, and rank
+  let ranked = rankAndDedupeSearchMatches(primaryQuery, effectiveMatches);
+
+  // Preserve explicit alias target ordering at top (e.g., AOC -> Rep. Ocasio-Cortez #1, Architect of the Capitol #2)
+  if (aliasEntry && aliasEntry.targets.length > 0) {
+    const promoted: LiveSearchMatch[] = [];
+    const rest: LiveSearchMatch[] = [];
+    for (const target of aliasEntry.targets) {
+      const idx = ranked.findIndex(
+        (m) =>
+          (!target.archetype || m.archetype === target.archetype) &&
+          ((target.entityKey && m.key.toLowerCase() === target.entityKey.toLowerCase()) ||
+            normalizeAliasKey(m.title).includes(normalizeAliasKey(target.preferredTitle)))
+      );
+      if (idx >= 0) {
+        const [item] = ranked.splice(idx, 1);
+        promoted.push({ ...item, aliasNote: target.sourceNote });
+      }
+    }
+    rest.push(...ranked);
+    ranked = [...promoted, ...rest];
+  }
+
+  // Step 4: Typo auto-correction ONLY when there is no good match (Amendment 1)
+  if (!options.exact && ranked.length === 0 && !aliasEntry && !missingCaseNote) {
+    const agencyVocab = data.agencies.slice(0, 60).map((a) => a.name);
+    const suggestion = suggestTypoCorrection(q, false, agencyVocab);
+    if (suggestion) {
+      const correctedRes = await runCoreCatalogSearch(data, suggestion.corrected, true);
+      const correctedRanked = rankAndDedupeSearchMatches(suggestion.corrected, correctedRes.matches);
+      if (correctedRanked.length > 0) {
+        ranked = correctedRanked;
+        correction = {
+          originalQuery: q,
+          correctedQuery: suggestion.corrected,
+          reason: `No exact matches for “${q}”. Showing results for “${suggestion.corrected}”.`,
+        };
+      }
+    }
+  }
+
+  const totalMatches = ranked.length;
   return {
     query: q,
-    detectedIdentifiers: validDetected,
+    detectedIdentifiers,
     totalMatches,
-    matches: matches.slice(0, Math.max(DIRECTORY_RESULT_LIMIT, 48)),
+    matches: ranked.slice(0, Math.max(DIRECTORY_RESULT_LIMIT, 48)),
+    ...(correction ? { correction } : {}),
+    ...(aliasNote ? { aliasNote } : {}),
+    ...(missingCaseNote ? { missingCaseNote } : {}),
+    ...(intentNote ? { intentNote } : {}),
+    ...(ranked.length === 0 ? { suggestedExamples: [...VERIFIED_SEARCH_EXAMPLES] } : {}),
   };
 }
 

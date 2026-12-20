@@ -129,6 +129,32 @@ export interface LiveSearchMatch {
   curatedRecordId?: string;
   externalUrl?: string;
   externalLabel?: string;
+  /** Cross-link to paired law/bill profile (CL-UX-1 Amendment 4). */
+  relatedLabel?: string;
+  relatedHref?: string;
+  /** Neutral explanation when matched via common alias or initials (CL-UX-1 Amendment 2). */
+  aliasNote?: string;
+  /** Contextual deep-link action when an intent modifier like "contracts" was stripped. */
+  intentAction?: { label: string; href: string };
+}
+
+export interface SearchCorrectionMeta {
+  originalQuery: string;
+  correctedQuery: string;
+  reason: string;
+}
+
+export interface MultiCatalogSearchResponse {
+  query: string;
+  totalMatches?: number;
+  detectedIdentifiers: { name: string; concept: string; description: string }[];
+  matches: LiveSearchMatch[];
+  correction?: SearchCorrectionMeta;
+  guidanceMessage?: string;
+  suggestedExamples?: string[];
+  aliasNote?: string;
+  missingCaseNote?: string;
+  intentNote?: { modifier: string; label: string; href: string };
 }
 
 export interface ExecutiveOrderSection {

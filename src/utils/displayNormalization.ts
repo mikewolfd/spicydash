@@ -20,8 +20,18 @@ const PRESERVED_ACRONYMS = new Set([
   'SEIU', 'UAW', 'IBEW', 'NRA', 'AMA', 'AHA', 'ABA', 'CPA', 'CFR', 'USC',
   'APA', 'SCOTUS', 'FERC', 'NERC', 'FDIC', 'CFPB', 'NLRB', 'EEOC', 'SBA',
   'SSA', 'USPTO', 'CFTC', 'NRC', 'NTSB', 'FAA', 'FEMA', 'USPS', 'NIH', 'CDC',
-  'OPM', 'FHLB', 'FHA',
+  'OPM', 'FHLB', 'FHA', 'USAA', '3M', 'U.S.', 'U.S.C.',
 ]);
+
+const MIXED_CASE_BRANDS: Record<string, string> = {
+  ebay: 'eBay',
+  defazio: 'DeFazio',
+  'at&t': 'AT&T',
+  usaa: 'USAA',
+  '3m': '3M',
+  'u.s.': 'U.S.',
+  'u.s.c.': 'U.S.C.',
+};
 
 const LOWER_CONNECTORS = new Set([
   'of', 'and', 'the', 'for', 'in', 'on', 'at', 'to', 'by', 'with',
@@ -89,6 +99,14 @@ function titleCaseToken(token: string, isFirst: boolean, isLast: boolean): strin
 
   if (!isFirst && !isLast && !prefix.includes('(') && !suffix.includes(')') && LOWER_CONNECTORS.has(lowerCore)) {
     return `${prefix}${lowerCore}${suffix}`;
+  }
+
+  if (MIXED_CASE_BRANDS[lowerCore]) {
+    return `${prefix}${MIXED_CASE_BRANDS[lowerCore]}${suffix}`;
+  }
+  const withDot = `${lowerCore}${suffix}`;
+  if (MIXED_CASE_BRANDS[withDot]) {
+    return `${prefix}${MIXED_CASE_BRANDS[withDot]}`;
   }
 
   if (PRESERVED_ACRONYMS.has(upperCore)) {

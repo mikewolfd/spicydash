@@ -55,14 +55,11 @@ export function fetchLiveActivity(
 
 export function fetchMultiCatalogSearch(
   query: string,
-  signal?: AbortSignal
-): Promise<{
-  query: string;
-  totalMatches?: number;
-  detectedIdentifiers: { name: string; concept: string; description: string }[];
-  matches: LiveSearchMatch[];
-}> {
-  return fetchApiJson(`/api/search?q=${encodeURIComponent(query)}`, signal);
+  signal?: AbortSignal,
+  options?: { exact?: boolean }
+): Promise<import('../types/entities').MultiCatalogSearchResponse> {
+  const exactParam = options?.exact ? '&exact=1' : '';
+  return fetchApiJson(`/api/search?q=${encodeURIComponent(query)}${exactParam}`, signal);
 }
 
 export function fetchArchetypeDossier(

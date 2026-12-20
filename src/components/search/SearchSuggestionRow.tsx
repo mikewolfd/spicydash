@@ -13,12 +13,18 @@ import {
 
 export interface SearchSuggestionRowProps {
   item: SearchDropdownItem;
+  optionId: string;
+  isActive: boolean;
+  onHover: () => void;
   onSelect: (item: SearchDropdownItem) => void;
   onClose: () => void;
 }
 
 export function SearchSuggestionRow({
   item,
+  optionId,
+  isActive,
+  onHover,
   onSelect,
   onClose,
 }: SearchSuggestionRowProps) {
@@ -52,9 +58,15 @@ export function SearchSuggestionRow({
           });
 
   return (
-    <li>
+    <li
+      id={optionId}
+      role="option"
+      aria-selected={isActive}
+      onMouseEnter={onHover}
+    >
       <a
         href={href}
+        tabIndex={-1}
         target={isExternal ? '_blank' : undefined}
         rel={isExternal ? 'noopener noreferrer' : undefined}
         onMouseDown={(e) => {
@@ -74,7 +86,9 @@ export function SearchSuggestionRow({
           e.preventDefault();
           onSelect(item);
         }}
-        className="flex w-full min-h-11 items-center justify-between gap-3 px-3.5 py-2.5 text-left transition-colors hover:bg-subtle focus-visible:bg-tint"
+        className={`flex w-full min-h-11 items-center justify-between gap-3 px-3.5 py-2.5 text-left transition-colors ${
+          isActive ? 'bg-tint' : 'hover:bg-subtle'
+        }`}
       >
         <div className="flex items-start gap-2.5 min-w-0">
           <span
@@ -107,10 +121,13 @@ export function SearchSuggestionRow({
           </div>
         </div>
         {isExternal ? (
-          <ExternalLink
-            className="h-4 w-4 shrink-0 text-link"
-            aria-hidden="true"
-          />
+          <>
+            <ExternalLink
+              className="h-4 w-4 shrink-0 text-link"
+              aria-hidden="true"
+            />
+            <span className="sr-only"> (opens in new tab)</span>
+          </>
         ) : (
           <ArrowRight className="h-4 w-4 shrink-0 text-ink-muted" aria-hidden="true" />
         )}

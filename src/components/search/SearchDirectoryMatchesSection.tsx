@@ -110,13 +110,18 @@ export function SearchDirectoryMatchesSection({
                     </span>
                   </span>
                   {m.conflictFlag && (
-                    <StatusBadge tone="warn">Data conflict flag</StatusBadge>
+                    <StatusBadge tone="info">Source data flag</StatusBadge>
                   )}
                 </div>
                 <div className="mt-2 font-editorial text-lg text-ink group-hover:text-link leading-snug">
                   {formatDisplayRecordTitle(m.title)}
                 </div>
                 <div className="mt-1 text-xs text-ink-secondary">{m.subtitle}</div>
+                {m.relatedLabel && m.relatedHref && (
+                  <div className="mt-1.5 text-xs text-ink-muted">
+                    {m.relatedLabel}
+                  </div>
+                )}
               </div>
               <div className="mt-3 pt-2 border-t border-line-subtle flex items-center justify-between text-xs">
                 <span className="inline-flex items-center gap-1 font-semibold text-link">
@@ -124,6 +129,7 @@ export function SearchDirectoryMatchesSection({
                     <>
                       <span>{m.externalLabel || 'Open official record'}</span>
                       <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      <span className="sr-only"> (opens in new tab)</span>
                     </>
                   ) : (
                     <span>

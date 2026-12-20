@@ -108,49 +108,46 @@ describe('SearchBar keyboard navigation', () => {
 
     render(<Harness />);
 
-    const input = screen.getByRole('textbox', {
+    const input = screen.getByRole('combobox', {
       name: /Search public federal records, topics, and dashboards/i,
     });
+    assert.equal(input.getAttribute('aria-autocomplete'), 'list');
+    assert.equal(input.getAttribute('aria-expanded'), 'false');
 
     fireEvent.focus(input);
     fireEvent.change(input, { target: { value: 'healthcare' } });
 
-    const dropdown = await screen.findByRole('group', {
-      name: /Matching public records, topics, and dashboards/i,
+    const listbox = await screen.findByRole('listbox', {
+      name: /Search suggestions/i,
     });
-    const optionButtons = Array.from(
-      dropdown.querySelectorAll<HTMLElement>('a,button')
-    );
-    assert.ok(optionButtons.length >= 2, 'Expected multiple dropdown options');
+    assert.equal(input.getAttribute('aria-expanded'), 'true');
+    const options = Array.from(listbox.querySelectorAll<HTMLElement>('[role="option"]'));
+    assert.ok(options.length >= 2, 'Expected multiple listbox options');
 
-    // ArrowDown moves focus from input to first suggestion item
+    // ArrowDown highlights first option via aria-activedescendant while keeping focus in input
     fireEvent.keyDown(input, { key: 'ArrowDown' });
-    assert.equal(document.activeElement, optionButtons[0]);
-
-    // ArrowDown again moves focus to second item
-    fireEvent.keyDown(optionButtons[0], { key: 'ArrowDown' });
-    assert.equal(document.activeElement, optionButtons[1]);
-
-    // ArrowUp moves focus back to first item
-    fireEvent.keyDown(optionButtons[1], { key: 'ArrowUp' });
-    assert.equal(document.activeElement, optionButtons[0]);
-
-    // ArrowUp from first item returns focus to input
-    fireEvent.keyDown(optionButtons[0], { key: 'ArrowUp' });
     assert.equal(document.activeElement, input);
+    assert.equal(input.getAttribute('aria-activedescendant'), options[0].id);
+    assert.equal(options[0].getAttribute('aria-selected'), 'true');
 
-    // ArrowDown then Escape closes dropdown and returns focus to input
+    // ArrowDown moves to second option
     fireEvent.keyDown(input, { key: 'ArrowDown' });
-    assert.equal(document.activeElement, optionButtons[0]);
-    fireEvent.keyDown(optionButtons[0], { key: 'Escape' });
+    assert.equal(input.getAttribute('aria-activedescendant'), options[1].id);
+    assert.equal(options[1].getAttribute('aria-selected'), 'true');
+    assert.equal(options[0].getAttribute('aria-selected'), 'false');
+
+    // ArrowUp moves back to first option
+    fireEvent.keyDown(input, { key: 'ArrowUp' });
+    assert.equal(input.getAttribute('aria-activedescendant'), options[0].id);
+
+    // Escape closes dropdown, clears active descendant, keeps text & focus
+    fireEvent.keyDown(input, { key: 'Escape' });
     await waitFor(() => {
-      assert.equal(
-        screen.queryByRole('group', {
-          name: /Matching public records, topics, and dashboards/i,
-        }),
-        null
-      );
+      assert.equal(screen.queryByRole('listbox'), null);
     });
+    assert.equal(input.getAttribute('aria-expanded'), 'false');
+    assert.equal(input.getAttribute('aria-activedescendant'), null);
+    assert.equal((input as HTMLInputElement).value, 'healthcare');
     assert.equal(document.activeElement, input);
 
     // Submitting form calls onSubmit with current query
@@ -158,5 +155,13 @@ describe('SearchBar keyboard navigation', () => {
     assert.deepEqual(submitted, ['healthcare']);
     assert.equal(selectedInsights.length, 0);
     assert.equal(selectedTopics.length, 0);
+
+    // Re-open, ArrowDown + Enter selects highlighted option directly
+    fireEvent.focus(input);
+    const reopened = await screen.findByRole('listbox', { name: /Search suggestions/i });
+    assert.ok(reopened);
+    fireEvent.keyDown(input, { key: 'ArrowDown' });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    assert.equal(selectedInsights.length + selectedTopics.length, 1);
   });
 });

@@ -41,13 +41,19 @@ export function SearchBar({
   const listboxId = useId();
   const {
     setOpen,
+    activeIndex,
+    setActiveIndex,
+    activeOptionId,
     containerRef,
     inputRef,
     resolvedPlaceholder,
     intent,
+    correctionLabel,
+    liveAnnouncement,
     suggestions,
     showDropdown,
     selectSuggestion,
+    handleFocus,
     handleKeyDown,
   } = useSearchBarState({
     value,
@@ -74,6 +80,7 @@ export function SearchBar({
           !event.currentTarget.contains(event.relatedTarget)
         ) {
           setOpen(false);
+          setActiveIndex(-1);
         }
       }}
     >
@@ -81,6 +88,7 @@ export function SearchBar({
         onSubmit={(e) => {
           e.preventDefault();
           setOpen(false);
+          setActiveIndex(-1);
           onSubmit(value);
         }}
         role="search"
@@ -100,16 +108,22 @@ export function SearchBar({
         <input
           ref={inputRef}
           type="text"
+          role="combobox"
+          aria-autocomplete="list"
+          aria-expanded={showDropdown}
+          aria-controls={listboxId}
+          aria-activedescendant={activeOptionId}
+          aria-label="Search public federal records, topics, and dashboards"
+          autoComplete="off"
           value={value}
           autoFocus={autoFocus}
           onChange={(e) => {
             onChange(e.target.value);
             setOpen(true);
+            setActiveIndex(-1);
           }}
-          onFocus={() => setOpen(true)}
+          onFocus={handleFocus}
           placeholder={resolvedPlaceholder}
-          aria-label="Search public federal records, topics, and dashboards"
-          aria-controls={showDropdown ? listboxId : undefined}
           className={`w-full min-w-0 min-h-11 sm:min-h-0 bg-transparent pr-2 text-ink placeholder:text-ink-muted focus:outline-none ${
             isHero ? 'text-base py-1.5' : 'text-base sm:text-sm py-1'
           }`}
@@ -121,6 +135,7 @@ export function SearchBar({
             onClick={() => {
               onChange('');
               setOpen(false);
+              setActiveIndex(-1);
               inputRef.current?.focus();
             }}
             aria-label="Clear search query"
@@ -140,30 +155,44 @@ export function SearchBar({
         </Button>
       </form>
 
+      <div aria-live="polite" role="status" className="sr-only">
+        {liveAnnouncement}
+      </div>
+
       {showDropdown && (
         <div
-          id={listboxId}
-          role="group"
-          aria-label="Matching public records, topics, and dashboards"
           className="absolute left-0 right-0 top-full z-40 mt-1.5 max-h-96 overflow-y-auto overscroll-contain rounded-lg border border-line bg-card shadow-sm"
         >
           <div className="border-b border-line-subtle bg-paper px-3.5 py-2 text-xs font-medium text-ink-secondary flex items-center justify-between gap-2">
             <span>
-              {intent.kind !== 'general'
-                ? `Detected ${intent.label}: ${intent.normalized}`
-                : 'Jump directly to a profile or dashboard'}
+              {correctionLabel
+                ? correctionLabel
+                : intent.kind !== 'general'
+                  ? `Detected ${intent.label}: ${intent.normalized}`
+                  : 'Jump directly to a profile or dashboard'}
             </span>
             <span className="hidden sm:inline text-xs text-ink-muted shrink-0">
               Enter for all results
             </span>
           </div>
-          <ul className="divide-y divide-line-subtle">
-            {suggestions.map((item) => (
+          <ul
+            id={listboxId}
+            role="listbox"
+            aria-label="Search suggestions"
+            className="divide-y divide-line-subtle"
+          >
+            {suggestions.map((item, idx) => (
               <SearchSuggestionRow
                 key={item.id}
                 item={item}
+                optionId={`${listboxId}-opt-${idx}`}
+                isActive={idx === activeIndex}
+                onHover={() => setActiveIndex(idx)}
                 onSelect={selectSuggestion}
-                onClose={() => setOpen(false)}
+                onClose={() => {
+                  setOpen(false);
+                  setActiveIndex(-1);
+                }}
               />
             ))}
           </ul>
@@ -171,6 +200,7 @@ export function SearchBar({
             type="button"
             onClick={() => {
               setOpen(false);
+              setActiveIndex(-1);
               onSubmit(value);
             }}
             className="flex min-h-11 sm:min-h-9 w-full items-center justify-between border-t border-line bg-paper px-3.5 py-2 text-xs font-semibold text-link no-underline hover:bg-tint cursor-pointer"

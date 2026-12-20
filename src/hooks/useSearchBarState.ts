@@ -8,6 +8,7 @@ import type {
 } from '../types/entities';
 import { fetchMultiCatalogSearch } from '../utils/multiCatalogClient';
 import { detectQueryIntent } from '../utils/resolver';
+import { lookupSearchAlias } from '../utils/searchIntelligence';
 import { matchesBoundaryAwareQuery, matchesDashboard } from '../utils/searchMatching';
 
 export type SearchDropdownItem =
@@ -53,6 +54,109 @@ export interface UseSearchBarStateOptions {
   onSelectArchetype?: (archetype: EntityArchetypeId, key: string) => void;
 }
 
+function buildSearchSuggestions(
+  trimmed: string,
+  liveMatches: LiveSearchMatch[],
+  insights: InsightDashboard[]
+): SearchDropdownItem[] {
+  if (!trimmed) return [];
+  const items: SearchDropdownItem[] = [];
+  const alias = lookupSearchAlias(trimmed);
+
+  // Promote curated topic aliases first (e.g. "climate change" -> Environment and clean water)
+  if (alias) {
+    for (const t of alias.targets) {
+      if (t.topicId) {
+        const topic = TOPIC_LENSES.find((tl) => tl.id === t.topicId);
+        if (topic && !items.some((x) => x.id === `topic-${topic.id}`)) {
+          items.push({
+            kind: 'topic',
+            id: `topic-${topic.id}`,
+            title: topic.name,
+            subtitle: topic.subtitle,
+            categoryLabel: 'Policy topic',
+            matchHint: 'Topic collection',
+            topic,
+          });
+        }
+      }
+      if (t.insightId) {
+        const ins = insights.find((i) => i.id === t.insightId);
+        if (ins && !items.some((x) => x.id === `ins-${ins.id}`)) {
+          items.push({
+            kind: 'insight',
+            id: `ins-${ins.id}`,
+            title: ins.title,
+            subtitle: ins.cardSummary || ins.cardHeadline,
+            categoryLabel: ins.kicker,
+            matchHint: 'Dashboard',
+            insight: ins,
+          });
+        }
+      }
+    }
+  }
+
+  for (const m of liveMatches.slice(0, 5)) {
+    if (items.length >= 8) break;
+    const id = `live-${m.archetype}-${m.key}`;
+    if (items.some((x) => x.id === id)) continue;
+    items.push({
+      kind: 'archetype',
+      id,
+      title: m.title,
+      subtitle: m.subtitle,
+      categoryLabel: m.archetypeLabel,
+      matchHint:
+        m.externalLabel || (m.conflictFlag ? 'Source data flag' : 'Directory record'),
+      archetype: m.archetype,
+      entityKey: m.key,
+      isIdentifier: Boolean(m.identifierMatched),
+      externalUrl: m.externalUrl,
+    });
+  }
+
+  for (const ins of insights) {
+    if (items.length >= 8) break;
+    if (items.some((x) => x.id === `ins-${ins.id}`)) continue;
+    if (matchesDashboard(trimmed, ins)) {
+      items.push({
+        kind: 'insight',
+        id: `ins-${ins.id}`,
+        title: ins.title,
+        subtitle: ins.cardSummary || ins.cardHeadline,
+        categoryLabel: ins.kicker,
+        matchHint: 'Dashboard',
+        insight: ins,
+      });
+    }
+  }
+
+  for (const topic of TOPIC_LENSES) {
+    if (items.length >= 8) break;
+    if (items.some((x) => x.id === `topic-${topic.id}`)) continue;
+    if (
+      matchesBoundaryAwareQuery(trimmed, {
+        title: topic.name,
+        subtitle: topic.subtitle,
+        keywords: topic.keywords,
+      })
+    ) {
+      items.push({
+        kind: 'topic',
+        id: `topic-${topic.id}`,
+        title: topic.name,
+        subtitle: topic.subtitle,
+        categoryLabel: 'Policy topic',
+        matchHint: 'Topic collection',
+        topic,
+      });
+    }
+  }
+
+  return items.slice(0, 8);
+}
+
 export function useSearchBarState({
   value,
   insights,
@@ -64,12 +168,15 @@ export function useSearchBarState({
   onSelectArchetype,
 }: UseSearchBarStateOptions) {
   const [open, setOpen] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(-1);
   const [liveMatches, setLiveMatches] = useState<LiveSearchMatch[]>([]);
+  const [correctionLabel, setCorrectionLabel] = useState<string | null>(null);
   const [isCompactViewport, setIsCompactViewport] = useState(() =>
     typeof window !== 'undefined' ? window.innerWidth < 640 : false
   );
   const containerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const suppressFocusOpenRef = useRef(false);
 
   useEffect(() => {
     if (typeof window === 'undefined' || !window.matchMedia) return;
@@ -87,26 +194,34 @@ export function useSearchBarState({
       : 'Name, topic, law, agency or federal ID');
 
   const trimmed = value.trim();
-  const lower = trimmed.toLowerCase();
   const intent = detectQueryIntent(value);
 
   useEffect(() => {
     setLiveMatches([]);
+    setCorrectionLabel(null);
+    setActiveIndex(-1);
     if (trimmed.length < 2) return;
     const controller = new AbortController();
     let active = true;
     const timer = setTimeout(() => {
       fetchMultiCatalogSearch(trimmed, controller.signal)
         .then((res) => {
-          if (active) setLiveMatches(res.matches.slice(0, 5));
+          if (!active) return;
+          setLiveMatches(res.matches.slice(0, 6));
+          setCorrectionLabel(
+            res.correction
+              ? `Showing suggestions for “${res.correction.correctedQuery}”`
+              : null
+          );
         })
         .catch((err) => {
           if (active && !controller.signal.aborted) {
             console.warn('[useSearchBarState] live suggestion search failed:', err);
             setLiveMatches([]);
+            setCorrectionLabel(null);
           }
         });
-    }, 140);
+    }, 180);
     return () => {
       active = false;
       controller.abort();
@@ -114,66 +229,28 @@ export function useSearchBarState({
     };
   }, [trimmed]);
 
-  const suggestions = useMemo<SearchDropdownItem[]>(() => {
-    if (!lower) return [];
-    const items: SearchDropdownItem[] = [];
-
-    for (const m of liveMatches.slice(0, 4)) {
-      items.push({
-        kind: 'archetype',
-        id: `live-${m.archetype}-${m.key}`,
-        title: m.title,
-        subtitle: m.subtitle,
-        categoryLabel: m.archetypeLabel,
-        matchHint:
-          m.externalLabel || (m.conflictFlag ? 'Conflict flagged' : 'Directory record'),
-        archetype: m.archetype,
-        entityKey: m.key,
-        isIdentifier: Boolean(m.identifierMatched),
-        externalUrl: m.externalUrl,
-      });
-    }
-
-    for (const ins of insights) {
-      if (items.length >= 7) break;
-      if (matchesDashboard(trimmed, ins)) {
-        items.push({
-          kind: 'insight',
-          id: `ins-${ins.id}`,
-          title: ins.title,
-          subtitle: ins.cardSummary || ins.cardHeadline,
-          categoryLabel: ins.kicker,
-          matchHint: 'Dashboard',
-          insight: ins,
-        });
-      }
-    }
-
-    for (const topic of TOPIC_LENSES) {
-      if (items.length >= 7) break;
-      if (
-        matchesBoundaryAwareQuery(trimmed, {
-          title: topic.name,
-          subtitle: topic.subtitle,
-          keywords: topic.keywords,
-        })
-      ) {
-        items.push({
-          kind: 'topic',
-          id: `topic-${topic.id}`,
-          title: topic.name,
-          subtitle: topic.subtitle,
-          categoryLabel: 'Dashboard collection',
-          matchHint: 'Collection',
-          topic,
-        });
-      }
-    }
-
-    return items.slice(0, 7);
-  }, [lower, trimmed, liveMatches, insights]);
+  const suggestions = useMemo<SearchDropdownItem[]>(
+    () => buildSearchSuggestions(trimmed, liveMatches, insights),
+    [trimmed, liveMatches, insights]
+  );
 
   const showDropdown = open && trimmed.length > 0 && suggestions.length > 0;
+  const clampedActiveIndex =
+    showDropdown && activeIndex >= 0 && activeIndex < suggestions.length
+      ? activeIndex
+      : -1;
+  const activeOptionId =
+    clampedActiveIndex >= 0
+      ? `${listboxId}-opt-${clampedActiveIndex}`
+      : undefined;
+
+  const liveAnnouncement = !open || trimmed.length === 0
+    ? ''
+    : suggestions.length > 0
+      ? `${suggestions.length} ${suggestions.length === 1 ? 'suggestion' : 'suggestions'} available.${correctionLabel ? ` ${correctionLabel}.` : ''} Use up and down arrows to review.`
+      : trimmed.length >= 2
+        ? 'No instant suggestions. Press Enter to search all records.'
+        : '';
 
   useEffect(() => {
     function handleOutsideClick(e: MouseEvent) {
@@ -182,6 +259,7 @@ export function useSearchBarState({
         !containerRef.current.contains(e.target as Node)
       ) {
         setOpen(false);
+        setActiveIndex(-1);
       }
     }
     document.addEventListener('mousedown', handleOutsideClick);
@@ -190,6 +268,7 @@ export function useSearchBarState({
 
   function selectSuggestion(item: SearchDropdownItem) {
     setOpen(false);
+    setActiveIndex(-1);
     if (item.kind === 'archetype' && onSelectArchetype) {
       onSelectArchetype(item.archetype, item.entityKey);
     } else if (item.kind === 'insight' && onSelectInsight) {
@@ -201,36 +280,59 @@ export function useSearchBarState({
     }
   }
 
+  function handleFocus() {
+    if (suppressFocusOpenRef.current) {
+      suppressFocusOpenRef.current = false;
+      return;
+    }
+    setOpen(true);
+  }
+
   function handleKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
+    if (event.key === 'Tab') {
+      setOpen(false);
+      setActiveIndex(-1);
+      return;
+    }
     if (!showDropdown) return;
     if (event.key === 'Escape') {
       event.preventDefault();
-      inputRef.current?.focus();
       setOpen(false);
-    } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      setActiveIndex(-1);
+      if (document.activeElement !== inputRef.current) {
+        suppressFocusOpenRef.current = true;
+        inputRef.current?.focus();
+      }
+    } else if (event.key === 'ArrowDown') {
       event.preventDefault();
-      const options = Array.from(
-        document
-          .getElementById(listboxId)
-          ?.querySelectorAll<HTMLElement>('a,button') ?? []
+      setActiveIndex((prev) => (prev + 1) % suggestions.length);
+    } else if (event.key === 'ArrowUp') {
+      event.preventDefault();
+      setActiveIndex((prev) =>
+        prev <= 0 ? suggestions.length - 1 : prev - 1
       );
-      const current = options.indexOf(document.activeElement as HTMLElement);
-      const next = current + (event.key === 'ArrowDown' ? 1 : -1);
-      if (current < 0 && next < -1) options.at(-1)?.focus();
-      else (options[next] ?? inputRef.current)?.focus();
+    } else if (event.key === 'Enter' && clampedActiveIndex >= 0) {
+      event.preventDefault();
+      selectSuggestion(suggestions[clampedActiveIndex]);
     }
   }
 
   return {
     open,
     setOpen,
+    activeIndex: clampedActiveIndex,
+    setActiveIndex,
+    activeOptionId,
     containerRef,
     inputRef,
     resolvedPlaceholder,
     intent,
+    correctionLabel,
+    liveAnnouncement,
     suggestions,
     showDropdown,
     selectSuggestion,
+    handleFocus,
     handleKeyDown,
   };
 }
