@@ -2,25 +2,49 @@ import { Building2, UserCheck } from 'lucide-react';
 import { archetypeForNodeKind } from '../../../hooks/useConnectionTracer';
 import type { GraphNeighborhoodAnalysis } from '../../../types/graph';
 import { CivicLink } from '../../CivicLink';
+import { AsyncState } from '../../ui/AsyncState';
 import { CardWell } from '../../ui/Card';
-import { LoadingSkeleton } from '../../ui/LoadingSkeleton';
 import { StatusBadge } from '../../ui/StatusBadge';
 
 interface TracerKeystonesTabProps {
   displayAnchor: string;
   analysis: GraphNeighborhoodAnalysis | null;
   analysisLoading: boolean;
+  analysisSlow?: boolean;
+  analysisError?: string | null;
+  analysisRetryable?: boolean;
+  onRetryAnalysis?: () => void;
 }
 
 export function TracerKeystonesTab({
   displayAnchor,
   analysis,
   analysisLoading,
+  analysisSlow = false,
+  analysisError = null,
+  analysisRetryable = true,
+  onRetryAnalysis,
 }: TracerKeystonesTabProps) {
   return (
     <div className="mt-4">
       {analysisLoading && !analysis ? (
-        <LoadingSkeleton variant="cards" rows={2} />
+        <AsyncState
+          kind={analysisSlow ? 'slow' : 'loading'}
+          subject="keystone connectors"
+          variant="cards"
+          rows={2}
+        />
+      ) : analysisError ? (
+        <AsyncState
+          kind="failed"
+          subject="keystone connectors"
+          title="Could not load keystone connectors"
+          detail={analysisError}
+          retryable={analysisRetryable}
+          onRetry={onRetryAnalysis}
+          retryLabel="Retry"
+          compact
+        />
       ) : !analysis || analysis.keystoneBridges.length === 0 ? (
         <CardWell className="text-sm text-ink-secondary">
           No multi-institution keystone connectors were found in direct public-record connections for {displayAnchor}.

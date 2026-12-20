@@ -183,7 +183,9 @@ export function DdkEtlDrawer({
             copyError={state.copyError}
             previewData={state.previewData}
             previewLoading={state.previewLoading}
+            previewSlow={state.previewSlow}
             previewError={state.previewError}
+            previewRetryable={state.previewRetryable}
             onSelectTab={(tab) => {
               state.setToolTab(tab);
               state.setCopyError(false);

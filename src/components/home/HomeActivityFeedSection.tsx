@@ -7,11 +7,10 @@ import type {
 } from '../../types/entities';
 import { formatReadableDate } from '../../utils/homepageFormatting';
 import { ActionDestination } from '../ActionDestination';
-import { LiveErrorPanel } from '../blocks/LiveErrorPanel';
+import { AsyncState } from '../ui/AsyncState';
 import { Button } from '../ui/Button';
 import { ControlRow, SelectField } from '../ui/ControlRow';
 import { FilterChip } from '../ui/FilterChip';
-import { LoadingSkeleton } from '../ui/LoadingSkeleton';
 import { HomeActivityRow } from './HomeActivityRow';
 
 const STREAM_FILTERS: { key: FeedStream; label: string }[] = [
@@ -35,7 +34,9 @@ interface HomeActivityFeedSectionProps {
   insights: InsightDashboard[];
   activityFeed: LiveActivityFeedPayload | null;
   activityLoading: boolean;
+  activitySlow?: boolean;
   activityError: string | null;
+  activityRetryable?: boolean;
   onRetryActivity: () => void;
   activeStream: FeedStream;
   onChangeStream: (stream: FeedStream) => void;
@@ -47,7 +48,9 @@ export function HomeActivityFeedSection({
   insights,
   activityFeed,
   activityLoading,
+  activitySlow = false,
   activityError,
+  activityRetryable = true,
   onRetryActivity,
   activeStream,
   onChangeStream,
@@ -179,11 +182,19 @@ export function HomeActivityFeedSection({
       )}
 
       {activityLoading && !activityFeed ? (
-        <LoadingSkeleton label="Loading recent activity" rows={5} />
+        <AsyncState
+          kind={activitySlow ? 'slow' : 'loading'}
+          subject="recent federal activity"
+          variant="rows"
+          rows={5}
+        />
       ) : activityError && !activityFeed ? (
-        <LiveErrorPanel
+        <AsyncState
+          kind="failed"
+          subject="recent federal activity"
           title="Recent activity is temporarily unavailable"
           detail={activityError}
+          retryable={activityRetryable}
           onRetry={onRetryActivity}
           retryLabel="Retry activity"
         />

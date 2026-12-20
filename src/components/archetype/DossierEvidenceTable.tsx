@@ -1,6 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Search } from 'lucide-react';
 import { useIsPhone } from '../../hooks/useMediaQuery';
+import {
+  makeWidgetParamPrefix,
+  useUrlWidgetParam,
+} from '../../hooks/useUrlWidgetParams';
 import type {
   DataTableColumn,
   DataTableRow,
@@ -91,11 +95,11 @@ function renderEvidenceCellContent(
 export function DossierEvidenceTable({ tbl }: { tbl: DataTableSection }) {
   const isPhone = useIsPhone();
   const initialLimit = isPhone ? PHONE_INITIAL_ROWS : DESKTOP_INITIAL_ROWS;
-  const [filterText, setFilterText] = useState('');
+  const paramPrefix = makeWidgetParamPrefix(tbl.id, 'tb');
+  const [filterText, setFilterText] = useUrlWidgetParam(`${paramPrefix}f`, '');
   const [visibleCount, setVisibleCount] = useState(initialLimit);
 
   useEffect(() => {
-    setFilterText('');
     setVisibleCount(initialLimit);
   }, [tbl.id, tbl.rows.length, initialLimit]);
 

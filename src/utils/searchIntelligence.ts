@@ -82,6 +82,15 @@ const LAW_CONNECTOR_WORDS = new Set([
   'of', 'the', 'and', 'for', 'in', 'on', 'to', 'by', 'at', 'a', 'an', 'with', 'or', 'as', 'from',
 ]);
 
+export const CURATED_MAJOR_LAW_ACRONYMS = new Set([
+  'hipaa', 'ferpa', 'foia', 'nepa', 'erisa', 'fisa', 'rico', 'cobra', 'tarp',
+  'aca', 'ira', 'cares', 'chips', 'ada', 'fmla', 'osha', 'fcra', 'fdcpa',
+  'fara', 'lda', 'rcra', 'cercla', 'cfaa', 'dmca', 'coppa', 'glba', 'nlra',
+  'flsa', 'ecoa', 'tila', 'respa', 'tcpa', 'esa', 'caa', 'cwa', 'sdwa',
+  'nfa', 'gca', 'vawa', 'vra', 'ucmj', 'ftca', 'hitech', 'pslra', 'warn',
+  'wioa', 'apa', 'idea', 'phsa',
+]);
+
 /**
  * Computes the standard initialism of a federal statute title by stripping
  * parenthetical acronyms and trailing "of YYYY", dropping short connectors,
@@ -100,6 +109,37 @@ export function computeLawAcronym(title: string): string {
     .filter((w) => w.length > 0 && !/^\d+$/.test(w) && !LAW_CONNECTOR_WORDS.has(w.toLowerCase()));
   if (words.length < 3) return '';
   return words.map((w) => w[0].toLowerCase()).join('');
+}
+
+/**
+ * Computes candidate initials for an organization name (e.g.
+ * "American Medical Association" -> ["ama"],
+ * "National Rifle Association of America" -> ["nraa", "nra"]).
+ */
+export function computeOrgInitials(name: string): string[] {
+  const base = name
+    .replace(/\([^)]*\)/g, ' ')
+    .replace(/[.,]/g, ' ')
+    .replace(/\s+(?:inc|incorporated|corp|corporation|llc|llp|co|company|ltd|lp)$/i, '')
+    .trim();
+  if (!base) return [];
+  const toInitials = (text: string): string => {
+    const words = text
+      .split(/[\s&-]+/)
+      .filter((w) => w.length > 0 && !/^\d+$/.test(w) && !LAW_CONNECTOR_WORDS.has(w.toLowerCase()));
+    if (words.length < 2) return '';
+    const joined = words.map((w) => w[0].toLowerCase()).join('');
+    return joined.length >= 2 && joined.length <= 8 ? joined : '';
+  };
+  const out = new Set<string>();
+  const full = toInitials(base);
+  if (full) out.add(full);
+  const withoutCountry = base.replace(/\s+of\s+(?:the\s+)?(?:america|united\s+states|u\s+s)$/i, '').trim();
+  if (withoutCountry !== base) {
+    const shortInit = toInitials(withoutCountry);
+    if (shortInit) out.add(shortInit);
+  }
+  return Array.from(out);
 }
 
 export function lookupSearchAlias(rawQuery: string): SearchAliasEntry | undefined {
@@ -393,6 +433,7 @@ function scoreCorporateMatch(normQ: string, match: LiveSearchMatch): number {
   let bonus = 0;
   if (baseTitle === normQ) bonus += 40;
   else if (
+    normQ.length >= 4 &&
     titleNoThe.startsWith(`${normQ} `) &&
     words.length <= 2 &&
     !SUBSIDIARY_KEYWORDS.test(match.title)
@@ -465,9 +506,25 @@ function scoreMatchRelevance(query: string, match: LiveSearchMatch, parsed: Pars
     score -= 35;
   }
 
-  // General federal law acronym match (L3) ranks strongly below exact agency acronym (+560)
+  // General federal law acronym match (L3/M4): curated major laws lead; unlisted computed initials stay modest
   if (match.archetype === 'popular-act' && match.identifierMatched) {
-    score += 380;
+    score += CURATED_MAJOR_LAW_ACRONYMS.has(normQ) ? 380 : 120;
+  } else if (match.archetype === 'popular-act' && /^[a-z]{3,8}$/.test(normQ)) {
+    const actAcronym = computeLawAcronym(match.title);
+    if (actAcronym === normQ && !CURATED_MAJOR_LAW_ACRONYMS.has(normQ)) {
+      score += 55;
+    }
+  }
+
+  // Computed organization initials match (M4), weighted by linked record count
+  if (
+    match.archetype !== 'federal-agency' &&
+    match.archetype !== 'popular-act' &&
+    /^[a-z]{2,8}$/.test(normQ) &&
+    (match.identifierMatched || computeOrgInitials(match.title).includes(normQ))
+  ) {
+    const linked = parseLinkedRecordCount(match.subtitle);
+    score += 220 + Math.min(linked, 50) * 4;
   }
 
   // Demote unconfirmed same-name duplicate records strictly below confirmed ones (L6)
@@ -478,7 +535,8 @@ function scoreMatchRelevance(query: string, match: LiveSearchMatch, parsed: Pars
   if (
     match.identifierMatched &&
     match.archetype !== 'federal-agency' &&
-    match.archetype !== 'popular-act'
+    match.archetype !== 'popular-act' &&
+    !/^[a-z]{2,8}$/.test(normQ)
   ) {
     score += 200;
   }
@@ -560,15 +618,36 @@ export function rankAndDedupeSearchMatches(rawQuery: string, matches: LiveSearch
           subtitle: `${labeled.archetypeLabel} · Another record with this name, not confirmed as the same person`,
         };
       }
-      if (!labeled.subtitle.includes(labeled.key) && labeled.key.length <= 24) {
-        return { ...labeled, subtitle: `${labeled.subtitle} · ID ${labeled.key}` };
-      }
       return labeled;
     }
     return m;
   });
 
-  const scored = disambiguated.map((m) => ({
+  // M6: collapse bare acronym popular-act stubs when the full statute is already present
+  const normQ = normalizeAliasKey(rawQuery);
+  const hasFullStatuteForQuery =
+    /^[a-z]{3,8}$/.test(normQ) &&
+    disambiguated.some((m) => {
+      if (m.archetype !== 'popular-act') return false;
+      const tNorm = normalizeAliasKey(m.title);
+      if (tNorm === normQ) return false;
+      return (
+        computeLawAcronym(m.title) === normQ ||
+        m.title.toLowerCase().includes(`(${normQ})`) ||
+        /^Federal popular act name$/i.test(m.subtitle.trim()) === false
+      );
+    });
+  const dedupedActs = hasFullStatuteForQuery
+    ? disambiguated.filter((m) => {
+        if (m.archetype !== 'popular-act') return true;
+        return !(
+          normalizeAliasKey(m.title) === normQ &&
+          /^Federal popular act name$/i.test(m.subtitle.trim())
+        );
+      })
+    : disambiguated;
+
+  const scored = dedupedActs.map((m) => ({
     m,
     score: scoreMatchRelevance(rawQuery, m, parsed),
     congress: parsed.kind === 'bill_number' ? parseCongressNumber(m.subtitle) : 0,
@@ -580,7 +659,31 @@ export function rankAndDedupeSearchMatches(rawQuery: string, matches: LiveSearch
       a.m.title.length - b.m.title.length ||
       a.m.key.localeCompare(b.m.key)
   );
-  return linkLawPairs(scored.map((s) => s.m));
+
+  // M4: when other entity kinds match, cap non-curated computed-initials laws to at most 2
+  const sorted = scored.map((s) => s.m);
+  const isUnlistedAcronymQuery =
+    /^[a-z]{3,8}$/.test(normQ) && !CURATED_MAJOR_LAW_ACRONYMS.has(normQ);
+  const hasOtherKinds = sorted.some((m) => m.archetype !== 'popular-act');
+  const capped =
+    isUnlistedAcronymQuery && hasOtherKinds
+      ? (() => {
+          let computedLawCount = 0;
+          return sorted.filter((m) => {
+            if (m.archetype !== 'popular-act') return true;
+            const isComputedInitials =
+              computeLawAcronym(m.title) === normQ &&
+              !m.title.toLowerCase().includes(`(${normQ})`) &&
+              normalizeAliasKey(m.title) !== normQ;
+            if (!isComputedInitials) return true;
+            if (computedLawCount >= 2) return false;
+            computedLawCount += 1;
+            return true;
+          });
+        })()
+      : sorted;
+
+  return linkLawPairs(capped);
 }
 
 function linkLawPairs(matches: LiveSearchMatch[]): LiveSearchMatch[] {

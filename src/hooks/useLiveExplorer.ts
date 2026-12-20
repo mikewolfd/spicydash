@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { DashboardExploreResponse } from '../types/entities';
 import type { ExplorerRequest } from '../utils/destinationModel';
 import { fetchDashboardExplore } from '../utils/multiCatalogClient';
+import { classifyFetchError } from '../utils/userSafeError';
+import { useSlowLoading } from './useSlowLoading';
 
 export function useLiveExplorer(
   insightId: string,
@@ -18,7 +20,9 @@ export function useLiveExplorer(
   const [draftQuery, setDraftQuery] = useState(activeQuery);
   const [data, setData] = useState<DashboardExploreResponse | null>(null);
   const [loading, setLoading] = useState(true);
+  const slow = useSlowLoading(loading);
   const [error, setError] = useState<string | null>(null);
+  const [errorRetryable, setErrorRetryable] = useState(true);
   const [retryNonce, setRetryNonce] = useState(0);
   const reqIdRef = useRef(0);
 
@@ -52,9 +56,9 @@ export function useLiveExplorer(
       })
       .catch((err) => {
         if (controller.signal.aborted || reqIdRef.current !== reqId) return;
-        setError(
-          err instanceof Error ? err.message : 'Unable to load searchable records.'
-        );
+        const info = classifyFetchError(err, 'searchable records');
+        setError(info.userMessage);
+        setErrorRetryable(info.retryable);
         setLoading(false);
       });
 
@@ -127,7 +131,9 @@ export function useLiveExplorer(
     setDraftQuery,
     data,
     loading,
+    slow,
     error,
+    errorRetryable,
     retry,
     pushUpdate,
     handleSort,

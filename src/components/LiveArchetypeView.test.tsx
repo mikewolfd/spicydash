@@ -97,7 +97,7 @@ describe('LiveArchetypeView states', () => {
       />
     );
 
-    assert.ok(screen.getByText('Loading public record…'));
+    assert.ok(screen.getByText('Loading this federal agency…'));
 
     resolveFetch(mockJsonResponse(makeSampleDossier()));
 
@@ -168,8 +168,9 @@ describe('LiveArchetypeView states', () => {
       />
     );
 
-    const banner = await screen.findByRole('status');
-    assert.match(banner.textContent ?? '', /Showing cached catalog data as of Sep 14, 2026/);
+    const bannerText = await screen.findByText(/Showing cached catalog data as of Sep 14, 2026/);
+    const banner = bannerText.closest('[role="status"]');
+    assert.ok(banner);
     assert.match(banner.textContent ?? '', /Agency Activity/);
     assert.match(
       banner.textContent ?? '',

@@ -149,6 +149,32 @@ const CASES: SearchBenchmarkCase[] = [
     const secondOk = r.matches.length < 2 || r.matches[1].title.toLowerCase() !== 'clarence thomas' || /not confirmed as the same person/i.test(r.matches[1].subtitle);
     return { ok: r.matches.length > 0 && !hasLeak && confirmedFirst && secondOk, actual: `${firstTitle(r)} | ${r.matches[1]?.subtitle ?? '(single match)'}` };
   }},
+  { id: 64, query: 'nra', category: 'M4 Org initials', expectDescription: 'National Rifle Association first; <=2 computed-initials laws', check: (r) => {
+    const first = firstTitle(r);
+    const lawCount = r.matches.filter((m) => m.archetype === 'popular-act').length;
+    return { ok: /national rifle association/i.test(first) && lawCount <= 2, actual: `${first} (${lawCount} law hits)` };
+  }},
+  { id: 65, query: 'ama', category: 'M4 Org initials', expectDescription: 'American Medical Association present; <=2 computed-initials laws', check: (r) => {
+    const hasAma = r.matches.some((m) => /american medical association/i.test(m.title));
+    const lawCount = r.matches.filter((m) => m.archetype === 'popular-act').length;
+    return { ok: hasAma && lawCount <= 2, actual: `${firstTitle(r)} (${lawCount} law hits)` };
+  }},
+  { id: 66, query: 'pentagon', category: 'M5 Agency alias', expectDescription: 'Defense Department #1', check: (r) => ({ ok: /defense department/i.test(firstTitle(r)), actual: firstTitle(r) }) },
+  { id: 67, query: 'pentagom', category: 'M5 Typo+alias', expectDescription: 'Defense Department (via Pentagon alias)', check: (r) => ({ ok: /defense department/i.test(firstTitle(r)), actual: r.correction ? `-> ${r.correction.correctedQuery} (${firstTitle(r)})` : firstTitle(r) }) },
+  { id: 68, query: 'doj', category: 'M5 Agency alias', expectDescription: 'Justice Department #1', check: (r) => ({ ok: /justice department/i.test(firstTitle(r)), actual: firstTitle(r) }) },
+  { id: 69, query: 'dod', category: 'M5 Agency alias', expectDescription: 'Defense Department #1', check: (r) => ({ ok: /defense department/i.test(firstTitle(r)), actual: firstTitle(r) }) },
+  { id: 70, query: 'dhs', category: 'M5 Agency alias', expectDescription: 'Homeland Security Department #1', check: (r) => ({ ok: /homeland security department/i.test(firstTitle(r)), actual: firstTitle(r) }) },
+  { id: 71, query: 'state department', category: 'M5 Agency alias', expectDescription: 'State Department #1', check: (r) => ({ ok: /state department/i.test(firstTitle(r)), actual: firstTitle(r) }) },
+  { id: 72, query: 'justice department', category: 'M5 Agency alias', expectDescription: 'Justice Department #1', check: (r) => ({ ok: /justice department/i.test(firstTitle(r)), actual: firstTitle(r) }) },
+  { id: 73, query: 'treasury', category: 'M5 Agency alias', expectDescription: 'Treasury Department #1', check: (r) => ({ ok: /treasury department/i.test(firstTitle(r)), actual: firstTitle(r) }) },
+  { id: 74, query: 'the fed', category: 'M5 Agency alias', expectDescription: 'Federal Reserve System #1', check: (r) => ({ ok: /federal reserve system/i.test(firstTitle(r)), actual: firstTitle(r) }) },
+  { id: 75, query: 'white house', category: 'M5 Agency alias', expectDescription: 'Executive Office of the President #1', check: (r) => ({ ok: /executive office of the president/i.test(firstTitle(r)), actual: firstTitle(r) }) },
+  { id: 76, query: 'secret service', category: 'M5 Agency alias', expectDescription: 'Secret Service #1', check: (r) => ({ ok: /secret service/i.test(firstTitle(r)), actual: firstTitle(r) }) },
+  { id: 77, query: 'border patrol', category: 'M5 Agency alias', expectDescription: 'U.S. Customs and Border Protection #1', check: (r) => ({ ok: /customs and border protection/i.test(firstTitle(r)), actual: firstTitle(r) }) },
+  { id: 78, query: 'raytheon', category: 'M7 Clean subtitles', expectDescription: 'No internal ID org:... in any subtitle', check: (r) => {
+    const leaked = r.matches.some((m) => /ID\s+org:/i.test(m.subtitle));
+    return { ok: r.matches.length > 0 && !leaked, actual: leaked ? 'LEAKED ID org:' : `${r.matches.length} hits, clean subtitles` };
+  }},
 ];
 
 function fetchSearchBenchmarkJson<T>(url: string, timeoutMs: number): Promise<T> {

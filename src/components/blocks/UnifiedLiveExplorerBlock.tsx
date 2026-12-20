@@ -6,11 +6,10 @@ import type { ExplorerRequest } from '../../utils/destinationModel';
 import { composeOfficialSourceLink } from '../../utils/officialUrlComposer';
 import { ActionDestination, SourceLink } from '../ActionDestination';
 import { CivicLink } from '../CivicLink';
+import { AsyncState } from '../ui/AsyncState';
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
 import { ControlRow } from '../ui/ControlRow';
-import { LoadingSkeleton } from '../ui/LoadingSkeleton';
-import { Notice } from '../ui/Notice';
 import {
   ResponsiveDataTable,
   type ResponsiveTableColumn,
@@ -87,7 +86,9 @@ export function UnifiedLiveExplorerBlock({
     setDraftQuery,
     data,
     loading,
+    slow,
     error,
+    errorRetryable,
     retry,
     pushUpdate,
     handleSort,
@@ -169,21 +170,24 @@ export function UnifiedLiveExplorerBlock({
       />
 
       {error && (
-        <Notice
-          tone="err"
-          role="alert"
-          action={
-            <Button variant="secondary" size="compact" onClick={retry}>
-              Retry
-            </Button>
-          }
-        >
-          {error}
-        </Notice>
+        <AsyncState
+          kind="failed"
+          subject="searchable records"
+          detail={error}
+          retryable={errorRetryable}
+          onRetry={retry}
+          retryLabel="Retry"
+          compact
+        />
       )}
 
       {loading && !data ? (
-        <LoadingSkeleton variant="rows" rows={6} />
+        <AsyncState
+          kind={slow ? 'slow' : 'loading'}
+          subject="searchable records"
+          variant="rows"
+          rows={6}
+        />
       ) : (
         <div className={loading ? 'opacity-70 transition-opacity' : ''}>
           <ResponsiveDataTable

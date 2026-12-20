@@ -20,6 +20,18 @@ import {
   matchesBoundaryAwareQuery,
   matchesDashboard,
 } from '../utils/searchMatching';
+import { TtlCache } from '../utils/ttlCache';
+import { classifyFetchError } from '../utils/userSafeError';
+import { useSlowLoading } from './useSlowLoading';
+
+const searchResultCache = new TtlCache<MultiCatalogSearchResponse>({
+  ttlMs: 5 * 60 * 1000,
+  maxEntries: 20,
+});
+
+function getSearchCacheKey(query: string, exact: boolean): string {
+  return `${query.toLowerCase()}|${exact ? '1' : '0'}`;
+}
 
 export interface UseSearchResultsOptions {
   initialTypeFilter?: string;
@@ -80,6 +92,51 @@ function matchLocalTopicsAndInsights(
   };
 }
 
+interface SearchMetaState {
+  liveMatches: LiveSearchMatch[];
+  totalDirectoryMatches: number;
+  detectedIdLabel: string | null;
+  correction: SearchCorrectionMeta | null;
+  guidanceMessage: string | null;
+  suggestedExamples: string[];
+  aliasNote: string | null;
+  missingCaseNote: string | null;
+  intentNote: MultiCatalogSearchResponse['intentNote'] | null;
+}
+
+function emptySearchMeta(guidanceMessage: string | null = null): SearchMetaState {
+  return {
+    liveMatches: [],
+    totalDirectoryMatches: 0,
+    detectedIdLabel: null,
+    correction: null,
+    guidanceMessage,
+    suggestedExamples: [...VERIFIED_SEARCH_EXAMPLES],
+    aliasNote: null,
+    missingCaseNote: null,
+    intentNote: null,
+  };
+}
+
+function mapResponseToMeta(res: MultiCatalogSearchResponse): SearchMetaState {
+  return {
+    liveMatches: res.matches,
+    totalDirectoryMatches:
+      typeof res.totalMatches === 'number' ? res.totalMatches : res.matches.length,
+    detectedIdLabel: res.detectedIdentifiers[0]
+      ? `${formatIdentifierName(res.detectedIdentifiers[0].name)} (${res.detectedIdentifiers[0].description})`
+      : null,
+    correction: res.correction ?? null,
+    guidanceMessage: res.guidanceMessage ?? null,
+    suggestedExamples: res.suggestedExamples?.length
+      ? res.suggestedExamples
+      : [...VERIFIED_SEARCH_EXAMPLES],
+    aliasNote: res.aliasNote ?? null,
+    missingCaseNote: res.missingCaseNote ?? null,
+    intentNote: res.intentNote ?? null,
+  };
+}
+
 export function useSearchResults(
   query: string,
   insights: InsightDashboard[],
@@ -90,36 +147,32 @@ export function useSearchResults(
   const parsed = parseStructuredQuery(trimmedQuery);
   const localUnsupported = buildUnsupportedQueryMessage(parsed);
 
-  const [liveMatches, setLiveMatches] = useState<LiveSearchMatch[]>([]);
-  const [totalDirectoryMatches, setTotalDirectoryMatches] = useState(0);
+  const initialExact = Boolean(options.initialExactOnly);
+  const [meta, setMeta] = useState<SearchMetaState>(() => {
+    const cached =
+      trimmedQuery.length >= 2 && !localUnsupported
+        ? searchResultCache.get(getSearchCacheKey(trimmedQuery, initialExact))
+        : undefined;
+    return cached ? mapResponseToMeta(cached) : emptySearchMeta(localUnsupported);
+  });
   const [localLimit, setLocalLimit] = useState(options.initialLimit ?? 18);
   const [searchLoading, setSearchLoading] = useState(false);
-  const [searchSlow, setSearchSlow] = useState(false);
+  const searchSlow = useSlowLoading(searchLoading);
   const [searchError, setSearchError] = useState<string | null>(null);
+  const [searchRetryable, setSearchRetryable] = useState(true);
   const [retryNonce, setRetryNonce] = useState(0);
-  const [localExactOnly, setLocalExactOnly] = useState(Boolean(options.initialExactOnly));
-  const [detectedIdLabel, setDetectedIdLabel] = useState<string | null>(null);
-  const [correction, setCorrection] = useState<SearchCorrectionMeta | null>(null);
-  const [guidanceMessage, setGuidanceMessage] = useState<string | null>(null);
-  const [suggestedExamples, setSuggestedExamples] = useState<string[]>([
-    ...VERIFIED_SEARCH_EXAMPLES,
-  ]);
-  const [aliasNote, setAliasNote] = useState<string | null>(null);
-  const [missingCaseNote, setMissingCaseNote] = useState<string | null>(null);
-  const [intentNote, setIntentNote] = useState<
-    MultiCatalogSearchResponse['intentNote'] | null
-  >(null);
+  const [localExactOnly, setLocalExactOnly] = useState(initialExact);
   const [localTypeFilter, setLocalTypeFilter] = useState<string>(
     options.initialTypeFilter || 'all'
   );
   const requestIdRef = useRef(0);
   const prevQueryRef = useRef(trimmedQuery);
+  const prevRetryNonceRef = useRef(retryNonce);
 
   const activeTypeFilter =
     options.onChangeTypeFilter !== undefined
       ? options.initialTypeFilter || 'all'
       : localTypeFilter;
-
   const visibleMatchLimit =
     options.onChangeLimit !== undefined ? options.initialLimit ?? 18 : localLimit;
   const exactOnly =
@@ -129,11 +182,8 @@ export function useSearchResults(
 
   const setActiveTypeFilter = useCallback(
     (next: string) => {
-      if (options.onChangeTypeFilter) {
-        options.onChangeTypeFilter(next);
-      } else {
-        setLocalTypeFilter(next);
-      }
+      if (options.onChangeTypeFilter) options.onChangeTypeFilter(next);
+      else setLocalTypeFilter(next);
     },
     [options.onChangeTypeFilter]
   );
@@ -150,75 +200,69 @@ export function useSearchResults(
 
   useEffect(() => {
     const requestId = ++requestIdRef.current;
-    setLiveMatches([]);
-    setTotalDirectoryMatches(0);
-    setDetectedIdLabel(null);
-    setSearchError(null);
-    setSearchSlow(false);
-    setCorrection(null);
-    setGuidanceMessage(localUnsupported);
-    setAliasNote(null);
-    setMissingCaseNote(null);
-    setIntentNote(null);
-    setSuggestedExamples([...VERIFIED_SEARCH_EXAMPLES]);
+    const isRetry = prevRetryNonceRef.current !== retryNonce;
+    prevRetryNonceRef.current = retryNonce;
 
     if (!trimmedQuery || trimmedQuery.length < 2 || localUnsupported) {
+      setMeta(emptySearchMeta(localUnsupported));
+      setSearchError(null);
+      setSearchRetryable(true);
       setSearchLoading(false);
       return;
     }
 
+    const cacheKey = getSearchCacheKey(trimmedQuery, exactOnly);
+    const cached = !isRetry ? searchResultCache.get(cacheKey) : undefined;
+    if (cached) {
+      setSearchError(null);
+      setSearchRetryable(true);
+      setSearchLoading(false);
+      setMeta(mapResponseToMeta(cached));
+      return;
+    }
+
+    setMeta(emptySearchMeta(localUnsupported));
+    setSearchError(null);
+    setSearchRetryable(true);
+
     const controller = new AbortController();
     setSearchLoading(true);
-    const slowTimer = setTimeout(() => {
-      if (requestIdRef.current === requestId) setSearchSlow(true);
-    }, 4000);
     const timer = setTimeout(() => {
       fetchMultiCatalogSearch(trimmedQuery, controller.signal, { exact: exactOnly })
         .then((res) => {
           if (requestIdRef.current !== requestId) return;
-          setLiveMatches(res.matches);
-          setTotalDirectoryMatches(
-            typeof res.totalMatches === 'number'
-              ? res.totalMatches
-              : res.matches.length
-          );
-          setDetectedIdLabel(
-            res.detectedIdentifiers[0]
-              ? `${formatIdentifierName(res.detectedIdentifiers[0].name)} (${res.detectedIdentifiers[0].description})`
-              : null
-          );
-          setCorrection(res.correction ?? null);
-          setGuidanceMessage(res.guidanceMessage ?? null);
-          setAliasNote(res.aliasNote ?? null);
-          setMissingCaseNote(res.missingCaseNote ?? null);
-          setIntentNote(res.intentNote ?? null);
-          if (res.suggestedExamples?.length) {
-            setSuggestedExamples(res.suggestedExamples);
-          }
+          searchResultCache.set(cacheKey, res);
+          setMeta(mapResponseToMeta(res));
         })
-        .catch(() => {
+        .catch((err) => {
           if (controller.signal.aborted || requestIdRef.current !== requestId) return;
-          setLiveMatches([]);
-          setTotalDirectoryMatches(0);
-          setSearchError(
-            "Couldn't load search results. Check your connection and try again."
-          );
+          const info = classifyFetchError(err, 'search results');
+          setMeta(emptySearchMeta(localUnsupported));
+          setSearchError(info.userMessage);
+          setSearchRetryable(info.retryable);
         })
         .finally(() => {
-          clearTimeout(slowTimer);
-          if (requestIdRef.current === requestId) {
-            setSearchLoading(false);
-            setSearchSlow(false);
-          }
+          if (requestIdRef.current === requestId) setSearchLoading(false);
         });
     }, 100);
 
     return () => {
       controller.abort();
       clearTimeout(timer);
-      clearTimeout(slowTimer);
     };
   }, [trimmedQuery, retryNonce, exactOnly, localUnsupported]);
+
+  const {
+    liveMatches,
+    totalDirectoryMatches,
+    detectedIdLabel,
+    correction,
+    guidanceMessage,
+    suggestedExamples,
+    aliasNote,
+    missingCaseNote,
+    intentNote,
+  } = meta;
 
   const matchTypeBuckets = useMemo(
     () => groupDirectoryMatches(liveMatches),
@@ -295,6 +339,7 @@ export function useSearchResults(
     searchLoading,
     searchSlow,
     searchError,
+    searchRetryable,
     detectedIdLabel,
     correction,
     guidanceMessage,

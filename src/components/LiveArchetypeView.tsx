@@ -1,4 +1,5 @@
 import { ArrowLeft } from 'lucide-react';
+import { ALL_22_ARCHETYPES } from '../data/archetypeRegistry';
 import { useArchetypeDossier } from '../hooks/useArchetypeDossier';
 import type { EntityArchetypeId } from '../types/navigation';
 import type {
@@ -6,6 +7,7 @@ import type {
   LiveArchetypeDossier,
   TopicLens,
 } from '../types/entities';
+import { formatDisplayRecordTitle } from '../utils/dataTypeVisuals';
 import type { ArchetypeRelState } from '../utils/destinationModel';
 import { DossierEmptyNotice } from './archetype/DossierEmptyNotice';
 import { DossierEvidenceTable } from './archetype/DossierEvidenceTable';
@@ -18,9 +20,8 @@ import { DossierRelationshipsSection } from './archetype/DossierRelationshipsSec
 import { DossierStatsStrip } from './archetype/DossierStatsStrip';
 import { ConnectionTracerBlock } from './blocks/ConnectionTracerBlock';
 import { ExecutiveOrderDocumentBlock } from './blocks/ExecutiveOrderDocumentBlock';
-import { LiveErrorPanel } from './blocks/LiveErrorPanel';
 import { NotFoundView } from './NotFoundView';
-import { Card } from './ui/Card';
+import { AsyncState } from './ui/AsyncState';
 
 interface LiveArchetypeViewProps {
   archetype: EntityArchetypeId;
@@ -85,6 +86,14 @@ export function LiveArchetypeView({
     );
   }
 
+  const archetypeSpec = ALL_22_ARCHETYPES.find((a) => a.id === archetype);
+  const fallbackLabel = archetypeSpec?.label ?? 'Public record';
+  const persistentHeading = dossier
+    ? formatDisplayRecordTitle(dossier.title)
+    : state.error && !state.errorRetryable
+      ? `${fallbackLabel} not found`
+      : fallbackLabel;
+
   return (
     <main className="mx-auto max-w-6xl px-4 sm:px-6 pt-5 pb-20">
       <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-line">
@@ -98,32 +107,44 @@ export function LiveArchetypeView({
         </button>
       </div>
 
+      {/* Single persistent h1 stays mounted across loading -> error -> loaded (M1) */}
+      <h1 className="mt-6 font-editorial font-normal text-2xl sm:text-3xl text-ink leading-tight">
+        {persistentHeading}
+      </h1>
+
       {state.loading && !dossier ? (
-        <Card as="section" className="mt-8 p-8 text-center">
-          <p className="font-editorial text-xl text-ink">
-            Loading public record…
-          </p>
-          <p className="mt-1 text-sm text-ink-secondary">
-            Querying source federal tables for this record.
-          </p>
-        </Card>
+        <AsyncState
+          kind={state.slow ? 'slow' : 'loading'}
+          subject={`this ${fallbackLabel.toLowerCase()}`}
+          variant="card"
+          rows={4}
+          className="mt-4"
+        />
       ) : state.error && !dossier ? (
-        <div className="mt-8">
-          <LiveErrorPanel
-            title="Could not load this public record"
+        <div className="mt-4">
+          <AsyncState
+            kind={state.errorRetryable ? 'failed' : 'not-found'}
+            subject={`this ${fallbackLabel.toLowerCase()}`}
+            title={
+              state.errorRetryable
+                ? 'Could not load this public record'
+                : undefined
+            }
             detail={state.error}
-            onRetry={state.retry}
+            retryable={state.errorRetryable}
+            onRetry={state.errorRetryable ? state.retry : undefined}
             retryLabel="Retry record fetch"
           />
         </div>
       ) : dossier ? (
-        <div className="mt-6 space-y-6">
+        <div className="mt-4 space-y-6">
           <DossierHeader
             archetype={archetype}
             dossier={dossier}
             onOpenCatalogDrawer={onOpenCatalogDrawer}
             deferredSummaryText={state.deferredSummaryText}
             deferredSummaryLoading={state.deferredSummaryLoading}
+            omitHeading
           />
 
           <DossierStatsStrip
@@ -153,7 +174,9 @@ export function LiveArchetypeView({
             dossier={dossier}
             relPageData={state.relPageData}
             relLoading={state.relLoading}
+            relSlow={state.relSlow}
             relError={state.relError}
+            relRetryable={state.relRetryable}
             onRetryRelationships={state.retryRelationships}
             activeRoleFilter={state.activeRoleFilter}
             relSearchText={state.relSearchText}

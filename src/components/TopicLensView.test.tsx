@@ -122,7 +122,7 @@ describe('TopicLensView states', () => {
       />
     );
 
-    assert.ok(screen.getByText('Loading topic briefing…'));
+    assert.ok(screen.getByText('Loading this topic briefing…'));
 
     resolveFirst(mockJsonResponse({ error: 'Topic service unavailable' }, 503));
 

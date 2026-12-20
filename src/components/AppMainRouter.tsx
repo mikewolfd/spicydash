@@ -1,6 +1,6 @@
 import { lazy, Suspense } from 'react';
 import { ArrowLeft } from 'lucide-react';
-import { isKnownDashboardId } from '../data/dashboardDirectory';
+import { getStableDashboardTitle, isKnownDashboardId } from '../data/dashboardDirectory';
 import type {
   DdkTableRef,
   EntityArchetypeId,
@@ -22,8 +22,7 @@ import { SearchHomeView } from './SearchHomeView';
 import { SearchResultsView } from './SearchResultsView';
 import { TopicLensView } from './TopicLensView';
 import { NotFoundView } from './NotFoundView';
-import { LiveErrorPanel } from './blocks/LiveErrorPanel';
-import { Card } from './ui/Card';
+import { AsyncState } from './ui/AsyncState';
 
 const InsightDashboardView = lazy(() =>
   import('./InsightDashboardView').then((module) => ({
@@ -58,17 +57,23 @@ export interface AppMainRouterProps {
   liveDdkIndex: LiveDdkIndex | null;
   liveInsights: InsightDashboard[];
   insightsLoading: boolean;
+  insightsSlow?: boolean;
   insightsError: string | null;
+  insightsRetryable?: boolean;
   failedInsightCount: number;
   onRetryInsights: () => void;
   activeInsight: InsightDashboard | null;
   activeInsightLoading: boolean;
+  activeInsightSlow?: boolean;
   activeInsightError: string | null;
+  activeInsightRetryable?: boolean;
   onRetryActiveInsight: () => void;
   activeTopic: TopicLens | null;
   activityFeed: LiveActivityFeedPayload | null;
   activityLoading: boolean;
+  activitySlow?: boolean;
   activityError: string | null;
+  activityRetryable?: boolean;
   onRetryActivity: () => void;
   homePillar: 'all' | InsightPillar;
   onChangeHomePillar: (pillar: 'all' | InsightPillar) => void;
@@ -80,49 +85,165 @@ export interface AppMainRouterProps {
   onChangeHomeShowAllFeed: (show: boolean) => void;
 }
 
-export function AppMainRouter({
-  view,
-  queryInput,
-  onQueryChange,
-  onReplaceResultsQuery,
-  onUpdateResultsState,
-  onUpdateArchetypeRelState,
-  onSearchHeadingChange,
-  onArchetypeTitleChange,
-  onUpdateActiveExplorer,
-  onSubmitSearch,
-  onOpenInsight,
-  onOpenTopic,
-  onOpenArchetype,
-  onBack,
-  onGoHome,
-  backLabel,
-  onOpenCatalogDrawer,
-  onOpenArchetypeDrawer,
-  liveDdkIndex,
-  liveInsights,
-  insightsLoading,
-  insightsError,
-  failedInsightCount,
-  onRetryInsights,
-  activeInsight,
-  activeInsightLoading,
-  activeInsightError,
-  onRetryActiveInsight,
-  activeTopic,
-  activityFeed,
-  activityLoading,
-  activityError,
-  onRetryActivity,
-  homePillar,
-  onChangeHomePillar,
-  homeShowAllInsights,
-  onChangeHomeShowAllInsights,
-  homeStream,
-  onChangeHomeStream,
-  homeShowAllFeed,
-  onChangeHomeShowAllFeed,
-}: AppMainRouterProps) {
+function renderInsightRoute(props: AppMainRouterProps & { insightId: string; explorer?: ExplorerRequest }) {
+  const {
+    insightId,
+    explorer,
+    activeInsight,
+    activeInsightLoading,
+    activeInsightSlow = false,
+    activeInsightError,
+    activeInsightRetryable = true,
+    onRetryActiveInsight,
+    liveInsights,
+    liveDdkIndex,
+    queryInput,
+    onQueryChange,
+    onSubmitSearch,
+    onOpenInsight,
+    onOpenTopic,
+    onOpenArchetype,
+    onUpdateActiveExplorer,
+    onBack,
+    onGoHome,
+    backLabel,
+    onOpenCatalogDrawer,
+  } = props;
+
+  if (!isKnownDashboardId(insightId)) {
+    return (
+      <NotFoundView
+        heading="Dashboard not found"
+        detail={`No research dashboard exists with ID “${insightId}”. Search for a topic or browse the 30 dashboards from the home page.`}
+        backLabel={backLabel}
+        onBack={onBack}
+        onGoHome={onGoHome ?? onBack}
+        searchQuery={queryInput}
+        onSearchQueryChange={onQueryChange}
+        onSubmitSearch={onSubmitSearch}
+        onOpenInsight={onOpenInsight}
+        onOpenTopic={onOpenTopic}
+        onOpenArchetype={onOpenArchetype}
+        insights={liveInsights}
+      />
+    );
+  }
+
+  if (activeInsight) {
+    const dashboardHeading = getStableDashboardTitle(insightId, activeInsight.title);
+    return (
+      <Suspense
+        fallback={
+          <main className="mx-auto max-w-6xl px-4 sm:px-6 pt-8 pb-20">
+            <h1 className="font-editorial font-normal text-2xl sm:text-3xl text-ink leading-tight">
+              {dashboardHeading}
+            </h1>
+            <AsyncState kind="loading" subject="this dashboard" className="mt-6" />
+          </main>
+        }
+      >
+        <InsightDashboardView
+          insight={activeInsight}
+          explorer={explorer}
+          onExplore={onUpdateActiveExplorer}
+          searchQuery={queryInput}
+          onSearchQueryChange={onQueryChange}
+          onSubmitSearch={onSubmitSearch}
+          onOpenInsight={onOpenInsight}
+          onOpenTopic={onOpenTopic}
+          onOpenArchetype={onOpenArchetype}
+          onBack={onBack}
+          backLabel={backLabel}
+          onOpenCatalogDrawer={onOpenCatalogDrawer}
+          liveDdkIndex={liveDdkIndex}
+          allInsights={liveInsights}
+        />
+      </Suspense>
+    );
+  }
+
+  const dashboardHeading = getStableDashboardTitle(
+    insightId,
+    liveInsights.find((i) => i.id === insightId)?.title
+  );
+  return (
+    <main className="mx-auto max-w-6xl px-4 sm:px-6 pt-8 pb-20">
+      <button
+        type="button"
+        onClick={onBack}
+        className="mb-6 inline-flex min-h-11 sm:min-h-9 items-center gap-1.5 text-sm font-medium text-ink-secondary hover:text-link cursor-pointer"
+      >
+        <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
+        <span>{backLabel}</span>
+      </button>
+      <h1 className="mb-6 font-editorial font-normal text-2xl sm:text-3xl text-ink leading-tight">
+        {dashboardHeading}
+      </h1>
+      {activeInsightLoading ? (
+        <AsyncState
+          kind={activeInsightSlow ? 'slow' : 'loading'}
+          subject="this dashboard"
+          variant="cards"
+          rows={3}
+        />
+      ) : (
+        <AsyncState
+          kind="failed"
+          subject="this dashboard"
+          title="Could not load this dashboard"
+          detail={activeInsightError ?? undefined}
+          retryable={activeInsightRetryable}
+          onRetry={onRetryActiveInsight}
+          retryLabel="Retry dashboard"
+        />
+      )}
+    </main>
+  );
+}
+
+export function AppMainRouter(props: AppMainRouterProps) {
+  const {
+    view,
+    queryInput,
+    onQueryChange,
+    onReplaceResultsQuery,
+    onUpdateResultsState,
+    onUpdateArchetypeRelState,
+    onSearchHeadingChange,
+    onArchetypeTitleChange,
+    onSubmitSearch,
+    onOpenInsight,
+    onOpenTopic,
+    onOpenArchetype,
+    onBack,
+    onGoHome,
+    backLabel,
+    onOpenCatalogDrawer,
+    onOpenArchetypeDrawer,
+    liveDdkIndex,
+    liveInsights,
+    insightsLoading,
+    insightsSlow = false,
+    insightsError,
+    insightsRetryable = true,
+    failedInsightCount,
+    onRetryInsights,
+    activeTopic,
+    activityFeed,
+    activityLoading,
+    activitySlow = false,
+    activityError,
+    activityRetryable = true,
+    onRetryActivity,
+    homePillar,
+    onChangeHomePillar,
+    homeShowAllInsights,
+    onChangeHomeShowAllInsights,
+    homeStream,
+    onChangeHomeStream,
+    homeShowAllFeed,
+    onChangeHomeShowAllFeed,
+  } = props;
   const goHomeHandler = onGoHome ?? onBack;
 
   if (view.kind === 'home') {
@@ -137,12 +258,16 @@ export function AppMainRouter({
         liveDdkIndex={liveDdkIndex}
         insights={liveInsights}
         insightsLoading={insightsLoading}
+        insightsSlow={insightsSlow}
         insightsError={insightsError}
+        insightsRetryable={insightsRetryable}
         failedInsightCount={failedInsightCount}
         onRetryInsights={onRetryInsights}
         activityFeed={activityFeed}
         activityLoading={activityLoading}
+        activitySlow={activitySlow}
         activityError={activityError}
+        activityRetryable={activityRetryable}
         onRetryActivity={onRetryActivity}
         activePillar={homePillar}
         onChangePillar={onChangeHomePillar}
@@ -192,7 +317,16 @@ export function AppMainRouter({
 
   if (view.kind === 'archetype') {
     return (
-      <Suspense fallback={<p role="status" className="p-6 text-sm text-ink-secondary">Loading record…</p>}>
+      <Suspense
+        fallback={
+          <main className="mx-auto max-w-6xl px-4 sm:px-6 pt-5 pb-20">
+            <h1 className="font-editorial font-normal text-2xl sm:text-3xl text-ink leading-tight">
+              Public record
+            </h1>
+            <AsyncState kind="loading" subject="this public record" className="mt-6" />
+          </main>
+        }
+      >
         <LiveArchetypeView
           key={`${view.archetype}:${view.key}`}
           archetype={view.archetype}
@@ -229,67 +363,8 @@ export function AppMainRouter({
     insights: liveInsights,
   };
 
-  if (view.kind === 'insight' && !isKnownDashboardId(view.insightId)) {
-    return (
-      <NotFoundView
-        heading="Dashboard not found"
-        detail={`No research dashboard exists with ID “${view.insightId}”. Search for a topic or browse the 30 dashboards from the home page.`}
-        {...notFoundShared}
-      />
-    );
-  }
-
-  if (view.kind === 'insight' && activeInsight) {
-    return (
-      <Suspense fallback={<p role="status" className="p-6 text-sm text-ink-secondary">Loading dashboard…</p>}>
-        <InsightDashboardView
-          insight={activeInsight}
-          explorer={view.explorer}
-          onExplore={onUpdateActiveExplorer}
-          searchQuery={queryInput}
-          onSearchQueryChange={onQueryChange}
-          onSubmitSearch={onSubmitSearch}
-          onOpenInsight={onOpenInsight}
-          onOpenTopic={onOpenTopic}
-          onOpenArchetype={onOpenArchetype}
-          onBack={onBack}
-          backLabel={backLabel}
-          onOpenCatalogDrawer={onOpenCatalogDrawer}
-          liveDdkIndex={liveDdkIndex}
-          allInsights={liveInsights}
-        />
-      </Suspense>
-    );
-  }
-
   if (view.kind === 'insight') {
-    return (
-      <main className="mx-auto max-w-6xl px-4 sm:px-6 pt-8 pb-20">
-        <button
-          type="button"
-          onClick={onBack}
-          className="mb-6 inline-flex min-h-11 sm:min-h-9 items-center gap-1.5 text-sm font-medium text-ink-secondary hover:text-link cursor-pointer"
-        >
-          <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>{backLabel}</span>
-        </button>
-        {activeInsightLoading ? (
-          <Card as="section" className="p-8 text-center">
-            <p className="font-editorial text-2xl text-ink">Loading dashboard…</p>
-            <p className="mt-1.5 text-sm text-ink-secondary">
-              Querying public DDK Parquet tables for source federal records.
-            </p>
-          </Card>
-        ) : (
-          <LiveErrorPanel
-            title="Could not load this dashboard"
-            detail={activeInsightError ?? 'The public DDK catalog did not return this dashboard.'}
-            onRetry={onRetryActiveInsight}
-            retryLabel="Retry dashboard"
-          />
-        )}
-      </main>
-    );
+    return renderInsightRoute({ ...props, insightId: view.insightId, explorer: view.explorer });
   }
 
   if (view.kind === 'topic' && activeTopic) {

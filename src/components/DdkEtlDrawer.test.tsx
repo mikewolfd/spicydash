@@ -60,7 +60,7 @@ describe('DdkEtlDrawer', () => {
     );
 
     const alert = await screen.findByRole('alert');
-    assert.match(alert.textContent ?? '', /Live row preview failed to load\./);
+    assert.match(alert.textContent ?? '', /Could not load live row preview/);
     assert.ok(
       screen.queryByText(/No preview rows returned for this catalog table/i) ===
         null

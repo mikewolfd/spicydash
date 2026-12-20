@@ -23,6 +23,8 @@ import {
   fetchLiveActivity,
   fetchPrecomputedTrails,
 } from '../utils/multiCatalogClient';
+import { classifyFetchError } from '../utils/userSafeError';
+import { useSlowLoading } from './useSlowLoading';
 
 export function useCivicAppBootstrap(activeInsightId: string | null, drawerOpen: boolean) {
   const [liveDdkIndex, setLiveDdkIndex] = useState<LiveDdkIndex | null>(null);
@@ -30,17 +32,23 @@ export function useCivicAppBootstrap(activeInsightId: string | null, drawerOpen:
     () => DASHBOARD_DIRECTORY_30
   );
   const [insightsLoading, setInsightsLoading] = useState(true);
+  const insightsSlow = useSlowLoading(insightsLoading);
   const [insightsError, setInsightsError] = useState<string | null>(null);
+  const [insightsRetryable, setInsightsRetryable] = useState(true);
   const [failedInsightCount, setFailedInsightCount] = useState(0);
   const [insightsRetryNonce, setInsightsRetryNonce] = useState(0);
 
   const [activeInsightLoading, setActiveInsightLoading] = useState(false);
+  const activeInsightSlow = useSlowLoading(activeInsightLoading);
   const [activeInsightError, setActiveInsightError] = useState<string | null>(null);
+  const [activeInsightRetryable, setActiveInsightRetryable] = useState(true);
   const [activeInsightRetryNonce, setActiveInsightRetryNonce] = useState(0);
 
   const [activityFeed, setActivityFeed] = useState<LiveActivityFeedPayload | null>(null);
   const [activityLoading, setActivityLoading] = useState(true);
+  const activitySlow = useSlowLoading(activityLoading);
   const [activityError, setActivityError] = useState<string | null>(null);
+  const [activityRetryable, setActivityRetryable] = useState(true);
   const [activityRetryNonce, setActivityRetryNonce] = useState(0);
 
   const [allPrecomputedTrails, setAllPrecomputedTrails] = useState<PrecomputedTrail[]>([]);
@@ -94,11 +102,9 @@ export function useCivicAppBootstrap(activeInsightId: string | null, drawerOpen:
       })
       .catch((err) => {
         if (!active) return;
-        setInsightsError(
-          err instanceof Error
-            ? err.message
-            : 'Unable to load live insight dashboards from the public DDK catalog.'
-        );
+        const info = classifyFetchError(err, 'dashboards');
+        setInsightsError(info.userMessage);
+        setInsightsRetryable(info.retryable);
       })
       .finally(() => {
         if (active) setInsightsLoading(false);
@@ -118,11 +124,9 @@ export function useCivicAppBootstrap(activeInsightId: string | null, drawerOpen:
       })
       .catch((err) => {
         if (!controller.signal.aborted) {
-          setActivityError(
-            err instanceof Error
-              ? err.message
-              : 'Unable to load recent live federal activity.'
-          );
+          const info = classifyFetchError(err, 'recent federal activity');
+          setActivityError(info.userMessage);
+          setActivityRetryable(info.retryable);
         }
       })
       .finally(() => {
@@ -168,11 +172,9 @@ export function useCivicAppBootstrap(activeInsightId: string | null, drawerOpen:
       })
       .catch((err) => {
         if (!active) return;
-        setActiveInsightError(
-          err instanceof Error
-            ? err.message
-            : 'Unable to compute this live dashboard from the public DDK catalog.'
-        );
+        const info = classifyFetchError(err, 'this dashboard');
+        setActiveInsightError(info.userMessage);
+        setActiveInsightRetryable(info.retryable);
       })
       .finally(() => {
         if (active) setActiveInsightLoading(false);
@@ -222,16 +224,22 @@ export function useCivicAppBootstrap(activeInsightId: string | null, drawerOpen:
     liveInsights,
     insightsById,
     insightsLoading,
+    insightsSlow,
     insightsError,
+    insightsRetryable,
     failedInsightCount,
     retryInsights,
     activeInsightLoading,
+    activeInsightSlow,
     activeInsightError,
+    activeInsightRetryable,
     retryActiveInsight,
     resetActiveInsightRetry,
     activityFeed,
     activityLoading,
+    activitySlow,
     activityError,
+    activityRetryable,
     retryActivity,
     allPrecomputedTrails,
     liveCatalogGraph,

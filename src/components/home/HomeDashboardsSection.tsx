@@ -6,11 +6,10 @@ import type { InsightDashboard } from '../../types/entities';
 import { buildProposeDashboardGithubUrl } from '../../utils/aiPromptBuilder';
 import { getPillarVisual } from '../../utils/dataTypeVisuals';
 import { SHORT_TOPIC_LABELS } from '../../utils/homepageFormatting';
-import { LiveErrorPanel } from '../blocks/LiveErrorPanel';
+import { AsyncState } from '../ui/AsyncState';
 import { Button } from '../ui/Button';
 import { ControlRow, SelectField } from '../ui/ControlRow';
 import { FilterChip } from '../ui/FilterChip';
-import { LoadingSkeleton } from '../ui/LoadingSkeleton';
 import { Notice } from '../ui/Notice';
 import { HomeDashboardCard } from './HomeDashboardCard';
 
@@ -19,7 +18,9 @@ const PROPOSE_DASHBOARD_URL = buildProposeDashboardGithubUrl();
 interface HomeDashboardsSectionProps {
   insights: InsightDashboard[];
   insightsLoading: boolean;
+  insightsSlow?: boolean;
   insightsError: string | null;
+  insightsRetryable?: boolean;
   failedInsightCount: number;
   onRetryInsights: () => void;
   activePillar: 'all' | InsightPillar;
@@ -136,7 +137,9 @@ function renderDashboardTopicFilters(params: {
 export function HomeDashboardsSection({
   insights,
   insightsLoading,
+  insightsSlow = false,
   insightsError,
+  insightsRetryable = true,
   failedInsightCount,
   onRetryInsights,
   activePillar,
@@ -262,22 +265,19 @@ export function HomeDashboardsSection({
       )}
 
       {insightsLoading && insights.length === 0 ? (
-        <div
-          aria-label="Loading dashboards"
-          className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5"
-        >
-          {Array.from({ length: 6 }).map((_, idx) => (
-            <LoadingSkeleton
-              key={`insight-skeleton-${idx}`}
-              label="Loading dashboard summary"
-              rows={3}
-            />
-          ))}
-        </div>
+        <AsyncState
+          kind={insightsSlow ? 'slow' : 'loading'}
+          subject="dashboards"
+          variant="cards"
+          rows={6}
+        />
       ) : insightsError && insights.length === 0 ? (
-        <LiveErrorPanel
+        <AsyncState
+          kind="failed"
+          subject="dashboards"
           title="Dashboards are temporarily unavailable"
           detail={insightsError}
+          retryable={insightsRetryable}
           onRetry={onRetryInsights}
           retryLabel="Retry dashboards"
         />

@@ -4,10 +4,10 @@ import type { CatalogTablePreviewResponse } from '../../types/catalog';
 import { buildCsvDocument } from '../../utils/displayNormalization';
 import { triggerFileDownload } from '../../utils/downloadFile';
 import { formatHumanSourceTableName } from '../../utils/homepageFormatting';
+import { AsyncState } from '../ui/AsyncState';
 import { Button } from '../ui/Button';
 import { CopyButton } from '../ui/CopyButton';
 import { FilterChip } from '../ui/FilterChip';
-import { Notice } from '../ui/Notice';
 
 interface DrawerOutputPanelProps {
   selectedTable: string;
@@ -17,7 +17,9 @@ interface DrawerOutputPanelProps {
   copyError: boolean;
   previewData: CatalogTablePreviewResponse | null;
   previewLoading: boolean;
+  previewSlow?: boolean;
   previewError: string | null;
+  previewRetryable?: boolean;
   onSelectTab: (tab: DrawerToolTab) => void;
   onCopyResult: (ok: boolean) => void;
   onRetryPreview: () => void;
@@ -31,7 +33,9 @@ export function DrawerOutputPanel({
   copyError,
   previewData,
   previewLoading,
+  previewSlow = false,
   previewError,
+  previewRetryable = true,
   onSelectTab,
   onCopyResult,
   onRetryPreview,
@@ -91,9 +95,13 @@ export function DrawerOutputPanel({
       {effectiveToolTab === 'preview' ? (
         <div className="mt-3 rounded-lg border border-line bg-card overflow-hidden">
           {previewLoading ? (
-            <div className="p-5 text-xs text-ink-muted">
-              Loading first 20 live rows from{' '}
-              {formatHumanSourceTableName(selectedTable)}…
+            <div className="p-4">
+              <AsyncState
+                kind={previewSlow ? 'slow' : 'loading'}
+                subject={formatHumanSourceTableName(selectedTable)}
+                variant="rows"
+                rows={4}
+              />
             </div>
           ) : previewData && previewData.rows.length > 0 ? (
             <div>
@@ -144,21 +152,16 @@ export function DrawerOutputPanel({
             </div>
           ) : previewError ? (
             <div className="p-3">
-              <Notice
-                tone="err"
-                title="Live row preview failed to load."
-                action={
-                  <Button
-                    variant="secondary"
-                    size="compact"
-                    onClick={onRetryPreview}
-                  >
-                    Retry
-                  </Button>
-                }
-              >
-                {previewError}
-              </Notice>
+              <AsyncState
+                kind="failed"
+                subject="this table preview"
+                title="Could not load live row preview"
+                detail={previewError}
+                retryable={previewRetryable}
+                onRetry={onRetryPreview}
+                retryLabel="Retry"
+                compact
+              />
             </div>
           ) : (
             <div className="p-4 text-xs text-ink-secondary leading-relaxed">

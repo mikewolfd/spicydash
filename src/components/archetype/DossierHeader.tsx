@@ -29,6 +29,7 @@ interface DossierHeaderProps {
   onOpenCatalogDrawer?: (record: LiveArchetypeDossier) => void;
   deferredSummaryText?: string | null;
   deferredSummaryLoading?: boolean;
+  omitHeading?: boolean;
 }
 
 function renderDossierIdentifierRow(
@@ -68,6 +69,7 @@ export function DossierHeader({
   onOpenCatalogDrawer,
   deferredSummaryText,
   deferredSummaryLoading,
+  omitHeading = false,
 }: DossierHeaderProps) {
   const spec = ALL_22_ARCHETYPES.find((a) => a.id === dossier.archetype);
   const engineMeta = spec ? ENGINE_GROUP_META[spec.engineGroup] : null;
@@ -107,10 +109,12 @@ export function DossierHeader({
               : 'max-w-3xl'
           }
         >
-          <h1 className="font-editorial font-normal text-2xl sm:text-3xl text-ink leading-tight">
-            {formatDisplayRecordTitle(dossier.title)}
-          </h1>
-          <p className="mt-1.5 text-sm sm:text-base text-ink-secondary">
+          {!omitHeading && (
+            <h1 className="font-editorial font-normal text-2xl sm:text-3xl text-ink leading-tight">
+              {formatDisplayRecordTitle(dossier.title)}
+            </h1>
+          )}
+          <p className={`${omitHeading ? '' : 'mt-1.5'} text-sm sm:text-base text-ink-secondary`}>
             {dossier.subtitle}
           </p>
         </div>

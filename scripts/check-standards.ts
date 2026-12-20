@@ -20,6 +20,7 @@
  *  16. Capped/bounded dossier reads must capture and propagate CoverageState
  *  17. Every source file in the repo graph must have a row in docs/DAG_COMPLIANCE_INVENTORY.csv
  *  18. Never pass DOM nodes or React elements to assert.equal/strictEqual/deepEqual in tests
+ *  19. Never render raw err.message or technical error strings in src/components/
  *
  * Usage:
  *   npx tsx scripts/check-standards.ts
@@ -47,6 +48,7 @@ import {
   findCssTokenAndWrapViolations,
   findVisualStandardViolations,
 } from './visualScanners.ts';
+import { findRawErrorRenderViolations } from './uxScanners.ts';
 
 export const FILE_LINE_CEILING = 800;
 export const FUNCTION_LINE_CEILING = 250;
@@ -129,6 +131,8 @@ export function checkRepoStandards(
       violations.push(...findVisualStandardViolations(f.relPath, f.content));
       // Rule 16: dossier capped/bounded reads must propagate CoverageState
       violations.push(...findDossierCappedReadViolations(f.relPath, f.content));
+      // Rule 19: UI components must never render raw err.message or technical error strings
+      violations.push(...findRawErrorRenderViolations(f.relPath, f.content));
 
       // Rule 11: 800-line file ceiling with shrinking-only baseline
       const baselineLimit = baseline[f.relPath];

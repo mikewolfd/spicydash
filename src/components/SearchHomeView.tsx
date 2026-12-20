@@ -26,12 +26,16 @@ interface SearchHomeViewProps {
   liveDdkIndex: LiveDdkIndex | null;
   insights: InsightDashboard[];
   insightsLoading: boolean;
+  insightsSlow?: boolean;
   insightsError: string | null;
+  insightsRetryable?: boolean;
   failedInsightCount?: number;
   onRetryInsights: () => void;
   activityFeed: LiveActivityFeedPayload | null;
   activityLoading: boolean;
+  activitySlow?: boolean;
   activityError: string | null;
+  activityRetryable?: boolean;
   onRetryActivity: () => void;
   activePillar: 'all' | InsightPillar;
   onChangePillar: (pillar: 'all' | InsightPillar) => void;
@@ -53,12 +57,16 @@ export function SearchHomeView({
   liveDdkIndex,
   insights,
   insightsLoading,
+  insightsSlow = false,
   insightsError,
+  insightsRetryable = true,
   failedInsightCount = 0,
   onRetryInsights,
   activityFeed,
   activityLoading,
+  activitySlow = false,
   activityError,
+  activityRetryable = true,
   onRetryActivity,
   activePillar,
   onChangePillar,
@@ -87,7 +95,9 @@ export function SearchHomeView({
       <HomeDashboardsSection
         insights={insights}
         insightsLoading={insightsLoading}
+        insightsSlow={insightsSlow}
         insightsError={insightsError}
+        insightsRetryable={insightsRetryable}
         failedInsightCount={failedInsightCount}
         onRetryInsights={onRetryInsights}
         activePillar={activePillar}
@@ -103,7 +113,9 @@ export function SearchHomeView({
         insights={insights}
         activityFeed={activityFeed}
         activityLoading={activityLoading}
+        activitySlow={activitySlow}
         activityError={activityError}
+        activityRetryable={activityRetryable}
         onRetryActivity={onRetryActivity}
         activeStream={activeStream}
         onChangeStream={onChangeStream}

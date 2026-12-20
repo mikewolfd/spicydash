@@ -23,7 +23,8 @@ const PRESERVED_ACRONYMS = new Set([
   'OPM', 'FHLB', 'FHA', 'USAA', '3M', 'U.S.', 'U.S.A.', 'U.S.C.', 'RCRA',
   'AOC', 'ACA', 'STL', 'CARES', 'PATRIOT', 'IRS', 'CDC', 'NASA', 'FBI', 'CIA',
   'NSA', 'DEA', 'ATF', 'TSA', 'CBP', 'BLM', 'NPS', 'FWS', 'USFS', 'HUD',
-  'USAID', 'DARPA', 'NSF', 'NNSA',
+  'USAID', 'DARPA', 'NSF', 'NNSA', 'ERISA', 'HIPAA', 'FERPA',
+  'FOIA', 'NEPA', 'FISA', 'TARP',
 ]);
 
 // Acronyms that are unambiguous (never ordinary English words) so they are safe
@@ -34,7 +35,8 @@ const SAFE_MIXED_CASE_ACRONYMS = new Set([
   'FTC', 'CFR', 'USC', 'SCOTUS', 'FARA', 'LDA', 'FJC', 'OIRA', 'OMB', 'OGE',
   'CMS', 'HHS', 'LLC', 'LLP', 'PAC', 'JFC', 'USA', 'USAID', 'DARPA', 'FERC',
   'FDIC', 'CFPB', 'NLRB', 'EEOC', 'USPTO', 'CFTC', 'NTSB', 'USPS', 'NIH', 'FHLB',
-  'FHA', 'USAA', 'IBM', 'NNSA', 'ATF', 'TSA', 'CBP',
+  'FHA', 'USAA', 'IBM', 'NNSA', 'ATF', 'TSA', 'CBP', 'ERISA',
+  'HIPAA', 'FERPA', 'FOIA', 'NEPA', 'FISA', 'TARP',
 ]);
 
 const MIXED_CASE_BRANDS: Record<string, string> = {
@@ -165,10 +167,14 @@ function normalizePunctuationAndAbbreviations(input: string): string {
 }
 
 function fixMixedCaseAcronyms(input: string): string {
-  return input.replace(/\b([A-Za-z]{2,8})\b/g, (word) => {
-    const upper = word.toUpperCase();
-    return SAFE_MIXED_CASE_ACRONYMS.has(upper) ? upper : word;
-  });
+  return input
+    .replace(/\b([A-Za-z]{2,8})\b/g, (word) => {
+      const upper = word.toUpperCase();
+      return SAFE_MIXED_CASE_ACRONYMS.has(upper) ? upper : word;
+    })
+    .replace(/\((rico|cobra)\)/gi, (_m, a: string) => `(${a.toUpperCase()})`)
+    .replace(/^(rico|cobra)$/i, (a) => a.toUpperCase())
+    .replace(/\b(rico|cobra)(?=\s+(?:act|statute|claim|claims|case|continuation|notice|coverage|subsidy|amendment|amendments)\b)/gi, (a) => a.toUpperCase());
 }
 
 /**

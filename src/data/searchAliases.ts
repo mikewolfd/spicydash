@@ -163,6 +163,138 @@ export const SEARCH_ALIASES: readonly SearchAliasEntry[] = [
     ],
   },
   {
+    alias: 'pentagon',
+    sourceNote: 'Common name for the headquarters of the U.S. Department of Defense (defense.gov).',
+    targets: [
+      {
+        query: 'Defense Department',
+        preferredTitle: 'Defense Department',
+        archetype: 'federal-agency',
+        sourceNote: 'Federal Register agency 103 (DOD).',
+      },
+    ],
+  },
+  {
+    alias: 'dod',
+    sourceNote: 'Official abbreviation for the U.S. Department of Defense.',
+    targets: [
+      {
+        query: 'Defense Department',
+        preferredTitle: 'Defense Department',
+        archetype: 'federal-agency',
+        sourceNote: 'Federal Register agency 103 (DOD).',
+      },
+    ],
+  },
+  {
+    alias: 'state department',
+    sourceNote: 'Common name for the U.S. Department of State (state.gov).',
+    targets: [
+      {
+        query: 'State Department',
+        preferredTitle: 'State Department',
+        archetype: 'federal-agency',
+        sourceNote: 'Federal Register agency 476 (DOS).',
+      },
+    ],
+  },
+  {
+    alias: 'justice department',
+    sourceNote: 'Common name for the U.S. Department of Justice (justice.gov).',
+    targets: [
+      {
+        query: 'Justice Department',
+        preferredTitle: 'Justice Department',
+        archetype: 'federal-agency',
+        sourceNote: 'Federal Register agency 268 (DOJ).',
+      },
+    ],
+  },
+  {
+    alias: 'doj',
+    sourceNote: 'Official abbreviation for the U.S. Department of Justice.',
+    targets: [
+      {
+        query: 'Justice Department',
+        preferredTitle: 'Justice Department',
+        archetype: 'federal-agency',
+        sourceNote: 'Federal Register agency 268 (DOJ).',
+      },
+    ],
+  },
+  {
+    alias: 'dhs',
+    sourceNote: 'Official abbreviation for the U.S. Department of Homeland Security.',
+    targets: [
+      {
+        query: 'Homeland Security Department',
+        preferredTitle: 'Homeland Security Department',
+        archetype: 'federal-agency',
+        sourceNote: 'Federal Register agency 227 (DHS).',
+      },
+    ],
+  },
+  {
+    alias: 'treasury',
+    sourceNote: 'Common name for the U.S. Department of the Treasury (treasury.gov).',
+    targets: [
+      {
+        query: 'Treasury Department',
+        preferredTitle: 'Treasury Department',
+        archetype: 'federal-agency',
+        sourceNote: 'Federal Register agency 497 (TREAS).',
+      },
+    ],
+  },
+  {
+    alias: 'the fed',
+    sourceNote: 'Common name for the Federal Reserve System (federalreserve.gov).',
+    targets: [
+      {
+        query: 'Federal Reserve System',
+        preferredTitle: 'Federal Reserve System',
+        archetype: 'federal-agency',
+        sourceNote: 'Federal Register agency 188 (FRS).',
+      },
+    ],
+  },
+  {
+    alias: 'white house',
+    sourceNote: 'Executive Office of the President (whitehouse.gov).',
+    targets: [
+      {
+        query: 'Executive Office of the President',
+        preferredTitle: 'Executive Office of the President',
+        archetype: 'federal-agency',
+        sourceNote: 'Federal Register agency 538 (EOP).',
+      },
+    ],
+  },
+  {
+    alias: 'secret service',
+    sourceNote: 'U.S. Secret Service (secretservice.gov).',
+    targets: [
+      {
+        query: 'Secret Service',
+        preferredTitle: 'Secret Service',
+        archetype: 'federal-agency',
+        sourceNote: 'Federal Register agency 465 (USSS).',
+      },
+    ],
+  },
+  {
+    alias: 'border patrol',
+    sourceNote: 'U.S. Border Patrol operates within U.S. Customs and Border Protection (cbp.gov).',
+    targets: [
+      {
+        query: 'U.S. Customs and Border Protection',
+        preferredTitle: 'U.S. Customs and Border Protection',
+        archetype: 'federal-agency',
+        sourceNote: 'Federal Register agency 501 (USCBP).',
+      },
+    ],
+  },
+  {
     alias: 'loper bright',
     sourceNote: 'Short citation for Loper Bright Enterprises v. Raimondo (2024 Supreme Court decision).',
     targets: [

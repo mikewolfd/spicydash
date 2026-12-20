@@ -234,6 +234,12 @@ test('fetchLiveDdkIndex and fetchLiveCatalogGraph coalesce via TtlCache and enfo
         timeoutMs: 25,
         forceRefresh: true,
       }),
-    (err: unknown) => err instanceof Error && /abort/i.test(`${err.name} ${err.message}`)
+    (err: unknown) =>
+      err instanceof Error &&
+      'kind' in err &&
+      (err as { kind?: string }).kind === 'timeout' &&
+      (err as { retryable?: boolean }).retryable === true &&
+      /took too long/i.test(err.message) &&
+      !/abort/i.test(err.message)
   );
 });

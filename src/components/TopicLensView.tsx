@@ -13,10 +13,9 @@ import { formatCatalogUpdatedLabel } from '../utils/formatters';
 import { CatalogTablesBlock } from './blocks/CatalogTablesBlock';
 import { DashboardShell } from './blocks/DashboardShell';
 import { DataTableBlock } from './blocks/DataTableBlock';
-import { LiveErrorPanel } from './blocks/LiveErrorPanel';
 import { TopicBriefingOverview } from './topic/TopicBriefingOverview';
+import { AsyncState } from './ui/AsyncState';
 import { Card } from './ui/Card';
-import { LoadingSkeleton } from './ui/LoadingSkeleton';
 
 interface TopicLensViewProps {
   topic: TopicLens;
@@ -48,7 +47,7 @@ export function TopicLensView({
   insights,
 }: TopicLensViewProps) {
   const civicNav = useCivicNavigation();
-  const { briefing, loading, error, retry } = useTopicBriefing(topic.id);
+  const { briefing, loading, slow, error, errorRetryable, retry } = useTopicBriefing(topic.id);
 
   const linkedInsights = topic.insightIds.flatMap((id) =>
     insights.filter((ins) => ins.id === id)
@@ -118,9 +117,12 @@ export function TopicLensView({
       mainColumn={
         <>
           {error && (
-            <LiveErrorPanel
+            <AsyncState
+              kind="failed"
+              subject="this topic briefing"
               title="Topic briefing is temporarily unavailable"
               detail={error}
+              retryable={errorRetryable}
               onRetry={retry}
               retryLabel="Retry topic briefing"
               compact
@@ -128,7 +130,12 @@ export function TopicLensView({
           )}
 
           {loading && !briefing && (
-            <LoadingSkeleton label="Loading topic briefing…" rows={3} />
+            <AsyncState
+              kind={slow ? 'slow' : 'loading'}
+              subject="this topic briefing"
+              variant="card"
+              rows={3}
+            />
           )}
 
           {briefing && (

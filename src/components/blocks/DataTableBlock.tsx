@@ -1,6 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowRight } from 'lucide-react';
 import { useIsPhone } from '../../hooks/useMediaQuery';
+import {
+  makeWidgetParamPrefix,
+  useUrlWidgetParam,
+} from '../../hooks/useUrlWidgetParams';
 import type { DataTableRow, DataTableSection } from '../../types/visualizations';
 import { exportVisibleRows } from '../../utils/ddkBridge';
 import { triggerFileDownload } from '../../utils/downloadFile';
@@ -32,12 +36,25 @@ export function DataTableBlock({
 }: DataTableBlockProps) {
   const isPhone = useIsPhone();
   const hasVisual = Boolean(section.visual);
-  const [viewMode, setViewMode] = useState<'visual' | 'table'>(
-    hasVisual ? 'visual' : 'table'
+  const paramPrefix = makeWidgetParamPrefix(section.id, 'tb');
+  const defaultViewMode: 'visual' | 'table' = hasVisual ? 'visual' : 'table';
+  const [rawViewMode, setRawViewMode] = useUrlWidgetParam(
+    `${paramPrefix}v`,
+    defaultViewMode
   );
-  const [sortCol, setSortCol] = useState<string | null>(null);
-  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
-  const [filterText, setFilterText] = useState('');
+  const viewMode: 'visual' | 'table' =
+    hasVisual && rawViewMode === 'visual' ? 'visual' : 'table';
+  const setViewMode = (next: 'visual' | 'table') => setRawViewMode(next);
+
+  const [rawSortCol, setRawSortCol] = useUrlWidgetParam(`${paramPrefix}s`, '');
+  const sortCol: string | null = rawSortCol || null;
+  const setSortCol = (next: string | null) => setRawSortCol(next ?? '');
+
+  const [rawSortDir, setRawSortDir] = useUrlWidgetParam(`${paramPrefix}d`, 'desc');
+  const sortDir: 'asc' | 'desc' = rawSortDir === 'asc' ? 'asc' : 'desc';
+  const setSortDir = (next: 'asc' | 'desc') => setRawSortDir(next);
+
+  const [filterText, setFilterText] = useUrlWidgetParam(`${paramPrefix}f`, '');
   const [phoneVisibleCount, setPhoneVisibleCount] = useState(PHONE_INITIAL_ROWS);
 
   useEffect(() => {
@@ -84,7 +101,7 @@ export function DataTableBlock({
 
   function handleSort(colKey: string) {
     if (sortCol === colKey) {
-      setSortDir((d) => (d === 'desc' ? 'asc' : 'desc'));
+      setSortDir(sortDir === 'desc' ? 'asc' : 'desc');
     } else {
       setSortCol(colKey);
       setSortDir('desc');

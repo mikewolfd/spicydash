@@ -7,6 +7,8 @@ import { detectRefspecIdentifier, topicKey } from '../../utils/graphKernel.ts';
 import {
   buildUnsupportedQueryMessage,
   computeLawAcronym,
+  computeOrgInitials,
+  CURATED_MAJOR_LAW_ACRONYMS,
   lookupSearchAlias,
   normalizeAliasKey,
   parseStructuredQuery,
@@ -154,6 +156,64 @@ function collectDirectoryNameMatches(
   return matches;
 }
 
+const orgInitialsCache = new WeakMap<MultiCatalogDataCache, Map<string, string[]>>();
+
+function getOrgInitialsIndex(data: MultiCatalogDataCache): Map<string, string[]> {
+  let index = orgInitialsCache.get(data);
+  if (index) return index;
+  index = new Map<string, string[]>();
+  for (const [orgId, org] of data.orgMetaById) {
+    if (data.agencyByOrg.has(orgId)) continue;
+    for (const init of computeOrgInitials(org.canonicalName)) {
+      let bucket = index.get(init);
+      if (!bucket) {
+        bucket = [];
+        index.set(init, bucket);
+      }
+      bucket.push(orgId);
+    }
+  }
+  orgInitialsCache.set(data, index);
+  return index;
+}
+
+function collectOrgInitialsMatches(
+  data: MultiCatalogDataCache,
+  q: string,
+  lower: string,
+  seenMatchKeys: Set<string>
+): LiveSearchMatch[] {
+  const compact = lower.replace(/[^a-z0-9]/g, '');
+  if (!/^[a-z]{2,8}$/.test(compact)) return [];
+  const ids = getOrgInitialsIndex(data).get(compact);
+  if (!ids || ids.length === 0) return [];
+  const ranked = ids
+    .map((id) => ({ id, degree: data.edgeCountByEntityId.get(id) ?? 0 }))
+    .sort((a, b) => b.degree - a.degree)
+    .slice(0, 6);
+
+  const out: LiveSearchMatch[] = [];
+  for (const { id } of ranked) {
+    const org = data.orgMetaById.get(id);
+    if (!org) continue;
+    const arch = org.orgKind === 'federal_agency' ? 'corporate-family' : archetypeForOrgKind(org.orgKind);
+    const dedupeKey = `${arch}:${org.orgId.toLowerCase()}`;
+    if (seenMatchKeys.has(dedupeKey)) continue;
+    seenMatchKeys.add(dedupeKey);
+    out.push({
+      key: org.orgId,
+      archetype: arch,
+      archetypeLabel: formatOrgKindLabel(org.orgKind),
+      engineGroup: 'organizations',
+      title: org.canonicalName,
+      subtitle: buildOrgSubtitle(org),
+      catalog: 'spicyentities',
+      identifierMatched: q.toUpperCase(),
+    });
+  }
+  return out;
+}
+
 export function matchPopularActSearchRows(
   popularActs: RefspecPopularActRow[],
   q: string,
@@ -163,6 +223,7 @@ export function matchPopularActSearchRows(
   const normalizedQuery = lower.replace(/§\s*/g, '').replace(/\s+/g, ' ').trim();
   const compactQuery = lower.replace(/[^a-z0-9]/g, '');
   const isAcronymQuery = /^[a-z]{3,8}$/.test(compactQuery);
+  const isCuratedMajor = isAcronymQuery && CURATED_MAJOR_LAW_ACRONYMS.has(compactQuery);
   const bestActByName = new Map<string, { act: RefspecPopularActRow; acronymMatch: boolean; priority: number }>();
 
   for (const act of popularActs) {
@@ -175,11 +236,11 @@ export function matchPopularActSearchRows(
       : '';
     const actLower = act.name.toLowerCase();
     const computedAcronym = isAcronymQuery ? computeLawAcronym(act.name) : '';
-    const exactAcronym =
+    const explicitAcronym =
       isAcronymQuery &&
-      (computedAcronym === compactQuery ||
-        actLower === compactQuery ||
-        actLower.includes(`(${compactQuery})`));
+      (actLower === compactQuery || actLower.includes(`(${compactQuery})`));
+    const computedMatch = isAcronymQuery && computedAcronym === compactQuery;
+    const exactAcronym = explicitAcronym || computedMatch;
     const wordAcronym =
       isAcronymQuery && !exactAcronym && new RegExp(`(?:^|[^a-z0-9])${compactQuery}(?:[^a-z0-9]|$)`).test(actLower);
 
@@ -198,7 +259,8 @@ export function matchPopularActSearchRows(
             (act.table3_key && act.table3_key.toLowerCase() === normalizedQuery)
         );
     if (isHit) {
-      const priority = exactAcronym ? 3 : wordAcronym ? 2 : 1;
+      const promoteAsMajor = explicitAcronym || (computedMatch && isCuratedMajor);
+      const priority = promoteAsMajor ? 3 : computedMatch ? 2 : wordAcronym ? 1.5 : 1;
       const existing = bestActByName.get(act.name);
       if (
         !existing ||
@@ -207,7 +269,7 @@ export function matchPopularActSearchRows(
           ((!existing.act.usc_title && act.usc_title) ||
             (!existing.act.usc_section && act.usc_section)))
       ) {
-        bestActByName.set(act.name, { act, acronymMatch: exactAcronym, priority });
+        bestActByName.set(act.name, { act, acronymMatch: promoteAsMajor, priority });
       }
     }
   }
@@ -390,6 +452,9 @@ async function runCoreCatalogSearch(
   const agencyResults = scoreAgencySearchMatches(data, q, lower, normQ, idLike, nameHits);
   matches.push(...agencyResults.matches);
   matches.push(...collectDirectoryNameMatches(data, nameHits, seenMatchKeys));
+  if (!idLike) {
+    matches.push(...collectOrgInitialsMatches(data, q, lower, seenMatchKeys));
+  }
   matches.push(...matchPopularActSearchRows(data.popularActs, q, lower, idLike));
   matches.push(...collectCommitteeSearchMatches(data, q, lower, idLike, seenMatchKeys));
 
@@ -661,8 +726,22 @@ export async function searchMultiCatalog(
       const agencyVocab = data.agencies.slice(0, 60).map((a) => a.name);
       const suggestion = suggestTypoCorrection(q, false, agencyVocab);
       if (suggestion) {
-        const correctedRes = await runCoreCatalogSearch(data, suggestion.corrected, true);
-        const correctedRanked = rankAndDedupeSearchMatches(suggestion.corrected, correctedRes.matches);
+        const correctedAlias = lookupSearchAlias(suggestion.corrected);
+        const correctedTarget = correctedAlias?.targets[0]?.query ?? suggestion.corrected;
+        const correctedRes = await runCoreCatalogSearch(data, correctedTarget, true);
+        let correctedRanked = rankAndDedupeSearchMatches(correctedTarget, correctedRes.matches);
+        if (correctedAlias?.targets[0]) {
+          const t = correctedAlias.targets[0];
+          const idx = correctedRanked.findIndex(
+            (m) =>
+              (!t.archetype || m.archetype === t.archetype) &&
+              normalizeAliasKey(m.title).includes(normalizeAliasKey(t.preferredTitle))
+          );
+          if (idx > 0) {
+            const [item] = correctedRanked.splice(idx, 1);
+            correctedRanked = [{ ...item, aliasNote: t.sourceNote }, ...correctedRanked];
+          }
+        }
         if (correctedRanked.length > 0) {
           ranked = correctedRanked;
           correction = {

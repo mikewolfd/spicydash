@@ -238,7 +238,7 @@ export function SearchDirectoryMatchesSection({
         </div>
       )}
 
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5 items-start">
         {displayItems.map((item, idx) => {
           const m = item.primary;
           const vis = getArchetypeVisual(m.archetype, {

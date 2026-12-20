@@ -23,6 +23,8 @@ import {
   findDirectFederationLinks,
   resolveFederationNode,
 } from '../utils/federationGraph';
+import { classifyFetchError } from '../utils/userSafeError';
+import { useSlowLoading } from './useSlowLoading';
 
 export type DrawerToolTab = DrawerToolTabId;
 export type DrawerQueryMode = 'trails' | 'single' | 'join';
@@ -89,7 +91,9 @@ export function useDdkDrawerState({
   const [previewData, setPreviewData] =
     useState<CatalogTablePreviewResponse | null>(null);
   const [previewLoading, setPreviewLoading] = useState(false);
+  const previewSlow = useSlowLoading(previewLoading);
   const [previewError, setPreviewError] = useState<string | null>(null);
+  const [previewRetryable, setPreviewRetryable] = useState(true);
   const [previewRetryNonce, setPreviewRetryNonce] = useState(0);
 
   useEffect(() => {
@@ -122,13 +126,11 @@ export function useDdkDrawerState({
       })
       .catch((err: unknown) => {
         if (controller.signal.aborted) return;
+        const info = classifyFetchError(err, 'this table preview');
         setPreviewData(null);
         setPreviewLoading(false);
-        setPreviewError(
-          err instanceof Error && err.message
-            ? err.message
-            : 'Unable to load live table preview.'
-        );
+        setPreviewError(info.userMessage);
+        setPreviewRetryable(info.retryable);
       });
     return () => {
       controller.abort();
@@ -260,7 +262,9 @@ export function useDdkDrawerState({
     setCopyError,
     previewData,
     previewLoading,
+    previewSlow,
     previewError,
+    previewRetryable,
     retryPreview: () => setPreviewRetryNonce((n) => n + 1),
     unifiedJoins,
     activeJoin,

@@ -9,6 +9,7 @@ import { formatRelationshipLabel } from '../../../utils/formatters';
 import { buildOrderedPathChain } from '../../../utils/graphKernel';
 import type { GraphSummaryResponse } from '../../../utils/multiCatalogClient';
 import { CivicLink } from '../../CivicLink';
+import { AsyncState } from '../../ui/AsyncState';
 import { Button } from '../../ui/Button';
 import { CardWell } from '../../ui/Card';
 import { SelectField } from '../../ui/ControlRow';
@@ -22,8 +23,10 @@ interface TracerPathTabProps {
   toValue: string;
   maxHops: number;
   loading: boolean;
+  slow?: boolean;
   result: GraphPathResult | null;
   error: string | null;
+  errorRetryable?: boolean;
   summary: GraphSummaryResponse | null;
   quickTargets: GraphNodeSummary[];
   onFromTextChange: (text: string) => void;
@@ -60,8 +63,10 @@ export function TracerPathTab({
   toValue,
   maxHops,
   loading,
+  slow = false,
   result,
   error,
+  errorRetryable = true,
   summary,
   quickTargets,
   onFromTextChange,
@@ -190,8 +195,25 @@ export function TracerPathTab({
         </div>
       )}
 
+      {slow && !error && (
+        <div className="mt-3">
+          <AsyncState kind="slow" subject="this connection path" variant="rows" rows={2} />
+        </div>
+      )}
+
       {error && (
-        <p className="mt-3 text-xs font-medium text-err-ink">{error}</p>
+        <div className="mt-3">
+          <AsyncState
+            kind="failed"
+            subject="this connection path"
+            title="Could not trace this connection"
+            detail={error}
+            retryable={errorRetryable}
+            onRetry={() => onRunTrace()}
+            retryLabel="Try again"
+            compact
+          />
+        </div>
       )}
 
       {result && (

@@ -9,11 +9,11 @@ import type {
 } from '../../types/graph';
 import type { LiveArchetypeDossier } from '../../types/entities';
 import type { GroupedRelationship } from '../../utils/relationshipGrouping';
+import { AsyncState } from '../ui/AsyncState';
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
 import { ControlRow, TextInput } from '../ui/ControlRow';
 import { FilterChip } from '../ui/FilterChip';
-import { Notice } from '../ui/Notice';
 import {
   DossierRelationshipGroupCard,
   DossierRelationshipGroupRow,
@@ -25,7 +25,9 @@ interface DossierRelationshipsSectionProps {
   dossier: LiveArchetypeDossier;
   relPageData: EntityRelationshipsPageResponse | null;
   relLoading: boolean;
+  relSlow?: boolean;
   relError?: string | null;
+  relRetryable?: boolean;
   onRetryRelationships?: () => void;
   activeRoleFilter: string;
   relSearchText: string;
@@ -166,7 +168,9 @@ export function DossierRelationshipsSection({
   dossier,
   relPageData,
   relLoading,
+  relSlow = false,
   relError = null,
+  relRetryable = true,
   onRetryRelationships,
   activeRoleFilter,
   relSearchText,
@@ -290,25 +294,24 @@ export function DossierRelationshipsSection({
         )}
       </div>
 
+      {relSlow && !relError && (
+        <div className="p-4 border-b border-line-subtle">
+          <AsyncState kind="slow" subject="connected records" variant="rows" rows={2} />
+        </div>
+      )}
+
       {relError && (
         <div className="p-4 border-b border-line-subtle">
-          <Notice
-            tone="err"
-            role="alert"
-            action={
-              onRetryRelationships ? (
-                <Button
-                  variant="secondary"
-                  size="compact"
-                  onClick={onRetryRelationships}
-                >
-                  Retry
-                </Button>
-              ) : undefined
-            }
-          >
-            Could not update connected records: {relError}
-          </Notice>
+          <AsyncState
+            kind="failed"
+            subject="connected records"
+            title="Could not update connected records"
+            detail={relError}
+            retryable={relRetryable}
+            onRetry={onRetryRelationships}
+            retryLabel="Retry"
+            compact
+          />
         </div>
       )}
 

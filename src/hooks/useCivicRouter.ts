@@ -16,6 +16,7 @@ import {
   jumpToSectionById,
   parseAppHashRoute,
 } from '../utils/destinationModel';
+import { preserveWidgetParamsOnHash } from './useUrlWidgetParams';
 
 export type AppViewState = ParsedAppRoute;
 
@@ -189,6 +190,7 @@ function useScrollRestoration() {
       cancelled = true;
       pendingRestoreYRef.current = null;
       observer?.disconnect();
+      mutationObserver?.disconnect();
       window.clearInterval(intervalId);
       window.removeEventListener('wheel', cleanup);
       window.removeEventListener('touchstart', cleanup);
@@ -199,11 +201,16 @@ function useScrollRestoration() {
       const maxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
       window.scrollTo({ top: Math.min(targetY, maxScroll), behavior: 'auto' });
       const reached = Math.abs(window.scrollY - targetY) <= 4;
-      if ((reached && maxScroll >= targetY - 4) || Date.now() - startedAt > 6000) cleanup();
+      if ((reached && maxScroll >= targetY - 4) || Date.now() - startedAt > 8000) cleanup();
     };
     const observer =
       typeof ResizeObserver !== 'undefined' && document.body ? new ResizeObserver(apply) : null;
     observer?.observe(document.body);
+    const mutationObserver =
+      typeof MutationObserver !== 'undefined' && document.body
+        ? new MutationObserver(apply)
+        : null;
+    mutationObserver?.observe(document.body, { childList: true, subtree: true });
     const intervalId = window.setInterval(apply, 100);
     window.addEventListener('wheel', cleanup, { passive: true, once: true });
     window.addEventListener('touchstart', cleanup, { passive: true, once: true });
@@ -224,6 +231,8 @@ function useHeadingFocusOnNav(args: {
 }) {
   const previousView = useRef(args.view);
   const mountedRef = useRef(false);
+  const navSeqRef = useRef(0);
+  const focusedNavSeqRef = useRef(-1);
   useEffect(() => {
     const previous = previousView.current;
     const isInitial = !mountedRef.current;
@@ -235,16 +244,20 @@ function useHeadingFocusOnNav(args: {
       (args.view.kind === 'home' && previous.kind === 'home');
 
     if (!isInitial && !refining && !args.pendingScrollTargetRef.current && !args.lastNavWasPopRef.current) {
+      navSeqRef.current += 1;
+      const seq = navSeqRef.current;
       let attempts = 0;
       const focusHeading = () => {
+        if (focusedNavSeqRef.current === seq || navSeqRef.current !== seq) return;
         const h1 = args.mainRef.current?.querySelector('h1');
         if (h1 instanceof HTMLElement) {
           if (!h1.hasAttribute('tabindex')) h1.setAttribute('tabindex', '-1');
           h1.focus({ preventScroll: true });
+          focusedNavSeqRef.current = seq;
           return;
         }
         attempts += 1;
-        if (attempts < 12) window.requestAnimationFrame(focusHeading);
+        if (attempts < 24) window.requestAnimationFrame(focusHeading);
       };
       window.requestAnimationFrame(focusHeading);
     }
@@ -405,7 +418,8 @@ export function useCivicRouter({
 
   const replaceRouteInPlace = useCallback(
     (next: AppViewState) => {
-      writeHistoryState({ civicEntryId: scroll.entryIdRef.current, civicTrail: history, civicScrollY: window.scrollY }, buildAppRouteHash(next), true);
+      const nextHash = preserveWidgetParamsOnHash(buildAppRouteHash(next), window.location.hash);
+      writeHistoryState({ civicEntryId: scroll.entryIdRef.current, civicTrail: history, civicScrollY: window.scrollY }, nextHash, true);
     },
     [history, scroll.entryIdRef]
   );
@@ -433,8 +447,19 @@ export function useCivicRouter({
   );
 
   useEffect(() => {
+    let lastPopHash = '';
+    let lastPopAt = 0;
     function handleHistoryNav(isPop: boolean) {
-      const parsed = parseAppHashRoute(window.location.hash);
+      const currentHash = window.location.hash || '';
+      if (!isPop && currentHash === lastPopHash && Date.now() - lastPopAt < 250) {
+        // Ignore the trailing hashchange Chrome fires right after popstate
+        return;
+      }
+      if (isPop) {
+        lastPopHash = currentHash;
+        lastPopAt = Date.now();
+      }
+      const parsed = parseAppHashRoute(currentHash);
       if (!parsed) return;
       const meta = readHistoryMeta();
       scroll.entryIdRef.current = meta.civicEntryId;

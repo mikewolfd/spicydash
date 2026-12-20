@@ -2,8 +2,8 @@ import { ArrowLeft, Home } from 'lucide-react';
 import type { EntityArchetypeId } from '../types/navigation';
 import type { InsightDashboard, TopicLens } from '../types/entities';
 import { SearchBar } from './SearchBar';
+import { AsyncState } from './ui/AsyncState';
 import { Button } from './ui/Button';
-import { Card } from './ui/Card';
 
 export interface NotFoundViewProps {
   heading: string;
@@ -21,8 +21,8 @@ export interface NotFoundViewProps {
 }
 
 /**
- * Shared error/missing view for unknown paths, topics, dashboards, and record IDs (CL-UX-1 B4).
- * Offers search and a way home, never a Retry button that cannot succeed.
+ * Shared error/missing view for unknown paths, topics, dashboards, and record IDs (CL-UX-1 B4, UX-24).
+ * Uses AsyncState kind="not-found" and never renders a Retry button.
  */
 export function NotFoundView({
   heading,
@@ -49,14 +49,24 @@ export function NotFoundView({
         <span>{backLabel}</span>
       </button>
 
-      <Card as="section" className="p-8">
-        <h1 className="font-editorial font-normal text-2xl sm:text-3xl text-ink">
-          {heading}
-        </h1>
-        <p className="mt-2 text-sm sm:text-base leading-relaxed text-ink-secondary max-w-2xl">
-          {detail}
-        </p>
-
+      <AsyncState
+        kind="not-found"
+        title={heading}
+        detail={detail}
+        className="max-w-none"
+        action={
+          <>
+            <Button variant="primary" onClick={onGoHome}>
+              <Home className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>Go to home</span>
+            </Button>
+            <Button variant="secondary" onClick={onBack}>
+              <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>{backLabel}</span>
+            </Button>
+          </>
+        }
+      >
         <div className="mt-6 max-w-xl">
           <SearchBar
             value={searchQuery}
@@ -70,18 +80,7 @@ export function NotFoundView({
             submitVariant="primary"
           />
         </div>
-
-        <div className="mt-5 flex flex-wrap items-center gap-3">
-          <Button variant="primary" onClick={onGoHome}>
-            <Home className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>Go to home</span>
-          </Button>
-          <Button variant="secondary" onClick={onBack}>
-            <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>{backLabel}</span>
-          </Button>
-        </div>
-      </Card>
+      </AsyncState>
     </main>
   );
 }

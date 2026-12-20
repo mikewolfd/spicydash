@@ -4,13 +4,12 @@ import { useSearchResults } from '../hooks/useSearchResults';
 import type { EntityArchetypeId } from '../types/navigation';
 import type { InsightDashboard, TopicLens } from '../types/entities';
 import { ConnectionTracerBlock } from './blocks/ConnectionTracerBlock';
-import { LiveErrorPanel } from './blocks/LiveErrorPanel';
 import { SearchBar } from './SearchBar';
 import { SearchDashboardsSection } from './search/SearchDashboardsSection';
 import { SearchDirectoryMatchesSection } from './search/SearchDirectoryMatchesSection';
+import { AsyncState } from './ui/AsyncState';
 import { Button } from './ui/Button';
 import { Card } from './ui/Card';
-import { LoadingSkeleton } from './ui/LoadingSkeleton';
 import { Notice } from './ui/Notice';
 
 interface SearchResultsViewProps {
@@ -113,6 +112,7 @@ export function SearchResultsView({
     searchLoading,
     searchSlow,
     searchError,
+    searchRetryable,
     detectedIdLabel,
     correction,
     guidanceMessage,
@@ -216,9 +216,12 @@ export function SearchResultsView({
 
         {searchError && (
           <div className="mb-8">
-            <LiveErrorPanel
-              title="Couldn't load search results"
+            <AsyncState
+              kind="failed"
+              subject="search results"
+              title="Couldn’t load search results"
               detail={searchError}
+              retryable={searchRetryable}
               onRetry={retrySearch}
               retryLabel="Try again"
               compact
@@ -228,16 +231,12 @@ export function SearchResultsView({
 
         {searchLoading && trimmedQuery.length >= 2 && liveMatches.length === 0 && (
           <div className="mb-8">
-            <LoadingSkeleton
-              label="Loading search results…"
+            <AsyncState
+              kind={searchSlow ? 'slow' : 'loading'}
+              subject="search results"
               variant="cards"
               rows={3}
             />
-            {searchSlow && (
-              <p role="status" className="mt-3 text-sm text-ink-muted">
-                Still loading — querying large federal source files. This can take up to 15 seconds on first load.
-              </p>
-            )}
           </div>
         )}
 

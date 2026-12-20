@@ -203,3 +203,105 @@ test('L2/L3/L4/L6: & equals and, law acronyms, transposition typos, and clean un
   assert.match(judges[1].subtitle, /Another record with this name, not confirmed as the same person/);
   assert.equal(/spicyentities|spicygov|refspec|unverified identity/i.test(judges[1].subtitle), false);
 });
+
+test('M4/M5/M6/M7: org initials, agency aliases, uppercase law acronyms with stub dedupe, and no internal ID org keys', () => {
+  // M5: Pentagon & neutral agency aliases resolve with source notes
+  assert.equal(lookupSearchAlias('pentagon')?.targets[0]?.preferredTitle, 'Defense Department');
+  assert.equal(lookupSearchAlias('doj')?.targets[0]?.preferredTitle, 'Justice Department');
+  assert.equal(lookupSearchAlias('dod')?.targets[0]?.preferredTitle, 'Defense Department');
+  assert.equal(lookupSearchAlias('dhs')?.targets[0]?.preferredTitle, 'Homeland Security Department');
+  assert.equal(lookupSearchAlias('the fed')?.targets[0]?.preferredTitle, 'Federal Reserve System');
+  assert.equal(lookupSearchAlias('white house')?.targets[0]?.preferredTitle, 'Executive Office of the President');
+
+  // M6: bare acronym stub collapses when full statute matches; acronym stays uppercase
+  const erisa = rankAndDedupeSearchMatches('erisa', [
+    {
+      key: 'Erisa',
+      archetype: 'popular-act',
+      archetypeLabel: 'Federal law',
+      engineGroup: 'legal-policy',
+      title: 'Erisa',
+      subtitle: 'Federal popular act name',
+      catalog: 'refspec',
+    },
+    {
+      key: 'Employee Retirement Income Security Act of 1974',
+      archetype: 'popular-act',
+      archetypeLabel: 'Federal law',
+      engineGroup: 'legal-policy',
+      title: 'Employee Retirement Income Security Act of 1974',
+      subtitle: '29 U.S.C. 1001',
+      catalog: 'refspec',
+    },
+  ]);
+  assert.equal(erisa.length, 1);
+  assert.match(erisa[0].title, /Employee Retirement Income Security Act/i);
+
+  // M4: org initials match beats non-curated computed law initials and caps computed laws at <= 2
+  const nra = rankAndDedupeSearchMatches('nra', [
+    {
+      key: 'National Recovery Act',
+      archetype: 'popular-act',
+      archetypeLabel: 'Federal law',
+      engineGroup: 'legal-policy',
+      title: 'National Recovery Act',
+      subtitle: 'Popular act',
+      catalog: 'refspec',
+    },
+    {
+      key: 'Nuclear Research Act',
+      archetype: 'popular-act',
+      archetypeLabel: 'Federal law',
+      engineGroup: 'legal-policy',
+      title: 'Nuclear Research Act',
+      subtitle: 'Popular act',
+      catalog: 'refspec',
+    },
+    {
+      key: 'Naval Reserve Act',
+      archetype: 'popular-act',
+      archetypeLabel: 'Federal law',
+      engineGroup: 'legal-policy',
+      title: 'Naval Reserve Act',
+      subtitle: 'Popular act',
+      catalog: 'refspec',
+    },
+    {
+      key: 'org:nra',
+      archetype: 'corporate-family',
+      archetypeLabel: 'Organization',
+      engineGroup: 'organizations',
+      title: 'National Rifle Association of America',
+      subtitle: 'VA · 10 linked records',
+      catalog: 'spicyentities',
+    },
+  ]);
+  assert.equal(nra[0].title, 'National Rifle Association of America');
+  const nraLaws = nra.filter((m) => m.archetype === 'popular-act');
+  assert.ok(nraLaws.length <= 2, `Expected <= 2 computed-initials laws, got ${nraLaws.length}`);
+
+  // M7: duplicate org subtitles never leak internal ID org:...
+  const raytheon = rankAndDedupeSearchMatches('raytheon', [
+    {
+      key: 'org:53d4a987b221',
+      archetype: 'corporate-family',
+      archetypeLabel: 'Company',
+      engineGroup: 'organizations',
+      title: 'RAYTHEON COMPANY',
+      subtitle: 'Federal contractor',
+      catalog: 'spicyentities',
+    },
+    {
+      key: 'org:99fe12aa4401',
+      archetype: 'corporate-family',
+      archetypeLabel: 'Company',
+      engineGroup: 'organizations',
+      title: 'RAYTHEON COMPANY',
+      subtitle: 'Federal contractor',
+      catalog: 'spicyentities',
+    },
+  ]);
+  for (const r of raytheon) {
+    assert.ok(!/ID\s+org:/i.test(r.subtitle), `Leaked internal ID in subtitle: ${r.subtitle}`);
+  }
+});

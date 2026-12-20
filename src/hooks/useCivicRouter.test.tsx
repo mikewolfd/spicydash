@@ -299,4 +299,104 @@ describe('useCivicRouter navigation behavior (B1-B6)', () => {
       );
     }
   });
+
+  it('M1: keeps the exact same h1 element mounted across loading and loaded dossier states and focuses it once', async () => {
+    const { render, fireEvent, screen, waitFor } = await import('@testing-library/react');
+    let resolveDossier: ((res: Response) => void) | null = null;
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+      if (url.includes('/api/entities/')) {
+        return new Promise<Response>((resolve) => {
+          resolveDossier = resolve;
+        });
+      }
+      return mockJsonResponse({ query: '', totalMatches: 0, detectedIdentifiers: [], matches: [] });
+    }) as typeof fetch;
+
+    window.location.hash = '#/';
+    render(<RouterTestHarness />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open Pfizer Org' }));
+
+    let loadingH1: Element | null = null;
+    await waitFor(() => {
+      loadingH1 = document.querySelector('#main-content h1');
+      assert.ok(loadingH1 !== null);
+      assert.ok(document.activeElement === loadingH1);
+    });
+
+    // Track focus calls on the same h1 node to ensure it is NOT re-focused when data arrives
+    let focusCount = 0;
+    const origFocus = (loadingH1 as unknown as HTMLElement).focus.bind(loadingH1);
+    (loadingH1 as unknown as HTMLElement).focus = (opts?: FocusOptions) => {
+      focusCount += 1;
+      origFocus(opts);
+    };
+
+    assert.ok(resolveDossier !== null);
+    (resolveDossier as (res: Response) => void)(
+      mockJsonResponse({
+        archetype: 'corporate-family',
+        archetypeLabel: 'Company',
+        key: 'org:pfizer',
+        title: 'Pfizer Inc.',
+        subtitle: 'Federal contractor',
+        plainSummary: 'Pharmaceutical company profile.',
+        stats: [],
+        relationships: [],
+        tables: [],
+        identifiers: [],
+        ddkTables: [],
+        destinations: {},
+        conflictCount: 0,
+      })
+    );
+
+    await waitFor(() => {
+      const loadedH1 = document.querySelector('#main-content h1');
+      assert.ok(loadedH1 !== null);
+      assert.ok(loadedH1.textContent?.includes('Pfizer Inc.'));
+      assert.ok(loadedH1 === loadingH1, 'Expected the same h1 DOM node to stay mounted');
+    });
+    assert.equal(focusCount, 0, 'h1 must not be re-focused when data arrives');
+  });
+
+  it('M2: trailing hashchange immediately after popstate does not reset scroll to 0', async () => {
+    const { render, screen, act, waitFor } = await import('@testing-library/react');
+    const scrollCalls: number[] = [];
+    let currentY = 0;
+    Object.defineProperty(window, 'scrollY', {
+      configurable: true,
+      get: () => currentY,
+    });
+    Object.defineProperty(document.documentElement, 'scrollHeight', {
+      configurable: true,
+      get: () => 4000,
+    });
+    Object.defineProperty(window, 'innerHeight', {
+      configurable: true,
+      get: () => 800,
+    });
+    window.scrollTo = ((arg?: number | ScrollToOptions) => {
+      const top = typeof arg === 'number' ? arg : arg?.top ?? 0;
+      currentY = top;
+      scrollCalls.push(top);
+    }) as typeof window.scrollTo;
+
+    window.location.hash = '#/';
+    render(<RouterTestHarness />);
+
+    const savedState = { civicEntryId: 'search-entry', civicTrail: [], civicScrollY: 1034 };
+    window.history.replaceState(savedState, '', '#/search?q=pfizer');
+    await act(async () => {
+      dispatchPopState(savedState);
+      dispatchHashChange();
+    });
+
+    await waitFor(() => {
+      assert.ok(screen.getByRole('heading', { level: 1 }));
+      assert.ok(scrollCalls.some((y) => Math.abs(y - 1034) <= 4));
+    });
+    assert.equal(scrollCalls.includes(0), false, 'Trailing hashchange must not reset scroll to 0');
+  });
 });

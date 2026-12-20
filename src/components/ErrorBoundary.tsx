@@ -1,5 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
-import { LiveErrorPanel } from './blocks/LiveErrorPanel';
+import { AsyncState } from './ui/AsyncState';
 
 interface ErrorBoundaryProps {
   children: ReactNode;
@@ -11,24 +11,20 @@ interface ErrorBoundaryProps {
 
 interface ErrorBoundaryState {
   hasError: boolean;
-  errorMessage: string | null;
 }
 
 /**
  * Catches unexpected runtime errors inside lazy-loaded views or drawers so
- * CivicLedger shows a recoverable fallback instead of blanking the page.
+ * CivicLedger shows a recoverable, citizen-safe fallback instead of blanking
+ * the page or exposing raw runtime exception messages (CL-UX-1 UX-22, UX-43).
  */
 export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
   state: ErrorBoundaryState = {
     hasError: false,
-    errorMessage: null,
   };
 
-  static getDerivedStateFromError(error: Error): ErrorBoundaryState {
-    return {
-      hasError: true,
-      errorMessage: error.message || 'An unexpected rendering error occurred.',
-    };
+  static getDerivedStateFromError(): ErrorBoundaryState {
+    return { hasError: true };
   }
 
   componentDidCatch(error: Error, info: ErrorInfo): void {
@@ -37,12 +33,12 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
 
   componentDidUpdate(prevProps: ErrorBoundaryProps): void {
     if (this.state.hasError && prevProps.resetKey !== this.props.resetKey) {
-      this.setState({ hasError: false, errorMessage: null });
+      this.setState({ hasError: false });
     }
   }
 
   private handleReset = (): void => {
-    this.setState({ hasError: false, errorMessage: null });
+    this.setState({ hasError: false });
     this.props.onReset?.();
   };
 
@@ -50,11 +46,12 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
     if (this.state.hasError) {
       return (
         <div className="mx-auto max-w-6xl px-4 sm:px-6 py-10">
-          <LiveErrorPanel
+          <AsyncState
+            kind="failed"
+            subject="this view"
             title={this.props.title ?? 'Something went wrong loading this view'}
             detail={
               this.props.detail ??
-              this.state.errorMessage ??
               'Try reloading this view or returning to the home page.'
             }
             onRetry={this.handleReset}

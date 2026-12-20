@@ -8,6 +8,7 @@ import type {
   TopicLens,
 } from '../types/entities';
 import { SearchSuggestionRow } from './search/SearchSuggestionRow';
+import { AsyncState } from './ui/AsyncState';
 import { Button } from './ui/Button';
 
 interface SearchBarProps {
@@ -51,6 +52,10 @@ export function SearchBar({
     correctionLabel,
     liveAnnouncement,
     suggestions,
+    suggestionsSlow,
+    suggestionsError,
+    suggestionsRetryable,
+    retrySuggestions,
     showDropdown,
     selectSuggestion,
     handleFocus,
@@ -175,27 +180,52 @@ export function SearchBar({
               Enter for all results
             </span>
           </div>
-          <ul
-            id={listboxId}
-            role="listbox"
-            aria-label="Search suggestions"
-            className="divide-y divide-line-subtle"
-          >
-            {suggestions.map((item, idx) => (
-              <SearchSuggestionRow
-                key={item.id}
-                item={item}
-                optionId={`${listboxId}-opt-${idx}`}
-                isActive={idx === activeIndex}
-                onHover={() => setActiveIndex(idx)}
-                onSelect={selectSuggestion}
-                onClose={() => {
-                  setOpen(false);
-                  setActiveIndex(-1);
-                }}
+          {suggestionsError && (
+            <div className="p-2.5 border-b border-line-subtle">
+              <AsyncState
+                kind="failed"
+                subject="instant suggestions"
+                detail={suggestionsError}
+                retryable={suggestionsRetryable}
+                onRetry={retrySuggestions}
+                retryLabel="Retry"
+                compact
               />
-            ))}
-          </ul>
+            </div>
+          )}
+          {suggestionsSlow && !suggestionsError && suggestions.length === 0 && (
+            <div className="p-3 border-b border-line-subtle">
+              <AsyncState
+                kind="slow"
+                subject="instant suggestions"
+                variant="rows"
+                rows={2}
+              />
+            </div>
+          )}
+          {suggestions.length > 0 && (
+            <ul
+              id={listboxId}
+              role="listbox"
+              aria-label="Search suggestions"
+              className="divide-y divide-line-subtle"
+            >
+              {suggestions.map((item, idx) => (
+                <SearchSuggestionRow
+                  key={item.id}
+                  item={item}
+                  optionId={`${listboxId}-opt-${idx}`}
+                  isActive={idx === activeIndex}
+                  onHover={() => setActiveIndex(idx)}
+                  onSelect={selectSuggestion}
+                  onClose={() => {
+                    setOpen(false);
+                    setActiveIndex(-1);
+                  }}
+                />
+              ))}
+            </ul>
+          )}
           <button
             type="button"
             onClick={() => {

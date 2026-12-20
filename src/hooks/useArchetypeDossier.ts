@@ -11,6 +11,8 @@ import {
   fetchEntityRelationshipsPage,
 } from '../utils/multiCatalogClient';
 import { groupProfileRelationships } from '../utils/relationshipGrouping';
+import { classifyFetchError } from '../utils/userSafeError';
+import { useSlowLoading } from './useSlowLoading';
 
 export interface RoleFilterOption {
   id: string;
@@ -74,7 +76,9 @@ export function useArchetypeDossier(
 
   const [dossier, setDossier] = useState<LiveArchetypeDossier | null>(null);
   const [loading, setLoading] = useState(true);
+  const slow = useSlowLoading(loading);
   const [error, setError] = useState<string | null>(null);
+  const [errorRetryable, setErrorRetryable] = useState(true);
   const [retryNonce, setRetryNonce] = useState(0);
   const [activeRoleFilter, setActiveRoleFilterState] = useState<string>(initialRole);
   const [relSearchText, setRelSearchText] = useState(initialRq);
@@ -83,7 +87,9 @@ export function useArchetypeDossier(
   const [relPageData, setRelPageData] =
     useState<EntityRelationshipsPageResponse | null>(null);
   const [relLoading, setRelLoading] = useState(false);
+  const relSlow = useSlowLoading(relLoading);
   const [relError, setRelError] = useState<string | null>(null);
+  const [relRetryable, setRelRetryable] = useState(true);
   const [relRetryNonce, setRelRetryNonce] = useState(0);
   const [expandedRelGroups, setExpandedRelGroups] = useState<
     Record<string, boolean>
@@ -132,10 +138,10 @@ export function useArchetypeDossier(
       })
       .catch((err) => {
         if (!controller.signal.aborted) {
-          setError(
-            err instanceof Error ? err.message : 'Unable to load record profile'
-          );
-          if (onTitleResolved) onTitleResolved('Could not load record');
+          const info = classifyFetchError(err, 'this public record');
+          setError(info.userMessage);
+          setErrorRetryable(info.retryable);
+          if (onTitleResolved) onTitleResolved(info.kind === 'not-found' ? 'Record not found' : 'Could not load record');
         }
       })
       .finally(() => {
@@ -175,12 +181,9 @@ export function useArchetypeDossier(
       })
       .catch((err) => {
         if (controller.signal.aborted) return;
-        console.warn('[useArchetypeDossier] relationship page load failed:', err);
-        setRelError(
-          err instanceof Error
-            ? err.message
-            : 'Unable to load filtered relationship records.'
-        );
+        const info = classifyFetchError(err, 'connected records');
+        setRelError(info.userMessage);
+        setRelRetryable(info.retryable);
       })
       .finally(() => {
         if (!controller.signal.aborted) setRelLoading(false);
@@ -280,7 +283,9 @@ export function useArchetypeDossier(
   return {
     dossier,
     loading,
+    slow,
     error,
+    errorRetryable,
     retry: () => setRetryNonce((n) => n + 1),
     activeRoleFilter,
     setActiveRoleFilter,
@@ -292,7 +297,9 @@ export function useArchetypeDossier(
     setRelPage,
     relPageData,
     relLoading,
+    relSlow,
     relError,
+    relRetryable,
     retryRelationships: () => setRelRetryNonce((n) => n + 1),
     expandedRelGroups,
     toggleRelGroup,

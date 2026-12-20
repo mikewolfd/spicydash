@@ -163,7 +163,9 @@ export function ConnectionTracerBlock({
           displayAnchor={state.displayAnchor}
           analysis={state.analysis}
           analysisLoading={state.analysisLoading}
+          analysisSlow={state.analysisSlow}
           analysisError={state.analysisError}
+          analysisRetryable={state.analysisRetryable}
           onRetryAnalysis={state.retryAnalysis}
           corridorItems={state.corridorItems}
           allGroupedCorridorCount={state.allGroupedCorridorCount}
@@ -186,6 +188,10 @@ export function ConnectionTracerBlock({
           displayAnchor={state.displayAnchor}
           analysis={state.analysis}
           analysisLoading={state.analysisLoading}
+          analysisSlow={state.analysisSlow}
+          analysisError={state.analysisError}
+          analysisRetryable={state.analysisRetryable}
+          onRetryAnalysis={state.retryAnalysis}
         />
       )}
 
@@ -197,8 +203,10 @@ export function ConnectionTracerBlock({
           toValue={state.toValue}
           maxHops={state.maxHops}
           loading={state.loading}
+          slow={state.traceSlow}
           result={state.result}
           error={state.error}
+          errorRetryable={state.errorRetryable}
           summary={state.summary}
           quickTargets={state.quickTargets}
           onFromTextChange={(text) => {

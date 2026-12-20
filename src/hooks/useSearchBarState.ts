@@ -10,6 +10,8 @@ import { fetchMultiCatalogSearch } from '../utils/multiCatalogClient';
 import { detectQueryIntent } from '../utils/resolver';
 import { lookupSearchAlias } from '../utils/searchIntelligence';
 import { matchesBoundaryAwareQuery, matchesDashboard } from '../utils/searchMatching';
+import { classifyFetchError } from '../utils/userSafeError';
+import { useSlowLoading } from './useSlowLoading';
 
 export type SearchDropdownItem =
   | {
@@ -171,6 +173,11 @@ export function useSearchBarState({
   const [activeIndex, setActiveIndex] = useState(-1);
   const [liveMatches, setLiveMatches] = useState<LiveSearchMatch[]>([]);
   const [correctionLabel, setCorrectionLabel] = useState<string | null>(null);
+  const [suggestionsLoading, setSuggestionsLoading] = useState(false);
+  const [suggestionsError, setSuggestionsError] = useState<string | null>(null);
+  const [suggestionsRetryable, setSuggestionsRetryable] = useState(true);
+  const suggestionsSlow = useSlowLoading(suggestionsLoading);
+  const [retryNonce, setRetryNonce] = useState(0);
   const [isCompactViewport, setIsCompactViewport] = useState(() =>
     typeof window !== 'undefined' ? window.innerWidth < 640 : false
   );
@@ -199,10 +206,16 @@ export function useSearchBarState({
   useEffect(() => {
     setLiveMatches([]);
     setCorrectionLabel(null);
+    setSuggestionsError(null);
+    setSuggestionsRetryable(true);
     setActiveIndex(-1);
-    if (trimmed.length < 2) return;
+    if (trimmed.length < 2) {
+      setSuggestionsLoading(false);
+      return;
+    }
     const controller = new AbortController();
     let active = true;
+    setSuggestionsLoading(true);
     const timer = setTimeout(() => {
       fetchMultiCatalogSearch(trimmed, controller.signal)
         .then((res) => {
@@ -213,12 +226,20 @@ export function useSearchBarState({
               ? `Showing suggestions for “${res.correction.correctedQuery}”`
               : null
           );
+          setSuggestionsError(null);
         })
         .catch((err) => {
           if (active && !controller.signal.aborted) {
-            console.warn('[useSearchBarState] live suggestion search failed:', err);
+            const info = classifyFetchError(err, 'instant suggestions');
             setLiveMatches([]);
             setCorrectionLabel(null);
+            setSuggestionsError(info.userMessage);
+            setSuggestionsRetryable(info.retryable);
+          }
+        })
+        .finally(() => {
+          if (active && !controller.signal.aborted) {
+            setSuggestionsLoading(false);
           }
         });
     }, 180);
@@ -227,14 +248,17 @@ export function useSearchBarState({
       controller.abort();
       clearTimeout(timer);
     };
-  }, [trimmed]);
+  }, [trimmed, retryNonce]);
 
   const suggestions = useMemo<SearchDropdownItem[]>(
     () => buildSearchSuggestions(trimmed, liveMatches, insights),
     [trimmed, liveMatches, insights]
   );
 
-  const showDropdown = open && trimmed.length > 0 && suggestions.length > 0;
+  const showDropdown =
+    open &&
+    trimmed.length > 0 &&
+    (suggestions.length > 0 || Boolean(suggestionsError) || suggestionsSlow);
   const clampedActiveIndex =
     showDropdown && activeIndex >= 0 && activeIndex < suggestions.length
       ? activeIndex
@@ -246,11 +270,15 @@ export function useSearchBarState({
 
   const liveAnnouncement = !open || trimmed.length === 0
     ? ''
-    : suggestions.length > 0
-      ? `${suggestions.length} ${suggestions.length === 1 ? 'suggestion' : 'suggestions'} available.${correctionLabel ? ` ${correctionLabel}.` : ''} Use up and down arrows to review.`
-      : trimmed.length >= 2
-        ? 'No instant suggestions. Press Enter to search all records.'
-        : '';
+    : suggestionsError
+      ? suggestionsError
+      : suggestions.length > 0
+        ? `${suggestions.length} ${suggestions.length === 1 ? 'suggestion' : 'suggestions'} available.${correctionLabel ? ` ${correctionLabel}.` : ''} Use up and down arrows to review.`
+        : suggestionsSlow
+          ? 'Still loading suggestions.'
+          : trimmed.length >= 2
+            ? 'No instant suggestions. Press Enter to search all records.'
+            : '';
 
   useEffect(() => {
     function handleOutsideClick(e: MouseEvent) {
@@ -330,6 +358,11 @@ export function useSearchBarState({
     correctionLabel,
     liveAnnouncement,
     suggestions,
+    suggestionsLoading,
+    suggestionsSlow,
+    suggestionsError,
+    suggestionsRetryable,
+    retrySuggestions: () => setRetryNonce((n) => n + 1),
     showDropdown,
     selectSuggestion,
     handleFocus,

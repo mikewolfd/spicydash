@@ -3,18 +3,19 @@ import type {
   NetworkClusterId,
 } from '../../../types/graph';
 import type { CorridorDisplayItem } from '../../../utils/corridorGrouping';
+import { AsyncState } from '../../ui/AsyncState';
 import { Button } from '../../ui/Button';
 import { CardWell } from '../../ui/Card';
 import { FilterChip } from '../../ui/FilterChip';
-import { LoadingSkeleton } from '../../ui/LoadingSkeleton';
-import { Notice } from '../../ui/Notice';
 import { TracerCorridorCard } from './TracerCorridorCard';
 
 interface TracerCorridorsTabProps {
   displayAnchor: string;
   analysis: GraphNeighborhoodAnalysis | null;
   analysisLoading: boolean;
+  analysisSlow?: boolean;
   analysisError?: string | null;
+  analysisRetryable?: boolean;
   onRetryAnalysis?: () => void;
   corridorItems: CorridorDisplayItem[];
   allGroupedCorridorCount: number;
@@ -33,7 +34,9 @@ export function TracerCorridorsTab({
   displayAnchor,
   analysis,
   analysisLoading,
+  analysisSlow = false,
   analysisError = null,
+  analysisRetryable = true,
   onRetryAnalysis,
   corridorItems,
   allGroupedCorridorCount,
@@ -50,21 +53,23 @@ export function TracerCorridorsTab({
   return (
     <div className="mt-4">
       {analysisLoading && !analysis ? (
-        <LoadingSkeleton variant="rows" rows={3} />
+        <AsyncState
+          kind={analysisSlow ? 'slow' : 'loading'}
+          subject="connection corridors"
+          variant="rows"
+          rows={3}
+        />
       ) : analysisError ? (
-        <Notice
-          tone="err"
-          role="alert"
-          action={
-            onRetryAnalysis ? (
-              <Button variant="secondary" size="compact" onClick={onRetryAnalysis}>
-                Retry
-              </Button>
-            ) : undefined
-          }
-        >
-          Connection corridor analysis failed to load: {analysisError}
-        </Notice>
+        <AsyncState
+          kind="failed"
+          subject="connection corridors"
+          title="Could not load connection corridors"
+          detail={analysisError}
+          retryable={analysisRetryable}
+          onRetry={onRetryAnalysis}
+          retryLabel="Retry"
+          compact
+        />
       ) : !analysis || corridorItems.length === 0 ? (
         <CardWell className="text-sm text-ink-secondary">
           No notable two-step connections were detected for {displayAnchor}. Try{' '}
