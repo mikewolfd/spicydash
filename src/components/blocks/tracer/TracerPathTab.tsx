@@ -110,7 +110,7 @@ export function TracerPathTab({
               id="conn-from-input"
               label="First person or organization"
               value={fromValue}
-              placeholder="Pick or type a person, agency, or org…"
+              placeholder="Pick or type a person, agency, or organization…"
               onChangeText={onFromTextChange}
               onSelectNode={onSelectFromNode}
             />
@@ -126,7 +126,7 @@ export function TracerPathTab({
                 : 'Second person or organization'
             }
             value={toValue}
-            placeholder="Type to pick from indexed entities…"
+            placeholder="Type to pick a person or organization…"
             onChangeText={onToTextChange}
             onSelectNode={onSelectToNode}
           />

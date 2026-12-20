@@ -46,7 +46,7 @@ export function DrawerTrailsPanel({
                   </span>
                   <span className="text-xs font-medium text-link tabular-nums">
                     {trail.hopCount}{' '}
-                    {trail.hopCount === 1 ? 'hop' : 'hops'} ·{' '}
+                    {trail.hopCount === 1 ? 'step' : 'steps'} ·{' '}
                     {trail.catalogCount}{' '}
                     {trail.catalogCount === 1 ? 'archive' : 'archives'}
                   </span>
@@ -124,7 +124,7 @@ export function DrawerTrailsPanel({
           <div className="border-t border-line-subtle pt-3">
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
               <span className="font-semibold text-ink-secondary">
-                Entity and relationship SQL recipes:
+                Record and relationship SQL recipes:
               </span>
               {activeRecipe && (
                 <Button
@@ -132,7 +132,7 @@ export function DrawerTrailsPanel({
                   size="compact"
                   onClick={() => onSelectRecipe('')}
                 >
-                  Back to multi-hop trail SQL
+                  Back to multi-table query
                 </Button>
               )}
             </div>

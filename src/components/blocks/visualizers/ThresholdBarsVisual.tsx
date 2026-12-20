@@ -10,6 +10,7 @@ import {
 } from '../../ui/ChartFrame';
 
 export interface ThresholdBarsVisualProps {
+  title?: string;
   thresholdValue: number;
   thresholdLabel: string;
   unitLabel: string;
@@ -17,13 +18,14 @@ export interface ThresholdBarsVisualProps {
 }
 
 export function ThresholdBarsVisual({
+  title,
   thresholdValue,
   thresholdLabel,
   unitLabel,
   items,
 }: ThresholdBarsVisualProps) {
   const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
-  const itemRefs = useRef<Array<HTMLDivElement | null>>([]);
+  const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const { thresholdPct, ticks, rows } = useMemo(
     () => computeThresholdBarsLayout(items, thresholdValue),
     [items, thresholdValue]
@@ -100,7 +102,7 @@ export function ThresholdBarsVisual({
       </div>
 
       <ChartFrame
-        ariaLabel="Benchmark threshold bar chart"
+        ariaLabel={title ? `${title} — benchmark threshold bar chart` : 'Benchmark threshold bar chart'}
         chartVariant="threshold-bars"
         scrollBox={false}
         inspector={inspector}
@@ -154,29 +156,11 @@ export function ThresholdBarsVisual({
             return (
               <div
                 key={item.id}
-                ref={(el) => {
-                  itemRefs.current[idx] = el;
-                }}
-                role="button"
-                tabIndex={0}
-                data-chart-item-idx={idx}
-                aria-pressed={isActive}
                 onClick={(e) => {
                   if (isInteractiveChild(e.target)) return;
                   toggleIdx(idx);
                 }}
-                onKeyDown={(e) =>
-                  handleChartItemKeyDown({
-                    e,
-                    idx,
-                    count: rows.length,
-                    itemRefs,
-                    onSelect: setSelectedIdx,
-                    onToggle: toggleIdx,
-                  })
-                }
-                aria-label={`${item.label}: ${item.valueLabel}${item.meta ? `, ${item.meta}` : ''}`}
-                className={`grid grid-cols-1 sm:grid-cols-12 items-center gap-2 sm:gap-4 py-3 px-2 rounded-md cursor-pointer focus:outline-none focus:ring-2 focus:ring-accent ${
+                className={`grid grid-cols-1 sm:grid-cols-12 items-center gap-2 sm:gap-4 py-3 px-2 rounded-md ${
                   isActive ? 'bg-subtle ring-1 ring-accent/40' : 'hover:bg-subtle'
                 }`}
               >
@@ -202,33 +186,55 @@ export function ThresholdBarsVisual({
                 </div>
 
                 <div className="sm:col-span-5">
-                  <svg viewBox={`0 0 ${trackW} 24`} className="h-6 w-full block" aria-hidden="true">
-                    <rect
-                      x={padX}
-                      y={7}
-                      width={innerW}
-                      height={10}
-                      rx={2}
-                      fill="var(--color-subtle)"
-                    />
-                    <rect
-                      x={padX}
-                      y={7}
-                      width={Math.max(2, (widthPct / 100) * innerW)}
-                      height={10}
-                      rx={2}
-                      fill={barColor}
-                    />
-                    <line
-                      x1={toX(thresholdPct)}
-                      y1={1}
-                      x2={toX(thresholdPct)}
-                      y2={23}
-                      stroke="var(--color-err-ink)"
-                      strokeWidth="2"
-                      strokeDasharray="3 2"
-                    />
-                  </svg>
+                  <button
+                    type="button"
+                    ref={(el) => {
+                      itemRefs.current[idx] = el;
+                    }}
+                    data-chart-item-idx={idx}
+                    aria-pressed={isActive}
+                    aria-label={`${item.label}: ${item.valueLabel}${item.meta ? `, ${item.meta}` : ''}`}
+                    onClick={() => toggleIdx(idx)}
+                    onKeyDown={(e) =>
+                      handleChartItemKeyDown({
+                        e,
+                        idx,
+                        count: rows.length,
+                        itemRefs,
+                        onSelect: setSelectedIdx,
+                        onToggle: toggleIdx,
+                      })
+                    }
+                    className="flex min-h-11 sm:min-h-6 w-full items-center rounded-sm cursor-pointer focus:outline-none focus:ring-2 focus:ring-accent"
+                  >
+                    <svg viewBox={`0 0 ${trackW} 24`} className="h-6 w-full block" aria-hidden="true">
+                      <rect
+                        x={padX}
+                        y={7}
+                        width={innerW}
+                        height={10}
+                        rx={2}
+                        fill="var(--color-subtle)"
+                      />
+                      <rect
+                        x={padX}
+                        y={7}
+                        width={Math.max(2, (widthPct / 100) * innerW)}
+                        height={10}
+                        rx={2}
+                        fill={barColor}
+                      />
+                      <line
+                        x1={toX(thresholdPct)}
+                        y1={1}
+                        x2={toX(thresholdPct)}
+                        y2={23}
+                        stroke="var(--color-err-ink)"
+                        strokeWidth="2"
+                        strokeDasharray="3 2"
+                      />
+                    </svg>
+                  </button>
                 </div>
 
                 <div className="sm:col-span-3 flex sm:flex-col items-baseline sm:items-end justify-between sm:justify-center gap-2 sm:gap-0 text-xs whitespace-nowrap">

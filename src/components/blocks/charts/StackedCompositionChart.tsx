@@ -15,7 +15,7 @@ export interface StackedCompositionChartProps {
 
 export function StackedCompositionChart({ chart }: StackedCompositionChartProps) {
   const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
-  const itemRefs = useRef<Array<HTMLDivElement | null>>([]);
+  const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const rows = useMemo(
     () => computeStackedCompositionLayout(chart.points),
     [chart.points]
@@ -31,7 +31,7 @@ export function StackedCompositionChart({ chart }: StackedCompositionChartProps)
   const hasSecondary = Boolean(chart.secondarySeriesName || chart.points.some((p) => p.secondaryLabel));
   const hasCallout = chart.points.some((p) => Boolean(p.callout));
   const tableHeaders = [
-    'Entity',
+    'Record',
     chart.primarySeriesName || 'Primary',
     ...(hasSecondary ? [chart.secondarySeriesName || 'Secondary'] : []),
     ...(hasCallout ? ['Total'] : []),
@@ -92,29 +92,11 @@ export function StackedCompositionChart({ chart }: StackedCompositionChartProps)
           return (
             <div
               key={`${pt.label}-${idx}`}
-              ref={(el) => {
-                itemRefs.current[idx] = el;
-              }}
-              role="button"
-              tabIndex={0}
-              data-chart-item-idx={idx}
-              aria-pressed={isActive}
               onClick={(e) => {
                 if (isInteractiveChild(e.target)) return;
                 toggleIdx(idx);
               }}
-              onKeyDown={(e) =>
-                handleChartItemKeyDown({
-                  e,
-                  idx,
-                  count: rows.length,
-                  itemRefs,
-                  onSelect: setSelectedIdx,
-                  onToggle: toggleIdx,
-                })
-              }
-              aria-label={`${pt.label}: ${pt.callout ?? ''} (${pt.primaryLabel}${pt.secondaryLabel ? `, ${pt.secondaryLabel}` : ''})`}
-              className={`rounded-md p-2 cursor-pointer transition-colors focus:outline-none focus:ring-2 focus:ring-accent ${
+              className={`rounded-md p-2 transition-colors ${
                 isActive ? 'bg-subtle ring-1 ring-accent/40' : 'hover:bg-subtle'
               }`}
             >
@@ -149,25 +131,47 @@ export function StackedCompositionChart({ chart }: StackedCompositionChartProps)
                 </div>
               </div>
 
-              <div className="mt-1.5 h-3 w-full overflow-hidden rounded-sm bg-subtle border border-line-subtle">
-                <div
-                  className="flex h-full overflow-hidden rounded-sm"
-                  style={{ width: `${barWidthPct}%` }}
-                >
-                  {pShare > 0 && (
-                    <div
-                      className="h-full bg-accent"
-                      style={{ width: `${pShare}%` }}
-                    />
-                  )}
-                  {sShare > 0 && (
-                    <div
-                      className="h-full bg-warn-line"
-                      style={{ width: `${sShare}%` }}
-                    />
-                  )}
-                </div>
-              </div>
+              <button
+                type="button"
+                ref={(el) => {
+                  itemRefs.current[idx] = el;
+                }}
+                data-chart-item-idx={idx}
+                aria-pressed={isActive}
+                aria-label={`${pt.label}: ${pt.callout ?? ''} (${pt.primaryLabel}${pt.secondaryLabel ? `, ${pt.secondaryLabel}` : ''})`}
+                onClick={() => toggleIdx(idx)}
+                onKeyDown={(e) =>
+                  handleChartItemKeyDown({
+                    e,
+                    idx,
+                    count: rows.length,
+                    itemRefs,
+                    onSelect: setSelectedIdx,
+                    onToggle: toggleIdx,
+                  })
+                }
+                className="mt-1 flex min-h-11 sm:min-h-6 w-full items-center rounded-sm py-1.5 cursor-pointer focus:outline-none focus:ring-2 focus:ring-accent"
+              >
+                <span className="block h-3 w-full overflow-hidden rounded-sm bg-subtle border border-line-subtle">
+                  <span
+                    className="flex h-full overflow-hidden rounded-sm"
+                    style={{ width: `${barWidthPct}%` }}
+                  >
+                    {pShare > 0 && (
+                      <span
+                        className="block h-full bg-accent"
+                        style={{ width: `${pShare}%` }}
+                      />
+                    )}
+                    {sShare > 0 && (
+                      <span
+                        className="block h-full bg-warn-line"
+                        style={{ width: `${sShare}%` }}
+                      />
+                    )}
+                  </span>
+                </span>
+              </button>
             </div>
           );
         })}

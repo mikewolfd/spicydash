@@ -381,7 +381,7 @@ export async function buildFederalAgencyDossier(
         ? lineageStages
         : [
             {
-              label: `Active federal agency — ${agencyName}`,
+              label: `Active federal agency: ${agencyName}`,
               detail: parentAgency
                 ? `Component agency within ${parentAgency.name}. No predecessor mergers or formal renames are recorded in the Federal Register agency lineage table.`
                 : 'Independent or cabinet-level federal agency listed in the Federal Register directory with no recorded predecessor mergers or renames.',

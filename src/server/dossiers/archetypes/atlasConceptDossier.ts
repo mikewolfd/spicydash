@@ -112,7 +112,7 @@ export async function buildAtlasConceptDossier(
                   brand: {
                     kind: 'dashboard',
                     insightId: 'insight-healthcare',
-                    label: `Inspect ${drug.brand} in Healthcare & Drug Spending`,
+                    label: `Inspect ${drug.brand} in Healthcare and drug spending`,
                     explorer: { query: drug.brand },
                   },
                 },

@@ -108,7 +108,7 @@ export function TracerSharedConnectorCard({
                 ? 'linked institutions'
                 : item.targets.every((t) => !t.target.kind.toLowerCase().includes('org'))
                   ? 'linked people'
-                  : 'linked entities'}
+                  : 'linked records'}
             </span>
           </div>
 

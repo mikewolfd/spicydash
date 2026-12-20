@@ -182,7 +182,7 @@ export function UnifiedLiveExplorerBlock({
             <GlossaryText
               text={
                 data?.subtitle ||
-                'Search across the full indexed slice, sort any column, paginate, or export all matching rows as CSV.'
+                'Search matching records, sort any column, browse pages, or export all matching rows as CSV.'
               }
             />
           </p>

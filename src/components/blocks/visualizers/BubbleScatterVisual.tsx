@@ -5,6 +5,7 @@ import { CivicLink } from '../../CivicLink';
 import { ChartFrame, handleChartItemKeyDown } from '../../ui/ChartFrame';
 
 export interface BubbleScatterVisualProps {
+  title?: string;
   xAxisLabel: string;
   yAxisLabel: string;
   sizeNote: string;
@@ -193,6 +194,7 @@ function renderBubbleGridAndAxes(params: {
 }
 
 export function BubbleScatterVisual({
+  title,
   xAxisLabel,
   yAxisLabel,
   sizeNote,
@@ -252,7 +254,11 @@ export function BubbleScatterVisual({
       </div>
 
       <ChartFrame
-        ariaLabel={`Bubble scatter plot comparing ${xAxisLabel} and ${yAxisLabel}`}
+        ariaLabel={
+          title
+            ? `${title} — bubble scatter plot`
+            : `Bubble scatter plot comparing ${xAxisLabel} and ${yAxisLabel}`
+        }
         chartVariant="bubble-scatter"
         inspector={renderBubbleDetailBar(activePoint)}
         inspectorOpen={activePoint !== null}
@@ -264,7 +270,11 @@ export function BubbleScatterVisual({
           viewBox={`0 0 ${width} ${height}`}
           className="h-auto w-full block min-w-160"
           role="group"
-          aria-label={`Bubble scatter plot comparing ${xAxisLabel} and ${yAxisLabel}`}
+          aria-label={
+            title
+              ? `${title} — bubble scatter plot`
+              : `Bubble scatter plot comparing ${xAxisLabel} and ${yAxisLabel}`
+          }
         >
           {renderBubbleGridAndAxes({
             height,
@@ -279,7 +289,7 @@ export function BubbleScatterVisual({
             yTicks,
           })}
 
-          {plotted.map(({ pt, cx, cy, r, shortBrand, labelX, labelY, labelAnchor, needsLeader, showLabel }, idx) => {
+          {plotted.map(({ pt, cx, cy, r }, idx) => {
             const isActive = safeIdx === idx;
             return (
               <g
@@ -305,17 +315,6 @@ export function BubbleScatterVisual({
                   })
                 }
               >
-                {showLabel && needsLeader && (
-                  <line
-                    x1={cx}
-                    y1={cy}
-                    x2={labelX}
-                    y2={labelY - 4}
-                    stroke="var(--color-chart-axis)"
-                    strokeWidth="1"
-                    strokeDasharray="2 2"
-                  />
-                )}
                 <circle
                   cx={cx}
                   cy={cy}
@@ -331,7 +330,27 @@ export function BubbleScatterVisual({
                   stroke={isActive ? 'var(--color-ink)' : pt.color}
                   strokeWidth={isActive ? 2 : 1.5}
                 />
-                {showLabel && (
+              </g>
+            );
+          })}
+
+          <g aria-hidden="true" className="pointer-events-none">
+            {plotted.map(({ pt, cx, cy, shortBrand, labelX, labelY, labelAnchor, needsLeader, showLabel }, idx) => {
+              if (!showLabel) return null;
+              const isActive = safeIdx === idx;
+              return (
+                <g key={`label-${pt.id}`}>
+                  {needsLeader && (
+                    <line
+                      x1={cx}
+                      y1={cy}
+                      x2={labelX}
+                      y2={labelY - 4}
+                      stroke="var(--color-chart-axis)"
+                      strokeWidth="1"
+                      strokeDasharray="2 2"
+                    />
+                  )}
                   <text
                     x={labelX}
                     y={labelY}
@@ -342,10 +361,10 @@ export function BubbleScatterVisual({
                   >
                     {shortBrand}
                   </text>
-                )}
-              </g>
-            );
-          })}
+                </g>
+              );
+            })}
+          </g>
         </svg>
       </ChartFrame>
     </div>

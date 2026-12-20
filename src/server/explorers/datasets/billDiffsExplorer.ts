@@ -89,7 +89,7 @@ export function transformBillSectionDiffItemRows(
           cells: {
             bill: b ? `${b.code} (${b.congress}th)` : parseBillIdShortLabel(bid),
             section:
-              [secNum && secNum !== '0' ? `Sec. ${secNum}` : '', heading].filter(Boolean).join(' — ') ||
+              [secNum && secNum !== '0' ? `Section ${secNum}` : '', heading].filter(Boolean).join(': ') ||
               (rawOp === 'unchanged' ? 'Unchanged statutory provision' : 'Statutory text revision'),
             versions: `${formatBillVersionCode(s(r.from_version_code))} → ${formatBillVersionCode(s(r.to_version_code))}`,
             op,
@@ -135,7 +135,7 @@ export function transformBillVersionDiffRows(
         _filterVal: b?.policy || toStage || 'Other',
         cells: {
           bill: billCode,
-          title: b?.title || `${billCode} — Version revision`,
+          title: b?.title || `${billCode} version revision`,
           versions: `${formatBillVersionCode(s(r.from_version_code))} → ${toStage}`,
           changes: `+${added} / ~${mod} / -${rem}`,
           date: s(r.to_version_date).slice(0, 10) || '—',
@@ -273,7 +273,7 @@ export function transformCongressBillsCatalog(
     const filterVal = formatCongressFilter(item.congress);
     const subjectLine =
       item.subjects.slice(0, 3).join(' · ') || item.meta?.policy || 'Federal legislation';
-    const titleText = item.meta?.title || `${billLabel} — ${subjectLine}`;
+    const titleText = item.meta?.title || `${billLabel}: ${subjectLine}`;
     const ext = composeCongressBillUrl(item.billId);
     return {
       id: `bill-${item.billId}`,
@@ -352,7 +352,7 @@ export async function buildCongressBillsDataset(
 
   return {
     title: 'Explore congressional bills and resolutions',
-    subtitle: 'Browse legislation across Congresses (103rd–119th) by policy subject, bill number, or Congress session — select any bill to open its legislative profile.',
+    subtitle: 'Browse legislation across Congresses (103rd–119th) by policy subject, bill number, or Congress session. Select any bill to open its legislative profile.',
     searchPlaceholder: 'Search policy subject, bill number, title, or sponsor (e.g. Medicare, H.R. 1, Energy)…',
     sourceTable: 'bill_subjects',
     tabs: BILL_DIFFS_TABS,
@@ -434,7 +434,7 @@ export async function loadBillDiffsExplorer(
   const rows = transformBillVersionDiffRows(raw, billRows);
   return {
     title: 'Explore bill version changes and section diffs',
-    subtitle: 'Congressional bill version pairs joined with full bill titles — click any bill to inspect section-by-section diffs.',
+    subtitle: 'Congressional bill version pairs joined with full bill titles. Select any bill to inspect section-by-section changes.',
     searchPlaceholder: 'Search bill number, title, or version stage (e.g. H.R., Appropriations, Enrolled)…',
     sourceTable: 'section_diffs',
     tabs: BILL_DIFFS_TABS,

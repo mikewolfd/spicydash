@@ -127,7 +127,7 @@ export function Header({
           </div>
           <nav
             aria-label="Primary navigation"
-            className="flex flex-wrap items-center justify-between gap-x-3 border-t border-line-subtle"
+            className="flex flex-nowrap items-center justify-between gap-x-2 border-t border-line-subtle"
           >
             <a
               href="#explore-dashboards"

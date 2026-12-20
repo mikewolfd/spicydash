@@ -58,7 +58,7 @@ function buildNonprofit527Tables(
   if (contribs.length > 0 || contribCoverage?.state === 'partial_sample') {
     const scope =
       contribCoverage?.state === 'partial_sample'
-        ? `Sampled from the ${contribCoverage.loadedRows.toLocaleString('en-US')} most recent of ${contribCoverage.sourceTotalRows.toLocaleString('en-US')} rows in irs527_contributions (file is unsorted by EIN; full totals appear in Form 8872 above).`
+        ? `Sampled from the ${contribCoverage.loadedRows.toLocaleString('en-US')} most recent of ${contribCoverage.sourceTotalRows.toLocaleString('en-US')} IRS 527 Schedule A filings (source file is unsorted by EIN; full totals appear in Form 8872 above).`
         : undefined;
     tables.push({
       id: 'irs527-contributions',
@@ -90,7 +90,7 @@ function buildNonprofit527Tables(
   if (exps.length > 0 || expCoverage?.state === 'partial_sample') {
     const scope =
       expCoverage?.state === 'partial_sample'
-        ? `Sampled from the ${expCoverage.loadedRows.toLocaleString('en-US')} most recent of ${expCoverage.sourceTotalRows.toLocaleString('en-US')} rows in irs527_expenditures (file is unsorted by EIN; full totals appear in Form 8872 above).`
+        ? `Sampled from the ${expCoverage.loadedRows.toLocaleString('en-US')} most recent of ${expCoverage.sourceTotalRows.toLocaleString('en-US')} IRS 527 Schedule B filings (source file is unsorted by EIN; full totals appear in Form 8872 above).`
         : undefined;
     tables.push({
       id: 'irs527-expenditures',

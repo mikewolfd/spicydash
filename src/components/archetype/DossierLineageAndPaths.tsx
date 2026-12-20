@@ -82,7 +82,7 @@ export function DossierTwoHopSection({
             Notable two-step connections
           </h2>
           <p className="mt-1 text-sm text-ink-secondary">
-            Pre-ranked indirect ties through shared people, PACs, or organizations (filtering out broad super-hubs).
+            Indirect ties through shared people, PACs, or organizations (excluding broad shared institutions).
           </p>
         </div>
         <span className="text-xs text-ink-muted">

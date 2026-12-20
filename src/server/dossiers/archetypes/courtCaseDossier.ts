@@ -66,7 +66,7 @@ export function transformCourtCaseDossier(
         { id: 'f-arg', cells: { field: 'Oral argument date', value: formatCleanDateToken(s(matched.date_argument)) || '—' } },
         { id: 'f-dec', cells: { field: 'Decision date', value: formatCleanDateToken(s(matched.date_decision)) || '—' } },
         { id: 'f-vote', cells: { field: 'Vote split', value: voteSplit } },
-        { id: 'f-prec', cells: { field: 'Precedent alteration', value: altered ? 'Yes — altered prior precedent' : 'No' } },
+        { id: 'f-prec', cells: { field: 'Precedent alteration', value: altered ? 'Yes, altered prior precedent' : 'No' } },
       ],
     },
   ];

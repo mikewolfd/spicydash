@@ -9,13 +9,14 @@ import {
 } from '../../ui/ChartFrame';
 
 export interface RankedBarVisualProps {
+  title?: string;
   legend?: { label: string; color: string }[];
   items: RankedBarItem[];
 }
 
-export function RankedBarVisual({ legend, items }: RankedBarVisualProps) {
+export function RankedBarVisual({ title, legend, items }: RankedBarVisualProps) {
   const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
-  const itemRefs = useRef<Array<HTMLDivElement | null>>([]);
+  const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const maxVal = Math.max(...items.map((i) => Math.abs(i.value)), 1);
   const safeIdx =
     selectedIdx !== null && selectedIdx < items.length ? selectedIdx : null;
@@ -72,7 +73,7 @@ export function RankedBarVisual({ legend, items }: RankedBarVisualProps) {
       )}
 
       <ChartFrame
-        ariaLabel="Ranked horizontal bar chart"
+        ariaLabel={title ? `${title} — ranked horizontal bar chart` : 'Ranked horizontal bar chart'}
         chartVariant="ranked-bars"
         scrollBox={false}
         inspector={inspector}
@@ -89,29 +90,11 @@ export function RankedBarVisual({ legend, items }: RankedBarVisualProps) {
             return (
               <div
                 key={item.id}
-                ref={(el) => {
-                  itemRefs.current[idx] = el;
-                }}
-                role="button"
-                tabIndex={0}
-                data-chart-item-idx={idx}
-                aria-pressed={isActive}
                 onClick={(e) => {
                   if (isInteractiveChild(e.target)) return;
                   toggleIdx(idx);
                 }}
-                onKeyDown={(e) =>
-                  handleChartItemKeyDown({
-                    e,
-                    idx,
-                    count: items.length,
-                    itemRefs,
-                    onSelect: setSelectedIdx,
-                    onToggle: toggleIdx,
-                  })
-                }
-                aria-label={`${item.label}: ${item.valueLabel}${item.sublabel ? `, ${item.sublabel}` : ''}`}
-                className={`rounded-md py-1.5 px-2 cursor-pointer transition-colors focus:outline-none focus:ring-2 focus:ring-accent ${
+                className={`rounded-md py-1.5 px-2 transition-colors ${
                   isActive ? 'bg-subtle ring-1 ring-accent/40' : 'hover:bg-subtle'
                 }`}
               >
@@ -141,20 +124,42 @@ export function RankedBarVisual({ legend, items }: RankedBarVisualProps) {
                   </div>
                 </div>
 
-                <svg
-                  viewBox="0 0 400 10"
-                  preserveAspectRatio="none"
-                  className="mt-1.5 h-2.5 w-full block"
-                  aria-hidden="true"
+                <button
+                  type="button"
+                  ref={(el) => {
+                    itemRefs.current[idx] = el;
+                  }}
+                  data-chart-item-idx={idx}
+                  aria-pressed={isActive}
+                  aria-label={`${item.label}: ${item.valueLabel}${item.sublabel ? `, ${item.sublabel}` : ''}`}
+                  onClick={() => toggleIdx(idx)}
+                  onKeyDown={(e) =>
+                    handleChartItemKeyDown({
+                      e,
+                      idx,
+                      count: items.length,
+                      itemRefs,
+                      onSelect: setSelectedIdx,
+                      onToggle: toggleIdx,
+                    })
+                  }
+                  className="mt-1 flex min-h-11 sm:min-h-6 w-full items-center rounded-sm py-1.5 cursor-pointer focus:outline-none focus:ring-2 focus:ring-accent"
                 >
-                  <rect width="400" height="10" rx="2" fill="var(--color-subtle)" />
-                  <rect
-                    width={Math.max(2, (widthPct / 100) * 400)}
-                    height="10"
-                    rx="2"
-                    fill={item.color ?? 'var(--color-chart-1)'}
-                  />
-                </svg>
+                  <svg
+                    viewBox="0 0 400 10"
+                    preserveAspectRatio="none"
+                    className="h-2.5 w-full block"
+                    aria-hidden="true"
+                  >
+                    <rect width="400" height="10" rx="2" fill="var(--color-subtle)" />
+                    <rect
+                      width={Math.max(2, (widthPct / 100) * 400)}
+                      height="10"
+                      rx="2"
+                      fill={item.color ?? 'var(--color-chart-1)'}
+                    />
+                  </svg>
+                </button>
               </div>
             );
           })}

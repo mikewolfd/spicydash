@@ -113,6 +113,7 @@ export function TracerCorridorCard({
             variant="secondary"
             size="compact"
             aria-expanded={isExpanded}
+            aria-label={`${isExpanded ? 'Hide connectors' : 'Inspect connectors'} for ${link.target.label}`}
             onClick={onToggleExpand}
           >
             <span>{isExpanded ? 'Hide connectors' : 'Inspect'}</span>

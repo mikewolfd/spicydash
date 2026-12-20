@@ -360,7 +360,10 @@ export function jumpToSectionById(sectionId: string): boolean {
   if (typeof document === 'undefined') return false;
   const el = document.getElementById(sectionId);
   if (!el) return false;
-  el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  const prefersReduced =
+    typeof window !== 'undefined' &&
+    Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+  el.scrollIntoView({ behavior: prefersReduced ? 'auto' : 'smooth', block: 'start' });
   if (!el.hasAttribute('tabindex')) {
     el.setAttribute('tabindex', '-1');
   }

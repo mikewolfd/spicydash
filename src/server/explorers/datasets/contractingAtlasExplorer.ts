@@ -65,13 +65,13 @@ export function transformSamExclusionRows(
       const name = normalizeDisplayName(
         s(r.name_raw) || `${s(r.first_name_raw)} ${s(r.last_name_raw)}`.trim()
       );
-      const cls = s(r.classification_raw, 'Entity');
+      const cls = s(r.classification_raw, 'Organization');
       const uei = s(r.uei);
       return {
         id: `sam-ex-${s(r.native_id) || i}`,
         _filterVal: cls,
         cells: {
-          name: name || 'Unnamed entity',
+          name: name || 'Unnamed record',
           classification: cls,
           uei: uei || '—',
           snapshot: s(r.snapshot_date).slice(0, 10) || '—',
@@ -87,7 +87,7 @@ export function transformSamExclusionRows(
           : undefined,
       };
     })
-    .filter((r) => r.cells.name !== 'Unnamed entity');
+    .filter((r) => r.cells.name !== 'Unnamed record');
 }
 
 export function transformSamOpportunityRows(
@@ -228,8 +228,8 @@ export async function loadContractingAtlasExplorer(
     const rows = transformSamExclusionRows(raw);
     return {
       title: 'Explore federal awards, exclusions, and GSA leases',
-      subtitle: 'Entities and individuals listed on the federal SAM.gov exclusion and debarment register.',
-      searchPlaceholder: 'Search excluded entity name, individual, or UEI…',
+      subtitle: 'Organizations and individuals listed on the federal SAM.gov exclusion and debarment register.',
+      searchPlaceholder: 'Search excluded firm, person, or UEI…',
       sourceTable: 'sam_exclusion_observations',
       tabs: CONTRACTING_TABS,
       activeTab,

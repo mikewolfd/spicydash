@@ -140,7 +140,7 @@ export function DataTableToolbar({
 
         {section.trailId && onInspectTrail && (
           <Button variant="ghost" onClick={() => onInspectTrail(section.trailId!)}>
-            <span>Inspect trail SQL →</span>
+            <span>Inspect SQL query →</span>
           </Button>
         )}
 
@@ -163,7 +163,7 @@ export function DataTableToolbar({
           role={csvStatus.kind === 'error' ? 'alert' : 'status'}
           aria-live="polite"
           className={`flex flex-wrap items-center gap-2 text-xs ${
-            csvStatus.kind === 'error' ? 'text-danger-ink' : 'text-ink-secondary'
+            csvStatus.kind === 'error' ? 'text-err-ink' : 'text-ink-secondary'
           }`}
         >
           <span>{csvStatus.message}</span>

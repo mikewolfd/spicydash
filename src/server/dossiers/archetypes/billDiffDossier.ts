@@ -261,7 +261,7 @@ export function buildBillDiffTables(
       rows: displayedDiffItems.map((it, idx) => {
         const rawSec = s(it.section_number);
         const seqNum = n(it.seq);
-        const secLabel = rawSec || (seqNum === 0 ? 'Intro / General' : `Sec. ${seqNum}`);
+        const secLabel = rawSec || (seqNum === 0 ? 'Introduction' : `Section ${seqNum}`);
         const rawOp = s(it.op).toLowerCase();
         const opLabel = rawOp ? rawOp.charAt(0).toUpperCase() + rawOp.slice(1) : 'Modified';
         return {
@@ -270,7 +270,7 @@ export function buildBillDiffTables(
             sec: secLabel,
             op: opLabel,
             heading: clip(s(it.heading) || '—', 140),
-            dollars: it.financial_amounts_changed ? 'Funding / dollar amount changed' : '—',
+            dollars: it.financial_amounts_changed ? 'Funding or dollar amount changed' : '—',
           },
         };
       }),
@@ -473,7 +473,7 @@ export function transformBillDiffDossier(
     plainSummary:
       latestSummaryText ||
       (s(matchedBill?.latest_action_text)
-        ? `${billCode} — Latest action (${formatCleanDateToken(s(matchedBill?.latest_action_date))}): ${s(matchedBill?.latest_action_text)}.`
+        ? `${billCode}. Latest action (${formatCleanDateToken(s(matchedBill?.latest_action_date))}): ${s(matchedBill?.latest_action_text)}.`
         : `${billCode}${sessionLabel ? ` from the ${sessionLabel}` : ''}${billSubjects.length > 0 ? `, tagged under ${billSubjects.slice(0, 4).join(', ')}${billSubjects.length > 4 ? ` and ${billSubjects.length - 4} more subjects` : ''}` : ''}.`),
     whyItMatters:
       committees.length > 0

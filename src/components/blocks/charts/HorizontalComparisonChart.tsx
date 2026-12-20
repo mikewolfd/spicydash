@@ -20,7 +20,7 @@ export function HorizontalComparisonChart({
   onFilterSelect,
 }: HorizontalComparisonChartProps) {
   const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
-  const itemRefs = useRef<Array<HTMLDivElement | null>>([]);
+  const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const maxVal = Math.max(
     ...chart.points.flatMap((p) => [
       Math.abs(p.primaryValue),
@@ -100,29 +100,11 @@ export function HorizontalComparisonChart({
           return (
             <div
               key={`${pt.label}-${index}`}
-              ref={(el) => {
-                itemRefs.current[index] = el;
-              }}
-              role="button"
-              tabIndex={0}
-              data-chart-item-idx={index}
-              aria-pressed={isActive}
-              aria-label={`${pt.label}: ${pt.primaryLabel}${pt.secondaryLabel ? `, ${pt.secondaryLabel}` : ''}`}
               onClick={(e) => {
                 if (isInteractiveChild(e.target)) return;
                 toggleIdx(index);
               }}
-              onKeyDown={(e) =>
-                handleChartItemKeyDown({
-                  e,
-                  idx: index,
-                  count: chart.points.length,
-                  itemRefs,
-                  onSelect: setSelectedIdx,
-                  onToggle: toggleIdx,
-                })
-              }
-              className={`space-y-1.5 rounded-md p-2 cursor-pointer transition-colors focus:outline-none focus:ring-2 focus:ring-accent ${
+              className={`space-y-1.5 rounded-md p-2 transition-colors ${
                 isActive ? 'bg-subtle ring-1 ring-accent/40' : 'hover:bg-subtle'
               }`}
             >
@@ -162,22 +144,42 @@ export function HorizontalComparisonChart({
                 </div>
               </div>
 
-              <div className="space-y-1">
-                <div className="h-2.5 w-full overflow-hidden rounded-sm bg-subtle">
-                  <div
-                    className="h-full rounded-sm bg-accent"
+              <button
+                type="button"
+                ref={(el) => {
+                  itemRefs.current[index] = el;
+                }}
+                data-chart-item-idx={index}
+                aria-pressed={isActive}
+                aria-label={`${pt.label}: ${pt.primaryLabel}${pt.secondaryLabel ? `, ${pt.secondaryLabel}` : ''}`}
+                onClick={() => toggleIdx(index)}
+                onKeyDown={(e) =>
+                  handleChartItemKeyDown({
+                    e,
+                    idx: index,
+                    count: chart.points.length,
+                    itemRefs,
+                    onSelect: setSelectedIdx,
+                    onToggle: toggleIdx,
+                  })
+                }
+                className="flex min-h-11 sm:min-h-6 w-full flex-col justify-center space-y-1 rounded-sm py-1 cursor-pointer focus:outline-none focus:ring-2 focus:ring-accent"
+              >
+                <span className="block h-2.5 w-full overflow-hidden rounded-sm bg-subtle">
+                  <span
+                    className="block h-full rounded-sm bg-accent"
                     style={{ width: `${pWidth}%` }}
                   />
-                </div>
+                </span>
                 {sWidth != null && (
-                  <div className="h-2.5 w-full overflow-hidden rounded-sm bg-subtle">
-                    <div
-                      className="h-full rounded-sm bg-warn-line"
+                  <span className="block h-2.5 w-full overflow-hidden rounded-sm bg-subtle">
+                    <span
+                      className="block h-full rounded-sm bg-warn-line"
                       style={{ width: `${sWidth}%` }}
                     />
-                  </div>
+                  </span>
                 )}
-              </div>
+              </button>
 
               {pt.note && <div className="font-sans text-xs text-ink-muted">{pt.note}</div>}
             </div>

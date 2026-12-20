@@ -9,6 +9,7 @@ import {
 } from '../../ui/ChartFrame';
 
 export interface RangeBarVisualProps {
+  title?: string;
   minBound: number;
   maxBound: number;
   ticks: { value: number; label: string }[];
@@ -17,6 +18,7 @@ export interface RangeBarVisualProps {
 }
 
 export function RangeBarVisual({
+  title,
   minBound,
   maxBound,
   ticks,
@@ -24,7 +26,7 @@ export function RangeBarVisual({
   items,
 }: RangeBarVisualProps) {
   const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
-  const itemRefs = useRef<Array<HTMLDivElement | null>>([]);
+  const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const safeIdx =
     selectedIdx !== null && selectedIdx < items.length ? selectedIdx : null;
   const activeItem = safeIdx !== null ? items[safeIdx] ?? null : null;
@@ -90,7 +92,7 @@ export function RangeBarVisual({
       </div>
 
       <ChartFrame
-        ariaLabel="Disclosed dollar range chart"
+        ariaLabel={title ? `${title} — disclosed dollar range chart` : 'Disclosed dollar range chart'}
         chartVariant="range-bars"
         scrollBox={false}
         inspector={inspector}
@@ -139,29 +141,11 @@ export function RangeBarVisual({
             return (
               <div
                 key={item.id}
-                ref={(el) => {
-                  itemRefs.current[idx] = el;
-                }}
-                role="button"
-                tabIndex={0}
-                data-chart-item-idx={idx}
-                aria-pressed={isActive}
                 onClick={(e) => {
                   if (isInteractiveChild(e.target)) return;
                   toggleIdx(idx);
                 }}
-                onKeyDown={(e) =>
-                  handleChartItemKeyDown({
-                    e,
-                    idx,
-                    count: items.length,
-                    itemRefs,
-                    onSelect: setSelectedIdx,
-                    onToggle: toggleIdx,
-                  })
-                }
-                aria-label={`${item.label}: ${item.directionLabel}, ${item.rangeLabel}${item.dateLabel ? ` on ${item.dateLabel}` : ''}`}
-                className={`grid grid-cols-1 sm:grid-cols-12 items-center gap-2 sm:gap-4 py-3 px-2 rounded-md cursor-pointer focus:outline-none focus:ring-2 focus:ring-accent ${
+                className={`grid grid-cols-1 sm:grid-cols-12 items-center gap-2 sm:gap-4 py-3 px-2 rounded-md ${
                   isActive ? 'bg-subtle ring-1 ring-accent/40' : 'hover:bg-subtle'
                 }`}
               >
@@ -193,40 +177,62 @@ export function RangeBarVisual({
                 </div>
 
                 <div className="sm:col-span-5">
-                  <svg viewBox={`0 0 ${trackW} 24`} className="h-6 w-full block" aria-hidden="true">
-                    {ticks.map((t) => {
-                      const pct = projectLogPercent(t.value, minBound, maxBound);
-                      return (
-                        <line
-                          key={t.value}
-                          x1={toX(pct)}
-                          y1={4}
-                          x2={toX(pct)}
-                          y2={20}
-                          stroke="var(--color-chart-grid)"
-                          strokeWidth="1"
-                        />
-                      );
-                    })}
-                    <rect
-                      x={padX}
-                      y={10}
-                      width={innerW}
-                      height={4}
-                      rx={2}
-                      fill="var(--color-chart-grid)"
-                    />
-                    <rect
-                      x={x1}
-                      y={7}
-                      width={x2 - x1}
-                      height={10}
-                      rx={2}
-                      fill={item.color}
-                    />
-                    <rect x={x1} y={5} width={3} height={14} rx={1} fill={item.color} />
-                    <rect x={x2 - 3} y={5} width={3} height={14} rx={1} fill={item.color} />
-                  </svg>
+                  <button
+                    type="button"
+                    ref={(el) => {
+                      itemRefs.current[idx] = el;
+                    }}
+                    data-chart-item-idx={idx}
+                    aria-pressed={isActive}
+                    aria-label={`${item.label}: ${item.directionLabel}, ${item.rangeLabel}${item.dateLabel ? ` on ${item.dateLabel}` : ''}`}
+                    onClick={() => toggleIdx(idx)}
+                    onKeyDown={(e) =>
+                      handleChartItemKeyDown({
+                        e,
+                        idx,
+                        count: items.length,
+                        itemRefs,
+                        onSelect: setSelectedIdx,
+                        onToggle: toggleIdx,
+                      })
+                    }
+                    className="flex min-h-11 sm:min-h-6 w-full items-center rounded-sm cursor-pointer focus:outline-none focus:ring-2 focus:ring-accent"
+                  >
+                    <svg viewBox={`0 0 ${trackW} 24`} className="h-6 w-full block" aria-hidden="true">
+                      {ticks.map((t) => {
+                        const pct = projectLogPercent(t.value, minBound, maxBound);
+                        return (
+                          <line
+                            key={t.value}
+                            x1={toX(pct)}
+                            y1={4}
+                            x2={toX(pct)}
+                            y2={20}
+                            stroke="var(--color-chart-grid)"
+                            strokeWidth="1"
+                          />
+                        );
+                      })}
+                      <rect
+                        x={padX}
+                        y={10}
+                        width={innerW}
+                        height={4}
+                        rx={2}
+                        fill="var(--color-chart-grid)"
+                      />
+                      <rect
+                        x={x1}
+                        y={7}
+                        width={x2 - x1}
+                        height={10}
+                        rx={2}
+                        fill={item.color}
+                      />
+                      <rect x={x1} y={5} width={3} height={14} rx={1} fill={item.color} />
+                      <rect x={x2 - 3} y={5} width={3} height={14} rx={1} fill={item.color} />
+                    </svg>
+                  </button>
                 </div>
 
                 <div className="sm:col-span-3 font-mono text-xs font-semibold tabular-nums text-ink sm:text-right">

@@ -169,9 +169,7 @@ export function DossierHeader({
                 if (onOpenConnections) {
                   onOpenConnections();
                 } else {
-                  document
-                    .getElementById('dossier-connection-tracer')
-                    ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                  jumpToSectionById('dossier-connection-tracer');
                 }
               }}
             >

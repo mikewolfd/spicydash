@@ -79,6 +79,9 @@ const DEFAULT_HEADER = [
   'visual_status',
   'visual_reviewed',
   'visual_notes',
+  'ux_status',
+  'ux_reviewed',
+  'ux_notes',
 ];
 
 function parseCsvLine(line: string): string[] {
@@ -340,6 +343,9 @@ function runAuditCsv(): void {
       visual_status: 'not_applicable',
       visual_reviewed: 'no',
       visual_notes: '',
+      ux_status: 'needs_fix',
+      ux_reviewed: 'no',
+      ux_notes: '',
     });
   }
 

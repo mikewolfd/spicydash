@@ -202,7 +202,7 @@ export function ExplorerFilterBar({
           aria-live="polite"
           className={`flex flex-wrap items-center gap-2 rounded-md border px-3 py-2 text-xs ${
             exportStatus.kind === 'error'
-              ? 'border-danger-line bg-danger-bg text-danger-ink'
+              ? 'border-err-line bg-err-bg text-err-ink'
               : 'border-line-subtle bg-subtle text-ink-secondary'
           }`}
         >

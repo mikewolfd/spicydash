@@ -94,7 +94,7 @@ export function HomeCatalogAccessStrip({
             </div>
             <p className="mt-2.5 text-sm leading-relaxed text-ink-secondary">
               Connect Claude, ChatGPT, or a local coding agent to inspect
-              tables and ask cross-government questions directly — e.g.,{' '}
+              tables and ask cross-government questions directly, for example:{' '}
               <span className="italic text-ink">
                 “Which top Medicare drug makers lobbied Congress while FDA rules were under review?”
               </span>
@@ -117,7 +117,7 @@ export function HomeCatalogAccessStrip({
             </ControlRow>
             {copyAiFallback && (
               <p role="status" className="mt-2 text-xs text-ink-secondary">
-                Clipboard unavailable — select and copy the URL above.
+                Clipboard unavailable. Select and copy the URL above.
               </p>
             )}
           </div>

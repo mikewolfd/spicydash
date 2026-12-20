@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { ChevronDown, ChevronUp, FileText, Search } from 'lucide-react';
 import type { ExecutiveOrderDocumentContent } from '../../../types/entities';
+import { jumpToSectionById } from '../../../utils/destinationModel';
 import { Button } from '../../ui/Button';
 import { Card } from '../../ui/Card';
 import { ControlRow, TextInput } from '../../ui/ControlRow';
@@ -45,15 +46,11 @@ export function EoDocumentBodySection({ content }: EoDocumentBodySectionProps) {
     if (isHidden && !expanded) {
       setExpanded(true);
       window.setTimeout(() => {
-        document
-          .getElementById(`eo-section-${sectionNum}`)
-          ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        jumpToSectionById(`eo-section-${sectionNum}`);
       }, 60);
       return;
     }
-    document
-      .getElementById(`eo-section-${sectionNum}`)
-      ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    jumpToSectionById(`eo-section-${sectionNum}`);
   };
 
   return (

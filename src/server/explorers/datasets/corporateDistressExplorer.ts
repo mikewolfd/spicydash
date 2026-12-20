@@ -149,7 +149,7 @@ export async function loadCorporateDistressExplorer(
     const rows = transformSecFilingExplorerRows(filRows, multi);
     return {
       title: 'Explore bankruptcy filings and SEC corporate reports',
-      subtitle: 'Live SEC EDGAR filings (10-K, 10-Q, 8-K, Form 4) resolved to canonical corporate profiles.',
+      subtitle: 'Live SEC EDGAR filings (10-K, 10-Q, 8-K, Form 4) linked to parent company profiles.',
       searchPlaceholder: 'Search issuer name, CIK, or SEC form type (e.g. 10-K, 8-K)…',
       sourceTable: 'sec_filings',
       tabs: DISTRESS_TABS,

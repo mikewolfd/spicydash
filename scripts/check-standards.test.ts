@@ -506,14 +506,14 @@ test('Rule 16 (Axiom I): requires dossier bounded reads to read and propagate co
   );
 });
 
-test('Rule 17 (DAG CSV): fails when a source file is missing from docs/DAG_COMPLIANCE_INVENTORY.csv', () => {
+test('Rule 17 (DAG CSV): fails on missing rows, malformed columns, trailing blanks, or invalid UX review entries', () => {
   withTempRepo(
     {
       'src/App.tsx': `export const ok = 1;\n`,
       'src/utils/missing.ts': `export const m = 2;\n`,
       'docs/DAG_COMPLIANCE_INVENTORY.csv': [
-        'order,file,layer,lines,fan_in,fan_out,imports,status,reviewed',
-        '1,src/App.tsx,L6 composition-root,1,0,0,,compliant,yes',
+        'order,file,layer,lines,fan_in,fan_out,imports,status,reviewed,ux_status,ux_reviewed,ux_notes',
+        '1,src/App.tsx,L6 composition-root,1,0,0,,compliant,yes,pass,yes,Checked App shell landmarks and focus (UX-45).',
       ].join('\n') + '\n',
     },
     (dir) => {
@@ -537,8 +537,8 @@ test('Rule 17 (DAG CSV): fails when a source file is missing from docs/DAG_COMPL
     {
       'src/App.tsx': `export const ok = 1;\n`,
       'docs/DAG_COMPLIANCE_INVENTORY.csv': [
-        'order,file,layer,lines,fan_in,fan_out,imports,status,reviewed,notes',
-        '1,src/App.tsx,L6 composition-root,1,0,0,,compliant,yes,unquoted, comma, note',
+        'order,file,layer,lines,fan_in,fan_out,imports,status,reviewed,notes,ux_status,ux_reviewed,ux_notes',
+        '1,src/App.tsx,L6 composition-root,1,0,0,,compliant,yes,unquoted, comma, note,pass,yes,Checked App shell.',
       ].join('\n') + '\n',
     },
     (dir) => {
@@ -548,7 +548,7 @@ test('Rule 17 (DAG CSV): fails when a source file is missing from docs/DAG_COMPL
       });
       const hits = res.violations.filter((v) => v.rule === 'csv-inventory-coverage');
       assert.ok(
-        hits.some((h) => /expected 10/.test(h.detail)),
+        hits.some((h) => /expected 13/.test(h.detail)),
         JSON.stringify(hits)
       );
     }
@@ -558,8 +558,8 @@ test('Rule 17 (DAG CSV): fails when a source file is missing from docs/DAG_COMPL
     {
       'src/App.tsx': `export const ok = 1;\n`,
       'docs/DAG_COMPLIANCE_INVENTORY.csv': [
-        'order,file,layer,lines,fan_in,fan_out,imports,status,reviewed,notes',
-        '1,src/App.tsx,L6 composition-root,1,0,0,,compliant,yes,ok',
+        'order,file,layer,lines,fan_in,fan_out,imports,status,reviewed,notes,ux_status,ux_reviewed,ux_notes',
+        '1,src/App.tsx,L6 composition-root,1,0,0,,compliant,yes,ok,pass,yes,Checked App shell.',
       ].join('\n') + '\n\n',
     },
     (dir) => {
@@ -572,6 +572,82 @@ test('Rule 17 (DAG CSV): fails when a source file is missing from docs/DAG_COMPL
         hits.some((h) => /empty trailing line/i.test(h.detail)),
         JSON.stringify(hits)
       );
+    }
+  );
+
+  withTempRepo(
+    {
+      'src/App.tsx': `export const ok = 1;\n`,
+      'docs/DAG_COMPLIANCE_INVENTORY.csv': [
+        'order,file,layer,lines,fan_in,fan_out,imports,status,reviewed',
+        '1,src/App.tsx,L6 composition-root,1,0,0,,compliant,yes',
+      ].join('\n') + '\n',
+    },
+    (dir) => {
+      const res = checkRepoStandards(dir, {
+        oversizedBaseline: {},
+        oversizedFunctionsBaseline: {},
+      });
+      const hits = res.violations.filter((v) => v.rule === 'csv-inventory-coverage');
+      assert.ok(
+        hits.some((h) => /missing required UX column/i.test(h.detail)),
+        JSON.stringify(hits)
+      );
+    }
+  );
+
+  withTempRepo(
+    {
+      'src/a.ts': `export const a = 1;\n`,
+      'src/b.ts': `export const b = 2;\n`,
+      'src/c.ts': `export const c = 3;\n`,
+      'src/d.ts': `export const d = 4;\n`,
+      'docs/DAG_COMPLIANCE_INVENTORY.csv': [
+        'order,file,layer,lines,fan_in,fan_out,imports,status,reviewed,ux_status,ux_reviewed,ux_notes',
+        '1,src/a.ts,L1 domain,1,0,0,,compliant,yes,needs_fix,yes,Has unresolved UX copy issue in a.ts.',
+        '2,src/b.ts,L1 domain,1,0,0,,compliant,yes,pass,no,Pending review for b.ts.',
+        '3,src/c.ts,L1 domain,1,0,0,,compliant,yes,not_applicable,yes,Pure helper note.',
+        '4,src/d.ts,L1 domain,1,0,0,,compliant,yes,not_applicable,yes,pure helper note.',
+      ].join('\n') + '\n',
+    },
+    (dir) => {
+      const res = checkRepoStandards(dir, {
+        oversizedBaseline: {},
+        oversizedFunctionsBaseline: {},
+      });
+      const hits = res.violations.filter((v) => v.rule === 'csv-inventory-coverage');
+      assert.ok(
+        hits.some((h) => h.file === 'src/a.ts' && /ux_status="needs_fix"/.test(h.detail)),
+        JSON.stringify(hits)
+      );
+      assert.ok(
+        hits.some((h) => h.file === 'src/b.ts' && /ux_reviewed="no"/.test(h.detail)),
+        JSON.stringify(hits)
+      );
+      assert.ok(
+        hits.some((h) => h.file === 'src/d.ts' && /duplicate ux_notes matching "src\/c\.ts"/.test(h.detail)),
+        JSON.stringify(hits)
+      );
+    }
+  );
+
+  withTempRepo(
+    {
+      'src/a.ts': `export const a = 1;\n`,
+      'src/b.ts': `export const b = 2;\n`,
+      'docs/DAG_COMPLIANCE_INVENTORY.csv': [
+        'order,file,layer,lines,fan_in,fan_out,imports,status,reviewed,ux_status,ux_reviewed,ux_notes',
+        '1,src/a.ts,L1 domain,1,0,0,,compliant,yes,pass,yes,Verified a.ts labels against UX-32.',
+        '2,src/b.ts,L1 domain,1,0,0,,compliant,yes,not_applicable,yes,Pure arithmetic constant in b.ts.',
+      ].join('\n') + '\n',
+    },
+    (dir) => {
+      const res = checkRepoStandards(dir, {
+        oversizedBaseline: {},
+        oversizedFunctionsBaseline: {},
+      });
+      const hits = res.violations.filter((v) => v.rule === 'csv-inventory-coverage');
+      assert.deepEqual(hits, []);
     }
   );
 

@@ -279,7 +279,7 @@ export function InsightDashboardView({
               onOpenArchetype={onOpenArchetype}
               initialFrom="Federal Communications Commission"
               initialTo="AT&T"
-              title="Trace public-record connections between any two entities"
+              title="Trace public-record connections between any two records"
               subtitle="Find the shortest documented path linking two federal agencies, companies, committees, or individuals across congressional, lobbying, and oversight records."
             />
           )}

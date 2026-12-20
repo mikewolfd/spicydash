@@ -15,7 +15,7 @@ export interface BenchmarkBarChartProps {
 
 export function BenchmarkBarChart({ chart }: BenchmarkBarChartProps) {
   const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
-  const itemRefs = useRef<Array<HTMLDivElement | null>>([]);
+  const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const { benchmark, benchmarkPct, ticks, rows } = useMemo(
     () => computeBenchmarkBarLayout(chart),
     [chart]
@@ -113,29 +113,11 @@ export function BenchmarkBarChart({ chart }: BenchmarkBarChartProps) {
           return (
             <div
               key={`${pt.label}-${idx}`}
-              ref={(el) => {
-                itemRefs.current[idx] = el;
-              }}
-              role="button"
-              tabIndex={0}
-              data-chart-item-idx={idx}
-              aria-pressed={isActive}
               onClick={(e) => {
                 if (isInteractiveChild(e.target)) return;
                 toggleIdx(idx);
               }}
-              onKeyDown={(e) =>
-                handleChartItemKeyDown({
-                  e,
-                  idx,
-                  count: rows.length,
-                  itemRefs,
-                  onSelect: setSelectedIdx,
-                  onToggle: toggleIdx,
-                })
-              }
-              aria-label={`${pt.label}: ${pt.primaryLabel}, ${deltaText} (${benchmark}-day benchmark)`}
-              className={`grid grid-cols-1 sm:grid-cols-12 items-center gap-2 sm:gap-4 py-3 px-2 rounded-md cursor-pointer transition-colors focus:outline-none focus:ring-2 focus:ring-accent ${
+              className={`grid grid-cols-1 sm:grid-cols-12 items-center gap-2 sm:gap-4 py-3 px-2 rounded-md transition-colors ${
                 isActive ? 'bg-subtle ring-1 ring-accent/40' : 'hover:bg-subtle'
               }`}
             >
@@ -158,18 +140,40 @@ export function BenchmarkBarChart({ chart }: BenchmarkBarChartProps) {
                 )}
               </div>
 
-              <div className="sm:col-span-6 relative h-6 flex items-center">
-                <div className="h-2.5 w-full overflow-hidden rounded-sm bg-subtle border border-line-subtle">
-                  <div
-                    className={`h-full rounded-sm ${barClass}`}
-                    style={{ width: `${widthPct}%` }}
+              <div className="sm:col-span-6">
+                <button
+                  type="button"
+                  ref={(el) => {
+                    itemRefs.current[idx] = el;
+                  }}
+                  data-chart-item-idx={idx}
+                  aria-pressed={isActive}
+                  aria-label={`${pt.label}: ${pt.primaryLabel}, ${deltaText} (${benchmark}-day benchmark)`}
+                  onClick={() => toggleIdx(idx)}
+                  onKeyDown={(e) =>
+                    handleChartItemKeyDown({
+                      e,
+                      idx,
+                      count: rows.length,
+                      itemRefs,
+                      onSelect: setSelectedIdx,
+                      onToggle: toggleIdx,
+                    })
+                  }
+                  className="relative flex min-h-11 sm:min-h-6 w-full items-center rounded-sm cursor-pointer focus:outline-none focus:ring-2 focus:ring-accent"
+                >
+                  <span className="block h-2.5 w-full overflow-hidden rounded-sm bg-subtle border border-line-subtle">
+                    <span
+                      className={`block h-full rounded-sm ${barClass}`}
+                      style={{ width: `${widthPct}%` }}
+                    />
+                  </span>
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute top-0 bottom-0 border-l-2 border-dashed border-err-line"
+                    style={{ left: `${benchmarkPct}%` }}
                   />
-                </div>
-                <span
-                  aria-hidden="true"
-                  className="pointer-events-none absolute top-0 bottom-0 border-l-2 border-dashed border-err-line"
-                  style={{ left: `${benchmarkPct}%` }}
-                />
+                </button>
               </div>
 
               <div className="sm:col-span-3 flex sm:flex-col items-baseline sm:items-end justify-between sm:justify-center gap-2 sm:gap-0 font-mono text-xs tabular-nums whitespace-nowrap">

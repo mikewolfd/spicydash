@@ -17,7 +17,7 @@ import { HomeActivityRow } from './HomeActivityRow';
 const STREAM_FILTERS: { key: FeedStream; label: string }[] = [
   { key: 'all', label: 'All' },
   { key: 'legislation', label: 'Legislation' },
-  { key: 'rulemaking', label: 'Executive & Rules' },
+  { key: 'rulemaking', label: 'Executive and rules' },
   { key: 'courts', label: 'Courts' },
   { key: 'money', label: 'Money' },
   { key: 'oversight', label: 'Oversight' },
@@ -103,7 +103,7 @@ export function HomeActivityFeedSection({
         </div>
         <span className="min-w-0 text-xs text-ink-muted tabular-nums">
           {activityLoading && !activityFeed
-            ? 'Loading...'
+            ? 'Loading…'
             : activityFeed
               ? activityFeed.windowStart && activityFeed.windowEnd
                 ? `${formatReadableDate(activityFeed.windowStart)} – ${formatReadableDate(activityFeed.windowEnd)} · ${visibleFeed.length} shown`

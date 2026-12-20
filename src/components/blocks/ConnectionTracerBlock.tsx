@@ -57,7 +57,7 @@ export function ConnectionTracerBlock({
                 ? state.analysis?.found
                   ? state.analysis.narrativeHighlight
                   : state.analysisLoading
-                    ? 'Checking shared connections and outside links across public records...'
+                    ? 'Checking shared connections and outside links across public records…'
                     : 'See shared connections, key people and groups linking to outside institutions, or trace a path between any two records.'
                 : 'Search documented relationships connecting federal agencies, companies, committees, and individuals.'}
           </p>
@@ -104,17 +104,17 @@ export function ConnectionTracerBlock({
                 <span className="font-mono tabular-nums text-ink-secondary">
                   {state.summary.nodeCount.toLocaleString('en-US')}
                 </span>{' '}
-                indexed entities ·{' '}
+                indexed records ·{' '}
               </>
             ) : null}
             <span className="font-mono tabular-nums text-ink-secondary">
               {state.summary.totalEdges.toLocaleString('en-US')}
             </span>{' '}
-            verified links
+            linked records
           </span>
         ) : state.summaryError ? (
           <span className="text-xs text-ink-muted">
-            Graph index unavailable
+            Connection index unavailable
           </span>
         ) : null}
       </div>

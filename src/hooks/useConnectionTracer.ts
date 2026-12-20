@@ -292,7 +292,7 @@ export function useConnectionTracer({
 
   return {
     isAnchored,
-    displayAnchor: anchorLabel || anchorKey || 'this entity',
+    displayAnchor: anchorLabel || anchorKey || 'this record',
     activeTab,
     setActiveTab,
     selectedCluster,

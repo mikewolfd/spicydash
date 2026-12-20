@@ -10,6 +10,7 @@ import {
 } from '../../ui/ChartFrame';
 
 export interface DumbbellVisualProps {
+  title?: string;
   min: number;
   max: number;
   unit: string;
@@ -57,6 +58,7 @@ function renderDumbbellInspector(
 }
 
 export function DumbbellVisual({
+  title,
   min,
   max,
   unit,
@@ -64,7 +66,7 @@ export function DumbbellVisual({
   items,
 }: DumbbellVisualProps) {
   const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
-  const itemRefs = useRef<Array<HTMLDivElement | null>>([]);
+  const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const seriesByKey = new Map(series.map((s) => [s.key, s]));
   const safeIdx =
     selectedIdx !== null && selectedIdx < items.length ? selectedIdx : null;
@@ -108,7 +110,7 @@ export function DumbbellVisual({
       </div>
 
       <ChartFrame
-        ariaLabel="Group score dumbbell chart"
+        ariaLabel={title ? `${title} — group score dumbbell chart` : 'Group score dumbbell chart'}
         chartVariant="dumbbell"
         scrollBox={false}
         inspector={inspector}
@@ -153,29 +155,11 @@ export function DumbbellVisual({
             return (
               <div
                 key={item.id}
-                ref={(el) => {
-                  itemRefs.current[idx] = el;
-                }}
-                role="button"
-                tabIndex={0}
-                data-chart-item-idx={idx}
-                aria-pressed={isActive}
                 onClick={(e) => {
                   if (isInteractiveChild(e.target)) return;
                   toggleIdx(idx);
                 }}
-                onKeyDown={(e) =>
-                  handleChartItemKeyDown({
-                    e,
-                    idx,
-                    count: items.length,
-                    itemRefs,
-                    onSelect: setSelectedIdx,
-                    onToggle: toggleIdx,
-                  })
-                }
-                aria-label={`${item.label} (${item.sublabel ?? ''}): ${item.dots.map((d) => `${seriesByKey.get(d.seriesKey)?.label ?? d.seriesKey} ${d.label}`).join(', ')}`}
-                className={`grid grid-cols-1 sm:grid-cols-12 items-center gap-2 sm:gap-4 py-3 px-2 rounded-md cursor-pointer focus:outline-none focus:ring-2 focus:ring-accent ${
+                className={`grid grid-cols-1 sm:grid-cols-12 items-center gap-2 sm:gap-4 py-3 px-2 rounded-md ${
                   isActive ? 'bg-subtle ring-1 ring-accent/40' : 'hover:bg-subtle'
                 }`}
               >
@@ -200,63 +184,85 @@ export function DumbbellVisual({
                 </div>
 
                 <div className="sm:col-span-5">
-                  <svg
-                    viewBox={`0 0 ${trackW} 28`}
-                    className="h-7 w-full block"
-                    aria-hidden="true"
+                  <button
+                    type="button"
+                    ref={(el) => {
+                      itemRefs.current[idx] = el;
+                    }}
+                    data-chart-item-idx={idx}
+                    aria-pressed={isActive}
+                    aria-label={`${item.label} (${item.sublabel ?? ''}): ${item.dots.map((d) => `${seriesByKey.get(d.seriesKey)?.label ?? d.seriesKey} ${d.label}`).join(', ')}`}
+                    onClick={() => toggleIdx(idx)}
+                    onKeyDown={(e) =>
+                      handleChartItemKeyDown({
+                        e,
+                        idx,
+                        count: items.length,
+                        itemRefs,
+                        onSelect: setSelectedIdx,
+                        onToggle: toggleIdx,
+                      })
+                    }
+                    className="flex min-h-11 sm:min-h-7 w-full items-center rounded-sm cursor-pointer focus:outline-none focus:ring-2 focus:ring-accent"
                   >
-                    {ticks.map((t) => (
+                    <svg
+                      viewBox={`0 0 ${trackW} 28`}
+                      className="h-7 w-full block"
+                      aria-hidden="true"
+                    >
+                      {ticks.map((t) => (
+                        <line
+                          key={t}
+                          x1={toX(t)}
+                          y1={4}
+                          x2={toX(t)}
+                          y2={24}
+                          stroke={t === 50 ? 'var(--color-chart-axis)' : 'var(--color-chart-grid)'}
+                          strokeWidth="1"
+                        />
+                      ))}
                       <line
-                        key={t}
-                        x1={toX(t)}
-                        y1={4}
-                        x2={toX(t)}
-                        y2={24}
-                        stroke={t === 50 ? 'var(--color-chart-axis)' : 'var(--color-chart-grid)'}
-                        strokeWidth="1"
+                        x1={padX}
+                        y1={14}
+                        x2={trackW - padX}
+                        y2={14}
+                        stroke="var(--color-chart-grid)"
+                        strokeWidth="4"
+                        strokeLinecap="round"
                       />
-                    ))}
-                    <line
-                      x1={padX}
-                      y1={14}
-                      x2={trackW - padX}
-                      y2={14}
-                      stroke="var(--color-chart-grid)"
-                      strokeWidth="4"
-                      strokeLinecap="round"
-                    />
-                    <line
-                      x1={toX(leftPct)}
-                      y1={14}
-                      x2={toX(rightPct)}
-                      y2={14}
-                      stroke="var(--color-chart-axis)"
-                      strokeWidth="6"
-                      strokeLinecap="round"
-                    />
-                    {item.dots.map((d, dotIdx) => {
-                      const pos = projectLinearPercent(d.value, min, max);
-                      const sMeta = seriesByKey.get(d.seriesKey);
-                      const duplicateBefore = item.dots
-                        .slice(0, dotIdx)
-                        .some((prev) => Math.abs(prev.value - d.value) <= 2);
-                      return (
-                        <circle
-                          key={d.seriesKey}
-                          cx={toX(pos)}
-                          cy={duplicateBefore ? 8 : 14}
-                          r={isActive ? 7 : 6}
-                          fill={sMeta?.color ?? 'var(--color-chart-1)'}
-                          stroke="var(--color-card)"
-                          strokeWidth="2"
-                        >
-                          <title>
-                            {`${sMeta?.label ?? d.seriesKey}: ${d.label}`}
-                          </title>
-                        </circle>
-                      );
-                    })}
-                  </svg>
+                      <line
+                        x1={toX(leftPct)}
+                        y1={14}
+                        x2={toX(rightPct)}
+                        y2={14}
+                        stroke="var(--color-chart-axis)"
+                        strokeWidth="6"
+                        strokeLinecap="round"
+                      />
+                      {item.dots.map((d, dotIdx) => {
+                        const pos = projectLinearPercent(d.value, min, max);
+                        const sMeta = seriesByKey.get(d.seriesKey);
+                        const duplicateBefore = item.dots
+                          .slice(0, dotIdx)
+                          .some((prev) => Math.abs(prev.value - d.value) <= 2);
+                        return (
+                          <circle
+                            key={d.seriesKey}
+                            cx={toX(pos)}
+                            cy={duplicateBefore ? 8 : 14}
+                            r={isActive ? 7 : 6}
+                            fill={sMeta?.color ?? 'var(--color-chart-1)'}
+                            stroke="var(--color-card)"
+                            strokeWidth="2"
+                          >
+                            <title>
+                              {`${sMeta?.label ?? d.seriesKey}: ${d.label}`}
+                            </title>
+                          </circle>
+                        );
+                      })}
+                    </svg>
+                  </button>
                 </div>
 
                 <div className="sm:col-span-3 flex items-center justify-start sm:justify-end gap-1.5 font-mono text-xs tabular-nums whitespace-nowrap">

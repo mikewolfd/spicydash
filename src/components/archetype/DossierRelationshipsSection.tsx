@@ -233,7 +233,7 @@ export function DossierRelationshipsSection({
                 : 'Connected people and organizations'}
             </h2>
             <p className="mt-1 text-sm text-ink-secondary">
-              Documented roles, former officials, memberships, and congressional testimony linked directly to this record—ranked with recent and active ties first.
+              Documented roles, former officials, memberships, and congressional testimony linked directly to this record, ranked with recent and active ties first.
             </p>
           </div>
           <span className="text-xs text-ink-muted shrink-0">

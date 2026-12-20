@@ -195,7 +195,7 @@ export function DashboardShell({
             role={csvStatus.kind === 'error' ? 'alert' : 'status'}
             aria-live="polite"
             className={`mt-3 flex flex-wrap items-center gap-2 border-t border-line-subtle pt-2.5 text-xs ${
-              csvStatus.kind === 'error' ? 'text-danger-ink' : 'text-ink-secondary'
+              csvStatus.kind === 'error' ? 'text-err-ink' : 'text-ink-secondary'
             }`}
           >
             <span>{csvStatus.message}</span>

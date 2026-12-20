@@ -185,7 +185,11 @@ export function DataTableBlock({
       </div>
 
       {showVisual && section.visual ? (
-        <TableVisualizer visual={section.visual} onOpenRecordId={onOpenRecordId} />
+        <TableVisualizer
+          title={section.title}
+          visual={section.visual}
+          onOpenRecordId={onOpenRecordId}
+        />
       ) : useRecords ? (
         <div className="mt-4">
           <RecordList<DataTableRow>

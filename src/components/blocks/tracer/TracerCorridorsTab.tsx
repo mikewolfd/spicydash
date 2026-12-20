@@ -141,7 +141,7 @@ export function TracerCorridorsTab({
           )}
 
           <p className="mt-2.5 text-xs leading-relaxed text-ink-muted">
-            Ranked by how many specific people or organizations connect both sides, giving more weight to focused connectors and skipping broad catch-all hubs with more than{' '}
+            Ranked by how many specific people or organizations connect both sides, giving more weight to focused connectors and skipping broad shared institutions with more than{' '}
             {analysis.summary.hubDegreeThreshold} links.
             {analysis.summary.scannedNeighbors <
               analysis.summary.directConnections &&

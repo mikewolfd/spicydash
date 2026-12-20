@@ -63,7 +63,7 @@ function buildSearchHeadingText(args: {
     args.effectiveTypeFilter === 'all'
       ? Math.max(args.totalCount, args.totalDirectoryMatches + args.topicCount + args.matchingInsightCount)
       : args.totalCount;
-  return `${count.toLocaleString('en-US')} ${args.totalCount === 1 ? 'match' : 'matches'} for “${args.trimmedQuery}”`;
+  return `${count.toLocaleString('en-US')} ${count === 1 ? 'match' : 'matches'} for “${args.trimmedQuery}”`;
 }
 
 function matchLocalTopicsAndInsights(

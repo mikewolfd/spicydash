@@ -238,23 +238,23 @@ function renderInsightRoute(props: AppMainRouterProps & { insightId: string; exp
               omitShellHeading
             />
           </Suspense>
-        ) : activeInsightLoading ? (
+        ) : activeInsightError && !activeInsightLoading ? (
+          <AsyncState
+            kind="failed"
+            subject="this dashboard"
+            title="Could not load this dashboard"
+            detail={activeInsightError}
+            retryable={activeInsightRetryable}
+            onRetry={onRetryActiveInsight}
+            retryLabel="Retry dashboard"
+            className="mt-4"
+          />
+        ) : (
           <AsyncState
             kind={activeInsightSlow ? 'slow' : 'loading'}
             subject="this dashboard"
             variant="cards"
             rows={3}
-            className="mt-4"
-          />
-        ) : (
-          <AsyncState
-            kind="failed"
-            subject="this dashboard"
-            title="Could not load this dashboard"
-            detail={activeInsightError ?? undefined}
-            retryable={activeInsightRetryable}
-            onRetry={onRetryActiveInsight}
-            retryLabel="Retry dashboard"
             className="mt-4"
           />
         )}

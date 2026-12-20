@@ -127,11 +127,25 @@ export async function fetchCsvDownload(
     headers: { Accept: 'text/csv, text/plain;q=0.9' },
   });
   if (!response.ok) {
-    throw new Error(`Export returned HTTP ${response.status}`);
+    throw new ApiError(
+      'Couldn’t download the CSV file. Check your connection and try again.',
+      {
+        kind: 'server',
+        retryable: response.status === 429 || response.status >= 500,
+        status: response.status,
+      }
+    );
   }
   const contentType = response.headers.get('content-type') || '';
   if (contentType.includes('text/html')) {
-    throw new Error('Server returned an unexpected HTML page instead of CSV.');
+    throw new ApiError(
+      'Couldn’t download the CSV file right now. Please try again in a moment.',
+      {
+        kind: 'bad-response',
+        retryable: true,
+        status: response.status,
+      }
+    );
   }
   const disposition = response.headers.get('content-disposition');
   const match = disposition?.match(/filename="?([^";\r\n]+)"?/i);

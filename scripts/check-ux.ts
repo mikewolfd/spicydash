@@ -8,12 +8,12 @@
  *   4. Unknown route / topic / dashboard / profile render honest Not Found (no Retry, no blank)
  *   5. Direct profile load does not show "Back to search"
  *   6. Single <h1>, landmarks, skip link, and no internal columns in default Source Drawer preview
- *   7. 5-view quality matrix (Home, Search, EPA, Budget Dashboard, Healthcare Topic) at 390px & 1280px:
+ *   7. 7-view quality matrix (Home, Search, EPA, Budget, Bill Diffs, Money & Influence, Healthcare Topic) at 390px & 1280px:
  *      - CLS <= 0.05
  *      - No sideways scroll at 390px
  *      - Zero third-party hosts before click
  *      - Zero duplicate /api/* GET requests on load
- *      - axe-core WCAG 2.2 AA zero violations
+ *      - axe-core WCAG 2.2 AA + best-practice zero violations
  *
  * Optional flags:
  *   --base-url=http://localhost:3000
@@ -42,7 +42,7 @@ const INTERNAL_DRAWER_COLUMNS = new Set([
   '__index',
 ]);
 
-const CORE_FIVE_PAGES: ReadonlyArray<{ id: string; label: string; hash: string }> = [
+const CORE_MATRIX_PAGES: ReadonlyArray<{ id: string; label: string; hash: string }> = [
   { id: 'home', label: 'Home', hash: '#/' },
   { id: 'search', label: 'Search (EPA)', hash: '#/search?q=EPA' },
   {
@@ -51,6 +51,12 @@ const CORE_FIVE_PAGES: ReadonlyArray<{ id: string; label: string; hash: string }
     hash: '#/entity/federal-agency/urn%3Aref%3Afederal-register-agency%3A145',
   },
   { id: 'dashboard', label: 'Budget dashboard', hash: '#/dashboard/insight-budget' },
+  { id: 'bill-diffs', label: 'Bill diffs dashboard', hash: '#/dashboard/insight-bill-diffs' },
+  {
+    id: 'money-influence',
+    label: 'Money & influence dashboard',
+    hash: '#/dashboard/insight-money-influence',
+  },
   { id: 'topic', label: 'Healthcare topic', hash: '#/topic/topic-healthcare' },
 ];
 
@@ -76,9 +82,13 @@ function parseUxCliArgs(): { baseUrl: string; only: string } {
 }
 
 async function launchBrowser(): Promise<Browser> {
-  const executablePath = fs.existsSync(CHROME_HEADLESS_CANDIDATE)
-    ? CHROME_HEADLESS_CANDIDATE
-    : undefined;
+  const envChrome = process.env.CHROME_PATH?.trim();
+  const executablePath =
+    envChrome && fs.existsSync(envChrome)
+      ? envChrome
+      : fs.existsSync(CHROME_HEADLESS_CANDIDATE)
+        ? CHROME_HEADLESS_CANDIDATE
+        : undefined;
   return chromium.launch({
     headless: true,
     executablePath,
@@ -545,7 +555,7 @@ async function runCoreFiveMatrix(
     { name: 'desktop', width: 1280, height: 800 },
   ];
 
-  for (const target of CORE_FIVE_PAGES) {
+  for (const target of CORE_MATRIX_PAGES) {
     if (only && !target.id.includes(only) && !'matrix'.includes(only)) continue;
 
     for (const vp of viewports) {
@@ -594,7 +604,7 @@ async function runCoreFiveMatrix(
           const res = await axe.run(document, {
             runOnly: {
               type: 'tag',
-              values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'],
+              values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'],
             },
           });
           return res.violations.map((v) => ({
@@ -694,7 +704,7 @@ async function runUxGateCli(): Promise<void> {
       console.log('5-6/7 Journeys 5 & 6: Direct profile load, landmarks, skip link, and drawer columns');
       await runJourney5And6DirectLoadAndDrawer(browser, baseUrl, failures);
     }
-    console.log('7/7 Core 5-view matrix (CLS <= 0.05, 390px overflow, axe WCAG 2.2 AA, 3P/dup API):');
+    console.log('7/7 Core 7-view matrix (CLS <= 0.05, 390px overflow, axe WCAG 2.2 AA + best-practice, 3P/dup API):');
     await runCoreFiveMatrix(browser, baseUrl, baseOrigin, only, failures);
   } finally {
     await browser.close();

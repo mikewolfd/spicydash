@@ -716,12 +716,30 @@ export function findMissingCsvInventoryViolations(
     ];
   }
 
+  const uxStatusIdx = header.indexOf('ux_status');
+  const uxReviewedIdx = header.indexOf('ux_reviewed');
+  const uxNotesIdx = header.indexOf('ux_notes');
+  const missingUxCols = [
+    uxStatusIdx === -1 ? 'ux_status' : null,
+    uxReviewedIdx === -1 ? 'ux_reviewed' : null,
+    uxNotesIdx === -1 ? 'ux_notes' : null,
+  ].filter((c): c is string => c !== null);
+  if (missingUxCols.length > 0) {
+    violations.push({
+      rule: 'csv-inventory-coverage',
+      file: 'docs/DAG_COMPLIANCE_INVENTORY.csv',
+      detail: `DAG compliance inventory CSV is missing required UX column(s): ${missingUxCols.join(', ')}`,
+    });
+  }
+
   const MIN_REAL_REPO_CSV_ROWS = 378;
   const tracked = new Set<string>();
+  const seenUxNotes = new Map<string, string>();
   const dataRowCount = lines.length - 1;
 
   for (let i = 1; i < lines.length; i += 1) {
     const row = parseCsvRow(lines[i]);
+    const fileVal = row[fileIdx]?.trim() || `line ${i + 1}`;
     if (row.length !== header.length) {
       violations.push({
         rule: 'csv-inventory-coverage',
@@ -729,8 +747,47 @@ export function findMissingCsvInventoryViolations(
         detail: `CSV line ${i + 1} (${row[fileIdx] ?? 'unknown'}) has ${row.length} fields; expected ${header.length} (check for unquoted commas)`,
       });
     }
-    const fileVal = row[fileIdx]?.trim();
-    if (fileVal) tracked.add(fileVal);
+    if (row[fileIdx]?.trim()) tracked.add(row[fileIdx].trim());
+
+    if (missingUxCols.length === 0 && row.length === header.length) {
+      const uxStatus = (row[uxStatusIdx] ?? '').trim();
+      const uxReviewed = (row[uxReviewedIdx] ?? '').trim();
+      const uxNotes = (row[uxNotesIdx] ?? '').trim();
+
+      if (uxReviewed !== 'yes') {
+        violations.push({
+          rule: 'csv-inventory-coverage',
+          file: fileVal,
+          detail: `CSV row has ux_reviewed="${uxReviewed || '(empty)'}"; expected "yes"`,
+        });
+      }
+      if (uxStatus !== 'pass' && uxStatus !== 'not_applicable') {
+        violations.push({
+          rule: 'csv-inventory-coverage',
+          file: fileVal,
+          detail: `CSV row has ux_status="${uxStatus || '(empty)'}"; expected "pass" or "not_applicable"`,
+        });
+      }
+      if (!uxNotes) {
+        violations.push({
+          rule: 'csv-inventory-coverage',
+          file: fileVal,
+          detail: 'CSV row has empty ux_notes; every file must carry a unique review note',
+        });
+      } else {
+        const normNote = uxNotes.toLowerCase();
+        const prevFile = seenUxNotes.get(normNote);
+        if (prevFile) {
+          violations.push({
+            rule: 'csv-inventory-coverage',
+            file: fileVal,
+            detail: `CSV row has duplicate ux_notes matching "${prevFile}"`,
+          });
+        } else {
+          seenUxNotes.set(normNote, fileVal);
+        }
+      }
+    }
   }
 
   if (dataRowCount < graph.files.length) {

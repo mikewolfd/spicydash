@@ -8,20 +8,23 @@ import { StackedSplitVisual } from './visualizers/StackedSplitVisual';
 import { ThresholdBarsVisual } from './visualizers/ThresholdBarsVisual';
 
 interface TableVisualizerProps {
+  title?: string;
   visual: TableVisualConfig;
   onOpenRecordId?: (recordId: string) => void;
 }
 
 export function TableVisualizer({
+  title,
   visual,
   onOpenRecordId,
 }: TableVisualizerProps) {
   switch (visual.kind) {
     case 'ranked-bar':
-      return <RankedBarVisual legend={visual.legend} items={visual.items} />;
+      return <RankedBarVisual title={title} legend={visual.legend} items={visual.items} />;
     case 'stacked-split':
       return (
         <StackedSplitVisual
+          title={title}
           primarySeriesName={visual.primarySeriesName}
           secondarySeriesName={visual.secondarySeriesName}
           primaryColor={visual.primaryColor}
@@ -32,6 +35,7 @@ export function TableVisualizer({
     case 'bubble-scatter':
       return (
         <BubbleScatterVisual
+          title={title}
           xAxisLabel={visual.xAxisLabel}
           yAxisLabel={visual.yAxisLabel}
           sizeNote={visual.sizeNote}
@@ -45,6 +49,7 @@ export function TableVisualizer({
     case 'dumbbell':
       return (
         <DumbbellVisual
+          title={title}
           min={visual.min}
           max={visual.max}
           unit={visual.unit}
@@ -55,6 +60,7 @@ export function TableVisualizer({
     case 'range-bar':
       return (
         <RangeBarVisual
+          title={title}
           minBound={visual.minBound}
           maxBound={visual.maxBound}
           ticks={visual.ticks}
@@ -65,6 +71,7 @@ export function TableVisualizer({
     case 'threshold-bars':
       return (
         <ThresholdBarsVisual
+          title={title}
           thresholdValue={visual.thresholdValue}
           thresholdLabel={visual.thresholdLabel}
           unitLabel={visual.unitLabel}

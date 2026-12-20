@@ -207,7 +207,7 @@ export function buildEntityGraphSummaryAndStats(
             ? `${displayTitle} is listed as a ${formatOrgKindLabel(resolvedOrg.orgKind)} with no supporting relationship records in this release. Same-name registrations in other federal systems (such as SEC, SAM.gov, or FEC) remain separate records.`
             : exactCommittee
               ? `${exactCommittee.is_current ? 'Active' : 'Historical'} ${exactCommittee.chamber ? `${exactCommittee.chamber.charAt(0).toUpperCase() + exactCommittee.chamber.slice(1)} ` : 'congressional '}committee (${exactCommittee.system_code.toUpperCase()}) recorded in the congressional committee directory with no direct relationship records matched.`
-              : `No supporting relationship records matched "${displayTitle}" in the indexed entity directory.`;
+              : `No supporting relationship records matched "${displayTitle}" in the indexed records directory.`;
 
   const stats: LiveArchetypeDossier['stats'] = [];
   if (totalEdgeCount > 0) {
@@ -218,7 +218,7 @@ export function buildEntityGraphSummaryAndStats(
       scopeNote: projectedAsOfScope,
       targetSectionId: 'profile-relationships',
       filterRole: 'all',
-      plainNote: 'Direct relationship records tied to this entity.',
+      plainNote: 'Direct relationship records tied to this record.',
       stafferNote: canonicalEntityId
         ? `projected_relationships exact ID ${canonicalEntityId}`
         : 'projected_relationships exact canonical ID matches.',
@@ -309,7 +309,7 @@ export function buildEntityGraphSummaryAndStats(
       stats.push({
         label: 'Corporate hierarchy',
         value: `${parentOrg.subsidiaryCount.toLocaleString('en-US')} linked`,
-        unit: 'entities',
+        unit: 'organizations',
         scopeNote: `Ultimate parent: ${parentOrg.name}`,
         targetSectionId: 'profile-relationships',
         filterRole: 'ultimate_parent',
@@ -330,7 +330,7 @@ export function buildEntityGraphRelationshipsTable(
   const edgeColumns: LiveArchetypeDossier['tables'][number]['columns'] = [
     { key: 'subject', label: 'Person or organization' },
     { key: 'relation', label: 'Relationship' },
-    { key: 'object', label: 'Connected entity' },
+    { key: 'object', label: 'Connected record' },
     { key: 'dates', label: 'Dates or status', mono: true },
     { key: 'detail', label: 'Role or source detail' },
     ...(conflictCount > 0 ? [{ key: 'flag', label: 'Data flag' }] : []),

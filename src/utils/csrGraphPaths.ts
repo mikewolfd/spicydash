@@ -127,7 +127,7 @@ export function findCsrShortestPath(
       found: false,
       hopCount: 0,
       edges: [],
-      note: `"${missingName}" was not found in the pre-compiled people and organizations connection graph. Pick a suggested name from the dropdown.`,
+      note: `"${missingName}" was not found in the linked people and organizations index. Pick a suggested name from the list.`,
     };
   }
 
@@ -140,7 +140,7 @@ export function findCsrShortestPath(
       found: true,
       hopCount: 0,
       edges: [],
-      note: 'Start and target resolve to the same public-record entity.',
+      note: 'Start and target are the same public record.',
     };
   }
 
@@ -161,7 +161,7 @@ export function findCsrShortestPath(
       found: false,
       hopCount: 0,
       edges: [],
-      note: `No connection found within ${safeHops} steps across ${storage.nodeCount.toLocaleString('en-US')} indexed entities.`,
+      note: `No connection found within ${safeHops} steps across ${storage.nodeCount.toLocaleString('en-US')} indexed records.`,
     };
   }
 
@@ -175,8 +175,8 @@ export function findCsrShortestPath(
     hopCount: pathEdges.length,
     edges: pathEdges,
     note: usedHubFallback
-      ? `Connected in ${pathEdges.length} ${pathEdges.length === 1 ? 'step' : 'steps'} (via a high-volume institutional hub).`
-      : `Verified in ${pathEdges.length} ${pathEdges.length === 1 ? 'step' : 'steps'} across pre-compiled public records.`,
+      ? `Connected in ${pathEdges.length} ${pathEdges.length === 1 ? 'step' : 'steps'} (through a large shared organization).`
+      : `Connected in ${pathEdges.length} ${pathEdges.length === 1 ? 'step' : 'steps'} across linked public records.`,
   };
 }
 

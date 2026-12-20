@@ -387,7 +387,7 @@ export function buildCsrGraphIndex(
           found: false,
           anchor: { id: nodeQuery, label: nodeQuery, kind: 'unknown', degree: 0 },
           narrativeHighlight:
-            'This record is not indexed in the entity relationship graph.',
+            'This record has no linked public records in the connection index.',
           summary: {
             directConnections: 0,
             weightedPartnersCount: 0,
