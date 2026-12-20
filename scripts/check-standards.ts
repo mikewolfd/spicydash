@@ -18,6 +18,7 @@
  *  14. CL-VIS-1 static visual rules
  *  15. CL-VIS-1 CSS token contrast matrix and global wrap discipline
  *  16. Capped/bounded dossier reads must capture and propagate CoverageState
+ *  17. Every source file in the repo graph must have a row in docs/DAG_COMPLIANCE_INVENTORY.csv
  *
  * Usage:
  *   npx tsx scripts/check-standards.ts
@@ -25,7 +26,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buildRepoGraph, isTestFile } from './dagShared.ts';
+import { buildRepoGraph, findMissingCsvInventoryViolations, isTestFile } from './dagShared.ts';
 import {
   findAnyOrTsIgnore,
   findDuplicateTopLevelFunctions,
@@ -234,6 +235,9 @@ export function checkRepoStandards(
 
   // Rule 15: CL-VIS-1 CSS token contrast matrix & global wrap discipline
   violations.push(...findCssTokenAndWrapViolations(root));
+
+  // Rule 17: every source file must be tracked in docs/DAG_COMPLIANCE_INVENTORY.csv
+  violations.push(...findMissingCsvInventoryViolations(root, graph));
 
   violations.sort(
     (a, b) =>

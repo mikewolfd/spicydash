@@ -632,3 +632,88 @@ export function buildRepoGraph(
     ),
   };
 }
+
+/**
+ * Checks that every source file in the repository graph has a corresponding row
+ * in docs/DAG_COMPLIANCE_INVENTORY.csv. Skips only when the CSV does not exist
+ * (for synthetic temp repositories in unit tests).
+ */
+export function findMissingCsvInventoryViolations(
+  root: string,
+  graph: RepoGraph
+): Array<{ rule: string; file: string; detail: string }> {
+  const csvPath = path.join(root, 'docs', 'DAG_COMPLIANCE_INVENTORY.csv');
+  if (!fs.existsSync(csvPath)) return [];
+
+  const raw = fs.readFileSync(csvPath, 'utf8');
+  const lines = raw.split(/\r?\n/).filter((l) => l.trim().length > 0);
+  if (lines.length === 0) {
+    return [
+      {
+        rule: 'csv-inventory-coverage',
+        file: 'docs/DAG_COMPLIANCE_INVENTORY.csv',
+        detail: 'DAG compliance inventory CSV is empty',
+      },
+    ];
+  }
+
+  const parseCsvRow = (line: string): string[] => {
+    const fields: string[] = [];
+    let field = '';
+    let inQuotes = false;
+    for (let i = 0; i < line.length; i += 1) {
+      const ch = line[i];
+      if (inQuotes) {
+        if (ch === '"' && line[i + 1] === '"') {
+          field += '"';
+          i += 1;
+        } else if (ch === '"') {
+          inQuotes = false;
+        } else {
+          field += ch;
+        }
+      } else if (ch === '"') {
+        inQuotes = true;
+      } else if (ch === ',') {
+        fields.push(field);
+        field = '';
+      } else {
+        field += ch;
+      }
+    }
+    fields.push(field);
+    return fields;
+  };
+
+  const header = parseCsvRow(lines[0]);
+  const fileIdx = header.indexOf('file');
+  if (fileIdx === -1) {
+    return [
+      {
+        rule: 'csv-inventory-coverage',
+        file: 'docs/DAG_COMPLIANCE_INVENTORY.csv',
+        detail: 'DAG compliance inventory CSV is missing required "file" header column',
+      },
+    ];
+  }
+
+  const tracked = new Set<string>();
+  for (let i = 1; i < lines.length; i += 1) {
+    const row = parseCsvRow(lines[i]);
+    const fileVal = row[fileIdx]?.trim();
+    if (fileVal) tracked.add(fileVal);
+  }
+
+  const violations: Array<{ rule: string; file: string; detail: string }> = [];
+  for (const f of graph.files) {
+    if (!tracked.has(f.relPath)) {
+      violations.push({
+        rule: 'csv-inventory-coverage',
+        file: f.relPath,
+        detail: 'Source file is missing a row in docs/DAG_COMPLIANCE_INVENTORY.csv',
+      });
+    }
+  }
+  return violations;
+}
+

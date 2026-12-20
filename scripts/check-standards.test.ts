@@ -506,5 +506,28 @@ test('Rule 16 (Axiom I): requires dossier bounded reads to read and propagate co
   );
 });
 
+test('Rule 17 (DAG CSV): fails when a source file is missing from docs/DAG_COMPLIANCE_INVENTORY.csv', () => {
+  withTempRepo(
+    {
+      'src/App.tsx': `export const ok = 1;\n`,
+      'src/utils/missing.ts': `export const m = 2;\n`,
+      'docs/DAG_COMPLIANCE_INVENTORY.csv': [
+        'order,file,layer,lines,fan_in,fan_out,imports,status,reviewed',
+        '1,src/App.tsx,L6 composition-root,1,0,0,,compliant,yes',
+      ].join('\n') + '\n',
+    },
+    (dir) => {
+      const res = checkRepoStandards(dir, {
+        oversizedBaseline: {},
+        oversizedFunctionsBaseline: {},
+      });
+      const hits = res.violations.filter((v) => v.rule === 'csv-inventory-coverage');
+      assert.equal(hits.length, 1, JSON.stringify(hits));
+      assert.equal(hits[0].file, 'src/utils/missing.ts');
+    }
+  );
 
-
+  const realRes = checkRepoStandards(process.cwd());
+  const realHits = realRes.violations.filter((v) => v.rule === 'csv-inventory-coverage');
+  assert.deepEqual(realHits, []);
+});
