@@ -42,7 +42,7 @@ export interface FunctionLengthEntry {
   lineCount: number;
 }
 
-function lineNumberAt(text: string, index: number): number {
+export function lineNumberAt(text: string, index: number): number {
   let line = 1;
   for (let i = 0; i < index && i < text.length; i++) {
     if (text[i] === '\n') line += 1;
@@ -747,4 +747,5 @@ export function findPackageLockViolations(root: string): ViolationItem[] {
 
   return violations;
 }
+
 

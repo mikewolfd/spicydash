@@ -1,4 +1,5 @@
 import type { ArchetypeSpec } from '../../data/archetypeRegistry.ts';
+import type { CoverageState } from '../../types/coverage.ts';
 import type { RollupMode } from '../../types/navigation.ts';
 import type { LiveArchetypeDossier } from '../../types/entities.ts';
 import { TtlCache } from '../../utils/ttlCache.ts';
@@ -7,6 +8,13 @@ import { logDegradedRead } from '../logger.ts';
 import { getLiveManifest } from '../manifestService.ts';
 
 export type RawDossierRow = Record<string, unknown>;
+
+export interface DossierSliceResult {
+  rows: RawDossierRow[];
+  totalRows: number;
+  sampled: boolean;
+  coverage: CoverageState;
+}
 
 export const SPECIALIZED_ARCHETYPE_IDS = [
   'member-of-congress',
@@ -30,7 +38,7 @@ export type SpecializedDossierBuilder = (
   rollupMode: RollupMode
 ) => Promise<LiveArchetypeDossier | null>;
 
-const DOSSIER_SLICE_CACHE = new TtlCache<{ rows: RawDossierRow[]; totalRows: number }>({
+const DOSSIER_SLICE_CACHE = new TtlCache<DossierSliceResult>({
   ttlMs: 10 * 60 * 1000,
   maxEntries: 80,
 });
@@ -66,7 +74,7 @@ export async function readCachedDossierSlice(
   columns: string[],
   maxRows: number,
   fromTail = false
-): Promise<{ rows: RawDossierRow[]; totalRows: number }> {
+): Promise<DossierSliceResult> {
   const cacheKey = `${tableName}:${columns.join(',')}:${maxRows}:${fromTail ? 'tail' : 'head'}`;
   const cached = DOSSIER_SLICE_CACHE.get(cacheKey);
   if (cached) {
@@ -75,7 +83,12 @@ export async function readCachedDossierSlice(
   const manifest = await getLiveManifest();
   const entry = manifest.byTableName[tableName];
   if (!entry?.url) {
-    return { rows: [], totalRows: 0 };
+    return {
+      rows: [],
+      totalRows: 0,
+      sampled: false,
+      coverage: { state: 'not_loaded', reason: `Table ${tableName} missing from live manifest.` },
+    };
   }
   const totalRows = entry.rowCount ?? 0;
   try {
@@ -87,11 +100,21 @@ export async function readCachedDossierSlice(
       Math.max(1500, maxRows),
       { fromHead: !fromTail }
     );
-    const result = { rows: slice.rows, totalRows };
+    const result: DossierSliceResult = {
+      rows: slice.rows,
+      totalRows,
+      sampled: slice.sampled,
+      coverage: slice.coverage,
+    };
     DOSSIER_SLICE_CACHE.set(cacheKey, result);
     return result;
   } catch (err) {
     logDegradedRead('entityDossier', tableName, err);
-    return { rows: [], totalRows };
+    return {
+      rows: [],
+      totalRows,
+      sampled: false,
+      coverage: { state: 'failed', reason: `Could not read ${tableName} from the live catalog.` },
+    };
   }
 }

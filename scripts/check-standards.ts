@@ -15,6 +15,9 @@
  *  11. Non-test files over 800 lines (shrinking-only baseline: `scripts/oversized-baseline.json`)
  *  12. Non-test functions over 250 lines (shrinking-only baseline: `scripts/oversized-functions-baseline.json`)
  *  13. package.json and package-lock.json dependency lockfile agreement (`npm ci` safety)
+ *  14. CL-VIS-1 static visual rules
+ *  15. CL-VIS-1 CSS token contrast matrix and global wrap discipline
+ *  16. Capped/bounded dossier reads must capture and propagate CoverageState
  *
  * Usage:
  *   npx tsx scripts/check-standards.ts
@@ -36,6 +39,7 @@ import {
   findUncommentedEmptyCatches,
   type ViolationItem,
 } from './standardsScanners.ts';
+import { findDossierCappedReadViolations } from './coverageScanners.ts';
 import {
   findCssTokenAndWrapViolations,
   findVisualStandardViolations,
@@ -117,6 +121,8 @@ export function checkRepoStandards(
       violations.push(...findRawFetchCalls(f.relPath, f.content));
       // Rule 14: CL-VIS-1 static visual rules (zero allowlists)
       violations.push(...findVisualStandardViolations(f.relPath, f.content));
+      // Rule 16: dossier capped/bounded reads must propagate CoverageState
+      violations.push(...findDossierCappedReadViolations(f.relPath, f.content));
 
       // Rule 11: 800-line file ceiling with shrinking-only baseline
       const baselineLimit = baseline[f.relPath];

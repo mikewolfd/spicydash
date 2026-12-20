@@ -17,6 +17,11 @@ import {
 import {
   formatCleanDateToken,
 } from '../../../utils/civicLabelFormatters.ts';
+import type { CoverageState } from '../../../types/coverage.ts';
+import { formatCoverageStatDisplay } from '../../../utils/coverageDisplay.ts';
+import { readRowsByRowGroupKey } from '../../core/parquetSlice.ts';
+import { logDegradedRead } from '../../logger.ts';
+import { getLiveManifest } from '../../manifestService.ts';
 import {
   readCachedDossierSlice,
   type RawDossierRow,
@@ -150,13 +155,18 @@ export function buildMemberDossierTables(
   if (sponsoredBills.length > 0) {
     tables.push({
       id: 'member-sponsored-bills',
-      title: 'Sponsored Legislation (Recent Congresses)',
-      subtitle: 'Bills introduced as primary sponsor in recent indexed congressional sessions.',
+      title: 'Sponsored legislation',
+      subtitle: 'Bills introduced as primary sponsor across all indexed congressional sessions.',
       sourceTable: 'congress_bills',
+      totalMatches: sponsoredBills.length,
+      scopeNote:
+        sponsoredBills.length > 60
+          ? `Showing the 60 most recent of ${sponsoredBills.length.toLocaleString('en-US')} sponsored bills.`
+          : undefined,
       columns: [
         { key: 'bill', label: 'Bill', mono: true },
         { key: 'title', label: 'Title' },
-        { key: 'policy', label: 'Policy Area' },
+        { key: 'policy', label: 'Policy area' },
         { key: 'introduced', label: 'Introduced', mono: true },
         { key: 'cosponsors', label: 'Cosponsors', align: 'right', mono: true },
       ],
@@ -227,7 +237,9 @@ export function transformMemberOfCongressDossier(
   billRows: RawDossierRow[],
   scLinkRows: RawDossierRow[],
   scMetaRows: RawDossierRow[],
-  scRatingRows: RawDossierRow[]
+  scRatingRows: RawDossierRow[],
+  billsCoverage?: CoverageState,
+  ratingsCoverage?: CoverageState
 ): LiveArchetypeDossier {
   const bioguideId = s(matched.bioguide_id);
   const fullName =
@@ -271,34 +283,54 @@ export function transformMemberOfCongressDossier(
 
   const tables = buildMemberDossierTables(memberTerms, sponsoredBills, ratings);
 
+  const effBillsCov: CoverageState =
+    billsCoverage?.state === 'partial_sample' || billsCoverage?.state === 'failed' || billsCoverage?.state === 'not_loaded'
+      ? billsCoverage
+      : sponsoredBills.length > 0
+        ? { state: 'complete', count: sponsoredBills.length }
+        : { state: 'confirmed_empty' };
+  const effRatingsCov: CoverageState =
+    ratingsCoverage?.state === 'partial_sample' || ratingsCoverage?.state === 'failed' || ratingsCoverage?.state === 'not_loaded'
+      ? ratingsCoverage
+      : ratings.length > 0
+        ? { state: 'complete', count: ratings.length }
+        : { state: 'confirmed_empty' };
+
+  const billsFmt = formatCoverageStatDisplay(effBillsCov);
+  const ratingsFmt = formatCoverageStatDisplay(effRatingsCov);
+
   const stats: KeyStat[] = [
     {
       label: 'Terms served',
       value: String(memberTerms.length || 1),
       unit: (memberTerms.length || 1) === 1 ? 'term' : 'terms',
       scopeNote: serviceSpan,
+      coverage: { state: 'complete', count: memberTerms.length || 1 },
       targetSectionId: memberTerms.length > 0 ? 'member-terms' : undefined,
       plainNote: 'Recorded congressional terms in the federal member directory.',
       stafferNote: 'member_terms count by bioguide_id.',
     },
     {
-      label: 'Sponsored bills (recent)',
-      value: sponsoredBills.length.toLocaleString('en-US'),
-      unit: sponsoredBills.length === 1 ? 'bill' : 'bills',
-      scopeNote: 'From recent 25,000-bill indexed slice',
+      label: 'Sponsored bills',
+      value: billsFmt.displayValue,
+      unit: effBillsCov.state === 'complete' ? (sponsoredBills.length === 1 ? 'bill' : 'bills') : undefined,
+      scopeNote: billsFmt.scopeNote ?? 'Across all indexed Congresses',
+      coverage: effBillsCov,
       targetSectionId: sponsoredBills.length > 0 ? 'member-sponsored-bills' : undefined,
-      plainNote: 'Legislation introduced as primary sponsor.',
-      stafferNote: 'congress_bills matched on sponsor_bioguide_id.',
+      plainNote: 'Legislation introduced as primary sponsor across all Congresses.',
+      stafferNote: 'congress_bills matched on sponsor_bioguide_id (two-phase full scan).',
     },
   ];
-  if (ratings.length > 0) {
+  if (ratings.length > 0 || effRatingsCov.state === 'partial_sample' || effRatingsCov.state === 'failed') {
     stats.push({
       label: 'Scorecard ratings',
-      value: ratings.length.toLocaleString('en-US'),
-      unit: ratings.length === 1 ? 'rating' : 'ratings',
-      targetSectionId: 'member-scorecards',
-      plainNote: 'Recorded advocacy voting scores.',
-      stafferNote: 'scorecard_member_ratings joined via scorecard_member_links.',
+      value: ratingsFmt.displayValue,
+      unit: effRatingsCov.state === 'complete' ? (ratings.length === 1 ? 'rating' : 'ratings') : undefined,
+      scopeNote: ratingsFmt.scopeNote,
+      coverage: effRatingsCov,
+      targetSectionId: ratings.length > 0 ? 'member-scorecards' : undefined,
+      plainNote: 'Recorded advocacy voting scores across all indexed scorecards.',
+      stafferNote: 'scorecard_member_ratings joined via scorecard_member_links (full row-group scan).',
     });
   }
 
@@ -369,7 +401,7 @@ export async function buildMemberOfCongressDossier(
   key: string,
   rollupMode: RollupMode
 ): Promise<LiveArchetypeDossier | null> {
-  const { rows: members } = await readCachedDossierSlice(
+  const membersSlice = await readCachedDossierSlice(
     'members',
     [
       'bioguide_id',
@@ -383,12 +415,16 @@ export async function buildMemberOfCongressDossier(
     ],
     13000
   );
+  const members = membersSlice.rows;
   if (!members.length) return null;
 
   const matched = matchMemberRecord(members, key);
   if (!matched) return null;
 
-  const [termsSlice, billsSlice, scLinksSlice, scMetaSlice, scRatingsSlice] = await Promise.all([
+  const bioguideId = s(matched.bioguide_id);
+  const manifest = await getLiveManifest();
+
+  const [termsSlice, scLinksSlice, scMetaSlice, billsRes] = await Promise.all([
     readCachedDossierSlice(
       'member_terms',
       [
@@ -401,10 +437,23 @@ export async function buildMemberOfCongressDossier(
         'term_party',
         'term_district',
       ],
-      46000
+      60000
     ),
     readCachedDossierSlice(
+      'scorecard_member_links',
+      ['scorecard_id', 'publisher_member_key', 'bioguide_id'],
+      250000
+    ),
+    readCachedDossierSlice(
+      'scorecards',
+      ['scorecard_id', 'publisher_name_text', 'title', 'congress_text', 'year_text', 'source_url'],
+      2000
+    ),
+    readRowsByRowGroupKey<RawDossierRow>(
+      manifest,
       'congress_bills',
+      'sponsor_bioguide_id',
+      [bioguideId],
       [
         'bill_id',
         'congress',
@@ -417,36 +466,54 @@ export async function buildMemberOfCongressDossier(
         'policy_area',
         'sponsor_bioguide_id',
         'cosponsor_count',
-      ],
-      25000,
-      false
-    ),
-    readCachedDossierSlice(
-      'scorecard_member_links',
-      ['scorecard_id', 'publisher_member_key', 'bioguide_id'],
-      220000
-    ),
-    readCachedDossierSlice(
-      'scorecards',
-      ['scorecard_id', 'publisher_name_text', 'title', 'congress_text', 'year_text', 'source_url'],
-      1000
-    ),
-    readCachedDossierSlice(
-      'scorecard_member_ratings',
-      ['scorecard_id', 'metric_id', 'publisher_member_key', 'value_text', 'value_number', 'value_status_text', 'source_url'],
-      60000,
-      true
-    ),
+      ]
+    ).catch((err) => {
+      logDegradedRead('memberOfCongressDossier', 'congress_bills', err);
+      return {
+        rows: [] as RawDossierRow[],
+        coverage: { state: 'failed' as const, reason: 'Could not read congress_bills.' },
+      };
+    }),
   ]);
+
+  const memberPubKeys = Array.from(
+    new Set(
+      scLinksSlice.rows
+        .filter((lk) => s(lk.bioguide_id).toLowerCase() === bioguideId.toLowerCase())
+        .map((lk) => s(lk.publisher_member_key))
+        .filter(Boolean)
+    )
+  );
+
+  let ratingRows: RawDossierRow[] = [];
+  let ratingsCoverage: CoverageState = { state: 'confirmed_empty' };
+  if (memberPubKeys.length > 0) {
+    try {
+      const rRes = await readRowsByRowGroupKey<RawDossierRow>(
+        manifest,
+        'scorecard_member_ratings',
+        'publisher_member_key',
+        memberPubKeys,
+        ['scorecard_id', 'metric_id', 'publisher_member_key', 'value_text', 'value_number', 'value_status_text', 'source_url']
+      );
+      ratingRows = rRes.rows;
+      ratingsCoverage = rRes.coverage;
+    } catch (err) {
+      logDegradedRead('memberOfCongressDossier', 'scorecard_member_ratings', err);
+      ratingsCoverage = { state: 'failed', reason: 'Could not read scorecard_member_ratings.' };
+    }
+  }
 
   return transformMemberOfCongressDossier(
     spec,
     rollupMode,
     matched,
     termsSlice.rows,
-    billsSlice.rows,
+    billsRes.rows,
     scLinksSlice.rows,
     scMetaSlice.rows,
-    scRatingsSlice.rows
+    ratingRows,
+    billsRes.coverage,
+    ratingsCoverage
   );
 }

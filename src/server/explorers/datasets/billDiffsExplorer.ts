@@ -361,6 +361,7 @@ export async function buildCongressBillsDataset(
     filterOptions,
     sourceTotalRows: Math.max(tableCount('congress_bills'), tableCount('bill_subjects')),
     scannedRows: subjectsRes.rows.length + recentBillsRes.rows.length,
+    sliceOrder: 'first',
     scopeNote:
       matchedTotal > 3000
         ? `Showing top 3,000 of ${matchedTotal.toLocaleString('en-US')} matching bills. Narrow by Congress or subject.`

@@ -1,3 +1,4 @@
+import type { CoverageState } from '../../../types/coverage.ts';
 import type { ArchetypeSpec } from '../../../data/archetypeRegistry.ts';
 import type { RollupMode } from '../../../types/navigation.ts';
 import type { DataTableSection } from '../../../types/visualizations.ts';
@@ -21,7 +22,8 @@ export function transformHearingVideoDossier(
   spec: ArchetypeSpec,
   key: string,
   rollupMode: RollupMode,
-  hearingRows: RawDossierRow[]
+  hearingRows: RawDossierRow[],
+  hearingsCoverage?: CoverageState
 ): LiveArchetypeDossier | null {
   if (!hearingRows.length) return null;
 
@@ -49,6 +51,7 @@ export function transformHearingVideoDossier(
       title: 'Published Hearing Transcript Excerpt',
       subtitle: 'Opening excerpt from the official Government Publishing Office (GovInfo) hearing transcript.',
       sourceTable: 'hearing_transcripts',
+      ...(hearingsCoverage ? { coverage: hearingsCoverage } : {}),
       columns: [
         { key: 'section', label: 'Section' },
         { key: 'text', label: 'Transcript Content' },
@@ -128,10 +131,10 @@ export async function buildHearingVideoDossier(
   key: string,
   rollupMode: RollupMode
 ): Promise<LiveArchetypeDossier | null> {
-  const { rows: hearings } = await readCachedDossierSlice(
+  const { rows: hearings, coverage: hearingsCoverage } = await readCachedDossierSlice(
     'hearing_transcripts',
     ['package_id', 'congress', 'chamber', 'title', 'date_issued', 'held_date', 'jacket_number', 'body_text', 'detail_source_url'],
     3600
   );
-  return transformHearingVideoDossier(spec, key, rollupMode, hearings);
+  return transformHearingVideoDossier(spec, key, rollupMode, hearings, hearingsCoverage);
 }

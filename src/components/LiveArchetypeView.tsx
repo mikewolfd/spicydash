@@ -73,6 +73,8 @@ export function LiveArchetypeView({
             archetype={archetype}
             dossier={dossier}
             onOpenCatalogDrawer={onOpenCatalogDrawer}
+            deferredSummaryText={state.deferredSummaryText}
+            deferredSummaryLoading={state.deferredSummaryLoading}
           />
 
           <DossierStatsStrip

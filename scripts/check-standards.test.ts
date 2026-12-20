@@ -482,4 +482,29 @@ test('Rule 15 (CL-VIS-1): catches global overflow-wrap: anywhere and failing CSS
   assert.deepEqual(cssViolations, []);
 });
 
+test('Rule 16 (Axiom I): requires dossier bounded reads to read and propagate coverage state', () => {
+  withTempRepo(
+    {
+      'src/server/dossiers/dossierHelpers.ts': `export async function readCachedDossierSlice(table: string, cols: string[], cap: number) { return { rows: [] as Record<string, unknown>[], totalRows: cap, sampled: false, coverage: { state: 'complete' as const, count: 0, totalRows: 0 } }; }\n`,
+      'src/server/dossiers/archetypes/badDossier.ts': `import { readCachedDossierSlice } from '../dossierHelpers.ts';\nexport async function buildBad() { const { rows } = await readCachedDossierSlice('tbl', ['id'], 100); return rows; }\n`,
+      'src/server/dossiers/archetypes/mixedDossier.ts': `import { readCachedDossierSlice } from '../dossierHelpers.ts';\nexport async function buildMixed() { const a = await readCachedDossierSlice('tbl1', ['id'], 100); const { rows } = await readCachedDossierSlice('tbl2', ['id'], 100); return { rows: a.rows, other: rows, coverage: a.coverage }; }\n`,
+      'src/server/dossiers/archetypes/goodDossier.ts': `import { readCachedDossierSlice } from '../dossierHelpers.ts';\nexport async function buildGood() { const { rows, coverage } = await readCachedDossierSlice('tbl', ['id'], 100); return { rows, coverage }; }\n`,
+      'src/App.tsx': `import { buildBad } from './server/dossiers/archetypes/badDossier.ts';\nexport const x = buildBad;\n`,
+    },
+    (dir) => {
+      const res = checkRepoStandards(dir, {
+        oversizedBaseline: {},
+        oversizedFunctionsBaseline: {},
+      });
+      const hits = res.violations.filter((v) => v.rule === 'dossier-capped-read-coverage');
+      assert.equal(hits.length, 2, JSON.stringify(hits));
+      assert.ok(hits.some((h) => h.file === 'src/server/dossiers/archetypes/badDossier.ts'));
+      assert.ok(hits.some((h) => h.file === 'src/server/dossiers/archetypes/mixedDossier.ts'));
+      assert.ok(!hits.some((h) => h.file === 'src/server/dossiers/archetypes/goodDossier.ts'));
+      assert.ok(!hits.some((h) => h.file === 'src/server/dossiers/dossierHelpers.ts'));
+    }
+  );
+});
+
+
 

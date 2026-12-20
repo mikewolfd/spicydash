@@ -5,6 +5,7 @@ import type { LiveArchetypeDossier } from '../types/entities';
 import { formatRelationshipLabel } from '../utils/formatters';
 import {
   fetchArchetypeDossier,
+  fetchBillPublisherSummary,
   fetchEntityRelationshipsPage,
 } from '../utils/multiCatalogClient';
 import { groupProfileRelationships } from '../utils/relationshipGrouping';
@@ -74,6 +75,8 @@ export function useArchetypeDossier(
   const [expandedRelGroups, setExpandedRelGroups] = useState<
     Record<string, boolean>
   >({});
+  const [deferredSummaryText, setDeferredSummaryText] = useState<string | null>(null);
+  const [deferredSummaryLoading, setDeferredSummaryLoading] = useState(false);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -87,6 +90,8 @@ export function useArchetypeDossier(
     setRelPageData(null);
     setRelError(null);
     setExpandedRelGroups({});
+    setDeferredSummaryText(null);
+    setDeferredSummaryLoading(false);
     fetchArchetypeDossier(archetype, entityKey, 'legal', controller.signal)
       .then((res) => {
         if (!controller.signal.aborted) {
@@ -152,6 +157,33 @@ export function useArchetypeDossier(
       controller.abort();
     };
   }, [dossier, activeRoleFilter, relSubmittedQuery, relPage, relRetryNonce]);
+
+  useEffect(() => {
+    if (!dossier || dossier.archetype !== 'bill-diff') {
+      setDeferredSummaryText(null);
+      setDeferredSummaryLoading(false);
+      return;
+    }
+    const controller = new AbortController();
+    setDeferredSummaryLoading(true);
+    setDeferredSummaryText(null);
+    fetchBillPublisherSummary(dossier.key, controller.signal)
+      .then((res) => {
+        if (!controller.signal.aborted && res.summaryText) {
+          setDeferredSummaryText(res.summaryText);
+        }
+      })
+      .catch((err) => {
+        if (controller.signal.aborted) return;
+        console.warn('[useArchetypeDossier] deferred bill summary load failed:', err);
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setDeferredSummaryLoading(false);
+      });
+    return () => {
+      controller.abort();
+    };
+  }, [dossier?.archetype, dossier?.key]);
 
   const roleFilterOptions = useMemo(
     () => computeRoleFilterOptions(relPageData, dossier),
@@ -238,5 +270,7 @@ export function useArchetypeDossier(
     groupedRelationships,
     secondaryTables,
     hasSupportingEvidence,
+    deferredSummaryText,
+    deferredSummaryLoading,
   };
 }

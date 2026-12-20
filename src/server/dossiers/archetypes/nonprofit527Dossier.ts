@@ -13,6 +13,8 @@ import {
 import {
   formatCleanDateToken,
 } from '../../../utils/civicLabelFormatters.ts';
+import type { CoverageState } from '../../../types/coverage.ts';
+import { formatCoverageStatDisplay } from '../../../utils/coverageDisplay.ts';
 import { formatUsdCompact } from '../../../utils/formatters.ts';
 import {
   parseDossierSortableDate,
@@ -23,7 +25,9 @@ import {
 function buildNonprofit527Tables(
   reports: RawDossierRow[],
   contribs: RawDossierRow[],
-  exps: RawDossierRow[]
+  exps: RawDossierRow[],
+  contribCoverage?: CoverageState,
+  expCoverage?: CoverageState
 ): DataTableSection[] {
   const tables: DataTableSection[] = [];
   if (reports.length > 0) {
@@ -51,15 +55,21 @@ function buildNonprofit527Tables(
       })),
     });
   }
-  if (contribs.length > 0) {
+  if (contribs.length > 0 || contribCoverage?.state === 'partial_sample') {
+    const scope =
+      contribCoverage?.state === 'partial_sample'
+        ? `Sampled from the ${contribCoverage.loadedRows.toLocaleString('en-US')} most recent of ${contribCoverage.sourceTotalRows.toLocaleString('en-US')} rows in irs527_contributions (file is unsorted by EIN; full totals appear in Form 8872 above).`
+        : undefined;
     tables.push({
       id: 'irs527-contributions',
-      title: 'Top Indexed Contributions (Schedule A)',
-      subtitle: 'Largest itemized donor receipts from the recent indexed IRS 527 filing slice.',
+      title: 'Sampled itemized contributions (Schedule A)',
+      subtitle: 'Itemized donor receipts matched inside the bounded tail sample of IRS 527 Schedule A filings.',
       sourceTable: 'irs527_contributions',
+      scopeNote: scope,
+      coverage: contribCoverage,
       columns: [
         { key: 'donor', label: 'Contributor' },
-        { key: 'employer', label: 'Employer / State' },
+        { key: 'employer', label: 'Employer / state' },
         { key: 'date', label: 'Date', mono: true },
         { key: 'amount', label: 'Amount', align: 'right', mono: true },
       ],
@@ -77,12 +87,18 @@ function buildNonprofit527Tables(
       })),
     });
   }
-  if (exps.length > 0) {
+  if (exps.length > 0 || expCoverage?.state === 'partial_sample') {
+    const scope =
+      expCoverage?.state === 'partial_sample'
+        ? `Sampled from the ${expCoverage.loadedRows.toLocaleString('en-US')} most recent of ${expCoverage.sourceTotalRows.toLocaleString('en-US')} rows in irs527_expenditures (file is unsorted by EIN; full totals appear in Form 8872 above).`
+        : undefined;
     tables.push({
       id: 'irs527-expenditures',
-      title: 'Top Indexed Expenditures (Schedule B)',
-      subtitle: 'Largest itemized disbursements from the recent indexed IRS 527 filing slice.',
+      title: 'Sampled itemized expenditures (Schedule B)',
+      subtitle: 'Itemized disbursements matched inside the bounded tail sample of IRS 527 Schedule B filings.',
       sourceTable: 'irs527_expenditures',
+      scopeNote: scope,
+      coverage: expCoverage,
       columns: [
         { key: 'recipient', label: 'Recipient' },
         { key: 'purpose', label: 'Purpose' },
@@ -109,7 +125,9 @@ export function transformNonprofit527Dossier(
   matched: RawDossierRow,
   reportRows: RawDossierRow[],
   contribRows: RawDossierRow[],
-  expRows: RawDossierRow[]
+  expRows: RawDossierRow[],
+  contribCoverage?: CoverageState,
+  expCoverage?: CoverageState
 ): LiveArchetypeDossier {
   const ein = s(matched.ein);
   const einDigits = ein.replace(/\D/g, '');
@@ -130,7 +148,27 @@ export function transformNonprofit527Dossier(
   const totalContrib = Math.max(reportTotalReceipts, contribs.reduce((acc, c) => acc + n(c.contribution_amount), 0));
   const totalExp = Math.max(reportTotalSpend, exps.reduce((acc, e) => acc + n(e.expenditure_amount), 0));
 
-  const tables = buildNonprofit527Tables(reports, contribs, exps);
+  const effContribCov: CoverageState | undefined =
+    contribCoverage?.state === 'partial_sample'
+      ? { ...contribCoverage, matchedInSample: contribs.length }
+      : contribCoverage;
+  const effExpCov: CoverageState | undefined =
+    expCoverage?.state === 'partial_sample'
+      ? { ...expCoverage, matchedInSample: exps.length }
+      : expCoverage;
+
+  const tables = buildNonprofit527Tables(reports, contribs, exps, effContribCov, effExpCov);
+
+  const receiptsCov: CoverageState =
+    reports.length > 0
+      ? { state: 'complete', count: reports.length }
+      : effContribCov ?? { state: 'confirmed_empty' };
+  const spendCov: CoverageState =
+    reports.length > 0
+      ? { state: 'complete', count: reports.length }
+      : effExpCov ?? { state: 'confirmed_empty' };
+  const receiptsFmt = formatCoverageStatDisplay(receiptsCov);
+  const spendFmt = formatCoverageStatDisplay(spendCov);
 
   return {
     key: ein,
@@ -153,7 +191,7 @@ export function transformNonprofit527Dossier(
     notableTwoHopPaths: [],
     precomputedTrails: [],
     conflictCount: 0,
-    plainSummary: `${orgName} (EIN ${ein}) is registered under IRS Section 527${s(matched.established_date) ? ` (established ${formatCleanDateToken(s(matched.established_date))})` : ''}. Indexed IRS filings include ${reports.length} Form 8872 periodic reports totaling ${formatUsdCompact(totalContrib)} in Schedule A receipts and ${formatUsdCompact(totalExp)} in Schedule B spending.`,
+    plainSummary: `${orgName} (EIN ${ein}) is registered under IRS Section 527${s(matched.established_date) ? ` (established ${formatCleanDateToken(s(matched.established_date))})` : ''}. Full IRS Form 8872 periodic reports include ${reports.length} filings totaling ${formatUsdCompact(reportTotalReceipts)} in Schedule A receipts and ${formatUsdCompact(reportTotalSpend)} in Schedule B spending.`,
     whyItMatters:
       'Section 527 organizations report fundraising and political spending directly to the IRS rather than the FEC.',
     externalLinks: [
@@ -162,7 +200,7 @@ export function transformNonprofit527Dossier(
         url: 'https://forms.irs.gov/app/pod/basicSearch/search',
       },
     ],
-    identifiersHeading: 'IRS 527 Registration',
+    identifiersHeading: 'IRS 527 registration',
     identifiers: [
       { label: 'IRS EIN', value: ein, system: 'plain' },
       ...(s(matched.custodian_name)
@@ -176,29 +214,34 @@ export function transformNonprofit527Dossier(
       {
         label: 'Form 8872 filings',
         value: reports.length.toLocaleString('en-US'),
+        coverage: { state: 'complete', count: reports.length },
         targetSectionId: reports.length > 0 ? 'irs527-reports' : undefined,
         plainNote: 'Periodic disclosure reports across the full Form 8872 table.',
-        stafferNote: 'irs527_form8872 by EIN.',
+        stafferNote: 'irs527_form8872 by EIN (full table read).',
       },
       {
         label: 'Reported receipts',
-        value: formatUsdCompact(totalContrib),
-        targetSectionId: contribs.length > 0 ? 'irs527-contributions' : reports.length > 0 ? 'irs527-reports' : undefined,
+        value: reports.length > 0 ? formatUsdCompact(reportTotalReceipts) : receiptsFmt.displayValue,
+        scopeNote: reports.length > 0 ? 'From full Form 8872 table' : receiptsFmt.scopeNote,
+        coverage: receiptsCov,
+        targetSectionId: reports.length > 0 ? 'irs527-reports' : contribs.length > 0 ? 'irs527-contributions' : undefined,
         plainNote:
-          reportTotalReceipts > 0
-            ? 'Summed Schedule A receipts across Form 8872 reports.'
-            : `${contribs.length} itemized contributions matched.`,
-        stafferNote: 'irs527_form8872.total_sched_a / irs527_contributions.',
+          reports.length > 0
+            ? 'Summed Schedule A receipts across all Form 8872 periodic reports.'
+            : 'Form 8872 summary unavailable; itemized Schedule A table is a bounded sample.',
+        stafferNote: 'irs527_form8872.total_sched_a (complete) / irs527_contributions (partial sample).',
       },
       {
         label: 'Reported spending',
-        value: formatUsdCompact(totalExp),
-        targetSectionId: exps.length > 0 ? 'irs527-expenditures' : reports.length > 0 ? 'irs527-reports' : undefined,
+        value: reports.length > 0 ? formatUsdCompact(reportTotalSpend) : spendFmt.displayValue,
+        scopeNote: reports.length > 0 ? 'From full Form 8872 table' : spendFmt.scopeNote,
+        coverage: spendCov,
+        targetSectionId: reports.length > 0 ? 'irs527-reports' : exps.length > 0 ? 'irs527-expenditures' : undefined,
         plainNote:
-          reportTotalSpend > 0
-            ? 'Summed Schedule B spending across Form 8872 reports.'
-            : `${exps.length} itemized expenditures matched.`,
-        stafferNote: 'irs527_form8872.total_sched_b / irs527_expenditures.',
+          reports.length > 0
+            ? 'Summed Schedule B spending across all Form 8872 periodic reports.'
+            : 'Form 8872 summary unavailable; itemized Schedule B table is a bounded sample.',
+        stafferNote: 'irs527_form8872.total_sched_b (complete) / irs527_expenditures (partial sample).',
       },
     ],
     relationships: [],
@@ -217,7 +260,7 @@ export async function buildNonprofit527Dossier(
   key: string,
   rollupMode: RollupMode
 ): Promise<LiveArchetypeDossier | null> {
-  const { rows: orgs } = await readCachedDossierSlice(
+  const orgsSlice = await readCachedDossierSlice(
     'irs527_form8871',
     [
       'ein',
@@ -231,6 +274,7 @@ export async function buildNonprofit527Dossier(
     80000,
     true
   );
+  const orgs = orgsSlice.rows;
   if (!orgs.length) return null;
 
   const trimmed = key.trim();
@@ -271,6 +315,8 @@ export async function buildNonprofit527Dossier(
     matched,
     reportsSlice.rows,
     contribSlice.rows,
-    expSlice.rows
+    expSlice.rows,
+    contribSlice.coverage,
+    expSlice.coverage
   );
 }

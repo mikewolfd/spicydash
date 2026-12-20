@@ -1,6 +1,10 @@
 import type { DataTableRow } from '../../types/visualizations.ts';
 import type { DashboardExploreResponse } from '../../types/entities.ts';
 import { buildCsvDocument } from '../../utils/displayNormalization.ts';
+import {
+  formatExplorerScopeClause,
+  formatExplorerScopeText,
+} from '../../utils/coverageDisplay.ts';
 import { TtlCache } from '../../utils/ttlCache.ts';
 import { getLiveManifest } from '../manifestService.ts';
 import { buildCongressBillsDataset } from './datasets/billDiffsExplorer.ts';
@@ -95,6 +99,12 @@ export async function queryDashboardExplorer(
     totalPages,
     scannedRows: dataset.scannedRows,
     sourceTotalRows: dataset.sourceTotalRows,
+    sliceOrder:
+      typeof dataset.sourceTotalRows === 'number' &&
+      typeof dataset.scannedRows === 'number' &&
+      dataset.sourceTotalRows > dataset.scannedRows
+        ? (dataset.sliceOrder ?? 'last')
+        : undefined,
     scopeNote: dataset.scopeNote,
     columns: dataset.columns,
     rows: cleanRows,
@@ -117,10 +127,28 @@ export async function exportDashboardExplorerCsv(
     pageSize: 5000,
   });
 
-  const csv = buildCsvDocument(
+  const rawCsv = buildCsvDocument(
     dataset.columns.map((c) => ({ key: c.key, label: c.label })),
     matchingRows.slice(0, 5000).map((r) => r.cells)
   );
+  const effectiveSliceOrder = dataset.sliceOrder ?? 'last';
+  const scopeClause = formatExplorerScopeClause({
+    scannedRows: dataset.scannedRows,
+    sourceTotalRows: dataset.sourceTotalRows,
+    sliceOrder: effectiveSliceOrder,
+  });
+  const exportedTruncated = matchingRows.length > 5000;
+  let csv = rawCsv;
+  if (scopeClause || exportedTruncated) {
+    const scopeLine = formatExplorerScopeText({
+      totalMatches: matchingRows.length,
+      scannedRows: dataset.scannedRows,
+      sourceTotalRows: dataset.sourceTotalRows,
+      sliceOrder: effectiveSliceOrder,
+    });
+    const exportSuffix = exportedTruncated ? ' (CSV capped at first 5,000 rows)' : '';
+    csv = `# Scope: ${scopeLine}${exportSuffix}\n${rawCsv}`;
+  }
   const safeId = `${params.insightId}-${dataset.activeTab}`.replace(/[^a-z0-9_-]/gi, '');
   return { filename: `${safeId}.csv`, csv };
 }

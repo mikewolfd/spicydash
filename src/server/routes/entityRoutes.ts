@@ -4,6 +4,7 @@ import type {
   EntityArchetypeId,
   RollupMode,
 } from '../../types/navigation.ts';
+import { getBillPublisherSummary } from '../dossiers/archetypes/billDiffDossier.ts';
 import { getArchetypeDossier } from '../dossiers/registry.ts';
 import { getEntityRelationshipsPage } from '../graph/graphQueries.ts';
 import {
@@ -17,6 +18,23 @@ import { attachPrecomputedTrailsToDossier } from '../precomputedTrailsService.ts
 const VALID_ARCHETYPES = new Set<string>(ALL_22_ARCHETYPES.map((a) => a.id));
 
 export function registerEntityRoutes(app: Express): void {
+  app.get(
+    '/api/entities/bill-diff/:key/summary',
+    asyncRoute(
+      {
+        label: 'api/entities/bill-diff/:key/summary',
+        fallbackMessage: 'Unable to load CRS bill summary from the DDK catalog.',
+        retryable: true,
+        exposeError: false,
+      },
+      async (req, res) => {
+        const key = clampStr(req.params.key, 256);
+        const payload = await getBillPublisherSummary(key);
+        sendJsonCached(res, payload, 300);
+      }
+    )
+  );
+
   app.get(
     '/api/entities/:archetype/:key',
     asyncRoute(

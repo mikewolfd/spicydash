@@ -1,3 +1,4 @@
+import type { CoverageState } from '../../../types/coverage.ts';
 import type { ArchetypeSpec } from '../../../data/archetypeRegistry.ts';
 import type { RollupMode } from '../../../types/navigation.ts';
 import type { DataTableSection } from '../../../types/visualizations.ts';
@@ -20,7 +21,8 @@ export function transformHospitalResearchDossier(
   key: string,
   rollupMode: RollupMode,
   reportRows: RawDossierRow[],
-  measureRows: RawDossierRow[]
+  measureRows: RawDossierRow[],
+  measuresCoverage?: CoverageState
 ): LiveArchetypeDossier | null {
   const trimmed = key.trim().replace(/^ccn[:\s-]*/i, '');
   const matchedReports = reportRows.filter(
@@ -38,6 +40,7 @@ export function transformHospitalResearchDossier(
       subtitle: 'Financial and operational measures reported to the Centers for Medicare & Medicaid Services.',
       scopeNote: 'Historical CMS HCRIS cohort (fiscal year 2010 baseline).',
       sourceTable: 'hospital_cost_report_measures',
+      ...(measuresCoverage ? { coverage: measuresCoverage } : {}),
       columns: [
         { key: 'measure', label: 'Measure' },
         { key: 'period', label: 'Fiscal Period', mono: true },
@@ -130,5 +133,12 @@ export async function buildHospitalResearchDossier(
     ),
   ]);
 
-  return transformHospitalResearchDossier(spec, key, rollupMode, reportsSlice.rows, measuresSlice.rows);
+  return transformHospitalResearchDossier(
+    spec,
+    key,
+    rollupMode,
+    reportsSlice.rows,
+    measuresSlice.rows,
+    measuresSlice.coverage
+  );
 }

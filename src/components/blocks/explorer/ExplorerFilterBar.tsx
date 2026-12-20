@@ -1,6 +1,7 @@
 import { Download, RotateCcw, Search } from 'lucide-react';
 import type { DashboardExploreResponse } from '../../../types/entities';
 import type { ExplorerRequest } from '../../../utils/destinationModel';
+import { formatExplorerScopeText } from '../../../utils/coverageDisplay';
 import { formatAllFilterOptionLabel } from '../../../utils/formatters';
 import { Button } from '../../ui/Button';
 import { ControlRow, SelectField, TextInput } from '../../ui/ControlRow';
@@ -131,9 +132,14 @@ export function ExplorerFilterBar({
           {loading && !data
             ? 'Loading live records...'
             : data
-              ? data.totalRows > 0
-                ? `Showing ${startIdx.toLocaleString('en-US')}–${endIdx.toLocaleString('en-US')} of ${data.totalRows.toLocaleString('en-US')} matching ${data.totalRows === 1 ? 'record' : 'records'}${data.sourceTotalRows && data.sourceTotalRows > (data.scannedRows ?? 0) ? ` (indexed from ${data.sourceTotalRows.toLocaleString('en-US')} total catalog rows)` : ''}`
-                : '0 matching records'
+              ? formatExplorerScopeText({
+                  totalMatches: data.totalRows,
+                  scannedRows: data.scannedRows,
+                  sourceTotalRows: data.sourceTotalRows,
+                  sliceOrder: data.sliceOrder,
+                  startIdx: data.totalRows > 0 ? startIdx : undefined,
+                  endIdx: data.totalRows > 0 ? endIdx : undefined,
+                })
               : ''}
         </span>
         {data?.scopeNote && <StatusBadge tone="warn">{data.scopeNote}</StatusBadge>}

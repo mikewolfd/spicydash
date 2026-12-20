@@ -560,6 +560,26 @@ export function transformBillDiffDossier(
   };
 }
 
+export async function getBillPublisherSummary(
+  key: string
+): Promise<{ summaryText: string; coverage: CoverageState }> {
+  const manifest = await getLiveManifest();
+  const { keys: candidateKeys, congressNum } = extractBillCandidateKeys(key);
+  const res = await readBillRowsComplete(
+    manifest,
+    'bill_publisher_summaries',
+    candidateKeys,
+    ['bill_id', 'action_date', 'action_desc', 'summary_html'],
+    congressNum
+  );
+  if (!res.rows.length) {
+    return { summaryText: '', coverage: res.coverage };
+  }
+  const latest = res.rows[res.rows.length - 1];
+  const summaryText = clip(stripDossierHtml(s(latest.summary_html)), 420);
+  return { summaryText, coverage: res.coverage };
+}
+
 export async function buildBillDiffDossier(
   spec: ArchetypeSpec,
   key: string,
@@ -604,16 +624,43 @@ export async function buildBillDiffDossier(
   let billsRows: RawDossierRow[];
   let diffsRes: { rows: RawDossierRow[]; coverage: CoverageState };
   let subjectsRes: { rows: RawDossierRow[]; coverage: CoverageState };
+  let actionsRes: { rows: RawDossierRow[]; coverage: CoverageState };
+  let committeesRes: { rows: RawDossierRow[]; coverage: CoverageState };
+  let diffItemsRes: { rows: RawDossierRow[]; coverage: CoverageState };
 
   if (isBillIdLike) {
-    const [bRes, dRes, sRes] = await Promise.all([
+    const [bRes, dRes, sRes, aRes, cRes, diRes] = await Promise.all([
       readBillRowsComplete(manifest, 'congress_bills', candidateKeys, billCols, congressNum),
       readBillRowsComplete(manifest, 'section_diffs', candidateKeys, diffCols, congressNum),
       readBillRowsComplete(manifest, 'bill_subjects', candidateKeys, ['bill_id', 'subjects'], congressNum),
+      readBillRowsComplete(
+        manifest,
+        'bill_actions',
+        candidateKeys,
+        ['bill_id', 'action_date', 'action_text', 'action_type', 'source_system_name'],
+        congressNum
+      ),
+      readBillRowsComplete(
+        manifest,
+        'bill_committees',
+        candidateKeys,
+        ['bill_id', 'system_code', 'name', 'chamber'],
+        congressNum
+      ),
+      readBillRowsComplete(
+        manifest,
+        'section_diff_items',
+        candidateKeys,
+        ['bill_id', 'from_version_code', 'to_version_code', 'seq', 'op', 'section_number', 'heading', 'financial_amounts_changed'],
+        congressNum
+      ),
     ]);
     billsRows = bRes.rows;
     diffsRes = dRes;
     subjectsRes = sRes;
+    actionsRes = aRes;
+    committeesRes = cRes;
+    diffItemsRes = diRes;
   } else {
     const [bSlice, dSlice, sSlice] = await Promise.all([
       readCachedDossierSlice('congress_bills', billCols, 10000, false),
@@ -641,6 +688,9 @@ export async function buildBillDiffDossier(
         reason: 'title search fallback',
       },
     };
+    actionsRes = { rows: [], coverage: { state: 'not_loaded', reason: 'Pending bill ID resolution.' } };
+    committeesRes = { rows: [], coverage: { state: 'not_loaded', reason: 'Pending bill ID resolution.' } };
+    diffItemsRes = { rows: [], coverage: { state: 'not_loaded', reason: 'Pending bill ID resolution.' } };
   }
 
   const { matchedBill, matchedDiffs, matchedSubjectRow, billSubjects } = matchBillRecordAndSubjects(
@@ -655,42 +705,37 @@ export async function buildBillDiffDossier(
   const billId = s(
     matchedBill?.bill_id || matchedDiffs[0]?.bill_id || matchedSubjectRow?.bill_id || key.trim()
   );
-  const resolved = extractBillCandidateKeys(billId);
-  const resolvedCong =
-    Number(s(matchedBill?.congress)) > 0
-      ? Number(s(matchedBill?.congress))
-      : resolved.congressNum ?? congressNum;
 
-  const [summariesRes, actionsRes, committeesRes, diffItemsRes] = await Promise.all([
-    readBillRowsComplete(
-      manifest,
-      'bill_publisher_summaries',
-      resolved.keys,
-      ['bill_id', 'action_date', 'action_desc', 'summary_html'],
-      resolvedCong
-    ),
-    readBillRowsComplete(
-      manifest,
-      'bill_actions',
-      resolved.keys,
-      ['bill_id', 'action_date', 'action_text', 'action_type', 'source_system_name'],
-      resolvedCong
-    ),
-    readBillRowsComplete(
-      manifest,
-      'bill_committees',
-      resolved.keys,
-      ['bill_id', 'system_code', 'name', 'chamber'],
-      resolvedCong
-    ),
-    readBillRowsComplete(
-      manifest,
-      'section_diff_items',
-      resolved.keys,
-      ['bill_id', 'from_version_code', 'to_version_code', 'seq', 'op', 'section_number', 'heading', 'financial_amounts_changed'],
-      resolvedCong
-    ),
-  ]);
+  if (!isBillIdLike) {
+    const resolved = extractBillCandidateKeys(billId);
+    const resolvedCong =
+      Number(s(matchedBill?.congress)) > 0
+        ? Number(s(matchedBill?.congress))
+        : resolved.congressNum ?? congressNum;
+    [actionsRes, committeesRes, diffItemsRes] = await Promise.all([
+      readBillRowsComplete(
+        manifest,
+        'bill_actions',
+        resolved.keys,
+        ['bill_id', 'action_date', 'action_text', 'action_type', 'source_system_name'],
+        resolvedCong
+      ),
+      readBillRowsComplete(
+        manifest,
+        'bill_committees',
+        resolved.keys,
+        ['bill_id', 'system_code', 'name', 'chamber'],
+        resolvedCong
+      ),
+      readBillRowsComplete(
+        manifest,
+        'section_diff_items',
+        resolved.keys,
+        ['bill_id', 'from_version_code', 'to_version_code', 'seq', 'op', 'section_number', 'heading', 'financial_amounts_changed'],
+        resolvedCong
+      ),
+    ]);
+  }
 
   return transformBillDiffDossier(
     spec,
@@ -699,14 +744,14 @@ export async function buildBillDiffDossier(
     matchedBill,
     matchedDiffs,
     billSubjects,
-    summariesRes.rows,
+    [],
     actionsRes.rows,
     committeesRes.rows,
     diffItemsRes.rows,
     {
       diffs: diffsRes.coverage,
       subjects: subjectsRes.coverage,
-      summaries: summariesRes.coverage,
+      summaries: { state: 'not_loaded', reason: 'CRS bill summary loads asynchronously after the main profile.' },
       actions: actionsRes.coverage,
       committees: committeesRes.coverage,
       diffItems: diffItemsRes.coverage,

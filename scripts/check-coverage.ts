@@ -104,7 +104,7 @@ async function runCoverageGateCli(): Promise<void> {
 
   for (const bm of BILL_BENCHMARKS) {
     checked++;
-    const dossier = await buildBillDiffDossier(billSpec, bm.key, 'entity');
+    const dossier = await buildBillDiffDossier(billSpec, bm.key, 'parent');
     if (!dossier) {
       failures.push(`[bill-diff] ${bm.label}: dossier returned null`);
       continue;
@@ -165,7 +165,7 @@ async function runCoverageGateCli(): Promise<void> {
         try {
           dossier = useHttp
             ? await fetchDossierFromServer(DEFAULT_BASE_URL, archId, spec.sampleKey)
-            : await getArchetypeDossier(archId, spec.sampleKey, 'entity');
+            : await getArchetypeDossier(archId, spec.sampleKey, 'parent');
         } catch (err) {
           const msg = `[${archId}] sampleKey="${spec.sampleKey}": ${err instanceof Error ? err.message : String(err)}`;
           failures.push(msg);

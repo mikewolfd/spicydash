@@ -88,6 +88,7 @@ export interface ExplorerDataset {
   filterOptions?: DashboardExplorerFilterOption[];
   sourceTotalRows?: number;
   scannedRows?: number;
+  sliceOrder?: 'first' | 'last' | 'most_recent';
   scopeNote?: string;
   columns: DataTableColumn[];
   rows: ExplorerRow[];
@@ -108,6 +109,9 @@ const explorerCollator = new Intl.Collator('en-US', {
   sensitivity: 'base',
 });
 
+const EXPLORER_FULL_READ_MAX_ROWS = 100_000;
+const EXPLORER_FULL_READ_MAX_BYTES = 20 * 1024 * 1024;
+
 export async function readExplorerSliceRows(
   manifest: Parameters<typeof readBoundedParquetSlice>[0],
   tableName: string,
@@ -116,12 +120,20 @@ export async function readExplorerSliceRows(
   hardCap = 1500,
   options?: { fromHead?: boolean }
 ): Promise<Record<string, unknown>[]> {
+  const entry = manifest.byTableName[tableName];
+  const canReadFull =
+    entry &&
+    entry.rowCount > 0 &&
+    entry.rowCount <= EXPLORER_FULL_READ_MAX_ROWS &&
+    (entry.byteLength ?? 0) <= EXPLORER_FULL_READ_MAX_BYTES;
+  const effectiveMax = canReadFull ? Math.max(maxRows, entry.rowCount) : maxRows;
+  const effectiveHardCap = canReadFull ? Math.max(hardCap, entry.rowCount) : hardCap;
   const res = await readBoundedParquetSlice(
     manifest,
     tableName,
     columns,
-    maxRows,
-    hardCap,
+    effectiveMax,
+    effectiveHardCap,
     options
   );
   return res.rows;
@@ -286,6 +298,7 @@ export function buildCorporateRelationshipExplorerDataset(
     filterOptions: topFilterOptions(rows.map((r) => r._filterVal || '')),
     sourceTotalRows: matched.length,
     scannedRows: rows.length,
+    sliceOrder: matched.length > rows.length ? 'first' : undefined,
     columns: [
       { key: 'subject', label: 'Person or Organization' },
       { key: 'relation', label: 'Relationship' },

@@ -61,6 +61,30 @@ const ROW_GROUP_KEY_CACHE = new TtlCache<{
   maxEntries: 256,
 });
 
+const FULL_TABLE_CACHE = new TtlCache<{
+  rows: Record<string, unknown>[];
+  totalRows: number;
+}>({
+  ttlMs: 15 * 60 * 1000,
+  maxEntries: 48,
+});
+
+async function runBatched<T, R>(
+  items: T[],
+  concurrency: number,
+  worker: (item: T) => Promise<R>
+): Promise<R[]> {
+  const results: R[] = new Array(items.length);
+  for (let i = 0; i < items.length; i += concurrency) {
+    const chunk = items.slice(i, i + concurrency);
+    const chunkOut = await Promise.all(chunk.map((item) => worker(item)));
+    for (let j = 0; j < chunkOut.length; j++) {
+      results[i + j] = chunkOut[j];
+    }
+  }
+  return results;
+}
+
 const UTF8_DECODER = new TextDecoder();
 
 function statValueToString(val: unknown): string | null {
@@ -153,18 +177,78 @@ export async function getTableCongressRange(
   });
 }
 
+export interface ReadByRowGroupKeyOptions {
+  /**
+   * When true (default when columns.length > 2 and multiple row groups match
+   * min/max stats), Phase 1 scans only `keyColumn` in parallel to locate the
+   * exact matching row groups, and Phase 2 downloads full columns only for
+   * those row groups.
+   */
+  twoPhaseKeyScan?: boolean;
+  /** Optional concurrency limit for parallel row-group reads (default 5). */
+  concurrency?: number;
+  /** Optional case-insensitive substring check is not used; exact normalized match. */
+  stripNonDigits?: boolean;
+}
+
+/**
+ * Reads ALL rows of a table for the specified columns (cached per release).
+ * Intended for small tables (under ~150k rows or compact multi-MB files) where
+ * a full column-pruned scan is faster and always 100% exact.
+ */
+export async function readFullTableColumns<T extends Record<string, unknown>>(
+  manifest: ExtendedManifestView,
+  tableName: string,
+  columns: string[]
+): Promise<{
+  rows: T[];
+  totalRows: number;
+  coverage: Extract<CoverageState, { state: 'complete' | 'confirmed_empty' }>;
+}> {
+  const cacheKey = `${manifest.releaseId}::${tableName}::${columns.join(',')}`;
+  const res = await FULL_TABLE_CACHE.getOrLoad(cacheKey, async () => {
+    const { file, meta } = await openReleaseTable(manifest, tableName);
+    const totalRows = Number(meta.num_rows);
+    if (totalRows === 0) {
+      return { rows: [], totalRows: 0 };
+    }
+    const rows = (await parquetReadObjects({
+      file,
+      metadata: meta,
+      compressors,
+      columns,
+      rowStart: 0,
+      rowEnd: totalRows,
+    })) as unknown as Record<string, unknown>[];
+    return { rows, totalRows };
+  });
+
+  const coverage: Extract<CoverageState, { state: 'complete' | 'confirmed_empty' }> =
+    res.rows.length > 0
+      ? { state: 'complete', count: res.rows.length, totalRows: res.totalRows }
+      : { state: 'confirmed_empty', sourceTotalRows: res.totalRows };
+
+  return {
+    rows: res.rows as T[],
+    totalRows: res.totalRows,
+    coverage,
+  };
+}
+
 /**
  * Reads ALL rows matching any candidate key in `keyColumn` by skipping every
  * Parquet row group whose min/max statistics exclude all candidate keys.
- * Ensures single-entity lookups (bills, summaries, committees, section diffs)
- * return complete, truthful counts without downloading entire multi-hundred-MB files.
+ * When multiple candidate row groups remain and multiple columns are requested,
+ * runs a parallel two-phase key-only scan first so wide payload columns are only
+ * fetched from row groups that actually contain a match.
  */
 export async function readRowsByRowGroupKey<T extends Record<string, unknown>>(
   manifest: ExtendedManifestView,
   tableName: string,
   keyColumn: string,
   candidateKeys: string[],
-  columns: string[]
+  columns: string[],
+  options?: ReadByRowGroupKeyOptions
 ): Promise<{
   rows: T[];
   totalRows: number;
@@ -172,6 +256,10 @@ export async function readRowsByRowGroupKey<T extends Record<string, unknown>>(
   totalRowGroups: number;
   coverage: Extract<CoverageState, { state: 'complete' | 'confirmed_empty' }>;
 }> {
+  const stripNonDigits = Boolean(options?.stripNonDigits);
+  const normalizeKey = (raw: string): string =>
+    stripNonDigits ? raw.replace(/\D/g, '') : raw.trim().toLowerCase();
+
   const cleanKeys = Array.from(
     new Set(candidateKeys.map((k) => k.trim()).filter(Boolean))
   );
@@ -181,20 +269,21 @@ export async function readRowsByRowGroupKey<T extends Record<string, unknown>>(
       totalRows: manifest.byTableName[tableName]?.rowCount ?? 0,
       rowGroupsRead: 0,
       totalRowGroups: 0,
-      coverage: { state: 'confirmed_empty', sourceTotalRows: 0 },
+      coverage: { state: 'confirmed_empty', sourceTotalRows: manifest.byTableName[tableName]?.rowCount ?? 0 },
     };
   }
-  const lowerKeys = new Set(cleanKeys.map((k) => k.toLowerCase()));
-  const cacheKey = `${manifest.releaseId}::${tableName}::${keyColumn}::${cleanKeys.sort().join('|')}::${columns.join(',')}`;
+
+  const normalizedKeys = new Set(cleanKeys.map(normalizeKey).filter(Boolean));
+  const cacheKey = `${manifest.releaseId}::${tableName}::${keyColumn}::${stripNonDigits ? 'digits' : 'exact'}::${[...cleanKeys].sort().join('|')}::${columns.join(',')}`;
+  const concurrency = Math.max(1, Math.min(8, options?.concurrency ?? 5));
 
   const res = await ROW_GROUP_KEY_CACHE.getOrLoad(cacheKey, async () => {
     const { file, meta } = await openReleaseTable(manifest, tableName);
     const totalRows = Number(meta.num_rows);
     const rowGroups = meta.row_groups ?? [];
-    const matched: Record<string, unknown>[] = [];
-    let rowGroupsRead = 0;
-    let rowOffset = 0;
 
+    const candidateRgs: Array<{ rowStart: number; rowEnd: number }> = [];
+    let rowOffset = 0;
     for (const rg of rowGroups) {
       const nRows = Number(rg.num_rows);
       const colMeta = rg.columns?.find(
@@ -205,6 +294,7 @@ export async function readRowsByRowGroupKey<T extends Record<string, unknown>>(
       const max = statValueToString(st?.max_value ?? st?.max);
 
       const couldMatch =
+        stripNonDigits ||
         min == null ||
         max == null ||
         cleanKeys.some((k) => {
@@ -215,29 +305,64 @@ export async function readRowsByRowGroupKey<T extends Record<string, unknown>>(
         });
 
       if (couldMatch) {
-        rowGroupsRead++;
-        const rows = (await parquetReadObjects({
+        candidateRgs.push({ rowStart: rowOffset, rowEnd: rowOffset + nRows });
+      }
+      rowOffset += nRows;
+    }
+
+    const useTwoPhase =
+      options?.twoPhaseKeyScan ?? (columns.length > 2 && candidateRgs.length > 1);
+
+    let targetRgs = candidateRgs;
+    if (useTwoPhase) {
+      const flags = await runBatched(candidateRgs, concurrency, async (rg) => {
+        const keyRows = (await parquetReadObjects({
           file,
           metadata: meta,
           compressors,
-          columns,
-          rowStart: rowOffset,
-          rowEnd: rowOffset + nRows,
+          columns: [keyColumn],
+          rowStart: rg.rowStart,
+          rowEnd: rg.rowEnd,
         })) as unknown as Record<string, unknown>[];
-        for (const r of rows) {
+        for (const r of keyRows) {
           const val = r[keyColumn];
-          if (val != null && lowerKeys.has(String(val).trim().toLowerCase())) {
-            matched.push(r);
+          if (val != null && normalizedKeys.has(normalizeKey(String(val)))) {
+            return true;
           }
         }
+        return false;
+      });
+      targetRgs = candidateRgs.filter((_, idx) => flags[idx]);
+    }
+
+    const rgMatches = await runBatched(targetRgs, concurrency, async (rg) => {
+      const rows = (await parquetReadObjects({
+        file,
+        metadata: meta,
+        compressors,
+        columns,
+        rowStart: rg.rowStart,
+        rowEnd: rg.rowEnd,
+      })) as unknown as Record<string, unknown>[];
+      const out: Record<string, unknown>[] = [];
+      for (const r of rows) {
+        const val = r[keyColumn];
+        if (val != null && normalizedKeys.has(normalizeKey(String(val)))) {
+          out.push(r);
+        }
       }
-      rowOffset += nRows;
+      return out;
+    });
+
+    const matched: Record<string, unknown>[] = [];
+    for (const chunk of rgMatches) {
+      for (const r of chunk) matched.push(r);
     }
 
     return {
       rows: matched,
       totalRows,
-      rowGroupsRead,
+      rowGroupsRead: targetRgs.length,
       totalRowGroups: rowGroups.length,
     };
   });

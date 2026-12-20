@@ -27,6 +27,8 @@ interface DossierHeaderProps {
   archetype: EntityArchetypeId;
   dossier: LiveArchetypeDossier;
   onOpenCatalogDrawer?: (record: LiveArchetypeDossier) => void;
+  deferredSummaryText?: string | null;
+  deferredSummaryLoading?: boolean;
 }
 
 function renderDossierIdentifierRow(
@@ -64,6 +66,8 @@ export function DossierHeader({
   archetype,
   dossier,
   onOpenCatalogDrawer,
+  deferredSummaryText,
+  deferredSummaryLoading,
 }: DossierHeaderProps) {
   const spec = ALL_22_ARCHETYPES.find((a) => a.id === dossier.archetype);
   const engineMeta = spec ? ENGINE_GROUP_META[spec.engineGroup] : null;
@@ -240,8 +244,13 @@ export function DossierHeader({
               </div>
             )}
             <p className="text-sm sm:text-base leading-relaxed text-ink">
-              {dossier.plainSummary}
+              {deferredSummaryText || dossier.plainSummary}
             </p>
+            {deferredSummaryLoading && !deferredSummaryText && (
+              <p className="text-xs text-ink-muted">
+                Loading full CRS bill summary…
+              </p>
+            )}
             {dossier.whyItMatters?.trim() && (
               <p className="text-sm leading-relaxed text-ink-secondary">
                 <strong className="font-semibold text-ink">Context:</strong>{' '}

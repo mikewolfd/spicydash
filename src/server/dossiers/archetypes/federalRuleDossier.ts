@@ -12,6 +12,10 @@ import {
 import {
   formatCleanDateToken,
 } from '../../../utils/civicLabelFormatters.ts';
+import type { CoverageState } from '../../../types/coverage.ts';
+import {
+  formatCoverageStatDisplay,
+} from '../../../utils/coverageDisplay.ts';
 import {
   readCachedDossierSlice,
   type RawDossierRow,
@@ -22,7 +26,9 @@ export function transformFederalRuleDossier(
   key: string,
   rollupMode: RollupMode,
   reviewRows: RawDossierRow[],
-  meetingRows: RawDossierRow[]
+  meetingRows: RawDossierRow[],
+  reviewsCoverage?: CoverageState,
+  meetingsCoverage?: CoverageState
 ): LiveArchetypeDossier | null {
   const trimmed = key.trim();
   const lower = trimmed.toLowerCase();
@@ -43,6 +49,20 @@ export function transformFederalRuleDossier(
     .filter((m) => s(m.rin).toLowerCase() === rin.toLowerCase())
     .sort((a, b) => s(b.meeting_date).localeCompare(s(a.meeting_date)));
 
+  const effReviewsCoverage: CoverageState =
+    reviewsCoverage?.state === 'partial_sample' || reviewsCoverage?.state === 'failed' || reviewsCoverage?.state === 'not_loaded'
+      ? reviewsCoverage
+      : { state: 'complete', count: matchedReviews.length };
+  const effMeetingsCoverage: CoverageState =
+    meetingsCoverage?.state === 'partial_sample' || meetingsCoverage?.state === 'failed' || meetingsCoverage?.state === 'not_loaded'
+      ? meetingsCoverage
+      : matchedMeetings.length > 0
+        ? { state: 'complete', count: matchedMeetings.length }
+        : { state: 'confirmed_empty' };
+
+  const reviewsFmt = formatCoverageStatDisplay(effReviewsCoverage);
+  const meetingsFmt = formatCoverageStatDisplay(effMeetingsCoverage);
+
   const title = s(latest.title) || `Federal Rulemaking RIN ${rin}`;
   const agencyName = s(latest.agency_name) || 'Federal Agency';
   const reginfoUrl = `https://www.reginfo.gov/public/do/eAgendaViewRule?pubId=202410&RIN=${encodeURIComponent(rin)}`;
@@ -51,14 +71,15 @@ export function transformFederalRuleDossier(
   const tables: DataTableSection[] = [
     {
       id: 'rule-oira-reviews',
-      title: 'OIRA Regulatory Review History',
+      title: 'OIRA regulatory review history',
       subtitle: 'White House Office of Information and Regulatory Affairs (EO 12866) reviews for this RIN.',
       sourceTable: 'oira_reviews',
+      coverage: effReviewsCoverage,
       columns: [
-        { key: 'stage', label: 'Rulemaking Stage' },
+        { key: 'stage', label: 'Rulemaking stage' },
         { key: 'received', label: 'Received', mono: true },
-        { key: 'days', label: 'Review Days', align: 'right', mono: true },
-        { key: 'significant', label: 'Major Rule' },
+        { key: 'days', label: 'Review days', align: 'right', mono: true },
+        { key: 'significant', label: 'Major rule' },
         { key: 'status', label: 'Status' },
       ],
       rows: matchedReviews.map((r, idx) => ({
@@ -80,12 +101,13 @@ export function transformFederalRuleDossier(
   if (matchedMeetings.length > 0) {
     tables.push({
       id: 'rule-oira-meetings',
-      title: 'Outside Stakeholder Meetings at OIRA',
+      title: 'Outside stakeholder meetings at OIRA',
       subtitle: 'External organizations and representatives who met with White House regulatory reviewers on this rule.',
       sourceTable: 'oira_meetings',
+      coverage: effMeetingsCoverage,
       columns: [
-        { key: 'date', label: 'Meeting Date', mono: true },
-        { key: 'org', label: 'Requesting Organization' },
+        { key: 'date', label: 'Meeting date', mono: true },
+        { key: 'org', label: 'Requesting organization' },
         { key: 'requestor', label: 'Representative' },
       ],
       rows: matchedMeetings.map((m, idx) => ({
@@ -121,26 +143,30 @@ export function transformFederalRuleDossier(
       { label: 'View on Reginfo.gov', url: reginfoUrl },
       { label: 'Search FederalRegister.gov', url: frSearchUrl },
     ],
-    identifiersHeading: 'Rulemaking Docket',
+    identifiersHeading: 'Rulemaking docket',
     identifiers: [
       { label: 'Rule RIN', value: rin, system: 'federal_register', href: reginfoUrl },
       { label: 'Agency', value: agencyName, system: 'plain' },
-      { label: 'Latest Stage', value: s(latest.stage) || '—', system: 'plain' },
+      { label: 'Latest stage', value: s(latest.stage) || '—', system: 'plain' },
     ],
     stats: [
       {
         label: 'OIRA reviews',
-        value: matchedReviews.length.toLocaleString('en-US'),
+        value: reviewsFmt.displayValue,
+        scopeNote: reviewsFmt.scopeNote,
+        coverage: effReviewsCoverage,
         targetSectionId: 'rule-oira-reviews',
         plainNote: 'EO 12866 review cycles recorded for this RIN.',
-        stafferNote: 'oira_reviews by rin.',
+        stafferNote: 'oira_reviews by rin (full table read).',
       },
       {
         label: 'Stakeholder meetings',
-        value: matchedMeetings.length.toLocaleString('en-US'),
+        value: meetingsFmt.displayValue,
+        scopeNote: meetingsFmt.scopeNote,
+        coverage: effMeetingsCoverage,
         targetSectionId: matchedMeetings.length > 0 ? 'rule-oira-meetings' : undefined,
         plainNote: 'Outside meetings logged with OIRA reviewers.',
-        stafferNote: 'oira_meetings by rin.',
+        stafferNote: 'oira_meetings by rin (full table read).',
       },
     ],
     relationships: [],
@@ -171,15 +197,23 @@ export async function buildFederalRuleDossier(
         'review_days',
         'economically_significant',
       ],
-      8000,
+      100000,
       false
     ),
     readCachedDossierSlice(
       'oira_meetings',
       ['rin', 'meeting_date', 'requestor_name', 'requestor_organization', 'title'],
-      2000
+      10000
     ),
   ]);
 
-  return transformFederalRuleDossier(spec, key, rollupMode, reviewsSlice.rows, meetingsSlice.rows);
+  return transformFederalRuleDossier(
+    spec,
+    key,
+    rollupMode,
+    reviewsSlice.rows,
+    meetingsSlice.rows,
+    reviewsSlice.coverage,
+    meetingsSlice.coverage
+  );
 }

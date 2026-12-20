@@ -258,15 +258,15 @@ export async function getAgencyActivitySlices(): Promise<AgencyActivitySlices> {
         const fccCols = [...FCC_FILINGS_BASE_COLUMNS];
 
         const [oiraRes, oiraExactColsRes, gaoFullRes, gaoReportsRes, fccRes] = await Promise.allSettled([
-          oiraEntry?.url && oiraTableTotalRows > 0
-            ? readParquetColumnsRange(oiraEntry.url, oiraCols, Math.min(oiraTableTotalRows, 1500))
-            : readBoundedParquetSlice(manifestView, 'oira_reviews', oiraCols, 1500).then((res) => res.rows),
+          oiraEntry?.url && oiraTableTotalRows > 0 && oiraTableTotalRows <= 100_000
+            ? readParquetColumnsRange(oiraEntry.url, oiraCols, oiraTableTotalRows)
+            : readBoundedParquetSlice(manifestView, 'oira_reviews', oiraCols, 100_000, 100_000).then((res) => res.rows),
           oiraEntry?.url && oiraTableTotalRows > 0 && oiraTableTotalRows <= 100_000
             ? readParquetColumnsRange(oiraEntry.url, ['rin', 'agency_code', 'agency_name'], oiraTableTotalRows)
             : Promise.resolve(null),
-          gaoEntry?.url && gaoTableTotalRows > 0 && gaoTableTotalRows <= 15_000
+          gaoEntry?.url && gaoTableTotalRows > 0 && gaoTableTotalRows <= 100_000
             ? readManifestParquet(spicygovMan, 'gao_recommendations', gaoCols)
-            : readBoundedParquetSlice(manifestView, 'gao_recommendations', gaoCols, 1500).then((res) => res.rows),
+            : readBoundedParquetSlice(manifestView, 'gao_recommendations', gaoCols, 100_000, 100_000).then((res) => res.rows),
           gaoReportsEntry?.url
             ? readManifestParquet(spicygovMan, 'gao_reports', [
                 'report_id',
@@ -276,9 +276,9 @@ export async function getAgencyActivitySlices(): Promise<AgencyActivitySlices> {
                 'url',
               ])
             : Promise.resolve([]),
-          fccEntry?.url && fccReleaseTotalRows > 0 && fccReleaseTotalRows <= 40_000
+          fccEntry?.url && fccReleaseTotalRows > 0 && fccReleaseTotalRows <= 100_000
             ? readManifestParquet(spicygovMan, 'fcc_filings', fccCols)
-            : readBoundedParquetSlice(manifestView, 'fcc_filings', fccCols, 300).then((res) => res.rows),
+            : readBoundedParquetSlice(manifestView, 'fcc_filings', fccCols, 100_000, 100_000).then((res) => res.rows),
         ]);
 
         const oiraFailed = oiraRes.status === 'rejected';

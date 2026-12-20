@@ -1,3 +1,4 @@
+import type { CoverageState } from '../../../types/coverage.ts';
 import type { ArchetypeSpec } from '../../../data/archetypeRegistry.ts';
 import type { RollupMode } from '../../../types/navigation.ts';
 import type { DataTableSection } from '../../../types/visualizations.ts';
@@ -18,7 +19,8 @@ export function transformCourtCaseDossier(
   spec: ArchetypeSpec,
   key: string,
   rollupMode: RollupMode,
-  caseRows: RawDossierRow[]
+  caseRows: RawDossierRow[],
+  casesCoverage?: CoverageState
 ): LiveArchetypeDossier | null {
   if (!caseRows.length) return null;
 
@@ -50,6 +52,7 @@ export function transformCourtCaseDossier(
       title: 'Supreme Court Decision Profile',
       subtitle: 'Structured Supreme Court Database (SCDB) metadata for this decision.',
       sourceTable: 'scdb_cases',
+      ...(casesCoverage ? { coverage: casesCoverage } : {}),
       columns: [
         { key: 'field', label: 'Field' },
         { key: 'value', label: 'Recorded Value' },
@@ -74,6 +77,7 @@ export function transformCourtCaseDossier(
       title: `Other Decisions from the ${term} Supreme Court Term`,
       subtitle: 'Companion rulings decided during the same October Term.',
       sourceTable: 'scdb_cases',
+      ...(casesCoverage ? { coverage: casesCoverage } : {}),
       columns: [
         { key: 'case', label: 'Case' },
         { key: 'docket', label: 'Docket', mono: true },
@@ -160,7 +164,7 @@ export async function buildCourtCaseDossier(
   key: string,
   rollupMode: RollupMode
 ): Promise<LiveArchetypeDossier | null> {
-  const { rows: cases } = await readCachedDossierSlice(
+  const { rows: cases, coverage: casesCoverage } = await readCachedDossierSlice(
     'scdb_cases',
     [
       'case_id',
@@ -184,5 +188,5 @@ export async function buildCourtCaseDossier(
     ],
     30000
   );
-  return transformCourtCaseDossier(spec, key, rollupMode, cases);
+  return transformCourtCaseDossier(spec, key, rollupMode, cases, casesCoverage);
 }

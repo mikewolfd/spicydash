@@ -77,6 +77,16 @@ export function fetchArchetypeDossier(
   );
 }
 
+export function fetchBillPublisherSummary(
+  billKey: string,
+  signal?: AbortSignal
+): Promise<{ summaryText: string; coverage: import('../types/coverage').CoverageState }> {
+  return fetchApiJson(
+    `/api/entities/bill-diff/${encodeURIComponent(billKey)}/summary`,
+    signal
+  );
+}
+
 export function fetchGraphSummary(
   signal?: AbortSignal
 ): Promise<GraphSummaryResponse> {

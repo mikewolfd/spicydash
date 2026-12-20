@@ -1,7 +1,7 @@
 import type { LiveArchetypeDossier } from '../../../types/entities.ts';
 import { asRawString as str } from '../../../utils/civicPrimitives.ts';
 import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
-import { readBoundedParquetSlice } from '../../core/parquetSlice.ts';
+import { readRowsByRowGroupKey } from '../../core/parquetSlice.ts';
 import { readParquetFromUrl } from '../../graph/parquetLoaders.ts';
 import { logDegradedRead } from '../../logger.ts';
 import { getLiveManifest } from '../../manifestService.ts';
@@ -39,18 +39,16 @@ export async function buildAtlasConceptDossier(
       if (!billIds.length) return metaMap;
       try {
         const manifest = await getLiveManifest();
-        const { rows } = await readBoundedParquetSlice(
+        const { rows } = await readRowsByRowGroupKey<Record<string, unknown>>(
           manifest,
           'congress_bills',
-          ['bill_id', 'title', 'sponsor_full_name', 'latest_action_date', 'latest_action_text'],
-          12000,
-          15000,
-          { fromHead: true }
+          'bill_id',
+          billIds,
+          ['bill_id', 'title', 'sponsor_full_name', 'latest_action_date', 'latest_action_text']
         );
-        const wanted = new Set(billIds.map((id) => id.toLowerCase()));
         for (const r of rows) {
           const bid = str(r.bill_id);
-          if (!bid || !wanted.has(bid.toLowerCase())) continue;
+          if (!bid) continue;
           metaMap.set(bid, {
             title: str(r.title) || undefined,
             sponsor: str(r.sponsor_full_name)

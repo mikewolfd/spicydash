@@ -13,6 +13,7 @@ import {
   asString as s,
 } from '../../../utils/civicPrimitives.ts';
 import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
+import type { CoverageState } from '../../../types/coverage.ts';
 import { formatUsdCompact } from '../../../utils/formatters.ts';
 import {
   readCachedDossierSlice,
@@ -22,7 +23,9 @@ import {
 export function transformPacCommitteeEnrichment(
   opts: { name: string; fecCommitteeId?: string },
   spenderRows: RawDossierRow[],
-  profileRows: RawDossierRow[]
+  profileRows: RawDossierRow[],
+  profilesCoverage?: CoverageState,
+  spendersCoverage?: CoverageState
 ): { tables: DataTableSection[]; stats: KeyStat[]; ddkTables: DdkTableRef[] } {
   const tables: DataTableSection[] = [];
   const stats: KeyStat[] = [];
@@ -41,16 +44,21 @@ export function transformPacCommitteeEnrichment(
 
   if (profMatches.length > 0) {
     const totalReceipts = profMatches.reduce((acc, p) => acc + n(p.receipts), 0);
+    const profCov: CoverageState =
+      profilesCoverage?.state === 'partial_sample' || profilesCoverage?.state === 'failed' || profilesCoverage?.state === 'not_loaded'
+        ? profilesCoverage
+        : { state: 'complete', count: profMatches.length };
     tables.push({
       id: 'pac-fec-finances',
-      title: 'FEC Campaign Finance Totals by Cycle',
+      title: 'FEC campaign finance totals by cycle',
       subtitle: 'Receipts, disbursements, cash on hand, and debts reported to the Federal Election Commission.',
       sourceTable: 'fec_financial_profiles',
+      coverage: profCov,
       columns: [
         { key: 'cycle', label: 'Cycle', mono: true },
         { key: 'receipts', label: 'Receipts', align: 'right', mono: true },
         { key: 'disbursements', label: 'Disbursements', align: 'right', mono: true },
-        { key: 'coh', label: 'Cash on Hand', align: 'right', mono: true },
+        { key: 'coh', label: 'Cash on hand', align: 'right', mono: true },
       ],
       rows: profMatches.slice(0, 20).map((p, idx) => ({
         id: `pf-${idx}`,
@@ -65,9 +73,10 @@ export function transformPacCommitteeEnrichment(
     stats.push({
       label: 'FEC receipts',
       value: formatUsdCompact(totalReceipts),
+      coverage: profCov,
       targetSectionId: 'pac-fec-finances',
       plainNote: `Across ${profMatches.length} election ${profMatches.length === 1 ? 'cycle' : 'cycles'} indexed.`,
-      stafferNote: 'fec_financial_profiles.',
+      stafferNote: 'fec_financial_profiles (full table read).',
     });
     ddkTables.push({ tableName: 'fec_financial_profiles', plainRole: 'FEC committee financial summary profiles' });
   }
@@ -100,16 +109,21 @@ export function transformPacCommitteeEnrichment(
       byCycle.set(cyc, cur);
     }
     const grouped = Array.from(byCycle.values()).sort((a, b) => n(b.cycle) - n(a.cycle));
+    const spendCov: CoverageState =
+      spendersCoverage?.state === 'partial_sample' || spendersCoverage?.state === 'failed' || spendersCoverage?.state === 'not_loaded'
+        ? spendersCoverage
+        : { state: 'complete', count: grouped.length };
     tables.push({
       id: 'pac-outside-spending',
-      title: 'Independent Expenditures (Support vs. Oppose)',
+      title: 'Independent expenditures (support vs. oppose)',
       subtitle: 'Outside spending filed with the FEC to support or oppose federal candidates.',
       sourceTable: 'fec_outside_spending_spenders',
+      coverage: spendCov,
       columns: [
         { key: 'cycle', label: 'Cycle', mono: true },
         { key: 'support', label: 'Support', align: 'right', mono: true },
         { key: 'oppose', label: 'Oppose', align: 'right', mono: true },
-        { key: 'total', label: 'Total Outside Spend', align: 'right', mono: true },
+        { key: 'total', label: 'Total outside spend', align: 'right', mono: true },
       ],
       rows: grouped.slice(0, 20).map((x, idx) => ({
         id: `osp-${idx}`,
@@ -125,9 +139,10 @@ export function transformPacCommitteeEnrichment(
     stats.push({
       label: 'Outside spending',
       value: formatUsdCompact(totalOutside),
+      coverage: spendCov,
       targetSectionId: 'pac-outside-spending',
       plainNote: 'Independent expenditures supporting or opposing candidates.',
-      stafferNote: 'fec_outside_spending_spenders.',
+      stafferNote: 'fec_outside_spending_spenders (full table read).',
     });
     ddkTables.push({ tableName: 'fec_outside_spending_spenders', plainRole: 'FEC outside spending summaries' });
   }
@@ -143,18 +158,24 @@ export async function enrichPacCommitteeDossier(opts: {
     readCachedDossierSlice(
       'fec_outside_spending_spenders',
       ['spender_id', 'spender_name', 'candidate_name', 'support_oppose', 'total', 'source_cycle', 'reported_transaction_count'],
-      5000,
+      10000,
       false
     ),
     readCachedDossierSlice(
       'fec_financial_profiles',
       ['entity_kind', 'entity_id', 'entity_name', 'source_cycle', 'receipts', 'disbursements', 'cash_on_hand', 'debts_owed'],
-      10000,
+      40000,
       false
     ),
   ]);
 
-  return transformPacCommitteeEnrichment(opts, spendersSlice.rows, profilesSlice.rows);
+  return transformPacCommitteeEnrichment(
+    opts,
+    spendersSlice.rows,
+    profilesSlice.rows,
+    profilesSlice.coverage,
+    spendersSlice.coverage
+  );
 }
 
 export async function buildPacCommitteeDossier(
@@ -167,7 +188,7 @@ export async function buildPacCommitteeDossier(
   const lower = trimmed.toLowerCase();
   const isFecId = /^C\d{8}$/.test(upper);
 
-  const [headCommittees, tailCommittees, preEnriched] = await Promise.all([
+  const [allCommittees, preEnriched] = await Promise.all([
     readCachedDossierSlice(
       'fec_committees',
       [
@@ -179,22 +200,8 @@ export async function buildPacCommitteeDossier(
         'state',
         'treasurer_name',
       ],
-      12000,
+      120000,
       false
-    ),
-    readCachedDossierSlice(
-      'fec_committees',
-      [
-        'committee_id',
-        'name',
-        'committee_type_full',
-        'designation_full',
-        'party_full',
-        'state',
-        'treasurer_name',
-      ],
-      12000,
-      true
     ),
     enrichPacCommitteeDossier({
       name: trimmed,
@@ -202,7 +209,7 @@ export async function buildPacCommitteeDossier(
     }),
   ]);
 
-  const committees = [...headCommittees.rows, ...tailCommittees.rows];
+  const committees = allCommittees.rows;
   const matched =
     committees.find((c) => s(c.committee_id).toUpperCase() === upper) ??
     committees.find((c) => s(c.name).toLowerCase() === lower);

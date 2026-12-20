@@ -1,3 +1,4 @@
+import type { CoverageState } from '../../../types/coverage.ts';
 import type { ArchetypeSpec } from '../../../data/archetypeRegistry.ts';
 import type { RollupMode } from '../../../types/navigation.ts';
 import type { DataTableSection } from '../../../types/visualizations.ts';
@@ -70,11 +71,19 @@ export function matchFjcJudgeRow(judges: RawDossierRow[], key: string): RawDossi
   );
 }
 
+interface JudgeSliceCoverages {
+  appts?: CoverageState;
+  disc?: CoverageState;
+  reimb?: CoverageState;
+  gifts?: CoverageState;
+}
+
 function buildJudicialDisclosureTables(
   reimb: RawDossierRow[],
   gifts: RawDossierRow[],
   discYearById: Map<string, string>,
-  discRows?: RawDossierRow[]
+  discRows?: RawDossierRow[],
+  coverages?: JudgeSliceCoverages
 ): DataTableSection[] {
   const tables: DataTableSection[] = [];
   if (reimb.length > 0) {
@@ -83,6 +92,7 @@ function buildJudicialDisclosureTables(
       title: 'Privately Funded Travel Reimbursements',
       subtitle: 'Travel, speaking, and seminar reimbursements disclosed on annual judicial financial reports.',
       sourceTable: 'court_financial_disclosure_reimbursements',
+      ...(coverages?.reimb ? { coverage: coverages.reimb } : {}),
       columns: [
         { key: 'year', label: 'Year', mono: true },
         { key: 'source', label: 'Sponsoring Organization' },
@@ -106,6 +116,7 @@ function buildJudicialDisclosureTables(
       title: 'Disclosed Judicial Gifts',
       subtitle: 'Reportable gifts recorded in judicial financial disclosure filings.',
       sourceTable: 'court_financial_disclosure_gifts',
+      ...(coverages?.gifts ? { coverage: coverages.gifts } : {}),
       columns: [
         { key: 'year', label: 'Year', mono: true },
         { key: 'source', label: 'Gift Source' },
@@ -129,6 +140,7 @@ function buildJudicialDisclosureTables(
       title: 'Annual Judicial Financial Disclosures',
       subtitle: 'Financial disclosure filings archived in CourtListener.',
       sourceTable: 'court_financial_disclosures',
+      ...(coverages?.disc ? { coverage: coverages.disc } : {}),
       columns: [
         { key: 'year', label: 'Year', mono: true },
         { key: 'reportType', label: 'Report Type' },
@@ -157,7 +169,8 @@ export function transformCourtPeopleFallbackDossier(
   peopleRows: RawDossierRow[],
   discRowsAll: RawDossierRow[],
   reimbRows: RawDossierRow[],
-  giftRows: RawDossierRow[]
+  giftRows: RawDossierRow[],
+  coverages?: JudgeSliceCoverages
 ): LiveArchetypeDossier | null {
   const { trimmed, cleanedKey, norm, firstTok, lastTok } = parseJudgeLookupTokens(key);
   const cp =
@@ -207,7 +220,7 @@ export function transformCourtPeopleFallbackDossier(
       )
     );
 
-  const cpTables = buildJudicialDisclosureTables(reimb, gifts, discYearById, discRows);
+  const cpTables = buildJudicialDisclosureTables(reimb, gifts, discYearById, discRows, coverages);
   const clUrl = s(cp.slug)
     ? `https://www.courtlistener.com/person/${encodeURIComponent(pid)}/${encodeURIComponent(s(cp.slug))}/`
     : `https://www.courtlistener.com/person/${encodeURIComponent(pid)}/`;
@@ -313,7 +326,8 @@ export function transformFjcJudgeDossier(
   peopleRows: RawDossierRow[],
   discRows: RawDossierRow[],
   reimbRows: RawDossierRow[],
-  giftRows: RawDossierRow[]
+  giftRows: RawDossierRow[],
+  coverages?: JudgeSliceCoverages
 ): LiveArchetypeDossier {
   const nid = s(matched.nid);
   const fullName = normalizeDisplayName(
@@ -361,6 +375,7 @@ export function transformFjcJudgeDossier(
       title: 'Federal Judicial Appointments',
       subtitle: 'Article III court seats, nominating presidents, ABA ratings, and Senate confirmation records.',
       sourceTable: 'fjc_appointments',
+      ...(coverages?.appts ? { coverage: coverages.appts } : {}),
       columns: [
         { key: 'title', label: 'Judicial Seat & Court' },
         { key: 'president', label: 'Appointing President' },
@@ -394,7 +409,7 @@ export function transformFjcJudgeDossier(
       }),
     });
   }
-  tables.push(...buildJudicialDisclosureTables(reimb, gifts, discYearById));
+  tables.push(...buildJudicialDisclosureTables(reimb, gifts, discYearById, undefined, coverages));
 
   const latestAppt = appts[0];
   const bioUrl = s(matched.biography_url);
@@ -462,7 +477,7 @@ export async function buildFederalJudgeDossier(
   key: string,
   rollupMode: RollupMode
 ): Promise<LiveArchetypeDossier | null> {
-  const { rows: judges } = await readCachedDossierSlice(
+  const judgesSlice = await readCachedDossierSlice(
     'fjc_judges',
     [
       'nid',
@@ -478,6 +493,7 @@ export async function buildFederalJudgeDossier(
     ],
     5000
   );
+  const judges = judgesSlice.rows;
   if (!judges.length) return null;
 
   const matched = matchFjcJudgeRow(judges, key);
@@ -499,7 +515,12 @@ export async function buildFederalJudgeDossier(
       peopleSlice.rows,
       discSlice.rows,
       reimbSlice.rows,
-      giftsSlice.rows
+      giftsSlice.rows,
+      {
+        disc: discSlice.coverage,
+        reimb: reimbSlice.coverage,
+        gifts: giftsSlice.coverage,
+      }
     );
   }
 
@@ -541,6 +562,12 @@ export async function buildFederalJudgeDossier(
     peopleSlice.rows,
     discSlice.rows,
     reimbSlice.rows,
-    giftsSlice.rows
+    giftsSlice.rows,
+    {
+      appts: apptsSlice.coverage,
+      disc: discSlice.coverage,
+      reimb: reimbSlice.coverage,
+      gifts: giftsSlice.coverage,
+    }
   );
 }

@@ -278,6 +278,7 @@ export interface DashboardExploreResponse {
   totalPages: number;
   scannedRows?: number;
   sourceTotalRows?: number;
+  sliceOrder?: 'first' | 'last' | 'most_recent';
   scopeNote?: string;
   columns: DataTableColumn[];
   rows: DataTableRow[];

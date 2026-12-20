@@ -9,6 +9,11 @@ import {
 import {
   formatCleanDateToken,
 } from '../../../utils/civicLabelFormatters.ts';
+import type { CoverageState } from '../../../types/coverage.ts';
+import { formatCoverageStatDisplay } from '../../../utils/coverageDisplay.ts';
+import { readRowsByRowGroupKey } from '../../core/parquetSlice.ts';
+import { logDegradedRead } from '../../logger.ts';
+import { getLiveManifest } from '../../manifestService.ts';
 import {
   parseDossierSortableDate,
   readCachedDossierSlice,
@@ -21,7 +26,8 @@ export function transformForeignPrincipalDossier(
   rollupMode: RollupMode,
   principalRows: RawDossierRow[],
   registrantRows: RawDossierRow[],
-  filingRows: RawDossierRow[]
+  filingRows: RawDossierRow[],
+  filingsCoverage?: CoverageState
 ): LiveArchetypeDossier | null {
   const trimmed = key.trim();
   const lower = trimmed.toLowerCase();
@@ -59,16 +65,25 @@ export function transformForeignPrincipalDossier(
     .filter((f) => matchedRegNums.has(s(f.registration_number)))
     .sort((a, b) => parseDossierSortableDate(s(b.stamped_date)) - parseDossierSortableDate(s(a.stamped_date)));
 
+  const effFilingsCoverage: CoverageState =
+    filingsCoverage?.state === 'partial_sample' || filingsCoverage?.state === 'failed' || filingsCoverage?.state === 'not_loaded'
+      ? filingsCoverage
+      : matchedFilings.length > 0
+        ? { state: 'complete', count: matchedFilings.length }
+        : { state: 'confirmed_empty' };
+  const filingsFmt = formatCoverageStatDisplay(effFilingsCoverage);
+
   const tables: DataTableSection[] = [
     {
       id: 'fara-registrations',
-      title: 'Registered U.S. Agents & Lobbying Firms',
+      title: 'Registered U.S. agents and lobbying firms',
       subtitle: 'Firms and individuals registered under the Foreign Agents Registration Act (FARA) representing this foreign principal.',
       sourceTable: 'fara_foreign_principals',
+      coverage: { state: 'complete', count: matchedPrincipals.length },
       columns: [
-        { key: 'registrant', label: 'U.S. Registrant' },
-        { key: 'principal', label: 'Foreign Principal' },
-        { key: 'regNo', label: 'Reg. No.', mono: true },
+        { key: 'registrant', label: 'U.S. registrant' },
+        { key: 'principal', label: 'Foreign principal' },
+        { key: 'regNo', label: 'Reg. no.', mono: true },
         { key: 'registered', label: 'Registered', mono: true },
         { key: 'status', label: 'Status' },
       ],
@@ -92,13 +107,19 @@ export function transformForeignPrincipalDossier(
   if (matchedFilings.length > 0) {
     tables.push({
       id: 'fara-filings',
-      title: 'Recent DOJ FARA Filings & Disclosures',
+      title: 'DOJ FARA filings and disclosures',
       subtitle: 'Supplemental statements, short forms, and informational materials filed with the Department of Justice.',
       sourceTable: 'fara_filings',
+      totalMatches: matchedFilings.length,
+      scopeNote:
+        matchedFilings.length > 60
+          ? `Showing the 60 most recent of ${matchedFilings.length.toLocaleString('en-US')} DOJ filings.`
+          : undefined,
+      coverage: effFilingsCoverage,
       columns: [
-        { key: 'date', label: 'Stamped Date', mono: true },
-        { key: 'type', label: 'Filing Type' },
-        { key: 'regNo', label: 'Reg. No.', mono: true },
+        { key: 'date', label: 'Stamped date', mono: true },
+        { key: 'type', label: 'Filing type' },
+        { key: 'regNo', label: 'Reg. no.', mono: true },
         { key: 'document', label: 'Official PDF' },
       ],
       rows: matchedFilings.slice(0, 60).map((f, idx) => {
@@ -109,7 +130,7 @@ export function transformForeignPrincipalDossier(
             date: formatCleanDateToken(s(f.stamped_date)) || '—',
             type: s(f.document_type) || 'FARA Filing',
             regNo: s(f.registration_number),
-            document: docUrl ? 'Open DOJ Filing' : s(f.document_id) || '—',
+            document: docUrl ? 'Open DOJ filing' : s(f.document_id) || '—',
           },
           cellHrefs: docUrl
             ? {
@@ -145,13 +166,13 @@ export function transformForeignPrincipalDossier(
     notableTwoHopPaths: [],
     precomputedTrails: [],
     conflictCount: 0,
-    plainSummary: `${displayTitle} appears across ${matchedPrincipals.length.toLocaleString('en-US')} Department of Justice FARA foreign principal ${matchedPrincipals.length === 1 ? 'registration' : 'registrations'} involving ${matchedRegNums.size.toLocaleString('en-US')} U.S. ${matchedRegNums.size === 1 ? 'registrant' : 'registrants'} and ${matchedFilings.length.toLocaleString('en-US')} recent FARA filings.`,
+    plainSummary: `${displayTitle} appears across ${matchedPrincipals.length.toLocaleString('en-US')} Department of Justice FARA foreign principal ${matchedPrincipals.length === 1 ? 'registration' : 'registrations'} involving ${matchedRegNums.size.toLocaleString('en-US')} U.S. ${matchedRegNums.size === 1 ? 'registrant' : 'registrants'} and ${matchedFilings.length.toLocaleString('en-US')} DOJ FARA filings.`,
     whyItMatters:
       'The Foreign Agents Registration Act requires U.S. agents representing foreign governments, parties, or entities to disclose contracts, spending, and political contacts to DOJ.',
     externalLinks: [
       { label: 'DOJ FARA eFile Search', url: 'https://efile.fara.gov/ords/fara/f?p=1381:1' },
     ],
-    identifiersHeading: 'FARA Record',
+    identifiersHeading: 'FARA record',
     identifiers: [
       ...(s(primary.country)
         ? [{ label: 'Country', value: normalizeDisplayName(s(primary.country)), system: 'plain' }]
@@ -162,22 +183,26 @@ export function transformForeignPrincipalDossier(
       {
         label: 'FARA registrations',
         value: matchedPrincipals.length.toLocaleString('en-US'),
+        coverage: { state: 'complete', count: matchedPrincipals.length },
         targetSectionId: 'fara-registrations',
         plainNote: 'Foreign principal-to-agent registrations on file with DOJ.',
-        stafferNote: 'fara_foreign_principals.',
+        stafferNote: 'fara_foreign_principals (full table read).',
       },
       {
         label: 'U.S. registrants',
         value: matchedRegNums.size.toLocaleString('en-US'),
+        coverage: { state: 'complete', count: matchedRegNums.size },
         plainNote: 'Distinct registered firms or agents.',
         stafferNote: 'Distinct registration_number.',
       },
       {
-        label: 'Recent DOJ filings',
-        value: matchedFilings.length.toLocaleString('en-US'),
+        label: 'DOJ filings',
+        value: filingsFmt.displayValue,
+        scopeNote: filingsFmt.scopeNote,
+        coverage: effFilingsCoverage,
         targetSectionId: matchedFilings.length > 0 ? 'fara-filings' : undefined,
-        plainNote: 'Supplemental statements and documents in recent slice.',
-        stafferNote: 'fara_filings.',
+        plainNote: 'Supplemental statements and documents matched across all FARA filings.',
+        stafferNote: 'fara_filings by registration_number (row-group filtered full read).',
       },
     ],
     relationships: [],
@@ -195,24 +220,55 @@ export async function buildForeignPrincipalDossier(
   key: string,
   rollupMode: RollupMode
 ): Promise<LiveArchetypeDossier | null> {
-  const [principalsSlice, registrantsSlice, filingsSlice] = await Promise.all([
+  const [principalsSlice, registrantsSlice] = await Promise.all([
     readCachedDossierSlice(
       'fara_foreign_principals',
       ['registration_number', 'principal_name', 'country', 'registration_date', 'termination_date', 'relationship_status'],
-      18500
+      25000
     ),
     readCachedDossierSlice(
       'fara_registrants',
       ['registration_number', 'registrant_name', 'registration_date', 'termination_date', 'registration_status'],
-      7500
-    ),
-    readCachedDossierSlice(
-      'fara_filings',
-      ['registration_number', 'document_id', 'document_url', 'document_type', 'stamped_date', 'principal_name', 'principal_country'],
-      25000,
-      true
+      10000
     ),
   ]);
+
+  const trimmed = key.trim();
+  const lower = trimmed.toLowerCase();
+  const regNum = /^\d{1,6}$/.test(trimmed) ? trimmed : '';
+  const matchedRegNums = Array.from(
+    new Set(
+      principalsSlice.rows
+        .filter((p) => {
+          if (regNum && s(p.registration_number) === regNum) return true;
+          const pname = s(p.principal_name).toLowerCase();
+          const country = s(p.country).toLowerCase();
+          return pname === lower || country === lower || (lower.length >= 5 && pname.includes(lower));
+        })
+        .map((p) => s(p.registration_number))
+        .filter(Boolean)
+    )
+  );
+
+  if (!matchedRegNums.length) return null;
+
+  let filingRows: RawDossierRow[] = [];
+  let filingsCoverage: CoverageState = { state: 'confirmed_empty' };
+  try {
+    const manifest = await getLiveManifest();
+    const res = await readRowsByRowGroupKey<RawDossierRow>(
+      manifest,
+      'fara_filings',
+      'registration_number',
+      matchedRegNums,
+      ['registration_number', 'document_id', 'document_url', 'document_type', 'stamped_date', 'principal_name', 'principal_country']
+    );
+    filingRows = res.rows;
+    filingsCoverage = res.coverage;
+  } catch (err) {
+    logDegradedRead('foreignPrincipalDossier', 'fara_filings', err);
+    filingsCoverage = { state: 'failed', reason: 'Could not read fara_filings from the live catalog.' };
+  }
 
   return transformForeignPrincipalDossier(
     spec,
@@ -220,6 +276,7 @@ export async function buildForeignPrincipalDossier(
     rollupMode,
     principalsSlice.rows,
     registrantsSlice.rows,
-    filingsSlice.rows
+    filingRows,
+    filingsCoverage
   );
 }

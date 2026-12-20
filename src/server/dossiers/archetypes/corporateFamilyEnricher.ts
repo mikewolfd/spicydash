@@ -1,3 +1,4 @@
+import type { CoverageState } from '../../../types/coverage.ts';
 import type { DdkTableRef } from '../../../types/navigation.ts';
 import type {
   DataTableSection,
@@ -24,7 +25,12 @@ export function transformCorporateFamilyEnrichment(
   opts: { name: string; secCik?: string },
   secRows: RawDossierRow[],
   awardRows: RawDossierRow[],
-  meetingRows: RawDossierRow[]
+  meetingRows: RawDossierRow[],
+  coverage?: {
+    sec?: CoverageState;
+    awards?: CoverageState;
+    meetings?: CoverageState;
+  }
 ): { tables: DataTableSection[]; stats: KeyStat[]; ddkTables: DdkTableRef[] } {
   const tables: DataTableSection[] = [];
   const stats: KeyStat[] = [];
@@ -45,6 +51,7 @@ export function transformCorporateFamilyEnrichment(
       title: 'SEC EDGAR Corporate Filings',
       subtitle: 'Recent Securities and Exchange Commission disclosures matched to this company.',
       sourceTable: 'sec_filings',
+      ...(coverage?.sec ? { coverage: coverage.sec } : {}),
       columns: [
         { key: 'form', label: 'Form', mono: true },
         { key: 'date', label: 'Filed', mono: true },
@@ -97,6 +104,7 @@ export function transformCorporateFamilyEnrichment(
       title: 'Federal Contracts & Awards (USAspending)',
       subtitle: 'Federal contract and assistance award transactions matched in USAspending.',
       sourceTable: 'usaspending_transactions',
+      ...(coverage?.awards ? { coverage: coverage.awards } : {}),
       columns: [
         { key: 'agency', label: 'Agency Code', mono: true },
         { key: 'type', label: 'Award Type & Key' },
@@ -134,6 +142,7 @@ export function transformCorporateFamilyEnrichment(
       title: 'White House OIRA Regulatory Meetings',
       subtitle: 'EO 12866 stakeholder meetings where this company met with federal regulatory reviewers.',
       sourceTable: 'oira_meetings',
+      ...(coverage?.meetings ? { coverage: coverage.meetings } : {}),
       columns: [
         { key: 'date', label: 'Meeting Date', mono: true },
         { key: 'rin', label: 'Rule RIN', mono: true },
@@ -173,5 +182,15 @@ export async function enrichCorporateFamilyDossier(opts: {
     readCachedDossierSlice('oira_meetings', ['rin', 'meeting_date', 'requestor_name', 'requestor_organization', 'title'], 2000),
   ]);
 
-  return transformCorporateFamilyEnrichment(opts, secSlice.rows, awardsSlice.rows, meetingsSlice.rows);
+  return transformCorporateFamilyEnrichment(
+    opts,
+    secSlice.rows,
+    awardsSlice.rows,
+    meetingsSlice.rows,
+    {
+      sec: secSlice.coverage,
+      awards: awardsSlice.coverage,
+      meetings: meetingsSlice.coverage,
+    }
+  );
 }

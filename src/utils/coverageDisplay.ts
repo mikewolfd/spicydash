@@ -129,3 +129,58 @@ export function createQualifiedKeyStat(
     coverage,
   };
 }
+
+export type ExplorerSliceOrder = 'first' | 'last' | 'most_recent';
+
+export interface ExplorerScopeOptions {
+  totalMatches: number;
+  scannedRows?: number;
+  sourceTotalRows?: number;
+  sliceOrder?: ExplorerSliceOrder;
+  startIdx?: number;
+  endIdx?: number;
+}
+
+export function formatExplorerScopeClause(opts: {
+  scannedRows?: number;
+  sourceTotalRows?: number;
+  sliceOrder?: ExplorerSliceOrder;
+}): string | undefined {
+  const { scannedRows, sourceTotalRows, sliceOrder } = opts;
+  if (
+    typeof sourceTotalRows !== 'number' ||
+    typeof scannedRows !== 'number' ||
+    sourceTotalRows <= scannedRows
+  ) {
+    return undefined;
+  }
+  const order = sliceOrder ?? 'last';
+  if (order === 'most_recent') {
+    return `in the ${scannedRows.toLocaleString('en-US')} most recent of ${sourceTotalRows.toLocaleString('en-US')} records`;
+  }
+  if (order === 'first') {
+    return `in the first ${scannedRows.toLocaleString('en-US')} of ${sourceTotalRows.toLocaleString('en-US')} records in file order`;
+  }
+  return `in the last ${scannedRows.toLocaleString('en-US')} of ${sourceTotalRows.toLocaleString('en-US')} records in file order`;
+}
+
+/**
+ * Formats truthful match count and scan-scope wording for both the explorer UI
+ * and exported CSV headers. Never claims a full catalog search when only a
+ * bounded slice was scanned.
+ */
+export function formatExplorerScopeText(opts: ExplorerScopeOptions): string {
+  const { totalMatches, startIdx, endIdx } = opts;
+  const clause = formatExplorerScopeClause(opts);
+  if (totalMatches === 0) {
+    return clause ? `0 matching records ${clause}` : '0 matching records';
+  }
+  const noun = totalMatches === 1 ? 'record' : 'records';
+  const rangePrefix =
+    typeof startIdx === 'number' && typeof endIdx === 'number'
+      ? `Showing ${startIdx.toLocaleString('en-US')}–${endIdx.toLocaleString('en-US')} of `
+      : '';
+  const countLabel = `${totalMatches.toLocaleString('en-US')} matching ${noun}`;
+  return clause ? `${rangePrefix}${countLabel} ${clause}` : `${rangePrefix}${countLabel}`;
+}
+

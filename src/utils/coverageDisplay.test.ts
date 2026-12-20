@@ -5,6 +5,8 @@ import {
   createQualifiedKeyStat,
   formatCoverageEmptyMessage,
   formatCoverageStatDisplay,
+  formatExplorerScopeClause,
+  formatExplorerScopeText,
 } from './coverageDisplay.ts';
 
 describe('coverageDisplay (Axiom I)', () => {
@@ -90,5 +92,50 @@ describe('coverageDisplay (Axiom I)', () => {
       reason: 'tail slice',
     });
     assert.ok(msg.includes('does not confirm zero records exist'));
+  });
+
+  it('formats explorer match counts and partial slice order truthfully', () => {
+    assert.equal(
+      formatExplorerScopeClause({ scannedRows: 14884, sourceTotalRows: 14884 }),
+      undefined
+    );
+    assert.equal(
+      formatExplorerScopeText({
+        totalMatches: 18,
+        scannedRows: 14884,
+        sourceTotalRows: 14884,
+        startIdx: 1,
+        endIdx: 18,
+      }),
+      'Showing 1–18 of 18 matching records'
+    );
+    assert.equal(
+      formatExplorerScopeText({
+        totalMatches: 18,
+        scannedRows: 1500,
+        sourceTotalRows: 14884,
+        sliceOrder: 'most_recent',
+        startIdx: 1,
+        endIdx: 18,
+      }),
+      'Showing 1–18 of 18 matching records in the 1,500 most recent of 14,884 records'
+    );
+    assert.equal(
+      formatExplorerScopeText({
+        totalMatches: 1,
+        scannedRows: 12000,
+        sourceTotalRows: 423204,
+        sliceOrder: 'first',
+      }),
+      '1 matching record in the first 12,000 of 423,204 records in file order'
+    );
+    assert.equal(
+      formatExplorerScopeText({
+        totalMatches: 0,
+        scannedRows: 2000,
+        sourceTotalRows: 34653306,
+      }),
+      '0 matching records in the last 2,000 of 34,653,306 records in file order'
+    );
   });
 });
