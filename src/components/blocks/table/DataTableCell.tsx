@@ -12,16 +12,16 @@ function renderInlineCellVisual(vis: InlineCellVisual, alignRight: boolean) {
   if (vis.kind === 'stance' && vis.stanceLabel) {
     const toneClass =
       vis.tone === 'forest'
-        ? 'text-[#245c3a]'
+        ? 'text-link'
         : vis.tone === 'crimson'
-          ? 'text-[#b84434]'
+          ? 'text-err-ink'
           : vis.tone === 'marigold'
-            ? 'text-[#9a6510]'
+            ? 'text-warn-ink'
             : vis.tone === 'teal'
-              ? 'text-[#2f6f8f]'
-              : 'text-[#56685d]';
+              ? 'text-info-ink'
+              : 'text-ink-muted';
     return (
-      <div className={`mt-0.5 text-xs font-medium ${toneClass}`}>
+      <div className={`mt-0.5 font-sans text-xs font-medium ${toneClass}`}>
         {vis.stanceLabel}
       </div>
     );
@@ -32,22 +32,18 @@ function renderInlineCellVisual(vis: InlineCellVisual, alignRight: boolean) {
       vis.value,
       vis.max
     );
-    const fillColor = isNegative ? '#245c3a' : '#b84434';
-    const textColor = isNegative ? 'text-[#245c3a]' : 'text-[#b84434]';
+    const fillClass = isNegative ? 'bg-accent' : 'bg-err-solid';
+    const textColor = isNegative ? 'text-link' : 'text-err-ink';
     return (
       <div className={`mt-1.5 flex flex-col ${alignRight ? 'items-end' : 'items-start'}`}>
-        <div className="relative h-1.5 w-24 rounded-full bg-[#edf1eb]">
+        <div className="relative h-1.5 w-24 rounded-sm bg-subtle overflow-hidden">
           <span
             aria-hidden="true"
-            className="pointer-events-none absolute -top-0.5 -bottom-0.5 left-1/2 w-px bg-[#8ea093]"
+            className="pointer-events-none absolute top-0 bottom-0 left-1/2 w-px bg-line-strong"
           />
           <div
-            className="absolute top-0 bottom-0 rounded-full"
-            style={{
-              left: `${leftPct}%`,
-              width: `${widthPct}%`,
-              backgroundColor: fillColor,
-            }}
+            className={`absolute top-0 bottom-0 rounded-sm ${fillClass}`}
+            style={{ left: `${leftPct}%`, width: `${widthPct}%` }}
           />
         </div>
         {vis.sublabel && (
@@ -61,22 +57,22 @@ function renderInlineCellVisual(vis: InlineCellVisual, alignRight: boolean) {
 
   if (vis.kind === 'bar' && vis.value != null && vis.max != null && vis.max > 0) {
     const pct = Math.max(0, Math.min(100, (vis.value / vis.max) * 100));
-    const fillColor =
+    const fillClass =
       vis.tone === 'marigold'
-        ? '#d99b1e'
+        ? 'bg-warn-line'
         : vis.tone === 'crimson'
-          ? '#b84434'
+          ? 'bg-err-solid'
           : vis.tone === 'teal'
-            ? '#2f6f8f'
-            : '#245c3a';
+            ? 'bg-info-line'
+            : 'bg-accent';
     return (
       <div
         className={`mt-1.5 flex items-center ${alignRight ? 'justify-end' : 'justify-start'}`}
       >
-        <div className="h-1.5 w-20 overflow-hidden rounded-full bg-[#edf1eb]">
+        <div className="h-1.5 w-20 overflow-hidden rounded-sm bg-subtle">
           <div
-            className="h-full rounded-full"
-            style={{ width: `${pct}%`, backgroundColor: fillColor }}
+            className={`h-full rounded-sm ${fillClass}`}
+            style={{ width: `${pct}%` }}
           />
         </div>
       </div>
@@ -95,24 +91,24 @@ function renderInlineCellVisual(vis: InlineCellVisual, alignRight: boolean) {
     const isOver = vis.threshold != null && vis.value > vis.threshold;
     const isNear =
       vis.threshold != null && !isOver && vis.value >= vis.threshold * 0.75;
-    const fillColor = isOver ? '#b84434' : isNear ? '#d99b1e' : '#245c3a';
+    const fillClass = isOver ? 'bg-err-solid' : isNear ? 'bg-warn-line' : 'bg-accent';
     const textColor = isOver
-      ? 'text-[#b84434]'
+      ? 'text-err-ink'
       : isNear
-        ? 'text-[#9a6510]'
-        : 'text-[#56685d]';
+        ? 'text-warn-ink'
+        : 'text-ink-muted';
 
     return (
       <div className={`mt-1 flex flex-col ${alignRight ? 'items-end' : 'items-start'}`}>
-        <div className="relative h-1.5 w-24 overflow-visible rounded-full bg-[#edf1eb]">
+        <div className="relative h-1.5 w-24 overflow-visible rounded-sm bg-subtle">
           <div
-            className="h-full rounded-full"
-            style={{ width: `${pct}%`, backgroundColor: fillColor }}
+            className={`h-full rounded-sm ${fillClass}`}
+            style={{ width: `${pct}%` }}
           />
           {thresholdPct != null && (
             <span
               title={`${vis.threshold}-day review benchmark`}
-              className="pointer-events-none absolute -top-0.5 -bottom-0.5 w-0.5 bg-[#1a211d]/50"
+              className="pointer-events-none absolute -top-0.5 -bottom-0.5 w-0.5 bg-line-strong"
               style={{ left: `${thresholdPct}%` }}
             />
           )}
@@ -158,15 +154,15 @@ export function DataTableCell({ row, col, colIdx }: DataTableCellProps) {
     <>
       <div
         className={`inline-flex items-center gap-1.5 ${
-          colIdx === 0 ? 'font-medium text-[#1a211d]' : 'text-[#3a4a40]'
+          colIdx === 0 ? 'font-medium text-ink' : 'text-ink-secondary'
         }`}
       >
         {cellDest ? (
           <ActionDestination destination={cellDest} text={val} accent={col.mono} />
         ) : cellHref?.url ? (
-          <SourceLink link={cellHref} text={val} />
+          <SourceLink link={cellHref} text={val} accent={col.mono} />
         ) : official ? (
-          <SourceLink link={official} text={val} />
+          <SourceLink link={official} text={val} accent={col.mono} />
         ) : (
           <CivicLink
             text={val}
@@ -178,7 +174,7 @@ export function DataTableCell({ row, col, colIdx }: DataTableCellProps) {
         )}
       </div>
       {cellSubtext && (
-        <div className="mt-0.5 font-sans text-xs font-normal leading-snug text-[#596a5f] whitespace-normal">
+        <div className="mt-0.5 font-sans text-xs font-normal leading-snug text-ink-muted whitespace-normal line-clamp-2">
           {cellSubtext}
         </div>
       )}

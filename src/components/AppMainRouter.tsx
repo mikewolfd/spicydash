@@ -21,6 +21,7 @@ import { SearchHomeView } from './SearchHomeView';
 import { SearchResultsView } from './SearchResultsView';
 import { TopicLensView } from './TopicLensView';
 import { LiveErrorPanel } from './blocks/LiveErrorPanel';
+import { Card } from './ui/Card';
 
 const InsightDashboardView = lazy(() =>
   import('./InsightDashboardView').then((module) => ({
@@ -158,7 +159,7 @@ export function AppMainRouter({
 
   if (view.kind === 'archetype') {
     return (
-      <Suspense fallback={<p role="status" className="p-6 text-secondary">Loading record…</p>}>
+      <Suspense fallback={<p role="status" className="p-6 text-sm text-ink-secondary">Loading record…</p>}>
         <LiveArchetypeView
           key={buildAppRouteHash(view)}
           archetype={view.archetype}
@@ -174,7 +175,7 @@ export function AppMainRouter({
 
   if (view.kind === 'insight' && activeInsight) {
     return (
-      <Suspense fallback={<p role="status" className="p-6 text-secondary">Loading dashboard…</p>}>
+      <Suspense fallback={<p role="status" className="p-6 text-sm text-ink-secondary">Loading dashboard…</p>}>
         <InsightDashboardView
           insight={activeInsight}
           explorer={view.explorer}
@@ -197,24 +198,24 @@ export function AppMainRouter({
 
   if (view.kind === 'insight') {
     return (
-      <main className="mx-auto max-w-[1160px] px-4 sm:px-6 pt-8 pb-20">
+      <main className="mx-auto max-w-6xl px-4 sm:px-6 pt-8 pb-20">
         <button
           type="button"
           onClick={onBack}
-          className="mb-6 inline-flex items-center gap-1.5 text-sm font-medium text-[#4f6055] hover:text-[#245c3a] cursor-pointer"
+          className="mb-6 inline-flex min-h-11 sm:min-h-9 items-center gap-1.5 text-sm font-medium text-ink-secondary hover:text-link cursor-pointer"
         >
-          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+          <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span>{backLabel}</span>
         </button>
         {activeInsightLoading ? (
-          <div className="rounded-xl border border-[#dfe5dc] bg-white p-10 text-center">
-            <p className="font-editorial text-2xl text-[#1a211d]">
+          <Card as="section" className="p-8 text-center">
+            <p className="font-editorial text-2xl text-ink">
               Loading dashboard...
             </p>
-            <p className="mt-1.5 text-xs text-[#4f6055]">
+            <p className="mt-1.5 text-sm text-ink-secondary">
               Querying public DDK Parquet tables for source federal records.
             </p>
-          </div>
+          </Card>
         ) : (
           <LiveErrorPanel
             title="Could not load this dashboard"

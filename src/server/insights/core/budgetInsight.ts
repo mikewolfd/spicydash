@@ -406,7 +406,7 @@ export function buildBudgetInsight(
     const prevRow = idx > 0 ? recent5[idx - 1][1] : null;
     const yoy = prevRow ? computeYoYPercent(row.outlayTotal, prevRow.outlayTotal) : null;
     const yoyLabel =
-      yoy != null ? `${yoy >= 0 ? '+' : ''}${yoy.toFixed(1)}% outlays` : gdpPct || `FY ${fy}`;
+      yoy != null ? `${yoy >= 0 ? '+' : ''}${yoy.toFixed(1)}% outlays` : gdpPct || 'Base year';
 
     return {
       label: `FY ${fy}`,
@@ -446,15 +446,15 @@ export function buildBudgetInsight(
     cardSummary: `CBO historical actuals for fiscal year ${latestFy} show ${formatUsdCompact(revUsd)} in revenue and a ${formatUsdCompact(deficitUsd)} deficit. Net interest accounted for ${formatUsdCompact(interestUsd)} of spending.`,
     stackedPreview: hasFullSplit
       ? [
-          { label: `${earnedBenefitsPct}% SS & Medicare`, pct: earnedBenefitsPct, color: '#245c3a' },
-          { label: `${medicaidOtherPct}% Medicaid & Other`, pct: medicaidOtherPct, color: '#6b9478' },
-          { label: `${discPct}% Discretionary`, pct: discPct, color: '#3b6d52' },
-          { label: `${intPct}% Interest`, pct: intPct, color: '#9a5b13' },
+          { label: `${earnedBenefitsPct}% SS & Medicare`, pct: earnedBenefitsPct, color: 'var(--color-chart-1)' },
+          { label: `${medicaidOtherPct}% Medicaid & Other`, pct: medicaidOtherPct, color: 'var(--color-chart-5)' },
+          { label: `${discPct}% Discretionary`, pct: discPct, color: 'var(--color-chart-3)' },
+          { label: `${intPct}% Interest`, pct: intPct, color: 'var(--color-chart-2)' },
         ]
       : [
-          { label: `${mandPct}% Mandatory`, pct: mandPct, color: '#245c3a' },
-          { label: `${discPct}% Discretionary`, pct: discPct, color: '#4d7f5e' },
-          { label: `${intPct}% Interest`, pct: intPct, color: '#9a5b13' },
+          { label: `${mandPct}% Mandatory`, pct: mandPct, color: 'var(--color-chart-1)' },
+          { label: `${discPct}% Discretionary`, pct: discPct, color: 'var(--color-chart-3)' },
+          { label: `${intPct}% Interest`, pct: intPct, color: 'var(--color-chart-2)' },
         ],
     plainSummary: `${cboVintageNote}: federal outlays totaled ${formatUsdCompact(outlaysUsd)} against ${formatUsdCompact(revUsd)} in revenues, leaving a ${formatUsdCompact(deficitUsd)} deficit and ${formatUsdCompact(interestUsd)} in net interest.`,
     whyItMatters: hasDebt
@@ -503,7 +503,7 @@ export function buildBudgetInsight(
       primarySeriesName: 'Actual federal outlays ($T)',
       secondarySeriesName: 'Actual tax revenue ($T)',
       lineSeriesName: 'Annual deficit ($T)',
-      lineSeriesColor: '#b84434',
+      lineSeriesColor: 'var(--color-chart-4)',
       lineAxis: 'same',
       lineUnit: 'usd',
       unit: 'usd',

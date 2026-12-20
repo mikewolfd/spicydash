@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Building2, UserCheck } from 'lucide-react';
 import type { GraphNodeSummary } from '../../../types/graph';
 import { fetchGraphNodes } from '../../../utils/multiCatalogClient';
+import { TextInput } from '../../ui/ControlRow';
 
 interface TracerNodeAutocompleteProps {
   id: string;
@@ -82,11 +83,11 @@ export function TracerNodeAutocomplete({
     >
       <label
         htmlFor={id}
-        className="block text-xs font-semibold text-[#3a4a40] mb-1"
+        className="block text-xs font-semibold text-ink-secondary mb-1"
       >
         {label}
       </label>
-      <input
+      <TextInput
         id={id}
         type="text"
         value={value}
@@ -97,17 +98,17 @@ export function TracerNodeAutocomplete({
           setOpen(true);
         }}
         placeholder={placeholder}
-        className="w-full rounded-md border border-input-border bg-[#fcfcf7] px-3 py-2 text-sm text-[#1a211d] focus:border-[#245c3a] focus:outline-none"
+        className="w-full"
       />
       {open && (nodes.length > 0 || loading) && (
         <div
           role="group"
           aria-label={`${label} suggestions`}
-          className="absolute left-0 right-0 top-full z-30 mt-1 max-h-64 overflow-y-auto rounded-lg border border-[#dfe5dc] bg-white shadow-lg"
+          className="absolute left-0 right-0 top-full z-30 mt-1 max-h-64 overflow-y-auto rounded-md border border-line bg-card shadow-sm"
         >
           {loading && nodes.length === 0 ? (
-            <div className="px-3 py-2.5 text-xs text-muted">
-              Searching indexed people &amp; organizations...
+            <div className="px-3 py-2.5 text-xs text-ink-muted">
+              Searching indexed people and organizations...
             </div>
           ) : (
             nodes.map((node) => {
@@ -120,29 +121,26 @@ export function TracerNodeAutocomplete({
                     onSelectNode(node);
                     setOpen(false);
                   }}
-                  className="flex w-full items-center justify-between gap-2 border-b border-[#edf1eb] px-3 py-2 text-left text-xs transition-colors last:border-b-0 hover:bg-[#f3f6f1] cursor-pointer"
+                  className="flex min-h-11 sm:min-h-9 w-full items-center justify-between gap-2 border-b border-line-subtle px-3 py-2 text-left text-xs transition-colors last:border-b-0 hover:bg-subtle cursor-pointer"
                 >
                   <span className="flex items-center gap-2 min-w-0">
                     <span
-                      className={`flex h-5 w-5 shrink-0 items-center justify-center rounded border ${
-                        isOrg
-                          ? 'border-[#e7c8b7] bg-[#fbf0ea] text-[#964724]'
-                          : 'border-[#bdd9dc] bg-[#e8f4f5] text-[#1d5c66]'
-                      }`}
+                      className="flex h-5 w-5 shrink-0 items-center justify-center rounded-sm border border-line bg-subtle text-ink-secondary"
                       aria-hidden="true"
                     >
                       {isOrg ? (
-                        <Building2 className="h-3 w-3" />
+                        <Building2 className="h-3.5 w-3.5" />
                       ) : (
-                        <UserCheck className="h-3 w-3" />
+                        <UserCheck className="h-3.5 w-3.5" />
                       )}
                     </span>
-                    <span className="font-medium text-[#1a211d] truncate">
+                    <span className="font-medium text-ink truncate">
                       {node.label}
                     </span>
                   </span>
-                  <span className="shrink-0 font-mono text-xs text-muted tabular-nums">
-                    {node.degree} {node.degree === 1 ? 'link' : 'links'}
+                  <span className="shrink-0 text-xs text-ink-muted">
+                    <span className="font-mono tabular-nums">{node.degree}</span>{' '}
+                    {node.degree === 1 ? 'link' : 'links'}
                   </span>
                 </button>
               );

@@ -10,6 +10,9 @@ import {
 } from '../../../utils/corridorGrouping';
 import { normalizeDisplayName } from '../../../utils/displayNormalization';
 import { CivicLink } from '../../CivicLink';
+import { Button } from '../../ui/Button';
+import { CardWell } from '../../ui/Card';
+import { StatusBadge } from '../../ui/StatusBadge';
 
 type SharedConnectorItem = Extract<
   CorridorDisplayItem,
@@ -40,60 +43,64 @@ export function TracerSharedConnectorCard({
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 text-sm font-semibold text-[#1a211d]">
+            <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 text-sm font-semibold text-ink">
               {shownTargets.map((t, idx) => (
                 <Fragment key={t.target.id}>
                   <CivicLink
                     text={t.target.label}
                     explicitArchetype={archetypeForNodeKind(t.target.kind)}
                     explicitKey={t.target.id}
-                    className="text-sm font-semibold text-[#1a211d]"
+                    className="text-sm font-semibold text-ink"
                   />
                   {idx < shownTargets.length - 1 && (
-                    <span className="font-normal text-muted" aria-hidden="true">
+                    <span className="font-normal text-ink-muted" aria-hidden="true">
                       &amp;
                     </span>
                   )}
                 </Fragment>
               ))}
               {hiddenTargetCount > 0 && (
-                <span className="font-mono text-xs font-normal text-muted">
+                <span className="font-mono text-xs font-normal text-ink-muted">
                   +{hiddenTargetCount} more
                 </span>
               )}
             </div>
             <span
-              className={`inline-flex items-center rounded border px-1.5 py-0.5 text-[11px] font-medium ${clusterStyle}`}
+              className={`inline-flex items-center rounded-sm border px-2 py-0.5 text-xs font-medium ${clusterStyle}`}
             >
               {item.clusterLabel}
             </span>
             {item.isClosedTriangle && (
-              <span
+              <StatusBadge
+                tone="neutral"
                 title={`Also directly connected with ${displayAnchor}`}
-                className="inline-flex items-center rounded border border-[#d6e0d4] bg-white px-1.5 py-0.5 text-[11px] font-medium text-[#3a4a40]"
               >
                 Direct + indirect
-              </span>
+              </StatusBadge>
             )}
             {item.hasConflict && (
-              <span className="text-[11px] font-semibold text-[#8c3b23]">
-                · Data conflict flag
-              </span>
+              <StatusBadge tone="err">Data conflict flag</StatusBadge>
             )}
           </div>
 
           <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
-            <div
-              className="h-1.5 flex-1 max-w-[260px] overflow-hidden rounded-full bg-[#e4eae1]"
+            <svg
+              viewBox="0 0 260 6"
+              preserveAspectRatio="none"
+              className="h-1.5 flex-1 max-w-64 block"
               aria-hidden="true"
             >
-              <div
-                className="h-full rounded-full bg-[#245c3a] transition-all"
-                style={{ width: `${item.relativeStrength}%` }}
+              <rect width="260" height="6" rx="1.5" fill="var(--color-subtle)" />
+              <rect
+                width={Math.max(4, (item.relativeStrength / 100) * 260)}
+                height="6"
+                rx="1.5"
+                fill="var(--color-chart-1)"
               />
-            </div>
-            <span className="font-mono text-xs font-semibold text-[#1d4c30] tabular-nums">
-              1 shared connector · {item.targets.length}{' '}
+            </svg>
+            <span className="text-xs font-semibold text-link">
+              <span className="font-mono tabular-nums">1</span> shared connector ·{' '}
+              <span className="font-mono tabular-nums">{item.targets.length}</span>{' '}
               {item.targets.every((t) => t.target.kind.toLowerCase().includes('org'))
                 ? 'linked institutions'
                 : item.targets.every((t) => !t.target.kind.toLowerCase().includes('org'))
@@ -103,59 +110,59 @@ export function TracerSharedConnectorCard({
           </div>
 
           {!isExpanded && (
-            <p className="mt-1.5 text-xs text-[#4f6055] truncate">
+            <p className="mt-1.5 text-xs text-ink-secondary truncate">
               via {normalizeDisplayName(item.bridge.label)}
             </p>
           )}
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
-          <button
-            type="button"
+          <Button
+            variant="secondary"
+            size="compact"
             aria-expanded={isExpanded}
             aria-label={`${isExpanded ? 'Hide details' : 'Inspect'} for ${normalizeDisplayName(item.bridge.label)}`}
             onClick={onToggleExpand}
-            className="inline-flex items-center gap-1 rounded-md border border-[#d6e0d4] bg-white px-2.5 py-1 text-xs font-medium text-[#245c3a] transition-colors hover:border-[#245c3a] hover:bg-[#f3f7f2] cursor-pointer"
           >
             <span>{isExpanded ? 'Hide details' : 'Inspect'}</span>
             {isExpanded ? (
-              <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+              <ChevronUp className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             ) : (
-              <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+              <ChevronDown className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             )}
-          </button>
+          </Button>
         </div>
       </div>
 
       {isExpanded && (
-        <div className="mt-3 rounded-md border border-[#e4eae1] bg-white px-3 py-2.5">
-          <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#edf1eb] text-xs">
+        <CardWell className="mt-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-line-subtle text-xs">
             <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-[11px] text-muted">Shared connector:</span>
+              <span className="text-xs text-ink-muted">Shared connector:</span>
               <CivicLink
                 text={normalizeDisplayName(item.bridge.label)}
                 explicitArchetype={archetypeForNodeKind(item.bridge.kind)}
                 explicitKey={item.bridge.id}
-                className="font-semibold text-[#1a211d]"
+                className="font-semibold text-ink"
               />
-              <span className="rounded bg-[#e9f1ea] px-1.5 py-0.5 text-[11px] font-medium text-[#245c3a]">
+              <StatusBadge tone="ok">
                 {formatAnchorRolePhrase(item.bridge.relToAnchor, displayAnchor)}
-              </span>
+              </StatusBadge>
             </div>
             <span
               title="Total public-record relationships recorded for this person or organization across federal disclosures"
-              className="font-mono text-[11px] text-muted tabular-nums"
+              className="text-xs text-ink-muted"
             >
-              {item.bridge.degree}{' '}
+              <span className="font-mono tabular-nums">{item.bridge.degree}</span>{' '}
               {item.bridge.degree === 1 ? 'public-record tie' : 'public-record ties'}
             </span>
           </div>
           {item.bridge.roleDetail && (
-            <p className="mt-1.5 text-[11px] leading-relaxed text-[#4f6055]">
+            <p className="mt-1.5 text-xs leading-relaxed text-ink-secondary">
               {item.bridge.roleDetail}
             </p>
           )}
-          <ul className="mt-2 divide-y divide-[#f1f4ef]">
+          <ul className="mt-2 divide-y divide-line-subtle">
             {item.targets.map((t) => {
               const b = t.bridges[0];
               return (
@@ -164,28 +171,24 @@ export function TracerSharedConnectorCard({
                   className="flex flex-wrap items-center justify-between gap-2 py-2 first:pt-1 last:pb-0 text-xs"
                 >
                   <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-                    <span className="text-muted" aria-hidden="true">→</span>
+                    <span className="text-ink-muted" aria-hidden="true">→</span>
                     <CivicLink
                       text={t.target.label}
                       explicitArchetype={archetypeForNodeKind(t.target.kind)}
                       explicitKey={t.target.id}
-                      className="font-semibold text-[#1a211d]"
+                      className="font-semibold text-ink"
                     />
                     {b?.relToTarget && (
-                      <span className="rounded bg-[#eaf2f8] px-1.5 py-0.5 text-[11px] font-medium text-[#235070]">
-                        {b.relToTarget}
-                      </span>
+                      <StatusBadge tone="info">{b.relToTarget}</StatusBadge>
                     )}
                     {t.hasConflict && (
-                      <span className="text-[11px] font-semibold text-[#8c3b23]">
-                        · Data conflict flag
-                      </span>
+                      <StatusBadge tone="err">Data conflict flag</StatusBadge>
                     )}
                   </div>
                   <button
                     type="button"
                     onClick={() => onOpenInTracer(t.target.id, t.target.label)}
-                    className="text-[11px] font-semibold text-[#245c3a] underline underline-offset-2 cursor-pointer shrink-0"
+                    className="min-h-11 sm:min-h-6 inline-flex items-center text-xs font-semibold text-link underline underline-offset-2 cursor-pointer shrink-0"
                   >
                     Open in path tracer
                   </button>
@@ -193,7 +196,7 @@ export function TracerSharedConnectorCard({
               );
             })}
           </ul>
-        </div>
+        </CardWell>
       )}
     </div>
   );

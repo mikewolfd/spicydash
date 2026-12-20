@@ -115,7 +115,7 @@ export function InsightDashboardView({
       onSelectArchetype={onOpenArchetype}
       insights={allInsights}
       kickerText={stableKicker}
-      kickerClassName={insight.accentClass}
+      kickerClassName="text-ink-secondary"
       metaItems={[]}
       dataAsOfLabel={formatCatalogUpdatedLabel(insight.updatedDate)}
       layoutMode={hasScorecards ? 'two-column' : 'full-width'}
@@ -133,7 +133,7 @@ export function InsightDashboardView({
               onOpenArchetype={onOpenArchetype}
               initialFrom="Federal Communications Commission"
               initialTo="AT&T"
-              title="Trace Public-Record Connections Between Any Two Entities"
+              title="Trace public-record connections between any two entities"
               subtitle="Find the shortest documented path linking two federal agencies, companies, committees, or individuals across congressional, lobbying, and oversight records."
             />
           )}

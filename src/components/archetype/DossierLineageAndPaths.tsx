@@ -2,6 +2,8 @@ import { Layers } from 'lucide-react';
 import type { LiveArchetypeDossier } from '../../types/entities';
 import { formatRelationshipLabel } from '../../utils/formatters';
 import { CivicLink } from '../CivicLink';
+import { Card } from '../ui/Card';
+import { StatusBadge } from '../ui/StatusBadge';
 
 export function DossierLineageSection({
   stages,
@@ -11,41 +13,38 @@ export function DossierLineageSection({
   if (stages.length === 0) return null;
 
   return (
-    <section
-      id="agency-history"
-      className="scroll-mt-24 rounded-xl border border-[#dfe5dc] bg-white p-6"
-    >
+    <Card as="section" id="agency-history" className="scroll-mt-24">
       <div className="flex items-center gap-2">
-        <Layers className="h-4 w-4 text-[#245c3a]" aria-hidden="true" />
-        <h2 className="font-editorial font-normal text-2xl text-[#1a211d]">
-          History &amp; Status
+        <Layers className="h-4 w-4 text-link shrink-0" aria-hidden="true" />
+        <h2 className="font-editorial font-normal text-xl sm:text-2xl text-ink">
+          History and status
         </h2>
       </div>
-      <ol className="mt-4 divide-y divide-[#edf1eb]">
+      <ol className="mt-4 divide-y divide-line-subtle">
         {stages.map((stage, idx) => (
           <li
             key={`${stage.label}-${idx}`}
             className="py-3 flex flex-col sm:flex-row sm:items-baseline justify-between gap-2"
           >
             <div>
-              <div className="text-sm font-semibold text-[#1a211d]">
+              <div className="text-sm font-semibold text-ink">
                 {stage.label}
               </div>
               {stage.detail && (
-                <div className="text-xs text-[#4f6055] mt-0.5">
+                <div className="text-xs text-ink-secondary mt-0.5">
                   {stage.detail}
                 </div>
               )}
             </div>
             <div className="flex items-center gap-3 shrink-0 text-xs">
               {stage.date && (
-                <span className="font-mono text-[#4f6055] tabular-nums">
+                <span className="font-mono text-ink-secondary tabular-nums">
                   {stage.date}
                 </span>
               )}
               <span
                 className={`font-semibold ${
-                  stage.status === 'current' ? 'text-[#245c3a]' : 'text-muted'
+                  stage.status === 'current' ? 'text-link' : 'text-ink-muted'
                 }`}
               >
                 {stage.status === 'current'
@@ -58,7 +57,7 @@ export function DossierLineageSection({
           </li>
         ))}
       </ol>
-    </section>
+    </Card>
   );
 }
 
@@ -76,23 +75,26 @@ export function DossierTwoHopSection({
   }
 
   return (
-    <section className="rounded-xl border border-[#dfe5dc] bg-white p-5 sm:p-6">
-      <div className="flex flex-wrap items-baseline justify-between gap-2 pb-3 border-b border-[#edf1eb]">
+    <Card as="section">
+      <div className="flex flex-wrap items-baseline justify-between gap-2 pb-3 border-b border-line-subtle">
         <div>
-          <h2 className="font-editorial font-normal text-2xl text-[#1a211d]">
-            Notable Two-Step Connections
+          <h2 className="font-editorial font-normal text-xl sm:text-2xl text-ink">
+            Notable two-step connections
           </h2>
-          <p className="mt-1 text-xs sm:text-sm text-[#4f6055]">
-            Pre-ranked indirect ties through shared people, PACs, or
-            organizations (filtering out broad super-hubs).
+          <p className="mt-1 text-sm text-ink-secondary">
+            Pre-ranked indirect ties through shared people, PACs, or organizations (filtering out broad super-hubs).
           </p>
         </div>
-        <span className="font-mono text-xs text-muted tabular-nums">
-          Top {dossier.notableTwoHopPaths.length} indirect links
+        <span className="text-xs text-ink-muted">
+          Top{' '}
+          <span className="font-mono tabular-nums">
+            {dossier.notableTwoHopPaths.length}
+          </span>{' '}
+          indirect links
         </span>
       </div>
 
-      <div className="mt-4 divide-y divide-[#edf1eb]">
+      <div className="mt-4 divide-y divide-line-subtle">
         {dossier.notableTwoHopPaths.map((path) => (
           <div
             key={path.id}
@@ -100,30 +102,28 @@ export function DossierTwoHopSection({
           >
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                <span className="rounded bg-[#e9f1ea] px-1.5 py-0.5 text-xs font-medium text-[#245c3a]">
+                <StatusBadge tone="ok">
                   {formatRelationshipLabel(path.firstEdge.relationshipType)}
-                </span>
-                <span className="text-muted">via</span>
+                </StatusBadge>
+                <span className="text-ink-muted">via</span>
                 <CivicLink
                   text={path.via.label}
                   destination={
                     dossier.destinations?.[path.via.id] ?? { kind: 'none' }
                   }
-                  className="font-semibold text-[#1a211d]"
+                  className="font-semibold text-ink"
                 />
-                <span className="text-muted" aria-hidden="true">
+                <span className="text-ink-muted" aria-hidden="true">
                   →
                 </span>
-                <span className="rounded bg-[#eaf2f8] px-1.5 py-0.5 text-xs font-medium text-[#235070]">
+                <StatusBadge tone="info">
                   {formatRelationshipLabel(path.secondEdge.relationshipType)}
-                </span>
+                </StatusBadge>
                 {path.hasConflict && (
-                  <span className="font-semibold text-[#8c3b23]">
-                    · Data conflict flag
-                  </span>
+                  <StatusBadge tone="err">Data conflict flag</StatusBadge>
                 )}
               </div>
-              <div className="mt-1 text-sm font-semibold text-[#1a211d]">
+              <div className="mt-1 text-sm font-semibold text-ink">
                 <CivicLink
                   text={path.target.label}
                   destination={
@@ -131,13 +131,16 @@ export function DossierTwoHopSection({
                   }
                   className="font-semibold"
                 />
-                <span className="ml-2 font-mono text-xs font-normal text-muted tabular-nums">
-                  ({path.target.degree}{' '}
+                <span className="ml-2 text-xs font-normal text-ink-muted">
+                  (
+                  <span className="font-mono tabular-nums">
+                    {path.target.degree}
+                  </span>{' '}
                   {path.target.degree === 1 ? 'link' : 'links'})
                 </span>
               </div>
               {(path.firstEdge.roleDetail || path.secondEdge.roleDetail) && (
-                <p className="mt-0.5 text-xs text-[#4f6055] line-clamp-1">
+                <p className="mt-0.5 text-xs text-ink-secondary line-clamp-1">
                   {[path.firstEdge.roleDetail, path.secondEdge.roleDetail]
                     .filter(Boolean)
                     .join(' · ')}
@@ -147,6 +150,6 @@ export function DossierTwoHopSection({
           </div>
         ))}
       </div>
-    </section>
+    </Card>
   );
 }

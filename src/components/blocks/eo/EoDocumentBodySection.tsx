@@ -1,6 +1,9 @@
 import { useMemo, useState } from 'react';
 import { ChevronDown, ChevronUp, FileText, Search } from 'lucide-react';
 import type { ExecutiveOrderDocumentContent } from '../../../types/entities';
+import { Button } from '../../ui/Button';
+import { Card } from '../../ui/Card';
+import { ControlRow, TextInput } from '../../ui/ControlRow';
 
 const INITIAL_VISIBLE_SECTIONS = 3;
 
@@ -46,86 +49,92 @@ export function EoDocumentBodySection({ content }: EoDocumentBodySectionProps) {
   };
 
   return (
-    <section
-      aria-label="Full executive order text"
-      className="rounded-xl border border-[#dfe5dc] bg-white overflow-hidden"
+    <Card
+      as="section"
+      padding="none"
+      ariaLabel="Full executive order text"
+      className="overflow-hidden"
     >
-      <div className="flex flex-wrap items-center justify-between gap-3 p-5 sm:p-6 border-b border-[#edf1eb]">
+      <div className="flex flex-wrap items-center justify-between gap-3 p-4 sm:p-6 border-b border-line-subtle">
         <div>
           <div className="flex items-center gap-2">
-            <FileText className="h-4 w-4 text-[#245c3a]" aria-hidden="true" />
-            <h2 className="font-editorial font-normal text-2xl text-[#1a211d]">
-              Published Order Text (Federal Register Source Excerpt)
+            <FileText className="h-4 w-4 text-link shrink-0" aria-hidden="true" />
+            <h2 className="font-editorial font-normal text-xl sm:text-2xl text-ink">
+              Published order text (Federal Register source excerpt)
             </h2>
           </div>
-          <p className="mt-1 text-xs text-[#4f6055] font-mono tabular-nums">
+          <p className="mt-1 text-xs text-ink-secondary">
             {content.sections.length > 0
               ? `${content.sections.length} ${content.sections.length === 1 ? 'section' : 'sections'}`
               : 'Complete text'}
             {content.wordCount > 0
               ? ` · ${content.wordCount.toLocaleString('en-US')} words`
               : ''}
-            {content.frCitation ? ` · ${content.frCitation}` : ''}
+            {content.frCitation && (
+              <>
+                {' · '}
+                <span className="font-mono text-ink-muted">{content.frCitation}</span>
+              </>
+            )}
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
+        <ControlRow>
           {content.sections.length > 0 && (
             <div className="relative">
               <label htmlFor="eo-text-search" className="sr-only">
                 Search within this executive order
               </label>
               <Search
-                className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted"
+                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted"
                 aria-hidden="true"
               />
-              <input
+              <TextInput
                 id="eo-text-search"
                 type="text"
                 value={textFilter}
                 onChange={(e) => setTextFilter(e.target.value)}
                 placeholder="Search order text..."
-                className="w-44 sm:w-52 rounded-md border border-input-border bg-[#fcfcf7] pl-8 pr-2.5 py-1.5 text-xs text-[#1a211d] placeholder:text-muted focus:border-[#245c3a] focus:outline-none"
+                className="w-48 sm:w-56 pl-9 pr-3"
               />
             </div>
           )}
 
           {hasCollapsedSections && (
-            <button
-              type="button"
+            <Button
+              variant="secondary"
               onClick={() => setExpanded((prev) => !prev)}
               aria-expanded={expanded}
-              className="inline-flex items-center gap-1.5 rounded-md border border-input-border bg-[#fcfcf7] px-3.5 py-2 text-xs font-semibold text-[#1a211d] hover:border-[#245c3a] hover:text-[#245c3a] transition-colors cursor-pointer"
             >
               {expanded ? (
                 <>
                   <span>Show first {INITIAL_VISIBLE_SECTIONS} sections</span>
-                  <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+                  <ChevronUp className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 </>
               ) : (
                 <>
                   <span>Expand all {content.sections.length} sections</span>
-                  <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                  <ChevronDown className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 </>
               )}
-            </button>
+            </Button>
           )}
-        </div>
+        </ControlRow>
       </div>
 
       {content.sections.length > 1 && (
         <nav
           aria-label="Executive order section outline"
-          className="flex flex-wrap items-center gap-1.5 border-b border-[#edf1eb] bg-[#f8faf7] px-5 sm:px-6 py-3"
+          className="flex flex-wrap items-center gap-2 border-b border-line-subtle bg-subtle px-4 sm:px-6 py-3"
         >
           {content.sections.map((sec) => (
             <button
               key={`outline-${sec.number}`}
               type="button"
               onClick={() => handleJumpToSection(sec.number)}
-              className="rounded border border-[#dfe5dc] bg-white px-2.5 py-1 text-xs text-[#4f6055] hover:border-[#245c3a] hover:text-[#245c3a] transition-colors cursor-pointer"
+              className="min-h-11 sm:min-h-8 rounded-sm border border-line bg-card px-2.5 py-1 text-xs text-ink-secondary hover:border-accent-line hover:text-link transition-colors cursor-pointer"
             >
-              <span className="font-mono font-semibold text-[#245c3a]">
+              <span className="font-mono font-semibold text-link">
                 Sec. {sec.number}
               </span>
               {sec.heading && sec.heading !== `Section ${sec.number}` && (
@@ -136,13 +145,13 @@ export function EoDocumentBodySection({ content }: EoDocumentBodySectionProps) {
         </nav>
       )}
 
-      <div className="p-5 sm:p-7 max-w-4xl space-y-6">
+      <div className="p-4 sm:p-6 max-w-4xl space-y-6">
         {content.preamble && (
-          <div className="border-l-2 border-[#dfe5dc] pl-4 space-y-1">
-            <div className="text-xs font-semibold uppercase tracking-wide text-muted">
+          <div className="border-l-2 border-line pl-4 space-y-1">
+            <div className="text-xs font-semibold text-ink-muted">
               Source excerpt
             </div>
-            <p className="text-sm leading-relaxed text-[#4f6055] italic">
+            <p className="text-sm leading-relaxed text-ink-secondary italic">
               {content.preamble}
             </p>
           </div>
@@ -150,7 +159,7 @@ export function EoDocumentBodySection({ content }: EoDocumentBodySectionProps) {
 
         <div className="space-y-6">
           {cleanFilter && matchedSections.length === 0 ? (
-            <p className="text-sm text-muted">
+            <p className="text-sm text-ink-muted">
               No sections in this order contain “{textFilter.trim()}”.
             </p>
           ) : (
@@ -160,15 +169,15 @@ export function EoDocumentBodySection({ content }: EoDocumentBodySectionProps) {
                 id={`eo-section-${sec.number}`}
                 className="scroll-mt-20 space-y-2.5"
               >
-                <h3 className="text-base font-semibold text-[#1a211d] flex items-baseline gap-2">
-                  <span className="font-mono text-xs font-semibold uppercase tracking-wide text-[#245c3a] shrink-0">
+                <h3 className="text-base font-semibold text-ink flex items-baseline gap-2">
+                  <span className="font-mono text-xs font-semibold text-link shrink-0">
                     Section {sec.number}
                   </span>
                   {sec.heading && sec.heading !== `Section ${sec.number}` && (
                     <span>{sec.heading}</span>
                   )}
                 </h3>
-                <div className="space-y-2.5 text-sm leading-relaxed text-[#25302a]">
+                <div className="space-y-2.5 text-sm leading-relaxed text-ink">
                   {sec.paragraphs.map((para, pIdx) => (
                     <p key={`s-${sec.number}-p-${pIdx}`}>{para}</p>
                   ))}
@@ -179,26 +188,22 @@ export function EoDocumentBodySection({ content }: EoDocumentBodySectionProps) {
         </div>
 
         {hasCollapsedSections && !expanded && (
-          <div className="pt-2 border-t border-[#edf1eb] flex flex-wrap items-center justify-between gap-3">
-            <p className="text-xs text-muted">
+          <div className="pt-3 border-t border-line-subtle flex flex-wrap items-center justify-between gap-3">
+            <p className="text-xs text-ink-muted">
               Showing sections 1 to {INITIAL_VISIBLE_SECTIONS} of {content.sections.length}.
             </p>
-            <button
-              type="button"
-              onClick={() => setExpanded(true)}
-              className="inline-flex items-center gap-1.5 rounded-md bg-[#245c3a] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1b472c] transition-colors cursor-pointer"
-            >
+            <Button variant="secondary" onClick={() => setExpanded(true)}>
               <span>
                 Read remaining {content.sections.length - INITIAL_VISIBLE_SECTIONS}{' '}
                 {content.sections.length - INITIAL_VISIBLE_SECTIONS === 1
                   ? 'section'
                   : 'sections'}
               </span>
-              <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
-            </button>
+              <ChevronDown className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            </Button>
           </div>
         )}
       </div>
-    </section>
+    </Card>
   );
 }

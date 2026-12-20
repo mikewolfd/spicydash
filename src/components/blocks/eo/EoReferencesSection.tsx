@@ -1,21 +1,23 @@
-import { BookOpen, Building2, ExternalLink, ScrollText } from 'lucide-react';
+import { BookOpen, Building2, ExternalLink as ExternalLinkIcon, ScrollText } from 'lucide-react';
 import type { EntityArchetypeId } from '../../../types/navigation';
 import type {
   ExecutiveOrderDocumentContent,
   ExecutiveOrderReferenceItem,
 } from '../../../types/entities';
 import { composeOfficialSourceLink } from '../../../utils/officialUrlComposer';
+import { Card } from '../../ui/Card';
+import { StatusBadge, type StatusTone } from '../../ui/StatusBadge';
 
-function getRelationTone(relation: ExecutiveOrderReferenceItem['relation']): string {
+function getRelationTone(relation: ExecutiveOrderReferenceItem['relation']): StatusTone {
   switch (relation) {
     case 'Revokes':
-      return 'border-[#8c3b23]/30 bg-[#fdf5f3] text-[#8c3b23]';
+      return 'err';
     case 'Supersedes':
-      return 'border-[#964724]/30 bg-[#fbf0ea] text-[#964724]';
+      return 'warn';
     case 'Amends':
-      return 'border-[#235070]/30 bg-[#eef4f8] text-[#235070]';
+      return 'info';
     default:
-      return 'border-[#dfe5dc] bg-[#f3f6f1] text-[#4f6055]';
+      return 'neutral';
   }
 }
 
@@ -43,19 +45,16 @@ export function EoReferencesSection({
   const singleGroupListClass =
     refGroupCount === 1
       ? 'mt-2.5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2'
-      : 'mt-2.5 space-y-1.5';
+      : 'mt-2.5 space-y-2';
 
   return (
-    <section
-      aria-label="Referenced in this executive order"
-      className="rounded-xl border border-[#dfe5dc] bg-white p-5 sm:p-6"
-    >
-      <div className="flex flex-wrap items-baseline justify-between gap-2 pb-4 border-b border-[#edf1eb]">
+    <Card as="section" ariaLabel="Referenced in this executive order">
+      <div className="flex flex-wrap items-baseline justify-between gap-2 pb-4 border-b border-line-subtle">
         <div>
-          <h2 className="font-editorial font-normal text-2xl text-[#1a211d]">
-            Referenced in This Order
+          <h2 className="font-editorial font-normal text-xl sm:text-2xl text-ink">
+            Referenced in this order
           </h2>
-          <p className="mt-0.5 text-xs sm:text-sm text-[#4f6055]">
+          <p className="mt-0.5 text-sm text-ink-secondary">
             Departments, prior executive orders, and statutory authorities extracted directly from the published order text.
           </p>
         </div>
@@ -64,9 +63,9 @@ export function EoReferencesSection({
       <div className={outerGridClass}>
         {content.mentionedAgencies.length > 0 && (
           <div>
-            <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted">
-              <Building2 className="h-3.5 w-3.5 text-[#245c3a]" aria-hidden="true" />
-              <span>Federal Agencies Named ({content.mentionedAgencies.length})</span>
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-ink-secondary">
+              <Building2 className="h-4 w-4 text-link shrink-0" aria-hidden="true" />
+              <span>Federal agencies named ({content.mentionedAgencies.length})</span>
             </div>
             <ul className={singleGroupListClass}>
               {content.mentionedAgencies.map((ag) => (
@@ -74,11 +73,11 @@ export function EoReferencesSection({
                   <button
                     type="button"
                     onClick={() => onOpenArchetype('federal-agency', ag.key)}
-                    className="group w-full flex items-center justify-between gap-2 rounded-md border border-[#dfe5dc] bg-[#fcfcf7] px-3 py-2 text-left text-xs font-medium text-[#1a211d] hover:border-[#245c3a] hover:text-[#245c3a] transition-colors cursor-pointer"
+                    className="group w-full min-h-11 sm:min-h-9 flex items-center justify-between gap-2 rounded-md border border-line bg-paper px-3 py-2 text-left text-xs font-medium text-ink hover:border-accent-line hover:text-link transition-colors cursor-pointer"
                   >
                     <span className="truncate">{ag.name}</span>
                     <span
-                      className="shrink-0 text-xs font-semibold text-muted group-hover:text-[#245c3a]"
+                      className="shrink-0 text-xs font-semibold text-ink-muted group-hover:text-link"
                       aria-hidden="true"
                     >
                       Profile →
@@ -92,9 +91,9 @@ export function EoReferencesSection({
 
         {content.referencedOrders.length > 0 && (
           <div>
-            <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted">
-              <ScrollText className="h-3.5 w-3.5 text-[#245c3a]" aria-hidden="true" />
-              <span>Executive Orders Cited ({content.referencedOrders.length})</span>
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-ink-secondary">
+              <ScrollText className="h-4 w-4 text-link shrink-0" aria-hidden="true" />
+              <span>Executive orders cited ({content.referencedOrders.length})</span>
             </div>
             <ul className="mt-2.5 space-y-2">
               {content.referencedOrders.map((ref) => (
@@ -102,20 +101,18 @@ export function EoReferencesSection({
                   <button
                     type="button"
                     onClick={() => onOpenArchetype('executive-order', ref.eoNumber)}
-                    className="w-full rounded-md border border-[#dfe5dc] bg-[#fcfcf7] px-3 py-2 text-left hover:border-[#245c3a] transition-colors cursor-pointer"
+                    className="w-full min-h-11 rounded-md border border-line bg-paper px-3 py-2 text-left hover:border-accent-line transition-colors cursor-pointer"
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono text-xs font-semibold text-[#245c3a] whitespace-nowrap">
+                      <span className="font-mono text-xs font-semibold text-link whitespace-nowrap">
                         EO {ref.eoNumber}
                       </span>
-                      <span
-                        className={`rounded border px-1.5 py-0.5 text-xs font-semibold uppercase tracking-wide ${getRelationTone(ref.relation)}`}
-                      >
+                      <StatusBadge tone={getRelationTone(ref.relation)}>
                         {ref.relation}
-                      </span>
+                      </StatusBadge>
                     </div>
                     {ref.context && (
-                      <p className="mt-1 text-xs leading-snug text-[#4f6055] line-clamp-2">
+                      <p className="mt-1 text-xs leading-snug text-ink-secondary line-clamp-2">
                         {ref.context}
                       </p>
                     )}
@@ -128,11 +125,11 @@ export function EoReferencesSection({
 
         {content.citedStatutes.length > 0 && (
           <div>
-            <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted">
-              <BookOpen className="h-3.5 w-3.5 text-[#245c3a]" aria-hidden="true" />
-              <span>Statutes &amp; Rules Cited ({content.citedStatutes.length})</span>
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-ink-secondary">
+              <BookOpen className="h-4 w-4 text-link shrink-0" aria-hidden="true" />
+              <span>Statutes and rules cited ({content.citedStatutes.length})</span>
             </div>
-            <ul className="mt-2.5 space-y-1.5">
+            <ul className="mt-2.5 space-y-2">
               {content.citedStatutes.map((cit) => {
                 const official = composeOfficialSourceLink(cit);
                 return (
@@ -143,13 +140,13 @@ export function EoReferencesSection({
                         target="_blank"
                         rel="noopener noreferrer"
                         aria-label={official.label}
-                        className="flex items-center justify-between gap-2 rounded-md border border-[#dfe5dc] bg-[#fcfcf7] px-3 py-2 text-xs font-mono text-[#245c3a] hover:border-[#245c3a] transition-colors"
+                        className="flex min-h-11 sm:min-h-9 items-center justify-between gap-2 rounded-md border border-line bg-paper px-3 py-2 text-xs font-mono text-link hover:border-accent-line transition-colors"
                       >
                         <span className="truncate">{cit}</span>
-                        <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
+                        <ExternalLinkIcon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                       </a>
                     ) : (
-                      <div className="rounded-md border border-[#dfe5dc] bg-[#fcfcf7] px-3 py-2 text-xs font-mono text-[#1a211d]">
+                      <div className="rounded-md border border-line bg-paper px-3 py-2 text-xs font-mono text-ink">
                         {cit}
                       </div>
                     )}
@@ -160,6 +157,6 @@ export function EoReferencesSection({
           </div>
         )}
       </div>
-    </section>
+    </Card>
   );
 }

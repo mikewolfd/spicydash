@@ -8,7 +8,10 @@ import type {
 import { formatReadableDate } from '../../utils/homepageFormatting';
 import { ActionDestination } from '../ActionDestination';
 import { LiveErrorPanel } from '../blocks/LiveErrorPanel';
+import { Button } from '../ui/Button';
+import { ControlRow, SelectField } from '../ui/ControlRow';
 import { FilterChip } from '../ui/FilterChip';
+import { LoadingSkeleton } from '../ui/LoadingSkeleton';
 import { HomeActivityRow } from './HomeActivityRow';
 
 const STREAM_FILTERS: { key: FeedStream; label: string }[] = [
@@ -74,23 +77,23 @@ export function HomeActivityFeedSection({
     <section
       id="recent-activity"
       aria-labelledby="activity-feed-heading"
-      className="scroll-mt-24 mt-12 sm:mt-14 border-t border-[#dfe5dc] pt-8 sm:pt-10"
+      className="scroll-mt-24 mt-12 sm:mt-14 border-t border-line pt-8 sm:pt-10"
     >
       <div className="mb-5 flex flex-col sm:flex-row sm:items-end justify-between gap-2">
         <div className="max-w-2xl">
           <h2
             id="activity-feed-heading"
-            className="font-editorial font-normal text-2xl sm:text-3xl text-[#1a211d]"
+            className="font-editorial font-normal text-2xl sm:text-3xl text-ink"
           >
             Recent activity
           </h2>
-          <p className="mt-1 text-sm text-[#4f6055]">
+          <p className="mt-1 text-sm text-ink-secondary">
             {activityFeed?.sampledScopeNote
               ? activityFeed.sampledScopeNote
               : 'Latest dated orders, policy statements, rules, court filings, disclosures, and oversight reports from sampled federal sources.'}
           </p>
         </div>
-        <span className="min-w-0 font-mono text-xs text-muted tabular-nums">
+        <span className="min-w-0 text-xs text-ink-muted tabular-nums">
           {activityLoading && !activityFeed
             ? 'Loading...'
             : activityFeed
@@ -105,41 +108,40 @@ export function HomeActivityFeedSection({
 
       {activityFeed && activityItems.length > 0 && (
         <div className="mb-4">
-          <div className="flex sm:hidden items-center gap-2">
+          <ControlRow className="sm:hidden">
             <label
               htmlFor="activity-category-select"
-              className="text-xs font-semibold text-[#3a4a40] shrink-0"
+              className="text-xs font-semibold text-ink-secondary shrink-0"
             >
               Category
             </label>
-            <select
+            <SelectField
               id="activity-category-select"
               value={activeStream}
               onChange={(e) => {
                 onChangeStream(e.target.value as FeedStream);
                 onChangeShowAllFeed(false);
               }}
-              className="min-h-[42px] flex-1 min-w-0 rounded-md border border-input-border bg-white px-3 py-2 text-sm font-medium text-[#1a211d] focus:border-[#245c3a] focus:outline-none focus:ring-2 focus:ring-[#245c3a]/20"
+              className="flex-1 min-w-0"
             >
               {STREAM_FILTERS.map((f) => (
                 <option key={f.key} value={f.key}>
                   {f.label}
                 </option>
               ))}
-            </select>
+            </SelectField>
             {activeStream !== 'all' && (
-              <button
-                type="button"
+              <Button
+                variant="secondary"
                 onClick={() => {
                   onChangeStream('all');
                   onChangeShowAllFeed(false);
                 }}
-                className="shrink-0 rounded-md border border-[#dfe5dc] bg-white px-2.5 py-2 text-xs font-semibold text-[#245c3a] hover:border-[#245c3a] cursor-pointer"
               >
                 Reset
-              </button>
+              </Button>
             )}
-          </div>
+          </ControlRow>
 
           <div className="hidden sm:flex flex-wrap items-center gap-1.5">
             <div
@@ -156,47 +158,28 @@ export function HomeActivityFeedSection({
                     onChangeStream(f.key);
                     onChangeShowAllFeed(false);
                   }}
-                  className="px-3"
                 />
               ))}
             </div>
             {activeStream !== 'all' && (
-              <button
-                type="button"
+              <Button
+                variant="ghost"
+                size="compact"
                 onClick={() => {
                   onChangeStream('all');
                   onChangeShowAllFeed(false);
                 }}
-                className="ml-1 text-xs font-semibold text-[#245c3a] hover:underline rounded-sm px-1.5 py-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#245c3a] cursor-pointer"
+                className="ml-1"
               >
                 Reset
-              </button>
+              </Button>
             )}
           </div>
         </div>
       )}
 
       {activityLoading && !activityFeed ? (
-        <div
-          aria-label="Loading recent activity"
-          className="divide-y divide-[#e4eae1] border-t border-b border-[#dfe5dc]"
-        >
-          {Array.from({ length: 5 }).map((_, idx) => (
-            <div
-              key={`feed-skeleton-${idx}`}
-              className="py-4 flex flex-col sm:flex-row gap-3 sm:gap-6 animate-pulse"
-            >
-              <div className="sm:w-36 shrink-0 space-y-1.5">
-                <div className="h-3.5 w-24 rounded bg-[#e8ede6]" />
-                <div className="h-3 w-20 rounded bg-[#f1f4ef]" />
-              </div>
-              <div className="flex-1 space-y-2">
-                <div className="h-5 w-3/4 rounded bg-[#e8ede6]" />
-                <div className="h-3.5 w-1/2 rounded bg-[#f1f4ef]" />
-              </div>
-            </div>
-          ))}
-        </div>
+        <LoadingSkeleton label="Loading recent activity" rows={5} />
       ) : activityError && !activityFeed ? (
         <LiveErrorPanel
           title="Recent activity is temporarily unavailable"
@@ -205,7 +188,7 @@ export function HomeActivityFeedSection({
           retryLabel="Retry activity"
         />
       ) : visibleFeed.length === 0 ? (
-        <div className="border-t border-b border-[#dfe5dc] py-8 text-sm text-[#4f6055] flex flex-wrap items-center justify-between gap-3">
+        <div className="border-t border-b border-line py-8 text-sm text-ink-secondary flex flex-wrap items-center justify-between gap-3">
           <div className="space-y-1">
             <p>
               No sampled records in this category fall within the recent
@@ -216,7 +199,7 @@ export function HomeActivityFeedSection({
               .
             </p>
             {fallbackId && fallbackTitle && (
-              <p className="text-xs text-[#596a5f]">
+              <p className="text-xs text-ink-muted">
                 Explore related records in{' '}
                 <ActionDestination
                   destination={{ kind: 'dashboard', insightId: fallbackId }}
@@ -228,16 +211,16 @@ export function HomeActivityFeedSection({
               </p>
             )}
           </div>
-          <button
-            type="button"
+          <Button
+            variant="secondary"
+            size="compact"
             onClick={() => onChangeStream('all')}
-            className="text-xs font-semibold text-[#245c3a] underline decoration-[#245c3a]/40 underline-offset-2 hover:decoration-[#245c3a] cursor-pointer"
           >
             Reset filter
-          </button>
+          </Button>
         </div>
       ) : (
-        <ol className="divide-y divide-[#e4eae1] border-t border-b border-[#dfe5dc]">
+        <ol className="divide-y divide-line-subtle border-t border-b border-line">
           {visibleFeed.map((item, idx) => (
             <HomeActivityRow
               key={`${item.id}-${idx}`}
@@ -250,15 +233,12 @@ export function HomeActivityFeedSection({
 
       {filteredFeed.length > 8 && (
         <div className="mt-4 flex justify-start">
-          <button
-            type="button"
+          <Button
+            variant="secondary"
             onClick={() => onChangeShowAllFeed(!showAllFeed)}
-            className="inline-flex items-center gap-1.5 rounded-md border border-input-border bg-white px-4 py-2 text-xs font-semibold text-[#1a211d] transition-colors hover:border-[#245c3a] hover:text-[#245c3a] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#245c3a] cursor-pointer"
           >
-            <span>
-              {showAllFeed ? 'Show fewer items' : 'Show more recent items'}
-            </span>
-          </button>
+            {showAllFeed ? 'Show fewer items' : 'Show more recent items'}
+          </Button>
         </div>
       )}
     </section>

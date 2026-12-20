@@ -1,6 +1,5 @@
 import type { LucideIcon } from 'lucide-react';
 import {
-  Activity,
   BarChart3,
   BookOpen,
   Briefcase,
@@ -43,212 +42,118 @@ export interface DataTypeVisual {
     | 'dashboard';
   shortLabel: string;
   Icon: LucideIcon;
-  /** Primary archival ink color for text & icon strokes */
-  textHex: string;
-  /** Soft background tint for the small icon well */
-  bgHex: string;
-  /** Subtle border / card top-accent tint */
-  borderHex: string;
-  /** Crisp 3px accent bar color */
-  accentHex: string;
 }
 
-const PALETTE = {
-  agency: {
-    textHex: '#245c3a',
-    bgHex: '#eaf2ec',
-    borderHex: '#c6dacb',
-    accentHex: '#245c3a',
-  },
-  law: {
-    textHex: '#235070',
-    bgHex: '#eaf2f8',
-    borderHex: '#c2d6e6',
-    accentHex: '#2b6187',
-  },
-  rule: {
-    textHex: '#8a5210',
-    bgHex: '#fbf3e6',
-    borderHex: '#e6d2b0',
-    accentHex: '#a36418',
-  },
-  court: {
-    textHex: '#7a3345',
-    bgHex: '#f8ecf0',
-    borderHex: '#e2c2cb',
-    accentHex: '#8f3d52',
-  },
-  money: {
-    textHex: '#964724',
-    bgHex: '#fbf0ea',
-    borderHex: '#e7c8b7',
-    accentHex: '#b0562e',
-  },
-  person: {
-    textHex: '#1d5c66',
-    bgHex: '#e8f4f5',
-    borderHex: '#bdd9dc',
-    accentHex: '#25707c',
-  },
-  topic: {
-    textHex: '#4d632f',
-    bgHex: '#eff4e8',
-    borderHex: '#cfdcb9',
-    accentHex: '#5c7639',
-  },
-  identifier: {
-    textHex: '#43497a',
-    bgHex: '#eeeef7',
-    borderHex: '#cbcce6',
-    accentHex: '#525992',
-  },
-} as const;
-
 const ARCHETYPE_VISUALS: Record<EntityArchetypeId, DataTypeVisual> = {
-  // Agencies & Committees
   'federal-agency': {
     family: 'agency',
-    shortLabel: 'Federal Agency',
+    shortLabel: 'Federal agency',
     Icon: Landmark,
-    ...PALETTE.agency,
   },
   'congressional-committee': {
     family: 'agency',
     shortLabel: 'Committee',
     Icon: Users,
-    ...PALETTE.agency,
   },
-
-  // Laws, Statutes & Bills
   'popular-act': {
     family: 'law',
-    shortLabel: 'Major Law',
+    shortLabel: 'Major law',
     Icon: BookOpen,
-    ...PALETTE.law,
   },
   'usc-section': {
     family: 'law',
     shortLabel: 'U.S. Code',
     Icon: ScrollText,
-    ...PALETTE.law,
   },
   'bill-diff': {
     family: 'law',
-    shortLabel: 'Bill Text',
+    shortLabel: 'Bill text',
     Icon: FileDiff,
-    ...PALETTE.law,
   },
-
-  // Rules, Executive Orders & Hearings
   'federal-rule': {
     family: 'rule',
-    shortLabel: 'Federal Rule',
+    shortLabel: 'Federal rule',
     Icon: FileText,
-    ...PALETTE.rule,
   },
   'executive-order': {
     family: 'rule',
-    shortLabel: 'Executive Order',
+    shortLabel: 'Executive order',
     Icon: Stamp,
-    ...PALETTE.rule,
   },
   'hearing-video': {
     family: 'rule',
     shortLabel: 'Hearing',
     Icon: Video,
-    ...PALETTE.rule,
   },
-
-  // Courts & Judges
   'court-case': {
     family: 'court',
-    shortLabel: 'Court Case',
+    shortLabel: 'Court case',
     Icon: Scale,
-    ...PALETTE.court,
   },
   'federal-judge': {
     family: 'court',
-    shortLabel: 'Federal Judge',
+    shortLabel: 'Federal judge',
     Icon: Gavel,
-    ...PALETTE.court,
   },
-
-  // Companies, Money, Nonprofits, Healthcare Orgs & Foreign Agents
   'corporate-family': {
     family: 'money',
     shortLabel: 'Company',
     Icon: Building2,
-    ...PALETTE.money,
   },
   'pac-committee': {
     family: 'money',
-    shortLabel: 'PAC / Committee',
+    shortLabel: 'PAC / committee',
     Icon: Coins,
-    ...PALETTE.money,
   },
   'nonprofit-527': {
     family: 'money',
     shortLabel: 'Nonprofit / 527',
     Icon: HeartHandshake,
-    ...PALETTE.money,
   },
   'foreign-principal': {
     family: 'money',
-    shortLabel: 'Foreign Principal',
+    shortLabel: 'Foreign principal',
     Icon: Globe,
-    ...PALETTE.money,
   },
   'hospital-research': {
     family: 'person',
-    shortLabel: 'Hospital / Research',
+    shortLabel: 'Hospital / research',
     Icon: Hospital,
-    ...PALETTE.person,
   },
-
-  // People & Officials
   'member-of-congress': {
     family: 'person',
     shortLabel: 'Lawmaker',
     Icon: UserCheck,
-    ...PALETTE.person,
   },
   'executive-official': {
     family: 'person',
     shortLabel: 'Official',
     Icon: UserCheck,
-    ...PALETTE.person,
   },
   'lobbyist-witness': {
     family: 'person',
-    shortLabel: 'Lobbyist / Witness',
+    shortLabel: 'Lobbyist / witness',
     Icon: Briefcase,
-    ...PALETTE.person,
   },
   'corporate-insider': {
     family: 'person',
-    shortLabel: 'Corporate Insider',
+    shortLabel: 'Corporate insider',
     Icon: Briefcase,
-    ...PALETTE.person,
   },
   'healthcare-provider': {
     family: 'person',
-    shortLabel: 'Healthcare Provider',
+    shortLabel: 'Healthcare provider',
     Icon: Stethoscope,
-    ...PALETTE.person,
   },
-
-  // Policy Topics & Places
   'atlas-concept': {
     family: 'topic',
-    shortLabel: 'Policy Topic',
+    shortLabel: 'Policy topic',
     Icon: Compass,
-    ...PALETTE.topic,
   },
   'place-district': {
     family: 'identifier',
-    shortLabel: 'District / Place',
+    shortLabel: 'District / place',
     Icon: MapPin,
-    ...PALETTE.identifier,
   },
 };
 
@@ -259,17 +164,15 @@ export function getArchetypeVisual(
   if (options?.isIdentifier) {
     return {
       family: 'identifier',
-      shortLabel: 'Official Federal ID',
+      shortLabel: 'Official federal ID',
       Icon: Hash,
-      ...PALETTE.identifier,
     };
   }
   return (
     ARCHETYPE_VISUALS[archetype] ?? {
       family: 'agency',
-      shortLabel: 'Public Record',
+      shortLabel: 'Public record',
       Icon: Landmark,
-      ...PALETTE.agency,
     }
   );
 }
@@ -277,9 +180,8 @@ export function getArchetypeVisual(
 export function getTopicVisual(): DataTypeVisual {
   return {
     family: 'topic',
-    shortLabel: 'Policy Topic',
+    shortLabel: 'Policy topic',
     Icon: Compass,
-    ...PALETTE.topic,
   };
 }
 
@@ -290,58 +192,50 @@ export function getPillarVisual(pillar?: InsightPillar): DataTypeVisual {
     case 'fiscal':
       return {
         family: 'dashboard',
-        shortLabel: 'Fiscal & Budget',
+        shortLabel: 'Fiscal & budget',
         Icon: Landmark,
-        ...PALETTE.agency,
       };
     case 'money':
       return {
         family: 'dashboard',
-        shortLabel: 'Money & Power',
+        shortLabel: 'Money & power',
         Icon: Coins,
-        ...PALETTE.money,
       };
     case 'ethics':
       return {
         family: 'dashboard',
-        shortLabel: 'Ethics & Conflicts',
+        shortLabel: 'Ethics & conflicts',
         Icon: ShieldAlert,
-        ...PALETTE.court,
       };
     case 'legislation':
       return {
         family: 'dashboard',
         shortLabel: 'Legislation',
         Icon: BookOpen,
-        ...PALETTE.law,
       };
     case 'rulemaking':
       return {
         family: 'dashboard',
         shortLabel: 'Rulemaking',
         Icon: FileText,
-        ...PALETTE.rule,
       };
     case 'healthcare':
       return {
         family: 'dashboard',
         shortLabel: 'Healthcare',
         Icon: Stethoscope,
-        ...PALETTE.person,
       };
     case 'courts':
       return {
         family: 'dashboard',
-        shortLabel: 'Courts & Policy',
+        shortLabel: 'Courts & policy',
         Icon: Scale,
-        ...PALETTE.court,
       };
     default:
       return {
         family: 'dashboard',
-        shortLabel: 'Live Dashboard',
+        shortLabel: 'Live dashboard',
         Icon: BarChart3,
-        ...PALETTE.agency,
       };
   }
 }

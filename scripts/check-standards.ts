@@ -36,6 +36,10 @@ import {
   findUncommentedEmptyCatches,
   type ViolationItem,
 } from './standardsScanners.ts';
+import {
+  findCssTokenAndWrapViolations,
+  findVisualStandardViolations,
+} from './visualScanners.ts';
 
 export const FILE_LINE_CEILING = 800;
 export const FUNCTION_LINE_CEILING = 250;
@@ -111,6 +115,8 @@ export function checkRepoStandards(
       violations.push(...findModuleLevelMapCaches(f.relPath, f.content));
       // Rule 7: raw fetch() / globalThis.fetch() / window.fetch() outside shared helpers
       violations.push(...findRawFetchCalls(f.relPath, f.content));
+      // Rule 14: CL-VIS-1 static visual rules (zero allowlists)
+      violations.push(...findVisualStandardViolations(f.relPath, f.content));
 
       // Rule 11: 800-line file ceiling with shrinking-only baseline
       const baselineLimit = baseline[f.relPath];
@@ -219,6 +225,9 @@ export function checkRepoStandards(
 
   // Rule 13: package.json <-> package-lock.json agreement
   violations.push(...findPackageLockViolations(root));
+
+  // Rule 15: CL-VIS-1 CSS token contrast matrix & global wrap discipline
+  violations.push(...findCssTokenAndWrapViolations(root));
 
   violations.sort(
     (a, b) =>

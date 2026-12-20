@@ -4,6 +4,11 @@ import {
   formatDrawerCatalogLabel,
   type DrawerSnippets,
 } from '../../utils/drawerSnippetBuilder';
+import { Button } from '../ui/Button';
+import { ControlRow } from '../ui/ControlRow';
+
+const LINK_CHIP_CLASS =
+  'inline-flex min-h-11 sm:min-h-0 sm:h-9 items-center gap-1.5 rounded-md border border-line-strong bg-card px-3 text-sm font-semibold text-ink hover:border-accent-line hover:bg-subtle whitespace-nowrap shrink-0';
 
 interface DrawerCatalogLinksBarProps {
   activeCatalogId: string;
@@ -21,13 +26,13 @@ export function DrawerCatalogLinksBar({
   onExportCsv,
 }: DrawerCatalogLinksBarProps) {
   return (
-    <div className="flex flex-wrap items-center gap-2.5 border-t border-[#dfe5dc] pt-4">
+    <ControlRow className="border-t border-line pt-4">
       {activeCatalogJsonUrl && (
         <a
           href={activeCatalogJsonUrl}
           target="_blank"
           rel="noopener noreferrer"
-          className="inline-flex items-center gap-1.5 rounded-md border border-[#245c3a] bg-[#e9f1ea] px-3 py-2 text-xs font-semibold text-[#1d4c30] hover:bg-[#dce9de] whitespace-nowrap shrink-0"
+          className="inline-flex min-h-11 sm:min-h-0 sm:h-9 items-center gap-1.5 rounded-md border border-accent-line bg-tint px-3 text-sm font-semibold text-link hover:bg-subtle whitespace-nowrap shrink-0"
         >
           <span>{formatDrawerCatalogLabel(activeCatalogId)} Catalog JSON</span>
           <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
@@ -38,7 +43,7 @@ export function DrawerCatalogLinksBar({
           href={snippets.parquetUrl}
           target="_blank"
           rel="noopener noreferrer"
-          className="inline-flex items-center gap-1.5 rounded-md border border-input-border bg-white px-3 py-2 text-xs font-semibold text-[#1a211d] hover:border-[#245c3a] hover:text-[#245c3a] whitespace-nowrap shrink-0"
+          className={LINK_CHIP_CLASS}
         >
           <span>Direct Parquet File</span>
           <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
@@ -49,7 +54,7 @@ export function DrawerCatalogLinksBar({
           href={federationGraph.graphUrl}
           target="_blank"
           rel="noopener noreferrer"
-          className="inline-flex items-center gap-1.5 rounded-md border border-input-border bg-white px-3 py-2 text-xs font-semibold text-[#1a211d] hover:border-[#245c3a] hover:text-[#245c3a] whitespace-nowrap shrink-0"
+          className={LINK_CHIP_CLASS}
         >
           <span>Record Graph JSON</span>
           <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
@@ -60,7 +65,7 @@ export function DrawerCatalogLinksBar({
           href={federationGraph.routesSqlUrl}
           target="_blank"
           rel="noopener noreferrer"
-          className="inline-flex items-center gap-1.5 rounded-md border border-input-border bg-white px-3 py-2 text-xs font-semibold text-[#1a211d] hover:border-[#245c3a] hover:text-[#245c3a] whitespace-nowrap shrink-0"
+          className={LINK_CHIP_CLASS}
         >
           <span>DDK routes.sql</span>
           <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
@@ -71,22 +76,18 @@ export function DrawerCatalogLinksBar({
           href={snippets.icebergMetadataUrl}
           target="_blank"
           rel="noopener noreferrer"
-          className="inline-flex items-center gap-1.5 rounded-md border border-input-border bg-white px-3 py-2 text-xs font-semibold text-[#1a211d] hover:border-[#245c3a] hover:text-[#245c3a] whitespace-nowrap shrink-0"
+          className={LINK_CHIP_CLASS}
         >
           <span>Iceberg Metadata JSON</span>
           <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
         </a>
       )}
       {onExportCsv && (
-        <button
-          type="button"
-          onClick={onExportCsv}
-          className="inline-flex items-center gap-1.5 rounded-md border border-input-border bg-white px-3 py-2 text-xs font-semibold text-[#1a211d] hover:border-[#245c3a] hover:text-[#245c3a] whitespace-nowrap shrink-0 cursor-pointer"
-        >
+        <Button variant="secondary" onClick={onExportCsv}>
           <Download className="h-3.5 w-3.5" aria-hidden="true" />
           <span>Key figures CSV</span>
-        </button>
+        </Button>
       )}
-    </div>
+    </ControlRow>
   );
 }

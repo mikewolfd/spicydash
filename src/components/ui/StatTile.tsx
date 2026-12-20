@@ -15,11 +15,11 @@ export interface StatTileProps {
 }
 
 const VALUE_TONE_CLASSES: Record<NonNullable<StatTileProps['tone']>, string> = {
-  default: 'text-[#1a211d]',
-  forest: 'text-[#245c3a]',
-  marigold: 'text-[#824e09]',
-  crimson: 'text-[#b84434]',
-  teal: 'text-[#2f6f8f]',
+  default: 'text-ink',
+  forest: 'text-link',
+  marigold: 'text-warn-ink',
+  crimson: 'text-err-ink',
+  teal: 'text-info-ink',
 };
 
 export function StatTile({
@@ -34,37 +34,40 @@ export function StatTile({
   onClick,
   className = '',
 }: StatTileProps) {
+  const isInteractive = Boolean(href || onClick);
+  const effectiveToneClass = isInteractive ? 'text-link' : VALUE_TONE_CLASSES[tone];
+
   const content = (
     <>
       <div className="flex items-center justify-between gap-2">
-        <span className="text-xs font-semibold text-[#4f6055]">{label}</span>
+        <span className="font-sans text-xs font-semibold text-ink-secondary">{label}</span>
         {href && (
           <ArrowDown
-            className="h-3.5 w-3.5 shrink-0 text-[#245c3a] opacity-70 group-hover:opacity-100 transition-opacity"
+            className="h-3.5 w-3.5 shrink-0 text-link"
             aria-hidden="true"
           />
         )}
       </div>
-      <div className="mt-1 flex items-baseline gap-1.5 min-w-0">
+      <div className="mt-1.5 flex items-baseline gap-1.5 min-w-0">
         <span
-          className={`font-mono text-xl font-semibold tabular-nums truncate ${VALUE_TONE_CLASSES[tone]}`}
+          className={`font-mono text-xl font-semibold tabular-nums truncate ${effectiveToneClass}`}
         >
           {value}
         </span>
         {unit && (
-          <span className="text-xs font-medium text-muted truncate">
+          <span className="font-sans text-xs font-medium text-ink-muted truncate">
             {unit}
           </span>
         )}
       </div>
       {sublabel && (
-        <p className="mt-1.5 text-xs leading-snug text-[#4f6055]">{sublabel}</p>
+        <p className="mt-1.5 font-sans text-xs leading-snug text-ink-secondary">{sublabel}</p>
       )}
       {scopeNote && (
-        <p className="mt-1.5 text-xs leading-snug text-muted">{scopeNote}</p>
+        <p className="mt-1 font-sans text-xs leading-snug text-ink-muted">{scopeNote}</p>
       )}
       {actionLabel && (
-        <span className="mt-2 inline-block text-xs font-semibold text-[#245c3a] group-hover:underline">
+        <span className="mt-2 inline-block font-sans text-xs font-semibold text-link group-hover:underline">
           {actionLabel}
         </span>
       )}
@@ -76,7 +79,7 @@ export function StatTile({
       <a
         href={href}
         onClick={onClick}
-        className={`group block rounded-xl border border-[#dfe5dc] bg-white p-4 transition-colors hover:border-[#245c3a] hover:bg-[#fcfcf7] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#245c3a] focus-visible:ring-offset-2 ${className}`.trim()}
+        className={`group block h-full min-h-11 rounded-lg border border-line bg-card p-4 transition-colors hover:border-accent-line hover:bg-subtle ${className}`.trim()}
       >
         {content}
       </a>
@@ -88,7 +91,7 @@ export function StatTile({
       <button
         type="button"
         onClick={onClick}
-        className={`group block w-full rounded-xl border border-[#dfe5dc] bg-white p-4 text-left transition-colors hover:border-[#245c3a] hover:bg-[#fcfcf7] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#245c3a] focus-visible:ring-offset-2 ${className}`.trim()}
+        className={`group block h-full w-full min-h-11 rounded-lg border border-line bg-card p-4 text-left transition-colors hover:border-accent-line hover:bg-subtle cursor-pointer ${className}`.trim()}
       >
         {content}
       </button>
@@ -96,7 +99,7 @@ export function StatTile({
   }
 
   return (
-    <div className={`rounded-xl border border-[#dfe5dc] bg-white p-4 ${className}`.trim()}>
+    <div className={`h-full rounded-lg border border-line bg-card p-4 ${className}`.trim()}>
       {content}
     </div>
   );

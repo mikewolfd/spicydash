@@ -406,3 +406,80 @@ test('Rule 13: catches package.json and package-lock.json drift', () => {
   );
 });
 
+test('Rule 14 (CL-VIS-1): catches raw colors, arbitrary Tailwind brackets, inline visual styles, uppercase, banned radii/shadows/effects', () => {
+  withTempRepo(
+    {
+      'src/components/BadVisual.tsx': [
+        `export function BadVisual() {`,
+        `  return (`,
+        `    <div`,
+        `      className="bg-[#ffffff] text-slate-700 bg-white text-[11px] uppercase tracking-wider rounded-full rounded-xl shadow-lg bg-gradient-to-r backdrop-blur-sm text-ink/70 text-5xl"`,
+        `      style={{ color: '#245c3a', backgroundColor: '#fff' }}`,
+        `    >`,
+        `      <svg><text fontSize={10}>tiny</text></svg>`,
+        `    </div>`,
+        `  );`,
+        `}`,
+      ].join('\n') + '\n',
+      'src/App.tsx': `import { BadVisual } from './components/BadVisual.tsx';\nexport const A = BadVisual;\n`,
+    },
+    (dir) => {
+      const res = checkRepoStandards(dir, {
+        oversizedBaseline: {},
+        oversizedFunctionsBaseline: {},
+      });
+      assert.equal(res.passed, false);
+      const rules = new Set(res.violations.map((v) => v.rule));
+      assert.ok(rules.has('vis-no-raw-colors'), JSON.stringify(res.violations));
+      assert.ok(rules.has('vis-no-arbitrary-tailwind'), JSON.stringify(res.violations));
+      assert.ok(rules.has('vis-no-inline-style'), JSON.stringify(res.violations));
+      assert.ok(rules.has('vis-no-uppercase'), JSON.stringify(res.violations));
+      assert.ok(rules.has('vis-typography-scale'), JSON.stringify(res.violations));
+      assert.ok(rules.has('vis-radius-and-effects'), JSON.stringify(res.violations));
+    }
+  );
+});
+
+test('Rule 15 (CL-VIS-1): catches global overflow-wrap: anywhere and failing CSS contrast tokens, and passes live src/index.css', () => {
+  withTempRepo(
+    {
+      'src/index.css': [
+        `@theme {`,
+        `  --color-paper: #ffffff;`,
+        `  --color-card: #ffffff;`,
+        `  --color-subtle: #ffffff;`,
+        `  --color-tint: #ffffff;`,
+        `  --color-code: #000000;`,
+        `  --color-ink: #cccccc;`,
+        `}`,
+        `td { overflow-wrap: anywhere; }`,
+      ].join('\n') + '\n',
+      'src/App.tsx': `export const ok = 1;\n`,
+    },
+    (dir) => {
+      const res = checkRepoStandards(dir, {
+        oversizedBaseline: {},
+        oversizedFunctionsBaseline: {},
+      });
+      assert.equal(res.passed, false);
+      assert.ok(
+        res.violations.some((v) => v.rule === 'vis-no-global-anywhere-wrap'),
+        JSON.stringify(res.violations)
+      );
+      assert.ok(
+        res.violations.some((v) => v.rule === 'vis-contrast-matrix'),
+        JSON.stringify(res.violations)
+      );
+    }
+  );
+
+  // Verify the real repository src/index.css passes every WCAG AA token pairing
+  const realRoot = process.cwd();
+  const realCssRes = checkRepoStandards(realRoot);
+  const cssViolations = realCssRes.violations.filter(
+    (v) => v.rule === 'vis-contrast-matrix' || v.rule === 'vis-no-global-anywhere-wrap'
+  );
+  assert.deepEqual(cssViolations, []);
+});
+
+

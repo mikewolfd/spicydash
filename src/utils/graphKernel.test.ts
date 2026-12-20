@@ -141,22 +141,23 @@ test('dataTypeVisuals maps every archetype and pillar cleanly and formats unders
   for (const arch of ALL_22_ARCHETYPES) {
     const visual = getArchetypeVisual(arch.id);
     assert.ok(visual.Icon, `Missing icon for ${arch.id}`);
-    assert.match(visual.textHex, /^#[0-9a-f]{6}$/i);
-    assert.match(visual.accentHex, /^#[0-9a-f]{6}$/i);
+    assert.ok(visual.shortLabel.length > 0, `Missing shortLabel for ${arch.id}`);
+    assert.ok(visual.family.length > 0, `Missing family for ${arch.id}`);
   }
 
   for (const pillar of PILLAR_ORDER) {
     const visual = getPillarVisual(pillar);
     assert.ok(visual.Icon, `Missing icon for pillar ${pillar}`);
+    assert.ok(visual.shortLabel.length > 0);
   }
 
   assert.notEqual(
-    getArchetypeVisual('federal-agency').accentHex,
-    getArchetypeVisual('popular-act').accentHex
+    getArchetypeVisual('federal-agency').family,
+    getArchetypeVisual('popular-act').family
   );
   assert.notEqual(
-    getArchetypeVisual('popular-act').accentHex,
-    getArchetypeVisual('atlas-concept').accentHex
+    getArchetypeVisual('popular-act').family,
+    getArchetypeVisual('atlas-concept').family
   );
 
   assert.equal(

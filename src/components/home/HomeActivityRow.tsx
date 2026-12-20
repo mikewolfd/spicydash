@@ -65,20 +65,20 @@ export function HomeActivityRow({ item, insightsById }: HomeActivityRowProps) {
       <div className="sm:w-40 shrink-0 flex sm:flex-col items-baseline gap-x-2 gap-y-0.5 text-xs">
         <time
           dateTime={item.date || undefined}
-          className="font-mono font-medium text-[#1a211d] tabular-nums whitespace-nowrap"
+          className="font-mono font-medium text-ink tabular-nums whitespace-nowrap"
         >
           {readableDate}
         </time>
-        <span aria-hidden="true" className="text-[#9aa89e] sm:hidden">
+        <span aria-hidden="true" className="text-ink-muted sm:hidden">
           ·
         </span>
-        <span className="text-[#4f6055] font-medium whitespace-nowrap">
+        <span className="text-ink-secondary font-medium whitespace-nowrap">
           {rowType}
         </span>
       </div>
 
       <div className="flex-1 min-w-0">
-        <h3 className="font-editorial font-normal text-[17px] sm:text-[18px] leading-snug text-[#1a211d]">
+        <h3 className="font-editorial font-normal text-lg leading-snug text-ink">
           <ActionDestination
             destination={primaryDest}
             text={item.title}
@@ -92,7 +92,7 @@ export function HomeActivityRow({ item, insightsById }: HomeActivityRowProps) {
           showExplicitSearch ||
           item.externalUrl ||
           item.sourceBrowse) && (
-          <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-[#4f6055]">
+          <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-ink-secondary">
             {item.plainDetail && (
               <span className="leading-snug">{item.plainDetail}</span>
             )}
@@ -141,7 +141,7 @@ export function HomeActivityRow({ item, insightsById }: HomeActivityRowProps) {
             {item.externalUrl &&
               primaryDest.kind === 'external' &&
               item.externalLabel && (
-                <span className="text-[#596a5f]">{item.externalLabel}</span>
+                <span className="text-ink-muted">{item.externalLabel}</span>
               )}
 
             {item.sourceBrowse && (

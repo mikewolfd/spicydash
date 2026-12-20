@@ -58,7 +58,7 @@ export const DASHBOARD_DIRECTORY_30: InsightDashboard[] = [
     pillar: 'fiscal',
     servingTable: 'S11 macro_insight_panels',
     kicker: 'Fiscal · CBO + Treasury',
-    accentClass: 'text-[#245c3a]',
+    accentClass: 'text-ink-secondary',
     title: 'Federal budget, debt, and CBO history',
     cardSummary:
       'Historical federal outlays, revenues, deficits, daily Treasury debt, and published CBO cost estimates.',
@@ -80,7 +80,7 @@ export const DASHBOARD_DIRECTORY_30: InsightDashboard[] = [
     pillar: 'money',
     servingTable: 'S11 macro_insight_panels',
     kicker: 'Money · Senate LDA + FEC + IRS 527',
-    accentClass: 'text-[#9a6510]',
+    accentClass: 'text-ink-secondary',
     title: 'Lobbying filings and FEC outside spending',
     cardSummary:
       'Quarterly Senate lobbying firm income and in-house expenses kept separate alongside FEC outside spending by cycle.',
@@ -100,7 +100,7 @@ export const DASHBOARD_DIRECTORY_30: InsightDashboard[] = [
     pillar: 'rulemaking',
     servingTable: 'S11 macro_insight_panels',
     kicker: 'Rulemaking · OIRA + Federal Register',
-    accentClass: 'text-[#1d5c63]',
+    accentClass: 'text-ink-secondary',
     title: 'Federal rulemaking and OIRA reviews',
     cardSummary:
       'Active and concluded White House OIRA regulatory reviews, outside stakeholder meetings, and agency timelines.',
@@ -120,7 +120,7 @@ export const DASHBOARD_DIRECTORY_30: InsightDashboard[] = [
     pillar: 'healthcare',
     servingTable: 'S11 macro_insight_panels',
     kicker: 'Healthcare · CMS + Hospitals + SAM',
-    accentClass: 'text-[#8c3b23]',
+    accentClass: 'text-ink-secondary',
     title: 'Medicare and Medicaid drug spending and hospitals',
     cardSummary:
       'CMS Part D and Medicaid prescription spending before rebates, Medicare Part B biologics, and hospital cost reports.',
@@ -147,7 +147,7 @@ export const DASHBOARD_DIRECTORY_30: InsightDashboard[] = [
     pillar: 'ethics',
     servingTable: 'S11 macro_insight_panels',
     kicker: 'Ethics · Witness Matches + Financial Disclosures',
-    accentClass: 'text-[#1a211d]',
+    accentClass: 'text-ink-secondary',
     title: 'Witness appearances and financial disclosures',
     cardSummary:
       'Congressional witness appearances matched to lobbying disclosures alongside House, Senate, and judicial financial filings.',
@@ -166,7 +166,7 @@ export const DASHBOARD_DIRECTORY_30: InsightDashboard[] = [
     pillar: 'legislation',
     servingTable: 'S11 macro_insight_panels',
     kicker: 'Legislation · Advocacy Scorecards + Congress',
-    accentClass: 'text-[#245c3a]',
+    accentClass: 'text-ink-secondary',
     title: 'Advocacy scorecards and congressional votes',
     cardSummary:
       'Published advocacy group ratings cross-checked against member identities and recorded congressional actions.',
@@ -188,7 +188,7 @@ export const DASHBOARD_DIRECTORY_30: InsightDashboard[] = [
     pillar: 'fiscal',
     servingTable: 'S03 corporate_parent_rollups',
     kicker: 'Fiscal · USAspending + GSA',
-    accentClass: 'text-[#245c3a]',
+    accentClass: 'text-ink-secondary',
     title: 'Federal awards, exclusions, and GSA leases',
     cardSummary:
       'Searchable USAspending assistance awards, SAM.gov debarments and solicitations, and GSA leased federal offices.',
@@ -210,7 +210,7 @@ export const DASHBOARD_DIRECTORY_30: InsightDashboard[] = [
     pillar: 'reference',
     servingTable: 'S07 agency_lineage_metrics',
     kicker: 'Reference · Agency Registry',
-    accentClass: 'text-[#245c3a]',
+    accentClass: 'text-ink-secondary',
     title: 'Federal agency history and reorganizations',
     cardSummary:
       'Tracked federal agencies, historical aliases, identifier bridges, and dated succession events.',
@@ -229,7 +229,7 @@ export const DASHBOARD_DIRECTORY_30: InsightDashboard[] = [
     pillar: 'fiscal',
     servingTable: 'S11 macro_insight_panels',
     kicker: 'Fiscal · House Clerk',
-    accentClass: 'text-[#245c3a]',
+    accentClass: 'text-ink-secondary',
     title: 'House allowances and committee reports',
     cardSummary:
       'House allowance summary pages, committee activity reports and financial disclosure filings.',
@@ -246,7 +246,7 @@ export const DASHBOARD_DIRECTORY_30: InsightDashboard[] = [
     pillar: 'ethics',
     servingTable: 'S11 macro_insight_panels',
     kicker: 'Ethics · DOJ FARA',
-    accentClass: 'text-[#245c3a]',
+    accentClass: 'text-ink-secondary',
     title: 'Foreign agent registrations',
     cardSummary:
       'DOJ FARA foreign principal registrations by country, noting rows without a reported termination date.',
@@ -263,7 +263,7 @@ export const DASHBOARD_DIRECTORY_30: InsightDashboard[] = [
     pillar: 'money',
     servingTable: 'S03 corporate_parent_rollups',
     kicker: 'Money · Entity Graph + PACs',
-    accentClass: 'text-[#8c5a10]',
+    accentClass: 'text-ink-secondary',
     title: 'Corporate parent and committee links',
     cardSummary:
       'Compare recorded parent company links with political committee sponsorships.',
@@ -280,7 +280,7 @@ export const DASHBOARD_DIRECTORY_30: InsightDashboard[] = [
     pillar: 'money',
     servingTable: 'S04 graph_edges_by_subject',
     kicker: 'Money · SEC + Corporate Governance',
-    accentClass: 'text-[#8c5a10]',
+    accentClass: 'text-ink-secondary',
     title: 'SEC 10% ownership and corporate boards',
     cardSummary:
       'Reported 10% beneficial owners, board director seats, and executive officer links across public records.',
@@ -298,7 +298,7 @@ export const DASHBOARD_DIRECTORY_30: InsightDashboard[] = [
     pillar: 'money',
     servingTable: 'S04 graph_edges_by_subject',
     kicker: 'Money · IRS Form 8872',
-    accentClass: 'text-[#8c5a10]',
+    accentClass: 'text-ink-secondary',
     title: 'Political organization filings (IRS 527)',
     cardSummary:
       'Searchable IRS Section 527 political organization registrations, Form 8872 reports, contributions, and expenditures.',
@@ -318,7 +318,7 @@ export const DASHBOARD_DIRECTORY_30: InsightDashboard[] = [
     pillar: 'money',
     servingTable: 'S04 graph_edges_by_subject',
     kicker: 'Money · FEC Committees',
-    accentClass: 'text-[#8c5a10]',
+    accentClass: 'text-ink-secondary',
     title: 'Joint fundraising and leadership PACs',
     cardSummary:
       'Candidate campaign committees, joint fundraising participants, and lawmaker-sponsored leadership PAC links.',
@@ -336,7 +336,7 @@ export const DASHBOARD_DIRECTORY_30: InsightDashboard[] = [
     pillar: 'money',
     servingTable: 'S11 macro_insight_panels',
     kicker: 'Money · FEC + Senate LDA',
-    accentClass: 'text-[#8c5a10]',
+    accentClass: 'text-ink-secondary',
     title: 'FEC legal matters and lobbying disclosures',
     cardSummary:
       'FEC legal matters and LD-203 lobbying conviction disclosure rows grouped by filing.',
@@ -357,7 +357,7 @@ export const DASHBOARD_DIRECTORY_30: InsightDashboard[] = [
     pillar: 'ethics',
     servingTable: 'S06 conflict_triangles',
     kicker: 'Ethics · Entity Graph',
-    accentClass: 'text-[#8c3b23]',
+    accentClass: 'text-ink-secondary',
     title: 'Data conflict flags and former officials',
     cardSummary:
       'Searchable source-data discrepancy flags separated cleanly from former federal officials registered in public filings.',
@@ -375,7 +375,7 @@ export const DASHBOARD_DIRECTORY_30: InsightDashboard[] = [
     pillar: 'ethics',
     servingTable: 'S11 macro_insight_panels',
     kicker: 'Ethics · House + Senate + OGE',
-    accentClass: 'text-[#8c3b23]',
+    accentClass: 'text-ink-secondary',
     title: 'Official financial disclosure transactions',
     cardSummary:
       'Compare Senate and executive transactions, House filing counts and judicial gift disclosures.',
@@ -393,7 +393,7 @@ export const DASHBOARD_DIRECTORY_30: InsightDashboard[] = [
     pillar: 'ethics',
     servingTable: 'S11 macro_insight_panels',
     kicker: 'Ethics · CourtListener',
-    accentClass: 'text-[#8c3b23]',
+    accentClass: 'text-ink-secondary',
     title: 'Judicial disclosures and travel',
     cardSummary:
       'Explore judges’ reimbursement entries, filing years, reported purposes and funding sources.',
@@ -411,7 +411,7 @@ export const DASHBOARD_DIRECTORY_30: InsightDashboard[] = [
     pillar: 'legislation',
     servingTable: 'S11 macro_insight_panels',
     kicker: 'Legislation · Congress.gov',
-    accentClass: 'text-[#245c3a]',
+    accentClass: 'text-ink-secondary',
     title: 'Changes between bill versions',
     cardSummary:
       'Section-level additions, removals, and modifications between sequential congressional bill versions.',
@@ -429,7 +429,7 @@ export const DASHBOARD_DIRECTORY_30: InsightDashboard[] = [
     pillar: 'legislation',
     servingTable: 'S09 hearing_witness_intel',
     kicker: 'Legislation · Congressional Hearings',
-    accentClass: 'text-[#245c3a]',
+    accentClass: 'text-ink-secondary',
     title: 'Congressional hearings and witness appearances',
     cardSummary:
       'Committee hearing transcripts, organizational witness appearances, and matched lobbyist disclosures.',
@@ -447,7 +447,7 @@ export const DASHBOARD_DIRECTORY_30: InsightDashboard[] = [
     pillar: 'legislation',
     servingTable: 'S08 living_law_index',
     kicker: 'Legislation · U.S. Code Popular Names',
-    accentClass: 'text-[#245c3a]',
+    accentClass: 'text-ink-secondary',
     title: 'Popular Acts index and U.S. Code references',
     cardSummary:
       'Popular Act names mapped to U.S. Code titles, sections, Public Laws, and see-also cross-references.',
@@ -465,7 +465,7 @@ export const DASHBOARD_DIRECTORY_30: InsightDashboard[] = [
     pillar: 'legislation',
     servingTable: 'S11 macro_insight_panels',
     kicker: 'Legislation · Federal Register + White House SAP',
-    accentClass: 'text-[#245c3a]',
+    accentClass: 'text-ink-secondary',
     title: 'Executive orders and White House bill statements',
     cardSummary:
       'Published executive orders sorted by signing date alongside presidential Statements of Administration Policy.',
@@ -482,7 +482,7 @@ export const DASHBOARD_DIRECTORY_30: InsightDashboard[] = [
     pillar: 'rulemaking',
     servingTable: 'S08 living_law_index',
     kicker: 'Rulemaking · eCFR + Court Dockets',
-    accentClass: 'text-[#1d5c63]',
+    accentClass: 'text-ink-secondary',
     title: 'Agency regulations and administrative court challenges',
     cardSummary:
       'Searchable APA lawsuits challenging federal agencies alongside Code of Federal Regulations (CFR) citation intensity.',
@@ -503,7 +503,7 @@ export const DASHBOARD_DIRECTORY_30: InsightDashboard[] = [
     pillar: 'rulemaking',
     servingTable: 'S11 macro_insight_panels',
     kicker: 'Rulemaking · FCC ECFS + Federal Register',
-    accentClass: 'text-[#1d5c63]',
+    accentClass: 'text-ink-secondary',
     title: 'FCC filings and proceedings',
     cardSummary:
       'Find FCC submissions by proceeding and see which bureaus receive the most filings.',
@@ -521,7 +521,7 @@ export const DASHBOARD_DIRECTORY_30: InsightDashboard[] = [
     pillar: 'rulemaking',
     servingTable: 'S11 macro_insight_panels',
     kicker: 'Rulemaking · GAO',
-    accentClass: 'text-[#1d5c63]',
+    accentClass: 'text-ink-secondary',
     title: 'GAO audits and open recommendations',
     cardSummary:
       'Open Government Accountability Office recommendations by agency and report, including priority items.',
@@ -538,7 +538,7 @@ export const DASHBOARD_DIRECTORY_30: InsightDashboard[] = [
     pillar: 'healthcare',
     servingTable: 'S11 macro_insight_panels',
     kicker: 'Healthcare · CMS Open Payments',
-    accentClass: 'text-[#8c3b23]',
+    accentClass: 'text-ink-secondary',
     title: 'Industry payments to clinicians',
     cardSummary:
       'Compare general and research payments to physicians and non-physician practitioners in CMS Open Payments.',
@@ -556,7 +556,7 @@ export const DASHBOARD_DIRECTORY_30: InsightDashboard[] = [
     pillar: 'courts',
     servingTable: 'S11 macro_insight_panels',
     kicker: 'Courts · SCDB + CourtListener',
-    accentClass: 'text-[#4f467a]',
+    accentClass: 'text-ink-secondary',
     title: 'Supreme Court cases and votes',
     cardSummary:
       'Compare Supreme Court decisions by chief justice, review vote splits and see which decisions altered precedent.',
@@ -575,7 +575,7 @@ export const DASHBOARD_DIRECTORY_30: InsightDashboard[] = [
     pillar: 'courts',
     servingTable: 'S11 macro_insight_panels',
     kicker: 'Courts · CourtListener Bankruptcy + SEC',
-    accentClass: 'text-[#4f467a]',
+    accentClass: 'text-ink-secondary',
     title: 'Bankruptcy filings and SEC corporate reports',
     cardSummary:
       'Searchable named federal bankruptcy dockets (2022 archive snapshot) alongside live SEC issuer filings and reported financial facts.',
@@ -587,7 +587,7 @@ export const DASHBOARD_DIRECTORY_30: InsightDashboard[] = [
     pillar: 'reference',
     servingTable: 'S05 vocabulary_bridge',
     kicker: 'Reference · Policy vocabularies',
-    accentClass: 'text-[#4f467a]',
+    accentClass: 'text-ink-secondary',
     title: 'Federal policy topic vocabularies',
     cardSummary:
       'Official legislative, regulatory, and policy subject schemes linked across government classification systems.',
@@ -606,7 +606,7 @@ export const DASHBOARD_DIRECTORY_30: InsightDashboard[] = [
     pillar: 'reference',
     servingTable: 'S10 catalog_quality_audit',
     kicker: 'Reference · Public identifiers',
-    accentClass: 'text-[#4f467a]',
+    accentClass: 'text-ink-secondary',
     title: 'Entity matching and identifier verification',
     cardSummary:
       'Look up changes in organization names and identifiers, including splits, mergers and corrections.',

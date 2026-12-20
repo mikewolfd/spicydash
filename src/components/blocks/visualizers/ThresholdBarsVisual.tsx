@@ -3,6 +3,7 @@ import { ArrowRight } from 'lucide-react';
 import type { ThresholdBarItem } from '../../../types/visualizations';
 import { computeThresholdBarsLayout } from '../../../utils/tableVisualizerGeometry';
 import { CivicLink } from '../../CivicLink';
+import { CardWell } from '../../ui/Card';
 
 export interface ThresholdBarsVisualProps {
   thresholdValue: number;
@@ -17,84 +18,113 @@ export function ThresholdBarsVisual({
   unitLabel,
   items,
 }: ThresholdBarsVisualProps) {
-  const [activeId, setActiveId] = useState<string | null>(null);
+  const [activeId, setActiveId] = useState<string | null>(() => items[0]?.id ?? null);
   const { thresholdPct, ticks, rows } = useMemo(
     () => computeThresholdBarsLayout(items, thresholdValue),
     [items, thresholdValue]
   );
-  const activeItem = items.find((i) => i.id === activeId) ?? null;
+  const activeItem = items.find((i) => i.id === activeId) ?? items[0] ?? null;
+
+  const trackW = 400;
+  const padX = 6;
+  const innerW = trackW - padX * 2;
+  const toX = (pct: number) => padX + (pct / 100) * innerW;
 
   return (
     <div className="mt-4">
-      <div className="mb-3 flex flex-wrap items-center gap-4 text-xs text-[#4f6055]">
+      <div className="mb-3 flex flex-wrap items-center gap-4 text-xs text-ink-secondary">
         <span className="inline-flex items-center gap-1.5">
-          <span className="h-2.5 w-2.5 rounded-xs bg-[#b84434]" aria-hidden="true" />
+          <svg width="10" height="10" viewBox="0 0 10 10" className="shrink-0" aria-hidden="true">
+            <rect width="10" height="10" rx="2" fill="var(--color-chart-4)" />
+          </svg>
           <span>
             Past {thresholdValue}
             {unitLabel} benchmark
           </span>
         </span>
         <span className="inline-flex items-center gap-1.5">
-          <span className="h-2.5 w-2.5 rounded-xs bg-[#995e0d]" aria-hidden="true" />
+          <svg width="10" height="10" viewBox="0 0 10 10" className="shrink-0" aria-hidden="true">
+            <rect width="10" height="10" rx="2" fill="var(--color-chart-2)" />
+          </svg>
           <span>Near benchmark</span>
         </span>
         <span className="inline-flex items-center gap-1.5">
-          <span className="h-2.5 w-2.5 rounded-xs bg-[#245c3a]" aria-hidden="true" />
+          <svg width="10" height="10" viewBox="0 0 10 10" className="shrink-0" aria-hidden="true">
+            <rect width="10" height="10" rx="2" fill="var(--color-chart-1)" />
+          </svg>
           <span>Below benchmark</span>
         </span>
         <span className="inline-flex items-center gap-1.5">
           <span
-            className="inline-block h-3 w-0 border-l-2 border-dashed border-[#b84434]"
+            className="inline-block h-3 w-0 border-l-2 border-dashed border-err-ink"
             aria-hidden="true"
           />
           <span>{thresholdLabel}</span>
         </span>
       </div>
 
-      <div className="hidden sm:grid sm:grid-cols-[240px_1fr_140px] items-end gap-4 pb-2 border-b border-[#dfe5dc] text-xs font-mono text-muted">
-        <span className="font-sans font-semibold">Active Rule & Agency</span>
-        <div className="relative h-8">
-          {ticks.map((t) => (
-            <span
-              key={t.value}
-              className="absolute bottom-0 -translate-x-1/2 tabular-nums"
-              style={{ left: `${t.pct}%` }}
+      <div className="hidden sm:grid sm:grid-cols-12 items-end gap-4 pb-2 border-b border-line text-xs text-ink-muted">
+        <span className="sm:col-span-4 font-sans font-semibold text-ink-secondary">
+          Active rule and agency
+        </span>
+        <div className="sm:col-span-5">
+          <svg viewBox={`0 0 ${trackW} 32`} className="h-8 w-full block" aria-hidden="true">
+            <text
+              x={toX(thresholdPct)}
+              y={12}
+              textAnchor={thresholdPct < 20 ? 'start' : thresholdPct > 80 ? 'end' : 'middle'}
+              fontSize="12"
+              fontWeight="600"
+              fill="var(--color-err-ink)"
             >
-              {t.value}
-              {unitLabel}
-            </span>
-          ))}
-          <span
-            className="absolute top-0 -translate-x-1/2 font-sans text-xs font-semibold text-[#b84434] whitespace-nowrap"
-            style={{ left: `${thresholdPct}%` }}
-          >
-            {thresholdValue}
-            {unitLabel} benchmark
-          </span>
+              {thresholdValue}
+              {unitLabel} benchmark
+            </text>
+            {ticks.map((t, idx) => (
+              <text
+                key={t.value}
+                x={toX(t.pct)}
+                y={28}
+                textAnchor={idx === 0 ? 'start' : idx === ticks.length - 1 ? 'end' : 'middle'}
+                fontSize="12"
+                fill="var(--color-ink-muted)"
+                className="font-mono"
+              >
+                {t.value}
+                {unitLabel}
+              </text>
+            ))}
+          </svg>
         </div>
-        <span className="text-right font-sans font-semibold">Hold & Meetings</span>
+        <span className="sm:col-span-3 text-right font-sans font-semibold text-ink-secondary">
+          Hold and meetings
+        </span>
       </div>
 
-      <div className="divide-y divide-[#edf1eb]">
+      <div className="divide-y divide-line-subtle">
         {rows.map(({ item, widthPct, barColor, statusColorClass }) => {
-          const isActive = activeId === item.id;
-          const isDimmed = activeId != null && !isActive;
+          const isActive = activeItem?.id === item.id;
 
           return (
             <div
               key={item.id}
               tabIndex={0}
               onMouseEnter={() => setActiveId(item.id)}
-              onMouseLeave={() => setActiveId(null)}
               onFocus={() => setActiveId(item.id)}
-              onBlur={() => setActiveId(null)}
+              onClick={() => setActiveId(item.id)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  setActiveId(item.id);
+                }
+              }}
               aria-label={`${item.label}: ${item.valueLabel}${item.meta ? `, ${item.meta}` : ''}`}
-              className={`grid grid-cols-1 sm:grid-cols-[240px_1fr_140px] items-center gap-2 sm:gap-4 py-3 transition-opacity duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#245c3a] ${
-                isDimmed ? '' : 'focus-within:bg-sage-tint'
+              className={`grid grid-cols-1 sm:grid-cols-12 items-center gap-2 sm:gap-4 py-3 cursor-pointer ${
+                isActive ? 'bg-subtle' : ''
               }`}
             >
-              <div className="min-w-0">
-                <div className="text-xs sm:text-sm font-semibold text-[#1a211d] truncate">
+              <div className="sm:col-span-4 min-w-0">
+                <div className="text-sm font-semibold text-ink truncate">
                   <CivicLink
                     text={item.label}
                     destination={item.destination}
@@ -103,35 +133,53 @@ export function ThresholdBarsVisual({
                   >
                     <span className="truncate">{item.label}</span>
                     {item.targetRecordId && (
-                      <ArrowRight className="h-3 w-3 shrink-0" aria-hidden="true" />
+                      <ArrowRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                     )}
                   </CivicLink>
                 </div>
                 {item.sublabel && (
-                  <div className="mt-0.5 text-xs text-[#56685d] truncate">
+                  <div className="mt-0.5 text-xs text-ink-muted truncate">
                     {item.sublabel}
                   </div>
                 )}
               </div>
 
-              <div className="relative h-6 flex items-center">
-                <div className="h-2.5 w-full overflow-hidden rounded-full bg-[#edf1eb]">
-                  <div
-                    className="h-full rounded-full"
-                    style={{ width: `${widthPct}%`, backgroundColor: barColor }}
+              <div className="sm:col-span-5">
+                <svg viewBox={`0 0 ${trackW} 24`} className="h-6 w-full block" aria-hidden="true">
+                  <rect
+                    x={padX}
+                    y={7}
+                    width={innerW}
+                    height={10}
+                    rx={2}
+                    fill="var(--color-subtle)"
                   />
-                </div>
-                <span
-                  aria-hidden="true"
-                  className="pointer-events-none absolute top-0 bottom-0 border-l-2 border-dashed border-[#b84434]/75"
-                  style={{ left: `${thresholdPct}%` }}
-                />
+                  <rect
+                    x={padX}
+                    y={7}
+                    width={Math.max(2, (widthPct / 100) * innerW)}
+                    height={10}
+                    rx={2}
+                    fill={barColor}
+                  />
+                  <line
+                    x1={toX(thresholdPct)}
+                    y1={1}
+                    x2={toX(thresholdPct)}
+                    y2={23}
+                    stroke="var(--color-err-ink)"
+                    strokeWidth="2"
+                    strokeDasharray="3 2"
+                  />
+                </svg>
               </div>
 
-              <div className="flex sm:flex-col items-baseline sm:items-end justify-between sm:justify-center gap-2 sm:gap-0 font-mono text-xs tabular-nums whitespace-nowrap">
-                <span className={`font-semibold ${statusColorClass}`}>{item.valueLabel}</span>
+              <div className="sm:col-span-3 flex sm:flex-col items-baseline sm:items-end justify-between sm:justify-center gap-2 sm:gap-0 text-xs whitespace-nowrap">
+                <span className={`font-mono font-semibold tabular-nums ${statusColorClass}`}>
+                  {item.valueLabel}
+                </span>
                 {item.meta && (
-                  <span className="text-xs text-[#56685d]">{item.meta}</span>
+                  <span className="text-xs text-ink-muted">{item.meta}</span>
                 )}
               </div>
             </div>
@@ -139,20 +187,14 @@ export function ThresholdBarsVisual({
         })}
       </div>
 
-      <div className="mt-3 min-h-[44px] rounded-lg border border-[#e5ebe2] bg-[#fcfcf7] px-3.5 py-2 text-xs text-[#3a4a40]">
-        {activeItem ? (
-          <div>
-            <span className="font-semibold text-[#1a211d]">{activeItem.label}</span>
-            {activeItem.detail && (
-              <span className="ml-2 text-[#4f6055]">{activeItem.detail}</span>
-            )}
-          </div>
-        ) : (
-          <span className="text-muted">
-            Hover or focus any active rulemaking bar to inspect RIN, White House submission date, and outside-party meeting activity.
-          </span>
-        )}
-      </div>
+      {activeItem && (
+        <CardWell className="mt-3 text-xs text-ink-secondary">
+          <span className="font-semibold text-ink">{activeItem.label}</span>
+          {activeItem.detail && (
+            <span className="ml-2 text-ink-secondary">{activeItem.detail}</span>
+          )}
+        </CardWell>
+      )}
     </div>
   );
 }

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Search } from 'lucide-react';
+import { useIsPhone } from '../../hooks/useMediaQuery';
 import type {
   DataTableColumn,
   DataTableRow,
@@ -8,9 +9,14 @@ import type {
 import { composeOfficialSourceLink } from '../../utils/officialUrlComposer';
 import { ActionDestination, SourceLink } from '../ActionDestination';
 import { CivicLink } from '../CivicLink';
+import { Button } from '../ui/Button';
+import { Card } from '../ui/Card';
+import { ControlRow, TextInput } from '../ui/ControlRow';
+import { ResponsiveDataTable } from '../ui/ResponsiveDataTable';
 
-const INITIAL_TABLE_ROWS = 10;
-const TABLE_PAGE_STEP = 25;
+const DESKTOP_INITIAL_ROWS = 10;
+const PHONE_INITIAL_ROWS = 5;
+const TABLE_PAGE_STEP = 20;
 
 function renderEvidenceCellContent(
   tbl: DataTableSection,
@@ -49,7 +55,7 @@ function renderEvidenceCellContent(
     );
   }
   if (cellHref?.url) {
-    return <SourceLink link={cellHref} text={val} />;
+    return <SourceLink link={cellHref} text={val} accent={col.mono} />;
   }
   if (
     tbl.id.startsWith('topic-') ||
@@ -64,12 +70,12 @@ function renderEvidenceCellContent(
         text={val}
         explicitArchetype="executive-order"
         explicitKey={rowEoNum}
-        className="font-medium text-[#1a211d] hover:text-[#245c3a]"
+        className="font-medium text-link"
       />
     );
   }
   if (directOfficial) {
-    return <SourceLink link={directOfficial} text={val} />;
+    return <SourceLink link={directOfficial} text={val} accent={col.mono} />;
   }
   return (
     <CivicLink
@@ -82,13 +88,15 @@ function renderEvidenceCellContent(
 }
 
 export function DossierEvidenceTable({ tbl }: { tbl: DataTableSection }) {
+  const isPhone = useIsPhone();
+  const initialLimit = isPhone ? PHONE_INITIAL_ROWS : DESKTOP_INITIAL_ROWS;
   const [filterText, setFilterText] = useState('');
-  const [visibleCount, setVisibleCount] = useState(INITIAL_TABLE_ROWS);
+  const [visibleCount, setVisibleCount] = useState(initialLimit);
 
   useEffect(() => {
     setFilterText('');
-    setVisibleCount(INITIAL_TABLE_ROWS);
-  }, [tbl.id, tbl.rows.length]);
+    setVisibleCount(initialLimit);
+  }, [tbl.id, tbl.rows.length, initialLimit]);
 
   const filteredRows = useMemo(() => {
     const q = filterText.trim().toLowerCase();
@@ -104,7 +112,7 @@ export function DossierEvidenceTable({ tbl }: { tbl: DataTableSection }) {
 
   const displayedRows = filteredRows.slice(0, visibleCount);
   const hasMoreRows = filteredRows.length > displayedRows.length;
-  const isExpanded = visibleCount > INITIAL_TABLE_ROWS;
+  const isExpanded = visibleCount > initialLimit;
   const isEoTable =
     tbl.id === 'recent-executive-orders' ||
     tbl.id === 'agency-executive-orders';
@@ -112,182 +120,137 @@ export function DossierEvidenceTable({ tbl }: { tbl: DataTableSection }) {
   const countSummary = tbl.fetchFailed
     ? 'Source query unavailable'
     : filterText.trim()
-      ? `Showing ${displayedRows.length} of ${filteredRows.length} filtered rows (${tbl.rows.length} loaded)`
+      ? `Showing ${displayedRows.length.toLocaleString('en-US')} of ${filteredRows.length.toLocaleString('en-US')} filtered rows (${tbl.rows.length.toLocaleString('en-US')} loaded)`
       : typeof tbl.totalMatches === 'number' && tbl.totalMatches > tbl.rows.length
-        ? `Showing ${displayedRows.length} of ${tbl.rows.length.toLocaleString('en-US')} loaded (${tbl.totalMatches.toLocaleString('en-US')} total matches)`
-        : `Showing ${displayedRows.length} of ${tbl.rows.length.toLocaleString('en-US')} ${tbl.rows.length === 1 ? 'record' : 'records'}`;
+        ? `Showing ${displayedRows.length.toLocaleString('en-US')} of ${tbl.rows.length.toLocaleString('en-US')} loaded (${tbl.totalMatches.toLocaleString('en-US')} total matches)`
+        : `Showing ${displayedRows.length.toLocaleString('en-US')} of ${tbl.rows.length.toLocaleString('en-US')} ${tbl.rows.length === 1 ? 'record' : 'records'}`;
+
+  const titleColIndex = useMemo(() => {
+    const preferred = tbl.columns.findIndex((c) =>
+      /^(title|name|summary|subject|description|action|rule|recommendation|entity)$/i.test(c.key)
+    );
+    return preferred >= 0 ? preferred : 0;
+  }, [tbl.columns]);
+
+  const emptyText = tbl.fetchFailed
+    ? 'Could not retrieve rows from this source right now.'
+    : filterText.trim()
+      ? `No loaded rows match “${filterText.trim()}”.`
+      : 'No matching rows were returned for this record.';
 
   return (
-    <section
-      id={tbl.id}
-      className="scroll-mt-24 rounded-xl border border-[#dfe5dc] bg-white overflow-hidden"
-    >
-      <div className="p-5 sm:p-6 border-b border-[#edf1eb]">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="min-w-0 flex-1">
-            <h2 className="font-editorial font-normal text-2xl text-[#1a211d]">
-              {tbl.title}
-            </h2>
-            <p className="mt-1 text-xs sm:text-sm text-[#4f6055]">
-              {tbl.subtitle}
+    <Card id={tbl.id} className="scroll-mt-24">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0 flex-1">
+          <h2 className="font-editorial font-semibold text-xl text-ink">
+            {tbl.title}
+          </h2>
+          <p className="mt-1 font-sans text-sm text-ink-secondary max-w-prose">
+            {tbl.subtitle}
+          </p>
+          {tbl.scopeNote && (
+            <p className="mt-2 inline-block rounded-md bg-subtle px-3 py-1.5 font-sans text-xs text-ink-secondary">
+              {tbl.scopeNote}
             </p>
-            {tbl.scopeNote && (
-              <p className="mt-1.5 text-xs text-[#4f6055] bg-[#f8faf7] border border-[#e3eae1] rounded-md px-2.5 py-1.5 inline-block">
-                {tbl.scopeNote}
-              </p>
-            )}
-          </div>
-          <div className="flex flex-wrap items-center gap-2.5 min-w-0 max-w-full">
-            <span className="font-mono text-xs text-muted tabular-nums">
-              {countSummary}
-            </span>
-            {tbl.rows.length > 6 && (
-              <div className="relative">
+          )}
+        </div>
+        <div className="flex flex-col sm:items-end gap-2 min-w-0 max-w-full">
+          <span className="font-sans text-xs text-ink-muted">
+            {countSummary}
+          </span>
+          {tbl.rows.length > 6 && (
+            <ControlRow>
+              <div className="relative w-full sm:w-52">
                 <label htmlFor={`filter-${tbl.id}`} className="sr-only">
                   Filter {tbl.title}
                 </label>
                 <Search
-                  className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted"
+                  className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted"
                   aria-hidden="true"
                 />
-                <input
+                <TextInput
                   id={`filter-${tbl.id}`}
                   type="text"
                   value={filterText}
                   onChange={(e) => {
                     setFilterText(e.target.value);
-                    setVisibleCount(INITIAL_TABLE_ROWS);
+                    setVisibleCount(initialLimit);
                   }}
                   placeholder="Filter loaded rows..."
-                  className="max-w-full w-44 sm:w-52 rounded-md border border-input-border bg-[#fcfcf7] pl-8 pr-2.5 py-1.5 text-xs text-[#1a211d] placeholder:text-muted focus-visible:border-[#245c3a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#245c3a]/30"
+                  className="w-full pl-9"
                 />
               </div>
-            )}
-          </div>
+            </ControlRow>
+          )}
         </div>
       </div>
 
-      <div className="overflow-x-auto">
-        <table className="w-full text-left border-collapse text-xs sm:text-sm">
-          <thead>
-            <tr className="border-b border-[#dfe5dc] bg-[#f3f6f1]/70 text-xs font-semibold uppercase tracking-wide text-[#4f6055]">
-              {tbl.columns.map((col) => (
-                <th
-                  key={col.key}
-                  className={`px-4 py-3 ${
-                    col.align === 'right' ? 'text-right' : 'text-left'
-                  }`}
-                >
-                  {col.label}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-[#edf1eb]">
-            {displayedRows.length === 0 ? (
-              <tr>
-                <td
-                  colSpan={tbl.columns.length}
-                  className="px-4 py-6 text-center text-xs text-muted"
-                >
-                  {tbl.fetchFailed
-                    ? 'Could not retrieve rows from this source right now.'
-                    : filterText.trim()
-                      ? `No loaded rows match “${filterText.trim()}”.`
-                      : 'No matching rows were returned for this record.'}
-                </td>
-              </tr>
-            ) : (
-              displayedRows.map((row, idx) => {
-                const rowEoNum = isEoTable
-                  ? (row.cells.eo ?? '').replace(/^EO\s+/i, '').trim()
-                  : '';
-                return (
-                  <tr
-                    key={`${row.id}-${idx}`}
-                    className="hover:bg-[#fcfcf7] transition-colors"
-                  >
-                    {tbl.columns.map((col) => {
-                      const val = row.cells[col.key] ?? '';
-                      const cellSubtext = row.cellSubtext?.[col.key];
-                      const isConflictCell =
-                        col.key === 'flag' &&
-                        val.toLowerCase().includes('conflict');
-                      return (
-                        <td
-                          key={col.key}
-                          className={`px-4 py-3 align-top ${
-                            col.align === 'right' ? 'text-right' : ''
-                          } ${
-                            col.mono
-                              ? 'font-mono text-xs tabular-nums whitespace-nowrap'
-                              : ''
-                          } ${
-                            isConflictCell
-                              ? 'font-semibold text-[#8c3b23]'
-                              : 'text-[#1a211d]'
-                          }`}
-                        >
-                          {renderEvidenceCellContent(
-                            tbl,
-                            row,
-                            col,
-                            isEoTable,
-                            rowEoNum
-                          )}
-                          {cellSubtext && (
-                            <div className="mt-1 font-sans text-xs font-normal leading-relaxed text-[#4f6055] whitespace-normal">
-                              {cellSubtext}
-                            </div>
-                          )}
-                        </td>
-                      );
-                    })}
-                  </tr>
-                );
-              })
-            )}
-          </tbody>
-        </table>
+      <div className="mt-4">
+        <ResponsiveDataTable<DataTableRow>
+          rows={displayedRows}
+          rowKey={(row, idx) => `${row.id}-${idx}`}
+          caption={tbl.title}
+          emptyText={emptyText}
+          columns={tbl.columns.map((col, colIdx) => ({
+            key: col.key,
+            label: col.label,
+            align: col.align,
+            mono: col.mono,
+            sortable: false,
+            isPrimaryTitle: colIdx === titleColIndex,
+            isWideText: Boolean(col.fullWidth),
+            hasValue: (row) => Boolean(row.cells[col.key] || row.cellSubtext?.[col.key]),
+            renderCell: (row) => {
+              const val = row.cells[col.key] ?? '';
+              const cellSubtext = row.cellSubtext?.[col.key];
+              const isConflictCell =
+                col.key === 'flag' && val.toLowerCase().includes('conflict');
+              const rowEoNum = isEoTable
+                ? (row.cells.eo ?? '').replace(/^EO\s+/i, '').trim()
+                : '';
+              return (
+                <div className={isConflictCell ? 'font-semibold text-err-ink' : ''}>
+                  {renderEvidenceCellContent(tbl, row, col, isEoTable, rowEoNum)}
+                  {cellSubtext && (
+                    <div className="mt-1 font-sans text-xs font-normal leading-snug text-ink-secondary whitespace-normal line-clamp-2">
+                      {cellSubtext}
+                    </div>
+                  )}
+                </div>
+              );
+            },
+          }))}
+        />
       </div>
 
       {(hasMoreRows || isExpanded) && (
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#edf1eb] bg-[#fcfcf7] px-5 py-3 text-xs">
-          <span className="font-mono text-muted tabular-nums">
-            Showing {displayedRows.length} of {filteredRows.length}{' '}
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-line-subtle pt-3">
+          <span className="font-sans text-xs text-ink-muted">
+            Showing {displayedRows.length.toLocaleString('en-US')} of{' '}
+            {filteredRows.length.toLocaleString('en-US')}{' '}
             {filterText.trim() ? 'filtered' : 'loaded'} rows
           </span>
-          <div className="flex items-center gap-2">
+          <ControlRow>
             {hasMoreRows && (
-              <button
-                type="button"
+              <Button
+                variant="secondary"
                 onClick={() =>
                   setVisibleCount((prev) =>
                     Math.min(filteredRows.length, prev + TABLE_PAGE_STEP)
                   )
                 }
-                className="rounded-md border border-input-border bg-white px-3 py-1.5 font-semibold text-[#245c3a] hover:border-[#245c3a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#245c3a] cursor-pointer"
               >
-                Show{' '}
-                {Math.min(
-                  TABLE_PAGE_STEP,
-                  filteredRows.length - displayedRows.length
-                )}{' '}
-                more
-              </button>
+                Show {Math.min(TABLE_PAGE_STEP, filteredRows.length - displayedRows.length)} more
+              </Button>
             )}
             {isExpanded && (
-              <button
-                type="button"
-                onClick={() => setVisibleCount(INITIAL_TABLE_ROWS)}
-                className="rounded-md border border-[#dfe5dc] bg-white px-3 py-1.5 font-medium text-[#4f6055] hover:border-[#245c3a] hover:text-[#1a211d] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#245c3a] cursor-pointer"
-              >
+              <Button variant="ghost" onClick={() => setVisibleCount(initialLimit)}>
                 Show fewer
-              </button>
+              </Button>
             )}
-          </div>
+          </ControlRow>
         </div>
       )}
-    </section>
+    </Card>
   );
 }

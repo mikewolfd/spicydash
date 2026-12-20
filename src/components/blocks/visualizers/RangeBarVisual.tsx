@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { RangeBarItem } from '../../../types/visualizations';
 import { projectLogPercent } from '../../../utils/chartMath';
 import { CivicLink } from '../../CivicLink';
+import { CardWell } from '../../ui/Card';
 
 export interface RangeBarVisualProps {
   minBound: number;
@@ -18,70 +19,89 @@ export function RangeBarVisual({
   legend,
   items,
 }: RangeBarVisualProps) {
-  const [activeId, setActiveId] = useState<string | null>(null);
-  const activeItem = items.find((i) => i.id === activeId) ?? null;
+  const [activeId, setActiveId] = useState<string | null>(() => items[0]?.id ?? null);
+  const activeItem = items.find((i) => i.id === activeId) ?? items[0] ?? null;
+
+  const trackW = 400;
+  const padX = 8;
+  const innerW = trackW - padX * 2;
+  const toX = (pct: number) => padX + (pct / 100) * innerW;
 
   return (
     <div className="mt-4">
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-2 text-xs text-[#4f6055]">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2 text-xs text-ink-secondary">
         <div className="flex flex-wrap items-center gap-4">
           {legend.map((l) => (
             <span key={l.key} className="inline-flex items-center gap-1.5">
-              <span
-                className="h-2.5 w-2.5 rounded-xs"
-                style={{ backgroundColor: l.color }}
-                aria-hidden="true"
-              />
+              <svg width="10" height="10" viewBox="0 0 10 10" className="shrink-0" aria-hidden="true">
+                <rect width="10" height="10" rx="2" fill={l.color} />
+              </svg>
               <span>{l.label}</span>
             </span>
           ))}
         </div>
-        <span className="font-mono text-xs text-muted">
+        <span className="text-xs text-ink-muted">
           Log dollar scale (disclosed range)
         </span>
       </div>
 
-      <div className="hidden sm:grid sm:grid-cols-[220px_1fr_132px] items-center gap-4 pb-2 border-b border-[#dfe5dc] text-xs font-mono text-muted">
-        <span className="font-sans font-semibold">Asset & Owner</span>
-        <div className="relative h-4">
-          {ticks.map((t) => {
-            const pct = projectLogPercent(t.value, minBound, maxBound);
-            return (
-              <span
-                key={t.value}
-                className="absolute -translate-x-1/2 tabular-nums"
-                style={{ left: `${pct}%` }}
-              >
-                {t.label}
-              </span>
-            );
-          })}
+      <div className="hidden sm:grid sm:grid-cols-12 items-center gap-4 pb-2 border-b border-line text-xs text-ink-muted">
+        <span className="sm:col-span-4 font-sans font-semibold text-ink-secondary">
+          Asset and owner
+        </span>
+        <div className="sm:col-span-5">
+          <svg viewBox={`0 0 ${trackW} 18`} className="h-4.5 w-full block" aria-hidden="true">
+            {ticks.map((t, idx) => {
+              const pct = projectLogPercent(t.value, minBound, maxBound);
+              return (
+                <text
+                  key={t.value}
+                  x={toX(pct)}
+                  y={13}
+                  textAnchor={idx === 0 ? 'start' : idx === ticks.length - 1 ? 'end' : 'middle'}
+                  fontSize="12"
+                  fill="var(--color-ink-muted)"
+                  className="font-mono"
+                >
+                  {t.label}
+                </text>
+              );
+            })}
+          </svg>
         </div>
-        <span className="text-right font-sans font-semibold">Reported Range</span>
+        <span className="sm:col-span-3 text-right font-sans font-semibold text-ink-secondary">
+          Reported range
+        </span>
       </div>
 
-      <div className="divide-y divide-[#edf1eb]">
+      <div className="divide-y divide-line-subtle">
         {items.map((item) => {
           const leftPct = projectLogPercent(item.lowValue, minBound, maxBound);
           const rightPct = projectLogPercent(item.highValue, minBound, maxBound);
-          const isActive = activeId === item.id;
-          const isDimmed = activeId != null && !isActive;
+          const isActive = activeItem?.id === item.id;
+          const x1 = toX(leftPct);
+          const x2 = Math.max(x1 + 10, toX(rightPct));
 
           return (
             <div
               key={item.id}
               tabIndex={0}
               onMouseEnter={() => setActiveId(item.id)}
-              onMouseLeave={() => setActiveId(null)}
               onFocus={() => setActiveId(item.id)}
-              onBlur={() => setActiveId(null)}
+              onClick={() => setActiveId(item.id)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  setActiveId(item.id);
+                }
+              }}
               aria-label={`${item.label}: ${item.directionLabel}, ${item.rangeLabel}${item.dateLabel ? ` on ${item.dateLabel}` : ''}`}
-              className={`grid grid-cols-1 sm:grid-cols-[220px_1fr_132px] items-center gap-2 sm:gap-4 py-3 transition-opacity duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#245c3a] ${
-                isDimmed ? '' : 'focus-within:bg-sage-tint'
+              className={`grid grid-cols-1 sm:grid-cols-12 items-center gap-2 sm:gap-4 py-3 cursor-pointer ${
+                isActive ? 'bg-subtle' : ''
               }`}
             >
-              <div className="min-w-0">
-                <div className="text-xs sm:text-sm font-semibold text-[#1a211d] truncate">
+              <div className="sm:col-span-4 min-w-0">
+                <div className="text-sm font-semibold text-ink truncate">
                   <CivicLink
                     text={item.label}
                     colKey="entity"
@@ -89,58 +109,62 @@ export function RangeBarVisual({
                     className="font-semibold"
                   />
                 </div>
-                <div className="mt-0.5 text-xs text-[#56685d] flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
-                  <span
-                    className="font-semibold whitespace-nowrap"
-                    style={{ color: item.color }}
-                  >
+                <div className="mt-0.5 text-xs text-ink-secondary flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                  <span className="inline-flex items-center gap-1 font-semibold text-ink whitespace-nowrap">
+                    <svg width="8" height="8" viewBox="0 0 8 8" className="shrink-0" aria-hidden="true">
+                      <rect width="8" height="8" rx="1.5" fill={item.color} />
+                    </svg>
                     {item.directionLabel}
                   </span>
                   {item.sublabel && (
                     <span className="whitespace-nowrap">· {item.sublabel}</span>
                   )}
                   {item.dateLabel && (
-                    <span className="font-mono text-muted whitespace-nowrap">
+                    <span className="font-mono text-ink-muted whitespace-nowrap">
                       · {item.dateLabel}
                     </span>
                   )}
                 </div>
               </div>
 
-              <div className="relative h-6 flex items-center">
-                {ticks.map((t) => {
-                  const pct = projectLogPercent(t.value, minBound, maxBound);
-                  return (
-                    <span
-                      key={t.value}
-                      className="pointer-events-none absolute top-1 bottom-1 w-px bg-[#edf1eb]"
-                      style={{ left: `${pct}%` }}
-                    />
-                  );
-                })}
-                <div className="h-1 w-full rounded-full bg-[#edf1eb]" />
-                <div
-                  className="absolute h-2.5 rounded-full"
-                  style={{
-                    left: `${leftPct}%`,
-                    width: `${Math.max(0, rightPct - leftPct)}%`,
-                    backgroundColor: item.color,
-                  }}
-                />
-                <span
-                  className="absolute h-3 w-1 rounded-xs"
-                  style={{ left: `${leftPct}%`, backgroundColor: item.color }}
-                />
-                <span
-                  className="absolute h-3 w-1 rounded-xs -translate-x-full"
-                  style={{
-                    left: `${Math.max(leftPct + 4, rightPct)}%`,
-                    backgroundColor: item.color,
-                  }}
-                />
+              <div className="sm:col-span-5">
+                <svg viewBox={`0 0 ${trackW} 24`} className="h-6 w-full block" aria-hidden="true">
+                  {ticks.map((t) => {
+                    const pct = projectLogPercent(t.value, minBound, maxBound);
+                    return (
+                      <line
+                        key={t.value}
+                        x1={toX(pct)}
+                        y1={4}
+                        x2={toX(pct)}
+                        y2={20}
+                        stroke="var(--color-chart-grid)"
+                        strokeWidth="1"
+                      />
+                    );
+                  })}
+                  <rect
+                    x={padX}
+                    y={10}
+                    width={innerW}
+                    height={4}
+                    rx={2}
+                    fill="var(--color-chart-grid)"
+                  />
+                  <rect
+                    x={x1}
+                    y={7}
+                    width={x2 - x1}
+                    height={10}
+                    rx={2}
+                    fill={item.color}
+                  />
+                  <rect x={x1} y={5} width={3} height={14} rx={1} fill={item.color} />
+                  <rect x={x2 - 3} y={5} width={3} height={14} rx={1} fill={item.color} />
+                </svg>
               </div>
 
-              <div className="font-mono text-xs sm:text-xs font-semibold tabular-nums text-[#1a211d] sm:text-right">
+              <div className="sm:col-span-3 font-mono text-xs font-semibold tabular-nums text-ink sm:text-right">
                 {item.rangeLabel}
               </div>
             </div>
@@ -148,26 +172,28 @@ export function RangeBarVisual({
         })}
       </div>
 
-      <div className="mt-3 min-h-[42px] rounded-lg border border-[#e5ebe2] bg-[#fcfcf7] px-3.5 py-2 text-xs text-[#3a4a40]">
-        {activeItem ? (
-          <div>
-            <span className="font-semibold text-[#1a211d]">{activeItem.label}</span>
-            <span className="mx-1.5 text-input-border">·</span>
-            <span style={{ color: activeItem.color }} className="font-semibold">
+      {activeItem && (
+        <CardWell className="mt-3 text-xs text-ink-secondary">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span className="font-semibold text-ink">{activeItem.label}</span>
+            <span className="text-ink-muted" aria-hidden="true">·</span>
+            <span className="inline-flex items-center gap-1 font-semibold text-ink">
+              <svg width="8" height="8" viewBox="0 0 8 8" className="shrink-0" aria-hidden="true">
+                <rect width="8" height="8" rx="1.5" fill={activeItem.color} />
+              </svg>
               {activeItem.directionLabel}
             </span>
-            <span className="mx-1.5 text-input-border">·</span>
-            <span className="font-mono tabular-nums">{activeItem.rangeLabel}</span>
+            <span className="text-ink-muted" aria-hidden="true">·</span>
+            <span className="font-mono tabular-nums text-ink">{activeItem.rangeLabel}</span>
             {activeItem.detail && (
-              <span className="ml-2 text-[#56685d]">{activeItem.detail}</span>
+              <span className="text-ink-secondary">{activeItem.detail}</span>
             )}
           </div>
-        ) : (
-          <span className="text-muted">
-            STOCK Act disclosures report dollar ranges rather than exact amounts. Hover or focus any trade bar for full filing context.
-          </span>
-        )}
-      </div>
+          <p className="mt-1 text-xs text-ink-muted">
+            STOCK Act disclosures report dollar ranges rather than exact amounts.
+          </p>
+        </CardWell>
+      )}
     </div>
   );
 }

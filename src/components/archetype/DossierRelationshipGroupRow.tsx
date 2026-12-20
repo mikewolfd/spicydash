@@ -1,5 +1,5 @@
 import { Fragment } from 'react';
-import { ChevronDown, ChevronRight, ExternalLink } from 'lucide-react';
+import { ChevronDown, ChevronRight, ExternalLink as ExternalLinkIcon } from 'lucide-react';
 import type { CivicDestination } from '../../types/navigation';
 import type { GraphEdgeRecord } from '../../types/graph';
 import { formatRelationshipDateContext } from '../../utils/civicLabelFormatters';
@@ -17,21 +17,16 @@ interface DossierRelationshipGroupRowProps {
   mergedDestinations: Record<string, CivicDestination>;
 }
 
-export function DossierRelationshipGroupRow({
-  group,
-  idx,
-  isExpanded,
-  onToggle,
-  activeRelationships,
-  mergedDestinations,
-}: DossierRelationshipGroupRowProps) {
+function useRelationshipRowData(
+  group: GroupedRelationship,
+  activeRelationships: GraphEdgeRecord[]
+) {
   const isNomination = group.counterpartKind === 'nomination';
   const nomLink = isNomination
     ? composeOfficialSourceLink(group.counterpartId, 'nomination') ??
       composeOfficialSourceLink(group.counterpartLabel, 'nomination')
     : null;
   const isMulti = group.totalRecords > 1;
-  const panelId = `rel-group-panel-${idx}`;
   const cleanName = normalizeDisplayName(group.counterpartLabel);
   const primaryEdge = activeRelationships.find(
     (e) =>
@@ -48,40 +43,74 @@ export function DossierRelationshipGroupRow({
         })
       : group.dateSummary;
 
+  return { isNomination, nomLink, isMulti, cleanName, contextualDate };
+}
+
+function RelationshipCounterpartLink({
+  nomLink,
+  isNomination,
+  cleanName,
+  destination,
+}: {
+  nomLink: ReturnType<typeof composeOfficialSourceLink>;
+  isNomination: boolean;
+  cleanName: string;
+  destination: CivicDestination;
+}) {
+  if (nomLink) {
+    return (
+      <a
+        href={nomLink.url}
+        target="_blank"
+        rel="noopener noreferrer"
+        aria-label={nomLink.label}
+        className="inline-flex items-baseline gap-1 text-link underline underline-offset-2 hover:text-accent-hover"
+      >
+        <span>{cleanName}</span>
+        <ExternalLinkIcon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+      </a>
+    );
+  }
+  if (isNomination) {
+    return <span className="font-semibold text-ink">{cleanName}</span>;
+  }
+  return (
+    <CivicLink
+      text={cleanName}
+      destination={destination}
+      className="font-semibold text-ink hover:text-link"
+    />
+  );
+}
+
+export function DossierRelationshipGroupRow({
+  group,
+  idx,
+  isExpanded,
+  onToggle,
+  activeRelationships,
+  mergedDestinations,
+}: DossierRelationshipGroupRowProps) {
+  const { isNomination, nomLink, isMulti, cleanName, contextualDate } =
+    useRelationshipRowData(group, activeRelationships);
+  const panelId = `rel-group-panel-${idx}`;
+  const destination = mergedDestinations[group.counterpartId] ?? { kind: 'none' };
+
   return (
     <Fragment>
       <tr
         className={`transition-colors ${
-          isExpanded ? 'bg-[#f8faf7]' : 'hover:bg-[#fcfcf7]'
+          isExpanded ? 'bg-subtle' : 'hover:bg-subtle'
         }`}
       >
-        <td className="px-4 py-3 align-top font-medium text-[#1a211d]">
-          <div>
-            {nomLink ? (
-              <a
-                href={nomLink.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label={nomLink.label}
-                className="inline-flex items-baseline gap-1 text-[#245c3a] underline decoration-[#245c3a]/40 underline-offset-2 hover:decoration-[#245c3a]"
-              >
-                <span>{cleanName}</span>
-                <ExternalLink
-                  className="h-3 w-3 shrink-0 translate-y-[1px]"
-                  aria-hidden="true"
-                />
-              </a>
-            ) : isNomination ? (
-              <span>{cleanName}</span>
-            ) : (
-              <CivicLink
-                text={cleanName}
-                destination={
-                  mergedDestinations[group.counterpartId] ?? { kind: 'none' }
-                }
-                className="font-semibold text-[#1a211d] hover:text-[#245c3a]"
-              />
-            )}
+        <td className="px-4 py-3 align-top font-medium text-ink min-w-52 max-w-sm">
+          <div className="line-clamp-3">
+            <RelationshipCounterpartLink
+              nomLink={nomLink}
+              isNomination={isNomination}
+              cleanName={cleanName}
+              destination={destination}
+            />
           </div>
           {isMulti && (
             <button
@@ -90,29 +119,30 @@ export function DossierRelationshipGroupRow({
               aria-expanded={isExpanded}
               aria-controls={panelId}
               aria-label={`${isExpanded ? 'Hide' : 'Show'} ${group.totalRecords} underlying records for ${cleanName}`}
-              className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-[#245c3a] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#245c3a] rounded-xs cursor-pointer"
+              className="mt-1 inline-flex min-h-7 items-center gap-1 text-xs font-medium text-link hover:underline rounded-sm cursor-pointer"
             >
               {isExpanded ? (
                 <ChevronDown className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               ) : (
                 <ChevronRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               )}
-              <span className="font-mono tabular-nums">
-                {group.totalRecords} records on this page
+              <span>
+                <span className="font-mono tabular-nums">{group.totalRecords}</span>{' '}
+                records on this page
               </span>
             </button>
           )}
         </td>
-        <td className="px-4 py-3 align-top text-[#3a4a40]">
+        <td className="px-4 py-3 align-top text-ink-secondary">
           <div className="space-y-1.5">
             {group.roles.map((role) => (
               <div key={role.roleKey}>
                 <div className="flex items-baseline gap-x-1.5 whitespace-nowrap">
-                  <span className="font-medium text-[#245c3a]">
+                  <span className="font-medium text-link">
                     {role.roleLabel}
                   </span>
                   {role.count > 1 && (
-                    <span className="font-mono text-xs text-muted tabular-nums">
+                    <span className="font-mono text-xs text-ink-muted tabular-nums">
                       ×{role.count}
                     </span>
                   )}
@@ -120,7 +150,7 @@ export function DossierRelationshipGroupRow({
                 {role.sourceLabel && (
                   <div
                     title={role.reason}
-                    className="text-[11px] leading-snug text-[#64756a] whitespace-nowrap"
+                    className="text-xs leading-snug text-ink-muted whitespace-nowrap"
                   >
                     via {role.sourceLabel}
                   </div>
@@ -128,7 +158,7 @@ export function DossierRelationshipGroupRow({
               </div>
             ))}
             {group.conflictCount > 0 && (
-              <div className="text-xs font-semibold text-[#8c3b23] whitespace-nowrap">
+              <div className="text-xs font-semibold text-err-ink whitespace-nowrap">
                 {group.conflictCount === 1
                   ? 'Data conflict flag'
                   : `${group.conflictCount} data conflict flags`}
@@ -136,49 +166,51 @@ export function DossierRelationshipGroupRow({
             )}
           </div>
         </td>
-        <td className="px-4 py-3 align-top font-mono text-xs text-[#4f6055] tabular-nums whitespace-nowrap">
+        <td className="px-4 py-3 align-top font-mono text-xs text-ink-secondary tabular-nums whitespace-nowrap">
           {contextualDate || group.dateSummary || 'Date not listed'}
         </td>
-        <td className="px-4 py-3 align-top text-xs text-[#4f6055]">
-          <span>{group.detailSummary}</span>
-          {group.extraDetailCount > 0 && (
-            <span className="ml-1.5 font-mono text-muted">
-              +{group.extraDetailCount} more
-            </span>
-          )}
+        <td className="px-4 py-3 align-top text-xs text-ink-secondary max-w-md">
+          <div className="line-clamp-3">
+            <span>{group.detailSummary}</span>
+            {group.extraDetailCount > 0 && (
+              <span className="ml-1.5 font-mono text-ink-muted">
+                +{group.extraDetailCount} more
+              </span>
+            )}
+          </div>
         </td>
       </tr>
       {isMulti && isExpanded && (
-        <tr id={panelId} className="bg-[#fcfcf7]">
+        <tr id={panelId} className="bg-paper">
           <td colSpan={4} className="px-4 sm:px-6 py-3">
-            <div className="border-l-2 border-[#245c3a]/35 pl-3.5 space-y-2">
-              <div className="text-xs font-medium text-[#4f6055]">
+            <div className="border-l-2 border-accent-line pl-3.5 space-y-2">
+              <div className="text-xs font-medium text-ink-secondary">
                 Recorded history for{' '}
-                <span className="font-semibold text-[#1a211d]">{cleanName}</span>{' '}
-                ({group.totalRecords} underlying{' '}
+                <span className="font-semibold text-ink">{cleanName}</span> (
+                {group.totalRecords} underlying{' '}
                 {group.totalRecords === 1 ? 'record' : 'records'})
               </div>
-              <ul className="divide-y divide-[#edf1eb]">
+              <ul className="divide-y divide-line-subtle">
                 {group.entries.map((entry) => (
                   <li
                     key={entry.key}
                     className="flex flex-col sm:flex-row sm:items-baseline gap-1 sm:gap-4 py-1.5 first:pt-0.5 last:pb-0 text-xs"
                   >
-                    <span className="font-mono text-[#4f6055] tabular-nums sm:w-28 shrink-0">
+                    <span className="font-mono text-ink-secondary tabular-nums sm:w-28 shrink-0">
                       {entry.dateLabel}
                     </span>
-                    <span className="font-medium text-[#245c3a] sm:w-48 shrink-0">
+                    <span className="font-medium text-link sm:w-48 shrink-0">
                       {entry.roleLabel}
                       {entry.count > 1 && (
-                        <span className="ml-1.5 font-mono text-muted tabular-nums">
+                        <span className="ml-1.5 font-mono text-ink-muted tabular-nums">
                           ×{entry.count}
                         </span>
                       )}
                     </span>
-                    <span className="text-[#3a4a40] flex-1 min-w-0">
+                    <span className="text-ink flex-1 min-w-0">
                       {entry.detail}
                       {entry.conflictCount > 0 && (
-                        <span className="ml-2 font-semibold text-[#8c3b23]">
+                        <span className="ml-2 font-semibold text-err-ink">
                           · Data conflict flag
                         </span>
                       )}
@@ -191,5 +223,105 @@ export function DossierRelationshipGroupRow({
         </tr>
       )}
     </Fragment>
+  );
+}
+
+export function DossierRelationshipGroupCard({
+  group,
+  idx,
+  isExpanded,
+  onToggle,
+  activeRelationships,
+  mergedDestinations,
+}: DossierRelationshipGroupRowProps) {
+  const { isNomination, nomLink, isMulti, cleanName, contextualDate } =
+    useRelationshipRowData(group, activeRelationships);
+  const panelId = `rel-group-card-panel-${idx}`;
+  const destination = mergedDestinations[group.counterpartId] ?? { kind: 'none' };
+
+  return (
+    <li data-phone-record="true" className="px-4 py-3">
+      <div className="text-sm font-semibold text-ink leading-snug line-clamp-2">
+        <RelationshipCounterpartLink
+          nomLink={nomLink}
+          isNomination={isNomination}
+          cleanName={cleanName}
+          destination={destination}
+        />
+      </div>
+
+      <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
+        <div className="min-w-0">
+          <dt className="font-medium text-ink-muted">Role</dt>
+          <dd className="mt-0.5 text-link font-medium line-clamp-2">
+            {group.roles.map((r) => (r.count > 1 ? `${r.roleLabel} ×${r.count}` : r.roleLabel)).join(', ')}
+          </dd>
+        </div>
+        <div className="min-w-0">
+          <dt className="font-medium text-ink-muted">Date and context</dt>
+          <dd className="mt-0.5 font-mono text-xs text-ink-secondary tabular-nums">
+            {contextualDate || group.dateSummary || 'Date not listed'}
+          </dd>
+        </div>
+        {group.detailSummary && (
+          <div className="col-span-2 min-w-0">
+            <dt className="font-medium text-ink-muted">Role details</dt>
+            <dd className="mt-0.5 text-ink-secondary line-clamp-2">
+              {group.detailSummary}
+              {group.extraDetailCount > 0 && ` (+${group.extraDetailCount} more)`}
+            </dd>
+          </div>
+        )}
+      </dl>
+
+      {group.conflictCount > 0 && (
+        <div className="mt-1.5 text-xs font-semibold text-err-ink">
+          {group.conflictCount === 1
+            ? 'Data conflict flag'
+            : `${group.conflictCount} data conflict flags`}
+        </div>
+      )}
+
+      {isMulti && (
+        <div className="mt-2">
+          <button
+            type="button"
+            onClick={() => onToggle(group.groupKey)}
+            aria-expanded={isExpanded}
+            aria-controls={panelId}
+            className="inline-flex min-h-11 items-center gap-1 text-xs font-semibold text-link hover:underline cursor-pointer"
+          >
+            {isExpanded ? (
+              <ChevronDown className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            ) : (
+              <ChevronRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            )}
+            <span>
+              {isExpanded ? 'Hide' : 'Show'} {group.totalRecords} records
+            </span>
+          </button>
+          {isExpanded && (
+            <ul
+              id={panelId}
+              className="mt-2 border-l-2 border-accent-line pl-3 space-y-2 text-xs"
+            >
+              {group.entries.map((entry) => (
+                <li key={entry.key}>
+                  <div className="font-medium text-link">
+                    {entry.roleLabel}{' '}
+                    <span className="font-mono text-ink-muted tabular-nums">
+                      ({entry.dateLabel})
+                    </span>
+                  </div>
+                  {entry.detail && (
+                    <div className="text-ink-secondary">{entry.detail}</div>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+    </li>
   );
 }

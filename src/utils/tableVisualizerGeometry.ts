@@ -17,6 +17,7 @@ export interface PlottedBubblePoint {
   labelY: number;
   labelAnchor: 'start' | 'middle' | 'end';
   needsLeader: boolean;
+  showLabel: boolean;
 }
 
 export interface BubbleScatterLayout {
@@ -72,8 +73,8 @@ export function computeBubbleScatterLayout(
   const placedLabels: { x: number; y: number; w: number; h: number }[] = [];
   const plotted: PlottedBubblePoint[] = rawPoints.map((item) => {
     const shortBrand = item.pt.label.split(' (')[0];
-    const estW = Math.min(130, shortBrand.length * 7.2 + 10);
-    const estH = 15;
+    const estW = Math.min(130, shortBrand.length * 7.6 + 12);
+    const estH = 16;
 
     const candidates = [
       { dx: item.r + 9, dy: 4, anchor: 'start' as const, needsLeader: false },
@@ -88,6 +89,7 @@ export function computeBubbleScatterLayout(
 
     let chosen = candidates[0];
     let chosenBox = { x: item.cx, y: item.cy, w: estW, h: estH };
+    let showLabel = false;
 
     for (const c of candidates) {
       const lx = item.cx + c.dx;
@@ -121,19 +123,22 @@ export function computeBubbleScatterLayout(
           !(
             right < pl.x - 6 ||
             left > pl.x + pl.w + 6 ||
-            bottom < pl.y - 4 ||
-            top > pl.y + pl.h + 4
+            bottom < pl.y - 6 ||
+            top > pl.y + pl.h + 6
           )
       );
 
       if (inBounds && !overlapsBubble && !overlapsLabel) {
         chosen = c;
         chosenBox = { x: left, y: top, w: estW, h: estH };
+        showLabel = true;
         break;
       }
     }
 
-    placedLabels.push(chosenBox);
+    if (showLabel) {
+      placedLabels.push(chosenBox);
+    }
 
     return {
       ...item,
@@ -142,6 +147,7 @@ export function computeBubbleScatterLayout(
       labelY: item.cy + chosen.dy,
       labelAnchor: chosen.anchor,
       needsLeader: chosen.needsLeader,
+      showLabel,
     };
   });
 
@@ -205,12 +211,16 @@ export function computeThresholdBarsLayout(
     const widthPct = Math.max(0, projectLinearPercent(item.value, 0, axisMax));
     const isOver = item.value > thresholdValue;
     const isNear = !isOver && item.value >= thresholdValue * 0.75;
-    const barColor = isOver ? '#b84434' : isNear ? '#995e0d' : '#245c3a';
-    const statusColorClass = isOver
-      ? 'text-[#b84434]'
+    const barColor = isOver
+      ? 'var(--color-chart-4)'
       : isNear
-        ? 'text-[#824e09]'
-        : 'text-[#245c3a]';
+        ? 'var(--color-chart-2)'
+        : 'var(--color-chart-1)';
+    const statusColorClass = isOver
+      ? 'text-err-ink'
+      : isNear
+        ? 'text-warn-ink'
+        : 'text-link';
     return { item, widthPct, barColor, statusColorClass };
   });
 

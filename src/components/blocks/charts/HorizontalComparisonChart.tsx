@@ -2,6 +2,7 @@ import { ArrowRight } from 'lucide-react';
 import type { ComparisonChartSection } from '../../../types/visualizations';
 import { projectLinearPercent } from '../../../utils/chartMath';
 import { CivicLink } from '../../CivicLink';
+import { Button } from '../../ui/Button';
 
 export interface HorizontalComparisonChartProps {
   chart: ComparisonChartSection;
@@ -31,7 +32,7 @@ export function HorizontalComparisonChart({
 
         return (
           <div key={`${pt.label}-${index}`} className="space-y-1.5">
-            <div className="flex flex-wrap items-baseline justify-between gap-2 text-xs sm:text-sm">
+            <div className="flex flex-wrap items-baseline justify-between gap-2 text-sm">
               <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 min-w-0">
                 <CivicLink
                   text={pt.label}
@@ -41,48 +42,50 @@ export function HorizontalComparisonChart({
                 >
                   <span>{pt.label}</span>
                   {pt.targetRecordId && (
-                    <ArrowRight className="h-3 w-3 shrink-0" aria-hidden="true" />
+                    <ArrowRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                   )}
                 </CivicLink>
                 {pt.meta && (
-                  <span className="text-xs font-normal text-[#56685d]">· {pt.meta}</span>
+                  <span className="font-sans text-xs font-normal text-ink-muted">
+                    · {pt.meta}
+                  </span>
                 )}
                 {onFilterSelect && (
-                  <button
-                    type="button"
+                  <Button
+                    variant="ghost"
+                    size="compact"
                     onClick={() => onFilterSelect(pt.label)}
-                    className="text-xs font-medium text-[#245c3a] hover:underline cursor-pointer"
                   >
                     Filter table
-                  </button>
+                  </Button>
                 )}
               </div>
               <div className="flex items-baseline gap-3 font-mono text-xs tabular-nums">
-                <span className="font-semibold text-[#245c3a]">{pt.primaryLabel}</span>
+                <span className="font-semibold text-link">{pt.primaryLabel}</span>
                 {pt.secondaryLabel && (
-                  <span className="font-semibold text-[#824e09]">{pt.secondaryLabel}</span>
+                  <span className="font-semibold text-warn-ink">{pt.secondaryLabel}</span>
                 )}
               </div>
             </div>
 
             <div className="space-y-1">
-              <div className="h-2 w-full overflow-hidden rounded-full bg-[#edf1eb]">
+              <div className="h-2.5 w-full overflow-hidden rounded-sm bg-subtle">
                 <div
-                  className="h-full rounded-full bg-[#245c3a]"
+                  className="h-full rounded-sm bg-accent"
                   style={{ width: `${pWidth}%` }}
                 />
               </div>
               {sWidth != null && (
-                <div className="h-2 w-full overflow-hidden rounded-full bg-[#edf1eb]">
+                <div className="h-2.5 w-full overflow-hidden rounded-sm bg-subtle">
                   <div
-                    className="h-full rounded-full bg-[#995e0d]"
+                    className="h-full rounded-sm bg-warn-line"
                     style={{ width: `${sWidth}%` }}
                   />
                 </div>
               )}
             </div>
 
-            {pt.note && <div className="text-xs text-muted">{pt.note}</div>}
+            {pt.note && <div className="font-sans text-xs text-ink-muted">{pt.note}</div>}
           </div>
         );
       })}

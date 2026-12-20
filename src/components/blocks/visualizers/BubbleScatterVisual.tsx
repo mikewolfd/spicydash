@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import type { BubblePoint } from '../../../types/visualizations';
 import { computeBubbleScatterLayout } from '../../../utils/tableVisualizerGeometry';
 import { CivicLink } from '../../CivicLink';
+import { ChartFrame } from '../../ui/ChartFrame';
 
 export interface BubbleScatterVisualProps {
   xAxisLabel: string;
@@ -15,45 +16,49 @@ export interface BubbleScatterVisualProps {
 }
 
 function renderBubbleDetailBar(activePoint: BubblePoint | null) {
+  if (!activePoint) {
+    return (
+      <div className="text-xs text-ink-muted">
+        Select any point to inspect manufacturer, total public spending, patient count, and average annual cost per patient.
+      </div>
+    );
+  }
+
   return (
-    <div className="mt-3 min-h-[54px] rounded-lg border border-[#e5ebe2] bg-[#fcfcf7] px-3.5 py-2.5 text-xs text-[#3a4a40] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-      {activePoint ? (
-        <>
-          <div>
-            <div className="font-semibold text-[#1a211d]">
+    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-ink-secondary">
+      <div className="min-w-0">
+        <div className="font-semibold text-ink">
+          <CivicLink
+            text={activePoint.label}
+            destination={activePoint.destination}
+            className="font-semibold"
+          />
+          {activePoint.sublabel && (
+            <span className="ml-1.5 font-normal text-ink-secondary">
+              ·{' '}
               <CivicLink
-                text={activePoint.label}
-                destination={activePoint.destination}
-                className="font-semibold"
+                text={activePoint.sublabel}
+                destination={activePoint.sublabelDestination}
+                colKey="manufacturer"
               />
-              {activePoint.sublabel && (
-                <span className="ml-1.5 font-normal text-[#4f6055]">
-                  ·{' '}
-                  <CivicLink
-                    text={activePoint.sublabel}
-                    destination={activePoint.sublabelDestination}
-                    colKey="manufacturer"
-                  />
-                </span>
-              )}
-            </div>
-            <div className="mt-0.5 text-[#56685d]">
-              {activePoint.detail ?? activePoint.groupLabel}
-            </div>
-          </div>
-          <div className="flex flex-wrap items-center gap-3 font-mono tabular-nums whitespace-nowrap shrink-0">
-            <span className="font-semibold text-[#245c3a]">
-              {activePoint.sizeLabel} total
             </span>
-            <span className="text-[#4f6055]">{activePoint.xLabel} patients</span>
-            <span className="font-semibold text-[#824e09]">{activePoint.yLabel}</span>
-          </div>
-        </>
-      ) : (
-        <div className="text-muted">
-          Hover or click any bubble to inspect manufacturer, total public spending, patient count, and average annual cost per patient.
+          )}
         </div>
-      )}
+        <div className="mt-0.5 text-ink-muted">
+          {activePoint.detail ?? activePoint.groupLabel}
+        </div>
+      </div>
+      <div className="flex flex-wrap items-center gap-3 text-xs shrink-0">
+        <span className="font-mono tabular-nums font-semibold text-link">
+          {activePoint.sizeLabel}
+        </span>
+        <span className="text-ink-secondary">
+          <span className="font-mono tabular-nums">{activePoint.xLabel}</span> patients
+        </span>
+        <span className="font-mono tabular-nums font-semibold text-warn-ink">
+          {activePoint.yLabel}
+        </span>
+      </div>
     </div>
   );
 }
@@ -68,7 +73,7 @@ export function BubbleScatterVisual({
   legend,
   points,
 }: BubbleScatterVisualProps) {
-  const [activeId, setActiveId] = useState<string | null>(null);
+  const [activeId, setActiveId] = useState<string | null>(() => points[0]?.id ?? null);
 
   const layout = useMemo(
     () => computeBubbleScatterLayout(points, xUnit, yUnit),
@@ -76,35 +81,40 @@ export function BubbleScatterVisual({
   );
   const { width, height, padL, padT, plotW, plotH, xTicks, yTicks, plotted } = layout;
 
-  const activePoint = points.find((p) => p.id === activeId) ?? null;
+  const activePoint =
+    points.find((p) => p.id === activeId) ?? points[0] ?? null;
+
+  const tableHeaders = ['Item', 'Group', xAxisLabel, yAxisLabel, 'Total'];
+  const tableRows = points.map((p) => ({
+    label: p.label,
+    values: [p.groupLabel, p.xLabel, p.yLabel, p.sizeLabel],
+  }));
 
   return (
     <div className="mt-4">
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-xs text-[#4f6055]">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-xs text-ink-secondary">
         <div className="flex flex-wrap items-center gap-4">
           {legend.map((l) => (
             <span key={l.key} className="inline-flex items-center gap-1.5">
-              <span
-                className="h-2.5 w-2.5 rounded-full"
-                style={{ backgroundColor: l.color }}
-                aria-hidden="true"
-              />
+              <svg width="10" height="10" viewBox="0 0 10 10" className="shrink-0" aria-hidden="true">
+                <circle cx="5" cy="5" r="4" fill={l.color} />
+              </svg>
               <span>{l.label}</span>
             </span>
           ))}
         </div>
-        <span className="font-mono text-xs text-muted">{sizeNote}</span>
+        <span className="text-xs text-ink-muted">{sizeNote}</span>
       </div>
 
-      <div
-        role="region"
-        aria-label="Scrollable chart"
-        tabIndex={0}
-        className="w-full overflow-x-auto rounded-lg border border-[#edf1eb] bg-[#fcfcf7] p-2"
+      <ChartFrame
+        ariaLabel={`Bubble scatter plot comparing ${xAxisLabel} and ${yAxisLabel}`}
+        inspector={renderBubbleDetailBar(activePoint)}
+        tableHeaders={tableHeaders}
+        tableRows={tableRows}
       >
         <svg
           viewBox={`0 0 ${width} ${height}`}
-          className="h-auto w-full block min-w-[43.75rem]"
+          className="h-auto w-full block min-w-160"
           role="group"
           aria-label={`Bubble scatter plot comparing ${xAxisLabel} and ${yAxisLabel}`}
         >
@@ -113,7 +123,7 @@ export function BubbleScatterVisual({
             y1={padT}
             x2={padL + plotW / 2}
             y2={padT + plotH}
-            stroke="#e3e9e0"
+            stroke="var(--color-chart-grid)"
             strokeDasharray="4 4"
           />
           <line
@@ -121,7 +131,7 @@ export function BubbleScatterVisual({
             y1={padT + plotH / 2}
             x2={padL + plotW}
             y2={padT + plotH / 2}
-            stroke="#e3e9e0"
+            stroke="var(--color-chart-grid)"
             strokeDasharray="4 4"
           />
 
@@ -130,8 +140,8 @@ export function BubbleScatterVisual({
               <text
                 x={padL + 8}
                 y={padT - 8}
-                fontSize="13"
-                fill="var(--color-muted)"
+                fontSize="12"
+                fill="var(--color-ink-muted)"
                 className="font-sans"
               >
                 {quadrantLabels.topLeft}
@@ -140,8 +150,8 @@ export function BubbleScatterVisual({
                 x={padL + plotW - 4}
                 y={padT - 8}
                 textAnchor="end"
-                fontSize="13"
-                fill="var(--color-muted)"
+                fontSize="12"
+                fill="var(--color-ink-muted)"
                 className="font-sans"
               >
                 {quadrantLabels.bottomRight}
@@ -151,13 +161,13 @@ export function BubbleScatterVisual({
 
           {yTicks.map((t) => (
             <g key={`y-${t.value}`}>
-              <line x1={padL} y1={t.y} x2={padL + plotW} y2={t.y} stroke="#eef2ec" />
+              <line x1={padL} y1={t.y} x2={padL + plotW} y2={t.y} stroke="var(--color-chart-grid)" />
               <text
                 x={padL - 10}
                 y={t.y + 4}
                 textAnchor="end"
-                fontSize="13"
-                fill="var(--color-muted)"
+                fontSize="12"
+                fill="var(--color-ink-muted)"
                 className="font-mono"
               >
                 {t.label}
@@ -167,13 +177,13 @@ export function BubbleScatterVisual({
 
           {xTicks.map((t) => (
             <g key={`x-${t.value}`}>
-              <line x1={t.x} y1={padT} x2={t.x} y2={padT + plotH} stroke="#eef2ec" />
+              <line x1={t.x} y1={padT} x2={t.x} y2={padT + plotH} stroke="var(--color-chart-grid)" />
               <text
                 x={t.x}
                 y={padT + plotH + 18}
                 textAnchor="middle"
-                fontSize="13"
-                fill="var(--color-muted)"
+                fontSize="12"
+                fill="var(--color-ink-muted)"
                 className="font-mono"
               >
                 {t.label}
@@ -186,17 +196,23 @@ export function BubbleScatterVisual({
             y1={padT + plotH}
             x2={padL + plotW}
             y2={padT + plotH}
-            stroke="#bbcaba"
+            stroke="var(--color-chart-axis)"
           />
-          <line x1={padL} y1={padT} x2={padL} y2={padT + plotH} stroke="#bbcaba" />
+          <line
+            x1={padL}
+            y1={padT}
+            x2={padL}
+            y2={padT + plotH}
+            stroke="var(--color-chart-axis)"
+          />
 
           <text
             x={padL + plotW / 2}
             y={height - 10}
             textAnchor="middle"
-            fontSize="13"
+            fontSize="12"
             fontWeight="600"
-            fill="#4f6055"
+            fill="var(--color-ink-secondary)"
           >
             {xAxisLabel}
           </text>
@@ -204,42 +220,40 @@ export function BubbleScatterVisual({
             x={16}
             y={padT + plotH / 2}
             textAnchor="middle"
-            fontSize="13"
+            fontSize="12"
             fontWeight="600"
-            fill="#4f6055"
+            fill="var(--color-ink-secondary)"
             transform={`rotate(-90 16 ${padT + plotH / 2})`}
           >
             {yAxisLabel}
           </text>
 
-          {plotted.map(({ pt, cx, cy, r, shortBrand, labelX, labelY, labelAnchor, needsLeader }) => {
-            const isActive = activeId === pt.id;
+          {plotted.map(({ pt, cx, cy, r, shortBrand, labelX, labelY, labelAnchor, needsLeader, showLabel }) => {
+            const isActive = activePoint?.id === pt.id;
             return (
               <g
                 key={pt.id}
                 role="button"
                 tabIndex={0}
+                className="cursor-pointer"
                 aria-label={`${pt.label} by ${pt.sublabel ?? 'manufacturer'}: ${pt.xLabel} patients, ${pt.yLabel} per patient, ${pt.sizeLabel} total`}
                 onMouseEnter={() => setActiveId(pt.id)}
-                onMouseLeave={() => setActiveId(null)}
                 onFocus={() => setActiveId(pt.id)}
-                onBlur={() => setActiveId(null)}
-                onClick={() => setActiveId((cur) => (cur === pt.id ? null : pt.id))}
+                onClick={() => setActiveId(pt.id)}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' || e.key === ' ') {
                     e.preventDefault();
-                    setActiveId((cur) => (cur === pt.id ? null : pt.id));
+                    setActiveId(pt.id);
                   }
                 }}
-                style={{ transition: 'opacity 150ms ease', cursor: 'pointer' }}
               >
-                {needsLeader && (
+                {showLabel && needsLeader && (
                   <line
                     x1={cx}
                     y1={cy}
                     x2={labelX}
                     y2={labelY - 4}
-                    stroke="#9eb0a2"
+                    stroke="var(--color-chart-axis)"
                     strokeWidth="1"
                     strokeDasharray="2 2"
                   />
@@ -250,26 +264,26 @@ export function BubbleScatterVisual({
                   r={isActive ? r + 2.5 : r}
                   fill={pt.color}
                   fillOpacity={isActive ? 0.9 : 0.72}
-                  stroke={isActive ? '#1a211d' : pt.color}
+                  stroke={isActive ? 'var(--color-ink)' : pt.color}
                   strokeWidth={isActive ? 2 : 1.5}
                 />
-                <text
-                  x={labelX}
-                  y={labelY}
-                  textAnchor={labelAnchor}
-                  fontSize="13"
-                  fontWeight={isActive ? '700' : '600'}
-                  fill="#1a211d"
-                >
-                  {shortBrand}
-                </text>
+                {showLabel && (
+                  <text
+                    x={labelX}
+                    y={labelY}
+                    textAnchor={labelAnchor}
+                    fontSize="12"
+                    fontWeight={isActive ? '700' : '600'}
+                    fill="var(--color-ink)"
+                  >
+                    {shortBrand}
+                  </text>
+                )}
               </g>
             );
           })}
         </svg>
-      </div>
-
-      {renderBubbleDetailBar(activePoint)}
+      </ChartFrame>
     </div>
   );
 }

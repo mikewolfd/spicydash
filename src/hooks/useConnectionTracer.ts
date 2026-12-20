@@ -18,11 +18,11 @@ import {
 export type TracerTab = 'corridors' | 'keystones' | 'trace';
 
 export const CLUSTER_BADGE_STYLES: Record<NetworkClusterId, string> = {
-  revolving_door: 'border-[#bdd9dc] bg-[#edf6f7] text-[#1d5c66]',
-  cross_sector: 'border-[#e4cda5] bg-[#fdf6ea] text-[#7a4b12]',
-  ownership_governance: 'border-[#e7c8b7] bg-[#fbf0ea] text-[#8c3b23]',
-  political_network: 'border-[#d2d9ec] bg-[#f1f4fb] text-[#2c4478]',
-  testimony: 'border-[#cde0d3] bg-[#edf5ef] text-[#245c3a]',
+  revolving_door: 'border-line bg-subtle text-ink-secondary',
+  cross_sector: 'border-line bg-subtle text-ink-secondary',
+  ownership_governance: 'border-line bg-subtle text-ink-secondary',
+  political_network: 'border-line bg-subtle text-ink-secondary',
+  testimony: 'border-line bg-subtle text-ink-secondary',
 };
 
 export function archetypeForNodeKind(kind: string): EntityArchetypeId {

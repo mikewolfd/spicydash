@@ -24,11 +24,11 @@ export function SearchDashboardsSection({
 
   return (
     <section className="mb-8">
-      <div className="mb-3 flex items-baseline justify-between">
-        <h2 className="text-xs font-semibold uppercase tracking-wide text-[#245c3a]">
+      <div className="mb-3 flex items-baseline justify-between gap-2">
+        <h2 className="font-editorial font-normal text-xl text-ink">
           Dashboards and collections
         </h2>
-        <span className="font-mono text-xs text-muted tabular-nums">
+        <span className="text-xs text-ink-muted tabular-nums">
           {[
             matchingInsights.length
               ? `${matchingInsights.length} dashboard${matchingInsights.length === 1 ? '' : 's'}`
@@ -51,34 +51,24 @@ export function SearchDashboardsSection({
               e.preventDefault();
               onOpenTopic(topic);
             }}
-            style={{ borderTopColor: topicVisual.accentHex }}
-            className="group flex items-center justify-between gap-4 rounded-xl border border-[#dfe5dc] border-t-[3px] bg-[#f8faf5] p-4 text-left transition-colors hover:border-[#245c3a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#245c3a]"
+            className="group flex items-center justify-between gap-4 rounded-lg border border-line bg-card p-4 text-left transition-colors hover:border-accent-line hover:bg-subtle"
           >
             <div className="min-w-0">
-              <div className="inline-flex items-center gap-2 text-xs">
-                <span
-                  style={{
-                    backgroundColor: topicVisual.bgHex,
-                    color: topicVisual.textHex,
-                    borderColor: topicVisual.borderHex,
-                  }}
-                  className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md border"
-                  aria-hidden="true"
-                >
-                  <TopicIcon className="h-3.5 w-3.5" />
-                </span>
-                <span style={{ color: topicVisual.textHex }} className="font-semibold">
-                  Dashboard collection
-                </span>
+              <div className="inline-flex items-center gap-1.5 text-xs text-ink-secondary">
+                <TopicIcon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span className="font-semibold">Dashboard collection</span>
               </div>
-              <div className="mt-1.5 font-editorial text-xl text-[#1a211d] underline decoration-[#245c3a]/35 underline-offset-2 group-hover:text-[#245c3a] group-hover:decoration-[#245c3a]">
+              <div className="mt-1.5 font-editorial text-xl text-ink underline decoration-accent-line underline-offset-2 group-hover:text-link">
                 {topic.name}
               </div>
-              <div className="mt-0.5 text-xs text-[#4f6055] line-clamp-1">
+              <div className="mt-0.5 text-xs text-ink-secondary line-clamp-1">
                 {topic.subtitle}
               </div>
             </div>
-            <ArrowRight className="h-4 w-4 shrink-0 text-[#4d632f]" aria-hidden="true" />
+            <ArrowRight
+              className="h-4 w-4 shrink-0 text-ink-muted group-hover:text-link"
+              aria-hidden="true"
+            />
           </a>
         ))}
 
@@ -94,35 +84,24 @@ export function SearchDashboardsSection({
                 e.preventDefault();
                 onOpenInsight(insight);
               }}
-              style={{ borderTopColor: pVis.accentHex }}
-              className="group flex items-center justify-between gap-4 rounded-xl border border-[#dfe5dc] border-t-[3px] bg-white p-4 text-left transition-colors hover:border-[#245c3a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#245c3a]"
+              className="group flex items-center justify-between gap-4 rounded-lg border border-line bg-card p-4 text-left transition-colors hover:border-accent-line hover:bg-subtle"
             >
               <div className="min-w-0">
-                <div className="inline-flex items-center gap-2 text-xs min-w-0 max-w-full">
-                  <span
-                    style={{
-                      backgroundColor: pVis.bgHex,
-                      color: pVis.textHex,
-                      borderColor: pVis.borderHex,
-                    }}
-                    className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md border"
-                    aria-hidden="true"
-                  >
-                    <PillarIcon className="h-3.5 w-3.5" />
-                  </span>
-                  <span style={{ color: pVis.textHex }} className="font-semibold truncate">
+                <div className="inline-flex items-center gap-1.5 text-xs text-ink-secondary min-w-0 max-w-full">
+                  <PillarIcon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span className="font-semibold truncate">
                     Dashboard · {insight.kicker}
                   </span>
                 </div>
-                <div className="mt-1.5 font-editorial text-xl text-[#1a211d] underline decoration-[#245c3a]/35 underline-offset-2 group-hover:text-[#245c3a] group-hover:decoration-[#245c3a]">
+                <div className="mt-1.5 font-editorial text-xl text-ink underline decoration-accent-line underline-offset-2 group-hover:text-link">
                   {insight.title}
                 </div>
-                <div className="mt-0.5 text-xs text-[#4f6055] line-clamp-1">
+                <div className="mt-0.5 text-xs text-ink-secondary line-clamp-1">
                   {insight.cardSummary || insight.cardHeadline}
                 </div>
               </div>
               <ArrowRight
-                className="h-4 w-4 shrink-0 text-muted group-hover:text-[#245c3a]"
+                className="h-4 w-4 shrink-0 text-ink-muted group-hover:text-link"
                 aria-hidden="true"
               />
             </a>

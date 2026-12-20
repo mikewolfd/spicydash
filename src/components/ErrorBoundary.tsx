@@ -49,7 +49,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
   render(): ReactNode {
     if (this.state.hasError) {
       return (
-        <div className="mx-auto max-w-[1160px] px-4 sm:px-6 py-10">
+        <div className="mx-auto max-w-6xl px-4 sm:px-6 py-10">
           <LiveErrorPanel
             title={this.props.title ?? 'Something went wrong loading this view'}
             detail={

@@ -1,4 +1,3 @@
-import { isSourceSearch } from '../utils/officialUrlComposer';
 import { ReactNode } from 'react';
 import { ArrowDown, ExternalLink, Search } from 'lucide-react';
 import { useCivicNavigation } from '../context/CivicNavigationContext';
@@ -8,6 +7,7 @@ import {
   isPlainLeftClick,
   jumpToSectionById,
 } from '../utils/destinationModel';
+import { isSourceSearch } from '../utils/officialUrlComposer';
 
 export interface ActionDestinationProps {
   destination: CivicDestination;
@@ -15,25 +15,11 @@ export interface ActionDestinationProps {
   children?: ReactNode;
   className?: string;
   fallbackClassName?: string;
-  /** Emphasize monospace identifiers / codes */
   accent?: boolean;
-  /** Optional custom handler for same-page section jumps (e.g. applying a role filter) */
   onJump?: (sectionId: string, filterRole?: string) => void;
-  /** Optional compact phrasing for search buttons */
   searchLabelPrefix?: string;
 }
 
-/**
- * Single accessible component for rendering EVERY interactive destination across
- * charts, tables, search, suggestions, profiles, and activity rows.
- *
- * Enforces unmistakable semantic & visual distinction:
- * - Record / Dashboard / Topic links: underlined <a href="#/..."> agreeing with click & Cmd/Ctrl+click
- * - Outbound official sources: underlined <a target="_blank" rel="noopener noreferrer"> with publisher + ↗
- * - Same-page section jumps: <a href="#section"> with ↓ cue
- * - Intentional searches: <button type="button"> with magnifier + visible "Search for ..." (NEVER underlined)
- * - Plain labels (kind === 'none'): plain <span>
- */
 function isSafeExternalHref(rawUrl: string): boolean {
   const trimmed = rawUrl.trim();
   if (!trimmed) return false;
@@ -76,13 +62,10 @@ export function ActionDestination({
     );
   }
 
-  // Intentional search action: ALWAYS a non-underlined button with magnifier + visible Search label
   if (destination.kind === 'search') {
     const visibleLabel =
       destination.label ??
-      (searchLabelPrefix
-        ? `${searchLabelPrefix} ${text}`
-        : text);
+      (searchLabelPrefix ? `${searchLabelPrefix} ${text}` : text);
     return (
       <button
         type="button"
@@ -90,15 +73,14 @@ export function ActionDestination({
           e.stopPropagation();
           nav?.openSearch(destination.query);
         }}
-        className={`inline-flex items-center gap-1.5 rounded-md border border-input-border bg-[#f8faf7] px-2.5 py-1 text-xs font-medium text-[#1a211d] no-underline transition-colors hover:border-[#245c3a] hover:bg-[#e9f1ea] hover:text-[#245c3a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#245c3a] focus-visible:ring-offset-1 cursor-pointer ${className}`}
+        className={`inline-flex min-h-11 sm:min-h-7 items-center gap-1.5 rounded-md border border-line-strong bg-card px-2.5 py-1 font-sans text-sm font-medium text-ink no-underline transition-colors hover:border-accent-line hover:bg-subtle cursor-pointer ${className}`.trim()}
       >
-        <Search className="h-3.5 w-3.5 shrink-0 text-[#245c3a]" aria-hidden="true" />
+        <Search className="h-3.5 w-3.5 shrink-0 text-link" aria-hidden="true" />
         <span>{children ?? visibleLabel}</span>
       </button>
     );
   }
 
-  // Outbound official record or explicitly labelled generic source browser
   if (destination.kind === 'external') {
     if (!isSafeExternalHref(destination.url)) {
       return (
@@ -107,41 +89,35 @@ export function ActionDestination({
         </span>
       );
     }
-    if (isSourceSearch(destination.url)) {
-      const label = /^Search /i.test(destination.label) ? destination.label : 'Search for ' + text;
-      return (
-        <a href={destination.url} target="_blank" rel="noopener noreferrer" onClick={e => e.stopPropagation()}
-          className="inline-flex items-center gap-1.5 rounded-md border border-input-border bg-paper px-2 py-1 text-xs font-medium text-forest no-underline hover:bg-sage-soft">
-          <Search className="size-3.5 shrink-0" aria-hidden="true" />
-          <span>{label}</span><ExternalLink className="size-3 shrink-0" aria-hidden="true" />
-        </a>
-      );
-    }
+    const isSearchExternal = isSourceSearch(destination.url);
+    const accessibleLabel = isSearchExternal
+      ? /^Search /i.test(destination.label)
+        ? destination.label
+        : `Search ${destination.publisher ?? 'official source'} for ${text}`
+      : destination.label;
     const isBrowse = Boolean(destination.isGenericBrowse);
     return (
       <a
         href={destination.url}
         target="_blank"
         rel="noopener noreferrer"
-        aria-label={destination.label}
-        title={destination.label}
+        aria-label={accessibleLabel}
+        title={accessibleLabel}
         onClick={(e) => e.stopPropagation()}
-        className={`inline-flex items-baseline gap-1 rounded-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#245c3a] focus-visible:ring-offset-1 ${
+        className={`inline-flex min-h-11 sm:min-h-6 items-center gap-1 rounded-sm transition-colors underline underline-offset-2 ${
+          accent ? 'font-mono civic-id-wrap' : ''
+        } ${
           isBrowse
-            ? 'text-[#4f6055] underline decoration-[#8ea093] underline-offset-2 hover:text-[#245c3a] hover:decoration-[#245c3a]'
-            : 'text-[#245c3a] underline decoration-[#245c3a]/55 underline-offset-2 hover:text-[#1b472c] hover:decoration-[#1b472c]'
-        } ${className}`}
+            ? 'text-ink-secondary decoration-line hover:text-link hover:decoration-accent-line'
+            : 'text-link decoration-line hover:decoration-accent-line'
+        } ${className}`.trim()}
       >
         <span>{children ?? text}</span>
-        <ExternalLink
-          className="h-3 w-3 shrink-0 translate-y-[1px]"
-          aria-hidden="true"
-        />
+        <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
       </a>
     );
   }
 
-  // Same-page stat/section jump with clear downward cue
   if (destination.kind === 'jump') {
     const href = buildDestinationHref(destination);
     return (
@@ -158,18 +134,15 @@ export function ActionDestination({
             jumpToSectionById(destination.sectionId);
           }
         }}
-        className={`inline-flex items-center gap-1 text-[#245c3a] underline decoration-[#245c3a]/45 underline-offset-2 hover:text-[#1b472c] hover:decoration-[#1b472c] rounded-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#245c3a] focus-visible:ring-offset-1 ${className}`}
+        className={`inline-flex min-h-11 sm:min-h-6 items-center gap-1 rounded-sm text-link underline decoration-line underline-offset-2 hover:decoration-accent-line ${className}`.trim()}
       >
         <span>{children ?? destination.label ?? text}</span>
-        <ArrowDown className="h-3 w-3 shrink-0" aria-hidden="true" />
+        <ArrowDown className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
       </a>
     );
   }
 
-  // Verified in-app record, dashboard, or topic link: unmistakably underlined <a href="#/...">
   const href = buildDestinationHref(destination);
-  const baseLinkClass = 'text-forest underline decoration-forest/60 underline-offset-2 hover:text-forest-hover hover:decoration-forest';
-
   return (
     <a
       href={href}
@@ -179,13 +152,29 @@ export function ActionDestination({
         e.stopPropagation();
         nav.navigateToDestination(destination);
       }}
-      className={`inline-block max-w-full rounded-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#245c3a] focus-visible:ring-offset-1 ${baseLinkClass} ${className}`}
+      className={`inline-flex min-h-11 sm:min-h-6 items-center max-w-full rounded-sm text-link underline decoration-line underline-offset-2 hover:decoration-accent-line transition-colors ${
+        accent ? 'font-mono civic-id-wrap' : ''
+      } ${className}`.trim()}
     >
-      {children ?? text}
+      <span>{children ?? text}</span>
     </a>
   );
 }
 
-export function SourceLink({ link, text }: { link: { url: string; label: string }; text: string }) {
-  return <ActionDestination destination={{ kind: 'external', ...link, publisher: safeHostname(link.url) }} text={text} />;
+export function SourceLink({
+  link,
+  text,
+  accent = false,
+}: {
+  link: { url: string; label: string };
+  text: string;
+  accent?: boolean;
+}) {
+  return (
+    <ActionDestination
+      destination={{ kind: 'external', ...link, publisher: safeHostname(link.url) }}
+      text={text}
+      accent={accent}
+    />
+  );
 }

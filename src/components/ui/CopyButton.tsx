@@ -8,6 +8,7 @@ export interface CopyButtonProps {
   copiedLabel?: string;
   errorLabel?: string;
   ariaLabel?: string;
+  size?: 'default' | 'compact';
   className?: string;
   onCopyResult?: (ok: boolean) => void;
 }
@@ -20,6 +21,7 @@ export function CopyButton({
   copiedLabel = 'Copied',
   errorLabel = 'Copy failed',
   ariaLabel,
+  size = 'default',
   className = '',
   onCopyResult,
 }: CopyButtonProps) {
@@ -58,10 +60,15 @@ export function CopyButton({
 
   const statusClasses =
     status === 'error'
-      ? 'border-[#e0b2aa] bg-[#fdf0ee] text-[#8c3b23]'
+      ? 'border-err-line bg-err-bg text-err-ink'
       : status === 'copied'
-        ? 'border-[#b9d4be] bg-[#edf6ee] text-[#1f5233]'
-        : 'border-input-border bg-[#fcfcf7] text-[#1a211d] hover:border-[#245c3a] hover:text-[#245c3a]';
+        ? 'border-ok-line bg-ok-bg text-ok-ink'
+        : 'border-line-strong bg-card text-ink hover:border-accent-line hover:bg-subtle';
+
+  const sizeClasses =
+    size === 'compact'
+      ? 'min-h-11 sm:min-h-0 sm:h-8 px-2.5 text-xs sm:text-sm'
+      : 'min-h-11 sm:min-h-0 sm:h-9 px-3 text-sm';
 
   return (
     <button
@@ -75,12 +82,12 @@ export function CopyButton({
             ? copiedLabel
             : label)
       }
-      className={`inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#245c3a] ${statusClasses} ${className}`.trim()}
+      className={`inline-flex items-center gap-1.5 rounded-md border font-sans font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${sizeClasses} ${statusClasses} ${className}`.trim()}
     >
       {status === 'copied' ? (
-        <Check className="h-3.5 w-3.5 shrink-0 text-[#245c3a]" aria-hidden="true" />
+        <Check className="h-3.5 w-3.5 shrink-0 text-ok-ink" aria-hidden="true" />
       ) : status === 'error' ? (
-        <AlertCircle className="h-3.5 w-3.5 shrink-0 text-[#8c3b23]" aria-hidden="true" />
+        <AlertCircle className="h-3.5 w-3.5 shrink-0 text-err-ink" aria-hidden="true" />
       ) : (
         <Copy className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
       )}

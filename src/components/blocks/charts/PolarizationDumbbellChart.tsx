@@ -8,15 +8,18 @@ export interface PolarizationDumbbellChartProps {
 }
 
 export function PolarizationDumbbellChart({ chart }: PolarizationDumbbellChartProps) {
-  const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
+  const [selectedIdx, setSelectedIdx] = useState<number>(0);
   const ticks = [0, 25, 50, 75, 100];
-  const activePoint = hoveredIdx != null ? chart.points[hoveredIdx] ?? null : null;
+  const safeIdx = selectedIdx < chart.points.length ? selectedIdx : 0;
+  const activePoint = chart.points[safeIdx] ?? null;
 
   return (
     <div className="mt-4">
-      <div className="hidden sm:grid sm:grid-cols-[232px_1fr_118px] items-center gap-4 pb-2 border-b border-[#dfe5dc] text-xs font-mono text-muted">
-        <span className="font-sans font-semibold">Chamber & Party Caucus</span>
-        <div className="relative h-4">
+      <div className="hidden sm:grid sm:grid-cols-12 items-center gap-4 pb-2 border-b border-line text-xs font-mono text-ink-muted">
+        <span className="sm:col-span-4 font-sans font-semibold text-ink-secondary">
+          Chamber & party caucus
+        </span>
+        <div className="sm:col-span-5 relative h-4">
           {ticks.map((t) => (
             <span
               key={t}
@@ -27,34 +30,43 @@ export function PolarizationDumbbellChart({ chart }: PolarizationDumbbellChartPr
             </span>
           ))}
         </div>
-        <span className="text-right font-sans font-semibold">Scores & Gap</span>
+        <span className="sm:col-span-3 text-right font-sans font-semibold text-ink-secondary">
+          Scores & gap
+        </span>
       </div>
 
-      <div className="divide-y divide-[#edf1eb]">
+      <div className="divide-y divide-line-subtle">
         {chart.points.map((pt, idx) => {
           const pVal = pt.primaryValue;
           const sVal = pt.secondaryValue ?? pVal;
           const span = computeDumbbellSpan([pVal, sVal]);
           const leftPct = projectLinearPercent(span.min, 0, 100);
           const rightPct = projectLinearPercent(span.max, 0, 100);
-          const isActive = hoveredIdx === idx;
-          const isDimmed = hoveredIdx != null && !isActive;
+          const pPct = projectLinearPercent(pVal, 0, 100);
+          const sPct = projectLinearPercent(sVal, 0, 100);
+          const isActive = safeIdx === idx;
 
           return (
             <div
               key={pt.label}
+              role="button"
               tabIndex={0}
-              onMouseEnter={() => setHoveredIdx(idx)}
-              onMouseLeave={() => setHoveredIdx(null)}
-              onFocus={() => setHoveredIdx(idx)}
-              onBlur={() => setHoveredIdx(null)}
+              onMouseEnter={() => setSelectedIdx(idx)}
+              onFocus={() => setSelectedIdx(idx)}
+              onClick={() => setSelectedIdx(idx)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  setSelectedIdx(idx);
+                }
+              }}
               aria-label={`${pt.label}: ${pt.primaryLabel} vs ${pt.secondaryLabel ?? ''}, ${span.spread}-point gap`}
-              className={`grid grid-cols-1 sm:grid-cols-[232px_1fr_118px] items-center gap-2 sm:gap-4 py-3.5 transition-opacity duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#245c3a] ${
-                isDimmed ? '' : 'focus-within:bg-sage-tint'
+              className={`grid grid-cols-1 sm:grid-cols-12 items-center gap-2 sm:gap-4 py-3 px-2 rounded-md cursor-pointer transition-colors ${
+                isActive ? 'bg-subtle' : 'hover:bg-subtle'
               }`}
             >
-              <div className="min-w-0">
-                <div className="text-xs sm:text-sm font-semibold text-[#1a211d] leading-snug">
+              <div className="sm:col-span-4 min-w-0">
+                <div className="font-sans text-sm font-semibold text-ink leading-snug">
                   <CivicLink
                     text={pt.label}
                     destination={pt.destination}
@@ -63,77 +75,101 @@ export function PolarizationDumbbellChart({ chart }: PolarizationDumbbellChartPr
                   />
                 </div>
                 {pt.meta && (
-                  <div className="text-xs text-[#56685d]">{pt.meta}</div>
+                  <div className="font-sans text-xs text-ink-muted">{pt.meta}</div>
                 )}
               </div>
 
-              <div className="relative h-6 flex items-center">
-                {ticks.map((t) => (
-                  <span
-                    key={t}
-                    className={`pointer-events-none absolute top-1 bottom-1 w-px ${
-                      t === 50 ? 'bg-[#cfd8cc]' : 'bg-[#edf1eb]'
-                    }`}
-                    style={{ left: `${t}%` }}
+              <div className="sm:col-span-5">
+                <svg
+                  viewBox="0 0 240 24"
+                  className="block h-6 w-full"
+                  aria-hidden="true"
+                >
+                  {ticks.map((t) => (
+                    <line
+                      key={t}
+                      x1={(t / 100) * 224 + 8}
+                      y1={4}
+                      x2={(t / 100) * 224 + 8}
+                      y2={20}
+                      stroke={t === 50 ? 'var(--color-chart-axis)' : 'var(--color-chart-grid)'}
+                      strokeWidth={1}
+                    />
+                  ))}
+                  <line
+                    x1={8}
+                    y1={12}
+                    x2={232}
+                    y2={12}
+                    stroke="var(--color-line-subtle)"
+                    strokeWidth={3}
+                    strokeLinecap="round"
                   />
-                ))}
-                <div className="h-1 w-full rounded-full bg-[#edf1eb]" />
-                <div
-                  className="absolute h-1.5 rounded-full bg-input-border"
-                  style={{
-                    left: `${leftPct}%`,
-                    width: `${Math.max(0, rightPct - leftPct)}%`,
-                  }}
-                />
-                <span
-                  title={pt.primaryLabel}
-                  className="absolute h-4 w-4 -translate-x-1/2 -translate-y-1/2 top-1/2 rounded-full border-2 border-white bg-[#245c3a] shadow-xs"
-                  style={{ left: `${projectLinearPercent(pVal, 0, 100)}%` }}
-                />
-                {pt.secondaryValue != null && (
-                  <span
-                    title={pt.secondaryLabel}
-                    className="absolute h-4 w-4 -translate-x-1/2 -translate-y-1/2 top-1/2 rounded-full border-2 border-white bg-[#995e0d] shadow-xs"
-                    style={{ left: `${projectLinearPercent(sVal, 0, 100)}%` }}
+                  <line
+                    x1={(leftPct / 100) * 224 + 8}
+                    y1={12}
+                    x2={(rightPct / 100) * 224 + 8}
+                    y2={12}
+                    stroke="var(--color-chart-axis)"
+                    strokeWidth={4}
+                    strokeLinecap="round"
                   />
-                )}
+                  <circle
+                    cx={(pPct / 100) * 224 + 8}
+                    cy={12}
+                    r={6}
+                    fill="var(--color-chart-1)"
+                    stroke="var(--color-card)"
+                    strokeWidth={2}
+                  />
+                  {pt.secondaryValue != null && (
+                    <circle
+                      cx={(sPct / 100) * 224 + 8}
+                      cy={12}
+                      r={6}
+                      fill="var(--color-chart-2)"
+                      stroke="var(--color-card)"
+                      strokeWidth={2}
+                    />
+                  )}
+                </svg>
               </div>
 
-              <div className="flex sm:flex-col items-baseline sm:items-end justify-between sm:justify-center gap-2 sm:gap-0 font-mono text-xs tabular-nums whitespace-nowrap">
+              <div className="sm:col-span-3 flex sm:flex-col items-baseline sm:items-end justify-between sm:justify-center gap-2 sm:gap-0 font-mono text-xs tabular-nums whitespace-nowrap">
                 <div>
-                  <span className="font-semibold text-[#245c3a]">{Math.round(pVal)}%</span>
-                  <span className="mx-1 text-input-border">/</span>
-                  <span className="font-semibold text-[#824e09]">{Math.round(sVal)}%</span>
+                  <span className="font-semibold text-link">{Math.round(pVal)}%</span>
+                  <span className="mx-1 text-ink-muted">/</span>
+                  <span className="font-semibold text-warn-ink">{Math.round(sVal)}%</span>
                 </div>
-                <span className="text-xs text-muted">{span.spread}-pt gap</span>
+                <span className="text-ink-muted">{span.spread}-pt gap</span>
               </div>
             </div>
           );
         })}
       </div>
 
-      <div className="mt-3 min-h-[44px] rounded-lg border border-[#e5ebe2] bg-[#fcfcf7] px-3.5 py-2 text-xs text-[#3a4a40]">
+      <div className="mt-3 rounded-md border border-line-subtle bg-paper px-3.5 py-2.5 font-sans text-xs text-ink-secondary">
         {activePoint ? (
           <div>
-            <span className="font-semibold text-[#1a211d]">{activePoint.label}:</span>{' '}
-            <span className="font-mono text-[#245c3a] font-semibold">
+            <span className="font-semibold text-ink">{activePoint.label}:</span>{' '}
+            <span className="font-mono text-link font-semibold">
               {activePoint.primaryLabel}
             </span>
             {activePoint.secondaryLabel && (
               <>
-                <span className="mx-1.5 text-input-border">vs.</span>
-                <span className="font-mono text-[#824e09] font-semibold">
+                <span className="mx-1.5 text-ink-muted">vs.</span>
+                <span className="font-mono text-warn-ink font-semibold">
                   {activePoint.secondaryLabel}
                 </span>
               </>
             )}
             {activePoint.note && (
-              <span className="ml-2 text-[#4f6055]">{activePoint.note}</span>
+              <span className="ml-2 text-ink-secondary">{activePoint.note}</span>
             )}
           </div>
         ) : (
-          <span className="text-muted">
-            The line shows the difference in percentage points between the two group averages.
+          <span className="text-ink-muted">
+            The connecting line shows the percentage-point gap between the two group averages.
           </span>
         )}
       </div>

@@ -3,6 +3,7 @@ import { ArrowRight } from 'lucide-react';
 import type { DumbbellItem } from '../../../types/visualizations';
 import { computeDumbbellSpan, projectLinearPercent } from '../../../utils/chartMath';
 import { CivicLink } from '../../CivicLink';
+import { CardWell } from '../../ui/Card';
 
 export interface DumbbellVisualProps {
   min: number;
@@ -19,50 +20,60 @@ export function DumbbellVisual({
   series,
   items,
 }: DumbbellVisualProps) {
-  const [activeId, setActiveId] = useState<string | null>(null);
+  const [activeId, setActiveId] = useState<string | null>(() => items[0]?.id ?? null);
   const seriesByKey = new Map(series.map((s) => [s.key, s]));
-  const activeItem = items.find((i) => i.id === activeId) ?? null;
+  const activeItem = items.find((i) => i.id === activeId) ?? items[0] ?? null;
   const ticks = [0, 25, 50, 75, 100];
+
+  const trackW = 400;
+  const padX = 10;
+  const innerW = trackW - padX * 2;
+  const toX = (pct: number) => padX + (pct / 100) * innerW;
 
   return (
     <div className="mt-4">
-      <div className="mb-4 flex flex-wrap items-center gap-4 text-xs text-[#4f6055]">
+      <div className="mb-4 flex flex-wrap items-center gap-4 text-xs text-ink-secondary">
         {series.map((s) => (
           <span key={s.key} className="inline-flex items-center gap-1.5">
-            <span
-              className="h-2.5 w-2.5 rounded-full"
-              style={{ backgroundColor: s.color }}
-              aria-hidden="true"
-            />
+            <svg width="10" height="10" viewBox="0 0 10 10" className="shrink-0" aria-hidden="true">
+              <circle cx="5" cy="5" r="4" fill={s.color} />
+            </svg>
             <span>{s.label}</span>
           </span>
         ))}
       </div>
 
-      <div className="hidden sm:grid sm:grid-cols-[200px_1fr_140px] items-center gap-4 pb-2 border-b border-[#dfe5dc] text-xs font-mono text-muted">
-        <span className="font-sans font-semibold">Lawmaker</span>
-        <div className="relative h-4">
-          {ticks.map((t) => (
-            <span
-              key={t}
-              className="absolute -translate-x-1/2 tabular-nums"
-              style={{ left: `${t}%` }}
-            >
-              {t}
-              {unit}
-            </span>
-          ))}
+      <div className="hidden sm:grid sm:grid-cols-12 items-center gap-4 pb-2 border-b border-line text-xs text-ink-muted">
+        <span className="sm:col-span-4 font-sans font-semibold text-ink-secondary">Lawmaker</span>
+        <div className="sm:col-span-5">
+          <svg viewBox={`0 0 ${trackW} 18`} className="h-4.5 w-full block" aria-hidden="true">
+            {ticks.map((t) => (
+              <text
+                key={t}
+                x={toX(t)}
+                y={13}
+                textAnchor={t === 0 ? 'start' : t === 100 ? 'end' : 'middle'}
+                fontSize="12"
+                fill="var(--color-ink-muted)"
+                className="font-mono"
+              >
+                {t}
+                {unit}
+              </text>
+            ))}
+          </svg>
         </div>
-        <span className="text-right font-sans font-semibold">LCV / Her / AFL</span>
+        <span className="sm:col-span-3 text-right font-sans font-semibold text-ink-secondary">
+          LCV / Her / AFL
+        </span>
       </div>
 
-      <div className="divide-y divide-[#edf1eb]">
+      <div className="divide-y divide-line-subtle">
         {items.map((item) => {
           const span = computeDumbbellSpan(item.dots.map((d) => d.value));
           const leftPct = projectLinearPercent(span.min, min, max);
           const rightPct = projectLinearPercent(span.max, min, max);
-          const isActive = activeId === item.id;
-          const isDimmed = activeId != null && !isActive;
+          const isActive = activeItem?.id === item.id;
           const dotBySeries = new Map(item.dots.map((d) => [d.seriesKey, d]));
 
           return (
@@ -70,16 +81,21 @@ export function DumbbellVisual({
               key={item.id}
               tabIndex={0}
               onMouseEnter={() => setActiveId(item.id)}
-              onMouseLeave={() => setActiveId(null)}
               onFocus={() => setActiveId(item.id)}
-              onBlur={() => setActiveId(null)}
+              onClick={() => setActiveId(item.id)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  setActiveId(item.id);
+                }
+              }}
               aria-label={`${item.label} (${item.sublabel ?? ''}): ${item.dots.map((d) => `${seriesByKey.get(d.seriesKey)?.label ?? d.seriesKey} ${d.label}`).join(', ')}`}
-              className={`grid grid-cols-1 sm:grid-cols-[200px_1fr_140px] items-center gap-2 sm:gap-4 py-3 transition-opacity duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#245c3a] ${
-                isDimmed ? '' : 'focus-within:bg-sage-tint'
+              className={`grid grid-cols-1 sm:grid-cols-12 items-center gap-2 sm:gap-4 py-3 cursor-pointer ${
+                isActive ? 'bg-subtle' : ''
               }`}
             >
-              <div className="min-w-0">
-                <div className="text-xs sm:text-sm font-semibold text-[#1a211d] truncate">
+              <div className="sm:col-span-4 min-w-0">
+                <div className="text-sm font-semibold text-ink truncate">
                   <CivicLink
                     text={item.label}
                     colKey="lawmaker"
@@ -89,67 +105,82 @@ export function DumbbellVisual({
                   >
                     <span className="truncate">{item.label}</span>
                     {item.targetRecordId && (
-                      <ArrowRight className="h-3 w-3 shrink-0" aria-hidden="true" />
+                      <ArrowRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                     )}
                   </CivicLink>
                 </div>
                 {item.sublabel && (
-                  <div className="font-mono text-xs text-muted">{item.sublabel}</div>
+                  <div className="font-mono text-xs text-ink-muted">{item.sublabel}</div>
                 )}
               </div>
 
-              <div className="relative h-6 flex items-center">
-                {ticks.map((t) => (
-                  <span
-                    key={t}
-                    className={`pointer-events-none absolute top-1 bottom-1 w-px ${
-                      t === 50 ? 'bg-[#cfd8cc]' : 'bg-[#edf1eb]'
-                    }`}
-                    style={{ left: `${t}%` }}
-                  />
-                ))}
-                <div className="h-1 w-full rounded-full bg-[#edf1eb]" />
-                <div
-                  className="absolute h-1.5 rounded-full bg-input-border"
-                  style={{
-                    left: `${leftPct}%`,
-                    width: `${Math.max(0, rightPct - leftPct)}%`,
-                  }}
-                />
-                {item.dots.map((d, dotIdx) => {
-                  const pos = projectLinearPercent(d.value, min, max);
-                  const sMeta = seriesByKey.get(d.seriesKey);
-                  const duplicateBefore = item.dots
-                    .slice(0, dotIdx)
-                    .some((prev) => Math.abs(prev.value - d.value) <= 2);
-                  return (
-                    <span
-                      key={d.seriesKey}
-                      title={`${sMeta?.label ?? d.seriesKey}: ${d.label}`}
-                      className="absolute h-3.5 w-3.5 -translate-x-1/2 rounded-full border-2 border-white shadow-xs transition-transform duration-150"
-                      style={{
-                        left: `${pos}%`,
-                        top: duplicateBefore ? '2px' : '50%',
-                        transform: duplicateBefore
-                          ? 'translateX(-50%)'
-                          : 'translate(-50%, -50%)',
-                        backgroundColor: sMeta?.color ?? '#245c3a',
-                      }}
+              <div className="sm:col-span-5">
+                <svg
+                  viewBox={`0 0 ${trackW} 28`}
+                  className="h-7 w-full block"
+                  aria-hidden="true"
+                >
+                  {ticks.map((t) => (
+                    <line
+                      key={t}
+                      x1={toX(t)}
+                      y1={4}
+                      x2={toX(t)}
+                      y2={24}
+                      stroke={t === 50 ? 'var(--color-chart-axis)' : 'var(--color-chart-grid)'}
+                      strokeWidth="1"
                     />
-                  );
-                })}
+                  ))}
+                  <line
+                    x1={padX}
+                    y1={14}
+                    x2={trackW - padX}
+                    y2={14}
+                    stroke="var(--color-chart-grid)"
+                    strokeWidth="4"
+                    strokeLinecap="round"
+                  />
+                  <line
+                    x1={toX(leftPct)}
+                    y1={14}
+                    x2={toX(rightPct)}
+                    y2={14}
+                    stroke="var(--color-chart-axis)"
+                    strokeWidth="6"
+                    strokeLinecap="round"
+                  />
+                  {item.dots.map((d, dotIdx) => {
+                    const pos = projectLinearPercent(d.value, min, max);
+                    const sMeta = seriesByKey.get(d.seriesKey);
+                    const duplicateBefore = item.dots
+                      .slice(0, dotIdx)
+                      .some((prev) => Math.abs(prev.value - d.value) <= 2);
+                    return (
+                      <circle
+                        key={d.seriesKey}
+                        cx={toX(pos)}
+                        cy={duplicateBefore ? 8 : 14}
+                        r={isActive ? 7 : 6}
+                        fill={sMeta?.color ?? 'var(--color-chart-1)'}
+                        stroke="var(--color-card)"
+                        strokeWidth="2"
+                      >
+                        <title>
+                          {`${sMeta?.label ?? d.seriesKey}: ${d.label}`}
+                        </title>
+                      </circle>
+                    );
+                  })}
+                </svg>
               </div>
 
-              <div className="flex items-center justify-start sm:justify-end gap-1.5 font-mono text-xs tabular-nums whitespace-nowrap">
+              <div className="sm:col-span-3 flex items-center justify-start sm:justify-end gap-1.5 font-mono text-xs tabular-nums whitespace-nowrap">
                 {series.map((s, idx) => {
                   const dot = dotBySeries.get(s.key);
                   return (
                     <span key={s.key} className="inline-flex items-center">
-                      {idx > 0 && <span className="mr-1.5 text-input-border">/</span>}
-                      <span
-                        className="font-semibold"
-                        style={{ color: dot ? s.color : 'var(--color-muted)' }}
-                      >
+                      {idx > 0 && <span className="mr-1.5 text-ink-muted">/</span>}
+                      <span className={dot ? 'font-semibold text-ink' : 'text-ink-muted'}>
                         {dot ? dot.label : 'N/A'}
                       </span>
                     </span>
@@ -161,38 +192,32 @@ export function DumbbellVisual({
         })}
       </div>
 
-      <div className="mt-3 min-h-[44px] rounded-lg border border-[#e5ebe2] bg-[#fcfcf7] px-3.5 py-2 text-xs text-[#3a4a40] flex flex-wrap items-center justify-between gap-2">
-        {activeItem ? (
-          <>
-            <div>
-              <span className="font-semibold text-[#1a211d]">{activeItem.label}</span>
-              {activeItem.spreadLabel && (
-                <span className="ml-2 font-mono text-[#4f6055]">
-                  ({activeItem.spreadLabel})
+      {activeItem && (
+        <CardWell className="mt-3 text-xs text-ink-secondary flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <span className="font-semibold text-ink">{activeItem.label}</span>
+            {activeItem.spreadLabel && (
+              <span className="ml-2 font-mono text-ink-secondary">
+                ({activeItem.spreadLabel})
+              </span>
+            )}
+          </div>
+          <div className="flex flex-wrap items-center gap-3 text-xs">
+            {activeItem.dots.map((d) => {
+              const s = seriesByKey.get(d.seriesKey);
+              return (
+                <span key={d.seriesKey} className="inline-flex items-center gap-1.5 font-semibold text-ink">
+                  <svg width="8" height="8" viewBox="0 0 8 8" className="shrink-0" aria-hidden="true">
+                    <circle cx="4" cy="4" r="3.5" fill={s?.color ?? 'var(--color-chart-1)'} />
+                  </svg>
+                  <span>{s?.label ?? d.seriesKey}:</span>
+                  <span className="font-mono tabular-nums">{d.label}</span>
                 </span>
-              )}
-            </div>
-            <div className="flex flex-wrap items-center gap-3 font-mono tabular-nums">
-              {activeItem.dots.map((d) => {
-                const s = seriesByKey.get(d.seriesKey);
-                return (
-                  <span
-                    key={d.seriesKey}
-                    className="font-semibold"
-                    style={{ color: s?.color ?? '#1a211d' }}
-                  >
-                    {s?.label ?? d.seriesKey}: {d.label}
-                  </span>
-                );
-              })}
-            </div>
-          </>
-        ) : (
-          <span className="text-muted">
-            Hover over a member or focus their row to compare the two published scores.
-          </span>
-        )}
-      </div>
+              );
+            })}
+          </div>
+        </CardWell>
+      )}
     </div>
   );
 }

@@ -1,10 +1,20 @@
-import { ArrowUpDown, ChevronLeft, ChevronRight } from 'lucide-react';
+import { useMemo } from 'react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useLiveExplorer } from '../../hooks/useLiveExplorer';
 import type { DataTableColumn, DataTableRow } from '../../types/visualizations';
 import type { ExplorerRequest } from '../../utils/destinationModel';
 import { composeOfficialSourceLink } from '../../utils/officialUrlComposer';
 import { ActionDestination, SourceLink } from '../ActionDestination';
 import { CivicLink } from '../CivicLink';
+import { Button } from '../ui/Button';
+import { Card } from '../ui/Card';
+import { ControlRow } from '../ui/ControlRow';
+import { LoadingSkeleton } from '../ui/LoadingSkeleton';
+import { Notice } from '../ui/Notice';
+import {
+  ResponsiveDataTable,
+  type ResponsiveTableColumn,
+} from '../ui/ResponsiveDataTable';
 import { ExplorerFilterBar } from './explorer/ExplorerFilterBar';
 
 interface UnifiedLiveExplorerBlockProps {
@@ -36,7 +46,7 @@ function ExplorerCell({
     <>
       <div
         className={`inline-flex items-center gap-1.5 ${
-          colIdx === 0 ? 'font-medium text-[#1a211d]' : 'text-[#3a4a40]'
+          colIdx === 0 ? 'font-medium text-ink' : 'text-ink-secondary'
         }`}
       >
         {cellDest ? (
@@ -55,7 +65,7 @@ function ExplorerCell({
         )}
       </div>
       {cellSubtext && (
-        <div className="mt-0.5 font-sans text-xs font-normal leading-snug text-[#596a5f] whitespace-normal">
+        <div className="mt-0.5 font-sans text-xs font-normal leading-snug text-ink-muted whitespace-normal">
           {cellSubtext}
         </div>
       )}
@@ -87,31 +97,60 @@ export function UnifiedLiveExplorerBlock({
     hasFiltersActive,
   } = useLiveExplorer(insightId, submitted, onExplore);
 
+  const responsiveColumns = useMemo<ResponsiveTableColumn<DataTableRow>[]>(() => {
+    const cols = data?.columns ?? [];
+    const primaryIdx = Math.max(
+      0,
+      cols.findIndex((c) => !c.mono && c.align !== 'right')
+    );
+    return cols.map((col, colIdx) => ({
+      key: col.key,
+      label: col.label,
+      align: col.align,
+      mono: col.mono,
+      sortable: col.sortable !== false,
+      isPrimaryTitle: colIdx === primaryIdx,
+      isWideText:
+        !col.mono &&
+        col.align !== 'right' &&
+        colIdx !== primaryIdx &&
+        /title|summary|issue|description|detail|purpose|subject|finding/i.test(
+          `${col.key} ${col.label}`
+        ),
+      hasValue: (row) => {
+        const val = row.cells[col.key];
+        return Boolean(val && val.trim().length > 0 && val.trim() !== '—');
+      },
+      renderCell: (row) => <ExplorerCell row={row} col={col} colIdx={colIdx} />,
+    }));
+  }, [data?.columns]);
+
   return (
-    <section
+    <Card
+      as="section"
       id="dashboard-live-explorer"
-      aria-label="Searchable federal records"
-      className="scroll-mt-24 rounded-xl border border-[#dfe5dc] bg-white p-5 sm:p-6 space-y-4"
+      ariaLabel="Searchable federal records"
+      className="scroll-mt-24 space-y-4"
     >
-      <div className="flex flex-wrap items-baseline justify-between gap-2 pb-3 border-b border-[#edf1eb]">
+      <div className="flex flex-wrap items-baseline justify-between gap-2 pb-3 border-b border-line-subtle">
         <div className="min-w-0">
-          <h2 className="font-editorial font-normal text-2xl text-[#1a211d]">
-            {data?.title || 'Search & Filter Live Federal Records'}
+          <h2 className="font-editorial font-normal text-xl sm:text-2xl text-ink">
+            {data?.title || 'Search and filter live federal records'}
           </h2>
-          <p className="mt-0.5 text-xs sm:text-sm text-[#4f6055]">
+          <p className="mt-0.5 text-sm text-ink-secondary">
             {data?.subtitle ||
               'Search across the full indexed slice, sort any column, paginate, or export all matching rows as CSV.'}
           </p>
         </div>
         <div className="flex items-center gap-3 text-xs shrink-0">
           {data?.sourceTable && onOpenCatalogTable && (
-            <button
-              type="button"
+            <Button
+              variant="ghost"
+              size="compact"
               onClick={() => onOpenCatalogTable(data.sourceTable)}
-              className="font-medium text-[#245c3a] hover:underline cursor-pointer whitespace-nowrap"
             >
               Source data →
-            </button>
+            </Button>
           )}
         </div>
       </div>
@@ -130,130 +169,66 @@ export function UnifiedLiveExplorerBlock({
       />
 
       {error && (
-        <div
+        <Notice
+          tone="err"
           role="alert"
-          className="rounded-lg border border-[#e6cbc6] bg-[#fff9f8] p-4 text-xs text-[#6e2c18] flex items-center justify-between gap-3"
+          action={
+            <Button variant="secondary" size="compact" onClick={retry}>
+              Retry
+            </Button>
+          }
         >
-          <span>{error}</span>
-          <button
-            type="button"
-            onClick={retry}
-            className="font-semibold text-[#245c3a] hover:underline cursor-pointer shrink-0"
-          >
-            Retry
-          </button>
-        </div>
+          {error}
+        </Notice>
       )}
 
-      <div className="overflow-x-auto border-t border-[#edf1eb]">
-        <table className="w-full border-collapse text-left text-xs sm:text-sm">
-          <thead>
-            <tr className="border-b border-[#dfe5dc] bg-[#f8faf7] text-xs font-semibold text-muted">
-              {(data?.columns ?? []).map((col) => (
-                <th
-                  key={col.key}
-                  scope="col"
-                  aria-sort={
-                    activeSort === col.key
-                      ? activeDir === 'asc'
-                        ? 'ascending'
-                        : 'descending'
-                      : undefined
-                  }
-                  className={`py-2.5 px-2.5 first:pl-2 last:pr-2 align-bottom ${
-                    col.align === 'right' ? 'text-right' : 'text-left'
-                  }`}
-                >
-                  {col.sortable !== false ? (
-                    <button
-                      type="button"
-                      onClick={() => handleSort(col.key)}
-                      className={`inline-flex items-center gap-1 hover:text-[#245c3a] cursor-pointer ${
-                        col.align === 'right' ? 'justify-end text-right' : 'text-left'
-                      }`}
-                    >
-                      <span>{col.label}</span>
-                      {activeSort === col.key ? (
-                        <span aria-hidden="true">{activeDir === 'asc' ? '↑' : '↓'}</span>
-                      ) : (
-                        <ArrowUpDown className="h-3 w-3 shrink-0 opacity-60" aria-hidden="true" />
-                      )}
-                    </button>
-                  ) : (
-                    col.label
-                  )}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-[#edf1eb]">
-            {loading && !data ? (
-              Array.from({ length: 6 }).map((_, idx) => (
-                <tr key={`exp-skel-${idx}`} className="animate-pulse">
-                  <td colSpan={6} className="py-3 px-2">
-                    <div className="h-4 w-full rounded bg-[#f1f4ef]" />
-                  </td>
-                </tr>
-              ))
-            ) : data && data.rows.length === 0 ? (
-              <tr>
-                <td
-                  colSpan={Math.max(1, data.columns.length)}
-                  className="py-8 text-center text-sm text-muted"
-                >
-                  No records matched this filter. Try clearing the search or choosing another category.
-                </td>
-              </tr>
-            ) : (
-              (data?.rows ?? []).map((row, rowIdx) => (
-                <tr
-                  key={`${row.id}-${rowIdx}`}
-                  className={`hover:bg-[#fcfcf7] ${loading ? 'opacity-60' : ''}`}
-                >
-                  {(data?.columns ?? []).map((col, colIdx) => (
-                    <td
-                      key={col.key}
-                      className={`py-2.5 px-2.5 first:pl-2 last:pr-2 align-top ${
-                        col.align === 'right' ? 'text-right' : 'text-left'
-                      } ${col.mono ? 'font-mono text-xs tabular-nums whitespace-nowrap' : ''}`}
-                    >
-                      <ExplorerCell row={row} col={col} colIdx={colIdx} />
-                    </td>
-                  ))}
-                </tr>
-              ))
-            )}
-          </tbody>
-        </table>
-      </div>
+      {loading && !data ? (
+        <LoadingSkeleton variant="rows" rows={6} />
+      ) : (
+        <div className={loading ? 'opacity-70 transition-opacity' : ''}>
+          <ResponsiveDataTable
+            rows={data?.rows ?? []}
+            rowKey={(row, idx) => `${row.id}-${idx}`}
+            columns={responsiveColumns}
+            caption={data?.title || 'Searchable federal records'}
+            emptyText="No records matched this filter. Try clearing the search or choosing another category."
+            sortCol={activeSort}
+            sortDir={activeDir}
+            onSort={handleSort}
+          />
+        </div>
+      )}
 
       {data && data.totalPages > 1 && (
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#edf1eb] pt-3 text-xs">
-          <span className="font-mono text-muted tabular-nums">
-            Page {data.page} of {data.totalPages.toLocaleString('en-US')}
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line-subtle pt-3 text-xs">
+          <span className="text-ink-secondary">
+            Page <span className="font-mono tabular-nums">{data.page}</span> of{' '}
+            <span className="font-mono tabular-nums">
+              {data.totalPages.toLocaleString('en-US')}
+            </span>
           </span>
-          <div className="inline-flex items-center gap-2">
-            <button
-              type="button"
+          <ControlRow>
+            <Button
+              variant="secondary"
               disabled={data.page <= 1 || loading}
               onClick={() => pushUpdate({ page: Math.max(1, data.page - 1) })}
-              className="inline-flex items-center gap-1 rounded-md border border-input-border bg-white px-3 py-1.5 font-semibold text-[#1a211d] hover:border-[#245c3a] hover:text-[#245c3a] disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
             >
-              <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
+              <ChevronLeft className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span>Previous</span>
-            </button>
-            <button
-              type="button"
+            </Button>
+            <Button
+              variant="secondary"
               disabled={data.page >= data.totalPages || loading}
-              onClick={() => pushUpdate({ page: Math.min(data.totalPages, data.page + 1) })}
-              className="inline-flex items-center gap-1 rounded-md border border-input-border bg-white px-3 py-1.5 font-semibold text-[#1a211d] hover:border-[#245c3a] hover:text-[#245c3a] disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
+              onClick={() =>
+                pushUpdate({ page: Math.min(data.totalPages, data.page + 1) })
+              }
             >
               <span>Next</span>
-              <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
-            </button>
-          </div>
+              <ChevronRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            </Button>
+          </ControlRow>
         </div>
       )}
-    </section>
+    </Card>
   );
 }

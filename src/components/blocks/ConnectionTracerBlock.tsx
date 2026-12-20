@@ -2,6 +2,8 @@ import { GitBranch, Layers, Network } from 'lucide-react';
 import { useConnectionTracer } from '../../hooks/useConnectionTracer';
 import type { EntityArchetypeId } from '../../types/navigation';
 import type { GraphNodeSummary } from '../../types/graph';
+import { Card } from '../ui/Card';
+import { FilterChip } from '../ui/FilterChip';
 import { TracerCorridorsTab } from './tracer/TracerCorridorsTab';
 import { TracerKeystonesTab } from './tracer/TracerKeystonesTab';
 import { TracerPathTab } from './tracer/TracerPathTab';
@@ -38,20 +40,17 @@ export function ConnectionTracerBlock({
   });
 
   return (
-    <section
-      id={sectionId}
-      className="rounded-xl border border-[#dfe5dc] bg-white p-5 sm:p-6"
-    >
-      <div className="flex flex-wrap items-baseline justify-between gap-2 pb-4 border-b border-[#edf1eb]">
+    <Card as="section" id={sectionId}>
+      <div className="flex flex-wrap items-baseline justify-between gap-2 pb-4 border-b border-line-subtle">
         <div className="min-w-0 flex-1">
-          <h2 className="font-editorial font-normal text-xl sm:text-2xl text-[#1a211d]">
+          <h2 className="font-editorial font-normal text-xl sm:text-2xl text-ink">
             {title
               ? title
               : state.isAnchored
-                ? `Key linkages & network clusters around ${state.displayAnchor}`
+                ? `Key linkages and network clusters around ${state.displayAnchor}`
                 : 'Trace how two people or organizations connect'}
           </h2>
-          <p className="mt-1 text-xs sm:text-sm text-[#4f6055] leading-relaxed">
+          <p className="mt-1 text-sm text-ink-secondary leading-relaxed">
             {subtitle
               ? subtitle
               : state.isAnchored
@@ -65,17 +64,21 @@ export function ConnectionTracerBlock({
         </div>
 
         {state.isAnchored && state.analysis?.found ? (
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-xs text-muted tabular-nums">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-muted">
             <span>
-              {state.analysis.summary.directConnections.toLocaleString('en-US')}{' '}
+              <span className="font-mono tabular-nums text-ink-secondary">
+                {state.analysis.summary.directConnections.toLocaleString('en-US')}
+              </span>{' '}
               direct ties
             </span>
             {state.analysis.summary.multiBridgePartnersCount > 0 && (
               <span>
                 ·{' '}
-                {state.analysis.summary.multiBridgePartnersCount.toLocaleString(
-                  'en-US'
-                )}{' '}
+                <span className="font-mono tabular-nums text-ink-secondary">
+                  {state.analysis.summary.multiBridgePartnersCount.toLocaleString(
+                    'en-US'
+                  )}
+                </span>{' '}
                 {state.analysis.summary.multiBridgePartnersCount === 1
                   ? 'multi-bridge corridor'
                   : 'multi-bridge corridors'}
@@ -83,7 +86,11 @@ export function ConnectionTracerBlock({
             )}
             {state.analysis.summary.closedTrianglesCount > 0 && (
               <span>
-                · {state.analysis.summary.closedTrianglesCount} direct + indirect{' '}
+                ·{' '}
+                <span className="font-mono tabular-nums text-ink-secondary">
+                  {state.analysis.summary.closedTrianglesCount}
+                </span>{' '}
+                direct + indirect{' '}
                 {state.analysis.summary.closedTrianglesCount === 1
                   ? 'overlap'
                   : 'overlaps'}
@@ -91,14 +98,22 @@ export function ConnectionTracerBlock({
             )}
           </div>
         ) : state.summary ? (
-          <span className="font-mono text-xs text-muted tabular-nums">
-            {state.summary.nodeCount
-              ? `${state.summary.nodeCount.toLocaleString('en-US')} indexed entities · `
-              : ''}
-            {state.summary.totalEdges.toLocaleString('en-US')} verified links
+          <span className="text-xs text-ink-muted">
+            {state.summary.nodeCount ? (
+              <>
+                <span className="font-mono tabular-nums text-ink-secondary">
+                  {state.summary.nodeCount.toLocaleString('en-US')}
+                </span>{' '}
+                indexed entities ·{' '}
+              </>
+            ) : null}
+            <span className="font-mono tabular-nums text-ink-secondary">
+              {state.summary.totalEdges.toLocaleString('en-US')}
+            </span>{' '}
+            verified links
           </span>
         ) : state.summaryError ? (
-          <span className="font-mono text-xs text-muted">
+          <span className="text-xs text-ink-muted">
             Graph index unavailable
           </span>
         ) : null}
@@ -108,75 +123,38 @@ export function ConnectionTracerBlock({
         <div
           role="tablist"
           aria-label="Network analysis views"
-          className="mt-4 flex flex-wrap items-center gap-1.5"
+          className="mt-4 flex flex-wrap items-center gap-2"
         >
-          <button
-            type="button"
+          <FilterChip
             role="tab"
-            aria-selected={state.activeTab === 'corridors'}
+            active={state.activeTab === 'corridors'}
+            label="Strongest corridors"
+            count={state.allGroupedCorridorCount > 0 ? state.allGroupedCorridorCount : undefined}
+            icon={<Layers className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
             onClick={() => state.setActiveTab('corridors')}
-            className={`inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
-              state.activeTab === 'corridors'
-                ? 'border-[#245c3a] bg-[#245c3a] text-white'
-                : 'border-[#dfe5dc] bg-[#fcfcf7] text-[#3a4a40] hover:border-[#245c3a] hover:text-[#245c3a]'
-            }`}
-          >
-            <Layers className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Strongest corridors</span>
-            {state.allGroupedCorridorCount > 0 && (
-              <span
-                className={`font-mono text-[11px] tabular-nums ${
-                  state.activeTab === 'corridors'
-                    ? 'text-white/85'
-                    : 'text-muted'
-                }`}
-              >
-                ({state.allGroupedCorridorCount})
-              </span>
-            )}
-          </button>
+          />
 
-          <button
-            type="button"
+          <FilterChip
             role="tab"
-            aria-selected={state.activeTab === 'keystones'}
+            active={state.activeTab === 'keystones'}
+            label="Keystone connectors"
+            count={
+              state.analysis?.keystoneBridges &&
+              state.analysis.keystoneBridges.length > 0
+                ? state.analysis.keystoneBridges.length
+                : undefined
+            }
+            icon={<Network className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
             onClick={() => state.setActiveTab('keystones')}
-            className={`inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
-              state.activeTab === 'keystones'
-                ? 'border-[#245c3a] bg-[#245c3a] text-white'
-                : 'border-[#dfe5dc] bg-[#fcfcf7] text-[#3a4a40] hover:border-[#245c3a] hover:text-[#245c3a]'
-            }`}
-          >
-            <Network className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Keystone connectors</span>
-            {state.analysis?.keystoneBridges &&
-              state.analysis.keystoneBridges.length > 0 && (
-                <span
-                  className={`font-mono text-[11px] tabular-nums ${
-                    state.activeTab === 'keystones'
-                      ? 'text-white/85'
-                      : 'text-muted'
-                  }`}
-                >
-                  ({state.analysis.keystoneBridges.length})
-                </span>
-              )}
-          </button>
+          />
 
-          <button
-            type="button"
+          <FilterChip
             role="tab"
-            aria-selected={state.activeTab === 'trace'}
+            active={state.activeTab === 'trace'}
+            label="Trace any path"
+            icon={<GitBranch className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
             onClick={() => state.setActiveTab('trace')}
-            className={`inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
-              state.activeTab === 'trace'
-                ? 'border-[#245c3a] bg-[#245c3a] text-white'
-                : 'border-[#dfe5dc] bg-[#fcfcf7] text-[#3a4a40] hover:border-[#245c3a] hover:text-[#245c3a]'
-            }`}
-          >
-            <GitBranch className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Trace any path</span>
-          </button>
+          />
         </div>
       )}
 
@@ -263,6 +241,6 @@ export function ConnectionTracerBlock({
           }}
         />
       )}
-    </section>
+    </Card>
   );
 }

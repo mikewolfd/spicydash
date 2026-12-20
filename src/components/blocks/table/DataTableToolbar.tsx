@@ -1,5 +1,7 @@
 import { Download } from 'lucide-react';
 import type { DataTableSection } from '../../../types/visualizations';
+import { Button } from '../../ui/Button';
+import { ControlRow, SelectField, TextInput } from '../../ui/ControlRow';
 
 export interface DataTableToolbarProps {
   section: DataTableSection;
@@ -14,6 +16,7 @@ export interface DataTableToolbarProps {
   filterText: string;
   onChangeFilterText: (val: string) => void;
   visibleRowCount: number;
+  displayedRowCount: number;
   onDownloadCsv: () => void;
   onInspectTrail?: (trailId: string) => void;
   onOpenCatalogTable?: (tableName: string) => void;
@@ -32,115 +35,112 @@ export function DataTableToolbar({
   filterText,
   onChangeFilterText,
   visibleRowCount,
+  displayedRowCount,
   onDownloadCsv,
   onInspectTrail,
   onOpenCatalogTable,
 }: DataTableToolbarProps) {
   return (
-    <div className="flex max-w-full flex-wrap items-center gap-2">
-      {hasVisual && (
-        <div
-          role="group"
-          aria-label={`Display mode for ${section.title}`}
-          className="inline-flex items-center rounded-md border border-[#dfe5dc] bg-[#f3f6f1] p-0.5 text-xs"
-        >
-          <button
-            type="button"
-            onClick={() => onChangeViewMode('visual')}
-            aria-pressed={viewMode === 'visual'}
-            className={`rounded px-2.5 py-1 font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-              viewMode === 'visual'
-                ? 'bg-white text-[#1a211d] shadow-2xs'
-                : 'text-[#56685d] hover:text-[#1a211d]'
-            }`}
+    <div className="space-y-2 max-w-full">
+      <ControlRow>
+        {hasVisual && (
+          <div
+            role="group"
+            aria-label={`Display mode for ${section.title}`}
+            className="inline-flex min-h-11 sm:min-h-0 sm:h-9 items-center rounded-md border border-line-strong bg-subtle p-0.5"
           >
-            Visual
-          </button>
-          <button
-            type="button"
-            onClick={() => onChangeViewMode('table')}
-            aria-pressed={viewMode === 'table'}
-            className={`rounded px-2.5 py-1 font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-              viewMode === 'table'
-                ? 'bg-white text-[#1a211d] shadow-2xs'
-                : 'text-[#56685d] hover:text-[#1a211d]'
-            }`}
+            <button
+              type="button"
+              onClick={() => onChangeViewMode('visual')}
+              aria-pressed={viewMode === 'visual'}
+              className={`h-full min-h-10 sm:min-h-0 rounded-sm px-3 font-sans text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                viewMode === 'visual'
+                  ? 'bg-card text-ink'
+                  : 'text-ink-secondary hover:text-ink'
+              }`}
+            >
+              Visual
+            </button>
+            <button
+              type="button"
+              onClick={() => onChangeViewMode('table')}
+              aria-pressed={viewMode === 'table'}
+              className={`h-full min-h-10 sm:min-h-0 rounded-sm px-3 font-sans text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                viewMode === 'table'
+                  ? 'bg-card text-ink'
+                  : 'text-ink-secondary hover:text-ink'
+              }`}
+            >
+              Table
+            </button>
+          </div>
+        )}
+
+        {!showVisual && useRecords && (
+          <SelectField
+            aria-label={`Sort ${section.title}`}
+            value={sortCol ? `${sortCol}:${sortDir}` : ''}
+            onChange={(e) => {
+              const [column, direction] = e.target.value.split(':');
+              onSelectSort(column || null, direction === 'asc' ? 'asc' : 'desc');
+            }}
+            className="max-w-full"
           >
-            Table
-          </button>
-        </div>
-      )}
+            <option value="">Default order</option>
+            {section.columns
+              .filter((c) => c.sortable !== false)
+              .flatMap((c) =>
+                ['asc', 'desc'].map((dir) => (
+                  <option key={c.key + dir} value={`${c.key}:${dir}`}>
+                    {c.label} · {dir === 'asc' ? 'ascending' : 'descending'}
+                  </option>
+                ))
+              )}
+          </SelectField>
+        )}
 
-      {!showVisual && useRecords && (
-        <select
-          aria-label={`Sort ${section.title}`}
-          value={sortCol ? `${sortCol}:${sortDir}` : ''}
-          onChange={(e) => {
-            const [column, direction] = e.target.value.split(':');
-            onSelectSort(column || null, direction === 'asc' ? 'asc' : 'desc');
-          }}
-          className="max-w-full rounded-md border border-input-border bg-white px-2 py-1 text-xs"
-        >
-          <option value="">Default order</option>
-          {section.columns
-            .filter((c) => c.sortable !== false)
-            .flatMap((c) =>
-              ['asc', 'desc'].map((dir) => (
-                <option key={c.key + dir} value={`${c.key}:${dir}`}>
-                  {c.label} · {dir === 'asc' ? 'ascending' : 'descending'}
-                </option>
-              ))
-            )}
-        </select>
-      )}
+        {!showVisual && section.rows.length > 4 && (
+          <TextInput
+            type="text"
+            value={filterText}
+            onChange={(e) => onChangeFilterText(e.target.value)}
+            placeholder="Filter these rows"
+            aria-label={`Filter ${section.title}`}
+            className="w-full sm:w-44"
+          />
+        )}
 
-      {!showVisual && section.rows.length > 4 && (
-        <input
-          type="text"
-          value={filterText}
-          onChange={(e) => onChangeFilterText(e.target.value)}
-          placeholder="Filter these rows"
-          aria-label={`Filter ${section.title}`}
-          className="w-36 sm:w-40 rounded-md border border-input-border bg-[#fcfcf7] px-2.5 py-1 text-xs text-[#1a211d] placeholder:text-muted focus:border-[#245c3a] focus:outline-none"
-        />
-      )}
-
-      {!showVisual && section.rows.length > 0 && (
-        <>
-          <span role="status" className="text-xs tabular-nums text-muted">
-            {visibleRowCount} of {section.rows.length}{' '}
-            {section.rows.length === 1 ? 'row' : 'rows'}
-          </span>
-          <button
-            type="button"
+        {!showVisual && section.rows.length > 0 && (
+          <Button
+            variant="secondary"
             disabled={!visibleRowCount}
             aria-label={`Download visible rows for ${section.title} as CSV`}
             onClick={onDownloadCsv}
-            className="inline-flex items-center gap-1 rounded-md border border-input-border px-2.5 py-1.5 text-xs font-semibold text-[#245c3a] hover:bg-[#e9f1ea] cursor-pointer disabled:opacity-60 disabled:cursor-default"
           >
-            <Download size={14} aria-hidden="true" /> CSV
-          </button>
-        </>
-      )}
+            <Download className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>CSV</span>
+          </Button>
+        )}
 
-      {section.trailId && onInspectTrail && (
-        <button
-          type="button"
-          onClick={() => onInspectTrail(section.trailId!)}
-          className="text-xs font-semibold text-[#245c3a] hover:underline cursor-pointer whitespace-nowrap shrink-0"
-        >
-          Inspect trail SQL →
-        </button>
-      )}
+        {section.trailId && onInspectTrail && (
+          <Button variant="ghost" onClick={() => onInspectTrail(section.trailId!)}>
+            <span>Inspect trail SQL →</span>
+          </Button>
+        )}
 
-      {section.sourceTable && onOpenCatalogTable && (
-        <button
-          type="button"
-          onClick={() => onOpenCatalogTable(section.sourceTable!)}
-          className="text-xs font-medium text-[#245c3a] hover:underline cursor-pointer whitespace-nowrap shrink-0"
-        >
-          Source data →
-        </button>
+        {section.sourceTable && onOpenCatalogTable && (
+          <Button variant="ghost" onClick={() => onOpenCatalogTable(section.sourceTable!)}>
+            <span>Source data →</span>
+          </Button>
+        )}
+      </ControlRow>
+
+      {!showVisual && section.rows.length > 0 && (
+        <p role="status" className="font-sans text-xs text-ink-muted">
+          {displayedRowCount < visibleRowCount
+            ? `Showing ${displayedRowCount.toLocaleString('en-US')} of ${visibleRowCount.toLocaleString('en-US')} matching rows (${section.rows.length.toLocaleString('en-US')} total)`
+            : `Showing ${visibleRowCount.toLocaleString('en-US')} of ${section.rows.length.toLocaleString('en-US')} ${section.rows.length === 1 ? 'row' : 'rows'}`}
+        </p>
       )}
     </div>
   );

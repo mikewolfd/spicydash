@@ -22,6 +22,45 @@ export function extractShortBarValue(label: string): string {
   return firstToken || label;
 }
 
+interface LabelBox {
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+}
+
+function estimateTextBox(cx: number, baselineY: number, text: string): LabelBox {
+  const charW = 7.4;
+  const w = Math.max(22, text.length * charW);
+  const h = 14;
+  return {
+    x1: cx - w / 2,
+    y1: baselineY - h + 2,
+    x2: cx + w / 2,
+    y2: baselineY + 2,
+  };
+}
+
+function boxesOverlap(a: LabelBox, b: LabelBox, gap = 6): boolean {
+  return !(
+    a.x2 + gap <= b.x1 ||
+    b.x2 + gap <= a.x1 ||
+    a.y2 + gap <= b.y1 ||
+    b.y2 + gap <= a.y1
+  );
+}
+
+function deduplicateTicks(ticks: AxisTickCoord[]): AxisTickCoord[] {
+  const seen = new Set<string>();
+  const result: AxisTickCoord[] = [];
+  for (const tick of ticks) {
+    if (seen.has(tick.label)) continue;
+    seen.add(tick.label);
+    result.push(tick);
+  }
+  return result;
+}
+
 export interface PlottedBarLinePoint {
   pt: ComparisonPoint;
   idx: number;
@@ -35,6 +74,11 @@ export interface PlottedBarLinePoint {
   lY: number | null;
   hasSecondary: boolean;
   lineLabelAbove: boolean;
+  lineLabelY: number | null;
+  showPrimaryLabel: boolean;
+  showSecondaryLabel: boolean;
+  showLineLabel: boolean;
+  cleanCallout: string | null;
 }
 
 export interface AxisTickCoord {
@@ -68,7 +112,7 @@ export interface BarLineComboLayout {
 export function computeBarLineComboLayout(
   chart: ComparisonChartSection
 ): BarLineComboLayout {
-  const lineColor = chart.lineSeriesColor ?? '#b84434';
+  const lineColor = chart.lineSeriesColor ?? 'var(--color-chart-4)';
   const useRightAxis = chart.lineAxis === 'right';
   const hasLine = chart.points.some((p) => p.lineValue != null);
 
@@ -95,24 +139,26 @@ export function computeBarLineComboLayout(
   const rightAxisMax = useRightAxis ? computeNiceAxisMax(rawRightMax) : leftAxisMax;
   const rawRightTicks = [rightAxisMax, rightAxisMax * 0.5, 0];
 
-  const width = 700;
-  const height = 296;
-  const padL = 52;
-  const padR = useRightAxis ? 52 : 20;
-  const padT = 28;
-  const padB = 56;
+  const width = 760;
+  const height = 312;
+  const padL = 56;
+  const padR = useRightAxis ? 56 : 24;
+  const padT = 32;
+  const padB = 58;
   const plotW = width - padL - padR;
   const plotH = height - padT - padB;
 
   const n = Math.max(chart.points.length, 1);
   const slotW = plotW / n;
-  const barW = Math.min(34, Math.max(16, slotW * 0.27));
-  const barGap = 5;
+  const barW = Math.min(34, Math.max(18, slotW * 0.28));
+  const barGap = 6;
 
   const yForLeft = (v: number) =>
     padT + plotH - (Math.max(0, v) / leftAxisMax) * plotH;
   const yForLine = (v: number) =>
     padT + plotH - (Math.max(0, v) / (useRightAxis ? rightAxisMax : leftAxisMax)) * plotH;
+
+  const placedBoxes: LabelBox[] = [];
 
   const plotted: PlottedBarLinePoint[] = chart.points.map((pt, idx) => {
     const cx = padL + slotW * (idx + 0.5);
@@ -127,10 +173,71 @@ export function computeBarLineComboLayout(
 
     const barTopAtCenter = Math.min(pY, hasSecondary ? sY : pY);
     const lineLabelAbove =
-      lY != null && (useRightAxis ? lY > padT + 20 : lY - 14 > barTopAtCenter + 14);
+      lY != null && (useRightAxis ? lY > padT + 22 : lY - 14 > barTopAtCenter + 16);
+    const lineLabelY =
+      lY != null
+        ? Math.min(padT + plotH - 8, Math.max(padT + 14, lineLabelAbove ? lY - 12 : lY + 18))
+        : null;
 
-    return { pt, idx, cx, pX, pY, pH, sX, sY, sH, lY, hasSecondary, lineLabelAbove };
+    const rawCallout = pt.callout?.trim() || '';
+    const cleanCallout =
+      rawCallout && rawCallout.toLowerCase() !== pt.label.trim().toLowerCase()
+        ? rawCallout
+        : null;
+
+    return {
+      pt,
+      idx,
+      cx,
+      pX,
+      pY,
+      pH,
+      sX,
+      sY,
+      sH,
+      lY,
+      hasSecondary,
+      lineLabelAbove,
+      lineLabelY,
+      showPrimaryLabel: false,
+      showSecondaryLabel: false,
+      showLineLabel: false,
+      cleanCallout,
+    };
   });
+
+  // Priority 1: Place trend-line labels first (if non-overlapping)
+  for (const item of plotted) {
+    if (item.lY == null || item.lineLabelY == null || !item.pt.lineLabel) continue;
+    const box = estimateTextBox(item.cx, item.lineLabelY, item.pt.lineLabel);
+    if (!placedBoxes.some((b) => boxesOverlap(b, box, 6))) {
+      item.showLineLabel = true;
+      placedBoxes.push(box);
+    }
+  }
+
+  // Priority 2: Place primary bar labels
+  for (const item of plotted) {
+    const label = extractShortBarValue(item.pt.primaryLabel);
+    const box = estimateTextBox(item.pX + barW / 2, item.pY - 7, label);
+    const overlapsAxis = box.y1 < 4;
+    if (!overlapsAxis && !placedBoxes.some((b) => boxesOverlap(b, box, 6))) {
+      item.showPrimaryLabel = true;
+      placedBoxes.push(box);
+    }
+  }
+
+  // Priority 3: Place secondary bar labels
+  for (const item of plotted) {
+    if (!item.hasSecondary || !item.pt.secondaryLabel) continue;
+    const label = extractShortBarValue(item.pt.secondaryLabel);
+    const box = estimateTextBox(item.sX + barW / 2, item.sY - 7, label);
+    const overlapsAxis = box.y1 < 4;
+    if (!overlapsAxis && !placedBoxes.some((b) => boxesOverlap(b, box, 6))) {
+      item.showSecondaryLabel = true;
+      placedBoxes.push(box);
+    }
+  }
 
   const linePath = plotted
     .filter((d) => d.lY != null)
@@ -153,16 +260,20 @@ export function computeBarLineComboLayout(
     lineColor,
     leftAxisMax,
     rightAxisMax,
-    leftTicks: rawLeftTicks.map((value) => ({
-      value,
-      y: yForLeft(value),
-      label: formatComparisonAxisTick(value, chart.unit),
-    })),
-    rightTicks: rawRightTicks.map((value) => ({
-      value,
-      y: yForLine(value),
-      label: formatComparisonAxisTick(value, chart.lineUnit ?? 'percent'),
-    })),
+    leftTicks: deduplicateTicks(
+      rawLeftTicks.map((value) => ({
+        value,
+        y: yForLeft(value),
+        label: formatComparisonAxisTick(value, chart.unit),
+      }))
+    ),
+    rightTicks: deduplicateTicks(
+      rawRightTicks.map((value) => ({
+        value,
+        y: yForLine(value),
+        label: formatComparisonAxisTick(value, chart.lineUnit ?? 'percent'),
+      }))
+    ),
     plotted,
     linePath,
   };
@@ -206,12 +317,16 @@ export function computeBenchmarkBarLayout(
     const delta = Math.round(pt.primaryValue - benchmark);
     const isOver = pt.primaryValue > benchmark;
     const isNear = !isOver && pt.primaryValue >= benchmark * 0.78;
-    const barColor = isOver ? '#b84434' : isNear ? '#995e0d' : '#245c3a';
-    const statusColorClass = isOver
-      ? 'text-[#b84434]'
+    const barColor = isOver
+      ? 'var(--color-chart-4)'
       : isNear
-        ? 'text-[#824e09]'
-        : 'text-[#245c3a]';
+        ? 'var(--color-chart-2)'
+        : 'var(--color-chart-1)';
+    const statusColorClass = isOver
+      ? 'text-err-ink'
+      : isNear
+        ? 'text-warn-ink'
+        : 'text-link';
     const deltaText =
       delta > 0
         ? `+${delta}d over`

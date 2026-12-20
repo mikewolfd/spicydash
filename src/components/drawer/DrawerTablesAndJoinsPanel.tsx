@@ -10,6 +10,8 @@ import {
 import { DDK_FEDERATION_POINTER_URL } from '../../utils/federationGraph';
 import { formatBytesCompact, formatRowCount } from '../../utils/formatters';
 import { formatHumanSourceTableName } from '../../utils/homepageFormatting';
+import { CardWell } from '../ui/Card';
+import { FilterChip } from '../ui/FilterChip';
 
 interface DrawerTablesAndJoinsPanelProps {
   queryMode: 'single' | 'join';
@@ -41,36 +43,25 @@ export function DrawerTablesAndJoinsPanel({
   return (
     <>
       <div>
-        <div className="text-xs font-semibold text-[#4f6055]">
+        <div className="text-xs font-semibold text-ink-secondary">
           Source tables powering this view
         </div>
         <div className="mt-2.5 flex flex-wrap gap-2">
-          {effectiveTables.map((t) => {
-            const active = t.tableName === selectedTable;
-            return (
-              <button
-                key={t.tableName}
-                type="button"
-                onClick={() => onSelectTable(t.tableName)}
-                className={`rounded-md border px-3 py-1.5 text-xs font-medium min-w-0 text-left transition-colors cursor-pointer ${
-                  active
-                    ? 'border-[#245c3a] bg-[#e9f1ea] text-[#1d4c30]'
-                    : 'border-[#dfe5dc] bg-white text-[#3a4a40] hover:border-[#9eb3a1]'
-                }`}
-              >
-                {formatHumanSourceTableName(t.tableName)}
-              </button>
-            );
-          })}
+          {effectiveTables.map((t) => (
+            <FilterChip
+              key={t.tableName}
+              label={formatHumanSourceTableName(t.tableName)}
+              selected={t.tableName === selectedTable}
+              onClick={() => onSelectTable(t.tableName)}
+            />
+          ))}
         </div>
 
         {tableRef && (
-          <div className="mt-3 rounded-lg border border-[#dfe5dc] bg-white px-4 py-3 text-xs text-[#3a4a40]">
-            <div className="font-medium text-[#1a211d]">
-              {tableRef.plainRole}
-            </div>
+          <CardWell className="mt-3 text-xs text-ink-secondary">
+            <div className="font-medium text-ink">{tableRef.plainRole}</div>
             {liveInfo ? (
-              <div className="mt-1 font-mono text-xs text-[#4f6055] tabular-nums">
+              <div className="mt-1 text-xs text-ink-secondary tabular-nums">
                 SpicyGov · {formatRowCount(liveInfo.rowCount)} rows ·{' '}
                 {formatBytesCompact(liveInfo.sizeBytes)} · {liveInfo.fileCount}{' '}
                 {liveInfo.fileCount === 1
@@ -78,27 +69,32 @@ export function DrawerTablesAndJoinsPanel({
                   : 'Parquet files (Iceberg)'}
               </div>
             ) : activeFedNode ? (
-              <div className="mt-1 text-xs text-[#4f6055]">
+              <div className="mt-1 text-xs text-ink-secondary">
                 {formatDrawerCatalogLabel(activeFedNode.catalogId)} ·{' '}
                 {formatHumanSourceTableName(activeFedNode.key)}
               </div>
             ) : (
-              <div className="mt-1 font-mono text-xs text-muted">
-                Federation Index: {DDK_FEDERATION_POINTER_URL}
+              <div className="mt-1 text-xs text-ink-muted">
+                Federation Index:{' '}
+                <span className="font-mono civic-id-wrap">
+                  {DDK_FEDERATION_POINTER_URL}
+                </span>
               </div>
             )}
 
             {concepts.length > 0 && (
-              <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-[#edf1eb] pt-2 text-xs text-[#4f6055]">
-                <span className="font-semibold text-muted">Shared fields:</span>
+              <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-line-subtle pt-2 text-xs text-ink-secondary">
+                <span className="font-semibold text-ink-muted">
+                  Shared fields:
+                </span>
                 {concepts.map((c) => (
-                  <span key={c.concept} className="font-mono text-[#245c3a]">
+                  <span key={c.concept} className="font-mono text-link">
                     {c.shortName}
                   </span>
                 ))}
               </div>
             )}
-          </div>
+          </CardWell>
         )}
       </div>
 
@@ -113,27 +109,27 @@ export function DrawerTablesAndJoinsPanel({
                 onClick={() => onSelectJoin(item.id)}
                 className={`w-full rounded-lg border px-3.5 py-2.5 text-left transition-colors cursor-pointer ${
                   isActive
-                    ? 'border-[#245c3a] bg-[#e9f1ea]/70'
-                    : 'border-[#dfe5dc] bg-white hover:border-[#9eb3a1]'
+                    ? 'border-accent-line bg-tint'
+                    : 'border-line bg-card hover:border-accent-line'
                 }`}
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-1.5 font-mono text-xs font-semibold text-[#1a211d]">
+                  <span className="inline-flex items-center gap-1.5 font-mono text-xs font-semibold text-ink">
                     <span>
                       {selectedTable} + {item.peerLabel}
                     </span>
                     {item.isCrossCatalog && item.peerCatalog && (
-                      <span className="font-sans text-xs font-semibold text-[#1d4c30]">
+                      <span className="font-sans text-xs font-semibold text-link">
                         · {formatDrawerCatalogLabel(item.peerCatalog)}
                       </span>
                     )}
                   </span>
-                  <span className="font-mono text-xs text-[#245c3a]">
+                  <span className="font-mono text-xs text-link">
                     {item.joinKeysLabel}
                   </span>
                 </div>
                 {item.meaning && (
-                  <div className="mt-1 text-xs text-[#4f6055]">
+                  <div className="mt-1 text-xs text-ink-secondary">
                     {item.meaning}
                   </div>
                 )}

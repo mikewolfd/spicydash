@@ -101,16 +101,16 @@ export function BuildWithAiDialog({
 
   return (
     <Modal titleId={headingId} descriptionId={descId} onClose={onClose}>
-      <div className="w-full max-w-xl max-h-[90vh] overflow-y-auto rounded-xl border border-[#dfe5dc] bg-[#fcfcf7] shadow-xl">
-        <div className="flex items-start justify-between gap-4 border-b border-[#dfe5dc] px-5 py-4 sm:px-6">
+      <div className="w-full max-w-xl max-h-full overflow-y-auto rounded-lg border border-line bg-paper shadow-sm">
+        <div className="flex items-start justify-between gap-4 border-b border-line bg-card px-5 py-4 sm:px-6">
           <div>
             <h2
               id={headingId}
-              className="font-editorial font-normal text-2xl text-[#1a211d]"
+              className="font-editorial font-normal text-2xl text-ink"
             >
               Build with your AI
             </h2>
-            <p id={descId} className="mt-1 text-xs sm:text-sm text-[#4f6055]">
+            <p id={descId} className="mt-1 text-xs sm:text-sm text-ink-secondary">
               Paste the prompt into your coding agent.
             </p>
           </div>
@@ -118,7 +118,7 @@ export function BuildWithAiDialog({
             type="button"
             onClick={onClose}
             aria-label="Close dialog"
-            className="rounded-md p-1.5 text-[#4f6055] transition-colors hover:bg-[#edf1eb] hover:text-[#1a211d] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#245c3a] cursor-pointer"
+            className="inline-flex min-h-11 min-w-11 sm:min-h-0 sm:min-w-0 sm:h-9 sm:w-9 items-center justify-center rounded-md text-ink-secondary transition-colors hover:bg-subtle hover:text-ink cursor-pointer"
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>

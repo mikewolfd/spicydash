@@ -1,8 +1,8 @@
 import { lazy, Suspense, useCallback, useMemo, useState } from 'react';
-import { ExternalLink } from 'lucide-react';
 import { Header } from './components/Header';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { AppMainRouter } from './components/AppMainRouter';
+import { ExternalLink } from './components/ui/ExternalLink';
 import { CivicNavigationProvider } from './context/CivicNavigationContext';
 import { TOPIC_LENSES } from './data/insightsAndTopics';
 import { useCivicAppBootstrap } from './hooks/useCivicAppBootstrap';
@@ -150,10 +150,10 @@ export default function App() {
 
   return (
     <CivicNavigationProvider actions={router.navActions}>
-      <div className="min-h-screen flex flex-col bg-[#fcfcf7] text-[#1a211d]">
+      <div className="min-h-screen flex flex-col bg-paper text-ink">
         <a
           href="#main-content"
-          className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:bg-white focus:p-3 focus:underline"
+          className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:border focus:border-line focus:bg-card focus:px-3 focus:py-2 focus:text-sm focus:font-semibold focus:text-link focus:underline"
           onClick={(e) => {
             e.preventDefault();
             router.mainRef.current?.focus();
@@ -232,48 +232,36 @@ export default function App() {
           </ErrorBoundary>
         </div>
 
-        <footer className="border-t border-[#dfe5dc] bg-[#fcfcf7]">
-          <div className="mx-auto flex max-w-[1160px] flex-col sm:flex-row items-start sm:items-center justify-between gap-3 px-4 sm:px-6 py-6 text-xs text-[#4f6055]">
+        <footer className="border-t border-line bg-paper">
+          <div className="mx-auto flex max-w-6xl flex-col sm:flex-row items-start sm:items-center justify-between gap-3 px-4 sm:px-6 py-6 text-xs text-ink-secondary">
             <div className="flex items-center gap-1.5">
-              <span aria-hidden="true" className="text-[#245c3a]">
+              <span aria-hidden="true" className="text-link">
                 ✳
               </span>
               <span>
-                <strong className="font-semibold text-[#1a211d]">CivicLedger</strong>.
+                <strong className="font-semibold text-ink">CivicLedger</strong>.
                 Public federal records search and research dashboards.
               </span>
             </div>
             <div className="flex flex-wrap items-center gap-5">
-              <a
-                href={DDK_CATALOG_WEB_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 font-semibold text-[#245c3a] hover:underline"
-              >
-                <span>Data catalog</span>
-                <ExternalLink className="h-3 w-3" aria-hidden="true" />
-              </a>
+              <ExternalLink href={DDK_CATALOG_WEB_URL} className="text-xs font-semibold">
+                Data catalog
+              </ExternalLink>
               {bootstrap.liveDdkIndex?.catalogDdkUrl ? (
-                <a
+                <ExternalLink
                   href={bootstrap.liveDdkIndex.catalogDdkUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
                   title={`SpicyGov catalog.ddk.json (release ${bootstrap.liveDdkIndex.releaseShortId})`}
-                  className="inline-flex items-center gap-1 font-mono text-[#4f6055] hover:text-[#245c3a] hover:underline"
+                  className="text-xs font-medium text-ink-secondary"
                 >
-                  <span>Catalog JSON</span>
-                  <ExternalLink className="h-3 w-3" aria-hidden="true" />
-                </a>
+                  Catalog JSON
+                </ExternalLink>
               ) : (
-                <a
+                <ExternalLink
                   href={DDK_POINTER_URL}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 font-mono text-[#4f6055] hover:text-[#245c3a]"
+                  className="text-xs font-medium text-ink-secondary"
                 >
-                  <span>Release pointer</span>
-                  <ExternalLink className="h-3 w-3" aria-hidden="true" />
-                </a>
+                  Release pointer
+                </ExternalLink>
               )}
             </div>
           </div>
@@ -287,7 +275,7 @@ export default function App() {
           >
             <Suspense
               fallback={
-                <p role="status" className="p-6 text-secondary">
+                <p role="status" className="p-6 text-sm text-ink-secondary">
                   Loading source tables…
                 </p>
               }

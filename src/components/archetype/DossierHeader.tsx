@@ -1,8 +1,7 @@
 import {
-  AlertTriangle,
   Building2,
   Database,
-  ExternalLink,
+  ExternalLink as ExternalLinkIcon,
   GitBranch,
 } from 'lucide-react';
 import { ALL_22_ARCHETYPES, ENGINE_GROUP_META } from '../../data/archetypeRegistry';
@@ -18,6 +17,10 @@ import {
 } from '../../utils/officialUrlComposer';
 import { ActionDestination, SourceLink } from '../ActionDestination';
 import { CivicLink } from '../CivicLink';
+import { Button } from '../ui/Button';
+import { Card } from '../ui/Card';
+import { ControlRow } from '../ui/ControlRow';
+import { Notice } from '../ui/Notice';
 import { StaleDataBanner } from '../ui/StaleDataBanner';
 
 interface DossierHeaderProps {
@@ -41,14 +44,14 @@ function renderDossierIdentifierRow(
   return (
     <div
       key={`${ident.label}-${ident.value}`}
-      className="flex flex-col min-[460px]:flex-row min-[460px]:items-baseline justify-between gap-1 min-w-0"
+      className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-1 min-w-0"
     >
-      <dt className="text-[#4f6055]">{ident.label}</dt>
-      <dd className="flex min-w-0 items-center min-[460px]:justify-end gap-1.5 font-mono text-ink min-[460px]:text-right">
+      <dt className="text-ink-secondary">{ident.label}</dt>
+      <dd className="flex min-w-0 items-center sm:justify-end gap-1.5 font-mono text-ink sm:text-right">
         {official ? (
           <SourceLink link={official} text={ident.value} />
         ) : ident.system === 'plain' ? (
-          <span className="min-w-0 [overflow-wrap:anywhere]">{ident.value}</span>
+          <span className="min-w-0 civic-id-wrap">{ident.value}</span>
         ) : (
           <CivicLink text={ident.value} colKey="identifier" accent />
         )}
@@ -68,23 +71,10 @@ export function DossierHeader({
   const TypeIcon = typeVisual.Icon;
 
   return (
-    <section
-      style={{ borderTopColor: typeVisual.accentHex }}
-      className="rounded-xl border border-[#dfe5dc] border-t-[3px] bg-white p-6 sm:p-7"
-    >
-      <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
-        <span
-          style={{
-            backgroundColor: typeVisual.bgHex,
-            color: typeVisual.textHex,
-            borderColor: typeVisual.borderHex,
-          }}
-          className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md border"
-          aria-hidden="true"
-        >
-          <TypeIcon className="h-3.5 w-3.5" />
-        </span>
-        <span style={{ color: typeVisual.textHex }} className="font-semibold">
+    <Card as="section">
+      <div className="flex flex-wrap items-center gap-2 text-xs text-ink-muted">
+        <TypeIcon className="h-4 w-4 shrink-0 text-ink-secondary" aria-hidden="true" />
+        <span className="font-semibold text-ink-secondary">
           {dossier.archetypeLabel}
         </span>
         {engineMeta?.label &&
@@ -92,7 +82,7 @@ export function DossierHeader({
             dossier.archetypeLabel.toLowerCase() && (
             <>
               <span aria-hidden="true">·</span>
-              <span className="font-medium text-[#4f6055]">
+              <span className="font-medium text-ink-muted">
                 {engineMeta.label}
               </span>
             </>
@@ -113,13 +103,15 @@ export function DossierHeader({
               : 'max-w-3xl'
           }
         >
-          <h1 className="font-editorial font-normal text-3xl sm:text-4xl text-[#1a211d] leading-tight">
+          <h1 className="font-editorial font-normal text-2xl sm:text-3xl text-ink leading-tight">
             {formatDisplayRecordTitle(dossier.title)}
           </h1>
-          <p className="mt-1.5 text-sm text-[#4f6055]">{dossier.subtitle}</p>
+          <p className="mt-1.5 text-sm sm:text-base text-ink-secondary">
+            {dossier.subtitle}
+          </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
+        <ControlRow className="shrink-0">
           {dossier.externalLinks?.map((ext, idx) =>
             isSourceSearch(ext.url) ? (
               <SourceLink key={ext.url} link={ext} text={ext.label} />
@@ -129,42 +121,41 @@ export function DossierHeader({
                 href={ext.url}
                 target="_blank"
                 rel="noopener noreferrer"
-                className={`inline-flex items-center gap-1.5 rounded-md px-3.5 py-2 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#245c3a] focus-visible:ring-offset-1 ${
+                data-primary-action={idx === 0 ? 'true' : undefined}
+                className={`inline-flex min-h-11 sm:min-h-0 sm:h-9 items-center justify-center gap-1.5 rounded-md border px-3.5 font-sans text-sm font-semibold whitespace-nowrap transition-colors ${
                   idx === 0
-                    ? 'bg-[#245c3a] text-white hover:bg-[#1b472c]'
-                    : 'border border-input-border bg-[#fcfcf7] text-[#1a211d] hover:border-[#245c3a] hover:text-[#245c3a]'
+                    ? 'border-accent-line bg-accent text-inverse hover:bg-accent-hover'
+                    : 'border-line-strong bg-card text-ink hover:border-accent-line hover:bg-subtle'
                 }`}
               >
                 <span>{ext.label}</span>
-                <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                <ExternalLinkIcon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               </a>
             )
           )}
           {dossier.inConnectionGraph && (
-            <button
-              type="button"
+            <Button
+              variant="secondary"
               onClick={() => {
                 document
                   .getElementById('dossier-connection-tracer')
                   ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
               }}
-              className="inline-flex items-center gap-1.5 rounded-md border border-input-border bg-[#fcfcf7] px-3.5 py-2 text-xs font-semibold text-[#1a211d] hover:border-[#245c3a] hover:text-[#245c3a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#245c3a] cursor-pointer"
             >
-              <GitBranch className="h-3.5 w-3.5" aria-hidden="true" />
+              <GitBranch className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span>Check a connection</span>
-            </button>
+            </Button>
           )}
           {onOpenCatalogDrawer && dossier.ddkTables.length > 0 && (
-            <button
-              type="button"
+            <Button
+              variant="secondary"
               onClick={() => onOpenCatalogDrawer(dossier)}
-              className="inline-flex items-center gap-1.5 rounded-md border border-[#dfe5dc] bg-white px-3 py-2 text-xs font-semibold text-[#4f6055] hover:border-[#245c3a] hover:text-[#245c3a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#245c3a] cursor-pointer"
             >
-              <Database className="h-3.5 w-3.5" aria-hidden="true" />
+              <Database className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span>Source tables</span>
-            </button>
+            </Button>
           )}
-        </div>
+        </ControlRow>
       </div>
 
       {dossier.staleData?.stale && (
@@ -176,60 +167,51 @@ export function DossierHeader({
       )}
 
       {dossier.conflictCount > 0 && (
-        <div className="mt-5 flex flex-wrap items-center gap-3 rounded-lg border border-[#8c3b23]/30 bg-[#fdf5f3] px-4 py-3 text-xs text-[#6e2c18]">
-          <AlertTriangle
-            className="h-4 w-4 shrink-0 text-[#8c3b23]"
-            aria-hidden="true"
-          />
+        <Notice tone="err" role="note" className="mt-4">
           <span className="font-semibold">
             {dossier.conflictCount} relationship{' '}
             {dossier.conflictCount === 1 ? 'record carries' : 'records carry'} a
             source data conflict flag in the entity graph (not a finding of
             misconduct).
-          </span>
-          <span className="text-[#6e2c18]/85">
-            Review the flagged rows below to inspect overlapping dates or source
-            record discrepancies.
-          </span>
-        </div>
+          </span>{' '}
+          Review the flagged rows below to inspect overlapping dates or source
+          record discrepancies.
+        </Notice>
       )}
 
       {dossier.parentOrg &&
         (dossier.parentOrg.subsidiaryCount > 0 ||
           dossier.parentOrg.name !== dossier.title) && (
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#e7c8b7] bg-[#fbf0ea] px-4 py-2.5 text-xs">
-            <div className="flex items-center gap-2 text-[#1a211d]">
-              <Building2
-                className="h-4 w-4 shrink-0 text-[#964724]"
-                aria-hidden="true"
+          <div className="mt-4 flex flex-wrap items-center gap-2 rounded-md border border-line bg-subtle px-4 py-2.5 text-sm text-ink">
+            <Building2
+              className="h-4 w-4 shrink-0 text-ink-secondary"
+              aria-hidden="true"
+            />
+            <span>
+              <strong>Parent and subsidiaries:</strong> Linked to ultimate parent{' '}
+              <CivicLink
+                text={dossier.parentOrg.name}
+                explicitArchetype="corporate-family"
+                explicitKey={dossier.parentOrg.id}
+                className="font-semibold"
               />
-              <span>
-                <strong>Parent &amp; Subsidiaries:</strong> Linked to ultimate
-                parent{' '}
-                <CivicLink
-                  text={dossier.parentOrg.name}
-                  explicitArchetype="corporate-family"
-                  explicitKey={dossier.parentOrg.id}
-                  className="font-semibold"
-                />
-                {dossier.parentOrg.subsidiaryCount > 0 ? (
-                  <>
-                    {' '}
-                    with{' '}
-                    <span className="font-mono font-semibold tabular-nums">
-                      {dossier.parentOrg.subsidiaryCount}
-                    </span>{' '}
-                    linked{' '}
-                    {dossier.parentOrg.subsidiaryCount === 1
-                      ? 'subsidiary'
-                      : 'subsidiaries'}
-                    .
-                  </>
-                ) : (
-                  '.'
-                )}
-              </span>
-            </div>
+              {dossier.parentOrg.subsidiaryCount > 0 ? (
+                <>
+                  {' '}
+                  with{' '}
+                  <span className="font-mono font-semibold tabular-nums">
+                    {dossier.parentOrg.subsidiaryCount}
+                  </span>{' '}
+                  linked{' '}
+                  {dossier.parentOrg.subsidiaryCount === 1
+                    ? 'subsidiary'
+                    : 'subsidiaries'}
+                  .
+                </>
+              ) : (
+                '.'
+              )}
+            </span>
           </div>
         )}
 
@@ -245,27 +227,25 @@ export function DossierHeader({
           />
         </div>
       ) : (
-        <div className="mt-5 grid grid-cols-1 lg:grid-cols-12 gap-6 border-t border-[#edf1eb] pt-5">
+        <div className="mt-5 grid grid-cols-1 lg:grid-cols-12 gap-6 border-t border-line-subtle pt-5">
           <div className="lg:col-span-8 space-y-2">
             {archetype === 'executive-order' && dossier.documentContent && (
-              <div className="text-xs font-semibold uppercase tracking-wide text-muted">
+              <div className="text-xs font-semibold text-ink-muted">
                 Source excerpt (Federal Register)
               </div>
             )}
-            <p className="text-sm sm:text-[15px] leading-relaxed text-[#1a211d]">
+            <p className="text-sm sm:text-base leading-relaxed text-ink">
               {dossier.plainSummary}
             </p>
             {dossier.whyItMatters?.trim() && (
-              <p className="text-xs sm:text-sm leading-relaxed text-[#4f6055]">
-                <strong className="font-semibold text-[#1a211d]">
-                  Context:
-                </strong>{' '}
+              <p className="text-sm leading-relaxed text-ink-secondary">
+                <strong className="font-semibold text-ink">Context:</strong>{' '}
                 {dossier.whyItMatters}
               </p>
             )}
           </div>
-          <div className="lg:col-span-4 border-t lg:border-t-0 lg:border-l border-[#edf1eb] pt-4 lg:pt-0 lg:pl-5">
-            <div className="text-xs font-semibold uppercase tracking-wide text-muted">
+          <div className="lg:col-span-4 border-t lg:border-t-0 lg:border-l border-line-subtle pt-4 lg:pt-0 lg:pl-5">
+            <div className="text-xs font-semibold text-ink-muted">
               {dossier.identifiersHeading ?? 'Official IDs'}
             </div>
             <dl className="mt-2 space-y-1.5 text-xs">
@@ -274,6 +254,6 @@ export function DossierHeader({
           </div>
         </div>
       )}
-    </section>
+    </Card>
   );
 }

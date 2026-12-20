@@ -2,6 +2,10 @@ import { Download, RotateCcw, Search } from 'lucide-react';
 import type { DashboardExploreResponse } from '../../../types/entities';
 import type { ExplorerRequest } from '../../../utils/destinationModel';
 import { formatAllFilterOptionLabel } from '../../../utils/formatters';
+import { Button } from '../../ui/Button';
+import { ControlRow, SelectField, TextInput } from '../../ui/ControlRow';
+import { FilterChip } from '../../ui/FilterChip';
+import { StatusBadge } from '../../ui/StatusBadge';
 
 export interface ExplorerFilterBarProps {
   data: DashboardExploreResponse | null;
@@ -34,27 +38,20 @@ export function ExplorerFilterBar({
         <div
           role="tablist"
           aria-label="Dataset views"
-          className="flex flex-wrap items-center gap-1.5 border-b border-[#edf1eb] pb-3"
+          className="flex flex-wrap items-center gap-2 border-b border-line-subtle pb-3"
         >
           {data.tabs.map((tab) => {
             const isActive = tab.id === data.activeTab;
             return (
-              <button
+              <FilterChip
                 key={tab.id}
-                type="button"
                 role="tab"
-                aria-selected={isActive}
+                active={isActive}
+                label={tab.label}
                 onClick={() =>
                   onPushUpdate({ tab: tab.id, filter: 'all', sort: undefined, page: 1 })
                 }
-                className={`rounded-md border px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-                  isActive
-                    ? 'border-[#245c3a] bg-[#245c3a] text-white'
-                    : 'border-[#dfe5dc] bg-[#fcfcf7] text-[#3a4a40] hover:border-[#245c3a] hover:text-[#1a211d]'
-                }`}
-              >
-                {tab.label}
-              </button>
+              />
             );
           })}
         </div>
@@ -65,76 +62,72 @@ export function ExplorerFilterBar({
           e.preventDefault();
           onPushUpdate({ query: draftQuery.trim(), page: 1 });
         }}
-        className="flex flex-wrap items-center gap-2.5"
       >
-        <div className="relative flex-1 min-w-[220px]">
-          <Search
-            className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted"
-            aria-hidden="true"
-          />
-          <input
-            type="text"
-            maxLength={120}
-            value={draftQuery}
-            onChange={(e) => onChangeDraftQuery(e.target.value)}
-            aria-label="Search records in this dashboard"
-            placeholder={data?.searchPlaceholder || 'Search records...'}
-            className="w-full rounded-md border border-input-border bg-[#fcfcf7] pl-9 pr-3 py-2 text-sm text-[#1a211d] placeholder:text-muted focus:border-[#245c3a] focus:outline-none focus:ring-2 focus:ring-[#245c3a]/20"
-          />
-        </div>
+        <ControlRow>
+          <div className="relative flex-1 min-w-52">
+            <Search
+              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted"
+              aria-hidden="true"
+            />
+            <TextInput
+              type="text"
+              maxLength={120}
+              value={draftQuery}
+              onChange={(e) => onChangeDraftQuery(e.target.value)}
+              aria-label="Search records in this dashboard"
+              placeholder={data?.searchPlaceholder || 'Search records...'}
+              className="w-full pl-9 pr-3"
+            />
+          </div>
 
-        {data?.filterOptions && data.filterOptions.length > 1 && (
-          <select
-            aria-label={data.filterLabel || 'Filter records'}
-            value={activeFilter}
-            onChange={(e) => onPushUpdate({ filter: e.target.value, page: 1 })}
-            className="max-w-[240px] rounded-md border border-input-border bg-[#fcfcf7] px-3 py-2 text-xs font-medium text-[#1a211d] focus:border-[#245c3a] focus:outline-none"
-          >
-            <option value="all">{formatAllFilterOptionLabel(data.filterLabel)}</option>
-            {data.filterOptions.map((opt) => (
-              <option key={opt.value} value={opt.value}>
-                {opt.label}
-              </option>
-            ))}
-          </select>
-        )}
+          {data?.filterOptions && data.filterOptions.length > 1 && (
+            <SelectField
+              aria-label={data.filterLabel || 'Filter records'}
+              value={activeFilter}
+              onChange={(e) => onPushUpdate({ filter: e.target.value, page: 1 })}
+              className="max-w-60"
+            >
+              <option value="all">{formatAllFilterOptionLabel(data.filterLabel)}</option>
+              {data.filterOptions.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </SelectField>
+          )}
 
-        <button
-          type="submit"
-          disabled={loading}
-          className="rounded-md bg-[#245c3a] px-4 py-2 text-xs sm:text-sm font-semibold text-white hover:bg-[#1b472c] transition-colors cursor-pointer whitespace-nowrap"
-        >
-          {loading ? 'Searching...' : 'Search'}
-        </button>
+          <Button type="submit" variant="primary" disabled={loading}>
+            {loading ? 'Searching...' : 'Search'}
+          </Button>
 
-        {hasFiltersActive && (
-          <button
-            type="button"
-            onClick={() => {
-              onChangeDraftQuery('');
-              onPushUpdate({ query: '', filter: 'all', page: 1 });
-            }}
-            className="inline-flex items-center gap-1 rounded-md border border-[#dfe5dc] bg-white px-2.5 py-2 text-xs font-semibold text-[#4f6055] hover:border-[#245c3a] hover:text-[#245c3a] cursor-pointer"
-          >
-            <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Reset</span>
-          </button>
-        )}
+          {hasFiltersActive && (
+            <Button
+              variant="secondary"
+              onClick={() => {
+                onChangeDraftQuery('');
+                onPushUpdate({ query: '', filter: 'all', page: 1 });
+              }}
+            >
+              <RotateCcw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>Reset</span>
+            </Button>
+          )}
 
-        {data && data.totalRows > 0 && (
-          <a
-            href={csvHref}
-            download
-            className="ml-auto inline-flex items-center gap-1.5 rounded-md border border-input-border bg-[#fcfcf7] px-3 py-2 text-xs font-semibold text-[#245c3a] hover:bg-[#e9f1ea] whitespace-nowrap"
-          >
-            <Download className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Export matching CSV</span>
-          </a>
-        )}
+          {data && data.totalRows > 0 && (
+            <a
+              href={csvHref}
+              download
+              className="sm:ml-auto inline-flex min-h-11 sm:min-h-0 sm:h-9 items-center justify-center gap-1.5 rounded-md border border-line-strong bg-card px-3.5 font-sans text-sm font-semibold text-link hover:border-accent-line hover:bg-subtle whitespace-nowrap transition-colors"
+            >
+              <Download className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>Export matching CSV</span>
+            </a>
+          )}
+        </ControlRow>
       </form>
 
-      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#4f6055]">
-        <span role="status" className="font-mono tabular-nums">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-ink-secondary">
+        <span role="status" className="font-sans">
           {loading && !data
             ? 'Loading live records...'
             : data
@@ -143,11 +136,7 @@ export function ExplorerFilterBar({
                 : '0 matching records'
               : ''}
         </span>
-        {data?.scopeNote && (
-          <span className="rounded border border-[#e3d3b8] bg-[#fcf8f0] px-2.5 py-1 text-xs text-[#5c4d35]">
-            {data.scopeNote}
-          </span>
-        )}
+        {data?.scopeNote && <StatusBadge tone="warn">{data.scopeNote}</StatusBadge>}
       </div>
     </>
   );

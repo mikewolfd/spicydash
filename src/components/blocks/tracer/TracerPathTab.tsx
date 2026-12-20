@@ -9,6 +9,10 @@ import { formatRelationshipLabel } from '../../../utils/formatters';
 import { buildOrderedPathChain } from '../../../utils/graphKernel';
 import type { GraphSummaryResponse } from '../../../utils/multiCatalogClient';
 import { CivicLink } from '../../CivicLink';
+import { Button } from '../../ui/Button';
+import { CardWell } from '../../ui/Card';
+import { SelectField } from '../../ui/ControlRow';
+import { StatusBadge } from '../../ui/StatusBadge';
 import { TracerNodeAutocomplete } from './TracerNodeAutocomplete';
 
 interface TracerPathTabProps {
@@ -37,7 +41,7 @@ function renderChainNode(
   isCurrentAnchor: boolean
 ) {
   if (isCurrentAnchor) {
-    return <span className="font-semibold text-[#1a211d]">{node.label}</span>;
+    return <span className="font-semibold text-ink">{node.label}</span>;
   }
   return (
     <CivicLink
@@ -99,7 +103,7 @@ export function TracerPathTab({
           <div className="md:col-span-4">
             <TracerNodeAutocomplete
               id="conn-from-input"
-              label="First Person or Organization"
+              label="First person or organization"
               value={fromValue}
               placeholder="Pick or type a person, agency, or org..."
               onChangeText={onFromTextChange}
@@ -113,8 +117,8 @@ export function TracerPathTab({
             id="conn-to-input"
             label={
               isAnchored
-                ? 'Target Person, Company, Agency, or Committee'
-                : 'Second Person or Organization'
+                ? 'Target person, company, agency, or committee'
+                : 'Second person or organization'
             }
             value={toValue}
             placeholder="Type to pick from indexed entities..."
@@ -126,59 +130,60 @@ export function TracerPathTab({
         <div className="md:col-span-2">
           <label
             htmlFor="conn-hops-select"
-            className="block text-xs font-semibold text-[#3a4a40] mb-1"
+            className="block text-xs font-semibold text-ink-secondary mb-1"
           >
-            Max Steps
+            Max steps
           </label>
-          <select
+          <SelectField
             id="conn-hops-select"
             value={maxHops}
             onChange={(e) => onMaxHopsChange(Number(e.target.value))}
-            className="w-full rounded-md border border-input-border bg-[#fcfcf7] px-3 py-2 text-sm text-[#1a211d] focus:border-[#245c3a] focus:outline-none"
+            className="w-full"
           >
             <option value={2}>Up to 2 steps</option>
             <option value={3}>Up to 3 steps</option>
             <option value={4}>Up to 4 steps</option>
-          </select>
+          </SelectField>
         </div>
 
         <div className={isAnchored ? 'md:col-span-3' : 'md:col-span-2'}>
-          <button
+          <Button
             type="submit"
+            variant="secondary"
             disabled={
               loading || !toValue.trim() || (!isAnchored && !fromValue.trim())
             }
-            className="w-full inline-flex items-center justify-center gap-1.5 rounded-md bg-[#245c3a] px-4 py-2 text-sm font-semibold text-white whitespace-nowrap hover:bg-[#1b472c] disabled:opacity-55 cursor-pointer"
+            className="w-full"
           >
             <GitBranch className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>{loading ? 'Tracing...' : 'Find Connection'}</span>
-          </button>
+            <span>{loading ? 'Tracing...' : 'Find connection'}</span>
+          </Button>
         </div>
       </form>
 
       {isAnchored && quickTargets.length > 0 && (
-        <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-[#4f6055]">
-          <span className="text-muted">Top targets:</span>
+        <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-ink-secondary">
+          <span className="text-ink-muted">Top targets:</span>
           {quickTargets.map((target) => (
-            <button
+            <Button
               key={target.id}
-              type="button"
+              variant="secondary"
+              size="compact"
               onClick={() => onPickQuickTarget(target)}
-              className="rounded-md border border-[#dfe5dc] bg-[#f3f6f1] px-2.5 py-1 text-xs font-medium text-[#1d4c30] transition-colors hover:border-[#245c3a] hover:bg-[#e9f1ea] cursor-pointer"
             >
               {target.label}
-            </button>
+            </Button>
           ))}
         </div>
       )}
 
       {!isAnchored && summary?.demoPathPair && (
-        <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-[#4f6055]">
+        <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-ink-secondary">
           <span>Try a verified live pair:</span>
           <button
             type="button"
             onClick={onPickDemoPair}
-            className="font-semibold text-[#245c3a] hover:underline cursor-pointer"
+            className="min-h-11 sm:min-h-6 inline-flex items-center font-semibold text-link hover:underline cursor-pointer"
           >
             {summary.demoPathPair.from.label} → {summary.demoPathPair.to.label}
           </button>
@@ -186,30 +191,30 @@ export function TracerPathTab({
       )}
 
       {error && (
-        <p className="mt-3 text-xs font-medium text-[#8c3b23]">{error}</p>
+        <p className="mt-3 text-xs font-medium text-err-ink">{error}</p>
       )}
 
       {result && (
-        <div className="mt-4 border-t border-[#edf1eb] pt-4">
+        <div className="mt-4 border-t border-line-subtle pt-4">
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
             <span
               className={`font-semibold ${
-                result.found ? 'text-[#245c3a]' : 'text-[#8c3b23]'
+                result.found ? 'text-ok-ink' : 'text-err-ink'
               }`}
             >
               {result.found
                 ? `Connected in ${result.hopCount} step${result.hopCount === 1 ? '' : 's'}`
                 : 'No connection found within the step limit'}
             </span>
-            <span className="text-[#4f6055]">{result.note}</span>
+            <span className="text-ink-secondary">{result.note}</span>
           </div>
 
           {chain && (
-            <div className="mt-3 rounded-lg border border-[#e4eae1] bg-[#fcfcf7] px-3.5 py-3">
+            <CardWell className="mt-3">
               <div
                 role="list"
                 aria-label="Connection chain"
-                className="flex flex-wrap items-center gap-x-2 gap-y-2 text-xs sm:text-sm"
+                className="flex flex-wrap items-center gap-x-2 gap-y-2 text-sm"
               >
                 <span role="listitem">
                   {renderChainNode(
@@ -231,18 +236,13 @@ export function TracerPathTab({
                   const relationTitle = `${hop.edge.subjectLabel} · ${relLabel} · ${hop.edge.objectLabel}`;
                   return (
                     <Fragment key={`${hop.edge.key}-${idx}`}>
-                      <span
-                        title={relationTitle}
-                        className="inline-flex items-center gap-1 rounded bg-[#e9f1ea] px-2 py-0.5 text-xs font-medium text-[#245c3a]"
-                      >
+                      <StatusBadge tone="ok" title={relationTitle}>
                         {!isForward && <span aria-hidden="true">←</span>}
                         <span>{relLabel}</span>
                         {isForward && <span aria-hidden="true">→</span>}
-                      </span>
+                      </StatusBadge>
                       {hop.edge.conflict && (
-                        <span className="text-xs font-semibold text-[#8c3b23]">
-                          (Conflict flagged)
-                        </span>
+                        <StatusBadge tone="err">Conflict flagged</StatusBadge>
                       )}
                       <span role="listitem">
                         {renderChainNode(
@@ -261,11 +261,11 @@ export function TracerPathTab({
               </div>
 
               {uniqueRoleDetails.length > 0 && (
-                <p className="mt-2 text-xs leading-relaxed text-[#4f6055] line-clamp-2">
+                <p className="mt-2 text-xs leading-relaxed text-ink-secondary line-clamp-2">
                   {uniqueRoleDetails.join(' · ')}
                 </p>
               )}
-            </div>
+            </CardWell>
           )}
         </div>
       )}

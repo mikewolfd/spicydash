@@ -17,12 +17,23 @@ export function Modal({ titleId, descriptionId, side, onClose, children }: Modal
     return () => element.close();
   }, []);
   return (
-    <dialog ref={ref} aria-labelledby={titleId} aria-describedby={descriptionId}
-      className="fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none bg-transparent text-ink backdrop:bg-ink/40 backdrop:backdrop-blur-[1px]"
+    <dialog
+      ref={ref}
+      aria-labelledby={titleId}
+      aria-describedby={descriptionId}
+      className="fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none bg-transparent text-ink backdrop:bg-ink/40"
       onCancel={onClose}
     >
-      <div className={side ? 'flex h-full justify-end' : 'flex h-full items-center justify-center p-4'}
-        onClick={event => { if (event.target === event.currentTarget) onClose(); }}>
+      <div
+        className={
+          side
+            ? 'flex h-full justify-end'
+            : 'flex h-full items-center justify-center p-4'
+        }
+        onClick={(event) => {
+          if (event.target === event.currentTarget) onClose();
+        }}
+      >
         {children}
       </div>
     </dialog>

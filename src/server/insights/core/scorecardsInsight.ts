@@ -357,8 +357,8 @@ export function buildScorecardsInsight(
           max: 100,
           unit: '%',
           series: [
-            { key: 'lcv', label: 'LCV Environmental', color: '#245c3a' },
-            { key: 'heritage', label: 'Heritage Conservative', color: '#995e0d' },
+            { key: 'lcv', label: 'LCV Environmental', color: 'var(--color-chart-1)' },
+            { key: 'heritage', label: 'Heritage Conservative', color: 'var(--color-chart-2)' },
           ],
           items: closestRatings.map((m): DumbbellItem => {
             const dots = [

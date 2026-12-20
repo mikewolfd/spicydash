@@ -284,7 +284,7 @@ function buildHealthcareTables(params: {
           bottomRight: 'Larger patient cohort, lower unit cost',
         },
         legend: [
-          { key: 'Part D', label: 'Part D + Medicaid (all-manufacturer totals)', color: '#245c3a' },
+          { key: 'Part D', label: 'Part D + Medicaid (all-manufacturer totals)', color: 'var(--color-chart-1)' },
         ],
         points: leaders
           .filter((d) => d.beneficiaries > 0 && d.perPatientUsd > 0)
@@ -300,7 +300,7 @@ function buildHealthcareTables(params: {
             sizeLabel: formatUsdCompact(d.totalUsd),
             groupKey: 'Part D',
             groupLabel: 'Medicare Part D + Medicaid (all-manufacturer totals)',
-            color: '#245c3a',
+            color: 'var(--color-chart-1)',
             detail: `${formatUsdCompact(d.partDUsd)} Part D + ${formatUsdCompact(d.medicaidUsd)} Medicaid before rebates.`,
             stafferNote: `CMS ${combinedYear} all_manufacturers gross outlays before rebates`,
           })),

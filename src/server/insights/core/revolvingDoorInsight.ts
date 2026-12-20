@@ -92,9 +92,9 @@ function buildSenateTradesSection(
         { value: 5_000_000, label: '$5M' },
       ],
       legend: [
-        { key: 'purchase', label: 'Purchase', color: '#245c3a' },
-        { key: 'sale', label: 'Sale', color: '#b84434' },
-        { key: 'other', label: 'Exchange / Other', color: '#9a6510' },
+        { key: 'purchase', label: 'Purchase', color: 'var(--color-chart-1)' },
+        { key: 'sale', label: 'Sale', color: 'var(--color-chart-4)' },
+        { key: 'other', label: 'Exchange / Other', color: 'var(--color-chart-2)' },
       ],
       items: topSenateTx.map((t, idx): RangeBarItem => {
         const ticker = t.ticker && t.ticker !== '--' ? ` (${t.ticker})` : '';
@@ -109,10 +109,10 @@ function buildSenateTradesSection(
             : 'other';
         const color =
           directionKey === 'purchase'
-            ? '#245c3a'
+            ? 'var(--color-chart-1)'
             : directionKey === 'sale'
-              ? '#b84434'
-              : '#9a6510';
+              ? 'var(--color-chart-4)'
+              : 'var(--color-chart-2)';
         const low = Math.max(10_000, toNum(t.amount_lower_usd) || 15_000);
         const high = Math.max(
           low * 1.3,

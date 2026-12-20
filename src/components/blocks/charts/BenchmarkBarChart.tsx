@@ -9,18 +9,19 @@ export interface BenchmarkBarChartProps {
 }
 
 export function BenchmarkBarChart({ chart }: BenchmarkBarChartProps) {
-  const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
+  const [selectedIdx, setSelectedIdx] = useState<number>(0);
   const { benchmark, benchmarkPct, ticks, rows } = useMemo(
     () => computeBenchmarkBarLayout(chart),
     [chart]
   );
-  const activePoint = hoveredIdx != null ? chart.points[hoveredIdx] ?? null : null;
+  const safeIdx = selectedIdx < chart.points.length ? selectedIdx : 0;
+  const activePoint = chart.points[safeIdx] ?? null;
 
   return (
     <div className="mt-4">
-      <div className="hidden sm:grid sm:grid-cols-[200px_1fr_132px] items-end gap-4 pb-2 border-b border-[#dfe5dc] text-xs font-mono text-muted">
-        <span className="font-sans font-semibold">Agency</span>
-        <div className="relative h-8">
+      <div className="hidden sm:grid sm:grid-cols-12 items-end gap-4 pb-2 border-b border-line text-xs font-mono text-ink-muted">
+        <span className="sm:col-span-3 font-sans font-semibold text-ink-secondary">Agency</span>
+        <div className="sm:col-span-6 relative h-8">
           {ticks.map((t) => (
             <span
               key={t.value}
@@ -31,35 +32,49 @@ export function BenchmarkBarChart({ chart }: BenchmarkBarChartProps) {
             </span>
           ))}
           <span
-            className="absolute top-0 -translate-x-1/2 font-sans text-xs font-semibold text-[#b84434] whitespace-nowrap"
+            className="absolute top-0 -translate-x-1/2 font-sans text-xs font-semibold text-err-ink whitespace-nowrap"
             style={{ left: `${benchmarkPct}%` }}
           >
             {benchmark}d reference
           </span>
         </div>
-        <span className="text-right font-sans font-semibold">Avg. days</span>
+        <span className="sm:col-span-3 text-right font-sans font-semibold text-ink-secondary">
+          Avg. days
+        </span>
       </div>
 
-      <div className="divide-y divide-[#edf1eb]">
-        {rows.map(({ pt, idx, widthPct, barColor, statusColorClass, deltaText }) => {
-          const isActive = hoveredIdx === idx;
-          const isDimmed = hoveredIdx != null && !isActive;
+      <div className="divide-y divide-line-subtle">
+        {rows.map(({ pt, idx, widthPct, statusColorClass, deltaText }) => {
+          const isActive = safeIdx === idx;
+          const isOver = pt.primaryValue > benchmark;
+          const isNear = !isOver && pt.primaryValue >= benchmark * 0.78;
+          const barClass = isOver
+            ? 'bg-err-solid'
+            : isNear
+              ? 'bg-warn-line'
+              : 'bg-accent';
 
           return (
             <div
               key={pt.label}
+              role="button"
               tabIndex={0}
-              onMouseEnter={() => setHoveredIdx(idx)}
-              onMouseLeave={() => setHoveredIdx(null)}
-              onFocus={() => setHoveredIdx(idx)}
-              onBlur={() => setHoveredIdx(null)}
+              onMouseEnter={() => setSelectedIdx(idx)}
+              onFocus={() => setSelectedIdx(idx)}
+              onClick={() => setSelectedIdx(idx)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  setSelectedIdx(idx);
+                }
+              }}
               aria-label={`${pt.label}: ${pt.primaryLabel}, ${deltaText} (${benchmark}-day benchmark)`}
-              className={`grid grid-cols-1 sm:grid-cols-[200px_1fr_132px] items-center gap-2 sm:gap-4 py-3 transition-opacity duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#245c3a] ${
-                isDimmed ? '' : 'focus-within:bg-sage-tint'
+              className={`grid grid-cols-1 sm:grid-cols-12 items-center gap-2 sm:gap-4 py-3 px-2 rounded-md cursor-pointer transition-colors ${
+                isActive ? 'bg-subtle' : 'hover:bg-subtle'
               }`}
             >
-              <div className="min-w-0">
-                <div className="text-xs sm:text-sm font-semibold text-[#1a211d] truncate">
+              <div className="sm:col-span-3 min-w-0">
+                <div className="font-sans text-sm font-semibold text-ink truncate">
                   <CivicLink
                     text={pt.label}
                     destination={pt.destination}
@@ -68,52 +83,52 @@ export function BenchmarkBarChart({ chart }: BenchmarkBarChartProps) {
                   >
                     <span className="truncate">{pt.label}</span>
                     {pt.targetRecordId && (
-                      <ArrowRight className="h-3 w-3 shrink-0" aria-hidden="true" />
+                      <ArrowRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                     )}
                   </CivicLink>
                 </div>
                 {pt.meta && (
-                  <div className="text-xs text-[#56685d] truncate">{pt.meta}</div>
+                  <div className="font-sans text-xs text-ink-muted truncate">{pt.meta}</div>
                 )}
               </div>
 
-              <div className="relative h-6 flex items-center">
-                <div className="h-2.5 w-full overflow-hidden rounded-full bg-[#edf1eb]">
+              <div className="sm:col-span-6 relative h-6 flex items-center">
+                <div className="h-2.5 w-full overflow-hidden rounded-sm bg-subtle border border-line-subtle">
                   <div
-                    className="h-full rounded-full"
-                    style={{ width: `${widthPct}%`, backgroundColor: barColor }}
+                    className={`h-full rounded-sm ${barClass}`}
+                    style={{ width: `${widthPct}%` }}
                   />
                 </div>
                 <span
                   aria-hidden="true"
-                  className="pointer-events-none absolute top-0 bottom-0 border-l-2 border-dashed border-[#b84434]/75"
+                  className="pointer-events-none absolute top-0 bottom-0 border-l-2 border-dashed border-err-line"
                   style={{ left: `${benchmarkPct}%` }}
                 />
               </div>
 
-              <div className="flex sm:flex-col items-baseline sm:items-end justify-between sm:justify-center gap-2 sm:gap-0 font-mono text-xs tabular-nums whitespace-nowrap">
-                <span className="font-semibold text-[#1a211d]">{pt.primaryLabel}</span>
-                <span className={`text-xs font-medium ${statusColorClass}`}>{deltaText}</span>
+              <div className="sm:col-span-3 flex sm:flex-col items-baseline sm:items-end justify-between sm:justify-center gap-2 sm:gap-0 font-mono text-xs tabular-nums whitespace-nowrap">
+                <span className="font-semibold text-ink">{pt.primaryLabel}</span>
+                <span className={`font-medium ${statusColorClass}`}>{deltaText}</span>
               </div>
             </div>
           );
         })}
       </div>
 
-      <div className="mt-3 min-h-[46px] rounded-lg border border-[#e5ebe2] bg-[#fcfcf7] px-3.5 py-2 text-xs text-[#3a4a40]">
+      <div className="mt-3 rounded-md border border-line-subtle bg-paper px-3.5 py-2.5 font-sans text-xs text-ink-secondary">
         {activePoint ? (
           <div>
-            <span className="font-semibold text-[#1a211d]">{activePoint.label}</span>
+            <span className="font-semibold text-ink">{activePoint.label}</span>
             {activePoint.meta && (
-              <span className="ml-2 text-[#56685d]">· {activePoint.meta}</span>
+              <span className="ml-2 text-ink-muted">· {activePoint.meta}</span>
             )}
             {activePoint.note && (
-              <div className="mt-0.5 text-[#4f6055]">{activePoint.note}</div>
+              <div className="mt-0.5 text-ink-secondary">{activePoint.note}</div>
             )}
           </div>
         ) : (
-          <span className="text-muted">
-            Dashed vertical line marks the {benchmark}-day Executive Order 12866 review benchmark. Hover any agency for full volume and major-rule context.
+          <span className="text-ink-muted">
+            Dashed vertical line marks the {benchmark}-day Executive Order 12866 review benchmark. Select any agency for full volume and major-rule context.
           </span>
         )}
       </div>

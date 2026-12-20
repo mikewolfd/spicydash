@@ -1,5 +1,7 @@
+import { useState } from 'react';
 import { ChevronLeft, ChevronRight, Search } from 'lucide-react';
 import type { RoleFilterOption } from '../../hooks/useArchetypeDossier';
+import { useIsPhone } from '../../hooks/useMediaQuery';
 import type { CivicDestination } from '../../types/navigation';
 import type {
   EntityRelationshipsPageResponse,
@@ -7,8 +9,17 @@ import type {
 } from '../../types/graph';
 import type { LiveArchetypeDossier } from '../../types/entities';
 import type { GroupedRelationship } from '../../utils/relationshipGrouping';
+import { Button } from '../ui/Button';
+import { Card } from '../ui/Card';
+import { ControlRow, TextInput } from '../ui/ControlRow';
 import { FilterChip } from '../ui/FilterChip';
-import { DossierRelationshipGroupRow } from './DossierRelationshipGroupRow';
+import { Notice } from '../ui/Notice';
+import {
+  DossierRelationshipGroupCard,
+  DossierRelationshipGroupRow,
+} from './DossierRelationshipGroupRow';
+
+const PHONE_INITIAL_GROUPS = 5;
 
 interface DossierRelationshipsSectionProps {
   dossier: LiveArchetypeDossier;
@@ -32,6 +43,125 @@ interface DossierRelationshipsSectionProps {
   onPageChange: (nextPage: number) => void;
 }
 
+interface RelationshipsListBodyProps {
+  isPhone: boolean;
+  relLoading: boolean;
+  groupedRelationships: GroupedRelationship[];
+  visiblePhoneGroups: GroupedRelationship[];
+  phoneShowAll: boolean;
+  expandedRelGroups: Record<string, boolean>;
+  activeRelationships: GraphEdgeRecord[];
+  mergedDestinations: Record<string, CivicDestination>;
+  onToggleGroup: (groupKey: string) => void;
+  onTogglePhoneShowAll: () => void;
+}
+
+function RelationshipsListBody({
+  isPhone,
+  relLoading,
+  groupedRelationships,
+  visiblePhoneGroups,
+  phoneShowAll,
+  expandedRelGroups,
+  activeRelationships,
+  mergedDestinations,
+  onToggleGroup,
+  onTogglePhoneShowAll,
+}: RelationshipsListBodyProps) {
+  if (isPhone) {
+    return (
+      <div className={relLoading ? 'opacity-70' : ''}>
+        {groupedRelationships.length === 0 ? (
+          <div className="px-4 py-6 text-center text-sm text-ink-muted">
+            {relLoading
+              ? 'Loading connected records...'
+              : 'No relationships match this search or role filter.'}
+          </div>
+        ) : (
+          <>
+            <ul
+              aria-label="Connected people and organizations"
+              className="divide-y divide-line-subtle"
+            >
+              {visiblePhoneGroups.map((group, idx) => (
+                <DossierRelationshipGroupCard
+                  key={group.groupKey}
+                  group={group}
+                  idx={idx}
+                  isExpanded={Boolean(expandedRelGroups[group.groupKey])}
+                  onToggle={onToggleGroup}
+                  activeRelationships={activeRelationships}
+                  mergedDestinations={mergedDestinations}
+                />
+              ))}
+            </ul>
+            {groupedRelationships.length > PHONE_INITIAL_GROUPS && (
+              <div className="border-t border-line-subtle px-4 py-3 flex justify-center">
+                <Button variant="secondary" onClick={onTogglePhoneShowAll}>
+                  {phoneShowAll
+                    ? `Show first ${PHONE_INITIAL_GROUPS} records`
+                    : `Show all ${groupedRelationships.length} records on this page`}
+                </Button>
+              </div>
+            )}
+          </>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full text-left border-collapse text-sm">
+        <thead>
+          <tr className="border-b border-line bg-subtle text-xs font-semibold text-ink-secondary">
+            <th scope="col" className="px-4 py-3">
+              Connected person or organization
+            </th>
+            <th scope="col" className="px-4 py-3 min-w-44">
+              Role
+            </th>
+            <th scope="col" className="px-4 py-3 whitespace-nowrap">
+              Date and context
+            </th>
+            <th scope="col" className="px-4 py-3">
+              Role details
+            </th>
+          </tr>
+        </thead>
+        <tbody
+          className={`divide-y divide-line-subtle ${relLoading ? 'opacity-70' : ''}`}
+        >
+          {groupedRelationships.length === 0 ? (
+            <tr>
+              <td
+                colSpan={4}
+                className="px-4 py-6 text-center text-sm text-ink-muted"
+              >
+                {relLoading
+                  ? 'Loading connected records...'
+                  : 'No relationships match this search or role filter.'}
+              </td>
+            </tr>
+          ) : (
+            groupedRelationships.map((group, idx) => (
+              <DossierRelationshipGroupRow
+                key={group.groupKey}
+                group={group}
+                idx={idx}
+                isExpanded={Boolean(expandedRelGroups[group.groupKey])}
+                onToggle={onToggleGroup}
+                activeRelationships={activeRelationships}
+                mergedDestinations={mergedDestinations}
+              />
+            ))
+          )}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 export function DossierRelationshipsSection({
   dossier,
   relPageData,
@@ -53,6 +183,9 @@ export function DossierRelationshipsSection({
   onToggleGroup,
   onPageChange,
 }: DossierRelationshipsSectionProps) {
+  const isPhone = useIsPhone();
+  const [phoneShowAll, setPhoneShowAll] = useState(false);
+
   if (
     dossier.relationships.length === 0 &&
     (!relPageData || relPageData.totalRelationships === 0)
@@ -60,92 +193,89 @@ export function DossierRelationshipsSection({
     return null;
   }
 
+  const visiblePhoneGroups =
+    phoneShowAll || groupedRelationships.length <= PHONE_INITIAL_GROUPS
+      ? groupedRelationships
+      : groupedRelationships.slice(0, PHONE_INITIAL_GROUPS);
+
   return (
-    <section
+    <Card
+      as="section"
       id="profile-relationships"
-      className="scroll-mt-24 rounded-xl border border-[#dfe5dc] bg-white overflow-hidden"
+      padding="none"
+      className="scroll-mt-24 overflow-hidden"
     >
-      <div className="p-5 sm:p-6 border-b border-[#edf1eb]">
+      <div className="p-4 sm:p-6 border-b border-line-subtle space-y-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0 flex-1">
-            <h2 className="font-editorial font-normal text-2xl text-[#1a211d]">
+            <h2 className="font-editorial font-normal text-xl sm:text-2xl text-ink">
               {dossier.archetype === 'congressional-committee'
-                ? 'Committee members & connected records'
-                : 'Connected people & organizations'}
+                ? 'Committee members and connected records'
+                : 'Connected people and organizations'}
             </h2>
-            <p className="mt-1 text-xs sm:text-sm text-[#4f6055]">
-              Documented roles, former officials, memberships, and congressional
-              testimony linked directly to this record—ranked with recent and
-              active ties first.
+            <p className="mt-1 text-sm text-ink-secondary">
+              Documented roles, former officials, memberships, and congressional testimony linked directly to this record—ranked with recent and active ties first.
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-2.5 min-w-0 max-w-full">
-            <span className="font-mono text-xs text-muted tabular-nums">
-              {relPageData
-                ? relPageData.filteredTotal > 0
-                  ? `Showing ${(relPageData.page - 1) * relPageData.pageSize + 1}–${Math.min(
-                      relPageData.page * relPageData.pageSize,
-                      relPageData.filteredTotal
-                    )} of ${relPageData.filteredTotal.toLocaleString('en-US')}${
-                      relPageData.filteredTotal < relPageData.totalRelationships
-                        ? ` filtered (${relPageData.totalRelationships.toLocaleString('en-US')} total)`
-                        : ' records'
-                    }`
-                  : `0 of ${relPageData.totalRelationships.toLocaleString('en-US')} records`
-                : `${dossier.relationships.length.toLocaleString('en-US')} records`}
-            </span>
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                onSubmitSearch();
-              }}
-              className="flex items-center gap-1.5"
-            >
-              <div className="relative">
-                <label
-                  htmlFor="filter-profile-relationships"
-                  className="sr-only"
-                >
-                  Search all connected people and organizations
-                </label>
-                <Search
-                  className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted"
-                  aria-hidden="true"
-                />
-                <input
-                  id="filter-profile-relationships"
-                  type="text"
-                  value={relSearchText}
-                  onChange={(e) => onSearchTextChange(e.target.value)}
-                  placeholder="Search all ties..."
-                  className="max-w-full w-44 sm:w-52 rounded-md border border-input-border bg-[#fcfcf7] pl-8 pr-2.5 py-1.5 text-xs text-[#1a211d] placeholder:text-muted focus-visible:border-[#245c3a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#245c3a]/30"
-                />
-              </div>
-              <button
-                type="submit"
-                disabled={relLoading}
-                className="rounded-md bg-[#245c3a] px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-[#1b472c] cursor-pointer"
-              >
-                Find
-              </button>
-              {(relSubmittedQuery || activeRoleFilter !== 'all') && (
-                <button
-                  type="button"
-                  onClick={onResetFilters}
-                  className="rounded-md border border-[#dfe5dc] bg-white px-2 py-1.5 text-xs font-medium text-[#4f6055] hover:border-[#245c3a] cursor-pointer"
-                >
-                  Reset
-                </button>
-              )}
-            </form>
-          </div>
+          <span className="text-xs text-ink-muted shrink-0">
+            {relPageData
+              ? relPageData.filteredTotal > 0
+                ? `Showing ${(relPageData.page - 1) * relPageData.pageSize + 1}–${Math.min(
+                    relPageData.page * relPageData.pageSize,
+                    relPageData.filteredTotal
+                  )} of ${relPageData.filteredTotal.toLocaleString('en-US')}${
+                    relPageData.filteredTotal < relPageData.totalRelationships
+                      ? ` filtered (${relPageData.totalRelationships.toLocaleString('en-US')} total)`
+                      : ' records'
+                  }`
+                : `0 of ${relPageData.totalRelationships.toLocaleString('en-US')} records`
+              : `${dossier.relationships.length.toLocaleString('en-US')} records`}
+          </span>
         </div>
+
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            onSubmitSearch();
+          }}
+        >
+          <ControlRow>
+            <div className="relative flex-1 min-w-48 max-w-sm">
+              <label
+                htmlFor="filter-profile-relationships"
+                className="sr-only"
+              >
+                Search all connected people and organizations
+              </label>
+              <Search
+                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted"
+                aria-hidden="true"
+              />
+              <TextInput
+                id="filter-profile-relationships"
+                type="text"
+                value={relSearchText}
+                onChange={(e) => onSearchTextChange(e.target.value)}
+                placeholder="Search all ties..."
+                className="w-full pl-9 pr-3"
+              />
+            </div>
+            <Button type="submit" variant="secondary" disabled={relLoading}>
+              Find
+            </Button>
+            {(relSubmittedQuery || activeRoleFilter !== 'all') && (
+              <Button variant="ghost" onClick={onResetFilters}>
+                Reset
+              </Button>
+            )}
+          </ControlRow>
+        </form>
 
         {roleFilterOptions.length > 2 && (
           <div
             role="group"
             aria-label="Filter relationships by type"
-            className="mt-4 flex flex-wrap gap-1.5"
+            className="flex flex-wrap gap-2"
           >
             {roleFilterOptions.map((opt) => (
               <FilterChip
@@ -154,7 +284,6 @@ export function DossierRelationshipsSection({
                 count={opt.count.toLocaleString('en-US')}
                 selected={activeRoleFilter === opt.id}
                 onClick={() => onSelectRole(opt.id)}
-                className="py-1 font-medium"
               />
             ))}
           </div>
@@ -162,98 +291,74 @@ export function DossierRelationshipsSection({
       </div>
 
       {relError && (
-        <div
-          role="alert"
-          className="flex flex-wrap items-center justify-between gap-3 border-b border-[#e6cbc6] bg-[#fdf5f3] px-5 py-3 text-xs text-[#6e2c18]"
-        >
-          <span>Could not update connected records: {relError}</span>
-          {onRetryRelationships && (
-            <button
-              type="button"
-              onClick={onRetryRelationships}
-              className="rounded-md border border-[#8c3b23]/40 bg-white px-2.5 py-1 font-semibold text-[#6e2c18] hover:border-[#8c3b23] cursor-pointer"
-            >
-              Retry
-            </button>
-          )}
+        <div className="p-4 border-b border-line-subtle">
+          <Notice
+            tone="err"
+            role="alert"
+            action={
+              onRetryRelationships ? (
+                <Button
+                  variant="secondary"
+                  size="compact"
+                  onClick={onRetryRelationships}
+                >
+                  Retry
+                </Button>
+              ) : undefined
+            }
+          >
+            Could not update connected records: {relError}
+          </Notice>
         </div>
       )}
 
-      <div className="overflow-x-auto">
-        <table className="w-full text-left border-collapse text-xs sm:text-sm">
-          <thead>
-            <tr className="border-b border-[#dfe5dc] bg-[#f3f6f1]/70 text-xs font-semibold uppercase tracking-wide text-[#4f6055]">
-              <th className="px-4 py-3">Connected person or organization</th>
-              <th className="px-4 py-3 sm:min-w-[168px]">Role</th>
-              <th className="px-4 py-3">Date &amp; context</th>
-              <th className="px-4 py-3">Role details</th>
-            </tr>
-          </thead>
-          <tbody
-            className={`divide-y divide-[#edf1eb] ${relLoading ? 'opacity-60' : ''}`}
-          >
-            {groupedRelationships.length === 0 ? (
-              <tr>
-                <td
-                  colSpan={4}
-                  className="px-4 py-6 text-center text-xs text-muted"
-                >
-                  {relLoading
-                    ? 'Loading connected records...'
-                    : 'No relationships match this search or role filter.'}
-                </td>
-              </tr>
-            ) : (
-              groupedRelationships.map((group, idx) => (
-                <DossierRelationshipGroupRow
-                  key={group.groupKey}
-                  group={group}
-                  idx={idx}
-                  isExpanded={Boolean(expandedRelGroups[group.groupKey])}
-                  onToggle={onToggleGroup}
-                  activeRelationships={activeRelationships}
-                  mergedDestinations={mergedDestinations}
-                />
-              ))
-            )}
-          </tbody>
-        </table>
-      </div>
+      <RelationshipsListBody
+        isPhone={isPhone}
+        relLoading={relLoading}
+        groupedRelationships={groupedRelationships}
+        visiblePhoneGroups={visiblePhoneGroups}
+        phoneShowAll={phoneShowAll}
+        expandedRelGroups={expandedRelGroups}
+        activeRelationships={activeRelationships}
+        mergedDestinations={mergedDestinations}
+        onToggleGroup={onToggleGroup}
+        onTogglePhoneShowAll={() => setPhoneShowAll((v) => !v)}
+      />
 
       {relPageData && relPageData.totalPages > 1 && (
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#edf1eb] bg-[#fcfcf7] px-5 py-3 text-xs">
-          <span className="font-mono text-muted tabular-nums">
-            Page {relPageData.page} of{' '}
-            {relPageData.totalPages.toLocaleString('en-US')} (
-            {relPageData.filteredTotal.toLocaleString('en-US')} matching
-            records)
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line-subtle bg-paper px-4 sm:px-5 py-3 text-xs">
+          <span className="text-ink-secondary">
+            Page <span className="font-mono tabular-nums">{relPageData.page}</span>{' '}
+            of{' '}
+            <span className="font-mono tabular-nums">
+              {relPageData.totalPages.toLocaleString('en-US')}
+            </span>{' '}
+            ({relPageData.filteredTotal.toLocaleString('en-US')} matching records)
           </span>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
+          <ControlRow>
+            <Button
+              variant="secondary"
               disabled={relPageData.page <= 1 || relLoading}
               onClick={() => onPageChange(Math.max(1, relPageData.page - 1))}
-              className="inline-flex items-center gap-1 rounded-md border border-input-border bg-white px-3 py-1.5 font-semibold text-[#1a211d] hover:border-[#245c3a] hover:text-[#245c3a] disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
             >
-              <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
+              <ChevronLeft className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span>Previous</span>
-            </button>
-            <button
-              type="button"
+            </Button>
+            <Button
+              variant="secondary"
               disabled={relPageData.page >= relPageData.totalPages || relLoading}
               onClick={() =>
                 onPageChange(
                   Math.min(relPageData.totalPages, relPageData.page + 1)
                 )
               }
-              className="inline-flex items-center gap-1 rounded-md border border-input-border bg-white px-3 py-1.5 font-semibold text-[#1a211d] hover:border-[#245c3a] hover:text-[#245c3a] disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
             >
               <span>Next</span>
-              <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
-            </button>
-          </div>
+              <ChevronRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            </Button>
+          </ControlRow>
         </div>
       )}
-    </section>
+    </Card>
   );
 }

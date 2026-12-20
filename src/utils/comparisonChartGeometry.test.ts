@@ -84,9 +84,39 @@ describe('comparisonChartGeometry', () => {
     };
     const layout = computeBarLineComboLayout(chart);
     assert.equal(layout.useRightAxis, true);
-    assert.equal(layout.padR, 52);
+    assert.equal(layout.padR, 56);
     assert.equal(layout.rightTicks[0].label, '50%');
     assert.equal(layout.rightTicks[2].label, '0%');
+  });
+
+  it('suppresses duplicate callout matching x-axis label and resolves label collisions', () => {
+    const chart: ComparisonChartSection = {
+      id: 'chart-dedupe',
+      title: 'FY Dedupe Check',
+      subtitle: 'Duplicate callout test',
+      primarySeriesName: 'Outlays',
+      secondarySeriesName: 'Revenue',
+      lineSeriesName: 'Deficit',
+      unit: 'usd',
+      variant: 'bar-line-combo',
+      points: [
+        {
+          label: 'FY 2021',
+          callout: 'FY 2021',
+          primaryValue: 6.8,
+          primaryLabel: '$6.8T outlays',
+          secondaryValue: 6.7,
+          secondaryLabel: '$6.7T revenue',
+          lineValue: 6.75,
+          lineLabel: '$6.75T',
+        },
+      ],
+    };
+    const layout = computeBarLineComboLayout(chart);
+    assert.equal(layout.plotted[0].cleanCallout, null);
+    assert.equal(layout.plotted[0].showLineLabel, true);
+    // Adjacent bars at nearly identical heights should not both draw overlapping labels
+    assert.ok(!(layout.plotted[0].showPrimaryLabel && layout.plotted[0].showSecondaryLabel));
   });
 
   it('classifies benchmark bars into over, near, and under states', () => {
@@ -108,11 +138,11 @@ describe('comparisonChartGeometry', () => {
     const layout = computeBenchmarkBarLayout(chart);
     assert.equal(layout.benchmark, 90);
     assert.equal(layout.rows[0].deltaText, '+22d over');
-    assert.equal(layout.rows[0].barColor, '#b84434');
+    assert.equal(layout.rows[0].barColor, 'var(--color-chart-4)');
     assert.equal(layout.rows[1].deltaText, '12d under');
-    assert.equal(layout.rows[1].barColor, '#995e0d');
+    assert.equal(layout.rows[1].barColor, 'var(--color-chart-2)');
     assert.equal(layout.rows[2].deltaText, '35d under');
-    assert.equal(layout.rows[2].barColor, '#245c3a');
+    assert.equal(layout.rows[2].barColor, 'var(--color-chart-1)');
     assert.equal(layout.rows[3].deltaText, 'At benchmark');
   });
 

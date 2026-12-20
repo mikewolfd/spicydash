@@ -1,12 +1,15 @@
-import type { ReactNode } from 'react';
+import type { AriaRole, ReactNode } from 'react';
 
 export interface FilterChipProps {
   label: string;
-  selected: boolean;
+  selected?: boolean;
+  active?: boolean;
   onClick: () => void;
   count?: number | string;
   icon?: ReactNode;
   title?: string;
+  disabled?: boolean;
+  role?: AriaRole;
   variant?: 'solid' | 'tint';
   className?: string;
 }
@@ -14,39 +17,54 @@ export interface FilterChipProps {
 export function FilterChip({
   label,
   selected,
+  active,
   onClick,
   count,
   icon,
   title,
+  disabled = false,
+  role,
   variant = 'solid',
   className = '',
 }: FilterChipProps) {
-  const toneClass =
-    variant === 'tint'
-      ? selected
-        ? 'border-[#245c3a] bg-[#e9f1ea] text-[#1d4c30]'
-        : 'border-[#dfe5dc] bg-white text-[#4f6055] hover:border-[#245c3a]'
-      : selected
-        ? 'border-[#245c3a] bg-[#245c3a] text-white'
-        : 'border-[#dfe5dc] bg-white text-[#3a4a40] hover:border-[#245c3a]/60 hover:text-[#1a211d]';
+  const isSelected = Boolean(selected ?? active);
+  const toneClass = disabled
+    ? 'border-line bg-subtle text-ink-muted font-medium cursor-not-allowed'
+    : variant === 'tint'
+      ? isSelected
+        ? 'border-accent-line bg-tint text-link font-semibold cursor-pointer'
+        : 'border-line-strong bg-card text-ink hover:border-accent-line hover:bg-subtle font-medium cursor-pointer'
+      : isSelected
+        ? 'border-accent-line bg-accent text-inverse font-semibold cursor-pointer'
+        : 'border-line-strong bg-card text-ink hover:border-accent-line hover:bg-subtle font-medium cursor-pointer';
+
+  const countClass =
+    disabled
+      ? 'bg-card text-ink-muted'
+      : isSelected && variant === 'solid'
+        ? 'bg-accent-hover text-inverse'
+        : isSelected && variant === 'tint'
+          ? 'bg-card text-link'
+          : 'bg-subtle text-ink-secondary';
 
   return (
     <button
       type="button"
+      role={role}
       title={title}
-      aria-pressed={selected}
+      disabled={disabled}
+      aria-selected={role === 'tab' ? isSelected : undefined}
+      aria-pressed={role === 'tab' ? undefined : isSelected}
       onClick={onClick}
-      className={`inline-flex items-center gap-1 lg:gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#245c3a] focus-visible:ring-offset-1 cursor-pointer ${toneClass} ${className}`.trim()}
+      className={`inline-flex min-h-11 sm:min-h-0 sm:h-9 items-center gap-1.5 rounded-md border px-3 font-sans text-sm whitespace-nowrap transition-colors ${toneClass} ${className}`.trim()}
     >
       {icon}
       <span>{label}</span>
       {count != null && (
         <span
-          className={`font-mono text-xs tabular-nums ${
-            selected && variant === 'solid' ? 'text-white/85' : 'text-muted'
-          }`}
+          className={`rounded-sm px-1.5 py-0.5 font-mono text-xs font-medium tabular-nums ${countClass}`}
         >
-          ({count})
+          {count}
         </span>
       )}
     </button>

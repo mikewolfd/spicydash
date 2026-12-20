@@ -1,6 +1,9 @@
 import { ArrowLeft, Database } from 'lucide-react';
 import type { LiveArchetypeDossier } from '../../types/entities';
 import { ActionDestination } from '../ActionDestination';
+import { Button } from '../ui/Button';
+import { Card } from '../ui/Card';
+import { ControlRow } from '../ui/ControlRow';
 
 interface DossierEmptyNoticeProps {
   dossier: LiveArchetypeDossier;
@@ -16,23 +19,24 @@ export function DossierEmptyNotice({
   onOpenCatalogDrawer,
 }: DossierEmptyNoticeProps) {
   return (
-    <section
-      aria-label={
+    <Card
+      as="section"
+      ariaLabel={
         dossier.notFound ? 'Record not found' : 'Supporting records availability'
       }
-      className="rounded-xl border border-[#dfe5dc] bg-[#fcfcf7] p-6"
+      className="bg-paper"
     >
-      <h2 className="font-editorial font-normal text-xl text-[#1a211d]">
+      <h2 className="font-editorial font-normal text-xl text-ink">
         {dossier.notFound
           ? `No matching ${dossier.archetypeLabel.toLowerCase()} record found`
           : 'No linked records in this release'}
       </h2>
-      <p className="mt-1.5 text-sm leading-relaxed text-[#4f6055] max-w-2xl">
+      <p className="mt-1.5 text-sm leading-relaxed text-ink-secondary max-w-2xl">
         {dossier.notFound
           ? `The directory has no exact match for “${dossier.title}”. Search by name or another identifier.`
           : 'The directory lists this record. Search its name to find related entries in other sources.'}
       </p>
-      <div className="mt-4 flex flex-wrap items-center gap-2.5">
+      <ControlRow className="mt-4">
         <ActionDestination
           destination={{
             kind: 'search',
@@ -40,25 +44,20 @@ export function DossierEmptyNotice({
           }}
           text={dossier.suggestedSearchQuery ?? dossier.title}
         />
-        <button
-          type="button"
-          onClick={onBack}
-          className="inline-flex items-center gap-1.5 rounded-md border border-input-border bg-white px-3.5 py-2 text-xs font-semibold text-[#1a211d] hover:border-[#245c3a] hover:text-[#245c3a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#245c3a] cursor-pointer"
-        >
-          <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+        <Button variant="secondary" onClick={onBack}>
+          <ArrowLeft className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           <span>{backLabel}</span>
-        </button>
+        </Button>
         {onOpenCatalogDrawer && dossier.ddkTables.length > 0 && (
-          <button
-            type="button"
+          <Button
+            variant="secondary"
             onClick={() => onOpenCatalogDrawer(dossier)}
-            className="inline-flex items-center gap-1.5 rounded-md bg-[#245c3a] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#1b472c] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#245c3a] cursor-pointer"
           >
-            <Database className="h-3.5 w-3.5" aria-hidden="true" />
+            <Database className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             <span>Inspect source tables</span>
-          </button>
+          </Button>
         )}
-      </div>
-    </section>
+      </ControlRow>
+    </Card>
   );
 }

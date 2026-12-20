@@ -73,7 +73,7 @@ export function SearchHomeView({
   const aiTriggerRef = useRef<HTMLButtonElement | null>(null);
 
   return (
-    <main className="mx-auto max-w-[1160px] px-4 sm:px-6 pb-16">
+    <main className="mx-auto max-w-6xl px-4 sm:px-6 pb-16">
       <HomeHeroSection
         query={query}
         onQueryChange={onQueryChange}

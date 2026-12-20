@@ -4,6 +4,10 @@ import {
   DEFAULT_AI_QUESTION,
   FEDERATION_POINTER_URL,
 } from '../../utils/aiPromptBuilder';
+import { Button } from '../ui/Button';
+import { CardWell } from '../ui/Card';
+import { ControlRow } from '../ui/ControlRow';
+import { FilterChip } from '../ui/FilterChip';
 
 const AI_QUESTION_PRESETS = [
   {
@@ -65,35 +69,29 @@ export function BuildWithAiPromptControls({
         <div className="flex items-center justify-between gap-2">
           <label
             htmlFor={questionId}
-            className="text-xs font-semibold text-[#1a211d]"
+            className="text-xs font-semibold text-ink"
           >
             Question to explore
           </label>
           {isEdited && (
-            <button
-              type="button"
+            <Button
+              variant="ghost"
+              size="compact"
               onClick={() => onChangeQuestion(DEFAULT_AI_QUESTION)}
-              className="inline-flex items-center gap-1 text-xs font-medium text-[#245c3a] hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-[#245c3a] rounded-xs cursor-pointer"
             >
-              <RotateCcw className="h-3 w-3" aria-hidden="true" />
+              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Reset example</span>
-            </button>
+            </Button>
           )}
         </div>
         <div className="mt-1.5 flex flex-wrap gap-1.5">
           {AI_QUESTION_PRESETS.map((preset) => (
-            <button
+            <FilterChip
               key={preset.label}
-              type="button"
+              label={preset.label}
+              selected={question.trim() === preset.text}
               onClick={() => onChangeQuestion(preset.text)}
-              className={`rounded-md border px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer ${
-                question.trim() === preset.text
-                  ? 'border-[#245c3a] bg-[#e9f1ea] text-[#1d4c30]'
-                  : 'border-[#dfe5dc] bg-white text-[#4f6055] hover:border-[#9eb3a1] hover:text-[#1a211d]'
-              }`}
-            >
-              {preset.label}
-            </button>
+            />
           ))}
         </div>
         <textarea
@@ -102,13 +100,13 @@ export function BuildWithAiPromptControls({
           rows={2}
           value={question}
           onChange={(e) => onChangeQuestion(e.target.value)}
-          className="mt-2 w-full rounded-lg border border-input-border bg-white px-3 py-2 text-sm text-[#1a211d] placeholder:text-muted focus:border-[#245c3a] focus:outline-none focus:ring-2 focus:ring-[#245c3a]/25"
+          className="mt-2 w-full rounded-lg border border-line-strong bg-card px-3 py-2 text-sm text-ink placeholder:text-ink-muted focus:border-accent-line"
         />
       </div>
 
-      <div className="rounded-lg border border-[#dfe5dc] bg-white px-3.5 py-2.5 text-xs text-[#4f6055] space-y-1">
+      <CardWell className="text-xs text-ink-secondary space-y-1">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="font-semibold text-[#1a211d]">
+          <span className="font-semibold text-ink">
             {hasResolvedCatalogJson
               ? `Resolved catalog JSON${releaseShortId ? ` (${releaseShortId})` : ''}`
               : 'SpicyGov release pointer'}
@@ -117,70 +115,64 @@ export function BuildWithAiPromptControls({
             href={catalogUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-1 font-medium text-[#245c3a] hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-[#245c3a] rounded-xs"
+            className="inline-flex items-center gap-1 font-medium text-link hover:underline rounded-sm"
           >
             <span>Catalog JSON</span>
-            <ExternalLink className="h-3 w-3" aria-hidden="true" />
+            <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
           </a>
         </div>
-        <p className="font-mono text-xs text-[#4f6055] break-all">{catalogUrl}</p>
-        <p className="text-xs text-muted">
+        <p className="font-mono text-xs text-ink-secondary civic-id-wrap">
+          {catalogUrl}
+        </p>
+        <p className="text-xs text-ink-muted">
           Also includes the public federation pointer (
-          <span className="font-mono break-all">{FEDERATION_POINTER_URL}</span>
+          <span className="font-mono civic-id-wrap">{FEDERATION_POINTER_URL}</span>
           ) for related catalogs.
         </p>
-      </div>
+      </CardWell>
 
-      <div className="flex flex-wrap items-center gap-2.5">
-        <button
-          type="button"
-          onClick={onCopyPrompt}
-          className="inline-flex items-center gap-1.5 rounded-md bg-[#245c3a] px-4 py-2 text-xs sm:text-sm font-semibold text-white transition-colors hover:bg-[#1b472c] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#245c3a] focus-visible:ring-offset-2 cursor-pointer"
-        >
+      <ControlRow>
+        <Button variant="primary" onClick={onCopyPrompt}>
           {copiedPrompt ? (
             <>
-              <Check className="h-3.5 w-3.5" aria-hidden="true" />
+              <Check className="h-4 w-4" aria-hidden="true" />
               <span>Prompt copied</span>
             </>
           ) : (
             <>
-              <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+              <Copy className="h-4 w-4" aria-hidden="true" />
               <span>Copy prompt</span>
             </>
           )}
-        </button>
+        </Button>
 
-        <button
-          type="button"
-          onClick={onCopyCatalogLink}
-          className="inline-flex items-center gap-1.5 rounded-md border border-input-border bg-white px-3.5 py-2 text-xs sm:text-sm font-semibold text-[#1a211d] transition-colors hover:border-[#245c3a] hover:text-[#245c3a] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#245c3a] cursor-pointer"
-        >
+        <Button variant="secondary" onClick={onCopyCatalogLink}>
           {copiedCatalog ? (
             <>
-              <Check className="h-3.5 w-3.5 text-[#245c3a]" aria-hidden="true" />
+              <Check className="h-4 w-4 text-link" aria-hidden="true" />
               <span>Link copied</span>
             </>
           ) : (
             <>
-              <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+              <Copy className="h-4 w-4" aria-hidden="true" />
               <span>Copy catalog link</span>
             </>
           )}
-        </button>
+        </Button>
 
-        <button
-          type="button"
+        <Button
+          variant="ghost"
           onClick={onToggleManualCopy}
-          className="ml-auto text-xs font-medium text-[#4f6055] hover:text-[#245c3a] hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-[#245c3a] rounded-xs px-1 py-1 cursor-pointer"
+          className="sm:ml-auto"
         >
           {showManualCopy ? 'Hide prompt text' : 'Preview prompt'}
-        </button>
-      </div>
+        </Button>
+      </ControlRow>
 
       <div
         role="status"
         aria-live="polite"
-        className="min-h-[18px] text-xs font-medium text-[#245c3a]"
+        className="min-h-5 text-xs font-medium text-link"
       >
         {statusMessage}
       </div>
@@ -189,7 +181,7 @@ export function BuildWithAiPromptControls({
         <div>
           <label
             htmlFor="manual-ai-prompt-text"
-            className="block text-xs font-semibold text-[#4f6055]"
+            className="block text-xs font-semibold text-ink-secondary"
           >
             Ready-to-paste prompt
           </label>
@@ -200,7 +192,7 @@ export function BuildWithAiPromptControls({
             rows={8}
             value={promptText}
             onFocus={(e) => e.currentTarget.select()}
-            className="mt-1 w-full rounded-lg border border-[#dfe5dc] bg-white p-3 font-mono text-xs leading-relaxed text-[#1a211d] focus:border-[#245c3a] focus:outline-none focus:ring-2 focus:ring-[#245c3a]/25"
+            className="mt-1 w-full rounded-lg border border-line bg-card p-3 font-mono text-xs leading-relaxed text-ink focus:border-accent-line"
           />
         </div>
       )}

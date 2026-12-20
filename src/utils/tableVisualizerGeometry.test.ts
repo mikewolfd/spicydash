@@ -73,8 +73,8 @@ describe('tableVisualizerGeometry', () => {
     const layout = computeThresholdBarsLayout(items, 90);
     assert.ok(layout.axisMax >= 145);
     assert.ok(layout.thresholdPct > 0 && layout.thresholdPct < 100);
-    assert.equal(layout.rows[0].barColor, '#b84434');
-    assert.equal(layout.rows[1].barColor, '#995e0d');
-    assert.equal(layout.rows[2].barColor, '#245c3a');
+    assert.equal(layout.rows[0].barColor, 'var(--color-chart-4)');
+    assert.equal(layout.rows[1].barColor, 'var(--color-chart-2)');
+    assert.equal(layout.rows[2].barColor, 'var(--color-chart-1)');
   });
 });

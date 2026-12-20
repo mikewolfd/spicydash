@@ -6,6 +6,9 @@ import {
 import type { CorridorDisplayItem } from '../../../utils/corridorGrouping';
 import { normalizeDisplayName } from '../../../utils/displayNormalization';
 import { CivicLink } from '../../CivicLink';
+import { Button } from '../../ui/Button';
+import { CardWell } from '../../ui/Card';
+import { StatusBadge } from '../../ui/StatusBadge';
 import { TracerSharedConnectorCard } from './TracerSharedConnectorCard';
 
 interface TracerCorridorCardProps {
@@ -51,40 +54,43 @@ export function TracerCorridorCard({
               text={link.target.label}
               explicitArchetype={archetypeForNodeKind(link.target.kind)}
               explicitKey={link.target.id}
-              className="text-sm font-semibold text-[#1a211d]"
+              className="text-sm font-semibold text-ink"
             />
             <span
-              className={`inline-flex items-center rounded border px-1.5 py-0.5 text-[11px] font-medium ${clusterStyle}`}
+              className={`inline-flex items-center rounded-sm border px-2 py-0.5 text-xs font-medium ${clusterStyle}`}
             >
               {link.clusterLabel}
             </span>
             {link.isClosedTriangle && (
-              <span
+              <StatusBadge
+                tone="neutral"
                 title={`${link.target.label} also has a direct connection with ${displayAnchor}`}
-                className="inline-flex items-center rounded border border-[#d6e0d4] bg-white px-1.5 py-0.5 text-[11px] font-medium text-[#3a4a40]"
               >
                 Direct + indirect
-              </span>
+              </StatusBadge>
             )}
             {link.hasConflict && (
-              <span className="text-[11px] font-semibold text-[#8c3b23]">
-                · Data conflict flag
-              </span>
+              <StatusBadge tone="err">Data conflict flag</StatusBadge>
             )}
           </div>
 
           <div className="mt-2 flex items-center gap-3">
-            <div
-              className="h-1.5 flex-1 max-w-[260px] overflow-hidden rounded-full bg-[#e4eae1]"
+            <svg
+              viewBox="0 0 260 6"
+              preserveAspectRatio="none"
+              className="h-1.5 flex-1 max-w-64 block"
               aria-hidden="true"
             >
-              <div
-                className="h-full rounded-full bg-[#245c3a] transition-all"
-                style={{ width: `${link.relativeStrength}%` }}
+              <rect width="260" height="6" rx="1.5" fill="var(--color-subtle)" />
+              <rect
+                width={Math.max(4, (link.relativeStrength / 100) * 260)}
+                height="6"
+                rx="1.5"
+                fill="var(--color-chart-1)"
               />
-            </div>
-            <span className="font-mono text-xs font-semibold text-[#1d4c30] tabular-nums">
-              {link.sharedBridgeCount}{' '}
+            </svg>
+            <span className="text-xs font-semibold text-link">
+              <span className="font-mono tabular-nums">{link.sharedBridgeCount}</span>{' '}
               {link.sharedBridgeCount === 1
                 ? 'shared connector'
                 : 'shared connectors'}
@@ -92,7 +98,7 @@ export function TracerCorridorCard({
           </div>
 
           {!isExpanded && previewNames.length > 0 && (
-            <p className="mt-1.5 text-xs text-[#4f6055] truncate">
+            <p className="mt-1.5 text-xs text-ink-secondary truncate">
               via {previewNames.join(', ')}
               {remainingCount > 0 ? ` +${remainingCount} more` : ''}
             </p>
@@ -100,25 +106,25 @@ export function TracerCorridorCard({
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
-          <button
-            type="button"
+          <Button
+            variant="secondary"
+            size="compact"
             aria-expanded={isExpanded}
             onClick={onToggleExpand}
-            className="inline-flex items-center gap-1 rounded-md border border-[#d6e0d4] bg-white px-2.5 py-1 text-xs font-medium text-[#245c3a] transition-colors hover:border-[#245c3a] hover:bg-[#f3f7f2] cursor-pointer"
           >
             <span>{isExpanded ? 'Hide connectors' : 'Inspect'}</span>
             {isExpanded ? (
-              <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+              <ChevronUp className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             ) : (
-              <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+              <ChevronDown className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             )}
-          </button>
+          </Button>
         </div>
       </div>
 
       {isExpanded && link.bridges.length > 0 && (
-        <div className="mt-3 rounded-md border border-[#e4eae1] bg-white px-3 py-2.5">
-          <div className="flex flex-wrap items-center justify-between gap-2 pb-1.5 border-b border-[#edf1eb] text-[11px] text-muted">
+        <CardWell className="mt-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-line-subtle text-xs text-ink-muted">
             <span>
               {link.sharedBridgeCount > link.bridges.length
                 ? `Showing top ${link.bridges.length} most specific connectors of ${link.sharedBridgeCount}`
@@ -129,13 +135,13 @@ export function TracerCorridorCard({
             <button
               type="button"
               onClick={() => onOpenInTracer(link.target.id, link.target.label)}
-              className="font-semibold text-[#245c3a] underline underline-offset-2 cursor-pointer"
+              className="min-h-11 sm:min-h-6 inline-flex items-center font-semibold text-link underline underline-offset-2 cursor-pointer"
             >
               Open in path tracer
             </button>
           </div>
 
-          <ul className="mt-2 divide-y divide-[#f1f4ef]">
+          <ul className="mt-2 divide-y divide-line-subtle">
             {link.bridges.map((bridge) => (
               <li key={bridge.id} className="py-2 first:pt-0 last:pb-0 text-xs">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -144,42 +150,36 @@ export function TracerCorridorCard({
                       text={normalizeDisplayName(bridge.label)}
                       explicitArchetype={archetypeForNodeKind(bridge.kind)}
                       explicitKey={bridge.id}
-                      className="font-semibold text-[#1a211d]"
+                      className="font-semibold text-ink"
                     />
-                    <span className="rounded bg-[#e9f1ea] px-1.5 py-0.5 text-[11px] font-medium text-[#245c3a]">
-                      {bridge.relToAnchor}
-                    </span>
+                    <StatusBadge tone="ok">{bridge.relToAnchor}</StatusBadge>
                     {bridge.relToTarget !== bridge.relToAnchor && (
                       <>
-                        <span className="text-muted" aria-hidden="true">→</span>
-                        <span className="rounded bg-[#eaf2f8] px-1.5 py-0.5 text-[11px] font-medium text-[#235070]">
-                          {bridge.relToTarget}
-                        </span>
+                        <span className="text-ink-muted" aria-hidden="true">→</span>
+                        <StatusBadge tone="info">{bridge.relToTarget}</StatusBadge>
                       </>
                     )}
                     {bridge.conflict && (
-                      <span className="text-[11px] font-semibold text-[#8c3b23]">
-                        · Data conflict flag
-                      </span>
+                      <StatusBadge tone="err">Data conflict flag</StatusBadge>
                     )}
                   </div>
                   <span
                     title="Total public-record relationships recorded for this person or organization across federal disclosures"
-                    className="font-mono text-[11px] text-muted tabular-nums"
+                    className="text-xs text-ink-muted"
                   >
-                    {bridge.degree}{' '}
+                    <span className="font-mono tabular-nums">{bridge.degree}</span>{' '}
                     {bridge.degree === 1 ? 'public-record tie' : 'public-record ties'}
                   </span>
                 </div>
                 {bridge.roleDetail && (
-                  <p className="mt-0.5 text-[11px] leading-relaxed text-[#4f6055] line-clamp-1">
+                  <p className="mt-1 text-xs leading-relaxed text-ink-secondary line-clamp-1">
                     {bridge.roleDetail}
                   </p>
                 )}
               </li>
             ))}
           </ul>
-        </div>
+        </CardWell>
       )}
     </div>
   );

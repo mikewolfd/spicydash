@@ -1,6 +1,6 @@
-import { Scale } from 'lucide-react';
 import type { EntityArchetypeId } from '../../types/navigation';
 import type { ExecutiveOrderDocumentContent } from '../../types/entities';
+import { Notice } from '../ui/Notice';
 import { EoDocumentBodySection } from './eo/EoDocumentBodySection';
 import { EoReferencesSection } from './eo/EoReferencesSection';
 
@@ -24,24 +24,19 @@ export function ExecutiveOrderDocumentBlock({
   return (
     <div className="space-y-6">
       {(content.dispositionNotes || content.eoNotes) && (
-        <section
-          aria-label="Legal disposition notes"
-          className="rounded-xl border border-[#e3d3b8] bg-[#fcf8f0] px-5 py-4"
-        >
-          <div className="flex items-start gap-3">
-            <Scale className="mt-0.5 h-4 w-4 shrink-0 text-[#8a5a18]" aria-hidden="true" />
-            <div className="space-y-1 text-xs sm:text-sm text-[#3f3422]">
-              <div className="text-xs font-semibold uppercase tracking-wide text-[#8a5a18]">
-                Federal Register Disposition &amp; Legal Notes
-              </div>
-              {content.dispositionNotes && (
-                <p className="leading-relaxed">{content.dispositionNotes}</p>
-              )}
-              {content.eoNotes && content.eoNotes !== content.dispositionNotes && (
-                <p className="leading-relaxed text-[#5c4d35]">{content.eoNotes}</p>
-              )}
-            </div>
-          </div>
+        <section aria-label="Legal disposition notes">
+          <Notice
+            tone="warn"
+            role="note"
+            title="Federal Register disposition and legal notes"
+          >
+            {content.dispositionNotes && (
+              <p className="leading-relaxed">{content.dispositionNotes}</p>
+            )}
+            {content.eoNotes && content.eoNotes !== content.dispositionNotes && (
+              <p className="mt-1 leading-relaxed">{content.eoNotes}</p>
+            )}
+          </Notice>
         </section>
       )}
 

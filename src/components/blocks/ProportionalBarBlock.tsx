@@ -1,19 +1,20 @@
 import type { MoneyItem } from '../../types/visualizations';
 import { formatUsdCompact } from '../../utils/formatters';
 import { CivicLink } from '../CivicLink';
+import { Card } from '../ui/Card';
 
 interface ProportionalBarBlockProps {
   title: string;
   note: string;
   items: MoneyItem[];
-  barClass?: string;
+  barColor?: string;
 }
 
 export function ProportionalBarBlock({
   title,
   note,
   items,
-  barClass = 'bg-[#245c3a]',
+  barColor = 'var(--color-chart-1)',
 }: ProportionalBarBlockProps) {
   if (items.length === 0) return null;
   const useAmountScale = items.some((m) => m.hideSharePct);
@@ -21,12 +22,12 @@ export function ProportionalBarBlock({
   const maxAmount = Math.max(...items.map((m) => Math.abs(m.amountUsd)), 1);
 
   return (
-    <section className="rounded-xl border border-[#dfe5dc] bg-white p-5 sm:p-6">
+    <Card as="section">
       <div>
-        <h2 className="font-editorial font-normal text-2xl text-[#1a211d]">
+        <h2 className="font-editorial font-normal text-xl sm:text-2xl text-ink">
           {title}
         </h2>
-        <p className="mt-1 text-xs sm:text-sm text-[#4f6055]">{note}</p>
+        <p className="mt-1 text-sm text-ink-secondary">{note}</p>
       </div>
 
       <div className="mt-5 space-y-4">
@@ -41,36 +42,44 @@ export function ProportionalBarBlock({
                   text={item.label}
                   destination={item.destination}
                   className="font-medium"
-                  fallbackClassName="font-medium text-[#1a211d]"
+                  fallbackClassName="font-medium text-ink"
                 />
                 <div className="flex items-baseline gap-2 font-mono tabular-nums">
-                  <span className="font-semibold text-[#1a211d]">
+                  <span className="font-semibold text-ink">
                     {item.valueLabel ?? formatUsdCompact(item.amountUsd)}
                   </span>
                   {item.shareLabel ? (
-                    <span className="text-xs text-muted">
+                    <span className="text-xs text-ink-muted">
                       ({item.shareLabel})
                     </span>
                   ) : !item.hideSharePct ? (
-                    <span className="text-xs text-muted">
+                    <span className="text-xs text-ink-muted">
                       ({item.sharePct}%)
                     </span>
                   ) : null}
                 </div>
               </div>
-              <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-[#edf1eb]">
-                <div
-                  className={`h-full rounded-full ${barClass}`}
-                  style={{ width: `${widthPct}%` }}
+              <svg
+                viewBox="0 0 400 8"
+                preserveAspectRatio="none"
+                className="mt-1.5 h-2 w-full block"
+                aria-hidden="true"
+              >
+                <rect width="400" height="8" rx="2" fill="var(--color-subtle)" />
+                <rect
+                  width={Math.max(2, (widthPct / 100) * 400)}
+                  height="8"
+                  rx="2"
+                  fill={barColor}
                 />
-              </div>
-              <div className="mt-1 text-xs text-muted">
+              </svg>
+              <div className="mt-1 text-xs text-ink-muted">
                 {item.sourceLabel}
               </div>
             </div>
           );
         })}
       </div>
-    </section>
+    </Card>
   );
 }

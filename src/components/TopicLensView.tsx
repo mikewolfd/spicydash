@@ -15,6 +15,7 @@ import { DashboardShell } from './blocks/DashboardShell';
 import { DataTableBlock } from './blocks/DataTableBlock';
 import { LiveErrorPanel } from './blocks/LiveErrorPanel';
 import { TopicBriefingOverview } from './topic/TopicBriefingOverview';
+import { Card } from './ui/Card';
 import { LoadingSkeleton } from './ui/LoadingSkeleton';
 
 interface TopicLensViewProps {
@@ -106,7 +107,7 @@ export function TopicLensView({
       insights={insights}
       kickerText="Cross-government topic briefing"
       metaItems={[
-        'Filtered across agencies, rules, bills & lobbying',
+        'Filtered across agencies, rules, bills and lobbying',
         formatCatalogUpdatedLabel(briefing?.updatedDate) ?? '',
       ].filter(Boolean)}
       title={topic.name}
@@ -161,14 +162,14 @@ export function TopicLensView({
           )}
 
           {briefing && briefing.policyConcepts.length > 0 && (
-            <section className="rounded-xl border border-[#dfe5dc] bg-white p-5 sm:p-6">
+            <Card as="section">
               <div className="flex items-center gap-2">
-                <BookOpen className="h-4 w-4 text-[#245c3a]" aria-hidden="true" />
-                <h2 className="font-editorial font-normal text-2xl text-[#1a211d]">
-                  Related Federal Policy Terms
+                <BookOpen className="h-4 w-4 text-link shrink-0" aria-hidden="true" />
+                <h2 className="font-editorial font-normal text-xl sm:text-2xl text-ink">
+                  Related federal policy terms
                 </h2>
               </div>
-              <p className="mt-1 text-xs text-[#4f6055]">
+              <p className="mt-1 text-xs text-ink-secondary">
                 Official subject classifications used across CRS bills, CFR regulations, and agency indexes.
               </p>
               <div className="mt-4 flex flex-wrap gap-2">
@@ -187,17 +188,17 @@ export function TopicLensView({
                         e.preventDefault();
                         onOpenArchetype('atlas-concept', c.label);
                       }}
-                      className="inline-flex items-center gap-1.5 rounded-md border border-[#dfe5dc] bg-[#fcfcf7] px-3 py-1.5 text-xs font-medium text-[#1a211d] hover:border-[#245c3a] hover:text-[#245c3a] transition-colors"
+                      className="inline-flex min-h-11 sm:min-h-8 items-center gap-1.5 rounded-md border border-line bg-paper px-3 py-1.5 text-xs font-medium text-ink hover:border-accent-line hover:text-link transition-colors"
                     >
                       <span>{c.label}</span>
-                      <span className="font-mono text-[11px] text-muted">
+                      <span className="font-mono text-xs text-ink-muted">
                         · {c.scheme}
                       </span>
                     </a>
                   );
                 })}
               </div>
-            </section>
+            </Card>
           )}
         </>
       }

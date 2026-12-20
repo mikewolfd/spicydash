@@ -204,3 +204,21 @@ export function formatUtcShortDate(
   });
 }
 
+/**
+ * Validates that an external link uses an http: or https: URL scheme.
+ * Returns the normalized URL string or null for unsafe/malformed values.
+ */
+export function sanitizeExternalUrl(raw: string | null | undefined): string | null {
+  const trimmed = String(raw ?? '').trim();
+  if (!trimmed) return null;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return null;
+    return parsed.toString();
+  } catch {
+    /* invalid URL input returns null */
+    return null;
+  }
+}
+
+

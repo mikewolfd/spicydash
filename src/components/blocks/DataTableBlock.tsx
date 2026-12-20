@@ -1,15 +1,21 @@
-import { useMemo, useState } from 'react';
-import { ArrowRight, ArrowUpDown } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { ArrowRight } from 'lucide-react';
+import { useIsPhone } from '../../hooks/useMediaQuery';
 import type { DataTableRow, DataTableSection } from '../../types/visualizations';
 import { exportVisibleRows } from '../../utils/ddkBridge';
 import { triggerFileDownload } from '../../utils/downloadFile';
 import { ActionDestination } from '../ActionDestination';
+import { Button } from '../ui/Button';
+import { Card } from '../ui/Card';
+import { ResponsiveDataTable } from '../ui/ResponsiveDataTable';
 import { RecordList } from './RecordList';
 import { TableVisualizer } from './TableVisualizers';
 import { DataTableCell } from './table/DataTableCell';
 import { DataTableToolbar } from './table/DataTableToolbar';
 
 const collator = new Intl.Collator('en-US', { numeric: true, sensitivity: 'base' });
+const PHONE_INITIAL_ROWS = 10;
+const PHONE_PAGE_STEP = 10;
 
 interface DataTableBlockProps {
   section: DataTableSection;
@@ -24,6 +30,7 @@ export function DataTableBlock({
   onOpenCatalogTable,
   onInspectTrail,
 }: DataTableBlockProps) {
+  const isPhone = useIsPhone();
   const hasVisual = Boolean(section.visual);
   const [viewMode, setViewMode] = useState<'visual' | 'table'>(
     hasVisual ? 'visual' : 'table'
@@ -31,6 +38,11 @@ export function DataTableBlock({
   const [sortCol, setSortCol] = useState<string | null>(null);
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
   const [filterText, setFilterText] = useState('');
+  const [phoneVisibleCount, setPhoneVisibleCount] = useState(PHONE_INITIAL_ROWS);
+
+  useEffect(() => {
+    setPhoneVisibleCount(PHONE_INITIAL_ROWS);
+  }, [section.id, filterText]);
 
   const showVisual = hasVisual && viewMode === 'visual';
 
@@ -59,6 +71,9 @@ export function DataTableBlock({
     });
   }, [section.rows, section.columns, sortCol, sortDir, filterText]);
 
+  const renderedRows = isPhone ? visibleRows.slice(0, phoneVisibleCount) : visibleRows;
+  const hasMoreOnPhone = isPhone && visibleRows.length > renderedRows.length;
+
   function downloadRows() {
     triggerFileDownload(
       exportVisibleRows(section, visibleRows),
@@ -83,23 +98,19 @@ export function DataTableBlock({
   const emptyText = section.rows.length
     ? 'No rows match this filter. Clear it to see all rows in this table.'
     : 'No rows available for this release.';
-  const totalCols = section.columns.length + (hasRowDestinations ? 1 : 0);
-  const isDense = totalCols >= 5;
-  const cellPad = isDense ? 'px-1.5' : 'px-2.5';
 
   return (
-    <section
-      id={section.id}
-      className="scroll-mt-24 rounded-xl border border-[#dfe5dc] bg-white p-5 sm:p-6"
-    >
+    <Card id={section.id} className="scroll-mt-24">
       <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
         <div className="min-w-0 basis-64 grow">
-          <h2 className="font-editorial font-normal text-2xl text-[#1a211d]">
+          <h2 className="font-editorial font-semibold text-xl text-ink">
             {section.title}
           </h2>
-          <p className="mt-1 text-xs sm:text-sm text-[#4f6055]">{section.subtitle}</p>
+          <p className="mt-1 font-sans text-sm text-ink-secondary max-w-prose">
+            {section.subtitle}
+          </p>
           {section.scopeNote && (
-            <p className="mt-1.5 text-xs text-[#4f6055] bg-[#f8faf7] border border-[#e3eae1] rounded-md px-2.5 py-1.5 inline-block">
+            <p className="mt-2 inline-block rounded-md bg-subtle px-3 py-1.5 font-sans text-xs text-ink-secondary">
               {section.scopeNote}
             </p>
           )}
@@ -121,6 +132,7 @@ export function DataTableBlock({
           filterText={filterText}
           onChangeFilterText={setFilterText}
           visibleRowCount={visibleRows.length}
+          displayedRowCount={renderedRows.length}
           onDownloadCsv={downloadRows}
           onInspectTrail={onInspectTrail}
           onOpenCatalogTable={onOpenCatalogTable}
@@ -132,7 +144,7 @@ export function DataTableBlock({
       ) : useRecords ? (
         <div className="mt-4">
           <RecordList<DataTableRow>
-            rows={visibleRows}
+            rows={renderedRows}
             emptyText={emptyText}
             fields={section.columns.map((col, colIdx) => ({
               label: col.label,
@@ -143,111 +155,75 @@ export function DataTableBlock({
           />
         </div>
       ) : (
-        <div className="mt-4 overflow-x-auto">
-          <table
-            className={`w-full border-collapse text-left ${
-              isDense ? 'text-xs' : 'text-xs sm:text-sm'
-            }`}
-          >
-            <thead>
-              <tr className="border-b border-[#dfe5dc] text-xs font-semibold text-muted">
-                {section.columns.map((col) => (
-                  <th
-                    scope="col"
-                    aria-sort={
-                      sortCol === col.key
-                        ? sortDir === 'asc'
-                          ? 'ascending'
-                          : 'descending'
-                        : undefined
-                    }
-                    key={col.key}
-                    className={`py-2.5 ${cellPad} first:pl-0 last:pr-0 align-bottom leading-snug ${
-                      col.align === 'right' ? 'text-right' : 'text-left'
-                    }`}
-                  >
-                    {col.sortable !== false ? (
-                      <button
-                        type="button"
-                        onClick={() => handleSort(col.key)}
-                        className={`inline-flex items-center gap-1 hover:text-[#245c3a] cursor-pointer ${
-                          col.align === 'right' ? 'justify-end text-right' : 'text-left'
-                        }`}
-                      >
-                        <span>{col.label}</span>
-                        {sortCol === col.key ? (
-                          <span aria-hidden="true">{sortDir === 'asc' ? '↑' : '↓'}</span>
-                        ) : (
-                          <ArrowUpDown className="h-3 w-3 shrink-0" aria-hidden="true" />
-                        )}
-                      </button>
-                    ) : (
-                      col.label
-                    )}
-                  </th>
-                ))}
-                {hasRowDestinations && (
-                  <th className="py-2.5 pl-1.5 text-right sr-only">Action</th>
-                )}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#edf1eb]">
-              {!visibleRows.length && (
-                <tr>
-                  <td colSpan={totalCols} className="py-6 text-center text-sm text-muted">
-                    {emptyText}
-                  </td>
-                </tr>
-              )}
-              {visibleRows.map((row, rowIdx) => (
-                <tr key={`${row.id}-${rowIdx}`} className="hover:bg-[#fcfcf7]">
-                  {section.columns.map((col, colIdx) => {
-                    const keepNoWrap =
-                      col.mono && (row.cells[col.key]?.length ?? 0) <= 13;
-                    return (
-                      <td
-                        key={col.key}
-                        className={`py-3 ${cellPad} first:pl-0 last:pr-0 align-top ${
-                          col.align === 'right' ? 'text-right' : 'text-left'
-                        } ${
-                          col.mono
-                            ? `font-mono text-xs sm:text-xs tabular-nums ${
-                                keepNoWrap ? 'whitespace-nowrap' : ''
-                              }`
-                            : ''
-                        }`}
-                      >
-                        <DataTableCell row={row} col={col} colIdx={colIdx} />
-                      </td>
-                    );
-                  })}
-                  {hasRowDestinations && (
-                    <td className="py-3 pl-1.5 text-right align-top">
-                      {row.rowDestination && row.rowDestination.kind !== 'none' && (
-                        <ActionDestination
-                          destination={row.rowDestination}
-                          text={row.rowDestination.label ?? 'Open'}
-                          className="inline-flex items-center gap-0.5 text-xs font-semibold whitespace-nowrap"
-                        >
-                          {row.rowDestination.kind === 'search' ? undefined : (
-                            <>
-                              <span>{row.rowDestination.label ?? 'Open'}</span>
-                              <ArrowRight
-                                className="h-3 w-3 shrink-0"
-                                aria-hidden="true"
-                              />
-                            </>
-                          )}
-                        </ActionDestination>
-                      )}
-                    </td>
+        <div className="mt-4">
+          <ResponsiveDataTable<DataTableRow>
+            rows={renderedRows}
+            rowKey={(row, idx) => `${row.id}-${idx}`}
+            caption={section.title}
+            emptyText={emptyText}
+            sortCol={sortCol}
+            sortDir={sortDir}
+            onSort={handleSort}
+            hasRowAction={hasRowDestinations}
+            columns={section.columns.map((col, colIdx) => ({
+              key: col.key,
+              label: col.label,
+              align: col.align,
+              mono: col.mono,
+              sortable: col.sortable,
+              isPrimaryTitle: colIdx === 0,
+              isWideText: Boolean(col.fullWidth),
+              hasValue: (row) => Boolean(row.cells[col.key] || row.cellSubtext?.[col.key]),
+              renderCell: (row) => <DataTableCell row={row} col={col} colIdx={colIdx} />,
+            }))}
+            renderRowAction={(row) =>
+              row.rowDestination && row.rowDestination.kind !== 'none' ? (
+                <ActionDestination
+                  destination={row.rowDestination}
+                  text={row.rowDestination.label ?? 'Open'}
+                  className="inline-flex items-center gap-1 text-sm font-semibold whitespace-nowrap"
+                >
+                  {row.rowDestination.kind === 'search' ? undefined : (
+                    <>
+                      <span>{row.rowDestination.label ?? 'Open'}</span>
+                      <ArrowRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    </>
                   )}
-                </tr>
-              ))}
-            </tbody>
-          </table>
+                </ActionDestination>
+              ) : null
+            }
+          />
         </div>
       )}
-    </section>
+
+      {!showVisual && (hasMoreOnPhone || (isPhone && phoneVisibleCount > PHONE_INITIAL_ROWS)) && (
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-line-subtle">
+          <span className="font-sans text-xs text-ink-muted">
+            Showing {renderedRows.length.toLocaleString('en-US')} of{' '}
+            {visibleRows.length.toLocaleString('en-US')} rows
+          </span>
+          <div className="flex items-center gap-2">
+            {hasMoreOnPhone && (
+              <Button
+                variant="secondary"
+                onClick={() =>
+                  setPhoneVisibleCount((c) => Math.min(visibleRows.length, c + PHONE_PAGE_STEP))
+                }
+              >
+                Show {Math.min(PHONE_PAGE_STEP, visibleRows.length - renderedRows.length)} more
+              </Button>
+            )}
+            {isPhone && phoneVisibleCount > PHONE_INITIAL_ROWS && (
+              <Button
+                variant="ghost"
+                onClick={() => setPhoneVisibleCount(PHONE_INITIAL_ROWS)}
+              >
+                Show fewer
+              </Button>
+            )}
+          </div>
+        </div>
+      )}
+    </Card>
   );
 }

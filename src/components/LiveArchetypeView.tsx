@@ -14,6 +14,7 @@ import { DossierStatsStrip } from './archetype/DossierStatsStrip';
 import { ConnectionTracerBlock } from './blocks/ConnectionTracerBlock';
 import { ExecutiveOrderDocumentBlock } from './blocks/ExecutiveOrderDocumentBlock';
 import { LiveErrorPanel } from './blocks/LiveErrorPanel';
+import { Card } from './ui/Card';
 
 interface LiveArchetypeViewProps {
   archetype: EntityArchetypeId;
@@ -36,27 +37,27 @@ export function LiveArchetypeView({
   const { dossier } = state;
 
   return (
-    <main className="mx-auto max-w-[1160px] px-4 sm:px-6 pt-6 pb-20">
-      <div className="flex flex-wrap items-center justify-between gap-3 pb-5 border-b border-[#dfe5dc]">
+    <main className="mx-auto max-w-6xl px-4 sm:px-6 pt-5 pb-20">
+      <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-line">
         <button
           type="button"
           onClick={onBack}
-          className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#4f6055] hover:text-[#245c3a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#245c3a] rounded-xs cursor-pointer"
+          className="inline-flex min-h-11 sm:min-h-9 items-center gap-1.5 text-sm font-medium text-ink-secondary hover:text-link rounded-sm cursor-pointer"
         >
-          <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+          <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span>{backLabel}</span>
         </button>
       </div>
 
       {state.loading && !dossier ? (
-        <div className="mt-8 rounded-xl border border-[#dfe5dc] bg-white p-10 text-center">
-          <p className="font-editorial text-xl text-[#1a211d]">
+        <Card as="section" className="mt-8 p-8 text-center">
+          <p className="font-editorial text-xl text-ink">
             Loading public record...
           </p>
-          <p className="mt-1 text-xs text-[#4f6055]">
+          <p className="mt-1 text-sm text-ink-secondary">
             Querying source federal tables for this record.
           </p>
-        </div>
+        </Card>
       ) : state.error && !dossier ? (
         <div className="mt-8">
           <LiveErrorPanel
@@ -67,7 +68,7 @@ export function LiveArchetypeView({
           />
         </div>
       ) : dossier ? (
-        <div className="mt-7 space-y-8">
+        <div className="mt-6 space-y-6">
           <DossierHeader
             archetype={archetype}
             dossier={dossier}

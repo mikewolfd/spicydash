@@ -74,36 +74,31 @@ export function SearchSuggestionRow({
           e.preventDefault();
           onSelect(item);
         }}
-        className="flex w-full items-center justify-between gap-3 px-3.5 py-2.5 text-left transition-colors hover:bg-sage-tint focus-visible:bg-sage-soft focus-visible:outline-offset-[-3px]"
+        className="flex w-full min-h-11 items-center justify-between gap-3 px-3.5 py-2.5 text-left transition-colors hover:bg-subtle focus-visible:bg-tint"
       >
         <div className="flex items-start gap-2.5 min-w-0">
           <span
-            style={{
-              backgroundColor: vis.bgHex,
-              color: vis.textHex,
-              borderColor: vis.borderHex,
-            }}
-            className="mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border"
+            className="mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-line bg-subtle text-ink-secondary"
             aria-hidden="true"
           >
-            <ItemIcon className="h-3.5 w-3.5" />
+            <ItemIcon className="h-4 w-4" />
           </span>
           <div className="min-w-0">
             <div
-              className={`truncate text-sm font-semibold text-[#1a211d] ${
+              className={`truncate text-sm font-semibold text-ink ${
                 isExternal
                   ? ''
-                  : 'underline decoration-[#245c3a]/40 underline-offset-2'
+                  : 'underline decoration-accent-line underline-offset-2'
               }`}
             >
               {formatDisplayRecordTitle(item.title)}
             </div>
-            <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-xs text-muted">
-              <span style={{ color: vis.textHex }} className="font-semibold">
+            <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-xs text-ink-muted">
+              <span className="font-semibold text-ink-secondary">
                 {item.categoryLabel}
               </span>
               <span aria-hidden="true">·</span>
-              <span className="font-mono text-xs text-[#4f6055]">
+              <span className="font-mono text-xs text-ink-secondary">
                 {item.matchHint}
               </span>
               <span aria-hidden="true">·</span>
@@ -113,11 +108,11 @@ export function SearchSuggestionRow({
         </div>
         {isExternal ? (
           <ExternalLink
-            className="h-4 w-4 shrink-0 text-[#245c3a]"
+            className="h-4 w-4 shrink-0 text-link"
             aria-hidden="true"
           />
         ) : (
-          <ArrowRight className="h-4 w-4 shrink-0 text-muted" aria-hidden="true" />
+          <ArrowRight className="h-4 w-4 shrink-0 text-ink-muted" aria-hidden="true" />
         )}
       </a>
     </li>

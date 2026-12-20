@@ -101,7 +101,7 @@ function buildMoneyTables(params: {
       rows: inHouseRows,
       visual: {
         kind: 'ranked-bar',
-        legend: [{ label: 'Reported in-house expenses (can include outside firm fees)', color: '#245c3a' }],
+        legend: [{ label: 'Reported in-house expenses (can include outside firm fees)', color: 'var(--color-chart-1)' }],
         items: topInHouse.map(([name, agg], idx): RankedBarItem => ({
           id: `live-lob-exp-${idx}`,
           label: truncateText(titleCaseOrg(name), 48, '...'),
@@ -109,7 +109,7 @@ function buildMoneyTables(params: {
           value: agg.expenses,
           valueLabel: formatUsdCompact(agg.expenses),
           meta: 'Expenses only',
-          color: '#245c3a',
+          color: 'var(--color-chart-1)',
           detail: `${formatUsdCompact(agg.expenses)} in reported ${latestYear} in-house lobbying expenses across ${agg.filings} selected quarterly profiles (kept separate from outside firm income).`,
           stafferNote: `lobbying_quarterly_profiles · ${latestYear} · raw "${name}"`,
         })),
@@ -131,7 +131,7 @@ function buildMoneyTables(params: {
       rows: firmRows,
       visual: {
         kind: 'ranked-bar',
-        legend: [{ label: 'Reported outside firm income (kept separate from in-house expenses)', color: '#2f6f8f' }],
+        legend: [{ label: 'Reported outside firm income (kept separate from in-house expenses)', color: 'var(--color-chart-3)' }],
         items: topFirms.map(([name, agg], idx): RankedBarItem => ({
           id: `live-lob-inc-${idx}`,
           label: truncateText(titleCaseOrg(name), 48, '...'),
@@ -139,7 +139,7 @@ function buildMoneyTables(params: {
           value: agg.income,
           valueLabel: formatUsdCompact(agg.income),
           meta: 'Firm income only',
-          color: '#2f6f8f',
+          color: 'var(--color-chart-3)',
           detail: `${formatUsdCompact(agg.income)} in reported ${latestYear} outside lobbying firm income across ${agg.filings} selected quarterly profiles (not added to in-house expenses).`,
           stafferNote: `lobbying_quarterly_profiles · ${latestYear} · raw "${name}"`,
         })),
@@ -169,8 +169,8 @@ function buildMoneyTables(params: {
         kind: 'stacked-split',
         primarySeriesName: 'Opposing a candidate',
         secondarySeriesName: 'Supporting a candidate',
-        primaryColor: '#b84434',
-        secondaryColor: '#2f6f8f',
+        primaryColor: 'var(--color-chart-4)',
+        secondaryColor: 'var(--color-chart-3)',
         items: topSpenders.map((agg, idx): StackedSplitItem => {
           const splitBase = agg.oppose + agg.support || agg.total;
           const opposePct = splitBase > 0 ? Math.round((agg.oppose / splitBase) * 100) : 0;

@@ -7,25 +7,45 @@ interface RecordField<T> {
   render: (row: T) => ReactNode;
 }
 
-// Use labeled fields for long text so source notes and recommendations can wrap across the record.
-export function RecordList<T extends { id: string }>({ rows, fields, emptyText }: {
+export function RecordList<T extends { id: string }>({
+  rows,
+  fields,
+  emptyText,
+}: {
   rows: T[];
   fields: RecordField<T>[];
   emptyText: string;
 }) {
-  if (!rows.length) return <p className="py-6 text-center text-sm text-muted">{emptyText}</p>;
+  if (!rows.length) {
+    return (
+      <p className="rounded-md bg-subtle px-4 py-6 text-center font-sans text-sm text-ink-secondary">
+        {emptyText}
+      </p>
+    );
+  }
   return (
-    <ul className="divide-y divide-[#dfe5dc]">
-      {rows.map(row => (
-        <li key={row.id} className="py-5 last:pb-0">
-          <dl className="grid grid-cols-[repeat(auto-fit,minmax(min(9rem,100%),1fr))] gap-x-4 gap-y-3">
-            {fields.map(field => {
+    <ul className="divide-y divide-line-subtle rounded-lg border border-line bg-card">
+      {rows.map((row) => (
+        <li key={row.id} data-phone-record="true" className="px-4 py-4">
+          <dl className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-4 gap-y-2.5">
+            {fields.map((field) => {
               const content = field.render(row);
               if (content == null) return null;
               return (
-                <div key={field.label} className={field.fullWidth ? 'col-span-full' : ''}>
-                  <dt className="text-xs font-semibold text-muted">{field.label}</dt>
-                  <dd className={`mt-1 leading-relaxed [overflow-wrap:anywhere] ${field.mono ? 'font-mono text-xs' : 'text-sm'}`}>
+                <div
+                  key={field.label}
+                  className={field.fullWidth ? 'col-span-full min-w-0' : 'min-w-0'}
+                >
+                  <dt className="font-sans text-xs font-semibold text-ink-muted">
+                    {field.label}
+                  </dt>
+                  <dd
+                    className={`mt-0.5 leading-snug ${
+                      field.mono
+                        ? 'font-mono text-xs tabular-nums civic-id-wrap text-ink'
+                        : 'font-sans text-sm text-ink'
+                    }`}
+                  >
                     {content}
                   </dd>
                 </div>

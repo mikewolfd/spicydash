@@ -5,6 +5,7 @@ import {
   buildDestinationHref,
   isPlainLeftClick,
 } from '../../utils/destinationModel';
+import { Card } from '../ui/Card';
 
 export interface TopicBriefingOverviewProps {
   topicName: string;
@@ -24,20 +25,21 @@ export function TopicBriefingOverview({
 }: TopicBriefingOverviewProps) {
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-      <section
+      <Card
+        as="section"
         id="topic-agencies"
-        className="lg:col-span-5 scroll-mt-24 rounded-xl border border-[#dfe5dc] bg-white p-5 sm:p-6"
+        className="lg:col-span-5 scroll-mt-24"
       >
         <div className="flex items-center gap-2">
-          <Building2 className="h-4 w-4 text-[#245c3a]" aria-hidden="true" />
-          <h2 className="font-editorial font-normal text-2xl text-[#1a211d]">
-            Key Federal Agencies
+          <Building2 className="h-4 w-4 text-link shrink-0" aria-hidden="true" />
+          <h2 className="font-editorial font-normal text-xl sm:text-2xl text-ink">
+            Key federal agencies
           </h2>
         </div>
-        <p className="mt-1 text-xs text-[#4f6055]">
+        <p className="mt-1 text-xs text-ink-secondary">
           Federal agencies overseeing {topicName.toLowerCase()}, with sampled OIRA rulemaking and GAO oversight counts.
         </p>
-        <ul className="mt-4 divide-y divide-[#edf1eb]">
+        <ul className="mt-4 divide-y divide-line-subtle">
           {briefing.agencies.map((ag) => {
             const href = buildDestinationHref({
               kind: 'archetype',
@@ -45,7 +47,7 @@ export function TopicBriefingOverview({
               key: ag.key,
             });
             return (
-              <li key={ag.key} className="py-2.5 first:pt-0 last:pb-0">
+              <li key={ag.key} className="py-2 first:pt-0 last:pb-0">
                 <a
                   href={href}
                   onClick={(e) => {
@@ -53,19 +55,26 @@ export function TopicBriefingOverview({
                     e.preventDefault();
                     onOpenArchetype('federal-agency', ag.key);
                   }}
-                  className="group flex items-center justify-between gap-3 text-left"
+                  className="group flex min-h-11 items-center justify-between gap-3 text-left"
                 >
                   <div className="min-w-0">
-                    <div className="text-sm font-semibold text-[#1a211d] group-hover:text-[#245c3a] group-hover:underline truncate">
+                    <div className="text-sm font-semibold text-ink group-hover:text-link group-hover:underline truncate">
                       {ag.name}
                     </div>
-                    <div className="mt-0.5 font-mono text-xs text-muted tabular-nums">
-                      {ag.shortName ? `${ag.shortName} · ` : ''}
-                      {ag.ruleCount} rules · {ag.gaoCount} GAO recs
+                    <div className="mt-0.5 text-xs text-ink-muted">
+                      {ag.shortName ? (
+                        <>
+                          <span className="font-mono">{ag.shortName}</span> ·{' '}
+                        </>
+                      ) : null}
+                      <span className="font-mono tabular-nums">{ag.ruleCount}</span>{' '}
+                      rules ·{' '}
+                      <span className="font-mono tabular-nums">{ag.gaoCount}</span>{' '}
+                      GAO recs
                     </div>
                   </div>
                   <ArrowRight
-                    className="h-4 w-4 shrink-0 text-muted group-hover:text-[#245c3a]"
+                    className="h-4 w-4 shrink-0 text-ink-muted group-hover:text-link"
                     aria-hidden="true"
                   />
                 </a>
@@ -73,13 +82,13 @@ export function TopicBriefingOverview({
             );
           })}
         </ul>
-      </section>
+      </Card>
 
-      <section className="lg:col-span-7 rounded-xl border border-[#dfe5dc] bg-white p-5 sm:p-6">
-        <h2 className="font-editorial font-normal text-2xl text-[#1a211d]">
-          Explore Topic-Filtered Dashboards
+      <Card as="section" className="lg:col-span-7">
+        <h2 className="font-editorial font-normal text-xl sm:text-2xl text-ink">
+          Explore topic-filtered dashboards
         </h2>
-        <p className="mt-1 text-xs text-[#4f6055]">
+        <p className="mt-1 text-xs text-ink-secondary">
           Open full interactive dashboards pre-filtered to {topicName.toLowerCase()} agencies, rules, and disclosures.
         </p>
         <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -98,20 +107,20 @@ export function TopicBriefingOverview({
                   e.preventDefault();
                   onOpenFilteredDashboard(dl.insightId, dl.explorer);
                 }}
-                className="group flex flex-col justify-between rounded-lg border border-[#dfe5dc] bg-[#fcfcf7] p-4 transition-colors hover:border-[#245c3a] hover:bg-white"
+                className="group flex flex-col justify-between rounded-md bg-subtle p-4 transition-colors hover:bg-tint"
               >
                 <div>
-                  <div className="text-xs font-semibold text-[#245c3a]">
+                  <div className="text-xs font-semibold text-ink-secondary">
                     {dl.kicker}
                   </div>
-                  <div className="mt-1 font-editorial text-lg leading-snug text-[#1a211d] group-hover:text-[#245c3a] group-hover:underline">
+                  <div className="mt-1 font-editorial text-lg leading-snug text-ink group-hover:text-link group-hover:underline">
                     {dl.title}
                   </div>
-                  <div className="mt-1 text-xs text-[#4f6055] line-clamp-2">
+                  <div className="mt-1 text-xs text-ink-secondary line-clamp-2">
                     {dl.summary}
                   </div>
                 </div>
-                <div className="mt-3 pt-2 border-t border-[#e8eee6] flex items-center justify-between gap-2 text-xs font-medium text-[#245c3a]">
+                <div className="mt-3 pt-2 border-t border-line-subtle flex items-center justify-between gap-2 text-xs font-medium text-link">
                   <span className="truncate">{dl.filterHint}</span>
                   <ArrowRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 </div>
@@ -119,7 +128,7 @@ export function TopicBriefingOverview({
             );
           })}
         </div>
-      </section>
+      </Card>
     </div>
   );
 }
