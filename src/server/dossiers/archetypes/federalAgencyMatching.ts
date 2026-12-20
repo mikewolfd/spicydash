@@ -38,17 +38,17 @@ function humanizeAgencyEdgeEndpoint(
   if (!isOpaqueEndpointId(trimmed)) return trimmed;
   if (relType === 'former_official_of') {
     return /^\d+$/.test(trimmed)
-      ? `Former Official (LDA #${trimmed})`
-      : 'Former Agency Official';
+      ? `Former official (LDA #${trimmed})`
+      : 'Former agency official';
   }
   if (relType === 'testified_representing') {
     const cleanRole = (roleDetail || '').replace(/\s+/g, ' ').trim();
     if (cleanRole && cleanRole.length <= 42 && !isOpaqueEndpointId(cleanRole)) {
       return `Witness: ${cleanRole}`;
     }
-    return `Congressional Witness (#${trimmed.slice(0, 6)})`;
+    return `Congressional witness (#${trimmed.slice(0, 6)})`;
   }
-  return `Connected Record (#${trimmed.slice(0, 6)})`;
+  return `Connected record (#${trimmed.slice(0, 6)})`;
 }
 
 export function humanizeAgencyRelatedEdges(

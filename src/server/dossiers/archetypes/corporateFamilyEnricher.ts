@@ -7,6 +7,7 @@ import type {
 import {
   asNumber as n,
   asString as s,
+  isPlaceholderEntityKey,
   truncateText as clip,
 } from '../../../utils/civicPrimitives.ts';
 import {
@@ -48,7 +49,7 @@ export function transformCorporateFamilyEnrichment(
   if (secMatches.length > 0) {
     tables.push({
       id: 'corp-sec-filings',
-      title: 'SEC EDGAR Corporate Filings',
+      title: 'SEC EDGAR corporate filings',
       subtitle: 'Recent Securities and Exchange Commission disclosures matched to this company.',
       sourceTable: 'sec_filings',
       ...(coverage?.sec ? { coverage: coverage.sec } : {}),
@@ -56,7 +57,7 @@ export function transformCorporateFamilyEnrichment(
         { key: 'form', label: 'Form', mono: true },
         { key: 'date', label: 'Filed', mono: true },
         { key: 'cik', label: 'SEC CIK', mono: true },
-        { key: 'accession', label: 'Accession No.', mono: true },
+        { key: 'accession', label: 'Accession number', mono: true },
       ],
       rows: secMatches.slice(0, 30).map((f, idx) => ({
         id: `sec-${idx}`,
@@ -101,14 +102,14 @@ export function transformCorporateFamilyEnrichment(
     const totalAwards = awardMatches.reduce((acc, a) => acc + n(a.federal_action_obligation), 0);
     tables.push({
       id: 'corp-federal-awards',
-      title: 'Federal Contracts & Awards (USAspending)',
+      title: 'Federal contracts and awards (USAspending)',
       subtitle: 'Federal contract and assistance award transactions matched in USAspending.',
       sourceTable: 'usaspending_transactions',
       ...(coverage?.awards ? { coverage: coverage.awards } : {}),
       columns: [
-        { key: 'agency', label: 'Agency Code', mono: true },
-        { key: 'type', label: 'Award Type & Key' },
-        { key: 'date', label: 'Action Date', mono: true },
+        { key: 'agency', label: 'Agency code', mono: true },
+        { key: 'type', label: 'Award type and key' },
+        { key: 'date', label: 'Action date', mono: true },
         { key: 'amount', label: 'Obligated', align: 'right', mono: true },
       ],
       rows: awardMatches.slice(0, 30).map((a, idx) => ({
@@ -139,28 +140,31 @@ export function transformCorporateFamilyEnrichment(
   if (meetingMatches.length > 0) {
     tables.push({
       id: 'corp-oira-meetings',
-      title: 'White House OIRA Regulatory Meetings',
+      title: 'White House OIRA regulatory meetings',
       subtitle: 'EO 12866 stakeholder meetings where this company met with federal regulatory reviewers.',
       sourceTable: 'oira_meetings',
       ...(coverage?.meetings ? { coverage: coverage.meetings } : {}),
       columns: [
-        { key: 'date', label: 'Meeting Date', mono: true },
+        { key: 'date', label: 'Meeting date', mono: true },
         { key: 'rin', label: 'Rule RIN', mono: true },
-        { key: 'rule', label: 'Rule Title' },
+        { key: 'rule', label: 'Rule title' },
         { key: 'rep', label: 'Representative' },
       ],
-      rows: meetingMatches.slice(0, 30).map((m, idx) => ({
-        id: `cmtg-${idx}`,
-        cells: {
-          date: formatCleanDateToken(s(m.meeting_date)) || '—',
-          rin: s(m.rin) || '—',
-          rule: clip(s(m.title) || '—', 120),
-          rep: normalizeDisplayName(s(m.requestor_name)) || '—',
-        },
-        cellDestinations: s(m.rin)
-          ? { rin: { kind: 'archetype', archetype: 'federal-rule', key: s(m.rin) } }
-          : undefined,
-      })),
+      rows: meetingMatches.slice(0, 30).map((m, idx) => {
+        const validRin = isPlaceholderEntityKey(m.rin) ? '' : s(m.rin);
+        return {
+          id: `cmtg-${idx}`,
+          cells: {
+            date: formatCleanDateToken(s(m.meeting_date)) || '—',
+            rin: validRin || '—',
+            rule: clip(s(m.title) || '—', 120),
+            rep: normalizeDisplayName(s(m.requestor_name)) || '—',
+          },
+          cellDestinations: validRin
+            ? { rin: { kind: 'archetype', archetype: 'federal-rule', key: validRin } }
+            : undefined,
+        };
+      }),
     });
     ddkTables.push({ tableName: 'oira_meetings', plainRole: 'White House OIRA stakeholder meetings' });
   }

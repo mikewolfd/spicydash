@@ -221,4 +221,48 @@ export function sanitizeExternalUrl(raw: string | null | undefined): string | nu
   }
 }
 
+const PLACEHOLDER_ENTITY_KEYS = new Set([
+  'unknown',
+  'n/a',
+  'na',
+  'none',
+  'null',
+  'undefined',
+  'tbd',
+  'pending',
+  'missing',
+  'unspecified',
+  'unassigned',
+  'unregistered',
+  'not available',
+  'not applicable',
+  'not provided',
+  'not reported',
+  'none reported',
+  'redacted',
+  'anonymous',
+  'other',
+  '-',
+  '--',
+  '—',
+  '–',
+]);
+
+/**
+ * Returns true when an identifier/lookup key is blank, punctuation-only,
+ * all-zero (e.g. "0", "00000", "0000-0000"), or a placeholder token such as
+ * "Unknown" or "N/A". Placeholder keys must never resolve to a profile page
+ * or receive an entity profile link in lists.
+ */
+export function isPlaceholderEntityKey(raw: unknown): boolean {
+  const clean = asString(raw).toLowerCase();
+  if (!clean) return true;
+  if (PLACEHOLDER_ENTITY_KEYS.has(clean)) return true;
+  const compact = clean.replace(/[\s.\-_/]+/g, '');
+  if (!compact) return true;
+  if (/^0+$/.test(compact)) return true;
+  return false;
+}
+
+
 

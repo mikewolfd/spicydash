@@ -17,7 +17,7 @@ export function PolarizationDumbbellChart({ chart }: PolarizationDumbbellChartPr
     <div className="mt-4">
       <div className="hidden sm:grid sm:grid-cols-12 items-center gap-4 pb-2 border-b border-line text-xs font-mono text-ink-muted">
         <span className="sm:col-span-4 font-sans font-semibold text-ink-secondary">
-          Chamber & party caucus
+          Chamber and party caucus
         </span>
         <div className="sm:col-span-5 relative h-4">
           {ticks.map((t) => (
@@ -31,7 +31,7 @@ export function PolarizationDumbbellChart({ chart }: PolarizationDumbbellChartPr
           ))}
         </div>
         <span className="sm:col-span-3 text-right font-sans font-semibold text-ink-secondary">
-          Scores & gap
+          Scores and gap
         </span>
       </div>
 
@@ -141,7 +141,7 @@ export function PolarizationDumbbellChart({ chart }: PolarizationDumbbellChartPr
                   <span className="mx-1 text-ink-muted">/</span>
                   <span className="font-semibold text-warn-ink">{Math.round(sVal)}%</span>
                 </div>
-                <span className="text-ink-muted">{span.spread}-pt gap</span>
+                <span className="text-ink-muted">{span.spread}-point gap</span>
               </div>
             </div>
           );

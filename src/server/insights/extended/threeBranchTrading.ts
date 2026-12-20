@@ -74,7 +74,7 @@ export function transformThreeBranchTrading(
     cardSummary: `Senate transactions cover ${senateDates}. Executive disclosures cover ${execDates}. House filings and judicial gifts are counted separately.`,
     stats: [
       {
-        label: 'Senate Transactions',
+        label: 'Senate transactions',
         value: senateTx.totalRows.toLocaleString('en-US'),
         plainNote: senateDates,
         stafferNote: 'Total rows in senate_disclosure_transactions',
@@ -86,14 +86,14 @@ export function transformThreeBranchTrading(
         stafferNote: 'Total rows in executive_disclosure_transactions',
       },
       {
-        label: 'House Filings',
+        label: 'House filings',
         value: houseFilingsTotal.toLocaleString('en-US'),
         plainNote:
           'House financial disclosure index entries across filing types',
         stafferNote: 'Total rows in house_disclosure_filings',
       },
       {
-        label: 'Judicial Gifts',
+        label: 'Judicial gifts',
         value: courtGiftsTotal.toLocaleString('en-US'),
         plainNote: 'Reported court gifts',
         stafferNote: 'Total rows in court_financial_disclosure_gifts',
@@ -104,7 +104,7 @@ export function transformThreeBranchTrading(
       sourceTable: 'senate_disclosure_transactions',
       title: 'Most frequent tickers in Senate disclosures',
       subtitle: `Transactions dated ${senateDates}. Rows without a ticker are excluded from this chart.`,
-      primarySeriesName: 'Disclosed Trades',
+      primarySeriesName: 'Disclosed trades',
       unit: 'count',
       points: makeBars(
         topAssets.map((a) => ({
@@ -123,12 +123,12 @@ export function transformThreeBranchTrading(
         sourceTable: 'senate_disclosure_transactions',
         columns: [
           { key: 'branch', label: 'Branch' },
-          { key: 'asset', label: 'Asset / Security' },
+          { key: 'asset', label: 'Asset or security' },
           { key: 'ticker', label: 'Ticker', mono: true },
           { key: 'action', label: 'Type' },
           {
             key: 'amount',
-            label: 'Reported Range',
+            label: 'Reported range',
             align: 'right',
             mono: true,
           },

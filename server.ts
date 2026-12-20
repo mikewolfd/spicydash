@@ -3,6 +3,7 @@ import express from 'express';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { getLiveActivityFeed } from './src/server/activity/feedService.ts';
+import { getAgencyActivitySlices } from './src/server/graph/agencyActivitySlices.ts';
 import { getMultiCatalogData } from './src/server/graph/graphStore.ts';
 import {
   apiNotFoundHandler,
@@ -10,6 +11,7 @@ import {
 } from './src/server/httpHelpers.ts';
 import { getAllLiveInsights } from './src/server/liveInsightsService.ts';
 import { logDegradedRead } from './src/server/logger.ts';
+import { getLiveManifest } from './src/server/manifestService.ts';
 import { getPrecomputedTrailsBundle } from './src/server/precomputedTrailsService.ts';
 import { registerCatalogRoutes } from './src/server/routes/catalogRoutes.ts';
 import { registerEntityRoutes } from './src/server/routes/entityRoutes.ts';
@@ -19,25 +21,32 @@ import { registerInsightRoutes } from './src/server/routes/insightRoutes.ts';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
+async function timedPrewarm(name: string, task: () => Promise<unknown>): Promise<void> {
+  const start = Date.now();
+  try {
+    await task();
+    console.log(`[startup-preload] ${name}: ${Date.now() - start}ms`);
+  } catch (err) {
+    console.warn(`[startup-preload] ${name} failed after ${Date.now() - start}ms`);
+    logDegradedRead('server.prewarm', name, err);
+  }
+}
+
 function scheduleColdBootPrewarm(): void {
-  // Pre-warm multi-catalog graph spine, trails, activity feed, and live insights in staggered stages
-  // to avoid saturating egress proxy connections on cold boot.
+  // Load shared startup dependencies in parallel right after listen so the first
+  // profile request does not pay the 13–19s cold initialization cost.
   setTimeout(async () => {
-    try {
-      await Promise.allSettled([
-        getPrecomputedTrailsBundle(false),
-        getMultiCatalogData(false),
-      ]);
-      await getLiveActivityFeed(false).catch((err) =>
-        logDegradedRead('server.prewarm', 'liveActivity', err)
-      );
-      await getAllLiveInsights(false).catch((err) =>
-        logDegradedRead('server.prewarm', 'liveInsights', err)
-      );
-    } catch (err) {
-      logDegradedRead('server.prewarm', 'coldBoot', err);
-    }
-  }, 250);
+    const totalStart = Date.now();
+    await Promise.allSettled([
+      timedPrewarm('manifest', () => getLiveManifest(false)),
+      timedPrewarm('multiCatalogGraph', () => getMultiCatalogData(false)),
+      timedPrewarm('precomputedTrails', () => getPrecomputedTrailsBundle(false)),
+      timedPrewarm('liveActivity', () => getLiveActivityFeed(false)),
+      timedPrewarm('liveInsights', () => getAllLiveInsights(false)),
+      timedPrewarm('agencyActivitySlices', () => getAgencyActivitySlices()),
+    ]);
+    console.log(`[startup-preload] total: ${Date.now() - totalStart}ms`);
+  }, 50);
 }
 
 async function startServer(): Promise<void> {

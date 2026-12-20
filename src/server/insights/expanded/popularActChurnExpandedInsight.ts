@@ -117,8 +117,8 @@ export function hydratePopularActChurnInsight(
         scopeNote: `${data.popularActs.length.toLocaleString('en-US')} total index entries (${withCitations.length.toLocaleString('en-US')} with direct U.S.C. citations, ${crossRefCount.toLocaleString('en-US')} name references and renamings).`,
         sourceTable: 'refspec.usc-popular-names',
         columns: [
-          { key: 'name', label: 'Popular Name Entry' },
-          { key: 'usc', label: 'U.S. Code / See Also', mono: true },
+          { key: 'name', label: 'Popular name entry' },
+          { key: 'usc', label: 'U.S. Code or see also', mono: true },
           { key: 'pubLaw', label: 'Table III key', mono: true },
           { key: 'stat', label: 'Statutes at Large', mono: true },
         ],

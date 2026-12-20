@@ -41,7 +41,7 @@ export function transformExecutiveOrderActivityRows(
     );
     const detailParts = [
       r.president,
-      r.docNum ? `FR Doc. ${r.docNum}` : '',
+      r.docNum ? `Federal Register document ${r.docNum}` : '',
     ].filter(Boolean);
     items.push({
       id: `eo-${stableId || `${r.date}-${added}`}`,

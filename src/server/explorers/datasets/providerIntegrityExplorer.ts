@@ -12,8 +12,8 @@ import {
 } from '../explorerCore.ts';
 
 const PROVIDER_TABS: DashboardExplorerTab[] = [
-  { id: 'providers', label: 'Medicare Providers (NPI)', sourceTable: 'cms_medicare_provider' },
-  { id: 'payments', label: 'Open Payments Summaries', sourceTable: 'cms_open_payments_summaries' },
+  { id: 'providers', label: 'Medicare providers (NPI)', sourceTable: 'cms_medicare_provider' },
+  { id: 'payments', label: 'Open Payments summaries', sourceTable: 'cms_open_payments_summaries' },
 ];
 
 export function transformOpenPaymentsSummaryRows(
@@ -36,7 +36,7 @@ export function transformOpenPaymentsSummaryRows(
         _filterVal: st || 'Other',
         cells: {
           recipient: normalizeDisplayName(s(r.name, npi || 'Recipient')),
-          type: normalizeDisplayName(s(r.recipient_type, 'Clinician / Entity')),
+          type: normalizeDisplayName(s(r.recipient_type, 'Clinician or entity')),
           state: st || '—',
           general: fmtExplorerUsd(gen),
           research: fmtExplorerUsd(res),
@@ -99,9 +99,9 @@ export async function loadProviderIntegrityExplorer(
     ).catch(warnEmpty('dashboardExplorer', 'slice'));
     const rows = transformOpenPaymentsSummaryRows(raw);
     return {
-      title: 'Explore Medicare Clinicians & Industry Open Payments',
+      title: 'Explore Medicare clinicians and industry Open Payments',
       subtitle: 'General and research payments from drug and device makers disclosed in CMS Open Payments.',
-      searchPlaceholder: 'Search clinician, hospital, NPI, or state...',
+      searchPlaceholder: 'Search clinician, hospital, NPI, or state…',
       sourceTable: 'cms_open_payments_summaries',
       tabs: PROVIDER_TABS,
       activeTab,
@@ -110,11 +110,11 @@ export async function loadProviderIntegrityExplorer(
       sourceTotalRows: ctx.tableCount('cms_open_payments_summaries'),
       scannedRows: raw.length,
       columns: [
-        { key: 'recipient', label: 'Clinician / Recipient' },
-        { key: 'type', label: 'Recipient Type' },
+        { key: 'recipient', label: 'Clinician or recipient' },
+        { key: 'type', label: 'Recipient type' },
         { key: 'state', label: 'State', mono: true },
-        { key: 'general', label: 'General Payments', align: 'right', mono: true },
-        { key: 'research', label: 'Research Payments', align: 'right', mono: true },
+        { key: 'general', label: 'General payments', align: 'right', mono: true },
+        { key: 'research', label: 'Research payments', align: 'right', mono: true },
         { key: 'year', label: 'Year', align: 'right', mono: true },
       ],
       rows,
@@ -130,9 +130,9 @@ export async function loadProviderIntegrityExplorer(
   ).catch(warnEmpty('dashboardExplorer', 'slice'));
   const rows = transformMedicareProviderRows(raw);
   return {
-    title: 'Explore Medicare Clinicians & Industry Open Payments',
+    title: 'Explore Medicare clinicians and industry Open Payments',
     subtitle: 'Named Medicare billing clinicians and medical practices by NPI, specialty, and Medicare reimbursement.',
-    searchPlaceholder: 'Search clinician name, NPI, specialty, city, or state...',
+    searchPlaceholder: 'Search clinician name, NPI, specialty, city, or state…',
     sourceTable: 'cms_medicare_provider',
     tabs: PROVIDER_TABS,
     activeTab,
@@ -141,12 +141,12 @@ export async function loadProviderIntegrityExplorer(
     sourceTotalRows: ctx.tableCount('cms_medicare_provider'),
     scannedRows: raw.length,
     columns: [
-      { key: 'provider', label: 'Clinician / Practice' },
+      { key: 'provider', label: 'Clinician or practice' },
       { key: 'npi', label: 'NPI', mono: true },
       { key: 'specialty', label: 'Specialty' },
       { key: 'location', label: 'Location' },
       { key: 'beneficiaries', label: 'Patients', align: 'right', mono: true },
-      { key: 'payment', label: 'Medicare Paid', align: 'right', mono: true },
+      { key: 'payment', label: 'Medicare paid', align: 'right', mono: true },
     ],
     rows,
   };

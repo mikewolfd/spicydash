@@ -16,8 +16,8 @@ import {
 } from '../explorerCore.ts';
 
 const ENFORCEMENT_TABS: DashboardExplorerTab[] = [
-  { id: 'fec', label: 'FEC Legal Matters', sourceTable: 'fec_legal_matters' },
-  { id: 'ld203', label: 'LD-203 Conviction Disclosures', sourceTable: 'lobbying_conviction_disclosures' },
+  { id: 'fec', label: 'FEC legal matters', sourceTable: 'fec_legal_matters' },
+  { id: 'ld203', label: 'LD-203 conviction disclosures', sourceTable: 'lobbying_conviction_disclosures' },
 ];
 
 export function transformLd203ConvictionRows(
@@ -38,7 +38,7 @@ export function transformLd203ConvictionRows(
           lobbyist: name || 'Lobbyist',
           date: s(r.date).slice(0, 10) || '—',
           description: s(r.description, 'Conviction disclosure filed under 2 U.S.C. § 1604(d)'),
-          filing: uuid ? 'View LD-203 Filing' : '—',
+          filing: uuid ? 'View LD-203 filing' : '—',
         },
         cellDestinations: name
           ? { lobbyist: { kind: 'search', query: name } }
@@ -104,9 +104,9 @@ export async function loadFecFaraEnforcementExplorer(
     ).catch(warnEmpty('dashboardExplorer', 'slice'));
     const rows = transformLd203ConvictionRows(raw);
     return {
-      title: 'Explore FEC Enforcement & LD-203 Conviction Disclosures',
+      title: 'Explore FEC enforcement and LD-203 conviction disclosures',
       subtitle: 'Federal lobbyist conviction disclosures filed under the Honest Leadership and Open Government Act (LD-203).',
-      searchPlaceholder: 'Search lobbyist name, offense, or year...',
+      searchPlaceholder: 'Search lobbyist name, offense, or year…',
       sourceTable: 'lobbying_conviction_disclosures',
       tabs: ENFORCEMENT_TABS,
       activeTab,
@@ -115,10 +115,10 @@ export async function loadFecFaraEnforcementExplorer(
       sourceTotalRows: ctx.tableCount('lobbying_conviction_disclosures'),
       scannedRows: raw.length,
       columns: [
-        { key: 'lobbyist', label: 'Disclosed Lobbyist' },
-        { key: 'date', label: 'Conviction Date', mono: true },
-        { key: 'description', label: 'Reported Description' },
-        { key: 'filing', label: 'Senate Filing' },
+        { key: 'lobbyist', label: 'Disclosed lobbyist' },
+        { key: 'date', label: 'Conviction date', mono: true },
+        { key: 'description', label: 'Reported description' },
+        { key: 'filing', label: 'Senate filing' },
       ],
       rows,
     };
@@ -133,20 +133,20 @@ export async function loadFecFaraEnforcementExplorer(
   ).catch(warnEmpty('dashboardExplorer', 'slice'));
   const rows = transformFecLegalMatterRows(raw);
   return {
-    title: 'Explore FEC Enforcement & LD-203 Conviction Disclosures',
+    title: 'Explore FEC enforcement and LD-203 conviction disclosures',
     subtitle: 'Published FEC enforcement matters (MURs, ADRs, Advisory Opinions, and Administrative Fines) with direct FEC.gov lookup links.',
-    searchPlaceholder: 'Search case title, committee, or MUR number...',
+    searchPlaceholder: 'Search case title, committee, or MUR number…',
     sourceTable: 'fec_legal_matters',
     tabs: ENFORCEMENT_TABS,
     activeTab,
-    filterLabel: 'Matter Type',
+    filterLabel: 'Matter type',
     filterOptions: topFilterOptions(rows.map((r) => r._filterVal || '')),
     sourceTotalRows: ctx.tableCount('fec_legal_matters'),
     scannedRows: raw.length,
     columns: [
       { key: 'matter', label: 'Matter ID', mono: true },
       { key: 'type', label: 'Type' },
-      { key: 'title', label: 'Case / Respondent' },
+      { key: 'title', label: 'Case or respondent' },
       { key: 'description', label: 'Summary' },
     ],
     rows,

@@ -40,9 +40,9 @@ async function loadExplorerDataset(
   const dataset: ExplorerDataset = isExplorerDashboardId(insightId)
     ? await EXPLORER_REGISTRY[insightId]({ manifest, tableCount, requestedTab })
     : {
-        title: 'Explore Records',
+        title: 'Explore records',
         subtitle: 'No explorer dataset configured for this dashboard.',
-        searchPlaceholder: 'Search records...',
+        searchPlaceholder: 'Search records…',
         sourceTable: 'spicygov',
         activeTab: 'default',
         columns: [],

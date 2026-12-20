@@ -126,9 +126,9 @@ export async function loadScorecardsExplorer(
   ]);
   const rows = transformScorecardExplorerRows(ratingRows, linkRows, scorecardRows, memberRows);
   return {
-    title: 'Explore Lawmaker Advocacy Scorecard Ratings',
+    title: 'Explore lawmaker advocacy scorecard ratings',
     subtitle: 'Published individual lawmaker scores across advocacy scorecards, matched to official Congressional Bioguide profiles.',
-    searchPlaceholder: 'Search lawmaker name, state, or advocacy group...',
+    searchPlaceholder: 'Search lawmaker name, state, or advocacy group…',
     sourceTable: 'scorecard_member_ratings',
     activeTab: 'default',
     filterLabel: 'Publisher',
@@ -137,7 +137,7 @@ export async function loadScorecardsExplorer(
     scannedRows: ratingRows.length,
     columns: [
       { key: 'member', label: 'Lawmaker' },
-      { key: 'scorecard', label: 'Scorecard Edition' },
+      { key: 'scorecard', label: 'Scorecard edition' },
       { key: 'score', label: 'Score', align: 'right', mono: true },
       { key: 'status', label: 'Status' },
     ],

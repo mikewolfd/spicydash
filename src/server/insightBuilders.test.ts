@@ -217,7 +217,7 @@ test('buildMoneyInsight, buildRulemakingInsight, buildRevolvingDoorInsight, and 
   assert.equal(revolving.tables[1].rows[1].cells.asset, 'NVIDIA Corp (NVDA)');
   assert.equal(
     revolving.tables[1].visual?.kind === 'range-bar' ? revolving.tables[1].visual.items[0].label : '',
-    'Sweetgrass Land Co. LLC (Cheyenne...'
+    'Sweetgrass Land Co. LLC (Cheyenne…'
   );
 
   const sc = buildScorecardsInsight(
@@ -328,9 +328,9 @@ test('buildMoneyInsight keeps lobbying income and expenses strictly separate, en
   assert.ok(!serialized.includes('$6.1B'), 'Income and expenses must never be summed');
 
   // Unresolved rows must be excluded from selected totals ($3.30B expenses, $2.80B firm income)
-  assert.equal(money.stats[0].label, '2025 In-House Expenses');
+  assert.equal(money.stats[0].label, '2025 in-house expenses');
   assert.equal(money.stats[0].value, '$3.30B');
-  assert.equal(money.stats[1].label, '2025 Firm Income');
+  assert.equal(money.stats[1].label, '2025 firm income');
   assert.equal(money.stats[1].value, '$2.80B');
   assert.ok(money.stats[0].plainNote.includes('1 unresolved excluded'));
   assert.ok(money.cardHeadline.includes('$3.30B'));

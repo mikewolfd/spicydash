@@ -167,7 +167,7 @@ export function transformExecLegFriction(
         subtitle: `Sorted by signing date descending (undated rows last) across all ${eos.totalRows.toLocaleString('en-US')} observations.`,
         sourceTable: 'executive_order_observations',
         columns: [
-          { key: 'eo', label: 'Order #', mono: true, officialIdType: 'eo' },
+          { key: 'eo', label: 'Order number', mono: true, officialIdType: 'eo' },
           { key: 'title', label: 'Executive order title' },
           { key: 'president', label: 'President' },
           { key: 'signed', label: 'Signed', mono: true },

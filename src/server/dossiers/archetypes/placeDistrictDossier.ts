@@ -25,11 +25,11 @@ function formatPlaceFecOffice(officeRaw: string, distRaw: string): string {
   const o = officeRaw.trim().toLowerCase();
   if (o === 'h' || o === 'house') {
     const dClean = distRaw.replace(/^0+/, '');
-    return dClean && /^\d+$/.test(dClean) ? `U.S. House (Dist. ${dClean})` : 'U.S. House (At-Large)';
+    return dClean && /^\d+$/.test(dClean) ? `U.S. House (District ${dClean})` : 'U.S. House (At-Large)';
   }
   if (o === 's' || o === 'senate') return 'U.S. Senate';
   if (o === 'p' || o === 'president') return 'President';
-  return normalizeDisplayName(officeRaw) || 'Federal Office';
+  return normalizeDisplayName(officeRaw) || 'Federal office';
 }
 
 function buildPlaceDistrictTables(
@@ -77,7 +77,7 @@ function buildPlaceDistrictTables(
       totalMatches: fecMatches.length,
       scopeNote:
         fecMatches.length > 40
-          ? `Showing 40 most recent/top results of ${fecMatches.length.toLocaleString('en-US')} total election records.`
+          ? `Showing 40 most recent or top results of ${fecMatches.length.toLocaleString('en-US')} total election records.`
           : undefined,
       coverage: fecCoverage,
       columns: [
@@ -118,7 +118,7 @@ function buildPlaceDistrictTables(
         { key: 'location', label: 'Location code', mono: true },
         { key: 'city', label: 'City and facility' },
         { key: 'type', label: 'Asset type' },
-        { key: 'rsf', label: 'Sq. ft.', align: 'right', mono: true },
+        { key: 'rsf', label: 'Square feet', align: 'right', mono: true },
       ],
       rows: leaseMatches.slice(0, 30).map((l, idx) => ({
         id: `gsa-${idx}`,
@@ -128,7 +128,7 @@ function buildPlaceDistrictTables(
             [normalizeDisplayName(s(l.city)), normalizeDisplayName(s(l.asset_name || l.street_address))]
               .filter(Boolean)
               .join(' · ') || '—',
-          type: normalizeDisplayName(s(l.asset_type)) || 'Office Lease',
+          type: normalizeDisplayName(s(l.asset_type)) || 'Office lease',
           rsf: n(l.rentable_square_feet_raw) > 0 ? Math.round(n(l.rentable_square_feet_raw)).toLocaleString('en-US') : '—',
         },
       })),
@@ -234,7 +234,7 @@ export function transformPlaceDistrictDossier(
     archetypeLabel: spec.label,
     engineGroup: spec.engineGroup,
     title,
-    subtitle: 'Congressional District & State Federal Footprint',
+    subtitle: 'Congressional district and state federal footprint',
     catalogSources: ['spicygov'],
     servingTable: 'census_acs_congressional_district_observations',
     rollupMode,

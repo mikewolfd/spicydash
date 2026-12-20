@@ -210,7 +210,7 @@ export function AppMainRouter({
         {activeInsightLoading ? (
           <Card as="section" className="p-8 text-center">
             <p className="font-editorial text-2xl text-ink">
-              Loading dashboard...
+              Loading dashboard…
             </p>
             <p className="mt-1.5 text-sm text-ink-secondary">
               Querying public DDK Parquet tables for source federal records.

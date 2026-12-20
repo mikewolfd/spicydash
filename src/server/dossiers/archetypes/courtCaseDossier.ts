@@ -49,24 +49,24 @@ export function transformCourtCaseDossier(
   const tables: DataTableSection[] = [
     {
       id: 'case-details',
-      title: 'Supreme Court Decision Profile',
+      title: 'Supreme Court decision profile',
       subtitle: 'Structured Supreme Court Database (SCDB) metadata for this decision.',
       sourceTable: 'scdb_cases',
       ...(casesCoverage ? { coverage: casesCoverage } : {}),
       columns: [
         { key: 'field', label: 'Field' },
-        { key: 'value', label: 'Recorded Value' },
+        { key: 'value', label: 'Recorded value' },
       ],
       rows: [
-        { id: 'f-name', cells: { field: 'Case Name', value: caseName } },
-        { id: 'f-docket', cells: { field: 'Docket Number', value: s(matched.docket) || '—' } },
-        { id: 'f-cite', cells: { field: 'U.S. Reports Citation', value: s(matched.us_cite) || s(matched.sct_cite) || '—' } },
-        { id: 'f-term', cells: { field: 'Supreme Court Term', value: term ? `OT ${term}` : '—' } },
-        { id: 'f-chief', cells: { field: 'Chief Justice Court', value: s(matched.chief) || '—' } },
-        { id: 'f-arg', cells: { field: 'Oral Argument Date', value: formatCleanDateToken(s(matched.date_argument)) || '—' } },
-        { id: 'f-dec', cells: { field: 'Decision Date', value: formatCleanDateToken(s(matched.date_decision)) || '—' } },
-        { id: 'f-vote', cells: { field: 'Vote Split', value: voteSplit } },
-        { id: 'f-prec', cells: { field: 'Precedent Alteration', value: altered ? 'Yes — altered prior precedent' : 'No' } },
+        { id: 'f-name', cells: { field: 'Case name', value: caseName } },
+        { id: 'f-docket', cells: { field: 'Docket number', value: s(matched.docket) || '—' } },
+        { id: 'f-cite', cells: { field: 'U.S. Reports citation', value: s(matched.us_cite) || s(matched.sct_cite) || '—' } },
+        { id: 'f-term', cells: { field: 'Supreme Court term', value: term ? `OT ${term}` : '—' } },
+        { id: 'f-chief', cells: { field: 'Chief Justice court', value: s(matched.chief) || '—' } },
+        { id: 'f-arg', cells: { field: 'Oral argument date', value: formatCleanDateToken(s(matched.date_argument)) || '—' } },
+        { id: 'f-dec', cells: { field: 'Decision date', value: formatCleanDateToken(s(matched.date_decision)) || '—' } },
+        { id: 'f-vote', cells: { field: 'Vote split', value: voteSplit } },
+        { id: 'f-prec', cells: { field: 'Precedent alteration', value: altered ? 'Yes — altered prior precedent' : 'No' } },
       ],
     },
   ];
@@ -74,7 +74,7 @@ export function transformCourtCaseDossier(
   if (sameTermCases.length > 0) {
     tables.push({
       id: 'same-term-cases',
-      title: `Other Decisions from the ${term} Supreme Court Term`,
+      title: `Other decisions from the ${term} Supreme Court term`,
       subtitle: 'Companion rulings decided during the same October Term.',
       sourceTable: 'scdb_cases',
       ...(casesCoverage ? { coverage: casesCoverage } : {}),
@@ -125,12 +125,12 @@ export function transformCourtCaseDossier(
     plainSummary: `${caseName} was decided by the U.S. Supreme Court${s(matched.date_decision) ? ` on ${formatCleanDateToken(s(matched.date_decision))}` : ''} by a ${voteSplit} vote during the ${s(matched.chief) || ''} Court${altered ? ', formally altering prior Supreme Court precedent' : ''}.`,
     whyItMatters:
       'Supreme Court rulings set binding nationwide precedent governing federal statutes, agencies, and constitutional law.',
-    externalLinks: [{ label: 'Read Opinion on CourtListener', url: clSearchUrl }],
-    identifiersHeading: 'Case Citation',
+    externalLinks: [{ label: 'Read opinion on CourtListener', url: clSearchUrl }],
+    identifiersHeading: 'Case citation',
     identifiers: [
-      { label: 'SCDB Case ID', value: s(matched.case_id), system: 'plain' },
+      { label: 'SCDB case ID', value: s(matched.case_id), system: 'plain' },
       ...(s(matched.docket) ? [{ label: 'Docket', value: s(matched.docket), system: 'plain' }] : []),
-      ...(s(matched.us_cite) ? [{ label: 'U.S. Cite', value: s(matched.us_cite), system: 'plain' }] : []),
+      ...(s(matched.us_cite) ? [{ label: 'U.S. citation', value: s(matched.us_cite), system: 'plain' }] : []),
       ...(term ? [{ label: 'Term', value: `OT ${term}`, system: 'plain' }] : []),
     ],
     stats: [

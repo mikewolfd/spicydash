@@ -25,9 +25,9 @@ import {
 } from '../explorerCore.ts';
 
 const DISTRESS_TABS: DashboardExplorerTab[] = [
-  { id: 'bankruptcy', label: 'Named Bankruptcy Dockets (2022 Snapshot)', sourceTable: 'courtlistener_bankruptcy_dockets' },
-  { id: 'sec', label: 'SEC Corporate Filings', sourceTable: 'sec_filings' },
-  { id: 'facts', label: 'SEC Financial Facts', sourceTable: 'sec_reported_facts' },
+  { id: 'bankruptcy', label: 'Named bankruptcy dockets (2022 snapshot)', sourceTable: 'courtlistener_bankruptcy_dockets' },
+  { id: 'sec', label: 'SEC corporate filings', sourceTable: 'sec_filings' },
+  { id: 'facts', label: 'SEC financial facts', sourceTable: 'sec_reported_facts' },
 ];
 
 export function transformSecFilingExplorerRows(
@@ -47,7 +47,7 @@ export function transformSecFilingExplorerRows(
         id: `sec-f-${s(r.accession) || i}`,
         _filterVal: form,
         cells: {
-          issuer: org ? normalizeDisplayName(org.canonicalName) : `SEC Issuer CIK ${padCik}`,
+          issuer: org ? normalizeDisplayName(org.canonicalName) : `SEC issuer CIK ${padCik}`,
           cik: padCik,
           form,
           date: s(r.filing_date).slice(0, 10) || '—',
@@ -112,7 +112,7 @@ export function transformBankruptcyDocketRows(
           docket: s(r.docket_number) || '—',
           judge: normalizeJudgeLookupName(normalizeDisplayName(s(r.assigned_to_str))) || '—',
           filed: s(r.date_filed).slice(0, 10) || '—',
-          terminated: s(r.date_terminated).slice(0, 10) || 'Open / Unlisted',
+          terminated: s(r.date_terminated).slice(0, 10) || 'Open or unlisted',
         },
         cellHrefs: {
           caseName: {
@@ -148,22 +148,22 @@ export async function loadCorporateDistressExplorer(
     ]);
     const rows = transformSecFilingExplorerRows(filRows, multi);
     return {
-      title: 'Explore Bankruptcy Filings & SEC Corporate Reports',
+      title: 'Explore bankruptcy filings and SEC corporate reports',
       subtitle: 'Live SEC EDGAR filings (10-K, 10-Q, 8-K, Form 4) resolved to canonical corporate profiles.',
-      searchPlaceholder: 'Search issuer name, CIK, or SEC form type (e.g. 10-K, 8-K)...',
+      searchPlaceholder: 'Search issuer name, CIK, or SEC form type (e.g. 10-K, 8-K)…',
       sourceTable: 'sec_filings',
       tabs: DISTRESS_TABS,
       activeTab,
-      filterLabel: 'SEC Form',
+      filterLabel: 'SEC form',
       filterOptions: topFilterOptions(rows.map((r) => r._filterVal || '')),
       sourceTotalRows: ctx.tableCount('sec_filings'),
       scannedRows: filRows.length,
       columns: [
-        { key: 'issuer', label: 'Company / Issuer' },
+        { key: 'issuer', label: 'Company or issuer' },
         { key: 'cik', label: 'SEC CIK', mono: true, officialIdType: 'cik' },
         { key: 'form', label: 'Form', mono: true },
-        { key: 'date', label: 'Filed Date', mono: true },
-        { key: 'accession', label: 'EDGAR Filing', mono: true },
+        { key: 'date', label: 'Filed date', mono: true },
+        { key: 'accession', label: 'EDGAR filing', mono: true },
       ],
       rows,
     };
@@ -182,9 +182,9 @@ export async function loadCorporateDistressExplorer(
     ]);
     const rows = transformSecFactExplorerRows(factRows, multi);
     return {
-      title: 'Explore Bankruptcy Filings & SEC Corporate Reports',
+      title: 'Explore bankruptcy filings and SEC corporate reports',
       subtitle: 'Structured XBRL financial facts reported in SEC filings.',
-      searchPlaceholder: 'Search issuer, financial metric, or form...',
+      searchPlaceholder: 'Search issuer, financial metric, or form…',
       sourceTable: 'sec_reported_facts',
       tabs: DISTRESS_TABS,
       activeTab,
@@ -194,9 +194,9 @@ export async function loadCorporateDistressExplorer(
       scannedRows: factRows.length,
       columns: [
         { key: 'issuer', label: 'Issuer' },
-        { key: 'metric', label: 'Reported Metric' },
+        { key: 'metric', label: 'Reported metric' },
         { key: 'value', label: 'Value', align: 'right', mono: true },
-        { key: 'year', label: 'FY', mono: true },
+        { key: 'year', label: 'Fiscal year', mono: true },
         { key: 'form', label: 'Form', mono: true },
       ],
       rows,
@@ -212,21 +212,21 @@ export async function loadCorporateDistressExplorer(
   ).catch(warnEmpty('dashboardExplorer', 'slice'));
   const rows = transformBankruptcyDocketRows(raw);
   return {
-    title: 'Explore Bankruptcy Filings & SEC Corporate Reports',
+    title: 'Explore bankruptcy filings and SEC corporate reports',
     subtitle: 'Named federal bankruptcy dockets from the CourtListener archive snapshot alongside live SEC EDGAR filings.',
-    searchPlaceholder: 'Search debtor / case name, court code (e.g. deb, nysb), or judge...',
+    searchPlaceholder: 'Search debtor or case name, court code (e.g. deb, nysb), or judge…',
     sourceTable: 'courtlistener_bankruptcy_dockets',
     tabs: DISTRESS_TABS,
     activeTab,
-    filterLabel: 'Bankruptcy Court',
+    filterLabel: 'Bankruptcy court',
     filterOptions: topFilterOptions(rows.map((r) => r._filterVal || ''), 20),
     sourceTotalRows: ctx.tableCount('courtlistener_bankruptcy_dockets'),
     scannedRows: raw.length,
     scopeNote: 'Archive note: CourtListener bulk bankruptcy dockets are a historical archive snapshot (through 2022); switch to the SEC tabs for current corporate filings.',
     columns: [
-      { key: 'caseName', label: 'Debtor / Case Name' },
+      { key: 'caseName', label: 'Debtor or case name' },
       { key: 'court', label: 'Court', mono: true },
-      { key: 'docket', label: 'Docket #', mono: true },
+      { key: 'docket', label: 'Docket number', mono: true },
       { key: 'judge', label: 'Judge' },
       { key: 'filed', label: 'Filed', mono: true },
       { key: 'terminated', label: 'Terminated', mono: true },

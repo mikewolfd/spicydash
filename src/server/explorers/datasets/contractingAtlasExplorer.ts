@@ -20,10 +20,10 @@ import {
 } from '../explorerCore.ts';
 
 const CONTRACTING_TABS: DashboardExplorerTab[] = [
-  { id: 'leases', label: 'GSA Leased Buildings', sourceTable: 'gsa_iolp_leases' },
-  { id: 'exclusions', label: 'SAM.gov Exclusions', sourceTable: 'sam_exclusion_observations' },
-  { id: 'opportunities', label: 'SAM.gov Opportunities', sourceTable: 'sam_opportunity_observations' },
-  { id: 'awards', label: 'USAspending Awards', sourceTable: 'usaspending_awards' },
+  { id: 'leases', label: 'GSA leased buildings', sourceTable: 'gsa_iolp_leases' },
+  { id: 'exclusions', label: 'SAM.gov exclusions', sourceTable: 'sam_exclusion_observations' },
+  { id: 'opportunities', label: 'SAM.gov opportunities', sourceTable: 'sam_opportunity_observations' },
+  { id: 'awards', label: 'USAspending awards', sourceTable: 'usaspending_awards' },
 ];
 
 const CGAC_AGENCY_NAMES: Record<string, string> = {
@@ -71,7 +71,7 @@ export function transformSamExclusionRows(
         id: `sam-ex-${s(r.native_id) || i}`,
         _filterVal: cls,
         cells: {
-          name: name || 'Unnamed Entity',
+          name: name || 'Unnamed entity',
           classification: cls,
           uei: uei || '—',
           snapshot: s(r.snapshot_date).slice(0, 10) || '—',
@@ -87,7 +87,7 @@ export function transformSamExclusionRows(
           : undefined,
       };
     })
-    .filter((r) => r.cells.name !== 'Unnamed Entity');
+    .filter((r) => r.cells.name !== 'Unnamed entity');
 }
 
 export function transformSamOpportunityRows(
@@ -110,7 +110,7 @@ export function transformSamOpportunityRows(
         _filterVal: dept || 'Other',
         cells: {
           title: normalizeDisplayName(s(r.title_raw)),
-          department: dept || 'Federal Agency',
+          department: dept || 'Federal agency',
           solicitation: sol || '—',
           posted,
         },
@@ -153,7 +153,7 @@ export function transformUsaspendingAwardRows(
     .map((r, i) => {
       const agCode = s(r.awarding_agency_code);
       const agHit = agencyByCgac.get(agCode) || agencyByCgac.get(agCode.padStart(3, '0'));
-      const agencyLabel = agHit?.name || (agCode ? `Federal Agency (CGAC ${agCode})` : 'Federal Agency');
+      const agencyLabel = agHit?.name || (agCode ? `Federal agency (CGAC ${agCode})` : 'Federal agency');
       const amt = n(r.federal_action_obligation);
       const recip = normalizeDisplayName(s(r.recipient_name, 'Recipient'));
       const uei = s(r.recipient_uei);
@@ -195,7 +195,7 @@ export function transformGsaLeaseRows(
         cells: {
           asset: normalizeDisplayName(s(r.asset_name || r.street_address || r.location_code)),
           location: [normalizeDisplayName(s(r.city)), st, s(r.zip_code)].filter(Boolean).join(', '),
-          type: normalizeDisplayName(s(r.asset_type, 'Office Lease')),
+          type: normalizeDisplayName(s(r.asset_type, 'Office lease')),
           sqft: sqft > 0 ? `${Math.round(sqft).toLocaleString('en-US')} sq ft` : '—',
           district: dist ? `${st}-${dist}` : '—',
         },
@@ -227,9 +227,9 @@ export async function loadContractingAtlasExplorer(
     ).catch(warnEmpty('dashboardExplorer', 'slice'));
     const rows = transformSamExclusionRows(raw);
     return {
-      title: 'Explore Federal Awards, Exclusions & GSA Leases',
+      title: 'Explore federal awards, exclusions, and GSA leases',
       subtitle: 'Entities and individuals listed on the federal SAM.gov exclusion and debarment register.',
-      searchPlaceholder: 'Search excluded entity name, individual, or UEI...',
+      searchPlaceholder: 'Search excluded entity name, individual, or UEI…',
       sourceTable: 'sam_exclusion_observations',
       tabs: CONTRACTING_TABS,
       activeTab,
@@ -238,10 +238,10 @@ export async function loadContractingAtlasExplorer(
       sourceTotalRows: ctx.tableCount('sam_exclusion_observations'),
       scannedRows: raw.length,
       columns: [
-        { key: 'name', label: 'Excluded Name / Firm' },
+        { key: 'name', label: 'Excluded name or firm' },
         { key: 'classification', label: 'Classification' },
         { key: 'uei', label: 'SAM.gov UEI', mono: true },
-        { key: 'snapshot', label: 'Snapshot Date', mono: true },
+        { key: 'snapshot', label: 'Snapshot date', mono: true },
       ],
       rows,
     };
@@ -257,9 +257,9 @@ export async function loadContractingAtlasExplorer(
     ).catch(warnEmpty('dashboardExplorer', 'slice'));
     const rows = transformSamOpportunityRows(raw);
     return {
-      title: 'Explore Federal Awards, Exclusions & GSA Leases',
+      title: 'Explore federal awards, exclusions, and GSA leases',
       subtitle: 'Federal contract solicitations and procurement opportunities posted to SAM.gov.',
-      searchPlaceholder: 'Search solicitation title, agency, or solicitation number...',
+      searchPlaceholder: 'Search solicitation title, agency, or solicitation number…',
       sourceTable: 'sam_opportunity_observations',
       tabs: CONTRACTING_TABS,
       activeTab,
@@ -268,9 +268,9 @@ export async function loadContractingAtlasExplorer(
       sourceTotalRows: ctx.tableCount('sam_opportunity_observations'),
       scannedRows: raw.length,
       columns: [
-        { key: 'title', label: 'Opportunity Title' },
-        { key: 'department', label: 'Department / Office' },
-        { key: 'solicitation', label: 'Solicitation #', mono: true },
+        { key: 'title', label: 'Opportunity title' },
+        { key: 'department', label: 'Department or office' },
+        { key: 'solicitation', label: 'Solicitation number', mono: true },
         { key: 'posted', label: 'Posted', mono: true },
       ],
       rows,
@@ -300,22 +300,22 @@ export async function loadContractingAtlasExplorer(
     ]);
     const rows = transformUsaspendingAwardRows(raw, multi?.agencies ?? []);
     return {
-      title: 'Explore Federal Awards, Exclusions & GSA Leases',
+      title: 'Explore federal awards, exclusions, and GSA leases',
       subtitle: 'Federal assistance award transactions and obligations tracked in USAspending.',
-      searchPlaceholder: 'Search recipient, agency, UEI, or state...',
+      searchPlaceholder: 'Search recipient, agency, UEI, or state…',
       sourceTable: 'usaspending_transactions',
       tabs: CONTRACTING_TABS,
       activeTab,
-      filterLabel: 'Awarding Agency',
+      filterLabel: 'Awarding agency',
       filterOptions: topFilterOptions(rows.map((r) => r._filterVal || '')),
       sourceTotalRows: ctx.tableCount('usaspending_transactions'),
       scannedRows: raw.length,
       columns: [
         { key: 'recipient', label: 'Recipient' },
-        { key: 'agency', label: 'Awarding Agency' },
-        { key: 'type', label: 'Award Family' },
+        { key: 'agency', label: 'Awarding agency' },
+        { key: 'type', label: 'Award family' },
         { key: 'amount', label: 'Obligated', align: 'right', mono: true },
-        { key: 'date', label: 'Action Date', mono: true },
+        { key: 'date', label: 'Action date', mono: true },
       ],
       rows,
     };
@@ -330,9 +330,9 @@ export async function loadContractingAtlasExplorer(
   ).catch(warnEmpty('dashboardExplorer', 'slice'));
   const rows = transformGsaLeaseRows(raw);
   return {
-    title: 'Explore Federal Awards, Exclusions & GSA Leases',
+    title: 'Explore federal awards, exclusions, and GSA leases',
     subtitle: 'Federal leased properties tracked in the GSA Inventory of Owned and Leased Properties (IOLP).',
-    searchPlaceholder: 'Search building name, city, state, or ZIP code...',
+    searchPlaceholder: 'Search building name, city, state, or ZIP code…',
     sourceTable: 'gsa_iolp_leases',
     tabs: CONTRACTING_TABS,
     activeTab,
@@ -341,10 +341,10 @@ export async function loadContractingAtlasExplorer(
     sourceTotalRows: ctx.tableCount('gsa_iolp_leases'),
     scannedRows: raw.length,
     columns: [
-      { key: 'asset', label: 'Facility / Address' },
-      { key: 'location', label: 'City & State' },
-      { key: 'type', label: 'Asset Type' },
-      { key: 'sqft', label: 'Rentable Area', align: 'right', mono: true },
+      { key: 'asset', label: 'Facility or address' },
+      { key: 'location', label: 'City and state' },
+      { key: 'type', label: 'Asset type' },
+      { key: 'sqft', label: 'Rentable area', align: 'right', mono: true },
       { key: 'district', label: 'District', mono: true },
     ],
     rows,

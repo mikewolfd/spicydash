@@ -4,7 +4,7 @@ import type { TopicLens } from '../types/entities.ts';
 // resolve separately through the published topic directory.
 export const TOPIC_LENSES: TopicLens[] = [
   {
-    id: 'topic-energy', name: 'Energy & Clean Grid',
+    id: 'topic-energy', name: 'Energy and clean grid',
     subtitle: 'Explore federal regulatory reviews and lobbying disclosures.',
     keywords: ['energy', 'grid', 'electricity', 'utilities', 'transmission'],
     insightIds: ['insight-money-influence', 'insight-rulemaking'],

@@ -57,11 +57,11 @@ export function transformOfficeSpending(
     updatedDate,
     releaseId,
     dataSource: 'live',
-    cardHeadline: `${allowancePages.totalRows.toLocaleString('en-US')} House allowance pages & ${reports.length} committee reports`,
+    cardHeadline: `${allowancePages.totalRows.toLocaleString('en-US')} House allowance pages and ${reports.length} committee reports`,
     cardSummary: `${parsedPages.length.toLocaleString('en-US')} of ${allowancePages.totalRows.toLocaleString('en-US')} House allowance pages yielded ${totalExtractedRecords.toLocaleString('en-US')} entries. Browse ${reports.length} House and Senate committee reports by issue date.`,
     stats: [
       {
-        label: 'Allowance Pages',
+        label: 'Allowance pages',
         value: allowancePages.totalRows.toLocaleString('en-US'),
         plainNote: `${(allowancePages.totalRows - parsedPages.length).toLocaleString('en-US')} pages could not be read`,
         stafferNote: 'Total rows in house_allowance_summary_pages',
@@ -73,13 +73,13 @@ export function transformOfficeSpending(
         stafferNote: 'Sum of record_count across summary pages',
       },
       {
-        label: 'Activity Reports',
+        label: 'Activity reports',
         value: String(reports.length),
         plainNote: `${reports.length} reports across ${activityReports.rows.length} text versions`,
         stafferNote: 'Distinct GovInfo package IDs',
       },
       {
-        label: 'House Disclosures',
+        label: 'House disclosures',
         value: houseDisclosureCount.toLocaleString('en-US'),
         plainNote: 'House financial disclosure index entries across filing types',
         stafferNote: 'Total rows in house_disclosure_filings',
@@ -88,10 +88,10 @@ export function transformOfficeSpending(
     comparisonChart: {
       id: 'office-allowance-by-year',
       sourceTable: 'house_allowance_summary_pages',
-      title: 'House Allowance Summary Coverage by Year',
+      title: 'House allowance summary coverage by year',
       subtitle:
         'Pages in the seven latest reporting years, including pages without usable entries. The last year may be incomplete.',
-      primarySeriesName: 'Summary Pages',
+      primarySeriesName: 'Summary pages',
       unit: 'count',
       points: makeBars(
         byYear.map((y) => ({
@@ -120,7 +120,7 @@ export function transformOfficeSpending(
             mono: true,
             sortable: false,
           },
-          { key: 'issued', label: 'Date Issued', mono: true },
+          { key: 'issued', label: 'Date issued', mono: true },
         ],
         rows,
       },

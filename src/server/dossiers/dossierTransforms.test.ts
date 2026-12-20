@@ -357,7 +357,7 @@ test('humanizeAgencyRelatedEdges and buildAgencyHierarchyTable transform agency 
       sourceCatalog: 'spicyentities',
     },
   ]);
-  assert.equal(edges[0]?.subjectLabel, 'Former Official (LDA #123456)');
+  assert.equal(edges[0]?.subjectLabel, 'Former official (LDA #123456)');
 
   const table = buildAgencyHierarchyTable(
     [
@@ -398,3 +398,38 @@ test('humanizeAgencyRelatedEdges and buildAgencyHierarchyTable transform agency 
   assert.equal(table.rows.length, 1);
   assert.equal(table.rows[0]?.cells.kind, 'Component');
 });
+
+test('placeholder entity keys never resolve to a federal-rule profile', async () => {
+  const { isPlaceholderEntityKey } = await import('../../utils/civicPrimitives.ts');
+  for (const bad of ['', '   ', 'Unknown', 'unknown', 'N/A', 'na', 'none', 'null', '0', '0000-0000', '-', '—']) {
+    assert.equal(isPlaceholderEntityKey(bad), true, `Expected placeholder for ${JSON.stringify(bad)}`);
+  }
+  assert.equal(isPlaceholderEntityKey('2060-AV01'), false);
+  assert.equal(isPlaceholderEntityKey('111-hr-3590'), false);
+
+  const spec = specById('federal-rule');
+  const rows = [
+    {
+      rin: 'Unknown',
+      agency_name: 'Department of Transportation',
+      title: 'Policy Regarding Airport Rates and Charges',
+      stage: 'Final Rule',
+      received_date: '2025-01-10',
+    },
+    {
+      rin: '2060-AV01',
+      agency_name: 'Environmental Protection Agency',
+      title: 'Real Clean Air Rule',
+      stage: 'Final Rule',
+      received_date: '2025-02-01',
+    },
+  ];
+  for (const badKey of ['Unknown', 'N/A', '', '0']) {
+    assert.equal(transformFederalRuleDossier(spec, badKey, 'parent', rows, []), null);
+  }
+  const real = transformFederalRuleDossier(spec, '2060-AV01', 'parent', rows, []);
+  assert.ok(real);
+  assert.equal(real.title, 'Real Clean Air Rule');
+  assert.equal(real.key, '2060-AV01');
+});
+

@@ -54,7 +54,7 @@ function buildSenateTradesSection(
         amount: String(
           t.amount_raw ?? formatUsdCompact(toNum(t.amount_lower_usd))
         ),
-        date: formatShortDate(toIsoDate(t.transaction_date)),
+        date: toIsoDate(t.transaction_date) || '—',
       },
       sortValues: {
         amount: toNum(t.amount_upper_usd),
@@ -71,11 +71,11 @@ function buildSenateTradesSection(
       'Transactions ranked by the upper bound of each reported range, then by date. Open-ended ranges have no upper bound and are excluded.',
     sourceTable: 'senate_disclosure_transactions',
     columns: [
-      { key: 'asset', label: 'Asset & Ticker' },
+      { key: 'asset', label: 'Asset and ticker' },
       { key: 'action', label: 'Type' },
       { key: 'owner', label: 'Owner' },
-      { key: 'amount', label: 'Disclosed Range', align: 'right', mono: true },
-      { key: 'date', label: 'Trade Date', align: 'right', mono: true },
+      { key: 'amount', label: 'Disclosed range', align: 'right', mono: true },
+      { key: 'date', label: 'Trade date', align: 'right', mono: true },
     ],
     rows: txRows,
     visual: {
@@ -94,7 +94,7 @@ function buildSenateTradesSection(
       legend: [
         { key: 'purchase', label: 'Purchase', color: 'var(--color-chart-1)' },
         { key: 'sale', label: 'Sale', color: 'var(--color-chart-4)' },
-        { key: 'other', label: 'Exchange / Other', color: 'var(--color-chart-2)' },
+        { key: 'other', label: 'Exchange or other', color: 'var(--color-chart-2)' },
       ],
       items: topSenateTx.map((t, idx): RangeBarItem => {
         const ticker = t.ticker && t.ticker !== '--' ? ` (${t.ticker})` : '';
@@ -120,7 +120,7 @@ function buildSenateTradesSection(
         );
         return {
           id: `live-stx-${idx}`,
-          label: `${truncateText(stripDisclosureAssetPrefix(String(t.asset_name ?? '')), 38, '...')}${ticker}`,
+          label: `${truncateText(stripDisclosureAssetPrefix(String(t.asset_name ?? '')), 38, '…')}${ticker}`,
           sublabel: String(t.owner ?? 'Not listed'),
           lowValue: low,
           highValue: high,
@@ -195,11 +195,11 @@ export function buildRevolvingDoorInsight(
   );
 
   const chartPoints: ComparisonPoint[] = topOrgs.map(([org, info]) => ({
-    label: truncateText(org, 44, '...'),
+    label: truncateText(org, 44, '…'),
     meta: `${info.witnesses.size} distinct hearing appearances · ${info.lobbyists.size} lobbyist${info.lobbyists.size === 1 ? '' : 's'}`,
     primaryValue: info.decisions,
     primaryLabel: `${info.decisions} accepted decisions`,
-    note: `Verified matches between congressional hearing witnesses and registered lobbyists for ${truncateText(org, 50, '...')}.`,
+    note: `Verified matches between congressional hearing witnesses and registered lobbyists for ${truncateText(org, 50, '…')}.`,
   }));
 
   const recentMatches = [...accepted]
@@ -254,7 +254,7 @@ export function buildRevolvingDoorInsight(
     dataSource: 'live',
     releaseId: ctx.releaseId,
     updatedDate: asOfDateLabel,
-    cardHeadline: `Lobbyist hearing appearances & official financial disclosures`,
+    cardHeadline: `Lobbyist hearing appearances and official financial disclosures`,
     cardSummary: `${acceptedDecisionsCount.toLocaleString('en-US')} accepted matches link ${distinctWitnessCount.toLocaleString('en-US')} hearing appearances to ${distinctLobbyistCount.toLocaleString('en-US')} registered ${distinctLobbyistCount === 1 ? 'lobbyist' : 'lobbyists'}${asOfSuffix}. The financial disclosures cover separate records.`,
     plainSummary: `Federal ethics disclosures span three distinct public records: confirmed matches linking congressional hearing witness appearances to registered Senate LDA lobbyists, STOCK Act periodic transaction reports filed by members of Congress in dollar ranges, and annual federal judicial financial disclosure filings.`,
     whyItMatters: '',
@@ -265,7 +265,7 @@ export function buildRevolvingDoorInsight(
     ],
     stats: [
       {
-        label: 'Accepted Match Decisions',
+        label: 'Accepted match decisions',
         value: acceptedDecisionsCount.toLocaleString('en-US'),
         scopeNote: asOfDateLabel
           ? `As of ${asOfDateLabel}`
@@ -299,7 +299,7 @@ export function buildRevolvingDoorInsight(
           : undefined,
       },
       {
-        label: 'Judge Disclosures',
+        label: 'Judge disclosures',
         value: courtDisclosuresRowCount.toLocaleString('en-US'),
         plainNote: 'Federal judicial financial disclosure filings',
         stafferNote: 'court_financial_disclosures · rows',
@@ -309,7 +309,7 @@ export function buildRevolvingDoorInsight(
       id: 'revolving-door-orgs-live',
       title: 'Top stated organizations in accepted witness-lobbyist decisions',
       subtitle: `Ranked by accepted decisions. One appearance may have multiple matches${asOfSuffix}.`,
-      primarySeriesName: 'Accepted Witness-Lobbyist Decisions',
+      primarySeriesName: 'Accepted witness-lobbyist decisions',
       unit: 'count',
       sourceTable: 'spicyentities.witness-appearance-decisions',
       points: chartPoints,
@@ -322,12 +322,12 @@ export function buildRevolvingDoorInsight(
         scopeNote: `${acceptedDecisionsCount.toLocaleString('en-US')} accepted decisions · ${distinctWitnessCount.toLocaleString('en-US')} witness appearances · ${distinctLobbyistCount.toLocaleString('en-US')} distinct LDA lobbyists`,
         sourceTable: 'spicyentities.witness-appearance-decisions',
         columns: [
-          { key: 'person', label: 'Hearing Witness' },
-          { key: 'org', label: 'Stated Organization' },
-          { key: 'role', label: 'Chamber / Context' },
+          { key: 'person', label: 'Hearing witness' },
+          { key: 'org', label: 'Stated organization' },
+          { key: 'role', label: 'Chamber or context' },
           {
             key: 'verified',
-            label: 'LDA Lobbyist ID',
+            label: 'LDA lobbyist ID',
             align: 'right',
             mono: true,
           },

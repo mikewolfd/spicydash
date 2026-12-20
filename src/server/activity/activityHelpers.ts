@@ -147,12 +147,12 @@ export function buildHouseActivityReportTitle(
     return clipActivityText(cleanRaw, maxLen);
   }
   return citation
-    ? `Congressional Committee Report (${citation})`
-    : 'Congressional Committee Report';
+    ? `Congressional committee report (${citation})`
+    : 'Congressional committee report';
 }
 
 export function clipActivityText(text: string, maxLen = 112): string {
-  return truncateText(text, maxLen, '...');
+  return truncateText(text, maxLen, '…');
 }
 
 export function compareDescDate(a: string, b: string): number {

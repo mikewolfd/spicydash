@@ -52,7 +52,7 @@ export function LiveArchetypeView({
       {state.loading && !dossier ? (
         <Card as="section" className="mt-8 p-8 text-center">
           <p className="font-editorial text-xl text-ink">
-            Loading public record...
+            Loading public record…
           </p>
           <p className="mt-1 text-sm text-ink-secondary">
             Querying source federal tables for this record.

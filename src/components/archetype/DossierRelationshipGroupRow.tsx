@@ -170,11 +170,11 @@ export function DossierRelationshipGroupRow({
           {contextualDate || group.dateSummary || 'Date not listed'}
         </td>
         <td className="px-4 py-3 align-top text-xs text-ink-secondary max-w-md">
-          <div className="line-clamp-3">
+          <div>
             <span>{group.detailSummary}</span>
             {group.extraDetailCount > 0 && (
-              <span className="ml-1.5 font-mono text-ink-muted">
-                +{group.extraDetailCount} more
+              <span className="ml-1.5 text-ink-muted">
+                <span className="font-mono tabular-nums">+{group.extraDetailCount}</span> more
               </span>
             )}
           </div>
@@ -266,7 +266,7 @@ export function DossierRelationshipGroupCard({
         {group.detailSummary && (
           <div className="col-span-2 min-w-0">
             <dt className="font-medium text-ink-muted">Role details</dt>
-            <dd className="mt-0.5 text-ink-secondary line-clamp-2">
+            <dd className="mt-0.5 text-ink-secondary">
               {group.detailSummary}
               {group.extraDetailCount > 0 && ` (+${group.extraDetailCount} more)`}
             </dd>

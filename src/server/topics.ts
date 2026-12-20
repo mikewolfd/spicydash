@@ -170,7 +170,7 @@ export async function topicProfile(
           sourceTable: 'bill_subjects',
           columns: [
             { key: 'bill', label: 'Bill', mono: true },
-            { key: 'title', label: 'Title & Sponsor' },
+            { key: 'title', label: 'Title and sponsor' },
             { key: 'congress', label: 'Congress' },
             { key: 'action', label: 'Latest action' },
           ],

@@ -183,7 +183,7 @@ export function resolveEntityGraphRecord(
     : nominationTitle
       ? nominationTitle
       : isRinKey
-        ? `Federal Rulemaking RIN ${key.toUpperCase()}`
+        ? `Federal rulemaking RIN ${key.toUpperCase()}`
         : exactCommittee
           ? exactCommittee.name
           : resolvedOrg?.canonicalName

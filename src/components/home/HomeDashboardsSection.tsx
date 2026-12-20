@@ -167,7 +167,7 @@ export function HomeDashboardsSection({
       : filteredInsights;
 
   const dashboardCountLabel = useMemo(() => {
-    if (insightsLoading && insights.length === 0) return 'Loading...';
+    if (insightsLoading && insights.length === 0) return 'Loading…';
     if (insights.length === 0) return '';
     if (activePillar !== 'all') {
       return `${filteredInsights.length} ${

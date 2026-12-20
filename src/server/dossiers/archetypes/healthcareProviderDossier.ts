@@ -131,7 +131,7 @@ export function transformHealthcareProviderDossier(
         id: `op-${idx}`,
         cells: {
           year: s(r.program_year) || '—',
-          category: s(r.payment_category) || s(r.recipient_type) || 'Industry Payment',
+          category: s(r.payment_category) || s(r.recipient_type) || 'Industry payment',
           general: formatUsdCompact(n(r.general_amount_usd)),
           research: formatUsdCompact(n(r.research_amount_usd)),
           total: formatUsdCompact(n(r.category_amount_usd)),
@@ -151,7 +151,7 @@ export function transformHealthcareProviderDossier(
     engineGroup: spec.engineGroup,
     title: displayName,
     subtitle: [
-      s(firstMed?.specialty) || s(firstPay?.recipient_type) || 'Healthcare Provider',
+      s(firstMed?.specialty) || s(firstPay?.recipient_type) || 'Healthcare provider',
       [s(firstMed?.city), s(firstMed?.state || firstPay?.state)].filter(Boolean).join(', '),
       npi ? `NPI ${npi}` : '',
     ]
@@ -165,10 +165,10 @@ export function transformHealthcareProviderDossier(
     notableTwoHopPaths: [],
     precomputedTrails: [],
     conflictCount: 0,
-    plainSummary: `${displayName}${npi ? ` (NPI ${npi})` : ''} appears in CMS Medicare and/or Open Payments public disclosures across ${medMatches.length} Medicare utilization ${medMatches.length === 1 ? 'record' : 'records'} and ${payMatches.length} Open Payments summary ${payMatches.length === 1 ? 'record' : 'records'}.`,
+    plainSummary: `${displayName}${npi ? ` (NPI ${npi})` : ''} appears in CMS Medicare or Open Payments public disclosures across ${medMatches.length} Medicare utilization ${medMatches.length === 1 ? 'record' : 'records'} and ${payMatches.length} Open Payments summary ${payMatches.length === 1 ? 'record' : 'records'}.`,
     whyItMatters:
       'Pairs federal Medicare billing volume with manufacturer transfers reported under the Physician Payments Sunshine Act.',
-    externalLinks: nppesUrl ? [{ label: 'NPPES NPI Registry', url: nppesUrl }] : [],
+    externalLinks: nppesUrl ? [{ label: 'NPPES NPI registry', url: nppesUrl }] : [],
     identifiersHeading: 'Provider record',
     identifiers: [
       ...(npi ? [{ label: 'NPI', value: npi, system: 'npi', href: nppesUrl }] : []),

@@ -103,7 +103,7 @@ export function transformContractingAtlas(
     cells: {
       recipient: r.name,
       uei: r.uei,
-      awards: `${r.awards.size.toLocaleString('en-US')} (${r.txCount} tx)`,
+      awards: `${r.awards.size.toLocaleString('en-US')} (${r.txCount} transactions)`,
       amount: formatUsdCompact(r.netObligated),
       scope: `${fyLabel} · Agency ${r.agencyCode}`,
     },
@@ -187,7 +187,7 @@ export function transformContractingAtlas(
         columns: [
           { key: 'recipient', label: 'Recipient' },
           { key: 'uei', label: 'Recipient UEI', mono: true, officialIdType: 'uei' },
-          { key: 'awards', label: 'Awards (tx)', align: 'right', mono: true },
+          { key: 'awards', label: 'Awards (transactions)', align: 'right', mono: true },
           { key: 'amount', label: 'Net obligations', align: 'right', mono: true },
           { key: 'scope', label: 'Extract scope' },
         ],

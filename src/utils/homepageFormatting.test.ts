@@ -96,11 +96,11 @@ test('formatDashboardCard preserves stable directory titles before and after hyd
 test('formatHumanSourceTableName hides internal catalog prefixes like refspec and spicyentities', () => {
   assert.equal(
     formatHumanSourceTableName('refspec.agency-registry-organizations'),
-    'Federal Agency Directory'
+    'Federal agency directory'
   );
   assert.equal(
     formatHumanSourceTableName('spicyentities.projected-relationships'),
-    'Public-Record Relationships'
+    'Public-record relationships'
   );
   assert.equal(
     formatHumanSourceTableName('refspec.custom-cfr-index'),

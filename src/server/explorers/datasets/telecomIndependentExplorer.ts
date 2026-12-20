@@ -27,12 +27,12 @@ export function transformFccFilingExplorerRows(
       const bureau = s(b0.name || p0.bureau_name, 'FCC')
         .replace(/\s+&\s+/g, ' and ')
         .replace(/\s+/g, ' ');
-      const filer = normalizeDisplayName(s(f0.name, 'Public Filer'));
+      const filer = normalizeDisplayName(s(f0.name, 'Public filer'));
       return {
         id: `fcc-f-${subId || i}`,
         _filterVal: bureau,
         cells: {
-          proceeding: procDesc || (procNum ? `Proceeding ${procNum}` : 'FCC Filing'),
+          proceeding: procDesc || (procNum ? `Proceeding ${procNum}` : 'FCC filing'),
           docket: procNum || '—',
           filer,
           bureau,
@@ -64,17 +64,17 @@ export async function loadTelecomIndependentExplorer(
   ).catch(warnEmpty('dashboardExplorer', 'slice'));
   const rows = transformFccFilingExplorerRows(raw);
   return {
-    title: 'Explore FCC ECFS Proceedings & Filings',
+    title: 'Explore FCC ECFS proceedings and filings',
     subtitle: 'Public comments, orders, and ex parte submissions filed at the Federal Communications Commission.',
-    searchPlaceholder: 'Search proceeding topic, docket number, filer, or bureau...',
+    searchPlaceholder: 'Search proceeding topic, docket number, filer, or bureau…',
     sourceTable: 'fcc_filings',
     activeTab: 'default',
-    filterLabel: 'FCC Bureau',
+    filterLabel: 'FCC bureau',
     filterOptions: topFilterOptions(rows.map((r) => r._filterVal || '')),
     sourceTotalRows: ctx.tableCount('fcc_filings'),
     scannedRows: raw.length,
     columns: [
-      { key: 'proceeding', label: 'Proceeding Subject' },
+      { key: 'proceeding', label: 'Proceeding subject' },
       { key: 'docket', label: 'Docket', mono: true },
       { key: 'filer', label: 'Filer' },
       { key: 'bureau', label: 'Bureau' },

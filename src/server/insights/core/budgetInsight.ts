@@ -313,7 +313,7 @@ function buildBudgetCostEstimateRows(costEstimates: CboCostEstimateRow[]): DataT
         bill: titleStr,
         stage: descStr,
         congress: b.congress ? `${b.congress}th` : 'Recent',
-        published: formatShortDate(pubIso),
+        published: pubIso || '—',
       },
       cellHrefs: congressUrl
         ? {
@@ -446,15 +446,15 @@ export function buildBudgetInsight(
     cardSummary: `CBO historical actuals for fiscal year ${latestFy} show ${formatUsdCompact(revUsd)} in revenue and a ${formatUsdCompact(deficitUsd)} deficit. Net interest accounted for ${formatUsdCompact(interestUsd)} of spending.`,
     stackedPreview: hasFullSplit
       ? [
-          { label: `${earnedBenefitsPct}% SS & Medicare`, pct: earnedBenefitsPct, color: 'var(--color-chart-1)' },
-          { label: `${medicaidOtherPct}% Medicaid & Other`, pct: medicaidOtherPct, color: 'var(--color-chart-5)' },
-          { label: `${discPct}% Discretionary`, pct: discPct, color: 'var(--color-chart-3)' },
-          { label: `${intPct}% Interest`, pct: intPct, color: 'var(--color-chart-2)' },
+          { label: `${earnedBenefitsPct}% Social Security and Medicare`, pct: earnedBenefitsPct, color: 'var(--color-chart-1)' },
+          { label: `${medicaidOtherPct}% Medicaid and other`, pct: medicaidOtherPct, color: 'var(--color-chart-5)' },
+          { label: `${discPct}% discretionary`, pct: discPct, color: 'var(--color-chart-3)' },
+          { label: `${intPct}% interest`, pct: intPct, color: 'var(--color-chart-2)' },
         ]
       : [
-          { label: `${mandPct}% Mandatory`, pct: mandPct, color: 'var(--color-chart-1)' },
-          { label: `${discPct}% Discretionary`, pct: discPct, color: 'var(--color-chart-3)' },
-          { label: `${intPct}% Interest`, pct: intPct, color: 'var(--color-chart-2)' },
+          { label: `${mandPct}% mandatory`, pct: mandPct, color: 'var(--color-chart-1)' },
+          { label: `${discPct}% discretionary`, pct: discPct, color: 'var(--color-chart-3)' },
+          { label: `${intPct}% interest`, pct: intPct, color: 'var(--color-chart-2)' },
         ],
     plainSummary: `${cboVintageNote}: federal outlays totaled ${formatUsdCompact(outlaysUsd)} against ${formatUsdCompact(revUsd)} in revenues, leaving a ${formatUsdCompact(deficitUsd)} deficit and ${formatUsdCompact(interestUsd)} in net interest.`,
     whyItMatters: hasDebt

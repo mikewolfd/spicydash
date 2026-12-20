@@ -262,7 +262,7 @@ function buildHealthcareTables(params: {
       subtitle: `Combined across all-manufacturer totals and matched on exact brand and generic name for ${combinedYear}. Medicare Part B is reported separately below.`,
       sourceTable: 'cms_part_d_drug_spending',
       columns: [
-        { key: 'drug', label: 'Brand (Generic)' },
+        { key: 'drug', label: 'Brand (generic)' },
         { key: 'manufacturer', label: 'Part D manufacturer by spending' },
         { key: 'partD', label: `Part D (${combinedYear})`, align: 'right', mono: true },
         { key: 'medicaid', label: `Medicaid (${combinedYear})`, align: 'right', mono: true },
@@ -315,11 +315,11 @@ function buildHealthcareTables(params: {
       subtitle: `Physician-administered Medicare Part B spending (${maxBY}). Kept separate from the Part D and Medicaid combined total.`,
       sourceTable: 'cms_part_b_drug_spending',
       columns: [
-        { key: 'drug', label: 'Brand (Generic)' },
+        { key: 'drug', label: 'Brand (generic)' },
         { key: 'hcpcs', label: 'HCPCS', mono: true },
         { key: 'patients', label: 'Part B patients', align: 'right', mono: true },
         { key: 'spending', label: `Part B (${maxBY})`, align: 'right', mono: true },
-        { key: 'perPatient', label: 'Avg / patient', align: 'right', mono: true },
+        { key: 'perPatient', label: 'Average per patient', align: 'right', mono: true },
       ],
       rows: partBRows,
     });
@@ -328,11 +328,11 @@ function buildHealthcareTables(params: {
   tables.push({
     id: 'hospital-oversight-live',
     title: 'Healthcare dataset coverage and cohorts',
-    subtitle: `Dataset scopes across ${combinedYear} Part D/Medicaid, ${maxBY} Part B, ${hospitalCohortLabel} hospital cost reports, Open Payments summary rows, and SAM exclusions.`,
+    subtitle: `Dataset scopes across ${combinedYear} Part D and Medicaid, ${maxBY} Part B, ${hospitalCohortLabel} hospital cost reports, Open Payments summary rows, and SAM exclusions.`,
     sourceTable: 'hospital_cost_reports',
     columns: [
-      { key: 'cohort', label: 'Program / dataset cohort' },
-      { key: 'records', label: 'Rows / facilities', align: 'right', mono: true },
+      { key: 'cohort', label: 'Program or dataset cohort' },
+      { key: 'records', label: 'Rows or facilities', align: 'right', mono: true },
       { key: 'keyFigure', label: 'Key figure', align: 'right', mono: true },
       { key: 'context', label: 'Scope' },
     ],
@@ -488,7 +488,7 @@ export function buildHealthcareInsight(
     dataSource: 'live',
     releaseId: ctx.releaseId,
     updatedDate: ctx.updatedDate,
-    cardHeadline: `Top ${leaders.length} Part D & Medicaid drugs reached ${formatUsdCompact(leadingTotalUsd)} (${combinedYear}, before rebates)`,
+    cardHeadline: `Top ${leaders.length} Part D and Medicaid drugs reached ${formatUsdCompact(leadingTotalUsd)} (${combinedYear}, before rebates)`,
     cardSummary: `In ${combinedYear}, Medicare Part D and Medicaid spent ${formatUsdCompact(leadingTotalUsd)} before rebates on the top ${leaders.length} drugs listed in both programs. ${leader.brand} ranked first.`,
     plainSummary: `Top ${leaders.length} combined Medicare Part D and Medicaid drugs totaled ${formatUsdCompact(leadingTotalUsd)} in ${combinedYear} gross spending before rebates (${formatUsdCompact(leadingPartDUsd)} Part D + ${formatUsdCompact(leadingMedicaidUsd)} Medicaid), using all-manufacturer totals matched on exact brand and generic name. Medicare Part B (${maxBY}) is reported in a separate table below.`,
     whyItMatters: `Hospital cost reports in this release cover the ${hospitalCohortLabel} (${uniqueHospitalCcns.size.toLocaleString('en-US')} unique facilities), and Open Payments reflects summary totals rather than individual transactions.`,

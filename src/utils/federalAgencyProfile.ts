@@ -159,7 +159,7 @@ export function extractTreasuryAccountSymbol(
   }
   const annual = raw.match(/^(\d{3})\s+(\d{4})$/);
   if (annual) {
-    return { symbol: `${annual[1]}-${annual[2]}`, availability: 'Annual / multi-year' };
+    return { symbol: `${annual[1]}-${annual[2]}`, availability: 'Annual or multi-year' };
   }
   return { symbol: raw.replace(/\s+/g, '-'), availability: 'Treasury account' };
 }
@@ -243,7 +243,7 @@ export function buildFederalAgencyStats(
 
   if (input.oiraFailed) {
     candidates.push({
-      label: 'OIRA Rule Reviews',
+      label: 'OIRA rule reviews',
       value: 'Unavailable',
       unit: 'rule reviews',
       scopeNote: 'Source slice unavailable',
@@ -264,7 +264,7 @@ export function buildFederalAgencyStats(
       : undefined;
 
     candidates.push({
-      label: 'OIRA Rule Reviews',
+      label: 'OIRA rule reviews',
       value: fmtCount(displayVal),
       unit: 'rule reviews',
       scopeNote: hasExact
@@ -288,7 +288,7 @@ export function buildFederalAgencyStats(
 
   if (input.gaoFailed) {
     candidates.push({
-      label: 'GAO Recommendations',
+      label: 'GAO recommendations',
       value: 'Unavailable',
       unit: 'recommendations',
       scopeNote: 'Source slice unavailable',
@@ -305,7 +305,7 @@ export function buildFederalAgencyStats(
       : undefined;
 
     candidates.push({
-      label: 'GAO Recommendations',
+      label: 'GAO recommendations',
       value: fmtCount(input.gaoRecommendationCount),
       unit: 'recommendations',
       scopeNote: isExact
@@ -328,7 +328,7 @@ export function buildFederalAgencyStats(
   if (input.isFcc) {
     if (input.fccFailed && !input.fccReleaseTotalRows) {
       candidates.push({
-        label: 'FCC ECFS Filings',
+        label: 'FCC ECFS filings',
         value: 'Unavailable',
         unit: 'filings',
         scopeNote: 'Source slice unavailable',
@@ -348,7 +348,7 @@ export function buildFederalAgencyStats(
       const loadedCount = input.fccFilingCount ?? 0;
 
       candidates.push({
-        label: 'FCC ECFS Filings',
+        label: 'FCC ECFS filings',
         value: fmtCount(displayVal),
         unit: 'filings',
         scopeNote: hasReleaseTotal
@@ -371,7 +371,7 @@ export function buildFederalAgencyStats(
 
   if (input.eoFailed) {
     candidates.push({
-      label: 'Executive Orders',
+      label: 'Executive orders',
       value: 'Unavailable',
       unit: 'orders',
       scopeNote: 'Source archive unavailable',
@@ -383,7 +383,7 @@ export function buildFederalAgencyStats(
       ? fmtCount(input.eoArchiveTotal)
       : undefined;
     candidates.push({
-      label: 'Executive Orders',
+      label: 'Executive orders',
       value: fmtCount(input.recentOrdersCount),
       unit: 'orders',
       scopeNote: archiveTotal
@@ -399,7 +399,7 @@ export function buildFederalAgencyStats(
 
   if (input.connectedRecordCount > 0) {
     candidates.push({
-      label: 'Relationship Records',
+      label: 'Relationship records',
       value: fmtCount(input.connectedRecordCount),
       unit: 'records',
       scopeNote: 'Exact in entity graph',
@@ -413,10 +413,10 @@ export function buildFederalAgencyStats(
 
   if (input.atlasConceptCount > 0) {
     candidates.push({
-      label: 'CFR & Legal Concepts',
+      label: 'CFR and legal concepts',
       value: fmtCount(input.atlasConceptCount),
       unit: 'concepts',
-      scopeNote: 'Official legal & regulatory index',
+      scopeNote: 'Official legal and regulatory index',
       plainNote:
         'Code of Federal Regulations parts and legal subject terms mapped to this agency.',
       stafferNote: 'Matched rows in legal concepts index.',
@@ -426,7 +426,7 @@ export function buildFederalAgencyStats(
 
   if (input.subAgencyCount > 0) {
     candidates.push({
-      label: 'Sub-Agencies',
+      label: 'Sub-agencies',
       value: fmtCount(input.subAgencyCount),
       unit: 'sub-agencies',
       scopeNote: 'Exact in agency registry',
@@ -520,7 +520,7 @@ export function buildFederalAgencySummary(
   }
   if (input.atlasConceptCount > 0) {
     parts.push(
-      `${fmtCount(input.atlasConceptCount)} CFR & legal ${input.atlasConceptCount === 1 ? 'concept' : 'concepts'}`
+      `${fmtCount(input.atlasConceptCount)} CFR and legal ${input.atlasConceptCount === 1 ? 'concept' : 'concepts'}`
     );
   }
   if (input.subAgencyCount > 0) {

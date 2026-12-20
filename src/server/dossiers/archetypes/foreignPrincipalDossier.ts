@@ -83,7 +83,7 @@ export function transformForeignPrincipalDossier(
       columns: [
         { key: 'registrant', label: 'U.S. registrant' },
         { key: 'principal', label: 'Foreign principal' },
-        { key: 'regNo', label: 'Reg. no.', mono: true },
+        { key: 'regNo', label: 'Registration number', mono: true },
         { key: 'registered', label: 'Registered', mono: true },
         { key: 'status', label: 'Status' },
       ],
@@ -119,7 +119,7 @@ export function transformForeignPrincipalDossier(
       columns: [
         { key: 'date', label: 'Stamped date', mono: true },
         { key: 'type', label: 'Filing type' },
-        { key: 'regNo', label: 'Reg. no.', mono: true },
+        { key: 'regNo', label: 'Registration number', mono: true },
         { key: 'document', label: 'Official PDF' },
       ],
       rows: matchedFilings.slice(0, 60).map((f, idx) => {
@@ -128,7 +128,7 @@ export function transformForeignPrincipalDossier(
           id: `ff-${idx}`,
           cells: {
             date: formatCleanDateToken(s(f.stamped_date)) || '—',
-            type: s(f.document_type) || 'FARA Filing',
+            type: s(f.document_type) || 'FARA filing',
             regNo: s(f.registration_number),
             document: docUrl ? 'Open DOJ filing' : s(f.document_id) || '—',
           },
@@ -153,7 +153,7 @@ export function transformForeignPrincipalDossier(
     engineGroup: spec.engineGroup,
     title: displayTitle,
     subtitle: [
-      isCountryMatch ? 'Foreign Country FARA Portfolio' : 'FARA Foreign Principal',
+      isCountryMatch ? 'Foreign country FARA portfolio' : 'FARA foreign principal',
       !isCountryMatch && s(primary.country) ? normalizeDisplayName(s(primary.country)) : '',
     ]
       .filter(Boolean)
@@ -170,7 +170,7 @@ export function transformForeignPrincipalDossier(
     whyItMatters:
       'The Foreign Agents Registration Act requires U.S. agents representing foreign governments, parties, or entities to disclose contracts, spending, and political contacts to DOJ.',
     externalLinks: [
-      { label: 'DOJ FARA eFile Search', url: 'https://efile.fara.gov/ords/fara/f?p=1381:1' },
+      { label: 'DOJ FARA eFile search', url: 'https://efile.fara.gov/ords/fara/f?p=1381:1' },
     ],
     identifiersHeading: 'FARA record',
     identifiers: [

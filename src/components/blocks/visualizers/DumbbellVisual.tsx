@@ -64,7 +64,7 @@ export function DumbbellVisual({
           </svg>
         </div>
         <span className="sm:col-span-3 text-right font-sans font-semibold text-ink-secondary">
-          LCV / Her / AFL
+          Group scores
         </span>
       </div>
 
@@ -95,7 +95,7 @@ export function DumbbellVisual({
               }`}
             >
               <div className="sm:col-span-4 min-w-0">
-                <div className="text-sm font-semibold text-ink truncate">
+                <div className="text-sm font-semibold text-ink leading-snug">
                   <CivicLink
                     text={item.label}
                     colKey="lawmaker"
@@ -103,7 +103,7 @@ export function DumbbellVisual({
                     targetRecordId={item.targetRecordId}
                     className="inline-flex items-center gap-1 font-semibold"
                   >
-                    <span className="truncate">{item.label}</span>
+                    <span>{item.label}</span>
                     {item.targetRecordId && (
                       <ArrowRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                     )}

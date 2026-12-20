@@ -49,7 +49,7 @@ export function transformSenateDisclosureActivityRows(
       branch: 'money',
       stream: 'money',
       title: `${clipActivityText(r.asset, 84)}${tickerLabel}`,
-      entityName: 'Senate Financial Disclosures',
+      entityName: 'Senate financial disclosures',
       entitySubtitle: r.txType,
       outcome: r.amount,
       tone: 'neutral',

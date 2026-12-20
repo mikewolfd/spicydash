@@ -18,11 +18,11 @@ import {
 } from './federationGraph';
 
 const DRAWER_CATALOG_LABELS: Record<string, string> = {
-  spicygov: 'Federal Records',
-  spicyentities: 'Entity Directory',
-  refspec: 'Agency & Legal Reference',
-  'congressional-tech': 'Congressional Hearings',
-  spicyregs: 'Federal Rulemaking',
+  spicygov: 'Federal records',
+  spicyentities: 'Entity directory',
+  refspec: 'Agency and legal reference',
+  'congressional-tech': 'Congressional hearings',
+  spicyregs: 'Federal rulemaking',
 };
 
 export function formatDrawerCatalogLabel(id: string): string {
@@ -312,19 +312,19 @@ export function resolveDrawerTabState(
         { id: 'duckdb', label: 'DuckDB SQL' },
         { id: 'cte', label: 'Recursive CTE' },
         { id: 'python', label: 'Python (Polars)' },
-        { id: 'cli', label: 'curl / CLI' },
+        { id: 'cli', label: 'curl or CLI' },
       ]
     : showPreviewTab
       ? [
-          { id: 'preview', label: 'Preview & CSV' },
+          { id: 'preview', label: 'Preview and CSV' },
           { id: 'duckdb', label: 'DuckDB SQL' },
           { id: 'python', label: 'Python (Polars)' },
-          { id: 'cli', label: 'curl / CLI' },
+          { id: 'cli', label: 'curl or CLI' },
         ]
       : [
           { id: 'duckdb', label: 'DuckDB SQL' },
           { id: 'python', label: 'Python (Polars)' },
-          { id: 'cli', label: 'curl / CLI' },
+          { id: 'cli', label: 'curl or CLI' },
         ];
 
   return { effectiveToolTab, activeCode, availableTabs };

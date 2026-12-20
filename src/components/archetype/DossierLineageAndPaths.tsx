@@ -140,7 +140,7 @@ export function DossierTwoHopSection({
                 </span>
               </div>
               {(path.firstEdge.roleDetail || path.secondEdge.roleDetail) && (
-                <p className="mt-0.5 text-xs text-ink-secondary line-clamp-1">
+                <p className="mt-0.5 text-xs text-ink-secondary">
                   {[path.firstEdge.roleDetail, path.secondEdge.roleDetail]
                     .filter(Boolean)
                     .join(' · ')}

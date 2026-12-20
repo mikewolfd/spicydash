@@ -105,7 +105,7 @@ export function transformTelecomIndependent(
     updatedDate,
     releaseId,
     dataSource: 'live',
-    cardHeadline: `${fcc.totalRows.toLocaleString('en-US')} FCC ECFS filings & ${formatRowCount(frDocketsTotal)} possible Federal Register docket links`,
+    cardHeadline: `${fcc.totalRows.toLocaleString('en-US')} FCC ECFS filings and ${formatRowCount(frDocketsTotal)} possible Federal Register docket links`,
     cardSummary: `${fcc.totalRows.toLocaleString('en-US')} FCC filings reference ${submissionsByProceeding.size.toLocaleString('en-US')} proceedings. One filing can name more than one proceeding.`,
     whyItMatters: `Independent commissions like the FCC run their own electronic comment and proceeding systems outside executive rulemaking portals, making direct ECFS docket tracking essential for telecom and broadband oversight.`,
     takeaways: [
@@ -115,7 +115,7 @@ export function transformTelecomIndependent(
     ],
     stats: [
       {
-        label: 'FCC Filings',
+        label: 'FCC filings',
         value: fcc.totalRows.toLocaleString('en-US'),
         plainNote: 'ECFS submissions in release',
         stafferNote: 'Total rows in fcc_filings',
@@ -133,7 +133,7 @@ export function transformTelecomIndependent(
         stafferNote: 'Distinct proceedings.name in fcc_filings',
       },
       {
-        label: 'Latest Filing',
+        label: 'Latest filing',
         value: recentFcc[0]?.date ?? 'Undated',
         plainNote: 'Most recent receipt date',
         stafferNote: 'Max date_received in fcc_filings',
@@ -157,7 +157,7 @@ export function transformTelecomIndependent(
     tables: [
       {
         id: 'fcc-recent-filings-table',
-        title: 'Recent Federal Communications Commission Filings',
+        title: 'Recent Federal Communications Commission filings',
         subtitle: `Latest submissions by receipt date. Only the first proceeding is displayed. Its filing count includes mentions anywhere in a submission.`,
         sourceTable: 'fcc_filings',
         columns: [
@@ -167,10 +167,10 @@ export function transformTelecomIndependent(
             mono: true,
             officialIdType: 'fcc-proceeding',
           },
-          { key: 'filer', label: 'Filer / Proceeding Name' },
+          { key: 'filer', label: 'Filer or proceeding name' },
           { key: 'bureau', label: 'Bureau' },
-          { key: 'type', label: 'Submission Type' },
-          { key: 'date', label: 'Filed Date', mono: true },
+          { key: 'type', label: 'Submission type' },
+          { key: 'date', label: 'Filed date', mono: true },
         ],
         rows,
       },

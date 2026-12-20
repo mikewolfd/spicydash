@@ -34,7 +34,7 @@ export function transformCourtDocketActivityRows(
     }
     const detailParts = [
       r.court.toUpperCase(),
-      r.docket ? `No. ${r.docket}` : '',
+      r.docket ? `Docket ${r.docket}` : '',
       r.suit,
     ].filter(Boolean);
     items.push({

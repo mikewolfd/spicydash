@@ -128,7 +128,7 @@ export function TopicLensView({
           )}
 
           {loading && !briefing && (
-            <LoadingSkeleton label="Loading topic briefing..." rows={3} />
+            <LoadingSkeleton label="Loading topic briefing…" rows={3} />
           )}
 
           {briefing && (

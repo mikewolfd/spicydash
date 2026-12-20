@@ -91,7 +91,7 @@ export function joinMemberScorecardRatings(
           ? `${Math.round(Number(rawVal))}%`
           : rawVal || '—';
       return {
-        scorecardTitle: s(meta?.title) || s(meta?.publisher_name_text) || 'Policy Scorecard',
+        scorecardTitle: s(meta?.title) || s(meta?.publisher_name_text) || 'Policy scorecard',
         publisher: s(meta?.publisher_name_text) || '',
         year: s(meta?.year_text) || s(meta?.congress_text) || '—',
         score: scoreDisplay,
@@ -111,14 +111,14 @@ export function buildMemberDossierTables(
   if (memberTerms.length > 0) {
     tables.push({
       id: 'member-terms',
-      title: 'Congressional Terms Served',
+      title: 'Congressional terms served',
       subtitle: 'Official chamber, state, district, and party affiliations across congressional sessions.',
       sourceTable: 'member_terms',
       columns: [
         { key: 'chamber', label: 'Chamber' },
-        { key: 'state', label: 'State / District' },
+        { key: 'state', label: 'State or district' },
         { key: 'party', label: 'Party' },
-        { key: 'dates', label: 'Term Dates', mono: true },
+        { key: 'dates', label: 'Term dates', mono: true },
       ],
       rows: memberTerms.slice(0, 60).map((t, idx) => {
         const st = s(t.term_state);
@@ -200,12 +200,12 @@ export function buildMemberDossierTables(
   if (ratings.length > 0) {
     tables.push({
       id: 'member-scorecards',
-      title: 'Advocacy & Policy Scorecard Ratings',
+      title: 'Advocacy and policy scorecard ratings',
       subtitle: 'Voting alignment scores recorded across civic and advocacy scorecards.',
       sourceTable: 'scorecard_member_ratings',
       columns: [
         { key: 'org', label: 'Scorecard' },
-        { key: 'year', label: 'Session / Year', mono: true },
+        { key: 'year', label: 'Session or year', mono: true },
         { key: 'score', label: 'Rating', align: 'right', mono: true },
       ],
       rows: ratings.slice(0, 40).map((r, idx) => ({
@@ -363,15 +363,15 @@ export function transformMemberOfCongressDossier(
     whyItMatters:
       'Connects official congressional biographical records, legislative sponsorship, and external voting scorecards.',
     externalLinks: [
-      { label: 'Congress.gov Member Profile', url: congressUrl },
-      { label: 'Bioguide Directory', url: bioguideUrl },
+      { label: 'Congress.gov member profile', url: congressUrl },
+      { label: 'Bioguide directory', url: bioguideUrl },
     ],
-    identifiersHeading: 'Member Record',
+    identifiersHeading: 'Member record',
     identifiers: [
       { label: 'Bioguide ID', value: bioguideId, system: 'congress_gov', href: congressUrl },
       ...(latestParty ? [{ label: 'Party', value: latestParty, system: 'plain' }] : []),
       ...(latestState ? [{ label: 'State', value: latestState, system: 'plain' }] : []),
-      { label: 'Service Span', value: serviceSpan, system: 'plain' },
+      { label: 'Service span', value: serviceSpan, system: 'plain' },
     ],
     stats,
     relationships: [],

@@ -83,9 +83,9 @@ function resolveBackLabel(
   topicsById: Map<string, TopicLens>
 ): string {
   const prev = history[history.length - 1];
-  if (!prev || prev.kind === 'home') return 'Back to Search';
+  if (!prev || prev.kind === 'home') return 'Back to search';
   if (prev.kind === 'results') {
-    return prev.query ? `Back to “${prev.query}”` : 'Back to Results';
+    return prev.query ? `Back to “${prev.query}”` : 'Back to results';
   }
   if (prev.kind === 'insight') {
     const ins = insightsById.get(prev.insightId);

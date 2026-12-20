@@ -97,7 +97,7 @@ describe('LiveArchetypeView states', () => {
       />
     );
 
-    assert.ok(screen.getByText('Loading public record...'));
+    assert.ok(screen.getByText('Loading public record…'));
 
     resolveFetch(mockJsonResponse(makeSampleDossier()));
 

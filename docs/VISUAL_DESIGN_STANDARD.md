@@ -530,3 +530,8 @@ Three columns track `CL-VIS-1` adoption across every file in `docs/DAG_COMPLIANC
 - **`VIS-42` `[REVIEW]` — Zero Unreviewed CSV Rows:** `docs/DAG_COMPLIANCE_INVENTORY.csv` has zero `visual_status = needs_fix` and zero `visual_reviewed = no` rows.
 - **`VIS-43` `[REVIEW]` — Visual Screenshot Inspection:** Real screenshots of at least 12 distinct pages at `390px` and `1280px` inspected and polished for visual craft beyond automated checks.
 - **`VIS-44` `[SCRIPT]` — Clean Install Verification:** `npm ci` succeeds cleanly with zero lockfile drift.
+- **`VIS-45` `[REVIEW]` — Date Format Rule:** Use exactly two date formats across the entire product (always UTC / calendar-date exact, never drifting by browser timezone):
+  - **Running prose, headers, cards, badges, and captions:** `Dec 19, 2026` (short English month, day without leading zero, comma, 4-digit year).
+  - **Table cells and compact tabular timelines:** `2026-12-19` (ISO `YYYY-MM-DD`, rendered in `font-mono tabular-nums`).
+  - Do not mix numeric slash dates (`12/19/2026`), full month names (`December 19, 2026`), or raw ISO timestamps (`2026-12-19T00:00:00Z`) in user-facing UI. When a source supplies only a year (`2026`) or year-month (`2026-12`), preserve that precision without inventing a day.
+

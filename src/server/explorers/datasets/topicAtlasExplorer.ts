@@ -26,20 +26,20 @@ export async function loadTopicAtlasExplorer(): Promise<ExplorerDataset> {
     },
   }));
   return {
-    title: 'Explore Federal Policy Topic Vocabularies',
+    title: 'Explore federal policy topic vocabularies',
     subtitle: 'Search official subject classifications across CRS Legislative Subjects, CFR parts, and federal agency taxonomies.',
-    searchPlaceholder: 'Search any policy term (e.g. Energy, Medicare, Antitrust, Water)...',
+    searchPlaceholder: 'Search any policy term (e.g. Energy, Medicare, Antitrust, Water)…',
     sourceTable: 'refspec.atlas_concepts',
     activeTab: 'default',
-    filterLabel: 'Vocabulary Scheme',
+    filterLabel: 'Vocabulary scheme',
     filterOptions: topFilterOptions(rows.map((r) => r._filterVal || '')),
     sourceTotalRows: res.totalConcepts,
     scannedRows: rows.length,
     columns: [
-      { key: 'term', label: 'Policy Term' },
-      { key: 'scheme', label: 'Classification Scheme' },
+      { key: 'term', label: 'Policy term' },
+      { key: 'scheme', label: 'Classification scheme' },
       { key: 'codes', label: 'Codes', mono: true },
-      { key: 'related', label: 'Related Terms' },
+      { key: 'related', label: 'Related terms' },
     ],
     rows,
   };

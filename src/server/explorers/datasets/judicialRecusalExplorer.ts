@@ -15,8 +15,8 @@ import {
 } from '../explorerCore.ts';
 
 const JUDICIAL_TABS: DashboardExplorerTab[] = [
-  { id: 'reimbursements', label: 'Travel & Seminar Reimbursements', sourceTable: 'court_financial_disclosure_reimbursements' },
-  { id: 'gifts', label: 'Reported Gifts', sourceTable: 'court_financial_disclosure_gifts' },
+  { id: 'reimbursements', label: 'Travel and seminar reimbursements', sourceTable: 'court_financial_disclosure_reimbursements' },
+  { id: 'gifts', label: 'Reported gifts', sourceTable: 'court_financial_disclosure_gifts' },
 ];
 
 interface JudgePersonInfo {
@@ -79,7 +79,7 @@ export function transformJudicialGiftRows(
           id: `j-gift-${s(r.gift_id) || i}`,
           _filterVal: yr,
           cells: {
-            judge: person?.name || 'Federal Judge',
+            judge: person?.name || 'Federal judge',
             source: src || 'Unspecified source',
             description: desc || '—',
             value: val || '—',
@@ -115,7 +115,7 @@ export function transformJudicialReimbursementRows(
           id: `j-reimb-${s(r.reimbursement_id) || i}`,
           _filterVal: yr,
           cells: {
-            judge: person?.name || 'Federal Judge',
+            judge: person?.name || 'Federal judge',
             source: normalizeDisplayName(s(r.source, 'Sponsor')),
             location: normalizeDisplayName(s(r.location)) || '—',
             purpose: s(r.purpose, '—').slice(0, 120),
@@ -168,21 +168,21 @@ export async function loadJudicialRecusalExplorer(
     ).catch(warnEmpty('dashboardExplorer', 'slice'));
     const rows = transformJudicialGiftRows(giftRows, discRows, peopleRows);
     return {
-      title: 'Explore Federal Judge Travel & Gift Disclosures',
+      title: 'Explore federal judge travel and gift disclosures',
       subtitle: 'Judicial gift disclosures joined with federal judge identities from CourtListener.',
-      searchPlaceholder: 'Search judge name, gift source, or description...',
+      searchPlaceholder: 'Search judge name, gift source, or description…',
       sourceTable: 'court_financial_disclosure_gifts',
       tabs: JUDICIAL_TABS,
       activeTab,
-      filterLabel: 'Filing Year',
+      filterLabel: 'Filing year',
       filterOptions: topFilterOptions(rows.map((r) => r._filterVal || '')),
       sourceTotalRows: ctx.tableCount('court_financial_disclosure_gifts'),
       scannedRows: giftRows.length,
       columns: [
-        { key: 'judge', label: 'Federal Judge' },
-        { key: 'source', label: 'Gift Source' },
+        { key: 'judge', label: 'Federal judge' },
+        { key: 'source', label: 'Gift source' },
         { key: 'description', label: 'Description' },
-        { key: 'value', label: 'Reported Value', align: 'right', mono: true },
+        { key: 'value', label: 'Reported value', align: 'right', mono: true },
         { key: 'year', label: 'Year', align: 'right', mono: true },
       ],
       rows,
@@ -198,19 +198,19 @@ export async function loadJudicialRecusalExplorer(
   ).catch(warnEmpty('dashboardExplorer', 'slice'));
   const rows = transformJudicialReimbursementRows(reimbRows, discRows, peopleRows);
   return {
-    title: 'Explore Federal Judge Travel & Gift Disclosures',
+    title: 'Explore federal judge travel and gift disclosures',
     subtitle: 'Privately funded judicial travel and seminar reimbursements joined with judge names.',
-    searchPlaceholder: 'Search judge name, law school, sponsor, or location...',
+    searchPlaceholder: 'Search judge name, law school, sponsor, or location…',
     sourceTable: 'court_financial_disclosure_reimbursements',
     tabs: JUDICIAL_TABS,
     activeTab,
-    filterLabel: 'Filing Year',
+    filterLabel: 'Filing year',
     filterOptions: topFilterOptions(rows.map((r) => r._filterVal || '')),
     sourceTotalRows: ctx.tableCount('court_financial_disclosure_reimbursements'),
     scannedRows: reimbRows.length,
     columns: [
-      { key: 'judge', label: 'Federal Judge' },
-      { key: 'source', label: 'Funding Source' },
+      { key: 'judge', label: 'Federal judge' },
+      { key: 'source', label: 'Funding source' },
       { key: 'location', label: 'Location' },
       { key: 'purpose', label: 'Purpose' },
       { key: 'year', label: 'Year', align: 'right', mono: true },

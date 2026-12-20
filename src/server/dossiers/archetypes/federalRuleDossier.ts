@@ -5,6 +5,7 @@ import type { LiveArchetypeDossier } from '../../../types/entities.ts';
 import {
   asNumber as n,
   asString as s,
+  isPlaceholderEntityKey,
 } from '../../../utils/civicPrimitives.ts';
 import {
   normalizeDisplayName,
@@ -31,12 +32,13 @@ export function transformFederalRuleDossier(
   meetingsCoverage?: CoverageState
 ): LiveArchetypeDossier | null {
   const trimmed = key.trim();
+  if (isPlaceholderEntityKey(trimmed)) return null;
   const lower = trimmed.toLowerCase();
 
   const matchedReviews = reviewRows
     .filter(
       (r) =>
-        s(r.rin).toLowerCase() === lower ||
+        (!isPlaceholderEntityKey(r.rin) && s(r.rin).toLowerCase() === lower) ||
         (lower.length >= 6 && s(r.title).toLowerCase().includes(lower))
     )
     .sort((a, b) => s(b.received_date).localeCompare(s(a.received_date)));
@@ -44,10 +46,13 @@ export function transformFederalRuleDossier(
   if (!matchedReviews.length) return null;
 
   const latest = matchedReviews[0];
-  const rin = s(latest.rin) || trimmed.toUpperCase();
-  const matchedMeetings = meetingRows
-    .filter((m) => s(m.rin).toLowerCase() === rin.toLowerCase())
-    .sort((a, b) => s(b.meeting_date).localeCompare(s(a.meeting_date)));
+  const latestRin = s(latest.rin);
+  const rin = !isPlaceholderEntityKey(latestRin) ? latestRin : trimmed.toUpperCase();
+  const matchedMeetings = isPlaceholderEntityKey(rin)
+    ? []
+    : meetingRows
+        .filter((m) => s(m.rin).toLowerCase() === rin.toLowerCase())
+        .sort((a, b) => s(b.meeting_date).localeCompare(s(a.meeting_date)));
 
   const effReviewsCoverage: CoverageState =
     reviewsCoverage?.state === 'partial_sample' || reviewsCoverage?.state === 'failed' || reviewsCoverage?.state === 'not_loaded'
@@ -63,8 +68,8 @@ export function transformFederalRuleDossier(
   const reviewsFmt = formatCoverageStatDisplay(effReviewsCoverage);
   const meetingsFmt = formatCoverageStatDisplay(effMeetingsCoverage);
 
-  const title = s(latest.title) || `Federal Rulemaking RIN ${rin}`;
-  const agencyName = s(latest.agency_name) || 'Federal Agency';
+  const title = s(latest.title) || `Federal rulemaking RIN ${rin}`;
+  const agencyName = s(latest.agency_name) || 'Federal agency';
   const reginfoUrl = `https://www.reginfo.gov/public/do/eAgendaViewRule?pubId=202410&RIN=${encodeURIComponent(rin)}`;
   const frSearchUrl = `https://www.federalregister.gov/documents/search?conditions%5Bterm%5D=${encodeURIComponent(rin)}`;
 

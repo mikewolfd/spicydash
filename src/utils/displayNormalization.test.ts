@@ -50,12 +50,12 @@ test('formatting helpers humanize SAP tags, bill version codes, stock actions, d
   assert.equal(formatAdministrationTag('Obama'), 'Obama Administration');
   assert.equal(formatAdministrationTag(''), 'White House');
   assert.equal(formatBillVersionCode('eh'), 'Engrossed (House)');
-  assert.equal(formatBillVersionCode('enr'), 'Enrolled Bill');
+  assert.equal(formatBillVersionCode('enr'), 'Enrolled bill');
   assert.equal(formatStockAction('P'), 'Purchase');
   assert.equal(formatStockAction('S (partial)'), 'Partial sale');
   assert.equal(formatInvertedDepartmentName('VETERANS AFFAIRS, DEPARTMENT OF'), 'Department of Veterans Affairs');
   assert.equal(formatInvertedDepartmentName('INTERIOR, DEPARTMENT OF THE'), 'Department of the Interior');
-  assert.equal(formatFecMatterType('mur'), 'MUR (Enforcement)');
+  assert.equal(formatFecMatterType('mur'), 'MUR (enforcement)');
   assert.equal(formatCourtName('dcd'), 'U.S. District Court, D.C.');
   assert.equal(formatNatureOfSuit('899'), 'Administrative Procedure Act');
   assert.equal(

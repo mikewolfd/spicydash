@@ -151,7 +151,7 @@ test('buildFederalAgencyStats links metrics to evidence tables, distinguishes ex
   assert.equal(byTarget.get('agency-executive-orders')?.value, '2');
   assert.equal(byTarget.get('agency-cfr-concepts')?.value, '23');
   assert.equal(byTarget.get('agency-connected-records')?.value, '18');
-  assert.equal(byTarget.get('agency-connected-records')?.label, 'Relationship Records');
+  assert.equal(byTarget.get('agency-connected-records')?.label, 'Relationship records');
 
   // Non-FCC agencies (like EPA) must NEVER show FCC ECFS Filings even if fccReleaseTotalRows is populated
   const epaStats = buildFederalAgencyStats({
@@ -231,14 +231,14 @@ test('buildFederalAgencyStats links metrics to evidence tables, distinguishes ex
   assert.ok(!/verified/i.test(summary));
   assert.ok(summary.includes('18 entity relationship records'));
   assert.ok(summary.includes('15 GAO recommendations'));
-  assert.ok(summary.includes('23 CFR & legal concepts'));
+  assert.ok(summary.includes('23 CFR and legal concepts'));
   assert.doesNotMatch(summary, /refspec|spicyentit/i);
 });
 
 test('extractTreasuryAccountSymbol, cleanTreasuryAccountLabel, matchesAgencyPrimaryCfr, and matchesOiraAgency work accurately', () => {
   assert.deepEqual(extractTreasuryAccountSymbol('urn:ref:treasury-account:027%200100'), {
     symbol: '027-0100',
-    availability: 'Annual / multi-year',
+    availability: 'Annual or multi-year',
   });
   assert.deepEqual(extractTreasuryAccountSymbol('urn:ref:treasury-account:027X0100'), {
     symbol: '027-X-0100',

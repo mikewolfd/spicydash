@@ -28,7 +28,7 @@ export function transformApaCourtDocketRows(
     .sort((a, b) => s(b.date_filed).localeCompare(s(a.date_filed)))
     .map((r, i) => {
       const did = s(r.cl_docket_id);
-      const court = formatCourtName(s(r.court, 'Federal Court'));
+      const court = formatCourtName(s(r.court, 'Federal court'));
       return {
         id: `apa-dock-${did || i}`,
         _filterVal: court,
@@ -36,7 +36,7 @@ export function transformApaCourtDocketRows(
           caseName: normalizeCaseName(s(r.case_name)),
           court,
           docket: s(r.docket_number) || '—',
-          suit: formatNatureOfSuit(s(r.nature_of_suit || r.cause, 'Administrative Review')),
+          suit: formatNatureOfSuit(s(r.nature_of_suit || r.cause, 'Administrative review')),
           judge: normalizeJudgeLookupName(normalizeDisplayName(s(r.assigned_to))) || '—',
           filed: s(r.date_filed).slice(0, 10) || '—',
         },
@@ -66,21 +66,21 @@ export async function loadLoperBrightRiskExplorer(
   ).catch(warnEmpty('dashboardExplorer', 'slice'));
   const rows = transformApaCourtDocketRows(raw);
   return {
-    title: 'Explore Administrative Law Court Challenges (APA)',
+    title: 'Explore administrative law court challenges (APA)',
     subtitle: 'Federal court dockets challenging agency actions under the Administrative Procedure Act, linked directly to CourtListener.',
-    searchPlaceholder: 'Search case name, agency defendant (e.g. EPA, HHS, SEC), court, or docket...',
+    searchPlaceholder: 'Search case name, agency defendant (e.g. EPA, HHS, SEC), court, or docket…',
     sourceTable: 'court_dockets',
     activeTab: 'default',
-    filterLabel: 'Federal Court',
+    filterLabel: 'Federal court',
     filterOptions: topFilterOptions(rows.map((r) => r._filterVal || ''), 20),
     sourceTotalRows: ctx.tableCount('court_dockets'),
     scannedRows: raw.length,
     columns: [
-      { key: 'caseName', label: 'Case Name' },
+      { key: 'caseName', label: 'Case name' },
       { key: 'court', label: 'Court' },
-      { key: 'docket', label: 'Docket #', mono: true },
-      { key: 'suit', label: 'Nature of Suit' },
-      { key: 'judge', label: 'Assigned Judge' },
+      { key: 'docket', label: 'Docket number', mono: true },
+      { key: 'suit', label: 'Nature of suit' },
+      { key: 'judge', label: 'Assigned judge' },
       { key: 'filed', label: 'Filed', mono: true },
     ],
     rows,

@@ -97,7 +97,7 @@ test('honors explicit destinations and canonical typed identifiers', () => {
     { kind: 'dashboard', insightId: 'insight-rulemaking' }
   );
 
-  const topicDest = resolveVerifiedDestination('Energy & Clean Grid');
+  const topicDest = resolveVerifiedDestination('Energy and clean grid');
   assert.equal(topicDest.kind, 'topic');
 });
 

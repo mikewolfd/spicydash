@@ -108,7 +108,7 @@ export function TracerNodeAutocomplete({
         >
           {loading && nodes.length === 0 ? (
             <div className="px-3 py-2.5 text-xs text-ink-muted">
-              Searching indexed people and organizations...
+              Searching indexed people and organizations…
             </div>
           ) : (
             nodes.map((node) => {

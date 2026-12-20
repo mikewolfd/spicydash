@@ -78,7 +78,7 @@ export function formatUscCitation(act: RefspecPopularActRow | undefined): string
   }
   if (act.usc_title) return `Title ${act.usc_title} U.S.C.`;
   if (act.table3_key) return `Table III key ${act.table3_key}`;
-  return 'U.S. Code Cross-Reference';
+  return 'U.S. Code cross-reference';
 }
 
 export function formatPopularActSubtitle(act: RefspecPopularActRow): string {
@@ -92,33 +92,33 @@ export function formatPopularActSubtitle(act: RefspecPopularActRow): string {
     parts.push(
       act.statutes_at_large_page
         ? `${act.statutes_at_large_volume} Stat. ${act.statutes_at_large_page}`
-        : `Stat. Vol. ${act.statutes_at_large_volume}`
+        : `Statutes at Large volume ${act.statutes_at_large_volume}`
     );
   }
   if (/^\d{2,3}-\d+$/.test(act.table3_key)) {
     parts.push(`Public Law ${act.table3_key}`);
   }
-  return parts.join(' · ') || 'Federal Popular Act Name';
+  return parts.join(' · ') || 'Federal popular act name';
 }
 
 export function formatOrgKindLabel(orgKind: string): string {
   switch (orgKind.toLowerCase()) {
     case 'sec_registrant':
-      return 'SEC Registrant';
+      return 'SEC registrant';
     case 'sam_registrant':
-      return 'SAM.gov Registrant';
+      return 'SAM.gov registrant';
     case 'political_committee':
-      return 'Political Committee (FEC)';
+      return 'Political committee (FEC)';
     case 'congressional_committee':
-      return 'Congressional Committee';
+      return 'Congressional committee';
     case 'federal_agency':
-      return 'Federal Agency';
+      return 'Federal agency';
     case 'lda_registrant':
-      return 'Lobbying Firm (LDA)';
+      return 'Lobbying firm (LDA)';
     case 'lda_client':
-      return 'Lobbying Client (LDA)';
+      return 'Lobbying client (LDA)';
     case 'nonprofit':
-      return 'Nonprofit Organization';
+      return 'Nonprofit organization';
     default:
       return orgKind.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase()) || 'Organization';
   }
@@ -444,7 +444,7 @@ export function buildCatalogStatuses(params: {
   return [
     {
       id: 'spicygov',
-      title: 'SpicyGov Core',
+      title: 'SpicyGov core',
       releaseShortId: spicygovMan?.releaseShortId || 'live',
       tableCount: spicygovMan?.tableCount ?? 0,
       totalRows: spicygovMan?.totalRows ?? 0,
@@ -452,7 +452,7 @@ export function buildCatalogStatuses(params: {
     },
     {
       id: 'spicyentities',
-      title: 'Public Entity Directory',
+      title: 'Public entity directory',
       releaseShortId: entitiesMan.releaseShortId || 'live',
       tableCount: entitiesMan.tableCount,
       totalRows: entitiesMan.totalRows,
@@ -460,7 +460,7 @@ export function buildCatalogStatuses(params: {
     },
     {
       id: 'refspec',
-      title: 'Federal Reference Registry',
+      title: 'Federal reference registry',
       releaseShortId: refspecMan.releaseShortId || 'live',
       tableCount: refspecMan.tableCount,
       totalRows: refspecMan.totalRows,
@@ -468,14 +468,14 @@ export function buildCatalogStatuses(params: {
     },
     {
       id: 'congressional-tech',
-      title: 'Congressional Records Archive',
+      title: 'Congressional records archive',
       releaseShortId: federationGraph?.releaseShortId || 'live',
       tableCount: ctDatasetsCount,
       status: ctCommitteeCount > 0 || ctCatalogRaw ? 'live' : 'fallback',
     },
     {
       id: 'spicyregs',
-      title: 'SpicyRegs Rulemaking',
+      title: 'SpicyRegs rulemaking',
       releaseShortId: federationGraph?.releaseShortId || 'live',
       tableCount: srFedCat?.nodeCount ?? 0,
       status: srFedCat ? 'live' : 'fallback',

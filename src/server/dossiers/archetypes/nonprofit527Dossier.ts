@@ -33,15 +33,15 @@ function buildNonprofit527Tables(
   if (reports.length > 0) {
     tables.push({
       id: 'irs527-reports',
-      title: 'Periodic Form 8872 Filings',
+      title: 'Periodic Form 8872 filings',
       subtitle: 'All reporting periods submitted to the IRS Political Organization Disclosure system, ordered newest first.',
       sourceTable: 'irs527_form8872',
       columns: [
         { key: 'formId', label: 'Form ID', mono: true },
-        { key: 'begin', label: 'Period Start', mono: true },
-        { key: 'end', label: 'Period End', mono: true },
-        { key: 'schedA', label: 'Schedule A Receipts', align: 'right', mono: true },
-        { key: 'schedB', label: 'Schedule B Spending', align: 'right', mono: true },
+        { key: 'begin', label: 'Period start', mono: true },
+        { key: 'end', label: 'Period end', mono: true },
+        { key: 'schedA', label: 'Schedule A receipts', align: 'right', mono: true },
+        { key: 'schedB', label: 'Schedule B spending', align: 'right', mono: true },
       ],
       rows: reports.slice(0, 60).map((r, idx) => ({
         id: `r527-${idx}`,
@@ -69,7 +69,7 @@ function buildNonprofit527Tables(
       coverage: contribCoverage,
       columns: [
         { key: 'donor', label: 'Contributor' },
-        { key: 'employer', label: 'Employer / state' },
+        { key: 'employer', label: 'Employer or state' },
         { key: 'date', label: 'Date', mono: true },
         { key: 'amount', label: 'Amount', align: 'right', mono: true },
       ],
@@ -177,7 +177,7 @@ export function transformNonprofit527Dossier(
     engineGroup: spec.engineGroup,
     title: orgName,
     subtitle: [
-      'IRS Section 527 Political Organization',
+      'IRS Section 527 political organization',
       [s(matched.mailing_address_city), s(matched.mailing_address_state)].filter(Boolean).join(', '),
       ein ? `EIN ${ein}` : '',
     ]
@@ -196,7 +196,7 @@ export function transformNonprofit527Dossier(
       'Section 527 organizations report fundraising and political spending directly to the IRS rather than the FEC.',
     externalLinks: [
       {
-        label: 'IRS 527 Political Organization Search',
+        label: 'IRS 527 political organization search',
         url: 'https://forms.irs.gov/app/pod/basicSearch/search',
       },
     ],

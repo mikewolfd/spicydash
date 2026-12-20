@@ -50,9 +50,9 @@ export async function loadJfcCoalitionsExplorer(
   ).catch(warnEmpty('dashboardExplorer', 'slice'));
   const rows = transformFecCommitteeExplorerRows(raw);
   return {
-    title: 'Explore FEC Committees, Joint Fundraisers & Leadership PACs',
+    title: 'Explore FEC committees, joint fundraisers, and leadership PACs',
     subtitle: 'Searchable federal political committees, joint fundraising coalitions, and party committees.',
-    searchPlaceholder: 'Search committee name, FEC ID, treasurer, or state...',
+    searchPlaceholder: 'Search committee name, FEC ID, treasurer, or state…',
     sourceTable: 'fec_committees',
     activeTab: 'default',
     filterLabel: 'Designation',
@@ -60,12 +60,12 @@ export async function loadJfcCoalitionsExplorer(
     sourceTotalRows: ctx.tableCount('fec_committees'),
     scannedRows: raw.length,
     columns: [
-      { key: 'name', label: 'Committee Name' },
+      { key: 'name', label: 'Committee name' },
       { key: 'id', label: 'FEC ID', mono: true, officialIdType: 'fec' },
       { key: 'designation', label: 'Designation' },
       { key: 'party', label: 'Party' },
       { key: 'state', label: 'State', mono: true },
-      { key: 'lastFiled', label: 'Last Filed', mono: true },
+      { key: 'lastFiled', label: 'Last filed', mono: true },
     ],
     rows,
   };

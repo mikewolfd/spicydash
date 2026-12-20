@@ -39,7 +39,7 @@ export function BenchmarkBarChart({ chart }: BenchmarkBarChartProps) {
           </span>
         </div>
         <span className="sm:col-span-3 text-right font-sans font-semibold text-ink-secondary">
-          Avg. days
+          Average days
         </span>
       </div>
 
@@ -74,21 +74,21 @@ export function BenchmarkBarChart({ chart }: BenchmarkBarChartProps) {
               }`}
             >
               <div className="sm:col-span-3 min-w-0">
-                <div className="font-sans text-sm font-semibold text-ink truncate">
+                <div className="font-sans text-sm font-semibold text-ink leading-snug">
                   <CivicLink
                     text={pt.label}
                     destination={pt.destination}
                     targetRecordId={pt.targetRecordId}
                     className="inline-flex items-center gap-1 font-semibold"
                   >
-                    <span className="truncate">{pt.label}</span>
+                    <span>{pt.label}</span>
                     {pt.targetRecordId && (
                       <ArrowRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                     )}
                   </CivicLink>
                 </div>
                 {pt.meta && (
-                  <div className="font-sans text-xs text-ink-muted truncate">{pt.meta}</div>
+                  <div className="font-sans text-xs text-ink-muted">{pt.meta}</div>
                 )}
               </div>
 

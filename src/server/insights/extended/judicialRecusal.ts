@@ -65,7 +65,7 @@ export function transformJudicialRecusal(
     cardSummary: `Judges reported ${reimbursements.totalRows.toLocaleString('en-US')} reimbursements in disclosure years ${period}. A filing can include multiple entries for a single trip.`,
     stats: [
       {
-        label: 'Judge Disclosures',
+        label: 'Judge disclosures',
         value: disclosures.totalRows.toLocaleString('en-US'),
         plainNote: 'Annual judicial filings',
         stafferNote: 'Total rows in court_financial_disclosures',
@@ -77,13 +77,13 @@ export function transformJudicialRecusal(
         stafferNote: 'Total rows in court_financial_disclosure_reimbursements',
       },
       {
-        label: 'Reported Gifts',
+        label: 'Reported gifts',
         value: giftsTotal.toLocaleString('en-US'),
         plainNote: 'Disclosed judicial gifts',
         stafferNote: 'Total rows in court_financial_disclosure_gifts',
       },
       {
-        label: 'Panel Assignments',
+        label: 'Panel assignments',
         value: panelsTotal.toLocaleString('en-US'),
         plainNote: 'Opinion panel records',
         stafferNote: 'Total rows in court_opinion_cluster_panels',
@@ -115,8 +115,8 @@ export function transformJudicialRecusal(
           { key: 'sponsor', label: 'Funding source' },
           { key: 'year', label: 'Report year', mono: true },
           { key: 'location', label: 'Location' },
-          { key: 'purpose', label: 'Stated Purpose' },
-          { key: 'date', label: 'Date / Period', mono: true },
+          { key: 'purpose', label: 'Stated purpose' },
+          { key: 'date', label: 'Date or period', mono: true },
         ],
         rows,
       },

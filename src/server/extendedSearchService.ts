@@ -1,4 +1,5 @@
 import type { LiveSearchMatch } from '../types/entities.ts';
+import { isPlaceholderEntityKey } from '../utils/civicPrimitives.ts';
 import { TtlCache } from '../utils/ttlCache.ts';
 import { readBoundedParquetSlice } from './core/parquetSlice.ts';
 import {
@@ -175,7 +176,7 @@ export async function searchExtendedCivicRecords(
       out.push({
         key: j.nid,
         archetype: 'federal-judge',
-        archetypeLabel: 'Federal Judge',
+        archetypeLabel: 'Federal judge',
         engineGroup: 'people',
         title: j.name,
         subtitle: `Federal Judicial Center Directory${j.birthYear ? ` · Born ${j.birthYear}` : ''}`,
@@ -191,9 +192,9 @@ export async function searchExtendedCivicRecords(
       out.push({
         key: b.billId,
         archetype: 'bill-diff',
-        archetypeLabel: 'Congressional Bill',
+        archetypeLabel: 'Congressional bill',
         engineGroup: 'legal-policy',
-        title: `${b.code}: ${b.title.length > 92 ? `${b.title.slice(0, 89)}...` : b.title}`,
+        title: `${b.code}: ${b.title.length > 92 ? `${b.title.slice(0, 89)}…` : b.title}`,
         subtitle: [
           b.congress ? `${b.congress}th Congress` : '',
           b.policyArea,
@@ -213,7 +214,7 @@ export async function searchExtendedCivicRecords(
       out.push({
         key: c.caseId,
         archetype: 'court-case',
-        archetypeLabel: 'Supreme Court Case',
+        archetypeLabel: 'Supreme Court case',
         engineGroup: 'legal-policy',
         title: c.name,
         subtitle: [
@@ -231,13 +232,14 @@ export async function searchExtendedCivicRecords(
   // 5. OIRA Regulatory Reviews (up to 4)
   for (const r of idx.oiraRules) {
     if (out.filter((x) => x.archetype === 'federal-rule').length >= 4) break;
+    if (isPlaceholderEntityKey(r.rin)) continue;
     if (matchesAllTerms(r.searchText)) {
       out.push({
         key: r.rin,
         archetype: 'federal-rule',
-        archetypeLabel: 'Federal Rule (OIRA)',
+        archetypeLabel: 'Federal rule (OIRA)',
         engineGroup: 'legal-policy',
-        title: r.title.length > 96 ? `${r.title.slice(0, 93)}...` : r.title,
+        title: r.title.length > 96 ? `${r.title.slice(0, 93)}…` : r.title,
         subtitle: [r.agency, `RIN ${r.rin}`, r.stage].filter(Boolean).join(' · '),
         catalog: 'spicygov',
       });
@@ -251,7 +253,7 @@ export async function searchExtendedCivicRecords(
       out.push({
         key: eo.eoNumber || eo.docNumber,
         archetype: 'executive-order',
-        archetypeLabel: 'Executive Order',
+        archetypeLabel: 'Executive order',
         engineGroup: 'legal-policy',
         title: eo.eoNumber ? `Executive Order ${eo.eoNumber}: ${eo.title}` : eo.title,
         subtitle: [eo.president, eo.signingDate ? `Signed ${eo.signingDate}` : '']
@@ -269,10 +271,10 @@ export async function searchExtendedCivicRecords(
       out.push({
         key: fp.regNum,
         archetype: 'foreign-principal',
-        archetypeLabel: 'FARA Foreign Principal',
+        archetypeLabel: 'FARA foreign principal',
         engineGroup: 'organizations',
         title: fp.name,
-        subtitle: [fp.country, `DOJ FARA Reg. #${fp.regNum}`, fp.status]
+        subtitle: [fp.country, `DOJ FARA registration ${fp.regNum}`, fp.status]
           .filter(Boolean)
           .join(' · '),
         catalog: 'spicygov',
@@ -287,10 +289,10 @@ export async function searchExtendedCivicRecords(
       out.push({
         key: org.ein,
         archetype: 'nonprofit-527',
-        archetypeLabel: 'Political Organization (IRS 527)',
+        archetypeLabel: 'Political organization (IRS 527)',
         engineGroup: 'organizations',
         title: org.name,
-        subtitle: [`EIN ${org.ein}`, org.state, org.established ? `Est. ${org.established}` : '']
+        subtitle: [`EIN ${org.ein}`, org.state, org.established ? `Established ${org.established}` : '']
           .filter(Boolean)
           .join(' · '),
         catalog: 'spicygov',
@@ -305,9 +307,9 @@ export async function searchExtendedCivicRecords(
       out.push({
         key: h.packageId,
         archetype: 'hearing-video',
-        archetypeLabel: 'Congressional Hearing',
+        archetypeLabel: 'Congressional hearing',
         engineGroup: 'legal-policy',
-        title: h.title.length > 96 ? `${h.title.slice(0, 93)}...` : h.title,
+        title: h.title.length > 96 ? `${h.title.slice(0, 93)}…` : h.title,
         subtitle: [h.chamber, h.congress ? `${h.congress}th Congress` : '', h.date]
           .filter(Boolean)
           .join(' · '),
@@ -325,7 +327,7 @@ export async function searchExtendedCivicRecords(
       out.push({
         key: d.brand,
         archetype: 'atlas-concept',
-        archetypeLabel: 'Medicare Part D Drug',
+        archetypeLabel: 'Medicare Part D drug',
         engineGroup: 'legal-policy',
         title: `${d.brand}${d.generic ? ` (${d.generic})` : ''}`,
         subtitle: [
@@ -334,7 +336,7 @@ export async function searchExtendedCivicRecords(
         ].join(' · '),
         catalog: 'spicygov',
         externalUrl: `#/dashboard/insight-healthcare?q=${encodeURIComponent(d.brand)}`,
-        externalLabel: 'Inspect in Healthcare Spending',
+        externalLabel: 'Inspect in healthcare spending',
       });
     }
   }
@@ -348,9 +350,9 @@ export async function searchExtendedCivicRecords(
       out.push({
         key: g.pubNum,
         archetype: 'federal-rule',
-        archetypeLabel: 'GAO Oversight Report',
+        archetypeLabel: 'GAO oversight report',
         engineGroup: 'legal-policy',
-        title: `${g.pubNum}: ${g.title.length > 88 ? `${g.title.slice(0, 85)}...` : g.title}`,
+        title: `${g.pubNum}: ${g.title.length > 88 ? `${g.title.slice(0, 85)}…` : g.title}`,
         subtitle: [g.agency, g.status, g.date].filter(Boolean).join(' · '),
         catalog: 'spicygov',
         externalUrl: `https://www.gao.gov/products/${encodeURIComponent(g.pubNum.toLowerCase())}`,

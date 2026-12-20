@@ -182,7 +182,7 @@ export function matchPopularActSearchRows(
     .map((act) => ({
       key: act.name,
       archetype: 'popular-act',
-      archetypeLabel: 'Major Federal Law',
+      archetypeLabel: 'Major federal law',
       engineGroup: 'legal-policy',
       title: act.name,
       subtitle: formatPopularActSubtitle(act),
@@ -226,7 +226,7 @@ function collectCommitteeSearchMatches(
     matches.push({
       key: data.committees.keyFor(c),
       archetype: 'congressional-committee',
-      archetypeLabel: 'Congressional Committee',
+      archetypeLabel: 'Congressional committee',
       engineGroup: 'organizations',
       title: c.name,
       subtitle: [
@@ -234,7 +234,7 @@ function collectCommitteeSearchMatches(
         !matchesBoundaryAwareQuery(q, { title: `${c.chamber} ${c.name}` })
           ? c.names.find((n) => matchesBoundaryAwareQuery(q, { title: n.name }))?.name
           : '',
-        c.is_current ? 'Active Committee' : 'Historical Committee',
+        c.is_current ? 'Active committee' : 'Historical committee',
         `Code ${c.system_code.toUpperCase()}`,
         linkedCount > 0 ? `${linkedCount.toLocaleString('en-US')} linked records` : '',
       ]
@@ -262,7 +262,7 @@ export function matchDirectExecutiveOrderSearch(
     return {
       key: eoNum,
       archetype: 'executive-order',
-      archetypeLabel: 'Executive Order & White House Action',
+      archetypeLabel: 'Executive order and White House action',
       engineGroup: 'legal-policy',
       title: hit.title ? `Executive Order ${eoNum}: ${hit.title}` : `Executive Order ${eoNum}`,
       subtitle: `${hit.president}${hit.signingDate ? ` · Signed ${hit.signingDate}` : ''}${hit.documentNumber ? ` · FR Doc ${hit.documentNumber}` : ''}`,
@@ -278,7 +278,7 @@ export function matchDirectExecutiveOrderSearch(
     return {
       key: hit.eoNumber || hit.documentNumber,
       archetype: 'executive-order',
-      archetypeLabel: 'Executive Order & White House Action',
+      archetypeLabel: 'Executive order and White House action',
       engineGroup: 'legal-policy',
       title: hit.eoNumber ? `Executive Order ${hit.eoNumber}: ${hit.title}` : hit.title,
       subtitle: `${hit.president}${hit.signingDate ? ` · Signed ${hit.signingDate}` : ''} · FR Doc ${hit.documentNumber}`,
@@ -322,7 +322,7 @@ export async function searchMultiCatalog(rawQuery: string): Promise<{
     matches.push({
       key: gaoNum,
       archetype: 'federal-rule',
-      archetypeLabel: 'GAO Oversight Report',
+      archetypeLabel: 'GAO oversight report',
       engineGroup: 'legal-policy',
       title: gaoRep?.title ? `${gaoNum}: ${gaoRep.title}` : gaoNum,
       subtitle: gaoRep?.publishedDate

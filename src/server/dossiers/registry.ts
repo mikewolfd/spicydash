@@ -4,6 +4,7 @@ import type {
   RollupMode,
 } from '../../types/navigation.ts';
 import type { LiveArchetypeDossier } from '../../types/entities.ts';
+import { isPlaceholderEntityKey } from '../../utils/civicPrimitives.ts';
 import { getMultiCatalogData } from '../graph/graphStore.ts';
 import {
   attachGraphConnectionsToDossier,
@@ -121,8 +122,8 @@ export async function getArchetypeDossier(
     throw new Error(`Unsupported archetype: ${archetype}`);
   }
   const key = rawKey.trim().slice(0, 1024);
-  if (!key) {
-    return buildNotFoundDossier(spec, '', rollupMode);
+  if (!key || isPlaceholderEntityKey(key)) {
+    return buildNotFoundDossier(spec, key, rollupMode);
   }
   const data = await getMultiCatalogData();
   const builder = DOSSIER_REGISTRY[archetype];

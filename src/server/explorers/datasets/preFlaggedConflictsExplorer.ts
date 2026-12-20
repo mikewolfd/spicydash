@@ -13,8 +13,8 @@ import {
 } from '../explorerCore.ts';
 
 const CONFLICT_TABS: DashboardExplorerTab[] = [
-  { id: 'relationship-conflict', label: 'Source Data Discrepancy Flags', sourceTable: 'spicyentities.projected_relationships' },
-  { id: 'revolving-door', label: 'Former Federal Officials', sourceTable: 'spicyentities.projected_relationships' },
+  { id: 'relationship-conflict', label: 'Source data discrepancy flags', sourceTable: 'spicyentities.projected_relationships' },
+  { id: 'revolving-door', label: 'Former federal officials', sourceTable: 'spicyentities.projected_relationships' },
 ];
 
 export async function loadPreFlaggedConflictsExplorer(
@@ -41,9 +41,9 @@ export async function loadPreFlaggedConflictsExplorer(
     },
   }));
   return {
-    title: 'Explore Source Data Conflict Flags & Former Officials',
+    title: 'Explore source data conflict flags and former officials',
     subtitle: 'Data discrepancy flags highlight disagreements between federal registries (not findings of misconduct); former official rows are kept in a separate tab.',
-    searchPlaceholder: 'Search person, organization, or role...',
+    searchPlaceholder: 'Search person, organization, or role…',
     sourceTable: 'spicyentities.projected_relationships',
     tabs: CONFLICT_TABS,
     activeTab,
@@ -52,9 +52,9 @@ export async function loadPreFlaggedConflictsExplorer(
     sourceTotalRows: res.totalConflicts,
     scannedRows: rows.length,
     columns: [
-      { key: 'person', label: 'Person or Organization' },
+      { key: 'person', label: 'Person or organization' },
       { key: 'relation', label: 'Relationship' },
-      { key: 'org', label: 'Connected Entity' },
+      { key: 'org', label: 'Connected entity' },
       { key: 'detail', label: 'Detail' },
       { key: 'category', label: 'Category' },
     ],

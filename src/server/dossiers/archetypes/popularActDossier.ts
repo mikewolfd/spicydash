@@ -100,7 +100,7 @@ function buildPopularActSectionTable(
 ): LiveArchetypeDossier['tables'][number] {
   return {
     id: 'popular-act-sections',
-    title: 'U.S. Code Sections & Statutory Citations',
+    title: 'U.S. Code sections and statutory citations',
     subtitle:
       'Distinct codified U.S. Code placements and Statutes at Large references recorded in the Office of the Law Revision Counsel Popular Name index.',
     sourceTable: 'usc-popular-names',
@@ -108,11 +108,11 @@ function buildPopularActSectionTable(
     isSampled: false,
     scopeNote: `Exact count: ${matchingActs.length.toLocaleString('en-US')} distinct statutory placements.`,
     columns: [
-      { key: 'act', label: 'Popular Act Name' },
-      { key: 'usc', label: 'U.S. Code Section', mono: true },
+      { key: 'act', label: 'Popular act name' },
+      { key: 'usc', label: 'U.S. Code section', mono: true },
       { key: 'stat', label: 'Statutes at Large', mono: true },
       { key: 'table3', label: 'Table III key', mono: true },
-      { key: 'release', label: 'Code Edition', mono: true },
+      { key: 'release', label: 'Code edition', mono: true },
     ],
     rows: matchingActs.slice(0, 100).map((a, idx) => {
       const uscText =
@@ -202,7 +202,7 @@ export function assemblePopularActDossier(
     });
   }
   if (crossRefNames.length > 0) {
-    identifiers.push({ label: 'Indexed Under', value: crossRefNames[0], system: 'plain' });
+    identifiers.push({ label: 'Indexed under', value: crossRefNames[0], system: 'plain' });
   }
   if (primary?.table3_key) {
     identifiers.push({
@@ -221,14 +221,14 @@ export function assemblePopularActDossier(
     });
   }
   if (primary?.release_point) {
-    identifiers.push({ label: 'Code Edition', value: primary.release_point, system: 'plain' });
+    identifiers.push({ label: 'Code edition', value: primary.release_point, system: 'plain' });
   }
 
   const stats: LiveArchetypeDossier['stats'] =
     matchingActs.length > 0
       ? [
           {
-            label: 'Distinct Statutory Placements',
+            label: 'Distinct statutory placements',
             value: String(matchingActs.length),
             unit: matchingActs.length === 1 ? 'placement' : 'placements',
             scopeNote: 'Exact count in U.S. Code Popular Name index',
@@ -239,7 +239,7 @@ export function assemblePopularActDossier(
           ...(uniqueTitles.length > 0
             ? [
                 {
-                  label: 'U.S. Code Titles',
+                  label: 'U.S. Code titles',
                   value: String(uniqueTitles.length),
                   unit: uniqueTitles.length === 1 ? 'title' : 'titles',
                   scopeNote: uniqueTitles.slice(0, 4).join(', '),
@@ -252,7 +252,7 @@ export function assemblePopularActDossier(
           ...(primary?.usc_title
             ? [
                 {
-                  label: 'Primary Title',
+                  label: 'Primary title',
                   value: `Title ${primary.usc_title}`,
                   scopeNote: primaryCitation,
                   targetSectionId: 'popular-act-sections',
@@ -290,7 +290,7 @@ export function assemblePopularActDossier(
         : `No statutory placements matching "${key}" were found in the U.S. Code Popular Name index.`,
     whyItMatters: '',
     externalLinks,
-    identifiersHeading: 'Statutory Record',
+    identifiersHeading: 'Statutory record',
     identifiers,
     stats,
     lineageStages: undefined,

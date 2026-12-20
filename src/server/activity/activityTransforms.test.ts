@@ -73,13 +73,13 @@ test('filterRecentActivityWindow excludes historical 1942/1981/2013 rows and yea
 });
 
 test('formatFecMatterLabel and formatFecStatusLabel humanize machine enum strings', () => {
-  assert.equal(formatFecMatterLabel('administrative_fine'), 'Administrative Fine');
-  assert.equal(formatFecMatterLabel('mur'), 'Enforcement Matter (MUR)');
+  assert.equal(formatFecMatterLabel('administrative_fine'), 'Administrative fine');
+  assert.equal(formatFecMatterLabel('mur'), 'Enforcement matter (MUR)');
   assert.equal(
     formatFecMatterLabel('adr'),
-    'Alternative Dispute Resolution (ADR)'
+    'Alternative dispute resolution (ADR)'
   );
-  assert.equal(formatFecStatusLabel('open_under_review'), 'Open Under Review');
+  assert.equal(formatFecStatusLabel('open_under_review'), 'Open under review');
   assert.equal(formatFecStatusLabel('Closed'), 'Closed');
 });
 
@@ -100,7 +100,7 @@ test('buildHouseActivityReportTitle preserves real cleaned report title instead 
   );
   assert.equal(
     buildHouseActivityReportTitle('', 'H. Rept. 118-950'),
-    'Congressional Committee Report (H. Rept. 118-950)'
+    'Congressional committee report (H. Rept. 118-950)'
   );
 });
 

@@ -35,31 +35,31 @@ const BILL_VERSION_LABELS: Record<string, string> = {
   rs: 'Reported (Senate)',
   eh: 'Engrossed (House)',
   es: 'Engrossed (Senate)',
-  eah: 'Engrossed Amendment (House)',
-  eas: 'Engrossed Amendment (Senate)',
-  enr: 'Enrolled Bill',
+  eah: 'Engrossed amendment (House)',
+  eas: 'Engrossed amendment (Senate)',
+  enr: 'Enrolled bill',
   rfs: 'Referred in Senate',
   rfh: 'Referred in House',
-  pcs: 'Placed on Calendar (Senate)',
-  pch: 'Placed on Calendar (House)',
-  pp: 'Public Print',
+  pcs: 'Placed on calendar (Senate)',
+  pch: 'Placed on calendar (House)',
+  pp: 'Public print',
   ats: 'Agreed to (Senate)',
   ath: 'Agreed to (House)',
-  cph: 'Considered & Passed (House)',
-  cps: 'Considered & Passed (Senate)',
-  pl: 'Public Law',
+  cph: 'Considered and passed (House)',
+  cps: 'Considered and passed (Senate)',
+  pl: 'Public law',
   'introduced-in-house': 'Introduced (House)',
   'introduced-in-senate': 'Introduced (Senate)',
   'reported-in-house': 'Reported (House)',
   'reported-in-senate': 'Reported (Senate)',
   'engrossed-in-house': 'Engrossed (House)',
   'engrossed-in-senate': 'Engrossed (Senate)',
-  'engrossed-amendment-house': 'Engrossed Amendment (House)',
-  'engrossed-amendment-senate': 'Engrossed Amendment (Senate)',
+  'engrossed-amendment-house': 'Engrossed amendment (House)',
+  'engrossed-amendment-senate': 'Engrossed amendment (Senate)',
   'referred-in-senate': 'Referred in Senate',
   'referred-in-house': 'Referred in House',
-  'enrolled-bill': 'Enrolled Bill',
-  'placed-on-calendar-senate': 'Placed on Calendar (Senate)',
+  'enrolled-bill': 'Enrolled bill',
+  'placed-on-calendar-senate': 'Placed on calendar (Senate)',
 };
 
 export function formatBillVersionCode(raw: string | null | undefined): string {
@@ -99,16 +99,16 @@ export function formatInvertedDepartmentName(raw: string | null | undefined): st
 
 export function formatFecMatterType(raw: string | null | undefined): string {
   const key = String(raw ?? '').trim().toUpperCase();
-  if (!key) return 'Enforcement Matter';
+  if (!key) return 'Enforcement matter';
   const map: Record<string, string> = {
-    ADVISORY_OPINION: 'Advisory Opinion',
-    AO: 'Advisory Opinion',
-    MUR: 'MUR (Enforcement)',
-    ADR: 'ADR (Dispute Resolution)',
-    ADMIN_FINE: 'Administrative Fine',
-    AF: 'Administrative Fine',
+    ADVISORY_OPINION: 'Advisory opinion',
+    AO: 'Advisory opinion',
+    MUR: 'MUR (enforcement)',
+    ADR: 'ADR (dispute resolution)',
+    ADMIN_FINE: 'Administrative fine',
+    AF: 'Administrative fine',
     AUDIT: 'Audit',
-    MATTER: 'Enforcement Matter',
+    MATTER: 'Enforcement matter',
   };
   return map[key] ?? normalizeDisplayName(key.replace(/_/g, ' '));
 }
@@ -161,7 +161,7 @@ const FEDERAL_COURT_LABELS: Record<string, string> = {
 
 export function formatCourtName(raw: string | null | undefined): string {
   const cleaned = String(raw ?? '').replace(/\s+/g, ' ').trim();
-  if (!cleaned) return 'Federal Court';
+  if (!cleaned) return 'Federal court';
   const lower = cleaned.toLowerCase();
   if (FEDERAL_COURT_LABELS[lower]) return FEDERAL_COURT_LABELS[lower];
   if (isMostlyUppercase(cleaned)) {
@@ -175,20 +175,20 @@ export function formatCourtName(raw: string | null | undefined): string {
 
 const NOS_CODE_LABELS: Record<string, string> = {
   '375': 'False Claims Act',
-  '376': 'Qui Tam',
+  '376': 'Qui tam',
   '410': 'Antitrust',
-  '440': 'Civil Rights: Other',
+  '440': 'Civil rights: other',
   '830': 'Patent',
-  '850': 'Securities / Commodities',
-  '890': 'Other Statutory Actions',
-  '893': 'Environmental Matters',
+  '850': 'Securities and commodities',
+  '890': 'Other statutory actions',
+  '893': 'Environmental matters',
   '895': 'Freedom of Information Act',
   '899': 'Administrative Procedure Act',
 };
 
 export function formatNatureOfSuit(raw: string | null | undefined): string {
   const cleaned = String(raw ?? '').replace(/\s+/g, ' ').trim();
-  if (!cleaned) return 'Administrative Review';
+  if (!cleaned) return 'Administrative review';
   if (NOS_CODE_LABELS[cleaned]) return NOS_CODE_LABELS[cleaned];
   const m = cleaned.match(/^(\d{3})\s+(.+)$/);
   if (m) {
@@ -212,7 +212,7 @@ export function formatSecReportedValue(
       return compactUsd(num);
     }
     if (u.toLowerCase() === 'usd/shares' || u.toLowerCase() === 'usd/share') {
-      return `$${num.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}/sh`;
+      return `$${num.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} per share`;
     }
     if (u.toLowerCase() === 'shares') {
       return `${Math.round(num).toLocaleString('en-US')} shares`;

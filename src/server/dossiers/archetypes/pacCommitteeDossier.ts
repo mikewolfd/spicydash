@@ -235,7 +235,7 @@ export async function buildPacCommitteeDossier(
     engineGroup: spec.engineGroup,
     title: displayName,
     subtitle: [
-      committeeTypeFull || 'Political Committee',
+      committeeTypeFull || 'Political committee',
       fecId ? `FEC ${fecId}` : '',
       committeeState,
     ]
@@ -252,10 +252,10 @@ export async function buildPacCommitteeDossier(
     plainSummary: `${displayName}${fecId ? ` (FEC ${fecId})` : ''} is registered with the Federal Election Commission${committeeTypeFull ? ` as a ${committeeTypeFull}` : ''}${committeeState ? ` in ${committeeState}` : ''}.`,
     whyItMatters:
       'Tracks FEC committee registration, campaign finance receipts and disbursements, and independent expenditures.',
-    externalLinks: fecUrl ? [{ label: 'Open FEC Committee Profile', url: fecUrl }] : [],
-    identifiersHeading: 'FEC Committee Record',
+    externalLinks: fecUrl ? [{ label: 'Open FEC committee profile', url: fecUrl }] : [],
+    identifiersHeading: 'FEC committee record',
     identifiers: [
-      ...(fecId ? [{ label: 'FEC Committee ID', value: fecId, system: 'fec_committee', href: fecUrl }] : []),
+      ...(fecId ? [{ label: 'FEC committee ID', value: fecId, system: 'fec_committee', href: fecUrl }] : []),
       ...(committeeDesig ? [{ label: 'Designation', value: committeeDesig, system: 'plain' }] : []),
       ...(committeeTreasurer ? [{ label: 'Treasurer', value: normalizeDisplayName(committeeTreasurer), system: 'plain' }] : []),
       ...(committeeState ? [{ label: 'State', value: committeeState, system: 'plain' }] : []),

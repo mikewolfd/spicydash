@@ -75,7 +75,7 @@ export function EoReferencesSection({
                     onClick={() => onOpenArchetype('federal-agency', ag.key)}
                     className="group w-full min-h-11 sm:min-h-9 flex items-center justify-between gap-2 rounded-md border border-line bg-paper px-3 py-2 text-left text-xs font-medium text-ink hover:border-accent-line hover:text-link transition-colors cursor-pointer"
                   >
-                    <span className="truncate">{ag.name}</span>
+                    <span className="leading-snug">{ag.name}</span>
                     <span
                       className="shrink-0 text-xs font-semibold text-ink-muted group-hover:text-link"
                       aria-hidden="true"
@@ -112,7 +112,7 @@ export function EoReferencesSection({
                       </StatusBadge>
                     </div>
                     {ref.context && (
-                      <p className="mt-1 text-xs leading-snug text-ink-secondary line-clamp-2">
+                      <p className="mt-1 text-xs leading-snug text-ink-secondary">
                         {ref.context}
                       </p>
                     )}
@@ -142,7 +142,7 @@ export function EoReferencesSection({
                         aria-label={official.label}
                         className="flex min-h-11 sm:min-h-9 items-center justify-between gap-2 rounded-md border border-line bg-paper px-3 py-2 text-xs font-mono text-link hover:border-accent-line transition-colors"
                       >
-                        <span className="truncate">{cit}</span>
+                        <span className="break-words">{cit}</span>
                         <ExternalLinkIcon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                       </a>
                     ) : (

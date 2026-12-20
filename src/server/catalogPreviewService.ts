@@ -20,14 +20,14 @@ function formatCellValue(v: unknown): string {
       const s = JSON.stringify(v, (_key, val) =>
         typeof val === 'bigint' ? val.toString() : val
       );
-      return s.length > 140 ? `${s.slice(0, 137)}...` : s;
+      return s.length > 140 ? `${s.slice(0, 137)}…` : s;
     } catch (err) {
       logDegradedRead('catalogPreview', 'formatCellValue', err);
       return '';
     }
   }
   const s = String(v).replace(/\s+/g, ' ').trim();
-  return s.length > 160 ? `${s.slice(0, 157)}...` : s;
+  return s.length > 160 ? `${s.slice(0, 157)}…` : s;
 }
 
 /**

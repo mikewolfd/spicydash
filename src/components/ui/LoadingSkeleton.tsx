@@ -8,7 +8,7 @@ export interface LoadingSkeletonProps {
 const ROW_WIDTH_CLASSES = ['w-full', 'w-5/6', 'w-4/5', 'w-3/4', 'w-2/3', 'w-1/2'];
 
 export function LoadingSkeleton({
-  label = 'Loading records...',
+  label = 'Loading records…',
   rows = 3,
   variant = 'card',
   className = '',

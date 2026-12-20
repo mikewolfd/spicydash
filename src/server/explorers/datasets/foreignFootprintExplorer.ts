@@ -13,8 +13,8 @@ import {
 } from '../explorerCore.ts';
 
 const FOREIGN_TABS: DashboardExplorerTab[] = [
-  { id: 'fara', label: 'DOJ FARA Foreign Principals', sourceTable: 'fara_foreign_principals' },
-  { id: 'lda', label: 'Foreign Entities in Senate LDA', sourceTable: 'lobbying_foreign_entities' },
+  { id: 'fara', label: 'DOJ FARA foreign principals', sourceTable: 'fara_foreign_principals' },
+  { id: 'lda', label: 'Foreign entities in Senate LDA', sourceTable: 'lobbying_foreign_entities' },
 ];
 
 export function transformLdaForeignEntityRows(
@@ -36,7 +36,7 @@ export function transformLdaForeignEntityRows(
           country,
           contribution: fmtExplorerUsd(contrib),
           ownership: n(r.ownership_percentage) > 0 ? `${n(r.ownership_percentage)}%` : '—',
-          filing: uuid ? 'View LDA Filing' : '—',
+          filing: uuid ? 'View LDA filing' : '—',
         },
         cellDestinations: {
           entity: { kind: 'search', query: entityName },
@@ -86,8 +86,8 @@ export function transformFaraPrincipalExplorerRows(
         cells: {
           principal: normalizeDisplayName(s(r.principal_name)),
           country,
-          registrant: regMap.get(regNum) || `Reg. #${regNum}`,
-          regNum: regNum ? `#${regNum}` : '—',
+          registrant: regMap.get(regNum) || `Registration ${regNum}`,
+          regNum: regNum || '—',
           registered: regIso,
           status,
         },
@@ -116,9 +116,9 @@ export async function loadForeignFootprintExplorer(
     ).catch(warnEmpty('dashboardExplorer', 'slice'));
     const rows = transformLdaForeignEntityRows(raw);
     return {
-      title: 'Explore Foreign Agent Registrations (FARA & LDA)',
+      title: 'Explore foreign agent registrations (FARA and LDA)',
       subtitle: 'Foreign parent companies and affiliates disclosed on domestic Senate lobbying filings.',
-      searchPlaceholder: 'Search foreign company or country...',
+      searchPlaceholder: 'Search foreign company or country…',
       sourceTable: 'lobbying_foreign_entities',
       tabs: FOREIGN_TABS,
       activeTab,
@@ -127,11 +127,11 @@ export async function loadForeignFootprintExplorer(
       sourceTotalRows: ctx.tableCount('lobbying_foreign_entities'),
       scannedRows: raw.length,
       columns: [
-        { key: 'entity', label: 'Foreign Entity' },
+        { key: 'entity', label: 'Foreign entity' },
         { key: 'country', label: 'Country' },
         { key: 'contribution', label: 'Contribution', align: 'right', mono: true },
-        { key: 'ownership', label: 'Ownership %', align: 'right', mono: true },
-        { key: 'filing', label: 'Senate Filing' },
+        { key: 'ownership', label: 'Ownership share', align: 'right', mono: true },
+        { key: 'filing', label: 'Senate filing' },
       ],
       rows,
     };
@@ -155,9 +155,9 @@ export async function loadForeignFootprintExplorer(
   ]);
   const rows = transformFaraPrincipalExplorerRows(fpRows, regRows);
   return {
-    title: 'Explore Foreign Agent Registrations (FARA & LDA)',
+    title: 'Explore foreign agent registrations (FARA and LDA)',
     subtitle: 'DOJ Foreign Agents Registration Act principals joined with registered U.S. agents (active registrations sorted first).',
-    searchPlaceholder: 'Search foreign principal, country, or U.S. lobbying firm...',
+    searchPlaceholder: 'Search foreign principal, country, or U.S. lobbying firm…',
     sourceTable: 'fara_foreign_principals',
     tabs: FOREIGN_TABS,
     activeTab,
@@ -166,10 +166,10 @@ export async function loadForeignFootprintExplorer(
     sourceTotalRows: ctx.tableCount('fara_foreign_principals'),
     scannedRows: fpRows.length,
     columns: [
-      { key: 'principal', label: 'Foreign Principal' },
+      { key: 'principal', label: 'Foreign principal' },
       { key: 'country', label: 'Country' },
-      { key: 'registrant', label: 'U.S. Registrant' },
-      { key: 'regNum', label: 'Reg. #', mono: true },
+      { key: 'registrant', label: 'U.S. registrant' },
+      { key: 'regNum', label: 'Registration number', mono: true },
       { key: 'registered', label: 'Registered', mono: true },
       { key: 'status', label: 'Status' },
     ],

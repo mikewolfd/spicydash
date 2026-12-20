@@ -115,7 +115,7 @@ describe('DdkEtlDrawer', () => {
     );
 
     fireEvent.click(screen.getByRole('button', { name: 'DuckDB SQL' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Copy Query' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Copy query' }));
 
     await waitFor(() => {
       assert.equal(screen.getByRole('button', { name: 'Copy failed' }).textContent, 'Copy failed');

@@ -1,5 +1,8 @@
 import type { LiveArchetypeDossier } from '../../../types/entities.ts';
-import { truncateText } from '../../../utils/civicPrimitives.ts';
+import {
+  isPlaceholderEntityKey,
+  truncateText,
+} from '../../../utils/civicPrimitives.ts';
 import { extractCfrNotation } from '../../../utils/federalAgencyProfile.ts';
 import {
   composeFccFilingUrl,
@@ -27,7 +30,7 @@ export function buildAgencyOiraTable(
       : `Matched ${uniqueOira.length.toLocaleString('en-US')} distinct RINs within a ${activitySlices.oiraSampleSize.toLocaleString('en-US')}-row sample of ${activitySlices.oiraTableTotalRows.toLocaleString('en-US')} OIRA rows.`;
   return {
     id: 'agency-oira-rules',
-    title: 'OIRA Rulemaking Reviews',
+    title: 'OIRA rulemaking reviews',
     subtitle:
       'Federal regulations reviewed by the White House Office of Information and Regulatory Affairs. Select any RIN or rule title to inspect the Federal Register docket.',
     sourceTable: 'oira_reviews',
@@ -38,26 +41,27 @@ export function buildAgencyOiraTable(
     scopeNote: oiraScopeNote,
     columns: [
       { key: 'rin', label: 'RIN', mono: true },
-      { key: 'title', label: 'Rule Title' },
+      { key: 'title', label: 'Rule title' },
       { key: 'stage', label: 'Stage' },
       { key: 'status', label: 'Status' },
       { key: 'date', label: 'Received', mono: true },
     ],
     rows: uniqueOira.slice(0, 100).map((r, i) => {
-      const rinLink = r.rin ? composeOfficialSourceLink(r.rin, 'rin') : null;
+      const validRin = isPlaceholderEntityKey(r.rin) ? '' : r.rin;
+      const rinLink = validRin ? composeOfficialSourceLink(validRin, 'rin') : null;
       return {
-        id: `oira-${r.rin || i}-${i}`,
+        id: `oira-${validRin || i}-${i}`,
         cells: {
-          rin: r.rin || '-',
+          rin: validRin || '—',
           title: r.title,
           stage: r.econSignificant ? `${r.stage} (Major)` : r.stage,
           status: r.status,
-          date: r.receivedDate || '-',
+          date: r.receivedDate || '—',
         },
         cellHrefs: rinLink
           ? {
               rin: { url: rinLink.url, label: rinLink.label, external: true },
-              title: { url: rinLink.url, label: `Federal Register docket for ${r.rin}`, external: true },
+              title: { url: rinLink.url, label: `Federal Register docket for ${validRin}`, external: true },
             }
           : undefined,
       };
@@ -78,7 +82,7 @@ export function buildAgencyGaoTable(
     : `${matchedGao.length.toLocaleString('en-US')} matching recommendations in a ${activitySlices.gaoSampleSize.toLocaleString('en-US')}-row sample of ${activitySlices.gaoTableTotalRows.toLocaleString('en-US')} GAO rows.`;
   return {
     id: 'agency-gao-recommendations',
-    title: 'GAO Audit Recommendations',
+    title: 'GAO audit recommendations',
     subtitle:
       'Individual oversight recommendations joined to published GAO reports. Select a report number or short report title to read the full report on GAO.gov.',
     sourceTable: 'gao_recommendations',
@@ -88,8 +92,8 @@ export function buildAgencyGaoTable(
     isSampled: !activitySlices.gaoIsExact,
     scopeNote: gaoScopeNote,
     columns: [
-      { key: 'gaoReport', label: 'GAO Report', mono: true },
-      { key: 'title', label: 'Report & Recommendation' },
+      { key: 'gaoReport', label: 'GAO report', mono: true },
+      { key: 'title', label: 'Report and recommendation' },
       { key: 'status', label: 'Status' },
       { key: 'date', label: 'Published', mono: true },
     ],
@@ -101,7 +105,7 @@ export function buildAgencyGaoTable(
       const recPrefix = r.recNumber ? `Rec. ${r.recNumber}: ` : '';
       const recText =
         r.recommendation && r.recommendation.toLowerCase() !== r.title.toLowerCase()
-          ? `${recPrefix}${truncateText(r.recommendation, 180, '...')}`
+          ? `${recPrefix}${truncateText(r.recommendation, 180, '…')}`
           : recPrefix
             ? `Recommendation ${r.recNumber}`
             : '';
@@ -151,7 +155,7 @@ export function buildAgencyFccTable(
       : `Showing ${distinctFcc.length.toLocaleString('en-US')} distinct recent submissions from a ${activitySlices.fccSampleSize.toLocaleString('en-US')}-row ECFS sample.`;
   return {
     id: 'agency-fcc-filings',
-    title: 'Recent FCC ECFS Public Filings',
+    title: 'Recent FCC ECFS public filings',
     subtitle:
       'Most recent distinct docket submissions ordered by receipt date from the FCC Electronic Comment Filing System (ECFS). Proceeding counts reflect the full current catalog release.',
     sourceTable: 'fcc_filings',
@@ -162,7 +166,7 @@ export function buildAgencyFccTable(
     scopeNote: fccScopeNote,
     columns: [
       { key: 'docket', label: 'Proceeding', mono: true },
-      { key: 'filer', label: 'Filer / Organization' },
+      { key: 'filer', label: 'Filer or organization' },
       { key: 'bureau', label: 'Bureau' },
       { key: 'type', label: 'Submission' },
       { key: 'date', label: 'Received', mono: true },
@@ -228,7 +232,7 @@ export function buildAgencyLegalConceptsTable(
   };
   return {
     id: 'agency-cfr-concepts',
-    title: 'Federal Regulations & Legal Subjects',
+    title: 'Federal regulations and legal subjects',
     subtitle:
       'Code of Federal Regulations parts, court jurisdiction records, and congressional subject headings mapped to this agency. Select any CFR citation to read it on eCFR.gov.',
     sourceTable: 'atlas-concepts',
@@ -236,8 +240,8 @@ export function buildAgencyLegalConceptsTable(
     isSampled: false,
     scopeNote: `All ${matchedLegalConcepts.length.toLocaleString('en-US')} regulatory and legal entries.`,
     columns: [
-      { key: 'citation', label: 'Citation / Code', mono: true },
-      { key: 'concept', label: 'Regulation or Legal Subject' },
+      { key: 'citation', label: 'Citation or code', mono: true },
+      { key: 'concept', label: 'Regulation or legal subject' },
       { key: 'scheme', label: 'Category' },
     ],
     rows: matchedLegalConcepts.slice(0, 120).map((c, i) => {
@@ -296,7 +300,7 @@ export function buildAgencyBudgetAccountsTable(
 ): LiveArchetypeDossier['tables'][number] {
   return {
     id: 'agency-budget-accounts',
-    title: 'Federal Budget Accounts',
+    title: 'Federal budget accounts',
     subtitle:
       'Official U.S. Treasury Account Symbols (TAS) authorizing appropriations and spending accounts for this agency.',
     sourceTable: 'atlas-concepts',
@@ -304,9 +308,9 @@ export function buildAgencyBudgetAccountsTable(
     isSampled: false,
     scopeNote: `${matchedBudgetAccounts.length.toLocaleString('en-US')} distinct Treasury budget accounts.`,
     columns: [
-      { key: 'symbol', label: 'Account Symbol', mono: true },
-      { key: 'account', label: 'Budget Account' },
-      { key: 'availability', label: 'Fund Availability' },
+      { key: 'symbol', label: 'Account symbol', mono: true },
+      { key: 'account', label: 'Budget account' },
+      { key: 'availability', label: 'Fund availability' },
     ],
     rows: matchedBudgetAccounts.slice(0, 100).map((acc, i) => ({
       id: `tas-${i}`,
@@ -332,7 +336,7 @@ export function buildAgencyExecutiveOrdersTable(
 ): LiveArchetypeDossier['tables'][number] {
   return {
     id: 'agency-executive-orders',
-    title: 'Executive Orders Naming This Agency',
+    title: 'Executive orders naming this agency',
     subtitle:
       'Presidential directives from the Federal Register archive that name or assign responsibilities to this agency.',
     sourceTable: 'executive_order_observations',
@@ -341,11 +345,11 @@ export function buildAgencyExecutiveOrdersTable(
     isSampled: false,
     scopeNote: `Exact count: ${allMatchedOrders.length.toLocaleString('en-US')} matching orders across ${eoOrdersTotal.toLocaleString('en-US')} archived Federal Register executive orders.`,
     columns: [
-      { key: 'eo', label: 'Order No.', mono: true },
-      { key: 'title', label: 'Executive Order Title' },
+      { key: 'eo', label: 'Order number', mono: true },
+      { key: 'title', label: 'Executive order title' },
       { key: 'president', label: 'President' },
       { key: 'signed', label: 'Signed', mono: true },
-      { key: 'docNum', label: 'FR Document', mono: true },
+      { key: 'docNum', label: 'FR document', mono: true },
     ],
     rows: allMatchedOrders.slice(0, 100).map((o, i) => ({
       id: `ag-eo-${o.eoNumber || o.documentNumber || i}-${i}`,

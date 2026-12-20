@@ -72,16 +72,16 @@ export function DdkEtlDrawer({
                 ? `${federationGraph.catalogs.length} federated catalogs · ${federationGraph.nodeCount} datasets · ${federationGraph.edgeCount} declared relationships`
                 : liveDdkIndex
                   ? `SpicyGov release ${liveDdkIndex.releaseShortId} · ${liveDdkIndex.tableCount} tables`
-                  : 'Open Parquet & Iceberg warehouse'}
+                  : 'Open Parquet and Iceberg warehouse'}
               {!federationGraph && (catalogGraphLoading || federationLoading)
-                ? ' · Syncing live federation manifest...'
+                ? ' · Syncing live federation manifest…'
                 : ''}
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close Data Catalog drawer"
+            aria-label="Close data catalog drawer"
             className="inline-flex min-h-11 min-w-11 sm:min-h-0 sm:min-w-0 sm:h-9 sm:w-9 items-center justify-center rounded-md text-ink-muted hover:bg-subtle hover:text-ink cursor-pointer"
           >
             <X className="h-5 w-5" aria-hidden="true" />
@@ -203,7 +203,7 @@ export function DdkEtlDrawer({
 
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line bg-card px-5 py-4 sm:px-6">
           <span className="text-xs text-ink-secondary">
-            Explore all 5 federated catalogs and schemas in the DDK Data Catalog.
+            Explore all 5 federated catalogs and schemas in the DDK data catalog.
           </span>
           <a
             href={DDK_CATALOG_WEB_URL}
@@ -212,7 +212,7 @@ export function DdkEtlDrawer({
             data-primary-action="true"
             className="inline-flex min-h-11 sm:min-h-0 sm:h-9 items-center gap-1.5 rounded-md border border-accent-line bg-accent px-3.5 text-sm font-semibold text-inverse hover:bg-accent-hover whitespace-nowrap shrink-0"
           >
-            <span>Open Data Catalog</span>
+            <span>Open data catalog</span>
             <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
           </a>
         </div>

@@ -7,27 +7,27 @@ function plainArchiveCollectionLabel(id: string): { name: string; focus: string 
   switch (id) {
     case 'spicygov':
       return {
-        name: 'Core Federal Spending, Bills & Disclosures',
+        name: 'Core federal spending, bills, and disclosures',
         focus: 'Congressional bills, spending, FEC filings, Medicare, and court dockets',
       };
     case 'spicyentities':
       return {
-        name: 'Connected People & Organizations Registry',
+        name: 'Connected people and organizations registry',
         focus: 'Corporate parents, lobbying ties, official roles, and conflict flags',
       };
     case 'refspec':
       return {
-        name: 'Federal Agencies, Laws & Policy Topics',
+        name: 'Federal agencies, laws, and policy topics',
         focus: 'Official agency names, reorganization history, popular laws, and ID formats',
       };
     case 'congressional-tech':
       return {
-        name: 'Congressional Hearings, Witnesses & Video',
+        name: 'Congressional hearings, witnesses, and video',
         focus: 'Committee schedules, witness rosters, hearing recordings, and transcripts',
       };
     case 'spicyregs':
       return {
-        name: 'Federal Rulemaking & Public Comments',
+        name: 'Federal rulemaking and public comments',
         focus: 'Agency dockets, White House OIRA reviews, and public comment activity',
       };
     default:
@@ -87,20 +87,20 @@ export function hydrateCatalogIntegrityInsight(
     stats: fed
       ? [
           {
-            label: 'Connected Public Archives',
+            label: 'Connected public archives',
             value: String(fed.catalogs.length),
             plainNote:
               'Federal spending, entities, agencies, hearings, and rulemaking linked together',
             stafferNote: `ddk-federation-v1 (${fed.catalogs.map((c) => c.id).join(', ')})`,
           },
           {
-            label: 'Indexed Public Datasets',
+            label: 'Indexed public datasets',
             value: fed.nodeCount.toLocaleString('en-US'),
             plainNote: `${fed.edgeCount.toLocaleString('en-US')} recorded graph links including ${fed.crossCatalogBridgeCount} cross-archive bridges`,
             stafferNote: `ddk-record-graph-v1 (${fed.nodeCount} nodes, ${fed.edgeCount} edges)`,
           },
           {
-            label: 'Recorded Status Changes',
+            label: 'Recorded status changes',
             value: data.lifecycleEvents.length.toLocaleString('en-US'),
             plainNote: 'Dated mergers, name changes, and filing status updates',
             stafferNote: 'spicyentities.entity_lifecycle_events',
@@ -125,7 +125,7 @@ export function hydrateCatalogIntegrityInsight(
           primaryLabel: `${data.witnessDecisions.length.toLocaleString('en-US')} decisions`,
         },
         {
-          label: 'Recorded Status Changes',
+          label: 'Recorded status changes',
           primaryValue: data.lifecycleEvents.length,
           primaryLabel: `${data.lifecycleEvents.length.toLocaleString('en-US')} events`,
         },
@@ -161,10 +161,10 @@ export function hydrateCatalogIntegrityInsight(
                 'Datasets with a published relationship. Some tables have no links and are outside this graph.',
               scopeNote: 'Each cross-archive link appears in the counts for both archives it connects.',
               columns: [
-                { key: 'collection', label: 'Public Record Archive' },
+                { key: 'collection', label: 'Public record archive' },
                 { key: 'datasets', label: 'Datasets', align: 'right' as const },
-                { key: 'bridges', label: 'Cross-Archive Links', align: 'right' as const },
-                { key: 'coverage', label: 'What It Covers' },
+                { key: 'bridges', label: 'Cross-archive links', align: 'right' as const },
+                { key: 'coverage', label: 'What it covers' },
               ],
               rows: federationRows,
             },

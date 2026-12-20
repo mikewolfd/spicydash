@@ -54,14 +54,14 @@ export function TracerSharedConnectorCard({
                   />
                   {idx < shownTargets.length - 1 && (
                     <span className="font-normal text-ink-muted" aria-hidden="true">
-                      &amp;
+                      {idx === shownTargets.length - 2 ? 'and' : ','}
                     </span>
                   )}
                 </Fragment>
               ))}
               {hiddenTargetCount > 0 && (
-                <span className="font-mono text-xs font-normal text-ink-muted">
-                  +{hiddenTargetCount} more
+                <span className="text-xs font-normal text-ink-muted">
+                  <span className="font-mono tabular-nums">+{hiddenTargetCount}</span> more
                 </span>
               )}
             </div>
@@ -75,7 +75,7 @@ export function TracerSharedConnectorCard({
                 tone="neutral"
                 title={`Also directly connected with ${displayAnchor}`}
               >
-                Direct + indirect
+                Direct and indirect
               </StatusBadge>
             )}
             {item.hasConflict && (

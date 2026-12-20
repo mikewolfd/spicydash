@@ -32,9 +32,9 @@ import {
 } from '../explorerCore.ts';
 
 const BILL_DIFFS_TABS: DashboardExplorerTab[] = [
-  { id: 'diffs', label: 'Bill Version Comparisons', sourceTable: 'section_diffs' },
-  { id: 'sections', label: 'Section-Level Changes', sourceTable: 'section_diff_items' },
-  { id: 'bills', label: 'Bills & Resolutions', sourceTable: 'bill_subjects' },
+  { id: 'diffs', label: 'Bill version comparisons', sourceTable: 'section_diffs' },
+  { id: 'sections', label: 'Section-level changes', sourceTable: 'section_diff_items' },
+  { id: 'bills', label: 'Bills and resolutions', sourceTable: 'bill_subjects' },
 ];
 
 interface BillIndexEntry {
@@ -135,7 +135,7 @@ export function transformBillVersionDiffRows(
         _filterVal: b?.policy || toStage || 'Other',
         cells: {
           bill: billCode,
-          title: b?.title || `${billCode} — Version Revision`,
+          title: b?.title || `${billCode} — Version revision`,
           versions: `${formatBillVersionCode(s(r.from_version_code))} → ${toStage}`,
           changes: `+${added} / ~${mod} / -${rem}`,
           date: s(r.to_version_date).slice(0, 10) || '—',
@@ -272,7 +272,7 @@ export function transformCongressBillsCatalog(
     const billLabel = formatBillIdLabel(item.billId);
     const filterVal = formatCongressFilter(item.congress);
     const subjectLine =
-      item.subjects.slice(0, 3).join(' · ') || item.meta?.policy || 'Federal Legislation';
+      item.subjects.slice(0, 3).join(' · ') || item.meta?.policy || 'Federal legislation';
     const titleText = item.meta?.title || `${billLabel} — ${subjectLine}`;
     const ext = composeCongressBillUrl(item.billId);
     return {
@@ -351,9 +351,9 @@ export async function buildCongressBillsDataset(
   );
 
   return {
-    title: 'Explore Congressional Bills & Resolutions',
+    title: 'Explore congressional bills and resolutions',
     subtitle: 'Browse legislation across Congresses (103rd–119th) by policy subject, bill number, or Congress session — select any bill to open its legislative profile.',
-    searchPlaceholder: 'Search policy subject, bill number, title, or sponsor (e.g. Medicare, H.R. 1, Energy)...',
+    searchPlaceholder: 'Search policy subject, bill number, title, or sponsor (e.g. Medicare, H.R. 1, Energy)…',
     sourceTable: 'bill_subjects',
     tabs: BILL_DIFFS_TABS,
     activeTab: 'bills',
@@ -368,10 +368,10 @@ export async function buildCongressBillsDataset(
         : undefined,
     columns: [
       { key: 'bill', label: 'Bill', mono: true },
-      { key: 'title', label: 'Title & Sponsor' },
+      { key: 'title', label: 'Title and sponsor' },
       { key: 'congress', label: 'Congress' },
-      { key: 'subjects', label: 'CRS Subjects' },
-      { key: 'action', label: 'Latest Action', mono: true },
+      { key: 'subjects', label: 'CRS subjects' },
+      { key: 'action', label: 'Latest action', mono: true },
     ],
     rows,
   };
@@ -403,22 +403,22 @@ export async function loadBillDiffsExplorer(
     ).catch(warnEmpty('dashboardExplorer', 'slice'));
     const rows = transformBillSectionDiffItemRows(raw, billRows);
     return {
-      title: 'Explore Bill Version Changes & Section Diffs',
+      title: 'Explore bill version changes and section diffs',
       subtitle: 'Individual statutory sections added, modified, or removed between sequential versions of congressional bills.',
-      searchPlaceholder: 'Search bill number, section heading, or policy topic...',
+      searchPlaceholder: 'Search bill number, section heading, or policy topic…',
       sourceTable: 'section_diff_items',
       tabs: BILL_DIFFS_TABS,
       activeTab,
-      filterLabel: 'Change Type',
+      filterLabel: 'Change type',
       filterOptions: topFilterOptions(rows.map((r) => r._filterVal || '')),
       sourceTotalRows: ctx.tableCount('section_diff_items'),
       scannedRows: raw.length,
       columns: [
         { key: 'bill', label: 'Bill' },
-        { key: 'section', label: 'Section & Heading' },
+        { key: 'section', label: 'Section and heading' },
         { key: 'versions', label: 'Versions' },
         { key: 'op', label: 'Change' },
-        { key: 'dollarFlag', label: 'Fiscal Flag' },
+        { key: 'dollarFlag', label: 'Fiscal flag' },
       ],
       rows,
     };
@@ -433,22 +433,22 @@ export async function loadBillDiffsExplorer(
   ).catch(warnEmpty('dashboardExplorer', 'slice'));
   const rows = transformBillVersionDiffRows(raw, billRows);
   return {
-    title: 'Explore Bill Version Changes & Section Diffs',
+    title: 'Explore bill version changes and section diffs',
     subtitle: 'Congressional bill version pairs joined with full bill titles — click any bill to inspect section-by-section diffs.',
-    searchPlaceholder: 'Search bill number, title, or version stage (e.g. H.R., Appropriations, Enrolled)...',
+    searchPlaceholder: 'Search bill number, title, or version stage (e.g. H.R., Appropriations, Enrolled)…',
     sourceTable: 'section_diffs',
     tabs: BILL_DIFFS_TABS,
     activeTab,
-    filterLabel: 'Policy Area / Stage',
+    filterLabel: 'Policy area or stage',
     filterOptions: topFilterOptions(rows.map((r) => r._filterVal || '')),
     sourceTotalRows: ctx.tableCount('section_diffs'),
     scannedRows: raw.length,
     columns: [
       { key: 'bill', label: 'Bill', mono: true },
-      { key: 'title', label: 'Bill Title' },
-      { key: 'versions', label: 'Version Transition' },
-      { key: 'changes', label: 'Add / Mod / Rem', align: 'right', mono: true },
-      { key: 'date', label: 'Version Date', mono: true },
+      { key: 'title', label: 'Bill title' },
+      { key: 'versions', label: 'Version transition' },
+      { key: 'changes', label: 'Added, modified, removed', align: 'right', mono: true },
+      { key: 'date', label: 'Version date', mono: true },
     ],
     rows,
   };

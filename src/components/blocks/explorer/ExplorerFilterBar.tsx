@@ -76,7 +76,7 @@ export function ExplorerFilterBar({
               value={draftQuery}
               onChange={(e) => onChangeDraftQuery(e.target.value)}
               aria-label="Search records in this dashboard"
-              placeholder={data?.searchPlaceholder || 'Search records...'}
+              placeholder={data?.searchPlaceholder || 'Search records…'}
               className="w-full pl-9 pr-3"
             />
           </div>
@@ -98,7 +98,7 @@ export function ExplorerFilterBar({
           )}
 
           <Button type="submit" variant="primary" disabled={loading}>
-            {loading ? 'Searching...' : 'Search'}
+            {loading ? 'Searching…' : 'Search'}
           </Button>
 
           {hasFiltersActive && (
@@ -130,7 +130,7 @@ export function ExplorerFilterBar({
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-ink-secondary">
         <span role="status" className="font-sans">
           {loading && !data
-            ? 'Loading live records...'
+            ? 'Loading live records…'
             : data
               ? formatExplorerScopeText({
                   totalMatches: data.totalRows,

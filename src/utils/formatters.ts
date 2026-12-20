@@ -294,7 +294,7 @@ function formatFilterPhrasePlural(phrase: string): string {
 
 /**
  * Build a grammatically correct "All <plural>" option label for explorer filter selects
- * (e.g. "Congress" -> "All congresses", "Agency" -> "All agencies", "Agency / Body" -> "All agencies & bodies").
+ * (e.g. "Congress" -> "All congresses", "Agency" -> "All agencies", "Agency / Body" -> "All agencies and bodies").
  */
 export function formatAllFilterOptionLabel(filterLabel?: string | null): string {
   const trimmed = filterLabel?.trim();
@@ -304,7 +304,7 @@ export function formatAllFilterOptionLabel(filterLabel?: string | null): string 
       .split('/')
       .map((part) => formatFilterPhrasePlural(part))
       .filter(Boolean);
-    return `All ${parts.join(' & ')}`;
+    return `All ${parts.join(' and ')}`;
   }
   return `All ${formatFilterPhrasePlural(trimmed)}`;
 }

@@ -129,7 +129,7 @@ export function transformGaoOversight(
         subtitle: `Recommendations listed as open (${openRecs.length.toLocaleString('en-US')} across ${openReportSet.size.toLocaleString('en-US')} reports), linked to GAO.gov.`,
         sourceTable: 'gao_recommendations',
         columns: [
-          { key: 'reportNum', label: 'GAO #', mono: true, officialIdType: 'gao' },
+          { key: 'reportNum', label: 'GAO report number', mono: true, officialIdType: 'gao' },
           { key: 'published', label: 'Published', mono: true },
           { key: 'agency', label: 'Recipient' },
           { key: 'status', label: 'Status' },

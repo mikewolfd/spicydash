@@ -58,7 +58,7 @@ export function TopicBriefingOverview({
                   className="group flex min-h-11 items-center justify-between gap-3 text-left"
                 >
                   <div className="min-w-0">
-                    <div className="text-sm font-semibold text-ink group-hover:text-link group-hover:underline truncate">
+                    <div className="text-sm font-semibold text-ink group-hover:text-link group-hover:underline leading-snug">
                       {ag.name}
                     </div>
                     <div className="mt-0.5 text-xs text-ink-muted">
@@ -70,7 +70,7 @@ export function TopicBriefingOverview({
                       <span className="font-mono tabular-nums">{ag.ruleCount}</span>{' '}
                       rules ·{' '}
                       <span className="font-mono tabular-nums">{ag.gaoCount}</span>{' '}
-                      GAO recs
+                      GAO recommendations
                     </div>
                   </div>
                   <ArrowRight
@@ -116,12 +116,12 @@ export function TopicBriefingOverview({
                   <div className="mt-1 font-editorial text-lg leading-snug text-ink group-hover:text-link group-hover:underline">
                     {dl.title}
                   </div>
-                  <div className="mt-1 text-xs text-ink-secondary line-clamp-2">
+                  <div className="mt-1 text-xs text-ink-secondary">
                     {dl.summary}
                   </div>
                 </div>
                 <div className="mt-3 pt-2 border-t border-line-subtle flex items-center justify-between gap-2 text-xs font-medium text-link">
-                  <span className="truncate">{dl.filterHint}</span>
+                  <span className="leading-snug">{dl.filterHint}</span>
                   <ArrowRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 </div>
               </a>

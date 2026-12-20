@@ -98,7 +98,7 @@ export function SearchSuggestionRow({
                 {item.categoryLabel}
               </span>
               <span aria-hidden="true">·</span>
-              <span className="font-mono text-xs text-ink-secondary">
+              <span className="font-sans text-xs text-ink-secondary">
                 {item.matchHint}
               </span>
               <span aria-hidden="true">·</span>

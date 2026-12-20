@@ -16,9 +16,9 @@ import {
 } from '../explorerCore.ts';
 
 const TRADING_TABS: DashboardExplorerTab[] = [
-  { id: 'senate', label: 'Senate Stock Trades', sourceTable: 'senate_disclosure_transactions' },
-  { id: 'house', label: 'House Stock Trades', sourceTable: 'house_disclosure_transactions' },
-  { id: 'executive', label: 'Executive Branch Trades', sourceTable: 'executive_disclosure_transactions' },
+  { id: 'senate', label: 'Senate stock trades', sourceTable: 'senate_disclosure_transactions' },
+  { id: 'house', label: 'House stock trades', sourceTable: 'house_disclosure_transactions' },
+  { id: 'executive', label: 'Executive branch trades', sourceTable: 'executive_disclosure_transactions' },
 ];
 
 function inferExecutiveAgencyFromPosition(pos: string, official: string): string {
@@ -34,7 +34,7 @@ function inferExecutiveAgencyFromPosition(pos: string, official: string): string
   const secMatch = pos.match(/Secretary of (?:the )?(.+)/i);
   if (secMatch) return `Department of ${secMatch[1].trim()}`;
   if (p.includes('attorney general')) return 'Department of Justice';
-  return 'Executive Branch';
+  return 'Executive branch';
 }
 
 export function transformHouseTradeExplorerRows(
@@ -62,7 +62,7 @@ export function transformHouseTradeExplorerRows(
         id: `h-tx-${s(r.transaction_id) || i}`,
         _filterVal: action,
         cells: {
-          filer: rep?.filer || 'House Filer',
+          filer: rep?.filer || 'House filer',
           district: dist || '—',
           asset: s(r.asset_raw, 'Asset'),
           action,
@@ -104,8 +104,8 @@ export function transformExecutiveTradeExplorerRows(
         id: `ex-tx-${s(r.transaction_id) || i}`,
         _filterVal: fil?.agency || ttype,
         cells: {
-          official: fil?.official || 'Executive Official',
-          agency: fil?.agency || 'Executive Branch',
+          official: fil?.official || 'Executive official',
+          agency: fil?.agency || 'Executive branch',
           asset: s(r.description_raw, 'Asset'),
           type: ttype,
           amount: s(r.amount_raw, '—'),
@@ -185,9 +185,9 @@ export async function loadThreeBranchTradingExplorer(
     ]);
     const rows = transformHouseTradeExplorerRows(txRows, repRows);
     return {
-      title: 'Explore Official Stock Trades Across Three Branches',
+      title: 'Explore official stock trades across three branches',
       subtitle: 'House STOCK Act periodic transaction reports joined with member filer names and districts.',
-      searchPlaceholder: 'Search Representative name, ticker, stock, or state (e.g. NVDA, CA)...',
+      searchPlaceholder: 'Search representative name, ticker, stock, or state (e.g. NVDA, CA)…',
       sourceTable: 'house_disclosure_transactions',
       tabs: TRADING_TABS,
       activeTab,
@@ -198,10 +198,10 @@ export async function loadThreeBranchTradingExplorer(
       columns: [
         { key: 'filer', label: 'Representative' },
         { key: 'district', label: 'District', mono: true },
-        { key: 'asset', label: 'Asset / Security' },
+        { key: 'asset', label: 'Asset or security' },
         { key: 'action', label: 'Action' },
-        { key: 'amount', label: 'Amount Range', align: 'right', mono: true },
-        { key: 'date', label: 'Trade Date', mono: true },
+        { key: 'amount', label: 'Amount range', align: 'right', mono: true },
+        { key: 'date', label: 'Trade date', mono: true },
       ],
       rows,
     };
@@ -226,9 +226,9 @@ export async function loadThreeBranchTradingExplorer(
     ]);
     const rows = transformExecutiveTradeExplorerRows(txRows, filRows);
     return {
-      title: 'Explore Official Stock Trades Across Three Branches',
+      title: 'Explore official stock trades across three branches',
       subtitle: 'Executive Branch OGE Form 278-T transactions joined with senior official names and agencies.',
-      searchPlaceholder: 'Search official name, agency, or asset...',
+      searchPlaceholder: 'Search official name, agency, or asset…',
       sourceTable: 'executive_disclosure_transactions',
       tabs: TRADING_TABS,
       activeTab,
@@ -237,11 +237,11 @@ export async function loadThreeBranchTradingExplorer(
       sourceTotalRows: ctx.tableCount('executive_disclosure_transactions'),
       scannedRows: txRows.length,
       columns: [
-        { key: 'official', label: 'Senior Official' },
+        { key: 'official', label: 'Senior official' },
         { key: 'agency', label: 'Agency' },
-        { key: 'asset', label: 'Asset Description' },
+        { key: 'asset', label: 'Asset description' },
         { key: 'type', label: 'Type' },
-        { key: 'amount', label: 'Amount Range', align: 'right', mono: true },
+        { key: 'amount', label: 'Amount range', align: 'right', mono: true },
         { key: 'date', label: 'Date', mono: true },
       ],
       rows,
@@ -266,23 +266,23 @@ export async function loadThreeBranchTradingExplorer(
   ]);
   const rows = transformSenateTradeExplorerRows(txRows, repRows);
   return {
-    title: 'Explore Official Stock Trades Across Three Branches',
+    title: 'Explore official stock trades across three branches',
     subtitle: 'Senate eFD periodic transaction reports joined with Senator names and filing links.',
-    searchPlaceholder: 'Search Senator name, company, ticker, or amount...',
+    searchPlaceholder: 'Search senator name, company, ticker, or amount…',
     sourceTable: 'senate_disclosure_transactions',
     tabs: TRADING_TABS,
     activeTab,
-    filterLabel: 'Transaction Type',
+    filterLabel: 'Transaction type',
     filterOptions: topFilterOptions(rows.map((r) => r._filterVal || '')),
     sourceTotalRows: ctx.tableCount('senate_disclosure_transactions'),
     scannedRows: txRows.length,
     columns: [
       { key: 'senator', label: 'Senator' },
-      { key: 'asset', label: 'Asset & Ticker' },
+      { key: 'asset', label: 'Asset and ticker' },
       { key: 'type', label: 'Type' },
       { key: 'owner', label: 'Owner' },
-      { key: 'amount', label: 'Amount Range', align: 'right', mono: true },
-      { key: 'date', label: 'Trade Date', mono: true },
+      { key: 'amount', label: 'Amount range', align: 'right', mono: true },
+      { key: 'date', label: 'Trade date', mono: true },
     ],
     rows,
   };

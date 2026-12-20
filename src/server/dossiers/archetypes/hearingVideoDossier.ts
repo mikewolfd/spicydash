@@ -48,19 +48,19 @@ export function transformHearingVideoDossier(
   const tables: DataTableSection[] = [
     {
       id: 'hearing-transcript-excerpt',
-      title: 'Published Hearing Transcript Excerpt',
+      title: 'Published hearing transcript excerpt',
       subtitle: 'Opening excerpt from the official Government Publishing Office (GovInfo) hearing transcript.',
       sourceTable: 'hearing_transcripts',
       ...(hearingsCoverage ? { coverage: hearingsCoverage } : {}),
       columns: [
         { key: 'section', label: 'Section' },
-        { key: 'text', label: 'Transcript Content' },
+        { key: 'text', label: 'Transcript content' },
       ],
       rows: [
         {
           id: 'excerpt-1',
           cells: {
-            section: 'Opening Text',
+            section: 'Opening text',
             text: excerpt || 'Full transcript available via GovInfo link above.',
           },
         },
@@ -75,7 +75,7 @@ export function transformHearingVideoDossier(
     engineGroup: spec.engineGroup,
     title: normalizeHearingTitle(title),
     subtitle: [
-      s(matched.chamber) ? `${s(matched.chamber)} Hearing` : 'Congressional Hearing',
+      s(matched.chamber) ? `${s(matched.chamber)} hearing` : 'Congressional hearing',
       s(matched.congress) ? `${s(matched.congress)}th Congress` : '',
       formatCleanDateToken(s(matched.held_date || matched.date_issued)),
     ]
@@ -92,12 +92,12 @@ export function transformHearingVideoDossier(
     plainSummary: `Official congressional hearing transcript (${pkgId}) held in the ${s(matched.chamber) || 'U.S. Congress'}${s(matched.held_date) ? ` on ${formatCleanDateToken(s(matched.held_date))}` : ''}.`,
     whyItMatters:
       'Preserves verbatim witness testimony, member questioning, and committee oversight records.',
-    externalLinks: govInfoUrl ? [{ label: 'Read Full Transcript on GovInfo', url: govInfoUrl }] : [],
-    identifiersHeading: 'Hearing Record',
+    externalLinks: govInfoUrl ? [{ label: 'Read full transcript on GovInfo', url: govInfoUrl }] : [],
+    identifiersHeading: 'Hearing record',
     identifiers: [
-      { label: 'GovInfo Package', value: pkgId, system: 'plain', href: govInfoUrl },
+      { label: 'GovInfo package', value: pkgId, system: 'plain', href: govInfoUrl },
       ...(s(matched.congress) ? [{ label: 'Congress', value: `${s(matched.congress)}th`, system: 'plain' }] : []),
-      ...(s(matched.jacket_number) ? [{ label: 'Jacket No.', value: s(matched.jacket_number), system: 'plain' }] : []),
+      ...(s(matched.jacket_number) ? [{ label: 'Jacket number', value: s(matched.jacket_number), system: 'plain' }] : []),
     ],
     stats: [
       {

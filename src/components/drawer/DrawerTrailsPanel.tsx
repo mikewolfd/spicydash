@@ -124,7 +124,7 @@ export function DrawerTrailsPanel({
           <div className="border-t border-line-subtle pt-3">
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
               <span className="font-semibold text-ink-secondary">
-                Entity &amp; relationship SQL recipes:
+                Entity and relationship SQL recipes:
               </span>
               {activeRecipe && (
                 <Button

@@ -102,12 +102,12 @@ const ARCHETYPE_VISUALS: Record<EntityArchetypeId, DataTypeVisual> = {
   },
   'pac-committee': {
     family: 'money',
-    shortLabel: 'PAC / committee',
+    shortLabel: 'PAC or committee',
     Icon: Coins,
   },
   'nonprofit-527': {
     family: 'money',
-    shortLabel: 'Nonprofit / 527',
+    shortLabel: 'Nonprofit or 527',
     Icon: HeartHandshake,
   },
   'foreign-principal': {
@@ -117,7 +117,7 @@ const ARCHETYPE_VISUALS: Record<EntityArchetypeId, DataTypeVisual> = {
   },
   'hospital-research': {
     family: 'person',
-    shortLabel: 'Hospital / research',
+    shortLabel: 'Hospital or research',
     Icon: Hospital,
   },
   'member-of-congress': {
@@ -132,7 +132,7 @@ const ARCHETYPE_VISUALS: Record<EntityArchetypeId, DataTypeVisual> = {
   },
   'lobbyist-witness': {
     family: 'person',
-    shortLabel: 'Lobbyist / witness',
+    shortLabel: 'Lobbyist or witness',
     Icon: Briefcase,
   },
   'corporate-insider': {
@@ -152,7 +152,7 @@ const ARCHETYPE_VISUALS: Record<EntityArchetypeId, DataTypeVisual> = {
   },
   'place-district': {
     family: 'identifier',
-    shortLabel: 'District / place',
+    shortLabel: 'District or place',
     Icon: MapPin,
   },
 };
@@ -192,19 +192,19 @@ export function getPillarVisual(pillar?: InsightPillar): DataTypeVisual {
     case 'fiscal':
       return {
         family: 'dashboard',
-        shortLabel: 'Fiscal & budget',
+        shortLabel: 'Fiscal and budget',
         Icon: Landmark,
       };
     case 'money':
       return {
         family: 'dashboard',
-        shortLabel: 'Money & power',
+        shortLabel: 'Money and power',
         Icon: Coins,
       };
     case 'ethics':
       return {
         family: 'dashboard',
-        shortLabel: 'Ethics & conflicts',
+        shortLabel: 'Ethics and conflicts',
         Icon: ShieldAlert,
       };
     case 'legislation':
@@ -228,7 +228,7 @@ export function getPillarVisual(pillar?: InsightPillar): DataTypeVisual {
     case 'courts':
       return {
         family: 'dashboard',
-        shortLabel: 'Courts & policy',
+        shortLabel: 'Courts and policy',
         Icon: Scale,
       };
     default:

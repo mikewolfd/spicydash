@@ -36,15 +36,15 @@ export function transformHospitalResearchDossier(
   const tables: DataTableSection[] = [
     {
       id: 'hospital-measures',
-      title: 'CMS Hospital Cost Report Measures',
+      title: 'CMS hospital cost report measures',
       subtitle: 'Financial and operational measures reported to the Centers for Medicare & Medicaid Services.',
       scopeNote: 'Historical CMS HCRIS cohort (fiscal year 2010 baseline).',
       sourceTable: 'hospital_cost_report_measures',
       ...(measuresCoverage ? { coverage: measuresCoverage } : {}),
       columns: [
         { key: 'measure', label: 'Measure' },
-        { key: 'period', label: 'Fiscal Period', mono: true },
-        { key: 'value', label: 'Reported Value', align: 'right', mono: true },
+        { key: 'period', label: 'Fiscal period', mono: true },
+        { key: 'value', label: 'Reported value', align: 'right', mono: true },
         { key: 'unit', label: 'Unit' },
       ],
       rows: matchedMeasures.map((m, idx) => ({
@@ -67,7 +67,7 @@ export function transformHospitalResearchDossier(
     archetype: 'hospital-research',
     archetypeLabel: spec.label,
     engineGroup: spec.engineGroup,
-    title: `CMS Hospital Provider ${ccn}`,
+    title: `CMS hospital provider ${ccn}`,
     subtitle: `Medicare Certification Number (CCN) ${ccn} · Cohort ${s(matchedReports[0].cohort_year) || '2010'}`,
     catalogSources: ['spicygov'],
     servingTable: 'hospital_cost_reports',
@@ -80,11 +80,11 @@ export function transformHospitalResearchDossier(
     plainSummary: `CMS hospital cost report profile for Medicare Certification Number (CCN) ${ccn}, covering ${matchedReports.length} filed cost ${matchedReports.length === 1 ? 'report' : 'reports'} and ${matchedMeasures.length} reported financial and utilization measures.`,
     whyItMatters:
       'CMS Hospital Cost Reports disclose facility-level revenue, costs, beds, and charity care for Medicare-certified hospitals.',
-    identifiersHeading: 'Hospital Record',
+    identifiersHeading: 'Hospital record',
     identifiers: [
       { label: 'CMS CCN', value: ccn, system: 'plain' },
-      { label: 'HCRIS Form', value: s(matchedReports[0].form) || '2552-10', system: 'plain' },
-      { label: 'Cohort Year', value: s(matchedReports[0].cohort_year) || '2010', system: 'plain' },
+      { label: 'HCRIS form', value: s(matchedReports[0].form) || '2552-10', system: 'plain' },
+      { label: 'Cohort year', value: s(matchedReports[0].cohort_year) || '2010', system: 'plain' },
     ],
     stats: [
       {

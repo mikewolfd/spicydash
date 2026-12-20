@@ -92,7 +92,7 @@ export function assembleExecutiveOrderDossier(
   ];
   if (docNum) {
     identifiers.push({
-      label: 'FR Document No.',
+      label: 'FR document number',
       value: docNum,
       system: 'federal_register',
       href: resolvedLinks.htmlUrl,
@@ -100,7 +100,7 @@ export function assembleExecutiveOrderDossier(
   }
   if (parsedMeta.frCitation) {
     identifiers.push({
-      label: 'FR Citation',
+      label: 'FR citation',
       value: parsedMeta.frCitation,
       system: 'federal_register',
     });
@@ -112,7 +112,7 @@ export function assembleExecutiveOrderDossier(
     identifiers.push({ label: 'Published', value: pubDate, system: 'plain' });
   }
   if (parsedMeta.effectiveOn && parsedMeta.effectiveOn !== signingDate) {
-    identifiers.push({ label: 'Effective Date', value: parsedMeta.effectiveOn, system: 'plain' });
+    identifiers.push({ label: 'Effective date', value: parsedMeta.effectiveOn, system: 'plain' });
   }
   if (parsedSections.wordCount > 0) {
     const secCount = parsedSections.sections.length;
@@ -122,7 +122,7 @@ export function assembleExecutiveOrderDossier(
         : `${parsedSections.wordCount.toLocaleString('en-US')} words`;
     identifiers.push({ label: 'Length', value: lengthLabel, system: 'plain' });
   }
-  identifiers.push({ label: 'Issuing President', value: president, system: 'plain' });
+  identifiers.push({ label: 'Issuing president', value: president, system: 'plain' });
 
   const subtitleParts = [
     signingDate ? `Signed ${signingDate} by President ${president}` : `President ${president}`,
@@ -158,7 +158,7 @@ export function assembleExecutiveOrderDossier(
       `President ${president} signed ${eoNum ? `Executive Order ${eoNum}` : 'this executive order'}${signingDate ? ` on ${signingDate}` : ''}${pubDate ? ` (published in the Federal Register on ${pubDate})` : ''}.`,
     whyItMatters: '',
     externalLinks,
-    identifiersHeading: 'Document Record',
+    identifiersHeading: 'Document record',
     identifiers,
     documentContent: {
       preamble: parsedSections.preamble,

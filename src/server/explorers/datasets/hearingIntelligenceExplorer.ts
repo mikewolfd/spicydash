@@ -63,9 +63,9 @@ export async function loadHearingIntelligenceExplorer(
   ).catch(warnEmpty('dashboardExplorer', 'slice'));
   const rows = transformHearingTranscriptRows(raw);
   return {
-    title: 'Explore Congressional Hearing Transcripts',
+    title: 'Explore congressional hearing transcripts',
     subtitle: 'Searchable House, Senate, and Joint committee hearing transcripts with GovInfo links.',
-    searchPlaceholder: 'Search hearing title, topic, committee, or package ID...',
+    searchPlaceholder: 'Search hearing title, topic, committee, or package ID…',
     sourceTable: 'hearing_transcripts',
     activeTab: 'default',
     filterLabel: 'Chamber',
@@ -73,11 +73,11 @@ export async function loadHearingIntelligenceExplorer(
     sourceTotalRows: ctx.tableCount('hearing_transcripts'),
     scannedRows: raw.length,
     columns: [
-      { key: 'title', label: 'Hearing Title' },
+      { key: 'title', label: 'Hearing title' },
       { key: 'chamber', label: 'Chamber' },
       { key: 'congress', label: 'Congress', mono: true },
-      { key: 'date', label: 'Held Date', mono: true },
-      { key: 'jacket', label: 'GovInfo / Jacket', mono: true },
+      { key: 'date', label: 'Held date', mono: true },
+      { key: 'jacket', label: 'GovInfo or jacket', mono: true },
     ],
     rows,
   };

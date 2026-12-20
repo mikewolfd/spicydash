@@ -101,7 +101,7 @@ export function RangeBarVisual({
               }`}
             >
               <div className="sm:col-span-4 min-w-0">
-                <div className="text-sm font-semibold text-ink truncate">
+                <div className="text-sm font-semibold text-ink leading-snug">
                   <CivicLink
                     text={item.label}
                     colKey="entity"

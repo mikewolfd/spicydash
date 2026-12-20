@@ -109,7 +109,7 @@ export function DashboardShell({
               onSelectArchetype={onSelectArchetype}
               insights={insights}
               variant="compact"
-              placeholder="Jump to an agency, law, company, committee, or ID..."
+              placeholder="Jump to an agency, law, company, committee, or ID…"
             />
           </div>
         </div>

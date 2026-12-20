@@ -301,13 +301,13 @@ export function buildScorecardsInsight(
     takeaways: [],
     stats: [
       {
-        label: 'Scorecard Publishers',
+        label: 'Scorecard publishers',
         value: String(publishers.length),
         plainNote: 'Organizations with a scorecard in the catalog',
         stafferNote: 'scorecard_publishers · catalog rows',
       },
       {
-        label: 'Scorecard Editions',
+        label: 'Scorecard editions',
         value: String(scorecards.length),
         plainNote: `${numericRatings.toLocaleString('en-US')} of ${ratings.length.toLocaleString('en-US')} rating records have a numeric value.`,
         stafferNote: 'scorecards + scorecard_member_ratings',
@@ -331,8 +331,8 @@ export function buildScorecardsInsight(
       variant: 'polarization-dumbbell',
       title: 'Average ratings by party and chamber',
       subtitle: `Each dot shows the average of the matched members’ ratings. The two groups select different votes and cover different periods.`,
-      primarySeriesName: 'LCV Environmental Score (%)',
-      secondarySeriesName: 'Heritage Action Conservative Score (%)',
+      primarySeriesName: 'LCV environmental score (%)',
+      secondarySeriesName: 'Heritage Action conservative score (%)',
       unit: 'percent',
       sourceTable: 'scorecard_member_ratings',
       points: chartPoints,
@@ -346,7 +346,7 @@ export function buildScorecardsInsight(
         sourceTable: 'scorecard_member_ratings',
         columns: [
           { key: 'lawmaker', label: 'Lawmaker' },
-          { key: 'seat', label: 'Party & Seat', mono: true },
+          { key: 'seat', label: 'Party and seat', mono: true },
           { key: 'lcv', label: 'LCV', align: 'right', mono: true },
           { key: 'heritage', label: 'Heritage', align: 'right', mono: true },
         ],
@@ -357,8 +357,8 @@ export function buildScorecardsInsight(
           max: 100,
           unit: '%',
           series: [
-            { key: 'lcv', label: 'LCV Environmental', color: 'var(--color-chart-1)' },
-            { key: 'heritage', label: 'Heritage Conservative', color: 'var(--color-chart-2)' },
+            { key: 'lcv', label: 'LCV environmental', color: 'var(--color-chart-1)' },
+            { key: 'heritage', label: 'Heritage conservative', color: 'var(--color-chart-2)' },
           ],
           items: closestRatings.map((m): DumbbellItem => {
             const dots = [

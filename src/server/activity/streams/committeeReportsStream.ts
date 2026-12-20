@@ -37,7 +37,7 @@ export function transformCommitteeReportActivityRows(
       entityName:
         meta.chamber && r.committee
           ? `${meta.chamber} ${r.committee}`
-          : r.committee || 'Congressional Committee',
+          : r.committee || 'Congressional committee',
       entitySubtitle: [meta.chamber, meta.reportCitation]
         .filter(Boolean)
         .join(' · '),

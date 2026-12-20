@@ -31,20 +31,20 @@ export async function loadPopularActChurnExplorer(): Promise<ExplorerDataset> {
     },
   }));
   return {
-    title: 'Look Up Federal Laws by Popular Name',
+    title: 'Look up federal laws by popular name',
     subtitle: 'Search federal statutes by popular name, U.S. Code title, or Statutes at Large citation.',
-    searchPlaceholder: 'Search any law (e.g. Clean Water Act, Social Security, Title 42)...',
+    searchPlaceholder: 'Search any law (e.g. Clean Water Act, Social Security, Title 42)…',
     sourceTable: 'refspec.popular_acts',
     activeTab: 'default',
-    filterLabel: 'U.S. Code Title',
+    filterLabel: 'U.S. Code title',
     filterOptions: topFilterOptions(rows.map((r) => r._filterVal || '')),
     sourceTotalRows: res.totalPopularActs,
     scannedRows: rows.length,
     columns: [
-      { key: 'name', label: 'Popular Act Name' },
-      { key: 'usc', label: 'U.S. Code Citation', mono: true, officialIdType: 'usc' },
+      { key: 'name', label: 'Popular act name' },
+      { key: 'usc', label: 'U.S. Code citation', mono: true, officialIdType: 'usc' },
       { key: 'stat', label: 'Statutes at Large', mono: true, officialIdType: 'stat' },
-      { key: 'table3', label: 'Public Law / Table III', mono: true, officialIdType: 'plaw' },
+      { key: 'table3', label: 'Public law or Table III', mono: true, officialIdType: 'plaw' },
     ],
     rows,
   };

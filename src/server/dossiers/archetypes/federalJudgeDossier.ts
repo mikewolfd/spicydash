@@ -89,15 +89,15 @@ function buildJudicialDisclosureTables(
   if (reimb.length > 0) {
     tables.push({
       id: 'judge-reimbursements',
-      title: 'Privately Funded Travel Reimbursements',
+      title: 'Privately funded travel reimbursements',
       subtitle: 'Travel, speaking, and seminar reimbursements disclosed on annual judicial financial reports.',
       sourceTable: 'court_financial_disclosure_reimbursements',
       ...(coverages?.reimb ? { coverage: coverages.reimb } : {}),
       columns: [
         { key: 'year', label: 'Year', mono: true },
-        { key: 'source', label: 'Sponsoring Organization' },
+        { key: 'source', label: 'Sponsoring organization' },
         { key: 'location', label: 'Location' },
-        { key: 'purpose', label: 'Purpose / Event' },
+        { key: 'purpose', label: 'Purpose or event' },
       ],
       rows: reimb.slice(0, 60).map((r, idx) => ({
         id: `reimb-${idx}`,
@@ -113,15 +113,15 @@ function buildJudicialDisclosureTables(
   if (gifts.length > 0) {
     tables.push({
       id: 'judge-gifts',
-      title: 'Disclosed Judicial Gifts',
+      title: 'Disclosed judicial gifts',
       subtitle: 'Reportable gifts recorded in judicial financial disclosure filings.',
       sourceTable: 'court_financial_disclosure_gifts',
       ...(coverages?.gifts ? { coverage: coverages.gifts } : {}),
       columns: [
         { key: 'year', label: 'Year', mono: true },
-        { key: 'source', label: 'Gift Source' },
+        { key: 'source', label: 'Gift source' },
         { key: 'description', label: 'Description' },
-        { key: 'value', label: 'Reported Value', align: 'right', mono: true },
+        { key: 'value', label: 'Reported value', align: 'right', mono: true },
       ],
       rows: gifts.slice(0, 40).map((g, idx) => ({
         id: `gift-${idx}`,
@@ -137,13 +137,13 @@ function buildJudicialDisclosureTables(
   if (discRows && discRows.length > 0) {
     tables.push({
       id: 'judge-disclosures',
-      title: 'Annual Judicial Financial Disclosures',
+      title: 'Annual judicial financial disclosures',
       subtitle: 'Financial disclosure filings archived in CourtListener.',
       sourceTable: 'court_financial_disclosures',
       ...(coverages?.disc ? { coverage: coverages.disc } : {}),
       columns: [
         { key: 'year', label: 'Year', mono: true },
-        { key: 'reportType', label: 'Report Type' },
+        { key: 'reportType', label: 'Report type' },
         { key: 'id', label: 'Disclosure ID', mono: true },
       ],
       rows: [...discRows]
@@ -153,7 +153,7 @@ function buildJudicialDisclosureTables(
           id: `disc-${idx}`,
           cells: {
             year: s(d.year) || '—',
-            reportType: s(d.report_type) || 'Annual Financial Disclosure',
+            reportType: s(d.report_type) || 'Annual financial disclosure',
             id: s(d.financial_disclosure_id) || '—',
           },
         })),
@@ -229,10 +229,10 @@ export function transformCourtPeopleFallbackDossier(
   return {
     key: cleanCpTitle,
     archetype: 'federal-judge',
-    archetypeLabel: 'Federal Judicial Officer',
+    archetypeLabel: 'Federal judicial officer',
     engineGroup: spec.engineGroup,
     title: cleanCpTitle,
-    subtitle: 'Federal Judge / Judicial Officer · CourtListener Disclosure Profile',
+    subtitle: 'Federal judge or judicial officer · CourtListener disclosure profile',
     catalogSources: ['spicygov'],
     servingTable: 'court_people',
     rollupMode,
@@ -244,8 +244,8 @@ export function transformCourtPeopleFallbackDossier(
     plainSummary: `${cleanCpTitle} is indexed in the CourtListener judicial directory with ${discIds.size} financial disclosure ${discIds.size === 1 ? 'filing' : 'filings'}, ${reimb.length} travel ${reimb.length === 1 ? 'reimbursement' : 'reimbursements'}, and ${gifts.length} disclosed ${gifts.length === 1 ? 'gift' : 'gifts'}.`,
     whyItMatters:
       'Tracks financial disclosures, travel reimbursements, and gifts for bankruptcy, magistrate, and federal judicial officers alongside Article III judges.',
-    externalLinks: [{ label: 'CourtListener Judge Profile', url: clUrl }],
-    identifiersHeading: 'Judicial Record',
+    externalLinks: [{ label: 'CourtListener judge profile', url: clUrl }],
+    identifiersHeading: 'Judicial record',
     identifiers: [
       { label: 'CourtListener ID', value: pid, system: 'plain', href: clUrl },
       ...(s(cp.dob_city) || s(cp.dob_state)
@@ -372,16 +372,16 @@ export function transformFjcJudgeDossier(
   if (appts.length > 0) {
     tables.push({
       id: 'judge-appointments',
-      title: 'Federal Judicial Appointments',
+      title: 'Federal judicial appointments',
       subtitle: 'Article III court seats, nominating presidents, ABA ratings, and Senate confirmation records.',
       sourceTable: 'fjc_appointments',
       ...(coverages?.appts ? { coverage: coverages.appts } : {}),
       columns: [
-        { key: 'title', label: 'Judicial Seat & Court' },
-        { key: 'president', label: 'Appointing President' },
+        { key: 'title', label: 'Judicial seat and court' },
+        { key: 'president', label: 'Appointing president' },
         { key: 'nominated', label: 'Nominated', mono: true },
-        { key: 'vote', label: 'Senate Vote / ABA' },
-        { key: 'status', label: 'Service Status' },
+        { key: 'vote', label: 'Senate vote or ABA' },
+        { key: 'status', label: 'Service status' },
       ],
       rows: appts.map((a, idx) => {
         const term = termByOrd.get(s(a.service_ordinal));
@@ -391,12 +391,12 @@ export function transformFjcJudgeDossier(
             : '',
           s(term?.termination_date)
             ? `Ended ${formatCleanDateToken(s(term?.termination_date))}${s(term?.termination_reason_raw) ? ` (${s(term?.termination_reason_raw)})` : ''}`
-            : 'Active / ongoing',
+            : 'Active or ongoing',
         ].filter(Boolean);
         return {
           id: `appt-${idx}`,
           cells: {
-            title: s(a.appointment_title_raw) || s(a.court_label_id) || 'Federal Judge',
+            title: s(a.appointment_title_raw) || s(a.court_label_id) || 'Federal judge',
             president: `${s(a.appointing_president_raw) || '—'}${s(a.appointing_president_party_raw) ? ` (${s(a.appointing_president_party_raw)})` : ''}`,
             nominated: formatCleanDateToken(s(a.nomination_date)) || '—',
             vote:
@@ -421,7 +421,7 @@ export function transformFjcJudgeDossier(
     engineGroup: spec.engineGroup,
     title: fullName,
     subtitle: [
-      s(latestAppt?.appointment_title_raw) || 'Article III Federal Judge',
+      s(latestAppt?.appointment_title_raw) || 'Article III federal judge',
       s(latestAppt?.appointing_president_raw)
         ? `Appointed by ${s(latestAppt?.appointing_president_raw)}`
         : '',
@@ -439,10 +439,10 @@ export function transformFjcJudgeDossier(
     plainSummary: `${fullName} has ${appts.length} federal judicial ${appts.length === 1 ? 'appointment' : 'appointments'} in the Federal Judicial Center biography database${discIds.size > 0 ? `, with ${discIds.size} financial disclosure filings (${reimb.length} travel reimbursements, ${gifts.length} gift entries)` : ''}.`,
     whyItMatters:
       'Unifies Federal Judicial Center appointment history with CourtListener judicial financial disclosure filings.',
-    externalLinks: bioUrl ? [{ label: 'Federal Judicial Center Bio', url: bioUrl }] : [],
-    identifiersHeading: 'Judicial Record',
+    externalLinks: bioUrl ? [{ label: 'Federal Judicial Center bio', url: bioUrl }] : [],
+    identifiersHeading: 'Judicial record',
     identifiers: [
-      { label: 'FJC Judge ID', value: nid, system: 'plain' },
+      { label: 'FJC judge ID', value: nid, system: 'plain' },
       ...(s(matched.birth_year_raw) ? [{ label: 'Born', value: s(matched.birth_year_raw), system: 'plain' }] : []),
       ...(s(matched.death_year_raw) ? [{ label: 'Died', value: s(matched.death_year_raw), system: 'plain' }] : []),
     ],

@@ -34,29 +34,29 @@ export interface NamedCivicTrailSpec {
 }
 
 const DATASET_DISPLAY_LABELS: Record<string, string> = {
-  'spicyentities.organization-crosswalk': 'Organization Directory',
-  'spicyentities.organizations': 'Organizations Directory',
-  'spicyentities.projected-relationships': 'Public-Record Relationships',
-  'spicyentities.person-crosswalk': 'Public Officials & People Directory',
-  'spicyentities.people': 'Public Figure Directory',
-  'spicyentities.entity-identifiers': 'Official Federal Identifiers',
-  'spicyentities.entity-redirects': 'Merged Organization & Person IDs',
-  'spicyentities.witness-appearance-decisions': 'Witness & Lobbyist Matches',
-  'spicygov.agency-stats': 'Agency Rulemaking Activity',
-  'spicyregs.agency-stats': 'Regulations.gov Agency Stats',
-  'spicygov.sam-entities': 'Federal Contractor Registry',
-  'spicyregs.sam-entities': 'Regulatory Contractor Records',
-  'spicygov.fec-committees': 'FEC Political Committees',
-  'spicyregs.fec-committees': 'Regulatory Committee Records',
-  'spicyregs.congress-bills': 'Regulatory Bill References',
-  'spicygov.fcc-filings': 'Federal Telecom Filings',
-  'spicyregs.fcc-filings': 'FCC Filing Archive',
-  'refspec.agency-registry-organizations': 'Federal Agency Directory',
-  'refspec.agency-registry-anchors': 'Agency Lineage & Successors',
-  'congressional-tech.organizations': 'Congressional Witness Organizations',
-  'congressional-tech.members': 'Congressional Member Archive',
-  'congressional-tech.bills': 'Congressional Bill Archive',
-  'congressional-tech.committees': 'Congressional Committee Roster',
+  'spicyentities.organization-crosswalk': 'Organization directory',
+  'spicyentities.organizations': 'Organizations directory',
+  'spicyentities.projected-relationships': 'Public-record relationships',
+  'spicyentities.person-crosswalk': 'Public officials and people directory',
+  'spicyentities.people': 'Public figure directory',
+  'spicyentities.entity-identifiers': 'Official federal identifiers',
+  'spicyentities.entity-redirects': 'Merged organization and person IDs',
+  'spicyentities.witness-appearance-decisions': 'Witness and lobbyist matches',
+  'spicygov.agency-stats': 'Agency rulemaking activity',
+  'spicyregs.agency-stats': 'Regulations.gov agency stats',
+  'spicygov.sam-entities': 'Federal contractor registry',
+  'spicyregs.sam-entities': 'Regulatory contractor records',
+  'spicygov.fec-committees': 'FEC political committees',
+  'spicyregs.fec-committees': 'Regulatory committee records',
+  'spicyregs.congress-bills': 'Regulatory bill references',
+  'spicygov.fcc-filings': 'Federal telecom filings',
+  'spicyregs.fcc-filings': 'FCC filing archive',
+  'refspec.agency-registry-organizations': 'Federal agency directory',
+  'refspec.agency-registry-anchors': 'Agency lineage and successors',
+  'congressional-tech.organizations': 'Congressional witness organizations',
+  'congressional-tech.members': 'Congressional member archive',
+  'congressional-tech.bills': 'Congressional bill archive',
+  'congressional-tech.committees': 'Congressional committee roster',
 };
 
 function humanizeDatasetStep(key: string, title?: string): string {
@@ -152,7 +152,7 @@ FROM read_json('${SPICYENTITIES_POINTER_URL}');`;
     return [
       {
         id: 'se-org-crosswalk',
-        title: 'Organization Cross-Registry IDs',
+        title: 'Organization cross-registry IDs',
         description:
           'Resolves an organization to its matching UEI, EIN, CIK, FEC committee, and agency codes.',
         sql:
@@ -171,7 +171,7 @@ LIMIT 50;`
       },
       {
         id: 'se-org-relationships',
-        title: 'Standing Organization Relationships & Conflicts',
+        title: 'Standing organization relationships and conflicts',
         description:
           'Lists active and historical ownership, leadership, and flagged conflict ties touching an organization.',
         sql:
@@ -198,7 +198,7 @@ LIMIT 50;`
     return [
       {
         id: 'se-person-crosswalk',
-        title: 'Person Cross-Registry Identifiers',
+        title: 'Person cross-registry identifiers',
         description:
           'Maps a public figure across Bioguide, FEC, FJC judicial IDs, and lobbying registries.',
         sql:
@@ -217,7 +217,7 @@ LIMIT 50;`
       },
       {
         id: 'se-person-redirects',
-        title: 'Merged & Superseded Person IDs (1-Hop)',
+        title: 'Merged and superseded person IDs (1-hop)',
         description:
           'Audits identity merges and redirects touching a person record.',
         sql:
@@ -240,7 +240,7 @@ LIMIT 50;`
   return [
     {
       id: 'se-witness-lobbyist-2hop',
-      title: '2-Hop Witness-to-Lobbyist Traversal',
+      title: '2-hop witness-to-lobbyist traversal',
       description:
         'Links canonical people through entity identifiers to congressional witness-lobbyist match decisions.',
       sql:
@@ -276,10 +276,10 @@ export const NAMED_CIVIC_TRAIL_SPECS: NamedCivicTrailSpec[] = [
     question:
       'Which organizations in the federal agency registry can be matched to a witness organization by identifier?',
     plainSteps: [
-      'Unified Organization Crosswalk',
-      'Agency Rulemaking Activity',
-      'Federal Agency Registry',
-      'Congressional Witness Organizations',
+      'Unified organization crosswalk',
+      'Agency rulemaking activity',
+      'Federal agency registry',
+      'Congressional witness organizations',
     ],
     fromDataset: 'spicyentities.organization-crosswalk',
     toDataset: 'congressional-tech.organizations',
@@ -300,9 +300,9 @@ export const NAMED_CIVIC_TRAIL_SPECS: NamedCivicTrailSpec[] = [
     question:
       'Use agency identifiers to look up organizations in the congressional witness directory. This query does not follow transfers between agencies.',
     plainSteps: [
-      'Federal Agency Registry',
-      'Agency Anchors & Successors',
-      'Congressional Witness Organizations',
+      'Federal agency registry',
+      'Agency anchors and successors',
+      'Congressional witness organizations',
     ],
     fromDataset: 'refspec.agency-registry-organizations',
     toDataset: 'congressional-tech.organizations',
@@ -319,12 +319,12 @@ export const NAMED_CIVIC_TRAIL_SPECS: NamedCivicTrailSpec[] = [
   },
   {
     id: 'trail-lawmaker-to-hearings',
-    title: 'Lawmaker Profiles to Committee Hearing Archives',
+    title: 'Lawmaker profiles to committee hearing archives',
     question:
       'Links recorded congressional members and committee video archives to unified cross-registry person profiles.',
     plainSteps: [
-      'Congressional Member Archive',
-      'Cross-Registry Person IDs',
+      'Congressional member archive',
+      'Cross-registry person IDs',
     ],
     fromDataset: 'congressional-tech.members',
     toDataset: 'spicyentities.person-crosswalk',
@@ -341,12 +341,12 @@ export const NAMED_CIVIC_TRAIL_SPECS: NamedCivicTrailSpec[] = [
   },
   {
     id: 'trail-bill-sponsors-identity',
-    title: 'Bill Sponsors to Verified Public Identity Records',
+    title: 'Bill sponsors to verified public identity records',
     question:
       'Connects archived congressional legislation and bill sponsors directly to unified federal identifier records.',
     plainSteps: [
-      'Congressional Bill Archive',
-      'Unified Federal Identifiers',
+      'Congressional bill archive',
+      'Unified federal identifiers',
     ],
     fromDataset: 'congressional-tech.bills',
     toDataset: 'spicyentities.entity-identifiers',
@@ -358,12 +358,12 @@ export const NAMED_CIVIC_TRAIL_SPECS: NamedCivicTrailSpec[] = [
   },
   {
     id: 'trail-contractors-to-parent-family',
-    title: 'Federal Contractors to Parent Corporate Families',
+    title: 'Federal contractors to parent corporate families',
     question:
       'Resolves SAM.gov federal contractor registrations to canonical corporate parent identities across spending and influence datasets.',
     plainSteps: [
-      'Federal Contractor Registry',
-      'Unified Federal Identifiers',
+      'Federal contractor registry',
+      'Unified federal identifiers',
     ],
     fromDataset: 'spicygov.sam-entities',
     toDataset: 'spicyentities.entity-identifiers',
@@ -380,13 +380,13 @@ export const NAMED_CIVIC_TRAIL_SPECS: NamedCivicTrailSpec[] = [
   },
   {
     id: 'trail-pacs-to-parent-orgs',
-    title: 'Political Committees to Linked Parent Organizations',
+    title: 'Political committees to linked parent organizations',
     question:
       'Bridges FEC political committees and Super PACs to their connected corporate, union, or nonprofit identities.',
     plainSteps: [
-      'FEC Political Committees',
-      'Regulatory Committee Mirror',
-      'Unified Federal Identifiers',
+      'FEC political committees',
+      'Regulatory committee mirror',
+      'Unified federal identifiers',
     ],
     fromDataset: 'spicygov.fec-committees',
     toDataset: 'spicyentities.entity-identifiers',
@@ -407,13 +407,13 @@ export const NAMED_CIVIC_TRAIL_SPECS: NamedCivicTrailSpec[] = [
   },
   {
     id: 'trail-lobbyists-to-witnesses',
-    title: 'Registered Lobbyists to Congressional Hearing Witnesses',
+    title: 'Registered lobbyists to congressional hearing witnesses',
     question:
       'Traces registered federal lobbyists and former officials across identity records into audited congressional hearing witness appearances.',
     plainSteps: [
-      'Public Figure Directory',
-      'Unified Federal Identifiers',
-      'Witness-Lobbyist Match Audit',
+      'Public figure directory',
+      'Unified federal identifiers',
+      'Witness-lobbyist match audit',
     ],
     fromDataset: 'spicyentities.people',
     toDataset: 'spicyentities.witness-appearance-decisions',
@@ -431,12 +431,12 @@ export const NAMED_CIVIC_TRAIL_SPECS: NamedCivicTrailSpec[] = [
   },
   {
     id: 'trail-agencies-to-comment-volume',
-    title: 'Federal Agencies to Public Comment & Docket Activity',
+    title: 'Federal agencies to public comment and docket activity',
     question:
       'Connects agency-level rulemaking and public comment volumes to canonical cross-registry organization profiles.',
     plainSteps: [
-      'Agency Rulemaking Activity',
-      'Unified Organization Crosswalk',
+      'Agency rulemaking activity',
+      'Unified organization crosswalk',
     ],
     fromDataset: 'spicygov.agency-stats',
     toDataset: 'spicyentities.organization-crosswalk',
@@ -452,12 +452,12 @@ export const NAMED_CIVIC_TRAIL_SPECS: NamedCivicTrailSpec[] = [
   },
   {
     id: 'trail-bills-across-archives',
-    title: 'Regulatory Bill Citations to Archived Congressional Hearings',
+    title: 'Regulatory bill citations to archived congressional hearings',
     question:
       'Matches federal bills referenced in rulemaking and spending records directly to the Congressional bill and hearing archive.',
     plainSteps: [
-      'Regulatory Bill Reference',
-      'Congressional Bill Archive',
+      'Regulatory bill reference',
+      'Congressional bill archive',
     ],
     fromDataset: 'spicyregs.congress-bills',
     toDataset: 'congressional-tech.bills',
@@ -469,12 +469,12 @@ export const NAMED_CIVIC_TRAIL_SPECS: NamedCivicTrailSpec[] = [
   },
   {
     id: 'trail-org-standing-conflicts',
-    title: 'Organizations to Flagged Governance & Ownership Conflicts',
+    title: 'Organizations to flagged governance and ownership conflicts',
     question:
       'Connects canonical organization profiles to active board interlocks, 10% ownership ties, and flagged governance conflict relationships.',
     plainSteps: [
-      'Canonical Organizations',
-      'Standing Relationships & Conflicts',
+      'Canonical organizations',
+      'Standing relationships and conflicts',
     ],
     fromDataset: 'spicyentities.organizations',
     toDataset: 'spicyentities.projected-relationships',
@@ -490,12 +490,12 @@ export const NAMED_CIVIC_TRAIL_SPECS: NamedCivicTrailSpec[] = [
   },
   {
     id: 'trail-agency-id-integrity',
-    title: 'Agency Identifiers Audited Across Independent Registries',
+    title: 'Agency identifiers audited across independent registries',
     question:
       'Verifies how Regulations.gov agency codes resolve through federated bridges into unified organization identifier records.',
     plainSteps: [
-      'Regulations.gov Agency Stats',
-      'Unified Federal Identifiers',
+      'Regulations.gov agency stats',
+      'Unified federal identifiers',
     ],
     fromDataset: 'spicyregs.agency-stats',
     toDataset: 'spicyentities.entity-identifiers',
@@ -507,12 +507,12 @@ export const NAMED_CIVIC_TRAIL_SPECS: NamedCivicTrailSpec[] = [
   },
   {
     id: 'trail-fcc-filings-bridge',
-    title: 'FCC Telecom Filings Across Regulatory Archives',
+    title: 'FCC telecom filings across regulatory archives',
     question:
       'Which FCC submission IDs occur in both archives?',
     plainSteps: [
-      'Federal Telecom Filings',
-      'FCC Filing URL Archive',
+      'Federal telecom filings',
+      'FCC filing URL archive',
     ],
     fromDataset: 'spicygov.fcc-filings',
     toDataset: 'spicyregs.fcc-filings',

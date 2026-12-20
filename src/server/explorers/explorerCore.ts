@@ -286,25 +286,25 @@ export function buildCorporateRelationshipExplorerDataset(
   });
   return {
     title: isShadow
-      ? 'Explore Corporate Parent & Connected PAC Links'
-      : 'Explore 10% Ownership & Corporate Board Interlocks',
+      ? 'Explore corporate parent and connected PAC links'
+      : 'Explore 10% ownership and corporate board interlocks',
     subtitle: isShadow
       ? 'Searchable parent-company hierarchies and corporate-sponsored political action committees.'
-      : 'Searchable SEC Form 4 / 13D 10% beneficial owners, corporate officers, and board directors.',
-    searchPlaceholder: 'Search company, executive, investor, or PAC name...',
+      : 'Searchable SEC Form 4 and 13D 10% beneficial owners, corporate officers, and board directors.',
+    searchPlaceholder: 'Search company, executive, investor, or PAC name…',
     sourceTable: 'spicyentities.projected_relationships',
     activeTab: 'default',
-    filterLabel: 'Relationship Type',
+    filterLabel: 'Relationship type',
     filterOptions: topFilterOptions(rows.map((r) => r._filterVal || '')),
     sourceTotalRows: matched.length,
     scannedRows: rows.length,
     sliceOrder: matched.length > rows.length ? 'first' : undefined,
     columns: [
-      { key: 'subject', label: 'Person or Organization' },
+      { key: 'subject', label: 'Person or organization' },
       { key: 'relation', label: 'Relationship' },
-      { key: 'object', label: 'Company / Parent' },
-      { key: 'detail', label: 'Role Detail' },
-      { key: 'dates', label: 'Filed / Status', mono: true },
+      { key: 'object', label: 'Company or parent' },
+      { key: 'detail', label: 'Role detail' },
+      { key: 'dates', label: 'Filed or status', mono: true },
     ],
     rows,
   };
@@ -333,30 +333,30 @@ export function buildLifecycleExplorerDataset(
   return {
     title:
       scope === 'agencies'
-        ? 'Explore Federal Agency Reorganizations & Lineage'
-        : 'Explore Organization Name & Identifier Changes',
+        ? 'Explore federal agency reorganizations and lineage'
+        : 'Explore organization name and identifier changes',
     subtitle:
       scope === 'agencies'
         ? 'Searchable federal agency splits, mergers, renamings, and statutory successor transitions.'
         : 'Searchable organization renames, mergers, and identifier redirects across public registries.',
     searchPlaceholder:
       scope === 'agencies'
-        ? 'Search agency or predecessor (e.g. INS, DHS, Energy, Commerce)...'
-        : 'Search organization name, change type, or ID...',
+        ? 'Search agency or predecessor (e.g. INS, DHS, Energy, Commerce)…'
+        : 'Search organization name, change type, or ID…',
     sourceTable:
       scope === 'agencies' ? 'refspec.agency_events' : 'spicyentities.lifecycle_events',
     activeTab: 'default',
-    filterLabel: 'Change Type',
+    filterLabel: 'Change type',
     filterOptions: topFilterOptions(rows.map((r) => r._filterVal || '')),
     sourceTotalRows:
       scope === 'agencies' ? res.totalAgencyEvents : res.totalLifecycleEvents,
     scannedRows: rows.length,
     columns: [
-      { key: 'date', label: 'Effective Date', mono: true },
-      { key: 'entity', label: scope === 'agencies' ? 'Successor Agency' : 'Organization' },
+      { key: 'date', label: 'Effective date', mono: true },
+      { key: 'entity', label: scope === 'agencies' ? 'Successor agency' : 'Organization' },
       { key: 'change', label: 'Transition' },
-      { key: 'related', label: scope === 'agencies' ? 'Predecessor' : 'Related Entity' },
-      { key: 'evidence', label: 'Statutory / Source Note' },
+      { key: 'related', label: scope === 'agencies' ? 'Predecessor' : 'Related entity' },
+      { key: 'evidence', label: 'Statutory or source note' },
     ],
     rows,
   };

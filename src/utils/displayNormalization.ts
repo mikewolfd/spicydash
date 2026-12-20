@@ -204,7 +204,7 @@ export function cleanRoleDetail(raw: string | null | undefined, personName?: str
       A: 'Authorized committee',
       U: 'Unauthorized committee',
       J: 'Joint fundraising committee',
-      B: 'Lobbyist / registrant PAC',
+      B: 'Lobbyist or registrant PAC',
       D: 'Leadership PAC',
     };
     return map[code] ?? `FEC committee designation ${code}`;

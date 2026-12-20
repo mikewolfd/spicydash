@@ -40,8 +40,8 @@ export function transformLoperBrightRisk(
   const rows: DataTableRow[] = tableSource.map((r, idx) => ({
     id: `loper-${idx}`,
     cells: {
-      caseName: str(r.case_name, 'Federal Court Case'),
-      court: str(r.court, 'Federal Court'),
+      caseName: str(r.case_name, 'Federal court case'),
+      court: str(r.court, 'Federal court'),
       docket: str(r.docket_number, 'N/A'),
       filed: formatDateOrFallback(r.date_filed),
       suit: str(r.nature_of_suit),
@@ -109,7 +109,7 @@ export function transformLoperBrightRisk(
         columns: [
           { key: 'caseName', label: 'Case name' },
           { key: 'court', label: 'Court', mono: true },
-          { key: 'docket', label: 'Docket #', mono: true },
+          { key: 'docket', label: 'Docket number', mono: true },
           { key: 'filed', label: 'Date filed', mono: true },
           { key: 'suit', label: 'Nature of suit' },
         ],

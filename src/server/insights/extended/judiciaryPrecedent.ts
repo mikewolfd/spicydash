@@ -116,7 +116,7 @@ export function transformJudiciaryPrecedent(
           { key: 'caseName', label: 'Case name' },
           { key: 'term', label: 'Term', mono: true },
           { key: 'vote', label: 'Vote split', mono: true },
-          { key: 'cite', label: 'U.S. cite / date', mono: true },
+          { key: 'cite', label: 'U.S. citation or date', mono: true },
           { key: 'precedent', label: 'Altered precedent?' },
         ],
         rows,

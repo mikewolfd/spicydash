@@ -86,7 +86,7 @@ export function transformFccActivityRows(
       targetKey: 'Federal Communications Commission',
       externalUrl: filingUrl,
       externalLabel: r.submissionId
-        ? 'FCC ECFS Filing'
+        ? 'FCC ECFS filing'
         : r.proc
           ? 'FCC ECFS'
           : undefined,

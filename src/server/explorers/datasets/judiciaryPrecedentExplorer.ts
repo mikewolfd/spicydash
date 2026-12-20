@@ -26,7 +26,7 @@ export function transformScdbCaseExplorerRows(
     const chief = normalizeDisplayName(s(r.chief, 'Court'));
     rows.push({
       id: `scdb-${cid}`,
-      _filterVal: altered ? 'Precedent-Altering' : `${chief} Court`,
+      _filterVal: altered ? 'Precedent-altering' : `${chief} Court`,
       cells: {
         caseName: name,
         term: s(r.term) ? `OT ${s(r.term)}` : '—',
@@ -58,29 +58,29 @@ export async function loadJudiciaryPrecedentExplorer(
   ).catch(warnEmpty('dashboardExplorer', 'slice'));
   const rows = transformScdbCaseExplorerRows(raw);
   return {
-    title: 'Explore Supreme Court Decisions & Precedent Alterations',
+    title: 'Explore Supreme Court decisions and precedent alterations',
     subtitle: 'Searchable U.S. Supreme Court Database rulings with vote splits, Chief Justice era, and precedent-alteration flags.',
-    searchPlaceholder: 'Search case name, U.S. Reports citation, term, or Chief Justice...',
+    searchPlaceholder: 'Search case name, U.S. Reports citation, term, or Chief Justice…',
     sourceTable: 'scdb_cases',
     activeTab: 'default',
-    filterLabel: 'Era / Precedent',
+    filterLabel: 'Era or precedent',
     filterOptions: [
       {
-        value: 'Precedent-Altering',
-        label: `Precedent-Altering (${rows.filter((r) => r._filterVal === 'Precedent-Altering').length})`,
+        value: 'Precedent-altering',
+        label: `Precedent-altering (${rows.filter((r) => r._filterVal === 'Precedent-altering').length})`,
       },
       ...topFilterOptions(
-        rows.filter((r) => r._filterVal !== 'Precedent-Altering').map((r) => r._filterVal || ''),
+        rows.filter((r) => r._filterVal !== 'Precedent-altering').map((r) => r._filterVal || ''),
         12
       ),
     ],
     sourceTotalRows: ctx.tableCount('scdb_cases'),
     scannedRows: raw.length,
     columns: [
-      { key: 'caseName', label: 'Case Name' },
+      { key: 'caseName', label: 'Case name' },
       { key: 'term', label: 'Term', mono: true },
       { key: 'chief', label: 'Chief Justice' },
-      { key: 'cite', label: 'U.S. Cite', mono: true },
+      { key: 'cite', label: 'U.S. citation', mono: true },
       { key: 'vote', label: 'Vote', align: 'right', mono: true },
       { key: 'precedent', label: 'Precedent' },
     ],

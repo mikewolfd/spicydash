@@ -16,6 +16,7 @@ import {
   asNumber as num,
   asString as str,
   formatBillCode as formatBillSlug,
+  isPlaceholderEntityKey,
 } from '../utils/civicPrimitives.ts';
 import {
   matchesGaoAgency,
@@ -49,9 +50,9 @@ const TOPIC_SCOPE_CONFIGS: Record<string, TopicScopeConfig> = {
     conceptQueryTerms: ['Energy', 'Electric Power', 'Oil and Gas', 'Nuclear'],
     dashboardDeepLinks: [
       { insightId: 'insight-rulemaking', filterHint: 'Filtered to DOE / FERC / EPA reviews', explorer: { query: 'Energy' } },
-      { insightId: 'insight-money-influence', filterHint: 'Filtered to Energy & Fuel lobbying', explorer: { query: 'Energy' } },
-      { insightId: 'insight-contracting-atlas', filterHint: 'Filtered to Energy contracts & leases', explorer: { query: 'Energy' } },
-      { insightId: 'insight-loper-bright-risk', filterHint: 'Filtered to Energy & EPA court challenges', explorer: { query: 'Energy' } },
+      { insightId: 'insight-money-influence', filterHint: 'Filtered to Energy and Fuel lobbying', explorer: { query: 'Energy' } },
+      { insightId: 'insight-contracting-atlas', filterHint: 'Filtered to Energy contracts and leases', explorer: { query: 'Energy' } },
+      { insightId: 'insight-loper-bright-risk', filterHint: 'Filtered to Energy and EPA court challenges', explorer: { query: 'Energy' } },
     ],
   },
   'topic-healthcare': {
@@ -63,10 +64,10 @@ const TOPIC_SCOPE_CONFIGS: Record<string, TopicScopeConfig> = {
     billTitlePattern: /\b(medicare|medicaid|health|hospital|drug|prescription|pharmaceutical|fda|cms|clinic|patient)\b/i,
     conceptQueryTerms: ['Medicare', 'Medicaid', 'Prescription Drugs', 'Health Care'],
     dashboardDeepLinks: [
-      { insightId: 'insight-healthcare', filterHint: 'Medicare Part D, Part B & Medicaid drug spending', explorer: { query: '' } },
-      { insightId: 'insight-provider-integrity', filterHint: 'Medicare providers & industry Open Payments', explorer: { query: '' } },
-      { insightId: 'insight-rulemaking', filterHint: 'Filtered to HHS & FDA rules', explorer: { query: 'Health' } },
-      { insightId: 'insight-money-influence', filterHint: 'Filtered to Healthcare & Pharma lobbying', explorer: { query: 'Health' } },
+      { insightId: 'insight-healthcare', filterHint: 'Medicare Part D, Part B, and Medicaid drug spending', explorer: { query: '' } },
+      { insightId: 'insight-provider-integrity', filterHint: 'Medicare providers and industry Open Payments', explorer: { query: '' } },
+      { insightId: 'insight-rulemaking', filterHint: 'Filtered to HHS and FDA rules', explorer: { query: 'Health' } },
+      { insightId: 'insight-money-influence', filterHint: 'Filtered to Healthcare and Pharma lobbying', explorer: { query: 'Health' } },
     ],
   },
   'topic-environment': {
@@ -78,10 +79,10 @@ const TOPIC_SCOPE_CONFIGS: Record<string, TopicScopeConfig> = {
     billTitlePattern: /\b(clean air|clean water|climate|emission|epa|pollution|wildlife|conservation|wetland|forest|endangered|water quality)\b/i,
     conceptQueryTerms: ['Environmental Protection', 'Clean Water', 'Clean Air', 'Climate'],
     dashboardDeepLinks: [
-      { insightId: 'insight-rulemaking', filterHint: 'Filtered to EPA & Interior rules', explorer: { query: 'Environmental' } },
-      { insightId: 'insight-scorecards', filterHint: 'Environmental & conservation lawmaker scorecards', explorer: { query: '' } },
+      { insightId: 'insight-rulemaking', filterHint: 'Filtered to EPA and Interior rules', explorer: { query: 'Environmental' } },
+      { insightId: 'insight-scorecards', filterHint: 'Environmental and conservation lawmaker scorecards', explorer: { query: '' } },
       { insightId: 'insight-loper-bright-risk', filterHint: 'Filtered to EPA administrative court dockets', explorer: { query: 'EPA' } },
-      { insightId: 'insight-money-influence', filterHint: 'Filtered to Environment & Clean Air lobbying', explorer: { query: 'Environment' } },
+      { insightId: 'insight-money-influence', filterHint: 'Filtered to Environment and Clean Air lobbying', explorer: { query: 'Environment' } },
     ],
   },
   'topic-budget': {
@@ -93,9 +94,9 @@ const TOPIC_SCOPE_CONFIGS: Record<string, TopicScopeConfig> = {
     billTitlePattern: /\b(budget|appropriat|deficit|debt|treasury|tax|fiscal|revenue|spending|outlay)\b/i,
     conceptQueryTerms: ['Federal Budget', 'Taxation', 'Public Debt', 'Appropriations'],
     dashboardDeepLinks: [
-      { insightId: 'insight-budget', filterHint: 'Federal outlays, revenue, deficit & CBO estimates', explorer: { query: '' } },
-      { insightId: 'insight-office-spending', filterHint: 'Congressional office allowances & disbursements', explorer: { query: '' } },
-      { insightId: 'insight-contracting-atlas', filterHint: 'Federal awards, leases & exclusions', explorer: { query: '' } },
+      { insightId: 'insight-budget', filterHint: 'Federal outlays, revenue, deficit, and CBO estimates', explorer: { query: '' } },
+      { insightId: 'insight-office-spending', filterHint: 'Congressional office allowances and disbursements', explorer: { query: '' } },
+      { insightId: 'insight-contracting-atlas', filterHint: 'Federal awards, leases, and exclusions', explorer: { query: '' } },
       { insightId: 'insight-gao-oversight', filterHint: 'GAO fiscal oversight recommendations', explorer: { query: 'budget' } },
     ],
   },
@@ -107,33 +108,33 @@ const BRIEFING_CACHE = new TtlCache<TopicBriefingPayload>({
 });
 
 const LDA_ISSUE_LABELS: Record<string, string> = {
-  HCR: 'Health Issues',
-  MMM: 'Medicare & Medicaid',
+  HCR: 'Health issues',
+  MMM: 'Medicare and Medicaid',
   PHA: 'Pharmacy',
-  MED: 'Medical / Disease Research',
-  ENG: 'Energy & Nuclear',
-  FUE: 'Fuel, Gas & Oil',
+  MED: 'Medical or disease research',
+  ENG: 'Energy and nuclear',
+  FUE: 'Fuel, gas, and oil',
   UTI: 'Utilities',
-  ENV: 'Environment & Superfund',
-  CAW: 'Clean Air & Water',
-  NAT: 'Natural Resources',
-  WAS: 'Waste & Hazardous Materials',
-  BUD: 'Budget & Appropriations',
-  TAX: 'Taxation & Internal Revenue',
-  FIN: 'Financial Institutions & Investments',
+  ENV: 'Environment and Superfund',
+  CAW: 'Clean air and water',
+  NAT: 'Natural resources',
+  WAS: 'Waste and hazardous materials',
+  BUD: 'Budget and appropriations',
+  TAX: 'Taxation and internal revenue',
+  FIN: 'Financial institutions and investments',
   BAN: 'Banking',
-  ECN: 'Economics & Economic Development',
+  ECN: 'Economics and economic development',
   DEF: 'Defense',
   TEC: 'Telecommunications',
-  CPI: 'Computer Industry',
-  TRD: 'Trade (Domestic & Foreign)',
+  CPI: 'Computer industry',
+  TRD: 'Trade (domestic and foreign)',
   TRA: 'Transportation',
   EDU: 'Education',
   AGR: 'Agriculture',
   HOU: 'Housing',
   IMM: 'Immigration',
-  LAW: 'Law Enforcement & Crime',
-  LBR: 'Labor, Antitrust & Workplace',
+  LAW: 'Law enforcement and crime',
+  LBR: 'Labor, antitrust, and workplace',
   RET: 'Retirement',
   VET: 'Veterans',
 };
@@ -287,13 +288,13 @@ function buildTopicRulesTable(
 
   return {
     id: 'topic-rules',
-    title: `OIRA Regulatory Reviews in ${lens.name}`,
+    title: `OIRA regulatory reviews in ${lens.name}`,
     subtitle: 'Recent federal regulations reviewed by the White House Office of Information and Regulatory Affairs.',
     sourceTable: 'oira_reviews',
     totalMatches: ruleMatches.length,
     scopeNote: `Showing ${sortedRules.length} most recent of ${ruleMatches.length.toLocaleString('en-US')} matched reviews.`,
     columns: [
-      { key: 'title', label: 'Regulation Title' },
+      { key: 'title', label: 'Regulation title' },
       { key: 'agency', label: 'Agency' },
       { key: 'rin', label: 'RIN', mono: true, officialIdType: 'rin' },
       { key: 'stage', label: 'Stage' },
@@ -301,7 +302,8 @@ function buildTopicRulesTable(
       { key: 'days', label: 'Days', align: 'right', mono: true },
     ],
     rows: sortedRules.map((r, idx) => {
-      const rin = str(r.rin);
+      const rawRin = str(r.rin);
+      const rin = isPlaceholderEntityKey(rawRin) ? '' : rawRin;
       const agencyName = str(r.agency_name || r.agency_code);
       return {
         id: `topic-rule-${rin || idx}`,
@@ -317,7 +319,7 @@ function buildTopicRulesTable(
           ...(rin
             ? { title: { kind: 'archetype' as const, archetype: 'federal-rule' as const, key: rin } }
             : {}),
-          ...(agencyName
+          ...(agencyName && !isPlaceholderEntityKey(str(r.agency_code) || agencyName)
             ? {
                 agency: {
                   kind: 'archetype' as const,
@@ -360,7 +362,7 @@ function buildTopicBillsSection(
     matchedCount: matchedBills.length,
     table: {
       id: 'topic-bills',
-      title: `Congressional Legislation in ${lens.name}`,
+      title: `Congressional legislation in ${lens.name}`,
       subtitle: 'Recent bills matching this policy area and topic terms, linked to Congress.gov and section diff views.',
       sourceTable: 'congress_bills',
       totalMatches: matchedBills.length,
@@ -369,7 +371,7 @@ function buildTopicBillsSection(
         { key: 'bill', label: 'Bill', mono: true },
         { key: 'title', label: 'Title' },
         { key: 'sponsor', label: 'Sponsor' },
-        { key: 'actionDate', label: 'Latest Action', mono: true },
+        { key: 'actionDate', label: 'Latest action', mono: true },
         { key: 'cosponsors', label: 'Cosponsors', align: 'right', mono: true },
       ],
       rows: sortedBills.map((b, idx) => {
@@ -435,16 +437,16 @@ function buildTopicLobbyingSection(
     groupCount: lobbyGroups.length,
     table: {
       id: 'topic-lobbying',
-      title: `Lobbying Disclosure Spending (${scope.ldaIssueCodes.join(', ')})`,
+      title: `Lobbying disclosure spending (${scope.ldaIssueCodes.join(', ')})`,
       subtitle: 'Lobbying income and expense totals disclosed under federal LDA issue codes for this policy area.',
       sourceTable: 'lobbying_issue_financial_observations',
       totalMatches: lobbyGroups.length,
       columns: [
-        { key: 'code', label: 'Issue Code', mono: true },
-        { key: 'name', label: 'Policy Issue' },
-        { key: 'spend', label: 'Disclosed Total', align: 'right', mono: true },
+        { key: 'code', label: 'Issue code', mono: true },
+        { key: 'name', label: 'Policy issue' },
+        { key: 'spend', label: 'Disclosed total', align: 'right', mono: true },
         { key: 'filings', label: 'Filings', align: 'right', mono: true },
-        { key: 'year', label: 'Latest Year', align: 'right', mono: true },
+        { key: 'year', label: 'Latest year', align: 'right', mono: true },
       ],
       rows: lobbyGroups.map((g) => ({
         id: `topic-lda-${g.code}`,

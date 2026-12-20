@@ -22,10 +22,10 @@ export function detectQueryIntent(rawQuery: string): QueryIntent {
   const upper = q.toUpperCase();
 
   if (/^\d{5}(-\d{4})?$/.test(q)) {
-    return { kind: 'zip', label: 'ZIP Code', normalized: q.slice(0, 5) };
+    return { kind: 'zip', label: 'ZIP code', normalized: q.slice(0, 5) };
   }
   if (/^[A-Z]{2}-\d{1,2}$/.test(upper)) {
-    return { kind: 'district', label: 'Congressional District', normalized: upper };
+    return { kind: 'district', label: 'Congressional district', normalized: upper };
   }
   if (/^(RIN\s*)?\d{4}-[A-Z]{2}\d{2}$/.test(upper)) {
     return {
@@ -35,13 +35,13 @@ export function detectQueryIntent(rawQuery: string): QueryIntent {
     };
   }
   if (/^[A-Z]{2,6}(-[A-Z0-9]{1,8}){0,3}-\d{4}-\d{3,6}$/.test(upper)) {
-    return { kind: 'docket', label: 'Agency Docket ID', normalized: upper };
+    return { kind: 'docket', label: 'Agency docket ID', normalized: upper };
   }
   if (/^C\d{8}$/.test(upper)) {
-    return { kind: 'fec_committee', label: 'FEC Committee ID', normalized: upper };
+    return { kind: 'fec_committee', label: 'FEC committee ID', normalized: upper };
   }
   if (/^[HSP]\d[A-Z]{2}\d{5}$/.test(upper)) {
-    return { kind: 'fec_candidate', label: 'FEC Candidate ID', normalized: upper };
+    return { kind: 'fec_candidate', label: 'FEC candidate ID', normalized: upper };
   }
   if (/^[A-Z]\d{6}$/.test(upper)) {
     return { kind: 'bioguide', label: 'Bioguide ID', normalized: upper };
@@ -53,7 +53,7 @@ export function detectQueryIntent(rawQuery: string): QueryIntent {
     return { kind: 'npi', label: 'Medicare NPI', normalized: q };
   }
   if (/^(H\.?R\.?|S\.?|H\.?J\.?RES\.?|S\.?J\.?RES\.?)\s*\d+$/i.test(q)) {
-    return { kind: 'bill', label: 'Bill Number', normalized: upper };
+    return { kind: 'bill', label: 'Bill number', normalized: upper };
   }
   if (/^CIK\s*\d{4,10}$/i.test(q)) {
     return { kind: 'cik', label: 'SEC CIK', normalized: upper };

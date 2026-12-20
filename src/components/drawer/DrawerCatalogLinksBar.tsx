@@ -34,7 +34,7 @@ export function DrawerCatalogLinksBar({
           rel="noopener noreferrer"
           className="inline-flex min-h-11 sm:min-h-0 sm:h-9 items-center gap-1.5 rounded-md border border-accent-line bg-tint px-3 text-sm font-semibold text-link hover:bg-subtle whitespace-nowrap shrink-0"
         >
-          <span>{formatDrawerCatalogLabel(activeCatalogId)} Catalog JSON</span>
+          <span>{formatDrawerCatalogLabel(activeCatalogId)} catalog JSON</span>
           <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
         </a>
       )}
@@ -45,7 +45,7 @@ export function DrawerCatalogLinksBar({
           rel="noopener noreferrer"
           className={LINK_CHIP_CLASS}
         >
-          <span>Direct Parquet File</span>
+          <span>Direct Parquet file</span>
           <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
         </a>
       )}
@@ -56,7 +56,7 @@ export function DrawerCatalogLinksBar({
           rel="noopener noreferrer"
           className={LINK_CHIP_CLASS}
         >
-          <span>Record Graph JSON</span>
+          <span>Record graph JSON</span>
           <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
         </a>
       )}
@@ -78,7 +78,7 @@ export function DrawerCatalogLinksBar({
           rel="noopener noreferrer"
           className={LINK_CHIP_CLASS}
         >
-          <span>Iceberg Metadata JSON</span>
+          <span>Iceberg metadata JSON</span>
           <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
         </a>
       )}

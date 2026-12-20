@@ -45,7 +45,7 @@ function buildMoneyTables(params: {
   const inHouseRows: DataTableRow[] = topInHouse.map(([name, agg], idx) => ({
     id: `live-lob-exp-${idx}`,
     cells: {
-      org: truncateText(titleCaseOrg(name), 52, '...'),
+      org: truncateText(titleCaseOrg(name), 52, '…'),
       filings: agg.filings.toLocaleString('en-US'),
       expenses: formatUsdCompact(agg.expenses),
     },
@@ -56,7 +56,7 @@ function buildMoneyTables(params: {
   const firmRows: DataTableRow[] = topFirms.map(([name, agg], idx) => ({
     id: `live-lob-inc-${idx}`,
     cells: {
-      firm: truncateText(titleCaseOrg(name), 52, '...'),
+      firm: truncateText(titleCaseOrg(name), 52, '…'),
       filings: agg.filings.toLocaleString('en-US'),
       income: formatUsdCompact(agg.income),
     },
@@ -75,10 +75,10 @@ function buildMoneyTables(params: {
     return {
       id: `live-ie-${agg.cycle}-${idx}`,
       cells: {
-        pac: truncateText(titleCaseOrg(agg.name), 42, '...'),
+        pac: truncateText(titleCaseOrg(agg.name), 42, '…'),
         cycle: agg.cycle,
         posture,
-        topTarget: truncateText(agg.topCandidate || 'Multiple federal races', 34, '...'),
+        topTarget: truncateText(agg.topCandidate || 'Multiple federal races', 34, '…'),
         total: formatUsdCompact(agg.total),
       },
       sortValues: { total: agg.total },
@@ -90,13 +90,13 @@ function buildMoneyTables(params: {
   if (inHouseRows.length > 0 && hasInHouse) {
     tables.push({
       id: 'live-top-inhouse-lobbying',
-      title: `Top In-House Lobbying Filers (${latestYear} Expenses)`,
+      title: `Top in-house lobbying filers (${latestYear} expenses)`,
       subtitle: `Ranked strictly by reported in-house expenses (${latestYear}, selection_status = selected). ${lobbyCoverageNote}`,
       sourceTable: 'lobbying_quarterly_profiles',
       columns: [
         { key: 'org', label: 'Organization' },
-        { key: 'filings', label: 'Selected Profiles', align: 'right', mono: true },
-        { key: 'expenses', label: `${latestYear} Expenses`, align: 'right', mono: true },
+        { key: 'filings', label: 'Selected profiles', align: 'right', mono: true },
+        { key: 'expenses', label: `${latestYear} expenses`, align: 'right', mono: true },
       ],
       rows: inHouseRows,
       visual: {
@@ -104,7 +104,7 @@ function buildMoneyTables(params: {
         legend: [{ label: 'Reported in-house expenses (can include outside firm fees)', color: 'var(--color-chart-1)' }],
         items: topInHouse.map(([name, agg], idx): RankedBarItem => ({
           id: `live-lob-exp-${idx}`,
-          label: truncateText(titleCaseOrg(name), 48, '...'),
+          label: truncateText(titleCaseOrg(name), 48, '…'),
           sublabel: `${agg.filings} selected profiles`,
           value: agg.expenses,
           valueLabel: formatUsdCompact(agg.expenses),
@@ -120,13 +120,13 @@ function buildMoneyTables(params: {
   if (firmRows.length > 0 && hasFirmIncome) {
     tables.push({
       id: 'live-top-lobbying-firms',
-      title: `Top Outside Lobbying Firms (${latestYear} Reported Income)`,
+      title: `Top outside lobbying firms (${latestYear} reported income)`,
       subtitle: `Ranked strictly by reported firm client income (${latestYear}, selection_status = selected). Kept separate from in-house expenses because client expenses can include these fees.`,
       sourceTable: 'lobbying_quarterly_profiles',
       columns: [
-        { key: 'firm', label: 'Lobbying Firm (Registrant)' },
-        { key: 'filings', label: 'Selected Profiles', align: 'right', mono: true },
-        { key: 'income', label: `${latestYear} Firm Income`, align: 'right', mono: true },
+        { key: 'firm', label: 'Lobbying firm (registrant)' },
+        { key: 'filings', label: 'Selected profiles', align: 'right', mono: true },
+        { key: 'income', label: `${latestYear} firm income`, align: 'right', mono: true },
       ],
       rows: firmRows,
       visual: {
@@ -134,7 +134,7 @@ function buildMoneyTables(params: {
         legend: [{ label: 'Reported outside firm income (kept separate from in-house expenses)', color: 'var(--color-chart-3)' }],
         items: topFirms.map(([name, agg], idx): RankedBarItem => ({
           id: `live-lob-inc-${idx}`,
-          label: truncateText(titleCaseOrg(name), 48, '...'),
+          label: truncateText(titleCaseOrg(name), 48, '…'),
           sublabel: `${agg.filings} selected profiles`,
           value: agg.income,
           valueLabel: formatUsdCompact(agg.income),
@@ -154,15 +154,15 @@ function buildMoneyTables(params: {
         : '';
     tables.push({
       id: 'live-fec-outside-spenders',
-      title: `Top FEC Independent Expenditure Spenders (${primaryCycle} Cycle)`,
+      title: `Top FEC independent expenditure spenders (${primaryCycle} cycle)`,
       subtitle: `Per-cycle ranking of outside election spenders (Super PACs, party committees, and other non-candidate filers) from ${fecCoverageQualifier}.${otherCyclesText}`,
       sourceTable: 'fec_outside_spending_spenders',
       columns: [
-        { key: 'pac', label: 'Outside Spender (FEC)' },
+        { key: 'pac', label: 'Outside spender (FEC)' },
         { key: 'cycle', label: 'Cycle', mono: true },
         { key: 'posture', label: 'Spending split' },
         { key: 'topTarget', label: 'Largest candidate entry' },
-        { key: 'total', label: `${primaryCycle} Spend`, align: 'right', mono: true },
+        { key: 'total', label: `${primaryCycle} spend`, align: 'right', mono: true },
       ],
       rows: spenderRows,
       visual: {
@@ -175,10 +175,10 @@ function buildMoneyTables(params: {
           const splitBase = agg.oppose + agg.support || agg.total;
           const opposePct = splitBase > 0 ? Math.round((agg.oppose / splitBase) * 100) : 0;
           const supportPct = Math.max(0, 100 - opposePct);
-          const targetName = truncateText(agg.topCandidate || 'Multiple federal races', 32, '...');
+          const targetName = truncateText(agg.topCandidate || 'Multiple federal races', 32, '…');
           return {
             id: `live-ie-${agg.cycle}-${idx}`,
-            label: truncateText(titleCaseOrg(agg.name), 42, '...'),
+            label: truncateText(titleCaseOrg(agg.name), 42, '…'),
             sublabel: `${agg.cycle} cycle · Largest entry: ${targetName}`,
             primaryValue: agg.oppose,
             secondaryValue: agg.support,
@@ -324,7 +324,7 @@ export function buildMoneyInsight(
   const stats: InsightDashboard['stats'] = [];
   if (hasInHouse) {
     stats.push({
-      label: `${latestYear} In-House Expenses`,
+      label: `${latestYear} in-house expenses`,
       value: formatUsdCompact(totalInHouseExpensesUsd),
       scopeNote: 'Separate metric · overlaps firm income',
       plainNote: `Reported in-house lobbying expenses across ${selectedProfilesCount.toLocaleString('en-US')} selected ${latestYear} profiles${unresolvedProfilesCount > 0 ? ` (${unresolvedProfilesCount.toLocaleString('en-US')} unresolved excluded)` : ''}. Can include outside firm fees; incomplete coverage.`,
@@ -334,7 +334,7 @@ export function buildMoneyInsight(
   }
   if (hasFirmIncome) {
     stats.push({
-      label: `${latestYear} Firm Income`,
+      label: `${latestYear} firm income`,
       value: formatUsdCompact(totalFirmIncomeUsd),
       scopeNote: 'Separate metric · overlaps expenses',
       plainNote: `Reported lobbying firm income across ${selectedProfilesCount.toLocaleString('en-US')} selected ${latestYear} profiles. Never summed with in-house expenses; incomplete coverage.`,
@@ -344,7 +344,7 @@ export function buildMoneyInsight(
   }
   if (hasFecCycle) {
     stats.push({
-      label: `${primaryCycle} FEC Outside Spend`,
+      label: `${primaryCycle} FEC outside spend`,
       value: formatUsdCompact(primaryCycleUsd),
       scopeNote: `${fecScopeShort} · partial coverage`,
       plainNote: `Positive-only ${cycleLabel} FEC independent expenditures across ${fecScopeShort}. Partial catalog coverage, not national spending.`,
@@ -387,10 +387,10 @@ export function buildMoneyInsight(
         ? {
             id: 'lobby-issues-live',
             variant: 'horizontal',
-            title: `Top ${latestYear} Federal Lobbying Issues: In-House Expenses vs. Firm Income`,
+            title: `Top ${latestYear} federal lobbying issues: in-house expenses vs. firm income`,
             subtitle: `Each ${latestYear} lobbying filing contributes its full amount to every issue it names. These are overlapping totals. In-house expenses can also include outside firm fees.`,
-            primarySeriesName: 'In-House Expenses ($M)',
-            secondarySeriesName: 'Outside Firm Income ($M)',
+            primarySeriesName: 'In-house expenses ($M)',
+            secondarySeriesName: 'Outside firm income ($M)',
             unit: 'usd',
             sourceTable: 'lobbying_issue_financial_observations',
             points: chartPoints,
@@ -398,10 +398,10 @@ export function buildMoneyInsight(
         : {
             id: 'lobby-issues-live',
             variant: 'horizontal',
-            title: 'Federal Lobbying Issues: In-House Expenses vs. Firm Income',
+            title: 'Federal lobbying issues: in-house expenses vs. firm income',
             subtitle: 'No Senate LDA issue observations were available in this catalog snapshot.',
-            primarySeriesName: 'In-House Expenses ($M)',
-            secondarySeriesName: 'Outside Firm Income ($M)',
+            primarySeriesName: 'In-house expenses ($M)',
+            secondarySeriesName: 'Outside firm income ($M)',
             unit: 'usd',
             sourceTable: 'lobbying_issue_financial_observations',
             points: [],

@@ -105,7 +105,7 @@ export function TracerPathTab({
               id="conn-from-input"
               label="First person or organization"
               value={fromValue}
-              placeholder="Pick or type a person, agency, or org..."
+              placeholder="Pick or type a person, agency, or org…"
               onChangeText={onFromTextChange}
               onSelectNode={onSelectFromNode}
             />
@@ -121,7 +121,7 @@ export function TracerPathTab({
                 : 'Second person or organization'
             }
             value={toValue}
-            placeholder="Type to pick from indexed entities..."
+            placeholder="Type to pick from indexed entities…"
             onChangeText={onToTextChange}
             onSelectNode={onSelectToNode}
           />
@@ -156,7 +156,7 @@ export function TracerPathTab({
             className="w-full"
           >
             <GitBranch className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>{loading ? 'Tracing...' : 'Find connection'}</span>
+            <span>{loading ? 'Tracing…' : 'Find connection'}</span>
           </Button>
         </div>
       </form>
@@ -261,7 +261,7 @@ export function TracerPathTab({
               </div>
 
               {uniqueRoleDetails.length > 0 && (
-                <p className="mt-2 text-xs leading-relaxed text-ink-secondary line-clamp-2">
+                <p className="mt-2 text-xs leading-relaxed text-ink-secondary">
                   {uniqueRoleDetails.join(' · ')}
                 </p>
               )}

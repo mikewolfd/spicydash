@@ -1,12 +1,14 @@
 function humanizeSnakeCase(raw: string): string {
-  return raw
+  const words = raw
     .trim()
     .replace(/[_-]+/g, ' ')
     .replace(/\s+/g, ' ')
     .split(' ')
     .filter(Boolean)
-    .map((word) => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
-    .join(' ');
+    .map((word) => word.toLowerCase());
+  if (words.length === 0) return '';
+  words[0] = words[0].charAt(0).toUpperCase() + words[0].slice(1);
+  return words.join(' ');
 }
 
 export function formatFecMatterLabel(rawType: string): string {
@@ -15,20 +17,20 @@ export function formatFecMatterLabel(rawType: string): string {
     case 'administrative_fine':
     case 'admin_fine':
     case 'af':
-      return 'Administrative Fine';
+      return 'Administrative fine';
     case 'mur':
     case 'matter_under_review':
-      return 'Enforcement Matter (MUR)';
+      return 'Enforcement matter (MUR)';
     case 'adr':
     case 'alternative_dispute_resolution':
-      return 'Alternative Dispute Resolution (ADR)';
+      return 'Alternative dispute resolution (ADR)';
     case 'audit':
       return 'Audit';
     case 'ao':
     case 'advisory_opinion':
-      return 'Advisory Opinion';
+      return 'Advisory opinion';
     case '':
-      return 'Enforcement Matter';
+      return 'Enforcement matter';
     default:
       return humanizeSnakeCase(rawType);
   }

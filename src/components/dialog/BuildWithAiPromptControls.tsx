@@ -19,7 +19,7 @@ const AI_QUESTION_PRESETS = [
     text: 'Find former federal agency officials who later registered as lobbyists or testified before Congress on related agencies.',
   },
   {
-    label: 'Medicare drugs & contracts',
+    label: 'Medicare drugs and contracts',
     text: 'List the top 15 Medicare Part D drugs by spending alongside their manufacturers’ lobbying and federal contract totals.',
   },
 ];

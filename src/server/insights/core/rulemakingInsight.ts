@@ -9,7 +9,6 @@ import { reportedYes } from '../../dashboardSources.ts';
 import { warnEmpty } from '../../logger.ts';
 import { getMultiCatalogData } from '../../graph/graphStore.ts';
 import {
-  formatShortDate,
   toIsoDate,
   toNum,
   type AgencyLifecycleStatRow,
@@ -139,7 +138,7 @@ export function buildRulemakingInsight(
           agency: agency || 'Unknown',
           rin: String(r.rin || 'Not listed'),
           stage: String(r.stage || 'Not listed'),
-          received: formatShortDate(received),
+          received: received || '—',
         },
         cellDestinations: { agency: office(agency).destination },
         sortValues: { received },

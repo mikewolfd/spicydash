@@ -66,7 +66,7 @@ export function TracerCorridorCard({
                 tone="neutral"
                 title={`${link.target.label} also has a direct connection with ${displayAnchor}`}
               >
-                Direct + indirect
+                Direct and indirect
               </StatusBadge>
             )}
             {link.hasConflict && (
@@ -172,7 +172,7 @@ export function TracerCorridorCard({
                   </span>
                 </div>
                 {bridge.roleDetail && (
-                  <p className="mt-1 text-xs leading-relaxed text-ink-secondary line-clamp-1">
+                  <p className="mt-1 text-xs leading-relaxed text-ink-secondary">
                     {bridge.roleDetail}
                   </p>
                 )}

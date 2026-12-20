@@ -66,8 +66,8 @@ export async function buildEntityGraphDossier(
   const resolvedSubtitle = exactCommittee
     ? [
         exactCommittee.chamber
-          ? `${exactCommittee.chamber.charAt(0).toUpperCase() + exactCommittee.chamber.slice(1)} Committee`
-          : 'Congressional Committee',
+          ? `${exactCommittee.chamber.charAt(0).toUpperCase() + exactCommittee.chamber.slice(1)} committee`
+          : 'Congressional committee',
         exactCommittee.system_code.toUpperCase(),
         exactCommittee.is_current ? 'Active' : 'Historical',
       ].join(' · ')
@@ -86,7 +86,7 @@ export async function buildEntityGraphDossier(
           .filter(Boolean)
           .join(' · ')
       : nominationTitle
-        ? 'Presidential Nomination Record'
+        ? 'Presidential nomination record'
         : spec.label;
 
   if (person) {
@@ -186,7 +186,7 @@ export async function buildEntityGraphDossier(
     key: canonicalEntityId || key,
     archetype: resolvedArchetype,
     archetypeLabel: nominationTitle
-      ? 'Presidential Nomination'
+      ? 'Presidential nomination'
       : resolvedOrg
         ? formatOrgKindLabel(resolvedOrg.orgKind)
         : person

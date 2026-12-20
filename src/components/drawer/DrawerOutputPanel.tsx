@@ -79,7 +79,7 @@ export function DrawerOutputPanel({
         ) : (
           <CopyButton
             text={activeCode}
-            label="Copy Query"
+            label="Copy query"
             copiedLabel="Copied"
             errorLabel="Copy failed"
             size="compact"
@@ -93,7 +93,7 @@ export function DrawerOutputPanel({
           {previewLoading ? (
             <div className="p-5 text-xs text-ink-muted">
               Loading first 20 live rows from{' '}
-              {formatHumanSourceTableName(selectedTable)}...
+              {formatHumanSourceTableName(selectedTable)}…
             </div>
           ) : previewData && previewData.rows.length > 0 ? (
             <div>
@@ -130,7 +130,7 @@ export function DrawerOutputPanel({
                         {previewData.columns.map((col) => (
                           <td
                             key={`${idx}-${col}`}
-                            className="px-3 py-2 text-ink max-w-56 truncate"
+                            className="px-3 py-2 text-ink max-w-64 break-words align-top"
                             title={row[col]}
                           >
                             {row[col] || '—'}

@@ -61,7 +61,7 @@ export function SearchDashboardsSection({
               <div className="mt-1.5 font-editorial text-xl text-ink underline decoration-accent-line underline-offset-2 group-hover:text-link">
                 {topic.name}
               </div>
-              <div className="mt-0.5 text-xs text-ink-secondary line-clamp-1">
+              <div className="mt-0.5 text-xs text-ink-secondary">
                 {topic.subtitle}
               </div>
             </div>
@@ -96,7 +96,7 @@ export function SearchDashboardsSection({
                 <div className="mt-1.5 font-editorial text-xl text-ink underline decoration-accent-line underline-offset-2 group-hover:text-link">
                   {insight.title}
                 </div>
-                <div className="mt-0.5 text-xs text-ink-secondary line-clamp-1">
+                <div className="mt-0.5 text-xs text-ink-secondary">
                   {insight.cardSummary || insight.cardHeadline}
                 </div>
               </div>

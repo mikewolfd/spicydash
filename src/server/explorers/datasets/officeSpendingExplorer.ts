@@ -12,9 +12,9 @@ import {
 } from '../explorerCore.ts';
 
 const OFFICE_SPENDING_TABS: DashboardExplorerTab[] = [
-  { id: 'reports', label: 'House Committee Reports', sourceTable: 'house_activity_reports' },
-  { id: 'senate', label: 'Senate Office Disbursements', sourceTable: 'senate_expenditures' },
-  { id: 'allowances', label: 'House Allowance Pages', sourceTable: 'house_allowance_summary_pages' },
+  { id: 'reports', label: 'House committee reports', sourceTable: 'house_activity_reports' },
+  { id: 'senate', label: 'Senate office disbursements', sourceTable: 'senate_expenditures' },
+  { id: 'allowances', label: 'House allowance pages', sourceTable: 'house_allowance_summary_pages' },
 ];
 
 function extractSenateMaxAmount(amountsCol: unknown): number {
@@ -63,8 +63,8 @@ export function transformSenateExpenditureRows(
     .filter((x) => (x.rawOffice || x.rawAccount) && (x.amt !== 0 || x.rawAccount.length >= 4))
     .sort((a, b) => Math.abs(b.amt) - Math.abs(a.amt))
     .map(({ r, i, rawOffice, rawAccount, amt }) => {
-      const office = normalizeDisplayName(rawOffice || rawAccount || 'Senate Office');
-      const account = normalizeDisplayName(rawAccount || rawOffice || 'Office Account');
+      const office = normalizeDisplayName(rawOffice || rawAccount || 'Senate office');
+      const account = normalizeDisplayName(rawAccount || rawOffice || 'Office account');
       const yr = s(r.funding_year) || s(r.period_end).slice(0, 4);
       const pkg = s(r.package_id);
       const period =
@@ -141,7 +141,7 @@ export function transformHouseActivityReportRows(
         id: `house-act-${s(r.package_id) || i}`,
         _filterVal: cong ? `${cong}th Congress` : 'Other',
         cells: {
-          committee: committee || 'House Committee',
+          committee: committee || 'House committee',
           title: s(r.title),
           congress: cong ? `${cong}th` : '—',
           bills: n(r.associated_bill_count).toLocaleString('en-US'),
@@ -173,21 +173,21 @@ export async function loadOfficeSpendingExplorer(
     ).catch(warnEmpty('dashboardExplorer', 'slice'));
     const rows = transformSenateExpenditureRows(raw);
     return {
-      title: 'Explore Congressional Office Spending & Committee Reports',
+      title: 'Explore congressional office spending and committee reports',
       subtitle: 'Published Report of the Secretary of the Senate expenditure accounts and appropriation totals.',
-      searchPlaceholder: 'Search Senator office, committee, appropriation, or account...',
+      searchPlaceholder: 'Search senator office, committee, appropriation, or account…',
       sourceTable: 'senate_expenditures',
       tabs: OFFICE_SPENDING_TABS,
       activeTab,
-      filterLabel: 'Funding Year',
+      filterLabel: 'Funding year',
       filterOptions: topFilterOptions(rows.map((r) => r._filterVal || '')),
       sourceTotalRows: ctx.tableCount('senate_expenditures'),
       scannedRows: raw.length,
       columns: [
-        { key: 'office', label: 'Senate Office / Committee' },
-        { key: 'account', label: 'Account / Appropriation' },
+        { key: 'office', label: 'Senate office or committee' },
+        { key: 'account', label: 'Account or appropriation' },
         { key: 'amount', label: 'Amount', align: 'right', mono: true },
-        { key: 'period', label: 'Reporting Period', mono: true },
+        { key: 'period', label: 'Reporting period', mono: true },
         { key: 'page', label: 'Page', mono: true },
       ],
       rows,
@@ -204,20 +204,20 @@ export async function loadOfficeSpendingExplorer(
     ).catch(warnEmpty('dashboardExplorer', 'slice'));
     const rows = transformHouseAllowanceRows(raw);
     return {
-      title: 'Explore Congressional Office Spending & Committee Reports',
+      title: 'Explore congressional office spending and committee reports',
       subtitle: 'Indexed pages from the U.S. House Statement of Disbursements allowance summaries.',
-      searchPlaceholder: 'Search year or reporting period...',
+      searchPlaceholder: 'Search year or reporting period…',
       sourceTable: 'house_allowance_summary_pages',
       tabs: OFFICE_SPENDING_TABS,
       activeTab,
-      filterLabel: 'Report Year',
+      filterLabel: 'Report year',
       filterOptions: topFilterOptions(rows.map((r) => r._filterVal || '')),
       sourceTotalRows: ctx.tableCount('house_allowance_summary_pages'),
       scannedRows: raw.length,
       columns: [
-        { key: 'period', label: 'Reporting Period' },
-        { key: 'page', label: 'Printed Page', mono: true },
-        { key: 'records', label: 'Extracted Lines', align: 'right', mono: true },
+        { key: 'period', label: 'Reporting period' },
+        { key: 'page', label: 'Printed page', mono: true },
+        { key: 'records', label: 'Extracted lines', align: 'right', mono: true },
         { key: 'year', label: 'Year', align: 'right', mono: true },
       ],
       rows,
@@ -233,9 +233,9 @@ export async function loadOfficeSpendingExplorer(
   ).catch(warnEmpty('dashboardExplorer', 'slice'));
   const rows = transformHouseActivityReportRows(raw);
   return {
-    title: 'Explore Congressional Office Spending & Committee Reports',
+    title: 'Explore congressional office spending and committee reports',
     subtitle: 'Biennial House committee oversight and legislative activity reports.',
-    searchPlaceholder: 'Search committee name or report title...',
+    searchPlaceholder: 'Search committee name or report title…',
     sourceTable: 'house_activity_reports',
     tabs: OFFICE_SPENDING_TABS,
     activeTab,
@@ -245,7 +245,7 @@ export async function loadOfficeSpendingExplorer(
     scannedRows: raw.length,
     columns: [
       { key: 'committee', label: 'Committee' },
-      { key: 'title', label: 'Report Title' },
+      { key: 'title', label: 'Report title' },
       { key: 'congress', label: 'Congress', mono: true },
       { key: 'bills', label: 'Bills', align: 'right', mono: true },
       { key: 'laws', label: 'Laws', align: 'right', mono: true },

@@ -38,7 +38,7 @@ const CLUSTER_META: Record<
   { label: string; description: string }
 > = {
   revolving_door: {
-    label: 'Revolving door & service',
+    label: 'Revolving door and service',
     description: 'Shared former officials, appointees, or public-service personnel.',
   },
   cross_sector: {
@@ -47,11 +47,11 @@ const CLUSTER_META: Record<
       'Intermediaries spanning two domains, such as government service plus corporate governance or testimony.',
   },
   ownership_governance: {
-    label: 'Ownership & boards',
+    label: 'Ownership and boards',
     description: 'Shared 10%+ investors, corporate parents, officers, or directors.',
   },
   political_network: {
-    label: 'Committees & campaigns',
+    label: 'Committees and campaigns',
     description: 'Shared committee members, PAC sponsors, or campaign committees.',
   },
   testimony: {

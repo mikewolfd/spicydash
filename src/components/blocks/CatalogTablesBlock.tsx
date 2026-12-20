@@ -26,7 +26,7 @@ export function CatalogTablesBlock({
           Source datasets
         </h2>
         <ExternalLink href={DDK_CATALOG_WEB_URL} className="text-xs font-semibold">
-          Data Catalog
+          Data catalog
         </ExternalLink>
       </div>
       <p className="mt-1 text-xs text-ink-secondary">

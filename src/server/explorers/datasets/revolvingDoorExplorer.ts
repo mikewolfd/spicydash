@@ -17,8 +17,8 @@ import {
 } from '../explorerCore.ts';
 
 const REVOLVING_DOOR_TABS: DashboardExplorerTab[] = [
-  { id: 'former', label: 'Former Federal Officials', sourceTable: 'spicyentities.projected_relationships' },
-  { id: 'witnesses', label: 'Congressional Witnesses', sourceTable: 'spicyentities.projected_relationships' },
+  { id: 'former', label: 'Former federal officials', sourceTable: 'spicyentities.projected_relationships' },
+  { id: 'witnesses', label: 'Congressional witnesses', sourceTable: 'spicyentities.projected_relationships' },
 ];
 
 export function transformRevolvingDoorExplorerRows(
@@ -71,24 +71,24 @@ export async function loadRevolvingDoorExplorer(
     : 'former';
   const { rows, matchedCount } = transformRevolvingDoorExplorerRows(multi.edges, activeTab);
   return {
-    title: 'Explore Revolving-Door Officials & Congressional Witnesses',
+    title: 'Explore revolving-door officials and congressional witnesses',
     subtitle:
       activeTab === 'witnesses'
         ? 'Individuals who testified before Congress representing companies, trade groups, or agencies.'
         : 'Former federal officials disclosed on Lobbying Disclosure Act filings.',
-    searchPlaceholder: 'Search person, agency, company, or role...',
+    searchPlaceholder: 'Search person, agency, company, or role…',
     sourceTable: 'spicyentities.projected_relationships',
     tabs: REVOLVING_DOOR_TABS,
     activeTab,
-    filterLabel: activeTab === 'former' ? 'Agency / Body' : 'Organization',
+    filterLabel: activeTab === 'former' ? 'Agency or body' : 'Organization',
     filterOptions: topFilterOptions(rows.map((r) => r._filterVal || ''), 20),
     sourceTotalRows: matchedCount,
     scannedRows: rows.length,
     columns: [
       { key: 'person', label: 'Person' },
-      { key: 'org', label: activeTab === 'former' ? 'Former Agency / Body' : 'Represented Organization' },
-      { key: 'role', label: 'Disclosed Role' },
-      { key: 'date', label: 'Date / Filed', mono: true },
+      { key: 'org', label: activeTab === 'former' ? 'Former agency or body' : 'Represented organization' },
+      { key: 'role', label: 'Disclosed role' },
+      { key: 'date', label: 'Date or filed', mono: true },
     ],
     rows,
   };

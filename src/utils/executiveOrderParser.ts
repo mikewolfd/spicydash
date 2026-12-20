@@ -183,7 +183,7 @@ export function parseExecutiveOrderSections(rawBodyText: string): {
     if (paragraphs.length > 1) {
       sections.push({
         number: '1',
-        heading: 'Order Text',
+        heading: 'Order text',
         paragraphs: paragraphs.slice(1),
       });
     }
@@ -278,7 +278,7 @@ export function extractCompleteSentenceSummary(
   // Word-boundary fallback if the first sentence is unusually long
   const cut = clean.slice(0, maxChars);
   const lastSpace = cut.lastIndexOf(' ');
-  return `${(lastSpace > 80 ? cut.slice(0, lastSpace) : cut).trimEnd()}...`;
+  return `${(lastSpace > 80 ? cut.slice(0, lastSpace) : cut).trimEnd()}…`;
 }
 
 const CABINET_TITLE_TO_AGENCY: Array<{ pattern: RegExp; agencyName: string }> = [

@@ -12,9 +12,9 @@ import {
 } from '../explorerCore.ts';
 
 const NONPROFIT_TABS: DashboardExplorerTab[] = [
-  { id: 'orgs', label: 'IRS 527 Organizations', sourceTable: 'irs527_form8871' },
-  { id: 'contributions', label: 'Contributions (Sched. A)', sourceTable: 'irs527_contributions' },
-  { id: 'expenditures', label: 'Expenditures (Sched. B)', sourceTable: 'irs527_expenditures' },
+  { id: 'orgs', label: 'IRS 527 organizations', sourceTable: 'irs527_form8871' },
+  { id: 'contributions', label: 'Contributions (Schedule A)', sourceTable: 'irs527_contributions' },
+  { id: 'expenditures', label: 'Expenditures (Schedule B)', sourceTable: 'irs527_expenditures' },
 ];
 
 export function transformIrs527ContributionRows(
@@ -117,18 +117,18 @@ export async function loadNonprofitGrantFlowExplorer(
     ).catch(warnEmpty('dashboardExplorer', 'slice'));
     const rows = transformIrs527ContributionRows(raw);
     return {
-      title: 'Explore IRS Section 527 Political Organizations',
+      title: 'Explore IRS Section 527 political organizations',
       subtitle: 'Itemized Schedule A contributions disclosed to the IRS by Section 527 political organizations.',
-      searchPlaceholder: 'Search organization, donor, or employer...',
+      searchPlaceholder: 'Search organization, donor, or employer…',
       sourceTable: 'irs527_contributions',
       tabs: NONPROFIT_TABS,
       activeTab,
-      filterLabel: 'Donor State',
+      filterLabel: 'Donor state',
       filterOptions: topFilterOptions(rows.map((r) => r._filterVal || ''), 25),
       sourceTotalRows: ctx.tableCount('irs527_contributions'),
       scannedRows: raw.length,
       columns: [
-        { key: 'org', label: '527 Organization' },
+        { key: 'org', label: '527 organization' },
         { key: 'contributor', label: 'Contributor' },
         { key: 'employer', label: 'Employer' },
         { key: 'amount', label: 'Amount', align: 'right', mono: true },
@@ -148,16 +148,16 @@ export async function loadNonprofitGrantFlowExplorer(
     ).catch(warnEmpty('dashboardExplorer', 'slice'));
     const rows = transformIrs527ExpenditureRows(raw);
     return {
-      title: 'Explore IRS Section 527 Political Organizations',
+      title: 'Explore IRS Section 527 political organizations',
       subtitle: 'Itemized Schedule B disbursements reported by Section 527 political organizations.',
-      searchPlaceholder: 'Search organization, recipient, or purpose...',
+      searchPlaceholder: 'Search organization, recipient, or purpose…',
       sourceTable: 'irs527_expenditures',
       tabs: NONPROFIT_TABS,
       activeTab,
       sourceTotalRows: ctx.tableCount('irs527_expenditures'),
       scannedRows: raw.length,
       columns: [
-        { key: 'org', label: '527 Organization' },
+        { key: 'org', label: '527 organization' },
         { key: 'recipient', label: 'Recipient' },
         { key: 'purpose', label: 'Purpose' },
         { key: 'amount', label: 'Amount', align: 'right', mono: true },
@@ -176,9 +176,9 @@ export async function loadNonprofitGrantFlowExplorer(
   ).catch(warnEmpty('dashboardExplorer', 'slice'));
   const rows = transformIrs527OrgRows(raw);
   return {
-    title: 'Explore IRS Section 527 Political Organizations',
+    title: 'Explore IRS Section 527 political organizations',
     subtitle: 'Registered Section 527 political organizations from IRS Form 8871 filings.',
-    searchPlaceholder: 'Search organization name, EIN, city, or custodian...',
+    searchPlaceholder: 'Search organization name, EIN, city, or custodian…',
     sourceTable: 'irs527_form8871',
     tabs: NONPROFIT_TABS,
     activeTab,
@@ -187,7 +187,7 @@ export async function loadNonprofitGrantFlowExplorer(
     sourceTotalRows: ctx.tableCount('irs527_form8871'),
     scannedRows: raw.length,
     columns: [
-      { key: 'name', label: 'Organization Name' },
+      { key: 'name', label: 'Organization name' },
       { key: 'ein', label: 'IRS EIN', mono: true, officialIdType: 'ein' },
       { key: 'location', label: 'Location' },
       { key: 'custodian', label: 'Custodian' },

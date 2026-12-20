@@ -58,7 +58,7 @@ export function TracerKeystonesTab({
                               kb.node.kind
                             )}
                             explicitKey={kb.node.id}
-                            className="text-sm font-semibold text-ink truncate block"
+                            className="text-sm font-semibold text-ink leading-snug block"
                           />
                           <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-ink-secondary">
                             <span>{kb.roleAtAnchor}</span>
@@ -94,7 +94,7 @@ export function TracerKeystonesTab({
                                   conn.kind
                                 )}
                                 explicitKey={conn.id}
-                                className="font-medium text-ink truncate"
+                                className="font-medium text-ink leading-snug"
                               />
                               <span className="shrink-0 text-xs text-ink-muted">
                                 {conn.relationshipLabel}

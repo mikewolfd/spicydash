@@ -75,7 +75,7 @@ export function DrawerTablesAndJoinsPanel({
               </div>
             ) : (
               <div className="mt-1 text-xs text-ink-muted">
-                Federation Index:{' '}
+                Federation index:{' '}
                 <span className="font-mono civic-id-wrap">
                   {DDK_FEDERATION_POINTER_URL}
                 </span>

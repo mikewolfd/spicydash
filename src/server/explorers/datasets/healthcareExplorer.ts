@@ -12,10 +12,10 @@ import {
 } from '../explorerCore.ts';
 
 const HEALTHCARE_TABS: DashboardExplorerTab[] = [
-  { id: 'partd', label: 'Medicare Part D Drugs', sourceTable: 'cms_part_d_drug_spending' },
-  { id: 'medicaid', label: 'Medicaid Drugs', sourceTable: 'cms_medicaid_drug_spending' },
-  { id: 'partb', label: 'Medicare Part B Biologics', sourceTable: 'cms_part_b_drug_spending' },
-  { id: 'hospitals', label: 'Hospital Cost Reports (2010)', sourceTable: 'hospital_cost_reports' },
+  { id: 'partd', label: 'Medicare Part D drugs', sourceTable: 'cms_part_d_drug_spending' },
+  { id: 'medicaid', label: 'Medicaid drugs', sourceTable: 'cms_medicaid_drug_spending' },
+  { id: 'partb', label: 'Medicare Part B biologics', sourceTable: 'cms_part_b_drug_spending' },
+  { id: 'hospitals', label: 'Hospital cost reports (2010)', sourceTable: 'hospital_cost_reports' },
 ];
 
 export function transformHospitalCostReportRows(
@@ -147,22 +147,22 @@ export async function loadHealthcareExplorer(
     ).catch(warnEmpty('dashboardExplorer', 'slice'));
     const rows = transformHospitalCostReportRows(raw);
     return {
-      title: 'Explore Medicare/Medicaid Drug Spending & Hospital Reports',
+      title: 'Explore Medicare and Medicaid drug spending and hospital reports',
       subtitle: 'CMS HCRIS hospital cost report filings (note: available archive reflects the 2010 reporting cohort).',
-      searchPlaceholder: 'Search CMS Certification Number (CCN) or status...',
+      searchPlaceholder: 'Search CMS Certification Number (CCN) or status…',
       sourceTable: 'hospital_cost_reports',
       tabs: HEALTHCARE_TABS,
       activeTab,
-      filterLabel: 'Report Status',
+      filterLabel: 'Report status',
       filterOptions: topFilterOptions(rows.map((r) => r._filterVal || '')),
       sourceTotalRows: ctx.tableCount('hospital_cost_reports'),
       scannedRows: raw.length,
       scopeNote: 'Historical cohort note: CMS hospital cost report extract currently covers FY 2010 reports.',
       columns: [
         { key: 'ccn', label: 'Hospital CCN', mono: true },
-        { key: 'form', label: 'CMS Form', mono: true },
-        { key: 'cohort', label: 'Cohort Year', mono: true },
-        { key: 'period', label: 'Fiscal Period', mono: true },
+        { key: 'form', label: 'CMS form', mono: true },
+        { key: 'cohort', label: 'Cohort year', mono: true },
+        { key: 'period', label: 'Fiscal period', mono: true },
         { key: 'status', label: 'Status' },
       ],
       rows,
@@ -179,21 +179,21 @@ export async function loadHealthcareExplorer(
     ).catch(warnEmpty('dashboardExplorer', 'slice'));
     const rows = transformPartBExplorerRows(raw);
     return {
-      title: 'Explore Medicare/Medicaid Drug Spending & Hospital Reports',
+      title: 'Explore Medicare and Medicaid drug spending and hospital reports',
       subtitle: 'Physician-administered biologics and clinic drugs billed under Medicare Part B.',
-      searchPlaceholder: 'Search drug name, generic name, or HCPCS code (e.g. Keytruda, Eylea)...',
+      searchPlaceholder: 'Search drug name, generic name, or HCPCS code (e.g. Keytruda, Eylea)…',
       sourceTable: 'cms_part_b_drug_spending',
       tabs: HEALTHCARE_TABS,
       activeTab,
-      filterLabel: 'Benefit Year',
+      filterLabel: 'Benefit year',
       filterOptions: topFilterOptions(rows.map((r) => r._filterVal || '')),
       sourceTotalRows: ctx.tableCount('cms_part_b_drug_spending'),
       scannedRows: raw.length,
       columns: [
-        { key: 'brand', label: 'Brand Name' },
-        { key: 'generic', label: 'Generic Name' },
+        { key: 'brand', label: 'Brand name' },
+        { key: 'generic', label: 'Generic name' },
         { key: 'hcpcs', label: 'HCPCS', mono: true },
-        { key: 'spending', label: 'Total Spending', align: 'right', mono: true },
+        { key: 'spending', label: 'Total spending', align: 'right', mono: true },
         { key: 'beneficiaries', label: 'Beneficiaries', align: 'right', mono: true },
         { key: 'year', label: 'Year', align: 'right', mono: true },
       ],
@@ -211,21 +211,21 @@ export async function loadHealthcareExplorer(
     ).catch(warnEmpty('dashboardExplorer', 'slice'));
     const rows = transformMedicaidDrugExplorerRows(raw);
     return {
-      title: 'Explore Medicare/Medicaid Drug Spending & Hospital Reports',
+      title: 'Explore Medicare and Medicaid drug spending and hospital reports',
       subtitle: 'Gross Medicaid prescription drug spending before statutory rebates.',
-      searchPlaceholder: 'Search drug brand, generic, or manufacturer (e.g. Humira, Biktarvy)...',
+      searchPlaceholder: 'Search drug brand, generic, or manufacturer (e.g. Humira, Biktarvy)…',
       sourceTable: 'cms_medicaid_drug_spending',
       tabs: HEALTHCARE_TABS,
       activeTab,
-      filterLabel: 'Benefit Year',
+      filterLabel: 'Benefit year',
       filterOptions: topFilterOptions(rows.map((r) => r._filterVal || '')),
       sourceTotalRows: ctx.tableCount('cms_medicaid_drug_spending'),
       scannedRows: raw.length,
       columns: [
-        { key: 'brand', label: 'Brand Name' },
-        { key: 'generic', label: 'Generic Name' },
+        { key: 'brand', label: 'Brand name' },
+        { key: 'generic', label: 'Generic name' },
         { key: 'manufacturer', label: 'Manufacturer' },
-        { key: 'spending', label: 'Gross Spending', align: 'right', mono: true },
+        { key: 'spending', label: 'Gross spending', align: 'right', mono: true },
         { key: 'claims', label: 'Claims', align: 'right', mono: true },
         { key: 'year', label: 'Year', align: 'right', mono: true },
       ],
@@ -242,23 +242,23 @@ export async function loadHealthcareExplorer(
   ).catch(warnEmpty('dashboardExplorer', 'slice'));
   const rows = transformPartDExplorerRows(raw);
   return {
-    title: 'Explore Medicare/Medicaid Drug Spending & Hospital Reports',
+    title: 'Explore Medicare and Medicaid drug spending and hospital reports',
     subtitle: 'Gross Medicare Part D prescription spending before manufacturer rebates — search any drug or pharmaceutical company.',
-    searchPlaceholder: 'Search drug name or manufacturer (e.g. Eliquis, Ozempic, Eli Lilly, Pfizer)...',
+    searchPlaceholder: 'Search drug name or manufacturer (e.g. Eliquis, Ozempic, Eli Lilly, Pfizer)…',
     sourceTable: 'cms_part_d_drug_spending',
     tabs: HEALTHCARE_TABS,
     activeTab,
-    filterLabel: 'Benefit Year',
+    filterLabel: 'Benefit year',
     filterOptions: topFilterOptions(rows.map((r) => r._filterVal || '')),
     sourceTotalRows: ctx.tableCount('cms_part_d_drug_spending'),
     scannedRows: raw.length,
     columns: [
-      { key: 'brand', label: 'Brand Name' },
+      { key: 'brand', label: 'Brand name' },
       { key: 'generic', label: 'Generic' },
       { key: 'manufacturer', label: 'Manufacturer' },
-      { key: 'spending', label: 'Total Spending', align: 'right', mono: true },
+      { key: 'spending', label: 'Total spending', align: 'right', mono: true },
       { key: 'beneficiaries', label: 'Beneficiaries', align: 'right', mono: true },
-      { key: 'perBene', label: 'Per Patient', align: 'right', mono: true },
+      { key: 'perBene', label: 'Per patient', align: 'right', mono: true },
       { key: 'year', label: 'Year', align: 'right', mono: true },
     ],
     rows,

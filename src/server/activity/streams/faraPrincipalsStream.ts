@@ -33,7 +33,7 @@ export function transformFaraPrincipalActivityRows(
     }
     const detailParts = [
       r.country,
-      r.reg ? `Reg. #${r.reg}` : '',
+      r.reg ? `Registration ${r.reg}` : '',
       r.status,
     ].filter(Boolean);
     items.push({

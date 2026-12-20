@@ -12,19 +12,19 @@ import {
 } from '../explorerCore.ts';
 
 const MONEY_TABS: DashboardExplorerTab[] = [
-  { id: 'issues', label: 'Lobbying by Policy Issue', sourceTable: 'lobbying_issue_financial_observations' },
-  { id: 'spenders', label: 'FEC Outside Spenders', sourceTable: 'fec_outside_spending_spenders' },
+  { id: 'issues', label: 'Lobbying by policy issue', sourceTable: 'lobbying_issue_financial_observations' },
+  { id: 'spenders', label: 'FEC outside spenders', sourceTable: 'fec_outside_spending_spenders' },
 ];
 
 const EXPLORER_LDA_ISSUE_NAMES: Record<string, string> = {
-  HCR: 'Health Issues', MMM: 'Medicare & Medicaid', PHA: 'Pharmacy',
-  TAX: 'Taxation', BUD: 'Budget & Appropriations', ENG: 'Energy & Nuclear',
-  ENV: 'Environment & Superfund', DEF: 'Defense', FIN: 'Financial Institutions',
+  HCR: 'Health issues', MMM: 'Medicare and Medicaid', PHA: 'Pharmacy',
+  TAX: 'Taxation', BUD: 'Budget and appropriations', ENG: 'Energy and nuclear',
+  ENV: 'Environment and Superfund', DEF: 'Defense', FIN: 'Financial institutions',
   TEC: 'Telecommunications', TRD: 'Trade', TRA: 'Transportation',
-  CPI: 'Computer Industry', EDU: 'Education', AGR: 'Agriculture',
-  BAN: 'Banking', FUE: 'Fuel, Gas & Oil', UTI: 'Utilities',
-  HOU: 'Housing', IMM: 'Immigration', LAW: 'Law Enforcement',
-  LBR: 'Labor & Workplace', RET: 'Retirement', VET: 'Veterans',
+  CPI: 'Computer industry', EDU: 'Education', AGR: 'Agriculture',
+  BAN: 'Banking', FUE: 'Fuel, gas, and oil', UTI: 'Utilities',
+  HOU: 'Housing', IMM: 'Immigration', LAW: 'Law enforcement',
+  LBR: 'Labor and workplace', RET: 'Retirement', VET: 'Veterans',
 };
 
 export function transformFecOutsideSpenderExplorerRows(
@@ -155,21 +155,21 @@ export async function loadMoneyInfluenceExplorer(
     ).catch(warnEmpty('dashboardExplorer', 'slice'));
     const rows = transformFecOutsideSpenderExplorerRows(raw);
     return {
-      title: 'Explore Lobbying Spending & FEC Outside Spenders',
-      subtitle: 'Super PACs and committees reporting independent expenditures to the FEC, aggregated by committee and cycle.',
-      searchPlaceholder: 'Search PAC or committee name, candidate, or FEC ID...',
+      title: 'Explore lobbying spending and FEC outside spenders',
+      subtitle: 'Committees reporting independent expenditures to the FEC, aggregated by committee and cycle.',
+      searchPlaceholder: 'Search PAC or committee name, candidate, or FEC ID…',
       sourceTable: 'fec_outside_spending_spenders',
       tabs: MONEY_TABS,
       activeTab,
-      filterLabel: 'Election Cycle',
+      filterLabel: 'Election cycle',
       filterOptions: topFilterOptions(rows.map((r) => r._filterVal || '')),
       sourceTotalRows: ctx.tableCount('fec_outside_spending_spenders'),
       scannedRows: raw.length,
       columns: [
-        { key: 'committee', label: 'Committee / Super PAC' },
+        { key: 'committee', label: 'Committee' },
         { key: 'id', label: 'FEC ID', mono: true, officialIdType: 'fec' },
         { key: 'cycle', label: 'Cycle', mono: true },
-        { key: 'total', label: 'Total Spent', align: 'right', mono: true },
+        { key: 'total', label: 'Total spent', align: 'right', mono: true },
         { key: 'support', label: 'Support', align: 'right', mono: true },
         { key: 'oppose', label: 'Oppose', align: 'right', mono: true },
       ],
@@ -186,22 +186,22 @@ export async function loadMoneyInfluenceExplorer(
   ).catch(warnEmpty('dashboardExplorer', 'slice'));
   const rows = transformLobbyingIssueExplorerRows(raw);
   return {
-    title: 'Explore Lobbying Spending & FEC Outside Spenders',
+    title: 'Explore lobbying spending and FEC outside spenders',
     subtitle: 'Senate LDA lobbying income (outside firms) and in-house expenses grouped by policy issue.',
-    searchPlaceholder: 'Search policy issue or LDA code (e.g. Health, Energy, TAX, HCR)...',
+    searchPlaceholder: 'Search policy issue or LDA code (e.g. Health, Energy, TAX, HCR)…',
     sourceTable: 'lobbying_issue_financial_observations',
     tabs: MONEY_TABS,
     activeTab,
-    filterLabel: 'Filing Year',
+    filterLabel: 'Filing year',
     filterOptions: topFilterOptions(rows.map((r) => r._filterVal || '')),
     sourceTotalRows: ctx.tableCount('lobbying_issue_financial_observations'),
     scannedRows: raw.length,
     columns: [
       { key: 'code', label: 'Code', mono: true },
-      { key: 'issue', label: 'Policy Issue' },
+      { key: 'issue', label: 'Policy issue' },
       { key: 'year', label: 'Year', mono: true },
-      { key: 'income', label: 'Firm Income', align: 'right', mono: true },
-      { key: 'expenses', label: 'In-House Expenses', align: 'right', mono: true },
+      { key: 'income', label: 'Firm income', align: 'right', mono: true },
+      { key: 'expenses', label: 'In-house expenses', align: 'right', mono: true },
       { key: 'filings', label: 'Filings', align: 'right', mono: true },
     ],
     rows,

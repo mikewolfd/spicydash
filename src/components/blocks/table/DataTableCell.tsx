@@ -174,7 +174,7 @@ export function DataTableCell({ row, col, colIdx }: DataTableCellProps) {
         )}
       </div>
       {cellSubtext && (
-        <div className="mt-0.5 font-sans text-xs font-normal leading-snug text-ink-muted whitespace-normal line-clamp-2">
+        <div className="mt-0.5 font-sans text-xs font-normal leading-snug text-ink-muted whitespace-normal">
           {cellSubtext}
         </div>
       )}

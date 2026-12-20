@@ -70,10 +70,10 @@ export function hydrateHearingIntelligenceInsight(
           channel: ch.handle || ch.title,
           role:
             ch.role === 'primary'
-              ? 'Primary Committee Feed'
+              ? 'Primary committee feed'
               : ch.role
                 ? ch.role.charAt(0).toUpperCase() + ch.role.slice(1)
-                : 'Official Channel',
+                : 'Official channel',
         },
       };
     });
@@ -88,10 +88,10 @@ export function hydrateHearingIntelligenceInsight(
             scopeNote: `${witnessAcceptedCount.toLocaleString('en-US')} accepted decisions · ${distinctWitnessCount.toLocaleString('en-US')} witness appearances (one person can appear multiple times) · ${distinctLobbyistCount.toLocaleString('en-US')} distinct Senate LDA lobbyists`,
             sourceTable: 'spicyentities.witness-appearance-decisions',
             columns: [
-              { key: 'witness', label: 'Hearing Witness' },
-              { key: 'org', label: 'Stated Organization' },
+              { key: 'witness', label: 'Hearing witness' },
+              { key: 'org', label: 'Stated organization' },
               { key: 'chamber', label: 'Chamber' },
-              { key: 'lobbyistId', label: 'LDA Lobbyist ID', align: 'right' as const, mono: true },
+              { key: 'lobbyistId', label: 'LDA lobbyist ID', align: 'right' as const, mono: true },
             ],
             rows: joinedWitnessRows,
           },
@@ -123,10 +123,10 @@ export function hydrateHearingIntelligenceInsight(
               'Official House and Senate committee hearing video channels indexed in the congressional video directory.',
             sourceTable: 'congressional-tech.channels',
             columns: [
-              { key: 'committee', label: 'Congressional Committee' },
+              { key: 'committee', label: 'Congressional committee' },
               { key: 'chamber', label: 'Chamber' },
-              { key: 'channel', label: 'Video Channel' },
-              { key: 'role', label: 'Channel Role' },
+              { key: 'channel', label: 'Video channel' },
+              { key: 'role', label: 'Channel role' },
             ],
             rows: liveChannelRows,
           },
@@ -206,7 +206,7 @@ export function hydrateHearingIntelligenceInsight(
       title: 'Hearing testimony and witness-lobbyist counts',
       subtitle: `Separate counts for match decisions, witness appearances, distinct lobbyists, and testimony links${asOfSuffix}.`,
       variant: 'horizontal',
-      primarySeriesName: 'Recorded Count',
+      primarySeriesName: 'Recorded count',
       unit: 'count',
       sourceTable: 'spicyentities.witness-appearance-decisions',
       points: [

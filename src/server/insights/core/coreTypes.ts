@@ -281,7 +281,7 @@ export function formatShortDate(iso: string): string {
 
 export function titleCaseOrg(raw: string): string {
   const cleaned = raw.trim().replace(/\s+/g, ' ');
-  if (!cleaned) return 'Unknown Organization';
+  if (!cleaned) return 'Unknown organization';
   const isAllCaps = cleaned === cleaned.toUpperCase() && /[A-Z]/.test(cleaned);
   if (!isAllCaps) return cleaned;
   const keepUpper = new Set([
@@ -306,26 +306,26 @@ export function titleCaseOrg(raw: string): string {
 }
 
 export const LDA_ISSUE_LABELS: Record<string, string> = {
-  TAX: 'Taxation & IRS Policy',
-  BUD: 'Federal Budget & Appropriations',
-  TRD: 'Trade & Tariffs',
-  HCR: 'Healthcare & Pharmaceuticals',
-  DEF: 'Defense & National Security',
-  ENG: 'Energy & Nuclear Power',
-  FIN: 'Banking & Financial Services',
-  MMM: 'Medicare & Medicaid',
-  TEC: 'Telecom & Technology',
-  ENV: 'Environment & Superfund',
-  TRA: 'Transportation & Infrastructure',
-  COM: 'Communications & Media',
-  AGR: 'Agriculture & Food',
-  EDU: 'Education Policy',
-  NAT: 'Natural Resources & Public Lands',
-  CPT: 'Copyright & Intellectual Property',
+  TAX: 'Taxation and IRS policy',
+  BUD: 'Federal budget and appropriations',
+  TRD: 'Trade and tariffs',
+  HCR: 'Healthcare and pharmaceuticals',
+  DEF: 'Defense and national security',
+  ENG: 'Energy and nuclear power',
+  FIN: 'Banking and financial services',
+  MMM: 'Medicare and Medicaid',
+  TEC: 'Telecom and technology',
+  ENV: 'Environment and Superfund',
+  TRA: 'Transportation and infrastructure',
+  COM: 'Communications and media',
+  AGR: 'Agriculture and food',
+  EDU: 'Education policy',
+  NAT: 'Natural resources and public lands',
+  CPT: 'Copyright and intellectual property',
   IMM: 'Immigration',
-  LBR: 'Labor & Workplace Rules',
-  SCI: 'Science & AI Research',
-  GOV: 'Government Contracting',
+  LBR: 'Labor and workplace rules',
+  SCI: 'Science and AI research',
+  GOV: 'Government contracting',
 };
 
 export function cleanDrugBrand(raw: string): string {

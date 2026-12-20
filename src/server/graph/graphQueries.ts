@@ -45,14 +45,14 @@ function humanizeRelationshipEndpointLabel(
   if (nomLabel) return nomLabel;
   if (!isRawOpaqueRelationshipId(trimmed)) return normalizeDisplayName(trimmed);
   if (relType === 'former_official_of') {
-    return /^\d+$/.test(trimmed) ? `Former Official (LDA #${trimmed})` : 'Former Agency Official';
+    return /^\d+$/.test(trimmed) ? `Former official (LDA #${trimmed})` : 'Former agency official';
   }
   if (relType === 'testified_representing') {
     const cleanRole = cleanRoleDetail(roleDetail);
     if (cleanRole && cleanRole.length <= 48) return `Witness: ${cleanRole}`;
-    return `Congressional Witness (#${trimmed.slice(0, 6)})`;
+    return `Congressional witness (#${trimmed.slice(0, 6)})`;
   }
-  return `Connected Record (#${trimmed.slice(0, 6)})`;
+  return `Connected record (#${trimmed.slice(0, 6)})`;
 }
 
 function resolveCanonicalRelationshipEntity(
@@ -412,7 +412,7 @@ export async function queryLivingLawLineage(
         ? `CFR Authority Index (Title ${a.usc_title})`
         : a.see_also
           ? `See: ${a.see_also}`
-          : 'Federal Statutory Cross-Reference',
+          : 'Federal statutory cross-reference',
       seeAlso: a.see_also || undefined,
       relatedInsightId: 'insight-popular-act-churn',
     })),
@@ -477,7 +477,7 @@ export async function queryLifecycleTimeline(
         entityDestination: agencyDestination(ev.result),
         relatedDestination: ev.originals.length === 1 ? agencyDestination(ev.originals[0]) : undefined,
         entityName: resName,
-        entityKind: 'Federal Agency',
+        entityKind: 'Federal agency',
         eventKind: 'agency_succession',
         relatedId: ev.originals[0],
         relatedName: origLabel,

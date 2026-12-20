@@ -49,7 +49,7 @@ export function buildEntityGraphLinksAndIdentifiers(
     exactCommittee.website &&
     /^https?:\/\//i.test(exactCommittee.website)
   ) {
-    externalLinks.push({ label: 'Official Committee Website', url: exactCommittee.website });
+    externalLinks.push({ label: 'Official committee website', url: exactCommittee.website });
   }
 
   const identifiers: LiveArchetypeDossier['identifiers'] = [];
@@ -69,7 +69,7 @@ export function buildEntityGraphLinksAndIdentifiers(
     });
   } else if (exactCommittee) {
     identifiers.push({
-      label: 'Committee Code',
+      label: 'Committee code',
       value: exactCommittee.system_code.toUpperCase(),
       system: 'plain',
     });
@@ -91,7 +91,7 @@ export function buildEntityGraphLinksAndIdentifiers(
     }
     identifiers.push({
       label: 'Status',
-      value: exactCommittee.is_current ? 'Active Committee' : 'Historical Committee',
+      value: exactCommittee.is_current ? 'Active committee' : 'Historical committee',
       system: 'plain',
     });
   } else if (resolvedOrg) {
@@ -107,7 +107,7 @@ export function buildEntityGraphLinksAndIdentifiers(
     if (resolvedOrg.fecCommitteeId) {
       const fecLink = composeOfficialSourceLink(resolvedOrg.fecCommitteeId, 'fec');
       identifiers.push({
-        label: 'FEC Committee ID',
+        label: 'FEC committee ID',
         value: resolvedOrg.fecCommitteeId,
         system: 'fec_committee',
         href: fecLink?.url,
@@ -142,7 +142,7 @@ export function buildEntityGraphLinksAndIdentifiers(
       href: directOfficial?.url,
     });
   } else if (!resolved.resolvedPersonName) {
-    identifiers.push({ label: 'Subject Query', value: key, system: 'plain' });
+    identifiers.push({ label: 'Subject query', value: key, system: 'plain' });
   }
 
   if (person?.bioguide) {
@@ -328,17 +328,17 @@ export function buildEntityGraphRelationshipsTable(
   const { matchedEdges, totalEdgeCount, conflictCount } = resolved;
   if (matchedEdges.length === 0) return [];
   const edgeColumns: LiveArchetypeDossier['tables'][number]['columns'] = [
-    { key: 'subject', label: 'Person or Organization' },
+    { key: 'subject', label: 'Person or organization' },
     { key: 'relation', label: 'Relationship' },
-    { key: 'object', label: 'Connected Entity' },
-    { key: 'dates', label: 'Dates / Status', mono: true },
-    { key: 'detail', label: 'Role / Source Detail' },
-    ...(conflictCount > 0 ? [{ key: 'flag', label: 'Data Flag' }] : []),
+    { key: 'object', label: 'Connected entity' },
+    { key: 'dates', label: 'Dates or status', mono: true },
+    { key: 'detail', label: 'Role or source detail' },
+    ...(conflictCount > 0 ? [{ key: 'flag', label: 'Data flag' }] : []),
   ];
   return [
     {
       id: 'archetype-edges',
-      title: 'Public-Record Relationships',
+      title: 'Public-record relationships',
       subtitle:
         'Direct roles, memberships, testimony, and institutional ties matched to this public record.',
       sourceTable: 'spicyentities.projected_relationships',
@@ -353,8 +353,8 @@ export function buildEntityGraphRelationshipsTable(
         const relLabel =
           e.relationshipType === 'committee_member'
             ? e.isCurrent
-              ? 'Current Committee Member'
-              : 'Former Committee Member'
+              ? 'Current committee member'
+              : 'Former committee member'
             : formatRelationshipLabel(e.relationshipType);
         return {
           id: e.key,
@@ -363,7 +363,7 @@ export function buildEntityGraphRelationshipsTable(
             relation: relLabel,
             object: e.objectLabel,
             dates: formatEdgeDates(e, '—'),
-            detail: e.roleDetail ? truncateText(e.roleDetail, 140, '...') : '-',
+            detail: e.roleDetail ? truncateText(e.roleDetail, 140, '…') : '-',
             ...(conflictCount > 0 ? { flag: e.conflict ? 'Data conflict flag' : '-' } : {}),
           },
         };

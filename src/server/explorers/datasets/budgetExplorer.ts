@@ -14,8 +14,8 @@ import {
 } from '../explorerCore.ts';
 
 const BUDGET_TABS: DashboardExplorerTab[] = [
-  { id: 'estimates', label: 'CBO Cost Estimates', sourceTable: 'cbo_cost_estimates' },
-  { id: 'history', label: 'Historical Budget (1962–Present)', sourceTable: 'cbo_eval_actuals' },
+  { id: 'estimates', label: 'CBO cost estimates', sourceTable: 'cbo_cost_estimates' },
+  { id: 'history', label: 'Historical budget (1962–present)', sourceTable: 'cbo_eval_actuals' },
 ];
 
 export function transformBudgetHistoryRows(
@@ -73,7 +73,7 @@ export function transformBudgetEstimateRows(
       const billId = s(r.bill_id);
       const billType = s(r.bill_type);
       const billNum = s(r.bill_number);
-      const billLabel = billType && billNum ? fmtBillCode(billType, billNum) : billId || 'CBO Estimate';
+      const billLabel = billType && billNum ? fmtBillCode(billType, billNum) : billId || 'CBO estimate';
       const congress = s(r.congress);
       const pubId = s(r.publication_id);
       const cboUrl = /^\d+$/.test(pubId) ? `https://www.cbo.gov/publication/${pubId}` : '';
@@ -116,9 +116,9 @@ export async function loadBudgetExplorer(
     ).catch(warnEmpty('dashboardExplorer', 'slice'));
     const rows = transformBudgetHistoryRows(raw);
     return {
-      title: 'Explore Federal Budget History & CBO Cost Estimates',
+      title: 'Explore federal budget history and CBO cost estimates',
       subtitle: 'CBO historical federal outlays, revenues, deficits, debt held by the public, and nominal GDP (in billions of dollars).',
-      searchPlaceholder: 'Search by fiscal year (e.g. 2024, 1999, 2009)...',
+      searchPlaceholder: 'Search by fiscal year (e.g. 2024, 1999, 2009)…',
       sourceTable: 'cbo_eval_actuals',
       tabs: BUDGET_TABS,
       activeTab,
@@ -127,11 +127,11 @@ export async function loadBudgetExplorer(
       sourceTotalRows: ctx.tableCount('cbo_eval_actuals'),
       scannedRows: raw.length,
       columns: [
-        { key: 'year', label: 'Fiscal Year', mono: true },
-        { key: 'outlays', label: 'Total Outlays', align: 'right', mono: true },
-        { key: 'revenues', label: 'Total Revenues', align: 'right', mono: true },
-        { key: 'deficit', label: 'Surplus / Deficit', align: 'right', mono: true },
-        { key: 'debt', label: 'Public Debt', align: 'right', mono: true },
+        { key: 'year', label: 'Fiscal year', mono: true },
+        { key: 'outlays', label: 'Total outlays', align: 'right', mono: true },
+        { key: 'revenues', label: 'Total revenues', align: 'right', mono: true },
+        { key: 'deficit', label: 'Surplus or deficit', align: 'right', mono: true },
+        { key: 'debt', label: 'Public debt', align: 'right', mono: true },
         { key: 'gdp', label: 'Nominal GDP', align: 'right', mono: true },
       ],
       rows,
@@ -147,9 +147,9 @@ export async function loadBudgetExplorer(
   ).catch(warnEmpty('dashboardExplorer', 'slice'));
   const rows = transformBudgetEstimateRows(raw);
   return {
-    title: 'Explore CBO Cost Estimates & Budget History',
+    title: 'Explore CBO cost estimates and budget history',
     subtitle: 'Searchable Congressional Budget Office legislative cost scores with direct CBO publication links.',
-    searchPlaceholder: 'Search bills, programs, or keywords (e.g. Medicare, defense, H.R.)...',
+    searchPlaceholder: 'Search bills, programs, or keywords (e.g. Medicare, defense, H.R.)…',
     sourceTable: 'cbo_cost_estimates',
     tabs: BUDGET_TABS,
     activeTab,
@@ -158,8 +158,8 @@ export async function loadBudgetExplorer(
     sourceTotalRows: ctx.tableCount('cbo_cost_estimates'),
     scannedRows: raw.length,
     columns: [
-      { key: 'bill', label: 'Bill / Measure', mono: true },
-      { key: 'title', label: 'Cost Estimate Title' },
+      { key: 'bill', label: 'Bill or measure', mono: true },
+      { key: 'title', label: 'Cost estimate title' },
       { key: 'congress', label: 'Congress', mono: true },
       { key: 'date', label: 'Published', mono: true },
     ],

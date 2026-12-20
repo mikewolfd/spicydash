@@ -52,7 +52,7 @@ function buildAgencyIdentifiersAndLinks(
     ? `https://www.federalregister.gov/agencies/${encodeURIComponent(agency.slug)}`
     : undefined;
   if (frAgencyUrl) {
-    externalLinks.push({ label: 'FederalRegister.gov Agency', url: frAgencyUrl });
+    externalLinks.push({ label: 'FederalRegister.gov agency', url: frAgencyUrl });
   }
   const primaryRegCode = agency.regulations_gov_codes[0];
   const regGovUrl = primaryRegCode
@@ -85,14 +85,14 @@ function buildAgencyIdentifiersAndLinks(
   }
   if (agency.regulations_gov_codes.length) {
     identifiers.push({
-      label: 'Regulations.gov Code',
+      label: 'Regulations.gov code',
       value: agency.regulations_gov_codes.join(', '),
       system: 'regulations_gov',
       href: regGovUrl,
     });
   }
   if (parentAgency) {
-    identifiers.push({ label: 'Parent Department', value: parentAgency.name });
+    identifiers.push({ label: 'Parent department', value: parentAgency.name });
   }
   return { externalLinks, identifiers };
 }
@@ -339,7 +339,7 @@ export async function buildFederalAgencyDossier(
 
   const subtitleParts = [
     agency.short_name || '',
-    parentAgency ? `Component of ${parentAgency.name}` : 'Federal Agency Profile',
+    parentAgency ? `Component of ${parentAgency.name}` : 'Federal agency profile',
   ].filter(Boolean);
 
   const agencyStaleData = buildStaleDataNotice([
@@ -373,7 +373,7 @@ export async function buildFederalAgencyDossier(
     plainSummary,
     whyItMatters: '',
     externalLinks,
-    identifiersHeading: 'Agency Record',
+    identifiersHeading: 'Agency record',
     identifiers,
     stats,
     lineageStages:
@@ -381,7 +381,7 @@ export async function buildFederalAgencyDossier(
         ? lineageStages
         : [
             {
-              label: `Active Federal Agency — ${agencyName}`,
+              label: `Active federal agency — ${agencyName}`,
               detail: parentAgency
                 ? `Component agency within ${parentAgency.name}. No predecessor mergers or formal renames are recorded in the Federal Register agency lineage table.`
                 : 'Independent or cabinet-level federal agency listed in the Federal Register directory with no recorded predecessor mergers or renames.',

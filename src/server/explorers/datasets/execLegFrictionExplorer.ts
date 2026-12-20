@@ -16,8 +16,8 @@ import {
 } from '../explorerCore.ts';
 
 const EXEC_LEG_TABS: DashboardExplorerTab[] = [
-  { id: 'orders', label: 'Executive Orders', sourceTable: 'executive_order_observations' },
-  { id: 'saps', label: 'White House Bill Statements (SAPs)', sourceTable: 'administration_policy_statements' },
+  { id: 'orders', label: 'Executive orders', sourceTable: 'executive_order_observations' },
+  { id: 'saps', label: 'White House bill statements (SAPs)', sourceTable: 'administration_policy_statements' },
 ];
 
 export function transformPolicyStatementExplorerRows(
@@ -93,9 +93,9 @@ export async function loadExecLegFrictionExplorer(
     ).catch(warnEmpty('dashboardExplorer', 'slice'));
     const rows = transformPolicyStatementExplorerRows(raw);
     return {
-      title: 'Explore Executive Orders & White House Bill Statements',
+      title: 'Explore executive orders and White House bill statements',
       subtitle: 'Official OMB Statements of Administration Policy announcing White House positions and veto threats on legislation.',
-      searchPlaceholder: 'Search bill number, policy topic, or administration...',
+      searchPlaceholder: 'Search bill number, policy topic, or administration…',
       sourceTable: 'administration_policy_statements',
       tabs: EXEC_LEG_TABS,
       activeTab,
@@ -104,7 +104,7 @@ export async function loadExecLegFrictionExplorer(
       sourceTotalRows: ctx.tableCount('administration_policy_statements'),
       scannedRows: raw.length,
       columns: [
-        { key: 'title', label: 'Statement Title & Bill' },
+        { key: 'title', label: 'Statement title and bill' },
         { key: 'admin', label: 'Administration' },
         { key: 'congress', label: 'Congress', mono: true },
         { key: 'date', label: 'Issued', mono: true },
@@ -122,9 +122,9 @@ export async function loadExecLegFrictionExplorer(
   ).catch(warnEmpty('dashboardExplorer', 'slice'));
   const rows = transformExecutiveOrderExplorerRows(raw);
   return {
-    title: 'Explore Executive Orders & White House Bill Statements',
+    title: 'Explore executive orders and White House bill statements',
     subtitle: 'Full searchable archive of Presidential Executive Orders — click any order to read full text and legal references.',
-    searchPlaceholder: 'Search EO number, title, topic, or President...',
+    searchPlaceholder: 'Search EO number, title, topic, or President…',
     sourceTable: 'executive_order_observations',
     tabs: EXEC_LEG_TABS,
     activeTab,
@@ -133,10 +133,10 @@ export async function loadExecLegFrictionExplorer(
     sourceTotalRows: ctx.tableCount('executive_order_observations'),
     scannedRows: raw.length,
     columns: [
-      { key: 'eo', label: 'Order #', mono: true },
-      { key: 'title', label: 'Executive Order Title' },
+      { key: 'eo', label: 'Order number', mono: true },
+      { key: 'title', label: 'Executive order title' },
       { key: 'president', label: 'President' },
-      { key: 'signed', label: 'Signed Date', mono: true },
+      { key: 'signed', label: 'Signed date', mono: true },
     ],
     rows,
   };

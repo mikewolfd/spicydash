@@ -16,16 +16,16 @@ export function transformGaoRecommendationExplorerRows(
     .sort((a, b) => s(b.publication_date).localeCompare(s(a.publication_date)))
     .map((r, i) => {
       const pub = s(r.publication_number);
-      const agency = s(r.agency, 'Federal Agency');
+      const agency = s(r.agency, 'Federal agency');
       const status = s(r.status, 'Open');
       return {
         id: `gao-r-${s(r.recommendation_id) || i}`,
         _filterVal: status,
         cells: {
-          report: pub || 'GAO Report',
+          report: pub || 'GAO report',
           title: s(r.publication_title),
           agency,
-          status: s(r.priority).toLowerCase().includes('priority') ? `${status} (Priority)` : status,
+          status: s(r.priority).toLowerCase().includes('priority') ? `${status} (priority)` : status,
           date: s(r.publication_date).slice(0, 10) || '—',
         },
         cellSubtext: s(r.recommendation)
@@ -60,18 +60,18 @@ export async function loadGaoOversightExplorer(
   ).catch(warnEmpty('dashboardExplorer', 'slice'));
   const rows = transformGaoRecommendationExplorerRows(raw);
   return {
-    title: 'Explore GAO Watchdog Audits & Open Recommendations',
+    title: 'Explore GAO watchdog audits and open recommendations',
     subtitle: 'Searchable Government Accountability Office recommendations by agency, status, and priority.',
-    searchPlaceholder: 'Search GAO report number, agency, or oversight topic...',
+    searchPlaceholder: 'Search GAO report number, agency, or oversight topic…',
     sourceTable: 'gao_recommendations',
     activeTab: 'default',
-    filterLabel: 'Recommendation Status',
+    filterLabel: 'Recommendation status',
     filterOptions: topFilterOptions(rows.map((r) => r._filterVal || '')),
     sourceTotalRows: ctx.tableCount('gao_recommendations'),
     scannedRows: raw.length,
     columns: [
-      { key: 'report', label: 'Report #', mono: true, officialIdType: 'gao' },
-      { key: 'title', label: 'Audit Title & Recommendation' },
+      { key: 'report', label: 'Report number', mono: true, officialIdType: 'gao' },
+      { key: 'title', label: 'Audit title and recommendation' },
       { key: 'agency', label: 'Agency' },
       { key: 'status', label: 'Status' },
       { key: 'date', label: 'Published', mono: true },

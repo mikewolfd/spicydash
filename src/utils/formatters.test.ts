@@ -20,9 +20,9 @@ test('formatAllFilterOptionLabel properly pluralizes every explorer filter label
   assert.equal(formatAllFilterOptionLabel('Country'), 'All countries');
   assert.equal(formatAllFilterOptionLabel('Recommendation Status'), 'All recommendation statuses');
   assert.equal(formatAllFilterOptionLabel('Report Status'), 'All report statuses');
-  assert.equal(formatAllFilterOptionLabel('Agency / Body'), 'All agencies & bodies');
-  assert.equal(formatAllFilterOptionLabel('Policy Area / Stage'), 'All policy areas & stages');
-  assert.equal(formatAllFilterOptionLabel('Era / Precedent'), 'All eras & precedents');
+  assert.equal(formatAllFilterOptionLabel('Agency / Body'), 'All agencies and bodies');
+  assert.equal(formatAllFilterOptionLabel('Policy Area / Stage'), 'All policy areas and stages');
+  assert.equal(formatAllFilterOptionLabel('Era / Precedent'), 'All eras and precedents');
   assert.equal(formatAllFilterOptionLabel('FCC Bureau'), 'All FCC bureaus');
   assert.equal(formatAllFilterOptionLabel('SEC Form'), 'All SEC forms');
   assert.equal(formatAllFilterOptionLabel('U.S. Code Title'), 'All U.S. Code titles');
