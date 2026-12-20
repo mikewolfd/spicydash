@@ -302,3 +302,107 @@ test('Rule 12: enforces 250-line function ceiling with a shrinking-only baseline
     }
   );
 });
+
+test('Rule 13: catches package.json and package-lock.json drift', () => {
+  const pkgJson = JSON.stringify(
+    {
+      name: 'fixture-app',
+      dependencies: { react: '^19.0.0' },
+      devDependencies: { 'happy-dom': '^20.0.0', vitest: '^3.0.0' },
+    },
+    null,
+    2
+  );
+
+  // 1. Missing package-lock.json
+  withTempRepo(
+    {
+      'package.json': pkgJson,
+      'src/App.tsx': 'export const ok = 1;\n',
+    },
+    (dir) => {
+      const result = checkRepoStandards(dir, {
+        oversizedBaseline: {},
+        oversizedFunctionsBaseline: {},
+      });
+      assert.equal(result.passed, false);
+      assert.ok(
+        result.violations.some(
+          (v) => v.rule === 'package-lock-sync' && /missing/i.test(v.detail)
+        )
+      );
+    }
+  );
+
+  // 2. Lockfile missing a devDependency + version mismatch + missing resolved package entry
+  const staleLock = JSON.stringify(
+    {
+      name: 'fixture-app',
+      lockfileVersion: 3,
+      packages: {
+        '': {
+          name: 'fixture-app',
+          dependencies: { react: '^18.0.0' },
+          devDependencies: { vitest: '^3.0.0' },
+        },
+        'node_modules/react': { version: '18.3.1' },
+      },
+    },
+    null,
+    2
+  );
+  withTempRepo(
+    {
+      'package.json': pkgJson,
+      'package-lock.json': staleLock,
+      'src/App.tsx': 'export const ok = 1;\n',
+    },
+    (dir) => {
+      const result = checkRepoStandards(dir, {
+        oversizedBaseline: {},
+        oversizedFunctionsBaseline: {},
+      });
+      assert.equal(result.passed, false);
+      const hits = result.violations.filter((v) => v.rule === 'package-lock-sync');
+      assert.ok(hits.some((v) => v.detail.includes('"happy-dom"')));
+      assert.ok(hits.some((v) => v.detail.includes('"react"')));
+      assert.ok(hits.some((v) => v.detail.includes('node_modules/vitest')));
+    }
+  );
+
+  // 3. Clean synced package.json and package-lock.json passes
+  const cleanLock = JSON.stringify(
+    {
+      name: 'fixture-app',
+      lockfileVersion: 3,
+      packages: {
+        '': {
+          name: 'fixture-app',
+          dependencies: { react: '^19.0.0' },
+          devDependencies: { 'happy-dom': '^20.0.0', vitest: '^3.0.0' },
+        },
+        'node_modules/react': { version: '19.0.0' },
+        'node_modules/happy-dom': { version: '20.0.0' },
+        'node_modules/vitest': { version: '3.0.0' },
+      },
+    },
+    null,
+    2
+  );
+  withTempRepo(
+    {
+      'package.json': pkgJson,
+      'package-lock.json': cleanLock,
+      'src/App.tsx': 'export const ok = 1;\n',
+    },
+    (dir) => {
+      const result = checkRepoStandards(dir, {
+        oversizedBaseline: {},
+        oversizedFunctionsBaseline: {},
+      });
+      assert.equal(result.passed, true);
+      assert.equal(result.violations.length, 0);
+    }
+  );
+});
+

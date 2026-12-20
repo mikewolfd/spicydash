@@ -3,6 +3,8 @@
  *   - scripts/check-standards.ts
  *   - scripts/audit-dag-csv.ts
  */
+import fs from 'node:fs';
+import path from 'node:path';
 import {
   extractComments,
   isCodeFile,
@@ -618,3 +620,131 @@ export function findFunctionsWithLineCounts(
 
   return entries;
 }
+
+const DEP_SECTIONS = [
+  'dependencies',
+  'devDependencies',
+  'optionalDependencies',
+  'peerDependencies',
+] as const;
+
+type DepSection = (typeof DEP_SECTIONS)[number];
+
+interface PackageManifestShape {
+  dependencies?: Record<string, string>;
+  devDependencies?: Record<string, string>;
+  optionalDependencies?: Record<string, string>;
+  peerDependencies?: Record<string, string>;
+}
+
+interface PackageLockShape {
+  packages?: Record<string, PackageManifestShape & { version?: string }>;
+}
+
+function asRecord(val: unknown): Record<string, string> {
+  if (!val || typeof val !== 'object' || Array.isArray(val)) return {};
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(val as Record<string, unknown>)) {
+    if (typeof v === 'string') out[k] = v;
+  }
+  return out;
+}
+
+export function findPackageLockViolations(root: string): ViolationItem[] {
+  const pkgPath = path.join(root, 'package.json');
+  if (!fs.existsSync(pkgPath)) return [];
+
+  const lockPath = path.join(root, 'package-lock.json');
+  if (!fs.existsSync(lockPath)) {
+    return [
+      {
+        rule: 'package-lock-sync',
+        file: 'package-lock.json',
+        detail: 'package-lock.json is missing; run `npm install` to generate a lockfile that matches package.json',
+      },
+    ];
+  }
+
+  let pkg: PackageManifestShape;
+  let lock: PackageLockShape;
+  try {
+    pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8')) as PackageManifestShape;
+  } catch (err) {
+    // Surface manifest parse failure as a structured standards violation.
+    return [
+      {
+        rule: 'package-lock-sync',
+        file: 'package.json',
+        detail: `Failed to parse package.json: ${err instanceof Error ? err.message : String(err)}`,
+      },
+    ];
+  }
+
+  try {
+    lock = JSON.parse(fs.readFileSync(lockPath, 'utf8')) as PackageLockShape;
+  } catch (err) {
+    // Surface lockfile parse failure as a structured standards violation.
+    return [
+      {
+        rule: 'package-lock-sync',
+        file: 'package-lock.json',
+        detail: `Failed to parse package-lock.json: ${err instanceof Error ? err.message : String(err)}`,
+      },
+    ];
+  }
+
+  const packages = lock.packages;
+  const rootEntry = packages?.[''];
+  if (!packages || !rootEntry) {
+    return [
+      {
+        rule: 'package-lock-sync',
+        file: 'package-lock.json',
+        detail: 'package-lock.json is missing root packages[""] metadata; regenerate with `npm install --package-lock-only`',
+      },
+    ];
+  }
+
+  const violations: ViolationItem[] = [];
+  for (const section of DEP_SECTIONS) {
+    const pkgDeps = asRecord(pkg[section as DepSection]);
+    const lockDeps = asRecord(rootEntry[section as DepSection]);
+    const allNames = new Set([...Object.keys(pkgDeps), ...Object.keys(lockDeps)]);
+
+    for (const name of [...allNames].sort()) {
+      const expected = pkgDeps[name];
+      const locked = lockDeps[name];
+      if (expected !== undefined && locked === undefined) {
+        violations.push({
+          rule: 'package-lock-sync',
+          file: 'package-lock.json',
+          detail: `${section}."${name}" (${expected}) is in package.json but missing from package-lock.json`,
+        });
+      } else if (expected === undefined && locked !== undefined) {
+        violations.push({
+          rule: 'package-lock-sync',
+          file: 'package-lock.json',
+          detail: `${section}."${name}" (${locked}) is in package-lock.json but removed from package.json`,
+        });
+      } else if (expected !== locked) {
+        violations.push({
+          rule: 'package-lock-sync',
+          file: 'package-lock.json',
+          detail: `${section}."${name}" disagrees: package.json has "${expected}" but package-lock.json has "${locked}"`,
+        });
+      } else if (
+        section !== 'peerDependencies' &&
+        !packages[`node_modules/${name}`]
+      ) {
+        violations.push({
+          rule: 'package-lock-sync',
+          file: 'package-lock.json',
+          detail: `${section}."${name}" is missing resolved entry packages["node_modules/${name}"] in package-lock.json`,
+        });
+      }
+    }
+  }
+
+  return violations;
+}
+

@@ -14,6 +14,7 @@
  *  10. Non-test modules under `src/` imported only by test files
  *  11. Non-test files over 800 lines (shrinking-only baseline: `scripts/oversized-baseline.json`)
  *  12. Non-test functions over 250 lines (shrinking-only baseline: `scripts/oversized-functions-baseline.json`)
+ *  13. package.json and package-lock.json dependency lockfile agreement (`npm ci` safety)
  *
  * Usage:
  *   npx tsx scripts/check-standards.ts
@@ -28,6 +29,7 @@ import {
   findFunctionsWithLineCounts,
   findHardcodedCatalogUrls,
   findModuleLevelMapCaches,
+  findPackageLockViolations,
   findRawFetchCalls,
   findSilentCatchFallbacks,
   findTestOnlyModules,
@@ -214,6 +216,9 @@ export function checkRepoStandards(
 
   // Rule 10: modules only imported by tests
   violations.push(...findTestOnlyModules(graph));
+
+  // Rule 13: package.json <-> package-lock.json agreement
+  violations.push(...findPackageLockViolations(root));
 
   violations.sort(
     (a, b) =>
