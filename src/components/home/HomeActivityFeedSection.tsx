@@ -24,11 +24,11 @@ const STREAM_FILTERS: { key: FeedStream; label: string }[] = [
 ];
 
 const STREAM_FALLBACK_DASHBOARD_ID: Partial<Record<FeedStream, string>> = {
-  legislation: 'insight-bill-diffs',
-  rulemaking: 'insight-rulemaking',
-  courts: 'insight-judiciary-precedent',
-  money: 'insight-money-influence',
-  oversight: 'insight-gao-oversight',
+  legislation: 'bill-version-changes',
+  rulemaking: 'federal-rulemaking',
+  courts: 'supreme-court-cases',
+  money: 'lobbying-and-outside-spending',
+  oversight: 'gao-recommendations',
 };
 
 interface HomeActivityFeedSectionProps {

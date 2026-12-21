@@ -62,17 +62,27 @@ interface RouteSpec {
 
 const ROUTES: RouteSpec[] = [
   { id: 'home', label: 'Home', hash: '#/', expectedNav: 'home', expectBreadcrumb: false, checkSection0: true },
-  { id: 'dashboards', label: 'Dashboards index', hash: '#/dashboards', expectedNav: 'Dashboards', expectBreadcrumb: true, checkSection0: true },
+  { id: 'dashboards', label: 'Dashboards index', hash: '#/dashboards', expectedNav: 'Dashboards', expectBreadcrumb: true, checkSection0: true, checkTitleMatchesH1: true },
   { id: 'dashboard', label: 'Federal budget dashboard', hash: '#/dashboard/federal-budget', expectedNav: 'Dashboards', expectBreadcrumb: true, checkSection0: true, checkTitleMatchesH1: true },
-  { id: 'legacy-dashboard', label: 'Legacy budget dashboard', hash: '#/dashboard/insight-budget', expectedNav: 'Dashboards', expectBreadcrumb: true, checkSection0: false },
-  { id: 'topics', label: 'Topics index', hash: '#/topics', expectedNav: 'Topics', expectBreadcrumb: true, checkSection0: true },
+  { id: 'topics', label: 'Topics index', hash: '#/topics', expectedNav: 'Topics', expectBreadcrumb: true, checkSection0: true, checkTitleMatchesH1: true },
   { id: 'topic-health', label: 'Health CRS topic', hash: '#/topic/health', expectedNav: 'Topics', expectBreadcrumb: true, checkSection0: true, checkTitleMatchesH1: true },
-  { id: 'topic-small', label: 'Social Sciences CRS topic', hash: '#/topic/social-sciences-and-history', expectedNav: 'Topics', expectBreadcrumb: true, checkSection0: true },
-  { id: 'activity', label: 'Activity page', hash: '#/activity', expectedNav: 'Activity', expectBreadcrumb: true, checkSection0: true },
+  { id: 'topic-small', label: 'Social Sciences CRS topic', hash: '#/topic/social-sciences-and-history', expectedNav: 'Topics', expectBreadcrumb: true, checkSection0: true, checkTitleMatchesH1: true },
+  { id: 'activity', label: 'Activity page', hash: '#/activity', expectedNav: 'Activity', expectBreadcrumb: true, checkSection0: true, checkTitleMatchesH1: true },
   { id: 'search', label: 'Search results (EPA)', hash: '#/search?q=EPA', expectedNav: 'Search', expectBreadcrumb: true, checkSection0: true },
   { id: 'profile', label: 'EPA agency profile', hash: '#/entity/federal-agency/urn%3Aref%3Afederal-register-agency%3A145', expectedNav: 'none', expectBreadcrumb: true, checkSection0: true },
   { id: 'not-found', label: 'Not found page', hash: '#/no-such-page', expectedNav: 'none', expectBreadcrumb: true, checkSection0: false },
 ];
+
+const OLD_PILLAR_LABELS = new Set([
+  'fiscal',
+  'money',
+  'ethics',
+  'legislation',
+  'rulemaking',
+  'healthcare',
+  'courts',
+  'reference',
+]);
 
 function checkStaticCatalogInvariants(failures: Failure[]): void {
   if (DASHBOARD_CATALOG_26.length !== 26) {
@@ -195,6 +205,43 @@ async function checkTopicsApi(baseUrl: string, failures: Failure[]): Promise<voi
       });
     }
   }
+  // U2: verify all 32 topic briefings contain no raw committee/entity codes in stats or summary
+  const rawCodeRe = /\b(?:urn:|org:|hs[a-z]{2}\d{2}\b)|\bled by \d+(?:,\d+)*\s*$/i;
+  for (const t of payload.topics ?? []) {
+    const detailRes = await iaHttpGet(`${baseUrl}/api/topics/${encodeURIComponent(t.slug)}`);
+    if (detailRes.status !== 200) {
+      failures.push({ check: 'U2 (Topic load)', detail: `/api/topics/${t.slug} returned HTTP ${detailRes.status}` });
+      continue;
+    }
+    const detail = JSON.parse(detailRes.body) as {
+      plainSummary?: string;
+      stats?: Array<{ label?: string; value?: string; unit?: string }>;
+    };
+    if (detail.plainSummary && rawCodeRe.test(detail.plainSummary)) {
+      failures.push({ check: 'U2 (Raw code in summary)', detail: `Topic "${t.slug}" plainSummary contains raw code: ${detail.plainSummary.slice(0, 120)}` });
+    }
+    for (const stat of detail.stats ?? []) {
+      const combined = `${stat.label ?? ''} ${stat.value ?? ''} ${stat.unit ?? ''}`;
+      if (rawCodeRe.test(combined)) {
+        failures.push({ check: 'U2 (Raw code in stat)', detail: `Topic "${t.slug}" stat "${stat.label}" has raw code/count: "${stat.unit || stat.value}"` });
+      }
+    }
+  }
+  // Decision #6 (greenfield): old insight-* IDs return HTTP 404; canonical slugs return 200
+  const legacyRes = await iaHttpGet(`${baseUrl}/api/insights/insight-budget`);
+  if (legacyRes.status !== 404) {
+    failures.push({
+      check: 'Part 2 (Legacy ID removed)',
+      detail: `/api/insights/insight-budget returned HTTP ${legacyRes.status} (expected 404)`,
+    });
+  }
+  const canonRes = await iaHttpGet(`${baseUrl}/api/insights/federal-budget`);
+  if (canonRes.status !== 200) {
+    failures.push({
+      check: 'Part 2 (Canonical slug live)',
+      detail: `/api/insights/federal-budget returned HTTP ${canonRes.status} (expected 200)`,
+    });
+  }
 }
 
 async function launchIaBrowser(): Promise<Browser> {
@@ -248,6 +295,9 @@ interface IaRouteMetrics {
   homeTopicCards: number;
   allTopicsLink: string;
   topicIndexCards: number;
+  homeDashboardCountText: string;
+  homeFilterLabels: string[];
+  chartLabelOverlaps: string[];
 }
 
 async function evaluateIaRouteDom(page: Page): Promise<IaRouteMetrics> {
@@ -350,6 +400,36 @@ async function evaluateIaRouteDom(page: Page): Promise<IaRouteMetrics> {
       topicIndexCards: document.querySelectorAll(
         '[aria-labelledby="all-topics-heading"] li a[href^="#/topic/"]'
       ).length,
+      homeDashboardCountText:
+        document.querySelector('[data-testid="home-dashboard-count"]')?.textContent?.trim() ?? '',
+      homeFilterLabels: Array.from(
+        document.querySelectorAll('#explore-dashboards [role="group"] button, #explore-dashboards button[aria-pressed]')
+      )
+        .map((b) => (b.textContent ?? '').replace(/\s*\(\d+\)\s*$/, '').trim())
+        .filter(Boolean),
+      chartLabelOverlaps: (() => {
+        const overlaps: string[] = [];
+        for (const attr of ['data-chart-value-label', 'data-chart-axis-label']) {
+          const els = Array.from(document.querySelectorAll<HTMLElement>(`[${attr}="true"]`)).filter((el) => {
+            const st = window.getComputedStyle(el);
+            if (st.display === 'none' || st.visibility === 'hidden' || Number(st.opacity) === 0) return false;
+            const r = el.getBoundingClientRect();
+            return r.width > 0 && r.height > 0;
+          });
+          for (let i = 0; i < els.length; i++) {
+            const a = els[i].getBoundingClientRect();
+            for (let j = i + 1; j < els.length; j++) {
+              const b = els[j].getBoundingClientRect();
+              const xOverlap = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+              const yOverlap = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+              if (xOverlap > 1 && yOverlap > 1) {
+                overlaps.push(`${attr}: "${els[i].textContent?.trim()}" overlaps "${els[j].textContent?.trim()}"`);
+              }
+            }
+          }
+        }
+        return overlaps;
+      })(),
     };
   });
 }
@@ -371,7 +451,7 @@ function assertIaRouteMetrics(
     }
   }
   if (data.headerOverflow) failures.push({ check: `IA-06 (${tag})`, detail: 'Header overflows horizontally' });
-  if (data.pageOverflow) failures.push({ check: `IA-06 (${tag})`, detail: 'Page overflows horizontally' });
+  if (data.pageOverflow) failures.push({ check: `U5 Sideways scroll (${tag})`, detail: `Horizontal overflow at ${vp.width}px viewport` });
 
   const activeNavTexts = data.navButtons.filter((b) => b.ariaCurrent === 'page').map((b) => b.text);
   if (route.expectedNav === 'home') {
@@ -394,7 +474,7 @@ function assertIaRouteMetrics(
   }
   if (route.checkTitleMatchesH1 && vp.width === 1280) {
     if (!data.h1Text || !data.docTitle.toLowerCase().startsWith(data.h1Text.toLowerCase())) {
-      failures.push({ check: `IA-18 (${tag})`, detail: `document.title "${data.docTitle}" does not start with h1 "${data.h1Text}"` });
+      failures.push({ check: `U5/IA-18 (${tag})`, detail: `document.title "${data.docTitle}" does not start with h1 "${data.h1Text}"` });
     }
     if (data.breadcrumbLastText !== data.h1Text) {
       failures.push({ check: `IA-18 (${tag})`, detail: `Final breadcrumb "${data.breadcrumbLastText}" !== h1 "${data.h1Text}"` });
@@ -412,6 +492,19 @@ function assertIaRouteMetrics(
   if (route.id === 'home' && vp.width === 1280) {
     if (data.homeTopicCards !== 6) failures.push({ check: 'Decision E (Home top 6)', detail: `Expected 6 home policy-area cards, found ${data.homeTopicCards}.` });
     if (!/All\s+32\s+topics/i.test(data.allTopicsLink)) failures.push({ check: 'Decision E (All 32 topics link)', detail: `Expected "All 32 topics" link on Home, got "${data.allTopicsLink}".` });
+    if (!/\b26\s+dashboards\b/i.test(data.homeDashboardCountText)) {
+      failures.push({ check: 'U1 (Home 26 dashboards)', detail: `Expected home dashboard count to say "26 dashboards", got "${data.homeDashboardCountText}".` });
+    }
+    const oldHits = data.homeFilterLabels.filter((lbl) => OLD_PILLAR_LABELS.has(lbl.toLowerCase()));
+    if (oldHits.length > 0) {
+      failures.push({ check: 'U1 (No old 8-pillar filters)', detail: `Home still renders old filter label(s): ${oldHits.join(', ')}` });
+    }
+  }
+  if (route.id === 'topic-health' && vp.width <= 390 && data.chartLabelOverlaps.length > 0) {
+    failures.push({
+      check: `U4 (390px chart label overlap on ${route.id})`,
+      detail: data.chartLabelOverlaps.slice(0, 4).join('; '),
+    });
   }
   if (route.id === 'topics' && vp.width === 1280 && data.topicIndexCards !== 32) {
     failures.push({ check: 'Decision A (Topics index count)', detail: `Expected 32 CRS policy-area cards on #/topics, found ${data.topicIndexCards}.` });

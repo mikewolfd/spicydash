@@ -60,7 +60,7 @@ export function transformExecutiveOrderActivityRows(
       plainDetail: detailParts.join(' · '),
       stafferCitation: `EO ${r.num || 'N/A'} | FR Doc ${r.docNum || 'N/A'} | Signed ${r.date}`,
       ddkTable: 'executive_order_observations',
-      targetInsightId: 'insight-exec-leg-friction',
+      targetInsightId: 'executive-orders-and-statements',
       targetArchetype: 'executive-order',
       targetKey: r.num || r.docNum || r.title,
       externalUrl: links.htmlUrl,

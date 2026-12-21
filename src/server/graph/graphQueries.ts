@@ -414,7 +414,7 @@ export async function queryLivingLawLineage(
           ? `See: ${a.see_also}`
           : 'Federal statutory cross-reference',
       seeAlso: a.see_also || undefined,
-      relatedInsightId: 'insight-popular-act-churn',
+      relatedInsightId: 'popular-acts-and-us-code',
     })),
   };
 }

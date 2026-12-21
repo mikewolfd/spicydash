@@ -128,13 +128,13 @@ export async function topicProfile(
             cellDestinations: {
               congress: {
                 kind: 'dashboard',
-                insightId: 'insight-bill-diffs',
+                insightId: 'bill-version-changes',
                 label: `Browse ${filterLabel} bills`,
                 explorer: { tab: 'bills', filter: filterLabel, query: '' },
               },
               count: {
                 kind: 'dashboard',
-                insightId: 'insight-bill-diffs',
+                insightId: 'bill-version-changes',
                 label: `Browse ${ids.size.toLocaleString('en-US')} ${title} bills in the ${filterLabel}`,
                 explorer: { tab: 'bills', filter: filterLabel, query: title },
               },
@@ -203,7 +203,7 @@ export async function topicProfile(
                 },
                 congress: {
                   kind: 'dashboard',
-                  insightId: 'insight-bill-diffs',
+                  insightId: 'bill-version-changes',
                   label: `Browse ${title} bills in the ${filterLabel}`,
                   explorer: { tab: 'bills', filter: filterLabel, query: title },
                 },

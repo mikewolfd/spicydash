@@ -18,18 +18,17 @@ import {
   buildSearchBlob,
   filterSortPaginateExplorerRows,
   type DashboardExploreParams,
-  type ExplorerDashboardId,
   type ExplorerDataset,
 } from './explorerCore.ts';
-import { EXPLORER_REGISTRY } from './registry.ts';
+import { CANONICAL_EXPLORER_REGISTRY } from './canonicalExplorerRegistry.ts';
 
 const DATASET_CACHE = new TtlCache<ExplorerDataset>({
   ttlMs: 10 * 60 * 1000,
   maxEntries: 6,
 });
 
-function isExplorerDashboardId(id: string): id is ExplorerDashboardId {
-  return Object.prototype.hasOwnProperty.call(EXPLORER_REGISTRY, id);
+function isCanonicalExplorerSlug(id: string): boolean {
+  return Object.prototype.hasOwnProperty.call(CANONICAL_EXPLORER_REGISTRY, id);
 }
 
 async function loadExplorerDataset(
@@ -43,8 +42,8 @@ async function loadExplorerDataset(
   const manifest = await getLiveManifest();
   const tableCount = (name: string) => manifest.tableRowCounts[name];
 
-  const dataset: ExplorerDataset = isExplorerDashboardId(insightId)
-    ? await EXPLORER_REGISTRY[insightId]({ manifest, tableCount, requestedTab })
+  const dataset: ExplorerDataset = isCanonicalExplorerSlug(insightId)
+    ? await CANONICAL_EXPLORER_REGISTRY[insightId]({ manifest, tableCount, requestedTab })
     : {
         title: 'Explore records',
         subtitle: 'No explorer dataset configured for this dashboard.',
@@ -66,7 +65,7 @@ async function loadExplorerDataset(
 export async function queryDashboardExplorer(
   params: DashboardExploreParams
 ): Promise<DashboardExploreResponse> {
-  const isFullBillsTab = params.insightId === 'insight-bill-diffs' && params.tab === 'bills';
+  const isFullBillsTab = params.insightId === 'bill-version-changes' && params.tab === 'bills';
   const dataset = isFullBillsTab
     ? await buildCongressBillsDataset(params.query, params.filter)
     : await loadExplorerDataset(params.insightId, params.tab);
@@ -128,7 +127,7 @@ export interface ExplorerCsvStreamPlan {
 export async function prepareDashboardExplorerCsvStream(
   params: DashboardExploreParams
 ): Promise<ExplorerCsvStreamPlan> {
-  const isFullBillsTab = params.insightId === 'insight-bill-diffs' && params.tab === 'bills';
+  const isFullBillsTab = params.insightId === 'bill-version-changes' && params.tab === 'bills';
   const dataset = isFullBillsTab
     ? await buildCongressBillsDataset(params.query, params.filter)
     : await loadExplorerDataset(params.insightId, params.tab);

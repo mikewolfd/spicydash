@@ -199,10 +199,7 @@ function renderInsightRoute(props: AppMainRouterProps & { insightId: string; exp
 
   const catalogEntry = getDashboardCatalogEntry(insightId);
   const group = getDashboardGroupForEntry(insightId);
-  const effectiveExplorer =
-    !explorer?.filter && catalogEntry?.defaultTab
-      ? { query: explorer?.query ?? '', filter: catalogEntry.defaultTab }
-      : explorer;
+  const effectiveExplorer = explorer;
   const dashboardHeading =
     catalogEntry?.title ??
     getStableDashboardTitle(
@@ -214,7 +211,7 @@ function renderInsightRoute(props: AppMainRouterProps & { insightId: string; exp
     .map((slug) => getDashboardCatalogEntry(slug))
     .filter((entry): entry is NonNullable<typeof entry> => Boolean(entry))
     .map((entry) => ({
-      question: entry.title,
+      question: `What does ${entry.title.charAt(0).toLowerCase()}${entry.title.slice(1)} show?`,
       href: `#/dashboard/${encodeURIComponent(entry.slug)}`,
       hint: entry.cardSummary,
     }));
@@ -643,24 +640,6 @@ function renderSecondaryIndexRoute(props: AppMainRouterProps, goHomeHandler: () 
   );
 }
 
-const ARCHETYPE_NEXT_QUESTIONS: NextQuestionLink[] = [
-  {
-    question: 'Which policy areas have the most bills this Congress?',
-    href: '#/topics',
-    hint: 'Browse all 32 official CRS policy areas.',
-  },
-  {
-    question: 'Browse all 26 research dashboards',
-    href: '#/dashboards',
-    hint: 'Explore linked agencies, laws, spending, and courts.',
-  },
-  {
-    question: 'What federal rules, orders, or filings happened recently?',
-    href: '#/activity',
-    hint: 'Scan the latest dated federal activity.',
-  },
-];
-
 function renderArchetypeRoute(
   props: AppMainRouterProps,
   view: Extract<AppViewState, { kind: 'archetype' }>,
@@ -767,8 +746,6 @@ function renderArchetypeRoute(
           />
         </Suspense>
         </div>
-
-        <NextQuestions className="mt-10" questions={ARCHETYPE_NEXT_QUESTIONS} />
       </main>
     </div>
   );

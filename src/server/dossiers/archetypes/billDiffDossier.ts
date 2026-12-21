@@ -330,7 +330,7 @@ export function buildBillDiffTables(
           },
           browse: {
             kind: 'dashboard',
-            insightId: 'insight-bill-diffs',
+            insightId: 'bill-version-changes',
             label: `Explore ${subj} bills`,
             explorer: {
               tab: 'bills',

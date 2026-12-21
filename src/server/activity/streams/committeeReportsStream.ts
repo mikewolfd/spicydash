@@ -52,7 +52,7 @@ export function transformCommitteeReportActivityRows(
         .filter(Boolean)
         .join(' | '),
       ddkTable: 'house_activity_reports',
-      targetInsightId: 'insight-office-spending',
+      targetInsightId: 'house-office-spending',
       externalUrl: meta.govInfoUrl,
       externalLabel: meta.govInfoUrl ? 'GovInfo' : undefined,
     });

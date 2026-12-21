@@ -25,8 +25,6 @@ export interface DashboardCatalogEntry {
   relatedSlugs: readonly string[];
   searchKeywords: readonly string[];
   featured?: boolean;
-  /** Optional default tab query when splitting a legacy dataset before Part 2 merges them. */
-  defaultTab?: string;
 }
 
 export const DASHBOARD_GROUPS: readonly DashboardGroupDefinition[] = [
@@ -184,7 +182,6 @@ export const DASHBOARD_CATALOG_26: readonly DashboardCatalogEntry[] = [
     legacyIds: ['insight-corporate-distress'],
     relatedSlugs: ['bankruptcy-filings', 'company-ownership-and-boards', 'official-financial-disclosures'],
     searchKeywords: ['sec', 'edgar', '10-k', '10-q', 'corporate reports', 'financial facts', 'issuer'],
-    defaultTab: 'sec',
   },
   {
     slug: 'bankruptcy-filings',
@@ -195,7 +192,6 @@ export const DASHBOARD_CATALOG_26: readonly DashboardCatalogEntry[] = [
     legacyIds: ['insight-corporate-distress'],
     relatedSlugs: ['sec-corporate-reports', 'supreme-court-cases', 'company-ownership-and-boards'],
     searchKeywords: ['bankruptcy', 'chapter 11', 'chapter 7', 'dockets', 'courts', 'insolvency'],
-    defaultTab: 'bankruptcy',
   },
   // 4. Ethics & disclosures (2)
   {

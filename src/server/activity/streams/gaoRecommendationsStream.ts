@@ -54,7 +54,7 @@ export function transformGaoRecommendationActivityRows(
       plainDetail: detailParts.join(' · '),
       stafferCitation: `GAO ${r.pub || 'N/A'} | ${r.status}`,
       ddkTable: 'gao_recommendations',
-      targetInsightId: 'insight-gao-oversight',
+      targetInsightId: 'gao-recommendations',
       externalUrl: gaoUrl,
       externalLabel: gaoUrl ? 'GAO.gov' : undefined,
     });

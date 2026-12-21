@@ -1,18 +1,21 @@
-import { useMemo, type RefObject } from 'react';
+import { useMemo, useState, type RefObject } from 'react';
 import { Code2, RotateCcw } from 'lucide-react';
-import { PILLAR_META, PILLAR_ORDER } from '../../data/archetypeRegistry';
+import {
+  DASHBOARD_CATALOG_26,
+  DASHBOARD_GROUPS,
+  DASHBOARD_GROUP_BY_ID,
+  getDashboardCatalogEntry,
+  type DashboardGroupId,
+} from '../../data/dashboardCatalog';
 import type { InsightPillar } from '../../types/navigation';
 import type { InsightDashboard } from '../../types/entities';
 import { buildProposeDashboardGithubUrl } from '../../utils/aiPromptBuilder';
-import { getPillarVisual } from '../../utils/dataTypeVisuals';
-import { SHORT_TOPIC_LABELS } from '../../utils/homepageFormatting';
 import { AsyncState } from '../ui/AsyncState';
 import { Button } from '../ui/Button';
 import { ControlRow, SelectField } from '../ui/ControlRow';
 import { ExternalLink } from '../ui/ExternalLink';
 import { FilterChip } from '../ui/FilterChip';
 import { Notice } from '../ui/Notice';
-import { GlossaryText } from '../ui/TermDef';
 import { HomeDashboardCard } from './HomeDashboardCard';
 
 const PROPOSE_DASHBOARD_URL = buildProposeDashboardGithubUrl();
@@ -34,53 +37,85 @@ interface HomeDashboardsSectionProps {
   aiTriggerRef: RefObject<HTMLButtonElement | null>;
 }
 
-function renderDashboardTopicFilters(params: {
-  activePillar: 'all' | InsightPillar;
-  pillarCounts: Record<string, number>;
-  dashboardCountLabel: string;
-  onChangePillar: (pillar: 'all' | InsightPillar) => void;
-  onChangeShowAllInsights: (show: boolean) => void;
-}) {
-  const {
-    activePillar,
-    pillarCounts,
-    dashboardCountLabel,
-    onChangePillar,
-    onChangeShowAllInsights,
-  } = params;
-  const resetToAll = () => {
-    onChangePillar('all');
-    onChangeShowAllInsights(false);
-  };
+function resolveGroupForInsight(insight: InsightDashboard): DashboardGroupId | null {
+  const entry = getDashboardCatalogEntry(insight.id);
+  return entry?.groupId ?? null;
+}
 
+function buildFallbackCardInsight(entry: (typeof DASHBOARD_CATALOG_26)[number]): InsightDashboard {
+  return {
+    id: entry.slug,
+    taskId: entry.slug,
+    pillar: 'fiscal',
+    kicker: DASHBOARD_GROUP_BY_ID.get(entry.groupId)?.shortTitle ?? 'Dashboard',
+    accentClass: 'text-ink-secondary',
+    title: entry.title,
+    cardHeadline: entry.title,
+    cardSummary: entry.cardSummary,
+    cardStats: [],
+    updatedDate: '',
+    plainSummary: entry.cardSummary,
+    whyItMatters: '',
+    takeaways: [],
+    stafferBrief: '',
+    stats: [],
+    comparisonChart: {
+      id: `${entry.slug}-chart`,
+      title: entry.title,
+      subtitle: entry.cardSummary,
+      primarySeriesName: 'Value',
+      unit: 'count',
+      points: [],
+    },
+    tables: [],
+    relatedRecordIds: [],
+    ddkTables: [],
+    searchKeywords: [...entry.searchKeywords],
+    dataSource: 'directory',
+  };
+}
+
+function HomeDashboardsGroupFilter({
+  activeGroup,
+  groupCounts,
+  dashboardCountLabel,
+  onSelectGroup,
+  onReset,
+}: {
+  activeGroup: 'all' | DashboardGroupId;
+  groupCounts: Record<string, number>;
+  dashboardCountLabel: string;
+  onSelectGroup: (group: 'all' | DashboardGroupId) => void;
+  onReset: () => void;
+}) {
   return (
     <div className="mb-5">
       <ControlRow className="sm:hidden">
         <label
-          htmlFor="dashboard-topic-select"
+          htmlFor="dashboard-group-select"
           className="text-xs font-semibold text-ink-secondary shrink-0"
         >
-          Topic
+          Group
         </label>
         <SelectField
-          id="dashboard-topic-select"
-          value={activePillar}
+          id="dashboard-group-select"
+          value={activeGroup}
           onChange={(e) => {
-            const next = e.target.value as 'all' | InsightPillar;
-            onChangePillar(next);
-            if (next === 'all') onChangeShowAllInsights(false);
+            const next = e.target.value as 'all' | DashboardGroupId;
+            if (next === 'all') onReset();
+            else onSelectGroup(next);
           }}
           className="flex-1 min-w-0"
         >
-          <option value="all">All topics ({pillarCounts.all})</option>
-          {PILLAR_ORDER.map((pillarKey) => (
-            <option key={pillarKey} value={pillarKey}>
-              {SHORT_TOPIC_LABELS[pillarKey]} ({pillarCounts[pillarKey] ?? 0})
+          <option value="all">All groups ({groupCounts.all})</option>
+          {DASHBOARD_GROUPS.map((group) => (
+            <option key={group.id} value={group.id}>
+              {group.title} ({groupCounts[group.id] ?? 0})
             </option>
           ))}
         </SelectField>
-        {activePillar !== 'all' && (
-          <Button variant="secondary" onClick={resetToAll}>
+        {activeGroup !== 'all' && (
+          <Button variant="secondary" onClick={onReset}>
             Reset
           </Button>
         )}
@@ -90,47 +125,40 @@ function renderDashboardTopicFilters(params: {
         <div className="flex flex-wrap items-center gap-1.5">
           <div
             role="group"
-            aria-label="Filter dashboards by topic"
+            aria-label="Filter dashboards by group"
             className="flex flex-wrap items-center gap-1.5"
           >
             <FilterChip
               label="All"
-              selected={activePillar === 'all'}
-              onClick={resetToAll}
+              selected={activeGroup === 'all'}
+              onClick={onReset}
             />
-            {PILLAR_ORDER.map((pillarKey) => {
-              const active = activePillar === pillarKey;
-              const visual = getPillarVisual(pillarKey);
-              const PillarIcon = visual.Icon;
-              return (
-                <FilterChip
-                  key={pillarKey}
-                  label={SHORT_TOPIC_LABELS[pillarKey]}
-                  selected={active}
-                  onClick={() => onChangePillar(pillarKey)}
-                  icon={
-                    <PillarIcon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  }
-                />
-              );
-            })}
+            {DASHBOARD_GROUPS.map((group) => (
+              <FilterChip
+                key={group.id}
+                label={group.shortTitle}
+                selected={activeGroup === group.id}
+                onClick={() => onSelectGroup(group.id)}
+              />
+            ))}
           </div>
-          {activePillar !== 'all' && (
+          {activeGroup !== 'all' && (
             <Button
               variant="ghost"
               size="compact"
-              onClick={resetToAll}
+              onClick={onReset}
               className="ml-1"
             >
               Reset
             </Button>
           )}
         </div>
-        {dashboardCountLabel && (
-          <span className="min-w-0 text-xs text-ink-muted tabular-nums">
-            {dashboardCountLabel}
-          </span>
-        )}
+        <span
+          data-testid="home-dashboard-count"
+          className="min-w-0 text-xs text-ink-muted tabular-nums whitespace-nowrap"
+        >
+          {dashboardCountLabel}
+        </span>
       </div>
     </div>
   );
@@ -144,51 +172,64 @@ export function HomeDashboardsSection({
   insightsRetryable = true,
   failedInsightCount,
   onRetryInsights,
-  activePillar,
-  onChangePillar,
   showAllInsights,
   onChangeShowAllInsights,
   onOpenInsight,
   onOpenAiDialog,
   aiTriggerRef,
 }: HomeDashboardsSectionProps) {
-  const pillarCounts = useMemo(() => {
-    const counts: Record<string, number> = { all: insights.length };
-    for (const p of PILLAR_ORDER) counts[p] = 0;
+  const [activeGroup, setActiveGroup] = useState<'all' | DashboardGroupId>('all');
+
+  const catalogBySlug = useMemo(() => {
+    const insightsByKey = new Map<string, InsightDashboard>();
     for (const ins of insights) {
-      if (ins.pillar) counts[ins.pillar] = (counts[ins.pillar] ?? 0) + 1;
+      insightsByKey.set(ins.id, ins);
+      const entry = getDashboardCatalogEntry(ins.id);
+      if (entry && !insightsByKey.has(entry.slug)) {
+        insightsByKey.set(entry.slug, ins);
+      }
     }
-    return counts;
+    return insightsByKey;
   }, [insights]);
 
-  const filteredInsights = useMemo(() => {
-    if (activePillar === 'all') return insights;
-    return insights.filter((ins) => ins.pillar === activePillar);
-  }, [insights, activePillar]);
+  const orderedEntries = useMemo(() => {
+    if (activeGroup === 'all') return DASHBOARD_CATALOG_26;
+    return DASHBOARD_CATALOG_26.filter((entry) => entry.groupId === activeGroup);
+  }, [activeGroup]);
 
-  const visibleInsights =
-    activePillar === 'all' && !showAllInsights
-      ? filteredInsights.slice(0, 6)
-      : filteredInsights;
+  const featuredFirst = useMemo(() => {
+    if (activeGroup !== 'all') return orderedEntries;
+    const featured = orderedEntries.filter((e) => e.featured);
+    const rest = orderedEntries.filter((e) => !e.featured);
+    return [...featured, ...rest];
+  }, [activeGroup, orderedEntries]);
+
+  const visibleEntries =
+    activeGroup === 'all' && !showAllInsights
+      ? featuredFirst.slice(0, 6)
+      : featuredFirst;
+
+  const groupCounts = useMemo(() => {
+    const counts: Record<string, number> = { all: DASHBOARD_CATALOG_26.length };
+    for (const g of DASHBOARD_GROUPS) counts[g.id] = g.dashboardSlugs.length;
+    return counts;
+  }, []);
 
   const dashboardCountLabel = useMemo(() => {
-    if (insightsLoading && insights.length === 0) return 'Loading…';
-    if (insights.length === 0) return '';
-    if (activePillar !== 'all') {
-      return `${filteredInsights.length} ${
-        filteredInsights.length === 1 ? 'dashboard' : 'dashboards'
-      }`;
+    if (activeGroup !== 'all') {
+      return `${featuredFirst.length} ${featuredFirst.length === 1 ? 'dashboard' : 'dashboards'}`;
     }
-    return visibleInsights.length < insights.length
-      ? `${visibleInsights.length} of ${insights.length} dashboards`
-      : `${insights.length} dashboards`;
-  }, [
-    insightsLoading,
-    insights.length,
-    activePillar,
-    filteredInsights.length,
-    visibleInsights.length,
-  ]);
+    return visibleEntries.length < DASHBOARD_CATALOG_26.length
+      ? `${visibleEntries.length} of ${DASHBOARD_CATALOG_26.length} dashboards`
+      : `${DASHBOARD_CATALOG_26.length} dashboards`;
+  }, [activeGroup, featuredFirst.length, visibleEntries.length]);
+
+  const resetToAll = () => {
+    setActiveGroup('all');
+    onChangeShowAllInsights(false);
+  };
+
+  const activeGroupDef = activeGroup !== 'all' ? DASHBOARD_GROUP_BY_ID.get(activeGroup) : undefined;
 
   return (
     <section
@@ -205,13 +246,9 @@ export function HomeDashboardsSection({
             Explore dashboards
           </h2>
           <p className="mt-1 text-sm text-ink-secondary">
-            <GlossaryText
-              text={
-                activePillar === 'all'
-                  ? 'Live searchable federal dashboards across spending, influence, ethics, legislation, rulemaking, healthcare, and courts.'
-                  : PILLAR_META[activePillar].description
-              }
-            />
+            {activeGroupDef
+              ? activeGroupDef.summary
+              : `Browse ${DASHBOARD_CATALOG_26.length} dashboards organized into ${DASHBOARD_GROUPS.length} subject groups.`}
           </p>
         </div>
         <ControlRow className="w-full sm:w-auto shrink-0">
@@ -236,33 +273,26 @@ export function HomeDashboardsSection({
         </ControlRow>
       </div>
 
-      {(insights.length > 0 || insightsLoading) &&
-        renderDashboardTopicFilters({
-          activePillar,
-          pillarCounts,
-          dashboardCountLabel,
-          onChangePillar,
-          onChangeShowAllInsights,
-        })}
+      <HomeDashboardsGroupFilter
+        activeGroup={activeGroup}
+        groupCounts={groupCounts}
+        dashboardCountLabel={dashboardCountLabel}
+        onSelectGroup={setActiveGroup}
+        onReset={resetToAll}
+      />
 
       {failedInsightCount > 0 && insights.length > 0 && (
         <div className="mb-5">
           <Notice
             tone="err"
             action={
-              <Button
-                variant="secondary"
-                size="compact"
-                onClick={onRetryInsights}
-              >
+              <Button variant="secondary" size="compact" onClick={onRetryInsights}>
                 <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Retry</span>
               </Button>
             }
           >
-            {failedInsightCount}{' '}
-            {failedInsightCount === 1 ? 'dashboard' : 'dashboards'} could not
-            be loaded right now.
+            {failedInsightCount} {failedInsightCount === 1 ? 'dashboard' : 'dashboards'} could not be loaded right now.
           </Notice>
         </div>
       )}
@@ -286,32 +316,47 @@ export function HomeDashboardsSection({
         />
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
-          {visibleInsights.map((insight) => (
-            <HomeDashboardCard
-              key={insight.id}
-              insight={insight}
-              onOpenInsight={onOpenInsight}
-            />
-          ))}
+          {visibleEntries.map((entry) => {
+            const matched =
+              catalogBySlug.get(entry.slug) ??
+              catalogBySlug.get(entry.primaryLegacyId);
+            const cardInsight = matched
+              ? {
+                  ...matched,
+                  id: entry.slug,
+                  title: entry.title,
+                  cardSummary: entry.cardSummary,
+                }
+              : buildFallbackCardInsight(entry);
+            const resolvedGroupId = resolveGroupForInsight(cardInsight) ?? entry.groupId;
+            return (
+              <HomeDashboardCard
+                key={entry.slug}
+                insight={cardInsight}
+                groupLabel={DASHBOARD_GROUP_BY_ID.get(resolvedGroupId)?.shortTitle}
+                onOpenInsight={onOpenInsight}
+              />
+            );
+          })}
         </div>
       )}
 
       <div className="mt-5 flex flex-wrap items-center gap-4">
-        {activePillar === 'all' && filteredInsights.length > 6 && (
+        {activeGroup === 'all' && featuredFirst.length > 6 && (
           <Button
             variant="secondary"
             onClick={() => onChangeShowAllInsights(!showAllInsights)}
           >
             {showAllInsights
               ? 'Show 6 featured dashboards'
-              : `Show all ${filteredInsights.length} dashboards`}
+              : `Show all ${featuredFirst.length} dashboards`}
           </Button>
         )}
         <a
           href="#/dashboards"
           className="inline-flex min-h-11 sm:min-h-9 items-center text-sm font-semibold text-link hover:underline underline-offset-2"
         >
-          Browse all 26 dashboards by group →
+          Browse all {DASHBOARD_CATALOG_26.length} dashboards by group →
         </a>
       </div>
     </section>

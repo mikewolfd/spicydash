@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { DASHBOARD_DIRECTORY_30 } from '../data/dashboardDirectory';
+import { DASHBOARD_DIRECTORY_26 } from '../data/dashboardDirectory';
 import type {
   FederationGraphPayload,
   LiveCatalogGraph,
@@ -78,7 +78,7 @@ function useTopicsIndexBootstrap() {
 export function useCivicAppBootstrap(activeInsightId: string | null, drawerOpen: boolean) {
   const [liveDdkIndex, setLiveDdkIndex] = useState<LiveDdkIndex | null>(null);
   const [liveInsights, setLiveInsights] = useState<InsightDashboard[]>(
-    () => DASHBOARD_DIRECTORY_30
+    () => DASHBOARD_DIRECTORY_26
   );
   const [insightsLoading, setInsightsLoading] = useState(true);
   const insightsSlow = useSlowLoading(insightsLoading);

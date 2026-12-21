@@ -11,7 +11,7 @@
  *   npm run check:search -- --offline
  */
 import http from 'node:http';
-import { DASHBOARD_DIRECTORY_30 } from '../src/data/dashboardDirectory.ts';
+import { DASHBOARD_DIRECTORY_26 } from '../src/data/dashboardDirectory.ts';
 import type { CrsTopicsIndexPayload, MultiCatalogSearchResponse } from '../src/types/entities.ts';
 import {
   buildUnsupportedQueryMessage,
@@ -56,7 +56,7 @@ function getLocalTopicsAndDashboards(query: string, topicsList: TopicLookupItem[
       matchesBoundaryAwareQuery(q, { title: t.name, subtitle: t.subtitle, keywords: t.keywords })
   ).map((t) => t.name);
 
-  const dashboards = DASHBOARD_DIRECTORY_30.filter(
+  const dashboards = DASHBOARD_DIRECTORY_26.filter(
     (d) =>
       aliasDash.has(d.id) ||
       matchesBoundaryAwareQuery(q, { title: d.title, subtitle: d.cardSummary, keywords: d.searchKeywords })

@@ -49,7 +49,7 @@ export function transformFaraPrincipalActivityRows(
       plainDetail: detailParts.join(' · '),
       stafferCitation: `DOJ FARA | Reg #${r.reg || 'N/A'} | ${r.country}`,
       ddkTable: 'fara_foreign_principals',
-      targetInsightId: 'insight-foreign-footprint',
+      targetInsightId: 'foreign-agent-registrations',
       sourceBrowse: {
         url: 'https://efile.fara.gov/ords/fara/f?p=1381:1',
         publisher: 'DOJ FARA',

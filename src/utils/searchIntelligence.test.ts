@@ -71,7 +71,7 @@ test('intent modifier stripping extracts Boeing from "boeing contracts"', () => 
   assert.ok(mod);
   assert.equal(mod.strippedQuery, 'boeing');
   assert.equal(mod.modifier, 'contracts');
-  assert.equal(mod.insightId, 'insight-contracting-atlas');
+  assert.equal(mod.insightId, 'awards-and-leases');
 });
 
 test('rankAndDedupeSearchMatches ranks Pfizer Inc. above Pitzer College, dedupes, disambiguates John Roberts, and links law pairs', () => {

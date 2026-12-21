@@ -366,7 +366,7 @@ export const SEARCH_ALIASES: readonly SearchAliasEntry[] = [
         query: 'Health',
         preferredTitle: 'Health',
         topicId: 'health',
-        insightId: 'insight-healthcare',
+        insightId: 'medicare-medicaid-drugs',
         sourceNote: 'Official CRS policy area covering health legislation, drugs, and hospital records.',
       },
     ],
@@ -378,7 +378,7 @@ export const SEARCH_ALIASES: readonly SearchAliasEntry[] = [
       {
         query: 'Economics and Public Finance',
         preferredTitle: 'Federal budget, debt, and CBO history',
-        insightId: 'insight-budget',
+        insightId: 'federal-budget',
         topicId: 'economics-and-public-finance',
         sourceNote: 'CBO historical outlays, revenues, deficits, and debt.',
       },
@@ -390,8 +390,8 @@ export const SEARCH_ALIASES: readonly SearchAliasEntry[] = [
     targets: [
       {
         query: 'Lobbying filings and FEC outside spending',
-        preferredTitle: 'Lobbying filings and FEC outside spending',
-        insightId: 'insight-money-influence',
+        preferredTitle: 'Lobbying, outside spending, and FEC legal matters',
+        insightId: 'lobbying-and-outside-spending',
         sourceNote: 'Senate LDA filings and FEC outside spending.',
       },
     ],
@@ -399,18 +399,18 @@ export const SEARCH_ALIASES: readonly SearchAliasEntry[] = [
 ];
 
 export const INTENT_MODIFIERS: readonly { word: string; insightId: string; actionLabel: string }[] = [
-  { word: 'contracts', insightId: 'insight-contracting-atlas', actionLabel: 'View federal awards and contracts' },
-  { word: 'contract', insightId: 'insight-contracting-atlas', actionLabel: 'View federal awards and contracts' },
-  { word: 'awards', insightId: 'insight-contracting-atlas', actionLabel: 'View federal awards and contracts' },
-  { word: 'grants', insightId: 'insight-contracting-atlas', actionLabel: 'View federal awards and grants' },
-  { word: 'lobbying', insightId: 'insight-money-influence', actionLabel: 'View lobbying filings' },
-  { word: 'donations', insightId: 'insight-money-influence', actionLabel: 'View campaign contributions' },
-  { word: 'rules', insightId: 'insight-rulemaking', actionLabel: 'View federal rulemaking' },
-  { word: 'regulations', insightId: 'insight-rulemaking', actionLabel: 'View federal rulemaking' },
-  { word: 'hearings', insightId: 'insight-hearing-intelligence', actionLabel: 'View congressional hearings' },
-  { word: 'votes', insightId: 'insight-scorecards', actionLabel: 'View congressional votes and scorecards' },
-  { word: 'disclosures', insightId: 'insight-three-branch-trading', actionLabel: 'View financial disclosures' },
-  { word: 'filings', insightId: 'insight-money-influence', actionLabel: 'View public filings' },
+  { word: 'contracts', insightId: 'awards-and-leases', actionLabel: 'View federal awards and contracts' },
+  { word: 'contract', insightId: 'awards-and-leases', actionLabel: 'View federal awards and contracts' },
+  { word: 'awards', insightId: 'awards-and-leases', actionLabel: 'View federal awards and contracts' },
+  { word: 'grants', insightId: 'awards-and-leases', actionLabel: 'View federal awards and grants' },
+  { word: 'lobbying', insightId: 'lobbying-and-outside-spending', actionLabel: 'View lobbying filings' },
+  { word: 'donations', insightId: 'lobbying-and-outside-spending', actionLabel: 'View campaign contributions' },
+  { word: 'rules', insightId: 'federal-rulemaking', actionLabel: 'View federal rulemaking' },
+  { word: 'regulations', insightId: 'federal-rulemaking', actionLabel: 'View federal rulemaking' },
+  { word: 'hearings', insightId: 'hearings-and-witnesses', actionLabel: 'View congressional hearings' },
+  { word: 'votes', insightId: 'scorecards-and-votes', actionLabel: 'View congressional votes and scorecards' },
+  { word: 'disclosures', insightId: 'official-financial-disclosures', actionLabel: 'View financial disclosures' },
+  { word: 'filings', insightId: 'lobbying-and-outside-spending', actionLabel: 'View public filings' },
 ];
 
 export const TYPO_VOCABULARY: readonly string[] = [

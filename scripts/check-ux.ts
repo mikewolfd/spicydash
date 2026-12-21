@@ -55,27 +55,27 @@ const CORE_MATRIX_PAGES: ReadonlyArray<{ id: string; label: string; hash: string
     label: 'EPA agency profile',
     hash: '#/entity/federal-agency/urn%3Aref%3Afederal-register-agency%3A145',
   },
-  { id: 'dashboard', label: 'Budget dashboard', hash: '#/dashboard/insight-budget' },
-  { id: 'bill-diffs', label: 'Bill diffs dashboard', hash: '#/dashboard/insight-bill-diffs' },
+  { id: 'dashboard', label: 'Budget dashboard', hash: '#/dashboard/federal-budget' },
+  { id: 'bill-diffs', label: 'Bill diffs dashboard', hash: '#/dashboard/bill-version-changes' },
   {
     id: 'money-influence',
-    label: 'Money & influence dashboard',
-    hash: '#/dashboard/insight-money-influence',
+    label: 'Lobbying & outside spending dashboard',
+    hash: '#/dashboard/lobbying-and-outside-spending',
   },
   {
     id: 'telecom-independent',
-    label: 'Telecom independent dashboard',
-    hash: '#/dashboard/insight-telecom-independent',
+    label: 'FCC filings dashboard',
+    hash: '#/dashboard/fcc-filings',
   },
   {
     id: 'healthcare',
-    label: 'Healthcare dashboard',
-    hash: '#/dashboard/insight-healthcare',
+    label: 'Medicare & Medicaid drugs dashboard',
+    hash: '#/dashboard/medicare-medicaid-drugs',
   },
   {
     id: 'foreign-footprint',
-    label: 'Foreign footprint dashboard',
-    hash: '#/dashboard/insight-foreign-footprint',
+    label: 'Foreign agent registrations dashboard',
+    hash: '#/dashboard/foreign-agent-registrations',
   },
   { id: 'topic', label: 'Health topic', hash: '#/topic/health' },
 ];
@@ -512,7 +512,7 @@ async function runJourney5And6DirectLoadAndDrawer(
     }
 
     // Open Source Drawer on Budget dashboard where live Parquet preview renders by default
-    await page.goto(`${baseUrl}/#/dashboard/insight-budget`, { waitUntil: 'domcontentloaded' });
+    await page.goto(`${baseUrl}/#/dashboard/federal-budget`, { waitUntil: 'domcontentloaded' });
     await waitForPageReady(page);
     const drawerBtn = page
       .locator('button', { hasText: /view source tables|source data/i })

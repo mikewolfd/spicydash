@@ -659,9 +659,49 @@ export const CORE_INSIGHT_IDS = new Set([
 export const DASHBOARD_DIRECTORY_BY_ID: ReadonlyMap<string, InsightDashboard> =
   new Map(DASHBOARD_DIRECTORY_30.map((entry) => [entry.id, entry]));
 
+export const DASHBOARD_DIRECTORY_26: InsightDashboard[] = DASHBOARD_CATALOG_26.map(
+  (entry) => {
+    const seed = DASHBOARD_DIRECTORY_BY_ID.get(entry.primaryLegacyId);
+    const group = DASHBOARD_GROUP_BY_ID.get(entry.groupId);
+    return {
+      ...(seed ??
+        makeDirectoryEntry({
+          id: entry.slug,
+          taskId: 'IA26',
+          pillar: 'reference',
+          servingTable: 'S11 macro_insight_panels',
+          kicker: group?.title ?? 'Dashboard',
+          accentClass: 'text-ink-secondary',
+          title: entry.title,
+          cardSummary: entry.cardSummary,
+          searchKeywords: [...entry.searchKeywords],
+        })),
+      id: entry.slug,
+      title: entry.title,
+      cardSummary: entry.cardSummary,
+      kicker: group?.title ?? seed?.kicker ?? 'Dashboard',
+      searchKeywords: [...entry.searchKeywords],
+      comparisonChart: {
+        ...(seed?.comparisonChart ?? {
+          primarySeriesName: 'Value',
+          unit: 'count',
+          points: [],
+        }),
+        id: `${entry.slug}-chart`,
+        title: entry.title,
+        subtitle: entry.cardSummary,
+      },
+      dataSource: 'directory',
+    };
+  }
+);
+
+export const DASHBOARD_DIRECTORY_BY_SLUG: ReadonlyMap<string, InsightDashboard> =
+  new Map(DASHBOARD_DIRECTORY_26.map((entry) => [entry.id, entry]));
+
 export function isKnownDashboardId(id: string | undefined): boolean {
   if (!id) return false;
-  return DASHBOARD_DIRECTORY_BY_ID.has(id) || DASHBOARD_CATALOG_BY_SLUG.has(id);
+  return DASHBOARD_CATALOG_BY_SLUG.has(id);
 }
 
 export function getStableDashboardTitle(
@@ -682,6 +722,11 @@ export function getStableDashboardKicker(
   fallbackKicker: string
 ): string {
   if (id) {
+    const canonical = getDashboardCatalogEntry(id);
+    if (canonical) {
+      const group = DASHBOARD_GROUP_BY_ID.get(canonical.groupId);
+      if (group) return group.title;
+    }
     const resolved = resolveDashboardLegacyId(id);
     const entry = DASHBOARD_DIRECTORY_BY_ID.get(resolved);
     if (entry) return entry.kicker;

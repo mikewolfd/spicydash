@@ -52,7 +52,7 @@ export function transformOiraActivityRows(
       plainDetail: detailParts.join(' · '),
       stafferCitation: `RIN ${r.rin || 'Unassigned'} | ${r.stage}${r.status ? ` | ${r.status}` : ''}`,
       ddkTable: 'oira_reviews',
-      targetInsightId: 'insight-rulemaking',
+      targetInsightId: 'federal-rulemaking',
       targetArchetype: r.agencyCode ? 'federal-agency' : undefined,
       targetKey: r.agencyCode || undefined,
       sourceBrowse: {

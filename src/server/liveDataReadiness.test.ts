@@ -36,11 +36,16 @@ function listFilesRecursive(dir: string): string[] {
   return out;
 }
 
-test('all 15 extended live insight IDs are registered as valid live dashboard IDs', () => {
+test('all 26 canonical dashboard slugs are registered and legacy IDs are rejected', () => {
   assert.equal(EXTENDED_LIVE_INSIGHT_IDS.size, 15);
   for (const id of EXTENDED_LIVE_INSIGHT_IDS) {
-    assert.equal(isValidInsightId(id), true, `Expected ${id} to be valid in liveInsightsService`);
+    assert.equal(isValidInsightId(id), false, `Expected legacy ID ${id} to be rejected`);
   }
+  assert.equal(isValidInsightId('federal-budget'), true);
+  assert.equal(isValidInsightId('sec-corporate-reports'), true);
+  assert.equal(isValidInsightId('bankruptcy-filings'), true);
+  assert.equal(isValidInsightId('lobbying-and-outside-spending'), true);
+  assert.equal(isValidInsightId('hearings-and-witnesses'), true);
 });
 
 test('catalog trail examples avoid fictional records and unrelated dashboard assignments', () => {

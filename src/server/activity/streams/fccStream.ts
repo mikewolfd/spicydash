@@ -81,7 +81,7 @@ export function transformFccActivityRows(
       plainDetail: detailParts.join(' · '),
       stafferCitation: `FCC ECFS | Proceeding ${r.proc || 'N/A'} | ${r.subType}`,
       ddkTable: 'fcc_filings',
-      targetInsightId: 'insight-telecom-independent',
+      targetInsightId: 'fcc-filings',
       targetArchetype: 'federal-agency',
       targetKey: 'Federal Communications Commission',
       externalUrl: filingUrl,

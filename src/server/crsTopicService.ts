@@ -515,7 +515,9 @@ function buildTopicStatsAndNotes(params: {
     {
       label: 'Top committees',
       value: busiestCommittees.length.toLocaleString('en-US'),
-      unit: busiestCommittees[0] ? `led by ${busiestCommittees[0].count}` : 'none matched',
+      unit: busiestCommittees[0]
+        ? `led by ${busiestCommittees[0].name} (${busiestCommittees[0].count.toLocaleString('en-US')} bills)`
+        : 'none matched',
       plainNote: 'Committees receiving the most bills in this policy area.',
       stafferNote: 'Top-level committees joined from bill_committees.',
     },

@@ -515,7 +515,7 @@ export async function searchExtendedCivicRecords(
           `$${(d.spending / 1e6).toFixed(1)}M Medicare Part D spending (${d.year || 'latest'})`,
         ].join(' · '),
         catalog: 'spicygov',
-        externalUrl: `#/dashboard/insight-healthcare?q=${encodeURIComponent(d.brand)}`,
+        externalUrl: `#/dashboard/medicare-medicaid-drugs?q=${encodeURIComponent(d.brand)}`,
         externalLabel: 'Inspect in healthcare spending',
       });
     }

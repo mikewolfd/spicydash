@@ -50,7 +50,7 @@ export function transformCourtDocketActivityRows(
       plainDetail: detailParts.join(' · '),
       stafferCitation: `Court: ${r.court} | Docket ${r.docket || 'N/A'} | Filed ${r.date}`,
       ddkTable: 'court_dockets',
-      targetInsightId: 'insight-loper-bright-risk',
+      targetInsightId: 'agency-court-challenges',
       sourceBrowse: {
         url: 'https://www.courtlistener.com/',
         publisher: 'CourtListener',

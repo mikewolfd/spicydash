@@ -20,7 +20,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { chromium, type Page } from 'playwright';
 import { ALL_22_ARCHETYPES } from '../src/data/archetypeRegistry.ts';
-import { DASHBOARD_DIRECTORY_30 } from '../src/data/dashboardDirectory.ts';
+import { DASHBOARD_DIRECTORY_26 } from '../src/data/dashboardDirectory.ts';
 import { parseCssColorTokens } from './visualScanners.ts';
 import {
   buildInPageEvaluatorSource,
@@ -42,10 +42,10 @@ const CHROME_HEADLESS_CANDIDATE =
 const SCREENSHOT_TARGETS = new Set<string>([
   '#/',
   '#/search?q=EPA',
-  '#/dashboard/insight-budget',
-  '#/dashboard/insight-rulemaking',
-  '#/dashboard/insight-revolving-door',
-  '#/dashboard/insight-office-spending',
+  '#/dashboard/federal-budget',
+  '#/dashboard/federal-rulemaking',
+  '#/dashboard/former-officials-and-data-flags',
+  '#/dashboard/house-office-spending',
   '#/topic/health',
   '#/entity/federal-agency/urn%3Aref%3Afederal-register-agency%3A145',
   '#/entity/executive-order/14108',
@@ -59,7 +59,7 @@ function buildRouteMatrix(): RouteAuditTarget[] {
     { label: 'Search (EPA)', hash: '#/search?q=EPA' },
     { label: 'Search (No results)', hash: '#/search?q=zzzznonexistent99999' },
   ];
-  for (const dash of DASHBOARD_DIRECTORY_30) {
+  for (const dash of DASHBOARD_DIRECTORY_26) {
     routes.push({
       label: `Dashboard: ${dash.id}`,
       hash: `#/dashboard/${encodeURIComponent(dash.id)}`,
@@ -264,14 +264,14 @@ async function runSingleRouteAudit(params: {
       if (screenshotsDir && shouldCaptureScreenshot(route, vp.name)) {
         const outPath = path.join(screenshotsDir, screenshotFileName(route, vp.name));
         await page.screenshot({ path: outPath, fullPage: false });
-        if (route.hash === '#/dashboard/insight-budget' && vp.name === 'desktop') {
+        if (route.hash === '#/dashboard/federal-budget' && vp.name === 'desktop') {
           await page.evaluate(() => {
             const svg = document.querySelector('main svg');
             if (svg) svg.scrollIntoView({ block: 'center', behavior: 'instant' });
           });
           await page.waitForTimeout(150);
           await page.screenshot({
-            path: path.join(screenshotsDir, 'dashboard-insight-budget-chart-desktop.png'),
+            path: path.join(screenshotsDir, 'dashboard-federal-budget-chart-desktop.png'),
             fullPage: false,
           });
           await page.evaluate(() => window.scrollTo(0, 0));

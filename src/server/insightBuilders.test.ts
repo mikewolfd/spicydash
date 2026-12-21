@@ -29,7 +29,8 @@ function baseOf(id: string) {
 }
 
 test('URL allowlist and insight ID validation block untrusted hosts and unknown IDs', () => {
-  assert.equal(isValidInsightId('insight-budget'), true);
+  assert.equal(isValidInsightId('federal-budget'), true);
+  assert.equal(isValidInsightId('insight-budget'), false);
   assert.equal(isValidInsightId('insight-unknown'), false);
   assert.doesNotThrow(() =>
     assertAllowedCatalogUrl('https://data.spicygov.ai/ddk-catalogs/spicy-regs/current.json')

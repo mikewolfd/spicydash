@@ -1,20 +1,19 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { DASHBOARD_DIRECTORY_30 } from '../../data/dashboardDirectory.ts';
+import { DASHBOARD_DIRECTORY_26 } from '../../data/dashboardDirectory.ts';
 import type { DataTableRow } from '../../types/visualizations.ts';
 import { buildCsvDocument } from '../../utils/displayNormalization.ts';
+import { CANONICAL_EXPLORER_REGISTRY } from './canonicalExplorerRegistry.ts';
 import { transformCongressBillsCatalog } from './datasets/billDiffsExplorer.ts';
 import { transformBudgetHistoryRows } from './datasets/budgetExplorer.ts';
 import { transformUsaspendingAwardRows } from './datasets/contractingAtlasExplorer.ts';
 import { transformPartDExplorerRows } from './datasets/healthcareExplorer.ts';
 import { transformFecOutsideSpenderExplorerRows } from './datasets/moneyInfluenceExplorer.ts';
 import {
-  EXPLORER_DASHBOARD_IDS,
   filterSortPaginateExplorerRows,
   parseExplorerDateKey,
   topFilterOptions,
 } from './explorerCore.ts';
-import { EXPLORER_REGISTRY } from './registry.ts';
 
 type TestRow = DataTableRow & { _filterVal?: string; _searchBlob?: string };
 
@@ -61,12 +60,12 @@ const SAMPLE_ROWS: TestRow[] = [
   },
 ];
 
-test('EXPLORER_REGISTRY covers all 30 dashboards 1-to-1 with loader functions', () => {
-  const dirIds = DASHBOARD_DIRECTORY_30.map((d) => d.id).sort();
-  assert.deepEqual(Object.keys(EXPLORER_REGISTRY).sort(), [...EXPLORER_DASHBOARD_IDS].sort());
-  assert.deepEqual([...EXPLORER_DASHBOARD_IDS].sort(), dirIds);
-  for (const id of EXPLORER_DASHBOARD_IDS) {
-    assert.equal(typeof EXPLORER_REGISTRY[id], 'function');
+test('CANONICAL_EXPLORER_REGISTRY covers all 26 canonical dashboards 1-to-1 with loader functions', () => {
+  const dirIds = DASHBOARD_DIRECTORY_26.map((d) => d.id).sort();
+  assert.equal(dirIds.length, 26);
+  assert.deepEqual(Object.keys(CANONICAL_EXPLORER_REGISTRY).sort(), dirIds);
+  for (const id of dirIds) {
+    assert.equal(typeof CANONICAL_EXPLORER_REGISTRY[id], 'function');
   }
 });
 

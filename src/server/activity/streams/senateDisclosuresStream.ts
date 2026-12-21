@@ -56,7 +56,7 @@ export function transformSenateDisclosureActivityRows(
       plainDetail: detailParts.join(' · '),
       stafferCitation: `STOCK Act PTR | ${r.txType} | ${r.amount}`,
       ddkTable: 'senate_disclosure_transactions',
-      targetInsightId: 'insight-three-branch-trading',
+      targetInsightId: 'official-financial-disclosures',
       externalUrl: isHttpUrl(r.sourceUrl) ? r.sourceUrl : undefined,
       externalLabel: isHttpUrl(r.sourceUrl)
         ? 'Senate eFD · access notice first'

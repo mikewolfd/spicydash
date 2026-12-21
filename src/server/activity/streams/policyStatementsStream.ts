@@ -60,7 +60,7 @@ export function transformPolicyStatementActivityRows(
       plainDetail: detailParts.join(' · '),
       stafferCitation: `SAP | ${cleanAdmin} | ${r.congress ? `${formatOrdinal(r.congress)} Congress` : 'Congress'} | ${r.date}`,
       ddkTable: 'administration_policy_statements',
-      targetInsightId: 'insight-exec-leg-friction',
+      targetInsightId: 'executive-orders-and-statements',
       externalUrl: isHttpUrl(r.pdfUrl) ? r.pdfUrl : undefined,
       externalLabel: isHttpUrl(r.pdfUrl) ? 'Source PDF' : undefined,
     });

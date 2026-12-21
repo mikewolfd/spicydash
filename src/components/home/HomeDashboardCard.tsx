@@ -9,11 +9,13 @@ import { formatDashboardCard } from '../../utils/homepageFormatting';
 
 interface HomeDashboardCardProps {
   insight: InsightDashboard;
+  groupLabel?: string;
   onOpenInsight: (insight: InsightDashboard) => void;
 }
 
 export function HomeDashboardCard({
   insight,
+  groupLabel,
   onOpenInsight,
 }: HomeDashboardCardProps) {
   const visual = getPillarVisual(insight.pillar);
@@ -41,7 +43,7 @@ export function HomeDashboardCard({
               className="h-4 w-4 shrink-0 text-ink-secondary"
               aria-hidden="true"
             />
-            <span>{card.topicLabel}</span>
+            <span>{groupLabel ?? card.topicLabel}</span>
           </span>
           <ArrowRight
             className="h-4 w-4 shrink-0 text-ink-muted transition-transform group-hover:translate-x-0.5 group-hover:text-link"

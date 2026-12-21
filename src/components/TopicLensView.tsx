@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { ArrowLeft, ArrowRight } from 'lucide-react';
 import { useTopicBriefing } from '../hooks/useTopicBriefing';
 import type { EntityArchetypeId } from '../types/navigation';
@@ -36,14 +37,27 @@ interface TopicLensViewProps {
 }
 
 function CongressTrendChart({ briefing }: { briefing: TopicBriefingPayload }) {
-  if (briefing.congressTrend.length === 0) {
+  const trend = briefing.congressTrend;
+  const defaultIdx = Math.max(0, trend.length - 1);
+  const [selectedCongress, setSelectedCongress] = useState<number>(
+    trend[defaultIdx]?.congress ?? briefing.currentCongress
+  );
+
+  if (trend.length === 0) {
     return (
       <p className="text-sm text-ink-secondary">
         No dated Congress counts are recorded for {briefing.name} in this release.
       </p>
     );
   }
-  const maxBills = Math.max(1, ...briefing.congressTrend.map((p) => p.billCount));
+  const maxBills = Math.max(1, ...trend.map((p) => p.billCount));
+  let peakIdx = 0;
+  for (let i = 1; i < trend.length; i += 1) {
+    if (trend[i].billCount > trend[peakIdx].billCount) peakIdx = i;
+  }
+  const activePoint =
+    trend.find((p) => p.congress === selectedCongress) ?? trend[defaultIdx];
+  const lastIdx = trend.length - 1;
 
   return (
     <section
@@ -59,33 +73,76 @@ function CongressTrendChart({ briefing }: { briefing: TopicBriefingPayload }) {
         </span>
       </div>
       <div
-        role="img"
-        aria-label={`Bar chart showing ${briefing.name} bill counts from ${briefing.congressTrend[0]?.label} through ${briefing.congressTrend[briefing.congressTrend.length - 1]?.label} Congress`}
-        className="mt-5 grid grid-flow-col auto-cols-fr items-end gap-1.5 sm:gap-2 h-40 pt-6"
+        role="status"
+        aria-live="polite"
+        data-testid="topic-trend-readout"
+        className="mt-2.5 flex flex-wrap items-baseline justify-between gap-2 rounded-md border border-line-subtle bg-subtle px-3 py-2 text-xs"
       >
-        {briefing.congressTrend.map((pt) => {
+        <span className="font-semibold text-ink tabular-nums">
+          {activePoint.label} Congress: {activePoint.billCount.toLocaleString('en-US')}{' '}
+          {activePoint.billCount === 1 ? 'bill' : 'bills'}
+          {activePoint.congress === briefing.currentCongress ? ' (current)' : ''}
+        </span>
+        <span className="text-ink-secondary">Tap a bar to inspect a Congress</span>
+      </div>
+      <div
+        role="group"
+        aria-label={`Bar chart showing ${briefing.name} bill counts from ${trend[0]?.label} through ${trend[lastIdx]?.label} Congress`}
+        className="mt-4 grid grid-flow-col auto-cols-fr items-end gap-1 sm:gap-2 h-40 pt-5"
+      >
+        {trend.map((pt, idx) => {
           const pct = pt.billCount > 0 ? Math.max(4, Math.round((pt.billCount / maxBills) * 100)) : 0;
           const isCurrent = pt.congress === briefing.currentCongress;
+          const isSelected = pt.congress === activePoint.congress;
+          const showMobileValue = idx === peakIdx || idx === lastIdx;
+          const mobileAxisStep = Math.max(1, Math.ceil(trend.length / 4));
+          const showMobileAxis = idx === 0 || idx === lastIdx || idx % mobileAxisStep === 0;
           return (
-            <div key={pt.congress} className="flex flex-col items-center justify-end h-full min-w-0">
-              <span className="text-xs font-medium text-ink-secondary tabular-nums mb-1 leading-none">
-                {pt.billCount > 0 ? pt.billCount.toLocaleString('en-US') : '0'}
-              </span>
-              <div className="w-full flex-1 flex items-end">
-                <div
-                  className={`w-full rounded-t-sm ${
-                    isCurrent ? 'bg-link' : 'bg-accent-line'
-                  }`}
-                  style={{ height: `${pct}%`, minHeight: pt.billCount > 0 ? '4px' : '1px' }}
-                />
-              </div>
+            <div
+              key={pt.congress}
+              className="flex flex-col items-center justify-end h-full min-w-0"
+            >
               <span
-                className={`mt-1.5 text-xs tabular-nums whitespace-nowrap ${
-                  isCurrent ? 'font-semibold text-ink' : 'text-ink-secondary'
+                data-chart-value-label="true"
+                aria-hidden="true"
+                className={`${
+                  showMobileValue ? 'block' : 'hidden sm:block'
+                } text-xs font-medium tabular-nums mb-1 leading-none whitespace-nowrap ${
+                  isSelected ? 'text-ink font-semibold' : 'text-ink-secondary'
                 }`}
               >
-                {pt.label}
+                {pt.billCount > 0 ? pt.billCount.toLocaleString('en-US') : '0'}
               </span>
+              <button
+                type="button"
+                aria-pressed={isSelected}
+                aria-label={`${pt.label} Congress: ${pt.billCount.toLocaleString('en-US')} bills`}
+                onClick={() => setSelectedCongress(pt.congress)}
+                className="group w-full flex-1 flex flex-col items-center justify-end min-w-0 cursor-pointer rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-link"
+              >
+                <span className="w-full flex-1 flex items-end">
+                  <span
+                    className={`block w-full rounded-t-sm transition-colors ${
+                      isSelected
+                        ? 'bg-link'
+                        : isCurrent
+                          ? 'bg-link/80'
+                          : 'bg-accent-line group-hover:bg-link/60'
+                    }`}
+                    style={{ height: `${pct}%`, minHeight: pt.billCount > 0 ? '4px' : '1px' }}
+                  />
+                </span>
+                <span
+                  data-chart-axis-label="true"
+                  className={`${
+                    showMobileAxis ? 'block' : 'hidden sm:block'
+                  } mt-1.5 text-xs tabular-nums whitespace-nowrap ${
+                    isSelected || isCurrent ? 'font-semibold text-ink' : 'text-ink-secondary'
+                  }`}
+                >
+                  {pt.label}
+                </span>
+              </button>
             </div>
           );
         })}

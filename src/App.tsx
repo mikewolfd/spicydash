@@ -4,7 +4,6 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { AppMainRouter } from './components/AppMainRouter';
 import { ExternalLink } from './components/ui/ExternalLink';
 import { CivicNavigationProvider } from './context/CivicNavigationContext';
-import { resolveDashboardLegacyId } from './data/dashboardCatalog';
 import { useCivicAppBootstrap } from './hooks/useCivicAppBootstrap';
 import { useCivicRouter } from './hooks/useCivicRouter';
 import type { DdkTableRef } from './types/navigation';
@@ -110,9 +109,7 @@ export default function App() {
   });
 
   const resolvedInsightId =
-    router.view.kind === 'insight'
-      ? resolveDashboardLegacyId(router.view.insightId)
-      : null;
+    router.view.kind === 'insight' ? router.view.insightId : null;
 
   const nextActiveInsightId =
     resolvedInsightId && bootstrap.insightsById.has(resolvedInsightId)

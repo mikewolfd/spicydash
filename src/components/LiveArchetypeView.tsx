@@ -11,6 +11,7 @@ import type {
 import { formatActionHeadingLabel } from '../utils/atAGlanceSummary';
 import { formatDisplayRecordTitle } from '../utils/dataTypeVisuals';
 import { jumpToSectionById, type ArchetypeRelState } from '../utils/destinationModel';
+import { buildRecordNextQuestions } from '../utils/recordNextQuestions';
 import { DossierEmptyNotice } from './archetype/DossierEmptyNotice';
 import { DossierEvidenceTable } from './archetype/DossierEvidenceTable';
 import { DossierHeader } from './archetype/DossierHeader';
@@ -26,6 +27,7 @@ import { NotFoundView } from './NotFoundView';
 import { AsyncState } from './ui/AsyncState';
 import { Button } from './ui/Button';
 import { Card } from './ui/Card';
+import { NextQuestions } from './ui/NextQuestions';
 import { GlossaryPageProvider } from './ui/TermDef';
 
 interface LiveArchetypeViewProps {
@@ -391,6 +393,24 @@ export function LiveArchetypeView({
               backLabel={backLabel}
               onBack={onBack}
               onOpenCatalogDrawer={onOpenCatalogDrawer}
+            />
+          )}
+
+          {!dossier.notFound && (
+            <NextQuestions
+              className="mt-8"
+              heading={`More about ${formatDisplayRecordTitle(dossier.title)}`}
+              questions={buildRecordNextQuestions(dossier)}
+              onSelectQuestion={(item) => {
+                if (item.href.startsWith('#') && !item.href.startsWith('#/')) {
+                  const id = item.href.slice(1);
+                  if (id === 'dossier-connection-tracer') setShowTracer(true);
+                  else if (collapsedTables.some((t) => t.id === id)) setOpenAllSections(true);
+                  requestAnimationFrame(() => jumpToSectionById(id));
+                  return true;
+                }
+                return false;
+              }}
             />
           )}
         </div>

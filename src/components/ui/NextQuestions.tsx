@@ -5,12 +5,14 @@ interface NextQuestionsProps {
   questions: NextQuestionLink[];
   heading?: string;
   className?: string;
+  onSelectQuestion?: (item: NextQuestionLink) => boolean | void;
 }
 
 export function NextQuestions({
   questions,
   heading = 'Next questions',
   className = '',
+  onSelectQuestion,
 }: NextQuestionsProps) {
   const items = questions.slice(0, 3);
   if (items.length === 0) return null;
@@ -30,6 +32,13 @@ export function NextQuestions({
             <a
               href={item.href}
               data-next-question-link="true"
+              onClick={(e) => {
+                if (!onSelectQuestion) return;
+                if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                if (onSelectQuestion(item)) {
+                  e.preventDefault();
+                }
+              }}
               className="group flex h-full min-h-11 items-start justify-between gap-3 rounded-lg border border-line bg-card px-4 py-3 text-left transition-colors hover:border-accent-line hover:bg-subtle"
             >
               <span className="min-w-0">

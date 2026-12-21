@@ -56,7 +56,7 @@ export function transformScdbCaseActivityRows(
       plainDetail: detailParts.join(' · '),
       stafferCitation: `SCDB ${r.caseId || ''} | Term ${r.term} | ${voteLabel}`,
       ddkTable: 'scdb_cases',
-      targetInsightId: 'insight-judiciary-precedent',
+      targetInsightId: 'supreme-court-cases',
     });
     added++;
   }

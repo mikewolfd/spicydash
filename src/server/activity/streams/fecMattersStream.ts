@@ -61,7 +61,7 @@ export function transformFecMatterActivityRows(
       plainDetail: detailParts.join(' · '),
       stafferCitation: `FEC ${r.typeLabel} ${r.nativeId} | ${r.statusLabel}`,
       ddkTable: 'fec_legal_matters',
-      targetInsightId: 'insight-fec-fara-enforcement',
+      targetInsightId: 'lobbying-and-outside-spending',
       externalUrl: isHttpUrl(r.sourceUrl) ? r.sourceUrl : undefined,
       externalLabel: isHttpUrl(r.sourceUrl) ? 'FEC.gov' : undefined,
     });

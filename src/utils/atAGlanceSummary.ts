@@ -1,3 +1,4 @@
+import { resolveDashboardLegacyId } from '../data/dashboardCatalog.ts';
 import type { KeyStat } from '../types/visualizations.ts';
 import { formatCatalogUpdatedLabel } from './formatters.ts';
 import { formatCongressFilter } from './civicPrimitives.ts';
@@ -409,13 +410,71 @@ const DASHBOARD_SUMMARY_TEMPLATES: Record<string, DashboardSummaryBuilder> = {
     const detail = joinList([archives, datasets, changes]);
     return `Audits record matching, organization name changes, splits, mergers, and identifier verification across connected federal archives.${detail ? ` This release spans ${detail}${catalogDateClause(updatedDate)}.` : ''}`;
   },
+  'sec-corporate-reports': ({ stats, updatedDate }) => {
+    const sec = formatCountNoun(findStat(stats, /sec filings/i), 'SEC filing');
+    const facts = formatCountNoun(findStat(stats, /sec financial facts/i), 'reported financial fact');
+    const detail = joinList([sec, facts]);
+    return `Tracks public-company SEC EDGAR filings and structured XBRL financial facts separately from federal bankruptcy dockets.${detail ? ` Loaded records cover ${detail}${catalogDateClause(updatedDate)}.` : ''}`;
+  },
+  'bankruptcy-filings': ({ stats, updatedDate }) => {
+    const dockets = formatCountNoun(findStat(stats, /bankruptcy dockets/i), 'archived bankruptcy docket');
+    const snap = formatSummaryDate(findStat(stats, /snapshot date/i));
+    return `Searches named federal bankruptcy court dockets from the historical CourtListener archive snapshot separately from live SEC corporate filings.${dockets ? ` Loaded records cover ${dockets}${snap ? ` from the ${snap} snapshot` : ''}${catalogDateClause(updatedDate)}.` : ''}`;
+  },
+  'lobbying-and-outside-spending': ({ stats, updatedDate }) => {
+    const inHouse = findStat(stats, /in-house expenses/i);
+    const firm = findStat(stats, /firm income/i);
+    const matters = formatCountNoun(findStat(stats, /fec legal matters/i), 'FEC legal matter');
+    const detail = joinList([
+      inHouse && firm ? `${inHouse} in in-house lobbying expenses and ${firm} in outside firm income` : null,
+      matters,
+    ]);
+    return `Combines quarterly Senate LDA lobbying filings, FEC outside spending, FEC legal matters, and LD-203 conviction disclosures.${detail ? ` Loaded records include ${detail}${catalogDateClause(updatedDate)}.` : ''}`;
+  },
+  'campaign-committees-and-groups': ({ stats, updatedDate }) => {
+    const principal = formatCountNoun(findStat(stats, /principal committee/i), 'principal committee');
+    const jfc = formatCountNoun(findStat(stats, /joint fundraising/i), 'joint fundraising committee');
+    const orgs = formatCountNoun(findStat(stats, /organizations/i), 'IRS 527 organization');
+    const detail = joinList([principal, jfc, orgs]);
+    return `Combines FEC campaign committees, joint fundraising coalitions, and IRS Section 527 political organizations with Schedule A and B reports.${detail ? ` Loaded records cover ${detail}${catalogDateClause(updatedDate)}.` : ''}`;
+  },
+  'company-ownership-and-boards': ({ stats, updatedDate }) => {
+    const parents = formatCountNoun(findStat(stats, /ultimate parent/i), 'ultimate parent link');
+    const owners = formatCountNoun(findStat(stats, /10% owner/i), '10% owner link');
+    const directors = formatCountNoun(findStat(stats, /director links/i), 'board director link');
+    const detail = joinList([parents, owners, directors]);
+    return `Maps corporate parent-subsidiary trees, connected PACs, SEC 10% beneficial owners, and shared board directors.${detail ? ` Loaded links include ${detail}${catalogDateClause(updatedDate)}.` : ''}`;
+  },
+  'official-financial-disclosures': ({ stats, updatedDate }) => {
+    const senate = formatCountNoun(findStat(stats, /senate transactions/i), 'Senate transaction');
+    const exec = formatCountNoun(findStat(stats, /executive transactions/i), 'executive transaction');
+    const travel = formatCountNoun(findStat(stats, /reimbursement entries/i), 'judicial travel reimbursement');
+    const gifts = formatCountNoun(findStat(stats, /reported gifts/i), 'judicial gift');
+    const detail = joinList([senate, exec, travel, gifts]);
+    return `Unifies official financial disclosures across all three branches: Congress STOCK Act trades, executive Form 278-T filings, and judicial travel and gifts.${detail ? ` Loaded records include ${detail}${catalogDateClause(updatedDate)}.` : ''}`;
+  },
+  'former-officials-and-data-flags': ({ stats, updatedDate }) => {
+    const former = formatCountNoun(findStat(stats, /former official/i), 'former-official link');
+    const total = formatCountNoun(findStat(stats, /^source disagreements/i), 'source disagreement');
+    const detail = joinList([former, total ? `${total} (filing discrepancies, not ethics violations)` : null]);
+    return `Tracks former federal officials disclosed in lobbying filings alongside source-data discrepancy flags kept cleanly separated.${detail ? ` Loaded records include ${detail}${catalogDateClause(updatedDate)}.` : ''}`;
+  },
+  'hearings-and-witnesses': ({ stats, updatedDate }) => {
+    const witnesses = formatCountNoun(findStat(stats, /witness appearances/i), 'witness appearance');
+    const matches = formatCountNoun(findStat(stats, /accepted match/i), 'accepted lobbyist match', 'accepted lobbyist matches');
+    const detail = joinList([witnesses, matches]);
+    return `Pairs House, Senate, and Joint committee hearing transcripts with congressional witness appearances matched to registered lobbyists.${detail ? ` Loaded records include ${detail}${catalogDateClause(updatedDate)}.` : ''}`;
+  },
 };
 
 /**
- * Hand-written, single-paragraph summary for each of the 30 dashboards (CL-UX-1 N3).
+ * Hand-written, single-paragraph summary for each canonical dashboard (CL-UX-1 N3).
  */
 export function buildDashboardAtAGlance(args: DashboardSummaryArgs): string {
-  const builder = args.id ? DASHBOARD_SUMMARY_TEMPLATES[args.id] : undefined;
+  const id = args.id;
+  const builder = id
+    ? (DASHBOARD_SUMMARY_TEMPLATES[id] ?? DASHBOARD_SUMMARY_TEMPLATES[resolveDashboardLegacyId(id)])
+    : undefined;
   if (builder) return builder(args);
   const fallback = args.fallbackSummary?.trim();
   if (fallback) return `${fallback}${catalogDateClause(args.updatedDate)}.`.replace(/\.\./g, '.');
