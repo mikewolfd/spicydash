@@ -54,7 +54,7 @@ export async function loadPreFlaggedConflictsExplorer(
     columns: [
       { key: 'person', label: 'Person or organization' },
       { key: 'relation', label: 'Relationship' },
-      { key: 'org', label: 'Connected entity' },
+      { key: 'org', label: 'Connected record' },
       { key: 'detail', label: 'Detail' },
       { key: 'category', label: 'Category' },
     ],

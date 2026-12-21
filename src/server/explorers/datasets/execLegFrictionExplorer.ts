@@ -123,7 +123,7 @@ export async function loadExecLegFrictionExplorer(
   const rows = transformExecutiveOrderExplorerRows(raw);
   return {
     title: 'Explore executive orders and White House bill statements',
-    subtitle: 'Full searchable archive of Presidential Executive Orders — click any order to read full text and legal references.',
+    subtitle: 'Full searchable archive of Presidential Executive Orders. Select any order to read full text and legal references.',
     searchPlaceholder: 'Search EO number, title, topic, or President…',
     sourceTable: 'executive_order_observations',
     tabs: EXEC_LEG_TABS,

@@ -33,7 +33,7 @@ import { parseGraphBool } from './parquetLoaders.ts';
 
 export function cleanNodeLabel(rawId: string, system: string, kind: string): string {
   const trimmed = rawId.trim();
-  if (!trimmed) return `${kind || 'Entity'} (${system || 'registry'})`;
+  if (!trimmed) return `${kind || 'Record'} (${system || 'registry'})`;
   const nomLabel = formatNominationRecordLabel(trimmed);
   if (nomLabel) return nomLabel;
   if (trimmed.includes(':')) {

@@ -355,7 +355,7 @@ export function buildLifecycleExplorerDataset(
       { key: 'date', label: 'Effective date', mono: true },
       { key: 'entity', label: scope === 'agencies' ? 'Successor agency' : 'Organization' },
       { key: 'change', label: 'Transition' },
-      { key: 'related', label: scope === 'agencies' ? 'Predecessor' : 'Related entity' },
+      { key: 'related', label: scope === 'agencies' ? 'Predecessor' : 'Related record' },
       { key: 'evidence', label: 'Statutory or source note' },
     ],
     rows,

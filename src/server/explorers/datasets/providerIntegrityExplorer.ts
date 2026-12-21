@@ -36,7 +36,7 @@ export function transformOpenPaymentsSummaryRows(
         _filterVal: st || 'Other',
         cells: {
           recipient: normalizeDisplayName(s(r.name, npi || 'Recipient')),
-          type: normalizeDisplayName(s(r.recipient_type, 'Clinician or entity')),
+          type: normalizeDisplayName(s(r.recipient_type, 'Clinician or organization')),
           state: st || '—',
           general: fmtExplorerUsd(gen),
           research: fmtExplorerUsd(res),

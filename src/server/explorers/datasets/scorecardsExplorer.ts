@@ -45,7 +45,7 @@ export function transformScorecardExplorerRows(
     const period =
       s(sc.year_text) || (s(sc.congress_text) ? `${s(sc.congress_text)}th Congress` : '');
     const label =
-      [pub, title || period].filter(Boolean).join(' — ') ||
+      [pub, title || period].filter(Boolean).join(': ') ||
       normalizeDisplayName(id.replace(/[:_-]+/g, ' '));
     scMeta.set(id, { label, publisher: pub || label, url: s(sc.source_url) });
   }

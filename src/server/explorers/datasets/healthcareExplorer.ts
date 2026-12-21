@@ -243,7 +243,7 @@ export async function loadHealthcareExplorer(
   const rows = transformPartDExplorerRows(raw);
   return {
     title: 'Explore Medicare and Medicaid drug spending and hospital reports',
-    subtitle: 'Gross Medicare Part D prescription spending before manufacturer rebates — search any drug or pharmaceutical company.',
+    subtitle: 'Gross Medicare Part D prescription spending before manufacturer rebates. Search any drug or pharmaceutical company.',
     searchPlaceholder: 'Search drug name or manufacturer (e.g. Eliquis, Ozempic, Eli Lilly, Pfizer)…',
     sourceTable: 'cms_part_d_drug_spending',
     tabs: HEALTHCARE_TABS,

@@ -79,7 +79,7 @@ export function transformSenateExpenditureRows(
           account,
           amount: amt !== 0 ? fmtExplorerUsd(Math.abs(amt)) : '—',
           period,
-          page: s(r.printed_page) ? `p. ${s(r.printed_page)}` : '—',
+          page: s(r.printed_page) ? `Page ${s(r.printed_page)}` : '—',
         },
         cellHrefs: pkg
           ? {
