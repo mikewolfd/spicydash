@@ -43,7 +43,7 @@ Every count below was measured against the live running codebase and data catalo
 | Q7 | "What is the history of a major law (e.g., Clean Water Act) from U.S. Code to agency rules to court cases?" | `entity/popular-act` or `dashboard` (`popular-acts`) | Home search → Clean Water Act profile **(2 steps)**, or Home → Dashboards → Congress & Laws → Popular Acts **(2 steps)**. |
 | Q8 | "How did the Supreme Court rule on a landmark case, and what federal rules face court challenges?" | `entity/court-case` or `dashboard` (`supreme-court-cases`) | Home search → Case profile **(2 steps)**, or Home → Dashboards → Courts → Supreme Court cases **(2 steps)**. |
 | Q9 | "Which companies hold federal contracts, parent-subsidiary links, board interlocks, or bankruptcies?" | `entity/corporate-family` or `dashboard` | Home search → Company profile **(2 steps)**, or Home → Dashboards → Spending & Awards / Money & Lobbying **(2 steps)**. |
-| Q10 | "How are two people, agencies, or companies connected across public records?" | `dashboard` (`connection-tracer`) or `#/search` | Home → "Trace connections" link (or Dashboards → Reference → Connection tracer) **(1–2 steps)**. |
+| Q10 | "How are two people, agencies, or companies connected across public records?" | Inline tool on `#/search` or `#/entity/<class>/<key>` *(no standalone tracer dashboard exists today)* | Home → Search (`#/search?q=<name>`) → **"Check how two names connect"** button **(2 steps)**, or Home → Search → Record profile in the connection graph → **"Open connection tracer"** **(3 steps)**. |
 
 ---
 
@@ -68,11 +68,11 @@ Every count below was measured against the live running codebase and data catalo
 
 ## (C) Dashboard Grouping (All 30 Dashboards)
 
-Current state has **8** `InsightPillar` values (too fragmented for newcomers, with `money` holding 6 and `reference` holding internal-sounding tools). Proposed: **6 newcomer-friendly groups**, **maximum 7 dashboards per group**, **1 primary group per dashboard** (secondary cross-references appear inside "Related dashboards" on the page, never duplicated as primary cards).
+Current state has **8** `InsightPillar` values (too fragmented for newcomers, with `money` holding 6 and `reference` holding internal-sounding tools). Two newcomer-friendly grouping options are offered below for Owner Decision #2 (**neither has been applied yet**). Both assign **1 primary group per dashboard** (secondary cross-references appear inside "Related dashboards", never duplicated as primary cards) and keep every group **≤ 7 dashboards**.
 
 **IA-04 (`SCRIPT`):** Every dashboard in `src/data/dashboardDirectory.ts` MUST belong to exactly **1** primary group. No group may exceed **7** dashboards. Checked by `scripts/check-ia.ts`.
 
-### Complete Assignment of All 30 Dashboards
+### Option A — 6 Groups (Max 7 per Group)
 
 | Group (newcomer name) | Count | Current ID | Plain-English Title | Proposed URL slug (Section H) |
 |---|---:|---|---|---|
@@ -81,10 +81,10 @@ Current state has **8** `InsightPillar` values (too fragmented for newcomers, wi
 | | | `insight-office-spending` | House allowances and committee reports | `house-office-spending` |
 | **2. Money, Lobbying & Influence** | **7** | `insight-money-influence` | Lobbying filings and FEC outside spending | `lobbying-and-outside-spending` |
 | | | `insight-jfc-coalitions` | Joint fundraising and leadership PACs | `joint-fundraising-and-pacs` |
-| | | `insight-nonprofit-grant-flow` | Political organization filings (IRS 527) | `irs-527-political-groups` |
+| | | `insight-nonprofit-grant-flow` | Political organization filings (IRS 527) | `irs-political-groups` |
 | | | `insight-corporate-shadow-footprint` | Corporate parent and committee links | `corporate-parents-and-pacs` |
 | | | `insight-ownership-interlocks` | SEC 10% ownership and corporate boards | `sec-ownership-and-boards` |
-| | | `insight-fec-fara-enforcement` | FEC legal matters and lobbying disclosures | `fec-legal-and-ld203` |
+| | | `insight-fec-fara-enforcement` | FEC legal matters and lobbying disclosures | `fec-legal-and-lobbying-reports` |
 | | | `insight-foreign-footprint` | Foreign agent registrations (DOJ FARA) | `foreign-agent-registrations` |
 | **3. Ethics & Disclosures** | **4** | `insight-revolving-door` | Witness appearances and financial disclosures | `witness-and-disclosure-matches` |
 | | | `insight-three-branch-trading` | Official financial disclosure transactions | `official-financial-disclosures` |
@@ -95,7 +95,7 @@ Current state has **8** `InsightPillar` values (too fragmented for newcomers, wi
 | | | `insight-hearing-intelligence` | Congressional hearings and witness appearances | `hearings-and-witnesses` |
 | | | `insight-popular-act-churn` | Popular Acts index and U.S. Code references | `popular-acts-and-us-code` |
 | | | `insight-exec-leg-friction` | Executive orders and White House bill statements | `executive-orders-and-statements` |
-| **5. Agencies, Rules & Health Care** | **5** | `insight-rulemaking` | Federal rulemaking and OIRA reviews | `rulemaking-and-oira` |
+| **5. Agencies, Rules & Health Care** | **5** | `insight-rulemaking` | Federal rulemaking and OIRA reviews | `federal-rulemaking` |
 | | | `insight-telecom-independent` | FCC filings and proceedings | `fcc-filings` |
 | | | `insight-gao-oversight` | GAO audits and open recommendations | `gao-recommendations` |
 | | | `insight-healthcare` | Medicare and Medicaid drug spending and hospitals | `medicare-medicaid-drugs` |
@@ -107,7 +107,23 @@ Current state has **8** `InsightPillar` values (too fragmented for newcomers, wi
 | | | `insight-topic-atlas` | Federal policy topic vocabularies | `policy-topic-vocabularies` |
 | | | `insight-catalog-integrity` | Entity matching and identifier verification | `identifier-verification` |
 
-**Total: 3 + 7 + 4 + 5 + 5 + 6 = 30 dashboards. Maximum group size: 7.** *(Note: `insight-connection-tracer` is rendered as a special inline tool inside `InsightDashboardView` and Search — add it to Group 6 only if promoted to a standalone dashboard, which would require moving 1 health care or agency dashboard to keep Group 6 ≤ 7.)*
+**Total: 3 + 7 + 4 + 5 + 5 + 6 = 30 dashboards. Maximum group size: 7.** *(Trade-off: Group 6 mixes courts, company bankruptcy/SEC reports, agency history, and reference tools.)*
+
+### Option B — 7 Groups (Max 6 per Group; Recommended)
+
+Splits company ownership/reports out of both **Elections & lobbying** and **Courts**, and moves agency history next to federal agencies so each group holds a clearer subject:
+
+| Group (newcomer name) | Count | Current IDs (without `insight-` prefix) |
+|---|---:|---|
+| **1. Budget & spending** | **3** | `budget`, `contracting-atlas`, `office-spending` |
+| **2. Elections & lobbying** | **5** | `money-influence`, `jfc-coalitions`, `nonprofit-grant-flow`, `fec-fara-enforcement`, `foreign-footprint` |
+| **3. Companies & ownership** | **3** | `corporate-shadow-footprint`, `ownership-interlocks`, `corporate-distress` |
+| **4. Ethics & disclosures** | **4** | `revolving-door`, `three-branch-trading`, `judicial-recusal`, `pre-flagged-conflicts` |
+| **5. Congress & laws** | **5** | `scorecards`, `bill-diffs`, `hearing-intelligence`, `popular-act-churn`, `exec-leg-friction` |
+| **6. Agencies, rules & health care** | **6** | `rulemaking`, `telecom-independent`, `gao-oversight`, `healthcare`, `provider-integrity`, `agency-lineage` |
+| **7. Courts & reference** | **4** | `judiciary-precedent`, `loper-bright-risk`, `topic-atlas`, `catalog-integrity` |
+
+**Total: 3 + 5 + 3 + 4 + 5 + 6 + 4 = 30 dashboards. Maximum group size: 6.** *(Connection tracer note: no standalone `connection-tracer` dashboard exists today; `src/components/InsightDashboardView.tsx:277` contains an unused conditional branch for `insight.id === 'insight-connection-tracer'`, while the live tool is embedded inside Search Results and in-graph record profiles — see Q10.)*
 
 ### Overlap Analysis & Merge/Split Recommendations (Zero Data Removed)
 
@@ -115,8 +131,8 @@ Current state has **8** `InsightPillar` values (too fragmented for newcomers, wi
 |---|---|---|---|
 | **FEC / Lobbying / Outside Spending** | `money-influence`, `jfc-coalitions`, `nonprofit-grant-flow`, `fec-fara-enforcement`, `foreign-footprint` (5 dashboards) | All 5 pull from FEC committees, Senate LDA, IRS 527, or DOJ FARA. `fec-fara-enforcement` mixes two unrelated tables (FEC MURs + LD-203 convictions). | **Keep separate URLs for now** (each has its own explorer dataset), **rename** `fec-fara-enforcement` to drop `fara` from its slug/title (it has no FARA data!), and add a "Related" strip linking all 5. Optional Phase 2 merge: fold `jfc-coalitions` + `nonprofit-grant-flow` as tabs inside a single "Campaign committees & 527s" dashboard (redirecting old slugs). |
 | **Financial Disclosures (3 branches)** | `revolving-door`, `three-branch-trading`, `judicial-recusal` (3 dashboards) | All 3 surface financial disclosure filings; `revolving-door` mixes witness testimony (also in `hearing-intelligence`) with disclosures. | **Merge view option, keep all rows:** consolidate witness-lobbyist matches under `hearings-and-witnesses` (tab 2) and keep `official-financial-disclosures` as the single hub with tabs for Senate, House, Executive (OGE), and Judicial travel (redirecting `judicial-disclosures-and-travel` → `?tab=judicial`). Zero rows removed. |
-| **Courts & Agency Lawsuits** | `judiciary-precedent`, `loper-bright-risk`, `corporate-distress` (3 dashboards) | `judiciary-precedent` = Supreme Court (SCDB); `loper-bright-risk` = APA district/appellate dockets + CFR; `corporate-distress` = 2022 bankruptcy archive + live SEC filings. | **Keep `corporate-distress` distinct (or split SEC reports out)** because readers searching SEC 10-Ks do not expect to look under Bankruptcy. Keep `supreme-court-cases` and `agency-court-challenges` separate (SCOTUS vs. APA administrative dockets) with mutual cross-links. |
-| **Reference vs. Health Care vs. Agencies** | Group 5 pairs 3 agency dashboards + 2 health dashboards (`5` total). | Cleanly keeps both groups ≤ 7 without splitting into a tiny 2-item group. | Keep paired if capped at 6 groups; see Owner Decisions (#2) for 6 vs. 7 groups (giving Health care its own group if desired). |
+| **Courts & Agency Lawsuits** | `judiciary-precedent`, `loper-bright-risk`, `corporate-distress` (3 dashboards) | `judiciary-precedent` = Supreme Court (SCDB); `loper-bright-risk` = APA district/appellate dockets + CFR; `corporate-distress` = 2022 bankruptcy archive + live SEC filings. | **Move `corporate-distress` to *Companies & ownership* (Option B)** because readers searching SEC 10-Ks do not expect to look under Courts. Keep `supreme-court-cases` and `agency-court-challenges` separate (SCOTUS vs. APA administrative dockets) with mutual cross-links. |
+| **Reference vs. Health Care vs. Agencies** | Option A pairs 3 agency + 2 health dashboards (`5`); Option B adds `agency-lineage` (`6`) and trims Courts & reference (`4`). | Cleanly keeps every group ≤ 6 (Option B) or ≤ 7 (Option A) without creating a tiny 2-item group. | Decide between Option A (6 groups) and Option B (7 groups) in Owner Decision #2. |
 
 **IA-05 (`REVIEW`):** A dashboard's title, description, and URL slug MUST reflect only datasets actually queried by its server builder (e.g., `fec-fara-enforcement` contains zero FARA rows and MUST NOT say "FARA" in its slug or title). Reviewed in `src/data/dashboardDirectory.ts` and `src/server/explorers/datasets/`.
 
@@ -173,16 +189,16 @@ Implemented in `src/App.tsx` + `src/components/Header.tsx`. Verified by `scripts
 | 5 | `corporate-insider` | `person_id` / `sec_cik` | `corporate-family`, `nonprofit-527` | `director_of`, `officer_of`, `ten_percent_owner_of` | Note: "No other board or 10% ownership links in the current release." |
 | 6 | `healthcare-provider` | `npi` | `corporate-family` (Open Payments manufacturers), `hospital-research` (affiliations) | CMS Open Payments `manufacturer_name` resolved to `org:*` | Note + link to `clinician-industry-payments`. |
 | 7 | `corporate-family` | `org:*` / `uei` / `cik` | `pac-committee`, `federal-agency`, `court-case`, `federal-rule`, `corporate-insider`, `lobbyist-witness`, parent/child `corporate-family` | `ultimate_parent`, `connected_organization`, `director_of`, `officer_of`, `ten_percent_owner_of`, `testified_representing`, OIRA meetings | Note: "No linked federal filings or board records appear for this organization in the current release." + SAM/SEC identifiers. |
-| 8 | `nonprofit-527` | `ein` / `org:*` | `corporate-insider`, `pac-committee`, `corporate-family` (grant recipients/donors) | IRS 990 / 8872 EIN crosswalk & officers | Note + link to `irs-527-political-groups`. |
+| 8 | `nonprofit-527` | `ein` / `org:*` | `corporate-insider`, `pac-committee`, `corporate-family` (grant recipients/donors) | IRS 990 / 8872 EIN crosswalk & officers | Note + link to `irs-political-groups`. |
 | 9 | `pac-committee` | `fec_committee_id` / `org:*` | `corporate-family`, `member-of-congress`, connected `pac-committee` (JFC) | `connected_organization`, `principal_campaign_committee`, JFC links | Note + link to `joint-fundraising-and-pacs`. |
 | 10 | `hospital-research` | `ccn` / `ror_id` / `ipeds_unitid` | `corporate-family` (Open Payments firms), `place-district`, `federal-agency` (grantors) | Teaching-hospital Open Payments + CMS cost report location | Note + link to `medicare-medicaid-drugs`. |
-| 11 | `federal-agency` | `agency_anchor` / `fr_id` | Predecessor/successor `federal-agency`, `federal-rule`, `executive-order`, `lobbyist-witness`, `atlas-concept` (validated!) | `agencySuccessors`, OIRA rules, `former_official_of`, verified `atlas.exact` | Note + link to `agency-history` or `rulemaking-and-oira`. |
+| 11 | `federal-agency` | `agency_anchor` / `fr_id` | Predecessor/successor `federal-agency`, `federal-rule`, `executive-order`, `lobbyist-witness`, `atlas-concept` (validated!) | `agencySuccessors`, OIRA rules, `former_official_of`, verified `atlas.exact` | Note + link to `agency-history` or `federal-rulemaking`. |
 | 12 | `foreign-principal` | `fara_principal` / `country` | `lobbyist-witness` (registrants), `corporate-family` (matched orgs) | DOJ FARA registrant crosswalk | Plain-text country summary + link to `foreign-agent-registrations`. |
 | 13 | `congressional-committee` | `system_code` / `org:*` | `member-of-congress`, `hearing-video`, `bill-diff`, `lobbyist-witness` | `committee_member_of`, committee hearing events, referred bills | Note + link to `hearings-and-witnesses` or `house-office-spending`. |
 | 14 | `popular-act` | `table3_key` / `name_key` | `usc-section`, `federal-rule`, `court-case`, `bill-diff` | U.S. Code Table 3 citations, cross-references | Plain-text see-also labels + link to `popular-acts-and-us-code`. |
 | 15 | `usc-section` | `usc_key` | `popular-act`, `federal-rule`, `court-case` | CFR authority citations, statutory editions | Plain-text citation range + link to `popular-acts-and-us-code`. |
 | 16 | `bill-diff` | `bill_id` | `member-of-congress` (sponsor), `congressional-committee`, `atlas-concept` (validated!), `executive-order` (SAP) | Sponsor `bioguide_id`, committee code, CRS subjects mapped via `atlas.exact` | Note + link to `bill-version-changes`. |
-| 17 | `federal-rule` | `rin` / `docket_id` | `federal-agency`, `executive-order`, `popular-act` / `usc-section`, `corporate-family` (OIRA meeting attendees) | `agency_id` validated in `data.agencies`, EO authority, meeting org crosswalk | Note + link to `rulemaking-and-oira`. |
+| 17 | `federal-rule` | `rin` / `docket_id` | `federal-agency`, `executive-order`, `popular-act` / `usc-section`, `corporate-family` (OIRA meeting attendees) | `agency_id` validated in `data.agencies`, EO authority, meeting org crosswalk | Note + link to `federal-rulemaking`. |
 | 18 | `executive-order` | `executive_order_number` | `federal-rule`, `federal-agency`, `bill-diff` | Federal Register citing rules, agency refs | Note + link to `executive-orders-and-statements`. |
 | 19 | `court-case` | `docket_id` / `scdb_id` | `court` *(proposed)*, `federal-judge`, `popular-act` / `usc-section`, `corporate-family` (litigants) | CourtListener court ID, FJC NIDs, statutory citations | Note + link to `supreme-court-cases` or `agency-court-challenges`. |
 | 20 | `hearing-video` | `event_id` | `congressional-committee`, `member-of-congress`, `lobbyist-witness`, `corporate-family` | `committee_code`, witness roster matched to graph | Plain-text transcript/video metadata + link to `hearings-and-witnesses`. |
@@ -209,7 +225,10 @@ Validation rules by target type:
 - `corporate-family` / `court` / `pac-committee`: key must exist in `data.orgMetaById` and its `org_kind` MUST match the target route class (Section I).
 - `member-of-congress`, `federal-judge`, `popular-act`, `bill-diff`, `federal-rule`, `executive-order`, `court-case`, `hearing-video`, `place-district`, `healthcare-provider`, `hospital-research`, `nonprofit-527`, `foreign-principal`: validate against the corresponding lookup table or return `undefined` (plain text).
 
-**IA-15 (`SCRIPT`):** Backend route `GET /api/entities/:archetype/:key` (`src/server/routes/entityRoutes.ts`) MUST return **HTTP 404** (not HTTP 200) when `dossier.notFound === true`, so automated crawlers, browser monitors, and link checkers detect missing records immediately from HTTP status alone.
+**IA-15 (`SCRIPT`):**
+1. **Server (`src/server/routes/entityRoutes.ts`):** `GET /api/entities/:archetype/:key` MUST return **HTTP 404** (not HTTP 200) with JSON `{ notFound: true, ... }` when a record is missing or invalid, so crawlers, monitors, and link checkers detect dead links from HTTP status alone.
+2. **Client (`src/hooks/useArchetypeDossier.ts` + `src/components/LiveArchetypeView.tsx`):** When the API returns **HTTP 404** (`ApiError` with `status === 404` / `kind === 'not-found'`), the profile page MUST render **`<NotFoundView />` with NO Retry / Try again button** — **never** the generic error view (`<ProfileStatusBlock />`).
+   - *Current code gap to fix during implementation:* `src/utils/api.ts:53-59` throws `ApiError({ kind: 'not-found', retryable: false, status: 404 })`, `useArchetypeDossier.ts:139-145` stores it in `state.error` instead of setting `dossier.notFound`, and `LiveArchetypeView.tsx:299` only renders `<NotFoundView />` when `dossier && dossier.notFound` is truthy — so returning HTTP 404 today falls into `<ProfileStatusBlock />` at line 340 instead of `<NotFoundView />`. Both client and server must be updated together.
 
 **IA-16 (`SCRIPT`):** `scripts/check-ia.ts` crawls all 49+ core routes plus a deterministic sample of ≥ 70 outgoing internal `#/entity/`, `#/dashboard/`, and `#/topic/` links from live responses and fails if **any** returns HTTP 404 or `notFound: true`. Target: **0 dead links**.
 
@@ -230,13 +249,13 @@ Validation rules by target type:
 
 ## (H) Readable URL Slugs for All 30 Dashboards (+ Redirects)
 
-**IA-20 (`SCRIPT`):** All internal links, `<a href>` attributes, and `buildAppRouteHash()` MUST emit the canonical readable slug (`#/dashboard/<slug>`). Old `#/dashboard/insight-*` URLs MUST be accepted by `parseAppHashRoute()` and **immediately replaced (`history.replaceState`)** to the canonical slug while preserving query params (`?q=`, `?tab=`, `?sort=`, `?dir=`, `?page=`). Implemented in `src/data/dashboardDirectory.ts` (`legacyIds`), `src/utils/destinationModel.ts`, and `src/hooks/useCivicRouter.ts`.
+**IA-20 (`SCRIPT`):** All internal links, `<a href>` attributes, and `buildAppRouteHash()` MUST emit the canonical readable slug (`#/dashboard/<slug>`). Old `#/dashboard/insight-*` URLs MUST be accepted by `parseAppHashRoute()` and **immediately replaced (`history.replaceState`)** to the canonical slug while preserving query params (`?q=`, `?tab=`, `?sort=`, `?dir=`, `?page=`). Slugs MUST use plain words with **no form numbers or agency jargon** (`LD-203`, `OIRA`, `527`), though widely known agency acronyms (`FEC`, `SEC`, `IRS`, `FCC`, `GAO`) may stay. No dashboard or topic slug may collide with a reserved top-level route word (`dashboards`, `dashboard`, `topics`, `topic`, `activity`, `search`, `entity`, `entities`, `api`, `home`, `not-found`, `explore-dashboards`, `recent-activity`). Implemented in `src/data/dashboardDirectory.ts` (`legacyIds`), `src/utils/destinationModel.ts`, and `src/hooks/useCivicRouter.ts`.
 
 | # | Old ID (redirects permanently) | New canonical URL slug | Change reason |
 |---:|---|---|---|
 | 1 | `insight-budget` | `federal-budget` | Drop `insight-` prefix |
 | 2 | `insight-money-influence` | `lobbying-and-outside-spending` | Specific plain words |
-| 3 | `insight-rulemaking` | `rulemaking-and-oira` | Clarifies scope |
+| 3 | `insight-rulemaking` | `federal-rulemaking` | Drops agency jargon `OIRA` |
 | 4 | `insight-healthcare` | `medicare-medicaid-drugs` | Accurate (not all healthcare) |
 | 5 | `insight-revolving-door` | `witness-and-disclosure-matches` | Matches actual content (no longer misleading) |
 | 6 | `insight-scorecards` | `scorecards-and-votes` | Plain words |
@@ -245,10 +264,10 @@ Validation rules by target type:
 | 9 | `insight-office-spending` | `house-office-spending` | House-only (accurate) |
 | 10 | `insight-foreign-footprint` | `foreign-agent-registrations` | Drops jargon `footprint` |
 | 11 | `insight-corporate-shadow-footprint` | `corporate-parents-and-pacs` | Removes old internal `shadow-footprint` |
-| 12 | `insight-ownership-interlocks` | `sec-ownership-and-boards` | Drops jargon `interlocks` |
-| 13 | `insight-nonprofit-grant-flow` | `irs-527-political-groups` | Accurate (527s, not general grants) |
+| 12 | `insight-ownership-interlocks` | `sec-ownership-and-boards` | Drops jargon `interlocks`; keeps well-known `SEC` |
+| 13 | `insight-nonprofit-grant-flow` | `irs-political-groups` | Drops tax-code number `527`; keeps well-known `IRS` |
 | 14 | `insight-jfc-coalitions` | `joint-fundraising-and-pacs` | Spells out `JFC` |
-| 15 | `insight-fec-fara-enforcement` | `fec-legal-and-ld203` | Removes false `fara` label |
+| 15 | `insight-fec-fara-enforcement` | `fec-legal-and-lobbying-reports` | Removes false `fara` and form number `ld203`; keeps well-known `FEC` |
 | 16 | `insight-pre-flagged-conflicts` | `former-officials-and-data-flags` | Removes old internal `pre-flagged-conflicts` |
 | 17 | `insight-three-branch-trading` | `official-financial-disclosures` | Drops misleading `trading`-only name |
 | 18 | `insight-judicial-recusal` | `judicial-disclosures-and-travel` | Accurate (no recusal rulings dataset) |
@@ -257,15 +276,17 @@ Validation rules by target type:
 | 21 | `insight-popular-act-churn` | `popular-acts-and-us-code` | Drops jargon `churn` |
 | 22 | `insight-exec-leg-friction` | `executive-orders-and-statements` | Removes old internal `exec-leg-friction` |
 | 23 | `insight-loper-bright-risk` | `agency-court-challenges` | Removes old internal `loper-bright-risk` |
-| 24 | `insight-telecom-independent` | `fcc-filings` | Drops internal `independent` |
-| 25 | `insight-gao-oversight` | `gao-recommendations` | Accurate |
+| 24 | `insight-telecom-independent` | `fcc-filings` | Drops internal `independent`; keeps well-known `FCC` |
+| 25 | `insight-gao-oversight` | `gao-recommendations` | Keeps well-known `GAO` |
 | 26 | `insight-provider-integrity` | `clinician-industry-payments` | Drops vague `integrity` |
 | 27 | `insight-judiciary-precedent` | `supreme-court-cases` | Plain words |
-| 28 | `insight-corporate-distress` | `bankruptcy-and-sec-reports` | Drops jargon `distress` |
+| 28 | `insight-corporate-distress` | `bankruptcy-and-sec-reports` | Drops jargon `distress`; keeps well-known `SEC` |
 | 29 | `insight-topic-atlas` | `policy-topic-vocabularies` | Drops jargon `atlas` |
 | 30 | `insight-catalog-integrity` | `identifier-verification` | Drops internal `catalog-integrity` |
 
 *(Topic slugs likewise drop the `topic-` prefix: `energy`, `health-care`, `environment`, `budget`, redirecting `topic-energy`, `topic-healthcare`, `topic-environment`, `topic-budget`.)*
+
+**Route-word collision check (verified 2026-12-21):** Reserved route words checked: `dashboards`, `dashboard`, `topics`, `topic`, `activity`, `search`, `entity`, `entities`, `api`, `home`, `not-found`, `explore-dashboards`, `recent-activity`. **0 collisions** across all 30 proposed dashboard slugs and 4 topic slugs (dashboard slug `federal-budget` is distinct from topic slug `budget`; `policy-topic-vocabularies` is distinct from `topic`/`topics`). Note: `scripts/check-ia.ts` enforces zero collisions and rejects form/code numbers (`ld203`, `8872`, `527`, `oira`, `scdb`, `efd`) in slugs.
 
 ---
 
@@ -286,10 +307,11 @@ Measured across **all 916,396 rows** of `spicyentities.organization_crosswalk` (
 | 5 | `org_kind === 'irs_exempt_organization'` | **`nonprofit-527`** | **6,698** | **1** | IRS 990 / 527 exempt organizations |
 | 6 | `org_kind` in `{ 'postsecondary_institution', 'postsecondary_system', 'education_organization', 'healthcare_organization' }` | **`hospital-research`** (or keep as sub-label inside `corporate-family` — see Decision #4) | **10,183** (`8,143` + `714` + `1,325` + `1`) | **629** | Universities, colleges, education orgs |
 | 7 | `org_kind` in `{ 'federal_agency_unit', 'federal_agency_registration', 'federal_government_registration' }` | Sub-label **"Federal office / unit"** on `federal-agency` *(if parent agency linked)* or `corporate-family` badge *(NOT wrongly labeled "Company")* | **488** (`36` + `28` + `424`) | **23** | `National Institutes of Health`, `Veterans Health Administration`, `Federal Highway Administration` |
-| 8 | `org_kind` in `{ 'sec_registrant', 'fdic_insured_institution', 'sam_registrant' }` *(minus state-government SAM registrants tagged by `state` + registration type where available)* | **`corporate-family`** (company/registrant; badge shows `SEC issuer`, `FDIC bank`, or `SAM.gov registrant`) | **0 moved** (stays `corporate-family`: **808,015** rows: `14,674` SEC + `2,632` FDIC + `790,709` SAM) | **15,336** | `Eli Lilly and Company`, `TEP FLINT BANKRUPTCY COURT LLC` |
+| 8 | `org_kind` in `{ 'sec_registrant', 'fdic_insured_institution', 'sam_registrant' }` | **`corporate-family`** (company/registrant; badge shows `SEC issuer`, `FDIC bank`, or `SAM.gov registrant`) | **0 moved** (stays `corporate-family`: **808,015** rows: `14,674` SEC + `2,632` FDIC + `790,709` SAM) | **15,336** | `Eli Lilly and Company`, `TEP FLINT BANKRUPTCY COURT LLC` |
 
 **Total check:** `243 + 444 + 240 + 90,085 + 6,698 + 10,183 + 488 + 808,015 = 916,396` (100% of `orgMetaById`, zero uncategorized rows!).  
-**IA-22 (`REVIEW`):** The `3,412` `sam_registrant` rows whose names look like state/local agencies (e.g., `Arizona Department of Water Resources`, `Wyoming Department of Corrections`) MUST display **"State or local government registrant (SAM.gov)"** or **"SAM.gov registrant"** — NEVER "Federal agency" and NEVER "Company".
+**IA-22 (`SCRIPT`):** Because **`spicyentities.organization_crosswalk` has NO structured field distinguishing state/local governments from private SAM.gov registrants**, **all `790,709` `sam_registrant` rows MUST be labeled `"SAM.gov registrant"`** — **never** classified by name regex (consistent with **IA-21**), never `"State or local government registrant"` without a structured source column, never `"Federal agency"`, and never `"Company"`.
+- *Structured-field check (measured 2026-12-21 against live `organization_crosswalk.parquet`, release `seed-v67-37f6048f37d4`, 19 columns: `org_id`, `as_of`, `canonical_name`, `org_kind`, `parent_org_id`, `status`, `audience`, `agency_id`, `agency_code`, `uei`, `ein`, `sec_cik`, `fec_committee_id`, `lda_registrant_id`, `lda_client_id`, `state`, `country`, `identifier_count`, `affiliated_person_count`):* across all `790,709` `sam_registrant` rows in `data.orgMetaById`, `agency_code` = `0`, `sec_cik` = `0`, `fec_committee_id` = `0`, `lda_registrant_id` = `0`, `lda_client_id` = `0`, `parent_org_id` = `0`, `ein` = `2,912`, `uei` = `790,709`, and `state` = `765,576` (location/mailing state only). If a future catalog release imports SAM.gov's structured entity/government-type code, `IA-22` may split out state/local governments using that structured field only.
 
 ---
 
@@ -302,7 +324,7 @@ Measured across **all 916,396 rows** of `spicyentities.organization_crosswalk` (
 | **Specific named entity or ID** (e.g., `EPA`, `hr815-118`, `Eli Lilly`, `NPI 1234567890`) | **Record profile** (`#/entity/...`) | 1. Exact/top Record profile matches → 2. Related Topic → 3. Relevant Dashboards. |
 | **Broad policy area** (e.g., `health care`, `clean water`, `energy grid`, `budget`) | **Topic briefing** (`#/topic/...`) | 1. Matching Topic briefing(s) → 2. Relevant Dashboards → 3. Matching individual Records. |
 | **Analytical / aggregate question** (e.g., `lobbying spending`, `bill changes`, `GAO audits`, `FARA`) | **Dashboard** (`#/dashboard/...`) | 1. Matching Dashboard(s) → 2. Matching Topic → 3. Individual Records. |
-| **Relationship question** (e.g., `A and B`, `connected to`) | **Connection tracer** | Inline "Check how two names connect" toggle + direct link to tracer tool. |
+| **Relationship question** (e.g., `A and B`, `connected to`) | **Connection tracer** *(inline tool — no standalone dashboard page today)* | Inline **"Check how two names connect"** button at the top of `#/search` (`SearchResultsView.tsx:183`); on in-graph profiles (`dossier.inConnectionGraph`), **"Open connection tracer"** (`#dossier-connection-tracer`, `LiveArchetypeView.tsx:131-159`). |
 
 **IA-24 (`SCRIPT`):** Every Topic page MUST link to at least **2** relevant dashboards **and** at least **1** live indexed profile (when data exists); every Dashboard MUST link to at least **1** related dashboard and (when applicable) its parent Topic page. Verified by `scripts/check-ia.ts`.
 
@@ -312,18 +334,50 @@ Measured across **all 916,396 rows** of `spicyentities.organization_crosswalk` (
 
 ## (K) Enforcement (`check:ia` & CSV Audit Columns)
 
-**IA-26 (`SCRIPT`):** Add `scripts/check-ia.ts` (wired as `"check:ia": "tsx scripts/check-ia.ts"` in `package.json`) covering **all `SCRIPT` rules** above:
+**IA-26 (`SCRIPT`):** Add `scripts/check-ia.ts` (wired as `"check:ia": "tsx scripts/check-ia.ts"` in `package.json`) covering **all `SCRIPT` rules** above at **`390×844` (phone)** and **`1280×800` (desktop)** against the production `dist/` build:
 1. All 30 dashboards assigned to exactly 1 group; no group > 7 dashboards (`IA-04`).
 2. All 30 dashboards, all Topic pages, Recent activity, and Search reachable in ≤ 3 clicks from `#/` via standard `<a href>` links (`IA-01`, `IA-03`, `IA-09`).
-3. Every dashboard and topic has unique canonical `slug`, zero duplicate `legacyIds`, matching `<h1>` / `<title>` / final breadcrumb (`IA-17`, `IA-18`, `IA-20`).
+3. Every dashboard and topic has a unique canonical `slug` with no form numbers or agency jargon (`ld203`, `8872`, `527`, `oira`, `scdb`, `efd`), zero collisions with reserved route words, zero duplicate `legacyIds`, and matching `<h1>` / `<title>` / final breadcrumb (`IA-17`, `IA-18`, `IA-20`).
 4. Old `insight-*` and `topic-*` hashes redirect cleanly via `replaceState` to canonical slugs (`IA-20`).
-5. Breadcrumb landmark (`nav[aria-label="Breadcrumb"]`) present on every non-home route; `aria-current="page"` accurate on Header and Breadcrumb at `390px` and `1280px` (`IA-07`, `IA-08`).
+5. Breadcrumb landmark (`nav[aria-label="Breadcrumb"]`) present on every non-home route; `aria-current="page"` accurate on Header and Breadcrumb at both `390px` and `1280px` (`IA-07`, `IA-08`).
 6. Page 1 of every one of the 30 dashboard explorers emits ≥ 1 profile link where the dataset names indexed records (`IA-11`).
 7. Dead-link crawl: ≥ 70 sampled internal `#/entity/`, `#/dashboard/`, `#/topic/` links return HTTP 200 and `notFound !== true` (`IA-14`, `IA-15`, `IA-16`).
-8. `GET /api/entities/:archetype/:key` returns **HTTP 404** for unknown or wrong-class keys (`IA-15`).
-9. Record-class classification check: `org:6c6ab6a741ef4ab8` (Supreme Court) ≠ `corporate-family`; `org:a4b26a25055d4407` (Energy & Commerce) = `congressional-committee`; `org:0a84630e62b97cf8` (Tep Flint Bankruptcy Court LLC) = `corporate-family` (`IA-21`).
+8. `GET /api/entities/:archetype/:key` returns **HTTP 404** for unknown or wrong-class keys, **and** opening that URL in the browser renders `<NotFoundView />` with **no Retry / Try again button** (`IA-15`).
+9. Record-class classification check: `org:6c6ab6a741ef4ab8` (Supreme Court) ≠ `corporate-family`; `org:a4b26a25055d4407` (Energy & Commerce) = `congressional-committee`; `org:0a84630e62b97cf8` (Tep Flint Bankruptcy Court LLC) = `corporate-family` labeled `"SAM.gov registrant"` (`IA-21`, `IA-22`).
 
-**Failure criteria:** `check:ia` exits non-zero (`exit 1`) on **any** single failure above — zero warnings-as-pass for dead links, orphan pages, >7-item groups, missing breadcrumbs, wrong `aria-current`, or misclassified courts.
+**Failure criteria:** `check:ia` exits non-zero (`exit 1`) on **any** single failure above — zero warnings-as-pass for dead links, orphan pages, >7-item groups, missing breadcrumbs, wrong `aria-current`, Retry on 404, slug collisions, or misclassified courts.
+
+### How Each IA Rule Is Checked at `390×844` and `1280×800`
+
+| Rule | Mode | How checked at `390×844` (phone) | How checked at `1280×800` (desktop) |
+|---|---|---|---|
+| **IA-01** | `SCRIPT` | Rendered link-graph BFS from `#/` confirms Q1–Q10 ≤ 3 taps with no `Show all 30` and no hidden desktop-only link. | Same BFS over rendered `<a href>` graph from `#/` confirms Q1–Q10 ≤ 3 clicks. |
+| **IA-02** | `SCRIPT` | Load each page type at 390px; verify required outgoing links are visible and reachable (not `display: none`). | Load each page type at 1280px; verify required outgoing links exist in the rendered DOM. |
+| **IA-03** | `SCRIPT` | Verify all 4 topics and all 30 dashboards are reachable in ≤ 3 `<a href>` hops from `#/` (no JS-only toggle). | Same `<a href>` reachability check from `#/`. |
+| **IA-04** | `SCRIPT` | Data check on `dashboardDirectory.ts` (viewport-independent) + confirm group cards on `#/dashboards` match counts with no overflow. | Data check on `dashboardDirectory.ts` + confirm `#/dashboards` shows every dashboard once under its group. |
+| **IA-05** | `REVIEW` | Confirm visible dashboard title/subtitle on mobile header matches queried datasets (no false `FARA`/jargon). | Confirm visible dashboard title/subtitle and slug match queried datasets in `dashboardDirectory.ts`. |
+| **IA-06** | `SCRIPT` | Measure header layout: 2 compact rows, `scrollWidth <= 390`, ≤ 5 primary internal links, every link `min-h-11` (`≥ 44px`), no clipped labels. | Measure header layout: single row (`<= 1` wrapped line), `scrollWidth <= 1280`, ≤ 5 primary internal links + ext utility links. |
+| **IA-07** | `SCRIPT` | Assert exact `aria-current="page"` link in header across `#/`, `#/dashboards`, `#/dashboard/*`, `#/topic/*`, `#/activity`, `#/search`, `#/entity/*`, and Not Found. | Same exact `aria-current="page"` assertion across all 8 route states. |
+| **IA-08** | `SCRIPT` | Verify `nav[aria-label="Breadcrumb"]` above `<h1>` on every non-home route; ancestors not clipped, final item `aria-current="page"` plain text, `scrollWidth <= 390`. | Same landmark, hierarchy, and `aria-current="page"` check above `<h1>` with `scrollWidth <= 1280`. |
+| **IA-09** | `SCRIPT` | Confirm footer internal links (Home, All 30 dashboards, all 4 Topics, Recent activity, Search) are rendered, visible, and `≥ 44px` tall. | Confirm all footer internal links are rendered, visible, and return HTTP 200 / valid routes. |
+| **IA-10** | `REVIEW` | Spot-check contextual Back button + persistent breadcrumb both visible on search→profile without overflowing 390px. | Spot-check contextual Back button sits beside/below breadcrumb on search→profile without replacing it. |
+| **IA-11** | `SCRIPT` | API check on page 1 of all 30 explorers + confirm profile `<a href="#/entity/...">` anchors render visibly inside mobile table/card view. | API check on page 1 of all 30 explorers + confirm profile anchors render inside desktop table rows. |
+| **IA-12** | `SCRIPT` | Verify unindexed references render plain text or labeled `Search` button (never broken `#/entity/...` anchor) in mobile card/row view. | Same check across desktop table rows + unit tests on `linkValidator.ts`. |
+| **IA-13** | `REVIEW` | Spot-check sampled profiles from all 22 types for visible linked records and plain-English empty fallback when unlinked. | Same spot-check on desktop table/relationship layout across all 22 types. |
+| **IA-14** | `SCRIPT` | Server-side check via `linkValidator.ts` (viewport-independent); confirmed by live crawl in `IA-16`. | Same server-side validator check (viewport-independent). |
+| **IA-15** | `SCRIPT` | Navigate to unknown `#/entity/...` returning HTTP 404; assert `<NotFoundView />` renders, `0` Retry/Try again buttons, `<h1>` visible, `scrollWidth <= 390`. | Same HTTP 404 API assertion + browser assertion that `<NotFoundView />` renders with `0` Retry buttons. |
+| **IA-16** | `SCRIPT` | Click/fetch ≥ 70 sampled outgoing internal links and verify HTTP 200, `notFound !== true`, and no Not Found heading rendered. | Same ≥ 70 link crawl (API + rendered DOM check). |
+| **IA-17** | `SCRIPT` | Static single-source-of-truth check across `dashboardDirectory.ts`, `insightsAndTopics.ts`, and `recordTypeLabels.ts` (viewport-independent). | Same static check (viewport-independent). |
+| **IA-18** | `SCRIPT` | On every dashboard and topic, assert `document.title === "<title> · CivicLedger"`, visible `<h1> === <title>`, and final breadcrumb `=== <title>`. | Same exact title / `<h1>` / final breadcrumb equality check. |
+| **IA-19** | `REVIEW` | Scan visible mobile copy, headers, and breadcrumbs for banned internal IDs/jargon (`P3-07`, `archetype`, `fara` on non-FARA page). | Same review across desktop copy, titles, breadcrumbs, and URLs. |
+| **IA-20** | `SCRIPT` | Static slug uniqueness, banned-jargon, and route-collision check + load legacy `insight-*`/`topic-*` hashes and assert `replaceState` to canonical slug preserving query params. | Same static check + browser `replaceState` redirect verification preserving query params. |
+| **IA-21** | `SCRIPT` | Server/data check on `orgMetaById` precedence + load Supreme Court (`court`), Energy & Commerce (`congressional-committee`), and Tep Flint (`corporate-family`) badges cleanly on 390px. | Same data check + verify corrected class badge and redirected URL render on 1280px. |
+| **IA-22** | `SCRIPT` | Assert `sam_registrant` rows (including agency-sounding names) render `"SAM.gov registrant"` badge with no overflow at 390px. | Same label assertion on desktop profile header and search result rows. |
+| **IA-23** | `REVIEW` | Inspect Search Results section order at 390px for 4 sample queries (entity, policy topic, aggregate dashboard, relationship). | Same inspection at 1280px confirming ordering and tracer button visibility. |
+| **IA-24** | `SCRIPT` | Load all 4 topics and all 30 dashboards at 390px; assert Topic has ≥ 2 dashboard + ≥ 1 profile links, Dashboard has ≥ 1 related dashboard link (all visible). | Same link-count assertions at 1280px. |
+| **IA-25** | `SCRIPT` | Search `Supreme Court` and `EPA` at 390px; assert zero duplicate canonical IDs and corrected class badges visible without horizontal overflow. | Same dedup and class-badge assertions at 1280px. |
+| **IA-26** | `SCRIPT` | Runs all `SCRIPT` checks above inside `npm run check:ia` with `viewport: { width: 390, height: 844 }` against `dist/` and exits `1` on any failure. | Runs all `SCRIPT` checks above inside `npm run check:ia` with `viewport: { width: 1280, height: 800 }` against `dist/` and exits `1` on any failure. |
+| **IA-27** | `SCRIPT` | CSV schema check (`ia_status`, `ia_reviewed`, `ia_notes`, byte-preserved cols 1–23, no trailing blank line) — viewport-independent. | Same CSV schema check — viewport-independent. |
 
 **IA-27 (`SCRIPT`):** Once the owner approves this standard and IA implementation begins, extend `docs/DAG_COMPLIANCE_INVENTORY.csv` with **3 new columns** (preserving columns 1–23 byte-for-byte, no trailing blank line):
 - `ia_status`: `pass` | `fail` | `not_applicable` (`not_applicable` only for tests, types, pure math/cache/transport, and scripts unrelated to routes, links, labels, or classes).
@@ -337,8 +391,8 @@ Measured across **all 916,396 rows** of `spicyentities.organization_crosswalk` (
 | # | Decision | Recommended choice | Rationale |
 |---|---|---|---|
 | **1** | **Create a 23rd archetype (`court`) vs. keep courts inside `corporate-family` with a visual badge?** | **Create `court` archetype** (`#/entity/court/<orgId>`) with redirect from `#/entity/corporate-family/<orgId>`. | 243 real federal/state courts (`115` in graph, including the Supreme Court) should never live under a `corporate-family` URL. |
-| **2** | **6 dashboard groups (as drafted) vs. 7 groups (giving Health care its own 2-dashboard group)?** | **Keep 6 groups.** | Balances group sizes (3–7 each), keeps phone header uncluttered, and avoids a 2-item group while both health dashboards sit naturally with federal agencies/CMS oversight. |
+| **2** | **Dashboard grouping: Option A (6 groups, max 7/group) vs. Option B (7 groups, max 6/group)?** | **Option B — 7 groups** *(Budget & spending 3; Elections & lobbying 5; Companies & ownership 3; Ethics & disclosures 4; Congress & laws 5; Agencies, rules & health care 6; Courts & reference 4).* | Option A's Group 6 (`Courts & Reference Tools`) mixes company bankruptcy/SEC reports with courts, agency history, and reference tools. Option B puts `corporate-distress` under **Companies & ownership**, `agency-lineage` under **Agencies, rules & health care**, and shrinks the largest group from 7 to 6. Neither option is applied yet while under owner review. |
 | **3** | **Expand `TOPIC_LENSES` from 4 topics to 6–8 (e.g., add Courts & Judiciary, Elections & Lobbying, Technology & Telecom)?** | **Keep 4 topics in v1, make them visible in Home + Header + Footer + Dashboards.** | Fixing the orphan problem first is higher value than inventing new thin topic pages; new topics can follow once cross-links are live. |
 | **4** | **Promote `federal_agency_unit` / `federal_agency_registration` / `federal_government_registration` (`488` orgs) into `federal-agency` vs. keep as `corporate-family` with "Federal office" badge?** | **Map to `federal-agency` only when linked to a parent in `data.agencies`; otherwise badge as "Federal office / unit" inside `corporate-family`.** | Prevents polluting the curated 472-agency registry with procurement sub-offices like `F4E32R 509 MWRS MWRO`, while fixing the misleading "Company" label. |
 | **5** | **Merge `judicial-recusal` into `official-financial-disclosures` now vs. keep 30 separate dashboards and just cross-link them?** | **Keep all 30 URLs in Phase 1** (just rename slugs & cross-link); revisit merging overlapping disclosure/FEC tabs in Phase 2. | Lowest risk, zero broken expectations, and immediately solves discovery + naming without refactoring backend explorers yet. |
-| **6** | **Change `GET /api/entities/...` missing records from HTTP 200 `{ notFound: true }` to HTTP 404 `{ notFound: true }`?** | **Return HTTP 404.** | Lets standard monitors, crawlers, and `check:ia` detect dead links by HTTP status while existing frontend checks (`res.status === 404 || body.notFound`) handle it cleanly. |
+| **6** | **Change `GET /api/entities/...` missing records from HTTP 200 `{ notFound: true }` to HTTP 404 `{ notFound: true }`?** | **Return HTTP 404 (and update `useArchetypeDossier.ts` / `LiveArchetypeView.tsx` so 404 always renders `<NotFoundView />` with no Retry).** | Lets standard monitors, crawlers, and `check:ia` detect dead links by HTTP status while keeping the honest Not Found screen for readers (per **IA-15**). |

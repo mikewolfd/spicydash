@@ -8,21 +8,26 @@
  *   4. Unknown route / topic / dashboard / profile render honest Not Found (no Retry, no blank)
  *   5. Direct profile load does not show "Back to search"
  *   6. Single <h1>, landmarks, skip link, and no internal columns in default Source Drawer preview
- *   7. 8-view quality matrix (Home, Search, EPA, Budget, Bill Diffs, Money & Influence, Telecom Independent, Healthcare Topic) at 390px & 1280px:
+ *   7. 10-view quality matrix (Home, Search, EPA, Budget, Bill Diffs, Money & Influence, Telecom Independent, Healthcare, Foreign Footprint, Healthcare Topic) at 390px (4x CPU) & 1280px:
  *      - CLS <= 0.05
  *      - No sideways scroll at 390px
  *      - Zero third-party hosts before click
  *      - Zero duplicate /api/* GET requests on load
  *      - axe-core WCAG 2.2 AA + best-practice zero violations
  *
+ * By default, serves the built production bundle from `dist/` (proxying `/api/*` to a
+ * running local server on port 3000, or starting a temporary production server if port
+ * 3000 is down).
+ *
  * Optional flags:
- *   --base-url=http://localhost:3000
+ *   --base-url=http://localhost:3000   (check an already-running target URL directly)
  *   --only=<substring>
  */
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { chromium, type Browser, type BrowserContext, type Page } from 'playwright';
+import { startProductionDistTarget } from './checkUxServer.ts';
 
 const require = createRequire(import.meta.url);
 const AXE_SCRIPT_PATH = require.resolve('axe-core/axe.min.js');
@@ -86,14 +91,14 @@ interface NetworkTracker {
   stop: () => void;
 }
 
-function parseUxCliArgs(): { baseUrl: string; only: string } {
-  let baseUrl = process.env.UX_BASE_URL || 'http://localhost:3000';
+function parseUxCliArgs(): { baseUrl: string | null; only: string } {
+  let baseUrl: string | null = process.env.UX_BASE_URL?.trim() || null;
   let only = '';
   for (const arg of process.argv.slice(2)) {
-    if (arg.startsWith('--base-url=')) baseUrl = arg.slice('--base-url='.length);
+    if (arg.startsWith('--base-url=')) baseUrl = arg.slice('--base-url='.length).trim();
     if (arg.startsWith('--only=')) only = arg.slice('--only='.length).toLowerCase();
   }
-  return { baseUrl: baseUrl.replace(/\/+$/, ''), only };
+  return { baseUrl: baseUrl ? baseUrl.replace(/\/+$/, '') : null, only };
 }
 
 async function launchBrowser(): Promise<Browser> {
@@ -694,11 +699,19 @@ async function runCoreFiveMatrix(
 }
 
 async function runUxGateCli(): Promise<void> {
-  const { baseUrl, only } = parseUxCliArgs();
+  const { baseUrl: explicitBaseUrl, only } = parseUxCliArgs();
+  const target = explicitBaseUrl
+    ? {
+        baseUrl: explicitBaseUrl,
+        description: explicitBaseUrl,
+        close: async () => undefined,
+      }
+    : await startProductionDistTarget();
+  const { baseUrl } = target;
   const baseOrigin = new URL(baseUrl).origin;
   const failures: CheckFailure[] = [];
 
-  console.log(`Running CL-UX-1 check:ux sequentially against ${baseUrl}...`);
+  console.log(`Running CL-UX-1 check:ux sequentially against ${target.description}...`);
   const browser = await launchBrowser();
   try {
     if (!only || 'journey1'.includes(only) || 'combobox'.includes(only)) {
@@ -727,6 +740,7 @@ async function runUxGateCli(): Promise<void> {
     await runCoreFiveMatrix(browser, baseUrl, baseOrigin, only, failures);
   } finally {
     await browser.close();
+    await target.close();
   }
 
   if (failures.length > 0) {
