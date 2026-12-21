@@ -62,6 +62,16 @@ const CORE_MATRIX_PAGES: ReadonlyArray<{ id: string; label: string; hash: string
     label: 'Telecom independent dashboard',
     hash: '#/dashboard/insight-telecom-independent',
   },
+  {
+    id: 'healthcare',
+    label: 'Healthcare dashboard',
+    hash: '#/dashboard/insight-healthcare',
+  },
+  {
+    id: 'foreign-footprint',
+    label: 'Foreign footprint dashboard',
+    hash: '#/dashboard/insight-foreign-footprint',
+  },
   { id: 'topic', label: 'Healthcare topic', hash: '#/topic/topic-healthcare' },
 ];
 
@@ -566,6 +576,10 @@ async function runCoreFiveMatrix(
     for (const vp of viewports) {
       const ctx = await createMeasuredContext(browser, vp.width, vp.height);
       const page = await ctx.newPage();
+      if (vp.width <= 390) {
+        const cdp = await ctx.newCDPSession(page);
+        await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
+      }
       const net = attachNetworkTracker(page, baseOrigin);
 
       try {
@@ -587,7 +601,7 @@ async function runCoreFiveMatrix(
           };
         });
 
-        const tag = `${target.label} @ ${vp.width}px`;
+        const tag = `${target.label} @ ${vp.width}px${vp.width <= 390 ? ' (4x CPU)' : ''}`;
         const dupes = [...net.apiCallCounts.entries()].filter(([, count]) => count > 1);
         const thirdParties = [...net.thirdPartyHosts];
 
@@ -709,7 +723,7 @@ async function runUxGateCli(): Promise<void> {
       console.log('5-6/7 Journeys 5 & 6: Direct profile load, landmarks, skip link, and drawer columns');
       await runJourney5And6DirectLoadAndDrawer(browser, baseUrl, failures);
     }
-    console.log('7/7 Core 8-view matrix (CLS <= 0.05, 390px overflow, axe WCAG 2.2 AA + best-practice, 3P/dup API):');
+    console.log('7/7 Core 10-view matrix (CLS <= 0.05, 4x CPU on 390px, overflow, axe WCAG 2.2 AA + best-practice, 3P/dup API):');
     await runCoreFiveMatrix(browser, baseUrl, baseOrigin, only, failures);
   } finally {
     await browser.close();

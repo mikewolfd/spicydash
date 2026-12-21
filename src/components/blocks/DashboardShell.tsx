@@ -115,7 +115,7 @@ export function DashboardShell({
       <Card as="section">
         <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-5">
           <div className="min-w-0 max-w-4xl">
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-muted sm:min-h-5">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-muted min-h-10 sm:min-h-5">
               <span className={`font-semibold ${kickerClassName}`}>
                 <GlossaryText text={kickerText} />
               </span>
