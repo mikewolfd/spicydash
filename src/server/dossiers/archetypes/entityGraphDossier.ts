@@ -14,7 +14,10 @@ import {
   profileDestinations,
 } from '../../graph/graphIndexBuilders.ts';
 import { logDegradedRead } from '../../logger.ts';
-import type { ArchetypeDossierContext } from '../dossierContext.ts';
+import {
+  buildNotFoundDossier,
+  type ArchetypeDossierContext,
+} from '../dossierContext.ts';
 import { enrichCorporateFamilyDossier } from './corporateFamilyEnricher.ts';
 import {
   buildEntityGraphDdkTables,
@@ -35,7 +38,7 @@ export async function buildEntityGraphDossier(
 ): Promise<LiveArchetypeDossier> {
   const { spec, archetype, key, rollupMode, data } = ctx;
 
-  if (data.agencyByOrg.has(key)) {
+  if (archetype === 'federal-agency' && data.agencyByOrg.has(key)) {
     return buildFederalAgencyDossier(ctx);
   }
 
@@ -55,6 +58,14 @@ export async function buildEntityGraphDossier(
     notableTwoHopPaths,
     isUnresolvedEntity,
   } = resolved;
+
+  if (resolvedOrg) {
+    const isLinkedAgency = data.agencyByOrg.has(resolvedOrg.orgId);
+    const expectedOrgArchetype = archetypeForOrgKind(resolvedOrg.orgKind, isLinkedAgency);
+    if (archetype !== expectedOrgArchetype) {
+      return buildNotFoundDossier(spec, key, rollupMode);
+    }
+  }
 
   const { externalLinks, identifiers } = buildEntityGraphLinksAndIdentifiers(data, resolved);
   const { plainSummary, stats } = buildEntityGraphSummaryAndStats(
@@ -110,18 +121,23 @@ export async function buildEntityGraphDossier(
   const extraEnrichmentStats: LiveArchetypeDossier['stats'] = [];
   const extraEnrichmentDdk: LiveArchetypeDossier['ddkTables'] = [];
 
+  const isLinkedAgencyForOrg = resolvedOrg ? data.agencyByOrg.has(resolvedOrg.orgId) : false;
   const resolvedArchetype = person
     ? personType(person).archetype
     : resolvedOrg
-      ? archetypeForOrgKind(resolvedOrg.orgKind)
+      ? archetypeForOrgKind(resolvedOrg.orgKind, isLinkedAgencyForOrg)
       : archetype;
+
+  const isCorporateEnrichableOrg =
+    resolvedOrg?.orgKind === 'sec_registrant' ||
+    resolvedOrg?.orgKind === 'sam_registrant' ||
+    resolvedOrg?.orgKind === 'fdic_insured_institution' ||
+    resolvedOrg?.orgKind === 'lda_client' ||
+    resolvedOrg?.orgKind === 'lda_registrant';
 
   if (
     !isUnresolvedEntity &&
-    (resolvedArchetype === 'corporate-family' ||
-      resolvedOrg?.orgKind === 'sec_registrant' ||
-      resolvedOrg?.orgKind === 'sam_registrant' ||
-      resolvedOrg?.orgKind === 'lda_client')
+    (isCorporateEnrichableOrg || (!resolvedOrg && resolvedArchetype === 'corporate-family'))
   ) {
     try {
       const corp = await enrichCorporateFamilyDossier({

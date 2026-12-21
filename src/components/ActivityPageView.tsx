@@ -176,7 +176,7 @@ export function ActivityPageView({
         {activityFeed && (
           <>
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-              <dl className="lg:col-span-5 grid grid-cols-2 gap-3">
+              <dl className="lg:col-span-5 grid grid-cols-2 gap-3 content-start">
                 <div className="rounded-lg border border-line bg-card px-4 py-3">
                   <dt className="text-xs font-medium text-ink-secondary">Items shown</dt>
                   <dd className="mt-0.5 text-xl font-semibold text-ink tabular-nums">
@@ -188,13 +188,7 @@ export function ActivityPageView({
                   <dd className="mt-0.5 text-base font-semibold text-ink">
                     {activityFeed.windowEnd
                       ? formatReadableDate(activityFeed.windowEnd)
-                      : 'Latest release'}
-                  </dd>
-                </div>
-                <div className="col-span-2 rounded-lg border border-line bg-card px-4 py-3">
-                  <dt className="text-xs font-medium text-ink-secondary">Source release</dt>
-                  <dd className="mt-0.5 text-sm font-medium text-ink">
-                    Release {activityFeed.releaseShortId}
+                      : 'Most recent'}
                   </dd>
                 </div>
               </dl>

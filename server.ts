@@ -32,6 +32,9 @@ async function timedPrewarm(name: string, task: () => Promise<unknown>): Promise
   }
 }
 
+let preloadReady = false;
+const preloadStartedAt = Date.now();
+
 function scheduleColdBootPrewarm(): void {
   // Load shared startup dependencies in parallel right after listen so the first
   // profile request does not pay the 13–19s cold initialization cost.
@@ -45,6 +48,7 @@ function scheduleColdBootPrewarm(): void {
       timedPrewarm('liveInsights', () => getAllLiveInsights(false)),
       timedPrewarm('agencyActivitySlices', () => getAgencyActivitySlices()),
     ]);
+    preloadReady = true;
     console.log(`[startup-preload] total: ${Date.now() - totalStart}ms`);
   }, 50);
 }
@@ -56,6 +60,15 @@ async function startServer(): Promise<void> {
   app.disable('x-powered-by');
   app.use(securityHeaders);
   app.use(express.json({ limit: '64kb' }));
+
+  app.get('/api/health', (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.status(200).json({
+      ok: true,
+      ready: preloadReady,
+      uptimeMs: Date.now() - preloadStartedAt,
+    });
+  });
 
   registerInsightRoutes(app);
   registerCatalogRoutes(app);

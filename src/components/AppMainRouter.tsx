@@ -21,6 +21,7 @@ import type {
   NextQuestionLink,
   TopicLens,
 } from '../types/entities';
+import { getDashboardNextQuestions } from '../utils/dashboardNextQuestions';
 import { formatDisplayRecordTitle } from '../utils/dataTypeVisuals';
 import {
   type ArchetypeRelState,
@@ -206,22 +207,7 @@ function renderInsightRoute(props: AppMainRouterProps & { insightId: string; exp
       insightId,
       activeInsight?.title ?? liveInsights.find((i) => i.id === insightId)?.title
     );
-  const dashboardNextQuestions: NextQuestionLink[] = (catalogEntry?.relatedSlugs ?? [])
-    .slice(0, 3)
-    .map((slug) => getDashboardCatalogEntry(slug))
-    .filter((entry): entry is NonNullable<typeof entry> => Boolean(entry))
-    .map((entry) => ({
-      question: `What does ${entry.title.charAt(0).toLowerCase()}${entry.title.slice(1)} show?`,
-      href: `#/dashboard/${encodeURIComponent(entry.slug)}`,
-      hint: entry.cardSummary,
-    }));
-  if (dashboardNextQuestions.length < 2) {
-    dashboardNextQuestions.push({
-      question: 'Which policy areas have the most bills this Congress?',
-      href: '#/topics',
-      hint: 'Browse all 32 official CRS policy areas.',
-    });
-  }
+  const dashboardNextQuestions: NextQuestionLink[] = getDashboardNextQuestions(insightId);
 
   const breadcrumbItems = [
     { label: 'Home', href: '#/', onClick: onGoHome ?? onBack },

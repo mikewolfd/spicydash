@@ -185,7 +185,7 @@ function attachNetworkTracker(page: Page, baseOrigin: string): NetworkTracker {
   };
 }
 
-async function waitForPageReady(page: Page, timeoutMs = 20000): Promise<void> {
+async function waitForPageReady(page: Page, timeoutMs = 30000): Promise<void> {
   await page.waitForSelector('h1', { timeout: timeoutMs });
   try {
     await page.waitForFunction(

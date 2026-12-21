@@ -58,10 +58,17 @@ export function registerEntityRoutes(app: Express): void {
           rollup
         );
         let enrichedDossier = dossier;
-        try {
-          enrichedDossier = await attachPrecomputedTrailsToDossier(dossier);
-        } catch (trailErr) {
-          console.warn(`[api/entities/${archetype}] trail enrichment skipped:`, trailErr);
+        if (!dossier.notFound) {
+          try {
+            enrichedDossier = await attachPrecomputedTrailsToDossier(dossier);
+          } catch (trailErr) {
+            console.warn(`[api/entities/${archetype}] trail enrichment skipped:`, trailErr);
+          }
+        }
+        if (enrichedDossier.notFound) {
+          res.setHeader('Cache-Control', 'no-store');
+          res.status(404).json(enrichedDossier);
+          return;
         }
         sendJsonCached(res, enrichedDossier, 120);
       }

@@ -291,14 +291,14 @@ export function LiveArchetypeView({
   const capitalizedLabel = singularLabel.charAt(0).toUpperCase() + singularLabel.slice(1);
 
   useEffect(() => {
-    if (dossier?.notFound) {
+    if (state.notFound || dossier?.notFound) {
       onTitleResolved?.('Record not found');
     } else if (state.error && !state.errorRetryable && !dossier) {
       onTitleResolved?.(`${capitalizedLabel} not found`);
     }
-  }, [dossier?.notFound, dossier, state.error, state.errorRetryable, capitalizedLabel, onTitleResolved]);
+  }, [state.notFound, dossier?.notFound, dossier, state.error, state.errorRetryable, capitalizedLabel, onTitleResolved]);
 
-  if (dossier && dossier.notFound) {
+  if (state.notFound || (dossier && dossier.notFound)) {
     return (
       <NotFoundView
         heading="Record not found"

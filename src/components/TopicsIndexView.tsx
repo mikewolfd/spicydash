@@ -339,7 +339,7 @@ function TopicsTopChart({
           Most active policy areas in the {topicsIndex.currentCongress}th Congress
         </h2>
         <span className="text-xs text-ink-secondary">
-          Source: congress_bills ({topicsIndex.releaseShortId}) · {topicsIndex.updatedDate}
+          Source: congress_bills · Updated {topicsIndex.updatedDate}
         </span>
       </div>
       <ul className="mt-4 space-y-2.5">

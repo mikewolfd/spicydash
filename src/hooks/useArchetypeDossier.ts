@@ -59,6 +59,47 @@ function computeRoleFilterOptions(
   return [{ id: 'all', label: 'All', count: rels.length }, ...items];
 }
 
+function deriveDossierView(
+  dossier: LiveArchetypeDossier | null,
+  relPageData: EntityRelationshipsPageResponse | null
+) {
+  const roleFilterOptions = computeRoleFilterOptions(relPageData, dossier);
+  const activeRelationships = relPageData ? relPageData.relationships : dossier?.relationships ?? [];
+  const mergedDestinations = {
+    ...(dossier?.destinations ?? {}),
+    ...(relPageData?.destinations ?? {}),
+  };
+  const groupedRelationships = dossier
+    ? groupProfileRelationships(activeRelationships, {
+        dossierKey: dossier.key,
+        graphNodeId: dossier.graphNodeId,
+        canonicalId: relPageData?.key,
+        selfTitle: dossier.title,
+      })
+    : [];
+  const secondaryTables = !dossier
+    ? []
+    : dossier.relationships.length > 0
+      ? dossier.tables.filter((t) => t.id !== 'archetype-edges')
+      : dossier.tables;
+  const hasSupportingEvidence = Boolean(
+    dossier &&
+      (dossier.tables.length > 0 ||
+        dossier.relationships.length > 0 ||
+        Boolean(dossier.documentContent) ||
+        (dossier.lineageStages && dossier.lineageStages.length > 0) ||
+        (dossier.notableTwoHopPaths && dossier.notableTwoHopPaths.length > 0))
+  );
+  return {
+    roleFilterOptions,
+    activeRelationships,
+    mergedDestinations,
+    groupedRelationships,
+    secondaryTables,
+    hasSupportingEvidence,
+  };
+}
+
 export interface UseArchetypeDossierOptions {
   initialRelState?: ArchetypeRelState;
   onRelStateChange?: (state: ArchetypeRelState) => void;
@@ -75,6 +116,7 @@ export function useArchetypeDossier(
   const initialPage = options.initialRelState?.page ?? 1;
 
   const [dossier, setDossier] = useState<LiveArchetypeDossier | null>(null);
+  const [notFound, setNotFound] = useState(false);
   const [loading, setLoading] = useState(true);
   const slow = useSlowLoading(loading);
   const [error, setError] = useState<string | null>(null);
@@ -119,6 +161,7 @@ export function useArchetypeDossier(
     const controller = new AbortController();
     setLoading(true);
     setDossier(null);
+    setNotFound(false);
     setError(null);
     setRelPageData(null);
     setRelError(null);
@@ -129,6 +172,7 @@ export function useArchetypeDossier(
       .then((res) => {
         if (!controller.signal.aborted) {
           setDossier(res);
+          setNotFound(Boolean(res.notFound));
           const resolvedTitle = res.notFound
             ? 'Record not found'
             : formatDisplayRecordTitle(res.title);
@@ -139,9 +183,17 @@ export function useArchetypeDossier(
       .catch((err) => {
         if (!controller.signal.aborted) {
           const info = classifyFetchError(err, 'this public record');
+          if (info.kind === 'not-found') {
+            setNotFound(true);
+            setErrorRetryable(false);
+            setError(null);
+            if (onTitleResolved) onTitleResolved('Record not found');
+            else document.title = 'Record not found · CivicLedger';
+            return;
+          }
           setError(info.userMessage);
           setErrorRetryable(info.retryable);
-          if (onTitleResolved) onTitleResolved(info.kind === 'not-found' ? 'Record not found' : 'Could not load record');
+          if (onTitleResolved) onTitleResolved('Could not load record');
         }
       })
       .finally(() => {
@@ -220,50 +272,14 @@ export function useArchetypeDossier(
     };
   }, [dossier?.archetype, dossier?.key]);
 
-  const roleFilterOptions = useMemo(
-    () => computeRoleFilterOptions(relPageData, dossier),
-    [relPageData, dossier]
-  );
-
-  const activeRelationships = useMemo(
-    () => (relPageData ? relPageData.relationships : dossier?.relationships ?? []),
-    [relPageData, dossier?.relationships]
-  );
-
-  const mergedDestinations = useMemo(
-    () => ({
-      ...(dossier?.destinations ?? {}),
-      ...(relPageData?.destinations ?? {}),
-    }),
-    [dossier?.destinations, relPageData?.destinations]
-  );
-
-  const groupedRelationships = useMemo(() => {
-    if (!dossier) return [];
-    return groupProfileRelationships(activeRelationships, {
-      dossierKey: dossier.key,
-      graphNodeId: dossier.graphNodeId,
-      canonicalId: relPageData?.key,
-      selfTitle: dossier.title,
-    });
-  }, [dossier, activeRelationships, relPageData?.key]);
-
-  const secondaryTables = useMemo(() => {
-    if (!dossier) return [];
-    if (dossier.relationships.length > 0) {
-      return dossier.tables.filter((t) => t.id !== 'archetype-edges');
-    }
-    return dossier.tables;
-  }, [dossier]);
-
-  const hasSupportingEvidence = Boolean(
-    dossier &&
-      (dossier.tables.length > 0 ||
-        dossier.relationships.length > 0 ||
-        Boolean(dossier.documentContent) ||
-        (dossier.lineageStages && dossier.lineageStages.length > 0) ||
-        (dossier.notableTwoHopPaths && dossier.notableTwoHopPaths.length > 0))
-  );
+  const {
+    roleFilterOptions,
+    activeRelationships,
+    mergedDestinations,
+    groupedRelationships,
+    secondaryTables,
+    hasSupportingEvidence,
+  } = useMemo(() => deriveDossierView(dossier, relPageData), [dossier, relPageData]);
 
   const toggleRelGroup = (groupKey: string) => {
     setExpandedRelGroups((prev) => ({
@@ -282,6 +298,7 @@ export function useArchetypeDossier(
 
   return {
     dossier,
+    notFound,
     loading,
     slow,
     error,

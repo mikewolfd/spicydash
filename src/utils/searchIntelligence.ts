@@ -312,6 +312,7 @@ const ARCHETYPE_AUTHORITY: Record<EntityArchetypeId, number> = {
   'bill-diff': 86,
   'executive-order': 85,
   'court-case': 84,
+  court: 76,
   'member-of-congress': 82,
   'congressional-committee': 78,
   'corporate-family': 75,

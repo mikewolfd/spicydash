@@ -31,6 +31,7 @@ export const RECORD_TYPE_LABELS: Record<EntityArchetypeId, RecordTypeLabel> = {
   'federal-rule': { singular: 'federal rule', plural: 'federal rules' },
   'executive-order': { singular: 'executive order', plural: 'executive orders' },
   'court-case': { singular: 'court case', plural: 'court cases' },
+  court: { singular: 'court', plural: 'courts' },
   'hearing-video': { singular: 'congressional hearing', plural: 'congressional hearings' },
   'atlas-concept': { singular: 'policy topic', plural: 'policy topics' },
   'place-district': { singular: 'district or place', plural: 'districts and places' },

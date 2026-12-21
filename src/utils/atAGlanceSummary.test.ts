@@ -18,8 +18,8 @@ import {
 } from './atAGlanceSummary';
 
 describe('recordTypeLabels', () => {
-  it('provides natural singular and plural labels for all 22 record types', () => {
-    assert.equal(ALL_22_ARCHETYPES.length, 22);
+  it('provides natural singular and plural labels for all 23 record types', () => {
+    assert.equal(ALL_22_ARCHETYPES.length, 23);
     for (const spec of ALL_22_ARCHETYPES) {
       const entry = RECORD_TYPE_LABELS[spec.id];
       assert.ok(entry, `Missing recordTypeLabels entry for ${spec.id}`);
@@ -231,7 +231,7 @@ describe('atAGlanceSummary hand-written templates (N3, N4)', () => {
     const ndIll: LiveArchetypeDossier = {
       ...epa,
       key: 'org:03fcc9e80666f237',
-      archetype: 'corporate-family',
+      archetype: 'court',
       archetypeLabel: 'Court',
       title: 'District Court, N.D. Illinois',
       subtitle: 'Court',

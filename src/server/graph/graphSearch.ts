@@ -128,14 +128,15 @@ function collectDirectoryNameMatches(
     const person = data.people.byId.get(id);
     const org = data.orgMetaById.get(id);
     if (data.agencyByOrg.has(id)) continue;
+    if (org?.orgKind === 'federal_agency') continue;
     if ((person && peopleCount >= 6) || (org && orgCount >= 8)) continue;
     const match: LiveSearchMatch | undefined = person
       ? personMatch(person)
       : org
         ? {
-            key: org.orgId,
-            archetype: org.orgKind === 'federal_agency' ? 'corporate-family' : archetypeForOrgKind(org.orgKind),
-            archetypeLabel: formatOrgKindLabel(org.orgKind),
+            key: org.orgKind === 'congressional_committee' ? org.committeeSystemCode || org.orgId : org.orgId,
+            archetype: archetypeForOrgKind(org.orgKind, false),
+            archetypeLabel: formatOrgKindLabel(org.orgKind, false),
             engineGroup: 'organizations',
             title: org.canonicalName,
             subtitle: buildOrgSubtitle(org),
@@ -195,15 +196,16 @@ function collectOrgInitialsMatches(
   const out: LiveSearchMatch[] = [];
   for (const { id } of ranked) {
     const org = data.orgMetaById.get(id);
-    if (!org) continue;
-    const arch = org.orgKind === 'federal_agency' ? 'corporate-family' : archetypeForOrgKind(org.orgKind);
-    const dedupeKey = `${arch}:${org.orgId.toLowerCase()}`;
+    if (!org || org.orgKind === 'federal_agency') continue;
+    const arch = archetypeForOrgKind(org.orgKind, false);
+    const outKey = org.orgKind === 'congressional_committee' ? org.committeeSystemCode || org.orgId : org.orgId;
+    const dedupeKey = `${arch}:${outKey.toLowerCase()}`;
     if (seenMatchKeys.has(dedupeKey)) continue;
     seenMatchKeys.add(dedupeKey);
     out.push({
-      key: org.orgId,
+      key: outKey,
       archetype: arch,
-      archetypeLabel: formatOrgKindLabel(org.orgKind),
+      archetypeLabel: formatOrgKindLabel(org.orgKind, false),
       engineGroup: 'organizations',
       title: org.canonicalName,
       subtitle: buildOrgSubtitle(org),

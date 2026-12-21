@@ -12,6 +12,9 @@ import {
   formatExplorerScopeText,
 } from '../../utils/coverageDisplay.ts';
 import { TtlCache } from '../../utils/ttlCache.ts';
+import { validateCellDestinations } from '../dossiers/linkValidator.ts';
+import { getMultiCatalogData } from '../graph/graphStore.ts';
+import { logDegradedRead } from '../logger.ts';
 import { getLiveManifest } from '../manifestService.ts';
 import { buildCongressBillsDataset } from './datasets/billDiffsExplorer.ts';
 import {
@@ -79,9 +82,18 @@ export async function queryDashboardExplorer(
       pageSize: params.pageSize,
     });
 
-  // Strip internal _filterVal / _searchBlob before sending over wire
+  const multiData = await getMultiCatalogData().catch((err) => {
+    logDegradedRead('explorers', 'link_validator_graph', err);
+    return null;
+  });
+  // Strip internal _filterVal / _searchBlob and validate all outgoing archetype links (IA-14)
   const cleanRows: DataTableRow[] = pageRows.map(
-    ({ _filterVal: _f, _searchBlob: _b, ...rest }) => rest
+    ({ _filterVal: _f, _searchBlob: _b, ...rest }) => ({
+      ...rest,
+      ...(multiData && rest.cellDestinations
+        ? { cellDestinations: validateCellDestinations(multiData, rest.cellDestinations) }
+        : {}),
+    })
   );
 
   return {

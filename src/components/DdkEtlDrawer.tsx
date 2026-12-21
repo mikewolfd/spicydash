@@ -72,7 +72,7 @@ export function DdkEtlDrawer({
               {federationGraph
                 ? `${federationGraph.catalogs.length} federated catalogs · ${federationGraph.nodeCount} datasets · ${federationGraph.edgeCount} declared relationships`
                 : liveDdkIndex
-                  ? `SpicyGov release ${liveDdkIndex.releaseShortId} · ${liveDdkIndex.tableCount} tables`
+                  ? `SpicyGov catalog · ${liveDdkIndex.tableCount} tables`
                   : 'Open Parquet and Iceberg warehouse'}
               {!federationGraph && (catalogGraphLoading || federationLoading)
                 ? ' · Syncing live federation manifest…'

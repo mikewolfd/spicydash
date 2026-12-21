@@ -74,6 +74,7 @@ export type EntityArchetypeId =
   | 'federal-rule'
   | 'executive-order'
   | 'court-case'
+  | 'court'
   | 'hearing-video'
   | 'atlas-concept'
   | 'place-district';

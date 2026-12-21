@@ -16,6 +16,7 @@ import {
   type SpecializedArchetypeId,
   type SpecializedDossierBuilder,
 } from './dossierHelpers.ts';
+import { validateDossierDestinations } from './linkValidator.ts';
 import { buildAtlasConceptDossier } from './archetypes/atlasConceptDossier.ts';
 import { buildBillDiffDossier } from './archetypes/billDiffDossier.ts';
 import { buildCourtCaseDossier } from './archetypes/courtCaseDossier.ts';
@@ -91,6 +92,7 @@ export const DOSSIER_REGISTRY: Record<EntityArchetypeId, ArchetypeDossierBuilder
   'federal-rule': withSpecializedFallback(buildFederalRuleDossier),
   'executive-order': buildExecutiveOrderDossier,
   'court-case': withSpecializedFallback(buildCourtCaseDossier),
+  court: buildEntityGraphDossier,
   'hearing-video': withSpecializedFallback(buildHearingVideoDossier),
   'atlas-concept': buildAtlasConceptDossier,
 
@@ -127,5 +129,6 @@ export async function getArchetypeDossier(
   }
   const data = await getMultiCatalogData();
   const builder = DOSSIER_REGISTRY[archetype];
-  return builder({ spec, archetype, key, rollupMode, data });
+  const dossier = await builder({ spec, archetype, key, rollupMode, data });
+  return validateDossierDestinations(data, dossier);
 }

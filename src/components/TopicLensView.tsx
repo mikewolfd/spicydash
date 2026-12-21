@@ -69,7 +69,7 @@ function CongressTrendChart({ briefing }: { briefing: TopicBriefingPayload }) {
           Bills by Congress ({briefing.congressSpan})
         </h2>
         <span className="text-xs text-ink-secondary">
-          Source: congress_bills ({briefing.releaseId}) · {briefing.updatedDate}
+          Source: congress_bills · Updated {briefing.updatedDate}
         </span>
       </div>
       <div
@@ -297,8 +297,7 @@ export function TopicLensView({
                 {briefing.plainSummary}
               </p>
               <p className="mt-1.5 text-xs text-ink-secondary">
-                Official CRS policy area · Release {briefing.releaseId} · Updated{' '}
-                {briefing.updatedDate}
+                Official CRS policy area · Updated {briefing.updatedDate}
               </p>
             </>
           )}

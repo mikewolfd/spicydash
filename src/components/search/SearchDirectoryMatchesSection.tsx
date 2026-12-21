@@ -350,6 +350,7 @@ export function SearchDirectoryMatchesSection({
             <a
               key={`${m.archetype}-${m.key}-${idx}`}
               href={profileHref}
+              data-record-class={m.archetype}
               onClick={(e) => {
                 if (!isPlainLeftClick(e)) return;
                 e.preventDefault();

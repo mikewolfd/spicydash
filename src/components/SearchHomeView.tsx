@@ -132,6 +132,11 @@ export function SearchHomeView({
           topics={topics}
         />
 
+        <HomeTopicsSection
+          topicsIndex={topicsIndex}
+          loading={topicsLoading}
+        />
+
         <HomeDashboardsSection
           insights={insights}
           insightsLoading={insightsLoading}
@@ -147,11 +152,6 @@ export function SearchHomeView({
           onOpenInsight={onOpenInsight}
           onOpenAiDialog={() => setAiDialogOpen(true)}
           aiTriggerRef={aiTriggerRef}
-        />
-
-        <HomeTopicsSection
-          topicsIndex={topicsIndex}
-          loading={topicsLoading}
         />
 
         <HomeActivityFeedSection

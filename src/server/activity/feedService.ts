@@ -14,6 +14,8 @@ import {
   ACTIVITY_STREAM_ORDER,
   ACTIVITY_STREAM_REGISTRY,
 } from './registry.ts';
+import { getMultiCatalogData } from '../graph/graphStore.ts';
+import { validateActivityDestinations } from '../dossiers/linkValidator.ts';
 
 const ACTIVITY_CACHE = new TtlCache<LiveActivityFeedPayload>({
   ttlMs: 15 * 60 * 1000,
@@ -73,6 +75,12 @@ async function computeLiveActivityFeed(
     usedIds.add(candidate);
   }
 
+  const graphData = await getMultiCatalogData().catch((err) => {
+    logDegradedRead('liveActivity', 'link_validator_graph', err);
+    return null;
+  });
+  const validatedItems = graphData ? validateActivityDestinations(graphData, recentItems) : recentItems;
+
   return {
     releaseId: manifest.releaseId,
     releaseShortId: manifest.releaseShortId,
@@ -86,7 +94,7 @@ async function computeLiveActivityFeed(
       windowed.windowStart && windowed.windowEnd
         ? `Sampled federal filings with full dates in the latest ${windowed.windowDays}-day window. Each source contributes a limited number of dated examples.`
         : 'Sampled recent federal filings from public catalog tables.',
-    items: recentItems,
+    items: validatedItems,
   };
 }
 

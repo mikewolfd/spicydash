@@ -2,6 +2,7 @@ import type { DdkTableRef } from '../../types/navigation.ts';
 import type { ComparisonPoint, DataTableSection, KeyStat } from '../../types/visualizations.ts';
 import type { InsightDashboard } from '../../types/entities.ts';
 import { getDashboardCatalogEntry } from '../../data/dashboardCatalog.ts';
+import { extractSourceTableFromNote } from '../../utils/homepageFormatting.ts';
 
 type PartsMap = ReadonlyMap<string, InsightDashboard>;
 
@@ -41,6 +42,36 @@ function dedupeInsightSources(lists: DdkTableRef[][]): DdkTableRef[] {
 
 function dedupeTextList(lists: string[][]): string[] {
   return Array.from(new Set(lists.flat().filter(Boolean)));
+}
+
+function ensureStatSourceNote(stat: KeyStat, fallbackTable?: string): KeyStat {
+  if (extractSourceTableFromNote(stat.stafferNote)) {
+    return stat;
+  }
+  if (!fallbackTable) {
+    return stat;
+  }
+  const existing = stat.stafferNote?.trim();
+  return {
+    ...stat,
+    stafferNote: existing ? `${fallbackTable} · ${existing}` : fallbackTable,
+  };
+}
+
+function withSourceTable(stats: KeyStat[], sourceTable?: string): KeyStat[] {
+  return stats.map((st) => ensureStatSourceNote(st, sourceTable));
+}
+
+function dedupeStats(stats: KeyStat[]): KeyStat[] {
+  const seen = new Set<string>();
+  const out: KeyStat[] = [];
+  for (const st of stats) {
+    const key = st.label.trim().toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(st);
+  }
+  return out;
 }
 
 function buildSummaryBarPoints(
@@ -94,7 +125,7 @@ function mergeDashboardParts(opts: {
     whyItMatters: parts.map((p) => p.whyItMatters).filter(Boolean).slice(0, 1).join(' '),
     takeaways: dedupeTextList(parts.map((p) => p.takeaways)).slice(0, 6),
     stafferBrief: parts.map((p) => p.stafferBrief).filter(Boolean).join(' '),
-    stats: opts.stats.slice(0, 6),
+    stats: dedupeStats(opts.stats).slice(0, 6),
     comparisonChart: {
       id: `${opts.slug}-summary-chart`,
       title: opts.chartTitle,
@@ -133,7 +164,10 @@ function buildLobbyingMerged(base: InsightDashboard, parts: PartsMap): InsightDa
       { label: 'FEC legal matters', stat: fecStat },
       { label: 'LD-203 disclosures', stat: ldStat },
     ]),
-    stats: [...money.stats.slice(0, 3), ...(enf?.stats.slice(0, 2) ?? [])],
+    stats: [
+      ...withSourceTable(money.stats.slice(0, 3), money.ddkTables[0]?.tableName),
+      ...withSourceTable(enf?.stats.slice(0, 2) ?? [], enf?.ddkTables[0]?.tableName),
+    ],
     tables: dedupeInsightTables([money.tables, enf?.tables ?? []]),
   });
 }
@@ -159,7 +193,10 @@ function buildCampaignCommitteesMerged(base: InsightDashboard, parts: PartsMap):
       { label: '527 contributions', stat: irs?.stats[1] },
       { label: '527 expenditures', stat: irs?.stats[2] },
     ]),
-    stats: [...(jfc?.stats.slice(0, 2) ?? []), ...(irs?.stats.slice(0, 3) ?? [])],
+    stats: [
+      ...withSourceTable(jfc?.stats.slice(0, 2) ?? [], jfc?.ddkTables[0]?.tableName),
+      ...withSourceTable(irs?.stats.slice(0, 3) ?? [], irs?.ddkTables[0]?.tableName),
+    ],
     tables: dedupeInsightTables([jfc?.tables ?? [], irs?.tables ?? []]),
   });
 }
@@ -185,7 +222,10 @@ function buildCompanyOwnershipMerged(base: InsightDashboard, parts: PartsMap): I
       { label: interlock?.stats[0]?.label ?? 'Ownership links', stat: interlock?.stats[0] },
       { label: interlock?.stats[1]?.label ?? 'Board links', stat: interlock?.stats[1] },
     ]),
-    stats: [...(shadow?.stats.slice(0, 2) ?? []), ...(interlock?.stats.slice(0, 2) ?? [])],
+    stats: [
+      ...withSourceTable(shadow?.stats.slice(0, 2) ?? [], shadow?.ddkTables[0]?.tableName),
+      ...withSourceTable(interlock?.stats.slice(0, 2) ?? [], interlock?.ddkTables[0]?.tableName),
+    ],
     tables: dedupeInsightTables([shadow?.tables ?? [], interlock?.tables ?? []]),
   });
 }
@@ -239,7 +279,7 @@ function buildBankruptcySplit(base: InsightDashboard, parts: PartsMap): InsightD
       `Snapshot date: ${snapDate}. Cases outside that snapshot are not included here.`,
       'Use the docket explorer below to search by debtor name or filter by federal bankruptcy court.',
     ],
-    stats: bkStats,
+    stats: withSourceTable(bkStats, 'courtlistener_bankruptcy_dockets'),
     comparisonChart: {
       id: 'bankruptcy-snapshot-chart',
       title: 'Bankruptcy docket archive snapshot',
@@ -273,7 +313,10 @@ function buildOfficialDisclosuresMerged(base: InsightDashboard, parts: PartsMap)
       ...(trading?.stats.slice(0, 3).map((st) => ({ label: st.label, stat: st })) ?? []),
       ...(judicial?.stats.slice(0, 2).map((st) => ({ label: st.label, stat: st })) ?? []),
     ]),
-    stats: [...(trading?.stats.slice(0, 3) ?? []), ...(judicial?.stats.slice(0, 2) ?? [])],
+    stats: [
+      ...withSourceTable(trading?.stats.slice(0, 3) ?? [], trading?.ddkTables[0]?.tableName),
+      ...withSourceTable(judicial?.stats.slice(0, 2) ?? [], judicial?.ddkTables[0]?.tableName),
+    ],
     tables: dedupeInsightTables([trading?.tables ?? [], judicial?.tables ?? []]),
   });
 }
@@ -299,7 +342,10 @@ function buildFormerOfficialsMerged(base: InsightDashboard, parts: PartsMap): In
       ...(conflicts?.stats.slice(0, 2).map((st) => ({ label: st.label, stat: st })) ?? []),
       ...formerStats.slice(0, 2).map((st) => ({ label: st.label, stat: st })),
     ]),
-    stats: [...(conflicts?.stats.slice(0, 2) ?? []), ...formerStats.slice(0, 2)],
+    stats: [
+      ...withSourceTable(conflicts?.stats.slice(0, 2) ?? [], conflicts?.ddkTables[0]?.tableName),
+      ...withSourceTable(formerStats.slice(0, 2), revDoor?.ddkTables[0]?.tableName),
+    ],
     tables: dedupeInsightTables([conflicts?.tables ?? [], revTables]),
   });
 }
@@ -325,7 +371,10 @@ function buildHearingsWitnessesMerged(base: InsightDashboard, parts: PartsMap): 
       ...(hearings?.stats.slice(0, 2).map((st) => ({ label: st.label, stat: st })) ?? []),
       ...witnessStats.slice(0, 2).map((st) => ({ label: st.label, stat: st })),
     ]),
-    stats: [...(hearings?.stats.slice(0, 2) ?? []), ...witnessStats.slice(0, 2)],
+    stats: [
+      ...withSourceTable(hearings?.stats.slice(0, 2) ?? [], hearings?.ddkTables[0]?.tableName),
+      ...withSourceTable(witnessStats.slice(0, 2), revDoor?.ddkTables[0]?.tableName),
+    ],
     tables: dedupeInsightTables([hearings?.tables ?? [], witnessTables]),
   });
 }

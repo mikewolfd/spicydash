@@ -148,6 +148,11 @@ const ARCHETYPE_DEFAULT_DASHBOARD: Partial<
     question: (n) => `How does ${n} compare with other court decisions?`,
     hint: 'Explore Supreme Court votes and precedents.',
   },
+  court: {
+    slug: 'supreme-court-cases',
+    question: (n) => `Which Supreme Court and docket records connect to ${n}?`,
+    hint: 'Browse Supreme Court cases and administrative challenges.',
+  },
   'hearing-video': {
     slug: 'hearings-and-witnesses',
     question: (n) => `Who testified in hearings like ${n}?`,
@@ -252,6 +257,75 @@ function addMemberQuestions(
   }
 }
 
+function addCourtCaseQuestions(
+  dossier: LiveArchetypeDossier,
+  name: string,
+  out: NextQuestionLink[],
+  seen: Set<string>
+): void {
+  const decisionTbl = findNonEmptyTable(dossier, /decision|vote|opinion|scdb|docket|profile/i);
+  if (decisionTbl) {
+    pushUniqueQuestion(out, seen, {
+      question: `How did the court decide ${name}?`,
+      href: buildSectionHref(decisionTbl.id),
+      hint: `Jump to ${countLabel(decisionTbl.count, 'decision row')} on this page.`,
+    });
+  }
+  const relCount = relationshipCount(dossier);
+  if (relCount > 0) {
+    pushUniqueQuestion(out, seen, {
+      question: `Which judges, courts, or statutes connect to ${name}?`,
+      href: buildSectionHref('profile-relationships'),
+      hint: `${countLabel(relCount, 'linked public record')} on file.`,
+    });
+  }
+  pushUniqueQuestion(out, seen, {
+    question: `How does ${name} compare with other Supreme Court rulings?`,
+    href: buildDashboardSearchHref('supreme-court-cases', name),
+    hint: 'Explore Supreme Court vote splits, eras, and precedents.',
+  });
+}
+
+function addCourtQuestions(
+  dossier: LiveArchetypeDossier,
+  name: string,
+  out: NextQuestionLink[],
+  seen: Set<string>
+): void {
+  const judgeCount = relationshipCount(dossier, /judge|appointed/i);
+  if (judgeCount > 0) {
+    pushUniqueQuestion(out, seen, {
+      question: `Which judges sit on or were appointed to ${name}?`,
+      href: buildSectionHref('profile-relationships'),
+      hint: `${countLabel(judgeCount, 'judge record')} linked to this court.`,
+    });
+  }
+  pushUniqueQuestion(out, seen, {
+    question: `Which agency rules have been challenged in federal court?`,
+    href: '#/dashboard/agency-court-challenges',
+    hint: 'Browse administrative-law dockets and CFR citations.',
+  });
+  pushUniqueQuestion(out, seen, {
+    question: `How has the Supreme Court voted on major cases?`,
+    href: '#/dashboard/supreme-court-cases',
+    hint: 'Explore Supreme Court decisions, vote splits, and eras.',
+  });
+}
+
+function tableTitleToQuestion(title: string, name: string): string {
+  const clean = title.trim();
+  if (/profile$/i.test(clean)) {
+    return `What key facts are recorded for ${name}?`;
+  }
+  if (/terms|service/i.test(clean)) {
+    return `What terms of service are recorded for ${name}?`;
+  }
+  if (/names|aliases/i.test(clean)) {
+    return `What other names appear for ${name}?`;
+  }
+  return `What appears in ${clean.toLowerCase()}?`;
+}
+
 function addGenericDataQuestions(
   dossier: LiveArchetypeDossier,
   name: string,
@@ -268,7 +342,7 @@ function addGenericDataQuestions(
   for (const tbl of dossier.tables) {
     if (tbl.rows.length === 0) continue;
     pushUniqueQuestion(out, seen, {
-      question: `What appears in ${tbl.title.toLowerCase()}?`,
+      question: tableTitleToQuestion(tbl.title, name),
       href: buildSectionHref(tbl.id),
       hint: `${countLabel(tbl.rows.length, 'row')} shown for ${name}.`,
     });
@@ -304,6 +378,10 @@ export function buildRecordNextQuestions(dossier: LiveArchetypeDossier): NextQue
     addAgencyQuestions(dossier, name, out, seen);
   } else if (dossier.archetype === 'member-of-congress') {
     addMemberQuestions(dossier, name, out, seen);
+  } else if (dossier.archetype === 'court-case') {
+    addCourtCaseQuestions(dossier, name, out, seen);
+  } else if (dossier.archetype === 'court') {
+    addCourtQuestions(dossier, name, out, seen);
   }
 
   addGenericDataQuestions(dossier, name, out, seen);

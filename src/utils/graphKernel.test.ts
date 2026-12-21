@@ -306,10 +306,10 @@ test('Plain-English formatters translate raw schema predicates, relationships, e
   assert.equal(formatIdentifierName('fec_committee_id'), 'FEC Committee ID');
 });
 
-test('Registry invariants: all 22 archetypes and all 30 insights across registered categories exist with zero em dashes and no schema leakage', () => {
-  assert.equal(ALL_22_ARCHETYPES.length, 22);
+test('Registry invariants: all 23 archetypes and all 30 insights across registered categories exist with zero em dashes and no schema leakage', () => {
+  assert.equal(ALL_22_ARCHETYPES.length, 23);
   const archIds = new Set(ALL_22_ARCHETYPES.map((a) => a.id));
-  assert.equal(archIds.size, 22);
+  assert.equal(archIds.size, 23);
 
   for (const a of ALL_22_ARCHETYPES) {
     assert.ok(ENGINE_GROUP_META[a.engineGroup], `Missing engine group for ${a.id}`);

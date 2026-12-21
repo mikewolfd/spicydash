@@ -7,6 +7,7 @@ import {
 import {
   formatCleanDateToken,
 } from '../../../utils/civicLabelFormatters.ts';
+import { validateArchetypeDestination } from '../../dossiers/linkValidator.ts';
 import { getMultiCatalogData } from '../../graph/graphStore.ts';
 import {
   topFilterOptions,
@@ -23,7 +24,8 @@ const REVOLVING_DOOR_TABS: DashboardExplorerTab[] = [
 
 export function transformRevolvingDoorExplorerRows(
   edges: ExplorerMultiCatalogData['edges'],
-  activeTab: string
+  activeTab: string,
+  resolveOrgDest?: (objectId: string) => { kind: 'archetype'; archetype: EntityArchetypeId; key: string } | { kind: 'none' }
 ): { rows: ExplorerRow[]; matchedCount: number } {
   const targetRel = activeTab === 'witnesses' ? 'testified_representing' : 'former_official_of';
   const matched = edges
@@ -33,6 +35,12 @@ export function transformRevolvingDoorExplorerRows(
     const subj = normalizeDisplayName(e.subjectLabel);
     const obj = normalizeDisplayName(e.objectLabel);
     const dateStr = formatCleanDateToken(e.validFrom) || '—';
+    const fallbackOrgDest = {
+      kind: 'archetype' as const,
+      archetype: (activeTab === 'former' ? 'federal-agency' : 'corporate-family') as EntityArchetypeId,
+      key: e.objectId,
+    };
+    const orgDest = resolveOrgDest ? resolveOrgDest(e.objectId) : fallbackOrgDest;
     return {
       id: `rev-${activeTab}-${i}`,
       _filterVal: obj,
@@ -50,11 +58,7 @@ export function transformRevolvingDoorExplorerRows(
           archetype: 'lobbyist-witness' as EntityArchetypeId,
           key: e.subjectId,
         },
-        org: {
-          kind: 'archetype' as const,
-          archetype: (activeTab === 'former' ? 'federal-agency' : 'corporate-family') as EntityArchetypeId,
-          key: e.objectId,
-        },
+        ...(orgDest.kind === 'archetype' ? { org: orgDest } : {}),
       },
       sortValues: { date: e.validFrom || '' },
     };
@@ -69,7 +73,18 @@ export async function loadRevolvingDoorExplorer(
   const activeTab = REVOLVING_DOOR_TABS.some((t) => t.id === ctx.requestedTab)
     ? ctx.requestedTab!
     : 'former';
-  const { rows, matchedCount } = transformRevolvingDoorExplorerRows(multi.edges, activeTab);
+  const { rows, matchedCount } = transformRevolvingDoorExplorerRows(
+    multi.edges,
+    activeTab,
+    (objectId) => {
+      const dest = validateArchetypeDestination(
+        multi,
+        activeTab === 'former' ? 'federal-agency' : 'corporate-family',
+        objectId
+      );
+      return dest.kind === 'archetype' ? dest : { kind: 'none' };
+    }
+  );
   return {
     title: 'Explore former federal officials and congressional witnesses',
     subtitle:

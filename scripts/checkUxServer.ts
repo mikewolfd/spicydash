@@ -54,6 +54,68 @@ function isLocalHttpReachable(url: string, timeoutMs = 1500): Promise<boolean> {
   });
 }
 
+function readHealthReady(url: string, timeoutMs = 2000): Promise<{ reachable: boolean; ready: boolean }> {
+  return new Promise((resolve) => {
+    const req = http.get(url, { timeout: timeoutMs }, (res) => {
+      let body = '';
+      res.setEncoding('utf8');
+      res.on('data', (chunk) => {
+        body += chunk;
+      });
+      res.on('end', () => {
+        const status = res.statusCode ?? 500;
+        if (status === 404) {
+          resolve({ reachable: true, ready: true });
+          return;
+        }
+        if (status >= 500) {
+          resolve({ reachable: false, ready: false });
+          return;
+        }
+        try {
+          const parsed = JSON.parse(body) as { ready?: boolean };
+          resolve({ reachable: true, ready: Boolean(parsed.ready) });
+        } catch {
+          // Non-JSON response (e.g. HTML error or warming proxy) means preload is not ready yet.
+          resolve({ reachable: true, ready: false });
+        }
+      });
+    });
+    req.on('timeout', () => {
+      req.destroy();
+      resolve({ reachable: false, ready: false });
+    });
+    req.on('error', () => {
+      resolve({ reachable: false, ready: false });
+    });
+  });
+}
+
+async function waitForApiPreloadReady(
+  baseUrl: string,
+  timeoutMs = 120000,
+  isAborted?: () => boolean
+): Promise<void> {
+  const healthUrl = `${baseUrl}/api/health`;
+  const deadline = Date.now() + timeoutMs;
+  let loggedWaiting = false;
+  while (Date.now() < deadline) {
+    if (isAborted?.()) {
+      throw new Error('Temporary production server exited unexpectedly before becoming ready.');
+    }
+    const status = await readHealthReady(healthUrl);
+    if (status.reachable && status.ready) {
+      return;
+    }
+    if (!loggedWaiting) {
+      console.log(`Waiting for server preload (${healthUrl})...`);
+      loggedWaiting = true;
+    }
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  throw new Error(`Timed out waiting for server preload readiness at ${healthUrl}.`);
+}
+
 function findFreePort(): Promise<number> {
   return new Promise((resolve, reject) => {
     const srv = net.createServer();
@@ -144,6 +206,7 @@ export async function startProductionDistTarget(): Promise<ProductionDistTarget>
       throw new Error('Failed to bind local production dist server.');
     }
     const baseUrl = `http://127.0.0.1:${addr.port}`;
+    await waitForApiPreloadReady(DEFAULT_API_UPSTREAM);
     return {
       baseUrl,
       description: `production dist/ at ${baseUrl} (proxying /api to ${DEFAULT_API_UPSTREAM})`,
@@ -165,28 +228,23 @@ export async function startProductionDistTarget(): Promise<ProductionDistTarget>
     exited = true;
   });
 
-  const deadline = Date.now() + 30000;
-  while (Date.now() < deadline) {
-    if (exited) {
-      throw new Error('Temporary production server exited unexpectedly before becoming ready.');
-    }
-    if (await isLocalHttpReachable(`${baseUrl}/`)) {
-      return {
-        baseUrl,
-        description: `temporary production server (dist/) at ${baseUrl}`,
-        close: () =>
-          new Promise<void>((resolve) => {
-            if (exited) return resolve();
-            child.once('exit', () => resolve());
-            child.kill('SIGTERM');
-            setTimeout(() => {
-              if (!exited) child.kill('SIGKILL');
-            }, 3000).unref();
-          }),
-      };
-    }
-    await new Promise((r) => setTimeout(r, 250));
+  try {
+    await waitForApiPreloadReady(baseUrl, 120000, () => exited);
+    return {
+      baseUrl,
+      description: `temporary production server (dist/) at ${baseUrl}`,
+      close: () =>
+        new Promise<void>((resolve) => {
+          if (exited) return resolve();
+          child.once('exit', () => resolve());
+          child.kill('SIGTERM');
+          setTimeout(() => {
+            if (!exited) child.kill('SIGKILL');
+          }, 3000).unref();
+        }),
+    };
+  } catch (err) {
+    if (!exited) child.kill('SIGKILL');
+    throw err;
   }
-  child.kill('SIGKILL');
-  throw new Error(`Timed out waiting for temporary production server at ${baseUrl}.`);
 }

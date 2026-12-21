@@ -90,6 +90,11 @@ const ARCHETYPE_VISUALS: Record<EntityArchetypeId, DataTypeVisual> = {
     shortLabel: 'Court case',
     Icon: Scale,
   },
+  court: {
+    family: 'court',
+    shortLabel: 'Court',
+    Icon: Landmark,
+  },
   'federal-judge': {
     family: 'court',
     shortLabel: 'Federal judge',

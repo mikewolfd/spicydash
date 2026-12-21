@@ -29,6 +29,7 @@ import {
 import { DASHBOARD_DIRECTORY_30 } from '../src/data/dashboardDirectory.ts';
 import type { CrsTopicsIndexPayload } from '../src/types/entities.ts';
 import { startProductionDistTarget } from './checkUxServer.ts';
+import { runPart3AndLeftoverChecks } from './checkIaPart3.ts';
 
 const CHROME_HEADLESS_CANDIDATE =
   '/ms-playwright/chrome-headless-shell-linux64/chrome-headless-shell';
@@ -575,6 +576,8 @@ async function runIaGateCli(): Promise<void> {
       } finally {
         await ctx.close();
       }
+
+      await runPart3AndLeftoverChecks(target.baseUrl, browser, failures);
     } finally {
       await browser.close();
     }

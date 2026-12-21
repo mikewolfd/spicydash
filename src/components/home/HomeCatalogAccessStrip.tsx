@@ -61,7 +61,7 @@ export function HomeCatalogAccessStrip({
                 <ExternalLink
                   href={liveDdkIndex.catalogDdkUrl}
                   variant="plain"
-                  title={`SpicyGov catalog.ddk.json (release ${liveDdkIndex.releaseShortId})`}
+                  title="SpicyGov catalog.ddk.json"
                   className={SECONDARY_LINK_CLASS}
                 >
                   <span>Catalog JSON</span>
@@ -72,7 +72,7 @@ export function HomeCatalogAccessStrip({
                   variant="plain"
                   className={SECONDARY_LINK_CLASS}
                 >
-                  <span>Release pointer</span>
+                  <span>Catalog pointer</span>
                 </ExternalLink>
               )}
             </ControlRow>

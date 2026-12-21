@@ -450,9 +450,20 @@ export function formatDashboardCard(
  */
 export function extractSourceTableFromNote(stafferNote?: string): string | null {
   if (!stafferNote) return null;
-  const first = stafferNote.trim().split(/[\s·+,(]+/)[0] ?? '';
-  if (!first || /^[A-Z]+\(/.test(first) || !/[a-z]/.test(first)) return null;
-  if (first.includes('_') || first.includes('.') || first.includes('-')) return first;
+  const trimmed = stafferNote.trim();
+  const first = trimmed.split(/[\s·+,(]+/)[0] ?? '';
+  if (
+    first &&
+    !/^[A-Z]+\(/.test(first) &&
+    /[a-z]/.test(first) &&
+    (first.includes('_') || first.includes('.') || first.includes('-'))
+  ) {
+    return first;
+  }
+  const embedded = trimmed.match(/\b(?:in|from)\s+([a-z][a-z0-9]*(?:[._-][a-z0-9]+)+)\b/i);
+  if (embedded?.[1]) {
+    return embedded[1];
+  }
   return null;
 }
 

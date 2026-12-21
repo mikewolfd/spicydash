@@ -101,18 +101,38 @@ export function formatPopularActSubtitle(act: RefspecPopularActRow): string {
   return parts.join(' · ') || 'Federal popular act name';
 }
 
-export function formatOrgKindLabel(orgKind: string): string {
+export function formatOrgKindLabel(orgKind: string, isLinkedFederalAgency = false): string {
   switch (orgKind.toLowerCase()) {
-    case 'sec_registrant':
-      return 'SEC registrant';
-    case 'sam_registrant':
-      return 'SAM.gov registrant';
-    case 'political_committee':
-      return 'Political committee (FEC)';
-    case 'congressional_committee':
-      return 'Congressional committee';
+    case 'court':
+      return 'Court';
     case 'federal_agency':
       return 'Federal agency';
+    case 'congressional_committee':
+      return 'Congressional committee';
+    case 'political_committee':
+      return 'Political committee (FEC)';
+    case 'fec_noncommittee_filer':
+      return 'FEC non-committee filer';
+    case 'irs_exempt_organization':
+      return 'Tax-exempt organization (IRS)';
+    case 'postsecondary_institution':
+      return 'College or university';
+    case 'postsecondary_system':
+      return 'University system';
+    case 'education_organization':
+      return 'Education organization';
+    case 'healthcare_organization':
+      return 'Healthcare organization';
+    case 'federal_agency_unit':
+    case 'federal_agency_registration':
+    case 'federal_government_registration':
+      return isLinkedFederalAgency ? 'Federal agency' : 'Federal office';
+    case 'sec_registrant':
+      return 'SEC registrant';
+    case 'fdic_insured_institution':
+      return 'FDIC insured institution';
+    case 'sam_registrant':
+      return 'SAM.gov registrant';
     case 'lda_registrant':
       return 'Lobbying firm (LDA)';
     case 'lda_client':
@@ -124,14 +144,31 @@ export function formatOrgKindLabel(orgKind: string): string {
   }
 }
 
-export function archetypeForOrgKind(orgKind: string): EntityArchetypeId {
+export function archetypeForOrgKind(
+  orgKind: string,
+  isLinkedFederalAgency = false
+): EntityArchetypeId {
   switch (orgKind.toLowerCase()) {
+    case 'court':
+      return 'court';
+    case 'federal_agency':
+      return 'federal-agency';
     case 'congressional_committee':
       return 'congressional-committee';
     case 'political_committee':
+    case 'fec_noncommittee_filer':
       return 'pac-committee';
-    case 'federal_agency':
-      return 'federal-agency';
+    case 'irs_exempt_organization':
+      return 'nonprofit-527';
+    case 'postsecondary_institution':
+    case 'postsecondary_system':
+    case 'education_organization':
+    case 'healthcare_organization':
+      return 'hospital-research';
+    case 'federal_agency_unit':
+    case 'federal_agency_registration':
+    case 'federal_government_registration':
+      return isLinkedFederalAgency ? 'federal-agency' : 'corporate-family';
     default:
       return 'corporate-family';
   }
@@ -146,8 +183,15 @@ export function directoryDestination(
   const agency = data.agencyByOrg.get(key);
   if (agency) return { kind: 'archetype', archetype: 'federal-agency', key: agency.resource_iri };
   if (person) return { kind: 'archetype', archetype: personType(person).archetype, key };
-  if (org && org.orgKind !== 'federal_agency') {
-    return { kind: 'archetype', archetype: archetypeForOrgKind(org.orgKind), key };
+  if (org) {
+    if (org.orgKind === 'federal_agency') {
+      // Unmapped federal_agency rows (CISA, MMA) without a data.agencies entry cannot resolve at federal-agency/*
+      return { kind: 'none' };
+    }
+    if (org.orgKind === 'congressional_committee') {
+      return { kind: 'archetype', archetype: 'congressional-committee', key: org.committeeSystemCode || key };
+    }
+    return { kind: 'archetype', archetype: archetypeForOrgKind(org.orgKind, false), key };
   }
   return { kind: 'none' };
 }

@@ -231,6 +231,36 @@ const PROFILE_SUMMARY_TEMPLATES: Record<EntityArchetypeId, ProfileSummaryBuilder
     );
     return `Healthcare provider${meta ? ` (${meta})` : ''}.${extra}`;
   },
+  court: (d) => {
+    const state = findIdentifier(d, /^state$/i);
+    const linked = countNoun(statComplete(d.stats, /linked records/i), 'linked record');
+    const extra = recordsSentence([linked], yearCoverageSuffix(d));
+    const expandDistrict = (raw: string): string =>
+      raw
+        .replace(/\bN\.D\.\s*/g, 'Northern District of ')
+        .replace(/\bS\.D\.\s*/g, 'Southern District of ')
+        .replace(/\bE\.D\.\s*/g, 'Eastern District of ')
+        .replace(/\bW\.D\.\s*/g, 'Western District of ')
+        .replace(/\bC\.D\.\s*/g, 'Central District of ')
+        .replace(/\bM\.D\.\s*/g, 'Middle District of ')
+        .replace(/\bD\.\s*/g, 'District of ')
+        .replace(/\s+/g, ' ')
+        .trim();
+    const courtKind = /bankruptcy\s+court/i.test(d.title)
+      ? 'Federal bankruptcy court'
+      : /court\s+of\s+appeals/i.test(d.title)
+        ? 'Federal appeals court'
+        : /district\s+court/i.test(d.title)
+          ? 'Federal district court'
+          : /supreme\s+court/i.test(d.title)
+            ? 'Supreme court'
+            : 'Court';
+    const districtPart = d.title.includes(',')
+      ? expandDistrict(d.title.slice(d.title.indexOf(',') + 1))
+      : state ?? '';
+    const qualifier = districtPart ? ` (${districtPart})` : '';
+    return `${courtKind}${qualifier} in the public records directory${!extra ? yearCoverageSuffix(d) : ''}.${extra || ' No linked judge or case records are matched in this release.'}`;
+  },
   'corporate-family': (d) => {
     const rawLabel = stripProfileWord(d.archetypeLabel || '');
     const subFirst = stripProfileWord(splitSubtitle(d)[0] || '');
@@ -248,33 +278,6 @@ const PROFILE_SUMMARY_TEMPLATES: Record<EntityArchetypeId, ProfileSummaryBuilder
     const hierarchyRaw = statComplete(d.stats, /corporate hierarchy/i)?.replace(/\s+linked$/i, '');
     const hierarchy = countNoun(hierarchyRaw, 'corporate hierarchy link');
     const extra = recordsSentence([linked, hierarchy, testimony, owners, pacs], yearCoverageSuffix(d));
-    if (/^court$/i.test(recordClass) || /\bcourt\b/i.test(d.title)) {
-      const expandDistrict = (raw: string): string =>
-        raw
-          .replace(/\bN\.D\.\s*/g, 'Northern District of ')
-          .replace(/\bS\.D\.\s*/g, 'Southern District of ')
-          .replace(/\bE\.D\.\s*/g, 'Eastern District of ')
-          .replace(/\bW\.D\.\s*/g, 'Western District of ')
-          .replace(/\bC\.D\.\s*/g, 'Central District of ')
-          .replace(/\bM\.D\.\s*/g, 'Middle District of ')
-          .replace(/\bD\.\s*/g, 'District of ')
-          .replace(/\s+/g, ' ')
-          .trim();
-      const courtKind = /bankruptcy\s+court/i.test(d.title)
-        ? 'Federal bankruptcy court'
-        : /court\s+of\s+appeals/i.test(d.title)
-          ? 'Federal appeals court'
-          : /district\s+court/i.test(d.title)
-            ? 'Federal district court'
-            : /supreme\s+court/i.test(d.title)
-              ? 'Supreme court'
-              : 'Federal court';
-      const districtPart = d.title.includes(',')
-        ? expandDistrict(d.title.slice(d.title.indexOf(',') + 1))
-        : state ?? '';
-      const qualifier = districtPart ? ` (${districtPart})` : '';
-      return `${courtKind}${qualifier} in the public records directory${!extra ? yearCoverageSuffix(d) : ''}.${extra || ' No linked relationship records are matched in this release.'}`;
-    }
     return `${recordClass}${state ? ` (${state})` : ''}${!extra ? yearCoverageSuffix(d) : ''}.${extra}`;
   },
   'nonprofit-527': (d) => {

@@ -24,6 +24,9 @@ import {
   buildCanonicalDashboardFromParts,
   getRequiredLegacyIdsForSlug,
 } from './insights/mergedInsights.ts';
+import { getMultiCatalogData } from './graph/graphStore.ts';
+import { validateInsightDestinations } from './dossiers/linkValidator.ts';
+import { logDegradedRead } from './logger.ts';
 
 const CACHE_TTL_MS = 15 * 60 * 1000;
 const REFRESH_COOLDOWN_MS = 30 * 1000;
@@ -178,7 +181,12 @@ export async function getLiveInsightById(
   if (!canonical) {
     throw new Error(`Live catalog data is currently unavailable for "${catalogEntry.title}".`);
   }
-  const finalized = withCardFigures(canonical);
+  const baseFinalized = withCardFigures(canonical);
+  const graphData = await getMultiCatalogData().catch((err) => {
+    logDegradedRead('live-insights', 'link_validator_graph', err);
+    return null;
+  });
+  const finalized = graphData ? validateInsightDestinations(graphData, baseFinalized) : baseFinalized;
   return {
     releaseId: finalized.releaseId ?? manifest?.releaseId ?? '',
     computedAt: new Date().toISOString(),
@@ -226,6 +234,10 @@ export async function getAllLiveInsights(
 
   const orderedLive: InsightDashboard[] = [];
   const failedIds: string[] = [];
+  const graphData = await getMultiCatalogData().catch((err) => {
+    logDegradedRead('live-insights', 'link_validator_graph', err);
+    return null;
+  });
   for (const entry of DASHBOARD_CATALOG_26) {
     const base = BASE_BY_ID.get(entry.primaryLegacyId);
     if (!base) {
@@ -234,7 +246,8 @@ export async function getAllLiveInsights(
     }
     const merged = buildCanonicalDashboardFromParts(entry.slug, base, partsMap);
     if (merged) {
-      orderedLive.push(withCardFigures(merged));
+      const cardReady = withCardFigures(merged);
+      orderedLive.push(graphData ? validateInsightDestinations(graphData, cardReady) : cardReady);
     } else {
       failedIds.push(entry.slug);
     }
