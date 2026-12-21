@@ -9,32 +9,64 @@ import {
 
 const originalFetch = globalThis.fetch;
 
-const HEALTHCARE_TOPIC: TopicLens = {
-  id: 'topic-healthcare',
-  name: 'Healthcare & Public Health',
-  subtitle: 'FDA, HHS, CMS, and drug pricing oversight',
-  keywords: ['healthcare', 'fda', 'hhs'],
-  insightIds: ['insight-healthcare-oversight'],
+const HEALTH_TOPIC: TopicLens = {
+  id: 'health',
+  name: 'Health',
+  subtitle: 'Bills, agencies, committees, sponsors, and lobbying touching Health.',
+  keywords: ['health', 'fda', 'hhs'],
+  insightIds: [],
 };
 
 const SAMPLE_BRIEFING: TopicBriefingPayload = {
-  id: 'topic-healthcare',
-  name: 'Healthcare & Public Health',
-  subtitle: 'FDA, HHS, CMS, and drug pricing oversight',
+  id: 'health',
+  slug: 'health',
+  name: 'Health',
+  subtitle: 'Bills, agencies, committees, sponsors, and lobbying touching Health.',
   releaseId: 'rel-2026-12-19',
   updatedDate: 'Dec 19, 2026',
-  plainSummary: 'Tracks federal healthcare rulemaking, bills, and GAO oversight.',
+  plainSummary: 'Health covers federal bills, agencies, committees, and lobbying.',
+  totalBills: 1200,
+  currentCongress: 119,
+  currentCongressBills: 180,
+  priorCongress: 118,
+  priorCongressBills: 210,
+  congressSpan: '118th–119th Congress',
+  congressTrend: [
+    { congress: 118, label: '118th', billCount: 210 },
+    { congress: 119, label: '119th', billCount: 180 },
+  ],
+  busiestCommittees: [
+    { key: 'hsif00', name: 'House Energy and Commerce', count: 95, archetype: 'congressional-committee' },
+  ],
+  topSponsors: [
+    { key: 'P000197', name: 'Rep. Example Sponsor', count: 14, archetype: 'member-of-congress' },
+  ],
+  lobbyingSummary: undefined,
+  missingNotes: {
+    committees: 'No committee rows.',
+    sponsors: 'No sponsor rows.',
+    agencies: 'No agency rows.',
+    rules: 'No regulatory review rows.',
+    lobbying: 'No lobbying issue code maps directly to Health in this release.',
+    dashboards: 'No related dashboards.',
+  },
+  nextQuestions: [
+    { question: 'Browse all 32 official CRS policy areas', href: '#/topics' },
+    { question: 'Browse all 26 research dashboards', href: '#/dashboards' },
+  ],
+  relatedSubjectTerms: [],
   stats: [
     {
-      label: 'Agencies tracked',
-      value: '6',
-      plainNote: 'Core health regulators',
-      stafferNote: 'Federal health agencies',
+      label: 'Total bills',
+      value: '1,200',
+      unit: '118th–119th Congress',
+      plainNote: 'Official CRS policy area count',
+      stafferNote: 'Counted from congress_bills',
     },
   ],
   agencies: [
     {
-      key: 'FDA',
+      key: 'urn:ref:federal-register-agency:145',
       name: 'Food and Drug Administration',
       shortName: 'FDA',
       ruleCount: 396,
@@ -43,11 +75,12 @@ const SAMPLE_BRIEFING: TopicBriefingPayload = {
   ],
   dashboardLinks: [
     {
-      insightId: 'insight-healthcare-oversight',
-      title: 'Healthcare & Drug Safety Oversight',
-      kicker: 'Healthcare',
-      summary: 'FDA recalls and HHS regulatory filings.',
-      filterHint: 'Filtered to FDA & HHS',
+      slug: 'medicare-medicaid-drugs',
+      insightId: 'insight-medicare-medicaid',
+      title: 'Medicare and Medicaid drug spending',
+      kicker: 'Health',
+      summary: 'Drug spending trends across federal programs.',
+      filterHint: '',
     },
   ],
   pendingRules: {
@@ -87,7 +120,7 @@ describe('TopicLensView states', () => {
     uninstallTestDom();
   });
 
-  it('renders loading skeleton, error/retry recovery, and honest Catalog updated label', async () => {
+  it('renders loading skeleton, error/retry recovery, dynamic CRS briefing, and empty lobbying note', async () => {
     const { render, fireEvent, screen, waitFor } = await import(
       '@testing-library/react'
     );
@@ -107,38 +140,40 @@ describe('TopicLensView states', () => {
 
     render(
       <TopicLensView
-        topic={HEALTHCARE_TOPIC}
-        searchQuery=""
-        onSearchQueryChange={() => undefined}
+        topicId="health"
+        topic={HEALTH_TOPIC}
+        queryInput=""
+        onQueryChange={() => undefined}
         onSubmitSearch={() => undefined}
+        onBack={() => undefined}
+        onGoHome={() => undefined}
+        backLabel="Back to home"
         onOpenInsight={() => undefined}
         onOpenTopic={() => undefined}
         onOpenArchetype={() => undefined}
-        onBack={() => undefined}
-        backLabel="Back to home"
-        onOpenCatalogDrawer={() => undefined}
-        liveDdkIndex={null}
         insights={[]}
+        topics={[HEALTH_TOPIC]}
       />
     );
 
-    assert.ok(screen.getByText('Loading this topic briefing…'));
+    assert.ok(screen.getByText('Loading Health policy area…'));
 
     resolveFirst(mockJsonResponse({ error: 'Topic service unavailable' }, 503));
 
     assert.ok(
-      await screen.findByText('Topic briefing is temporarily unavailable')
+      await screen.findByText('Could not load this policy area')
     );
 
     fireEvent.click(
-      screen.getByRole('button', { name: /Retry topic briefing/i })
+      screen.getByRole('button', { name: /Try again/i })
     );
 
     await waitFor(() => {
-      assert.ok(screen.getAllByText('Catalog updated Dec 19, 2026').length >= 1);
-      assert.ok(screen.getByText('Food and Drug Administration'));
+      assert.ok(screen.getByText(/Updated Dec 19, 2026/));
+      assert.ok(screen.getByText(/Food and Drug Administration/));
+      assert.ok(screen.getByText(/House Energy and Commerce/));
+      assert.ok(screen.getByText(/No lobbying issue code maps directly to Health/));
     });
-    assert.ok(screen.queryByText(/Data through/i) === null);
     assert.equal(calls, 2);
   });
 });

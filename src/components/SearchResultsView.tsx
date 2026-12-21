@@ -7,10 +7,30 @@ import { SearchBar } from './SearchBar';
 import { SearchDashboardsSection } from './search/SearchDashboardsSection';
 import { SearchDirectoryMatchesSection } from './search/SearchDirectoryMatchesSection';
 import { AsyncState } from './ui/AsyncState';
+import { Breadcrumb } from './ui/Breadcrumb';
 import { Button } from './ui/Button';
 import { Card } from './ui/Card';
+import { NextQuestions } from './ui/NextQuestions';
 import { Notice } from './ui/Notice';
 import { GlossaryPageProvider, GlossaryText } from './ui/TermDef';
+
+const SEARCH_NEXT_QUESTIONS = [
+  {
+    question: 'Which policy areas have the most bills this Congress?',
+    href: '#/topics',
+    hint: 'Browse all 32 official CRS policy areas.',
+  },
+  {
+    question: 'Which dashboards explore federal agencies, laws, and money?',
+    href: '#/dashboards',
+    hint: 'View all 26 research dashboards by subject group.',
+  },
+  {
+    question: 'What federal rules, orders, or filings happened recently?',
+    href: '#/activity',
+    hint: 'Scan the latest dated federal activity.',
+  },
+];
 
 const ConnectionTracerBlock = lazy(() =>
   import('./blocks/ConnectionTracerBlock').then((module) => ({
@@ -37,7 +57,9 @@ interface SearchResultsViewProps {
     displayName?: string
   ) => void;
   onReset: () => void;
+  onGoHome?: () => void;
   insights: InsightDashboard[];
+  topics?: TopicLens[];
 }
 
 function SearchResultsNotices({
@@ -107,7 +129,9 @@ export function SearchResultsView({
   onOpenTopic,
   onOpenArchetype,
   onReset,
+  onGoHome,
   insights,
+  topics = [],
 }: SearchResultsViewProps) {
   const [showTracer, setShowTracer] = useState(false);
   const {
@@ -146,6 +170,7 @@ export function SearchResultsView({
     onChangeExactOnly,
     initialLimit: limit,
     onChangeLimit,
+    topics,
   });
 
   useEffect(() => {
@@ -168,6 +193,7 @@ export function SearchResultsView({
                 onSelectTopic={onOpenTopic}
                 onSelectArchetype={onOpenArchetype}
                 insights={insights}
+                topics={topics}
                 variant="compact"
                 submitVariant="primary"
               />
@@ -209,6 +235,13 @@ export function SearchResultsView({
 
           <div className="flex flex-wrap items-baseline justify-between gap-2 mb-6">
             <div>
+              <Breadcrumb
+                items={[
+                  { label: 'Home', href: '#/', onClick: onGoHome },
+                  { label: 'Search' },
+                ]}
+                className="mb-2"
+              />
               <h1 className="font-editorial font-normal text-2xl sm:text-3xl text-ink min-h-16 sm:min-h-9">
                 {headingText}
               </h1>
@@ -236,6 +269,7 @@ export function SearchResultsView({
           )}
         </div>
 
+        <div className="min-h-screen">
         <SearchResultsNotices
           correction={correction}
           aliasNote={aliasNote}
@@ -316,6 +350,9 @@ export function SearchResultsView({
             onSubmitSearch={onSubmitSearch}
           />
         )}
+        </div>
+
+        <NextQuestions className="mt-10" questions={SEARCH_NEXT_QUESTIONS} />
         </main>
       </div>
     </GlossaryPageProvider>

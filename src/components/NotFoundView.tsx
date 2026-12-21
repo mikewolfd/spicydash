@@ -3,7 +3,9 @@ import type { EntityArchetypeId } from '../types/navigation';
 import type { InsightDashboard, TopicLens } from '../types/entities';
 import { SearchBar } from './SearchBar';
 import { AsyncState } from './ui/AsyncState';
+import { Breadcrumb } from './ui/Breadcrumb';
 import { Button } from './ui/Button';
+import { NextQuestions } from './ui/NextQuestions';
 
 export interface NotFoundViewProps {
   heading: string;
@@ -18,6 +20,7 @@ export interface NotFoundViewProps {
   onOpenTopic?: (topic: TopicLens) => void;
   onOpenArchetype?: (archetype: EntityArchetypeId, key: string, displayName?: string) => void;
   insights?: InsightDashboard[];
+  topics?: TopicLens[];
   omitShellHeading?: boolean;
 }
 
@@ -38,6 +41,7 @@ export function NotFoundView({
   onOpenTopic,
   onOpenArchetype,
   insights = [],
+  topics = [],
   omitShellHeading = false,
 }: NotFoundViewProps) {
   const card = (
@@ -68,6 +72,7 @@ export function NotFoundView({
           onSelectTopic={onOpenTopic}
           onSelectArchetype={onOpenArchetype}
           insights={insights}
+          topics={topics}
           variant="compact"
           submitVariant="primary"
         />
@@ -80,17 +85,46 @@ export function NotFoundView({
   }
 
   return (
-    <main className="mx-auto max-w-4xl px-4 sm:px-6 pt-8 pb-20">
-      <button
-        type="button"
-        onClick={onBack}
-        className="mb-6 inline-flex min-h-11 sm:min-h-9 items-center gap-1.5 text-sm font-medium text-ink-secondary hover:text-link cursor-pointer"
-      >
-        <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
-        <span>{backLabel}</span>
-      </button>
+    <main className="mx-auto max-w-4xl px-4 sm:px-6 pt-8 pb-20 space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <button
+          type="button"
+          onClick={onBack}
+          className="inline-flex min-h-11 sm:min-h-9 items-center gap-1.5 text-sm font-medium text-ink-secondary hover:text-link cursor-pointer"
+        >
+          <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>{backLabel}</span>
+        </button>
+      </div>
+
+      <Breadcrumb
+        items={[
+          { label: 'Home', href: '#/', onClick: onGoHome },
+          { label: heading },
+        ]}
+      />
 
       {card}
+
+      <NextQuestions
+        questions={[
+          {
+            question: 'Browse all 26 research dashboards',
+            href: '#/dashboards',
+            hint: 'Organized into 7 plain-language subject groups.',
+          },
+          {
+            question: 'Explore all 32 official CRS policy areas',
+            href: '#/topics',
+            hint: 'See live bill counts and Congress trends by policy area.',
+          },
+          {
+            question: 'Check recent federal activity',
+            href: '#/activity',
+            hint: 'Rules, executive orders, bills, and filings.',
+          },
+        ]}
+      />
     </main>
   );
 }

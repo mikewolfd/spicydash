@@ -95,12 +95,21 @@ export function resolveDocumentTitle(
     case 'home':
       name = 'Search across government.';
       break;
+    case 'dashboards':
+      name = 'Dashboards';
+      break;
+    case 'topics':
+      name = 'Topics';
+      break;
+    case 'activity':
+      name = 'Recent activity';
+      break;
     case 'results':
       name =
         overrides.searchHeading ||
         (view.query.trim()
           ? `Searching public records for “${view.query.trim()}”…`
-          : `Browse ${insightsById.size} research dashboards`);
+          : 'Search public records');
       break;
     case 'insight':
       name = isKnownDashboardId(view.insightId)
@@ -108,7 +117,13 @@ export function resolveDocumentTitle(
         : 'Dashboard not found';
       break;
     case 'topic':
-      name = topicsById.get(view.topicId)?.name ?? 'Topic not found';
+      name =
+        topicsById.get(view.topicId)?.name ??
+        view.topicId
+          .split('-')
+          .filter(Boolean)
+          .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+          .join(' ');
       break;
     case 'archetype':
       name = overrides.activeArchetypeTitle || 'Public record';
@@ -127,17 +142,20 @@ export function resolveBackLabel(
 ): string {
   const prev = history[history.length - 1];
   if (!prev || prev.kind === 'home' || prev.kind === 'not-found') return 'Back to home';
+  if (prev.kind === 'dashboards') return 'Back to dashboards';
+  if (prev.kind === 'topics') return 'Back to topics';
+  if (prev.kind === 'activity') return 'Back to recent activity';
   if (prev.kind === 'results') {
     return prev.query ? `Back to “${prev.query}”` : 'Back to search';
   }
   if (prev.kind === 'insight') {
     return isKnownDashboardId(prev.insightId)
       ? `Back to ${getStableDashboardTitle(prev.insightId, insightsById.get(prev.insightId)?.title)}`
-      : 'Back to home';
+      : 'Back to dashboards';
   }
   if (prev.kind === 'topic') {
     const top = topicsById.get(prev.topicId);
-    return top ? `Back to ${top.name}` : 'Back to home';
+    return top ? `Back to ${top.name}` : 'Back to topics';
   }
   return /^(org|person|urn):/.test(prev.key)
     ? 'Back to previous record'
@@ -320,6 +338,15 @@ function createCivicNavActions(handlers: {
       } else if (destination.kind === 'topic') {
         const top = handlers.topicsById.get(destination.topicId);
         if (top) handlers.handleOpenTopic(top);
+        else {
+          handlers.handleOpenTopic({
+            id: destination.topicId,
+            name: destination.label || destination.topicId,
+            subtitle: '',
+            keywords: [],
+            insightIds: [],
+          });
+        }
       } else if (destination.kind === 'search') {
         handlers.handleSubmitSearch(destination.query);
       } else if (destination.kind === 'jump') {
@@ -331,7 +358,15 @@ function createCivicNavActions(handlers: {
     openSearch: handlers.handleSubmitSearch,
     openTopicId: (topicId: string) => {
       const top = handlers.topicsById.get(topicId);
-      if (top) handlers.handleOpenTopic(top);
+      handlers.handleOpenTopic(
+        top ?? {
+          id: topicId,
+          name: topicId,
+          subtitle: '',
+          keywords: [],
+          insightIds: [],
+        }
+      );
     },
     jumpToSection: (sectionId: string) => jumpToSectionById(sectionId),
   };
@@ -575,26 +610,21 @@ export function useCivicRouter({
   }, [onCloseDrawer, scroll]);
 
   const handleGoToSection = useCallback(
-    (section: 'dashboards' | 'activity') => {
+    (section: 'dashboards' | 'topics' | 'activity' | 'search') => {
       onCloseDrawer();
-      setHomeFocusSection(section);
-      const next: AppViewState = {
-        kind: 'home',
-        section,
-        ...(homePillar !== 'all' ? { pillar: homePillar } : {}),
-        ...(homeStream !== 'all' ? { stream: homeStream } : {}),
-        ...(homeShowAllInsights ? { allDashboards: true } : {}),
-        ...(homeShowAllFeed ? { allFeed: true } : {}),
-      };
-      writeHistoryState({ civicEntryId: scroll.entryIdRef.current, civicTrail: [], civicScrollY: window.scrollY }, buildAppRouteHash(next), false);
-      if (view.kind === 'home') scrollToHomeSection(section);
-      else {
-        pendingScrollTargetRef.current = section;
-        setHistory([]);
-        setView(next);
+      setHomeFocusSection(null);
+      pendingScrollTargetRef.current = null;
+      if (section === 'dashboards') {
+        pushView({ kind: 'dashboards' });
+      } else if (section === 'topics') {
+        pushView({ kind: 'topics' });
+      } else if (section === 'activity') {
+        pushView({ kind: 'activity' });
+      } else {
+        pushView({ kind: 'results', query: queryInput.trim() });
       }
     },
-    [view.kind, homePillar, homeStream, homeShowAllInsights, homeShowAllFeed, onCloseDrawer, scrollToHomeSection, scroll.entryIdRef]
+    [onCloseDrawer, pushView, queryInput]
   );
 
   const handleSubmitSearch = useCallback((rawQuery: string) => { const cleaned = rawQuery.trim(); setQueryInput(cleaned); pushView({ kind: 'results', query: cleaned }); }, [pushView]);

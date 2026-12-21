@@ -336,50 +336,50 @@ export const SEARCH_ALIASES: readonly SearchAliasEntry[] = [
   },
   {
     alias: 'climate change',
-    sourceNote: 'Policy subject mapped to the curated Environment and clean water topic collection.',
+    sourceNote: 'Policy subject mapped to the Environmental Protection policy area.',
     targets: [
       {
-        query: 'Environment and clean water',
-        preferredTitle: 'Environment and clean water',
-        topicId: 'topic-environment',
-        sourceNote: 'Curated topic lens covering climate, emissions, EPA rulemaking, and environmental ratings.',
+        query: 'Environmental Protection',
+        preferredTitle: 'Environmental Protection',
+        topicId: 'environmental-protection',
+        sourceNote: 'Official CRS policy area covering climate, emissions, EPA rulemaking, and legislation.',
       },
     ],
   },
   {
     alias: 'global warming',
-    sourceNote: 'Policy subject mapped to the curated Environment and clean water topic collection.',
+    sourceNote: 'Policy subject mapped to the Environmental Protection policy area.',
     targets: [
       {
-        query: 'Environment and clean water',
-        preferredTitle: 'Environment and clean water',
-        topicId: 'topic-environment',
-        sourceNote: 'Curated topic lens covering climate, emissions, and EPA rulemaking.',
+        query: 'Environmental Protection',
+        preferredTitle: 'Environmental Protection',
+        topicId: 'environmental-protection',
+        sourceNote: 'Official CRS policy area covering climate, emissions, and EPA rulemaking.',
       },
     ],
   },
   {
     alias: 'drug prices',
-    sourceNote: 'Policy subject mapped to Health care and Medicare Part D drug spending records.',
+    sourceNote: 'Policy subject mapped to the Health policy area and Medicare/Medicaid drug spending records.',
     targets: [
       {
-        query: 'Health care',
-        preferredTitle: 'Health care',
-        topicId: 'topic-healthcare',
+        query: 'Health',
+        preferredTitle: 'Health',
+        topicId: 'health',
         insightId: 'insight-healthcare',
-        sourceNote: 'Curated topic lens covering Medicare/Medicaid drug spending and hospital data.',
+        sourceNote: 'Official CRS policy area covering health legislation, drugs, and hospital records.',
       },
     ],
   },
   {
     alias: 'federal budget',
-    sourceNote: 'Maps directly to the Congressional Budget Office (CBO) federal budget dashboard.',
+    sourceNote: 'Maps directly to the federal budget dashboard and Economics and Public Finance policy area.',
     targets: [
       {
-        query: 'Federal budget and spending',
+        query: 'Economics and Public Finance',
         preferredTitle: 'Federal budget, debt, and CBO history',
         insightId: 'insight-budget',
-        topicId: 'topic-budget',
+        topicId: 'economics-and-public-finance',
         sourceNote: 'CBO historical outlays, revenues, deficits, and debt.',
       },
     ],

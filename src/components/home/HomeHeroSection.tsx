@@ -68,6 +68,7 @@ interface HomeHeroSectionProps {
   onOpenTopic: (topic: TopicLens) => void;
   onOpenArchetype: (archetype: EntityArchetypeId, key: string, displayName?: string) => void;
   insights: InsightDashboard[];
+  topics?: TopicLens[];
 }
 
 export function HomeHeroSection({
@@ -78,6 +79,7 @@ export function HomeHeroSection({
   onOpenTopic,
   onOpenArchetype,
   insights,
+  topics = [],
 }: HomeHeroSectionProps) {
   const [imgError, setImgError] = useState(false);
 
@@ -102,6 +104,7 @@ export function HomeHeroSection({
             onSelectTopic={onOpenTopic}
             onSelectArchetype={onOpenArchetype}
             insights={insights}
+            topics={topics}
             variant="hero"
           />
         </div>

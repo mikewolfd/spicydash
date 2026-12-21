@@ -77,7 +77,7 @@ const CORE_MATRIX_PAGES: ReadonlyArray<{ id: string; label: string; hash: string
     label: 'Foreign footprint dashboard',
     hash: '#/dashboard/insight-foreign-footprint',
   },
-  { id: 'topic', label: 'Healthcare topic', hash: '#/topic/topic-healthcare' },
+  { id: 'topic', label: 'Health topic', hash: '#/topic/health' },
 ];
 
 interface CheckFailure {

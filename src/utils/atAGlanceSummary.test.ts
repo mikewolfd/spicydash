@@ -274,7 +274,7 @@ describe('atAGlanceSummary hand-written templates (N3, N4)', () => {
     assert.doesNotMatch(fecText, /128 FEC legal matters totaling \$94,311/);
 
     const topicText = buildTopicAtAGlance({
-      topicId: 'topic-healthcare',
+      topicId: 'health',
       topicName: 'Healthcare & Drugs',
       stats: [
         { label: 'Scoped agencies', value: '8', unit: 'agencies', plainNote: '', stafferNote: '' },

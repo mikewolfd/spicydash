@@ -4,7 +4,7 @@ import { exportKeyFigures, exportVisibleRows } from './ddkBridge.ts';
 import { groupDirectoryMatches } from './searchMatching.ts';
 import { formatDashboardCard } from './homepageFormatting.ts';
 import { DASHBOARD_DIRECTORY_30 } from '../data/dashboardDirectory.ts';
-import { TOPIC_LENSES } from '../data/insightsAndTopics.ts';
+import { DASHBOARD_CATALOG_26, DASHBOARD_GROUPS } from '../data/dashboardCatalog.ts';
 import { buildCivicCsvFilename, formatCsvScopeComment } from './downloadFile.ts';
 import {
   formatPreviewCellValue,
@@ -48,12 +48,15 @@ test('Key figures carry the release and scope. Table exports follow visible colu
   }, [rows[2], rows[0]]), 'dataset,ID\nrecords,c\nrecords,a');
 });
 
-test('Every TOPIC_LENSES insightId resolves to a live dashboard in DASHBOARD_DIRECTORY_30', () => {
+test('DASHBOARD_CATALOG_26 has 26 dashboards in 7 Option B groups (max 6) and every primaryLegacyId resolves', () => {
   const liveIds = new Set(DASHBOARD_DIRECTORY_30.map((d) => d.id));
-  for (const topic of TOPIC_LENSES) {
-    for (const id of topic.insightIds) {
-      assert.ok(liveIds.has(id), `Unknown dashboard "${id}" in ${topic.id}`);
-    }
+  assert.equal(DASHBOARD_CATALOG_26.length, 26);
+  assert.equal(DASHBOARD_GROUPS.length, 7);
+  for (const group of DASHBOARD_GROUPS) {
+    assert.ok(group.dashboardSlugs.length <= 6, `Group ${group.id} has ${group.dashboardSlugs.length} > 6`);
+  }
+  for (const entry of DASHBOARD_CATALOG_26) {
+    assert.ok(liveIds.has(entry.primaryLegacyId), `Unknown primaryLegacyId "${entry.primaryLegacyId}" in ${entry.slug}`);
   }
 });
 

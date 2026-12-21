@@ -68,6 +68,16 @@ const SAMPLE_INSIGHTS: InsightDashboard[] = [
   },
 ];
 
+const SAMPLE_TOPICS: TopicLens[] = [
+  {
+    id: 'health',
+    name: 'Health',
+    subtitle: 'Official CRS policy area covering federal health legislation.',
+    insightIds: ['insight-healthcare-oversight'],
+    keywords: ['health', 'healthcare', 'medical', 'drug'],
+  },
+];
+
 describe('SearchBar keyboard navigation', () => {
   beforeEach(() => {
     installTestDom();
@@ -102,6 +112,7 @@ describe('SearchBar keyboard navigation', () => {
           onSelectInsight={(ins) => selectedInsights.push(ins.id)}
           onSelectTopic={(t: TopicLens) => selectedTopics.push(t.id)}
           insights={SAMPLE_INSIGHTS}
+          topics={SAMPLE_TOPICS}
         />
       );
     }

@@ -5,7 +5,7 @@
  * (navigating each route once across desktop, tablet, and phone viewports):
  *   - Home, Search (results), Search (empty)
  *   - All 30 dashboards in DASHBOARD_DIRECTORY_30
- *   - All 4 curated topics in TOPIC_LENSES
+ *   - Dashboards index, Topics index, Activity page, and sampled CRS topic
  *   - One profile for every archetype in ALL_22_ARCHETYPES
  *
  * Exits non-zero on ANY violation (zero allowlists).
@@ -21,7 +21,6 @@ import path from 'node:path';
 import { chromium, type Page } from 'playwright';
 import { ALL_22_ARCHETYPES } from '../src/data/archetypeRegistry.ts';
 import { DASHBOARD_DIRECTORY_30 } from '../src/data/dashboardDirectory.ts';
-import { TOPIC_LENSES } from '../src/data/insightsAndTopics.ts';
 import { parseCssColorTokens } from './visualScanners.ts';
 import {
   buildInPageEvaluatorSource,
@@ -47,7 +46,7 @@ const SCREENSHOT_TARGETS = new Set<string>([
   '#/dashboard/insight-rulemaking',
   '#/dashboard/insight-revolving-door',
   '#/dashboard/insight-office-spending',
-  '#/topic/topic-healthcare',
+  '#/topic/health',
   '#/entity/federal-agency/urn%3Aref%3Afederal-register-agency%3A145',
   '#/entity/executive-order/14108',
   '#/entity/popular-act/Clean%20Water%20Act',
@@ -66,12 +65,13 @@ function buildRouteMatrix(): RouteAuditTarget[] {
       hash: `#/dashboard/${encodeURIComponent(dash.id)}`,
     });
   }
-  for (const topic of TOPIC_LENSES) {
-    routes.push({
-      label: `Topic: ${topic.id}`,
-      hash: `#/topic/${encodeURIComponent(topic.id)}`,
-    });
-  }
+  routes.push(
+    { label: 'Dashboards index', hash: '#/dashboards' },
+    { label: 'Topics index', hash: '#/topics' },
+    { label: 'Activity page', hash: '#/activity' },
+    { label: 'Topic: health', hash: '#/topic/health' },
+    { label: 'Topic: energy', hash: '#/topic/energy' },
+  );
   for (const arch of ALL_22_ARCHETYPES) {
     routes.push({
       label: `Archetype: ${arch.id}`,

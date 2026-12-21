@@ -430,14 +430,14 @@ interface TopicSummaryArgs {
 }
 
 const TOPIC_LEAD_SENTENCES: Record<string, string> = {
-  'topic-budget':
-    'Follows federal fiscal agencies, proposed budget rules, recent spending and tax bills, and lobbying disclosures on fiscal policy.',
-  'topic-energy':
-    'Follows federal energy and climate agencies, pending regulatory reviews, legislation, and industry lobbying on power, fuel, and emissions.',
-  'topic-environment':
-    'Follows federal environmental and water agencies, pending regulatory reviews, legislation, and lobbying disclosures on air, land, and water policy.',
-  'topic-healthcare':
-    'Follows federal health and drug agencies, pending regulatory reviews, legislation, and healthcare lobbying disclosures.',
+  'economics-and-public-finance':
+    'Follows federal fiscal legislation, proposed budget rules, spending and tax bills, and lobbying disclosures on fiscal policy.',
+  energy:
+    'Follows energy legislation, committees, power and fuel rules, and industry lobbying on energy policy.',
+  'environmental-protection':
+    'Follows environmental legislation, water and air rules, committees, and lobbying disclosures on environmental protection.',
+  health:
+    'Follows health legislation, committees, drug and hospital agencies, and healthcare lobbying disclosures.',
 };
 
 /**

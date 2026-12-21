@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { TOPIC_LENSES } from '../data/insightsAndTopics';
 import type { EntityArchetypeId } from '../types/navigation';
 import type {
   InsightDashboard,
@@ -48,6 +47,7 @@ export type SearchDropdownItem =
 export interface UseSearchBarStateOptions {
   value: string;
   insights: InsightDashboard[];
+  topics?: TopicLens[];
   placeholder?: string;
   listboxId: string;
   onSubmit: (query: string) => void;
@@ -59,17 +59,18 @@ export interface UseSearchBarStateOptions {
 function buildSearchSuggestions(
   trimmed: string,
   liveMatches: LiveSearchMatch[],
-  insights: InsightDashboard[]
+  insights: InsightDashboard[],
+  topics: TopicLens[]
 ): SearchDropdownItem[] {
   if (!trimmed) return [];
   const items: SearchDropdownItem[] = [];
   const alias = lookupSearchAlias(trimmed);
 
-  // Promote curated topic aliases first (e.g. "climate change" -> Environment and clean water)
+  // Promote mapped CRS policy-area aliases first (e.g. "climate change" -> Environmental Protection)
   if (alias) {
     for (const t of alias.targets) {
       if (t.topicId) {
-        const topic = TOPIC_LENSES.find((tl) => tl.id === t.topicId);
+        const topic = topics.find((tl) => tl.id === t.topicId);
         if (topic && !items.some((x) => x.id === `topic-${topic.id}`)) {
           items.push({
             kind: 'topic',
@@ -134,7 +135,7 @@ function buildSearchSuggestions(
     }
   }
 
-  for (const topic of TOPIC_LENSES) {
+  for (const topic of topics) {
     if (items.length >= 8) break;
     if (items.some((x) => x.id === `topic-${topic.id}`)) continue;
     if (
@@ -162,6 +163,7 @@ function buildSearchSuggestions(
 export function useSearchBarState({
   value,
   insights,
+  topics = [],
   placeholder,
   listboxId,
   onSubmit,
@@ -265,8 +267,8 @@ export function useSearchBarState({
   }, [trimmed, open, retryNonce]);
 
   const suggestions = useMemo<SearchDropdownItem[]>(
-    () => buildSearchSuggestions(trimmed, liveMatches, insights),
-    [trimmed, liveMatches, insights]
+    () => buildSearchSuggestions(trimmed, liveMatches, insights, topics),
+    [trimmed, liveMatches, insights, topics]
   );
 
   const showDropdown =

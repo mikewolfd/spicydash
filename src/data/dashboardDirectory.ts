@@ -1,5 +1,20 @@
 import type { InsightPillar } from '../types/navigation.ts';
 import type { InsightDashboard } from '../types/entities.ts';
+import {
+  DASHBOARD_CATALOG_26,
+  DASHBOARD_CATALOG_BY_LEGACY_ID,
+  DASHBOARD_CATALOG_BY_SLUG,
+  DASHBOARD_GROUPS,
+  DASHBOARD_GROUP_BY_ID,
+  getCanonicalDashboardSlug,
+  getDashboardCatalogEntry,
+  getDashboardGroupForEntry,
+  getDashboardsInGroup,
+  resolveDashboardLegacyId,
+  type DashboardCatalogEntry,
+  type DashboardGroupDefinition,
+  type DashboardGroupId,
+} from './dashboardCatalog.ts';
 
 interface DirectorySeed {
   id: string;
@@ -620,6 +635,22 @@ export const DASHBOARD_DIRECTORY_30: InsightDashboard[] = [
   }),
 ];
 
+export {
+  DASHBOARD_CATALOG_26,
+  DASHBOARD_CATALOG_BY_LEGACY_ID,
+  DASHBOARD_CATALOG_BY_SLUG,
+  DASHBOARD_GROUPS,
+  DASHBOARD_GROUP_BY_ID,
+  getCanonicalDashboardSlug,
+  getDashboardCatalogEntry,
+  getDashboardGroupForEntry,
+  getDashboardsInGroup,
+  resolveDashboardLegacyId,
+  type DashboardCatalogEntry,
+  type DashboardGroupDefinition,
+  type DashboardGroupId,
+};
+
 export const CORE_INSIGHT_IDS = new Set([
   'insight-budget', 'insight-money-influence', 'insight-rulemaking',
   'insight-healthcare', 'insight-revolving-door', 'insight-scorecards',
@@ -629,7 +660,8 @@ export const DASHBOARD_DIRECTORY_BY_ID: ReadonlyMap<string, InsightDashboard> =
   new Map(DASHBOARD_DIRECTORY_30.map((entry) => [entry.id, entry]));
 
 export function isKnownDashboardId(id: string | undefined): boolean {
-  return Boolean(id && DASHBOARD_DIRECTORY_BY_ID.has(id));
+  if (!id) return false;
+  return DASHBOARD_DIRECTORY_BY_ID.has(id) || DASHBOARD_CATALOG_BY_SLUG.has(id);
 }
 
 export function getStableDashboardTitle(
@@ -637,6 +669,8 @@ export function getStableDashboardTitle(
   fallbackTitle?: string
 ): string {
   if (id) {
+    const canonical = getDashboardCatalogEntry(id);
+    if (canonical) return canonical.title;
     const entry = DASHBOARD_DIRECTORY_BY_ID.get(id);
     if (entry) return entry.title;
   }
@@ -648,7 +682,8 @@ export function getStableDashboardKicker(
   fallbackKicker: string
 ): string {
   if (id) {
-    const entry = DASHBOARD_DIRECTORY_BY_ID.get(id);
+    const resolved = resolveDashboardLegacyId(id);
+    const entry = DASHBOARD_DIRECTORY_BY_ID.get(resolved);
     if (entry) return entry.kicker;
   }
   return fallbackKicker;

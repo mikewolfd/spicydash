@@ -17,6 +17,7 @@
     "check:coverage": "tsx scripts/check-coverage.ts",
     "check:search": "tsx scripts/check-search.ts",
     "check:ux": "tsx scripts/check-ux.ts",
+    "check:ia": "tsx scripts/check-ia.ts",
     "precompute:trails": "tsx scripts/precompute-trails.ts"
   },
   "dependencies": {

@@ -97,8 +97,16 @@ test('honors explicit destinations and canonical typed identifiers', () => {
     { kind: 'dashboard', insightId: 'insight-rulemaking' }
   );
 
-  const topicDest = resolveVerifiedDestination('Energy and clean grid');
-  assert.equal(topicDest.kind, 'topic');
+  assert.deepEqual(
+    resolveVerifiedDestination('Energy', {
+      targetRecordId: 'topic:energy',
+    }),
+    { kind: 'topic', topicId: 'energy' }
+  );
+  assert.deepEqual(
+    resolveVerifiedDestination('Energy and clean grid'),
+    { kind: 'none' }
+  );
 });
 
 test('resolves self-describing official identifiers to substantiated external source links', () => {

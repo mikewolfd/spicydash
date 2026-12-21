@@ -310,12 +310,69 @@ export interface DashboardExploreResponse {
   rows: DataTableRow[];
 }
 
+export interface NextQuestionLink {
+  question: string;
+  href: string;
+  hint?: string;
+}
+
+export interface CrsTopicSummary {
+  slug: string;
+  name: string;
+  resourceIri: string;
+  definition?: string;
+  totalBills: number;
+  currentCongress: number;
+  currentCongressBills: number;
+  priorCongress: number;
+  priorCongressBills: number;
+  congressSpan: string;
+  keywords: string[];
+}
+
+export interface CrsTopicsIndexPayload {
+  releaseId: string;
+  releaseShortId: string;
+  updatedDate: string;
+  currentCongress: number;
+  priorCongress: number;
+  totalBillsScanned: number;
+  totalLabeledInScheme: number;
+  topics: CrsTopicSummary[];
+  topCurrentCongress: CrsTopicSummary[];
+  excludedNonSchemeLabels: { name: string; totalBills: number }[];
+}
+
+export interface TopicCongressTrendPoint {
+  congress: number;
+  label: string;
+  billCount: number;
+}
+
+export interface TopicRankedActor {
+  key: string;
+  name: string;
+  subtitle?: string;
+  count: number;
+  archetype: 'congressional-committee' | 'member-of-congress' | 'federal-agency';
+}
+
 export interface TopicBriefingPayload {
   id: string;
+  slug: string;
   name: string;
   subtitle: string;
   plainSummary: string;
   stats: KeyStat[];
+  totalBills: number;
+  currentCongress: number;
+  currentCongressBills: number;
+  priorCongress: number;
+  priorCongressBills: number;
+  congressSpan: string;
+  congressTrend: TopicCongressTrendPoint[];
+  busiestCommittees: TopicRankedActor[];
+  topSponsors: TopicRankedActor[];
   agencies: {
     key: string;
     name: string;
@@ -323,6 +380,20 @@ export interface TopicBriefingPayload {
     ruleCount: number;
     gaoCount: number;
   }[];
+  lobbyingSummary?: {
+    totalAmountUsd: number;
+    issueCount: number;
+    issueCodes: string[];
+  };
+  missingNotes: {
+    committees?: string;
+    sponsors?: string;
+    agencies?: string;
+    rules?: string;
+    lobbying?: string;
+    dashboards?: string;
+  };
+  nextQuestions: NextQuestionLink[];
   pendingRules: DataTableSection;
   recentBills: DataTableSection;
   lobbyingIssues: DataTableSection;
@@ -330,9 +401,15 @@ export interface TopicBriefingPayload {
     label: string;
     scheme: string;
     definition?: string;
+    resourceIri?: string;
+  }[];
+  relatedSubjectTerms: {
+    label: string;
+    billCount: number;
   }[];
   dashboardLinks: {
     insightId: string;
+    slug: string;
     title: string;
     summary: string;
     kicker: string;

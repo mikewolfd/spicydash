@@ -35,12 +35,12 @@ test('buildDestinationHref and parseAppHashRoute round-trip all in-app route kin
 
   const topicHref = buildDestinationHref({
     kind: 'topic',
-    topicId: 'topic-energy',
+    topicId: 'energy',
   });
-  assert.equal(topicHref, '#/topic/topic-energy');
+  assert.equal(topicHref, '#/topic/energy');
   assert.deepEqual(parseAppHashRoute(topicHref!), {
     kind: 'topic',
-    topicId: 'topic-energy',
+    topicId: 'energy',
   });
 
   const jumpHref = buildDestinationHref({
@@ -70,13 +70,17 @@ test('searches and plain none destinations never generate hrefs', () => {
   });
 
   assert.deepEqual(parseAppHashRoute('#explore-dashboards'), {
-    kind: 'home',
-    section: 'dashboards',
+    kind: 'dashboards',
   });
   assert.deepEqual(parseAppHashRoute('#recent-activity'), {
-    kind: 'home',
-    section: 'activity',
+    kind: 'activity',
   });
+  assert.deepEqual(parseAppHashRoute('#/dashboards'), { kind: 'dashboards' });
+  assert.deepEqual(parseAppHashRoute('#/topics'), { kind: 'topics' });
+  assert.deepEqual(parseAppHashRoute('#/activity'), { kind: 'activity' });
+  assert.equal(buildAppRouteHash({ kind: 'dashboards' }), '#/dashboards');
+  assert.equal(buildAppRouteHash({ kind: 'topics' }), '#/topics');
+  assert.equal(buildAppRouteHash({ kind: 'activity' }), '#/activity');
   assert.deepEqual(parseAppHashRoute(''), { kind: 'home' });
 });
 

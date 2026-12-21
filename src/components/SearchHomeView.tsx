@@ -6,14 +6,18 @@ import type {
 } from '../types/navigation';
 import type { LiveDdkIndex } from '../types/catalog';
 import type {
+  CrsTopicsIndexPayload,
   InsightDashboard,
   LiveActivityFeedPayload,
+  NextQuestionLink,
   TopicLens,
 } from '../types/entities';
 import { HomeActivityFeedSection } from './home/HomeActivityFeedSection';
 import { HomeCatalogAccessStrip } from './home/HomeCatalogAccessStrip';
 import { HomeDashboardsSection } from './home/HomeDashboardsSection';
 import { HomeHeroSection } from './home/HomeHeroSection';
+import { HomeTopicsSection } from './home/HomeTopicsSection';
+import { NextQuestions } from './ui/NextQuestions';
 import { GlossaryPageProvider } from './ui/TermDef';
 
 const BuildWithAiDialog = lazy(() =>
@@ -55,6 +59,9 @@ interface SearchHomeViewProps {
   onChangeStream: (stream: FeedStream) => void;
   showAllFeed: boolean;
   onChangeShowAllFeed: (show: boolean) => void;
+  topicsIndex?: CrsTopicsIndexPayload | null;
+  topicsLoading?: boolean;
+  topics?: TopicLens[];
 }
 
 export function SearchHomeView({
@@ -86,9 +93,30 @@ export function SearchHomeView({
   onChangeStream,
   showAllFeed,
   onChangeShowAllFeed,
+  topicsIndex = null,
+  topicsLoading = false,
+  topics = [],
 }: SearchHomeViewProps) {
   const [aiDialogOpen, setAiDialogOpen] = useState(false);
   const aiTriggerRef = useRef<HTMLButtonElement | null>(null);
+
+  const homeNextQuestions: NextQuestionLink[] = [
+    {
+      question: 'Which policy areas have the most bills this Congress?',
+      href: '#/topics',
+      hint: 'Browse all 32 official CRS policy areas with Congress trends.',
+    },
+    {
+      question: 'How do all 26 research dashboards fit together?',
+      href: '#/dashboards',
+      hint: 'Explore every dashboard organized into 7 subject groups.',
+    },
+    {
+      question: 'What federal rules, orders, or filings happened recently?',
+      href: '#/activity',
+      hint: 'Open the full recent federal activity stream.',
+    },
+  ];
 
   return (
     <GlossaryPageProvider resetKey="home">
@@ -101,6 +129,7 @@ export function SearchHomeView({
           onOpenTopic={onOpenTopic}
           onOpenArchetype={onOpenArchetype}
           insights={insights}
+          topics={topics}
         />
 
         <HomeDashboardsSection
@@ -120,6 +149,11 @@ export function SearchHomeView({
           aiTriggerRef={aiTriggerRef}
         />
 
+        <HomeTopicsSection
+          topicsIndex={topicsIndex}
+          loading={topicsLoading}
+        />
+
         <HomeActivityFeedSection
           insights={insights}
           activityFeed={activityFeed}
@@ -133,6 +167,8 @@ export function SearchHomeView({
           showAllFeed={showAllFeed}
           onChangeShowAllFeed={onChangeShowAllFeed}
         />
+
+        <NextQuestions questions={homeNextQuestions} className="mt-12" />
 
         <HomeCatalogAccessStrip liveDdkIndex={liveDdkIndex} />
 

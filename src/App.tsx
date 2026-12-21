@@ -4,7 +4,7 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { AppMainRouter } from './components/AppMainRouter';
 import { ExternalLink } from './components/ui/ExternalLink';
 import { CivicNavigationProvider } from './context/CivicNavigationContext';
-import { TOPIC_LENSES } from './data/insightsAndTopics';
+import { resolveDashboardLegacyId } from './data/dashboardCatalog';
 import { useCivicAppBootstrap } from './hooks/useCivicAppBootstrap';
 import { useCivicRouter } from './hooks/useCivicRouter';
 import type { DdkTableRef } from './types/navigation';
@@ -94,40 +94,45 @@ export default function App() {
   const [etlDrawer, setEtlDrawer] = useState<EtlDrawerState>({ open: false });
   const closeDrawer = useCallback(() => setEtlDrawer({ open: false }), []);
 
-  const topicsById = useMemo(
-    () => new Map(TOPIC_LENSES.map((t) => [t.id, t])),
-    []
-  );
-
   const [activeInsightIdForFetch, setActiveInsightIdForFetch] = useState<string | null>(null);
   const bootstrap = useCivicAppBootstrap(activeInsightIdForFetch, etlDrawer.open);
 
+  const topicsList = useMemo(
+    () => Array.from(bootstrap.topicsById.values()),
+    [bootstrap.topicsById]
+  );
+
   const router = useCivicRouter({
     insightsById: bootstrap.insightsById,
-    topicsById,
+    topicsById: bootstrap.topicsById,
     onCloseDrawer: closeDrawer,
     onResetInsightRetry: bootstrap.resetActiveInsightRetry,
   });
 
+  const resolvedInsightId =
+    router.view.kind === 'insight'
+      ? resolveDashboardLegacyId(router.view.insightId)
+      : null;
+
   const nextActiveInsightId =
-    router.view.kind === 'insight' && bootstrap.insightsById.has(router.view.insightId)
-      ? router.view.insightId
+    resolvedInsightId && bootstrap.insightsById.has(resolvedInsightId)
+      ? resolvedInsightId
       : null;
   if (nextActiveInsightId !== activeInsightIdForFetch) {
     setActiveInsightIdForFetch(nextActiveInsightId);
   }
 
   const activeInsight =
-    router.view.kind === 'insight'
+    resolvedInsightId
       ? (() => {
-          const found = bootstrap.insightsById.get(router.view.insightId) ?? null;
+          const found = bootstrap.insightsById.get(resolvedInsightId) ?? null;
           return found && found.dataSource === 'live' ? found : null;
         })()
       : null;
 
   const activeTopic =
     router.view.kind === 'topic'
-      ? topicsById.get(router.view.topicId) ?? null
+      ? bootstrap.topicsById.get(router.view.topicId) ?? null
       : null;
 
   const drawerContext = useMemo(
@@ -165,11 +170,17 @@ export default function App() {
         </a>
         <Header
           activeSection={
-            router.view.kind === 'insight'
-              ? 'dashboards'
-              : router.view.kind === 'home'
-                ? router.homeFocusSection ?? 'home'
-                : 'other'
+            router.view.kind === 'home'
+              ? router.homeFocusSection ?? 'home'
+              : router.view.kind === 'dashboards' || router.view.kind === 'insight'
+                ? 'dashboards'
+                : router.view.kind === 'topics' || router.view.kind === 'topic'
+                  ? 'topics'
+                  : router.view.kind === 'activity'
+                    ? 'activity'
+                    : router.view.kind === 'results'
+                      ? 'search'
+                      : 'other'
           }
           onGoHome={router.handleGoHome}
           onGoToSection={router.handleGoToSection}
@@ -228,6 +239,11 @@ export default function App() {
               activeInsightRetryable={bootstrap.activeInsightRetryable}
               onRetryActiveInsight={bootstrap.retryActiveInsight}
               activeTopic={activeTopic}
+              topicsIndex={bootstrap.topicsIndex}
+              topics={topicsList}
+              topicsLoading={bootstrap.topicsLoading}
+              topicsError={bootstrap.topicsError}
+              onRetryTopics={bootstrap.retryTopics}
               activityFeed={bootstrap.activityFeed}
               activityLoading={bootstrap.activityLoading}
               activitySlow={bootstrap.activitySlow}
@@ -246,40 +262,12 @@ export default function App() {
           </ErrorBoundary>
         </div>
 
-        <footer className="border-t border-line bg-paper">
-          <div className="mx-auto flex max-w-6xl flex-col sm:flex-row items-start sm:items-center justify-between gap-3 px-4 sm:px-6 py-6 text-xs text-ink-secondary">
-            <div className="flex items-center gap-1.5">
-              <span aria-hidden="true" className="text-link">
-                ✳
-              </span>
-              <span>
-                <strong className="font-semibold text-ink">CivicLedger</strong>.
-                Public federal records search and research dashboards.
-              </span>
-            </div>
-            <div className="flex flex-wrap items-center gap-5">
-              <ExternalLink href={DDK_CATALOG_WEB_URL} className="text-xs font-semibold">
-                Data catalog
-              </ExternalLink>
-              {bootstrap.liveDdkIndex?.catalogDdkUrl ? (
-                <ExternalLink
-                  href={bootstrap.liveDdkIndex.catalogDdkUrl}
-                  title={`SpicyGov catalog.ddk.json (release ${bootstrap.liveDdkIndex.releaseShortId})`}
-                  className="text-xs font-medium text-ink-secondary"
-                >
-                  Catalog JSON
-                </ExternalLink>
-              ) : (
-                <ExternalLink
-                  href={DDK_POINTER_URL}
-                  className="text-xs font-medium text-ink-secondary"
-                >
-                  Release pointer
-                </ExternalLink>
-              )}
-            </div>
-          </div>
-        </footer>
+        <AppFooter
+          catalogDdkUrl={bootstrap.liveDdkIndex?.catalogDdkUrl}
+          releaseShortId={bootstrap.liveDdkIndex?.releaseShortId}
+          onGoHome={router.handleGoHome}
+          onGoToSection={router.handleGoToSection}
+        />
 
         {etlDrawer.open && drawerContext && (
           <ErrorBoundary
@@ -313,5 +301,87 @@ export default function App() {
         )}
       </div>
     </CivicNavigationProvider>
+  );
+}
+
+const FOOTER_NAV_ITEMS: Array<{
+  label: string;
+  href: string;
+  section?: 'dashboards' | 'topics' | 'activity' | 'search';
+}> = [
+  { label: 'Home', href: '#/' },
+  { label: 'Dashboards', href: '#/dashboards', section: 'dashboards' },
+  { label: 'Topics', href: '#/topics', section: 'topics' },
+  { label: 'Activity', href: '#/activity', section: 'activity' },
+  { label: 'Search', href: '#/search?q=', section: 'search' },
+];
+
+function AppFooter({
+  catalogDdkUrl,
+  releaseShortId,
+  onGoHome,
+  onGoToSection,
+}: {
+  catalogDdkUrl?: string;
+  releaseShortId?: string;
+  onGoHome: () => void;
+  onGoToSection: (section: 'dashboards' | 'topics' | 'activity' | 'search') => void;
+}) {
+  return (
+    <footer className="border-t border-line bg-paper">
+      <div className="mx-auto flex max-w-6xl flex-col sm:flex-row items-start sm:items-center justify-between gap-3 px-4 sm:px-6 py-6 text-xs text-ink-secondary">
+        <div className="flex items-center gap-1.5">
+          <span aria-hidden="true" className="text-link">
+            ✳
+          </span>
+          <span>
+            <strong className="font-semibold text-ink">CivicLedger</strong>.
+            Public federal records search and research dashboards.
+          </span>
+        </div>
+        <nav
+          aria-label="Footer navigation"
+          className="flex flex-wrap items-center gap-x-5 gap-y-2"
+        >
+          {FOOTER_NAV_ITEMS.map((item) => (
+            <a
+              key={item.label}
+              href={item.href}
+              onClick={(e) => {
+                if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                e.preventDefault();
+                if (item.section) onGoToSection(item.section);
+                else onGoHome();
+              }}
+              className="inline-flex min-h-11 sm:min-h-0 items-center text-xs font-medium text-ink-secondary hover:text-link hover:underline underline-offset-2"
+            >
+              {item.label}
+            </a>
+          ))}
+          <span aria-hidden="true" className="hidden sm:inline text-line-strong">
+            |
+          </span>
+          <ExternalLink href={DDK_CATALOG_WEB_URL} className="text-xs font-semibold">
+            Data catalog
+          </ExternalLink>
+          {catalogDdkUrl ? (
+            <ExternalLink
+              href={catalogDdkUrl}
+              title={`SpicyGov catalog.ddk.json (release ${releaseShortId ?? ''})`}
+              className="text-xs font-medium text-ink-secondary"
+            >
+              Catalog JSON
+            </ExternalLink>
+          ) : (
+            <ExternalLink
+              href={DDK_POINTER_URL}
+              className="text-xs font-medium text-ink-secondary"
+            >
+              Release pointer
+            </ExternalLink>
+          )}
+        </nav>
+      </div>
+    </footer>
   );
 }

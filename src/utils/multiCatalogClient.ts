@@ -15,6 +15,7 @@ import type {
   GraphPathResult,
 } from '../types/graph';
 import type {
+  CrsTopicsIndexPayload,
   DashboardExploreResponse,
   LiveActivityFeedPayload,
   LiveArchetypeDossier,
@@ -148,6 +149,12 @@ export function fetchPrecomputedTrails(
   if (params?.limit) qs.set('limit', String(params.limit));
   const suffix = qs.toString() ? `?${qs.toString()}` : '';
   return fetchApiJson(`/api/trails${suffix}`, signal);
+}
+
+export function fetchTopicsIndex(
+  signal?: AbortSignal
+): Promise<CrsTopicsIndexPayload> {
+  return fetchApiJson('/api/topics', signal);
 }
 
 export function fetchTopicBriefing(

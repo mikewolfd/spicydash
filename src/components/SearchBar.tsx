@@ -20,6 +20,7 @@ interface SearchBarProps {
   onSelectTopic?: (topic: TopicLens) => void;
   onSelectArchetype?: (archetype: EntityArchetypeId, key: string, displayName?: string) => void;
   insights?: InsightDashboard[];
+  topics?: TopicLens[];
   variant?: 'hero' | 'compact';
   submitVariant?: 'primary' | 'secondary';
   placeholder?: string;
@@ -34,6 +35,7 @@ export function SearchBar({
   onSelectTopic,
   onSelectArchetype,
   insights = [],
+  topics = [],
   variant = 'hero',
   submitVariant,
   placeholder,
@@ -63,6 +65,7 @@ export function SearchBar({
   } = useSearchBarState({
     value,
     insights,
+    topics,
     placeholder,
     listboxId,
     onSubmit,

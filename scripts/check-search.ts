@@ -11,9 +11,8 @@
  *   npm run check:search -- --offline
  */
 import http from 'node:http';
-import { TOPIC_LENSES } from '../src/data/insightsAndTopics.ts';
 import { DASHBOARD_DIRECTORY_30 } from '../src/data/dashboardDirectory.ts';
-import type { MultiCatalogSearchResponse } from '../src/types/entities.ts';
+import type { CrsTopicsIndexPayload, MultiCatalogSearchResponse } from '../src/types/entities.ts';
 import {
   buildUnsupportedQueryMessage,
   lookupSearchAlias,
@@ -31,7 +30,19 @@ interface SearchBenchmarkCase {
   check: (res: MultiCatalogSearchResponse, matchedTopics: string[], matchedDashboards: string[]) => { ok: boolean; actual: string };
 }
 
-function getLocalTopicsAndDashboards(query: string): { topics: string[]; dashboards: string[] } {
+interface TopicLookupItem {
+  id: string;
+  name: string;
+  subtitle: string;
+  keywords: string[];
+}
+
+const OFFLINE_CRS_TOPIC_FIXTURES: TopicLookupItem[] = [
+  { id: 'environmental-protection', name: 'Environmental Protection', subtitle: 'Official CRS policy area', keywords: ['environment', 'climate', 'water', 'epa'] },
+  { id: 'health', name: 'Health', subtitle: 'Official CRS policy area', keywords: ['health', 'health care', 'drug', 'medicare', 'fda'] },
+];
+
+function getLocalTopicsAndDashboards(query: string, topicsList: TopicLookupItem[]): { topics: string[]; dashboards: string[] } {
   const q = query.trim();
   const parsed = parseStructuredQuery(q);
   if (!q || buildUnsupportedQueryMessage(parsed)) return { topics: [], dashboards: [] };
@@ -39,7 +50,7 @@ function getLocalTopicsAndDashboards(query: string): { topics: string[]; dashboa
   const aliasTopics = new Set(alias?.targets.map((t) => t.topicId).filter(Boolean) ?? []);
   const aliasDash = new Set(alias?.targets.map((t) => t.insightId).filter(Boolean) ?? []);
 
-  const topics = TOPIC_LENSES.filter(
+  const topics = topicsList.filter(
     (t) =>
       aliasTopics.has(t.id) ||
       matchesBoundaryAwareQuery(q, { title: t.name, subtitle: t.subtitle, keywords: t.keywords })
@@ -102,8 +113,8 @@ const CASES: SearchBenchmarkCase[] = [
   }},
   { id: 27, query: 'obamacare', category: 'Law nickname', expectDescription: 'Affordable Care Act above any PAC', check: (r) => ({ ok: /affordable care act/i.test(firstTitle(r)) && r.matches[0]?.archetype !== 'pac-committee', actual: firstTitle(r) }) },
   { id: 28, query: 'aca', category: 'Law acronym', expectDescription: 'Affordable Care Act', check: (r) => ({ ok: /affordable care act/i.test(firstTitle(r)), actual: firstTitle(r) }) },
-  { id: 29, query: 'climate change', category: 'Policy topic', expectDescription: 'Environment and clean water topic', check: (_r, topics) => ({ ok: topics.some((t) => /environment/i.test(t)), actual: topics[0] ?? '(no topic)' }) },
-  { id: 30, query: 'drug prices', category: 'Policy topic', expectDescription: 'Health care topic or Medicare dashboard', check: (_r, topics, dash) => ({ ok: topics.some((t) => /health care/i.test(t)) || dash.some((d) => /medicare/i.test(d)), actual: topics[0] ?? dash[0] ?? '(none)' }) },
+  { id: 29, query: 'climate change', category: 'Policy topic', expectDescription: 'Environmental Protection CRS topic', check: (_r, topics) => ({ ok: topics.some((t) => /environment/i.test(t)), actual: topics[0] ?? '(no topic)' }) },
+  { id: 30, query: 'drug prices', category: 'Policy topic', expectDescription: 'Health CRS topic or Medicare dashboard', check: (_r, topics, dash) => ({ ok: topics.some((t) => /\bhealth\b/i.test(t)) || dash.some((d) => /medicare/i.test(d)), actual: topics[0] ?? dash[0] ?? '(none)' }) },
   { id: 31, query: 'clean water act', category: 'Popular act', expectDescription: 'Clean Water Act', check: (r) => ({ ok: /clean water act/i.test(firstTitle(r)), actual: firstTitle(r) }) },
   { id: 32, query: 'epa', category: 'Agency acronym', expectDescription: 'Environmental Protection Agency', check: (r) => ({ ok: /environmental protection agency/i.test(firstTitle(r)), actual: firstTitle(r) }) },
   { id: 33, query: 'fda', category: 'Agency acronym', expectDescription: 'Food and Drug Administration', check: (r) => ({ ok: /food and drug administration/i.test(firstTitle(r)), actual: firstTitle(r) }) },
@@ -209,7 +220,7 @@ async function run(): Promise<void> {
       const alias = lookupSearchAlias(c.query);
       const mod = !alias ? stripIntentModifier(c.query) : null;
       const typo = !alias && !mod && parsed.kind === 'general' ? suggestTypoCorrection(c.query, false) : null;
-      const { topics, dashboards } = getLocalTopicsAndDashboards(c.query);
+      const { topics, dashboards } = getLocalTopicsAndDashboards(c.query, OFFLINE_CRS_TOPIC_FIXTURES);
       const note =
         buildUnsupportedQueryMessage(parsed)
         ?? (alias ? `alias -> ${alias.targets.map((t) => t.preferredTitle).join(' | ')}` : undefined)
@@ -223,6 +234,21 @@ async function run(): Promise<void> {
     }
     console.log(`\nOffline check completed for ${passed}/${CASES.length} queries.`);
     return;
+  }
+
+  let topicsList: TopicLookupItem[] = OFFLINE_CRS_TOPIC_FIXTURES;
+  try {
+    const idx = await fetchSearchBenchmarkJson<CrsTopicsIndexPayload>(`${baseUrl}/api/topics`, 30_000);
+    if (Array.isArray(idx.topics) && idx.topics.length > 0) {
+      topicsList = idx.topics.map((t) => ({
+        id: t.slug,
+        name: t.name,
+        subtitle: t.definition ?? '',
+        keywords: t.keywords,
+      }));
+    }
+  } catch (err) {
+    console.warn(`  [warn] Could not load /api/topics; falling back to minimal CRS alias list: ${err instanceof Error ? err.message : String(err)}`);
   }
 
   let passed = 0;
@@ -240,7 +266,7 @@ async function run(): Promise<void> {
       console.error(`  [FAIL] #${c.id} "${q}": ${err instanceof Error ? err.message : String(err)}`);
       continue;
     }
-    const { topics, dashboards } = getLocalTopicsAndDashboards(q);
+    const { topics, dashboards } = getLocalTopicsAndDashboards(q, topicsList);
     const outcome = c.check(res, topics, dashboards);
     if (outcome.ok) {
       passed++;

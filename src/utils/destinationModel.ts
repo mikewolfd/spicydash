@@ -24,6 +24,9 @@ export interface ArchetypeRelState {
 
 export type ParsedAppRoute =
   | ({ kind: 'home' } & HomeRouteState)
+  | { kind: 'dashboards'; groupId?: string }
+  | { kind: 'topics' }
+  | { kind: 'activity'; stream?: FeedStream }
   | {
       kind: 'results';
       query: string;
@@ -146,10 +149,20 @@ export function buildAppRouteHash(route: ParsedAppRoute): string {
         if (route.section) params.set('section', route.section);
         return `#/?${params.toString()}`;
       }
-      if (route.section === 'dashboards') return '#explore-dashboards';
-      if (route.section === 'activity') return '#recent-activity';
+      if (route.section === 'dashboards') return '#/dashboards';
+      if (route.section === 'activity') return '#/activity';
       return '#/';
     }
+    case 'dashboards':
+      return route.groupId
+        ? `#/dashboards?group=${encodeURIComponent(route.groupId)}`
+        : '#/dashboards';
+    case 'topics':
+      return '#/topics';
+    case 'activity':
+      return route.stream && route.stream !== 'all'
+        ? `#/activity?stream=${encodeURIComponent(route.stream)}`
+        : '#/activity';
     case 'results': {
       const params = new URLSearchParams();
       if (route.query.trim()) params.set('q', route.query.trim());
@@ -206,10 +219,10 @@ export function parseAppHashRoute(rawHash: string): ParsedAppRoute | null {
     return { kind: 'home' };
   }
   if (hash === '#explore-dashboards') {
-    return { kind: 'home', section: 'dashboards' };
+    return { kind: 'dashboards' };
   }
   if (hash === '#recent-activity') {
-    return { kind: 'home', section: 'activity' };
+    return { kind: 'activity' };
   }
   if (!hash.startsWith('#/')) {
     // Plain same-page anchor (e.g. #agency-oira-rules) — keep current view
@@ -234,6 +247,24 @@ export function parseAppHashRoute(rawHash: string): ParsedAppRoute | null {
       home.section = rawSection;
     }
     return home;
+  }
+
+  if (segments[0] === 'dashboards' && segments.length === 1) {
+    const params = new URLSearchParams(queryPart ?? '');
+    const groupId = (params.get('group') ?? '').trim() || undefined;
+    return groupId ? { kind: 'dashboards', groupId } : { kind: 'dashboards' };
+  }
+
+  if (segments[0] === 'topics' && segments.length === 1) {
+    return { kind: 'topics' };
+  }
+
+  if (segments[0] === 'activity' && segments.length === 1) {
+    const params = new URLSearchParams(queryPart ?? '');
+    const rawStream = (params.get('stream') ?? '').trim();
+    return VALID_STREAMS.has(rawStream)
+      ? { kind: 'activity', stream: rawStream as FeedStream }
+      : { kind: 'activity' };
   }
 
   if (segments[0] === 'entity' && segments[1] && segments[2]) {

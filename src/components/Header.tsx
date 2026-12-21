@@ -2,13 +2,30 @@ import { DDK_CATALOG_WEB_URL } from '../utils/ddkBridge';
 import { isPlainLeftClick } from '../utils/destinationModel';
 import { ExternalLink } from './ui/ExternalLink';
 
-export type HeaderSection = 'home' | 'dashboards' | 'activity' | 'other';
+export type HeaderSection =
+  | 'home'
+  | 'dashboards'
+  | 'topics'
+  | 'activity'
+  | 'search'
+  | 'other';
 
 interface HeaderProps {
   activeSection?: HeaderSection;
   onGoHome: () => void;
-  onGoToSection: (section: 'dashboards' | 'activity') => void;
+  onGoToSection: (section: 'dashboards' | 'topics' | 'activity' | 'search') => void;
 }
+
+const PRIMARY_NAV_ITEMS: {
+  section: 'dashboards' | 'topics' | 'activity' | 'search';
+  label: string;
+  href: string;
+}[] = [
+  { section: 'dashboards', label: 'Dashboards', href: '#/dashboards' },
+  { section: 'topics', label: 'Topics', href: '#/topics' },
+  { section: 'activity', label: 'Activity', href: '#/activity' },
+  { section: 'search', label: 'Search', href: '#/search' },
+];
 
 export function Header({
   activeSection = 'home',
@@ -34,6 +51,7 @@ export function Header({
               onGoHome();
             }}
             aria-label="CivicLedger home"
+            aria-current={activeSection === 'home' ? 'page' : undefined}
             className="inline-flex min-h-9 shrink-0 items-center gap-1 text-left text-lg font-bold tracking-tight text-ink whitespace-nowrap rounded-sm"
           >
             <span>CivicLedger</span>
@@ -49,31 +67,21 @@ export function Header({
             aria-label="Primary navigation"
             className="flex shrink-0 items-center gap-3 md:gap-5"
           >
-            <a
-              href="#explore-dashboards"
-              onClick={(e) => {
-                if (!isPlainLeftClick(e)) return;
-                e.preventDefault();
-                onGoToSection('dashboards');
-              }}
-              aria-current={activeSection === 'dashboards' ? 'page' : undefined}
-              className={navLinkClass(activeSection === 'dashboards')}
-            >
-              Dashboards
-            </a>
-            <a
-              href="#recent-activity"
-              onClick={(e) => {
-                if (!isPlainLeftClick(e)) return;
-                e.preventDefault();
-                onGoToSection('activity');
-              }}
-              aria-current={activeSection === 'activity' ? 'page' : undefined}
-              className={navLinkClass(activeSection === 'activity')}
-            >
-              <span className="md:hidden">Activity</span>
-              <span className="hidden md:inline">Recent activity</span>
-            </a>
+            {PRIMARY_NAV_ITEMS.map((item) => (
+              <a
+                key={item.section}
+                href={item.href}
+                onClick={(e) => {
+                  if (!isPlainLeftClick(e)) return;
+                  e.preventDefault();
+                  onGoToSection(item.section);
+                }}
+                aria-current={activeSection === item.section ? 'page' : undefined}
+                className={navLinkClass(activeSection === item.section)}
+              >
+                {item.label}
+              </a>
+            ))}
           </nav>
 
           <div
@@ -107,6 +115,7 @@ export function Header({
                 onGoHome();
               }}
               aria-label="CivicLedger home"
+              aria-current={activeSection === 'home' ? 'page' : undefined}
               className="inline-flex min-h-11 shrink-0 items-center gap-1 text-left text-lg font-bold tracking-tight text-ink whitespace-nowrap rounded-sm"
             >
               <span>CivicLedger</span>
@@ -129,37 +138,21 @@ export function Header({
             aria-label="Primary navigation"
             className="flex flex-nowrap items-center justify-between gap-x-2 border-t border-line-subtle"
           >
-            <a
-              href="#explore-dashboards"
-              onClick={(e) => {
-                if (!isPlainLeftClick(e)) return;
-                e.preventDefault();
-                onGoToSection('dashboards');
-              }}
-              aria-current={activeSection === 'dashboards' ? 'page' : undefined}
-              className={navLinkClass(activeSection === 'dashboards')}
-            >
-              Dashboards
-            </a>
-            <a
-              href="#recent-activity"
-              onClick={(e) => {
-                if (!isPlainLeftClick(e)) return;
-                e.preventDefault();
-                onGoToSection('activity');
-              }}
-              aria-current={activeSection === 'activity' ? 'page' : undefined}
-              className={navLinkClass(activeSection === 'activity')}
-            >
-              Activity
-            </a>
-            <ExternalLink
-              href="https://spicygov.ai/mcp/"
-              variant="plain"
-              className="inline-flex min-h-11 items-center gap-1 whitespace-nowrap text-sm font-medium text-ink-secondary transition-colors hover:text-link hover:underline underline-offset-4 rounded-sm px-1.5"
-            >
-              <span>Connect to AI</span>
-            </ExternalLink>
+            {PRIMARY_NAV_ITEMS.map((item) => (
+              <a
+                key={item.section}
+                href={item.href}
+                onClick={(e) => {
+                  if (!isPlainLeftClick(e)) return;
+                  e.preventDefault();
+                  onGoToSection(item.section);
+                }}
+                aria-current={activeSection === item.section ? 'page' : undefined}
+                className={navLinkClass(activeSection === item.section)}
+              >
+                {item.label}
+              </a>
+            ))}
           </nav>
         </div>
       </div>

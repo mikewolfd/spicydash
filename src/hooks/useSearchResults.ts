@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { TOPIC_LENSES } from '../data/insightsAndTopics';
 import type {
   InsightDashboard,
   LiveSearchMatch,
   MultiCatalogSearchResponse,
   SearchCorrectionMeta,
+  TopicLens,
 } from '../types/entities';
 import { formatIdentifierName } from '../utils/formatters';
 import { fetchMultiCatalogSearch } from '../utils/multiCatalogClient';
@@ -34,6 +34,7 @@ function getSearchCacheKey(query: string, exact: boolean): string {
 }
 
 export interface UseSearchResultsOptions {
+  topics?: TopicLens[];
   initialTypeFilter?: string;
   onChangeTypeFilter?: (filterKey: string) => void;
   initialExactOnly?: boolean;
@@ -69,7 +70,8 @@ function buildSearchHeadingText(args: {
 function matchLocalTopicsAndInsights(
   trimmedQuery: string,
   localUnsupported: string | null,
-  insights: InsightDashboard[]
+  insights: InsightDashboard[],
+  topics: TopicLens[]
 ) {
   if (!trimmedQuery) return { matchingTopics: [], matchingInsights: insights };
   if (localUnsupported) return { matchingTopics: [], matchingInsights: [] };
@@ -81,7 +83,7 @@ function matchLocalTopicsAndInsights(
     alias?.targets.map((t) => t.insightId).filter((x): x is string => Boolean(x)) ?? []
   );
   return {
-    matchingTopics: TOPIC_LENSES.filter(
+    matchingTopics: topics.filter(
       (t) =>
         aliasTopicIds.has(t.id) ||
         matchesBoundaryAwareQuery(trimmedQuery, { title: t.name, subtitle: t.subtitle, keywords: t.keywords })
@@ -291,9 +293,10 @@ export function useSearchResults(
     [liveMatches]
   );
 
+  const topicsList = options.topics ?? [];
   const { matchingTopics, matchingInsights } = useMemo(
-    () => matchLocalTopicsAndInsights(trimmedQuery, localUnsupported, insights),
-    [trimmedQuery, localUnsupported, insights]
+    () => matchLocalTopicsAndInsights(trimmedQuery, localUnsupported, insights, topicsList),
+    [trimmedQuery, localUnsupported, insights, topicsList]
   );
 
   const totalCount =

@@ -246,8 +246,8 @@ export function HomeActivityFeedSection({
         </ol>
       )}
 
-      {filteredFeed.length > 5 && (
-        <div className="mt-4 flex justify-start">
+      <div className="mt-4 flex flex-wrap items-center gap-4">
+        {filteredFeed.length > 5 && (
           <Button
             variant="secondary"
             onClick={() => onChangeShowAllFeed(!showAllFeed)}
@@ -256,8 +256,14 @@ export function HomeActivityFeedSection({
               ? 'Show fewer items'
               : `Show all ${filteredFeed.length.toLocaleString('en-US')} recent items`}
           </Button>
-        </div>
-      )}
+        )}
+        <a
+          href="#/activity"
+          className="inline-flex min-h-11 sm:min-h-9 items-center text-sm font-semibold text-link hover:underline underline-offset-2"
+        >
+          Open full activity page →
+        </a>
+      </div>
     </section>
   );
 }

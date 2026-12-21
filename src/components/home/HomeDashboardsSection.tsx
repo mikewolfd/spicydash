@@ -296,8 +296,8 @@ export function HomeDashboardsSection({
         </div>
       )}
 
-      {activePillar === 'all' && filteredInsights.length > 6 && (
-        <div className="mt-5 flex flex-wrap items-center gap-3">
+      <div className="mt-5 flex flex-wrap items-center gap-4">
+        {activePillar === 'all' && filteredInsights.length > 6 && (
           <Button
             variant="secondary"
             onClick={() => onChangeShowAllInsights(!showAllInsights)}
@@ -306,8 +306,14 @@ export function HomeDashboardsSection({
               ? 'Show 6 featured dashboards'
               : `Show all ${filteredInsights.length} dashboards`}
           </Button>
-        </div>
-      )}
+        )}
+        <a
+          href="#/dashboards"
+          className="inline-flex min-h-11 sm:min-h-9 items-center text-sm font-semibold text-link hover:underline underline-offset-2"
+        >
+          Browse all 26 dashboards by group →
+        </a>
+      </div>
     </section>
   );
 }

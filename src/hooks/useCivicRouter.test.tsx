@@ -2,10 +2,15 @@ import { afterEach, beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { useMemo } from 'react';
 import { DASHBOARD_DIRECTORY_30, getStableDashboardTitle } from '../data/dashboardDirectory';
-import { TOPIC_LENSES } from '../data/insightsAndTopics';
+import type { TopicLens } from '../types/entities';
 import { AppMainRouter } from '../components/AppMainRouter';
 import { resolveBackLabel, resolveDocumentTitle, useCivicRouter } from './useCivicRouter';
 import { installTestDom, mockJsonResponse, uninstallTestDom } from '../test/domSetup';
+
+const TEST_TOPICS: TopicLens[] = [
+  { id: 'health', name: 'Health', subtitle: 'CRS policy area', keywords: ['health'], insightIds: [] },
+  { id: 'energy', name: 'Energy', subtitle: 'CRS policy area', keywords: ['energy'], insightIds: [] },
+];
 
 const originalFetch = globalThis.fetch;
 
@@ -31,7 +36,7 @@ function RouterTestHarness() {
     []
   );
   const topicsById = useMemo(
-    () => new Map(TOPIC_LENSES.map((t) => [t.id, t])),
+    () => new Map(TEST_TOPICS.map((t) => [t.id, t])),
     []
   );
   const router = useCivicRouter({
@@ -125,6 +130,9 @@ describe('useCivicRouter navigation behavior (B1-B6)', () => {
           sources: [],
           destinations: {},
         });
+      }
+      if (url.includes('/api/topics/')) {
+        return mockJsonResponse({ error: 'Topic not found', notFound: true }, 404);
       }
       return mockJsonResponse({
         query: 'pfizer',
@@ -226,7 +234,7 @@ describe('useCivicRouter navigation behavior (B1-B6)', () => {
 
   it('B3: back link names the real origin and never says Back to search on direct entry', () => {
     const insightsById = new Map(DASHBOARD_DIRECTORY_30.map((d) => [d.id, d]));
-    const topicsById = new Map(TOPIC_LENSES.map((t) => [t.id, t]));
+    const topicsById = new Map(TEST_TOPICS.map((t) => [t.id, t]));
     assert.equal(resolveBackLabel([], insightsById, topicsById), 'Back to home');
     assert.equal(
       resolveBackLabel([{ kind: 'home' }], insightsById, topicsById),
@@ -241,8 +249,8 @@ describe('useCivicRouter navigation behavior (B1-B6)', () => {
       'Back to Former officials and source disagreements'
     );
     assert.equal(
-      resolveBackLabel([{ kind: 'topic', topicId: TOPIC_LENSES[0].id }], insightsById, topicsById),
-      `Back to ${TOPIC_LENSES[0].name}`
+      resolveBackLabel([{ kind: 'topic', topicId: TEST_TOPICS[0].id }], insightsById, topicsById),
+      `Back to ${TEST_TOPICS[0].name}`
     );
   });
 
@@ -280,7 +288,7 @@ describe('useCivicRouter navigation behavior (B1-B6)', () => {
 
   it('B5: document.title uses one source of truth for all 30 dashboards and all topics', () => {
     const insightsById = new Map(DASHBOARD_DIRECTORY_30.map((d) => [d.id, d]));
-    const topicsById = new Map(TOPIC_LENSES.map((t) => [t.id, t]));
+    const topicsById = new Map(TEST_TOPICS.map((t) => [t.id, t]));
     assert.equal(DASHBOARD_DIRECTORY_30.length, 30);
     for (const d of DASHBOARD_DIRECTORY_30) {
       const expected = `${getStableDashboardTitle(d.id, d.title)} · CivicLedger`;
@@ -293,12 +301,24 @@ describe('useCivicRouter navigation behavior (B1-B6)', () => {
       resolveDocumentTitle({ kind: 'insight', insightId: 'insight-pre-flagged-conflicts' }, insightsById, topicsById),
       'Former officials and source disagreements · CivicLedger'
     );
-    for (const t of TOPIC_LENSES) {
+    for (const t of TEST_TOPICS) {
       assert.equal(
         resolveDocumentTitle({ kind: 'topic', topicId: t.id }, insightsById, topicsById),
         `${t.name} · CivicLedger`
       );
     }
+    assert.equal(
+      resolveDocumentTitle({ kind: 'dashboards' }, insightsById, topicsById),
+      'Dashboards · CivicLedger'
+    );
+    assert.equal(
+      resolveDocumentTitle({ kind: 'topics' }, insightsById, topicsById),
+      'Topics · CivicLedger'
+    );
+    assert.equal(
+      resolveDocumentTitle({ kind: 'activity' }, insightsById, topicsById),
+      'Recent activity · CivicLedger'
+    );
   });
 
   it('M1: keeps the exact same h1 element mounted across loading and loaded dossier states and focuses it once', async () => {

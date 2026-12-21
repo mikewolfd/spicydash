@@ -1,4 +1,3 @@
-import { TOPIC_LENSES } from '../data/insightsAndTopics.ts';
 import type {
   CivicDestination,
   EntityArchetypeId,
@@ -68,10 +67,6 @@ export function isIdentifierLikeQuery(raw: string): boolean {
   );
 }
 
-const TOPIC_BY_EXACT_NAME = new Map(
-  TOPIC_LENSES.map((t) => [t.name.toLowerCase(), t.id])
-);
-const TOPIC_BY_ID = new Map(TOPIC_LENSES.map((t) => [t.id.toLowerCase(), t.id]));
 
 /**
  * Resolves a verified `CivicDestination` strictly from explicit destination metadata
@@ -105,9 +100,9 @@ export function resolveVerifiedDestination(
     if (targetId.startsWith('insight-')) {
       return { kind: 'dashboard', insightId: targetId };
     }
-    const topicHit = TOPIC_BY_ID.get(targetId.toLowerCase());
-    if (topicHit) {
-      return { kind: 'topic', topicId: topicHit };
+    if (targetId.startsWith('topic:')) {
+      const slug = targetId.slice('topic:'.length).trim();
+      if (slug) return { kind: 'topic', topicId: slug };
     }
     if (targetId.startsWith('urn:ref:federal-register-agency:')) {
       return { kind: 'archetype', archetype: 'federal-agency', key: targetId };
@@ -154,11 +149,6 @@ export function resolveVerifiedDestination(
     };
   }
 
-  // 6. Verified Policy Topic exact match (only in explicit topic columns or exact topic name)
-  const exactTopicId = TOPIC_BY_EXACT_NAME.get(val.toLowerCase());
-  if (exactTopicId) {
-    return { kind: 'topic', topicId: exactTopicId };
-  }
 
   // 7. Self-describing official external record identifiers (GovInfo CHRG/CRPT/PLAW, GAO, CRS,
   //    U.S.C., Statutes at Large, eCFR, Bioguide, FEC committee/candidate, SEC CIK, EIN, FR citation)

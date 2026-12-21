@@ -21,7 +21,7 @@ import {
   enrichInsightsWithPrecomputedTrails,
   enrichInsightWithPrecomputedTrails,
 } from '../precomputedTrailsService.ts';
-import { getLiveTopicBriefing } from '../topicBriefingService.ts';
+import { getLiveTopicBriefing, getLiveTopicsIndex } from '../topicBriefingService.ts';
 
 export function registerInsightRoutes(app: Express): void {
   app.get(
@@ -126,6 +126,21 @@ export function registerInsightRoutes(app: Express): void {
   );
 
   app.get(
+    '/api/topics',
+    asyncRoute(
+      {
+        label: 'api/topics',
+        fallbackMessage: 'Unable to load CRS policy areas.',
+        retryable: true,
+      },
+      async (req, res) => {
+        const payload = await getLiveTopicsIndex(req.query.refresh === '1');
+        sendJsonCached(res, payload, 600);
+      }
+    )
+  );
+
+  app.get(
     '/api/topics/:id',
     asyncRoute(
       {
@@ -134,10 +149,10 @@ export function registerInsightRoutes(app: Express): void {
         retryable: true,
       },
       async (req, res) => {
-        const topicId = clampStr(req.params.id, 60);
-        const payload = await getLiveTopicBriefing(topicId);
+        const topicId = clampStr(req.params.id, 80);
+        const payload = await getLiveTopicBriefing(topicId, req.query.refresh === '1');
         if (!payload) {
-          res.status(404).json({ error: 'Unknown topic briefing ID' });
+          res.status(404).json({ error: 'Unknown topic briefing ID', notFound: true });
           return;
         }
         sendJsonCached(res, payload, 300);

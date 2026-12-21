@@ -7,8 +7,10 @@ import type {
   PrecomputedTrail,
 } from '../types/catalog';
 import type {
+  CrsTopicsIndexPayload,
   InsightDashboard,
   LiveActivityFeedPayload,
+  TopicLens,
 } from '../types/entities';
 import {
   fetchLiveCatalogGraph,
@@ -22,9 +24,56 @@ import {
   fetchFederationGraph,
   fetchLiveActivity,
   fetchPrecomputedTrails,
+  fetchTopicsIndex,
 } from '../utils/multiCatalogClient';
 import { classifyFetchError } from '../utils/userSafeError';
 import { useSlowLoading } from './useSlowLoading';
+
+function useTopicsIndexBootstrap() {
+  const [topicsIndex, setTopicsIndex] = useState<CrsTopicsIndexPayload | null>(null);
+  const [topicsLoading, setTopicsLoading] = useState(true);
+  const [topicsError, setTopicsError] = useState<string | null>(null);
+  const [topicsRetryNonce, setTopicsRetryNonce] = useState(0);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setTopicsLoading(true);
+    setTopicsError(null);
+    fetchTopicsIndex(controller.signal)
+      .then((payload) => {
+        if (!controller.signal.aborted) setTopicsIndex(payload);
+      })
+      .catch((err) => {
+        if (!controller.signal.aborted) {
+          const info = classifyFetchError(err, 'policy-area topics');
+          setTopicsError(info.userMessage);
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setTopicsLoading(false);
+      });
+    return () => {
+      controller.abort();
+    };
+  }, [topicsRetryNonce]);
+
+  const topicsById = useMemo(() => {
+    const map = new Map<string, TopicLens>();
+    for (const t of topicsIndex?.topics ?? []) {
+      map.set(t.slug, {
+        id: t.slug,
+        name: t.name,
+        subtitle: t.definition || `${t.totalBills.toLocaleString('en-US')} bills across ${t.congressSpan}.`,
+        keywords: t.keywords,
+        insightIds: [],
+      });
+    }
+    return map;
+  }, [topicsIndex]);
+
+  const retryTopics = useCallback(() => setTopicsRetryNonce((n) => n + 1), []);
+  return { topicsIndex, topicsById, topicsLoading, topicsError, retryTopics };
+}
 
 export function useCivicAppBootstrap(activeInsightId: string | null, drawerOpen: boolean) {
   const [liveDdkIndex, setLiveDdkIndex] = useState<LiveDdkIndex | null>(null);
@@ -50,6 +99,9 @@ export function useCivicAppBootstrap(activeInsightId: string | null, drawerOpen:
   const [activityError, setActivityError] = useState<string | null>(null);
   const [activityRetryable, setActivityRetryable] = useState(true);
   const [activityRetryNonce, setActivityRetryNonce] = useState(0);
+
+  const { topicsIndex, topicsById, topicsLoading, topicsError, retryTopics } =
+    useTopicsIndexBootstrap();
 
   const [allPrecomputedTrails, setAllPrecomputedTrails] = useState<PrecomputedTrail[]>([]);
   const [liveCatalogGraph, setLiveCatalogGraph] = useState<LiveCatalogGraph | null>(null);
@@ -241,6 +293,11 @@ export function useCivicAppBootstrap(activeInsightId: string | null, drawerOpen:
     activityError,
     activityRetryable,
     retryActivity,
+    topicsIndex,
+    topicsById,
+    topicsLoading,
+    topicsError,
+    retryTopics,
     allPrecomputedTrails,
     liveCatalogGraph,
     catalogGraphLoading,
