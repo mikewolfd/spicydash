@@ -153,7 +153,7 @@ export function hydrateHearingIntelligenceInsight(
     cardHeadline: `Congressional hearings and witness appearances`,
     cardSummary: `${witnessAcceptedCount.toLocaleString('en-US')} accepted witness-lobbyist decisions covering ${distinctWitnessCount.toLocaleString('en-US')} witness appearances and ${distinctLobbyistCount.toLocaleString('en-US')} LDA lobbyists${asOfSuffix}.`,
     takeaways: [
-      `Entity matching records ${witnessAcceptedCount.toLocaleString('en-US')} accepted witness-to-lobbyist decisions${asOfSuffix}, spanning ${distinctWitnessCount.toLocaleString('en-US')} distinct witness appearances (one person can appear multiple times) and ${distinctLobbyistCount.toLocaleString('en-US')} distinct registered Senate LDA lobbyists.`,
+      `Record matching tracks ${witnessAcceptedCount.toLocaleString('en-US')} accepted witness-to-lobbyist decisions${asOfSuffix}, spanning ${distinctWitnessCount.toLocaleString('en-US')} distinct witness appearances (one person can appear multiple times) and ${distinctLobbyistCount.toLocaleString('en-US')} distinct registered Senate LDA lobbyists.`,
       ...(testified > 0
         ? [
             `The catalog records ${testified.toLocaleString('en-US')} testimony links to organizations. One appearance can have several links.`,

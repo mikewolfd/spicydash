@@ -155,10 +155,9 @@ export function ChartFrame({
                 type="button"
                 onClick={onCloseInspector}
                 aria-label="Close chart readout"
-                className="shrink-0 inline-flex items-center gap-1 rounded-sm px-1.5 py-1 text-xs font-medium text-ink-muted hover:text-ink hover:bg-card focus:outline-none focus:ring-2 focus:ring-accent"
+                className="shrink-0 inline-flex min-h-11 min-w-11 sm:min-h-6 sm:min-w-6 items-center justify-center rounded-sm px-1.5 py-1 text-xs font-medium text-ink-muted hover:text-ink hover:bg-card focus:outline-none focus:ring-2 focus:ring-accent"
               >
                 <X className="h-3.5 w-3.5" aria-hidden="true" />
-                <span className="sr-only">Close readout</span>
               </button>
             )}
           </div>

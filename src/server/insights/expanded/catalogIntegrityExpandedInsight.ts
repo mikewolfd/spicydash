@@ -82,8 +82,8 @@ export function hydrateCatalogIntegrityInsight(
       ? `${fed.catalogs.length} linked federal archives and ${fed.nodeCount.toLocaleString('en-US')} indexed datasets`
       : `${data.identifierDefinitions.length} identifier formats and ${data.lifecycleEvents.length.toLocaleString('en-US')} status events`,
     cardSummary: fed
-      ? `Connects ${fed.nodeCount.toLocaleString('en-US')} datasets across ${fed.catalogs.length} public archives with ${data.lifecycleEvents.length.toLocaleString('en-US')} entity status events and ${data.entityRedirects.length.toLocaleString('en-US')} merged IDs.`
-      : `Documents ${data.identifierDefinitions.length} identifier formats, ${data.lifecycleEvents.length.toLocaleString('en-US')} entity status events, and ${data.entityRedirects.length.toLocaleString('en-US')} merged IDs.`,
+      ? `Connects ${fed.nodeCount.toLocaleString('en-US')} datasets across ${fed.catalogs.length} public archives with ${data.lifecycleEvents.length.toLocaleString('en-US')} organization status events and ${data.entityRedirects.length.toLocaleString('en-US')} merged IDs.`
+      : `Documents ${data.identifierDefinitions.length} identifier formats, ${data.lifecycleEvents.length.toLocaleString('en-US')} organization status events, and ${data.entityRedirects.length.toLocaleString('en-US')} merged IDs.`,
     stats: fed
       ? [
           {

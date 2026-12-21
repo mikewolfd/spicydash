@@ -259,7 +259,7 @@ export function buildRevolvingDoorInsight(
     plainSummary: `Federal ethics disclosures span three distinct public records: confirmed matches linking congressional hearing witness appearances to registered Senate LDA lobbyists, STOCK Act periodic transaction reports filed by members of Congress in dollar ranges, and annual federal judicial financial disclosure filings.`,
     whyItMatters: '',
     takeaways: [
-      `Entity matching records ${acceptedDecisionsCount.toLocaleString('en-US')} accepted witness-to-lobbyist decisions${asOfSuffix}, spanning ${distinctWitnessCount.toLocaleString('en-US')} distinct witness appearances (one person can appear multiple times) and ${distinctLobbyistCount.toLocaleString('en-US')} distinct registered Senate LDA lobbyists.`,
+      `Record matching tracks ${acceptedDecisionsCount.toLocaleString('en-US')} accepted witness-to-lobbyist decisions${asOfSuffix}, spanning ${distinctWitnessCount.toLocaleString('en-US')} distinct witness appearances (one person can appear multiple times) and ${distinctLobbyistCount.toLocaleString('en-US')} distinct registered Senate LDA lobbyists.`,
       `Congressional STOCK Act records currently include ${senateTx.length.toLocaleString('en-US')} Senate transactions and ${houseTxTotal.toLocaleString('en-US')} House transactions extracted from ${parsedReports.length.toLocaleString('en-US')} of ${houseReports.length.toLocaleString('en-US')} reports.`,
       `Federal judicial oversight covers ${courtDisclosuresRowCount.toLocaleString('en-US')} published federal judge financial disclosure filings.`,
     ],

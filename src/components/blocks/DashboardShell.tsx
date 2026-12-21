@@ -114,8 +114,8 @@ export function DashboardShell({
       {/* Identity / Insight Header & Controls */}
       <Card as="section">
         <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-5">
-          <div className="min-w-0 max-w-3xl">
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-muted">
+          <div className="min-w-0 max-w-4xl">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-muted sm:min-h-5">
               <span className={`font-semibold ${kickerClassName}`}>
                 <GlossaryText text={kickerText} />
               </span>
@@ -138,7 +138,7 @@ export function DashboardShell({
             {mergedSummary && (
               <p
                 className={`mt-2 text-sm sm:text-base leading-relaxed text-ink-secondary ${
-                  layoutMode === 'full-width' ? 'min-h-36 sm:min-h-20' : ''
+                  layoutMode === 'full-width' ? 'min-h-48 sm:min-h-28' : ''
                 }`.trim()}
               >
                 <GlossaryText text={mergedSummary} />

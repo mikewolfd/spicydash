@@ -645,60 +645,31 @@ export function findMissingCsvInventoryViolations(
   const csvPath = path.join(root, 'docs', 'DAG_COMPLIANCE_INVENTORY.csv');
   if (!fs.existsSync(csvPath)) return [];
 
+  const csvFile = 'docs/DAG_COMPLIANCE_INVENTORY.csv';
   const raw = fs.readFileSync(csvPath, 'utf8');
   const violations: Array<{ rule: string; file: string; detail: string }> = [];
+  const push = (file: string, detail: string) => violations.push({ rule: 'csv-inventory-coverage', file, detail });
+
   if (/(?:\r?\n){2,}$/.test(raw)) {
-    violations.push({
-      rule: 'csv-inventory-coverage',
-      file: 'docs/DAG_COMPLIANCE_INVENTORY.csv',
-      detail: 'DAG compliance inventory CSV ends with an empty trailing line',
-    });
+    push(csvFile, 'DAG compliance inventory CSV ends with an empty trailing line');
   }
   const rawBodyLines = raw.replace(/\r?\n$/, '').split(/\r?\n/);
-  const blankLineIndices = rawBodyLines
-    .map((l, idx) => (l.trim().length === 0 ? idx + 1 : -1))
-    .filter((n) => n > 0);
+  const blankLineIndices = rawBodyLines.map((l, idx) => (l.trim().length === 0 ? idx + 1 : -1)).filter((n) => n > 0);
   if (blankLineIndices.length > 0 && !/(?:\r?\n){2,}$/.test(raw)) {
-    violations.push({
-      rule: 'csv-inventory-coverage',
-      file: 'docs/DAG_COMPLIANCE_INVENTORY.csv',
-      detail: `DAG compliance inventory CSV contains empty line(s): ${blankLineIndices.join(', ')}`,
-    });
+    push(csvFile, `DAG compliance inventory CSV contains empty line(s): ${blankLineIndices.join(', ')}`);
   }
   const lines = raw.split(/\r?\n/).filter((l) => l.trim().length > 0);
-  if (lines.length === 0) {
-    return [
-      {
-        rule: 'csv-inventory-coverage',
-        file: 'docs/DAG_COMPLIANCE_INVENTORY.csv',
-        detail: 'DAG compliance inventory CSV is empty',
-      },
-    ];
-  }
+  if (lines.length === 0) return [{ rule: 'csv-inventory-coverage', file: csvFile, detail: 'DAG compliance inventory CSV is empty' }];
 
   const parseCsvRow = (line: string): string[] => {
     const fields: string[] = [];
-    let field = '';
-    let inQuotes = false;
+    let field = '', inQuotes = false;
     for (let i = 0; i < line.length; i += 1) {
       const ch = line[i];
-      if (inQuotes) {
-        if (ch === '"' && line[i + 1] === '"') {
-          field += '"';
-          i += 1;
-        } else if (ch === '"') {
-          inQuotes = false;
-        } else {
-          field += ch;
-        }
-      } else if (ch === '"') {
-        inQuotes = true;
-      } else if (ch === ',') {
-        fields.push(field);
-        field = '';
-      } else {
-        field += ch;
-      }
+      if (inQuotes && ch === '"' && line[i + 1] === '"') { field += '"'; i += 1; }
+      else if (ch === '"') inQuotes = !inQuotes;
+      else if (!inQuotes && ch === ',') { fields.push(field); field = ''; }
+      else field += ch;
     }
     fields.push(field);
     return fields;
@@ -707,13 +678,7 @@ export function findMissingCsvInventoryViolations(
   const header = parseCsvRow(lines[0]);
   const fileIdx = header.indexOf('file');
   if (fileIdx === -1) {
-    return [
-      {
-        rule: 'csv-inventory-coverage',
-        file: 'docs/DAG_COMPLIANCE_INVENTORY.csv',
-        detail: 'DAG compliance inventory CSV is missing required "file" header column',
-      },
-    ];
+    return [{ rule: 'csv-inventory-coverage', file: csvFile, detail: 'DAG compliance inventory CSV is missing required "file" header column' }];
   }
 
   const uxStatusIdx = header.indexOf('ux_status');
@@ -725,11 +690,7 @@ export function findMissingCsvInventoryViolations(
     uxNotesIdx === -1 ? 'ux_notes' : null,
   ].filter((c): c is string => c !== null);
   if (missingUxCols.length > 0) {
-    violations.push({
-      rule: 'csv-inventory-coverage',
-      file: 'docs/DAG_COMPLIANCE_INVENTORY.csv',
-      detail: `DAG compliance inventory CSV is missing required UX column(s): ${missingUxCols.join(', ')}`,
-    });
+    push(csvFile, `DAG compliance inventory CSV is missing required UX column(s): ${missingUxCols.join(', ')}`);
   }
 
   const MIN_REAL_REPO_CSV_ROWS = 378;
@@ -741,11 +702,7 @@ export function findMissingCsvInventoryViolations(
     const row = parseCsvRow(lines[i]);
     const fileVal = row[fileIdx]?.trim() || `line ${i + 1}`;
     if (row.length !== header.length) {
-      violations.push({
-        rule: 'csv-inventory-coverage',
-        file: 'docs/DAG_COMPLIANCE_INVENTORY.csv',
-        detail: `CSV line ${i + 1} (${row[fileIdx] ?? 'unknown'}) has ${row.length} fields; expected ${header.length} (check for unquoted commas)`,
-      });
+      push(csvFile, `CSV line ${i + 1} (${row[fileIdx] ?? 'unknown'}) has ${row.length} fields; expected ${header.length} (check for unquoted commas)`);
     }
     if (row[fileIdx]?.trim()) tracked.add(row[fileIdx].trim());
 
@@ -753,68 +710,29 @@ export function findMissingCsvInventoryViolations(
       const uxStatus = (row[uxStatusIdx] ?? '').trim();
       const uxReviewed = (row[uxReviewedIdx] ?? '').trim();
       const uxNotes = (row[uxNotesIdx] ?? '').trim();
-
-      if (uxReviewed !== 'yes') {
-        violations.push({
-          rule: 'csv-inventory-coverage',
-          file: fileVal,
-          detail: `CSV row has ux_reviewed="${uxReviewed || '(empty)'}"; expected "yes"`,
-        });
-      }
+      if (uxReviewed !== 'yes') push(fileVal, `CSV row has ux_reviewed="${uxReviewed || '(empty)'}"; expected "yes"`);
       if (uxStatus !== 'pass' && uxStatus !== 'not_applicable') {
-        violations.push({
-          rule: 'csv-inventory-coverage',
-          file: fileVal,
-          detail: `CSV row has ux_status="${uxStatus || '(empty)'}"; expected "pass" or "not_applicable"`,
-        });
+        push(fileVal, `CSV row has ux_status="${uxStatus || '(empty)'}"; expected "pass" or "not_applicable"`);
       }
       if (!uxNotes) {
-        violations.push({
-          rule: 'csv-inventory-coverage',
-          file: fileVal,
-          detail: 'CSV row has empty ux_notes; every file must carry a unique review note',
-        });
+        push(fileVal, 'CSV row has empty ux_notes; every file must carry a unique review note');
       } else {
         const normNote = uxNotes.toLowerCase();
         const prevFile = seenUxNotes.get(normNote);
-        if (prevFile) {
-          violations.push({
-            rule: 'csv-inventory-coverage',
-            file: fileVal,
-            detail: `CSV row has duplicate ux_notes matching "${prevFile}"`,
-          });
-        } else {
-          seenUxNotes.set(normNote, fileVal);
-        }
+        if (prevFile) push(fileVal, `CSV row has duplicate ux_notes matching "${prevFile}"`);
+        else seenUxNotes.set(normNote, fileVal);
       }
     }
   }
 
   if (dataRowCount < graph.files.length) {
-    violations.push({
-      rule: 'csv-inventory-coverage',
-      file: 'docs/DAG_COMPLIANCE_INVENTORY.csv',
-      detail: `CSV row count (${dataRowCount}) is fewer than repository source file count (${graph.files.length})`,
-    });
+    push(csvFile, `CSV row count (${dataRowCount}) is fewer than repository source file count (${graph.files.length})`);
   }
-
   if (graph.files.length >= 100 && dataRowCount < MIN_REAL_REPO_CSV_ROWS) {
-    violations.push({
-      rule: 'csv-inventory-coverage',
-      file: 'docs/DAG_COMPLIANCE_INVENTORY.csv',
-      detail: `CSV row count (${dataRowCount}) dropped below protected minimum baseline (${MIN_REAL_REPO_CSV_ROWS})`,
-    });
+    push(csvFile, `CSV row count (${dataRowCount}) dropped below protected minimum baseline (${MIN_REAL_REPO_CSV_ROWS})`);
   }
-
   for (const f of graph.files) {
-    if (!tracked.has(f.relPath)) {
-      violations.push({
-        rule: 'csv-inventory-coverage',
-        file: f.relPath,
-        detail: 'Source file is missing a row in docs/DAG_COMPLIANCE_INVENTORY.csv',
-      });
-    }
+    if (!tracked.has(f.relPath)) push(f.relPath, 'Source file is missing a row in docs/DAG_COMPLIANCE_INVENTORY.csv');
   }
   return violations;
 }
-

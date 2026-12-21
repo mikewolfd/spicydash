@@ -8,7 +8,7 @@
  *   4. Unknown route / topic / dashboard / profile render honest Not Found (no Retry, no blank)
  *   5. Direct profile load does not show "Back to search"
  *   6. Single <h1>, landmarks, skip link, and no internal columns in default Source Drawer preview
- *   7. 7-view quality matrix (Home, Search, EPA, Budget, Bill Diffs, Money & Influence, Healthcare Topic) at 390px & 1280px:
+ *   7. 8-view quality matrix (Home, Search, EPA, Budget, Bill Diffs, Money & Influence, Telecom Independent, Healthcare Topic) at 390px & 1280px:
  *      - CLS <= 0.05
  *      - No sideways scroll at 390px
  *      - Zero third-party hosts before click
@@ -56,6 +56,11 @@ const CORE_MATRIX_PAGES: ReadonlyArray<{ id: string; label: string; hash: string
     id: 'money-influence',
     label: 'Money & influence dashboard',
     hash: '#/dashboard/insight-money-influence',
+  },
+  {
+    id: 'telecom-independent',
+    label: 'Telecom independent dashboard',
+    hash: '#/dashboard/insight-telecom-independent',
   },
   { id: 'topic', label: 'Healthcare topic', hash: '#/topic/topic-healthcare' },
 ];
@@ -704,7 +709,7 @@ async function runUxGateCli(): Promise<void> {
       console.log('5-6/7 Journeys 5 & 6: Direct profile load, landmarks, skip link, and drawer columns');
       await runJourney5And6DirectLoadAndDrawer(browser, baseUrl, failures);
     }
-    console.log('7/7 Core 7-view matrix (CLS <= 0.05, 390px overflow, axe WCAG 2.2 AA + best-practice, 3P/dup API):');
+    console.log('7/7 Core 8-view matrix (CLS <= 0.05, 390px overflow, axe WCAG 2.2 AA + best-practice, 3P/dup API):');
     await runCoreFiveMatrix(browser, baseUrl, baseOrigin, only, failures);
   } finally {
     await browser.close();

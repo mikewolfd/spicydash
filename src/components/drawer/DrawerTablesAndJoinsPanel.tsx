@@ -106,6 +106,7 @@ export function DrawerTablesAndJoinsPanel({
               <button
                 key={item.id}
                 type="button"
+                aria-pressed={isActive}
                 onClick={() => onSelectJoin(item.id)}
                 className={`w-full rounded-lg border px-3.5 py-2.5 text-left transition-colors cursor-pointer ${
                   isActive

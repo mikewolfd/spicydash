@@ -30,7 +30,7 @@ export function hydrateCorporateShadowInsight(
     releaseId: data.entitiesRelease,
     updatedDate: entitiesDate,
     cardHeadline: `${upCount.toLocaleString('en-US')} corporate parent links and ${connCount.toLocaleString('en-US')} committee-to-organization links`,
-    cardSummary: `Links ${upCount.toLocaleString('en-US')} corporate parent relationships and ${connCount.toLocaleString('en-US')} FEC committee relationships across ${data.edges.length.toLocaleString('en-US')} indexed entity links${data.projectedAsOfDate ? ` (as of ${data.projectedAsOfDate})` : ''}.`,
+    cardSummary: `Links ${upCount.toLocaleString('en-US')} corporate parent relationships and ${connCount.toLocaleString('en-US')} FEC committee relationships across ${data.edges.length.toLocaleString('en-US')} indexed relationship records${data.projectedAsOfDate ? ` (as of ${data.projectedAsOfDate})` : ''}.`,
     plainSummary: `Connects parent corporations, subsidiaries, and FEC-affiliated political action committees across ${data.edges.length.toLocaleString('en-US')} indexed relationship records${data.projectedAsOfDate ? ` (as of ${data.projectedAsOfDate})` : ''}.`,
     tables: [
       {

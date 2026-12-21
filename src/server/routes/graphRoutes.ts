@@ -42,7 +42,7 @@ export function registerGraphRoutes(app: Express): void {
       {
         label: 'api/graph/nodes',
         status: 500,
-        fallbackMessage: 'Unable to search indexed graph nodes',
+        fallbackMessage: 'Unable to search indexed records',
         exposeError: false,
       },
       async (req, res) => {
@@ -81,7 +81,7 @@ export function registerGraphRoutes(app: Express): void {
       {
         label: 'api/graph/neighborhood',
         status: 500,
-        fallbackMessage: 'Unable to analyze entity network',
+        fallbackMessage: 'Unable to analyze record connections',
         exposeError: false,
       },
       async (req, res) => {

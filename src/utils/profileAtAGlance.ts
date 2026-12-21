@@ -273,7 +273,7 @@ const PROFILE_SUMMARY_TEMPLATES: Record<EntityArchetypeId, ProfileSummaryBuilder
         ? expandDistrict(d.title.slice(d.title.indexOf(',') + 1))
         : state ?? '';
       const qualifier = districtPart ? ` (${districtPart})` : '';
-      return `${courtKind}${qualifier} in the public entity directory${!extra ? yearCoverageSuffix(d) : ''}.${extra || ' No linked relationship records are matched in this release.'}`;
+      return `${courtKind}${qualifier} in the public records directory${!extra ? yearCoverageSuffix(d) : ''}.${extra || ' No linked relationship records are matched in this release.'}`;
     }
     return `${recordClass}${state ? ` (${state})` : ''}${!extra ? yearCoverageSuffix(d) : ''}.${extra}`;
   },
@@ -382,7 +382,7 @@ const PROFILE_SUMMARY_TEMPLATES: Record<EntityArchetypeId, ProfileSummaryBuilder
           : `, covering ${yearRange}`
         : '';
       const nameClause = officialName ? ` under the official name ${officialName}` : '';
-      return `${head}${codeClause}${parentClause}${spanClause}${nameClause}. No direct relationship records are matched in the current entity directory.`;
+      return `${head}${codeClause}${parentClause}${spanClause}${nameClause}. No direct relationship records are matched in the current records directory.`;
     }
     return `${head}${codeClause}${parentClause}.${extra}`;
   },

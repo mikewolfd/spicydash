@@ -40,7 +40,7 @@ export function registerEntityRoutes(app: Express): void {
     asyncRoute(
       {
         label: 'api/entities/:archetype/:key',
-        fallbackMessage: 'Unable to load this live entity dossier from the DDK catalog.',
+        fallbackMessage: 'Unable to load this live record profile from the data catalog.',
         retryable: true,
         exposeError: false,
       },
@@ -73,7 +73,7 @@ export function registerEntityRoutes(app: Express): void {
     asyncRoute(
       {
         label: 'api/entities/:archetype/:key/relationships',
-        fallbackMessage: 'Unable to load paginated entity relationships.',
+        fallbackMessage: 'Unable to load linked relationship records.',
         retryable: true,
         exposeError: false,
       },

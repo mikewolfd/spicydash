@@ -459,7 +459,7 @@ function buildNeighborhoodNarrative(
     return `Most shared connections: ${topLink.sharedBridgeCount} shared ${topLink.sharedBridgeCount === 1 ? 'connector' : 'connectors'} link ${anchor.label} with ${topLink.target.label} (${topLink.clusterLabel.toLowerCase()}).`;
   }
   if (topKeystone) {
-    return `Widest outside reach: ${topKeystone.node.label} (${topKeystone.roleAtAnchor.toLowerCase()}) connects ${anchor.label} to ${topKeystone.outsideReachCount} outside ${topKeystone.outsideReachCount === 1 ? 'entity' : 'entities'}.`;
+    return `Widest outside reach: ${topKeystone.node.label} (${topKeystone.roleAtAnchor.toLowerCase()}) connects ${anchor.label} to ${topKeystone.outsideReachCount} outside ${topKeystone.outsideReachCount === 1 ? 'record' : 'records'}.`;
   }
   if (topLink) {
     return `Top indirect link connects ${anchor.label} with ${topLink.target.label} via ${topLink.bridges[0]?.label ?? 'a shared record'}.`;

@@ -122,7 +122,7 @@ export function ConnectionTracerBlock({
       {state.isAnchored && (
         <div
           role="tablist"
-          aria-label="Network analysis views"
+          aria-label="Connection views"
           className="mt-4 flex flex-wrap items-center gap-2"
         >
           <FilterChip

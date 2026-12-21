@@ -33,6 +33,7 @@ export function DrawerTrailsPanel({
               <button
                 key={trail.id}
                 type="button"
+                aria-pressed={active}
                 onClick={() => onSelectTrail(trail.id)}
                 className={`w-full rounded-lg border px-3.5 py-2.5 text-left transition-colors cursor-pointer ${
                   active

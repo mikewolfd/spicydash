@@ -41,6 +41,7 @@ export function CoverageGridVisual({
                 {item.targetRecordId && onOpenRecordId && (
                   <button
                     type="button"
+                    aria-label={`Open ${item.title}`}
                     onClick={() => onOpenRecordId(item.targetRecordId!)}
                     className="inline-flex min-h-11 sm:min-h-6 items-center gap-1 text-xs font-medium text-link hover:underline cursor-pointer shrink-0"
                   >

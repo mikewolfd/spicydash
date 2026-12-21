@@ -407,7 +407,7 @@ const DASHBOARD_SUMMARY_TEMPLATES: Record<string, DashboardSummaryBuilder> = {
     const datasets = formatCountNoun(findStat(stats, /indexed public datasets/i), 'indexed dataset');
     const changes = formatCountNoun(findStat(stats, /recorded status changes/i), 'recorded status change');
     const detail = joinList([archives, datasets, changes]);
-    return `Audits entity matching, organization name changes, splits, mergers, and identifier verification across connected federal archives.${detail ? ` This release spans ${detail}${catalogDateClause(updatedDate)}.` : ''}`;
+    return `Audits record matching, organization name changes, splits, mergers, and identifier verification across connected federal archives.${detail ? ` This release spans ${detail}${catalogDateClause(updatedDate)}.` : ''}`;
   },
 };
 

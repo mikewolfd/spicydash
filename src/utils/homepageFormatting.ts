@@ -249,7 +249,7 @@ const HUMAN_TABLE_TITLES: Record<string, string> = {
   'spicyentities.people': 'Public figure directory',
   'spicyentities.entity-labels': 'Alternate and historical names',
   'spicyentities.entity_labels': 'Alternate and historical names',
-  'spicyentities.entity-identifiers': 'Cross-agency entity IDs',
+  'spicyentities.entity-identifiers': 'Cross-agency IDs',
   'spicyentities.entity-lifecycle-events': 'Organization name and status changes',
   'spicyentities.entity-redirects': 'Merged organization and person IDs',
   'spicyentities.witness-appearance-decisions': 'Witness and lobbyist matches',

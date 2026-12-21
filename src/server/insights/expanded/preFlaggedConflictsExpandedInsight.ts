@@ -59,8 +59,8 @@ export function hydratePreFlaggedConflictsInsight(
         label: 'Indexed relationships',
         value: data.edges.length.toLocaleString('en-US'),
         plainNote: data.projectedAsOfDate
-          ? `Total indexed entity relationships as of ${data.projectedAsOfDate}`
-          : 'Total indexed entity relationships in this release',
+          ? `Total indexed relationship records as of ${data.projectedAsOfDate}`
+          : 'Total indexed relationship records in this release',
         stafferNote: 'spicyentities.projected_relationships',
       },
     ],
