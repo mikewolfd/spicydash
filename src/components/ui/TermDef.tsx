@@ -1,35 +1,61 @@
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useId,
+  useLayoutEffect,
+  useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type ReactNode,
 } from 'react';
 import {
   GLOSSARY_TOKEN_REGEX,
   lookupGlossaryTerm,
 } from '../../data/glossaryTerms';
+import { GlossaryClaims } from './glossaryClaims';
 
-const GlossarySeenContext = createContext<Set<string> | null>(null);
+const GlossaryClaimsContext = createContext<GlossaryClaims | null>(null);
 
 /**
  * Scopes first-use glossary wrapping to a single page view so each unfamiliar
  * acronym is explained once at its first visible occurrence (CL-UX-1 UX-30).
+ * A new `resetKey` starts a new page view.
  */
 export function GlossaryPageProvider({
+  resetKey = '',
   children,
 }: {
   resetKey?: string;
   children: ReactNode;
 }) {
-  const seen = new Set<string>();
+  const claimsRef = useRef<{ key: string; claims: GlossaryClaims } | null>(null);
+  if (claimsRef.current?.key !== resetKey) {
+    claimsRef.current = { key: resetKey, claims: new GlossaryClaims() };
+  }
   return (
-    <GlossarySeenContext.Provider value={seen}>
+    <GlossaryClaimsContext.Provider value={claimsRef.current.claims}>
       {children}
-    </GlossarySeenContext.Provider>
+    </GlossaryClaimsContext.Provider>
   );
+}
+
+const PANEL_EDGE_GAP_PX = 8;
+
+/**
+ * Horizontal shift (px, zero or negative unless the word itself starts off
+ * screen) that keeps a panel anchored to its word inside the viewport.
+ */
+export function computePanelShift(
+  panelLeft: number,
+  panelWidth: number,
+  viewportWidth: number
+): number {
+  const maxLeft = viewportWidth - panelWidth - PANEL_EDGE_GAP_PX;
+  const targetLeft = Math.max(PANEL_EDGE_GAP_PX, Math.min(panelLeft, maxLeft));
+  return targetLeft - panelLeft;
 }
 
 export interface TermDefProps {
@@ -47,6 +73,27 @@ export function TermDef({ term, children, className = '' }: TermDefProps) {
   const [open, setOpen] = useState(false);
   const popoverId = useId();
   const rootRef = useRef<HTMLSpanElement>(null);
+  const panelRef = useRef<HTMLSpanElement>(null);
+  const [panelShift, setPanelShift] = useState(0);
+
+  useLayoutEffect(() => {
+    if (!open) return;
+    const placePanel = () => {
+      const root = rootRef.current;
+      const panel = panelRef.current;
+      if (!root || !panel) return;
+      setPanelShift(
+        computePanelShift(
+          root.getBoundingClientRect().left,
+          panel.getBoundingClientRect().width,
+          document.documentElement.clientWidth
+        )
+      );
+    };
+    placePanel();
+    window.addEventListener('resize', placePanel);
+    return () => window.removeEventListener('resize', placePanel);
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -79,7 +126,7 @@ export function TermDef({ term, children, className = '' }: TermDefProps) {
         type="button"
         aria-expanded={open}
         aria-controls={open ? popoverId : undefined}
-        aria-label={`${children ?? entry.term}: ${entry.expansion}`}
+        aria-label={`${typeof children === 'string' ? children : entry.term}: ${entry.expansion}`}
         onClick={(e) => {
           e.stopPropagation();
           setOpen((prev) => !prev);
@@ -92,10 +139,12 @@ export function TermDef({ term, children, className = '' }: TermDefProps) {
       </button>
       {open && (
         <span
+          ref={panelRef}
           id={popoverId}
+          style={{ left: panelShift }}
           role="region"
           aria-label={`Definition of ${entry.term}`}
-          className="absolute left-0 top-full z-40 mt-1.5 w-64 max-w-xs rounded-md border border-line-strong bg-card p-3 text-left text-xs leading-snug text-ink shadow-sm"
+          className="absolute top-full z-40 mt-1.5 w-64 max-w-xs rounded-md border border-line-strong bg-card p-3 text-left text-xs leading-snug text-ink shadow-sm"
         >
           <span className="block font-semibold text-ink">
             {entry.term} — {entry.expansion}
@@ -109,41 +158,80 @@ export function TermDef({ term, children, className = '' }: TermDefProps) {
   );
 }
 
+interface GlossaryMatch {
+  termKey: string;
+  token: string;
+  term: string;
+  index: number;
+}
+
+/** First use of each glossary term in `text`, skipping terms it already spells out. */
+function findGlossaryMatches(text: string): GlossaryMatch[] {
+  const lowerText = text.toLowerCase();
+  const found = new Map<string, GlossaryMatch>();
+  for (const match of text.matchAll(GLOSSARY_TOKEN_REGEX)) {
+    const entry = lookupGlossaryTerm(match[0]);
+    if (!entry || lowerText.includes(entry.expansion.toLowerCase())) continue;
+    const termKey = entry.term.toUpperCase();
+    if (found.has(termKey)) continue;
+    found.set(termKey, {
+      termKey,
+      token: match[0],
+      term: entry.term,
+      index: match.index,
+    });
+  }
+  return [...found.values()];
+}
+
+const NO_CLAIMS_SUBSCRIPTION = () => () => undefined;
+
+/**
+ * Which of `terms` this component instance should explain. Outside a page
+ * provider every instance explains its own terms.
+ */
+function useOwnedTerms(terms: string[]): Set<string> {
+  const claims = useContext(GlossaryClaimsContext);
+  const instanceId = useId();
+  const termsKey = terms.join('|');
+
+  useLayoutEffect(() => {
+    claims?.setTerms(instanceId, termsKey ? termsKey.split('|') : []);
+  }, [claims, instanceId, termsKey]);
+  useLayoutEffect(() => () => claims?.release(instanceId), [claims, instanceId]);
+
+  const readOwned = useCallback(
+    () => (claims ? claims.ownedBy(instanceId) : termsKey),
+    [claims, instanceId, termsKey]
+  );
+  const owned = useSyncExternalStore(
+    claims?.subscribe ?? NO_CLAIMS_SUBSCRIPTION,
+    readOwned,
+    readOwned
+  );
+  return useMemo(() => new Set(owned.split('|')), [owned]);
+}
+
 /**
  * Wraps the first visible occurrence of any Section 8.1 acronym in plain prose
  * with `<TermDef>`. Leaves already-expanded mentions untouched.
  */
 export function GlossaryText({ text }: { text: string }) {
-  const seen = useContext(GlossarySeenContext);
+  const matches = useMemo(() => (text ? findGlossaryMatches(text) : []), [text]);
+  const owned = useOwnedTerms(matches.map((m) => m.termKey));
   if (!text) return null;
 
   const nodes: ReactNode[] = [];
   let lastIndex = 0;
-  GLOSSARY_TOKEN_REGEX.lastIndex = 0;
-  let match: RegExpExecArray | null;
-
-  while ((match = GLOSSARY_TOKEN_REGEX.exec(text)) !== null) {
-    const token = match[0];
-    const entry = lookupGlossaryTerm(token);
-    if (!entry) continue;
-    const upperKey = entry.term.toUpperCase();
-
-    // Skip if already seen on this page or already spelled out right next to it
-    const alreadyExpanded = text.toLowerCase().includes(entry.expansion.toLowerCase());
-    if (alreadyExpanded || (seen && seen.has(upperKey))) {
-      continue;
-    }
-    if (seen) seen.add(upperKey);
-
-    if (match.index > lastIndex) {
-      nodes.push(text.slice(lastIndex, match.index));
-    }
+  for (const match of matches) {
+    if (!owned.has(match.termKey)) continue;
+    if (match.index > lastIndex) nodes.push(text.slice(lastIndex, match.index));
     nodes.push(
-      <TermDef key={`${upperKey}-${match.index}`} term={entry.term}>
-        {token}
+      <TermDef key={match.termKey} term={match.term}>
+        {match.token}
       </TermDef>
     );
-    lastIndex = match.index + token.length;
+    lastIndex = match.index + match.token.length;
   }
 
   if (nodes.length === 0) return <>{text}</>;

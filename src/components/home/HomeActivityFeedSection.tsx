@@ -63,12 +63,21 @@ export function HomeActivityFeedSection({
     [insights]
   );
 
-  const activityItems = activityFeed?.items ?? [];
+  const activityItems = useMemo(() => activityFeed?.items ?? [], [activityFeed]);
 
   const filteredFeed = useMemo(() => {
     if (activeStream === 'all') return activityItems;
     return activityItems.filter((item) => item.stream === activeStream);
   }, [activityItems, activeStream]);
+
+  // Offer only categories that have items, and keep a chosen one visible so it can be cleared.
+  const streamFilters = useMemo(() => {
+    if (!activityFeed) return STREAM_FILTERS;
+    const streamsWithItems = new Set<FeedStream>(activityItems.map((item) => item.stream));
+    return STREAM_FILTERS.filter(
+      (f) => f.key === 'all' || f.key === activeStream || streamsWithItems.has(f.key)
+    );
+  }, [activityFeed, activityItems, activeStream]);
 
   const visibleFeed = showAllFeed ? filteredFeed : filteredFeed.slice(0, 5);
   const fallbackId = STREAM_FALLBACK_DASHBOARD_ID[activeStream];
@@ -132,7 +141,7 @@ export function HomeActivityFeedSection({
               }}
               className="flex-1 min-w-0"
             >
-              {STREAM_FILTERS.map((f) => (
+              {streamFilters.map((f) => (
                 <option key={f.key} value={f.key}>
                   {f.label}
                 </option>
@@ -157,7 +166,7 @@ export function HomeActivityFeedSection({
               aria-label="Filter recent activity by category"
               className="flex flex-wrap items-center gap-1.5"
             >
-              {STREAM_FILTERS.map((f) => (
+              {streamFilters.map((f) => (
                 <FilterChip
                   key={f.key}
                   label={f.label}

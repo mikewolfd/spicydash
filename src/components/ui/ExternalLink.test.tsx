@@ -39,4 +39,35 @@ describe('ExternalLink', () => {
     const { container } = render(<ExternalLink href="javascript:alert(1)" label="Bad" />);
     assert.equal(container.querySelector('a'), null);
   });
+
+  it('uses the given label when the visible text is inside an element', async () => {
+    const { render } = await import('@testing-library/react');
+    const { getByRole } = render(
+      <ExternalLink
+        href="https://www.congress.gov/nomination/119th-congress/24"
+        variant="plain"
+        ariaLabel="View Presidential Nomination PN24 (119th Congress) on Congress.gov"
+      >
+        <span>Presidential Nomination PN24 (119th Congress)</span>
+      </ExternalLink>
+    );
+    assert.equal(
+      getByRole('link').getAttribute('aria-label'),
+      'View Presidential Nomination PN24 (119th Congress) on Congress.gov (opens in new tab)'
+    );
+  });
+
+  it('keeps the visible text as the name when the label does not contain it', async () => {
+    const { render } = await import('@testing-library/react');
+    const { getByRole } = render(
+      <ExternalLink
+        href="https://www.gao.gov/products/gao-27-108107"
+        ariaLabel="Read GAO-27-108107 on GAO.gov"
+      >
+        <span>Defense Health Care</span>
+      </ExternalLink>
+    );
+    assert.equal(getByRole('link').getAttribute('aria-label'), null);
+    assert.match(getByRole('link').textContent ?? '', /Defense Health Care/);
+  });
 });

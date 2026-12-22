@@ -95,10 +95,20 @@ export function ChartFrame({
   }, [scrollBox]);
 
   useEffect(() => {
-    updateScrollState();
     window.addEventListener('resize', updateScrollState);
     return () => window.removeEventListener('resize', updateScrollState);
   }, [updateScrollState]);
+
+  // The scroll box keeps its own size when its content grows, so watch the content.
+  useEffect(() => {
+    updateScrollState();
+    const box = scrollRef.current;
+    if (!box || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(updateScrollState);
+    observer.observe(box);
+    for (const child of box.children) observer.observe(child);
+    return () => observer.disconnect();
+  }, [children, updateScrollState]);
 
   const hasTable = Boolean(
     tableHeaders && tableHeaders.length > 0 && tableRows && tableRows.length > 0

@@ -76,7 +76,21 @@ export function groupDuplicateCorporateMatches(matches: LiveSearchMatch[]): Grou
       isCorporateGroup: false,
     });
   }
-  return result;
+  return result.map((item) =>
+    item.isCorporateGroup ? { ...item, members: withRolledUpRegistrations(item.members) } : item
+  );
+}
+
+/** Each member followed by the SAM.gov registrations that search rolled up under it. */
+function withRolledUpRegistrations(members: LiveSearchMatch[]): LiveSearchMatch[] {
+  const byRecord = new Map<string, LiveSearchMatch>();
+  for (const member of members) {
+    for (const record of [member, ...(member.groupedSamRegistrations ?? [])]) {
+      const recordId = `${record.archetype}:${record.key}`;
+      if (!byRecord.has(recordId)) byRecord.set(recordId, record);
+    }
+  }
+  return [...byRecord.values()];
 }
 
 interface CorporateRegistrationGroupCardProps {
@@ -169,6 +183,103 @@ function CorporateRegistrationGroupCard({
   );
 }
 
+/** Link to a match's counterpart, such as the bill that enacted a law. */
+function RelatedRecordLink({ match }: { match: LiveSearchMatch }) {
+  if (!match.relatedLabel || !match.relatedHref) return null;
+  return (
+    <a
+      href={match.relatedHref}
+      className="inline-flex min-h-11 sm:min-h-6 items-center text-xs font-semibold text-link hover:underline underline-offset-2"
+    >
+      {match.relatedLabel}
+    </a>
+  );
+}
+
+const MATCH_CARD_CLASS =
+  'group flex flex-col justify-between rounded-lg border border-line bg-card p-4 text-left transition-colors hover:border-accent-line hover:bg-subtle';
+const MATCH_CARD_BODY_CLASS =
+  'group flex flex-col justify-between rounded-t-lg p-4 text-left transition-colors hover:bg-subtle';
+
+interface DirectoryMatchCardProps {
+  match: LiveSearchMatch;
+  onOpenArchetype: (archetype: EntityArchetypeId, key: string, displayName?: string) => void;
+}
+
+function DirectoryMatchCard({ match, onOpenArchetype }: DirectoryMatchCardProps) {
+  const TypeIcon = getArchetypeVisual(match.archetype, {
+    isIdentifier: Boolean(match.identifierMatched),
+  }).Icon;
+  const displayTitle = formatDisplayRecordTitle(match.title);
+  const hasRelated = Boolean(match.relatedLabel && match.relatedHref);
+  const linkClass = hasRelated ? MATCH_CARD_BODY_CLASS : MATCH_CARD_CLASS;
+
+  const body = (
+    <>
+      <div>
+        <div className="flex items-center justify-between gap-2 text-xs">
+          <span className="inline-flex items-center gap-1.5 min-w-0 text-ink-secondary">
+            <TypeIcon className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span className="font-semibold truncate">{match.archetypeLabel}</span>
+          </span>
+          {match.conflictFlag && <StatusBadge tone="info">Source disagreement</StatusBadge>}
+        </div>
+        <div className="mt-2 font-editorial text-lg text-ink group-hover:text-link leading-snug">
+          {displayTitle}
+        </div>
+        <div className="mt-1 text-xs text-ink-secondary">{match.subtitle}</div>
+      </div>
+      <div className="mt-3 pt-2 border-t border-line-subtle flex items-center justify-between text-xs">
+        <span className="inline-flex items-center gap-1 font-semibold text-link">
+          {match.externalUrl ? (
+            <>
+              <span>{match.externalLabel || 'Open official record'}</span>
+              <ExternalLinkIcon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            </>
+          ) : (
+            <span>
+              {match.archetype === 'atlas-concept' ? 'Open topic' : 'Open profile'} →
+            </span>
+          )}
+        </span>
+      </div>
+    </>
+  );
+
+  const cardLink = match.externalUrl ? (
+    <ExternalLink href={match.externalUrl} variant="plain" hideIcon className={linkClass}>
+      {body}
+    </ExternalLink>
+  ) : (
+    <a
+      href={buildDestinationHref({
+        kind: 'archetype',
+        archetype: match.archetype,
+        key: match.key,
+      })}
+      data-record-class={match.archetype}
+      onClick={(e) => {
+        if (!isPlainLeftClick(e)) return;
+        e.preventDefault();
+        onOpenArchetype(match.archetype, match.key, displayTitle);
+      }}
+      className={linkClass}
+    >
+      {body}
+    </a>
+  );
+
+  if (!hasRelated) return cardLink;
+  return (
+    <div className="flex flex-col rounded-lg border border-line bg-card">
+      {cardLink}
+      <div className="border-t border-line-subtle px-4 py-2">
+        <RelatedRecordLink match={match} />
+      </div>
+    </div>
+  );
+}
+
 interface PrimaryWithGroupedSamCardProps {
   primary: LiveSearchMatch;
   groupedSams: LiveSearchMatch[];
@@ -253,6 +364,8 @@ function PrimaryWithGroupedSamCard({
         </ul>
       )}
 
+      <RelatedRecordLink match={primary} />
+
       <div className="mt-3 pt-2 border-t border-line-subtle flex flex-wrap items-center justify-between gap-2 text-xs">
         <a
           href={profileHref}
@@ -315,7 +428,7 @@ export function SearchDirectoryMatchesSection({
     <section className="mb-8">
       <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
         <h2 className="font-editorial font-normal text-xl text-ink">
-          Directory matches
+          Matching records
         </h2>
         <span role="status" className="text-xs text-ink-muted tabular-nums">
           {activeTypeFilter === 'all' &&
@@ -323,14 +436,14 @@ export function SearchDirectoryMatchesSection({
             ? `Showing ${paginatedLiveMatches.length} of ${totalDirectoryMatches.toLocaleString('en-US')} matches`
             : filteredLiveMatches.length > paginatedLiveMatches.length
               ? `Showing ${paginatedLiveMatches.length} of ${filteredLiveMatches.length} matches`
-              : `${filteredLiveMatches.length} directory ${filteredLiveMatches.length === 1 ? 'match' : 'matches'}`}
+              : `${filteredLiveMatches.length} ${filteredLiveMatches.length === 1 ? 'record' : 'records'}`}
         </span>
       </div>
 
       {matchTypeBuckets.length > 1 && (
         <div
           role="group"
-          aria-label="Filter directory results by record type"
+          aria-label="Filter matching records by type"
           className="mb-4 flex flex-wrap items-center gap-2"
         >
           <FilterChip
@@ -381,11 +494,6 @@ export function SearchDirectoryMatchesSection({
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5 items-start">
         {displayItems.map((item, idx) => {
           const m = item.primary;
-          const vis = getArchetypeVisual(m.archetype, {
-            isIdentifier: Boolean(m.identifierMatched),
-          });
-          const TypeIcon = vis.Icon;
-
           if (item.isCorporateGroup) {
             return (
               <CorporateRegistrationGroupCard
@@ -400,69 +508,8 @@ export function SearchDirectoryMatchesSection({
             );
           }
 
-          const displayTitle = formatDisplayRecordTitle(m.title);
-          const cardInner = (
-            <>
-              <div>
-                <div className="flex items-center justify-between gap-2 text-xs">
-                  <span className="inline-flex items-center gap-1.5 min-w-0 text-ink-secondary">
-                    <TypeIcon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    <span className="font-semibold truncate">
-                      {m.archetypeLabel}
-                    </span>
-                  </span>
-                  {m.conflictFlag && (
-                    <StatusBadge tone="info">Source disagreement</StatusBadge>
-                  )}
-                </div>
-                <div className="mt-2 font-editorial text-lg text-ink group-hover:text-link leading-snug">
-                  {displayTitle}
-                </div>
-                <div className="mt-1 text-xs text-ink-secondary">{m.subtitle}</div>
-                {m.relatedLabel && m.relatedHref && (
-                  <div className="mt-1.5 text-xs text-ink-muted">
-                    {m.relatedLabel}
-                  </div>
-                )}
-              </div>
-              <div className="mt-3 pt-2 border-t border-line-subtle flex items-center justify-between text-xs">
-                <span className="inline-flex items-center gap-1 font-semibold text-link">
-                  {m.externalUrl ? (
-                    <>
-                      <span>{m.externalLabel || 'Open official record'}</span>
-                      <ExternalLinkIcon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                    </>
-                  ) : (
-                    <span>
-                      {m.archetype === 'atlas-concept' ? 'Open topic' : 'Open profile'} →
-                    </span>
-                  )}
-                </span>
-              </div>
-            </>
-          );
-
-          if (m.externalUrl) {
-            return (
-              <ExternalLink
-                key={`${m.archetype}-${m.key}-${idx}`}
-                href={m.externalUrl}
-                variant="plain"
-                hideIcon
-                className="group flex flex-col justify-between rounded-lg border border-line bg-card p-4 text-left transition-colors hover:border-accent-line hover:bg-subtle"
-              >
-                {cardInner}
-              </ExternalLink>
-            );
-          }
-
-          const profileHref = buildDestinationHref({
-            kind: 'archetype',
-            archetype: m.archetype,
-            key: m.key,
-          });
           const groupedSams = m.groupedSamRegistrations ?? [];
-          if (groupedSams.length > 0) {
+          if (groupedSams.length > 0 && !m.externalUrl) {
             const samGroupKey = `sam-sub:${m.archetype}:${m.key}`;
             return (
               <PrimaryWithGroupedSamCard
@@ -478,19 +525,11 @@ export function SearchDirectoryMatchesSection({
           }
 
           return (
-            <a
+            <DirectoryMatchCard
               key={`${m.archetype}-${m.key}-${idx}`}
-              href={profileHref}
-              data-record-class={m.archetype}
-              onClick={(e) => {
-                if (!isPlainLeftClick(e)) return;
-                e.preventDefault();
-                onOpenArchetype(m.archetype, m.key, displayTitle);
-              }}
-              className="group flex flex-col justify-between rounded-lg border border-line bg-card p-4 text-left transition-colors hover:border-accent-line hover:bg-subtle"
-            >
-              {cardInner}
-            </a>
+              match={m}
+              onOpenArchetype={onOpenArchetype}
+            />
           );
         })}
       </div>

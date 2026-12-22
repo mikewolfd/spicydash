@@ -1,16 +1,22 @@
 import { ArrowRight } from 'lucide-react';
 import type { CrsTopicsIndexPayload } from '../../types/entities';
+import { formatOrdinal } from '../../utils/civicPrimitives';
+import { AsyncState } from '../ui/AsyncState';
 
 interface HomeTopicsSectionProps {
   topicsIndex: CrsTopicsIndexPayload | null;
   loading: boolean;
+  error?: string | null;
+  onRetry?: () => void;
 }
 
 export function HomeTopicsSection({
   topicsIndex,
   loading,
+  error,
+  onRetry,
 }: HomeTopicsSectionProps) {
-  const topSix = topicsIndex?.topCurrentCongress ?? [];
+  const topTopics = topicsIndex?.topCurrentCongress ?? [];
 
   return (
     <section
@@ -28,20 +34,20 @@ export function HomeTopicsSection({
           </h2>
           <p className="mt-1 text-sm text-ink-secondary">
             {topicsIndex
-              ? `Top 6 official CRS policy areas by bill count in the ${topicsIndex.currentCongress}th Congress (${topicsIndex.updatedDate}).`
-              : 'Top 6 official CRS policy areas by bill count in the current Congress.'}
+              ? `The ${topTopics.length} official subject areas with the most bills in the ${formatOrdinal(topicsIndex.currentCongress)} Congress (${topicsIndex.updatedDate}).`
+              : 'The official subject areas with the most bills in the current Congress.'}
           </p>
         </div>
         <a
           href="#/topics"
           className="inline-flex min-h-11 sm:min-h-9 shrink-0 items-center gap-1 text-sm font-semibold text-link hover:underline underline-offset-2"
         >
-          <span>All {topicsIndex?.topics.length ?? 32} topics</span>
+          <span>{topicsIndex ? `All ${topicsIndex.topics.length} topics` : 'All topics'}</span>
           <ArrowRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
         </a>
       </div>
 
-      {loading && topSix.length === 0 ? (
+      {loading && topTopics.length === 0 ? (
         <div
           role="status"
           aria-live="polite"
@@ -54,9 +60,9 @@ export function HomeTopicsSection({
             />
           ))}
         </div>
-      ) : topSix.length > 0 ? (
+      ) : topTopics.length > 0 ? (
         <ul className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
-          {topSix.map((topic) => (
+          {topTopics.map((topic) => (
             <li key={topic.slug} className="min-w-0">
               <a
                 href={`#/topic/${encodeURIComponent(topic.slug)}`}
@@ -68,8 +74,8 @@ export function HomeTopicsSection({
                 </div>
                 <div className="mt-3 flex items-center justify-between gap-2 text-xs text-ink-secondary tabular-nums">
                   <span>
-                    {topic.currentCongressBills.toLocaleString('en-US')} bills in{' '}
-                    {topic.currentCongress}th
+                    {topic.currentCongressBills.toLocaleString('en-US')} bills in the{' '}
+                    {formatOrdinal(topic.currentCongress)} Congress
                   </span>
                   <span className="inline-flex items-center gap-0.5 font-semibold text-link">
                     <span>Open</span>
@@ -84,13 +90,14 @@ export function HomeTopicsSection({
           ))}
         </ul>
       ) : (
-        <p className="text-sm text-ink-secondary">
-          Open{' '}
-          <a href="#/topics" className="font-semibold text-link underline">
-            All 32 topics
-          </a>{' '}
-          to browse official CRS policy areas.
-        </p>
+        <AsyncState
+          kind="failed"
+          subject="policy areas"
+          title="Policy areas are temporarily unavailable"
+          detail={error ?? undefined}
+          onRetry={onRetry}
+          retryLabel="Retry policy areas"
+        />
       )}
     </section>
   );

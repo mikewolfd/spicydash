@@ -1,9 +1,6 @@
 import type { RefObject } from 'react';
 import { Check, Copy, RotateCcw } from 'lucide-react';
-import {
-  DEFAULT_AI_QUESTION,
-  FEDERATION_POINTER_URL,
-} from '../../utils/aiPromptBuilder';
+import { DEFAULT_AI_QUESTION } from '../../utils/aiPromptBuilder';
 import { Button } from '../ui/Button';
 import { CardWell } from '../ui/Card';
 import { ControlRow } from '../ui/ControlRow';
@@ -12,16 +9,16 @@ import { FilterChip } from '../ui/FilterChip';
 
 const AI_QUESTION_PRESETS = [
   {
-    label: 'Lobbying vs. OIRA rules',
-    text: 'Compare quarterly healthcare lobbying spending against pending HHS and FDA rules under OIRA review.',
+    label: 'Lobbying and pending rules',
+    text: 'Compare quarterly health care lobbying spending with the health department (HHS) and FDA rules now under White House review.',
   },
   {
-    label: 'Revolving-door officials',
+    label: 'Former officials who became lobbyists',
     text: 'Find former federal agency officials who later registered as lobbyists or testified before Congress on related agencies.',
   },
   {
     label: 'Medicare drugs and contracts',
-    text: 'List the top 15 Medicare Part D drugs by spending alongside their manufacturers’ lobbying and federal contract totals.',
+    text: 'List the 15 Medicare prescription drugs with the highest spending, with each maker’s lobbying and federal contract totals.',
   },
 ];
 
@@ -105,26 +102,19 @@ export function BuildWithAiPromptControls({
 
       <CardWell className="text-xs text-ink-secondary space-y-1">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="font-semibold text-ink">
-            {hasResolvedCatalogJson
-              ? 'Resolved catalog JSON'
-              : 'SpicyGov catalog pointer'}
-          </span>
+          <span className="font-semibold text-ink">Public data catalog</span>
           <ExternalLink
             href={catalogUrl}
             variant="plain"
             className="inline-flex items-center gap-1 font-medium text-link hover:underline rounded-sm"
           >
-            <span>Catalog JSON</span>
+            <span>Open the catalog file</span>
           </ExternalLink>
         </div>
-        <p className="font-mono text-xs text-ink-secondary civic-id-wrap">
-          {catalogUrl}
-        </p>
-        <p className="text-xs text-ink-muted">
-          Also includes the public federation pointer (
-          <span className="font-mono civic-id-wrap">{FEDERATION_POINTER_URL}</span>
-          ) for related catalogs.
+        <p className="text-xs text-ink-secondary">
+          The prompt tells your AI tool where to find this list of public tables
+          {hasResolvedCatalogJson ? '' : ' (it first looks up the latest version)'}
+          . It also links to related public catalogs.
         </p>
       </CardWell>
 

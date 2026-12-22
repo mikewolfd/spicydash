@@ -24,9 +24,18 @@ export function HomeCatalogAccessStrip({
 
   return (
     <section
-      aria-label="Direct data catalog and AI access"
+      aria-labelledby="data-access-heading"
       className="mt-12 sm:mt-14 border-t border-line pt-8 sm:pt-10"
     >
+      <h2
+        id="data-access-heading"
+        className="font-editorial font-normal text-2xl sm:text-3xl text-ink"
+      >
+        For developers and researchers
+      </h2>
+      <p className="mt-1 mb-5 text-sm text-ink-secondary">
+        This site is built from public data tables. You can use them too.
+      </p>
       <Card>
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 lg:gap-8 divide-y lg:divide-y-0 lg:divide-x divide-line-subtle">
           <div className="min-w-0">
@@ -35,19 +44,20 @@ export function HomeCatalogAccessStrip({
                 <Database className="h-4 w-4" aria-hidden="true" />
               </span>
               <div className="min-w-0">
-                <h2 className="font-editorial font-normal text-xl text-ink">
-                  Query the data catalog
-                </h2>
+                <h3 className="font-editorial font-normal text-xl text-ink">
+                  Get the full data tables
+                </h3>
                 <p className="text-xs text-ink-muted tabular-nums">
                   {liveDdkIndex
-                    ? `SpicyGov: ${liveDdkIndex.tableCount} public tables · ${formatRowCount(liveDdkIndex.totalRows)} rows`
-                    : 'Public federal Parquet and Iceberg tables'}
+                    ? `${liveDdkIndex.tableCount} public tables · ${formatRowCount(liveDdkIndex.totalRows)} rows`
+                    : 'Public federal data tables'}
                 </p>
               </div>
             </div>
             <p className="mt-2.5 text-sm leading-relaxed text-ink-secondary">
-              Query Parquet tables directly in DuckDB, Polars, or curl with no
-              account or API key.
+              Download any table, or read it straight from data tools such as
+              DuckDB and Polars. The files use Parquet, an open format for large
+              tables. You need no account or key.
             </p>
             <ControlRow className="mt-4">
               <ExternalLink
@@ -55,26 +65,15 @@ export function HomeCatalogAccessStrip({
                 variant="plain"
                 className={SECONDARY_LINK_CLASS}
               >
-                <span>Open data catalog</span>
+                <span>Browse the tables</span>
               </ExternalLink>
-              {liveDdkIndex?.catalogDdkUrl ? (
-                <ExternalLink
-                  href={liveDdkIndex.catalogDdkUrl}
-                  variant="plain"
-                  title="SpicyGov catalog.ddk.json"
-                  className={SECONDARY_LINK_CLASS}
-                >
-                  <span>Catalog JSON</span>
-                </ExternalLink>
-              ) : (
-                <ExternalLink
-                  href={DDK_POINTER_URL}
-                  variant="plain"
-                  className={SECONDARY_LINK_CLASS}
-                >
-                  <span>Catalog pointer</span>
-                </ExternalLink>
-              )}
+              <ExternalLink
+                href={liveDdkIndex?.catalogDdkUrl ?? DDK_POINTER_URL}
+                variant="plain"
+                className={SECONDARY_LINK_CLASS}
+              >
+                <span>Table list for software (JSON)</span>
+              </ExternalLink>
             </ControlRow>
           </div>
 
@@ -84,26 +83,26 @@ export function HomeCatalogAccessStrip({
                 <Plug className="h-4 w-4" aria-hidden="true" />
               </span>
               <div className="min-w-0">
-                <h2 className="font-editorial font-normal text-xl text-ink">
-                  Connect to AI (MCP)
-                </h2>
+                <h3 className="font-editorial font-normal text-xl text-ink">
+                  Ask questions with your AI assistant
+                </h3>
                 <p className="font-mono text-xs text-ink-muted civic-id-wrap">
                   {AI_CONNECTION_URL}
                 </p>
               </div>
             </div>
             <p className="mt-2.5 text-sm leading-relaxed text-ink-secondary">
-              Connect Claude, ChatGPT, or a local coding agent to inspect
-              tables and ask cross-government questions directly, for example:{' '}
+              Add this address as a connector in Claude, ChatGPT, or another AI
+              tool, and it can look things up in these records for you. Try:{' '}
               <span className="italic text-ink">
-                “Which top Medicare drug makers lobbied Congress while FDA rules were under review?”
+                “Which top Medicare drug makers lobbied Congress while drug rules were under review?”
               </span>
             </p>
             <ControlRow className="mt-4">
               <CopyButton
                 text={AI_CONNECTION_URL}
-                label="Copy MCP URL"
-                copiedLabel="URL copied"
+                label="Copy address"
+                copiedLabel="Address copied"
                 errorLabel="Copy failed"
                 onCopyResult={(ok) => setCopyAiFallback(!ok)}
               />
@@ -117,7 +116,7 @@ export function HomeCatalogAccessStrip({
             </ControlRow>
             {copyAiFallback && (
               <p role="status" className="mt-2 text-xs text-ink-secondary">
-                Clipboard unavailable. Select and copy the URL above.
+                Copying is not available in this browser. Select the address above and copy it.
               </p>
             )}
           </div>
