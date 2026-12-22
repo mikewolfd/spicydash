@@ -22,6 +22,7 @@ export function isDefaultGaoQuestion(question: string): boolean {
 export interface BuildAiPromptParams {
   question: string;
   catalogDdkUrl?: string | null;
+  /** @deprecated Ignored. The catalog URL already names the release, and the page shows no hashes. */
   releaseShortId?: string | null;
 }
 
@@ -33,11 +34,10 @@ export interface BuildAiPromptParams {
 export function buildAiCodingPrompt({
   question,
   catalogDdkUrl,
-  releaseShortId,
 }: BuildAiPromptParams): string {
   const cleanQuestion = question.trim() || DEFAULT_AI_QUESTION;
   const catalogLine = catalogDdkUrl
-    ? `Primary SpicyGov catalog.ddk.json${releaseShortId ? ` (release ${releaseShortId})` : ''}: ${catalogDdkUrl}`
+    ? `Primary SpicyGov catalog.ddk.json: ${catalogDdkUrl}`
     : `Primary SpicyGov release pointer (resolve catalog_artifacts.remote_key to catalog.ddk.json): ${SPICYGOV_POINTER_URL}`;
 
   const lines: string[] = [

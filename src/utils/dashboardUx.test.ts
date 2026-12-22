@@ -58,6 +58,11 @@ test('DASHBOARD_CATALOG_26 has 26 dashboards in 7 Option B groups (max 6) and ev
   for (const entry of DASHBOARD_CATALOG_26) {
     assert.ok(liveIds.has(entry.primaryLegacyId), `Unknown primaryLegacyId "${entry.primaryLegacyId}" in ${entry.slug}`);
   }
+  // The index page lists dashboards by group, so one in no group, or in two, would vanish or repeat.
+  assert.deepEqual(
+    DASHBOARD_GROUPS.flatMap((group) => group.dashboardSlugs).sort(),
+    DASHBOARD_CATALOG_26.map((entry) => entry.slug).sort()
+  );
 });
 
 test('F2 & F3: CSV scope comments are quoted as one cell and filenames are readable and dated', () => {

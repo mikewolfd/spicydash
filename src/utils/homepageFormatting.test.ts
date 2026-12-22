@@ -1,6 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { findSourceTable } from './sourceTableNames.ts';
 import {
+  extractSourceTableFromNote,
   formatDashboardCard,
   formatHumanSourceTableName,
   formatReadableDate,
@@ -69,7 +73,10 @@ test('formatDashboardCard preserves stable directory titles before and after hyd
   });
   assert.equal(corporateDir.heading, 'Company ownership, boards, and connected PACs');
   assert.equal(corporateLive.heading, 'Company ownership, boards, and connected PACs');
-  assert.equal(corporateLive.sourceAndPeriod, 'Entity Registry · Catalog updated Dec 16, 2026');
+  assert.equal(
+    corporateLive.sourceAndPeriod,
+    'FEC, SEC, SAM.gov and hearing records, matched by CivicLedger; FEC and Regulations.gov names, matched by CivicLedger · Catalog updated Dec 16, 2026'
+  );
 
   const healthcare = formatDashboardCard({
     id: 'insight-healthcare',
@@ -90,7 +97,8 @@ test('formatDashboardCard preserves stable directory titles before and after hyd
     'Medicare and Medicaid drug spending and hospitals'
   );
   assert.ok(!/^Live\s/i.test(healthcare.detail));
-  assert.equal(healthcare.sourceAndPeriod, 'CMS, CMS HCRIS · 2024');
+  // The headline's 2024 describes drug spending, not the hospital cost reports beside it.
+  assert.equal(healthcare.sourceAndPeriod, 'CMS, CMS HCRIS · Catalog updated Dec 16, 2026');
 });
 
 test('formatHumanSourceTableName hides internal catalog prefixes like refspec and spicyentities', () => {
@@ -116,4 +124,65 @@ test('formatHumanSourceTableName hides internal catalog prefixes like refspec an
     const label = formatHumanSourceTableName(raw);
     assert.doesNotMatch(label, /refspec|spicyentit/i);
   }
+});
+
+test('a year from the headline dates a card only when the card has one source', () => {
+  const card = (ddkTables: { tableName: string }[]) =>
+    formatDashboardCard({
+      title: 'Lobbying',
+      cardHeadline: 'Organizations reported $3.1B in lobbying expenses in 2025',
+      cardSummary: '',
+      updatedDate: '2026-12-16',
+      dataSource: 'live',
+      ddkTables,
+    }).sourceAndPeriod;
+  assert.equal(card([{ tableName: 'lobbying_quarterly_profiles' }]), 'Senate LDA · 2025');
+  assert.equal(
+    card([{ tableName: 'lobbying_quarterly_profiles' }, { tableName: 'fec_outside_spending_profiles' }]),
+    'Senate LDA, FEC · Catalog updated Dec 16, 2026'
+  );
+});
+
+test('a figure cites a real source table or none, never a column or a code fragment', () => {
+  const cases: Array<[string, string | null]> = [
+    ['listed_open=true and priority=true', null],
+    ['period_end_date', null],
+    ['amended_report_indicator', null],
+    ['dump_date across all row groups', null],
+    ['see_also populated without direct U.S.C. citation', null],
+    ['cms_part_d + cms_medicaid (2024, all_manufacturers)', null],
+    ['ddk-federation-v1 (spicygov, refspec)', null],
+    ['COUNT(DISTINCT witness_key_current)', null],
+    ['Full-table state counts in gsa_iolp_leases', 'gsa_iolp_leases'],
+    ['Rows where listed_open === true in gao_recommendations', 'gao_recommendations'],
+    ['scorecards + scorecard_member_ratings', 'scorecards'],
+    ['Sum of members across pages', null],
+    ["spicyentities.projected_relationships · conflict = true", 'spicyentities.projected_relationships'],
+    ['', null],
+  ];
+  for (const [note, table] of cases) assert.equal(extractSourceTableFromNote(note), table, note);
+});
+
+test('every table that the server cites has a reader title and a public source', () => {
+  const root = join(import.meta.dirname, '../server');
+  const cited = new Set<string>();
+  for (const entry of readdirSync(root, { recursive: true, encoding: 'utf8' })) {
+    if (!entry.endsWith('.ts') || entry.endsWith('.test.ts')) continue;
+    const text = readFileSync(join(root, entry), 'utf8');
+    for (const match of text.matchAll(/(?:sourceTable|ddkTable|tableName): '([^']+)'/g)) cited.add(match[1]);
+  }
+  // The empty result for an unknown dashboard names the catalog, which is not a table.
+  cited.delete('spicygov');
+  assert.ok(cited.size > 40, `only ${cited.size} tables found`);
+  assert.deepEqual([...cited].filter((name) => !findSourceTable(name)), []);
+});
+
+test('tables built by matching records name the public sources they came from', () => {
+  for (const name of ['spicyentities.projected-relationships', 'spicyentities.organization_crosswalk', 'witness_appearance_decisions']) {
+    const source = findSourceTable(name)?.source ?? '';
+    assert.match(source, /(?:SEC|FEC|Congress\.gov).* matched by CivicLedger$/, name);
+  }
+  assert.equal(findSourceTable('house_disbursements')?.source, 'House Chief Administrative Officer');
+  assert.equal(findSourceTable('congressional-tech.members')?.title, 'Congressional member service history');
+  assert.equal(findSourceTable('constructor'), undefined);
 });

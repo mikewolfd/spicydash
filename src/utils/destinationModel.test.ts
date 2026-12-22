@@ -179,3 +179,29 @@ test('B1 and B4: home, search, and profile URL states round-trip and unknown pat
   assert.equal(parseAppHashRoute('#/entity/not-an-archetype/123')?.kind, 'not-found');
   assert.equal(parseAppHashRoute('#/entity/federal-agency/%E0%A4%A')?.kind, 'not-found');
 });
+
+test('a dashboard link and the address bar give the same URL for the same view', () => {
+  const views = [
+    undefined,
+    { query: '', filter: 'all' },
+    { query: '', filter: 'VA', tab: 'leases' },
+    { query: 'solar ', filter: 'all', sort: 'sqft', dir: 'desc' as const, page: 3 },
+  ];
+  for (const explorer of views) {
+    const link = buildDestinationHref({ kind: 'dashboard', insightId: 'awards-and-leases', explorer });
+    assert.equal(buildAppRouteHash({ kind: 'insight', insightId: 'awards-and-leases', explorer }), link);
+  }
+  assert.equal(
+    buildAppRouteHash({ kind: 'insight', insightId: 'awards-and-leases', explorer: { query: '', filter: 'VA' } }),
+    '#/dashboard/awards-and-leases?filter=VA'
+  );
+});
+
+test('a question mark inside a hand-typed address stays in the search text', () => {
+  assert.deepEqual(parseAppHashRoute('#/search?q=what is EPA?'), { kind: 'results', query: 'what is EPA?' });
+  assert.deepEqual(parseAppHashRoute('#/dashboard/gao-recommendations?q=why?&tab=x'), {
+    kind: 'insight',
+    insightId: 'gao-recommendations',
+    explorer: { query: 'why?', filter: 'all', tab: 'x' },
+  });
+});

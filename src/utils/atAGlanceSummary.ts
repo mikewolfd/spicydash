@@ -1,76 +1,37 @@
-import { resolveDashboardLegacyId } from '../data/dashboardCatalog.ts';
+import { getCanonicalDashboardSlug } from '../data/dashboardCatalog.ts';
 import type { KeyStat } from '../types/visualizations.ts';
 import { formatCatalogUpdatedLabel } from './formatters.ts';
-import { formatCongressFilter } from './civicPrimitives.ts';
+import { formatBillCode, formatCongressFilter } from './civicPrimitives.ts';
 export { buildProfileAtAGlance } from './profileAtAGlance.ts';
 
-const PRESERVE_PROPER_TOKENS = new Set([
-  'OIRA', 'GAO', 'FARA', 'FEC', 'SEC', 'CMS', 'EPA', 'IRS', 'FDA', 'HHS',
-  'GSA', 'CBO', 'CRS', 'DOE', 'DOJ', 'DOD', 'DHS', 'OMB', 'NRC', 'FCC',
-  'OGE', 'ADR', 'APA', 'CFR', 'CIK', 'EIN', 'NPI', 'CCN', 'RIN', 'ACS',
-  'SCDB', 'SCOTUS', 'PAC', 'PACs', 'LDA', 'EO', 'FY', 'U.S.', 'U.S.C.', 'USA',
-  'SAM', 'SAP', 'SAPs', 'ECFS', 'EDGAR', 'HCRIS', 'LCV', 'NIH', 'PFAS',
-  'Medicare', 'Medicaid', 'Congress', 'Senate', 'House', 'Supreme', 'Court',
-  'Census', 'American', 'Community', 'Survey', 'Code', 'Form', 'Federal',
-  'Register', 'White', 'Treasury',
+/** Proper nouns that open section headings. Acronyms are recognized by their capitals. */
+const PROPER_FIRST_WORDS = new Set([
+  'American', 'Census', 'Congress', 'Federal', 'Form', 'House', 'Medicaid', 'Medicare', 'Senate',
+  'Supreme', 'Treasury', 'White',
 ]);
 
 /**
- * Formats a section heading into a verb-first button label while keeping
- * acronyms and proper nouns capitalized (CL-UX-1 N4).
+ * Turns a section heading into a button label: "Rulemaking reviews" -> "View rulemaking reviews".
+ * Only the first word loses its capital, and only when it is not an acronym or a known proper
+ * noun, because any later capital belongs to a name ("Medicare payments to Pfizer").
  */
 export function formatActionHeadingLabel(prefix: string, heading: string): string {
-  const words = heading.trim().split(/\s+/);
-  const formatted = words
-    .map((word, idx) => {
-      const inner = word.replace(/^[("'“]+|[)"'”.,;:]+$/g, '');
-      const noDot = inner.replace(/\.+$/g, '');
-      const prev = idx > 0 ? words[idx - 1].toLowerCase() : '';
-      const next = idx + 1 < words.length ? words[idx + 1] : '';
-      if (
-        PRESERVE_PROPER_TOKENS.has(word) ||
-        PRESERVE_PROPER_TOKENS.has(inner) ||
-        PRESERVE_PROPER_TOKENS.has(noDot) ||
-        /^[A-Z]{2,6}s?$/.test(noDot) ||
-        /^(?:[A-Z]\.){1,4}[A-Z]?$/.test(inner) ||
-        /^(?:[A-Z]\.){2,4}$/.test(word.replace(/^[("'“]+|[)"'”,;:]+$/g, '')) ||
-        (inner === 'Part' && /^[A-D]$/.test(next)) ||
-        (prev === 'part' && /^[A-D]$/.test(inner))
-      ) {
-        return word;
-      }
-      return word.toLowerCase();
-    })
-    .join(' ');
-  return `${prefix} ${formatted}`.trim();
+  const [first = '', ...rest] = heading.trim().split(/\s+/);
+  const bare = first.replace(/^[("'“]+|[)"'”.,;:]+$/g, '');
+  const keepsCapital = PROPER_FIRST_WORDS.has(bare) || /\p{Lu}.*\p{Lu}|^\p{Lu}\./u.test(first);
+  return [prefix, keepsCapital ? first : first.toLowerCase(), ...rest].filter(Boolean).join(' ').trim();
 }
 
-export function withArticle(noun: string): string {
-  const trimmed = noun.trim();
-  if (/^u\.s\./i.test(trimmed)) return `a ${trimmed}`;
-  return /^[aeiou]/i.test(trimmed) ? `an ${trimmed}` : `a ${trimmed}`;
-}
-
-export function parseStatNumber(raw: string | undefined | null): number | null {
-  if (!raw) return null;
-  const cleaned = raw.replace(/,/g, '').trim();
-  if (!/^-?\d+(?:\.\d+)?$/.test(cleaned)) return null;
-  const n = Number(cleaned);
-  return Number.isFinite(n) ? n : null;
-}
-
+/** "4,569 rule reviews", "1 rule review", or null when there is no figure to state. */
 export function formatCountNoun(
   rawValue: string | number | undefined | null,
   singular: string,
   pluralWord?: string
 ): string | null {
   if (rawValue === undefined || rawValue === null) return null;
-  const str = typeof rawValue === 'number' ? rawValue.toLocaleString('en-US') : String(rawValue).trim();
-  if (!str || /^(?:0|0\.0+|n\/a|unknown|-|—)$/i.test(str)) return null;
-  const n = typeof rawValue === 'number' ? rawValue : parseStatNumber(str);
-  const p = pluralWord ?? `${singular}s`;
-  const noun = n === 1 ? singular : p;
-  return `${str} ${noun}`;
+  const text = typeof rawValue === 'number' ? rawValue.toLocaleString('en-US') : rawValue.trim();
+  if (!isUsableValue(text)) return null;
+  return `${text} ${text === '1' ? singular : (pluralWord ?? `${singular}s`)}`;
 }
 
 function joinList(parts: Array<string | null | undefined>): string {
@@ -84,7 +45,7 @@ function joinList(parts: Array<string | null | undefined>): string {
 function isUsableValue(raw: string | undefined | null): boolean {
   const val = String(raw ?? '').trim();
   if (!val) return false;
-  if (/^(?:n\/a|not covered|unavailable|unknown|-|—|0(?:\.0+)?%?)$/i.test(val)) {
+  if (/^(?:n\/a|not (?:covered|available|loaded|reported)|none found yet|listed|undated|unavailable|unknown|-|—|0(?:\.0+)?%?)$/i.test(val)) {
     return false;
   }
   return true;
@@ -110,7 +71,7 @@ function formatSummaryDate(raw?: string | null): string | null {
   if (!raw) return null;
   const trimmed = raw.trim();
   if (!trimmed) return null;
-  const isoMatch = trimmed.match(/\b(19|20)\d{2}-\d{2}-\d{2}\b/);
+  const isoMatch = trimmed.match(/\b(19|20)\d{2}-\d{2}-\d{2}(?!\d)/);
   if (isoMatch) {
     const dt = new Date(`${isoMatch[0]}T00:00:00Z`);
     if (!Number.isNaN(dt.getTime())) {
@@ -134,8 +95,6 @@ function catalogDateClause(updatedDate?: string | null): string {
   return formatted ? ` (catalog updated ${formatted})` : '';
 }
 
-
-
 interface DashboardSummaryArgs {
   id?: string;
   title: string;
@@ -144,397 +103,282 @@ interface DashboardSummaryArgs {
   fallbackSummary?: string;
 }
 
-type DashboardSummaryBuilder = (args: DashboardSummaryArgs) => string;
+/** A count to state, found by the label of its figure. */
+type CountFigure = [label: RegExp, singular: string, plural?: string];
 
-const BILL_TYPE_LABELS: Record<string, string> = {
-  hr: 'H.R.', s: 'S.', hjres: 'H.J.Res.', sjres: 'S.J.Res.',
-  hconres: 'H.Con.Res.', sconres: 'S.Con.Res.', hres: 'H.Res.', sres: 'S.Res.',
-};
+interface DashboardSummary {
+  /** What the page holds, true with or without figures. */
+  lead: string;
+  counts?: CountFigure[];
+  /** Phrases that need more than a count: money with its period, medians, dates. */
+  phrases?: (stats: KeyStat[]) => Array<string | null>;
+  /** Text after the figures, inside the same sentence. */
+  closing?: (stats: KeyStat[]) => string;
+}
+
+const statFor = (stats: KeyStat[], label: RegExp): KeyStat | undefined => stats.find((s) => label.test(s.label));
+
+const inPeriod = (stat: KeyStat | undefined): string => (stat?.periodLabel ? ` in ${stat.periodLabel}` : '');
+
+/** ", latest <date>" from a figure whose value is a date. */
+function latestDate(stats: KeyStat[], label: RegExp, wording: string): string {
+  const date = formatSummaryDate(findStat(stats, label));
+  return date ? `${wording} ${date}` : '';
+}
 
 function formatBillIdForProse(raw: string): string {
   const m = raw.trim().match(/^(\d+)-(hr|s|hjres|sjres|hconres|sconres|hres|sres)-(\d+)$/i);
   if (!m) return raw.trim();
-  const prefix = BILL_TYPE_LABELS[m[2].toLowerCase()] ?? m[2].toUpperCase();
-  return `${prefix} ${m[3]} (${formatCongressFilter(Number(m[1]))})`;
+  return `${formatBillCode(m[2], m[3])} (${formatCongressFilter(Number(m[1]))})`;
 }
 
-const DASHBOARD_SUMMARY_TEMPLATES: Record<string, DashboardSummaryBuilder> = {
-  'insight-budget': ({ stats, updatedDate }) => {
-    const outlaysStat = stats.find((s) => /outlays/i.test(s.label));
-    const debtStat = stats.find((s) => /gross debt/i.test(s.label));
-    const outlays = findStat(stats, /outlays/i);
-    const revenue = findStat(stats, /revenue/i);
-    const interest = findStat(stats, /net interest/i);
-    const debt = findStat(stats, /gross debt/i);
-    const fyPrefix = outlaysStat?.periodLabel ? `In ${outlaysStat.periodLabel}, ` : '';
-    const debtDateLabel = debtStat?.asOfDate ? formatSummaryDate(debtStat.asOfDate) : null;
-    const budgetSentence =
-      outlays && revenue
-        ? ` ${fyPrefix}federal outlays reached ${outlays} against ${revenue} in revenue${interest ? `, with ${interest} in net interest` : ''}${catalogDateClause(updatedDate)}.`
-        : '';
-    const debtSentence = debt
-      ? ` Separate daily Treasury gross debt stood at ${debt}${debtDateLabel ? ` as of ${debtDateLabel}` : ''}.`
-      : '';
-    return `Tracks historical federal outlays, revenues, deficits, daily Treasury debt, and published CBO cost estimates.${budgetSentence}${debtSentence}`;
+const LOBBYING_SPENT = /in-house expenses/i;
+const LOBBYING_FIRMS = /firm income/i;
+
+function describeLobbying(stats: KeyStat[]): string | null {
+  const inHouse = findStat(stats, LOBBYING_SPENT);
+  const firms = findStat(stats, LOBBYING_FIRMS);
+  if (!inHouse || !firms) return null;
+  return `${inHouse} that organizations spent on their own lobbying and ${firms} paid to lobbying firms${inPeriod(statFor(stats, LOBBYING_SPENT))} (the two overlap)`;
+}
+
+/** Payments with their count: "$2.1B in 14,000,000 general payments". */
+function describePayments(stats: KeyStat[], kind: 'general' | 'research'): string | null {
+  const amount = findStat(stats, new RegExp(`^${kind} payments`, 'i'));
+  const count = formatCountNoun(findStat(stats, new RegExp(`${kind} payment count`, 'i')), `${kind} payment`);
+  if (!amount) return null;
+  return count ? `${amount} in ${count}` : `${amount} in ${kind} payments`;
+}
+
+function describeMedian(stats: KeyStat[], label: RegExp, wording: string): string | null {
+  const days = findStat(stats, label)?.replace(/\s+days$/i, '-day');
+  return days ? `a ${days} ${wording}` : null;
+}
+
+/** The opening paragraph of each dashboard, by address. */
+const DASHBOARD_SUMMARIES: Readonly<Record<string, DashboardSummary>> = {
+  'awards-and-leases': {
+    lead: 'Federal awards, organizations barred from federal work, and buildings the government leases.',
+    counts: [[/gsa federal leases/i, 'leased building']],
+    phrases: (stats) => {
+      const awards = formatCountNoun(findStatAny(stats, /distinct awards/i), 'award');
+      const amount = findStatAny(stats, /^net obligations/i);
+      if (!awards) return [];
+      return [`${awards}${amount ? ` worth ${amount}` : ''} (a partial set, not all federal spending)`];
+    },
   },
-  'insight-money-influence': ({ stats, updatedDate }) => {
-    const inHouseStat = stats.find((s) => /in-house expenses/i.test(s.label));
-    const inHouse = findStat(stats, /in-house expenses/i);
-    const firm = findStat(stats, /firm income/i);
-    const periodPrefix = inHouseStat?.periodLabel ? `For ${inHouseStat.periodLabel}, ` : '';
-    const detail = inHouse && firm
-      ? ` ${periodPrefix}filers reported ${inHouse} in in-house lobbying expenses and ${firm} in outside lobbying firm income, shown separately because the two totals overlap${catalogDateClause(updatedDate)}.`
-      : '';
-    return `Compares quarterly Senate LDA lobbying disclosures with FEC outside spending by election cycle.${detail}`;
+  'house-office-spending': {
+    lead: 'What House offices get to spend, and what congressional committees report doing.',
+    counts: [
+      [/allowance pages/i, 'page of office allowances', 'pages of office allowances'],
+      [/activity reports/i, 'committee activity report'],
+      [/house disclosures/i, 'House financial disclosure'],
+    ],
   },
-  'insight-rulemaking': ({ stats, updatedDate }) => {
-    const pending = formatCountNoun(findStat(stats, /pending oira/i), 'OIRA review');
-    const revMed = findStat(stats, /concluded review median/i)?.replace(/\s+days$/i, '-day');
-    const propMed = findStat(stats, /proposal-to-final median/i)?.replace(/\s+days$/i, '-day');
-    const parts = joinList([
-      pending ? `${pending} currently pending` : null,
-      revMed ? `a ${revMed} median concluded review` : null,
-      propMed ? `a ${propMed} median from proposal to final rule` : null,
-    ]);
-    return `Follows active and concluded White House OIRA regulatory reviews, outside stakeholder meetings, and agency rulemaking timelines.${parts ? ` Loaded records show ${parts}${catalogDateClause(updatedDate)}.` : ''}`;
+  'lobbying-and-outside-spending': {
+    lead: 'Who pays to lobby Congress, who pays for outside election spending, and which cases reach the Federal Election Commission.',
+    counts: [[/fec legal matters/i, 'FEC case']],
+    phrases: (stats) => [describeLobbying(stats)],
   },
-  'insight-healthcare': ({ stats, updatedDate }) => {
-    const drugStat = stats.find((s) => /part d \+ medicaid/i.test(s.label));
-    const hospStat = stats.find((s) => /hospital cost reports/i.test(s.label));
-    const drugs = findStat(stats, /part d \+ medicaid/i);
-    const hospitals = formatCountNoun(findStat(stats, /hospital cost reports/i), 'hospital cost report');
-    const drugPeriod = drugStat?.periodLabel ? ` (${drugStat.periodLabel})` : '';
-    const hospPeriod = hospStat?.periodLabel ? ` (${hospStat.periodLabel})` : '';
-    const detail = joinList([
-      drugs ? `${drugs} across the top 5 Part D and Medicaid drugs${drugPeriod}` : null,
-      hospitals ? `${hospitals}${hospPeriod}` : null,
-    ]);
-    return `Covers CMS Medicare Part D and Medicaid prescription spending before rebates, hospital cost reports, clinician Open Payments, and SAM exclusions.${detail ? ` Loaded records include ${detail}${catalogDateClause(updatedDate)}.` : ''}`;
+  'campaign-committees-and-groups': {
+    lead: 'Campaign committees, candidates who raise money together, and political groups that file with the IRS.',
+    counts: [
+      [/joint fundraising/i, 'joint fundraising committee'],
+      [/leadership pac/i, 'leadership PAC'],
+      [/^organizations$/i, 'political group filing with the IRS', 'political groups filing with the IRS'],
+    ],
   },
-  'insight-revolving-door': ({ stats, updatedDate }) => {
-    const witnesses = formatCountNoun(findStat(stats, /witness appearances/i), 'witness appearance');
-    const matches = formatCountNoun(findStat(stats, /accepted match/i), 'accepted lobbyist match', 'accepted lobbyist matches');
-    const judges = formatCountNoun(findStat(stats, /judge disclosures/i), 'judicial financial disclosure');
-    const tx = formatCountNoun(findStatAny(stats, /disclosed transactions/i), 'extracted legislative transaction');
-    const detail = joinList([witnesses, matches, judges, tx]);
-    return `Connects congressional witness appearances to registered Senate LDA lobbyists alongside legislative and judicial financial disclosures.${detail ? ` Loaded records include ${detail} (House transactions reflect a partial extraction)${catalogDateClause(updatedDate)}.` : ''}`;
+  'foreign-agent-registrations': {
+    lead: 'Foreign governments, parties, and companies whose U.S. agents registered with the Justice Department.',
+    counts: [
+      [/fara principals/i, 'foreign client'],
+      [/fara registrants/i, 'registered agent'],
+      [/no termination/i, 'entry with no end date reported', 'entries with no end date reported'],
+    ],
   },
-  'insight-scorecards': ({ stats, updatedDate }) => {
-    const pubs = formatCountNoun(findStat(stats, /scorecard publishers/i), 'scorecard publisher');
-    const editions = formatCountNoun(findStat(stats, /scorecard editions/i), 'edition');
-    const rollCalls = formatCountNoun(findStat(stats, /distinct roll calls/i), 'distinct roll call');
-    const detail = joinList([pubs, editions, rollCalls]);
-    return `Cross-checks published advocacy group ratings against lawmaker identities and recorded congressional votes.${detail ? ` The archive spans ${detail}${catalogDateClause(updatedDate)}.` : ''}`;
+  'company-ownership-and-boards': {
+    lead: 'Parent companies and their subsidiaries, major shareholders, shared directors, and company-sponsored PACs.',
+    counts: [
+      [/ultimate parent|linked to a parent/i, 'subsidiary linked to a parent company', 'subsidiaries linked to a parent company'],
+      [/connected organization|linked to a sponsor/i, 'political committee linked to a sponsor', 'political committees linked to a sponsor'],
+    ],
   },
-  'insight-contracting-atlas': ({ stats, updatedDate }) => {
-    const awards = formatCountNoun(findStatAny(stats, /distinct awards/i), 'distinct award');
-    const obligations = findStatAny(stats, /net obligations/i);
-    const leases = formatCountNoun(findStat(stats, /gsa federal leases/i), 'GSA federal lease');
-    const detail = joinList([
-      awards ? `${awards}${obligations ? ` totaling ${obligations} in net obligations` : ''} in the loaded USAspending extract (not nationwide spending)` : null,
-      leases,
-    ]);
-    return `Indexes a USAspending federal assistance award extract alongside SAM.gov debarments and GSA leased federal offices.${detail ? ` Loaded records cover ${detail}${catalogDateClause(updatedDate)}.` : ''}`;
+  'sec-corporate-reports': {
+    lead: 'Reports that a small set of public companies filed with the SEC, and the figures in them.',
+    counts: [[/sec filings/i, 'SEC filing'], [/sec financial facts/i, 'reported figure']],
   },
-  'insight-agency-lineage': ({ stats, updatedDate }) => {
-    const agencies = formatCountNoun(findStat(stats, /agency records/i), 'agency record');
-    const aliases = formatCountNoun(findStat(stats, /alternate names/i), 'alternate name');
-    const reorgs = formatCountNoun(findStat(stats, /reorganizations/i), 'reorganization');
-    const detail = joinList([agencies, aliases, reorgs]);
-    return `Traces federal agency histories, former names, identifier bridges, and dated reorganizations.${detail ? ` The registry covers ${detail}${catalogDateClause(updatedDate)}.` : ''}`;
+  'bankruptcy-filings': {
+    lead: 'Federal bankruptcy cases from an older court archive.',
+    counts: [[/bankruptcy dockets/i, 'archived case']],
+    closing: (stats) => latestDate(stats, /snapshot date/i, ', copied on'),
   },
-  'insight-office-spending': ({ stats, updatedDate }) => {
-    const entries = formatCountNoun(findStat(stats, /allowance entries/i), 'allowance entry', 'allowance entries');
-    const pages = formatCountNoun(findStat(stats, /allowance pages/i), 'summary page');
-    const reports = formatCountNoun(findStat(stats, /activity reports/i), 'committee activity report');
-    const disclosures = formatCountNoun(findStat(stats, /house disclosures/i), 'House financial disclosure');
-    const detail = joinList([
-      entries && pages ? `${entries} across ${pages}` : entries,
-      reports,
-      disclosures,
-    ]);
-    return `Compiles U.S. House member representational allowance summaries, committee activity reports, and financial disclosures.${detail ? ` Loaded filings cover ${detail}${catalogDateClause(updatedDate)}.` : ''}`;
+  'official-financial-disclosures': {
+    lead: 'Stock trades that lawmakers and senior officials reported, with travel and gifts that federal judges reported.',
+    counts: [
+      [/senate transactions/i, 'Senate trade'],
+      [/executive transactions/i, 'executive branch trade'],
+      [/reimbursement entries/i, 'trip paid for a judge', 'trips paid for judges'],
+      [/reported gifts/i, 'gift to a judge', 'gifts to judges'],
+    ],
   },
-  'insight-foreign-footprint': ({ stats, updatedDate }) => {
-    const principals = formatCountNoun(findStat(stats, /fara principals/i), 'FARA principal');
-    const regs = formatCountNoun(findStat(stats, /fara registrants/i), 'registrant');
-    const openRows = formatCountNoun(findStat(stats, /no termination/i), 'entry with no termination date reported', 'entries with no termination date reported');
-    const detail = joinList([principals, regs, openRows]);
-    return `Tracks DOJ Foreign Agents Registration Act (FARA) foreign principals and registered U.S. agents by country alongside foreign lobbying ties.${detail ? ` Records span ${detail}${catalogDateClause(updatedDate)}.` : ''}`;
+  'former-officials-and-data-flags': {
+    lead: 'Lobbyists who used to work for the federal government, and records on which public sources disagree.',
+    counts: [
+      [/^former officials$/i, 'former official'],
+      [/^former official links$/i, 'record of an earlier government job', 'records of an earlier government job'],
+      [/^source disagreements/i, 'record where sources disagree', 'records where sources disagree'],
+    ],
   },
-  'insight-corporate-shadow-footprint': ({ stats, updatedDate }) => {
-    const parents = formatCountNoun(findStat(stats, /ultimate parent/i), 'ultimate parent link');
-    const orgs = formatCountNoun(findStat(stats, /connected organization/i), 'connected organization link');
-    const detail = joinList([parents, orgs]);
-    return `Maps corporate parent-subsidiary hierarchies alongside company-sponsored political committees.${detail ? ` The linked directory records ${detail}${catalogDateClause(updatedDate)}.` : ''}`;
+  'hearings-and-witnesses': {
+    lead: 'Congressional hearings, the witnesses who testified, and the witnesses who are registered lobbyists.',
+    counts: [
+      [/^witness appearances$/i, 'witness appearance'],
+      [/^witness appearances by lobbyists$/i, 'appearance by a registered lobbyist', 'appearances by registered lobbyists'],
+      [/hearing videos/i, 'hearing video'],
+    ],
   },
-  'insight-ownership-interlocks': ({ stats, updatedDate }) => {
-    const owners = formatCountNoun(findStat(stats, /10% owner/i), '10% owner link');
-    const directors = formatCountNoun(findStat(stats, /director links/i), 'board director link');
-    const officers = formatCountNoun(findStat(stats, /officer links/i), 'executive officer link');
-    const detail = joinList([owners, directors, officers]);
-    return `Surfaces major SEC 10% beneficial owners, corporate board directors, and executive officers across linked public filings.${detail ? ` Loaded relationships include ${detail}${catalogDateClause(updatedDate)}.` : ''}`;
+  'scorecards-and-votes': {
+    lead: 'How advocacy groups rate members of Congress, next to the votes behind the ratings.',
+    counts: [
+      [/scorecard publishers/i, 'advocacy group'],
+      [/scorecard editions/i, 'scorecard'],
+      [/distinct roll calls/i, 'recorded vote'],
+    ],
   },
-  'insight-nonprofit-grant-flow': ({ stats, updatedDate }) => {
-    const allYears = formatCountNoun(findStat(stats, /all reporting years/i), 'filing across all reporting years', 'filings across all reporting years');
-    const recentReportStat = stats.find((s) => /\breports$/i.test(s.label));
-    const recentReports = recentReportStat ? formatCountNoun(findStat(stats, /\breports$/i.test(recentReportStat.label) ? /\breports$/i : /^$/), 'report') : null;
-    const recentPeriod = recentReportStat?.periodLabel ? ` in ${recentReportStat.periodLabel}` : '';
-    const orgs = formatCountNoun(findStat(stats, /organizations/i), 'organization');
-    const detail = joinList([
-      allYears,
-      recentReports && orgs ? `${recentReports}${recentPeriod} from ${orgs}` : recentReports ? `${recentReports}${recentPeriod}` : null,
-    ]);
-    return `Collects IRS Section 527 political organization registrations, Form 8872 periodic reports, contributions, and expenditures.${detail ? ` The catalog spans ${detail}${catalogDateClause(updatedDate)}.` : ''}`;
+  'bill-version-changes': {
+    lead: 'What changed in a bill from one version to the next, with White House statements on bills.',
+    counts: [[/version comparisons/i, 'version comparison'], [/policy statements/i, 'White House statement']],
+    closing: (stats) => {
+      const top = findStat(stats, /most section changes/i);
+      return `${latestDate(stats, /latest version date/i, ' through')}${top ? `; ${formatBillIdForProse(top)} changed the most` : ''}`;
+    },
   },
-  'insight-jfc-coalitions': ({ stats, updatedDate }) => {
-    const principal = formatCountNoun(findStat(stats, /principal committee/i), 'principal committee');
-    const jfc = formatCountNoun(findStat(stats, /joint fundraising/i), 'joint fundraising committee');
-    const leadership = formatCountNoun(findStat(stats, /leadership pac/i), 'leadership PAC');
-    const detail = joinList([principal, jfc, leadership]);
-    return `Shows how candidate campaign committees, joint fundraising committees, and lawmaker-sponsored leadership PACs connect in FEC records.${detail ? ` Loaded links cover ${detail}${catalogDateClause(updatedDate)}.` : ''}`;
+  'popular-acts-and-us-code': {
+    lead: 'Federal laws by their common names, and where each one sits in the U.S. Code.',
+    counts: [[/index entries/i, 'name in the index', 'names in the index'], [/titles covered/i, 'title of the Code', 'titles of the Code']],
+    closing: (stats) => {
+      const top = findStat(stats, /most referenced title/i);
+      return top ? `, most often in ${top}` : '';
+    },
   },
-  'insight-fec-fara-enforcement': ({ stats, updatedDate }) => {
-    const matters = formatCountNoun(findStat(stats, /fec legal matters/i), 'FEC legal matter');
-    const fineStat = stats.find((s) => /final determinations/i.test(s.label));
-    const fines = findStat(stats, /final determinations/i);
-    const fineCount = fineStat?.plainNote?.match(/^(\d[\d,]*)\s+administrative fines?/i)?.[1];
-    const fineClause = fines
-      ? fineCount
-        ? `, including ${formatCountNoun(fineCount, 'administrative fine')} with reported determinations totaling ${fines}`
-        : `, with ${fines} in reported final determinations`
-      : '';
-    const filings = formatCountNoun(findStat(stats, /lobbying filings/i), 'LD-203 lobbying filing');
-    const detail = joinList([
-      matters ? `${matters}${fineClause}` : null,
-      filings,
-    ]);
-    return `Pairs FEC enforcement legal matters and civil penalties with Senate LDA LD-203 lobbying conviction disclosures.${detail ? ` The archive includes ${detail}${catalogDateClause(updatedDate)}.` : ''}`;
+  'executive-orders-and-statements': {
+    lead: 'Orders that presidents signed, and statements the White House published on bills in Congress.',
+    counts: [
+      [/^(?:executive orders|distinct order numbers)$/i, 'executive order'],
+      [/^white house (?:saps|statements on bills)$/i, 'White House statement on a bill', 'White House statements on bills'],
+    ],
+    closing: (stats) => latestDate(stats, /latest order signed/i, ', with the latest order signed on'),
   },
-  'insight-pre-flagged-conflicts': ({ stats, updatedDate }) => {
-    const former = formatCountNoun(findStat(stats, /former official/i), 'former-official link');
-    const total = formatCountNoun(findStat(stats, /^source disagreements/i), 'source disagreement');
-    const current = findStat(stats, /current source disagreements/i);
-    const detail = joinList([
-      former,
-      total ? `${total}${current ? ` (${current} marked current; filing discrepancies, not ethics violations)` : ''}` : null,
-    ]);
-    return `Separates source-data disagreements between public filings from former federal officials registered in public records.${detail ? ` Loaded records include ${detail}${catalogDateClause(updatedDate)}.` : ''}`;
+  'federal-rulemaking': {
+    lead: 'Federal rules under White House review, meetings about them, and how long rules take.',
+    counts: [[/pending oira/i, 'review under way', 'reviews under way']],
+    phrases: (stats) => [
+      describeMedian(stats, /concluded review median/i, 'median for finished reviews'),
+      describeMedian(stats, /proposal-to-final median/i, 'median from proposal to final rule'),
+    ],
   },
-  'insight-three-branch-trading': ({ stats, updatedDate }) => {
-    const senate = formatCountNoun(findStat(stats, /senate transactions/i), 'Senate transaction');
-    const exec = formatCountNoun(findStat(stats, /executive transactions/i), 'executive transaction');
-    const house = formatCountNoun(findStat(stats, /house filings/i), 'House filing');
-    const judicial = formatCountNoun(findStat(stats, /judicial gifts/i), 'judicial gift entry', 'judicial gift entries');
-    const detail = joinList([senate, exec, house, judicial]);
-    return `Compares financial disclosure transactions and filings across the Senate, executive branch, House, and federal judiciary.${detail ? ` Loaded records include ${detail}${catalogDateClause(updatedDate)}.` : ''}`;
+  'fcc-filings': {
+    lead: 'Comments and other filings that people and companies sent to the Federal Communications Commission.',
+    counts: [[/fcc filings/i, 'filing'], [/^proceedings$/i, 'proceeding']],
+    closing: (stats) => latestDate(stats, /latest filing/i, ' through'),
   },
-  'insight-judicial-recusal': ({ stats, updatedDate }) => {
-    const disclosures = formatCountNoun(findStat(stats, /judge disclosures/i), 'judge disclosure');
-    const travel = formatCountNoun(findStat(stats, /reimbursement entries/i), 'travel reimbursement entry', 'travel reimbursement entries');
-    const gifts = formatCountNoun(findStat(stats, /reported gifts/i), 'reported gift');
-    const detail = joinList([disclosures, travel, gifts]);
-    return `Examines federal judges' annual financial disclosures, privately funded travel reimbursements, reported gifts, and court panel assignments.${detail ? ` Records span ${detail}${catalogDateClause(updatedDate)}.` : ''}`;
+  'gao-recommendations': {
+    lead: 'Fixes that the Government Accountability Office asked agencies to make, and which are still open.',
+    counts: [
+      [/^open recommendations/i, 'open recommendation'],
+      [/priority open/i, 'priority recommendation'],
+      [/published gao reports/i, 'report'],
+    ],
   },
-  'insight-bill-diffs': ({ stats, updatedDate }) => {
-    const diffs = formatCountNoun(findStat(stats, /version comparisons/i), 'bill version comparison');
-    const saps = formatCountNoun(findStat(stats, /policy statements/i), 'White House policy statement');
-    const rawTopBill = findStat(stats, /most section changes/i);
-    const topBill = rawTopBill ? formatBillIdForProse(rawTopBill) : null;
-    const latest = formatSummaryDate(findStat(stats, /latest version date/i));
-    const detail = joinList([diffs, saps]);
-    return `Compares sequential versions of congressional bills section by section alongside White House policy statements.${detail ? ` Loaded data covers ${detail}${latest ? ` through ${latest}` : ''}${topBill ? `, with ${topBill} having the most section changes` : ''}${catalogDateClause(updatedDate)}.` : ''}`;
+  'medicare-medicaid-drugs': {
+    lead: 'What Medicare and Medicaid spend on drugs, before rebates, and what hospitals report about their costs.',
+    phrases: (stats) => {
+      const drugStat = statFor(stats, /part d \+ medicaid/i);
+      const drugs = findStat(stats, /part d \+ medicaid/i);
+      const hospitals = formatCountNoun(findStat(stats, /hospital cost reports/i), 'hospital cost report');
+      return [
+        drugs ? `${drugs} for the costliest drugs${inPeriod(drugStat)}` : null,
+        hospitals ? `${hospitals}${inPeriod(statFor(stats, /hospital cost reports/i))}` : null,
+      ];
+    },
   },
-  'insight-hearing-intelligence': ({ stats, updatedDate }) => {
-    const appearances = formatCountNoun(findStat(stats, /witness appearances/i), 'witness appearance');
-    const matches = formatCountNoun(findStat(stats, /accepted match/i), 'accepted lobbyist match', 'accepted lobbyist matches');
-    const lobbyists = formatCountNoun(findStat(stats, /distinct lda lobbyists/i), 'distinct LDA lobbyist');
-    const detail = joinList([appearances, matches, lobbyists]);
-    return `Links congressional committee hearing transcripts, witness appearances, and organizational ties to registered Senate LDA lobbyists.${detail ? ` Loaded records include ${detail}${catalogDateClause(updatedDate)}.` : ''}`;
+  'clinician-industry-payments': {
+    lead: 'What drug and device companies paid doctors and other clinicians.',
+    phrases: (stats) => [describePayments(stats, 'general'), describePayments(stats, 'research')],
   },
-  'insight-popular-act-churn': ({ stats, updatedDate }) => {
-    const entries = formatCountNoun(findStat(stats, /index entries/i), 'index entry', 'index entries');
-    const titles = formatCountNoun(findStat(stats, /u\.s\.c\. titles/i), 'U.S.C. title');
-    const topTitle = findStat(stats, /most referenced title/i);
-    const detail = joinList([entries, titles]);
-    return `Maps commonly known federal laws to their U.S. Code titles, sections, Public Laws, and statutory renamings.${detail ? ` The index holds ${detail}${topTitle ? `, most often citing ${topTitle}` : ''}${catalogDateClause(updatedDate)}.` : ''}`;
+  'agency-history': {
+    lead: 'How federal agencies were renamed, split, and merged over time.',
+    counts: [
+      [/agency records/i, 'agency record'],
+      [/alternate names/i, 'other name'],
+      [/reorganizations/i, 'reorganization'],
+    ],
   },
-  'insight-exec-leg-friction': ({ stats, updatedDate }) => {
-    const orders = formatCountNoun(findStat(stats, /distinct order numbers/i), 'executive order');
-    const saps = formatCountNoun(findStat(stats, /white house saps/i), 'White House SAP');
-    const latest = formatSummaryDate(findStat(stats, /latest order signed/i));
-    const detail = joinList([orders, saps]);
-    return `Tracks published presidential executive orders alongside White House Statements of Administration Policy (SAPs) on pending legislation.${detail ? ` Loaded records include ${detail}${latest ? ` (latest order signed ${latest})` : ''}${catalogDateClause(updatedDate)}.` : ''}`;
+  'supreme-court-cases': {
+    lead: 'Supreme Court decisions, how each justice voted, and rulings that changed earlier precedent.',
+    counts: [
+      [/scotus decisions/i, 'decision'],
+      [/justice votes/i, 'vote by a justice', 'votes by justices'],
+      [/altered precedent/i, 'ruling that changed precedent', 'rulings that changed precedent'],
+    ],
   },
-  'insight-loper-bright-risk': ({ stats, updatedDate }) => {
-    const cfr = formatCountNoun(findStat(stats, /cfr section records/i), 'CFR section record');
-    const fr = formatCountNoun(findStat(stats, /federal register citations/i), 'Federal Register citation');
-    const dockets = formatCountNoun(findStatAny(stats, /court dockets/i), 'indexed court docket');
-    const detail = joinList([cfr, fr, dockets]);
-    return `Pairs Code of Federal Regulations (CFR) citation counts with an indexed subset of federal court dockets challenging agency actions under the APA.${detail ? ` Loaded records include ${detail}${catalogDateClause(updatedDate)}.` : ''}`;
+  'agency-court-challenges': {
+    lead: 'Recent federal court cases over agency decisions, and the parts of the federal rulebook cited most.',
+    counts: [
+      [/cfr section records/i, 'section of federal rules', 'sections of federal rules'],
+      [/federal register citations/i, 'citation of those rules', 'citations of those rules'],
+    ],
   },
-  'insight-telecom-independent': ({ stats, updatedDate }) => {
-    const filings = formatCountNoun(findStat(stats, /fcc filings/i), 'FCC filing');
-    const procs = formatCountNoun(findStat(stats, /proceedings/i), 'proceeding');
-    const latest = formatSummaryDate(findStat(stats, /latest filing/i));
-    const detail = joinList([filings, procs]);
-    return `Monitors public submissions and docket activity filed with the FCC Electronic Comment Filing System (ECFS).${detail ? ` The archive holds ${detail}${latest ? ` through ${latest}` : ''}${catalogDateClause(updatedDate)}.` : ''}`;
+  'policy-topic-vocabularies': {
+    lead: 'The official subject lists that Congress and agencies use to sort bills, rules, and lobbying reports.',
+    counts: [
+      [/vocabularies/i, 'subject list'],
+      [/source entries/i, 'subject'],
+      [/relationships/i, 'link between subjects', 'links between subjects'],
+    ],
   },
-  'insight-gao-oversight': ({ stats, updatedDate }) => {
-    const open = formatCountNoun(findStat(stats, /open recommendations/i), 'open recommendation');
-    const priority = formatCountNoun(findStat(stats, /priority open/i), 'priority open item');
-    const reports = formatCountNoun(findStat(stats, /published gao reports/i), 'published GAO report');
-    const detail = joinList([open, priority, reports]);
-    return `Tracks Government Accountability Office (GAO) audit reports and unresolved agency oversight recommendations.${detail ? ` Loaded records cover ${detail}${catalogDateClause(updatedDate)}.` : ''}`;
-  },
-  'insight-provider-integrity': ({ stats, updatedDate }) => {
-    const genAmt = findStat(stats, /^general payments/i);
-    const genCount = formatCountNoun(findStat(stats, /general payment count/i), 'general payment');
-    const resAmt = findStat(stats, /^research payments/i);
-    const resCount = formatCountNoun(findStat(stats, /research payment count/i), 'research payment');
-    const detail = joinList([
-      genAmt && genCount ? `${genAmt} across ${genCount}` : genAmt,
-      resAmt && resCount ? `${resAmt} across ${resCount}` : resAmt,
-    ]);
-    return `Summarizes pharmaceutical and medical device industry payments to physicians and non-physician clinicians reported in CMS Open Payments.${detail ? ` Loaded filings cover ${detail}${catalogDateClause(updatedDate)}.` : ''}`;
-  },
-  'insight-judiciary-precedent': ({ stats, updatedDate }) => {
-    const cases = formatCountNoun(findStat(stats, /scotus decisions/i), 'SCOTUS decision');
-    const votes = formatCountNoun(findStat(stats, /justice votes/i), 'justice vote');
-    const altered = formatCountNoun(findStat(stats, /altered precedent/i), 'precedent-altering ruling');
-    const detail = joinList([cases, votes, altered]);
-    return `Tracks Supreme Court decisions, individual justice votes, and rulings that altered earlier precedent alongside indexed court dockets.${detail ? ` The archive spans ${detail}${catalogDateClause(updatedDate)}.` : ''}`;
-  },
-  'insight-corporate-distress': ({ stats, updatedDate }) => {
-    const dockets = formatCountNoun(findStat(stats, /bankruptcy dockets/i), 'archived bankruptcy docket');
-    const snap = formatSummaryDate(findStat(stats, /snapshot date/i));
-    const sec = formatCountNoun(findStat(stats, /sec filings/i), 'SEC filing');
-    const detail = joinList([
-      dockets ? `${dockets}${snap ? ` from the ${snap} archive snapshot` : ''}` : null,
-      sec,
-    ]);
-    return `Combines a historical federal bankruptcy docket archive with live SEC corporate issuer filings and financial facts.${detail ? ` Loaded records include ${detail}${catalogDateClause(updatedDate)}.` : ''}`;
-  },
-  'insight-topic-atlas': ({ stats, updatedDate }) => {
-    const vocabs = formatCountNoun(findStat(stats, /vocabularies/i), 'federal vocabulary', 'federal vocabularies');
-    const entries = formatCountNoun(findStat(stats, /source entries/i), 'source entry', 'source entries');
-    const rels = formatCountNoun(findStat(stats, /relationships/i), 'cross-scheme relationship');
-    const detail = joinList([vocabs, entries, rels]);
-    return `Cross-references official federal subject and policy classification vocabularies used across Congress and executive agencies.${detail ? ` The catalog connects ${detail}${catalogDateClause(updatedDate)}.` : ''}`;
-  },
-  'insight-catalog-integrity': ({ stats, updatedDate }) => {
-    const archives = formatCountNoun(findStat(stats, /connected public archives/i), 'connected public archive');
-    const datasets = formatCountNoun(findStat(stats, /indexed public datasets/i), 'indexed dataset');
-    const changes = formatCountNoun(findStat(stats, /recorded status changes/i), 'recorded status change');
-    const detail = joinList([archives, datasets, changes]);
-    return `Audits record matching, organization name changes, splits, mergers, and identifier verification across connected federal archives.${detail ? ` This release spans ${detail}${catalogDateClause(updatedDate)}.` : ''}`;
-  },
-  'sec-corporate-reports': ({ stats, updatedDate }) => {
-    const sec = formatCountNoun(findStat(stats, /sec filings/i), 'SEC filing');
-    const facts = formatCountNoun(findStat(stats, /sec financial facts/i), 'reported financial fact');
-    const detail = joinList([sec, facts]);
-    return `Tracks public-company SEC EDGAR filings and structured XBRL financial facts separately from federal bankruptcy dockets.${detail ? ` Loaded records cover ${detail}${catalogDateClause(updatedDate)}.` : ''}`;
-  },
-  'bankruptcy-filings': ({ stats, updatedDate }) => {
-    const dockets = formatCountNoun(findStat(stats, /bankruptcy dockets/i), 'archived bankruptcy docket');
-    const snap = formatSummaryDate(findStat(stats, /snapshot date/i));
-    return `Searches named federal bankruptcy court dockets from the historical CourtListener archive snapshot separately from live SEC corporate filings.${dockets ? ` Loaded records cover ${dockets}${snap ? ` from the ${snap} snapshot` : ''}${catalogDateClause(updatedDate)}.` : ''}`;
-  },
-  'lobbying-and-outside-spending': ({ stats, updatedDate }) => {
-    const inHouse = findStat(stats, /in-house expenses/i);
-    const firm = findStat(stats, /firm income/i);
-    const matters = formatCountNoun(findStat(stats, /fec legal matters/i), 'FEC legal matter');
-    const detail = joinList([
-      inHouse && firm ? `${inHouse} in in-house lobbying expenses and ${firm} in outside firm income` : null,
-      matters,
-    ]);
-    return `Combines quarterly Senate LDA lobbying filings, FEC outside spending, FEC legal matters, and LD-203 conviction disclosures.${detail ? ` Loaded records include ${detail}${catalogDateClause(updatedDate)}.` : ''}`;
-  },
-  'campaign-committees-and-groups': ({ stats, updatedDate }) => {
-    const principal = formatCountNoun(findStat(stats, /principal committee/i), 'principal committee');
-    const jfc = formatCountNoun(findStat(stats, /joint fundraising/i), 'joint fundraising committee');
-    const orgs = formatCountNoun(findStat(stats, /organizations/i), 'IRS 527 organization');
-    const detail = joinList([principal, jfc, orgs]);
-    return `Combines FEC campaign committees, joint fundraising coalitions, and IRS Section 527 political organizations with Schedule A and B reports.${detail ? ` Loaded records cover ${detail}${catalogDateClause(updatedDate)}.` : ''}`;
-  },
-  'company-ownership-and-boards': ({ stats, updatedDate }) => {
-    const parents = formatCountNoun(findStat(stats, /ultimate parent/i), 'ultimate parent link');
-    const owners = formatCountNoun(findStat(stats, /10% owner/i), '10% owner link');
-    const directors = formatCountNoun(findStat(stats, /director links/i), 'board director link');
-    const detail = joinList([parents, owners, directors]);
-    return `Maps corporate parent-subsidiary trees, connected PACs, SEC 10% beneficial owners, and shared board directors.${detail ? ` Loaded links include ${detail}${catalogDateClause(updatedDate)}.` : ''}`;
-  },
-  'official-financial-disclosures': ({ stats, updatedDate }) => {
-    const senate = formatCountNoun(findStat(stats, /senate transactions/i), 'Senate transaction');
-    const exec = formatCountNoun(findStat(stats, /executive transactions/i), 'executive transaction');
-    const travel = formatCountNoun(findStat(stats, /reimbursement entries/i), 'judicial travel reimbursement');
-    const gifts = formatCountNoun(findStat(stats, /reported gifts/i), 'judicial gift');
-    const detail = joinList([senate, exec, travel, gifts]);
-    return `Unifies official financial disclosures across all three branches: Congress STOCK Act trades, executive Form 278-T filings, and judicial travel and gifts.${detail ? ` Loaded records include ${detail}${catalogDateClause(updatedDate)}.` : ''}`;
-  },
-  'former-officials-and-data-flags': ({ stats, updatedDate }) => {
-    const former = formatCountNoun(findStat(stats, /former official/i), 'former-official link');
-    const total = formatCountNoun(findStat(stats, /^source disagreements/i), 'source disagreement');
-    const detail = joinList([former, total ? `${total} (filing discrepancies, not ethics violations)` : null]);
-    return `Tracks former federal officials disclosed in lobbying filings alongside source-data discrepancy flags kept cleanly separated.${detail ? ` Loaded records include ${detail}${catalogDateClause(updatedDate)}.` : ''}`;
-  },
-  'hearings-and-witnesses': ({ stats, updatedDate }) => {
-    const witnesses = formatCountNoun(findStat(stats, /witness appearances/i), 'witness appearance');
-    const matches = formatCountNoun(findStat(stats, /accepted match/i), 'accepted lobbyist match', 'accepted lobbyist matches');
-    const detail = joinList([witnesses, matches]);
-    return `Pairs House, Senate, and Joint committee hearing transcripts with congressional witness appearances matched to registered lobbyists.${detail ? ` Loaded records include ${detail}${catalogDateClause(updatedDate)}.` : ''}`;
+  'identifier-verification': {
+    lead: 'How organizations are matched across public records, and which ones merged, split, or closed.',
+    counts: [
+      [/connected public archives/i, 'connected archive'],
+      [/indexed public datasets/i, 'dataset'],
+      [/recorded status changes/i, 'recorded change'],
+    ],
   },
 };
 
+/** Budget figures and the debt come from different sources and dates, so each gets its own sentence. */
+function summarizeBudget({ stats, updatedDate }: DashboardSummaryArgs): string {
+  const outlays = findStat(stats, /outlays/i);
+  const revenue = findStat(stats, /revenue/i);
+  const interest = findStat(stats, /net interest/i);
+  const debt = findStat(stats, /gross debt/i);
+  const period = statFor(stats, /outlays/i)?.periodLabel;
+  const debtDate = formatSummaryDate(statFor(stats, /gross debt/i)?.asOfDate);
+  const budgetSentence =
+    outlays && revenue
+      ? ` ${period ? `In ${period}, the` : 'The'} government spent ${outlays} and collected ${revenue}${interest ? `, with ${interest} going to interest` : ''}${catalogDateClause(updatedDate)}.`
+      : '';
+  const debtSentence = debt ? ` The federal debt, a separate daily figure, was ${debt}${debtDate ? ` on ${debtDate}` : ''}.` : '';
+  return `What the federal government collects, spends, and owes.${budgetSentence}${debtSentence}`;
+}
+
 /**
- * Hand-written, single-paragraph summary for each canonical dashboard (CL-UX-1 N3).
+ * Opening paragraph of a dashboard: what the page holds, then its main figures. Only complete
+ * figures are stated, and a figure that is missing is left out.
  */
 export function buildDashboardAtAGlance(args: DashboardSummaryArgs): string {
-  const id = args.id;
-  const builder = id
-    ? (DASHBOARD_SUMMARY_TEMPLATES[id] ?? DASHBOARD_SUMMARY_TEMPLATES[resolveDashboardLegacyId(id)])
-    : undefined;
-  if (builder) return builder(args);
-  const fallback = args.fallbackSummary?.trim();
-  if (fallback) return `${fallback}${catalogDateClause(args.updatedDate)}.`.replace(/\.\./g, '.');
-  return `${args.title} tracks linked federal public records${catalogDateClause(args.updatedDate)}.`;
-}
-
-interface TopicSummaryArgs {
-  topicId?: string;
-  topicName: string;
-  stats: KeyStat[];
-  updatedDate?: string | null;
-}
-
-const TOPIC_LEAD_SENTENCES: Record<string, string> = {
-  'economics-and-public-finance':
-    'Follows federal fiscal legislation, proposed budget rules, spending and tax bills, and lobbying disclosures on fiscal policy.',
-  energy:
-    'Follows energy legislation, committees, power and fuel rules, and industry lobbying on energy policy.',
-  'environmental-protection':
-    'Follows environmental legislation, water and air rules, committees, and lobbying disclosures on environmental protection.',
-  health:
-    'Follows health legislation, committees, drug and hospital agencies, and healthcare lobbying disclosures.',
-};
-
-/**
- * Hand-written, single-paragraph summary for each topic briefing (CL-UX-1 N3).
- */
-export function buildTopicAtAGlance(args: TopicSummaryArgs): string {
-  const lead =
-    (args.topicId && TOPIC_LEAD_SENTENCES[args.topicId]) ||
-    `${args.topicName} connects federal agencies, pending regulatory reviews, legislation, and lobbying disclosures on this subject.`;
-  const agencies = formatCountNoun(findStat(args.stats, /scoped agencies/i), 'core agency', 'core agencies');
-  const spendStat = args.stats.find((s) => /lobbying spend/i.test(s.label));
-  const spendVal = spendStat && isUsableValue(spendStat.value) ? String(spendStat.value).trim() : null;
-  const codeCount = spendStat?.unit?.trim();
-  const spendPhrase = spendVal
-    ? `${spendVal} in reported lobbying${codeCount ? ` across ${codeCount}` : ''}`
-    : null;
-  const items = joinList([agencies, spendPhrase]);
-  const second = items
-    ? ` This briefing tracks ${items}, alongside sampled OIRA rule reviews and recent bills${catalogDateClause(args.updatedDate)}.`
-    : '';
-  return `${lead}${second}`;
+  const slug = getCanonicalDashboardSlug(args.id ?? '');
+  if (slug === 'federal-budget') return summarizeBudget(args);
+  const summary = DASHBOARD_SUMMARIES[slug];
+  if (!summary) {
+    const text = args.fallbackSummary?.trim().replace(/\.$/, '') || `${args.title} from federal public records`;
+    return `${text}${catalogDateClause(args.updatedDate)}.`;
+  }
+  const figures = joinList([
+    ...(summary.phrases?.(args.stats) ?? []),
+    ...(summary.counts ?? []).map(([label, one, many]) => formatCountNoun(findStat(args.stats, label), one, many)),
+  ]);
+  if (!figures) return summary.lead;
+  return `${summary.lead} This page covers ${figures}${summary.closing?.(args.stats) ?? ''}${catalogDateClause(args.updatedDate)}.`;
 }

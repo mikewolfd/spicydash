@@ -143,6 +143,6 @@ test('escapeRegExp and shared date formatters work identically across callers', 
   assert.equal(formatIsoDate('not-a-date'), '');
 
   assert.equal(formatUtcShortDate('2026-12-15T14:30:00Z'), 'Dec 15, 2026');
-  assert.equal(formatUtcShortDate('2025-01-05'), 'Jan 05, 2025');
+  assert.equal(formatUtcShortDate('2025-01-05'), 'Jan 5, 2025');
   assert.equal(formatUtcShortDate('invalid', 'Fallback'), 'Fallback');
 });
