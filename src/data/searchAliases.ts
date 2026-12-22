@@ -52,6 +52,39 @@ export const SEARCH_ALIASES: readonly SearchAliasEntry[] = [
     ],
   },
   {
+    alias: 'ama',
+    sourceNote: 'AMA is the short name that the American Medical Association uses for itself.',
+    targets: [
+      {
+        query: 'American Medical Association',
+        preferredTitle: 'American Medical Association',
+        archetype: 'corporate-family',
+        entityKey: 'org:86d8d1a8e286c7e5',
+        sourceNote: 'Known as the AMA.',
+      },
+    ],
+  },
+  {
+    alias: 'nra',
+    sourceNote: 'NRA is used by both the National Rifle Association and the National Restaurant Association.',
+    targets: [
+      {
+        query: 'National Rifle Association of America',
+        preferredTitle: 'National Rifle Association of America',
+        archetype: 'corporate-family',
+        entityKey: 'org:16d9ca0fadde0b18',
+        sourceNote: 'Known as the NRA.',
+      },
+      {
+        query: 'National Restaurant Association',
+        preferredTitle: 'National Restaurant Association',
+        archetype: 'corporate-family',
+        entityKey: 'org:c57c8a0961e4a7f2',
+        sourceNote: 'Also shortened to NRA.',
+      },
+    ],
+  },
+  {
     alias: 'obamacare',
     sourceNote: 'Widely used common name for the Patient Protection and Affordable Care Act (Pub. L. 111-148).',
     targets: [

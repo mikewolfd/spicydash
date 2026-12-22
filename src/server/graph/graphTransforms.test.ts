@@ -481,3 +481,17 @@ test('role filters are worded for the record at the other end, unless a role run
   assert.equal(labels.former_official_of, 'Former official');
   assert.equal(labels.ten_percent_owner_of, formatRelationshipLabel('ten_percent_owner_of'));
 });
+
+test('an end date that is still ahead is a planned end, not the end of the link', () => {
+  const { edges } = buildProjectedGraphEdges(
+    [
+      relationshipRow({ valid_from: '1987-01-01', valid_through: '9998-12-31', date_precision: 'year', is_current: true }),
+      relationshipRow({ valid_from: '2001-01-01', valid_through: '2004-12-31', date_precision: 'year' }),
+    ],
+    indexPeople([], [], new DirectoryNames()), new Map(), new Map(), new Map()
+  );
+  assert.deepEqual(edges.map((e) => [e.validFrom, e.validThrough, e.scheduledEnd, e.datePrecision]), [
+    ['1987-01-01', undefined, '9998-12-31', 'year'],
+    ['2001-01-01', '2004-12-31', undefined, 'year'],
+  ]);
+});

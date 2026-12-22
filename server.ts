@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { getLiveActivityFeed } from './src/server/activity/feedService.ts';
 import { compressResponses } from './src/server/compression.ts';
 import { getAgencyActivitySlices } from './src/server/graph/agencyActivitySlices.ts';
+import { getCandidateRaces } from './src/server/graph/candidateRaces.ts';
 import { getMultiCatalogData } from './src/server/graph/graphStore.ts';
 import {
   apiNotFoundHandler,
@@ -33,6 +34,7 @@ const preload = createStartupPreload([
   { name: 'precomputedTrails', run: () => getPrecomputedTrailsBundle(false) },
   { name: 'liveActivity', run: () => getLiveActivityFeed(false) },
   { name: 'liveInsights', run: () => getAllLiveInsights(false) },
+  { name: 'candidateRaces', run: () => getCandidateRaces() },
   { name: 'agencyActivitySlices', run: () => getAgencyActivitySlices() },
 ]);
 

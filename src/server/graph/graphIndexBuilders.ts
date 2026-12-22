@@ -274,7 +274,12 @@ function isOpaqueGraphId(val: string): boolean {
 }
 
 /** A relationship with how exact its dates are ("year", "exact_day" and so on), as the source states. */
-export type DatedGraphEdge = GraphEdgeRecord & { datePrecision?: string };
+/**
+ * `validFrom` and `validThrough` are ISO dates; `datePrecision` says how much of them the
+ * source knew ("year", "exact_day"). An end that is still ahead is `scheduledEnd`, never
+ * `validThrough`, so no page can show the link as already over.
+ */
+export type DatedGraphEdge = GraphEdgeRecord & { datePrecision?: string; scheduledEnd?: string };
 
 export function buildProjectedGraphEdges(
   relRows: Record<string, unknown>[],
@@ -293,6 +298,7 @@ export function buildProjectedGraphEdges(
   const relationshipCounts: Record<string, number> = {};
   let conflictEdgeCount = 0;
   let maxProjectedAsOfIso = '';
+  const today = new Date().toISOString().slice(0, 10);
   const edges: DatedGraphEdge[] = [];
 
   for (const r of relRows) {
@@ -366,6 +372,8 @@ export function buildProjectedGraphEdges(
     // An "unknown" date is a stand-in (1 January of some year), so the record is shown undated.
     const datePrecision = str(r.date_precision);
     const hasDates = datePrecision !== 'unknown';
+    const end = hasDates ? formatIsoDate(r.valid_through) : '';
+    const isAhead = end > today;
     edges.push({
       key: str(r.relationship_key),
       relationshipType: relType,
@@ -377,7 +385,8 @@ export function buildProjectedGraphEdges(
       objectKind: objectResolved.kind,
       roleDetail,
       validFrom: (hasDates && formatIsoDate(r.valid_from)) || undefined,
-      validThrough: (hasDates && formatIsoDate(r.valid_through)) || undefined,
+      validThrough: (!isAhead && end) || undefined,
+      ...(isAhead ? { scheduledEnd: end } : {}),
       ...(datePrecision ? { datePrecision } : {}),
       isCurrent: parseGraphBool(r.is_current),
       conflict: isConflict,

@@ -166,12 +166,12 @@ export const CASES: SearchBenchmarkCase[] = [
     const secondOk = r.matches.length < 2 || r.matches[1].title.toLowerCase() !== 'clarence thomas' || /not confirmed as the same person/i.test(r.matches[1].subtitle);
     return { ok: r.matches.length > 0 && !hasLeak && confirmedFirst && secondOk, actual: `${firstTitle(r)} | ${r.matches[1]?.subtitle ?? '(single match)'}` };
   }},
-  { id: 64, query: 'nra', category: 'M4 Org initials', offline: 'words nra', top: { archetype: 'corporate-family' }, expectDescription: 'National Rifle Association first; <=2 computed-initials laws', check: (r) => {
+  { id: 64, query: 'nra', category: 'M4 Org initials', offline: 'alias corporate-family/org:16d9ca0fadde0b18', top: { archetype: 'corporate-family' }, expectDescription: 'National Rifle Association first; <=2 computed-initials laws', check: (r) => {
     const first = firstTitle(r);
     const lawCount = r.matches.filter((m) => m.archetype === 'popular-act').length;
     return { ok: /national rifle association/i.test(first) && lawCount <= 2, actual: `${first} (${lawCount} law hits)` };
   }},
-  { id: 65, query: 'ama', category: 'M4 Org initials', offline: 'words ama', expectDescription: 'American Medical Association present; <=2 computed-initials laws', check: (r) => {
+  { id: 65, query: 'ama', category: 'M4 Org initials', offline: 'alias corporate-family/org:86d8d1a8e286c7e5', top: { archetype: 'corporate-family', key: 'org:86d8d1a8e286c7e5' }, expectDescription: 'American Medical Association present; <=2 computed-initials laws', check: (r) => {
     const hasAma = r.matches.some((m) => /american medical association/i.test(m.title));
     const lawCount = r.matches.filter((m) => m.archetype === 'popular-act').length;
     return { ok: hasAma && lawCount <= 2, actual: `${firstTitle(r)} (${lawCount} law hits)` };

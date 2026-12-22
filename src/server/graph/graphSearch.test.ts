@@ -4,13 +4,14 @@ import { createAtlas } from '../../utils/graphKernel.ts';
 import type { RankableSearchMatch } from '../../utils/searchRanking.ts';
 import { committeeIndex, DirectoryNames, indexPeople } from '../directory.ts';
 import type { ExtendedSearchResult } from '../extendedSearchService.ts';
+import { latestCandidateRaces } from './candidateRaces.ts';
 import { searchCatalogData, type SearchData, type SearchSources } from './graphSearch.ts';
 import type { OrgEntityMeta, RefspecAgencyRow, RefspecPopularActRow } from './graphTypes.ts';
 
 interface Fixture {
   agencies?: { name: string; short: string; orgId?: string; codes?: string[] }[];
   orgs?: (Partial<OrgEntityMeta> & Pick<OrgEntityMeta, 'orgId' | 'canonicalName' | 'orgKind'>)[];
-  people?: { id: string; name: string; role?: string; bioguide?: string; termEnd?: string }[];
+  people?: { id: string; name: string; role?: string; bioguide?: string; termEnd?: string; candidate?: string }[];
   acts?: { name: string; law: string }[];
 }
 
@@ -39,7 +40,7 @@ function directoryOf({ agencies = [], orgs = [], people = [], acts = [] }: Fixtu
   const indexed = indexPeople(
     people.map((p) => ({
       person_id: p.id, canonical_name: p.name, primary_role: p.role ?? 'lobbyist', bioguide_id: p.bioguide,
-      audience: 'publishable', status: 'active', as_of: '2026-11-22',
+      fec_candidate_id: p.candidate, audience: 'publishable', status: 'active', as_of: '2026-11-22',
     })),
     people.filter((p) => p.termEnd).map((p) => ({
       bioguide_id: p.bioguide, terms: [{ chamber: 'senate', state: 'MN', party: 'Democrat', start: '1801-03-04', end: p.termEnd }],
@@ -79,6 +80,7 @@ function sourcesOf(extended: Partial<ExtendedSearchResult> = {}): SearchSources 
     agencyActivity: async () => {
       throw new Error('not used in these tests');
     },
+    candidateRaces: async () => new Map(),
   };
 }
 
@@ -171,4 +173,54 @@ test('a record source that is down is reported to the reader', async () => {
   };
   const res = await search({}, 'rural hospital', sources);
   assert.match(res.guidanceMessage ?? '', /could not check bills, court cases, rules/);
+});
+
+const company = (orgId: string, canonicalName: string, edgeCount = 0) => ({ orgId, canonicalName, edgeCount, orgKind: 'sam_registrant' });
+const LOOKALIKES = [
+  company('org:1', 'East Preparatory Academy'),
+  company('org:2', 'Edgebrook Park Apartments'),
+  company('org:3', 'The Erie Parking Authority'),
+];
+
+test('an official acronym lists no record that only shares its initials', async () => {
+  const res = await search(
+    {
+      agencies: [{ name: 'Environmental Protection Agency', short: 'EPA', codes: ['EPA'] }],
+      orgs: [...LOOKALIKES, company('org:4', 'EPA Coatings LLC')],
+      acts: [{ name: 'Energy Policy Act', law: '102-486' }],
+    },
+    'EPA'
+  );
+  assert.deepEqual(res.matches.map((m) => m.title), ['Environmental Protection Agency', 'EPA Coatings LLC']);
+  assert.equal(res.totalMatches, 2);
+  assert.equal(res.identifierNote, 'EPA is the Regulations.gov code for the Environmental Protection Agency.');
+});
+
+test('without an official match, two records by initials come after every title match', async () => {
+  const res = await search({ orgs: [...LOOKALIKES, company('org:4', 'EPA Coatings LLC'), company('org:5', 'New EPA Supply')] }, 'epa');
+  const titles = res.matches.map((m) => m.title);
+  assert.equal(titles.length, 4);
+  assert.deepEqual(new Set(titles.slice(0, 2)), new Set(['EPA Coatings LLC', 'New EPA Supply']));
+  assert.deepEqual(res.matches.map((m) => m.matchReason), [
+    'Title contains “epa”', 'Title contains “epa”', 'Initials spell EPA', 'Initials spell EPA',
+  ]);
+  assert.equal(res.totalMatches, 4);
+});
+
+test('two candidates of one name are told apart by the race each ran in', async () => {
+  const races = latestCandidateRaces([
+    { candidate_id: 'H2AL05169', election_year: 2022, office: 'H', office_state: 'AL', office_district: '05' },
+    { candidate_id: 'H8CA43119', election_year: 2008, office: 'H', office_state: 'CA', office_district: '43' },
+    { candidate_id: 'S4OH00219', election_year: 2024, office: 'S', office_state: 'OH', office_district: '00' },
+  ]);
+  assert.equal(races.get('S4OH00219'), 'U.S. Senate, OH, 2024');
+  const people = [
+    { id: 'person:1', name: 'John Roberts', role: 'federal_candidate', candidate: 'H2AL05169' },
+    { id: 'person:2', name: 'John Roberts', role: 'federal_candidate', candidate: 'H8CA43119' },
+  ];
+  const res = await search({ people }, 'john roberts', { ...sourcesOf(), candidateRaces: async () => races });
+  assert.deepEqual(new Set(res.matches.map((m) => m.subtitle)), new Set([
+    'Federal candidate · U.S. House, AL-5, 2022', 'Federal candidate · U.S. House, CA-43, 2008',
+  ]));
+  assert.deepEqual(res.matches.map((m) => m.matchReason), ['Name', 'Name']);
 });

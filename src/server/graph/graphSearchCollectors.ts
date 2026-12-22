@@ -33,6 +33,7 @@ import {
   formatOrgKindLabel,
   formatPopularActSubtitle,
 } from './graphIndexBuilders.ts';
+import type { ExplainedMatch } from './matchReasons.ts';
 import type {
   ExecutiveOrderArchiveRow,
   MultiCatalogDataCache,
@@ -95,7 +96,7 @@ export function buildAgencyMatch(
   agencyNameByIri: ReadonlyMap<string, string>,
   context = '',
   rank: SearchRankSignals = {}
-): RankableSearchMatch {
+): ExplainedMatch {
   const parentName = ag.parent ? agencyNameByIri.get(ag.parent) : undefined;
   return {
     key: ag.resource_iri,
@@ -113,6 +114,7 @@ export function buildAgencyMatch(
       .filter(Boolean)
       .join(' · '),
     rank,
+    ...(context ? { matchReason: context } : {}),
   };
 }
 
@@ -198,7 +200,7 @@ export function buildCommitteeMatch(
   data: SearchDirectory,
   c: CommitteeEntry,
   alternativeName?: string
-): RankableSearchMatch {
+): ExplainedMatch {
   const orgId = data.committeeOrgIdByCode.get(c.system_code.toLowerCase());
   const linkedRecords = orgId ? (data.edgeCountByEntityId.get(orgId) ?? 0) : 0;
   const parent = c.parentCode ? data.committees.lookup(c.parentCode) : undefined;
@@ -219,15 +221,16 @@ export function buildCommitteeMatch(
       .join(' · '),
     catalog: 'congressional-tech',
     rank: { linkedRecords },
+    ...(alternativeName ? { matchReason: alternativeName } : {}),
   };
 }
 
-function buildOrganizationMatch(
+export function buildOrganizationMatch(
   data: SearchDirectory,
   org: OrgEntityMeta,
   query: string,
   alternative?: Name
-): RankableSearchMatch {
+): ExplainedMatch {
   const committee =
     org.orgKind === 'congressional_committee' ? data.committees.lookup(org.committeeSystemCode ?? org.orgId) : undefined;
   const alternativeText = alternative && `${alternative.kind} “${alternative.label}”`;
@@ -246,6 +249,7 @@ function buildOrganizationMatch(
     subtitle: [isOfficialCode ? org.agencyCode : alternativeText, buildOrgSubtitle(org)].filter(Boolean).join(' · '),
     catalog: 'spicyentities',
     ...(isOfficialCode ? { identifierMatched: query.toUpperCase() } : {}),
+    ...(alternativeText ? { matchReason: alternativeText } : {}),
     rank: {
       officialCode: isOfficialCode,
       linkedRecords: org.edgeCount,
@@ -255,11 +259,11 @@ function buildOrganizationMatch(
   };
 }
 
-function buildPersonResult(person: Person, alternative?: Name): RankableSearchMatch {
+function buildPersonResult(person: Person, alternative?: Name): ExplainedMatch {
   const match = personMatch(person);
-  return alternative
-    ? { ...match, subtitle: `${alternative.kind} “${alternative.label}” · ${match.subtitle}` }
-    : match;
+  if (!alternative) return match;
+  const otherName = `${alternative.kind} “${alternative.label}”`;
+  return { ...match, subtitle: `${otherName} · ${match.subtitle}`, matchReason: otherName };
 }
 
 /**
