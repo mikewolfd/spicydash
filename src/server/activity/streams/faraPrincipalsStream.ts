@@ -1,6 +1,7 @@
 import type { LiveActivityItem } from '../../../types/entities.ts';
 import { asString as str } from '../../../utils/civicPrimitives.ts';
 import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
+import { titleCaseOrg } from '../../insights/core/coreTypes.ts';
 import {
   clipActivityText,
   compareDescDate,
@@ -40,8 +41,9 @@ export function transformFaraPrincipalActivityRows(
     const pairKey = `${r.reg}::${r.rawPrincipal.toLowerCase()}`;
     if (seenPairs.has(pairKey)) continue;
     seenPairs.add(pairKey);
-    const principal = normalizeDisplayName(r.rawPrincipal);
-    const agent = normalizeDisplayName(agentByRegistration.get(r.reg) ?? '');
+    const principal = titleCaseOrg(r.rawPrincipal);
+    const agentAsFiled = agentByRegistration.get(r.reg);
+    const agent = agentAsFiled ? titleCaseOrg(agentAsFiled) : '';
     const detailParts = [
       r.country,
       agent ? `Represented in the U.S. by ${agent}` : '',

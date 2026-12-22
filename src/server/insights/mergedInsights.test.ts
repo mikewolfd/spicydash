@@ -65,7 +65,7 @@ const distress = (withoutClosingDate: number | null) =>
 
 test('the bankruptcy page loads with raw counts, the right date and a real comparison', () => {
   const page = merge('bankruptcy-filings', [distress(821_225)]);
-  assert.equal(page.cardHeadline, '34,653,306 federal bankruptcy cases are on record as of Sep 19, 2022');
+  assert.equal(page.cardHeadline, '34,653,306 federal bankruptcy cases are in a copy of court records made on Sep 19, 2022');
   assert.deepEqual(
     page.comparisonChart.points.map((p) => p.primaryValue),
     [33_832_081, 821_225]

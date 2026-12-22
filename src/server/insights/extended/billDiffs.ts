@@ -135,7 +135,7 @@ export function transformBillDiffs(
       : billWithCongress(top.billId)
     : '';
   const headline = top
-    ? `${topName} changed the most between two versions: ${top.total.toLocaleString('en-US')} sections`
+    ? `${topName} changed the most of the bills compared: ${top.total.toLocaleString('en-US')} sections between two versions`
     : `${comparisons} pairs of bill versions compared`;
 
   return {

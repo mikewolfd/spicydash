@@ -40,7 +40,7 @@ export function transformProviderIntegrity(
       stafferNote: 'cms_open_payments_summaries · national count',
     }),
   ]);
-  const headline = `Drug and device makers paid clinicians ${formatUsdCompact(general.amount)} in ${year}, not counting research`;
+  const headline = `Drug and device makers reported paying clinicians ${formatUsdCompact(general.amount)} in ${year}, not counting research`;
 
   const dashboard: InsightDashboard = {
     ...base,

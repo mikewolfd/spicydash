@@ -139,8 +139,8 @@ export function buildRulemakingInsight(
   const count = underReview.length.toLocaleString('en-US');
   const period = 'received since January 2024';
   const slowest = ranked[0].office.label;
-  const headline = `${count} federal rules are waiting for White House review, and half of the reviews received since January 2024 took more than ${medianOiraDays} days`;
-  const summary = `The White House regulatory office (OIRA) lists ${count} rules under review. Half of the reviews ${period} took more than ${medianOiraDays} days. ${slowest} rules waited longest, ${Math.round(ranked[0].mean)} days on average.`;
+  const headline = `${count} federal rules and notices are under White House review, and half of the finished reviews received since January 2024 took more than ${medianOiraDays} days`;
+  const summary = `The White House regulatory office (OIRA) lists ${count} rules and notices under review. Half of the finished reviews ${period} took more than ${medianOiraDays} days. ${slowest} rules waited longest, ${Math.round(ranked[0].mean)} days on average.`;
   const stats: KeyedStat[] = [
     {
       key: 'pending-reviews',
@@ -148,7 +148,7 @@ export function buildRulemakingInsight(
       value: count,
       numericValue: underReview.length,
       unitKind: 'count',
-      plainNote: 'Rules now under review at the White House regulatory office',
+      plainNote: 'Rules and notices now under review at the White House regulatory office',
       stafferNote: 'oira_reviews · Under Review',
     },
     {

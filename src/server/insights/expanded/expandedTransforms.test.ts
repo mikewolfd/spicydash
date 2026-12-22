@@ -278,7 +278,16 @@ test('all 9 graph dashboards are built from the catalog data', () => {
 test('company figures count companies, not repeated source rows', () => {
   assert.equal(figure('insight-corporate-shadow-footprint', 'subsidiaries'), '2');
   assert.equal(figure('insight-corporate-shadow-footprint', 'sponsored-pacs'), '1');
-  assert.match(dashboard('insight-corporate-shadow-footprint').cardHeadline, /RTX Corporation has the most subsidiaries on record: 2/);
+  assert.match(dashboard('insight-corporate-shadow-footprint').cardHeadline, /RTX Corporation has had the most subsidiaries on record: 2, past and present/);
+});
+
+test('the joint fundraising finding says only that the source names a candidate', () => {
+  const page = dashboard('insight-jfc-coalitions');
+  assert.match(page.cardHeadline, /^Jeanne Shaheen is the named candidate on \d+ joint fundraising committees/);
+  const text = JSON.stringify(page);
+  assert.doesNotMatch(text, /taken part in \d|[Ss]hared by \d+ candidates/);
+  // One of the test committees names two candidates; every other names one.
+  assert.match(page.comparisonChart.subtitle, /names only one candidate for \d+ of the \d+ joint committees/);
 });
 
 test('shared directors are found as pairs of companies, and identical filers share a row', () => {

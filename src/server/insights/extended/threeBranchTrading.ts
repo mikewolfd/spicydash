@@ -1,5 +1,6 @@
 import type { DataTableRow } from '../../../types/visualizations.ts';
 import type { InsightDashboard } from '../../../types/entities.ts';
+import { countOf, joinNames } from '../../joinNames.ts';
 import {
   asOptionalNumber,
   asString as str,
@@ -40,6 +41,8 @@ interface Filer {
 }
 
 const TRADES_PER_BRANCH = 6;
+const CHARTED_ASSETS = 7;
+const MAX_NAMED_LEADERS = 2;
 const NO_TICKER = new Set(['', '--', 'N/A']);
 
 /** Filers by report ID. A trade is tied to its filer by that ID, never by name. */
@@ -121,15 +124,65 @@ export interface TradeFilerSources {
   executiveFilings?: SourceRow[];
 }
 
-/** The most traded tickers, each with the asset name that filers use most. */
-function mostTradedAssets(rows: SourceRow[]): { label: string; count: number }[] {
-  return topCounts(rows, 'ticker', '')
-    .filter((t) => !NO_TICKER.has(t.key))
-    .slice(0, 7)
-    .map(({ key, count }) => {
-      const [name] = topCounts(rows.filter((r) => str(r.ticker) === key), 'asset_name', '');
-      return { label: name ? `${name.key} (${key})` : key, count };
-    });
+/**
+ * An amended report repeats the trades of the report it corrects. A trade that the same filer
+ * lists in two reports counts once; equal lines inside one report are separate trades.
+ */
+function withoutRepeatedTrades(rows: SourceRow[], filers: ReadonlyMap<string, Filer>): SourceRow[] {
+  const linesByTrade = new Map<string, Map<string, SourceRow[]>>();
+  for (const row of rows) {
+    const report = str(row.report_id);
+    const trade = [
+      filers.get(report)?.name ?? report, formatIsoDate(row.transaction_date), str(row.owner), str(row.ticker),
+      str(row.asset_name), str(row.transaction_type), str(row.amount_raw),
+    ].join('|');
+    const byReport = linesByTrade.get(trade) ?? new Map<string, SourceRow[]>();
+    byReport.set(report, [...(byReport.get(report) ?? []), row]);
+    linesByTrade.set(trade, byReport);
+  }
+  return [...linesByTrade.values()].flatMap((byReport) =>
+    [...byReport.values()].reduce((most, lines) => (lines.length > most.length ? lines : most))
+  );
+}
+
+interface TradedAsset {
+  label: string;
+  senators: number;
+  trades: number;
+}
+
+/** Stocks and funds by how many senators traded them, each under the name that filers use most. */
+function assetsTradedByMostSenators(rows: SourceRow[], filers: ReadonlyMap<string, Filer>): TradedAsset[] {
+  const byTicker = new Map<string, SourceRow[]>();
+  for (const row of rows) {
+    const ticker = str(row.ticker);
+    if (NO_TICKER.has(ticker) || !filers.has(str(row.report_id))) continue;
+    byTicker.set(ticker, [...(byTicker.get(ticker) ?? []), row]);
+  }
+  return [...byTicker]
+    .map(([ticker, trades]) => {
+      const [name] = topCounts(trades, 'asset_name', '');
+      return {
+        label: name ? `${name.key} (${ticker})` : ticker,
+        senators: new Set(trades.map((r) => filers.get(str(r.report_id))?.name)).size,
+        trades: trades.length,
+      };
+    })
+    .sort((a, b) => b.senators - a.senators || b.trades - a.trades || a.label.localeCompare(b.label));
+}
+
+/** The leading asset, or every leader when several were traded by the same number of senators. */
+function tradingHeadline(assets: TradedAsset[], years: string): string | null {
+  const [top] = assets;
+  if (!top) return null;
+  const leaders = assets.filter((a) => a.senators === top.senators);
+  if (leaders.length > MAX_NAMED_LEADERS) {
+    return `No single stock or fund stands out: ${leaders.length} were each traded by ${countOf(top.senators, 'senator', 'senators')}, ${years}`;
+  }
+  const names = joinNames(leaders.map((a) => a.label));
+  return leaders.length === 1
+    ? `${names} was traded by ${countOf(top.senators, 'senator', 'senators')}, more than any other stock or fund, ${years}`
+    : `${names} were each traded by ${countOf(top.senators, 'senator', 'senators')}, more than any other stock or fund, ${years}`;
 }
 
 export function transformThreeBranchTrading(
@@ -159,11 +212,13 @@ export function transformThreeBranchTrading(
   );
 
   const coverage = (trades: Trade[]) => readableSpan(trades.map((t) => t.date));
-  const assets = mostTradedAssets(senateTx.rows);
-  const [top] = assets;
-  const headline = top
-    ? `${top.label} is the stock or fund senators traded most often: ${top.count.toLocaleString('en-US')} of ${senateTx.totalRows.toLocaleString('en-US')} reported trades, ${yearSpan(senate.map((t) => t.date))}`
-    : `${senateTx.totalRows.toLocaleString('en-US')} trades by senators are on record, ${coverage(senate)}`;
+  const senateTrades = withoutRepeatedTrades(senateTx.rows, senators);
+  const assets = assetsTradedByMostSenators(senateTrades, senators);
+  const withoutTicker = senateTx.rows.filter((r) => NO_TICKER.has(str(r.ticker))).length;
+  const headline =
+    tradingHeadline(assets, yearSpan(senate.map((t) => t.date))) ??
+    `${senateTx.totalRows.toLocaleString('en-US')} trades by senators are on record, ${coverage(senate)}`;
+  const tickerNote = `${withoutTicker.toLocaleString('en-US')} of ${countOf(senateTx.totalRows, 'Senate trade', 'Senate trades')} give no ticker symbol, such as bonds, and are not ranked.`;
   const coverageNote = [
     `Senate trades run ${coverage(senate)}`,
     ...(house.length > 0 ? [`House trades ${coverage(house)}`] : []),
@@ -177,7 +232,7 @@ export function transformThreeBranchTrading(
     dataSource: 'live',
     cardHeadline: headline,
     cardSummary: `${headline}. ${coverageNote}.`,
-    takeaways: [`${coverageNote}.`],
+    takeaways: [...(withoutTicker > 0 ? [tickerNote] : []), `${coverageNote}.`],
     stats: [
       countStat({
         key: 'senate-trades',
@@ -217,15 +272,16 @@ export function transformThreeBranchTrading(
     comparisonChart: {
       id: 'three-branch-top-tickers',
       sourceTable: 'senate_disclosure_transactions',
-      title: 'Stocks and funds senators traded most often',
-      subtitle: `Number of trades reported by senators, ${coverage(senate)}. Trades without a ticker symbol, such as bonds, are not counted.`,
-      primarySeriesName: 'Reported trades',
+      title: 'Stocks and funds traded by the most senators',
+      subtitle: `Number of senators who reported a trade, ${coverage(senate)}. ${withoutTicker > 0 ? tickerNote : ''}`.trim(),
+      primarySeriesName: 'Senators',
       unit: 'count',
       points: makeBars(
-        assets.map((asset) => ({
+        assets.slice(0, CHARTED_ASSETS).map((asset) => ({
           label: asset.label,
-          value: asset.count,
-          valueLabel: `${asset.count.toLocaleString('en-US')} trades`,
+          value: asset.senators,
+          valueLabel: countOf(asset.senators, 'senator', 'senators'),
+          meta: countOf(asset.trades, 'trade', 'trades'),
         }))
       ),
     },
@@ -265,7 +321,7 @@ export async function buildThreeBranchTradingInsight(
       ctx.read('executive_disclosure_filings', ['filing_id', 'official_name', 'source_url'], 10_000),
       ctx.read(
         'senate_disclosure_transactions',
-        ['report_id', 'transaction_date', 'ticker', 'asset_name', 'transaction_type', 'amount_raw', 'amount_upper_usd'],
+        ['report_id', 'transaction_date', 'owner', 'ticker', 'asset_name', 'transaction_type', 'amount_raw', 'amount_upper_usd'],
         10_000
       ),
       ctx.read(

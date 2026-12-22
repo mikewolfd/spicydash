@@ -5,8 +5,8 @@ import {
   asString as str,
   formatIsoDate,
 } from '../../../utils/civicPrimitives.ts';
-import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
 import { formatUsdCompact } from '../../../utils/formatters.ts';
+import { titleCaseOrg } from '../core/coreTypes.ts';
 import { optionalSortValue } from '../../dashboardSources.ts';
 import { countStat } from '../insightStats.ts';
 import {
@@ -79,13 +79,13 @@ export function transformForeignFootprint(
   const top = countries[0];
   const topOpen = openCountries[0];
   const headline = top
-    ? `${top.key} has had more registered foreign clients in the U.S. than any other country: ${top.count.toLocaleString('en-US')} of ${total} registered ${yearSpan(registered)}`
-    : `${total} foreign clients are on file with the Justice Department`;
+    ? `More foreign agent registrations name clients in ${top.key} than in any other country: ${top.count.toLocaleString('en-US')} of ${total}, ${yearSpan(registered)}`
+    : `${total} foreign agent registrations are on file with the Justice Department`;
 
   const rows: DataTableRow[] = contributors.slice(0, 12).map((c, idx) => ({
     id: `foreign-${idx}`,
     cells: {
-      entity: normalizeDisplayName(c.name),
+      entity: titleCaseOrg(c.name),
       country: c.country,
       contribution: formatUsdCompact(c.largest),
       filings: c.filings.toLocaleString('en-US'),
@@ -114,9 +114,9 @@ export function transformForeignFootprint(
     stats: [
       countStat({
         key: 'principals',
-        label: 'FARA principals',
+        label: 'Foreign client registrations',
         value: principals.totalRows,
-        plainNote: 'Foreign governments, parties and companies that registered agents work for',
+        plainNote: 'Each names a foreign government, party or company that a U.S. agent works for. One client can be registered many times.',
         scopeNote: `Registered ${dates}, including ended ones`,
         stafferNote: 'fara_foreign_principals · rows',
       }),
@@ -146,10 +146,10 @@ export function transformForeignFootprint(
     ],
     comparisonChart: {
       id: 'foreign-fara-countries',
-      title: 'Countries with the most registered foreign clients',
-      subtitle: `Registrations with the Justice Department from ${dates}, including ended ones.`,
+      title: 'Countries with the most foreign agent registrations',
+      subtitle: `Registrations with the Justice Department from ${dates}, including ended ones. One client can be registered many times.`,
       sourceTable: 'fara_foreign_principals',
-      primarySeriesName: 'Registered foreign clients',
+      primarySeriesName: 'Registrations',
       unit: 'count',
       points: makeBars(
         countries.map((c) => ({

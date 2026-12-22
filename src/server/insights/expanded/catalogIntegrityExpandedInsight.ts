@@ -88,6 +88,18 @@ const CHANGE_PHRASES: Record<string, string> = {
   split: 'split one organization into several',
 };
 
+/** The federal college directory (IPEDS) supplies most of these records, which a reader cannot guess. */
+const fromCollegeDirectory = (event: LifecycleEventRow): boolean => /^IPEDS\b/.test(event.evidence);
+
+const NEARLY_ALL = 0.9;
+
+function changesHeadline(events: LifecycleEventRow[], top: { kind: string; count: number } | undefined): string {
+  if (!top) return 'No changes to organization or person records are on file';
+  const colleges = events.filter((e) => e.event_kind === top.kind && fromCollegeDirectory(e)).length;
+  const scope = colleges >= top.count * NEARLY_ALL ? ', nearly all of them colleges and trade schools' : '';
+  return `${top.count.toLocaleString('en-US')} of ${events.length.toLocaleString('en-US')} recorded changes ${CHANGE_PHRASES[top.kind] ?? 'update a record'}${scope}`;
+}
+
 const MAX_CHANGE_ROWS = 20;
 
 export function hydrateCatalogIntegrityInsight(
@@ -147,9 +159,7 @@ export function hydrateCatalogIntegrityInsight(
     dataSource: 'live',
     releaseId: fed?.releaseShortId || data.entitiesRelease,
     updatedDate: entitiesDate || refspecDate,
-    cardHeadline: topChange
-      ? `${topChange.count.toLocaleString('en-US')} of ${data.lifecycleEvents.length.toLocaleString('en-US')} recorded changes ${CHANGE_PHRASES[topChange.kind] ?? 'update a record'}`
-      : 'No changes to organization or person records are on file',
+    cardHeadline: changesHeadline(data.lifecycleEvents, topChange),
     cardSummary: `Tracks ${data.lifecycleEvents.length.toLocaleString('en-US')} mergers, name changes and closures, and ${data.entityRedirects.length.toLocaleString('en-US')} old identifiers that now point to a newer record.`,
     stats: [
       countStat({

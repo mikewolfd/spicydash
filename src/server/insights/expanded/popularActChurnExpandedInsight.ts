@@ -67,7 +67,7 @@ export function hydratePopularActChurnInsight(
   const newest = newestNamedLaws(data.popularActs);
   const [topTitle, topCount] = topTitles[0] ?? ['', 0];
   const headline = topTitle
-    ? `More named laws are filed under ${uscTitleLabel(topTitle)} than any other part of the U.S. Code: ${topCount.toLocaleString('en-US')} of ${entries} index entries`
+    ? `More entries in the index of named laws point to ${uscTitleLabel(topTitle)} than to any other title of the U.S. Code: ${topCount.toLocaleString('en-US')} of ${entries}`
     : `The index of named laws has ${entries} entries`;
 
   return {

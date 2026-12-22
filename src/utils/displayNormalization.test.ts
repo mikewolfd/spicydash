@@ -295,3 +295,34 @@ test('a city with its postal code finds the state', () => {
   assert.equal(stateOf('Kansas City'), null);
   assert.equal(stateOf('Paris, FR'), null);
 });
+
+test('a state code after a place stays in capitals, a word that only looks like one does not', () => {
+  const kept = [
+    ['OR SENATE REPUBLICAN NOMINEE FUND 2022', 'OR Senate Republican Nominee Fund 2022'],
+    ['MI PAC', 'MI PAC'],
+    ['SEIU MI STATE COUNCIL', 'SEIU MI State Council'],
+    ['TRINTY HEALTH MI', 'Trinty Health MI'],
+    ['NATIONAL CHURCH RESIDENCES MERCEDARIAN OF CLEVELAND OH', 'National Church Residences Mercedarian of Cleveland OH'],
+    ['PRESBYTERIAN VILLAGES OF MI', 'Presbyterian Villages of MI'],
+    ['NGP VII DAYTON OH LLC', 'NGP VII Dayton OH LLC'],
+    ['CITY OF TROY AL', 'City of Troy AL'],
+    ['GUITAR SOCIETY OF SOUTHERN OR', 'Guitar Society of Southern OR'],
+  ];
+  for (const [raw, shown] of kept) assert.equal(normalizeDisplayName(raw), shown);
+  const words = [
+    ['FINANCE COMMITTEE FOR THOMAS OH', 'Finance Committee for Thomas Oh'],
+    ['MI CASITA DAY CARE CENTER INC', 'Mi Casita Day Care Center Inc.'],
+    ['OH BOY INDUSTRIES LLC', 'Oh Boy Industries LLC'],
+    ['LEE & OH LLC', 'Lee & Oh LLC'],
+    ['YO RE MI INC', 'Yo Re Mi Inc.'],
+    ['NO MO PAC', 'No Mo PAC'],
+    ['COX ENTERPRISES INC ET AL', 'Cox Enterprises Inc. Et Al'],
+  ];
+  for (const [raw, shown] of words) assert.equal(normalizeDisplayName(raw), shown);
+});
+
+test('every version code of the Government Publishing Office is written out', () => {
+  const codes = ['as', 'pap', 'rcs', 'rch', 'ris', 'cds', 'rth', 'rts', 'fph', 'lts', 'ips'];
+  for (const code of codes) assert.doesNotMatch(formatBillVersionCode(code), /^[A-Z]+$/, code);
+  assert.equal(formatBillVersionCode('RCS'), 'Reference change (Senate)');
+});

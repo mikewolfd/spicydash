@@ -9,6 +9,7 @@ import { formatCleanDateToken } from '../../../utils/civicLabelFormatters.ts';
 import { formatCoverageStatDisplay } from '../../../utils/coverageDisplay.ts';
 import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
 import { readRowsByRowGroupKey } from '../../core/parquetSlice.ts';
+import { titleCaseOrg } from '../../insights/core/coreTypes.ts';
 import { logDegradedRead } from '../../logger.ts';
 import { getLiveManifest } from '../../manifestService.ts';
 import { buildCandidateMatchesDossier } from '../dossierContext.ts';
@@ -128,7 +129,7 @@ function buildRegistrationsTable(
         id: `fp-${registration}-${idx}`,
         cells: {
           registrant: registrantName(registration) || 'Name not reported',
-          principal: normalizeDisplayName(principal),
+          principal: titleCaseOrg(principal),
           regNo: registration,
           registered: formatCleanDateToken(s(p.registration_date)) || '—',
           status: isTerminated(p) ? 'Terminated' : 'No termination reported',
@@ -233,7 +234,7 @@ function buildSameNameChoice(
     rollupMode,
     [...byClient.values()].map((p) => ({
       key: `${s(p.registration_number)}::${s(p.principal_name)}`,
-      name: normalizeDisplayName(s(p.principal_name)),
+      name: titleCaseOrg(s(p.principal_name)),
       detail: [
         normalizeDisplayName(s(p.country)),
         s(p.registration_date) ? `Registered ${formatCleanDateToken(s(p.registration_date))}` : '',
@@ -269,7 +270,7 @@ export function transformForeignPrincipalDossier(
     ),
   };
   const registrantByNumber = new Map(
-    registrantRows.map((r) => [s(r.registration_number), normalizeDisplayName(s(r.registrant_name))])
+    registrantRows.filter((r) => s(r.registrant_name)).map((r) => [s(r.registration_number), titleCaseOrg(s(r.registrant_name))])
   );
   const registrantName = (registration: string) => registrantByNumber.get(registration) ?? '';
   const registrations = new Set(scope.rows.map((p) => s(p.registration_number)));
@@ -295,7 +296,7 @@ export function transformForeignPrincipalDossier(
   const title = {
     country: normalizeDisplayName(s(first.country)),
     registrant: registrantName(firstRegistration) || `FARA registration ${firstRegistration}`,
-    principal: normalizeDisplayName(s(first.principal_name)),
+    principal: titleCaseOrg(s(first.principal_name)),
   }[scope.kind];
   const filingsSentence = !filingsKnown
     ? ''

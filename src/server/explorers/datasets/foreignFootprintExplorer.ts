@@ -10,6 +10,7 @@ import {
   type ExplorerLoaderContext,
   type ExplorerRow,
 } from '../explorerCore.ts';
+import { titleCaseOrg } from '../../insights/core/coreTypes.ts';
 import { countryName } from '../../placeNames.ts';
 import { NOT_REPORTED, fmtReportedUsd } from '../../reportedText.ts';
 
@@ -29,7 +30,7 @@ export function transformLdaForeignEntityRows(
         ? normalizeDisplayName(s(r.country_display || r.country))
         : NOT_REPORTED;
       const ownership = asOptionalNumber(r.ownership_percentage);
-      const entityName = normalizeDisplayName(s(r.name));
+      const entityName = titleCaseOrg(s(r.name));
       const uuid = s(r.filing_uuid);
       return {
         id: `lda-fe-${i}`,
@@ -68,7 +69,7 @@ export function transformFaraPrincipalExplorerRows(
   const regMap = new Map<string, string>();
   for (const r of regRows) {
     const rn = s(r.registration_number);
-    if (rn) regMap.set(rn, normalizeDisplayName(s(r.registrant_name)));
+    if (rn && s(r.registrant_name)) regMap.set(rn, titleCaseOrg(s(r.registrant_name)));
   }
   return fpRows
     .filter((r) => s(r.principal_name))
@@ -92,7 +93,7 @@ export function transformFaraPrincipalExplorerRows(
         id: `fara-fp-${regNum}-${i}`,
         _filterVal: country,
         cells: {
-          principal: normalizeDisplayName(principalNameRaw),
+          principal: principalNameRaw ? titleCaseOrg(principalNameRaw) : NOT_REPORTED,
           country,
           registrant: regMap.get(regNum) || NOT_REPORTED,
           regNum: regNum || NOT_REPORTED,

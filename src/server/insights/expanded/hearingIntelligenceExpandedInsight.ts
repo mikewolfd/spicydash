@@ -111,10 +111,10 @@ export function hydrateHearingIntelligenceInsight(
   const top = hearingOrganizations[0];
   const appearances = distinctWitnessCount.toLocaleString('en-US');
   const lobbyists = distinctLobbyistCount.toLocaleString('en-US');
-  const lobbyistSentence = `${lobbyists} registered lobbyists testified at hearings ${appearances} times${asOf}.`;
+  const lobbyistSentence = `At least ${lobbyists} registered lobbyists testified at hearings, ${appearances} times in all${asOf}.`;
   const headline = top
-    ? `${top.label} sent more witnesses to Congress than any other organization: ${top.linked.size.toLocaleString('en-US')} people`
-    : `${lobbyists} registered lobbyists testified at hearings ${appearances} times`;
+    ? `More witnesses spoke for the ${top.label} than for any other organization in the hearings on record: ${top.linked.size.toLocaleString('en-US')} people`
+    : `At least ${lobbyists} registered lobbyists testified at hearings, ${appearances} times in all`;
 
   return {
     ...base,

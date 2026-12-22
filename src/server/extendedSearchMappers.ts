@@ -1,4 +1,5 @@
 import { groupOrderDocuments } from './graph/eoCorrections.ts';
+import { titleCaseOrg } from './insights/core/coreTypes.ts';
 import { normalizeDisplayName } from '../utils/displayNormalization.ts';
 import {
   asNumber as n,
@@ -241,8 +242,8 @@ export function mapFaraSearchRows(rows: Record<string, unknown>[]): ExtendedSear
   for (const r of rows) {
     const regNum = s(r.registration_number);
     const filedName = s(r.principal_name);
-    const name = normalizeDisplayName(filedName);
-    if (!regNum || !name) continue;
+    if (!regNum || !filedName) continue;
+    const name = titleCaseOrg(filedName);
     const dedupeKey = `${regNum}:${name.toLowerCase()}`;
     if (seenFara.has(dedupeKey)) continue;
     seenFara.add(dedupeKey);

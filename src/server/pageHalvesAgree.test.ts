@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { DASHBOARD_DIRECTORY_BY_ID } from '../data/dashboardDirectory.ts';
+import { filterSortPaginateExplorerRows } from './explorers/explorerCore.ts';
+import { transformFccFilingExplorerRows } from './explorers/datasets/telecomIndependentExplorer.ts';
 import { transformApaCourtDocketRows } from './explorers/datasets/loperBrightRiskExplorer.ts';
 import { transformAwardRecipientRows } from './explorers/datasets/awardRecipients.ts';
 import { transformFaraPrincipalExplorerRows } from './explorers/datasets/foreignFootprintExplorer.ts';
@@ -10,6 +12,7 @@ import { transformPopularActRows } from './explorers/datasets/popularActChurnExp
 import { titleCaseOrg } from './insights/core/coreTypes.ts';
 import { aggregateOutsideSpending } from './insights/core/outsideSpending.ts';
 import { rankAwardRecipients } from './insights/extended/awardRecipients.ts';
+import { transformTelecomIndependent } from './insights/extended/telecomIndependent.ts';
 import { transformLoperBrightRisk } from './insights/extended/loperBrightRisk.ts';
 import { reportedJudicialGifts } from './judicialDisclosureRules.ts';
 import { committeesWithFinanceReports } from './outsideSpendingRules.ts';
@@ -65,11 +68,15 @@ test('agency lawsuits: both halves count the same cases and name them the same w
   const dockets = ['899 Administrative Procedures Act', '2899 Admin Proc Act/Review', '442 Civil Rights: Jobs'].map((nature_of_suit, i) => ({
     cl_docket_id: i + 1, case_name: `Doe v. Agency ${i}`, court: 'District Court, District of Columbia', docket_number: `1:26-cv-${i}`, date_filed: '2026-12-18', nature_of_suit,
   }));
+  // One docket in the source has no case name. It is still a case.
+  dockets[1].case_name = '';
   const summary = transformLoperBrightRisk(base('insight-loper-bright-risk'), 'r1', 'Dec 22, 2026', table([]), 0, table(dockets));
   const label = 'Review of a federal agency decision';
   const inTable = transformApaCourtDocketRows(dockets).filter((r) => r.cells.suit === label).length;
   assert.equal(inTable, 2);
   assert.equal(summary.tables[0].totalMatches, inTable);
+  assert.equal(transformApaCourtDocketRows(dockets).length, dockets.length);
+  assert.deepEqual(new Set(summary.tables[0].rows.map((r) => r.cells.caseName)), new Set(['Doe v. Agency 0', 'Case name not reported']));
   assert.deepEqual(new Set(summary.tables[0].rows.map((r) => r.cells.suit)), new Set([label]));
 });
 
@@ -102,4 +109,17 @@ test('initials in an all-capitals name stay in capitals, ordinary short words do
   ]) {
     assert.equal(titleCaseOrg(raw), shown);
   }
+});
+
+test('FCC filings: a bar counts the filings that its bureau filter lists', () => {
+  const rows = [
+    { id_submission: '1', date_received: '2026-12-01', proceedings: [{ name: '1', bureau_name: 'Office of Engineering & Technology' }, { name: '2', bureau_name: 'Wireline Competition Bureau' }] },
+    { id_submission: '2', date_received: '2026-12-02', proceedings: [{ name: '3', bureau_name: 'Office of Engineering and Technology' }] },
+  ];
+  const summary = transformTelecomIndependent(base('insight-telecom-independent'), 'r', 'd', table(rows), 0);
+  const records = transformFccFilingExplorerRows(rows);
+  for (const bar of summary.comparisonChart.points) {
+    assert.equal(filterSortPaginateExplorerRows(records, { filter: bar.label }).totalRows, bar.primaryValue, bar.label);
+  }
+  assert.deepEqual(summary.comparisonChart.points.map((p) => p.primaryValue), [2, 1]);
 });

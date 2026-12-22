@@ -184,7 +184,7 @@ const DASHBOARD_SUMMARIES: Readonly<Record<string, DashboardSummary>> = {
   'foreign-agent-registrations': {
     lead: 'Foreign governments, parties, and companies whose U.S. agents registered with the Justice Department.',
     figures: [
-      count('principals', 'foreign client'),
+      count('principals', 'registration of a foreign client', 'registrations of foreign clients'),
       count('registrants', 'registered agent'),
       count('without-end-date', 'entry with no end date reported', 'entries with no end date reported'),
     ],
@@ -333,8 +333,8 @@ const DASHBOARD_SUMMARIES: Readonly<Record<string, DashboardSummary>> = {
     lead: 'The official subject lists that Congress and agencies use to sort bills, rules, and lobbying reports.',
     figures: [
       count('vocabularies', 'subject list'),
-      count('terms', 'subject'),
-      count('relationships', 'link between subjects', 'links between subjects'),
+      count('terms', 'entry', 'entries'),
+      count('relationships', 'link between entries', 'links between entries'),
     ],
   },
   'identifier-verification': {

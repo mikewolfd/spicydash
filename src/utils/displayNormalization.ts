@@ -170,7 +170,32 @@ function isStateCodeInPlaceContext(code: string, prefix: string, suffix: string,
   if (/^\d{5}(?:-\d{4})?\b/.test(ctx.next)) return true;
   if (/^[/[]/.test(prefix) && /^[/\]]/.test(suffix)) return true;
   if (ctx.prev.endsWith(',') && (ctx.isLast || /^[,;)]/.test(suffix)) && !NAME_LIKE_STATE_CODES.has(code)) return true;
-  return isStateCodeInOrganizationName(code, ctx);
+  return isStateCodeAfterPlace(code, prefix, suffix, ctx) || isStateCodeInOrganizationName(code, ctx);
+}
+
+// Kinds of organization that put their town and state last: "CHURCH RESIDENCES OF DUBLIN OH".
+const LOCAL_BRANCH_RE = /\b(?:church|club|health|hospital|housing|ministries|residences?|temple)\b/i;
+
+// What follows a state inside a company name: "NGP V DAYTON OH LLC", "MI PAC", "SEIU MI STATE COUNCIL".
+const AFTER_STATE_WORDS = new Set(['fund', 'inc', 'llc', 'lp', 'opco', 'pac', 'pllc', 'ssa', 'state', 'tc']);
+
+/**
+ * "PRESBYTERIAN VILLAGES OF MI", "DAYTON OH LLC", "TRINITY HEALTH MI". MI, OH and MO are also a Spanish
+ * word, an exclamation and a surname ("MI CASITA", "OH BOY", "THOMAS OH"), so each case needs a clue.
+ */
+function isStateCodeAfterPlace(code: string, prefix: string, suffix: string, ctx: TitleCaseContext): boolean {
+  const prev = bareWord(ctx.prev);
+  if (ctx.isLast && prev === 'of') return /^(?:LA|MI|MO|MS|NE|OH|OK)$/.test(code);
+  if (code === 'AL') return ctx.isLast && prev !== 'et' && /\b(?:city|county|town) of\b/i.test(ctx.text);
+  if (code === 'NE') return ctx.isLast && (prev === 'avenue' || (LOCAL_BRANCH_RE.test(ctx.text) && /\bof \S+$/i.test(ctx.text)));
+  if (code === 'OK') return ctx.isLast && LOCAL_GOVERNMENT_RE.test(ctx.text);
+  if (!/^(?:MI|MO|OH)$/.test(code)) return false;
+  if (ctx.isLast) return LOCAL_BRANCH_RE.test(ctx.text) || (suffix.startsWith(')') && !prefix.endsWith('('));
+  const next = bareWord(ctx.next);
+  if (ctx.isFirst) return next === 'pac' || next === 'state';
+  // "LEE & OH LLC", "YO RE MI INC", "NO MO PAC" and "DON MO LLC" are not places.
+  if (!AFTER_STATE_WORDS.has(next) || /^(?:and|no|re|)$/.test(prev) || ctx.prev.endsWith('!')) return false;
+  return code === 'MI' || prev === 'of' || ctx.text.toUpperCase().split(` ${code}`)[0].includes(' ');
 }
 
 /** "FETTERMAN FOR MI", "MI SENATE", "NW MO", "CITY OF KENNETT MO", "NC OH VICTORY". */
@@ -182,6 +207,10 @@ function isStateCodeInOrganizationName(code: string, ctx: TitleCaseContext): boo
     /^(?:senate|congressional)$/.test(next) ||
     (!isNickname && (STATE_OFFICE_WORDS.has(next) || /^\d+(?:st|nd|rd|th)$/.test(next)));
   if (namesOffice && !/^(?:IN|ME|OR)$/.test(code)) return true;
+  // A name does not begin with the conjunction: "OR SENATE REPUBLICAN NOMINEE FUND".
+  if (namesOffice && code === 'OR' && ctx.isFirst) return true;
+  if (code === 'OR' && ctx.isLast && DIRECTION_WORDS.has(prev)) return true;
+  if (ctx.isLast && /^(?:senate|congress)$/.test(prev) && !isNickname && !WORD_LIKE_STATE_CODES.has(code)) return true;
   const isCampaignTarget = prev === 'for' || prev === '4';
   if (isCampaignTarget && !isNickname && (ctx.isLast || /^\d+$/.test(next)) && !/^(?:HI|IN|ME|OR)$/.test(code)) return true;
   if (WORD_LIKE_STATE_CODES.has(code)) return false;

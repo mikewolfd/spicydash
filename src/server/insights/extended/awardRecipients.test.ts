@@ -41,7 +41,7 @@ test('the awards page leads with all agencies and labels the one-agency detail',
   const leases = table([{ snapshot_date: '2026-11-06', state: 'CA', lease_expiration_date: '2030-01-01' }]);
   const out = transformContractingAtlas(base, 'r1', 'Dec 22, 2026', awards, leases, table(RECIPIENTS));
 
-  assert.match(out.cardHeadline, /^California Department of Health Care Services received \$119\.15B in federal awards over the past 12 months/);
+  assert.match(out.cardHeadline, /^California Department of Health Care Services was awarded \$119\.15B in federal money over the past 12 months/);
   assert.equal(out.stats[0].value, '$188.03B');
   assert.equal(out.stats[0].periodLabel, 'Past 12 months');
   assert.match(out.comparisonChart.subtitle, /catalog dated Dec 22, 2026/);

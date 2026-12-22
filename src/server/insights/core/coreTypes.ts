@@ -305,10 +305,10 @@ const BRACKETED_ACRONYM_RE = /^[("'\u2018\u201c[]+[A-Z0-9&]{2,6}[)"'\u2019\u201d
 const SHORT_WORDS = new Set(
   `
   abe doe act ada add age aid air ali all am amy an ana and ann apt art as at ave bar bay be bee
-  ben big bio bob box boy bus by cal cap car che co com con cox ctr cty cut da dan day de
+  ben big bin bio bob box boy bus by cal cap car che co com con cox ctr cty cut da dan day de
   del dem des dev di do dog don dos dow dr dry du eco el elk elm en end era et eva eye far
   fay fed for fox fun gas gay gem gen geo get go god gov gun gus guy hal hay her hi his ho
-  hon hot hub ian ice ida if ike in inc ind inn int ira is its ivy jan jay jeb jet jim job
+  hon hot hub ian ibn ice ida if ike in inc ind inn int ira is its ivy jan jay jeb jet jim job
   joe jon joy jr kai kay ken key kim kit la lab las law le lea lee leo les let liz los lot
   lou low ltd lyn mac mae map mar mas max may me med meg mel men mfg mid min mr mrs ms my
   nam nan nat ned net new no non nor not now oak of off oh oil ola old on one or org ost our
