@@ -20,6 +20,8 @@ export interface ProductionDistTarget {
   description: string;
   /** The server's process id. */
   pid: number;
+  /** Why the server stopped, with its own error text; null while it runs. */
+  exitReason: () => string | null;
   close: () => Promise<void>;
 }
 
@@ -129,14 +131,14 @@ export async function startServerProcess(args: string[], timeoutMs?: number): Pr
   const exitReason = () =>
     child.exitCode === null && child.signalCode === null
       ? null
-      : `The server stopped before it was ready (exit ${child.exitCode ?? child.signalCode}).\n${errorText.trim()}`;
+      : `The server stopped (exit ${child.exitCode ?? child.signalCode}).\n${errorText.trim()}`;
   try {
     await waitForServerReady(baseUrl, { timeoutMs, exitReason });
   } catch (err) {
     await stopChild(child);
     throw err;
   }
-  return { baseUrl, description: `a new server for this checkout at ${baseUrl}`, pid, close: () => stopChild(child) };
+  return { baseUrl, description: `a new server for this checkout at ${baseUrl}`, pid, exitReason, close: () => stopChild(child) };
 }
 
 export async function startProductionDistTarget(): Promise<ProductionDistTarget> {
