@@ -46,6 +46,8 @@ export interface InsightDashboard {
   stafferBrief: string;
   stats: KeyStat[];
   comparisonChart: ComparisonChartSection;
+  /** Charts of the other sources on a merged page, shown after the page chart. */
+  supportingCharts?: ComparisonChartSection[];
   moneySectionTitle?: string;
   moneySectionNote?: string;
   moneyItems?: MoneyItem[];
