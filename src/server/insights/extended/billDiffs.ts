@@ -153,8 +153,6 @@ export function transformBillDiffs(
             `${billWithCongress(top.billId)} gained ${top.added.toLocaleString('en-US')} sections, lost ${top.removed.toLocaleString('en-US')} and had ${top.modified.toLocaleString('en-US')} edited between these versions: ${top.transition}.`,
           ]
         : []),
-      amendmentNote,
-      `The data also holds ${sapCount.toLocaleString('en-US')} White House statements on bills.`,
     ],
     stats: [
       countStat({
@@ -207,6 +205,7 @@ export function transformBillDiffs(
             .filter(Boolean)
             .join(' · '),
           destination: billDestination(p.billId),
+          tableFilter: { tab: 'diffs', filter: billWithCongress(p.billId) },
         }))
       ),
     },

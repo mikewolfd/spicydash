@@ -206,6 +206,17 @@ describe('page parts', () => {
             primarySeriesName: 'Open',
             points: [point],
           },
+          supportingCharts: [
+            {
+              id: 'open-by-year',
+              unit: 'count',
+              title: 'Open recommendations by year',
+              subtitle: '',
+              primarySeriesName: 'Open',
+              points: [{ label: '2025', primaryValue: 7, primaryLabel: '7' }],
+            },
+          ],
+          takeaways: ['GAO marked 12 of them as a priority.'],
         }}
         onExplore={(request) => explored.push(request)}
         onSubmitSearch={() => undefined}
@@ -215,5 +226,7 @@ describe('page parts', () => {
     );
     fireEvent.click(screen.getByRole('button', { name: /filter table/i }));
     assert.deepEqual(explored, [{ query: 'Department of Defense', filter: 'open', page: 1 }]);
+    assert.ok(screen.getByText('Open recommendations by year'));
+    assert.ok(screen.getByText(/marked 12 of them as a priority/));
   });
 });

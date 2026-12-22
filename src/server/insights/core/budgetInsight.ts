@@ -3,14 +3,12 @@ import type {
   DataTableRow,
 } from '../../../types/visualizations.ts';
 import type { InsightDashboard } from '../../../types/entities.ts';
-import { formatOrdinal } from '../../../utils/civicPrimitives.ts';
+import { asNumber, formatIsoDate, formatOrdinal } from '../../../utils/civicPrimitives.ts';
 import { computeYoYPercent } from '../../../utils/chartMath.ts';
 import { formatUsdCompact } from '../../../utils/formatters.ts';
 import { composeCongressBillUrl } from '../../../utils/officialUrlComposer.ts';
 import {
   formatShortDate,
-  toIsoDate,
-  toNum,
   type CboCostEstimateRow,
   type CboEvalActualRow,
   type CboHistoricalBudgetRow,
@@ -103,9 +101,9 @@ function readHistoricalBudget(rows: CboHistoricalBudgetRow[]): {
     const variable = String(r.variable ?? '').trim().toLowerCase();
     if (GDP_SHARE_UNITS.has(unit) && DEFICIT_SHARE_VARIABLES.has(variable)) {
       // CBO prints a deficit as a negative share.
-      entryFor(byFy, fy).deficitPctGdp = -toNum(r.value);
+      entryFor(byFy, fy).deficitPctGdp = -asNumber(r.value);
     } else if (unit === 'billions_of_dollars' && HISTORICAL_VARIABLES[variable]) {
-      entryFor(byFy, fy)[HISTORICAL_VARIABLES[variable]] = toNum(r.value);
+      entryFor(byFy, fy)[HISTORICAL_VARIABLES[variable]] = asNumber(r.value);
     }
   }
   return { byFy, vintage };
@@ -146,12 +144,12 @@ function evalActualKey(row: CboEvalActualRow): BudgetAmountKey | undefined {
 function readEvalActuals(rows: CboEvalActualRow[]): Map<number, FyBudgetEntry> {
   const byFy = new Map<number, FyBudgetEntry>();
   for (const r of rows) {
-    const fy = Math.round(toNum(r.fiscal_year));
+    const fy = Math.round(asNumber(r.fiscal_year));
     if (fy < 1990) continue;
     const entry = entryFor(byFy, fy);
-    entry.gdp = Math.max(entry.gdp, toNum(r.gdp_billions));
+    entry.gdp = Math.max(entry.gdp, asNumber(r.gdp_billions));
     const key = evalActualKey(r);
-    if (key) entry[key] = toNum(r.actual_value_billions);
+    if (key) entry[key] = asNumber(r.actual_value_billions);
   }
   return byFy;
 }
@@ -300,14 +298,14 @@ function buildBudgetSpendingItems(params: {
 function buildBudgetCostEstimateRows(costEstimates: CboCostEstimateRow[]): DataTableRow[] {
   const sortedBills = [...costEstimates]
     .filter((b) => b.title && b.pub_date)
-    .sort((a, b) => toIsoDate(b.pub_date).localeCompare(toIsoDate(a.pub_date)))
+    .sort((a, b) => formatIsoDate(b.pub_date).localeCompare(formatIsoDate(a.pub_date)))
     .slice(0, 6);
 
   return sortedBills.map((b, idx) => {
-    const pubIso = toIsoDate(b.pub_date);
+    const pubIso = formatIsoDate(b.pub_date);
     const titleStr = String(b.title ?? '').trim();
     const descStr = String(b.description ?? '').trim() || 'No description provided';
-    const cites = Math.round(toNum(b.report_citation_count));
+    const cites = Math.round(asNumber(b.report_citation_count));
     const congressUrl =
       (b.bill_id ? composeCongressBillUrl(b.bill_id, b.congress) : null) ??
       composeCongressBillUrl(titleStr, b.congress);
@@ -331,7 +329,7 @@ function buildBudgetCostEstimateRows(costEstimates: CboCostEstimateRow[]): DataT
         : undefined,
       sortValues: {
         published: pubIso,
-        congress: toNum(b.congress),
+        congress: asNumber(b.congress),
       },
       stafferNote: `bill_id ${b.bill_id ?? 'N/A'} · ${cites} committee report citation${cites === 1 ? '' : 's'}`,
     };
@@ -347,13 +345,13 @@ interface FederalDebt {
 
 function latestFederalDebt(debtObs: TreasuryDebtRow[]): FederalDebt | null {
   const latest = [...debtObs]
-    .filter((d) => toNum(d.total_debt_usd) > 0 && toIsoDate(d.record_date))
-    .sort((a, b) => toIsoDate(b.record_date).localeCompare(toIsoDate(a.record_date)))[0];
+    .filter((d) => asNumber(d.total_debt_usd) > 0 && formatIsoDate(d.record_date))
+    .sort((a, b) => formatIsoDate(b.record_date).localeCompare(formatIsoDate(a.record_date)))[0];
   if (!latest) return null;
-  const asOf = toIsoDate(latest.record_date);
+  const asOf = formatIsoDate(latest.record_date);
   return {
-    totalUsd: toNum(latest.total_debt_usd),
-    publicUsd: toNum(latest.public_debt_usd),
+    totalUsd: asNumber(latest.total_debt_usd),
+    publicUsd: asNumber(latest.public_debt_usd),
     asOf,
     asOfLabel: formatShortDate(asOf),
   };
@@ -521,7 +519,7 @@ export function buildBudgetInsight(
       : null;
   const discretionary =
     entry.discretionary > 0
-      ? `Congress set ${formatUsdCompact(entry.discretionary * 1e9)} of it in yearly spending bills, ${latest.outlayPct(entry.discretionary)}% of spending. The rest follows standing law.`
+      ? `Congress set ${formatUsdCompact(entry.discretionary * 1e9)} of the spending in yearly bills, ${latest.outlayPct(entry.discretionary)}% of the total. The rest follows standing law.`
       : null;
   const revenueMix =
     entry.indivTax > 0
@@ -541,7 +539,7 @@ export function buildBudgetInsight(
     whyItMatters: debt
       ? `Federal debt stood at ${formatUsdCompact(debt.totalUsd)} on ${debt.asOfLabel}.`
       : '',
-    takeaways: [interest, discretionary, revenueMix].filter((line): line is string => line !== null),
+    takeaways: [discretionary, revenueMix].filter((line): line is string => line !== null),
     stats: budgetStats(latest, debt, sourceNote, sourceTable),
     comparisonChart: scaledUsdChart(
       {

@@ -121,7 +121,7 @@ export function registerInsightRoutes(app: Express): void {
         const params = {
           insightId: id,
           query: clampStr(req.query.q, 120),
-          filter: clampStr(req.query.filter, 120, 'all'),
+          filter: clampStr(req.query.filter, 256, 'all'),
           tab: req.query.tab ? clampStr(req.query.tab, 80) : undefined,
           sort: req.query.sort ? clampStr(req.query.sort, 80) : undefined,
           dir: (req.query.dir === 'asc' ? 'asc' : 'desc') as 'asc' | 'desc',

@@ -44,6 +44,8 @@ const SEC_FORM_NAMES: Readonly<Record<string, string>> = {
   'DEF 14A': 'Shareholder meeting notice',
 };
 
+const NO_FORM = 'Unspecified';
+
 function secFormLabel(form: string): string {
   const name = SEC_FORM_NAMES[form];
   return name ? `${name} (Form ${form})` : `Form ${form}`;
@@ -61,8 +63,8 @@ function secFormTable(filings: ExtendedTableSlice, scope: string): DataTableSect
       { key: 'amendments', label: 'Corrections', align: 'right' },
       { key: 'dates', label: 'Filing dates' },
     ],
-    rows: topCounts(filings.rows, 'form').map(({ key, count }) => {
-      const rows = filings.rows.filter((r) => str(r.form, 'Unspecified') === key);
+    rows: topCounts(filings.rows, 'form', NO_FORM).map(({ key, count }) => {
+      const rows = filings.rows.filter((r) => str(r.form, NO_FORM) === key);
       const amendments = rows.filter((r) => r.is_amendment === true).length;
       return {
         id: `sec-form-${key}`,
@@ -96,7 +98,7 @@ export function transformCorporateDistress(
       : `${issuers} ${issuers === 1 ? 'company' : 'companies'}`;
   const dates = readableSpan(filings.rows.map((r) => formatIsoDate(r.filing_date)));
   const secScope = `Covers ${companies} only, ${dates}. Other public companies are not in this data.`;
-  const byForm = topCounts(filings.rows, 'form');
+  const byForm = topCounts(filings.rows, 'form', NO_FORM);
   const topForm = byForm[0];
   const filingsCount = filings.totalRows.toLocaleString('en-US');
   const headline = topForm
@@ -163,7 +165,7 @@ export function transformCorporateDistress(
     // The SEC finding. The bankruptcy page writes its own from the figures above.
     cardHeadline: headline,
     cardSummary: `Bankruptcy cases as of ${copied}, and SEC filings by ${companies}. The two are not linked.`,
-    takeaways: [secScope],
+    takeaways: [],
     comparisonChart: {
       id: 'distress-sec-forms',
       title: `What ${companies} filed with the SEC`,
@@ -171,7 +173,13 @@ export function transformCorporateDistress(
       sourceTable: 'sec_filings',
       primarySeriesName: 'SEC filings',
       unit: 'count',
-      points: makeBars(byForm.map((f) => ({ label: secFormLabel(f.key), value: f.count }))),
+      points: makeBars(
+        byForm.map((f) => ({
+          label: secFormLabel(f.key),
+          value: f.count,
+          tableFilter: f.key === NO_FORM ? undefined : { tab: 'sec', filter: f.key },
+        }))
+      ),
     },
     tables: [secFormTable(filings, secScope)],
   };

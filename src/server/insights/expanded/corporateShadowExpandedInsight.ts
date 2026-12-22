@@ -1,6 +1,7 @@
 import type { InsightDashboard } from '../../../types/entities.ts';
 import { titleCaseOrg } from '../core/coreTypes.ts';
 import { directoryDestination } from '../../graph/graphIndexBuilders.ts';
+import { namesOfOneEntity, subsidiariesFilter } from '../../tableFilterNames.ts';
 import { countStat, rankedBars } from '../insightStats.ts';
 import { rankByLinkedRecords } from './entityLinkRankings.ts';
 import type { ExpandedGraphHydrationContext } from './expandedGraphHelpers.ts';
@@ -16,6 +17,7 @@ export function hydrateCorporateShadowInsight(
   const sponsors = rankByLinkedRecords(data.edges, ['connected_organization'], 'object');
   const topParents = parents.slice(0, 10).map((p) => ({ ...p, name: titleCaseOrg(p.label) }));
   const top = topParents[0];
+  const isOneParent = namesOfOneEntity(parents.map((p) => p.label));
   const summary = top
     ? `${top.name} has had the most subsidiaries on record, ${top.linked.size.toLocaleString('en-US')} counting past and present ones. The data links ${subsidiaries.length.toLocaleString('en-US')} subsidiaries to ${parents.length.toLocaleString('en-US')} parent companies, and ${sponsoredPacs.length.toLocaleString('en-US')} political committees to the companies, unions and other groups they name${nowSuffix}.`
     : `The data links ${sponsoredPacs.length.toLocaleString('en-US')} political committees to the companies, unions and other groups they name${nowSuffix}.`;
@@ -62,6 +64,7 @@ export function hydrateCorporateShadowInsight(
         primaryLabel: `${p.linked.size.toLocaleString('en-US')} subsidiaries`,
         meta: `${p.current.toLocaleString('en-US')} current`,
         destination: directoryDestination(data, p.id),
+        tableFilter: isOneParent(p.label) ? { tab: 'ownership', filter: subsidiariesFilter(p.label) } : undefined,
       })),
     },
     tables: [

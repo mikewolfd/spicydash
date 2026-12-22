@@ -4,6 +4,7 @@ import type {
   LiveArchetypeDossier,
 } from '../../types/entities.ts';
 import type { CivicDestination, EntityArchetypeId } from '../../types/navigation.ts';
+import type { ComparisonChartSection } from '../../types/visualizations.ts';
 import { parseDistrictCode } from '../../utils/districtParser.ts';
 import {
   findAgencyRecord,
@@ -411,12 +412,12 @@ export function validateInsightDestinations(
     })),
   }));
 
-  const comparisonChart = {
-    ...insight.comparisonChart,
-    points: insight.comparisonChart.points.map((pt) =>
+  const validateChart = (chart: ComparisonChartSection): ComparisonChartSection => ({
+    ...chart,
+    points: chart.points.map((pt) =>
       pt.destination ? { ...pt, destination: stripDeadDest(data, pt.destination) } : pt
     ),
-  };
+  });
 
   const moneyItems = insight.moneyItems?.map((item) =>
     item.destination ? { ...item, destination: stripDeadDest(data, item.destination) } : item
@@ -425,7 +426,8 @@ export function validateInsightDestinations(
   return {
     ...insight,
     tables,
-    comparisonChart,
+    comparisonChart: validateChart(insight.comparisonChart),
+    ...(insight.supportingCharts ? { supportingCharts: insight.supportingCharts.map(validateChart) } : {}),
     ...(moneyItems ? { moneyItems } : {}),
   };
 }

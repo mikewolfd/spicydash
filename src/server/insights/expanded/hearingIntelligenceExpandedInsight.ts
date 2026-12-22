@@ -1,6 +1,8 @@
 import type { DataTableRow, DataTableSection } from '../../../types/visualizations.ts';
 import type { InsightDashboard } from '../../../types/entities.ts';
 import { sourceTables } from '../../dashboardSources.ts';
+import { namesOfOneEntity } from '../../tableFilterNames.ts';
+import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
 import { directoryDestination } from '../../graph/graphIndexBuilders.ts';
 import { countStat } from '../insightStats.ts';
 import { witnessMatchTable } from '../witnessMatches.ts';
@@ -109,6 +111,7 @@ export function hydrateHearingIntelligenceInsight(
 
   const asOf = witnessAsOfDate ? ` (as of ${witnessAsOfDate})` : '';
   const top = hearingOrganizations[0];
+  const isOneOrganization = namesOfOneEntity(hearingOrganizations.map((org) => org.label));
   const appearances = distinctWitnessCount.toLocaleString('en-US');
   const lobbyists = distinctLobbyistCount.toLocaleString('en-US');
   const lobbyistSentence = `At least ${lobbyists} registered lobbyists testified at hearings, ${appearances} times in all${asOf}.`;
@@ -133,15 +136,7 @@ export function hydrateHearingIntelligenceInsight(
     updatedDate: witnessAsOfDate,
     cardHeadline: headline,
     cardSummary: `${headline}. ${lobbyistSentence}`,
-    takeaways: [
-      ...(top ? [`${headline}.`] : []),
-      `${lobbyistSentence} One person can testify many times.`,
-      ...(data.congressionalRecordingCount > 0
-        ? [
-            `The video archive lists ${data.congressionalRecordingCount.toLocaleString('en-US')} committee videos, including excerpts, from official channels.`,
-          ]
-        : []),
-    ],
+    takeaways: [],
     stats: [
       ...(witnessCount > 0
         ? [
@@ -181,7 +176,8 @@ export function hydrateHearingIntelligenceInsight(
     comparisonChart: {
       id: 'hearing-intelligence-chart',
       title: 'Organizations that sent the most witnesses to Congress',
-      subtitle: 'Different people who testified for each organization, in the hearings on record.',
+      subtitle:
+        'Different people who testified for each organization, in the hearings on record. The records table lists every appearance.',
       variant: 'horizontal',
       primarySeriesName: 'Witnesses',
       unit: 'count',
@@ -191,6 +187,9 @@ export function hydrateHearingIntelligenceInsight(
         primaryValue: org.linked.size,
         primaryLabel: `${org.linked.size.toLocaleString('en-US')} people`,
         destination: directoryDestination(data, org.id),
+        tableFilter: isOneOrganization(org.label)
+          ? { tab: 'witnesses', filter: normalizeDisplayName(org.label) }
+          : undefined,
       })),
     },
     tables,

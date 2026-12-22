@@ -42,10 +42,13 @@ export interface InsightDashboard {
   updatedDate: string;
   plainSummary: string;
   whyItMatters: string;
+  /** Findings and limits that the headline, key figures and chart of the page do not show. */
   takeaways: string[];
   stafferBrief: string;
   stats: KeyStat[];
   comparisonChart: ComparisonChartSection;
+  /** Charts of the other sources on a merged page, shown after the page chart. */
+  supportingCharts?: ComparisonChartSection[];
   moneySectionTitle?: string;
   moneySectionNote?: string;
   moneyItems?: MoneyItem[];

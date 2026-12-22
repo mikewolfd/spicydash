@@ -1,4 +1,5 @@
 import { asString as s } from '../utils/civicPrimitives.ts';
+import { normalizeDisplayName } from '../utils/displayNormalization.ts';
 
 /**
  * Which lines of judges' financial disclosure forms count as a gift or a trip. The forms are
@@ -15,6 +16,12 @@ export function isBlankEntry(raw: string): boolean {
 /** A name needs two letters in a row; a stray list number such as "5." is not one. */
 export function hasReadableName(raw: string): boolean {
   return !isBlankEntry(raw) && /[a-z]{2}/i.test(raw);
+}
+
+/** Who paid, written one way however the judge typed it, or null when the line names nobody. */
+export function readableSourceName(raw: unknown): string | null {
+  const source = s(raw);
+  return hasReadableName(source) ? normalizeDisplayName(source) : null;
 }
 
 export interface ReportedEntries<T extends Row> {

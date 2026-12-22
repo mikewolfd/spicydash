@@ -72,7 +72,7 @@ export function transformLoperBrightRisk(
     dataSource: 'live',
     cardHeadline: headline,
     cardSummary: `${headline}. ${docketNote}`,
-    takeaways: [docketNote],
+    takeaways: [],
     stats: [
       countStat({
         key: 'fr-citations',

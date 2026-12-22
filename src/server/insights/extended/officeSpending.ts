@@ -212,14 +212,7 @@ export function transformOfficeSpending(
     dataSource: 'live',
     cardHeadline: headline,
     cardSummary: `${headline}. The allowance is the yearly limit for staff, travel, mail and rent, not what each office spent. Amounts are not adjusted for inflation.`,
-    takeaways: [
-      ...(latest
-        ? [
-            `${latest.seats[0].member} has the largest ${latest.year} allowance, ${formatUsdCompact(latest.seats[0].amount)}.`,
-          ]
-        : []),
-      `The data also lists ${reports.length} reports in which House and Senate committees describe their own work.`,
-    ],
+    takeaways: [],
     stats: [
       ...allowanceStats(years),
       countStat({
@@ -259,6 +252,7 @@ export function transformOfficeSpending(
           value: y.median,
           valueLabel: formatUsdCompact(y.median),
           meta: `${y.seats.length.toLocaleString('en-US')} offices`,
+          tableFilter: { tab: 'allowances', filter: String(y.year) },
         })),
         years.length
       ),

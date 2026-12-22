@@ -16,16 +16,14 @@ import {
 } from '../../utils/displayNormalization.ts';
 import {
 } from '../../utils/civicLabelFormatters.ts';
-import {
-  formatRelationshipLabel,
-  formatUsdCompact,
-} from '../../utils/formatters.ts';
+import { formatRelationshipLabel } from '../../utils/formatters.ts';
 import {
   openReleaseTableParts,
   readBoundedParquetSlice,
   readFilteredReleaseTable,
 } from '../core/parquetSlice.ts';
 import { logDegradedRead } from '../logger.ts';
+import { subsidiariesFilter } from '../tableFilterNames.ts';
 import type { CatalogManifestCache } from '../manifestService.ts';
 import type { getMultiCatalogData } from '../graph/graphStore.ts';
 
@@ -179,11 +177,6 @@ export async function readExplorerSliceRows(
     logDegradedRead('dashboardExplorer', tableName, err);
     throw err;
   }
-}
-
-export function fmtExplorerUsd(v: number): string {
-  if (!Number.isFinite(v) || v === 0) return '—';
-  return formatUsdCompact(v);
 }
 
 /**
@@ -358,6 +351,7 @@ export function buildCorporateRelationshipExplorerDataset(
     return {
       id: `corp-edge-${i}`,
       _filterVal: relLabel,
+      ...(e.relationshipType === 'ultimate_parent' ? { _extraFilterVals: [subsidiariesFilter(e.objectLabel)] } : {}),
       cells: {
         subject: subj,
         relation: relLabel,

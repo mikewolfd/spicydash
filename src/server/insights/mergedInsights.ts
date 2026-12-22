@@ -128,7 +128,7 @@ const asSentence = (text: string): string => (/[.!?]$/.test(text) ? text : `${te
 /**
  * Joins the sources of one page. The first source that loaded leads: its finding is the
  * headline and its chart is the page chart, because that chart answers a question while
- * bars of unrelated record counts do not. Text comes only from sources that loaded, so
+ * bars of unrelated record counts do not. A chart of another source can follow it. Text comes only from sources that loaded, so
  * the page never describes data it does not show.
  */
 function mergeDashboardParts(opts: {
@@ -138,6 +138,8 @@ function mergeDashboardParts(opts: {
   kicker: string;
   /** Sources whose findings belong on this page. Defaults to all of them. */
   takeawaysFrom?: (InsightDashboard | undefined)[];
+  /** Sources whose chart shows a finding that none of the page's tables show as bars. */
+  alsoChart?: (InsightDashboard | undefined)[];
   stats: KeyStat[];
   tables: DataTableSection[][];
 }): InsightDashboard | null {
@@ -149,10 +151,9 @@ function mergeDashboardParts(opts: {
   const speakers = (opts.takeawaysFrom ?? parts).filter(
     (part): part is InsightDashboard => Boolean(part)
   );
-  const takeaways = speakers.flatMap((part) => part.takeaways);
-  const otherHeadlines = speakers
-    .filter((part) => part !== lead && !takeaways.some((text) => text.startsWith(part.cardHeadline)))
-    .map((part) => asSentence(part.cardHeadline));
+  const charted = (opts.alsoChart ?? []).filter(
+    (part): part is InsightDashboard => Boolean(part && part !== lead && part.comparisonChart.points.length > 0)
+  );
   return {
     ...merged,
     kicker: opts.kicker,
@@ -165,12 +166,11 @@ function mergeDashboardParts(opts: {
       ...others.filter((part) => speakers.includes(part)).map((part) => part.cardSummary),
     ]).join(' '),
     whyItMatters: parts.map((p) => p.whyItMatters).find(Boolean) ?? '',
-    takeaways: dedupeTextList([...takeaways, ...otherHeadlines])
-      .filter((text) => text !== asSentence(headline))
-      .slice(0, 6),
+    takeaways: dedupeTextList(speakers.flatMap((part) => part.takeaways)),
     stafferBrief: '',
     stats: dedupeStats(opts.stats).slice(0, 6),
     comparisonChart: lead.comparisonChart,
+    supportingCharts: charted.map((part) => part.comparisonChart),
     tables: dedupeInsightTables(opts.tables),
     relatedRecordIds: dedupeTextList(parts.flatMap((p) => p.relatedRecordIds)),
     ddkTables: dedupeInsightSources(parts.map((p) => p.ddkTables)),
@@ -186,6 +186,7 @@ function buildLobbyingMerged(base: InsightDashboard, parts: PartsMap): InsightDa
     base,
     parts: [money, enforcement],
     kicker: 'Elections & lobbying · Senate LDA + FEC',
+    alsoChart: [enforcement],
     stats: [
       ...figuresFrom(money, [
         'lobbying-in-house',
@@ -247,7 +248,7 @@ function buildSecReportsSplit(base: InsightDashboard, parts: PartsMap): InsightD
     cardHeadline: distress.cardHeadline,
     plainSummary: scope,
     whyItMatters: '',
-    takeaways: distress.takeaways,
+    takeaways: [],
     stats,
     comparisonChart: distress.comparisonChart,
     tables: tablesFrom(distress, ['sec-filing-coverage']),
@@ -296,7 +297,7 @@ function buildBankruptcySplit(base: InsightDashboard, parts: PartsMap): InsightD
     cardHeadline: headline,
     plainSummary: `${headline}. This is a one-time copy of court records, so newer cases are not included.`,
     whyItMatters: '',
-    takeaways: open ? [asSentence(open.plainNote)] : [],
+    takeaways: [],
     stats,
     comparisonChart: {
       id: 'bankruptcy-snapshot-chart',
@@ -321,6 +322,7 @@ function buildOfficialDisclosuresMerged(base: InsightDashboard, parts: PartsMap)
     base,
     parts: [trading, judicial],
     kicker: 'Ethics & disclosures · Congress + Executive + Judiciary',
+    alsoChart: [judicial],
     stats: [
       ...figuresFrom(trading, ['senate-trades', 'house-trades', 'executive-trades']),
       ...figuresFrom(judicial, ['judge-reimbursements', 'judge-gifts', 'judge-disclosures']),

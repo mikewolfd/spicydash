@@ -14,7 +14,7 @@ import { titleCaseOrg } from '../../insights/core/coreTypes.ts';
 import { countryName } from '../../placeNames.ts';
 import { NOT_REPORTED, fmtReportedUsd } from '../../reportedText.ts';
 
-const FOREIGN_TABS: DashboardExplorerTab[] = [
+export const FOREIGN_TABS: DashboardExplorerTab[] = [
   { id: 'fara', label: 'DOJ FARA foreign principals', sourceTable: 'fara_foreign_principals' },
   { id: 'lda', label: 'Foreign entities in Senate LDA', sourceTable: 'lobbying_foreign_entities' },
 ];

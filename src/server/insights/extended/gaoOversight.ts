@@ -7,7 +7,7 @@ import {
 } from '../../../utils/civicPrimitives.ts';
 import { composeOfficialSourceLink } from '../../../utils/officialUrlComposer.ts';
 import { reportedYes } from '../../dashboardSources.ts';
-import { openGaoFilter } from '../../gaoFilters.ts';
+import { openGaoFilter } from '../../tableFilterNames.ts';
 import { countStat } from '../insightStats.ts';
 import {
   formatDateOrFallback,
@@ -92,7 +92,6 @@ export function transformGaoOversight(
     whyItMatters:
       'The Government Accountability Office (GAO) checks how agencies spend money and tells them what to fix. A recommendation stays open until GAO agrees it was carried out.',
     takeaways: [
-      `${priorityOpenRecs.length.toLocaleString('en-US')} of the ${open} open recommendations are marked as a priority by GAO.`,
       'This data holds only recommendations that are or were recently open, so it cannot show how often agencies follow GAO advice.',
     ],
     stats: [

@@ -2,7 +2,7 @@ import { asString as s, truncateText } from '../../../utils/civicPrimitives.ts';
 import { reportedYes } from '../../dashboardSources.ts';
 import { agencyOfRecordsFilter, agencyRecordMatcher } from '../../agencyRecordRules.ts';
 import { getMultiCatalogData } from '../../graph/graphStore.ts';
-import { openGaoFilter } from '../../gaoFilters.ts';
+import { openGaoFilter } from '../../tableFilterNames.ts';
 import {
   readExplorerSliceRows,
   reportedSortValues,

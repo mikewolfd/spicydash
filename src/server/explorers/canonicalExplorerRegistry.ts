@@ -57,7 +57,7 @@ function withMergedTabs(
   };
 }
 
-const LOBBYING_AND_OUTSIDE_SPENDING_TABS: DashboardExplorerTab[] = [
+export const LOBBYING_AND_OUTSIDE_SPENDING_TABS: DashboardExplorerTab[] = [
   { id: 'issues', label: 'Lobbying by policy issue', sourceTable: 'lobbying_issue_financial_observations' },
   { id: 'spenders', label: 'FEC outside spenders', sourceTable: 'fec_independent_expenditures' },
   { id: 'fec', label: 'FEC legal matters', sourceTable: 'fec_legal_matters' },
@@ -103,7 +103,7 @@ async function loadCampaignCommitteesExplorer(
   );
 }
 
-const COMPANY_OWNERSHIP_TABS: DashboardExplorerTab[] = [
+export const COMPANY_OWNERSHIP_TABS: DashboardExplorerTab[] = [
   { id: 'ownership', label: 'Parent companies & PACs', sourceTable: 'spicyentities.projected_relationships' },
   { id: 'interlocks', label: '10% owners & board seats', sourceTable: 'spicyentities.projected_relationships' },
 ];
@@ -124,7 +124,7 @@ async function loadCompanyOwnershipExplorer(
   );
 }
 
-const SEC_CORPORATE_TABS: DashboardExplorerTab[] = [
+export const SEC_CORPORATE_TABS: DashboardExplorerTab[] = [
   { id: 'sec', label: 'SEC corporate filings', sourceTable: 'sec_filings' },
   { id: 'facts', label: 'SEC financial facts', sourceTable: 'sec_reported_facts' },
 ];
@@ -149,7 +149,7 @@ async function loadBankruptcyFilingsExplorer(
   return { ...dataset, tabs: undefined };
 }
 
-const OFFICIAL_DISCLOSURES_TABS: DashboardExplorerTab[] = [
+export const OFFICIAL_DISCLOSURES_TABS: DashboardExplorerTab[] = [
   { id: 'senate', label: 'Senate stock trades', sourceTable: 'senate_disclosure_transactions' },
   { id: 'house', label: 'House stock trades', sourceTable: 'house_disclosure_transactions' },
   { id: 'executive', label: 'Executive branch trades', sourceTable: 'executive_disclosure_transactions' },
@@ -194,7 +194,7 @@ async function loadFormerOfficialsExplorer(
   );
 }
 
-const HEARINGS_AND_WITNESSES_TABS: DashboardExplorerTab[] = [
+export const HEARINGS_AND_WITNESSES_TABS: DashboardExplorerTab[] = [
   { id: 'hearings', label: 'Committee hearings', sourceTable: 'hearing_transcripts' },
   { id: 'witnesses', label: 'Congressional witnesses', sourceTable: 'spicyentities.projected_relationships' },
 ];

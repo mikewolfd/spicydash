@@ -13,7 +13,6 @@ import {
   awardRecipientsChart,
   awardRecipientsHeadline,
   awardRecipientsTable,
-  awardRecipientsTakeaways,
   readAwardRecipients,
 } from './awardRecipients.ts';
 import {
@@ -26,6 +25,7 @@ import {
 import { postalAreaName } from '../../placeNames.ts';
 
 const LEASES_TABLE_ID = 'leases-by-state';
+const NO_STATE = 'State not reported';
 
 interface Recipient {
   name: string;
@@ -134,7 +134,7 @@ function recipientTable(totals: AwardTotals, agency: string, notNationwide: stri
 
 interface LeaseFigures {
   count: number;
-  states: { name: string; count: number }[];
+  states: { code: string; name: string; count: number }[];
   listDate: string;
   expired: number;
 }
@@ -146,7 +146,8 @@ function leaseFigures(leases: ExtendedTableSlice): LeaseFigures {
   }).length;
   return {
     count: leases.totalRows,
-    states: topCounts(leases.rows, 'state', 'State not reported').map((s) => ({
+    states: topCounts(leases.rows, 'state', NO_STATE).map((s) => ({
+      code: s.key,
       name: postalAreaName(s.key),
       count: s.count,
     })),
@@ -260,7 +261,7 @@ export function transformContractingAtlas(
       ? `${headline}. ${leaseSentence}`
       : `${oneAgencyOnly} ${agencySentence} ${leaseSentence}`,
     whyItMatters: ranking ? '' : oneAgencyOnly,
-    takeaways: [...(ranking ? awardRecipientsTakeaways(ranking) : [agencySentence]), leaseSentence],
+    takeaways: [],
     stats: ranking
       ? [...awardRecipientStats(ranking), leaseStat(lease), ...agencyStats(totals, agency)]
       : [...agencyStats(totals, agency), leaseStat(lease)],
@@ -274,7 +275,12 @@ export function transformContractingAtlas(
           primarySeriesName: 'Leases',
           unit: 'count',
           points: makeBars(
-            lease.states.map((s) => ({ label: s.name, value: s.count, valueLabel: leaseText(s.count) }))
+            lease.states.map((s) => ({
+              label: s.name,
+              value: s.count,
+              valueLabel: leaseText(s.count),
+              tableFilter: s.code === NO_STATE ? undefined : { tab: 'leases', filter: s.code },
+            }))
           ),
         },
     tables: [

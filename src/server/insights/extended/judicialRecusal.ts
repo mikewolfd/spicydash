@@ -7,16 +7,16 @@ import {
 import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
 import { countStat } from '../insightStats.ts';
 import {
-  hasReadableName,
   JUDICIAL_GIFT_COLUMNS,
   JUDICIAL_TRIP_COLUMNS,
+  readableSourceName,
   reportedJudicialGifts,
   reportedJudicialTrips,
 } from '../../judicialDisclosureRules.ts';
 import {
   makeBars,
   spanOf,
-  topCounts,
+  topNames,
   type ExtendedInsightContext,
   type ExtendedTableSlice,
 } from './extendedHelpers.ts';
@@ -62,10 +62,9 @@ function toTrips(
   const judges = judgesById(people);
   return entries.map((row) => {
     const report = reports.get(str(row.financial_disclosure_id));
-    const source = str(row.source);
     return {
       id: str(row.reimbursement_id),
-      source: hasReadableName(source) ? source : null,
+      source: readableSourceName(row.source),
       hidden: row.redacted === true,
       location: str(row.location, 'Not reported'),
       purpose: str(row.purpose, 'Not reported'),
@@ -108,10 +107,7 @@ export function transformJudicialRecusal(
   const trips = toTrips(entries, disclosures.rows, people);
   const giftCount = reportedJudicialGifts(gifts.rows).entries.length;
   const period = spanOf(trips.map((t) => t.year));
-  const sources = topCounts(
-    trips.flatMap((t) => (t.source ? [{ source: t.source }] : [])),
-    'source'
-  );
+  const sources = topNames(trips.flatMap((t) => (t.source ? [t.source] : [])));
   const unnamed = trips.filter((t) => !t.source).length;
   const top = sources[0];
   const reported = trips.length.toLocaleString('en-US');
@@ -127,7 +123,7 @@ export function transformJudicialRecusal(
     dataSource: 'live',
     cardHeadline: headline,
     cardSummary: `${headline}, in reports for ${period}.`,
-    takeaways: [`${headline}, in reports for ${period}. ${leftOut}`],
+    takeaways: [],
     stats: [
       countStat({
         key: 'judge-disclosures',
@@ -164,7 +160,7 @@ export function transformJudicialRecusal(
       id: 'judicial-travel-sponsors',
       sourceTable: 'court_financial_disclosure_reimbursements',
       title: "Groups that paid for judges' travel most often",
-      subtitle: `Reimbursements in reports for ${period}, grouped by source name as filed, so spelling variations can appear separately. ${leftOut}`,
+      subtitle: `Reimbursements in reports for ${period}, grouped by the name on the form, so different spellings can appear separately. ${leftOut}`,
       primarySeriesName: 'Reimbursements',
       unit: 'count',
       points: makeBars(
@@ -172,6 +168,7 @@ export function transformJudicialRecusal(
           label: s.key,
           value: s.count,
           valueLabel: `${s.count.toLocaleString('en-US')} reimbursements`,
+          tableFilter: { tab: 'reimbursements', filter: s.key },
         }))
       ),
     },

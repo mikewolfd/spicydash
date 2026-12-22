@@ -105,6 +105,7 @@ export function transformBillVersionDiffRows(
       const row: ExplorerRow = {
         id: `sd-${billId}-${i}`,
         _filterVal: policyArea,
+        _extraFilterVals: [billWithCongress(billId)],
         cells: {
           bill: billWithCongress(billId),
           policy: policyArea,

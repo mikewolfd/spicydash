@@ -4,6 +4,24 @@ import type { GraphEdgeRecord } from '../../../types/graph.ts';
 import { buildCsrGraphIndex } from '../../../utils/csrGraphIndex.ts';
 import { createAtlas } from '../../../utils/graphKernel.ts';
 import { committeeIndex, DirectoryNames, indexPeople } from '../../directory.ts';
+import {
+  COMPANY_OWNERSHIP_TABS,
+  FORMER_OFFICIALS_TABS,
+  HEARINGS_AND_WITNESSES_TABS,
+} from '../../explorers/canonicalExplorerRegistry.ts';
+import { transformInsiderLinkRows } from '../../explorers/datasets/ownershipInterlocksExplorer.ts';
+import { transformPopularActRows } from '../../explorers/datasets/popularActChurnExplorer.ts';
+import { transformRevolvingDoorExplorerRows } from '../../explorers/datasets/revolvingDoorExplorer.ts';
+import {
+  buildCorporateRelationshipExplorerDataset,
+  filterSortPaginateExplorerRows,
+  type ExplorerRow,
+} from '../../explorers/explorerCore.ts';
+import {
+  buildLifecycleExplorerDataset,
+  collectAgencyChanges,
+  collectEntityChanges,
+} from '../../explorers/lifecycleExplorer.ts';
 import type { MultiCatalogDataCache } from '../../graph/graphTypes.ts';
 import type { InsightDashboard } from '../../../types/entities.ts';
 import { pickStats } from '../insightStats.ts';
@@ -255,9 +273,8 @@ test('EXPANDED_INSIGHT_REGISTRY covers all 9 expanded graph insight IDs', () => 
   assert.deepEqual(keys, [...EXPANDED_GRAPH_INSIGHT_IDS].sort());
 });
 
-const dashboards = new Map(
-  hydrateExpandedGraphInsights(buildSyntheticMultiCatalogData()).map((d) => [d.id, d])
-);
+const catalog = buildSyntheticMultiCatalogData();
+const dashboards = new Map(hydrateExpandedGraphInsights(catalog).map((d) => [d.id, d]));
 
 function dashboard(id: string): InsightDashboard {
   const found = dashboards.get(id);
@@ -296,6 +313,7 @@ test('shared directors are found as pairs of companies, and identical filers sha
   const [owners] = dashboard('insight-ownership-interlocks').tables;
   assert.equal(owners.rows.length, 1);
   assert.match(owners.rows[0].cells.investor, /and 1 affiliate with the same list$/);
+  assert.match(dashboard('insight-ownership-interlocks').cardHeadline, /^.+ reported stakes above 10% in 1 compan.+ no other investor reported more$/);
 });
 
 test('joint fundraising ranks candidates and labels the committee by its own role', () => {
@@ -348,4 +366,42 @@ test('vocabularies are all listed, by name and without internal identifiers', ()
   assert.deepEqual(table.columns.map((c) => c.key), ['scheme', 'concepts']);
   assert.match(table.subtitle, /^All 1 /);
   assert.doesNotMatch(JSON.stringify(table), /urn:ref/);
+});
+
+test('the "Filter table" button of a bar opens the records that the bar counts', () => {
+  const { edges, popularActs } = catalog;
+  const recordTables: Record<string, [tab: string | undefined, rows: ExplorerRow[], recordsPerBar: number[]]> = {
+    // Two subsidiaries, one of them on two source rows
+    'insight-corporate-shadow-footprint': ['ownership', buildCorporateRelationshipExplorerDataset(edges).rows, [3]],
+    'insight-ownership-interlocks': ['interlocks', transformInsiderLinkRows(edges), [1]],
+    'insight-hearing-intelligence': ['witnesses', transformRevolvingDoorExplorerRows(edges, 'witnesses'), [3]],
+    'insight-pre-flagged-conflicts': ['former', transformRevolvingDoorExplorerRows(edges, 'former'), [2, 1]],
+    'insight-popular-act-churn': [undefined, transformPopularActRows(popularActs), [1]],
+    'insight-agency-lineage': [undefined, buildLifecycleExplorerDataset(collectAgencyChanges(catalog), 'agencies').rows, [1]],
+    'insight-catalog-integrity': [undefined, buildLifecycleExplorerDataset(collectEntityChanges(catalog), 'entities').rows, [2]],
+  };
+  for (const [id, [tab, rows, expected]] of Object.entries(recordTables)) {
+    const filters = dashboard(id).comparisonChart.points.map((p) => p.tableFilter);
+    assert.deepEqual(filters.map((f) => f?.tab), expected.map(() => tab), id);
+    assert.deepEqual(filters.map((f) => filterSortPaginateExplorerRows(rows, f ?? {}).totalRows), expected, id);
+  }
+  // An unknown tab would silently open the first one
+  const tabIds = [COMPANY_OWNERSHIP_TABS, FORMER_OFFICIALS_TABS, HEARINGS_AND_WITNESSES_TABS].flat().map((t) => t.id);
+  for (const [tab] of Object.values(recordTables)) assert.ok(!tab || tabIds.includes(tab), tab);
+});
+
+test('two parents with one name get no button, because it would open the records of both', () => {
+  const parentOf = (parentId: string, name: string, child: string) =>
+    link('ultimate_parent', [`org:${child}`, child, 'organization'], [parentId, name, 'organization']);
+  const edges = [
+    parentOf('org:a', 'SUMMIT HOLDINGS', 'one'),
+    parentOf('org:b', 'Summit Holdings', 'two'),
+    parentOf('org:c', 'APEX CORPORATION', 'three'),
+  ];
+  const insights = hydrateExpandedGraphInsights({ ...catalog, edges });
+  const parents = insights.find((d) => d.id === 'insight-corporate-shadow-footprint');
+  assert.deepEqual(
+    parents?.comparisonChart.points.map((p) => [p.label, Boolean(p.tableFilter)]).sort(),
+    [['Apex Corporation', true], ['Summit Holdings', false], ['Summit Holdings', false]]
+  );
 });

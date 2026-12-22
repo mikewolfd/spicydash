@@ -17,6 +17,7 @@ import { DashboardShell } from './blocks/DashboardShell';
 import { DataTableBlock } from './blocks/DataTableBlock';
 import { ProportionalBarBlock } from './blocks/ProportionalBarBlock';
 import { ScorecardListBlock } from './blocks/ScorecardListBlock';
+import { TakeawaysBlock } from './blocks/TakeawaysBlock';
 import { UnifiedLiveExplorerBlock } from './blocks/UnifiedLiveExplorerBlock';
 import { Button } from './ui/Button';
 import { Card } from './ui/Card';
@@ -246,6 +247,13 @@ export function InsightDashboardView({
   // Said once, in the page header: every figure on the page comes from the same catalog
   const dataDateLabel = formatCatalogUpdatedLabel(insight.updatedDate);
   const primarySourceTable = insight.ddkTables[0]?.tableName;
+  const pageSummary = buildDashboardAtAGlance({
+    id: insight.id,
+    title: stableTitle,
+    stats: normalizedStats,
+    headline: leadInsight,
+    fallbackSummary: resolvedSubtitle,
+  });
 
   return (
     <>
@@ -268,13 +276,7 @@ export function InsightDashboardView({
         title={stableTitle}
         subtitle={resolvedSubtitle}
         leadInsight={leadInsight}
-        atAGlance={buildDashboardAtAGlance({
-          id: insight.id,
-          title: stableTitle,
-          stats: normalizedStats,
-          headline: leadInsight,
-          fallbackSummary: resolvedSubtitle,
-        })}
+        atAGlance={pageSummary}
         primaryActionLabel="Explore records"
         primaryActionTargetId="dashboard-live-explorer"
         onOpenCatalogDrawer={() => onOpenCatalogDrawer()}
@@ -285,14 +287,18 @@ export function InsightDashboardView({
         stats={normalizedStats}
         mainColumn={
           <>
-            <ComparisonChartBlock
-              key={`${insight.id}-comparison`}
-              chart={insight.comparisonChart}
-              fallbackSourceTable={primarySourceTable}
-              onOpenRecordId={handleOpenRecordId}
-              onOpenCatalogTable={(tableName) => onOpenCatalogDrawer(tableName)}
-              onExploreFilter={handleExploreFilter}
-            />
+            {[insight.comparisonChart, ...(insight.supportingCharts ?? [])].map((chart) => (
+              <ComparisonChartBlock
+                key={`${insight.id}-${chart.id}`}
+                chart={chart}
+                fallbackSourceTable={primarySourceTable}
+                onOpenRecordId={handleOpenRecordId}
+                onOpenCatalogTable={(tableName) => onOpenCatalogDrawer(tableName)}
+                onExploreFilter={handleExploreFilter}
+              />
+            ))}
+
+            <TakeawaysBlock takeaways={insight.takeaways} />
 
             {insight.moneyItems &&
               insight.moneyItems.length > 0 &&

@@ -1,7 +1,7 @@
 import type { InsightDashboard } from '../../../types/entities.ts';
 import type { DashboardSources } from '../../dashboardSources.ts';
 import type { CatalogManifestCache } from '../../manifestService.ts';
-import { formatIsoDate, formatUtcShortDate } from '../../../utils/civicPrimitives.ts';
+import { formatUtcShortDate } from '../../../utils/civicPrimitives.ts';
 import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
 
 export const CORE_INSIGHT_IDS = [
@@ -279,17 +279,6 @@ export interface MemberRow {
   current_term_state?: string | null;
   current_term_party?: string | null;
   current_term_district?: number | string | null;
-}
-
-export function toNum(v: unknown): number {
-  if (v == null || v === '') return 0;
-  if (typeof v === 'bigint') return Number(v);
-  const n = Number(v);
-  return Number.isFinite(n) ? n : 0;
-}
-
-export function toIsoDate(v: string | Date | null | undefined): string {
-  return formatIsoDate(v);
 }
 
 export function formatShortDate(iso: string): string {

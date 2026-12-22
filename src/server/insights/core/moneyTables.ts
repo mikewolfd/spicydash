@@ -16,9 +16,9 @@ const quarterlyReports = (count: number): string =>
   `${count.toLocaleString('en-US')} quarterly ${count === 1 ? 'report' : 'reports'}`;
 
 /** Plain wording for the reports that could not be counted. */
-export function leftOutReportsNote(lobby: LobbyingMetrics): string {
+function leftOutReportsNote(lobby: LobbyingMetrics): string {
   return lobby.unresolvedProfilesCount > 0
-    ? `${lobby.unresolvedProfilesCount.toLocaleString('en-US')} more reports are left out because the original is missing or two versions conflict.`
+    ? `${lobby.unresolvedProfilesCount.toLocaleString('en-US')} more ${lobby.unresolvedProfilesCount === 1 ? 'report is' : 'reports are'} left out because the original is missing or two versions conflict.`
     : 'Some reports may be missing from this collection.';
 }
 

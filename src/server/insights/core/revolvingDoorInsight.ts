@@ -1,6 +1,8 @@
 import type { ComparisonPoint, DataTableSection } from '../../../types/visualizations.ts';
 import type { InsightDashboard } from '../../../types/entities.ts';
 import {
+  asNumber,
+  formatIsoDate,
   stripDisclosureAssetPrefix,
   truncateText,
 } from '../../../utils/civicPrimitives.ts';
@@ -10,8 +12,6 @@ import { countStat, rankedBars } from '../insightStats.ts';
 import { witnessMatchTable } from '../witnessMatches.ts';
 import {
   formatShortDate,
-  toIsoDate,
-  toNum,
   type CoreInsightLoaderContext,
   type LiveBuildContext,
   type PersonIdentityDecisionRow,
@@ -35,11 +35,11 @@ function buildSenateTradesSection(
 ): DataTableSection | null {
   const reports = new Map(senateReports.map((r) => [String(r.report_id ?? ''), r]));
   const trades = senateTx
-    .filter((t) => toNum(t.amount_upper_usd) > 0 && t.asset_name && t.amount_raw)
+    .filter((t) => asNumber(t.amount_upper_usd) > 0 && t.asset_name && t.amount_raw)
     .sort(
       (a, b) =>
-        toNum(b.amount_upper_usd) - toNum(a.amount_upper_usd) ||
-        toIsoDate(b.transaction_date).localeCompare(toIsoDate(a.transaction_date))
+        asNumber(b.amount_upper_usd) - asNumber(a.amount_upper_usd) ||
+        formatIsoDate(b.transaction_date).localeCompare(formatIsoDate(a.transaction_date))
     )
     .slice(0, 8)
     .map((trade) => {
@@ -71,14 +71,14 @@ function buildSenateTradesSection(
         action: String(trade.transaction_type ?? 'Not reported'),
         owner: String(trade.owner ?? 'Not reported'),
         amount: String(trade.amount_raw),
-        date: toIsoDate(trade.transaction_date) || 'Not reported',
+        date: formatIsoDate(trade.transaction_date) || 'Not reported',
       },
       cellHrefs: url.startsWith('https://')
         ? { senator: { url, label: `Open the Senate filing by ${senator}`, external: true } }
         : undefined,
       sortValues: {
-        amount: toNum(trade.amount_upper_usd),
-        date: toIsoDate(trade.transaction_date),
+        amount: asNumber(trade.amount_upper_usd),
+        date: formatIsoDate(trade.transaction_date),
       },
     })),
     visual: rankedBars(
@@ -87,9 +87,9 @@ function buildSenateTradesSection(
         id: `live-stx-${idx}`,
         label: truncateText(stripDisclosureAssetPrefix(assetLabel(trade)), 38, '…'),
         sublabel: `${senator} · ${trade.transaction_type ?? 'Type not reported'}`,
-        value: toNum(trade.amount_upper_usd),
+        value: asNumber(trade.amount_upper_usd),
         valueLabel: String(trade.amount_raw),
-        meta: formatShortDate(toIsoDate(trade.transaction_date)),
+        meta: formatShortDate(formatIsoDate(trade.transaction_date)),
         detail: `Owner: ${trade.owner ?? 'not reported'}.`,
       }))
     ),
@@ -175,7 +175,7 @@ export function buildRevolvingDoorInsight(
   if (accepted.length === 0 && senateTx.length === 0) return base;
 
   const asOfIso = accepted.reduce((latest, row) => {
-    const date = toIsoDate(row.as_of ?? row.decided_at);
+    const date = formatIsoDate(row.as_of ?? row.decided_at);
     return date > latest ? date : latest;
   }, '');
   const asOf = asOfIso ? formatShortDate(asOfIso) : ctx.updatedDate;

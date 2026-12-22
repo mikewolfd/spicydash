@@ -116,6 +116,25 @@ test('the page keeps the chart of its main source and never plots dollars as rec
   assert.deepEqual(page.comparisonChart, money.comparisonChart);
 });
 
+test('a second source keeps its chart where no table shows it as bars, unless it already leads', () => {
+  const trading = part('insight-three-branch-trading', {});
+  const judicial = part('insight-judicial-recusal', {});
+  const enforcement = part('insight-fec-fara-enforcement', {});
+  assert.deepEqual(merge('official-financial-disclosures', [trading, judicial]).supportingCharts, [judicial.comparisonChart]);
+  assert.deepEqual(
+    merge('lobbying-and-outside-spending', [part('insight-money-influence', {}), enforcement]).supportingCharts,
+    [enforcement.comparisonChart]
+  );
+  const judgesOnly = merge('official-financial-disclosures', [judicial]);
+  assert.deepEqual(judgesOnly.comparisonChart, judicial.comparisonChart);
+  assert.deepEqual(judgesOnly.supportingCharts, []);
+  // Its chart shows its finding, so the page doesn't repeat that in words
+  assert.deepEqual(merge('official-financial-disclosures', [trading, judicial]).takeaways, [
+    'Takeaway of insight-three-branch-trading.',
+    'Takeaway of insight-judicial-recusal.',
+  ]);
+});
+
 test('the newest date wins, not the last one in the alphabet', () => {
   const page = merge('company-ownership-and-boards', [
     part('insight-corporate-shadow-footprint', { updatedDate: 'Nov 22, 2026' }),

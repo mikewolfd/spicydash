@@ -12,6 +12,7 @@ import { buildIaRoutes, findCatalogProblems } from './check-ia.ts';
 import {
   balancedSample,
   checkLinksResolve,
+  checkChartFilters,
   checkMergedSources,
   checkRecordClasses,
   collectRecordLinks,
@@ -300,6 +301,22 @@ test('a dashboard missing from the list and a repeated figure are failures', asy
   const failed: GateFailure[] = [];
   await checkMergedSources(answer(200, { insights: [], failedIds: ['bankruptcy-filings'] }), failed);
   assert.ok(failed.some((f) => /failed by \/api\/insights: bankruptcy-filings/.test(f.detail)));
+});
+
+test('a chart bar that opens no records, or another tab, is a failure on any chart of the page', async () => {
+  const bar = (label: string, filter: string) => ({ points: [{ label, tableFilter: { tab: 'fec', filter } }, { label: 'No button' }] });
+  const insights = [{ id: 'lobbying-and-outside-spending', comparisonChart: bar('Audit', 'Audit & more'), supportingCharts: [bar('Fine', 'fine')] }];
+  const asked: string[] = [];
+  const run = async (body: unknown) => {
+    const failures: GateFailure[] = [];
+    await checkChartFilters(async <T>(url: string) => { asked.push(url); return { status: 200, body: body as T }; }, insights, failures);
+    return failures.map((f) => f.detail);
+  };
+  assert.deepEqual(await run({ totalRows: 4, activeTab: 'fec' }), []);
+  assert.match(asked[0], /lobbying-and-outside-spending\/explore\?.*tab=fec&filter=Audit\+%26\+more$/);
+  assert.equal(asked.length, 2);
+  assert.match((await run({ totalRows: 0, activeTab: 'fec' })).join(), /bar "Audit" opens an empty table.*bar "Fine" opens an empty table/);
+  assert.match((await run({ totalRows: 4, activeTab: 'issues' })).join(), /bar "Audit" opens tab issues, not fec/);
 });
 
 test('links that time out, give an error or are not found all count as broken', async () => {

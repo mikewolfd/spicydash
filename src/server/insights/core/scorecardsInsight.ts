@@ -6,12 +6,11 @@ import type {
   ScorecardItem,
 } from '../../../types/visualizations.ts';
 import type { InsightDashboard } from '../../../types/entities.ts';
-import { formatCongressFilter } from '../../../utils/civicPrimitives.ts';
+import { asNumber, formatCongressFilter } from '../../../utils/civicPrimitives.ts';
 import { computeDumbbellSpan } from '../../../utils/chartMath.ts';
 import { describeHouseSeat } from '../../houseSeats.ts';
 import { countStat } from '../insightStats.ts';
 import {
-  toNum,
   type CoreInsightLoaderContext,
   type LiveBuildContext,
   type MemberRow,
@@ -41,7 +40,7 @@ function congressNumber(raw: string | null | undefined): number {
 /** First year a scorecard covers, so that years and Congresses can be compared. */
 function scorecardStartYear(card: ScorecardMetaRow): number {
   const congress = congressNumber(card.congress_text);
-  return toNum(card.year_text) || (congress > 0 ? 1789 + (congress - 1) * 2 : 0);
+  return asNumber(card.year_text) || (congress > 0 ? 1789 + (congress - 1) * 2 : 0);
 }
 
 function matchScorecardMembers(
@@ -411,10 +410,8 @@ export function buildScorecardsInsight(
     whyItMatters:
       'A small gap between these ratings cannot establish bipartisan voting.',
     takeaways: [
-      gapIn('Senate'),
-      gapIn('House'),
       `The data covers ${scorecards.length} scorecards from ${publishers.length} groups. ${numericRatings.toLocaleString('en-US')} of ${ratings.length.toLocaleString('en-US')} ratings are numbers rather than letter grades or blanks.`,
-    ].filter((line): line is string => line !== null),
+    ],
     stats: [
       ...scoreStats(groups, closestRatings[0], publishers.length, scorecards.length),
       countStat({

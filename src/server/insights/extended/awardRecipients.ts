@@ -52,13 +52,6 @@ export function awardRecipientsHeadline(ranking: AwardRecipientRanking): string 
   return `${top.name} was awarded ${formatUsdCompact(top.total)} in federal money over the past 12 months, more than any other recipient`;
 }
 
-export function awardRecipientsTakeaways(ranking: AwardRecipientRanking): string[] {
-  return [
-    `The ${TOP_GROUP} largest recipients account for ${Math.round(topGroupShare(ranking))}% of the ${formatUsdCompact(ranking.total)} awarded over the past 12 months.`,
-    'State agencies rank high because much federal money, such as Medicaid, reaches people through the states.',
-  ];
-}
-
 export function awardRecipientStats(ranking: AwardRecipientRanking): KeyedStat[] {
   return [
     usdStat({

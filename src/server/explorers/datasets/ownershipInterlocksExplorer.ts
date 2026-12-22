@@ -10,6 +10,7 @@ import {
   type ExplorerRow,
 } from '../explorerCore.ts';
 import { NOT_REPORTED } from '../../reportedText.ts';
+import { tenPercentStakesFilter } from '../../tableFilterNames.ts';
 
 type Edge = ExplorerMultiCatalogData['edges'][number];
 
@@ -70,6 +71,9 @@ export function transformInsiderLinkRows(edges: Edge[]): ExplorerRow[] {
       return {
         id: `insider-${e.key}`,
         _filterVal: relation,
+        ...(e.relationshipType === 'ten_percent_owner_of'
+          ? { _extraFilterVals: [tenPercentStakesFilter(e.subjectLabel)] }
+          : {}),
         cells: {
           subject,
           relation,

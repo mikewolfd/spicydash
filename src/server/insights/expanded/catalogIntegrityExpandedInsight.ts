@@ -208,6 +208,7 @@ export function hydrateCatalogIntegrityInsight(
         label: formatLifecycleEventKind(kind),
         primaryValue: count,
         primaryLabel: count.toLocaleString('en-US'),
+        tableFilter: { filter: formatLifecycleEventKind(kind) },
       })),
     },
     tables: [
