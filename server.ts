@@ -50,7 +50,6 @@ async function runPreload(): Promise<void> {
   const { failed } = preload.status();
   console.log(`[startup-preload] settled after ${Date.now() - startedAt}ms, ${failed.length} failed`);
   if (failed.length > 0) setTimeout(runPreload, PRELOAD_RETRY_MS);
-  else setInterval(rewarm, REWARM_MS).unref();
 }
 
 async function startServer(): Promise<void> {
@@ -77,7 +76,8 @@ async function startServer(): Promise<void> {
   const bindHost = '0.0.0.0';
   app.listen(PORT, bindHost, () => {
     console.log(`CivicLedger ${mode} server listening on http://${bindHost}:${PORT}`);
-    void runPreload();
+    // The refresh starts after the first load, even when one optional source is still failing.
+    void runPreload().then(() => setInterval(rewarm, REWARM_MS).unref());
   });
 }
 
