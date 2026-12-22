@@ -144,7 +144,7 @@ export function assembleExecutiveOrderDossier(
     identifiers.push({ label: 'Effective date', value: parsedMeta.effectiveOn, system: 'plain' });
   }
   if (parsedSections.wordCount > 0) {
-    const secCount = parsedSections.sections.length;
+    const secCount = parsedSections.sections.filter((section) => section.number !== 'annex').length;
     const lengthLabel =
       secCount > 0
         ? `${secCount} ${secCount === 1 ? 'section' : 'sections'} · ${parsedSections.wordCount.toLocaleString('en-US')} words`

@@ -296,8 +296,8 @@ describe('cards and tiles', () => {
     const { screen } = await renderNode(
       <CoverageGridVisual
         items={[
-          { ...card, id: 'a', title: 'Part D', primaryMetric: '14,000', tone: 'forest' },
-          { ...card, id: 'b', title: 'Exclusions', primaryMetric: '83,000', tone: 'crimson' },
+          { ...card, id: 'a', title: 'Part D', primaryMetric: '14,000' },
+          { ...card, id: 'b', title: 'Exclusions', primaryMetric: '83,000' },
         ]}
       />
     );

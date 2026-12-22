@@ -154,8 +154,6 @@ export interface CoverageCardItem {
   secondaryMetric: string;
   secondaryLabel: string;
   description: string;
-  /** Never drawn: one ink colour serves every figure. Removed once the server stops sending it. */
-  tone?: 'forest' | 'marigold' | 'teal' | 'crimson';
   targetRecordId?: string;
   destination?: CivicDestination;
 }

@@ -189,9 +189,12 @@ describe('SearchResultsView', () => {
     const screen = await renderResults('boeing');
     const from = (await screen.findByLabelText('First person or organization')) as HTMLInputElement;
     assert.equal(from.value, 'Boeing');
-    assert.ok(
-      requests.includes('/api/graph/path?from=org%3Aboeing&to=org%3Afaa&maxHops=4'),
-      requests.join(' ')
+    const { waitFor } = await import('@testing-library/react');
+    await waitFor(() =>
+      assert.ok(
+        requests.includes('/api/graph/path?from=org%3Aboeing&to=org%3Afaa&maxHops=4'),
+        requests.join(' ')
+      )
     );
   });
 

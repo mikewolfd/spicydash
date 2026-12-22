@@ -546,7 +546,7 @@ export function buildHealthcareInsight(
             ? `${formatRowCount(leader.beneficiaries)} Medicare patients, about ${perYear(leader.perPatientUsd)} each`
             : 'The number of patients is not reported',
         scopeNote: `${spendingParts(leader)}, before rebates`,
-        stafferNote: `cms_part_d_drug_spending · with Medicaid, ${combinedYear}`,
+        stafferNote: `cms_part_d_drug_spending · cms_medicaid_drug_spending · ${combinedYear}`,
         targetSectionId: 'cms-drug-manufacturers-live',
       }),
       usdStat({
@@ -555,7 +555,7 @@ export function buildHealthcareInsight(
         value: leadingTotalUsd,
         periodLabel: String(combinedYear),
         plainNote: `${formatUsdCompact(leadingPartDUsd)} Part D and ${formatUsdCompact(leadingMedicaidUsd)} Medicaid, before rebates`,
-        stafferNote: `cms_part_d_drug_spending · with Medicaid, ${combinedYear}`,
+        stafferNote: `cms_part_d_drug_spending · cms_medicaid_drug_spending · ${combinedYear}`,
         targetSectionId: 'cms-drug-manufacturers-live',
       }),
       ...(partBTotalUsd > 0
