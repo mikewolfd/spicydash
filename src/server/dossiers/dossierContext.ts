@@ -66,9 +66,10 @@ export function attachGraphConnectionsToDossier(
   data: MultiCatalogDataCache,
   dossier: LiveArchetypeDossier
 ): LiveArchetypeDossier {
-  const graphNode =
-    data.csrIndex.resolveNode(dossier.key) ??
-    data.csrIndex.resolveNode(dossier.title);
+  if (dossier.archetype === 'place-district') {
+    return dossier;
+  }
+  const graphNode = data.csrIndex.resolveNode(dossier.key);
   if (!graphNode) {
     return dossier;
   }

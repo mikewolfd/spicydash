@@ -57,6 +57,18 @@ function buildJudicialLookupMaps(
   return { personMap, discMap };
 }
 
+export function formatJudicialGiftValue(raw: unknown): string {
+  const txt = s(raw).trim();
+  if (!txt || /^[-—–]+$/.test(txt) || /^(?:n\/?a|none|blank|not\s+reported)$/i.test(txt)) {
+    return 'Not reported';
+  }
+  const cleanNumeric =
+    /^(?:over|under|approx\.?|about|~)?\s*\$?\s*\d{1,3}(?:,\d{3})*(?:\.\d{1,2})?(?:\s*(?:[-–]|to)\s*\$?\s*\d{1,3}(?:,\d{3})*(?:\.\d{1,2})?)?$/i.test(txt) ||
+    /^(?:over|under|approx\.?|about|~)?\s*\$?\s*\d+(?:\.\d{1,2})?$/i.test(txt);
+  if (cleanNumeric) return txt;
+  return 'Unreadable in source';
+}
+
 export function transformJudicialGiftRows(
   giftRows: Record<string, unknown>[],
   discRows: Record<string, unknown>[],
@@ -69,9 +81,10 @@ export function transformJudicialGiftRows(
       const person = disc ? personMap.get(disc.personId) : undefined;
       const yr = disc?.year || '—';
       const src = normalizeDisplayName(s(r.source));
-      const val = s(r.value);
+      const val = formatJudicialGiftValue(r.value);
+      const hasReadableVal = val !== 'Not reported' && val !== 'Unreadable in source';
       const desc = s(r.description);
-      const completeness = (src ? 2 : 0) + (val ? 2 : 0) + (desc && desc.length > 12 ? 1 : 0);
+      const completeness = (src ? 2 : 0) + (hasReadableVal ? 2 : 0) + (desc && desc.length > 12 ? 1 : 0);
       return {
         completeness,
         yrNum: n(yr),
@@ -82,7 +95,7 @@ export function transformJudicialGiftRows(
             judge: person?.name || 'Federal judge',
             source: src || 'Unspecified source',
             description: desc || '—',
-            value: val || '—',
+            value: val,
             year: yr,
           },
           cellDestinations: person?.fjcId

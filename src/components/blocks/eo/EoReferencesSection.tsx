@@ -14,10 +14,13 @@ import { StatusBadge, type StatusTone } from '../../ui/StatusBadge';
 function getRelationTone(relation: ExecutiveOrderReferenceItem['relation']): StatusTone {
   switch (relation) {
     case 'Revokes':
+    case 'Revoked by':
       return 'err';
     case 'Supersedes':
+    case 'Superseded by':
       return 'warn';
     case 'Amends':
+    case 'Amended by':
       return 'info';
     default:
       return 'neutral';
@@ -34,10 +37,15 @@ export function EoReferencesSection({
   onOpenArchetype,
 }: EoReferencesSectionProps) {
   const [showAllStatutes, setShowAllStatutes] = useState(false);
+  const [showAllOrders, setShowAllOrders] = useState(false);
   const visibleStatutes =
     showAllStatutes || content.citedStatutes.length <= 3
       ? content.citedStatutes
       : content.citedStatutes.slice(0, 3);
+  const visibleOrders =
+    showAllOrders || content.referencedOrders.length <= 12
+      ? content.referencedOrders
+      : content.referencedOrders.slice(0, 12);
   const refGroupCount = [
     content.mentionedAgencies.length > 0,
     content.referencedOrders.length > 0,
@@ -101,10 +109,10 @@ export function EoReferencesSection({
           <div>
             <div className="flex items-center gap-1.5 text-xs font-semibold text-ink-secondary">
               <ScrollText className="h-4 w-4 text-link shrink-0" aria-hidden="true" />
-              <span>Executive orders cited ({content.referencedOrders.length})</span>
+              <span>Related executive orders ({content.referencedOrders.length})</span>
             </div>
             <ul className="mt-2.5 space-y-2">
-              {content.referencedOrders.map((ref) => (
+              {visibleOrders.map((ref) => (
                 <li key={`${ref.eoNumber}-${ref.relation}`}>
                   <button
                     type="button"
@@ -128,6 +136,19 @@ export function EoReferencesSection({
                 </li>
               ))}
             </ul>
+            {content.referencedOrders.length > 12 && (
+              <div className="mt-2.5">
+                <Button
+                  variant="secondary"
+                  size="compact"
+                  onClick={() => setShowAllOrders((v) => !v)}
+                >
+                  {showAllOrders
+                    ? 'Show first 12 orders'
+                    : `Show ${content.referencedOrders.length - 12} more orders`}
+                </Button>
+              </div>
+            )}
           </div>
         )}
 

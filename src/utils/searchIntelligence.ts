@@ -512,15 +512,19 @@ function scoreMatchRelevance(query: string, match: LiveSearchMatch, parsed: Pars
     else if (linked === 1) score -= 25;
   }
 
-  // Demote court cases on plain company/word queries lacking legal-citation cues (A6)
+  // Demote court cases on plain company/word queries lacking legal-citation cues (A6);
+  // boost court cases above PACs on "X v. Y" case queries (H9).
   const looksLegalQuery = /\b(?:v|vs|court|case|scotus|amendment|u\.s\.)\b/i.test(query);
+  const looksCaseVsQuery = /\b(?:v|vs)\.?\s+[a-z]/i.test(query);
   if (match.archetype === 'court-case' && !looksLegalQuery) {
     score -= 90;
+  } else if (match.archetype === 'court-case' && looksCaseVsQuery) {
+    score += 180;
   }
 
-  // Demote PACs/committees on plain person/company/law queries
+  // Demote PACs/committees on plain person/company/law/case queries
   if (match.archetype === 'pac-committee' && !/\b(?:pac|committee|fund)\b/i.test(query)) {
-    score -= 35;
+    score -= looksCaseVsQuery ? 120 : 35;
   }
 
   // General federal law acronym match (L3/M4): curated major laws lead; unlisted computed initials stay modest

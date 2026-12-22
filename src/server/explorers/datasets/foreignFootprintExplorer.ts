@@ -76,15 +76,17 @@ export function transformFaraPrincipalExplorerRows(
     })
     .map((r, i) => {
       const regNum = s(r.registration_number);
+      const principalNameRaw = s(r.principal_name);
       const country = normalizeDisplayName(s(r.country, 'Unspecified'));
-      const status = s(r.termination_date) ? 'Terminated' : 'Active';
+      const status = s(r.termination_date) ? 'Terminated' : 'No termination reported';
       const regIso =
         parseExplorerDateKey(r.registration_date) || s(r.registration_date).slice(0, 10) || '—';
+      const principalKey = principalNameRaw ? `${regNum}::${principalNameRaw}` : regNum;
       return {
         id: `fara-fp-${regNum}-${i}`,
         _filterVal: country,
         cells: {
-          principal: normalizeDisplayName(s(r.principal_name)),
+          principal: normalizeDisplayName(principalNameRaw),
           country,
           registrant: regMap.get(regNum) || `Registration ${regNum}`,
           regNum: regNum || '—',
@@ -92,7 +94,7 @@ export function transformFaraPrincipalExplorerRows(
           status,
         },
         cellDestinations: regNum
-          ? { principal: { kind: 'archetype', archetype: 'foreign-principal', key: regNum } }
+          ? { principal: { kind: 'archetype', archetype: 'foreign-principal', key: principalKey } }
           : undefined,
         sortValues: { registered: regIso },
       };
@@ -156,7 +158,7 @@ export async function loadForeignFootprintExplorer(
   const rows = transformFaraPrincipalExplorerRows(fpRows, regRows);
   return {
     title: 'Explore foreign agent registrations (FARA and LDA)',
-    subtitle: 'DOJ Foreign Agents Registration Act principals joined with registered U.S. agents (active registrations sorted first).',
+    subtitle: 'DOJ Foreign Agents Registration Act principals joined with registered U.S. agents (registrations without a termination date sorted first).',
     searchPlaceholder: 'Search foreign principal, country, or U.S. lobbying firm…',
     sourceTable: 'fara_foreign_principals',
     tabs: FOREIGN_TABS,

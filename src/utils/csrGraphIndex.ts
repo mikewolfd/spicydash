@@ -213,39 +213,9 @@ function resolveCsrNodeIndex(storage: CsrGraphStorage, rawQuery: string): number
   }
 
   const exactBucket = storage.nodeIndexByExactLabel.get(lower);
-  if (exactBucket && exactBucket.length > 0) return exactBucket[0];
+  if (exactBucket && exactBucket.length === 1) return exactBucket[0];
 
-  const queryLooksOpaque = isOpaqueIdentifierLabel(trimmed);
-  const wordBoundaryRe = new RegExp(`\\b${escapeRegExp(lower)}\\b`, 'i');
-
-  let bestIdx = -1;
-  let bestScore = -1;
-
-  if (!queryLooksOpaque) {
-    for (let i = 0; i < storage.readableNodesByDegree.length; i++) {
-      const u = storage.readableNodesByDegree[i];
-      const lbl = storage.nodeLowerLabels[u];
-      let matchScore = 0;
-      if (lbl.startsWith(lower)) matchScore = 300;
-      else if (wordBoundaryRe.test(lbl)) matchScore = 200;
-      else if (lower.length >= 5 && lbl.includes(lower)) matchScore = 100;
-      else continue;
-      const score = matchScore + Math.min(50, Math.log2(storage.nodeDegrees[u] + 1) * 6);
-      if (score > bestScore) {
-        bestScore = score;
-        bestIdx = u;
-      }
-    }
-  } else {
-    for (let i = 0; i < storage.opaqueNodesByDegree.length; i++) {
-      const u = storage.opaqueNodesByDegree[i];
-      if (storage.nodeLowerLabels[u] === lower || storage.nodeIds[u].toLowerCase() === lower) {
-        return u;
-      }
-    }
-  }
-
-  return bestIdx;
+  return -1;
 }
 
 function searchCsrNodes(

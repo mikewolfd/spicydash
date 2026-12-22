@@ -61,7 +61,7 @@ test('groupProfileRelationships collapses repeated person records into one row w
   const mp = grouped[0];
   assert.equal(mp.counterpartLabel, 'Michael Powell');
   assert.equal(mp.totalRecords, 9);
-  assert.equal(mp.dateSummary, '1999 to 2011');
+  assert.equal(mp.dateSummary, '1999; 2001; 2003; 2011');
   assert.equal(mp.detailSummary, 'FCC Commissioner & Chairman');
   assert.equal(mp.extraDetailCount, 0);
   assert.equal(mp.roles.length, 2);

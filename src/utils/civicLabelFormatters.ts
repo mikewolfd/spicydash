@@ -332,7 +332,7 @@ export function formatRelationshipDateContext(params: {
     relationshipType === 'served_at';
 
   if (from && relationshipType === 'appointed_to') {
-    return through && through !== from ? `Appointed ${from}–${through}` : `Nominated ${from}`;
+    return through && through !== from ? `Appointed ${from}–${through}` : `Appointed ${from}`;
   }
   if (from && through && from !== through) {
     const prefix = isService ? 'Served ' : '';

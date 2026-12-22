@@ -131,9 +131,24 @@ export function parseDistrictCode(raw: string | null | undefined): ParsedDistric
     }
   }
 
-  // Match full state name + optional district number
+  // Match full state name + optional district number (longest name first so West Virginia precedes Virginia)
   const lower = cleaned.toLowerCase();
-  for (const [abbr, st] of Object.entries(US_STATE_BY_ABBR)) {
+  if (/\bwashington\s*,?\s*d\.?\s*c\.?\b/.test(lower)) {
+    const st = US_STATE_BY_ABBR.DC;
+    return {
+      stateAbbr: 'DC',
+      stateName: st.name,
+      stateFips: st.fips,
+      districtPadded: null,
+      districtNum: null,
+      geoid: null,
+      displayLabel: st.name,
+    };
+  }
+  const sortedStates = Object.entries(US_STATE_BY_ABBR).sort(
+    (a, b) => b[1].name.length - a[1].name.length
+  );
+  for (const [abbr, st] of sortedStates) {
     if (lower.includes(st.name.toLowerCase())) {
       const distMatch = cleaned.match(/(?:district\s+|-\s*|\s)(\d{1,2})(?:st|nd|rd|th)?\b/i);
       const atLarge = /\bat[-\s]?large\b/i.test(cleaned);

@@ -116,15 +116,21 @@ export function resolveDocumentTitle(
         ? getStableDashboardTitle(view.insightId, insightsById.get(view.insightId)?.title)
         : 'Dashboard not found';
       break;
-    case 'topic':
-      name =
-        topicsById.get(view.topicId)?.name ??
-        view.topicId
+    case 'topic': {
+      const matchedTopic = topicsById.get(view.topicId);
+      if (matchedTopic) {
+        name = matchedTopic.name;
+      } else if (topicsById.size > 0) {
+        name = 'Topic not found';
+      } else {
+        name = view.topicId
           .split('-')
           .filter(Boolean)
           .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
           .join(' ');
+      }
       break;
+    }
     case 'archetype':
       name = overrides.activeArchetypeTitle || 'Public record';
       break;
@@ -507,18 +513,19 @@ export function useCivicRouter({
     [view, history, scroll]
   );
 
+  const lastPopHashRef = useRef('');
+  const lastPopAtRef = useRef(0);
+
   useEffect(() => {
-    let lastPopHash = '';
-    let lastPopAt = 0;
     function handleHistoryNav(isPop: boolean) {
       const currentHash = window.location.hash || '';
-      if (!isPop && currentHash === lastPopHash && Date.now() - lastPopAt < 250) {
+      if (!isPop && currentHash === lastPopHashRef.current && Date.now() - lastPopAtRef.current < 250) {
         // Ignore the trailing hashchange Chrome fires right after popstate
         return;
       }
       if (isPop) {
-        lastPopHash = currentHash;
-        lastPopAt = Date.now();
+        lastPopHashRef.current = currentHash;
+        lastPopAtRef.current = Date.now();
       }
       const parsed = parseAppHashRoute(currentHash);
       if (!parsed) return;

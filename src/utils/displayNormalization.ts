@@ -51,7 +51,7 @@ const MIXED_CASE_BRANDS: Record<string, string> = {
 
 const LOWER_CONNECTORS = new Set([
   'of', 'and', 'the', 'for', 'in', 'on', 'at', 'to', 'by', 'with',
-  'a', 'an', 'as', 'or', 'de', 'del', 'la', 'van', 'von', 'v', 'vs',
+  'a', 'an', 'as', 'or', 'de', 'del', 'la', 'van', 'von', 'vs',
 ]);
 
 const SUFFIX_MAP: Record<string, string> = {
@@ -113,7 +113,15 @@ function titleCaseToken(token: string, isFirst: boolean, isLast: boolean): strin
     return `${prefix}${mapped}${suffix === '.' && mapped.endsWith('.') ? '' : suffix}`;
   }
 
-  if (!isFirst && !isLast && !prefix.includes('(') && !suffix.includes(')') && LOWER_CONNECTORS.has(lowerCore)) {
+  const isInitial = lowerCore.length === 1 && suffix === '.';
+  if (
+    !isFirst &&
+    !isLast &&
+    !isInitial &&
+    !prefix.includes('(') &&
+    !suffix.includes(')') &&
+    LOWER_CONNECTORS.has(lowerCore)
+  ) {
     return `${prefix}${lowerCore}${suffix}`;
   }
 

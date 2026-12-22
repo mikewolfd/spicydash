@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { useMemo } from 'react';
-import { DASHBOARD_DIRECTORY_30, getStableDashboardTitle } from '../data/dashboardDirectory';
+import { DASHBOARD_DIRECTORY_26, getStableDashboardTitle } from '../data/dashboardDirectory';
 import type { TopicLens } from '../types/entities';
 import { AppMainRouter } from '../components/AppMainRouter';
 import { resolveBackLabel, resolveDocumentTitle, useCivicRouter } from './useCivicRouter';
@@ -32,7 +32,7 @@ function dispatchHashChange(): void {
 
 function RouterTestHarness() {
   const insightsById = useMemo(
-    () => new Map(DASHBOARD_DIRECTORY_30.map((d) => [d.id, d])),
+    () => new Map(DASHBOARD_DIRECTORY_26.map((d) => [d.id, d])),
     []
   );
   const topicsById = useMemo(
@@ -83,7 +83,7 @@ function RouterTestHarness() {
         onOpenCatalogDrawer={() => undefined}
         onOpenArchetypeDrawer={() => undefined}
         liveDdkIndex={null}
-        liveInsights={DASHBOARD_DIRECTORY_30}
+        liveInsights={DASHBOARD_DIRECTORY_26}
         insightsLoading={false}
         insightsError={null}
         failedInsightCount={0}
@@ -122,13 +122,14 @@ describe('useCivicRouter navigation behavior (B1-B6)', () => {
           key: 'org:pfizer',
           title: 'Pfizer Inc.',
           subtitle: 'Federal contractor',
-          summary: 'Pharmaceutical company profile.',
-          kpis: [],
-          charts: [],
+          plainSummary: 'Pharmaceutical company profile.',
+          stats: [],
           relationships: [],
           tables: [],
-          sources: [],
+          identifiers: [],
+          ddkTables: [],
           destinations: {},
+          conflictCount: 0,
         });
       }
       if (url.includes('/api/topics/')) {
@@ -233,7 +234,7 @@ describe('useCivicRouter navigation behavior (B1-B6)', () => {
   });
 
   it('B3: back link names the real origin and never says Back to search on direct entry', () => {
-    const insightsById = new Map(DASHBOARD_DIRECTORY_30.map((d) => [d.id, d]));
+    const insightsById = new Map(DASHBOARD_DIRECTORY_26.map((d) => [d.id, d]));
     const topicsById = new Map(TEST_TOPICS.map((t) => [t.id, t]));
     assert.equal(resolveBackLabel([], insightsById, topicsById), 'Back to home');
     assert.equal(
@@ -245,8 +246,8 @@ describe('useCivicRouter navigation behavior (B1-B6)', () => {
       'Back to “epa”'
     );
     assert.equal(
-      resolveBackLabel([{ kind: 'insight', insightId: 'insight-pre-flagged-conflicts' }], insightsById, topicsById),
-      'Back to Former officials and source disagreements'
+      resolveBackLabel([{ kind: 'insight', insightId: 'former-officials-and-data-flags' }], insightsById, topicsById),
+      'Back to Former federal officials and source disagreements'
     );
     assert.equal(
       resolveBackLabel([{ kind: 'topic', topicId: TEST_TOPICS[0].id }], insightsById, topicsById),
@@ -259,10 +260,10 @@ describe('useCivicRouter navigation behavior (B1-B6)', () => {
     window.location.hash = '#/unknown/route';
     render(<RouterTestHarness />);
 
-    const h1Page = screen.getByRole('heading', { level: 1, name: 'Page not found' });
+    const h1Page = await screen.findByRole('heading', { level: 1, name: 'Page not found' });
     assert.ok(h1Page);
     assert.equal(document.title, 'Page not found · CivicLedger');
-    assert.ok(screen.getByRole('button', { name: /Go to home/i }));
+    assert.ok(await screen.findByRole('button', { name: /Go to home/i }));
     assert.ok(screen.queryByRole('button', { name: /Retry/i }) === null);
 
     await act(async () => {
@@ -286,11 +287,11 @@ describe('useCivicRouter navigation behavior (B1-B6)', () => {
     assert.ok(screen.queryByRole('button', { name: /Retry/i }) === null);
   });
 
-  it('B5: document.title uses one source of truth for all 30 dashboards and all topics', () => {
-    const insightsById = new Map(DASHBOARD_DIRECTORY_30.map((d) => [d.id, d]));
+  it('B5: document.title uses one source of truth for all 26 canonical dashboards and all topics', () => {
+    const insightsById = new Map(DASHBOARD_DIRECTORY_26.map((d) => [d.id, d]));
     const topicsById = new Map(TEST_TOPICS.map((t) => [t.id, t]));
-    assert.equal(DASHBOARD_DIRECTORY_30.length, 30);
-    for (const d of DASHBOARD_DIRECTORY_30) {
+    assert.equal(DASHBOARD_DIRECTORY_26.length, 26);
+    for (const d of DASHBOARD_DIRECTORY_26) {
       const expected = `${getStableDashboardTitle(d.id, d.title)} · CivicLedger`;
       assert.equal(
         resolveDocumentTitle({ kind: 'insight', insightId: d.id }, insightsById, topicsById),
@@ -298,8 +299,8 @@ describe('useCivicRouter navigation behavior (B1-B6)', () => {
       );
     }
     assert.equal(
-      resolveDocumentTitle({ kind: 'insight', insightId: 'insight-pre-flagged-conflicts' }, insightsById, topicsById),
-      'Former officials and source disagreements · CivicLedger'
+      resolveDocumentTitle({ kind: 'insight', insightId: 'former-officials-and-data-flags' }, insightsById, topicsById),
+      'Former federal officials and source disagreements · CivicLedger'
     );
     for (const t of TEST_TOPICS) {
       assert.equal(

@@ -77,8 +77,8 @@ async function getExtendedSearchIndex(): Promise<ExtendedSearchIndex> {
       read(
         'scdb_cases',
         ['case_id', 'case_name', 'term', 'us_cite', 'maj_votes', 'min_votes'],
-        3000,
-        5000
+        30000,
+        30000
       ),
       read(
         'oira_reviews',
@@ -89,8 +89,8 @@ async function getExtendedSearchIndex(): Promise<ExtendedSearchIndex> {
       read(
         'fara_foreign_principals',
         ['registration_number', 'principal_name', 'country', 'relationship_status'],
-        2500,
-        4000
+        25000,
+        25000
       ),
       read(
         'irs527_form8871',

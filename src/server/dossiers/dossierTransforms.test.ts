@@ -95,7 +95,7 @@ test('transformMemberOfCongressDossier joins terms, bills, and scorecard ratings
     ]
   );
   assert.equal(ratings.length, 1);
-  assert.equal(ratings[0].score, '98%');
+  assert.equal(ratings[0].score, '98');
 
   const dossier = transformMemberOfCongressDossier(
     specById('member-of-congress'),

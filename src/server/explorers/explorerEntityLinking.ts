@@ -4,16 +4,22 @@ import { validateArchetypeDestination } from '../dossiers/linkValidator.ts';
 import { archetypeForOrgKind } from '../graph/graphIndexBuilders.ts';
 import type { MultiCatalogDataCache, OrgEntityMeta } from '../graph/graphTypes.ts';
 
+export interface MemberResolveContext {
+  state?: string;
+  district?: string;
+  date?: string;
+}
+
 export interface ExplorerEntityLookup {
   resolveCourt: (rawCourt: string) => CivicDestination | undefined;
   resolveJudge: (rawJudge: string) => CivicDestination | undefined;
-  resolveMember: (rawName: string) => CivicDestination | undefined;
+  resolveMember: (rawName: string, context?: MemberResolveContext) => CivicDestination | undefined;
   resolveCompany: (rawName: string) => CivicDestination | undefined;
   resolveFilerOrg: (rawName: string) => CivicDestination | undefined;
 }
 
 const CORP_SUFFIX_RE =
-  /\b(?:inc|incorporated|llc|llp|lp|ltd|limited|corp|corporation|co|company|plc|holdings?|group|usa|us|primarycare|pharma|pharmaceuticals?|pharmaceutical|laboratories|labs|therapeutics|biotech|biosciences|healthcare|medical)\b\.?/gi;
+  /\b(?:inc|incorporated|llc|llp|lp|ltd|limited|corp|corporation|co|company|plc|holdings?)\b\.?/gi;
 
 function cleanEntityKey(raw: string): string {
   return raw
@@ -126,6 +132,85 @@ function setBestExplorerOrg(
   }
 }
 
+interface MemberCandidate {
+  targetKey: string;
+  terms: { chamber?: string; state?: string; district?: number | string | null; start?: string; end?: string }[];
+}
+
+function pushUniqueString(map: Map<string, string[]>, key: string, id: string): void {
+  const list = map.get(key);
+  if (list) {
+    if (!list.includes(id)) list.push(id);
+  } else {
+    map.set(key, [id]);
+  }
+}
+
+function pushUniqueMember(
+  map: Map<string, MemberCandidate[]>,
+  key: string,
+  cand: MemberCandidate
+): void {
+  const list = map.get(key);
+  if (list) {
+    if (!list.some((c) => c.targetKey === cand.targetKey)) list.push(cand);
+  } else {
+    map.set(key, [cand]);
+  }
+}
+
+function matchesMemberContext(cand: MemberCandidate, ctx: MemberResolveContext): boolean {
+  const ctxState = ctx.state?.trim().toUpperCase() || '';
+  const ctxDist = ctx.district?.trim() || '';
+  const ctxDate = ctx.date?.trim().slice(0, 10) || '';
+  if (!ctxState && !ctxDist && !ctxDate) return true;
+  if (cand.terms.length === 0) return false;
+  return cand.terms.some((t) => {
+    if (ctxState && String(t.state ?? '').trim().toUpperCase() !== ctxState) return false;
+    if (ctxDist) {
+      if (t.district === null || t.district === undefined || String(t.district).trim() === '') {
+        return false;
+      }
+      const termDist = String(t.district).trim();
+      const normTermDist = /^\d+$/.test(termDist) ? String(Number(termDist)) : termDist.toUpperCase();
+      const normCtxDist = /^\d+$/.test(ctxDist) ? String(Number(ctxDist)) : ctxDist.toUpperCase();
+      if (normTermDist !== normCtxDist) return false;
+    }
+    if (ctxDate) {
+      const start = t.start ? String(t.start).slice(0, 10) : '';
+      const end = t.end ? String(t.end).slice(0, 10) : '';
+      if (start && ctxDate < start) return false;
+      if (end && ctxDate > end) return false;
+    }
+    return true;
+  });
+}
+
+function indexExplorerPeople(multi: MultiCatalogDataCache) {
+  const judgesByExact = new Map<string, string[]>();
+  const judgesByFirstLast = new Map<string, string[]>();
+  const membersByExact = new Map<string, MemberCandidate[]>();
+  const membersByFirstLast = new Map<string, MemberCandidate[]>();
+
+  for (const person of multi.people.byId.values()) {
+    const full = normalizePersonNameKey(person.name);
+    if (!full) continue;
+    const parts = full.split(' ').filter(Boolean);
+    const firstLast = parts.length >= 2 ? `${parts[0]} ${parts[parts.length - 1]}` : full;
+
+    if (person.role === 'judge' || person.role === 'non_article_iii_judge') {
+      pushUniqueString(judgesByExact, full, person.id);
+      pushUniqueString(judgesByFirstLast, firstLast, person.id);
+    }
+    if (person.bioguide || person.role === 'member_of_congress' || person.terms.length > 0) {
+      const cand: MemberCandidate = { targetKey: person.bioguide || person.id, terms: person.terms ?? [] };
+      pushUniqueMember(membersByExact, full, cand);
+      pushUniqueMember(membersByFirstLast, firstLast, cand);
+    }
+  }
+  return { judgesByExact, judgesByFirstLast, membersByExact, membersByFirstLast };
+}
+
 export function getExplorerEntityLookup(multi: MultiCatalogDataCache): ExplorerEntityLookup {
   const cached = EXPLORER_LOOKUP_CACHE.get(multi);
   if (cached) return cached;
@@ -157,31 +242,8 @@ export function getExplorerEntityLookup(multi: MultiCatalogDataCache): ExplorerE
     }
   }
 
-  const judgesByExact = new Map<string, string>();
-  const judgesByFirstLast = new Map<string, string[]>();
-  const membersByExact = new Map<string, string>();
-  const membersByFirstLast = new Map<string, string[]>();
-
-  for (const person of multi.people.byId.values()) {
-    const full = normalizePersonNameKey(person.name);
-    if (!full) continue;
-    const parts = full.split(' ').filter(Boolean);
-    const firstLast = parts.length >= 2 ? `${parts[0]} ${parts[parts.length - 1]}` : full;
-
-    if (person.role === 'judge' || person.role === 'non_article_iii_judge') {
-      if (!judgesByExact.has(full)) judgesByExact.set(full, person.id);
-      const list = judgesByFirstLast.get(firstLast);
-      if (list) list.push(person.id);
-      else judgesByFirstLast.set(firstLast, [person.id]);
-    }
-    if (person.bioguide || person.role === 'member_of_congress' || person.terms.length > 0) {
-      const targetKey = person.bioguide || person.id;
-      if (!membersByExact.has(full)) membersByExact.set(full, targetKey);
-      const list = membersByFirstLast.get(firstLast);
-      if (list) list.push(targetKey);
-      else membersByFirstLast.set(firstLast, [targetKey]);
-    }
-  }
+  const { judgesByExact, judgesByFirstLast, membersByExact, membersByFirstLast } =
+    indexExplorerPeople(multi);
 
   const validateOrgDest = (org: OrgEntityMeta | undefined): CivicDestination | undefined => {
     if (!org) return undefined;
@@ -223,9 +285,9 @@ export function getExplorerEntityLookup(multi: MultiCatalogDataCache): ExplorerE
   const resolveJudge = (rawJudge: string): CivicDestination | undefined => {
     const key = normalizePersonNameKey(rawJudge);
     if (!key || key.length < 4) return undefined;
-    const exactId = judgesByExact.get(key);
-    if (exactId) {
-      const dest = validateArchetypeDestination(multi, 'federal-judge', exactId);
+    const exactBucket = judgesByExact.get(key);
+    if (exactBucket && exactBucket.length === 1) {
+      const dest = validateArchetypeDestination(multi, 'federal-judge', exactBucket[0]);
       if (dest.kind === 'archetype') return dest;
     }
     const parts = key.split(' ').filter(Boolean);
@@ -240,22 +302,47 @@ export function getExplorerEntityLookup(multi: MultiCatalogDataCache): ExplorerE
     return undefined;
   };
 
-  const resolveMember = (rawName: string): CivicDestination | undefined => {
+  const resolveMember = (
+    rawName: string,
+    context?: MemberResolveContext
+  ): CivicDestination | undefined => {
     const key = normalizePersonNameKey(rawName);
     if (!key || key.length < 4) return undefined;
-    const exactKey = membersByExact.get(key);
-    if (exactKey) {
-      const dest = validateArchetypeDestination(multi, 'member-of-congress', exactKey);
-      if (dest.kind === 'archetype') return dest;
-    }
+    const hasContext = Boolean(context?.state || context?.district || context?.date);
+    const exactBucket = membersByExact.get(key) ?? [];
     const parts = key.split(' ').filter(Boolean);
-    if (parts.length >= 2) {
-      const fl = `${parts[0]} ${parts[parts.length - 1]}`;
-      const bucket = membersByFirstLast.get(fl);
-      if (bucket && bucket.length === 1) {
-        const dest = validateArchetypeDestination(multi, 'member-of-congress', bucket[0]);
+    const fl = parts.length >= 2 ? `${parts[0]} ${parts[parts.length - 1]}` : '';
+    const flBucket = fl ? membersByFirstLast.get(fl) ?? [] : [];
+
+    if (hasContext && context) {
+      const exactFiltered = exactBucket.filter((c) => matchesMemberContext(c, context));
+      if (exactFiltered.length === 1) {
+        const dest = validateArchetypeDestination(
+          multi,
+          'member-of-congress',
+          exactFiltered[0].targetKey
+        );
         if (dest.kind === 'archetype') return dest;
       }
+      const flFiltered = flBucket.filter((c) => matchesMemberContext(c, context));
+      if (flFiltered.length === 1) {
+        const dest = validateArchetypeDestination(
+          multi,
+          'member-of-congress',
+          flFiltered[0].targetKey
+        );
+        if (dest.kind === 'archetype') return dest;
+      }
+      return undefined;
+    }
+
+    if (exactBucket.length === 1) {
+      const dest = validateArchetypeDestination(multi, 'member-of-congress', exactBucket[0].targetKey);
+      if (dest.kind === 'archetype') return dest;
+    }
+    if (flBucket.length === 1) {
+      const dest = validateArchetypeDestination(multi, 'member-of-congress', flBucket[0].targetKey);
+      if (dest.kind === 'archetype') return dest;
     }
     return undefined;
   };
@@ -272,11 +359,6 @@ export function getExplorerEntityLookup(multi: MultiCatalogDataCache): ExplorerE
     if (sk && sk.length >= 4) {
       const stripped = orgsByStripped.get(sk);
       if (stripped) return validateOrgDest(stripped);
-      const tokens = sk.split(' ').filter(Boolean);
-      if (tokens.length >= 2 && tokens[0].length >= 5) {
-        const leadHit = orgsByStripped.get(tokens[0]);
-        if (leadHit && leadHit.secCik) return validateOrgDest(leadHit);
-      }
     }
     return undefined;
   };

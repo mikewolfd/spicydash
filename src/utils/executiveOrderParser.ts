@@ -404,9 +404,12 @@ export function extractExecutiveOrderReferences(
         verbMatches.push({ pos: vm.index, relation: rel });
       }
     };
-    findLastVerb(/\b(?:revok(?:ed|es|ing)|rescind(?:ed|s|ing))\b/g, 'Revokes');
-    findLastVerb(/\b(?:supersed(?:ed|es|ing)|replac(?:ed|es|ing))\b/g, 'Supersedes');
-    findLastVerb(/\b(?:amend(?:ed|s|ing)|modif(?:ied|ies|ying))\b/g, 'Amends');
+    findLastVerb(/\b(?:revok(?:ed|es|ing)|rescind(?:ed|s|ing))\s+by\b/g, 'Revoked by');
+    findLastVerb(/\b(?:supersed(?:ed|es|ing)|replac(?:ed|es|ing))\s+by\b/g, 'Superseded by');
+    findLastVerb(/\b(?:amend(?:ed|s|ing)|modif(?:ied|ies|ying))\s+by\b/g, 'Amended by');
+    findLastVerb(/\b(?:revok(?:ed|es|ing)|rescind(?:ed|s|ing))\b(?!\s+by\b)/g, 'Revokes');
+    findLastVerb(/\b(?:supersed(?:ed|es|ing)|replac(?:ed|es|ing))\b(?!\s+by\b)/g, 'Supersedes');
+    findLastVerb(/\b(?:amend(?:ed|s|ing)|modif(?:ied|ies|ying))\b(?!\s+by\b)/g, 'Amends');
 
     let relation: ExecutiveOrderReferenceItem['relation'] = 'Cites';
     if (verbMatches.length > 0) {
@@ -493,8 +496,8 @@ export function extractExecutiveOrderReferences(
   }
 
   return {
-    referencedOrders: Array.from(eoRefMap.values()).slice(0, 12),
-    citedStatutes: Array.from(statuteSet).slice(0, 12),
-    mentionedAgencies: Array.from(foundAgencies.values()).slice(0, 12),
+    referencedOrders: Array.from(eoRefMap.values()),
+    citedStatutes: Array.from(statuteSet),
+    mentionedAgencies: Array.from(foundAgencies.values()),
   };
 }

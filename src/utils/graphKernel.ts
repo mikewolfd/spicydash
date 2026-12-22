@@ -80,8 +80,15 @@ export function resolveUltimateParent(
 ): { parentId: string; parentName: string; subsidiaryIds: string[] } {
   const parentMap = new Map<string, { id: string; name: string }>();
   const childrenMap = new Map<string, Set<string>>();
+  const labelMap = new Map<string, string>();
 
   for (const e of edges) {
+    if (e.subjectLabel && !/^(?:org|person):[0-9a-f]{8,}$/i.test(e.subjectLabel.trim())) {
+      labelMap.set(e.subjectId, e.subjectLabel);
+    }
+    if (e.objectLabel && !/^(?:org|person):[0-9a-f]{8,}$/i.test(e.objectLabel.trim())) {
+      labelMap.set(e.objectId, e.objectLabel);
+    }
     if (e.relationshipType === 'ultimate_parent') {
       parentMap.set(e.subjectId, { id: e.objectId, name: e.objectLabel });
       if (!childrenMap.has(e.objectId)) childrenMap.set(e.objectId, new Set());
@@ -90,14 +97,14 @@ export function resolveUltimateParent(
   }
 
   let current = orgId;
-  let currentName = orgId;
+  let currentName = labelMap.get(orgId) ?? orgId;
   const seen = new Set<string>([orgId]);
   while (parentMap.has(current)) {
     const next = parentMap.get(current)!;
     if (seen.has(next.id)) break;
     seen.add(next.id);
     current = next.id;
-    currentName = next.name;
+    currentName = labelMap.get(next.id) ?? next.name;
   }
 
   const subsidiaries = Array.from(childrenMap.get(current) ?? []);

@@ -56,11 +56,17 @@ export function formatEdgeDates(
   return edge.isCurrent ? 'Current' : undatedFallback;
 }
 
-function getEdgeRole(edge: GraphEdgeRecord): { roleKey: string; roleLabel: string } {
+function getEdgeRole(
+  edge: GraphEdgeRecord,
+  objectIsSelf: boolean
+): { roleKey: string; roleLabel: string } {
   if (edge.relationshipType === 'committee_member') {
     return edge.isCurrent
       ? { roleKey: 'committee_member:current', roleLabel: 'Current committee membership' }
       : { roleKey: 'committee_member:former', roleLabel: 'Former committee membership' };
+  }
+  if (edge.relationshipType === 'ultimate_parent' && objectIsSelf) {
+    return { roleKey: 'subsidiary_of', roleLabel: 'Subsidiary' };
   }
   return {
     roleKey: edge.relationshipType,
@@ -163,44 +169,63 @@ function buildGroupDateSummary(
   }
 
   const exactDates = new Set<string>();
-  const years: string[] = [];
+  const intervals: Array<{ start: number; end: number; open: boolean }> = [];
+  const currentYear = new Date().getUTCFullYear();
 
   for (const e of edges) {
-    if (e.validFrom) {
-      exactDates.add(e.validFrom);
-      const y = extractYear(e.validFrom);
-      if (y) years.push(y);
-    }
-    if (e.validThrough) {
-      exactDates.add(e.validThrough);
-      const y = extractYear(e.validThrough);
-      if (y) years.push(y);
+    const yf = extractYear(e.validFrom);
+    const yt = extractYear(e.validThrough);
+    if (e.validFrom) exactDates.add(e.validFrom);
+    if (e.validThrough) exactDates.add(e.validThrough);
+    if (yf && yt) {
+      const a = Number(yf);
+      const b = Number(yt);
+      intervals.push({ start: Math.min(a, b), end: Math.max(a, b), open: Boolean(e.isCurrent && !e.validThrough) });
+    } else if (yf) {
+      const a = Number(yf);
+      intervals.push({ start: a, end: e.isCurrent ? Math.max(currentYear, a) : a, open: Boolean(e.isCurrent) });
+    } else if (yt) {
+      const b = Number(yt);
+      intervals.push({ start: b, end: b, open: false });
     }
   }
 
-  years.sort();
-  const minYear = years[0];
-  const maxYear = years[years.length - 1];
-
-  if (hasCurrent) {
-    if (minYear) return `${minYear} to present`;
-    return 'Current';
-  }
-  if (minYear && maxYear && minYear !== maxYear) {
-    return `${minYear} to ${maxYear}`;
-  }
-  if (exactDates.size === 1) {
-    const onlyDate = Array.from(exactDates)[0];
-    // Year-only placeholders like YYYY-01-01 read cleaner as YYYY when repeated
-    if (/^\d{4}-01-01$/.test(onlyDate)) {
-      return onlyDate.slice(0, 4);
+  if (intervals.length > 0) {
+    intervals.sort((a, b) => a.start - b.start || a.end - b.end);
+    const merged: Array<{ start: number; end: number; open: boolean }> = [intervals[0]];
+    for (let i = 1; i < intervals.length; i++) {
+      const prev = merged[merged.length - 1];
+      const cur = intervals[i];
+      if (cur.start <= prev.end + 1) {
+        prev.end = Math.max(prev.end, cur.end);
+        prev.open = prev.open || cur.open;
+      } else {
+        merged.push({ ...cur });
+      }
     }
-    return onlyDate;
+    if (merged.length > 1) {
+      return merged
+        .map((m) =>
+          m.open
+            ? `${m.start} to present`
+            : m.start === m.end
+              ? `${m.start}`
+              : `${m.start}–${m.end}`
+        )
+        .join('; ');
+    }
+    const only = merged[0];
+    if (only.open) return `${only.start} to present`;
+    if (only.start !== only.end) return `${only.start} to ${only.end}`;
+    if (exactDates.size === 1) {
+      const onlyDate = Array.from(exactDates)[0];
+      if (/^\d{4}-01-01$/.test(onlyDate)) return onlyDate.slice(0, 4);
+      return onlyDate;
+    }
+    return `${only.start}`;
   }
-  if (minYear) {
-    return minYear;
-  }
-  return 'Undated';
+
+  return hasCurrent ? 'Current' : 'Undated';
 }
 
 /**
@@ -231,7 +256,7 @@ export function groupProfileRelationships(
     counterpartId: string;
     counterpartLabel: string;
     counterpartKind: string;
-    edges: GraphEdgeRecord[];
+    edges: Array<{ edge: GraphEdgeRecord; objectIsSelf: boolean }>;
   };
 
   const buckets = new Map<string, Bucket>();
@@ -268,14 +293,14 @@ export function groupProfileRelationships(
       if (existing.counterpartKind === 'nomination' && counterpartKind !== 'nomination') {
         existing.counterpartKind = counterpartKind;
       }
-      existing.edges.push(edge);
+      existing.edges.push({ edge, objectIsSelf });
     } else {
       buckets.set(groupKey, {
         groupKey,
         counterpartId,
         counterpartLabel,
         counterpartKind,
-        edges: [edge],
+        edges: [{ edge, objectIsSelf }],
       });
     }
   }
@@ -290,11 +315,11 @@ export function groupProfileRelationships(
     let latestDate = '';
     const allDetails: string[] = [];
 
-    for (const edge of bucket.edges) {
+    for (const { edge, objectIsSelf } of bucket.edges) {
       if (edge.isCurrent) hasCurrent = true;
       if (edge.conflict) conflictCount += 1;
 
-      const { roleKey, roleLabel } = getEdgeRole(edge);
+      const { roleKey, roleLabel } = getEdgeRole(edge, objectIsSelf);
       const provenance = getRelationshipProvenance(edge.relationshipType);
       const roleEntry = roleMap.get(roleKey);
       if (roleEntry) {
@@ -366,7 +391,7 @@ export function groupProfileRelationships(
       counterpartKind: bucket.counterpartKind,
       totalRecords: bucket.edges.length,
       roles,
-      dateSummary: buildGroupDateSummary(bucket.edges, hasCurrent),
+      dateSummary: buildGroupDateSummary(bucket.edges.map((x) => x.edge), hasCurrent),
       latestDate,
       hasCurrent,
       conflictCount,

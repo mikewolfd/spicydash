@@ -309,8 +309,6 @@ export const SEARCH_ALIASES: readonly SearchAliasEntry[] = [
   {
     alias: 'roe v wade',
     sourceNote: 'Landmark 1973 U.S. Supreme Court decision (410 U.S. 113).',
-    missingNote:
-      'Roe v. Wade (410 U.S. 113, 1973) is not included in the currently indexed Supreme Court Database slice. Browse recent Supreme Court cases or try "Loper Bright".',
     targets: [
       {
         query: 'Roe v. Wade',
@@ -323,8 +321,6 @@ export const SEARCH_ALIASES: readonly SearchAliasEntry[] = [
   {
     alias: 'roe vs wade',
     sourceNote: 'Landmark 1973 U.S. Supreme Court decision (410 U.S. 113).',
-    missingNote:
-      'Roe v. Wade (410 U.S. 113, 1973) is not included in the currently indexed Supreme Court Database slice. Browse recent Supreme Court cases or try "Loper Bright".',
     targets: [
       {
         query: 'Roe v. Wade',

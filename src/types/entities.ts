@@ -167,7 +167,7 @@ export interface ExecutiveOrderSection {
 
 export interface ExecutiveOrderReferenceItem {
   eoNumber: string;
-  relation: 'Amends' | 'Revokes' | 'Supersedes' | 'Cites';
+  relation: 'Amends' | 'Amended by' | 'Revokes' | 'Revoked by' | 'Supersedes' | 'Superseded by' | 'Cites';
   context: string;
 }
 

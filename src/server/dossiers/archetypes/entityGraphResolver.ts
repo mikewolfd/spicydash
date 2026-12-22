@@ -193,8 +193,7 @@ export function resolveEntityGraphRecord(
               : matchedNodeLabel ?? key;
 
   const resolvedGraphNode = matchedDirectly
-    ? data.csrIndex.resolveNode(canonicalEntityId || key) ??
-      data.csrIndex.resolveNode(displayTitle)
+    ? data.csrIndex.resolveNode(canonicalEntityId || key)
     : null;
   const notableTwoHopPaths = resolvedGraphNode
     ? data.csrIndex.getNotableTwoHopConnections(resolvedGraphNode.id, 6)

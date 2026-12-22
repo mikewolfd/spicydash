@@ -30,20 +30,27 @@ export function transformForeignPrincipalDossier(
   filingsCoverage?: CoverageState
 ): LiveArchetypeDossier | null {
   const trimmed = key.trim();
+  const sepIdx = trimmed.indexOf('::');
+  const compoundReg = sepIdx > 0 ? trimmed.slice(0, sepIdx).trim() : '';
+  const compoundPrincipal = sepIdx > 0 ? trimmed.slice(sepIdx + 2).trim().toLowerCase() : '';
   const lower = trimmed.toLowerCase();
-  const regNum = /^\d{1,6}$/.test(trimmed) ? trimmed : '';
+  const regNum = !compoundReg && /^\d{1,6}$/.test(trimmed) ? trimmed : '';
 
   const matchedPrincipals = principalRows
     .filter((p) => {
-      if (regNum && s(p.registration_number) === regNum) return true;
+      const prn = s(p.registration_number);
       const pname = s(p.principal_name).toLowerCase();
       const country = s(p.country).toLowerCase();
-      return pname === lower || country === lower || (lower.length >= 5 && pname.includes(lower));
+      if (compoundReg && compoundPrincipal) {
+        return prn === compoundReg && pname === compoundPrincipal;
+      }
+      if (regNum && prn === regNum) return true;
+      return pname === lower || country === lower;
     })
     .sort((a, b) => {
-      const aActive = !s(a.termination_date) && !/terminated/i.test(s(a.relationship_status)) ? 1 : 0;
-      const bActive = !s(b.termination_date) && !/terminated/i.test(s(b.relationship_status)) ? 1 : 0;
-      if (aActive !== bActive) return bActive - aActive;
+      const aTerm = s(a.termination_date) || /terminated/i.test(s(a.relationship_status)) ? 0 : 1;
+      const bTerm = s(b.termination_date) || /terminated/i.test(s(b.relationship_status)) ? 0 : 1;
+      if (aTerm !== bTerm) return bTerm - aTerm;
       return parseDossierSortableDate(s(b.registration_date)) - parseDossierSortableDate(s(a.registration_date));
     });
 
@@ -54,15 +61,35 @@ export function transformForeignPrincipalDossier(
     regByNum.set(s(r.registration_number), r);
   }
 
-  const isCountryMatch = matchedPrincipals.every((p) => s(p.country).toLowerCase() === lower);
+  const isCountryMatch =
+    !compoundReg &&
+    !regNum &&
+    matchedPrincipals.every((p) => s(p.country).toLowerCase() === lower);
+  const distinctPrincipalNames = new Set(
+    matchedPrincipals.map((p) => s(p.principal_name).toLowerCase()).filter(Boolean)
+  );
   const primary = matchedPrincipals[0];
   const displayTitle = isCountryMatch
     ? normalizeDisplayName(s(primary.country))
-    : normalizeDisplayName(s(primary.principal_name));
+    : regNum && distinctPrincipalNames.size > 1
+      ? normalizeDisplayName(s(regByNum.get(regNum)?.registrant_name)) || `FARA Registration #${regNum}`
+      : normalizeDisplayName(s(primary.principal_name));
   const matchedRegNums = new Set(matchedPrincipals.map((p) => s(p.registration_number)));
 
   const matchedFilings = filingRows
-    .filter((f) => matchedRegNums.has(s(f.registration_number)))
+    .filter((f) => {
+      if (!matchedRegNums.has(s(f.registration_number))) return false;
+      const fp = s(f.principal_name).toLowerCase();
+      if (fp && !isCountryMatch && !(regNum && distinctPrincipalNames.size > 1)) {
+        return distinctPrincipalNames.has(fp);
+      }
+      if (isCountryMatch) {
+        const fc = s(f.principal_country).toLowerCase();
+        if (fc) return fc === lower;
+        if (fp) return distinctPrincipalNames.has(fp);
+      }
+      return true;
+    })
     .sort((a, b) => parseDossierSortableDate(s(b.stamped_date)) - parseDossierSortableDate(s(a.stamped_date)));
 
   const effFilingsCoverage: CoverageState =
@@ -97,7 +124,9 @@ export function transformForeignPrincipalDossier(
             principal: normalizeDisplayName(s(p.principal_name)),
             regNo: rn,
             registered: formatCleanDateToken(s(p.registration_date)) || '—',
-            status: s(p.relationship_status) || (s(p.termination_date) ? 'Terminated' : 'Active'),
+            status: s(p.termination_date) || /terminated/i.test(s(p.relationship_status))
+              ? 'Terminated'
+              : 'No termination reported',
           },
         };
       }),
@@ -234,16 +263,23 @@ export async function buildForeignPrincipalDossier(
   ]);
 
   const trimmed = key.trim();
+  const sepIdx = trimmed.indexOf('::');
+  const compoundReg = sepIdx > 0 ? trimmed.slice(0, sepIdx).trim() : '';
+  const compoundPrincipal = sepIdx > 0 ? trimmed.slice(sepIdx + 2).trim().toLowerCase() : '';
   const lower = trimmed.toLowerCase();
-  const regNum = /^\d{1,6}$/.test(trimmed) ? trimmed : '';
+  const regNum = !compoundReg && /^\d{1,6}$/.test(trimmed) ? trimmed : '';
   const matchedRegNums = Array.from(
     new Set(
       principalsSlice.rows
         .filter((p) => {
-          if (regNum && s(p.registration_number) === regNum) return true;
+          const prn = s(p.registration_number);
           const pname = s(p.principal_name).toLowerCase();
           const country = s(p.country).toLowerCase();
-          return pname === lower || country === lower || (lower.length >= 5 && pname.includes(lower));
+          if (compoundReg && compoundPrincipal) {
+            return prn === compoundReg && pname === compoundPrincipal;
+          }
+          if (regNum && prn === regNum) return true;
+          return pname === lower || country === lower;
         })
         .map((p) => s(p.registration_number))
         .filter(Boolean)

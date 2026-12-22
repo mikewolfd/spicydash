@@ -560,6 +560,17 @@ export function transformBillDiffDossier(
   };
 }
 
+export function selectBestBillSummary(rows: RawDossierRow[]): RawDossierRow | null {
+  if (!rows.length) return null;
+  const sorted = [...rows].sort((a, b) => {
+    const aEnacted = /public law|enacted/i.test(s(a.action_desc)) ? 1 : 0;
+    const bEnacted = /public law|enacted/i.test(s(b.action_desc)) ? 1 : 0;
+    if (bEnacted !== aEnacted) return bEnacted - aEnacted;
+    return s(b.action_date).localeCompare(s(a.action_date));
+  });
+  return sorted[0] ?? null;
+}
+
 export async function getBillPublisherSummary(
   key: string
 ): Promise<{ summaryText: string; coverage: CoverageState }> {
@@ -572,10 +583,10 @@ export async function getBillPublisherSummary(
     ['bill_id', 'action_date', 'action_desc', 'summary_html'],
     congressNum
   );
-  if (!res.rows.length) {
+  const latest = selectBestBillSummary(res.rows);
+  if (!latest) {
     return { summaryText: '', coverage: res.coverage };
   }
-  const latest = res.rows[res.rows.length - 1];
   const summaryText = clip(stripDossierHtml(s(latest.summary_html)), 420);
   return { summaryText, coverage: res.coverage };
 }

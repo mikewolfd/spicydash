@@ -82,16 +82,22 @@ export function transformCorporateFamilyEnrichment(
     ddkTables.push({ tableName: 'sec_filings', plainRole: 'SEC EDGAR corporate disclosure filings' });
   }
 
-  const coreName = cleanName
-    .replace(/,?\s+(?:&|and)\s+(?:co\.?|company)\b/g, '')
-    .replace(/,?\s+\b(?:inc\.?|corp\.?|corporation|llc|llp|ltd\.?|limited|plc|co\.?|company|holdings?)\b\.?/g, '')
-    .replace(/\s+/g, ' ')
-    .trim();
+  const normalizeCorpName = (raw: string): string =>
+    raw
+      .toLowerCase()
+      .replace(/^the\s+/, '')
+      .replace(/,?\s+(?:&|and)\s+(?:co\.?|company)\b/g, '')
+      .replace(/,?\s+\b(?:inc\.?|corp\.?|corporation|llc|llp|ltd\.?|limited|plc|co\.?|company|holdings?)\b\.?/g, '')
+      .replace(/[^a-z0-9]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  const normTarget = normalizeCorpName(cleanName);
   const matchOrgText = (text: string): boolean => {
-    const t = text.toLowerCase();
-    if (!t) return false;
-    if (cleanName.length >= 5 && t.includes(cleanName)) return true;
-    return coreName.length >= 5 && t.includes(coreName);
+    const raw = text.toLowerCase().trim();
+    if (!raw) return false;
+    if (cleanName && raw === cleanName.toLowerCase().trim()) return true;
+    const normCand = normalizeCorpName(raw);
+    return Boolean(normTarget && normTarget.length >= 4 && normCand === normTarget);
   };
 
   const awardMatches = awardRows

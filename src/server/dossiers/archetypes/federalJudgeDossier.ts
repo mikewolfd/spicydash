@@ -345,12 +345,34 @@ export function transformFjcJudgeDossier(
   }
 
   const fjcIdRaw = s(matched.jid_raw) || nid;
-  const matchedCourtPerson = peopleRows.find(
-    (p) =>
-      (s(p.fjc_id) && (s(p.fjc_id) === nid || s(p.fjc_id) === fjcIdRaw)) ||
-      (s(p.name_last).toLowerCase() === s(matched.last_name).toLowerCase() &&
-        s(p.name_first).toLowerCase() === s(matched.first_name).toLowerCase())
-  );
+  const fjcBirthYear = s(matched.birth_year_raw).slice(0, 4);
+  const fjcFirst = s(matched.first_name).toLowerCase().trim();
+  const fjcMiddle = s(matched.middle_name_raw).toLowerCase().replace(/[^a-z]/g, '');
+  const fjcLast = s(matched.last_name).toLowerCase().trim();
+  const fjcSuffix = s(matched.suffix_raw).toLowerCase().replace(/[^a-z]/g, '');
+
+  const matchedCourtPerson =
+    peopleRows.find(
+      (p) => s(p.fjc_id) && (s(p.fjc_id) === nid || s(p.fjc_id) === fjcIdRaw)
+    ) ??
+    peopleRows.find((p) => {
+      if (s(p.fjc_id)) return false;
+      const pFirst = s(p.name_first).toLowerCase().trim();
+      const pLast = s(p.name_last).toLowerCase().trim();
+      const pMiddle = s(p.name_middle).toLowerCase().replace(/[^a-z]/g, '');
+      const pSuffix = s(p.name_suffix).toLowerCase().replace(/[^a-z]/g, '');
+      const pDobYear = s(p.date_dob).slice(0, 4);
+      if (!pFirst || !pLast || pFirst !== fjcFirst || pLast !== fjcLast) return false;
+      if (fjcMiddle && pMiddle) {
+        const sameMid = pMiddle === fjcMiddle || (pMiddle.length === 1 && fjcMiddle.startsWith(pMiddle)) || (fjcMiddle.length === 1 && pMiddle.startsWith(fjcMiddle));
+        if (!sameMid) return false;
+      } else if (fjcMiddle !== pMiddle) {
+        return false;
+      }
+      if (fjcSuffix !== pSuffix) return false;
+      if (fjcBirthYear && pDobYear && fjcBirthYear !== pDobYear) return false;
+      return Boolean(fjcBirthYear && pDobYear && fjcBirthYear === pDobYear);
+    });
 
   const discIds = new Set<string>();
   const discYearById = new Map<string, string>();
@@ -547,7 +569,7 @@ export async function buildFederalJudgeDossier(
       ['nid', 'service_ordinal', 'court_label_id', 'senior_status_date', 'termination_date', 'termination_reason_raw'],
       5500
     ),
-    readCachedDossierSlice('court_people', ['person_id', 'fjc_id', 'name_first', 'name_last'], 17000),
+    readCachedDossierSlice('court_people', ['person_id', 'fjc_id', 'name_first', 'name_middle', 'name_last', 'name_suffix', 'date_dob'], 17000),
     readCachedDossierSlice('court_financial_disclosures', ['financial_disclosure_id', 'year', 'person_id', 'report_type'], 33000),
     readCachedDossierSlice('court_financial_disclosure_reimbursements', ['financial_disclosure_id', 'source', 'date_raw', 'location', 'purpose'], 34000),
     readCachedDossierSlice('court_financial_disclosure_gifts', ['financial_disclosure_id', 'source', 'description', 'value'], 2500),

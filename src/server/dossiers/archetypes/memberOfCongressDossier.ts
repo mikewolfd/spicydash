@@ -84,10 +84,14 @@ export function joinMemberScorecardRatings(
     })
     .map((r) => {
       const meta = scMetaById.get(s(r.scorecard_id));
+      const mid = s(r.metric_id).toLowerCase();
       const rawVal =
         s(r.value_text) || (r.value_number != null ? String(r.value_number) : s(r.value_status_text));
+      const isPercentMetric =
+        /(?:^|_)(?:pct|percent|percentage)(?:_|$)/.test(mid) &&
+        !/(?:vote|count|index|total)/.test(mid);
       const scoreDisplay =
-        /^\d+(?:\.\d+)?$/.test(rawVal) && Number(rawVal) <= 100 && !s(r.metric_id).toLowerCase().includes('vote')
+        /^\d+(?:\.\d+)?$/.test(rawVal) && Number(rawVal) <= 100 && isPercentMetric
           ? `${Math.round(Number(rawVal))}%`
           : rawVal || '—';
       return {
@@ -233,7 +237,7 @@ export function buildMemberDossierTables(
 function normMemberNamePart(raw: string): string {
   return raw
     .toLowerCase()
-    .replace(/\b(?:jr|sr|ii|iii|iv|v|sen|senator|rep|representative)\b\.?/g, ' ')
+    .replace(/\b(?:hon|honorable|jr|sr|ii|iii|iv|v|sen|senator|rep|representative)\b\.?/g, ' ')
     .replace(/[^a-z0-9]+/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
@@ -274,10 +278,25 @@ function buildMemberDisclosureTable(
         if (s(r.source_url)) repUrlById.set(rid, s(r.source_url));
       }
     } else {
-      const rawFiler = s(r.filer_name_raw);
-      const parts = rawFiler.split(',').map((p) => p.trim());
-      const rf = parts.length >= 2 ? parts[1].split(/\s+/)[0] || '' : rawFiler.split(/\s+/)[0] || '';
-      const rl = parts.length >= 2 ? parts[0] : rawFiler.split(/\s+/).pop() || '';
+      const cleanedFiler = normMemberNamePart(s(r.filer_name_raw));
+      const commaParts = s(r.filer_name_raw)
+        .split(',')
+        .map((p) => normMemberNamePart(p))
+        .filter(Boolean);
+      const tokens = cleanedFiler.split(/\s+/).filter(Boolean);
+      const rf =
+        commaParts.length >= 2
+          ? commaParts[1].split(/\s+/)[0] || ''
+          : tokens[0] || '';
+      const rl =
+        commaParts.length >= 2
+          ? commaParts[0]
+          : tokens[tokens.length - 1] || '';
+      const distRaw = s(r.state_district_raw).toUpperCase();
+      const memberState = s(matched.current_term_state).toUpperCase();
+      if (distRaw && memberState && /^[A-Z]{2}/.test(distRaw) && distRaw.slice(0, 2) !== memberState) {
+        continue;
+      }
       if (memberNamesMatch(firstNames, last, rf, rl)) {
         repIds.add(rid);
         if (s(r.source_uri)) repUrlById.set(rid, s(r.source_uri));
@@ -286,13 +305,25 @@ function buildMemberDisclosureTable(
   }
   if (repIds.size === 0) return null;
 
+  const toIsoSort = (raw: string): string => {
+    const t = raw.trim();
+    const iso = t.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+    if (iso) return `${iso[1]}-${iso[2].padStart(2, '0')}-${iso[3].padStart(2, '0')}`;
+    const us = t.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+    if (us) return `${us[3]}-${us[1].padStart(2, '0')}-${us[2].padStart(2, '0')}`;
+    return t;
+  };
+  const maxYear = `${new Date().getUTCFullYear() + 1}-12-31`;
   const matchedTx = txRows
     .filter((tx) => repIds.has(s(tx.report_id)))
-    .sort((a, b) =>
-      s(b.transaction_date || b.transaction_date_raw).localeCompare(
-        s(a.transaction_date || a.transaction_date_raw)
-      )
-    );
+    .sort((a, b) => {
+      const ia = toIsoSort(s(a.transaction_date || a.transaction_date_raw));
+      const ib = toIsoSort(s(b.transaction_date || b.transaction_date_raw));
+      const aValid = ia && ia <= maxYear ? 1 : 0;
+      const bValid = ib && ib <= maxYear ? 1 : 0;
+      if (bValid !== aValid) return bValid - aValid;
+      return ib.localeCompare(ia);
+    });
   if (matchedTx.length === 0) return null;
 
   const isSenate = chamber === 'senate';
@@ -654,7 +685,7 @@ export async function buildMemberOfCongressDossier(
         isSen
           ? ['report_id', 'transaction_date', 'asset_name', 'ticker', 'transaction_type', 'amount_raw', 'source_url']
           : ['report_id', 'transaction_date_raw', 'asset_raw', 'action_raw', 'amount_raw', 'source_uri'],
-        2000
+        isSen ? 15000 : 25000
       ).catch((err) => {
         logDegradedRead('memberOfCongressDossier', 'disclosure_transactions', err);
         return { rows: [] as RawDossierRow[], coverage: { state: 'failed' as const, reason: 'unavailable' } };
@@ -663,8 +694,8 @@ export async function buildMemberOfCongressDossier(
         isSen ? 'senate_disclosure_reports' : 'house_disclosure_reports',
         isSen
           ? ['report_id', 'first_name', 'last_name', 'filer_label', 'source_url']
-          : ['report_id', 'filer_name_raw', 'source_uri'],
-        1000
+          : ['report_id', 'filer_name_raw', 'state_district_raw', 'source_uri'],
+        isSen ? 5000 : 10000
       ).catch((err) => {
         logDegradedRead('memberOfCongressDossier', 'disclosure_reports', err);
         return { rows: [] as RawDossierRow[], coverage: { state: 'failed' as const, reason: 'unavailable' } };

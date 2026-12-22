@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "tsx server.ts",
     "start": "node --import tsx server.ts",
-    "test": "node --import tsx --test --test-timeout=15000 'src/server/**/*.test.ts' 'src/utils/*.test.ts' 'scripts/*.test.ts' 'src/components/**/*.test.tsx'",
+    "test": "node --import tsx --test --test-timeout=15000 'src/server/**/*.test.ts' 'src/utils/*.test.ts' 'scripts/*.test.ts' 'src/components/**/*.test.tsx' 'src/hooks/*.test.ts' 'src/hooks/*.test.tsx'",
     "build": "vite build",
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
