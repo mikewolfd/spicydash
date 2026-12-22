@@ -410,10 +410,8 @@ export function buildScorecardsInsight(
     whyItMatters:
       'A small gap between these ratings cannot establish bipartisan voting.',
     takeaways: [
-      gapIn('Senate'),
-      gapIn('House'),
       `The data covers ${scorecards.length} scorecards from ${publishers.length} groups. ${numericRatings.toLocaleString('en-US')} of ${ratings.length.toLocaleString('en-US')} ratings are numbers rather than letter grades or blanks.`,
-    ].filter((line): line is string => line !== null),
+    ],
     stats: [
       ...scoreStats(groups, closestRatings[0], publishers.length, scorecards.length),
       countStat({

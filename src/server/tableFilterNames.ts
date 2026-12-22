@@ -10,7 +10,7 @@ import { LDA_ISSUE_LABELS } from './insights/core/coreTypes.ts';
 /** The open recommendations of one agency. */
 export const openGaoFilter = (agency: string): string => `Open: ${agency}`;
 
-/** One president's executive orders, without the related documents that have no order number. */
+/** One president's executive orders, each listed once, without documents that have no order number. */
 export const numberedOrdersFilter = (president: string): string =>
   `Numbered orders: ${normalizeDisplayName(president)}`;
 

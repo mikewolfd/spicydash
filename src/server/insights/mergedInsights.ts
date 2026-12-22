@@ -151,14 +151,9 @@ function mergeDashboardParts(opts: {
   const speakers = (opts.takeawaysFrom ?? parts).filter(
     (part): part is InsightDashboard => Boolean(part)
   );
-  const takeaways = speakers.flatMap((part) => part.takeaways);
   const charted = (opts.alsoChart ?? []).filter(
     (part): part is InsightDashboard => Boolean(part && part !== lead && part.comparisonChart.points.length > 0)
   );
-  // A chart shows the finding of its source, so only a source without one says it in words
-  const otherHeadlines = speakers
-    .filter((part) => part !== lead && !charted.includes(part) && !takeaways.some((text) => text.startsWith(part.cardHeadline)))
-    .map((part) => asSentence(part.cardHeadline));
   return {
     ...merged,
     kicker: opts.kicker,
@@ -171,9 +166,7 @@ function mergeDashboardParts(opts: {
       ...others.filter((part) => speakers.includes(part)).map((part) => part.cardSummary),
     ]).join(' '),
     whyItMatters: parts.map((p) => p.whyItMatters).find(Boolean) ?? '',
-    takeaways: dedupeTextList([...takeaways, ...otherHeadlines])
-      .filter((text) => text !== asSentence(headline))
-      .slice(0, 6),
+    takeaways: dedupeTextList(speakers.flatMap((part) => part.takeaways)),
     stafferBrief: '',
     stats: dedupeStats(opts.stats).slice(0, 6),
     comparisonChart: lead.comparisonChart,

@@ -176,7 +176,8 @@ export function hydrateHearingIntelligenceInsight(
     comparisonChart: {
       id: 'hearing-intelligence-chart',
       title: 'Organizations that sent the most witnesses to Congress',
-      subtitle: 'Different people who testified for each organization, in the hearings on record.',
+      subtitle:
+        'Different people who testified for each organization, in the hearings on record. The records table lists every appearance.',
       variant: 'horizontal',
       primarySeriesName: 'Witnesses',
       unit: 'count',

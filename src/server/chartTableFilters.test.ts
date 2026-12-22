@@ -175,6 +175,8 @@ test('bills, executive orders, House budgets and FCC filings open the records of
     { executive_order_number: '14000', document_number: 'a', title: 'One', president_name: 'joseph r. biden', signing_date: '2021-01-20' },
     { executive_order_number: '', document_number: 'b', title: 'Correction', president_name: 'joseph r. biden', signing_date: '2021-02-20' },
     { executive_order_number: '13000', document_number: 'c', title: 'Two', signing_date: '1996-01-20' },
+    // The first order again, with a corrected title
+    { executive_order_number: '14000', document_number: 'd', title: 'Correction', president_name: 'joseph r. biden', signing_date: '2021-01-20' },
   ];
   const eos = transformExecLegFriction(base('insight-exec-leg-friction'), 'r', 'd', table(orders), 0);
   assert.deepEqual(Object.values(recordsBehindBars(eos, transformExecutiveOrderExplorerRows(orders), 'orders', EXEC_LEG_TABS)), [1, null]);

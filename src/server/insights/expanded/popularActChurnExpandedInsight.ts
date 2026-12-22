@@ -120,7 +120,7 @@ export function hydratePopularActChurnInsight(
       primarySeriesName: 'Index entries',
       sourceTable: 'refspec.usc-popular-names',
       title: 'Where named laws sit in the U.S. Code',
-      subtitle: 'Index entries by U.S. Code title. One law can have several entries.',
+      subtitle: 'Index entries by U.S. Code title. One law can have several entries, and the records table joins entries that match.',
       points: topTitles.map(([title, count]) => ({
         label: uscTitleLabel(title),
         primaryValue: count,

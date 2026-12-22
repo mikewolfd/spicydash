@@ -171,7 +171,7 @@ export function hydratePreFlaggedConflictsInsight(
     comparisonChart: {
       id: 'former-officials-by-office',
       title: 'Where former officials worked',
-      subtitle: `People who disclosed a past job at each office in a lobbying filing${nowSuffix}. One person can count for several offices.`,
+      subtitle: `People who disclosed a past job at each office in a lobbying filing${nowSuffix}. One person can count for several offices, and the records table lists every job.`,
       variant: 'horizontal',
       primarySeriesName: 'Former officials',
       unit: 'count',

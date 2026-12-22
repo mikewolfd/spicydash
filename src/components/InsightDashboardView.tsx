@@ -7,7 +7,7 @@ import {
 import type { StaleDataNotice } from '../types/navigation';
 import type { LiveDdkIndex } from '../types/catalog';
 import type { InsightDashboard } from '../types/entities';
-import { buildDashboardAtAGlance, findUnshownTakeaways } from '../utils/atAGlanceSummary';
+import { buildDashboardAtAGlance } from '../utils/atAGlanceSummary';
 import { jumpToSectionById } from '../utils/destinationModel';
 import { downloadKeyFigures } from '../utils/downloadFile';
 import { formatCatalogUpdatedLabel } from '../utils/formatters';
@@ -298,7 +298,7 @@ export function InsightDashboardView({
               />
             ))}
 
-            <TakeawaysBlock takeaways={findUnshownTakeaways(insight, pageSummary)} />
+            <TakeawaysBlock takeaways={insight.takeaways} />
 
             {insight.moneyItems &&
               insight.moneyItems.length > 0 &&

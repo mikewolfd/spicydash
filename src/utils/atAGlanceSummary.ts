@@ -1,5 +1,4 @@
 import { getCanonicalDashboardSlug } from '../data/dashboardCatalog.ts';
-import type { InsightDashboard } from '../types/entities.ts';
 import type { KeyStat } from '../types/visualizations.ts';
 import { joinPhrases } from './dossierFacts.ts';
 import { formatReadableDate } from './homepageFormatting.ts';
@@ -374,22 +373,4 @@ export function buildDashboardAtAGlance(args: DashboardSummaryArgs): string {
   ]
     .filter(Boolean)
     .join(' ');
-}
-
-const comparableText = (text: string): string => text.trim().replace(/\s+/g, ' ').replace(/\.$/, '').toLowerCase();
-
-/** The findings that the reader has not seen yet in the headline, summary, figures or chart text. */
-export function findUnshownTakeaways(insight: InsightDashboard, pageSummary: string): string[] {
-  const headline = comparableText(insight.cardHeadline);
-  const charts = [insight.comparisonChart, ...(insight.supportingCharts ?? [])];
-  const shown = [
-    headline,
-    pageSummary,
-    ...charts.map((chart) => chart.subtitle),
-    ...insight.stats.flatMap((stat) => [stat.plainNote, stat.scopeNote ?? '']),
-  ].map(comparableText);
-  return insight.takeaways.filter((takeaway) => {
-    const text = comparableText(takeaway);
-    return text && !(headline && text.startsWith(headline)) && !shown.some((s) => s.includes(text));
-  });
 }

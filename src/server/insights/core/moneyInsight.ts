@@ -264,8 +264,7 @@ export function buildMoneyInsight(
     measured.length < 4
       ? [...measured, ...registryStats(irs527Count, orgCommitteeCount)]
       : measured;
-  const summarySentences = moneySummarySentences(figures);
-  const summary = summarySentences.join(' ');
+  const summary = moneySummarySentences(figures).join(' ');
 
   return {
     ...base,
@@ -277,7 +276,7 @@ export function buildMoneyInsight(
     cardSummary: summary || base.cardSummary,
     plainSummary: summary || base.plainSummary,
     whyItMatters: '',
-    takeaways: summarySentences,
+    takeaways: [],
     stats,
     comparisonChart: scaledUsdChart(
       {

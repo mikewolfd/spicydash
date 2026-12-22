@@ -119,7 +119,7 @@ export function hydrateAgencyLineageInsight(
     comparisonChart: {
       id: 'agency-reorganizations-by-year',
       title: 'Recorded agency reorganizations by year',
-      subtitle: 'Years without a bar have no recorded change. That does not prove nothing changed.',
+      subtitle: 'Years without a bar have no recorded change. That does not prove nothing changed. The records table has one row for each new agency.',
       variant: 'horizontal',
       primarySeriesName: 'Reorganizations',
       unit: 'count',

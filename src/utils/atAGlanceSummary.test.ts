@@ -7,13 +7,11 @@ import {
   getRecordTypeLabel,
   RECORD_TYPE_LABELS,
 } from '../data/recordTypeLabels';
-import { DASHBOARD_DIRECTORY_26 } from '../data/dashboardDirectory';
 import type { LiveArchetypeDossier } from '../types/entities';
 import type { KeyStat } from '../types/visualizations';
 import {
   buildDashboardAtAGlance,
   buildProfileAtAGlance,
-  findUnshownTakeaways,
   formatActionHeadingLabel,
   formatCountNoun,
 } from './atAGlanceSummary';
@@ -331,29 +329,5 @@ describe('the paragraph under a dashboard finding', () => {
       buildDashboardAtAGlance({ id: 'new-page', title: 'New page', stats: [], fallbackSummary: 'Records about ports.' }),
       'Records about ports.'
     );
-  });
-});
-
-describe('findUnshownTakeaways', () => {
-  it('keeps only the findings that the page has not stated yet', () => {
-    const [base] = DASHBOARD_DIRECTORY_26;
-    const insight = {
-      ...base,
-      cardHeadline: 'Duke paid for the most trips: 9 of 40',
-      stats: [{ label: 'Trips', value: '40', plainNote: 'Paid for by others', scopeNote: '3 lines are blank', stafferNote: '' }],
-      comparisonChart: { ...base.comparisonChart, subtitle: 'Covers 2020 to 2023. Older reports are missing.' },
-      supportingCharts: [{ ...base.comparisonChart, subtitle: 'Fines are final amounts.' }],
-      takeaways: [
-        'Duke paid for the most trips: 9 of 40, in reports for 2023.',
-        '3 lines are blank.',
-        'Older reports are missing.',
-        'Fines are final amounts.',
-        'This page covers 40 trips.',
-        'Half of the trips were to one city.',
-      ],
-    };
-    assert.deepEqual(findUnshownTakeaways(insight, 'Trips by judges. This page covers 40 trips.'), [
-      'Half of the trips were to one city.',
-    ]);
   });
 });

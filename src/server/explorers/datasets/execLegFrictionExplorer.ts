@@ -59,8 +59,14 @@ export function transformPolicyStatementExplorerRows(
 export function transformExecutiveOrderExplorerRows(
   raw: Record<string, unknown>[]
 ): ExplorerRow[] {
-  return raw
-    .filter((r) => s(r.title))
+  const titled = raw.filter((r) => s(r.title));
+  // Some orders were published twice. One document stands for the order, not its correction.
+  const documentByOrder = new Map<string, Record<string, unknown>>();
+  for (const r of titled) {
+    const known = documentByOrder.get(s(r.executive_order_number));
+    if (!known || /^correction/i.test(s(known.title))) documentByOrder.set(s(r.executive_order_number), r);
+  }
+  return titled
     .sort((a, b) => s(b.signing_date).localeCompare(s(a.signing_date)))
     .map((r, i) => {
       const eo = s(r.executive_order_number);
@@ -68,7 +74,7 @@ export function transformExecutiveOrderExplorerRows(
       return {
         id: `eo-${s(r.document_number) || eo || i}`,
         _filterVal: pres,
-        ...(eo ? { _extraFilterVals: [numberedOrdersFilter(pres)] } : {}),
+        ...(eo && documentByOrder.get(eo) === r ? { _extraFilterVals: [numberedOrdersFilter(pres)] } : {}),
         cells: {
           eo: eo ? `EO ${eo}` : 'Not numbered',
           title: s(r.title),
