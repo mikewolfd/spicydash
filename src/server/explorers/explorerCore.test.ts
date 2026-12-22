@@ -109,7 +109,7 @@ it('company ownership keeps every link, so that a search reaches the last one', 
     conflict: false,
     sourceCatalog: 'spicyentities',
   })) as GraphEdgeRecord[];
-  const dataset = buildCorporateRelationshipExplorerDataset(edges, 'shadow-footprint');
+  const dataset = buildCorporateRelationshipExplorerDataset(edges);
   assert.equal(filterSortPaginateExplorerRows(dataset.rows, { query: 'rtx' }).totalRows, 3463);
   assert.equal(filterSortPaginateExplorerRows(dataset.rows, { query: 'collins' }).totalRows, 1);
   assert.equal(dataset.filterOptions?.[0].count, 3463);

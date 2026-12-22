@@ -353,13 +353,9 @@ export function filterSortPaginateExplorerRows<T extends ExplorerRow>(
 }
 
 export function buildCorporateRelationshipExplorerDataset(
-  edges: ExplorerMultiCatalogData['edges'],
-  mode: 'shadow-footprint' | 'ownership-interlocks'
+  edges: ExplorerMultiCatalogData['edges']
 ): ExplorerDataset {
-  const isShadow = mode === 'shadow-footprint';
-  const targetRelTypes = isShadow
-    ? new Set(['ultimate_parent', 'connected_organization', 'subsidiary_of'])
-    : new Set(['ten_percent_owner_of', 'director_of', 'officer_of']);
+  const targetRelTypes = new Set(['ultimate_parent', 'connected_organization', 'subsidiary_of']);
   const matched = edges.filter((e) => targetRelTypes.has(e.relationshipType));
   const rows: ExplorerRow[] = matched.map((e, i) => {
     const relLabel = formatRelationshipLabel(e.relationshipType);
@@ -395,12 +391,8 @@ export function buildCorporateRelationshipExplorerDataset(
     };
   });
   return {
-    title: isShadow
-      ? 'Explore corporate parent and connected PAC links'
-      : 'Explore 10% ownership and corporate board interlocks',
-    subtitle: isShadow
-      ? 'Searchable parent-company hierarchies and corporate-sponsored political action committees.'
-      : 'Searchable SEC Form 4 and 13D 10% beneficial owners, corporate officers, and board directors.',
+    title: 'Explore corporate parent and connected PAC links',
+    subtitle: 'Searchable parent-company hierarchies and corporate-sponsored political action committees.',
     searchPlaceholder: 'Search company, executive, investor, or PAC name…',
     sourceTable: 'spicyentities.projected_relationships',
     activeTab: 'default',

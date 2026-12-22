@@ -1,9 +1,8 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import type { BubblePoint, ThresholdBarItem } from '../types/visualizations';
+import type { BubblePoint } from '../types/visualizations';
 import {
   computeBubbleScatterLayout,
-  computeThresholdBarsLayout,
 } from './tableVisualizerGeometry';
 
 describe('tableVisualizerGeometry', () => {
@@ -128,19 +127,5 @@ describe('tableVisualizerGeometry', () => {
         );
       }
     }
-  });
-
-  it('computes threshold bar layout and classifies over, near, and below threshold items', () => {
-    const items: ThresholdBarItem[] = [
-      { id: 'r1', label: 'Rule Over', value: 145, valueLabel: '145d' },
-      { id: 'r2', label: 'Rule Near', value: 75, valueLabel: '75d' },
-      { id: 'r3', label: 'Rule Below', value: 30, valueLabel: '30d' },
-    ];
-    const layout = computeThresholdBarsLayout(items, 90);
-    assert.ok(layout.axisMax >= 145);
-    assert.ok(layout.thresholdPct > 0 && layout.thresholdPct < 100);
-    assert.equal(layout.rows[0].barColor, 'var(--color-chart-4)');
-    assert.equal(layout.rows[1].barColor, 'var(--color-chart-2)');
-    assert.equal(layout.rows[2].barColor, 'var(--color-chart-1)');
   });
 });

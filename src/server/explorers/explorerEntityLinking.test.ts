@@ -39,17 +39,11 @@ describe('company links', () => {
   it('gives no link for a name that only resembles a company', () => {
     for (const name of ['Target Oncology Partners', 'Lundbeck Inc.', 'Breckenridge', 'Medicore College']) {
       assert.equal(lookup.resolveCompany(name), undefined, name);
-      }
+    }
   });
 
   it('gives no link when two companies share the full name', () => {
     assert.equal(lookup.resolveCompany('Apex Labs Inc.'), undefined);
-    assert.equal(lookup.resolveFilerOrg('Apex Labs Inc.'), undefined);
-  });
-
-  it('reads the organization after a filer name and title', () => {
-    assert.equal(keyOf(lookup.resolveFilerOrg('Jane Doe, Counsel, Abbvie US LLC')), 'org:abbvie');
-    assert.equal(lookup.resolveFilerOrg('Lundbeck'), undefined);
   });
 });
 

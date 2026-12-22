@@ -24,7 +24,6 @@ export interface ExplorerEntityLookup {
   resolveJudge: (rawJudge: string) => CivicDestination | undefined;
   resolveMember: (rawName: string, context?: MemberResolveContext) => CivicDestination | undefined;
   resolveCompany: (rawName: string) => CivicDestination | undefined;
-  resolveFilerOrg: (rawName: string) => CivicDestination | undefined;
 }
 
 /** Spelling variants of the same legal form. Different legal forms stay different names. */
@@ -110,7 +109,6 @@ function indexPeopleByName(multi: MultiCatalogDataCache) {
 
 /** Records keyed by name; `null` marks a name that more than one record uses. */
 function indexOrgs(multi: MultiCatalogDataCache) {
-  const byName = new Map<string, OrgEntityMeta | null>();
   const companiesByName = new Map<string, OrgEntityMeta | null>();
   const courtsByKey = new Map<string, OrgEntityMeta | null>();
   const add = (map: Map<string, OrgEntityMeta | null>, key: string, org: OrgEntityMeta) => {
@@ -118,11 +116,10 @@ function indexOrgs(multi: MultiCatalogDataCache) {
   };
   for (const org of multi.orgMetaById.values()) {
     const key = fullOrgNameKey(org.canonicalName);
-    add(byName, key, org);
     if (COMPANY_ORG_KINDS.has(org.orgKind)) add(companiesByName, key, org);
     if (org.orgKind === 'court') add(courtsByKey, normalizeCourtKey(org.canonicalName), org);
   }
-  return { byName, companiesByName, courtsByKey };
+  return { companiesByName, courtsByKey };
 }
 
 /** The one person whose name fits, or undefined when none or several fit. */
@@ -147,7 +144,7 @@ export function getExplorerEntityLookup(multi: MultiCatalogDataCache): ExplorerE
   const cached = EXPLORER_LOOKUP_CACHE.get(multi);
   if (cached) return cached;
 
-  const { byName, companiesByName, courtsByKey } = indexOrgs(multi);
+  const { companiesByName, courtsByKey } = indexOrgs(multi);
   const { judges, members } = indexPeopleByName(multi);
 
   const linkTo = (archetype: EntityArchetypeId, key: string): CivicDestination | undefined => {
@@ -191,14 +188,6 @@ export function getExplorerEntityLookup(multi: MultiCatalogDataCache): ExplorerE
       return member ? linkTo('member-of-congress', member.targetKey) : undefined;
     },
     resolveCompany: (rawName) => linkByFullName(companiesByName, rawName),
-    resolveFilerOrg: (rawName) => {
-      const direct = linkByFullName(byName, rawName);
-      if (direct) return direct;
-      // FCC filers may be written as "Person Name, Title, the Organization Name".
-      const parts = rawName.split(',');
-      if (parts.length < 3) return undefined;
-      return linkByFullName(byName, parts[parts.length - 1].replace(/^\s*the\s+/i, ''));
-    },
   };
   EXPLORER_LOOKUP_CACHE.set(multi, lookup);
   return lookup;
