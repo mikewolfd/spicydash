@@ -95,7 +95,7 @@ export function DossierHeader({
       dossier.archetype === 'court' ||
       dossier.archetype === 'pac-committee' ||
       dossier.archetype === 'nonprofit-527') &&
-    !/^(?:company|company and parent group|organization|hospital or research center|hospital\s*\/\s*research center)$/i.test(
+    !/^(?:company|company and parent group|organization|hospital or research center|university,\s*hospital,?\s*or\s*research center|hospital\s*\/\s*research center)$/i.test(
       specificLabel ?? ''
     );
   const typeLabel = useSpecificLabel && specificLabel ? specificLabel : defaultTypeLabel;

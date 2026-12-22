@@ -2,13 +2,19 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { DASHBOARD_DIRECTORY_26 } from '../../data/dashboardDirectory.ts';
 import type { DataTableRow } from '../../types/visualizations.ts';
+import { formatCourtName } from '../../utils/civicLabelFormatters.ts';
 import { buildCsvDocument } from '../../utils/displayNormalization.ts';
+import { buildDossierAppearsIn, buildDossierPolicyTopics } from '../../utils/recordNextQuestions.ts';
 import { CANONICAL_EXPLORER_REGISTRY } from './canonicalExplorerRegistry.ts';
 import { transformCongressBillsCatalog } from './datasets/billDiffsExplorer.ts';
 import { transformBudgetHistoryRows } from './datasets/budgetExplorer.ts';
 import { transformUsaspendingAwardRows } from './datasets/contractingAtlasExplorer.ts';
 import { transformPartDExplorerRows } from './datasets/healthcareExplorer.ts';
-import { transformFecOutsideSpenderExplorerRows } from './datasets/moneyInfluenceExplorer.ts';
+import {
+  transformFecOutsideSpenderExplorerRows,
+  transformLobbyingIssueExplorerRows,
+} from './datasets/moneyInfluenceExplorer.ts';
+import { transformFccFilingExplorerRows } from './datasets/telecomIndependentExplorer.ts';
 import {
   filterSortPaginateExplorerRows,
   parseExplorerDateKey,
@@ -199,3 +205,103 @@ test('pure explorer transforms produce expected rows, sort order, and filter key
   assert.equal(billsCatalog.matchedTotal, 1);
   assert.equal(billsCatalog.rows[0].cells.bill, 'H.R. 1');
 });
+
+test('E2/E3 transforms: bankruptcy court labels, FCC casing, Part D scope split, LDA topic links, and Appears in', () => {
+  assert.equal(formatCourtName('innb'), 'Bankr. N.D. Indiana');
+  assert.equal(formatCourtName('orb'), 'Bankr. D. Or.');
+  assert.equal(formatCourtName('gamb'), 'Bankr. M.D. Ga.');
+  assert.equal(formatCourtName('vaed'), 'E.D. Va.');
+
+  const fccRows = transformFccFilingExplorerRows([
+    {
+      id_submission: '12345',
+      date_received: '2026-10-01',
+      bureaus: [{ name: 'Office of Economics And Analytics' }],
+      filers: [{ name: 'Coalition For The Open Internet' }],
+      proceedings: [{ name: '25-100', description_display: 'Broadband test' }],
+    },
+  ]);
+  assert.equal(fccRows[0].cells.bureau, 'Office of Economics and Analytics');
+  assert.equal(fccRows[0].cells.filer, 'Coalition for the Open Internet');
+
+  const partDSample = [
+    { brand_name: 'ELIQUIS', generic_name: 'APIXABAN', manufacturer_name: 'Overall', benefit_year: 2024, total_spending_usd: 20_000_000_000, beneficiaries: 4_000_000, spending_per_beneficiary_usd: 5000 },
+    { brand_name: 'ELIQUIS', generic_name: 'APIXABAN', manufacturer_name: 'BMS Primarycare', benefit_year: 2024, total_spending_usd: 20_000_000_000, beneficiaries: 4_000_000, spending_per_beneficiary_usd: 5000 },
+  ];
+  const byManufacturer = transformPartDExplorerRows(partDSample, { scope: 'manufacturer' });
+  assert.equal(byManufacturer.length, 1);
+  assert.equal(byManufacturer[0].cells.manufacturer, 'BMS Primarycare');
+  assert.equal(byManufacturer[0].cellDestinations?.manufacturer, undefined);
+
+  const totalsOnly = transformPartDExplorerRows(partDSample, { scope: 'totals' });
+  assert.equal(totalsOnly.length, 1);
+  assert.equal(totalsOnly[0].cells.manufacturer, 'All manufacturers combined');
+
+  const issueRows = transformLobbyingIssueExplorerRows([
+    { issue_code: 'TAX', income: 1000, expenses: 2000, period_start: '2026-01-01', period_end: '2026-03-31' },
+  ]);
+  assert.deepEqual(issueRows[0].cellDestinations?.issue, {
+    kind: 'topic',
+    topicId: 'taxation',
+    label: 'Taxation',
+  });
+
+  const scotusBase = {
+    archetype: 'court' as const,
+    archetypeLabel: 'Court',
+    engineGroup: 'organizations' as const,
+    key: 'org:scotus',
+    title: 'Supreme Court of the United States',
+    subtitle: 'Federal court',
+    plainSummary: 'The Supreme Court decides federal constitutional and statutory law cases.',
+    whyItMatters: '',
+    catalogSources: ['spicyentities'],
+    servingTable: 'projected_entities',
+    rollupMode: 'parent' as const,
+    supportsParentRollup: false,
+    conflictCount: 0,
+    identifiers: [],
+    stats: [],
+    ddkTables: [],
+  };
+
+  const appearsIn = buildDossierAppearsIn({
+    ...scotusBase,
+    relationships: [
+      {
+        key: 'r1',
+        relationshipType: 'judge_of',
+        subjectId: 'person:1',
+        subjectLabel: 'Justice One',
+        subjectKind: 'person',
+        objectId: 'org:scotus',
+        objectLabel: 'Supreme Court of the United States',
+        objectKind: 'organization',
+        isCurrent: true,
+        conflict: false,
+        sourceCatalog: 'spicyentities',
+      },
+    ],
+    tables: [
+      {
+        id: 't1',
+        title: 'Cases',
+        subtitle: 'SCDB Supreme Court decisions',
+        sourceTable: 'scdb_cases',
+        totalMatches: 42,
+        columns: [],
+        rows: [],
+      },
+    ],
+  });
+  assert.ok(appearsIn.some((item) => item.slug === 'supreme-court-cases' && item.count === 42));
+  assert.ok(appearsIn.some((item) => item.slug === 'agency-court-challenges' && item.count === 1));
+
+  const topics = buildDossierPolicyTopics({
+    ...scotusBase,
+    relationships: [],
+    tables: [],
+  });
+  assert.ok(topics.some((t) => t.slug === 'law' && t.href === '#/topic/law'));
+});
+

@@ -208,21 +208,26 @@ function buildCourtAtAGlance(d: LiveArchetypeDossier): string {
   const asOf = extractAsOfDateLabel(d);
   const asOfClause = asOf ? `, as of ${asOf}` : '';
 
+  const judgeOfRels = d.relationships.filter((r) => r.relationshipType === 'judge_of');
   const judgeRels = d.relationships.filter(
     (r) => r.relationshipType === 'judge_of' || r.relationshipType === 'appointed_to'
   );
   const distinctJudges = new Set(judgeRels.map((r) => r.subjectId || r.subjectLabel).filter(Boolean));
+  const activeSource = judgeOfRels.length > 0 ? judgeOfRels : judgeRels;
   const activeJudges = new Set(
-    judgeRels.filter((r) => r.isCurrent).map((r) => r.subjectId || r.subjectLabel).filter(Boolean)
+    activeSource.filter((r) => r.isCurrent).map((r) => r.subjectId || r.subjectLabel).filter(Boolean)
   );
   const testifiedRels = d.relationships.filter((r) => r.relationshipType === 'testified_representing');
   const linkedStatNum = parseNum(statComplete(d.stats, /linked records/i));
   const totalLinks = Math.max(d.relationships.length, linkedStatNum ?? 0);
 
   if (distinctJudges.size > 0) {
-    const latestJudgeDate = latestRelationshipDateLabel(judgeRels);
+    const appointmentRels = judgeRels
+      .filter((r) => Boolean(r.validFrom))
+      .map((r) => ({ ...r, validThrough: undefined }));
+    const latestJudgeDate = latestRelationshipDateLabel(appointmentRels);
     const judgeDetail = joinComma([
-      activeJudges.size > 0 ? `${activeJudges.size.toLocaleString('en-US')} listed active` : null,
+      activeJudges.size > 0 ? `${activeJudges.size.toLocaleString('en-US')} currently serving` : null,
       latestJudgeDate ? `latest appointment ${latestJudgeDate}` : null,
     ]);
     const testimonyClause =

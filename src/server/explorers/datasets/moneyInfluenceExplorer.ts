@@ -5,6 +5,7 @@ import { warnEmpty } from '../../logger.ts';
 import {
   fmtExplorerUsd,
   readExplorerSliceRows,
+  resolveLdaIssueTopicSlug,
   topFilterOptions,
   type ExplorerDataset,
   type ExplorerLoaderContext,
@@ -120,22 +121,27 @@ export function transformLobbyingIssueExplorerRows(
   }
   return Array.from(grouped.values())
     .sort((a, b) => Math.max(b.inc, b.exp) - Math.max(a.inc, a.exp))
-    .map((g, i) => ({
-      id: `lda-iss-${g.code}-${g.yr}-${i}`,
-      _filterVal: g.yr,
-      cells: {
-        code: g.code,
-        issue: g.name,
-        year: g.yr,
-        income: fmtExplorerUsd(g.inc),
-        expenses: fmtExplorerUsd(g.exp),
-        filings: g.count.toLocaleString('en-US'),
-      },
-      cellDestinations: {
-        issue: { kind: 'archetype', archetype: 'atlas-concept', key: g.name },
-      },
-      sortValues: { income: g.inc, expenses: g.exp, filings: g.count, year: n(g.yr) },
-    }));
+    .map((g, i) => {
+      const topicSlug = resolveLdaIssueTopicSlug(g.code);
+      return {
+        id: `lda-iss-${g.code}-${g.yr}-${i}`,
+        _filterVal: g.yr,
+        cells: {
+          code: g.code,
+          issue: g.name,
+          year: g.yr,
+          income: fmtExplorerUsd(g.inc),
+          expenses: fmtExplorerUsd(g.exp),
+          filings: g.count.toLocaleString('en-US'),
+        },
+        cellDestinations: {
+          issue: topicSlug
+            ? { kind: 'topic', topicId: topicSlug, label: g.name }
+            : { kind: 'archetype', archetype: 'atlas-concept', key: g.name },
+        },
+        sortValues: { income: g.inc, expenses: g.exp, filings: g.count, year: n(g.yr) },
+      };
+    });
 }
 
 export async function loadMoneyInfluenceExplorer(

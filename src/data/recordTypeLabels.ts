@@ -21,7 +21,10 @@ export const RECORD_TYPE_LABELS: Record<EntityArchetypeId, RecordTypeLabel> = {
   'corporate-family': { singular: 'company', plural: 'companies' },
   'nonprofit-527': { singular: 'nonprofit or 527 group', plural: 'nonprofits and 527 groups' },
   'pac-committee': { singular: 'PAC or committee', plural: 'PACs and committees' },
-  'hospital-research': { singular: 'hospital or research center', plural: 'hospitals and research centers' },
+  'hospital-research': {
+    singular: 'university, hospital, or research center',
+    plural: 'universities, hospitals and research centers',
+  },
   'federal-agency': { singular: 'federal agency', plural: 'federal agencies' },
   'foreign-principal': { singular: 'foreign principal', plural: 'foreign principals' },
   'congressional-committee': { singular: 'congressional committee', plural: 'congressional committees' },

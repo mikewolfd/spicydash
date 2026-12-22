@@ -21,6 +21,7 @@ import {
   suggestTypoCorrection,
 } from '../src/utils/searchIntelligence.ts';
 import { matchesBoundaryAwareQuery } from '../src/utils/searchMatching.ts';
+import { startProductionDistTarget } from './checkUxServer.ts';
 
 interface SearchBenchmarkCase {
   id: number;
@@ -233,9 +234,22 @@ function fetchSearchBenchmarkJson<T>(url: string, timeoutMs: number): Promise<T>
   });
 }
 
+async function probeServerReady(baseUrl: string): Promise<boolean> {
+  try {
+    const res = await fetchSearchBenchmarkJson<{ ok?: boolean; ready?: boolean }>(
+      `${baseUrl}/api/health`,
+      5_000
+    );
+    return Boolean(res?.ok !== false && res?.ready !== false);
+  } catch {
+    // Health probe failure indicates no reachable server at SEARCH_BASE_URL.
+    return false;
+  }
+}
+
 async function run(): Promise<void> {
   const offline = process.argv.includes('--offline');
-  const baseUrl = process.env.SEARCH_BASE_URL ?? 'http://localhost:3000';
+  const explicitBaseUrl = process.env.SEARCH_BASE_URL?.trim();
 
   if (offline) {
     let passed = 0;
@@ -260,49 +274,67 @@ async function run(): Promise<void> {
     return;
   }
 
-  let topicsList: TopicLookupItem[] = OFFLINE_CRS_TOPIC_FIXTURES;
+  let baseUrl = explicitBaseUrl ?? '';
+  let ownedTarget: Awaited<ReturnType<typeof startProductionDistTarget>> | null = null;
+  if (explicitBaseUrl) {
+    const ready = await probeServerReady(explicitBaseUrl);
+    if (!ready) {
+      console.error(`Search benchmark failed: server not running at ${explicitBaseUrl}`);
+      process.exit(1);
+    }
+  } else {
+    ownedTarget = await startProductionDistTarget();
+    baseUrl = ownedTarget.baseUrl;
+    console.log(`Running check:search against ${ownedTarget.description}...`);
+  }
+
   try {
-    const idx = await fetchSearchBenchmarkJson<CrsTopicsIndexPayload>(`${baseUrl}/api/topics`, 30_000);
-    if (Array.isArray(idx.topics) && idx.topics.length > 0) {
-      topicsList = idx.topics.map((t) => ({
-        id: t.slug,
-        name: t.name,
-        subtitle: t.definition ?? '',
-        keywords: t.keywords,
-      }));
-    }
-  } catch (err) {
-    console.warn(`  [warn] Could not load /api/topics; falling back to minimal CRS alias list: ${err instanceof Error ? err.message : String(err)}`);
-  }
-
-  let passed = 0;
-  let failed = 0;
-  for (const c of CASES) {
-    const q = c.query;
-    let res: MultiCatalogSearchResponse;
+    let topicsList: TopicLookupItem[] = OFFLINE_CRS_TOPIC_FIXTURES;
     try {
-      res = await fetchSearchBenchmarkJson<MultiCatalogSearchResponse>(
-        `${baseUrl}/api/search?q=${encodeURIComponent(q)}`,
-        30_000
-      );
+      const idx = await fetchSearchBenchmarkJson<CrsTopicsIndexPayload>(`${baseUrl}/api/topics`, 30_000);
+      if (Array.isArray(idx.topics) && idx.topics.length > 0) {
+        topicsList = idx.topics.map((t) => ({
+          id: t.slug,
+          name: t.name,
+          subtitle: t.definition ?? '',
+          keywords: t.keywords,
+        }));
+      }
     } catch (err) {
-      failed++;
-      console.error(`  [FAIL] #${c.id} "${q}": ${err instanceof Error ? err.message : String(err)}`);
-      continue;
+      console.warn(`  [warn] Could not load /api/topics; falling back to minimal CRS alias list: ${err instanceof Error ? err.message : String(err)}`);
     }
-    const { topics, dashboards } = getLocalTopicsAndDashboards(q, topicsList);
-    const outcome = c.check(res, topics, dashboards);
-    if (outcome.ok) {
-      passed++;
-      console.log(`  [PASS] #${String(c.id).padStart(2, '0')} "${q}" -> ${outcome.actual}`);
-    } else {
-      failed++;
-      console.error(`  [FAIL] #${String(c.id).padStart(2, '0')} "${q}" expected: ${c.expectDescription} | got: ${outcome.actual}`);
-    }
-  }
 
-  console.log(`\nSearch benchmark: ${passed}/${CASES.length} passed, ${failed} failed.`);
-  if (failed > 0) process.exit(1);
+    let passed = 0;
+    let failed = 0;
+    for (const c of CASES) {
+      const q = c.query;
+      let res: MultiCatalogSearchResponse;
+      try {
+        res = await fetchSearchBenchmarkJson<MultiCatalogSearchResponse>(
+          `${baseUrl}/api/search?q=${encodeURIComponent(q)}`,
+          30_000
+        );
+      } catch (err) {
+        failed++;
+        console.error(`  [FAIL] #${c.id} "${q}": ${err instanceof Error ? err.message : String(err)}`);
+        continue;
+      }
+      const { topics, dashboards } = getLocalTopicsAndDashboards(q, topicsList);
+      const outcome = c.check(res, topics, dashboards);
+      if (outcome.ok) {
+        passed++;
+        console.log(`  [PASS] #${String(c.id).padStart(2, '0')} "${q}" -> ${outcome.actual}`);
+      } else {
+        failed++;
+        console.error(`  [FAIL] #${String(c.id).padStart(2, '0')} "${q}" expected: ${c.expectDescription} | got: ${outcome.actual}`);
+      }
+    }
+
+    console.log(`\nSearch benchmark: ${passed}/${CASES.length} passed, ${failed} failed.`);
+    if (failed > 0) process.exit(1);
+  } finally {
+    if (ownedTarget) await ownedTarget.close();
+  }
 }
 
 void run().catch((err) => {

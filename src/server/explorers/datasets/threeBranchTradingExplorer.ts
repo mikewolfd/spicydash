@@ -6,6 +6,8 @@ import {
 import {
   formatStockAction,
 } from '../../../utils/civicLabelFormatters.ts';
+import type { CivicDestination } from '../../../types/navigation.ts';
+import { getMultiCatalogData } from '../../graph/graphStore.ts';
 import { warnEmpty } from '../../logger.ts';
 import {
   readExplorerSliceRows,
@@ -13,6 +15,10 @@ import {
   type ExplorerDataset,
   type ExplorerLoaderContext,
   type ExplorerRow,
+} from '../explorerCore.ts';
+import {
+  getExplorerEntityLookup,
+  type ExplorerEntityLookup,
 } from '../explorerCore.ts';
 
 const TRADING_TABS: DashboardExplorerTab[] = [
@@ -39,7 +45,8 @@ function inferExecutiveAgencyFromPosition(pos: string, official: string): string
 
 export function transformHouseTradeExplorerRows(
   txRows: Record<string, unknown>[],
-  repRows: Record<string, unknown>[]
+  repRows: Record<string, unknown>[],
+  lookup?: Pick<ExplorerEntityLookup, 'resolveMember'>
 ): ExplorerRow[] {
   const repMap = new Map<string, { filer: string; district: string; url: string }>();
   for (const r of repRows) {
@@ -55,25 +62,32 @@ export function transformHouseTradeExplorerRows(
     .sort((a, b) => s(b.transaction_date_raw).localeCompare(s(a.transaction_date_raw)))
     .map((r, i) => {
       const rep = repMap.get(s(r.report_id));
+      const filer = rep?.filer || 'House filer';
       const action = formatStockAction(s(r.action_raw, 'Transaction'));
       const url = s(r.source_uri) || rep?.url || '';
       const dist = rep?.district || '';
+      const cellDestinations: Record<string, CivicDestination> = {};
+      if (dist) {
+        cellDestinations.district = { kind: 'archetype', archetype: 'place-district', key: dist };
+      }
+      if (lookup && rep?.filer) {
+        const memberDest = lookup.resolveMember(rep.filer);
+        if (memberDest) cellDestinations.filer = memberDest;
+      }
       return {
         id: `h-tx-${s(r.transaction_id) || i}`,
         _filterVal: action,
         cells: {
-          filer: rep?.filer || 'House filer',
+          filer,
           district: dist || '—',
           asset: s(r.asset_raw, 'Asset'),
           action,
           amount: s(r.amount_raw, '—'),
           date: s(r.transaction_date_raw).slice(0, 10) || '—',
         },
-        cellDestinations: dist
-          ? { district: { kind: 'archetype', archetype: 'place-district', key: dist } }
-          : undefined,
+        ...(Object.keys(cellDestinations).length > 0 ? { cellDestinations } : {}),
         cellHrefs: url.startsWith('http')
-          ? { filer: { url, label: 'Open House Clerk disclosure PDF', external: true } }
+          ? { asset: { url, label: 'Open House Clerk disclosure PDF', external: true } }
           : undefined,
         sortValues: { date: s(r.transaction_date_raw) },
       };
@@ -122,7 +136,8 @@ export function transformExecutiveTradeExplorerRows(
 
 export function transformSenateTradeExplorerRows(
   txRows: Record<string, unknown>[],
-  repRows: Record<string, unknown>[]
+  repRows: Record<string, unknown>[],
+  lookup?: Pick<ExplorerEntityLookup, 'resolveMember'>
 ): ExplorerRow[] {
   const repMap = new Map<string, { senator: string; url: string }>();
   for (const r of repRows) {
@@ -137,22 +152,29 @@ export function transformSenateTradeExplorerRows(
     .sort((a, b) => s(b.transaction_date).localeCompare(s(a.transaction_date)))
     .map((r, i) => {
       const rep = repMap.get(s(r.report_id));
+      const senator = rep?.senator || 'U.S. Senator';
       const txType = normalizeDisplayName(s(r.transaction_type, 'Transaction'));
       const ticker = s(r.ticker);
       const url = s(r.source_url) || rep?.url || '';
+      const cellDestinations: Record<string, CivicDestination> = {};
+      if (lookup && rep?.senator) {
+        const memberDest = lookup.resolveMember(rep.senator);
+        if (memberDest) cellDestinations.senator = memberDest;
+      }
       return {
         id: `s-tx-${s(r.report_id)}-${s(r.row_number) || i}`,
         _filterVal: txType,
         cells: {
-          senator: rep?.senator || 'U.S. Senator',
+          senator,
           asset: ticker && ticker !== '--' ? `${s(r.asset_name)} (${ticker})` : s(r.asset_name),
           type: txType,
           owner: s(r.owner, 'Self'),
           amount: s(r.amount_raw, '—'),
           date: s(r.transaction_date).slice(0, 10) || '—',
         },
+        ...(Object.keys(cellDestinations).length > 0 ? { cellDestinations } : {}),
         cellHrefs: url.startsWith('http')
-          ? { senator: { url, label: 'Open Senate eFD filing', external: true } }
+          ? { asset: { url, label: 'Open Senate eFD filing', external: true } }
           : undefined,
         sortValues: { date: s(r.transaction_date) },
       };
@@ -167,7 +189,7 @@ export async function loadThreeBranchTradingExplorer(
     : 'senate';
 
   if (activeTab === 'house') {
-    const [txRows, repRows] = await Promise.all([
+    const [txRows, repRows, multi] = await Promise.all([
       readExplorerSliceRows(
         ctx.manifest,
         'house_disclosure_transactions',
@@ -182,8 +204,9 @@ export async function loadThreeBranchTradingExplorer(
         8500,
         9000
       ).catch(warnEmpty('dashboardExplorer', 'slice')),
+      getMultiCatalogData(),
     ]);
-    const rows = transformHouseTradeExplorerRows(txRows, repRows);
+    const rows = transformHouseTradeExplorerRows(txRows, repRows, getExplorerEntityLookup(multi));
     return {
       title: 'Explore official stock trades across three branches',
       subtitle: 'House STOCK Act periodic transaction reports joined with member filer names and districts.',
@@ -248,7 +271,7 @@ export async function loadThreeBranchTradingExplorer(
     };
   }
 
-  const [txRows, repRows] = await Promise.all([
+  const [txRows, repRows, multi] = await Promise.all([
     readExplorerSliceRows(
       ctx.manifest,
       'senate_disclosure_transactions',
@@ -263,8 +286,9 @@ export async function loadThreeBranchTradingExplorer(
       300,
       500
     ).catch(warnEmpty('dashboardExplorer', 'slice')),
+    getMultiCatalogData(),
   ]);
-  const rows = transformSenateTradeExplorerRows(txRows, repRows);
+  const rows = transformSenateTradeExplorerRows(txRows, repRows, getExplorerEntityLookup(multi));
   return {
     title: 'Explore official stock trades across three branches',
     subtitle: 'Senate eFD periodic transaction reports joined with Senator names and filing links.',

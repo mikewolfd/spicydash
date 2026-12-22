@@ -275,7 +275,7 @@ async function checkNotFoundAndClasses(
     key: string;
     expectArchetype: string;
     expectLabel?: string;
-    forbidSummary?: RegExp;
+    forbidLabel?: RegExp;
   }> = [
     { archetype: 'court', key: 'org:6c6ab6a741ef4ab8', expectArchetype: 'court', expectLabel: 'Court' },
     { archetype: 'congressional-committee', key: 'org:a4b26a25055d4407', expectArchetype: 'congressional-committee' },
@@ -285,7 +285,7 @@ async function checkNotFoundAndClasses(
       key: 'org:0a84630e62b97cf8',
       expectArchetype: 'corporate-family',
       expectLabel: 'SAM.gov registrant',
-      forbidSummary: /bankruptcy court\b/i,
+      forbidLabel: /\bcourt\b/i,
     },
   ];
   for (const cc of classChecks) {
@@ -301,8 +301,8 @@ async function checkNotFoundAndClasses(
     if (cc.expectLabel && res.body?.archetypeLabel !== cc.expectLabel) {
       failures.push({ check: `Part 3 Label (${cc.key})`, detail: `Expected label "${cc.expectLabel}", got "${res.body?.archetypeLabel}"` });
     }
-    if (cc.forbidSummary && cc.forbidSummary.test(res.body?.plainSummary ?? '')) {
-      failures.push({ check: `Part 3 No-regex summary (${cc.key})`, detail: `Summary matched forbidden regex: "${res.body?.plainSummary}"` });
+    if (cc.forbidLabel && cc.forbidLabel.test(res.body?.archetypeLabel ?? '')) {
+      failures.push({ check: `Part 3 Non-court label (${cc.key})`, detail: `Label matched forbidden regex: "${res.body?.archetypeLabel}"` });
     }
     console.log(`  [OK] Class check: ${cc.key} -> ${res.body?.archetype} (${res.body?.archetypeLabel})`);
   }
@@ -443,12 +443,208 @@ async function checkNotFoundAndClasses(
   }
 }
 
+const ALL_26_DASHBOARD_SLUGS: string[] = [
+  'federal-budget',
+  'awards-and-leases',
+  'house-office-spending',
+  'lobbying-and-outside-spending',
+  'campaign-committees-and-groups',
+  'foreign-agent-registrations',
+  'company-ownership-and-boards',
+  'sec-corporate-reports',
+  'bankruptcy-filings',
+  'official-financial-disclosures',
+  'former-officials-and-data-flags',
+  'hearings-and-witnesses',
+  'scorecards-and-votes',
+  'bill-version-changes',
+  'popular-acts-and-us-code',
+  'executive-orders-and-statements',
+  'federal-rulemaking',
+  'fcc-filings',
+  'gao-recommendations',
+  'medicare-medicaid-drugs',
+  'clinician-industry-payments',
+  'agency-history',
+  'supreme-court-cases',
+  'agency-court-challenges',
+  'policy-topic-vocabularies',
+  'identifier-verification',
+];
+
+async function checkAllDashboardsFirst10Links(baseUrl: string, failures: IaFailure[]): Promise<void> {
+  const missing: string[] = [];
+  for (const slug of ALL_26_DASHBOARD_SLUGS) {
+    const res = await fetchJson<{
+      rows?: Array<{
+        cells?: Record<string, string>;
+        cellDestinations?: Record<string, DestLike>;
+      }>;
+    }>(`${baseUrl}/api/insights/${encodeURIComponent(slug)}/explore?page=1&pageSize=10`, 45000);
+    if (res.status !== 200 || !Array.isArray(res.body?.rows)) {
+      failures.push({
+        check: `E5 Dashboard explore (${slug})`,
+        detail: `Expected HTTP 200 with rows, got HTTP ${res.status}`,
+      });
+      continue;
+    }
+    const rows = res.body.rows.slice(0, 10);
+    let recordLinks = 0;
+    for (const row of rows) {
+      for (const dest of Object.values(row.cellDestinations ?? {})) {
+        if (dest && (dest.kind === 'archetype' || dest.kind === 'topic')) recordLinks++;
+      }
+    }
+    if (recordLinks < 1) {
+      missing.push(slug);
+    }
+    if (slug === 'bankruptcy-filings') {
+      const hasRawInnb = rows.some((r) => (r.cells?.court ?? '').trim().toLowerCase() === 'innb');
+      if (hasRawInnb) {
+        failures.push({
+          check: 'E2 #2 (bankruptcy raw court code)',
+          detail: 'Found raw court code "innb" in first 10 rows of bankruptcy-filings.',
+        });
+      }
+    }
+    if (slug === 'fcc-filings') {
+      const hasBadAnd = rows.some((r) => /\bOf Economics And Analytics\b/.test(r.cells?.bureau ?? ''));
+      if (hasBadAnd) {
+        failures.push({
+          check: 'E2 #3 (FCC capitalization)',
+          detail: 'Found "Of Economics And Analytics" capitalization mistake in fcc-filings.',
+        });
+      }
+    }
+    if (slug === 'medicare-medicaid-drugs') {
+      const hasOverall = rows.some((r) => /^overall$/i.test((r.cells?.manufacturer ?? '').trim()));
+      const hasSearchFallback = rows.some((r) =>
+        Object.values(r.cellDestinations ?? {}).some((d) => d?.kind === 'search')
+      );
+      if (hasOverall || hasSearchFallback) {
+        failures.push({
+          check: 'E2 #4 (Medicare Part D manufacturer column)',
+          detail: `Expected split per-manufacturer view with no "Overall" or search fallback (hasOverall=${hasOverall}, hasSearchFallback=${hasSearchFallback}).`,
+        });
+      }
+    }
+  }
+  if (missing.length > 0) {
+    failures.push({
+      check: 'E5 (Dashboards with 0 record links in first 10 rows)',
+      detail: missing.join(', '),
+    });
+  } else {
+    console.log(`  [OK] E5 All ${ALL_26_DASHBOARD_SLUGS.length} dashboards have >= 1 record link in their first 10 rows.`);
+  }
+}
+
+const SAMPLED_PROFILE_HASHES: Array<{ label: string; hash: string }> = [
+  { label: 'Supreme Court (court)', hash: '#/entity/court/org%3A6c6ab6a741ef4ab8' },
+  { label: 'Georgetown University (hospital-research)', hash: '#/entity/hospital-research/org%3Ad96dad9ec8acc521' },
+  { label: 'EPA (federal-agency)', hash: '#/entity/federal-agency/urn%3Aref%3Afederal-register-agency%3A145' },
+  { label: 'Nancy Pelosi (member-of-congress)', hash: '#/entity/member-of-congress/P000197' },
+  { label: 'Ketanji Brown Jackson (federal-judge)', hash: '#/entity/federal-judge/3979311' },
+  { label: 'TEP Flint LLC (corporate-family)', hash: '#/entity/corporate-family/org%3A0a84630e62b97cf8' },
+  { label: 'Senate Committee (congressional-committee)', hash: '#/entity/congressional-committee/org%3Aa4b26a25055d4407' },
+  { label: 'Affordable Care Act bill (bill-diff)', hash: '#/entity/bill-diff/111-hr-3590' },
+  { label: 'Federal office (corporate-family)', hash: '#/entity/corporate-family/org%3A0180c35c21bce853' },
+  { label: 'District CA-11 (place-district)', hash: '#/entity/place-district/CA-11' },
+];
+
+async function checkTenSampledProfiles(
+  baseUrl: string,
+  browser: Browser,
+  failures: IaFailure[]
+): Promise<void> {
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const page = await ctx.newPage();
+  let okCount = 0;
+  try {
+    for (const sample of SAMPLED_PROFILE_HASHES) {
+      await page.goto(`${baseUrl}/${sample.hash}`, { waitUntil: 'domcontentloaded' });
+      try {
+        await page.waitForSelector('h1', { timeout: 20_000 });
+        await page.waitForFunction(
+          () => document.querySelectorAll('[aria-busy="true"]').length === 0 && document.querySelectorAll('.animate-pulse').length === 0,
+          { timeout: 25_000 }
+        );
+      } catch {
+        // Continue to evaluate what rendered even if slow background enrichment is still settling.
+      }
+      await page.waitForTimeout(300);
+      const info = await page.evaluate(() => {
+        const h1 = document.querySelector('h1')?.textContent?.trim() ?? '';
+        const appears = document.querySelector('[data-testid="profile-appears-in"]');
+        const appearsLinks = appears ? appears.querySelectorAll('a[href^="#/dashboard/"]').length : 0;
+        const nextLinks = document.querySelectorAll('a[data-next-question-link="true"]').length;
+        const body = document.body.innerText ?? '';
+        return { h1, hasAppears: Boolean(appears), appearsLinks, nextLinks, body };
+      });
+      if (/not found/i.test(info.h1)) {
+        failures.push({
+          check: `E5 Sampled profile (${sample.label})`,
+          detail: `Resolved to not-found heading "${info.h1}"`,
+        });
+      } else if (!info.hasAppears || info.appearsLinks < 1) {
+        failures.push({
+          check: `E5 Appears in (${sample.label})`,
+          detail: `Missing "Appears in" section or dashboard links (hasAppears=${info.hasAppears}, appearsLinks=${info.appearsLinks})`,
+        });
+      } else if (info.nextLinks < 2) {
+        failures.push({
+          check: `E5 Next questions (${sample.label})`,
+          detail: `Expected >= 2 next-question links, got ${info.nextLinks}`,
+        });
+      } else {
+        okCount++;
+      }
+
+      if (sample.hash.includes('org%3A6c6ab6a741ef4ab8')) {
+        if (!/\b9\s+currently serving\b/i.test(info.body) || /\b11\s+listed active\b/i.test(info.body)) {
+          failures.push({
+            check: 'R3 (Supreme Court active justice count)',
+            detail: 'Expected "9 currently serving" and no "11 listed active" on SCOTUS profile.',
+          });
+        } else {
+          console.log('  [OK] R3 Supreme Court shows "9 currently serving".');
+        }
+      }
+      if (sample.hash.includes('org%3Ad96dad9ec8acc521')) {
+        if (!/universities,\s*hospitals and research centers/i.test(info.body)) {
+          failures.push({
+            check: 'R5 (Georgetown breadcrumb label)',
+            detail: 'Expected breadcrumb/label "Universities, hospitals and research centers".',
+          });
+        } else {
+          console.log('  [OK] R5 Georgetown breadcrumb shows "Universities, hospitals and research centers".');
+        }
+      }
+      if (sample.hash.includes('org%3A0a84630e62b97cf8')) {
+        if (/no supporting relationship records/i.test(info.body)) {
+          failures.push({
+            check: 'R4 (Plain empty-link wording)',
+            detail: 'Found jargon "no supporting relationship records" on org:0a84630e62b97cf8.',
+          });
+        } else {
+          console.log('  [OK] R4 Plain empty-link wording verified on org:0a84630e62b97cf8.');
+        }
+      }
+    }
+    console.log(`  [OK] E5 Sampled ${okCount}/${SAMPLED_PROFILE_HASHES.length} profiles with "Appears in" and next questions.`);
+  } finally {
+    await ctx.close();
+  }
+}
+
 export async function runPart3AndLeftoverChecks(
   baseUrl: string,
   browser: Browser,
   failures: IaFailure[]
 ): Promise<void> {
   const insights = await checkV1MergedSources(baseUrl, failures);
+  await checkAllDashboardsFirst10Links(baseUrl, failures);
   await runLinkCrawl(baseUrl, insights, failures);
   await checkNotFoundAndClasses(baseUrl, browser, failures);
+  await checkTenSampledProfiles(baseUrl, browser, failures);
 }

@@ -210,13 +210,19 @@ Implemented in `src/App.tsx` + `src/components/Header.tsx`. Verified by `scripts
 | 22 | `place-district` | `district_geoid` / `zip_code` | `member-of-congress`, `hospital-research`, `corporate-family` | District-to-member table, GSA leases, CMS hospitals | Note + link to `awards-and-leases`. |
 | 23 | **`court`** *(Decided — #1)* | `org:*` (`org_kind === 'court'`) / court ID | `federal-judge` (seated/appointed judges), `court-case` (dockets/opinions) | `judge_of`, `appointed_to`, CourtListener court linkage | Note + link to `supreme-court-cases` or `agency-court-challenges`. |
 
-### Immediate Fixes Required on the 6 Currently Zero-Link Datasets (Mapped to New Merged Dashboards)
-1. `medicare-medicaid-drugs` (`healthcareExplorer.ts`): link drug manufacturers to `corporate-family` when matched in `orgMetaById` and hospitals to `hospital-research`.
-2. `lobbying-and-outside-spending` (`fecFaraEnforcementExplorer.ts` tabs): link FEC committees to `pac-committee` via `fec_committee_id` and LD-203 registrants to `corporate-family` / `lobbyist-witness`.
-3. `official-financial-disclosures` (`threeBranchTradingExplorer.ts` tabs): link lawmakers to `member-of-congress`, judges to `federal-judge`, executive filers to `executive-official`.
-4. `agency-court-challenges` (`loperBrightRiskExplorer.ts`): link challenged agencies to `federal-agency` (validated) and dockets to `court-case`.
-5. `fcc-filings` (`telecomIndependentExplorer.ts`): link FCC filers to `corporate-family` (when matched) and bureaus to `federal-agency` (`FCC`).
-6. `sec-corporate-reports` and `bankruptcy-filings` (`corporateDistressExplorer.ts`): link SEC issuers to `corporate-family` (`sec_cik`) and bankruptcy dockets to `court-case`.
+### Implemented Linking Fixes on the 6 Previously Zero/Low-Link Dashboards (Part 4, E2)
+1. `agency-court-challenges` (`loperBrightRiskExplorer.ts`): `court` cells link to `court` (`org:*`) and `judge` cells link to `federal-judge` (`person:*`), validated through `linkValidator.ts`.
+2. `bankruptcy-filings` (`corporateDistressExplorer.ts`): `court` cells link to `court` and `judge` cells link to `federal-judge`; all 85 CourtListener bankruptcy court codes (including `innb` -> `Bankr. N.D. Indiana`) display as readable court names in `formatCourtName`.
+3. `fcc-filings` (`telecomIndependentExplorer.ts`): `filer` cells link to matching organization profiles via `ExplorerEntityLookup`; minor words (`and`, `of`, `the`, `for`, `in`, `on`, `to`) are lowercased inside bureau and filer names (e.g., `Office of Economics and Analytics`).
+4. `medicare-medicaid-drugs` (`healthcareExplorer.ts`): `manufacturer` cells link to `corporate-family` profiles when matched (plain text otherwise; zero `Search for ...` button text inside cells). All-manufacturer Part D total rows (`Overall`) are split onto their own tab (`Medicare Part D (all manufacturers)`) and labeled `All manufacturers combined`, keeping every source row without repeating Eliquis on the default per-manufacturer view.
+5. `official-financial-disclosures` (`threeBranchTradingExplorer.ts`): `Senator` and `Representative` cells link to `member-of-congress` profiles when matched, with official filing links moved to the `asset` column so member names open profiles directly.
+6. `lobbying-and-outside-spending` (`moneyInfluenceExplorer.ts`): `Policy issue` cells link directly to their official CRS topic page (`#/topic/<slug>`, e.g., `Taxation` -> `#/topic/taxation`), keeping `FEC outside spenders` linked to `pac-committee`.
+
+### Profile & Topic Back-Linking (Part 4, E3–E5)
+- **IA-13a (`SCRIPT`):** Every non-404 profile renders an **Appears in** section listing each dashboard containing its loaded records with exact row counts and filtered links (`#/dashboard/<slug>?q=<record>`), plus linked **Policy topics** (`#/topic/<slug>`), plus 2–3 record-specific next questions.
+- **IA-13b (`SCRIPT`):** Every generated CRS topic page links its top committees (`congressional-committee`), bill sponsors (`member-of-congress`), touching agencies (`federal-agency`), and recent bills (`bill-diff`), and links each related dashboard filtered to that topic (`#/dashboard/<slug>?q=<topic>`).
+- **IA-13c (`SCRIPT`):** The `hospital-research` record type uses the plain label **`Universities, hospitals and research centers`** across breadcrumbs, labels, and indexes.
+- **IA-13d (`SCRIPT`):** `scripts/check-ia.ts` / `scripts/checkIaPart3.ts` verifies that every one of the 26 dashboards has at least 1 record link in its first 10 rows, crawls at least 200 internal links with 0 HTTP 404 / `notFound` responses, and checks 10 sampled profiles for both **Appears in** and 2–3 next questions.
 
 ---
 

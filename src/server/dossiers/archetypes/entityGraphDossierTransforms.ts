@@ -204,7 +204,7 @@ export function buildEntityGraphSummaryAndStats(
         : totalEdgeCount > 0
           ? `${displayTitle} matches ${totalEdgeCount.toLocaleString('en-US')} direct relationship ${totalEdgeCount === 1 ? 'record' : 'records'}${projectedAsOfPhrase ? ` (${projectedAsOfPhrase})` : ''}.${conflictCount > 0 ? ` Two sources disagree about ${conflictCount} linked ${conflictCount === 1 ? 'record' : 'records'}.` : ''}`
           : resolvedOrg
-            ? `${displayTitle} is listed as a ${formatOrgKindLabel(resolvedOrg.orgKind)} with no supporting relationship records in our data. Same-name registrations in other federal systems (such as SEC, SAM.gov, or FEC) remain separate records.`
+            ? `${displayTitle} is listed as a ${formatOrgKindLabel(resolvedOrg.orgKind)}, and no other public records are linked to it. Same-name registrations in other federal systems (such as SEC, SAM.gov, or FEC) remain separate records.`
             : exactCommittee
               ? `${exactCommittee.is_current ? 'Active' : 'Historical'} ${exactCommittee.chamber ? `${exactCommittee.chamber.charAt(0).toUpperCase() + exactCommittee.chamber.slice(1)} ` : 'congressional '}committee (${exactCommittee.system_code.toUpperCase()}) recorded in the congressional committee directory with no direct relationship records matched.`
               : `No supporting relationship records matched "${displayTitle}" in the indexed records directory.`;

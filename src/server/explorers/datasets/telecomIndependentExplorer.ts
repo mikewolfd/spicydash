@@ -1,5 +1,7 @@
+import type { CivicDestination } from '../../../types/navigation.ts';
 import { asString as s } from '../../../utils/civicPrimitives.ts';
 import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
+import { getMultiCatalogData } from '../../graph/graphStore.ts';
 import { warnEmpty } from '../../logger.ts';
 import {
   readExplorerSliceRows,
@@ -8,9 +10,25 @@ import {
   type ExplorerLoaderContext,
   type ExplorerRow,
 } from '../explorerCore.ts';
+import {
+  getExplorerEntityLookup,
+  type ExplorerEntityLookup,
+} from '../explorerCore.ts';
+
+function formatFccLabelCase(raw: string): string {
+  const cleaned = raw
+    .replace(/\s+&\s+/g, ' and ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!cleaned) return '';
+  return cleaned.replace(/\b(And|Of|The|For|In|On|To|At|By)\b/g, (word, _g, offset: number) =>
+    offset === 0 ? word : word.toLowerCase()
+  );
+}
 
 export function transformFccFilingExplorerRows(
-  raw: Record<string, unknown>[]
+  raw: Record<string, unknown>[],
+  lookup?: Pick<ExplorerEntityLookup, 'resolveFilerOrg'>
 ): ExplorerRow[] {
   return raw
     .sort((a, b) => s(b.date_received).localeCompare(s(a.date_received)))
@@ -24,10 +42,13 @@ export function transformFccFilingExplorerRows(
       const subId = s(r.id_submission);
       const procNum = s(p0.name || p0.id_proceeding);
       const procDesc = s(p0.description_display || p0.description);
-      const bureau = s(b0.name || p0.bureau_name, 'FCC')
-        .replace(/\s+&\s+/g, ' and ')
-        .replace(/\s+/g, ' ');
-      const filer = normalizeDisplayName(s(f0.name, 'Public filer'));
+      const bureau = formatFccLabelCase(s(b0.name || p0.bureau_name, 'FCC')) || 'FCC';
+      const filer = formatFccLabelCase(normalizeDisplayName(s(f0.name, 'Public filer'))) || 'Public filer';
+      const cellDestinations: Record<string, CivicDestination> = {};
+      if (lookup) {
+        const filerDest = lookup.resolveFilerOrg(filer);
+        if (filerDest) cellDestinations.filer = filerDest;
+      }
       return {
         id: `fcc-f-${subId || i}`,
         _filterVal: bureau,
@@ -38,6 +59,7 @@ export function transformFccFilingExplorerRows(
           bureau,
           received: s(r.date_received).slice(0, 10) || '—',
         },
+        ...(Object.keys(cellDestinations).length > 0 ? { cellDestinations } : {}),
         cellHrefs: subId
           ? {
               docket: {
@@ -55,14 +77,17 @@ export function transformFccFilingExplorerRows(
 export async function loadTelecomIndependentExplorer(
   ctx: ExplorerLoaderContext
 ): Promise<ExplorerDataset> {
-  const raw = await readExplorerSliceRows(
-    ctx.manifest,
-    'fcc_filings',
-    ['id_submission', 'bureaus', 'date_received', 'submission_type', 'proceedings', 'filers'],
-    2000,
-    3000
-  ).catch(warnEmpty('dashboardExplorer', 'slice'));
-  const rows = transformFccFilingExplorerRows(raw);
+  const [raw, multi] = await Promise.all([
+    readExplorerSliceRows(
+      ctx.manifest,
+      'fcc_filings',
+      ['id_submission', 'bureaus', 'date_received', 'submission_type', 'proceedings', 'filers'],
+      2000,
+      3000
+    ).catch(warnEmpty('dashboardExplorer', 'slice')),
+    getMultiCatalogData(),
+  ]);
+  const rows = transformFccFilingExplorerRows(raw, getExplorerEntityLookup(multi));
   return {
     title: 'Explore FCC ECFS proceedings and filings',
     subtitle: 'Public comments, orders, and ex parte submissions filed at the Federal Communications Commission.',

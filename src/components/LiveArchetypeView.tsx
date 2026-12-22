@@ -11,7 +11,11 @@ import type {
 import { formatActionHeadingLabel } from '../utils/atAGlanceSummary';
 import { formatDisplayRecordTitle } from '../utils/dataTypeVisuals';
 import { jumpToSectionById, type ArchetypeRelState } from '../utils/destinationModel';
-import { buildRecordNextQuestions } from '../utils/recordNextQuestions';
+import {
+  buildDossierAppearsIn,
+  buildDossierPolicyTopics,
+  buildRecordNextQuestions,
+} from '../utils/recordNextQuestions';
 import { DossierEmptyNotice } from './archetype/DossierEmptyNotice';
 import { DossierEvidenceTable } from './archetype/DossierEvidenceTable';
 import { DossierHeader } from './archetype/DossierHeader';
@@ -397,21 +401,24 @@ export function LiveArchetypeView({
           )}
 
           {!dossier.notFound && (
-            <NextQuestions
-              className="mt-8"
-              heading={`More about ${formatDisplayRecordTitle(dossier.title)}`}
-              questions={buildRecordNextQuestions(dossier)}
-              onSelectQuestion={(item) => {
-                if (item.href.startsWith('#') && !item.href.startsWith('#/')) {
-                  const id = item.href.slice(1);
-                  if (id === 'dossier-connection-tracer') setShowTracer(true);
-                  else if (collapsedTables.some((t) => t.id === id)) setOpenAllSections(true);
-                  requestAnimationFrame(() => jumpToSectionById(id));
-                  return true;
-                }
-                return false;
-              }}
-            />
+            <>
+              <ProfileAppearsInSection dossier={dossier} />
+              <NextQuestions
+                className="mt-8"
+                heading={`More about ${formatDisplayRecordTitle(dossier.title)}`}
+                questions={buildRecordNextQuestions(dossier)}
+                onSelectQuestion={(item) => {
+                  if (item.href.startsWith('#') && !item.href.startsWith('#/')) {
+                    const id = item.href.slice(1);
+                    if (id === 'dossier-connection-tracer') setShowTracer(true);
+                    else if (collapsedTables.some((t) => t.id === id)) setOpenAllSections(true);
+                    requestAnimationFrame(() => jumpToSectionById(id));
+                    return true;
+                  }
+                  return false;
+                }}
+              />
+            </>
           )}
         </div>
       ) : null}
@@ -428,6 +435,64 @@ export function LiveArchetypeView({
     >
       {body}
     </StandaloneProfileShell>
+  );
+}
+
+function ProfileAppearsInSection({ dossier }: { dossier: LiveArchetypeDossier }) {
+  const appearsIn = buildDossierAppearsIn(dossier);
+  const topics = buildDossierPolicyTopics(dossier);
+  if (appearsIn.length === 0 && topics.length === 0) return null;
+  return (
+    <section
+      aria-labelledby="profile-appears-in-heading"
+      data-testid="profile-appears-in"
+      className="mt-8 rounded-lg border border-line bg-card p-5 space-y-4"
+    >
+      <div>
+        <h2
+          id="profile-appears-in-heading"
+          className="text-base font-semibold text-ink"
+        >
+          Appears in
+        </h2>
+        <p className="mt-0.5 text-xs text-ink-secondary">
+          Dashboards and policy topics linked to {formatDisplayRecordTitle(dossier.title)}.
+        </p>
+      </div>
+      {appearsIn.length > 0 && (
+        <ul className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+          {appearsIn.map((item) => (
+            <li key={item.slug}>
+              <a
+                href={item.href}
+                className="flex h-full items-center justify-between gap-3 rounded-md border border-line bg-subtle px-3 py-2.5 text-sm transition-colors hover:border-accent-line hover:bg-card"
+              >
+                <span className="font-medium text-link hover:underline min-w-0 truncate">
+                  {item.title}
+                </span>
+                <span className="shrink-0 text-xs font-medium text-ink-secondary tabular-nums">
+                  {item.countLabel}
+                </span>
+              </a>
+            </li>
+          ))}
+        </ul>
+      )}
+      {topics.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-line">
+          <span className="text-xs font-medium text-ink-secondary">Policy topics:</span>
+          {topics.map((t) => (
+            <a
+              key={t.slug}
+              href={t.href}
+              className="inline-flex min-h-8 items-center rounded-md border border-line bg-subtle px-2.5 text-xs font-medium text-link hover:border-accent-line hover:underline"
+            >
+              {t.name}
+            </a>
+          ))}
+        </div>
+      )}
+    </section>
   );
 }
 

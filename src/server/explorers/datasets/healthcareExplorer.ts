@@ -1,6 +1,8 @@
 import type { DashboardExplorerTab } from '../../../types/entities.ts';
+import type { CivicDestination } from '../../../types/navigation.ts';
 import { asNumber as n, asString as s } from '../../../utils/civicPrimitives.ts';
 import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
+import { getMultiCatalogData } from '../../graph/graphStore.ts';
 import { warnEmpty } from '../../logger.ts';
 import {
   fmtExplorerUsd,
@@ -10,13 +12,23 @@ import {
   type ExplorerLoaderContext,
   type ExplorerRow,
 } from '../explorerCore.ts';
+import {
+  getExplorerEntityLookup,
+  type ExplorerEntityLookup,
+} from '../explorerCore.ts';
 
 const HEALTHCARE_TABS: DashboardExplorerTab[] = [
-  { id: 'partd', label: 'Medicare Part D drugs', sourceTable: 'cms_part_d_drug_spending' },
+  { id: 'partd', label: 'Medicare Part D (by manufacturer)', sourceTable: 'cms_part_d_drug_spending' },
+  { id: 'partd-totals', label: 'Medicare Part D (all manufacturers)', sourceTable: 'cms_part_d_drug_spending' },
   { id: 'medicaid', label: 'Medicaid drugs', sourceTable: 'cms_medicaid_drug_spending' },
   { id: 'partb', label: 'Medicare Part B biologics', sourceTable: 'cms_part_b_drug_spending' },
   { id: 'hospitals', label: 'Hospital cost reports (2010)', sourceTable: 'hospital_cost_reports' },
 ];
+
+function isAllManufacturerRow(rawMfg: unknown): boolean {
+  const cleaned = s(rawMfg).trim();
+  return !cleaned || /^overall$/i.test(cleaned);
+}
 
 export function transformHospitalCostReportRows(
   raw: Record<string, unknown>[]
@@ -62,14 +74,14 @@ export function transformPartBExplorerRows(
           beneficiaries: n(r.beneficiaries).toLocaleString('en-US'),
           year: yr || '—',
         },
-        cellDestinations: brand ? { brand: { kind: 'search', query: brand } } : undefined,
         sortValues: { spending: spend, beneficiaries: n(r.beneficiaries) },
       };
     });
 }
 
 export function transformMedicaidDrugExplorerRows(
-  raw: Record<string, unknown>[]
+  raw: Record<string, unknown>[],
+  lookup?: Pick<ExplorerEntityLookup, 'resolveCompany'>
 ): ExplorerRow[] {
   return raw
     .filter((r) => n(r.total_spending_usd) > 0)
@@ -77,7 +89,12 @@ export function transformMedicaidDrugExplorerRows(
     .map((r, i) => {
       const spend = n(r.total_spending_usd);
       const yr = s(r.benefit_year);
-      const mfg = normalizeDisplayName(s(r.manufacturer_name, 'Overall'));
+      const isOverall = isAllManufacturerRow(r.manufacturer_name);
+      const mfg = isOverall
+        ? 'All manufacturers combined'
+        : normalizeDisplayName(s(r.manufacturer_name));
+      const dest: CivicDestination | undefined =
+        !isOverall && lookup ? lookup.resolveCompany(mfg) : undefined;
       return {
         id: `medicaid-${i}`,
         _filterVal: yr || 'Latest',
@@ -89,28 +106,42 @@ export function transformMedicaidDrugExplorerRows(
           claims: n(r.claims).toLocaleString('en-US'),
           year: yr || '—',
         },
-        cellDestinations:
-          mfg && mfg !== 'Overall'
-            ? { manufacturer: { kind: 'search', query: mfg } }
-            : undefined,
+        ...(dest ? { cellDestinations: { manufacturer: dest } } : {}),
         sortValues: { spending: spend, claims: n(r.claims) },
       };
     });
 }
 
 export function transformPartDExplorerRows(
-  raw: Record<string, unknown>[]
+  raw: Record<string, unknown>[],
+  options?: {
+    scope?: 'manufacturer' | 'totals' | 'all';
+    lookup?: Pick<ExplorerEntityLookup, 'resolveCompany'>;
+  }
 ): ExplorerRow[] {
+  const scope = options?.scope ?? 'all';
+  const lookup = options?.lookup;
   return raw
-    .filter((r) => n(r.total_spending_usd) > 0)
+    .filter((r) => {
+      if (n(r.total_spending_usd) <= 0) return false;
+      const isOverall = isAllManufacturerRow(r.manufacturer_name);
+      if (scope === 'manufacturer') return !isOverall;
+      if (scope === 'totals') return isOverall;
+      return true;
+    })
     .sort((a, b) => n(b.total_spending_usd) - n(a.total_spending_usd))
     .map((r, i) => {
       const spend = n(r.total_spending_usd);
       const perBene = n(r.spending_per_beneficiary_usd);
       const yr = s(r.benefit_year);
-      const mfg = normalizeDisplayName(s(r.manufacturer_name, 'Overall'));
+      const isOverall = isAllManufacturerRow(r.manufacturer_name);
+      const mfg = isOverall
+        ? 'All manufacturers combined'
+        : normalizeDisplayName(s(r.manufacturer_name));
+      const dest: CivicDestination | undefined =
+        !isOverall && lookup ? lookup.resolveCompany(mfg) : undefined;
       return {
-        id: `partd-${i}`,
+        id: `partd-${scope}-${i}`,
         _filterVal: yr || 'Latest',
         cells: {
           brand: normalizeDisplayName(s(r.brand_name)),
@@ -121,10 +152,7 @@ export function transformPartDExplorerRows(
           perBene: perBene > 0 ? `$${Math.round(perBene).toLocaleString('en-US')}` : '—',
           year: yr || '—',
         },
-        cellDestinations:
-          mfg && mfg !== 'Overall'
-            ? { manufacturer: { kind: 'search', query: mfg } }
-            : undefined,
+        ...(dest ? { cellDestinations: { manufacturer: dest } } : {}),
         sortValues: { spending: spend, beneficiaries: n(r.beneficiaries), perBene },
       };
     });
@@ -202,14 +230,17 @@ export async function loadHealthcareExplorer(
   }
 
   if (activeTab === 'medicaid') {
-    const raw = await readExplorerSliceRows(
-      ctx.manifest,
-      'cms_medicaid_drug_spending',
-      ['brand_name', 'generic_name', 'manufacturer_name', 'benefit_year', 'total_spending_usd', 'claims'],
-      2500,
-      4000
-    ).catch(warnEmpty('dashboardExplorer', 'slice'));
-    const rows = transformMedicaidDrugExplorerRows(raw);
+    const [raw, multi] = await Promise.all([
+      readExplorerSliceRows(
+        ctx.manifest,
+        'cms_medicaid_drug_spending',
+        ['brand_name', 'generic_name', 'manufacturer_name', 'benefit_year', 'total_spending_usd', 'claims'],
+        2500,
+        4000
+      ).catch(warnEmpty('dashboardExplorer', 'slice')),
+      getMultiCatalogData(),
+    ]);
+    const rows = transformMedicaidDrugExplorerRows(raw, getExplorerEntityLookup(multi));
     return {
       title: 'Explore Medicare and Medicaid drug spending and hospital reports',
       subtitle: 'Gross Medicaid prescription drug spending before statutory rebates.',
@@ -233,29 +264,40 @@ export async function loadHealthcareExplorer(
     };
   }
 
-  const raw = await readExplorerSliceRows(
-    ctx.manifest,
-    'cms_part_d_drug_spending',
-    ['brand_name', 'generic_name', 'manufacturer_name', 'benefit_year', 'total_spending_usd', 'beneficiaries', 'spending_per_beneficiary_usd'],
-    2500,
-    4000
-  ).catch(warnEmpty('dashboardExplorer', 'slice'));
-  const rows = transformPartDExplorerRows(raw);
+  const [raw, multi] = await Promise.all([
+    readExplorerSliceRows(
+      ctx.manifest,
+      'cms_part_d_drug_spending',
+      ['brand_name', 'generic_name', 'manufacturer_name', 'benefit_year', 'total_spending_usd', 'beneficiaries', 'spending_per_beneficiary_usd'],
+      2500,
+      4000
+    ).catch(warnEmpty('dashboardExplorer', 'slice')),
+    getMultiCatalogData(),
+  ]);
+  const isTotals = activeTab === 'partd-totals';
+  const rows = transformPartDExplorerRows(raw, {
+    scope: isTotals ? 'totals' : 'manufacturer',
+    lookup: getExplorerEntityLookup(multi),
+  });
   return {
     title: 'Explore Medicare and Medicaid drug spending and hospital reports',
-    subtitle: 'Gross Medicare Part D prescription spending before manufacturer rebates. Search any drug or pharmaceutical company.',
-    searchPlaceholder: 'Search drug name or manufacturer (e.g. Eliquis, Ozempic, Eli Lilly, Pfizer)…',
+    subtitle: isTotals
+      ? 'All-manufacturer combined Medicare Part D totals for each brand drug. Switch to “Medicare Part D (by manufacturer)” for company-level rows.'
+      : 'Gross Medicare Part D spending broken out by manufacturer before rebates. Switch to “Medicare Part D (all manufacturers)” for combined drug totals.',
+    searchPlaceholder: isTotals
+      ? 'Search drug name or generic (e.g. Eliquis, Ozempic, Jardiance)…'
+      : 'Search drug name or manufacturer (e.g. Eliquis, Ozempic, Eli Lilly, Pfizer)…',
     sourceTable: 'cms_part_d_drug_spending',
     tabs: HEALTHCARE_TABS,
     activeTab,
     filterLabel: 'Benefit year',
     filterOptions: topFilterOptions(rows.map((r) => r._filterVal || '')),
-    sourceTotalRows: ctx.tableCount('cms_part_d_drug_spending'),
+    sourceTotalRows: rows.length,
     scannedRows: raw.length,
     columns: [
       { key: 'brand', label: 'Brand name' },
       { key: 'generic', label: 'Generic' },
-      { key: 'manufacturer', label: 'Manufacturer' },
+      { key: 'manufacturer', label: isTotals ? 'Scope' : 'Manufacturer' },
       { key: 'spending', label: 'Total spending', align: 'right', mono: true },
       { key: 'beneficiaries', label: 'Beneficiaries', align: 'right', mono: true },
       { key: 'perBene', label: 'Per patient', align: 'right', mono: true },

@@ -184,7 +184,7 @@ export const ALL_22_ARCHETYPES: ArchetypeSpec[] = [
     supportsParentRollup: true,
     description: 'CMS hospital cost reports, operating margins, teaching-hospital Open Payments, IRS 990 executive pay, and federal grants.',
     sampleKey: 'teaching-hospitals',
-    sampleLabel: 'Hospitals and research centers',
+    sampleLabel: 'Universities, hospitals and research centers',
   },
   {
     id: 'federal-agency',

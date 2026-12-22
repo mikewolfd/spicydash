@@ -445,7 +445,7 @@ function TopicBriefingBody({ briefing }: { briefing: TopicBriefingPayload }) {
             {briefing.dashboardLinks.map((dl) => (
               <li key={dl.slug}>
                 <a
-                  href={`#/dashboard/${encodeURIComponent(dl.slug)}`}
+                  href={`#/dashboard/${encodeURIComponent(dl.slug)}?q=${encodeURIComponent(briefing.name)}`}
                   className="group flex h-full flex-col justify-between rounded-lg border border-line bg-card p-4 transition-colors hover:border-accent-line hover:bg-subtle"
                 >
                   <div>

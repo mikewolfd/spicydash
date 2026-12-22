@@ -600,7 +600,7 @@ test('P3 & P4 moved education/health orgs never claim Medicare-certified and emi
     ...georgetown,
     key: '050454',
     title: 'UCSF Medical Center',
-    archetypeLabel: 'Hospital or research center',
+    archetypeLabel: 'University, hospital, or research center',
     servingTable: 'hospital_cost_reports',
     identifiers: [{ label: 'CMS CCN', value: '050454', system: 'plain' }],
     stats: [{ label: 'Cost reports', value: '5', plainNote: '', stafferNote: '' }],
@@ -632,6 +632,22 @@ test('P3 & P4 moved education/health orgs never claim Medicare-certified and emi
         sourceCatalog: 'spicyentities',
       },
       {
+        key: 'j2',
+        relationshipType: 'judge_of',
+        subjectId: 'person:breyer',
+        subjectLabel: 'Stephen Breyer',
+        subjectKind: 'person',
+        objectId: 'org:6c6ab6a741ef4ab8',
+        objectLabel: 'Supreme Court of the United States',
+        objectKind: 'organization',
+        validFrom: '1994-08-03',
+        validThrough: '2022-06-30',
+        isCurrent: false,
+        roleDetail: 'Retired (senior status 2022-06-30)',
+        conflict: false,
+        sourceCatalog: 'spicyentities',
+      },
+      {
         key: 't1',
         relationshipType: 'testified_representing',
         subjectId: 'person:w1',
@@ -648,8 +664,8 @@ test('P3 & P4 moved education/health orgs never claim Medicare-certified and emi
   };
   const scSummary = buildProfileAtAGlance(scotus);
   assert.doesNotMatch(scSummary, /in this release/i);
-  assert.match(scSummary, /Links 1 federal judge/i);
-  assert.match(scSummary, /Apr 8, 2022/);
+  assert.match(scSummary, /Links 2 federal judges \(1 currently serving\b/i);
+  assert.match(scSummary, /latest appointment Apr 8, 2022/);
   assert.match(scSummary, /Federal Judicial Center/i);
   assert.match(scSummary, /Nov 22, 2026/);
 });

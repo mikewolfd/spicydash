@@ -14,6 +14,7 @@ import {
 } from '../../../utils/civicLabelFormatters.ts';
 import { formatUsdCompact } from '../../../utils/formatters.ts';
 import { warnEmpty } from '../../logger.ts';
+import type { CivicDestination } from '../../../types/navigation.ts';
 import { getMultiCatalogData } from '../../graph/graphStore.ts';
 import {
   readExplorerSliceRows,
@@ -22,6 +23,10 @@ import {
   type ExplorerLoaderContext,
   type ExplorerMultiCatalogData,
   type ExplorerRow,
+} from '../explorerCore.ts';
+import {
+  getExplorerEntityLookup,
+  type ExplorerEntityLookup,
 } from '../explorerCore.ts';
 
 const DISTRESS_TABS: DashboardExplorerTab[] = [
@@ -95,14 +100,26 @@ export function transformSecFactExplorerRows(
 }
 
 export function transformBankruptcyDocketRows(
-  raw: Record<string, unknown>[]
+  raw: Record<string, unknown>[],
+  lookup?: Pick<ExplorerEntityLookup, 'resolveCourt' | 'resolveJudge'>
 ): ExplorerRow[] {
   return raw
     .filter((r) => s(r.case_name))
     .sort((a, b) => s(b.date_filed).localeCompare(s(a.date_filed)))
     .map((r, i) => {
       const did = s(r.cl_docket_id);
-      const court = formatCourtName(s(r.court_id, 'Bankruptcy Court'));
+      const rawCourt = s(r.court_id, 'Bankruptcy Court');
+      const court = formatCourtName(rawCourt);
+      const judge = normalizeJudgeLookupName(normalizeDisplayName(s(r.assigned_to_str))) || '—';
+      const cellDestinations: Record<string, CivicDestination> = {};
+      if (lookup) {
+        const courtDest = lookup.resolveCourt(court) ?? lookup.resolveCourt(rawCourt);
+        if (courtDest) cellDestinations.court = courtDest;
+        if (judge !== '—') {
+          const judgeDest = lookup.resolveJudge(judge);
+          if (judgeDest) cellDestinations.judge = judgeDest;
+        }
+      }
       return {
         id: `bk-${did || i}`,
         _filterVal: court,
@@ -110,10 +127,11 @@ export function transformBankruptcyDocketRows(
           caseName: normalizeCaseName(s(r.case_name)),
           court,
           docket: s(r.docket_number) || '—',
-          judge: normalizeJudgeLookupName(normalizeDisplayName(s(r.assigned_to_str))) || '—',
+          judge,
           filed: s(r.date_filed).slice(0, 10) || '—',
           terminated: s(r.date_terminated).slice(0, 10) || 'Open or unlisted',
         },
+        ...(Object.keys(cellDestinations).length > 0 ? { cellDestinations } : {}),
         cellHrefs: {
           caseName: {
             url: did
@@ -203,14 +221,17 @@ export async function loadCorporateDistressExplorer(
     };
   }
 
-  const raw = await readExplorerSliceRows(
-    ctx.manifest,
-    'courtlistener_bankruptcy_dockets',
-    ['cl_docket_id', 'court_id', 'docket_number', 'case_name', 'date_filed', 'date_terminated', 'assigned_to_str'],
-    2000,
-    3000
-  ).catch(warnEmpty('dashboardExplorer', 'slice'));
-  const rows = transformBankruptcyDocketRows(raw);
+  const [raw, multi] = await Promise.all([
+    readExplorerSliceRows(
+      ctx.manifest,
+      'courtlistener_bankruptcy_dockets',
+      ['cl_docket_id', 'court_id', 'docket_number', 'case_name', 'date_filed', 'date_terminated', 'assigned_to_str'],
+      2000,
+      3000
+    ).catch(warnEmpty('dashboardExplorer', 'slice')),
+    getMultiCatalogData(),
+  ]);
+  const rows = transformBankruptcyDocketRows(raw, getExplorerEntityLookup(multi));
   return {
     title: 'Explore bankruptcy filings and SEC corporate reports',
     subtitle: 'Named federal bankruptcy dockets from the CourtListener archive snapshot alongside live SEC EDGAR filings.',
@@ -225,7 +246,7 @@ export async function loadCorporateDistressExplorer(
     scopeNote: 'Archive note: CourtListener bulk bankruptcy dockets are a historical archive snapshot (through 2022); switch to the SEC tabs for current corporate filings.',
     columns: [
       { key: 'caseName', label: 'Debtor or case name' },
-      { key: 'court', label: 'Court', mono: true },
+      { key: 'court', label: 'Court' },
       { key: 'docket', label: 'Docket number', mono: true },
       { key: 'judge', label: 'Judge' },
       { key: 'filed', label: 'Filed', mono: true },

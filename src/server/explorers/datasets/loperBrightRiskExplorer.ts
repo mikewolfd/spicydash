@@ -7,10 +7,10 @@ import {
 } from '../../../utils/displayNormalization.ts';
 import {
   formatCourtName,
-} from '../../../utils/civicLabelFormatters.ts';
-import {
   formatNatureOfSuit,
 } from '../../../utils/civicLabelFormatters.ts';
+import type { CivicDestination } from '../../../types/navigation.ts';
+import { getMultiCatalogData } from '../../graph/graphStore.ts';
 import { warnEmpty } from '../../logger.ts';
 import {
   readExplorerSliceRows,
@@ -19,16 +19,32 @@ import {
   type ExplorerLoaderContext,
   type ExplorerRow,
 } from '../explorerCore.ts';
+import {
+  getExplorerEntityLookup,
+  type ExplorerEntityLookup,
+} from '../explorerCore.ts';
 
 export function transformApaCourtDocketRows(
-  raw: Record<string, unknown>[]
+  raw: Record<string, unknown>[],
+  lookup?: Pick<ExplorerEntityLookup, 'resolveCourt' | 'resolveJudge'>
 ): ExplorerRow[] {
   return raw
     .filter((r) => s(r.case_name))
     .sort((a, b) => s(b.date_filed).localeCompare(s(a.date_filed)))
     .map((r, i) => {
       const did = s(r.cl_docket_id);
-      const court = formatCourtName(s(r.court, 'Federal court'));
+      const rawCourt = s(r.court, 'Federal court');
+      const court = formatCourtName(rawCourt);
+      const judge = normalizeJudgeLookupName(normalizeDisplayName(s(r.assigned_to))) || '—';
+      const cellDestinations: Record<string, CivicDestination> = {};
+      if (lookup) {
+        const courtDest = lookup.resolveCourt(court) ?? lookup.resolveCourt(rawCourt);
+        if (courtDest) cellDestinations.court = courtDest;
+        if (judge !== '—') {
+          const judgeDest = lookup.resolveJudge(judge);
+          if (judgeDest) cellDestinations.judge = judgeDest;
+        }
+      }
       return {
         id: `apa-dock-${did || i}`,
         _filterVal: court,
@@ -37,9 +53,10 @@ export function transformApaCourtDocketRows(
           court,
           docket: s(r.docket_number) || '—',
           suit: formatNatureOfSuit(s(r.nature_of_suit || r.cause, 'Administrative review')),
-          judge: normalizeJudgeLookupName(normalizeDisplayName(s(r.assigned_to))) || '—',
+          judge,
           filed: s(r.date_filed).slice(0, 10) || '—',
         },
+        ...(Object.keys(cellDestinations).length > 0 ? { cellDestinations } : {}),
         cellHrefs: {
           caseName: {
             url: did
@@ -57,14 +74,17 @@ export function transformApaCourtDocketRows(
 export async function loadLoperBrightRiskExplorer(
   ctx: ExplorerLoaderContext
 ): Promise<ExplorerDataset> {
-  const raw = await readExplorerSliceRows(
-    ctx.manifest,
-    'court_dockets',
-    ['cl_docket_id', 'case_name', 'court', 'docket_number', 'date_filed', 'nature_of_suit', 'cause', 'assigned_to'],
-    2500,
-    4000
-  ).catch(warnEmpty('dashboardExplorer', 'slice'));
-  const rows = transformApaCourtDocketRows(raw);
+  const [raw, multi] = await Promise.all([
+    readExplorerSliceRows(
+      ctx.manifest,
+      'court_dockets',
+      ['cl_docket_id', 'case_name', 'court', 'docket_number', 'date_filed', 'nature_of_suit', 'cause', 'assigned_to'],
+      2500,
+      4000
+    ).catch(warnEmpty('dashboardExplorer', 'slice')),
+    getMultiCatalogData(),
+  ]);
+  const rows = transformApaCourtDocketRows(raw, getExplorerEntityLookup(multi));
   return {
     title: 'Explore administrative law court challenges (APA)',
     subtitle: 'Federal court dockets challenging agency actions under the Administrative Procedure Act, linked directly to CourtListener.',
