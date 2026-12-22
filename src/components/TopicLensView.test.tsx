@@ -254,7 +254,9 @@ describe('TopicLensView states', () => {
     assert.ok(screen.getByText(/Source: Congressional bills/));
     assert.ok(screen.getByText('Federal agencies involved'));
     assert.doesNotMatch(document.body.textContent ?? '', /congress_bills/);
-    assert.deepEqual(titles, ['Health']);
+    // The name is reported in an effect, a moment after the text appears
+    const { waitFor } = await import('@testing-library/react');
+    await waitFor(() => assert.deepEqual(titles, ['Health']));
   });
 
   it('suggests topics when the topic does not exist', async () => {

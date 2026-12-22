@@ -7,7 +7,7 @@ Generated automatically by `npx tsx scripts/generate-dag.ts`.
 | Metric | Value |
 | --- | --- |
 | Total source files scanned | **576** (437 app/script, 139 tests) |
-| Total lines of code | **119,583** |
+| Total lines of code | **119,585** |
 | Total internal edges | **2988** (2283 runtime/side-effect/dynamic, 705 type-only, 60 dynamic) |
 | Runtime dependency cycles (SCC) | **0** |
 | All-edge dependency cycles (incl. type-only) | **0** |
@@ -27,7 +27,7 @@ flowchart TD
   L4_hooks["L4 hooks\n23 files · 4,514 lines"]
   L4_server_core["L4 server-core\n6 files · 1,362 lines"]
   L5_server_domain["L5 server-domain\n251 files · 51,648 lines"]
-  L5_ui_components["L5 ui-components\n128 files · 22,864 lines"]
+  L5_ui_components["L5 ui-components\n128 files · 22,866 lines"]
   L5_ui_styles["L5 ui-styles\n1 files · 252 lines"]
   L6_composition_root["L6 composition-root\n4 files · 438 lines"]
   L7_root_config["L7 root-config\n1 files · 17 lines"]
@@ -931,7 +931,7 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/components/AppMainRouter.tsx`, `src/components/SearchResultsView.test.tsx` *(dyn)*
 
 ### `src/components/TopicLensView.test.tsx`
-- **Layer:** L5 ui-components · **Lines:** 285 · **Fan-out:** 3 · **Fan-in:** 0
+- **Layer:** L5 ui-components · **Lines:** 287 · **Fan-out:** 3 · **Fan-in:** 0
 - **Imports (internal):** `src/components/TopicLensView.tsx` *(dyn)*, `src/test/domSetup.ts`, `src/types/entities.ts` *(type)*
 - **Imports (external):** `@testing-library/react`, `node:assert/strict`, `node:test`
 - **Imported by:** *(none)*
