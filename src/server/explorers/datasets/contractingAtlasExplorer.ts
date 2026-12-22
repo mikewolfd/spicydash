@@ -24,12 +24,19 @@ import {
   type ExplorerMultiCatalogData,
   type ExplorerRow,
 } from '../explorerCore.ts';
+import {
+  describeAwardRecipients,
+  describeRecipientScope,
+  linkAwardRecipientRow,
+  transformAwardRecipientRows,
+} from './awardRecipients.ts';
 
-const CONTRACTING_TABS: DashboardExplorerTab[] = [
+export const CONTRACTING_TABS: DashboardExplorerTab[] = [
+  { id: 'recipients', label: 'Top award recipients', sourceTable: 'usaspending_recipients' },
+  { id: 'awards', label: 'Individual award payments', sourceTable: 'usaspending_transactions' },
   { id: 'leases', label: 'GSA leased buildings', sourceTable: 'gsa_iolp_leases' },
   { id: 'exclusions', label: 'SAM.gov exclusions', sourceTable: 'sam_exclusion_observations' },
   { id: 'opportunities', label: 'SAM.gov opportunities', sourceTable: 'sam_opportunity_observations' },
-  { id: 'awards', label: 'USAspending awards', sourceTable: 'usaspending_transactions' },
 ];
 
 const CGAC_AGENCY_NAMES: Record<string, string> = {
@@ -68,18 +75,24 @@ export function transformSamExclusionRows(raw: Record<string, unknown>[]): Explo
   raw.forEach((r, i) => {
     const name =
       s(r.name_raw) ||
-      [r.first_name_raw, r.middle_name_raw, r.last_name_raw].map((x) => s(x)).filter(Boolean).join(' ');
+      [r.first_name_raw, r.middle_name_raw, r.last_name_raw, r.suffix_raw].map((x) => s(x)).filter(Boolean).join(' ');
     if (!name) return;
     const classification = s(r.classification_raw, NOT_REPORTED);
+    const reportedSince = parseExplorerDateKey(r.active_date_raw);
+    // Some start dates in the source are decades ahead of the list itself, such as 2099-12-30.
+    const isAfterList = reportedSince > (s(r.snapshot_date).slice(0, 10) || '9999');
+    const since = isAfterList ? '' : reportedSince;
     rows.push({
       id: `sam-ex-${s(r.native_id) || i}`,
       _filterVal: classification,
       cells: {
         name: normalizeDisplayName(name),
         classification,
+        agency: s(r.excluding_agency_raw) || NOT_REPORTED,
+        since: since || (isAfterList ? 'Unclear in source' : NOT_REPORTED),
         uei: s(r.uei) || NOT_REPORTED,
-        snapshot: s(r.snapshot_date).slice(0, 10) || NOT_REPORTED,
       },
+      sortValues: reportedSortValues({ since }),
     });
   });
   const byName = new Intl.Collator('en-US', { numeric: true, ignorePunctuation: true });
@@ -118,11 +131,13 @@ export function transformSamOpportunityRows(raw: Record<string, unknown>[]): Exp
         _filterVal: dept || NOT_REPORTED,
         cells: {
           title: normalizeDisplayName(s(r.title_raw)),
+          notice: s(r.notice_type_raw) || NOT_REPORTED,
           department: dept || NOT_REPORTED,
           solicitation: s(r.solicitation_number) || NOT_REPORTED,
           posted: posted || NOT_REPORTED,
         },
         cellSubtext: office ? { department: office } : undefined,
+        sortValues: reportedSortValues({ posted }),
       };
       return { row, posted };
     })
@@ -215,27 +230,34 @@ export function describeAwardCoverage(rows: ExplorerRow[], raw: Record<string, u
   return `Award payments and changes from ${source}${period}. Awards from other agencies are not included.`;
 }
 
-export function transformGsaLeaseRows(
-  raw: Record<string, unknown>[]
-): ExplorerRow[] {
-  return raw
-    .sort(
-      (a, b) =>
-        (asOptionalNumber(b.rentable_square_feet_raw) ?? -1) -
-        (asOptionalNumber(a.rentable_square_feet_raw) ?? -1)
-    )
-    .map((r, i) => {
+/** One row per building. The source repeats a building, with its full size, for each of its leases. */
+export function transformGsaLeaseRows(raw: Record<string, unknown>[]): ExplorerRow[] {
+  const buildings = new Map<string, { r: Record<string, unknown>; leases: number }>();
+  raw.forEach((r, i) => {
+    const key = s(r.location_code) || `lease ${i}`;
+    const building = buildings.get(key);
+    if (building) building.leases += 1;
+    else buildings.set(key, { r, leases: 1 });
+  });
+  return [...buildings]
+    .map(([key, building]) => ({
+      ...building,
+      key,
+      sqft: asOptionalNumber(building.r.rentable_square_feet_raw),
+    }))
+    .sort((a, b) => (b.sqft ?? -1) - (a.sqft ?? -1))
+    .map(({ key, r, leases, sqft }) => {
       const st = s(r.state).toUpperCase();
-      const sqft = asOptionalNumber(r.rentable_square_feet_raw);
       const dist = s(r.congressional_district);
       const normDist = dist && st ? normalizeCongressionalDistrictKey(st, dist) : null;
       return {
-        id: `gsa-lease-${s(r.location_code) || i}`,
+        id: `gsa-building-${key}`,
         _filterVal: st || NOT_REPORTED,
         cells: {
           asset: normalizeDisplayName(s(r.asset_name || r.street_address, 'Building name not reported')),
           location: [normalizeDisplayName(s(r.city)), st, s(r.zip_code)].filter(Boolean).join(', '),
           type: s(r.asset_type) ? normalizeDisplayName(s(r.asset_type)) : NOT_REPORTED,
+          leases: leases.toLocaleString('en-US'),
           sqft: sqft === null ? NOT_REPORTED : `${Math.round(sqft).toLocaleString('en-US')} sq ft`,
           district: normDist ? normDist.display : dist ? `${st}-${dist}` : NOT_REPORTED,
         },
@@ -245,154 +267,207 @@ export function transformGsaLeaseRows(
         cellDestinations: normDist
           ? { district: { kind: 'archetype', archetype: 'place-district', key: normDist.key } }
           : undefined,
-        sortValues: reportedSortValues({ sqft }),
+        sortValues: reportedSortValues({ sqft, leases }),
       };
     });
 }
 
-export async function loadContractingAtlasExplorer(
-  ctx: ExplorerLoaderContext
-): Promise<ExplorerDataset> {
-  const activeTab = CONTRACTING_TABS.some((t) => t.id === ctx.requestedTab)
-    ? ctx.requestedTab!
-    : 'leases';
+const EXPLORER_TITLE = 'Explore federal awards, exclusions, and GSA leases';
 
-  if (activeTab === 'exclusions') {
-    const raw = await readExplorerSliceRows(
+async function loadRecipientsTab(ctx: ExplorerLoaderContext): Promise<ExplorerDataset> {
+  const [raw, multi] = await Promise.all([
+    readExplorerSliceRows(
       ctx.manifest,
-      'sam_exclusion_observations',
-      ['native_id', 'name_raw', 'first_name_raw', 'middle_name_raw', 'last_name_raw', 'classification_raw', 'uei', 'snapshot_date'],
+      'usaspending_recipients',
+      ['recipient_id', 'uei', 'name', 'recipient_level', 'total_award_amount'],
       1500,
       2500,
-      // Someone checking a contractor must not get an answer from part of the list.
-      { requireComplete: true }
-    );
-    const rows = transformSamExclusionRows(raw);
-    const asOf = formatUtcShortDate(raw.map((r) => s(r.snapshot_date)).sort().at(-1));
-    return {
-      title: 'Explore federal awards, exclusions, and GSA leases',
-      subtitle: 'Every firm, person and other entity on the SAM.gov list of those barred from federal awards, in name order.',
-      searchPlaceholder: 'Search excluded firm, person, or UEI…',
-      sourceTable: 'sam_exclusion_observations',
-      tabs: CONTRACTING_TABS,
-      activeTab,
-      filterLabel: 'Classification',
-      filterOptions: topFilterOptions(rows.map((r) => r._filterVal || '')),
-      sourceTotalRows: ctx.tableCount('sam_exclusion_observations'),
-      scannedRows: raw.length,
-      columns: [
-        { key: 'name', label: 'Excluded name or firm' },
-        { key: 'classification', label: 'Classification' },
-        { key: 'uei', label: 'SAM.gov UEI', mono: true },
-        { key: 'snapshot', label: 'List date', mono: true },
-      ],
-      scopeNote: `${asOf ? `List as of ${asOf}. ` : ''}Check SAM.gov before you rely on this.`,
-      decorateRow: linkSamExclusionRow,
-      rows,
-    };
-  }
+      // A ranking from part of the list would be false. The rows are short: 10 MB in all.
+      { requireComplete: true, maxFullRows: 400_000 }
+    ),
+    getMultiCatalogData(),
+  ]);
+  const rows = transformAwardRecipientRows(raw);
+  return {
+    title: EXPLORER_TITLE,
+    subtitle: describeAwardRecipients(rows),
+    searchPlaceholder: 'Search a company, state agency, school, or UEI…',
+    sourceTable: 'usaspending_recipients',
+    tabs: CONTRACTING_TABS,
+    activeTab: 'recipients',
+    filterLabel: 'What the total covers',
+    filterOptions: topFilterOptions(rows.map((r) => r._filterVal || '')),
+    sourceTotalRows: ctx.tableCount('usaspending_recipients'),
+    scannedRows: raw.length,
+    scopeNote: describeRecipientScope(ctx.manifest.updatedDate),
+    columns: [
+      { key: 'recipient', label: 'Recipient' },
+      { key: 'level', label: 'What the total covers' },
+      { key: 'total', label: 'Awards, trailing 12 months', align: 'right', mono: true },
+      { key: 'uei', label: 'SAM.gov UEI', mono: true },
+    ],
+    decorateRow: (row) => linkAwardRecipientRow(row, multi),
+    rows,
+  };
+}
 
-  if (activeTab === 'opportunities') {
-    const raw = await readExplorerSliceRows(
+async function loadExclusionsTab(ctx: ExplorerLoaderContext): Promise<ExplorerDataset> {
+  const raw = await readExplorerSliceRows(
+    ctx.manifest,
+    'sam_exclusion_observations',
+    ['native_id', 'name_raw', 'first_name_raw', 'middle_name_raw', 'last_name_raw', 'suffix_raw', 'classification_raw', 'excluding_agency_raw', 'active_date_raw', 'uei', 'snapshot_date'],
+    1500,
+    2500,
+    // Someone checking a contractor must not get an answer from part of the list.
+    { requireComplete: true }
+  );
+  const rows = transformSamExclusionRows(raw);
+  const asOf = formatUtcShortDate(raw.map((r) => s(r.snapshot_date)).sort().at(-1));
+  return {
+    title: EXPLORER_TITLE,
+    subtitle: 'Every firm, person and other entity on the SAM.gov list of those barred from federal awards, in name order. A name has one row for each time an agency barred it.',
+    searchPlaceholder: 'Search excluded firm, person, or UEI…',
+    sourceTable: 'sam_exclusion_observations',
+    tabs: CONTRACTING_TABS,
+    activeTab: 'exclusions',
+    filterLabel: 'Classification',
+    filterOptions: topFilterOptions(rows.map((r) => r._filterVal || '')),
+    sourceTotalRows: ctx.tableCount('sam_exclusion_observations'),
+    scannedRows: raw.length,
+    columns: [
+      { key: 'name', label: 'Excluded name or firm' },
+      { key: 'classification', label: 'Classification' },
+      { key: 'agency', label: 'Barred by' },
+      { key: 'since', label: 'Since', mono: true },
+      { key: 'uei', label: 'SAM.gov UEI', mono: true },
+    ],
+    scopeNote: `${asOf ? `List as of ${asOf}. ` : ''}Check SAM.gov before you rely on this.`,
+    decorateRow: linkSamExclusionRow,
+    rows,
+  };
+}
+
+async function loadOpportunitiesTab(ctx: ExplorerLoaderContext): Promise<ExplorerDataset> {
+  const raw = await readExplorerSliceRows(
+    ctx.manifest,
+    'sam_opportunity_observations',
+    ['native_id', 'title_raw', 'solicitation_number', 'department_raw', 'sub_tier_raw', 'office_raw', 'posted_date_raw', 'notice_type_raw'],
+    2000,
+    3000
+  );
+  const rows = transformSamOpportunityRows(raw);
+  return {
+    title: EXPLORER_TITLE,
+    subtitle: 'Federal contract notices posted to SAM.gov, newest first.',
+    searchPlaceholder: 'Search solicitation title, agency, or solicitation number…',
+    sourceTable: 'sam_opportunity_observations',
+    tabs: CONTRACTING_TABS,
+    activeTab: 'opportunities',
+    filterLabel: 'Department',
+    filterOptions: topFilterOptions(rows.map((r) => r._filterVal || '')),
+    sourceTotalRows: ctx.tableCount('sam_opportunity_observations'),
+    scannedRows: raw.length,
+    columns: [
+      { key: 'title', label: 'Opportunity title' },
+      { key: 'notice', label: 'Notice type' },
+      { key: 'department', label: 'Department or office' },
+      { key: 'solicitation', label: 'Solicitation number', mono: true },
+      { key: 'posted', label: 'Posted', mono: true },
+    ],
+    decorateRow: linkSamOpportunityRow,
+    rows,
+  };
+}
+
+async function loadAwardPaymentsTab(ctx: ExplorerLoaderContext): Promise<ExplorerDataset> {
+  const [raw, multi] = await Promise.all([
+    readExplorerSliceRows(
       ctx.manifest,
-      'sam_opportunity_observations',
-      ['native_id', 'title_raw', 'solicitation_number', 'department_raw', 'sub_tier_raw', 'office_raw', 'posted_date_raw'],
-      2000,
-      3000
-    );
-    const rows = transformSamOpportunityRows(raw);
-    return {
-      title: 'Explore federal awards, exclusions, and GSA leases',
-      subtitle: 'Federal contract notices posted to SAM.gov, newest first.',
-      searchPlaceholder: 'Search solicitation title, agency, or solicitation number…',
-      sourceTable: 'sam_opportunity_observations',
-      tabs: CONTRACTING_TABS,
-      activeTab,
-      filterLabel: 'Department',
-      filterOptions: topFilterOptions(rows.map((r) => r._filterVal || '')),
-      sourceTotalRows: ctx.tableCount('sam_opportunity_observations'),
-      scannedRows: raw.length,
-      columns: [
-        { key: 'title', label: 'Opportunity title' },
-        { key: 'department', label: 'Department or office' },
-        { key: 'solicitation', label: 'Solicitation number', mono: true },
-        { key: 'posted', label: 'Posted', mono: true },
+      'usaspending_transactions',
+      [
+        'recipient_name',
+        'recipient_uei',
+        'recipient_state_code',
+        'awarding_agency_code',
+        'award_family',
+        'fiscal_year',
+        'federal_action_obligation',
+        'action_date',
+        'award_key',
       ],
-      decorateRow: linkSamOpportunityRow,
-      rows,
-    };
-  }
+      1500,
+      2500
+    ),
+    getMultiCatalogData(),
+  ]);
+  const rows = transformUsaspendingAwardRows(raw, multi.agencies);
+  return {
+    title: EXPLORER_TITLE,
+    subtitle: describeAwardCoverage(rows, raw),
+    searchPlaceholder: 'Search recipient, agency, UEI, or state…',
+    sourceTable: 'usaspending_transactions',
+    tabs: CONTRACTING_TABS,
+    activeTab: 'awards',
+    filterLabel: 'Awarding agency',
+    filterOptions: topFilterOptions(rows.map((r) => r._filterVal || '')),
+    sourceTotalRows: ctx.tableCount('usaspending_transactions'),
+    scannedRows: raw.length,
+    columns: [
+      { key: 'recipient', label: 'Recipient' },
+      { key: 'agency', label: 'Awarding agency' },
+      { key: 'type', label: 'Award family' },
+      { key: 'amount', label: 'Obligated', align: 'right', mono: true },
+      { key: 'date', label: 'Action date', mono: true },
+    ],
+    rows,
+  };
+}
 
-  if (activeTab === 'awards') {
-    const [raw, multi] = await Promise.all([
-      readExplorerSliceRows(
-        ctx.manifest,
-        'usaspending_transactions',
-        [
-          'recipient_name',
-          'recipient_uei',
-          'recipient_state_code',
-          'awarding_agency_code',
-          'award_family',
-          'fiscal_year',
-          'federal_action_obligation',
-          'action_date',
-          'award_key',
-        ],
-        1500,
-        2500
-      ),
-      getMultiCatalogData(),
-    ]);
-    const rows = transformUsaspendingAwardRows(raw, multi.agencies);
-    return {
-      title: 'Explore federal awards, exclusions, and GSA leases',
-      subtitle: describeAwardCoverage(rows, raw),
-      searchPlaceholder: 'Search recipient, agency, UEI, or state…',
-      sourceTable: 'usaspending_transactions',
-      tabs: CONTRACTING_TABS,
-      activeTab,
-      filterLabel: 'Awarding agency',
-      filterOptions: topFilterOptions(rows.map((r) => r._filterVal || '')),
-      sourceTotalRows: ctx.tableCount('usaspending_transactions'),
-      scannedRows: raw.length,
-      columns: [
-        { key: 'recipient', label: 'Recipient' },
-        { key: 'agency', label: 'Awarding agency' },
-        { key: 'type', label: 'Award family' },
-        { key: 'amount', label: 'Obligated', align: 'right', mono: true },
-        { key: 'date', label: 'Action date', mono: true },
-      ],
-      rows,
-    };
-  }
-
+async function loadLeasesTab(ctx: ExplorerLoaderContext): Promise<ExplorerDataset> {
   const raw = await readExplorerSliceRows(
     ctx.manifest,
     'gsa_iolp_leases',
     ['location_code', 'asset_name', 'street_address', 'city', 'state', 'zip_code', 'rentable_square_feet_raw', 'congressional_district', 'asset_type'],
     2500,
-    4000
+    4000,
+    { requireComplete: true }
   );
   const rows = transformGsaLeaseRows(raw);
   return {
-    title: 'Explore federal awards, exclusions, and GSA leases',
-    subtitle: 'Federal leased properties tracked in the GSA Inventory of Owned and Leased Properties (IOLP).',
+    title: EXPLORER_TITLE,
+    subtitle: `Buildings where the federal government leases space through the General Services Administration, largest first. These ${rows.length.toLocaleString('en-US')} buildings hold ${raw.length.toLocaleString('en-US')} leases.`,
     searchPlaceholder: 'Search building name, city, state, or ZIP code…',
     sourceTable: 'gsa_iolp_leases',
     tabs: CONTRACTING_TABS,
-    activeTab,
+    activeTab: 'leases',
     filterLabel: 'State',
-    filterOptions: topFilterOptions(rows.map((r) => r._filterVal || ''), 25),
-    sourceTotalRows: ctx.tableCount('gsa_iolp_leases'),
-    scannedRows: raw.length,
+    filterOptions: topFilterOptions(rows.map((r) => r._filterVal || ''), 60),
+    // Counted in buildings, like the rows; the whole table was read.
+    sourceTotalRows: rows.length,
+    scannedRows: rows.length,
     columns: [
       { key: 'asset', label: 'Facility or address' },
       { key: 'location', label: 'City and state' },
       { key: 'type', label: 'Asset type' },
-      { key: 'sqft', label: 'Rentable area', align: 'right', mono: true },
+      { key: 'leases', label: 'Federal leases', align: 'right', mono: true },
+      { key: 'sqft', label: 'Building size', align: 'right', mono: true },
       { key: 'district', label: 'District', mono: true },
     ],
     rows,
   };
+}
+
+const TAB_LOADERS: Record<string, (ctx: ExplorerLoaderContext) => Promise<ExplorerDataset>> = {
+  recipients: loadRecipientsTab,
+  awards: loadAwardPaymentsTab,
+  leases: loadLeasesTab,
+  exclusions: loadExclusionsTab,
+  opportunities: loadOpportunitiesTab,
+};
+
+export async function loadContractingAtlasExplorer(
+  ctx: ExplorerLoaderContext
+): Promise<ExplorerDataset> {
+  const tab = CONTRACTING_TABS.some((t) => t.id === ctx.requestedTab) ? ctx.requestedTab! : 'recipients';
+  return TAB_LOADERS[tab](ctx);
 }

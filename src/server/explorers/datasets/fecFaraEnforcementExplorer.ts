@@ -123,7 +123,7 @@ export function transformFecLegalMatterRows(raw: Record<string, unknown>[]): Exp
           description: matter.description ? truncateText(matter.description, 160) : NOT_REPORTED,
         },
         cellHrefs: fecMatterLink(matter),
-        sortValues: reportedSortValues({ fine }),
+        sortValues: reportedSortValues({ fine, year: asOptionalNumber(matter.year) }),
       };
       return { row, fine };
     })

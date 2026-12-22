@@ -59,7 +59,7 @@ function withMergedTabs(
 
 const LOBBYING_AND_OUTSIDE_SPENDING_TABS: DashboardExplorerTab[] = [
   { id: 'issues', label: 'Lobbying by policy issue', sourceTable: 'lobbying_issue_financial_observations' },
-  { id: 'spenders', label: 'FEC outside spenders', sourceTable: 'fec_outside_spending_spenders' },
+  { id: 'spenders', label: 'FEC outside spenders', sourceTable: 'fec_independent_expenditures' },
   { id: 'fec', label: 'FEC legal matters', sourceTable: 'fec_legal_matters' },
   { id: 'ld203', label: 'LD-203 conviction disclosures', sourceTable: 'lobbying_conviction_disclosures' },
 ];
@@ -81,7 +81,7 @@ async function loadLobbyingAndOutsideSpendingExplorer(
 }
 
 const CAMPAIGN_COMMITTEES_TABS: DashboardExplorerTab[] = [
-  { id: 'committees', label: 'FEC committees & JFCs', sourceTable: 'fec_committees' },
+  { id: 'committees', label: 'FEC committees', sourceTable: 'fec_committees' },
   { id: 'orgs', label: 'IRS 527 organizations', sourceTable: 'irs527_form8871' },
   { id: 'contributions', label: 'Contributions (Schedule A)', sourceTable: 'irs527_contributions' },
   { id: 'expenditures', label: 'Expenditures (Schedule B)', sourceTable: 'irs527_expenditures' },

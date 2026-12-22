@@ -35,11 +35,23 @@ function describeCommittees(codes: unknown, nameOf: CommitteeNameLookup) {
   return { text: names.join('; ') || NOT_REPORTED, destination };
 }
 
+/** The source keeps every saved copy of a transcript; this returns the latest copy of each hearing. */
+function latestCopyPerHearing(raw: Record<string, unknown>[]): Record<string, unknown>[] {
+  const latest = new Map<string, Record<string, unknown>>();
+  raw.forEach((r, i) => {
+    const key = s(r.package_id) || `row ${i}`;
+    const kept = latest.get(key);
+    if (!kept || s(r.last_modified) > s(kept.last_modified)) latest.set(key, r);
+  });
+  return [...latest.values()];
+}
+
+/** One row per hearing, newest first. */
 export function transformHearingTranscriptRows(
   raw: Record<string, unknown>[],
   committeeName: CommitteeNameLookup = () => undefined
 ): ExplorerRow[] {
-  return raw
+  return latestCopyPerHearing(raw)
     .filter((r) => s(r.title))
     .sort((a, b) =>
       s(b.held_date || b.date_issued).localeCompare(s(a.held_date || a.date_issued))
@@ -91,9 +103,10 @@ export async function loadHearingIntelligenceExplorer(
     readExplorerSliceRows(
       ctx.manifest,
       'hearing_transcripts',
-      ['package_id', 'congress', 'chamber', 'title', 'held_date', 'date_issued', 'jacket_number', 'committee_system_codes'],
+      ['package_id', 'congress', 'chamber', 'title', 'held_date', 'date_issued', 'jacket_number', 'committee_system_codes', 'last_modified'],
       2000,
-      3000
+      3000,
+      { requireComplete: true }
     ),
     getMultiCatalogData(),
   ]);
@@ -106,8 +119,9 @@ export async function loadHearingIntelligenceExplorer(
     activeTab: 'default',
     filterLabel: 'Chamber',
     filterOptions: topFilterOptions(rows.map((r) => r._filterVal || '')),
-    sourceTotalRows: ctx.tableCount('hearing_transcripts'),
-    scannedRows: raw.length,
+    // Counted in hearings, like the rows; the whole table was read.
+    sourceTotalRows: rows.length,
+    scannedRows: rows.length,
     columns: [
       { key: 'title', label: 'Hearing title' },
       { key: 'committee', label: 'Committee' },

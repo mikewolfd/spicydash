@@ -71,7 +71,7 @@ export function transformHospitalCostReportRows(
         cellDestinations: ccn
           ? { ccn: { kind: 'archetype', archetype: 'hospital-research', key: ccn } }
           : undefined,
-        sortValues: reportedSortValues({ costs, revenue, beds }),
+        sortValues: reportedSortValues({ costs, revenue, beds, period: begin }),
       };
       return { row, costs };
     })

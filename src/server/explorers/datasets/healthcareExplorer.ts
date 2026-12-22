@@ -60,7 +60,7 @@ export function transformPartBExplorerRows(
           beneficiaries: fmtReportedCount(patients),
           year: yr || NOT_REPORTED,
         },
-        sortValues: reportedSortValues({ spending: spend, beneficiaries: patients }),
+        sortValues: reportedSortValues({ spending: spend, beneficiaries: patients, year: asOptionalNumber(yr) }),
       };
     });
 }
@@ -93,7 +93,11 @@ export function transformMedicaidDrugExplorerRows(
           year: yr || NOT_REPORTED,
         },
         ...(dest ? { cellDestinations: { manufacturer: dest } } : {}),
-        sortValues: reportedSortValues({ spending: spend, claims: asOptionalNumber(r.claims) }),
+        sortValues: reportedSortValues({
+          spending: spend,
+          claims: asOptionalNumber(r.claims),
+          year: asOptionalNumber(yr),
+        }),
       };
     });
 }
@@ -141,7 +145,12 @@ export function transformPartDExplorerRows(
           year: yr || NOT_REPORTED,
         },
         ...(dest ? { cellDestinations: { manufacturer: dest } } : {}),
-        sortValues: reportedSortValues({ spending: spend, beneficiaries: patients, perBene: perPatient }),
+        sortValues: reportedSortValues({
+          spending: spend,
+          beneficiaries: patients,
+          perBene: perPatient,
+          year: asOptionalNumber(yr),
+        }),
       };
     });
 }

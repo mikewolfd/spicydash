@@ -5,8 +5,15 @@ import { filterSortPaginateExplorerRows } from './explorerCore.ts';
 import { FORMER_OFFICIALS_TABS } from './canonicalExplorerRegistry.ts';
 import { describeBudgetYears, transformBudgetEstimateRows, transformBudgetHistoryRows } from './datasets/budgetExplorer.ts';
 import {
+  describeAwardRecipients,
+  linkAwardRecipientRow,
+  transformAwardRecipientRows,
+} from './datasets/awardRecipients.ts';
+import {
+  CONTRACTING_TABS,
   describeAwardCoverage,
   linkSamExclusionRow,
+  transformGsaLeaseRows,
   transformSamExclusionRows,
   transformSamOpportunityRows,
   transformUsaspendingAwardRows,
@@ -68,14 +75,14 @@ describe('budget', () => {
 describe('contracting', () => {
   it('includes barred people as well as firms, in name order, linked to SAM.gov', () => {
     const rows = transformSamExclusionRows([
-      { native_id: '1', classification_raw: 'Firm', name_raw: 'ZWOLLE MEDICAL CLINIC', uei: 'UL2GXZKZASF4', snapshot_date: '2026-11-12' },
-      { native_id: '2', classification_raw: 'Individual', name_raw: '', first_name_raw: 'JANE', middle_name_raw: 'Q', last_name_raw: 'PUBLIC', uei: '', snapshot_date: '2026-11-12' },
+      { native_id: '1', classification_raw: 'Firm', name_raw: 'ZWOLLE MEDICAL CLINIC', uei: 'UL2GXZKZASF4', excluding_agency_raw: 'HHS', active_date_raw: '2019-04-18' },
+      { native_id: '2', classification_raw: 'Individual', name_raw: '', first_name_raw: 'JANE', middle_name_raw: 'Q', last_name_raw: 'PUBLIC', suffix_raw: 'JR', uei: '', active_date_raw: '2099-12-30', snapshot_date: '2026-11-12' },
     ]);
-    assert.deepEqual(rows.map((r) => [r.cells.name, r.cells.uei]), [
-      ['Jane Q Public', 'Not reported'],
-      ['Zwolle Medical Clinic', 'UL2GXZKZASF4'],
+    assert.deepEqual(rows.map((r) => [r.cells.name, r.cells.agency, r.cells.since, r.cells.uei]), [
+      ['Jane Q Public Jr.', 'Not reported', 'Unclear in source', 'Not reported'],
+      ['Zwolle Medical Clinic', 'HHS', '2019-04-18', 'UL2GXZKZASF4'],
     ]);
-    assert.match(linkSamExclusionRow(rows[0]).cellHrefs?.name.url ?? '', /q=Jane%20Q%20Public/);
+    assert.match(linkSamExclusionRow(rows[0]).cellHrefs?.name.url ?? '', /q=Jane%20Q%20Public%20Jr\./);
     assert.match(linkSamExclusionRow(rows[1]).cellHrefs?.uei.url ?? '', /q=UL2GXZKZASF4/);
   });
 
@@ -102,6 +109,61 @@ describe('contracting', () => {
       'Award payments and changes from the Denali Commission in fiscal year 2025. Awards from other agencies are not included.'
     );
   });
+});
+
+describe('award recipients', () => {
+  // Rows as published in USAspending's recipient list. Sikorsky is a Lockheed Martin subsidiary.
+  const recipient = (recipient_id: string, uei: string | null, name: string | null, total_award_amount: number) => ({
+    recipient_id, uei, name, recipient_level: recipient_id.slice(-1), total_award_amount,
+  });
+  const rows = transformAwardRecipientRows([
+    recipient('sikorsky-C', 'SIKORSKY0001', 'SIKORSKY AIRCRAFT CORPORATION', 7_000_000_000),
+    recipient('rtx-P', 'PPLZG8J3N9D4', 'RTX CORPORATION', 36_667_252_468.06),
+    recipient('lockheed-P', 'ZFN2JJXBLZT3', 'LOCKHEED MARTIN CORP', 50_595_762_148.03),
+    recipient('lockheed-C', 'ZFN2JJXBLZT3', 'LOCKHEED MARTIN CORP', 30_000_000_000),
+    recipient('dhcs-R', 'JE73CDQUAPA7', 'HEALTH CARE SERVICES, CALIFORNIA DEPARTMENT OF', 119_145_576_445.83),
+    recipient('unnamed-P', 'U2H7U6AVDAM8', null, 18_292_757_778.62),
+    recipient('dairyland-R', null, 'DAIRYLAND POWER COOP', 76_935_611.8),
+  ]);
+
+  it('ranks and adds up parents and unaffiliated recipients only, so that no award counts twice', () => {
+    assert.deepEqual(rows.map((r) => [r.id, r.cells.total]), [
+      ['recipient-dhcs-R', '$119.15B'],
+      ['recipient-lockheed-P', '$50.60B'],
+      ['recipient-rtx-P', '$36.67B'],
+      ['recipient-unnamed-P', '$18.29B'],
+      ['recipient-dairyland-R', '$76.94M'],
+    ]);
+    assert.equal(rows[3].cells.recipient, 'Name not reported');
+    assert.match(describeAwardRecipients(rows), /adds up to \$224\.78B/);
+  });
+
+  it('links by exact UEI only, and every total to its USAspending page', () => {
+    const lockheed = { orgId: 'org:face', canonicalName: 'LOCKHEED MARTIN CORP', orgKind: 'sam_registrant', uei: 'ZFN2JJXBLZT3' };
+    const data = {
+      orgIdByExternalId: new Map([['zfn2jjxblzt3', 'org:face']]),
+      orgMetaById: new Map([['org:face', lockheed]]),
+      agencyByOrg: new Map(),
+      people: { byId: new Map() },
+    } as unknown as ExplorerMultiCatalogData;
+    const linked = linkAwardRecipientRow(rows[1], data);
+    assert.deepEqual(linked.cellDestinations?.recipient, { kind: 'archetype', archetype: 'corporate-family', key: 'org:face' });
+    assert.equal(linked.cellHrefs?.total.url, 'https://www.usaspending.gov/recipient/lockheed-P/latest');
+    for (const row of [rows[2], rows[4]]) assert.equal(linkAwardRecipientRow(row, data).cellDestinations, undefined);
+  });
+
+  it('opens first, ahead of the payments from one agency', () => {
+    assert.deepEqual(CONTRACTING_TABS.slice(0, 2).map((t) => t.id), ['recipients', 'awards']);
+  });
+});
+
+it('a leased building is listed once with its number of leases, not once per lease with its full size each time', () => {
+  const lease = { location_code: 'CT3360', asset_name: 'LAFAYETTE BLVD.', city: 'BRIDGEPORT', state: 'CT', rentable_square_feet_raw: '37060' };
+  const rows = transformGsaLeaseRows([
+    { ...lease, location_code: 'CT0001', rentable_square_feet_raw: null },
+    lease, lease, lease,
+  ]);
+  assert.deepEqual(rows.map((r) => [r.cells.leases, r.cells.sqft]), [['3', '37,060 sq ft'], ['1', 'Not reported']]);
 });
 
 describe('SEC facts and bankruptcy', () => {
@@ -252,6 +314,17 @@ it('hearings can be found by committee and link to it by its code', () => {
   assert.deepEqual(hit.cellDestinations?.committee, { kind: 'archetype', archetype: 'congressional-committee', key: 'hsag00' });
   assert.equal(rows[0].cells.committee, 'Not reported');
   assert.equal(rows[0].cells.date, 'Published 2010-01-20');
+});
+
+it('a hearing is listed once, from the latest saved copy of its transcript', () => {
+  const hearing = { package_id: 'CHRG-117shrg56864', congress: '117', chamber: 'senate', held_date: '2022-06-15' };
+  const rows = transformHearingTranscriptRows([
+    { ...hearing, title: 'Gun violence', last_modified: '2026-12-09T23:54:08Z' },
+    { ...hearing, title: "Protecting America's children from gun violence", last_modified: '2026-12-10T11:14:52Z' },
+    { ...hearing, title: 'Gun violence', last_modified: '2026-11-20T19:18:51Z' },
+  ]);
+  assert.equal(rows.length, 1);
+  assert.match(rows[0].cells.title, /^Protecting America/);
 });
 
 describe('lifecycle changes', () => {

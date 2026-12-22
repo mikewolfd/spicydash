@@ -65,7 +65,7 @@ export function transformExecutiveOrderExplorerRows(
       const eo = s(r.executive_order_number);
       const pres = s(r.president_name) ? normalizeDisplayName(s(r.president_name)) : NOT_REPORTED;
       return {
-        id: `eo-${eo || s(r.document_number) || i}`,
+        id: `eo-${s(r.document_number) || eo || i}`,
         _filterVal: pres,
         cells: {
           eo: eo ? `EO ${eo}` : 'Not numbered',

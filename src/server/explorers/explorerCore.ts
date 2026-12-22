@@ -121,17 +121,19 @@ async function requestedColumnBytes(
 async function canReadAllRows(
   manifest: ExplorerManifest,
   tableName: string,
-  columns: string[]
+  columns: string[],
+  maxFullRows: number
 ): Promise<boolean> {
   const rowCount = manifest.byTableName[tableName]?.rowCount ?? 0;
-  if (rowCount <= 0 || rowCount > FULL_READ_MAX_ROWS) return false;
+  if (rowCount <= 0 || rowCount > maxFullRows) return false;
   return (await requestedColumnBytes(manifest, tableName, columns)) <= FULL_READ_MAX_COLUMN_BYTES;
 }
 
 /**
  * Reads the rows an explorer searches: the whole table when it is small enough, otherwise
  * `maxRows` rows from one end. With `requireComplete` a table that no longer fits is an
- * error instead of a silent sample. Errors reject; do not turn them into an empty list.
+ * error instead of a silent sample. `maxFullRows` raises the row limit for one table that has
+ * many short rows. Errors reject; do not turn them into an empty list.
  */
 export async function readExplorerSliceRows(
   manifest: ExplorerManifest,
@@ -139,10 +141,15 @@ export async function readExplorerSliceRows(
   columns: string[],
   maxRows = 1500,
   hardCap = 1500,
-  options?: { fromHead?: boolean; requireComplete?: boolean }
+  options?: { fromHead?: boolean; requireComplete?: boolean; maxFullRows?: number }
 ): Promise<Record<string, unknown>[]> {
   try {
-    const readAll = await canReadAllRows(manifest, tableName, columns);
+    const readAll = await canReadAllRows(
+      manifest,
+      tableName,
+      columns,
+      options?.maxFullRows ?? FULL_READ_MAX_ROWS
+    );
     if (!readAll && options?.requireComplete) {
       throw new Error(`${tableName} is too large to read in full`);
     }

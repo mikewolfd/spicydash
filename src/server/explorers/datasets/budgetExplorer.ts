@@ -92,7 +92,7 @@ export function transformBudgetEstimateRows(
       const cboUrl = /^\d+$/.test(pubId) ? `https://www.cbo.gov/publication/${pubId}` : '';
       const desc = s(r.description);
       return {
-        id: `cbo-est-${pubId || billId || i}`,
+        id: `cbo-est-${pubId || billId}-${i}`,
         _filterVal: congress ? formatCongressFilter(congress) : NOT_REPORTED,
         cells: {
           bill: billLabel,
