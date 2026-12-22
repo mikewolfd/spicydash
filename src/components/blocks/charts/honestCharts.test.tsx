@@ -366,6 +366,19 @@ describe('cards and tiles', () => {
     assert.doesNotMatch(tiles[1].textContent ?? '', /Catalog updated/);
   });
 
+  it('credits a tile only with sources its note names', async () => {
+    const { buildStatSourceCaption } = await import('../statTileProps');
+    const page = { fallbackSourceTable: 'agency_profiles' };
+    const caption = (stafferNote: string) => buildStatSourceCaption({ stafferNote }, page);
+    assert.equal(caption('ddk-federation-v1'), undefined);
+    assert.equal(caption('Matched rows in legal concepts index.'), undefined);
+    assert.equal(
+      caption('cms_part_d_drug_spending + cms_medicaid_drug_spending · 2024'),
+      'Medicare Part D drug spending and Medicaid drug spending'
+    );
+    assert.ok(caption(''));
+  });
+
   it('keeps a dollar figure when the coverage counts the rows behind it', async () => {
     const { StatTile } = await import('../../ui/StatTile');
     const { screen } = await renderNode(

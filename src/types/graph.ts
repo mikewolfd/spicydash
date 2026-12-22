@@ -12,6 +12,8 @@ export interface GraphEdgeRecord {
   roleDetail?: string;
   validFrom?: string;
   validThrough?: string;
+  /** A planned end that has not come yet, such as the end of a term. Never shown as an end. */
+  scheduledEnd?: string;
   /** How exact the dates are in the source, such as 'exact_day' or 'year'. */
   datePrecision?: string;
   isCurrent?: boolean;

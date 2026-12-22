@@ -109,6 +109,8 @@ export interface MultiCatalogSearchResponse {
   query: string;
   totalMatches?: number;
   detectedIdentifiers: { name: string; concept: string; description: string }[];
+  /** What an official code or ID in the search stands for, in one sentence. */
+  identifierNote?: string;
   matches: LiveSearchMatch[];
   correction?: SearchCorrectionMeta;
   guidanceMessage?: string;
@@ -120,6 +122,8 @@ export interface MultiCatalogSearchResponse {
 
 export interface ExecutiveOrderSection {
   number: string;
+  /** Set for a part that is not a numbered section, such as "Annex". */
+  label?: string;
   heading: string;
   paragraphs: string[];
 }

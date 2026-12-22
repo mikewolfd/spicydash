@@ -103,7 +103,7 @@ function buildSearchIntro(results: ReturnType<typeof useSearchResults>): string 
   if (results.searchError) return 'We could not reach the public records directory right now.';
   if (results.isTooShort) return 'One letter or digit matches too much to be useful.';
   if (results.guidanceMessage) return 'Try a supported search format below.';
-  if (results.detectedIdLabel) return `Matches the ${results.detectedIdLabel} format.`;
+  if (results.identifierNote) return results.identifierNote;
   if (intent.kind !== 'general' && intent.kind !== 'placeholder') {
     return `Recognized ${intent.label} format (${intent.normalized}).`;
   }
@@ -372,7 +372,7 @@ function SearchEmptyOrGuidanceCard({
           text={
             missingCaseNote ??
             guidanceMessage ??
-            'This search checks names, bill numbers, topics, and official IDs. It does not hold every bill, and its court cases are recent Supreme Court decisions only. Check the spelling or try one of the examples below.'
+            'This search checks names, bill numbers, topics, and official IDs. It does not hold every bill, and its court cases are Supreme Court decisions only, not those of lower courts. Check the spelling or try one of the examples below.'
           }
         />
       </p>

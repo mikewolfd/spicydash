@@ -1,4 +1,5 @@
 import type { ExecutiveOrderSection } from '../types/entities.ts';
+import { splitExecutiveOrderAnnex } from './executiveOrderAnnex.ts';
 
 export interface ParsedExecutiveOrderMeta {
   frCitation?: string;
@@ -123,11 +124,8 @@ export function parseExecutiveOrderSections(rawBodyText: string): {
     body = body.slice(authorityIdx);
   }
 
-  // Trim trailing Federal Register filing boilerplate ([FR Doc. ...] / Billing code ...)
-  const frTailIdx = body.search(/\[FR Doc\.|Billing code \d/i);
-  if (frTailIdx > 0) {
-    body = body.slice(0, frTailIdx);
-  }
+  const { order, annex } = splitExecutiveOrderAnnex(body);
+  body = order;
 
   // Strip Federal Register signature graphic placeholders (e.g. "Trump.EPS", "Biden.EPS", "OBAMA.EPS")
   body = body.replace(
@@ -136,9 +134,10 @@ export function parseExecutiveOrderSections(rawBodyText: string): {
   );
 
   const cleanFull = normalizeProse(body);
-  const wordCount = cleanFull
-    ? cleanFull.split(/\s+/).filter(Boolean).length
-    : 0;
+  const wordCount = [cleanFull, ...(annex?.paragraphs ?? [])]
+    .join(' ')
+    .split(/\s+/)
+    .filter(Boolean).length;
 
   // Match "Section 1." or "Sec. 1." markers at line starts or sentence boundaries
   const sectionMarkerRe = /(?:^|\n|\s)(?:Section|Sec\.)\s+(\d+)\s*\.\s*/gi;
@@ -217,7 +216,7 @@ export function parseExecutiveOrderSections(rawBodyText: string): {
       : sections[0]?.paragraphs.join(' ') || preamble || cleanFull;
   const leadSummary = extractCompleteSentenceSummary(summarySource, 480);
 
-  return { preamble, sections, wordCount, leadSummary };
+  return { preamble, sections: annex ? [...sections, annex] : sections, wordCount, leadSummary };
 }
 
 function splitParagraphs(raw: string): string[] {

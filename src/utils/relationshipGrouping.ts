@@ -3,21 +3,8 @@ import { normalizeEntityMatchText } from './entityGraphMatching.ts';
 import {
   formatRelationshipLabel,
   getRelationshipProvenance,
-  type RelationshipProvenance,
 } from './formatters.ts';
 import { formatRecordDate, formatRecordDateRange } from './recordDates.ts';
-
-/** Judge links come from the Federal Judicial Center, which the shared provenance list omits. */
-const JUDICIAL_PROVENANCE: Record<string, RelationshipProvenance> = {
-  judge_of: {
-    sourceLabel: 'Federal Judicial Center',
-    reason: 'Recorded in the Federal Judicial Center directory of federal judges',
-  },
-  appointed_by: {
-    sourceLabel: 'Federal Judicial Center',
-    reason: 'Appointing president recorded by the Federal Judicial Center',
-  },
-};
 
 export interface GroupedRoleSummary {
   roleKey: string;
@@ -373,9 +360,7 @@ export function groupProfileRelationships(
       if (edge.conflict) conflictCount += 1;
 
       const { roleKey, roleLabel } = getEdgeRole(edge, selfSide);
-      const provenance =
-        getRelationshipProvenance(edge.relationshipType) ??
-        JUDICIAL_PROVENANCE[edge.relationshipType];
+      const provenance = getRelationshipProvenance(edge.relationshipType);
       const roleEntry = roleMap.get(roleKey);
       if (roleEntry) {
         roleEntry.count += 1;

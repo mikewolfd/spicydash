@@ -171,7 +171,8 @@ describe('header, history and tiles', () => {
       />
     );
     assert.match(container.querySelector('a')?.getAttribute('href') ?? '', /^#\/entity\/corporate-family\//);
-    assert.match(container.textContent ?? '', /As of Dec 1, 2026/);
+    // The page says its date once, not on every tile.
+    assert.doesNotMatch(container.textContent ?? '', /Dec 1, 2026/);
   });
 });
 
@@ -217,7 +218,6 @@ describe('connected people and organizations', () => {
         relSearchText={overrides.relSearchText ?? ''}
         relSubmittedQuery=""
         roleFilterOptions={[]}
-        activeRelationships={edges}
         mergedDestinations={{}}
         groupedRelationships={groups}
         expandedRelGroups={overrides.expanded ? { [groups[0].groupKey]: true } : {}}
@@ -253,6 +253,18 @@ describe('connected people and organizations', () => {
   it('does not count unsent search words as a filter', async () => {
     const { screen } = await renderSection({ relSearchText: 'smith', withPage: true });
     assert.ok(screen.queryByText(/filters? active/) === null);
+  });
+
+  it('dates a single record like any other, and never reads a filing date as a start', async () => {
+    const { container } = await renderSection({
+      edges: [
+        edge('d', { relationshipType: 'director_of', validFrom: '2025-11-13', validThrough: '2025-11-13', isCurrent: true, datePrecision: 'exact_day' }),
+      ],
+      withPage: true,
+    });
+    const row = container.querySelector('tbody tr')?.textContent ?? '';
+    assert.match(row, /Filed Nov 13, 2025/);
+    assert.doesNotMatch(row, /since|2025-11-13/i);
   });
 
   it('names the records button with the words it shows', async () => {

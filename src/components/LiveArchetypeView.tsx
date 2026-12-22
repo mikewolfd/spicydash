@@ -594,7 +594,6 @@ function DossierEvidenceBlocks({
         relSearchText={state.relSearchText}
         relSubmittedQuery={state.relSubmittedQuery}
         roleFilterOptions={state.roleFilterOptions}
-        activeRelationships={state.activeRelationships}
         mergedDestinations={state.mergedDestinations}
         groupedRelationships={state.groupedRelationships}
         expandedRelGroups={state.expandedRelGroups}

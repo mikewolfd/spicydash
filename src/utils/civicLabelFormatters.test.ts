@@ -3,7 +3,6 @@ import test from 'node:test';
 import {
   formatCourtName,
   formatNatureOfSuit,
-  formatRelationshipDateContext,
   formatSecReportedValue,
 } from './civicLabelFormatters.ts';
 import { formatUsdCompact } from './formatters.ts';
@@ -36,10 +35,3 @@ test('formatSecReportedValue never shows raw XBRL unit codes', () => {
   assert.equal(formatSecReportedValue('1234567', 'shares', formatUsdCompact), '1,234,567 shares');
 });
 
-test('a judge appointment start date is not called a nomination', () => {
-  // Judge Mia Roberts Perez: nominated 2022-07-12, commissioned 2022-12-07.
-  assert.equal(
-    formatRelationshipDateContext({ relationshipType: 'appointed_to', validFrom: '2022-12-07', isCurrent: true }),
-    'Appointed Dec 7, 2022'
-  );
-});

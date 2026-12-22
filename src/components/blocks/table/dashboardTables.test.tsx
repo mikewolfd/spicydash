@@ -220,7 +220,9 @@ describe('dashboard tables', () => {
       let signal: AbortSignal | null | undefined;
       globalThis.fetch = (_url, init) => {
         signal = init?.signal;
-        return new Promise<Response>(() => undefined);
+        return new Promise<Response>((_resolve, reject) => {
+          signal?.addEventListener('abort', () => reject(new DOMException('Stopped', 'AbortError')));
+        });
       };
       fireEvent.click(screen.getByRole('button', { name: /CSV/ }));
       assert.equal(signal?.aborted, false);

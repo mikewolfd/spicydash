@@ -162,7 +162,7 @@ These 46 queries are the first cases in `npm run check:search`; more were added 
 | 42 | `federal budget` | Dashboard intent | **Federal budget, debt, and CBO history** dashboard | UX-05, UX-08 |
 | 43 | `20001` | Unsupported (ZIP) | Explicit guidance: `"ZIP codes aren't searchable yet. Try a bill number, agency, organization name, or policy topic."` + examples | Defect 4, UX-02, UX-11 |
 | 44 | `nope-zz` | Zero results | Honest zero-results message with clickable search examples (no broken/empty state) | UX-11 |
-| 45 | `   ` (whitespace) | Empty query | Prompt to enter a name, bill number, topic, or ID; document title is `"Search public records · CivicLedger"` (never `"Results for"`) | Defect 14, UX-11 |
+| 45 | `   ` (whitespace) | Empty query | Prompt to enter a name, bill number, topic, or ID; document title is `"Search · CivicLedger"` (never `"Results for"`) | Defect 14, UX-11 |
 | 46 | `Unknown` | Placeholder key | Never returns a fake entity profile (`federal-rule/Unknown` blocked); zero-results or guidance copy | UX-11, Axiom I |
 
 *(Benchmark rule: if a named entity like Roe v. Wade or Boeing is absent from the underlying catalog slice, the search test explicitly verifies the **honest not-covered / zero-results guidance** — never a wrong PAC or audit promoted as #1.)*
@@ -201,10 +201,10 @@ These 46 queries are the first cases in `npm run check:search`; more were added 
   - From a dashboard/topic/profile → `"Back to <title>"`.
   - Direct landing (empty in-app history) → `"Back to home"`, which is where the button goes. Never name a page the reader has not visited.
 - **`UX-20` `[SCRIPT]` — Unknown Route Handling:** Unknown hash routes (e.g., `#/bogus/path`) MUST render a dedicated **Page not found** view (HTTP-style 404 UX) — never silently render the Home page.
-- **`UX-21` `[SCRIPT]` — Clean Document Titles:** Every view sets a truthful `<title>` ending in `· CivicLedger`:
-  - Home: `Search across government. · CivicLedger`
+- **`UX-21` `[SCRIPT]` — Clean Document Titles:** Every view but Home sets a truthful `<title>` ending in `· CivicLedger`:
+  - Home: `CivicLedger · Search public federal records`, the same title that `index.html` serves
   - Search with query: the page heading, which holds the query, then `· CivicLedger`
-  - Search empty: `Search public records · CivicLedger` (never `Results for · CivicLedger`)
+  - Search empty: `Search · CivicLedger` (never `Results for · CivicLedger`)
   - Topic or dashboard: `<title> · CivicLedger`
   - Profile (found): `<Entity title> · CivicLedger` (never generic `Public record` once loaded)
   - Not found: `Page not found · CivicLedger` / `Record not found · CivicLedger`
@@ -347,6 +347,7 @@ These 46 queries are the first cases in `npm run check:search`; more were added 
 
 - **`UX-39` `[REVIEW]` — Tap Works Equally to Hover:** Never lock chart values or tooltips behind `:hover` only. Tapping any bar, point, or slice toggles a clean pinned readout below/above the chart (or popover that never clips off-screen at `390px`). Tapping empty space or pressing `Escape` dismisses it.
 - **`UX-40` `[REVIEW]` — Keyboard & Screen-Reader Equivalent:** Every chart MUST provide either keyboard-focusable data points OR a collapsible `"View chart data as table"` toggle immediately beneath the chart with exact formatted values and units.
+- **`UX-59` `[REVIEW]` — Filter Chips Stay in One Row on a Phone:** Below `640px` a group of filter chips is one row that scrolls inside its own box (`src/components/ui/ChipRow.tsx`), so the first result stays on the first screen. The summary sentence of a record comes before its buttons.
 - **`UX-41` `[REVIEW]` — Phone Axis & Legend Legibility:** On `390px` screens, limit X-axis ticks to avoid collision, place legend horizontally wrapped above the chart (never floating over data), and preserve a subtle scroll cue if a chart intentionally scrolls sideways.
 
 ---
@@ -357,7 +358,7 @@ These 46 queries are the first cases in `npm run check:search`; more were added 
   - *Bad:* `"This dashboard failed to be retrieved from the public DDK catalog."`
   - *Good:* `"Couldn’t load this dashboard. Check your connection and try again."`
 - **`UX-43` `[SCRIPT]` — Zero Internal or Marketing Language:** Ban marketing hype (`"cutting-edge"`, `"revolutionary"`, `"unlock insights"`, `"seamless"`, `"powerful"`, `"comprehensive intelligence"`), AI self-references, and developer jargon (`"fetch"`, `"HTTP 400"`, `"JSON"`, `"null"`, `"undefined"`, `"schema"`, `"payload"`, `"endpoint"`) in primary reader copy. Technical SQL/JSON drawers may use precise query terms inside clearly labeled code panels.
-- **`UX-44` `[REVIEW]` — Consistent Casing, Numbers & Dates:** Follow `CL-VIS-1`: sentence case everywhere (no ALL CAPS entity names or uppercase labels), comma-grouped figures, `Dec 19, 2026` in prose/headers/captions, and `2026-12-19` in table cells (`VIS-45`).
+- **`UX-44` `[REVIEW]` — Consistent Casing, Numbers & Dates:** Follow `CL-VIS-1`: sentence case everywhere (no ALL CAPS entity names or uppercase labels), comma-grouped figures, `Dec 19, 2026` in prose, headers, captions, date ranges and lists of connections, and `2026-12-19` in table columns that hold one exact date (`VIS-45`). Show no more than the source knows: a source that records years gets `1987–2026`.
 
 ---
 
@@ -399,7 +400,7 @@ Targets measured on a `390px` viewport (simulated mid-tier phone / 4× CPU slowd
 
 ## 15. Privacy & Trust
 
-- **`UX-56` `[REVIEW]` — Source, Date & Coverage Next to Every Figure:** Every headline stat, chart, and table displays (or links directly within one visual group to) its **source dataset name**, **catalog updated date or data period** (honestly labeled — never say `"Data through <date>"` when the value is only the catalog publish date), and **coverage status** (complete vs. sampled vs. not covered).
+- **`UX-56` `[REVIEW]` — Source, Date & Coverage Next to Every Figure:** Every headline stat, chart, and table displays (or links directly within one visual group to) its **source dataset name**, **catalog updated date or data period** (honestly labeled — never say `"Data through <date>"` when the value is only the catalog publish date), and **coverage status** (complete vs. sampled vs. not covered). State a date that holds for the whole page once, in its header; a card repeats the source name but gives a date only when its own differs.
 - **`UX-57` `[REVIEW]` — Neutral, Non-Implying Language:** Never imply guilt, corruption, quid pro quo, or wrongdoing from co-occurrence in public records.
   - *Bad:* `"Conflicts of interest"`, `"Shady ties"`, `"Bought by Big Pharma"`.
   - *Good:* `"Source data conflict flag (not a finding of wrongdoing)"`, `"Campaign contributions and lobbying filings"`, `"Organizations with both lobbying filings and federal contracts"`.

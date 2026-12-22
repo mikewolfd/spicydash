@@ -191,7 +191,7 @@ function MatchReason({ match }: { match: LiveSearchMatch }) {
   if (!reason) return null;
   return (
     <div data-match-reason="true" className="mt-1 text-xs text-ink-muted">
-      {reason}
+      Why it matched: {reason}
     </div>
   );
 }

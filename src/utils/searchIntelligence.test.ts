@@ -1,3 +1,4 @@
+import { rankSearchFixtures } from '../test/rankSearchFixtures.ts';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
@@ -9,7 +10,6 @@ import {
   matchesAllTokensAtBoundary,
   normalizeAliasKey,
   parseStructuredQuery,
-  rankAndDedupeSearchMatches,
   SEARCH_ALIASES,
   stripIntentModifier,
   suggestTypoCorrection,
@@ -75,7 +75,7 @@ test('intent modifier stripping extracts Boeing from "boeing contracts"', () => 
   assert.equal(mod.destination, undefined);
 });
 
-test('rankAndDedupeSearchMatches ranks Pfizer Inc. above Pitzer College, dedupes, disambiguates John Roberts, and links law pairs', () => {
+test('search ranks Pfizer Inc. above Pitzer College, dedupes, disambiguates John Roberts, and links law pairs', () => {
   const raw: RankableSearchMatch[] = [
     {
       key: 'org_pitzer',
@@ -105,12 +105,12 @@ test('rankAndDedupeSearchMatches ranks Pfizer Inc. above Pitzer College, dedupes
       catalog: 'spicyentities',
     },
   ];
-  const ranked = rankAndDedupeSearchMatches('pfizer', raw);
+  const ranked = rankSearchFixtures('pfizer', raw);
   assert.equal(ranked.length, 2);
   assert.equal(ranked[0].title, 'Pfizer Inc.');
   assert.equal(ranked[1].title, 'Pitzer College');
 
-  const dupPeople = rankAndDedupeSearchMatches('john roberts', [
+  const dupPeople = rankSearchFixtures('john roberts', [
     {
       key: 'p1',
       archetype: 'lobbyist-witness',
@@ -135,7 +135,7 @@ test('rankAndDedupeSearchMatches ranks Pfizer Inc. above Pitzer College, dedupes
   assert.ok(!/spicyentities|spicygov|refspec|\bp1\b|\bp2\b/i.test(dupPeople[0].subtitle));
   assert.ok(!/spicyentities|spicygov|refspec|\bp1\b|\bp2\b/i.test(dupPeople[1].subtitle));
 
-  const lawPair = rankAndDedupeSearchMatches('affordable care act', [
+  const lawPair = rankSearchFixtures('affordable care act', [
     {
       key: 'Affordable Care Act',
       archetype: 'popular-act',
@@ -181,7 +181,7 @@ test('L2/L3/L4/L6: & equals and, law acronyms, transposition typos, and clean un
   assert.equal(suggestTypoCorrection('pentagom', false)?.corrected, 'Pentagon');
 
   // L6: no internal dataset names in duplicate subtitles; confirmed record ranked #1
-  const judges = rankAndDedupeSearchMatches('clarence thomas', [
+  const judges = rankSearchFixtures('clarence thomas', [
     {
       key: 'person:5bb6bd33ea7f45aa',
       archetype: 'federal-judge',
@@ -217,7 +217,7 @@ test('M4/M5/M6/M7: org initials, agency aliases, uppercase law acronyms with stu
   assert.equal(lookupSearchAlias('white house')?.targets[0]?.preferredTitle, 'Executive Office of the President');
 
   // M6: bare acronym stub collapses when full statute matches; acronym stays uppercase
-  const erisa = rankAndDedupeSearchMatches('erisa', [
+  const erisa = rankSearchFixtures('erisa', [
     {
       key: 'Erisa',
       archetype: 'popular-act',
@@ -242,7 +242,7 @@ test('M4/M5/M6/M7: org initials, agency aliases, uppercase law acronyms with stu
   assert.match(erisa[0].title, /Employee Retirement Income Security Act/i);
 
   // M4: org initials match beats non-curated computed law initials and caps computed laws at <= 2
-  const nra = rankAndDedupeSearchMatches('nra', [
+  const nra = rankSearchFixtures('nra', [
     {
       key: 'National Recovery Act',
       archetype: 'popular-act',
@@ -285,7 +285,7 @@ test('M4/M5/M6/M7: org initials, agency aliases, uppercase law acronyms with stu
   assert.ok(nraLaws.length <= 2, `Expected <= 2 computed-initials laws, got ${nraLaws.length}`);
 
   // M7: duplicate org subtitles never leak internal ID org:...
-  const raytheon = rankAndDedupeSearchMatches('raytheon', [
+  const raytheon = rankSearchFixtures('raytheon', [
     {
       key: 'org:53d4a987b221',
       archetype: 'corporate-family',

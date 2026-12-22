@@ -1,8 +1,6 @@
 import { Fragment } from 'react';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import type { CivicDestination } from '../../types/navigation';
-import type { GraphEdgeRecord } from '../../types/graph';
-import { formatRelationshipDateContext } from '../../utils/civicLabelFormatters';
 import { normalizeDisplayName } from '../../utils/displayNormalization';
 import { composeOfficialSourceLink } from '../../utils/officialUrlComposer';
 import type { GroupedRelationship } from '../../utils/relationshipGrouping';
@@ -14,14 +12,10 @@ interface DossierRelationshipGroupRowProps {
   idx: number;
   isExpanded: boolean;
   onToggle: (groupKey: string) => void;
-  activeRelationships: GraphEdgeRecord[];
   mergedDestinations: Record<string, CivicDestination>;
 }
 
-function useRelationshipRowData(
-  group: GroupedRelationship,
-  activeRelationships: GraphEdgeRecord[]
-) {
+function readRelationshipRow(group: GroupedRelationship) {
   const isNomination = group.counterpartKind === 'nomination';
   const nomLink = isNomination
     ? composeOfficialSourceLink(group.counterpartId, 'nomination') ??
@@ -29,29 +23,11 @@ function useRelationshipRowData(
     : null;
   const isMulti = group.totalRecords > 1;
   const cleanName = normalizeDisplayName(group.counterpartLabel);
-  const primaryEdge = activeRelationships.find(
-    (e) =>
-      e.subjectId === group.counterpartId || e.objectId === group.counterpartId
-  );
-  const contextualDate = isMulti
-    ? group.dateSummary
-    : primaryEdge
-      ? formatRelationshipDateContext({
-          relationshipType: primaryEdge.relationshipType,
-          validFrom: primaryEdge.validFrom,
-          validThrough: primaryEdge.validThrough,
-          isCurrent: primaryEdge.isCurrent,
-          datePrecision: primaryEdge.datePrecision,
-        })
-      : group.dateSummary;
-
   return {
     isNomination,
     nomLink,
     isMulti,
     cleanName,
-    contextualDate,
-    detailSummary: group.detailSummary,
   };
 }
 
@@ -95,11 +71,10 @@ export function DossierRelationshipGroupRow({
   idx,
   isExpanded,
   onToggle,
-  activeRelationships,
   mergedDestinations,
 }: DossierRelationshipGroupRowProps) {
-  const { isNomination, nomLink, isMulti, cleanName, contextualDate, detailSummary } =
-    useRelationshipRowData(group, activeRelationships);
+  const { isNomination, nomLink, isMulti, cleanName } = readRelationshipRow(group);
+  const { detailSummary } = group;
   const panelId = `rel-group-panel-${idx}`;
   const destination = mergedDestinations[group.counterpartId] ?? { kind: 'none' };
 
@@ -174,7 +149,7 @@ export function DossierRelationshipGroupRow({
           </div>
         </td>
         <td className="px-4 py-3 align-top font-mono text-xs text-ink-secondary tabular-nums whitespace-nowrap">
-          {contextualDate || group.dateSummary || 'Date not listed'}
+          {group.dateSummary}
         </td>
         <td className="px-4 py-3 align-top text-xs text-ink-secondary max-w-md">
           <div>
@@ -238,11 +213,10 @@ export function DossierRelationshipGroupCard({
   idx,
   isExpanded,
   onToggle,
-  activeRelationships,
   mergedDestinations,
 }: DossierRelationshipGroupRowProps) {
-  const { isNomination, nomLink, isMulti, cleanName, contextualDate, detailSummary } =
-    useRelationshipRowData(group, activeRelationships);
+  const { isNomination, nomLink, isMulti, cleanName } = readRelationshipRow(group);
+  const { detailSummary } = group;
   const panelId = `rel-group-card-panel-${idx}`;
   const destination = mergedDestinations[group.counterpartId] ?? { kind: 'none' };
 
@@ -276,7 +250,7 @@ export function DossierRelationshipGroupCard({
         <div className="min-w-0">
           <dt className="font-medium text-ink-muted">Date and context</dt>
           <dd className="mt-0.5 font-mono text-xs text-ink-secondary tabular-nums">
-            {contextualDate || group.dateSummary || 'Date not listed'}
+            {group.dateSummary}
           </dd>
         </div>
         {detailSummary && (

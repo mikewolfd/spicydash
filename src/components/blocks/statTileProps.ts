@@ -1,8 +1,8 @@
 import type { KeyStat } from '../../types/visualizations';
 import {
-  extractSourceTableFromNote,
+  extractSourceTablesFromNote,
+  formatHumanSourceTableName,
   formatReadableDate,
-  formatSourceAttributionLine,
 } from '../../utils/homepageFormatting';
 
 /**
@@ -18,14 +18,14 @@ export function buildStatSourceCaption(
   const alreadyShown = [context.pageDateLabel, stat.value, stat.plainNote, stat.scopeNote].some(
     (text) => ownDate && text?.includes(ownDate)
   );
-  return (
-    formatSourceAttributionLine({
-      sourceTable: extractSourceTableFromNote(stat.stafferNote),
-      fallbackSourceTable: context.fallbackSourceTable,
-      dataDateLabel: ownDate && !alreadyShown ? `As of ${ownDate}` : undefined,
-      includePrefix: false,
-    }) ?? undefined
-  );
+  // A note that names no known table says that the figure comes from somewhere else, so the
+  // page's first table is not credited with it. Only a figure without a note belongs to the page.
+  const named = extractSourceTablesFromNote(stat.stafferNote);
+  const fallback = stat.stafferNote?.trim() ? undefined : context.fallbackSourceTable;
+  const tables = named.length > 0 ? named : fallback ? [fallback] : [];
+  const sources = [...new Set(tables.map((table) => formatHumanSourceTableName(table)))].join(' and ');
+  const date = ownDate && !alreadyShown ? `As of ${ownDate}` : '';
+  return [sources, date].filter(Boolean).join(' · ') || undefined;
 }
 
 /**

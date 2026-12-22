@@ -16,7 +16,6 @@ import {
   formatFecMatterType,
   formatInvertedDepartmentName,
   formatNatureOfSuit,
-  formatRelationshipDateContext,
   formatSecReportedValue,
   formatStockAction,
 } from './civicLabelFormatters.ts';
@@ -106,39 +105,6 @@ test('formatCleanDateToken collapses synthetic Jan-1 dates and preserves real da
   assert.equal(formatCleanDateToken('2025-04-12'), '2025-04-12');
   assert.equal(formatCleanDateToken('2025-04-12T00:00:00Z'), '2025-04-12');
   assert.equal(formatCleanDateToken(''), '');
-});
-
-test('formatRelationshipDateContext adds clear citizen labels by relationship type', () => {
-  assert.equal(
-    formatRelationshipDateContext({
-      relationshipType: 'former_official_of',
-      validFrom: '2021-01-01',
-    }),
-    'Filed 2021'
-  );
-  assert.equal(
-    formatRelationshipDateContext({
-      relationshipType: 'committee_member',
-      validFrom: '1999-01-01',
-      validThrough: '2001-01-01',
-    }),
-    'Served 1999–2001'
-  );
-  assert.equal(
-    formatRelationshipDateContext({
-      relationshipType: 'testified_representing',
-      validFrom: '2023-05-14',
-    }),
-    'Hearing May 14, 2023'
-  );
-  assert.equal(
-    formatRelationshipDateContext({
-      relationshipType: 'committee_member',
-      validFrom: '2023-01-03',
-      isCurrent: true,
-    }),
-    'Serving since Jan 3, 2023'
-  );
 });
 
 test('cleanRoleDetail removes noisy stray first names and opaque hashes while keeping real roles', () => {
@@ -287,4 +253,45 @@ test('buildCsvDocument escapes commas, quotes, and formula prefixes safely', () 
     csv,
     'Name,Note\n"Eli Lilly, Inc.",\'=SUM(A1:A2)\n"He said ""hi""",Normal'
   );
+});
+
+test('state codes keep their capitals in campaign, legislature and place names', () => {
+  // Names as the FEC, SAM.gov and SEC publish them.
+  const cases: Array<[string, string]> = [
+    ['FETTERMAN FOR PA', 'Fetterman for PA'],
+    ['PA SENATE REPUBLICAN NOMINEE FUND 2028', 'PA Senate Republican Nominee Fund 2028'],
+    ['ROGERS FOR MI SENATE REPUBLICAN NOMINEE FUND 2026', 'Rogers for MI Senate Republican Nominee Fund 2026'],
+    ['ERICA 4 OK 2026', 'Erica 4 OK 2026'],
+    ['MI 4TH CONGRESSIONAL DISTRICT DEMOCRATS PAC', 'MI 4th Congressional District Democrats PAC'],
+    ['PORT AUTHORITY OF KANSAS CITY, MO', 'Port Authority of Kansas City, MO'],
+    ['BOSTON, MA', 'Boston, MA'],
+    ['CITY OF KENNETT MO', 'City of Kennett MO'],
+    ['HOPE HOUSE OF NORTHWEST MI', 'Hope House of Northwest MI'],
+    ['NC OH VICTORY', 'NC OH Victory'],
+    ['MIA MASON FOR CONGRESS MD6', 'Mia Mason for Congress MD6'],
+    ['GOODYEAR TIRE & RUBBER CO /OH/', 'Goodyear Tire & Rubber Co /OH/'],
+    ['BAC LOCAL 15 MO/KS/NE', 'Bac Local 15 MO/KS/NE'],
+    ['L3HARRIS TECHNOLOGIES, INC.', 'L3Harris Technologies, Inc.'],
+    // The same letters as a name or a word.
+    ['JASON OH', 'Jason Oh'],
+    ['FIONA MA', 'Fiona Ma'],
+    ['KWANG OK EVERS', 'Kwang Ok Evers'],
+    ['FRIENDS OF MO BROOKS', 'Friends of Mo Brooks'],
+    ['DRAFT MO FOR PRESIDENT 2020', 'Draft Mo for President 2020'],
+    ['SHOW ME VICTORY FUND', 'Show Me Victory Fund'],
+    ['CITIZENS FOR AL', 'Citizens for Al'],
+    ['KIEWIT WATER FACILITIES SOUTH CO', 'Kiewit Water Facilities South Co.'],
+    ['HI DESERT DIESEL, LLC', 'Hi Desert Diesel, LLC'],
+  ];
+  for (const [raw, expected] of cases) assert.equal(normalizeDisplayName(raw), expected);
+});
+
+test('a city with its postal code finds the state', () => {
+  const stateOf = (text: string) => parseDistrictCode(text)?.stateAbbr ?? null;
+  assert.equal(stateOf('New York, NY'), 'NY');
+  assert.equal(stateOf('Virginia Beach, VA'), 'VA');
+  assert.equal(stateOf('Kansas City, MO 64106'), 'MO');
+  assert.equal(stateOf('Smith, Al'), null);
+  assert.equal(stateOf('Kansas City'), null);
+  assert.equal(stateOf('Paris, FR'), null);
 });

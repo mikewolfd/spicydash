@@ -3,10 +3,7 @@ import { ChevronLeft, ChevronRight, RotateCcw, Search } from 'lucide-react';
 import type { RoleFilterOption } from '../../hooks/useArchetypeDossier';
 import { useIsPhone } from '../../hooks/useMediaQuery';
 import type { CivicDestination } from '../../types/navigation';
-import type {
-  EntityRelationshipsPageResponse,
-  GraphEdgeRecord,
-} from '../../types/graph';
+import type { EntityRelationshipsPageResponse } from '../../types/graph';
 import type { LiveArchetypeDossier } from '../../types/entities';
 import type { GroupedRelationship } from '../../utils/relationshipGrouping';
 import { AsyncState } from '../ui/AsyncState';
@@ -35,7 +32,6 @@ interface DossierRelationshipsSectionProps {
   relSearchText: string;
   relSubmittedQuery: string;
   roleFilterOptions: RoleFilterOption[];
-  activeRelationships: GraphEdgeRecord[];
   mergedDestinations: Record<string, CivicDestination>;
   groupedRelationships: GroupedRelationship[];
   expandedRelGroups: Record<string, boolean>;
@@ -105,7 +101,6 @@ interface RelationshipsListBodyProps {
   initialLimit: number;
   showAllGroups: boolean;
   expandedRelGroups: Record<string, boolean>;
-  activeRelationships: GraphEdgeRecord[];
   mergedDestinations: Record<string, CivicDestination>;
   onToggleGroup: (groupKey: string) => void;
   onToggleShowAllGroups: () => void;
@@ -119,7 +114,6 @@ function RelationshipsListBody({
   initialLimit,
   showAllGroups,
   expandedRelGroups,
-  activeRelationships,
   mergedDestinations,
   onToggleGroup,
   onToggleShowAllGroups,
@@ -146,7 +140,6 @@ function RelationshipsListBody({
                   idx={idx}
                   isExpanded={Boolean(expandedRelGroups[group.groupKey])}
                   onToggle={onToggleGroup}
-                  activeRelationships={activeRelationships}
                   mergedDestinations={mergedDestinations}
                 />
               ))}
@@ -205,7 +198,6 @@ function RelationshipsListBody({
                 idx={idx}
                 isExpanded={Boolean(expandedRelGroups[group.groupKey])}
                 onToggle={onToggleGroup}
-                activeRelationships={activeRelationships}
                 mergedDestinations={mergedDestinations}
               />
             ))
@@ -235,7 +227,6 @@ export function DossierRelationshipsSection({
   relSearchText,
   relSubmittedQuery,
   roleFilterOptions,
-  activeRelationships,
   mergedDestinations,
   groupedRelationships,
   expandedRelGroups,
@@ -378,7 +369,6 @@ export function DossierRelationshipsSection({
         initialLimit={initialLimit}
         showAllGroups={showAllGroups}
         expandedRelGroups={expandedRelGroups}
-        activeRelationships={activeRelationships}
         mergedDestinations={mergedDestinations}
         onToggleGroup={onToggleGroup}
         onToggleShowAllGroups={() => setShowAllGroups((v) => !v)}

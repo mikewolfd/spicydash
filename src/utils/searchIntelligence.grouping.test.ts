@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { LiveSearchMatch } from '../types/entities.ts';
-import { rankAndDedupeSearchMatches } from './searchIntelligence.ts';
+import { rankSearchFixtures } from '../test/rankSearchFixtures.ts';
 
 test('P5 ranks Supreme Court and Georgetown University #1 and groups same-name SAM.gov registrations', () => {
   const scMatches: LiveSearchMatch[] = [
@@ -33,7 +33,7 @@ test('P5 ranks Supreme Court and Georgetown University #1 and groups same-name S
       catalog: 'spicyentities',
     },
   ];
-  const rankedSc = rankAndDedupeSearchMatches('supreme court', scMatches);
+  const rankedSc = rankSearchFixtures('supreme court', scMatches);
   assert.equal(rankedSc[0].key, 'org:6c6ab6a741ef4ab8');
   assert.equal(rankedSc[0].archetype, 'court');
 
@@ -75,7 +75,7 @@ test('P5 ranks Supreme Court and Georgetown University #1 and groups same-name S
       catalog: 'spicyentities',
     },
   ];
-  const rankedGu = rankAndDedupeSearchMatches('georgetown university', guMatches);
+  const rankedGu = rankSearchFixtures('georgetown university', guMatches);
   assert.equal(rankedGu.length, 1);
   assert.equal(rankedGu[0].key, 'org:d96dad9ec8acc521');
   assert.equal(rankedGu[0].archetype, 'hospital-research');

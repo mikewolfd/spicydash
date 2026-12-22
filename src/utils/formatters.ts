@@ -270,52 +270,6 @@ export function formatTopicRelationLabel(raw: string | null | undefined): string
   return spaced.charAt(0).toUpperCase() + spaced.slice(1).toLowerCase();
 }
 
-const ID_ACRONYMS = new Set([
-  'id',
-  'rin',
-  'fec',
-  'ein',
-  'uei',
-  'cik',
-  'npi',
-  'irs',
-  'sam',
-  'sec',
-  'cfr',
-  'usc',
-  'fr',
-  'fjc',
-  'gao',
-  'fcc',
-  'ferc',
-  'cms',
-  'ccn',
-  'fda',
-  'epa',
-  'ftc',
-  'lda',
-  'fara',
-  'crs',
-  'oge',
-  'pac',
-  'gsa',
-  'zip',
-]);
-
-export function formatIdentifierName(raw: string | null | undefined): string {
-  if (!raw) return 'Official ID';
-  return raw
-    .trim()
-    .split(/[_-\s]+/)
-    .filter(Boolean)
-    .map((word) => {
-      const lower = word.toLowerCase();
-      if (ID_ACRONYMS.has(lower)) return lower.toUpperCase();
-      return lower.charAt(0).toUpperCase() + lower.slice(1);
-    })
-    .join(' ');
-}
-
 /**
  * Format a catalog manifest update date honestly as a catalog publication timestamp
  * rather than falsely claiming source records span through that date.

@@ -181,7 +181,6 @@ function pushMemberQuestions(out: QuestionList, dossier: LiveArchetypeDossier, n
   pushTableQuestion(out, dossier, 'member-sponsored-bills', name);
   pushTableQuestion(out, dossier, 'member-house-trades', name);
   pushTableQuestion(out, dossier, 'member-senate-trades', name);
-  pushTableQuestion(out, dossier, 'member-financial-disclosures', name);
   pushTableQuestion(out, dossier, 'member-scorecards', name);
 }
 

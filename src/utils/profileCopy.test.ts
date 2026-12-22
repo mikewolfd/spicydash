@@ -77,33 +77,17 @@ function makeLink(overrides: Partial<GraphEdgeRecord>): GraphEdgeRecord {
   };
 }
 
-test('an agency summary claims no years and no counts from a partly read table', () => {
+test('an agency opens with the sentence of the server, which counts whole tables', () => {
+  const plainSummary = 'Public records on the Environmental Protection Agency include 4,569 White House reviews of its rules.';
   const epa = makeDossier({
     archetype: 'federal-agency',
     archetypeLabel: 'Federal agency',
     title: 'Environmental Protection Agency',
-    subtitle: 'EPA · Federal agency profile',
-    stats: [
-      makeStat('OIRA rule reviews', '4,569'),
-      makeStat('GAO recommendations', '12'),
-      makeStat('Executive orders', '163'),
-      makeStat('Relationship records', '725'),
-    ],
-    tables: [
-      makeTable('agency-oira-rules', repeatRows(100, { date: '2026-12-14' }), {
-        totalMatches: 4569, isSampled: true, sampleSize: 49256, sourceTotalRows: 49256,
-      }),
-      makeTable('agency-gao-recommendations', repeatRows(12, { date: '2025-01-02' }), {
-        totalMatches: 12, isSampled: true, sampleSize: 500, sourceTotalRows: 5745,
-      }),
-      makeTable('agency-executive-orders', repeatRows(100, { signed: '1995-02-01' }), { totalMatches: 163 }),
-    ],
-    relationships: [makeLink({ validFrom: '1995-01-01' })],
+    stats: [makeStat('GAO recommendations', '12')],
+    plainSummary,
   });
-  assert.equal(
-    buildProfileAtAGlance(epa),
-    'Federal agency (EPA). This site lists 4,569 OIRA rule reviews and 163 executive orders naming it.'
-  );
+  assert.equal(buildProfileAtAGlance(epa), plainSummary);
+  assert.equal(buildProfileAtAGlance({ ...epa, plainSummary: '' }), 'Federal agency.');
 });
 
 test('a parent company is described once, by the distinct companies under it', () => {

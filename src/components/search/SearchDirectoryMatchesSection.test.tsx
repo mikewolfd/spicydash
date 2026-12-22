@@ -174,7 +174,7 @@ describe('SearchDirectoryMatchesSection linked records', () => {
     assert.match(link.textContent ?? '', /Open drug spending/);
     assert.equal(
       document.querySelector('[data-match-reason]')?.textContent,
-      'Brand name of a drug in Medicare spending data'
+      'Why it matched: Brand name of a drug in Medicare spending data'
     );
   });
 });

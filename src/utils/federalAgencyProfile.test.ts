@@ -253,6 +253,23 @@ test('the agency summary states complete counts only', () => {
     }),
     'The Food and Drug Administration, part of the Health and Human Services Department, is listed in the federal agency directory.'
   );
+  // The directory's own name starts with "The".
+  const whiteHouse = { ...EPA_METRICS, agencyName: 'The White House Office', oiraExactCount: 0, gaoRecommendationCount: 0 };
+  assert.equal(
+    buildFederalAgencySummary({ ...whiteHouse, recentOrdersCount: 1 }),
+    'Public records on the White House Office include 1 executive order that names it.'
+  );
+  assert.equal(
+    buildFederalAgencySummary({ ...whiteHouse, recentOrdersCount: 0 }),
+    'The White House Office is listed in the federal agency directory.'
+  );
+});
+
+test('a card with a count of one has a singular unit', () => {
+  const units = buildFederalAgencyStats({ ...EPA_METRICS, recentOrdersCount: 1, subAgencyCount: 1, atlasConceptCount: 0 })
+    .filter((stat) => stat.value === '1')
+    .map((stat) => stat.unit);
+  assert.deepEqual(units.sort(), ['order', 'recommendation', 'sub-agency']);
 });
 
 test('an acronym shared with a child office means the parent department', () => {
