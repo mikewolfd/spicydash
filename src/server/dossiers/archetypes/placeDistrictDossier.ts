@@ -1,197 +1,354 @@
 import type { ArchetypeSpec } from '../../../data/archetypeRegistry.ts';
-import type { RollupMode } from '../../../types/navigation.ts';
-import type { DataTableSection } from '../../../types/visualizations.ts';
+import type { CoverageState } from '../../../types/coverage.ts';
 import type { LiveArchetypeDossier } from '../../../types/entities.ts';
+import type { RollupMode } from '../../../types/navigation.ts';
+import type { DataTableSection, KeyStat } from '../../../types/visualizations.ts';
 import {
-  asNumber as n,
+  asOptionalNumber as optNum,
   asString as s,
-  } from '../../../utils/civicPrimitives.ts';
-import {
-  normalizeDisplayName,
-} from '../../../utils/displayNormalization.ts';
+  formatIsoDate,
+} from '../../../utils/civicPrimitives.ts';
+import { formatCoverageStatDisplay } from '../../../utils/coverageDisplay.ts';
+import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
 import {
   normalizeCongressionalDistrictKey,
   parseDistrictCode,
   US_STATE_BY_ABBR,
+  type ParsedDistrictQuery,
 } from '../../../utils/districtParser.ts';
-import type { CoverageState } from '../../../types/coverage.ts';
-import { formatCoverageStatDisplay } from '../../../utils/coverageDisplay.ts';
-import { formatUsdCompact } from '../../../utils/formatters.ts';
+import type { RawDossierRow } from '../dossierHelpers.ts';
+import { readCompleteDossierTable } from '../fullTableReads.ts';
+import { countCoverage, isUnreadCoverage } from '../reportedValues.ts';
 import {
-  readCachedDossierSlice,
-  type RawDossierRow,
-} from '../dossierHelpers.ts';
+  buildElectionTable,
+  describeElectionYears,
+  readElectionResults,
+  type PlaceElectionResult,
+} from './placeElections.ts';
 
-function formatPlaceFecOffice(officeRaw: string, distRaw: string): string {
-  const o = officeRaw.trim().toLowerCase();
-  if (o === 'h' || o === 'house') {
-    const dClean = distRaw.replace(/^0+/, '');
-    return dClean && /^\d+$/.test(dClean) ? `U.S. House (District ${dClean})` : 'U.S. House (At-Large)';
-  }
-  if (o === 's' || o === 'senate') return 'U.S. Senate';
-  if (o === 'p' || o === 'president') return 'President';
-  return normalizeDisplayName(officeRaw) || 'Federal office';
+const BUILDINGS_SHOWN = 30;
+
+const CENSUS_LABELS: Record<string, string> = {
+  population: 'Population',
+  median_household_income: 'Median household income',
+};
+
+/** Reads a state, a district ("NJ-05", "New Jersey 5") or a four-digit Census district code. */
+function parsePlaceKey(key: string): ParsedDistrictQuery | null {
+  const trimmed = key.trim();
+  const geoid = trimmed.match(/^(\d{2})(\d{2})$/);
+  if (!geoid) return parseDistrictCode(trimmed);
+  const state = Object.entries(US_STATE_BY_ABBR).find(([, meta]) => meta.fips === geoid[1])?.[0];
+  return state ? parseDistrictCode(`${state}-${trimmed}`) : null;
 }
 
-function buildPlaceDistrictTables(
-  acsMatches: RawDossierRow[],
-  fecMatches: RawDossierRow[],
-  leaseMatches: RawDossierRow[],
-  fecCoverage?: CoverageState,
-  leasesCoverage?: CoverageState
-): DataTableSection[] {
-  const tables: DataTableSection[] = [];
+function placeKeyOf(place: ParsedDistrictQuery): string {
+  return place.districtPadded ? `${place.stateAbbr}-${place.districtPadded}` : place.stateAbbr;
+}
 
-  if (acsMatches.length > 0) {
-    tables.push({
-      id: 'district-demographics',
-      title: 'Census American Community Survey (ACS) indicators',
-      subtitle: 'Official Census Bureau demographic and economic estimates for this congressional district.',
-      sourceTable: 'census_acs_congressional_district_observations',
-      coverage: { state: 'complete', count: acsMatches.length },
-      columns: [
-        { key: 'measure', label: 'Census indicator' },
-        { key: 'vintage', label: 'ACS vintage', mono: true },
-        { key: 'estimate', label: 'Estimate', align: 'right', mono: true },
-        { key: 'moe', label: 'Margin of error', align: 'right', mono: true },
-      ],
-      rows: acsMatches.slice(0, 40).map((a, idx) => ({
+function isInPlace(place: ParsedDistrictQuery, state: string, rawDistrict: string): boolean {
+  if (state.toUpperCase() !== place.stateAbbr) return false;
+  if (!place.districtPadded) return true;
+  return normalizeCongressionalDistrictKey(place.stateAbbr, rawDistrict)?.key === placeKeyOf(place);
+}
+
+function stateOfFips(fips: string): string {
+  return Object.entries(US_STATE_BY_ABBR).find(([, meta]) => meta.fips === fips)?.[0] ?? '';
+}
+
+function formatEstimate(row: RawDossierRow | undefined, raw: unknown): string {
+  const value = optNum(raw);
+  if (value === null) return 'Not reported';
+  const text = Math.round(value).toLocaleString('en-US');
+  return s(row?.unit).toLowerCase().includes('usd') ? `$${text}` : text;
+}
+
+/** A five-year survey ("acs5") ends in its vintage year; any other survey is just that year. */
+function censusYears(rows: RawDossierRow[]): string {
+  const vintage = optNum(rows[0]?.vintage);
+  if (vintage === null) return '';
+  return s(rows[0]?.dataset).endsWith('acs5') ? `${vintage - 4}–${vintage}` : String(vintage);
+}
+
+function buildCensusTable(rows: RawDossierRow[]): DataTableSection {
+  return {
+    id: 'district-demographics',
+    title: 'People and income',
+    subtitle: 'Census Bureau estimates for this congressional district.',
+    scopeNote: censusYears(rows) ? `American Community Survey, ${censusYears(rows)}.` : undefined,
+    sourceTable: 'census_acs_congressional_district_observations',
+    columns: [
+      { key: 'measure', label: 'Measure' },
+      { key: 'estimate', label: 'Estimate', align: 'right', mono: true },
+      { key: 'moe', label: 'Margin of error', align: 'right', mono: true },
+    ],
+    rows: rows.map((a, idx) => {
+      const margin = optNum(a.margin_of_error);
+      return {
         id: `acs-${idx}`,
         cells: {
-          measure: s(a.measure).replace(/_/g, ' '),
-          vintage: s(a.vintage) || '—',
-          estimate: s(a.unit).toLowerCase().includes('usd')
-            ? formatUsdCompact(n(a.estimate))
-            : n(a.estimate).toLocaleString('en-US'),
-          moe: n(a.margin_of_error) ? `±${n(a.margin_of_error).toLocaleString('en-US')}` : '—',
+          measure: CENSUS_LABELS[s(a.measure)] ?? s(a.measure).replace(/_/g, ' '),
+          estimate: formatEstimate(a, a.estimate),
+          moe: margin === null ? 'Not given' : `±${formatEstimate(a, margin)}`,
         },
-      })),
-    });
-  }
-
-  const generalMatches = fecMatches.filter((f) => {
-    const st = s(f.stage).toLowerCase();
-    return !st || st === 'general' || st === 'general_runoff';
-  });
-  const primaryMatches = fecMatches.filter((f) => {
-    const st = s(f.stage).toLowerCase();
-    return st === 'primary' || st === 'primary_runoff';
-  });
-
-  const formatStage = (raw: string): string => {
-    const lower = raw.trim().toLowerCase();
-    if (lower === 'general_runoff') return 'General runoff';
-    if (lower === 'primary_runoff') return 'Primary runoff';
-    if (lower === 'primary') return 'Primary';
-    return 'General';
+      };
+    }),
   };
+}
 
-  if (generalMatches.length > 0) {
-    tables.push({
-      id: 'district-elections',
-      title: 'General election results (FEC)',
-      subtitle: 'Certified federal general-election candidate vote totals and shares (primaries listed separately below).',
-      sourceTable: 'fec_election_results',
-      totalMatches: generalMatches.length,
-      scopeNote:
-        generalMatches.length > 40
-          ? `Showing 40 most recent or top general-election results of ${generalMatches.length.toLocaleString('en-US')} total.`
-          : undefined,
-      coverage: fecCoverage,
-      columns: [
-        { key: 'cycle', label: 'Cycle', mono: true },
-        { key: 'stage', label: 'Stage' },
-        { key: 'office', label: 'Office' },
-        { key: 'candidate', label: 'Candidate' },
-        { key: 'party', label: 'Party' },
-        { key: 'votes', label: 'Votes', align: 'right', mono: true },
-        { key: 'pct', label: 'Share', align: 'right', mono: true },
-      ],
-      rows: generalMatches.slice(0, 40).map((f, idx) => ({
-        id: `fec-gen-${idx}`,
-        cells: {
-          cycle: s(f.source_cycle) || '—',
-          stage: formatStage(s(f.stage)),
-          office: formatPlaceFecOffice(s(f.office), s(f.district)),
-          candidate: `${normalizeDisplayName(s(f.candidate_name))}${s(f.general_winner_raw) ? ' ★' : ''}`,
-          party: s(f.party) || '—',
-          votes: n(f.votes).toLocaleString('en-US'),
-          pct: s(f.percentage_raw) || '—',
-        },
+/** One row per district, so two districts' figures never look like two figures for the state. */
+function buildStateCensusTable(rows: RawDossierRow[], place: ParsedDistrictQuery): DataTableSection {
+  const byDistrict = new Map<string, RawDossierRow[]>();
+  for (const row of rows) {
+    const key = normalizeCongressionalDistrictKey(place.stateAbbr, s(row.congressional_district))?.key;
+    if (key) byDistrict.set(key, [...(byDistrict.get(key) ?? []), row]);
+  }
+  const measures = Array.from(new Set(rows.map((r) => s(r.measure)).filter(Boolean)));
+  const districts = Array.from(byDistrict.entries()).sort(([a], [b]) => a.localeCompare(b));
+  return {
+    id: 'district-demographics',
+    title: 'People and income, by congressional district',
+    subtitle: `Census Bureau estimates for each congressional district in ${place.stateName}.`,
+    scopeNote: censusYears(rows) ? `American Community Survey, ${censusYears(rows)}.` : undefined,
+    sourceTable: 'census_acs_congressional_district_observations',
+    totalMatches: districts.length,
+    columns: [
+      { key: 'district', label: 'District' },
+      ...measures.map((measure) => ({
+        key: measure,
+        label: CENSUS_LABELS[measure] ?? measure.replace(/_/g, ' '),
+        align: 'right' as const,
+        mono: true,
       })),
+    ],
+    rows: districts.map(([key, districtRows]) => ({
+      id: `acs-${key}`,
+      cells: {
+        district: key.endsWith('-00') ? `${place.stateAbbr} at large` : key,
+        ...Object.fromEntries(
+          measures.map((measure) => {
+            const row = districtRows.find((r) => s(r.measure) === measure);
+            return [measure, formatEstimate(row, row?.estimate)];
+          })
+        ),
+      },
+      cellDestinations: { district: { kind: 'archetype' as const, archetype: 'place-district' as const, key } },
+    })),
+  };
+}
+
+interface LeasedBuilding {
+  name: string;
+  city: string;
+  locationCode: string;
+  /** Size of the whole building. The source does not say how much of it is leased. */
+  buildingSquareFeet: number | null;
+  leaseCount: number;
+  latestEnd: string;
+}
+
+interface CurrentLeases {
+  leaseCount: number;
+  buildings: LeasedBuilding[];
+  notInEffect: number;
+  undated: number;
+  listDate: string;
+}
+
+function groupLeasesByBuilding(leases: RawDossierRow[]): LeasedBuilding[] {
+  const byCode = new Map<string, LeasedBuilding>();
+  leases.forEach((l, idx) => {
+    const locationCode = s(l.location_code);
+    const key = locationCode || `row-${idx}`;
+    const ends = formatIsoDate(l.lease_expiration_date);
+    const known = byCode.get(key);
+    if (known) {
+      known.leaseCount += 1;
+      if (ends > known.latestEnd) known.latestEnd = ends;
+      return;
+    }
+    byCode.set(key, {
+      name: normalizeDisplayName(s(l.asset_name || l.street_address)) || 'Not named',
+      city: normalizeDisplayName(s(l.city)) || 'Not reported',
+      locationCode,
+      buildingSquareFeet: optNum(l.rentable_square_feet_raw),
+      leaseCount: 1,
+      latestEnd: ends,
+    });
+  });
+  return Array.from(byCode.values()).sort(
+    (a, b) => (b.buildingSquareFeet ?? -1) - (a.buildingSquareFeet ?? -1)
+  );
+}
+
+/** Keeps leases in effect on the given day; the published list also holds ended ones. */
+export function selectCurrentLeases(rows: RawDossierRow[], today: string): CurrentLeases {
+  const inEffect = rows.filter((l) => {
+    const ends = formatIsoDate(l.lease_expiration_date);
+    const starts = formatIsoDate(l.lease_effective_date);
+    return (!ends || ends >= today) && (!starts || starts <= today);
+  });
+  return {
+    leaseCount: inEffect.length,
+    buildings: groupLeasesByBuilding(inEffect),
+    notInEffect: rows.length - inEffect.length,
+    undated: inEffect.filter((l) => !formatIsoDate(l.lease_expiration_date)).length,
+    listDate: rows.map((l) => formatIsoDate(l.snapshot_date)).sort().pop() ?? '',
+  };
+}
+
+function describeLeaseScope(current: CurrentLeases, today: string): string {
+  const ended = current.notInEffect;
+  return [
+    current.buildings.length > BUILDINGS_SHOWN
+      ? `Showing the ${BUILDINGS_SHOWN} largest of ${current.buildings.length.toLocaleString('en-US')} buildings.`
+      : '',
+    `Leases in effect on ${today}${current.listDate ? `, from the list published ${current.listDate}` : ''}.`,
+    ended > 0
+      ? `${ended.toLocaleString('en-US')} other ${ended === 1 ? 'lease on that list has' : 'leases on that list have'} ended or not yet started.`
+      : '',
+    current.undated > 0
+      ? `${current.undated.toLocaleString('en-US')} ${current.undated === 1 ? 'has' : 'have'} no end date.`
+      : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+}
+
+function buildLeaseTable(current: CurrentLeases, today: string): DataTableSection {
+  return {
+    id: 'district-leases',
+    title: 'Buildings where the federal government rents space',
+    subtitle:
+      'Leases held by the General Services Administration (GSA). The size is the whole building; the list does not say how much of it is rented.',
+    sourceTable: 'gsa_iolp_leases',
+    totalMatches: current.buildings.length,
+    scopeNote: describeLeaseScope(current, today),
+    columns: [
+      { key: 'building', label: 'Building' },
+      { key: 'city', label: 'City' },
+      { key: 'size', label: 'Building size (sq ft)', align: 'right', mono: true },
+      { key: 'leases', label: 'Leases', align: 'right', mono: true },
+      { key: 'ends', label: 'Last lease ends', mono: true },
+    ],
+    rows: current.buildings.slice(0, BUILDINGS_SHOWN).map((b, idx) => ({
+      id: `gsa-${idx}`,
+      cells: {
+        building: b.name,
+        city: b.city,
+        size: b.buildingSquareFeet === null ? 'Not reported' : Math.round(b.buildingSquareFeet).toLocaleString('en-US'),
+        leases: b.leaseCount.toLocaleString('en-US'),
+        ends: b.latestEnd || 'Not reported',
+      },
+      ...(b.locationCode ? { stafferNote: `GSA location code ${b.locationCode}.` } : {}),
+    })),
+  };
+}
+
+function buildElectionTables(
+  results: PlaceElectionResult[],
+  electionYears: string,
+  isDistrict: boolean
+): DataTableSection[] {
+  const generals = results.filter((r) => r.stage === 'general' || r.stage === 'general_runoff');
+  const primaries = results.filter((r) => r.stage === 'primary' || r.stage === 'primary_runoff');
+  const coverageNote = [
+    electionYears ? `Years covered: ${electionYears}.` : '',
+    isDistrict ? 'District lines change over time, so older results may be for a different area.' : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+  return [
+    ...(generals.length > 0
+      ? [
+          buildElectionTable(generals, {
+            id: 'district-elections',
+            title: 'General election results',
+            subtitle: 'Votes for each candidate in the official results the Federal Election Commission publishes.',
+            coverageNote,
+          }),
+        ]
+      : []),
+    ...(primaries.length > 0
+      ? [
+          buildElectionTable(primaries, {
+            id: 'district-primary-elections',
+            title: 'Primary election results',
+            subtitle: 'Votes to choose who runs in the general election. “Advanced” means the candidate went on to it. In most states a share is of that party’s primary.',
+            coverageNote,
+          }),
+        ]
+      : []),
+  ];
+}
+
+function findCensusRow(rows: RawDossierRow[], measure: string): RawDossierRow | undefined {
+  return rows.find((r) => s(r.measure) === measure);
+}
+
+/** The state's total, only when every one of its districts has an estimate. */
+function sumStatePopulation(rows: RawDossierRow[]): number | null {
+  const values = rows.filter((r) => s(r.measure) === 'population').map((r) => optNum(r.estimate));
+  if (values.length === 0 || values.some((v) => v === null)) return null;
+  return values.reduce<number>((acc, v) => acc + (v ?? 0), 0);
+}
+
+function buildCensusStats(rows: RawDossierRow[], isDistrict: boolean): KeyStat[] {
+  if (rows.length === 0) return [];
+  const years = censusYears(rows);
+  const scopeNote = years ? `Census estimate, ${years}` : 'Census estimate';
+  const population = isDistrict
+    ? optNum(findCensusRow(rows, 'population')?.estimate)
+    : sumStatePopulation(rows);
+  const stats: KeyStat[] = [
+    {
+      label: 'Population',
+      value: population === null ? 'Not reported' : population.toLocaleString('en-US'),
+      numericValue: population ?? undefined,
+      unitKind: 'count',
+      scopeNote,
+      targetSectionId: 'district-demographics',
+      plainNote: isDistrict ? 'People living in the district.' : 'People living in all the state’s districts.',
+      stafferNote: 'census_acs_congressional_district_observations, measure population.',
+    },
+  ];
+  const incomeRow = findCensusRow(rows, 'median_household_income');
+  if (isDistrict && incomeRow) {
+    stats.push({
+      label: 'Median household income',
+      value: formatEstimate(incomeRow, incomeRow.estimate),
+      numericValue: optNum(incomeRow.estimate) ?? undefined,
+      unitKind: 'usd',
+      scopeNote,
+      targetSectionId: 'district-demographics',
+      plainNote: 'Half of households earn more than this and half earn less.',
+      stafferNote: 'census_acs_congressional_district_observations, measure median_household_income.',
     });
   }
+  return stats;
+}
 
-  if (primaryMatches.length > 0) {
-    tables.push({
-      id: 'district-primary-elections',
-      title: 'Primary election results (FEC)',
-      subtitle: 'Certified federal primary and primary-runoff candidate vote totals, kept separate from general elections.',
-      sourceTable: 'fec_election_results',
-      totalMatches: primaryMatches.length,
-      scopeNote:
-        primaryMatches.length > 40
-          ? `Showing 40 most recent or top primary results of ${primaryMatches.length.toLocaleString('en-US')} total.`
-          : undefined,
-      coverage: fecCoverage,
-      columns: [
-        { key: 'cycle', label: 'Cycle', mono: true },
-        { key: 'stage', label: 'Stage' },
-        { key: 'office', label: 'Office' },
-        { key: 'candidate', label: 'Candidate' },
-        { key: 'party', label: 'Party' },
-        { key: 'votes', label: 'Votes', align: 'right', mono: true },
-        { key: 'pct', label: 'Share', align: 'right', mono: true },
-      ],
-      rows: primaryMatches.slice(0, 40).map((f, idx) => ({
-        id: `fec-pri-${idx}`,
-        cells: {
-          cycle: s(f.source_cycle) || '—',
-          stage: formatStage(s(f.stage)),
-          office: formatPlaceFecOffice(s(f.office), s(f.district)),
-          candidate: `${normalizeDisplayName(s(f.candidate_name))}${s(f.primary_winner_raw) ? ' ★' : ''}`,
-          party: s(f.party) || '—',
-          votes: n(f.votes).toLocaleString('en-US'),
-          pct: s(f.percentage_raw) || '—',
-        },
-      })),
-    });
-  }
-
-  if (leaseMatches.length > 0) {
-    tables.push({
-      id: 'district-leases',
-      title: 'GSA federal office leases',
-      subtitle: 'Largest federally leased facilities in this state or district.',
-      sourceTable: 'gsa_iolp_leases',
-      totalMatches: leaseMatches.length,
-      scopeNote:
-        leaseMatches.length > 30
-          ? `Showing 30 largest of ${leaseMatches.length.toLocaleString('en-US')} total GSA leases.`
-          : undefined,
-      coverage: leasesCoverage,
-      columns: [
-        { key: 'location', label: 'Location code', mono: true },
-        { key: 'city', label: 'City and facility' },
-        { key: 'type', label: 'Asset type' },
-        { key: 'rsf', label: 'Square feet', align: 'right', mono: true },
-      ],
-      rows: leaseMatches.slice(0, 30).map((l, idx) => ({
-        id: `gsa-${idx}`,
-        cells: {
-          location: s(l.location_code) || '—',
-          city:
-            [normalizeDisplayName(s(l.city)), normalizeDisplayName(s(l.asset_name || l.street_address))]
-              .filter(Boolean)
-              .join(' · ') || '—',
-          type: normalizeDisplayName(s(l.asset_type)) || 'Office lease',
-          rsf: n(l.rentable_square_feet_raw) > 0 ? Math.round(n(l.rentable_square_feet_raw)).toLocaleString('en-US') : '—',
-        },
-      })),
-    });
-  }
-
-  return tables;
+function describePlace(input: {
+  title: string;
+  census: RawDossierRow[];
+  isDistrict: boolean;
+  latestWinner?: PlaceElectionResult;
+  buildingCount: number;
+  leasesKnown: boolean;
+}): string {
+  const { title, census, isDistrict, latestWinner, buildingCount, leasesKnown } = input;
+  const population = isDistrict
+    ? optNum(findCensusRow(census, 'population')?.estimate)
+    : sumStatePopulation(census);
+  return [
+    population === null ? `${title}.` : `${title} has about ${population.toLocaleString('en-US')} people.`,
+    isDistrict && latestWinner ? `${latestWinner.candidate} won the ${latestWinner.cycle} House election here.` : '',
+    leasesKnown && buildingCount > 0
+      ? `The federal government rents space in ${buildingCount.toLocaleString('en-US')} ${buildingCount === 1 ? 'building' : 'buildings'} here.`
+      : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
 }
 
 export function transformPlaceDistrictDossier(
@@ -202,104 +359,52 @@ export function transformPlaceDistrictDossier(
   fecRows: RawDossierRow[],
   leaseRows: RawDossierRow[],
   fecCoverage?: CoverageState,
-  leasesCoverage?: CoverageState
+  leasesCoverage?: CoverageState,
+  today: string = new Date().toISOString().slice(0, 10)
 ): LiveArchetypeDossier | null {
-  const trimmed = key.trim();
-  const lower = trimmed.toLowerCase();
-  const parsed = parseDistrictCode(trimmed);
-  const stateCodeParam = parsed?.stateAbbr || '';
-  const stateNameLower = parsed?.stateName.toLowerCase() || '';
-  const distParam = parsed?.districtPadded ? parsed.districtPadded.replace(/^0+/, '') || '0' : '';
+  const place = parsePlaceKey(key);
+  if (!place) return null;
+  const isDistrict = place.districtPadded !== null;
 
-  const acsMatches = acsRows.filter((a) => {
-    const nm = s(a.name).toLowerCase();
-    const geoid = s(a.district_geoid).toLowerCase();
-    const rowDist = s(a.congressional_district).replace(/^0+/, '') || '0';
-    if (geoid && geoid === lower) return true;
-    if (nm === lower) return true;
-    if (stateNameLower) {
-      const stateHit = nm.endsWith(`, ${stateNameLower}`) || nm === stateNameLower;
-      if (!stateHit) return false;
-      if (distParam) {
-        return rowDist === distParam || (distParam === '0' && /at large|district \(at large\)/i.test(nm));
-      }
-      return true;
-    }
-    return lower.length >= 6 && nm.includes(lower);
-  });
-
-  const fecMatches = fecRows
-    .filter((f) => {
-      const rowKind = s(f.row_kind).toLowerCase();
-      if (rowKind && rowKind !== 'candidate') return false;
-      const cand = s(f.candidate_name);
-      if (!cand || /^total|scattering|write-?in|none of these|over ?votes|under ?votes/i.test(cand)) {
-        return false;
-      }
-      if (stateCodeParam && s(f.state).toUpperCase() === stateCodeParam) {
-        if (!distParam) return true;
-        const rowDist = s(f.district).replace(/^0+/, '') || '0';
-        return rowDist === distParam;
-      }
-      return false;
+  const census = acsRows.filter((a) =>
+    isInPlace(place, stateOfFips(s(a.district_geoid).slice(0, 2)), s(a.congressional_district))
+  );
+  const elections = readElectionResults(
+    fecRows.filter((f) => {
+      if (!isDistrict) return s(f.state).toUpperCase() === place.stateAbbr;
+      return /^h(?:ouse)?$/i.test(s(f.office)) && isInPlace(place, s(f.state), s(f.district));
     })
-    .sort((a, b) => n(b.source_cycle) - n(a.source_cycle) || n(b.votes) - n(a.votes));
+  );
+  const leasesHere = leaseRows.filter((l) => isInPlace(place, s(l.state), s(l.congressional_district)));
+  const current = selectCurrentLeases(leasesHere, today);
+  if (!census.length && !elections.length && !leasesHere.length) return null;
 
-  const leaseState = stateCodeParam;
-  const targetDistrictKey =
-    parsed?.stateAbbr && parsed?.districtPadded
-      ? `${parsed.stateAbbr}-${parsed.districtPadded}`
-      : '';
-  const leaseMatches = leaseState
-    ? leaseRows
-        .filter((l) => {
-          const rowState = s(l.state).toUpperCase();
-          if (rowState !== leaseState) return false;
-          if (targetDistrictKey) {
-            const rawDist = s(l.congressional_district);
-            if (!rawDist) return false;
-            const norm = normalizeCongressionalDistrictKey(rowState, rawDist);
-            if (!norm) return false;
-            return norm.key === targetDistrictKey;
-          }
-          return true;
-        })
-        .sort((a, b) => n(b.rentable_square_feet_raw) - n(a.rentable_square_feet_raw))
-    : [];
-
-  if (!acsMatches.length && !fecMatches.length && !leaseMatches.length) return null;
-
-  const stateFull = (stateCodeParam && US_STATE_BY_ABBR[stateCodeParam]?.name) || parsed?.stateName || '';
-  const title = distParam
-    ? s(acsMatches[0]?.name) || (stateFull ? `${stateFull} Congressional District ${distParam}` : trimmed.toUpperCase())
-    : stateFull || s(acsMatches[0]?.name) || trimmed.toUpperCase();
-
-  const effFecCov: CoverageState =
-    fecCoverage?.state === 'partial_sample' || fecCoverage?.state === 'failed' || fecCoverage?.state === 'not_loaded'
-      ? fecCoverage
-      : fecMatches.length > 0
-        ? { state: 'complete', count: fecMatches.length }
-        : { state: 'confirmed_empty' };
-  const effLeaseCov: CoverageState =
-    leasesCoverage?.state === 'partial_sample' || leasesCoverage?.state === 'failed' || leasesCoverage?.state === 'not_loaded'
-      ? leasesCoverage
-      : leaseMatches.length > 0
-        ? { state: 'complete', count: leaseMatches.length }
-        : { state: 'confirmed_empty' };
-
-  const fecFmt = formatCoverageStatDisplay(effFecCov);
-  const leaseFmt = formatCoverageStatDisplay(effLeaseCov);
-
-  const tables = buildPlaceDistrictTables(acsMatches, fecMatches, leaseMatches, effFecCov, effLeaseCov);
-  const totalSqft = leaseMatches.reduce((acc, l) => acc + n(l.rentable_square_feet_raw), 0);
+  const title = isDistrict
+    ? s(census[0]?.name).replace(/\s*\(\d+\w{2} Congress\)/i, '') || place.displayLabel
+    : place.stateName;
+  const electionCov = countCoverage(fecCoverage, elections.length);
+  const leaseCov = countCoverage(leasesCoverage, current.leaseCount);
+  const electionFmt = formatCoverageStatDisplay(electionCov);
+  const leaseFmt = formatCoverageStatDisplay(leaseCov);
+  const electionYears = describeElectionYears(
+    fecRows,
+    isDistrict ? ['house'] : ['house', 'senate', 'president']
+  );
+  const tables: DataTableSection[] = [
+    ...(census.length > 0
+      ? [isDistrict ? buildCensusTable(census) : buildStateCensusTable(census, place)]
+      : []),
+    ...buildElectionTables(elections, electionYears, isDistrict),
+    ...(current.leaseCount > 0 ? [buildLeaseTable(current, today)] : []),
+  ];
 
   return {
-    key: parsed ? (parsed.districtPadded ? `${parsed.stateAbbr}-${parsed.districtPadded}` : parsed.stateAbbr) : trimmed,
+    key: placeKeyOf(place),
     archetype: 'place-district',
     archetypeLabel: spec.label,
     engineGroup: spec.engineGroup,
     title,
-    subtitle: 'Congressional district and state federal footprint',
+    subtitle: isDistrict ? `Congressional district ${placeKeyOf(place)}` : 'State and its congressional districts',
     catalogSources: ['spicygov'],
     servingTable: 'census_acs_congressional_district_observations',
     rollupMode,
@@ -308,43 +413,46 @@ export function transformPlaceDistrictDossier(
     notableTwoHopPaths: [],
     precomputedTrails: [],
     conflictCount: 0,
-    plainSummary: `Federal geographic profile for ${title}, combining ${acsMatches.length} Census ACS indicators, ${fecMatches.length} federal election candidate results, and ${leaseMatches.length} active GSA office leases${totalSqft > 0 ? ` totaling ${Math.round(totalSqft).toLocaleString('en-US')} sq ft` : ''}.`,
+    plainSummary: describePlace({
+      title,
+      census,
+      isDistrict,
+      latestWinner: elections.find((r) => r.outcome === 'won' && r.office === 'house'),
+      buildingCount: current.buildings.length,
+      leasesKnown: leaseCov.state === 'complete',
+    }),
     whyItMatters:
-      'Connects local Census demographics, federal election outcomes, and physical federal real estate footprint in one place.',
+      'Puts who lives here, how they voted and which buildings the federal government rents in one place.',
     identifiersHeading: 'Geographic record',
     identifiers: [
-      ...(s(acsMatches[0]?.district_geoid)
-        ? [{ label: 'District GEOID', value: s(acsMatches[0]?.district_geoid), system: 'plain' }]
+      ...(isDistrict && s(census[0]?.district_geoid)
+        ? [{ label: 'District GEOID', value: s(census[0]?.district_geoid), system: 'plain' }]
         : []),
-      ...(leaseState ? [{ label: 'State', value: leaseState, system: 'plain' }] : []),
+      { label: 'State', value: place.stateAbbr, system: 'plain' },
     ],
     stats: [
-      {
-        label: 'Census indicators',
-        value: acsMatches.length.toLocaleString('en-US'),
-        coverage: acsMatches.length > 0 ? { state: 'complete', count: acsMatches.length } : { state: 'confirmed_empty' },
-        targetSectionId: acsMatches.length > 0 ? 'district-demographics' : undefined,
-        plainNote: 'ACS demographic and economic metrics.',
-        stafferNote: 'census_acs_congressional_district_observations (full table read).',
-      },
+      ...buildCensusStats(census, isDistrict),
       {
         label: 'Election records',
-        value: fecFmt.displayValue,
-        scopeNote: fecFmt.scopeNote,
-        coverage: effFecCov,
-        targetSectionId: fecMatches.length > 0 ? 'district-elections' : undefined,
-        plainNote: 'Federal candidate vote rows matched across the full election results table.',
-        stafferNote: 'fec_election_results (full table read).',
+        value: electionFmt.displayValue,
+        scopeNote: electionYears || electionFmt.scopeNote,
+        coverage: electionCov,
+        targetSectionId: elections.length > 0 ? (tables.find((t) => t.id.endsWith('elections'))?.id) : undefined,
+        plainNote: 'Candidate results in general and primary elections.',
+        stafferNote: 'fec_election_results, candidate rows with votes (full table read).',
       },
       {
         label: 'GSA federal leases',
         value: leaseFmt.displayValue,
-        unit: effLeaseCov.state === 'complete' && totalSqft > 0 ? `${Math.round(totalSqft).toLocaleString('en-US')} sq ft` : undefined,
-        scopeNote: leaseFmt.scopeNote,
-        coverage: effLeaseCov,
-        targetSectionId: leaseMatches.length > 0 ? 'district-leases' : undefined,
-        plainNote: 'Federally leased office buildings across the full GSA lease inventory.',
-        stafferNote: 'gsa_iolp_leases (full table read).',
+        unit:
+          leaseCov.state === 'complete'
+            ? `in ${current.buildings.length.toLocaleString('en-US')} ${current.buildings.length === 1 ? 'building' : 'buildings'}`
+            : undefined,
+        scopeNote: isUnreadCoverage(leaseCov) ? leaseFmt.scopeNote : `In effect on ${today}`,
+        coverage: leaseCov,
+        targetSectionId: current.leaseCount > 0 ? 'district-leases' : undefined,
+        plainNote: 'Leases for space the federal government rents through GSA.',
+        stafferNote: 'gsa_iolp_leases by state and congressional_district (full table read).',
       },
     ],
     relationships: [],
@@ -362,33 +470,29 @@ export async function buildPlaceDistrictDossier(
   key: string,
   rollupMode: RollupMode
 ): Promise<LiveArchetypeDossier | null> {
-  const [acsSlice, fecSlice, leasesSlice] = await Promise.all([
-    readCachedDossierSlice(
-      'census_acs_congressional_district_observations',
-      ['vintage', 'state_code', 'congressional_district', 'district_geoid', 'name', 'measure', 'unit', 'estimate', 'margin_of_error'],
-      2000
-    ),
-    readCachedDossierSlice(
-      'fec_election_results',
-      ['office', 'state', 'district', 'stage', 'row_kind', 'candidate_name', 'party', 'votes', 'percentage_raw', 'general_winner_raw', 'primary_winner_raw', 'source_cycle'],
-      120000,
-      false
-    ),
-    readCachedDossierSlice(
-      'gsa_iolp_leases',
-      ['location_code', 'asset_name', 'street_address', 'city', 'state', 'rentable_square_feet_raw', 'congressional_district', 'asset_type'],
-      10000
-    ),
+  if (!parsePlaceKey(key)) return null;
+  const [census, elections, leases] = await Promise.all([
+    readCompleteDossierTable('census_acs_congressional_district_observations', [
+      'dataset', 'vintage', 'congressional_district', 'district_geoid', 'name', 'measure', 'unit', 'estimate', 'margin_of_error',
+    ]),
+    readCompleteDossierTable('fec_election_results', [
+      'office', 'state', 'district', 'seat_term', 'stage', 'round', 'vote_basis', 'row_kind',
+      'candidate_id', 'candidate_name', 'party', 'votes_raw', 'votes_status', 'votes', 'percentage_raw',
+      'general_winner_raw', 'primary_winner_raw', 'footnotes', 'source_cycle',
+    ]),
+    readCompleteDossierTable('gsa_iolp_leases', [
+      'location_code', 'asset_name', 'street_address', 'city', 'state', 'rentable_square_feet_raw',
+      'congressional_district', 'lease_effective_date', 'lease_expiration_date', 'snapshot_date',
+    ]),
   ]);
-
   return transformPlaceDistrictDossier(
     spec,
     key,
     rollupMode,
-    acsSlice.rows,
-    fecSlice.rows,
-    leasesSlice.rows,
-    fecSlice.coverage,
-    leasesSlice.coverage
+    census.rows,
+    elections.rows,
+    leases.rows,
+    elections.coverage,
+    leases.coverage
   );
 }

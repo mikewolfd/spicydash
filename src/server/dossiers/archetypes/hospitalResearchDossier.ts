@@ -1,20 +1,190 @@
-import type { CoverageState } from '../../../types/coverage.ts';
 import type { ArchetypeSpec } from '../../../data/archetypeRegistry.ts';
-import type { RollupMode } from '../../../types/navigation.ts';
-import type { DataTableSection } from '../../../types/visualizations.ts';
+import type { CoverageState } from '../../../types/coverage.ts';
 import type { LiveArchetypeDossier } from '../../../types/entities.ts';
+import type { RollupMode } from '../../../types/navigation.ts';
+import type { DataTableSection, KeyStat } from '../../../types/visualizations.ts';
 import {
   asOptionalNumber as optNum,
   asString as s,
+  formatIsoDate,
 } from '../../../utils/civicPrimitives.ts';
-import {
-  formatCleanDateToken,
-} from '../../../utils/civicLabelFormatters.ts';
+import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
 import { formatUsdCompact } from '../../../utils/formatters.ts';
-import {
-  readCachedDossierSlice,
-  type RawDossierRow,
-} from '../dossierHelpers.ts';
+import { readRowsByRowGroupKey } from '../../core/parquetSlice.ts';
+import { logDegradedRead } from '../../logger.ts';
+import { getLiveManifest } from '../../manifestService.ts';
+import type { RawDossierRow } from '../dossierHelpers.ts';
+import { readCompleteDossierTable } from '../fullTableReads.ts';
+import { isUnreadCoverage } from '../reportedValues.ts';
+
+/** Where form CMS-2552-10 holds the hospital's own name and address (Worksheet S-2, Part I). */
+const IDENTITY_WORKSHEET = 'S200001';
+const IDENTITY_CELLS = { name: '00300:00100', city: '00200:00100', state: '00200:00200' } as const;
+
+const MEASURE_LABELS: Record<string, string> = {
+  hospital_beds: 'Beds',
+  net_patient_revenue: 'Net patient revenue (after discounts)',
+  total_costs: 'Cost of patient care',
+  total_charges: 'Charges billed (before discounts)',
+};
+
+export interface HospitalIdentity {
+  name: string;
+  city: string;
+  state: string;
+}
+
+/** Reads the name and address the hospital wrote on its own cost report. */
+export function parseHospitalIdentity(cells: RawDossierRow[]): HospitalIdentity | null {
+  const valueAt = (position: string): string =>
+    s(
+      cells.find(
+        (c) => s(c.worksheet) === IDENTITY_WORKSHEET && `${s(c.line)}:${s(c.column)}` === position
+      )?.value_raw
+    );
+  const name = normalizeDisplayName(valueAt(IDENTITY_CELLS.name));
+  if (!name) return null;
+  return {
+    name,
+    city: normalizeDisplayName(valueAt(IDENTITY_CELLS.city)),
+    state: valueAt(IDENTITY_CELLS.state).toUpperCase(),
+  };
+}
+
+function isUsdMeasure(m: RawDossierRow): boolean {
+  return s(m.unit) === '$' || s(m.unit).toLowerCase().includes('usd');
+}
+
+function formatMeasureValue(m: RawDossierRow): string {
+  const value = optNum(m.value);
+  if (value === null) return 'Not reported';
+  return isUsdMeasure(m) ? formatUsdCompact(value) : value.toLocaleString('en-US');
+}
+
+function formatPeriod(row: RawDossierRow | undefined): string {
+  const begin = formatIsoDate(row?.fiscal_begin);
+  const end = formatIsoDate(row?.fiscal_end);
+  if (!begin && !end) return 'Not reported';
+  return `${begin || 'start not reported'} to ${end || 'end not reported'}`;
+}
+
+function describeReportYears(reports: RawDossierRow[]): string {
+  const years = Array.from(new Set(reports.map((r) => s(r.cohort_year)).filter(Boolean))).sort();
+  return years.join(', ');
+}
+
+function buildMeasureTable(
+  measures: RawDossierRow[],
+  reportYears: string,
+  coverage?: CoverageState
+): DataTableSection {
+  const unread = isUnreadCoverage(coverage) || coverage?.state === 'partial_sample';
+  return {
+    id: 'hospital-measures',
+    title: 'What the hospital reported',
+    subtitle: 'Beds and money from the yearly cost report every Medicare hospital files.',
+    scopeNote: reportYears
+      ? `From cost reports for fiscal years that began in ${reportYears}. These are not current figures.`
+      : undefined,
+    sourceTable: 'hospital_cost_report_measures',
+    totalMatches: measures.length,
+    ...(coverage && unread ? { coverage } : {}),
+    columns: [
+      { key: 'measure', label: 'Measure' },
+      { key: 'period', label: 'Fiscal year', mono: true },
+      { key: 'value', label: 'Reported value', align: 'right', mono: true },
+    ],
+    rows: measures.map((m, idx) => ({
+      id: `hm-${idx}`,
+      cells: {
+        measure: MEASURE_LABELS[s(m.measure)] ?? s(m.measure).replace(/_/g, ' '),
+        period: formatPeriod(m),
+        value: formatMeasureValue(m),
+      },
+    })),
+  };
+}
+
+interface HeadlineFigures {
+  beds: number | null;
+  revenue: number | null;
+  costs: number | null;
+  charges: number | null;
+}
+
+function readHeadlineFigures(measures: RawDossierRow[], reportId: string): HeadlineFigures {
+  const own = measures.filter((m) => !s(m.report_id) || s(m.report_id) === reportId);
+  const valueOf = (measure: string) => optNum(own.find((m) => s(m.measure) === measure)?.value);
+  return {
+    beds: valueOf('hospital_beds'),
+    revenue: valueOf('net_patient_revenue'),
+    costs: valueOf('total_costs'),
+    charges: valueOf('total_charges'),
+  };
+}
+
+function buildFigureStat(input: {
+  label: string;
+  value: number | null;
+  isUsd: boolean;
+  period: string;
+  plainNote: string;
+  measure: string;
+}): KeyStat {
+  const { label, value, isUsd, period, plainNote, measure } = input;
+  return {
+    label,
+    value: value === null ? 'Not reported' : isUsd ? formatUsdCompact(value) : value.toLocaleString('en-US'),
+    numericValue: value ?? undefined,
+    unitKind: isUsd ? 'usd' : 'count',
+    periodLabel: period,
+    scopeNote: `Fiscal year ${period}`,
+    targetSectionId: 'hospital-measures',
+    plainNote,
+    stafferNote: `hospital_cost_report_measures, measure ${measure}.`,
+  };
+}
+
+/** Costs and charges come from the same worksheet, so their ratio is a fair comparison. */
+function describeCostPerCharge(figures: HeadlineFigures): string {
+  if (figures.costs === null || figures.charges === null) return '';
+  // Billing less than the cost of care points to a filing problem, not a price.
+  if (figures.charges <= 0 || figures.costs > figures.charges) return '';
+  const perHundred = Math.round((figures.costs / figures.charges) * 100);
+  return ` For every $100 it billed before discounts, care cost it about $${perHundred.toLocaleString('en-US')}.`;
+}
+
+function describeHospital(label: string, place: string, period: string, figures: HeadlineFigures): string {
+  const parts = [
+    figures.beds !== null ? `${figures.beds.toLocaleString('en-US')} beds` : '',
+    figures.revenue !== null ? `${formatUsdCompact(figures.revenue)} in patient revenue` : '',
+    figures.costs !== null ? `${formatUsdCompact(figures.costs)} in costs` : '',
+  ].filter(Boolean);
+  const list =
+    parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : parts[0];
+  const reported = list
+    ? ` reported ${list} for the fiscal year ${period}.`
+    : ` filed a cost report for the fiscal year ${period} without these figures.`;
+  return `${label}${place ? ` in ${place}` : ''}${reported}${describeCostPerCharge(figures)}`;
+}
+
+/** Newest fiscal year first; the longer report first when two end on the same day. */
+function sortReports(reports: RawDossierRow[]): RawDossierRow[] {
+  return reports
+    .slice()
+    .sort(
+      (a, b) =>
+        formatIsoDate(b.fiscal_end).localeCompare(formatIsoDate(a.fiscal_end)) ||
+        formatIsoDate(a.fiscal_begin).localeCompare(formatIsoDate(b.fiscal_begin))
+    );
+}
+
+export function findHospitalReports(reportRows: RawDossierRow[], key: string): RawDossierRow[] {
+  const wanted = key.trim().replace(/^ccn[:\s-]*/i, '').toLowerCase();
+  if (!wanted) return [];
+  const byCcn = reportRows.filter((r) => s(r.ccn).toLowerCase() === wanted);
+  return sortReports(byCcn.length > 0 ? byCcn : reportRows.filter((r) => s(r.report_id) === wanted));
+}
 
 export function transformHospitalResearchDossier(
   spec: ArchetypeSpec,
@@ -22,59 +192,30 @@ export function transformHospitalResearchDossier(
   rollupMode: RollupMode,
   reportRows: RawDossierRow[],
   measureRows: RawDossierRow[],
-  measuresCoverage?: CoverageState
+  measuresCoverage?: CoverageState,
+  identity?: HospitalIdentity | null
 ): LiveArchetypeDossier | null {
-  const trimmed = key.trim().replace(/^ccn[:\s-]*/i, '');
-  const matchedReports = reportRows.filter(
-    (r) => s(r.ccn).toLowerCase() === trimmed.toLowerCase() || s(r.report_id) === trimmed
-  );
-  if (!matchedReports.length) return null;
+  const reports = findHospitalReports(reportRows, key);
+  if (reports.length === 0) return null;
 
-  const ccn = s(matchedReports[0].ccn);
-  const matchedMeasures = measureRows.filter((m) => s(m.ccn) === ccn);
-
-  const tables: DataTableSection[] = [
-    {
-      id: 'hospital-measures',
-      title: 'CMS hospital cost report measures',
-      subtitle: 'Financial and operational measures reported to the Centers for Medicare & Medicaid Services.',
-      scopeNote: 'Historical CMS HCRIS cohort (fiscal year 2010 baseline).',
-      sourceTable: 'hospital_cost_report_measures',
-      ...(measuresCoverage ? { coverage: measuresCoverage } : {}),
-      columns: [
-        { key: 'measure', label: 'Measure' },
-        { key: 'period', label: 'Fiscal period', mono: true },
-        { key: 'value', label: 'Reported value', align: 'right', mono: true },
-        { key: 'unit', label: 'Unit' },
-      ],
-      rows: matchedMeasures.map((m, idx) => {
-        const val = optNum(m.value);
-        const isUsd = s(m.unit).toLowerCase().includes('usd') || s(m.unit) === '$';
-        return {
-          id: `hm-${idx}`,
-          cells: {
-            measure: s(m.measure).replace(/_/g, ' '),
-            period: `${formatCleanDateToken(s(m.fiscal_begin))} to ${formatCleanDateToken(s(m.fiscal_end))}`,
-            value:
-              val === null
-                ? 'Not reported'
-                : isUsd
-                  ? formatUsdCompact(val)
-                  : val.toLocaleString('en-US'),
-            unit: s(m.unit) || '—',
-          },
-        };
-      }),
-    },
-  ];
+  const latest = reports[0];
+  const ccn = s(latest.ccn);
+  const measures = measureRows.filter((m) => s(m.ccn) === ccn);
+  const figures = readHeadlineFigures(measures, s(latest.report_id));
+  const period = formatPeriod(latest);
+  const reportYears = describeReportYears(reports);
+  const label = identity?.name || `Hospital with Medicare number ${ccn}`;
+  const place = [identity?.city, identity?.state].filter(Boolean).join(', ');
 
   return {
     key: ccn,
     archetype: 'hospital-research',
-    archetypeLabel: spec.label,
+    archetypeLabel: 'Hospital',
     engineGroup: spec.engineGroup,
-    title: `CMS hospital provider ${ccn}`,
-    subtitle: `Medicare Certification Number (CCN) ${ccn} · Cohort ${s(matchedReports[0].cohort_year) || '2010'}`,
+    title: label,
+    subtitle: [place, `Medicare number ${ccn}`, reportYears ? `${reportYears} cost report` : '']
+      .filter(Boolean)
+      .join(' · '),
     catalogSources: ['spicygov'],
     servingTable: 'hospital_cost_reports',
     rollupMode,
@@ -83,33 +224,39 @@ export function transformHospitalResearchDossier(
     notableTwoHopPaths: [],
     precomputedTrails: [],
     conflictCount: 0,
-    plainSummary: `CMS hospital cost report profile for Medicare Certification Number (CCN) ${ccn}, covering ${matchedReports.length} filed cost ${matchedReports.length === 1 ? 'report' : 'reports'} and ${matchedMeasures.length} reported financial and utilization measures.`,
+    plainSummary: describeHospital(label, place, period, figures),
     whyItMatters:
-      'CMS Hospital Cost Reports disclose facility-level revenue, costs, beds, and charity care for Medicare-certified hospitals.',
+      'Hospitals paid by Medicare must report their beds, costs and revenue each year.',
     identifiersHeading: 'Hospital record',
     identifiers: [
       { label: 'CMS CCN', value: ccn, system: 'plain' },
-      { label: 'HCRIS form', value: s(matchedReports[0].form) || '2552-10', system: 'plain' },
-      { label: 'Cohort year', value: s(matchedReports[0].cohort_year) || '2010', system: 'plain' },
+      { label: 'Cost report form', value: s(latest.form) || 'Not reported', system: 'plain' },
+      { label: 'Report year', value: reportYears || 'Not reported', system: 'plain' },
+      ...(identity?.state ? [{ label: 'State', value: identity.state, system: 'plain' }] : []),
     ],
     stats: [
+      buildFigureStat({
+        label: 'Beds', value: figures.beds, isUsd: false, period,
+        plainNote: 'Hospital beds available.', measure: 'hospital_beds',
+      }),
+      buildFigureStat({
+        label: 'Net patient revenue', value: figures.revenue, isUsd: true, period,
+        plainNote: 'What patients and insurers paid after discounts.', measure: 'net_patient_revenue',
+      }),
+      buildFigureStat({
+        label: 'Cost of patient care', value: figures.costs, isUsd: true, period,
+        plainNote: 'What it cost the hospital to treat patients.', measure: 'total_costs',
+      }),
       {
         label: 'Cost reports',
-        value: String(matchedReports.length),
-        scopeNote: `Cohort ${s(matchedReports[0].cohort_year) || '2010'}`,
-        plainNote: 'HCRIS filings indexed for this Medicare hospital ID.',
+        value: reports.length.toLocaleString('en-US'),
+        scopeNote: reportYears ? `Fiscal years that began in ${reportYears}` : undefined,
+        plainNote: 'Cost reports on file here for this hospital.',
         stafferNote: 'hospital_cost_reports by ccn.',
-      },
-      {
-        label: 'Financial measures',
-        value: String(matchedMeasures.length),
-        targetSectionId: 'hospital-measures',
-        plainNote: 'Structured financial and capacity figures reported.',
-        stafferNote: 'hospital_cost_report_measures by ccn.',
       },
     ],
     relationships: [],
-    tables,
+    tables: [buildMeasureTable(measures, reportYears, measuresCoverage)],
     ddkTables: [
       { tableName: 'hospital_cost_reports', plainRole: 'CMS HCRIS hospital cost report headers', filterHint: `ccn = '${ccn}'` },
       {
@@ -121,30 +268,47 @@ export function transformHospitalResearchDossier(
   };
 }
 
+/** Looks up one report's cells by report ID; the table is far too large to read whole. */
+async function readHospitalIdentity(reportId: string): Promise<HospitalIdentity | null> {
+  try {
+    const manifest = await getLiveManifest();
+    const { rows } = await readRowsByRowGroupKey<RawDossierRow>(
+      manifest,
+      'hospital_cost_report_cells',
+      'report_id',
+      [reportId],
+      ['report_id', 'worksheet', 'line', 'column', 'value_raw']
+    );
+    return parseHospitalIdentity(rows);
+  } catch (err) {
+    logDegradedRead('hospitalResearchDossier', 'hospital_cost_report_cells', err);
+    return null;
+  }
+}
+
 export async function buildHospitalResearchDossier(
   spec: ArchetypeSpec,
   key: string,
   rollupMode: RollupMode
 ): Promise<LiveArchetypeDossier | null> {
-  const [reportsSlice, measuresSlice] = await Promise.all([
-    readCachedDossierSlice(
-      'hospital_cost_reports',
-      ['report_id', 'ccn', 'form', 'cohort_year', 'report_status_raw', 'fiscal_begin', 'fiscal_end', 'period_days'],
-      3000
-    ),
-    readCachedDossierSlice(
-      'hospital_cost_report_measures',
-      ['report_id', 'ccn', 'fiscal_begin', 'fiscal_end', 'measure', 'unit', 'value_raw', 'value'],
-      10000
-    ),
+  const { rows: allReports } = await readCompleteDossierTable('hospital_cost_reports', [
+    'report_id', 'ccn', 'form', 'cohort_year', 'fiscal_begin', 'fiscal_end',
   ]);
-
+  const reports = findHospitalReports(allReports, key);
+  if (reports.length === 0) return null;
+  const [measures, identity] = await Promise.all([
+    readCompleteDossierTable('hospital_cost_report_measures', [
+      'report_id', 'ccn', 'fiscal_begin', 'fiscal_end', 'measure', 'unit', 'value',
+    ]),
+    readHospitalIdentity(s(reports[0].report_id)),
+  ]);
   return transformHospitalResearchDossier(
     spec,
     key,
     rollupMode,
-    reportsSlice.rows,
-    measuresSlice.rows,
-    measuresSlice.coverage
+    reports,
+    measures.rows,
+    measures.coverage,
+    identity
   );
 }

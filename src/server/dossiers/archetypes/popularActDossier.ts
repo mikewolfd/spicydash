@@ -4,155 +4,259 @@ import type {
   RollupMode,
 } from '../../../types/navigation.ts';
 import type { LiveArchetypeDossier } from '../../../types/entities.ts';
+import type { KeyStat } from '../../../types/visualizations.ts';
 import { composeOfficialSourceLink } from '../../../utils/officialUrlComposer.ts';
-import { mergeCompatiblePopularActRows } from '../../../utils/popularActsMerge.ts';
 import { formatUscCitation } from '../../graph/graphIndexBuilders.ts';
 import type { RefspecPopularActRow } from '../../graph/graphTypes.ts';
 import type { ArchetypeDossierContext } from '../dossierContext.ts';
+import { buildSameNameChoicesDossier } from '../sameNameChoices.ts';
+import {
+  describeEnactment,
+  formatUscCitationKey,
+  resolvePopularActMatches,
+  type ResolvedPopularActMatches,
+  type UscCitationKey,
+} from './popularActMatching.ts';
 
-export interface ResolvedPopularActMatches {
-  displayName: string;
-  crossRefNames: string[];
-  matchingActs: RefspecPopularActRow[];
+export { resolvePopularActMatches, type ResolvedPopularActMatches };
+
+const PLACEMENTS_SHOWN = 100;
+const SOURCE_TABLE = 'usc-popular-names';
+const SOURCE_ROLE = 'Official U.S. Code Popular Name table mapped to statutory citations';
+
+function citeStatutes(act: RefspecPopularActRow | undefined): string {
+  return act?.statutes_at_large_volume
+    ? `${act.statutes_at_large_volume} Stat. ${act.statutes_at_large_page}`
+    : '';
 }
 
-export function resolvePopularActMatches(
-  popularActs: RefspecPopularActRow[],
-  key: string
-): ResolvedPopularActMatches {
-  const lowerKey = key.toLowerCase().replace(/§\s*/g, '').replace(/\s+/g, ' ').trim();
-  const rawMatchingActs = popularActs.filter((a) => {
-    const uscStr = a.usc_title
-      ? `${a.usc_title} u.s.c. ${a.usc_section}`.toLowerCase()
-      : '';
-    const statStr = a.statutes_at_large_volume
-      ? `${a.statutes_at_large_volume} stat. ${a.statutes_at_large_page}`.toLowerCase()
-      : '';
-    return (
-      a.name.toLowerCase() === lowerKey ||
-      a.name_key === lowerKey ||
-      a.name.toLowerCase().includes(lowerKey) ||
-      a.name_key.includes(lowerKey) ||
-      (uscStr && (uscStr === lowerKey || uscStr.includes(lowerKey) || lowerKey.includes(uscStr))) ||
-      (statStr && statStr.includes(lowerKey)) ||
-      (a.table3_key && a.table3_key.toLowerCase() === lowerKey) ||
-      a.usc_title === lowerKey
-    );
-  });
-
-  const exactNameActs = rawMatchingActs.filter(
-    (a) => a.name.toLowerCase() === lowerKey || a.name_key === lowerKey
-  );
-  const initialScoped = exactNameActs.length > 0 ? exactNameActs : rawMatchingActs;
-
-  const crossRefTargets = Array.from(
-    new Set(
-      initialScoped
-        .filter((a) => !a.usc_title && a.see_also_key)
-        .map((a) => a.see_also_key!.toLowerCase())
-    )
-  );
-  const crossRefNames = Array.from(
-    new Set(
-      initialScoped
-        .filter((a) => !a.usc_title && a.see_also)
-        .map((a) => a.see_also!)
-    )
-  );
-  const crossReferencedRows =
-    crossRefTargets.length > 0
-      ? popularActs.filter((a) => crossRefTargets.includes(a.name_key.toLowerCase()))
-      : [];
-  const displayName = exactNameActs[0]?.name ?? initialScoped[0]?.name ?? key;
-  const scopedActs =
-    crossReferencedRows.length > 0
-      ? [
-          ...crossReferencedRows,
-          ...initialScoped.filter((a) =>
-            Boolean(a.usc_title || a.statutes_at_large_volume || a.table3_key)
-          ),
-        ]
-      : initialScoped;
-
-  const matchingActs = mergeCompatiblePopularActRows(scopedActs).sort((a, b) => {
-    const exactA = a.name.toLowerCase() === lowerKey ? 4 : 0;
-    const exactB = b.name.toLowerCase() === lowerKey ? 4 : 0;
-    const scoreA =
-      exactA +
-      (a.usc_title ? 2 : 0) +
-      (a.usc_section ? 1 : 0) +
-      (a.statutes_at_large_volume ? 1 : 0) +
-      (a.table3_key ? 1 : 0);
-    const scoreB =
-      exactB +
-      (b.usc_title ? 2 : 0) +
-      (b.usc_section ? 1 : 0) +
-      (b.statutes_at_large_volume ? 1 : 0) +
-      (b.table3_key ? 1 : 0);
-    return scoreB - scoreA;
-  });
-
-  return { displayName, crossRefNames, matchingActs };
+function citeCode(act: RefspecPopularActRow | undefined): string {
+  return act && (act.usc_title || act.usc_section) ? formatUscCitation(act) : '';
 }
 
-function buildPopularActSectionTable(
-  matchingActs: RefspecPopularActRow[]
+function buildPlacementTable(
+  acts: RefspecPopularActRow[],
+  citation?: UscCitationKey
 ): LiveArchetypeDossier['tables'][number] {
   return {
     id: 'popular-act-sections',
-    title: 'U.S. Code sections and statutory citations',
-    subtitle:
-      'Distinct codified U.S. Code placements and Statutes at Large references recorded in the Office of the Law Revision Counsel Popular Name index.',
-    sourceTable: 'usc-popular-names',
-    totalMatches: matchingActs.length,
+    title: citation ? 'Laws listed here' : 'Where this law appears',
+    subtitle: citation
+      ? `Named laws that the U.S. Code’s index of popular names lists at ${formatUscCitationKey(citation)}.`
+      : 'Places in the U.S. Code and the Statutes at Large listed in the official index of popular names.',
+    sourceTable: SOURCE_TABLE,
+    totalMatches: acts.length,
     isSampled: false,
-    scopeNote: `Exact count: ${matchingActs.length.toLocaleString('en-US')} distinct statutory placements.`,
+    scopeNote:
+      acts.length > PLACEMENTS_SHOWN
+        ? `Showing the first ${PLACEMENTS_SHOWN} of ${acts.length.toLocaleString('en-US')}.`
+        : undefined,
     columns: [
-      { key: 'act', label: 'Popular act name' },
-      { key: 'usc', label: 'U.S. Code section', mono: true },
+      { key: 'act', label: 'Law' },
+      { key: 'usc', label: 'U.S. Code', mono: true },
+      { key: 'law', label: 'Enacted as' },
       { key: 'stat', label: 'Statutes at Large', mono: true },
-      { key: 'table3', label: 'Table III key', mono: true },
-      { key: 'release', label: 'Code edition', mono: true },
     ],
-    rows: matchingActs.slice(0, 100).map((a, idx) => {
-      const uscText =
-        a.usc_title || a.usc_section
-          ? formatUscCitation(a)
-          : a.see_also
-            ? `See: ${a.see_also}`
-            : '—';
-      const statText = a.statutes_at_large_volume
-        ? `${a.statutes_at_large_volume} Stat. ${a.statutes_at_large_page}`
-        : '—';
-      const table3Text = a.table3_key || '—';
-      const uscHref =
-        a.usc_title || a.usc_section ? composeOfficialSourceLink(uscText, 'usc') : null;
-      const statHref =
-        statText !== '—' ? composeOfficialSourceLink(statText, 'stat') : null;
-      const table3Href =
-        table3Text !== '—' ? composeOfficialSourceLink(table3Text, 'table3') : null;
+    rows: acts.slice(0, PLACEMENTS_SHOWN).map((a, idx) => {
+      const usc = citeCode(a) || (a.see_also ? `See: ${a.see_also}` : 'Not listed');
+      const stat = citeStatutes(a) || 'Not listed';
       const cellHrefs: Record<string, { url: string; label: string; external?: boolean }> = {};
-      if (uscHref) {
-        cellHrefs.usc = { url: uscHref.url, label: uscHref.label, external: true };
-      }
-      if (statHref) {
-        cellHrefs.stat = { url: statHref.url, label: statHref.label, external: true };
-      }
-      if (table3Href) {
-        cellHrefs.table3 = { url: table3Href.url, label: table3Href.label, external: true };
-      }
+      const uscLink = citeCode(a) ? composeOfficialSourceLink(usc, 'usc') : null;
+      const statLink = citeStatutes(a) ? composeOfficialSourceLink(stat, 'stat') : null;
+      const lawLink = a.table3_key ? composeOfficialSourceLink(a.table3_key, 'table3') : null;
+      if (uscLink) cellHrefs.usc = { url: uscLink.url, label: uscLink.label, external: true };
+      if (statLink) cellHrefs.stat = { url: statLink.url, label: statLink.label, external: true };
+      if (lawLink) cellHrefs.law = { url: lawLink.url, label: lawLink.label, external: true };
       return {
         id: `act-${idx}`,
-        cells: {
-          act: a.name,
-          usc: uscText,
-          stat: statText,
-          table3: table3Text,
-          release: a.release_point || '—',
-        },
+        cells: { act: a.name, usc, law: describeEnactment(a.table3_key), stat },
         cellHrefs: Object.keys(cellHrefs).length > 0 ? cellHrefs : undefined,
+        ...(citation
+          ? { cellDestinations: { act: { kind: 'archetype', archetype: 'popular-act', key: a.name } } }
+          : {}),
+        stafferNote: `Table III key ${a.table3_key || 'none'}; Code edition ${a.release_point || 'not given'}.`,
       };
     }),
+  };
+}
+
+function listNames(acts: RefspecPopularActRow[], limit: number): string {
+  const names = Array.from(new Set(acts.map((a) => a.name)));
+  const shown = names.slice(0, limit);
+  if (names.length > limit) return `${shown.join(', ')} and ${(names.length - limit).toLocaleString('en-US')} more`;
+  return shown.length > 1 ? `${shown.slice(0, -1).join(', ')} and ${shown[shown.length - 1]}` : (shown[0] ?? '');
+}
+
+function listSourceTables(filterHint?: string, uscTitle?: string): LiveArchetypeDossier['ddkTables'] {
+  return [
+    { tableName: SOURCE_TABLE, plainRole: SOURCE_ROLE, filterHint },
+    ...(uscTitle
+      ? [
+          {
+            tableName: 'us_code_sections',
+            plainRole: 'Annual U.S. Code editions and statutory text',
+            filterHint: `title = '${uscTitle}'`,
+          },
+        ]
+      : []),
+  ];
+}
+
+function baseRecord(
+  spec: ArchetypeSpec,
+  archetype: EntityArchetypeId,
+  rollupMode: RollupMode
+) {
+  return {
+    archetype,
+    archetypeLabel: spec.label,
+    engineGroup: spec.engineGroup,
+    catalogSources: ['refspec'],
+    servingTable: spec.servingTable,
+    rollupMode,
+    supportsParentRollup: false,
+    inConnectionGraph: false,
+    notableTwoHopPaths: [],
+    conflictCount: 0,
+    whyItMatters: '',
+    relationships: [],
+  };
+}
+
+function buildCitationRecord(
+  spec: ArchetypeSpec,
+  archetype: EntityArchetypeId,
+  rollupMode: RollupMode,
+  acts: RefspecPopularActRow[],
+  citation: UscCitationKey
+): LiveArchetypeDossier {
+  const label = formatUscCitationKey(citation);
+  const lawCount = new Set(acts.map((a) => a.name)).size;
+  const link = citation.section ? composeOfficialSourceLink(label, 'usc') : null;
+  return {
+    ...baseRecord(spec, archetype, rollupMode),
+    key: label,
+    title: label,
+    subtitle: citation.section ? 'Section of the U.S. Code' : 'Title of the U.S. Code',
+    plainSummary: `${lawCount.toLocaleString('en-US')} named ${lawCount === 1 ? 'law is' : 'laws are'} listed at ${label}: ${listNames(acts, 3)}.`,
+    externalLinks: link ? [{ label: `Read ${label}`, url: link.url }] : [],
+    identifiersHeading: 'Place in the U.S. Code',
+    identifiers: [
+      { label: 'U.S. Code', value: label, system: citation.section ? 'usc' : 'plain', href: link?.url },
+      ...currentThrough(acts[0]),
+    ],
+    stats: [
+      {
+        label: 'Laws listed here',
+        value: lawCount.toLocaleString('en-US'),
+        targetSectionId: 'popular-act-sections',
+        plainNote: 'Named laws that the official index lists at this place.',
+        stafferNote: `Distinct names in ${SOURCE_TABLE} with this exact title${citation.section ? ' and section' : ''}.`,
+      },
+    ],
+    tables: [buildPlacementTable(acts, citation)],
+    ddkTables: listSourceTables(
+      citation.section
+        ? `usc_title = '${citation.title}' AND usc_section = '${citation.section}'`
+        : `usc_title = '${citation.title}'`,
+      citation.title
+    ),
+  };
+}
+
+/** The index names the last public law it includes, which says how current it is. */
+function currentThrough(act: RefspecPopularActRow | undefined): LiveArchetypeDossier['identifiers'] {
+  return act?.release_point
+    ? [{ label: 'Index current through', value: describeEnactment(act.release_point), system: 'plain' }]
+    : [];
+}
+
+function buildLawIdentifiers(
+  primary: RefspecPopularActRow | undefined,
+  crossRefNames: string[]
+): LiveArchetypeDossier['identifiers'] {
+  const code = citeCode(primary);
+  const stat = citeStatutes(primary);
+  const lawLink = primary?.table3_key ? composeOfficialSourceLink(primary.table3_key, 'table3') : null;
+  return [
+    ...(code
+      ? [{ label: 'Primary U.S. Code', value: code, system: 'usc', href: composeOfficialSourceLink(code, 'usc')?.url }]
+      : []),
+    ...(crossRefNames.length > 0
+      ? [{ label: 'Indexed under', value: crossRefNames[0], system: 'plain' }]
+      : []),
+    ...(primary?.table3_key
+      ? [
+          {
+            label: lawLink ? 'Public law' : 'Enacted as',
+            value: lawLink ? primary.table3_key : describeEnactment(primary.table3_key),
+            system: lawLink ? 'public_law' : 'plain',
+            href: lawLink?.url,
+          },
+        ]
+      : []),
+    ...(stat
+      ? [{ label: 'Statutes at Large', value: stat, system: 'statutes_at_large', href: composeOfficialSourceLink(stat, 'stat')?.url }]
+      : []),
+    ...currentThrough(primary),
+  ];
+}
+
+function buildLawLinks(primary: RefspecPopularActRow | undefined): { label: string; url: string }[] {
+  const code = citeCode(primary);
+  const codeLink = code ? composeOfficialSourceLink(code, 'usc') : null;
+  const lawLink = primary?.table3_key ? composeOfficialSourceLink(primary.table3_key, 'table3') : null;
+  const stat = citeStatutes(primary);
+  const statLink = stat ? composeOfficialSourceLink(stat, 'stat') : null;
+  const second = lawLink ?? statLink;
+  return [
+    ...(codeLink ? [{ label: `Read ${code} (U.S. Code)`, url: codeLink.url }] : []),
+    ...(second && second.url !== codeLink?.url ? [{ label: second.label, url: second.url }] : []),
+  ];
+}
+
+function buildLawRecord(
+  spec: ArchetypeSpec,
+  archetype: EntityArchetypeId,
+  rollupMode: RollupMode,
+  resolved: ResolvedPopularActMatches
+): LiveArchetypeDossier {
+  const { displayName, crossRefNames, matchingActs } = resolved;
+  const primary = matchingActs[0];
+  const code = citeCode(primary);
+  const enacted = primary?.table3_key ? describeEnactment(primary.table3_key) : '';
+  const places = matchingActs.filter((a) => citeCode(a));
+  const titles = Array.from(new Set(places.map((a) => a.usc_title).filter(Boolean)));
+  const placesStat: KeyStat[] =
+    places.length > 0
+      ? [
+          {
+            label: 'Places in the U.S. Code',
+            value: places.length.toLocaleString('en-US'),
+            scopeNote: titles.map((t) => `Title ${t}`).join(', '),
+            targetSectionId: 'popular-act-sections',
+            plainNote: 'Sections where the official index lists this law.',
+            stafferNote: `Rows with a U.S. Code citation in ${SOURCE_TABLE}.`,
+          },
+        ]
+      : [];
+  const location = code ? ` It is listed at ${code}.` : ' The index gives no U.S. Code section for it.';
+  const lead =
+    crossRefNames.length > 0
+      ? `${displayName} is listed in the U.S. Code under ${crossRefNames[0]}.`
+      : `${displayName}${enacted ? ` was enacted as ${enacted}` : ' is a named federal law'}.`;
+  return {
+    ...baseRecord(spec, archetype, rollupMode),
+    key: displayName,
+    title: displayName,
+    subtitle: [code, enacted].filter(Boolean).join(' · ') || 'Named federal law',
+    plainSummary: `${lead}${location}`,
+    externalLinks: buildLawLinks(primary),
+    identifiersHeading: 'Statutory record',
+    identifiers: buildLawIdentifiers(primary, crossRefNames),
+    stats: placesStat,
+    tables: [buildPlacementTable(matchingActs)],
+    ddkTables: listSourceTables(`name = '${displayName.replace(/'/g, "''")}'`, primary?.usc_title),
   };
 }
 
@@ -163,156 +267,46 @@ export function assemblePopularActDossier(
   rollupMode: RollupMode,
   popularActs: RefspecPopularActRow[]
 ): LiveArchetypeDossier {
-  const { displayName, crossRefNames, matchingActs } = resolvePopularActMatches(
-    popularActs,
-    key
-  );
-  const primary = matchingActs[0];
-  const uniqueTitles = Array.from(
-    new Set(matchingActs.filter((a) => Boolean(a.usc_title)).map((a) => `Title ${a.usc_title}`))
-  );
-  const primaryCitation =
-    primary && (primary.usc_title || primary.usc_section) ? formatUscCitation(primary) : '';
-  const primaryUscLink = primaryCitation ? composeOfficialSourceLink(primaryCitation, 'usc') : null;
-  const primaryPubLawLink = primary?.table3_key
-    ? composeOfficialSourceLink(primary.table3_key, 'table3')
-    : null;
-  const primaryStatStr = primary?.statutes_at_large_volume
-    ? `${primary.statutes_at_large_volume} Stat. ${primary.statutes_at_large_page}`
-    : '';
-  const primaryStatLink = primaryStatStr ? composeOfficialSourceLink(primaryStatStr, 'stat') : null;
-
-  const externalLinks: { label: string; url: string }[] = [];
-  if (primaryUscLink) {
-    externalLinks.push({ label: `Read ${primaryCitation} (U.S. Code)`, url: primaryUscLink.url });
+  const resolved = resolvePopularActMatches(popularActs, key);
+  switch (resolved.kind) {
+    case 'citation':
+      return buildCitationRecord(
+        spec, archetype, rollupMode, resolved.matchingActs, resolved.citation
+      );
+    case 'law':
+      return buildLawRecord(spec, archetype, rollupMode, resolved);
+    case 'suggestions':
+      return buildSameNameChoicesDossier({
+        spec,
+        rollupMode,
+        requestedName: key,
+        noun: { singular: 'law', plural: 'laws' },
+        exactName: false,
+        summary: resolved.reason,
+        choices: resolved.suggestions.map((a) => ({
+          key: a.name,
+          name: a.name,
+          detail: [citeCode(a), a.table3_key ? describeEnactment(a.table3_key) : ''].filter(Boolean).join(' · '),
+        })),
+        linkArchetype: 'popular-act',
+        sourceTable: SOURCE_TABLE,
+        sourceRole: SOURCE_ROLE,
+      });
+    case 'none':
+      return {
+        ...baseRecord(spec, archetype, rollupMode),
+        key: resolved.displayName,
+        title: resolved.displayName,
+        subtitle: 'No matching law found',
+        notFound: true,
+        suggestedSearchQuery: key,
+        plainSummary: `The U.S. Code’s index of popular names has no law listed for “${key}”.`,
+        identifiers: [],
+        stats: [],
+        tables: [],
+        ddkTables: listSourceTables(),
+      };
   }
-  if (primaryPubLawLink && primaryPubLawLink.url !== primaryUscLink?.url) {
-    externalLinks.push({ label: primaryPubLawLink.label, url: primaryPubLawLink.url });
-  } else if (primaryStatLink && primaryStatLink.url !== primaryUscLink?.url) {
-    externalLinks.push({ label: primaryStatLink.label, url: primaryStatLink.url });
-  }
-
-  const identifiers: LiveArchetypeDossier['identifiers'] = [];
-  if (primaryCitation) {
-    identifiers.push({
-      label: 'Primary U.S. Code',
-      value: primaryCitation,
-      system: 'usc',
-      href: primaryUscLink?.url,
-    });
-  }
-  if (crossRefNames.length > 0) {
-    identifiers.push({ label: 'Indexed under', value: crossRefNames[0], system: 'plain' });
-  }
-  if (primary?.table3_key) {
-    identifiers.push({
-      label: primaryPubLawLink ? 'Public law' : 'Table III key',
-      value: primary.table3_key,
-      system: primaryPubLawLink ? 'public_law' : 'plain',
-      href: primaryPubLawLink?.url,
-    });
-  }
-  if (primaryStatStr) {
-    identifiers.push({
-      label: 'Statutes at Large',
-      value: primaryStatStr,
-      system: 'statutes_at_large',
-      href: primaryStatLink?.url,
-    });
-  }
-  if (primary?.release_point) {
-    identifiers.push({ label: 'Code edition', value: primary.release_point, system: 'plain' });
-  }
-
-  const stats: LiveArchetypeDossier['stats'] =
-    matchingActs.length > 0
-      ? [
-          {
-            label: 'Distinct statutory placements',
-            value: String(matchingActs.length),
-            unit: matchingActs.length === 1 ? 'placement' : 'placements',
-            scopeNote: 'Exact count in U.S. Code Popular Name index',
-            targetSectionId: 'popular-act-sections',
-            plainNote: 'Distinct U.S. Code and Statutes at Large placements recorded for this act.',
-            stafferNote: 'Deduplicated rows in usc-popular-names.',
-          },
-          ...(uniqueTitles.length > 0
-            ? [
-                {
-                  label: 'U.S. Code titles',
-                  value: String(uniqueTitles.length),
-                  unit: uniqueTitles.length === 1 ? 'title' : 'titles',
-                  scopeNote: uniqueTitles.slice(0, 4).join(', '),
-                  targetSectionId: 'popular-act-sections',
-                  plainNote: 'Distinct U.S. Code titles cited by these placements.',
-                  stafferNote: 'Distinct usc_title values.',
-                },
-              ]
-            : []),
-          ...(primary?.usc_title
-            ? [
-                {
-                  label: 'Primary title',
-                  value: `Title ${primary.usc_title}`,
-                  scopeNote: primaryCitation,
-                  targetSectionId: 'popular-act-sections',
-                  plainNote: 'Primary codified U.S. Code title for this act.',
-                  stafferNote: 'Primary usc_title.',
-                },
-              ]
-            : []),
-        ]
-      : [];
-
-  return {
-    key: displayName,
-    archetype,
-    archetypeLabel: spec.label,
-    engineGroup: spec.engineGroup,
-    title: archetype === 'usc-section' ? key : displayName,
-    subtitle: primaryCitation
-      ? `${primaryCitation} · U.S. Code Popular Name Index`
-      : 'U.S. Code Popular Name Index',
-    notFound: matchingActs.length === 0 ? true : undefined,
-    suggestedSearchQuery: key,
-    catalogSources: ['refspec'],
-    servingTable: spec.servingTable,
-    rollupMode,
-    supportsParentRollup: false,
-    inConnectionGraph: false,
-    notableTwoHopPaths: [],
-    conflictCount: 0,
-    plainSummary:
-      matchingActs.length > 0
-        ? crossRefNames.length > 0
-          ? `${displayName} is indexed in the U.S. Code Popular Name Table under ${crossRefNames[0]}, with ${matchingActs.length} distinct statutory ${matchingActs.length === 1 ? 'placement' : 'placements'}${uniqueTitles.length > 0 ? ` across ${uniqueTitles.join(', ')}` : ''}.`
-          : `${displayName} has ${matchingActs.length} distinct statutory ${matchingActs.length === 1 ? 'placement' : 'placements'} recorded in the U.S. Code Popular Name index${uniqueTitles.length > 0 ? ` across ${uniqueTitles.join(', ')}` : ''}.`
-        : `No statutory placements matching "${key}" were found in the U.S. Code Popular Name index.`,
-    whyItMatters: '',
-    externalLinks,
-    identifiersHeading: 'Statutory record',
-    identifiers,
-    stats,
-    lineageStages: undefined,
-    relationships: [],
-    tables: matchingActs.length > 0 ? [buildPopularActSectionTable(matchingActs)] : [],
-    ddkTables: [
-      {
-        tableName: 'usc-popular-names',
-        plainRole: 'Official U.S. Code Popular Name table mapped to statutory citations',
-        filterHint: `name ILIKE '%${key.replace(/'/g, '')}%'`,
-      },
-      ...(primary?.usc_title
-        ? [
-            {
-              tableName: 'us_code_sections',
-              plainRole: 'Annual U.S. Code editions and statutory text',
-              filterHint: `title = '${primary.usc_title}'`,
-            },
-          ]
-        : []),
-    ],
-  };
 }
 
 export async function buildPopularActDossier(
