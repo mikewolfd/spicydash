@@ -85,7 +85,8 @@ export function Header({
           </nav>
 
           <div
-            aria-label="External data utilities"
+            role="group"
+            aria-label="External data links"
             className="flex shrink-0 items-center gap-3 md:gap-4"
           >
             <ExternalLink

@@ -1,4 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
+import { isModuleLoadError } from '../utils/moduleLoadError';
 import { AsyncState } from './ui/AsyncState';
 
 interface ErrorBoundaryProps {
@@ -6,11 +7,13 @@ interface ErrorBoundaryProps {
   resetKey?: string;
   title?: string;
   detail?: string;
-  onReset?: () => void;
+  /** Where the button leads after an unexpected error, and the words that say so. */
+  onReset: () => void;
+  resetLabel: string;
 }
 
 interface ErrorBoundaryState {
-  hasError: boolean;
+  failure: 'none' | 'download' | 'unexpected';
 }
 
 /**
@@ -19,12 +22,10 @@ interface ErrorBoundaryState {
  * the page or exposing raw runtime exception messages (CL-UX-1 UX-22, UX-43).
  */
 export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
-  state: ErrorBoundaryState = {
-    hasError: false,
-  };
+  state: ErrorBoundaryState = { failure: 'none' };
 
-  static getDerivedStateFromError(): ErrorBoundaryState {
-    return { hasError: true };
+  static getDerivedStateFromError(error: unknown): ErrorBoundaryState {
+    return { failure: isModuleLoadError(error) ? 'download' : 'unexpected' };
   }
 
   componentDidCatch(error: Error, info: ErrorInfo): void {
@@ -32,34 +33,40 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
   }
 
   componentDidUpdate(prevProps: ErrorBoundaryProps): void {
-    if (this.state.hasError && prevProps.resetKey !== this.props.resetKey) {
-      this.setState({ hasError: false });
+    if (this.state.failure !== 'none' && prevProps.resetKey !== this.props.resetKey) {
+      this.setState({ failure: 'none' });
     }
   }
 
   private handleReset = (): void => {
-    this.setState({ hasError: false });
-    this.props.onReset?.();
+    this.setState({ failure: 'none' });
+    this.props.onReset();
   };
 
   render(): ReactNode {
-    if (this.state.hasError) {
-      return (
-        <div className="mx-auto max-w-6xl px-4 sm:px-6 py-10">
-          <AsyncState
-            kind="failed"
-            subject="this view"
-            title={this.props.title ?? 'Something went wrong loading this view'}
-            detail={
-              this.props.detail ??
-              'Try reloading this view or returning to the home page.'
-            }
-            onRetry={this.handleReset}
-            retryLabel="Try again"
-          />
-        </div>
-      );
-    }
-    return this.props.children;
+    const { failure } = this.state;
+    if (failure === 'none') return this.props.children;
+    const isDownload = failure === 'download';
+    return (
+      <div className="mx-auto max-w-6xl px-4 sm:px-6 py-10">
+        <AsyncState
+          kind="failed"
+          subject="this view"
+          title={
+            isDownload
+              ? 'Part of this page did not download'
+              : this.props.title ?? 'Something went wrong on this page'
+          }
+          detail={
+            isDownload
+              ? 'The connection dropped or the site was just updated. Reload the page to get the current version.'
+              : this.props.detail ?? 'This is a fault on our side. Other pages still work.'
+          }
+          // React remembers a failed download, so showing the view again cannot work
+          onRetry={isDownload ? () => window.location.reload() : this.handleReset}
+          retryLabel={isDownload ? 'Reload page' : this.props.resetLabel}
+        />
+      </div>
+    );
   }
 }

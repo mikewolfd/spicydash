@@ -1,51 +1,35 @@
 import { useMemo, useState } from 'react';
 import { ArrowRight } from 'lucide-react';
-import type { EntityArchetypeId } from '../types/navigation';
-import type {
-  CrsTopicsIndexPayload,
-  InsightDashboard,
-  NextQuestionLink,
-  TopicLens,
-} from '../types/entities';
-import { SearchBar } from './SearchBar';
+import type { CrsTopicsIndexPayload, CrsTopicSummary, NextQuestionLink } from '../types/entities';
+import { formatOrdinal } from '../utils/civicPrimitives';
+import { formatReadableDate } from '../utils/homepageFormatting';
+import { withGeneralQuestions } from '../utils/pageNextQuestions';
+import { PageToolbar, type PageSearchProps } from './PageToolbar';
 import { AsyncState } from './ui/AsyncState';
 import { Breadcrumb } from './ui/Breadcrumb';
 import { NextQuestions } from './ui/NextQuestions';
 
-interface TopicsIndexViewProps {
-  queryInput: string;
-  onQueryChange: (val: string) => void;
-  onSubmitSearch: (q: string) => void;
+const TOPICS_SOURCE = 'Source: Congress.gov bill records';
+
+interface TopicsIndexViewProps extends PageSearchProps {
   onGoHome: () => void;
-  onOpenInsight: (insight: InsightDashboard) => void;
-  onOpenTopic: (topic: TopicLens) => void;
-  onOpenArchetype: (
-    archetype: EntityArchetypeId,
-    key: string,
-    displayName?: string
-  ) => void;
-  insights: InsightDashboard[];
   topicsIndex: CrsTopicsIndexPayload | null;
   topicsLoading: boolean;
   topicsError: string | null;
   onRetryTopics: () => void;
-  topics: TopicLens[];
+}
+
+function pluralizeBills(count: number): string {
+  return `${count.toLocaleString('en-US')} ${count === 1 ? 'bill' : 'bills'}`;
 }
 
 export function TopicsIndexView({
-  queryInput,
-  onQueryChange,
-  onSubmitSearch,
   onGoHome,
-  onOpenInsight,
-  onOpenTopic,
-  onOpenArchetype,
-  insights,
   topicsIndex,
   topicsLoading,
   topicsError,
   onRetryTopics,
-  topics,
+  ...search
 }: TopicsIndexViewProps) {
   const [sortMode, setSortMode] = useState<'current' | 'alpha'>('current');
 
@@ -65,7 +49,10 @@ export function TopicsIndexView({
   }, [topicsIndex, sortMode]);
 
   const chartTopics = useMemo(
-    () => (topicsIndex?.topics ?? []).slice(0, 10),
+    () =>
+      [...(topicsIndex?.topics ?? [])]
+        .sort((a, b) => b.currentCongressBills - a.currentCongressBills)
+        .slice(0, 10),
     [topicsIndex]
   );
   const maxCurrent = Math.max(
@@ -73,54 +60,27 @@ export function TopicsIndexView({
     ...chartTopics.map((t) => t.currentCongressBills)
   );
 
-  const nextQuestions: NextQuestionLink[] = useMemo(() => {
-    const topSlug = topicsIndex?.topCurrentCongress[0]?.slug ?? 'health';
-    const topName = topicsIndex?.topCurrentCongress[0]?.name ?? 'Health';
-    return [
-      {
-        question: `What is happening in ${topName} this Congress?`,
-        href: `#/topic/${encodeURIComponent(topSlug)}`,
-        hint: 'See Congress trends, busiest committees, sponsors, and linked rules.',
-      },
-      {
-        question: 'Which dashboards track bills, rules, and lobbying?',
-        href: '#/dashboards',
-        hint: 'Browse all 26 research dashboards across 7 groups.',
-      },
-      {
-        question: 'How do official policy vocabularies connect across agencies?',
-        href: '#/dashboard/policy-topic-vocabularies',
-        hint: 'Explore all 30 official subject schemes behind these topics.',
-      },
-    ];
-  }, [topicsIndex]);
+  const leader = topicsIndex?.topCurrentCongress[0];
+  const ownQuestions: NextQuestionLink[] = [
+    ...(leader
+      ? [
+          {
+            question: `What is happening in ${leader.name} this Congress?`,
+            href: `#/topic/${encodeURIComponent(leader.slug)}`,
+            hint: 'See bill trends, busiest committees, sponsors, and linked rules.',
+          },
+        ]
+      : []),
+    {
+      question: 'How do agencies sort their work into topics?',
+      href: '#/dashboard/policy-topic-vocabularies',
+      hint: 'Compare the official subject lists behind these topics.',
+    },
+  ];
 
   return (
     <div className="pb-16">
-      <div className="border-b border-line bg-subtle">
-        <div className="mx-auto flex max-w-6xl flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 sm:px-6 py-3">
-          <div className="w-full sm:max-w-md">
-            <SearchBar
-              value={queryInput}
-              onChange={onQueryChange}
-              onSubmit={onSubmitSearch}
-              onSelectInsight={onOpenInsight}
-              onSelectTopic={onOpenTopic}
-              onSelectArchetype={onOpenArchetype}
-              insights={insights}
-              topics={topics}
-              variant="compact"
-            />
-          </div>
-          <a
-            href="#/dashboards"
-            className="inline-flex min-h-11 sm:min-h-9 items-center gap-1 text-sm font-semibold text-link hover:underline underline-offset-2 self-start sm:self-auto"
-          >
-            <span>All 26 dashboards</span>
-            <ArrowRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-          </a>
-        </div>
-      </div>
+      <PageToolbar search={search} relatedLink={{ label: 'All dashboards', href: '#/dashboards' }} />
 
       <main className="mx-auto max-w-6xl px-4 sm:px-6 pt-7 space-y-8">
         <div>
@@ -135,11 +95,8 @@ export function TopicsIndexView({
             Topics
           </h1>
           <p className="mt-2 max-w-3xl text-sm sm:text-base text-ink-secondary leading-relaxed">
-            Generated directly from the{' '}
-            <strong>{topicsIndex?.topics.length ?? 32} official CRS policy areas</strong> used
-            to classify federal legislation. Open any topic to see bill trends by Congress,
-            busiest committees, top sponsors, touching agencies, and lobbying totals before
-            the underlying records.
+            The Congressional Research Service assigns bills one main policy area each. Open a topic
+            for its bill trends, busiest committees, top sponsors, agencies and lobbying.
           </p>
         </div>
 
@@ -167,32 +124,7 @@ export function TopicsIndexView({
 
         {topicsIndex && (
           <>
-            <dl className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              <div className="rounded-lg border border-line bg-card px-4 py-3">
-                <dt className="text-xs font-medium text-ink-secondary">Official topics</dt>
-                <dd className="mt-0.5 text-xl font-semibold text-ink tabular-nums">
-                  {topicsIndex.topics.length}
-                </dd>
-              </div>
-              <div className="rounded-lg border border-line bg-card px-4 py-3">
-                <dt className="text-xs font-medium text-ink-secondary">Current Congress</dt>
-                <dd className="mt-0.5 text-xl font-semibold text-ink tabular-nums">
-                  {topicsIndex.currentCongress}th
-                </dd>
-              </div>
-              <div className="rounded-lg border border-line bg-card px-4 py-3">
-                <dt className="text-xs font-medium text-ink-secondary">Labeled bills</dt>
-                <dd className="mt-0.5 text-xl font-semibold text-ink tabular-nums">
-                  {topicsIndex.totalLabeledInScheme.toLocaleString('en-US')}
-                </dd>
-              </div>
-              <div className="rounded-lg border border-line bg-card px-4 py-3">
-                <dt className="text-xs font-medium text-ink-secondary">Data updated</dt>
-                <dd className="mt-0.5 text-base font-semibold text-ink">
-                  {topicsIndex.updatedDate}
-                </dd>
-              </div>
-            </dl>
+            <TopicsLead topicsIndex={topicsIndex} />
 
             <TopicsTopChart
               topicsIndex={topicsIndex}
@@ -209,10 +141,44 @@ export function TopicsIndexView({
           </>
         )}
 
-        <NextQuestions questions={nextQuestions} />
+        <NextQuestions questions={withGeneralQuestions(ownQuestions, '#/topics')} />
       </main>
     </div>
   );
+}
+
+/** The main finding in words, computed from the counts below it. */
+function TopicsLead({ topicsIndex }: { topicsIndex: CrsTopicsIndexPayload }) {
+  const [first, second] = topicsIndex.topCurrentCongress;
+  const congress = formatOrdinal(topicsIndex.currentCongress);
+  return (
+    <div className="max-w-3xl space-y-2">
+      {first && (
+        <p className="text-base sm:text-lg text-ink leading-relaxed">
+          {first.name} has the most bills in the {congress} Congress so far,{' '}
+          {first.currentCongressBills.toLocaleString('en-US')}
+          {second
+            ? `, followed by ${second.name} with ${second.currentCongressBills.toLocaleString('en-US')}`
+            : ''}
+          .
+        </p>
+      )}
+      <p className="text-xs text-ink-secondary leading-relaxed">
+        {topicsIndex.totalLabeledInScheme.toLocaleString('en-US')} bills have a policy area. Counts
+        for the {congress} Congress can still rise: new bills arrive, and some do not have a policy
+        area yet.
+      </p>
+    </div>
+  );
+}
+
+function describeCurrentBills(topic: CrsTopicSummary): string {
+  const congress = formatOrdinal(topic.currentCongress);
+  if (topic.currentCongressBills === 0) return `No bills in the ${congress} Congress so far`;
+  const soFar = `${pluralizeBills(topic.currentCongressBills)} in the ${congress} Congress so far`;
+  return topic.priorCongressBills > 0
+    ? `${soFar}, ${topic.priorCongressBills.toLocaleString('en-US')} in all of the ${formatOrdinal(topic.priorCongress)}`
+    : soFar;
 }
 
 function TopicsGridSection({
@@ -233,7 +199,7 @@ function TopicsGridSection({
           id="all-topics-heading"
           className="font-editorial font-normal text-2xl text-ink"
         >
-          All {topicsIndex.topics.length} CRS policy areas
+          All {topicsIndex.topics.length} policy areas
         </h2>
         <div
           role="group"
@@ -250,7 +216,7 @@ function TopicsGridSection({
                 : 'text-ink-secondary hover:text-ink'
             }`}
           >
-            Most active ({topicsIndex.currentCongress}th)
+            Most bills now
           </button>
           <button
             type="button"
@@ -268,9 +234,7 @@ function TopicsGridSection({
       </div>
 
       <ul className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
-        {sortedTopics.map((topic) => {
-          const delta = topic.currentCongressBills - topic.priorCongressBills;
-          return (
+        {sortedTopics.map((topic) => (
             <li key={topic.slug} className="min-w-0">
               <a
                 href={`#/topic/${encodeURIComponent(topic.slug)}`}
@@ -281,12 +245,7 @@ function TopicsGridSection({
                     {topic.name}
                   </h3>
                   <p className="mt-1.5 text-xs text-ink-secondary tabular-nums">
-                    {topic.currentCongressBills > 0
-                      ? `${topic.currentCongressBills.toLocaleString('en-US')} bills in ${topic.currentCongress}th Congress`
-                      : `No bills in ${topic.currentCongress}th Congress`}
-                    {topic.priorCongressBills > 0 && topic.currentCongressBills > 0
-                      ? ` (${delta > 0 ? '+' : ''}${delta.toLocaleString('en-US')} vs. ${topic.priorCongress}th)`
-                      : ''}
+                    {describeCurrentBills(topic)}
                   </p>
                 </div>
                 <div className="mt-3 flex items-center justify-between gap-2 text-xs text-ink-secondary">
@@ -300,17 +259,16 @@ function TopicsGridSection({
                 </div>
               </a>
             </li>
-          );
-        })}
+        ))}
       </ul>
 
       {topicsIndex.excludedNonSchemeLabels.length > 0 && (
         <p className="pt-2 text-xs text-ink-secondary">
-          Note: Non-scheme historical labels (
+          Older bills also carry labels that are no longer policy areas (
           {topicsIndex.excludedNonSchemeLabels
-            .map((l) => `${l.name}: ${l.totalBills.toLocaleString('en-US')} bills`)
+            .map((l) => `${l.name}: ${pluralizeBills(l.totalBills)}`)
             .join(', ')}
-          ) remain searchable via Search without standalone topic pages.
+          ). They have no topic page, but Search finds them.
         </p>
       )}
     </section>
@@ -336,10 +294,11 @@ function TopicsTopChart({
           id="topics-top-chart-heading"
           className="text-base font-semibold text-ink"
         >
-          Most active policy areas in the {topicsIndex.currentCongress}th Congress
+          Policy areas with the most bills, {formatOrdinal(topicsIndex.currentCongress)} Congress so far
         </h2>
         <span className="text-xs text-ink-secondary">
-          Source: congress_bills · Updated {topicsIndex.updatedDate}
+          {TOPICS_SOURCE}
+          {topicsIndex.updatedDate && ` · Updated ${formatReadableDate(topicsIndex.updatedDate)}`}
         </span>
       </div>
       <ul className="mt-4 space-y-2.5">
@@ -352,19 +311,23 @@ function TopicsTopChart({
             <li key={topic.slug}>
               <a
                 href={`#/topic/${encodeURIComponent(topic.slug)}`}
-                className="group flex items-center justify-between gap-3 sm:gap-4 rounded-sm py-1 hover:bg-subtle px-1 -mx-1"
+                className="group flex flex-wrap items-center justify-between gap-x-3 sm:flex-nowrap sm:gap-4 rounded-sm py-1 hover:bg-subtle px-1 -mx-1"
               >
-                <span className="min-w-0 sm:w-56 sm:shrink-0 text-sm font-medium text-ink group-hover:text-link group-hover:underline truncate">
+                <span className="min-w-0 flex-1 sm:w-56 sm:flex-none text-sm font-medium text-ink group-hover:text-link group-hover:underline truncate">
                   {topic.name}
                 </span>
-                <span className="hidden sm:block flex-1 h-2.5 rounded-sm bg-subtle overflow-hidden">
+                <span
+                  aria-hidden="true"
+                  data-topic-bar="true"
+                  className="order-last sm:order-none block w-full sm:w-auto sm:flex-1 h-1.5 sm:h-2.5 mt-1 sm:mt-0 rounded-sm bg-subtle overflow-hidden"
+                >
                   <span
                     className="block h-full rounded-sm bg-link"
                     style={{ width: `${pct}%` }}
                   />
                 </span>
                 <span className="w-20 shrink-0 text-right text-xs font-semibold text-ink-secondary tabular-nums whitespace-nowrap">
-                  {topic.currentCongressBills.toLocaleString('en-US')} bills
+                  {pluralizeBills(topic.currentCongressBills)}
                 </span>
               </a>
             </li>

@@ -1,8 +1,10 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { ArrowRight, GitBranch, RotateCcw, Search } from 'lucide-react';
+import { clearTracerUrlState, hasTracerUrlState } from '../hooks/useConnectionTracer';
 import { useSearchResults } from '../hooks/useSearchResults';
 import type { EntityArchetypeId } from '../types/navigation';
 import type { InsightDashboard, TopicLens } from '../types/entities';
+import { buildSearchNextQuestions } from '../utils/pageNextQuestions';
 import { SearchBar } from './SearchBar';
 import { SearchDashboardsSection } from './search/SearchDashboardsSection';
 import { SearchDirectoryMatchesSection } from './search/SearchDirectoryMatchesSection';
@@ -14,24 +16,6 @@ import { NextQuestions } from './ui/NextQuestions';
 import { Notice } from './ui/Notice';
 import { GlossaryPageProvider, GlossaryText } from './ui/TermDef';
 
-const SEARCH_NEXT_QUESTIONS = [
-  {
-    question: 'Which policy areas have the most bills this Congress?',
-    href: '#/topics',
-    hint: 'Browse all 32 official CRS policy areas.',
-  },
-  {
-    question: 'Which dashboards explore federal agencies, laws, and money?',
-    href: '#/dashboards',
-    hint: 'View all 26 research dashboards by subject group.',
-  },
-  {
-    question: 'What federal rules, orders, or filings happened recently?',
-    href: '#/activity',
-    hint: 'Scan the latest dated federal activity.',
-  },
-];
-
 const ConnectionTracerBlock = lazy(() =>
   import('./blocks/ConnectionTracerBlock').then((module) => ({
     default: module.ConnectionTracerBlock,
@@ -40,13 +24,12 @@ const ConnectionTracerBlock = lazy(() =>
 
 interface SearchResultsViewProps {
   query: string;
-  typeFilter?: string;
-  onChangeTypeFilter?: (filterKey: string) => void;
-  exactOnly?: boolean;
-  onChangeExactOnly?: (exact: boolean) => void;
-  limit?: number;
-  onChangeLimit?: (limit: number) => void;
-  onHeadingChange?: (heading: string) => void;
+  typeFilter: string;
+  onChangeTypeFilter: (filterKey: string) => void;
+  exactOnly: boolean;
+  onChangeExactOnly: (exact: boolean) => void;
+  limit: number;
+  onChangeLimit: (limit: number) => void;
   onQueryChange: (value: string) => void;
   onSubmitSearch: (query: string) => void;
   onOpenInsight: (insight: InsightDashboard) => void;
@@ -114,6 +97,21 @@ function SearchResultsNotices({
   );
 }
 
+/** One line under the heading: what was searched, or why nothing was. */
+function buildSearchIntro(results: ReturnType<typeof useSearchResults>): string {
+  const { intent } = results;
+  if (results.searchError) return 'We could not reach the public records directory right now.';
+  if (results.isTooShort) return 'One letter or digit matches too much to be useful.';
+  if (results.guidanceMessage) return 'Try a supported search format below.';
+  if (results.detectedIdLabel) return `Matches the ${results.detectedIdLabel} format.`;
+  if (intent.kind !== 'general' && intent.kind !== 'placeholder') {
+    return `Recognized ${intent.label} format (${intent.normalized}).`;
+  }
+  return results.liveMatches.length > 0
+    ? 'The closest matches of each record type, not a full count. Add a word to narrow them down.'
+    : 'Searches federal agencies, lawmakers, judges, bills, rules, Supreme Court cases, organizations, policy topics, and dashboards.';
+}
+
 export function SearchResultsView({
   query,
   typeFilter,
@@ -122,7 +120,6 @@ export function SearchResultsView({
   onChangeExactOnly,
   limit,
   onChangeLimit,
-  onHeadingChange,
   onQueryChange,
   onSubmitSearch,
   onOpenInsight,
@@ -133,52 +130,49 @@ export function SearchResultsView({
   insights,
   topics = [],
 }: SearchResultsViewProps) {
-  const [showTracer, setShowTracer] = useState(false);
-  const {
-    trimmedQuery,
-    intent,
-    liveMatches,
-    totalDirectoryMatches,
-    matchTypeBuckets,
-    filteredLiveMatches,
-    paginatedLiveMatches,
-    traceableMatch,
-    matchingTopics,
-    matchingInsights,
-    totalCount,
-    headingText,
-    searchLoading,
-    searchSlow,
-    searchError,
-    searchRetryable,
-    detectedIdLabel,
-    correction,
-    guidanceMessage,
-    suggestedExamples,
-    aliasNote,
-    missingCaseNote,
-    intentNote,
-    activeTypeFilter,
-    setActiveTypeFilter,
-    retrySearch,
-    searchOriginalQuery,
-    showMoreMatches,
-  } = useSearchResults(query, insights, {
-    initialTypeFilter: typeFilter,
+  const [showTracer, setShowTracer] = useState(hasTracerUrlState);
+  const results = useSearchResults(query, insights, {
+    typeFilter,
     onChangeTypeFilter,
-    initialExactOnly: exactOnly,
+    exactOnly,
     onChangeExactOnly,
-    initialLimit: limit,
+    limit,
     onChangeLimit,
     topics,
   });
+  const {
+    trimmedQuery,
+    isTooShort,
+    liveMatches,
+    matchingTopics,
+    matchingInsights,
+    searchLoading,
+    searchError,
+    guidanceMessage,
+    missingCaseNote,
+    activeTypeFilter,
+  } = results;
 
-  useEffect(() => {
-    onHeadingChange?.(headingText);
-  }, [headingText, onHeadingChange]);
+  function toggleTracer() {
+    if (showTracer) clearTracerUrlState();
+    setShowTracer(!showTracer);
+  }
 
   const prioritizeTopics = matchingTopics.length > 0 && trimmedQuery.split(/\s+/).length >= 2;
-
+  // A record type filter covers records only, so topics and dashboards step aside
+  const showDashboards =
+    !searchLoading &&
+    !searchError &&
+    activeTypeFilter === 'all' &&
+    matchingTopics.length + matchingInsights.length > 0;
+  const dashboardsSection = showDashboards ? (
+    <SearchDashboardsSection
+      matchingTopics={matchingTopics}
+      matchingInsights={matchingInsights}
+      onOpenTopic={onOpenTopic}
+      onOpenInsight={onOpenInsight}
+    />
+  ) : null;
   return (
     <GlossaryPageProvider resetKey={`search:${trimmedQuery}`}>
       <div className="pb-16">
@@ -200,7 +194,7 @@ export function SearchResultsView({
             </div>
             <Button
               variant="secondary"
-              onClick={() => setShowTracer((v) => !v)}
+              onClick={toggleTracer}
               aria-expanded={showTracer}
               className={showTracer ? 'border-accent-line bg-tint text-link' : ''}
             >
@@ -226,7 +220,7 @@ export function SearchResultsView({
                 }
               >
                 <ConnectionTracerBlock
-                  initialFrom={traceableMatch ? traceableMatch.title : ''}
+                  initialFrom={results.traceableMatch ? results.traceableMatch.title : ''}
                   onOpenArchetype={onOpenArchetype}
                 />
               </Suspense>
@@ -243,22 +237,10 @@ export function SearchResultsView({
                 className="mb-2"
               />
               <h1 className="font-editorial font-normal text-2xl sm:text-3xl text-ink min-h-16 sm:min-h-9">
-                {headingText}
+                {results.headingText}
               </h1>
               <p className="mt-1 text-sm text-ink-secondary">
-                <GlossaryText
-                  text={
-                    searchError
-                      ? 'We could not reach the public records directory right now.'
-                      : guidanceMessage
-                        ? 'Try a supported search format below.'
-                        : detectedIdLabel
-                          ? `Matches the ${detectedIdLabel} format.`
-                          : intent.kind !== 'general' && intent.kind !== 'placeholder'
-                            ? `Recognized ${intent.label} format (${intent.normalized}).`
-                            : 'Searching federal agencies, lawmakers, judges, bills, rules, court cases, organizations, policy topics, and dashboards.'
-                  }
-                />
+                <GlossaryText text={buildSearchIntro(results)} />
               </p>
             </div>
           {trimmedQuery && (
@@ -271,11 +253,11 @@ export function SearchResultsView({
 
         <div className="min-h-screen">
         <SearchResultsNotices
-          correction={correction}
-          aliasNote={aliasNote}
+          correction={results.correction}
+          aliasNote={results.aliasNote}
           missingCaseNote={missingCaseNote}
-          intentNote={intentNote ?? null}
-          onSearchOriginal={searchOriginalQuery}
+          intentNote={results.intentNote ?? null}
+          onSearchOriginal={results.searchOriginalQuery}
         />
 
         {searchError && (
@@ -285,8 +267,8 @@ export function SearchResultsView({
               subject="search results"
               title="Couldn’t load search results"
               detail={searchError}
-              retryable={searchRetryable}
-              onRetry={retrySearch}
+              retryable={results.searchRetryable}
+              onRetry={results.retrySearch}
               retryLabel="Try again"
               compact
             />
@@ -296,7 +278,7 @@ export function SearchResultsView({
         {searchLoading && trimmedQuery.length >= 2 && liveMatches.length === 0 && (
           <div className="mb-8 min-h-96">
             <AsyncState
-              kind={searchSlow ? 'slow' : 'loading'}
+              kind={results.searchSlow ? 'slow' : 'loading'}
               subject="search results"
               variant="cards"
               rows={6}
@@ -304,55 +286,57 @@ export function SearchResultsView({
           </div>
         )}
 
-        {!searchLoading && !searchError && prioritizeTopics && (matchingTopics.length > 0 || matchingInsights.length > 0) && (
-          <SearchDashboardsSection
-            matchingTopics={matchingTopics}
-            matchingInsights={matchingInsights}
-            onOpenTopic={onOpenTopic}
-            onOpenInsight={onOpenInsight}
-          />
-        )}
+        {prioritizeTopics && dashboardsSection}
 
         {!searchError && liveMatches.length > 0 && (
           <SearchDirectoryMatchesSection
             liveMatches={liveMatches}
-            filteredLiveMatches={filteredLiveMatches}
-            paginatedLiveMatches={paginatedLiveMatches}
-            totalDirectoryMatches={totalDirectoryMatches}
-            matchTypeBuckets={matchTypeBuckets}
+            filteredLiveMatches={results.filteredLiveMatches}
+            paginatedLiveMatches={results.paginatedLiveMatches}
+            totalDirectoryMatches={liveMatches.length}
+            matchTypeBuckets={results.matchTypeBuckets}
             activeTypeFilter={activeTypeFilter}
-            exactOnly={Boolean(exactOnly)}
-            onSelectTypeFilter={setActiveTypeFilter}
+            exactOnly={exactOnly}
+            onSelectTypeFilter={results.setActiveTypeFilter}
             onClearFilters={() => {
-              setActiveTypeFilter('all');
-              onChangeExactOnly?.(false);
+              results.setActiveTypeFilter('all');
+              onChangeExactOnly(false);
             }}
-            onShowMore={showMoreMatches}
+            onShowMore={results.showMoreMatches}
             onOpenArchetype={onOpenArchetype}
           />
         )}
 
-        {!searchLoading && !searchError && !prioritizeTopics && (matchingTopics.length > 0 || matchingInsights.length > 0) && (
-          <SearchDashboardsSection
-            matchingTopics={matchingTopics}
-            matchingInsights={matchingInsights}
-            onOpenTopic={onOpenTopic}
-            onOpenInsight={onOpenInsight}
-          />
-        )}
+        {!prioritizeTopics && dashboardsSection}
 
-        {!searchLoading && !searchError && (guidanceMessage || missingCaseNote || totalCount === 0) && (
+        {!searchLoading && !searchError && !isTooShort && (guidanceMessage || missingCaseNote || !results.hasResults) && (
           <SearchEmptyOrGuidanceCard
             trimmedQuery={trimmedQuery}
             missingCaseNote={missingCaseNote}
             guidanceMessage={guidanceMessage}
-            suggestedExamples={suggestedExamples}
+            suggestedExamples={results.suggestedExamples}
             onSubmitSearch={onSubmitSearch}
+            correctedSearch={
+              exactOnly
+                ? {
+                    label: results.correctedQuery
+                      ? `Back to results for “${results.correctedQuery}”`
+                      : 'Include similar spellings',
+                    onSelect: results.showCorrectedResults,
+                  }
+                : null
+            }
           />
         )}
         </div>
 
-        <NextQuestions className="mt-10" questions={SEARCH_NEXT_QUESTIONS} />
+        <NextQuestions
+          className="mt-10"
+          questions={buildSearchNextQuestions(
+            matchingTopics,
+            trimmedQuery ? matchingInsights : []
+          )}
+        />
         </main>
       </div>
     </GlossaryPageProvider>
@@ -365,12 +349,15 @@ function SearchEmptyOrGuidanceCard({
   guidanceMessage,
   suggestedExamples,
   onSubmitSearch,
+  correctedSearch,
 }: {
   trimmedQuery: string;
   missingCaseNote?: string | null;
   guidanceMessage?: string | null;
   suggestedExamples: string[];
   onSubmitSearch: (q: string) => void;
+  /** The way back when the reader asked for their own spelling and it found nothing. */
+  correctedSearch: { label: string; onSelect: () => void } | null;
 }) {
   return (
     <Card as="section" className="p-8 text-center max-w-2xl">
@@ -386,11 +373,16 @@ function SearchEmptyOrGuidanceCard({
           text={
             missingCaseNote ??
             guidanceMessage ??
-            'This search checks names, bill numbers, topics, and official IDs across federal records. Check the spelling or try one of the examples below.'
+            'This search checks names, bill numbers, topics, and official IDs. It does not hold every bill, and its court cases are recent Supreme Court decisions only. Check the spelling or try one of the examples below.'
           }
         />
       </p>
       <div className="mt-5 flex flex-wrap justify-center gap-2">
+        {correctedSearch && (
+          <Button variant="primary" onClick={correctedSearch.onSelect}>
+            {correctedSearch.label}
+          </Button>
+        )}
         {suggestedExamples.map((term) => (
           <Button key={term} variant="secondary" onClick={() => onSubmitSearch(term)}>
             <Search className="h-3.5 w-3.5 shrink-0 text-link" aria-hidden="true" />

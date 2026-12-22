@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { useMemo } from 'react';
-import { DASHBOARD_DIRECTORY_26, getStableDashboardTitle } from '../data/dashboardDirectory';
-import type { TopicLens } from '../types/entities';
+import { DASHBOARD_DIRECTORY_26 } from '../data/dashboardDirectory';
+import type { LiveActivityFeedPayload, TopicLens } from '../types/entities';
 import { AppMainRouter } from '../components/AppMainRouter';
+import type { CivicAppData } from './useCivicAppBootstrap';
+import type { TrailEntry } from './routeHistory';
 import { resolveBackLabel, resolveDocumentTitle, useCivicRouter } from './useCivicRouter';
 import { installTestDom, mockJsonResponse, uninstallTestDom } from '../test/domSetup';
 
@@ -12,7 +14,122 @@ const TEST_TOPICS: TopicLens[] = [
   { id: 'energy', name: 'Energy', subtitle: 'CRS policy area', keywords: ['energy'], insightIds: [] },
 ];
 
+const FEED_ITEM = {
+  date: '2026-12-10',
+  branch: 'judicial',
+  entityName: 'U.S. Supreme Court',
+  entitySubtitle: 'October Term 2025',
+  outcome: '6–3 decision',
+  tone: 'neutral',
+  plainDetail: 'Decided for the petitioner',
+  stafferCitation: '',
+} as const;
+
+const TEST_FEED: LiveActivityFeedPayload = {
+  releaseId: 'r1',
+  releaseShortId: 'r1',
+  computedAt: '2026-12-19T00:00:00Z',
+  source: 'live',
+  items: [
+    { ...FEED_ITEM, id: 'case-1', stream: 'courts', title: 'Learning Resources v. Trump', ddkTable: 'scdb_cases', targetInsightId: 'supreme-court-cases' },
+    { ...FEED_ITEM, id: 'eo-1', stream: 'rulemaking', date: '2026-12-15', title: 'Ensuring Fair Elections', entityName: 'Executive Order 14400', ddkTable: 'executive_order_observations', targetInsightId: 'executive-orders-and-statements', targetArchetype: 'executive-order', targetKey: '14400' },
+    { ...FEED_ITEM, id: 'gao-1', stream: 'oversight', date: '2026-06-02', title: 'Defense Contracting: Actions Needed', entityName: 'Department of Defense', ddkTable: 'gao_recommendations', targetInsightId: 'gao-recommendations', targetArchetype: 'federal-agency', targetKey: 'DOD' },
+  ],
+};
+
+function loadedResource<T>(data: T | null) {
+  return { data, loading: false, slow: false, error: null, retryable: true, retry: () => undefined };
+}
+
+const IDLE_APP_DATA: CivicAppData = {
+  liveDdkIndex: null,
+  liveInsights: DASHBOARD_DIRECTORY_26,
+  insightsById: new Map(DASHBOARD_DIRECTORY_26.map((d) => [d.id, d])),
+  dashboards: loadedResource(null),
+  failedInsightCount: 0,
+  activeInsightLoading: false,
+  activeInsightSlow: false,
+  activeInsightError: null,
+  activeInsightRetryable: true,
+  retryActiveInsight: () => undefined,
+  resetActiveInsightRetry: () => undefined,
+  dashboardStaleData: null,
+  activity: loadedResource(TEST_FEED),
+  topics: loadedResource(null),
+  topicsById: new Map(),
+  topicList: [],
+  allPrecomputedTrails: [],
+  liveCatalogGraph: null,
+  catalogGraphLoading: false,
+  federationGraph: null,
+  federationLoading: false,
+};
+
+function makeBoardEdge(id: string, subjectLabel: string, relationshipType: string) {
+  return {
+    id,
+    subjectId: `person:${id}`,
+    subjectLabel,
+    subjectKind: 'person',
+    relationshipType,
+    objectId: 'org:pfizer',
+    objectLabel: 'Pfizer Inc.',
+    objectKind: 'organization',
+    isCurrent: true,
+    conflict: false,
+  };
+}
+
+const BOARD_EDGES = [
+  makeBoardEdge('1', 'Susan Smith', 'director_of'),
+  makeBoardEdge('2', 'Joseph Echevarria', 'director_of'),
+  makeBoardEdge('3', 'Albert Bourla', 'officer_of'),
+];
+
+const BOARD_PROFILE = {
+  archetype: 'corporate-family',
+  archetypeLabel: 'Company',
+  engineGroup: 'organizations',
+  key: 'org:pfizer',
+  title: 'Pfizer Inc.',
+  subtitle: 'Drug maker',
+  catalogSources: [],
+  servingTable: '',
+  rollupMode: 'legal',
+  supportsParentRollup: false,
+  conflictCount: 0,
+  plainSummary: 'Drug maker.',
+  whyItMatters: '',
+  identifiers: [],
+  stats: [],
+  relationships: BOARD_EDGES,
+  tables: [],
+  ddkTables: [],
+};
+
+const BOARD_CONNECTIONS = {
+  key: 'org:pfizer',
+  totalRelationships: 3,
+  filteredTotal: 3,
+  page: 1,
+  pageSize: 25,
+  totalPages: 1,
+  roleCounts: [
+    { role: 'director_of', label: 'Director', count: 2 },
+    { role: 'officer_of', label: 'Officer', count: 1 },
+  ],
+  relationships: BOARD_EDGES,
+  destinations: {},
+};
+
 const originalFetch = globalThis.fetch;
+
+/** What a browser does for a plain <a href="#/..."> link: a new entry with no saved state, then both events. */
+function followPlainLink(hash: string): void {
+  window.history.pushState(null, '', hash);
+  dispatchPopState(null);
+  dispatchHashChange();
+}
 
 function dispatchPopState(state: unknown): void {
   const PopStateCtor = (window as unknown as { PopStateEvent?: typeof PopStateEvent }).PopStateEvent;
@@ -57,54 +174,18 @@ function RouterTestHarness() {
       <button type="button" onClick={() => router.handleOpenArchetype('corporate-family', 'org:pfizer', 'Pfizer Inc.')}>
         Open Pfizer Org
       </button>
-      <button type="button" onClick={() => router.setHomePillar('money')}>
-        Filter Money Pillar
+      <button type="button" onClick={() => router.setHomeStream('courts')}>
+        Filter Home Courts
       </button>
       <div data-testid="back-label">{router.backLabel}</div>
       <div data-testid="active-type">{router.view.kind === 'results' ? router.view.typeFilter ?? 'all' : ''}</div>
       <AppMainRouter
-        view={router.view}
-        queryInput={router.queryInput}
-        onQueryChange={router.setQueryInput}
-        onReplaceResultsQuery={router.replaceResultsQuery}
-        onUpdateResultsState={router.updateResultsState}
-        onUpdateArchetypeRelState={router.updateArchetypeRelState}
-        onSearchHeadingChange={router.setSearchHeading}
-        activeArchetypeTitle={router.activeArchetypeTitle}
-        onArchetypeTitleChange={router.setActiveArchetypeTitle}
-        onUpdateActiveExplorer={router.updateActiveExplorer}
-        onSubmitSearch={router.handleSubmitSearch}
-        onOpenInsight={router.handleOpenInsight}
-        onOpenTopic={router.handleOpenTopic}
-        onOpenArchetype={router.handleOpenArchetype}
-        onBack={router.handleBack}
-        onGoHome={router.handleGoHome}
-        backLabel={router.backLabel}
+        router={router}
+        data={{ ...IDLE_APP_DATA, topicsById, topicList: TEST_TOPICS }}
+        activeInsight={null}
+        activeTopic={router.view.kind === 'topic' ? topicsById.get(router.view.topicId) ?? null : null}
         onOpenCatalogDrawer={() => undefined}
         onOpenArchetypeDrawer={() => undefined}
-        liveDdkIndex={null}
-        liveInsights={DASHBOARD_DIRECTORY_26}
-        insightsLoading={false}
-        insightsError={null}
-        failedInsightCount={0}
-        onRetryInsights={() => undefined}
-        activeInsight={null}
-        activeInsightLoading={false}
-        activeInsightError={null}
-        onRetryActiveInsight={() => undefined}
-        activeTopic={router.view.kind === 'topic' ? topicsById.get(router.view.topicId) ?? null : null}
-        activityFeed={null}
-        activityLoading={false}
-        activityError={null}
-        onRetryActivity={() => undefined}
-        homePillar={router.homePillar}
-        onChangeHomePillar={router.setHomePillar}
-        homeShowAllInsights={router.homeShowAllInsights}
-        onChangeHomeShowAllInsights={router.setHomeShowAllInsights}
-        homeStream={router.homeStream}
-        onChangeHomeStream={router.setHomeStream}
-        homeShowAllFeed={router.homeShowAllFeed}
-        onChangeHomeShowAllFeed={router.setHomeShowAllFeed}
       />
     </div>
   );
@@ -151,13 +232,13 @@ describe('useCivicRouter navigation behavior (B1-B6)', () => {
     uninstallTestDom();
   });
 
-  it('B1: syncs search type filter and home pillar into hash and restores them on popstate Back', async () => {
+  it('B1: syncs search type filter and home activity filter into hash and restores them on popstate Back', async () => {
     const { render, fireEvent, screen, act, waitFor } = await import('@testing-library/react');
     window.location.hash = '#/';
     render(<RouterTestHarness />);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Filter Money Pillar' }));
-    assert.ok(window.location.hash.includes('pillar=money'));
+    fireEvent.click(screen.getByRole('button', { name: 'Filter Home Courts' }));
+    assert.match(window.location.hash, /^#\/\?stream=courts$/);
 
     fireEvent.click(screen.getByRole('button', { name: 'Go Pfizer Search' }));
     assert.equal(window.location.hash, '#/search?q=pfizer');
@@ -255,6 +336,26 @@ describe('useCivicRouter navigation behavior (B1-B6)', () => {
     );
   });
 
+  it('B3b: names earlier records and topics by title, never by raw ID', () => {
+    const insightsById = new Map(DASHBOARD_DIRECTORY_26.map((d) => [d.id, d]));
+    const noTopics = new Map<string, TopicLens>();
+    const label = (entry: TrailEntry) => resolveBackLabel([entry], insightsById, noTopics);
+    assert.equal(
+      label({ kind: 'archetype', archetype: 'member-of-congress', key: 'B001297', pageTitle: 'Ken Buck' }),
+      'Back to Ken Buck'
+    );
+    assert.equal(
+      label({ kind: 'archetype', archetype: 'federal-judge', key: '1388686' }),
+      'Back to previous record'
+    );
+    assert.equal(
+      label({ kind: 'archetype', archetype: 'bill-diff', key: '111-hr-3590', pageTitle: 'Record not found' }),
+      'Back to previous record'
+    );
+    assert.equal(label({ kind: 'topic', topicId: 'health' }), 'Back to previous topic');
+    assert.equal(label({ kind: 'topic', topicId: 'health', pageTitle: 'Health' }), 'Back to Health');
+  });
+
   it('B4: unknown path, topic, and dashboard render NotFoundView with search, home link, and no Retry', async () => {
     const { render, screen, act, waitFor } = await import('@testing-library/react');
     window.location.hash = '#/unknown/route';
@@ -290,18 +391,17 @@ describe('useCivicRouter navigation behavior (B1-B6)', () => {
   it('B5: document.title uses one source of truth for all 26 canonical dashboards and all topics', () => {
     const insightsById = new Map(DASHBOARD_DIRECTORY_26.map((d) => [d.id, d]));
     const topicsById = new Map(TEST_TOPICS.map((t) => [t.id, t]));
-    assert.equal(DASHBOARD_DIRECTORY_26.length, 26);
-    for (const d of DASHBOARD_DIRECTORY_26) {
-      const expected = `${getStableDashboardTitle(d.id, d.title)} · CivicLedger`;
-      assert.equal(
-        resolveDocumentTitle({ kind: 'insight', insightId: d.id }, insightsById, topicsById),
-        expected
-      );
-    }
+    const title = (insightId: string) =>
+      resolveDocumentTitle({ kind: 'insight', insightId }, insightsById, topicsById);
+    assert.equal(title('federal-budget'), 'Federal budget, debt, and CBO history · CivicLedger');
+    assert.equal(title('supreme-court-cases'), 'Supreme Court cases and votes · CivicLedger');
     assert.equal(
-      resolveDocumentTitle({ kind: 'insight', insightId: 'former-officials-and-data-flags' }, insightsById, topicsById),
+      title('former-officials-and-data-flags'),
       'Former federal officials and source disagreements · CivicLedger'
     );
+    const allTitles = DASHBOARD_DIRECTORY_26.map((d) => title(d.id));
+    assert.equal(new Set(allTitles).size, 26, 'every dashboard has its own title');
+    assert.ok(!allTitles.includes('Dashboard not found · CivicLedger'));
     for (const t of TEST_TOPICS) {
       assert.equal(
         resolveDocumentTitle({ kind: 'topic', topicId: t.id }, insightsById, topicsById),
@@ -319,6 +419,18 @@ describe('useCivicRouter navigation behavior (B1-B6)', () => {
     assert.equal(
       resolveDocumentTitle({ kind: 'activity' }, insightsById, topicsById),
       'Recent activity · CivicLedger'
+    );
+    assert.equal(
+      resolveDocumentTitle({ kind: 'home' }, insightsById, topicsById),
+      'CivicLedger · Search public federal records'
+    );
+    assert.equal(
+      resolveDocumentTitle({ kind: 'results', query: 'epa' }, insightsById, topicsById),
+      'Results for “epa” · CivicLedger'
+    );
+    assert.equal(
+      resolveDocumentTitle({ kind: 'results', query: '' }, insightsById, topicsById),
+      'Search · CivicLedger'
     );
   });
 
@@ -421,5 +533,150 @@ describe('useCivicRouter navigation behavior (B1-B6)', () => {
       assert.ok(scrollCalls.some((y) => Math.abs(y - 1034) <= 4));
     });
     assert.equal(scrollCalls.includes(0), false, 'Trailing hashchange must not reset scroll to 0');
+  });
+
+  it('N1: an ordinary link keeps the Back trail and saves it on the new entry', async () => {
+    const { render, screen, act, waitFor } = await import('@testing-library/react');
+    window.location.hash = '#/topics';
+    render(<RouterTestHarness />);
+
+    await act(async () => followPlainLink('#/topic/health'));
+    assert.equal(screen.getByTestId('back-label').textContent, 'Back to topics');
+
+    await act(async () => followPlainLink('#/dashboard/federal-rulemaking'));
+    assert.equal(screen.getByTestId('back-label').textContent, 'Back to Health');
+    const saved = window.history.state as { civicEntryId: string; civicTrail: TrailEntry[] };
+    assert.ok(saved.civicEntryId);
+    assert.deepEqual(saved.civicTrail.map((entry) => entry.kind), ['topics', 'topic']);
+
+    await act(async () => {
+      window.history.back();
+      dispatchPopState(window.history.state);
+      dispatchHashChange();
+    });
+    await waitFor(() => assert.equal(window.location.hash, '#/topic/health'));
+    assert.equal(screen.getByTestId('back-label').textContent, 'Back to topics');
+  });
+
+  it('N2: filtering Recent activity stays on the page, and a filtered link opens filtered', async () => {
+    const { render, screen, fireEvent, cleanup } = await import('@testing-library/react');
+    window.location.hash = '#/activity';
+    render(<RouterTestHarness />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Courts' }));
+
+    assert.equal(window.location.hash, '#/activity?stream=courts');
+    assert.ok(screen.getByRole('heading', { level: 1, name: 'Recent activity' }));
+    const records = () =>
+      Array.from(document.querySelectorAll('ol[aria-label="Recent records"] h3')).map((h) => h.textContent);
+    assert.deepEqual(records(), ['Learning Resources v. Trump']);
+
+    fireEvent.click(screen.getByRole('button', { name: 'All activity' }));
+    assert.equal(window.location.hash, '#/activity');
+    assert.equal(records().length, 3);
+
+    cleanup();
+    window.location.hash = '#/activity?stream=oversight';
+    render(<RouterTestHarness />);
+    await screen.findByRole('button', { name: 'Oversight' });
+    assert.deepEqual(records(), ['Defense Contracting: Actions Needed']);
+  });
+
+  it('N3: a filter with no records does not claim that nothing happened', async () => {
+    const { render, screen } = await import('@testing-library/react');
+    window.location.hash = '#/activity?stream=money';
+    render(<RouterTestHarness />);
+    assert.ok(await screen.findByText(/does not mean nothing happened/));
+    assert.ok(screen.getByRole('link', { name: /Open Lobbying, outside spending/ }));
+  });
+
+  it('N4: Recent activity opens with sentences about the newest records', async () => {
+    const { render, screen } = await import('@testing-library/react');
+    window.location.hash = '#/activity';
+    render(<RouterTestHarness />);
+    const lead = await screen.findByRole('region', { name: 'What is new' });
+    const sentences = Array.from(lead.querySelectorAll('p')).map((p) => p.textContent);
+    assert.equal(
+      sentences[0],
+      'The newest executive order here is “Ensuring Fair Elections”, dated Dec 15, 2026.'
+    );
+    assert.equal(
+      sentences[1],
+      'The newest Supreme Court decision here is “Learning Resources v. Trump”, dated Dec 10, 2026.'
+    );
+    assert.match(sentences[3] ?? '', /dated Jun 2, 2026 to Dec 15, 2026/);
+    assert.ok(screen.queryByText(/Items by government stream/) === null);
+  });
+
+  it('N5: opening a page stops the scroll restoration that Back started', async () => {
+    const { render, screen, fireEvent, act } = await import('@testing-library/react');
+    const scrollCalls: number[] = [];
+    let currentY = 0;
+    Object.defineProperty(window, 'scrollY', { configurable: true, get: () => currentY });
+    // The page stays short, so the restoration keeps trying
+    Object.defineProperty(document.documentElement, 'scrollHeight', { configurable: true, get: () => 900 });
+    Object.defineProperty(window, 'innerHeight', { configurable: true, get: () => 800 });
+    window.scrollTo = ((arg?: number | ScrollToOptions) => {
+      currentY = typeof arg === 'number' ? arg : arg?.top ?? 0;
+      scrollCalls.push(currentY);
+    }) as typeof window.scrollTo;
+
+    window.location.hash = '#/';
+    render(<RouterTestHarness />);
+    const saved = { civicEntryId: 'long-page', civicTrail: [], civicScrollY: 3000 };
+    window.history.replaceState(saved, '', '#/search?q=pfizer');
+    await act(async () => {
+      dispatchPopState(saved);
+      await new Promise((resolve) => setTimeout(resolve, 150));
+    });
+    assert.ok(scrollCalls.includes(100), 'restoration is running');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open Pfizer Org' }));
+    scrollCalls.length = 0;
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 300));
+    });
+    assert.deepEqual(scrollCalls, []);
+  });
+
+  it('N6: a link to a dashboard group moves to that group', async () => {
+    const { render, act, waitFor } = await import('@testing-library/react');
+    window.location.hash = '#/dashboard/supreme-court-cases';
+    render(<RouterTestHarness />);
+    const groupLink = Array.from(document.querySelectorAll('nav[aria-label="Breadcrumb"] a')).find(
+      (a) => a.textContent === 'Courts & reference'
+    );
+    assert.equal(groupLink?.getAttribute('href'), '#/dashboards?group=courts-and-reference');
+
+    await act(async () => followPlainLink('#/dashboards?group=courts-and-reference'));
+    await waitFor(() => {
+      assert.equal(document.activeElement?.id, 'group-courts-and-reference');
+    });
+  });
+
+  it('N7: choosing a connection type keeps it in the address', async () => {
+    const { render, screen, fireEvent, waitFor } = await import('@testing-library/react');
+    const requests: string[] = [];
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      requests.push(url);
+      if (url.includes('/relationships')) return mockJsonResponse(BOARD_CONNECTIONS);
+      return mockJsonResponse(BOARD_PROFILE);
+    }) as typeof fetch;
+    window.location.hash = '#/entity/corporate-family/org%3Apfizer';
+    render(<RouterTestHarness />);
+
+    fireEvent.click(await screen.findByRole('button', { name: /Director/ }));
+    assert.equal(window.location.hash, '#/entity/corporate-family/org%3Apfizer?role=director_of');
+
+    fireEvent.change(screen.getByLabelText(/Search all connected people/), { target: { value: 'smith' } });
+    const find = screen.getByRole('button', { name: 'Find' }) as HTMLButtonElement;
+    await waitFor(() => assert.equal(find.disabled, false));
+    fireEvent.click(find);
+    assert.equal(
+      window.location.hash,
+      '#/entity/corporate-family/org%3Apfizer?role=director_of&rq=smith'
+    );
+    await screen.findByRole('button', { name: /Clear filters/ });
+    assert.ok(requests.some((url) => url.includes('q=smith') && url.includes('role=director_of')));
   });
 });

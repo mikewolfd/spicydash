@@ -1,17 +1,13 @@
 import { lazy, Suspense, useRef, useState } from 'react';
-import type {
-  EntityArchetypeId,
-  FeedStream,
-  InsightPillar,
-} from '../types/navigation';
+import type { EntityArchetypeId, FeedStream } from '../types/navigation';
 import type { LiveDdkIndex } from '../types/catalog';
 import type {
   CrsTopicsIndexPayload,
   InsightDashboard,
   LiveActivityFeedPayload,
-  NextQuestionLink,
   TopicLens,
 } from '../types/entities';
+import { buildHomeNextQuestions } from '../utils/pageNextQuestions';
 import { HomeActivityFeedSection } from './home/HomeActivityFeedSection';
 import { HomeCatalogAccessStrip } from './home/HomeCatalogAccessStrip';
 import { HomeDashboardsSection } from './home/HomeDashboardsSection';
@@ -25,6 +21,12 @@ const BuildWithAiDialog = lazy(() =>
     default: module.BuildWithAiDialog,
   }))
 );
+
+/**
+ * HomeDashboardsSection ignores these but its type still asks for them. Delete
+ * once the props are gone there: the section keeps its own group filter.
+ */
+const RETIRED_PILLAR_PROPS = { activePillar: 'all', onChangePillar: () => undefined } as const;
 
 interface SearchHomeViewProps {
   query: string;
@@ -51,8 +53,6 @@ interface SearchHomeViewProps {
   activityError: string | null;
   activityRetryable?: boolean;
   onRetryActivity: () => void;
-  activePillar: 'all' | InsightPillar;
-  onChangePillar: (pillar: 'all' | InsightPillar) => void;
   showAllInsights: boolean;
   onChangeShowAllInsights: (show: boolean) => void;
   activeStream: FeedStream;
@@ -61,6 +61,8 @@ interface SearchHomeViewProps {
   onChangeShowAllFeed: (show: boolean) => void;
   topicsIndex?: CrsTopicsIndexPayload | null;
   topicsLoading?: boolean;
+  topicsError?: string | null;
+  onRetryTopics?: () => void;
   topics?: TopicLens[];
 }
 
@@ -85,8 +87,6 @@ export function SearchHomeView({
   activityError,
   activityRetryable = true,
   onRetryActivity,
-  activePillar,
-  onChangePillar,
   showAllInsights,
   onChangeShowAllInsights,
   activeStream,
@@ -95,28 +95,13 @@ export function SearchHomeView({
   onChangeShowAllFeed,
   topicsIndex = null,
   topicsLoading = false,
+  topicsError = null,
+  onRetryTopics,
   topics = [],
 }: SearchHomeViewProps) {
   const [aiDialogOpen, setAiDialogOpen] = useState(false);
   const aiTriggerRef = useRef<HTMLButtonElement | null>(null);
-
-  const homeNextQuestions: NextQuestionLink[] = [
-    {
-      question: 'Which policy areas have the most bills this Congress?',
-      href: '#/topics',
-      hint: 'Browse all 32 official CRS policy areas with Congress trends.',
-    },
-    {
-      question: 'How do all 26 research dashboards fit together?',
-      href: '#/dashboards',
-      hint: 'Explore every dashboard organized into 7 subject groups.',
-    },
-    {
-      question: 'What federal rules, orders, or filings happened recently?',
-      href: '#/activity',
-      hint: 'Open the full recent federal activity stream.',
-    },
-  ];
+  const topicsFailure = { error: topicsError, onRetry: onRetryTopics };
 
   return (
     <GlossaryPageProvider resetKey="home">
@@ -132,10 +117,7 @@ export function SearchHomeView({
           topics={topics}
         />
 
-        <HomeTopicsSection
-          topicsIndex={topicsIndex}
-          loading={topicsLoading}
-        />
+        <HomeTopicsSection topicsIndex={topicsIndex} loading={topicsLoading} {...topicsFailure} />
 
         <HomeDashboardsSection
           insights={insights}
@@ -145,8 +127,7 @@ export function SearchHomeView({
           insightsRetryable={insightsRetryable}
           failedInsightCount={failedInsightCount}
           onRetryInsights={onRetryInsights}
-          activePillar={activePillar}
-          onChangePillar={onChangePillar}
+          {...RETIRED_PILLAR_PROPS}
           showAllInsights={showAllInsights}
           onChangeShowAllInsights={onChangeShowAllInsights}
           onOpenInsight={onOpenInsight}
@@ -168,7 +149,7 @@ export function SearchHomeView({
           onChangeShowAllFeed={onChangeShowAllFeed}
         />
 
-        <NextQuestions questions={homeNextQuestions} className="mt-12" />
+        <NextQuestions questions={buildHomeNextQuestions(insights, topicsIndex)} className="mt-12" />
 
         <HomeCatalogAccessStrip liveDdkIndex={liveDdkIndex} />
 
@@ -178,7 +159,6 @@ export function SearchHomeView({
               open={aiDialogOpen}
               onClose={() => setAiDialogOpen(false)}
               liveDdkIndex={liveDdkIndex}
-              triggerRef={aiTriggerRef}
             />
           </Suspense>
         )}

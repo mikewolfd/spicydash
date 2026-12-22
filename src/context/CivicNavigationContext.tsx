@@ -10,6 +10,7 @@ export interface CivicNavigationActions {
   openDashboard: (insightId: string) => void;
   openTopicId: (topicId: string) => void;
   openSearch: (query: string) => void;
+  /** Scrolls to a section; `filterRole` also filters the connections list on a record page. */
   jumpToSection: (sectionId: string, filterRole?: string) => void;
 }
 
