@@ -176,13 +176,19 @@ export function unwrapExpression(node: AstNode | null | undefined): AstNode | nu
   return current;
 }
 
-export function isFunctionNode(node: AstNode | null | undefined): node is AstNode {
+export function isFunctionNode(node: AstNode | null | undefined): boolean {
   return (
     !!node &&
     (node.type === 'FunctionDeclaration' ||
       node.type === 'FunctionExpression' ||
       node.type === 'ArrowFunctionExpression')
   );
+}
+
+/** Position of the innermost ancestor that `accept` takes, or -1. */
+export function nearestAncestor(ancestors: readonly AstNode[], accept: (node: AstNode) => boolean): number {
+  for (let i = ancestors.length - 1; i >= 0; i--) if (accept(ancestors[i])) return i;
+  return -1;
 }
 
 /** Replaces comments with spaces; offsets and line numbers stay the same. */
@@ -284,7 +290,7 @@ function listDeclarations(program: AstNode): LocalDeclaration[] {
   walkAst(program, (node, ancestors) => {
     if (node.type !== 'VariableDeclarator') return;
     const name = identifierName(nodeField(node, 'id'));
-    const scope = ancestors.findLast((a) => a.type === 'BlockStatement' || a.type === 'Program' || isFunctionNode(a));
+    const scope = ancestors[nearestAncestor(ancestors, (a) => a.type === 'BlockStatement' || a.type === 'Program' || isFunctionNode(a))];
     if (name && scope) out.push({ name, declarator: node, scope });
   });
   DECLARATIONS.set(program, out);

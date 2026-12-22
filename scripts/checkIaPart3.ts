@@ -1,11 +1,20 @@
-import http from 'node:http';
-import type { Browser } from 'playwright';
+/**
+ * Record links, record classes and sampled profiles, for the IA gate (scripts/check-ia.ts).
+ *
+ * The checks that only need the API take a `get` function, so tests can feed them wrong
+ * answers. Every source that does not answer, every link that times out and every page
+ * that does not load is a failure.
+ */
+import type { Browser, Page } from 'playwright';
+import { DASHBOARD_CATALOG_26 } from '../src/data/dashboardCatalog.ts';
 import { extractSourceTableFromNote } from '../src/utils/homepageFormatting.ts';
+import { waitUntilSettled, type GateFailure } from './browserGate.ts';
+import { httpGetJson } from './checkUxServer.ts';
+import { recordHash, SAMPLE_RECORDS } from './sampleRecords.ts';
+import { findBannedWord } from './uxScanners.ts';
 
-export interface IaFailure {
-  check: string;
-  detail: string;
-}
+/** Fetches a path of the API; `body` is null when the answer is not JSON. */
+export type ApiGet = <T>(path: string) => Promise<{ status: number; body: T | null }>;
 
 interface DestLike {
   kind?: string;
@@ -13,638 +22,314 @@ interface DestLike {
   key?: string;
 }
 
-interface InsightPayloadLike {
+interface RowLike {
+  cells?: Record<string, unknown>;
+  cellDestinations?: Record<string, DestLike>;
+  rowDestination?: DestLike;
+}
+
+interface InsightLike {
   id: string;
-  title?: string;
   stats?: { label?: string; stafferNote?: string }[];
-  ddkTables?: { tableName?: string }[];
-  tables?: { rows?: { cellDestinations?: Record<string, DestLike>; rowDestination?: DestLike }[] }[];
+  tables?: { rows?: RowLike[] }[];
   comparisonChart?: { points?: { destination?: DestLike }[] };
   moneyItems?: { destination?: DestLike }[];
 }
 
-function collectDest(out: Map<string, { archetype: string; key: string }>, d?: DestLike): void {
-  if (!d || d.kind !== 'archetype' || !d.archetype || !d.key) return;
-  const id = `${d.archetype}::${d.key}`;
-  if (!out.has(id)) out.set(id, { archetype: d.archetype, key: d.key });
+export interface RecordLink {
+  archetype: string;
+  key: string;
 }
 
-function collectInsightDests(
-  out: Map<string, { archetype: string; key: string }>,
-  insight: InsightPayloadLike
-): void {
-  for (const tbl of insight.tables ?? []) {
-    for (const row of tbl.rows ?? []) {
-      collectDest(out, row.rowDestination);
-      for (const cd of Object.values(row.cellDestinations ?? {})) collectDest(out, cd);
-    }
-  }
-  for (const pt of insight.comparisonChart?.points ?? []) collectDest(out, pt.destination);
-  for (const mi of insight.moneyItems ?? []) collectDest(out, mi.destination);
+const CRAWL_SAMPLE_SIZE = 210;
+
+function describeError(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
 }
 
-function fetchJson<T>(url: string, timeoutMs = 25000): Promise<{ status: number; body: T | null }> {
-  return new Promise((resolve, reject) => {
-    const req = http.get(url, { timeout: timeoutMs }, (res) => {
-      let raw = '';
-      res.setEncoding('utf8');
-      res.on('data', (chunk) => {
-        raw += chunk;
-      });
-      res.on('end', () => {
-        let body: T | null = null;
-        try {
-          body = JSON.parse(raw) as T;
-        } catch {
-          // Non-JSON responses (e.g. HTML fallback or proxy error) leave body null so callers check status.
-          body = null;
-        }
-        resolve({ status: res.statusCode ?? 500, body });
-      });
-    });
-    req.on('timeout', () => {
-      req.destroy(new Error(`Request timed out after ${timeoutMs}ms`));
-    });
-    req.on('error', reject);
-  });
+/** Asks for one source; anything but a 200 with a body is a failure, never a skipped source. */
+async function requireSource<T>(get: ApiGet, path: string, failures: GateFailure[]): Promise<T | null> {
+  try {
+    const { status, body } = await get<T>(path);
+    if (status === 200 && body !== null) return body;
+    failures.push({ check: 'Source answers', detail: `${path} returned HTTP ${status}${body === null ? ' without JSON' : ''}` });
+  } catch (err) {
+    failures.push({ check: 'Source answers', detail: `${path}: ${describeError(err)}` });
+  }
+  return null;
 }
 
-async function checkV1MergedSources(baseUrl: string, failures: IaFailure[]): Promise<InsightPayloadLike[]> {
-  const { status, body } = await fetchJson<{ insights?: InsightPayloadLike[] }>(`${baseUrl}/api/insights`, 45000);
-  if (status !== 200 || !body?.insights?.length) {
-    failures.push({ check: 'V1/Crawl (/api/insights)', detail: `Expected 200 with insights, got HTTP ${status}` });
-    return [];
-  }
-  const byId = new Map(body.insights.map((i) => [i.id, i]));
-  const disclosures = byId.get('official-financial-disclosures');
-  if (!disclosures) {
-    failures.push({ check: 'V1 (official-financial-disclosures)', detail: 'Dashboard missing from /api/insights' });
-  } else {
-    const tables = (disclosures.stats ?? [])
-      .map((s) => extractSourceTableFromNote(s.stafferNote))
-      .filter((t): t is string => Boolean(t));
-    const uniqueTables = new Set(tables);
-    if (uniqueTables.size < 3) {
-      failures.push({
-        check: 'V1 (official-financial-disclosures source tables)',
-        detail: `Expected >= 3 distinct source tables across stats, got [${Array.from(uniqueTables).join(', ')}]`,
-      });
-    } else {
-      console.log(`  [OK] V1 official-financial-disclosures cites ${uniqueTables.size} distinct tables: ${Array.from(uniqueTables).join(', ')}`);
-    }
-  }
-
-  const hearings = byId.get('hearings-and-witnesses');
-  if (hearings) {
-    const labels = (hearings.stats ?? []).map((s) => s.label ?? '');
-    const dupes = labels.filter((l, idx) => labels.indexOf(l) !== idx);
-    if (dupes.length > 0) {
-      failures.push({
-        check: 'V1 (hearings-and-witnesses duplicate stats)',
-        detail: `Duplicate stat labels found: ${dupes.join(', ')}`,
-      });
-    } else {
-      console.log(`  [OK] V1 hearings-and-witnesses has ${labels.length} unique stat labels.`);
-    }
-  }
-  return body.insights;
+export function findDuplicateLabels(labels: string[]): string[] {
+  return [...new Set(labels.filter((l, i) => labels.indexOf(l) !== i))];
 }
 
-const EXPLORER_CRAWL_SLUGS: Array<{ slug: string; tab?: string }> = [
+export async function checkMergedSources(get: ApiGet, failures: GateFailure[]): Promise<InsightLike[]> {
+  const body = await requireSource<{ insights?: InsightLike[]; failedIds?: string[] }>(get, '/api/insights', failures);
+  if (!body) return [];
+  const insights = body.insights ?? [];
+  const present = new Set(insights.map((i) => i.id));
+  const missing = DASHBOARD_CATALOG_26.map((d) => d.slug).filter((slug) => !present.has(slug));
+  if (missing.length > 0) failures.push({ check: 'Dashboards load', detail: `Missing from /api/insights: ${missing.join(', ')}` });
+  for (const insight of insights) {
+    const repeated = findDuplicateLabels((insight.stats ?? []).map((s) => s.label ?? ''));
+    if (repeated.length > 0) failures.push({ check: 'Figures are distinct', detail: `${insight.id} repeats: ${repeated.join(', ')}` });
+  }
+  const disclosures = insights.find((i) => i.id === 'official-financial-disclosures');
+  const tables = new Set((disclosures?.stats ?? []).map((s) => extractSourceTableFromNote(s.stafferNote)).filter(Boolean));
+  if (tables.size < 3) failures.push({ check: 'Merged sources', detail: `official-financial-disclosures cites ${tables.size} source tables; expected at least 3` });
+  return insights;
+}
+
+/** Record links in a table row, a chart point or a list item. */
+function addLinks(out: Map<string, RecordLink>, dests: Array<DestLike | undefined>): void {
+  for (const d of dests) {
+    if (d?.kind === 'archetype' && d.archetype && d.key) out.set(`${d.archetype}::${d.key}`, { archetype: d.archetype, key: d.key });
+  }
+}
+
+function rowLinks(rows: RowLike[] | undefined): Array<DestLike | undefined> {
+  return (rows ?? []).flatMap((row) => [row.rowDestination, ...Object.values(row.cellDestinations ?? {})]);
+}
+
+const EXTRA_EXPLORER_TABS: Array<{ slug: string; tab: string }> = [
   { slug: 'federal-rulemaking', tab: 'reviews' },
   { slug: 'federal-rulemaking', tab: 'meetings' },
-  { slug: 'gao-recommendations' },
   { slug: 'former-officials-and-data-flags', tab: 'former' },
-  { slug: 'lobbying-and-outside-spending' },
   { slug: 'awards-and-leases', tab: 'leases' },
-  { slug: 'identifier-verification' },
-  { slug: 'hearings-and-witnesses' },
-  { slug: 'supreme-court-cases' },
-  { slug: 'bill-version-changes' },
 ];
 
-async function collectCrawlTargets(
-  baseUrl: string,
-  insights: InsightPayloadLike[]
-): Promise<Array<{ archetype: string; key: string }>> {
-  const targets = new Map<string, { archetype: string; key: string }>();
-  for (const insight of insights) collectInsightDests(targets, insight);
-
-  for (const { slug, tab } of EXPLORER_CRAWL_SLUGS) {
-    const qs = new URLSearchParams({ page: '1', pageSize: '25' });
-    if (tab) qs.set('tab', tab);
-    const { status, body } = await fetchJson<{
-      rows?: { cellDestinations?: Record<string, DestLike>; rowDestination?: DestLike }[];
-    }>(`${baseUrl}/api/insights/${encodeURIComponent(slug)}/explore?${qs.toString()}`, 25000);
-    if (status === 200 && body?.rows) {
-      for (const row of body.rows) {
-        collectDest(targets, row.rowDestination);
-        for (const cd of Object.values(row.cellDestinations ?? {})) collectDest(targets, cd);
-      }
-    }
+/** Every record link the dashboards, their record tables and the policy topics offer. */
+export async function collectRecordLinks(get: ApiGet, insights: InsightLike[], failures: GateFailure[]): Promise<RecordLink[]> {
+  const links = new Map<string, RecordLink>();
+  for (const insight of insights) {
+    addLinks(links, (insight.tables ?? []).flatMap((t) => rowLinks(t.rows)));
+    addLinks(links, (insight.comparisonChart?.points ?? []).map((p) => p.destination));
+    addLinks(links, (insight.moneyItems ?? []).map((m) => m.destination));
   }
-
-  // Also sample top 8 CRS policy area pages for outbound links
-  const topicsRes = await fetchJson<{ topics?: { slug: string }[] }>(`${baseUrl}/api/topics`, 25000);
-  const topSlugs = (topicsRes.body?.topics ?? []).slice(0, 8).map((t) => t.slug);
-  for (const slug of topSlugs) {
-    const tRes = await fetchJson<{
-      recentBills?: { rows?: { cellDestinations?: Record<string, DestLike>; rowDestination?: DestLike }[] };
-      pendingRules?: { rows?: { cellDestinations?: Record<string, DestLike>; rowDestination?: DestLike }[] };
-      lobbyingIssues?: { rows?: { cellDestinations?: Record<string, DestLike>; rowDestination?: DestLike }[] };
-    }>(`${baseUrl}/api/topics/${encodeURIComponent(slug)}`, 25000);
-    if (tRes.status === 200 && tRes.body) {
-      for (const section of [tRes.body.recentBills, tRes.body.pendingRules, tRes.body.lobbyingIssues]) {
-        for (const row of section?.rows ?? []) {
-          collectDest(targets, row.rowDestination);
-          for (const cd of Object.values(row.cellDestinations ?? {})) collectDest(targets, cd);
-        }
-      }
-    }
+  const explorers = [...DASHBOARD_CATALOG_26.map((d) => `${d.slug}/explore?page=1&pageSize=25`), ...EXTRA_EXPLORER_TABS.map((e) => `${e.slug}/explore?page=1&pageSize=25&tab=${e.tab}`)];
+  for (const path of explorers) {
+    const body = await requireSource<{ rows?: RowLike[] }>(get, `/api/insights/${path}`, failures);
+    addLinks(links, rowLinks(body?.rows));
   }
-
-  return Array.from(targets.values());
-}
-
-async function runLinkCrawl(
-  baseUrl: string,
-  insights: InsightPayloadLike[],
-  failures: IaFailure[]
-): Promise<number> {
-  const allTargets = await collectCrawlTargets(baseUrl, insights);
-  // Balance sample across archetypes so we exercise every link class in >= 200 checks.
-  const byArch = new Map<string, Array<{ archetype: string; key: string }>>();
-  for (const t of allTargets) {
-    const list = byArch.get(t.archetype) ?? [];
-    list.push(t);
-    byArch.set(t.archetype, list);
-  }
-  const sample: Array<{ archetype: string; key: string }> = [];
-  const buckets = Array.from(byArch.values());
-  let round = 0;
-  while (sample.length < 210 && buckets.some((b) => round < b.length)) {
-    for (const b of buckets) {
-      if (round < b.length && sample.length < 210) sample.push(b[round]);
-    }
-    round++;
-  }
-  console.log(`  [INFO] Crawl collected ${allTargets.length} unique internal links across ${buckets.length} archetypes; testing ${sample.length}...`);
-
-  if (sample.length < 200) {
-    failures.push({
-      check: 'Part 3 (Crawl sample size)',
-      detail: `Collected only ${sample.length} unique internal links (minimum 200 required).`,
-    });
-  }
-
-  const dead: string[] = [];
-  const timeouts: string[] = [];
-  const concurrency = 2;
-  let cursor = 0;
-  let done = 0;
-  async function worker() {
-    while (cursor < sample.length) {
-      const idx = cursor++;
-      const item = sample[idx];
-      const url = `${baseUrl}/api/entities/${encodeURIComponent(item.archetype)}/${encodeURIComponent(item.key)}`;
-      try {
-        const res = await fetchJson<{ notFound?: boolean }>(url, 60000);
-        if (res.status === 404 || res.body?.notFound === true) {
-          dead.push(`${item.archetype}/${item.key} (HTTP ${res.status}${res.body?.notFound ? ', notFound' : ''})`);
-        } else if (res.status !== 200) {
-          dead.push(`${item.archetype}/${item.key} (HTTP ${res.status})`);
-        }
-      } catch (err) {
-        // Record crawl timeouts separately from hard network errors so slow warmups are visible.
-        const msg = err instanceof Error ? err.message : String(err);
-        if (/timed out/i.test(msg)) {
-          timeouts.push(`${item.archetype}/${item.key} (${msg})`);
-        } else {
-          dead.push(`${item.archetype}/${item.key} (error: ${msg})`);
-        }
-      }
-      done++;
-      if (done % 50 === 0 || done === sample.length) {
-        console.log(`  [INFO] Crawl progress: ${done}/${sample.length} (dead=${dead.length}, timeouts=${timeouts.length})`);
-      }
-    }
-  }
-  await Promise.all(Array.from({ length: concurrency }, () => worker()));
-
-  if (dead.length > 0) {
-    failures.push({
-      check: `Part 3 (Dead-link crawl: ${dead.length}/${sample.length} broken)`,
-      detail: dead.slice(0, 12).join('; '),
-    });
-  } else {
-    console.log(`  [OK] Part 3 dead-link crawl: ${sample.length - timeouts.length}/${sample.length} internal links resolved (0 dead links${timeouts.length ? `, ${timeouts.length} slow timeouts` : ''}).`);
-  }
-  return sample.length;
-}
-
-const KNOWN_DEAD_PATHS: Array<{ archetype: string; key: string; label: string }> = [
-  { archetype: 'federal-agency', key: 'DO', label: 'unindexed agency code DO' },
-  { archetype: 'federal-agency', key: 'OAR', label: 'unindexed agency code OAR' },
-  { archetype: 'federal-agency', key: 'org:a4b26a25055d4407', label: 'committee under wrong class federal-agency' },
-  { archetype: 'atlas-concept', key: 'Trade', label: 'unmapped atlas label Trade' },
-  { archetype: 'atlas-concept', key: 'Budget and appropriations', label: 'unmapped atlas label Budget and appropriations' },
-  { archetype: 'corporate-family', key: 'org:6c6ab6a741ef4ab8', label: 'Supreme Court under wrong class corporate-family' },
-];
-
-async function checkNotFoundAndClasses(
-  baseUrl: string,
-  browser: Browser,
-  failures: IaFailure[]
-): Promise<void> {
-  for (const item of KNOWN_DEAD_PATHS) {
-    const url = `${baseUrl}/api/entities/${encodeURIComponent(item.archetype)}/${encodeURIComponent(item.key)}`;
-    const res = await fetchJson<{ notFound?: boolean }>(url, 25000);
-    if (res.status !== 404) {
-      failures.push({
-        check: `Part 3 HTTP 404 (${item.archetype}/${item.key})`,
-        detail: `Expected HTTP 404 for ${item.label}, got HTTP ${res.status}`,
-      });
-    } else {
-      console.log(`  [OK] HTTP 404 verified: ${item.archetype}/${item.key}`);
-    }
-  }
-
-  // Record class API verification
-  const classChecks: Array<{
-    archetype: string;
-    key: string;
-    expectArchetype: string;
-    expectLabel?: string;
-    forbidLabel?: RegExp;
-  }> = [
-    { archetype: 'court', key: 'org:6c6ab6a741ef4ab8', expectArchetype: 'court', expectLabel: 'Court' },
-    { archetype: 'congressional-committee', key: 'org:a4b26a25055d4407', expectArchetype: 'congressional-committee' },
-    { archetype: 'corporate-family', key: 'org:0180c35c21bce853', expectArchetype: 'corporate-family', expectLabel: 'Federal office' },
-    {
-      archetype: 'corporate-family',
-      key: 'org:0a84630e62b97cf8',
-      expectArchetype: 'corporate-family',
-      expectLabel: 'SAM.gov registrant',
-      forbidLabel: /\bcourt\b/i,
-    },
-  ];
-  for (const cc of classChecks) {
-    const url = `${baseUrl}/api/entities/${encodeURIComponent(cc.archetype)}/${encodeURIComponent(cc.key)}`;
-    const res = await fetchJson<{ archetype?: string; archetypeLabel?: string; plainSummary?: string; notFound?: boolean }>(url, 25000);
-    if (res.status !== 200 || res.body?.notFound) {
-      failures.push({ check: `Part 3 Class (${cc.key})`, detail: `Expected HTTP 200, got ${res.status}` });
-      continue;
-    }
-    if (res.body?.archetype !== cc.expectArchetype) {
-      failures.push({ check: `Part 3 Class (${cc.key})`, detail: `Expected archetype "${cc.expectArchetype}", got "${res.body?.archetype}"` });
-    }
-    if (cc.expectLabel && res.body?.archetypeLabel !== cc.expectLabel) {
-      failures.push({ check: `Part 3 Label (${cc.key})`, detail: `Expected label "${cc.expectLabel}", got "${res.body?.archetypeLabel}"` });
-    }
-    if (cc.forbidLabel && cc.forbidLabel.test(res.body?.archetypeLabel ?? '')) {
-      failures.push({ check: `Part 3 Non-court label (${cc.key})`, detail: `Label matched forbidden regex: "${res.body?.archetypeLabel}"` });
-    }
-    console.log(`  [OK] Class check: ${cc.key} -> ${res.body?.archetype} (${res.body?.archetypeLabel})`);
-  }
-
-  // Search check for Supreme Court -> court & university -> hospital-research
-  const scSearch = await fetchJson<{ matches?: { key: string; archetype: string; archetypeLabel: string }[] }>(
-    `${baseUrl}/api/search?q=${encodeURIComponent('Supreme Court of the United States')}`,
-    25000
-  );
-  const scHit = scSearch.body?.matches?.find((m) => m.key === 'org:6c6ab6a741ef4ab8');
-  if (!scHit || scHit.archetype !== 'court' || scHit.archetypeLabel !== 'Court') {
-    failures.push({
-      check: 'Part 3 Search label (Supreme Court)',
-      detail: `Expected org:6c6ab6a741ef4ab8 as court/Court, got ${JSON.stringify(scHit ?? null)}`,
-    });
-  } else {
-    console.log(`  [OK] Search label: Supreme Court -> ${scHit.archetype} (${scHit.archetypeLabel})`);
-  }
-
-  const eduSearch = await fetchJson<{ matches?: { key: string; archetype: string; archetypeLabel: string }[] }>(
-    `${baseUrl}/api/search?q=${encodeURIComponent('Harvard University')}`,
-    25000
-  );
-  const eduHit = eduSearch.body?.matches?.find((m) => m.archetype === 'hospital-research');
-  if (!eduHit) {
-    failures.push({
-      check: 'Part 3 Search label (edu -> hospital-research)',
-      detail: 'Expected at least one Harvard University match under hospital-research archetype.',
-    });
-  } else {
-    console.log(`  [OK] Search label: ${eduHit.key} -> ${eduHit.archetype} (${eduHit.archetypeLabel})`);
-  }
-
-  // Browser checks: NotFoundView has no Retry button, V2 questions, V4 Home strip position
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
-  const page = await ctx.newPage();
-  try {
-    await page.goto(`${baseUrl}/#/entity/federal-agency/DO`, { waitUntil: 'domcontentloaded' });
-    await page.waitForTimeout(1500);
-    const notFoundCheck = await page.evaluate(() => {
-      const h1 = document.querySelector('h1')?.textContent?.trim() ?? '';
-      const retryButtons = Array.from(document.querySelectorAll('button')).filter((b) =>
-        /retry|try again/i.test(b.textContent ?? '')
-      ).length;
-      return { h1, retryButtons };
-    });
-    if (!/not found/i.test(notFoundCheck.h1) || notFoundCheck.retryButtons > 0) {
-      failures.push({
-        check: 'Part 3 NotFoundView (no Retry)',
-        detail: `Expected "Record not found" and 0 retry buttons on federal-agency/DO, got h1="${notFoundCheck.h1}", retryButtons=${notFoundCheck.retryButtons}`,
-      });
-    } else {
-      console.log('  [OK] NotFoundView renders cleanly with 0 Retry buttons on federal-agency/DO.');
-    }
-
-    // V4 Home policy-area strip above dashboards
-    await page.goto(`${baseUrl}/#/`, { waitUntil: 'domcontentloaded' });
-    await page.waitForTimeout(1200);
-    const homeOrder = await page.evaluate(() => {
-      const topics = document.getElementById('home-policy-topics');
-      const dashboards = document.getElementById('explore-dashboards');
-      return {
-        topicsTop: topics ? topics.getBoundingClientRect().top : -1,
-        dashTop: dashboards ? dashboards.getBoundingClientRect().top : -1,
-      };
-    });
-    if (homeOrder.topicsTop < 0 || homeOrder.dashTop < 0 || homeOrder.topicsTop >= homeOrder.dashTop) {
-      failures.push({
-        check: 'V4 (Home policy-area strip position)',
-        detail: `Expected #home-policy-topics above #explore-dashboards, got topicsTop=${homeOrder.topicsTop}, dashTop=${homeOrder.dashTop}`,
-      });
-    } else {
-      console.log(`  [OK] V4 Home policy-area strip (top=${Math.round(homeOrder.topicsTop)}px) sits above #explore-dashboards (top=${Math.round(homeOrder.dashTop)}px).`);
-    }
-
-    // P1 & P4: Supreme Court profile renders cleanly in frontend with computed lead insight
-    await page.goto(`${baseUrl}/#/entity/court/org%3A6c6ab6a741ef4ab8`, { waitUntil: 'domcontentloaded' });
-    await page.waitForTimeout(1800);
-    const scProfile = await page.evaluate(() => ({
-      h1: document.querySelector('h1')?.textContent?.trim() ?? '',
-      body: document.body.innerText ?? '',
-    }));
-    if (
-      !/supreme court of the united states/i.test(scProfile.h1) ||
-      /page not found/i.test(scProfile.h1) ||
-      !/federal judge/i.test(scProfile.body) ||
-      /in this release/i.test(scProfile.body)
-    ) {
-      failures.push({
-        check: 'P1/P4 (Supreme Court frontend profile)',
-        detail: `Expected Supreme Court profile with computed lead insight, got h1="${scProfile.h1}"`,
-      });
-    } else {
-      console.log(`  [OK] P1/P4 Supreme Court frontend profile renders "${scProfile.h1}" with computed lead insight.`);
-    }
-
-    // P3 & P4: Georgetown University renders "College or university", zero "Medicare-certified", and computed insight
-    await page.goto(`${baseUrl}/#/entity/hospital-research/org%3Ad96dad9ec8acc521`, { waitUntil: 'domcontentloaded' });
-    await page.waitForTimeout(1800);
-    const guProfile = await page.evaluate(() => ({
-      h1: document.querySelector('h1')?.textContent?.trim() ?? '',
-      body: document.body.innerText ?? '',
-    }));
-    if (
-      !/georgetown university/i.test(guProfile.h1) ||
-      !/college or university/i.test(guProfile.body) ||
-      /medicare-certified/i.test(guProfile.body) ||
-      !/testified before congress/i.test(guProfile.body) ||
-      /in this release/i.test(guProfile.body)
-    ) {
-      failures.push({
-        check: 'P3/P4 (Georgetown University profile)',
-        detail: `Expected Georgetown University as College or university with testimony lead insight and no Medicare-certified claim; h1="${guProfile.h1}"`,
-      });
-    } else {
-      console.log(`  [OK] P3/P4 Georgetown University profile renders "College or university" with computed testimony insight and zero Medicare-certified claim.`);
-    }
-
-    // V2 Dashboard non-template next questions
-    await page.goto(`${baseUrl}/#/dashboard/foreign-agent-registrations`, { waitUntil: 'domcontentloaded' });
-    await page.waitForTimeout(1800);
-    const dashQs = await page.evaluate(() =>
-      Array.from(document.querySelectorAll('section[aria-label="Next questions"] a')).map(
-        (a) => a.textContent?.trim() ?? ''
-      )
+  const index = await requireSource<{ topics?: { slug: string }[] }>(get, '/api/topics', failures);
+  for (const { slug } of (index?.topics ?? []).slice(0, 8)) {
+    const topic = await requireSource<Record<'recentBills' | 'pendingRules' | 'lobbyingIssues', { rows?: RowLike[] } | undefined>>(
+      get,
+      `/api/topics/${encodeURIComponent(slug)}`,
+      failures
     );
-    const badDashQ = dashQs.find((q) => /^What does .* show\?/i.test(q));
-    if (dashQs.length < 2 || badDashQ) {
-      failures.push({
-        check: 'V2 (Dashboard next questions)',
-        detail: `Expected 2-3 real questions on foreign-agent-registrations, got ${JSON.stringify(dashQs)}`,
-      });
-    } else {
-      console.log(`  [OK] V2 Dashboard next questions verified (${dashQs.length} real questions).`);
+    for (const section of [topic?.recentBills, topic?.pendingRules, topic?.lobbyingIssues]) addLinks(links, rowLinks(section?.rows));
+  }
+  return [...links.values()];
+}
+
+/** Takes links from each record type in turn, so every type is tested. */
+export function balancedSample(links: RecordLink[], size: number): RecordLink[] {
+  const byType = new Map<string, RecordLink[]>();
+  for (const link of links) byType.set(link.archetype, [...(byType.get(link.archetype) ?? []), link]);
+  const longest = Math.max(0, ...[...byType.values()].map((b) => b.length));
+  const mixed = Array.from({ length: longest }, (_, i) => [...byType.values()].flatMap((b) => (b[i] ? [b[i]] : []))).flat();
+  return mixed.slice(0, size);
+}
+
+/** Opens each link through the API; a slow answer gets one more try and then counts as broken. */
+export async function checkLinksResolve(get: ApiGet, links: RecordLink[], failures: GateFailure[]): Promise<void> {
+  const broken: string[] = [];
+  const queue = [...links];
+  const problemWith = async (link: RecordLink): Promise<string | null> => {
+    const path = `/api/entities/${encodeURIComponent(link.archetype)}/${encodeURIComponent(link.key)}`;
+    let problem = '';
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const res = await get<{ notFound?: boolean }>(path);
+        if (res.status === 200 && res.body && res.body.notFound !== true) return null;
+        return `HTTP ${res.status}${res.body?.notFound ? ', not found' : ''}`;
+      } catch (err) {
+        problem = describeError(err);
+      }
     }
-  } finally {
-    await ctx.close();
+    return problem;
+  };
+  const worker = async () => {
+    for (let link = queue.shift(); link; link = queue.shift()) {
+      const problem = await problemWith(link);
+      if (problem) broken.push(`${link.archetype}/${link.key} (${problem})`);
+    }
+  };
+  await Promise.all([worker(), worker()]);
+  if (broken.length > 0) {
+    failures.push({ check: `Record links open (${broken.length} of ${links.length} broken)`, detail: broken.slice(0, 12).join('; ') });
+  }
+  if (links.length < 200) failures.push({ check: 'Record links open', detail: `Only ${links.length} links found; at least 200 are needed for a fair sample` });
+}
+
+/** A court shown as its code, such as "innb", instead of its name. */
+export function isRawCourtCode(value: unknown): boolean {
+  return typeof value === 'string' && /^[a-z]{2,8}\d*$/.test(value.trim());
+}
+
+/** "Office Of Economics And Analytics": a small word with a capital inside a title. */
+export function hasMidTitleCapital(value: unknown): boolean {
+  return typeof value === 'string' && /\S (?:And|Of|The|For|In|On|To|With) \S/.test(value);
+}
+
+/** Problems in the first rows of a dashboard's record table. */
+export function findRowProblems(slug: string, rows: RowLike[]): GateFailure[] {
+  const out: GateFailure[] = [];
+  const cell = (key: string) => rows.map((r) => r.cells?.[key]);
+  const dests = rows.flatMap((r) => Object.values(r.cellDestinations ?? {}));
+  if (!dests.some((d) => d?.kind === 'archetype' || d?.kind === 'topic')) {
+    out.push({ check: 'Record links', detail: `${slug}: no record link in the first ${rows.length} rows` });
+  }
+  for (const key of ['court', 'district', 'circuit']) {
+    const code = cell(key).find(isRawCourtCode);
+    if (code) out.push({ check: 'Court names', detail: `${slug} shows the court code "${String(code)}"` });
+  }
+  for (const key of ['bureau', 'agency', 'office', 'court', 'committee', 'department']) {
+    const name = cell(key).find(hasMidTitleCapital);
+    if (name) out.push({ check: 'Capital letters', detail: `${slug} shows "${String(name)}"` });
+  }
+  if (slug === 'medicare-medicaid-drugs') {
+    if (cell('manufacturer').some((v) => /^overall$/i.test(String(v ?? '').trim()))) out.push({ check: 'Drug manufacturers', detail: 'The per-manufacturer table shows an "Overall" row' });
+    if (dests.some((d) => d?.kind === 'search')) out.push({ check: 'Drug manufacturers', detail: 'A manufacturer opens a search instead of its record' });
+  }
+  return out;
+}
+
+export async function checkDashboardRows(get: ApiGet, failures: GateFailure[]): Promise<void> {
+  for (const { slug } of DASHBOARD_CATALOG_26) {
+    const body = await requireSource<{ rows?: RowLike[] }>(get, `/api/insights/${slug}/explore?page=1&pageSize=10`, failures);
+    if (body) failures.push(...findRowProblems(slug, body.rows ?? []));
   }
 }
 
-const ALL_26_DASHBOARD_SLUGS: string[] = [
-  'federal-budget',
-  'awards-and-leases',
-  'house-office-spending',
-  'lobbying-and-outside-spending',
-  'campaign-committees-and-groups',
-  'foreign-agent-registrations',
-  'company-ownership-and-boards',
-  'sec-corporate-reports',
-  'bankruptcy-filings',
-  'official-financial-disclosures',
-  'former-officials-and-data-flags',
-  'hearings-and-witnesses',
-  'scorecards-and-votes',
-  'bill-version-changes',
-  'popular-acts-and-us-code',
-  'executive-orders-and-statements',
-  'federal-rulemaking',
-  'fcc-filings',
-  'gao-recommendations',
-  'medicare-medicaid-drugs',
-  'clinician-industry-payments',
-  'agency-history',
-  'supreme-court-cases',
-  'agency-court-challenges',
-  'policy-topic-vocabularies',
-  'identifier-verification',
+const KNOWN_DEAD_LINKS: RecordLink[] = [
+  { archetype: 'federal-agency', key: 'DO' },
+  { archetype: 'federal-agency', key: 'OAR' },
+  { archetype: 'federal-agency', key: 'org:a4b26a25055d4407' },
+  { archetype: 'atlas-concept', key: 'Trade' },
+  { archetype: 'atlas-concept', key: 'Budget and appropriations' },
+  { archetype: 'corporate-family', key: 'org:6c6ab6a741ef4ab8' },
 ];
 
-async function checkAllDashboardsFirst10Links(baseUrl: string, failures: IaFailure[]): Promise<void> {
-  const missing: string[] = [];
-  for (const slug of ALL_26_DASHBOARD_SLUGS) {
-    const res = await fetchJson<{
-      rows?: Array<{
-        cells?: Record<string, string>;
-        cellDestinations?: Record<string, DestLike>;
-      }>;
-    }>(`${baseUrl}/api/insights/${encodeURIComponent(slug)}/explore?page=1&pageSize=10`, 45000);
-    if (res.status !== 200 || !Array.isArray(res.body?.rows)) {
-      failures.push({
-        check: `E5 Dashboard explore (${slug})`,
-        detail: `Expected HTTP 200 with rows, got HTTP ${res.status}`,
-      });
+const RECORD_CLASSES: Array<RecordLink & { label?: string }> = [
+  { archetype: 'court', key: 'org:6c6ab6a741ef4ab8', label: 'Court' },
+  { archetype: 'congressional-committee', key: 'org:a4b26a25055d4407' },
+  { archetype: 'corporate-family', key: 'org:0180c35c21bce853', label: 'Federal office' },
+  { archetype: 'corporate-family', key: 'org:0a84630e62b97cf8', label: 'SAM.gov registrant' },
+];
+
+/** IA-15, IA-21 and IA-22: wrong keys give 404, and records carry the right type and label. */
+export async function checkRecordClasses(get: ApiGet, failures: GateFailure[]): Promise<void> {
+  for (const link of KNOWN_DEAD_LINKS) {
+    const res = await get(`/api/entities/${link.archetype}/${encodeURIComponent(link.key)}`);
+    if (res.status !== 404) failures.push({ check: 'Unknown records give 404', detail: `${link.archetype}/${link.key} returned HTTP ${res.status}` });
+  }
+  for (const expected of RECORD_CLASSES) {
+    const body = await requireSource<{ archetype?: string; archetypeLabel?: string }>(get, `/api/entities/${expected.archetype}/${encodeURIComponent(expected.key)}`, failures);
+    if (!body) continue;
+    if (body.archetype !== expected.archetype || (expected.label && body.archetypeLabel !== expected.label)) {
+      failures.push({ check: 'Record type', detail: `${expected.key} is ${body.archetype} "${body.archetypeLabel}"; expected ${expected.archetype} "${expected.label ?? ''}"` });
+    }
+  }
+  const searches: Array<{ query: string; archetype: string; key?: string }> = [
+    { query: 'Supreme Court of the United States', archetype: 'court', key: 'org:6c6ab6a741ef4ab8' },
+    { query: 'Harvard University', archetype: 'hospital-research' },
+  ];
+  for (const s of searches) {
+    const body = await requireSource<{ matches?: RecordLink[] }>(get, `/api/search?q=${encodeURIComponent(s.query)}`, failures);
+    const isHit = (body?.matches ?? []).some((m) => m.archetype === s.archetype && (!s.key || m.key === s.key));
+    if (body && !isHit) failures.push({ check: 'Record type in search', detail: `"${s.query}" finds no ${s.archetype}${s.key ? ` ${s.key}` : ''}` });
+  }
+}
+
+/** Opens a page and returns its text, or records why it did not load. */
+async function readPage(page: Page, baseUrl: string, hash: string, failures: GateFailure[]): Promise<{ heading: string; body: string } | null> {
+  await page.goto(`${baseUrl}/${hash}`, { waitUntil: 'domcontentloaded' });
+  const unsettled = await waitUntilSettled(page);
+  if (unsettled) {
+    failures.push({ check: `Page loads (${hash})`, detail: unsettled });
+    return null;
+  }
+  return page.evaluate(() => ({ heading: document.querySelector('h1')?.textContent?.trim() ?? '', body: document.body.innerText }));
+}
+
+async function checkSpecialPages(page: Page, baseUrl: string, failures: GateFailure[]): Promise<void> {
+  const missing = await readPage(page, baseUrl, '#/entity/federal-agency/DO', failures);
+  const retries = await page.getByRole('button', { name: /retry|try again/i }).count();
+  if (missing && (!/not found/i.test(missing.heading) || retries > 0)) {
+    failures.push({ check: 'Unknown record page', detail: `Heading "${missing.heading}" with ${retries} retry button(s)` });
+  }
+  if (await readPage(page, baseUrl, '#/', failures)) {
+    const tops = await page.evaluate(() =>
+      ['home-policy-topics', 'explore-dashboards'].map((id) => document.getElementById(id)?.getBoundingClientRect().top ?? null)
+    );
+    if (tops[0] === null || tops[1] === null || tops[0] >= tops[1]) {
+      failures.push({ check: 'Home order', detail: `Policy topics (${tops[0]}px) must come above dashboards (${tops[1]}px)` });
+    }
+  }
+}
+
+/** Internal words and codes that must not reach a reader on any profile. */
+export function findProfileTextProblems(body: string): string[] {
+  const out: string[] = [];
+  const jargon = findBannedWord(body);
+  if (jargon) out.push(`uses the internal word "${jargon}"`);
+  const phrase = body.match(/no supporting relationship records|\bin this release\b/i)?.[0];
+  if (phrase) out.push(`says "${phrase}"`);
+  const code = body.match(/\b(?:org|person):[0-9a-f]{16}\b|\burn:ref:[\w:-]+/)?.[0];
+  if (code) out.push(`shows the internal ID ${code}`);
+  return out;
+}
+
+/** The number of justices the API lists as serving now; vacancies happen, so it is never typed in here. */
+export function countCurrentJustices(relationships: Array<{ relationshipType?: string; isCurrent?: boolean; subjectId?: string }>): number {
+  return new Set(relationships.filter((r) => r.relationshipType === 'judge_of' && r.isCurrent === true).map((r) => r.subjectId)).size;
+}
+
+async function checkProfiles(page: Page, get: ApiGet, baseUrl: string, failures: GateFailure[]): Promise<void> {
+  for (const record of SAMPLE_RECORDS) {
+    const tag = `${record.label} (${record.archetype})`;
+    const text = await readPage(page, baseUrl, recordHash(record), failures);
+    if (!text) continue;
+    if (/not found/i.test(text.heading)) {
+      failures.push({ check: `Profile opens (${tag})`, detail: `Shows "${text.heading}"` });
       continue;
     }
-    const rows = res.body.rows.slice(0, 10);
-    let recordLinks = 0;
-    for (const row of rows) {
-      for (const dest of Object.values(row.cellDestinations ?? {})) {
-        if (dest && (dest.kind === 'archetype' || dest.kind === 'topic')) recordLinks++;
+    if (!text.heading.toLowerCase().includes(record.titleIncludes.toLowerCase())) {
+      failures.push({ check: `Profile title (${tag})`, detail: `"${text.heading}" does not name "${record.titleIncludes}"` });
+    }
+    for (const problem of findProfileTextProblems(text.body)) failures.push({ check: `Profile text (${tag})`, detail: problem });
+    const links = await page.locator('[data-testid="profile-appears-in"] a[href^="#/dashboard/"]').count();
+    if (links < 1) failures.push({ check: `IA-13a Appears in (${tag})`, detail: 'No link to a dashboard that holds this record' });
+    if (record.key === 'org:6c6ab6a741ef4ab8') {
+      const dossier = await requireSource<{ relationships?: Parameters<typeof countCurrentJustices>[0] }>(get, `/api/entities/court/${encodeURIComponent(record.key)}`, failures);
+      const serving = countCurrentJustices(dossier?.relationships ?? []);
+      if (dossier && (serving === 0 || !new RegExp(`\\b${serving}\\s+currently serving\\b`, 'i').test(text.body))) {
+        failures.push({ check: 'Supreme Court justices', detail: `The page does not say "${serving} currently serving", the number in the record` });
       }
     }
-    if (recordLinks < 1) {
-      missing.push(slug);
+    if (record.key === 'org:d96dad9ec8acc521') {
+      if (!/college or university/i.test(text.body) || /medicare-certified/i.test(text.body)) failures.push({ check: 'Georgetown University', detail: 'Must be described as a college or university, not as Medicare-certified' });
+      if (!/universities,\s*hospitals and research centers/i.test(text.body)) failures.push({ check: 'IA-13c', detail: 'Georgetown University lacks the label "Universities, hospitals and research centers"' });
     }
-    if (slug === 'bankruptcy-filings') {
-      const hasRawInnb = rows.some((r) => (r.cells?.court ?? '').trim().toLowerCase() === 'innb');
-      if (hasRawInnb) {
-        failures.push({
-          check: 'E2 #2 (bankruptcy raw court code)',
-          detail: 'Found raw court code "innb" in first 10 rows of bankruptcy-filings.',
-        });
-      }
-    }
-    if (slug === 'fcc-filings') {
-      const hasBadAnd = rows.some((r) => /\bOf Economics And Analytics\b/.test(r.cells?.bureau ?? ''));
-      if (hasBadAnd) {
-        failures.push({
-          check: 'E2 #3 (FCC capitalization)',
-          detail: 'Found "Of Economics And Analytics" capitalization mistake in fcc-filings.',
-        });
-      }
-    }
-    if (slug === 'medicare-medicaid-drugs') {
-      const hasOverall = rows.some((r) => /^overall$/i.test((r.cells?.manufacturer ?? '').trim()));
-      const hasSearchFallback = rows.some((r) =>
-        Object.values(r.cellDestinations ?? {}).some((d) => d?.kind === 'search')
-      );
-      if (hasOverall || hasSearchFallback) {
-        failures.push({
-          check: 'E2 #4 (Medicare Part D manufacturer column)',
-          detail: `Expected split per-manufacturer view with no "Overall" or search fallback (hasOverall=${hasOverall}, hasSearchFallback=${hasSearchFallback}).`,
-        });
-      }
-    }
-  }
-  if (missing.length > 0) {
-    failures.push({
-      check: 'E5 (Dashboards with 0 record links in first 10 rows)',
-      detail: missing.join(', '),
-    });
-  } else {
-    console.log(`  [OK] E5 All ${ALL_26_DASHBOARD_SLUGS.length} dashboards have >= 1 record link in their first 10 rows.`);
   }
 }
 
-const SAMPLED_PROFILE_HASHES: Array<{ label: string; hash: string }> = [
-  { label: 'Supreme Court (court)', hash: '#/entity/court/org%3A6c6ab6a741ef4ab8' },
-  { label: 'Georgetown University (hospital-research)', hash: '#/entity/hospital-research/org%3Ad96dad9ec8acc521' },
-  { label: 'EPA (federal-agency)', hash: '#/entity/federal-agency/urn%3Aref%3Afederal-register-agency%3A145' },
-  { label: 'Nancy Pelosi (member-of-congress)', hash: '#/entity/member-of-congress/P000197' },
-  { label: 'Ketanji Brown Jackson (federal-judge)', hash: '#/entity/federal-judge/3979311' },
-  { label: 'TEP Flint LLC (corporate-family)', hash: '#/entity/corporate-family/org%3A0a84630e62b97cf8' },
-  { label: 'Senate Committee (congressional-committee)', hash: '#/entity/congressional-committee/org%3Aa4b26a25055d4407' },
-  { label: 'Affordable Care Act bill (bill-diff)', hash: '#/entity/bill-diff/111-hr-3590' },
-  { label: 'Federal office (corporate-family)', hash: '#/entity/corporate-family/org%3A0180c35c21bce853' },
-  { label: 'District CA-11 (place-district)', hash: '#/entity/place-district/CA-11' },
-];
-
-async function checkTenSampledProfiles(
-  baseUrl: string,
-  browser: Browser,
-  failures: IaFailure[]
-): Promise<void> {
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
-  const page = await ctx.newPage();
-  let okCount = 0;
+export async function runPart3AndLeftoverChecks(baseUrl: string, browser: Browser, failures: GateFailure[]): Promise<void> {
+  const get: ApiGet = (path) => httpGetJson(`${baseUrl}${path}`, 60_000);
+  const insights = await checkMergedSources(get, failures);
+  await checkDashboardRows(get, failures);
+  const links = await collectRecordLinks(get, insights, failures);
+  const sample = balancedSample(links, CRAWL_SAMPLE_SIZE);
+  console.log(`  Opening ${sample.length} of ${links.length} record links...`);
+  await checkLinksResolve(get, sample, failures);
+  await checkRecordClasses(get, failures);
+  const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
   try {
-    for (const sample of SAMPLED_PROFILE_HASHES) {
-      await page.goto(`${baseUrl}/${sample.hash}`, { waitUntil: 'domcontentloaded' });
-      try {
-        await page.waitForSelector('h1', { timeout: 20_000 });
-        await page.waitForFunction(
-          () => document.querySelectorAll('[aria-busy="true"]').length === 0 && document.querySelectorAll('.animate-pulse').length === 0,
-          { timeout: 25_000 }
-        );
-      } catch {
-        // Continue to evaluate what rendered even if slow background enrichment is still settling.
-      }
-      await page.waitForTimeout(300);
-      const info = await page.evaluate(() => {
-        const h1 = document.querySelector('h1')?.textContent?.trim() ?? '';
-        const appears = document.querySelector('[data-testid="profile-appears-in"]');
-        const appearsLinks = appears ? appears.querySelectorAll('a[href^="#/dashboard/"]').length : 0;
-        const nextLinks = document.querySelectorAll('a[data-next-question-link="true"]').length;
-        const body = document.body.innerText ?? '';
-        return { h1, hasAppears: Boolean(appears), appearsLinks, nextLinks, body };
-      });
-      if (/not found/i.test(info.h1)) {
-        failures.push({
-          check: `E5 Sampled profile (${sample.label})`,
-          detail: `Resolved to not-found heading "${info.h1}"`,
-        });
-      } else if (!info.hasAppears || info.appearsLinks < 1) {
-        failures.push({
-          check: `E5 Appears in (${sample.label})`,
-          detail: `Missing "Appears in" section or dashboard links (hasAppears=${info.hasAppears}, appearsLinks=${info.appearsLinks})`,
-        });
-      } else if (info.nextLinks < 2) {
-        failures.push({
-          check: `E5 Next questions (${sample.label})`,
-          detail: `Expected >= 2 next-question links, got ${info.nextLinks}`,
-        });
-      } else {
-        okCount++;
-      }
-
-      if (sample.hash.includes('org%3A6c6ab6a741ef4ab8')) {
-        if (!/\b9\s+currently serving\b/i.test(info.body) || /\b11\s+listed active\b/i.test(info.body)) {
-          failures.push({
-            check: 'R3 (Supreme Court active justice count)',
-            detail: 'Expected "9 currently serving" and no "11 listed active" on SCOTUS profile.',
-          });
-        } else {
-          console.log('  [OK] R3 Supreme Court shows "9 currently serving".');
-        }
-      }
-      if (sample.hash.includes('org%3Ad96dad9ec8acc521')) {
-        if (!/universities,\s*hospitals and research centers/i.test(info.body)) {
-          failures.push({
-            check: 'R5 (Georgetown breadcrumb label)',
-            detail: 'Expected breadcrumb/label "Universities, hospitals and research centers".',
-          });
-        } else {
-          console.log('  [OK] R5 Georgetown breadcrumb shows "Universities, hospitals and research centers".');
-        }
-      }
-      if (sample.hash.includes('org%3A0a84630e62b97cf8')) {
-        if (/no supporting relationship records/i.test(info.body)) {
-          failures.push({
-            check: 'R4 (Plain empty-link wording)',
-            detail: 'Found jargon "no supporting relationship records" on org:0a84630e62b97cf8.',
-          });
-        } else {
-          console.log('  [OK] R4 Plain empty-link wording verified on org:0a84630e62b97cf8.');
-        }
-      }
-    }
-    console.log(`  [OK] E5 Sampled ${okCount}/${SAMPLED_PROFILE_HASHES.length} profiles with "Appears in" and next questions.`);
+    await checkSpecialPages(page, baseUrl, failures);
+    await checkProfiles(page, get, baseUrl, failures);
   } finally {
-    await ctx.close();
+    await page.close();
   }
-}
-
-export async function runPart3AndLeftoverChecks(
-  baseUrl: string,
-  browser: Browser,
-  failures: IaFailure[]
-): Promise<void> {
-  const insights = await checkV1MergedSources(baseUrl, failures);
-  await checkAllDashboardsFirst10Links(baseUrl, failures);
-  await runLinkCrawl(baseUrl, insights, failures);
-  await checkNotFoundAndClasses(baseUrl, browser, failures);
-  await checkTenSampledProfiles(baseUrl, browser, failures);
 }

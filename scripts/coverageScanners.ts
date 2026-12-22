@@ -9,6 +9,7 @@ import {
   identifierName,
   isFunctionNode,
   lineNumberAt,
+  nearestAncestor,
   nodeField,
   nodeList,
   parseSource,
@@ -79,7 +80,7 @@ function checkPattern(pattern: AstNode, scope: AstNode): Verdict {
 }
 
 function enclosingScope(ancestors: readonly AstNode[]): AstNode {
-  return ancestors.findLast(isFunctionNode) ?? ancestors[0];
+  return ancestors[Math.max(0, nearestAncestor(ancestors, isFunctionNode))];
 }
 
 const TRANSPARENT = new Set([
@@ -161,7 +162,7 @@ function followResult(node: AstNode, ancestors: readonly AstNode[]): Verdict {
 
 /** The name of the local function that returns the result, so its callers are checked as well. */
 function wrapperName(ancestors: readonly AstNode[]): string | undefined {
-  const index = ancestors.findLastIndex(isFunctionNode);
+  const index = nearestAncestor(ancestors, isFunctionNode);
   const own = identifierName(nodeField(ancestors[index], 'id'));
   if (own) return own;
   const parent = ancestors[index - 1];

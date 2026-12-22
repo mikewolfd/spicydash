@@ -155,7 +155,7 @@ function reviewColumns(
   const out: InventoryRow = {};
   for (const kind of REVIEW_KINDS) {
     const cols = REVIEW_COLUMNS[kind];
-    const record = records.findLast((r) => r.file === f.relPath && r.kind === kind);
+    const record = records.filter((r) => r.file === f.relPath && r.kind === kind).at(-1);
     const isCurrent = !!prior && hasCurrentReview(prior, kind, hash);
     out[cols.reviewed] = record || isCurrent ? 'yes' : 'no';
     out[cols.reviewedBy] = record?.reviewer ?? (isCurrent ? prior[cols.reviewedBy] : '');

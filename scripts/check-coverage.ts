@@ -1,221 +1,127 @@
 /**
- * Axiom I Live Data-Coverage Verification Gate (`npm run check:coverage`).
+ * Axiom I Live Data-Coverage Gate (`npm run check:coverage`).
  *
- * Compares live app dossier builders against source Parquet files for 28 known
- * entities spanning all 22 archetypes, including the five benchmark bills
- * (111-hr-3590, 117-hr-3684, 117-hr-5376, 116-hr-748, 118-hr-2) and a
- * pre-108th Congress bill (105-hr-2015). Fails on any count mismatch or any
- * false zero from a partial/uncovered/failed state.
+ * 1. Builds the pages of five benchmark bills and compares their "Recorded actions"
+ *    figure and table with a full read of the `bill_actions` source table that uses none
+ *    of the server's read helpers. An older bill outside the table must say so.
+ * 2. Builds the page of one real record of every record type that has any (scripts/sampleRecords.ts)
+ *    and fails when it is missing, untitled or misnamed, and when it prints a 0 that no
+ *    complete read backs up.
  *
- * Runs the 6 bill benchmarks directly against live Parquet row groups and
- * checks all 22 archetypes via the running local server API when reachable
- * (falling back to in-process calls with concurrency 4).
+ * More figures are compared with the source in scripts/check-data.ts.
  */
-import http from 'node:http';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { ALL_22_ARCHETYPES } from '../src/data/archetypeRegistry.ts';
 import type { LiveArchetypeDossier } from '../src/types/entities.ts';
-import type { EntityArchetypeId } from '../src/types/navigation.ts';
-import {
-  getTableCongressRange,
-  readRowsByRowGroupKey,
-} from '../src/server/core/parquetSlice.ts';
-import { buildBillDiffDossier } from '../src/server/dossiers/archetypes/billDiffDossier.ts';
 import { getArchetypeDossier } from '../src/server/dossiers/registry.ts';
-import { getLiveManifest } from '../src/server/manifestService.ts';
+import { EMPTY_RECORD_TYPES, SAMPLE_RECORDS, type SampleRecord } from './sampleRecords.ts';
+import { openSourceTables } from './sourceTables.ts';
 
-interface BillBenchmark {
-  key: string;
-  label: string;
-  expectUncovered?: boolean;
+type Dossier = Pick<LiveArchetypeDossier, 'title' | 'stats' | 'tables'> & { notFound?: boolean };
+
+const BILL_BENCHMARKS = ['111-hr-3590', '117-hr-3684', '117-hr-5376', '116-hr-748', '118-hr-2'];
+/** Balanced Budget Act of 1997: before the first Congress in the actions table. */
+const UNCOVERED_BILL = '105-hr-2015';
+
+function actionsStat(dossier: Dossier): Dossier['stats'][number] | undefined {
+  return dossier.stats.find((st) => st.label === 'Recorded actions');
 }
 
-const BILL_BENCHMARKS: BillBenchmark[] = [
-  { key: '111-hr-3590', label: 'Affordable Care Act (111-hr-3590)' },
-  { key: '117-hr-3684', label: 'Infrastructure Act (117-hr-3684)' },
-  { key: '117-hr-5376', label: 'Inflation Reduction Act (117-hr-5376)' },
-  { key: '116-hr-748', label: 'CARES Act (116-hr-748)' },
-  { key: '118-hr-2', label: 'Secure the Border Act (118-hr-2)' },
-  { key: '105-hr-2015', label: 'Balanced Budget Act (105-hr-2015)', expectUncovered: true },
-];
-
-const DEFAULT_BASE_URL = 'http://localhost:3000';
-
-function httpGetJson<T>(url: string, timeoutMs: number): Promise<{ status: number; data: T | null }> {
-  return new Promise((resolve, reject) => {
-    const req = http.get(url, { timeout: timeoutMs }, (res) => {
-      const status = res.statusCode ?? 0;
-      const chunks: Buffer[] = [];
-      res.on('data', (chunk: Buffer) => chunks.push(chunk));
-      res.on('end', () => {
-        if (status < 200 || status >= 300) {
-          resolve({ status, data: null });
-          return;
-        }
-        try {
-          resolve({ status, data: JSON.parse(Buffer.concat(chunks).toString('utf8')) as T });
-        } catch (err) {
-          // Propagate JSON parse errors to the caller so the gate records the failure.
-          reject(err instanceof Error ? err : new Error(String(err)));
-        }
-      });
-    });
-    req.on('timeout', () => {
-      req.destroy(new Error(`HTTP timeout after ${timeoutMs}ms: ${url}`));
-    });
-    req.on('error', reject);
-  });
+/** What is wrong with one bill page, given the number of its rows in the source table. */
+export function findBillProblems(key: string, dossier: Dossier | null, sourceRows: number): string[] {
+  if (!dossier || dossier.notFound) return [`${key}: the page does not exist`];
+  if (sourceRows === 0) return [`${key}: the source table has no actions, so this bill proves nothing; choose another`];
+  const stat = actionsStat(dossier);
+  const shown = stat ? Number(stat.value.replace(/,/g, '')) : null;
+  const inTable = dossier.tables.find((t) => t.id === 'bill-actions')?.rows.length ?? 0;
+  return shown === sourceRows && inTable === sourceRows
+    ? []
+    : [`${key}: figure ${stat?.value ?? '(missing)'}, table ${inTable} rows, source ${sourceRows}`];
 }
 
-async function fetchDossierFromServer(
-  baseUrl: string,
-  archId: EntityArchetypeId,
-  sampleKey: string
-): Promise<LiveArchetypeDossier | null> {
-  const url = `${baseUrl}/api/entities/${encodeURIComponent(archId)}/${encodeURIComponent(sampleKey)}`;
-  const res = await httpGetJson<LiveArchetypeDossier>(url, 60_000);
-  return res.data;
+export function findUncoveredBillProblems(key: string, dossier: Dossier | null, sourceRows: number): string[] {
+  if (sourceRows > 0) return [`${key}: the source now has ${sourceRows} actions; choose an older bill`];
+  const stat = dossier ? actionsStat(dossier) : undefined;
+  return stat?.coverage?.state === 'not_covered' && stat.value.trim() !== '0'
+    ? []
+    : [`${key}: expected "not covered", got "${stat?.value ?? '(missing)'}" (${stat?.coverage?.state ?? 'no coverage'})`];
 }
 
-async function isServerReachable(baseUrl: string): Promise<boolean> {
-  try {
-    const res = await httpGetJson<unknown>(`${baseUrl}/api/catalogs/status`, 2_500);
-    return res.status >= 200 && res.status < 300;
-  } catch (err) {
-    console.warn('Local server probe failed, falling back to in-process checks:', err instanceof Error ? err.message : String(err));
-    return false;
+/** Zeros that a reader would take as "none", although nothing shows that everything was read. */
+export function findUnprovenZeros(dossier: Dossier): string[] {
+  return dossier.stats
+    .filter((st) => /^[$€£]?0(?:\.0+)?%?$/.test(st.value.trim()))
+    .filter((st) => st.coverage?.state !== 'complete' && st.coverage?.state !== 'confirmed_empty')
+    .map((st) => `"${st.label}" shows ${st.value} with coverage ${st.coverage?.state ?? 'not stated'}`);
+}
+
+export function findRecordProblems(record: SampleRecord, dossier: Dossier | null): string[] {
+  const tag = `${record.archetype}/${record.key}`;
+  if (!dossier || dossier.notFound) return [`${tag}: not found`];
+  const problems = findUnprovenZeros(dossier).map((p) => `${tag}: ${p}`);
+  if (!dossier.title.toLowerCase().includes(record.titleIncludes.toLowerCase())) {
+    problems.push(`${tag}: titled "${dossier.title}"; expected "${record.titleIncludes}"`);
   }
+  return problems;
+}
+
+async function countActionsInSource(keys: string[]): Promise<Map<string, number>> {
+  const counts = new Map(keys.map((k) => [k, 0]));
+  const source = await openSourceTables('spicygov');
+  const total = await source.scan('bill_actions', ['bill_id'], (row) => {
+    const key = String(row.bill_id);
+    const seen = counts.get(key);
+    if (seen !== undefined) counts.set(key, seen + 1);
+  });
+  console.log(`Read all ${total.toLocaleString('en-US')} rows of bill_actions.`);
+  return counts;
 }
 
 async function runCoverageGateCli(): Promise<void> {
-  const manifest = await getLiveManifest();
-  const billSpec = ALL_22_ARCHETYPES.find((a) => a.id === 'bill-diff');
-  if (!billSpec) {
-    throw new Error('bill-diff archetype missing from ALL_22_ARCHETYPES');
-  }
-
   const failures: string[] = [];
-  let checked = 0;
+  const report = (label: string, problems: string[]) => {
+    failures.push(...problems);
+    console.log(problems.length === 0 ? `  [PASS] ${label}` : problems.map((p) => `  [FAIL] ${p}`).join('\n'));
+  };
 
-  // 1. Exact bill_actions parity checks against live Parquet row groups
-  const actionsRange = await getTableCongressRange(manifest, 'bill_actions', 'bill_id');
-  console.log(
-    `Coverage gate: bill_actions covers Congress ${actionsRange?.minCongress ?? '?'}–${actionsRange?.maxCongress ?? '?'}`
+  const covered = new Set<string>([...SAMPLE_RECORDS.map((r) => r.archetype), ...EMPTY_RECORD_TYPES]);
+  const untested = ALL_22_ARCHETYPES.filter((a) => !covered.has(a.id)).map((a) => a.id);
+  if (untested.length > 0) report('', [`No sample record for: ${untested.join(', ')}`]);
+
+  const counts = await countActionsInSource([...BILL_BENCHMARKS, UNCOVERED_BILL]);
+  for (const key of BILL_BENCHMARKS) {
+    const rows = counts.get(key) ?? 0;
+    report(`${key}: ${rows} actions on the page and in the source`, findBillProblems(key, await getArchetypeDossier('bill-diff', key, 'parent'), rows));
+  }
+  report(
+    `${UNCOVERED_BILL}: the page says it is not covered`,
+    findUncoveredBillProblems(UNCOVERED_BILL, await getArchetypeDossier('bill-diff', UNCOVERED_BILL, 'parent'), counts.get(UNCOVERED_BILL) ?? 0)
   );
-
-  for (const bm of BILL_BENCHMARKS) {
-    checked++;
-    const dossier = await buildBillDiffDossier(billSpec, bm.key, 'parent');
-    if (!dossier) {
-      failures.push(`[bill-diff] ${bm.label}: dossier returned null`);
-      continue;
-    }
-    const actionsStat = dossier.stats.find((st) => st.label === 'Recorded actions');
-    if (!actionsStat) {
-      failures.push(`[bill-diff] ${bm.label}: missing Recorded actions stat`);
-      continue;
-    }
-
-    if (bm.expectUncovered) {
-      if (actionsStat.coverage?.state !== 'not_covered' || actionsStat.value === '0') {
-        failures.push(
-          `[bill-diff] ${bm.label}: expected not_covered instead of "${actionsStat.value}" (state=${actionsStat.coverage?.state})`
-        );
-      } else {
-        console.log(`  [PASS] ${bm.label}: ${actionsStat.value} (${actionsStat.scopeNote ?? ''})`);
-      }
-      continue;
-    }
-
-    const sourceRes = await readRowsByRowGroupKey(
-      manifest,
-      'bill_actions',
-      'bill_id',
-      [bm.key],
-      ['bill_id']
-    );
-    const expected = sourceRes.rows.length;
-    const actualNum = Number(actionsStat.value.replace(/,/g, ''));
-    const actionsTable = dossier.tables.find((t) => t.id === 'bill-actions');
-    const tableRowCount = actionsTable?.rows.length ?? 0;
-
-    if (actualNum !== expected || tableRowCount !== expected) {
-      failures.push(
-        `[bill-diff] ${bm.label}: stat=${actionsStat.value}, tableRows=${tableRowCount}, sourceParquet=${expected}`
-      );
-    } else {
-      console.log(`  [PASS] ${bm.label}: stat=${actualNum}, tableRows=${tableRowCount}, source=${expected}`);
-    }
+  for (const record of SAMPLE_RECORDS) {
+    const dossier = await getArchetypeDossier(record.archetype, record.key, 'parent');
+    report(`${record.archetype}/${record.key}: "${dossier?.title.slice(0, 60)}"`, findRecordProblems(record, dossier));
   }
 
-  // 2. Smoke + Axiom I check across all 22 archetypes
-  const useHttp = await isServerReachable(DEFAULT_BASE_URL);
-  console.log(
-    `\nChecking all ${ALL_22_ARCHETYPES.length} archetypes (${useHttp ? 'via warm HTTP server' : 'in-process'})...`
-  );
-
-  const BATCH_SIZE = 3;
-  for (let i = 0; i < ALL_22_ARCHETYPES.length; i += BATCH_SIZE) {
-    const batch = ALL_22_ARCHETYPES.slice(i, i + BATCH_SIZE);
-    await Promise.all(
-      batch.map(async (spec) => {
-        checked++;
-        const archId: EntityArchetypeId = spec.id;
-        const started = Date.now();
-        let dossier: LiveArchetypeDossier | null = null;
-        try {
-          dossier = useHttp
-            ? await fetchDossierFromServer(DEFAULT_BASE_URL, archId, spec.sampleKey)
-            : await getArchetypeDossier(archId, spec.sampleKey, 'parent');
-        } catch (err) {
-          const msg = `[${archId}] sampleKey="${spec.sampleKey}": ${err instanceof Error ? err.message : String(err)}`;
-          failures.push(msg);
-          console.error(`  [FAIL] ${msg} (${Date.now() - started}ms)`);
-          return;
-        }
-        const elapsed = Date.now() - started;
-        if (!dossier || dossier.notFound) {
-          const msg = `[${archId}] sampleKey="${spec.sampleKey}": not found`;
-          failures.push(msg);
-          console.error(`  [FAIL] ${msg} (${elapsed}ms)`);
-          return;
-        }
-        if (!dossier.title.trim()) {
-          const msg = `[${archId}] sampleKey="${spec.sampleKey}": empty title`;
-          failures.push(msg);
-          console.error(`  [FAIL] ${msg} (${elapsed}ms)`);
-          return;
-        }
-        for (const st of dossier.stats) {
-          if (
-            st.coverage &&
-            (st.coverage.state === 'partial_sample' ||
-              st.coverage.state === 'not_loaded' ||
-              st.coverage.state === 'failed' ||
-              st.coverage.state === 'not_covered') &&
-            st.value.trim() === '0'
-          ) {
-            const msg = `[${archId}] "${st.label}" printed bare "0" with coverage state="${st.coverage.state}"`;
-            failures.push(msg);
-            console.error(`  [FAIL] ${msg}`);
-          }
-        }
-        console.log(
-          `  [PASS] ${archId} (${spec.sampleKey}): "${dossier.title.slice(0, 48)}" (${dossier.stats.length} stats, ${dossier.tables.length} tables, ${elapsed}ms)`
-        );
-      })
-    );
-  }
-
-  console.log(`\nCoverage gate: checked ${checked} entities across ${ALL_22_ARCHETYPES.length} archetypes.`);
   if (failures.length > 0) {
-    console.error(`\nCoverage gate FAILED (${failures.length}):`);
-    for (const f of failures) console.error(`  [FAIL] ${f}`);
+    console.error(`\nCoverage gate FAILED: ${failures.length} problem(s).`);
     process.exit(1);
   }
-  console.log('Coverage gate PASSED: all benchmark counts match live Parquet sources.');
+  console.log(
+    `\nCoverage gate PASSED: "Recorded actions" matches the source for ${BILL_BENCHMARKS.length} bills; ` +
+      `${SAMPLE_RECORDS.length} record pages exist and show no unproven 0. Other figures were not compared here.`
+  );
 }
 
-void runCoverageGateCli().catch((err) => {
-  console.error('Coverage gate crashed:', err);
-  process.exit(1);
-});
+const isDirectRun =
+  process.argv[1] !== undefined && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+
+if (isDirectRun) {
+  runCoverageGateCli().then(
+    () => process.exit(0),
+    (err: unknown) => {
+      console.error('Coverage gate crashed:', err);
+      process.exit(1);
+    }
+  );
+}

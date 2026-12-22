@@ -153,6 +153,11 @@ function withoutAddresses(text: string): string {
   return text.replace(/https?:\/\/\S+|(?<!\w)\/\S+|[\w./-]+\.(?:json|parquet|csv|sql)\b/g, ' ');
 }
 
+/** The first banned word in a text a reader sees, or null. */
+export function findBannedWord(text: string): string | null {
+  return withoutAddresses(text).match(BANNED_JARGON_RE)?.[0] ?? null;
+}
+
 function hasCopyMarker(parsed: ParsedSource, node: AstNode): boolean {
   const line = lineNumberAt(parsed.code, node.start);
   return parsed.comments.some((c) => {
@@ -172,7 +177,7 @@ export function findBannedJargonViolations(relPath: string, code: string): Viola
   const parsed = parseSource(relPath, code);
   const violations: ViolationItem[] = [];
   const check = (node: AstNode, text: string, where: string) => {
-    const word = withoutAddresses(text).match(BANNED_JARGON_RE)?.[0];
+    const word = findBannedWord(text);
     if (!word || hasCopyMarker(parsed, node)) return;
     violations.push({
       rule: 'no-banned-jargon',
