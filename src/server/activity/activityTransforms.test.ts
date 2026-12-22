@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { LiveActivityItem } from '../../types/entities.ts';
+import { formatFecMatterType } from '../../utils/civicLabelFormatters.ts';
 import { formatFecMatterLabel, formatFecStatusLabel } from '../fecMatters.ts';
 import {
   buildHouseActivityReportTitle,
@@ -12,13 +13,17 @@ import {
   ACTIVITY_STREAM_ORDER,
   ACTIVITY_STREAM_REGISTRY,
 } from './registry.ts';
+import { assembleActivityFeed, describeActivityScope } from './feedAssembly.ts';
 import { transformCommitteeReportActivityRows } from './streams/committeeReportsStream.ts';
+import { transformCourtDocketActivityRows } from './streams/courtDocketsStream.ts';
 import { transformExecutiveOrderActivityRows } from './streams/executiveOrdersStream.ts';
+import { transformFaraPrincipalActivityRows } from './streams/faraPrincipalsStream.ts';
 import { transformFccActivityRows } from './streams/fccStream.ts';
-import { transformFecMatterActivityRows } from './streams/fecMattersStream.ts';
 import { transformGaoRecommendationActivityRows } from './streams/gaoRecommendationsStream.ts';
 import { transformOiraActivityRows } from './streams/oiraStream.ts';
 import { transformPolicyStatementActivityRows } from './streams/policyStatementsStream.ts';
+import { transformScdbCaseActivityRows } from './streams/scdbCasesStream.ts';
+import { transformSenateDisclosureActivityRows } from './streams/senateDisclosuresStream.ts';
 
 function makeItem(id: string, date: string): LiveActivityItem {
   return {
@@ -72,15 +77,13 @@ test('filterRecentActivityWindow excludes historical 1942/1981/2013 rows and yea
   );
 });
 
-test('formatFecMatterLabel and formatFecStatusLabel humanize machine enum strings', () => {
-  assert.equal(formatFecMatterLabel('administrative_fine'), 'Administrative fine');
-  assert.equal(formatFecMatterLabel('mur'), 'Enforcement matter (MUR)');
-  assert.equal(
-    formatFecMatterLabel('adr'),
-    'Alternative dispute resolution (ADR)'
-  );
+test('the FEC dashboard and its records table name each matter type the same way', () => {
+  for (const type of ['administrative_fine', 'admin_fine', 'mur', 'adr', 'advisory_opinion', '']) {
+    assert.equal(formatFecMatterLabel(type), formatFecMatterType(type));
+  }
   assert.equal(formatFecStatusLabel('open_under_review'), 'Open under review');
   assert.equal(formatFecStatusLabel('Closed'), 'Closed');
+  assert.equal(formatFecStatusLabel(''), '');
 });
 
 test('buildHouseActivityReportTitle preserves real cleaned report title instead of synthesizing generic heading', () => {
@@ -104,9 +107,9 @@ test('buildHouseActivityReportTitle preserves real cleaned report title instead 
   );
 });
 
-test('ACTIVITY_STREAM_REGISTRY covers all 11 streams in deterministic order', () => {
-  assert.equal(ACTIVITY_STREAM_ORDER.length, 11);
-  assert.equal(Object.keys(ACTIVITY_STREAM_REGISTRY).length, 11);
+test('ACTIVITY_STREAM_REGISTRY covers all 10 streams in deterministic order', () => {
+  assert.equal(ACTIVITY_STREAM_ORDER.length, 10);
+  assert.equal(Object.keys(ACTIVITY_STREAM_REGISTRY).length, 10);
   for (const id of ACTIVITY_STREAM_ORDER) {
     assert.equal(ACTIVITY_STREAM_REGISTRY[id].id, id);
   }
@@ -125,7 +128,8 @@ test('pure activity stream transforms deduplicate and normalize fields accuratel
         stage: 'Final Rule',
         review_status: 'Concluded',
         received_date: '2026-11-10',
-        economically_significant: true,
+        major: 'Yes',
+        economically_significant: 'Yes',
       },
       {
         rin: '2060-AV01',
@@ -135,7 +139,8 @@ test('pure activity stream transforms deduplicate and normalize fields accuratel
         stage: 'Proposed Rule',
         review_status: 'Concluded',
         received_date: '2026-10-01',
-        economically_significant: false,
+        major: 'No',
+        economically_significant: 'No',
       },
     ],
     cap
@@ -144,7 +149,8 @@ test('pure activity stream transforms deduplicate and normalize fields accuratel
   assert.equal(oira[0].id, 'oira-2060-AV01');
   assert.equal(oira[0].outcome, 'Major rule');
   assert.equal(oira[0].tone, 'caution');
-  assert.equal(oira[0].targetKey, 'EPA');
+  assert.equal(oira[0].targetArchetype, 'federal-rule');
+  assert.equal(oira[0].targetKey, '2060-AV01');
 
   const fcc = transformFccActivityRows(
     [
@@ -196,25 +202,6 @@ test('pure activity stream transforms deduplicate and normalize fields accuratel
   assert.equal(sap[0].title, 'H.R. 1234 — Energy Modernization Act');
   assert.equal(sap[0].externalLabel, 'Source PDF');
 
-  const fec = transformFecMatterActivityRows(
-    [
-      {
-        matter_id: 'mur-9999',
-        native_matter_id: '9999',
-        matter_type: 'mur',
-        title: 'Example PAC',
-        status: 'closed',
-        final_determination_amount: 50000,
-        report_year: '2026-09-12',
-        source_url: 'https://www.fec.gov/data/legal/matter-under-review/9999/',
-      },
-    ],
-    cap
-  );
-  assert.equal(fec.length, 1);
-  assert.equal(fec[0].tone, 'negative');
-  assert.match(fec[0].outcome, /penalty$/);
-
   const gao = transformGaoRecommendationActivityRows(
     [
       {
@@ -222,7 +209,8 @@ test('pure activity stream transforms deduplicate and normalize fields accuratel
         publication_title: 'Federal Cybersecurity Oversight',
         publication_date: '2026-10-15',
         agency: 'Department of Homeland Security',
-        status: 'Open',
+        listed_open: true,
+        priority: false,
       },
     ],
     cap
@@ -246,4 +234,205 @@ test('pure activity stream transforms deduplicate and normalize fields accuratel
   );
   assert.equal(reports.length, 1);
   assert.equal(reports[0].id, 'committee-report-CRPT-119hrpt12');
+});
+
+const CAP = '2026-12-18';
+
+test('a rule review is called major only when the source says "Yes"', () => {
+  const row = {
+    agency_name: 'Federal Aviation Administration',
+    stage: 'Final Rule',
+    review_status: 'Under Review',
+    received_date: '2026-12-18',
+  };
+  const items = transformOiraActivityRows(
+    [
+      { ...row, rin: '2120-AM52', title: 'Flights over Somalia', major: 'No', economically_significant: 'No' },
+      { ...row, rin: '2120-AM53', title: 'Engine rule', major: 'Yes', economically_significant: 'Yes' },
+      { ...row, rin: '2120-AM54', title: 'Fee rule', major: 'No', economically_significant: 'Yes' },
+    ],
+    CAP
+  );
+  assert.deepEqual(items.map((i) => [i.targetKey, i.outcome]), [
+    ['2120-AM52', 'Final Rule'],
+    ['2120-AM53', 'Major rule'],
+    ['2120-AM54', 'Economically significant'],
+  ]);
+});
+
+test('court dockets link to the case on CourtListener, not its home page', () => {
+  const [item] = transformCourtDocketActivityRows(
+    [
+      {
+        cl_docket_id: '75546846',
+        case_name: 'Torres v. Mullin',
+        court: 'paed',
+        docket_number: '2:26-cv-09574',
+        date_filed: '2026-12-18',
+        nature_of_suit: '899',
+      },
+    ],
+    CAP
+  );
+  assert.equal(item.externalUrl, 'https://www.courtlistener.com/docket/75546846/torres-v-mullin/');
+  assert.equal(item.sourceBrowse, undefined);
+});
+
+test('Supreme Court items open the case, spell out the term and say which side won', () => {
+  const row = { term: '2025', date_decision: '2026-06-30', maj_votes: '6', min_votes: '3' };
+  const [won, lost, unclear] = transformScdbCaseActivityRows(
+    [
+      { ...row, case_id: '2025-028', case_name: 'NRSC v. FEC', party_winning: '1' },
+      { ...row, case_id: '2025-059', case_name: 'Trump v. Barbara', party_winning: '0' },
+      { ...row, case_id: '2025-060', case_name: 'Doe v. Roe', party_winning: '2' },
+    ],
+    CAP
+  );
+  assert.equal(won.targetArchetype, 'court-case');
+  assert.equal(won.targetKey, '2025-028');
+  assert.equal(won.entitySubtitle, '2025 term');
+  assert.match(won.plainDetail, /brought the case to the Court won/);
+  assert.match(lost.plainDetail, /brought the case to the Court lost/);
+  assert.doesNotMatch(unclear.plainDetail, /won|lost/);
+});
+
+test('one firm registering for two foreign clients gives two items that name the firm', () => {
+  const row = {
+    registration_number: '3718',
+    registration_date: '2026-12-15',
+    relationship_status: 'no_termination_reported',
+  };
+  const items = transformFaraPrincipalActivityRows(
+    [
+      { ...row, principal_name: 'Business Leadership South Africa', country: 'SOUTH AFRICA' },
+      { ...row, principal_name: 'Embassy of Japan', country: 'JAPAN' },
+      { ...row, principal_name: 'Embassy of Japan', country: 'JAPAN' },
+    ],
+    CAP,
+    [{ registration_number: '3718', registrant_name: 'Holland & Knight' }]
+  );
+  assert.deepEqual(items.map((i) => i.title), ['Business Leadership South Africa', 'Embassy of Japan']);
+  assert.match(items[1].plainDetail, /Holland & Knight/);
+  assert.equal(items[1].targetKey, '3718::Embassy of Japan');
+});
+
+test('Senate trades name the senator from the report with the same ID and drop repeated rows', () => {
+  const trade = {
+    report_id: 'r1',
+    row_number: null,
+    transaction_date: '2026-11-26',
+    owner: 'Spouse',
+    ticker: 'AAPL',
+    asset_name: 'Apple Inc.',
+    transaction_type: 'Purchase',
+    amount_raw: '$1,001 - $15,000',
+    amount_lower_usd: 1001,
+  };
+  const items = transformSenateDisclosureActivityRows(
+    [
+      trade,
+      { ...trade },
+      { ...trade, asset_name: 'Boeing', ticker: 'BA', amount_raw: '$50,001 - $100,000', amount_lower_usd: 50001 },
+      { ...trade, report_id: 'no-report-record' },
+    ],
+    CAP,
+    [
+      {
+        report_id: 'r1',
+        first_name: 'David',
+        last_name: 'McCormick',
+        filer_label: 'McCormick, David (Senator)',
+        submitted_date: '2026-12-10',
+        amendment_status: 'none',
+        source_url: 'https://efdsearch.senate.gov/search/view/ptr/r1/',
+      },
+    ]
+  );
+  assert.equal(items.length, 1);
+  assert.equal(items[0].title, 'Sen. David McCormick reported 2 trades');
+  assert.equal(items[0].date, '2026-12-10');
+  assert.match(items[0].plainDetail, /Largest: Purchase, Boeing \(BA\)/);
+});
+
+test('a GAO report addressed to several agencies names them and counts its recommendations', () => {
+  const row = {
+    publication_number: 'GAO-27-109418',
+    publication_title: 'Navy Submarine Construction Programs',
+    publication_date: '2026-12-17',
+  };
+  const [item] = transformGaoRecommendationActivityRows(
+    [
+      { ...row, agency: 'Department of the Navy', listed_open: true, priority: true },
+      { ...row, agency: 'Department of Defense', listed_open: true, priority: false },
+      { ...row, agency: 'Department of the Navy', listed_open: false, priority: true },
+    ],
+    CAP
+  );
+  assert.equal(item.entityName, 'Department of Defense and Department of the Navy');
+  assert.equal(item.outcome, '3 recommendations, 2 open');
+  assert.match(item.plainDetail, /1 marked priority by GAO/);
+});
+
+test('FCC filings keep an outside filer whose name contains "commission", and need a receipt date', () => {
+  const proceedings = [
+    { name: '26-309', description: 'Spectrum Sharing', date_proceeding_created: '2026-12-01' },
+  ];
+  const items = transformFccActivityRows(
+    [
+      {
+        id_submission: '1',
+        proceedings,
+        filers: [{ name: 'California Public Utilities Commission' }],
+        bureaus: [{ name: 'Wireline Competition Bureau' }],
+        date_received: '2026-12-17',
+        submission_type: 'COMMENT',
+      },
+      {
+        id_submission: '2',
+        proceedings,
+        filers: [{ name: 'Undated Filer' }],
+        bureaus: [{ name: 'Wireline Competition Bureau' }],
+        date_received: null,
+        submission_type: 'COMMENT',
+      },
+    ],
+    CAP
+  );
+  assert.deepEqual(items.map((i) => i.title), ['California Public Utilities Commission: Spectrum Sharing']);
+});
+
+test('White House bill statements are filed under the executive branch', () => {
+  const [item] = transformPolicyStatementActivityRows(
+    [{ statement_id: 's', administration: 'trump', congress: '119', document_title: 'H.R. 1 – A bill', date_issued: '2026-11-09' }],
+    CAP
+  );
+  assert.equal(item.branch, 'executive');
+  assert.equal(item.stream, 'legislation');
+  assert.equal(item.entitySubtitle, 'White House statement on a bill');
+});
+
+test('the feed names sources that contributed nothing or could not be read', () => {
+  const feed = assembleActivityFeed(
+    [
+      { id: 'oira', sourceName: 'White House rule reviews', items: [makeItem('a', '2026-12-16'), makeItem('b', '1981-04-15')] },
+      { id: 'court-dockets', sourceName: 'court cases', items: [makeItem('c', '2013-09-20')] },
+      { id: 'fara-principals', sourceName: 'foreign agent registrations', items: null },
+    ],
+    CAP
+  );
+  assert.deepEqual(feed.sources.map((s) => [s.id, s.state, s.itemCount, s.excludedCount]), [
+    ['oira', 'included', 1, 1],
+    ['court-dockets', 'none_recent', 0, 1],
+    ['fara-principals', 'failed', 0, 0],
+  ]);
+  const note = describeActivityScope(feed.sources, feed.windowDays);
+  assert.match(note, /each of these sources, not a full list: White House rule reviews\./);
+  assert.match(note, /nothing from the latest 365 days for court cases\./);
+  assert.match(note, /Could not be loaded just now: foreign agent registrations\./);
+});
+
+test('streams stored newest first are read from the start of the file', () => {
+  for (const id of ['oira', 'court-dockets', 'fara-principals', 'senate-disclosures'] as const) {
+    assert.equal(ACTIVITY_STREAM_REGISTRY[id].fromHead, true, id);
+  }
 });

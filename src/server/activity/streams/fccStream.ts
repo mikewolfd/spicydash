@@ -6,6 +6,7 @@ import {
 import {
   FCC_FILINGS_BASE_COLUMNS,
   parseFccFilingRow,
+  type ParsedFccFilingRow,
 } from '../../core/fccFilings.ts';
 import {
   clipActivityText,
@@ -14,22 +15,35 @@ import {
   type ActivityStreamDefinition,
 } from '../activityHelpers.ts';
 
+function officeKey(name: string): string {
+  return name.toLowerCase().replace(/&/g, 'and').replace(/\s+/g, ' ').trim();
+}
+
+/** FCC offices are the ones the filings themselves name as the handling bureau. */
+function collectFccOfficeNames(rows: ParsedFccFilingRow[]): Set<string> {
+  const names = new Set(['federal communications commission']);
+  for (const row of rows) {
+    for (const name of [row.firstBureauName, row.firstProceedingBureauName]) {
+      if (name) names.add(officeKey(name));
+    }
+  }
+  return names;
+}
+
 export function transformFccActivityRows(
   rows: Record<string, unknown>[],
   maxIsoDate?: string
 ): LiveActivityItem[] {
-  const valid = rows
-    .map((r) => {
-      const parsed = parseFccFilingRow(r);
+  const parsedRows = rows.map(parseFccFilingRow);
+  const officeNames = collectFccOfficeNames(parsedRows);
+  const valid = parsedRows
+    .map((parsed) => {
       const filerName = parsed.firstFilerName;
       const procDesc = parsed.firstProceedingDescription;
       const bureauName = parsed.firstBureauName || parsed.firstProceedingBureauName;
-      const isBareBureau =
-        !filerName ||
-        (bureauName && filerName.toLowerCase() === bureauName.toLowerCase()) ||
-        /\b(?:bureau|office of|division|commission)\b/i.test(filerName);
+      const filedByFcc = !filerName || officeNames.has(officeKey(filerName));
       const headline =
-        procDesc && isBareBureau
+        procDesc && filedByFcc
           ? procDesc
           : procDesc && filerName
             ? `${filerName}: ${procDesc}`
@@ -39,10 +53,7 @@ export function transformFccActivityRows(
         name: headline,
         proc: parsed.firstProceedingName || parsed.firstProceedingId,
         bureau: bureauName,
-        date: parseStrictIsoDate(
-          parsed.rawDateReceived || parsed.firstProceedingCreatedDate,
-          maxIsoDate
-        ),
+        date: parseStrictIsoDate(parsed.rawDateReceived, maxIsoDate),
         subType: parsed.submissionType || 'Filing',
       };
     })
@@ -98,6 +109,7 @@ export function transformFccActivityRows(
 
 export const fccStream: ActivityStreamDefinition = {
   id: 'fcc',
+  sourceName: 'FCC filings',
   table: 'fcc_filings',
   columns: [...FCC_FILINGS_BASE_COLUMNS],
   maxRows: 20_000,

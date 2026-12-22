@@ -1,8 +1,7 @@
 import type { CoverageState } from './coverage.ts';
 import type {
-  BranchKey,
   CivicDestination,
-  FeedStream,
+  ExplorerRequest,
   OfficialIdType,
 } from './navigation.ts';
 
@@ -42,38 +41,6 @@ export interface ScorecardItem {
   cycle: string;
   plainNote: string;
   stafferMethodology: string;
-}
-
-export interface OpenCommentInfo {
-  docketId: string;
-  documentId?: string;
-  rin?: string;
-  closesDate: string;
-  commentCount: number;
-  regulationsUrl: string;
-  existingCommentsUrl?: string;
-}
-
-export interface TimelineEvent {
-  id: string;
-  date: string;
-  branch: BranchKey;
-  stream?: Exclude<FeedStream, 'all'>;
-  title: string;
-  outcome: string;
-  tone: 'positive' | 'negative' | 'caution' | 'neutral';
-  plainDetail: string;
-  stafferCitation: string;
-  ddkTable: string;
-  openComment?: OpenCommentInfo;
-}
-
-export interface CrossBranchLink {
-  targetId: string;
-  branch: BranchKey;
-  role: string;
-  plainWhy: string;
-  stafferJoinKey: string;
 }
 
 export interface LifecycleStage {
@@ -253,8 +220,9 @@ export type TableVisualConfig =
       sizeNote: string;
       xUnit: 'count' | 'usd';
       yUnit: 'usd' | 'count';
-      xScale?: 'log' | 'linear';
-      yScale?: 'log' | 'linear';
+      /** Both axes are always logarithmic; no other scale is drawn. */
+      xScale?: 'log';
+      yScale?: 'log';
       quadrantLabels?: {
         topLeft: string;
         bottomRight: string;
@@ -301,6 +269,8 @@ export interface DataTableSection {
   trailId?: string;
   trailLabel?: string;
   totalMatches?: number;
+  /** Where every matching row can be browsed. Set only when that page lists exactly those rows. */
+  allRowsDestination?: CivicDestination;
   sampleSize?: number;
   sourceTotalRows?: number;
   isSampled?: boolean;
@@ -322,6 +292,8 @@ export interface ComparisonPoint {
   note?: string;
   targetRecordId?: string;
   destination?: CivicDestination;
+  /** The dashboard table filter that lists exactly the records behind this bar. */
+  tableFilter?: Partial<ExplorerRequest>;
 }
 
 export interface ComparisonChartSection {

@@ -9,21 +9,26 @@ export type ActivityStreamId =
   | 'court-dockets'
   | 'scdb-cases'
   | 'senate-disclosures'
-  | 'fec-matters'
   | 'fara-principals'
   | 'gao-recommendations'
   | 'committee-reports';
 
 export interface ActivityStreamDefinition {
   readonly id: ActivityStreamId;
+  /** Plain name of the source, as it reads inside the feed's scope sentence. */
+  readonly sourceName: string;
   readonly table: string;
   readonly columns: string[];
   readonly maxRows: number;
   readonly hardCap?: number;
+  /** True for tables stored newest first, so the recent rows are at the start. */
   readonly fromHead?: boolean;
+  /** Small companion table, read in full and joined on an exact published ID. */
+  readonly related?: { readonly table: string; readonly columns: string[] };
   readonly transform: (
     rows: Record<string, unknown>[],
-    maxIsoDate?: string
+    maxIsoDate?: string,
+    relatedRows?: Record<string, unknown>[]
   ) => LiveActivityItem[];
 }
 

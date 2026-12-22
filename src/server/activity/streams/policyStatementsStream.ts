@@ -42,19 +42,19 @@ export function transformPolicyStatementActivityRows(
       .replace(/\s+/g, ' ')
       .trim();
     const detailParts = [
+      'White House statement on a bill',
       cleanAdmin,
       r.congress ? `${formatOrdinal(r.congress)} Congress` : '',
     ].filter(Boolean);
     items.push({
       id: `sap-${r.statementId || `${r.date}-${added}`}`,
       date: r.date,
-      branch: 'legislative',
+      branch: 'executive',
       stream: 'legislation',
       title: clipActivityText(cleanTitle, 112),
       entityName: cleanAdmin,
-      entitySubtitle: r.congress
-        ? `${formatOrdinal(r.congress)} Congress`
-        : 'Statement of Administration Policy',
+      entitySubtitle: 'White House statement on a bill',
+      // The source lists the bill and the document, not whether it supports or opposes.
       outcome: '',
       tone: 'neutral',
       plainDetail: detailParts.join(' · '),
@@ -71,6 +71,7 @@ export function transformPolicyStatementActivityRows(
 
 export const policyStatementsStream: ActivityStreamDefinition = {
   id: 'policy-statements',
+  sourceName: 'White House statements on bills',
   table: 'administration_policy_statements',
   columns: [
     'statement_id',
@@ -80,6 +81,7 @@ export const policyStatementsStream: ActivityStreamDefinition = {
     'date_issued',
     'archived_pdf_url',
   ],
-  maxRows: 400,
+  maxRows: 10_000,
+  hardCap: 10_000,
   transform: transformPolicyStatementActivityRows,
 };

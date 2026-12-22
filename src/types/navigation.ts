@@ -9,21 +9,6 @@ export type ExplorerRequest = {
 
 export type BranchKey = 'legislative' | 'executive' | 'judicial' | 'money';
 
-export type BranchFilter = 'all' | BranchKey;
-
-export type RecordKind =
-  | 'Lawmaker'
-  | 'Judge'
-  | 'Lobbyist'
-  | 'Bill'
-  | 'Fiscal Outlook'
-  | 'Federal Agency'
-  | 'Federal Rule'
-  | 'Court Case'
-  | 'Organization'
-  | 'Committee'
-  | 'Place / District';
-
 export type EntityTemplate =
   | 'person'
   | 'organization'
@@ -84,16 +69,6 @@ export type ArchetypeEngineGroup =
   | 'organizations'
   | 'legal-policy'
   | 'geography';
-
-export type GraphEngineId =
-  | 'path-finder'
-  | 'parent-rollup'
-  | 'money-loop'
-  | 'living-law'
-  | 'conflict-triangles'
-  | 'vocabulary-bridge'
-  | 'lifecycle-timeline'
-  | 'anomaly-radar';
 
 export type OfficialIdType =
   | 'rin'

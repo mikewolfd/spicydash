@@ -1,5 +1,5 @@
 import type { LiveActivityItem } from '../../../types/entities.ts';
-import { asString as str } from '../../../utils/civicPrimitives.ts';
+import { asString as str, isPlaceholderEntityKey } from '../../../utils/civicPrimitives.ts';
 import { reportedYes } from '../../dashboardSources.ts';
 import {
   clipActivityText,
@@ -15,12 +15,12 @@ export function transformOiraActivityRows(
   const valid = rows
     .map((r) => ({
       rin: str(r.rin),
-      agencyCode: str(r.agency_code).toUpperCase(),
       agency: str(r.agency_name || r.agency_code),
       title: str(r.title),
       stage: str(r.stage, 'Rulemaking review'),
       status: str(r.review_status),
       date: parseStrictIsoDate(r.received_date, maxIsoDate),
+      major: reportedYes(r.major),
       econ: reportedYes(r.economically_significant),
     }))
     .filter((r) => r.title && r.agency && r.date)
@@ -35,10 +35,17 @@ export function transformOiraActivityRows(
       if (seenRins.has(r.rin)) continue;
       seenRins.add(r.rin);
     }
+    const significance = r.major
+      ? 'Major rule'
+      : r.econ
+        ? 'Economically significant'
+        : '';
+    const hasRuleProfile = !isPlaceholderEntityKey(r.rin);
     const detailParts = [
       r.agency,
-      r.rin ? `RIN ${r.rin}` : '',
+      r.stage,
       r.status,
+      significance,
     ].filter(Boolean);
     items.push({
       id: `oira-${r.rin || `${r.date}-${added}`}`,
@@ -47,15 +54,15 @@ export function transformOiraActivityRows(
       stream: 'rulemaking',
       title: clipActivityText(r.title, 112),
       entityName: r.agency,
-      entitySubtitle: 'OIRA rulemaking review',
-      outcome: r.econ ? 'Major rule' : clipActivityText(r.stage, 28),
-      tone: r.econ ? 'caution' : 'neutral',
+      entitySubtitle: 'White House rule review',
+      outcome: significance || clipActivityText(r.stage, 28),
+      tone: significance ? 'caution' : 'neutral',
       plainDetail: detailParts.join(' · '),
       stafferCitation: `RIN ${r.rin || 'Unassigned'} | ${r.stage}${r.status ? ` | ${r.status}` : ''}`,
       ddkTable: 'oira_reviews',
       targetInsightId: 'federal-rulemaking',
-      targetArchetype: r.agencyCode ? 'federal-agency' : undefined,
-      targetKey: r.agencyCode || undefined,
+      targetArchetype: hasRuleProfile ? 'federal-rule' : undefined,
+      targetKey: hasRuleProfile ? r.rin : undefined,
       sourceBrowse: {
         url: 'https://www.reginfo.gov/public/do/eoPackageMain',
         publisher: 'RegInfo.gov',
@@ -69,6 +76,7 @@ export function transformOiraActivityRows(
 
 export const oiraStream: ActivityStreamDefinition = {
   id: 'oira',
+  sourceName: 'White House rule reviews',
   table: 'oira_reviews',
   columns: [
     'rin',
@@ -79,6 +87,7 @@ export const oiraStream: ActivityStreamDefinition = {
     'review_status',
     'received_date',
     'economically_significant',
+    'major',
   ],
   maxRows: 600,
   fromHead: true,
