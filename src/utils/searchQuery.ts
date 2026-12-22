@@ -51,6 +51,7 @@ export interface ParsedStructuredQuery {
     | 'cik'
     | 'uei'
     | 'docket'
+    | 'public_law'
     | 'general';
   canonical: string;
   billChamber?: BillChamberCode;
@@ -89,15 +90,6 @@ const LAW_CONNECTOR_WORDS = new Set([
   'of', 'the', 'and', 'for', 'in', 'on', 'to', 'by', 'at', 'a', 'an', 'with', 'or', 'as', 'from',
 ]);
 
-export const CURATED_MAJOR_LAW_ACRONYMS = new Set([
-  'hipaa', 'ferpa', 'foia', 'nepa', 'erisa', 'fisa', 'rico', 'cobra', 'tarp',
-  'aca', 'ira', 'cares', 'chips', 'ada', 'fmla', 'osha', 'fcra', 'fdcpa',
-  'fara', 'lda', 'rcra', 'cercla', 'cfaa', 'dmca', 'coppa', 'glba', 'nlra',
-  'flsa', 'ecoa', 'tila', 'respa', 'tcpa', 'esa', 'caa', 'cwa', 'sdwa',
-  'nfa', 'gca', 'vawa', 'vra', 'ucmj', 'ftca', 'hitech', 'pslra', 'warn',
-  'wioa', 'apa', 'idea', 'phsa',
-]);
-
 /**
  * Computes the standard initialism of a federal statute title by stripping
  * parenthetical acronyms and trailing "of YYYY", dropping short connectors,
@@ -127,8 +119,8 @@ export function computeOrgInitials(name: string): string[] {
   const base = name
     .replace(/\([^)]*\)/g, ' ')
     .replace(/[.,]/g, ' ')
-    .replace(/\s+(?:inc|incorporated|corp|corporation|llc|llp|co|company|ltd|lp)$/i, '')
-    .trim();
+    .trim()
+    .replace(/(?:\s+(?:inc|incorporated|corp|corporation|llc|llp|co|company|ltd|lp))+$/i, '');
   if (!base) return [];
   const toInitials = (text: string): string => {
     const words = text
@@ -205,6 +197,10 @@ const USC_PATTERN =
 const CFR_PATTERN =
   /^(\d{1,2})\s*C\.?\s*F\.?\s*R\.?(?:\s*(?:§+\s*|parts?\s+)?(\d[\dA-Za-z.-]*(?:\([0-9A-Za-z]+\))*))?$/i;
 
+/** "Public Law 119-1", "Pub. L. 111-148", "P.L. 117-58", or the bare number of a law since 1987. */
+const PUBLIC_LAW_PATTERN =
+  /^(?:(?:public\s+law|pub\.?\s*l\.?|p\.?\s*l\.?)\s*(?:no\.?\s*)?(\d{2,3}-\d{1,4})|(1\d{2}-\d{1,4}))$/i;
+
 export function parseStructuredQuery(rawQuery: string): ParsedStructuredQuery {
   const raw = rawQuery.trim();
   const normalized = cleanSpaces(raw);
@@ -236,6 +232,9 @@ export function parseStructuredQuery(rawQuery: string): ParsedStructuredQuery {
   if (eoMatch) {
     return { raw, normalized, kind: 'executive_order', canonical: `EO ${eoMatch[1]}`, eoNumber: eoMatch[1] };
   }
+
+  const publicLaw = raw.match(PUBLIC_LAW_PATTERN);
+  if (publicLaw) return { raw, normalized, kind: 'public_law', canonical: publicLaw[1] ?? publicLaw[2] };
 
   const upper = raw.toUpperCase();
   if (/^(?:RIN\s*)?\d{4}-[A-Z]{2}\d{2}$/.test(upper)) {
@@ -283,6 +282,12 @@ export function buildUnsupportedQueryMessage(parsed: ParsedStructuredQuery): str
     return `“${parsed.raw}” is a placeholder value, not a specific federal record. Try a bill number, agency, or organization name.`;
   }
   return null;
+}
+
+/** True when the text holds the words of `phrase` whole and in order: "john roberts" is not in "John Robertson". */
+export function containsWholePhrase(text: string, phrase: string): boolean {
+  const wanted = normalizeAliasKey(phrase);
+  return wanted !== '' && ` ${normalizeAliasKey(text)} `.includes(` ${wanted} `);
 }
 
 export function containsTokenAtBoundary(haystack: string, token: string): boolean {
@@ -383,6 +388,15 @@ export function getFirstNameVariants(firstName: string): string[] {
   return set ? Array.from(set) : [norm];
 }
 
+const NAME_SUFFIXES = new Set(['jr', 'sr', 'ii', 'iii', 'iv', 'v']);
+
+/** Last name of a "First Middle Last Jr" style name, normalized. */
+export function surnameOf(personName: string): string {
+  const tokens = normalizeAliasKey(personName).split(' ').filter(Boolean);
+  while (tokens.length > 1 && NAME_SUFFIXES.has(tokens[tokens.length - 1])) tokens.pop();
+  return tokens[tokens.length - 1] ?? '';
+}
+
 export function matchesPersonNameWithNicknames(
   candidateName: string,
   queryName: string
@@ -390,9 +404,7 @@ export function matchesPersonNameWithNicknames(
   const cTokens = normalizeAliasKey(candidateName).split(' ').filter(Boolean);
   const qTokens = normalizeAliasKey(queryName).split(' ').filter(Boolean);
   if (qTokens.length < 2 || cTokens.length < 2) return false;
-  const qLast = qTokens[qTokens.length - 1];
-  const cLast = cTokens[cTokens.length - 1];
-  if (qLast !== cLast) return false;
+  if (surnameOf(candidateName) !== surnameOf(queryName)) return false;
   const qFirstVars = new Set(getFirstNameVariants(qTokens[0]));
   return cTokens.slice(0, -1).some((tok) => qFirstVars.has(tok));
 }

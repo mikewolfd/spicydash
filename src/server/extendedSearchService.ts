@@ -22,6 +22,7 @@ import {
   mapFaraSearchRows,
   mapGaoSearchRows,
   mapHearingSearchRows,
+  latestJudgePosts,
   mapJudgeSearchRows,
   mapMemberSearchRows,
   mapOiraSearchRows,
@@ -120,6 +121,21 @@ export function buildSearchIndex(
   };
 }
 
+/** The last post of each judge. Without it judges are still found, only described in less detail. */
+async function readJudgePosts(manifest: ExtendedManifestView): Promise<Map<string, string>> {
+  try {
+    const [appointments, terms, courts] = await Promise.all([
+      readFullTableColumns<Row>(manifest, 'fjc_appointments', ['nid', 'service_ordinal', 'court_label_id', 'appointment_title_raw']),
+      readFullTableColumns<Row>(manifest, 'fjc_service_terms', ['nid', 'service_ordinal', 'termination_date']),
+      readFullTableColumns<Row>(manifest, 'fjc_courts', ['court_label_id', 'court_name_raw']),
+    ]);
+    return latestJudgePosts(appointments.rows, terms.rows, courts.rows);
+  } catch (err) {
+    logDegradedRead('extendedSearch', 'judge posts', err);
+    return new Map();
+  }
+}
+
 async function loadSearchIndex(previous: LoadedSearchIndex | null): Promise<LoadedSearchIndex> {
   const manifest = await getLiveManifest();
   const failed: CategoryId[] = [];
@@ -143,6 +159,7 @@ async function loadSearchIndex(previous: LoadedSearchIndex | null): Promise<Load
   };
   const all = (table: string, columns: string[]) => () => readFullTableColumns<Row>(manifest, table, columns);
 
+  const judgePosts = await readJudgePosts(manifest);
   const [bills, members, judges, cases, oiraRules, faraPrincipals, orgs527, hearings, drugs, executiveOrders, gaoRecs] =
     await Promise.all([
       load(
@@ -151,7 +168,7 @@ async function loadSearchIndex(previous: LoadedSearchIndex | null): Promise<Load
         mapBillSearchRows
       ),
       load('members', all('members', ['bioguide_id', 'name_official_full', 'name_first', 'name_last', 'first_term_start', 'last_term_end']), mapMemberSearchRows),
-      load('judges', all('fjc_judges', ['nid', 'first_name', 'middle_name_raw', 'last_name', 'suffix_raw', 'birth_year_raw']), mapJudgeSearchRows),
+      load('judges', all('fjc_judges', ['nid', 'first_name', 'middle_name_raw', 'last_name', 'suffix_raw', 'birth_year_raw']), (rows) => mapJudgeSearchRows(rows, judgePosts)),
       load('cases', all('scdb_cases', ['case_id', 'case_name', 'term', 'us_cite', 'maj_votes', 'min_votes']), mapCaseSearchRows),
       load('oiraRules', all('oira_reviews', ['rin', 'agency_name', 'agency_code', 'title', 'stage', 'received_date']), mapOiraSearchRows),
       load('faraPrincipals', all('fara_foreign_principals', ['registration_number', 'principal_name', 'country', 'relationship_status']), mapFaraSearchRows),
@@ -222,7 +239,7 @@ const toMatch: { [K in CategoryId]: (record: ExtendedSearchIndex[K][number]) => 
     archetypeLabel: 'Federal judge',
     engineGroup: 'people',
     title: j.name,
-    subtitle: joinDetails('Federal Judicial Center Directory', j.birthYear && `Born ${j.birthYear}`),
+    subtitle: joinDetails(j.post || 'Federal Judicial Center Directory', j.birthYear && `Born ${j.birthYear}`),
     catalog: 'spicygov',
   }),
   bills: (b) => ({
@@ -398,7 +415,15 @@ export function searchIndexByWords(index: LoadedSearchIndex, rawQuery: string): 
       return category === 'members' && 'name' in record && matchesPersonNameWithNicknames(record.name, rawQuery);
     });
     // Titles that begin with the query come first; the index order decides the rest.
-    const matches = hits.map(toMatch[category]);
+    const matches = hits.map((record) => {
+      const match = toMatch[category](record);
+      const isCut = 'title' in record && match.title.endsWith('…');
+      const isIn = (text: string) => patterns.every((p) => toMatchText(text).includes(p));
+      // A long title is shortened for the list; say so when the words are in the part left out.
+      return isCut && isIn(record.title) && !isIn(match.title)
+        ? { ...match, matchReason: `Full title contains “${rawQuery.trim()}”` }
+        : match;
+    });
     const leads = (m: RankableSearchMatch) => normalizeAliasKey(m.title).startsWith(normQ);
     addMatches(result, [...matches.filter(leads), ...matches.filter((m) => !leads(m))], limit);
   };
@@ -449,18 +474,22 @@ async function searchByOfficialNumber(parsed: ParsedStructuredQuery): Promise<Ex
   const einDigits = parsed.kind === 'ein' ? parsed.canonical.replace(/\D/g, '') : '';
   const isRin = parsed.kind === 'rin';
   const isMember = parsed.kind === 'bioguide';
-  if (!einDigits && !isRin && !isMember) return null;
+  const isLaw = parsed.kind === 'public_law';
+  if (!einDigits && !isRin && !isMember && !isLaw) return null;
 
   const index = await getExtendedSearchIndex();
-  const { oiraRules, members, orgs527 } = index.records;
+  const { bills, oiraRules, members, orgs527 } = index.records;
   const result = emptyResult();
   const matches: RankableSearchMatch[] = isRin
     ? oiraRules.filter((r) => r.rin.toUpperCase() === parsed.canonical).map(toMatch.oiraRules)
     : isMember
       ? members.filter((m) => m.bioguideId.toUpperCase() === parsed.canonical).map(toMatch.members)
+      : isLaw
+        ? bills.filter((b) => b.publicLaw === parsed.canonical).map(toMatch.bills)
       : orgs527.filter((o) => o.ein.replace(/\D/g, '') === einDigits).map(toMatch.orgs527);
-  addMatches(result, matches.map((m) => ({ ...m, identifierMatched: parsed.canonical })), matches.length);
-  const category: CategoryId = isRin ? 'oiraRules' : isMember ? 'members' : 'orgs527';
+  const identifierMatched = isLaw ? `Public Law ${parsed.canonical}` : parsed.canonical;
+  addMatches(result, matches.map((m) => ({ ...m, identifierMatched })), matches.length);
+  const category: CategoryId = isRin ? 'oiraRules' : isMember ? 'members' : isLaw ? 'bills' : 'orgs527';
   result.coverageNotes = describeFailures(index.failed.filter((id) => id === category));
   return result;
 }

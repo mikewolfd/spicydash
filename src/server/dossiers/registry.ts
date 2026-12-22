@@ -5,6 +5,7 @@ import type {
 } from '../../types/navigation.ts';
 import type { LiveArchetypeDossier } from '../../types/entities.ts';
 import { isPlaceholderEntityKey } from '../../utils/civicPrimitives.ts';
+import { judgeRecordKey } from './exactEntityIds.ts';
 import { getMultiCatalogData } from '../graph/graphStore.ts';
 import {
   attachGraphConnectionsToDossier,
@@ -59,7 +60,10 @@ function withNotFound(specializedBuilder: SpecializedDossierBuilder): ArchetypeD
 export const DOSSIER_REGISTRY: Record<EntityArchetypeId, ArchetypeDossierBuilder> = {
   // Engine A: People (6)
   'member-of-congress': withSpecializedFallback(buildMemberOfCongressDossier),
-  'federal-judge': withSpecializedFallback(buildFederalJudgeDossier),
+  'federal-judge': (ctx) => {
+    const key = judgeRecordKey(ctx.data, ctx.key) ?? ctx.key;
+    return withSpecializedFallback(buildFederalJudgeDossier)({ ...ctx, key });
+  },
   'executive-official': buildEntityGraphDossier,
   'lobbyist-witness': buildEntityGraphDossier,
   'corporate-insider': buildEntityGraphDossier,

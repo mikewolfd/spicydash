@@ -2,6 +2,7 @@
  * Ranks, merges and labels search results. Scores use typed `rank` signals set by
  * the code that found the record, never values read back out of display text.
  */
+import { isCommonlyCalled } from '../data/lawAcronyms.ts';
 import type { EntityArchetypeId } from '../types/navigation.ts';
 import type { LiveSearchMatch } from '../types/entities.ts';
 import {
@@ -18,10 +19,10 @@ import {
   computeLawAcronym,
   computeOrgInitials,
   containsTokenAtBoundary,
-  CURATED_MAJOR_LAW_ACRONYMS,
   matchesPersonNameWithNicknames,
   normalizeAliasKey,
   parseStructuredQuery,
+  surnameOf,
   type ParsedStructuredQuery,
 } from './searchQuery.ts';
 
@@ -48,6 +49,8 @@ export interface SearchRankSignals {
   statedAcronym?: boolean;
   /** False for a named law with no citation on record. */
   hasCitation?: boolean;
+  /** The query is a public law number, and this name covers the law from its first page. */
+  isWholeLaw?: boolean;
   /** Public law number, e.g. "111-148". */
   publicLaw?: string;
 }
@@ -86,7 +89,6 @@ const SUBSIDIARY_KEYWORDS =
   /\b(?:distribution|services|operations|support|logistics|aerospace|capital|financial|holdings|leasing|properties|ventures|solutions|sikorsky|environmental|consulting|partners)\b/i;
 
 const CORPORATE_SUFFIX = /\s+(?:inc|incorporated|corp|corporation|llc|llp|co|company|ltd)$/;
-const NAME_SUFFIXES = new Set(['jr', 'sr', 'ii', 'iii', 'iv', 'v']);
 
 const ORG_LINKED_WEIGHT_ARCHETYPES: ReadonlySet<EntityArchetypeId> = new Set<EntityArchetypeId>([
   'court',
@@ -109,13 +111,6 @@ function baseName(normalizedTitle: string): string {
   return normalizedTitle.replace(/^the\s+/, '').replace(CORPORATE_SUFFIX, '').trim();
 }
 
-/** Last name of a "First Middle Last Jr" style name, normalized. */
-export function surnameOf(personName: string): string {
-  const tokens = normalizeAliasKey(personName).split(' ').filter(Boolean);
-  while (tokens.length > 1 && NAME_SUFFIXES.has(tokens[tokens.length - 1])) tokens.pop();
-  return tokens[tokens.length - 1] ?? '';
-}
-
 function scoreIdentifierMatch(match: RankableSearchMatch, parsed: ParsedStructuredQuery): number {
   const key = match.key.toLowerCase();
   switch (parsed.kind) {
@@ -129,6 +124,8 @@ function scoreIdentifierMatch(match: RankableSearchMatch, parsed: ParsedStructur
       return match.archetype === 'executive-order' && match.key === parsed.eoNumber ? 500 : 0;
     case 'rin':
       return match.archetype === 'federal-rule' && match.key.toUpperCase() === parsed.canonical ? 500 : 0;
+    case 'public_law':
+      return match.rank?.publicLaw === parsed.canonical ? 400 + (match.rank.isWholeLaw ? 60 : 0) : 0;
     default:
       return match.rank?.officialCode ? 560 : 0;
   }
@@ -203,10 +200,9 @@ function scoreOrganizationMatch(normQ: string, match: RankableSearchMatch): numb
 
 function scoreLawAcronym(normQ: string, match: RankableSearchMatch): number {
   if (match.archetype !== 'popular-act' || !/^[a-z]{3,8}$/.test(normQ)) return 0;
-  const isCurated = CURATED_MAJOR_LAW_ACRONYMS.has(normQ);
-  if (match.rank?.statedAcronym) return isCurated ? 380 : 120;
-  if (computeLawAcronym(match.title) !== normQ) return 0;
-  return isCurated ? 380 : 55;
+  if (isCommonlyCalled(match.title, normQ)) return 380;
+  if (match.rank?.statedAcronym) return 120;
+  return computeLawAcronym(match.title) === normQ ? 55 : 0;
 }
 
 function scoreMatchRelevance(
@@ -347,13 +343,14 @@ function limitAcronymLaws(matches: RankableSearchMatch[], normQ: string): Rankab
   if (!/^[a-z]{3,8}$/.test(normQ)) return matches;
   const laws = matches.filter((m) => m.archetype === 'popular-act');
   const hasFullStatute = laws.some((m) => !isBareAcronymLaw(m, normQ) && normalizeAliasKey(m.title) !== normQ);
-  const capInitials = !CURATED_MAJOR_LAW_ACRONYMS.has(normQ) && laws.length < matches.length;
+  const capInitials = laws.length < matches.length;
   let initialsOnly = 0;
   return matches.filter((m) => {
     if (m.archetype !== 'popular-act') return true;
     if (hasFullStatute && isBareAcronymLaw(m, normQ)) return false;
     const byInitials =
       !m.rank?.statedAcronym &&
+      !isCommonlyCalled(m.title, normQ) &&
       normalizeAliasKey(m.title) !== normQ &&
       computeLawAcronym(m.title) === normQ;
     if (!capInitials || !byInitials) return true;

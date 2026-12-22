@@ -3,19 +3,19 @@
  * laws, committees and executive orders. Each collector returns the records worth
  * listing plus a key for every record that matched, so totals are real counts.
  */
+import { isCommonlyCalled } from '../../data/lawAcronyms.ts';
 import { normalizeEntityMatchText } from '../../utils/entityGraphMatching.ts';
 import { getAgencyNameVariants } from '../../utils/federalAgencyMatching.ts';
 import {
   computeLawAcronym,
   computeOrgInitials,
-  CURATED_MAJOR_LAW_ACRONYMS,
   normalizeAliasKey,
   parseStructuredQuery,
+  surnameOf,
   type ParsedStructuredQuery,
 } from '../../utils/searchQuery.ts';
 import {
   searchRecordKey,
-  surnameOf,
   type RankableSearchMatch,
   type SearchRankSignals,
 } from '../../utils/searchRanking.ts';
@@ -33,6 +33,7 @@ import {
   formatOrgKindLabel,
   formatPopularActSubtitle,
 } from './graphIndexBuilders.ts';
+import { judgeRecordKey } from '../dossiers/exactEntityIds.ts';
 import type { ExplainedMatch } from './matchReasons.ts';
 import type {
   ExecutiveOrderArchiveRow,
@@ -259,8 +260,11 @@ export function buildOrganizationMatch(
   };
 }
 
-function buildPersonResult(person: Person, alternative?: Name): ExplainedMatch {
+function buildPersonResult(data: SearchDirectory, person: Person, alternative?: Name): ExplainedMatch {
   const match = personMatch(person);
+  // A judge with a number in the official court history is one record with it, and opens that page.
+  const officialJudgeId = match.archetype === 'federal-judge' ? judgeRecordKey(data, person.id) : undefined;
+  if (officialJudgeId) match.key = officialJudgeId;
   if (!alternative) return match;
   const otherName = `${alternative.kind} “${alternative.label}”`;
   return { ...match, subtitle: `${otherName} · ${match.subtitle}`, matchReason: otherName };
@@ -290,7 +294,7 @@ export function collectDirectoryNameMatches(
       const surnameWeight = !normQ.includes(' ') && surnameOf(person.name) === normQ ? 60 : 0;
       const servingWeight = isServingInCongress(person) ? 60 : 0;
       people.push({
-        match: buildPersonResult(person, alternative),
+        match: buildPersonResult(data, person, alternative),
         exact,
         weight: score + linkWeight + surnameWeight + servingWeight,
       });
@@ -382,7 +386,7 @@ export function collectOfficialIdMatches(
 ): CollectedMatches {
   const { people, orgs } = findRecordsByOfficialId(data, parsed);
   const matches = [
-    ...people.map((person) => buildPersonResult(person)),
+    ...people.map((person) => buildPersonResult(data, person)),
     ...orgs
       .filter((org) => !data.agencyByOrg.has(org.orgId))
       .map((org) => buildOrganizationMatch(data, org, parsed.raw)),
@@ -403,21 +407,32 @@ const PUBLIC_LAW_NUMBER = /^\d{2,3}-\d+$/;
 /**
  * The public law number of each name. The index lists a law in several rows, one with the law
  * number and others with its places in the U.S. Code, so the number is taken from any of them.
+ * An entry that only says "see ..." takes the number of the law it points to.
  * A name that more than one public law uses gets none.
  */
 export function publicLawByName(acts: RefspecPopularActRow[], names: ReadonlySet<string>): Map<string, string> {
+  const pointsTo = new Map<string, string>();
+  for (const act of acts) {
+    if (names.has(act.name) && !act.usc_title && act.see_also) pointsTo.set(act.name, act.see_also);
+  }
+  const wanted = new Set([...names, ...pointsTo.values()]);
   const numbers = new Map<string, Set<string>>();
   for (const { name, table3_key } of acts) {
-    if (!names.has(name) || !PUBLIC_LAW_NUMBER.test(table3_key)) continue;
+    if (!wanted.has(name) || !PUBLIC_LAW_NUMBER.test(table3_key)) continue;
     numbers.set(name, (numbers.get(name) ?? new Set()).add(table3_key));
   }
-  return new Map([...numbers].flatMap(([name, laws]) => (laws.size === 1 ? [[name, [...laws][0]] as const] : [])));
+  return new Map(
+    [...names].flatMap((name) => {
+      const laws = numbers.get(name) ?? numbers.get(pointsTo.get(name) ?? '');
+      return laws?.size === 1 ? [[name, [...laws][0]] as const] : [];
+    })
+  );
 }
 
 export function buildPopularActMatch(
   act: RefspecPopularActRow,
   publicLaw: string | undefined,
-  statedAcronym = false
+  signals: Pick<SearchRankSignals, 'statedAcronym' | 'isWholeLaw'> = {}
 ): RankableSearchMatch {
   return {
     key: act.name,
@@ -428,7 +443,7 @@ export function buildPopularActMatch(
     subtitle: formatPopularActSubtitle(act),
     catalog: 'refspec',
     rank: {
-      statedAcronym,
+      ...signals,
       hasCitation: Boolean(act.usc_title || act.statutes_at_large_volume || act.table3_key),
       ...(publicLaw ? { publicLaw } : {}),
     },
@@ -440,10 +455,17 @@ function citedSection(act: RefspecPopularActRow): string {
   return act.usc_section.includes('(') ? act.usc_section : act.usc_section.replace(/\)+$/, '');
 }
 
-type LawTest = (act: RefspecPopularActRow) => { priority: number; statedAcronym?: boolean } | null;
+interface LawHit {
+  priority: number;
+  statedAcronym?: boolean;
+}
+
+type LawTest = (act: RefspecPopularActRow) => LawHit | null;
 
 function lawCitationTest(query: string): LawTest {
-  const citation = query.toLowerCase().replace(/\./g, '').replace(/\s+/g, ' ').trim();
+  const parsed = parseStructuredQuery(query);
+  const citation = (parsed.kind === 'public_law' ? parsed.canonical : query)
+    .toLowerCase().replace(/\./g, '').replace(/\s+/g, ' ').trim();
   return (act) => {
     const statute = `${act.statutes_at_large_volume} stat ${act.statutes_at_large_page}`;
     const isHit =
@@ -456,7 +478,6 @@ function lawCitationTest(query: string): LawTest {
 function lawNameTest(query: string): LawTest {
   const compact = query.toLowerCase().replace(/[^a-z0-9]/g, '');
   const isAcronym = /^[a-z]{3,8}$/.test(compact);
-  const isCurated = isAcronym && CURATED_MAJOR_LAW_ACRONYMS.has(compact);
   const asWord = isAcronym ? new RegExp(`(?:^|[^a-z0-9])${compact}(?:[^a-z0-9]|$)`) : null;
   const byCitation = lawCitationTest(query);
   return (act) => {
@@ -465,7 +486,8 @@ function lawNameTest(query: string): LawTest {
       const stated =
         act.name.toLowerCase() === compact || act.name.includes(`(${compact.toUpperCase()})`);
       if (stated) return { priority: 3, statedAcronym: true };
-      if (computeLawAcronym(act.name) === compact) return { priority: isCurated ? 3 : 2 };
+      if (isCommonlyCalled(act.name, compact)) return { priority: 4 };
+      if (computeLawAcronym(act.name) === compact) return { priority: 2 };
       if (asWord?.test(act.name.toLowerCase())) return { priority: 1.5 };
     }
     return matchesBoundaryAwareQuery(query, { title: act.name }) ? { priority: 1 } : byCitation(act);
@@ -495,7 +517,7 @@ export function matchPopularActSearchRows(
         : lawNameTest(query);
 
   const completeness = (act: RefspecPopularActRow) => Number(Boolean(act.usc_title)) + Number(Boolean(act.usc_section));
-  const bestByName = new Map<string, { act: RefspecPopularActRow; priority: number; statedAcronym?: boolean }>();
+  const bestByName = new Map<string, LawHit & { act: RefspecPopularActRow }>();
   for (const act of popularActs) {
     const hit = test(act);
     if (!hit) continue;
@@ -506,12 +528,26 @@ export function matchPopularActSearchRows(
       (hit.priority === known.priority && completeness(act) > completeness(known.act));
     if (isBetter) bestByName.set(act.name, { act, ...hit });
   }
-  const ranked = Array.from(bestByName.values()).sort(
-    (a, b) => b.priority - a.priority || a.act.name.length - b.act.name.length
-  );
   const laws = publicLawByName(popularActs, new Set(bestByName.keys()));
+  // One public law can hold dozens of named acts. The name that starts on its first page is the law itself.
+  const pageOf = (act: RefspecPopularActRow) => Number.parseInt(act.statutes_at_large_page, 10) || Infinity;
+  const hits = Array.from(bestByName.values());
+  const firstPage = Math.min(...hits.map(({ act }) => pageOf(act)));
+  const isWholeLaw = (act: RefspecPopularActRow) =>
+    kind === 'public_law' && firstPage < Infinity && pageOf(act) === firstPage;
+  const ranked = hits.sort(
+    (a, b) =>
+      Number(isWholeLaw(b.act)) - Number(isWholeLaw(a.act)) ||
+      b.priority - a.priority ||
+      a.act.name.length - b.act.name.length
+  );
   return collected(
-    ranked.map(({ act, statedAcronym }) => buildPopularActMatch(act, laws.get(act.name), statedAcronym)),
+    ranked.map(({ act, statedAcronym }) =>
+      buildPopularActMatch(act, laws.get(act.name), {
+        statedAcronym: Boolean(statedAcronym),
+        isWholeLaw: isWholeLaw(act),
+      })
+    ),
     LAW_LIMIT
   );
 }

@@ -1,9 +1,11 @@
+import { isCommonlyCalled } from '../../data/lawAcronyms.ts';
 import {
   computeLawAcronym,
   computeOrgInitials,
   containsTokenAtBoundary,
-  CURATED_MAJOR_LAW_ACRONYMS,
+  containsWholePhrase,
   normalizeAliasKey,
+  parseStructuredQuery,
 } from '../../utils/searchQuery.ts';
 import type { RankableSearchMatch } from '../../utils/searchRanking.ts';
 
@@ -23,9 +25,7 @@ function isOfficialMatch(match: RankableSearchMatch, normQ: string): boolean {
       rank?.exactAgencyName ||
       rank?.exactAlternateName ||
       rank?.statedAcronym ||
-      (match.archetype === 'popular-act' &&
-        CURATED_MAJOR_LAW_ACRONYMS.has(normQ) &&
-        computeLawAcronym(match.title) === normQ)
+      (match.archetype === 'popular-act' && isCommonlyCalled(match.title, normQ))
   );
 }
 
@@ -72,15 +72,18 @@ export function describeMatchReason(match: ExplainedMatch, query: string): strin
   if (normalizeAliasKey(match.title) === normQ) return 'Name';
   if (match.matchReason) return match.matchReason;
   if (match.rank?.statedAcronym) return `Acronym in the title: ${query.toUpperCase()}`;
+  const parsed = parseStructuredQuery(query);
+  if (parsed.kind === 'public_law' && match.rank?.publicLaw === parsed.canonical) return `Public Law ${parsed.canonical}`;
   const words = normQ.split(' ');
-  if (containsTokenAtBoundary(match.title, normQ)) return `Title contains “${query}”`;
-  if (words.every((word) => containsTokenAtBoundary(match.title, word))) return 'Title contains every word';
+  if (containsWholePhrase(match.title, normQ)) return `Title contains “${query}”`;
+  if (words.every((word) => containsWholePhrase(match.title, word))) return 'Title contains every word';
+  if (match.archetype === 'popular-act' && isCommonlyCalled(match.title, normQ)) return `Commonly called ${query.toUpperCase()}`;
   if (isInitialsOnly(match, query)) return `Initials spell ${query.toUpperCase()}`;
-  if (words.every((word) => containsTokenAtBoundary(`${match.title} ${match.subtitle}`, word))) {
+  if (words.every((word) => containsWholePhrase(`${match.title} ${match.subtitle}`, word))) {
     return `Details contain “${query}”`;
   }
-  if (CURATED_MAJOR_LAW_ACRONYMS.has(normQ) && computeLawAcronym(match.title) === normQ) {
-    return `Commonly called ${query.toUpperCase()}`;
+  if (words.every((word) => containsTokenAtBoundary(`${match.title} ${match.subtitle}`, word))) {
+    return words.length === 1 ? `Has a word that starts with “${query}”` : `Has words that start with “${words.join('” and “')}”`;
   }
   return undefined;
 }
