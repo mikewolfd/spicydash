@@ -12,7 +12,7 @@
  */
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ALL_22_ARCHETYPES } from '../src/data/archetypeRegistry.ts';
+import { ALL_ARCHETYPES } from '../src/data/archetypeRegistry.ts';
 import type { LiveArchetypeDossier } from '../src/types/entities.ts';
 import { getArchetypeDossier } from '../src/server/dossiers/registry.ts';
 import { EMPTY_RECORD_TYPES, SAMPLE_RECORDS, type SampleRecord } from './sampleRecords.ts';
@@ -86,7 +86,7 @@ async function runCoverageGateCli(): Promise<void> {
   };
 
   const covered = new Set<string>([...SAMPLE_RECORDS.map((r) => r.archetype), ...EMPTY_RECORD_TYPES]);
-  const untested = ALL_22_ARCHETYPES.filter((a) => !covered.has(a.id)).map((a) => a.id);
+  const untested = ALL_ARCHETYPES.filter((a) => !covered.has(a.id)).map((a) => a.id);
   if (untested.length > 0) report('', [`No sample record for: ${untested.join(', ')}`]);
 
   const counts = await countActionsInSource([...BILL_BENCHMARKS, UNCOVERED_BILL]);

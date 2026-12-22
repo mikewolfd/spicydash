@@ -15,11 +15,16 @@ export interface ActivityStreamResult {
   sourceName: string;
   /** Items the stream produced, or null when its table could not be read. */
   items: LiveActivityItem[] | null;
+  /** False when only the newest rows of a longer table were read. */
+  readWholeTable: boolean;
 }
+
+/** A source with nothing recent in the rows that were read, and whether those were all rows. */
+type CheckedSource = ActivitySourceStatus & { readWholeTable: boolean };
 
 export interface AssembledActivityFeed {
   items: LiveActivityItem[];
-  sources: ActivitySourceStatus[];
+  sources: CheckedSource[];
   windowStart: string;
   windowEnd: string;
   windowDays: number;
@@ -54,8 +59,8 @@ export function assembleActivityFeed(
     const iso = parseStrictIsoDate(item.date, maxIsoDate);
     return iso !== '' && iso >= windowed.windowStart && iso <= windowed.windowEnd;
   };
-  const sources = streams.map((s): ActivitySourceStatus => {
-    const base = { id: s.id, name: s.sourceName };
+  const sources = streams.map((s): CheckedSource => {
+    const base = { id: s.id, name: s.sourceName, readWholeTable: s.readWholeTable };
     if (s.items === null) return { ...base, state: 'failed', itemCount: 0, excludedCount: 0 };
     const itemCount = s.items.filter(inWindow).length;
     return {
@@ -70,18 +75,24 @@ export function assembleActivityFeed(
 
 /** Says which sources are in the feed, and names the ones that are not. */
 export function describeActivityScope(
-  sources: ActivitySourceStatus[],
+  sources: CheckedSource[],
   windowDays: number
 ): string {
   const namesIn = (state: ActivitySourceStatus['state']) =>
     sources.filter((s) => s.state === state).map((s) => s.name);
   const included = namesIn('included');
-  const noneRecent = namesIn('none_recent');
+  const noneRecentIn = (readWholeTable: boolean) =>
+    sources.filter((s) => s.state === 'none_recent' && s.readWholeTable === readWholeTable).map((s) => s.name);
+  const noneRecent = noneRecentIn(true);
+  const noneRecentInNewestRows = noneRecentIn(false);
   const failed = namesIn('failed');
   return [
     `A few of the newest records from each of these sources, not a full list: ${joinNames(included)}.`,
     noneRecent.length > 0
       ? `Our data has nothing from the latest ${windowDays} days for ${joinNames(noneRecent)}.`
+      : '',
+    noneRecentInNewestRows.length > 0
+      ? `The newest rows we read have nothing from the latest ${windowDays} days for ${joinNames(noneRecentInNewestRows)}.`
       : '',
     failed.length > 0
       ? `Could not be loaded just now: ${joinNames(failed)}.`

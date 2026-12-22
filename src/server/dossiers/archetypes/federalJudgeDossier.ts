@@ -12,6 +12,7 @@ import {
   normalizeJudgeLookupName,
 } from '../../../utils/displayNormalization.ts';
 import { formatCleanDateToken } from '../../../utils/civicLabelFormatters.ts';
+import { JUDICIAL_GIFT_COLUMNS, JUDICIAL_TRIP_COLUMNS } from '../../judicialDisclosureRules.ts';
 import {
   buildCandidateMatchesDossier,
   type CandidateMatch,
@@ -35,8 +36,7 @@ import {
   findFjcJudgeMatches,
   findJudgesBySlug,
 } from './judgeIdentity.ts';
-
-const NOT_REPORTED = 'Not reported';
+import { NOT_REPORTED } from '../../reportedText.ts';
 
 function fjcDisplayName(judge: RawDossierRow): string {
   return normalizeDisplayName(
@@ -414,18 +414,8 @@ export async function buildFederalJudgeDossier(
       'report_type',
       'filepath',
     ]),
-    readWholeDossierTable('court_financial_disclosure_reimbursements', [
-      'financial_disclosure_id',
-      'source',
-      'location',
-      'purpose',
-    ]),
-    readWholeDossierTable('court_financial_disclosure_gifts', [
-      'financial_disclosure_id',
-      'source',
-      'description',
-      'value',
-    ]),
+    readWholeDossierTable('court_financial_disclosure_reimbursements', JUDICIAL_TRIP_COLUMNS),
+    readWholeDossierTable('court_financial_disclosure_gifts', JUDICIAL_GIFT_COLUMNS),
   ]);
   requireReadableSource(judges, 'Federal judge directory');
 

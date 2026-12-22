@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { committeeCycleKey, summarizeIndependentExpenditures } from './independentExpenditures.ts';
+import { describeHouseSeat } from '../../houseSeats.ts';
+import { committeeCycleKey } from '../../outsideSpendingRules.ts';
+import { summarizeIndependentExpenditures } from './independentExpenditures.ts';
 import { transformFecCommitteeExplorerRows } from './jfcCoalitionsExplorer.ts';
 import {
   transformFecOutsideSpenderExplorerRows,
@@ -172,6 +174,26 @@ describe('congressional office money', () => {
     });
     const rows = transformHouseAllowanceRows([budget('2025-03-31', 'Old, Member'), budget('2025-12-31', 'Pelosi, Nancy')]);
     assert.deepEqual(rows.map((r) => [r.cells.member, r.cells.budget, r.cells.district]), [['Pelosi, Nancy', '$2.02M', 'CA-11']]);
+  });
+
+  it('lists a seat once a year, with or without a leading zero, and does not call a caucus a seat', () => {
+    const budget = (district_literal: string, state_literal: string, label: string, report_period_end: string, value_decimal: number) => ({
+      value_name: 'allowance_amount', allowance_year: 2016, district_literal, state_literal, label, report_period_end, value_decimal,
+    });
+    const rows = transformHouseAllowanceRows([
+      budget('06', 'NY', 'Meng, Grace', '2016-03-31', 1_330_000),
+      budget('6', 'NY', 'Meng, Grace', '2016-12-31', 1_310_000),
+      budget('0', 'AK', 'Young, Don', '2016-12-31', 1_200_000),
+      budget('CM', 'AA', 'Republican Study Committee', '2016-12-31', 90_000),
+    ]);
+    assert.deepEqual(rows.map((r) => [r.cells.district, r.cells.budget]), [['NY-6', '$1.31M'], ['AK at large', '$1.20M'], ['Not a House seat', '$90K']]);
+    assert.equal(rows[2].cellDestinations, undefined);
+  });
+
+  it('never calls a missing district a single statewide seat', () => {
+    assert.equal(describeHouseSeat('NC', null), 'NC, district not reported');
+    assert.equal(describeHouseSeat('NC', ''), 'NC, district not reported');
+    assert.equal(describeHouseSeat('AK', 0), 'AK at large');
   });
 
   it('lists a committee report once, names its chamber, and writes ordinals correctly', () => {

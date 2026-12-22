@@ -1,5 +1,5 @@
 import type { Express } from 'express';
-import { ALL_22_ARCHETYPES } from '../../data/archetypeRegistry.ts';
+import { ALL_ARCHETYPES } from '../../data/archetypeRegistry.ts';
 import type {
   EntityArchetypeId,
   RollupMode,
@@ -15,7 +15,7 @@ import {
 } from '../httpHelpers.ts';
 import { attachPrecomputedTrailsToDossier } from '../precomputedTrailsService.ts';
 
-const VALID_ARCHETYPES = new Set<string>(ALL_22_ARCHETYPES.map((a) => a.id));
+const VALID_ARCHETYPES = new Set<string>(ALL_ARCHETYPES.map((a) => a.id));
 
 export function registerEntityRoutes(app: Express): void {
   app.get(

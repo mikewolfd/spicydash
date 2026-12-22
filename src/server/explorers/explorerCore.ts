@@ -7,7 +7,7 @@ import type {
   DashboardExplorerFilterOption,
   DashboardExplorerTab,
 } from '../../types/entities.ts';
-import { asOptionalNumber, asString as s } from '../../utils/civicPrimitives.ts';
+import { asString as s } from '../../utils/civicPrimitives.ts';
 import {
   cleanRoleDetail,
   normalizeDisplayName,
@@ -163,8 +163,11 @@ export async function readExplorerSliceRows(
       columns,
       readAll ? rowCount : maxRows,
       readAll ? rowCount : hardCap,
-      { fromHead: options?.fromHead }
+      { fromHead: options?.fromHead ?? false }
     );
+    if (readAll && res.coverage.state === 'partial_sample') {
+      throw new Error(`${tableName} was cut although all of it was asked for`);
+    }
     return res.rows;
   } catch (err) {
     FAILED_READS.set(manifest, [...failedExplorerReads(manifest), tableName]);
@@ -176,20 +179,6 @@ export async function readExplorerSliceRows(
 export function fmtExplorerUsd(v: number): string {
   if (!Number.isFinite(v) || v === 0) return '—';
   return formatUsdCompact(v);
-}
-
-export const NOT_REPORTED = 'Not reported';
-
-/** Formats a dollar amount as reported: a missing amount is not $0, and $0 is not missing. */
-export function fmtReportedUsd(value: unknown): string {
-  const amount = asOptionalNumber(value);
-  return amount === null ? NOT_REPORTED : formatUsdCompact(amount);
-}
-
-/** Formats a count as reported, with the same rule for missing values. */
-export function fmtReportedCount(value: unknown): string {
-  const count = asOptionalNumber(value);
-  return count === null ? NOT_REPORTED : count.toLocaleString('en-US');
 }
 
 /**

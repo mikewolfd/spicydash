@@ -7,7 +7,8 @@ import {
   type ExplorerLoaderContext,
   type ExplorerRow,
 } from '../explorerCore.ts';
-import { NOT_REPORTED, readWholeTable, sortDescendingBy } from './explorerDatasetHelpers.ts';
+import { readWholeTable, sortDescendingBy } from './explorerDatasetHelpers.ts';
+import { NOT_REPORTED } from '../../reportedText.ts';
 
 type RawRow = Record<string, unknown>;
 

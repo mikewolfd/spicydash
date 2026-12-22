@@ -1,18 +1,16 @@
 import type { CivicDestination } from '../../types/navigation.ts';
 import type { DataTableRow } from '../../types/visualizations.ts';
-import { truncateText } from '../../utils/civicPrimitives.ts';
 import { normalizeDisplayName } from '../../utils/displayNormalization.ts';
 import { formatLifecycleEventKind } from '../../utils/formatters.ts';
 import { directoryDestination } from '../graph/graphIndexBuilders.ts';
 import {
-  buildSearchBlob,
-  NOT_REPORTED,
   reportedSortValues,
   topFilterOptions,
   type ExplorerDataset,
   type ExplorerMultiCatalogData,
   type ExplorerRow,
 } from './explorerCore.ts';
+import { NOT_REPORTED } from '../reportedText.ts';
 
 export interface LifecycleRecord {
   id: string;
@@ -20,8 +18,8 @@ export interface LifecycleRecord {
   kind: string;
   entityName: string;
   relatedName: string;
-  /** Plain-language note on where the change comes from. */
-  note: string;
+  /** Plain-language note on where the change comes from. Left out when the source has only research notes. */
+  note?: string;
   sourceUrl?: string;
   entityDestination: CivicDestination;
   relatedDestination: CivicDestination;
@@ -58,7 +56,6 @@ export function collectAgencyChanges(
     kind: 'agency_succession',
     entityName: names.get(ev.result) ?? '',
     relatedName: ev.originals.map((o) => names.get(o)).filter(Boolean).join(', '),
-    note: ev.date_basis ? ev.date_basis.charAt(0).toUpperCase() + ev.date_basis.slice(1) : NOT_REPORTED,
     entityDestination: linkTo(ev.result),
     relatedDestination: ev.originals.length === 1 ? linkTo(ev.originals[0]) : NO_LINK,
   }));
@@ -92,7 +89,7 @@ function toLifecycleRow(record: LifecycleRecord): ExplorerRow {
       entity: record.entityName ? normalizeDisplayName(record.entityName) : 'Name not listed',
       change: kind,
       related: record.relatedName ? normalizeDisplayName(record.relatedName) : '—',
-      evidence: truncateText(record.note, 160),
+      ...(record.note ? { evidence: record.note } : {}),
     },
     cellDestinations: { entity: record.entityDestination, related: record.relatedDestination },
     ...(record.sourceUrl
@@ -100,7 +97,7 @@ function toLifecycleRow(record: LifecycleRecord): ExplorerRow {
       : {}),
     sortValues: reportedSortValues({ date: record.date }),
   };
-  return { ...row, _filterVal: kind, _searchBlob: `${buildSearchBlob(row)} ${record.note.toLowerCase()}` };
+  return { ...row, _filterVal: kind };
 }
 
 export function buildLifecycleExplorerDataset(
@@ -130,7 +127,7 @@ export function buildLifecycleExplorerDataset(
       { key: 'entity', label: isAgencies ? 'Successor agency' : 'Organization or person' },
       { key: 'change', label: 'Change' },
       { key: 'related', label: isAgencies ? 'Predecessor' : 'Related record' },
-      { key: 'evidence', label: isAgencies ? 'Basis for the date' : 'Source' },
+      ...(isAgencies ? [] : [{ key: 'evidence', label: 'Source' }]),
     ],
     rows,
   };

@@ -12,9 +12,13 @@ export const FORMER_OFFICIALS_TABLE_ID = 'former-officials-table';
 const FORMER_OFFICIAL_ROWS = 15;
 const DISAGREEMENT_ROWS = 15;
 
-const newestFirst = (a: GraphEdgeRecord, b: GraphEdgeRecord): number =>
+const byNewestStart = (a: GraphEdgeRecord, b: GraphEdgeRecord): number =>
   (b.validFrom ?? '').localeCompare(a.validFrom ?? '') ||
   a.subjectLabel.localeCompare(b.subjectLabel);
+
+/** The date as far as the source knows it. For a year-only date the stored day is a stand-in. */
+const recordedDate = (edge: GraphEdgeRecord & { datePrecision?: string }): string =>
+  (edge.datePrecision === 'year' ? edge.validFrom?.slice(0, 4) : edge.validFrom) || 'Not reported';
 
 function formerOfficialsTable(
   jobs: GraphEdgeRecord[],
@@ -34,7 +38,7 @@ function formerOfficialsTable(
       { key: 'disclosed', label: 'Disclosed', align: 'right', mono: true },
     ],
     rows: [...jobs]
-      .sort(newestFirst)
+      .sort(byNewestStart)
       .slice(0, FORMER_OFFICIAL_ROWS)
       .map((edge) => ({
         id: edge.key,
@@ -42,7 +46,7 @@ function formerOfficialsTable(
           person: normalizeDisplayName(edge.subjectLabel),
           job: cleanRoleDetail(edge.roleDetail, edge.subjectLabel) || 'Not reported',
           office: edge.objectLabel,
-          disclosed: edge.validFrom || 'Not reported',
+          disclosed: recordedDate(edge),
         },
         sortValues: { disclosed: edge.validFrom ?? '' },
         cellDestinations: {
@@ -74,7 +78,7 @@ function disagreementsTable(
       { key: 'status', label: 'Current?' },
     ],
     rows: [...disagreements]
-      .sort((a, b) => Number(b.isCurrent ?? false) - Number(a.isCurrent ?? false) || newestFirst(a, b))
+      .sort((a, b) => Number(b.isCurrent ?? false) - Number(a.isCurrent ?? false) || byNewestStart(a, b))
       .slice(0, DISAGREEMENT_ROWS)
       .map((edge) => ({
         id: edge.key,
@@ -82,7 +86,7 @@ function disagreementsTable(
           subject: normalizeDisplayName(edge.subjectLabel),
           relType: formatRelationshipLabel(edge.relationshipType),
           object: normalizeDisplayName(edge.objectLabel),
-          since: edge.validFrom || 'Not reported',
+          since: recordedDate(edge),
           status: edge.isCurrent ? 'Yes' : 'No',
         },
         sortValues: { since: edge.validFrom ?? '' },

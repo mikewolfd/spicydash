@@ -1,39 +1,29 @@
 import { asOptionalNumber, asString as s } from '../../../utils/civicPrimitives.ts';
-import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
 import { formatUsdCompact } from '../../../utils/formatters.ts';
+import { awardRecipientName, COUNTED_RECIPIENT_LEVELS } from '../../awardRecipientRules.ts';
 import { directoryDestination } from '../../graph/graphIndexBuilders.ts';
 import {
-  fmtReportedUsd,
-  NOT_REPORTED,
   reportedSortValues,
   type ExplorerMultiCatalogData,
   type ExplorerRow,
 } from '../explorerCore.ts';
-
-/**
- * USAspending's recipient levels. A parent's total already includes its subsidiaries
- * (level "C"), so those are left out: listing or adding both would count money twice.
- */
-const RECIPIENT_LEVELS: Record<string, string> = {
-  P: 'Parent, subsidiaries included',
-  R: 'No parent on record',
-};
+import { NOT_REPORTED, fmtReportedUsd } from '../../reportedText.ts';
 
 const ROW_ID_PREFIX = 'recipient-';
 
 /** One row per parent organization and per recipient without a parent, largest total first. */
 export function transformAwardRecipientRows(raw: Record<string, unknown>[]): ExplorerRow[] {
   return raw
-    .filter((r) => RECIPIENT_LEVELS[s(r.recipient_level)])
+    .filter((r) => COUNTED_RECIPIENT_LEVELS[s(r.recipient_level)])
     .map((r) => ({ r, total: asOptionalNumber(r.total_award_amount) }))
     .sort((a, b) => (b.total ?? -Infinity) - (a.total ?? -Infinity))
     .map(({ r, total }) => {
-      const level = RECIPIENT_LEVELS[s(r.recipient_level)];
+      const level = COUNTED_RECIPIENT_LEVELS[s(r.recipient_level)];
       return {
         id: `${ROW_ID_PREFIX}${s(r.recipient_id)}`,
         _filterVal: level,
         cells: {
-          recipient: s(r.name) ? normalizeDisplayName(s(r.name)) : 'Name not reported',
+          recipient: awardRecipientName(r.name),
           level,
           uei: s(r.uei) || NOT_REPORTED,
           total: fmtReportedUsd(total),

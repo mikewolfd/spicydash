@@ -14,12 +14,11 @@ import {
 } from '../explorerCore.ts';
 import {
   describeSampleScope,
-  formatUsdOrNotReported,
-  NOT_REPORTED,
   readWholeTable,
   sortDescendingBy,
   sortKeyOrEmpty,
 } from './explorerDatasetHelpers.ts';
+import { NOT_REPORTED, fmtReportedUsd } from '../../reportedText.ts';
 
 const NONPROFIT_TABS: DashboardExplorerTab[] = [
   { id: 'orgs', label: 'IRS 527 organizations', sourceTable: 'irs527_form8871' },
@@ -54,7 +53,7 @@ export function transformIrs527ContributionRows(
         org: nameOrNotReported(r.org_name),
         contributor: nameOrNotReported(r.contributor_name),
         employer: nameOrNotReported(r.contributor_employer),
-        amount: formatUsdOrNotReported(amount),
+        amount: fmtReportedUsd(amount),
         date: date || NOT_REPORTED,
       },
       ...organizationLink(s(r.ein)),
@@ -75,7 +74,7 @@ export function transformIrs527ExpenditureRows(
         org: nameOrNotReported(r.org_name),
         recipient: nameOrNotReported(r.recipient_name),
         purpose: nameOrNotReported(r.expenditure_purpose),
-        amount: formatUsdOrNotReported(amount),
+        amount: fmtReportedUsd(amount),
         date: date || NOT_REPORTED,
       },
       ...organizationLink(s(r.ein)),

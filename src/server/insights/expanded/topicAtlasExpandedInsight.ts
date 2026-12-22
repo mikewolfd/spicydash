@@ -1,6 +1,7 @@
 import type { InsightDashboard } from '../../../types/entities.ts';
-import { measuredCounts, sourceTables } from '../../dashboardSources.ts';
+import { sourceTables } from '../../dashboardSources.ts';
 import { shareOf } from '../insightStats.ts';
+import { countStat } from '../insightStats.ts';
 import type { ExpandedGraphHydrationContext } from './expandedGraphHelpers.ts';
 
 export function hydrateTopicAtlasInsight(
@@ -26,11 +27,29 @@ export function hydrateTopicAtlasInsight(
       'refspec.atlas-schemes': 'Vocabulary names and identifiers',
       'refspec.atlas-relations': 'Published links between terms',
     }),
-    stats: measuredCounts('Vocabulary coverage', '', 'refspec.atlas-concepts', [
-      ['Vocabularies', data.atlasSchemes.length, 'Source lists', 'refspec.atlas-schemes'],
-      ['Source entries', data.atlasConcepts.length, 'A term may be used in multiple vocabularies'],
-      ['Relationships', data.atlasRelations.length, 'Includes links within each vocabulary', 'refspec.atlas-relations'],
-    ]).stats,
+    stats: [
+      countStat({
+        key: 'vocabularies',
+        label: 'Vocabularies',
+        value: data.atlasSchemes.length,
+        plainNote: 'Source lists',
+        stafferNote: 'refspec.atlas-schemes · rows',
+      }),
+      countStat({
+        key: 'terms',
+        label: 'Source entries',
+        value: data.atlasConcepts.length,
+        plainNote: 'A term may be used in multiple vocabularies',
+        stafferNote: 'refspec.atlas-concepts · rows',
+      }),
+      countStat({
+        key: 'relationships',
+        label: 'Relationships',
+        value: data.atlasRelations.length,
+        plainNote: 'Includes links within each vocabulary',
+        stafferNote: 'refspec.atlas-relations · rows',
+      }),
+    ],
     dataSource: 'live',
     releaseId: data.refspecRelease,
     updatedDate: refspecDate,

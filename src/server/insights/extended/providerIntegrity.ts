@@ -4,7 +4,7 @@ import { readFilteredReleaseTable } from '../../core/parquetSlice.ts';
 import { openPaymentsTotals } from '../../publishedSummaries.ts';
 import { countStat, usdStat } from '../insightStats.ts';
 import { makeBars, type ExtendedInsightContext } from './extendedHelpers.ts';
-import { postalAreaName } from './placeNames.ts';
+import { postalAreaName } from '../../placeNames.ts';
 
 const PAYMENT_NOTES: Readonly<Record<string, string>> = {
   General: 'Meals, travel, speaking and consulting fees, and other payments that are not for research',

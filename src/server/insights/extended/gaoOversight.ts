@@ -7,6 +7,7 @@ import {
 } from '../../../utils/civicPrimitives.ts';
 import { composeOfficialSourceLink } from '../../../utils/officialUrlComposer.ts';
 import { reportedYes } from '../../dashboardSources.ts';
+import { openGaoFilter } from '../../gaoFilters.ts';
 import { countStat } from '../insightStats.ts';
 import {
   formatDateOrFallback,
@@ -15,6 +16,8 @@ import {
   type ExtendedInsightContext,
   type ExtendedTableSlice,
 } from './extendedHelpers.ts';
+
+const NO_AGENCY = 'Agency not reported';
 
 export function transformGaoOversight(
   base: InsightDashboard,
@@ -31,7 +34,7 @@ export function transformGaoOversight(
   const openReportSet = new Set(
     openRecs.map((r) => str(r.publication_number)).filter(Boolean)
   );
-  const byAgency = topCounts(openRecs, 'agency', 'Agency not reported').slice(
+  const byAgency = topCounts(openRecs, 'agency', NO_AGENCY).slice(
     0,
     7
   );
@@ -142,6 +145,7 @@ export function transformGaoOversight(
           label: a.key,
           value: a.count,
           valueLabel: `${a.count.toLocaleString('en-US')} open`,
+          tableFilter: a.key === NO_AGENCY ? undefined : { filter: openGaoFilter(a.key) },
         }))
       ),
     },

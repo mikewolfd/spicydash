@@ -18,7 +18,7 @@ import {
   type LiveBuildContext,
   type TreasuryDebtRow,
 } from './coreTypes.ts';
-import { usdStat, type KeyedStat } from '../insightStats.ts';
+import { scaledUsdChart, usdStat, type KeyedStat } from '../insightStats.ts';
 
 /** Amounts for one fiscal year, in billions of dollars. */
 interface FyBudgetEntry {
@@ -543,21 +543,24 @@ export function buildBudgetInsight(
       : '',
     takeaways: [interest, discretionary, revenueMix].filter((line): line is string => line !== null),
     stats: budgetStats(latest, debt, sourceNote, sourceTable),
-    comparisonChart: {
-      id: 'cbo-actual-outlays-vs-revenue',
-      variant: 'bar-line-combo',
-      title: `Federal spending, revenue and annual deficit (FY ${recent5[0].fy} to FY ${fy})`,
-      subtitle: `Bars compare spending and revenue in trillions of dollars, not adjusted for inflation. The line shows the size of the annual deficit. Source: ${sourceNote}.`,
-      primarySeriesName: 'Federal spending ($T)',
-      secondarySeriesName: 'Federal revenue ($T)',
-      lineSeriesName: 'Annual deficit ($T)',
-      lineSeriesColor: 'var(--color-chart-4)',
-      lineAxis: 'same',
-      lineUnit: 'usd',
-      unit: 'usd',
-      sourceTable,
-      points: budgetChartPoints(recent5),
-    },
+    comparisonChart: scaledUsdChart(
+      {
+        id: 'cbo-actual-outlays-vs-revenue',
+        variant: 'bar-line-combo',
+        title: `Federal spending, revenue and annual deficit (FY ${recent5[0].fy} to FY ${fy})`,
+        subtitle: `Bars compare spending and revenue in trillions of dollars, not adjusted for inflation. The line shows the size of the annual deficit. Source: ${sourceNote}.`,
+        primarySeriesName: 'Federal spending ($T)',
+        secondarySeriesName: 'Federal revenue ($T)',
+        lineSeriesName: 'Annual deficit ($T)',
+        lineSeriesColor: 'var(--color-chart-4)',
+        lineAxis: 'same',
+        lineUnit: 'usd',
+        unit: 'usd',
+        sourceTable,
+        points: budgetChartPoints(recent5),
+      },
+      1e12
+    ),
     moneySectionTitle: `Where FY ${fy} spending went (${spent})`,
     moneySectionNote: `${sourceNote}.`,
     moneyItems: buildBudgetSpendingItems({

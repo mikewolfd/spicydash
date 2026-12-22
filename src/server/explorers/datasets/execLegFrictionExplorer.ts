@@ -12,7 +12,6 @@ import {
   formatAdministrationTag,
 } from '../../../utils/civicLabelFormatters.ts';
 import {
-  NOT_REPORTED,
   readExplorerSliceRows,
   reportedSortValues,
   topFilterOptions,
@@ -20,6 +19,7 @@ import {
   type ExplorerLoaderContext,
   type ExplorerRow,
 } from '../explorerCore.ts';
+import { NOT_REPORTED } from '../../reportedText.ts';
 
 const EXEC_LEG_TABS: DashboardExplorerTab[] = [
   { id: 'orders', label: 'Executive orders', sourceTable: 'executive_order_observations' },

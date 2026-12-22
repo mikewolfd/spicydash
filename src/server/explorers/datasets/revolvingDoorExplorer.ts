@@ -16,8 +16,9 @@ import {
   type ExplorerMultiCatalogData,
   type ExplorerRow,
 } from '../explorerCore.ts';
-import { NOT_REPORTED, sortDescendingBy } from './explorerDatasetHelpers.ts';
+import { sortDescendingBy } from './explorerDatasetHelpers.ts';
 import { readRelationshipField } from './relationshipSourceRows.ts';
+import { NOT_REPORTED } from '../../reportedText.ts';
 
 const REVOLVING_DOOR_TABS: DashboardExplorerTab[] = [
   { id: 'former', label: 'Former federal officials', sourceTable: 'spicyentities.projected_relationships' },

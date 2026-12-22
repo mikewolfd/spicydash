@@ -17,7 +17,7 @@ import {
   type ExtendedInsightContext,
   type ExtendedTableSlice,
 } from './extendedHelpers.ts';
-import { countryName } from './placeNames.ts';
+import { countryName } from '../../placeNames.ts';
 
 interface ForeignContributor {
   name: string;

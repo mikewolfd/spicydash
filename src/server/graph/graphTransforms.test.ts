@@ -1,3 +1,4 @@
+import { formatRelationshipLabel } from '../../utils/formatters.ts';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { GraphEdgeRecord } from '../../types/graph.ts';
@@ -31,7 +32,7 @@ import {
 } from './graphSearch.ts';
 import { readCongressionalTables } from './graphStore.ts';
 import type { MultiCatalogDataCache, OrgEntityMeta, RefspecAgencyRow } from './graphTypes.ts';
-import { readParquetColumnsRange, withParquetSlot } from './parquetLoaders.ts';
+import { readParquetFromUrl, withParquetSlot } from './parquetLoaders.ts';
 
 test('transformExecutiveOrderRows normalizes and sorts newest first', () => {
   const rows = transformExecutiveOrderRows([
@@ -335,7 +336,7 @@ test('a stalled table read gives its download slot back', async () => {
   const waiting = withParquetSlot(async () => 'read');
   for (const result of await Promise.allSettled(stalled)) assert.equal(result.status, 'rejected');
   assert.equal(await waiting, 'read');
-  await assert.rejects(readParquetColumnsRange('https://example.com/table.parquet', ['a'], 1), /./);
+  await assert.rejects(readParquetFromUrl('https://example.com/table.parquet', ['a'], 'a table'), /./);
 });
 
 const agency = (id: string, name: string, shortName: string, codes: string[] = []): RefspecAgencyRow => ({
@@ -450,10 +451,10 @@ test('all records of one person stay together, and paging by connection never sp
     ...Array.from({ length: 8 }, (_, i) => edgeBetween(`busy-${i}`, 'person:busy', 'org:x', { validFrom: `20${10 + i * 2}-05-01` })),
     ...Array.from({ length: 8 }, (_, i) => edgeBetween(`p${i}`, `person:${i}`, 'org:x', { validFrom: `20${11 + i * 2}-05-01` })),
   ];
-  const pageOf = (page: number, pageBy?: 'records' | 'connections') =>
-    paginateEntityRelationships({ rawAllEdges: edges, canonicalId: 'org:x', key: 'org:x', entityTitle: 'X', page, pageSize: 5, pageBy, degreeOf: () => 1 });
+  const pageOf = (page: number) =>
+    paginateEntityRelationships({ rawAllEdges: edges, canonicalId: 'org:x', key: 'org:x', entityTitle: 'X', page, pageSize: 5, degreeOf: () => 1 });
 
-  const pages = [pageOf(1, 'connections'), pageOf(2, 'connections')];
+  const pages = [pageOf(1), pageOf(2)];
   assert.equal(pages[0].totalPages, 2);
   assert.equal(pages[0].connectionTotal, 9);
   assert.equal(pages[0].filteredTotal, 16);
@@ -461,10 +462,36 @@ test('all records of one person stay together, and paging by connection never sp
   assert.deepEqual(people.map((p) => p.size), [5, 4]);
   assert.equal([...people[0]].some((id) => people[1].has(id)), false);
   assert.deepEqual(pages.map((p) => [p.firstRecord, p.lastRecord]), [[1, 12], [13, 16]]);
+});
 
-  // Paging by record keeps exact page sizes, with each person's records in one run.
-  const records = [1, 2, 3, 4].flatMap((n) => pageOf(n).relationships.map((e) => e.subjectId));
-  assert.equal(records.length, 16);
-  assert.equal(records.filter((id, i) => id !== records[i - 1]).length, 9);
-  assert.deepEqual([pageOf(2).firstRecord, pageOf(2).lastRecord], [6, 10]);
+test('role filters are worded for the record at the other end, unless a role runs both ways', () => {
+  const link = (key: string, relationshipType: string, subjectId: string, objectId: string) =>
+    edgeBetween(key, subjectId, objectId, { relationshipType });
+  const { roleCounts } = paginateEntityRelationships({
+    rawAllEdges: [
+      link('a', 'director_of', 'person:1', 'org:x'),
+      link('b', 'former_official_of', 'person:2', 'org:x'),
+      link('c', 'ten_percent_owner_of', 'person:3', 'org:x'),
+      link('d', 'ten_percent_owner_of', 'org:x', 'org:y'),
+    ],
+    canonicalId: 'org:x', key: 'org:x', entityTitle: 'X', degreeOf: () => 1,
+  });
+  const labels = Object.fromEntries(roleCounts.map((r) => [r.role, r.label]));
+  assert.equal(labels.director_of, 'Board director');
+  assert.equal(labels.former_official_of, 'Former official');
+  assert.equal(labels.ten_percent_owner_of, formatRelationshipLabel('ten_percent_owner_of'));
+});
+
+test('an end date that is still ahead is a planned end, not the end of the link', () => {
+  const { edges } = buildProjectedGraphEdges(
+    [
+      relationshipRow({ valid_from: '1987-01-01', valid_through: '9998-12-31', date_precision: 'year', is_current: true }),
+      relationshipRow({ valid_from: '2001-01-01', valid_through: '2004-12-31', date_precision: 'year' }),
+    ],
+    indexPeople([], [], new DirectoryNames()), new Map(), new Map(), new Map()
+  );
+  assert.deepEqual(edges.map((e) => [e.validFrom, e.validThrough, e.scheduledEnd, e.datePrecision]), [
+    ['1987-01-01', undefined, '9998-12-31', 'year'],
+    ['2001-01-01', '2004-12-31', undefined, 'year'],
+  ]);
 });

@@ -1,3 +1,8 @@
+/** "1 review", "1,204 reviews". */
+export function countOf(value: number, singular: string, plural = `${singular}s`): string {
+  return `${value.toLocaleString('en-US')} ${value === 1 ? singular : plural}`;
+}
+
 /** Joins names as prose: "A", "A and B", "A, B, and C". */
 export function joinNames(names: readonly string[]): string {
   if (names.length <= 1) return names[0] ?? '';

@@ -43,7 +43,8 @@ test('the awards page leads with all agencies and labels the one-agency detail',
 
   assert.match(out.cardHeadline, /^California Department of Health Care Services received \$119\.15B in federal awards over the past 12 months/);
   assert.equal(out.stats[0].value, '$188.03B');
-  assert.match(out.stats[0].scopeNote ?? '', /Past 12 months, catalog dated Dec 22, 2026/);
+  assert.equal(out.stats[0].periodLabel, 'Past 12 months');
+  assert.match(out.comparisonChart.subtitle, /catalog dated Dec 22, 2026/);
   assert.equal(out.comparisonChart.points[0].primaryValue, 119_145_576_445.83);
   assert.equal(out.comparisonChart.unit, 'usd');
   const [agency] = pickStats(out, ['net-awards']);

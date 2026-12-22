@@ -4,6 +4,7 @@ import { buildCsrGraphIndex } from '../../utils/csrGraphIndex.ts';
 import type { Person } from '../directory.ts';
 import type { MultiCatalogDataCache, OrgEntityMeta } from '../graph/graphTypes.ts';
 import { normalizeCourtKey } from './courtKeys.ts';
+import { createMemberSeatLookup } from '../memberSeatLookup.ts';
 import { getExplorerEntityLookup } from './explorerEntityLinking.ts';
 
 function lookupFor(orgs: Partial<OrgEntityMeta>[], people: Partial<Person>[] = []) {
@@ -50,22 +51,28 @@ describe('company links', () => {
   });
 });
 
+const PAYNES = [
+  { id: 'P000149', bioguide: 'P000149', name: 'Donald M. Payne', role: 'legislator',
+    terms: [{ chamber: 'house', state: 'NJ', district: 10, party: '', start: '1989-01-03', end: '2012-03-06' }] },
+  { id: 'P000604', bioguide: 'P000604', name: 'Donald M. Payne, Jr.', role: 'legislator',
+    terms: [{ chamber: 'house', state: 'NJ', district: 10, party: '', start: '2012-11-15', end: '2024-04-24' }] },
+];
+
 describe('person links', () => {
   const lookup = lookupFor([], [
-    { id: 'P000149', bioguide: 'P000149', name: 'Donald M. Payne', role: 'legislator',
-      terms: [{ chamber: 'house', state: 'NJ', district: 10, party: '', start: '1989-01-03', end: '2012-03-06' }] },
-    { id: 'P000604', bioguide: 'P000604', name: 'Donald M. Payne, Jr.', role: 'legislator',
-      terms: [{ chamber: 'house', state: 'NJ', district: 10, party: '', start: '2012-11-15', end: '2024-04-24' }] },
+    ...PAYNES,
     { id: 'person:bates', name: 'John Deacon Bates', role: 'judge' },
     { id: 'person:miller', name: 'David Q. Miller', role: 'judge' },
   ] as unknown as Partial<Person>[]);
 
   it('keeps a father and a son with the same name apart', () => {
-    assert.equal(keyOf(lookup.resolveMember('Donald M. Payne Jr.')), 'P000604');
-    assert.equal(lookup.resolveMember('Donald M. Payne'), undefined);
-    assert.equal(keyOf(lookup.resolveMember('Donald Payne', { state: 'NJ', date: '2015-05-01' })), 'P000604');
-    assert.equal(keyOf(lookup.resolveMember('Donald Payne', { state: 'NJ', date: '2001-05-01' })), 'P000149');
-    assert.equal(lookup.resolveMember('Donald Payne Jr.', { date: '2001-05-01' }), undefined);
+    const seats = createMemberSeatLookup({ people: { byId: new Map(PAYNES.map((p) => [p.id, p])) } } as never, 'House');
+    const payne = (date?: string) => seats.resolveMember('Donald Payne', { state: 'NJ', district: '10', date });
+    assert.equal(keyOf(payne('2015-05-01')), 'P000604');
+    assert.equal(keyOf(payne('2001-05-01')), 'P000149');
+    // Between the two terms, and without a date, nobody is chosen.
+    assert.equal(payne('2012-06-01'), undefined);
+    assert.equal(payne(), undefined);
   });
 
   it('links a judge only when the middle name fits', () => {

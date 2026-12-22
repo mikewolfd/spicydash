@@ -1,5 +1,5 @@
 import type { InsightDashboard } from '../../types/entities.ts';
-import type { KeyStat, RankedBarItem, TableVisualConfig } from '../../types/visualizations.ts';
+import type { ComparisonChartSection, KeyStat, RankedBarItem, TableVisualConfig } from '../../types/visualizations.ts';
 import { formatUsdCompact } from '../../utils/formatters.ts';
 
 /**
@@ -54,6 +54,17 @@ export function pickStats(part: InsightDashboard | undefined, keys: string[]): K
 /** Share of a whole, in percent. An empty whole has no share. */
 export function shareOf(part: number, whole: number): number | null {
   return whole > 0 ? (part / whole) * 100 : null;
+}
+
+/**
+ * A dollar chart whose values are not whole dollars, with what one unit is worth, so that its
+ * axis is labelled from the data and not from a guess about the size of the numbers.
+ */
+export function scaledUsdChart(
+  chart: ComparisonChartSection,
+  usdPerUnit: number
+): ComparisonChartSection & { usdPerUnit: number } {
+  return { ...chart, usdPerUnit };
 }
 
 /** Bars for a table that is itself a ranking, so the page can show it as a chart. */

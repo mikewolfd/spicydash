@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { ALL_22_ARCHETYPES } from '../../../data/archetypeRegistry.ts';
+import { ALL_ARCHETYPES } from '../../../data/archetypeRegistry.ts';
 import type { EntityArchetypeId } from '../../../types/navigation.ts';
 import { selectBestBillSummary, summarizeSectionChanges, transformBillDiffDossier, buildBillDiffDossier } from './billDiffDossier.ts';
 import { transformCorporateFamilyEnrichment } from './corporateFamilyEnricher.ts';
@@ -11,7 +11,7 @@ import { buildFederalAwardTotals } from './federalAwardTotals.ts';
 import { transformForeignPrincipalDossier } from './foreignPrincipalDossier.ts';
 import { transformPartDDrugDossier } from './partDDrugDossier.ts';
 
-const specOf = (id: EntityArchetypeId) => ALL_22_ARCHETYPES.find((a) => a.id === id)!;
+const specOf = (id: EntityArchetypeId) => ALL_ARCHETYPES.find((a) => a.id === id)!;
 
 describe('court case pages', () => {
   const scdb = (row: Record<string, unknown>) => ({
@@ -26,6 +26,12 @@ describe('court case pages', () => {
   const open = (key: string) => transformCourtCaseDossier(specOf('court-case'), key, 'legal', cases);
   const precedent = (key: string) =>
     open(key)?.stats.find((x) => x.label === 'Effect on earlier rulings')?.value;
+
+  it('writes the term in words, not as "OT 1890"', () => {
+    const page = open('1890-020');
+    assert.equal(page?.identifiers.find((i) => i.label === 'Term')?.value, 'October Term 1890');
+    assert.doesNotMatch(JSON.stringify(page), /\bOT \d/);
+  });
 
   it('lists every case under a reused docket number', () => {
     const dossier = open('51');
@@ -359,5 +365,16 @@ describe('executive order pages', () => {
     ];
     assert.equal(matchExecutiveOrderByKey(orders, 'EO 13526').matched?.documentNumber, 'E9-31418');
     assert.equal(matchExecutiveOrderByKey(orders, 'Adjustments of Certain Rates of Pay').matched, undefined);
+  });
+
+  it('opens the order by the number of its correction, and lists that correction', () => {
+    const corrected = {
+      ...order('14400', '2026-03100', 'Securing the Grid', 'Donald J. Trump'),
+      corrections: [{ documentNumber: 'R1-2026-03829', publicationDate: '2026-03-04', htmlUrl: 'https://www.federalregister.gov/d/R1-2026-03829' }],
+    };
+    assert.equal(matchExecutiveOrderByKey([corrected], 'R1-2026-03829').matched, corrected);
+    const page = assembleExecutiveOrderDossier(specOf('executive-order'), 'executive-order', '14400', 'legal', corrected, { stale: false, asOf: null }, []);
+    assert.equal(page.identifiers.find((i) => i.label === 'Corrected')?.value, '2026-03-04');
+    assert.ok(page.externalLinks?.some((l) => l.url.endsWith('/R1-2026-03829')));
   });
 });

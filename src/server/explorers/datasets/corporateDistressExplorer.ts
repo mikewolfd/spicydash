@@ -18,7 +18,6 @@ import type { CivicDestination } from '../../../types/navigation.ts';
 import { getMultiCatalogData } from '../../graph/graphStore.ts';
 import {
   buildSearchBlob,
-  NOT_REPORTED,
   readExplorerSliceRows,
   reportedSortValues,
   topFilterOptions,
@@ -31,6 +30,7 @@ import {
   getExplorerEntityLookup,
   type ExplorerEntityLookup,
 } from '../explorerEntityLinking.ts';
+import { NOT_REPORTED } from '../../reportedText.ts';
 
 const DISTRESS_TABS: DashboardExplorerTab[] = [
   { id: 'bankruptcy', label: 'Bankruptcy case sample', sourceTable: 'courtlistener_bankruptcy_dockets' },

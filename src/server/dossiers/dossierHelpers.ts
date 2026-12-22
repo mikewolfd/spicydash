@@ -2,6 +2,7 @@ import type { ArchetypeSpec } from '../../data/archetypeRegistry.ts';
 import type { CoverageState } from '../../types/coverage.ts';
 import type { RollupMode } from '../../types/navigation.ts';
 import type { LiveArchetypeDossier } from '../../types/entities.ts';
+import type { DataTableSection } from '../../types/visualizations.ts';
 import { asString } from '../../utils/civicPrimitives.ts';
 import { readBoundedParquetSlice, readFullTableColumns } from '../core/parquetSlice.ts';
 import { logDegradedRead } from '../logger.ts';
@@ -38,14 +39,17 @@ export function parseDossierSortableDate(raw: string): number {
   return Number.isNaN(parsed) ? 0 : parsed;
 }
 
+/** Dates a table by its own source. A source that gives no date leaves the table undated. */
+export function withAsOfDate(
+  table: DataTableSection,
+  asOfDate: string | undefined
+): DataTableSection & { asOfDate?: string } {
+  return asOfDate ? { ...table, asOfDate } : table;
+}
+
 /** The YYYY-MM-DD part of a source date, or an empty string when it has none. */
 export function dossierIsoDay(value: unknown): string {
   return asString(value).match(/^\d{4}-\d{2}-\d{2}/)?.[0] ?? '';
-}
-
-/** "1 review", "1,204 reviews". */
-export function dossierCount(value: number, singular: string, plural: string): string {
-  return `${value.toLocaleString('en-US')} ${value === 1 ? singular : plural}`;
 }
 
 export function stripDossierHtml(html: string): string {
@@ -143,7 +147,7 @@ export async function readWholeDossierTable(
  * A profile must not say "not found" when its main source could not be read.
  * Throwing lets the route answer with a retryable error instead.
  */
-export function requireReadableSource(slice: DossierSliceResult, sourceLabel: string): void {
+export function requireReadableSource(slice: Pick<DossierSliceResult, 'coverage'>, sourceLabel: string): void {
   if (slice.coverage.state === 'failed' || slice.coverage.state === 'not_loaded') {
     throw new Error(`${sourceLabel} could not be read: ${slice.coverage.reason ?? 'unknown reason'}`);
   }

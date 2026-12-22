@@ -83,6 +83,7 @@ export const executiveOrdersStream: ActivityStreamDefinition = {
     'president_name',
     'offered_renditions_json',
   ],
+  newestBy: 'signing_date',
   maxRows: 2000,
   hardCap: 2000,
   transform: transformExecutiveOrderActivityRows,

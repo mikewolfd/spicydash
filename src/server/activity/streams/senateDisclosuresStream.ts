@@ -157,8 +157,8 @@ export const senateDisclosuresStream: ActivityStreamDefinition = {
       'source_url',
     ],
   },
+  newestBy: 'transaction_date',
   maxRows: 10_000,
   hardCap: 10_000,
-  fromHead: true,
   transform: transformSenateDisclosureActivityRows,
 };

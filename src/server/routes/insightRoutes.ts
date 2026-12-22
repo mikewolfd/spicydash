@@ -12,6 +12,7 @@ import {
   sendJsonCached,
   streamCsvDownload,
 } from '../httpHelpers.ts';
+import { getCrsTopicBriefing, getCrsTopicsIndex } from '../crsTopicService.ts';
 import {
   getAllLiveInsights,
   getLiveInsightById,
@@ -22,7 +23,6 @@ import {
   enrichInsightWithPrecomputedTrails,
 } from '../precomputedTrailsService.ts';
 import { createRefreshGate } from '../refreshGate.ts';
-import { getLiveTopicBriefing, getLiveTopicsIndex } from '../topicBriefingService.ts';
 
 const activityRefresh = createRefreshGate();
 /** Shared by the index and every briefing: both reload the same source tables. */
@@ -152,7 +152,7 @@ export function registerInsightRoutes(app: Express): void {
         retryable: true,
       },
       async (req, res) => {
-        const payload = await getLiveTopicsIndex(topicsRefresh.allow(req.query.refresh === '1'));
+        const payload = await getCrsTopicsIndex(topicsRefresh.allow(req.query.refresh === '1'));
         sendJsonCached(res, payload, 600);
       }
     )
@@ -168,7 +168,7 @@ export function registerInsightRoutes(app: Express): void {
       },
       async (req, res) => {
         const topicId = clampStr(req.params.id, 80);
-        const payload = await getLiveTopicBriefing(
+        const payload = await getCrsTopicBriefing(
           topicId,
           topicsRefresh.allow(req.query.refresh === '1')
         );

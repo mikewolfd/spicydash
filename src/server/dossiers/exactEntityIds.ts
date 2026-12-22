@@ -9,6 +9,30 @@ export type ExactIdIndex = Partial<
   >
 >;
 
+/**
+ * Record types that are people or organizations of the relationship directory. The others (bills,
+ * rules, cases, places) only mention people and organizations: an ID on such a page belongs to
+ * someone else, so it must never bring in that party's relationships.
+ */
+const DIRECTORY_ARCHETYPES: ReadonlySet<EntityArchetypeId> = new Set([
+  'member-of-congress',
+  'federal-judge',
+  'executive-official',
+  'lobbyist-witness',
+  'corporate-insider',
+  'corporate-family',
+  'nonprofit-527',
+  'pac-committee',
+  'hospital-research',
+  'federal-agency',
+  'congressional-committee',
+  'court',
+]);
+
+export function isDirectoryRecordType(archetype: EntityArchetypeId): boolean {
+  return DIRECTORY_ARCHETYPES.has(archetype);
+}
+
 function lookupSystems(index: ExactIdIndex, systems: string[], value: string): string | null {
   if (!value) return null;
   for (const system of systems) {

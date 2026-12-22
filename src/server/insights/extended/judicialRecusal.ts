@@ -6,7 +6,13 @@ import {
 } from '../../../utils/civicPrimitives.ts';
 import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
 import { countStat } from '../insightStats.ts';
-import { hasName, reportedGifts, reportedTrips } from './judicialEntries.ts';
+import {
+  hasReadableName,
+  JUDICIAL_GIFT_COLUMNS,
+  JUDICIAL_TRIP_COLUMNS,
+  reportedJudicialGifts,
+  reportedJudicialTrips,
+} from '../../judicialDisclosureRules.ts';
 import {
   makeBars,
   spanOf,
@@ -59,7 +65,7 @@ function toTrips(
     const source = str(row.source);
     return {
       id: str(row.reimbursement_id),
-      source: hasName(source) ? source : null,
+      source: hasReadableName(source) ? source : null,
       hidden: row.redacted === true,
       location: str(row.location, 'Not reported'),
       purpose: str(row.purpose, 'Not reported'),
@@ -98,9 +104,9 @@ export function transformJudicialRecusal(
   panelsTotal: number,
   people: Record<string, unknown>[] = []
 ): InsightDashboard {
-  const { entries, repeated, blank } = reportedTrips(reimbursements.rows);
+  const { entries, repeated, blank } = reportedJudicialTrips(reimbursements.rows);
   const trips = toTrips(entries, disclosures.rows, people);
-  const giftCount = reportedGifts(gifts.rows).entries.length;
+  const giftCount = reportedJudicialGifts(gifts.rows).entries.length;
   const period = spanOf(trips.map((t) => t.year));
   const sources = topCounts(
     trips.flatMap((t) => (t.source ? [{ source: t.source }] : [])),
@@ -205,16 +211,7 @@ export async function buildJudicialRecusalInsight(
     ),
     ctx.read(
       'court_financial_disclosure_reimbursements',
-      [
-        'reimbursement_id',
-        'financial_disclosure_id',
-        'source',
-        'location',
-        'purpose',
-        'date_raw',
-        'items_paid_or_provided',
-        'redacted',
-      ],
+      ['reimbursement_id', ...JUDICIAL_TRIP_COLUMNS, 'redacted'],
       60_000
     ),
     ctx.read(
@@ -224,7 +221,7 @@ export async function buildJudicialRecusalInsight(
     ),
     ctx.read(
       'court_financial_disclosure_gifts',
-      ['financial_disclosure_id', 'source', 'description', 'value'],
+      JUDICIAL_GIFT_COLUMNS,
       20_000
     ),
   ]);

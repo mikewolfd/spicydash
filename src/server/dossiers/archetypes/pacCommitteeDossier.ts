@@ -17,10 +17,11 @@ import {
 import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
 import type { CoverageState } from '../../../types/coverage.ts';
 import { formatUsdCompact } from '../../../utils/formatters.ts';
-import type { RawDossierRow } from '../dossierHelpers.ts';
-import { readCompleteDossierTable } from '../fullTableReads.ts';
-import { countCoverage, formatReportedUsd, isUnreadCoverage, sumReported } from '../reportedValues.ts';
+import { requireReadableSource, withAsOfDate, type RawDossierRow } from '../dossierHelpers.ts';
+import { readCompleteDossierTable, readRequiredDossierTable } from '../fullTableReads.ts';
+import { countCoverage, isUnreadCoverage, sumReported } from '../reportedValues.ts';
 import { buildSameNameChoicesDossier } from '../sameNameChoices.ts';
+import { fmtReportedUsd } from '../../reportedText.ts';
 
 const FEC_COMMITTEE_ID_RE = /^C\d{8}$/;
 
@@ -60,32 +61,35 @@ function buildFinanceSection(rows: RawDossierRow[], coverage?: CoverageState): C
   const through = formatIsoDate(cycles[0]?.period_end);
   return {
     tables: [
-      {
-        id: 'pac-fec-finances',
-        title: 'Money raised and spent, by election cycle',
-        subtitle: 'Totals the committee reported to the Federal Election Commission for each two-year cycle.',
-        sourceTable: 'fec_financial_profiles',
-        coverage: countCoverage(coverage, cycles.length),
-        columns: [
-          { key: 'cycle', label: 'Cycle', mono: true },
-          { key: 'through', label: 'Reported through', mono: true },
-          { key: 'receipts', label: 'Raised', align: 'right', mono: true },
-          { key: 'disbursements', label: 'Spent', align: 'right', mono: true },
-          { key: 'coh', label: 'Cash on hand', align: 'right', mono: true },
-          { key: 'debts', label: 'Debts owed', align: 'right', mono: true },
-        ],
-        rows: cycles.map((p, idx) => ({
-          id: `pf-${idx}`,
-          cells: {
-            cycle: s(p.source_cycle) || 'Not reported',
-            through: formatIsoDate(p.period_end) || 'Not reported',
-            receipts: formatReportedUsd(p.receipts),
-            disbursements: formatReportedUsd(p.disbursements),
-            coh: formatReportedUsd(p.cash_on_hand),
-            debts: formatReportedUsd(p.debts_owed),
-          },
-        })),
-      },
+      withAsOfDate(
+        {
+          id: 'pac-fec-finances',
+          title: 'Money raised and spent, by election cycle',
+          subtitle: 'Totals the committee reported to the Federal Election Commission for each two-year cycle.',
+          sourceTable: 'fec_financial_profiles',
+          coverage: countCoverage(coverage, cycles.length),
+          columns: [
+            { key: 'cycle', label: 'Cycle', mono: true },
+            { key: 'through', label: 'Reported through', mono: true },
+            { key: 'receipts', label: 'Raised', align: 'right', mono: true },
+            { key: 'disbursements', label: 'Spent', align: 'right', mono: true },
+            { key: 'coh', label: 'Cash on hand', align: 'right', mono: true },
+            { key: 'debts', label: 'Debts owed', align: 'right', mono: true },
+          ],
+          rows: cycles.map((p, idx) => ({
+            id: `pf-${idx}`,
+            cells: {
+              cycle: s(p.source_cycle) || 'Not reported',
+              through: formatIsoDate(p.period_end) || 'Not reported',
+              receipts: fmtReportedUsd(p.receipts),
+              disbursements: fmtReportedUsd(p.disbursements),
+              coh: fmtReportedUsd(p.cash_on_hand),
+              debts: fmtReportedUsd(p.debts_owed),
+            },
+          })),
+        },
+        through || undefined
+      ),
     ],
     stats: [
       {
@@ -234,7 +238,7 @@ export function transformPacCommitteeEnrichment(
 export async function enrichPacCommitteeDossier(opts: {
   name: string;
   fecCommitteeId?: string;
-}): Promise<CommitteeEnrichment> {
+}): Promise<CommitteeEnrichment & { requireSources: () => void }> {
   const [spenders, profiles] = await Promise.all([
     readCompleteDossierTable('fec_outside_spending_spenders', [
       'spender_id', 'spender_name', 'candidate_id', 'candidate_name', 'support_oppose', 'total', 'source_cycle',
@@ -243,13 +247,14 @@ export async function enrichPacCommitteeDossier(opts: {
       'entity_id', 'entity_name', 'source_cycle', 'period_end', 'receipts', 'disbursements', 'cash_on_hand', 'debts_owed',
     ]),
   ]);
-  return transformPacCommitteeEnrichment(
-    opts,
-    spenders.rows,
-    profiles.rows,
-    profiles.coverage,
-    spenders.coverage
-  );
+  return {
+    ...transformPacCommitteeEnrichment(opts, spenders.rows, profiles.rows, profiles.coverage, spenders.coverage),
+    /** Throws when one of the two tables could not be read, so that "nothing found" is not certain. */
+    requireSources: () => {
+      requireReadableSource(spenders, 'FEC outside spending');
+      requireReadableSource(profiles, 'FEC committee finances');
+    },
+  };
 }
 
 /** Lists the committees that share a name, so none is opened as if it were the only one. */
@@ -292,7 +297,7 @@ export async function buildPacCommitteeDossier(
   const lower = trimmed.toLowerCase();
   const isFecId = FEC_COMMITTEE_ID_RE.test(upper);
 
-  const { rows: committees } = await readCompleteDossierTable('fec_committees', [
+  const { rows: committees } = await readRequiredDossierTable('FEC committee list', 'fec_committees', [
     'committee_id',
     'name',
     'committee_type_full',
@@ -311,7 +316,10 @@ export async function buildPacCommitteeDossier(
   const fecId = s(matched?.committee_id) || upper;
   const displayName = normalizeDisplayName(s(matched?.name)) || fecId;
   const enriched = await enrichPacCommitteeDossier({ name: displayName, fecCommitteeId: fecId });
-  if (!matched && enriched.tables.length === 0) return null;
+  if (!matched && enriched.tables.length === 0) {
+    enriched.requireSources();
+    return null;
+  }
 
   const committeeTypeFull = s(matched?.committee_type_full);
   const committeeState = s(matched?.state);

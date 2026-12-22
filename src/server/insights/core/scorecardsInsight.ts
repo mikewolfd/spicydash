@@ -8,6 +8,7 @@ import type {
 import type { InsightDashboard } from '../../../types/entities.ts';
 import { formatCongressFilter } from '../../../utils/civicPrimitives.ts';
 import { computeDumbbellSpan } from '../../../utils/chartMath.ts';
+import { describeHouseSeat } from '../../houseSeats.ts';
 import { countStat } from '../insightStats.ts';
 import {
   toNum,
@@ -41,12 +42,6 @@ function congressNumber(raw: string | null | undefined): number {
 function scorecardStartYear(card: ScorecardMetaRow): number {
   const congress = congressNumber(card.congress_text);
   return toNum(card.year_text) || (congress > 0 ? 1789 + (congress - 1) * 2 : 0);
-}
-
-/** Roster files store a state's single seat as district 0. */
-function houseSeat(state: string, district: MemberRow['current_term_district']): string {
-  const number = Number(district ?? 0);
-  return Number.isFinite(number) && number > 0 ? `${state}-${number}` : `${state} at large`;
 }
 
 function matchScorecardMembers(
@@ -135,7 +130,7 @@ function matchScorecardMembers(
     const seatLabel =
       chamber === 'Senate'
         ? `${party} · ${state} (Senate)`
-        : `${party} · ${houseSeat(state, m.current_term_district)} (House)`;
+        : `${party} · ${describeHouseSeat(state, m.current_term_district)} (House)`;
     scored.push({
       bio,
       name: chamber === 'Senate' ? `Sen. ${fullName}` : `Rep. ${fullName}`,
@@ -422,23 +417,21 @@ export function buildScorecardsInsight(
     ].filter((line): line is string => line !== null),
     stats: [
       ...scoreStats(groups, closestRatings[0], publishers.length, scorecards.length),
-      {
+      countStat({
+        key: 'members-in-both',
         label: 'Members in both ratings',
-        value: scored.length.toLocaleString('en-US'),
-        numericValue: scored.length,
-        unitKind: 'count',
+        value: scored.length,
         plainNote:
           'Current roster only. Missing scores and unresolved identities are excluded.',
         stafferNote: 'scorecard_member_links -> members',
-      },
-      {
+      }),
+      countStat({
+        key: 'roll-calls',
         label: 'Distinct roll calls',
-        value: distinctRollCalls.toLocaleString('en-US'),
-        numericValue: distinctRollCalls,
-        unitKind: 'count',
+        value: distinctRollCalls,
         plainNote: `${totalVerified.toLocaleString('en-US')} matched comparisons across all scorecards`,
         stafferNote: 'scorecard_action_comparisons',
-      },
+      }),
     ],
     comparisonChart: {
       id: 'scorecard-party-chamber-live',

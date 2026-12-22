@@ -11,11 +11,9 @@ import {
 import {
   describeSampleScope,
   describeYearRange,
-  formatCountOrNotReported,
-  formatUsdOrNotReported,
-  NOT_REPORTED,
   sortKeyOrEmpty,
 } from './explorerDatasetHelpers.ts';
+import { NOT_REPORTED, fmtReportedCount, fmtReportedUsd } from '../../reportedText.ts';
 
 const PROVIDER_TABS: DashboardExplorerTab[] = [
   { id: 'payments', label: 'Industry payments', sourceTable: 'cms_open_payments_summaries' },
@@ -47,8 +45,8 @@ export function transformOpenPaymentsSummaryRows(
           recipient: normalizeDisplayName(s(r.name)) || (npi ? `NPI ${npi}` : NOT_REPORTED),
           type: normalizeDisplayName(s(r.recipient_type)) || NOT_REPORTED,
           state,
-          general: formatUsdOrNotReported(r.general_amount_usd),
-          research: formatUsdOrNotReported(r.research_amount_usd),
+          general: fmtReportedUsd(r.general_amount_usd),
+          research: fmtReportedUsd(r.research_amount_usd),
           year: s(r.program_year) || NOT_REPORTED,
         },
         ...(npi
@@ -83,8 +81,8 @@ export function transformMedicareProviderRows(
           npi,
           specialty: normalizeDisplayName(s(r.specialty)) || NOT_REPORTED,
           location: [normalizeDisplayName(s(r.city)), state].filter(Boolean).join(', ') || NOT_REPORTED,
-          beneficiaries: formatCountOrNotReported(r.beneficiaries),
-          payment: formatUsdOrNotReported(r.medicare_payment_usd),
+          beneficiaries: fmtReportedCount(r.beneficiaries),
+          payment: fmtReportedUsd(r.medicare_payment_usd),
         },
         cellDestinations: {
           provider: { kind: 'archetype', archetype: 'healthcare-provider', key: npi },

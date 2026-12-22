@@ -1,7 +1,7 @@
 import { asString as s, truncateText } from '../../../utils/civicPrimitives.ts';
 import { reportedYes } from '../../dashboardSources.ts';
+import { openGaoFilter } from '../../gaoFilters.ts';
 import {
-  NOT_REPORTED,
   readExplorerSliceRows,
   reportedSortValues,
   topFilterOptions,
@@ -9,8 +9,10 @@ import {
   type ExplorerLoaderContext,
   type ExplorerRow,
 } from '../explorerCore.ts';
+import { NOT_REPORTED } from '../../reportedText.ts';
 
 const PRIORITY_FILTER = 'Priority recommendations';
+const NOT_LISTED_OPEN = 'No longer on GAO’s open list';
 
 /** "Open--Partially Addressed" becomes "Open, partially addressed". */
 function formatGaoStatus(raw: string): string {
@@ -27,12 +29,18 @@ export function transformGaoRecommendationExplorerRows(
     .map((r, i) => {
       const pub = s(r.publication_number);
       const agency = s(r.agency);
-      const status = formatGaoStatus(s(r.status));
+      // GAO took these off its open list without publishing a new status.
+      const leftOpenList = r.listed_open === false && /^open/i.test(s(r.status));
+      const status = leftOpenList ? NOT_LISTED_OPEN : formatGaoStatus(s(r.status));
       const isPriority = reportedYes(r.priority);
+      const extraFilters = [
+        ...(isPriority ? [PRIORITY_FILTER] : []),
+        ...(agency && r.listed_open === true ? [openGaoFilter(agency)] : []),
+      ];
       return {
         id: `gao-r-${s(r.recommendation_id) || i}`,
         _filterVal: status,
-        ...(isPriority ? { _extraFilterVals: [PRIORITY_FILTER] } : {}),
+        ...(extraFilters.length > 0 ? { _extraFilterVals: extraFilters } : {}),
         cells: {
           report: pub || NOT_REPORTED,
           title: s(r.publication_title),
@@ -66,24 +74,28 @@ export async function loadGaoOversightExplorer(
   const raw = await readExplorerSliceRows(
     ctx.manifest,
     'gao_recommendations',
-    ['recommendation_id', 'publication_number', 'publication_title', 'publication_date', 'agency', 'status', 'priority', 'recommendation'],
+    ['recommendation_id', 'publication_number', 'publication_title', 'publication_date', 'agency', 'status', 'priority', 'listed_open', 'recommendation'],
     3000,
     5000
   );
   const rows = transformGaoRecommendationExplorerRows(raw);
   const priorityCount = rows.filter((r) => r._extraFilterVals?.includes(PRIORITY_FILTER)).length;
+  const openByAgency = topFilterOptions(
+    rows.flatMap((r) => (r._extraFilterVals ?? []).filter((v) => v !== PRIORITY_FILTER))
+  );
   return {
     title: 'Explore GAO watchdog audits and open recommendations',
     subtitle: 'What the Government Accountability Office told agencies to fix. Filter by status, or show only the recommendations GAO marked as priority.',
     searchPlaceholder: 'Search GAO report number, agency, or oversight topic…',
     sourceTable: 'gao_recommendations',
     activeTab: 'default',
-    filterLabel: 'Recommendation status',
+    filterLabel: 'Status, or open by agency',
     filterOptions: [
       ...topFilterOptions(rows.map((r) => r._filterVal || '')),
       ...(priorityCount > 0
         ? [{ value: PRIORITY_FILTER, label: `${PRIORITY_FILTER} (${priorityCount})`, count: priorityCount }]
         : []),
+      ...openByAgency,
     ],
     sourceTotalRows: ctx.tableCount('gao_recommendations'),
     scannedRows: raw.length,

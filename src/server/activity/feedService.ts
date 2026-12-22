@@ -36,16 +36,20 @@ async function loadStream(
         stream.columns,
         stream.maxRows,
         stream.hardCap,
-        { fromHead: stream.fromHead }
+        { newestBy: stream.newestBy }
       ),
       stream.related
         ? readFullTableColumns(manifest, stream.related.table, stream.related.columns)
         : Promise.resolve(null),
     ]);
-    return { ...result, items: stream.transform(main.rows, undefined, related?.rows) };
+    return {
+      ...result,
+      items: stream.transform(main.rows, undefined, related?.rows),
+      readWholeTable: main.coverage.state !== 'partial_sample',
+    };
   } catch (err) {
     logDegradedRead('liveActivity', stream.table, err);
-    return { ...result, items: null };
+    return { ...result, items: null, readWholeTable: false };
   }
 }
 

@@ -11,13 +11,20 @@ import {
   normalizeDisplayName,
   normalizeJudgeLookupName,
 } from '../../../utils/displayNormalization.ts';
+import {
+  hasReadableName,
+  isBlankEntry,
+  reportedJudicialGifts,
+  reportedJudicialTrips,
+} from '../../judicialDisclosureRules.ts';
+import { courtListenerJudgeKey } from '../../dossiers/archetypes/judgeIdentity.ts';
 import type { ExplorerDataset, ExplorerLoaderContext, ExplorerRow } from '../explorerCore.ts';
 import {
   newestFirstFilterOptions,
-  NOT_REPORTED,
   readWholeTable,
   sortKeyOrEmpty,
 } from './explorerDatasetHelpers.ts';
+import { NOT_REPORTED } from '../../reportedText.ts';
 
 const JUDICIAL_TABS: DashboardExplorerTab[] = [
   { id: 'reimbursements', label: 'Travel and seminar reimbursements', sourceTable: 'court_financial_disclosure_reimbursements' },
@@ -42,60 +49,29 @@ function personName(p: Record<string, unknown>): string {
   );
 }
 
-function lowerWords(...parts: string[]): string[] {
-  return parts.join(' ').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().split(' ').filter(Boolean);
-}
-
 /**
- * Judge pages open by Federal Judicial Center ID, or by CourtListener slug for judges
- * without one. The judge page compares a slug with FJC names before it looks for the
- * slug itself, so a slug that could pass for an FJC judge's name gets no link: it
- * could open the wrong person.
+ * Judge pages open by Federal Judicial Center ID, or by CourtListener number for judges
+ * without one. CourtListener slugs are not used: 153 of them are shared by two people.
  */
-function buildJudgeDestinations(
-  peopleRows: Record<string, unknown>[],
-  personIds: Set<string>
-): Map<string, CivicDestination> {
-  const fjcFirstLast = new Set<string>();
-  const fjcFullNames: string[] = [];
-  for (const p of peopleRows) {
-    if (!s(p.fjc_id)) continue;
-    fjcFirstLast.add(lowerWords(s(p.name_first), s(p.name_last)).join(' '));
-    fjcFullNames.push(lowerWords(s(p.name_first), s(p.name_middle), s(p.name_last)).join(' '));
-  }
-  const allFjcNames = fjcFullNames.join('|');
-  const isSafeSlug = (slug: string): boolean => {
-    const words = lowerWords(slug);
-    if (words.length < 2) return false;
-    return (
-      !fjcFirstLast.has(`${words[0]} ${words[words.length - 1]}`) && !allFjcNames.includes(words.join(' '))
-    );
-  };
-
-  const byPerson = new Map<string, CivicDestination>();
-  for (const p of peopleRows) {
-    const personId = s(p.person_id);
-    if (!personIds.has(personId)) continue;
-    const slug = s(p.slug);
-    const key = s(p.fjc_id) || (isSafeSlug(slug) ? slug : '');
-    if (key) byPerson.set(personId, { kind: 'archetype', archetype: 'federal-judge', key });
-  }
-  return byPerson;
+function judgeDestination(person: Record<string, unknown>): CivicDestination {
+  const key = s(person.fjc_id) || courtListenerJudgeKey(s(person.person_id));
+  return { kind: 'archetype', archetype: 'federal-judge', key };
 }
 
 function buildFilingLookup(
   discRows: Record<string, unknown>[],
   peopleRows: Record<string, unknown>[]
 ): Map<string, JudgeFiling> {
-  const nameByPerson = new Map(peopleRows.map((p) => [s(p.person_id), personName(p)]));
-  const destinations = buildJudgeDestinations(peopleRows, new Set(discRows.map((d) => s(d.person_id))));
+  const judges = new Map(
+    peopleRows.map((p) => [s(p.person_id), { name: personName(p), destination: judgeDestination(p) }])
+  );
   const filings = new Map<string, JudgeFiling>();
   for (const d of discRows) {
-    const personId = s(d.person_id);
+    const judge = judges.get(s(d.person_id));
     filings.set(s(d.financial_disclosure_id), {
-      judge: nameByPerson.get(personId) || 'Judge not identified',
+      judge: judge?.name || 'Judge not identified',
       year: s(d.year) || NOT_REPORTED,
-      destination: destinations.get(personId),
+      destination: judge?.destination,
       filingUrl: sanitizeExternalUrl(s(d.download_filepath)) ?? undefined,
     });
   }
@@ -113,34 +89,10 @@ function filingLinks(filing: JudgeFiling): Pick<ExplorerRow, 'cellDestinations' 
   };
 }
 
-/** Text a judge wrote to say there is nothing to report, or that the entry is exempt. */
-function isBlankEntry(raw: string): boolean {
-  return !raw || /^[-—–.\s]+$/.test(raw) || /^(?:n\/?a|none|blank|exempt|not\s+reported)\.?$/i.test(raw);
-}
-
-/** A name needs at least two letters in a row; stray list numbers such as "5." are not names. */
-function hasName(raw: string): boolean {
-  return !isBlankEntry(raw) && /[a-z]{2}/i.test(raw);
-}
-
 function describeSource(row: Record<string, unknown>): string {
   const raw = s(row.source);
-  if (hasName(raw)) return normalizeDisplayName(raw);
+  if (hasReadableName(raw)) return normalizeDisplayName(raw);
   return row.redacted === true ? 'Redacted' : NOT_REPORTED;
-}
-
-/**
- * Drops entries that repeat another entry of the same filing word for word. The scan reader
- * sometimes returns a filing's list twice, which would double a judge's gifts or trips.
- */
-function dropRepeatedEntries(rows: Record<string, unknown>[], fields: string[]): Record<string, unknown>[] {
-  const seen = new Set<string>();
-  return rows.filter((row) => {
-    const key = [row.financial_disclosure_id, ...fields.map((field) => row[field])].map((v) => s(v)).join('|');
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
 }
 
 const GIFT_AMOUNT = /^(?:over|under|approx\.?|about|~)?\s*\$?\s*(\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?)(?:\s*(?:[-–]|to)\s*\$?\s*[\d,]+(?:\.\d{1,2})?)?$/i;
@@ -162,20 +114,14 @@ export function formatJudicialGiftValue(raw: unknown): string {
   return parseJudicialGiftValue(txt) === null ? UNREADABLE : txt;
 }
 
-/** True when the row reports a gift: it names a source, a gift or a value. */
-export function isReportedJudicialGift(row: Record<string, unknown>): boolean {
-  return hasName(s(row.source)) || hasName(s(row.description)) || !isBlankEntry(s(row.value));
-}
-
 export function transformJudicialGiftRows(
   giftRows: Record<string, unknown>[],
   discRows: Record<string, unknown>[],
   peopleRows: Record<string, unknown>[]
 ): ExplorerRow[] {
   const filings = buildFilingLookup(discRows, peopleRows);
-  return dropRepeatedEntries(giftRows, ['source', 'description', 'value'])
-    .filter(isReportedJudicialGift)
-    .map((r, i) => {
+  return reportedJudicialGifts(giftRows)
+    .entries.map((r, i) => {
       const filing = filings.get(s(r.financial_disclosure_id)) ?? UNKNOWN_FILING;
       const amount = parseJudicialGiftValue(r.value);
       const description = s(r.description);
@@ -185,7 +131,7 @@ export function transformJudicialGiftRows(
         cells: {
           judge: filing.judge,
           source: describeSource(r),
-          description: hasName(description) ? description : NOT_REPORTED,
+          description: hasReadableName(description) ? description : NOT_REPORTED,
           value: formatJudicialGiftValue(r.value),
           year: filing.year,
         },
@@ -193,16 +139,11 @@ export function transformJudicialGiftRows(
         sortValues: { year: n(filing.year), value: sortKeyOrEmpty(amount) },
       };
       // Complete rows first, so the first page is not a list of unreadable scans.
-      const completeness = (hasName(s(r.source)) ? 2 : 0) + (amount !== null ? 2 : 0) + (description.length > 12 ? 1 : 0);
+      const completeness = (hasReadableName(s(r.source)) ? 2 : 0) + (amount !== null ? 2 : 0) + (description.length > 12 ? 1 : 0);
       return { row, completeness, year: n(filing.year) };
     })
     .sort((a, b) => b.completeness - a.completeness || b.year - a.year)
     .map((entry) => entry.row);
-}
-
-/** True when a reimbursement row says anything about a trip; fully blank and "exempt" rows do not. */
-function isReportedReimbursement(row: Record<string, unknown>): boolean {
-  return [row.source, row.location, row.purpose].some((field) => hasName(s(field)));
 }
 
 export function transformJudicialReimbursementRows(
@@ -211,9 +152,8 @@ export function transformJudicialReimbursementRows(
   peopleRows: Record<string, unknown>[]
 ): ExplorerRow[] {
   const filings = buildFilingLookup(discRows, peopleRows);
-  return dropRepeatedEntries(reimbRows, ['source', 'location', 'purpose', 'date_raw', 'items_paid_or_provided'])
-    .filter(isReportedReimbursement)
-    .map((r, i): ExplorerRow => {
+  return reportedJudicialTrips(reimbRows)
+    .entries.map((r, i): ExplorerRow => {
       const filing = filings.get(s(r.financial_disclosure_id)) ?? UNKNOWN_FILING;
       const purpose = s(r.purpose);
       return {
@@ -223,7 +163,7 @@ export function transformJudicialReimbursementRows(
           judge: filing.judge,
           source: describeSource(r),
           location: normalizeDisplayName(s(r.location)) || NOT_REPORTED,
-          purpose: hasName(purpose) ? truncateText(purpose, 120) : NOT_REPORTED,
+          purpose: hasReadableName(purpose) ? truncateText(purpose, 120) : NOT_REPORTED,
           year: filing.year,
         },
         ...filingLinks(filing),
@@ -247,7 +187,6 @@ function loadJudgeIdentityRows(ctx: ExplorerLoaderContext) {
       'name_middle',
       'name_last',
       'name_suffix',
-      'slug',
       'fjc_id',
     ]),
   ]);

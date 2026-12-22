@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { ALL_22_ARCHETYPES } from '../../../data/archetypeRegistry.ts';
+import { ALL_ARCHETYPES } from '../../../data/archetypeRegistry.ts';
 import type { RefspecPopularActRow } from '../../graph/graphTypes.ts';
 import { findHearingCandidates, latestRevisionPerHearing, transformHearingVideoDossier } from './hearingVideoDossier.ts';
 import { parseHospitalIdentity, transformHospitalResearchDossier } from './hospitalResearchDossier.ts';
@@ -10,7 +10,7 @@ import { transformPlaceDistrictDossier } from './placeDistrictDossier.ts';
 import { assemblePopularActDossier } from './popularActDossier.ts';
 
 const spec = (id: string) => {
-  const found = ALL_22_ARCHETYPES.find((a) => a.id === id);
+  const found = ALL_ARCHETYPES.find((a) => a.id === id);
   assert.ok(found);
   return found;
 };

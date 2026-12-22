@@ -246,7 +246,7 @@ test('FCC filings count once under their first bureau, and unconfirmed reference
   );
   assert.deepEqual(values(out, ['proceedings']), ['1']);
   assert.equal(out.tables[0].rows[0].cells.date, '2026-12-21');
-  assert.match(out.takeaways.join(' '), /may refer to a case number.*have not been confirmed/);
+  assert.match(out.takeaways.join(' '), /may refer to a case number.*None has been confirmed/);
 });
 
 test('clinician payments show state names, largest first', () => {
@@ -285,7 +285,7 @@ test('a Supreme Court case without recorded votes has no split, and bars open ex
     27,
     11826
   );
-  assert.deepEqual(out.tables[0].rows.map((r) => r.cells.vote), ['6-3', 'Not reported', '9-0']);
+  assert.deepEqual(out.tables[0].rows.map((r) => r.cells.vote), ['6–3', 'Not reported', '9–0']);
   assert.deepEqual(out.tables[0].rows.map((r) => r.cells.precedent), ['Yes', 'No', 'Not reported']);
   const [bar] = out.comparisonChart.points;
   assert.equal(bar.primaryValue, 1);

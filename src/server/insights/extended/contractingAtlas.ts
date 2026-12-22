@@ -23,7 +23,7 @@ import {
   type ExtendedInsightContext,
   type ExtendedTableSlice,
 } from './extendedHelpers.ts';
-import { postalAreaName } from './placeNames.ts';
+import { postalAreaName } from '../../placeNames.ts';
 
 const LEASES_TABLE_ID = 'leases-by-state';
 
@@ -32,7 +32,6 @@ interface Recipient {
   uei: string;
   netObligated: number;
   awards: Set<string>;
-  transactions: number;
 }
 
 interface AwardTotals {
@@ -80,11 +79,9 @@ function totalAwards(rows: Record<string, unknown>[]): AwardTotals {
       uei,
       netObligated: 0,
       awards: new Set<string>(),
-      transactions: 0,
     };
     recipient.netObligated += amount;
     if (award) recipient.awards.add(award);
-    recipient.transactions += 1;
     recipients.set(uei || name.toLowerCase(), recipient);
   }
   return {
@@ -265,7 +262,7 @@ export function transformContractingAtlas(
     whyItMatters: ranking ? '' : oneAgencyOnly,
     takeaways: [...(ranking ? awardRecipientsTakeaways(ranking) : [agencySentence]), leaseSentence],
     stats: ranking
-      ? [...awardRecipientStats(ranking, updatedDate), leaseStat(lease), ...agencyStats(totals, agency)]
+      ? [...awardRecipientStats(ranking), leaseStat(lease), ...agencyStats(totals, agency)]
       : [...agencyStats(totals, agency), leaseStat(lease)],
     comparisonChart: ranking
       ? awardRecipientsChart(ranking, updatedDate)

@@ -37,7 +37,9 @@ export function matchExecutiveOrderByKey(
     .sort((a, b) => b.bodyText.length - a.bodyText.length);
   const matched =
     byNumber ??
-    orders.find((o) => o.documentNumber && o.documentNumber.toLowerCase() === lowerKey);
+    orders.find((o) =>
+      [o, ...(o.corrections ?? [])].some((d) => d.documentNumber && d.documentNumber.toLowerCase() === lowerKey)
+    );
   if (matched) return { matched, cleanedNum };
 
   // Titles repeat ("Adjustments of Certain Rates of Pay" is issued yearly), so a title
@@ -98,6 +100,14 @@ export function assembleExecutiveOrderDossier(
     });
   }
 
+  // A correction or reprint is part of this order, not an order of its own.
+  for (const correction of matched.corrections ?? []) {
+    externalLinks.push({
+      label: `Correction published ${correction.publicationDate} (${correction.documentNumber})`,
+      url: correction.htmlUrl,
+    });
+  }
+
   const identifiers: LiveArchetypeDossier['identifiers'] = [
     {
       label: 'Executive Order',
@@ -126,6 +136,9 @@ export function assembleExecutiveOrderDossier(
   }
   if (pubDate) {
     identifiers.push({ label: 'Published', value: pubDate, system: 'plain' });
+  }
+  for (const correction of matched.corrections ?? []) {
+    identifiers.push({ label: 'Corrected', value: correction.publicationDate, system: 'plain', href: correction.htmlUrl });
   }
   if (parsedMeta.effectiveOn && parsedMeta.effectiveOn !== signingDate) {
     identifiers.push({ label: 'Effective date', value: parsedMeta.effectiveOn, system: 'plain' });

@@ -13,16 +13,9 @@ import {
 
 export { normalizeCourtKey };
 
-export interface MemberResolveContext {
-  state?: string;
-  district?: string;
-  date?: string;
-}
-
 export interface ExplorerEntityLookup {
   resolveCourt: (rawCourt: string) => CivicDestination | undefined;
   resolveJudge: (rawJudge: string) => CivicDestination | undefined;
-  resolveMember: (rawName: string, context?: MemberResolveContext) => CivicDestination | undefined;
   resolveCompany: (rawName: string) => CivicDestination | undefined;
 }
 
@@ -54,7 +47,6 @@ function fullOrgNameKey(raw: string): string {
 interface IndexedPerson {
   targetKey: string;
   name: PersonNameKey;
-  terms: { chamber?: string; state?: string; district?: number | string | null; start?: string; end?: string }[];
 }
 
 function pushToIndex<T>(map: Map<string, T[]>, key: string, value: T): void {
@@ -63,48 +55,16 @@ function pushToIndex<T>(map: Map<string, T[]>, key: string, value: T): void {
   else map.set(key, [value]);
 }
 
-function normalizeDistrict(raw: number | string): string {
-  const text = String(raw).trim();
-  return /^\d+$/.test(text) ? String(Number(text)) : text.toUpperCase();
-}
-
-function matchesMemberContext(cand: IndexedPerson, ctx: MemberResolveContext): boolean {
-  const ctxState = ctx.state?.trim().toUpperCase() || '';
-  const ctxDist = ctx.district?.trim() || '';
-  const ctxDate = ctx.date?.trim().slice(0, 10) || '';
-  return cand.terms.some((t) => {
-    if (ctxState && String(t.state ?? '').trim().toUpperCase() !== ctxState) return false;
-    if (ctxDist) {
-      if (t.district === null || t.district === undefined || String(t.district).trim() === '') {
-        return false;
-      }
-      if (normalizeDistrict(t.district) !== normalizeDistrict(ctxDist)) return false;
-    }
-    if (ctxDate) {
-      const start = t.start ? String(t.start).slice(0, 10) : '';
-      const end = t.end ? String(t.end).slice(0, 10) : '';
-      if (start && ctxDate < start) return false;
-      if (end && ctxDate > end) return false;
-    }
-    return true;
-  });
-}
-
-function indexPeopleByName(multi: MultiCatalogDataCache) {
+function indexJudgesByName(multi: MultiCatalogDataCache) {
   const judges = new Map<string, IndexedPerson[]>();
-  const members = new Map<string, IndexedPerson[]>();
   for (const person of multi.people.byId.values()) {
     const name = parsePersonName(person.name);
     if (!name) continue;
-    const terms = person.terms ?? [];
     if (person.role === 'judge' || person.role === 'non_article_iii_judge') {
-      pushToIndex(judges, name.firstLast, { targetKey: person.id, name, terms });
-    }
-    if (person.bioguide || person.role === 'member_of_congress' || terms.length > 0) {
-      pushToIndex(members, name.firstLast, { targetKey: person.bioguide || person.id, name, terms });
+      pushToIndex(judges, name.firstLast, { targetKey: person.id, name });
     }
   }
-  return { judges, members };
+  return judges;
 }
 
 /** Records keyed by name; `null` marks a name that more than one record uses. */
@@ -125,17 +85,13 @@ function indexOrgs(multi: MultiCatalogDataCache) {
 /** The one person whose name fits, or undefined when none or several fit. */
 function findOnlyPerson(
   index: Map<string, IndexedPerson[]>,
-  rawName: string,
-  matches?: (candidate: IndexedPerson) => boolean
+  rawName: string
 ): IndexedPerson | undefined {
   const name = parsePersonName(rawName);
   if (!name) return undefined;
-  const fits = (index.get(name.firstLast) ?? []).filter(
-    (c) => isCompatibleName(name, c.name) && (!matches || matches(c))
-  );
-  if (fits.length !== 1) return undefined;
-  // Without a state, district or date to confirm the person, the whole name must agree.
-  return matches || isSameNameWithInitials(name, fits[0].name) ? fits[0] : undefined;
+  const fits = (index.get(name.firstLast) ?? []).filter((c) => isCompatibleName(name, c.name));
+  // Nothing else confirms the person, so the whole name must agree.
+  return fits.length === 1 && isSameNameWithInitials(name, fits[0].name) ? fits[0] : undefined;
 }
 
 const EXPLORER_LOOKUP_CACHE = new WeakMap<MultiCatalogDataCache, ExplorerEntityLookup>();
@@ -145,7 +101,7 @@ export function getExplorerEntityLookup(multi: MultiCatalogDataCache): ExplorerE
   if (cached) return cached;
 
   const { companiesByName, courtsByKey } = indexOrgs(multi);
-  const { judges, members } = indexPeopleByName(multi);
+  const judges = indexJudgesByName(multi);
 
   const linkTo = (archetype: EntityArchetypeId, key: string): CivicDestination | undefined => {
     const dest = validateArchetypeDestination(multi, archetype, key);
@@ -177,15 +133,6 @@ export function getExplorerEntityLookup(multi: MultiCatalogDataCache): ExplorerE
     resolveJudge: (rawJudge) => {
       const judge = findOnlyPerson(judges, rawJudge);
       return judge ? linkTo('federal-judge', judge.targetKey) : undefined;
-    },
-    resolveMember: (rawName, context) => {
-      const hasContext = Boolean(context?.state || context?.district || context?.date);
-      const member = findOnlyPerson(
-        members,
-        rawName,
-        context && hasContext ? (c) => matchesMemberContext(c, context) : undefined
-      );
-      return member ? linkTo('member-of-congress', member.targetKey) : undefined;
     },
     resolveCompany: (rawName) => linkByFullName(companiesByName, rawName),
   };

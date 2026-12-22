@@ -14,7 +14,8 @@ import {
   type ExplorerLoaderContext,
   type ExplorerRow,
 } from '../explorerCore.ts';
-import { NOT_REPORTED, readWholeTable, sortDescendingBy } from './explorerDatasetHelpers.ts';
+import { readWholeTable, sortDescendingBy } from './explorerDatasetHelpers.ts';
+import { fmtCourtVote, NOT_REPORTED } from '../../reportedText.ts';
 
 const SCOTUS_TABS: DashboardExplorerTab[] = [
   { id: 'all', label: 'All decisions', sourceTable: 'scdb_cases' },
@@ -27,12 +28,6 @@ function precedentEffectLabel(raw: unknown): string {
   const flag = asOptionalNumber(raw);
   if (flag === null) return 'Unknown';
   return flag === 1 ? ALTERED : 'No change to precedent';
-}
-
-function describeVote(r: Record<string, unknown>): string {
-  const majority = asOptionalNumber(r.maj_votes);
-  const minority = asOptionalNumber(r.min_votes);
-  return majority === null || minority === null ? NOT_REPORTED : `${majority}–${minority}`;
 }
 
 export function transformScdbCaseExplorerRows(
@@ -55,7 +50,7 @@ export function transformScdbCaseExplorerRows(
         term: term ? `${term} term` : NOT_REPORTED,
         chief: chief || NOT_REPORTED,
         cite: s(r.us_cite) || s(r.sct_cite) || NOT_REPORTED,
-        vote: describeVote(r),
+        vote: fmtCourtVote(r),
         precedent: precedentEffectLabel(r.precedent_alteration),
         date: s(r.date_decision).slice(0, 10) || NOT_REPORTED,
       },

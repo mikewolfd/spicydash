@@ -11,7 +11,6 @@ import {
 import { getMultiCatalogData } from '../../graph/graphStore.ts';
 import {
   buildSearchBlob,
-  NOT_REPORTED,
   readExplorerSliceRows,
   reportedSortValues,
   topFilterOptions,
@@ -19,6 +18,7 @@ import {
   type ExplorerLoaderContext,
   type ExplorerRow,
 } from '../explorerCore.ts';
+import { NOT_REPORTED } from '../../reportedText.ts';
 
 /** Returns the committee's name for an official committee code such as "hsag00". */
 export type CommitteeNameLookup = (code: string) => string | undefined;

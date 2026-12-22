@@ -414,25 +414,29 @@ test('White House bill statements are filed under the executive branch', () => {
 test('the feed names sources that contributed nothing or could not be read', () => {
   const feed = assembleActivityFeed(
     [
-      { id: 'oira', sourceName: 'White House rule reviews', items: [makeItem('a', '2026-12-16'), makeItem('b', '1981-04-15')] },
-      { id: 'court-dockets', sourceName: 'court cases', items: [makeItem('c', '2013-09-20')] },
-      { id: 'fara-principals', sourceName: 'foreign agent registrations', items: null },
+      { id: 'oira', sourceName: 'White House rule reviews', items: [makeItem('a', '2026-12-16'), makeItem('b', '1981-04-15')], readWholeTable: true },
+      { id: 'court-dockets', sourceName: 'court cases', items: [makeItem('c', '2013-09-20')], readWholeTable: true },
+      { id: 'fcc', sourceName: 'FCC filings', items: [makeItem('d', '2024-01-02')], readWholeTable: false },
+      { id: 'fara-principals', sourceName: 'foreign agent registrations', items: null, readWholeTable: false },
     ],
     CAP
   );
   assert.deepEqual(feed.sources.map((s) => [s.id, s.state, s.itemCount, s.excludedCount]), [
     ['oira', 'included', 1, 1],
     ['court-dockets', 'none_recent', 0, 1],
+    ['fcc', 'none_recent', 0, 1],
     ['fara-principals', 'failed', 0, 0],
   ]);
   const note = describeActivityScope(feed.sources, feed.windowDays);
   assert.match(note, /each of these sources, not a full list: White House rule reviews\./);
-  assert.match(note, /nothing from the latest 365 days for court cases\./);
+  assert.match(note, /Our data has nothing from the latest 365 days for court cases\./);
+  // Only part of this table was read, so nothing is claimed about the rest.
+  assert.match(note, /The newest rows we read have nothing from the latest 365 days for FCC filings\./);
   assert.match(note, /Could not be loaded just now: foreign agent registrations\./);
 });
 
-test('streams stored newest first are read from the start of the file', () => {
-  for (const id of ['oira', 'court-dockets', 'fara-principals', 'senate-disclosures'] as const) {
-    assert.equal(ACTIVITY_STREAM_REGISTRY[id].fromHead, true, id);
+test('every stream finds its newest rows by a date column that it reads', () => {
+  for (const stream of Object.values(ACTIVITY_STREAM_REGISTRY)) {
+    assert.ok(stream.columns.includes(stream.newestBy), stream.id);
   }
 });

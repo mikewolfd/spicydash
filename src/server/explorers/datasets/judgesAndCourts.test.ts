@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { AGENCY_REVIEW_CASE_TYPE, describeCaseType } from '../../courtCaseTypes.ts';
 import { describe, it } from 'node:test';
 import type { GraphEdgeRecord } from '../../../types/graph.ts';
 import type { Person } from '../../directory.ts';
@@ -10,9 +11,7 @@ import {
 } from './judicialRecusalExplorer.ts';
 import { transformScdbCaseExplorerRows } from './judiciaryPrecedentExplorer.ts';
 import {
-  AGENCY_REVIEW_CASE_TYPE,
   createApaDocketLookup,
-  describeCaseType,
   transformApaCourtDocketRows,
 } from './loperBrightRiskExplorer.ts';
 
@@ -84,7 +83,7 @@ describe('judge gifts and travel', () => {
     assert.deepEqual(rows.map((r) => r.cells.source), ['Redacted', 'Not reported']);
   });
 
-  it('links a judge without an FJC number by slug, unless the slug could open a judge with a similar name', () => {
+  it('links a judge without an FJC number by CourtListener number, so a namesake never opens', () => {
     const trip = (id: string, filing: string) => ({
       reimbursement_id: id, source: 'American Bar Association', location: 'Chicago', purpose: 'Speaker', financial_disclosure_id: filing,
     });
@@ -94,9 +93,9 @@ describe('judge gifts and travel', () => {
       return dest?.kind === 'archetype' ? dest.key : undefined;
     };
     assert.equal(key('a'), '2362');
-    assert.equal(key('b'), 'barbara-mcauliffe');
-    // "mark a brown" is part of "mark a browning", so this slug would open Judge Browning.
-    assert.equal(key('c'), undefined);
+    assert.equal(key('b'), 'courtlistener:9001');
+    // "mark a brown" is part of "mark a browning"; the number cannot open Judge Browning.
+    assert.equal(key('c'), 'courtlistener:9002');
   });
 });
 

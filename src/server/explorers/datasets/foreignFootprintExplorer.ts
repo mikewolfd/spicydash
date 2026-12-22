@@ -2,8 +2,6 @@ import type { DashboardExplorerTab } from '../../../types/entities.ts';
 import { asOptionalNumber, asString as s } from '../../../utils/civicPrimitives.ts';
 import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
 import {
-  fmtReportedUsd,
-  NOT_REPORTED,
   parseExplorerDateKey,
   readExplorerSliceRows,
   reportedSortValues,
@@ -12,6 +10,8 @@ import {
   type ExplorerLoaderContext,
   type ExplorerRow,
 } from '../explorerCore.ts';
+import { countryName } from '../../placeNames.ts';
+import { NOT_REPORTED, fmtReportedUsd } from '../../reportedText.ts';
 
 const FOREIGN_TABS: DashboardExplorerTab[] = [
   { id: 'fara', label: 'DOJ FARA foreign principals', sourceTable: 'fara_foreign_principals' },
@@ -83,7 +83,7 @@ export function transformFaraPrincipalExplorerRows(
     .map((r, i) => {
       const regNum = s(r.registration_number);
       const principalNameRaw = s(r.principal_name);
-      const country = s(r.country) ? normalizeDisplayName(s(r.country)) : NOT_REPORTED;
+      const country = s(r.country) ? countryName(s(r.country)) : NOT_REPORTED;
       const status = s(r.termination_date) ? 'Ended' : 'No end date reported';
       const regIso = parseExplorerDateKey(r.registration_date);
       const endIso = parseExplorerDateKey(r.termination_date);

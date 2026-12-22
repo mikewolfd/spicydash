@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { ALL_22_ARCHETYPES } from '../../../data/archetypeRegistry.ts';
+import { ALL_ARCHETYPES } from '../../../data/archetypeRegistry.ts';
 import type { GraphEdgeRecord } from '../../../types/graph.ts';
 import { indexCourtTerms, reconcileCourtJudgeEdges } from './courtJudgeStatus.ts';
 import { listJudgeCandidates, resolveJudgeKey, transformFjcJudgeDossier } from './federalJudgeDossier.ts';
@@ -18,7 +18,7 @@ const BROWNING = { nid: '1391951', jid_raw: '3023', first_name: 'James', middle_
 const JUDGES = [MOODY_SR, MOODY_JR, MOODY_FL, BROWNING];
 
 const E_D_ARK = 'aa11';
-const spec = ALL_22_ARCHETYPES.find((a) => a.id === 'federal-judge')!;
+const spec = ALL_ARCHETYPES.find((a) => a.id === 'federal-judge')!;
 const nids = (key: string) => findFjcJudgeMatches(JUDGES, key).map((j) => j.nid);
 
 describe('two judges with one name', () => {

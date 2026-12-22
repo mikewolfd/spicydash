@@ -1,7 +1,7 @@
 import { readFullTableColumns } from '../core/parquetSlice.ts';
 import { logDegradedRead } from '../logger.ts';
 import { getLiveManifest } from '../manifestService.ts';
-import type { DossierSliceResult, RawDossierRow } from './dossierHelpers.ts';
+import { requireReadableSource, type DossierSliceResult, type RawDossierRow } from './dossierHelpers.ts';
 
 /**
  * Reads every row of a small catalog table (all parts, no row cap), so a profile
@@ -38,4 +38,18 @@ export async function readCompleteDossierTable(
       coverage: { state: 'failed', reason: 'This source could not be read right now.' },
     };
   }
+}
+
+/**
+ * Reads the table that decides whether a record exists. When it cannot be read, the page
+ * says so: a missing answer must never look like "there is no such record".
+ */
+export async function readRequiredDossierTable(
+  sourceLabel: string,
+  tableName: string,
+  columns: string[]
+): Promise<DossierSliceResult> {
+  const slice = await readCompleteDossierTable(tableName, columns);
+  requireReadableSource(slice, sourceLabel);
+  return slice;
 }

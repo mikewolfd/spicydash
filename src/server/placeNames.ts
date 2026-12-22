@@ -1,5 +1,5 @@
-import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
-import { US_STATE_BY_ABBR } from '../../../utils/districtParser.ts';
+import { normalizeDisplayName } from '../utils/displayNormalization.ts';
+import { US_STATE_BY_ABBR } from '../utils/districtParser.ts';
 
 /** Postal codes that federal files use besides the states: territories, freely associated states and military mail. */
 const OTHER_POSTAL_AREAS: Readonly<Record<string, string>> = {

@@ -6,7 +6,7 @@ import type {
 import type { LiveArchetypeDossier } from '../../../types/entities.ts';
 import type { KeyStat } from '../../../types/visualizations.ts';
 import { composeOfficialSourceLink } from '../../../utils/officialUrlComposer.ts';
-import { formatUscCitation } from '../../graph/graphIndexBuilders.ts';
+import { formatStatutesAtLarge, formatUscCitation } from '../../graph/graphIndexBuilders.ts';
 import type { RefspecPopularActRow } from '../../graph/graphTypes.ts';
 import type { ArchetypeDossierContext } from '../dossierContext.ts';
 import { buildSameNameChoicesDossier } from '../sameNameChoices.ts';
@@ -23,12 +23,6 @@ export { resolvePopularActMatches, type ResolvedPopularActMatches };
 const PLACEMENTS_SHOWN = 100;
 const SOURCE_TABLE = 'usc-popular-names';
 const SOURCE_ROLE = 'Official U.S. Code Popular Name table mapped to statutory citations';
-
-function citeStatutes(act: RefspecPopularActRow | undefined): string {
-  return act?.statutes_at_large_volume
-    ? `${act.statutes_at_large_volume} Stat. ${act.statutes_at_large_page}`
-    : '';
-}
 
 function citeCode(act: RefspecPopularActRow | undefined): string {
   return act && (act.usc_title || act.usc_section) ? formatUscCitation(act) : '';
@@ -59,10 +53,10 @@ function buildPlacementTable(
     ],
     rows: acts.slice(0, PLACEMENTS_SHOWN).map((a, idx) => {
       const usc = citeCode(a) || (a.see_also ? `See: ${a.see_also}` : 'Not listed');
-      const stat = citeStatutes(a) || 'Not listed';
+      const stat = formatStatutesAtLarge(a) || 'Not listed';
       const cellHrefs: Record<string, { url: string; label: string; external?: boolean }> = {};
       const uscLink = citeCode(a) ? composeOfficialSourceLink(usc, 'usc') : null;
-      const statLink = citeStatutes(a) ? composeOfficialSourceLink(stat, 'stat') : null;
+      const statLink = formatStatutesAtLarge(a) ? composeOfficialSourceLink(stat, 'stat') : null;
       const lawLink = a.table3_key ? composeOfficialSourceLink(a.table3_key, 'table3') : null;
       if (uscLink) cellHrefs.usc = { url: uscLink.url, label: uscLink.label, external: true };
       if (statLink) cellHrefs.stat = { url: statLink.url, label: statLink.label, external: true };
@@ -176,7 +170,7 @@ function buildLawIdentifiers(
   crossRefNames: string[]
 ): LiveArchetypeDossier['identifiers'] {
   const code = citeCode(primary);
-  const stat = citeStatutes(primary);
+  const stat = formatStatutesAtLarge(primary);
   const lawLink = primary?.table3_key ? composeOfficialSourceLink(primary.table3_key, 'table3') : null;
   return [
     ...(code
@@ -206,7 +200,7 @@ function buildLawLinks(primary: RefspecPopularActRow | undefined): { label: stri
   const code = citeCode(primary);
   const codeLink = code ? composeOfficialSourceLink(code, 'usc') : null;
   const lawLink = primary?.table3_key ? composeOfficialSourceLink(primary.table3_key, 'table3') : null;
-  const stat = citeStatutes(primary);
+  const stat = formatStatutesAtLarge(primary);
   const statLink = stat ? composeOfficialSourceLink(stat, 'stat') : null;
   const second = lawLink ?? statLink;
   return [

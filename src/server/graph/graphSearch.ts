@@ -27,10 +27,13 @@ import { personMatch } from '../directory.ts';
 import { searchExtendedRecords } from '../extendedSearchService.ts';
 import { logDegradedRead } from '../logger.ts';
 import { getAgencyActivitySlices } from './agencyActivitySlices.ts';
+import { getCandidateRaces } from './candidateRaces.ts';
 import { getExecutiveOrderArchive } from './eoArchive.ts';
 import {
   buildAgencyMatch,
+  buildOrganizationMatch,
   buildPopularActMatch,
+  publicLawByName,
   collectAgencyMatches,
   collectCommitteeMatches,
   collectDirectoryNameMatches,
@@ -44,6 +47,7 @@ import {
   type SearchDirectory,
 } from './graphSearchCollectors.ts';
 import { getMultiCatalogData } from './graphStore.ts';
+import { describeMatchReason, isInitialsOnly, limitInitialsMatches, type ExplainedMatch } from './matchReasons.ts';
 import type { MultiCatalogDataCache } from './graphTypes.ts';
 
 export { matchDirectExecutiveOrderSearch, matchPopularActSearchRows } from './graphSearchCollectors.ts';
@@ -56,6 +60,9 @@ export interface DirectorySearchResponse extends MultiCatalogSearchResponse {
   matchTypeTotals?: Record<string, number>;
   /** Plain sentences about records this search could not cover. */
   coverageNotes?: string[];
+  matches: ExplainedMatch[];
+  /** What a code or number stands for: "EPA is the Regulations.gov code for the Environmental Protection Agency." */
+  identifierNote?: string;
 }
 
 /** Record sources outside the shared directory. Tests pass their own. */
@@ -63,12 +70,14 @@ export interface SearchSources {
   extended: typeof searchExtendedRecords;
   executiveOrders: typeof getExecutiveOrderArchive;
   agencyActivity: typeof getAgencyActivitySlices;
+  candidateRaces: typeof getCandidateRaces;
 }
 
 const LIVE_SOURCES: SearchSources = {
   extended: searchExtendedRecords,
   executiveOrders: getExecutiveOrderArchive,
   agencyActivity: getAgencyActivitySlices,
+  candidateRaces: getCandidateRaces,
 };
 
 export type SearchData = SearchDirectory &
@@ -146,15 +155,29 @@ async function searchExecutiveOrders(
   };
 }
 
-/** Identifier formats the query fits. An agency-code format counts only if an agency uses the code. */
+const AGENCY_CODE_FORMAT = /regulations-gov-agency|agency[_-]code/i;
+
+/**
+ * Identifier formats the query fits. Letters alone fit almost any code format ("ACLU" has the
+ * shape of a Treasury entity code), so they count only as the code of an agency that uses it.
+ */
 function detectIdentifiers(data: SearchData, q: string): CoreSearchResult['detectedIdentifiers'] {
   const lower = q.toLowerCase();
   const isAgencyCode = data.agencies.some((ag) =>
     [ag.short_name, ...ag.regulations_gov_codes].some((code) => code.toLowerCase() === lower)
   );
   return detectRefspecIdentifier(q, data.identifierDefinitions)
-    .filter(({ name }) => isAgencyCode || !/regulations-gov-agency|agency[_-]code/i.test(name))
+    .filter(({ name }) => (AGENCY_CODE_FORMAT.test(name) ? isAgencyCode : /\d/.test(q)))
     .map(({ name, concept, description }) => ({ name, concept, description }));
+}
+
+/** Says which record a code or number belongs to, or nothing when no record on this site has it. */
+function describeIdentifier(data: SearchData, q: string, ranked: RankableSearchMatch[]): string | undefined {
+  const lower = q.toLowerCase();
+  const owners = data.agencies.filter((ag) => ag.regulations_gov_codes.some((code) => code.toLowerCase() === lower));
+  if (owners.length === 1) return `${q.toUpperCase()} is the Regulations.gov code for the ${owners[0].name}.`;
+  const [first] = ranked;
+  return first?.identifierMatched && /\d/.test(q) ? `${q} is an official ID of ${first.title}.` : undefined;
 }
 
 async function searchExtendedSafely(q: string, sources: SearchSources): ReturnType<typeof searchExtendedRecords> {
@@ -246,9 +269,14 @@ async function resolveAliasTarget(
       const agency = data.agencies.find((ag) => isNamed(ag.name));
       return agency && buildAgencyMatch(agency, new Map(data.agencies.map((ag) => [ag.resource_iri, ag.name])));
     }
+    case 'corporate-family': {
+      // The key picks the record; the name must still agree, in case the directory reuses it.
+      const org = data.orgMetaById.get(target.entityKey ?? '');
+      return org && isNamed(org.canonicalName) ? buildOrganizationMatch(data, org, target.query) : undefined;
+    }
     case 'popular-act': {
       const act = data.popularActs.find((a) => isNamed(a.name));
-      return act && buildPopularActMatch(act);
+      return act && buildPopularActMatch(act, publicLawByName(data.popularActs, new Set([act.name])).get(act.name));
     }
     case 'member-of-congress': {
       const person = data.people.byExternal.get((target.entityKey ?? '').toLowerCase());
@@ -307,6 +335,27 @@ function hasStrongMatch(query: string, ranked: RankableSearchMatch[]): boolean {
   });
 }
 
+/** Adds the race a federal candidate ran in, so that two candidates of one name can be told apart. */
+async function addCandidateRaces(
+  data: SearchData,
+  matches: RankableSearchMatch[],
+  sources: SearchSources
+): Promise<RankableSearchMatch[]> {
+  const candidateOf = (m: RankableSearchMatch) =>
+    m.archetype === 'lobbyist-witness' ? data.people.byId.get(m.key)?.candidate : undefined;
+  if (!matches.some(candidateOf)) return matches;
+  try {
+    const races = await sources.candidateRaces();
+    return matches.map((m) => {
+      const race = races.get(candidateOf(m)?.toUpperCase() ?? '');
+      return race ? { ...m, subtitle: [m.subtitle, race].filter(Boolean).join(' · ') } : m;
+    });
+  } catch (err) {
+    logDegradedRead('multiCatalog', 'fec_candidate_history', err);
+    return matches;
+  }
+}
+
 interface AnsweredSearch {
   ranked: RankableSearchMatch[];
   core: CoreSearchResult;
@@ -321,13 +370,20 @@ async function answerQuery(
   const targets = await resolveAliasTargets(data, aliasTargets, sources);
   const core = await runCoreCatalogSearch(data, query, sources);
   for (const target of targets) core.found.set(searchRecordKey(target), target.archetypeLabel);
-  const ranked = promoteTargets(rankSearchMatches(query, [...targets, ...core.matches]), targets);
+  const ranked = promoteTargets(rankSearchMatches(query, [...targets, ...(await addCandidateRaces(data, core.matches, sources))]), targets);
   if (ranked.length < RESULT_LIMIT) {
     const listed = new Set(ranked.flatMap((m) => [m, ...(m.groupedSamRegistrations ?? [])]).map(searchRecordKey));
-    const more = rankSearchMatches(query, core.more).filter((m) => !listed.has(searchRecordKey(m)));
+    const more = rankSearchMatches(query, await addCandidateRaces(data, core.more, sources)).filter((m) => !listed.has(searchRecordKey(m)));
     ranked.push(...more.slice(0, RESULT_LIMIT - ranked.length));
   }
-  return { core, ranked };
+  const { kept, dropped } = limitInitialsMatches(ranked, query);
+  const shown = new Set(kept.map(searchRecordKey));
+  // Matches by initials that are not listed do not count toward the totals either.
+  for (const match of [...dropped, ...core.matches, ...core.more]) {
+    const key = searchRecordKey(match);
+    if (!shown.has(key) && isInitialsOnly(match, query)) core.found.delete(key);
+  }
+  return { core, ranked: kept };
 }
 
 async function answerWithCorrectedSpelling(
@@ -437,12 +493,18 @@ export async function searchCatalogData(
   const intentNote = intent && ranked.length > 0 && !correction ? buildIntentNote(intent) : undefined;
   const coverageNotes = [...core.coverageNotes];
   if (intent && !intent.destination && /^contracts?$/.test(intent.modifier)) {
-    coverageNotes.unshift(`Contract awards are not on this site yet. Showing records that match “${intent.strippedQuery}”.`);
+    coverageNotes.unshift(`Single contracts are not on this site yet; the awards dashboard adds up contracts, grants, and loans for each recipient. Showing records that match “${intent.strippedQuery}”.`);
   }
-  const matches = ranked.slice(0, RESULT_LIMIT).map(toPublicSearchMatch);
+  const searched = correction?.correctedQuery ?? intent?.strippedQuery ?? q;
+  const matches = ranked.slice(0, RESULT_LIMIT).map((match) => {
+    const matchReason = describeMatchReason(match, searched);
+    const publicMatch: LiveSearchMatch & { matchReason?: string } = toPublicSearchMatch(match);
+    return matchReason ? { ...publicMatch, matchReason } : publicMatch;
+  });
   if (intentNote && matches[0]) {
     matches[0] = { ...matches[0], intentAction: { label: intentNote.label, href: intentNote.href } };
   }
+  const identifierNote = describeIdentifier(data, searched, ranked);
   // The notice under the search heading shows `aliasNote`; with no results the guidance card does.
   const notice = [alias?.sourceNote, ...(matches.length > 0 ? coverageNotes : [])].filter(Boolean).join(' ');
   const guidance = core.orderCoverage ?? (matches.length === 0 ? coverageNotes.join(' ') : '');
@@ -450,6 +512,7 @@ export async function searchCatalogData(
   return {
     query: q,
     detectedIdentifiers: core.detectedIdentifiers,
+    ...(identifierNote ? { identifierNote } : {}),
     totalMatches: Math.max(core.found.size, ranked.length),
     matchTypeTotals: countByType(core.found),
     matches,

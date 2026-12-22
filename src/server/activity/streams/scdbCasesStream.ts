@@ -91,6 +91,7 @@ export const scdbCasesStream: ActivityStreamDefinition = {
     'us_cite',
     'party_winning',
   ],
+  newestBy: 'date_decision',
   maxRows: 400,
   transform: transformScdbCaseActivityRows,
 };

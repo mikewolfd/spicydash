@@ -263,6 +263,19 @@ it('GAO priority recommendations are marked, searchable and filterable', () => {
   assert.equal(rows[1].cellDestinations, undefined);
 });
 
+it("a bar's filter lists only that agency's open recommendations", () => {
+  const rec = (id: string, agency: string, listed_open: boolean, title = 'Fleet Costs') => ({
+    recommendation_id: id, publication_title: title, agency, status: listed_open ? 'Open' : 'Closed', listed_open,
+  });
+  const rows = transformGaoRecommendationExplorerRows([
+    rec('a', 'Department of Energy', true),
+    rec('b', 'Department of Energy', false),
+    rec('c', 'Department of State', true, 'Department of Energy Contracts'),
+  ]);
+  const open = filterSortPaginateExplorerRows(rows, { filter: 'Open: Department of Energy' });
+  assert.deepEqual(open.pageRows.map((r) => r.id), ['gao-r-a']);
+});
+
 describe('health spending', () => {
   it('shows withheld patient and claim counts as "Not reported" and sorts them last', () => {
     const partD = transformPartDExplorerRows([
@@ -359,15 +372,23 @@ describe('lifecycle changes', () => {
     const dataset = buildLifecycleExplorerDataset(
       collectAgencyChanges({
         agencies: names.map((name) => ({ resource_iri: `urn:${name}`, name })),
-        agencyEvents: names.map((name) => ({ event_id: 'same-event', effective_date: '2002-04-18', date_basis: 'the order', originals: [`urn:${name}`], result: 'urn:Commerce' })),
+        agencyEvents: names.map((name) => ({ event_id: 'same-event', effective_date: '2002-04-18', date_basis: 'the one public record in hand; eCFR refused the fetch', originals: [`urn:${name}`], result: 'urn:Commerce' })),
       } as unknown as ExplorerMultiCatalogData),
       'agencies'
     );
     assert.equal(dataset.rows.length, 3);
     assert.equal(dataset.sourceTotalRows, 3);
+    assert.doesNotMatch(JSON.stringify(dataset), /in hand|refused/);
   });
 });
 
 it('former officials appear in one tab, and the other tab holds only records that disagree', () => {
   assert.deepEqual(FORMER_OFFICIALS_TABS.map((t) => t.label), ['Former officials', 'Records that disagree']);
+});
+
+it('a recommendation that left GAO’s open list is not shown as open', () => {
+  const rec = (id: string, listed_open: boolean) => ({ recommendation_id: id, publication_title: 'Fleet Costs', agency: 'NASA', status: 'Open', listed_open });
+  const rows = transformGaoRecommendationExplorerRows([rec('a', true), rec('b', false)]);
+  assert.deepEqual(rows.map((r) => r.cells.status), ['Open', 'No longer on GAO’s open list']);
+  assert.equal(filterSortPaginateExplorerRows(rows, { filter: 'Open' }).totalRows, 1);
 });

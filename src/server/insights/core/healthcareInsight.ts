@@ -6,7 +6,7 @@ import type {
 } from '../../../types/visualizations.ts';
 import type { InsightDashboard } from '../../../types/entities.ts';
 import { formatRowCount, formatUsdCompact } from '../../../utils/formatters.ts';
-import { usdStat } from '../insightStats.ts';
+import { scaledUsdChart, usdStat } from '../insightStats.ts';
 import {
   cleanDrugBrand,
   toNum,
@@ -360,17 +360,13 @@ function buildHealthcareTables(params: {
     visual: {
       kind: 'coverage-grid',
       items: oversightRows.map((r, idx): CoverageCardItem => {
-        const labels: [string, string, CoverageCardItem['tone']][] = [
-          ['Part D cost', 'Drugs', 'forest'],
-          ['Part B cost', 'Billing codes', 'teal'],
-          ['Beds reported', 'Hospitals', 'marigold'],
-          ['Federal exclusions', 'Payment summaries', 'crimson'],
+        const labels: [string, string][] = [
+          ['Part D cost', 'Drugs'],
+          ['Part B cost', 'Billing codes'],
+          ['Beds reported', 'Hospitals'],
+          ['Federal exclusions', 'Payment summaries'],
         ];
-        const [primaryLabel, secondaryLabel, tone] = labels[idx] ?? [
-          'Key metric',
-          'Volume',
-          'forest',
-        ];
+        const [primaryLabel, secondaryLabel] = labels[idx] ?? ['Key metric', 'Volume'];
         return {
           id: r.id,
           title: r.cells.cohort,
@@ -379,7 +375,6 @@ function buildHealthcareTables(params: {
           secondaryMetric: r.cells.records,
           secondaryLabel,
           description: r.cells.context,
-          tone,
         };
       }),
     },
@@ -577,17 +572,20 @@ export function buildHealthcareInsight(
           ]
         : []),
     ],
-    comparisonChart: {
-      id: 'cms-top-drugs-live',
-      variant: 'stacked-composition',
-      title: `Top Medicare Part D and Medicaid drugs (${combinedYear}, before rebates)`,
-      subtitle: `Medicare Part D and Medicaid combined, in billions of dollars before rebates. ${matchingNote(leaders)}`.trim(),
-      primarySeriesName: `Medicare Part D ($B, ${combinedYear})`,
-      secondarySeriesName: `Medicaid ($B, ${combinedYear})`,
-      unit: 'usd',
-      sourceTable: 'cms_part_d_drug_spending',
-      points: chartPoints,
-    },
+    comparisonChart: scaledUsdChart(
+      {
+        id: 'cms-top-drugs-live',
+        variant: 'stacked-composition',
+        title: `Top Medicare Part D and Medicaid drugs (${combinedYear}, before rebates)`,
+        subtitle: `Medicare Part D and Medicaid combined, in billions of dollars before rebates. ${matchingNote(leaders)}`.trim(),
+        primarySeriesName: `Medicare Part D ($B, ${combinedYear})`,
+        secondarySeriesName: `Medicaid ($B, ${combinedYear})`,
+        unit: 'usd',
+        sourceTable: 'cms_part_d_drug_spending',
+        points: chartPoints,
+      },
+      1e9
+    ),
     tables,
   };
 }

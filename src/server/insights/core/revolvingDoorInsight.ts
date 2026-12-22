@@ -13,7 +13,6 @@ import {
   toIsoDate,
   toNum,
   type CoreInsightLoaderContext,
-  type HouseDisclosureReportRow,
   type LiveBuildContext,
   type PersonIdentityDecisionRow,
   type SenateDisclosureReportRow,
@@ -168,8 +167,6 @@ export function buildRevolvingDoorInsight(
   base: InsightDashboard,
   identityDecisions: PersonIdentityDecisionRow[],
   senateTx: SenateDisclosureTxRow[],
-  houseReports: HouseDisclosureReportRow[],
-  courtDisclosuresRowCount: number,
   ctx: LiveBuildContext,
   senateReports: SenateDisclosureReportRow[] = []
 ): InsightDashboard {
@@ -188,10 +185,6 @@ export function buildRevolvingDoorInsight(
   const appearances = distinctWitnessCount.toLocaleString('en-US');
   const lobbyists = distinctLobbyistCount.toLocaleString('en-US');
   const lobbyistNoun = distinctLobbyistCount === 1 ? 'lobbyist' : 'lobbyists';
-
-  const readReports = houseReports.filter((r) => r.extraction_status === 'native_layout');
-  const houseTrades = readReports.reduce((sum, r) => sum + Math.round(toNum(r.transaction_count)), 0);
-  const houseReportNote = `House trades come from the ${readReports.length.toLocaleString('en-US')} of ${houseReports.length.toLocaleString('en-US')} reports that could be read reliably. Many of the others are scans.`;
 
   const senateTrades = buildSenateTradesSection(senateTx, senateReports);
   const matchTable = witnessMatchTable(
@@ -241,22 +234,6 @@ export function buildRevolvingDoorInsight(
         stafferNote: 'spicyentities.witness_appearance_decisions · distinct appearances',
         targetSectionId: matchTable ? MATCH_TABLE_ID : undefined,
       }),
-      countStat({
-        key: 'congress-trades',
-        label: 'Disclosed transactions',
-        value: senateTx.length + houseTrades,
-        plainNote: `${houseTrades.toLocaleString('en-US')} by House members and ${senateTx.length.toLocaleString('en-US')} by senators`,
-        scopeNote: houseReportNote,
-        stafferNote: 'senate_disclosure_transactions + house_disclosure_reports',
-        targetSectionId: senateTrades ? SENATE_TRADES_TABLE_ID : undefined,
-      }),
-      countStat({
-        key: 'judge-disclosures',
-        label: 'Judge disclosures',
-        value: courtDisclosuresRowCount,
-        plainNote: 'Annual financial disclosure reports filed by federal judges',
-        stafferNote: 'court_financial_disclosures · rows',
-      }),
     ],
     comparisonChart: {
       id: 'revolving-door-orgs-live',
@@ -289,7 +266,7 @@ export async function loadRevolvingDoorInsight(
     'congressional-tech.witnesses',
     'Appearance records and hearing identifiers'
   );
-  const [witnessData, senateTx, houseReports, senateReports] = await Promise.all([
+  const [witnessData, senateTx, senateReports] = await Promise.all([
     getWitnessAppearanceDecisions(),
     loaderCtx.read<SenateDisclosureTxRow>('senate_disclosure_transactions', [
       'report_id',
@@ -303,11 +280,6 @@ export async function loadRevolvingDoorInsight(
       'amount_lower_usd',
       'amount_upper_usd',
     ]),
-    loaderCtx.read<HouseDisclosureReportRow>('house_disclosure_reports', [
-      'index_year',
-      'transaction_count',
-      'extraction_status',
-    ]),
     loaderCtx.read<SenateDisclosureReportRow>('senate_disclosure_reports', [
       'report_id',
       'first_name',
@@ -319,11 +291,6 @@ export async function loadRevolvingDoorInsight(
     loaderCtx.base,
     witnessData.rows,
     senateTx,
-    houseReports,
-    loaderCtx.sources.count(
-      'court_financial_disclosures',
-      loaderCtx.manifest.tableRowCounts
-    ),
     {
       ...loaderCtx.ctx,
       updatedDate: witnessData.asOfDate || loaderCtx.ctx.updatedDate,

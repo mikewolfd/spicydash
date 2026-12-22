@@ -14,8 +14,9 @@ import { readRowsByRowGroupKey } from '../../core/parquetSlice.ts';
 import { logDegradedRead } from '../../logger.ts';
 import { getLiveManifest } from '../../manifestService.ts';
 import { buildNotFoundDossier } from '../dossierContext.ts';
-import type { RawDossierRow } from '../dossierHelpers.ts';
-import { formatReportedUsd, isUnreadCoverage, sumReported } from '../reportedValues.ts';
+import { requireReadableSource, type RawDossierRow } from '../dossierHelpers.ts';
+import { isUnreadCoverage, sumReported } from '../reportedValues.ts';
+import { fmtReportedUsd } from '../../reportedText.ts';
 
 /** Reads a 10-digit National Provider Identifier, or null when the key is anything else. */
 export function parseNpi(key: string): string | null {
@@ -56,7 +57,7 @@ function buildMedicareTable(rows: RawDossierRow[]): DataTableSection {
         specialty: s(r.specialty) || 'Not reported',
         beneficiaries: formatReportedCount(r.beneficiaries),
         services: formatReportedCount(r.services),
-        paid: formatReportedUsd(r.medicare_payment_usd),
+        paid: fmtReportedUsd(r.medicare_payment_usd),
       },
     })),
   };
@@ -81,10 +82,10 @@ function buildIndustryTable(rows: RawDossierRow[]): DataTableSection {
       id: `op-${idx}`,
       cells: {
         year: s(r.program_year) || 'Not reported',
-        general: formatReportedUsd(r.general_amount_usd),
-        research: formatReportedUsd(r.research_amount_usd),
-        total: formatReportedUsd(sumReported([r], ['general_amount_usd', 'research_amount_usd'])),
-        associated: formatReportedUsd(r.associated_research_amount_usd),
+        general: fmtReportedUsd(r.general_amount_usd),
+        research: fmtReportedUsd(r.research_amount_usd),
+        total: fmtReportedUsd(sumReported([r], ['general_amount_usd', 'research_amount_usd'])),
+        associated: fmtReportedUsd(r.associated_research_amount_usd),
       },
     })),
   };
@@ -283,6 +284,10 @@ export async function buildHealthcareProviderDossier(
       'general_amount_usd', 'research_amount_usd', 'associated_research_amount_usd',
     ]),
   ]);
+  if (medicare.rows.length === 0 && industry.rows.length === 0) {
+    requireReadableSource(medicare, 'Medicare provider payments');
+    requireReadableSource(industry, 'Drug and device company payments');
+  }
   return transformHealthcareProviderDossier(
     spec,
     npi,

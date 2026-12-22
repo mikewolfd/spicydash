@@ -220,9 +220,10 @@ test('linkValidator blocks all 5 reported dead links and reroutes known orgs', (
     validateArchetypeDestination(index, 'corporate-family', 'org:0a84630e62b97cf8'),
     { kind: 'archetype', archetype: 'corporate-family', key: 'org:0a84630e62b97cf8' }
   );
+  // An agency with no Federal Register entry (CISA) opens as an organization.
   assert.deepEqual(
     validateArchetypeDestination(index, 'federal-agency', 'org:fed4a8fb97e99821'),
-    { kind: 'none' }
+    { kind: 'archetype', archetype: 'corporate-family', key: 'org:fed4a8fb97e99821' }
   );
 });
 

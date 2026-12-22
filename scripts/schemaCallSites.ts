@@ -64,7 +64,15 @@ const READ_HELPERS: Record<string, ReadSignature> = {
   readManifestParquet: { manifest: 0, table: 1, columns: 2 },
   scanCatalogTable: { manifest: 0, table: 1, columns: 2 },
   readCachedDossierSlice: { manifest: null, table: 0, columns: 1 },
+  readTableRows: { manifest: 0, table: 1, columns: 2 },
+  readParquetFromUrl: { manifest: null, table: 2, columns: 1 },
 };
+
+/**
+ * Functions that may decode a table file themselves. Any other direct call would read columns
+ * that this scan never sees.
+ */
+const DIRECT_READERS = new Set([...Object.keys(READ_HELPERS), 'readPartRange', 'getCatalogTablePreview']);
 
 type Source = ParsedSource;
 
@@ -145,6 +153,12 @@ export class CallSiteScanner {
         // The body of a helper that wraps another helper is covered by the helper's own callers.
         if (this.isInsideHelper(call)) continue;
         this.visitCall(source, call, name, signature, []);
+      }
+    }
+    for (const { source, call } of this.callsByName.get('parquetReadObjects') ?? []) {
+      const fnNames = (this.parents.get(call) ?? []).map((a) => identifierName(nodeField(a, 'id')) ?? '');
+      if (!fnNames.some((name) => DIRECT_READERS.has(name))) {
+        this.fail(source, call, 'parquetReadObjects', 'decodes a table outside the known read helpers; add the helper to READ_HELPERS');
       }
     }
     // Two objects may offer the same read function; its callers are then met twice.

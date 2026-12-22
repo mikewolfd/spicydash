@@ -33,6 +33,7 @@ import {
   formatOrgKindLabel,
   formatPopularActSubtitle,
 } from './graphIndexBuilders.ts';
+import type { ExplainedMatch } from './matchReasons.ts';
 import type {
   ExecutiveOrderArchiveRow,
   MultiCatalogDataCache,
@@ -95,7 +96,7 @@ export function buildAgencyMatch(
   agencyNameByIri: ReadonlyMap<string, string>,
   context = '',
   rank: SearchRankSignals = {}
-): RankableSearchMatch {
+): ExplainedMatch {
   const parentName = ag.parent ? agencyNameByIri.get(ag.parent) : undefined;
   return {
     key: ag.resource_iri,
@@ -113,6 +114,7 @@ export function buildAgencyMatch(
       .filter(Boolean)
       .join(' · '),
     rank,
+    ...(context ? { matchReason: context } : {}),
   };
 }
 
@@ -198,7 +200,7 @@ export function buildCommitteeMatch(
   data: SearchDirectory,
   c: CommitteeEntry,
   alternativeName?: string
-): RankableSearchMatch {
+): ExplainedMatch {
   const orgId = data.committeeOrgIdByCode.get(c.system_code.toLowerCase());
   const linkedRecords = orgId ? (data.edgeCountByEntityId.get(orgId) ?? 0) : 0;
   const parent = c.parentCode ? data.committees.lookup(c.parentCode) : undefined;
@@ -219,15 +221,16 @@ export function buildCommitteeMatch(
       .join(' · '),
     catalog: 'congressional-tech',
     rank: { linkedRecords },
+    ...(alternativeName ? { matchReason: alternativeName } : {}),
   };
 }
 
-function buildOrganizationMatch(
+export function buildOrganizationMatch(
   data: SearchDirectory,
   org: OrgEntityMeta,
   query: string,
   alternative?: Name
-): RankableSearchMatch {
+): ExplainedMatch {
   const committee =
     org.orgKind === 'congressional_committee' ? data.committees.lookup(org.committeeSystemCode ?? org.orgId) : undefined;
   const alternativeText = alternative && `${alternative.kind} “${alternative.label}”`;
@@ -246,6 +249,7 @@ function buildOrganizationMatch(
     subtitle: [isOfficialCode ? org.agencyCode : alternativeText, buildOrgSubtitle(org)].filter(Boolean).join(' · '),
     catalog: 'spicyentities',
     ...(isOfficialCode ? { identifierMatched: query.toUpperCase() } : {}),
+    ...(alternativeText ? { matchReason: alternativeText } : {}),
     rank: {
       officialCode: isOfficialCode,
       linkedRecords: org.edgeCount,
@@ -255,11 +259,11 @@ function buildOrganizationMatch(
   };
 }
 
-function buildPersonResult(person: Person, alternative?: Name): RankableSearchMatch {
+function buildPersonResult(person: Person, alternative?: Name): ExplainedMatch {
   const match = personMatch(person);
-  return alternative
-    ? { ...match, subtitle: `${alternative.kind} “${alternative.label}” · ${match.subtitle}` }
-    : match;
+  if (!alternative) return match;
+  const otherName = `${alternative.kind} “${alternative.label}”`;
+  return { ...match, subtitle: `${otherName} · ${match.subtitle}`, matchReason: otherName };
 }
 
 /**
@@ -394,7 +398,27 @@ export function collectOfficialIdMatches(
 
 // ---- Named laws
 
-export function buildPopularActMatch(act: RefspecPopularActRow, statedAcronym = false): RankableSearchMatch {
+const PUBLIC_LAW_NUMBER = /^\d{2,3}-\d+$/;
+
+/**
+ * The public law number of each name. The index lists a law in several rows, one with the law
+ * number and others with its places in the U.S. Code, so the number is taken from any of them.
+ * A name that more than one public law uses gets none.
+ */
+export function publicLawByName(acts: RefspecPopularActRow[], names: ReadonlySet<string>): Map<string, string> {
+  const numbers = new Map<string, Set<string>>();
+  for (const { name, table3_key } of acts) {
+    if (!names.has(name) || !PUBLIC_LAW_NUMBER.test(table3_key)) continue;
+    numbers.set(name, (numbers.get(name) ?? new Set()).add(table3_key));
+  }
+  return new Map([...numbers].flatMap(([name, laws]) => (laws.size === 1 ? [[name, [...laws][0]] as const] : [])));
+}
+
+export function buildPopularActMatch(
+  act: RefspecPopularActRow,
+  publicLaw: string | undefined,
+  statedAcronym = false
+): RankableSearchMatch {
   return {
     key: act.name,
     archetype: 'popular-act',
@@ -406,7 +430,7 @@ export function buildPopularActMatch(act: RefspecPopularActRow, statedAcronym = 
     rank: {
       statedAcronym,
       hasCitation: Boolean(act.usc_title || act.statutes_at_large_volume || act.table3_key),
-      ...(/^\d{2,3}-\d+$/.test(act.table3_key) ? { publicLaw: act.table3_key } : {}),
+      ...(publicLaw ? { publicLaw } : {}),
     },
   };
 }
@@ -485,7 +509,11 @@ export function matchPopularActSearchRows(
   const ranked = Array.from(bestByName.values()).sort(
     (a, b) => b.priority - a.priority || a.act.name.length - b.act.name.length
   );
-  return collected(ranked.map(({ act, statedAcronym }) => buildPopularActMatch(act, statedAcronym)), LAW_LIMIT);
+  const laws = publicLawByName(popularActs, new Set(bestByName.keys()));
+  return collected(
+    ranked.map(({ act, statedAcronym }) => buildPopularActMatch(act, laws.get(act.name), statedAcronym)),
+    LAW_LIMIT
+  );
 }
 
 // ---- Committees

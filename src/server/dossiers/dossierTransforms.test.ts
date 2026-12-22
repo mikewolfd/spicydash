@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ALL_22_ARCHETYPES } from '../../data/archetypeRegistry.ts';
+import { ALL_ARCHETYPES } from '../../data/archetypeRegistry.ts';
 import {
   parseDossierSortableDate,
   stripDossierHtml,
@@ -41,14 +41,14 @@ import { transformPacCommitteeEnrichment } from './archetypes/pacCommitteeDossie
 import { transformCorporateFamilyEnrichment } from './archetypes/corporateFamilyEnricher.ts';
 
 const specById = (id: string) => {
-  const found = ALL_22_ARCHETYPES.find((a) => a.id === id);
+  const found = ALL_ARCHETYPES.find((a) => a.id === id);
   assert.ok(found, `Missing archetype spec for ${id}`);
   return found;
 };
 
 test('DOSSIER_REGISTRY covers all 22 entity archetype IDs', () => {
   const keys = Object.keys(DOSSIER_REGISTRY).sort();
-  const expected = ALL_22_ARCHETYPES.map((a) => a.id).sort();
+  const expected = ALL_ARCHETYPES.map((a) => a.id).sort();
   assert.deepEqual(keys, expected);
 });
 
@@ -357,7 +357,7 @@ test('humanizeAgencyRelatedEdges and buildAgencyHierarchyTable transform agency 
       sourceCatalog: 'spicyentities',
     },
   ]);
-  assert.equal(edges[0]?.subjectLabel, 'Former official (LDA #123456)');
+  assert.equal(edges[0]?.subjectLabel, 'Unnamed former official');
 
   const table = buildAgencyHierarchyTable(
     [

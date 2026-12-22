@@ -7,13 +7,11 @@ import { getMultiCatalogData } from '../../graph/graphStore.ts';
 import {
   topFilterOptions,
   type ExplorerDataset,
-  type ExplorerLoaderContext,
   type ExplorerMultiCatalogData,
   type ExplorerRow,
 } from '../explorerCore.ts';
-import { NOT_REPORTED } from './explorerDatasetHelpers.ts';
 import { readRelationshipField } from './relationshipSourceRows.ts';
-import { loadRevolvingDoorExplorer } from './revolvingDoorExplorer.ts';
+import { NOT_REPORTED } from '../../reportedText.ts';
 
 const CONFLICT_TABS: DashboardExplorerTab[] = [
   { id: 'relationship-conflict', label: 'Where sources disagree', sourceTable: 'spicyentities.projected_relationships' },
@@ -95,11 +93,7 @@ export function transformSourceConflictRows(
     });
 }
 
-export async function loadPreFlaggedConflictsExplorer(
-  ctx: ExplorerLoaderContext
-): Promise<ExplorerDataset> {
-  // Old links to this tab asked for former officials. Nothing flags them, so they get the full list.
-  if (ctx.requestedTab === 'revolving-door') return loadRevolvingDoorExplorer({ ...ctx, requestedTab: 'former' });
+export async function loadPreFlaggedConflictsExplorer(): Promise<ExplorerDataset> {
   const [multi, evidence] = await Promise.all([
     getMultiCatalogData(),
     readRelationshipField({ column: 'conflict', value: 'true' }, 'episode_evidence'),

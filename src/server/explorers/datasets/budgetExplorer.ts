@@ -8,7 +8,6 @@ import {
   truncateText,
 } from '../../../utils/civicPrimitives.ts';
 import {
-  NOT_REPORTED,
   readExplorerSliceRows,
   reportedSortValues,
   topFilterOptions,
@@ -16,6 +15,7 @@ import {
   type ExplorerLoaderContext,
   type ExplorerRow,
 } from '../explorerCore.ts';
+import { NOT_REPORTED } from '../../reportedText.ts';
 
 const BUDGET_TABS: DashboardExplorerTab[] = [
   { id: 'estimates', label: 'CBO cost estimates', sourceTable: 'cbo_cost_estimates' },

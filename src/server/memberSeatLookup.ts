@@ -1,8 +1,20 @@
-import type { Person } from '../../directory.ts';
-import type { MultiCatalogDataCache } from '../../graph/graphTypes.ts';
-import type { ExplorerEntityLookup } from '../explorerEntityLinking.ts';
+import type { CivicDestination } from '../types/navigation.ts';
+import type { Person } from './directory.ts';
+
+/** What the lookup needs to know about a member. */
+export type SeatPerson = Pick<Person, 'bioguide' | 'name' | 'terms'>;
 
 type Chamber = 'House' | 'Senate';
+
+interface MemberResolveContext {
+  state?: string;
+  district?: string;
+  date?: string;
+}
+
+export interface MemberLookup {
+  resolveMember: (rawName: string, context?: MemberResolveContext) => CivicDestination | undefined;
+}
 
 interface SeatHolder {
   start: string;
@@ -36,7 +48,7 @@ function seatDistrict(district: string | number | null | undefined): string {
   return /^\d+$/.test(text) ? String(Number(text)) : text;
 }
 
-function indexSeats(people: Iterable<Person>, chamber: Chamber): Map<string, SeatHolder[]> {
+function indexSeats(people: Iterable<SeatPerson>, chamber: Chamber): Map<string, SeatHolder[]> {
   const seats = new Map<string, SeatHolder[]>();
   for (const person of people) {
     if (!person.bioguide) continue;
@@ -59,9 +71,9 @@ function indexSeats(people: Iterable<Person>, chamber: Chamber): Map<string, Sea
  * it, the first name decides. No date, no seat or more than one match gives no link.
  */
 export function createMemberSeatLookup(
-  multi: { people: Pick<MultiCatalogDataCache['people'], 'byId'> },
+  multi: { people: { byId: ReadonlyMap<string, SeatPerson> } },
   chamber: Chamber
-): Pick<ExplorerEntityLookup, 'resolveMember'> {
+): MemberLookup {
   const seats = indexSeats(multi.people.byId.values(), chamber);
   return {
     resolveMember: (rawName, context) => {
@@ -82,4 +94,30 @@ export function createMemberSeatLookup(
       return { kind: 'archetype', archetype: 'member-of-congress', key };
     },
   };
+}
+
+/** "CA12", "CA-12" or "AKAL" as a state and district, or nothing for text that is no seat. */
+export function parseStateDistrict(raw: string): { state?: string; district?: string } {
+  const cleaned = raw.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const m = cleaned.match(/^([A-Z]{2})(\d{1,2}|AL)$/);
+  return m ? { state: m[1], district: m[2] } : {};
+}
+
+/**
+ * The member who filed a House trade report. The report names a seat, and members keep writing
+ * their old district for a while after a new map takes effect. So the seat is checked on the
+ * filing date and, when nobody fits, on the dates of the trades in that report. The dashboard
+ * and the member pages both use this, so they count the same trades.
+ */
+export function resolveHouseFiler(
+  lookup: MemberLookup,
+  report: { name: string; stateDistrict: string; filedOn: string; tradeDates: Iterable<string> }
+): CivicDestination | undefined {
+  if (!report.name) return undefined;
+  const seat = parseStateDistrict(report.stateDistrict);
+  for (const date of [report.filedOn, ...report.tradeDates]) {
+    const destination = date ? lookup.resolveMember(report.name, { ...seat, date }) : undefined;
+    if (destination) return destination;
+  }
+  return undefined;
 }

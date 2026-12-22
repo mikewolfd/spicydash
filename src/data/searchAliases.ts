@@ -52,6 +52,39 @@ export const SEARCH_ALIASES: readonly SearchAliasEntry[] = [
     ],
   },
   {
+    alias: 'ama',
+    sourceNote: 'AMA is the short name that the American Medical Association uses for itself.',
+    targets: [
+      {
+        query: 'American Medical Association',
+        preferredTitle: 'American Medical Association',
+        archetype: 'corporate-family',
+        entityKey: 'org:86d8d1a8e286c7e5',
+        sourceNote: 'Known as the AMA.',
+      },
+    ],
+  },
+  {
+    alias: 'nra',
+    sourceNote: 'NRA is used by both the National Rifle Association and the National Restaurant Association.',
+    targets: [
+      {
+        query: 'National Rifle Association of America',
+        preferredTitle: 'National Rifle Association of America',
+        archetype: 'corporate-family',
+        entityKey: 'org:16d9ca0fadde0b18',
+        sourceNote: 'Known as the NRA.',
+      },
+      {
+        query: 'National Restaurant Association',
+        preferredTitle: 'National Restaurant Association',
+        archetype: 'corporate-family',
+        entityKey: 'org:c57c8a0961e4a7f2',
+        sourceNote: 'Also shortened to NRA.',
+      },
+    ],
+  },
+  {
     alias: 'obamacare',
     sourceNote: 'Widely used common name for the Patient Protection and Affordable Care Act (Pub. L. 111-148).',
     targets: [
@@ -413,19 +446,20 @@ export interface IntentModifier {
   generic?: boolean;
 }
 
-const ASSISTANCE_AWARDS = {
+// The recipients table can be searched by name. The table of single awards holds only a part of them.
+const AWARD_RECIPIENTS = {
   insightId: 'awards-and-leases',
-  tab: 'awards',
-  actionLabel: 'View federal grants and assistance awards',
+  tab: 'recipients',
+  actionLabel: 'View federal award totals by recipient',
 };
 const RULEMAKING = { insightId: 'federal-rulemaking', actionLabel: 'View federal rulemaking' };
 
 export const INTENT_MODIFIERS: readonly IntentModifier[] = [
-  // The award records on this site are grants and other assistance, not contracts.
+  // Single award records on this site are grants and other assistance, not contracts.
   { word: 'contracts' },
   { word: 'contract' },
-  { word: 'awards', destination: ASSISTANCE_AWARDS },
-  { word: 'grants', destination: ASSISTANCE_AWARDS },
+  { word: 'awards', destination: AWARD_RECIPIENTS },
+  { word: 'grants', destination: AWARD_RECIPIENTS },
   {
     word: 'lobbying',
     destination: { insightId: 'lobbying-and-outside-spending', actionLabel: 'View lobbying filings' },

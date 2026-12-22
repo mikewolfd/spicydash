@@ -36,10 +36,12 @@ import {
   type DatedGraphEdge,
   type DestinationDirectory,
 } from './graphIndexBuilders.ts';
+import { isDirectoryRecordType, resolveExactEntityId } from '../dossiers/exactEntityIds.ts';
 import { getMultiCatalogData } from './graphStore.ts';
 import type { MultiCatalogDataCache } from './graphTypes.ts';
 
-function isRawOpaqueRelationshipId(val: string): boolean {
+/** True for an endpoint that the source names only by a number or a hash. */
+export function isOpaqueEndpointId(val: string): boolean {
   return /^[0-9a-f]{10,}$/i.test(val.trim()) || /^\d{3,}$/.test(val.trim());
 }
 
@@ -53,7 +55,7 @@ export function humanizeRelationshipEndpointLabel(
   const trimmed = label.trim();
   const nomLabel = formatNominationRecordLabel(trimmed);
   if (nomLabel) return nomLabel;
-  if (!isRawOpaqueRelationshipId(trimmed)) return normalizeDisplayName(trimmed);
+  if (!isOpaqueEndpointId(trimmed)) return normalizeDisplayName(trimmed);
   const recorded = date ? ` (${date})` : '';
   if (relType === 'former_official_of') return `Unnamed former official${recorded}`;
   if (relType === 'testified_representing') {
@@ -64,72 +66,45 @@ export function humanizeRelationshipEndpointLabel(
   return `Unnamed record${recorded}`;
 }
 
-function resolveCanonicalRelationshipEntity(
+/**
+ * The directory record a page is about. An official ID is read by the record type's own numbering
+ * systems, because one number can be a judge in one system and a company in another.
+ */
+export function resolveRelationshipOwner(
   data: MultiCatalogDataCache,
   archetype: EntityArchetypeId,
   key: string
 ): { canonicalId?: string; entityTitle: string } {
-  const lowerKey = key.toLowerCase();
-  const normKey = normalizeEntityMatchText(key);
-
   if (archetype === 'federal-agency' || data.agencyByOrg.has(key)) {
     const agency = data.agencyByOrg.get(key) ?? findAgencyRecord(data.agencies, key);
     if (agency) {
       return { canonicalId: data.agencyOrg.get(agency.resource_iri), entityTitle: agency.name };
     }
   }
-
-  const extId =
-    data.orgIdByExternalId.get(lowerKey) ??
-    data.orgIdByExternalId.get(`cik:${lowerKey.padStart(10, '0')}`) ??
-    data.committeeOrgIdByCode.get(lowerKey);
-  const org = data.orgMetaById.get(key) ?? (extId ? data.orgMetaById.get(extId) : undefined);
-  if (org) {
-    return { canonicalId: org.orgId, entityTitle: org.canonicalName };
-  }
-
-  const comm =
-    data.committees.lookup(key) ?? uniqueCommitteeByName(data.congressionalCommittees, normKey);
-  if (comm) {
-    return {
-      canonicalId: data.committeeOrgIdByCode.get(comm.system_code.toLowerCase()),
-      entityTitle: comm.name,
-    };
-  }
-
-  const person = data.people.byId.get(lowerKey) ?? data.people.byExternal.get(lowerKey);
-  if (person) {
-    return { canonicalId: person.id, entityTitle: person.name };
-  }
-
-  const xwalk = data.externalEntityIdMap;
-  if (xwalk) {
-    const xHit =
-      (archetype === 'member-of-congress' ? xwalk.get(`bioguide:${lowerKey}`) : undefined) ??
-      (archetype === 'federal-judge'
-        ? xwalk.get(`fjc:${lowerKey}`) ?? xwalk.get(`courtlistener_person:${lowerKey}`)
-        : undefined) ??
-      (archetype === 'court'
-        ? xwalk.get(`courtlistener_court:${lowerKey}`) ?? xwalk.get(`pacer_pcl_court:${lowerKey}`)
-        : undefined) ??
-      xwalk.get(`sec:${lowerKey}`) ??
-      xwalk.get(`sec:${lowerKey.padStart(10, '0')}`) ??
-      xwalk.get(`sam:${lowerKey}`) ??
-      xwalk.get(`fec_committee:${lowerKey}`) ??
-      xwalk.get(`ein:${lowerKey.replace(/\D/g, '')}`);
-    if (xHit) {
-      const p = data.people.byId.get(xHit);
-      const o = data.orgMetaById.get(xHit);
-      return { canonicalId: xHit, entityTitle: p?.name ?? o?.canonicalName ?? key };
+  if (archetype === 'congressional-committee') {
+    const committee =
+      data.committees.lookup(key) ??
+      uniqueCommitteeByName(data.congressionalCommittees, normalizeEntityMatchText(key));
+    if (committee) {
+      return {
+        canonicalId: data.committeeOrgIdByCode.get(committee.system_code.toLowerCase()),
+        entityTitle: committee.name,
+      };
     }
   }
-
-  const node = data.csrIndex.resolveNode(key);
-  if (node) {
-    return { canonicalId: node.id, entityTitle: node.label };
-  }
-
-  return { canonicalId: undefined, entityTitle: key };
+  const node = data.csrIndex.getNodeById(key);
+  const id =
+    node?.id ??
+    (data.orgMetaById.has(key) ? key : undefined) ??
+    data.people.byId.get(key.toLowerCase())?.id ??
+    resolveExactEntityId(data, archetype, key) ??
+    undefined;
+  if (!id) return { canonicalId: undefined, entityTitle: key };
+  return {
+    canonicalId: id,
+    entityTitle:
+      data.people.byId.get(id)?.name ?? data.orgMetaById.get(id)?.canonicalName ?? node?.label ?? key,
+  };
 }
 
 interface RelationshipPageParams {
@@ -140,13 +115,8 @@ interface RelationshipPageParams {
   q?: string;
   role?: string;
   page?: number;
+  /** People or organizations on one page, each with every record, so nobody is split over two pages. */
   pageSize?: number;
-  /**
-   * What one page holds. `records` (default): `pageSize` records, so a person at a page
-   * break continues on the next page. `connections`: `pageSize` people or organizations,
-   * each with every record.
-   */
-  pageBy?: 'records' | 'connections';
   degreeOf: (id: string) => number;
 }
 
@@ -175,7 +145,7 @@ function sortRelationships<T extends GraphEdgeRecord>(
   degreeOf: (id: string) => number
 ): T[] {
   const unnamedEnds = (e: GraphEdgeRecord) =>
-    Number(isRawOpaqueRelationshipId(e.subjectLabel)) + Number(isRawOpaqueRelationshipId(e.objectLabel));
+    Number(isOpaqueEndpointId(e.subjectLabel)) + Number(isOpaqueEndpointId(e.objectLabel));
   const dateOf = (e: GraphEdgeRecord) => e.validFrom || e.validThrough || '';
   return [...edges].sort(
     (a, b) =>
@@ -200,7 +170,10 @@ function groupByConnection<T extends GraphEdgeRecord>(edges: T[], selfId: string
   return Array.from(groups.values());
 }
 
-/** Which role filter a record belongs to, with the filter's label. */
+/**
+ * Which role filter a record belongs to, with the filter's label. The label is worded for
+ * the record at the other end: a company's page lists "Board director", not "Board seat".
+ */
 function roleOf(edge: GraphEdgeRecord, selfId: string): { role: string; label: string } {
   if (edge.relationshipType === 'committee_member') {
     return edge.isCurrent
@@ -210,7 +183,8 @@ function roleOf(edge: GraphEdgeRecord, selfId: string): { role: string; label: s
   if (edge.relationshipType === 'ultimate_parent' && edge.objectId.trim().toLowerCase() === selfId) {
     return { role: 'subsidiary_of', label: 'Subsidiary' };
   }
-  return { role: edge.relationshipType, label: formatRelationshipLabel(edge.relationshipType) };
+  const side = edge.objectId.trim().toLowerCase() === selfId ? 'object' : 'subject';
+  return { role: edge.relationshipType, label: formatRelationshipLabel(edge.relationshipType, side) };
 }
 
 function countRoles(edges: GraphEdgeRecord[], selfId: string): EntityRelationshipsPageResponse['roleCounts'] {
@@ -218,8 +192,11 @@ function countRoles(edges: GraphEdgeRecord[], selfId: string): EntityRelationshi
   for (const edge of edges) {
     const { role, label } = roleOf(edge, selfId);
     const known = counts.get(role);
-    if (known) known.count += 1;
-    else counts.set(role, { role, label, count: 1 });
+    if (known) {
+      known.count += 1;
+      // One filter covers both directions, so its label must fit both.
+      if (known.label !== label) known.label = formatRelationshipLabel(edge.relationshipType);
+    } else counts.set(role, { role, label, count: 1 });
   }
   const roleCounts = Array.from(counts.values()).sort((a, b) => b.count - a.count);
   const disagreements = edges.filter((e) => e.conflict).length;
@@ -246,7 +223,7 @@ function textTest(query: string): EdgeTest {
 }
 
 /** Replaces numbers and codes with plain names before a record is sent to readers. */
-function toReaderEdge(e: DatedGraphEdge): DatedGraphEdge {
+export function toReaderEdge(e: DatedGraphEdge): DatedGraphEdge {
   const isNomination = (id: string, label: string) =>
     Boolean(formatNominationRecordLabel(id) || formatNominationRecordLabel(label));
   // Year-precision dates are stored as 1 January.
@@ -275,22 +252,18 @@ export function paginateEntityRelationships(
   const hasText = textTest(query);
   const matching = params.rawAllEdges.filter((e) => hasRole(e) && hasText(e));
   const connections = groupByConnection(sortRelationships(matching, selfId, params.degreeOf), selfId);
-  const records = connections.flat();
 
-  const byConnection = params.pageBy === 'connections';
-  const totalPages = Math.max(1, Math.ceil((byConnection ? connections : records).length / pageSize));
+  const totalPages = Math.max(1, Math.ceil(connections.length / pageSize));
   const page = Math.max(1, Math.min(totalPages, params.page ?? 1));
   const start = (page - 1) * pageSize;
-  const pageRecords = byConnection
-    ? connections.slice(start, start + pageSize).flat()
-    : records.slice(start, start + pageSize);
-  const recordsBefore = byConnection ? connections.slice(0, start).flat().length : start;
+  const pageRecords = connections.slice(start, start + pageSize).flat();
+  const recordsBefore = connections.slice(0, start).flat().length;
 
   return {
     key: params.canonicalId || params.key,
     title: normalizeDisplayName(params.entityTitle),
     totalRelationships: params.rawAllEdges.length,
-    filteredTotal: records.length,
+    filteredTotal: matching.length,
     connectionTotal: connections.length,
     firstRecord: pageRecords.length > 0 ? recordsBefore + 1 : 0,
     lastRecord: recordsBefore + pageRecords.length,
@@ -311,7 +284,6 @@ export async function getEntityRelationshipsPage(params: {
   role?: string;
   page?: number;
   pageSize?: number;
-  pageBy?: 'records' | 'connections';
 }): Promise<
   EntityRelationshipsPageResponse & RelationshipPageCounts & {
     /** Different records that share the requested name. No relationships are listed then. */
@@ -320,11 +292,13 @@ export async function getEntityRelationshipsPage(params: {
 > {
   const data = await getMultiCatalogData();
   const key = params.key.trim().slice(0, 1024);
-  const { canonicalId, entityTitle } = resolveCanonicalRelationshipEntity(data, params.archetype, key);
+  const { canonicalId, entityTitle } = resolveRelationshipOwner(data, params.archetype, key);
 
-  const match = canonicalId
-    ? null
-    : resolveEntityGraphMatch(data.edges, key, { maxRows: Number.MAX_SAFE_INTEGER });
+  // A bill, rule or place has no relationships of its own, and its key is not a name to search for.
+  const canMatchByName = !canonicalId && isDirectoryRecordType(params.archetype) && !/^\d+$/.test(key);
+  const match = canMatchByName
+    ? resolveEntityGraphMatch(data.edges, key, { maxRows: Number.MAX_SAFE_INTEGER })
+    : null;
   const rawAllEdges =
     match?.edges ??
     data.edges.filter((e) => e.subjectId === canonicalId || e.objectId === canonicalId);
@@ -338,7 +312,6 @@ export async function getEntityRelationshipsPage(params: {
     role: params.role,
     page: params.page,
     pageSize: params.pageSize,
-    pageBy: params.pageBy,
     degreeOf: (id) => data.csrIndex.resolveNode(id)?.degree ?? 0,
   });
 

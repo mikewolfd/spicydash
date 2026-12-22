@@ -33,16 +33,6 @@ function groupReorganizations(
   return [...byId.values()].sort((a, b) => b.date.localeCompare(a.date));
 }
 
-/** What kind of document fixes the date. The research notes behind it stay in the source data. */
-function dateSource(note: string): string {
-  if (/\b\d+ FR \d+\b|federal register/i.test(note)) return 'Federal Register notice';
-  if (/reorganization plan|reorganization order|organizational order|secretary's order/i.test(note)) {
-    return 'Reorganization order';
-  }
-  if (/\bsec\. ?\d+|\bact\b|approval date/i.test(note)) return 'Act of Congress';
-  return 'Federal record';
-}
-
 function eventsPerYear(reorganizations: Reorganization[]): ComparisonPoint[] {
   const byYear = new Map<string, Reorganization[]>();
   for (const event of reorganizations) {
@@ -142,7 +132,6 @@ export function hydrateAgencyLineageInsight(
           { key: 'date', label: 'Effective date', mono: true },
           { key: 'from', label: 'Former agency' },
           { key: 'to', label: 'Successor agency' },
-          { key: 'basis', label: 'Date comes from' },
         ],
         subtitle: 'One row per successor. A single reorganization can hand work to several agencies.',
         rows: [...data.agencyEvents]
@@ -153,7 +142,6 @@ export function hydrateAgencyLineageInsight(
               date: ev.effective_date || 'Not reported',
               from: ev.originals.map(agencyName).join(', '),
               to: agencyName(ev.result),
-              basis: dateSource(ev.date_basis),
             },
             sortValues: { date: ev.effective_date },
           })),

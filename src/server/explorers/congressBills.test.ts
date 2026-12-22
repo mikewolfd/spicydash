@@ -1,7 +1,7 @@
+import { billWithCongress } from '../billVersions.ts';
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
-  formatBillWithCongress,
   transformBillSectionDiffItemRows,
   transformBillVersionDiffRows,
 } from './datasets/billDiffsExplorer.ts';
@@ -39,7 +39,8 @@ describe('bills and resolutions', () => {
     const dataset = buildCongressBillsDataset(index, [], 423_246);
     assert.match(dataset.scopeNote ?? '', /searchable for only 2 of them, so a title search can miss a bill/);
     assert.doesNotMatch(dataset.searchPlaceholder, /title|sponsor/i);
-    assert.equal(buildCongressBillsDataset(index, [], 2).scopeNote, undefined);
+    const whole = indexCongressBills(SUBJECT_ROWS, BILL_ROWS, true);
+    assert.equal(buildCongressBillsDataset(whole, [], 4).scopeNote, undefined);
   });
 
   it('searches subjects, bill numbers and loaded titles, exact matches first', () => {
@@ -70,9 +71,9 @@ describe('bills and resolutions', () => {
 
 describe('bill version changes', () => {
   it('uses correct ordinals', () => {
-    assert.equal(formatBillWithCongress('103-hr-1'), 'H.R. 1 (103rd Congress)');
-    assert.equal(formatBillWithCongress('101-s-2'), 'S. 2 (101st Congress)');
-    assert.equal(formatBillWithCongress('112-hr-5'), 'H.R. 5 (112th Congress)');
+    assert.equal(billWithCongress('103-hr-1'), 'H.R. 1 (103rd Congress)');
+    assert.equal(billWithCongress('101-s-2'), 'S. 2 (101st Congress)');
+    assert.equal(billWithCongress('112-hr-5'), 'H.R. 5 (112th Congress)');
   });
 
   it('filters by policy area only, and lists the largest change first whether or not its title is loaded', () => {
@@ -93,6 +94,15 @@ describe('bill version changes', () => {
     assert.equal(rows[1].cellSubtext?.bill, 'Medicare Act');
     assert.equal(rows[1].cells.date, 'Not reported');
     assert.equal(rows[1].sortValues?.date, undefined);
+  });
+
+  it('lists comparisons with an amendment document last and says that they are not edits', () => {
+    const pair = (bill_id: string, to_version_code: string, added_count: number) => ({ bill_id, from_version_code: 'eh', to_version_code, added_count, modified_count: 0, removed_count: 0 });
+    const rows = transformBillVersionDiffRows([pair('116-hr-133', 'eas2', 6246), pair('119-hr-1', 'enr', 40)], [], []);
+    assert.deepEqual(rows.map((r) => r.cells.bill), ['H.R. 1 (119th Congress)', 'H.R. 133 (116th Congress)']);
+    assert.equal(rows[0].cellSubtext, undefined);
+    assert.match(rows[1].cellSubtext?.changes ?? '', /not edits/);
+    assert.equal(rows[1].cells.versions, 'Engrossed (House) → Engrossed amendment (Senate), no. 2');
   });
 
   it('separates "no dollar change" from "not reported" and does not repeat "Section"', () => {

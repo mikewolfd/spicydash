@@ -1,13 +1,6 @@
 import type { CoverageState } from '../../types/coverage.ts';
 import { asOptionalNumber as optNum } from '../../utils/civicPrimitives.ts';
-import { formatUsdCompact } from '../../utils/formatters.ts';
 import type { RawDossierRow } from './dossierHelpers.ts';
-
-/** Formats a dollar amount; a missing one reads "Not reported", never $0. */
-export function formatReportedUsd(raw: unknown): string {
-  const amount = optNum(raw);
-  return amount === null ? 'Not reported' : formatUsdCompact(amount);
-}
 
 /** Adds the reported amounts; null when no row reports one, so a gap never reads as $0. */
 export function sumReported(rows: RawDossierRow[], columns: string[]): number | null {

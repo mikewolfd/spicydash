@@ -66,7 +66,7 @@ export const committeeReportsStream: ActivityStreamDefinition = {
   sourceName: 'committee activity reports',
   table: 'house_activity_reports',
   columns: REPORT_COLUMNS,
+  newestBy: 'date_issued',
   maxRows: 300,
-  fromHead: true,
   transform: transformCommitteeReportActivityRows,
 };

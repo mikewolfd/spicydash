@@ -1,4 +1,4 @@
-import { ALL_22_ARCHETYPES } from '../../../data/archetypeRegistry.ts';
+import { ALL_ARCHETYPES } from '../../../data/archetypeRegistry.ts';
 import type { LiveArchetypeDossier } from '../../../types/entities.ts';
 import type { EntityArchetypeId } from '../../../types/navigation.ts';
 import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
@@ -80,7 +80,7 @@ async function enrichMember(
 ): Promise<EnrichmentParts> {
   const bioguide = resolved.person?.bioguide;
   if (!bioguide) return NO_ENRICHMENT;
-  const spec = ALL_22_ARCHETYPES.find((a) => a.id === 'member-of-congress') ?? ctx.spec;
+  const spec = ALL_ARCHETYPES.find((a) => a.id === 'member-of-congress') ?? ctx.spec;
   return (await buildMemberOfCongressDossier(spec, bioguide, ctx.rollupMode)) ?? NO_ENRICHMENT;
 }
 

@@ -13,8 +13,6 @@ import {
 import { normalizeCongressionalDistrictKey } from '../../../utils/districtParser.ts';
 import { getMultiCatalogData } from '../../graph/graphStore.ts';
 import {
-  fmtReportedUsd,
-  NOT_REPORTED,
   parseExplorerDateKey,
   readExplorerSliceRows,
   reportedSortValues,
@@ -30,6 +28,7 @@ import {
   linkAwardRecipientRow,
   transformAwardRecipientRows,
 } from './awardRecipients.ts';
+import { NOT_REPORTED, fmtReportedUsd } from '../../reportedText.ts';
 
 export const CONTRACTING_TABS: DashboardExplorerTab[] = [
   { id: 'recipients', label: 'Top award recipients', sourceTable: 'usaspending_recipients' },

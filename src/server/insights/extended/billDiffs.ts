@@ -4,13 +4,11 @@ import type { InsightDashboard } from '../../../types/entities.ts';
 import {
   asNumber as num,
   asString as str,
-  formatBillIdLabel,
-  formatCongressFilter,
   formatIsoDate,
   formatUtcShortDate,
   truncateText,
 } from '../../../utils/civicPrimitives.ts';
-import { formatBillVersionCode } from '../../../utils/civicLabelFormatters.ts';
+import { billVersionLabel, billWithCongress, isAmendmentDocument } from '../../billVersions.ts';
 import { readRowsByRowGroupKey } from '../../core/parquetSlice.ts';
 import { logDegradedRead } from '../../logger.ts';
 import { countStat } from '../insightStats.ts';
@@ -37,20 +35,6 @@ interface VersionPair {
   comparesAmendment: boolean;
 }
 
-/** Amendments as a chamber passed them: engrossed (EAS, EAH) and ordered printed (AS, AH). */
-const AMENDMENT_VERSION_RE = /^(?:engrossed-amendment-|(?:ea|a)[hs]\d*$)/;
-
-function isAmendmentDocument(versionCode: string): boolean {
-  return AMENDMENT_VERSION_RE.test(versionCode.trim().toLowerCase());
-}
-
-/** "116-hr-133" -> "H.R. 133 (116th Congress)". */
-export function billLabel(billId: string): string {
-  const congress = Number(billId.split('-')[0]);
-  const label = formatBillIdLabel(billId);
-  return congress > 0 && label !== billId ? `${label} (${formatCongressFilter(congress)})` : billId;
-}
-
 function toVersionPair(row: Record<string, unknown>): VersionPair {
   const from = str(row.from_version_code);
   const to = str(row.to_version_code);
@@ -61,7 +45,7 @@ function toVersionPair(row: Record<string, unknown>): VersionPair {
   const modified = num(row.modified_count);
   return {
     billId: str(row.bill_id),
-    transition: `${formatBillVersionCode(from)} → ${formatBillVersionCode(to)}`,
+    transition: `${billVersionLabel(from)} → ${billVersionLabel(to)}`,
     added,
     removed,
     modified,
@@ -100,7 +84,7 @@ function toPairRow(pair: VersionPair, idx: number, titles: ReadonlyMap<string, s
   return {
     id: `diff-${idx}`,
     cells: {
-      bill: billLabel(pair.billId),
+      bill: billWithCongress(pair.billId),
       title: titles.get(pair.billId) ?? 'Title not available',
       transition: pair.transition,
       compared: pair.comparesAmendment ? 'An amendment and a bill text' : 'Two full bill texts',
@@ -147,8 +131,8 @@ export function transformBillDiffs(
   const topTitle = top ? titles.get(top.billId) : undefined;
   const topName = top
     ? topTitle
-      ? `${truncateText(topTitle, 90)}, ${billLabel(top.billId)},`
-      : billLabel(top.billId)
+      ? `${truncateText(topTitle, 90)}, ${billWithCongress(top.billId)},`
+      : billWithCongress(top.billId)
     : '';
   const headline = top
     ? `${topName} changed the most between two versions: ${top.total.toLocaleString('en-US')} sections`
@@ -166,7 +150,7 @@ export function transformBillDiffs(
     takeaways: [
       ...(top
         ? [
-            `${billLabel(top.billId)} gained ${top.added.toLocaleString('en-US')} sections, lost ${top.removed.toLocaleString('en-US')} and had ${top.modified.toLocaleString('en-US')} edited between these versions: ${top.transition}.`,
+            `${billWithCongress(top.billId)} gained ${top.added.toLocaleString('en-US')} sections, lost ${top.removed.toLocaleString('en-US')} and had ${top.modified.toLocaleString('en-US')} edited between these versions: ${top.transition}.`,
           ]
         : []),
       amendmentNote,
@@ -189,7 +173,7 @@ export function transformBillDiffs(
       }),
       {
         label: 'Most section changes',
-        value: top ? billLabel(top.billId) : 'Not available',
+        value: top ? billWithCongress(top.billId) : 'Not available',
         plainNote: top
           ? `${top.total.toLocaleString('en-US')} sections added, removed or edited`
           : 'No comparison of two full bill texts',
@@ -216,7 +200,7 @@ export function transformBillDiffs(
       unit: 'count',
       points: makeBars(
         largestPerBill(fullText).map((p) => ({
-          label: billLabel(p.billId),
+          label: billWithCongress(p.billId),
           value: p.total,
           valueLabel: `${p.total.toLocaleString('en-US')} sections`,
           meta: [truncateText(titles.get(p.billId) ?? '', 60), p.transition]

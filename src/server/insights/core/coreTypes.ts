@@ -234,14 +234,6 @@ export interface SenateDisclosureTxRow {
   amount_upper_usd?: number | string | null;
 }
 
-export interface HouseDisclosureReportRow {
-  extraction_status?: string | null;
-  index_year?: number | bigint | string | null;
-  transaction_count?: number | bigint | string | null;
-  filer_name_raw?: string | null;
-  state_district_raw?: string | null;
-}
-
 export interface ScorecardPublisherRow {
   publisher_id?: string | null;
   name?: string | null;
@@ -306,23 +298,42 @@ export function formatShortDate(iso: string): string {
 
 const BRACKETED_ACRONYM_RE = /^[("'\u2018\u201c[]+[A-Z0-9&]{2,6}[)"'\u2019\u201d\],.]+$/;
 
-/** Initials that hold a Y, so the vowel rule below would take them for words. */
-const COMMON_INITIALS = new Set(['NYC', 'NYS']);
+/**
+ * Words and given names of two or three letters. Any other short word of an all-capitals name
+ * ("RA Capital", "PMI Mgmt.") is taken for initials and stays as filed.
+ */
+const SHORT_WORDS = new Set(
+  `
+  abe doe act ada add age aid air ali all am amy an ana and ann apt art as at ave bar bay be bee
+  ben big bio bob box boy bus by cal cap car che co com con cox ctr cty cut da dan day de
+  del dem des dev di do dog don dos dow dr dry du eco el elk elm en end era et eva eye far
+  fay fed for fox fun gas gay gem gen geo get go god gov gun gus guy hal hay her hi his ho
+  hon hot hub ian ice ida if ike in inc ind inn int ira is its ivy jan jay jeb jet jim job
+  joe jon joy jr kai kay ken key kim kit la lab las law le lea lee leo les let liz los lot
+  lou low ltd lyn mac mae map mar mas max may me med meg mel men mfg mid min mr mrs ms my
+  nam nan nat ned net new no non nor not now oak of off oh oil ola old on one or org ost our
+  out owl own pam pan pat pay peg pen per pet pig pit por pro pub ram raw ray rd red rep rev
+  rex rio rob rod ron row roy run sal sam san sao sch sea see sen sid sin six sky so sol son
+  spa sr st sud sue sum sun sur svc tad tax tea ted ten the tim to tom top toy tri two twp
+  ty una und up use val van vet via vic von war way we web wes wet who win you zev zip zoe
+`.trim().split(/\s+/)
+);
 
 /**
- * Whether one word of an all-capitals name must stay in capitals. The source gives
- * no other hint, so only words that cannot be ordinary words qualify: ones without
- * a vowel (BGR, SLF) and short ones set in brackets or quotes ('UDP').
+ * Whether one word of an all-capitals name must stay in capitals. The source gives no other
+ * hint, so only words that are not ordinary ones qualify: a letter-and-digit name (L3HARRIS),
+ * words of two or three letters that are in no word list, words without a vowel (BGR, SLF), and
+ * short ones set in brackets or quotes ('UDP').
  */
 function isAcronymToken(token: string): boolean {
-  if (BRACKETED_ACRONYM_RE.test(token) || COMMON_INITIALS.has(token)) return true;
-  const letters = token.replace(/[^A-Z]/g, '');
-  return (
-    letters.length >= 2 &&
-    letters.length <= 5 &&
-    !/[AEIOUY]/.test(letters) &&
-    !/^(?:JR|SR|MR|MRS|MS|DR|ST|LTD)$/.test(letters)
-  );
+  if (BRACKETED_ACRONYM_RE.test(token)) return true;
+  const core = token.replace(/^[^A-Z0-9]+|[^A-Z0-9]+$/g, '');
+  // "L3HARRIS" and "3M" are names; "1ST" and "20TH" are not.
+  if (/\d/.test(core)) return /[A-Z]/.test(core) && !/^\d+(?:ST|ND|RD|TH|S)$/.test(core);
+  const letters = core.replace(/[^A-Z]/g, '');
+  if (letters !== core.replace(/[.&]/g, '') || letters.length < 2) return false;
+  if (SHORT_WORDS.has(letters.toLowerCase()) || /^(?:MGMT|BLDG|DEPT|CORP|GRP)$/.test(letters)) return false;
+  return letters.length <= 3 || (letters.length <= 5 && !/[AEIOUY]/.test(letters));
 }
 
 /**

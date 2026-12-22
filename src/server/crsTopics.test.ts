@@ -305,6 +305,18 @@ test('the lobbying question links by issue code, and questions with no answering
   assert.equal(questions[2].question, 'What else has Sen. Lisa Murkowski introduced?');
 });
 
+test('a topic about federal spending asks who receives the most award money, from all agencies', async () => {
+  const facts = { ...QUESTION_FACTS, leadsWithAwards: true };
+  const { questions } = await buildTopicQuestions(facts, async (target) =>
+    target.tab === 'recipients'
+      ? page([{ id: 'recipient-1', cells: { recipient: 'McKesson Corp', total: '$45.7B' }, sortValues: { total: 45_700_000_000 } }])
+      : page([])
+  );
+  const award = questions.find((q) => /award money/.test(q.question));
+  assert.equal(award?.href, '#/dashboard/awards-and-leases?tab=recipients');
+  assert.match(award?.hint ?? '', /all agencies.*not only this topic/);
+});
+
 test('rows about something else do not count as an answer, and a failed check is reported', async () => {
   const wrong = await buildTopicQuestions(QUESTION_FACTS, async () => page([{ id: '1', cells: { code: 'DEF', agency: 'Navy' } }]));
   assert.ok(wrong.questions.every((q) => q.href.startsWith('#/entity/')));

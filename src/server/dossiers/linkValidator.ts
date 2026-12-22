@@ -49,10 +49,6 @@ function resolveValidatedOrg(
       ...(label ? { label } : {}),
     };
   }
-  if (org.orgKind === 'federal_agency') {
-    // Unmapped federal_agency rows (CISA, MMA) without a data.agencies record have no valid profile URL.
-    return { kind: 'none' };
-  }
   if (org.orgKind === 'congressional_committee') {
     return {
       kind: 'archetype',

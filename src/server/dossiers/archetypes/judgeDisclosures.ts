@@ -1,3 +1,4 @@
+import { countOf } from '../../joinNames.ts';
 import type { CoverageState } from '../../../types/coverage.ts';
 import type { DataTableSection, KeyStat } from '../../../types/visualizations.ts';
 import {
@@ -7,13 +8,13 @@ import {
 } from '../../../utils/civicPrimitives.ts';
 import { formatCoverageStatDisplay } from '../../../utils/coverageDisplay.ts';
 import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
-import { dossierCount, type RawDossierRow } from '../dossierHelpers.ts';
+import { reportedJudicialGifts, reportedJudicialTrips } from '../../judicialDisclosureRules.ts';
+import type { RawDossierRow } from '../dossierHelpers.ts';
+import { NOT_REPORTED } from '../../reportedText.ts';
 
 const MAX_TRIPS_SHOWN = 60;
 const MAX_GIFTS_SHOWN = 40;
 const MAX_REPORTS_SHOWN = 40;
-const NOT_REPORTED = 'Not reported';
-
 /** Report kinds as numbered by CourtListener; -1 means the kind was not recorded. */
 const REPORT_TYPES: Record<number, string | undefined> = {
   0: 'Nomination report',
@@ -80,8 +81,8 @@ export function collectJudgeDisclosures(
   return {
     ...(reports.length === 0 ? { gap: findArchiveGap(personId, disclosureRows, lastServiceYear) } : {}),
     reports,
-    trips: ownNewestFirst(tripRows),
-    gifts: ownNewestFirst(giftRows),
+    trips: ownNewestFirst(reportedJudicialTrips(tripRows).entries),
+    gifts: ownNewestFirst(reportedJudicialGifts(giftRows).entries),
     yearByReportId,
   };
 }
@@ -193,7 +194,7 @@ export function buildJudicialDisclosureTables(
 }
 
 /** Counts are totals only when the source was read whole and can answer for this judge. */
-function countCoverage(
+function judgeCountCoverage(
   gap: JudgeDisclosureRecords['gap'],
   count: number,
   source?: CoverageState
@@ -210,7 +211,7 @@ export function buildJudicialDisclosureStats(
   disclosureStafferNote: string
 ): KeyStat[] {
   const stat = (count: number, targetSectionId: string, source?: CoverageState) => {
-    const coverage = countCoverage(records.gap, count, source);
+    const coverage = judgeCountCoverage(records.gap, count, source);
     const { displayValue, scopeNote } = formatCoverageStatDisplay(coverage);
     return {
       value: displayValue,
@@ -247,5 +248,5 @@ export function buildJudicialDisclosureStats(
 /** "18 financial disclosure reports, 4 travel reimbursements, and 1 gift", or nothing at all. */
 export function describeJudgeDisclosures(records: JudgeDisclosureRecords): string {
   if (records.reports.length === 0) return '';
-  return `${dossierCount(records.reports.length, 'financial disclosure report', 'financial disclosure reports')}, listing ${dossierCount(records.trips.length, 'travel reimbursement', 'travel reimbursements')} and ${dossierCount(records.gifts.length, 'gift', 'gifts')}`;
+  return `${countOf(records.reports.length, 'financial disclosure report', 'financial disclosure reports')}, listing ${countOf(records.trips.length, 'travel reimbursement', 'travel reimbursements')} and ${countOf(records.gifts.length, 'gift', 'gifts')}`;
 }

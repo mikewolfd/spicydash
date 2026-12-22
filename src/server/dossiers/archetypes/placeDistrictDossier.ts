@@ -16,7 +16,7 @@ import {
   US_STATE_BY_ABBR,
   type ParsedDistrictQuery,
 } from '../../../utils/districtParser.ts';
-import type { RawDossierRow } from '../dossierHelpers.ts';
+import { requireReadableSource, type RawDossierRow } from '../dossierHelpers.ts';
 import { readCompleteDossierTable } from '../fullTableReads.ts';
 import { countCoverage, isUnreadCoverage } from '../reportedValues.ts';
 import {
@@ -485,7 +485,7 @@ export async function buildPlaceDistrictDossier(
       'congressional_district', 'lease_effective_date', 'lease_expiration_date', 'snapshot_date',
     ]),
   ]);
-  return transformPlaceDistrictDossier(
+  const dossier = transformPlaceDistrictDossier(
     spec,
     key,
     rollupMode,
@@ -495,4 +495,10 @@ export async function buildPlaceDistrictDossier(
     elections.coverage,
     leases.coverage
   );
+  if (!dossier) {
+    requireReadableSource(census, 'Census district figures');
+    requireReadableSource(elections, 'FEC election results');
+    requireReadableSource(leases, 'Federal building leases');
+  }
+  return dossier;
 }

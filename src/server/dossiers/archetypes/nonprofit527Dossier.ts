@@ -5,7 +5,6 @@ import type { RollupMode } from '../../../types/navigation.ts';
 import type { DataTableSection, KeyStat } from '../../../types/visualizations.ts';
 import {
   asNumber as n,
-  asOptionalNumber as optNum,
   asString as s,
   formatIsoDate,
   truncateText as clip,
@@ -13,13 +12,14 @@ import {
 import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
 import { formatUsdCompact } from '../../../utils/formatters.ts';
 import { readCachedDossierSlice, type RawDossierRow } from '../dossierHelpers.ts';
-import { readCompleteDossierTable } from '../fullTableReads.ts';
-import { countCoverage, formatReportedUsd, isUnreadCoverage, sumReported } from '../reportedValues.ts';
+import { readCompleteDossierTable, readRequiredDossierTable } from '../fullTableReads.ts';
+import { countCoverage, isUnreadCoverage, sumReported } from '../reportedValues.ts';
 import {
   buildSameNameChoicesDossier,
   containsAllNameWords,
   foldName,
 } from '../sameNameChoices.ts';
+import { fmtReportedUsd } from '../../reportedText.ts';
 
 /** Itemized rows read from the end of each multi-million-row IRS file (see buildNonprofit527Dossier). */
 const ITEMIZED_ROWS_READ = 18000;
@@ -97,8 +97,8 @@ function buildPeriodTable(reports: RawDossierRow[], overlapNote: string): DataTa
       cells: {
         begin: formatIsoDate(r.period_begin_date) || 'Not reported',
         end: formatIsoDate(r.period_end_date) || 'Not reported',
-        schedA: formatReportedUsd(r.total_sched_a),
-        schedB: formatReportedUsd(r.total_sched_b),
+        schedA: fmtReportedUsd(r.total_sched_a),
+        schedB: fmtReportedUsd(r.total_sched_b),
         formId: s(r.form_id_number) || 'Not reported',
       },
     })),
@@ -140,7 +140,7 @@ function buildContributionTable(rows: RawDossierRow[], coverage?: CoverageState)
             .filter(Boolean)
             .join(' · ') || 'Not reported',
         date: formatIsoDate(c.contribution_date) || 'Not reported',
-        amount: formatReportedUsd(c.contribution_amount),
+        amount: fmtReportedUsd(c.contribution_amount),
       },
     })),
   };
@@ -166,7 +166,7 @@ function buildExpenditureTable(rows: RawDossierRow[], coverage?: CoverageState):
         recipient: normalizeDisplayName(s(e.recipient_name)) || 'Not reported',
         purpose: clip(s(e.expenditure_purpose) || 'Not reported', 120),
         date: formatIsoDate(e.expenditure_date) || 'Not reported',
-        amount: formatReportedUsd(e.expenditure_amount),
+        amount: fmtReportedUsd(e.expenditure_amount),
       },
     })),
   };
@@ -394,7 +394,7 @@ export async function buildNonprofit527Dossier(
   key: string,
   rollupMode: RollupMode
 ): Promise<LiveArchetypeDossier | null> {
-  const { rows: notices } = await readCompleteDossierTable('irs527_form8871', [
+  const { rows: notices } = await readRequiredDossierTable('IRS political group notices', 'irs527_form8871', [
     'ein',
     'organization_name',
     'mailing_address_city',

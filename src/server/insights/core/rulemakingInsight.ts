@@ -1,13 +1,12 @@
 import type { CivicDestination } from '../../../types/navigation.ts';
 import type { DataTableRow } from '../../../types/visualizations.ts';
 import type { InsightDashboard } from '../../../types/entities.ts';
-import {
-  findAgencyRecord,
-  type AgencyLookupCandidate,
-} from '../../../utils/federalAgencyMatching.ts';
+import type { AgencyLookupCandidate } from '../../../utils/federalAgencyMatching.ts';
 import { reportedYes } from '../../dashboardSources.ts';
+import { oiraAgencyLinker } from '../../oiraAgencies.ts';
 import { warnEmpty } from '../../logger.ts';
 import { getMultiCatalogData } from '../../graph/graphStore.ts';
+import type { KeyedStat } from '../insightStats.ts';
 import {
   toIsoDate,
   toNum,
@@ -27,25 +26,23 @@ export function buildRulemakingInsight(
   ctx: LiveBuildContext,
   agencies: AgencyLookupCandidate[] = []
 ): InsightDashboard {
-  // OIRA office codes are local to the review file. Prefer the publisher's full
-  // name and link only when a directory entry resolves without ambiguity.
-  const officeNames = new Map<string, Set<string>>();
-  function office(code: string) {
-    const names = officeNames.get(code);
-    const label = names?.size === 1 ? [...names][0] : code;
-    const agency =
-      names && names.size > 1
-        ? undefined
-        : findAgencyRecord(agencies, label) ?? findAgencyRecord(agencies, code);
-    const destination: CivicDestination = agency
-      ? {
-          kind: 'archetype',
-          archetype: 'federal-agency',
-          key: agency.resource_iri,
-        }
-      : { kind: 'none' };
-    return { label, destination };
+  // Two offices can share a code ("FSA"), so the published name on each row decides. A row
+  // without a name gets the name of its code only when no other office uses that code.
+  const namesByCode = new Map<string, Set<string>>();
+  for (const { agency_code, agency_name } of oiraReviews) {
+    const code = agency_code?.trim().toUpperCase();
+    const name = agency_name?.trim();
+    if (code && name) namesByCode.set(code, (namesByCode.get(code) ?? new Set()).add(name));
   }
+  const linkAgency = oiraAgencyLinker(agencies);
+  const officeOf = (r: OiraReviewRow) => {
+    const code = String(r.agency_code ?? '').trim().toUpperCase();
+    const names = namesByCode.get(code);
+    const name = r.agency_name?.trim() || (names?.size === 1 ? [...names][0] : '');
+    return { code, label: name || code || 'Not listed' };
+  };
+  const linkTo = ({ code, label }: { code: string; label: string }): CivicDestination =>
+    linkAgency(code, label) ?? { kind: 'none' };
 
   const underReview = oiraReviews.filter(
     (r) => String(r.review_status ?? '').toLowerCase() === 'under review'
@@ -63,18 +60,11 @@ export function buildRulemakingInsight(
     : 'Dates unavailable';
   const agencyDays = new Map<
     string,
-    { sumDays: number; count: number; majorCount: number }
+    { office: ReturnType<typeof officeOf>; sumDays: number; count: number; majorCount: number }
   >();
   const allRecentDays: number[] = [];
 
   for (const r of oiraReviews) {
-    const code = String(r.agency_code ?? '').trim().toUpperCase();
-    const name = r.agency_name?.trim();
-    if (name && code) {
-      const existing = officeNames.get(code) ?? new Set<string>();
-      existing.add(name);
-      officeNames.set(code, existing);
-    }
     if (String(r.review_status ?? '').toLowerCase() !== 'concluded') continue;
     const days =
       r.review_days == null || !String(r.review_days).trim()
@@ -85,15 +75,16 @@ export function buildRulemakingInsight(
       continue;
     }
     allRecentDays.push(days);
-    const ag = code;
-    if (!ag) continue;
-    const cur = agencyDays.get(ag) ?? { sumDays: 0, count: 0, majorCount: 0 };
+    const office = officeOf(r);
+    if (!office.code) continue;
+    const key = `${office.code}|${office.label}`;
+    const cur = agencyDays.get(key) ?? { office, sumDays: 0, count: 0, majorCount: 0 };
     cur.sumDays += days;
     cur.count += 1;
     if (reportedYes(r.economically_significant) || reportedYes(r.major)) {
       cur.majorCount += 1;
     }
-    agencyDays.set(ag, cur);
+    agencyDays.set(key, cur);
   }
 
   allRecentDays.sort((a, b) => a - b);
@@ -113,10 +104,10 @@ export function buildRulemakingInsight(
   const overallMedianDays =
     overallStat?.median_days == null ? null : Number(overallStat.median_days);
 
-  const ranked = [...agencyDays.entries()]
-    .filter(([, v]) => v.count >= 25)
-    .map(([code, v]) => ({ code, mean: v.sumDays / v.count, ...v }))
-    .sort((a, b) => b.mean - a.mean || a.code.localeCompare(b.code))
+  const ranked = [...agencyDays.values()]
+    .filter((v) => v.count >= 25)
+    .map((v) => ({ mean: v.sumDays / v.count, ...v }))
+    .sort((a, b) => b.mean - a.mean || a.office.label.localeCompare(b.office.label))
     .slice(0, 6);
   if (!ranked.length || medianOiraDays == null) return base;
 
@@ -129,29 +120,30 @@ export function buildRulemakingInsight(
     )
     .slice(0, 6)
     .map((r, idx): DataTableRow => {
-      const agency = String(r.agency_code ?? '').trim().toUpperCase();
+      const office = officeOf(r);
       const received = toIsoDate(r.received_date);
       return {
         id: `live-oira-${idx}`,
         cells: {
           rule: String(r.title || 'Title unavailable'),
-          agency: agency ? office(agency).label : 'Not listed',
+          agency: office.label,
           rin: String(r.rin || 'Not listed'),
           stage: String(r.stage || 'Not listed'),
           received: received || '—',
         },
-        cellDestinations: { agency: office(agency).destination },
+        cellDestinations: { agency: linkTo(office) },
         sortValues: { received },
       };
     });
 
   const count = underReview.length.toLocaleString('en-US');
   const period = 'received since January 2024';
-  const slowest = office(ranked[0].code).label;
+  const slowest = ranked[0].office.label;
   const headline = `${count} federal rules are waiting for White House review, and half of the reviews received since January 2024 took more than ${medianOiraDays} days`;
   const summary = `The White House regulatory office (OIRA) lists ${count} rules under review. Half of the reviews ${period} took more than ${medianOiraDays} days. ${slowest} rules waited longest, ${Math.round(ranked[0].mean)} days on average.`;
-  const stats: InsightDashboard['stats'] = [
+  const stats: KeyedStat[] = [
     {
+      key: 'pending-reviews',
       label: 'Pending OIRA reviews',
       value: count,
       numericValue: underReview.length,
@@ -160,6 +152,7 @@ export function buildRulemakingInsight(
       stafferNote: 'oira_reviews · Under Review',
     },
     {
+      key: 'review-median',
       label: 'Concluded review median',
       value: `${medianOiraDays} days`,
       numericValue: medianOiraDays,
@@ -169,6 +162,7 @@ export function buildRulemakingInsight(
     ...(finishedRules > 0 && overallMedianDays != null
       ? [
           {
+            key: 'proposal-to-final-median',
             label: 'Proposal-to-final median',
             value: `${overallMedianDays} days`,
             numericValue: overallMedianDays,
@@ -182,6 +176,7 @@ export function buildRulemakingInsight(
         ]
       : []),
     {
+      key: 'meetings',
       label: 'Completed meeting entries',
       value: completedMeetings.length.toLocaleString('en-US'),
       numericValue: completedMeetings.length,
@@ -208,8 +203,9 @@ export function buildRulemakingInsight(
       primarySeriesName: 'Average days',
       unit: 'days',
       sourceTable: 'oira_reviews',
-      points: ranked.map(({ code, mean, count: reviewCount, majorCount }) => ({
-        ...office(code),
+      points: ranked.map(({ office, mean, count: reviewCount, majorCount }) => ({
+        label: office.label,
+        destination: linkTo(office),
         primaryValue: Math.round(mean),
         primaryLabel: `${Math.round(mean)} days`,
         meta: `${reviewCount} reviews · ${majorCount} marked major or economically significant`,

@@ -1,15 +1,12 @@
 import {
   asNumber as n,
   asString as s,
-  formatBillIdLabel,
-  formatCongressFilter,
   truncateText,
 } from '../../../utils/civicPrimitives.ts';
 import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
-import { formatBillVersionCode } from '../../../utils/civicLabelFormatters.ts';
-import { readBoundedParquetSlice } from '../../core/parquetSlice.ts';
+import { billVersionLabel, billWithCongress, isAmendmentDocument } from '../../billVersions.ts';
+import { readFullTableColumns } from '../../core/parquetSlice.ts';
 import {
-  NOT_REPORTED,
   readExplorerSliceRows,
   reportedSortValues,
   topFilterOptions,
@@ -18,17 +15,9 @@ import {
   type ExplorerRow,
 } from '../explorerCore.ts';
 import { BILL_TABS, readTitledBillRows } from './congressBillsExplorer.ts';
+import { NOT_REPORTED } from '../../reportedText.ts';
 
 const NO_POLICY_AREA = 'No policy area assigned';
-
-/** "118-hr-5" becomes "H.R. 5 (118th Congress)". */
-export function formatBillWithCongress(billId: string): string {
-  const congress = Number(billId.split('-')[0]);
-  const label = formatBillIdLabel(billId);
-  return label !== billId && Number.isInteger(congress)
-    ? `${label} (${formatCongressFilter(congress)})`
-    : billId;
-}
 
 function textByBillId(rows: Record<string, unknown>[], column: string): Map<string, string> {
   const out = new Map<string, string>();
@@ -50,7 +39,7 @@ function billCell(billId: string, titles: Map<string, string>): Partial<Explorer
 }
 
 function formatVersionPair(row: Record<string, unknown>): string {
-  return `${formatBillVersionCode(s(row.from_version_code))} → ${formatBillVersionCode(s(row.to_version_code))}`;
+  return `${billVersionLabel(s(row.from_version_code))} → ${billVersionLabel(s(row.to_version_code))}`;
 }
 
 function formatDollarFlag(value: unknown): string {
@@ -74,7 +63,7 @@ export function transformBillSectionDiffItemRows(
         id: `sdi-${billId}-${i}`,
         _filterVal: op ? normalizeDisplayName(op) : NOT_REPORTED,
         cells: {
-          bill: formatBillWithCongress(billId),
+          bill: billWithCongress(billId),
           section:
             [sectionNumber ? `Section ${sectionNumber.replace(/^sec(?:tion|\.)\s*/i, '')}` : '', heading].filter(Boolean).join(': ') ||
             'Unnumbered text',
@@ -91,7 +80,11 @@ export function transformBillSectionDiffItemRows(
     .map((x) => x.row);
 }
 
-/** Version pairs, largest change first. The policy area comes from the subject table, which covers every bill here. */
+/**
+ * Version pairs of two full bill texts, largest change first, then the pairs in which one side
+ * is only an amendment document: their counts are not edits. The policy area comes from the
+ * subject table, which covers every bill here.
+ */
 export function transformBillVersionDiffRows(
   raw: Record<string, unknown>[],
   subjectRows: Record<string, unknown>[],
@@ -107,27 +100,32 @@ export function transformBillVersionDiffRows(
       const removed = n(r.removed_count);
       const policyArea = policyAreas.get(billId) ?? NO_POLICY_AREA;
       const date = s(r.to_version_date).slice(0, 10);
+      const comparesAmendment = [r.from_version_code, r.to_version_code].some((code) => isAmendmentDocument(s(code)));
+      const bill = billCell(billId, titles);
       const row: ExplorerRow = {
         id: `sd-${billId}-${i}`,
         _filterVal: policyArea,
         cells: {
-          bill: formatBillWithCongress(billId),
+          bill: billWithCongress(billId),
           policy: policyArea,
           versions: formatVersionPair(r),
           changes: `+${added} / ~${modified} / -${removed}`,
           date: date || NOT_REPORTED,
         },
-        ...billCell(billId, titles),
+        ...bill,
+        ...(comparesAmendment
+          ? { cellSubtext: { ...bill.cellSubtext, changes: 'Bill text against an amendment, not edits' } }
+          : {}),
         sortValues: reportedSortValues({ changes: added + modified + removed, date }),
       };
-      return { row, changed: added + modified + removed };
+      return { row, comparesAmendment, changed: added + modified + removed };
     })
-    .sort((a, b) => b.changed - a.changed)
+    .sort((a, b) => Number(a.comparesAmendment) - Number(b.comparesAmendment) || b.changed - a.changed)
     .map((x) => x.row);
 }
 
 async function loadSectionChanges(ctx: ExplorerLoaderContext): Promise<ExplorerDataset> {
-  const [raw, billRows] = await Promise.all([
+  const [raw, bills] = await Promise.all([
     readExplorerSliceRows(
       ctx.manifest,
       'section_diff_items',
@@ -137,7 +135,7 @@ async function loadSectionChanges(ctx: ExplorerLoaderContext): Promise<ExplorerD
     ),
     readTitledBillRows(ctx.manifest),
   ]);
-  const rows = transformBillSectionDiffItemRows(raw, billRows);
+  const rows = transformBillSectionDiffItemRows(raw, bills.rows);
   const total = ctx.tableCount('section_diff_items');
   return {
     title: 'Explore bill version changes and section diffs',
@@ -166,7 +164,7 @@ async function loadSectionChanges(ctx: ExplorerLoaderContext): Promise<ExplorerD
 }
 
 async function loadVersionComparisons(ctx: ExplorerLoaderContext): Promise<ExplorerDataset> {
-  const [raw, subjects, billRows] = await Promise.all([
+  const [raw, subjects, bills] = await Promise.all([
     readExplorerSliceRows(
       ctx.manifest,
       'section_diffs',
@@ -174,15 +172,13 @@ async function loadVersionComparisons(ctx: ExplorerLoaderContext): Promise<Explo
       2000,
       3000
     ),
-    readBoundedParquetSlice(ctx.manifest, 'bill_subjects', ['bill_id', 'policy_area'], 250_000, 250_000, {
-      fromHead: true,
-    }),
+    readFullTableColumns(ctx.manifest, 'bill_subjects', ['bill_id', 'policy_area']),
     readTitledBillRows(ctx.manifest),
   ]);
-  const rows = transformBillVersionDiffRows(raw, subjects.rows, billRows);
+  const rows = transformBillVersionDiffRows(raw, subjects.rows, bills.rows);
   return {
     title: 'Explore bill version changes and section diffs',
-    subtitle: 'How much a bill changed from one version to the next, largest changes first. Select a bill to see its title and each changed section.',
+    subtitle: 'How much a bill changed from one version to the next, largest changes first. Comparisons with an amendment document come last, because their counts are not edits. Select a bill to see its title and each changed section.',
     searchPlaceholder: 'Search bill number, policy area, or version stage (e.g. H.R. 1, Taxation, Enrolled)…',
     sourceTable: 'section_diffs',
     tabs: BILL_TABS,

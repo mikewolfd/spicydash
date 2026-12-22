@@ -182,30 +182,6 @@ async function getExtendedSearchIndex(): Promise<LoadedSearchIndex> {
   return (await SEARCH_INDEX.get()).value;
 }
 
-export type MedicareDrugRecord = ExtendedSearchIndex['drugs'][number];
-
-/**
- * Finds a drug by "Brand (Generic)", then by brand name (the highest-spending entry
- * when one brand covers several generics). A generic name that belongs to several
- * brands is not one drug, so it finds nothing.
- */
-export function findDrugRecord(drugs: MedicareDrugRecord[], rawKey: string): MedicareDrugRecord | null {
-  const key = normalizeAliasKey(rawKey);
-  if (!key) return null;
-  const named = drugs.find((d) => normalizeAliasKey(`${d.brand} (${d.generic})`) === key);
-  if (named) return named;
-  const brands = drugs.filter((d) => normalizeAliasKey(d.brand) === key);
-  if (brands.length > 0) return brands.reduce((a, b) => (b.spending > a.spending ? b : a));
-  const generics = drugs.filter((d) => normalizeAliasKey(d.generic) === key);
-  return generics.length === 1 ? generics[0] : null;
-}
-
-export async function findMedicarePartDDrugByName(
-  rawKey: string
-): Promise<MedicareDrugRecord | null> {
-  return findDrugRecord((await getExtendedSearchIndex()).records.drugs, rawKey);
-}
-
 /** Congress numbers to try for a bill number, up to the one after the current Congress. */
 export function candidateCongresses(today: Date): number[] {
   const current = Math.floor((today.getUTCFullYear() - 1789) / 2) + 1;
@@ -380,7 +356,7 @@ function describeFailures(failed: CategoryId[]): string[] {
   return [`This search could not check ${list} just now. Try again in a minute.`];
 }
 
-function describeBillCoverage({ searched, total }: LoadedSearchIndex['billCoverage']): string[] {
+function describeBillSearchLimit({ searched, total }: LoadedSearchIndex['billCoverage']): string[] {
   if (searched === 0 || searched >= total) return [];
   return [
     `Bill titles are only partly searchable: ${searched.toLocaleString('en-US')} of ${total.toLocaleString('en-US')} bills were checked. Any bill can be found by its number, such as H.R. 1.`,
@@ -431,7 +407,7 @@ export function searchIndexByWords(index: LoadedSearchIndex, rawQuery: string): 
   const listsBills = result.matches.some((m) => m.archetype === 'bill-diff');
   result.coverageNotes = [
     ...describeFailures(index.failed),
-    ...(listsBills || result.found.size === 0 ? describeBillCoverage(index.billCoverage) : []),
+    ...(listsBills || result.found.size === 0 ? describeBillSearchLimit(index.billCoverage) : []),
   ];
   return result;
 }

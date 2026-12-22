@@ -14,6 +14,7 @@ import { buildRepoGraph } from './dagShared.ts';
 import { assertReportIsCurrent, renderMarkdown } from './generate-dag.ts';
 import { contentHash, loadInventoryRows } from './reviewInventory.ts';
 import type { ViolationItem } from './standardsScanners.ts';
+import { findCssTokenAndWrapViolations } from './visualScanners.ts';
 
 function withTempRepo(
   files: Record<string, string>,
@@ -482,13 +483,9 @@ test('Rule 15 (CL-VIS-1): catches global overflow-wrap: anywhere and failing CSS
     }
   );
 
-  // Verify the real repository src/index.css passes every WCAG AA token pairing
-  const realRoot = process.cwd();
-  const realCssRes = checkRepoStandards(realRoot);
-  const cssViolations = realCssRes.violations.filter(
-    (v) => v.rule === 'vis-contrast-matrix' || v.rule === 'vis-no-global-anywhere-wrap'
-  );
-  assert.deepEqual(cssViolations, []);
+  // The site's own stylesheet passes every pairing. Only that file is read: a check of the
+  // whole repository takes seconds and runs in `npm run check` anyway.
+  assert.deepEqual(findCssTokenAndWrapViolations(process.cwd()), []);
 });
 
 test('Rule 16 (Axiom I): requires dossier bounded reads to read and propagate coverage state', () => {
@@ -819,11 +816,6 @@ test('Rule 17: the inventory lists every file, and a review only counts for the 
   assert.match(copied[0].detail, /duplicate ux_notes matching "src\/App.tsx"/);
 });
 
-test('Rule 17: the committed inventory matches this repository', () => {
-  const hits = checkRepoStandards(process.cwd()).violations.filter((v) => v.rule === 'csv-inventory-coverage');
-  assert.deepEqual(hits, []);
-});
-
 test('audit-dag-csv: a review survives until the file changes, and bad review files stop the run', () => {
   const before = `export const ok = 1;\n`;
   withTempRepo({ 'src/App.tsx': before }, (dir) => {
@@ -928,9 +920,12 @@ test('Rule 20: catches single words, plurals, and text outside the UI folders', 
       `export const ok = { kind: 'archetype', key: 'dossier', className: 'dossier-card' };`,
       `export const G = () => <a href="/catalog.ddk.json">Download catalog.ddk.json</a>;`,
       `// reader-copy-ok: the glossary explains the old word`,
-      `export const H = () => <p>A dossier is a profile page.</p>;`
+      `export const H = () => <p>A dossier is a profile page.</p>;`,
+      `export const I = (name: string) => ({ title: 'Open the dossier for ' + name });`,
+      `export const J = ({ n }: { n: string }) => <p>{n + ' has a dossier here'}</p>;`,
+      `export const K = (kind: string) => ({ title: kind === 'the dossier kind' ? 'Page' : 'Record' });`
     ),
-    [1, 2, 3, 4, 5, 7]
+    [1, 2, 3, 4, 5, 7, 12, 13]
   );
   for (const file of ['src/utils/a.ts', 'src/hooks/useA.ts', 'src/server/explorers/a.ts', 'src/server/routes/a.ts', 'src/server/crsTopicService.ts']) {
     assert.deepEqual(

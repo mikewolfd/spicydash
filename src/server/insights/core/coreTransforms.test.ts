@@ -196,6 +196,29 @@ test('the proposal-to-final time is attributed to finished rules only, and offic
   assert.equal(out.tables[0].rows[0].cells.agency, 'Office of Chemical Safety and Pollution Prevention');
 });
 
+test('two offices that share a code keep their own names, and an ambiguous code gets no link', () => {
+  const concluded = Array.from({ length: 25 }, (_, i) => ({
+    rin: `0560-AA${i}`, agency_code: 'FSA', agency_name: 'Farm Service Agency', title: `Rule ${i}`,
+    review_status: 'Concluded', received_date: '2025-05-01', review_days: 40,
+  }));
+  const pending = (rin: string, agency_code: string, agency_name: string) => ({
+    rin, agency_code, agency_name, title: 'A rule', review_status: 'Under Review', received_date: '2025-11-24',
+  });
+  const agency = (id: string, name: string, short_name: string) => ({
+    resource_iri: id, name, short_name, slug: name.toLowerCase().replaceAll(' ', '-'), regulations_gov_codes: [short_name], current_successors: [], parent: '', fr_id: id,
+  });
+  const out = buildRulemakingInsight(
+    base('insight-rulemaking'),
+    [...concluded, pending('1845-AA01', 'FSA', 'Office of Federal Student Aid'), pending('2105-AA02', 'OST', 'Office of the Secretary')],
+    [], [], 1, ctx,
+    [agency('urn:fsa', 'Farm Service Agency', 'FSA'), agency('urn:ost', 'Special Trustee for American Indians Office', 'OST')]
+  );
+  const rows = out.tables[0].rows;
+  assert.deepEqual(rows.map((r) => r.cells.agency), ['Office of Federal Student Aid', 'Office of the Secretary']);
+  assert.deepEqual(rows.map((r) => r.cellDestinations?.agency?.kind), ['none', 'none']);
+  assert.deepEqual(out.comparisonChart.points.map((p) => p.label), ['Farm Service Agency']);
+});
+
 test('scorecards lead with the party gap, and one member is never a group average', () => {
   const member = (id: string, party: string, type: string, lcv: number, heritage: number) => ({ id, party, type, lcv, heritage });
   const people = [

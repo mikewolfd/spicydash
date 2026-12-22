@@ -71,20 +71,39 @@ export function uniqueCommitteeByName(committees: CommitteeEntry[], normalized: 
   return matches.length === 1 ? matches[0] : undefined;
 }
 
+/** "1251", "note" or "App." from a section field that can carry a stray bracket. */
+function withoutStrayBracket(raw: string): string {
+  const text = raw.trim();
+  return text.includes(')') && !text.includes('(') ? text.replace(/\)+$/, '').trim() : text;
+}
+
+/** "33 U.S.C. § 1251", "48 U.S.C. note" (a note is not a section), "Title 42", or '' without a title. */
+export function citeUsCode(act: Pick<RefspecPopularActRow, 'usc_title' | 'usc_section'>): string {
+  if (!act.usc_title) return '';
+  const section = withoutStrayBracket(act.usc_section ?? '');
+  if (!section) return `Title ${act.usc_title}`;
+  return /^\d/.test(section) ? `${act.usc_title} U.S.C. § ${section}` : `${act.usc_title} U.S.C. ${section}`;
+}
+
 export function formatUscCitation(act: RefspecPopularActRow | undefined): string {
   if (!act) return 'U.S. Code';
-  if (act.usc_title && act.usc_section) {
-    return `${act.usc_title} U.S.C. § ${act.usc_section}`;
-  }
+  if (act.usc_title && act.usc_section) return citeUsCode(act);
   if (act.usc_title) return `Title ${act.usc_title} U.S.C.`;
   if (act.table3_key) return `Table III key ${act.table3_key}`;
   return 'U.S. Code cross-reference';
 }
 
+/** "91 Stat. 1566", or '' when the source gives no volume. */
+export function formatStatutesAtLarge(act: RefspecPopularActRow | undefined): string {
+  return act?.statutes_at_large_volume
+    ? `${act.statutes_at_large_volume} Stat. ${act.statutes_at_large_page}`
+    : '';
+}
+
 export function formatPopularActSubtitle(act: RefspecPopularActRow): string {
   const parts: string[] = [];
   if (act.usc_title && act.usc_section) {
-    parts.push(`${act.usc_title} U.S.C. § ${act.usc_section}`);
+    parts.push(citeUsCode(act));
   } else if (act.usc_title) {
     parts.push(`Title ${act.usc_title} U.S.C.`);
   }
@@ -267,7 +286,12 @@ function isOpaqueGraphId(val: string): boolean {
 }
 
 /** A relationship with how exact its dates are ("year", "exact_day" and so on), as the source states. */
-export type DatedGraphEdge = GraphEdgeRecord & { datePrecision?: string };
+/**
+ * `validFrom` and `validThrough` are ISO dates; `datePrecision` says how much of them the
+ * source knew ("year", "exact_day"). An end that is still ahead is `scheduledEnd`, never
+ * `validThrough`, so no page can show the link as already over.
+ */
+export type DatedGraphEdge = GraphEdgeRecord & { datePrecision?: string; scheduledEnd?: string };
 
 export function buildProjectedGraphEdges(
   relRows: Record<string, unknown>[],
@@ -286,6 +310,7 @@ export function buildProjectedGraphEdges(
   const relationshipCounts: Record<string, number> = {};
   let conflictEdgeCount = 0;
   let maxProjectedAsOfIso = '';
+  const today = new Date().toISOString().slice(0, 10);
   const edges: DatedGraphEdge[] = [];
 
   for (const r of relRows) {
@@ -359,6 +384,8 @@ export function buildProjectedGraphEdges(
     // An "unknown" date is a stand-in (1 January of some year), so the record is shown undated.
     const datePrecision = str(r.date_precision);
     const hasDates = datePrecision !== 'unknown';
+    const end = hasDates ? formatIsoDate(r.valid_through) : '';
+    const isAhead = end > today;
     edges.push({
       key: str(r.relationship_key),
       relationshipType: relType,
@@ -370,7 +397,8 @@ export function buildProjectedGraphEdges(
       objectKind: objectResolved.kind,
       roleDetail,
       validFrom: (hasDates && formatIsoDate(r.valid_from)) || undefined,
-      validThrough: (hasDates && formatIsoDate(r.valid_through)) || undefined,
+      validThrough: (!isAhead && end) || undefined,
+      ...(isAhead ? { scheduledEnd: end } : {}),
       ...(datePrecision ? { datePrecision } : {}),
       isCurrent: parseGraphBool(r.is_current),
       conflict: isConflict,

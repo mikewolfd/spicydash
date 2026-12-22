@@ -15,14 +15,13 @@ import {
   type ExplorerRow,
 } from '../explorerCore.ts';
 import {
-  formatCountOrNotReported,
-  formatUsdOrNotReported,
   newestFirstFilterOptions,
-  NOT_REPORTED,
   readWholeTable,
   sortDescendingBy,
   sortKeyOrEmpty,
 } from './explorerDatasetHelpers.ts';
+import { describeHouseSeat, parseHouseSeat } from '../../houseSeats.ts';
+import { NOT_REPORTED, fmtReportedCount, fmtReportedUsd } from '../../reportedText.ts';
 
 const OFFICE_SPENDING_TABS: DashboardExplorerTab[] = [
   { id: 'spending', label: 'House office spending', sourceTable: 'house_disbursements_summary' },
@@ -124,10 +123,10 @@ export function transformHouseOfficeSpendingRows(raw: RawRow[]): ExplorerRow[] {
       cells: {
         office: normalizeDisplayName(o.office),
         kind: o.kind,
-        total: formatUsdOrNotReported(o.total),
-        staffPay: formatUsdOrNotReported(o.staffPay),
-        travel: formatUsdOrNotReported(o.travel),
-        rent: formatUsdOrNotReported(o.rent),
+        total: fmtReportedUsd(o.total),
+        staffPay: fmtReportedUsd(o.staffPay),
+        travel: fmtReportedUsd(o.travel),
+        rent: fmtReportedUsd(o.rent),
       },
       cellSubtext: { office: describeLargestCost(o) },
       sortValues: { total: o.total, staffPay: o.staffPay, travel: o.travel, rent: o.rent },
@@ -186,25 +185,24 @@ export function transformHouseAllowanceRows(raw: RawRow[]): ExplorerRow[] {
   );
   for (const r of latestFirst) {
     const year = s(r.allowance_year);
-    const state = s(r.state_literal).toUpperCase();
-    const district = s(r.district_literal).toUpperCase();
-    const seat = `${year}|${state}|${district || s(r.label)}`;
+    // A few budgets belong to a caucus and not to a seat, so they are kept by name.
+    const place = parseHouseSeat(r.state_literal, r.district_literal);
+    const seat = `${year}|${place?.key ?? s(r.label)}`;
     if (seen.has(seat)) continue;
     seen.add(seat);
     const amount = asOptionalNumber(r.value_decimal);
-    const place = [state, district].filter(Boolean).join('-');
     const url = sanitizeExternalUrl(s(r.source_url));
     rows.push({
       id: `house-mra-${seat.replace(/[^a-z0-9]+/gi, '-')}`,
       _filterVal: year || NOT_REPORTED,
       cells: {
         member: normalizeDisplayName(s(r.label)),
-        district: place || NOT_REPORTED,
-        budget: formatUsdOrNotReported(amount),
+        district: place ? describeHouseSeat(place.state, place.district) : 'Not a House seat',
+        budget: fmtReportedUsd(amount),
         year: year || NOT_REPORTED,
       },
-      ...(state && district
-        ? { cellDestinations: { district: { kind: 'archetype' as const, archetype: 'place-district' as const, key: place } } }
+      ...(place
+        ? { cellDestinations: { district: { kind: 'archetype' as const, archetype: 'place-district' as const, key: place.key } } }
         : {}),
       ...(url ? { cellHrefs: { year: { url, label: 'Open the House Statement of Disbursements (PDF)', external: true } } } : {}),
       sortValues: { budget: sortKeyOrEmpty(amount), year: n(year) },
@@ -309,9 +307,9 @@ export function transformSenateAccountRows(raw: RawRow[]): ExplorerRow[] {
         _filterVal: line.period,
         cells: {
           account: normalizeDisplayName(line.account) || NOT_REPORTED,
-          spent: formatUsdOrNotReported(spent),
-          available: formatUsdOrNotReported(available),
-          balance: formatUsdOrNotReported(balance),
+          spent: fmtReportedUsd(spent),
+          available: fmtReportedUsd(available),
+          balance: fmtReportedUsd(balance),
           fundingYear: line.fundingYear,
           period: line.period,
         },
@@ -395,8 +393,8 @@ export function transformCommitteeActivityReportRows(raw: RawRow[]): ExplorerRow
         chamber: reportChamberLabel(code),
         title: normalizeDisplayName(s(r.title)) || NOT_REPORTED,
         congress: congress === null ? NOT_REPORTED : formatCongressFilter(congress),
-        bills: formatCountOrNotReported(r.associated_bill_count),
-        laws: formatCountOrNotReported(r.associated_law_count),
+        bills: fmtReportedCount(r.associated_bill_count),
+        laws: fmtReportedCount(r.associated_law_count),
         date: issued || NOT_REPORTED,
       },
       ...(code
