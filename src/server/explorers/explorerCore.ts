@@ -1,3 +1,4 @@
+import { formatRecordDate } from '../../utils/recordDates.ts';
 import type { EntityArchetypeId } from '../../types/navigation.ts';
 import type {
   DataTableColumn,
@@ -358,7 +359,7 @@ export function buildCorporateRelationshipExplorerDataset(
         relation: relLabel,
         object: obj,
         detail: cleanRoleDetail(e.roleDetail, subj) || '—',
-        dates: formatCleanDateToken(e.validFrom) || (e.isCurrent ? 'Current' : '—'),
+        dates: (e.validFrom ? formatRecordDate(e.validFrom, e.datePrecision) : '') || (e.isCurrent ? 'Current' : '—'),
       },
       cellDestinations: {
         subject: {

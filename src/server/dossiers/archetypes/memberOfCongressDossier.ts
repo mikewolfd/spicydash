@@ -1,3 +1,4 @@
+import { formatRecordDate } from '../../../utils/recordDates.ts';
 import type { ArchetypeSpec } from '../../../data/archetypeRegistry.ts';
 import type { CoverageState } from '../../../types/coverage.ts';
 import type { LiveArchetypeDossier } from '../../../types/entities.ts';
@@ -182,8 +183,9 @@ export function buildMemberDossierTables(
                   : s(t.term_type) || 'Congress',
             state: seat.label || 'Not reported',
             party: s(t.term_party) || 'Not reported',
-            dates: `${formatCleanDateToken(s(t.term_start)) || 'start not reported'} to ${formatCleanDateToken(s(t.term_end)) || 'present'}`,
+            dates: `${s(t.term_start) ? formatRecordDate(s(t.term_start), 'exact_day') : 'start not reported'} to ${s(t.term_end) ? formatRecordDate(s(t.term_end), 'exact_day') : 'present'}`,
           },
+          sortValues: s(t.term_start) ? { dates: s(t.term_start).slice(0, 10) } : undefined,
           cellDestinations:
             seat.districtKey
               ? {

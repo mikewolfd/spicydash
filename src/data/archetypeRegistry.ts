@@ -277,9 +277,6 @@ export const ALL_ARCHETYPES: ArchetypeSpec[] = [
   },
 ];
 
-/** Old name, kept until every file imports ALL_ARCHETYPES. */
-export const ALL_22_ARCHETYPES = ALL_ARCHETYPES;
-
 export const PILLAR_ORDER: InsightPillar[] = [
   'fiscal',
   'money',

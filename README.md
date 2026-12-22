@@ -56,6 +56,7 @@ There is no CI service, so nothing below runs by itself.
 | `npm run check:visual` | Layout, text size, contrast and touch size on phone, tablet and desktop. |
 | `npm run check:schemas` | Do the columns the server asks for still exist in the live tables? |
 | `npm run check:data` | Do about 50 figures and links on the site match the source tables? |
+| `npm run check:links` | Do our links to official sites still open? Run it on a schedule: it asks other sites. `check:all` leaves it out. |
 | `npm run check:coverage` | Do sample profiles load, and do they avoid showing 0 for data that was not read? |
 
 `check:ux`, `check:ia` and `check:visual` need a Chromium browser for Playwright. Each script says at the top exactly what it covers.
