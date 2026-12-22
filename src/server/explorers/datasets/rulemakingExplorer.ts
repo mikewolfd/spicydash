@@ -1,22 +1,32 @@
 import type { DashboardExplorerTab } from '../../../types/entities.ts';
+import type { CivicDestination } from '../../../types/navigation.ts';
 import {
-  asNumber as n,
+  asOptionalNumber,
   asString as s,
   isPlaceholderEntityKey,
 } from '../../../utils/civicPrimitives.ts';
 import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
 import {
   DEPARTMENT_RIN_EXCLUDED_AGENCIES,
+  findAgencyRecord,
   getAgencyNameVariants,
+  matchesExternalAgencyName,
 } from '../../../utils/federalAgencyMatching.ts';
-import { warnEmpty } from '../../logger.ts';
+import { getMultiCatalogData } from '../../graph/graphStore.ts';
+import type { RefspecAgencyRow } from '../../graph/graphTypes.ts';
 import {
-  readExplorerSliceRows,
   topFilterOptions,
   type ExplorerDataset,
   type ExplorerLoaderContext,
   type ExplorerRow,
 } from '../explorerCore.ts';
+import {
+  describeYearRange,
+  NOT_REPORTED,
+  readWholeTable,
+  sortDescendingBy,
+  sortKeyOrEmpty,
+} from './explorerDatasetHelpers.ts';
 
 const RULEMAKING_TABS: DashboardExplorerTab[] = [
   { id: 'reviews', label: 'OIRA regulatory reviews', sourceTable: 'oira_reviews' },
@@ -57,135 +67,179 @@ function buildOiraSearchBlob(parts: string[], agency: string, agencyCode: string
   return tokens.join(' ').toLowerCase();
 }
 
+/**
+ * Finds the agency page for an OIRA agency code and name. Codes repeat across departments
+ * ("FSA" is both Farm Service Agency and Federal Student Aid) and so do office names, so a
+ * page is linked only when the name leads to it and the code does not point elsewhere.
+ */
+export function resolveOiraAgency(
+  agencies: RefspecAgencyRow[],
+  code: string,
+  name: string
+): CivicDestination | undefined {
+  if (isPlaceholderEntityKey(name)) return undefined;
+  const byCode = isPlaceholderEntityKey(code) ? undefined : findAgencyRecord(agencies, code);
+  const byName = findAgencyRecord(agencies, name);
+  const namesAgree = byCode && matchesExternalAgencyName(name, '', byCode.name);
+  const agency = byName && byCode && byName !== byCode ? undefined : byName ?? (namesAgree ? byCode : undefined);
+  return agency ? { kind: 'archetype', archetype: 'federal-agency', key: agency.resource_iri } : undefined;
+}
+
+/** Agency links repeat on thousands of rows, so each code and name pair is resolved once. */
+function agencyLinker(agencies: RefspecAgencyRow[]) {
+  const known = new Map<string, CivicDestination | undefined>();
+  return (code: string, name: string): CivicDestination | undefined => {
+    const key = `${code}|${name}`;
+    if (!known.has(key)) known.set(key, resolveOiraAgency(agencies, code, name));
+    return known.get(key);
+  };
+}
+
+function ruleLinks(rin: string, agency: CivicDestination | undefined): Record<string, CivicDestination> {
+  return {
+    ...(rin ? { title: { kind: 'archetype', archetype: 'federal-rule', key: rin } } : {}),
+    ...(agency ? { agency } : {}),
+  };
+}
+
+function readRin(raw: unknown): string {
+  const rin = s(raw);
+  return isPlaceholderEntityKey(rin) ? '' : rin;
+}
+
 export function transformOiraMeetingExplorerRows(
-  raw: Record<string, unknown>[]
+  raw: Record<string, unknown>[],
+  agencies: RefspecAgencyRow[] = []
 ): ExplorerRow[] {
-  return raw
-    .sort((a, b) => s(b.meeting_date).localeCompare(s(a.meeting_date)))
-    .map((r, i) => {
-      const agency = s(r.agency_name || r.agency_code, 'Agency');
-      const rawRin = s(r.rin);
-      const rin = isPlaceholderEntityKey(rawRin) ? '' : rawRin;
-      const url = s(r.url);
-      return {
-        id: `oira-m-${s(r.meeting_id) || i}`,
-        _filterVal: agency,
-        cells: {
-          org: normalizeDisplayName(s(r.requestor_organization || r.requestor_name, 'Stakeholder')),
-          title: s(r.title, rin || 'Regulatory meeting'),
-          agency,
-          rin: rin || '—',
-          date: s(r.meeting_date).slice(0, 10) || '—',
-        },
-        cellDestinations: {
-          ...(rin ? { title: { kind: 'archetype', archetype: 'federal-rule', key: rin } } : {}),
-          ...(!isPlaceholderEntityKey(s(r.agency_code) || agency)
-            ? { agency: { kind: 'archetype', archetype: 'federal-agency', key: s(r.agency_code) || agency } }
-            : {}),
-        },
-        cellHrefs: url.startsWith('http')
-          ? { date: { url, label: 'Open OIRA meeting log', external: true } }
-          : undefined,
-        sortValues: { date: s(r.meeting_date) },
-      };
-    });
+  const linkAgency = agencyLinker(agencies);
+  return sortDescendingBy(raw, (r) => s(r.meeting_date)).map((r, i): ExplorerRow => {
+    const agencyCode = s(r.agency_code);
+    const agency = s(r.agency_name) || agencyCode || NOT_REPORTED;
+    const rin = readRin(r.rin);
+    const url = s(r.url);
+    const date = s(r.meeting_date).slice(0, 10);
+    return {
+      id: `oira-m-${s(r.meeting_id) || i}`,
+      _filterVal: agency,
+      cells: {
+        org: normalizeDisplayName(s(r.requestor_organization) || s(r.requestor_name)) || NOT_REPORTED,
+        title: s(r.title) || NOT_REPORTED,
+        agency,
+        rin: rin || NOT_REPORTED,
+        status: s(r.meeting_status) || NOT_REPORTED,
+        date: date || NOT_REPORTED,
+      },
+      cellDestinations: ruleLinks(rin, linkAgency(agencyCode, s(r.agency_name))),
+      ...(url.startsWith('http')
+        ? { cellHrefs: { date: { url, label: 'Open the meeting record on RegInfo.gov', external: true } } }
+        : {}),
+      sortValues: { date },
+    };
+  });
+}
+
+function describeReviewDays(days: number | null, status: string): string {
+  if (days !== null) return days.toLocaleString('en-US');
+  return /under review/i.test(status) ? 'Still open' : NOT_REPORTED;
 }
 
 export function transformOiraReviewExplorerRows(
-  raw: Record<string, unknown>[]
+  raw: Record<string, unknown>[],
+  agencies: RefspecAgencyRow[] = []
 ): ExplorerRow[] {
-  return raw
-    .filter((r) => s(r.title))
-    .sort((a, b) => s(b.received_date).localeCompare(s(a.received_date)))
-    .map((r, i) => {
-      const agency = s(r.agency_name || r.agency_code, 'Agency');
-      const rawRin = s(r.rin);
-      const rin = isPlaceholderEntityKey(rawRin) ? '' : rawRin;
-      const days = n(r.review_days);
-      const agencyCode = s(r.agency_code);
-      const rawTitle = s(r.title);
-      const stage = s(r.stage, 'Review');
-      const status = s(r.review_status, '—');
-      const received = s(r.received_date).slice(0, 10) || '—';
-      return {
-        id: `oira-r-${rin || i}`,
-        _filterVal: agency,
-        _searchBlob: buildOiraSearchBlob([rawTitle, agency, agencyCode, rin, stage, status, received], agency, agencyCode, rin),
-        cells: {
-          title: rawTitle,
-          agency,
-          rin: rin || '—',
-          stage,
-          status,
-          days: days > 0 ? `${Math.round(days)}d` : '—',
-          received,
-        },
-        cellDestinations: {
-          ...(rin ? { title: { kind: 'archetype', archetype: 'federal-rule', key: rin } } : {}),
-          ...(!isPlaceholderEntityKey(agencyCode || agency)
-            ? { agency: { kind: 'archetype', archetype: 'federal-agency', key: agencyCode || agency } }
-            : {}),
-        },
-        sortValues: { days, received: s(r.received_date) },
-      };
-    });
+  const linkAgency = agencyLinker(agencies);
+  return sortDescendingBy(raw, (r) => s(r.received_date)).map((r, i): ExplorerRow => {
+    const agencyCode = s(r.agency_code);
+    const agency = s(r.agency_name) || agencyCode || NOT_REPORTED;
+    const rin = readRin(r.rin);
+    const days = asOptionalNumber(r.review_days);
+    const title = s(r.title) || 'No title given';
+    const stage = s(r.stage) || NOT_REPORTED;
+    const status = s(r.review_status) || NOT_REPORTED;
+    const received = s(r.received_date).slice(0, 10);
+    return {
+      id: `oira-r-${rin || 'none'}-${i}`,
+      _filterVal: agency,
+      _searchBlob: buildOiraSearchBlob([title, agency, agencyCode, rin, stage, status, received], agency, agencyCode, rin),
+      cells: {
+        title,
+        agency,
+        rin: rin || NOT_REPORTED,
+        stage,
+        status,
+        days: describeReviewDays(days, status),
+        received: received || NOT_REPORTED,
+      },
+      cellDestinations: ruleLinks(rin, linkAgency(agencyCode, s(r.agency_name))),
+      sortValues: { days: sortKeyOrEmpty(days), received },
+    };
+  });
 }
 
-export async function loadRulemakingExplorer(
-  ctx: ExplorerLoaderContext
-): Promise<ExplorerDataset> {
-  const activeTab = RULEMAKING_TABS.some((t) => t.id === ctx.requestedTab)
-    ? ctx.requestedTab!
-    : 'reviews';
-
-  if (activeTab === 'meetings') {
-    const raw = await readExplorerSliceRows(
-      ctx.manifest,
-      'oira_meetings',
-      ['meeting_id', 'rin', 'agency_name', 'agency_code', 'title', 'meeting_date', 'requestor_organization', 'requestor_name', 'url'],
-      1200,
-      1500
-    ).catch(warnEmpty('dashboardExplorer', 'slice'));
-    const rows = transformOiraMeetingExplorerRows(raw);
-    return {
-      title: 'Explore federal rulemaking and OIRA stakeholder meetings',
-      subtitle: 'Outside lobbyists, companies, and advocacy groups meeting with White House OIRA officials on pending rules.',
-      searchPlaceholder: 'Search organization, rule title, agency, or RIN…',
-      sourceTable: 'oira_meetings',
-      tabs: RULEMAKING_TABS,
-      activeTab,
-      filterLabel: 'Agency',
-      filterOptions: topFilterOptions(rows.map((r) => r._filterVal || '')),
-      sourceTotalRows: ctx.tableCount('oira_meetings'),
-      scannedRows: raw.length,
-      columns: [
-        { key: 'org', label: 'Requesting organization' },
-        { key: 'title', label: 'Rule title' },
-        { key: 'agency', label: 'Agency' },
-        { key: 'rin', label: 'RIN', mono: true, officialIdType: 'rin' },
-        { key: 'date', label: 'Meeting date', mono: true },
-      ],
-      rows,
-    };
-  }
-
-  const raw = await readExplorerSliceRows(
-    ctx.manifest,
-    'oira_reviews',
-    ['rin', 'agency_code', 'agency_name', 'title', 'stage', 'review_status', 'received_date', 'review_days', 'economically_significant'],
-    2500,
-    4000
-  ).catch(warnEmpty('dashboardExplorer', 'slice'));
-  const rows = transformOiraReviewExplorerRows(raw);
+async function loadOiraMeetingsTab(ctx: ExplorerLoaderContext): Promise<ExplorerDataset> {
+  const [raw, multi] = await Promise.all([
+    readWholeTable(ctx, 'oira_meetings', [
+      'meeting_id',
+      'rin',
+      'agency_name',
+      'agency_code',
+      'title',
+      'meeting_date',
+      'meeting_status',
+      'requestor_organization',
+      'requestor_name',
+      'url',
+    ]),
+    getMultiCatalogData(),
+  ]);
+  const rows = transformOiraMeetingExplorerRows(raw, multi.agencies);
   return {
     title: 'Explore federal rulemaking and OIRA stakeholder meetings',
-    subtitle: 'Active and concluded White House OIRA regulatory reviews with agency links and review clocks.',
-    searchPlaceholder: 'Search rule title, agency, RIN, or stage…',
+    subtitle: `Companies, advocacy groups, and others who asked to meet White House regulatory staff (OIRA) about a rule. Covers ${describeYearRange(raw.map((r) => r.meeting_date))}.`,
+    searchPlaceholder: 'Search organization, rule title, agency, or RIN…',
+    sourceTable: 'oira_meetings',
+    tabs: RULEMAKING_TABS,
+    activeTab: 'meetings',
+    filterLabel: 'Agency',
+    filterOptions: topFilterOptions(rows.map((r) => r._filterVal || ''), 40),
+    sourceTotalRows: ctx.tableCount('oira_meetings'),
+    scannedRows: raw.length,
+    columns: [
+      { key: 'org', label: 'Requesting organization' },
+      { key: 'title', label: 'Rule title' },
+      { key: 'agency', label: 'Agency' },
+      { key: 'rin', label: 'RIN', mono: true, officialIdType: 'rin' },
+      { key: 'status', label: 'Meeting status' },
+      { key: 'date', label: 'Meeting date', mono: true },
+    ],
+    rows,
+  };
+}
+
+async function loadOiraReviewsTab(ctx: ExplorerLoaderContext): Promise<ExplorerDataset> {
+  const [raw, multi] = await Promise.all([
+    readWholeTable(ctx, 'oira_reviews', [
+      'rin',
+      'agency_code',
+      'agency_name',
+      'title',
+      'stage',
+      'review_status',
+      'received_date',
+      'review_days',
+    ]),
+    getMultiCatalogData(),
+  ]);
+  const rows = transformOiraReviewExplorerRows(raw, multi.agencies);
+  return {
+    title: 'Explore federal rulemaking and OIRA stakeholder meetings',
+    subtitle: `Rules that agencies sent to the White House for review (OIRA), open and finished, ${describeYearRange(raw.map((r) => r.received_date))}.`,
+    searchPlaceholder: 'Search rule title, agency, RIN, stage, or status…',
     sourceTable: 'oira_reviews',
     tabs: RULEMAKING_TABS,
-    activeTab,
+    activeTab: 'reviews',
     filterLabel: 'Agency',
-    filterOptions: topFilterOptions(rows.map((r) => r._filterVal || '')),
+    filterOptions: topFilterOptions(rows.map((r) => r._filterVal || ''), 40),
     sourceTotalRows: ctx.tableCount('oira_reviews'),
     scannedRows: raw.length,
     columns: [
@@ -193,9 +247,16 @@ export async function loadRulemakingExplorer(
       { key: 'agency', label: 'Agency' },
       { key: 'rin', label: 'RIN', mono: true, officialIdType: 'rin' },
       { key: 'stage', label: 'Stage' },
-      { key: 'days', label: 'Days', align: 'right', mono: true },
+      { key: 'status', label: 'Status' },
+      { key: 'days', label: 'Days in review', align: 'right', mono: true },
       { key: 'received', label: 'Received', mono: true },
     ],
     rows,
   };
+}
+
+export async function loadRulemakingExplorer(
+  ctx: ExplorerLoaderContext
+): Promise<ExplorerDataset> {
+  return ctx.requestedTab === 'meetings' ? loadOiraMeetingsTab(ctx) : loadOiraReviewsTab(ctx);
 }
