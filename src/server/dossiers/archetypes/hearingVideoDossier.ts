@@ -1,86 +1,132 @@
-import type { CoverageState } from '../../../types/coverage.ts';
 import type { ArchetypeSpec } from '../../../data/archetypeRegistry.ts';
+import type { CoverageState } from '../../../types/coverage.ts';
+import type { LiveArchetypeDossier } from '../../../types/entities.ts';
 import type { RollupMode } from '../../../types/navigation.ts';
 import type { DataTableSection } from '../../../types/visualizations.ts';
-import type { LiveArchetypeDossier } from '../../../types/entities.ts';
 import {
   asString as s,
+  formatIsoDate,
+  formatOrdinal,
   truncateText as clip,
 } from '../../../utils/civicPrimitives.ts';
+import { normalizeHearingTitle } from '../../../utils/displayNormalization.ts';
+import { readRowsByRowGroupKey } from '../../core/parquetSlice.ts';
+import { logDegradedRead } from '../../logger.ts';
+import { getLiveManifest } from '../../manifestService.ts';
+import type { RawDossierRow } from '../dossierHelpers.ts';
+import { readCompleteDossierTable } from '../fullTableReads.ts';
+import { isUnreadCoverage } from '../reportedValues.ts';
 import {
-  normalizeHearingTitle,
-} from '../../../utils/displayNormalization.ts';
-import {
-  formatCleanDateToken,
-} from '../../../utils/civicLabelFormatters.ts';
-import {
-  readCachedDossierSlice,
-  type RawDossierRow,
-} from '../dossierHelpers.ts';
+  buildSameNameChoicesDossier,
+  containsAllNameWords,
+  foldName,
+} from '../sameNameChoices.ts';
+
+const EXCERPT_LENGTH = 2200;
+
+/** The source keeps every revision of a record; this keeps the latest one for each hearing. */
+export function latestRevisionPerHearing(rows: RawDossierRow[]): RawDossierRow[] {
+  const latest = new Map<string, RawDossierRow>();
+  for (const row of rows) {
+    const id = s(row.package_id);
+    const current = latest.get(id);
+    if (!current || s(row.last_modified) > s(current.last_modified)) latest.set(id, row);
+  }
+  return Array.from(latest.values());
+}
+
+/** Matches a GovInfo package ID, else every hearing with that title; part of a title only suggests. */
+export function findHearingCandidates(
+  hearings: RawDossierRow[],
+  key: string
+): { matches: RawDossierRow[]; exact: boolean } {
+  const lower = key.trim().toLowerCase();
+  const byId = hearings.find((h) => s(h.package_id).toLowerCase() === lower);
+  if (byId) return { matches: [byId], exact: true };
+  const wanted = foldName(key);
+  const sameTitle = hearings.filter((h) => foldName(s(h.title)) === wanted);
+  if (wanted && sameTitle.length > 0) return { matches: sameTitle, exact: true };
+  return { matches: hearings.filter((h) => containsAllNameWords(s(h.title), key)), exact: false };
+}
+
+function describeChamber(raw: string): string {
+  const chamber = raw.trim().toLowerCase();
+  if (chamber === 'house') return 'House';
+  if (chamber === 'senate') return 'Senate';
+  if (chamber === 'joint') return 'Joint House and Senate';
+  return 'Congressional';
+}
+
+function describeCongress(raw: unknown): string {
+  return s(raw) ? `${formatOrdinal(s(raw))} Congress` : '';
+}
+
+function listWitnesses(raw: unknown): string[] {
+  return Array.isArray(raw) ? raw.map((w) => s(w)).filter(Boolean) : [];
+}
+
+function buildWitnessTable(witnesses: string[]): DataTableSection {
+  return {
+    id: 'hearing-witnesses',
+    title: 'Who testified',
+    subtitle: 'Witnesses named in the published hearing record.',
+    sourceTable: 'hearing_transcripts',
+    totalMatches: witnesses.length,
+    columns: [{ key: 'witness', label: 'Witness', fullWidth: true }],
+    rows: witnesses.map((witness, idx) => ({ id: `witness-${idx}`, cells: { witness } })),
+  };
+}
+
+/** The opening text, or a note that the text could not be read; nothing when there is none. */
+function buildTranscriptTable(body: string, coverage?: CoverageState): DataTableSection[] {
+  const unread = isUnreadCoverage(coverage);
+  if (!body && !unread) return [];
+  return [
+    {
+      id: 'hearing-transcript-excerpt',
+      title: 'Start of the transcript',
+      subtitle: 'The first part of the official transcript from the Government Publishing Office.',
+      sourceTable: 'hearing_transcripts',
+      ...(unread ? { coverage } : {}),
+      columns: [{ key: 'text', label: 'Transcript', fullWidth: true }],
+      rows: body ? [{ id: 'excerpt-1', cells: { text: clip(body, EXCERPT_LENGTH) } }] : [],
+    },
+  ];
+}
 
 export function transformHearingVideoDossier(
   spec: ArchetypeSpec,
   key: string,
   rollupMode: RollupMode,
   hearingRows: RawDossierRow[],
-  hearingsCoverage?: CoverageState
+  bodyCoverage?: CoverageState
 ): LiveArchetypeDossier | null {
-  if (!hearingRows.length) return null;
+  const { matches, exact } = findHearingCandidates(hearingRows, key);
+  if (!exact || matches.length !== 1) return null;
+  const matched = matches[0];
 
-  const trimmed = key.trim();
-  const lower = trimmed.toLowerCase();
-
-  const matched =
-    hearingRows.find((h) => s(h.package_id).toLowerCase() === lower) ??
-    hearingRows.find((h) => s(h.title).toLowerCase() === lower) ??
-    hearingRows.find((h) => lower.length >= 6 && s(h.title).toLowerCase().includes(lower));
-
-  if (!matched) return null;
-
-  const pkgId = s(matched.package_id);
-  const title = s(matched.title) || pkgId;
+  const packageId = s(matched.package_id);
+  const title = normalizeHearingTitle(s(matched.title)) || packageId;
+  const chamber = describeChamber(s(matched.chamber));
+  const congress = describeCongress(matched.congress);
+  const held = formatIsoDate(matched.held_date);
+  const published = formatIsoDate(matched.date_issued);
   const body = s(matched.body_text);
-  const excerpt = body ? clip(body, 2200) : '';
-  const govInfoUrl =
-    s(matched.detail_source_url) ||
-    (pkgId ? `https://www.govinfo.gov/app/details/${encodeURIComponent(pkgId)}` : undefined);
-
-  const tables: DataTableSection[] = [
-    {
-      id: 'hearing-transcript-excerpt',
-      title: 'Published hearing transcript excerpt',
-      subtitle: 'Opening excerpt from the official Government Publishing Office (GovInfo) hearing transcript.',
-      sourceTable: 'hearing_transcripts',
-      ...(hearingsCoverage ? { coverage: hearingsCoverage } : {}),
-      columns: [
-        { key: 'section', label: 'Section' },
-        { key: 'text', label: 'Transcript content' },
-      ],
-      rows: [
-        {
-          id: 'excerpt-1',
-          cells: {
-            section: 'Opening text',
-            text: excerpt || 'Full transcript available via GovInfo link above.',
-          },
-        },
-      ],
-    },
-  ];
+  const wordCount = body ? body.split(' ').length : 0;
+  const witnesses = listWitnesses(matched.witnesses);
+  const govInfoUrl = `https://www.govinfo.gov/app/details/${encodeURIComponent(packageId)}`;
+  const witnessText =
+    witnesses.length > 0
+      ? ` ${witnesses.length.toLocaleString('en-US')} ${witnesses.length === 1 ? 'witness is' : 'witnesses are'} named in the record.`
+      : '';
 
   return {
-    key: pkgId,
+    key: packageId,
     archetype: 'hearing-video',
     archetypeLabel: spec.label,
     engineGroup: spec.engineGroup,
-    title: normalizeHearingTitle(title),
-    subtitle: [
-      s(matched.chamber) ? `${s(matched.chamber)} hearing` : 'Congressional hearing',
-      s(matched.congress) ? `${s(matched.congress)}th Congress` : '',
-      formatCleanDateToken(s(matched.held_date || matched.date_issued)),
-    ]
-      .filter(Boolean)
-      .join(' · '),
+    title,
+    subtitle: [`${chamber} hearing`, congress, held || published].filter(Boolean).join(' · '),
     catalogSources: ['spicygov'],
     servingTable: 'hearing_transcripts',
     rollupMode,
@@ -89,41 +135,90 @@ export function transformHearingVideoDossier(
     notableTwoHopPaths: [],
     precomputedTrails: [],
     conflictCount: 0,
-    plainSummary: `Official congressional hearing transcript (${pkgId}) held in the ${s(matched.chamber) || 'U.S. Congress'}${s(matched.held_date) ? ` on ${formatCleanDateToken(s(matched.held_date))}` : ''}.`,
-    whyItMatters:
-      'Preserves verbatim witness testimony, member questioning, and committee oversight records.',
-    externalLinks: govInfoUrl ? [{ label: 'Read full transcript on GovInfo', url: govInfoUrl }] : [],
+    plainSummary: `${chamber} hearing${held ? ` held ${held}` : ''}${congress ? ` in the ${congress}` : ''}.${witnessText}`,
+    whyItMatters: 'The published record holds what witnesses said and what members asked.',
+    externalLinks: [{ label: 'Read full transcript on GovInfo', url: govInfoUrl }],
     identifiersHeading: 'Hearing record',
     identifiers: [
-      { label: 'GovInfo package', value: pkgId, system: 'plain', href: govInfoUrl },
-      ...(s(matched.congress) ? [{ label: 'Congress', value: `${s(matched.congress)}th`, system: 'plain' }] : []),
-      ...(s(matched.jacket_number) ? [{ label: 'Jacket number', value: s(matched.jacket_number), system: 'plain' }] : []),
+      { label: 'GovInfo package', value: packageId, system: 'plain', href: govInfoUrl },
+      ...(s(matched.congress)
+        ? [{ label: 'Congress', value: formatOrdinal(s(matched.congress)), system: 'plain' }]
+        : []),
+      ...(s(matched.jacket_number)
+        ? [{ label: 'Jacket number', value: s(matched.jacket_number), system: 'plain' }]
+        : []),
     ],
     stats: [
-      {
-        label: 'Held date',
-        value: formatCleanDateToken(s(matched.held_date || matched.date_issued)) || '—',
-        plainNote: 'Date the congressional hearing convened.',
-        stafferNote: 'hearing_transcripts.held_date.',
-      },
-      {
-        label: 'Transcript length',
-        value: body ? `${Math.round(body.split(/\s+/).length).toLocaleString('en-US')} words` : 'Indexed',
-        targetSectionId: 'hearing-transcript-excerpt',
-        plainNote: 'Approximate word count in indexed transcript.',
-        stafferNote: 'hearing_transcripts.body_text.',
-      },
+      ...(held || published
+        ? [
+            {
+              label: held ? 'Held date' : 'Published',
+              value: held || published,
+              plainNote: held ? 'Day the hearing took place.' : 'Day the transcript was published; the hearing date is not given.',
+              stafferNote: held ? 'hearing_transcripts.held_date.' : 'hearing_transcripts.date_issued.',
+            },
+          ]
+        : []),
+      ...(wordCount > 0
+        ? [
+            {
+              label: 'Transcript length',
+              value: `${wordCount.toLocaleString('en-US')} words`,
+              targetSectionId: 'hearing-transcript-excerpt',
+              plainNote: 'Words in the published transcript, including front matter.',
+              stafferNote: 'hearing_transcripts.body_text.',
+            },
+          ]
+        : []),
+      ...(witnesses.length > 0
+        ? [
+            {
+              label: 'Witnesses',
+              value: witnesses.length.toLocaleString('en-US'),
+              targetSectionId: 'hearing-witnesses',
+              plainNote: 'People named as witnesses.',
+              stafferNote: 'hearing_transcripts.witnesses.',
+            },
+          ]
+        : []),
     ],
     relationships: [],
-    tables,
+    tables: [
+      ...(witnesses.length > 0 ? [buildWitnessTable(witnesses)] : []),
+      ...buildTranscriptTable(body, bodyCoverage),
+    ],
     ddkTables: [
       {
         tableName: 'hearing_transcripts',
         plainRole: 'Official congressional hearing transcripts from GovInfo',
-        filterHint: `package_id = '${pkgId}'`,
+        filterHint: `package_id = '${packageId}'`,
       },
     ],
   };
+}
+
+/** Reads one transcript. The full text of all hearings is over 600 MB, so it is never loaded whole. */
+async function readTranscriptText(
+  packageId: string
+): Promise<{ body: unknown; coverage: CoverageState }> {
+  try {
+    const manifest = await getLiveManifest();
+    const { rows, coverage } = await readRowsByRowGroupKey<RawDossierRow>(
+      manifest,
+      'hearing_transcripts',
+      'package_id',
+      [packageId],
+      ['package_id', 'last_modified', 'body_text'],
+      { twoPhaseKeyScan: true }
+    );
+    return { body: latestRevisionPerHearing(rows)[0]?.body_text, coverage };
+  } catch (err) {
+    logDegradedRead('hearingVideoDossier', 'hearing_transcripts', err);
+    return {
+      body: undefined,
+      coverage: { state: 'failed', reason: 'The transcript text could not be loaded right now. Use the GovInfo link to read it.' },
+    };
+  }
 }
 
 export async function buildHearingVideoDossier(
@@ -131,10 +226,44 @@ export async function buildHearingVideoDossier(
   key: string,
   rollupMode: RollupMode
 ): Promise<LiveArchetypeDossier | null> {
-  const { rows: hearings, coverage: hearingsCoverage } = await readCachedDossierSlice(
-    'hearing_transcripts',
-    ['package_id', 'congress', 'chamber', 'title', 'date_issued', 'held_date', 'jacket_number', 'body_text', 'detail_source_url'],
-    3600
+  const { rows } = await readCompleteDossierTable('hearing_transcripts', [
+    'package_id', 'congress', 'chamber', 'title', 'date_issued', 'held_date', 'jacket_number', 'witnesses', 'last_modified',
+  ]);
+  const hearings = latestRevisionPerHearing(rows);
+  const { matches, exact } = findHearingCandidates(hearings, key);
+  if (matches.length === 0) return null;
+  if (!exact || matches.length > 1) {
+    return buildSameNameChoicesDossier({
+      spec,
+      rollupMode,
+      requestedName: key,
+      noun: { singular: 'hearing', plural: 'hearings' },
+      exactName: exact,
+      choices: matches
+        .slice()
+        .sort((a, b) => formatIsoDate(b.held_date).localeCompare(formatIsoDate(a.held_date)))
+        .map((h) => ({
+          key: s(h.package_id),
+          name: normalizeHearingTitle(s(h.title)) || s(h.package_id),
+          detail: [
+            `${describeChamber(s(h.chamber))} hearing`,
+            describeCongress(h.congress),
+            formatIsoDate(h.held_date) ? `held ${formatIsoDate(h.held_date)}` : '',
+          ]
+            .filter(Boolean)
+            .join(' · '),
+        })),
+      sourceTable: 'hearing_transcripts',
+      sourceRole: 'Official congressional hearing transcripts from GovInfo',
+    });
+  }
+  const packageId = s(matches[0].package_id);
+  const { body, coverage } = await readTranscriptText(packageId);
+  return transformHearingVideoDossier(
+    spec,
+    packageId,
+    rollupMode,
+    [{ ...matches[0], body_text: body }],
+    coverage
   );
-  return transformHearingVideoDossier(spec, key, rollupMode, hearings, hearingsCoverage);
 }
