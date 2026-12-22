@@ -6,10 +6,10 @@ import type {
 } from '../../../types/visualizations.ts';
 import type { InsightDashboard } from '../../../types/entities.ts';
 import { formatRowCount, formatUsdCompact } from '../../../utils/formatters.ts';
+import { asNumber } from '../../../utils/civicPrimitives.ts';
 import { scaledUsdChart, usdStat } from '../insightStats.ts';
 import {
   cleanDrugBrand,
-  toNum,
   type CmsMedicaidRow,
   type CmsPartBRow,
   type CmsPartDRow,
@@ -48,7 +48,7 @@ function aggregateCombinedDrugs(
   // Track single-manufacturer names separately (display metadata only, never altering all_manufacturers totals)
   const mftrsByKey = new Map<string, Map<string, number>>();
   for (const r of partD) {
-    if (Math.round(toNum(r.benefit_year)) !== combinedYear) continue;
+    if (Math.round(asNumber(r.benefit_year)) !== combinedYear) continue;
     const aggLevel = String(r.aggregation_level ?? '').toLowerCase();
     if (aggLevel === 'all_manufacturers') continue;
     const brand = cleanDrugBrand(String(r.brand_name ?? ''));
@@ -57,7 +57,7 @@ function aggregateCombinedDrugs(
     const maker = r.manufacturer_name?.trim();
     if (!maker || maker.toLowerCase() === 'overall') continue;
     const cur = mftrsByKey.get(key) ?? new Map<string, number>();
-    cur.set(maker, (cur.get(maker) ?? 0) + toNum(r.total_spending_usd));
+    cur.set(maker, (cur.get(maker) ?? 0) + asNumber(r.total_spending_usd));
     mftrsByKey.set(key, cur);
   }
 
@@ -72,13 +72,13 @@ function aggregateCombinedDrugs(
   // Aggregate Medicaid strictly on aggregation_level = 'all_manufacturers' for the same benefit_year
   const medicaidByKey = new Map<string, number>();
   for (const r of medicaid) {
-    if (Math.round(toNum(r.benefit_year)) !== combinedYear) continue;
+    if (Math.round(asNumber(r.benefit_year)) !== combinedYear) continue;
     if (String(r.aggregation_level ?? '').toLowerCase() !== 'all_manufacturers') {
       continue;
     }
     const brand = cleanDrugBrand(String(r.brand_name ?? ''));
     if (!brand) continue;
-    const spend = toNum(r.total_spending_usd);
+    const spend = asNumber(r.total_spending_usd);
     if (!cleanDrugBrand(String(r.generic_name ?? '')) || r.total_spending_usd == null) {
       continue;
     }
@@ -90,7 +90,7 @@ function aggregateCombinedDrugs(
   // the exact brand and generic name match. Without a match it stays unknown, never zero.
   const combinedByKey = new Map<string, CombinedPartDMedicaidDrug>();
   for (const r of partD) {
-    if (Math.round(toNum(r.benefit_year)) !== combinedYear) continue;
+    if (Math.round(asNumber(r.benefit_year)) !== combinedYear) continue;
     if (String(r.aggregation_level ?? '').toLowerCase() !== 'all_manufacturers') {
       continue;
     }
@@ -98,12 +98,12 @@ function aggregateCombinedDrugs(
     if (!brand) continue;
     const generic = cleanDrugBrand(String(r.generic_name ?? ''));
     const exactKey = makeDrugKey(brand, generic);
-    const partDUsd = toNum(r.total_spending_usd);
+    const partDUsd = asNumber(r.total_spending_usd);
     if (partDUsd <= 0) continue;
 
     const medicaidUsd = medicaidByKey.get(exactKey) ?? null;
     const existing = combinedByKey.get(exactKey);
-    const beneficiaries = Math.round(toNum(r.beneficiaries));
+    const beneficiaries = Math.round(asNumber(r.beneficiaries));
     if (existing) {
       existing.partDUsd += partDUsd;
       existing.beneficiaries += beneficiaries;
@@ -114,7 +114,7 @@ function aggregateCombinedDrugs(
           : existing.perPatientUsd;
     } else {
       const perPatientUsd =
-        toNum(r.spending_per_beneficiary_usd) ||
+        asNumber(r.spending_per_beneficiary_usd) ||
         (beneficiaries > 0 ? partDUsd / beneficiaries : 0);
       combinedByKey.set(exactKey, {
         brand,
@@ -148,7 +148,7 @@ function matchingNote(drugs: CombinedPartDMedicaidDrug[]): string {
 }
 
 function sumSpending(rows: { total_spending_usd?: number | string | null }[]): number {
-  return rows.reduce((sum, r) => sum + toNum(r.total_spending_usd), 0);
+  return rows.reduce((sum, r) => sum + asNumber(r.total_spending_usd), 0);
 }
 
 function drugLabel(d: CombinedPartDMedicaidDrug): string {
@@ -210,10 +210,10 @@ function buildHealthcareTables(params: {
   const partBRows: DataTableRow[] = topPartB.map((r, idx) => {
     const brand = cleanDrugBrand(String(r.brand_name ?? 'Part B Biologic'));
     const generic = cleanDrugBrand(String(r.generic_name ?? ''));
-    const spend = toNum(r.total_spending_usd);
-    const bens = Math.round(toNum(r.beneficiaries));
+    const spend = asNumber(r.total_spending_usd);
+    const bens = Math.round(asNumber(r.beneficiaries));
     const perBen =
-      toNum(r.spending_per_beneficiary_usd) || (bens > 0 ? spend / bens : 0);
+      asNumber(r.spending_per_beneficiary_usd) || (bens > 0 ? spend / bens : 0);
     return {
       id: `live-partb-${idx}`,
       cells: {
@@ -232,7 +232,7 @@ function buildHealthcareTables(params: {
     };
   });
 
-  const partBRowsInYear = partB.filter((r) => Math.round(toNum(r.benefit_year)) === maxBY);
+  const partBRowsInYear = partB.filter((r) => Math.round(asNumber(r.benefit_year)) === maxBY);
 
   const oversightRows: DataTableRow[] = [
     {
@@ -395,15 +395,15 @@ export function buildHealthcareInsight(
   ctx: LiveBuildContext
 ): InsightDashboard {
   const partDYears = new Set(
-    partD.map((r) => Math.round(toNum(r.benefit_year))).filter((y) => y >= 2000)
+    partD.map((r) => Math.round(asNumber(r.benefit_year))).filter((y) => y >= 2000)
   );
   const medicaidYears = new Set(
-    medicaid.map((r) => Math.round(toNum(r.benefit_year))).filter((y) => y >= 2000)
+    medicaid.map((r) => Math.round(asNumber(r.benefit_year))).filter((y) => y >= 2000)
   );
   const sharedYears = [...partDYears]
     .filter((y) => medicaidYears.has(y))
     .sort((a, b) => a - b);
-  const maxBY = Math.max(0, ...partB.map((r) => Math.round(toNum(r.benefit_year))));
+  const maxBY = Math.max(0, ...partB.map((r) => Math.round(asNumber(r.benefit_year))));
   const combinedYear = sharedYears.at(-1);
   if (combinedYear == null) return base;
 
@@ -418,16 +418,16 @@ export function buildHealthcareInsight(
   const topPartB = [...partB]
     .filter(
       (r) =>
-        Math.round(toNum(r.benefit_year)) === maxBY &&
-        toNum(r.total_spending_usd) > 0
+        Math.round(asNumber(r.benefit_year)) === maxBY &&
+        asNumber(r.total_spending_usd) > 0
     )
-    .sort((a, b) => toNum(b.total_spending_usd) - toNum(a.total_spending_usd))
+    .sort((a, b) => asNumber(b.total_spending_usd) - asNumber(a.total_spending_usd))
     .slice(0, 6);
 
   const hospitalCohortYears = [
     ...new Set(
       hospitalReports
-        .map((h) => Math.round(toNum(h.cohort_year)))
+        .map((h) => Math.round(asNumber(h.cohort_year)))
         .filter((y) => y >= 1990 && y <= 2100)
     ),
   ].sort((a, b) => a - b);
@@ -485,7 +485,7 @@ export function buildHealthcareInsight(
 
   const partDAllMftrRows = partD.filter(
     (r) =>
-      Math.round(toNum(r.benefit_year)) === combinedYear &&
+      Math.round(asNumber(r.benefit_year)) === combinedYear &&
       String(r.aggregation_level ?? '').toLowerCase() === 'all_manufacturers'
   );
   const tables = buildHealthcareTables({
@@ -505,7 +505,7 @@ export function buildHealthcareInsight(
 
   const leader = leaders[0];
   const partDTotalUsd = sumSpending(partDAllMftrRows);
-  const partBTotalUsd = sumSpending(partB.filter((r) => Math.round(toNum(r.benefit_year)) === maxBY));
+  const partBTotalUsd = sumSpending(partB.filter((r) => Math.round(asNumber(r.benefit_year)) === maxBY));
   const headline = `Medicare Part D drugs cost ${formatUsdCompact(partDTotalUsd)} in ${combinedYear} before rebates, and ${leader.brand} alone cost ${formatUsdCompact(leader.partDUsd)}`;
   const topDrugsSentence = `With Medicaid included, the ${leaders.length} costliest drugs came to ${formatUsdCompact(leadingTotalUsd)}. ${matchingNote(leaders)}`.trim();
   return {

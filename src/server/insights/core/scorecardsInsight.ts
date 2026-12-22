@@ -6,12 +6,11 @@ import type {
   ScorecardItem,
 } from '../../../types/visualizations.ts';
 import type { InsightDashboard } from '../../../types/entities.ts';
-import { formatCongressFilter } from '../../../utils/civicPrimitives.ts';
+import { asNumber, formatCongressFilter } from '../../../utils/civicPrimitives.ts';
 import { computeDumbbellSpan } from '../../../utils/chartMath.ts';
 import { describeHouseSeat } from '../../houseSeats.ts';
 import { countStat } from '../insightStats.ts';
 import {
-  toNum,
   type CoreInsightLoaderContext,
   type LiveBuildContext,
   type MemberRow,
@@ -41,7 +40,7 @@ function congressNumber(raw: string | null | undefined): number {
 /** First year a scorecard covers, so that years and Congresses can be compared. */
 function scorecardStartYear(card: ScorecardMetaRow): number {
   const congress = congressNumber(card.congress_text);
-  return toNum(card.year_text) || (congress > 0 ? 1789 + (congress - 1) * 2 : 0);
+  return asNumber(card.year_text) || (congress > 0 ? 1789 + (congress - 1) * 2 : 0);
 }
 
 function matchScorecardMembers(

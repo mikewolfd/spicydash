@@ -1,7 +1,6 @@
+import { asNumber, formatIsoDate } from '../../../utils/civicPrimitives.ts';
 import {
   candidateNameInOrder,
-  toIsoDate,
-  toNum,
   type FecOutsideProfileRow,
   type FecOutsideSpenderRow,
   type LobbyIssueRow,
@@ -61,7 +60,7 @@ function pickReportingYear(rows: LobbyQuarterlyRow[]): {
 } {
   const years = new Map<number, { count: number; quarters: Map<string, number> }>();
   for (const row of rows) {
-    const year = Math.round(toNum(row.filing_year));
+    const year = Math.round(asNumber(row.filing_year));
     if (!isSelected(row) || year < 2015) continue;
     const entry = years.get(year) ?? { count: 0, quarters: new Map<string, number>() };
     entry.count += 1;
@@ -116,14 +115,14 @@ export function aggregateLobbyingMetrics(
   const firmIncomeAgg = new Map<string, { name: string; amount: number; filings: number }>();
 
   for (const r of lobbyQuarterly) {
-    if (!latestYear || Math.round(toNum(r.filing_year)) !== latestYear) continue;
+    if (!latestYear || Math.round(asNumber(r.filing_year)) !== latestYear) continue;
     if (!isSelected(r)) {
       unresolvedProfilesCount += 1;
       continue;
     }
     selectedProfilesCount += 1;
-    const inc = toNum(r.income);
-    const exp = toNum(r.expenses);
+    const inc = asNumber(r.income);
+    const exp = asNumber(r.expenses);
     if (exp > 0) {
       totalInHouseExpensesUsd += exp;
       addToRegistrant(inHouseAgg, r, exp);
@@ -138,11 +137,11 @@ export function aggregateLobbyingMetrics(
   if (latestYear > 0) {
     const yearPrefix = String(latestYear);
     for (const r of lobbyIssues) {
-      if (!toIsoDate(r.period_start).startsWith(yearPrefix)) continue;
+      if (!formatIsoDate(r.period_start).startsWith(yearPrefix)) continue;
       const code = String(r.issue_code ?? '').trim().toUpperCase();
       if (!code) continue;
-      const inc = toNum(r.income);
-      const exp = toNum(r.expenses);
+      const inc = asNumber(r.income);
+      const exp = asNumber(r.expenses);
       if (inc <= 0 && exp <= 0) continue;
       const cur = issueAgg.get(code) ?? { inHouse: 0, firmIncome: 0, filings: 0 };
       if (exp > 0) cur.inHouse += exp;
@@ -219,7 +218,7 @@ export function aggregateFecOutsideSpending(
   };
 
   for (const p of outsideProfiles) {
-    const amt = toNum(p.total);
+    const amt = asNumber(p.total);
     if (amt <= 0) {
       skippedNonPositiveRows += 1;
       continue;
@@ -235,7 +234,7 @@ export function aggregateFecOutsideSpending(
   }
 
   for (const r of outsideSpenders) {
-    const amt = toNum(r.total);
+    const amt = asNumber(r.total);
     if (amt <= 0) {
       skippedNonPositiveRows += 1;
       continue;

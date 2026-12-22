@@ -16,10 +16,7 @@ import {
 } from '../../utils/displayNormalization.ts';
 import {
 } from '../../utils/civicLabelFormatters.ts';
-import {
-  formatRelationshipLabel,
-  formatUsdCompact,
-} from '../../utils/formatters.ts';
+import { formatRelationshipLabel } from '../../utils/formatters.ts';
 import {
   openReleaseTableParts,
   readBoundedParquetSlice,
@@ -180,11 +177,6 @@ export async function readExplorerSliceRows(
     logDegradedRead('dashboardExplorer', tableName, err);
     throw err;
   }
-}
-
-export function fmtExplorerUsd(v: number): string {
-  if (!Number.isFinite(v) || v === 0) return '—';
-  return formatUsdCompact(v);
 }
 
 /**

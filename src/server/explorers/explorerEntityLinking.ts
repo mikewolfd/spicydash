@@ -1,5 +1,6 @@
 import type { CivicDestination, EntityArchetypeId } from '../../types/navigation.ts';
 import { formatCourtName } from '../../utils/civicLabelFormatters.ts';
+import { CRS_POLICY_CROSSWALK } from '../crsTopicCrosswalk.ts';
 import { validateArchetypeDestination } from '../dossiers/linkValidator.ts';
 import { archetypeForOrgKind } from '../graph/graphIndexBuilders.ts';
 import type { MultiCatalogDataCache, OrgEntityMeta } from '../graph/graphTypes.ts';
@@ -140,38 +141,13 @@ export function getExplorerEntityLookup(multi: MultiCatalogDataCache): ExplorerE
   return lookup;
 }
 
-const LDA_ISSUE_TO_CRS_TOPIC_SLUG: Record<string, string> = {
-  HCR: 'health',
-  MMM: 'health',
-  PHA: 'health',
-  TAX: 'taxation',
-  BUD: 'economics-and-public-finance',
-  ENG: 'energy',
-  FUE: 'energy',
-  UTI: 'energy',
-  ENV: 'environmental-protection',
-  DEF: 'armed-forces-and-national-security',
-  FIN: 'finance-and-financial-sector',
-  BAN: 'finance-and-financial-sector',
-  TEC: 'science-technology-communications',
-  CPI: 'science-technology-communications',
-  TRD: 'foreign-trade-and-international-finance',
-  TRA: 'transportation-and-public-works',
-  EDU: 'education',
-  AGR: 'agriculture-and-food',
-  HOU: 'housing-and-community-development',
-  IMM: 'immigration',
-  LAW: 'crime-and-law-enforcement',
-  LBR: 'labor-and-employment',
-  RET: 'social-welfare',
-  VET: 'armed-forces-and-national-security',
-};
+/** The first policy topic that lists a lobbying issue code, so that topic pages and tables agree. */
+const TOPIC_SLUG_BY_LDA_CODE: ReadonlyMap<string, string> = new Map(
+  Object.entries(CRS_POLICY_CROSSWALK)
+    .reverse()
+    .flatMap(([slug, { ldaCodes }]) => ldaCodes.map((code): [string, string] => [code, slug]))
+);
 
 export function resolveLdaIssueTopicSlug(issueCode: string): string | undefined {
-  return LDA_ISSUE_TO_CRS_TOPIC_SLUG[issueCode.trim().toUpperCase()];
-}
-
-export function resolveLdaIssueTopicHref(issueCode: string): string | undefined {
-  const slug = resolveLdaIssueTopicSlug(issueCode);
-  return slug ? `#/topic/${slug}` : undefined;
+  return TOPIC_SLUG_BY_LDA_CODE.get(issueCode.trim().toUpperCase());
 }

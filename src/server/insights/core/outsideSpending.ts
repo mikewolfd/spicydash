@@ -1,6 +1,6 @@
 import type { InsightDashboard } from '../../../types/entities.ts';
 import type { StackedSplitItem } from '../../../types/visualizations.ts';
-import { truncateText } from '../../../utils/civicPrimitives.ts';
+import { asNumber, formatIsoDate, truncateText } from '../../../utils/civicPrimitives.ts';
 import { formatUsdCompact } from '../../../utils/formatters.ts';
 import {
   committeesWithFinanceReports,
@@ -13,8 +13,6 @@ import {
   candidateNameInOrder,
   formatShortDate,
   titleCaseOrg,
-  toIsoDate,
-  toNum,
   type FecFinanceReportRow,
   type FecIndependentExpenditureRow,
 } from './coreTypes.ts';
@@ -60,7 +58,7 @@ const text = (value: unknown): string => String(value ?? '').trim();
 
 function addLine(tallies: Map<string, SpenderTally>, row: FecIndependentExpenditureRow): void {
   const key = text(row.spender_native_id).toUpperCase();
-  const cents = Math.round(toNum(row.amount) * 100);
+  const cents = Math.round(asNumber(row.amount) * 100);
   const tally = tallies.get(key) ?? {
     names: new Map(),
     cents: 0,
@@ -136,7 +134,7 @@ export function aggregateOutsideSpending(
   let latestReceipt = '';
   for (const row of lines) {
     addLine(tallies, row);
-    const received = toIsoDate(row.receipt_date);
+    const received = formatIsoDate(row.receipt_date);
     if (received > latestReceipt) latestReceipt = received;
   }
   const sum = (pick: (tally: SpenderTally) => number) =>
