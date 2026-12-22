@@ -1,7 +1,8 @@
 # CivicLedger UX Design Standard (`CL-UX-1`)
 
-**Status:** Draft for review (do not apply UI changes until approved)  
-**Companion Specifications:** `docs/CODING_STANDARD.md` (`CL-SPEC-1`), `docs/VISUAL_DESIGN_STANDARD.md` (`CL-VIS-1`)  
+**Status:** Adopted and applied. The six decisions are recorded in Section 18.  
+**Companion Specifications:** `docs/CODING_STANDARD.md` (`CL-SPEC-1`), `docs/IA_STANDARD.md` (`CL-IA-1`), `docs/VISUAL_DESIGN_STANDARD.md` (`CL-VIS-1`)  
+**Order of precedence:** Section 0 of `docs/IA_STANDARD.md` is the owner's core concept. Where this document disagrees with it, Section 0 wins.  
 **Applies to:** All user flows, search ranking and intent detection, routing and URL state, error and empty states, page hierarchy, inline glossary explanations, copy, accessibility, mobile performance, and source-data transparency across `src/`.
 
 ---
@@ -20,11 +21,11 @@ CivicLedger is a public-records tool for **ordinary citizens, journalists, and c
 
 ### Rule Tagging
 Every rule is numbered (`UX-01` onward), testable, and tagged with its enforcement mode:
-- **`[SCRIPT]`** — Enforced automatically with zero allowlists by `npm run check`, `npm run check:search`, or a lightweight `npm run check:ux` check.
-- **`[REVIEW]`** — Verified via manual walkthrough, keyboard/screen-reader check, and file-by-file audit tracked in `docs/DAG_COMPLIANCE_INVENTORY.csv`.
+- **`[SCRIPT]`** — A check covers at least part of the rule, on the pages or files that Section 16 names. A pass does not prove the rule everywhere.
+- **`[REVIEW]`** — No script. Verified by a person through a manual walkthrough, keyboard/screen-reader check, and file-by-file audit tracked in `docs/DAG_COMPLIANCE_INVENTORY.csv`.
 
 ### Empirical Baseline Addressed by `CL-UX-1`
-All 19 defects measured on the live app prior to `CL-UX-1`:
+History: the 19 defects measured on the live app before `CL-UX-1`. File names and line numbers are from that time.
 1. `HR 1` matches letters `hr` inside names (Christopher Robinson, Dana Rohrabacher, Edward Rohrbough) instead of bill **H.R. 1**.
 2. `pfizer` ranks **Pitzer College** above **PFIZER INC**.
 3. `medicaire` returns nothing and suggests nothing.
@@ -55,7 +56,7 @@ Step count starts from the home page or an arriving deep link (`1` step = one de
 
 | ID | Task | Starting Point | Success Criterion | Max Steps |
 |---|---|---|---|---:|
-| **T1** | **Find a specific bill, rule, or executive order** (e.g., `H.R. 1`, `EO 12866`, `2060-AV09`) | Home page | Lands on the exact record profile with plain title, status/date, and summary visible above the fold | **2** |
+| **T1** | **Find a specific bill, rule, or executive order** (e.g., `H.R. 1`, `EO 14108`, `2060-AV09`) | Home page | Lands on the exact record profile with plain title, status/date, and summary visible above the fold. For an order outside the archive (e.g., `EO 12866`), a plain note says which orders the archive covers | **2** |
 | **T2** | **Look up a person, company, or agency** (e.g., `Pfizer`, `AOC`, `EPA`) | Home page | Distinguishes exact entity from same-name matches and opens the right profile showing key counts and source dates | **2** |
 | **T3** | **Understand a policy topic from a plain question** (e.g., `climate change`, `obamacare`, `drug prices`) | Home page | Reaches the matching topic briefing or popular law page with linked dashboards and related records | **2** |
 | **T4** | **Recover from a typo or unsupported search** (e.g., `medicaire`, `20001`, `boeing contracts`) | Home page | Sees a clear suggestion ("Did you mean Medicare?") or plain explanation of what *can* be searched, and recovers in one tap | **3** |
@@ -83,11 +84,11 @@ Step count starts from the home page or an arriving deep link (`1` step = one de
 - **`UX-05` `[SCRIPT]` — Deterministic Relevance Order:** Search results SHALL rank in strict priority order:
   1. **Exact structured ID or citation match** (bill number, EO, RIN, CFR, U.S.C., FEC ID, UEI, EIN, CIK, NPI, docket).
   2. **Exact canonical title / alias / acronym match** (e.g., `pfizer` → Pfizer Inc.; `aoc` → Alexandria Ocasio-Cortez; `obamacare` → Affordable Care Act).
-  3. **Curated Topic Lens match** when query is a policy phrase (e.g., `climate change` → Environment and clean water topic card above individual companies).
+  3. **Topic match** when the query is a policy phrase (e.g., `climate change` → Environmental Protection topic card above individual companies). Topics are the 32 official policy areas.
   4. **Exact token-prefix match** weighted by entity authority (primary agency / major law / parent company > PAC / witness / subordinate filing) and record richness.
   5. **All-token fuzzy / typo-tolerant match** (only when exact results are scarce or clearly worse).
   6. **Partial multi-word intent match** (after stripping intent modifiers like `contracts`, `spending`, `lobbying`, `rules`, `votes`, `bill`, `act`, `law`, `audit`, `filings` — e.g., `boeing contracts` finds Boeing and links directly to its awards/contracts section or dashboard).
-- **`UX-06` `[SCRIPT]` — Entity Authority Over Alphabetical/Substring Noise:** Parent companies, sitting/former federal legislators, federal agencies, major laws, and curated topics MUST outrank similarly spelled minor colleges, PACs, or isolated witness filings when name similarity is equal or stronger (`Pfizer Inc.` > `Pitzer College`; `Affordable Care Act` > PACs containing `"Obamacare"`).
+- **`UX-06` `[SCRIPT]` — Entity Authority Over Alphabetical/Substring Noise:** Parent companies, sitting/former federal legislators, federal agencies, major laws, and topics MUST outrank similarly spelled minor colleges, PACs, or isolated witness filings when name similarity is equal or stronger (`Pfizer Inc.` > `Pitzer College`; `Affordable Care Act` > PACs containing `"Obamacare"`).
 
 ### 3.3 Typo Tolerance, Synonyms, and Intent Modifiers
 - **`UX-07` `[SCRIPT]` — Typo Tolerance ("Did you mean"):** When a query returns zero exact results — or fewer than 2 high-confidence results — compute edit distance (Damerau-Levenshtein: distance ≤ 1 for 4–6 chars, ≤ 2 for ≥ 7 chars) against canonical entity names, agencies, topics, popular acts, and common search terms. Show `"No exact matches for 'medicaire'. Showing results for 'Medicare'."` or a clickable `"Did you mean Medicare?"` link.
@@ -95,13 +96,13 @@ Step count starts from the home page or an arriving deep link (`1` step = one de
   - **Public-law nicknames:** `obamacare` / `aca` → Affordable Care Act; `infrastructure bill` / `bipartisan infrastructure law` / `bil` → Infrastructure Investment and Jobs Act; `ira` → Inflation Reduction Act; `cares act` → CARES Act; `chips act` → CHIPS and Science Act; `clean water act` → Clean Water Act.
   - **Landmark cases:** `roe v wade` / `roe` → Roe v. Wade (or honest "Not in Supreme Court coverage — see related records" if absent from the source table); `loper bright` / `chevron` → Loper Bright Enterprises v. Raimondo.
   - **Legislator & agency shorthand:** `aoc` → Alexandria Ocasio-Cortez; `mt g` / `mtg` → Marjorie Taylor Greene; `fbi`, `epa`, `fda`, `irs`, `sec`, `fec`, `fcc`, `gao`, `cbo`, `doj`, `hhs`, `doe`, `dod`, `dhs`.
-  - **Policy phrases → topics/dashboards:** `climate change`, `global warming`, `emissions`, `clean water` → Environment and clean water; `drug prices`, `medicare`, `medicaid`, `prescription drugs`, `healthcare` → Health care; `electricity`, `power grid`, `solar`, `oil and gas` → Energy and clean grid; `deficit`, `national debt`, `taxes`, `federal spending` → Federal budget and spending.
+  - **Policy phrases → topics/dashboards:** `climate change`, `global warming`, `emissions`, `clean water` → Environmental Protection; `drug prices`, `medicare`, `medicaid`, `prescription drugs`, `healthcare` → Health; `electricity`, `power grid`, `solar`, `oil and gas` → Energy; `deficit`, `national debt`, `federal spending` → Economics and Public Finance; `taxes` → Taxation. The live list is `src/data/searchAliases.ts`.
   - **Intent modifier stripping:** `contracts`, `grants`, `awards`, `lobbying`, `donations`, `pac`, `rules`, `regulations`, `votes`, `hearings`, `bills`, `law`, `act`, `stock trades`, `disclosures`, `filings`, `recusal`. When a modifier is stripped, surface a **deep link** to the matching dashboard/tab for that entity (e.g., `boeing contracts` → Pfizer/Boeing profile + direct link `"View federal contracts mentioning Boeing"`).
 
 ### 3.4 Grouping, Deduplication & Disambiguation
 - **`UX-09` `[SCRIPT]` — Merge Identical Records, Disambiguate Same-Name Entities:**
   - Two rows with the same canonical `archetype` and `key` MUST NEVER appear twice in search results (`PFIZER INC` appearing twice is a bug).
-  - Different entities that share a display name (e.g., three people named `John Roberts`) MUST include a **secondary disambiguator line** (role, employer/organization, state/district, committee, or date range — e.g., `"Witness · U.S. Supreme Court"`, `"Witness · Heritage Foundation · 2019"`). If the source data lacks any distinguishing attribute, label it `"Unverified identity — source provides name only"` and include the source table name.
+  - Different entities that share a display name (e.g., three people named `John Roberts`) MUST include a **secondary disambiguator line** (role, employer/organization, state/district, committee, or date range — e.g., `"Witness · U.S. Supreme Court"`, `"Witness · Heritage Foundation · 2019"`). If the source data has nothing to tell them apart, say so in plain words, as the site does: `"Another record with this name, not confirmed as the same person"`. Never show a table name or an internal ID (principle 3).
 - **`UX-10` `[REVIEW]` — Clean Grouping on Results Page:** Group results into clear scannable sections only when ≥ 2 kinds match: `Best match` (optional single top card for exact ID/alias), `Topics and dashboards`, and `Matching records` (filterable by record type). Never show empty section headings.
 
 ### 3.5 Zero-Results & Non-Searchable Guidance
@@ -111,9 +112,9 @@ Step count starts from the home page or an arriving deep link (`1` step = one de
   3. At least **one** concrete next step: `"Did you mean …"` suggestion, `"Search examples"` (3–4 clickable chips covering a bill, agency, company, and topic), or a direct link to browse dashboards.
 - **`UX-12` `[SCRIPT]` — Never Match Against Internal Keys or Raw HTML:** Display snippets and match explanations use human-readable names, never raw `urn:ref:...` or `org_...` slugs unless the user literally searched for that ID.
 
-### 3.6 Fixed Search Benchmark Table (46 Queries)
+### 3.6 Search Benchmark Table (First 46 Queries)
 
-These 46 queries form the regression suite for `npm run check:search`. Every row asserts the **top result** (`#1`) or **explicit required response state** when the record is unsupported or outside coverage.
+These 46 queries are the first cases in `npm run check:search`; more were added later, and the full list is `CASES` in `scripts/check-search.ts`. Each row gives the **top result** (`#1`) that a reader should get, or the **required response** when the record is unsupported or outside coverage. The assertion in the script can be looser than the row; the row is the goal.
 
 | # | Query | Category | Expected #1 Result / Required Response | Defect / Rule |
 |---:|---|---|---|---|
@@ -124,8 +125,8 @@ These 46 queries form the regression suite for `npm run check:search`. Every row
 | 5 | `117-hr-5376` | Bill key | **Inflation Reduction Act** (`117-hr-5376`) | UX-02 |
 | 6 | `116-hr-748` | Bill key | **CARES Act** (`116-hr-748`) | UX-02 |
 | 7 | `S 1` | Bill ID | Senate bill **S. 1** (most recent Congress; no substring hits) | UX-03 |
-| 8 | `EO 12866` | Exec order | **Executive Order 12866** (`eo-12866`) | UX-02 |
-| 9 | `E.O. 12866` | Exec order | **Executive Order 12866** (`eo-12866`) | UX-02 |
+| 8 | `EO 12866` | Exec order | Plain note that this order is not in the archive, and which orders the archive covers (never another record as #1) | UX-02, UX-11 |
+| 9 | `E.O. 12866` | Exec order | Same note as `EO 12866` | UX-02, UX-11 |
 | 10 | `2060-AV09` | RIN | Federal rule **2060-AV09** | UX-02 |
 | 11 | `2060-av09` | RIN (lower) | Federal rule **2060-AV09** | UX-02, UX-04 |
 | 12 | `33 U.S.C. 1251` | U.S. Code | Statute **33 U.S.C. 1251** | UX-02 |
@@ -133,8 +134,8 @@ These 46 queries form the regression suite for `npm run check:search`. Every row
 | 14 | `pfizer` | Company | **Pfizer Inc.** (above Pitzer College; deduplicated — appears once) | Defect 2, 5, UX-06, UX-09 |
 | 15 | `PFIZER INC` | Company (caps) | **Pfizer Inc.** (normalized display case; appears once) | Defect 5, UX-04, UX-09 |
 | 16 | `eli lilly` | Company | **Eli Lilly and Company** | UX-05 |
-| 17 | `medicaire` | Typo | Suggests **Medicare** → **Health care** topic / Medicare dashboard (zero dead-end) | Defect 3, UX-07 |
-| 18 | `enviroment` | Typo | Suggests **Environment** → **Environment and clean water** topic | UX-07 |
+| 17 | `medicaire` | Typo | Suggests **Medicare** → **Health** topic / Medicare dashboard (zero dead-end) | Defect 3, UX-07 |
+| 18 | `enviroment` | Typo | Suggests **Environment** → **Environmental Protection** topic | UX-07 |
 | 19 | `infrastucture` | Typo | Suggests **Infrastructure** → **Infrastructure Investment and Jobs Act** | UX-07 |
 | 20 | `pfiezer` | Typo | Suggests **Pfizer** → **Pfizer Inc.** | UX-07 |
 | 21 | `bidget` | Typo | Suggests **Budget** → **Federal budget, debt, and CBO history** dashboard | UX-07 |
@@ -145,8 +146,8 @@ These 46 queries form the regression suite for `npm run check:search`. Every row
 | 26 | `aoc` | Person alias | **Alexandria Ocasio-Cortez** (Member of Congress) | Defect 4, UX-08 |
 | 27 | `obamacare` | Law nickname | **Affordable Care Act** (`111-hr-3590`) above any PAC | Defect 4, UX-06, UX-08 |
 | 28 | `aca` | Law acronym | **Affordable Care Act** (`111-hr-3590`) | UX-03, UX-08 |
-| 29 | `climate change` | Policy topic | **Environment and clean water** topic card above companies | Defect 4, UX-05, UX-08 |
-| 30 | `drug prices` | Policy topic | **Health care** topic or **Medicare and Medicaid drug spending and hospitals** dashboard | UX-08 |
+| 29 | `climate change` | Policy topic | **Environmental Protection** topic card above companies | Defect 4, UX-05, UX-08 |
+| 30 | `drug prices` | Policy topic | **Health** topic or **Medicare and Medicaid drug spending and hospitals** dashboard | UX-08 |
 | 31 | `clean water act` | Popular act | **Clean Water Act** popular act profile | UX-05 |
 | 32 | `epa` | Agency acronym | **Environmental Protection Agency** (federal agency profile) | UX-03, UX-06 |
 | 33 | `fda` | Agency acronym | **Food and Drug Administration** (federal agency profile) | UX-03, UX-06 |
@@ -157,11 +158,11 @@ These 46 queries form the regression suite for `npm run check:search`. Every row
 | 38 | `charles grassley` | Legislator | **Chuck / Charles Grassley** (Member of Congress) | UX-05 |
 | 39 | `nancy pelosi` | Legislator | **Nancy Pelosi** (Member of Congress) | UX-05 |
 | 40 | `mike johnson` | Legislator | **Mike Johnson** (Member of Congress, disambiguated from other Mike Johnsons) | UX-09 |
-| 41 | `lobbying disclosures` | Dashboard intent | **Lobbying filings and FEC outside spending** dashboard | UX-05, UX-08 |
+| 41 | `lobbying disclosures` | Dashboard intent | **Lobbying, outside spending, and FEC legal matters** dashboard | UX-05, UX-08 |
 | 42 | `federal budget` | Dashboard intent | **Federal budget, debt, and CBO history** dashboard | UX-05, UX-08 |
-| 43 | `20001` | Unsupported (ZIP) | Explicit guidance: `"ZIP codes aren't searchable yet. Try a state, city, bill number, agency, or organization name."` + examples | Defect 4, UX-02, UX-11 |
+| 43 | `20001` | Unsupported (ZIP) | Explicit guidance: `"ZIP codes aren't searchable yet. Try a bill number, agency, organization name, or policy topic."` + examples | Defect 4, UX-02, UX-11 |
 | 44 | `nope-zz` | Zero results | Honest zero-results message with clickable search examples (no broken/empty state) | UX-11 |
-| 45 | `   ` (whitespace) | Empty query | Prompt to enter a name, bill number, topic, or ID; document title is `"Search · CivicLedger"` (never `"Results for"`) | Defect 14, UX-11 |
+| 45 | `   ` (whitespace) | Empty query | Prompt to enter a name, bill number, topic, or ID; document title is `"Search public records · CivicLedger"` (never `"Results for"`) | Defect 14, UX-11 |
 | 46 | `Unknown` | Placeholder key | Never returns a fake entity profile (`federal-rule/Unknown` blocked); zero-results or guidance copy | UX-11, Axiom I |
 
 *(Benchmark rule: if a named entity like Roe v. Wade or Boeing is absent from the underlying catalog slice, the search test explicitly verifies the **honest not-covered / zero-results guidance** — never a wrong PAC or audit promoted as #1.)*
@@ -198,12 +199,13 @@ These 46 queries form the regression suite for `npm run check:search`. Every row
 - **`UX-19` `[SCRIPT]` — Truthful Contextual Back Link:** Never show `"Back to search"` when the user arrived directly via URL, bookmark, or home page (`history` has no prior search entry).
   - From a search → `"Back to search results"` (or `Back to “pfizer”`).
   - From a dashboard/topic/profile → `"Back to <title>"`.
-  - Direct landing (empty in-app history) → `"Browse home"` (with Home icon, never a misleading "Back to…").
+  - Direct landing (empty in-app history) → `"Back to home"`, which is where the button goes. Never name a page the reader has not visited.
 - **`UX-20` `[SCRIPT]` — Unknown Route Handling:** Unknown hash routes (e.g., `#/bogus/path`) MUST render a dedicated **Page not found** view (HTTP-style 404 UX) — never silently render the Home page.
 - **`UX-21` `[SCRIPT]` — Clean Document Titles:** Every view sets a truthful `<title>` ending in `· CivicLedger`:
-  - Home: `CivicLedger · Search public federal records`
-  - Search with query: `Results for “<query>” · CivicLedger`
-  - Search empty: `Search · CivicLedger` (never `Results for · CivicLedger`)
+  - Home: `Search across government. · CivicLedger`
+  - Search with query: the page heading, which holds the query, then `· CivicLedger`
+  - Search empty: `Search public records · CivicLedger` (never `Results for · CivicLedger`)
+  - Topic or dashboard: `<title> · CivicLedger`
   - Profile (found): `<Entity title> · CivicLedger` (never generic `Public record` once loaded)
   - Not found: `Page not found · CivicLedger` / `Record not found · CivicLedger`
 
@@ -224,7 +226,7 @@ These 46 queries form the regression suite for `npm run check:search`. Every row
 | **Not found (invalid route / ID)** | Dedicated centered card with search box; **no Retry button** | **Topic:** `"We couldn’t find that topic."` **Dashboard:** `"This dashboard link doesn’t match any published dashboard."` **Profile:** `"No public record matches “<key>”."` *(Never use `<key>` as a record title.)* **Route:** `"Page not found."` | Search box + 2–3 relevant links (`Browse dashboards`, `Return home`, or closest matches) |
 | **Not covered (out of range)** | Neutral info notice (`bg-info-bg`) — never `0` | `"Source records don’t cover <range/entity type> (available: <covered range>)."` | Link to official external source if verified |
 
-- **`UX-23` `[SCRIPT]` — No Contradictory Headings on Error:** When a directory/search request fails, the page heading MUST switch to `"Search unavailable"` (never leave `"2 matches for EPA"` beside an error alert).
+- **`UX-23` `[REVIEW]` — No Contradictory Headings on Error:** When a directory/search request fails, the page heading MUST switch to `"Search unavailable"` (never leave `"2 matches for EPA"` beside an error alert).
 - **`UX-24` `[SCRIPT]` — No Impossible Retry Buttons:** Invalid IDs, unknown routes, unknown topics, and 400/404 responses MUST NOT render a `Retry` button. Reserve `Retry` / `Try again` strictly for transient failures (network errors, timeouts, 429, 5xx).
 - **`UX-25` `[SCRIPT]` — Never Return `null` for a View:** `AppMainRouter` and view components MUST never return `null` when a selected topic, dashboard, or route fails to resolve.
 
@@ -236,20 +238,20 @@ These 46 queries form the regression suite for `npm run check:search`. Every row
   1. **What is this?** (Plain title, entity/record type label, 1–2 sentence plain-English summary — including **what matters most** for high-density entities like EPA.)
   2. **How big / active is it?** (3–5 core headline figures with coverage/date note, **never truncated**.)
   3. **What can I do next?** (1 primary in-site action, e.g., jump to records or compare/filter inside the dashboard.)
-- **`UX-27` `[REVIEW]` — Progressive Disclosure for Large Profiles:** Profiles exceeding **800 words** or **4 data tables** (e.g., EPA at 2,643 words / 135 links / 64 external links) SHALL:
-  - Start with a **Summary ("At a glance")** paragraph (2–3 sentences synthesizing the top facts).
+- **`UX-27` `[REVIEW]` — Insight First, Tables One Click Down:** Under rule 0.4 of `docs/IA_STANDARD.md`, full tables on a profile sit behind `Show the data` or a similar control. None is open by default, including the most relevant ones. Every profile SHALL:
+  - Start with a **Summary ("At a glance")** paragraph (2–3 sentences of the top facts), then highlighted figures or a chart.
   - Show a compact **Jump to section** table of contents on desktop and collapsible list on phone.
-  - Default **secondary/long-tail tables** (beyond the top 2 most relevant tables) and **raw relationship lists beyond 10 rows** to collapsed `<details>` / disclosure panels labeled with exact row counts (e.g., `"Show 54 more related organizations"`).
+  - Keep **all full tables** and **relationship lists beyond 10 rows** in collapsed panels labeled with what they hold and how many rows (e.g., `"Show 54 more related organizations"`).
   - Keep **default visible word count ≤ 1,200 words** and **default visible external links ≤ 15** before expanding disclosures (all records remain reachable in 1 click).
 - **`UX-28` `[REVIEW]` — Primary Action Stays On Site:** The single primary filled button (`bg-accent`) on any profile, topic, or dashboard MUST perform the core **in-site** action (e.g., `"Explore EPA records"`, `"Search this dashboard"`). Links leaving CivicLedger (Federal Register, Congress.gov, FEC.gov) MUST use **secondary or link styling**, never the primary CTA slot.
-- **`UX-29` `[SCRIPT]` — No Repeated Tile Boilerplate:** Remove repeated `"Jump to records"` labels from every `StatTile`. A stat tile is either purely informational or a clean interactive tile with a concise accessible label (`aria-label="4,569 federal rules — jump to rules table"`) and subtle visual cue.
+- **`UX-29` `[REVIEW]` — No Repeated Tile Boilerplate:** Remove repeated `"Jump to records"` labels from every `StatTile`. A stat tile is either purely informational or a clean interactive tile with a concise accessible label (`aria-label="4,569 federal rules — jump to rules table"`) and subtle visual cue.
 
 ---
 
 ## 8. In-Place Term Explanations & Acronym Glossary
 
-- **`UX-30` `[SCRIPT]` — First-Use Explanation in Place:** Every unfamiliar federal acronym or technical term listed in Section 8.1 MUST either be spelled out on first visible use on a page (e.g., `"Office of Information and Regulatory Affairs (OIRA)"`) **or** wrapped in a reusable accessible `<TermDef term="OIRA" />` component (dotted underline, tap/hover/focus popover or `<abbr title="…">` plus keyboard-reachable button popover — never hover-only on touch).
-- **`UX-31` `[REVIEW]` — Ban Internal Jargon in Reader Copy:** Replace `"entity graph"` → `"linked public records"`, `"DDK"` (in prose) → `"source data catalog"`, `"archetype"` → `"record type"`, `"dossier"` → `"profile"`, `"rollup"` → `"totals including child offices"`, `"verified trails"` → `"multi-table query recipes"` (only inside the data drawer), `"direct joins"` → `"connected tables"`.
+- **`UX-30` `[REVIEW]` — First-Use Explanation in Place:** Every unfamiliar federal acronym or technical term listed in Section 8.1 MUST either be spelled out on first visible use on a page (e.g., `"Office of Information and Regulatory Affairs (OIRA)"`) **or** wrapped in a reusable accessible `<TermDef term="OIRA" />` component (dotted underline, tap/hover/focus popover or `<abbr title="…">` plus keyboard-reachable button popover — never hover-only on touch).
+- **`UX-31` `[SCRIPT]` — Ban Internal Jargon in Reader Copy:** Replace `"entity graph"` → `"linked public records"`, `"DDK"` (in prose) → `"source data catalog"`, `"archetype"` → `"record type"`, `"dossier"` → `"profile"`, `"rollup"` → `"totals including child offices"`, `"verified trails"` → `"multi-table query recipes"` (only inside the data drawer), `"direct joins"` → `"connected tables"`.
 
 ### 8.1 Mandatory Interface Glossary (Grounded in `src/` Scan)
 
@@ -292,7 +294,7 @@ These 46 queries form the regression suite for `npm run check:search`. Every row
 | **IRS** | Internal Revenue Service | Federal tax agency collecting revenue and publishing tax-exempt/527 group filings. |
 | **LCV** | League of Conservation Voters | Advocacy group publishing an annual environmental voting scorecard for members of Congress. |
 | **LDA** | Lobbying Disclosure Act | Law requiring lobbyists to report who pays them, how much, and which agencies/bills they contact. |
-| **MUR** | Matter Under Review | A formal FEC enforcement investigation into alleged campaign-finance violations. |
+| **MUR** | Matter Under Review | A case the FEC opens to review an alleged campaign-finance violation. It is not a finding that a law was broken. |
 | **NAICS** | North American Industry Classification System | Standard 2-to-6-digit codes categorizing businesses by industry. |
 | **NOAA** | National Oceanic and Atmospheric Administration | Agency covering weather, climate, fisheries, and coastal monitoring. |
 | **NPI** | National Provider Identifier | A unique 10-digit ID assigned to healthcare clinicians and organizations in the U.S. |
@@ -320,7 +322,7 @@ These 46 queries form the regression suite for `npm run check:search`. Every row
 ## 9. Links, Buttons & External Links
 
 - **`UX-32` `[REVIEW]` — Action-First Button & Link Wording:** Button labels start with a clear verb naming the exact result (`"Search records"`, `"Download CSV"`, `"Copy link"`, `"Show 40 more"`, `"View source data"`). Avoid vague labels (`"Click here"`, `"Submit"`, `"Learn more"`, `"Go"`, `"Open"`).
-- **`UX-33` `[SCRIPT]` — External Links Clearly Marked & Safe:** Every link navigating off CivicLedger MUST:
+- **`UX-33` `[REVIEW]` — External Links Clearly Marked & Safe:** Every link navigating off CivicLedger MUST:
   - Carry `target="_blank" rel="noopener noreferrer"`.
   - Render an external-link icon (`ExternalLink`, `aria-hidden="true"`) **plus** an accessible indication (`<span className="sr-only"> (opens in new tab)</span>` or explicit destination name like `"View on Congress.gov"`).
   - Never masquerade as an internal route or primary CTA.
@@ -331,7 +333,7 @@ These 46 queries form the regression suite for `npm run check:search`. Every row
 ## 10. Tables, Filters, Exports & Source Drawer
 
 - **`UX-35` `[REVIEW]` — Human Columns First; Hide Internal Plumbing:** Default visible columns in both main data tables and the **Source tables drawer** preview MUST begin with human-readable columns (title, name, date, amount, agency/status). Internal columns (`source_record_id`, `commit_sha`, `release_id`, `ingest_timestamp`, `row_hash`, `raw_json`, `urn`, `__index`) MUST be hidden by default behind a `"Show technical columns"` toggle (still included only when explicitly toggled or requested in raw Parquet/SQL export).
-- **`UX-36` `[SCRIPT]` — Hide Zero-Count Source Drawer Modes:** In `DdkEtlDrawer.tsx`, never open on disabled chips showing `"Verified trails 0"` or `"Direct joins 0"`. Hide modes with count `0` (or replace with one calm note: `"No cross-table recipes exist for this table yet."`) and auto-select `"Single table"`.
+- **`UX-36` `[REVIEW]` — Hide Zero-Count Source Drawer Modes:** In `DdkEtlDrawer.tsx`, never open on disabled chips showing `"Verified trails 0"` or `"Direct joins 0"`. Hide modes with count `0` (or replace with one calm note: `"No cross-table recipes exist for this table yet."`) and auto-select `"Single table"`.
 - **`UX-37` `[REVIEW]` — Filter Clarity & Reset:** Show active filter count and a `"Clear filters"` action whenever ≥ 1 filter or table search is active. Filters update results immediately (debounced `150ms` for text input) and never wipe the user's input on error.
 - **`UX-38` `[REVIEW]` — Honest CSV Exports:** Every CSV export MUST:
   - Match the currently filtered view (or explicitly state `"Exports all <N> records"`).
@@ -368,8 +370,8 @@ These 46 queries form the regression suite for `npm run check:search`. Every row
   - Focus is not obscured by sticky headers (`scroll-margin-top` on anchors and targets).
   - Modals and drawers trap focus while open, close on `Escape`, and restore focus to the triggering button on close.
   - Route transitions move focus to `<main>` (without jumping scroll when restoring scroll position).
-- **`UX-48` `[SCRIPT]` — Status & Error Announcements:** Async loading/completion notices use `role="status"` (`aria-live="polite"`); blocking/failed fetch errors use `role="alert"`.
-- **`UX-49` `[SCRIPT]` — Reduced Motion:** Respect `@media (prefers-reduced-motion: reduce)` globally — disable transitions, smooth scrolling, and pulsing skeletons when enabled.
+- **`UX-48` `[REVIEW]` — Status & Error Announcements:** Async loading/completion notices use `role="status"` (`aria-live="polite"`); blocking/failed fetch errors use `role="alert"`.
+- **`UX-49` `[REVIEW]` — Reduced Motion:** Respect `@media (prefers-reduced-motion: reduce)` globally — disable transitions, smooth scrolling, and pulsing skeletons when enabled.
 - **`UX-50` `[REVIEW]` — Non-Color Meaning & Form Labels:** Never convey status, party, chart series, or errors by color alone (pair with text or distinct shape/dash pattern). Every input, select, and filter control has an explicit programmatic `<label>` or `aria-label`, never placeholder-only.
 - **`UX-51` `[SCRIPT]` — Target Size (WCAG 2.2 SC 2.5.8 + Phone Floor):** Every interactive control meets `≥ 24×24px` on desktop and `≥ 44×44px` on phone (`390px`), matching `CL-VIS-1`.
 
@@ -377,11 +379,11 @@ These 46 queries form the regression suite for `npm run check:search`. Every row
 
 ## 14. Performance Budgets for a Phone
 
-Targets measured on a `390px` viewport (simulated mid-tier phone / 4× CPU slowdown where applicable; initial load checks run lightweight in CI without heavy parallel crawls):
+Targets measured on a `390px` viewport (simulated mid-tier phone / 4× CPU slowdown where applicable; run one page at a time):
 
 - **`UX-52` `[SCRIPT]` — Bundle Size Ceilings (Build Output):**
-  - Initial entry JS chunk: **`≤ 250 kB` gzip** (current `index-*.js` is `214.09 kB` gzip — maintain headroom).
-  - Total CSS bundle: **`≤ 25 kB` gzip** (current is `9.08 kB` gzip).
+  - Initial entry JS chunk: **`≤ 250 kB` gzip** (`npm run build` prints the current size).
+  - Total CSS bundle: **`≤ 25 kB` gzip**.
   - Route views (`InsightDashboardView`, `LiveArchetypeView`, `DdkEtlDrawer`) stay lazy-loaded.
 - **`UX-53` `[REVIEW]` — Core Web Vitals Targets (Phone):**
   - **LCP (Largest Contentful Paint):** `≤ 2.5s` on warm cache, `≤ 4.0s` cold.
@@ -406,45 +408,44 @@ Targets measured on a `390px` viewport (simulated mid-tier phone / 4× CPU slowd
 
 ---
 
-## 16. Enforcement Plan (Lightweight for This Container)
+## 16. Enforcement
 
-To keep CI fast and avoid container hangs, enforcement splits into **zero-browser unit/static gates** and **single-page / small-sample browser checks**:
+No CI service runs these; someone has to. Each script lists its exact cases at the top of the file, and that list is what a pass covers.
 
-| Gate | Command | What It Enforces | Runtime Target |
-|---|---|---|---|
-| **Existing standards gate (extended)** | `npm run check` (`scripts/check-standards.ts`) | Adds static checks for: `SearchBar` combobox ARIA (`UX-13`), banned raw error strings like `'Failed to fetch'` (`UX-22`), banned internal jargon (`'entity graph'`, `'Invalid insight dashboard ID'`) (`UX-22`, `UX-31`), `return null` in `AppMainRouter` (`UX-25`), external links missing `rel="noopener noreferrer"` (`UX-33`), repeated `"Jump to records"` (`UX-29`), empty `<title>` guard (`UX-21`), `prefers-reduced-motion` rule (`UX-49`), bundle gzip ceilings (`UX-52`), and CSV inventory coverage (already active as Rule 17). | **< 4s** (no browser) |
-| **New: Search quality gate** | `npm run check:search` (`scripts/check-search.ts`) | Runs all **46 benchmark queries** from Section 3.6 directly against the search/intent/alias/ranking module (pure unit/in-process mode with stubbed/cached index + optional `--live` mode for sampling 3–5 live queries). Zero browser required. Enforces `UX-02` through `UX-12`. | **< 3s** offline |
-| **New: UX flow gate** | `npm run check:ux` (`scripts/check-ux.ts`) | Lightweight headless Playwright smoke check over **only 6 focused journeys** (one page at a time, sequential, `concurrency=1`): (1) combobox keyboard arrows/Enter/Esc + ARIA live announcement, (2) search `?type=` filter persists across Back, (3) Back restores scroll position `±40px`, (4) unknown route / topic / dashboard / profile render honest Not Found without Retry or blank screen, (5) direct profile load does not show `"Back to search"`, (6) single `<h1>`, landmarks, skip link, and no internal columns in first drawer view. | **< 35s** sequential |
+| Command | What it is for | Needs |
+|---|---|---|
+| `npm run check` | The static scan (`scripts/check-standards.ts`): raw technical errors in components (`UX-22`, `UX-43`) and banned internal words (`UX-31`). It also runs the unit tests, which cover page titles, back labels, not-found views and the shared state, link and glossary components (`UX-19`, `UX-21`, `UX-22`, `UX-25`), and the bundle size limits (`UX-52`). | No browser |
+| `npm run check:search` | Asks the running search for each benchmark query and compares the answer (`UX-02` to `UX-09`, `UX-11`, `UX-12`). With `--offline` it asks no server: it looks only at how each query is understood, so it says nothing about what a reader gets back. | The built site and the live catalog |
+| `npm run check:ux` | A handful of reader journeys in a real browser: the search box by keyboard and its announcement (`UX-13` to `UX-15`), filter and scroll position after Back (`UX-17`, `UX-18`), not-found pages without Retry (`UX-20`, `UX-24`), the back label on a direct visit (`UX-19`), landmarks and headings (`UX-45`, `UX-46`), and focus after moving to a new page (`UX-47`). On ten pages it also looks for layout shift, sideways scroll, third-party hosts (`UX-58`), repeated requests and automated accessibility errors. | A browser and the live catalog |
+| `npm run check:visual` | Touch target sizes (`UX-51`), with the rest of `docs/VISUAL_DESIGN_STANDARD.md`. | A browser and the live catalog |
 
-*(Do **not** bundle `check:ux` inside `npm run check` so `npm run check` remains fast and safe in resource-constrained containers. `check:search` runs fast enough to stay standalone or run alongside `npm run check` once live index mocking is in place.)*
+The browser checks stay out of `npm run check` so that it runs quickly and offline. Run them before a release.
+
+A banned word or phrase that has to stay, such as a glossary entry that explains it, is an exception that must be visible in the code with its reason.
 
 ---
 
-## 17. Compliance Inventory CSV Schema (`docs/DAG_COMPLIANCE_INVENTORY.csv`)
+## 17. Review Inventory (`docs/DAG_COMPLIANCE_INVENTORY.csv`)
 
-Three new columns will be added when Step 2 (implementation) begins — matching the `visual_*` pattern from `CL-VIS-1`:
+Three columns record the file-by-file UX review. Rule 17 of `npm run check` checks the format; it cannot tell whether the review was good.
 
 | Column Name | Allowed Values | Semantics |
 |---|---|---|
-| `ux_status` | `compliant`, `needs_fix`, `not_applicable` | `not_applicable` for pure backend/config/type/test files with no user-facing flow, search, copy, state, or UX impact; `needs_fix` for any file with remaining `CL-UX-1` issues; `compliant` once verified against applicable rules |
-| `ux_reviewed` | `yes`, `no` | Set to `yes` **only** after reading the file and auditing it against `CL-UX-1` (no canned/bulk notes) |
-| `ux_notes` | Plain text (CSV-escaped) | Unique, file-specific note naming the exact behavior/copy/ARIA check performed and what changed |
-
-### Completion Criteria for Step 2
-- `npm run check` passes (including all new static UX checks and Rule 17 CSV coverage).
-- `npm run check:search` passes **46/46** benchmark queries.
-- `npm run check:ux` passes all 6 sequential Playwright flows.
-- `docs/DAG_COMPLIANCE_INVENTORY.csv` has **0** `ux_status = needs_fix`, **0** `ux_reviewed = no`, and **0** missing source files.
+| `ux_status` | `pass`, `needs_fix`, `not_applicable`, `not_reviewed` | `not_applicable` for files with no user-facing flow, search, copy or state; `needs_fix` while any `CL-UX-1` issue is open; `not_reviewed` until someone has read the file |
+| `ux_reviewed` | `yes`, `no` | `yes` **only** after reading the file as it is now against `CL-UX-1` |
+| `ux_notes` | Plain text (CSV-escaped) | What was checked in this file and what changed. No bulk or canned notes |
 
 ---
 
-## 18. Open Decisions for Review
+## 18. Decisions
 
-Please confirm your preference on these six points before I change any interface code:
+These six points were open while this standard was a draft. This is how the site works now.
 
-1. **Typo auto-correction vs. suggestion link (`UX-07`):** When a query like `medicaire` returns zero exact matches, should we **auto-show** results for `Medicare` with a clear notice (`"Showing results for Medicare. Search medicaire instead"`), or show zero matches with a clickable `"Did you mean Medicare?"` link? *(Recommendation: auto-show corrected results with an opt-out link — faster for citizens on phones.)*
-2. **ZIP code search (`#43`, `20001`):** Should `20001` only show helpful guidance (`"ZIP codes aren't searchable yet"`), or should we check whether any catalog table maps ZIP codes to congressional districts/states and link there if real data exists? *(Recommendation: guidance only unless a verified ZIP-to-district source table exists in the catalog.)*
-3. **Unknown records (`Roe v. Wade`, `#24`):** If a widely searched landmark case or act is *not* present in the underlying catalog, should it have a curated alias note explaining what court/law range *is* covered, rather than silently returning zero matches? *(Recommendation: yes — keeps expectations honest without fabricating records.)*
-4. **In-place glossary presentation (`UX-30`):** Do you prefer **subtle dotted underline + click/tap popover** (works on phones & keyboard), **first-use parenthetical expansion** (e.g., `Office of Information and Regulatory Affairs (OIRA)`), or a **hybrid** (expand the top acronyms once in the header/summary, `<TermDef>` popover inside dense tables)? *(Recommendation: hybrid.)*
-5. **High-density profiles like EPA (`UX-27`):** Should tables beyond the top 2 default **collapsed** with row counts shown (`"Show 412 hearings"`), keeping the full data 1 click away, while preserving the desktop jump-to-section menu? *(Recommendation: yes — cuts cognitive load and phone scroll dramatically.)*
-6. **Legacy ALL-CAPS entity names (`UX-04`):** Is rule-based title casing (preserving known acronyms like `LLC`, `INC.`→`Inc.`, `PAC`, `EPA`, `U.S.`) acceptable for display when the source table stores `PFIZER INC` or `BOEING COMPANY`? *(Recommendation: yes, keeping the exact legal name available in the source identifiers block.)*
+| # | Question | How it works |
+|---|---|---|
+| 1 | Typos (`UX-07`) | Results for the corrected word are shown at once, with a notice that says so. |
+| 2 | ZIP codes (`20001`) | Not searchable. The page says so and suggests what to search for instead. |
+| 3 | Well-known records that the source does not hold | A plain note says what the source covers. No other record is put in first place. |
+| 4 | Glossary (`UX-30`) | Both ways: names are spelled out where there is room, and a tap-to-open definition (`src/components/ui/TermDef.tsx`) explains the term elsewhere. |
+| 5 | Tables on large profiles (`UX-27`) | Decided by the owner's core concept: all full tables sit one click down. |
+| 6 | Names in capital letters (`UX-04`) | Shown in normal case by rule, keeping acronyms such as LLC, PAC and EPA. |

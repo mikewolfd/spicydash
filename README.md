@@ -1,50 +1,79 @@
 # CivicLedger
 
-Unified federal records search and research platform across the Legislative, Executive, and Judicial branches, powered directly by public DDK Parquet catalogs (`data.spicygov.ai`).
+A search engine and dashboard site for US federal public records. It helps curious people find things and shows them what stands out, and it keeps the full data one click down for researchers and policy staff. The core concept is Section 0 of [`docs/IA_STANDARD.md`](docs/IA_STANDARD.md).
 
-## Architecture Overview
+The records come from the public data catalog at `data.spicygov.ai` and its related catalogs, read live.
 
-- **Frontend (`src/App.tsx`, `src/components/`, `src/utils/`)**: React 19 + TypeScript (strict mode) + Tailwind CSS v4 + Vite 8. Hash-routed SPA with lazy-loaded dashboard, entity dossier, and source-data drawer views wrapped in React `ErrorBoundary`.
-- **Backend (`server.ts`, `src/server/`)**: Express 4 server mounting Vite middleware in development and serving `dist/` in production. Reads bounded Parquet slices over HTTP range requests via `hyparquet` + `hyparquet-compressors`, builds an in-memory multi-catalog graph index, and exposes typed JSON/CSV endpoints under `/api/*`.
-- **Shared Core**:
-  - `src/config/catalogUrls.ts` — Single source of truth for all public DDK catalog and federation pointer URLs.
-  - `src/utils/civicPrimitives.ts` — Shared coercion (`asString`, `asNumber`), boundary-aware truncation, ordinal formatting, Congress session formatting, and canonical bill code labels.
-  - `src/server/ttlCache.ts` — Bounded LRU `TtlCache` with in-flight promise coalescing to prevent duplicate upstream fetches and unbounded memory growth.
-  - `src/server/httpHelpers.ts` — Shared security headers, query clamping, sanitized CSV download headers, cached JSON responses, and uniform async route error envelopes.
+## How it is built
 
-## Quick Start
+- **Browser side (`src/App.tsx`, `src/components/`, `src/hooks/`)**: React 19, TypeScript in strict mode, Tailwind CSS 4 and Vite 8. A single page that routes on the part of the address after `#`.
+- **Server (`server.ts`, `src/server/`)**: Express 4. It reads only the parts it needs of remote Parquet files, keeps an in-memory index of how people and organizations connect, and serves JSON and CSV under `/api/`.
+- **Shared code**:
+  - `src/config/catalogUrls.ts`: every catalog address.
+  - `src/utils/civicPrimitives.ts`: converting and formatting values, bill codes and Congress names.
+  - `src/utils/ttlCache.ts`: the one cache, limited in size and age, which also joins identical requests.
+  - `src/server/httpHelpers.ts`: security headers, input limits, CSV downloads and error responses.
+  - `src/data/dashboardCatalog.ts`: the names, addresses and groups of the dashboards.
+
+## Quick start
+
+Needs Node 22.12 or newer.
 
 ```bash
 npm install
 npm run dev
 ```
 
-The server listens on `http://0.0.0.0:3000` by default (override with `PORT` and `HOST` in `.env`, see `.env.example`).
+Then open `http://localhost:3000`. Set another port with `PORT` in `.env` (copy `.env.example`). The server listens on every network interface of the machine, so others on the same network can reach it.
 
-## Scripts
+To run the built site from `dist/` instead of the development server:
 
-| Command | Purpose |
+```bash
+npm run build
+NODE_ENV=production npm start
+```
+
+## Checks
+
+There is no CI service, so nothing below runs by itself.
+
+| Command | What it does |
 | --- | --- |
-| `npm run dev` | Start Express + Vite dev server on port 3000 |
-| `npm run lint` | Run strict TypeScript check (`tsc --noEmit`) |
-| `npm test` | Execute unit test suite via `node --test` |
-| `npm run build` | Build production client bundle into `dist/` |
-| `npm run check` | Run strict typecheck, unit tests, and production build |
-| `npm start` | Start production Express server serving `dist/` |
-| `npm run precompute:trails` | Rebuild optional static federation trail bundle |
+| `npm run check` | The standards scan, type check, unit tests, production build and script size limit. Run it before every merge. |
+| `npm run lint` | The type check alone. |
+| `npm test` | The unit tests alone. |
 
-## Key API Endpoints
+`npm run check` does not touch the running site. These do, and they need the live catalog. Run them before a release.
 
-- `GET /api/activity` — Recent cross-branch federal activity feed
-- `GET /api/insights` / `GET /api/insights/:id` — Research dashboards and live metrics
-- `GET /api/insights/:id/explore` — Paginated, sortable table explorer (`?format=csv` supported)
-- `GET /api/topics/:id` — Cross-agency topic briefing payload
-- `GET /api/search` — Multi-catalog search across entities, bills, agencies, and cases
-- `GET /api/entities/:archetype/:key` — Full entity dossier and paginated relationships
-- `GET /api/graph/*` — Summary, node search, shortest path, neighborhood, conflicts, lineage, vocabulary atlas, and lifecycle queries
-- `GET /api/federation/*` — Federated catalog graph and shortest join routes
-- `GET /api/catalog/preview` — Bounded live Parquet table preview (`?format=csv` supported)
+| Command | What it is for |
+| --- | --- |
+| `npm run check:search` | Do well-known searches give the right first answer? |
+| `npm run check:ux` | Can a reader search by keyboard, go back to where they were, and recover from a bad link? |
+| `npm run check:ia` | Navigation, breadcrumbs, dead links, and no page that opens with a table. |
+| `npm run check:visual` | Layout, text size, contrast and touch size on phone, tablet and desktop. |
+| `npm run check:schemas` | Do the columns the server asks for still exist in the live tables? |
+| `npm run check:coverage` | Do sample profiles load, and do they avoid showing 0 for data that was not read? |
 
-## Engineering Review
+`check:ux`, `check:ia` and `check:visual` need a Chromium browser for Playwright. Each script says at the top exactly what it covers.
 
-See [`docs/DX_AND_DRY_REVIEW.md`](docs/DX_AND_DRY_REVIEW.md) for the completed DX/DRY consolidation summary and the prioritized roadmap for decomposing larger service modules.
+## Standards
+
+- [`docs/IA_STANDARD.md`](docs/IA_STANDARD.md): the core concept, pages, links and names. Its Section 0 wins over the others.
+- [`docs/UX_DESIGN_STANDARD.md`](docs/UX_DESIGN_STANDARD.md): search, states, wording and accessibility.
+- [`docs/VISUAL_DESIGN_STANDARD.md`](docs/VISUAL_DESIGN_STANDARD.md): color, type, spacing and components.
+- [`docs/CODING_STANDARD.md`](docs/CODING_STANDARD.md): how the code is organized, and what `npm run check` enforces.
+
+Also: [`docs/DATA_COVERAGE.md`](docs/DATA_COVERAGE.md) on whole tables and parts of tables, [`TASKS.md`](TASKS.md) for open work, and `docs/archive/` for documents that no longer describe the site.
+
+`data/trails/` holds ten example DuckDB queries that join tables across catalogs. The site does not use them.
+
+## Main API addresses
+
+- `GET /api/health`: whether the server is up and has finished loading.
+- `GET /api/search`: search across records.
+- `GET /api/entities/:archetype/:key` and `/relationships`: one record and its connections.
+- `GET /api/insights`, `/api/insights/:id`, `/api/insights/:id/explore`: dashboards and their tables (`?format=csv` on the last one).
+- `GET /api/topics`, `/api/topics/:id`: the 32 policy areas.
+- `GET /api/activity`: recent federal activity.
+- `GET /api/graph/*`, `/api/federation/*`: how records and tables connect.
+- `GET /api/catalog/preview`: a sample of one table (`?format=csv`).

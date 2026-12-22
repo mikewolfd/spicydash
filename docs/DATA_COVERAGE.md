@@ -1,127 +1,138 @@
-# Data Coverage Audit (Axiom I)
+# Data coverage
 
-Audited directly from all `readCachedDossierSlice`, `readBoundedParquetSlice`, `readExplorerSliceRows`, `readRowsByRowGroupKey`, and `readFullTableColumns` call sites in `src/server/` (excluding `*.test.ts` and the internal wrapper definitions in `parquetSlice.ts`, `dossierHelpers.ts`, and `explorerCore.ts`) against SpicyGov DDK manifest row counts.
+How the server keeps track of whether it read a whole table or part of one (Axiom I in `docs/CODING_STANDARD.md`).
 
-## Summary
+## The rule
 
-- Total caller sites audited: **108**
-- Complete (`TRUE` — full table read, auto-upgraded explorer <= 100,000 rows & <= 20 MB, or two-phase row-group key scan): **83**
-- Qualified (`QUALIFIED` — explicit `partial_sample` `CoverageState`, no bare zero or unqualified count): **6**
-- Partial (`PARTIAL` — explorer UI and CSV export state exact `scannedRows`, `sourceTotalRows`, and slice order): **16**
-- Dynamic (`DYNAMIC` — caller passes table and cap): **3**
-- Unqualified capped single-entity claims (`FALSE`): **0**
+A count, total, ranking or "none found" is only stated as fact when the whole table was read, or when every row for that record was looked up by its exact ID. Everything else says what it covers, or says nothing.
 
-Rule 16 in `scripts/check-standards.ts` (`dossier-capped-read-coverage`) statically requires every file in `src/server/dossiers/` calling `readCachedDossierSlice` or `readBoundedParquetSlice` to read and propagate `CoverageState` (and forbids `{ rows }`-only destructuring).
+| Read helper | What it returns |
+| --- | --- |
+| `readFullTableColumns` | Every row of the table. |
+| `readRowsByRowGroupKey` | Every row for the given IDs, found by checking each block of the table. |
+| `readFilteredReleaseTable` | Every row that passes the filter. |
+| `readBoundedParquetSlice`, `readCachedDossierSlice` | At most the given number of rows, with a `coverage` value (`src/types/coverage.ts`) that says whether that was the whole table. |
+| `readExplorerSliceRows` | The whole table when it has at most 100,000 rows and 20 MB; otherwise at most the given number of rows. |
 
-## Per-Site Audit
+A capped read is complete when the table is smaller than the limit. Table sizes change with every catalog release, so this document does not list them; the `coverage` value is worked out from the live table on each read.
 
-| # | File:Line | Helper | Table | Total Rows | Rows Read (Cap) | % Covered | Page Claim / Role | Verdict |
-|---|-----------|--------|-------|-----------:|----------------:|----------:|-------------------|---------|
-| 1 | `src/server/activity/feedService.ts:31` | `readBoundedParquetSlice` | `stream.table` | dynamic | caller-controlled | n/a | Recent activity feed window | DYNAMIC — caller sets cap; inspect per stream/dataset |
-| 2 | `src/server/dossiers/archetypes/billDiffDossier.ts:666` | `readCachedDossierSlice` | `congress_bills` | 423,204 | 10,000 (fallback) | 2.4% | Bill title-search fallback only (ID lookups use full row-group scan) | QUALIFIED — fallback marked partial_sample CoverageState |
-| 3 | `src/server/dossiers/archetypes/billDiffDossier.ts:667` | `readCachedDossierSlice` | `section_diffs` | 39,564 | 12,000 (fallback) | 30.3% | Bill title-search fallback only (ID lookups use full row-group scan) | QUALIFIED — fallback marked partial_sample CoverageState |
-| 4 | `src/server/dossiers/archetypes/billDiffDossier.ts:668` | `readCachedDossierSlice` | `bill_subjects` | 217,510 | 250,000 | 100% | Entity dossier lookup (CoverageState threaded) | TRUE — full table read |
-| 5 | `src/server/dossiers/archetypes/corporateFamilyEnricher.ts:176` | `readCachedDossierSlice` | `sec_filings` | 513 | 2,000 | 100% | Entity dossier lookup (CoverageState threaded) | TRUE — full table read |
-| 6 | `src/server/dossiers/archetypes/corporateFamilyEnricher.ts:177` | `readCachedDossierSlice` | `usaspending_transactions` | 242 | 5,000 | 100% | Entity dossier lookup (CoverageState threaded) | TRUE — full table read |
-| 7 | `src/server/dossiers/archetypes/corporateFamilyEnricher.ts:182` | `readCachedDossierSlice` | `oira_meetings` | 1,197 | 2,000 | 100% | Entity dossier lookup (CoverageState threaded) | TRUE — full table read |
-| 8 | `src/server/dossiers/archetypes/courtCaseDossier.ts:167` | `readCachedDossierSlice` | `scdb_cases` | 29,270 | 30,000 | 100% | Entity dossier lookup (CoverageState threaded) | TRUE — full table read |
-| 9 | `src/server/dossiers/archetypes/federalJudgeDossier.ts:480` | `readCachedDossierSlice` | `fjc_judges` | 4,077 | 5,000 | 100% | Entity dossier lookup (CoverageState threaded) | TRUE — full table read |
-| 10 | `src/server/dossiers/archetypes/federalJudgeDossier.ts:501` | `readCachedDossierSlice` | `court_people` | 16,191 | 17,000 | 100% | Entity dossier lookup (CoverageState threaded) | TRUE — full table read |
-| 11 | `src/server/dossiers/archetypes/federalJudgeDossier.ts:506` | `readCachedDossierSlice` | `court_financial_disclosures` | 32,336 | 33,000 | 100% | Entity dossier lookup (CoverageState threaded) | TRUE — full table read |
-| 12 | `src/server/dossiers/archetypes/federalJudgeDossier.ts:507` | `readCachedDossierSlice` | `court_financial_disclosure_reimbursements` | 33,472 | 34,000 | 100% | Entity dossier lookup (CoverageState threaded) | TRUE — full table read |
-| 13 | `src/server/dossiers/archetypes/federalJudgeDossier.ts:508` | `readCachedDossierSlice` | `court_financial_disclosure_gifts` | 2,025 | 2,500 | 100% | Entity dossier lookup (CoverageState threaded) | TRUE — full table read |
-| 14 | `src/server/dossiers/archetypes/federalJudgeDossier.ts:527` | `readCachedDossierSlice` | `fjc_appointments` | 4,777 | 5,500 | 100% | Entity dossier lookup (CoverageState threaded) | TRUE — full table read |
-| 15 | `src/server/dossiers/archetypes/federalJudgeDossier.ts:544` | `readCachedDossierSlice` | `fjc_service_terms` | 4,777 | 5,500 | 100% | Entity dossier lookup (CoverageState threaded) | TRUE — full table read |
-| 16 | `src/server/dossiers/archetypes/federalJudgeDossier.ts:549` | `readCachedDossierSlice` | `court_people` | 16,191 | 17,000 | 100% | Entity dossier lookup (CoverageState threaded) | TRUE — full table read |
-| 17 | `src/server/dossiers/archetypes/federalJudgeDossier.ts:550` | `readCachedDossierSlice` | `court_financial_disclosures` | 32,336 | 33,000 | 100% | Entity dossier lookup (CoverageState threaded) | TRUE — full table read |
-| 18 | `src/server/dossiers/archetypes/federalJudgeDossier.ts:551` | `readCachedDossierSlice` | `court_financial_disclosure_reimbursements` | 33,472 | 34,000 | 100% | Entity dossier lookup (CoverageState threaded) | TRUE — full table read |
-| 19 | `src/server/dossiers/archetypes/federalJudgeDossier.ts:552` | `readCachedDossierSlice` | `court_financial_disclosure_gifts` | 2,025 | 2,500 | 100% | Entity dossier lookup (CoverageState threaded) | TRUE — full table read |
-| 20 | `src/server/dossiers/archetypes/federalRuleDossier.ts:187` | `readCachedDossierSlice` | `oira_reviews` | 49,247 | 100,000 | 100% | Entity dossier lookup (CoverageState threaded) | TRUE — full table read |
-| 21 | `src/server/dossiers/archetypes/federalRuleDossier.ts:203` | `readCachedDossierSlice` | `oira_meetings` | 1,197 | 10,000 | 100% | Entity dossier lookup (CoverageState threaded) | TRUE — full table read |
-| 22 | `src/server/dossiers/archetypes/foreignPrincipalDossier.ts:224` | `readCachedDossierSlice` | `fara_foreign_principals` | 17,811 | 25,000 | 100% | Entity dossier lookup (CoverageState threaded) | TRUE — full table read |
-| 23 | `src/server/dossiers/archetypes/foreignPrincipalDossier.ts:229` | `readCachedDossierSlice` | `fara_registrants` | 7,116 | 10,000 | 100% | Entity dossier lookup (CoverageState threaded) | TRUE — full table read |
-| 24 | `src/server/dossiers/archetypes/healthcareProviderDossier.ts:282` | `readCachedDossierSlice` | `cms_medicare_provider` | 1,296,739 | bounded | n/a | Entity dossier lookup (CoverageState threaded) | QUALIFIED — explicit CoverageState enforced by check-standards Rule 16 |
-| 25 | `src/server/dossiers/archetypes/healthcareProviderDossier.ts:283` | `readCachedDossierSlice` | `cms_open_payments_summaries` | 999,723 | bounded | n/a | Entity dossier lookup (CoverageState threaded) | QUALIFIED — explicit CoverageState enforced by check-standards Rule 16 |
-| 26 | `src/server/dossiers/archetypes/hearingVideoDossier.ts:134` | `readCachedDossierSlice` | `hearing_transcripts` | 3,438 | 3,600 | 100% | Entity dossier lookup (CoverageState threaded) | TRUE — full table read |
-| 27 | `src/server/dossiers/archetypes/hospitalResearchDossier.ts:124` | `readCachedDossierSlice` | `hospital_cost_reports` | 2,325 | 3,000 | 100% | Entity dossier lookup (CoverageState threaded) | TRUE — full table read |
-| 28 | `src/server/dossiers/archetypes/hospitalResearchDossier.ts:129` | `readCachedDossierSlice` | `hospital_cost_report_measures` | 9,300 | 10,000 | 100% | Entity dossier lookup (CoverageState threaded) | TRUE — full table read |
-| 29 | `src/server/dossiers/archetypes/memberOfCongressDossier.ts:404` | `readCachedDossierSlice` | `members` | 12,770 | 13,000 | 100% | Entity dossier lookup (CoverageState threaded) | TRUE — full table read |
-| 30 | `src/server/dossiers/archetypes/memberOfCongressDossier.ts:427` | `readCachedDossierSlice` | `member_terms` | 45,535 | 60,000 | 100% | Entity dossier lookup (CoverageState threaded) | TRUE — full table read |
-| 31 | `src/server/dossiers/archetypes/memberOfCongressDossier.ts:441` | `readCachedDossierSlice` | `scorecard_member_links` | 213,139 | 250,000 | 100% | Entity dossier lookup (CoverageState threaded) | TRUE — full table read |
-| 32 | `src/server/dossiers/archetypes/memberOfCongressDossier.ts:446` | `readCachedDossierSlice` | `scorecards` | 436 | 2,000 | 100% | Entity dossier lookup (CoverageState threaded) | TRUE — full table read |
-| 33 | `src/server/dossiers/archetypes/nonprofit527Dossier.ts:263` | `readCachedDossierSlice` | `irs527_form8871` | 78,849 | 80,000 | 100% | Entity dossier lookup (CoverageState threaded) | TRUE — full table read |
-| 34 | `src/server/dossiers/archetypes/nonprofit527Dossier.ts:291` | `readCachedDossierSlice` | `irs527_form8872` | 56,756 | 60,000 | 100% | Entity dossier lookup (CoverageState threaded) | TRUE — full table read |
-| 35 | `src/server/dossiers/archetypes/nonprofit527Dossier.ts:297` | `readCachedDossierSlice` | `irs527_contributions` | 9,995,001 | 18,000 (tail sample) | 0.18% | IRS 527 itemized schedule preview (totals come from full irs527_form8872) | QUALIFIED — explicit partial_sample CoverageState (table unsorted, ~8.5M–10M rows) |
-| 36 | `src/server/dossiers/archetypes/nonprofit527Dossier.ts:303` | `readCachedDossierSlice` | `irs527_expenditures` | 8,471,119 | 18,000 (tail sample) | 0.21% | IRS 527 itemized schedule preview (totals come from full irs527_form8872) | QUALIFIED — explicit partial_sample CoverageState (table unsorted, ~8.5M–10M rows) |
-| 37 | `src/server/dossiers/archetypes/pacCommitteeDossier.ts:158` | `readCachedDossierSlice` | `fec_outside_spending_spenders` | 2,401 | 10,000 | 100% | Entity dossier lookup (CoverageState threaded) | TRUE — full table read |
-| 38 | `src/server/dossiers/archetypes/pacCommitteeDossier.ts:164` | `readCachedDossierSlice` | `fec_financial_profiles` | 19,415 | 40,000 | 100% | Entity dossier lookup (CoverageState threaded) | TRUE — full table read |
-| 39 | `src/server/dossiers/archetypes/pacCommitteeDossier.ts:192` | `readCachedDossierSlice` | `fec_committees` | 90,177 | 120,000 | 100% | Entity dossier lookup (CoverageState threaded) | TRUE — full table read |
-| 40 | `src/server/dossiers/archetypes/placeDistrictDossier.ts:301` | `readCachedDossierSlice` | `census_acs_congressional_district_observations` | 880 | 2,000 | 100% | Entity dossier lookup (CoverageState threaded) | TRUE — full table read |
-| 41 | `src/server/dossiers/archetypes/placeDistrictDossier.ts:306` | `readCachedDossierSlice` | `fec_election_results` | 108,137 | 120,000 | 100% | Entity dossier lookup (CoverageState threaded) | TRUE — full table read |
-| 42 | `src/server/dossiers/archetypes/placeDistrictDossier.ts:312` | `readCachedDossierSlice` | `gsa_iolp_leases` | 7,075 | 10,000 | 100% | Entity dossier lookup (CoverageState threaded) | TRUE — full table read |
-| 43 | `src/server/explorers/datasets/billDiffsExplorer.ts:322` | `readBoundedParquetSlice` | `bill_subjects` | 217,510 | 250,000 | 100% | Interactive dashboard explorer (full search) | TRUE — full table read |
-| 44 | `src/server/explorers/datasets/billDiffsExplorer.ts:333` | `readBoundedParquetSlice` | `congress_bills` | 423,204 | 12,000 (first) | 2.8% | Interactive dashboard explorer (bounded slice) | PARTIAL — UI and CSV export state exact scannedRows, sourceTotalRows, and slice order |
-| 45 | `src/server/explorers/datasets/billDiffsExplorer.ts:387` | `readExplorerSliceRows` | `congress_bills` | 423,204 | 10,000 (first) | 2.4% | Interactive dashboard explorer (bounded slice) | PARTIAL — UI and CSV export state exact scannedRows, sourceTotalRows, and slice order |
-| 46 | `src/server/explorers/datasets/billDiffsExplorer.ts:397` | `readExplorerSliceRows` | `section_diff_items` | 1,409,993 | 2,500 (last) | 0.2% | Interactive dashboard explorer (bounded slice) | PARTIAL — UI and CSV export state exact scannedRows, sourceTotalRows, and slice order |
-| 47 | `src/server/explorers/datasets/billDiffsExplorer.ts:427` | `readExplorerSliceRows` | `section_diffs` | 39,564 | full (auto <=100k & <=20MB) | 100% | Interactive dashboard explorer (full search) | TRUE — full table read |
-| 48 | `src/server/explorers/datasets/budgetExplorer.ts:110` | `readExplorerSliceRows` | `cbo_eval_actuals` | 792 | 1,000 | 100% | Interactive dashboard explorer (full search) | TRUE — full table read |
-| 49 | `src/server/explorers/datasets/budgetExplorer.ts:141` | `readExplorerSliceRows` | `cbo_cost_estimates` | 14,884 | full (auto <=100k & <=20MB) | 100% | Interactive dashboard explorer (full search) | TRUE — full table read |
-| 50 | `src/server/explorers/datasets/contractingAtlasExplorer.ts:221` | `readExplorerSliceRows` | `sam_exclusion_observations` | 169,188 | 1,500 (last) | 0.9% | Interactive dashboard explorer (bounded slice) | PARTIAL — UI and CSV export state exact scannedRows, sourceTotalRows, and slice order |
-| 51 | `src/server/explorers/datasets/contractingAtlasExplorer.ts:251` | `readExplorerSliceRows` | `sam_opportunity_observations` | 72,318 | 2,000 (last) | 2.8% | Interactive dashboard explorer (bounded slice) | PARTIAL — UI and CSV export state exact scannedRows, sourceTotalRows, and slice order |
-| 52 | `src/server/explorers/datasets/contractingAtlasExplorer.ts:282` | `readExplorerSliceRows` | `usaspending_transactions` | 242 | 1,500 | 100% | Interactive dashboard explorer (full search) | TRUE — full table read |
-| 53 | `src/server/explorers/datasets/contractingAtlasExplorer.ts:324` | `readExplorerSliceRows` | `gsa_iolp_leases` | 7,075 | full (auto <=100k & <=20MB) | 100% | Interactive dashboard explorer (full search) | TRUE — full table read |
-| 54 | `src/server/explorers/datasets/corporateDistressExplorer.ts:140` | `readExplorerSliceRows` | `sec_filings` | 513 | 600 | 100% | Interactive dashboard explorer (full search) | TRUE — full table read |
-| 55 | `src/server/explorers/datasets/corporateDistressExplorer.ts:174` | `readExplorerSliceRows` | `sec_reported_facts` | 142 | 200 | 100% | Interactive dashboard explorer (full search) | TRUE — full table read |
-| 56 | `src/server/explorers/datasets/corporateDistressExplorer.ts:206` | `readExplorerSliceRows` | `courtlistener_bankruptcy_dockets` | 34,653,306 | 2,000 (last) | 0.0% | Interactive dashboard explorer (bounded slice) | PARTIAL — UI and CSV export state exact scannedRows, sourceTotalRows, and slice order |
-| 57 | `src/server/explorers/datasets/execLegFrictionExplorer.ts:87` | `readExplorerSliceRows` | `administration_policy_statements` | 5,663 | full (auto <=100k & <=20MB) | 100% | Interactive dashboard explorer (full search) | TRUE — full table read |
-| 58 | `src/server/explorers/datasets/execLegFrictionExplorer.ts:116` | `readExplorerSliceRows` | `executive_order_observations` | 1,580 | 1,600 | 100% | Interactive dashboard explorer (full search) | TRUE — full table read |
-| 59 | `src/server/explorers/datasets/fecFaraEnforcementExplorer.ts:98` | `readExplorerSliceRows` | `lobbying_conviction_disclosures` | 1,609 | 1,700 | 100% | Interactive dashboard explorer (full search) | TRUE — full table read |
-| 60 | `src/server/explorers/datasets/fecFaraEnforcementExplorer.ts:127` | `readExplorerSliceRows` | `fec_legal_matters` | 211 | 300 | 100% | Interactive dashboard explorer (full search) | TRUE — full table read |
-| 61 | `src/server/explorers/datasets/foreignFootprintExplorer.ts:110` | `readExplorerSliceRows` | `lobbying_foreign_entities` | 16,262 | full (auto <=100k & <=20MB) | 100% | Interactive dashboard explorer (full search) | TRUE — full table read |
-| 62 | `src/server/explorers/datasets/foreignFootprintExplorer.ts:141` | `readExplorerSliceRows` | `fara_foreign_principals` | 17,811 | full (auto <=100k & <=20MB) | 100% | Interactive dashboard explorer (full search) | TRUE — full table read |
-| 63 | `src/server/explorers/datasets/foreignFootprintExplorer.ts:148` | `readExplorerSliceRows` | `fara_registrants` | 7,116 | 7,200 | 100% | Interactive dashboard explorer (full search) | TRUE — full table read |
-| 64 | `src/server/explorers/datasets/gaoOversightExplorer.ts:54` | `readExplorerSliceRows` | `gao_recommendations` | 5,719 | full (auto <=100k & <=20MB) | 100% | Interactive dashboard explorer (full search) | TRUE — full table read |
-| 65 | `src/server/explorers/datasets/healthcareExplorer.ts:141` | `readExplorerSliceRows` | `hospital_cost_reports` | 2,325 | 2,400 | 100% | Interactive dashboard explorer (full search) | TRUE — full table read |
-| 66 | `src/server/explorers/datasets/healthcareExplorer.ts:173` | `readExplorerSliceRows` | `cms_part_b_drug_spending` | 799 | 850 | 100% | Interactive dashboard explorer (full search) | TRUE — full table read |
-| 67 | `src/server/explorers/datasets/healthcareExplorer.ts:205` | `readExplorerSliceRows` | `cms_medicaid_drug_spending` | 18,511 | full (auto <=100k & <=20MB) | 100% | Interactive dashboard explorer (full search) | TRUE — full table read |
-| 68 | `src/server/explorers/datasets/healthcareExplorer.ts:236` | `readExplorerSliceRows` | `cms_part_d_drug_spending` | 14,536 | full (auto <=100k & <=20MB) | 100% | Interactive dashboard explorer (full search) | TRUE — full table read |
-| 69 | `src/server/explorers/datasets/hearingIntelligenceExplorer.ts:57` | `readExplorerSliceRows` | `hearing_transcripts` | 3,438 | 2,000 (last) | 58.2% | Interactive dashboard explorer (bounded slice) | PARTIAL — UI and CSV export state exact scannedRows, sourceTotalRows, and slice order |
-| 70 | `src/server/explorers/datasets/jfcCoalitionsExplorer.ts:44` | `readExplorerSliceRows` | `fec_committees` | 90,177 | full (auto <=100k & <=20MB) | 100% | Interactive dashboard explorer (full search) | TRUE — full table read |
-| 71 | `src/server/explorers/datasets/judicialRecusalExplorer.ts:145` | `readExplorerSliceRows` | `court_financial_disclosures` | 32,336 | 33,000 | 100% | Interactive dashboard explorer (full search) | TRUE — full table read |
-| 72 | `src/server/explorers/datasets/judicialRecusalExplorer.ts:152` | `readExplorerSliceRows` | `court_people` | 16,191 | 16,500 | 100% | Interactive dashboard explorer (full search) | TRUE — full table read |
-| 73 | `src/server/explorers/datasets/judicialRecusalExplorer.ts:162` | `readExplorerSliceRows` | `court_financial_disclosure_gifts` | 2,025 | 2,100 | 100% | Interactive dashboard explorer (full search) | TRUE — full table read |
-| 74 | `src/server/explorers/datasets/judicialRecusalExplorer.ts:192` | `readExplorerSliceRows` | `court_financial_disclosure_reimbursements` | 33,472 | full (auto <=100k & <=20MB) | 100% | Interactive dashboard explorer (full search) | TRUE — full table read |
-| 75 | `src/server/explorers/datasets/judiciaryPrecedentExplorer.ts:52` | `readExplorerSliceRows` | `scdb_cases` | 29,270 | full (auto <=100k & <=20MB) | 100% | Interactive dashboard explorer (full search) | TRUE — full table read |
-| 76 | `src/server/explorers/datasets/loperBrightRiskExplorer.ts:60` | `readExplorerSliceRows` | `court_dockets` | 11,818 | full (auto <=100k & <=20MB) | 100% | Interactive dashboard explorer (full search) | TRUE — full table read |
-| 77 | `src/server/explorers/datasets/moneyInfluenceExplorer.ts:149` | `readExplorerSliceRows` | `fec_outside_spending_spenders` | 2,401 | 2,401 | 100% | Interactive dashboard explorer (full search) | TRUE — full table read |
-| 78 | `src/server/explorers/datasets/moneyInfluenceExplorer.ts:180` | `readExplorerSliceRows` | `lobbying_issue_financial_observations` | 179,903 | 3,000 (last) | 1.7% | Interactive dashboard explorer (bounded slice) | PARTIAL — UI and CSV export state exact scannedRows, sourceTotalRows, and slice order |
-| 79 | `src/server/explorers/datasets/nonprofitGrantFlowExplorer.ts:111` | `readExplorerSliceRows` | `irs527_contributions` | 9,995,001 | 1,500 (last) | 0.0% | Interactive dashboard explorer (bounded slice) | PARTIAL — UI and CSV export state exact scannedRows, sourceTotalRows, and slice order |
-| 80 | `src/server/explorers/datasets/nonprofitGrantFlowExplorer.ts:142` | `readExplorerSliceRows` | `irs527_expenditures` | 8,471,119 | 1,500 (last) | 0.0% | Interactive dashboard explorer (bounded slice) | PARTIAL — UI and CSV export state exact scannedRows, sourceTotalRows, and slice order |
-| 81 | `src/server/explorers/datasets/nonprofitGrantFlowExplorer.ts:170` | `readExplorerSliceRows` | `irs527_form8871` | 78,849 | full (auto <=100k & <=20MB) | 100% | Interactive dashboard explorer (full search) | TRUE — full table read |
-| 82 | `src/server/explorers/datasets/officeSpendingExplorer.ts:167` | `readExplorerSliceRows` | `senate_expenditures` | 3,195 | full (auto <=100k & <=20MB) | 100% | Interactive dashboard explorer (full search) | TRUE — full table read |
-| 83 | `src/server/explorers/datasets/officeSpendingExplorer.ts:198` | `readExplorerSliceRows` | `house_allowance_summary_pages` | 1,069 | 1,100 | 100% | Interactive dashboard explorer (full search) | TRUE — full table read |
-| 84 | `src/server/explorers/datasets/officeSpendingExplorer.ts:227` | `readExplorerSliceRows` | `house_activity_reports` | 126 | 200 | 100% | Interactive dashboard explorer (full search) | TRUE — full table read |
-| 85 | `src/server/explorers/datasets/providerIntegrityExplorer.ts:93` | `readExplorerSliceRows` | `cms_open_payments_summaries` | 999,723 | 2,000 (last) | 0.2% | Interactive dashboard explorer (bounded slice) | PARTIAL — UI and CSV export state exact scannedRows, sourceTotalRows, and slice order |
-| 86 | `src/server/explorers/datasets/providerIntegrityExplorer.ts:124` | `readExplorerSliceRows` | `cms_medicare_provider` | 1,296,739 | 2,000 (last) | 0.2% | Interactive dashboard explorer (bounded slice) | PARTIAL — UI and CSV export state exact scannedRows, sourceTotalRows, and slice order |
-| 87 | `src/server/explorers/datasets/rulemakingExplorer.ts:88` | `readExplorerSliceRows` | `oira_meetings` | 1,197 | 1,200 | 100% | Interactive dashboard explorer (full search) | TRUE — full table read |
-| 88 | `src/server/explorers/datasets/rulemakingExplorer.ts:118` | `readExplorerSliceRows` | `oira_reviews` | 49,247 | full (auto <=100k & <=20MB) | 100% | Interactive dashboard explorer (full search) | TRUE — full table read |
-| 89 | `src/server/explorers/datasets/scorecardsExplorer.ts:98` | `readExplorerSliceRows` | `scorecard_member_ratings` | 913,479 | 6,000 (last) | 0.7% | Interactive dashboard explorer (bounded slice) | PARTIAL — UI and CSV export state exact scannedRows, sourceTotalRows, and slice order |
-| 90 | `src/server/explorers/datasets/scorecardsExplorer.ts:105` | `readExplorerSliceRows` | `scorecard_member_links` | 213,139 | 220,000 | 100% | Interactive dashboard explorer (full search) | TRUE — full table read |
-| 91 | `src/server/explorers/datasets/scorecardsExplorer.ts:112` | `readExplorerSliceRows` | `scorecards` | 436 | 500 | 100% | Interactive dashboard explorer (full search) | TRUE — full table read |
-| 92 | `src/server/explorers/datasets/scorecardsExplorer.ts:119` | `readExplorerSliceRows` | `members` | 12,770 | 15,000 | 100% | Interactive dashboard explorer (full search) | TRUE — full table read |
-| 93 | `src/server/explorers/datasets/telecomIndependentExplorer.ts:58` | `readExplorerSliceRows` | `fcc_filings` | 14,968 | full (auto <=100k & <=20MB) | 100% | Interactive dashboard explorer (full search) | TRUE — full table read |
-| 94 | `src/server/explorers/datasets/threeBranchTradingExplorer.ts:171` | `readExplorerSliceRows` | `house_disclosure_transactions` | 20,834 | full (auto <=100k & <=20MB) | 100% | Interactive dashboard explorer (full search) | TRUE — full table read |
-| 95 | `src/server/explorers/datasets/threeBranchTradingExplorer.ts:178` | `readExplorerSliceRows` | `house_disclosure_reports` | 8,358 | 8,500 | 100% | Interactive dashboard explorer (full search) | TRUE — full table read |
-| 96 | `src/server/explorers/datasets/threeBranchTradingExplorer.ts:212` | `readExplorerSliceRows` | `executive_disclosure_transactions` | 103 | 500 | 100% | Interactive dashboard explorer (full search) | TRUE — full table read |
-| 97 | `src/server/explorers/datasets/threeBranchTradingExplorer.ts:219` | `readExplorerSliceRows` | `executive_disclosure_filings` | 6 | 100 | 100% | Interactive dashboard explorer (full search) | TRUE — full table read |
-| 98 | `src/server/explorers/datasets/threeBranchTradingExplorer.ts:252` | `readExplorerSliceRows` | `senate_disclosure_transactions` | 975 | 1,200 | 100% | Interactive dashboard explorer (full search) | TRUE — full table read |
-| 99 | `src/server/explorers/datasets/threeBranchTradingExplorer.ts:259` | `readExplorerSliceRows` | `senate_disclosure_reports` | 167 | 300 | 100% | Interactive dashboard explorer (full search) | TRUE — full table read |
-| 100 | `src/server/extendedSearchService.ts:30` | `readBoundedParquetSlice` | `table` | dynamic | caller-controlled | n/a | Global search index slice | DYNAMIC — caller sets cap; inspect per stream/dataset |
-| 101 | `src/server/graph/agencyActivitySlices.ts:263` | `readBoundedParquetSlice` | `oira_reviews` | 49,247 | 100,000 | 100% | Agency profile recent activity | TRUE — full table read |
-| 102 | `src/server/graph/agencyActivitySlices.ts:269` | `readBoundedParquetSlice` | `gao_recommendations` | 5,719 | 100,000 | 100% | Agency profile recent activity | TRUE — full table read |
-| 103 | `src/server/graph/agencyActivitySlices.ts:281` | `readBoundedParquetSlice` | `fcc_filings` | 14,968 | 100,000 | 100% | Agency profile recent activity | TRUE — full table read |
-| 104 | `src/server/insights/extended/registry.ts:89` | `readBoundedParquetSlice` | `table` | dynamic | caller-controlled | n/a | Dashboard extended insight preview | DYNAMIC — caller sets cap; inspect per stream/dataset |
-| 105 | `src/server/topicBriefingService.ts:552` | `readBoundedParquetSlice` | `oira_reviews` | 49,247 | 8,000 (first) | 16.2% | Cross-government topic briefing (labeled sampled) | PARTIAL — topic stats note sampled docket |
-| 106 | `src/server/topicBriefingService.ts:560` | `readBoundedParquetSlice` | `congress_bills` | 423,204 | 8,000 (first) | 1.9% | Cross-government topic briefing (labeled sampled) | PARTIAL — topic stats note sampled docket |
-| 107 | `src/server/topicBriefingService.ts:568` | `readBoundedParquetSlice` | `lobbying_issue_financial_observations` | 179,903 | 5,000 (last) | 2.8% | Cross-government topic briefing (labeled sampled) | PARTIAL — topic stats note sampled docket |
-| 108 | `src/server/topicBriefingService.ts:575` | `readBoundedParquetSlice` | `gao_recommendations` | 5,719 | 6,000 | 100% | Cross-government topic briefing | TRUE — full table read |
+## What is checked, and what is not
+
+- Rule 16 in `scripts/check-standards.ts` looks for capped reads whose `coverage` is ignored. `scripts/coverageScanners.ts` says which helpers and folders it covers.
+- It cannot tell whether the words on the page are right. A figure built from a capped read still needs a test or a reviewer.
+- `npm run check:coverage` loads one sample profile of each record type and compares the action counts of a few bills with their source table. It is not part of `npm run check`.
+- `npx tsx scripts/generate-data-coverage.ts --check` fails when the table below no longer matches the code. It says nothing about whether each read is used well.
+
+## Reads that can return part of a table
+
+<!-- generated: capped reads -->
+105 different reads in the code can return part of a table. Written by `npx tsx scripts/generate-data-coverage.ts`; do not edit by hand.
+
+| File | Helper | Table | Row limit |
+| --- | --- | --- | ---: |
+| `src/server/activity/feedService.ts` | `readBoundedParquetSlice` | `(stream.table)` | (stream.maxRows), (stream.hardCap) |
+| `src/server/dossiers/archetypes/billDiffDossier.ts` | `readCachedDossierSlice` | `bill_subjects` | 250,000 |
+| `src/server/dossiers/archetypes/billDiffDossier.ts` | `readCachedDossierSlice` | `congress_bills` | 10,000 |
+| `src/server/dossiers/archetypes/billDiffDossier.ts` | `readCachedDossierSlice` | `section_diffs` | 12,000 |
+| `src/server/dossiers/archetypes/corporateFamilyEnricher.ts` | `readCachedDossierSlice` | `oira_meetings` | 2,000 |
+| `src/server/dossiers/archetypes/corporateFamilyEnricher.ts` | `readCachedDossierSlice` | `sec_filings` | 2,000 |
+| `src/server/dossiers/archetypes/corporateFamilyEnricher.ts` | `readCachedDossierSlice` | `usaspending_transactions` | 5,000 |
+| `src/server/dossiers/archetypes/courtCaseDossier.ts` | `readCachedDossierSlice` | `scdb_cases` | 30,000 |
+| `src/server/dossiers/archetypes/entityGraphDossier.ts` | `readCachedDossierSlice` | `fjc_judges` | 5,500 |
+| `src/server/dossiers/archetypes/entityGraphDossier.ts` | `readCachedDossierSlice` | `fjc_service_terms` | 5,500 |
+| `src/server/dossiers/archetypes/federalJudgeDossier.ts` | `readCachedDossierSlice` | `court_financial_disclosure_gifts` | 2,500 |
+| `src/server/dossiers/archetypes/federalJudgeDossier.ts` | `readCachedDossierSlice` | `court_financial_disclosure_reimbursements` | 34,000 |
+| `src/server/dossiers/archetypes/federalJudgeDossier.ts` | `readCachedDossierSlice` | `court_financial_disclosures` | 33,000 |
+| `src/server/dossiers/archetypes/federalJudgeDossier.ts` | `readCachedDossierSlice` | `court_people` | 17,000 |
+| `src/server/dossiers/archetypes/federalJudgeDossier.ts` | `readCachedDossierSlice` | `fjc_appointments` | 5,500 |
+| `src/server/dossiers/archetypes/federalJudgeDossier.ts` | `readCachedDossierSlice` | `fjc_judges` | 5,000 |
+| `src/server/dossiers/archetypes/federalJudgeDossier.ts` | `readCachedDossierSlice` | `fjc_service_terms` | 5,500 |
+| `src/server/dossiers/archetypes/federalRuleDossier.ts` | `readCachedDossierSlice` | `oira_meetings` | 10,000 |
+| `src/server/dossiers/archetypes/federalRuleDossier.ts` | `readCachedDossierSlice` | `oira_reviews` | 100,000 |
+| `src/server/dossiers/archetypes/foreignPrincipalDossier.ts` | `readCachedDossierSlice` | `fara_foreign_principals` | 25,000 |
+| `src/server/dossiers/archetypes/foreignPrincipalDossier.ts` | `readCachedDossierSlice` | `fara_registrants` | 10,000 |
+| `src/server/dossiers/archetypes/healthcareProviderDossier.ts` | `readCachedDossierSlice` | `cms_medicare_provider` | 18,000 |
+| `src/server/dossiers/archetypes/healthcareProviderDossier.ts` | `readCachedDossierSlice` | `cms_open_payments_summaries` | 18,000 |
+| `src/server/dossiers/archetypes/hearingVideoDossier.ts` | `readCachedDossierSlice` | `hearing_transcripts` | 3,600 |
+| `src/server/dossiers/archetypes/hospitalResearchDossier.ts` | `readCachedDossierSlice` | `hospital_cost_report_measures` | 10,000 |
+| `src/server/dossiers/archetypes/hospitalResearchDossier.ts` | `readCachedDossierSlice` | `hospital_cost_reports` | 3,000 |
+| `src/server/dossiers/archetypes/memberOfCongressDossier.ts` | `readCachedDossierSlice` | `(isSen ? 'senate_disclosure_reports' : 'house_disclosure_reports')` | (isSen ? 5000 : 10000) |
+| `src/server/dossiers/archetypes/memberOfCongressDossier.ts` | `readCachedDossierSlice` | `(isSen ? 'senate_disclosure_transactions' : 'house_disclosure_transactions')` | (isSen ? 15000 : 25000) |
+| `src/server/dossiers/archetypes/memberOfCongressDossier.ts` | `readCachedDossierSlice` | `member_terms` | 60,000 |
+| `src/server/dossiers/archetypes/memberOfCongressDossier.ts` | `readCachedDossierSlice` | `members` | 13,000 |
+| `src/server/dossiers/archetypes/memberOfCongressDossier.ts` | `readCachedDossierSlice` | `scorecard_member_links` | 250,000 |
+| `src/server/dossiers/archetypes/memberOfCongressDossier.ts` | `readCachedDossierSlice` | `scorecards` | 2,000 |
+| `src/server/dossiers/archetypes/nonprofit527Dossier.ts` | `readCachedDossierSlice` | `irs527_contributions` | 18,000 |
+| `src/server/dossiers/archetypes/nonprofit527Dossier.ts` | `readCachedDossierSlice` | `irs527_expenditures` | 18,000 |
+| `src/server/dossiers/archetypes/nonprofit527Dossier.ts` | `readCachedDossierSlice` | `irs527_form8871` | 80,000 |
+| `src/server/dossiers/archetypes/nonprofit527Dossier.ts` | `readCachedDossierSlice` | `irs527_form8872` | 60,000 |
+| `src/server/dossiers/archetypes/pacCommitteeDossier.ts` | `readCachedDossierSlice` | `fec_committees` | 120,000 |
+| `src/server/dossiers/archetypes/pacCommitteeDossier.ts` | `readCachedDossierSlice` | `fec_financial_profiles` | 40,000 |
+| `src/server/dossiers/archetypes/pacCommitteeDossier.ts` | `readCachedDossierSlice` | `fec_outside_spending_spenders` | 10,000 |
+| `src/server/dossiers/archetypes/placeDistrictDossier.ts` | `readCachedDossierSlice` | `census_acs_congressional_district_observations` | 2,000 |
+| `src/server/dossiers/archetypes/placeDistrictDossier.ts` | `readCachedDossierSlice` | `fec_election_results` | 120,000 |
+| `src/server/dossiers/archetypes/placeDistrictDossier.ts` | `readCachedDossierSlice` | `gsa_iolp_leases` | 10,000 |
+| `src/server/dossiers/dossierHelpers.ts` | `readBoundedParquetSlice` | `(tableName)` | (maxRows), (Math.max(1500, maxRows)) |
+| `src/server/explorers/datasets/billDiffsExplorer.ts` | `readBoundedParquetSlice` | `bill_subjects` | 250,000 |
+| `src/server/explorers/datasets/billDiffsExplorer.ts` | `readBoundedParquetSlice` | `congress_bills` | 12,000 |
+| `src/server/explorers/datasets/billDiffsExplorer.ts` | `readExplorerSliceRows` | `congress_bills` | 10,000 |
+| `src/server/explorers/datasets/billDiffsExplorer.ts` | `readExplorerSliceRows` | `section_diff_items` | 2,500 |
+| `src/server/explorers/datasets/billDiffsExplorer.ts` | `readExplorerSliceRows` | `section_diffs` | 2,000 |
+| `src/server/explorers/datasets/budgetExplorer.ts` | `readExplorerSliceRows` | `cbo_cost_estimates` | 1,500 |
+| `src/server/explorers/datasets/budgetExplorer.ts` | `readExplorerSliceRows` | `cbo_historical_budget` | 20,000 |
+| `src/server/explorers/datasets/contractingAtlasExplorer.ts` | `readExplorerSliceRows` | `gsa_iolp_leases` | 2,500 |
+| `src/server/explorers/datasets/contractingAtlasExplorer.ts` | `readExplorerSliceRows` | `sam_exclusion_observations` | 1,500 |
+| `src/server/explorers/datasets/contractingAtlasExplorer.ts` | `readExplorerSliceRows` | `sam_opportunity_observations` | 2,000 |
+| `src/server/explorers/datasets/contractingAtlasExplorer.ts` | `readExplorerSliceRows` | `usaspending_transactions` | 1,500 |
+| `src/server/explorers/datasets/corporateDistressExplorer.ts` | `readExplorerSliceRows` | `courtlistener_bankruptcy_dockets` | 2,000 |
+| `src/server/explorers/datasets/corporateDistressExplorer.ts` | `readExplorerSliceRows` | `sec_filings` | 600 |
+| `src/server/explorers/datasets/corporateDistressExplorer.ts` | `readExplorerSliceRows` | `sec_reported_facts` | 200 |
+| `src/server/explorers/datasets/execLegFrictionExplorer.ts` | `readExplorerSliceRows` | `administration_policy_statements` | 2,000 |
+| `src/server/explorers/datasets/execLegFrictionExplorer.ts` | `readExplorerSliceRows` | `executive_order_observations` | 1,600 |
+| `src/server/explorers/datasets/fecFaraEnforcementExplorer.ts` | `readExplorerSliceRows` | `fec_legal_matters` | 300 |
+| `src/server/explorers/datasets/fecFaraEnforcementExplorer.ts` | `readExplorerSliceRows` | `lobbying_conviction_disclosures` | 1,700 |
+| `src/server/explorers/datasets/foreignFootprintExplorer.ts` | `readExplorerSliceRows` | `fara_foreign_principals` | 3,500 |
+| `src/server/explorers/datasets/foreignFootprintExplorer.ts` | `readExplorerSliceRows` | `fara_registrants` | 7,200 |
+| `src/server/explorers/datasets/foreignFootprintExplorer.ts` | `readExplorerSliceRows` | `lobbying_foreign_entities` | 2,000 |
+| `src/server/explorers/datasets/gaoOversightExplorer.ts` | `readExplorerSliceRows` | `gao_recommendations` | 3,000 |
+| `src/server/explorers/datasets/healthcareExplorer.ts` | `readExplorerSliceRows` | `cms_medicaid_drug_spending` | 2,500 |
+| `src/server/explorers/datasets/healthcareExplorer.ts` | `readExplorerSliceRows` | `cms_part_b_drug_spending` | 850 |
+| `src/server/explorers/datasets/healthcareExplorer.ts` | `readExplorerSliceRows` | `cms_part_d_drug_spending` | 2,500 |
+| `src/server/explorers/datasets/healthcareExplorer.ts` | `readExplorerSliceRows` | `hospital_cost_reports` | 2,400 |
+| `src/server/explorers/datasets/hearingIntelligenceExplorer.ts` | `readExplorerSliceRows` | `hearing_transcripts` | 2,000 |
+| `src/server/explorers/datasets/jfcCoalitionsExplorer.ts` | `readExplorerSliceRows` | `fec_committees` | 2,000 |
+| `src/server/explorers/datasets/judicialRecusalExplorer.ts` | `readExplorerSliceRows` | `court_financial_disclosure_gifts` | 2,100 |
+| `src/server/explorers/datasets/judicialRecusalExplorer.ts` | `readExplorerSliceRows` | `court_financial_disclosure_reimbursements` | 2,000 |
+| `src/server/explorers/datasets/judicialRecusalExplorer.ts` | `readExplorerSliceRows` | `court_financial_disclosures` | 33,000 |
+| `src/server/explorers/datasets/judicialRecusalExplorer.ts` | `readExplorerSliceRows` | `court_people` | 16,500 |
+| `src/server/explorers/datasets/judiciaryPrecedentExplorer.ts` | `readExplorerSliceRows` | `scdb_cases` | 3,000 |
+| `src/server/explorers/datasets/loperBrightRiskExplorer.ts` | `readExplorerSliceRows` | `court_dockets` | 2,500 |
+| `src/server/explorers/datasets/moneyInfluenceExplorer.ts` | `readExplorerSliceRows` | `fec_outside_spending_spenders` | 2,401 |
+| `src/server/explorers/datasets/nonprofitGrantFlowExplorer.ts` | `readExplorerSliceRows` | `irs527_contributions` | 1,500 |
+| `src/server/explorers/datasets/nonprofitGrantFlowExplorer.ts` | `readExplorerSliceRows` | `irs527_expenditures` | 1,500 |
+| `src/server/explorers/datasets/nonprofitGrantFlowExplorer.ts` | `readExplorerSliceRows` | `irs527_form8871` | 2,000 |
+| `src/server/explorers/datasets/officeSpendingExplorer.ts` | `readExplorerSliceRows` | `house_activity_reports` | 200 |
+| `src/server/explorers/datasets/officeSpendingExplorer.ts` | `readExplorerSliceRows` | `house_allowance_summary_pages` | 1,100 |
+| `src/server/explorers/datasets/officeSpendingExplorer.ts` | `readExplorerSliceRows` | `senate_expenditures` | 2,000 |
+| `src/server/explorers/datasets/providerIntegrityExplorer.ts` | `readExplorerSliceRows` | `cms_medicare_provider` | 2,000 |
+| `src/server/explorers/datasets/providerIntegrityExplorer.ts` | `readExplorerSliceRows` | `cms_open_payments_summaries` | 2,000 |
+| `src/server/explorers/datasets/rulemakingExplorer.ts` | `readExplorerSliceRows` | `oira_meetings` | 1,200 |
+| `src/server/explorers/datasets/rulemakingExplorer.ts` | `readExplorerSliceRows` | `oira_reviews` | 2,500 |
+| `src/server/explorers/datasets/scorecardsExplorer.ts` | `readExplorerSliceRows` | `members` | 15,000 |
+| `src/server/explorers/datasets/scorecardsExplorer.ts` | `readExplorerSliceRows` | `scorecard_member_links` | 220,000 |
+| `src/server/explorers/datasets/scorecardsExplorer.ts` | `readExplorerSliceRows` | `scorecard_member_ratings` | 6,000 |
+| `src/server/explorers/datasets/scorecardsExplorer.ts` | `readExplorerSliceRows` | `scorecards` | 500 |
+| `src/server/explorers/datasets/telecomIndependentExplorer.ts` | `readExplorerSliceRows` | `fcc_filings` | 2,000 |
+| `src/server/explorers/datasets/threeBranchTradingExplorer.ts` | `readExplorerSliceRows` | `executive_disclosure_filings` | 100 |
+| `src/server/explorers/datasets/threeBranchTradingExplorer.ts` | `readExplorerSliceRows` | `executive_disclosure_transactions` | 500 |
+| `src/server/explorers/datasets/threeBranchTradingExplorer.ts` | `readExplorerSliceRows` | `house_disclosure_reports` | 8,500 |
+| `src/server/explorers/datasets/threeBranchTradingExplorer.ts` | `readExplorerSliceRows` | `house_disclosure_transactions` | 2,000 |
+| `src/server/explorers/datasets/threeBranchTradingExplorer.ts` | `readExplorerSliceRows` | `senate_disclosure_reports` | 300 |
+| `src/server/explorers/datasets/threeBranchTradingExplorer.ts` | `readExplorerSliceRows` | `senate_disclosure_transactions` | 1,200 |
+| `src/server/explorers/explorerCore.ts` | `readBoundedParquetSlice` | `(tableName)` | (effectiveMax), (effectiveHardCap) |
+| `src/server/extendedSearchService.ts` | `readBoundedParquetSlice` | `(table)` | (maxRows), (hardCap) |
+| `src/server/graph/agencyActivitySlices.ts` | `readBoundedParquetSlice` | `fcc_filings` | 100,000 |
+| `src/server/graph/agencyActivitySlices.ts` | `readBoundedParquetSlice` | `gao_recommendations` | 100,000 |
+| `src/server/graph/agencyActivitySlices.ts` | `readBoundedParquetSlice` | `oira_reviews` | 100,000 |
+| `src/server/insights/extended/registry.ts` | `readBoundedParquetSlice` | `(table)` | (ceiling), (ceiling) |
+<!-- end generated -->
