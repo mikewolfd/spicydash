@@ -24,6 +24,7 @@ import { httpGet, isHealthReady, startServerProcess, waitForServerReady } from '
 import { attachNetworkTracker, selectUxChecks } from './check-ux.ts';
 import { buildRouteMatrix, describeViewProblems, parseVisualOptions, screenshotRoutes } from './check-visual.ts';
 import {
+  pageOf,
   clicksFromHome,
   findDistantPages,
   findIaProblems,
@@ -489,4 +490,12 @@ test('a "not found" page, console errors and an overlong phone page fail the vie
   assert.ok(wrongAddress, 'the gate visits an address that does not exist');
   assert.deepEqual(describeViewProblems(wrongAddress, phone, { ...view, consoleErrors: [] }), []);
   assert.match(describeViewProblems(wrongAddress, phone, { ...view, heading: 'Home', consoleErrors: [] })[0], /does not exist/);
+});
+
+test('Home keeps its own address when clicks are counted', () => {
+  assert.equal(pageOf('#/'), '#/');
+  assert.equal(pageOf('#/topics/'), '#/topics');
+  assert.equal(pageOf('#/?group=money'), '#/');
+  const links = new Map([[pageOf('#/'), ['#/topics']]]);
+  assert.deepEqual(findDistantPages(links, ['#/topics']).filter((f) => f.check.startsWith('IA-03')), []);
 });

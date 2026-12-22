@@ -237,7 +237,7 @@ export function findIaProblems(
 
 /** `#/dashboard/x?q=y` and `#/dashboard/x` are the same page for counting clicks. */
 export function pageOf(hash: string): string {
-  return hash.split('?')[0].replace(/(.)\/$/, '$1');
+  return hash.split('?')[0].replace(/([^#])\/$/, '$1');
 }
 
 /** Fewest clicks from Home to each page, following the links that were seen on each page. */
