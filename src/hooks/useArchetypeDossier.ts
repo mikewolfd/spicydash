@@ -224,7 +224,7 @@ export function useArchetypeDossier(
     setRelError(null);
     fetchEntityRelationshipsPage(
       dossier.archetype,
-      dossier.key,
+      dossier.graphNodeId ?? dossier.key,
       {
         q: relSubmittedQuery,
         role: activeRoleFilter,

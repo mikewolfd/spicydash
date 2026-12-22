@@ -5,7 +5,7 @@ import type { LiveArchetypeDossier } from '../../../types/entities.ts';
 import {
   asNumber as n,
   asString as s,
-  } from '../../../utils/civicPrimitives.ts';
+} from '../../../utils/civicPrimitives.ts';
 import {
   normalizeDisplayName,
 } from '../../../utils/displayNormalization.ts';
@@ -40,6 +40,15 @@ const ELECTION_STAGE_LABELS: Record<string, string> = {
 };
 
 const MAX_ELECTION_ROWS = 40;
+
+/** The source gives a share as a fraction ("0.7353") or as a percentage ("73.53%"). */
+export function formatVoteShare(raw: unknown): string {
+  const text = s(raw);
+  const share = Number(text.replace('%', ''));
+  if (!text || !Number.isFinite(share)) return text || '—';
+  const percent = !text.includes('%') && share <= 1 ? share * 100 : share;
+  return `${percent.toFixed(1)}%`;
+}
 
 function buildElectionTable(
   results: RawDossierRow[],
@@ -82,7 +91,7 @@ function buildElectionTable(
         candidate: `${normalizeDisplayName(s(f.candidate_name))}${s(f[options.winnerField]) ? ' ★' : ''}`,
         party: s(f.party) || '—',
         votes: n(f.votes).toLocaleString('en-US'),
-        pct: s(f.percentage_raw) || '—',
+        pct: formatVoteShare(f.percentage_raw),
       },
     })),
   };

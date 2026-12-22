@@ -8,6 +8,7 @@ import {
   asNumber as num,
   asString as str,
   formatIsoDate,
+  formatDisclosureAssetName,
   stripDisclosureAssetPrefix,
   truncateText,
 } from '../../../utils/civicPrimitives.ts';
@@ -200,7 +201,7 @@ export function transformThreeBranchTrading(
       topAssets[0] &&
         `${topAssets[0].key} is the ticker named most often in Senate trades, with ${topAssets[0].count.toLocaleString('en-US')} transactions from ${senateDates}.`,
       largestTrade &&
-        `The largest Senate trade by reported range is ${largestTrade.cells.asset}: ${largestTrade.cells.amount} on ${formatReadableDate(largestTrade.cells.date)}.`
+        `The largest Senate trade by reported range is ${formatDisclosureAssetName(largestTrade.cells.asset)}: ${largestTrade.cells.amount} on ${formatReadableDate(largestTrade.cells.date)}.`
     ),
     stats: [
       {

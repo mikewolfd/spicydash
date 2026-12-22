@@ -29,6 +29,18 @@ export const US_STATE_BY_ABBR: Record<string, { name: string; fips: string }> = 
   WY: { name: 'Wyoming', fips: '56' }, PR: { name: 'Puerto Rico', fips: '72' },
 };
 
+/** Postal codes in payment and lease records that have no voting district. */
+const OTHER_POSTAL_AREAS: Readonly<Record<string, string>> = {
+  AS: 'American Samoa', GU: 'Guam', MP: 'Northern Mariana Islands', VI: 'U.S. Virgin Islands',
+  AA: 'Armed Forces Americas', AE: 'Armed Forces Europe', AP: 'Armed Forces Pacific',
+};
+
+/** Spells out a postal code ("CA" to "California"). Unknown codes stay as they are. */
+export function formatStateName(code: string): string {
+  const abbr = code.trim().toUpperCase();
+  return US_STATE_BY_ABBR[abbr]?.name ?? OTHER_POSTAL_AREAS[abbr] ?? code;
+}
+
 export interface ParsedDistrictQuery {
   stateAbbr: string;
   stateName: string;

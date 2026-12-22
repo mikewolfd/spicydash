@@ -105,6 +105,15 @@ export function stripDisclosureAssetPrefix(value: string): string {
   return stripped || clean;
 }
 
+const DISCLOSURE_DETAIL_RE =
+  /\s+(?:Description|Rate\/Coupon|Matures|Option Type|Strike Price|Expires|Filer Comment|Comment)\s*:.*$/i;
+
+/** Names a disclosed asset in a sentence, without the terms and notes that filings append to it. */
+export function formatDisclosureAssetName(value: string): string {
+  const name = stripDisclosureAssetPrefix(value);
+  return truncateText(name.replace(DISCLOSURE_DETAIL_RE, '') || name, 80);
+}
+
 /**
  * Format positive integers with English ordinal suffixes (e.g. 119 -> "119th").
  */
@@ -238,16 +247,16 @@ export function formatIsoDate(value: unknown, fallback = ''): string {
 }
 
 /**
- * Sorts source dates newest first. Missing dates and dates more than a year
- * ahead (typing errors in filings) sort last.
+ * Sorts the dates of past events newest first. Missing dates and dates that
+ * haven't come yet (typing errors in filings) sort last.
  */
 export function compareDatesNewestFirst(rawA: unknown, rawB: unknown): number {
-  const latestPlausible = `${new Date().getUTCFullYear() + 1}-12-31`;
+  const today = new Date().toISOString().slice(0, 10);
   const a = formatIsoDate(rawA);
   const b = formatIsoDate(rawB);
-  const aPlausible = a !== '' && a <= latestPlausible;
-  const bPlausible = b !== '' && b <= latestPlausible;
-  if (aPlausible !== bPlausible) return aPlausible ? -1 : 1;
+  const aHappened = a !== '' && a <= today;
+  const bHappened = b !== '' && b <= today;
+  if (aHappened !== bHappened) return aHappened ? -1 : 1;
   return b.localeCompare(a);
 }
 

@@ -106,8 +106,8 @@ export function transformBillDiffs(
       },
       {
         label: 'Most section changes',
-        value: largestDiffs[0]?.billId ?? 'Listed',
-        plainNote: `${(largestDiffs[0]?.totalChurn ?? 0).toLocaleString('en-US')} sections changed`,
+        value: top ? formatBillIdWithCongress(top.billId) : 'Not listed',
+        plainNote: `${(top?.totalChurn ?? 0).toLocaleString('en-US')} sections changed`,
         scopeNote: 'All version pairs in the release',
         stafferNote: 'Highest added+modified+removed in section_diffs',
       },
@@ -129,7 +129,7 @@ export function transformBillDiffs(
       unit: 'count',
       points: makeBars(
         largestDiffs.slice(0, 7).map((d) => ({
-          label: d.billId,
+          label: formatBillIdWithCongress(d.billId),
           value: d.totalChurn,
           valueLabel: `${d.totalChurn.toLocaleString('en-US')} sections`,
           meta: d.transition,

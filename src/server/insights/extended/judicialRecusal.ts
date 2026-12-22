@@ -38,7 +38,9 @@ export function transformJudicialRecusal(
   const excluded = linked.length - named.length;
   const topSponsors = topCounts(
     named.map((item) => item.row),
-    'source'
+    'source',
+    undefined,
+    normalizeDisplayName
   ).slice(0, 7);
   const rows: DataTableRow[] = named
     .sort(
@@ -50,7 +52,7 @@ export function transformJudicialRecusal(
     .map(({ row: r, year }) => ({
       id: `judge-reimb-${str(r.reimbursement_id)}`,
       cells: {
-        sponsor: str(r.source),
+        sponsor: normalizeDisplayName(str(r.source)),
         year: year || 'Unknown',
         location: str(r.location, 'Not listed'),
         purpose: str(r.purpose, 'Not listed'),
@@ -109,7 +111,7 @@ export function transformJudicialRecusal(
       id: 'judicial-travel-sponsors',
       sourceTable: 'court_financial_disclosure_reimbursements',
       title: 'Most frequently named reimbursement sources',
-      subtitle: `Grouped by source name as filed. Excludes ${excluded.toLocaleString('en-US')} blank or redacted entries. Spelling variations can appear separately.`,
+      subtitle: `Grouped by source name, ignoring capitalization. Excludes ${excluded.toLocaleString('en-US')} blank or redacted entries. Different spellings of a name can appear separately.`,
       primarySeriesName: 'Reimbursements',
       unit: 'count',
       points: makeBars(
@@ -117,7 +119,7 @@ export function transformJudicialRecusal(
           label: s.key,
           value: s.count,
           valueLabel: `${s.count} entries`,
-          explorerFilter: { tab: 'reimbursements', filter: normalizeDisplayName(s.key) },
+          explorerFilter: { tab: 'reimbursements', filter: s.key },
         }))
       ),
     },

@@ -49,17 +49,19 @@ export function formatFecStatusLabel(rawStatus: string): string {
 // determinations that agree. Amounts paid are a separate measure.
 export function summarizeFecMatters(rows: Record<string, unknown>[]) {
   const matters = new Map<string, {
-    type: string; number: string; title: string; year: string; url: string; amounts: Set<number>;
+    id: string; type: string; number: string; title: string; description: string; year: string; url: string; amounts: Set<number>;
   }>();
   for (const row of rows) {
     const id = String(row.matter_id ?? '').trim();
     if (!id) throw new Error('Missing FEC matter identifier');
     const type = String(row.matter_type ?? '');
     const matter = matters.get(id) ?? {
-      type, number: String(row.native_matter_id ?? id), title: String(row.title ?? ''),
+      id, type, number: String(row.native_matter_id || id), title: String(row.title ?? ''), description: '',
       year: String(row.report_year ?? ''), url: String(row.source_url ?? ''), amounts: new Set<number>(),
     };
     if (type !== matter.type) throw new Error('Conflicting FEC matter types');
+    matter.title ||= String(row.title ?? '');
+    matter.description ||= String(row.description ?? '');
     const amount = String(row.final_determination_amount ?? '').trim();
     if (type === 'administrative_fine' && amount && Number.isFinite(Number(amount))) {
       matter.amounts.add(Number(amount));

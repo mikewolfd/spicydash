@@ -21,7 +21,7 @@ export function transformScdbCaseExplorerRows(
   for (const r of raw) {
     const cid = s(r.case_id);
     const name = normalizeCaseName(s(r.case_name));
-    if (!cid || !name || seen.has(cid)) continue;
+    if (!cid || seen.has(cid)) continue;
     seen.add(cid);
     const altered = n(r.precedent_alteration) === 1;
     const chief = normalizeDisplayName(s(r.chief, 'Court'));
@@ -30,7 +30,7 @@ export function transformScdbCaseExplorerRows(
       _filterVal: `${chief} Court`,
       _alsoMatches: altered ? [PRECEDENT_ALTERING] : undefined,
       cells: {
-        caseName: name,
+        caseName: name || 'Case name not listed',
         term: s(r.term) ? `OT ${s(r.term)}` : '—',
         chief,
         cite: s(r.us_cite) || '—',

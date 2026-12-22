@@ -27,7 +27,7 @@ export function transformExecLegFriction(
     eos.rows.map((r) => str(r.executive_order_number)).filter(Boolean)
   ).size;
 
-  const byPresident = topCounts(eos.rows, 'president_name', 'Unspecified');
+  const byPresident = topCounts(eos.rows, 'president_name', 'Unspecified', normalizeDisplayName);
   const topPresident = byPresident.find((p) => p.key !== 'Unspecified');
   const recentEos = [...eos.rows]
     .filter((r) => str(r.title) || str(r.executive_order_number))
@@ -160,7 +160,7 @@ export function transformExecLegFriction(
           label: p.key,
           value: p.count,
           valueLabel: `${p.count.toLocaleString('en-US')} records`,
-          explorerFilter: { tab: 'orders', filter: normalizeDisplayName(p.key) },
+          explorerFilter: { tab: 'orders', filter: p.key },
         }))
       ),
     },

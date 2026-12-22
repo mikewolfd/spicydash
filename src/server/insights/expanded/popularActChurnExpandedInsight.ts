@@ -1,6 +1,5 @@
 import type { InsightDashboard } from '../../../types/entities.ts';
 import { composeOfficialSourceLink } from '../../../utils/officialUrlComposer.ts';
-import { mergeCompatiblePopularActRows } from '../../../utils/popularActsMerge.ts';
 import { sourceTables } from '../../dashboardSources.ts';
 import { formatUscCitation } from '../../graph/graphIndexBuilders.ts';
 import { partOf, takeawayList } from '../findings.ts';
@@ -10,12 +9,11 @@ export function hydratePopularActChurnInsight(
   base: InsightDashboard,
   ctx: ExpandedGraphHydrationContext
 ): InsightDashboard {
-  const { data, titleCounts, topTitles, refspecDate } = ctx;
-  const crossRefCount = data.popularActs.filter((a) => Boolean(a.see_also && !a.usc_title)).length;
-  const withCitations = data.popularActs.filter((a) => Boolean(a.usc_title && a.usc_section));
+  const { data, popularActs, titleCounts, topTitles, refspecDate } = ctx;
+  const crossRefCount = popularActs.filter((a) => Boolean(a.see_also && !a.usc_title)).length;
+  const withCitations = popularActs.filter((a) => Boolean(a.usc_title && a.usc_section));
 
-  const mergedPreview = mergeCompatiblePopularActRows(data.popularActs);
-  const citedPreview = mergedPreview
+  const citedPreview = popularActs
     .filter((a) => Boolean(a.usc_title && a.usc_section))
     .slice(0, 14)
     .map((a, i) => {
@@ -43,7 +41,7 @@ export function hydratePopularActChurnInsight(
       };
     });
 
-  const seeAlsoPreview = mergedPreview
+  const seeAlsoPreview = popularActs
     .filter((a) => Boolean(a.see_also && !a.usc_title))
     .slice(0, 4)
     .map((a, i) => ({
@@ -65,15 +63,15 @@ export function hydratePopularActChurnInsight(
     dataSource: 'live',
     releaseId: data.refspecRelease,
     updatedDate: refspecDate,
-    cardHeadline: `${data.popularActs.length.toLocaleString('en-US')} Popular Name Table index entries across ${titleCounts.size} U.S.C. titles`,
+    cardHeadline: `${popularActs.length.toLocaleString('en-US')} Popular Name Table index entries across ${titleCounts.size} U.S.C. titles`,
     cardSummary: `Indexes U.S. House Popular Name Table entries (including multiple citations per statute and ${crossRefCount.toLocaleString('en-US')} name references and renamings).`,
     stats: [
       {
         label: 'Index entries',
-        value: data.popularActs.length.toLocaleString('en-US'),
+        value: popularActs.length.toLocaleString('en-US'),
         scopeNote: 'Includes cross-references and multiple citations per act',
         plainNote: 'Popular Name Table index entries (not unique statutes)',
-        stafferNote: 'refspec.usc-popular-names',
+        stafferNote: `Merged from ${data.popularActs.length.toLocaleString('en-US')} rows in refspec.usc-popular-names`,
       },
       {
         label: 'Name references and renamings',
@@ -100,9 +98,9 @@ export function hydratePopularActChurnInsight(
     ],
     takeaways: takeawayList(
       topTitles[0] &&
-        `U.S. Code Title ${topTitles[0][0]} has the most entries: ${partOf(topTitles[0][1], data.popularActs.length, 'entries')}.`,
+        `U.S. Code Title ${topTitles[0][0]} has the most entries: ${partOf(topTitles[0][1], popularActs.length, 'entries')}.`,
       crossRefCount > 0 &&
-        `${partOf(crossRefCount, data.popularActs.length, 'entries')} point to another name instead of a citation. These include renamed laws.`
+        `${partOf(crossRefCount, popularActs.length, 'entries')} point to another name instead of a citation. These include renamed laws.`
     ),
     comparisonChart: {
       ...base.comparisonChart,
@@ -122,7 +120,7 @@ export function hydratePopularActChurnInsight(
         ...base.tables[0],
         title: 'Popular Name Table index entries and cross-references',
         subtitle: 'Includes direct U.S. Code citations and name references from the U.S. House Popular Name Table.',
-        scopeNote: `${data.popularActs.length.toLocaleString('en-US')} total index entries (${withCitations.length.toLocaleString('en-US')} with direct U.S.C. citations, ${crossRefCount.toLocaleString('en-US')} name references and renamings).`,
+        scopeNote: `${popularActs.length.toLocaleString('en-US')} total index entries (${withCitations.length.toLocaleString('en-US')} with direct U.S.C. citations, ${crossRefCount.toLocaleString('en-US')} name references and renamings).`,
         sourceTable: 'refspec.usc-popular-names',
         columns: [
           { key: 'name', label: 'Popular name entry' },

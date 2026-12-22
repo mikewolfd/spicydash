@@ -5,6 +5,8 @@ import {
   asString as str,
   formatIsoDate,
 } from '../../../utils/civicPrimitives.ts';
+import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
+import { formatStateName } from '../../../utils/districtParser.ts';
 import { formatUsdCompact } from '../../../utils/formatters.ts';
 import {
   makeBars,
@@ -61,7 +63,7 @@ export function transformContractingAtlas(
     const fam = str(r.award_family);
     if (fam) awardFamilies.add(fam);
 
-    const name = str(r.recipient_name, 'Unnamed recipient');
+    const name = normalizeDisplayName(str(r.recipient_name, 'Unnamed recipient'));
     const key = uei || name.toLowerCase();
     const prev = byRecipient.get(key) ?? {
       name,
@@ -148,7 +150,7 @@ export function transformContractingAtlas(
     unit: 'count',
     points: makeBars(
       leasesByState.map((s) => ({
-        label: s.key,
+        label: formatStateName(s.key),
         value: s.count,
         valueLabel: `${s.count.toLocaleString('en-US')} leases`,
         explorerFilter: { tab: 'leases', filter: s.key },
@@ -170,7 +172,7 @@ export function transformContractingAtlas(
       negativeAdjustmentCount > 0 &&
         `${partOf(negativeAdjustmentCount, txs.totalRows, 'transactions')} reduced an earlier award. The net totals already subtract them.`,
       leasesByState[0] &&
-        `${leasesByState[0].key} has the most federal building leases: ${partOf(leasesByState[0].count, leases.totalRows, 'leases')}.`
+        `${formatStateName(leasesByState[0].key)} has the most federal building leases: ${partOf(leasesByState[0].count, leases.totalRows, 'leases')}.`
     ),
     stats: [
       {
@@ -196,11 +198,11 @@ export function transformContractingAtlas(
       },
       {
         label: 'Top lease state',
-        value: leasesByState[0]?.key ?? 'CA',
+        value: leasesByState[0] ? formatStateName(leasesByState[0].key) : 'Not listed',
         plainNote: `${(leasesByState[0]?.count ?? 0).toLocaleString('en-US')} GSA leases`,
         scopeNote: leasesByState
           .slice(0, 3)
-          .map((s) => `${s.key} ${s.count}`)
+          .map((s) => `${formatStateName(s.key)} ${s.count.toLocaleString('en-US')}`)
           .join(' · '),
         stafferNote: 'Full-table state counts in gsa_iolp_leases',
       },

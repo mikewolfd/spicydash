@@ -64,9 +64,7 @@ export function buildNotFoundDossier(
 
 function resolveExactGraphNodeId(
   data: MultiCatalogDataCache,
-  archetype: EntityArchetypeId,
-  key: string,
-  identifiers: LiveArchetypeDossier['identifiers'] = []
+  { archetype, engineGroup, key, identifiers }: LiveArchetypeDossier
 ): string | null {
   const xwalk = data.externalEntityIdMap;
   const rawKey = key.trim();
@@ -111,7 +109,9 @@ function resolveExactGraphNodeId(
     if (hit) return hit;
   }
 
-  for (const ident of identifiers) {
+  // A document's identifiers can name someone else, such as a bill's sponsor.
+  const ownIdentifiers = engineGroup === 'legal-policy' ? [] : identifiers;
+  for (const ident of ownIdentifiers) {
     const val = (ident.value ?? '').trim();
     if (!val) continue;
     const lbl = (ident.label ?? '').toLowerCase();
@@ -152,12 +152,7 @@ export function attachGraphConnectionsToDossier(
   if (dossier.archetype === 'place-district') {
     return dossier;
   }
-  const resolvedNodeId = resolveExactGraphNodeId(
-    data,
-    dossier.archetype,
-    dossier.key,
-    dossier.identifiers
-  );
+  const resolvedNodeId = resolveExactGraphNodeId(data, dossier);
   const graphNode = resolvedNodeId ? data.csrIndex.resolveNode(resolvedNodeId) : null;
   if (!graphNode) {
     return dossier;

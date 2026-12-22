@@ -31,7 +31,8 @@ export function transformForeignFootprint(
   const topCountries = topCounts(
     principals.rows,
     'country',
-    'Unspecified'
+    'Unspecified',
+    normalizeDisplayName
   ).slice(0, 7);
   const topForeignContrib = [...foreignLobby.rows]
     .filter((r) => str(r.name) && r.contribution != null)
@@ -44,8 +45,8 @@ export function transformForeignFootprint(
   const rows: DataTableRow[] = topForeignContrib.map((r, idx) => ({
     id: `foreign-${idx}`,
     cells: {
-      entity: str(r.name, 'Name unavailable'),
-      country: str(r.country_display || r.country, 'Unspecified'),
+      entity: normalizeDisplayName(str(r.name, 'Name unavailable')),
+      country: normalizeDisplayName(str(r.country_display || r.country, 'Unspecified')),
       contribution: formatUsdCompact(num(r.contribution)),
       ownership:
         r.ownership_percentage == null
@@ -73,7 +74,7 @@ export function transformForeignFootprint(
         `${partOf(noTerminationRows.length, principals.totalRows, 'records')} list no end date. That alone does not mean the registration is still active.`,
       topContribution &&
         num(topContribution.contribution) > 0 &&
-        `The largest contribution listed for a foreign entity in Senate lobbying filings is ${formatUsdCompact(num(topContribution.contribution))}, from ${str(topContribution.name)}.`
+        `The largest contribution listed for a foreign entity in Senate lobbying filings is ${formatUsdCompact(num(topContribution.contribution))}, from ${normalizeDisplayName(str(topContribution.name))}.`
     ),
     stats: [
       {
@@ -114,7 +115,7 @@ export function transformForeignFootprint(
           label: c.key,
           value: c.count,
           valueLabel: `${c.count.toLocaleString('en-US')} records`,
-          explorerFilter: { tab: 'fara', filter: normalizeDisplayName(c.key) },
+          explorerFilter: { tab: 'fara', filter: c.key },
         }))
       ),
     },

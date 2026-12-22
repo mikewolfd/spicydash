@@ -1,12 +1,18 @@
 import type { GraphEdgeRecord } from '../../types/graph.ts';
 import { cleanRoleDetail, normalizeDisplayName } from '../../utils/displayNormalization.ts';
 import { formatNominationRecordLabel } from '../../utils/federalAgencyProfile.ts';
+import { formatRelationshipLabel } from '../../utils/formatters.ts';
 
 const MAX_WITNESS_ROLE_CHARS = 48;
 
 /** True when a label is only a source record id, which tells a reader nothing. */
 function isRecordIdLabel(label: string): boolean {
   return /^(?:[0-9a-f]{10,}|\d{3,})$/i.test(label.trim());
+}
+
+/** Names one person or organization in one role, for charts and filters that count each role separately. */
+export function formatNameInRole(name: string, relationshipType: string): string {
+  return `${normalizeDisplayName(name)}: ${formatRelationshipLabel(relationshipType)}`;
 }
 
 /** Counts the endpoints with only a record id for a name, so lists can show named ones first. */

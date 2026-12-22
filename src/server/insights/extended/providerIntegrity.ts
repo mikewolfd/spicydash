@@ -1,4 +1,5 @@
 import type { InsightDashboard } from '../../../types/entities.ts';
+import { formatStateName } from '../../../utils/districtParser.ts';
 import { formatUsdCompact } from '../../../utils/formatters.ts';
 import { readFilteredReleaseTable } from '../../core/parquetSlice.ts';
 import { openPaymentsTotals } from '../../publishedSummaries.ts';
@@ -39,7 +40,7 @@ export function transformProviderIntegrity(
     stats,
     takeaways: takeawayList(
       topState &&
-        `Clinicians in ${topState.state} received the most in general payments: ${formatUsdCompact(topState.amount)} across ${topState.payments.toLocaleString('en-US')} payments in ${year}.`,
+        `Clinicians in ${formatStateName(topState.state)} received the most in general payments: ${formatUsdCompact(topState.amount)} across ${topState.payments.toLocaleString('en-US')} payments in ${year}.`,
       general.payments > 0 &&
         `The average general payment nationwide was ${formatUsdCompact(Math.round(general.amount / general.payments))}. A clinician can receive many.`
     ),
@@ -55,7 +56,7 @@ export function transformProviderIntegrity(
       primarySeriesName: 'General payments',
       points: makeBars(
         states.map(({ state, amount, payments }) => ({
-          label: state,
+          label: formatStateName(state),
           value: amount,
           valueLabel: formatUsdCompact(amount),
           meta: `${payments.toLocaleString('en-US')} payments`,
@@ -77,7 +78,7 @@ export function transformProviderIntegrity(
         rows: states.map(({ state, payments, amount }) => ({
           id: state,
           cells: {
-            state,
+            state: formatStateName(state),
             payments: payments.toLocaleString('en-US'),
             amount: amount.toLocaleString('en-US', {
               style: 'currency',

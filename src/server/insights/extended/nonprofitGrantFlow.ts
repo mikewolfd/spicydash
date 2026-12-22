@@ -5,6 +5,7 @@ import {
   asString as str,
   formatIsoDate,
 } from '../../../utils/civicPrimitives.ts';
+import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
 import { formatUsdCompact } from '../../../utils/formatters.ts';
 import { optionalSortValue } from '../../dashboardSources.ts';
 import {
@@ -51,7 +52,7 @@ export function transformNonprofitGrantFlow(
   const rows: DataTableRow[] = ranked.map((r) => ({
     id: `form-${str(r.form_id_number)}`,
     cells: {
-      org: str(r.organization_name, 'Name unavailable'),
+      org: normalizeDisplayName(str(r.organization_name, 'Name unavailable')),
       period: `${formatDateOrFallback(r.period_begin_date)} to ${formatDateOrFallback(r.period_end_date)}`,
       form: str(r.form_id_number),
       receipts:

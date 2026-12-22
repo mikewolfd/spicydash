@@ -4,7 +4,9 @@ import type {
   ChartExplorerFilter,
   ComparisonPoint,
 } from '../../../types/visualizations.ts';
+import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
 import { formatRelationshipLabel } from '../../../utils/formatters.ts';
+import { mergeCompatiblePopularActRows } from '../../../utils/popularActsMerge.ts';
 import { sourceTables, witnessMeasures } from '../../dashboardSources.ts';
 import type { MultiCatalogDataCache, WitnessDecisionRow } from '../../graph/graphTypes.ts';
 import { makeBars } from '../extended/extendedHelpers.ts';
@@ -36,6 +38,7 @@ interface ParentHub extends LinkHub {
 }
 
 interface OwnerHub extends LinkHub {
+  relationshipType: string;
   relType: string;
   sample: string;
 }
@@ -62,6 +65,8 @@ export interface ExpandedGraphHydrationContext {
   relationshipsTable: string;
   relationshipSources: DdkTableRef[];
   agencyNameMap: Map<string, string>;
+  /** Popular Name Table entries, with split citations for one act joined as in the record table. */
+  popularActs: MultiCatalogDataCache['popularActs'];
   titleCounts: Map<string, number>;
   topTitles: [string, number][];
   schemeNameMap: Map<string, string>;
@@ -113,8 +118,9 @@ export function buildExpandedGraphContext(
   const witnessAsOfDate = data.witnessAsOfDate || entitiesDate;
   const agencyNameMap = new Map(data.agencies.map((a) => [a.resource_iri, a.name]));
 
+  const popularActs = mergeCompatiblePopularActRows(data.popularActs);
   const titleCounts = new Map<string, number>();
-  for (const act of data.popularActs) {
+  for (const act of popularActs) {
     if (!act.usc_title) continue;
     titleCounts.set(act.usc_title, (titleCounts.get(act.usc_title) ?? 0) + 1);
   }
@@ -144,7 +150,7 @@ export function buildExpandedGraphContext(
     ) {
       const k = `${e.objectId}|${e.relationshipType}`;
       const prev = parentHubs.get(k) ?? {
-        label: e.objectLabel,
+        label: normalizeDisplayName(e.objectLabel),
         relationshipType: e.relationshipType,
         type: formatRelationshipLabel(e.relationshipType),
         count: 0,
@@ -162,10 +168,11 @@ export function buildExpandedGraphContext(
     ) {
       const k = `${e.subjectId}|${e.relationshipType}`;
       const prev = ownerHubs.get(k) ?? {
-        label: e.subjectLabel,
+        label: normalizeDisplayName(e.subjectLabel),
+        relationshipType: e.relationshipType,
         relType: formatRelationshipLabel(e.relationshipType),
         count: 0,
-        sample: e.objectLabel,
+        sample: normalizeDisplayName(e.objectLabel),
       };
       prev.count += 1;
       ownerHubs.set(k, prev);
@@ -178,7 +185,7 @@ export function buildExpandedGraphContext(
       const k = `${e.objectId}|${e.relationshipType}`;
       const prev = jfcHubs.get(k) ?? {
         orgId: e.objectId,
-        label: e.objectLabel,
+        label: normalizeDisplayName(e.objectLabel),
         relationshipType: e.relationshipType,
         role: formatRelationshipLabel(e.relationshipType),
         count: 0,
@@ -191,7 +198,7 @@ export function buildExpandedGraphContext(
 
     if (e.relationshipType === 'testified_representing') {
       const prev = hearingHubs.get(e.objectId) ?? {
-        label: e.objectLabel,
+        label: normalizeDisplayName(e.objectLabel),
         count: 0,
         current: 0,
         role: e.roleDetail || 'Congressional committee testimony',
@@ -202,7 +209,7 @@ export function buildExpandedGraphContext(
     }
 
     if (e.relationshipType === 'former_official_of') {
-      const prev = formerOfficialHubs.get(e.objectId) ?? { label: e.objectLabel, count: 0 };
+      const prev = formerOfficialHubs.get(e.objectId) ?? { label: normalizeDisplayName(e.objectLabel), count: 0 };
       prev.count += 1;
       formerOfficialHubs.set(e.objectId, prev);
     }
@@ -228,6 +235,7 @@ export function buildExpandedGraphContext(
     relationshipsTable,
     relationshipSources,
     agencyNameMap,
+    popularActs,
     titleCounts,
     topTitles,
     schemeNameMap,

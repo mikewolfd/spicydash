@@ -106,7 +106,7 @@ function CongressTrendChart({ briefing }: { briefing: TopicBriefingPayload }) {
                 data-chart-value-label="true"
                 aria-hidden="true"
                 className={`${
-                  showMobileValue ? 'block' : 'hidden sm:block'
+                  showMobileValue ? '' : 'invisible sm:visible'
                 } text-xs font-medium tabular-nums mb-1 leading-none whitespace-nowrap ${
                   isSelected ? 'text-ink font-semibold' : 'text-ink-secondary'
                 }`}
@@ -135,7 +135,7 @@ function CongressTrendChart({ briefing }: { briefing: TopicBriefingPayload }) {
                 <span
                   data-chart-axis-label="true"
                   className={`${
-                    showMobileAxis ? 'block' : 'hidden sm:block'
+                    showMobileAxis ? '' : 'invisible sm:visible'
                   } mt-1.5 text-xs tabular-nums whitespace-nowrap ${
                     isSelected || isCurrent ? 'font-semibold text-ink' : 'text-ink-secondary'
                   }`}

@@ -7,6 +7,14 @@ import {
   type ExpandedGraphHydrationContext,
 } from './expandedGraphHelpers.ts';
 
+function describeCurrentLinks(total: number, current: number): string {
+  if (current === 0) return 'None are marked current.';
+  if (current === total) return 'All are marked current.';
+  return current === 1
+    ? 'One is marked current.'
+    : `${current.toLocaleString('en-US')} are marked current.`;
+}
+
 export function hydrateJfcCoalitionsInsight(
   base: InsightDashboard,
   ctx: ExpandedGraphHydrationContext
@@ -62,7 +70,7 @@ export function hydrateJfcCoalitionsInsight(
     ),
     takeaways: takeawayList(
       leader &&
-        `${leader.label} has the most joint fundraising links: ${leader.count.toLocaleString('en-US')}, of which ${leader.active.toLocaleString('en-US')} are current.`
+        `${leader.label} has the most joint fundraising links: ${leader.count.toLocaleString('en-US')}. ${describeCurrentLinks(leader.count, leader.active)}`
     ),
     tables: [
       {

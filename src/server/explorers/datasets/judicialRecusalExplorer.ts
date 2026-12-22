@@ -128,7 +128,7 @@ export function transformJudicialReimbursementRows(
         row: {
           id: `j-reimb-${s(r.reimbursement_id) || i}`,
           _filterVal: yr,
-          _alsoMatches: [source],
+          _alsoMatches: r.redacted === true ? undefined : [source],
           cells: {
             judge: person?.name || 'Federal judge',
             source,
@@ -203,7 +203,7 @@ export async function loadJudicialRecusalExplorer(
   const reimbRows = await readExplorerSliceRows(
     ctx.manifest,
     'court_financial_disclosure_reimbursements',
-    ['reimbursement_id', 'financial_disclosure_id', 'source', 'location', 'purpose', 'date_raw'],
+    ['reimbursement_id', 'financial_disclosure_id', 'source', 'location', 'purpose', 'date_raw', 'redacted'],
     2000,
     3000
   );

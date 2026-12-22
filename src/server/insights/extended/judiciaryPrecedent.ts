@@ -34,7 +34,7 @@ export function transformJudiciaryPrecedent(
           formatIsoDate(a.date_decision)
         )
     );
-  const byChief = topCounts(scdbCases.rows, 'chief', '');
+  const byChief = topCounts(scdbCases.rows, 'chief', '', normalizeDisplayName);
   const terms = spanOf(scdbCases.rows.map((r) => str(r.term)));
   const alterations = scdbCases.rows.filter(
     (r) => num(r.precedent_alteration) === 1
@@ -110,7 +110,7 @@ export function transformJudiciaryPrecedent(
           label: `${c.key} Court`,
           value: c.count,
           valueLabel: `${c.count.toLocaleString('en-US')} rulings`,
-          explorerFilter: { filter: `${normalizeDisplayName(c.key)} Court` },
+          explorerFilter: { filter: `${c.key} Court` },
         }))
       ),
     },

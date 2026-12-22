@@ -46,7 +46,9 @@ export function StatTile({
   const isInteractive = Boolean(href || onClick);
   const effectiveToneClass = isInteractive ? 'text-link' : VALUE_TONE_CLASSES[tone];
   const formattedCoverage = coverage ? formatCoverageStatDisplay(coverage) : null;
-  const displayedValue = formattedCoverage ? formattedCoverage.displayValue : value;
+  // Coverage counts records. The figure itself can be money or a date, so it only gives way when it isn't exact.
+  const displayedValue =
+    formattedCoverage && !formattedCoverage.isExactCount ? formattedCoverage.displayValue : value;
   const displayedScopeNote = scopeNote ?? formattedCoverage?.scopeNote;
   const displayedUnit =
     formattedCoverage && !formattedCoverage.isExactCount ? undefined : unit;

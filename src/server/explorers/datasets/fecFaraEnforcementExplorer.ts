@@ -3,7 +3,7 @@ import { asString as s } from '../../../utils/civicPrimitives.ts';
 import {
   normalizeDisplayName,
 } from '../../../utils/displayNormalization.ts';
-import { formatFecMatterLabel } from '../../fecMatters.ts';
+import { formatFecMatterLabel, summarizeFecMatters } from '../../fecMatters.ts';
 import {
   readExplorerSliceRows,
   topFilterOptions,
@@ -54,34 +54,31 @@ export function transformLd203ConvictionRows(
     });
 }
 
+/** One row per matter, as on the dashboard chart. The source repeats a matter for each collection it is in. */
 export function transformFecLegalMatterRows(
   raw: Record<string, unknown>[]
 ): ExplorerRow[] {
-  return raw
-    .filter((r) => s(r.title) || s(r.native_matter_id))
-    .map((r, i) => {
-      const mt = formatFecMatterLabel(s(r.matter_type));
-      const nid = s(r.native_matter_id || r.matter_id);
-      return {
-        id: `fec-m-${nid || i}`,
-        _filterVal: mt,
-        cells: {
-          matter: nid || '—',
-          type: mt,
-          title: normalizeDisplayName(s(r.title || nid)),
-          description: s(r.description).slice(0, 160) || '—',
+  return summarizeFecMatters(raw).matters.map((matter) => {
+    const type = formatFecMatterLabel(matter.type);
+    const { number } = matter;
+    return {
+      id: `fec-m-${matter.id}`,
+      _filterVal: type,
+      cells: {
+        matter: number,
+        type,
+        title: normalizeDisplayName(matter.title || number),
+        description: matter.description.trim().slice(0, 160) || '—',
+      },
+      cellHrefs: {
+        matter: {
+          url: `https://www.fec.gov/data/legal/search/?search=${encodeURIComponent(number)}`,
+          label: `Inspect ${number} on FEC.gov`,
+          external: true,
         },
-        cellHrefs: nid
-          ? {
-              matter: {
-                url: `https://www.fec.gov/data/legal/search/?search=${encodeURIComponent(nid)}`,
-                label: `Inspect ${nid} on FEC.gov`,
-                external: true,
-              },
-            }
-          : undefined,
-      };
-    });
+      },
+    };
+  });
 }
 
 export async function loadFecFaraEnforcementExplorer(

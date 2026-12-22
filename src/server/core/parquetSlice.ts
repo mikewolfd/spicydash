@@ -141,6 +141,23 @@ export async function openReleaseTable(
   });
 }
 
+/** Compressed size of the named columns, which is what reading them from every row downloads. */
+export async function getColumnsByteLength(
+  manifest: ExtendedManifestView,
+  tableName: string,
+  columns: string[]
+): Promise<number> {
+  const { meta } = await openReleaseTable(manifest, tableName);
+  const wanted = new Set(columns);
+  let bytes = 0;
+  for (const { meta_data } of meta.row_groups.flatMap((group) => group.columns)) {
+    if (meta_data && wanted.has(meta_data.path_in_schema[0])) {
+      bytes += Number(meta_data.total_compressed_size);
+    }
+  }
+  return bytes;
+}
+
 /**
  * Computes the covered Congress range from Parquet row-group statistics on a
  * bill_id column (cached per release and table). Returns null when stats are absent.

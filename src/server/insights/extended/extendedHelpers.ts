@@ -119,18 +119,27 @@ export function makeBars(
   }));
 }
 
+/**
+ * Counts rows by one field, largest first. Pass `formatName` for names, so that
+ * spellings a reader sees as the same name count together.
+ */
 export function topCounts(
   rows: Record<string, unknown>[],
   field: string,
-  fallback = 'Unspecified'
+  fallback = 'Unspecified',
+  formatName?: (raw: string) => string
 ): { key: string; count: number }[] {
-  const counts = new Map<string, number>();
+  const counts = new Map<string, { key: string; count: number }>();
   for (const r of rows) {
-    const key = str(r[field], fallback);
-    if (!key || key === 'null' || key === 'undefined') continue;
-    counts.set(key, (counts.get(key) ?? 0) + 1);
+    const raw = str(r[field], fallback);
+    if (!raw || raw === 'null' || raw === 'undefined') continue;
+    const key = formatName ? formatName(raw) : raw;
+    const groupId = formatName ? key.toLowerCase() : key;
+    const group = counts.get(groupId);
+    if (group) group.count += 1;
+    else counts.set(groupId, { key, count: 1 });
   }
-  return Array.from(counts.entries())
-    .map(([key, count]) => ({ key, count }))
-    .sort((a, b) => b.count - a.count || a.key.localeCompare(b.key, 'en-US'));
+  return Array.from(counts.values()).sort(
+    (a, b) => b.count - a.count || a.key.localeCompare(b.key, 'en-US')
+  );
 }

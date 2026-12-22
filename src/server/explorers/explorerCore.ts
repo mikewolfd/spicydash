@@ -20,7 +20,8 @@ import {
   formatRelationshipLabel,
   formatUsdCompact,
 } from '../../utils/formatters.ts';
-import { readBoundedParquetSlice } from '../core/parquetSlice.ts';
+import { getColumnsByteLength, readBoundedParquetSlice } from '../core/parquetSlice.ts';
+import { formatNameInRole } from '../graph/edgeLabels.ts';
 import { logDegradedRead } from '../logger.ts';
 import type { CatalogManifestCache } from '../manifestService.ts';
 import type { queryLifecycleTimeline } from '../graph/graphQueries.ts';
@@ -104,7 +105,8 @@ export async function readExplorerSliceRows(
     entry &&
     entry.rowCount > 0 &&
     entry.rowCount <= EXPLORER_FULL_READ_MAX_ROWS &&
-    (entry.byteLength ?? 0) <= EXPLORER_FULL_READ_MAX_BYTES;
+    ((entry.byteLength ?? 0) <= EXPLORER_FULL_READ_MAX_BYTES ||
+      (await getColumnsByteLength(manifest, tableName, columns)) <= EXPLORER_FULL_READ_MAX_BYTES);
   const effectiveMax = canReadFull ? Math.max(maxRows, entry.rowCount) : maxRows;
   const effectiveHardCap = canReadFull ? Math.max(hardCap, entry.rowCount) : hardCap;
   const res = await readBoundedParquetSlice(
@@ -254,7 +256,7 @@ export function buildCorporateRelationshipExplorerDataset(
     return {
       id: `corp-edge-${i}`,
       _filterVal: relLabel,
-      _alsoMatches: [isShadow ? obj : subj],
+      _alsoMatches: [formatNameInRole(isShadow ? obj : subj, e.relationshipType)],
       cells: {
         subject: subj,
         relation: relLabel,
