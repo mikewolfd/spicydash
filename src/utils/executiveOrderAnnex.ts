@@ -56,7 +56,10 @@ export function splitExecutiveOrderAnnex(body: string): {
   const paragraphs = readParagraphs(text).filter((line) => /\p{L}{2}/u.test(line));
   if (/^annex$/i.test(paragraphs[0] ?? '')) paragraphs.shift();
   if (paragraphs.length > 0) {
-    return { order, annex: { number: 'annex', label: 'Annex', heading: '', paragraphs } };
+    return {
+      order,
+      annex: { number: 'annex', label: 'Annex', heading: '', paragraphs, ...(hasPictures ? { missingText: 'part' as const } : {}) },
+    };
   }
   if (!hasPictures) return { order, annex: null };
   return {
@@ -65,6 +68,7 @@ export function splitExecutiveOrderAnnex(body: string): {
       number: 'annex',
       label: 'Annex',
       heading: 'Not shown here',
+      missingText: 'all',
       paragraphs: [
         'The Federal Register printed the pages after this order as pictures, so their text is not in our copy. The official document has them.',
       ],

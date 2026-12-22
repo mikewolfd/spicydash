@@ -1,5 +1,7 @@
 import { asString as s, truncateText } from '../../../utils/civicPrimitives.ts';
 import { reportedYes } from '../../dashboardSources.ts';
+import { agencyOfRecordsFilter, agencyRecordMatcher } from '../../agencyRecordRules.ts';
+import { getMultiCatalogData } from '../../graph/graphStore.ts';
 import { openGaoFilter } from '../../gaoFilters.ts';
 import {
   readExplorerSliceRows,
@@ -40,6 +42,7 @@ export function transformGaoRecommendationExplorerRows(
       return {
         id: `gao-r-${s(r.recommendation_id) || i}`,
         _filterVal: status,
+        _agency: { name: agency, code: '', rin: '' },
         ...(extraFilters.length > 0 ? { _extraFilterVals: extraFilters } : {}),
         cells: {
           report: pub || NOT_REPORTED,
@@ -71,6 +74,7 @@ export function transformGaoRecommendationExplorerRows(
 export async function loadGaoOversightExplorer(
   ctx: ExplorerLoaderContext
 ): Promise<ExplorerDataset> {
+  const { agencies } = await getMultiCatalogData();
   const raw = await readExplorerSliceRows(
     ctx.manifest,
     'gao_recommendations',
@@ -107,5 +111,11 @@ export async function loadGaoOversightExplorer(
       { key: 'date', label: 'Published', mono: true },
     ],
     rows,
+    filterRule: (filter) => {
+      const agency = agencyOfRecordsFilter(agencies, filter);
+      if (!agency) return null;
+      const { ownsRecommendation } = agencyRecordMatcher(agencies, agency);
+      return (row) => Boolean(row._agency?.name && ownsRecommendation(row._agency.name));
+    },
   };
 }

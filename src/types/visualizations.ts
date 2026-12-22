@@ -211,7 +211,7 @@ export interface DataTableSection {
   trailLabel?: string;
   totalMatches?: number;
   /** Where every matching row can be browsed. Set only when that page lists exactly those rows. */
-  allRowsDestination?: CivicDestination;
+  allRows?: { destination: CivicDestination; text: string };
   sampleSize?: number;
   sourceTotalRows?: number;
   isSampled?: boolean;

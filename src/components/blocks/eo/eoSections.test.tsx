@@ -86,4 +86,20 @@ describe('executive order page', () => {
     assert.match(container.textContent ?? '', /Complete text in 5 sections/);
     assert.doesNotMatch(container.textContent ?? '', /excerpt/i);
   });
+
+  it('never calls the text complete when an annex page is missing', async () => {
+    const { render, cleanup } = await import('@testing-library/react');
+    const { EoDocumentBodySection } = await import('./EoDocumentBodySection');
+    const withAnnex = (missingText: 'all' | 'part') => ({
+      ...CONTENT,
+      sections: [...CONTENT.sections, { number: 'annex', label: 'Annex', heading: '', paragraphs: ['Note.'], missingText }],
+    });
+    const all = render(<EoDocumentBodySection content={withAnnex('all')} />).container.textContent ?? '';
+    assert.match(all, /Text of 5 sections; the annex was printed as pictures and is not shown/);
+    assert.doesNotMatch(all, /[Cc]omplete text|[Ff]ull (?:order|text)|and an annex/);
+    cleanup();
+    const part = render(<EoDocumentBodySection content={withAnnex('part')} />).container.textContent ?? '';
+    assert.match(part, /Text of 5 sections and an annex; some annex pages were printed as pictures and are not shown/);
+    assert.doesNotMatch(part, /[Cc]omplete text/);
+  });
 });

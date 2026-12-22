@@ -150,6 +150,10 @@ export function ExplorerFilterBar({
               className="max-w-60"
             >
               <option value="all">{formatAllFilterOptionLabel(data.filterLabel)}</option>
+              {hasCategoryFilter && !data.filterOptions.some((opt) => opt.value === activeFilter) && (
+                // A link can set a filter that is not in the short list, such as one agency and its offices.
+                <option value={activeFilter}>{activeFilter}</option>
+              )}
               {data.filterOptions.map((opt) => (
                 <option key={opt.value} value={opt.value}>
                   {opt.label}

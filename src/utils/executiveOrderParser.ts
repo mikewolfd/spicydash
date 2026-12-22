@@ -134,7 +134,9 @@ export function parseExecutiveOrderSections(rawBodyText: string): {
   );
 
   const cleanFull = normalizeProse(body);
-  const wordCount = [cleanFull, ...(annex?.paragraphs ?? [])]
+  // The note that stands in for a missing annex is ours, not text of the order.
+  const annexText = annex && annex.missingText !== 'all' ? annex.paragraphs : [];
+  const wordCount = [cleanFull, ...annexText]
     .join(' ')
     .split(/\s+/)
     .filter(Boolean).length;

@@ -112,11 +112,25 @@ describe('tables on a record page', () => {
     assert.ok(screen.getByRole('button', { name: 'Show 100 rows' }));
   });
 
+  it('links to every record when the server gives a page that lists them', async () => {
+    const { DossierEvidenceTable } = await import('./DossierEvidenceTable');
+    const destination = {
+      kind: 'dashboard' as const, insightId: 'federal-rulemaking', explorer: { tab: 'reviews', filter: 'EPA and its offices' },
+    };
+    const { screen } = await renderNode(
+      <DossierEvidenceTable tbl={{ ...reviews(100, 163), allRows: { destination, text: 'See all 240 reviews' } }} />
+    );
+    const href = screen.getByRole('link', { name: /See all 240 reviews/ }).getAttribute('href') ?? '';
+    assert.match(href, /federal-rulemaking/);
+    assert.match(decodeURIComponent(href.replaceAll('+', ' ')), /EPA and its offices/);
+  });
+
   it('ignores a filter in the address when the table is too short for a filter box', async () => {
     const { makeWidgetParamPrefix } = await import('../../hooks/useUrlWidgetParams');
     window.location.hash = `#/entity/x/y?${makeWidgetParamPrefix('agency-reviews', 'tb')}f=nothing`;
     const { DossierEvidenceTable } = await import('./DossierEvidenceTable');
     const { screen } = await renderNode(<DossierEvidenceTable tbl={reviews(3)} />);
+    assert.equal(screen.queryByText(/^See all/), null);
     assert.ok(screen.getByText('Rule 2'));
     assert.ok(screen.queryByText('1 filter active') === null);
   });

@@ -18,7 +18,7 @@ import {
   withThe,
 } from './dossierFacts.ts';
 import { formatReadableDate } from './homepageFormatting.ts';
-import { formatRecordDate } from './recordDates.ts';
+import { formatRecordDate, latestDatedLink } from './recordDates.ts';
 import { isCurrentRole, type SelfSide } from './relationshipGrouping.ts';
 
 const ISO_DATE = /^(?:17|18|19|20)\d{2}-\d{2}-\d{2}$/;
@@ -83,13 +83,12 @@ function asOfDate(dossier: LiveArchetypeDossier): string | null {
 
 /** Links are sorted newest first by the server, so the latest one is on the page if any is. */
 function latestStart(rels: GraphEdgeRecord[]): string | null {
-  const latest = rels.reduce((max, r) => (r.validFrom && r.validFrom > max ? r.validFrom : max), '');
-  return latest || null;
+  const latest = latestDatedLink(rels);
+  return latest ? formatRecordDate(latest.validFrom ?? '', latest.datePrecision) : null;
 }
 
-function onDate(iso: string): string {
-  const text = formatRecordDate(iso);
-  return /^\d{4}$/.test(text) ? `in ${text}` : `on ${text}`;
+function onDate(text: string): string {
+  return /^(?:[A-Z][a-z]{2} )?\d{4}$/.test(text) ? `in ${text}` : `on ${text}`;
 }
 
 interface RoleSentence {
@@ -199,7 +198,7 @@ function buildCourtAtAGlance(d: LiveArchetypeDossier): string {
     const latest = latestStart(service);
     const detail = [
       serving > 0 ? `${serving.toLocaleString('en-US')} currently serving` : null,
-      latest ? `latest appointment ${formatRecordDate(latest)}` : null,
+      latest ? `latest appointment ${latest}` : null,
     ].filter(Boolean).join(', ');
     const judgeCount = countNoun(judges, 'federal judge');
     const people = joinPhrases([
@@ -219,7 +218,7 @@ function buildCourtAtAGlance(d: LiveArchetypeDossier): string {
   if (testimony.length > 0) return `${head}.${testimonySentence(d, asOfClause)}`;
   if (d.relationships.length > 0 || isReportedValue(total)) {
     const latest = latestStart(d.relationships);
-    return `${head}. ${linkedRecords.charAt(0).toUpperCase()}${linkedRecords.slice(1)} on file${latest ? `, the newest dated ${formatRecordDate(latest)}` : ''}${asOf ? ` (as of ${asOf})` : ''}.`;
+    return `${head}. ${linkedRecords.charAt(0).toUpperCase()}${linkedRecords.slice(1)} on file${latest ? `, the newest dated ${latest}` : ''}${asOf ? ` (as of ${asOf})` : ''}.`;
   }
   return `${head}. No judges or cases are linked to it here${asOf ? ` (as of ${asOf})` : ''}.`;
 }

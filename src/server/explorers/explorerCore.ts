@@ -1,3 +1,4 @@
+import type { ReviewAgency } from '../agencyRecordRules.ts';
 import { formatRecordDate } from '../../utils/recordDates.ts';
 import type { EntityArchetypeId } from '../../types/navigation.ts';
 import type {
@@ -47,6 +48,8 @@ export type ExplorerRow = DataTableRow & {
   /** Further filter values, for a row that belongs to more than one filter option. */
   _extraFilterVals?: string[];
   _searchBlob?: string;
+  /** The agency exactly as the source names it, for the filter of one agency and its offices. */
+  _agency?: ReviewAgency;
 };
 
 export interface ExplorerDataset {
@@ -66,6 +69,8 @@ export interface ExplorerDataset {
   rows: ExplorerRow[];
   /** Adds links to the rows of one page, so that large datasets do not hold them for every row. */
   decorateRow?: (row: ExplorerRow) => ExplorerRow;
+  /** Rule of a filter that is not a value of the rows, or null when the filter is not of that kind. */
+  filterRule?: (filter: string) => ((row: ExplorerRow) => boolean) | null;
 }
 
 export interface ExplorerLoaderContext {

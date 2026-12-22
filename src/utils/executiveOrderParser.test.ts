@@ -173,4 +173,11 @@ test('an annex printed as pictures is named as missing', () => {
     'Section 1. Rule. Text.\nBilling code 3395-F4-P\nED30JA25.008\nED30JA25.009\n[FR Doc. 2025-02010\nFiled 1-29-25; 8:45 am]\nBilling code 3395-F4-C'
   );
   assert.equal(sections[1].heading, 'Not shown here');
+  assert.equal(sections[1].missingText, 'all');
+});
+
+test('the word count leaves out our own note about a missing annex', () => {
+  const order = 'Section 1. Rule. Text of the rule.';
+  const filing = '\nBilling code 3395-F4-P\nED30JA25.008\n[FR Doc. 2025-02010\nFiled 1-29-25; 8:45 am]\nBilling code 3395-F4-C';
+  assert.equal(parseExecutiveOrderSections(order + filing).wordCount, parseExecutiveOrderSections(order).wordCount);
 });

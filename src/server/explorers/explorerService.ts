@@ -127,8 +127,10 @@ async function selectExplorerRows(
   }
   const dataset = await DATASET_STORE.load(params.insightId, params.tab);
   const sortable = dataset.columns.some((c) => c.key === params.sort && c.sortable !== false);
-  const { matchingRows, pageRows, ...paging } = filterSortPaginateExplorerRows(dataset.rows, {
+  const rule = params.filter ? dataset.filterRule?.(params.filter) : null;
+  const { matchingRows, pageRows, ...paging } = filterSortPaginateExplorerRows(rule ? dataset.rows.filter(rule) : dataset.rows, {
     ...params,
+    ...(rule ? { filter: 'all' } : {}),
     sort: sortable ? params.sort : undefined,
   });
   const rows = scope === 'all' ? matchingRows : pageRows;
@@ -150,7 +152,7 @@ export async function queryDashboardExplorer(
   });
   // Strip the internal fields and validate all outgoing archetype links (IA-14)
   const cleanRows: DataTableRow[] = rows.map(
-    ({ _filterVal: _f, _extraFilterVals: _e, _searchBlob: _b, ...rest }) => {
+    ({ _filterVal: _f, _extraFilterVals: _e, _searchBlob: _b, _agency: _a, ...rest }) => {
       const validated = multiData
         ? validateRowCellDestinations(multiData, rest.cells, rest.cellDestinations)
         : rest.cellDestinations;

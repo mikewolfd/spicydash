@@ -1,5 +1,6 @@
 import type { DashboardExplorerTab } from '../../../types/entities.ts';
 import type { CivicDestination } from '../../../types/navigation.ts';
+import { agencyOfRecordsFilter, agencyRecordMatcher } from '../../agencyRecordRules.ts';
 import {
   asOptionalNumber,
   asString as s,
@@ -131,6 +132,7 @@ export function transformOiraReviewExplorerRows(
     return {
       id: `oira-r-${rin || 'none'}-${i}`,
       _filterVal: agency,
+      _agency: { name: s(r.agency_name), code: agencyCode, rin: s(r.rin) },
       _searchBlob: buildOiraSearchBlob([title, agency, agencyCode, rin, stage, status, received], agency, agencyCode, rin),
       cells: {
         title,
@@ -223,6 +225,12 @@ async function loadOiraReviewsTab(ctx: ExplorerLoaderContext): Promise<ExplorerD
       { key: 'received', label: 'Received', mono: true },
     ],
     rows,
+    filterRule: (filter) => {
+      const agency = agencyOfRecordsFilter(multi.agencies, filter);
+      if (!agency) return null;
+      const { ownsReview } = agencyRecordMatcher(multi.agencies, agency);
+      return (row) => Boolean(row._agency && ownsReview(row._agency));
+    },
   };
 }
 

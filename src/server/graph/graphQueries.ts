@@ -27,6 +27,7 @@ import {
   extractConflictTriangles,
   UNLISTED_AGENCY,
 } from '../../utils/graphKernel.ts';
+import { knownIsoDate } from '../../utils/recordDates.ts';
 import { mergeCompatiblePopularActRows } from '../../utils/popularActsMerge.ts';
 import { distinctKeys } from '../dashboardSources.ts';
 import {
@@ -226,8 +227,7 @@ function textTest(query: string): EdgeTest {
 export function toReaderEdge(e: DatedGraphEdge): DatedGraphEdge {
   const isNomination = (id: string, label: string) =>
     Boolean(formatNominationRecordLabel(id) || formatNominationRecordLabel(label));
-  // Year-precision dates are stored as 1 January.
-  const date = e.datePrecision === 'year' ? e.validFrom?.slice(0, 4) : e.validFrom;
+  const date = e.validFrom && knownIsoDate(e.validFrom, e.datePrecision ?? 'exact_day');
   const nameOf = (label: string) =>
     humanizeRelationshipEndpointLabel(label, e.relationshipType, e.roleDetail, date);
   return {

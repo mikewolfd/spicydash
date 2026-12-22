@@ -1,6 +1,5 @@
 import type { DashboardExplorerTab } from '../../../types/entities.ts';
 import type { EntityArchetypeId } from '../../../types/navigation.ts';
-import { formatCleanDateToken } from '../../../utils/civicLabelFormatters.ts';
 import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
 import { formatRelationshipLabel } from '../../../utils/formatters.ts';
 import { getMultiCatalogData } from '../../graph/graphStore.ts';
@@ -11,6 +10,7 @@ import {
   type ExplorerRow,
 } from '../explorerCore.ts';
 import { readRelationshipField } from './relationshipSourceRows.ts';
+import { knownIsoDate } from '../../../utils/recordDates.ts';
 import { NOT_REPORTED } from '../../reportedText.ts';
 
 const CONFLICT_TABS: DashboardExplorerTab[] = [
@@ -50,8 +50,8 @@ export function parseSourceStatements(evidence: string): SourceStatement[] {
     .filter((fields) => fields.length >= 5 && fields[4])
     .map(([from, through, precision, , source]) => ({
       source: sourceName(source),
-      from: precision === 'year' ? from.slice(0, 4) : formatCleanDateToken(from),
-      through: precision === 'year' ? through.slice(0, 4) : formatCleanDateToken(through),
+      from: knownIsoDate(from, precision || 'exact_day'),
+      through: knownIsoDate(through, precision || 'exact_day'),
     }));
 }
 
