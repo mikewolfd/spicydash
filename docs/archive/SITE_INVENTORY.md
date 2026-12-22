@@ -1,4 +1,13 @@
-# CivicLedger Site Inventory (Unrolled — Zero Squashed Panels)
+# CivicLedger Site Inventory (Unrolled — Zero Squashed Panels) (archived)
+
+> **Historical, 19 December 2026. Do not work from this list.** It describes 30 `insight-*` dashboards, 4 hand-written topics, 22 record types and files that have since been replaced, and its headline totals do not match its own rows. For the site as it is now, read the code that defines it:
+>
+> - Dashboards and groups: `src/data/dashboardCatalog.ts`
+> - Dashboard tabs: `src/server/explorers/canonicalExplorerRegistry.ts` and `src/server/explorers/datasets/`
+> - Record types: `src/data/archetypeRegistry.ts`
+> - Topics: `src/server/crsTopicService.ts`
+> - Page addresses: `src/utils/destinationModel.ts`
+
 
 Complete, panel-by-panel and table-by-table inventory of every route, view, dashboard, explorer tab, chart, visual table, topic briefing, entity dossier archetype, individual evidence table, and overlay across CivicLedger — verified directly against `src/` and live `http://localhost:3000/api/*` responses.
 

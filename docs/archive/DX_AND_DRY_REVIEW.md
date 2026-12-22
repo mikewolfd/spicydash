@@ -1,4 +1,7 @@
-# CivicLedger — DX & DRY Architecture Review
+# CivicLedger — DX & DRY Architecture Review (archived)
+
+> **Historical, superseded.** The large modules in the roadmap have been split, the health endpoint exists, and the counts are out of date. The rules that came out of this review are in `docs/CODING_STANDARD.md`.
+
 
 Prepared for senior engineering review. Summarizes what was consolidated and hardened immediately, what passed verification, and the prioritized roadmap for deeper structural refactors.
 

@@ -1,4 +1,7 @@
-# CivicLedger Complete Panel, Tab & Table Product Audit (100% Coverage)
+# CivicLedger Complete Panel, Tab & Table Product Audit (100% Coverage) (archived)
+
+> **Historical, 19 December 2026. Do not work from this list.** It scores the site as it was before the dashboards were merged from 30 to 26 and the topics were rebuilt, so its dashboard names, tab counts and gaps are out of date. It also disagrees with the inventory of the same day: it calls six explorer tabs empty and the inventory says two. On 22 December 2026 all 57 tabs of the 26 dashboards were queried and every one returned rows.
+
 
 Candid, evidence-based audit covering **100% of `SITE_INVENTORY.md`** — zero squashed rows. Every single route, template panel, visual table, live explorer tab (**55 tabs across 30 dashboards**), curated topic briefing panel (**4 topics × 8 panels**), entity dossier table (**46 tables across 22 archetypes**), Executive Order sub-panel, and overlay tab has been probed directly against live `http://localhost:3000/api/*` responses and scored on the 5-dimension rubric.
 

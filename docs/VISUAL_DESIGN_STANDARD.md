@@ -1,7 +1,8 @@
 # CivicLedger Visual Design Standard (`CL-VIS-1`)
 
-**Status:** Adopted (with Amendments 1–6)  
-**Companion Specification:** `docs/CODING_STANDARD.md` (`CL-SPEC-1`)  
+**Status:** Adopted  
+**Companion Specifications:** `docs/CODING_STANDARD.md` (`CL-SPEC-1`), `docs/IA_STANDARD.md` (`CL-IA-1`), `docs/UX_DESIGN_STANDARD.md` (`CL-UX-1`)  
+**Order of precedence:** Section 0 of `docs/IA_STANDARD.md` is the owner's core concept. Where this document disagrees with it, Section 0 wins.  
 **Applies to:** All UI components, stylesheets, SVG charts, visualizers, data-visual helpers, and server-supplied presentation metadata under `src/`.
 
 ---
@@ -17,12 +18,12 @@ CivicLedger is a serious public-records research instrument built for journalist
 - **Surface Discipline:** Flat, hairline-bordered archival paper layout. **No gradients**, no blur/glassmorphism, no heavy shadows, no uppercase labels, no decorative pills, no rainbow card accents, and no trend styling.
 
 ### How Rules Are Tagged
-Every rule in `CL-VIS-1` is numbered (`VIS-01` through `VIS-44`), testable, and marked with its enforcement mode:
-- **`[SCRIPT]`** — Enforced automatically with **zero allowlists** by `scripts/check-standards.ts` (`npm run check`) and/or `scripts/check-visual.ts` (`npm run check:visual` in headless Chromium at `390px`, `768px`, and `1280px`).
-- **`[REVIEW]`** — Verified via screenshot inspection, accessibility review, and file-by-file audit tracked in `docs/DAG_COMPLIANCE_INVENTORY.csv`.
+Every rule in `CL-VIS-1` is numbered (`VIS-01` through `VIS-45`), testable, and marked with its enforcement mode:
+- **`[SCRIPT]`** — A check covers at least part of the rule: `scripts/check-standards.ts` (`npm run check`) for the source code, or `scripts/check-visual.ts` (`npm run check:visual`) for the pages it opens in headless Chromium at `390px`, `768px`, and `1280px`. Section 15 says what each one covers.
+- **`[REVIEW]`** — No script. Verified by a person via screenshot inspection, accessibility review, and file-by-file audit tracked in `docs/DAG_COMPLIANCE_INVENTORY.csv`.
 
 ### Empirical Baseline Addressed by `CL-VIS-1`
-Measured across `src/` and 116 live browser page views prior to Step 2:
+History: measured across `src/` and 116 live browser page views before this standard was applied:
 1. **122 unique hex colors** across `src/` (`120` in TS/TSX across `1,400` uses + `2` CSS-only), `39` rendered text colors, bypassing `src/index.css` tokens.
 2. **1,425 arbitrary Tailwind `[...]` classes** (`180` unique).
 3. **16 rendered font sizes** (`20` code declarations) and **230 pieces of text under `12px`**.
@@ -64,11 +65,11 @@ Measured across `src/` and 116 live browser page views prior to Step 2:
 | **Text** | `--color-inverse` | `text-inverse` | `#ffffff` | Text & counts on solid `bg-accent`, `bg-accent-hover`, or `bg-err-solid` |
 | **Text** | `--color-code-ink` | `text-code-ink` | `#e6efe8` | Monospace code/SQL text inside `bg-code` |
 | **Border** | `--color-line-subtle` | `border-line-subtle` | `#e4eae1` | Internal table row dividers, soft internal card hairlines |
-| **Border** | `--color-line` | `border-line` | `#c5d1c3` | Outer card frames, outer table borders, inactive tabs, divider rules |
-| **Border** | `--color-line-strong` | `border-line-strong` | `#5e7266` | Interactive inputs, selects, checkboxes, secondary buttons, unselected chips (≥ 5:1 UI boundary) |
+| **Border** | `--color-line` | `border-line` | `#c5d1c3` | Outer card frames, outer table borders, disabled controls, divider rules (1.58:1 on white, so never the only edge of a working control) |
+| **Border** | `--color-line-strong` | `border-line-strong` | `#5e7266` | Interactive inputs, selects, checkboxes, secondary buttons, unselected chips and tabs (≥ 5:1 UI boundary) |
 | **Border** | `--color-accent-line` | `border-accent-line` | `#245c3a` | Selected controls, active tab indicator, focus outline |
-| **Action** | `--color-accent` | `bg-accent` | `#245c3a` | Primary CTA fill, selected solid chip fill |
-| **Action** | `--color-accent-hover` | `bg-accent-hover` | `#1a452b` | Primary CTA hover/active fill; count badge inside selected solid chips |
+| **Action** | `--color-accent` | `bg-accent` | `#245c3a` | Primary CTA fill |
+| **Action** | `--color-accent-hover` | `bg-accent-hover` | `#1a452b` | Primary CTA hover/active fill |
 | **Action** | `--color-link` | `text-link` | `#1e5233` | Inline links, table ID links, ghost action labels, active tab labels |
 | **Status** | `--color-ok-bg` | `bg-ok-bg` | `#edf5ef` | Confirmed / copied / verified notice surface |
 | **Status** | `--color-ok-line` | `border-ok-line` | `#508a61` | Success banner/badge border |
@@ -107,8 +108,8 @@ Measured across `src/` and 116 live browser page views prior to Step 2:
 | `text-ink-muted` (`#4f6055`) | `bg-paper` (`#fcfcf7`) | **6.51:1** | AA+ (≥ 4.5:1) | Axis ticks, provenance notes on canvas |
 | `text-ink-muted` (`#4f6055`) | `bg-subtle` (`#f3f6f1`) | **6.14:1** | AA+ (≥ 4.5:1) | Disabled control labels, table footer notes |
 | `text-ink-muted` (`#4f6055`) | `bg-tint` (`#e6f0e8`) | **5.74:1** | AA+ (≥ 4.5:1) | Tinted chip metadata |
-| `text-inverse` (`#ffffff`) | `bg-accent` (`#245c3a`) | **7.87:1** | AAA (≥ 7:1) | Primary button text, selected solid chip label |
-| `text-inverse` (`#ffffff`) | `bg-accent-hover` (`#1a452b`) | **10.88:1** | AAA (≥ 7:1) | Primary hover text; selected filter count badges |
+| `text-inverse` (`#ffffff`) | `bg-accent` (`#245c3a`) | **7.87:1** | AAA (≥ 7:1) | Primary button text |
+| `text-inverse` (`#ffffff`) | `bg-accent-hover` (`#1a452b`) | **10.88:1** | AAA (≥ 7:1) | Primary button text on hover |
 | `text-inverse` (`#ffffff`) | `bg-err-solid` (`#9e2a1f`) | **7.49:1** | AAA (≥ 7:1) | Destructive CTA text |
 | `text-code-ink` (`#e6efe8`) | `bg-code` (`#16201a`) | **14.24:1** | AAA (≥ 7:1) | SQL / DuckDB / JSON drawer output |
 | `text-link` (`#1e5233`) | `bg-card` (`#ffffff`) | **9.09:1** | AAA (≥ 7:1) | Links, table ID links, ghost buttons |
@@ -172,7 +173,7 @@ Measured across `src/` and 116 live browser page views prior to Step 2:
 
 ## 5. Spacing Scale & Page Layout
 
-- **`VIS-13` `[SCRIPT]` — 4px Grid Spacing Scale:** All margin, padding, and gap utilities SHALL use the standard 4px Tailwind scale (`0`, `1`, `1.5`, `2`, `3`, `4`, `5`, `6`, `8`, `10`, `12`). No arbitrary spacing values.
+- **`VIS-13` `[REVIEW]` — Spacing Scale:** Margin, padding, and gap utilities use these Tailwind steps: `0`, `0.5`, `1`, `1.5`, `2`, `2.5`, `3`, `3.5`, `4` to `10`, `12`, `14`, `16`, `20`. The half steps are for small parts such as badges and icon alignment; between sections and cards use the table below. No script checks the step, but bracket values such as `mt-[7px]` fail `VIS-02`.
 
 | Region | Mobile (`390px`) | Tablet (`768px`) | Desktop (`1280px`) |
 |---|---|---|---|
@@ -228,7 +229,7 @@ Measured across `src/` and 116 live browser page views prior to Step 2:
   - **Focus (`:focus-visible`)**: `outline-3 outline-offset-2 outline-accent-line` (`#245c3a`).
   - **Hover**: Primary `bg-accent-hover`; Secondary/Chip `bg-subtle border-accent-line`; Ghost/Link `underline text-link`; Interactive card `border-accent-line`.
   - **Active**: Primary `bg-accent-hover`; Secondary `bg-tint border-accent-line`.
-  - **Selected**: Solid chip `bg-accent text-inverse border-accent-line` (count badge `bg-accent-hover text-inverse`, 10.88:1); Tinted nav/tab `bg-tint text-link border-accent-line` (7.79:1).
+  - **Selected**: Chips, tabs and navigation `bg-tint text-link border-accent-line` (7.79:1), with the count badge `bg-card text-link`. The solid green fill is kept for the one primary button (`VIS-21`).
   - **Disabled**: `bg-subtle text-ink-muted border-line cursor-not-allowed` (6.14:1 — legible without opacity fade).
 
 ---
@@ -244,7 +245,7 @@ Measured across `src/` and 116 live browser page views prior to Step 2:
   4. **Destructive** (`bg-err-solid text-inverse rounded-md text-sm font-semibold` or outlined `border-err-line text-err-ink`).
 
 ### 11.2 Filter Chips, Badges, & Links
-- **`VIS-23` `[REVIEW]` — Filter Chips & Count Badges:** Unselected chips use `bg-card border border-line-strong text-ink rounded-md text-sm font-medium` with count `bg-subtle text-ink-secondary rounded-sm px-1.5 py-0.5 text-xs tabular-nums` (8.25:1). Selected chips use `bg-accent border border-accent-line text-inverse rounded-md text-sm font-semibold` with count `bg-accent-hover text-inverse rounded-sm px-1.5 py-0.5 text-xs tabular-nums` (10.88:1).
+- **`VIS-23` `[REVIEW]` — Filter Chips & Count Badges:** Unselected chips use `bg-card border border-line-strong text-ink rounded-md text-sm font-medium` with count `bg-subtle text-ink-secondary rounded-sm px-1.5 py-0.5 text-xs tabular-nums` (8.25:1). Selected chips use `bg-tint border border-accent-line text-link rounded-md text-sm font-semibold` with count `bg-card text-link rounded-sm px-1.5 py-0.5 text-xs tabular-nums` (9.09:1). Use `src/components/ui/FilterChip.tsx`.
 - **`VIS-24` `[REVIEW]` — Status Badges Only:** Boxed badges (`rounded-sm px-2 py-0.5 text-xs font-semibold border`) are permitted ONLY for system status (`Stale`, `Verified`, `Sample`, `Error`, `Live`) in sentence case with one of the 4 status token triples. Static metadata renders as plain text separated by a middle dot (`·` in `text-ink-muted`, 6.51–6.69:1 — fixing the previous 2.41:1 decorative dot).
 - **`VIS-25` `[REVIEW]` — Links:** Inline links use `text-link underline underline-offset-2 decoration-line hover:decoration-accent-line`. External official links append a `14px` `ExternalLink` icon (`aria-hidden="true"`).
 
@@ -288,7 +289,7 @@ Measured across `src/` and 116 live browser page views prior to Step 2:
 ## 13. Chart & Data Visualization Rules
 
 - **`VIS-33` `[REVIEW]` — Never Rely on Color Alone:** Multi-series charts pair `chart-1`..`chart-5` with distinct stroke dash patterns and distinct point markers plus a visible legend.
-- **`VIS-34` `[SCRIPT]` — Axis Tick Deduplication:** X-axis and Y-axis tick generators deduplicate formatted labels before rendering so duplicate ticks (such as `'FY 2021'` twice) never appear, and stride crowded labels deterministically.
+- **`VIS-34` `[REVIEW]` — Axis Tick Deduplication:** X-axis and Y-axis tick generators deduplicate formatted labels before rendering so duplicate ticks (such as `'FY 2021'` twice) never appear, and stride crowded labels deterministically.
 - **`VIS-35` `[SCRIPT]` — Zero Overlapping SVG Text & Touch-Accessible Fallback:**
   - Every SVG text label passes a `6px` bounding-box clearance check against neighboring bar labels, trend-line labels, and axis borders. Verified in Chromium by `scripts/check-visual.ts` (zero overlapping `<text>` bounding boxes inside any `<svg>`).
   - Any value suppressed from static SVG paint due to collision MUST still be readable without hovering: populate the chart's inspector strip by default (selecting the latest or highlighted period on initial load, with prev/next or tap selection) AND provide a clean accessible data summary/table toggle underneath.
@@ -314,222 +315,57 @@ Measured across `src/` and 116 live browser page views prior to Step 2:
 
 ## 15. Automated Enforcement (`npm run check` & `npm run check:visual`)
 
-### 15.1 Static Checks (`scripts/check-standards.ts` — Zero Allowlists)
-| Rule ID | Check Name | Scope | Fails When Any Match Is Found For |
-|---|---|---|---|
-| `VIS-01` | `no-raw-hex-colors` | `src/**/*.{ts,tsx}` (non-test) | Any hex literal, `rgb(`, `rgba(`, `hsl(`, or default Tailwind palette hue (`(bg\|text\|border\|ring\|fill\|stroke)-(slate\|gray\|zinc\|neutral\|stone\|red\|orange\|amber\|yellow\|lime\|green\|emerald\|teal\|cyan\|sky\|blue\|indigo\|violet\|purple\|fuchsia\|pink\|rose)-\d{2,3}`) |
-| `VIS-02` | `no-arbitrary-tailwind` | `src/**/*.{ts,tsx}` (non-test) | Any arbitrary bracket class (`[a-z0-9:_-]+-\[[^\]]+\]`) |
-| `VIS-04` | `no-gradients-or-opacity-text` | `src/**/*.{ts,tsx,css}` | Any CSS/Tailwind gradient, `backdrop-blur-`, or opacity-slashed text (`text-[a-z-]+/\d+`) |
-| `VIS-05` | `no-inline-visual-styles` | `src/**/*.tsx` (non-test) | Inline `style={{ ... }}` setting `color`, `background`, `backgroundColor`, `borderColor`, `fontSize`, or `borderRadius` |
-| `VIS-09` | `strict-type-scale` | `src/**/*.{ts,tsx}` (non-test) | Any `text-(4xl\|5xl\|6xl\|7xl\|8xl\|9xl)` or SVG `fontSize` outside `{12, 14}` |
-| `VIS-10` | `no-uppercase-or-wide-tracking` | `src/**/*.{ts,tsx,css}` | Any `uppercase`, `tracking-wide`, `tracking-wider`, `tracking-widest`, or `text-transform:\s*uppercase` |
-| `VIS-14` | `strict-corner-radii` | `src/**/*.{ts,tsx}` (non-test) | Any `rounded-xs`, bare `rounded`, `rounded-xl`, `rounded-2xl`, `rounded-3xl`, or `rounded-full` |
-| `VIS-17` | `no-heavy-shadows` | `src/**/*.{ts,tsx}` (non-test) | Any `shadow-(md\|lg\|xl\|2xl)` |
-| `VIS-29` | `no-global-midword-wrap` | `src/**/*.css` | `overflow-wrap:\s*anywhere` on prose/table selectors (`td`, `p`, `h1`, `h2`, `h3`, `a`, `dd`) |
+### 15.1 Static checks (`npm run check`)
 
-### 15.2 Browser Checks (`scripts/check-visual.ts` / `npm run check:visual` — Zero Allowlists)
-Opens the real app in headless Chromium at **`390×844`**, **`768×1024`**, and **`1280×900`** across: Home, Search (`EPA`), Search with no results, all 30 dashboards, all topic pages, and one profile of every archetype, and **FAILS** on:
-- **`VIS-09` / `VIS-01` / `VIS-14`**: Any visible text `< 12px`; any computed font size outside `{12, 14, 16, 18, 22, 28, 36}`; any computed text color outside the `CL-VIS-1` token hexes; any computed border-radius outside `{0, 4, 6, 10}`.
-- **`VIS-29`**: Any word broken mid-word across lines (excluding `.civic-id-wrap` official IDs/URLs).
-- **`VIS-37`**: Any horizontal document overflow (`scrollWidth > innerWidth`) or unintended clipped text, or any browser console error / uncaught page error.
-- **`VIS-30` / `VIS-31`**: Any table row taller than `260px` on desktop (`≥768px`) or any phone stacked record taller than `400px` (`390px`); or both `<table>` and phone stacked list exposed simultaneously to assistive technology; or EPA phone profile exceeding `12,000px`.
-- **`VIS-19`**: Any interactive control `< 44px` tall on phone (`390px`), `< 24px` tall/wide anywhere, or sibling controls on the same toolbar row having different heights (`> 2px` delta).
-- **`VIS-21`**: More than one visible primary solid green button (`data-primary-action="true"` / `bg-accent`) per view.
-- **`VIS-03`**: Any visible text element failing WCAG 2.1 AA contrast (`< 4.5:1` normal, `< 3.0:1` large text) against its effective painted background.
-- **`VIS-34` / `VIS-35`**: Overlapping `<text>` bounding boxes inside any `<svg>` chart, or duplicate formatted axis tick labels.
+`scripts/visualScanners.ts` holds the exact patterns. The first eight look at class names and styles in the non-test `.ts` and `.tsx` files under `src/`. The last two look at `src/index.css`.
 
-- **`VIS-38` `[SCRIPT]` — Zero Allowlists:** Neither `scripts/check-standards.ts` nor `scripts/check-visual.ts` may permit file allowlists or ignore pragmas.
-- **`VIS-39` `[SCRIPT]` — CSS Token Contrast Unit Test:** `scripts/check-standards.test.ts` parses `src/index.css` and verifies every pair in Section 2.2 clears WCAG 2.1 AA.
+| Rule | Fails on |
+|---|---|
+| `VIS-01` | Hex, `rgb()`, `hsl()` and default Tailwind palette colors outside `src/index.css` |
+| `VIS-02` | Tailwind utilities with a value in brackets |
+| `VIS-04` | `bg-gradient-*`, `bg-linear-*`, linear and radial gradients, background blur and see-through text colors. A reviewer looks for `from-`/`via-`/`to-` classes and conic gradients |
+| `VIS-05` | Inline `style` that sets a color, font size, corner radius or shadow |
+| `VIS-09` | Text sizes outside the scale, and SVG `fontSize` other than 12 or 14 |
+| `VIS-10` | Uppercase and widened letter spacing, here and in `src/index.css` |
+| `VIS-14` | Corner radii outside the scale |
+| `VIS-17` | Shadows heavier than `shadow-sm` |
+| `VIS-29` | `overflow-wrap: anywhere` on anything but official identifiers |
+| `VIS-39` | A color pair from the contrast list that falls below its minimum |
 
----
+### 15.2 Browser checks (`npm run check:visual`)
 
-## 16. Complete Migration Tables
+Opens pages of the running site at **`390×844`**, **`768×1024`**, and **`1280×900`**. The page list is `buildRouteMatrix` in `scripts/check-visual.ts`: Home, two searches, the index pages, all 26 dashboards, a sample of topics, and one profile for each record type. A pass covers those pages only. A page that did not finish loading, or a profile that opened as "not found", was not checked. It fails on:
 
-### 16A. Complete Hex Color Migration Table (All 122 Unique Hexes in `src/`)
+- **`VIS-01` / `VIS-09` / `VIS-14`**: a text color, font size or corner radius outside the scale, or text under `12px`.
+- **`VIS-03`**: visible text below WCAG 2.1 AA contrast against the background it is painted on.
+- **`VIS-19`**: a control under `44px` on a phone or `24px` anywhere, or controls of different heights on one toolbar row.
+- **`VIS-21`**: more than one visible primary button in a view.
+- **`VIS-29`**: a word broken across lines, except in official identifiers.
+- **`VIS-30` / `VIS-31`**: a table row over `260px` on a desktop or a stacked record over `400px` on a phone, both layouts offered to a screen reader at once, or an EPA profile over `12,000px` on a phone.
+- **`VIS-35`**: overlapping text inside a chart.
+- **`VIS-37`**: sideways page overflow, clipped text, or a browser console error.
 
-| Existing Hex | Count | Current Usage Context | Target `CL-VIS-1` Token |
-|---|---:|---|---|
-| `#245c3a` | 384 | Primary green buttons, links, active chips, series 1 | `--color-accent` (`bg-accent`), `--color-accent-line` (`border-accent-line`), `--color-link` (`text-link`), `--color-chart-1` |
-| `#1a211d` | 182 | Primary headings, body text, table cells | `--color-ink` (`text-ink`) |
-| `#4f6055` | 137 | Secondary/muted labels, helper text, subtitles | `--color-ink-secondary` (`text-ink-secondary`) or `--color-ink-muted` (`text-ink-muted`) |
-| `#dfe5dc` | 105 | Card frames, table borders, inactive chips/buttons | `--color-line` (`border-line`) or `--color-line-strong` (`border-line-strong`) |
-| `#edf1eb` | 74 | Internal table dividers, light card hairlines | `--color-line-subtle` (`border-line-subtle`) |
-| `#fcfcf7` | 70 | Page canvas, chart frame bg, inspector bg | `--color-paper` (`bg-paper`) |
-| `#8c3b23` | 32 | Dossier/EO terracotta badges & error-adjacent text | `--color-ink-secondary` (`VIS-06`) or `--color-err-ink` (errors) |
-| `#3a4a40` | 30 | Header nav links, secondary copy, chip text | `--color-ink-secondary` (`text-ink-secondary`) |
-| `#b84434` | 26 | Chart deficit/red line, crimson stat tile, error accents | `--color-chart-4` (charts) or `--color-err-ink` (alerts) |
-| `#1b472c` | 19 | Primary button hover, active bar hover | `--color-accent-hover` (`bg-accent-hover`) |
-| `#e9f1ea` | 19 | Active tab tint, selected tint chip, soft green wash | `--color-tint` (`bg-tint`) |
-| `#56685d` | 18 | Chart axis ticks, secondary chart callouts | `--color-ink-muted` (`text-ink-muted`) |
-| `#f3f6f1` | 14 | Table headers, recessed wells, subtle backgrounds | `--color-subtle` (`bg-subtle`) |
-| `#e5ebe2` | 13 | Chart gridlines, chart inspector border | `--color-chart-grid` (SVG) or `--color-line-subtle` (HTML) |
-| `#1d4c30` | 11 | Tracer green text, selected tinted chip text | `--color-link` (`text-link`) |
-| `#6e2c18` | 11 | Dossier/explorer error & terracotta dark text | `--color-err-ink` (errors) or `--color-ink-secondary` (`VIS-06`) |
-| `#824e09` | 11 | Secondary ochre chart labels, marigold stat tile | `--color-chart-2` (charts) or `--color-warn-ink` (warnings) |
-| `#e4eae1` | 11 | Tracer card internal borders | `--color-line-subtle` (`border-line-subtle`) |
-| `#995e0d` | 10 | Secondary ochre bars in comparison charts | `--color-chart-2` |
-| `#f8faf7` | 9 | Hover table rows, light dossier row tint | `--color-subtle` (`bg-subtle`) |
-| `#596a5f` | 8 | Muted table/feed metadata text | `--color-ink-muted` (`text-ink-muted`) |
-| `#f1f4ef` | 8 | Subtle card well & hover backgrounds | `--color-subtle` (`bg-subtle`) |
-| `#2f6f8f` | 7 | Coverage grid, money insight series, teal stat tile | `--color-chart-3` (charts) or `--color-ink` (stat tiles) |
-| `#235070` | 6 | Law/statute dark blue text in dossier/EO/tracer | `--color-info-ink` (info) or `--color-ink-secondary` (`VIS-06`) |
-| `#964724` | 6 | Terracotta money/spending record badges | `--color-ink-secondary` (`VIS-06`) or `--color-chart-2` (charts) |
-| `#e8ede6` | 6 | Search/home card hover & divider borders | `--color-line-subtle` (`border-line-subtle`) |
-| `#fbf0ea` | 6 | Terracotta money badge soft bg | `--color-subtle` (`VIS-06`) |
-| `#8c5a10` | 5 | Dashboard directory amber card top accent | Removed (`VIS-06`) / `--color-line` |
-| `#9a6510` | 5 | Dashboard amber accent, revolving-door chart series | `--color-chart-2` (charts); removed on cards (`VIS-06`) |
-| `#9eb3a1` | 5 | Muted chevron / secondary drawer icons | `--color-ink-muted` (≥ 4.5:1) |
-| `#d6e0d4` | 5 | Hero / tracer borders | `--color-line` (`border-line`) |
-| `#e7c8b7` | 5 | Terracotta record badge border | `--color-line` (`VIS-06`) |
-| `#fdf5f3` | 5 | Dossier/corridor error & terracotta light bg | `--color-err-bg` (errors) or `--color-subtle` (`VIS-06`) |
-| `#1d5c63` | 4 | Dashboard directory teal card top accent | Removed (`VIS-06`) / `--color-line` |
-| `#1d5c66` | 4 | Person teal badge text (`dataTypeVisuals`, tracer) | `--color-ink-secondary` (`VIS-06`) |
-| `#4f467a` | 4 | Dashboard directory indigo card top accent | Removed (`VIS-06`) / `--color-line` |
-| `#bdd9dc` | 4 | Person teal badge border | `--color-line` (`VIS-06`) |
-| `#e6cbc6` | 4 | Error / burgundy panel borders | `--color-err-line` (errors) or `--color-line` (`VIS-06`) |
-| `#eaf2f8` | 4 | Law/info light blue surface | `--color-info-bg` (info) or `--color-subtle` (`VIS-06`) |
-| `#5d4a1f` | 3 | `StaleDataBanner` text | `--color-warn-ink` (`text-warn-ink`) |
-| `#bbcaba` | 3 | Chart zero-axis baseline (`BarLineComboChart`, `BubbleScatterVisual`) | `--color-chart-axis` |
-| `#e8f4f5` | 3 | Person teal badge bg | `--color-subtle` (`VIS-06`) |
-| `#eef2ec` | 3 | Scatter plot grid / dashboard subtle bg | `--color-chart-grid` (SVG) or `--color-subtle` (HTML) |
-| `#f3f7f2` | 3 | Tracer/hero soft sage tint | `--color-subtle` (`bg-subtle`) |
-| `#fff9f8` | 3 | `LiveErrorPanel` / explorer error panel bg | `--color-err-bg` (`bg-err-bg`) |
-| `#ffffff` | 3 | SVG node fill, card bg | `--color-card` (`bg-card`) |
-| `#4d632f` | 2 | Topic olive text (`dataTypeVisuals`, `SearchDashboardsSection`) | `--color-ink-secondary` (`VIS-06`) |
-| `#5c4d35` | 2 | EO / explorer amber note text | `--color-warn-ink` (`text-warn-ink`) |
-| `#7a4b12` | 2 | Rule amber badge text (tracer) | `--color-ink-secondary` (`VIS-06`) |
-| `#8a5a18` | 2 | EO document caution icon/label | `--color-warn-ink` (`text-warn-ink`) |
-| `#8ea093` | 2 | Muted external link icon (low contrast) | `--color-ink-muted` (`text-ink-muted`) |
-| `#9a5b13` | 2 | Budget insight secondary chart series | `--color-chart-2` |
-| `#9fb0a3` | 2 | Drawer muted divider/icon | `--color-ink-muted` (icon) / `--color-line` (border) |
-| `#c9b484` | 2 | `StaleDataBanner` border | `--color-warn-line` (`border-warn-line`) |
-| `#cde0d3` | 2 | Agency green badge border (tracer) | `--color-line` (`VIS-06`) |
-| `#cfd8cc` | 2 | Dumbbell chart connector track | `--color-chart-axis` |
-| `#d99b1e` | 2 | Marigold dot / bar highlight (`DataTableCell`) | `--color-chart-2` (charts) or `--color-warn-line` (status) |
-| `#e3d3b8` | 2 | EO / explorer warning notice border | `--color-warn-line` (`border-warn-line`) |
-| `#e3e9e0` | 2 | Scatter visual border | `--color-line-subtle` |
-| `#e3eae1` | 2 | Table header/row border | `--color-line-subtle` |
-| `#e4cda5` | 2 | Rule amber badge border (tracer) | `--color-line` (`VIS-06`) |
-| `#edf5ef` | 2 | Agency green badge bg (tracer) | `--color-ok-bg` (status) or `--color-subtle` (`VIS-06`) |
-| `#fcf8f0` | 2 | EO / explorer warning notice bg | `--color-warn-bg` (`bg-warn-bg`) |
-| `#fdf6ea` | 2 | Rule amber badge bg (tracer) | `--color-subtle` (`VIS-06`) |
-| `#152019` | 1 | `DrawerOutputPanel` dark SQL output bg | `--color-code` (`bg-code`) |
-| `#1f5233` | 1 | `CopyButton` copied text | `--color-ok-ink` (`text-ok-ink`) |
-| `#25302a` | 1 | `EoDocumentBodySection` prose text | `--color-ink` (`text-ink`) |
-| `#25707c` | 1 | `dataTypeVisuals` person top border | Removed (`VIS-06`) / `--color-line` |
-| `#2b6187` | 1 | `dataTypeVisuals` law top border | Removed (`VIS-06`) / `--color-line` |
-| `#2c4478` | 1 | `useConnectionTracer` identifier text | `--color-ink-secondary` (`VIS-06`) |
-| `#3b6d52` | 1 | `budgetInsight` secondary green shade | `--color-chart-1` |
-| `#3f3422` | 1 | `ExecutiveOrderDocumentBlock` warning body text | `--color-warn-ink` (`text-warn-ink`) |
-| `#43497a` | 1 | `dataTypeVisuals` identifier badge text | `--color-ink-secondary` (`VIS-06`) |
-| `#4d7f5e` | 1 | `budgetInsight` tertiary green shade | `--color-chart-3` |
-| `#525992` | 1 | `dataTypeVisuals` identifier top border | Removed (`VIS-06`) / `--color-line` |
-| `#5c362c` | 1 | `LiveErrorPanel` error title | `--color-err-ink` (`text-err-ink`) |
-| `#5c7639` | 1 | `dataTypeVisuals` topic top border | Removed (`VIS-06`) / `--color-line` |
-| `#64756a` | 1 | `DossierRelationshipGroupRow` secondary date | `--color-ink-muted` (`text-ink-muted`) |
-| `#6b9478` | 1 | `budgetInsight` fourth green shade | `--color-chart-5` |
-| `#76480a` | 1 | `BarLineComboChart` hovered secondary bar | `--color-chart-2` |
-| `#7a3345` | 1 | `dataTypeVisuals` court badge text | `--color-ink-secondary` (`VIS-06`) |
-| `#7a4b3f` | 1 | `LiveErrorPanel` error detail text | `--color-err-ink` (`text-err-ink`) |
-| `#7d8d82` | 1 | `HomeDashboardCard` muted icon | `--color-ink-muted` |
-| `#8a5210` | 1 | `dataTypeVisuals` rule badge text | `--color-ink-secondary` (`VIS-06`) |
-| `#8a6a1f` | 1 | `StaleDataBanner` icon | `--color-warn-ink` |
-| `#8f3d52` | 1 | `dataTypeVisuals` court top border | Removed (`VIS-06`) / `--color-line` |
-| `#9aa89e` | 1 | `HomeActivityRow` muted chevron | `--color-ink-muted` |
-| `#9eb0a2` | 1 | `BubbleScatterVisual` axis stroke | `--color-chart-axis` |
-| `#a36418` | 1 | `dataTypeVisuals` rule top border | Removed (`VIS-06`) / `--color-line` |
-| `#b0562e` | 1 | `dataTypeVisuals` money top border | Removed (`VIS-06`) / `--color-line` |
-| `#b9d4be` | 1 | `CopyButton` copied border | `--color-ok-line` |
-| `#c2d6e6` | 1 | `dataTypeVisuals` law badge border | `--color-line` (`VIS-06`) |
-| `#c6dacb` | 1 | `dataTypeVisuals` agency badge border | `--color-line` (`VIS-06`) |
-| `#cbcce6` | 1 | `dataTypeVisuals` identifier badge border | `--color-line` (`VIS-06`) |
-| `#cfdcb9` | 1 | `dataTypeVisuals` topic badge border | `--color-line` (`VIS-06`) |
-| `#d2d9ec` | 1 | `useConnectionTracer` identifier border | `--color-line` (`VIS-06`) |
-| `#dce9de` | 1 | `DrawerCatalogLinksBar` pill border | `--color-line` |
-| `#e0b2aa` | 1 | `CopyButton` error border | `--color-err-line` |
-| `#e2c2cb` | 1 | `dataTypeVisuals` court badge border | `--color-line` (`VIS-06`) |
-| `#e6d2b0` | 1 | `dataTypeVisuals` rule badge border | `--color-line` (`VIS-06`) |
-| `#e8eee5` | 1 | `TracerKeystonesTab` row border | `--color-line-subtle` |
-| `#e8eee6` | 1 | `TopicBriefingOverview` section border | `--color-line-subtle` |
-| `#eaf2ec` | 1 | `dataTypeVisuals` agency badge bg | `--color-subtle` (`VIS-06`) |
-| `#edf3eb` | 1 | `BarLineComboChart` hovered column highlight | `--color-subtle` |
-| `#edf6ee` | 1 | `CopyButton` copied bg | `--color-ok-bg` |
-| `#edf6f7` | 1 | `useConnectionTracer` person bg | `--color-subtle` (`VIS-06`) |
-| `#eeeef7` | 1 | `dataTypeVisuals` identifier bg | `--color-subtle` (`VIS-06`) |
-| `#eef4f8` | 1 | `EoReferencesSection` info chip bg | `--color-info-bg` |
-| `#eff4e8` | 1 | `dataTypeVisuals` topic bg | `--color-subtle` (`VIS-06`) |
-| `#f0c7c2` | 1 | `LiveErrorPanel` border | `--color-err-line` |
-| `#f1f4fb` | 1 | `useConnectionTracer` identifier bg | `--color-subtle` (`VIS-06`) |
-| `#f2f5f0` | 1 | `LoadingSkeleton` shimmer block bg | `--color-subtle` |
-| `#f2f6f2` | 1 | `DrawerOutputPanel` code text | `--color-code-ink` |
-| `#f7f1dd` | 1 | `StaleDataBanner` badge bg | `--color-warn-bg` |
-| `#f8ecf0` | 1 | `dataTypeVisuals` court badge bg | `--color-subtle` (`VIS-06`) |
-| `#f8faf5` | 1 | `SearchDashboardsSection` hover bg | `--color-subtle` |
-| `#fbf3e6` | 1 | `dataTypeVisuals` rule badge bg | `--color-subtle` (`VIS-06`) |
-| `#fbf8ee` | 1 | `StaleDataBanner` banner bg | `--color-warn-bg` |
-| `#fcfcf9` | 1 | `HomeDashboardCard` hover bg | `--color-paper` |
-| `#fdf0ee` | 1 | `CopyButton` error bg | `--color-err-bg` |
-| `#687b70` | 1 (CSS) | `src/index.css` `--color-input-border` | `--color-line-strong` (`#5e7266`) |
-| `#54665a` | 1 (CSS) | `src/index.css` `--color-muted` | `--color-ink-muted` (`#4f6055`) |
+- **`VIS-38` `[REVIEW]` — No Quiet Exceptions:** Fix the page, not the check. A check may not skip a file or a page unless the reason is written next to the exception.
+- **`VIS-39` `[SCRIPT]` — CSS Token Contrast:** `REQUIRED_CONTRAST_PAIRS` in `scripts/visualScanners.ts` lists the color pairs that must keep their contrast in `src/index.css`. Every pair in Section 2.2 belongs in that list; when you add a row there, add the pair here too.
 
 ---
 
-### 16B. Complete Font-Size Migration Table (All 20 Measured Size Usages)
-
-| Existing Class / Attribute | Count | Old Rendered Size | Target `CL-VIS-1` Class | New Size | Migration Note |
-|---|---:|---|---|---|---|
-| `text-[10px]` | 1 | `10px` | `text-xs` | `12px` | Raised to 12px floor (`VIS-09`) |
-| `text-[11px]` | 30 | `11px` | `text-xs` | `12px` | Raised to 12px floor (`VIS-09`) |
-| `SVG fontSize="13"` | 14 | `13px` | `fontSize="12"` | `12px` | Standardized SVG tick/label size |
-| `text-xs` | 371 | `14px` (legacy override) | `text-xs` (`12px`) captions/counts; `text-sm` (`14px`) controls/table cells/copy | `12px` / `14px` | Restores honest 12px/14px scale |
-| `text-sm` | 78 | `15px` (legacy override) | `text-sm` (`14px`) controls/tables; `text-base` (`16px`) body prose | `14px` / `16px` | Restores honest 14px/16px scale |
-| `text-[15px]` | 2 | `15px` | `text-sm` (UI) or `text-base` (prose) | `14px` / `16px` | Eliminates arbitrary size |
-| `text-base` / CSS `1rem` | 7 | `16px` | `text-base` | `16px` | Unchanged (`16px` prose & search) |
-| `text-[17px]` | 1 | `17px` | `text-base` (`16px`) or `text-lg` (`18px`) | `16px` / `18px` | Eliminates arbitrary size |
-| `text-lg` | 4 | `18px` | `text-lg` | `18px` | Unchanged (`h3` / card titles) |
-| `text-[18px]` | 2 | `18px` | `text-lg` | `18px` | Replaced by named token |
-| `text-[19px]` | 2 | `19px` | `text-lg` | `18px` | Snapped to `18px` |
-| `text-[20px]` | 1 | `20px` | `text-xl` | `22px` | Snapped to `22px` |
-| `text-xl` | 12 | `20px` | `text-xl` | `22px` | Standardized `h2` / `StatTile` figure |
-| `text-2xl` | 24 | `24px` | `text-xl` (`22px` `h2`) or `text-2xl` (`28px` phone `h1`) | `22px` / `28px` | Clear hierarchy separation |
-| `text-3xl` | 6 | `30px` | `text-2xl` (`28px` phone `h1`) / `md:text-3xl` (`36px` desktop `h1`) | `28px` / `36px` | Responsive `h1` pair |
-| `text-4xl` | 1 | `36px` | `text-3xl` | `36px` | Consolidated into 7-step ceiling |
-| `text-[38px]` | 1 | `38px` | `text-3xl` | `36px` | Consolidated into 7-step ceiling |
-| `text-[40px]` | 1 | `40px` | `text-3xl` | `36px` | Consolidated into 7-step ceiling |
-| `text-[52px]` | 1 | `52px` | `text-3xl` | `36px` | Consolidated into 7-step ceiling |
-
----
-
-### 16C. Complete Corner-Radius Migration Table (All 7 Measured Radii)
-
-| Existing Class | Count | Target `CL-VIS-1` Class | Value | Usage |
-|---|---:|---|---|---|
-| `rounded-xs` | 22 | `rounded-sm` | `4px` | Inline status/count badges, code spans |
-| `rounded-sm` | 10 | `rounded-sm` | `4px` | Inline status/count badges, code spans |
-| `rounded` | 35 | `rounded-sm` (badges) or `rounded-md` (controls) | `4px` / `6px` | Eliminates bare `rounded` |
-| `rounded-md` | 109 | `rounded-md` | `6px` | Buttons, inputs, selects, filter chips, alerts |
-| `rounded-lg` | 39 | `rounded-lg` | `10px` | Cards, stat tiles, tables, chart frames, modals, drawers |
-| `rounded-xl` | 39 | `rounded-lg` | `10px` | Consolidated into 3-radius ceiling (`VIS-14`) |
-| `rounded-full` | 43 | `rounded-sm` (badges), `rounded-md` (chips/buttons), or SVG `<circle>` | `4px` / `6px` | Banned everywhere (`VIS-14`) |
-
----
-
-## 17. Compliance Inventory Tracking (`docs/DAG_COMPLIANCE_INVENTORY.csv`)
+## 16. Compliance Inventory Tracking (`docs/DAG_COMPLIANCE_INVENTORY.csv`)
 
 Three columns track `CL-VIS-1` adoption across every file in `docs/DAG_COMPLIANCE_INVENTORY.csv`:
 
 | Column Name | Allowed Values | Semantics |
 |---|---|---|
-| `visual_status` | `compliant`, `needs_fix`, `not_applicable` | `not_applicable` for non-visual server/pure-logic files with zero colors/classes/presentation strings; `needs_fix` for any file with remaining `CL-VIS-1` issues; `compliant` once both static and browser gates pass |
+| `visual_status` | `pass`, `needs_fix`, `not_applicable`, `not_reviewed` | `not_applicable` for non-visual server/pure-logic files with zero colors/classes/presentation strings; `needs_fix` for any file with remaining `CL-VIS-1` issues; `not_reviewed` until someone has read the file |
 | `visual_reviewed` | `yes`, `no` | Set to `yes` ONLY after opening and auditing the file against `CL-VIS-1` |
 | `visual_notes` | Plain text (CSV-escaped) | Concrete audit note stating what was checked and what changed (or why `not_applicable`) |
 
 ### Completion Criteria
-- **`VIS-40` `[SCRIPT]` — Zero Static Gate Violations:** `npm run check` passes with all static visual checks active and zero allowlists.
-- **`VIS-41` `[SCRIPT]` — Zero Browser Gate Violations:** `npm run check:visual` passes in headless Chromium across all audited routes at `390px`, `768px`, and `1280px` with zero allowlists.
-- **`VIS-42` `[REVIEW]` — Zero Unreviewed CSV Rows:** `docs/DAG_COMPLIANCE_INVENTORY.csv` has zero `visual_status = needs_fix` and zero `visual_reviewed = no` rows.
+- **`VIS-40` `[SCRIPT]` — Zero Static Gate Violations:** `npm run check` passes.
+- **`VIS-41` `[SCRIPT]` — Zero Browser Gate Violations:** `npm run check:visual` passes on every page it opens at `390px`, `768px`, and `1280px`.
+- **`VIS-42` `[REVIEW]` — Honest Review Record:** the goal is no `needs_fix` or `not_reviewed` rows in `docs/DAG_COMPLIANCE_INVENTORY.csv`, reached by reviewing files, never by filling in the column.
 - **`VIS-43` `[REVIEW]` — Visual Screenshot Inspection:** Real screenshots of at least 12 distinct pages at `390px` and `1280px` inspected and polished for visual craft beyond automated checks.
-- **`VIS-44` `[SCRIPT]` — Clean Install Verification:** `npm ci` succeeds cleanly with zero lockfile drift.
+- **`VIS-44` `[REVIEW]` — Clean Install:** `npm ci` succeeds. Rule 13 of `npm run check` compares `package.json` with `package-lock.json`, which catches most drift.
 - **`VIS-45` `[REVIEW]` — Date Format Rule:** Use exactly two date formats across the entire product (always UTC / calendar-date exact, never drifting by browser timezone):
   - **Running prose, headers, cards, badges, and captions:** `Dec 19, 2026` (short English month, day without leading zero, comma, 4-digit year).
   - **Table cells and compact tabular timelines:** `2026-12-19` (ISO `YYYY-MM-DD`, rendered in `font-mono tabular-nums`).
