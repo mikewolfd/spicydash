@@ -140,21 +140,6 @@ test('resolves self-describing official identifiers to substantiated external so
     );
   }
 
-  const fec = resolveVerifiedDestination('C00123456');
-  assert.equal(fec.kind, 'external');
-  if (fec.kind === 'external') {
-    assert.equal(fec.url, 'https://www.fec.gov/data/committees/?q=C00123456');
-  }
-
-  const bioguide = resolveVerifiedDestination('S000148');
-  assert.equal(bioguide.kind, 'external');
-  if (bioguide.kind === 'external') {
-    assert.equal(
-      bioguide.url,
-      'https://bioguide.congress.gov/search/bio/S000148'
-    );
-  }
-
   const docket = resolveVerifiedDestination('EPA-HQ-OW-2026-0118');
   assert.equal(docket.kind, 'external');
   if (docket.kind === 'external') {
@@ -218,4 +203,32 @@ test('classifies identifiers and federal bills accurately and builds canonical h
     buildDestinationHref({ kind: 'search', query: 'Social Security' }),
     undefined
   );
+});
+
+test('lawmaker, committee and bill IDs open the profile on this site', () => {
+  const cases: [string, string, string][] = [
+    ['S000148', 'member-of-congress', 'S000148'],
+    ['C00123456', 'pac-committee', 'C00123456'],
+    ['119-hr-1', 'bill-diff', '119-hr-1'],
+    ['119-HCONRES-14', 'bill-diff', '119-hconres-14'],
+  ];
+  for (const [id, archetype, key] of cases) {
+    assert.deepEqual(resolveVerifiedDestination(id), { kind: 'archetype', archetype, key });
+    assert.deepEqual(resolveVerifiedDestination('Any label', { targetRecordId: id }), {
+      kind: 'archetype',
+      archetype,
+      key,
+    });
+  }
+  // Candidate and rule IDs have no guaranteed profile, so they keep the official link.
+  assert.equal(resolveVerifiedDestination('H8NY15148').kind, 'external');
+});
+
+test('a person ID uses the role the caller knows', () => {
+  const id = 'person:abcdef123456';
+  const judge = resolveVerifiedDestination(id, { explicitArchetype: 'federal-judge' });
+  assert.deepEqual(judge, { kind: 'archetype', archetype: 'federal-judge', key: id });
+  // A type that is not a person type is ignored.
+  const mismatch = resolveVerifiedDestination(id, { explicitArchetype: 'bill-diff' });
+  assert.equal(mismatch.kind === 'archetype' && mismatch.archetype, 'lobbyist-witness');
 });

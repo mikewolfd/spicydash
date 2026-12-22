@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { GraphEdgeRecord } from '../types/graph';
-import { matchEntityGraphEdges } from './entityGraphMatching';
+import { matchEntityGraphEdges, resolveEntityGraphMatch } from './entityGraphMatching';
 import { createAtlas } from './graphKernel';
 
 const SAMPLE_EDGES: GraphEdgeRecord[] = [
@@ -111,4 +111,41 @@ test('createAtlas.search blocks arbitrary substring hits for identifier-like que
   assert.ok(
     !hits.some((h) => h.label.includes('Texas 506th Judicial District Court'))
   );
+});
+
+function personEdge(key: string, id: string, label: string, orgId: string): GraphEdgeRecord {
+  return {
+    key,
+    relationshipType: 'testified_representing',
+    subjectId: id,
+    subjectLabel: label,
+    subjectKind: 'person',
+    objectId: orgId,
+    objectLabel: `Organization ${orgId}`,
+    objectKind: 'organization',
+    conflict: false,
+    sourceCatalog: 'spicyentities',
+  };
+}
+
+test('two people who share a name are offered as a choice, not merged', () => {
+  const edges = [
+    personEdge('e1', 'person:1', 'John Smith', 'org:a'),
+    personEdge('e2', 'person:2', 'JOHN SMITH', 'org:b'),
+    personEdge('e3', 'person:1', 'John Smith', 'org:c'),
+  ];
+  const byName = resolveEntityGraphMatch(edges, 'John Smith');
+  assert.deepEqual(byName.edges, []);
+  assert.equal(byName.total, 0);
+  assert.deepEqual(byName.candidates.map((c) => c.id), ['person:1', 'person:2']);
+  assert.deepEqual(matchEntityGraphEdges(edges, 'John Smith'), []);
+  // The ID still selects one of them.
+  assert.deepEqual(matchEntityGraphEdges(edges, 'person:1').map((e) => e.key), ['e1', 'e3']);
+});
+
+test('the total counts every matching record when the list is cut', () => {
+  const edges = Array.from({ length: 620 }, (_, i) => personEdge(`e${i}`, 'person:1', 'Ann Lee', `org:${i}`));
+  const match = resolveEntityGraphMatch(edges, 'Ann Lee', { maxRows: 500 });
+  assert.equal(match.edges.length, 500);
+  assert.equal(match.total, 620);
 });

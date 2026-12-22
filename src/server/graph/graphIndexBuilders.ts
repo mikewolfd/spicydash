@@ -151,8 +151,6 @@ export function archetypeForOrgKind(
   switch (orgKind.toLowerCase()) {
     case 'court':
       return 'court';
-    case 'federal_agency':
-      return 'federal-agency';
     case 'congressional_committee':
       return 'congressional-committee';
     case 'political_committee':
@@ -165,6 +163,9 @@ export function archetypeForOrgKind(
     case 'education_organization':
     case 'healthcare_organization':
       return 'hospital-research';
+    // The agency profile needs a Federal Register directory entry. Agencies without
+    // one, such as CISA, use the general organization profile.
+    case 'federal_agency':
     case 'federal_agency_unit':
     case 'federal_agency_registration':
     case 'federal_government_registration':
@@ -174,8 +175,11 @@ export function archetypeForOrgKind(
   }
 }
 
+/** The lookups that decide which page a directory record has. */
+export type DestinationDirectory = Pick<MultiCatalogDataCache, 'people' | 'orgMetaById' | 'agencyByOrg'>;
+
 export function directoryDestination(
-  data: MultiCatalogDataCache,
+  data: DestinationDirectory,
   key: string
 ): CivicDestination {
   const person = data.people.byId.get(key);
@@ -184,10 +188,6 @@ export function directoryDestination(
   if (agency) return { kind: 'archetype', archetype: 'federal-agency', key: agency.resource_iri };
   if (person) return { kind: 'archetype', archetype: personType(person).archetype, key };
   if (org) {
-    if (org.orgKind === 'federal_agency') {
-      // Unmapped federal_agency rows (CISA, MMA) without a data.agencies entry cannot resolve at federal-agency/*
-      return { kind: 'none' };
-    }
     if (org.orgKind === 'congressional_committee') {
       return { kind: 'archetype', archetype: 'congressional-committee', key: org.committeeSystemCode || key };
     }
@@ -197,7 +197,7 @@ export function directoryDestination(
 }
 
 export function profileDestinations(
-  data: MultiCatalogDataCache,
+  data: DestinationDirectory,
   edges: GraphEdgeRecord[],
   paths: LiveArchetypeDossier['notableTwoHopPaths']
 ): NonNullable<LiveArchetypeDossier['destinations']> {
@@ -215,7 +215,6 @@ export function buildOrgSubtitle(org: OrgEntityMeta): string {
   const parts: string[] = [];
   if (org.secCik) parts.push(`SEC CIK ${org.secCik}`);
   else if (org.fecCommitteeId) parts.push(`FEC ${org.fecCommitteeId}`);
-  else if (org.committeeSystemCode) parts.push(`Code ${org.committeeSystemCode.toUpperCase()}`);
   else if (org.uei) parts.push(`UEI ${org.uei}`);
   else if (org.ein) parts.push(`EIN ${org.ein}`);
   if (org.state) parts.push(org.state);
@@ -267,14 +266,19 @@ function isOpaqueGraphId(val: string): boolean {
   );
 }
 
+/** A relationship with how exact its dates are ("year", "exact_day" and so on), as the source states. */
+export type DatedGraphEdge = GraphEdgeRecord & { datePrecision?: string };
+
 export function buildProjectedGraphEdges(
   relRows: Record<string, unknown>[],
   people: ReturnType<typeof indexPeople>,
   orgMetaById: Map<string, OrgEntityMeta>,
   agencyNameByIri: Map<string, string>,
-  committeeNameByCode: Map<string, string>
+  committeeNameByCode: Map<string, string>,
+  /** Names of merged or closed organizations, by the same directory ID. */
+  inactiveNames: ReadonlyMap<string, string> = new Map()
 ): {
-  edges: GraphEdgeRecord[];
+  edges: DatedGraphEdge[];
   relationshipCounts: Record<string, number>;
   conflictEdgeCount: number;
   maxProjectedAsOfIso: string;
@@ -282,7 +286,7 @@ export function buildProjectedGraphEdges(
   const relationshipCounts: Record<string, number> = {};
   let conflictEdgeCount = 0;
   let maxProjectedAsOfIso = '';
-  const edges: GraphEdgeRecord[] = [];
+  const edges: DatedGraphEdge[] = [];
 
   for (const r of relRows) {
     const relType = str(r.relationship_type);
@@ -304,12 +308,14 @@ export function buildProjectedGraphEdges(
     const subjectCanonical =
       people.byId.get(subjectId)?.name ||
       orgMetaById.get(subjectId)?.canonicalName ||
+      inactiveNames.get(subjectId) ||
       agencyNameByIri.get(subjectIdentifier) ||
       agencyNameByIri.get(subjectId) ||
       committeeNameByCode.get(subjectIdentifier.toLowerCase());
     const objectCanonical =
       people.byId.get(objectId)?.name ||
       orgMetaById.get(objectId)?.canonicalName ||
+      inactiveNames.get(objectId) ||
       agencyNameByIri.get(objectIdentifier) ||
       agencyNameByIri.get(objectId) ||
       committeeNameByCode.get(objectIdentifier.toLowerCase());
@@ -350,6 +356,9 @@ export function buildProjectedGraphEdges(
       }
     }
 
+    // An "unknown" date is a stand-in (1 January of some year), so the record is shown undated.
+    const datePrecision = str(r.date_precision);
+    const hasDates = datePrecision !== 'unknown';
     edges.push({
       key: str(r.relationship_key),
       relationshipType: relType,
@@ -360,8 +369,9 @@ export function buildProjectedGraphEdges(
       objectLabel: objectResolved.label,
       objectKind: objectResolved.kind,
       roleDetail,
-      validFrom: formatIsoDate(r.valid_from) || undefined,
-      validThrough: formatIsoDate(r.valid_through) || undefined,
+      validFrom: (hasDates && formatIsoDate(r.valid_from)) || undefined,
+      validThrough: (hasDates && formatIsoDate(r.valid_through)) || undefined,
+      ...(datePrecision ? { datePrecision } : {}),
       isCurrent: parseGraphBool(r.is_current),
       conflict: isConflict,
       sourceCatalog: 'spicyentities',
@@ -431,30 +441,59 @@ export function buildEnrichedWitnessDecisions(
   return { witnessDecisions, maxWitnessAsOfIso };
 }
 
+/**
+ * Maps official agency IDs, acronyms and name variants to the agency's directory ID
+ * (or its name when it has none). An acronym used by two agencies goes to the one
+ * whose own short name it is; when two agencies share a short name, it maps to neither.
+ */
+export function buildAgencyAliases(
+  agencies: RefspecAgencyRow[],
+  orgIdByIri: ReadonlyMap<string, string>
+): Map<string, string> {
+  const aliases = new Map<string, string>();
+  const ambiguous = new Set<string>();
+  const byPrecedence: ((ag: RefspecAgencyRow) => string[])[] = [
+    (ag) => [ag.resource_iri, ag.slug],
+    (ag) => [ag.short_name],
+    (ag) => getAgencyNameVariants(ag.name),
+    (ag) => ag.regulations_gov_codes,
+  ];
+  for (const aliasesOf of byPrecedence) {
+    const level = new Map<string, Set<string>>();
+    for (const ag of agencies) {
+      const target = orgIdByIri.get(ag.resource_iri) ?? ag.name.toLowerCase();
+      for (const alias of aliasesOf(ag)) {
+        const key = alias.trim().toLowerCase();
+        if (key && !aliases.has(key) && !ambiguous.has(key)) level.set(key, (level.get(key) ?? new Set()).add(target));
+      }
+    }
+    for (const [key, targets] of level) {
+      if (targets.size === 1) aliases.set(key, [...targets][0]);
+      else ambiguous.add(key);
+    }
+  }
+  return aliases;
+}
+
 export function buildCompiledCsrGraphIndex(
   edges: GraphEdgeRecord[],
   agencies: RefspecAgencyRow[],
   committeeNameByCode: Map<string, string>,
   people: ReturnType<typeof indexPeople>,
-  orgMetaById: Map<string, OrgEntityMeta>
+  orgMetaById: Map<string, OrgEntityMeta>,
+  orgIds: { agencies: ReadonlyMap<string, string>; committees: ReadonlyMap<string, string> } = {
+    agencies: new Map(),
+    committees: new Map(),
+  }
 ): CsrGraphIndex {
-  const graphAliases = new Map<string, string>();
-  for (const ag of agencies) {
-    if (ag.short_name) graphAliases.set(ag.short_name.toLowerCase(), ag.name.toLowerCase());
-    if (ag.slug) graphAliases.set(ag.slug.toLowerCase(), ag.name.toLowerCase());
-    if (ag.resource_iri) graphAliases.set(ag.resource_iri.toLowerCase(), ag.name.toLowerCase());
-    for (const v of getAgencyNameVariants(ag.name)) {
-      graphAliases.set(v.toLowerCase(), ag.name.toLowerCase());
-    }
-    for (const code of ag.regulations_gov_codes) {
-      if (code) graphAliases.set(code.toLowerCase(), ag.name.toLowerCase());
-    }
-  }
-  for (const [code, prettyName] of committeeNameByCode.entries()) {
-    graphAliases.set(code, prettyName.toLowerCase());
-  }
   const idx = buildCsrGraphIndex(edges, {
-    aliases: graphAliases,
+    aliases: new Map([
+      ...buildAgencyAliases(agencies, orgIds.agencies),
+      ...Array.from(committeeNameByCode, ([code, name]): [string, string] => [
+        code,
+        orgIds.committees.get(code) ?? name.toLowerCase(),
+      ]),
+    ]),
     identity: (id) => {
       const person = people.byId.get(id);
       if (person) return { label: person.name, kind: 'person' };
@@ -515,7 +554,7 @@ export function buildCatalogStatuses(params: {
       title: 'Congressional records archive',
       releaseShortId: federationGraph?.releaseShortId || 'live',
       tableCount: ctDatasetsCount,
-      status: ctCommitteeCount > 0 || ctCatalogRaw ? 'live' : 'fallback',
+      status: ctCommitteeCount > 0 ? 'live' : 'fallback',
     },
     {
       id: 'spicyregs',

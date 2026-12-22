@@ -75,14 +75,25 @@ export function matchesWordOrPrefix(haystack: string, token: string): boolean {
 }
 
 /**
+ * Single keywords that name one subject whatever stands beside them ("epa clean
+ * water rules", "medicare fraud"). Ordinary words and names such as "house",
+ * "board" or "sam" are left out: they say nothing about the rest of the query.
+ */
+const DISTINCTIVE_KEYWORDS: ReadonlySet<string> = new Set([
+  'epa', 'fec', 'fcc', 'gao', 'cbo', 'irs', 'gsa', 'doj', 'cms', 'sec', 'crs', 'cfr', 'fara',
+  'fda', 'ecfs', 'edgar', 'usaspending', 'medicare', 'medicaid', 'bankruptcy', 'lobbying',
+]);
+
+/**
  * Shared boundary-aware matcher for dashboards, policy topics, and directory entries.
  *
  * Guarantees:
- * - Short keywords (<= 4 chars, e.g. "sec", "fec", "epa", "fda", "va") ONLY match when
+ * - Short keywords (3 characters or fewer, e.g. "sec", "fec", "epa", "va") ONLY match when
  *   they appear as a standalone word in the user's query — NEVER as a substring of another
  *   word (e.g. "Social Security" will NOT match keyword "sec").
- * - Multi-word queries require either a whole-phrase boundary match OR every meaningful
- *   query token matching at a word boundary across the candidate's title/headline/keywords.
+ * - Multi-word queries require a whole-phrase match, or every meaningful query token, or
+ *   (for candidates with keywords) a keyword phrase, the full title, a distinctive single
+ *   keyword inside the query, or most of the query's meaningful words.
  */
 export function matchesBoundaryAwareQuery(
   rawQuery: string,
@@ -134,16 +145,23 @@ export function matchesBoundaryAwareQuery(
     return true;
   }
 
-  // 2c. A keyword matches as a complete whole-word phrase INSIDE the user's query
-  // (e.g., query "epa clean water rules" matches keyword "epa" or "clean water"),
-  // strictly requiring word boundaries so "sec" never matches "social security".
-  for (const kw of keywords) {
-    const normKw = normalizeSearchText(kw);
-    if (!normKw || normKw.length < 2) continue;
-    if (containsWholeWord(normQuery, normKw)) {
-      return true;
-    }
-  }
+  if (keywords.length === 0) return false;
 
-  return false;
+  // 2c. The candidate's full title, a keyword phrase, or a distinctive single keyword
+  // stands as whole words inside the query. One ordinary shared word is not enough.
+  const isTelling = (kw: string) => kw.includes(' ') || DISTINCTIVE_KEYWORDS.has(kw);
+  const phrases = [
+    normalizeSearchText(title),
+    ...keywords.map(normalizeSearchText).filter(isTelling),
+  ];
+  if (phrases.some((phrase) => containsWholeWord(normQuery, phrase))) return true;
+
+  // 2d. More than half of the query's meaningful words match.
+  const contentTokens = meaningfulTokens.filter((t) => !QUERY_STOP_WORDS.has(t));
+  const matched = contentTokens.filter((tok) => matchesWordOrPrefix(combined, tok)).length;
+  return matched >= 2 && matched * 2 > contentTokens.length;
 }
+
+const QUERY_STOP_WORDS: ReadonlySet<string> = new Set([
+  'of', 'the', 'and', 'for', 'in', 'on', 'to', 'by', 'at', 'an', 'with', 'or', 'as', 'from', 'vs',
+]);

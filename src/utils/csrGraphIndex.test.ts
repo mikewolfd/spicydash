@@ -97,7 +97,7 @@ test('resolveNode and searchNodes reject opaque UEI substring false-positives li
   );
 });
 
-test('getNotableTwoHopConnections suppresses super-hubs and ranks conflict + high-signal bridges first', () => {
+test('getNotableTwoHopConnections suppresses super-hubs and keeps the specific bridge', () => {
   const edges: GraphEdgeRecord[] = [
     // Create a low-degree conflict bridge: anchor -> bridge_conflict -> target_conflict
     makeEdge('c1', 'anchor', 'Anchor Agency', 'bridge_c', 'Alex Mercer', 'former_official_of', true),
@@ -201,4 +201,152 @@ test('analyzeNeighborhood collapses middle-initial variants like JASON C. SCISM 
   assert.deepEqual(labels, ['JASON C. SCISM', 'TERRY HAINES']);
 });
 
+test('names with digits stay readable while published ID formats are hidden', () => {
+  for (const name of ['23ANDME', '7-ELEVEN', '1-800-FLOWERS', '4IMPRINT', 'YVETTE4CONGRESS', 'OMAR2020', 'BENDAVID2020']) {
+    assert.equal(isOpaqueIdentifierLabel(name), false, name);
+  }
+  for (const id of ['0001978024', 'C00123456', 'H8NY15148', 'S000148', 'ssfi00', '2060-AV09', '9f86d081884c7d659a2f']) {
+    assert.equal(isOpaqueIdentifierLabel(id), true, id);
+  }
+  const index = buildCsrGraphIndex([makeEdge('e1', 'p1', 'Anne Wojcicki', 'org:1', '23ANDME', 'director_of')]);
+  assert.deepEqual(index.searchNodes('23and', 5).map((n) => n.label), ['23ANDME']);
+});
 
+test('a loose name never resolves to a different record that merely starts the same way', () => {
+  const index = buildCsrGraphIndex([
+    makeEdge('e1', 'p1', 'Ann Lee', 'org:fordham', 'Fordham University'),
+    makeEdge('e2', 'p2', 'Bo Diaz', 'org:tx27', 'Tx27 Recount Fund'),
+    makeEdge('e3', 'p3', 'Cy Poe', 'org:va', 'Veterans Affairs Department'),
+  ]);
+  for (const key of ['Ford', 'TX', 'Texas', 'VA', 'Veterans']) {
+    assert.equal(index.resolveNode(key), null, key);
+    assert.equal(index.analyzeNeighborhood(key).found, false, key);
+  }
+  assert.equal(index.findBidirectionalShortestPath('Ford', 'Ann Lee').found, false);
+});
+
+test('suggestions put whole-word matches before partial words, and score every record', () => {
+  const edges = [
+    makeEdge('f1', 'p1', 'Ann Lee', 'org:fordham', 'Fordham University'),
+    makeEdge('f2', 'p2', 'Bo Diaz', 'org:fordham', 'Fordham University'),
+    makeEdge('f3', 'p3', 'Cy Poe', 'org:health', 'Henry Ford Health'),
+    makeEdge('f4', 'p4', 'Di Orr', 'org:motor', 'Ford Motor Company'),
+  ];
+  // Many well-connected partial matches come first in link order.
+  for (let i = 0; i < 60; i++) {
+    for (const n of [1, 2, 3]) edges.push(makeEdge(`x${i}-${n}`, `px${i}-${n}`, `Person ${i} ${n}`, `org:x${i}`, `Ashford Trust ${i}`));
+  }
+  const labels = buildCsrGraphIndex(edges).searchNodes('ford', 3).map((n) => n.label);
+  assert.deepEqual(labels, ['Ford Motor Company', 'Henry Ford Health', 'Fordham University']);
+});
+
+test('a name shared by two records is not resolved, and the reader is told to pick one', () => {
+  const index = buildCsrGraphIndex([
+    makeEdge('e1', 'person:1', 'John Smith', 'org:a', 'Acme Corp'),
+    makeEdge('e2', 'person:2', 'John Smith', 'org:b', 'Beta Corp'),
+  ]);
+  assert.equal(index.resolveNode('John Smith'), null);
+  const path = index.findBidirectionalShortestPath('John Smith', 'Beta Corp');
+  assert.equal(path.found, false);
+  assert.match(path.note, /^2 records are named "John Smith"/);
+});
+
+test('path search goes around a very large organization, and says so when it cannot', () => {
+  const hubEdges = Array.from({ length: 6 }, (_, i) =>
+    makeEdge(`h${i}`, `ph${i}`, `Member ${i}`, 'org:hub', 'Hub Agency', 'committee_member')
+  );
+  const viaHub = [
+    makeEdge('a1', 'p:ann', 'Ann Lee', 'org:hub', 'Hub Agency'),
+    makeEdge('b1', 'p:bo', 'Bo Diaz', 'org:hub', 'Hub Agency'),
+  ];
+  const specific = [
+    makeEdge('a2', 'p:ann', 'Ann Lee', 'org:small', 'Small Firm'),
+    makeEdge('c1', 'p:cy', 'Cy Poe', 'org:small', 'Small Firm'),
+    makeEdge('c2', 'p:cy', 'Cy Poe', 'org:other', 'Other Firm'),
+    makeEdge('b2', 'p:bo', 'Bo Diaz', 'org:other', 'Other Firm'),
+  ];
+
+  const both = buildCsrGraphIndex([...hubEdges, ...viaHub, ...specific], { hubDegreeThreshold: 4 });
+  const around = both.findBidirectionalShortestPath('Ann Lee', 'Bo Diaz', 4);
+  assert.deepEqual(around.edges.map((e) => e.key), ['a2', 'c1', 'c2', 'b2']);
+  assert.match(around.note, /across linked public records/);
+
+  const hubOnly = buildCsrGraphIndex([...hubEdges, ...viaHub], { hubDegreeThreshold: 4 });
+  const through = hubOnly.findBidirectionalShortestPath('Ann Lee', 'Bo Diaz', 4);
+  assert.deepEqual(through.edges.map((e) => e.key), ['a1', 'b1']);
+  assert.match(through.note, /through a large shared organization/);
+
+  // The hub itself can still be a start or a target.
+  assert.equal(both.findBidirectionalShortestPath('Ann Lee', 'Hub Agency', 4).hopCount, 1);
+});
+
+test('notable links consider every neighbour, not the first rows of the file', () => {
+  const edges: GraphEdgeRecord[] = [];
+  for (let i = 0; i < 200; i++) {
+    edges.push(makeEdge(`w${i}`, `pw${i}`, `Witness ${i}`, 'org:hhs', 'HHS', 'testified_representing'));
+    edges.push(makeEdge(`v${i}`, `pw${i}`, `Witness ${i}`, `org:w${i}`, `Group ${i}`, 'testified_representing'));
+  }
+  edges.push(makeEdge('last1', 'p:last', 'Dana Cole', 'org:hhs', 'HHS', 'former_official_of'));
+  edges.push(makeEdge('last2', 'p:last', 'Dana Cole', 'org:pharma', 'Pharma Corp', 'director_of'));
+  const top = buildCsrGraphIndex(edges, { hubDegreeThreshold: 300 }).getNotableTwoHopConnections('org:hhs', 3)[0];
+  assert.equal(top.target.label, 'Pharma Corp');
+});
+
+test('a source disagreement does not outrank a stronger relationship', () => {
+  const index = buildCsrGraphIndex([
+    makeEdge('d1', 'p:doubt', 'Doubtful Person', 'org:a', 'Anchor', 'committee_member', true),
+    makeEdge('d2', 'p:doubt', 'Doubtful Person', 'org:d', 'Doubtful Target', 'committee_member', true),
+    makeEdge('s1', 'p:solid', 'Solid Person', 'org:a', 'Anchor', 'former_official_of'),
+    makeEdge('s2', 'p:solid', 'Solid Person', 'org:s', 'Solid Target', 'director_of'),
+  ]);
+  const notable = index.getNotableTwoHopConnections('org:a', 5);
+  assert.deepEqual(notable.map((n) => n.target.label), ['Solid Target', 'Doubtful Target']);
+  assert.equal(notable[1].hasConflict, true);
+});
+
+test('repeat filings about the same pair count as one tie, and the strongest relationship is shown', () => {
+  const index = buildCsrGraphIndex([
+    makeEdge('t1', 'p:ann', 'Ann Lee', 'org:a', 'Anchor', 'testified_representing'),
+    makeEdge('t2', 'p:ann', 'Ann Lee', 'org:a', 'Anchor', 'testified_representing'),
+    makeEdge('t3', 'p:ann', 'Ann Lee', 'org:a', 'Anchor', 'testified_representing'),
+    makeEdge('t4', 'p:ann', 'Ann Lee', 'org:b', 'Beta Corp', 'testified_representing'),
+    makeEdge('t5', 'p:ann', 'Ann Lee', 'org:b', 'Beta Corp', 'director_of'),
+  ]);
+  assert.equal(index.getNodeById('p:ann')?.degree, 2);
+  assert.equal(index.getNodeById('org:a')?.degree, 1);
+  const link = index.analyzeNeighborhood('org:a').strongestLinks[0];
+  assert.equal(link.bridges[0].degree, 2);
+  assert.equal(link.bridges[0].relToTarget, 'Board director');
+  assert.equal(link.crossDomain, true);
+  assert.deepEqual(index.findBidirectionalShortestPath('org:a', 'org:b').edges.map((e) => e.key), ['t1', 't5']);
+});
+
+test('people whose middle initials differ count as separate connectors', () => {
+  const link = (firstLabel: string, secondLabel: string) =>
+    buildCsrGraphIndex([
+      makeEdge('a1', 'person:a', firstLabel, 'org:x', 'Anchor'),
+      makeEdge('a2', 'person:a', firstLabel, 'org:y', 'Target'),
+      makeEdge('b1', 'person:b', secondLabel, 'org:x', 'Anchor'),
+      makeEdge('b2', 'person:b', secondLabel, 'org:y', 'Target'),
+    ]).analyzeNeighborhood('org:x').strongestLinks[0];
+  const apart = link('John A. Smith', 'John B. Smith');
+  assert.equal(apart.sharedBridgeCount, 2);
+  assert.deepEqual(apart.bridges.map((b) => b.label).sort(), ['John A. Smith', 'John B. Smith']);
+  assert.equal(link('John A. Smith', 'John Smith').sharedBridgeCount, 1);
+});
+
+test("a connector's own campaign committees do not count as outside contacts", () => {
+  const index = buildCsrGraphIndex([
+    makeEdge('z1', 'p:zeldin', 'Lee M. Zeldin', 'org:epa', 'EPA', 'appointed_to'),
+    makeEdge('z2', 'p:zeldin', 'Lee M. Zeldin', 'org:z1', 'Zeldin for Congress', 'principal_campaign_committee'),
+    makeEdge('z3', 'p:zeldin', 'Lee M. Zeldin', 'org:z2', 'Zeldin Recount Fund', 'authorized_committee'),
+    makeEdge('z4', 'p:zeldin', 'Lee M. Zeldin', 'org:fs', 'Financial Services Committee', 'committee_member'),
+    makeEdge('z5', 'p:zeldin', 'Lee M. Zeldin', 'org:fa', 'Foreign Affairs Committee', 'committee_member'),
+  ]);
+  const { keystoneBridges, narrativeHighlight } = index.analyzeNeighborhood('org:epa');
+  assert.equal(keystoneBridges[0].outsideReachCount, 2);
+  assert.deepEqual(keystoneBridges[0].topConnections.map((c) => c.id).sort(), ['org:fa', 'org:fs']);
+  // The list is ordered by a score, so the sentence must not claim the widest reach.
+  assert.match(narrativeHighlight, /also links EPA to 2 other people and organizations/);
+  assert.doesNotMatch(narrativeHighlight, /widest/i);
+});

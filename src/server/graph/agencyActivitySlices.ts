@@ -1,7 +1,6 @@
 import { SPICYGOV_POINTER_URL } from '../../config/catalogUrls.ts';
 import { asRawString as str, formatIsoDate } from '../../utils/civicPrimitives.ts';
 import { composeOfficialSourceLink } from '../../utils/officialUrlComposer.ts';
-import { TtlCache } from '../../utils/ttlCache.ts';
 import {
   FCC_FILINGS_BASE_COLUMNS,
   parseFccFilingRow,
@@ -11,29 +10,27 @@ import {
   type ExtendedManifestView,
 } from '../core/parquetSlice.ts';
 import { logDegradedRead } from '../logger.ts';
-import { getCatalogManifest } from '../manifestService.ts';
+import { getCatalogManifest, type CatalogManifestCache } from '../manifestService.ts';
 import type {
   AgencyActivitySlices,
   AgencyFccFilingRow,
   AgencyGaoRecRow,
   AgencyOiraReviewRow,
   GaoReportMeta,
-  StaleFallbackSlot,
 } from './graphTypes.ts';
 import {
   GRAPH_CACHE_TTL_MS,
+  GRAPH_RETRY_MS,
   parseGraphBool,
   readManifestParquet,
-  readParquetColumnsRange,
 } from './parquetLoaders.ts';
-import { loadWithStaleFallback } from './staleFallback.ts';
+import { RefreshingSnapshot } from './refreshingSnapshot.ts';
 
-const AGENCY_ACTIVITY_STORE = new TtlCache<AgencyActivitySlices>({
-  ttlMs: GRAPH_CACHE_TTL_MS,
-  maxEntries: 1,
-});
-
-let lastGoodAgencyActivity: StaleFallbackSlot<AgencyActivitySlices> | null = null;
+const NOT_REPORTED = 'Not reported';
+/** Tables up to this size are read in full; larger ones as a labelled sample. */
+const FULL_READ_MAX_ROWS = 100_000;
+/** Recent FCC filings kept for display. Counts always use every row read. */
+const FCC_DISPLAY_LIMIT = 300;
 
 export function normalizeOiraActivityRows(
   rawRows: Record<string, unknown>[]
@@ -44,8 +41,8 @@ export function normalizeOiraActivityRows(
       agencyCode: str(r.agency_code),
       agencyName: str(r.agency_name),
       title: str(r.title),
-      stage: str(r.stage) || 'Rulemaking',
-      status: str(r.review_status) || 'Active',
+      stage: str(r.stage) || NOT_REPORTED,
+      status: str(r.review_status) || NOT_REPORTED,
       receivedDate: formatIsoDate(r.received_date),
       econSignificant: parseGraphBool(r.economically_significant),
     }))
@@ -98,11 +95,11 @@ export function indexGaoReportsAndRecommendations(
         rawPubNum ||
         (reportId ? reportId.toUpperCase() : '');
       const title = joinedReport?.title || str(r.publication_title).trim();
-      const status = str(r.status).trim() || 'Open';
+      const status = str(r.status).trim();
       const listedOpen =
         r.listed_open === true ||
         r.listed_open === 'true' ||
-        (r.listed_open == null && /open/i.test(status));
+        (r.listed_open == null && /^open\b/i.test(status));
       const fallbackLink = pubNum
         ? composeOfficialSourceLink(pubNum, 'gaoReport')?.url || ''
         : '';
@@ -115,7 +112,7 @@ export function indexGaoReportsAndRecommendations(
         recommendation: str(r.recommendation).trim(),
         date: formatIsoDate(r.publication_date) || joinedReport?.publishedDate || '',
         agency: str(r.agency).trim(),
-        status,
+        status: status || NOT_REPORTED,
         listedOpen,
         statusAsOf: formatIsoDate(r.status_as_of),
         priority: str(r.priority).trim(),
@@ -172,7 +169,7 @@ export function normalizeFccActivityFilings(
   const seenFccSubId = new Set<string>();
   const fccFilings: AgencyFccFilingRow[] = [];
   for (const row of normalizedFccAll) {
-    if (fccFilings.length >= 300) break;
+    if (fccFilings.length >= FCC_DISPLAY_LIMIT) break;
     if (row.submissionId) {
       if (seenFccSubId.has(row.submissionId)) continue;
       seenFccSubId.add(row.submissionId);
@@ -183,163 +180,213 @@ export function normalizeFccActivityFilings(
   return { fccFilings, fccProceedingCounts };
 }
 
-function createEmptyAgencyActivitySlices(): AgencyActivitySlices {
+type OiraSlice = Pick<
+  AgencyActivitySlices,
+  'oiraRules' | 'oiraAgencyPairs' | 'oiraSampleSize' | 'oiraTableTotalRows' | 'oiraFailed'
+>;
+type GaoSlice = Pick<
+  AgencyActivitySlices,
+  'gaoRecs' | 'gaoReportsByNumber' | 'gaoSampleSize' | 'gaoTableTotalRows' | 'gaoIsExact' | 'gaoFailed'
+>;
+type FccSlice = Pick<
+  AgencyActivitySlices,
+  'fccFilings' | 'fccProceedingCounts' | 'fccReleaseTotalRows' | 'fccSampleSize' | 'fccFailed'
+>;
+
+const EMPTY_OIRA: OiraSlice = {
+  oiraRules: [],
+  oiraAgencyPairs: null,
+  oiraSampleSize: 0,
+  oiraTableTotalRows: 0,
+  oiraFailed: true,
+};
+
+function emptyGao(): GaoSlice {
   return {
-    oiraRules: [],
-    oiraAgencyPairs: null,
-    oiraSampleSize: 0,
-    oiraTableTotalRows: 0,
-    oiraFailed: true,
     gaoRecs: [],
     gaoReportsByNumber: new Map(),
     gaoSampleSize: 0,
     gaoTableTotalRows: 0,
     gaoIsExact: false,
     gaoFailed: true,
+  };
+}
+
+function emptyFcc(): FccSlice {
+  return {
     fccFilings: [],
     fccProceedingCounts: new Map(),
     fccReleaseTotalRows: 0,
     fccSampleSize: 0,
     fccFailed: true,
-    stale: false,
-    staleAsOf: null,
   };
 }
 
-export async function getAgencyActivitySlices(): Promise<AgencyActivitySlices> {
-  const cachedFresh = AGENCY_ACTIVITY_STORE.get('agency-activity');
-  if (cachedFresh) return cachedFresh;
-
-  const outcome = await loadWithStaleFallback<AgencyActivitySlices>({
-    load: async () =>
-      AGENCY_ACTIVITY_STORE.getOrLoad('agency-activity', async () => {
-        const spicygovMan = await getCatalogManifest(SPICYGOV_POINTER_URL);
-        const manifestView: ExtendedManifestView = {
-          releaseId: spicygovMan.releaseId,
-          releaseShortId: spicygovMan.releaseShortId,
-          updatedDate: new Date().toISOString().slice(0, 10),
-          byTableName: spicygovMan.byTableName,
-          tableRowCounts: spicygovMan.tableRowCounts,
-        };
-
-        const oiraEntry = spicygovMan.byTableName['oira_reviews'];
-        const gaoEntry = spicygovMan.byTableName['gao_recommendations'];
-        const gaoReportsEntry = spicygovMan.byTableName['gao_reports'];
-        const fccEntry = spicygovMan.byTableName['fcc_filings'];
-
-        const oiraTableTotalRows = oiraEntry?.rowCount ?? 0;
-        const gaoTableTotalRows = gaoEntry?.rowCount ?? 0;
-        const fccReleaseTotalRows = fccEntry?.rowCount ?? 0;
-
-        const oiraCols = [
-          'rin',
-          'agency_code',
-          'agency_name',
-          'title',
-          'stage',
-          'review_status',
-          'received_date',
-          'economically_significant',
-        ];
-        const gaoCols = [
-          'recommendation_id',
-          'report_id',
-          'recommendation_number',
-          'publication_number',
-          'publication_title',
-          'publication_date',
-          'agency',
-          'recommendation',
-          'status',
-          'listed_open',
-          'status_as_of',
-          'priority',
-        ];
-        const fccCols = [...FCC_FILINGS_BASE_COLUMNS];
-
-        const [oiraRes, oiraExactColsRes, gaoFullRes, gaoReportsRes, fccRes] = await Promise.allSettled([
-          oiraEntry?.url && oiraTableTotalRows > 0 && oiraTableTotalRows <= 100_000
-            ? readParquetColumnsRange(oiraEntry.url, oiraCols, oiraTableTotalRows)
-            : readBoundedParquetSlice(manifestView, 'oira_reviews', oiraCols, 100_000, 100_000).then((res) => res.rows),
-          oiraEntry?.url && oiraTableTotalRows > 0 && oiraTableTotalRows <= 100_000
-            ? readParquetColumnsRange(oiraEntry.url, ['rin', 'agency_code', 'agency_name'], oiraTableTotalRows)
-            : Promise.resolve(null),
-          gaoEntry?.url && gaoTableTotalRows > 0 && gaoTableTotalRows <= 100_000
-            ? readManifestParquet(spicygovMan, 'gao_recommendations', gaoCols)
-            : readBoundedParquetSlice(manifestView, 'gao_recommendations', gaoCols, 100_000, 100_000).then((res) => res.rows),
-          gaoReportsEntry?.url
-            ? readManifestParquet(spicygovMan, 'gao_reports', [
-                'report_id',
-                'report_number',
-                'title',
-                'published_date',
-                'url',
-              ])
-            : Promise.resolve([]),
-          fccEntry?.url && fccReleaseTotalRows > 0 && fccReleaseTotalRows <= 100_000
-            ? readManifestParquet(spicygovMan, 'fcc_filings', fccCols)
-            : readBoundedParquetSlice(manifestView, 'fcc_filings', fccCols, 100_000, 100_000).then((res) => res.rows),
-        ]);
-
-        const oiraFailed = oiraRes.status === 'rejected';
-        const oiraRawRows = oiraRes.status === 'fulfilled' ? oiraRes.value : [];
-        const oiraRules = normalizeOiraActivityRows(oiraRawRows);
-        const oiraAgencyPairs =
-          oiraExactColsRes.status === 'fulfilled' &&
-          Array.isArray(oiraExactColsRes.value) &&
-          oiraExactColsRes.value.length > 0
-            ? oiraExactColsRes.value.map((r) => ({
-                rin: str(r.rin),
-                agencyCode: str(r.agency_code),
-                agencyName: str(r.agency_name),
-              }))
-            : null;
-
-        const gaoReportsRaw = gaoReportsRes.status === 'fulfilled' ? gaoReportsRes.value : [];
-        const gaoFailed = gaoFullRes.status === 'rejected';
-        const gaoRawRows = gaoFullRes.status === 'fulfilled' ? gaoFullRes.value : [];
-        const { gaoReportsByNumber, gaoRecs } = indexGaoReportsAndRecommendations(gaoReportsRaw, gaoRawRows);
-        const gaoIsExact = !gaoFailed && gaoTableTotalRows > 0 && gaoRawRows.length >= gaoTableTotalRows;
-
-        const fccFailed = fccRes.status === 'rejected';
-        const fccRawRows = fccRes.status === 'fulfilled' ? fccRes.value : [];
-        const { fccFilings, fccProceedingCounts } = normalizeFccActivityFilings(fccRawRows);
-
-        return {
-          oiraRules,
-          oiraAgencyPairs,
-          oiraSampleSize: oiraRawRows.length,
-          oiraTableTotalRows,
-          oiraFailed,
-          gaoRecs,
-          gaoReportsByNumber,
-          gaoSampleSize: gaoRawRows.length,
-          gaoTableTotalRows,
-          gaoIsExact,
-          gaoFailed,
-          fccFilings,
-          fccProceedingCounts,
-          fccReleaseTotalRows,
-          fccSampleSize: fccFilings.length,
-          fccFailed,
-          stale: false,
-          staleAsOf: new Date().toISOString(),
-        };
-      }),
-    getLastGood: () => lastGoodAgencyActivity,
-    setLastGood: (slot) => {
-      lastGoodAgencyActivity = slot;
-    },
-    emptyValue: createEmptyAgencyActivitySlices(),
-    onError: (err) => logDegradedRead('multiCatalog', 'agencyActivitySlices', err),
-  });
-
-  if (outcome.stale) {
-    return {
-      ...outcome.data,
-      stale: true,
-      staleAsOf: outcome.asOf,
-    };
+async function readActivityRows(
+  manifest: CatalogManifestCache,
+  table: string,
+  columns: string[]
+): Promise<{ rows: Record<string, unknown>[]; totalRows: number }> {
+  const totalRows = manifest.byTableName[table]?.rowCount ?? 0;
+  if (totalRows > 0 && totalRows <= FULL_READ_MAX_ROWS) {
+    return { rows: await readManifestParquet(manifest, table, columns), totalRows };
   }
-  return outcome.data;
+  const view: ExtendedManifestView = {
+    releaseId: manifest.releaseId,
+    releaseShortId: manifest.releaseShortId,
+    updatedDate: manifest.updatedDate,
+    byTableName: manifest.byTableName,
+    tableRowCounts: manifest.tableRowCounts,
+  };
+  const { rows } = await readBoundedParquetSlice(view, table, columns, FULL_READ_MAX_ROWS, FULL_READ_MAX_ROWS);
+  return { rows, totalRows };
+}
+
+export function buildOiraSlice(rows: Record<string, unknown>[], totalRows: number): OiraSlice {
+  const readEveryRow = totalRows > 0 && rows.length >= totalRows;
+  return {
+    oiraRules: normalizeOiraActivityRows(rows),
+    oiraAgencyPairs: readEveryRow
+      ? rows.map((r) => ({
+          rin: str(r.rin),
+          agencyCode: str(r.agency_code),
+          agencyName: str(r.agency_name),
+        }))
+      : null,
+    oiraSampleSize: rows.length,
+    oiraTableTotalRows: totalRows,
+    oiraFailed: false,
+  };
+}
+
+export function buildFccSlice(rows: Record<string, unknown>[], totalRows: number): FccSlice {
+  return {
+    ...normalizeFccActivityFilings(rows),
+    fccReleaseTotalRows: totalRows,
+    fccSampleSize: rows.length,
+    fccFailed: false,
+  };
+}
+
+async function loadOiraSlice(manifest: CatalogManifestCache): Promise<OiraSlice> {
+  const { rows, totalRows } = await readActivityRows(manifest, 'oira_reviews', [
+    'rin',
+    'agency_code',
+    'agency_name',
+    'title',
+    'stage',
+    'review_status',
+    'received_date',
+    'economically_significant',
+  ]);
+  return buildOiraSlice(rows, totalRows);
+}
+
+async function loadGaoSlice(manifest: CatalogManifestCache): Promise<GaoSlice> {
+  const [recommendations, reports] = await Promise.all([
+    readActivityRows(manifest, 'gao_recommendations', [
+      'recommendation_id',
+      'report_id',
+      'recommendation_number',
+      'publication_number',
+      'publication_title',
+      'publication_date',
+      'agency',
+      'recommendation',
+      'status',
+      'listed_open',
+      'status_as_of',
+      'priority',
+    ]),
+    manifest.byTableName.gao_reports
+      ? readManifestParquet(manifest, 'gao_reports', [
+          'report_id',
+          'report_number',
+          'title',
+          'published_date',
+          'url',
+        ])
+      : [],
+  ]);
+  const { rows, totalRows } = recommendations;
+  return {
+    ...indexGaoReportsAndRecommendations(reports, rows),
+    gaoSampleSize: rows.length,
+    gaoTableTotalRows: totalRows,
+    gaoIsExact: totalRows > 0 && rows.length >= totalRows,
+    gaoFailed: false,
+  };
+}
+
+async function loadFccSlice(manifest: CatalogManifestCache): Promise<FccSlice> {
+  const { rows, totalRows } = await readActivityRows(manifest, 'fcc_filings', [
+    ...FCC_FILINGS_BASE_COLUMNS,
+  ]);
+  return buildFccSlice(rows, totalRows);
+}
+
+/**
+ * Joins freshly loaded slices. A slice that failed (`null`) keeps the last good
+ * copy, and the result is then marked stale with the date of that copy.
+ */
+export function mergeAgencyActivitySlices(
+  fresh: { oira: OiraSlice | null; gao: GaoSlice | null; fcc: FccSlice | null },
+  previous: AgencyActivitySlices | null,
+  loadedAt: string
+): AgencyActivitySlices {
+  const canReuse = {
+    oira: Boolean(previous && !previous.oiraFailed),
+    gao: Boolean(previous && !previous.gaoFailed),
+    fcc: Boolean(previous && !previous.fccFailed),
+  };
+  const pick = <T extends object>(slice: T | null, reusable: boolean, empty: T): T => {
+    if (slice) return slice;
+    if (!reusable || !previous) return empty;
+    const kept = Object.keys(empty).map((key) => [key, previous[key as keyof AgencyActivitySlices]]);
+    return Object.fromEntries(kept) as T;
+  };
+  const reused =
+    (!fresh.oira && canReuse.oira) || (!fresh.gao && canReuse.gao) || (!fresh.fcc && canReuse.fcc);
+  return {
+    ...pick(fresh.oira, canReuse.oira, EMPTY_OIRA),
+    ...pick(fresh.gao, canReuse.gao, emptyGao()),
+    ...pick(fresh.fcc, canReuse.fcc, emptyFcc()),
+    stale: reused,
+    staleAsOf: reused ? (previous?.staleAsOf ?? null) : loadedAt,
+  };
+}
+
+async function loadAgencyActivity(
+  previous: AgencyActivitySlices | null
+): Promise<AgencyActivitySlices> {
+  const manifest = await getCatalogManifest(SPICYGOV_POINTER_URL);
+  const attempt = <T>(table: string, load: Promise<T>): Promise<T | null> =>
+    load.catch((err: unknown) => {
+      logDegradedRead('multiCatalog', `agencyActivity:${table}`, err);
+      return null;
+    });
+  const [oira, gao, fcc] = await Promise.all([
+    attempt('oira_reviews', loadOiraSlice(manifest)),
+    attempt('gao', loadGaoSlice(manifest)),
+    attempt('fcc_filings', loadFccSlice(manifest)),
+  ]);
+  return mergeAgencyActivitySlices({ oira, gao, fcc }, previous, new Date().toISOString());
+}
+
+const AGENCY_ACTIVITY = new RefreshingSnapshot<AgencyActivitySlices>({
+  ttlMs: GRAPH_CACHE_TTL_MS,
+  retryMs: GRAPH_RETRY_MS,
+  load: ({ previous }) => loadAgencyActivity(previous),
+  isPartial: (slices) => slices.stale || slices.oiraFailed || slices.gaoFailed || slices.fccFailed,
+  onError: (err) => logDegradedRead('multiCatalog', 'agencyActivitySlices', err),
+});
+
+export async function getAgencyActivitySlices(): Promise<AgencyActivitySlices> {
+  try {
+    const { value, stale, asOf } = await AGENCY_ACTIVITY.get();
+    return stale && !value.stale ? { ...value, stale: true, staleAsOf: asOf } : value;
+  } catch {
+    // Already logged by the snapshot; every slice is reported as failed.
+    return { ...EMPTY_OIRA, ...emptyGao(), ...emptyFcc(), stale: false, staleAsOf: null };
+  }
 }
