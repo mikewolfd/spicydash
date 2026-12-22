@@ -64,12 +64,3 @@ export function DossierLineageSection({
     </Card>
   );
 }
-
-/**
- * Retired: the connection tracer shows these two-step links for every record in
- * the graph, and no other record has any. Kept as an empty component only until
- * LiveArchetypeView stops rendering it.
- */
-export function DossierTwoHopSection(_props: { dossier: LiveArchetypeDossier }) {
-  return null;
-}

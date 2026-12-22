@@ -37,7 +37,7 @@ describe('ExternalLink', () => {
   it('rejects non-http(s) protocols', async () => {
     const { render } = await import('@testing-library/react');
     const { container } = render(<ExternalLink href="javascript:alert(1)" label="Bad" />);
-    assert.equal(container.querySelector('a'), null);
+    assert.ok(container.querySelector('a') === null);
   });
 
   it('uses the given label when the visible text is inside an element', async () => {

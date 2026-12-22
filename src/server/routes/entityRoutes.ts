@@ -45,7 +45,7 @@ export function registerEntityRoutes(app: Express): void {
       async (req, res) => {
         const archetype = clampStr(req.params.archetype, 60);
         if (!VALID_ARCHETYPES.has(archetype)) {
-          res.status(400).json({ error: 'Invalid entity archetype' });
+          res.status(400).json({ error: 'Unknown record type' });
           return;
         }
         const key = clampStr(req.params.key, 1024);
@@ -84,7 +84,7 @@ export function registerEntityRoutes(app: Express): void {
       async (req, res) => {
         const archetype = clampStr(req.params.archetype, 60);
         if (!VALID_ARCHETYPES.has(archetype)) {
-          res.status(400).json({ error: 'Invalid entity archetype' });
+          res.status(400).json({ error: 'Unknown record type' });
           return;
         }
         const payload = await getEntityRelationshipsPage({

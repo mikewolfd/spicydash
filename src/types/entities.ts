@@ -67,7 +67,6 @@ export interface TopicLens {
   name: string;
   subtitle: string;
   keywords: string[];
-  insightIds: string[];
 }
 
 export interface LiveSearchMatch {

@@ -227,7 +227,7 @@ export function sanitizeExternalUrl(raw: string | null | undefined): string | nu
     if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return null;
     return parsed.toString();
   } catch {
-    /* invalid URL input returns null */
+    /* Expected: invalid URL input returns null */
     return null;
   }
 }

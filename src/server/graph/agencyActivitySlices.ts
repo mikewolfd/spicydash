@@ -386,7 +386,7 @@ export async function getAgencyActivitySlices(): Promise<AgencyActivitySlices> {
     const { value, stale, asOf } = await AGENCY_ACTIVITY.get();
     return stale && !value.stale ? { ...value, stale: true, staleAsOf: asOf } : value;
   } catch {
-    // Already logged by the snapshot; every slice is reported as failed.
+    // Expected: already logged by the snapshot; every slice is reported as failed.
     return { ...EMPTY_OIRA, ...emptyGao(), ...emptyFcc(), stale: false, staleAsOf: null };
   }
 }

@@ -61,7 +61,7 @@ export function writeHashQueryParams(
   try {
     window.history.replaceState(window.history.state, '', nextHash);
   } catch {
-    // Restricted iframe fallback when replaceState is unavailable
+    // Expected: restricted iframe fallback when replaceState is unavailable
     window.location.hash = nextHash;
   }
 }

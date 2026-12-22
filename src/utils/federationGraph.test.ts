@@ -167,7 +167,7 @@ describe('federationGraph', () => {
     assert.deepEqual(route.hops[1].toFields, ['source_value']);
     assert.equal(
       route.duckdbSql,
-      `-- Multi-hop DDK Federation Route (3 hops)
+      `-- Route across catalogs (3 hops)
 -- spicyentities.organization-crosswalk -> spicygov.agency-stats -> refspec.agency-anchors -> congressional-tech.organizations
 INSTALL httpfs; LOAD httpfs;
 SELECT

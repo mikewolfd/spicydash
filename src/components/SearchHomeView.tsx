@@ -13,7 +13,6 @@ import { HomeCatalogAccessStrip } from './home/HomeCatalogAccessStrip';
 import { HomeDashboardsSection } from './home/HomeDashboardsSection';
 import { HomeHeroSection } from './home/HomeHeroSection';
 import { HomeTopicsSection } from './home/HomeTopicsSection';
-import { AsyncState } from './ui/AsyncState';
 import { NextQuestions } from './ui/NextQuestions';
 import { GlossaryPageProvider } from './ui/TermDef';
 
@@ -22,12 +21,6 @@ const BuildWithAiDialog = lazy(() =>
     default: module.BuildWithAiDialog,
   }))
 );
-
-/**
- * HomeDashboardsSection ignores these but its type still asks for them. Delete
- * once the props are gone there: the section keeps its own group filter.
- */
-const RETIRED_PILLAR_PROPS = { activePillar: 'all', onChangePillar: () => undefined } as const;
 
 interface SearchHomeViewProps {
   query: string;
@@ -117,30 +110,12 @@ export function SearchHomeView({
           topics={topics}
         />
 
-        {topicsError && !topicsIndex ? (
-          <section
-            aria-labelledby="home-topics-heading"
-            className="mt-6 sm:mt-8 border-t border-line pt-6 sm:pt-7"
-          >
-            <h2
-              id="home-topics-heading"
-              className="mb-4 font-editorial font-normal text-2xl sm:text-3xl text-ink"
-            >
-              Most active policy areas
-            </h2>
-            <AsyncState
-              kind="failed"
-              subject="policy areas"
-              title="Policy areas are temporarily unavailable"
-              detail={topicsError}
-              retryable={Boolean(onRetryTopics)}
-              onRetry={onRetryTopics}
-              retryLabel="Retry policy areas"
-            />
-          </section>
-        ) : (
-          <HomeTopicsSection topicsIndex={topicsIndex} loading={topicsLoading} />
-        )}
+        <HomeTopicsSection
+          topicsIndex={topicsIndex}
+          loading={topicsLoading}
+          error={topicsError}
+          onRetry={onRetryTopics}
+        />
 
         <HomeDashboardsSection
           insights={insights}
@@ -150,7 +125,6 @@ export function SearchHomeView({
           insightsRetryable={insightsRetryable}
           failedInsightCount={failedInsightCount}
           onRetryInsights={onRetryInsights}
-          {...RETIRED_PILLAR_PROPS}
           showAllInsights={showAllInsights}
           onChangeShowAllInsights={onChangeShowAllInsights}
           onOpenInsight={onOpenInsight}

@@ -142,24 +142,15 @@ test('dataTypeVisuals maps every archetype and pillar cleanly and formats unders
   for (const arch of ALL_ARCHETYPES) {
     const visual = getArchetypeVisual(arch.id);
     assert.ok(visual.Icon, `Missing icon for ${arch.id}`);
-    assert.ok(visual.shortLabel.length > 0, `Missing shortLabel for ${arch.id}`);
-    assert.ok(visual.family.length > 0, `Missing family for ${arch.id}`);
   }
 
   for (const pillar of PILLAR_ORDER) {
     const visual = getPillarVisual(pillar);
     assert.ok(visual.Icon, `Missing icon for pillar ${pillar}`);
-    assert.ok(visual.shortLabel.length > 0);
   }
 
-  assert.notEqual(
-    getArchetypeVisual('federal-agency').family,
-    getArchetypeVisual('popular-act').family
-  );
-  assert.notEqual(
-    getArchetypeVisual('popular-act').family,
-    getArchetypeVisual('atlas-concept').family
-  );
+  assert.notEqual(getArchetypeVisual('federal-agency').Icon, getArchetypeVisual('popular-act').Icon);
+  assert.notEqual(getArchetypeVisual('popular-act').Icon, getArchetypeVisual('atlas-concept').Icon);
 
   assert.equal(
     formatDisplayRecordTitle('Program integrity_Medicare and State health'),

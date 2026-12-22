@@ -166,7 +166,7 @@ function decodeMetricId(raw: string): string {
   try {
     return decodeURIComponent(raw).toLowerCase();
   } catch {
-    // A stray percent sign is part of the publisher's ID, not an encoding.
+    // Expected: a stray percent sign is part of the publisher's ID, not an encoding.
     return raw.toLowerCase();
   }
 }

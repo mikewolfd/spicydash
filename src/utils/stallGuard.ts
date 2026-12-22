@@ -51,7 +51,7 @@ async function closeQuietly(reader: ReadableStreamDefaultReader<Uint8Array>): Pr
   try {
     await reader.cancel();
   } catch {
-    // The read error is already on its way to the caller; closing the stream is best effort.
+    // Expected: the read error is already on its way to the caller; closing the stream is best effort.
   }
 }
 

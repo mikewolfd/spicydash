@@ -110,7 +110,7 @@ describe('page parts', () => {
   it('suggests pages with a similar name instead of printing the missing ID', async () => {
     const { render, screen } = await import('@testing-library/react');
     const topics: TopicLens[] = [
-      { id: 'health', name: 'Health', subtitle: '', keywords: [], insightIds: [] },
+      { id: 'health', name: 'Health', subtitle: '', keywords: [] },
     ];
     render(
       <NotFoundView
@@ -175,5 +175,45 @@ describe('page parts', () => {
     assert.ok(screen.queryByText('Improve inventory records') === null);
     fireEvent.click(screen.getByRole('button', { name: /Show the data/ }));
     assert.ok(screen.getByText('Improve inventory records'));
+  });
+
+  it('filters the records only for a bar that carries an exact filter', async () => {
+    const { render, screen, fireEvent } = await import('@testing-library/react');
+    const { InsightDashboardView } = await import('./InsightDashboardView');
+    globalThis.fetch = (async () => mockJsonResponse({ error: 'not used' }, 503)) as typeof fetch;
+    const base = DASHBOARD_DIRECTORY_26.find((d) => d.id === 'gao-recommendations') as InsightDashboard;
+    const point = {
+      label: 'Department of Defense',
+      primaryValue: 60,
+      primaryLabel: 'Open',
+      primaryPct: 60,
+      primaryText: '60 open',
+      secondaryPct: 0,
+      secondaryText: '',
+      tableFilter: { filter: 'open', query: 'Department of Defense' },
+    };
+    const explored: unknown[] = [];
+    render(
+      <InsightDashboardView
+        insight={{
+          ...base,
+          dataSource: 'live',
+          comparisonChart: {
+            id: 'open-by-agency',
+            unit: 'count',
+            title: 'Open recommendations by agency',
+            subtitle: '',
+            primarySeriesName: 'Open',
+            points: [point],
+          },
+        }}
+        onExplore={(request) => explored.push(request)}
+        onSubmitSearch={() => undefined}
+        onOpenCatalogDrawer={() => undefined}
+        liveDdkIndex={null}
+      />
+    );
+    fireEvent.click(screen.getByRole('button', { name: /filter table/i }));
+    assert.deepEqual(explored, [{ query: 'Department of Defense', filter: 'open', page: 1 }]);
   });
 });

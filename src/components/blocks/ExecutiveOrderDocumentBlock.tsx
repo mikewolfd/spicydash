@@ -5,8 +5,6 @@ import { EoReferencesSection } from './eo/EoReferencesSection';
 
 interface ExecutiveOrderDocumentBlockProps {
   content: ExecutiveOrderDocumentContent;
-  /** Ignored: agencies and orders are now links that open by themselves. */
-  onOpenArchetype?: unknown;
 }
 
 export function ExecutiveOrderDocumentBlock({

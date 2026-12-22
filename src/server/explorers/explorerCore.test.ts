@@ -70,7 +70,7 @@ describe('explorer amounts and sorting', () => {
   it('keeps zero and missing apart', () => {
     assert.equal(fmtReportedUsd(0), '$0');
     assert.equal(fmtReportedUsd(null), 'Not reported');
-    assert.equal(fmtReportedUsd('17458'), '$17K');
+    assert.equal(fmtReportedUsd('17458'), '$17.5K');
     assert.equal(fmtReportedCount(0), '0');
     assert.equal(fmtReportedCount(undefined), 'Not reported');
   });

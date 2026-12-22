@@ -10,8 +10,8 @@ import { resolveBackLabel, resolveDocumentTitle, useCivicRouter } from './useCiv
 import { installTestDom, mockJsonResponse, uninstallTestDom } from '../test/domSetup';
 
 const TEST_TOPICS: TopicLens[] = [
-  { id: 'health', name: 'Health', subtitle: 'CRS policy area', keywords: ['health'], insightIds: [] },
-  { id: 'energy', name: 'Energy', subtitle: 'CRS policy area', keywords: ['energy'], insightIds: [] },
+  { id: 'health', name: 'Health', subtitle: 'CRS policy area', keywords: ['health'] },
+  { id: 'energy', name: 'Energy', subtitle: 'CRS policy area', keywords: ['energy'] },
 ];
 
 const FEED_ITEM = {

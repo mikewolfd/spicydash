@@ -10,24 +10,7 @@ import { StatTile } from '../ui/StatTile';
 import { GlossaryPageProvider, GlossaryText } from '../ui/TermDef';
 import { buildStatSourceCaption, currentPageHref } from './statTileProps';
 
-/**
- * Props the page still passes although the router now draws the top bar, search
- * box and heading. Accepted and ignored until InsightDashboardView drops them.
- */
-interface RouterOwnedShellProps {
-  backLabel?: unknown;
-  onBack?: unknown;
-  searchQuery?: unknown;
-  onSearchQueryChange?: unknown;
-  onSubmitSearch?: unknown;
-  onSelectInsight?: unknown;
-  onSelectTopic?: unknown;
-  onSelectArchetype?: unknown;
-  insights?: unknown;
-  omitShellHeading?: boolean;
-}
-
-export interface DashboardShellProps extends RouterOwnedShellProps {
+export interface DashboardShellProps {
   kickerText: string;
   kickerClassName?: string;
   metaItems: string[];

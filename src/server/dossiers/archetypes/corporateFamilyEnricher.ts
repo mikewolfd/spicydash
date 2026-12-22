@@ -148,7 +148,7 @@ function parseAwardDetails(rawJson: unknown): AwardDetails {
       url: url.startsWith('https://www.usaspending.gov/') ? url : '',
     };
   } catch {
-    /* A malformed publisher record leaves the names unreported; the amounts still show. */
+    /* Expected: a malformed publisher record leaves the names unreported; the amounts still show. */
     return empty;
   }
 }

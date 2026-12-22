@@ -5,7 +5,7 @@ function firstCode(notationsJson: string): string {
     const codes: unknown = JSON.parse(notationsJson);
     return Array.isArray(codes) && codes.length > 0 ? String(codes[0]).trim().toUpperCase() : '';
   } catch {
-    // Codes are optional: a concept without a readable code cannot be looked up by code.
+    // Expected: codes are optional: a concept without a readable code cannot be looked up by code.
     return '';
   }
 }

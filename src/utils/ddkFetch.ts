@@ -99,7 +99,7 @@ async function discardBody(res: Response): Promise<void> {
   try {
     await res.body?.cancel();
   } catch {
-    // The response is being thrown away; failing to cancel it changes nothing.
+    // Expected: the response is being thrown away; failing to cancel it changes nothing.
   }
 }
 

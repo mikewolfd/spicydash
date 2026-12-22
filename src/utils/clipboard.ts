@@ -20,7 +20,7 @@ export async function copyTextToClipboard(
     await clipboard.writeText(text);
     return true;
   } catch {
-    // Clipboard API denied or blocked in restricted iframe; caller surfaces copyError
+    // Expected: clipboard API denied or blocked in restricted iframe; caller surfaces copyError
     return false;
   }
 }

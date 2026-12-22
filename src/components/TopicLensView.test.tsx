@@ -14,7 +14,6 @@ const HEALTH_TOPIC: TopicLens = {
   name: 'Health',
   subtitle: 'Bills, agencies, committees, sponsors, and lobbying touching Health.',
   keywords: ['health', 'fda', 'hhs'],
-  insightIds: [],
 };
 
 const SAMPLE_BRIEFING: TopicBriefingPayload = {

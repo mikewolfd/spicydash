@@ -64,7 +64,7 @@ export function detectRefspecIdentifier(
         });
       }
     } catch {
-      // Skip non-JS regex dialects gracefully
+      // Expected: skip non-JS regex dialects gracefully
     }
   }
   return matches;
@@ -247,7 +247,7 @@ function readCodes(raw?: string): string[] {
     const codes = JSON.parse(raw);
     return Array.isArray(codes) ? codes.map(String) : [];
   } catch {
-    // Ignore malformed optional notations_json and treat as empty
+    // Expected: ignore malformed optional notations_json and treat as empty
     return [];
   }
 }

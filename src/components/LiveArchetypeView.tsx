@@ -396,7 +396,6 @@ export function LiveArchetypeView({
             openSectionIds={openSectionIds}
             tracerExpanded={tracerExpanded}
             state={state}
-            onOpenArchetype={onOpenArchetype}
             onOpenItem={openSection}
             onToggleAll={() => {
               const next = !openAllSections;
@@ -521,7 +520,6 @@ function DossierEvidenceBlocks({
   openSectionIds,
   tracerExpanded,
   state,
-  onOpenArchetype,
   onOpenItem,
   onToggleAll,
   onOpenTracer,
@@ -535,7 +533,6 @@ function DossierEvidenceBlocks({
   openSectionIds: ReadonlySet<string>;
   tracerExpanded: boolean;
   state: ReturnType<typeof useArchetypeDossier>;
-  onOpenArchetype: (archetype: EntityArchetypeId, key: string, displayName?: string) => void;
   onOpenItem: (id: string) => void;
   onToggleAll: () => void;
   onOpenTracer: () => void;
@@ -571,10 +568,7 @@ function DossierEvidenceBlocks({
       />
 
       {dossier.documentContent && (
-        <ExecutiveOrderDocumentBlock
-          content={dossier.documentContent}
-          onOpenArchetype={onOpenArchetype}
-        />
+        <ExecutiveOrderDocumentBlock content={dossier.documentContent} />
       )}
 
       {dossier.archetype === 'federal-agency' &&
@@ -623,7 +617,6 @@ function DossierEvidenceBlocks({
             anchorKey={dossier.graphNodeId ?? dossier.key}
             anchorLabel={dossier.title}
             suggestedTargets={dossier.notableTwoHopPaths?.map((p) => p.target)}
-            onOpenArchetype={onOpenArchetype}
           />
         ) : (
           <CollapsedTracerCard

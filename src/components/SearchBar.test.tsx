@@ -73,7 +73,6 @@ const SAMPLE_TOPICS: TopicLens[] = [
     id: 'health',
     name: 'Health',
     subtitle: 'Official CRS policy area covering federal health legislation.',
-    insightIds: ['insight-healthcare-oversight'],
     keywords: ['health', 'healthcare', 'medical', 'drug'],
   },
 ];

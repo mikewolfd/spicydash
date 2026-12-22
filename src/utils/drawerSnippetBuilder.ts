@@ -8,6 +8,7 @@ import type {
 } from '../types/catalog';
 import {
   buildCatalogJoinSnippets,
+  buildPythonTableQuery,
   buildTableSnippets,
   duckDbTableFilter,
 } from './ddkBridge';
@@ -115,14 +116,15 @@ function buildSingleFileSnippets(
   table: DdkTableRef | undefined
 ): Pick<DrawerSnippets, 'duckdb' | 'python' | 'cli'> {
   const filter = table ? duckDbTableFilter(table) : '';
-  const query = (limit: number) =>
-    [`SELECT *`, `FROM read_parquet(\n  '${node.location}'\n)`, filter, `LIMIT ${limit}`].filter(Boolean).join('\n');
-  const python = table?.whereSql
-    ? `import duckdb\n\ncon = duckdb.connect()\ncon.execute("INSTALL httpfs; LOAD httpfs;")\ndf = con.execute(r"""\n${query(500)}\n""").pl()\nprint(df.head())`
-    : `import polars as pl\n\n# Stream public Parquet from ${node.catalogTitle}\n${filter ? `${filter.replace(/^--/, '#')}\n` : ''}df = pl.scan_parquet("${node.location}").limit(500).collect()\nprint(df.head())`;
+  const query = ['SELECT *', `FROM read_parquet(\n  '${node.location}'\n)`, filter, 'LIMIT 100']
+    .filter(Boolean)
+    .join('\n');
   return {
-    duckdb: `-- Pull "${node.key}" (${node.catalogTitle}) over HTTPS\nINSTALL httpfs; LOAD httpfs;\n\n${query(100)};`,
-    python,
+    duckdb: `-- Pull "${node.key}" (${node.catalogTitle}) over HTTPS\nINSTALL httpfs; LOAD httpfs;\n\n${query};`,
+    python: buildPythonTableQuery(
+      table ?? { tableName: node.key, plainRole: '', filterHint: '' },
+      { parquetUrls: [node.location] }
+    ),
     cli: `# Download the immutable Parquet file directly via curl\ncurl -L -o ${node.alias}.parquet \\\n  "${node.location}"`,
   };
 }

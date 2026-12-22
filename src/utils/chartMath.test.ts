@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   computeBubbleRadius,
-  computeDivergingBarMetrics,
   computeDumbbellSpan,
   computeLogDomain,
   computeNiceAxisMax,
@@ -76,15 +75,4 @@ test('computeYoYPercent handles growth, contraction, and zero guard', () => {
   assert.equal(computeYoYPercent(7.02, 6.75), 4.0);
   assert.equal(computeYoYPercent(6.13, 6.27), -2.2);
   assert.equal(computeYoYPercent(5, 0), null);
-});
-
-test('computeDivergingBarMetrics places negative left of 50% and positive right of 50%', () => {
-  const pos = computeDivergingBarMetrics(8.4, 8.4);
-  assert.deepEqual(pos, { leftPct: 50, widthPct: 50, isNegative: false });
-
-  const neg = computeDivergingBarMetrics(-4.2, 8.4);
-  assert.deepEqual(neg, { leftPct: 25, widthPct: 25, isNegative: true });
-
-  const zero = computeDivergingBarMetrics(0, 8.4);
-  assert.deepEqual(zero, { leftPct: 50, widthPct: 0, isNegative: false });
 });

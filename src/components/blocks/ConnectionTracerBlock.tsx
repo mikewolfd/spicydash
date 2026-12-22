@@ -15,8 +15,6 @@ interface ConnectionTracerBlockProps {
   title?: string;
   subtitle?: string;
   suggestedTargets?: GraphNodeSummary[];
-  /** Ignored: names in the tracer are links that open by themselves. */
-  onOpenArchetype?: unknown;
   sectionId?: string;
 }
 

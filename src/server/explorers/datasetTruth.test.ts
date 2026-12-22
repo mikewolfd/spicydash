@@ -216,7 +216,7 @@ describe('FEC matters and conviction disclosures', () => {
       { ...fine, final_determination_amount: 17458 },
     ]);
     assert.deepEqual(rows.map((r) => [r.cells.matter, r.cells.fine, r.cells.year]), [
-      ['4342', '$17K', '2022'], ['4750', '$0', 'Not reported'], ['3051', 'Not reported', 'Not reported'],
+      ['4342', '$17.5K', '2022'], ['4750', '$0', 'Not reported'], ['3051', 'Not reported', 'Not reported'],
     ]);
     assert.equal(rows[0].cells.status, 'Paid In Full');
     assert.equal(rows[0].cellHrefs?.matter.url, fine.source_url);

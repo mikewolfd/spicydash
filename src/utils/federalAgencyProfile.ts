@@ -151,7 +151,7 @@ export function extractTreasuryAccountSymbol(
   try {
     raw = decodeURIComponent(raw).trim();
   } catch {
-    // Preserve raw URN token if malformed percent-encoding appears
+    // Expected: preserve raw URN token if malformed percent-encoding appears
   }
   const noYear = raw.match(/^(\d{3})X(\d{4})$/i);
   if (noYear) {
@@ -208,7 +208,7 @@ export function extractCfrNotation(
         if (first) return first.trim();
       }
     } catch {
-      // Fall through to URN extraction
+      // Expected: fall through to URN extraction
     }
   }
 

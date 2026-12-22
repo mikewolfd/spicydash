@@ -8,6 +8,7 @@ import type { StaleDataNotice } from '../types/navigation';
 import type { LiveDdkIndex } from '../types/catalog';
 import type { InsightDashboard } from '../types/entities';
 import { buildDashboardAtAGlance } from '../utils/atAGlanceSummary';
+import { jumpToSectionById } from '../utils/destinationModel';
 import { downloadKeyFigures } from '../utils/downloadFile';
 import { formatCatalogUpdatedLabel } from '../utils/formatters';
 import { CatalogTablesBlock } from './blocks/CatalogTablesBlock';
@@ -33,21 +34,6 @@ interface InsightDashboardViewProps {
   onOpenCatalogDrawer: (tableName?: string, trailId?: string) => void;
   liveDdkIndex: LiveDdkIndex | null;
 }
-
-/**
- * The router draws the top bar, search box and heading, so the shell uses none
- * of these; its type still asks for them. Delete once the shell stops asking.
- */
-const ROUTER_OWNED_SHELL_PROPS = {
-  omitShellHeading: true,
-  backLabel: '',
-  onBack: () => undefined,
-  searchQuery: '',
-  onSearchQueryChange: () => undefined,
-  onSubmitSearch: () => undefined,
-  onSelectInsight: () => undefined,
-  onSelectTopic: () => undefined,
-};
 
 function CollapsedDashboardTableCard({
   id,
@@ -251,6 +237,12 @@ export function InsightDashboardView({
     }
   }
 
+  // A bar filters the records only when the server says exactly which ones it stands for
+  function handleExploreFilter(filter: Partial<ExplorerRequest>) {
+    onExplore({ query: '', filter: 'all', page: 1, ...filter });
+    jumpToSectionById('dashboard-live-explorer');
+  }
+
   const dataDateLabel = formatCatalogUpdatedLabel(insight.updatedDate);
   const primarySourceTable = insight.ddkTables[0]?.tableName;
 
@@ -260,7 +252,6 @@ export function InsightDashboardView({
         <StaleDataBanner asOf={staleData.asOf} sources={staleData.sources} className="mt-4" />
       )}
       <DashboardShell
-        {...ROUTER_OWNED_SHELL_PROPS}
         kickerText={stableKicker}
         kickerClassName="text-ink-secondary"
         metaItems={[]}
@@ -293,6 +284,7 @@ export function InsightDashboardView({
               fallbackSourceTable={primarySourceTable}
               onOpenRecordId={handleOpenRecordId}
               onOpenCatalogTable={(tableName) => onOpenCatalogDrawer(tableName)}
+              onExploreFilter={handleExploreFilter}
             />
 
             {insight.moneyItems &&

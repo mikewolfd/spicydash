@@ -22,8 +22,6 @@ export function isDefaultGaoQuestion(question: string): boolean {
 export interface BuildAiPromptParams {
   question: string;
   catalogDdkUrl?: string | null;
-  /** @deprecated Ignored. The catalog URL already names the release, and the page shows no hashes. */
-  releaseShortId?: string | null;
 }
 
 /**

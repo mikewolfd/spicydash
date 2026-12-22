@@ -625,7 +625,7 @@ export function buildFederationRouteSnippets(
     whereClauses.length > 0 ? `\nWHERE ${whereClauses.join('\n  AND ')}` : '';
 
   const duckdbSql = [
-    `-- Multi-hop DDK Federation Route (${hops.length} ${hops.length === 1 ? 'hop' : 'hops'})`,
+    `-- Route across catalogs (${hops.length} ${hops.length === 1 ? 'hop' : 'hops'})`,
     `-- ${startNode.key} -> ${hops.map((h) => h.toKey).join(' -> ')}`,
     'INSTALL httpfs; LOAD httpfs;',
     'SELECT',
@@ -671,7 +671,7 @@ export function buildFederationRecursiveCteSql(params: {
   if (!params.graphUrl?.startsWith('https://')) return '';
   const hopCap = Math.max(1, Math.min(8, Math.floor(params.maxHops ?? 6)));
   const titleComment = params.label
-    ? `-- Verified Trail Route Discovery: ${params.label.replace(/[\r\n]+/g, ' ')}\n`
+    ? `-- Route search: ${params.label.replace(/[\r\n]+/g, ' ')}\n`
     : '';
 
   return `${titleComment}-- DuckDB with httpfs. Finds the shortest route that no filter rules out, across every catalog in the graph.

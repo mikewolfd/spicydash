@@ -11,8 +11,6 @@ interface SearchBarProps {
   value: string;
   onChange: (value: string) => void;
   onSubmit: (query: string) => void;
-  /** Has no effect. Kept only until DashboardShell stops passing it. */
-  onSelectRecord?: unknown;
   onSelectInsight?: (insight: InsightDashboard) => void;
   onSelectTopic?: (topic: TopicLens) => void;
   onSelectArchetype?: (archetype: EntityArchetypeId, key: string, displayName?: string) => void;

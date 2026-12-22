@@ -80,7 +80,6 @@ function useTopics(isNeeded: boolean) {
         name: t.name,
         subtitle: t.definition || `${t.totalBills.toLocaleString('en-US')} bills across ${t.congressSpan}.`,
         keywords: t.keywords,
-        insightIds: [],
       });
     }
     return map;

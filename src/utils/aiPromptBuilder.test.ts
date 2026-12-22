@@ -25,7 +25,6 @@ test('buildAiCodingPrompt includes resolved catalog.ddk.json, federation pointer
   const defaultPrompt = buildAiCodingPrompt({
     question: DEFAULT_AI_QUESTION,
     catalogDdkUrl: catalogUrl,
-    releaseShortId: 'abc123',
   });
   assert.ok(defaultPrompt.includes(catalogUrl));
   assert.ok(defaultPrompt.includes(FEDERATION_POINTER_URL));

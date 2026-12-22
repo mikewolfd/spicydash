@@ -510,7 +510,7 @@ export function parseExecutiveOrderRenditions(
         pdfUrl = parsed.pdf_url.trim();
       }
     } catch {
-      // Ignore malformed JSON and use deterministic canonical fallbacks below
+      // Expected: ignore malformed JSON and use deterministic canonical fallbacks below
     }
   }
 

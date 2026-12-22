@@ -187,7 +187,7 @@ test('buildFederationRecursiveCteSql emits valid DuckDB WITH RECURSIVE SQL with 
   assert.match(sql, /QUALIFY row_number\(\) OVER/);
   assert.match(sql, /WHERE w\.depth < 8/);
   assert.match(sql, /ds\.alias = 'org''s-table'/);
-  assert.match(sql, /-- Verified Trail Route Discovery: Agency Trail With Newline/);
+  assert.match(sql, /-- Route search: Agency Trail With Newline/);
 });
 
 test('buildAllPrecomputedTrails produces 12 clean citizen-safe trails without em dashes, schema leakage, or fictional targetRecordIds', () => {

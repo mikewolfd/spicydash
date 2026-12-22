@@ -199,7 +199,7 @@ export const FALLBACK_CATALOG_RELATIONSHIPS: CatalogRelationship[] = [
     sourceFields: ['bioguide_id'],
     targetTable: 'members',
     targetFields: ['bioguide_id'],
-    resolution: 'required',
+    resolution: 'unresolved_allowed',
     meaning: 'Links individual floor votes to lawmakers.',
   },
   {
@@ -208,7 +208,7 @@ export const FALLBACK_CATALOG_RELATIONSHIPS: CatalogRelationship[] = [
     sourceFields: ['rin'],
     targetTable: 'unified_agenda',
     targetFields: ['rin'],
-    resolution: 'required',
+    resolution: 'unresolved_allowed',
     meaning: 'Links White House OIRA outside meetings to rulemaking RINs.',
   },
   {
@@ -217,7 +217,7 @@ export const FALLBACK_CATALOG_RELATIONSHIPS: CatalogRelationship[] = [
     sourceFields: ['docket_id'],
     targetTable: 'dockets',
     targetFields: ['docket_id'],
-    resolution: 'required',
+    resolution: 'unresolved_allowed',
     meaning: 'Links Regulations.gov public comments to their agency docket.',
   },
   {

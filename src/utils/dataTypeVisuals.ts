@@ -30,136 +30,33 @@ import type {
 } from '../types/navigation';
 
 export interface DataTypeVisual {
-  family:
-    | 'agency'
-    | 'law'
-    | 'rule'
-    | 'court'
-    | 'money'
-    | 'person'
-    | 'topic'
-    | 'identifier'
-    | 'dashboard';
-  shortLabel: string;
   Icon: LucideIcon;
 }
 
 const ARCHETYPE_VISUALS: Record<EntityArchetypeId, DataTypeVisual> = {
-  'federal-agency': {
-    family: 'agency',
-    shortLabel: 'Federal agency',
-    Icon: Landmark,
-  },
-  'congressional-committee': {
-    family: 'agency',
-    shortLabel: 'Committee',
-    Icon: Users,
-  },
-  'popular-act': {
-    family: 'law',
-    shortLabel: 'Major law',
-    Icon: BookOpen,
-  },
-  'usc-section': {
-    family: 'law',
-    shortLabel: 'U.S. Code',
-    Icon: ScrollText,
-  },
-  'bill-diff': {
-    family: 'law',
-    shortLabel: 'Bill text',
-    Icon: FileDiff,
-  },
-  'federal-rule': {
-    family: 'rule',
-    shortLabel: 'Federal rule',
-    Icon: FileText,
-  },
-  'executive-order': {
-    family: 'rule',
-    shortLabel: 'Executive order',
-    Icon: Stamp,
-  },
-  'hearing-video': {
-    family: 'rule',
-    shortLabel: 'Hearing',
-    Icon: Video,
-  },
-  'court-case': {
-    family: 'court',
-    shortLabel: 'Court case',
-    Icon: Scale,
-  },
-  court: {
-    family: 'court',
-    shortLabel: 'Court',
-    Icon: Landmark,
-  },
-  'federal-judge': {
-    family: 'court',
-    shortLabel: 'Federal judge',
-    Icon: Gavel,
-  },
-  'corporate-family': {
-    family: 'money',
-    shortLabel: 'Company',
-    Icon: Building2,
-  },
-  'pac-committee': {
-    family: 'money',
-    shortLabel: 'PAC or committee',
-    Icon: Coins,
-  },
-  'nonprofit-527': {
-    family: 'money',
-    shortLabel: 'Nonprofit or 527',
-    Icon: HeartHandshake,
-  },
-  'foreign-principal': {
-    family: 'money',
-    shortLabel: 'Foreign principal',
-    Icon: Globe,
-  },
-  'hospital-research': {
-    family: 'person',
-    shortLabel: 'Universities, hospitals and research centers',
-    Icon: Hospital,
-  },
-  'member-of-congress': {
-    family: 'person',
-    shortLabel: 'Lawmaker',
-    Icon: UserCheck,
-  },
-  'executive-official': {
-    family: 'person',
-    shortLabel: 'Official',
-    Icon: UserCheck,
-  },
-  'lobbyist-witness': {
-    family: 'person',
-    shortLabel: 'Lobbyist or witness',
-    Icon: Briefcase,
-  },
-  'corporate-insider': {
-    family: 'person',
-    shortLabel: 'Corporate insider',
-    Icon: Briefcase,
-  },
-  'healthcare-provider': {
-    family: 'person',
-    shortLabel: 'Healthcare provider',
-    Icon: Stethoscope,
-  },
-  'atlas-concept': {
-    family: 'topic',
-    shortLabel: 'Policy topic',
-    Icon: Compass,
-  },
-  'place-district': {
-    family: 'identifier',
-    shortLabel: 'District or place',
-    Icon: MapPin,
-  },
+  'federal-agency': { Icon: Landmark },
+  'congressional-committee': { Icon: Users },
+  'popular-act': { Icon: BookOpen },
+  'usc-section': { Icon: ScrollText },
+  'bill-diff': { Icon: FileDiff },
+  'federal-rule': { Icon: FileText },
+  'executive-order': { Icon: Stamp },
+  'hearing-video': { Icon: Video },
+  'court-case': { Icon: Scale },
+  court: { Icon: Landmark },
+  'federal-judge': { Icon: Gavel },
+  'corporate-family': { Icon: Building2 },
+  'pac-committee': { Icon: Coins },
+  'nonprofit-527': { Icon: HeartHandshake },
+  'foreign-principal': { Icon: Globe },
+  'hospital-research': { Icon: Hospital },
+  'member-of-congress': { Icon: UserCheck },
+  'executive-official': { Icon: UserCheck },
+  'lobbyist-witness': { Icon: Briefcase },
+  'corporate-insider': { Icon: Briefcase },
+  'healthcare-provider': { Icon: Stethoscope },
+  'atlas-concept': { Icon: Compass },
+  'place-district': { Icon: MapPin },
 };
 
 export function getArchetypeVisual(
@@ -167,85 +64,37 @@ export function getArchetypeVisual(
   options?: { isIdentifier?: boolean }
 ): DataTypeVisual {
   if (options?.isIdentifier) {
-    return {
-      family: 'identifier',
-      shortLabel: 'Official federal ID',
-      Icon: Hash,
-    };
+    return { Icon: Hash };
   }
   return (
-    ARCHETYPE_VISUALS[archetype] ?? {
-      family: 'agency',
-      shortLabel: 'Public record',
-      Icon: Landmark,
-    }
+    ARCHETYPE_VISUALS[archetype] ?? { Icon: Landmark }
   );
 }
 
 export function getTopicVisual(): DataTypeVisual {
-  return {
-    family: 'topic',
-    shortLabel: 'Policy topic',
-    Icon: Compass,
-  };
+  return { Icon: Compass };
 }
 
 export function getPillarVisual(pillar?: InsightPillar): DataTypeVisual {
   switch (pillar) {
     case 'reference':
-      return {
-        family: 'dashboard',
-        shortLabel: 'Reference',
-        Icon: Compass,
-      };
+      return { Icon: Compass };
     case 'fiscal':
-      return {
-        family: 'dashboard',
-        shortLabel: 'Fiscal and budget',
-        Icon: Landmark,
-      };
+      return { Icon: Landmark };
     case 'money':
-      return {
-        family: 'dashboard',
-        shortLabel: 'Money and power',
-        Icon: Coins,
-      };
+      return { Icon: Coins };
     case 'ethics':
-      return {
-        family: 'dashboard',
-        shortLabel: 'Ethics and disclosures',
-        Icon: ShieldAlert,
-      };
+      return { Icon: ShieldAlert };
     case 'legislation':
-      return {
-        family: 'dashboard',
-        shortLabel: 'Legislation',
-        Icon: BookOpen,
-      };
+      return { Icon: BookOpen };
     case 'rulemaking':
-      return {
-        family: 'dashboard',
-        shortLabel: 'Rulemaking',
-        Icon: FileText,
-      };
+      return { Icon: FileText };
     case 'healthcare':
-      return {
-        family: 'dashboard',
-        shortLabel: 'Healthcare',
-        Icon: Stethoscope,
-      };
+      return { Icon: Stethoscope };
     case 'courts':
-      return {
-        family: 'dashboard',
-        shortLabel: 'Courts and policy',
-        Icon: Scale,
-      };
+      return { Icon: Scale };
     default:
-      return {
-        family: 'dashboard',
-        shortLabel: 'Live dashboard',
-        Icon: BarChart3,
-      };
+      return { Icon: BarChart3 };
   }
 }
 

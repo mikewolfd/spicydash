@@ -34,7 +34,7 @@ export function writeHistoryState(meta: HistoryEntryMeta, hash?: string, replace
     if (replace) window.history.replaceState(meta, '', targetUrl);
     else window.history.pushState(meta, '', targetUrl);
   } catch {
-    // Restricted iframe history API fallback
+    // Expected: restricted iframe history API fallback
     if (hash !== undefined && window.location.hash !== hash) window.location.hash = hash;
   }
 }

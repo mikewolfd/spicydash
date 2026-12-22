@@ -17,8 +17,6 @@ interface ComparisonChartBlockProps {
   onOpenCatalogTable?: (tableName: string) => void;
   /** Applies an exact filter that the server attached to a bar. */
   onExploreFilter?: (filter: Partial<ExplorerRequest>) => void;
-  /** Ignored: it searched the table for a bar's display label, which rarely matches a record. */
-  onFilterSelect?: unknown;
 }
 
 export function ComparisonChartBlock({

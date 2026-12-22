@@ -221,7 +221,6 @@ export function SearchResultsView({
               >
                 <ConnectionTracerBlock
                   initialFrom={results.traceableMatch ? results.traceableMatch.title : ''}
-                  onOpenArchetype={onOpenArchetype}
                 />
               </Suspense>
             </div>

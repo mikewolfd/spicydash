@@ -24,7 +24,6 @@ describe('SearchDashboardsSection', () => {
             name: 'Health',
             subtitle: 'Medical research, insurance and public health.',
             keywords: [],
-            insightIds: [],
           },
         ]}
         matchingInsights={[]}

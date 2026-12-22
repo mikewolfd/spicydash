@@ -526,9 +526,9 @@ function splitDatasetKey(key: string): { catalogId: string; alias: string } {
 function buildBaselineTraverseSql(spec: NamedCivicTrailSpec): string {
   const from = splitDatasetKey(spec.fromDataset);
   const to = splitDatasetKey(spec.toDataset);
-  return `-- Precomputed Civic Trail: ${spec.title}
+  return `-- Example route: ${spec.title}
 -- Connects ${from.catalogId}.${from.alias} -> ${to.catalogId}.${to.alias}
--- Loads the current DDK federation manifest to inspect pinned release URLs.
+-- Loads the current catalog manifest to inspect pinned release URLs.
 INSTALL httpfs; LOAD httpfs;
 
 SELECT release_id, created_at, federation_url
@@ -582,7 +582,7 @@ export function resolvePrecomputedTrail(
   const pythonPolars =
     isLiveRoute && route
       ? route.pythonPolars
-      : `import urllib.request, json\n\n# Load live DDK federation manifest for ${spec.title}\nfed = json.loads(urllib.request.urlopen("${DDK_FEDERATION_POINTER_URL}").read())\nprint("Release:", fed["release_id"])`;
+      : `import urllib.request, json\n\n# Load the live catalog manifest for ${spec.title}\nfed = json.loads(urllib.request.urlopen("${DDK_FEDERATION_POINTER_URL}").read())\nprint("Release:", fed["release_id"])`;
 
   const cliCommand =
     isLiveRoute && route

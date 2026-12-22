@@ -32,7 +32,7 @@ function isSafeExternalHref(rawUrl: string): boolean {
     const parsed = new URL(trimmed);
     return parsed.protocol === 'https:' || parsed.protocol === 'http:';
   } catch {
-    // Malformed URL rejected by URL constructor
+    // Expected: malformed URL rejected by URL constructor
     return false;
   }
 }
@@ -41,7 +41,7 @@ function safeHostname(rawUrl: string): string {
   try {
     return new URL(rawUrl, 'https://localhost').hostname;
   } catch {
-    // Malformed URL; fall back to generic publisher label
+    // Expected: malformed URL; fall back to generic publisher label
     return 'official source';
   }
 }

@@ -170,30 +170,3 @@ export function computeYoYPercent(
   }
   return Number((((current - previous) / previous) * 100).toFixed(1));
 }
-
-/**
- * Computes left offset and width (in % of a centered 0-midpoint track) for signed values.
- * Negative values grow left from 50%; positive values grow right from 50%; zero has no bar.
- * Other values get at least 4% so that they stay visible.
- */
-export function computeDivergingBarMetrics(
-  value: number,
-  maxAbs: number
-): { leftPct: number; widthPct: number; isNegative: boolean } {
-  if (!Number.isFinite(value) || !Number.isFinite(maxAbs) || maxAbs <= 0 || value === 0) {
-    return { leftPct: 50, widthPct: 0, isNegative: false };
-  }
-  const halfSpan = Math.min(50, Math.max(4, (Math.abs(value) / maxAbs) * 50));
-  if (value < 0) {
-    return {
-      leftPct: 50 - halfSpan,
-      widthPct: halfSpan,
-      isNegative: true,
-    };
-  }
-  return {
-    leftPct: 50,
-    widthPct: halfSpan,
-    isNegative: false,
-  };
-}

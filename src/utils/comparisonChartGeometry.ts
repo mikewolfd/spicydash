@@ -2,7 +2,7 @@ import type {
   ComparisonChartSection,
   ComparisonPoint,
 } from '../types/visualizations';
-import { computeNiceAxisMax, formatCompactAxisNumber, projectLinearPercent } from './chartMath';
+import { formatCompactAxisNumber } from './chartMath';
 
 const USD_PER_TRILLION = 1e12;
 
@@ -376,71 +376,6 @@ export function computeBarLineComboLayout(
     plotted,
     linePath,
   };
-}
-
-export interface BenchmarkBarRowLayout {
-  pt: ComparisonPoint;
-  idx: number;
-  widthPct: number;
-  delta: number;
-  barColor: string;
-  statusColorClass: string;
-  deltaText: string;
-}
-
-export interface BenchmarkBarLayout {
-  benchmark: number;
-  axisMax: number;
-  benchmarkPct: number;
-  ticks: { value: number; pct: number }[];
-  rows: BenchmarkBarRowLayout[];
-}
-
-/**
- * Bars compared with a stated benchmark. A chart without one is a mistake in its builder:
- * "over" and "under" mean nothing against a made-up number.
- */
-export function computeBenchmarkBarLayout(
-  chart: ComparisonChartSection
-): BenchmarkBarLayout {
-  const benchmark = chart.benchmarkValue ?? chart.points[0]?.secondaryValue;
-  if (benchmark === undefined) throw new Error(`Benchmark chart "${chart.id}" has no benchmark value`);
-  const rawMax = Math.max(
-    benchmark * 1.18,
-    ...chart.points.map((p) => Math.abs(p.primaryValue))
-  );
-  const axisMax = computeNiceAxisMax(rawMax);
-  const benchmarkPct = projectLinearPercent(benchmark, 0, axisMax);
-  const ticks = [0, Math.round(axisMax * 0.5), axisMax].map((value) => ({
-    value,
-    pct: projectLinearPercent(value, 0, axisMax),
-  }));
-
-  const rows: BenchmarkBarRowLayout[] = chart.points.map((pt, idx) => {
-    const widthPct = projectLinearPercent(pt.primaryValue, 0, axisMax);
-    const delta = Math.round(pt.primaryValue - benchmark);
-    const isOver = pt.primaryValue > benchmark;
-    const isNear = !isOver && pt.primaryValue >= benchmark * 0.78;
-    const barColor = isOver
-      ? 'var(--color-chart-4)'
-      : isNear
-        ? 'var(--color-chart-2)'
-        : 'var(--color-chart-1)';
-    const statusColorClass = isOver
-      ? 'text-err-ink'
-      : isNear
-        ? 'text-warn-ink'
-        : 'text-link';
-    const deltaText =
-      delta > 0
-        ? `+${delta}d over`
-        : delta === 0
-          ? 'At benchmark'
-          : `${Math.abs(delta)}d under`;
-    return { pt, idx, widthPct, delta, barColor, statusColorClass, deltaText };
-  });
-
-  return { benchmark, axisMax, benchmarkPct, ticks, rows };
 }
 
 export interface StackedCompositionRowLayout {

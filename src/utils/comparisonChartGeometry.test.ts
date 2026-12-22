@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import type { ComparisonChartSection } from '../types/visualizations';
 import {
   computeBarLineComboLayout,
-  computeBenchmarkBarLayout,
   computeStackedCompositionLayout,
   extractShortBarValue,
   formatComparisonAxisTick,
@@ -180,35 +179,6 @@ describe('comparisonChartGeometry', () => {
     assert.equal(zeroOf(layout.leftTicks), layout.zeroY);
     assert.ok(Math.abs(zeroOf(layout.rightTicks)! - layout.zeroY) < 1e-9);
     assert.ok(layout.zeroY < layout.padT + layout.plotH);
-  });
-
-  it('classifies benchmark bars into over, near, and under states', () => {
-    const chart: ComparisonChartSection = {
-      id: 'chart-benchmark',
-      title: 'OIRA Review Times',
-      subtitle: 'Days vs 90-day benchmark',
-      primarySeriesName: 'Avg Days',
-      benchmarkValue: 90,
-      unit: 'days',
-      variant: 'benchmark-bar',
-      points: [
-        { label: 'EPA', primaryValue: 112, primaryLabel: '112 days' },
-        { label: 'HHS', primaryValue: 78, primaryLabel: '78 days' },
-        { label: 'DOT', primaryValue: 55, primaryLabel: '55 days' },
-        { label: 'DOE', primaryValue: 90, primaryLabel: '90 days' },
-      ],
-    };
-    const layout = computeBenchmarkBarLayout(chart);
-    assert.equal(layout.benchmark, 90);
-    assert.equal(layout.rows[0].deltaText, '+22d over');
-    assert.equal(layout.rows[0].barColor, 'var(--color-chart-4)');
-    assert.equal(layout.rows[1].deltaText, '12d under');
-    assert.equal(layout.rows[1].barColor, 'var(--color-chart-2)');
-    assert.equal(layout.rows[2].deltaText, '35d under');
-    assert.equal(layout.rows[2].barColor, 'var(--color-chart-1)');
-    assert.equal(layout.rows[3].deltaText, 'At benchmark');
-    // No benchmark given: the layout must not invent one.
-    assert.throws(() => computeBenchmarkBarLayout({ ...chart, benchmarkValue: undefined }), /no benchmark value/);
   });
 
   it('computes proportional stacked composition shares summing to 100%', () => {

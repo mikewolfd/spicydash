@@ -8,7 +8,6 @@ import {
   type DashboardGroupId,
 } from '../../data/dashboardCatalog';
 import { useUrlWidgetParam } from '../../hooks/useUrlWidgetParams';
-import type { InsightPillar } from '../../types/navigation';
 import type { InsightDashboard } from '../../types/entities';
 import { buildProposeDashboardGithubUrl } from '../../utils/aiPromptBuilder';
 import { AsyncState } from '../ui/AsyncState';
@@ -30,10 +29,6 @@ interface HomeDashboardsSectionProps {
   insightsRetryable?: boolean;
   failedInsightCount: number;
   onRetryInsights: () => void;
-  /** @deprecated Not read. The group filter keeps its own place in the URL. */
-  activePillar?: 'all' | InsightPillar;
-  /** @deprecated Not read. */
-  onChangePillar?: (pillar: 'all' | InsightPillar) => void;
   showAllInsights: boolean;
   onChangeShowAllInsights: (show: boolean) => void;
   onOpenInsight: (insight: InsightDashboard) => void;
