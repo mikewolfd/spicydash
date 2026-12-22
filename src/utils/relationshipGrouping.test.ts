@@ -61,7 +61,7 @@ test('groupProfileRelationships collapses repeated person records into one row w
   const mp = grouped[0];
   assert.equal(mp.counterpartLabel, 'Michael Powell');
   assert.equal(mp.totalRecords, 9);
-  assert.equal(mp.dateSummary, '1999; 2001; 2003; 2011');
+  assert.equal(mp.dateSummary, '1999; 2001; 2003; filed 2011');
   assert.equal(mp.detailSummary, 'FCC Commissioner & Chairman');
   assert.equal(mp.extraDetailCount, 0);
   assert.equal(mp.roles.length, 2);
@@ -72,9 +72,9 @@ test('groupProfileRelationships collapses repeated person records into one row w
 
   // 9 raw edges collapse into 4 distinct chronological entries, with 6 identical 2003 Chairman rows folded
   assert.equal(mp.entries.length, 4);
-  assert.equal(mp.entries[0].dateLabel, '2011-07-15');
+  assert.equal(mp.entries[0].dateLabel, 'Filed Jul 15, 2011');
   assert.equal(mp.entries[0].count, 1);
-  assert.equal(mp.entries[1].dateLabel, '2003-01-01');
+  assert.equal(mp.entries[1].dateLabel, '2003');
   assert.equal(mp.entries[1].count, 6);
   assert.equal(mp.entries[1].detail, 'Chairman');
 });
@@ -116,7 +116,7 @@ test('groupProfileRelationships formats repeated identical dates cleanly and pre
   assert.equal(grouped.length, 2);
   // Newer date first (2001-07-20 before 1999-01-01)
   assert.equal(grouped[0].counterpartLabel, 'SHERYL WILKERSON');
-  assert.equal(grouped[0].dateSummary, '2001-07-20');
+  assert.equal(grouped[0].dateSummary, 'Filed Jul 20, 2001');
   assert.equal(grouped[0].entries.length, 1);
   assert.equal(grouped[0].entries[0].count, 2);
 
@@ -153,7 +153,7 @@ test('groupProfileRelationships keeps distinct person IDs separate even with ide
   assert.equal(grouped[0].counterpartId, 'person:curr');
   assert.equal(grouped[0].hasCurrent, true);
   assert.equal(grouped[0].conflictCount, 1);
-  assert.equal(grouped[0].dateSummary, '2021-01-03 to present');
+  assert.equal(grouped[0].dateSummary, 'Jan 3, 2021 to present');
   assert.equal(grouped[1].counterpartId, 'person:old');
 });
 
@@ -235,34 +235,146 @@ test('groupProfileRelationships prefers real person names over nomination placeh
   assert.equal(grouped[0].roles[1].sourceLabel, 'Congressional hearing');
 });
 
-test('getRelationshipProvenance maps all known relationship enums deterministically and returns null for unknown types', async () => {
-  const { getRelationshipProvenance } = await import('./formatters.ts');
+const GROUPING_SELF = { dossierKey: 'org:4d85ec915cdd5494' };
 
-  const expectedTypes: Array<[string, string]> = [
-    ['appointed_to', 'Senate nomination'],
-    ['former_official_of', 'Lobbying disclosure'],
-    ['testified_representing', 'Congressional hearing'],
-    ['committee_member', 'Congressional roster'],
-    ['committee_member:current', 'Congressional roster'],
-    ['principal_campaign_committee', 'FEC campaign filing'],
-    ['authorized_committee', 'FEC campaign filing'],
-    ['linked_candidate_committee', 'FEC campaign filing'],
-    ['joint_fundraising_participant', 'FEC campaign filing'],
-    ['leadership_pac_sponsor', 'FEC campaign filing'],
-    ['connected_organization', 'FEC PAC filing'],
-    ['ten_percent_owner_of', 'SEC ownership filing'],
-    ['director_of', 'SEC insider filing'],
-    ['officer_of', 'SEC insider filing'],
-    ['ultimate_parent', 'Corporate registry'],
+test('a parent company page lists its subsidiaries, and the subsidiary page lists its parent', () => {
+  const edge = makeEdge({
+    relationshipType: 'ultimate_parent',
+    subjectId: 'org:4f9d0aca688daf1b',
+    subjectLabel: 'Motion Industries, Inc.',
+    subjectKind: 'organization',
+    objectId: 'org:4d85ec915cdd5494',
+    objectLabel: 'Genuine Parts Company',
+    objectKind: 'organization',
+    roleDetail: undefined,
+    validFrom: '2026-04-30',
+    validThrough: '2026-12-05',
+  });
+
+  const [child] = groupProfileRelationships([edge], GROUPING_SELF);
+  assert.equal(child.counterpartLabel, 'Motion Industries, Inc.');
+  assert.equal(child.roles[0].roleLabel, 'Subsidiary');
+  assert.equal(child.dateSummary, 'Listed Apr 30, 2026 to Dec 5, 2026');
+
+  const [parent] = groupProfileRelationships([edge], { dossierKey: 'org:4f9d0aca688daf1b' });
+  assert.equal(parent.counterpartLabel, 'Genuine Parts Company');
+  assert.equal(parent.roles[0].roleLabel, 'Parent company');
+});
+
+test('a president’s page lists the judges he appointed, not his own appointer', () => {
+  const edge = makeEdge({
+    relationshipType: 'appointed_by',
+    subjectId: 'person:reeves',
+    subjectLabel: 'Albert L. Reeves',
+    objectId: 'person:harding',
+    objectLabel: 'Warren Gamaliel Harding',
+    validFrom: '1923-06-24',
+  });
+  const [judge] = groupProfileRelationships([edge], { dossierKey: 'person:harding' });
+  assert.equal(judge.counterpartLabel, 'Albert L. Reeves');
+  assert.equal(judge.roles[0].roleLabel, 'Appointed judge');
+  const [president] = groupProfileRelationships([edge], { dossierKey: 'person:reeves' });
+  assert.equal(president.roles[0].roleLabel, 'Appointing president');
+});
+
+function summarize(...edges: Array<Partial<GraphEdgeRecord>>): string {
+  const [group] = groupProfileRelationships(
+    edges.map((e) => makeEdge({ relationshipType: 'committee_member', ...e })),
+    { dossierKey: 'org:fcc' }
+  );
+  return group.dateSummary;
+}
+
+test('an ended role never becomes the start of a present one', () => {
+  const ended = { validFrom: '1995-03-01', validThrough: '1999-06-30' };
+  const current = { validFrom: '2021-02-01', isCurrent: true };
+  assert.equal(summarize(ended, current), '1995–1999; 2021 to present');
+  // Still two spans when the first ended the year before the second began.
+  assert.equal(
+    summarize({ ...ended, validThrough: '2020-12-31' }, current),
+    '1995–2020; 2021 to present'
+  );
+});
+
+test('yearly events are listed, not turned into a term of office', () => {
+  const hearing = (year: number) => ({
+    relationshipType: 'testified_representing',
+    validFrom: `${year}-01-01`,
+    validThrough: `${year}-01-01`,
+  });
+  assert.equal(summarize(hearing(2001), hearing(2002), hearing(2003)), '2001; 2002; 2003');
+  assert.equal(
+    summarize(...[2001, 2002, 2004, 2006, 2011].map(hearing)),
+    '5 periods between 2001 and 2011'
+  );
+});
+
+test('a nomination the source still flags as current is not shown as a post held today', () => {
+  // John Roberts' 2003 D.C. Circuit nomination: the source sets is_current although he left in 2005.
+  const [group] = groupProfileRelationships(
+    [
+      makeEdge({
+        relationshipType: 'appointed_to',
+        subjectLabel: 'John Roberts',
+        objectId: 'org:2e0b2f2746b867a2',
+        objectLabel: 'Court of Appeals for the D.C. Circuit',
+        validFrom: '2003-05-08',
+        isCurrent: true,
+      }),
+    ],
+    { dossierKey: 'person:1' }
+  );
+  assert.equal(group.dateSummary, 'May 8, 2003');
+  assert.equal(group.hasCurrent, false);
+});
+
+test('lobbying filing dates are not shown as years of government service', () => {
+  const [group] = groupProfileRelationships(
+    [
+      makeEdge({
+        relationshipType: 'former_official_of',
+        subjectLabel: 'Nick Goldstein',
+        roleDetail: 'Intern, U.S. Environmental Protection Agency',
+        validFrom: '2008-07-21',
+        validThrough: '2023-07-19',
+      }),
+    ],
+    { dossierKey: 'org:fcc' }
+  );
+  assert.equal(group.dateSummary, 'Filed Jul 21, 2008 to Jul 19, 2023');
+});
+
+test('every relationship type in the public records names its source', () => {
+  // Types present in the live relationship table on 22 December 2026.
+  const typesInData = [
+    'appointed_by', 'appointed_to', 'authorized_committee', 'committee_member',
+    'connected_organization', 'director_of', 'former_official_of',
+    'joint_fundraising_participant', 'judge_of', 'leadership_pac_sponsor',
+    'linked_candidate_committee', 'officer_of', 'principal_campaign_committee',
+    'ten_percent_owner_of', 'testified_representing', 'ultimate_parent',
   ];
+  const unsourced = typesInData.filter((relationshipType) => {
+    const [group] = groupProfileRelationships([makeEdge({ relationshipType })], { dossierKey: 'org:fcc' });
+    return !group.roles[0].sourceLabel || !group.roles[0].reason;
+  });
+  assert.deepEqual(unsourced, []);
+});
 
-  for (const [relType, expectedSource] of expectedTypes) {
-    const prov = getRelationshipProvenance(relType);
-    assert.ok(prov, `Expected provenance for ${relType}`);
-    assert.equal(prov.sourceLabel, expectedSource);
-    assert.ok(prov.reason.length > 10);
-  }
+test('an unknown relationship type claims no source', () => {
+  const [group] = groupProfileRelationships(
+    [makeEdge({ relationshipType: 'unknown_custom_edge' })],
+    { dossierKey: 'org:fcc' }
+  );
+  assert.equal(group.roles[0].sourceLabel, undefined);
+});
 
-  assert.equal(getRelationshipProvenance('unknown_custom_edge'), null);
-  assert.equal(getRelationshipProvenance(null), null);
+test('a record with no role detail says nothing, not a placeholder word', () => {
+  const edge: GraphEdgeRecord = {
+    key: 'r1', relationshipType: 'judge_of', subjectId: 'person:a', subjectLabel: 'Ann Lee', subjectKind: 'person',
+    objectId: 'org:court', objectLabel: 'District Court, D. Idaho', objectKind: 'court', isCurrent: true,
+    conflict: false, sourceCatalog: 'spicyentities', validFrom: '2020-02-03',
+  };
+  const [group] = groupProfileRelationships([edge], { dossierKey: 'org:court' });
+  assert.equal(group.detailSummary, '');
+  assert.equal(group.entries[0].detail, '');
 });

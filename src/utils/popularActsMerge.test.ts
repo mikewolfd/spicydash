@@ -158,3 +158,40 @@ test('never fabricates a Public Law number when table3_key is absent', () => {
   assert.equal(merged[0].statutes_at_large_page, '884');
   assert.equal(merged[0].table3_key, '');
 });
+
+test('a "see also" note survives when its row is folded into another', () => {
+  const act = { name: 'Oil Pollution Act', name_key: 'oil pollution act' };
+  const seeAlso = {
+    see_also: 'Federal Water Pollution Control Act',
+    see_also_key: 'federal water pollution control act',
+  };
+  const code = makeRow({ ...act, usc_title: '33', usc_section: '2701' });
+  const statute = makeRow({
+    ...act,
+    ...seeAlso,
+    statutes_at_large_volume: '104',
+    statutes_at_large_page: '484',
+    table3_key: '101-380',
+  });
+
+  const [combined, ...rest] = mergeCompatiblePopularActRows([code, statute]);
+  assert.equal(rest.length, 0);
+  assert.equal(combined.usc_section, '2701');
+  assert.equal(combined.table3_key, '101-380');
+  assert.equal(combined.see_also, seeAlso.see_also);
+  assert.equal(combined.see_also_key, seeAlso.see_also_key);
+
+  // Same rule when a partial duplicate is folded into a row that is already complete.
+  const complete = { ...code, ...statute, usc_title: '33', usc_section: '2701', see_also: '', see_also_key: '' };
+  const folded = mergeCompatiblePopularActRows([complete, { ...code, ...seeAlso }]);
+  assert.equal(folded.length, 1);
+  assert.equal(folded[0].see_also, seeAlso.see_also);
+});
+
+test('a "see also" note already on the U.S. Code row is kept', () => {
+  const [merged] = mergeCompatiblePopularActRows([
+    makeRow({ usc_title: '33', usc_section: '1', see_also: 'First Act', see_also_key: 'first act' }),
+    makeRow({ table3_key: '95-217', see_also: 'Second Act', see_also_key: 'second act' }),
+  ]);
+  assert.equal(merged.see_also, 'First Act');
+});

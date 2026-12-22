@@ -7,6 +7,9 @@ import {
   projectLogPercent,
 } from './chartMath';
 
+/** Circle area is proportional to the value, measured from zero, so a tenth of the money is a tenth of the area. */
+const MAX_BUBBLE_RADIUS = 27;
+
 export interface PlottedBubblePoint {
   pt: BubblePoint;
   cx: number;
@@ -57,7 +60,6 @@ export function computeBubbleScatterLayout(
     yUnit
   );
   const sizes = points.map((p) => p.sizeValue);
-  const minS = Math.min(...sizes, 0);
   const maxS = Math.max(...sizes, 1);
 
   const rawPoints = points.map((pt) => {
@@ -65,7 +67,7 @@ export function computeBubbleScatterLayout(
     const yPct = projectLogPercent(pt.yValue, yd.min, yd.max);
     const cx = padL + (xPct / 100) * plotW;
     const cy = padT + ((100 - yPct) / 100) * plotH;
-    const r = computeBubbleRadius(pt.sizeValue, minS, maxS, 11, 27);
+    const r = computeBubbleRadius(pt.sizeValue, 0, maxS, 0, MAX_BUBBLE_RADIUS);
     return { pt, cx, cy, r };
   });
 

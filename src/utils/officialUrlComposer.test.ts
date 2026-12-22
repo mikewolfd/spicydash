@@ -5,7 +5,7 @@ import {
   parseExecutiveOrderRenditions,
 } from './officialUrlComposer';
 
-test('composeOfficialSourceLink resolves verified working official URLs for federal identifiers', () => {
+test('composeOfficialSourceLink builds the expected official URL for each identifier format', () => {
   assert.equal(
     composeOfficialSourceLink('EPA-HQ-OW-2022-0128')?.url,
     'https://www.regulations.gov/docket/EPA-HQ-OW-2022-0128'
@@ -25,10 +25,6 @@ test('composeOfficialSourceLink resolves verified working official URLs for fede
   assert.equal(
     composeOfficialSourceLink('2023-20219')?.url,
     'https://www.federalregister.gov/d/2023-20219'
-  );
-  assert.equal(
-    composeOfficialSourceLink('H.R. 4182')?.url,
-    'https://www.congress.gov/bill/119th-congress/house-bill/4182'
   );
   assert.equal(
     composeOfficialSourceLink('119-hr-4182')?.url,
@@ -252,3 +248,44 @@ test('guards 5-digit ZIP URLs with explicit ZIP context and supports GovInfo CHR
 });
 
 
+
+test('a bill number is linked only when its Congress is stated', () => {
+  for (const [value, hint] of [
+    ['H.R. 4182', 'Bill'],
+    ['H.R. 4182', ''],
+    ['S. 5', 'Legislation'],
+    ['H.J.Res. 12', 'Bill number'],
+  ]) {
+    assert.equal(composeOfficialSourceLink(value, hint), null, `${value} / ${hint}`);
+  }
+  assert.equal(
+    composeOfficialSourceLink('H.R. 3590', '111th Congress bill')?.url,
+    'https://www.congress.gov/bill/111th-congress/house-bill/3590'
+  );
+  assert.equal(
+    composeOfficialSourceLink('H.R. 3590 (111th)', 'Bill')?.url,
+    'https://www.congress.gov/bill/111th-congress/house-bill/3590'
+  );
+});
+
+test('FDA and Energy Department dockets link to Regulations.gov', () => {
+  for (const id of ['FDA-2019-N-5711', 'EERE-2019-BT-STD-0036', 'FDA-1978-N-0018']) {
+    assert.equal(
+      composeOfficialSourceLink(id, 'Docket')?.url,
+      `https://www.regulations.gov/docket/${id}`
+    );
+  }
+});
+
+test('a range of years is not a Federal Register document', () => {
+  assert.equal(composeOfficialSourceLink('2023-2024', 'Period'), null);
+  assert.equal(composeOfficialSourceLink('1999-2000'), null);
+  assert.equal(
+    composeOfficialSourceLink('2010-2024', 'FR document')?.url,
+    'https://www.federalregister.gov/d/2010-2024'
+  );
+  assert.equal(
+    composeOfficialSourceLink('2024-10879')?.url,
+    'https://www.federalregister.gov/d/2024-10879'
+  );
+});

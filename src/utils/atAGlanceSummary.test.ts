@@ -128,7 +128,8 @@ describe('atAGlanceSummary hand-written templates (N3, N4)', () => {
     assert.match(epaText, /1 GAO recommendation\b/);
     assert.doesNotMatch(epaText, /1 GAO recommendations/);
     assert.doesNotMatch(epaText, /Partial contracts/);
-    assert.match(epaText, /1995–2026/);
+    // Years read from the links on the page do not date the full totals.
+    assert.doesNotMatch(epaText, /1995|2026/);
 
     const arthrotec: LiveArchetypeDossier = {
       ...epa,
@@ -200,7 +201,8 @@ describe('atAGlanceSummary hand-written templates (N3, N4)', () => {
     };
     const aoText = buildProfileAtAGlance(aoCourts);
     assert.match(aoText, /Federal agency \(AO\)/);
-    assert.match(aoText, /4 relationship records covering 2015–2018/);
+    assert.match(aoText, /4 links to people and organizations/);
+    assert.doesNotMatch(aoText, /2015|2018/);
     assert.doesNotMatch(aoText, /OIRA|GAO|executive order/i);
 
     const commerceHist: LiveArchetypeDossier = {
@@ -240,7 +242,7 @@ describe('atAGlanceSummary hand-written templates (N3, N4)', () => {
     };
     const ndText = buildProfileAtAGlance(ndIll);
     assert.match(ndText, /^Federal district court \(Northern District of Illinois\)/);
-    assert.match(ndText, /30 linked records covering 2024/);
+    assert.match(ndText, /30 linked records on file, the newest dated Nov 12, 2024/);
     assert.doesNotMatch(ndText, /company/i);
   });
 

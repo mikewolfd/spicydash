@@ -143,6 +143,8 @@ describe('Batch 1 pure utilities (H1, H5, H7, H11, H15, H16, H17)', () => {
     const edges: GraphEdgeRecord[] = [
       makeEdge({
         key: 'e-old',
+        // A role with real terms. Dates on officer and director records are SEC filing dates.
+        relationshipType: 'committee_member',
         subjectId: 'person:p1',
         objectId: 'org:c1',
         objectLabel: 'Example Corp',
@@ -152,6 +154,7 @@ describe('Batch 1 pure utilities (H1, H5, H7, H11, H15, H16, H17)', () => {
       }),
       makeEdge({
         key: 'e-new',
+        relationshipType: 'committee_member',
         subjectId: 'person:p1',
         objectId: 'org:c1',
         objectLabel: 'Example Corp',
