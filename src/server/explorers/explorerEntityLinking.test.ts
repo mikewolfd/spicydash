@@ -12,7 +12,10 @@ function lookupFor(orgs: Partial<OrgEntityMeta>[], people: Partial<Person>[] = [
     agencyByOrg: new Map(),
     orgIdByExternalId: new Map(),
     edgeCountByEntityId: new Map(),
-    people: { byId: new Map(people.map((p) => [p.id, { terms: [], ...p }])) },
+    people: {
+      byId: new Map(people.map((p) => [p.id, { terms: [], ...p }])),
+      byExternal: new Map(people.filter((p) => p.bioguide).map((p) => [p.bioguide!.toLowerCase(), p])),
+    },
     csrIndex: buildCsrGraphIndex([]),
     edges: [],
   } as unknown as MultiCatalogDataCache);
