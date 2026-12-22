@@ -4,8 +4,8 @@ import { formatRelationshipLabel } from '../../../utils/formatters.ts';
 import { composeOfficialSourceLink } from '../../../utils/officialUrlComposer.ts';
 import { formatEdgeDates } from '../../../utils/relationshipGrouping.ts';
 import type { Name } from '../../directory.ts';
-import { formatOrgKindLabel } from '../../graph/graphIndexBuilders.ts';
 import type { MultiCatalogDataCache } from '../../graph/graphTypes.ts';
+import { buildDirectionalStats, describeEntity } from './entityGraphNarrative.ts';
 import type { ResolvedEntityGraphRecord } from './entityGraphResolver.ts';
 
 export function buildEntityGraphLinksAndIdentifiers(
@@ -15,14 +15,10 @@ export function buildEntityGraphLinksAndIdentifiers(
   externalLinks: { label: string; url: string }[];
   identifiers: LiveArchetypeDossier['identifiers'];
 } {
-  const { key, resolvedOrg, exactCommittee, person, nominationTitle, isRinKey, isSamUeiKey } =
-    resolved;
+  const { key, resolvedOrg, exactCommittee, person, nominationTitle } = resolved;
 
   const externalLinks: { label: string; url: string }[] = [];
-  const directOfficial = composeOfficialSourceLink(
-    key,
-    isRinKey ? 'rin' : nominationTitle ? 'nomination' : undefined
-  );
+  const directOfficial = composeOfficialSourceLink(key, nominationTitle ? 'nomination' : undefined);
   if (directOfficial) {
     externalLinks.push({ label: directOfficial.label, url: directOfficial.url });
   }
@@ -53,14 +49,7 @@ export function buildEntityGraphLinksAndIdentifiers(
   }
 
   const identifiers: LiveArchetypeDossier['identifiers'] = [];
-  if (isRinKey) {
-    identifiers.push({
-      label: 'Rule RIN',
-      value: key.toUpperCase(),
-      system: 'federal_register',
-      href: directOfficial?.url,
-    });
-  } else if (nominationTitle) {
+  if (nominationTitle) {
     identifiers.push({
       label: 'Nomination ID',
       value: key.toUpperCase(),
@@ -134,15 +123,6 @@ export function buildEntityGraphLinksAndIdentifiers(
     if (resolvedOrg.state) {
       identifiers.push({ label: 'State', value: resolvedOrg.state, system: 'plain' });
     }
-  } else if (isSamUeiKey) {
-    identifiers.push({
-      label: 'SAM.gov UEI',
-      value: key.toUpperCase(),
-      system: 'sam_uei',
-      href: directOfficial?.url,
-    });
-  } else if (!resolved.resolvedPersonName) {
-    identifiers.push({ label: 'Subject query', value: key, system: 'plain' });
   }
 
   if (person?.bioguide) {
@@ -162,6 +142,62 @@ export function buildEntityGraphLinksAndIdentifiers(
   return { externalLinks, identifiers };
 }
 
+function buildCommitteeSeatStat(
+  resolved: ResolvedEntityGraphRecord,
+  asOfPhrase: string
+): LiveArchetypeDossier['stats'] {
+  const seats = resolved.relationCounts.get('committee_member');
+  if (!seats) return [];
+  const isMember = seats.asSubject > 0;
+  const total = seats.asSubject + seats.asObject;
+  const current = resolved.currentCommitteeSeats;
+  return [
+    {
+      label: isMember ? 'Current committee assignments' : 'Current members',
+      value: current.toLocaleString('en-US'),
+      unit: isMember ? undefined : current === 1 ? 'member' : 'members',
+      scopeNote: [
+        `${total.toLocaleString('en-US')} total (${(total - current).toLocaleString('en-US')} former)`,
+        asOfPhrase,
+      ]
+        .filter(Boolean)
+        .join(' · '),
+      targetSectionId: 'profile-relationships',
+      filterRole: 'committee_member:current',
+      plainNote: isMember
+        ? 'Committee seats held on the record date.'
+        : 'Members serving on the record date.',
+      stafferNote: 'committee_member where is_current = true.',
+    },
+  ];
+}
+
+function buildHierarchyStat(resolved: ResolvedEntityGraphRecord): LiveArchetypeDossier['stats'] {
+  const { parentOrg } = resolved;
+  if (!parentOrg) return [];
+  const linked = parentOrg.subsidiaryCount;
+  return [
+    {
+      label: 'Corporate hierarchy',
+      value: `${linked.toLocaleString('en-US')} linked`,
+      unit: parentOrg.isSelfParent
+        ? linked === 1
+          ? 'subsidiary'
+          : 'subsidiaries'
+        : linked === 1
+          ? 'organization'
+          : 'organizations',
+      scopeNote: parentOrg.isSelfParent
+        ? 'Ultimate parent entity'
+        : `Ultimate parent: ${parentOrg.name}`,
+      targetSectionId: 'profile-relationships',
+      filterRole: parentOrg.isSelfParent ? 'subsidiary_of' : 'ultimate_parent',
+      plainNote: 'Recorded parent and subsidiary links in federal disclosures.',
+      stafferNote: 'ultimate_parent hierarchy edges.',
+    },
+  ];
+}
+
 export function buildEntityGraphSummaryAndStats(
   projectedAsOfDate: string | undefined,
   resolved: ResolvedEntityGraphRecord
@@ -169,169 +205,51 @@ export function buildEntityGraphSummaryAndStats(
   plainSummary: string;
   stats: LiveArchetypeDossier['stats'];
 } {
-  const {
-    key,
-    isRinKey,
-    totalEdgeCount,
-    exactCommittee,
-    resolvedOrg,
-    person,
-    displayTitle,
-    conflictCount,
-    canonicalEntityId,
-    relTypeBreakdown,
-    currentCommitteeMembers,
-    formerCommitteeMembers,
-    parentOrg,
-  } = resolved;
+  const plainSummary = describeEntity(resolved);
+  const total = resolved.allEdges.length;
+  if (total === 0) return { plainSummary, stats: [] };
 
-  const committeeMemberTotal = relTypeBreakdown.get('committee_member') ?? 0;
-  const formerOfficialTotal = relTypeBreakdown.get('former_official_of') ?? 0;
-  const testifiedTotal = relTypeBreakdown.get('testified_representing') ?? 0;
-  const ownerTotal = relTypeBreakdown.get('ten_percent_owner_of') ?? 0;
-  const connectedOrgTotal = relTypeBreakdown.get('connected_organization') ?? 0;
-  const projectedAsOfPhrase = projectedAsOfDate ? `as of ${projectedAsOfDate}` : '';
-  const projectedAsOfScope = projectedAsOfDate
-    ? `As of ${projectedAsOfDate}`
-    : 'Exact linked-record match';
-
-  const plainSummary = isRinKey
-    ? `Federal rulemaking proceeding tracked under Regulation Identifier Number (RIN) ${key.toUpperCase()}.`
-    : totalEdgeCount > 0 && exactCommittee
-      ? `${displayTitle} (${exactCommittee.system_code.toUpperCase()}) has ${totalEdgeCount.toLocaleString('en-US')} linked ${totalEdgeCount === 1 ? 'record' : 'records'}${projectedAsOfPhrase ? ` (${projectedAsOfPhrase})` : ''}: ${committeeMemberTotal.toLocaleString('en-US')} committee ${committeeMemberTotal === 1 ? 'membership' : 'memberships'} (${currentCommitteeMembers} current, ${formerCommitteeMembers} former) and ${formerOfficialTotal.toLocaleString('en-US')} former official ${formerOfficialTotal === 1 ? 'record' : 'records'}.`
-      : totalEdgeCount > 0 && resolvedOrg
-        ? `${displayTitle} (${formatOrgKindLabel(resolvedOrg.orgKind)}${resolvedOrg.secCik ? `, SEC CIK ${resolvedOrg.secCik}` : resolvedOrg.fecCommitteeId ? `, FEC ${resolvedOrg.fecCommitteeId}` : ''}) has ${totalEdgeCount.toLocaleString('en-US')} linked ${totalEdgeCount === 1 ? 'record' : 'records'}${projectedAsOfPhrase ? ` (${projectedAsOfPhrase})` : ''}${conflictCount > 0 ? `, including ${conflictCount} source ${conflictCount === 1 ? 'disagreement' : 'disagreements'}` : ', with 0 source disagreements'}.`
-        : totalEdgeCount > 0
-          ? `${displayTitle} matches ${totalEdgeCount.toLocaleString('en-US')} direct relationship ${totalEdgeCount === 1 ? 'record' : 'records'}${projectedAsOfPhrase ? ` (${projectedAsOfPhrase})` : ''}.${conflictCount > 0 ? ` Two sources disagree about ${conflictCount} linked ${conflictCount === 1 ? 'record' : 'records'}.` : ''}`
-          : resolvedOrg
-            ? `${displayTitle} is listed as a ${formatOrgKindLabel(resolvedOrg.orgKind)}, and no other public records are linked to it. Same-name registrations in other federal systems (such as SEC, SAM.gov, or FEC) remain separate records.`
-            : exactCommittee
-              ? `${exactCommittee.is_current ? 'Active' : 'Historical'} ${exactCommittee.chamber ? `${exactCommittee.chamber.charAt(0).toUpperCase() + exactCommittee.chamber.slice(1)} ` : 'congressional '}committee (${exactCommittee.system_code.toUpperCase()}) recorded in the congressional committee directory with no direct relationship records matched.`
-              : `No other public records are linked to "${displayTitle}" yet.`;
-
-  const stats: LiveArchetypeDossier['stats'] = [];
-  if (totalEdgeCount > 0) {
-    stats.push({
-      label: 'Linked records',
-      value: totalEdgeCount.toLocaleString('en-US'),
-      unit: totalEdgeCount === 1 ? 'record' : 'records',
-      scopeNote: projectedAsOfScope,
-      targetSectionId: 'profile-relationships',
-      filterRole: 'all',
-      plainNote: 'Direct relationship records tied to this record.',
-      stafferNote: canonicalEntityId
-        ? `projected_relationships exact ID ${canonicalEntityId}`
-        : 'projected_relationships exact canonical ID matches.',
-    });
-    if (committeeMemberTotal > 0) {
-      stats.push({
-        label: person ? 'Current committee assignments' : 'Current members',
-        value: currentCommitteeMembers.toLocaleString('en-US'),
-        unit: person ? undefined : currentCommitteeMembers === 1 ? 'member' : 'members',
-        scopeNote: `${committeeMemberTotal.toLocaleString('en-US')} total (${formerCommitteeMembers.toLocaleString('en-US')} former)${projectedAsOfPhrase ? ` · ${projectedAsOfPhrase}` : ''}`,
+  const { canonicalEntityId, conflictCount } = resolved;
+  const asOfPhrase = projectedAsOfDate ? `as of ${projectedAsOfDate}` : '';
+  return {
+    plainSummary,
+    stats: [
+      {
+        label: 'Linked records',
+        value: total.toLocaleString('en-US'),
+        unit: total === 1 ? 'record' : 'records',
+        scopeNote: projectedAsOfDate ? `As of ${projectedAsOfDate}` : undefined,
         targetSectionId: 'profile-relationships',
-        filterRole: 'committee_member:current',
-        plainNote: person
-          ? 'Committee seats held on the record date.'
-          : 'Members serving on the record date.',
-        stafferNote: 'committee_member where is_current = true.',
-      });
-    }
-    if (formerOfficialTotal > 0) {
-      stats.push({
-        label: 'Former officials',
-        value: formerOfficialTotal.toLocaleString('en-US'),
-        unit: formerOfficialTotal === 1 ? 'record' : 'records',
-        scopeNote: projectedAsOfPhrase
-          ? `LDA and former-official disclosures · ${projectedAsOfPhrase}`
-          : 'LDA and former-official disclosures',
-        targetSectionId: 'profile-relationships',
-        filterRole: 'former_official_of',
-        plainNote: 'Former staff or officials listing prior service here.',
-        stafferNote: 'former_official_of edges.',
-      });
-    }
-    if (testifiedTotal > 0) {
-      stats.push({
-        label: 'Congressional testimony',
-        value: testifiedTotal.toLocaleString('en-US'),
-        unit: testifiedTotal === 1 ? 'record' : 'records',
-        scopeNote: projectedAsOfPhrase
-          ? `Hearing witness appearances · ${projectedAsOfPhrase}`
-          : 'Hearing witness appearances',
-        targetSectionId: 'profile-relationships',
-        filterRole: 'testified_representing',
-        plainNote: 'Witness appearances representing this organization.',
-        stafferNote: 'testified_representing edges.',
-      });
-    }
-    if (ownerTotal > 0) {
-      stats.push({
-        label: '10% ownership filings',
-        value: ownerTotal.toLocaleString('en-US'),
-        unit: ownerTotal === 1 ? 'filing' : 'filings',
-        scopeNote: projectedAsOfPhrase
-          ? `SEC Form 4 / 13D links · ${projectedAsOfPhrase}`
-          : 'SEC Form 4 / 13D ownership links',
-        targetSectionId: 'profile-relationships',
-        filterRole: 'ten_percent_owner_of',
-        plainNote: 'Recorded 10% ownership links in SEC disclosures.',
-        stafferNote: 'ten_percent_owner_of edges.',
-      });
-    }
-    if (connectedOrgTotal > 0) {
-      stats.push({
-        label: 'Connected PACs',
-        value: connectedOrgTotal.toLocaleString('en-US'),
-        unit: connectedOrgTotal === 1 ? 'committee' : 'committees',
-        scopeNote: projectedAsOfPhrase
-          ? `FEC connected organizations · ${projectedAsOfPhrase}`
-          : 'FEC connected organization links',
-        targetSectionId: 'profile-relationships',
-        filterRole: 'connected_organization',
-        plainNote: 'Political action committees linked in FEC filings.',
-        stafferNote: 'connected_organization edges.',
-      });
-    }
-    if (conflictCount > 0) {
-      stats.push({
-        label: 'Source disagreements',
-        value: conflictCount.toLocaleString('en-US'),
-        unit: conflictCount === 1 ? 'row' : 'rows',
-        scopeNote: 'Two sources disagree (not a finding of misconduct)',
-        targetSectionId: 'profile-relationships',
-        filterRole: 'conflict',
-        plainNote: 'Records where two public sources disagree on a linked detail.',
-        stafferNote: 'projected_relationships where conflict = true.',
-      });
-    }
-    if (parentOrg) {
-      stats.push({
-        label: 'Corporate hierarchy',
-        value: `${parentOrg.subsidiaryCount.toLocaleString('en-US')} linked`,
-        unit: parentOrg.isSelfParent
-          ? parentOrg.subsidiaryCount === 1
-            ? 'subsidiary'
-            : 'subsidiaries'
-          : 'organizations',
-        scopeNote: parentOrg.isSelfParent
-          ? 'Ultimate parent entity'
-          : `Ultimate parent: ${parentOrg.name}`,
-        targetSectionId: 'profile-relationships',
-        filterRole: parentOrg.isSelfParent ? 'subsidiary_of' : 'ultimate_parent',
-        plainNote: 'Recorded parent and subsidiary links in federal disclosures.',
-        stafferNote: 'ultimate_parent hierarchy edges.',
-      });
-    }
-  }
-
-  return { plainSummary, stats };
+        filterRole: 'all',
+        plainNote: 'Direct relationship records tied to this record.',
+        stafferNote: `projected_relationships exact ID ${canonicalEntityId}`,
+      },
+      ...buildCommitteeSeatStat(resolved, asOfPhrase),
+      ...buildDirectionalStats(resolved, asOfPhrase),
+      ...(conflictCount > 0
+        ? [
+            {
+              label: 'Source disagreements',
+              value: conflictCount.toLocaleString('en-US'),
+              unit: conflictCount === 1 ? 'record' : 'records',
+              scopeNote: 'Two sources disagree (not a finding of misconduct)',
+              targetSectionId: 'profile-relationships',
+              filterRole: 'conflict',
+              plainNote: 'Records where two public sources disagree on a linked detail.',
+              stafferNote: 'projected_relationships where conflict = true.',
+            },
+          ]
+        : []),
+      ...buildHierarchyStat(resolved),
+    ],
+  };
 }
 
 export function buildEntityGraphRelationshipsTable(
   resolved: ResolvedEntityGraphRecord
 ): LiveArchetypeDossier['tables'] {
-  const { matchedEdges, totalEdgeCount, conflictCount } = resolved;
+  const { matchedEdges, conflictCount } = resolved;
+  const totalEdgeCount = resolved.allEdges.length;
   if (matchedEdges.length === 0) return [];
   const edgeColumns: LiveArchetypeDossier['tables'][number]['columns'] = [
     { key: 'subject', label: 'Person or organization' },
@@ -352,8 +270,8 @@ export function buildEntityGraphRelationshipsTable(
       isSampled: totalEdgeCount > matchedEdges.length,
       scopeNote:
         totalEdgeCount > matchedEdges.length
-          ? `Showing ${matchedEdges.length.toLocaleString('en-US')} of ${totalEdgeCount.toLocaleString('en-US')} exact relationship records (current and most recent first).`
-          : `${totalEdgeCount.toLocaleString('en-US')} direct relationship ${totalEdgeCount === 1 ? 'record' : 'records'}${conflictCount === 0 ? ' · 0 data discrepancy flags' : ''}.`,
+          ? `Showing ${matchedEdges.length.toLocaleString('en-US')} of ${totalEdgeCount.toLocaleString('en-US')} relationship records, current and most recent first.`
+          : `${totalEdgeCount.toLocaleString('en-US')} direct relationship ${totalEdgeCount === 1 ? 'record' : 'records'}.`,
       columns: edgeColumns,
       rows: matchedEdges.map((e) => {
         const relLabel =

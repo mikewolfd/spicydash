@@ -1,12 +1,14 @@
 import type { ArchetypeSpec } from '../../../data/archetypeRegistry.ts';
 import type { CoverageState } from '../../../types/coverage.ts';
 import type { RollupMode } from '../../../types/navigation.ts';
-import type { DataTableSection } from '../../../types/visualizations.ts';
+import type { DataTableSection, KeyStat } from '../../../types/visualizations.ts';
 import type { LiveArchetypeDossier } from '../../../types/entities.ts';
 import {
   asNumber as n,
+  asOptionalNumber,
   asString as s,
   BILL_TYPE_LABELS,
+  formatOrdinal,
   truncateText as clip,
 } from '../../../utils/civicPrimitives.ts';
 import {
@@ -28,7 +30,6 @@ import { logDegradedRead } from '../../logger.ts';
 import { getLiveManifest } from '../../manifestService.ts';
 import { formatCongressFilter, formatCongressSession } from '../../topics.ts';
 import {
-  readCachedDossierSlice,
   stripDossierHtml,
   type RawDossierRow,
 } from '../dossierHelpers.ts';
@@ -95,21 +96,6 @@ export function extractBillCandidateKeys(rawKey: string): {
   };
 }
 
-function ordinalCongress(num: number): string {
-  const mod100 = num % 100;
-  if (mod100 >= 11 && mod100 <= 13) return `${num}th`;
-  switch (num % 10) {
-    case 1:
-      return `${num}st`;
-    case 2:
-      return `${num}nd`;
-    case 3:
-      return `${num}rd`;
-    default:
-      return `${num}th`;
-  }
-}
-
 async function readBillRowsComplete(
   manifest: ExtendedManifestView,
   tableName: string,
@@ -121,12 +107,12 @@ async function readBillRowsComplete(
     if (congressNum != null) {
       const range = await getTableCongressRange(manifest, tableName, 'bill_id');
       if (range && (congressNum < range.minCongress || congressNum > range.maxCongress)) {
-        const coveredRange = `${ordinalCongress(range.minCongress)}–${ordinalCongress(range.maxCongress)} Congress`;
+        const coveredRange = `${formatOrdinal(range.minCongress)}–${formatOrdinal(range.maxCongress)} Congress`;
         return {
           rows: [],
           coverage: {
             state: 'not_covered',
-            reason: `Source table ${tableName} does not cover the ${ordinalCongress(congressNum)} Congress`,
+            reason: `This source does not cover the ${formatOrdinal(congressNum)} Congress`,
             coveredRange,
           },
         };
@@ -174,8 +160,7 @@ export function matchBillRecordAndSubjects(
       const altCompact = `${s(b.bill_type)}${s(b.bill_number)}${s(b.congress)}`.toLowerCase();
       const altCompact2 = `${s(b.congress)}${s(b.bill_type)}${s(b.bill_number)}`.toLowerCase();
       return idCompact === compact || altCompact === compact || altCompact2 === compact;
-    }) ??
-    billRows.find((b) => lower.length >= 6 && s(b.title).toLowerCase().includes(lower));
+    });
 
   const matchedDiffs = diffRows.filter((d) => {
     const did = s(d.bill_id).toLowerCase();
@@ -244,12 +229,12 @@ export function buildBillDiffTables(
     tables.push({
       id: 'bill-section-changes',
       title: 'Changed bill sections',
-      subtitle: 'Individual sections added, modified, or removed between versions, flagging dollar-amount changes.',
+      subtitle: 'Individual sections added, modified, removed, or moved between versions, flagging dollar-amount changes.',
       sourceTable: 'section_diff_items',
       totalMatches: diffItems.length,
       scopeNote:
         diffItems.length > displayedDiffItems.length
-          ? `Showing ${displayedDiffItems.length} of ${diffItems.length.toLocaleString('en-US')} changed sections across all versions (prioritized by modified, added, removed, and headed sections).`
+          ? `Showing ${displayedDiffItems.length} of ${diffItems.length.toLocaleString('en-US')} section edits and moves across all version comparisons, modified sections first.`
           : undefined,
       coverage: coverageMeta?.diffItems,
       columns: [
@@ -272,6 +257,12 @@ export function buildBillDiffTables(
             heading: clip(s(it.heading) || '—', 140),
             dollars: it.financial_amounts_changed ? 'Funding or dollar amount changed' : '—',
           },
+          cellSubtext:
+            s(it.from_version_code) && s(it.to_version_code)
+              ? {
+                  sec: `${formatBillVersionCode(s(it.from_version_code))} → ${formatBillVersionCode(s(it.to_version_code))}`,
+                }
+              : undefined,
         };
       }),
     });
@@ -349,6 +340,121 @@ export function buildBillDiffTables(
   return tables;
 }
 
+/**
+ * Picks an honest figure for how much a bill's text changed. Published comparisons run
+ * step by step, so adding them up counts a section once per step it changed in.
+ */
+export function summarizeSectionChanges(
+  diffs: RawDossierRow[]
+): { label: string; count: number; note: string } {
+  const changed = (d: RawDossierRow) => n(d.added_count) + n(d.modified_count) + n(d.removed_count);
+  const froms = new Set(diffs.map((d) => s(d.from_version_code)));
+  const tos = new Set(diffs.map((d) => s(d.to_version_code)));
+  const firsts = [...froms].filter((code) => !tos.has(code));
+  const finals = [...tos].filter((code) => !froms.has(code));
+  const firstToFinal =
+    firsts.length === 1 && finals.length === 1
+      ? diffs.find((d) => s(d.from_version_code) === firsts[0] && s(d.to_version_code) === finals[0])
+      : undefined;
+  if (firstToFinal) {
+    return {
+      label: 'Changed sections',
+      count: changed(firstToFinal),
+      note: `Sections added, modified, or removed from ${formatBillVersionCode(firsts[0])} to ${formatBillVersionCode(finals[0])}.`,
+    };
+  }
+  return {
+    label: 'Section edits, all steps',
+    count: diffs.reduce((sum, d) => sum + changed(d), 0),
+    note: `Added up over ${diffs.length} version-to-version comparisons. A section edited at two steps counts twice.`,
+  };
+}
+
+function buildBillStats(params: {
+  matchedBill: RawDossierRow | undefined;
+  matchedDiffs: RawDossierRow[];
+  billSubjects: string[];
+  actionRowCount: number;
+  diffItemRowCount: number;
+  coverageMeta?: BillDiffCoverageMeta;
+}): KeyStat[] {
+  const { matchedBill, matchedDiffs, billSubjects, actionRowCount, coverageMeta } = params;
+  const diffsCoverage: CoverageState =
+    coverageMeta?.diffs ??
+    (matchedDiffs.length > 0
+      ? { state: 'complete', count: matchedDiffs.length }
+      : { state: 'confirmed_empty' });
+  const sectionChanges = summarizeSectionChanges(matchedDiffs);
+  const changesCoverage: CoverageState =
+    matchedDiffs.length === 0
+      ? diffsCoverage.state === 'confirmed_empty'
+        ? { state: 'not_covered', reason: 'No two published versions of this bill were compared.' }
+        : diffsCoverage
+      : { state: 'complete', count: sectionChanges.count };
+  const actionCount = Math.max(actionRowCount, n(matchedBill?.action_count));
+  const actionsCoverage: CoverageState =
+    actionCount > 0
+      ? { state: 'complete', count: actionCount }
+      : coverageMeta?.actions.state === 'not_covered' || coverageMeta?.actions.state === 'failed'
+        ? coverageMeta.actions
+        : { state: 'confirmed_empty' };
+  const cosponsors = asOptionalNumber(matchedBill?.cosponsor_count);
+
+  const stat = (coverage: CoverageState) => {
+    const { displayValue, scopeNote } = formatCoverageStatDisplay(coverage);
+    return { value: displayValue, scopeNote, coverage };
+  };
+  return [
+    {
+      label: 'Version comparisons',
+      ...stat(diffsCoverage),
+      targetSectionId: matchedDiffs.length > 0 ? 'bill-version-diffs' : undefined,
+      plainNote: 'Published text transitions compared section-by-section.',
+      stafferNote: 'section_diffs by bill_id (row-group filtered full read).',
+    },
+    {
+      label: matchedDiffs.length > 0 ? sectionChanges.label : 'Changed sections',
+      ...stat(changesCoverage),
+      targetSectionId: params.diffItemRowCount > 0 ? 'bill-section-changes' : undefined,
+      plainNote:
+        matchedDiffs.length > 0
+          ? sectionChanges.note
+          : 'Sections added, modified, or removed between versions.',
+      stafferNote: 'Added, modified and removed counts from section_diffs.',
+    },
+    billSubjects.length > 0
+      ? {
+          label: 'Policy subjects',
+          value: billSubjects.length.toLocaleString('en-US'),
+          coverage: { state: 'complete' as const, count: billSubjects.length },
+          targetSectionId: 'bill-subjects',
+          plainNote: 'CRS legislative subject tags mapped to this bill.',
+          stafferNote: 'bill_subjects by bill_id (row-group filtered full read).',
+        }
+      : {
+          label: 'Cosponsors',
+          value: cosponsors === null ? 'Not reported' : cosponsors.toLocaleString('en-US'),
+          ...(cosponsors === null
+            ? {}
+            : { coverage: { state: 'complete' as const, count: cosponsors } }),
+          plainNote: 'Lawmakers signed on as cosponsors.',
+          stafferNote: 'congress_bills.cosponsor_count.',
+        },
+    {
+      label: 'Recorded actions',
+      ...stat(actionsCoverage),
+      targetSectionId:
+        actionRowCount > 0 ||
+        actionsCoverage.state === 'not_covered' ||
+        actionsCoverage.state === 'failed'
+          ? 'bill-actions'
+          : undefined,
+      plainNote: 'Legislative actions recorded in Congress.',
+      stafferNote: 'bill_actions by bill_id (row-group filtered full read).',
+    },
+  ];
+}
+
 export function transformBillDiffDossier(
   spec: ArchetypeSpec,
   rollupMode: RollupMode,
@@ -379,8 +485,11 @@ export function transformBillDiffDossier(
     .filter((x) => s(x.bill_id).toLowerCase() === billIdLower)
     .sort((a, b) => s(b.action_date).localeCompare(s(a.action_date)));
   const committees = committeeRows.filter((x) => s(x.bill_id).toLowerCase() === billIdLower);
+  // The source also lists every section that stayed the same between two versions.
   const diffItems = diffItemRows
-    .filter((x) => s(x.bill_id).toLowerCase() === billIdLower)
+    .filter(
+      (x) => s(x.bill_id).toLowerCase() === billIdLower && s(x.op).toLowerCase() !== 'unchanged'
+    )
     .sort((a, b) => {
       const pDiff = billDiffOpPriority(s(a.op)) - billDiffOpPriority(s(b.op));
       if (pDiff !== 0) return pDiff;
@@ -390,13 +499,14 @@ export function transformBillDiffDossier(
       return n(a.seq) - n(b.seq);
     });
 
-  const latestSummaryText = summaries.length
-    ? clip(stripDossierHtml(s(summaries[summaries.length - 1].summary_html)), 420)
+  const bestSummary = selectBestBillSummary(summaries);
+  const latestSummaryText = bestSummary
+    ? clip(stripDossierHtml(s(bestSummary.summary_html)), 420)
     : '';
 
   const congressUrl =
     billCongress && billNum && CONGRESS_BILL_TYPE_SLUGS[billType]
-      ? `https://www.congress.gov/bill/${billCongress}th-congress/${CONGRESS_BILL_TYPE_SLUGS[billType]}/${billNum}`
+      ? `https://www.congress.gov/bill/${formatOrdinal(billCongress)}-congress/${CONGRESS_BILL_TYPE_SLUGS[billType]}/${billNum}`
       : undefined;
 
   const tables = buildBillDiffTables(
@@ -408,43 +518,12 @@ export function transformBillDiffDossier(
     coverageMeta
   );
 
-  const totalChangedSections = matchedDiffs.reduce(
-    (acc, d) => acc + n(d.added_count) + n(d.modified_count) + n(d.removed_count),
-    0
-  );
-
   const sponsorName = normalizeDisplayName(s(matchedBill?.sponsor_full_name));
   const sponsorBio = s(matchedBill?.sponsor_bioguide_id);
   const sessionLabel =
     Number.isInteger(billCongressNum) && billCongressNum > 0
       ? formatCongressSession(billCongressNum)
       : '';
-
-  const diffsCoverage: CoverageState =
-    coverageMeta?.diffs ??
-    (matchedDiffs.length > 0
-      ? { state: 'complete', count: matchedDiffs.length }
-      : { state: 'confirmed_empty' });
-  const changedSectionsCoverage: CoverageState =
-    diffsCoverage.state === 'not_covered' || diffsCoverage.state === 'failed'
-      ? diffsCoverage
-      : totalChangedSections > 0
-        ? { state: 'complete', count: totalChangedSections }
-        : { state: 'confirmed_empty' };
-  const billActionCount =
-    actions.length > 0 ? Math.max(actions.length, n(matchedBill?.action_count)) : n(matchedBill?.action_count);
-  const actionsCoverage: CoverageState =
-    coverageMeta?.actions.state === 'not_covered' || coverageMeta?.actions.state === 'failed'
-      ? billActionCount > 0
-        ? { state: 'complete', count: billActionCount }
-        : coverageMeta.actions
-      : billActionCount > 0
-        ? { state: 'complete', count: billActionCount }
-        : { state: 'confirmed_empty' };
-
-  const diffsFmt = formatCoverageStatDisplay(diffsCoverage);
-  const changedFmt = formatCoverageStatDisplay(changedSectionsCoverage);
-  const actionsFmt = formatCoverageStatDisplay(actionsCoverage);
 
   return {
     key: billId,
@@ -473,7 +552,7 @@ export function transformBillDiffDossier(
     plainSummary:
       latestSummaryText ||
       (s(matchedBill?.latest_action_text)
-        ? `${billCode}. Latest action (${formatCleanDateToken(s(matchedBill?.latest_action_date))}): ${s(matchedBill?.latest_action_text)}.`
+        ? `${billCode}. Latest action (${formatCleanDateToken(s(matchedBill?.latest_action_date))}): ${s(matchedBill?.latest_action_text).replace(/[.\s]+$/, '')}.`
         : `${billCode}${sessionLabel ? ` from the ${sessionLabel}` : ''}${billSubjects.length > 0 ? `, tagged under ${billSubjects.slice(0, 4).join(', ')}${billSubjects.length > 4 ? ` and ${billSubjects.length - 4} more subjects` : ''}` : ''}.`),
     whyItMatters:
       committees.length > 0
@@ -490,62 +569,14 @@ export function transformBillDiffDossier(
         ? [{ label: 'Policy area', value: s(matchedBill?.policy_area), system: 'plain' }]
         : []),
     ],
-    stats: [
-      {
-        label: 'Version comparisons',
-        value: diffsFmt.displayValue,
-        scopeNote: diffsFmt.scopeNote,
-        coverage: diffsCoverage,
-        targetSectionId: matchedDiffs.length > 0 ? 'bill-version-diffs' : undefined,
-        plainNote: 'Published text transitions compared section-by-section.',
-        stafferNote: 'section_diffs by bill_id (row-group filtered full read).',
-      },
-      {
-        label: 'Changed sections',
-        value: changedFmt.displayValue,
-        scopeNote: changedFmt.scopeNote,
-        coverage: changedSectionsCoverage,
-        targetSectionId: diffItems.length > 0 ? 'bill-section-changes' : undefined,
-        plainNote: 'Added, modified, and removed sections across versions.',
-        stafferNote: 'Sum of added/modified/removed counts from section_diffs.',
-      },
-      ...(billSubjects.length > 0
-        ? [
-            {
-              label: 'Policy subjects',
-              value: billSubjects.length.toLocaleString('en-US'),
-              coverage: { state: 'complete' as const, count: billSubjects.length },
-              targetSectionId: 'bill-subjects',
-              plainNote: 'CRS legislative subject tags mapped to this bill.',
-              stafferNote: 'bill_subjects by bill_id (row-group filtered full read).',
-            },
-          ]
-        : [
-            {
-              label: 'Cosponsors',
-              value: matchedBill
-                ? n(matchedBill.cosponsor_count).toLocaleString('en-US')
-                : 'Not covered',
-              coverage: matchedBill
-                ? { state: 'complete' as const, count: n(matchedBill.cosponsor_count) }
-                : { state: 'not_loaded' as const, reason: 'Bill metadata row unavailable.' },
-              plainNote: 'Lawmakers signed on as cosponsors.',
-              stafferNote: 'congress_bills.cosponsor_count.',
-            },
-          ]),
-      {
-        label: 'Recorded actions',
-        value: actionsFmt.displayValue,
-        scopeNote: actionsFmt.scopeNote,
-        coverage: actionsCoverage,
-        targetSectionId:
-          actions.length > 0 || actionsCoverage.state === 'not_covered' || actionsCoverage.state === 'failed'
-            ? 'bill-actions'
-            : undefined,
-        plainNote: 'Legislative actions recorded in Congress.',
-        stafferNote: 'bill_actions by bill_id (row-group filtered full read).',
-      },
-    ],
+    stats: buildBillStats({
+      matchedBill,
+      matchedDiffs,
+      billSubjects,
+      actionRowCount: actions.length,
+      diffItemRowCount: diffItems.length,
+      coverageMeta,
+    }),
     relationships: [],
     tables,
     ddkTables: [
@@ -596,8 +627,10 @@ export async function buildBillDiffDossier(
   key: string,
   rollupMode: RollupMode
 ): Promise<LiveArchetypeDossier | null> {
-  const manifest = await getLiveManifest();
   const { keys: candidateKeys, congressNum } = extractBillCandidateKeys(key);
+  // Only a bill number identifies a bill. Words from a title belong in search.
+  if (congressNum === null) return null;
+  const manifest = await getLiveManifest();
 
   const billCols = [
     'bill_id',
@@ -629,124 +662,50 @@ export async function buildBillDiffDossier(
     'item_count',
   ];
 
-  // Fast row-group-filtered lookup across ALL row groups when the key looks like a bill ID
-  const isBillIdLike = congressNum != null;
-
-  let billsRows: RawDossierRow[];
-  let diffsRes: { rows: RawDossierRow[]; coverage: CoverageState };
-  let subjectsRes: { rows: RawDossierRow[]; coverage: CoverageState };
-  let actionsRes: { rows: RawDossierRow[]; coverage: CoverageState };
-  let committeesRes: { rows: RawDossierRow[]; coverage: CoverageState };
-  let diffItemsRes: { rows: RawDossierRow[]; coverage: CoverageState };
-
-  if (isBillIdLike) {
-    const [bRes, dRes, sRes, aRes, cRes, diRes] = await Promise.all([
-      readBillRowsComplete(manifest, 'congress_bills', candidateKeys, billCols, congressNum),
-      readBillRowsComplete(manifest, 'section_diffs', candidateKeys, diffCols, congressNum),
-      readBillRowsComplete(manifest, 'bill_subjects', candidateKeys, ['bill_id', 'subjects'], congressNum),
-      readBillRowsComplete(
-        manifest,
-        'bill_actions',
-        candidateKeys,
-        ['bill_id', 'action_date', 'action_text', 'action_type', 'source_system_name'],
-        congressNum
-      ),
-      readBillRowsComplete(
-        manifest,
-        'bill_committees',
-        candidateKeys,
-        ['bill_id', 'system_code', 'name', 'chamber'],
-        congressNum
-      ),
-      readBillRowsComplete(
-        manifest,
-        'section_diff_items',
-        candidateKeys,
-        ['bill_id', 'from_version_code', 'to_version_code', 'seq', 'op', 'section_number', 'heading', 'financial_amounts_changed'],
-        congressNum
-      ),
-    ]);
-    billsRows = bRes.rows;
-    diffsRes = dRes;
-    subjectsRes = sRes;
-    actionsRes = aRes;
-    committeesRes = cRes;
-    diffItemsRes = diRes;
-  } else {
-    const [bSlice, dSlice, sSlice] = await Promise.all([
-      readCachedDossierSlice('congress_bills', billCols, 10000, false),
-      readCachedDossierSlice('section_diffs', diffCols, 12000),
-      readCachedDossierSlice('bill_subjects', ['bill_id', 'subjects'], 250000, false),
-    ]);
-    billsRows = bSlice.rows;
-    diffsRes = {
-      rows: dSlice.rows,
-      coverage: {
-        state: 'partial_sample',
-        loadedRows: dSlice.rows.length,
-        sourceTotalRows: dSlice.totalRows,
-        matchedInSample: 0,
-        reason: 'title search fallback',
-      },
-    };
-    subjectsRes = {
-      rows: sSlice.rows,
-      coverage: {
-        state: 'partial_sample',
-        loadedRows: sSlice.rows.length,
-        sourceTotalRows: sSlice.totalRows,
-        matchedInSample: 0,
-        reason: 'title search fallback',
-      },
-    };
-    actionsRes = { rows: [], coverage: { state: 'not_loaded', reason: 'Pending bill ID resolution.' } };
-    committeesRes = { rows: [], coverage: { state: 'not_loaded', reason: 'Pending bill ID resolution.' } };
-    diffItemsRes = { rows: [], coverage: { state: 'not_loaded', reason: 'Pending bill ID resolution.' } };
-  }
+  const [billsRes, diffsRes, subjectsRes, actionsRes, committeesRes, diffItemsRes] = await Promise.all([
+    readBillRowsComplete(manifest, 'congress_bills', candidateKeys, billCols, congressNum),
+    readBillRowsComplete(manifest, 'section_diffs', candidateKeys, diffCols, congressNum),
+    readBillRowsComplete(manifest, 'bill_subjects', candidateKeys, ['bill_id', 'subjects'], congressNum),
+    readBillRowsComplete(
+      manifest,
+      'bill_actions',
+      candidateKeys,
+      ['bill_id', 'action_date', 'action_text', 'action_type', 'source_system_name'],
+      congressNum
+    ),
+    readBillRowsComplete(
+      manifest,
+      'bill_committees',
+      candidateKeys,
+      ['bill_id', 'system_code', 'name', 'chamber'],
+      congressNum
+    ),
+    readBillRowsComplete(
+      manifest,
+      'section_diff_items',
+      candidateKeys,
+      ['bill_id', 'from_version_code', 'to_version_code', 'seq', 'op', 'section_number', 'heading', 'financial_amounts_changed'],
+      congressNum
+    ),
+  ]);
 
   const { matchedBill, matchedDiffs, matchedSubjectRow, billSubjects } = matchBillRecordAndSubjects(
     key,
-    billsRows,
+    billsRes.rows,
     diffsRes.rows,
     subjectsRes.rows
   );
 
-  if (!matchedBill && !matchedDiffs.length && !matchedSubjectRow) return null;
+  if (!matchedBill && !matchedDiffs.length && !matchedSubjectRow) {
+    if (billsRes.coverage.state === 'failed') {
+      throw new Error('Congressional bills could not be read');
+    }
+    return null;
+  }
 
   const billId = s(
     matchedBill?.bill_id || matchedDiffs[0]?.bill_id || matchedSubjectRow?.bill_id || key.trim()
   );
-
-  if (!isBillIdLike) {
-    const resolved = extractBillCandidateKeys(billId);
-    const resolvedCong =
-      Number(s(matchedBill?.congress)) > 0
-        ? Number(s(matchedBill?.congress))
-        : resolved.congressNum ?? congressNum;
-    [actionsRes, committeesRes, diffItemsRes] = await Promise.all([
-      readBillRowsComplete(
-        manifest,
-        'bill_actions',
-        resolved.keys,
-        ['bill_id', 'action_date', 'action_text', 'action_type', 'source_system_name'],
-        resolvedCong
-      ),
-      readBillRowsComplete(
-        manifest,
-        'bill_committees',
-        resolved.keys,
-        ['bill_id', 'system_code', 'name', 'chamber'],
-        resolvedCong
-      ),
-      readBillRowsComplete(
-        manifest,
-        'section_diff_items',
-        resolved.keys,
-        ['bill_id', 'from_version_code', 'to_version_code', 'seq', 'op', 'section_number', 'heading', 'financial_amounts_changed'],
-        resolvedCong
-      ),
-    ]);
-  }
 
   return transformBillDiffDossier(
     spec,

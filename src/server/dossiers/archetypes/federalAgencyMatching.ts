@@ -1,9 +1,11 @@
 import type { GraphEdgeRecord } from '../../../types/graph.ts';
 import type { LiveArchetypeDossier } from '../../../types/entities.ts';
+import { escapeRegExp } from '../../../utils/civicPrimitives.ts';
 import {
   cleanRoleDetail,
   normalizeDisplayName,
 } from '../../../utils/displayNormalization.ts';
+import { getAgencyNameVariants } from '../../../utils/federalAgencyMatching.ts';
 import {
   cleanTreasuryAccountLabel,
   extractTreasuryAccountSymbol,
@@ -89,30 +91,80 @@ export function humanizeAgencyRelatedEdges(
   }));
 }
 
+const isTasScheme = (scheme: string): boolean => scheme.includes('treasury-account-symbol');
+const isSelfAgencyConcept = (scheme: string): boolean => scheme.includes('us-civic-agencies');
+
+const normalizeAccountName = (raw: string): string =>
+  raw
+    .toLowerCase()
+    .replace(/&/g, ' and ')
+    .replace(/\bu\.?s\.?(?=\s|$)|\bunited states\b/g, ' ')
+    .replace(/[^a-z0-9,]+/g, ' ')
+    .replace(/\s*,\s*(?:the )?/g, ',')
+    .trim()
+    .replace(/^the /, '');
+
+const treasuryAgencyCode = (resource: string): string =>
+  resource.match(/^urn:ref:treasury-account:(\d{3})/i)?.[1] ?? '';
+
+/**
+ * Finds an agency's Treasury accounts. Labels read "Owner — Account title, Bureau, Department",
+ * so an account belongs to an agency when it carries the three-digit Treasury code the agency
+ * owns, or when the agency's whole name is one of the comma-separated parts.
+ */
+export function matchTreasuryAccounts(
+  accounts: RefspecAtlasConceptRow[],
+  agencyName: string
+): RefspecAtlasConceptRow[] {
+  const names = new Set(getAgencyNameVariants(agencyName).map(normalizeAccountName));
+  const parsed = accounts.map((account) => {
+    const divider = account.pref_label.indexOf(' — ');
+    return {
+      account,
+      code: treasuryAgencyCode(account.resource),
+      owner: normalizeAccountName(divider > 0 ? account.pref_label.slice(0, divider) : ''),
+      title: normalizeAccountName(
+        divider > 0 ? account.pref_label.slice(divider + 3) : account.pref_label
+      ),
+    };
+  });
+  const ownCodes = new Set(
+    parsed.filter((p) => p.code && names.has(p.owner)).map((p) => p.code)
+  );
+  return parsed
+    .filter(
+      (p) => ownCodes.has(p.code) || [...names].some((name) => `,${p.title},`.includes(`,${name},`))
+    )
+    .map((p) => p.account);
+}
+
+/** Whole-name match, so "Labor Department" is not found inside a longer word or phrase part. */
+function buildNamePatterns(names: string[]): RegExp[] {
+  return names
+    .filter((name) => name.length >= 8)
+    .map((name) => new RegExp(`(?<![\\w-])${escapeRegExp(name)}(?![\\w-])`, 'i'));
+}
+
 export function matchAgencyAtlasConcepts(
   atlasConcepts: RefspecAtlasConceptRow[],
   agency: RefspecAgencyRow,
-  agencyName: string,
-  lowerVariants: string[]
+  agencyName: string
 ): {
   matchedLegalConcepts: RefspecAtlasConceptRow[];
   matchedBudgetAccounts: AgencyBudgetAccountItem[];
 } {
-  const rawMatchedConcepts = atlasConcepts.filter((c) => {
-    const lbl = c.pref_label.toLowerCase();
-    const nameHit = lowerVariants.some((v) => v.length >= 8 && lbl.includes(v));
-    const cfrHit =
-      c.scheme.includes('cfr-subject-index') &&
-      matchesAgencyPrimaryCfr(c.resource, agency.short_name, agency.regulations_gov_codes);
-    return nameHit || cfrHit;
+  const namePatterns = buildNamePatterns(getAgencyNameVariants(agencyName));
+  const legalConcepts = atlasConcepts.filter((c) => {
+    if (isTasScheme(c.scheme) || isSelfAgencyConcept(c.scheme)) return false;
+    return (
+      namePatterns.some((pattern) => pattern.test(c.pref_label)) ||
+      (c.scheme.includes('cfr-subject-index') &&
+        matchesAgencyPrimaryCfr(c.resource, agency.short_name, agency.regulations_gov_codes))
+    );
   });
 
-  const isTasScheme = (scheme: string) => scheme.includes('treasury-account-symbol');
-  const isSelfAgencyConcept = (scheme: string) => scheme.includes('us-civic-agencies');
-
   const seenLegalKey = new Set<string>();
-  const matchedLegalConcepts = rawMatchedConcepts
-    .filter((c) => !isTasScheme(c.scheme) && !isSelfAgencyConcept(c.scheme))
+  const matchedLegalConcepts = legalConcepts
     .sort((a, b) => {
       const rank = (s: string) =>
         s.includes('cfr-subject-index')
@@ -149,8 +201,10 @@ export function matchAgencyAtlasConcepts(
     });
 
   const seenTasKey = new Set<string>();
-  const matchedBudgetAccounts = rawMatchedConcepts
-    .filter((c) => isTasScheme(c.scheme))
+  const matchedBudgetAccounts = matchTreasuryAccounts(
+    atlasConcepts.filter((c) => isTasScheme(c.scheme)),
+    agencyName
+  )
     .map((c) => {
       const parsed = extractTreasuryAccountSymbol(c.resource);
       const cleanName = cleanTreasuryAccountLabel(c.pref_label, agencyName);
@@ -170,6 +224,18 @@ export function matchAgencyAtlasConcepts(
     .sort((a, b) => a.name.localeCompare(b.name) || a.symbol.localeCompare(b.symbol));
 
   return { matchedLegalConcepts, matchedBudgetAccounts };
+}
+
+const ALIAS_KINDS: Record<string, string | undefined> = {
+  same: 'Alternate name',
+  partOf: 'Part of this agency',
+};
+
+/** The registry keeps names as lower-case search keys without punctuation. */
+function formatAliasName(nameKey: string): string {
+  return normalizeDisplayName(
+    nameKey.replace(/(\w) s(?=\s|$)/g, "$1's").replace(/\s+of$/i, '')
+  );
 }
 
 export function buildAgencyHierarchyTable(
@@ -207,8 +273,8 @@ export function buildAgencyHierarchyTable(
   const labels = registryNames.map((al) => ({
     id: al.alias_id,
     cells: {
-      name: al.name_key,
-      kind: al.fr_relation === 'same' ? 'Alternate name' : 'Part of this agency',
+      name: formatAliasName(al.name_key),
+      kind: ALIAS_KINDS[al.fr_relation] ?? 'Related name',
       code: '—',
     },
   }));

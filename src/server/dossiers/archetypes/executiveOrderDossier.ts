@@ -17,6 +17,7 @@ import type {
 } from '../../graph/graphTypes.ts';
 import { buildStaleDataNotice } from '../../graph/staleFallback.ts';
 import {
+  buildCandidateMatchesDossier,
   buildNotFoundDossier,
   type ArchetypeDossierContext,
 } from '../dossierContext.ts';
@@ -30,12 +31,27 @@ export function matchExecutiveOrderByKey(
     .trim();
   const lowerKey = key.toLowerCase();
 
+  // A correction notice can carry the order's number; the longest text is the order itself.
+  const [byNumber] = orders
+    .filter((o) => o.eoNumber && o.eoNumber === cleanedNum)
+    .sort((a, b) => b.bodyText.length - a.bodyText.length);
   const matched =
-    orders.find((o) => o.eoNumber && o.eoNumber === cleanedNum) ??
-    orders.find((o) => o.documentNumber && o.documentNumber.toLowerCase() === lowerKey) ??
-    orders.find((o) => o.title.toLowerCase() === lowerKey);
+    byNumber ??
+    orders.find((o) => o.documentNumber && o.documentNumber.toLowerCase() === lowerKey);
+  if (matched) return { matched, cleanedNum };
 
-  return { matched, cleanedNum };
+  // Titles repeat ("Adjustments of Certain Rates of Pay" is issued yearly), so a title
+  // identifies an order only when exactly one carries it.
+  const byTitle = findExecutiveOrdersByTitle(orders, key);
+  return { matched: byTitle.length === 1 ? byTitle[0] : undefined, cleanedNum };
+}
+
+export function findExecutiveOrdersByTitle(
+  orders: ExecutiveOrderArchiveRow[],
+  key: string
+): ExecutiveOrderArchiveRow[] {
+  const lowerKey = key.trim().toLowerCase();
+  return lowerKey ? orders.filter((o) => o.title.toLowerCase() === lowerKey) : [];
 }
 
 export function assembleExecutiveOrderDossier(
@@ -44,14 +60,14 @@ export function assembleExecutiveOrderDossier(
   key: string,
   rollupMode: RollupMode,
   matched: ExecutiveOrderArchiveRow,
-  cleanedNum: string,
   eoArchive: { stale: boolean; asOf: string | null },
   agencies: RefspecAgencyRow[]
 ): LiveArchetypeDossier {
-  const eoNum = matched.eoNumber || (/^\d{4,5}$/.test(cleanedNum) ? cleanedNum : '');
+  const eoNum = matched.eoNumber;
   const docNum = matched.documentNumber || '';
   const eoTitle = matched.title || key;
-  const president = matched.president || 'White House';
+  // The archive loader writes "White House" when the source names no president.
+  const president = matched.president === 'White House' ? '' : matched.president;
   const signingDate = matched.signingDate || '';
   const pubDate = matched.publicationDate || '';
   const links = { htmlUrl: matched.htmlUrl, pdfUrl: matched.pdfUrl };
@@ -122,10 +138,16 @@ export function assembleExecutiveOrderDossier(
         : `${parsedSections.wordCount.toLocaleString('en-US')} words`;
     identifiers.push({ label: 'Length', value: lengthLabel, system: 'plain' });
   }
-  identifiers.push({ label: 'Issuing president', value: president, system: 'plain' });
+  if (president) {
+    identifiers.push({ label: 'Issuing president', value: president, system: 'plain' });
+  }
 
   const subtitleParts = [
-    signingDate ? `Signed ${signingDate} by President ${president}` : `President ${president}`,
+    signingDate
+      ? `Signed ${signingDate}${president ? ` by President ${president}` : ''}`
+      : president
+        ? `President ${president}`
+        : '',
     pubDate ? `Published ${pubDate}` : '',
   ].filter(Boolean);
 
@@ -155,7 +177,7 @@ export function assembleExecutiveOrderDossier(
     ...(eoStaleData ? { staleData: eoStaleData } : {}),
     plainSummary:
       parsedSections.leadSummary ||
-      `President ${president} signed ${eoNum ? `Executive Order ${eoNum}` : 'this executive order'}${signingDate ? ` on ${signingDate}` : ''}${pubDate ? ` (published in the Federal Register on ${pubDate})` : ''}.`,
+      `${eoNum ? `Executive Order ${eoNum}` : 'This executive order'} was signed${president ? ` by President ${president}` : ''}${signingDate ? ` on ${signingDate}` : ''}${pubDate ? ` and published in the Federal Register on ${pubDate}` : ''}.`,
     whyItMatters: '',
     externalLinks,
     identifiersHeading: 'Document record',
@@ -195,9 +217,24 @@ export async function buildExecutiveOrderDossier(
 ): Promise<LiveArchetypeDossier> {
   const { spec, archetype, key, rollupMode, data } = ctx;
   const eoArchive = await getExecutiveOrderArchive();
-  const { matched, cleanedNum } = matchExecutiveOrderByKey(eoArchive.rows, key);
+  const { matched } = matchExecutiveOrderByKey(eoArchive.rows, key);
   if (!matched) {
-    return buildNotFoundDossier(spec, key, rollupMode);
+    if (eoArchive.failed) {
+      throw new Error('Executive Orders archive could not be read');
+    }
+    const sameTitle = findExecutiveOrdersByTitle(eoArchive.rows, key);
+    if (sameTitle.length === 0) return buildNotFoundDossier(spec, key, rollupMode);
+    return buildCandidateMatchesDossier(
+      spec,
+      key,
+      rollupMode,
+      sameTitle.map((o) => ({
+        key: o.eoNumber || o.documentNumber,
+        name: o.eoNumber ? `Executive Order ${o.eoNumber}: ${o.title}` : o.title,
+        detail: o.signingDate || o.publicationDate,
+      })),
+      'Signed'
+    );
   }
   return assembleExecutiveOrderDossier(
     spec,
@@ -205,7 +242,6 @@ export async function buildExecutiveOrderDossier(
     key,
     rollupMode,
     matched,
-    cleanedNum,
     eoArchive,
     data.agencies
   );

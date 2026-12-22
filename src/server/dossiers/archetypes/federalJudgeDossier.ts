@@ -6,233 +6,82 @@ import type { LiveArchetypeDossier } from '../../../types/entities.ts';
 import {
   asNumber as n,
   asString as s,
-  truncateText as clip,
 } from '../../../utils/civicPrimitives.ts';
 import {
   normalizeDisplayName,
   normalizeJudgeLookupName,
 } from '../../../utils/displayNormalization.ts';
+import { formatCleanDateToken } from '../../../utils/civicLabelFormatters.ts';
 import {
-  formatCleanDateToken,
-} from '../../../utils/civicLabelFormatters.ts';
+  buildCandidateMatchesDossier,
+  type CandidateMatch,
+} from '../dossierContext.ts';
 import {
-  readCachedDossierSlice,
+  readWholeDossierTable,
+  requireReadableSource,
   type RawDossierRow,
 } from '../dossierHelpers.ts';
+import {
+  buildJudicialDisclosureStats,
+  buildJudicialDisclosureTables,
+  collectJudgeDisclosures,
+  describeJudgeDisclosures,
+  type JudgeSliceCoverages,
+} from './judgeDisclosures.ts';
+import {
+  courtListenerJudgeKey,
+  findCourtPersonForFjcJudge,
+  findCourtPersonMatches,
+  findFjcJudgeMatches,
+  findJudgesBySlug,
+} from './judgeIdentity.ts';
 
-interface JudgeLookupTokens {
-  trimmed: string;
-  cleanedKey: string;
-  norm: string;
-  firstTok: string;
-  lastTok: string;
-}
+const NOT_REPORTED = 'Not reported';
 
-function parseJudgeLookupTokens(key: string): JudgeLookupTokens {
-  const trimmed = key.trim();
-  const cleanedKey = normalizeJudgeLookupName(trimmed);
-  const norm = cleanedKey.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-  const normTokens = norm.split(' ').filter(Boolean);
-  return {
-    trimmed,
-    cleanedKey,
-    norm,
-    firstTok: normTokens[0] || '',
-    lastTok: normTokens[normTokens.length - 1] || '',
-  };
-}
-
-export function matchFjcJudgeRow(judges: RawDossierRow[], key: string): RawDossierRow | undefined {
-  const { trimmed, norm, firstTok, lastTok } = parseJudgeLookupTokens(key);
-  return (
-    judges.find((j) => s(j.nid) === trimmed || s(j.jid_raw) === trimmed) ??
-    judges.find((j) => {
-      const full = `${s(j.first_name)} ${s(j.last_name)}`.trim().toLowerCase().replace(/[^a-z0-9]+/g, ' ');
-      const fullMid = `${s(j.first_name)} ${s(j.middle_name_raw)} ${s(j.last_name)}`
-        .replace(/[^a-z0-9]+/gi, ' ')
-        .trim()
-        .toLowerCase();
-      return full === norm || fullMid === norm;
-    }) ??
-    judges.find((j) => {
-      const full = `${s(j.first_name)} ${s(j.middle_name_raw)} ${s(j.last_name)}`
-        .replace(/[^a-z0-9]+/gi, ' ')
-        .trim()
-        .toLowerCase();
-      return (
-        norm.length >= 5 &&
-        (full.includes(norm) ||
-          (firstTok.length >= 2 &&
-            lastTok.length >= 3 &&
-            s(j.first_name).toLowerCase() === firstTok &&
-            s(j.last_name).toLowerCase() === lastTok))
-      );
-    })
+function fjcDisplayName(judge: RawDossierRow): string {
+  return normalizeDisplayName(
+    [s(judge.first_name), s(judge.middle_name_raw), s(judge.last_name), s(judge.suffix_raw)]
+      .filter(Boolean)
+      .join(' ')
   );
 }
 
-interface JudgeSliceCoverages {
-  appts?: CoverageState;
-  disc?: CoverageState;
-  reimb?: CoverageState;
-  gifts?: CoverageState;
+function courtPersonDisplayName(person: RawDossierRow): string {
+  const suffix = s(person.name_suffix);
+  const roman: Record<string, string | undefined> = { '2': 'II', '3': 'III', '4': 'IV' };
+  const name = normalizeDisplayName(
+    [s(person.name_first), s(person.name_middle), s(person.name_last), roman[suffix] ?? suffix]
+      .filter(Boolean)
+      .join(' ')
+  );
+  return normalizeJudgeLookupName(name) || name;
 }
 
-function buildJudicialDisclosureTables(
-  reimb: RawDossierRow[],
-  gifts: RawDossierRow[],
-  discYearById: Map<string, string>,
-  discRows?: RawDossierRow[],
-  coverages?: JudgeSliceCoverages
-): DataTableSection[] {
-  const tables: DataTableSection[] = [];
-  if (reimb.length > 0) {
-    tables.push({
-      id: 'judge-reimbursements',
-      title: 'Privately funded travel reimbursements',
-      subtitle: 'Travel, speaking, and seminar reimbursements disclosed on annual judicial financial reports.',
-      sourceTable: 'court_financial_disclosure_reimbursements',
-      ...(coverages?.reimb ? { coverage: coverages.reimb } : {}),
-      columns: [
-        { key: 'year', label: 'Year', mono: true },
-        { key: 'source', label: 'Sponsoring organization' },
-        { key: 'location', label: 'Location' },
-        { key: 'purpose', label: 'Purpose or event' },
-      ],
-      rows: reimb.slice(0, 60).map((r, idx) => ({
-        id: `reimb-${idx}`,
-        cells: {
-          year: discYearById.get(s(r.financial_disclosure_id)) || formatCleanDateToken(s(r.date_raw)) || '—',
-          source: normalizeDisplayName(s(r.source)) || '—',
-          location: s(r.location) || '—',
-          purpose: clip(s(r.purpose) || '—', 140),
-        },
-      })),
-    });
-  }
-  if (gifts.length > 0) {
-    tables.push({
-      id: 'judge-gifts',
-      title: 'Disclosed judicial gifts',
-      subtitle: 'Reportable gifts recorded in judicial financial disclosure filings.',
-      sourceTable: 'court_financial_disclosure_gifts',
-      ...(coverages?.gifts ? { coverage: coverages.gifts } : {}),
-      columns: [
-        { key: 'year', label: 'Year', mono: true },
-        { key: 'source', label: 'Gift source' },
-        { key: 'description', label: 'Description' },
-        { key: 'value', label: 'Reported value', align: 'right', mono: true },
-      ],
-      rows: gifts.slice(0, 40).map((g, idx) => ({
-        id: `gift-${idx}`,
-        cells: {
-          year: discYearById.get(s(g.financial_disclosure_id)) || '—',
-          source: normalizeDisplayName(s(g.source)) || '—',
-          description: clip(s(g.description) || '—', 120),
-          value: s(g.value) || '—',
-        },
-      })),
-    });
-  }
-  if (discRows && discRows.length > 0) {
-    tables.push({
-      id: 'judge-disclosures',
-      title: 'Annual judicial financial disclosures',
-      subtitle: 'Financial disclosure filings archived in CourtListener.',
-      sourceTable: 'court_financial_disclosures',
-      ...(coverages?.disc ? { coverage: coverages.disc } : {}),
-      columns: [
-        { key: 'year', label: 'Year', mono: true },
-        { key: 'reportType', label: 'Report type' },
-        { key: 'id', label: 'Disclosure ID', mono: true },
-      ],
-      rows: [...discRows]
-        .sort((a, b) => s(b.year).localeCompare(s(a.year)))
-        .slice(0, 40)
-        .map((d, idx) => ({
-          id: `disc-${idx}`,
-          cells: {
-            year: s(d.year) || '—',
-            reportType: s(d.report_type) || 'Annual financial disclosure',
-            id: s(d.financial_disclosure_id) || '—',
-          },
-        })),
-    });
-  }
-  return tables;
-}
-
-export function transformCourtPeopleFallbackDossier(
+export function transformCourtPeopleDossier(
   spec: ArchetypeSpec,
-  key: string,
   rollupMode: RollupMode,
-  peopleRows: RawDossierRow[],
-  discRowsAll: RawDossierRow[],
-  reimbRows: RawDossierRow[],
+  person: RawDossierRow,
+  disclosureRows: RawDossierRow[],
+  tripRows: RawDossierRow[],
   giftRows: RawDossierRow[],
   coverages?: JudgeSliceCoverages
-): LiveArchetypeDossier | null {
-  const { trimmed, cleanedKey, norm, firstTok, lastTok } = parseJudgeLookupTokens(key);
-  const cp =
-    peopleRows.find((p) => s(p.person_id) === trimmed || s(p.slug).toLowerCase() === trimmed.toLowerCase()) ??
-    peopleRows.find((p) => {
-      const full = `${s(p.name_first)} ${s(p.name_last)}`.replace(/[^a-z0-9]+/gi, ' ').trim().toLowerCase();
-      const fullMid = `${s(p.name_first)} ${s(p.name_middle)} ${s(p.name_last)}`.replace(/[^a-z0-9]+/gi, ' ').trim().toLowerCase();
-      return (
-        full === norm ||
-        fullMid === norm ||
-        (firstTok.length >= 2 &&
-          lastTok.length >= 3 &&
-          s(p.name_first).toLowerCase() === firstTok &&
-          s(p.name_last).toLowerCase() === lastTok)
-      );
-    });
-  if (!cp) return null;
+): LiveArchetypeDossier {
+  const pid = s(person.person_id);
+  const name = courtPersonDisplayName(person);
+  const records = collectJudgeDisclosures(pid, disclosureRows, tripRows, giftRows);
+  const disclosures = describeJudgeDisclosures(records);
+  const clUrl = `https://www.courtlistener.com/person/${encodeURIComponent(pid)}/${
+    s(person.slug) ? `${encodeURIComponent(s(person.slug))}/` : ''
+  }`;
+  const birthplace = [s(person.dob_city), s(person.dob_state)].filter(Boolean).join(', ');
 
-  const pid = s(cp.person_id);
-  const cpName =
-    normalizeDisplayName(
-      [s(cp.name_first), s(cp.name_middle), s(cp.name_last), s(cp.name_suffix)].filter(Boolean).join(' ')
-    ) || cleanedKey;
-  const discIds = new Set<string>();
-  const discYearById = new Map<string, string>();
-  const discRows: RawDossierRow[] = [];
-  for (const d of discRowsAll) {
-    if (s(d.person_id) === pid) {
-      const did = s(d.financial_disclosure_id);
-      discIds.add(did);
-      discYearById.set(did, s(d.year));
-      discRows.push(d);
-    }
-  }
-  const reimb = reimbRows
-    .filter((r) => discIds.has(s(r.financial_disclosure_id)))
-    .sort((a, b) =>
-      (discYearById.get(s(b.financial_disclosure_id)) || '').localeCompare(
-        discYearById.get(s(a.financial_disclosure_id)) || ''
-      )
-    );
-  const gifts = giftRows
-    .filter((g) => discIds.has(s(g.financial_disclosure_id)))
-    .sort((a, b) =>
-      (discYearById.get(s(b.financial_disclosure_id)) || '').localeCompare(
-        discYearById.get(s(a.financial_disclosure_id)) || ''
-      )
-    );
-
-  const cpTables = buildJudicialDisclosureTables(reimb, gifts, discYearById, discRows, coverages);
-  const clUrl = s(cp.slug)
-    ? `https://www.courtlistener.com/person/${encodeURIComponent(pid)}/${encodeURIComponent(s(cp.slug))}/`
-    : `https://www.courtlistener.com/person/${encodeURIComponent(pid)}/`;
-
-  const cleanCpTitle = normalizeJudgeLookupName(cpName) || cpName;
   return {
-    key: cleanCpTitle,
+    key: courtListenerJudgeKey(pid),
     archetype: 'federal-judge',
-    archetypeLabel: 'Federal judicial officer',
+    archetypeLabel: records.reports.length > 0 ? 'Federal judicial officer' : 'Judge',
     engineGroup: spec.engineGroup,
-    title: cleanCpTitle,
-    subtitle: 'Federal judge or judicial officer · CourtListener disclosure profile',
+    title: name,
+    subtitle: 'Judge listed by CourtListener',
     catalogSources: ['spicygov'],
     servingTable: 'court_people',
     rollupMode,
@@ -241,35 +90,32 @@ export function transformCourtPeopleFallbackDossier(
     notableTwoHopPaths: [],
     precomputedTrails: [],
     conflictCount: 0,
-    plainSummary: `${cleanCpTitle} is indexed in the CourtListener judicial directory with ${discIds.size} financial disclosure ${discIds.size === 1 ? 'filing' : 'filings'}, ${reimb.length} travel ${reimb.length === 1 ? 'reimbursement' : 'reimbursements'}, and ${gifts.length} disclosed ${gifts.length === 1 ? 'gift' : 'gifts'}.`,
-    whyItMatters:
-      'Tracks financial disclosures, travel reimbursements, and gifts for bankruptcy, magistrate, and federal judicial officers alongside Article III judges.',
+    plainSummary: disclosures
+      ? `${name} filed ${disclosures}.`
+      : `${name} is listed in the CourtListener directory of judges. We have no financial disclosure reports for this judge.`,
+    whyItMatters: '',
     externalLinks: [{ label: 'CourtListener judge profile', url: clUrl }],
     identifiersHeading: 'Judicial record',
     identifiers: [
       { label: 'CourtListener ID', value: pid, system: 'plain', href: clUrl },
-      ...(s(cp.dob_city) || s(cp.dob_state)
-        ? [{ label: 'Birthplace', value: [s(cp.dob_city), s(cp.dob_state)].filter(Boolean).join(', '), system: 'plain' }]
-        : []),
+      ...(birthplace ? [{ label: 'Birthplace', value: birthplace, system: 'plain' }] : []),
     ],
-    stats: buildJudicialDisclosureStats({
-      disclosureCount: discIds.size,
-      reimbCount: reimb.length,
-      giftCount: gifts.length,
-      disclosureTargetSectionId: discRows.length > 0 ? 'judge-disclosures' : undefined,
-      disclosureStafferNote: 'court_financial_disclosures by person_id.',
-    }),
+    stats: buildJudicialDisclosureStats(
+      records,
+      coverages,
+      'court_financial_disclosures by person_id.'
+    ),
     relationships: [],
-    tables: cpTables,
+    tables: buildJudicialDisclosureTables(records, coverages),
     ddkTables: [
       {
         tableName: 'court_people',
-        plainRole: 'CourtListener judicial directory (Article III, Bankruptcy, and Magistrate judges)',
+        plainRole: 'CourtListener directory of judges',
         filterHint: `person_id = ${pid}`,
       },
       {
         tableName: 'court_financial_disclosures',
-        plainRole: 'Annual judicial financial disclosure filings',
+        plainRole: 'Judicial financial disclosure filings',
         filterHint: `person_id = ${pid}`,
       },
       {
@@ -280,41 +126,76 @@ export function transformCourtPeopleFallbackDossier(
   };
 }
 
-function buildJudicialDisclosureStats(params: {
-  disclosureCount: number;
-  reimbCount: number;
-  giftCount: number;
-  disclosureTargetSectionId?: string;
-  disclosureStafferNote: string;
-}): LiveArchetypeDossier['stats'] {
+function describeServiceStatus(term: RawDossierRow | undefined): string {
+  if (!term) return NOT_REPORTED;
+  const senior = formatCleanDateToken(s(term.senior_status_date));
+  const ended = formatCleanDateToken(s(term.termination_date));
+  const reason = s(term.termination_reason_raw);
+  if (!senior && !ended) return 'Active';
   return [
-    {
-      label: 'Financial disclosures',
-      value: params.disclosureCount.toLocaleString('en-US'),
-      unit: 'filings',
-      ...(params.disclosureTargetSectionId
-        ? { targetSectionId: params.disclosureTargetSectionId }
-        : {}),
-      plainNote: 'Annual judicial financial disclosure filings indexed.',
-      stafferNote: params.disclosureStafferNote,
-    },
-    {
-      label: 'Travel reimbursements',
-      value: params.reimbCount.toLocaleString('en-US'),
-      unit: 'trips',
-      targetSectionId: params.reimbCount > 0 ? 'judge-reimbursements' : undefined,
-      plainNote: 'Privately funded trips reported in financial disclosures.',
-      stafferNote: 'court_financial_disclosure_reimbursements.',
-    },
-    {
-      label: 'Disclosed gifts',
-      value: params.giftCount.toLocaleString('en-US'),
-      unit: 'entries',
-      targetSectionId: params.giftCount > 0 ? 'judge-gifts' : undefined,
-      plainNote: 'Reportable gifts recorded across disclosure filings.',
-      stafferNote: 'court_financial_disclosure_gifts.',
-    },
-  ];
+    senior ? `Senior status ${senior}` : '',
+    ended ? `Ended ${ended}${reason ? ` (${reason})` : ''}` : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
+
+/** Year the judge's last seat ended, or undefined while any seat is still held. */
+function getLastServiceYear(terms: RawDossierRow[], judge: RawDossierRow): number | undefined {
+  const ends = terms.map((t) => Number(s(t.termination_date).slice(0, 4)) || Infinity);
+  const lastEnd = ends.length > 0 ? Math.max(...ends) : Infinity;
+  const died = Number(s(judge.death_year_raw).slice(0, 4)) || Infinity;
+  const year = Math.min(lastEnd, died);
+  return Number.isFinite(year) ? year : undefined;
+}
+
+/** The source writes "None (reassignment)" when no president made the appointment. */
+const appointingPresident = (appointment: RawDossierRow | undefined): string => {
+  const president = s(appointment?.appointing_president_raw);
+  return /^none\b/i.test(president) ? '' : president;
+};
+
+function buildAppointmentsTable(
+  appointments: RawDossierRow[],
+  terms: RawDossierRow[],
+  courtNames: Map<string, string>,
+  coverage?: CoverageState
+): DataTableSection {
+  const termByOrdinal = new Map(terms.map((t) => [s(t.service_ordinal), t] as const));
+  return {
+    id: 'judge-appointments',
+    title: 'Federal judicial appointments',
+    subtitle: 'Court seats, nominating presidents, ABA ratings, and Senate confirmation records.',
+    sourceTable: 'fjc_appointments',
+    ...(coverage ? { coverage } : {}),
+    columns: [
+      { key: 'title', label: 'Judicial seat and court' },
+      { key: 'president', label: 'Appointing president' },
+      { key: 'nominated', label: 'Nominated', mono: true },
+      { key: 'vote', label: 'Senate vote or ABA' },
+      { key: 'status', label: 'Service status' },
+    ],
+    rows: appointments.map((a, idx) => {
+      const party = s(a.appointing_president_party_raw);
+      const president = appointingPresident(a);
+      return {
+        id: `appt-${idx}`,
+        cells: {
+          title:
+            [s(a.appointment_title_raw), courtNames.get(s(a.court_label_id)) ?? '']
+              .filter(Boolean)
+              .join(', ') || 'Federal judge',
+          president: president ? `${president}${party ? ` (${party})` : ''}` : '—',
+          nominated: formatCleanDateToken(s(a.nomination_date)) || '—',
+          vote:
+            [s(a.ayes_nays_raw) || s(a.senate_vote_type_raw), s(a.aba_rating_raw)]
+              .filter(Boolean)
+              .join(' · ') || '—',
+          status: describeServiceStatus(termByOrdinal.get(s(a.service_ordinal))),
+        },
+      };
+    }),
+  };
 }
 
 export function transformFjcJudgeDossier(
@@ -327,114 +208,39 @@ export function transformFjcJudgeDossier(
   discRows: RawDossierRow[],
   reimbRows: RawDossierRow[],
   giftRows: RawDossierRow[],
-  coverages?: JudgeSliceCoverages
+  coverages?: JudgeSliceCoverages,
+  courtRows: RawDossierRow[] = []
 ): LiveArchetypeDossier {
   const nid = s(matched.nid);
-  const fullName = normalizeDisplayName(
-    [s(matched.first_name), s(matched.middle_name_raw), s(matched.last_name), s(matched.suffix_raw)]
-      .filter(Boolean)
-      .join(' ')
-  );
-
+  const fullName = fjcDisplayName(matched);
   const appts = apptRows
     .filter((a) => s(a.nid) === nid)
     .sort((a, b) => n(b.service_ordinal) - n(a.service_ordinal));
-  const termByOrd = new Map<string, RawDossierRow>();
-  for (const t of termRows) {
-    if (s(t.nid) === nid) termByOrd.set(s(t.service_ordinal), t);
-  }
-
-  const fjcIdRaw = s(matched.jid_raw) || nid;
-  const fjcBirthYear = s(matched.birth_year_raw).slice(0, 4);
-  const fjcFirst = s(matched.first_name).toLowerCase().trim();
-  const fjcMiddle = s(matched.middle_name_raw).toLowerCase().replace(/[^a-z]/g, '');
-  const fjcLast = s(matched.last_name).toLowerCase().trim();
-  const fjcSuffix = s(matched.suffix_raw).toLowerCase().replace(/[^a-z]/g, '');
-
-  const matchedCourtPerson =
-    peopleRows.find(
-      (p) => s(p.fjc_id) && (s(p.fjc_id) === nid || s(p.fjc_id) === fjcIdRaw)
-    ) ??
-    peopleRows.find((p) => {
-      if (s(p.fjc_id)) return false;
-      const pFirst = s(p.name_first).toLowerCase().trim();
-      const pLast = s(p.name_last).toLowerCase().trim();
-      const pMiddle = s(p.name_middle).toLowerCase().replace(/[^a-z]/g, '');
-      const pSuffix = s(p.name_suffix).toLowerCase().replace(/[^a-z]/g, '');
-      const pDobYear = s(p.date_dob).slice(0, 4);
-      if (!pFirst || !pLast || pFirst !== fjcFirst || pLast !== fjcLast) return false;
-      if (fjcMiddle && pMiddle) {
-        const sameMid = pMiddle === fjcMiddle || (pMiddle.length === 1 && fjcMiddle.startsWith(pMiddle)) || (fjcMiddle.length === 1 && pMiddle.startsWith(fjcMiddle));
-        if (!sameMid) return false;
-      } else if (fjcMiddle !== pMiddle) {
-        return false;
-      }
-      if (fjcSuffix !== pSuffix) return false;
-      if (fjcBirthYear && pDobYear && fjcBirthYear !== pDobYear) return false;
-      return Boolean(fjcBirthYear && pDobYear && fjcBirthYear === pDobYear);
-    });
-
-  const discIds = new Set<string>();
-  const discYearById = new Map<string, string>();
-  if (matchedCourtPerson) {
-    const pid = s(matchedCourtPerson.person_id);
-    for (const d of discRows) {
-      if (s(d.person_id) === pid) {
-        const did = s(d.financial_disclosure_id);
-        discIds.add(did);
-        discYearById.set(did, s(d.year));
-      }
-    }
-  }
-
-  const reimb = reimbRows.filter((r) => discIds.has(s(r.financial_disclosure_id)));
-  const gifts = giftRows.filter((g) => discIds.has(s(g.financial_disclosure_id)));
-
-  const tables: DataTableSection[] = [];
-  if (appts.length > 0) {
-    tables.push({
-      id: 'judge-appointments',
-      title: 'Federal judicial appointments',
-      subtitle: 'Article III court seats, nominating presidents, ABA ratings, and Senate confirmation records.',
-      sourceTable: 'fjc_appointments',
-      ...(coverages?.appts ? { coverage: coverages.appts } : {}),
-      columns: [
-        { key: 'title', label: 'Judicial seat and court' },
-        { key: 'president', label: 'Appointing president' },
-        { key: 'nominated', label: 'Nominated', mono: true },
-        { key: 'vote', label: 'Senate vote or ABA' },
-        { key: 'status', label: 'Service status' },
-      ],
-      rows: appts.map((a, idx) => {
-        const term = termByOrd.get(s(a.service_ordinal));
-        const statusBits = [
-          s(term?.senior_status_date)
-            ? `Senior status ${formatCleanDateToken(s(term?.senior_status_date))}`
-            : '',
-          s(term?.termination_date)
-            ? `Ended ${formatCleanDateToken(s(term?.termination_date))}${s(term?.termination_reason_raw) ? ` (${s(term?.termination_reason_raw)})` : ''}`
-            : 'Active or ongoing',
-        ].filter(Boolean);
-        return {
-          id: `appt-${idx}`,
-          cells: {
-            title: s(a.appointment_title_raw) || s(a.court_label_id) || 'Federal judge',
-            president: `${s(a.appointing_president_raw) || '—'}${s(a.appointing_president_party_raw) ? ` (${s(a.appointing_president_party_raw)})` : ''}`,
-            nominated: formatCleanDateToken(s(a.nomination_date)) || '—',
-            vote:
-              [s(a.ayes_nays_raw) || s(a.senate_vote_type_raw), s(a.aba_rating_raw)]
-                .filter(Boolean)
-                .join(' · ') || '—',
-            status: statusBits.join(' · '),
-          },
-        };
-      }),
-    });
-  }
-  tables.push(...buildJudicialDisclosureTables(reimb, gifts, discYearById, undefined, coverages));
+  const courtNames = new Map(
+    courtRows.map((c) => [s(c.court_label_id), s(c.court_name_raw)] as const)
+  );
+  const ownTerms = termRows.filter((t) => s(t.nid) === nid);
+  const courtPerson = findCourtPersonForFjcJudge(matched, peopleRows);
+  const records = collectJudgeDisclosures(
+    s(courtPerson?.person_id) || undefined,
+    discRows,
+    reimbRows,
+    giftRows,
+    getLastServiceYear(ownTerms, matched)
+  );
+  const disclosures = describeJudgeDisclosures(records);
 
   const latestAppt = appts[0];
+  const latestTitle = [
+    s(latestAppt?.appointment_title_raw),
+    courtNames.get(s(latestAppt?.court_label_id)) ?? '',
+  ]
+    .filter(Boolean)
+    .join(', ');
+  const president = appointingPresident(latestAppt);
   const bioUrl = s(matched.biography_url);
+  const born = s(matched.birth_year_raw);
+  const died = s(matched.death_year_raw);
 
   return {
     key: nid,
@@ -442,12 +248,7 @@ export function transformFjcJudgeDossier(
     archetypeLabel: spec.label,
     engineGroup: spec.engineGroup,
     title: fullName,
-    subtitle: [
-      s(latestAppt?.appointment_title_raw) || 'Article III federal judge',
-      s(latestAppt?.appointing_president_raw)
-        ? `Appointed by ${s(latestAppt?.appointing_president_raw)}`
-        : '',
-    ]
+    subtitle: [latestTitle || 'Federal judge', president ? `Appointed by ${president}` : '']
       .filter(Boolean)
       .join(' · '),
     catalogSources: ['spicygov'],
@@ -458,15 +259,14 @@ export function transformFjcJudgeDossier(
     notableTwoHopPaths: [],
     precomputedTrails: [],
     conflictCount: 0,
-    plainSummary: `${fullName} has ${appts.length} federal judicial ${appts.length === 1 ? 'appointment' : 'appointments'} in the Federal Judicial Center biography database${discIds.size > 0 ? `, with ${discIds.size} financial disclosure filings (${reimb.length} travel reimbursements, ${gifts.length} gift entries)` : ''}.`,
-    whyItMatters:
-      'Unifies Federal Judicial Center appointment history with CourtListener judicial financial disclosure filings.',
+    plainSummary: `${fullName} has held ${appts.length.toLocaleString('en-US')} federal judicial ${appts.length === 1 ? 'seat' : 'seats'}, according to the Federal Judicial Center.${disclosures ? ` The judge filed ${disclosures}.` : ''}`,
+    whyItMatters: '',
     externalLinks: bioUrl ? [{ label: 'Federal Judicial Center bio', url: bioUrl }] : [],
     identifiersHeading: 'Judicial record',
     identifiers: [
       { label: 'FJC judge ID', value: nid, system: 'plain' },
-      ...(s(matched.birth_year_raw) ? [{ label: 'Born', value: s(matched.birth_year_raw), system: 'plain' }] : []),
-      ...(s(matched.death_year_raw) ? [{ label: 'Died', value: s(matched.death_year_raw), system: 'plain' }] : []),
+      ...(born ? [{ label: 'Born', value: born, system: 'plain' }] : []),
+      ...(died ? [{ label: 'Died', value: died, system: 'plain' }] : []),
     ],
     stats: [
       {
@@ -474,18 +274,29 @@ export function transformFjcJudgeDossier(
         value: appts.length.toLocaleString('en-US'),
         unit: appts.length === 1 ? 'seat' : 'seats',
         targetSectionId: appts.length > 0 ? 'judge-appointments' : undefined,
-        plainNote: 'Article III appointments recorded by the Federal Judicial Center.',
+        plainNote: 'Court seats recorded by the Federal Judicial Center.',
         stafferNote: 'fjc_appointments by nid.',
       },
-      ...buildJudicialDisclosureStats({
-        disclosureCount: discIds.size,
-        reimbCount: reimb.length,
-        giftCount: gifts.length,
-        disclosureStafferNote: 'court_financial_disclosures joined via court_people.',
-      }),
+      ...buildJudicialDisclosureStats(
+        records,
+        coverages,
+        'court_financial_disclosures joined via court_people.fjc_id.'
+      ),
     ],
     relationships: [],
-    tables,
+    tables: [
+      ...(appts.length > 0
+        ? [
+            buildAppointmentsTable(
+              appts,
+              ownTerms,
+              courtNames,
+              coverages?.appts
+            ),
+          ]
+        : []),
+      ...buildJudicialDisclosureTables(records, coverages),
+    ],
     ddkTables: [
       { tableName: 'fjc_judges', plainRole: 'Federal Judicial Center judge biographical directory', filterHint: `nid = ${nid}` },
       { tableName: 'fjc_appointments', plainRole: 'Nominations, confirmation votes, and court seats', filterHint: `nid = ${nid}` },
@@ -494,102 +305,173 @@ export function transformFjcJudgeDossier(
   };
 }
 
+/** An official ID or CourtListener address name decides first; a typed name comes last. */
+export function resolveJudgeKey(
+  judges: RawDossierRow[],
+  people: RawDossierRow[],
+  disclosures: RawDossierRow[],
+  key: string
+): { fjcMatches: RawDossierRow[]; courtPeople: RawDossierRow[] } {
+  const bySlug = findJudgesBySlug(judges, people, disclosures, key);
+  if (bySlug) return bySlug;
+  const fjcMatches = findFjcJudgeMatches(judges, key);
+  const matchedById =
+    fjcMatches.length === 1 && [s(fjcMatches[0].nid), s(fjcMatches[0].jid_raw)].includes(key.trim());
+  return {
+    fjcMatches,
+    courtPeople: matchedById ? [] : findCourtPersonMatches(people, disclosures, key),
+  };
+}
+
+/** Every judge the key could mean, across the court-history and CourtListener directories. */
+export function listJudgeCandidates(
+  fjcMatches: RawDossierRow[],
+  courtPeople: RawDossierRow[]
+): CandidateMatch[] {
+  const lifespan = (judge: RawDossierRow): string => {
+    const born = s(judge.birth_year_raw);
+    const died = s(judge.death_year_raw);
+    if (born && died) return `${born}–${died}`;
+    return born ? `Born ${born}` : '';
+  };
+  return [
+    ...fjcMatches.map((j) => ({
+      key: s(j.nid),
+      name: fjcDisplayName(j),
+      detail: ['Federal Judicial Center record', lifespan(j)].filter(Boolean).join(' · '),
+    })),
+    ...courtPeople.map((p) => ({
+      key: courtListenerJudgeKey(s(p.person_id)),
+      name: courtPersonDisplayName(p),
+      detail: [
+        'CourtListener record with financial disclosures',
+        [s(p.dob_city), s(p.dob_state)].filter(Boolean).join(', '),
+      ]
+        .filter(Boolean)
+        .join(' · '),
+    })),
+  ];
+}
+
 export async function buildFederalJudgeDossier(
   spec: ArchetypeSpec,
   key: string,
   rollupMode: RollupMode
 ): Promise<LiveArchetypeDossier | null> {
-  const judgesSlice = await readCachedDossierSlice(
-    'fjc_judges',
-    [
+  // Relationship-graph IDs are resolved by the caller, which knows the ID crosswalk.
+  if (/^(?:person|org):/i.test(key.trim())) return null;
+
+  const [judges, appts, terms, courts, people, disc, trips, gifts] = await Promise.all([
+    readWholeDossierTable('fjc_judges', [
       'nid',
       'jid_raw',
       'last_name',
       'first_name',
       'middle_name_raw',
       'suffix_raw',
-      'gender_raw',
       'birth_year_raw',
       'death_year_raw',
       'biography_url',
-    ],
-    5000
-  );
-  const judges = judgesSlice.rows;
-  if (!judges.length) return null;
+    ]),
+    readWholeDossierTable('fjc_appointments', [
+      'nid',
+      'service_ordinal',
+      'court_label_id',
+      'appointment_title_raw',
+      'appointing_president_raw',
+      'appointing_president_party_raw',
+      'aba_rating_raw',
+      'senate_vote_type_raw',
+      'ayes_nays_raw',
+      'nomination_date',
+    ]),
+    readWholeDossierTable('fjc_service_terms', [
+      'nid',
+      'service_ordinal',
+      'court_label_id',
+      'senior_status_date',
+      'termination_date',
+      'termination_reason_raw',
+    ]),
+    readWholeDossierTable('fjc_courts', ['court_label_id', 'court_name_raw']),
+    readWholeDossierTable('court_people', [
+      'person_id',
+      'fjc_id',
+      'slug',
+      'name_first',
+      'name_middle',
+      'name_last',
+      'name_suffix',
+      'date_dob',
+      'dob_city',
+      'dob_state',
+      'is_alias_of_id',
+    ]),
+    readWholeDossierTable('court_financial_disclosures', [
+      'financial_disclosure_id',
+      'year',
+      'person_id',
+      'report_type',
+      'filepath',
+    ]),
+    readWholeDossierTable('court_financial_disclosure_reimbursements', [
+      'financial_disclosure_id',
+      'source',
+      'location',
+      'purpose',
+    ]),
+    readWholeDossierTable('court_financial_disclosure_gifts', [
+      'financial_disclosure_id',
+      'source',
+      'description',
+      'value',
+    ]),
+  ]);
+  requireReadableSource(judges, 'Federal judge directory');
 
-  const matched = matchFjcJudgeRow(judges, key);
-  if (!matched) {
-    const [peopleSlice, discSlice, reimbSlice, giftsSlice] = await Promise.all([
-      readCachedDossierSlice(
-        'court_people',
-        ['person_id', 'fjc_id', 'slug', 'name_first', 'name_middle', 'name_last', 'name_suffix', 'dob_city', 'dob_state'],
-        17000
-      ),
-      readCachedDossierSlice('court_financial_disclosures', ['financial_disclosure_id', 'year', 'person_id', 'report_type'], 33000),
-      readCachedDossierSlice('court_financial_disclosure_reimbursements', ['financial_disclosure_id', 'source', 'date_raw', 'location', 'purpose'], 34000),
-      readCachedDossierSlice('court_financial_disclosure_gifts', ['financial_disclosure_id', 'source', 'description', 'value'], 2500),
-    ]);
-    return transformCourtPeopleFallbackDossier(
+  const { fjcMatches, courtPeople } = resolveJudgeKey(judges.rows, people.rows, disc.rows, key);
+  const coverages: JudgeSliceCoverages = {
+    appts: appts.coverage,
+    disc: disc.coverage,
+    // A trip or gift is found through its report, so a failed report read hides both.
+    reimb: disc.coverage.state === 'failed' ? disc.coverage : trips.coverage,
+    gifts: disc.coverage.state === 'failed' ? disc.coverage : gifts.coverage,
+  };
+
+  if (fjcMatches.length + courtPeople.length > 1) {
+    return buildCandidateMatchesDossier(
       spec,
-      key,
+      key.trim(),
       rollupMode,
-      peopleSlice.rows,
-      discSlice.rows,
-      reimbSlice.rows,
-      giftsSlice.rows,
-      {
-        disc: discSlice.coverage,
-        reimb: reimbSlice.coverage,
-        gifts: giftsSlice.coverage,
-      }
+      listJudgeCandidates(fjcMatches, courtPeople),
+      'Source and dates'
     );
   }
-
-  const [apptsSlice, termsSlice, peopleSlice, discSlice, reimbSlice, giftsSlice] = await Promise.all([
-    readCachedDossierSlice(
-      'fjc_appointments',
-      [
-        'nid',
-        'service_ordinal',
-        'appointment_kind',
-        'court_label_id',
-        'appointment_title_raw',
-        'appointing_president_raw',
-        'appointing_president_party_raw',
-        'aba_rating_raw',
-        'senate_vote_type_raw',
-        'ayes_nays_raw',
-        'nomination_date',
-      ],
-      5500
-    ),
-    readCachedDossierSlice(
-      'fjc_service_terms',
-      ['nid', 'service_ordinal', 'court_label_id', 'senior_status_date', 'termination_date', 'termination_reason_raw'],
-      5500
-    ),
-    readCachedDossierSlice('court_people', ['person_id', 'fjc_id', 'name_first', 'name_middle', 'name_last', 'name_suffix', 'date_dob'], 17000),
-    readCachedDossierSlice('court_financial_disclosures', ['financial_disclosure_id', 'year', 'person_id', 'report_type'], 33000),
-    readCachedDossierSlice('court_financial_disclosure_reimbursements', ['financial_disclosure_id', 'source', 'date_raw', 'location', 'purpose'], 34000),
-    readCachedDossierSlice('court_financial_disclosure_gifts', ['financial_disclosure_id', 'source', 'description', 'value'], 2500),
-  ]);
-
-  return transformFjcJudgeDossier(
-    spec,
-    rollupMode,
-    matched,
-    apptsSlice.rows,
-    termsSlice.rows,
-    peopleSlice.rows,
-    discSlice.rows,
-    reimbSlice.rows,
-    giftsSlice.rows,
-    {
-      appts: apptsSlice.coverage,
-      disc: discSlice.coverage,
-      reimb: reimbSlice.coverage,
-      gifts: giftsSlice.coverage,
-    }
-  );
+  if (fjcMatches.length === 1) {
+    return transformFjcJudgeDossier(
+      spec,
+      rollupMode,
+      fjcMatches[0],
+      appts.rows,
+      terms.rows,
+      people.rows,
+      disc.rows,
+      trips.rows,
+      gifts.rows,
+      coverages,
+      courts.rows
+    );
+  }
+  if (courtPeople.length === 1) {
+    return transformCourtPeopleDossier(
+      spec,
+      rollupMode,
+      courtPeople[0],
+      disc.rows,
+      trips.rows,
+      gifts.rows,
+      coverages
+    );
+  }
+  return null;
 }
