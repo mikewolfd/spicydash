@@ -127,10 +127,10 @@ export const CASES: SearchBenchmarkCase[] = [
   { id: 34, query: 'fec', category: 'Agency acronym', offline: 'words fec', top: { archetype: 'federal-agency', key: 'urn:ref:federal-register-agency:165' }, expectDescription: 'Federal Election Commission', check: (r) => ({ ok: /federal election commission/i.test(firstTitle(r)), actual: firstTitle(r) }) },
   { id: 35, query: 'gao', category: 'Agency acronym', offline: 'words gao', top: { archetype: 'federal-agency', key: 'urn:ref:federal-register-agency:213' }, expectDescription: 'Government Accountability Office', check: (r) => ({ ok: /government accountability office/i.test(firstTitle(r)), actual: firstTitle(r) }) },
   { id: 36, query: 'sec', category: 'Agency acronym', offline: 'words sec', top: { archetype: 'federal-agency', key: 'urn:ref:federal-register-agency:466' }, expectDescription: 'Securities and Exchange Commission', check: (r) => ({ ok: /securities and exchange commission/i.test(firstTitle(r)), actual: firstTitle(r) }) },
-  { id: 37, query: 'john roberts', category: 'Disambiguation', offline: 'words john roberts', top: { archetype: 'federal-judge' }, expectDescription: 'Duplicate names carry distinct subtitles', check: (r) => {
+  { id: 37, query: 'john roberts', category: 'Disambiguation', offline: 'words john roberts', top: { archetype: 'federal-judge', key: '1391841' }, expectDescription: 'The Chief Justice first; duplicate names carry distinct subtitles', check: (r) => {
     const same = r.matches.filter((m) => m.title.toLowerCase() === 'john roberts');
     const subs = new Set(same.map((m) => m.subtitle));
-    return { ok: /^john (?:g\.? )?roberts/i.test(firstTitle(r)) && same.length > 0 && subs.size === same.length, actual: `${firstTitle(r)} (${same.length} same-name, ${subs.size} distinct subtitles)` };
+    return { ok: /^john (?:g\.? |glover )?roberts/i.test(firstTitle(r)) && same.length > 0 && subs.size === same.length, actual: `${firstTitle(r)} (${same.length} same-name, ${subs.size} distinct subtitles)` };
   }},
   { id: 38, query: 'charles grassley', category: 'Legislator', offline: 'words charles grassley', top: { archetype: 'member-of-congress' }, expectDescription: 'Charles/Chuck Grassley', check: (r) => ({ ok: /grassley/i.test(firstTitle(r)), actual: firstTitle(r) }) },
   { id: 39, query: 'nancy pelosi', category: 'Legislator', offline: 'words nancy pelosi', top: { archetype: 'member-of-congress' }, expectDescription: 'Nancy Pelosi', check: (r) => ({ ok: /pelosi/i.test(firstTitle(r)), actual: firstTitle(r) }) },
