@@ -107,9 +107,9 @@ export function buildRulemakingInsight(
   const overallStat = lifecycleStats.find(
     (s) => !s.agency_code && String(s.stratum ?? '').toLowerCase() === 'all'
   );
-  const overallRulesCount = overallStat
-    ? Math.round(toNum(overallStat.rules))
-    : null;
+  // Only a finished rule has a proposal-to-final time, so unfinished ones are not the base.
+  const proposedRules = Math.round(toNum(overallStat?.rules));
+  const finishedRules = Math.round(toNum(overallStat?.finals));
   const overallMedianDays =
     overallStat?.median_days == null ? null : Number(overallStat.median_days);
 
@@ -129,13 +129,13 @@ export function buildRulemakingInsight(
     )
     .slice(0, 6)
     .map((r, idx): DataTableRow => {
-      const agency = String(r.agency_code ?? '').trim();
+      const agency = String(r.agency_code ?? '').trim().toUpperCase();
       const received = toIsoDate(r.received_date);
       return {
         id: `live-oira-${idx}`,
         cells: {
           rule: String(r.title || 'Title unavailable'),
-          agency: agency || 'Unknown',
+          agency: agency ? office(agency).label : 'Not listed',
           rin: String(r.rin || 'Not listed'),
           stage: String(r.stage || 'Not listed'),
           received: received || '—',
@@ -147,27 +147,36 @@ export function buildRulemakingInsight(
 
   const count = underReview.length.toLocaleString('en-US');
   const period = 'received since January 2024';
-  const headline = `${count} reviews pending at OIRA · ${medianOiraDays} days median for concluded reviews`;
-  const summary = `The Office of Information and Regulatory Affairs lists ${count} pending reviews. Completed reviews ${period} took a median of ${medianOiraDays} days.`;
+  const slowest = office(ranked[0].code).label;
+  const headline = `${count} federal rules are waiting for White House review, and half of the reviews received since January 2024 took more than ${medianOiraDays} days`;
+  const summary = `The White House regulatory office (OIRA) lists ${count} rules under review. Half of the reviews ${period} took more than ${medianOiraDays} days. ${slowest} rules waited longest, ${Math.round(ranked[0].mean)} days on average.`;
   const stats: InsightDashboard['stats'] = [
     {
       label: 'Pending OIRA reviews',
       value: count,
-      plainNote: 'Marked under review in our data',
+      numericValue: underReview.length,
+      unitKind: 'count',
+      plainNote: 'Rules now under review at the White House regulatory office',
       stafferNote: 'oira_reviews · Under Review',
     },
     {
       label: 'Concluded review median',
       value: `${medianOiraDays} days`,
-      plainNote: `${allRecentDays.length.toLocaleString('en-US')} concluded reviews ${period} with a recorded duration`,
+      numericValue: medianOiraDays,
+      plainNote: `Across ${allRecentDays.length.toLocaleString('en-US')} finished reviews ${period} with a recorded length`,
       stafferNote: 'oira_reviews · Concluded',
     },
-    ...(overallRulesCount != null && overallMedianDays != null
+    ...(finishedRules > 0 && overallMedianDays != null
       ? [
           {
             label: 'Proposal-to-final median',
             value: `${overallMedianDays} days`,
-            plainNote: `Published estimate for ${overallRulesCount.toLocaleString('en-US')} rulemakings across agencies. This covers a different process from OIRA review.`,
+            numericValue: overallMedianDays,
+            plainNote: `Half of ${finishedRules.toLocaleString('en-US')} finished rules took longer than this from proposal to final rule.`,
+            scopeNote:
+              proposedRules > finishedRules
+                ? `${(proposedRules - finishedRules).toLocaleString('en-US')} rules without a final version are not counted. White House review is only one part of this time.`
+                : 'White House review is only one part of this time.',
             stafferNote: 'agency_lifecycle_stats · all',
           },
         ]
@@ -175,8 +184,10 @@ export function buildRulemakingInsight(
     {
       label: 'Completed meeting entries',
       value: completedMeetings.length.toLocaleString('en-US'),
-      plainNote: `${meetingPeriod}. The log covers a separate period and can contain repeated entries.`,
-      scopeNote: `${oiraMeetings.length.toLocaleString('en-US')} log rows across all statuses. The comment archive has ${commentPeriodsRowCount.toLocaleString('en-US')} period records.`,
+      numericValue: completedMeetings.length,
+      unitKind: 'count',
+      plainNote: `Meetings outside groups held with White House reviewers, ${meetingPeriod}. The log can repeat an entry.`,
+      scopeNote: `${oiraMeetings.length.toLocaleString('en-US')} meetings in the log, including cancelled ones. The data also holds ${commentPeriodsRowCount.toLocaleString('en-US')} public comment periods.`,
       stafferNote: 'oira_meetings · Completed',
     },
   ];
@@ -192,7 +203,7 @@ export function buildRulemakingInsight(
     stats,
     comparisonChart: {
       id: 'oira-avg-days-live',
-      title: 'Longest average OIRA reviews by office',
+      title: 'Offices whose rules wait longest for White House review',
       subtitle: `Offices with at least 25 concluded reviews ${period}, ranked by mean calendar days. The overall median above includes smaller offices.`,
       primarySeriesName: 'Average days',
       unit: 'days',
@@ -209,11 +220,11 @@ export function buildRulemakingInsight(
         id: 'live-active-oira-rules',
         title: 'Oldest pending reviews by receipt date',
         subtitle:
-          'The review log identifies pending rules. A rule number can recur across reviews, so it cannot identify which meetings belong to this review.',
+          'The rules that have waited longest, by the date the White House received them.',
         sourceTable: 'oira_reviews',
         columns: [
           { key: 'rule', label: 'Rule title' },
-          { key: 'agency', label: 'Office', mono: true },
+          { key: 'agency', label: 'Office' },
           { key: 'rin', label: 'RIN', mono: true, officialIdType: 'rin' },
           { key: 'stage', label: 'Stage' },
           { key: 'received', label: 'Received', align: 'right', mono: true },

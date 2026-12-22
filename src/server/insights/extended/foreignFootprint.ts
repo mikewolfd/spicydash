@@ -3,15 +3,54 @@ import type { InsightDashboard } from '../../../types/entities.ts';
 import {
   asNumber as num,
   asString as str,
+  formatIsoDate,
 } from '../../../utils/civicPrimitives.ts';
+import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
 import { formatUsdCompact } from '../../../utils/formatters.ts';
 import { optionalSortValue } from '../../dashboardSources.ts';
+import { countStat } from '../insightStats.ts';
 import {
   makeBars,
+  readableSpan,
   topCounts,
+  yearSpan,
   type ExtendedInsightContext,
   type ExtendedTableSlice,
 } from './extendedHelpers.ts';
+import { countryName } from './placeNames.ts';
+
+interface ForeignContributor {
+  name: string;
+  country: string;
+  largest: number;
+  filings: number;
+  ownership: unknown;
+}
+
+/**
+ * One row per organization and country, with its largest single report. The same money can
+ * be reported again each quarter, so adding the reports together would overstate it.
+ */
+function largestContributors(rows: Record<string, unknown>[]): ForeignContributor[] {
+  const byOrganization = new Map<string, ForeignContributor>();
+  for (const row of rows) {
+    const name = str(row.name);
+    if (!name || num(row.contribution) <= 0) continue;
+    const country = str(row.country_display || row.country, 'Not reported');
+    const key = `${name.toLowerCase()}|${country}`;
+    const amount = num(row.contribution);
+    const entry = byOrganization.get(key) ?? { name, country, largest: 0, filings: 0, ownership: null };
+    entry.filings += 1;
+    if (amount > entry.largest) {
+      entry.largest = amount;
+      entry.ownership = row.ownership_percentage;
+    }
+    byOrganization.set(key, entry);
+  }
+  return [...byOrganization.values()].sort(
+    (a, b) => b.largest - a.largest || a.name.localeCompare(b.name)
+  );
+}
 
 export function transformForeignFootprint(
   base: InsightDashboard,
@@ -21,35 +60,41 @@ export function transformForeignFootprint(
   registrantCount: number,
   foreignLobby: ExtendedTableSlice
 ): InsightDashboard {
-  const noTerminationRows = principals.rows.filter(
-    (r) =>
-      !str(r.termination_date) ||
-      str(r.relationship_status).toLowerCase() === 'no_termination_reported'
-  );
-  const topCountries = topCounts(
-    principals.rows,
+  const total = principals.totalRows.toLocaleString('en-US');
+  const withoutEnd = principals.rows.filter((r) => !str(r.termination_date));
+  const countries = topCounts(
+    principals.rows.map((r) => ({ country: countryName(str(r.country)) })),
     'country',
-    'Unspecified'
-  ).slice(0, 7);
-  const topForeignContrib = [...foreignLobby.rows]
-    .filter((r) => str(r.name) && r.contribution != null)
-    .sort((a, b) => num(b.contribution) - num(a.contribution))
-    .slice(0, 12);
+    'Not reported'
+  );
+  const openCountries = topCounts(
+    withoutEnd.map((r) => ({ country: countryName(str(r.country)) })),
+    'country',
+    'Not reported'
+  );
+  const openByCountry = new Map(openCountries.map((c) => [c.key, c.count]));
+  const registered = principals.rows.map((r) => formatIsoDate(r.registration_date));
+  const dates = readableSpan(registered);
+  const contributors = largestContributors(foreignLobby.rows);
+  const top = countries[0];
+  const topOpen = openCountries[0];
+  const headline = top
+    ? `${top.key} has had more registered foreign clients in the U.S. than any other country: ${top.count.toLocaleString('en-US')} of ${total} registered ${yearSpan(registered)}`
+    : `${total} foreign clients are on file with the Justice Department`;
 
-  const rows: DataTableRow[] = topForeignContrib.map((r, idx) => ({
+  const rows: DataTableRow[] = contributors.slice(0, 12).map((c, idx) => ({
     id: `foreign-${idx}`,
     cells: {
-      entity: str(r.name, 'Name unavailable'),
-      country: str(r.country_display || r.country, 'Unspecified'),
-      contribution: formatUsdCompact(num(r.contribution)),
-      ownership:
-        r.ownership_percentage == null
-          ? 'Not reported'
-          : `${num(r.ownership_percentage)}%`,
+      entity: normalizeDisplayName(c.name),
+      country: c.country,
+      contribution: formatUsdCompact(c.largest),
+      filings: c.filings.toLocaleString('en-US'),
+      ownership: c.ownership == null ? 'Not reported' : `${num(c.ownership)}%`,
     },
     sortValues: {
-      contribution: num(r.contribution),
-      ...optionalSortValue('ownership', r.ownership_percentage),
+      contribution: c.largest,
+      filings: c.filings,
+      ...optionalSortValue('ownership', c.ownership),
     },
   }));
 
@@ -58,79 +103,77 @@ export function transformForeignFootprint(
     updatedDate,
     releaseId,
     dataSource: 'live',
-    cardHeadline: `${principals.totalRows.toLocaleString('en-US')} FARA foreign principals and ${foreignLobby.totalRows.toLocaleString('en-US')} LDA foreign entities`,
-    cardSummary: `See which countries appear most often in foreign agent registrations. Compare contributions reported separately in Senate lobbying filings.`,
-    whyItMatters: `Foreign principals registered under DOJ FARA and foreign-affiliated entities disclosed in Senate lobbying reports.`,
+    cardHeadline: headline,
+    cardSummary: `${headline}. The records cover registrations from ${dates}.${topOpen ? ` Among those without an end date, ${topOpen.key} leads with ${topOpen.count.toLocaleString('en-US')} of ${withoutEnd.length.toLocaleString('en-US')}.` : ''}`,
+    whyItMatters:
+      'U.S. law requires people who do political or publicity work for a foreign government, party or company to register with the Justice Department.',
     takeaways: [
-      `${principals.totalRows.toLocaleString('en-US')} FARA foreign principal records and ${registrantCount.toLocaleString('en-US')} registrant records are in our data.`,
-      `${noTerminationRows.length.toLocaleString('en-US')} FARA principal rows have no termination date reported; absence of a termination date does not mean a registration is currently active.`,
-      `${foreignLobby.totalRows.toLocaleString('en-US')} foreign-entity entries appear in Senate lobbying disclosures.`,
+      `${withoutEnd.length.toLocaleString('en-US')} registrations have no end date on file. That does not prove they are still active.`,
+      `Lobbying reports separately list ${foreignLobby.totalRows.toLocaleString('en-US')} foreign owners, funders or affiliates of lobbying clients.`,
     ],
     stats: [
-      {
+      countStat({
+        key: 'principals',
         label: 'FARA principals',
-        value: principals.totalRows.toLocaleString('en-US'),
-        plainNote: 'Historical and recent records',
-        stafferNote: 'Total rows in fara_foreign_principals',
-      },
-      {
-        label: 'FARA registrants',
-        value: registrantCount.toLocaleString('en-US'),
-        plainNote: 'Registration records in the Justice Department archive',
-        stafferNote: 'Total rows in fara_registrants',
-      },
-      {
+        value: principals.totalRows,
+        plainNote: 'Foreign governments, parties and companies that registered agents work for',
+        scopeNote: `Registered ${dates}, including ended ones`,
+        stafferNote: 'fara_foreign_principals · rows',
+      }),
+      countStat({
+        key: 'without-end-date',
         label: 'No termination reported',
-        value: noTerminationRows.length.toLocaleString('en-US'),
-        plainNote: 'Rows without a termination date',
-        scopeNote: 'Not necessarily currently active',
-        stafferNote: 'Rows without termination_date in fara_foreign_principals',
-      },
-      {
-        label: 'Foreign LDA ties',
-        value: foreignLobby.totalRows.toLocaleString('en-US'),
-        plainNote: 'Senate lobbying disclosures',
-        stafferNote: 'Total rows in lobbying_foreign_entities',
-      },
+        value: withoutEnd.length,
+        plainNote: 'Registrations without an end date on file',
+        scopeNote: 'Not proof that they are still active',
+        stafferNote: 'fara_foreign_principals · blank termination date',
+      }),
+      countStat({
+        key: 'registrants',
+        label: 'FARA registrants',
+        value: registrantCount,
+        plainNote: 'Firms and people registered to act for foreign clients, past and present',
+        stafferNote: 'fara_registrants · rows',
+      }),
+      countStat({
+        key: 'lobbying-foreign-entities',
+        label: 'Foreign ties in lobbying reports',
+        value: foreignLobby.totalRows,
+        plainNote: 'Foreign owners, funders or affiliates named in Senate lobbying reports',
+        scopeNote: 'One organization can be named in many reports',
+        stafferNote: 'lobbying_foreign_entities · rows',
+      }),
     ],
     comparisonChart: {
       id: 'foreign-fara-countries',
-      title: 'Countries represented in DOJ FARA principal records',
-      subtitle: `Top seven countries across ${principals.totalRows.toLocaleString('en-US')} principal records. Includes historical records and rows with no termination date reported.`,
+      title: 'Countries with the most registered foreign clients',
+      subtitle: `Registrations with the Justice Department from ${dates}, including ended ones.`,
       sourceTable: 'fara_foreign_principals',
-      primarySeriesName: 'FARA principals',
+      primarySeriesName: 'Registered foreign clients',
       unit: 'count',
       points: makeBars(
-        topCountries.map((c) => ({
+        countries.map((c) => ({
           label: c.key,
           value: c.count,
-          valueLabel: `${c.count.toLocaleString('en-US')} records`,
+          valueLabel: c.count.toLocaleString('en-US'),
+          meta: `${(openByCountry.get(c.key) ?? 0).toLocaleString('en-US')} without an end date`,
         }))
       ),
     },
     tables: [
       {
         id: 'foreign-lobby-entities',
-        title: 'Foreign entities disclosed in Senate lobbying filings',
-        subtitle: `Largest individual contributions in ${foreignLobby.totalRows.toLocaleString('en-US')} disclosure rows. An organization may appear in several filings.`,
-        scopeNote:
-          'DOJ FARA rows without a termination date are not necessarily active; Senate LDA foreign entities reflect filer-reported disclosures.',
+        title: 'Foreign organizations with the largest reported contributions to lobbying',
+        subtitle: `The largest single amount reported for each organization, from ${foreignLobby.totalRows.toLocaleString('en-US')} entries in Senate lobbying reports.`,
+        scopeNote: 'Amounts are shown as filed and have not been checked.',
         sourceTable: 'lobbying_foreign_entities',
+        totalMatches: contributors.length,
         columns: [
           { key: 'entity', label: 'Foreign organization' },
           { key: 'country', label: 'Country' },
-          {
-            key: 'contribution',
-            label: 'Disclosed contribution',
-            align: 'right',
-            mono: true,
-          },
-          {
-            key: 'ownership',
-            label: 'Ownership share',
-            align: 'right',
-            mono: true,
-          },
+          { key: 'contribution', label: 'Largest amount', align: 'right', mono: true },
+          { key: 'filings', label: 'Reports with an amount', align: 'right', mono: true },
+          { key: 'ownership', label: 'Ownership share', align: 'right', mono: true },
         ],
         rows,
       },
@@ -141,20 +184,17 @@ export function transformForeignFootprint(
 export async function buildForeignFootprintInsight(
   ctx: ExtendedInsightContext
 ): Promise<InsightDashboard> {
-  const [principals, registrants, foreignLobby] = await Promise.all([
+  const registrants = ctx.count('fara_registrants');
+  const [principals, foreignLobby] = await Promise.all([
     ctx.read(
       'fara_foreign_principals',
       [
-        'registration_number',
-        'principal_name',
         'country',
         'registration_date',
         'termination_date',
-        'relationship_status',
       ],
       25_000
     ),
-    ctx.count('fara_registrants'),
     ctx.read(
       'lobbying_foreign_entities',
       [

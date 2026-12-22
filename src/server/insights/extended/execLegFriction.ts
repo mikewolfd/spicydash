@@ -4,15 +4,49 @@ import {
   asNumber as num,
   asString as str,
   formatIsoDate,
+  formatUtcShortDate,
 } from '../../../utils/civicPrimitives.ts';
 import { composeOfficialSourceLink } from '../../../utils/officialUrlComposer.ts';
-import { distinctKeys } from '../../dashboardSources.ts';
+import { countStat } from '../insightStats.ts';
 import {
   makeBars,
-  topCounts,
+  readableSpan,
   type ExtendedInsightContext,
   type ExtendedTableSlice,
 } from './extendedHelpers.ts';
+
+interface PresidentOrders {
+  name: string;
+  orders: number;
+  firstSigned: string;
+  lastSigned: string;
+}
+
+/** Counts each order number once. Notices and memos without a number are not orders. */
+function ordersByPresident(rows: Record<string, unknown>[]): PresidentOrders[] {
+  const byPresident = new Map<string, { numbers: Set<string>; dates: string[] }>();
+  for (const row of rows) {
+    const number = str(row.executive_order_number);
+    if (!number) continue;
+    const name = str(row.president_name, 'President not reported');
+    const entry = byPresident.get(name) ?? { numbers: new Set<string>(), dates: [] };
+    entry.numbers.add(number);
+    const signed = formatIsoDate(row.signing_date);
+    if (signed) entry.dates.push(signed);
+    byPresident.set(name, entry);
+  }
+  return [...byPresident.entries()]
+    .map(([name, { numbers, dates }]) => {
+      const sorted = dates.sort();
+      return {
+        name,
+        orders: numbers.size,
+        firstSigned: sorted[0] ?? '',
+        lastSigned: sorted.at(-1) ?? '',
+      };
+    })
+    .sort((x, y) => y.orders - x.orders || x.name.localeCompare(y.name));
+}
 
 export function transformExecLegFriction(
   base: InsightDashboard,
@@ -21,11 +55,20 @@ export function transformExecLegFriction(
   eos: ExtendedTableSlice,
   sapCount: number
 ): InsightDashboard {
-  const distinctEoNumbers = new Set(
+  const presidents = ordersByPresident(eos.rows);
+  const orderCount = new Set(
     eos.rows.map((r) => str(r.executive_order_number)).filter(Boolean)
   ).size;
+  const unnumbered = eos.rows.filter((r) => !str(r.executive_order_number)).length;
+  const firstSigned = presidents.reduce(
+    (first, p) => (p.firstSigned && (!first || p.firstSigned < first) ? p.firstSigned : first),
+    ''
+  );
+  const partial = presidents.find((p) => p.firstSigned && p.firstSigned === firstSigned);
+  const startNote = firstSigned
+    ? `Records start on ${formatUtcShortDate(firstSigned)}, so earlier orders${partial ? ` by ${partial.name}` : ''} are missing.`
+    : 'The first signing date is not reported.';
 
-  const byPresident = topCounts(eos.rows, 'president_name', 'Unspecified');
   const recentEos = [...eos.rows]
     .filter((r) => str(r.title) || str(r.executive_order_number))
     .sort((a, b) => {
@@ -75,8 +118,8 @@ export function transformExecLegFriction(
       id: `eo-${eoNum || docNum || idx}`,
       cells: {
         eo: eoNum ? `EO ${eoNum}` : docNum || 'Unnumbered',
-        title: str(r.title, 'Executive order'),
-        president: str(r.president_name, 'Not listed'),
+        title: str(r.title, 'Title not reported'),
+        president: str(r.president_name, 'Not reported'),
         signed: signed || 'Undated',
         published: published || 'Undated',
       },
@@ -95,76 +138,85 @@ export function transformExecLegFriction(
     };
   });
 
-  const latestEo = recentEos[0];
-  const latestEoNum = str(latestEo?.executive_order_number);
-  const latestSigned = formatIsoDate(latestEo?.signing_date);
-  const latestPub = formatIsoDate(latestEo?.publication_date);
-  const latestEoSummary = latestEoNum
-    ? `EO ${latestEoNum}${latestSigned ? ` (signed ${latestSigned}${latestPub ? `, published ${latestPub}` : ''})` : ''}`
-    : latestSigned || 'Available in table';
+  const latest = recentEos.find((r) => str(r.executive_order_number));
+  const latestSigned = formatIsoDate(latest?.signing_date);
+  const latestPublished = formatIsoDate(latest?.publication_date);
+  const top = presidents[0];
+  const headline = top
+    ? `${top.name} signed ${top.orders.toLocaleString('en-US')} of the ${orderCount.toLocaleString('en-US')} executive orders on record${firstSigned ? ` since ${formatUtcShortDate(firstSigned)}` : ''}`
+    : `${orderCount.toLocaleString('en-US')} executive orders are on record`;
 
   return {
     ...base,
     updatedDate,
     releaseId,
     dataSource: 'live',
-    cardHeadline: `${distinctEoNumbers.toLocaleString('en-US')} distinct executive orders (${eos.totalRows.toLocaleString('en-US')} observations) and ${sapCount.toLocaleString('en-US')} SAPs`,
-    cardSummary: `Browse ${distinctEoNumbers.toLocaleString('en-US')} executive orders by signing date and read the White House position on selected bills.`,
-    whyItMatters: `Executive orders and formal White House Statements of Administration Policy document presidential directives and positions on pending bills.`,
+    cardHeadline: headline,
+    cardSummary: `${headline}. The data also holds ${sapCount.toLocaleString('en-US')} White House statements on bills in Congress.`,
+    whyItMatters:
+      'Presidents serve different lengths of time, so a higher count does not mean a faster pace.',
     takeaways: [
-      `${distinctEoNumbers.toLocaleString('en-US')} distinct executive order numbers across ${eos.totalRows.toLocaleString('en-US')} observation rows in executive_order_observations.`,
-      `Most recent dated order: ${latestEoSummary}.`,
-      `${sapCount.toLocaleString('en-US')} White House Statements of Administration Policy are indexed in administration_policy_statements.`,
+      startNote,
+      ...(latest
+        ? [
+            `The newest order is EO ${str(latest.executive_order_number)}, "${str(latest.title, 'title not reported')}"${latestSigned ? `, signed ${formatUtcShortDate(latestSigned)}` : ''}.`,
+          ]
+        : []),
     ],
     stats: [
-      {
-        label: 'Distinct order numbers',
-        value: distinctEoNumbers.toLocaleString('en-US'),
-        plainNote: `${eos.totalRows.toLocaleString('en-US')} observations. ${eos.rows.filter((r) => !str(r.executive_order_number)).length} have no order number.`,
-        stafferNote:
-          'Distinct executive_order_number in executive_order_observations',
-      },
-      {
-        label: 'White House SAPs',
-        value: sapCount.toLocaleString('en-US'),
-        plainNote: 'Statements of Administration Policy',
-        stafferNote: 'Total rows in administration_policy_statements',
-      },
+      countStat({
+        key: 'orders',
+        label: 'Executive orders',
+        value: orderCount,
+        plainNote: 'Each order number is counted once',
+        scopeNote: startNote,
+        stafferNote: 'executive_order_observations · distinct order numbers',
+      }),
+      countStat({
+        key: 'policy-statements',
+        label: 'White House statements on bills',
+        value: sapCount,
+        plainNote: 'Official positions sent to Congress on pending bills',
+        stafferNote: 'administration_policy_statements · rows',
+      }),
       {
         label: 'Latest order signed',
-        value: latestSigned || 'Undated',
-        plainNote: latestEoNum ? `EO ${latestEoNum}` : 'Most recent signed EO',
-        scopeNote: latestPub ? `Published ${latestPub}` : undefined,
-        stafferNote: 'Max signing_date in executive_order_observations',
+        value: latestSigned ? formatUtcShortDate(latestSigned) : 'Undated',
+        unitKind: 'date',
+        asOfDate: latestSigned || undefined,
+        plainNote: latest ? `EO ${str(latest.executive_order_number)}` : 'No numbered order',
+        scopeNote: latestPublished ? `Published ${formatUtcShortDate(latestPublished)}` : undefined,
+        stafferNote: 'executive_order_observations · latest signing date',
       },
-      {
+      countStat({
+        key: 'presidents',
         label: 'Presidents covered',
-        value: String(distinctKeys(eos.rows, (r) => str(r.president_name))),
-        plainNote: 'Distinct president names in the archive',
-        stafferNote:
-          'Distinct president_name values in executive_order_observations',
-      },
+        value: presidents.length,
+        plainNote: `From ${partial?.name ?? 'the first president on record'} onward`,
+        stafferNote: 'executive_order_observations · distinct presidents',
+      }),
     ],
     comparisonChart: {
       id: 'exec-orders-by-president',
-      title: 'Executive order observations by president',
-      subtitle: `Counts across all ${eos.totalRows.toLocaleString('en-US')} rows in executive_order_observations.`,
+      title: 'Executive orders signed, by president',
+      subtitle: `${startNote} Presidents served different lengths of time.${unnumbered > 0 ? ` ${unnumbered.toLocaleString('en-US')} related documents without an order number are not counted.` : ''}`,
       sourceTable: 'executive_order_observations',
-      primarySeriesName: 'Observations',
+      primarySeriesName: 'Executive orders',
       unit: 'count',
       points: makeBars(
-        byPresident.map((p) => ({
-          label: p.key,
-          value: p.count,
-          valueLabel: `${p.count.toLocaleString('en-US')} rows`,
+        presidents.map((p) => ({
+          label: p.name,
+          value: p.orders,
+          valueLabel: `${p.orders.toLocaleString('en-US')} orders`,
+          meta: readableSpan([p.firstSigned, p.lastSigned]),
         }))
       ),
     },
     tables: [
       {
         id: 'exec-recent-orders',
-        title: 'Recent executive order records',
-        subtitle: `Sorted by signing date descending (undated rows last) across all ${eos.totalRows.toLocaleString('en-US')} observations.`,
+        title: 'Newest executive orders',
+        subtitle: 'Sorted by signing date. Documents without a date come last.',
         sourceTable: 'executive_order_observations',
         columns: [
           { key: 'eo', label: 'Order number', mono: true, officialIdType: 'eo' },
@@ -182,21 +234,19 @@ export function transformExecLegFriction(
 export async function buildExecLegFrictionInsight(
   ctx: ExtendedInsightContext
 ): Promise<InsightDashboard> {
-  const [eos, saps] = await Promise.all([
-    ctx.read(
-      'executive_order_observations',
-      [
-        'executive_order_number',
-        'document_number',
-        'publication_date',
-        'signing_date',
-        'title',
-        'president_name',
-      ],
-      5_000
-    ),
-    ctx.count('administration_policy_statements'),
-  ]);
+  const saps = ctx.count('administration_policy_statements');
+  const eos = await ctx.read(
+    'executive_order_observations',
+    [
+      'executive_order_number',
+      'document_number',
+      'publication_date',
+      'signing_date',
+      'title',
+      'president_name',
+    ],
+    5_000
+  );
   return transformExecLegFriction(
     ctx.base,
     ctx.releaseId,

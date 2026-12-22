@@ -1,0 +1,391 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { DASHBOARD_DIRECTORY_BY_ID } from '../../../data/dashboardDirectory.ts';
+import type { InsightDashboard } from '../../../types/entities.ts';
+import { pickStats } from '../insightStats.ts';
+import { transformBillDiffs } from './billDiffs.ts';
+import { transformExecLegFriction } from './execLegFriction.ts';
+import { transformFecFaraEnforcement } from './fecFaraEnforcement.ts';
+import { transformForeignFootprint } from './foreignFootprint.ts';
+import { transformGaoOversight } from './gaoOversight.ts';
+import { transformJudicialRecusal } from './judicialRecusal.ts';
+import { transformJudiciaryPrecedent } from './judiciaryPrecedent.ts';
+import { transformLoperBrightRisk } from './loperBrightRisk.ts';
+import { transformOfficeSpending } from './officeSpending.ts';
+import { transformProviderIntegrity } from './providerIntegrity.ts';
+import { buildExtendedLiveInsight, warnNearCeiling } from './registry.ts';
+import { transformTelecomIndependent } from './telecomIndependent.ts';
+import { transformThreeBranchTrading } from './threeBranchTrading.ts';
+
+type Row = Record<string, unknown>;
+
+const table = (rows: Row[]) => ({ rows, totalRows: rows.length, sampled: false });
+
+function base(id: string): InsightDashboard {
+  const found = DASHBOARD_DIRECTORY_BY_ID.get(id);
+  assert.ok(found, `No directory entry for ${id}`);
+  return found;
+}
+
+const values = (insight: InsightDashboard, keys: string[]) =>
+  pickStats(insight, keys).map((stat) => stat.value);
+
+test('House allowances use the newest report of each seat, and show the typical and largest office', () => {
+  const allowance = (label: string, state: string, district: string, amount: number, period: string) => ({
+    allowance_year: 2026,
+    report_period_start: period,
+    state_literal: state,
+    district_literal: district,
+    label,
+    value_decimal: amount,
+  });
+  const out = transformOfficeSpending(
+    base('insight-office-spending'),
+    'r1',
+    'Dec 22, 2026',
+    table([
+      { page_status: 'allowance_summary_read' },
+      { page_status: 'allowance_formula_unparsed' },
+      { page_status: 'image_only' },
+    ]),
+    table([]),
+    42254,
+    [
+      allowance('Nadler, Jerrold', 'NY', '12', 2_000_000, '2026-01-01'),
+      // The same seat and year printed again next quarter with a corrected amount.
+      allowance('Nadler, Jerrold', 'N.Y.', '12TH', 2_090_000, '2026-04-01'),
+      allowance('Keating, William R.', 'MA', '9', 2_020_000, '2026-01-01'),
+      allowance('Moore, Riley M.', 'WV', '2', 1_800_000, '2026-01-01'),
+    ]
+  );
+  assert.deepEqual(values(out, ['median-allowance', 'total-allowance', 'highest-allowance']), [
+    '$2.02M',
+    '$5.91M',
+    '$2.09M',
+  ]);
+  assert.equal(out.comparisonChart.unit, 'usd');
+  assert.equal(out.comparisonChart.points[0].primaryValue, 2_020_000);
+  // A page that only explains the formula is not an unreadable page.
+  const [pages] = pickStats(out, ['allowance-pages']);
+  assert.match(pages.plainNote, /1 pages explain how allowances are calculated/);
+  assert.match(pages.plainNote, /1 pages could not be read/);
+});
+
+test('foreign clients are grouped by the current country name, and one organization has one row', () => {
+  const out = transformForeignFootprint(
+    base('insight-foreign-footprint'),
+    'r1',
+    'Dec 22, 2026',
+    table([
+      { country: 'GERMANY', registration_date: '1950-02-01', termination_date: '1960-01-01' },
+      { country: 'GERMANY FEDERAL REPUBLIC OF', registration_date: '1975-02-01', termination_date: '' },
+      { country: 'KOREA SOUTH', registration_date: '2020-02-01', termination_date: null },
+    ]),
+    7117,
+    table([
+      { name: 'PMI MGMT. S.A.', country_display: 'Switzerland', contribution: 2_120_000, ownership_percentage: 0 },
+      { name: 'PMI MGMT. S.A.', country_display: 'Switzerland', contribution: 2_180_000, ownership_percentage: 0 },
+      { name: 'LG ELECTRONICS, INC.', country_display: 'South Korea', contribution: 1_810_000, ownership_percentage: null },
+    ])
+  );
+  assert.deepEqual(
+    out.comparisonChart.points.map((p) => [p.label, p.primaryValue]),
+    [['Germany', 2], ['South Korea', 1]]
+  );
+  assert.match(out.cardHeadline, /2 of 3 registered 1950 to 2020/);
+  assert.deepEqual(values(out, ['principals', 'without-end-date']), ['3', '2']);
+  const [pmi, lg] = out.tables[0].rows;
+  assert.deepEqual([pmi.cells.contribution, pmi.cells.filings, pmi.cells.ownership], ['$2.18M', '2', '0%']);
+  assert.equal(lg.cells.ownership, 'Not reported');
+});
+
+test('FEC fines are a dollar total of distinct matters and say so', () => {
+  const fine = { matter_type: 'administrative_fine', title: 'KEVIN DURAL FOR CONGRESS', report_year: 2024 };
+  const out = transformFecFaraEnforcement(
+    base('insight-fec-fara-enforcement'),
+    'r1',
+    'Dec 22, 2026',
+    table([
+      { ...fine, matter_id: 'a', native_matter_id: '4843', final_determination_amount: 8165 },
+      { ...fine, matter_id: 'a', native_matter_id: '4843', final_determination_amount: 8165 },
+      { matter_id: 'b', native_matter_id: '7000', matter_type: 'mur' },
+    ]),
+    table([{ filing_uuid: 'u1' }, { filing_uuid: 'u1' }])
+  );
+  const [matters, fines, filings] = pickStats(out, ['fec-matters', 'fec-fines', 'conviction-filings']);
+  assert.equal(matters.value, '2');
+  assert.deepEqual([fines.value, fines.unitKind], ['$8,165', 'usd']);
+  assert.match(fines.label, /fines set by the FEC/);
+  assert.equal(filings.value, '1');
+});
+
+test('each trade names its filer, covers all three branches and drops impossible dates', () => {
+  const out = transformThreeBranchTrading(
+    base('insight-three-branch-trading'),
+    'r1',
+    'Dec 22, 2026',
+    table([
+      { filing_id: 'x1', description_raw: 'Vanguard fund', transaction_type_raw: 'Purchase', transaction_date: '2023-12-20', amount_raw: '$1,001 - $15,000' },
+    ]),
+    table([
+      { report_id: 's1', transaction_date: '2025-12-17', ticker: 'BITB', asset_name: 'Bitwise Bitcoin ETF', transaction_type: 'Purchase', amount_raw: '$1,001 - $15,000', amount_upper_usd: 15_000 },
+      { report_id: 's1', transaction_date: '2025-12-16', ticker: 'BITB', asset_name: 'Bitwise Bitcoin ETF', transaction_type: 'Purchase', amount_raw: '$1,001 - $15,000', amount_upper_usd: 15_000 },
+      { report_id: 's1', transaction_date: '2025-12-01', ticker: '--', asset_name: 'Delaware County bonds', transaction_type: 'Purchase', amount_raw: '$250,001 - $500,000', amount_upper_usd: 500_000 },
+    ]),
+    42254,
+    {
+      senateReports: [{ report_id: 's1', first_name: 'David', last_name: 'McCormick', source_url: 'https://efdsearch.senate.gov/x' }],
+      executiveFilings: [{ filing_id: 'x1', official_name: 'Jane Official', source_url: 'https://oge.example.gov/x1' }],
+      houseReports: [{ report_id: 'h1', filer_name_raw: 'Hon. Kevin Hern', source_uri: 'https://disclosures-clerk.house.gov/h1' }],
+      houseTrades: [
+        { report_id: 'h1', asset_raw: 'Apple Inc. (AAPL)', action_raw: 'S', transaction_date: '2026-11-17', notification_date: '2026-11-20', amount_raw: '$50,001 - $100,000', amount_upper_usd: 100_000 },
+        // A mistyped year puts the trade after it was reported, so it has no usable date.
+        { report_id: 'h1', asset_raw: 'Typo Corp', action_raw: 'P', transaction_date: '2062-11-17', notification_date: '2026-11-20', amount_raw: '$1,001 - $15,000' },
+      ],
+    }
+  );
+  const rows = out.tables[0].rows;
+  assert.deepEqual(new Set(rows.map((r) => r.cells.branch)), new Set(['House', 'Senate', 'Executive']));
+  assert.deepEqual([rows[0].cells.filer, rows[0].cells.date], ['Kevin Hern', '2026-11-17']);
+  assert.ok(rows.every((r) => r.cells.filer !== 'Not reported' && r.cells.asset !== 'Typo Corp'));
+  assert.ok(rows[0].cellHrefs?.filer);
+  assert.deepEqual(
+    out.comparisonChart.points.map((p) => [p.label, p.primaryValue]),
+    [['Bitwise Bitcoin ETF (BITB)', 2]]
+  );
+  assert.match(out.tables[0].subtitle, /House trades Nov 17, 2026; executive branch trades Dec 20, 2023/);
+});
+
+test("judges' trips name the judge, and repeated, blank and exempt lines are not counted", () => {
+  const trip = { source: 'New York University', location: 'Edinburgh, Scotland', purpose: 'Conference', date_raw: 'July 17-22, 2022' };
+  const out = transformJudicialRecusal(
+    base('insight-judicial-recusal'),
+    'r1',
+    'Dec 22, 2026',
+    table([
+      { financial_disclosure_id: 'd1', person_id: 'p1', year: 2022 },
+      { financial_disclosure_id: 'd2', person_id: 'p2', year: 2022 },
+    ]),
+    table([
+      { ...trip, reimbursement_id: '1', financial_disclosure_id: 'd1' },
+      { ...trip, reimbursement_id: '2', financial_disclosure_id: 'd1' },
+      // A second judge at the same event is a separate trip.
+      { ...trip, reimbursement_id: '3', financial_disclosure_id: 'd2' },
+      // A trip whose payer is hidden still counts, but nobody is ranked for it.
+      { ...trip, reimbursement_id: '4', financial_disclosure_id: 'd2', source: '', redacted: true },
+      { reimbursement_id: '5', financial_disclosure_id: 'd2', source: 'EXEMPT' },
+    ]),
+    table([
+      { financial_disclosure_id: 'd1', source: 'Friend', description: 'Painting', value: '$500' },
+      { financial_disclosure_id: 'd1', source: 'Friend', description: 'Painting', value: '$500' },
+      { financial_disclosure_id: 'd2', source: '', description: 'EXEMPT', value: '' },
+      { financial_disclosure_id: 'd2', source: '5.', description: 'None', value: 'N/A' },
+    ]),
+    900,
+    [
+      { person_id: 'p1', fjc_id: '1381281', name_first: 'Sonia', name_last: 'Sotomayor' },
+      { person_id: 'p2', fjc_id: '', name_first: 'Ketanji', name_middle: 'Brown', name_last: 'Jackson' },
+    ]
+  );
+  assert.deepEqual(values(out, ['judge-reimbursements', 'judge-gifts']), ['3', '1']);
+  assert.match(out.cardHeadline, /New York University paid .*: 2 of 3 reported reimbursements/);
+  const rows = out.tables[0].rows;
+  const linked = rows.find((r) => r.cells.judge === 'Sonia Sotomayor');
+  assert.deepEqual(linked?.cellDestinations?.judge, { kind: 'archetype', archetype: 'federal-judge', key: '1381281' });
+  assert.ok(rows.some((r) => r.cells.judge === 'Ketanji Brown Jackson'));
+  assert.match(out.tables[0].subtitle, /1 repeated lines and 1 blank ones\. 1 entries do not say who paid/);
+});
+
+test('court cases link to their docket, and other suits are not counted as agency review', () => {
+  const out = transformLoperBrightRisk(
+    base('insight-loper-bright-risk'),
+    'r1',
+    'Dec 22, 2026',
+    table([
+      { title: '14', publication_date: '1994-01-03' },
+      { title: '14', publication_date: '2026-12-21' },
+      { title: '40', publication_date: '2026-12-21' },
+    ]),
+    351466,
+    table([
+      { cl_docket_id: 71234567, case_name: 'City of Rochester v. Trump', docket_number: '6:26-cv-07359', date_filed: '2026-12-18', nature_of_suit: '899 Other Statutes: Administrative Procedures Act/Review or Appeal of Agency Decision' },
+      { cl_docket_id: 71234568, case_name: 'Doe v. Roe', docket_number: '1:26-cv-1', date_filed: '2026-12-19', nature_of_suit: '442 Civil Rights: Jobs' },
+    ])
+  );
+  assert.match(out.cardHeadline, /Aeronautics and Space \(Title 14\).*2 of 3 citations, 1994 to 2026/);
+  assert.deepEqual(values(out, ['agency-review-cases']), ['1']);
+  const [row] = out.tables[0].rows;
+  assert.equal(row.cellHrefs?.caseName.url, 'https://www.courtlistener.com/docket/71234567/');
+  const [entries] = pickStats(out, ['cfr-entries']);
+  assert.match(entries.scopeNote ?? '', /more than one yearly edition/);
+});
+
+test('FCC filings count once under their first bureau, and unconfirmed references are called possible', () => {
+  const filing = (id: string, bureau: string, received: string) => ({
+    id_submission: id,
+    proceedings: [{ name: '18-89' }],
+    filers: [{ name: 'Qwest Corporation' }],
+    bureaus: [{ name: bureau }],
+    date_received: received,
+    submission_type: 'LETTER',
+  });
+  const out = transformTelecomIndependent(
+    base('insight-telecom-independent'),
+    'r1',
+    'Dec 22, 2026',
+    table([
+      filing('1', 'Wireline Competition Bureau', '2026-08-24'),
+      filing('2', 'Wireline Competition Bureau', '2026-12-21'),
+      filing('3', 'Media Bureau', '2026-12-20'),
+    ]),
+    248133
+  );
+  assert.deepEqual(
+    out.comparisonChart.points.map((p) => [p.label, p.primaryValue]),
+    [['Wireline Competition Bureau', 2], ['Media Bureau', 1]]
+  );
+  assert.deepEqual(values(out, ['proceedings']), ['1']);
+  assert.equal(out.tables[0].rows[0].cells.date, '2026-12-21');
+  assert.match(out.takeaways.join(' '), /may refer to a case number.*have not been confirmed/);
+});
+
+test('clinician payments show state names, largest first', () => {
+  const recipients = ['Covered Recipient Physician', 'Covered Recipient Non-Physician Practitioner'];
+  const summary = (category: string, amount: string, state?: string) =>
+    recipients.map((recipient_type) => ({
+      program_year: 2024,
+      payment_category: category,
+      recipient_type,
+      country_code: 'US',
+      aggregation_level: state ? 'states' : 'national',
+      state,
+      category_amount_usd: amount,
+      category_payment_count: 10,
+    }));
+  const { dashboard } = transformProviderIntegrity(base('insight-provider-integrity'), 'r1', 'Dec 22, 2026', [
+    ...summary('General', '150'),
+    ...summary('Research', '40'),
+    ...summary('General', '50', 'PR'),
+    ...summary('General', '100', 'FL'),
+  ]);
+  assert.deepEqual(values(dashboard, ['general-amount', 'research-amount']), ['$300', '$80']);
+  assert.deepEqual(dashboard.tables[0].rows.map((r) => r.cells.state), ['Florida', 'Puerto Rico']);
+});
+
+test('a Supreme Court case without recorded votes has no split, and bars open exactly their decisions', () => {
+  const out = transformJudiciaryPrecedent(
+    base('insight-judiciary-precedent'),
+    'r1',
+    'Dec 22, 2026',
+    table([
+      { term: 2025, chief: 'Roberts', case_name: 'TRUMP v. SLAUGHTER', date_decision: '2026-06-29', maj_votes: 6, min_votes: 3, precedent_alteration: 1 },
+      { term: 2025, chief: 'Roberts', case_name: 'A v. B', date_decision: '2026-06-28', maj_votes: null, min_votes: null, precedent_alteration: 0 },
+      { term: 2025, chief: 'Roberts', case_name: 'C v. D', date_decision: '2026-06-27', maj_votes: 9, min_votes: 0, precedent_alteration: null },
+    ]),
+    27,
+    11826
+  );
+  assert.deepEqual(out.tables[0].rows.map((r) => r.cells.vote), ['6-3', 'Not reported', '9-0']);
+  assert.deepEqual(out.tables[0].rows.map((r) => r.cells.precedent), ['Yes', 'No', 'Not reported']);
+  const [bar] = out.comparisonChart.points;
+  assert.equal(bar.primaryValue, 1);
+  assert.deepEqual('tableFilter' in bar && bar.tableFilter, { tab: 'altered', filter: 'Roberts Court' });
+});
+
+test('amendment documents are ranked apart from full bill texts, and a bill has one bar', () => {
+  const diff = (bill_id: string, from: string, to: string, added_count: number) => ({
+    bill_id,
+    from_version_code: from,
+    to_version_code: to,
+    from_version_date: '2020-12-01',
+    to_version_date: '2020-12-21',
+    added_count,
+    removed_count: 0,
+    modified_count: 0,
+  });
+  const out = transformBillDiffs(
+    base('insight-bill-diffs'),
+    'r1',
+    'Dec 22, 2026',
+    table([
+      diff('116-hr-133', 'eas', 'eah', 6246),
+      diff('116-hr-6395', 'rh', 'eh', 2638),
+      diff('116-hr-6395', 'eh', 'enr', 2000),
+      diff('117-hr-4521', 'rh', 'eh', 3684),
+    ]),
+    5663,
+    new Map([['117-hr-4521', 'America COMPETES Act of 2022']])
+  );
+  assert.match(out.cardHeadline, /^America COMPETES Act of 2022, H\.R\. 4521 \(117th Congress\), changed the most/);
+  assert.deepEqual(
+    out.comparisonChart.points.map((p) => p.label),
+    ['H.R. 4521 (117th Congress)', 'H.R. 6395 (116th Congress)']
+  );
+  assert.equal(out.tables[0].rows.at(-1)?.cells.compared, 'An amendment and a bill text');
+  assert.match(out.comparisonChart.subtitle, /1 comparisons with an amendment document are ranked separately/);
+});
+
+test('presidents are compared by distinct order numbers, with the first date covered', () => {
+  const order = (number: string, president: string, signed: string) => ({
+    executive_order_number: number,
+    document_number: `d-${number || signed}`,
+    signing_date: signed,
+    publication_date: signed,
+    title: `Order ${number}`,
+    president_name: president,
+  });
+  const out = transformExecLegFriction(
+    base('insight-exec-leg-friction'),
+    'r1',
+    'Dec 22, 2026',
+    table([
+      order('12890', 'William J. Clinton', '1993-12-30'),
+      order('14010', 'Joseph R. Biden Jr.', '2021-02-02'),
+      order('14010', 'Joseph R. Biden Jr.', '2021-02-02'),
+      order('', 'Joseph R. Biden Jr.', '2021-02-03'),
+    ]),
+    5663
+  );
+  assert.deepEqual(values(out, ['orders']), ['2']);
+  assert.ok(out.comparisonChart.points.every((p) => p.primaryValue === 1));
+  assert.match(out.comparisonChart.subtitle, /Records start on Dec 30, 1993, so earlier orders by William J\. Clinton are missing/);
+  assert.match(out.comparisonChart.subtitle, /1 related documents without an order number are not counted/);
+});
+
+test('open recommendations are never presented as a share of all GAO advice', () => {
+  const rec = { publication_number: 'GAO-26-1', agency: 'Department of Defense', status: 'Open', last_seen: '2026-12-21' };
+  const out = transformGaoOversight(
+    base('insight-gao-oversight'),
+    'r1',
+    'Dec 22, 2026',
+    table([{ ...rec, listed_open: true, priority: 'Yes' }, { ...rec, listed_open: false }]),
+    53773
+  );
+  const [open, dropped] = pickStats(out, ['open', 'dropped']);
+  assert.deepEqual([open.value, dropped.value], ['1', '1']);
+  assert.match(open.scopeNote ?? '', /Closed ones are not in this data/);
+  assert.doesNotMatch(JSON.stringify(out), /tracked recommendations/);
+});
+
+test('a table close to its row limit is reported before it stops the page from loading', () => {
+  assert.equal(warnNearCeiling('gao_recommendations', 8_100, 10_000), true);
+  assert.equal(warnNearCeiling('gao_recommendations', 7_900, 10_000), false);
+});
+
+test('a table missing from the release rejects the build before any file is read', async () => {
+  let reads = 0;
+  const manifest = {
+    releaseId: 'r1',
+    updatedDate: 'Dec 22, 2026',
+    tableRowCounts: { gao_recommendations: 10 },
+    get byTableName(): Record<string, never> {
+      reads += 1;
+      return {};
+    },
+  } as unknown as Parameters<typeof buildExtendedLiveInsight>[1];
+  await assert.rejects(
+    buildExtendedLiveInsight(base('insight-gao-oversight'), manifest),
+    /Missing catalog count for gao_reports/
+  );
+  assert.equal(reads, 0);
+});

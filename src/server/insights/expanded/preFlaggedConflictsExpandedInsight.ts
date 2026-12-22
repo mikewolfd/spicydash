@@ -1,90 +1,184 @@
 import type { InsightDashboard } from '../../../types/entities.ts';
-import { extractConflictTriangles } from '../../../utils/graphKernel.ts';
-import { measuredCounts } from '../../dashboardSources.ts';
+import type { GraphEdgeRecord } from '../../../types/graph.ts';
+import type { DataTableSection } from '../../../types/visualizations.ts';
+import { cleanRoleDetail, normalizeDisplayName } from '../../../utils/displayNormalization.ts';
+import { formatRelationshipLabel } from '../../../utils/formatters.ts';
+import { directoryDestination } from '../../graph/graphIndexBuilders.ts';
+import { countStat, shareOf } from '../insightStats.ts';
+import { rankByLinkedRecords } from './entityLinkRankings.ts';
 import type { ExpandedGraphHydrationContext } from './expandedGraphHelpers.ts';
+
+export const FORMER_OFFICIALS_TABLE_ID = 'former-officials-table';
+const FORMER_OFFICIAL_ROWS = 15;
+const DISAGREEMENT_ROWS = 15;
+
+const newestFirst = (a: GraphEdgeRecord, b: GraphEdgeRecord): number =>
+  (b.validFrom ?? '').localeCompare(a.validFrom ?? '') ||
+  a.subjectLabel.localeCompare(b.subjectLabel);
+
+function formerOfficialsTable(
+  jobs: GraphEdgeRecord[],
+  ctx: ExpandedGraphHydrationContext
+): DataTableSection {
+  const { data, relationshipsTable } = ctx;
+  return {
+    id: FORMER_OFFICIALS_TABLE_ID,
+    title: 'Former officials, newest disclosures first',
+    subtitle: `Shows ${Math.min(FORMER_OFFICIAL_ROWS, jobs.length)} of ${jobs.length.toLocaleString('en-US')} past government jobs that people disclosed in lobbying filings.`,
+    sourceTable: relationshipsTable,
+    totalMatches: jobs.length,
+    columns: [
+      { key: 'person', label: 'Person' },
+      { key: 'job', label: 'Past job' },
+      { key: 'office', label: 'Worked for' },
+      { key: 'disclosed', label: 'Disclosed', align: 'right', mono: true },
+    ],
+    rows: [...jobs]
+      .sort(newestFirst)
+      .slice(0, FORMER_OFFICIAL_ROWS)
+      .map((edge) => ({
+        id: edge.key,
+        cells: {
+          person: normalizeDisplayName(edge.subjectLabel),
+          job: cleanRoleDetail(edge.roleDetail, edge.subjectLabel) || 'Not reported',
+          office: edge.objectLabel,
+          disclosed: edge.validFrom || 'Not reported',
+        },
+        sortValues: { disclosed: edge.validFrom ?? '' },
+        cellDestinations: {
+          person: directoryDestination(data, edge.subjectId),
+          office: directoryDestination(data, edge.objectId),
+        },
+      })),
+  };
+}
+
+function disagreementsTable(
+  base: InsightDashboard,
+  disagreements: GraphEdgeRecord[],
+  ctx: ExpandedGraphHydrationContext
+): DataTableSection {
+  return {
+    ...base.tables[0],
+    title: 'Records where two sources disagree',
+    subtitle: `Shows ${Math.min(DISAGREEMENT_ROWS, disagreements.length)} of ${disagreements.length.toLocaleString('en-US')} disagreements. Current records come first, then the newest.`,
+    scopeNote:
+      'Two public files give different values or dates for the same link. This is not a finding of wrongdoing.',
+    sourceTable: ctx.relationshipsTable,
+    totalMatches: disagreements.length,
+    columns: [
+      { key: 'subject', label: 'Person or organization' },
+      { key: 'relType', label: 'Disputed link' },
+      { key: 'object', label: 'Linked to' },
+      { key: 'since', label: 'Since', mono: true },
+      { key: 'status', label: 'Current?' },
+    ],
+    rows: [...disagreements]
+      .sort((a, b) => Number(b.isCurrent ?? false) - Number(a.isCurrent ?? false) || newestFirst(a, b))
+      .slice(0, DISAGREEMENT_ROWS)
+      .map((edge) => ({
+        id: edge.key,
+        cells: {
+          subject: normalizeDisplayName(edge.subjectLabel),
+          relType: formatRelationshipLabel(edge.relationshipType),
+          object: normalizeDisplayName(edge.objectLabel),
+          since: edge.validFrom || 'Not reported',
+          status: edge.isCurrent ? 'Yes' : 'No',
+        },
+        sortValues: { since: edge.validFrom ?? '' },
+        cellDestinations: {
+          subject: directoryDestination(ctx.data, edge.subjectId),
+          object: directoryDestination(ctx.data, edge.objectId),
+        },
+      })),
+  };
+}
 
 export function hydratePreFlaggedConflictsInsight(
   base: InsightDashboard,
   ctx: ExpandedGraphHydrationContext
 ): InsightDashboard {
-  const { data, relCounts, relationshipSources, relationshipsTable, entitiesDate } = ctx;
-  const conflicts = data.conflictEdgeCount;
-  const currentConflicts = data.edges.filter((e) => e.conflict && e.isCurrent).length;
-  const former = relCounts.former_official_of ?? 0;
-  const conflictSample = extractConflictTriangles(data.edges, 18);
+  const { data, relationshipSources, relationshipsTable, nowSuffix, entitiesDate } = ctx;
+  const jobs = data.edges.filter((e) => e.relationshipType === 'former_official_of');
+  const people = rankByLinkedRecords(data.edges, ['former_official_of'], 'subject');
+  const offices = rankByLinkedRecords(data.edges, ['former_official_of'], 'object');
+  const disagreements = data.edges.filter((e) => e.conflict);
+  const current = disagreements.filter((e) => e.isCurrent).length;
+  const topOffice = offices[0];
+  const topOfficeShare = topOffice ? shareOf(topOffice.linked.size, people.length) : null;
+  const peopleCount = people.length.toLocaleString('en-US');
+  const headline =
+    topOffice && topOfficeShare != null
+      ? `${Math.round(topOfficeShare)}% of the ${peopleCount} former officials in lobbying filings once worked for the ${topOffice.label.replace(/^The /, '')}`
+      : `${disagreements.length.toLocaleString('en-US')} records have two sources that disagree`;
+  const summary = `${headline}. Separately, ${disagreements.length.toLocaleString('en-US')} records are flagged because two public sources disagree, which is not a finding of misconduct${nowSuffix}.`;
 
   return {
     ...base,
     title: base.title,
     ddkTables: relationshipSources,
-    comparisonChart: measuredCounts(
-      'Source-disagreement records by status',
-      'A data flag indicates a disagreement between source records. It does not establish misconduct.',
-      relationshipsTable,
-      [
-        ['Current', currentConflicts, 'Marked current in source data'],
-        ['Other', conflicts - currentConflicts, 'Not marked current'],
-      ]
-    ).comparisonChart,
     dataSource: 'live',
     releaseId: data.entitiesRelease,
     updatedDate: entitiesDate,
-    cardHeadline: `${conflicts.toLocaleString('en-US')} source disagreements (${currentConflicts.toLocaleString('en-US')} marked current)`,
-    cardSummary: `Records where two public sources disagree (not ethics violations or misconduct findings) alongside ${former.toLocaleString('en-US')} former-official links${data.projectedAsOfDate ? ` (as of ${data.projectedAsOfDate})` : ''}.`,
-    plainSummary:
-      'Tracks linked records where two federal sources disagree on a role or date (not a finding of misconduct) alongside recorded former-official role transitions.',
+    cardHeadline: headline,
+    cardSummary: summary,
+    plainSummary: summary,
     whyItMatters: '',
     stats: [
-      {
+      countStat({
+        key: 'former-officials',
+        label: 'Former officials',
+        value: people.length,
+        plainNote: `People who disclosed a past government job in a lobbying filing, ${jobs.length.toLocaleString('en-US')} jobs in all`,
+        stafferNote: `${relationshipsTable} · former_official_of, distinct people`,
+        targetSectionId: FORMER_OFFICIALS_TABLE_ID,
+      }),
+      ...(topOffice
+        ? [
+            countStat({
+              key: 'top-former-employer',
+              label: `From the ${topOffice.label.replace(/^The /, '')}`,
+              value: topOffice.linked.size,
+              plainNote: 'The most common past employer. One person can list several.',
+              stafferNote: `${relationshipsTable} · former_official_of, distinct people`,
+            }),
+          ]
+        : []),
+      countStat({
+        key: 'disagreements',
         label: 'Source disagreements',
-        value: conflicts.toLocaleString('en-US'),
-        scopeNote: `${currentConflicts.toLocaleString('en-US')} marked current · not ethics violations`,
-        plainNote: 'Relationship records where two public sources disagree',
-        stafferNote: 'spicyentities.projected_relationships · conflict = true',
-      },
-      {
+        value: disagreements.length,
+        scopeNote: 'Not ethics violations',
+        plainNote: 'Records where two public sources give different values or dates',
+        stafferNote: `${relationshipsTable} · conflict = true`,
+      }),
+      countStat({
+        key: 'current-disagreements',
         label: 'Current source disagreements',
-        value: currentConflicts.toLocaleString('en-US'),
-        scopeNote: `Out of ${conflicts.toLocaleString('en-US')} total disagreements`,
-        plainNote: 'Source disagreements on relationship records marked currently active',
-        stafferNote: 'conflict = true AND is_current = true',
-      },
-      {
-        label: 'Former official links',
-        value: former.toLocaleString('en-US'),
-        plainNote: 'Recorded former-official organizational relationships',
-        stafferNote: 'spicyentities.projected_relationships · former_official_of',
-      },
-      {
-        label: 'Indexed relationships',
-        value: data.edges.length.toLocaleString('en-US'),
-        plainNote: data.projectedAsOfDate
-          ? `Total indexed relationship records as of ${data.projectedAsOfDate}`
-          : 'Total indexed relationship records in our data',
-        stafferNote: 'spicyentities.projected_relationships',
-      },
+        value: current,
+        scopeNote: `Out of ${disagreements.length.toLocaleString('en-US')} in total`,
+        plainNote: 'Disagreements about a link that is still in effect',
+        stafferNote: `${relationshipsTable} · conflict and is_current`,
+      }),
     ],
+    comparisonChart: {
+      id: 'former-officials-by-office',
+      title: 'Where former officials worked',
+      subtitle: `People who disclosed a past job at each office in a lobbying filing${nowSuffix}. One person can count for several offices.`,
+      variant: 'horizontal',
+      primarySeriesName: 'Former officials',
+      unit: 'count',
+      sourceTable: relationshipsTable,
+      points: offices.slice(0, 8).map((office) => ({
+        label: office.label,
+        primaryValue: office.linked.size,
+        primaryLabel: `${office.linked.size.toLocaleString('en-US')} people`,
+        destination: directoryDestination(data, office.id),
+      })),
+    },
     tables: [
-      {
-        ...base.tables[0],
-        sourceTable: relationshipsTable,
-        title: 'Source-disagreement records and former-official links',
-        subtitle:
-          'Source disagreements note where two public source files show conflicting values or overlapping dates for manual verification, not a finding of wrongdoing.',
-        scopeNote: `${currentConflicts.toLocaleString('en-US')} of ${conflicts.toLocaleString('en-US')} source-disagreement records are marked current.`,
-        rows: conflictSample.map((c) => ({
-          id: c.id,
-          cells: {
-            subject: c.officialName,
-            relType: c.relationshipType,
-            object: c.organizationName,
-            status:
-              c.conflictKind === 'relationship-conflict'
-                ? 'Source disagreement'
-                : 'Former official',
-          },
-        })),
-      },
+      ...(jobs.length > 0 ? [formerOfficialsTable(jobs, ctx)] : []),
+      disagreementsTable(base, disagreements, ctx),
     ],
   };
 }

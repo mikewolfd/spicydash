@@ -1,6 +1,9 @@
 import type { DataTableRow } from '../../../types/visualizations.ts';
 import type { InsightDashboard } from '../../../types/entities.ts';
 import { asString as str } from '../../../utils/civicPrimitives.ts';
+import { titleCaseOrg } from '../core/coreTypes.ts';
+import { optionalSortValue } from '../../dashboardSources.ts';
+import { countStat, usdStat } from '../insightStats.ts';
 import { formatFecMatterLabel, summarizeFecMatters } from '../../fecMatters.ts';
 import {
   makeBars,
@@ -35,11 +38,11 @@ export function transformFecFaraEnforcement(
     id: fine.number,
     cells: {
       matter: fine.number,
-      title: fine.title || 'Not listed',
+      title: fine.title ? titleCaseOrg(fine.title) : 'Not listed',
       year: fine.year || 'Not stated',
       determination: usd(fine.amount),
     },
-    sortValues: { determination: fine.amount },
+    sortValues: { determination: fine.amount, ...optionalSortValue('year', fine.year) },
     cellHrefs: /^https:\/\/www\.fec\.gov\/data\/legal\/administrative-fine\/\d+\/?$/.test(
       fine.url
     )
@@ -57,42 +60,46 @@ export function transformFecFaraEnforcement(
     updatedDate,
     releaseId,
     dataSource: 'live',
-    cardHeadline: `${countLabel} distinct FEC legal matters`,
-    cardSummary: `${countLabel} Federal Election Commission matters include ${rows.length} administrative fine determinations totaling ${total}. Lobbying filings report convictions separately.`,
+    cardHeadline: summary.determinations.length
+      ? `The FEC set ${total} in fines across ${rows.length} cases in this data`
+      : `${countLabel} FEC legal matters are on record`,
+    cardSummary: `The data holds ${countLabel} Federal Election Commission cases, including ${rows.length} fines that total ${total}. The FEC may have more cases.`,
     stats: [
-      {
+      countStat({
+        key: 'fec-matters',
         label: 'FEC legal matters',
-        value: countLabel,
-        numericValue: summary.matters.length,
-        unitKind: 'count',
-        plainNote: `Counted once per matter across ${matters.totalRows.toLocaleString('en-US')} source rows`,
-        stafferNote: 'Distinct matter_id',
-      },
-      {
-        label: 'Final determinations',
-        value: total,
-        numericValue: summary.determinations.length ? summary.total : undefined,
-        unitKind: 'usd',
-        plainNote: `${rows.length} administrative fines with a reported amount. Payment amounts are separate.`,
-        stafferNote: 'Sum of final_determination_amount once per matter',
-      },
-      {
+        value: summary.matters.length,
+        plainNote: 'Enforcement cases, fines and other matters. Each is counted once.',
+        stafferNote: 'fec_legal_matters · distinct matters',
+      }),
+      ...(summary.determinations.length > 0
+        ? [
+            {
+              ...usdStat({
+                key: 'fec-fines',
+                label: 'Administrative fines set by the FEC',
+                value: summary.total,
+                plainNote: `Total of ${rows.length} fines. What was actually paid can differ.`,
+                stafferNote: 'fec_legal_matters · final amounts, once per matter',
+              }),
+              value: total,
+            },
+          ]
+        : []),
+      countStat({
+        key: 'conviction-filings',
         label: 'Lobbying filings',
-        value: filings.toLocaleString('en-US'),
-        numericValue: filings,
-        unitKind: 'count',
-        plainNote: 'Distinct filings with a conviction disclosure',
-        stafferNote: 'Distinct filing_uuid',
-      },
-      {
+        value: filings,
+        plainNote: 'Lobbying reports that disclose a conviction',
+        stafferNote: 'lobbying_conviction_disclosures · distinct filings',
+      }),
+      countStat({
+        key: 'convictions',
         label: 'Conviction disclosures',
-        value: convictions.totalRows.toLocaleString('en-US'),
-        numericValue: convictions.totalRows,
-        unitKind: 'count',
-        plainNote:
-          'A filing can list several entries. A person can appear more than once.',
-        stafferNote: 'Total rows in lobbying_conviction_disclosures',
-      },
+        value: convictions.totalRows,
+        plainNote: 'A report can list several entries. A person can appear more than once.',
+        stafferNote: 'lobbying_conviction_disclosures · rows',
+      }),
     ],
     comparisonChart: {
       id: 'fec-enforcement-by-type',
@@ -112,7 +119,7 @@ export function transformFecFaraEnforcement(
     tables: [
       {
         id: 'fec-legal-matters-table',
-        title: 'Administrative fines by matter',
+        title: 'Fines set by the FEC, largest first',
         subtitle:
           'Final amounts determined by the FEC. Open a matter number for details, including payment status when available.',
         scopeNote: summary.missingOrConflicting

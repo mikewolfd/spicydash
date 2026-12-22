@@ -5,53 +5,64 @@ import { buildCsrGraphIndex } from '../../../utils/csrGraphIndex.ts';
 import { createAtlas } from '../../../utils/graphKernel.ts';
 import { committeeIndex, DirectoryNames, indexPeople } from '../../directory.ts';
 import type { MultiCatalogDataCache } from '../../graph/graphTypes.ts';
+import type { InsightDashboard } from '../../../types/entities.ts';
+import { pickStats } from '../insightStats.ts';
 import { EXPANDED_GRAPH_INSIGHT_IDS } from './expandedGraphHelpers.ts';
+import { HEARING_MATCH_TABLE_ID } from './hearingIntelligenceExpandedInsight.ts';
 import { EXPANDED_INSIGHT_REGISTRY, hydrateExpandedGraphInsights } from './registry.ts';
+
+type EdgeKind = GraphEdgeRecord['subjectKind'];
+
+let edgeCount = 0;
+function link(
+  type: GraphEdgeRecord['relationshipType'],
+  [subjectId, subjectLabel, subjectKind]: [string, string, EdgeKind],
+  [objectId, objectLabel, objectKind]: [string, string, EdgeKind],
+  options: Partial<GraphEdgeRecord> = {}
+): GraphEdgeRecord {
+  edgeCount += 1;
+  return {
+    key: `e${edgeCount}`,
+    subjectId,
+    subjectLabel,
+    subjectKind,
+    objectId,
+    objectLabel,
+    objectKind,
+    relationshipType: type,
+    validFrom: '2024-01-01',
+    isCurrent: true,
+    conflict: false,
+    sourceCatalog: 'spicyentities',
+    ...options,
+  };
+}
+
+const RAYTHEON: [string, string, EdgeKind] = ['org:rtx', 'RTX CORPORATION', 'organization'];
+const HOUSE: [string, string, EdgeKind] = ['org:house', 'U.S. House of Representatives', 'organization'];
+const DEFENSE: [string, string, EdgeKind] = ['org:dod', 'Defense Department', 'organization'];
 
 function buildSyntheticMultiCatalogData(): MultiCatalogDataCache {
   const edges: GraphEdgeRecord[] = [
-    {
-      key: 'e1',
-      subjectId: 'person:1',
-      subjectLabel: 'Jane Director',
-      subjectKind: 'person',
-      objectId: 'org:1',
-      objectLabel: 'Apex Holdings',
-      objectKind: 'organization',
-      relationshipType: 'director_of',
-      validFrom: '2024-01-01',
-      isCurrent: true,
-      conflict: false,
-      sourceCatalog: 'spicyentities',
-    },
-    {
-      key: 'e2',
-      subjectId: 'person:1',
-      subjectLabel: 'Jane Director',
-      subjectKind: 'person',
-      objectId: 'org:2',
-      objectLabel: 'Beacon Systems',
-      objectKind: 'organization',
-      relationshipType: 'ten_percent_owner_of',
-      validFrom: '2024-02-01',
-      isCurrent: true,
-      conflict: true,
-      sourceCatalog: 'spicyentities',
-    },
-    {
-      key: 'e3',
-      subjectId: 'org:3',
-      subjectLabel: 'Victory JFC',
-      subjectKind: 'organization',
-      objectId: 'org:4',
-      objectLabel: 'State Party Committee',
-      objectKind: 'organization',
-      relationshipType: 'joint_fundraising_participant',
-      validFrom: '2024-03-01',
-      isCurrent: true,
-      conflict: false,
-      sourceCatalog: 'spicyentities',
-    },
+    // One fund reported as a director of two companies, and an affiliate with the same list.
+    link('director_of', ['org:fund', 'RA CAPITAL FUND', 'organization'], ['org:1', 'Apex Holdings', 'organization']),
+    link('director_of', ['org:fund', 'RA CAPITAL FUND', 'organization'], ['org:2', 'Beacon Systems', 'organization']),
+    link('ten_percent_owner_of', ['org:fund', 'RA CAPITAL FUND', 'organization'], ['org:1', 'Apex Holdings', 'organization']),
+    link('ten_percent_owner_of', ['org:fund2', 'RA CAPITAL NEXUS', 'organization'], ['org:1', 'Apex Holdings', 'organization']),
+    // The same subsidiary listed twice must count once.
+    link('ultimate_parent', ['org:s1', 'Collins Aerospace', 'organization'], RAYTHEON),
+    link('ultimate_parent', ['org:s1', 'Collins Aerospace', 'organization'], RAYTHEON, { validFrom: '2020-01-01', isCurrent: false }),
+    link('ultimate_parent', ['org:s2', 'Pratt & Whitney', 'organization'], RAYTHEON, { conflict: true }),
+    link('connected_organization', ['cmte:1', 'RTX PAC', 'committee'], RAYTHEON),
+    link('joint_fundraising_participant', ['person:s', 'Jeanne Shaheen', 'person'], ['cmte:2', 'SHAHEEN VICTORY FUND', 'committee']),
+    link('joint_fundraising_participant', ['person:s', 'Jeanne Shaheen', 'person'], ['cmte:3', 'NEW HAMPSHIRE SENATE 2020', 'committee'], { isCurrent: false }),
+    link('joint_fundraising_participant', ['person:h', 'Heidi Heitkamp', 'person'], ['cmte:2', 'SHAHEEN VICTORY FUND', 'committee']),
+    link('former_official_of', ['person:1', 'Sara Sendek', 'person'], HOUSE, { validFrom: '2026-12-04' }),
+    link('former_official_of', ['person:2', 'Noah Pollak', 'person'], HOUSE, { validFrom: '2026-12-03' }),
+    link('former_official_of', ['person:2', 'Noah Pollak', 'person'], ['org:tr', 'Treasury Department', 'organization'], { validFrom: '2026-12-03' }),
+    link('testified_representing', ['person:3', 'Lloyd Austin', 'person'], DEFENSE),
+    link('testified_representing', ['person:3', 'Lloyd Austin', 'person'], DEFENSE, { validFrom: '2023-01-01' }),
+    link('testified_representing', ['person:4', 'Mark Milley', 'person'], DEFENSE),
   ];
   const names = new DirectoryNames();
 
@@ -121,7 +132,7 @@ function buildSyntheticMultiCatalogData(): MultiCatalogDataCache {
       {
         event_id: 'ev1',
         effective_date: '1970-12-02',
-        date_basis: 'exact',
+        date_basis: 'Reorganization Plan No. 3 of 1970; the EPA site refused the fetch (HTTP 403) and was not read',
         originals: ['urn:ref:federal-register-agency:1'],
         result: 'urn:ref:federal-register-agency:145',
       },
@@ -152,11 +163,7 @@ function buildSyntheticMultiCatalogData(): MultiCatalogDataCache {
     atlasRelations: [],
     edges,
     csrIndex: buildCsrGraphIndex(edges),
-    relationshipCounts: {
-      director_of: 1,
-      ten_percent_owner_of: 1,
-      joint_fundraising_participant: 1,
-    },
+    relationshipCounts: {},
     conflictEdgeCount: 1,
     witnessDecisions: [
       {
@@ -167,10 +174,23 @@ function buildSyntheticMultiCatalogData(): MultiCatalogDataCache {
         witness_key: 'wk1',
         witness_key_current: 'wk1',
         lda_lobbyist_id: '101',
-        occasion: '2025-11-01',
+        occasion: 'CHRG-118shrg50001',
         chamber: 'senate',
-        witness_name: 'Jane Director',
+        witness_name: 'Older Witness',
         witness_org: 'Apex Holdings',
+      },
+      {
+        decision_event_id: 'wd2',
+        as_of: '2026-01-10',
+        decision: 'accept',
+        rule: 'exact',
+        witness_key: 'wk2',
+        witness_key_current: 'wk2',
+        lda_lobbyist_id: '101',
+        occasion: 'CHRG-119shrg60001',
+        chamber: 'senate',
+        witness_name: 'Newer Witness',
+        witness_org: 'Beacon Systems',
       },
     ],
     lifecycleEvents: [
@@ -178,10 +198,19 @@ function buildSyntheticMultiCatalogData(): MultiCatalogDataCache {
         event_id: 'lc1',
         entity_id: 'org:1',
         entity_kind: 'organization',
-        event_kind: 'renamed',
+        event_kind: 'merged',
         effective_on: '2025-05-01',
         related_entity_id: 'org:2',
-        evidence: 'SEC',
+        evidence: 'ss-uwj0 (lda-lobbyists@v1, reconciler:ss-uwj0): Wave 3B merged person:0156a9cc',
+      },
+      {
+        event_id: 'lc2',
+        entity_id: 'person:0156a9cc40726595',
+        entity_kind: 'person',
+        event_kind: 'merged',
+        effective_on: '2025-06-01',
+        related_entity_id: 'person:77',
+        evidence: 'ss-uwj0',
       },
     ],
     entityRedirects: [
@@ -211,7 +240,10 @@ function buildSyntheticMultiCatalogData(): MultiCatalogDataCache {
     agencyOrg: new Map(),
     agencyByOrg: new Map(),
     orgMetaById: new Map(),
-    inactiveNames: new Map(),
+    inactiveNames: new Map([
+      ['org:1', 'Apex Holdings'],
+      ['org:2', 'Beacon Systems'],
+    ]),
     orgIdByExternalId: new Map(),
     committeeOrgIdByCode: new Map(),
     edgeCountByEntityId: new Map(),
@@ -223,13 +255,89 @@ test('EXPANDED_INSIGHT_REGISTRY covers all 9 expanded graph insight IDs', () => 
   assert.deepEqual(keys, [...EXPANDED_GRAPH_INSIGHT_IDS].sort());
 });
 
-test('hydrateExpandedGraphInsights hydrates all 9 graph dashboards from synthetic catalog data', () => {
-  const dashboards = hydrateExpandedGraphInsights(buildSyntheticMultiCatalogData());
-  assert.equal(dashboards.length, EXPANDED_GRAPH_INSIGHT_IDS.length);
-  const ids = dashboards.map((d) => d.id).sort();
-  assert.deepEqual(ids, [...EXPANDED_GRAPH_INSIGHT_IDS].sort());
-  for (const dashboard of dashboards) {
-    assert.ok(dashboard.cardStats.length > 0, `Expected cardStats on ${dashboard.id}`);
-    assert.ok(dashboard.tables.length > 0, `Expected tables on ${dashboard.id}`);
-  }
+const dashboards = new Map(
+  hydrateExpandedGraphInsights(buildSyntheticMultiCatalogData()).map((d) => [d.id, d])
+);
+
+function dashboard(id: string): InsightDashboard {
+  const found = dashboards.get(id);
+  assert.ok(found, `${id} was not built`);
+  return found;
+}
+
+function figure(id: string, key: string): string {
+  const [stat] = pickStats(dashboard(id), [key]);
+  assert.ok(stat, `${id} has no figure "${key}"`);
+  return stat.value;
+}
+
+test('all 9 graph dashboards are built from the catalog data', () => {
+  assert.deepEqual([...dashboards.keys()].sort(), [...EXPANDED_GRAPH_INSIGHT_IDS].sort());
+});
+
+test('company figures count companies, not repeated source rows', () => {
+  assert.equal(figure('insight-corporate-shadow-footprint', 'subsidiaries'), '2');
+  assert.equal(figure('insight-corporate-shadow-footprint', 'sponsored-pacs'), '1');
+  assert.match(dashboard('insight-corporate-shadow-footprint').cardHeadline, /RTX Corporation has the most subsidiaries on record: 2/);
+});
+
+test('shared directors are found as pairs of companies, and identical filers share a row', () => {
+  assert.equal(figure('insight-ownership-interlocks', 'owners'), '2');
+  assert.equal(figure('insight-ownership-interlocks', 'shared-director-companies'), '2');
+  const [owners] = dashboard('insight-ownership-interlocks').tables;
+  assert.equal(owners.rows.length, 1);
+  assert.match(owners.rows[0].cells.investor, /and 1 affiliate with the same list$/);
+});
+
+test('joint fundraising ranks candidates and labels the committee by its own role', () => {
+  const jfc = dashboard('insight-jfc-coalitions');
+  assert.equal(figure('insight-jfc-coalitions', 'joint-committees'), '2');
+  assert.equal(jfc.comparisonChart.points[0].label, 'Jeanne Shaheen');
+  assert.equal(jfc.comparisonChart.points[0].primaryValue, 2);
+  const [current, past] = jfc.tables[1].rows;
+  assert.deepEqual([current.cells.role, current.cells.members, current.cells.status], ['Joint fundraising committee', '2', 'Yes']);
+  assert.equal(past.cells.status, 'No');
+});
+
+test('former officials are counted as people and listed apart from source disagreements', () => {
+  const conflicts = dashboard('insight-pre-flagged-conflicts');
+  assert.equal(figure('insight-pre-flagged-conflicts', 'former-officials'), '2');
+  assert.equal(figure('insight-pre-flagged-conflicts', 'top-former-employer'), '2');
+  assert.equal(figure('insight-pre-flagged-conflicts', 'disagreements'), '1');
+  const [officials, disagreements] = conflicts.tables;
+  assert.deepEqual(officials.rows.map((r) => r.cells.person), ['Sara Sendek', 'Noah Pollak', 'Noah Pollak']);
+  assert.deepEqual(disagreements.rows.map((r) => r.cells.subject), ['Pratt & Whitney']);
+});
+
+test('hearing figures count people once and list the newest Congress first', () => {
+  const hearings = dashboard('insight-hearing-intelligence');
+  assert.equal(figure('insight-hearing-intelligence', 'witnesses'), '2');
+  assert.equal(figure('insight-hearing-intelligence', 'witness-appearances'), '2');
+  assert.equal(figure('insight-hearing-intelligence', 'videos'), '42');
+  const matches = hearings.tables.find((t) => t.id === HEARING_MATCH_TABLE_ID);
+  assert.deepEqual(matches?.rows.map((r) => r.cells.witness), ['Newer Witness', 'Older Witness']);
+  assert.match(matches?.subtitle ?? '', /most recent Congress/);
+});
+
+test('changes to records show names and plain reasons, never IDs or pipeline logs', () => {
+  const changes = dashboard('insight-catalog-integrity');
+  assert.equal(figure('insight-catalog-integrity', 'record-changes'), '2');
+  const table = changes.tables.at(-1);
+  assert.deepEqual(table?.rows.map((r) => [r.cells.entity, r.cells.evidence]), [
+    ['Apex Holdings', 'Combined with Beacon Systems'],
+  ]);
+  assert.match(table?.scopeNote ?? '', /^1 of 2 changes/);
+});
+
+test('an agency change names the kind of document, not the research notes', () => {
+  const [row] = dashboard('insight-agency-lineage').tables[0].rows;
+  assert.equal(row.cells.basis, 'Reorganization order');
+  assert.match(dashboard('insight-agency-lineage').plainSummary, /1 recorded reorganizations since 1970, among 1 current and former agencies/);
+});
+
+test('vocabularies are all listed, by name and without internal identifiers', () => {
+  const table = dashboard('insight-topic-atlas').tables[0];
+  assert.deepEqual(table.columns.map((c) => c.key), ['scheme', 'concepts']);
+  assert.match(table.subtitle, /^All 1 /);
+  assert.doesNotMatch(JSON.stringify(table), /urn:ref/);
 });

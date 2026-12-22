@@ -1,59 +1,88 @@
+import type { DataTableRow } from '../../../types/visualizations.ts';
 import type { InsightDashboard } from '../../../types/entities.ts';
 import { composeOfficialSourceLink } from '../../../utils/officialUrlComposer.ts';
 import { mergeCompatiblePopularActRows } from '../../../utils/popularActsMerge.ts';
 import { sourceTables } from '../../dashboardSources.ts';
-import { formatUscCitation } from '../../graph/graphIndexBuilders.ts';
+import type { RefspecPopularActRow } from '../../graph/graphTypes.ts';
+import { countStat } from '../insightStats.ts';
 import type { ExpandedGraphHydrationContext } from './expandedGraphHelpers.ts';
+import { uscTitleLabel } from './uscTitles.ts';
+
+const NEWEST_LAWS = 15;
+
+/** "1251", "note" or "App." from a section field that can carry a stray bracket. */
+function cleanSection(raw: string): string {
+  const text = raw.trim();
+  return text.includes(')') && !text.includes('(') ? text.replace(/\)+$/, '').trim() : text;
+}
+
+function uscCitation(act: RefspecPopularActRow): string {
+  const section = cleanSection(act.usc_section);
+  return /^\d/.test(section)
+    ? `${act.usc_title} U.S.C. § ${section}`
+    : `${act.usc_title} U.S.C. ${section}`;
+}
+
+/** Congress and law number of a modern public law. Older laws are cited by chapter. */
+function publicLawNumber(act: RefspecPopularActRow): [congress: number, law: number] | null {
+  const match = act.table3_key?.match(/^(\d{2,3})-(\d+)$/);
+  return match ? [Number(match[1]), Number(match[2])] : null;
+}
+
+function lawLabel(act: RefspecPopularActRow): string {
+  if (publicLawNumber(act)) return `Public Law ${act.table3_key}`;
+  const chapter = act.table3_key?.match(/^(\d{4}):(\d+)$/);
+  return chapter ? `Chapter ${chapter[2]} of ${chapter[1]}` : 'Not reported';
+}
+
+function toLawRow(act: RefspecPopularActRow, idx: number): DataTableRow {
+  const usc = uscCitation(act);
+  const stat = act.statutes_at_large_volume
+    ? `${act.statutes_at_large_volume} Stat. ${act.statutes_at_large_page}`
+    : '';
+  const uscLink = /§/.test(usc) ? composeOfficialSourceLink(usc, 'usc') : null;
+  const statLink = stat ? composeOfficialSourceLink(stat, 'stat') : null;
+  const lawLink = publicLawNumber(act) ? composeOfficialSourceLink(act.table3_key, 'table3') : null;
+  const cellHrefs: NonNullable<DataTableRow['cellHrefs']> = {};
+  if (uscLink) cellHrefs.usc = { url: uscLink.url, label: uscLink.label, external: true };
+  if (statLink) cellHrefs.stat = { url: statLink.url, label: statLink.label, external: true };
+  if (lawLink) cellHrefs.pubLaw = { url: lawLink.url, label: lawLink.label, external: true };
+  return {
+    id: `named-law-${idx}`,
+    cells: { name: act.name, pubLaw: lawLabel(act), usc, stat: stat || 'Not reported' },
+    cellHrefs: Object.keys(cellHrefs).length > 0 ? cellHrefs : undefined,
+  };
+}
+
+/** Named laws that have a place in the U.S. Code, newest public law first. */
+function newestNamedLaws(acts: RefspecPopularActRow[]): RefspecPopularActRow[] {
+  return mergeCompatiblePopularActRows(acts)
+    .flatMap((act) => {
+      const number = publicLawNumber(act);
+      return number && act.usc_title && act.usc_section ? [{ act, number }] : [];
+    })
+    .sort(
+      (a, b) =>
+        b.number[0] - a.number[0] ||
+        b.number[1] - a.number[1] ||
+        a.act.name.localeCompare(b.act.name)
+    )
+    .map(({ act }) => act);
+}
 
 export function hydratePopularActChurnInsight(
   base: InsightDashboard,
   ctx: ExpandedGraphHydrationContext
 ): InsightDashboard {
   const { data, titleCounts, topTitles, refspecDate } = ctx;
-  const crossRefCount = data.popularActs.filter((a) => Boolean(a.see_also && !a.usc_title)).length;
-  const withCitations = data.popularActs.filter((a) => Boolean(a.usc_title && a.usc_section));
-
-  const mergedPreview = mergeCompatiblePopularActRows(data.popularActs);
-  const citedPreview = mergedPreview
-    .filter((a) => Boolean(a.usc_title && a.usc_section))
-    .slice(0, 14)
-    .map((a, i) => {
-      const uscText = formatUscCitation(a);
-      const statText = a.statutes_at_large_volume
-        ? `${a.statutes_at_large_volume} Stat. ${a.statutes_at_large_page}`
-        : '—';
-      const pubLawText = a.table3_key || '—';
-      const uscHref = composeOfficialSourceLink(uscText, 'usc');
-      const statHref = statText !== '—' ? composeOfficialSourceLink(statText, 'stat') : null;
-      const pubLawHref = pubLawText !== '—' ? composeOfficialSourceLink(pubLawText, 'table3') : null;
-      const cellHrefs: Record<string, { url: string; label: string; external?: boolean }> = {};
-      if (uscHref) cellHrefs.usc = { url: uscHref.url, label: uscHref.label, external: true };
-      if (statHref) cellHrefs.stat = { url: statHref.url, label: statHref.label, external: true };
-      if (pubLawHref) cellHrefs.pubLaw = { url: pubLawHref.url, label: pubLawHref.label, external: true };
-      return {
-        id: `pa-${i}`,
-        cells: {
-          name: a.name,
-          usc: uscText,
-          pubLaw: pubLawText,
-          stat: statText,
-        },
-        cellHrefs: Object.keys(cellHrefs).length > 0 ? cellHrefs : undefined,
-      };
-    });
-
-  const seeAlsoPreview = mergedPreview
-    .filter((a) => Boolean(a.see_also && !a.usc_title))
-    .slice(0, 4)
-    .map((a, i) => ({
-      id: `pa-see-${i}`,
-      cells: {
-        name: a.name,
-        usc: `See: ${a.see_also}`,
-        pubLaw: a.table3_key || '—',
-        stat: '—',
-      },
-    }));
+  const entries = data.popularActs.length.toLocaleString('en-US');
+  const crossReferences = data.popularActs.filter((a) => a.see_also && !a.usc_title).length;
+  const cited = data.popularActs.filter((a) => a.usc_title && a.usc_section).length;
+  const newest = newestNamedLaws(data.popularActs);
+  const [topTitle, topCount] = topTitles[0] ?? ['', 0];
+  const headline = topTitle
+    ? `More named laws are filed under ${uscTitleLabel(topTitle)} than any other part of the U.S. Code: ${topCount.toLocaleString('en-US')} of ${entries} index entries`
+    : `The index of named laws has ${entries} entries`;
 
   return {
     ...base,
@@ -64,35 +93,38 @@ export function hydratePopularActChurnInsight(
     dataSource: 'live',
     releaseId: data.refspecRelease,
     updatedDate: refspecDate,
-    cardHeadline: `${data.popularActs.length.toLocaleString('en-US')} Popular Name Table index entries across ${titleCounts.size} U.S.C. titles`,
-    cardSummary: `Indexes U.S. House Popular Name Table entries (including multiple citations per statute and ${crossRefCount.toLocaleString('en-US')} name references and renamings).`,
+    cardHeadline: headline,
+    cardSummary: `${headline}. The House index of popular names has ${entries} entries, and one law can have several.`,
     stats: [
-      {
+      countStat({
+        key: 'entries',
         label: 'Index entries',
-        value: data.popularActs.length.toLocaleString('en-US'),
-        scopeNote: 'Includes cross-references and multiple citations per act',
-        plainNote: 'Popular Name Table index entries (not unique statutes)',
+        value: data.popularActs.length,
+        plainNote: 'Entries in the House index of popular law names',
+        scopeNote: 'One law can have several entries',
         stafferNote: 'refspec.usc-popular-names',
-      },
-      {
-        label: 'Name references and renamings',
-        value: crossRefCount.toLocaleString('en-US'),
-        plainNote: 'Entries pointing to another name, including renamed laws',
-        stafferNote: 'see_also populated without direct U.S.C. citation',
-      },
-      {
-        label: 'U.S.C. titles covered',
-        value: String(titleCounts.size),
-        plainNote: 'Distinct United States Code titles referenced',
-        stafferNote: 'COUNT(DISTINCT usc_title)',
-      },
-      ...(topTitles[0]
+      }),
+      countStat({
+        key: 'cited-entries',
+        label: 'Entries with a U.S. Code section',
+        value: cited,
+        plainNote: `Spread across ${titleCounts.size} titles of the Code`,
+        stafferNote: 'refspec.usc-popular-names · entries with a title and section',
+      }),
+      countStat({
+        key: 'cross-references',
+        label: 'Names that point to another name',
+        value: crossReferences,
+        plainNote: 'Older or shorter names, and laws that were renamed',
+        stafferNote: 'refspec.usc-popular-names · see-also entries',
+      }),
+      ...(topTitle
         ? [
             {
               label: 'Most referenced title',
-              value: `Title ${topTitles[0][0]}`,
-              plainNote: `${topTitles[0][1].toLocaleString('en-US')} index entries`,
-              stafferNote: 'Top usc_title by index entry count',
+              value: uscTitleLabel(topTitle),
+              plainNote: `${topCount.toLocaleString('en-US')} index entries`,
+              stafferNote: 'refspec.usc-popular-names · entries by title',
             },
           ]
         : []),
@@ -101,10 +133,10 @@ export function hydratePopularActChurnInsight(
       ...base.comparisonChart,
       primarySeriesName: 'Index entries',
       sourceTable: 'refspec.usc-popular-names',
-      title: 'Popular Name Table index entries by U.S.C. title',
-      subtitle: 'Counts reflect index entries (multiple citations per act included), not unique statutes.',
+      title: 'Where named laws sit in the U.S. Code',
+      subtitle: 'Index entries by U.S. Code title. One law can have several entries.',
       points: topTitles.map(([title, count]) => ({
-        label: `U.S.C. Title ${title}`,
+        label: uscTitleLabel(title),
         primaryValue: count,
         primaryLabel: `${count.toLocaleString('en-US')} entries`,
       })),
@@ -112,17 +144,17 @@ export function hydratePopularActChurnInsight(
     tables: [
       {
         ...base.tables[0],
-        title: 'Popular Name Table index entries and cross-references',
-        subtitle: 'Includes direct U.S. Code citations and name references from the U.S. House Popular Name Table.',
-        scopeNote: `${data.popularActs.length.toLocaleString('en-US')} total index entries (${withCitations.length.toLocaleString('en-US')} with direct U.S.C. citations, ${crossRefCount.toLocaleString('en-US')} name references and renamings).`,
+        title: 'Newest named laws in the U.S. Code',
+        subtitle: `The ${Math.min(NEWEST_LAWS, newest.length)} most recent public laws with a popular name and a U.S. Code section.`,
         sourceTable: 'refspec.usc-popular-names',
+        totalMatches: newest.length,
         columns: [
-          { key: 'name', label: 'Popular name entry' },
-          { key: 'usc', label: 'U.S. Code or see also', mono: true },
-          { key: 'pubLaw', label: 'Table III key', mono: true },
+          { key: 'name', label: 'Popular name' },
+          { key: 'pubLaw', label: 'Law', mono: true },
+          { key: 'usc', label: 'U.S. Code', mono: true },
           { key: 'stat', label: 'Statutes at Large', mono: true },
         ],
-        rows: [...citedPreview, ...seeAlsoPreview],
+        rows: newest.slice(0, NEWEST_LAWS).map(toLawRow),
       },
     ],
   };

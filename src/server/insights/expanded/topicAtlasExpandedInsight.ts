@@ -1,5 +1,6 @@
 import type { InsightDashboard } from '../../../types/entities.ts';
 import { measuredCounts, sourceTables } from '../../dashboardSources.ts';
+import { shareOf } from '../insightStats.ts';
 import type { ExpandedGraphHydrationContext } from './expandedGraphHelpers.ts';
 
 export function hydrateTopicAtlasInsight(
@@ -7,6 +8,15 @@ export function hydrateTopicAtlasInsight(
   ctx: ExpandedGraphHydrationContext
 ): InsightDashboard {
   const { data, refspecDate, schemeNameMap, topSchemes } = ctx;
+  const entryCount = data.atlasConcepts.length;
+  const vocabularyName = (scheme: string): string =>
+    schemeNameMap.get(scheme) || 'Vocabulary without a published name';
+  const largest = topSchemes[0];
+  const largestShare = largest ? shareOf(largest[1], entryCount) : null;
+  const headline =
+    largest && largestShare != null
+      ? `${vocabularyName(largest[0])} holds ${Math.round(largestShare)}% of the ${entryCount.toLocaleString('en-US')} terms in ${data.atlasSchemes.length} official vocabularies`
+      : `${entryCount.toLocaleString('en-US')} terms across ${data.atlasSchemes.length} official vocabularies`;
 
   return {
     ...base,
@@ -24,8 +34,8 @@ export function hydrateTopicAtlasInsight(
     dataSource: 'live',
     releaseId: data.refspecRelease,
     updatedDate: refspecDate,
-    cardHeadline: `${data.atlasConcepts.length.toLocaleString('en-US')} vocabulary entries across ${data.atlasSchemes.length} vocabularies`,
-    cardSummary: `Compare how Congress, agencies and courts classify the same subject. A term can have several meanings across the ${data.atlasSchemes.length} vocabularies.`,
+    cardHeadline: headline,
+    cardSummary: `${headline}. Compare how Congress, agencies and courts classify the same subject.`,
     comparisonChart: {
       ...base.comparisonChart,
       primarySeriesName: 'Vocabulary entries',
@@ -33,9 +43,7 @@ export function hydrateTopicAtlasInsight(
       title: 'Largest reference lists',
       subtitle: 'Counts include subject terms, codes and other classifications. The same name can appear in more than one list.',
       points: topSchemes.slice(0, 6).map(([scheme, count]) => ({
-        label:
-          schemeNameMap.get(scheme) ||
-          scheme.replace(/^urn:ref:atlas-resource-scheme:/, ''),
+        label: vocabularyName(scheme),
         primaryValue: count,
         primaryLabel: `${count.toLocaleString('en-US')} entries`,
       })),
@@ -45,18 +53,16 @@ export function hydrateTopicAtlasInsight(
         ...base.tables[0],
         columns: [
           { key: 'scheme', label: 'Vocabulary' },
-          { key: 'branch', label: 'Identifier' },
-          { key: 'concepts', label: 'Entries' },
+          { key: 'concepts', label: 'Entries', align: 'right', mono: true },
         ],
-        rows: topSchemes.map(([scheme, count]) => ({
-          id: scheme,
+        subtitle: `All ${topSchemes.length} vocabularies that have entries, largest first.`,
+        rows: topSchemes.map(([scheme, count], idx) => ({
+          id: `vocabulary-${idx}`,
           cells: {
-            scheme:
-              schemeNameMap.get(scheme) ||
-              scheme.replace(/^urn:ref:atlas-resource-scheme:/, ''),
-            branch: scheme,
+            scheme: vocabularyName(scheme),
             concepts: count.toLocaleString('en-US'),
           },
+          sortValues: { concepts: count },
         })),
       },
     ],

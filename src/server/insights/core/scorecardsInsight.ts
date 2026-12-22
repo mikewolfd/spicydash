@@ -2,10 +2,13 @@ import type {
   ComparisonPoint,
   DataTableRow,
   DumbbellItem,
+  KeyStat,
   ScorecardItem,
 } from '../../../types/visualizations.ts';
 import type { InsightDashboard } from '../../../types/entities.ts';
+import { formatCongressFilter } from '../../../utils/civicPrimitives.ts';
 import { computeDumbbellSpan } from '../../../utils/chartMath.ts';
+import { countStat } from '../insightStats.ts';
 import {
   toNum,
   type CoreInsightLoaderContext,
@@ -27,6 +30,23 @@ interface ScoredMember {
   seatLabel: string;
   lcv: number;
   heritage: number;
+}
+
+/** The Congress number in text such as "119" or "117th Congress". */
+function congressNumber(raw: string | null | undefined): number {
+  return Number(String(raw ?? '').match(/\d+/)?.[0] ?? 0);
+}
+
+/** First year a scorecard covers, so that years and Congresses can be compared. */
+function scorecardStartYear(card: ScorecardMetaRow): number {
+  const congress = congressNumber(card.congress_text);
+  return toNum(card.year_text) || (congress > 0 ? 1789 + (congress - 1) * 2 : 0);
+}
+
+/** Roster files store a state's single seat as district 0. */
+function houseSeat(state: string, district: MemberRow['current_term_district']): string {
+  const number = Number(district ?? 0);
+  return Number.isFinite(number) && number > 0 ? `${state}-${number}` : `${state} at large`;
 }
 
 function matchScorecardMembers(
@@ -115,7 +135,7 @@ function matchScorecardMembers(
     const seatLabel =
       chamber === 'Senate'
         ? `${party} · ${state} (Senate)`
-        : `${party} · ${state}-${m.current_term_district ?? 'AL'} (House)`;
+        : `${party} · ${houseSeat(state, m.current_term_district)} (House)`;
     scored.push({
       bio,
       name: chamber === 'Senate' ? `Sen. ${fullName}` : `Rep. ${fullName}`,
@@ -183,7 +203,9 @@ function summarizeRollCallVerification(
         maxScore: 100,
         cycle:
           meta?.year_text ??
-          (meta?.congress_text ? `${meta.congress_text}th Congress` : 'Latest'),
+          (meta?.congress_text
+            ? formatCongressFilter(congressNumber(meta.congress_text))
+            : 'Period not listed'),
         plainNote: `${v.matched.toLocaleString('en-US')} of ${v.total.toLocaleString('en-US')} comparisons have a roll-call match. Multiple comparisons can refer to the same vote.`,
         stafferMethodology: `scorecard_action_comparisons · ${sid}`,
       };
@@ -194,6 +216,109 @@ function summarizeRollCallVerification(
     totalVerified,
     topVerifiedCards,
   };
+}
+
+const MIN_GROUP_MEMBERS = 5;
+
+interface RatingGroup {
+  chamber: ScoredMember['chamber'];
+  party: string;
+  members: number;
+  lcv: number;
+  heritage: number;
+}
+
+const PARTY_LABELS: Record<string, string> = {
+  D: 'Democrats',
+  R: 'Republicans',
+  I: 'Independents',
+};
+
+function averageByPartyAndChamber(scored: ScoredMember[]): RatingGroup[] {
+  return (['Senate', 'House'] as const).flatMap((chamber) =>
+    Object.keys(PARTY_LABELS).flatMap((party) => {
+      const group = scored.filter((m) => m.chamber === chamber && m.party === party);
+      if (!group.length) return [];
+      const mean = (key: 'lcv' | 'heritage') =>
+        Math.round(group.reduce((sum, m) => sum + m[key], 0) / group.length);
+      return [
+        { chamber, party, members: group.length, lcv: mean('lcv'), heritage: mean('heritage') },
+      ];
+    })
+  );
+}
+
+function groupPoint(group: RatingGroup): ComparisonPoint {
+  return {
+    label: `${group.chamber} ${PARTY_LABELS[group.party]}`,
+    meta: `${group.members} ${group.members === 1 ? 'member' : 'members'} with both scores`,
+    primaryValue: group.lcv,
+    primaryLabel: `${group.lcv}% LCV`,
+    secondaryValue: group.heritage,
+    secondaryLabel: `${group.heritage}% Heritage`,
+  };
+}
+
+/** The party gap in one chamber, as a sentence. Null when a party has too few members. */
+function partyGapSentence(
+  groups: RatingGroup[],
+  chamber: RatingGroup['chamber'],
+  periods: { lcv: string; heritage: string }
+): string | null {
+  const find = (party: string) =>
+    groups.find(
+      (g) => g.chamber === chamber && g.party === party && g.members >= MIN_GROUP_MEMBERS
+    );
+  const dem = find('D');
+  const rep = find('R');
+  return dem && rep
+    ? `${chamber} Democrats average ${dem.lcv}% on the ${periods.lcv} environmental scorecard and Republicans ${rep.lcv}%. On the conservative scorecard for the ${periods.heritage}, it is ${dem.heritage}% and ${rep.heritage}%.`
+    : null;
+}
+
+function leftOutNote(groups: RatingGroup[]): string {
+  if (groups.length === 0) return '';
+  const names = groups
+    .map((g) => `${g.chamber} ${PARTY_LABELS[g.party]} (${g.members})`)
+    .join(' and ');
+  return ` Left out because too few members make an average: ${names}.`;
+}
+
+function scoreStats(
+  groups: RatingGroup[],
+  closest: ScoredMember,
+  publisherCount: number,
+  editionCount: number
+): KeyStat[] {
+  const senate = (party: string) =>
+    groups.find((g) => g.chamber === 'Senate' && g.party === party && g.members >= MIN_GROUP_MEMBERS);
+  const dem = senate('D');
+  const rep = senate('R');
+  return [
+    dem && rep
+      ? {
+          label: 'Senate party gap on the environment',
+          value: `${Math.abs(dem.lcv - rep.lcv)} points`,
+          numericValue: Math.abs(dem.lcv - rep.lcv),
+          plainNote: `Democrats average ${dem.lcv}% and Republicans ${rep.lcv}% from the League of Conservation Voters.`,
+          stafferNote: 'scorecard_member_ratings · party averages',
+        }
+      : countStat({
+          key: 'publishers',
+          label: 'Scorecard publishers',
+          value: publisherCount,
+          plainNote: `Groups that publish a scorecard, with ${editionCount.toLocaleString('en-US')} editions`,
+          stafferNote: 'scorecard_publishers · catalog rows',
+        }),
+    {
+      label: 'Closest pair of scores',
+      value: `${closest.lcv}% and ${closest.heritage}%`,
+      plainNote: `${closest.name}, ${closest.seatLabel}. The first score is environmental and the second is conservative.`,
+      scopeNote: 'Close scores do not prove bipartisan voting',
+      stafferNote: `scorecard_member_ratings · ${closest.bio}`,
+      targetSectionId: 'live-crossover-lawmakers',
+    },
+  ];
 }
 
 export function buildScorecardsInsight(
@@ -210,11 +335,7 @@ export function buildScorecardsInsight(
   const pickLatest = (pubId: string): ScorecardMetaRow | undefined =>
     scorecards
       .filter((s) => String(s.publisher_id ?? '').toLowerCase() === pubId)
-      .sort((a, b) => {
-        const ay = toNum(a.year_text) || toNum(a.congress_text) * 20;
-        const by = toNum(b.year_text) || toNum(b.congress_text) * 20;
-        return by - ay;
-      })[0];
+      .sort((a, b) => scorecardStartYear(b) - scorecardStartYear(a))[0];
 
   const lcvCard = pickLatest('lcv');
   const heritageCard = pickLatest('heritage_action');
@@ -231,33 +352,18 @@ export function buildScorecardsInsight(
 
   const lcvPeriod = lcvCard.year_text || lcvCard.scorecard_id;
   const heritagePeriod = heritageCard.congress_text
-    ? `${heritageCard.congress_text}th Congress`
+    ? formatCongressFilter(congressNumber(heritageCard.congress_text))
     : heritageCard.scorecard_id;
-  const chartPoints: ComparisonPoint[] = [];
-  for (const chamber of ['Senate', 'House']) {
-    for (const [party, label] of [
-      ['D', 'Democrats'],
-      ['R', 'Republicans'],
-      ['I', 'Independents'],
-    ]) {
-      const group = scored.filter(
-        (m) => m.chamber === chamber && m.party === party
-      );
-      if (!group.length) continue;
-      const mean = (key: 'lcv' | 'heritage') =>
-        Math.round(group.reduce((s, m) => s + m[key], 0) / group.length);
-      const lcv = mean('lcv');
-      const heritage = mean('heritage');
-      chartPoints.push({
-        label: `${chamber} ${label}`,
-        meta: `${group.length} matched ${group.length === 1 ? 'member' : 'members'}`,
-        primaryValue: lcv,
-        primaryLabel: `${lcv}% LCV`,
-        secondaryValue: heritage,
-        secondaryLabel: `${heritage}% Heritage`,
-      });
-    }
-  }
+  const groups = averageByPartyAndChamber(scored);
+  const gapIn = (chamber: RatingGroup['chamber']) =>
+    partyGapSentence(groups, chamber, {
+      lcv: String(lcvPeriod),
+      heritage: String(heritagePeriod),
+    });
+  const leftOut = groups.filter((g) => g.members < MIN_GROUP_MEMBERS);
+  const chartPoints = groups
+    .filter((g) => g.members >= MIN_GROUP_MEMBERS)
+    .map(groupPoint);
 
   const closestRatings = [...scored]
     .sort((a, b) => {
@@ -280,6 +386,9 @@ export function buildScorecardsInsight(
       lcv: m.lcv,
       heritage: m.heritage,
     },
+    cellDestinations: {
+      lawmaker: { kind: 'archetype', archetype: 'member-of-congress', key: m.bio },
+    },
     stafferNote: `bioguide_id ${m.bio} · ${lcvCard.scorecard_id} vs ${heritageCard.scorecard_id}`,
   }));
 
@@ -292,29 +401,32 @@ export function buildScorecardsInsight(
     dataSource: 'live',
     releaseId: ctx.releaseId,
     updatedDate: ctx.updatedDate,
-    cardHeadline: `${scored.length} current members with both ratings`,
-    cardSummary: `Compare ${lcvPeriod} League of Conservation Voters (LCV) scores with Heritage Action ratings for the ${heritagePeriod}. ${scored.length} current members have a verified match and a published score in both.`,
+    cardHeadline:
+      gapIn('Senate') ??
+      gapIn('House') ??
+      `${closestRatings[0].name} has the closest scores from both groups: ${closestRatings[0].lcv}% and ${closestRatings[0].heritage}%`,
+    cardSummary: [
+      gapIn('Senate'),
+      `Compares ${lcvPeriod} League of Conservation Voters (LCV) scores with Heritage Action scores for the ${heritagePeriod}, for the ${scored.length} current members who have both.`,
+    ]
+      .filter(Boolean)
+      .join(' '),
     plainSummary:
-      'Each group selects its own votes, time period and scoring method.',
+      'Each group picks its own votes, time period and scoring method.',
     whyItMatters:
       'A small gap between these ratings cannot establish bipartisan voting.',
-    takeaways: [],
+    takeaways: [
+      gapIn('Senate'),
+      gapIn('House'),
+      `The data covers ${scorecards.length} scorecards from ${publishers.length} groups. ${numericRatings.toLocaleString('en-US')} of ${ratings.length.toLocaleString('en-US')} ratings are numbers rather than letter grades or blanks.`,
+    ].filter((line): line is string => line !== null),
     stats: [
-      {
-        label: 'Scorecard publishers',
-        value: String(publishers.length),
-        plainNote: 'Organizations with a scorecard in the catalog',
-        stafferNote: 'scorecard_publishers · catalog rows',
-      },
-      {
-        label: 'Scorecard editions',
-        value: String(scorecards.length),
-        plainNote: `${numericRatings.toLocaleString('en-US')} of ${ratings.length.toLocaleString('en-US')} rating records have a numeric value.`,
-        stafferNote: 'scorecards + scorecard_member_ratings',
-      },
+      ...scoreStats(groups, closestRatings[0], publishers.length, scorecards.length),
       {
         label: 'Members in both ratings',
-        value: String(scored.length),
+        value: scored.length.toLocaleString('en-US'),
+        numericValue: scored.length,
+        unitKind: 'count',
         plainNote:
           'Current roster only. Missing scores and unresolved identities are excluded.',
         stafferNote: 'scorecard_member_links -> members',
@@ -322,6 +434,8 @@ export function buildScorecardsInsight(
       {
         label: 'Distinct roll calls',
         value: distinctRollCalls.toLocaleString('en-US'),
+        numericValue: distinctRollCalls,
+        unitKind: 'count',
         plainNote: `${totalVerified.toLocaleString('en-US')} matched comparisons across all scorecards`,
         stafferNote: 'scorecard_action_comparisons',
       },
@@ -330,7 +444,7 @@ export function buildScorecardsInsight(
       id: 'scorecard-party-chamber-live',
       variant: 'polarization-dumbbell',
       title: 'Average ratings by party and chamber',
-      subtitle: `Each dot shows the average of the matched members’ ratings. The two groups select different votes and cover different periods.`,
+      subtitle: `Each dot is the average score of current members rated by both groups. LCV covers ${lcvPeriod} and Heritage Action covers the ${heritagePeriod}.${leftOutNote(leftOut)}`,
       primarySeriesName: 'LCV environmental score (%)',
       secondarySeriesName: 'Heritage Action conservative score (%)',
       unit: 'percent',
@@ -374,6 +488,7 @@ export function buildScorecardsInsight(
               id: `live-sc-${m.bio}`,
               label: m.name,
               sublabel: m.seatLabel,
+              destination: { kind: 'archetype', archetype: 'member-of-congress', key: m.bio },
               dots,
               spreadLabel: `${span.spread}-pt total spread`,
               stafferNote: `bioguide_id ${m.bio} · ${lcvCard.scorecard_id} vs ${heritageCard.scorecard_id}`,
