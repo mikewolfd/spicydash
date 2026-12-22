@@ -39,7 +39,8 @@ There is no CI service, so nothing below runs by itself.
 
 | Command | What it does |
 | --- | --- |
-| `npm run check` | The standards scan, type check, unit tests, production build and script size limit. Run it before every merge. |
+| `npm run check` | `check:docs`, the standards scan, type check, unit tests, production build and script size limit. Run it before every merge. |
+| `npm run check:docs` | Do the generated import list and data-coverage table still match the code? If not, run `npx tsx scripts/generate-dag.ts` and `npx tsx scripts/generate-data-coverage.ts` and commit the result. |
 | `npm run lint` | The type check alone. |
 | `npm test` | The unit tests alone. |
 

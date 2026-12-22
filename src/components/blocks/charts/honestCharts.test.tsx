@@ -357,12 +357,53 @@ describe('cards and tiles', () => {
     );
   }
 
-  it('keeps the data date on a tile whose text says "current" or a year', async () => {
+  it('states the page date once and a tile date only when it differs', async () => {
     const { container } = await renderShell();
     const tiles = [...container.querySelectorAll('[aria-label="Key figures"] .rounded-lg')];
-    assert.match(tiles[0].textContent ?? '', /Catalog updated Dec 16, 2026/);
+    assert.equal((container.textContent ?? '').split('Dec 16, 2026').length - 1, 1);
+    assert.doesNotMatch(tiles[0].textContent ?? '', /Catalog updated/);
     assert.match(tiles[1].textContent ?? '', /As of Dec 15, 2026/);
     assert.doesNotMatch(tiles[1].textContent ?? '', /Catalog updated/);
+  });
+
+  it('credits a tile only with sources its note names', async () => {
+    const { buildStatSourceCaption } = await import('../statTileProps');
+    const page = { fallbackSourceTable: 'agency_profiles' };
+    const caption = (stafferNote: string) => buildStatSourceCaption({ stafferNote }, page);
+    assert.equal(caption('ddk-federation-v1'), undefined);
+    assert.equal(caption('Matched rows in legal concepts index.'), undefined);
+    assert.equal(
+      caption('cms_part_d_drug_spending + cms_medicaid_drug_spending · 2024'),
+      'Medicare Part D drug spending and Medicaid drug spending'
+    );
+    assert.ok(caption(''));
+  });
+
+  it('keeps a dollar figure when the coverage counts the rows behind it', async () => {
+    const { StatTile } = await import('../../ui/StatTile');
+    const { screen } = await renderNode(
+      <>
+        <StatTile label="Spending" value="$2.4M" coverage={{ state: 'complete', count: 1204 }} />
+        <StatTile label="Rows" value="" coverage={{ state: 'complete', count: 37 }} />
+        <StatTile label="Contracts" value="$9M" coverage={{ state: 'failed', reason: 'No answer' }} />
+      </>
+    );
+    assert.ok(screen.getByText('$2.4M'));
+    assert.ok(screen.queryByText('1,204') === null);
+    assert.ok(screen.getByText('37'));
+    assert.ok(screen.getByText('Unavailable'));
+  });
+
+  it('wraps a figure that is a long name instead of widening the page', async () => {
+    const { StatTile } = await import('../../ui/StatTile');
+    const { screen } = await renderNode(
+      <>
+        <StatTile label="Most referenced title" value="The Public Health and Welfare (Title 42)" />
+        <StatTile label="Spending" value="$288.67B" />
+      </>
+    );
+    assert.doesNotMatch(screen.getByText(/Title 42/).className, /whitespace-nowrap/);
+    assert.match(screen.getByText('$288.67B').className, /whitespace-nowrap/);
   });
 
   it('gives a tile the address of the page, so a new tab opens the dashboard', async () => {

@@ -80,6 +80,7 @@ describe('Data drawer panels', () => {
             tableName: 'section_diffs',
             rowCount: 91_204,
             columns: ['bill_id', 'to_version_code', 'recorded_at', 'source_record_id'],
+            omittedColumns: ['section_texts', 'sponsors'],
             rows: [
               {
                 bill_id: '119-hr-1',
@@ -100,6 +101,9 @@ describe('Data drawer panels', () => {
       assert.ok(saved);
       const csv = await (saved as Blob).text();
       assert.match(csv, /bill_id,to_version_code,recorded_at,source_record_id/);
+      assert.match(csv, /^"# Scope: Sample of 1 of 91,204 rows and 4 of 6 columns\. Columns left out: section_texts, sponsors\./);
+      assert.ok(screen.getByText(/^Left out of this preview: Section texts and Sponsors\. The Parquet file has them\.$/));
+      assert.match(screen.getByRole('status').textContent ?? '', /Left out of this preview: Section texts and Sponsors/);
       assert.match(csv, /119-hr-1,enr,2026-07-03T14:05:22Z,a81f/);
       assert.match(
         screen.getByRole('status').textContent ?? '',

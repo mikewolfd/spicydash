@@ -211,6 +211,11 @@
   outline-offset: 2px;
 }
 
+/* A script moves focus here after navigation so screen readers announce the new page. It is not a control. */
+h1[tabindex="-1"]:focus {
+  outline: none;
+}
+
 :where(button, a, input, textarea, select, summary) {
   scroll-margin-block: 8rem 1rem;
 }

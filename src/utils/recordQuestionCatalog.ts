@@ -66,11 +66,6 @@ export const TABLE_QUESTIONS: Record<string, TableQuestion> = {
     rows: ['reported trade', 'reported trades'],
     newestFirst: true,
   },
-  'member-financial-disclosures': {
-    question: (n) => `What stock trades did ${n} report?`,
-    rows: ['reported trade', 'reported trades'],
-    newestFirst: true,
-  },
   'member-scorecards': {
     question: (n) => `How do advocacy groups rate ${n}?`,
     rows: ['scorecard rating', 'scorecard ratings'],

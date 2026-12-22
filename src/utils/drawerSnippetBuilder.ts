@@ -356,7 +356,7 @@ export function resolveDrawerTabState(
 }
 
 const TECHNICAL_COL_RE =
-  /(?:^__|(?:^|_)(?:hash|sha256|md5|uuid|guid|urn|etag|checksum|digest|fingerprint|printing_id|source_record_id|record_id|row_id|raw_json|raw_payload|metadata_json|payload|blob|snapshot_id|commit_sha|commit_id|release_id|ingest_id|ingested_at|extracted_at|loaded_at|batch_id|run_id|file_key|object_key|remote_key|source_key|row_hash|content_hash|canonical_id|entity_key|node_key|edge_key|subject_id|object_id|filing_uuid|package_id|document_id|external_native_id)$)/i;
+  /(?:^_|(?:^|_)(?:observation_id|locator|pointer|json|row_index|hash|sha256|md5|uuid|guid|urn|etag|checksum|digest|fingerprint|printing_id|source_record_id|record_id|row_id|raw_json|raw_payload|metadata_json|payload|blob|snapshot_id|commit_sha|commit_id|release_id|ingest\w*|extracted_at|loaded_at|batch_id|run_id|file_key|object_key|remote_key|source_key|row_hash|content_hash|canonical_id|entity_key|node_key|edge_key|subject_id|object_id|filing_uuid|package_id|document_id|external_native_id)$)/i;
 
 const HEX_OR_URN_VALUE_RE = /^(?:[0-9a-f]{24,64}|urn:[a-z0-9._:-]+|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
 

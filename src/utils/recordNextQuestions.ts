@@ -23,7 +23,8 @@ import {
   SUPREME_COURT_VOTES,
   TABLE_QUESTIONS,
 } from './recordQuestionCatalog.ts';
-import { formatRecordDate, isCurrentRole } from './relationshipGrouping.ts';
+import { formatRecordDate } from './recordDates.ts';
+import { isCurrentRole } from './relationshipGrouping.ts';
 
 const MAX_QUESTIONS = 3;
 const MIN_QUESTIONS = 2;
@@ -180,7 +181,6 @@ function pushMemberQuestions(out: QuestionList, dossier: LiveArchetypeDossier, n
   pushTableQuestion(out, dossier, 'member-sponsored-bills', name);
   pushTableQuestion(out, dossier, 'member-house-trades', name);
   pushTableQuestion(out, dossier, 'member-senate-trades', name);
-  pushTableQuestion(out, dossier, 'member-financial-disclosures', name);
   pushTableQuestion(out, dossier, 'member-scorecards', name);
 }
 

@@ -81,7 +81,7 @@ function CongressTrendChart({ briefing }: { briefing: TopicBriefingPayload }) {
       <div
         role="group"
         aria-label={`Bar chart showing ${briefing.name} bill counts from ${trend[0]?.label} through ${trend[lastIdx]?.label} Congress`}
-        className="mt-4 grid grid-flow-col auto-cols-fr items-end gap-1 sm:gap-2 h-40 pt-5"
+        className="mt-4 grid grid-flow-col auto-cols-fr items-end gap-0.5 sm:gap-2 h-40 pt-5"
       >
         {trend.map((pt, idx) => {
           const pct = pt.billCount > 0 ? Math.max(4, Math.round((pt.billCount / maxBills) * 100)) : 0;
@@ -174,7 +174,7 @@ function RankedActorsCard({
               <div className="flex items-baseline justify-between gap-2 text-sm">
                 <a
                   href={`#/entity/${encodeURIComponent(actor.archetype)}/${encodeURIComponent(actor.key)}`}
-                  className="font-medium text-link hover:underline underline-offset-2 truncate min-w-0"
+                  className="inline-flex min-h-11 sm:min-h-6 items-center font-medium text-link hover:underline underline-offset-2 min-w-0"
                 >
                   {actor.name}
                 </a>
@@ -257,7 +257,10 @@ export function TopicLensView({
           </h1>
           {briefing && (
             <>
-              <p className="mt-2 max-w-3xl text-sm sm:text-base text-ink leading-relaxed">
+              <p
+                data-lead-insight="true"
+                className="mt-2 max-w-3xl text-sm sm:text-base text-ink leading-relaxed"
+              >
                 {briefing.plainSummary}
               </p>
               <p className="mt-1.5 text-xs text-ink-secondary">
@@ -368,7 +371,7 @@ function TopicBriefingBody({ briefing }: { briefing: TopicBriefingPayload }) {
                 >
                   <a
                     href={`#/entity/federal-agency/${encodeURIComponent(ag.key)}`}
-                    className="font-medium text-link hover:underline underline-offset-2 min-w-0 truncate"
+                    className="inline-flex min-h-11 sm:min-h-6 items-center font-medium text-link hover:underline underline-offset-2 min-w-0"
                   >
                     {ag.name}
                     {ag.shortName ? ` (${ag.shortName})` : ''}
@@ -402,7 +405,7 @@ function TopicBriefingBody({ briefing }: { briefing: TopicBriefingPayload }) {
             </p>
             <a
               href={buildLobbyingHref(briefing.lobbyingSummary.issueCodes)}
-              className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-link hover:underline"
+              className="mt-2 inline-flex min-h-11 sm:min-h-6 items-center gap-1 text-xs font-semibold text-link hover:underline"
             >
               <span>Open lobbying dashboard</span>
               <ArrowRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />

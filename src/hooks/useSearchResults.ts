@@ -6,7 +6,6 @@ import type {
   SearchCorrectionMeta,
   TopicLens,
 } from '../types/entities';
-import { formatIdentifierName } from '../utils/formatters';
 import { detectQueryIntent } from '../utils/resolver';
 import {
   buildUnsupportedQueryMessage,
@@ -90,7 +89,7 @@ function matchLocalTopicsAndInsights(
 
 interface SearchMeta {
   liveMatches: LiveSearchMatch[];
-  detectedIdLabel: string | null;
+  identifierNote: string | null;
   correction: SearchCorrectionMeta | null;
   guidanceMessage: string | null;
   suggestedExamples: string[];
@@ -103,12 +102,9 @@ function mapResponseToMeta(
   res: MultiCatalogSearchResponse | undefined,
   localGuidance: string | null
 ): SearchMeta {
-  const detected = res?.detectedIdentifiers?.[0];
   return {
     liveMatches: res?.matches ?? [],
-    detectedIdLabel: detected
-      ? `${formatIdentifierName(detected.name)} (${detected.description})`
-      : null,
+    identifierNote: res?.identifierNote ?? null,
     correction: res?.correction ?? null,
     guidanceMessage: res?.guidanceMessage ?? localGuidance,
     suggestedExamples: res?.suggestedExamples?.length

@@ -107,6 +107,27 @@ describe('LiveArchetypeView states', () => {
     });
   });
 
+  it('says what the record is before it offers actions', async () => {
+    const { render, screen } = await import('@testing-library/react');
+    const { LiveArchetypeView } = await import('./LiveArchetypeView');
+    globalThis.fetch = (async () => mockJsonResponse(makeSampleDossier())) as typeof fetch;
+    render(
+      <LiveArchetypeView
+        archetype="federal-agency"
+        entityKey="EPA"
+        onBack={() => undefined}
+        backLabel="Back to home"
+        onOpenArchetype={() => undefined}
+        onOpenCatalogDrawer={() => undefined}
+      />
+    );
+    const summary = await screen.findByText(/Oversees Clean Air Act/);
+    assert.ok(summary.closest('[data-lead-insight="true"]'));
+    const actions = Array.from(document.querySelectorAll('[data-primary-action="true"]'));
+    assert.equal(actions.length, 1);
+    assert.ok(summary.compareDocumentPosition(actions[0]) & Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
   it('shows error state with Retry button and recovers on retry', async () => {
     const { render, fireEvent, screen, waitFor } = await import(
       '@testing-library/react'

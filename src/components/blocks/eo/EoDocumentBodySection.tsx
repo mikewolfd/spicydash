@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { ChevronDown, ChevronUp, FileText, Search } from 'lucide-react';
-import type { ExecutiveOrderDocumentContent } from '../../../types/entities';
+import type { ExecutiveOrderDocumentContent, ExecutiveOrderSection } from '../../../types/entities';
 import { jumpToSectionById } from '../../../utils/destinationModel';
 import { Button } from '../../ui/Button';
 import { Card } from '../../ui/Card';
@@ -11,6 +11,13 @@ const LONG_ORDER_WORD_THRESHOLD = 450;
 
 export interface EoDocumentBodySectionProps {
   content: ExecutiveOrderDocumentContent;
+}
+
+/** "6 sections and an annex". An annex is part of the order but not one of its sections. */
+function countParts(sections: ExecutiveOrderSection[]): string {
+  const numbered = sections.filter((sec) => !sec.label).length;
+  const count = `${numbered} ${numbered === 1 ? 'section' : 'sections'}`;
+  return sections.length > numbered ? `${count} and an annex` : count;
 }
 
 export function EoDocumentBodySection({ content }: EoDocumentBodySectionProps) {
@@ -72,7 +79,7 @@ export function EoDocumentBodySection({ content }: EoDocumentBodySectionProps) {
           </div>
           <p className="mt-1 text-xs text-ink-secondary">
             {content.sections.length > 0
-              ? `Complete text in ${content.sections.length} ${content.sections.length === 1 ? 'section' : 'sections'}`
+              ? `Complete text in ${countParts(content.sections)}`
               : 'Complete text'}
             {content.wordCount > 0
               ? ` · ${content.wordCount.toLocaleString('en-US')} words`
@@ -127,8 +134,8 @@ export function EoDocumentBodySection({ content }: EoDocumentBodySectionProps) {
                 <>
                   <span>
                     {isLongOrder
-                      ? `Read full order (${content.sections.length} sections)`
-                      : `Expand all ${content.sections.length} sections`}
+                      ? `Read full order (${countParts(content.sections)})`
+                      : `Expand all ${content.sections.length} parts`}
                   </span>
                   <ChevronDown className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 </>
@@ -151,7 +158,7 @@ export function EoDocumentBodySection({ content }: EoDocumentBodySectionProps) {
               className="min-h-11 sm:min-h-8 rounded-sm border border-line bg-card px-2.5 py-1 text-xs text-ink-secondary hover:border-accent-line hover:text-link transition-colors cursor-pointer"
             >
               <span className="font-mono font-semibold text-link">
-                Sec. {sec.number}
+                {sec.label ?? `Sec. ${sec.number}`}
               </span>
               {sec.heading && sec.heading !== `Section ${sec.number}` && (
                 <span> {sec.heading}</span>
@@ -188,7 +195,7 @@ export function EoDocumentBodySection({ content }: EoDocumentBodySectionProps) {
                 >
                   <h3 className="text-base font-semibold text-ink flex items-baseline gap-2">
                     <span className="font-mono text-xs font-semibold text-link shrink-0">
-                      Section {sec.number}
+                      {sec.label ?? `Section ${sec.number}`}
                     </span>
                     {sec.heading && sec.heading !== `Section ${sec.number}` && (
                       <span>{sec.heading}</span>
@@ -209,13 +216,13 @@ export function EoDocumentBodySection({ content }: EoDocumentBodySectionProps) {
           <div className="pt-3 border-t border-line-subtle flex flex-wrap items-center justify-between gap-3">
             <p className="text-xs text-ink-muted">
               {collapseAllByDefault
-                ? `Full text (${content.sections.length} sections, ${content.wordCount.toLocaleString('en-US')} words) is collapsed by default. Search above or select any section outline link to jump in.`
+                ? `Full text (${countParts(content.sections)}, ${content.wordCount.toLocaleString('en-US')} words) is collapsed by default. Search above or select any section outline link to jump in.`
                 : `Showing sections 1 to ${INITIAL_VISIBLE_SECTIONS} of ${content.sections.length}.`}
             </p>
             <Button variant="secondary" onClick={() => setExpanded(true)}>
               <span>
                 {collapseAllByDefault
-                  ? `Read full order (${content.sections.length} sections)`
+                  ? `Read full order (${countParts(content.sections)})`
                   : `Read remaining ${content.sections.length - INITIAL_VISIBLE_SECTIONS} ${
                       content.sections.length - INITIAL_VISIBLE_SECTIONS === 1
                         ? 'section'

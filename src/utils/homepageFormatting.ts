@@ -251,10 +251,17 @@ export function formatDashboardCard(
  * so column names and code fragments ("listed_open=true", "dump_date") are never cited.
  */
 export function extractSourceTableFromNote(stafferNote?: string): string | null {
+  return extractSourceTablesFromNote(stafferNote)[0] ?? null;
+}
+
+/** Every source table a note names, for a figure that adds up more than one. */
+export function extractSourceTablesFromNote(stafferNote?: string): string[] {
   const words = stafferNote?.match(/[A-Za-z0-9]+(?:[._-][A-Za-z0-9]+)*/g) ?? [];
   // A one-word table name ("scorecards") is also an ordinary word, so it counts only in first place.
-  const table = words.find((word, i) => (i === 0 || /[._-]/.test(word)) && /^[a-z]/.test(word) && findSourceTable(word));
-  return table ?? null;
+  const tables = words.filter(
+    (word, i) => (i === 0 || /[._-]/.test(word)) && /^[a-z]/.test(word) && findSourceTable(word)
+  );
+  return [...new Set(tables)];
 }
 
 /**

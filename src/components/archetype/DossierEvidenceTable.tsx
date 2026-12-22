@@ -4,7 +4,6 @@ import {
   makeWidgetParamPrefix,
   useUrlWidgetParam,
 } from '../../hooks/useUrlWidgetParams';
-import type { CivicDestination } from '../../types/navigation';
 import type {
   DataTableColumn,
   DataTableRow,
@@ -29,11 +28,8 @@ const PHONE_INITIAL_ROWS = 4;
 const TABLE_PAGE_STEP = 20;
 const FILTER_MIN_ROWS = 7;
 
-/** `allRowsDestination`: where every matching row can be browsed, when the server knows it. */
-type EvidenceTable = DataTableSection & { allRowsDestination?: CivicDestination };
-
 function describeRowCount(
-  tbl: EvidenceTable,
+  tbl: DataTableSection,
   shown: number,
   matching: number,
   isFiltered: boolean
@@ -53,7 +49,7 @@ function describeRowCount(
   return `Showing ${n(shown)} of ${n(loaded)} ${loaded === 1 ? 'record' : 'records'}`;
 }
 
-function CollapsedEvidenceTable({ tbl, onOpen }: { tbl: EvidenceTable; onOpen: () => void }) {
+function CollapsedEvidenceTable({ tbl, onOpen }: { tbl: DataTableSection; onOpen: () => void }) {
   const loaded = tbl.rows.length.toLocaleString('en-US');
   const noun = tbl.rows.length === 1 ? 'row' : 'rows';
   const isPartial = typeof tbl.totalMatches === 'number' && tbl.totalMatches > tbl.rows.length;
@@ -170,7 +166,7 @@ export function DossierEvidenceTable({
   defaultCollapsed = false,
   forceExpanded = false,
 }: {
-  tbl: EvidenceTable;
+  tbl: DataTableSection;
   dataDateLabel?: string;
   fallbackSourceTable?: string;
   defaultCollapsed?: boolean;

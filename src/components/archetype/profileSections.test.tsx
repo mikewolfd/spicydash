@@ -171,7 +171,8 @@ describe('header, history and tiles', () => {
       />
     );
     assert.match(container.querySelector('a')?.getAttribute('href') ?? '', /^#\/entity\/corporate-family\//);
-    assert.match(container.textContent ?? '', /As of Dec 1, 2026/);
+    // The page says its date once, not on every tile.
+    assert.doesNotMatch(container.textContent ?? '', /Dec 1, 2026/);
   });
 });
 
@@ -197,6 +198,9 @@ describe('connected people and organizations', () => {
                 title: COMPANY.title,
                 totalRelationships: 725,
                 filteredTotal: 725,
+                connectionTotal: 698,
+                firstRecord: 1,
+                lastRecord: 41,
                 page: 1,
                 pageSize: 25,
                 totalPages: 29,
@@ -214,7 +218,6 @@ describe('connected people and organizations', () => {
         relSearchText={overrides.relSearchText ?? ''}
         relSubmittedQuery=""
         roleFilterOptions={[]}
-        activeRelationships={edges}
         mergedDestinations={{}}
         groupedRelationships={groups}
         expandedRelGroups={overrides.expanded ? { [groups[0].groupKey]: true } : {}}
@@ -233,8 +236,11 @@ describe('connected people and organizations', () => {
       edge(`e${i}`, { subjectId: `person:${i}`, subjectLabel: `Person Number${i}` })
     );
     const { screen } = await renderSection({ edges, withPage: true });
-    assert.ok(screen.getByText('Showing 1–25 of 725 connection records'));
+    assert.ok(screen.getByText('Showing 1–41 of 725 connection records'));
     assert.ok(screen.getByRole('button', { name: 'Show 2 more people and organizations' }));
+    // Pages hold whole people and organizations, so nobody is split over two of them.
+    assert.ok(screen.getByText(/698 people and organizations, 725 connection records/));
+    assert.ok(screen.queryByText(/listed on each/) === null);
   });
 
   it('does not present the preview length as the total when the full list fails', async () => {
@@ -247,6 +253,23 @@ describe('connected people and organizations', () => {
   it('does not count unsent search words as a filter', async () => {
     const { screen } = await renderSection({ relSearchText: 'smith', withPage: true });
     assert.ok(screen.queryByText(/filters? active/) === null);
+  });
+
+  it('dates a single record like any other, and never reads a filing date as a start', async () => {
+    const { container } = await renderSection({
+      edges: [
+        edge('d', { relationshipType: 'director_of', validFrom: '2025-11-13', validThrough: '2025-11-13', isCurrent: true, datePrecision: 'exact_day' }),
+      ],
+      withPage: true,
+    });
+    const row = container.querySelector('tbody tr')?.textContent ?? '';
+    assert.match(row, /Filed Nov 13, 2025/);
+    assert.doesNotMatch(row, /since|2025-11-13/i);
+  });
+
+  it('names the records button with the words it shows', async () => {
+    const { screen } = await renderSection({ edges: [edge('1'), edge('2', { validFrom: '2015-01-01' })], withPage: true });
+    assert.ok(screen.getByRole('button', { name: /^2 records for / }));
   });
 
   it('never prints the placeholder word "Recorded" as a role detail', async () => {

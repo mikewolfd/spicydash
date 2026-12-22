@@ -6,15 +6,12 @@ import { formatCompactAxisNumber } from './chartMath';
 
 const USD_PER_TRILLION = 1e12;
 
-/** A chart whose "usd" values are not whole dollars says how many dollars one unit is worth. */
-type ScaledComparisonChart = ComparisonChartSection & { usdPerUnit?: number };
-
 /**
  * Dollars per chart unit. Charts sent without a scale are in trillions, as the budget chart is,
  * unless a value is too large for that (no federal figure reaches 1,000 trillion) and must
  * already be in dollars.
  */
-function resolveUsdPerUnit(chart: ScaledComparisonChart, largest: number): number {
+function resolveUsdPerUnit(chart: ComparisonChartSection, largest: number): number {
   if (chart.usdPerUnit && chart.usdPerUnit > 0) return chart.usdPerUnit;
   return largest >= 1_000 ? 1 : USD_PER_TRILLION;
 }
@@ -169,7 +166,7 @@ function computeAxes(chart: ComparisonChartSection, useRightAxis: boolean): { le
 }
 
 export function computeBarLineComboLayout(
-  chart: ScaledComparisonChart
+  chart: ComparisonChartSection
 ): BarLineComboLayout {
   const lineColor = chart.lineSeriesColor ?? 'var(--color-chart-4)';
   const useRightAxis = chart.lineAxis === 'right';

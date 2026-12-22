@@ -23,12 +23,29 @@ import { useSlowLoading } from './useSlowLoading';
 
 const NO_TRAILS: PrecomputedTrail[] = [];
 
-/** The server adds `staleData` to an answer when it serves an earlier release during an outage. */
-type MaybeStale<T> = T & { staleData?: StaleDataNotice };
+type LoadedDashboard = Pick<LiveSingleInsightResponse, 'insight' | 'staleData' | 'missingParts'>;
 
-interface LoadedDashboard {
-  insight: InsightDashboard;
-  staleData?: StaleDataNotice;
+/** What the page of one dashboard has to admit about its data. */
+interface DashboardGaps {
+  dashboardStaleData: StaleDataNotice | null;
+  dashboardMissingParts: string[];
+}
+
+/** The full set wins over a dashboard loaded alone, so what it says about its data does too. */
+function findDashboardGaps(
+  dashboardId: string | null,
+  fullSet: LiveInsightsResponse | null,
+  loadedAlone: LoadedDashboard[]
+): DashboardGaps {
+  const fromSet = fullSet?.insights.some((ins) => ins.id === dashboardId) ? fullSet : null;
+  const alone = loadedAlone.find((loaded) => loaded.insight.id === dashboardId);
+  return {
+    dashboardStaleData: (fromSet ?? alone)?.staleData ?? null,
+    dashboardMissingParts:
+      (fromSet
+        ? fromSet.incomplete?.find((entry) => entry.id === dashboardId)?.missingParts
+        : alone?.missingParts) ?? [],
+  };
 }
 
 /** What the current page has to load. Everything else waits until a page needs it. */
@@ -104,8 +121,8 @@ function useSingleDashboard(
     let active = true;
     setFailure(null);
     fetchLiveInsightById(dashboardId, retryNonce > 0)
-      .then((payload: MaybeStale<LiveSingleInsightResponse>) => {
-        if (active) onLoaded({ insight: payload.insight, staleData: payload.staleData });
+      .then((payload) => {
+        if (active) onLoaded(payload);
       })
       .catch((err: unknown) => {
         if (!active) return;
@@ -136,7 +153,7 @@ export function useCivicAppBootstrap(needs: PageDataNeeds, drawerOpen: boolean) 
     () => fetchLiveDdkIndex(),
     'the data catalog'
   );
-  const dashboards = useLazyResource<MaybeStale<LiveInsightsResponse>>(
+  const dashboards = useLazyResource<LiveInsightsResponse>(
     needs.allDashboards,
     (refresh) => fetchAllLiveInsights(refresh),
     'dashboards'
@@ -184,13 +201,6 @@ export function useCivicAppBootstrap(needs: PageDataNeeds, drawerOpen: boolean) 
     [liveInsights]
   );
   const activeInsight = useSingleDashboard(needs.dashboardId, insightsById, addSingleDashboard);
-  // The full set wins over a dashboard loaded alone, so its notice does too
-  const isInFullSet = dashboards.data?.insights.some((ins) => ins.id === needs.dashboardId);
-  const dashboardStaleData =
-    (isInFullSet
-      ? dashboards.data?.staleData
-      : singleDashboards.find((loaded) => loaded.insight.id === needs.dashboardId)?.staleData) ??
-    null;
 
   return {
     liveDdkIndex: catalogIndex.data,
@@ -199,7 +209,7 @@ export function useCivicAppBootstrap(needs: PageDataNeeds, drawerOpen: boolean) 
     dashboards,
     failedInsightCount: dashboards.data?.failedIds?.length ?? 0,
     ...activeInsight,
-    dashboardStaleData,
+    ...findDashboardGaps(needs.dashboardId, dashboards.data, singleDashboards),
     activity,
     topics,
     topicsById,

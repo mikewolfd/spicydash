@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Download, RotateCcw, Search } from 'lucide-react';
 import { useIsPhone } from '../../../hooks/useMediaQuery';
 import type { DashboardExploreResponse } from '../../../types/entities';
@@ -7,7 +7,9 @@ import { fetchCsvDownload } from '../../../utils/api';
 import { formatExplorerScopeText } from '../../../utils/coverageDisplay';
 import { triggerBlobDownload } from '../../../utils/downloadFile';
 import { formatAllFilterOptionLabel } from '../../../utils/formatters';
+import { classifyFetchError } from '../../../utils/userSafeError';
 import { Button } from '../../ui/Button';
+import { ChipRow } from '../../ui/ChipRow';
 import { ControlRow, SelectField, TextInput } from '../../ui/ControlRow';
 import { FilterChip } from '../../ui/FilterChip';
 import { StatusBadge } from '../../ui/StatusBadge';
@@ -51,8 +53,12 @@ export function ExplorerFilterBar({
     message: string;
   } | null>(null);
 
+  const downloadRef = useRef<AbortController | null>(null);
+
+  // A download belongs to the rows it was started for: a new search or leaving the page stops it
   useEffect(() => {
     setExportStatus(null);
+    return () => downloadRef.current?.abort();
   }, [csvHref]);
 
   const isPhone = useIsPhone();
@@ -65,10 +71,16 @@ export function ExplorerFilterBar({
 
   async function handleExportCsv() {
     if (exporting) return;
+    const controller = new AbortController();
+    downloadRef.current = controller;
     setExporting(true);
     setExportStatus(null);
     try {
-      const { blob, filename, rowCount: headerCount } = await fetchCsvDownload(csvHref);
+      const { blob, filename, rowCount: headerCount } = await fetchCsvDownload(
+        csvHref,
+        undefined,
+        { signal: controller.signal }
+      );
       triggerBlobDownload(blob, filename);
       const rowCount = headerCount ?? (data?.totalRows ?? 0);
       setExportStatus({
@@ -76,10 +88,11 @@ export function ExplorerFilterBar({
         message: `Downloaded ${rowCount.toLocaleString('en-US')} ${rowCount === 1 ? 'row' : 'rows'} to ${filename}.`,
       });
     } catch (err) {
+      if (controller.signal.aborted) return;
       console.error('Explorer CSV download failed:', err);
       setExportStatus({
         kind: 'error',
-        message: 'Could not download CSV right now. Check your connection and try again.',
+        message: classifyFetchError(err, 'the CSV file').userMessage,
       });
     } finally {
       setExporting(false);
@@ -89,11 +102,7 @@ export function ExplorerFilterBar({
   return (
     <>
       {data?.tabs && data.tabs.length > 1 && (
-        <div
-          role="group"
-          aria-label="Dataset views"
-          className="flex flex-wrap items-center gap-2 border-b border-line-subtle pb-3"
-        >
+        <ChipRow label="Dataset views" className="border-b border-line-subtle pb-3">
           {data.tabs.map((tab) => {
             const isActive = tab.id === data.activeTab;
             return (
@@ -107,7 +116,7 @@ export function ExplorerFilterBar({
               />
             );
           })}
-        </div>
+        </ChipRow>
       )}
 
       <form
@@ -161,7 +170,7 @@ export function ExplorerFilterBar({
             />
           )}
 
-          <Button type="submit" variant="primary" disabled={loading}>
+          <Button type="submit" variant="secondary" disabled={loading}>
             {loading ? 'Searching…' : 'Search'}
           </Button>
 

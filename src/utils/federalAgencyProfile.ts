@@ -1,5 +1,6 @@
 import type { KeyStat } from '../types/visualizations.ts';
 import { formatOrdinal as ordinalCongress } from './civicPrimitives.ts';
+import { withThe } from './dossierFacts.ts';
 import { getAgencyNameVariants } from './federalAgencyMatching.ts';
 
 export interface AgencyProfileMetricsInput {
@@ -354,6 +355,11 @@ function buildExecutiveOrderStat(input: AgencyProfileMetricsInput): KeyStat | nu
   };
 }
 
+/** "1 order", "1 sub-agency". */
+function singularUnit(unit?: string): string | undefined {
+  return unit?.replace(/ies$/, 'y').replace(/s$/, '');
+}
+
 /** Cards that show a plain count and disappear when there is nothing to count. */
 function buildDirectoryStats(input: AgencyProfileMetricsInput): KeyStat[] {
   const cards: Array<{ count: number } & Omit<KeyStat, 'value'>> = [
@@ -373,7 +379,7 @@ function buildDirectoryStats(input: AgencyProfileMetricsInput): KeyStat[] {
       unit: 'concepts',
       scopeNote: 'Official legal and regulatory index',
       plainNote: 'Code of Federal Regulations parts and legal subject terms mapped to this agency.',
-      stafferNote: 'Matched rows in legal concepts index.',
+      stafferNote: 'Matched rows in refspec.atlas-concepts.',
       targetSectionId: 'agency-cfr-concepts',
     },
     {
@@ -420,7 +426,8 @@ export function buildFederalAgencyStats(input: AgencyProfileMetricsInput): KeySt
     ...buildDirectoryStats(input),
   ]
     .filter((stat): stat is KeyStat => stat !== null)
-    .slice(0, 6);
+    .slice(0, 6)
+    .map((stat) => (stat.value === '1' ? { ...stat, unit: singularUnit(stat.unit) } : stat));
 }
 
 /** What public records say about the agency, in one sentence, from complete counts only. */
@@ -439,7 +446,10 @@ export function buildFederalAgencySummary(input: AgencyProfileMetricsInput): str
   }
 
   const place = input.parentName ? `, part of the ${input.parentName},` : '';
-  if (facts.length === 0) return `The ${input.agencyName}${place} is listed in the federal agency directory.`;
+  const agency = withThe(input.agencyName.replace(/^the\s+/i, ''));
+  if (facts.length === 0) {
+    return `${agency.charAt(0).toUpperCase()}${agency.slice(1)}${place} is listed in the federal agency directory.`;
+  }
   const list = facts.length > 2 ? `${facts.slice(0, -1).join(', ')}, and ${facts[facts.length - 1]}` : facts.join(' and ');
-  return `Public records on the ${input.agencyName}${place} include ${list}.`;
+  return `Public records on ${agency}${place} include ${list}.`;
 }

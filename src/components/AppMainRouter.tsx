@@ -321,6 +321,7 @@ function DashboardRoute({
               <InsightDashboardView
                 insight={activeInsight}
                 staleData={data.dashboardStaleData}
+                missingParts={data.dashboardMissingParts}
                 explorer={explorer}
                 onExplore={router.updateActiveExplorer}
                 onSubmitSearch={search.onSubmitSearch}

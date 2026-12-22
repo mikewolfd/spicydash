@@ -1,6 +1,6 @@
 /**
  * Domain label formatters for administrations, bill versions, stock actions,
- * courts, FEC matters, SEC reported values, and relationship date contexts.
+ * courts, FEC matters, and SEC reported values.
  */
 import { formatOrdinal } from './civicPrimitives.ts';
 import { FEDERAL_COURT_LABELS } from './federalCourtLabels.ts';
@@ -210,51 +210,4 @@ export function formatCleanDateToken(raw: string | null | undefined): string {
   const [, year, month, day] = m;
   if (month === '01' && day === '01') return year;
   return `${year}-${month}-${day}`;
-}
-
-/**
- * Formats an edge/relationship date range with explicit citizen-friendly context.
- */
-export function formatRelationshipDateContext(params: {
-  relationshipType: string;
-  validFrom?: string | null;
-  validThrough?: string | null;
-  isCurrent?: boolean;
-}): string {
-  const { relationshipType, validFrom, validThrough, isCurrent } = params;
-  const from = formatCleanDateToken(validFrom);
-  const through = formatCleanDateToken(validThrough);
-
-  const isFilingEvent =
-    relationshipType === 'former_official_of' ||
-    relationshipType === 'lobbied_for' ||
-    relationshipType === 'registered_for' ||
-    relationshipType === 'ten_percent_owner_of';
-  const isHearing = relationshipType === 'testified_representing';
-  const isService =
-    relationshipType === 'committee_member' ||
-    relationshipType === 'officer_of' ||
-    relationshipType === 'director_of' ||
-    relationshipType === 'served_at';
-
-  if (from && relationshipType === 'appointed_to') {
-    return through && through !== from ? `Appointed ${from}–${through}` : `Appointed ${from}`;
-  }
-  if (from && through && from !== through) {
-    const prefix = isService ? 'Served ' : '';
-    return `${prefix}${from}–${through}`;
-  }
-  if (from && isCurrent) {
-    return isService ? `Serving since ${from}` : `Active since ${from}`;
-  }
-  if (from) {
-    if (isHearing) return `Hearing ${from}`;
-    if (isFilingEvent) return `Filed ${from}`;
-    if (isService) return `Served ${from}`;
-    return from;
-  }
-  if (through) {
-    return `Through ${through}`;
-  }
-  return isCurrent ? 'Current' : 'Date not listed';
 }

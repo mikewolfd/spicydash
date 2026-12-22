@@ -1,22 +1,10 @@
 import type { GraphEdgeRecord } from '../types/graph.ts';
+import { normalizeEntityMatchText } from './entityGraphMatching.ts';
 import {
   formatRelationshipLabel,
   getRelationshipProvenance,
-  type RelationshipProvenance,
 } from './formatters.ts';
-import { formatReadableDate } from './homepageFormatting.ts';
-
-/** Judge links come from the Federal Judicial Center, which the shared provenance list omits. */
-const JUDICIAL_PROVENANCE: Record<string, RelationshipProvenance> = {
-  judge_of: {
-    sourceLabel: 'Federal Judicial Center',
-    reason: 'Recorded in the Federal Judicial Center directory of federal judges',
-  },
-  appointed_by: {
-    sourceLabel: 'Federal Judicial Center',
-    reason: 'Appointing president recorded by the Federal Judicial Center',
-  },
-};
+import { formatRecordDate, formatRecordDateRange } from './recordDates.ts';
 
 export interface GroupedRoleSummary {
   roleKey: string;
@@ -94,10 +82,10 @@ export function resolveSelfSide(
   if (ids.includes(edge.objectId.trim().toLowerCase())) return 'object';
   if (ids.includes(edge.subjectId.trim().toLowerCase())) return 'subject';
   // The server matched these links by ID; the title only tells the two ends apart.
-  const title = normalizeToken(self.selfTitle ?? '');
+  const title = normalizeEntityMatchText(self.selfTitle ?? '');
   if (!title) return null;
-  const objectMatches = normalizeToken(edge.objectLabel) === title;
-  const subjectMatches = normalizeToken(edge.subjectLabel) === title;
+  const objectMatches = normalizeEntityMatchText(edge.objectLabel) === title;
+  const subjectMatches = normalizeEntityMatchText(edge.subjectLabel) === title;
   if (objectMatches === subjectMatches) return null;
   return objectMatches ? 'object' : 'subject';
 }
@@ -119,50 +107,28 @@ function isOpenEnded(edge: GraphEdgeRecord): boolean {
   );
 }
 
-/** "Mar 1, 2021". Sources that know only the year store January 1, so that shows as the year. */
-export function formatRecordDate(iso: string): string {
-  return /^\d{4}-01-01$/.test(iso) ? iso.slice(0, 4) : formatReadableDate(iso);
-}
-
 export function formatEdgeDates(
   edge: GraphEdgeRecord,
   undatedFallback = 'Undated'
 ): string {
-  const { validFrom: from, validThrough: through } = edge;
+  const { validFrom: from, validThrough: through, datePrecision: precision } = edge;
   const verb = FILING_DATE_VERBS[edge.relationshipType];
   const prefix = verb ? `${verb} ` : '';
   if (from && through && from !== through) {
-    const wholeYears = /-01-01$/.test(from) && /-12-31$/.test(through);
-    if (wholeYears) {
-      const [first, last] = [from.slice(0, 4), through.slice(0, 4)];
-      return prefix + (first === last ? first : `${first}–${last}`);
-    }
-    return `${prefix}${formatReadableDate(from)} to ${formatReadableDate(through)}`;
+    return prefix + formatRecordDateRange(from, through, precision);
   }
   if (from) {
     return isOpenEnded(edge)
-      ? `${formatRecordDate(from)} to present`
-      : prefix + formatRecordDate(from);
+      ? `${formatRecordDate(from, precision)} to present`
+      : prefix + formatRecordDate(from, precision);
   }
-  if (through) return verb ? prefix + formatRecordDate(through) : `Through ${formatRecordDate(through)}`;
+  if (through) return `${verb ? prefix : 'Through '}${formatRecordDate(through, precision)}`;
   return isCurrentRole(edge) ? 'Current' : undatedFallback;
 }
 
-/** Labels that read the wrong way round when the profile is the object of the link. */
-const OBJECT_SIDE_LABELS: Record<string, string> = {
-  ultimate_parent: 'Subsidiary',
-  appointed_by: 'Appointed judge',
-  connected_organization: 'Connected political committee',
-};
-
-const SUBJECT_SIDE_LABELS: Record<string, string> = {
-  appointed_by: 'Appointing president',
-  connected_organization: 'Connected organization',
-};
-
 function getEdgeRole(
   edge: GraphEdgeRecord,
-  objectIsSelf: boolean
+  selfSide: SelfSide | null
 ): { roleKey: string; roleLabel: string } {
   if (edge.relationshipType === 'committee_member') {
     return edge.isCurrent
@@ -171,18 +137,9 @@ function getEdgeRole(
   }
   const type = edge.relationshipType;
   return {
-    roleKey: type === 'ultimate_parent' && objectIsSelf ? 'subsidiary_of' : type,
-    roleLabel:
-      (objectIsSelf ? OBJECT_SIDE_LABELS : SUBJECT_SIDE_LABELS)[type] ??
-      formatRelationshipLabel(type),
+    roleKey: type === 'ultimate_parent' && selfSide === 'object' ? 'subsidiary_of' : type,
+    roleLabel: formatRelationshipLabel(type, selfSide ?? undefined),
   };
-}
-
-function normalizeToken(value: string): string {
-  return value
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, ' ')
-    .trim();
 }
 
 function hasMixedCase(value: string): boolean {
@@ -196,6 +153,7 @@ function isPlaceholderLabel(value: string): boolean {
     /^connected record\b/i.test(t) ||
     /^former (?:official|agency official)\b/i.test(t) ||
     /^congressional witness\b/i.test(t) ||
+    /^unnamed (?:witness|former official|record)\b/i.test(t) ||
     /^(?:person|org):[0-9a-f]{8,}$/i.test(t)
   );
 }
@@ -230,7 +188,7 @@ function deduplicateDetails(rawDetails: string[]): {
   for (const raw of rawDetails) {
     const cleaned = raw.trim().replace(/[.;,\s]+$/, '').trim();
     if (!cleaned) continue;
-    const norm = normalizeToken(cleaned);
+    const norm = normalizeEntityMatchText(cleaned);
     if (!norm) continue;
     const prev = byNorm.get(norm);
     byNorm.set(norm, prev ? pickPreferredCasing(prev, cleaned) : cleaned);
@@ -346,13 +304,14 @@ export function groupProfileRelationships(
     counterpartId: string;
     counterpartLabel: string;
     counterpartKind: string;
-    edges: Array<{ edge: GraphEdgeRecord; objectIsSelf: boolean }>;
+    edges: Array<{ edge: GraphEdgeRecord; selfSide: SelfSide | null }>;
   };
 
   const buckets = new Map<string, Bucket>();
 
   for (const edge of edges) {
-    const objectIsSelf = resolveSelfSide(edge, selfIds) === 'object';
+    const selfSide = resolveSelfSide(edge, selfIds);
+    const objectIsSelf = selfSide === 'object';
     const counterpartId = (objectIsSelf ? edge.subjectId : edge.objectId).trim();
     const counterpartLabel = (
       objectIsSelf ? edge.subjectLabel : edge.objectLabel
@@ -362,7 +321,7 @@ export function groupProfileRelationships(
     ).toLowerCase();
 
     const groupKey =
-      counterpartId || `${counterpartKind}:${normalizeToken(counterpartLabel)}`;
+      counterpartId || `${counterpartKind}:${normalizeEntityMatchText(counterpartLabel)}`;
 
     const existing = buckets.get(groupKey);
     if (existing) {
@@ -373,14 +332,14 @@ export function groupProfileRelationships(
       if (existing.counterpartKind === 'nomination' && counterpartKind !== 'nomination') {
         existing.counterpartKind = counterpartKind;
       }
-      existing.edges.push({ edge, objectIsSelf });
+      existing.edges.push({ edge, selfSide });
     } else {
       buckets.set(groupKey, {
         groupKey,
         counterpartId,
         counterpartLabel,
         counterpartKind,
-        edges: [{ edge, objectIsSelf }],
+        edges: [{ edge, selfSide }],
       });
     }
   }
@@ -395,15 +354,13 @@ export function groupProfileRelationships(
     let latestDate = '';
     const allDetails: string[] = [];
 
-    for (const { edge, objectIsSelf } of bucket.edges) {
+    for (const { edge, selfSide } of bucket.edges) {
       const isCurrent = isCurrentRole(edge);
       if (isCurrent) hasCurrent = true;
       if (edge.conflict) conflictCount += 1;
 
-      const { roleKey, roleLabel } = getEdgeRole(edge, objectIsSelf);
-      const provenance =
-        getRelationshipProvenance(edge.relationshipType) ??
-        JUDICIAL_PROVENANCE[edge.relationshipType];
+      const { roleKey, roleLabel } = getEdgeRole(edge, selfSide);
+      const provenance = getRelationshipProvenance(edge.relationshipType);
       const roleEntry = roleMap.get(roleKey);
       if (roleEntry) {
         roleEntry.count += 1;
@@ -426,7 +383,7 @@ export function groupProfileRelationships(
       if (rawDetail) allDetails.push(rawDetail);
 
       const dateLabel = formatEdgeDates(edge);
-      const detailNorm = normalizeToken(rawDetail);
+      const detailNorm = normalizeEntityMatchText(rawDetail);
       const entryKey = `${roleKey}|${dateLabel}|${detailNorm}`;
       const prevEntry = collapsedMap.get(entryKey);
       if (prevEntry) {

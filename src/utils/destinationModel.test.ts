@@ -151,7 +151,6 @@ test('Dashboard searches survive Back and reload including empty queries and voc
 test('B1 and B4: home, search, and profile URL states round-trip and unknown paths become not-found', () => {
   const homeRoute = {
     kind: 'home' as const,
-    pillar: 'money' as const,
     stream: 'legislation' as const,
     allDashboards: true,
     allFeed: true,
@@ -175,6 +174,11 @@ test('B1 and B4: home, search, and profile URL states round-trip and unknown pat
   };
   assert.deepEqual(parseAppHashRoute(buildAppRouteHash(archetypeRoute)), archetypeRoute);
 
+  // Read by a link that no longer means anything; the page opens as usual.
+  assert.deepEqual(parseAppHashRoute('#/?pillar=money'), { kind: 'home' });
+  assert.deepEqual(parseAppHashRoute('#/activity?stream=nonsense'), { kind: 'activity' });
+  assert.equal(parseAppHashRoute('#/topics/extra')?.kind, 'not-found');
+  assert.equal(parseAppHashRoute('#/dashboard/%E0%A4%A')?.kind, 'not-found');
   assert.equal(parseAppHashRoute('#/does-not-exist')?.kind, 'not-found');
   assert.equal(parseAppHashRoute('#/entity/not-an-archetype/123')?.kind, 'not-found');
   assert.equal(parseAppHashRoute('#/entity/federal-agency/%E0%A4%A')?.kind, 'not-found');

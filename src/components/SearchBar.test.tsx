@@ -22,7 +22,6 @@ const EMPTY_CHART = {
 const SAMPLE_INSIGHTS: InsightDashboard[] = [
   {
     id: 'insight-budget',
-    taskId: 'budget',
     pillar: 'fiscal',
     title: 'Federal Budget & Deficit',
     kicker: 'Spending',
@@ -45,7 +44,6 @@ const SAMPLE_INSIGHTS: InsightDashboard[] = [
   },
   {
     id: 'insight-healthcare-oversight',
-    taskId: 'healthcare',
     pillar: 'healthcare',
     title: 'Healthcare & Drug Safety Oversight',
     kicker: 'Healthcare',

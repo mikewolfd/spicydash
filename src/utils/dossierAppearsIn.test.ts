@@ -68,6 +68,8 @@ test('"Appears in" makes no row-count promise that the linked dashboard cannot k
   ]);
   for (const item of items) assert.doesNotMatch(item.countLabel, /\d/);
   assert.equal(items[0].href, '#/dashboard/federal-rulemaking?q=Health+and+Human+Services+Department&tab=reviews');
+  // The orders tab searches titles, and few titles name the agency.
+  assert.equal(items[1].href, '#/dashboard/executive-orders-and-statements?tab=orders');
   // This dashboard reads only part of its table, so a name search could come back empty.
   assert.equal(items[2].href, '#/dashboard/hearings-and-witnesses?tab=witnesses');
 });

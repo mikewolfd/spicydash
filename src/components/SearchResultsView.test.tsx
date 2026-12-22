@@ -164,6 +164,25 @@ describe('SearchResultsView', () => {
     assert.deepEqual(requests, ['/api/search?q=veterans']);
   });
 
+  it('says what an official code in the search stands for', async () => {
+    const note = 'EPA is the Regulations.gov code for the Environmental Protection Agency.';
+    respondWith(() => ({
+      query: 'EPA',
+      detectedIdentifiers: [{ name: 'agency_code', concept: '', description: 'x' }],
+      identifierNote: note,
+      matches: [makeMatch(1, 'Agency')],
+    }));
+    const screen = await renderResults('EPA');
+    assert.ok(await screen.findByText(note));
+    assert.ok(screen.queryByText(/format/) === null);
+  });
+
+  it('describes the court cases it holds when nothing is found', async () => {
+    respondWith(() => ({ query: 'zzzz', detectedIdentifiers: [], matches: [] }));
+    const screen = await renderResults('zzzz');
+    assert.ok(await screen.findByText(/Supreme Court decisions only, not those of lower courts/));
+  });
+
   it('opens the connection tracer, and runs it, for an address that holds two names', async () => {
     respondWith(() => ({ query: 'boeing', detectedIdentifiers: [], matches: [] }));
     window.location.hash = '#/search?q=boeing&tr_f=Boeing&tr_fi=org%3Aboeing&tr_to=FAA&tr_ti=org%3Afaa';

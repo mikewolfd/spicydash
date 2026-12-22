@@ -323,7 +323,7 @@ History: measured across `src/` and 116 live browser page views before this stan
 |---|---|
 | `VIS-01` | Hex, `rgb()`, `hsl()` and default Tailwind palette colors outside `src/index.css` |
 | `VIS-02` | Tailwind utilities with a value in brackets |
-| `VIS-04` | `bg-gradient-*`, `bg-linear-*`, linear and radial gradients, background blur and see-through text colors. A reviewer looks for `from-`/`via-`/`to-` classes and conic gradients |
+| `VIS-04` | `bg-gradient-*`, `bg-linear-*`, linear and radial gradients, background blur, see-through text colors, `from-`/`via-`/`to-` color classes, conic gradients |
 | `VIS-05` | Inline `style` that sets a color, font size, corner radius or shadow |
 | `VIS-09` | Text sizes outside the scale, and SVG `fontSize` other than 12 or 14 |
 | `VIS-10` | Uppercase and widened letter spacing, here and in `src/index.css` |
@@ -367,7 +367,7 @@ Three columns track `CL-VIS-1` adoption across every file in `docs/DAG_COMPLIANC
 - **`VIS-43` `[REVIEW]` — Visual Screenshot Inspection:** Real screenshots of at least 12 distinct pages at `390px` and `1280px` inspected and polished for visual craft beyond automated checks.
 - **`VIS-44` `[REVIEW]` — Clean Install:** `npm ci` succeeds. Rule 13 of `npm run check` compares `package.json` with `package-lock.json`, which catches most drift.
 - **`VIS-45` `[REVIEW]` — Date Format Rule:** Use exactly two date formats across the entire product (always UTC / calendar-date exact, never drifting by browser timezone):
-  - **Running prose, headers, cards, badges, and captions:** `Dec 19, 2026` (short English month, day without leading zero, comma, 4-digit year).
-  - **Table cells and compact tabular timelines:** `2026-12-19` (ISO `YYYY-MM-DD`, rendered in `font-mono tabular-nums`).
+  - **Running prose, headers, cards, badges, captions, date ranges, and connection lists:** `Dec 19, 2026` (short English month, day without leading zero, comma, 4-digit year).
+  - **Table columns that hold one exact date:** `2026-12-19` (ISO `YYYY-MM-DD`, rendered in `font-mono tabular-nums`).
   - Do not mix numeric slash dates (`12/19/2026`), full month names (`December 19, 2026`), or raw ISO timestamps (`2026-12-19T00:00:00Z`) in user-facing UI. When a source supplies only a year (`2026`) or year-month (`2026-12`), preserve that precision without inventing a day.
 

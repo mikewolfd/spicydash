@@ -1,29 +1,31 @@
 import type { KeyStat } from '../../types/visualizations';
 import {
-  extractSourceTableFromNote,
+  extractSourceTablesFromNote,
+  formatHumanSourceTableName,
   formatReadableDate,
-  formatSourceAttributionLine,
 } from '../../utils/homepageFormatting';
 
 /**
- * Caption under a figure tile: where the number comes from and how old it is.
- * The tile's own typed date wins; otherwise the page's data date is shown. The
- * date is never dropped because of words that happen to be in the tile's text.
+ * Caption under a figure tile: where the number comes from. The page states its data date
+ * once, so a tile gives a date only when its own differs and its text does not say it.
  */
 export function buildStatSourceCaption(
-  stat: Pick<KeyStat, 'stafferNote' | 'asOfDate'>,
+  stat: Pick<KeyStat, 'stafferNote' | 'asOfDate'> &
+    Partial<Pick<KeyStat, 'value' | 'plainNote' | 'scopeNote'>>,
   context: { fallbackSourceTable?: string; pageDateLabel?: string }
 ): string | undefined {
-  return (
-    formatSourceAttributionLine({
-      sourceTable: extractSourceTableFromNote(stat.stafferNote),
-      fallbackSourceTable: context.fallbackSourceTable,
-      dataDateLabel: stat.asOfDate
-        ? `As of ${formatReadableDate(stat.asOfDate)}`
-        : context.pageDateLabel,
-      includePrefix: false,
-    }) ?? undefined
+  const ownDate = stat.asOfDate ? formatReadableDate(stat.asOfDate) : '';
+  const alreadyShown = [context.pageDateLabel, stat.value, stat.plainNote, stat.scopeNote].some(
+    (text) => ownDate && text?.includes(ownDate)
   );
+  // A note that names no known table says that the figure comes from somewhere else, so the
+  // page's first table is not credited with it. Only a figure without a note belongs to the page.
+  const named = extractSourceTablesFromNote(stat.stafferNote);
+  const fallback = stat.stafferNote?.trim() ? undefined : context.fallbackSourceTable;
+  const tables = named.length > 0 ? named : fallback ? [fallback] : [];
+  const sources = [...new Set(tables.map((table) => formatHumanSourceTableName(table)))].join(' and ');
+  const date = ownDate && !alreadyShown ? `As of ${ownDate}` : '';
+  return [sources, date].filter(Boolean).join(' · ') || undefined;
 }
 
 /**

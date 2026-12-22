@@ -30,7 +30,8 @@ const PRESERVED_ACRONYMS = new Set([
 // their capitals anywhere in an ALL-CAPS string ("NY TIMES", "VA MEDICAL CENTER").
 const UNAMBIGUOUS_STATE_CODES = new Set([
   'AK', 'AZ', 'CA', 'CT', 'DC', 'FL', 'GA', 'IA', 'ID', 'IL', 'KS', 'KY', 'MN', 'MT', 'NC',
-  'ND', 'NH', 'NJ', 'NM', 'NV', 'NY', 'PR', 'RI', 'SC', 'SD', 'TN', 'TX', 'UT', 'VA',
+  // "PA" is also a professional association and a physician assistant, both in capitals.
+  'ND', 'NH', 'NJ', 'NM', 'NV', 'NY', 'PA', 'PR', 'RI', 'SC', 'SD', 'TN', 'TX', 'UT', 'VA',
   'VT', 'WA', 'WI', 'WV', 'WY',
 ]);
 
@@ -38,11 +39,35 @@ const UNAMBIGUOUS_STATE_CODES = new Set([
 // They stay in capitals only where the text around them marks a place or a party label.
 const AMBIGUOUS_STATE_CODES = new Set([
   'AL', 'AR', 'CO', 'DE', 'HI', 'IN', 'LA', 'MA', 'MD', 'ME', 'MI', 'MO', 'MS', 'NE',
-  'OH', 'OK', 'OR', 'PA',
+  'OH', 'OK', 'OR',
 ]);
 
 // Codes that are also common after a surname and a comma ("SMITH, AL", "JONES, JOHN, MD").
-const NAME_LIKE_STATE_CODES = new Set(['AL', 'CO', 'MA', 'MD', 'MO']);
+const NAME_LIKE_STATE_CODES = new Set(['AL', 'CO', 'MD']);
+
+// Codes that read as a small word in a sentence ("BUILDING IN OHIO", "VOTE FOR ME").
+const WORD_LIKE_STATE_CODES = new Set(['DE', 'HI', 'IN', 'LA', 'ME', 'OR']);
+
+// Words that follow a state in the name of a campaign or a legislature ("PA SENATE VICTORY").
+const STATE_OFFICE_WORDS = new Set([
+  'congress', 'congressional', 'delegation', 'democratic', 'democrats', 'gop', 'governor',
+  'house', 'legislature', 'republican', 'republicans', 'senate', 'victory',
+]);
+
+// "WESTERN MI", "NW MO": a direction in front of a two-letter code marks a place.
+const DIRECTION_WORDS = new Set([
+  'central', 'east', 'eastern', 'mid', 'north', 'northeast', 'northeastern', 'northern', 'northwest',
+  'northwestern', 'nw', 'se', 'south', 'southeast', 'southeastern', 'southern', 'southwest',
+  'southwestern', 'sw', 'west', 'western',
+]);
+
+// Local governments write the state last: "CITY OF KENNETT MO", "CRAWFORD COUNTY OH".
+const LOCAL_GOVERNMENT_RE =
+  /\b(?:authority|borough|city|county|department|district|schools?|town|township|university|village)\b/i;
+
+// Names that belong to an organization, so "OK" in them is Oklahoma and not a given name.
+const ORGANIZATION_RE =
+  /\b(?:assoc\w*|bank\w*|board|clinic|co|committee|congress|corp|council|county|dept|farms?|foundation|fund|inc|llc|lp|ltd|pac|party|senate|services?)\b/i;
 
 // Words that show "US" is the pronoun ("LET US VOTE"), not the country ("US STEEL").
 const PRONOUN_US_CUES = new Set([
@@ -131,6 +156,8 @@ interface TitleCaseContext {
   /** The words on either side as they appear in the source; empty at the edges. */
   prev: string;
   next: string;
+  /** The whole name, for clues that are not next to the word. */
+  text: string;
   /** True when a lone "A" is the article ("A BETTER AMERICA"), false when it is an initial. */
   loneAIsArticle: boolean;
 }
@@ -141,7 +168,27 @@ const bareWord = (token: string): string => token.toLowerCase().replace(/^[^\p{L
 function isStateCodeInPlaceContext(code: string, prefix: string, suffix: string, ctx: TitleCaseContext): boolean {
   if (prefix.endsWith('(') && suffix.startsWith(')')) return true;
   if (/^\d{5}(?:-\d{4})?\b/.test(ctx.next)) return true;
-  return ctx.prev.endsWith(',') && (ctx.isLast || /^[,;)]/.test(suffix)) && !NAME_LIKE_STATE_CODES.has(code);
+  if (/^[/[]/.test(prefix) && /^[/\]]/.test(suffix)) return true;
+  if (ctx.prev.endsWith(',') && (ctx.isLast || /^[,;)]/.test(suffix)) && !NAME_LIKE_STATE_CODES.has(code)) return true;
+  return isStateCodeInOrganizationName(code, ctx);
+}
+
+/** "FETTERMAN FOR MI", "MI SENATE", "NW MO", "CITY OF KENNETT MO", "NC OH VICTORY". */
+function isStateCodeInOrganizationName(code: string, ctx: TitleCaseContext): boolean {
+  const prev = bareWord(ctx.prev);
+  const next = bareWord(ctx.next);
+  const isNickname = code === 'AL' || code === 'CO' || code === 'MD';
+  const namesOffice =
+    /^(?:senate|congressional)$/.test(next) ||
+    (!isNickname && (STATE_OFFICE_WORDS.has(next) || /^\d+(?:st|nd|rd|th)$/.test(next)));
+  if (namesOffice && !/^(?:IN|ME|OR)$/.test(code)) return true;
+  const isCampaignTarget = prev === 'for' || prev === '4';
+  if (isCampaignTarget && !isNickname && (ctx.isLast || /^\d+$/.test(next)) && !/^(?:HI|IN|ME|OR)$/.test(code)) return true;
+  if (WORD_LIKE_STATE_CODES.has(code)) return false;
+  if (code !== 'CO' && DIRECTION_WORDS.has(prev)) return true;
+  if ([prev, next].some((word) => UNAMBIGUOUS_STATE_CODES.has(word.toUpperCase()))) return !isNickname;
+  if (code === 'OK') return ORGANIZATION_RE.test(ctx.text);
+  return !isNickname && code !== 'NE' && ctx.isLast && LOCAL_GOVERNMENT_RE.test(ctx.text);
 }
 
 /** Decides whether a word from an ALL-CAPS source is an acronym here, given the words around it. */
@@ -229,6 +276,17 @@ function titleCaseToken(token: string, ctx: TitleCaseContext): string {
     return `${prefix}${upperCore}${suffix}`;
   }
 
+  // "L3HARRIS"
+  if (/^[a-z]\d[a-z]{3,}$/.test(lowerCore)) {
+    return `${prefix}${upperCore.slice(0, 3)}${lowerCore.slice(3)}${suffix}`;
+  }
+
+  // "OH13", "MD6": a state and its district.
+  const district = upperCore.match(/^([A-Z]{2})\d{1,2}$/);
+  if (district && (AMBIGUOUS_STATE_CODES.has(district[1]) || UNAMBIGUOUS_STATE_CODES.has(district[1]))) {
+    return `${prefix}${upperCore}${suffix}`;
+  }
+
   // "A&M", "B&O"
   if (/^\p{L}(?:&\p{L})+$/u.test(core)) return `${prefix}${upperCore}${suffix}`;
 
@@ -249,6 +307,11 @@ function titleCaseToken(token: string, ctx: TitleCaseContext): string {
   }
 
   if (core.includes('/')) {
+    const isStateList = core.split('/').every((p) => {
+      const code = p.toUpperCase();
+      return UNAMBIGUOUS_STATE_CODES.has(code) || AMBIGUOUS_STATE_CODES.has(code) || /^\d+$/.test(p);
+    });
+    if (isStateList) return `${prefix}${upperCore}${suffix}`;
     const parts = core.split('/').map((p, idx) =>
       titleCaseToken(p, { ...ctx, isFirst: isFirst && idx === 0, isLast: false, prev: '', next: '' })
     );
@@ -274,6 +337,7 @@ const SENTENCE_BREAK_RE = /[:—–?!]$/;
 /** Title-cases every word of an ALL-CAPS or all-lowercase string. */
 function titleCaseWords(text: string, options: { isTitle: boolean }): string {
   const tokens = text.split(' ');
+  const bodyText = tokens.slice(0, -1).join(' ');
   return tokens
     .map((token, i) => {
       const prev = i > 0 ? tokens[i - 1] : '';
@@ -282,6 +346,7 @@ function titleCaseWords(text: string, options: { isTitle: boolean }): string {
         isLast: i === tokens.length - 1,
         prev,
         next: tokens[i + 1] ?? '',
+        text: i === tokens.length - 1 ? bodyText : text,
         // In a name, "A" is an article only after a small word: "COMMITTEE FOR A BETTER STATE"
         // against "JOHN A SMITH".
         loneAIsArticle: options.isTitle || LOWER_CONNECTORS.has(bareWord(prev)) || bareWord(prev) === 'is',

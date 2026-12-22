@@ -15,15 +15,11 @@ import {
   joinPhrases,
   relationshipsAreComplete,
   roleTotal,
-  tableTotal,
   withThe,
 } from './dossierFacts.ts';
 import { formatReadableDate } from './homepageFormatting.ts';
-import {
-  formatRecordDate,
-  isCurrentRole,
-  type SelfSide,
-} from './relationshipGrouping.ts';
+import { formatRecordDate } from './recordDates.ts';
+import { isCurrentRole, type SelfSide } from './relationshipGrouping.ts';
 
 const ISO_DATE = /^(?:17|18|19|20)\d{2}-\d{2}-\d{2}$/;
 
@@ -303,31 +299,6 @@ function buildJudgeAtAGlance(d: LiveArchetypeDossier): string {
   ])}`;
 }
 
-function buildAgencyAtAGlance(d: LiveArchetypeDossier): string {
-  const abbr = splitSubtitle(d).find((p) => /^[A-Z0-9-]{2,10}$/.test(p));
-  const parent = findIdentifier(d, /parent department/i);
-  const meta = [abbr, parent ? `within ${parent}` : null].filter(Boolean).join(', ');
-  // A count from a table that was only partly read is not the agency's total.
-  const total = (label: RegExp, tableId: string) => {
-    const tbl = d.tables.find((t) => t.id === tableId);
-    return tbl && tableTotal(tbl) === null ? null : completeStat(d.stats, label);
-  };
-  const orders = countNoun(total(/executive orders/i, 'agency-executive-orders'), 'executive order');
-  const records = [
-    countNoun(total(/oira/i, 'agency-oira-rules'), 'OIRA rule review'),
-    countNoun(total(/gao/i, 'agency-gao-recommendations'), 'GAO recommendation'),
-    orders ? `${orders} naming it` : null,
-  ];
-  const links = countNoun(
-    completeStat(d.stats, /relationship records|linked records/i),
-    'link to people and organizations',
-    'links to people and organizations'
-  );
-  return `${stripProfileWord(d.archetypeLabel || 'Federal agency')}${meta ? ` (${meta})` : ''}.${listedHere(
-    records.filter(Boolean).length < 2 ? [...records, links] : records
-  )}`;
-}
-
 function buildCommitteeAtAGlance(d: LiveArchetypeDossier): string {
   const parts = splitSubtitle(d);
   const chamber = findIdentifier(d, /chamber/i);
@@ -437,7 +408,6 @@ const PROFILE_SUMMARY_TEMPLATES: Partial<Record<EntityArchetypeId, ProfileSummar
     }`;
   },
   'hospital-research': buildHospitalResearchAtAGlance,
-  'federal-agency': buildAgencyAtAGlance,
   'foreign-principal': (d) => {
     const country = findIdentifier(d, /country/i);
     const isCountryPage = country?.toLowerCase() === d.title.toLowerCase();

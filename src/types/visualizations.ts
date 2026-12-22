@@ -6,6 +6,8 @@ import type {
 } from './navigation.ts';
 
 export interface KeyStat {
+  /** Stable name of the figure. Text and merged dashboards pick figures by it, never by label. */
+  key?: string;
   label: string;
   value: string;
   numericValue?: number;
@@ -62,16 +64,6 @@ export interface DataTableColumn {
   officialIdType?: OfficialIdType;
 }
 
-export interface InlineCellVisual {
-  kind: 'bar' | 'threshold-bar' | 'diverging-bar' | 'stance';
-  value?: number;
-  max?: number;
-  threshold?: number;
-  sublabel?: string;
-  tone?: 'forest' | 'marigold' | 'teal' | 'crimson' | 'neutral';
-  stanceLabel?: string;
-}
-
 export interface DataTableRow {
   id: string;
   cells: Record<string, string>;
@@ -80,7 +72,6 @@ export interface DataTableRow {
   cellDestinations?: Record<string, CivicDestination>;
   rowDestination?: CivicDestination;
   sortValues?: Record<string, number | string>;
-  inlineVisuals?: Record<string, InlineCellVisual>;
   stafferNote?: string;
   targetRecordId?: string;
 }
@@ -155,37 +146,6 @@ export interface DumbbellItem {
   destination?: CivicDestination;
 }
 
-export interface RangeBarItem {
-  id: string;
-  label: string;
-  sublabel?: string;
-  lowValue: number;
-  highValue: number;
-  rangeLabel: string;
-  directionKey: 'purchase' | 'sale' | 'other';
-  directionLabel: string;
-  color: string;
-  dateLabel?: string;
-  detail?: string;
-  stafferNote?: string;
-  targetRecordId?: string;
-  destination?: CivicDestination;
-}
-
-export interface ThresholdBarItem {
-  id: string;
-  label: string;
-  sublabel?: string;
-  value: number;
-  valueLabel: string;
-  meta?: string;
-  badgeText?: string;
-  detail?: string;
-  stafferNote?: string;
-  targetRecordId?: string;
-  destination?: CivicDestination;
-}
-
 export interface CoverageCardItem {
   id: string;
   title: string;
@@ -194,6 +154,7 @@ export interface CoverageCardItem {
   secondaryMetric: string;
   secondaryLabel: string;
   description: string;
+  /** Never drawn: one ink colour serves every figure. Removed once the server stops sending it. */
   tone?: 'forest' | 'marigold' | 'teal' | 'crimson';
   targetRecordId?: string;
   destination?: CivicDestination;
@@ -220,9 +181,6 @@ export type TableVisualConfig =
       sizeNote: string;
       xUnit: 'count' | 'usd';
       yUnit: 'usd' | 'count';
-      /** Both axes are always logarithmic; no other scale is drawn. */
-      xScale?: 'log';
-      yScale?: 'log';
       quadrantLabels?: {
         topLeft: string;
         bottomRight: string;
@@ -237,21 +195,6 @@ export type TableVisualConfig =
       unit: string;
       series: { key: string; label: string; color: string }[];
       items: DumbbellItem[];
-    }
-  | {
-      kind: 'range-bar';
-      minBound: number;
-      maxBound: number;
-      ticks: { value: number; label: string }[];
-      legend: { key: string; label: string; color: string }[];
-      items: RangeBarItem[];
-    }
-  | {
-      kind: 'threshold-bars';
-      thresholdValue: number;
-      thresholdLabel: string;
-      unitLabel: string;
-      items: ThresholdBarItem[];
     }
   | {
       kind: 'coverage-grid';
@@ -275,6 +218,8 @@ export interface DataTableSection {
   sourceTotalRows?: number;
   isSampled?: boolean;
   scopeNote?: string;
+  /** The day this table's data is from, when it differs from the rest of the page. */
+  asOfDate?: string;
   fetchFailed?: boolean;
   coverage?: CoverageState;
 }
@@ -304,7 +249,6 @@ export interface ComparisonChartSection {
     | 'horizontal'
     | 'vertical-grouped'
     | 'bar-line-combo'
-    | 'benchmark-bar'
     | 'stacked-composition'
     | 'polarization-dumbbell';
   primarySeriesName: string;
@@ -313,9 +257,9 @@ export interface ComparisonChartSection {
   lineSeriesColor?: string;
   lineAxis?: 'same' | 'right';
   lineUnit?: 'usd' | 'percent' | 'days';
-  benchmarkValue?: number;
-  benchmarkLabel?: string;
   unit: 'usd' | 'percent' | 'count' | 'days' | 'score';
+  /** Dollars that a value of 1 stands for when `unit` is 'usd', such as 1e12 for trillions. */
+  usdPerUnit?: number;
   points: ComparisonPoint[];
   sourceTable?: string;
 }

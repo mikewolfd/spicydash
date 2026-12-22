@@ -1,7 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildCsrGraphIndex } from './csrGraphIndex.ts';
-import { formatRelationshipDateContext } from './civicLabelFormatters.ts';
 import { extractExecutiveOrderReferences } from './executiveOrderParser.ts';
 import { resolveUltimateParent } from './graphKernel.ts';
 import { parseDistrictCode } from './districtParser.ts';
@@ -62,16 +61,6 @@ describe('Batch 1 pure utilities (H1, H5, H7, H11, H15, H16, H17)', () => {
     assert.equal(index.resolveNode('Texas'), null);
     assert.equal(index.resolveNode('Virginia'), null);
     assert.equal(index.resolveNode('org:tx27')?.label, 'Tx27 Recount Fund');
-  });
-
-  it('H5: formatRelationshipDateContext labels appointed_to start date Appointed, not Nominated', () => {
-    const label = formatRelationshipDateContext({
-      relationshipType: 'appointed_to',
-      validFrom: '2003-08-06',
-      isCurrent: true,
-    });
-    assert.equal(label.toLowerCase().includes('nominated'), false);
-    assert.ok(label.includes('Appointed'));
   });
 
   it('H7: extractExecutiveOrderReferences reads Revoked by / Amended by / Superseded by in reverse and does not truncate at 12', () => {

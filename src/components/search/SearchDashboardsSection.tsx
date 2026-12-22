@@ -24,10 +24,10 @@ export function SearchDashboardsSection({
   const TopicIcon = topicVisual.Icon;
   const heading =
     matchingInsights.length === 0
-      ? 'Policy topics'
+      ? 'Matching policy topics'
       : matchingTopics.length === 0
-        ? 'Dashboards'
-        : 'Policy topics and dashboards';
+        ? 'Matching dashboards'
+        : 'Matching topics and dashboards';
 
   return (
     <section className="mb-8">

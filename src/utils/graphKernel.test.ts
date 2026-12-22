@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  ALL_22_ARCHETYPES as ALL_ARCHETYPES,
+  ALL_ARCHETYPES,
   ENGINE_GROUP_META,
   PILLAR_ORDER,
 } from '../data/archetypeRegistry';
@@ -340,7 +340,6 @@ test('createAtlas translates concepts across schemes via SKOS links', () => {
 
 test('Plain-English formatters translate raw schema predicates, relationships, events, and IDs', async () => {
   const {
-    formatIdentifierName,
     formatLifecycleEventKind,
     formatRelationshipLabel,
     formatTopicRelationLabel,
@@ -352,8 +351,6 @@ test('Plain-English formatters translate raw schema predicates, relationships, e
   assert.equal(formatLifecycleEventKind('status_change'), 'Status update');
   assert.equal(formatLifecycleEventKind('agency_succession'), 'Agency reorganization');
   assert.equal(formatTopicRelationLabel('http://www.w3.org/2004/02/skos/core#broadMatch'), 'Broader topic');
-  assert.equal(formatIdentifierName('federal-register-rin'), 'Federal Register RIN');
-  assert.equal(formatIdentifierName('fec_committee_id'), 'FEC Committee ID');
 });
 
 test('Registry invariants: all 23 archetypes and all 30 insights across registered categories exist with zero em dashes and no schema leakage', () => {

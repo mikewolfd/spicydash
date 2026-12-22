@@ -31,8 +31,6 @@ export interface CivicRecord {
 
 export interface InsightDashboard {
   id: string;
-  /** Old planning code. No longer written or sent; kept until the last test fixtures drop it. */
-  taskId?: string;
   pillar?: InsightPillar;
   kicker: string;
   accentClass: string;
@@ -93,6 +91,8 @@ export interface LiveSearchMatch {
   relatedHref?: string;
   /** Neutral explanation when matched via common alias or initials (CL-UX-1 Amendment 2). */
   aliasNote?: string;
+  /** Why this record matched the search, in one plain sentence. */
+  matchReason?: string;
   /** Contextual deep-link action when an intent modifier like "contracts" was stripped. */
   intentAction?: { label: string; href: string };
   /** Same-name SAM.gov contractor registrations grouped under a primary institution record. */
@@ -109,6 +109,8 @@ export interface MultiCatalogSearchResponse {
   query: string;
   totalMatches?: number;
   detectedIdentifiers: { name: string; concept: string; description: string }[];
+  /** What an official code or ID in the search stands for, in one sentence. */
+  identifierNote?: string;
   matches: LiveSearchMatch[];
   correction?: SearchCorrectionMeta;
   guidanceMessage?: string;
@@ -120,6 +122,8 @@ export interface MultiCatalogSearchResponse {
 
 export interface ExecutiveOrderSection {
   number: string;
+  /** Set for a part that is not a numbered section, such as "Annex". */
+  label?: string;
   heading: string;
   paragraphs: string[];
 }
@@ -367,8 +371,6 @@ export interface TopicBriefingPayload {
     shortName: string;
     /** White House reviews of this agency's rules, on any subject. */
     ruleCount: number;
-    /** Never sent; only the unused topic overview component still names it. */
-    gaoCount?: number;
   }[];
   lobbyingSummary?: {
     firmIncomeUsd: number;
@@ -403,9 +405,6 @@ export interface TopicBriefingPayload {
     slug: string;
     title: string;
     summary: string;
-    /** Never sent; only the unused topic overview component still names these two. */
-    kicker?: string;
-    filterHint?: string;
     explorer?: { query?: string; filter?: string; tab?: string };
   }[];
   ddkTables: DdkTableRef[];

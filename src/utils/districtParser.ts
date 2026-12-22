@@ -177,6 +177,10 @@ export function parseDistrictCode(raw: string | null | undefined): ParsedDistric
   const abbrOnly = cleaned.toUpperCase();
   if (/^[A-Z]{2}$/.test(abbrOnly) && US_STATE_BY_ABBR[abbrOnly]) return buildStateOnly(abbrOnly);
 
+  // "New York, NY 10001". The code must be typed in capitals after exactly one place name.
+  const cityAndCode = cleaned.match(/^[^,]*\p{L}[^,]*,\s*([A-Z]{2})(?:\s+\d{5}(?:-\d{4})?)?$/u);
+  if (cityAndCode && US_STATE_BY_ABBR[cityAndCode[1]]) return buildStateOnly(cityAndCode[1]);
+
   const lower = cleaned
     .toLowerCase()
     .replace(/(?:\bwashington\s*,?\s*)?\bd\.?\s?c\b\.?/g, 'district of columbia');

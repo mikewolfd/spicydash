@@ -79,12 +79,3 @@ export function resolveEntityGraphMatch(
   }
   return NO_MATCH;
 }
-
-/** Relationship records for one entity. Use `resolveEntityGraphMatch` for the true total. */
-export function matchEntityGraphEdges(
-  edges: GraphEdgeRecord[],
-  key: string,
-  options?: { isRelTypeKey?: boolean; maxRows?: number }
-): GraphEdgeRecord[] {
-  return resolveEntityGraphMatch(edges, key, options).edges;
-}

@@ -55,7 +55,8 @@ export const DASHBOARD_BY_SOURCE_TABLE: Readonly<Record<string, DashboardTarget 
   court_financial_disclosure_reimbursements: { slug: 'official-financial-disclosures', tab: 'reimbursements', openWith: 'name' },
   court_financial_disclosures: null,
   executive_disclosure_transactions: { slug: 'official-financial-disclosures', tab: 'executive', openWith: 'name' },
-  executive_order_observations: { slug: 'executive-orders-and-statements', tab: 'orders', openWith: 'name' },
+  // The orders tab searches titles, which rarely name the agencies an order concerns.
+  executive_order_observations: { slug: 'executive-orders-and-statements', tab: 'orders', openWith: 'browse' },
   fara_filings: { slug: 'foreign-agent-registrations', tab: 'fara', openWith: 'name' },
   fara_foreign_principals: { slug: 'foreign-agent-registrations', tab: 'fara', openWith: 'name' },
   fcc_filings: { slug: 'fcc-filings', openWith: 'name' },
@@ -92,7 +93,7 @@ export const DASHBOARD_BY_SOURCE_TABLE: Readonly<Record<string, DashboardTarget 
   'refspec.atlas-concepts': { slug: 'policy-topic-vocabularies', openWith: 'name' },
   'refspec.atlas-relations': { slug: 'policy-topic-vocabularies', openWith: 'name' },
   usaspending_recipients: { slug: 'awards-and-leases', openWith: 'name' },
-  usaspending_transactions: { slug: 'awards-and-leases', tab: 'awards', openWith: 'name' },
+  usaspending_transactions: { slug: 'awards-and-leases', tab: 'recipients', openWith: 'name' },
   'usc-popular-names': { slug: 'popular-acts-and-us-code', openWith: 'name' },
 };
 

@@ -175,12 +175,12 @@ export function useDdkDrawerState({
         selectedTable,
         liveCatalogGraph,
         peerTableNames
-      ).slice(0, 12),
+      ),
     [selectedTable, liveCatalogGraph, peerTableNames]
   );
 
   const federationLinks = useMemo(
-    () => findDirectFederationLinks(federationGraph, selectedTable).slice(0, 12),
+    () => findDirectFederationLinks(federationGraph, selectedTable),
     [federationGraph, selectedTable]
   );
 

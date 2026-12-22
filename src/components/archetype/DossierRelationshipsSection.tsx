@@ -3,15 +3,13 @@ import { ChevronLeft, ChevronRight, RotateCcw, Search } from 'lucide-react';
 import type { RoleFilterOption } from '../../hooks/useArchetypeDossier';
 import { useIsPhone } from '../../hooks/useMediaQuery';
 import type { CivicDestination } from '../../types/navigation';
-import type {
-  EntityRelationshipsPageResponse,
-  GraphEdgeRecord,
-} from '../../types/graph';
+import type { EntityRelationshipsPageResponse } from '../../types/graph';
 import type { LiveArchetypeDossier } from '../../types/entities';
 import type { GroupedRelationship } from '../../utils/relationshipGrouping';
 import { AsyncState } from '../ui/AsyncState';
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
+import { ChipRow } from '../ui/ChipRow';
 import { ControlRow, TextInput } from '../ui/ControlRow';
 import { FilterChip } from '../ui/FilterChip';
 import {
@@ -34,7 +32,6 @@ interface DossierRelationshipsSectionProps {
   relSearchText: string;
   relSubmittedQuery: string;
   roleFilterOptions: RoleFilterOption[];
-  activeRelationships: GraphEdgeRecord[];
   mergedDestinations: Record<string, CivicDestination>;
   groupedRelationships: GroupedRelationship[];
   expandedRelGroups: Record<string, boolean>;
@@ -74,12 +71,26 @@ function describeRecordCount(
   }
   const total = page.totalRelationships.toLocaleString('en-US');
   if (page.filteredTotal === 0) return `0 of ${total} connection records`;
-  const first = (page.page - 1) * page.pageSize + 1;
-  const last = Math.min(page.page * page.pageSize, page.filteredTotal);
   const matching = page.filteredTotal.toLocaleString('en-US');
+  const shown = page.relationships.length;
+  // Pages hold whole people and organizations, so only the server knows where a page starts.
+  const range =
+    page.firstRecord && page.lastRecord
+      ? `${page.firstRecord.toLocaleString('en-US')}–${page.lastRecord.toLocaleString('en-US')}`
+      : shown.toLocaleString('en-US');
   return page.filteredTotal < page.totalRelationships
-    ? `Showing ${first}–${last} of ${matching} matching connection records (${total} total)`
-    : `Showing ${first}–${last} of ${matching} connection records`;
+    ? `Showing ${range} of ${matching} matching connection records (${total} total)`
+    : `Showing ${range} of ${matching} connection records`;
+}
+
+/** "48 people and organizations, 132 connection records", or only the records without a group count. */
+function describePageTotals(page: EntityRelationshipsPageResponse): string {
+  const records = `${page.filteredTotal.toLocaleString('en-US')} connection ${
+    page.filteredTotal === 1 ? 'record' : 'records'
+  }`;
+  if (!page.connectionTotal) return records;
+  const parties = page.connectionTotal === 1 ? 'person or organization' : 'people and organizations';
+  return `${page.connectionTotal.toLocaleString('en-US')} ${parties}, ${records}`;
 }
 
 interface RelationshipsListBodyProps {
@@ -90,7 +101,6 @@ interface RelationshipsListBodyProps {
   initialLimit: number;
   showAllGroups: boolean;
   expandedRelGroups: Record<string, boolean>;
-  activeRelationships: GraphEdgeRecord[];
   mergedDestinations: Record<string, CivicDestination>;
   onToggleGroup: (groupKey: string) => void;
   onToggleShowAllGroups: () => void;
@@ -104,7 +114,6 @@ function RelationshipsListBody({
   initialLimit,
   showAllGroups,
   expandedRelGroups,
-  activeRelationships,
   mergedDestinations,
   onToggleGroup,
   onToggleShowAllGroups,
@@ -131,7 +140,6 @@ function RelationshipsListBody({
                   idx={idx}
                   isExpanded={Boolean(expandedRelGroups[group.groupKey])}
                   onToggle={onToggleGroup}
-                  activeRelationships={activeRelationships}
                   mergedDestinations={mergedDestinations}
                 />
               ))}
@@ -190,7 +198,6 @@ function RelationshipsListBody({
                 idx={idx}
                 isExpanded={Boolean(expandedRelGroups[group.groupKey])}
                 onToggle={onToggleGroup}
-                activeRelationships={activeRelationships}
                 mergedDestinations={mergedDestinations}
               />
             ))
@@ -220,7 +227,6 @@ export function DossierRelationshipsSection({
   relSearchText,
   relSubmittedQuery,
   roleFilterOptions,
-  activeRelationships,
   mergedDestinations,
   groupedRelationships,
   expandedRelGroups,
@@ -320,11 +326,7 @@ export function DossierRelationshipsSection({
         </form>
 
         {roleFilterOptions.length > 2 && (
-          <div
-            role="group"
-            aria-label="Filter relationships by type"
-            className="flex flex-wrap gap-2"
-          >
+          <ChipRow label="Filter relationships by type">
             {roleFilterOptions.map((opt) => (
               <FilterChip
                 key={opt.id}
@@ -334,7 +336,7 @@ export function DossierRelationshipsSection({
                 onClick={() => onSelectRole(opt.id)}
               />
             ))}
-          </div>
+          </ChipRow>
         )}
       </div>
 
@@ -367,7 +369,6 @@ export function DossierRelationshipsSection({
         initialLimit={initialLimit}
         showAllGroups={showAllGroups}
         expandedRelGroups={expandedRelGroups}
-        activeRelationships={activeRelationships}
         mergedDestinations={mergedDestinations}
         onToggleGroup={onToggleGroup}
         onToggleShowAllGroups={() => setShowAllGroups((v) => !v)}
@@ -381,7 +382,7 @@ export function DossierRelationshipsSection({
             <span className="font-mono tabular-nums">
               {relPageData.totalPages.toLocaleString('en-US')}
             </span>{' '}
-            ({relPageData.filteredTotal.toLocaleString('en-US')} matching connection records). Someone with records on several pages is listed on each.
+            ({describePageTotals(relPageData)})
           </span>
           <ControlRow>
             <Button

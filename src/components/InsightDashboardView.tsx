@@ -20,6 +20,7 @@ import { ScorecardListBlock } from './blocks/ScorecardListBlock';
 import { UnifiedLiveExplorerBlock } from './blocks/UnifiedLiveExplorerBlock';
 import { Button } from './ui/Button';
 import { Card } from './ui/Card';
+import { Notice } from './ui/Notice';
 import { ShowTheData } from './ui/ShowTheData';
 import { StaleDataBanner } from './ui/StaleDataBanner';
 import { GlossaryText } from './ui/TermDef';
@@ -28,6 +29,8 @@ interface InsightDashboardViewProps {
   insight: InsightDashboard;
   /** Set when the source could not be reached and an earlier release is shown. */
   staleData?: StaleDataNotice | null;
+  /** Names of the sources that could not be loaded, so their figures are not on the page. */
+  missingParts?: string[];
   explorer?: ExplorerRequest;
   onExplore: (request: ExplorerRequest) => void;
   onSubmitSearch: (query: string) => void;
@@ -75,7 +78,6 @@ function ExtraDashboardTablesSection({
   onExpandOne,
   onOpenRecordId,
   onOpenCatalogDrawer,
-  dataDateLabel,
   fallbackSourceTable,
 }: {
   extraVisualTables: InsightDashboard['tables'];
@@ -85,7 +87,6 @@ function ExtraDashboardTablesSection({
   onExpandOne: (id: string) => void;
   onOpenRecordId: (id: string) => void;
   onOpenCatalogDrawer: (tableName?: string, trailId?: string) => void;
-  dataDateLabel?: string;
   fallbackSourceTable?: string;
 }) {
   if (extraVisualTables.length === 0) return null;
@@ -104,7 +105,6 @@ function ExtraDashboardTablesSection({
           <DataTableBlock
             key={section.id}
             section={section}
-            dataDateLabel={dataDateLabel}
             fallbackSourceTable={fallbackSourceTable}
             onOpenRecordId={onOpenRecordId}
             onOpenCatalogTable={(tableName) => onOpenCatalogDrawer(tableName)}
@@ -129,13 +129,11 @@ function PlainTablesSection({
   tables,
   onOpenRecordId,
   onOpenCatalogDrawer,
-  dataDateLabel,
   fallbackSourceTable,
 }: {
   tables: InsightDashboard['tables'];
   onOpenRecordId: (id: string) => void;
   onOpenCatalogDrawer: (tableName?: string, trailId?: string) => void;
-  dataDateLabel?: string;
   fallbackSourceTable?: string;
 }) {
   if (tables.length === 0) return null;
@@ -145,7 +143,6 @@ function PlainTablesSection({
         <DataTableBlock
           key={section.id}
           section={section}
-          dataDateLabel={dataDateLabel}
           fallbackSourceTable={fallbackSourceTable}
           onOpenRecordId={onOpenRecordId}
           onOpenCatalogTable={(tableName) => onOpenCatalogDrawer(tableName)}
@@ -159,6 +156,7 @@ function PlainTablesSection({
 export function InsightDashboardView({
   insight,
   staleData = null,
+  missingParts = [],
   explorer,
   onExplore,
   onSubmitSearch,
@@ -185,6 +183,8 @@ export function InsightDashboardView({
       : cleanHeadline && cleanHeadline.toLowerCase() !== stableTitle.toLowerCase()
         ? cleanHeadline
         : '';
+  const leadInsight =
+    cleanHeadline.toLowerCase() === stableTitle.toLowerCase() ? '' : cleanHeadline;
 
   const { visualTables, primaryVisualTables, extraVisualTables, plainTables } = useMemo(() => {
     const visual = insight.tables.filter((section) => section.visual);
@@ -243,6 +243,7 @@ export function InsightDashboardView({
     jumpToSectionById('dashboard-live-explorer');
   }
 
+  // Said once, in the page header: every figure on the page comes from the same catalog
   const dataDateLabel = formatCatalogUpdatedLabel(insight.updatedDate);
   const primarySourceTable = insight.ddkTables[0]?.tableName;
 
@@ -250,6 +251,12 @@ export function InsightDashboardView({
     <>
       {staleData && (
         <StaleDataBanner asOf={staleData.asOf} sources={staleData.sources} className="mt-4" />
+      )}
+      {missingParts.length > 0 && (
+        <Notice tone="warn" className="mt-4">
+          {missingParts.map((name) => `“${name}”`).join(' and ')} could not be loaded right now, so{' '}
+          {missingParts.length === 1 ? 'its' : 'their'} figures and tables are missing from this page.
+        </Notice>
       )}
       <DashboardShell
         kickerText={stableKicker}
@@ -260,11 +267,12 @@ export function InsightDashboardView({
         layoutMode="full-width"
         title={stableTitle}
         subtitle={resolvedSubtitle}
+        leadInsight={leadInsight}
         atAGlance={buildDashboardAtAGlance({
           id: insight.id,
           title: stableTitle,
           stats: normalizedStats,
-          updatedDate: insight.updatedDate,
+          headline: leadInsight,
           fallbackSummary: resolvedSubtitle,
         })}
         primaryActionLabel="Explore records"
@@ -280,7 +288,6 @@ export function InsightDashboardView({
             <ComparisonChartBlock
               key={`${insight.id}-comparison`}
               chart={insight.comparisonChart}
-              dataDateLabel={dataDateLabel}
               fallbackSourceTable={primarySourceTable}
               onOpenRecordId={handleOpenRecordId}
               onOpenCatalogTable={(tableName) => onOpenCatalogDrawer(tableName)}
@@ -295,7 +302,6 @@ export function InsightDashboardView({
                   title={insight.moneySectionTitle}
                   note={insight.moneySectionNote ?? ''}
                   items={insight.moneyItems}
-                  dataDateLabel={dataDateLabel}
                 />
               )}
 
@@ -303,7 +309,6 @@ export function InsightDashboardView({
               <DataTableBlock
                 key={`${insight.id}-${section.id}`}
                 section={section}
-                dataDateLabel={dataDateLabel}
                 fallbackSourceTable={primarySourceTable}
                 onOpenRecordId={handleOpenRecordId}
                 onOpenCatalogTable={(tableName) =>
@@ -333,7 +338,6 @@ export function InsightDashboardView({
               }
               onOpenRecordId={handleOpenRecordId}
               onOpenCatalogDrawer={onOpenCatalogDrawer}
-              dataDateLabel={dataDateLabel}
               fallbackSourceTable={primarySourceTable}
             />
 
@@ -342,7 +346,6 @@ export function InsightDashboardView({
               tables={plainTables}
               onOpenRecordId={handleOpenRecordId}
               onOpenCatalogDrawer={onOpenCatalogDrawer}
-              dataDateLabel={dataDateLabel}
               fallbackSourceTable={primarySourceTable}
             />
 
@@ -350,7 +353,6 @@ export function InsightDashboardView({
               key={insight.id}
               insightId={insight.id}
               submitted={explorer}
-              dataDateLabel={dataDateLabel}
               onExplore={onExplore}
               onOpenCatalogTable={(tableName) => onOpenCatalogDrawer(tableName)}
             />

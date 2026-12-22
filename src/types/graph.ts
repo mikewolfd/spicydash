@@ -12,6 +12,10 @@ export interface GraphEdgeRecord {
   roleDetail?: string;
   validFrom?: string;
   validThrough?: string;
+  /** A planned end that has not come yet, such as the end of a term. Never shown as an end. */
+  scheduledEnd?: string;
+  /** How exact the dates are in the source, such as 'exact_day' or 'year'. */
+  datePrecision?: string;
   isCurrent?: boolean;
   conflict: boolean;
   sourceCatalog: string;
@@ -137,9 +141,9 @@ export interface ConflictTriangleItem {
     | 'ownership-interlock'
     | 'panel-recusal';
   officialId: string;
-  officialName: string;
+  subjectName: string;
   organizationId: string;
-  organizationName: string;
+  objectName: string;
   relationshipType: string;
   roleDetail: string;
   jurisdictionOrBody: string;
@@ -175,6 +179,7 @@ export interface LifecycleTimelineItem {
   relatedId?: string;
   relatedName?: string;
   evidence: string;
+  sourceNote?: string;
   sourceCatalog: 'spicyentities' | 'refspec';
 }
 
@@ -185,7 +190,6 @@ export interface PopularActLineageItem {
   uscSection: string;
   statutesAtLarge: string;
   releasePoint: string;
-  cfrHint: string;
   seeAlso?: string;
   relatedInsightId: string;
 }
@@ -195,6 +199,11 @@ export interface EntityRelationshipsPageResponse {
   title: string;
   totalRelationships: number;
   filteredTotal: number;
+  /** People and organizations among the matching records. */
+  connectionTotal?: number;
+  /** Position of this page's first and last record among the matching ones. */
+  firstRecord?: number;
+  lastRecord?: number;
   page: number;
   pageSize: number;
   totalPages: number;

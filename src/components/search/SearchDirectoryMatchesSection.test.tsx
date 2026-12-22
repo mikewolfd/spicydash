@@ -154,4 +154,27 @@ describe('SearchDirectoryMatchesSection linked records', () => {
     assert.ok(billLink.parentElement?.closest('a') === null);
     assert.equal(screen.getAllByRole('link').length, 2);
   });
+
+  it('opens a match inside this site in place, and says why it matched', async () => {
+    const { screen } = await import('@testing-library/react');
+    const [company] = RAYTHEON_MATCHES;
+    await renderMatches([
+      {
+        ...company,
+        key: 'drug:humira',
+        title: 'Humira',
+        externalUrl: '#/dashboard/medicare-medicaid-drugs?q=Humira',
+        externalLabel: 'Open drug spending',
+        matchReason: 'Brand name of a drug in Medicare spending data',
+      },
+    ]);
+    const link = screen.getByRole('link', { name: /Humira/ });
+    assert.equal(link.getAttribute('href'), '#/dashboard/medicare-medicaid-drugs?q=Humira');
+    assert.equal(link.getAttribute('target'), null);
+    assert.match(link.textContent ?? '', /Open drug spending/);
+    assert.equal(
+      document.querySelector('[data-match-reason]')?.textContent,
+      'Why it matched: Brand name of a drug in Medicare spending data'
+    );
+  });
 });

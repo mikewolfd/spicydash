@@ -28,7 +28,9 @@ export interface DashboardShellProps {
   layoutMode?: 'two-column' | 'full-width';
   /** Explicit reporting snapshot / data-as-of label rendered cleanly in the header */
   dataAsOfLabel?: string;
-  /** Single merged summary paragraph (CL-UX-1 N3) */
+  /** The page's computed finding, shown first and largest under the title (IA 0.1). */
+  leadInsight?: string;
+  /** Supporting paragraph below the finding. It must not repeat it (CL-UX-1 N3). */
   atAGlance?: string;
   /** Single filled primary in-site action button (CL-UX-1 D3) */
   primaryActionLabel?: string;
@@ -53,6 +55,7 @@ export function DashboardShell({
   sideRail,
   layoutMode = 'two-column',
   dataAsOfLabel,
+  leadInsight = '',
   atAGlance,
   primaryActionLabel,
   primaryActionTargetId,
@@ -76,8 +79,16 @@ export function DashboardShell({
       <div className="mt-4 space-y-6">
         {/* Identity / Insight Header & Controls */}
         <Card as="section">
-          <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-5">
+          <div className="space-y-4">
             <div className="min-w-0 max-w-4xl">
+              {leadInsight && (
+                <p
+                  data-lead-insight="true"
+                  className="mb-3 font-editorial font-normal text-xl sm:text-2xl leading-snug text-ink"
+                >
+                  <GlossaryText text={leadInsight} />
+                </p>
+              )}
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-muted min-h-10 sm:min-h-5">
                 <span className={`font-semibold ${kickerClassName}`}>
                   <GlossaryText text={kickerText} />
@@ -95,6 +106,7 @@ export function DashboardShell({
 
               {mergedSummary && (
                 <p
+                  data-lead-insight={leadInsight ? undefined : 'true'}
                   className={`mt-2 text-sm sm:text-base leading-relaxed text-ink-secondary ${
                     layoutMode === 'full-width' && stats.length === 0
                       ? 'min-h-48 sm:min-h-28'

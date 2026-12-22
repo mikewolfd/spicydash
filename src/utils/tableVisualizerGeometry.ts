@@ -8,6 +8,10 @@ import {
 /** Circle area is proportional to the value, measured from zero, so a tenth of the money is a tenth of the area. */
 const MAX_BUBBLE_RADIUS = 27;
 
+export function bubbleRadius(value: number, maxValue: number): number {
+  return computeBubbleRadius(value, 0, maxValue, 0, MAX_BUBBLE_RADIUS);
+}
+
 export interface PlottedBubblePoint {
   pt: BubblePoint;
   cx: number;
@@ -65,7 +69,7 @@ export function computeBubbleScatterLayout(
     const yPct = projectLogPercent(pt.yValue, yd.min, yd.max);
     const cx = padL + (xPct / 100) * plotW;
     const cy = padT + ((100 - yPct) / 100) * plotH;
-    const r = computeBubbleRadius(pt.sizeValue, 0, maxS, 0, MAX_BUBBLE_RADIUS);
+    const r = bubbleRadius(pt.sizeValue, maxS);
     return { pt, cx, cy, r };
   });
 

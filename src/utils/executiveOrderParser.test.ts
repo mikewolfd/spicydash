@@ -143,3 +143,34 @@ test('the order text keeps its published punctuation', () => {
   const raw = JSON.stringify({ disposition_notes: 'See: EO 13526 — Correction' });
   assert.equal(parseExecutiveOrderMetadata(raw).dispositionNotes, 'See: EO 13526 — Correction');
 });
+
+test('an annex after the filing line is kept as part of the order', () => {
+  // EO 13382 (2005), as published: names of blocked persons follow the billing code.
+  const { sections, wordCount } = parseExecutiveOrderSections(
+    'Section 1. Blocking. All property is blocked.\nBilling code 3195-01-P\nANNEX\nKorea Mining Development Trading Corporation\nTanchon Commercial Bank\n[FR Doc. 05-13214\nFiled 6-30-05; 9:31 am]\nBilling code 4810-25-P'
+  );
+  assert.deepEqual(sections.map((s) => s.label ?? s.number), ['1', 'Annex']);
+  assert.deepEqual(sections[1].paragraphs, ['Korea Mining Development Trading Corporation', 'Tanchon Commercial Bank']);
+  assert.equal(wordCount, 15);
+});
+
+test('wrapped lines of an old annex are joined, and filing notes are not an annex', () => {
+  const old = parseExecutiveOrderSections(
+    "Section 1. Rule. Text.\n[FR Doc. 98-14688\nFiled 6-1-98; 8:45 am]\n\n                Billing code 3195-01-P\n\n[[Page 30066]]\n\n                Changes to the Discussion Accompanying the Manual for\n                Courts-Martial, United States.\n"
+  );
+  assert.deepEqual(old.sections[1].paragraphs, [
+    'Changes to the Discussion Accompanying the Manual for Courts-Martial, United States.',
+  ]);
+  const noAnnex = parseExecutiveOrderSections(
+    "Section 1. Rule. Text.\n[FR Doc. 94-10249\nFiled 4-25-94; 11:21 am]\nBilling code 3195-01-P\n\n                Editorial note: For the President's remarks on the\n                death of President Nixon, see issue 17 of the Weekly\n                Compilation of Presidential Documents.\n\n\n"
+  );
+  assert.equal(noAnnex.sections.length, 1);
+});
+
+test('an annex printed as pictures is named as missing', () => {
+  // EO 14162 (2025)
+  const { sections } = parseExecutiveOrderSections(
+    'Section 1. Rule. Text.\nBilling code 3395-F4-P\nED30JA25.008\nED30JA25.009\n[FR Doc. 2025-02010\nFiled 1-29-25; 8:45 am]\nBilling code 3395-F4-C'
+  );
+  assert.equal(sections[1].heading, 'Not shown here');
+});

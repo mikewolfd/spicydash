@@ -120,6 +120,8 @@ export function TermDef({ term, children, className = '' }: TermDefProps) {
     return <>{children ?? term}</>;
   }
 
+  // The button is 44px high on phones and 24px elsewhere. Negative margins give back exactly
+  // what that adds, so the words of the sentence stay as far apart as in plain text.
   return (
     <span ref={rootRef} className={`relative inline-block ${className}`.trim()}>
       <button
@@ -131,9 +133,9 @@ export function TermDef({ term, children, className = '' }: TermDefProps) {
           e.stopPropagation();
           setOpen((prev) => !prev);
         }}
-        className="inline-flex min-h-11 min-w-11 sm:min-h-6 sm:min-w-6 -my-2.5 sm:-my-0.5 px-1 sm:px-0.5 items-center justify-center align-baseline text-inherit font-inherit hover:text-link focus:outline-none focus:ring-2 focus:ring-accent-line rounded-sm cursor-help"
+        className="group inline-flex min-h-11 sm:min-h-6 -my-3.5 sm:-my-1 px-2 -mx-2 items-center align-baseline text-inherit font-inherit hover:text-link focus:outline-none cursor-help"
       >
-        <span className="border-b border-dotted border-ink-muted hover:border-accent-line leading-tight">
+        <span className="border-b border-dotted border-ink-muted group-hover:border-accent-line group-focus-visible:ring-2 group-focus-visible:ring-accent-line leading-tight">
           {children ?? entry.term}
         </span>
       </button>

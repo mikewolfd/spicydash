@@ -37,14 +37,21 @@ describe('executive order page', () => {
   it('says a later order revoked this one, and links both ways correctly', async () => {
     const { render, screen } = await import('@testing-library/react');
     const { ExecutiveOrderDocumentBlock } = await import('../ExecutiveOrderDocumentBlock');
-    render(<ExecutiveOrderDocumentBlock content={CONTENT} />);
+    render(<ExecutiveOrderDocumentBlock content={CONTENT} orderNumber="13990" />);
     const relationOf = (eo: string) =>
       screen.getByRole('link', { name: `EO ${eo}` }).closest('li')?.textContent ?? '';
     assert.match(relationOf('14148'), /Revoked by/);
     assert.match(relationOf('14154'), /Revoked by/);
     assert.match(relationOf('13778'), /Revokes/);
     assert.match(relationOf('13834'), /Revokes in part/);
-    assert.ok(screen.getByText('Related executive orders (13)'));
+    const listUnder = (heading: RegExp) =>
+      screen.getByRole('heading', { level: 3, name: heading }).parentElement?.textContent ?? '';
+    const later = listUnder(/What happened to this order later \(3\)/);
+    const mentioned = listUnder(/Orders this one mentions \(10\)/);
+    assert.match(later, /EO 14148/);
+    assert.match(later, /EO 14096/);
+    assert.doesNotMatch(mentioned, /EO 14/);
+    assert.match(mentioned, /EO 13778/);
     assert.equal(
       screen.getByRole('link', { name: 'EO 14148' }).getAttribute('href'),
       '#/entity/executive-order/14148'
@@ -54,7 +61,7 @@ describe('executive order page', () => {
   it('links an agency by registry ID and leaves an unmatched name as text', async () => {
     const { render, screen } = await import('@testing-library/react');
     const { ExecutiveOrderDocumentBlock } = await import('../ExecutiveOrderDocumentBlock');
-    render(<ExecutiveOrderDocumentBlock content={CONTENT} />);
+    render(<ExecutiveOrderDocumentBlock content={CONTENT} orderNumber="13990" />);
     assert.ok(screen.getByRole('link', { name: 'Environmental Protection Agency' }));
     assert.ok(screen.queryByRole('link', { name: 'Department of Energy' }) === null);
     assert.ok(screen.getByText('Department of Energy'));
