@@ -1,19 +1,69 @@
-import type { DataTableRow } from '../../../types/visualizations.ts';
+import type { ComparisonPoint, DataTableRow } from '../../../types/visualizations.ts';
 import type { InsightDashboard } from '../../../types/entities.ts';
 import {
   asNumber as num,
+  asOptionalNumber,
   asString as str,
   formatIsoDate,
 } from '../../../utils/civicPrimitives.ts';
-import { formatRowCount } from '../../../utils/formatters.ts';
+import type { ExplorerRequest } from '../../../utils/destinationModel.ts';
+import { normalizeCaseName } from '../../../utils/displayNormalization.ts';
+import { countStat, shareOf } from '../insightStats.ts';
 import {
   formatDateOrFallback,
   makeBars,
   spanOf,
-  topCounts,
   type ExtendedInsightContext,
   type ExtendedTableSlice,
 } from './extendedHelpers.ts';
+
+interface ChiefJusticeEra {
+  chief: string;
+  decisions: number;
+  altered: number;
+  terms: string;
+}
+
+function chiefJusticeEras(cases: Record<string, unknown>[]): ChiefJusticeEra[] {
+  const byChief = new Map<string, Record<string, unknown>[]>();
+  for (const row of cases) {
+    const chief = str(row.chief);
+    if (!chief) continue;
+    const rows = byChief.get(chief);
+    if (rows) rows.push(row);
+    else byChief.set(chief, [row]);
+  }
+  return [...byChief.entries()].map(([chief, rows]) => ({
+    chief,
+    decisions: rows.length,
+    altered: rows.filter((r) => num(r.precedent_alteration) === 1).length,
+    terms: spanOf(rows.map((r) => str(r.term))),
+  }));
+}
+
+/** A case without recorded votes has no split. Zero to zero would be a false count. */
+function voteSplit(row: Record<string, unknown>): string {
+  const majority = asOptionalNumber(row.maj_votes);
+  const minority = asOptionalNumber(row.min_votes);
+  return majority == null || minority == null ? 'Not reported' : `${majority}-${minority}`;
+}
+
+/** A bar and the records-table filter that lists exactly the decisions it counts. */
+interface FilteredPoint extends ComparisonPoint {
+  tableFilter: Partial<ExplorerRequest>;
+}
+
+function precedentBars(eras: ChiefJusticeEra[]): FilteredPoint[] {
+  const bars = makeBars(
+    eras.map((era) => ({
+      label: `${era.chief} Court`,
+      value: era.altered,
+      valueLabel: `${era.altered.toLocaleString('en-US')} decisions`,
+      meta: `${(shareOf(era.altered, era.decisions) ?? 0).toFixed(1)}% of ${era.decisions.toLocaleString('en-US')} decisions, ${era.terms} terms`,
+    }))
+  );
+  return bars.map((bar) => ({ ...bar, tableFilter: { tab: 'altered', filter: bar.label } }));
+}
 
 export function transformJudiciaryPrecedent(
   base: InsightDashboard,
@@ -32,22 +82,27 @@ export function transformJudiciaryPrecedent(
           formatIsoDate(a.date_decision)
         )
     );
-  const byChief = topCounts(scdbCases.rows, 'chief', '');
+  const eras = chiefJusticeEras(scdbCases.rows);
   const terms = spanOf(scdbCases.rows.map((r) => str(r.term)));
-  const alterations = scdbCases.rows.filter(
-    (r) => num(r.precedent_alteration) === 1
-  ).length;
+  const alterations = eras.reduce((sum, era) => sum + era.altered, 0);
+  const byAlterations = eras
+    .filter((era) => era.altered > 0)
+    .sort((a, b) => b.altered - a.altered || a.chief.localeCompare(b.chief));
+  const top = byAlterations[0];
+  const decisions = scdbCases.totalRows.toLocaleString('en-US');
+  const share = shareOf(alterations, scdbCases.totalRows);
+  const headline = `The Supreme Court changed its own precedent in ${alterations.toLocaleString('en-US')} of ${decisions} decisions in the ${terms} terms${share == null ? '' : `, about ${share.toFixed(1)}%`}`;
 
   const rows: DataTableRow[] = recentCases.slice(0, 12).map((r, idx) => ({
     id: `scdb-${idx}`,
     cells: {
-      caseName: str(r.case_name, 'Supreme Court decision'),
-      term: str(r.term, 'Listed'),
-      vote: `${num(r.maj_votes)}-${num(r.min_votes)}`,
+      caseName: normalizeCaseName(str(r.case_name)),
+      term: str(r.term, 'Not reported'),
+      vote: voteSplit(r),
       cite: str(r.us_cite, formatDateOrFallback(r.date_decision)),
       precedent:
         r.precedent_alteration == null
-          ? 'Unknown'
+          ? 'Not reported'
           : num(r.precedent_alteration) === 1
             ? 'Yes'
             : 'No',
@@ -62,62 +117,61 @@ export function transformJudiciaryPrecedent(
     updatedDate,
     releaseId,
     dataSource: 'live',
-    cardHeadline: `${scdbCases.totalRows.toLocaleString('en-US')} Supreme Court decisions and ${formatRowCount(justiceVotesTotal)} justice votes`,
-    cardSummary: `The Supreme Court Database covers ${scdbCases.totalRows.toLocaleString('en-US')} decisions from the ${terms} terms. It flags ${alterations.toLocaleString('en-US')} decisions as altering precedent.`,
+    cardHeadline: headline,
+    cardSummary: `${headline}.${top ? ` The ${top.chief} Court did so most often, ${top.altered.toLocaleString('en-US')} times.` : ''}`,
     stats: [
-      {
+      countStat({
+        key: 'decisions',
         label: 'SCOTUS decisions',
-        value: scdbCases.totalRows.toLocaleString('en-US'),
-        plainNote: 'Supreme Court Database cases',
-        stafferNote: 'Total rows in scdb_cases',
-      },
-      {
-        label: 'Justice votes',
-        value: justiceVotesTotal.toLocaleString('en-US'),
-        plainNote: 'Individual justice ballots',
-        stafferNote: 'Total rows in scdb_justice_votes',
-      },
-      {
+        value: scdbCases.totalRows,
+        plainNote: `Decided in the ${terms} terms`,
+        stafferNote: 'scdb_cases · rows',
+      }),
+      countStat({
+        key: 'altered-precedent',
         label: 'Altered precedent',
-        value: alterations.toLocaleString('en-US'),
-        plainNote: 'Decisions flagged by the Supreme Court Database',
-        stafferNote: 'Rows with precedent_alteration=1 in the release',
-      },
-      {
+        value: alterations,
+        plainNote: 'Decisions that the Supreme Court Database marks as changing an earlier ruling',
+        stafferNote: 'scdb_cases · precedent_alteration = 1',
+      }),
+      countStat({
+        key: 'justice-votes',
+        label: 'Justice votes',
+        value: justiceVotesTotal,
+        plainNote: 'One vote by one justice in one case',
+        stafferNote: 'scdb_justice_votes · rows',
+      }),
+      countStat({
+        key: 'dockets',
         label: 'Court dockets',
-        value: docketsTotal.toLocaleString('en-US'),
-        plainNote: 'Selected lower-court dockets',
-        stafferNote: 'Total rows in court_dockets',
-      },
+        value: docketsTotal,
+        plainNote: 'A selection of lower-court cases, not all of them',
+        stafferNote: 'court_dockets · rows',
+      }),
     ],
     comparisonChart: {
       id: 'scdb-by-chief',
-      title: 'Chief justice eras with the most decisions',
-      subtitle: `Leading eras by decision count across ${byChief.length} chief justices. Tenures vary in length, so these totals do not measure decisions per year.`,
+      title: 'Decisions that changed precedent, by chief justice',
+      subtitle:
+        'Named for the chief justice at the time. Chief justices served for different lengths of time, so compare the shares as well as the counts.',
       sourceTable: 'scdb_cases',
-      primarySeriesName: 'Decisions',
+      primarySeriesName: 'Decisions that changed precedent',
       unit: 'count',
-      points: makeBars(
-        byChief.map((c) => ({
-          label: `${c.key} Court`,
-          value: c.count,
-          valueLabel: `${c.count.toLocaleString('en-US')} rulings`,
-        }))
-      ),
+      points: precedentBars(byAlterations),
     },
     tables: [
       {
         id: 'scdb-recent-decisions-table',
-        title: 'Recent U.S. Supreme Court decisions and vote margins',
+        title: 'Newest Supreme Court decisions',
         subtitle:
-          'Ordered by term and decision date. The flag describes what the decision did to prior precedent. It does not indicate whether the ruling still stands.',
+          'Newest first. The last column says whether the decision changed an earlier ruling, not whether it still stands.',
         sourceTable: 'scdb_cases',
         columns: [
           { key: 'caseName', label: 'Case name' },
           { key: 'term', label: 'Term', mono: true },
           { key: 'vote', label: 'Vote split', mono: true },
           { key: 'cite', label: 'U.S. citation or date', mono: true },
-          { key: 'precedent', label: 'Altered precedent?' },
+          { key: 'precedent', label: 'Changed precedent?' },
         ],
         rows,
       },
@@ -128,25 +182,22 @@ export function transformJudiciaryPrecedent(
 export async function buildJudiciaryPrecedentInsight(
   ctx: ExtendedInsightContext
 ): Promise<InsightDashboard> {
-  const [scdbCases, justiceVotes, dockets] = await Promise.all([
-    ctx.read(
-      'scdb_cases',
-      [
-        'term',
-        'chief',
-        'case_name',
-        'date_decision',
-        'maj_votes',
-        'min_votes',
-        'split_vote',
-        'precedent_alteration',
-        'us_cite',
-      ],
-      60_000
-    ),
-    ctx.count('scdb_justice_votes'),
-    ctx.count('court_dockets'),
-  ]);
+  const justiceVotes = ctx.count('scdb_justice_votes');
+  const dockets = ctx.count('court_dockets');
+  const scdbCases = await ctx.read(
+    'scdb_cases',
+    [
+      'term',
+      'chief',
+      'case_name',
+      'date_decision',
+      'maj_votes',
+      'min_votes',
+      'precedent_alteration',
+      'us_cite',
+    ],
+    60_000
+  );
   return transformJudiciaryPrecedent(
     ctx.base,
     ctx.releaseId,

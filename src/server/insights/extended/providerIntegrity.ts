@@ -2,7 +2,14 @@ import type { InsightDashboard } from '../../../types/entities.ts';
 import { formatUsdCompact } from '../../../utils/formatters.ts';
 import { readFilteredReleaseTable } from '../../core/parquetSlice.ts';
 import { openPaymentsTotals } from '../../publishedSummaries.ts';
+import { countStat, usdStat } from '../insightStats.ts';
 import { makeBars, type ExtendedInsightContext } from './extendedHelpers.ts';
+import { postalAreaName } from './placeNames.ts';
+
+const PAYMENT_NOTES: Readonly<Record<string, string>> = {
+  General: 'Meals, travel, speaking and consulting fees, and other payments that are not for research',
+  Research: 'Payments for studies and clinical trials',
+};
 
 export function transformProviderIntegrity(
   base: InsightDashboard,
@@ -12,21 +19,28 @@ export function transformProviderIntegrity(
 ): { dashboard: InsightDashboard; year: number } {
   const table = 'cms_open_payments_summaries';
   const { year, general, research, states } = openPaymentsTotals(rows);
-  const scope = `${year} payments to physicians and non-physician practitioners. Teaching hospitals are excluded.`;
+  const scope = 'Covers doctors and other clinicians. Payments to teaching hospitals are not included.';
+  const top = states[0];
   const stats = [general, research].flatMap(({ category, amount, payments }) => [
-    {
+    usdStat({
+      key: `${category.toLowerCase()}-amount`,
       label: `${category} payments`,
-      value: formatUsdCompact(amount),
-      plainNote: scope,
-      stafferNote: 'National category_amount_usd',
-    },
-    {
+      value: amount,
+      periodLabel: String(year),
+      plainNote: PAYMENT_NOTES[category] ?? scope,
+      scopeNote: scope,
+      stafferNote: 'cms_open_payments_summaries · national amount',
+    }),
+    countStat({
+      key: `${category.toLowerCase()}-count`,
       label: `${category} payment count`,
-      value: payments.toLocaleString('en-US'),
-      plainNote: `${year} national count. A recipient can receive multiple payments.`,
-      stafferNote: 'National category_payment_count',
-    },
+      value: payments,
+      periodLabel: String(year),
+      plainNote: `One clinician can receive many payments in ${year}`,
+      stafferNote: 'cms_open_payments_summaries · national count',
+    }),
   ]);
+  const headline = `Drug and device makers paid clinicians ${formatUsdCompact(general.amount)} in ${year}, not counting research`;
 
   const dashboard: InsightDashboard = {
     ...base,
@@ -34,19 +48,19 @@ export function transformProviderIntegrity(
     releaseId,
     dataSource: 'live',
     stats,
-    cardHeadline: `${formatUsdCompact(general.amount)} in general payments to clinicians in ${year}`,
-    cardSummary: `Compare general payments by recipient state with national totals for general and research payments in ${year}.`,
+    cardHeadline: headline,
+    cardSummary: `${headline}. Clinicians in ${postalAreaName(top.state)} received the most, ${formatUsdCompact(top.amount)}. ${scope}`,
     plainSummary: scope,
     comparisonChart: {
       id: 'general-payments-by-state',
       sourceTable: table,
       unit: 'usd',
-      title: `Largest general payment totals by recipient state in ${year}`,
-      subtitle: `${scope} State totals come from U.S. geographic summaries. National totals are reported separately.`,
+      title: `States where clinicians received the most in ${year}`,
+      subtitle: `Meals, travel, speaking fees and other payments that are not for research. ${scope}`,
       primarySeriesName: 'General payments',
       points: makeBars(
         states.map(({ state, amount, payments }) => ({
-          label: state,
+          label: postalAreaName(state),
           value: amount,
           valueLabel: formatUsdCompact(amount),
           meta: `${payments.toLocaleString('en-US')} payments`,
@@ -57,9 +71,9 @@ export function transformProviderIntegrity(
       {
         id: 'provider-open-payments-table',
         sourceTable: table,
-        title: `General payments by recipient location in ${year}`,
+        title: `Payments to clinicians by state in ${year}`,
         subtitle:
-          'U.S. states, territories and military postal codes, ordered by reported amount. Payments to recipients outside the U.S. are excluded from this table.',
+          'States, territories and military mail areas, largest amount first. Payments for research or to clinicians outside the U.S. are not included.',
         columns: [
           { key: 'state', label: 'Location' },
           { key: 'payments', label: 'Payments', align: 'right' },
@@ -68,7 +82,7 @@ export function transformProviderIntegrity(
         rows: states.map(({ state, payments, amount }) => ({
           id: state,
           cells: {
-            state,
+            state: postalAreaName(state),
             payments: payments.toLocaleString('en-US'),
             amount: amount.toLocaleString('en-US', {
               style: 'currency',

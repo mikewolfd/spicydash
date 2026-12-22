@@ -6,6 +6,7 @@ import type {
 } from '../../../types/visualizations.ts';
 import type { InsightDashboard } from '../../../types/entities.ts';
 import { formatRowCount, formatUsdCompact } from '../../../utils/formatters.ts';
+import { usdStat } from '../insightStats.ts';
 import {
   cleanDrugBrand,
   toNum,
@@ -23,7 +24,8 @@ interface CombinedPartDMedicaidDrug {
   generic: string;
   manufacturer: string;
   partDUsd: number;
-  medicaidUsd: number;
+  /** Null when Medicaid lists no drug with the same brand and generic name. */
+  medicaidUsd: number | null;
   totalUsd: number;
   beneficiaries: number;
   perPatientUsd: number;
@@ -84,8 +86,8 @@ function aggregateCombinedDrugs(
     medicaidByKey.set(exactKey, (medicaidByKey.get(exactKey) ?? 0) + spend);
   }
 
-  // Combine Part D + Medicaid strictly on aggregation_level = 'all_manufacturers'
-  // joined by exact brand_name + generic_name + benefit_year (Part B excluded from combined measure).
+  // Rank every Part D drug on its all-manufacturer total. Medicaid spending is added when
+  // the exact brand and generic name match. Without a match it stays unknown, never zero.
   const combinedByKey = new Map<string, CombinedPartDMedicaidDrug>();
   for (const r of partD) {
     if (Math.round(toNum(r.benefit_year)) !== combinedYear) continue;
@@ -99,14 +101,13 @@ function aggregateCombinedDrugs(
     const partDUsd = toNum(r.total_spending_usd);
     if (partDUsd <= 0) continue;
 
-    const medicaidUsd = medicaidByKey.get(exactKey);
-    if (medicaidUsd == null) continue;
+    const medicaidUsd = medicaidByKey.get(exactKey) ?? null;
     const existing = combinedByKey.get(exactKey);
     const beneficiaries = Math.round(toNum(r.beneficiaries));
     if (existing) {
       existing.partDUsd += partDUsd;
       existing.beneficiaries += beneficiaries;
-      existing.totalUsd = existing.partDUsd + existing.medicaidUsd;
+      existing.totalUsd = existing.partDUsd + (existing.medicaidUsd ?? 0);
       existing.perPatientUsd =
         existing.beneficiaries > 0
           ? existing.partDUsd / existing.beneficiaries
@@ -121,7 +122,7 @@ function aggregateCombinedDrugs(
         manufacturer: formatMakerLabel(exactKey),
         partDUsd,
         medicaidUsd,
-        totalUsd: partDUsd + medicaidUsd,
+        totalUsd: partDUsd + (medicaidUsd ?? 0),
         beneficiaries,
         perPatientUsd,
       });
@@ -129,6 +130,33 @@ function aggregateCombinedDrugs(
   }
 
   return [...combinedByKey.values()].sort((a, b) => b.totalUsd - a.totalUsd);
+}
+
+function spendingParts(d: CombinedPartDMedicaidDrug): string {
+  const partD = `${formatUsdCompact(d.partDUsd)} Medicare Part D`;
+  return d.medicaidUsd == null
+    ? `${partD}, Medicaid amount not available`
+    : `${partD} and ${formatUsdCompact(d.medicaidUsd)} Medicaid`;
+}
+
+/** Says when a leading drug has no Medicaid figure, so its total is Medicare only. */
+function matchingNote(drugs: CombinedPartDMedicaidDrug[]): string {
+  const unmatched = drugs.filter((d) => d.medicaidUsd == null).map((d) => d.brand);
+  return unmatched.length > 0
+    ? `Medicaid spending is not available for ${unmatched.join(', ')}, so ${unmatched.length === 1 ? 'that total covers' : 'those totals cover'} Medicare only. `
+    : '';
+}
+
+function sumSpending(rows: { total_spending_usd?: number | string | null }[]): number {
+  return rows.reduce((sum, r) => sum + toNum(r.total_spending_usd), 0);
+}
+
+function drugLabel(d: CombinedPartDMedicaidDrug): string {
+  return d.generic ? `${d.brand} (${d.generic})` : d.brand;
+}
+
+function perYear(usd: number): string {
+  return `$${Math.round(usd).toLocaleString('en-US')} a year`;
 }
 
 function buildHealthcareTables(params: {
@@ -163,20 +191,20 @@ function buildHealthcareTables(params: {
   const drugRows: DataTableRow[] = leaders.map((d, idx) => ({
     id: `live-drug-${idx}`,
     cells: {
-      drug: d.generic ? `${d.brand} (${d.generic})` : d.brand,
+      drug: drugLabel(d),
       manufacturer: d.manufacturer,
       partD: formatUsdCompact(d.partDUsd),
-      medicaid: formatUsdCompact(d.medicaidUsd),
+      medicaid: d.medicaidUsd == null ? 'Not matched' : formatUsdCompact(d.medicaidUsd),
       total: formatUsdCompact(d.totalUsd),
       patients: formatRowCount(d.beneficiaries),
     },
     sortValues: {
       partD: d.partDUsd,
-      medicaid: d.medicaidUsd,
+      ...(d.medicaidUsd == null ? {} : { medicaid: d.medicaidUsd }),
       total: d.totalUsd,
       patients: d.beneficiaries,
     },
-    stafferNote: `CMS ${combinedYear} all_manufacturers: Part D (${formatUsdCompact(d.partDUsd)}) + Medicaid (${formatUsdCompact(d.medicaidUsd)}) before rebates`,
+    stafferNote: `CMS ${combinedYear} all_manufacturers: ${spendingParts(d)}`,
   }));
 
   const partBRows: DataTableRow[] = topPartB.map((r, idx) => {
@@ -204,52 +232,46 @@ function buildHealthcareTables(params: {
     };
   });
 
-  const partDTotalAll = partDAllMftrRows.reduce(
-    (s, r) => s + toNum(r.total_spending_usd),
-    0
-  );
-  const partBTotalAll = partB
-    .filter((r) => Math.round(toNum(r.benefit_year)) === maxBY)
-    .reduce((s, r) => s + toNum(r.total_spending_usd), 0);
+  const partBRowsInYear = partB.filter((r) => Math.round(toNum(r.benefit_year)) === maxBY);
 
   const oversightRows: DataTableRow[] = [
     {
       id: 'hc-live-1',
       cells: {
-        cohort: `CMS Part D pharmacy cohort (${combinedYear})`,
-        records: `${partDAllMftrRows.length.toLocaleString('en-US')} drug rows`,
-        keyFigure: formatUsdCompact(partDTotalAll),
-        context: `All-manufacturers gross ${combinedYear} Medicare Part D spending before rebates`,
+        cohort: `Medicare Part D pharmacy drugs (${combinedYear})`,
+        records: `${partDAllMftrRows.length.toLocaleString('en-US')} drugs`,
+        keyFigure: formatUsdCompact(sumSpending(partDAllMftrRows)),
+        context: `Total ${combinedYear} cost before rebates`,
       },
       sortValues: { keyFigure: 1 },
     },
     {
       id: 'hc-live-2',
       cells: {
-        cohort: `CMS Part B drug codes (${maxBY})`,
-        records: `${partB.filter((r) => Math.round(toNum(r.benefit_year)) === maxBY).length.toLocaleString('en-US')} codes`,
-        keyFigure: formatUsdCompact(partBTotalAll),
-        context: `Separate physician-administered Part B cohort (${maxBY}, excluded from Part D + Medicaid sum)`,
+        cohort: `Medicare Part B clinic drugs (${maxBY})`,
+        records: `${partBRowsInYear.length.toLocaleString('en-US')} billing codes`,
+        keyFigure: formatUsdCompact(sumSpending(partBRowsInYear)),
+        context: `Drugs given by a doctor or clinic in ${maxBY}, not part of the Part D and Medicaid total`,
       },
       sortValues: { keyFigure: 2 },
     },
     {
       id: 'hc-live-3',
       cells: {
-        cohort: `CMS hospital cost reports (${hospitalCohortLabel})`,
+        cohort: `Hospital cost reports (${hospitalCohortLabel})`,
         records: `${uniqueHospitalCcnsCount.toLocaleString('en-US')} hospitals`,
         keyFigure: `${Math.round(totalHospitalBeds).toLocaleString('en-US')} beds`,
-        context: `Counted one value per facility for ${reportedBedsCount.toLocaleString('en-US')} facility IDs. Missing or conflicting counts are excluded.`,
+        context: `Counted one value per facility for ${reportedBedsCount.toLocaleString('en-US')} hospitals. Missing or conflicting counts are left out.`,
       },
       sortValues: { keyFigure: 3 },
     },
     {
       id: 'hc-live-4',
       cells: {
-        cohort: 'Open Payments summary rows and SAM exclusions',
-        records: `${openPaymentsRowCount.toLocaleString('en-US')} summary rows`,
-        keyFigure: `${samExclusionsRowCount.toLocaleString('en-US')} SAM rows`,
-        context: 'CMS Open Payments summary rows (not individual transactions) alongside SAM.gov exclusions',
+        cohort: 'Industry payment summaries and federal exclusions',
+        records: `${openPaymentsRowCount.toLocaleString('en-US')} summaries`,
+        keyFigure: `${samExclusionsRowCount.toLocaleString('en-US')} exclusions`,
+        context: 'Payment totals from drug and device makers, and people or companies barred from federal awards',
       },
       sortValues: { keyFigure: 4 },
     },
@@ -259,38 +281,36 @@ function buildHealthcareTables(params: {
     {
       id: 'cms-drug-manufacturers-live',
       title: `Top ${leaders.length} Medicare Part D and Medicaid drugs (${combinedYear}, before rebates)`,
-      subtitle: `Combined across all-manufacturer totals and matched on exact brand and generic name for ${combinedYear}. Medicare Part B is reported separately below.`,
+      subtitle: `Medicare Part D and Medicaid spending combined, before rebates. ${matchingNote(leaders)}Drugs given in clinics (Medicare Part B) are listed separately.`,
       sourceTable: 'cms_part_d_drug_spending',
       columns: [
         { key: 'drug', label: 'Brand (generic)' },
         { key: 'manufacturer', label: 'Part D manufacturer by spending' },
         { key: 'partD', label: `Part D (${combinedYear})`, align: 'right', mono: true },
         { key: 'medicaid', label: `Medicaid (${combinedYear})`, align: 'right', mono: true },
-        { key: 'total', label: 'Combined gross', align: 'right', mono: true },
+        { key: 'total', label: 'Combined', align: 'right', mono: true },
         { key: 'patients', label: 'Part D patients', align: 'right', mono: true },
       ],
       rows: drugRows,
       visual: {
         kind: 'bubble-scatter',
         xAxisLabel: 'Medicare Part D patients (log scale)',
-        yAxisLabel: 'Avg. Part D gross cost / patient (log scale)',
-        sizeNote: `Bubble area = ${combinedYear} Part D + Medicaid gross spending`,
+        yAxisLabel: 'Average Part D cost per patient (log scale)',
+        sizeNote: `Bubble area shows ${combinedYear} Part D and Medicaid spending`,
         xUnit: 'count',
         yUnit: 'usd',
-        xScale: 'log',
-        yScale: 'log',
         quadrantLabels: {
-          topLeft: 'Higher per-patient cost, smaller cohort',
-          bottomRight: 'Larger patient cohort, lower unit cost',
+          topLeft: 'Higher cost, fewer patients',
+          bottomRight: 'Lower cost, more patients',
         },
         legend: [
-          { key: 'Part D', label: 'Part D + Medicaid (all-manufacturer totals)', color: 'var(--color-chart-1)' },
+          { key: 'Part D', label: 'Part D and Medicaid', color: 'var(--color-chart-1)' },
         ],
         points: leaders
           .filter((d) => d.beneficiaries > 0 && d.perPatientUsd > 0)
           .map((d, idx): BubblePoint => ({
             id: `live-drug-${idx}`,
-            label: d.generic ? `${d.brand} (${d.generic})` : d.brand,
+            label: drugLabel(d),
             sublabel: d.manufacturer,
             xValue: d.beneficiaries,
             xLabel: formatRowCount(d.beneficiaries),
@@ -299,9 +319,9 @@ function buildHealthcareTables(params: {
             sizeValue: d.totalUsd,
             sizeLabel: formatUsdCompact(d.totalUsd),
             groupKey: 'Part D',
-            groupLabel: 'Medicare Part D + Medicaid (all-manufacturer totals)',
+            groupLabel: 'Medicare Part D and Medicaid',
             color: 'var(--color-chart-1)',
-            detail: `${formatUsdCompact(d.partDUsd)} Part D + ${formatUsdCompact(d.medicaidUsd)} Medicaid before rebates.`,
+            detail: `${spendingParts(d)}, before rebates.`,
             stafferNote: `CMS ${combinedYear} all_manufacturers gross outlays before rebates`,
           })),
       },
@@ -311,8 +331,8 @@ function buildHealthcareTables(params: {
   if (partBRows.length > 0) {
     tables.push({
       id: 'cms-part-b-biologics-live',
-      title: `Top Medicare Part B clinic-administered drugs (${maxBY}, separate cohort)`,
-      subtitle: `Physician-administered Medicare Part B spending (${maxBY}). Kept separate from the Part D and Medicaid combined total.`,
+      title: `Costliest drugs given in clinics (Medicare Part B, ${maxBY})`,
+      subtitle: `Drugs given by a doctor or clinic. Not part of the Part D and Medicaid total.`,
       sourceTable: 'cms_part_b_drug_spending',
       columns: [
         { key: 'drug', label: 'Brand (generic)' },
@@ -327,12 +347,12 @@ function buildHealthcareTables(params: {
 
   tables.push({
     id: 'hospital-oversight-live',
-    title: 'Healthcare dataset coverage and cohorts',
-    subtitle: `Dataset scopes across ${combinedYear} Part D and Medicaid, ${maxBY} Part B, ${hospitalCohortLabel} hospital cost reports, Open Payments summary rows, and SAM exclusions.`,
+    title: 'What each health dataset covers',
+    subtitle: 'The programs cover different years and cannot be added together.',
     sourceTable: 'hospital_cost_reports',
     columns: [
-      { key: 'cohort', label: 'Program or dataset cohort' },
-      { key: 'records', label: 'Rows or facilities', align: 'right', mono: true },
+      { key: 'cohort', label: 'Program' },
+      { key: 'records', label: 'Records', align: 'right', mono: true },
       { key: 'keyFigure', label: 'Key figure', align: 'right', mono: true },
       { key: 'context', label: 'Scope' },
     ],
@@ -341,10 +361,10 @@ function buildHealthcareTables(params: {
       kind: 'coverage-grid',
       items: oversightRows.map((r, idx): CoverageCardItem => {
         const labels: [string, string, CoverageCardItem['tone']][] = [
-          ['Part D gross', 'All manufacturers', 'forest'],
-          ['Part B gross', 'Drug codes', 'teal'],
-          ['Beds reported', 'Unique CCNs', 'marigold'],
-          ['SAM exclusions', 'Summary rows', 'crimson'],
+          ['Part D cost', 'Drugs', 'forest'],
+          ['Part B cost', 'Billing codes', 'teal'],
+          ['Beds reported', 'Hospitals', 'marigold'],
+          ['Federal exclusions', 'Payment summaries', 'crimson'],
         ];
         const [primaryLabel, secondaryLabel, tone] = labels[idx] ?? [
           'Key metric',
@@ -397,7 +417,7 @@ export function buildHealthcareInsight(
   if (!leaders.length) return base;
 
   const leadingPartDUsd = leaders.reduce((s, d) => s + d.partDUsd, 0);
-  const leadingMedicaidUsd = leaders.reduce((s, d) => s + d.medicaidUsd, 0);
+  const leadingMedicaidUsd = leaders.reduce((s, d) => s + (d.medicaidUsd ?? 0), 0);
   const leadingTotalUsd = leadingPartDUsd + leadingMedicaidUsd;
 
   const topPartB = [...partB]
@@ -451,14 +471,21 @@ export function buildHealthcareInsight(
   );
 
   const chartPoints: ComparisonPoint[] = leaders.map((d) => ({
-    label: d.generic ? `${d.brand} (${d.generic})` : d.brand,
+    label: drugLabel(d),
     callout: `${formatUsdCompact(d.totalUsd)} combined`,
     meta: d.manufacturer,
     primaryValue: Number((d.partDUsd / 1e9).toFixed(2)),
     primaryLabel: `${formatUsdCompact(d.partDUsd)} Part D`,
-    secondaryValue: Number((d.medicaidUsd / 1e9).toFixed(2)),
-    secondaryLabel: `${formatUsdCompact(d.medicaidUsd)} Medicaid`,
-    note: `All-manufacturers ${combinedYear} gross spending before rebates · ${formatRowCount(d.beneficiaries)} Medicare Part D patients (~$${Math.round(d.perPatientUsd).toLocaleString('en-US')}/yr Part D avg).`,
+    ...(d.medicaidUsd == null
+      ? { secondaryLabel: 'Medicaid not available' }
+      : {
+          secondaryValue: Number((d.medicaidUsd / 1e9).toFixed(2)),
+          secondaryLabel: `${formatUsdCompact(d.medicaidUsd)} Medicaid`,
+        }),
+    note:
+      d.beneficiaries > 0
+        ? `${formatRowCount(d.beneficiaries)} Medicare Part D patients, about ${perYear(d.perPatientUsd)} each.`
+        : 'The number of patients is not reported.',
   }));
 
   const partDAllMftrRows = partD.filter(
@@ -482,52 +509,79 @@ export function buildHealthcareInsight(
   });
 
   const leader = leaders[0];
+  const partDTotalUsd = sumSpending(partDAllMftrRows);
+  const partBTotalUsd = sumSpending(partB.filter((r) => Math.round(toNum(r.benefit_year)) === maxBY));
+  const headline = `Medicare Part D drugs cost ${formatUsdCompact(partDTotalUsd)} in ${combinedYear} before rebates, and ${leader.brand} alone cost ${formatUsdCompact(leader.partDUsd)}`;
+  const topDrugsSentence = `With Medicaid included, the ${leaders.length} costliest drugs came to ${formatUsdCompact(leadingTotalUsd)}. ${matchingNote(leaders)}`.trim();
   return {
     ...base,
     title: 'Medicare and Medicaid drug spending and hospitals',
     dataSource: 'live',
     releaseId: ctx.releaseId,
     updatedDate: ctx.updatedDate,
-    cardHeadline: `Top ${leaders.length} Part D and Medicaid drugs reached ${formatUsdCompact(leadingTotalUsd)} (${combinedYear}, before rebates)`,
-    cardSummary: `In ${combinedYear}, Medicare Part D and Medicaid spent ${formatUsdCompact(leadingTotalUsd)} before rebates on the top ${leaders.length} drugs listed in both programs. ${leader.brand} ranked first.`,
-    plainSummary: `Top ${leaders.length} combined Medicare Part D and Medicaid drugs totaled ${formatUsdCompact(leadingTotalUsd)} in ${combinedYear} gross spending before rebates (${formatUsdCompact(leadingPartDUsd)} Part D + ${formatUsdCompact(leadingMedicaidUsd)} Medicaid), using all-manufacturer totals matched on exact brand and generic name. Medicare Part B (${maxBY}) is reported in a separate table below.`,
-    whyItMatters: `Hospital cost reports in our data cover the ${hospitalCohortLabel} (${uniqueHospitalCcns.size.toLocaleString('en-US')} unique facilities), and Open Payments reflects summary totals rather than individual transactions.`,
+    cardHeadline: headline,
+    cardSummary: `${headline}. ${topDrugsSentence}`,
+    plainSummary: `${headline}. ${topDrugsSentence} Drugs given in clinics (Medicare Part B, ${maxBY}) are counted separately.`,
+    whyItMatters: `The hospital cost reports here are old: they cover the ${hospitalCohortLabel} (${uniqueHospitalCcns.size.toLocaleString('en-US')} hospitals).`,
     takeaways: [
-      `Top ${leaders.length} Part D + Medicaid drugs (${combinedYear}, across all manufacturers, before rebates): ${formatUsdCompact(leadingTotalUsd)} (${formatUsdCompact(leadingPartDUsd)} Part D + ${formatUsdCompact(leadingMedicaidUsd)} Medicaid).`,
-      `Medicare Part B clinic-administered drugs (${maxBY}) are tracked separately and excluded from the Part D + Medicaid combined ranking.`,
-      `Hospital cost reports cover ${hospitalReports.length.toLocaleString('en-US')} filings (${hospitalCohortLabel}) alongside ${formatRowCount(openPaymentsRowCount)} Open Payments summary records and ${formatRowCount(samExclusionsRowCount)} SAM.gov exclusion records.`,
+      topDrugsSentence,
+      ...(leader.beneficiaries > 0
+        ? [
+            `${formatRowCount(leader.beneficiaries)} Medicare patients took ${leader.brand}, at about ${perYear(leader.perPatientUsd)} each before rebates.`,
+          ]
+        : []),
+      `Drugs given in clinics (Medicare Part B) cost ${formatUsdCompact(partBTotalUsd)} in ${maxBY}. They are not part of the ranking above.`,
     ],
     stats: [
-      {
+      usdStat({
+        key: 'part-d-total',
+        label: `Medicare Part D drugs (${combinedYear})`,
+        value: partDTotalUsd,
+        periodLabel: String(combinedYear),
+        plainNote: `Total cost of ${partDAllMftrRows.length.toLocaleString('en-US')} pharmacy drugs before rebates`,
+        stafferNote: `cms_part_d_drug_spending · ${combinedYear} · all_manufacturers`,
+      }),
+      usdStat({
+        key: 'top-drug',
+        label: `Costliest drug: ${leader.brand}`,
+        value: leader.totalUsd,
+        periodLabel: String(combinedYear),
+        plainNote:
+          leader.beneficiaries > 0
+            ? `${formatRowCount(leader.beneficiaries)} Medicare patients, about ${perYear(leader.perPatientUsd)} each`
+            : 'The number of patients is not reported',
+        scopeNote: `${spendingParts(leader)}, before rebates`,
+        stafferNote: `cms_part_d_drug_spending · with Medicaid, ${combinedYear}`,
+        targetSectionId: 'cms-drug-manufacturers-live',
+      }),
+      usdStat({
+        key: 'top-drugs-combined',
         label: `Top ${leaders.length} Part D + Medicaid (${combinedYear})`,
-        value: formatUsdCompact(leadingTotalUsd),
-        plainNote: `${formatUsdCompact(leadingPartDUsd)} Part D + ${formatUsdCompact(leadingMedicaidUsd)} Medicaid before rebates (all-manufacturer totals; excludes Part B)`,
-        stafferNote: `cms_part_d + cms_medicaid (${combinedYear}, all_manufacturers)`,
-      },
-      {
-        label: `Hospital cost reports (${hospitalCohortLabel})`,
-        value: hospitalReports.length.toLocaleString('en-US'),
-        plainNote: `${uniqueHospitalCcns.size.toLocaleString('en-US')} unique CMS hospital facilities`,
-        stafferNote: `hospital_cost_reports · ${hospitalCohortLabel}`,
-      },
-      {
-        label: 'Open Payments summary rows',
-        value: openPaymentsRowCount.toLocaleString('en-US'),
-        plainNote: 'Aggregated summary records (not individual payments)',
-        stafferNote: 'cms_open_payments_summaries · rows',
-      },
-      {
-        label: 'SAM exclusion records',
-        value: samExclusionsRowCount.toLocaleString('en-US'),
-        plainNote: 'Federal billing and contract exclusion observations',
-        stafferNote: 'sam_exclusion_observations · rows',
-      },
+        value: leadingTotalUsd,
+        periodLabel: String(combinedYear),
+        plainNote: `${formatUsdCompact(leadingPartDUsd)} Part D and ${formatUsdCompact(leadingMedicaidUsd)} Medicaid, before rebates`,
+        stafferNote: `cms_part_d_drug_spending · with Medicaid, ${combinedYear}`,
+        targetSectionId: 'cms-drug-manufacturers-live',
+      }),
+      ...(partBTotalUsd > 0
+        ? [
+            usdStat({
+              key: 'part-b-total',
+              label: `Drugs given in clinics (${maxBY})`,
+              value: partBTotalUsd,
+              periodLabel: String(maxBY),
+              plainNote: 'Medicare Part B, counted separately from pharmacy drugs',
+              stafferNote: `cms_part_b_drug_spending · ${maxBY}`,
+              targetSectionId: 'cms-part-b-biologics-live',
+            }),
+          ]
+        : []),
     ],
     comparisonChart: {
       id: 'cms-top-drugs-live',
       variant: 'stacked-composition',
       title: `Top Medicare Part D and Medicaid drugs (${combinedYear}, before rebates)`,
-      subtitle: `Combined gross spending ($B, ${combinedYear}) from all-manufacturer totals matched on exact brand and generic name. Excludes Medicare Part B.`,
+      subtitle: `Medicare Part D and Medicaid combined, in billions of dollars before rebates. ${matchingNote(leaders)}`.trim(),
       primarySeriesName: `Medicare Part D ($B, ${combinedYear})`,
       secondarySeriesName: `Medicaid ($B, ${combinedYear})`,
       unit: 'usd',

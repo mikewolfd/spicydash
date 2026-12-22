@@ -1,6 +1,7 @@
 import type { DataTableRow } from '../../../types/visualizations.ts';
 import type { InsightDashboard } from '../../../types/entities.ts';
-import { formatRowCount } from '../../../utils/formatters.ts';
+import { formatUtcShortDate } from '../../../utils/civicPrimitives.ts';
+import { countStat } from '../insightStats.ts';
 import {
   composeFccFilingUrl,
   composeFccProceedingUrl,
@@ -12,6 +13,7 @@ import {
 import {
   formatDateOrFallback,
   makeBars,
+  readableSpan,
   topCounts,
   type ExtendedInsightContext,
   type ExtendedTableSlice,
@@ -48,18 +50,13 @@ export function transformTelecomIndependent(
   });
 
   const byBureau = topCounts(
-    normalizedFcc as unknown as Record<string, unknown>[],
-    'bureau',
-    'FCC Bureau'
+    normalizedFcc.map(({ bureau }) => ({ bureau })),
+    'bureau'
   ).slice(0, 7);
 
+  const isoDay = (date: string): string => (/^\d{4}-\d{2}-\d{2}$/.test(date) ? date : '');
   const recentFcc = [...normalizedFcc]
-    .filter((r) => r.filer || r.proceeding)
-    .sort((a, b) => {
-      const da = /^\d{4}-\d{2}-\d{2}$/.test(a.date) ? a.date : '';
-      const db = /^\d{4}-\d{2}-\d{2}$/.test(b.date) ? b.date : '';
-      return db.localeCompare(da);
-    })
+    .sort((a, b) => isoDay(b.date).localeCompare(isoDay(a.date)))
     .slice(0, 15);
 
   const rows: DataTableRow[] = recentFcc.map((r, idx) => {
@@ -92,58 +89,72 @@ export function transformTelecomIndependent(
         type: r.subType,
         date: r.date,
       },
+      sortValues: { date: isoDay(r.date) },
       cellHrefs: Object.keys(cellHrefs).length > 0 ? cellHrefs : undefined,
       cellSubtext:
         Object.keys(cellSubtext).length > 0 ? cellSubtext : undefined,
     };
   });
 
-  const fccScopeLabel = `across all ${fcc.totalRows.toLocaleString('en-US')} filings in our data`;
+  const filings = fcc.totalRows.toLocaleString('en-US');
+  const dates = readableSpan(normalizedFcc.map((r) => isoDay(r.date)));
+  const newest = isoDay(recentFcc[0]?.date ?? '');
+  const top = byBureau[0];
+  const headline = top
+    ? `The ${top.key} handles the most FCC filings: ${top.count.toLocaleString('en-US')} of ${filings} received ${dates}`
+    : 'No FCC filings are on record';
 
   return {
     ...base,
     updatedDate,
     releaseId,
     dataSource: 'live',
-    cardHeadline: `${fcc.totalRows.toLocaleString('en-US')} FCC ECFS filings and ${formatRowCount(frDocketsTotal)} possible Federal Register docket links`,
-    cardSummary: `${fcc.totalRows.toLocaleString('en-US')} FCC filings reference ${submissionsByProceeding.size.toLocaleString('en-US')} proceedings. One filing can name more than one proceeding.`,
-    whyItMatters: `Independent commissions like the FCC run their own electronic comment and proceeding systems outside executive rulemaking portals, making direct ECFS docket tracking essential for telecom and broadband oversight.`,
+    cardHeadline: headline,
+    cardSummary: `${headline}. They mention ${submissionsByProceeding.size.toLocaleString('en-US')} FCC cases, which the agency calls proceedings.`,
+    whyItMatters:
+      'The Federal Communications Commission (FCC) takes public comments on its own website, so they do not appear with comments on other federal rules.',
     takeaways: [
-      `${fcc.totalRows.toLocaleString('en-US')} FCC ECFS filings are indexed in our data, with latest receipts dated ${recentFcc[0]?.date ?? 'Undated'}.`,
-      `${byBureau[0]?.key ?? 'Top FCC bureau'} leads filing volume with ${(byBureau[0]?.count ?? 0).toLocaleString('en-US')} submissions ${fccScopeLabel}.`,
-      `${frDocketsTotal.toLocaleString('en-US')} Federal Register docket candidates link regulatory notices across independent and executive agencies.`,
+      `Separately, ${frDocketsTotal.toLocaleString('en-US')} Federal Register notices contain text that may refer to a case number. These are possible references and have not been confirmed.`,
     ],
     stats: [
-      {
+      countStat({
+        key: 'fcc-filings',
         label: 'FCC filings',
-        value: fcc.totalRows.toLocaleString('en-US'),
-        plainNote: 'Total ECFS submissions',
-        stafferNote: 'Total rows in fcc_filings',
-      },
-      {
-        label: 'Possible docket links',
-        value: frDocketsTotal.toLocaleString('en-US'),
-        plainNote: 'Candidate references in the Federal Register',
-        stafferNote: 'Total rows in federal_register_docket_candidates',
-      },
-      {
+        value: fcc.totalRows,
+        plainNote: 'Comments, letters and notices filed with the FCC',
+        scopeNote: `Received ${dates}`,
+        stafferNote: 'fcc_filings · rows',
+        targetSectionId: 'fcc-recent-filings-table',
+      }),
+      countStat({
+        key: 'proceedings',
         label: 'Proceedings',
-        value: submissionsByProceeding.size.toLocaleString('en-US'),
-        plainNote: 'Distinct proceedings across all filing references',
-        stafferNote: 'Distinct proceedings.name in fcc_filings',
-      },
+        value: submissionsByProceeding.size,
+        plainNote: 'Different FCC cases that the filings mention',
+        stafferNote: 'fcc_filings · distinct proceedings',
+      }),
       {
         label: 'Latest filing',
-        value: recentFcc[0]?.date ?? 'Undated',
-        plainNote: 'Most recent receipt date',
-        stafferNote: 'Max date_received in fcc_filings',
+        value: newest ? formatUtcShortDate(newest) : 'Undated',
+        unitKind: 'date',
+        asOfDate: newest || undefined,
+        plainNote: 'Most recent date received',
+        stafferNote: 'fcc_filings · latest date received',
       },
+      countStat({
+        key: 'possible-references',
+        label: 'Possible docket links',
+        value: frDocketsTotal,
+        plainNote: 'Text in the Federal Register that looks like a case number',
+        scopeNote: 'Not confirmed',
+        stafferNote: 'federal_register_docket_candidates · rows',
+      }),
     ],
     comparisonChart: {
       id: 'fcc-filings-by-bureau',
       sourceTable: 'fcc_filings',
-      title: 'FCC submissions by first listed bureau',
-      subtitle: `Each filing counts once under its first listed bureau or the bureau of its first proceeding. We group “&” with “and” in bureau names.`,
+      title: 'FCC filings by bureau',
+      subtitle: `Filings received ${dates}. Each counts once, under the first bureau it names.`,
       primarySeriesName: 'Filings',
       unit: 'count',
       points: makeBars(
@@ -157,8 +168,10 @@ export function transformTelecomIndependent(
     tables: [
       {
         id: 'fcc-recent-filings-table',
-        title: 'Recent Federal Communications Commission filings',
-        subtitle: `Latest submissions by receipt date. Only the first proceeding is displayed. Its filing count includes mentions anywhere in a submission.`,
+        title: 'Newest FCC filings',
+        subtitle:
+          'Newest first. Shows the first case each filing names, with the number of filings that mention that case.',
+        totalMatches: fcc.totalRows,
         sourceTable: 'fcc_filings',
         columns: [
           {
@@ -181,14 +194,12 @@ export function transformTelecomIndependent(
 export async function buildTelecomIndependentInsight(
   ctx: ExtendedInsightContext
 ): Promise<InsightDashboard> {
-  const [fcc, frDockets] = await Promise.all([
-    ctx.read(
-      'fcc_filings',
-      [...FCC_FILINGS_BASE_COLUMNS, 'filing_status'],
-      50_000
-    ),
-    ctx.count('federal_register_docket_candidates'),
-  ]);
+  const frDockets = ctx.count('federal_register_docket_candidates');
+  const fcc = await ctx.read(
+    'fcc_filings',
+    [...FCC_FILINGS_BASE_COLUMNS],
+    50_000
+  );
   return transformTelecomIndependent(
     ctx.base,
     ctx.releaseId,

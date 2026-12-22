@@ -1,13 +1,172 @@
-import type { DataTableRow } from '../../../types/visualizations.ts';
+import type { DataTableRow, DataTableSection } from '../../../types/visualizations.ts';
 import type { InsightDashboard } from '../../../types/entities.ts';
-import { asNumber as num } from '../../../utils/civicPrimitives.ts';
+import {
+  asNumber as num,
+  asOptionalNumber,
+  asString as str,
+  formatIsoDate,
+} from '../../../utils/civicPrimitives.ts';
+import { formatUsdCompact } from '../../../utils/formatters.ts';
 import { committeeReports, REPORT_COLUMNS } from '../../committeeReports.ts';
+import { countStat, rankedBars, usdStat, type KeyedStat } from '../insightStats.ts';
 import {
   makeBars,
   topCounts,
   type ExtendedInsightContext,
   type ExtendedTableSlice,
 } from './extendedHelpers.ts';
+import { postalAreaName } from './placeNames.ts';
+
+interface SeatAllowance {
+  seat: string;
+  member: string;
+  amount: number;
+}
+
+interface AllowanceYear {
+  year: number;
+  seats: SeatAllowance[];
+  median: number;
+}
+
+function median(sortedValues: number[]): number {
+  const last = sortedValues.length - 1;
+  return (sortedValues[Math.floor(last / 2)] + sortedValues[Math.ceil(last / 2)]) / 2;
+}
+
+/** The state and district of an office. The reports write one seat in several ways. */
+function seatKey(row: Record<string, unknown>): string {
+  const state = str(row.state_literal).toUpperCase().replace(/[^A-Z]/g, '');
+  const district = Number(str(row.district_literal).replace(/\D/g, '') || 0);
+  return state ? `${state === 'NMI' ? 'MP' : state}-${district}` : '';
+}
+
+/**
+ * Yearly allowance of each House seat. The House prints the same yearly amount again
+ * every quarter, so only the newest report of a seat's allowance counts.
+ */
+function allowancesByYear(rows: Record<string, unknown>[]): AllowanceYear[] {
+  const newest = new Map<string, { row: Record<string, unknown>; reported: string }>();
+  for (const row of rows) {
+    const seat = seatKey(row);
+    const year = num(row.allowance_year);
+    if (!seat || !year || asOptionalNumber(row.value_decimal) == null) continue;
+    const reported = formatIsoDate(row.report_period_start);
+    const key = `${year}|${seat}`;
+    const known = newest.get(key);
+    if (!known || reported > known.reported) newest.set(key, { row, reported });
+  }
+  const byYear = new Map<number, SeatAllowance[]>();
+  for (const [key, { row }] of newest) {
+    const [year, seat] = key.split('|');
+    const seats = byYear.get(Number(year)) ?? [];
+    seats.push({ seat, member: str(row.label, 'Member not named'), amount: num(row.value_decimal) });
+    byYear.set(Number(year), seats);
+  }
+  return [...byYear.entries()]
+    .map(([year, seats]) => ({
+      year,
+      seats: seats.sort((a, b) => b.amount - a.amount || a.seat.localeCompare(b.seat)),
+      median: median(seats.map((s) => s.amount).sort((a, b) => a - b)),
+    }))
+    .sort((a, b) => a.year - b.year);
+}
+
+function seatName(seat: string): string {
+  const [state, district] = seat.split('-');
+  return Number(district) > 0
+    ? `${postalAreaName(state)}, district ${district}`
+    : `${postalAreaName(state)}, at large`;
+}
+
+const EXPECTED_PAGE_STATUS = 'allowance_summary_read';
+const PAGE_STATUS_NOTES: Readonly<Record<string, string>> = {
+  allowance_formula_unparsed: 'explain how allowances are calculated and list no office',
+};
+
+/** What the pages without office amounts contain, by the status the reader recorded. */
+function otherPagesNote(pages: Record<string, unknown>[]): string {
+  const other = topCounts(
+    pages.filter((row) => row.page_status !== EXPECTED_PAGE_STATUS),
+    'page_status',
+    'not recorded'
+  );
+  if (other.length === 0) return 'Every page lists office allowances';
+  return other
+    .map(({ key, count }) =>
+      PAGE_STATUS_NOTES[key]
+        ? `${count.toLocaleString('en-US')} pages ${PAGE_STATUS_NOTES[key]}`
+        : `${count.toLocaleString('en-US')} pages could not be read`
+    )
+    .join('; ');
+}
+
+function allowanceTable(latest: AllowanceYear): DataTableSection {
+  const top = latest.seats.slice(0, 10);
+  return {
+    id: 'office-largest-allowances',
+    title: `Largest House office allowances in ${latest.year}`,
+    subtitle:
+      'The most each office may spend in the year on staff, travel, mail and rent. It is not what the office spent.',
+    sourceTable: 'house_allowance_summary_values',
+    totalMatches: latest.seats.length,
+    columns: [
+      { key: 'member', label: 'Member' },
+      { key: 'seat', label: 'Seat' },
+      { key: 'amount', label: `${latest.year} allowance`, align: 'right', mono: true },
+    ],
+    rows: top.map((s) => ({
+      id: `allowance-${s.seat}`,
+      cells: { member: s.member, seat: seatName(s.seat), amount: formatUsdCompact(s.amount) },
+      sortValues: { amount: s.amount },
+    })),
+    visual: rankedBars(
+      `${latest.year} allowance`,
+      top.map((s) => ({
+        id: `allowance-${s.seat}`,
+        label: s.member,
+        sublabel: seatName(s.seat),
+        value: s.amount,
+        valueLabel: formatUsdCompact(s.amount),
+      }))
+    ),
+  };
+}
+
+function allowanceStats(years: AllowanceYear[]): KeyedStat[] {
+  const latest = years.at(-1);
+  if (!latest) return [];
+  const highest = latest.seats[0];
+  return [
+    usdStat({
+      key: 'median-allowance',
+      label: `Typical office allowance, ${latest.year}`,
+      value: latest.median,
+      periodLabel: String(latest.year),
+      plainNote: `Half of the ${latest.seats.length.toLocaleString('en-US')} House offices may spend more than this in the year`,
+      scopeNote: 'A spending limit, not money spent',
+      stafferNote: 'house_allowance_summary_values · median by seat',
+      targetSectionId: 'office-largest-allowances',
+    }),
+    usdStat({
+      key: 'total-allowance',
+      label: `All House offices, ${latest.year}`,
+      value: latest.seats.reduce((sum, s) => sum + s.amount, 0),
+      periodLabel: String(latest.year),
+      plainNote: `Allowances of ${latest.seats.length.toLocaleString('en-US')} offices, including delegates`,
+      stafferNote: 'house_allowance_summary_values · sum by seat',
+    }),
+    usdStat({
+      key: 'highest-allowance',
+      label: `Largest allowance, ${latest.year}`,
+      value: highest.amount,
+      periodLabel: String(latest.year),
+      plainNote: `${highest.member}, ${seatName(highest.seat)}`,
+      stafferNote: 'house_allowance_summary_values · largest seat',
+      targetSectionId: 'office-largest-allowances',
+    }),
+  ];
+}
 
 export function transformOfficeSpending(
   base: InsightDashboard,
@@ -15,18 +174,13 @@ export function transformOfficeSpending(
   updatedDate: string,
   allowancePages: ExtendedTableSlice,
   activityReports: ExtendedTableSlice,
-  houseDisclosureCount: number
+  houseDisclosureCount: number,
+  allowanceAmounts: Record<string, unknown>[] = []
 ): InsightDashboard {
-  const parsedPages = allowancePages.rows.filter(
-    (row) => row.page_status === 'allowance_summary_read'
-  );
-  const byYear = topCounts(allowancePages.rows, 'report_year', 'Undated')
-    .sort((a, b) => b.key.localeCompare(a.key))
-    .slice(0, 7);
-  const totalExtractedRecords = parsedPages.reduce(
-    (s, r) => s + num(r.record_count),
-    0
-  );
+  const years = allowancesByYear(allowanceAmounts);
+  const latest = years.at(-1);
+  const lowest = [...years].sort((a, b) => a.median - b.median)[0];
+  const pagesNote = otherPagesNote(allowancePages.rows);
   const reports = committeeReports(activityReports.rows);
   const differing = reports.filter((report) => report.differingCounts).length;
   const rows: DataTableRow[] = reports.map(
@@ -36,11 +190,12 @@ export function transformOfficeSpending(
         report: meta.reportCitation || packageId,
         committee:
           [meta.chamber, committee || rawTitle].filter(Boolean).join(' ') ||
-          'Name unavailable',
+          'Committee not named',
         congress: meta.periodLabel || 'Not stated',
         bills: bills || 'Not stated',
         issued: date || 'Undated',
       },
+      sortValues: { issued: date || '' },
       cellHrefs: meta.govInfoUrl
         ? {
             report: {
@@ -52,56 +207,70 @@ export function transformOfficeSpending(
     })
   );
 
+  const headline = latest
+    ? `A typical House office may spend ${formatUsdCompact(latest.median)} in ${latest.year}${lowest && lowest.year < latest.year ? `, up from a low of ${formatUsdCompact(lowest.median)} in ${lowest.year}` : ''}`
+    : 'House office allowances are not available';
+
   return {
     ...base,
     updatedDate,
     releaseId,
     dataSource: 'live',
-    cardHeadline: `${allowancePages.totalRows.toLocaleString('en-US')} House allowance pages and ${reports.length} committee reports`,
-    cardSummary: `${parsedPages.length.toLocaleString('en-US')} of ${allowancePages.totalRows.toLocaleString('en-US')} House allowance pages yielded ${totalExtractedRecords.toLocaleString('en-US')} entries. Browse ${reports.length} House and Senate committee reports by issue date.`,
+    cardHeadline: headline,
+    cardSummary: `${headline}. The allowance is the yearly limit for staff, travel, mail and rent, not what each office spent. Amounts are not adjusted for inflation.`,
+    takeaways: [
+      ...(latest
+        ? [
+            `${latest.seats[0].member} has the largest ${latest.year} allowance, ${formatUsdCompact(latest.seats[0].amount)}.`,
+          ]
+        : []),
+      `The data also lists ${reports.length} reports in which House and Senate committees describe their own work.`,
+    ],
     stats: [
-      {
-        label: 'Allowance pages',
-        value: allowancePages.totalRows.toLocaleString('en-US'),
-        plainNote: `${(allowancePages.totalRows - parsedPages.length).toLocaleString('en-US')} pages could not be read`,
-        stafferNote: 'Total rows in house_allowance_summary_pages',
-      },
-      {
-        label: 'Allowance entries',
-        value: totalExtractedRecords.toLocaleString('en-US'),
-        plainNote: `From ${parsedPages.length.toLocaleString('en-US')} readable pages`,
-        stafferNote: 'Sum of record_count across summary pages',
-      },
-      {
+      ...allowanceStats(years),
+      countStat({
+        key: 'committee-reports',
         label: 'Activity reports',
-        value: String(reports.length),
-        plainNote: `${reports.length} reports across ${activityReports.rows.length} text versions`,
-        stafferNote: 'Distinct GovInfo package IDs',
-      },
-      {
+        value: reports.length,
+        plainNote: 'Reports in which House and Senate committees describe their own work',
+        stafferNote: 'house_activity_reports · distinct reports',
+        targetSectionId: 'office-committee-activity',
+      }),
+      countStat({
+        key: 'allowance-pages',
+        label: 'Allowance pages',
+        value: allowancePages.totalRows,
+        plainNote: `Pages of the House spending reports behind these figures. ${pagesNote}.`,
+        stafferNote: 'house_allowance_summary_pages · rows',
+      }),
+      countStat({
+        key: 'house-disclosures',
         label: 'House disclosures',
-        value: houseDisclosureCount.toLocaleString('en-US'),
-        plainNote: 'House financial disclosure index entries across filing types',
-        stafferNote: 'Total rows in house_disclosure_filings',
-      },
+        value: houseDisclosureCount,
+        plainNote: 'Personal financial filings by House members, candidates and staff',
+        stafferNote: 'house_disclosure_filings · rows',
+      }),
     ],
     comparisonChart: {
       id: 'office-allowance-by-year',
-      sourceTable: 'house_allowance_summary_pages',
-      title: 'House allowance summary coverage by year',
+      sourceTable: 'house_allowance_summary_values',
+      title: 'Typical House office allowance, by year',
       subtitle:
-        'Pages in the seven latest reporting years, including pages without usable entries. The last year may be incomplete.',
-      primarySeriesName: 'Summary pages',
-      unit: 'count',
+        'The middle yearly spending limit across all House offices. Not adjusted for inflation, and not what offices spent.',
+      primarySeriesName: 'Median allowance',
+      unit: 'usd',
       points: makeBars(
-        byYear.map((y) => ({
-          label: `Year ${y.key}`,
-          value: y.count,
-          valueLabel: `${y.count.toLocaleString('en-US')} pages`,
-        }))
+        years.map((y) => ({
+          label: String(y.year),
+          value: y.median,
+          valueLabel: formatUsdCompact(y.median),
+          meta: `${y.seats.length.toLocaleString('en-US')} offices`,
+        })),
+        years.length
       ),
     },
     tables: [
+      ...(latest ? [allowanceTable(latest)] : []),
       {
         id: 'office-committee-activity',
         title: 'House and Senate committee reports',
@@ -131,14 +300,26 @@ export function transformOfficeSpending(
 export async function buildOfficeSpendingInsight(
   ctx: ExtendedInsightContext
 ): Promise<InsightDashboard> {
-  const [allowancePages, activityReports, houseDisclosures] = await Promise.all([
+  const houseDisclosures = ctx.count('house_disclosure_filings');
+  const [allowancePages, activityReports, allowanceAmounts] = await Promise.all([
     ctx.read(
       'house_allowance_summary_pages',
-      ['report_year', 'record_count', 'page_status'],
+      ['page_status'],
       5_000
     ),
     ctx.read('house_activity_reports', REPORT_COLUMNS, 1_000),
-    ctx.count('house_disclosure_filings'),
+    ctx.read(
+      'house_allowance_summary_values',
+      [
+        'allowance_year',
+        'report_period_start',
+        'state_literal',
+        'district_literal',
+        'label',
+        'value_decimal',
+      ],
+      60_000
+    ),
   ]);
   return transformOfficeSpending(
     ctx.base,
@@ -146,6 +327,7 @@ export async function buildOfficeSpendingInsight(
     ctx.updatedDate,
     allowancePages,
     activityReports,
-    houseDisclosures.totalRows
+    houseDisclosures.totalRows,
+    allowanceAmounts.rows
   );
 }

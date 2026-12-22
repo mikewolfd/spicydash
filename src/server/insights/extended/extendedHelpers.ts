@@ -4,28 +4,12 @@ import type { InsightDashboard } from '../../../types/entities.ts';
 import {
   asString as str,
   formatIsoDate,
+  formatUtcShortDate,
 } from '../../../utils/civicPrimitives.ts';
 import type { ExtendedManifestView } from '../../core/parquetSlice.ts';
 import type { DashboardSources } from '../../dashboardSources.ts';
 
-export type ExtendedLiveInsightId =
-  | 'insight-contracting-atlas'
-  | 'insight-office-spending'
-  | 'insight-foreign-footprint'
-  | 'insight-nonprofit-grant-flow'
-  | 'insight-fec-fara-enforcement'
-  | 'insight-three-branch-trading'
-  | 'insight-judicial-recusal'
-  | 'insight-bill-diffs'
-  | 'insight-exec-leg-friction'
-  | 'insight-loper-bright-risk'
-  | 'insight-telecom-independent'
-  | 'insight-gao-oversight'
-  | 'insight-provider-integrity'
-  | 'insight-judiciary-precedent'
-  | 'insight-corporate-distress';
-
-export const EXTENDED_LIVE_INSIGHT_IDS = new Set<string>([
+const EXTENDED_IDS = [
   'insight-contracting-atlas',
   'insight-office-spending',
   'insight-foreign-footprint',
@@ -41,7 +25,12 @@ export const EXTENDED_LIVE_INSIGHT_IDS = new Set<string>([
   'insight-provider-integrity',
   'insight-judiciary-precedent',
   'insight-corporate-distress',
-]);
+] as const;
+
+export type ExtendedLiveInsightId = (typeof EXTENDED_IDS)[number];
+
+/** Typed as strings so that callers can test any ID against it. */
+export const EXTENDED_LIVE_INSIGHT_IDS: ReadonlySet<string> = new Set<string>(EXTENDED_IDS);
 
 export interface ExtendedTableSlice {
   rows: Record<string, unknown>[];
@@ -81,18 +70,36 @@ export function formatDateOrFallback(v: unknown, fallback = 'Undated'): string {
   return s ? s.slice(0, 16) : fallback;
 }
 
-export function spanOf(values: Iterable<string>): string {
+function dateBounds(values: Iterable<string>): { start: string; end: string } {
   let start = '';
   let end = '';
   for (const value of values) {
     if (value && (!start || value < start)) start = value;
     if (value > end) end = value;
   }
-  return !start
-    ? 'Dates unavailable'
-    : start === end
-      ? start
-      : `${start} to ${end}`;
+  return { start, end };
+}
+
+export function spanOf(values: Iterable<string>): string {
+  const { start, end } = dateBounds(values);
+  if (!start) return 'Dates unavailable';
+  return start === end ? start : `${start} to ${end}`;
+}
+
+/** A span of ISO dates in reader form, such as "Jan 03, 2023 to Dec 17, 2025". */
+export function readableSpan(values: Iterable<string>): string {
+  const { start, end } = dateBounds(values);
+  if (!start) return 'dates not reported';
+  const [from, to] = [formatUtcShortDate(start, start), formatUtcShortDate(end, end)];
+  return from === to ? from : `${from} to ${to}`;
+}
+
+/** The years of a span of ISO dates, such as "2023 to 2025", for headlines. */
+export function yearSpan(values: Iterable<string>): string {
+  const { start, end } = dateBounds(values);
+  if (!start) return 'dates not reported';
+  const [from, to] = [start.slice(0, 4), end.slice(0, 4)];
+  return from === to ? from : `${from} to ${to}`;
 }
 
 export function makeBars(

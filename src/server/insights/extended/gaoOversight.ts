@@ -3,9 +3,11 @@ import type { InsightDashboard } from '../../../types/entities.ts';
 import {
   asString as str,
   formatIsoDate,
+  formatUtcShortDate,
 } from '../../../utils/civicPrimitives.ts';
 import { composeOfficialSourceLink } from '../../../utils/officialUrlComposer.ts';
 import { reportedYes } from '../../dashboardSources.ts';
+import { countStat } from '../insightStats.ts';
 import {
   formatDateOrFallback,
   makeBars,
@@ -29,7 +31,7 @@ export function transformGaoOversight(
   const openReportSet = new Set(
     openRecs.map((r) => str(r.publication_number)).filter(Boolean)
   );
-  const byAgency = topCounts(openRecs, 'agency', 'Unspecified agency').slice(
+  const byAgency = topCounts(openRecs, 'agency', 'Agency not reported').slice(
     0,
     7
   );
@@ -43,7 +45,7 @@ export function transformGaoOversight(
     .slice(0, 15);
 
   const rows: DataTableRow[] = recentOpen.map((r, idx) => {
-    const pubNum = str(r.publication_number, 'GAO');
+    const pubNum = str(r.publication_number, 'Not reported');
     const gaoLink = composeOfficialSourceLink(pubNum, 'gaoReport');
     const cellHrefs: NonNullable<DataTableRow['cellHrefs']> = {};
     if (gaoLink) {
@@ -56,61 +58,82 @@ export function transformGaoOversight(
         reportNum: pubNum,
         title: str(r.publication_title, 'GAO report'),
         recommendation: str(r.recommendation, 'Text unavailable'),
-        agency: str(r.agency, 'Recipient unavailable'),
+        agency: str(r.agency, 'Not reported'),
         status: str(r.status, 'Open'),
         published: formatDateOrFallback(r.publication_date),
       },
       cellHrefs: Object.keys(cellHrefs).length > 0 ? cellHrefs : undefined,
+      sortValues: { published: formatIsoDate(r.publication_date) },
     };
   });
 
-  const recsScope = `of ${recs.totalRows.toLocaleString('en-US')} tracked recommendations`;
+  const snapshot = openRecs.reduce((latest, r) => {
+    const seen = formatIsoDate(r.last_seen);
+    return seen > latest ? seen : latest;
+  }, '');
+  const asOf = snapshot ? ` on ${formatUtcShortDate(snapshot)}` : '';
+  const dropped = recs.rows.length - openRecs.length;
+  const open = openRecs.length.toLocaleString('en-US');
+  const top = byAgency[0];
+  const headline = top
+    ? `${top.key} has the most open GAO recommendations: ${top.count.toLocaleString('en-US')} of ${open}${asOf}`
+    : 'No open GAO recommendations are on record';
 
   return {
     ...base,
     updatedDate,
     releaseId,
     dataSource: 'live',
-    cardHeadline: `${openRecs.length.toLocaleString('en-US')} open GAO recommendations across ${openAgencySet.size.toLocaleString('en-US')} recipients`,
-    cardSummary: `${openRecs.length.toLocaleString('en-US')} recommendations are listed as open across ${openReportSet.size.toLocaleString('en-US')} reports. Review the actions GAO recommended and who received them.`,
-    whyItMatters: `Recommendations listed as open track unresolved GAO audit items separately from the full historical GAO report archive.`,
+    cardHeadline: headline,
+    cardSummary: `${headline}. They come from ${openReportSet.size.toLocaleString('en-US')} reports and are addressed to ${openAgencySet.size.toLocaleString('en-US')} agencies and offices. Closed recommendations are not in this data.`,
+    whyItMatters:
+      'The Government Accountability Office (GAO) checks how agencies spend money and tells them what to fix. A recommendation stays open until GAO agrees it was carried out.',
     takeaways: [
-      `${openRecs.length.toLocaleString('en-US')} ${recsScope} are listed as open across ${openAgencySet.size.toLocaleString('en-US')} recipients and ${openReportSet.size.toLocaleString('en-US')} reports (${priorityOpenRecs.length.toLocaleString('en-US')} priority).`,
-      `${byAgency[0]?.key ?? 'Leading agency'} has the highest open count (${(byAgency[0]?.count ?? 0).toLocaleString('en-US')} open recommendations).`,
-      `The separate GAO reports archive holds ${reportsTotal.toLocaleString('en-US')} published audit reports.`,
+      `${priorityOpenRecs.length.toLocaleString('en-US')} of the ${open} open recommendations are marked as a priority by GAO.`,
+      'This data holds only recommendations that are or were recently open, so it cannot show how often agencies follow GAO advice.',
     ],
     stats: [
-      {
+      countStat({
+        key: 'open',
         label: 'Open recommendations',
-        value: openRecs.length.toLocaleString('en-US'),
-        plainNote: `${openAgencySet.size.toLocaleString('en-US')} recipients · ${openReportSet.size.toLocaleString('en-US')} reports`,
-        scopeNote: 'Items listed as open by GAO',
-        stafferNote: 'Rows where listed_open === true in gao_recommendations',
-      },
-      {
+        value: openRecs.length,
+        asOfDate: snapshot || undefined,
+        plainNote: `From ${openReportSet.size.toLocaleString('en-US')} reports, to ${openAgencySet.size.toLocaleString('en-US')} agencies and offices`,
+        scopeNote: `On GAO's open list${asOf}. Closed ones are not in this data.`,
+        stafferNote: 'gao_recommendations · listed_open',
+        targetSectionId: 'gao-open-recommendations-table',
+      }),
+      countStat({
+        key: 'priority',
         label: 'Priority open items',
-        value: priorityOpenRecs.length.toLocaleString('en-US'),
-        plainNote: 'High-priority open GAO items',
-        stafferNote:
-          'listed_open=true and priority flagged in gao_recommendations',
-      },
-      {
-        label: 'Tracked recommendations',
-        value: recs.totalRows.toLocaleString('en-US'),
-        plainNote: 'All tracked GAO recommendations',
-        stafferNote: 'Total rows in gao_recommendations',
-      },
-      {
+        value: priorityOpenRecs.length,
+        plainNote: 'The ones GAO says matter most',
+        stafferNote: 'gao_recommendations · listed_open and priority',
+      }),
+      ...(dropped > 0
+        ? [
+            countStat({
+              key: 'dropped',
+              label: 'Recently left the open list',
+              value: dropped,
+              plainNote: `Seen as open earlier, but no longer on GAO's open list${asOf}`,
+              scopeNote: 'The data does not say how they were settled',
+              stafferNote: 'gao_recommendations · no longer listed_open',
+            }),
+          ]
+        : []),
+      countStat({
+        key: 'reports',
         label: 'Published GAO reports',
-        value: reportsTotal.toLocaleString('en-US'),
-        plainNote: 'Separate GAO report archive',
-        stafferNote: 'Total rows in gao_reports',
-      },
+        value: reportsTotal,
+        plainNote: 'All reports in the separate GAO archive',
+        stafferNote: 'gao_reports · rows',
+      }),
     ],
     comparisonChart: {
       id: 'gao-open-by-agency',
-      title: 'Recipients with the most open GAO recommendations',
-      subtitle: `Recommendations listed as open (${openRecs.length.toLocaleString('en-US')} open across ${openAgencySet.size.toLocaleString('en-US')} recipients and ${openReportSet.size.toLocaleString('en-US')} reports).`,
+      title: 'Who has the most open GAO recommendations',
+      subtitle: `Recommendations on GAO's open list${asOf}, by the agency or office that must act.`,
       sourceTable: 'gao_recommendations',
       primarySeriesName: 'Open recommendations',
       unit: 'count',
@@ -125,13 +148,14 @@ export function transformGaoOversight(
     tables: [
       {
         id: 'gao-open-recommendations-table',
-        title: 'Recent open GAO recommendations',
-        subtitle: `Recommendations listed as open (${openRecs.length.toLocaleString('en-US')} across ${openReportSet.size.toLocaleString('en-US')} reports), linked to GAO.gov.`,
+        title: 'Newest open GAO recommendations',
+        subtitle: `The ${rows.length} newest of ${open} open recommendations, linked to GAO.gov.`,
+        totalMatches: openRecs.length,
         sourceTable: 'gao_recommendations',
         columns: [
           { key: 'reportNum', label: 'GAO report number', mono: true, officialIdType: 'gao' },
           { key: 'published', label: 'Published', mono: true },
-          { key: 'agency', label: 'Recipient' },
+          { key: 'agency', label: 'Agency' },
           { key: 'status', label: 'Status' },
           { key: 'title', label: 'Report title', fullWidth: true },
           { key: 'recommendation', label: 'Recommended action', fullWidth: true },
@@ -145,23 +169,22 @@ export function transformGaoOversight(
 export async function buildGaoOversightInsight(
   ctx: ExtendedInsightContext
 ): Promise<InsightDashboard> {
-  const [recs, reports] = await Promise.all([
-    ctx.read(
-      'gao_recommendations',
-      [
-        'publication_number',
-        'publication_title',
-        'recommendation',
-        'publication_date',
-        'agency',
-        'status',
-        'listed_open',
-        'priority',
-      ],
-      10_000
-    ),
-    ctx.count('gao_reports'),
-  ]);
+  const reports = ctx.count('gao_reports');
+  const recs = await ctx.read(
+    'gao_recommendations',
+    [
+      'publication_number',
+      'publication_title',
+      'recommendation',
+      'publication_date',
+      'agency',
+      'status',
+      'listed_open',
+      'priority',
+      'last_seen',
+    ],
+    10_000
+  );
   return transformGaoOversight(
     ctx.base,
     ctx.releaseId,

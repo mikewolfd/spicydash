@@ -1,5 +1,5 @@
 import {
-  titleCaseOrg,
+  candidateNameInOrder,
   toIsoDate,
   toNum,
   type FecOutsideProfileRow,
@@ -21,6 +21,8 @@ export interface CycleSpenderAgg {
 
 export interface LobbyingMetrics {
   latestYear: number;
+  /** Quarters of the year that have reports, or 0 when the rows do not name a quarter. */
+  quartersReported: number;
   selectedProfilesCount: number;
   unresolvedProfilesCount: number;
   totalFirmIncomeUsd: number;
@@ -41,26 +43,68 @@ export interface FecCycleMetrics {
   topSpenders: CycleSpenderAgg[];
 }
 
+const MIN_YEAR_REPORTS = 50;
+const QUARTERS_PER_YEAR = 4;
+
+function isSelected(row: LobbyQuarterlyRow): boolean {
+  return String(row.selection_status ?? 'selected').trim().toLowerCase() === 'selected';
+}
+
+/**
+ * The newest year with reports for all four quarters. A year in progress would make
+ * a few weeks of filings look like a collapse in lobbying, so it is used only when
+ * no complete year exists, and then `quartersReported` says how much of it there is.
+ */
+function pickReportingYear(rows: LobbyQuarterlyRow[]): {
+  latestYear: number;
+  quartersReported: number;
+} {
+  const years = new Map<number, { count: number; quarters: Map<string, number> }>();
+  for (const row of rows) {
+    const year = Math.round(toNum(row.filing_year));
+    if (!isSelected(row) || year < 2015) continue;
+    const entry = years.get(year) ?? { count: 0, quarters: new Map<string, number>() };
+    entry.count += 1;
+    const quarter = String(row.filing_period ?? '').trim();
+    if (quarter) entry.quarters.set(quarter, (entry.quarters.get(quarter) ?? 0) + 1);
+    years.set(year, entry);
+  }
+  const newestFirst = [...years.entries()].sort((a, b) => b[0] - a[0]);
+  const withVolume = newestFirst.filter(([, y]) => y.count >= MIN_YEAR_REPORTS);
+  // A quarter counts once it has at least half as many reports as the busiest one.
+  const fullQuarters = (quarters: Map<string, number>): number => {
+    const busiest = Math.max(0, ...quarters.values());
+    return [...quarters.values()].filter((n) => n * 2 >= busiest).length;
+  };
+  const best =
+    withVolume.find(([, y]) => fullQuarters(y.quarters) >= QUARTERS_PER_YEAR) ??
+    withVolume[0] ??
+    newestFirst[0];
+  return best
+    ? { latestYear: best[0], quartersReported: fullQuarters(best[1].quarters) }
+    : { latestYear: 0, quartersReported: 0 };
+}
+
+/** Adds an amount under the registrant's Senate ID, or its name when no ID is given. */
+function addToRegistrant(
+  totals: Map<string, { name: string; amount: number; filings: number }>,
+  row: LobbyQuarterlyRow,
+  amount: number
+): void {
+  const name = String(row.registrant_name ?? row.client_name ?? '').trim();
+  const key = String(row.registrant_id ?? '').trim() || name.toLowerCase();
+  if (!key || !name) return;
+  const current = totals.get(key) ?? { name, amount: 0, filings: 0 };
+  current.amount += amount;
+  current.filings += 1;
+  totals.set(key, current);
+}
+
 export function aggregateLobbyingMetrics(
   lobbyQuarterly: LobbyQuarterlyRow[],
   lobbyIssues: LobbyIssueRow[]
 ): LobbyingMetrics {
-  const yearCounts = new Map<number, number>();
-  for (const r of lobbyQuarterly) {
-    const status = String(r.selection_status ?? 'selected').trim().toLowerCase();
-    if (status !== 'selected') continue;
-    const y = Math.round(toNum(r.filing_year));
-    if (y >= 2015) yearCounts.set(y, (yearCounts.get(y) ?? 0) + 1);
-  }
-  const yearsWithVolume = [...yearCounts.entries()]
-    .filter(([, count]) => count >= 50)
-    .map(([y]) => y)
-    .sort((a, b) => a - b);
-  const allLobbyYears = [...yearCounts.keys()].sort((a, b) => a - b);
-  const latestYear =
-    yearsWithVolume[yearsWithVolume.length - 1] ??
-    allLobbyYears[allLobbyYears.length - 1] ??
-    0;
+  const { latestYear, quartersReported } = pickReportingYear(lobbyQuarterly);
 
   // Overlap policy: NEVER sum reported firm income with in-house expenses because
   // in-house expenses can include fees paid to outside lobbying firms.
@@ -68,41 +112,25 @@ export function aggregateLobbyingMetrics(
   let unresolvedProfilesCount = 0;
   let totalFirmIncomeUsd = 0;
   let totalInHouseExpensesUsd = 0;
-  const inHouseAgg = new Map<string, { expenses: number; filings: number }>();
-  const firmIncomeAgg = new Map<string, { income: number; filings: number }>();
+  const inHouseAgg = new Map<string, { name: string; amount: number; filings: number }>();
+  const firmIncomeAgg = new Map<string, { name: string; amount: number; filings: number }>();
 
-  if (latestYear > 0) {
-    for (const r of lobbyQuarterly) {
-      if (Math.round(toNum(r.filing_year)) !== latestYear) continue;
-      const status = String(r.selection_status ?? 'selected').trim().toLowerCase();
-      if (status !== 'selected') {
-        unresolvedProfilesCount += 1;
-        continue;
-      }
-      selectedProfilesCount += 1;
-      const inc = toNum(r.income);
-      const exp = toNum(r.expenses);
-
-      if (exp > 0) {
-        totalInHouseExpensesUsd += exp;
-        const orgName = String(r.client_name ?? r.registrant_name ?? '').trim();
-        if (orgName) {
-          const cur = inHouseAgg.get(orgName) ?? { expenses: 0, filings: 0 };
-          cur.expenses += exp;
-          cur.filings += 1;
-          inHouseAgg.set(orgName, cur);
-        }
-      }
-      if (inc > 0) {
-        totalFirmIncomeUsd += inc;
-        const firmName = String(r.registrant_name ?? r.client_name ?? '').trim();
-        if (firmName) {
-          const cur = firmIncomeAgg.get(firmName) ?? { income: 0, filings: 0 };
-          cur.income += inc;
-          cur.filings += 1;
-          firmIncomeAgg.set(firmName, cur);
-        }
-      }
+  for (const r of lobbyQuarterly) {
+    if (!latestYear || Math.round(toNum(r.filing_year)) !== latestYear) continue;
+    if (!isSelected(r)) {
+      unresolvedProfilesCount += 1;
+      continue;
+    }
+    selectedProfilesCount += 1;
+    const inc = toNum(r.income);
+    const exp = toNum(r.expenses);
+    if (exp > 0) {
+      totalInHouseExpensesUsd += exp;
+      addToRegistrant(inHouseAgg, r, exp);
+    }
+    if (inc > 0) {
+      totalFirmIncomeUsd += inc;
+      addToRegistrant(firmIncomeAgg, r, inc);
     }
   }
 
@@ -127,15 +155,24 @@ export function aggregateLobbyingMetrics(
   const topIssues = [...issueAgg.entries()]
     .sort((a, b) => Math.max(b[1].inHouse, b[1].firmIncome) - Math.max(a[1].inHouse, a[1].firmIncome))
     .slice(0, 6);
-  const topInHouse = [...inHouseAgg.entries()]
-    .sort((a, b) => b[1].expenses - a[1].expenses)
-    .slice(0, 6);
-  const topFirms = [...firmIncomeAgg.entries()]
-    .sort((a, b) => b[1].income - a[1].income)
-    .slice(0, 6);
+  const topInHouse = [...inHouseAgg.values()]
+    .sort((a, b) => b.amount - a.amount)
+    .slice(0, 6)
+    .map((o): [string, { expenses: number; filings: number }] => [
+      o.name,
+      { expenses: o.amount, filings: o.filings },
+    ]);
+  const topFirms = [...firmIncomeAgg.values()]
+    .sort((a, b) => b.amount - a.amount)
+    .slice(0, 6)
+    .map((f): [string, { income: number; filings: number }] => [
+      f.name,
+      { income: f.amount, filings: f.filings },
+    ]);
 
   return {
     latestYear,
+    quartersReported,
     selectedProfilesCount,
     unresolvedProfilesCount,
     totalFirmIncomeUsd,
@@ -215,7 +252,7 @@ export function aggregateFecOutsideSpending(
     if (candKey) bucket.spenderCandidates.add(candKey);
 
     if (name) {
-      const spenderKey = name.toLowerCase();
+      const spenderKey = String(r.spender_id ?? '').trim() || name.toLowerCase();
       const cur = bucket.spenders.get(spenderKey) ?? {
         name,
         cycle,
@@ -233,7 +270,7 @@ export function aggregateFecOutsideSpending(
       else cur.other += amt;
       if (amt > cur.topCandAmt && r.candidate_name) {
         cur.topCandAmt = amt;
-        cur.topCandidate = titleCaseOrg(String(r.candidate_name));
+        cur.topCandidate = candidateNameInOrder(String(r.candidate_name));
       }
       bucket.spenders.set(spenderKey, cur);
     }

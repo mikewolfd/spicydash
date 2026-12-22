@@ -4,15 +4,41 @@ import {
   asString as str,
   formatIsoDate,
 } from '../../../utils/civicPrimitives.ts';
-import { formatRowCount } from '../../../utils/formatters.ts';
+import { countStat } from '../insightStats.ts';
+import { cfrTitleLabel } from './cfrTitles.ts';
 import {
   formatDateOrFallback,
   makeBars,
-  spanOf,
+  readableSpan,
   topCounts,
+  yearSpan,
   type ExtendedInsightContext,
   type ExtendedTableSlice,
 } from './extendedHelpers.ts';
+
+function toDocketRow(row: Record<string, unknown>, idx: number): DataTableRow {
+  const docketId = str(row.cl_docket_id);
+  const caseName = str(row.case_name, 'Case name not reported');
+  const link = /^\d+$/.test(docketId)
+    ? {
+        url: `https://www.courtlistener.com/docket/${docketId}/`,
+        label: `Open ${caseName} on CourtListener`,
+        external: true,
+      }
+    : null;
+  return {
+    id: `agency-case-${docketId || idx}`,
+    cells: {
+      caseName,
+      court: str(row.court, 'Not reported'),
+      docket: str(row.docket_number, 'Not reported'),
+      filed: formatDateOrFallback(row.date_filed),
+      suit: str(row.nature_of_suit),
+    },
+    sortValues: { filed: formatIsoDate(row.date_filed) },
+    cellHrefs: link ? { caseName: link, docket: link } : undefined,
+  };
+}
 
 export function transformLoperBrightRisk(
   base: InsightDashboard,
@@ -23,10 +49,9 @@ export function transformLoperBrightRisk(
   dockets: ExtendedTableSlice
 ): InsightDashboard {
   const byCfrTitle = topCounts(cfrRefs.rows, 'title', '').slice(0, 7);
-  const dates = spanOf(
-    cfrRefs.rows.map((r) => formatIsoDate(r.publication_date))
-  );
-  const tableSource = dockets.rows
+  const published = cfrRefs.rows.map((r) => formatIsoDate(r.publication_date));
+  const dates = readableSpan(published);
+  const reviewCases = dockets.rows
     .filter((r) =>
       /\b(?:APA|administrative procedures? act|review (?:or appeal )?of agency)\b/i.test(
         str(r.nature_of_suit)
@@ -34,65 +59,71 @@ export function transformLoperBrightRisk(
     )
     .sort((a, b) =>
       formatIsoDate(b.date_filed).localeCompare(formatIsoDate(a.date_filed))
-    )
-    .slice(0, 12);
-
-  const rows: DataTableRow[] = tableSource.map((r, idx) => ({
-    id: `loper-${idx}`,
-    cells: {
-      caseName: str(r.case_name, 'Federal court case'),
-      court: str(r.court, 'Federal court'),
-      docket: str(r.docket_number, 'N/A'),
-      filed: formatDateOrFallback(r.date_filed),
-      suit: str(r.nature_of_suit),
-    },
-  }));
+    );
+  const rows: DataTableRow[] = reviewCases.slice(0, 12).map(toDocketRow);
+  const citations = cfrRefs.totalRows.toLocaleString('en-US');
+  const top = byCfrTitle[0];
+  const headline = top
+    ? `Rules on ${cfrTitleLabel(top.key)} are cited most in the Federal Register: ${top.count.toLocaleString('en-US')} of ${citations} citations, ${yearSpan(published)}`
+    : 'No citations to federal regulations are on record';
+  const docketNote = `${reviewCases.length.toLocaleString('en-US')} of ${dockets.totalRows.toLocaleString('en-US')} court cases in this selection ask a judge to review an agency decision.`;
 
   return {
     ...base,
     updatedDate,
     releaseId,
     dataSource: 'live',
-    cardHeadline: `${formatRowCount(cfrSectionsTotal)} CFR sections and ${formatRowCount(cfrRefs.totalRows)} Federal Register citations`,
-    cardSummary: `Federal Register documents cited the Code of Federal Regulations ${cfrRefs.totalRows.toLocaleString('en-US')} times from ${dates}. The court records below form a separate collection.`,
+    cardHeadline: headline,
+    cardSummary: `${headline}. ${docketNote}`,
+    takeaways: [docketNote],
     stats: [
-      {
-        label: 'CFR section records',
-        value: cfrSectionsTotal.toLocaleString('en-US'),
-        plainNote:
-          'Section entries in the published Code of Federal Regulations editions',
-        stafferNote: 'Total rows in cfr_sections',
-      },
-      {
+      countStat({
+        key: 'fr-citations',
         label: 'Federal Register citations',
-        value: cfrRefs.totalRows.toLocaleString('en-US'),
-        plainNote: 'References to CFR titles',
-        stafferNote: 'Total rows in federal_register_cfr_references',
-      },
-      {
+        value: cfrRefs.totalRows,
+        plainNote: 'Times a published rule or notice cited federal regulations',
+        scopeNote: `Published ${dates}`,
+        stafferNote: 'federal_register_cfr_references · rows',
+      }),
+      ...(top
+        ? [
+            {
+              label: 'Most cited subject',
+              value: cfrTitleLabel(top.key),
+              plainNote: `${top.count.toLocaleString('en-US')} citations`,
+              stafferNote: 'federal_register_cfr_references · by title',
+            },
+          ]
+        : []),
+      countStat({
+        key: 'agency-review-cases',
         label: 'Court dockets',
-        value: dockets.totalRows.toLocaleString('en-US'),
-        plainNote: 'Selected federal cases in catalog',
-        scopeNote: 'Subset indexed in court_dockets',
-        stafferNote: 'Total rows in court_dockets',
-      },
-      {
-        label: 'Most cited title',
-        value: byCfrTitle.length ? `Title ${byCfrTitle[0].key}` : 'Unavailable',
-        plainNote: `${(byCfrTitle[0]?.count ?? 0).toLocaleString('en-US')} references`,
-        stafferNote: 'Top CFR title across federal_register_cfr_references',
-      },
+        value: reviewCases.length,
+        plainNote: 'Cases that ask a judge to review an agency decision',
+        scopeNote: `From a selection of ${dockets.totalRows.toLocaleString('en-US')} cases, not every federal case`,
+        stafferNote: 'court_dockets · administrative review',
+        targetSectionId: 'loper-admin-dockets',
+      }),
+      countStat({
+        key: 'cfr-entries',
+        label: 'CFR section records',
+        value: cfrSectionsTotal,
+        plainNote: 'Entries in the Code of Federal Regulations data',
+        scopeNote:
+          'Counts headings and more than one yearly edition, so it is larger than the number of rules in force',
+        stafferNote: 'cfr_sections · rows',
+      }),
     ],
     comparisonChart: {
       id: 'loper-cfr-titles',
-      title: 'Most frequently cited Code of Federal Regulations titles',
-      subtitle: `The seven most cited titles across ${cfrRefs.totalRows.toLocaleString('en-US')} references, ${dates}. One document can cite several titles or parts.`,
+      title: 'Regulation subjects cited most in the Federal Register',
+      subtitle: `Citations to each title of the Code of Federal Regulations, ${dates}. One document can cite several titles.`,
       sourceTable: 'federal_register_cfr_references',
-      primarySeriesName: 'FR citations',
+      primarySeriesName: 'Citations',
       unit: 'count',
       points: makeBars(
         byCfrTitle.map((t) => ({
-          label: `CFR Title ${t.key}`,
+          label: cfrTitleLabel(t.key),
           value: t.count,
           valueLabel: `${t.count.toLocaleString('en-US')} citations`,
         }))
@@ -101,17 +132,18 @@ export function transformLoperBrightRisk(
     tables: [
       {
         id: 'loper-admin-dockets',
-        title: 'Recent dockets classified as administrative review',
-        subtitle: `The court’s nature-of-suit field mentions administrative procedure or agency review. Sorted by filing date within ${dockets.totalRows.toLocaleString('en-US')} selected dockets.`,
+        title: 'Newest court cases against agency decisions',
+        subtitle: `The newest of ${reviewCases.length.toLocaleString('en-US')} cases that the court itself files under review of an agency decision.`,
+        totalMatches: reviewCases.length,
         scopeNote:
-          'The docket classification alone does not identify a challenged regulation or the outcome.',
+          'The court label does not say which rule is challenged or who won.',
         sourceTable: 'court_dockets',
         columns: [
           { key: 'caseName', label: 'Case name' },
           { key: 'court', label: 'Court', mono: true },
           { key: 'docket', label: 'Docket number', mono: true },
           { key: 'filed', label: 'Date filed', mono: true },
-          { key: 'suit', label: 'Nature of suit' },
+          { key: 'suit', label: 'Type of case' },
         ],
         rows,
       },
@@ -122,16 +154,16 @@ export function transformLoperBrightRisk(
 export async function buildLoperBrightRiskInsight(
   ctx: ExtendedInsightContext
 ): Promise<InsightDashboard> {
-  const [cfrRefs, cfrSections, dockets] = await Promise.all([
+  const cfrSections = ctx.count('cfr_sections');
+  const [cfrRefs, dockets] = await Promise.all([
     ctx.read(
       'federal_register_cfr_references',
       ['title', 'publication_date'],
       400_000
     ),
-    ctx.count('cfr_sections'),
     ctx.read(
       'court_dockets',
-      ['case_name', 'court', 'docket_number', 'date_filed', 'nature_of_suit'],
+      ['cl_docket_id', 'case_name', 'court', 'docket_number', 'date_filed', 'nature_of_suit'],
       30_000
     ),
   ]);

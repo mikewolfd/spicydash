@@ -1,50 +1,99 @@
 import type { InsightDashboard } from '../../../types/entities.ts';
-import { measuredCounts } from '../../dashboardSources.ts';
+import { titleCaseOrg } from '../core/coreTypes.ts';
+import { directoryDestination } from '../../graph/graphIndexBuilders.ts';
+import { countStat, rankedBars } from '../insightStats.ts';
+import { rankByLinkedRecords } from './entityLinkRankings.ts';
 import type { ExpandedGraphHydrationContext } from './expandedGraphHelpers.ts';
 
 export function hydrateCorporateShadowInsight(
   base: InsightDashboard,
   ctx: ExpandedGraphHydrationContext
 ): InsightDashboard {
-  const { data, relCounts, parentHubs, relationshipSources, relationshipsTable, nowSuffix, entitiesDate } = ctx;
-  const upCount = relCounts.ultimate_parent ?? 0;
-  const connCount = relCounts.connected_organization ?? 0;
-  const topParents = Array.from(parentHubs.entries())
-    .sort((a, b) => b[1].count - a[1].count)
-    .slice(0, 15);
+  const { data, relationshipSources, relationshipsTable, nowSuffix, entitiesDate } = ctx;
+  const subsidiaries = rankByLinkedRecords(data.edges, ['ultimate_parent'], 'subject');
+  const parents = rankByLinkedRecords(data.edges, ['ultimate_parent'], 'object');
+  const sponsoredPacs = rankByLinkedRecords(data.edges, ['connected_organization'], 'subject');
+  const sponsors = rankByLinkedRecords(data.edges, ['connected_organization'], 'object');
+  const topParents = parents.slice(0, 10).map((p) => ({ ...p, name: titleCaseOrg(p.label) }));
+  const top = topParents[0];
+  const summary = top
+    ? `${top.name} has the most subsidiaries on record, ${top.linked.size.toLocaleString('en-US')}. The data links ${subsidiaries.length.toLocaleString('en-US')} subsidiaries to ${parents.length.toLocaleString('en-US')} parent companies, and ${sponsoredPacs.length.toLocaleString('en-US')} political committees to the companies, unions and other groups they name${nowSuffix}.`
+    : `The data links ${sponsoredPacs.length.toLocaleString('en-US')} political committees to the companies, unions and other groups they name${nowSuffix}.`;
 
   return {
     ...base,
     title: 'Corporate parent and committee links',
     ddkTables: relationshipSources,
-    ...measuredCounts(
-      'Parent and committee relationships',
-      'Counts of relationship records' + nowSuffix + ', including historical links.',
-      relationshipsTable,
-      [
-        ['Ultimate parent', upCount, 'Subsidiary to parent links'],
-        ['Connected organization', connCount, 'Political committee to organization links'],
-      ]
-    ),
     dataSource: 'live',
     releaseId: data.entitiesRelease,
     updatedDate: entitiesDate,
-    cardHeadline: `${upCount.toLocaleString('en-US')} corporate parent links and ${connCount.toLocaleString('en-US')} committee-to-organization links`,
-    cardSummary: `Links ${upCount.toLocaleString('en-US')} corporate parent relationships and ${connCount.toLocaleString('en-US')} FEC committee relationships across ${data.edges.length.toLocaleString('en-US')} indexed relationship records${data.projectedAsOfDate ? ` (as of ${data.projectedAsOfDate})` : ''}.`,
-    plainSummary: `Connects parent corporations, subsidiaries, and FEC-affiliated political action committees across ${data.edges.length.toLocaleString('en-US')} indexed relationship records${data.projectedAsOfDate ? ` (as of ${data.projectedAsOfDate})` : ''}.`,
+    cardHeadline: top
+      ? `${top.name} has the most subsidiaries on record: ${top.linked.size.toLocaleString('en-US')}`
+      : `${sponsoredPacs.length.toLocaleString('en-US')} political committees name a connected organization`,
+    cardSummary: summary,
+    plainSummary: summary,
+    stats: [
+      countStat({
+        key: 'subsidiaries',
+        label: 'Subsidiaries linked to a parent company',
+        value: subsidiaries.length,
+        plainNote: `Owned by ${parents.length.toLocaleString('en-US')} parent companies. Past links are included.`,
+        stafferNote: `${relationshipsTable} · ultimate_parent, distinct subsidiaries`,
+      }),
+      countStat({
+        key: 'sponsored-pacs',
+        label: 'Political committees with a connected organization',
+        value: sponsoredPacs.length,
+        plainNote: `They name ${sponsors.length.toLocaleString('en-US')} companies, unions and other groups. Past links are included.`,
+        stafferNote: `${relationshipsTable} · connected_organization, distinct committees`,
+      }),
+    ],
+    comparisonChart: {
+      id: 'parent-companies-by-subsidiaries',
+      title: 'Parent companies with the most subsidiaries on record',
+      subtitle: `Different subsidiaries linked to each parent${nowSuffix}, including past ones. Only subsidiaries that appear in federal records are counted.`,
+      variant: 'horizontal',
+      primarySeriesName: 'Subsidiaries',
+      unit: 'count',
+      sourceTable: relationshipsTable,
+      points: topParents.map((p) => ({
+        label: p.name,
+        primaryValue: p.linked.size,
+        primaryLabel: `${p.linked.size.toLocaleString('en-US')} subsidiaries`,
+        destination: directoryDestination(data, p.id),
+      })),
+    },
     tables: [
       {
         ...base.tables[0],
+        title: 'Groups connected to the most political committees',
+        subtitle: `Different political committees that named each group as their connected organization${nowSuffix}, including past ones. It can be a company, a union, a party or a joint fundraising campaign.`,
         sourceTable: relationshipsTable,
-        rows: topParents.map(([id, h]) => ({
-          id,
+        columns: [
+          { key: 'entity', label: 'Connected group' },
+          { key: 'pacs', label: 'Political committees', align: 'right', mono: true },
+          { key: 'latest', label: 'Newest committee' },
+        ],
+        rows: sponsors.slice(0, 10).map((s) => ({
+          id: s.id,
           cells: {
-            entity: h.label,
-            type: h.type,
-            edges: h.count.toLocaleString('en-US'),
-            conflicts: String(h.conflicts),
+            entity: titleCaseOrg(s.label),
+            pacs: s.linked.size.toLocaleString('en-US'),
+            latest: titleCaseOrg(s.latestLabel),
           },
+          cellDestinations: { entity: directoryDestination(data, s.id) },
+          sortValues: { pacs: s.linked.size },
         })),
+        visual: rankedBars(
+          'Political committees',
+          sponsors.slice(0, 10).map((s) => ({
+            id: s.id,
+            label: titleCaseOrg(s.label),
+            value: s.linked.size,
+            valueLabel: s.linked.size.toLocaleString('en-US'),
+            destination: directoryDestination(data, s.id),
+          }))
+        ),
       },
     ],
   };
