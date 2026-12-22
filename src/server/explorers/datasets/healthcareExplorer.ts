@@ -15,7 +15,7 @@ import {
 import {
   getExplorerEntityLookup,
   type ExplorerEntityLookup,
-} from '../explorerCore.ts';
+} from '../explorerEntityLinking.ts';
 
 const HEALTHCARE_TABS: DashboardExplorerTab[] = [
   { id: 'partd', label: 'Medicare Part D (by manufacturer)', sourceTable: 'cms_part_d_drug_spending' },

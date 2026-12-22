@@ -223,10 +223,127 @@ export function buildMemberDossierTables(
           ? { org: { url: r.url, label: `Open ${r.scorecardTitle}`, external: true } }
           : undefined,
       })),
+      totalMatches: ratings.length,
     });
   }
 
   return tables;
+}
+
+function normMemberNamePart(raw: string): string {
+  return raw
+    .toLowerCase()
+    .replace(/\b(?:jr|sr|ii|iii|iv|v|sen|senator|rep|representative)\b\.?/g, ' ')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function memberNamesMatch(firstNames: string[], lastName: string, candFirst: string, candLast: string): boolean {
+  const l1 = normMemberNamePart(lastName).split(' ').pop() ?? '';
+  const f2 = normMemberNamePart(candFirst).split(' ')[0] ?? '';
+  const l2 = normMemberNamePart(candLast).split(' ').pop() ?? '';
+  if (!l1 || !f2 || !l2 || l1 !== l2) return false;
+  return firstNames.some((fn) => {
+    const f1 = normMemberNamePart(fn).split(' ')[0] ?? '';
+    return Boolean(f1) && f1 === f2;
+  });
+}
+
+function buildMemberDisclosureTable(
+  chamber: 'senate' | 'house',
+  matched: RawDossierRow,
+  txRows: RawDossierRow[],
+  repRows: RawDossierRow[]
+): DataTableSection | null {
+  const officialFirst = s(matched.name_official_full).split(/\s+/)[0] || '';
+  const firstNames = Array.from(new Set([s(matched.name_first), officialFirst].filter(Boolean)));
+  const last = s(matched.name_last);
+  if (firstNames.length === 0 || !last) return null;
+
+  const repIds = new Set<string>();
+  const repUrlById = new Map<string, string>();
+  for (const r of repRows) {
+    const rid = s(r.report_id);
+    if (!rid) continue;
+    if (chamber === 'senate') {
+      const rf = s(r.first_name) || s(r.filer_label).split(/\s+/)[0] || '';
+      const rl = s(r.last_name) || s(r.filer_label).split(/\s+/).pop() || '';
+      if (memberNamesMatch(firstNames, last, rf, rl)) {
+        repIds.add(rid);
+        if (s(r.source_url)) repUrlById.set(rid, s(r.source_url));
+      }
+    } else {
+      const rawFiler = s(r.filer_name_raw);
+      const parts = rawFiler.split(',').map((p) => p.trim());
+      const rf = parts.length >= 2 ? parts[1].split(/\s+/)[0] || '' : rawFiler.split(/\s+/)[0] || '';
+      const rl = parts.length >= 2 ? parts[0] : rawFiler.split(/\s+/).pop() || '';
+      if (memberNamesMatch(firstNames, last, rf, rl)) {
+        repIds.add(rid);
+        if (s(r.source_uri)) repUrlById.set(rid, s(r.source_uri));
+      }
+    }
+  }
+  if (repIds.size === 0) return null;
+
+  const matchedTx = txRows
+    .filter((tx) => repIds.has(s(tx.report_id)))
+    .sort((a, b) =>
+      s(b.transaction_date || b.transaction_date_raw).localeCompare(
+        s(a.transaction_date || a.transaction_date_raw)
+      )
+    );
+  if (matchedTx.length === 0) return null;
+
+  const isSenate = chamber === 'senate';
+  return {
+    id: 'member-financial-disclosures',
+    title: isSenate
+      ? 'Senate stock trades and financial disclosures'
+      : 'House stock trades and financial disclosures',
+    subtitle: isSenate
+      ? 'Periodic transaction reports filed under the STOCK Act (Senate eFD).'
+      : 'Periodic transaction reports filed under the STOCK Act (House Clerk).',
+    sourceTable: isSenate
+      ? 'senate_disclosure_transactions'
+      : 'house_disclosure_transactions',
+    totalMatches: matchedTx.length,
+    scopeNote:
+      matchedTx.length > 40
+        ? `Showing the 40 most recent of ${matchedTx.length.toLocaleString('en-US')} reported trades.`
+        : undefined,
+    columns: [
+      { key: 'date', label: 'Trade date', mono: true },
+      { key: 'asset', label: 'Asset' },
+      { key: 'action', label: 'Type' },
+      { key: 'amount', label: 'Amount range', align: 'right', mono: true },
+    ],
+    rows: matchedTx.slice(0, 40).map((tx, idx) => {
+      const rid = s(tx.report_id);
+      const url = s(tx.source_url) || s(tx.source_uri) || repUrlById.get(rid) || '';
+      const assetBase = s(isSenate ? tx.asset_name : tx.asset_raw, 'Asset');
+      const ticker = isSenate ? s(tx.ticker) : '';
+      const asset = ticker && ticker !== '--' ? `${assetBase} (${ticker})` : assetBase;
+      return {
+        id: `m-tx-${idx}`,
+        cells: {
+          date: formatCleanDateToken(s(isSenate ? tx.transaction_date : tx.transaction_date_raw)) || '—',
+          asset: clip(asset, 110),
+          action: s(isSenate ? tx.transaction_type : tx.action_raw, 'Transaction'),
+          amount: s(tx.amount_raw, '—'),
+        },
+        cellHrefs: url.startsWith('http')
+          ? {
+              asset: {
+                url,
+                label: isSenate ? 'Open Senate eFD filing' : 'Open House Clerk PDF',
+                external: true,
+              },
+            }
+          : undefined,
+      };
+    }),
+  };
 }
 
 export function transformMemberOfCongressDossier(
@@ -239,7 +356,8 @@ export function transformMemberOfCongressDossier(
   scMetaRows: RawDossierRow[],
   scRatingRows: RawDossierRow[],
   billsCoverage?: CoverageState,
-  ratingsCoverage?: CoverageState
+  ratingsCoverage?: CoverageState,
+  disclosureTable?: DataTableSection | null
 ): LiveArchetypeDossier {
   const bioguideId = s(matched.bioguide_id);
   const fullName =
@@ -282,6 +400,9 @@ export function transformMemberOfCongressDossier(
     firstYear && lastYear ? `${firstYear}–${lastYear}` : firstYear || lastYear || 'Recorded';
 
   const tables = buildMemberDossierTables(memberTerms, sponsoredBills, ratings);
+  if (disclosureTable) {
+    tables.push(disclosureTable);
+  }
 
   const effBillsCov: CoverageState =
     billsCoverage?.state === 'partial_sample' || billsCoverage?.state === 'failed' || billsCoverage?.state === 'not_loaded'
@@ -331,6 +452,19 @@ export function transformMemberOfCongressDossier(
       targetSectionId: ratings.length > 0 ? 'member-scorecards' : undefined,
       plainNote: 'Recorded advocacy voting scores across all indexed scorecards.',
       stafferNote: 'scorecard_member_ratings joined via scorecard_member_links (full row-group scan).',
+    });
+  }
+  if (disclosureTable && (disclosureTable.totalMatches ?? disclosureTable.rows.length) > 0) {
+    const tradeCount = disclosureTable.totalMatches ?? disclosureTable.rows.length;
+    stats.push({
+      label: 'Stock trades',
+      value: tradeCount.toLocaleString('en-US'),
+      unit: tradeCount === 1 ? 'trade' : 'trades',
+      scopeNote: disclosureTable.sourceTable === 'senate_disclosure_transactions' ? 'Senate eFD' : 'House Clerk',
+      coverage: { state: 'complete', count: tradeCount },
+      targetSectionId: 'member-financial-disclosures',
+      plainNote: 'Reported stock and bond transactions under the STOCK Act.',
+      stafferNote: `${disclosureTable.sourceTable} matched by member name.`,
     });
   }
 
@@ -504,6 +638,46 @@ export async function buildMemberOfCongressDossier(
     }
   }
 
+  const memberChamberRaw = s(
+    termsSlice.rows
+      .filter((t) => s(t.bioguide_id).toLowerCase() === bioguideId.toLowerCase())
+      .sort((a, b) => s(b.term_start).localeCompare(s(a.term_start)))[0]?.term_type ||
+      matched.current_term_type
+  ).toLowerCase();
+
+  let disclosureTable: DataTableSection | null = null;
+  if (memberChamberRaw === 'sen' || memberChamberRaw === 'rep') {
+    const isSen = memberChamberRaw === 'sen';
+    const [txSlice, repSlice] = await Promise.all([
+      readCachedDossierSlice(
+        isSen ? 'senate_disclosure_transactions' : 'house_disclosure_transactions',
+        isSen
+          ? ['report_id', 'transaction_date', 'asset_name', 'ticker', 'transaction_type', 'amount_raw', 'source_url']
+          : ['report_id', 'transaction_date_raw', 'asset_raw', 'action_raw', 'amount_raw', 'source_uri'],
+        2000
+      ).catch((err) => {
+        logDegradedRead('memberOfCongressDossier', 'disclosure_transactions', err);
+        return { rows: [] as RawDossierRow[], coverage: { state: 'failed' as const, reason: 'unavailable' } };
+      }),
+      readCachedDossierSlice(
+        isSen ? 'senate_disclosure_reports' : 'house_disclosure_reports',
+        isSen
+          ? ['report_id', 'first_name', 'last_name', 'filer_label', 'source_url']
+          : ['report_id', 'filer_name_raw', 'source_uri'],
+        1000
+      ).catch((err) => {
+        logDegradedRead('memberOfCongressDossier', 'disclosure_reports', err);
+        return { rows: [] as RawDossierRow[], coverage: { state: 'failed' as const, reason: 'unavailable' } };
+      }),
+    ]);
+    disclosureTable = buildMemberDisclosureTable(
+      isSen ? 'senate' : 'house',
+      matched,
+      txSlice.rows,
+      repSlice.rows
+    );
+  }
+
   return transformMemberOfCongressDossier(
     spec,
     rollupMode,
@@ -514,6 +688,7 @@ export async function buildMemberOfCongressDossier(
     scMetaSlice.rows,
     ratingRows,
     billsRes.coverage,
-    ratingsCoverage
+    ratingsCoverage,
+    disclosureTable
   );
 }

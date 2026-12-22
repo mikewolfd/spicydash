@@ -4,7 +4,8 @@ import { DASHBOARD_DIRECTORY_26 } from '../../data/dashboardDirectory.ts';
 import type { DataTableRow } from '../../types/visualizations.ts';
 import { formatCourtName } from '../../utils/civicLabelFormatters.ts';
 import { buildCsvDocument } from '../../utils/displayNormalization.ts';
-import { buildDossierAppearsIn, buildDossierPolicyTopics } from '../../utils/recordNextQuestions.ts';
+import { buildDossierAppearsIn, buildDossierPolicyTopics } from '../../utils/dossierAppearsIn.ts';
+import { buildRecordNextQuestions } from '../../utils/recordNextQuestions.ts';
 import { CANONICAL_EXPLORER_REGISTRY } from './canonicalExplorerRegistry.ts';
 import { transformCongressBillsCatalog } from './datasets/billDiffsExplorer.ts';
 import { transformBudgetHistoryRows } from './datasets/budgetExplorer.ts';
@@ -295,7 +296,7 @@ test('E2/E3 transforms: bankruptcy court labels, FCC casing, Part D scope split,
     ],
   });
   assert.ok(appearsIn.some((item) => item.slug === 'supreme-court-cases' && item.count === 42));
-  assert.ok(appearsIn.some((item) => item.slug === 'agency-court-challenges' && item.count === 1));
+  assert.ok(!appearsIn.some((item) => item.slug === 'agency-court-challenges'));
 
   const topics = buildDossierPolicyTopics({
     ...scotusBase,
@@ -303,5 +304,63 @@ test('E2/E3 transforms: bankruptcy court labels, FCC casing, Part D scope split,
     tables: [],
   });
   assert.ok(topics.some((t) => t.slug === 'law' && t.href === '#/topic/law'));
+
+  // F1: member scorecard ratings must never be labeled as disclosure rows
+  const memberQs = buildRecordNextQuestions({
+    ...scotusBase,
+    archetype: 'member-of-congress',
+    archetypeLabel: 'Member of Congress',
+    title: 'David McCormick',
+    relationships: [],
+    tables: [
+      { id: 'member-sponsored-bills', title: 'Sponsored legislation', subtitle: '', sourceTable: 'congress_bills', totalMatches: 49, columns: [], rows: [{ id: '1', cells: {} }] },
+      { id: 'member-financial-disclosures', title: 'Senate stock trades', subtitle: '', sourceTable: 'senate_disclosure_transactions', totalMatches: 213, columns: [], rows: [{ id: '2', cells: {} }] },
+      { id: 'member-scorecards', title: 'Advocacy scorecards', subtitle: '', sourceTable: 'scorecard_member_ratings', totalMatches: 140, columns: [], rows: [{ id: '3', cells: {} }] },
+    ],
+  });
+  assert.ok(memberQs.some((q) => /stock trades/i.test(q.question) && /213 reported trades/i.test(q.hint ?? '')));
+  assert.ok(memberQs.some((q) => /advocacy groups rate/i.test(q.question) && /140 scorecard ratings/i.test(q.hint ?? '')));
+  assert.ok(!memberQs.some((q) => /disclosure row/i.test(q.hint ?? '')));
+
+  // F2: SCOTUS next question counts distinct judges (1, not 2 when judge_of + appointed_to share subjectId)
+  const scQs = buildRecordNextQuestions({
+    ...scotusBase,
+    relationships: [
+      { key: 'a', relationshipType: 'judge_of', subjectId: 'p1', subjectLabel: 'Justice A', subjectKind: 'person', objectId: 'org:scotus', objectLabel: 'SCOTUS', objectKind: 'organization', isCurrent: true, conflict: false, sourceCatalog: 'spicyentities' },
+      { key: 'b', relationshipType: 'appointed_to', subjectId: 'p1', subjectLabel: 'Justice A', subjectKind: 'person', objectId: 'org:scotus', objectLabel: 'SCOTUS', objectKind: 'organization', isCurrent: false, conflict: false, sourceCatalog: 'spicyentities' },
+    ],
+    tables: [],
+  });
+  assert.ok(scQs.some((q) => /1 federal judge/i.test(q.hint ?? '')));
+
+  // F3: Georgetown org questions avoid templates
+  const guQs = buildRecordNextQuestions({
+    ...scotusBase,
+    archetype: 'hospital-research',
+    archetypeLabel: 'College or university',
+    title: 'Georgetown University',
+    relationships: [
+      { key: 't1', relationshipType: 'testified_representing', subjectId: 'pw1', subjectLabel: 'Jeffrey Huther', subjectKind: 'person', objectId: 'org:gu', objectLabel: 'Georgetown University', objectKind: 'organization', validFrom: '2026-03-18', isCurrent: false, conflict: false, sourceCatalog: 'spicyentities' },
+    ],
+    tables: [
+      { id: 'archetype-edges', title: 'Public-record relationships', subtitle: '', sourceTable: 'spicyentities.projected_relationships', columns: [], rows: [{ id: '1', cells: {} }] },
+      { id: 'directory-names', title: 'Other names on record', subtitle: '', sourceTable: 'spicyentities.entity_labels', columns: [], rows: [{ id: '2', cells: {} }] },
+    ],
+  });
+  assert.ok(guQs.some((q) => /who testified for georgetown university most recently/i.test(q.question)));
+  assert.ok(!guQs.some((q) => /public-record relationships|other names appear/i.test(q.question)));
+
+  // F4: Low-link SAM.gov company still produces >= 2 real questions
+  const tepQs = buildRecordNextQuestions({
+    ...scotusBase,
+    archetype: 'corporate-family',
+    archetypeLabel: 'SAM.gov registrant',
+    title: 'Tep Flint Bankruptcy Court LLC',
+    subtitle: 'SAM.gov registrant · OK',
+    identifiers: [{ label: 'State', value: 'OK', system: 'plain' }],
+    relationships: [],
+    tables: [],
+  });
+  assert.ok(tepQs.length >= 2);
 });
 

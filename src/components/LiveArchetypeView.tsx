@@ -14,8 +14,8 @@ import { jumpToSectionById, type ArchetypeRelState } from '../utils/destinationM
 import {
   buildDossierAppearsIn,
   buildDossierPolicyTopics,
-  buildRecordNextQuestions,
-} from '../utils/recordNextQuestions';
+} from '../utils/dossierAppearsIn';
+import { buildRecordNextQuestions } from '../utils/recordNextQuestions';
 import { DossierEmptyNotice } from './archetype/DossierEmptyNotice';
 import { DossierEvidenceTable } from './archetype/DossierEvidenceTable';
 import { DossierHeader } from './archetype/DossierHeader';

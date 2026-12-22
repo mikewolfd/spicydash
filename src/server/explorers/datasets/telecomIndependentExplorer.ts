@@ -13,7 +13,7 @@ import {
 import {
   getExplorerEntityLookup,
   type ExplorerEntityLookup,
-} from '../explorerCore.ts';
+} from '../explorerEntityLinking.ts';
 
 function formatFccLabelCase(raw: string): string {
   const cleaned = raw

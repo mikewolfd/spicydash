@@ -22,7 +22,7 @@ import {
 import {
   getExplorerEntityLookup,
   type ExplorerEntityLookup,
-} from '../explorerCore.ts';
+} from '../explorerEntityLinking.ts';
 
 export function transformApaCourtDocketRows(
   raw: Record<string, unknown>[],

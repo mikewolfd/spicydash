@@ -27,7 +27,7 @@ import {
 import {
   getExplorerEntityLookup,
   type ExplorerEntityLookup,
-} from '../explorerCore.ts';
+} from '../explorerEntityLinking.ts';
 
 const DISTRESS_TABS: DashboardExplorerTab[] = [
   { id: 'bankruptcy', label: 'Named bankruptcy dockets (2022 snapshot)', sourceTable: 'courtlistener_bankruptcy_dockets' },

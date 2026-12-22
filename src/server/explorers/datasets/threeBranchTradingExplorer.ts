@@ -19,7 +19,7 @@ import {
 import {
   getExplorerEntityLookup,
   type ExplorerEntityLookup,
-} from '../explorerCore.ts';
+} from '../explorerEntityLinking.ts';
 
 const TRADING_TABS: DashboardExplorerTab[] = [
   { id: 'senate', label: 'Senate stock trades', sourceTable: 'senate_disclosure_transactions' },
