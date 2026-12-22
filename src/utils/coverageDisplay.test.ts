@@ -1,8 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
-  createExactKeyStat,
-  createQualifiedKeyStat,
   formatCoverageEmptyMessage,
   formatCoverageStatDisplay,
   formatExplorerScopeClause,
@@ -18,7 +16,7 @@ describe('coverageDisplay (Axiom I)', () => {
       matchedInSample: 0,
       reason: 'tail slice',
     });
-    assert.equal(partialZero.displayValue, 'Sampled');
+    assert.equal(partialZero.displayValue, 'None found yet');
     assert.equal(partialZero.isExactCount, false);
     assert.ok(partialZero.scopeNote?.includes('8,000 of 939,574'));
 
@@ -54,33 +52,12 @@ describe('coverageDisplay (Axiom I)', () => {
   });
 
   it('renders exact counts only for complete and confirmed_empty', () => {
-    const exact = createExactKeyStat(
-      'Recorded actions',
-      { state: 'complete', count: 84, totalRows: 939574 },
-      { plainNote: 'Complete read', stafferNote: 'bill_actions' }
-    );
-    assert.equal(exact.value, '84');
+    const exact = formatCoverageStatDisplay({ state: 'complete', count: 84, totalRows: 939574 });
+    assert.deepEqual([exact.displayValue, exact.isExactCount], ['84', true]);
 
-    const empty = createExactKeyStat(
-      'Committee referrals',
-      { state: 'confirmed_empty', sourceTotalRows: 288258 },
-      { plainNote: 'Complete read', stafferNote: 'bill_committees' }
-    );
-    assert.equal(empty.value, '0');
+    const empty = formatCoverageStatDisplay({ state: 'confirmed_empty', sourceTotalRows: 288258 });
+    assert.deepEqual([empty.displayValue, empty.isExactCount], ['0', true]);
     assert.ok(empty.scopeNote?.includes('288,258'));
-
-    const qualified = createQualifiedKeyStat(
-      'LOBBYING filings',
-      {
-        state: 'partial_sample',
-        loadedRows: 5000,
-        sourceTotalRows: 200000,
-        matchedInSample: 0,
-        reason: 'bounded preview',
-      },
-      { plainNote: 'Sampled', stafferNote: 'lda' }
-    );
-    assert.equal(qualified.value, 'Sampled');
   });
 
   it('never claims zero records exist in empty message for partial_sample', () => {
@@ -118,7 +95,7 @@ describe('coverageDisplay (Axiom I)', () => {
         startIdx: 1,
         endIdx: 18,
       }),
-      'Showing 1–18 of 18 matching records in the 1,500 most recent of 14,884 records'
+      'Showing 1–18 of 18 matching records. Searched the 1,500 most recent of 14,884 records (not the whole table)'
     );
     assert.equal(
       formatExplorerScopeText({
@@ -127,7 +104,7 @@ describe('coverageDisplay (Axiom I)', () => {
         sourceTotalRows: 423204,
         sliceOrder: 'first',
       }),
-      '1 matching record in the first 12,000 of 423,204 records in file order'
+      '1 matching record. Searched 12,000 of 423,204 records (not the whole table)'
     );
     assert.equal(
       formatExplorerScopeText({
@@ -135,7 +112,7 @@ describe('coverageDisplay (Axiom I)', () => {
         scannedRows: 2000,
         sourceTotalRows: 34653306,
       }),
-      '0 matching records in the last 2,000 of 34,653,306 records in file order'
+      '0 matching records. Searched 2,000 of 34,653,306 records (not the whole table)'
     );
   });
 });

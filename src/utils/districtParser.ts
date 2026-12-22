@@ -1,4 +1,4 @@
-import { formatOrdinal } from './civicPrimitives.ts';
+import { escapeRegExp, formatOrdinal } from './civicPrimitives.ts';
 
 export const US_STATE_BY_ABBR: Record<string, { name: string; fips: string }> = {
   AL: { name: 'Alabama', fips: '01' }, AK: { name: 'Alaska', fips: '02' },
@@ -27,6 +27,8 @@ export const US_STATE_BY_ABBR: Record<string, { name: string; fips: string }> = 
   VA: { name: 'Virginia', fips: '51' }, WA: { name: 'Washington', fips: '53' },
   WV: { name: 'West Virginia', fips: '54' }, WI: { name: 'Wisconsin', fips: '55' },
   WY: { name: 'Wyoming', fips: '56' }, PR: { name: 'Puerto Rico', fips: '72' },
+  AS: { name: 'American Samoa', fips: '60' }, GU: { name: 'Guam', fips: '66' },
+  MP: { name: 'Northern Mariana Islands', fips: '69' }, VI: { name: 'U.S. Virgin Islands', fips: '78' },
 };
 
 export interface ParsedDistrictQuery {
@@ -39,13 +41,12 @@ export interface ParsedDistrictQuery {
   displayLabel: string;
 }
 
-const NON_VOTING_DELEGATE_STATES = new Set(['DC', 'PR']);
+const NON_VOTING_DELEGATE_STATES = new Set(['DC', 'PR', 'AS', 'GU', 'MP', 'VI']);
 
 function buildParsedDistrict(
   abbr: string,
   st: { name: string; fips: string },
-  num: number,
-  ordinal: (n: number) => string
+  num: number
 ): ParsedDistrictQuery | null {
   const normalizedNum = num === 98 && NON_VOTING_DELEGATE_STATES.has(abbr) ? 0 : num;
   if (!Number.isInteger(normalizedNum) || normalizedNum < 0 || normalizedNum > 53) {
@@ -62,7 +63,7 @@ function buildParsedDistrict(
     displayLabel:
       normalizedNum === 0
         ? `${st.name} At-Large Congressional District`
-        : `${st.name}'s ${ordinal(normalizedNum)} Congressional District`,
+        : `${st.name}'s ${formatOrdinal(normalizedNum)} Congressional District`,
   };
 }
 
@@ -91,11 +92,71 @@ export function normalizeCongressionalDistrictKey(
   return { key, display };
 }
 
+/** A state or territory with no district chosen. */
+function buildStateOnly(abbr: string): ParsedDistrictQuery {
+  const st = US_STATE_BY_ABBR[abbr];
+  return {
+    stateAbbr: abbr,
+    stateName: st.name,
+    stateFips: st.fips,
+    districtPadded: null,
+    districtNum: null,
+    geoid: null,
+    displayLabel: st.name,
+  };
+}
+
+/** Lower-cased spellings of every state and territory, longest first so "West Virginia" wins over "Virginia". */
+const STATE_NAME_SPELLINGS: ReadonlyArray<{ abbr: string; name: string }> = [
+  ...Object.entries(US_STATE_BY_ABBR).map(([abbr, st]) => ({ abbr, name: st.name.toLowerCase() })),
+  { abbr: 'VI', name: 'united states virgin islands' },
+  { abbr: 'VI', name: 'virgin islands' },
+].sort((a, b) => b.name.length - a.name.length);
+
+interface StateNameMatch {
+  abbr: string;
+  before: string;
+  after: string;
+}
+
+/**
+ * Finds the state a place name refers to. In "City, State" text the state comes last, so the
+ * last whole-word match wins ("Washington County, Oregon" is Oregon). A name inside a longer
+ * match is ignored ("Virginia" inside "West Virginia").
+ */
+function findStateName(lower: string): StateNameMatch | null {
+  const matches: Array<{ abbr: string; start: number; end: number }> = [];
+  for (const { abbr, name } of STATE_NAME_SPELLINGS) {
+    const re = new RegExp(`(?<![\\p{L}\\p{N}])${escapeRegExp(name)}(?![\\p{L}\\p{N}])`, 'gu');
+    for (const hit of lower.matchAll(re)) {
+      const start = hit.index;
+      const end = start + name.length;
+      if (!matches.some((m) => start >= m.start && end <= m.end)) matches.push({ abbr, start, end });
+    }
+  }
+  const last = matches.sort((a, b) => b.start - a.start)[0];
+  if (!last) return null;
+  return { abbr: last.abbr, before: lower.slice(0, last.start).trim(), after: lower.slice(last.end).trim() };
+}
+
+/** Reads "at large", "district 9", "9th congressional district", or a bare number beside the state name. */
+function findDistrictNumber(rest: string): number | null {
+  if (/\bat[-\s]?large\b/.test(rest)) return 0;
+  const named =
+    rest.match(/\bdistrict\s+(?:no\.?\s*)?(\d+)\b/) ??
+    rest.match(/\b(\d+)(?:st|nd|rd|th)?\s+(?:congressional\s+)?district\b/) ??
+    rest.match(/^(?:['’]s?)?[\s,-]*(\d+)(?:st|nd|rd|th)?$/);
+  return named ? Number(named[1]) : null;
+}
+
+/**
+ * Reads a state, territory, or congressional district from a code ("CA-01", "DC-1198") or a
+ * name ("Texas District 9", "Kansas City, Missouri"). Text that only happens to contain a state
+ * name ("Kansas City", "Texas Instruments") returns null instead of a guess.
+ */
 export function parseDistrictCode(raw: string | null | undefined): ParsedDistrictQuery | null {
   const cleaned = String(raw ?? '').replace(/\s+/g, ' ').trim();
   if (!cleaned) return null;
-
-  const ordinal = (n: number): string => (n === 0 ? 'At-Large' : formatOrdinal(n));
 
   // Match "CA01", "CA-01", "CA 1", "MS03", "DE-AL", "AK-00", or 4-digit FIPS+dist "VA-5108", "DC-1198"
   const abbrDist = cleaned.match(/^([A-Za-z]{2})[\s-]?(\d{1,2}|\d{4}|AL)$/i);
@@ -109,67 +170,26 @@ export function parseDistrictCode(raw: string | null | undefined): ParsedDistric
         distRaw = distRaw.slice(2);
       }
       const num = distRaw === 'AL' ? 0 : Number(distRaw);
-      return buildParsedDistrict(abbr, st, num, ordinal);
+      return buildParsedDistrict(abbr, st, num);
     }
   }
 
-  // Match bare 2-letter state abbr "CA"
-  const abbrOnly = cleaned.match(/^([A-Za-z]{2})$/);
-  if (abbrOnly) {
-    const abbr = abbrOnly[1].toUpperCase();
-    const st = US_STATE_BY_ABBR[abbr];
-    if (st) {
-      return {
-        stateAbbr: abbr,
-        stateName: st.name,
-        stateFips: st.fips,
-        districtPadded: null,
-        districtNum: null,
-        geoid: null,
-        displayLabel: st.name,
-      };
-    }
-  }
+  const abbrOnly = cleaned.toUpperCase();
+  if (/^[A-Z]{2}$/.test(abbrOnly) && US_STATE_BY_ABBR[abbrOnly]) return buildStateOnly(abbrOnly);
 
-  // Match full state name + optional district number (longest name first so West Virginia precedes Virginia)
-  const lower = cleaned.toLowerCase();
-  if (/\bwashington\s*,?\s*d\.?\s*c\.?\b/.test(lower)) {
-    const st = US_STATE_BY_ABBR.DC;
-    return {
-      stateAbbr: 'DC',
-      stateName: st.name,
-      stateFips: st.fips,
-      districtPadded: null,
-      districtNum: null,
-      geoid: null,
-      displayLabel: st.name,
-    };
-  }
-  const sortedStates = Object.entries(US_STATE_BY_ABBR).sort(
-    (a, b) => b[1].name.length - a[1].name.length
-  );
-  for (const [abbr, st] of sortedStates) {
-    if (lower.includes(st.name.toLowerCase())) {
-      const distMatch = cleaned.match(/(?:district\s+|-\s*|\s)(\d{1,2})(?:st|nd|rd|th)?\b/i);
-      const atLarge = /\bat[-\s]?large\b/i.test(cleaned);
-      const num = atLarge ? 0 : distMatch ? Number(distMatch[1]) : null;
-      const pad = num !== null ? String(num).padStart(2, '0') : null;
-      return {
-        stateAbbr: abbr,
-        stateName: st.name,
-        stateFips: st.fips,
-        districtPadded: pad,
-        districtNum: num,
-        geoid: pad ? `${st.fips}${pad}` : null,
-        displayLabel:
-          num === null
-            ? st.name
-            : num === 0
-              ? `${st.name} At-Large Congressional District`
-              : `${st.name}'s ${ordinal(num)} Congressional District`,
-      };
-    }
-  }
+  const lower = cleaned
+    .toLowerCase()
+    .replace(/(?:\bwashington\s*,?\s*)?\bd\.?\s?c\b\.?/g, 'district of columbia');
+  const state = findStateName(lower);
+  if (!state) return null;
 
-  return null;
+  const rest = `${state.before} ${state.after}`.trim();
+  const num = findDistrictNumber(rest);
+  if (num !== null) {
+    return buildParsedDistrict(state.abbr, US_STATE_BY_ABBR[state.abbr], num);
+  }
+  const isWholeName = /^(?:(?:the )?(?:state|commonwealth|territory) of)?$/.test(state.before);
+  const isAfterCity = state.before.endsWith(',');
+  const nothingAfter = /^(?:[,.]|state|,?\s*\d{5}(?:-\d{4})?)?$/.test(state.after);
+  return nothingAfter && (isWholeName || isAfterCity) ? buildStateOnly(state.abbr) : null;
 }

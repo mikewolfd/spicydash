@@ -1,9 +1,4 @@
-import type {
-  CappedSliceCoverageState,
-  CoverageState,
-  ExhaustiveCountCoverageState,
-} from '../types/coverage.ts';
-import type { KeyStat } from '../types/visualizations.ts';
+import type { CoverageState } from '../types/coverage.ts';
 
 export interface FormattedCoverageStat {
   displayValue: string;
@@ -46,7 +41,7 @@ export function formatCoverageStatDisplay(
         };
       }
       return {
-        displayValue: 'Sampled',
+        displayValue: 'None found yet',
         scopeNote: `${checkedNote} Total not verified.`,
         isExactCount: false,
       };
@@ -100,36 +95,6 @@ export function formatCoverageEmptyMessage(coverage: CoverageState): string {
   }
 }
 
-export function createExactKeyStat(
-  label: string,
-  coverage: ExhaustiveCountCoverageState,
-  meta: Omit<KeyStat, 'label' | 'value' | 'coverage'>
-): KeyStat {
-  const formatted = formatCoverageStatDisplay(coverage);
-  return {
-    ...meta,
-    label,
-    value: formatted.displayValue,
-    scopeNote: meta.scopeNote ?? formatted.scopeNote,
-    coverage,
-  };
-}
-
-export function createQualifiedKeyStat(
-  label: string,
-  coverage: CappedSliceCoverageState,
-  meta: Omit<KeyStat, 'label' | 'value' | 'coverage'>
-): KeyStat {
-  const formatted = formatCoverageStatDisplay(coverage);
-  return {
-    ...meta,
-    label,
-    value: formatted.displayValue,
-    scopeNote: meta.scopeNote ?? formatted.scopeNote,
-    coverage,
-  };
-}
-
 export type ExplorerSliceOrder = 'first' | 'last' | 'most_recent';
 
 export interface ExplorerScopeOptions {
@@ -141,6 +106,7 @@ export interface ExplorerScopeOptions {
   endIdx?: number;
 }
 
+/** Says how much of the table was searched, or undefined when all of it was. */
 export function formatExplorerScopeClause(opts: {
   scannedRows?: number;
   sourceTotalRows?: number;
@@ -154,33 +120,23 @@ export function formatExplorerScopeClause(opts: {
   ) {
     return undefined;
   }
-  const order = sliceOrder ?? 'last';
-  if (order === 'most_recent') {
-    return `in the ${scannedRows.toLocaleString('en-US')} most recent of ${sourceTotalRows.toLocaleString('en-US')} records`;
-  }
-  if (order === 'first') {
-    return `in the first ${scannedRows.toLocaleString('en-US')} of ${sourceTotalRows.toLocaleString('en-US')} records in file order`;
-  }
-  return `in the last ${scannedRows.toLocaleString('en-US')} of ${sourceTotalRows.toLocaleString('en-US')} records in file order`;
+  const scanned = scannedRows.toLocaleString('en-US');
+  const searched = sliceOrder === 'most_recent' ? `the ${scanned} most recent` : scanned;
+  return `Searched ${searched} of ${sourceTotalRows.toLocaleString('en-US')} records (not the whole table)`;
 }
 
 /**
- * Formats truthful match count and scan-scope wording for both the explorer UI
- * and exported CSV headers. Never claims a full catalog search when only a
- * bounded slice was scanned.
+ * Match count and search scope for the explorer page and CSV headers. Never implies that the
+ * whole table was searched when only part of it was.
  */
 export function formatExplorerScopeText(opts: ExplorerScopeOptions): string {
   const { totalMatches, startIdx, endIdx } = opts;
-  const clause = formatExplorerScopeClause(opts);
-  if (totalMatches === 0) {
-    return clause ? `0 matching records ${clause}` : '0 matching records';
-  }
   const noun = totalMatches === 1 ? 'record' : 'records';
-  const rangePrefix =
-    typeof startIdx === 'number' && typeof endIdx === 'number'
-      ? `Showing ${startIdx.toLocaleString('en-US')}–${endIdx.toLocaleString('en-US')} of `
-      : '';
-  const countLabel = `${totalMatches.toLocaleString('en-US')} matching ${noun}`;
-  return clause ? `${rangePrefix}${countLabel} ${clause}` : `${rangePrefix}${countLabel}`;
+  const hasRange = totalMatches > 0 && typeof startIdx === 'number' && typeof endIdx === 'number';
+  const rangePrefix = hasRange
+    ? `Showing ${startIdx.toLocaleString('en-US')}–${endIdx.toLocaleString('en-US')} of `
+    : '';
+  const count = `${rangePrefix}${totalMatches.toLocaleString('en-US')} matching ${noun}`;
+  const clause = formatExplorerScopeClause(opts);
+  return clause ? `${count}. ${clause}` : count;
 }
-

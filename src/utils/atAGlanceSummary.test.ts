@@ -1,20 +1,19 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { ALL_22_ARCHETYPES } from '../data/archetypeRegistry';
-import { DASHBOARD_DIRECTORY_30 } from '../data/dashboardDirectory';
+import { DASHBOARD_CATALOG_26 } from '../data/dashboardCatalog';
 import {
   getCapitalizedRecordTypeLabel,
   getRecordTypeLabel,
   RECORD_TYPE_LABELS,
 } from '../data/recordTypeLabels';
 import type { LiveArchetypeDossier } from '../types/entities';
+import type { KeyStat } from '../types/visualizations';
 import {
   buildDashboardAtAGlance,
   buildProfileAtAGlance,
-  buildTopicAtAGlance,
   formatActionHeadingLabel,
   formatCountNoun,
-  withArticle,
 } from './atAGlanceSummary';
 
 describe('recordTypeLabels', () => {
@@ -36,10 +35,7 @@ describe('recordTypeLabels', () => {
 });
 
 describe('atAGlanceSummary hand-written templates (N3, N4)', () => {
-  it('handles a/an, singular/plural, and acronym casing in button labels', () => {
-    assert.equal(withArticle('U.S. Code section'), 'a U.S. Code section');
-    assert.equal(withArticle('executive order'), 'an executive order');
-    assert.equal(withArticle('federal agency'), 'a federal agency');
+  it('handles singular/plural and keeps names and acronyms in button labels', () => {
     assert.equal(formatCountNoun('1', 'linked record'), '1 linked record');
     assert.equal(formatCountNoun('25', 'linked record'), '25 linked records');
     assert.equal(formatCountNoun('0', 'linked record'), null);
@@ -55,6 +51,10 @@ describe('atAGlanceSummary hand-written templates (N3, N4)', () => {
       formatActionHeadingLabel('View', 'Census American Community Survey (ACS) indicators'),
       'View Census American Community Survey (ACS) indicators'
     );
+    assert.equal(formatActionHeadingLabel('View', 'Payments to Pfizer in Virginia'), 'View payments to Pfizer in Virginia');
+    assert.equal(formatActionHeadingLabel('View', 'U.S. Code sections'), 'View U.S. Code sections');
+    assert.equal(formatActionHeadingLabel('View', ''), 'View');
+    assert.equal(formatCountNoun('Not available', 'filing'), null);
   });
 
   it('produces crisp, singular-safe EPA and sparse atlas-concept summaries without partial data', () => {
@@ -245,47 +245,171 @@ describe('atAGlanceSummary hand-written templates (N3, N4)', () => {
     assert.match(ndText, /30 linked records on file, the newest dated Nov 12, 2024/);
     assert.doesNotMatch(ndText, /company/i);
   });
+});
 
-  it('produces non-boilerplate hand-written summaries for all 30 dashboards and 4 topics and separates FEC fines (P2)', () => {
-    for (const dash of DASHBOARD_DIRECTORY_30) {
-      const text = buildDashboardAtAGlance({
-        id: dash.id,
-        title: dash.title,
-        stats: [
-          { label: 'Distinct awards', value: '227', plainNote: 'Extract', stafferNote: '' },
-          { label: 'Net obligations (extract)', value: '$177.86M', plainNote: 'Extract', stafferNote: '' },
-        ],
-        updatedDate: '2026-12-20T00:00:00Z',
-      });
-      assert.doesNotMatch(text, /brings together linked public filings in one searchable view/i);
-      assert.doesNotMatch(text, /Exact figures include/i);
-      assert.ok(text.length > 40, `Too short for ${dash.id}: ${text}`);
+type Figure = [label: string, value: string, extra?: Partial<KeyStat>];
+
+const UPDATED = '2026-12-20T00:00:00Z';
+
+function summaryFor(id: string, figures: Figure[]): string {
+  return buildDashboardAtAGlance({
+    id,
+    title: id,
+    stats: figures.map(([label, value, extra]) => ({ label, value, plainNote: '', stafferNote: '', ...extra })),
+    updatedDate: UPDATED,
+  });
+}
+
+/** Each dashboard's own figures, and the sentence that states them. */
+const SUMMARY_CASES: Record<string, { figures: Figure[]; says: string }> = {
+  'federal-budget': {
+    figures: [
+      ['FY 2025 outlays', '$7.01T', { periodLabel: 'FY 2025' }],
+      ['FY 2025 revenue', '$5.23T', { periodLabel: 'FY 2025' }],
+      ['FY 2025 net interest', '$970B', { periodLabel: 'FY 2025' }],
+      ['Treasury gross debt', '$40.86T', { asOfDate: '2026-12-17' }],
+    ],
+    says: 'In FY 2025, the government spent $7.01T and collected $5.23T, with $970B going to interest (catalog updated Dec 20, 2026). The federal debt, a separate daily figure, was $40.86T on Dec 17, 2026.',
+  },
+  'awards-and-leases': {
+    figures: [['Distinct awards', '227'], ['Net obligations (extract)', '$177.86M'], ['GSA federal leases', '7,412']],
+    says: 'This page covers 227 awards worth $177.86M (a partial set, not all federal spending) and 7,412 leased buildings (catalog updated Dec 20, 2026).',
+  },
+  'house-office-spending': {
+    figures: [['Allowance pages', '96'], ['Activity reports', '1'], ['House disclosures', '4,210']],
+    says: 'This page covers 96 pages of office allowances, 1 committee activity report, and 4,210 House financial disclosures (catalog updated Dec 20, 2026).',
+  },
+  'lobbying-and-outside-spending': {
+    figures: [
+      ['2025 in-house expenses', '$2.4B', { periodLabel: '2025' }],
+      ['2025 firm income', '$1.9B', { periodLabel: '2025' }],
+      ['FEC legal matters', '128'],
+    ],
+    says: 'This page covers $2.4B that organizations spent on their own lobbying and $1.9B paid to lobbying firms in 2025 (the two overlap) and 128 FEC cases (catalog updated Dec 20, 2026).',
+  },
+  'campaign-committees-and-groups': {
+    figures: [['Joint fundraising committees', '1,204'], ['Leadership PACs', '1,062'], ['Organizations', '3,881']],
+    says: 'This page covers 1,204 joint fundraising committees, 1,062 leadership PACs, and 3,881 political groups filing with the IRS (catalog updated Dec 20, 2026).',
+  },
+  'foreign-agent-registrations': {
+    figures: [['FARA principals', '17,000'], ['FARA registrants', '7,011'], ['No termination reported', '1,020']],
+    says: 'This page covers 17,000 foreign clients, 7,011 registered agents, and 1,020 entries with no end date reported (catalog updated Dec 20, 2026).',
+  },
+  'company-ownership-and-boards': {
+    figures: [['Subsidiaries linked to a parent company', '3,463'], ['Political committees linked to a sponsor', '6,281']],
+    says: 'This page covers 3,463 subsidiaries linked to a parent company and 6,281 political committees linked to a sponsor (catalog updated Dec 20, 2026).',
+  },
+  'sec-corporate-reports': {
+    figures: [['SEC filings', '2,003'], ['SEC financial facts', '51,240']],
+    says: 'This page covers 2,003 SEC filings and 51,240 reported figures (catalog updated Dec 20, 2026).',
+  },
+  'bankruptcy-filings': {
+    figures: [['Bankruptcy dockets', '6,412,000'], ['Snapshot date', '2022-08-02']],
+    says: 'This page covers 6,412,000 archived cases, copied on Aug 2, 2022 (catalog updated Dec 20, 2026).',
+  },
+  'official-financial-disclosures': {
+    figures: [['Senate transactions', '8,350'], ['Executive transactions', '1,911'], ['Reimbursement entries', '30,102'], ['Reported gifts', '2,204']],
+    says: 'This page covers 8,350 Senate trades, 1,911 executive branch trades, 30,102 trips paid for judges, and 2,204 gifts to judges (catalog updated Dec 20, 2026).',
+  },
+  'former-officials-and-data-flags': {
+    figures: [['Former official links', '12,176'], ['Source disagreements', '1']],
+    says: 'This page covers 12,176 records of an earlier government job and 1 record where sources disagree (catalog updated Dec 20, 2026).',
+  },
+  'hearings-and-witnesses': {
+    figures: [['Witness appearances by lobbyists', '1,740'], ['Hearing videos', '9,300']],
+    says: 'This page covers 1,740 appearances by registered lobbyists and 9,300 hearing videos (catalog updated Dec 20, 2026).',
+  },
+  'scorecards-and-votes': {
+    figures: [['Scorecard publishers', '14'], ['Scorecard editions', '88'], ['Distinct roll calls', '640']],
+    says: 'This page covers 14 advocacy groups, 88 scorecards, and 640 recorded votes (catalog updated Dec 20, 2026).',
+  },
+  'bill-version-changes': {
+    figures: [['Version comparisons', '4,151'], ['Policy statements', '2,900'], ['Most section changes', '119-hr-1'], ['Latest version date', '2026-12-01']],
+    says: 'This page covers 4,151 version comparisons and 2,900 White House statements through Dec 1, 2026; H.R. 1 (119th Congress) changed the most (catalog updated Dec 20, 2026).',
+  },
+  'popular-acts-and-us-code': {
+    figures: [['Index entries', '14,201'], ['U.S.C. titles covered', '53'], ['Most referenced title', 'Title 42']],
+    says: 'This page covers 14,201 names in the index and 53 titles of the Code, most often in Title 42 (catalog updated Dec 20, 2026).',
+  },
+  'executive-orders-and-statements': {
+    figures: [['Distinct order numbers', '1,579'], ['White House SAPs', '2,900'], ['Latest order signed', '2026-12-09']],
+    says: 'This page covers 1,579 executive orders and 2,900 White House statements on bills, with the latest order signed on Dec 9, 2026 (catalog updated Dec 20, 2026).',
+  },
+  'federal-rulemaking': {
+    figures: [['Pending OIRA reviews', '112'], ['Concluded review median', '61 days'], ['Proposal-to-final median', '402 days']],
+    says: 'This page covers a 61-day median for finished reviews, a 402-day median from proposal to final rule, and 112 reviews under way (catalog updated Dec 20, 2026).',
+  },
+  'fcc-filings': {
+    figures: [['FCC filings', '14,884'], ['Proceedings', '1,120'], ['Latest filing', '2026-12-18']],
+    says: 'This page covers 14,884 filings and 1,120 proceedings through Dec 18, 2026 (catalog updated Dec 20, 2026).',
+  },
+  'gao-recommendations': {
+    figures: [['Open recommendations', '5,010'], ['Priority open items', '430'], ['Published GAO reports', '61,002']],
+    says: 'This page covers 5,010 open recommendations, 430 priority recommendations, and 61,002 reports (catalog updated Dec 20, 2026).',
+  },
+  'medicare-medicaid-drugs': {
+    figures: [['Top 5 Part D + Medicaid (2024)', '$67.53B', { periodLabel: '2024' }], ['Hospital cost reports (2010)', '6,100', { periodLabel: '2010' }]],
+    says: 'This page covers $67.53B for the costliest drugs in 2024 and 6,100 hospital cost reports in 2010 (catalog updated Dec 20, 2026).',
+  },
+  'clinician-industry-payments': {
+    figures: [['General payments', '$3.3B'], ['General payment count', '15,400,000'], ['Research payments', '$8.1B']],
+    says: 'This page covers $3.3B in 15,400,000 general payments and $8.1B in research payments (catalog updated Dec 20, 2026).',
+  },
+  'agency-history': {
+    figures: [['Agency records', '472'], ['Alternate names', '1,310'], ['Recorded reorganizations', '96']],
+    says: 'This page covers 472 agency records, 1,310 other names, and 96 reorganizations (catalog updated Dec 20, 2026).',
+  },
+  'supreme-court-cases': {
+    figures: [['SCOTUS decisions', '29,000'], ['Justice votes', '260,000'], ['Altered precedent', '265']],
+    says: 'This page covers 29,000 decisions, 260,000 votes by justices, and 265 rulings that changed precedent (catalog updated Dec 20, 2026).',
+  },
+  'agency-court-challenges': {
+    figures: [['CFR section records', '220,000'], ['Federal Register citations', '910,000']],
+    says: 'This page covers 220,000 sections of federal rules and 910,000 citations of those rules (catalog updated Dec 20, 2026).',
+  },
+  'policy-topic-vocabularies': {
+    figures: [['Vocabularies', '30'], ['Source entries', '34,543'], ['Relationships', '51,000']],
+    says: 'This page covers 30 subject lists, 34,543 subjects, and 51,000 links between subjects (catalog updated Dec 20, 2026).',
+  },
+  'identifier-verification': {
+    figures: [['Connected public archives', '6'], ['Indexed public datasets', '410'], ['Recorded status changes', '2,961']],
+    says: 'This page covers 6 connected archives, 410 datasets, and 2,961 recorded changes (catalog updated Dec 20, 2026).',
+  },
+};
+
+describe('dashboard opening paragraphs', () => {
+  it('states each dashboard\'s own figures', () => {
+    assert.deepEqual(Object.keys(SUMMARY_CASES).sort(), DASHBOARD_CATALOG_26.map((d) => d.slug).sort());
+    for (const [slug, { figures, says }] of Object.entries(SUMMARY_CASES)) {
+      const text = summaryFor(slug, figures);
+      assert.ok(text.endsWith(` ${says}`), `${slug}:\n${text}`);
     }
+  });
 
-    const fecText = buildDashboardAtAGlance({
-      id: 'insight-fec-fara-enforcement',
-      title: 'FEC & Lobbying Enforcement',
-      stats: [
-        { label: 'FEC legal matters', value: '128', plainNote: 'Counted once per matter', stafferNote: '' },
-        { label: 'Final determinations', value: '$94,311', plainNote: '16 administrative fines with a reported amount. Payment amounts are separate.', stafferNote: '' },
-        { label: 'Lobbying filings', value: '45', plainNote: '', stafferNote: '' },
-      ],
-      updatedDate: '2026-12-20T00:00:00Z',
-    });
-    assert.match(fecText, /128 FEC legal matters, including 16 administrative fines with reported determinations totaling \$94,311/);
-    assert.doesNotMatch(fecText, /128 FEC legal matters totaling \$94,311/);
+  it('dates the national debt by its own day, never by the budget year', () => {
+    const { figures } = SUMMARY_CASES['federal-budget'];
+    const text = summaryFor('insight-budget', figures.map(([label, value, extra]) =>
+      extra?.periodLabel ? [label.replace('2025', '2026'), value, { periodLabel: 'FY 2026' }] : [label, value, extra]
+    ));
+    assert.match(text, /^What the federal government collects, spends, and owes\. In FY 2026,/);
+    assert.doesNotMatch(text, /2025/);
+    const budgetSentence = text.split('. ').find((sentence) => sentence.includes('FY 2026'));
+    assert.doesNotMatch(budgetSentence ?? '', /debt|\$40/);
+  });
 
-    const topicText = buildTopicAtAGlance({
-      topicId: 'health',
-      topicName: 'Healthcare & Drugs',
-      stats: [
-        { label: 'Scoped agencies', value: '8', unit: 'agencies', plainNote: '', stafferNote: '' },
-        { label: 'Issue lobbying spend', value: '$66.30M', unit: '4 issue codes', plainNote: '', stafferNote: '' },
-      ],
-      updatedDate: '2026-12-20T00:00:00Z',
-    });
-    assert.match(topicText, /8 core agencies/);
-    assert.match(topicText, /\$66\.30M in reported lobbying across 4 issue codes/);
-    assert.doesNotMatch(topicText, /Exact totals include/);
+  it('leaves out missing and partial figures instead of stating them', () => {
+    assert.equal(summaryFor('gao-recommendations', []), 'Fixes that the Government Accountability Office asked agencies to make, and which are still open.');
+    const partial: Partial<KeyStat> = {
+      coverage: { state: 'partial_sample', loadedRows: 100, sourceTotalRows: 1000, matchedInSample: 12, reason: 'Sampled' },
+    };
+    assert.doesNotMatch(summaryFor('gao-recommendations', [['Open recommendations', '12', partial], ['Priority open items', '0']]), /\d+ (?:open|priority)/);
+    assert.doesNotMatch(summaryFor('bill-version-changes', [['Version comparisons', '9'], ['Most section changes', 'Not available'], ['Latest version date', 'Undated']]), /Not available|Undated/);
+  });
+
+  it('falls back to the description given for a dashboard it does not know', () => {
+    assert.equal(
+      buildDashboardAtAGlance({ id: 'new-page', title: 'New page', stats: [], fallbackSummary: 'Records about ports.' }),
+      'Records about ports.'
+    );
   });
 });

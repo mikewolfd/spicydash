@@ -32,6 +32,8 @@ test('buildAiCodingPrompt includes resolved catalog.ddk.json, federation pointer
   assert.ok(defaultPrompt.includes('listed_open=true'));
   assert.ok(defaultPrompt.includes('gao_reports'));
   assert.ok(defaultPrompt.includes('release ID'));
+  // The release hash stays inside the link; it is never written out for the reader.
+  assert.doesNotMatch(defaultPrompt.replaceAll(catalogUrl, ''), /abc123/);
 
   const customQuestion = 'Which federal agencies have the longest OIRA review times?';
   const customPrompt = buildAiCodingPrompt({

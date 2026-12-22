@@ -9,7 +9,6 @@ import type {
 } from '../types/catalog.ts';
 
 import {
-  DDK_DATA_ORIGIN,
   DDK_FEDERATION_POINTER_URL,
 } from '../config/catalogUrls.ts';
 
@@ -518,6 +517,44 @@ function sqlLiteral(val: string): string {
   return `'${val.replace(/'/g, "''")}'`;
 }
 
+/** Address of a dataset file, or a visible placeholder when the catalog publishes none. */
+const fileUrl = (location: string, alias: string): string => location || `<${alias}_parquet_url>`;
+
+/**
+ * Python for a multi-hop join. Every column is renamed to "<table>.<column>" before it is joined
+ * and both join keys are kept, so a later hop can start from any field of any earlier table.
+ */
+function buildPolarsRoute(startNode: FederationNodeSummary, hops: FederationRouteHop[]): string {
+  const col = (table: number, field: string) => JSON.stringify(`t${table}.${field}`);
+  const cols = (table: number, fields: string[]) => `[${fields.map((f) => col(table, f)).join(', ')}]`;
+  const scan = (table: number, url: string) =>
+    `t${table} = pl.scan_parquet(${JSON.stringify(url)}).select(pl.all().name.prefix("t${table}."))`;
+  const filters = (frame: string, table: number, conditions: FederationCondition[]) =>
+    conditions.map((c) => `${frame} = ${frame}.filter(pl.col(${col(table, c.field)}) == ${JSON.stringify(c.equals)})`);
+
+  const lines = [
+    'import polars as pl',
+    '',
+    `# Start: ${startNode.key}`,
+    scan(0, fileUrl(startNode.location, startNode.alias)),
+    'df = t0',
+  ];
+  hops.forEach((hop, idx) => {
+    const right = idx + 1;
+    const pairs = Math.min(hop.fromFields.length, hop.toFields.length);
+    lines.push(
+      '',
+      `# Hop ${right}: ${hop.fromKey} -> ${hop.toKey}`,
+      scan(right, fileUrl(hop.toLocation, hop.toAlias)),
+      ...filters('df', idx, hop.fromWhen),
+      ...filters(`t${right}`, right, hop.toWhen),
+      `df = df.join(t${right}, left_on=${cols(idx, hop.fromFields.slice(0, pairs))}, right_on=${cols(right, hop.toFields.slice(0, pairs))}, how="inner", coalesce=False${hop.nulls === 'match' ? ', nulls_equal=True' : ''})`
+    );
+  });
+  lines.push('', 'result = df.head(25).collect()', 'print(result)');
+  return lines.join('\n');
+}
+
 /**
  * Generates executable multi-hop DuckDB SQL, Python Polars, and CLI snippets
  * mirroring DDK's official `traverse.sql` format.
@@ -527,7 +564,7 @@ export function buildFederationRouteSnippets(
   hops: FederationRouteHop[]
 ): { duckdbSql: string; pythonPolars: string; cliCommand: string } {
   if (hops.length === 0) {
-    const loc = startNode.location || `${DDK_DATA_ORIGIN}/${startNode.alias}.parquet`;
+    const loc = fileUrl(startNode.location, startNode.alias);
     return {
       duckdbSql: `SELECT * FROM read_parquet('${loc}') LIMIT 25;`,
       pythonPolars: `import polars as pl\ndf = pl.scan_parquet("${loc}").head(25).collect()\nprint(df)`,
@@ -576,14 +613,14 @@ export function buildFederationRouteSnippets(
       addWhere(`${rightAlias}.${sqlIdent(cond.field)} = ${sqlLiteral(cond.equals)}`);
     }
 
-    const toUrl = hop.toLocation || `${DDK_DATA_ORIGIN}/${hop.toAlias}.parquet`;
+    const toUrl = fileUrl(hop.toLocation, hop.toAlias);
     const onExpr = onParts.length > 0 ? onParts.join(' AND ') : 'TRUE';
     joins.push(
       `JOIN read_parquet('${toUrl}') AS ${rightAlias}\n  ON ${onExpr}`
     );
   });
 
-  const startUrl = startNode.location || `${DDK_DATA_ORIGIN}/${startNode.alias}.parquet`;
+  const startUrl = fileUrl(startNode.location, startNode.alias);
   const whereBlock =
     whereClauses.length > 0 ? `\nWHERE ${whereClauses.join('\n  AND ')}` : '';
 
@@ -602,34 +639,6 @@ export function buildFederationRouteSnippets(
     'LIMIT 25;',
   ].join('\n');
 
-  // Python Polars chained lazy joins
-  const polarsLines: string[] = [
-    'import polars as pl',
-    '',
-    `# Start: ${startNode.key}`,
-    `df = pl.scan_parquet("${startUrl}")`,
-  ];
-  hops.forEach((hop, idx) => {
-    const toUrl = hop.toLocation || `${DDK_DATA_ORIGIN}/${hop.toAlias}.parquet`;
-    const rightVar = `t${idx + 1}`;
-    polarsLines.push(``, `# Hop ${idx + 1}: ${hop.fromKey} -> ${hop.toKey}`);
-    polarsLines.push(`${rightVar} = pl.scan_parquet("${toUrl}")`);
-    for (const cond of hop.fromWhen) {
-      polarsLines.push(`df = df.filter(pl.col("${cond.field}") == "${cond.equals}")`);
-    }
-    for (const cond of hop.toWhen) {
-      polarsLines.push(
-        `${rightVar} = ${rightVar}.filter(pl.col("${cond.field}") == "${cond.equals}")`
-      );
-    }
-    const leftOn = JSON.stringify(hop.fromFields);
-    const rightOn = JSON.stringify(hop.toFields);
-    polarsLines.push(
-      `df = df.join(${rightVar}, left_on=${leftOn}, right_on=${rightOn}, how="inner", suffix="_h${idx + 1}")`
-    );
-  });
-  polarsLines.push('', 'result = df.head(25).collect()', 'print(result)');
-
   const compactSql = duckdbSql
     .split('\n')
     .filter((l) => !l.trim().startsWith('--'))
@@ -639,7 +648,7 @@ export function buildFederationRouteSnippets(
 
   return {
     duckdbSql,
-    pythonPolars: polarsLines.join('\n'),
+    pythonPolars: buildPolarsRoute(startNode, hops),
     cliCommand: `duckdb -c "${compactSql.replace(/"/g, '\\"')}"`,
   };
 }
@@ -647,7 +656,8 @@ export function buildFederationRouteSnippets(
 /**
  * Generates an executable DuckDB `WITH RECURSIVE` CTE mirroring DDK's official
  * `routes.sql` against `record-graph.json`, parameterized for any start and
- * destination dataset pair with strict SQL literal escaping.
+ * destination dataset pair with strict SQL literal escaping. Returns '' when the address of the
+ * record graph is unknown, because no other document holds the links this query reads.
  */
 export function buildFederationRecursiveCteSql(params: {
   graphUrl?: string;
@@ -658,22 +668,19 @@ export function buildFederationRecursiveCteSql(params: {
   maxHops?: number;
   label?: string;
 }): string {
-  const safeGraphUrl =
-    params.graphUrl && params.graphUrl.startsWith('https://')
-      ? params.graphUrl
-      : DDK_FEDERATION_POINTER_URL;
+  if (!params.graphUrl?.startsWith('https://')) return '';
   const hopCap = Math.max(1, Math.min(8, Math.floor(params.maxHops ?? 6)));
   const titleComment = params.label
     ? `-- Verified Trail Route Discovery: ${params.label.replace(/[\r\n]+/g, ' ')}\n`
     : '';
 
-  return `${titleComment}-- DuckDB with httpfs. Discovers shortest conflict-free routes across all 5 catalogs.
+  return `${titleComment}-- DuckDB with httpfs. Finds the shortest route that no filter rules out, across every catalog in the graph.
 INSTALL httpfs; LOAD httpfs;
 
 WITH RECURSIVE
 graph AS MATERIALIZED (
   SELECT * FROM read_json(
-    ${sqlLiteral(safeGraphUrl)},
+    ${sqlLiteral(params.graphUrl)},
     format = 'unstructured',
     columns = {
       nodes: 'STRUCT(catalogId VARCHAR, alias VARCHAR)[]',
@@ -740,7 +747,7 @@ export interface DirectFederationLink {
 }
 
 /**
- * Finds all direct 1-hop links in the 5-catalog federation graph for a table,
+ * Finds all direct 1-hop links in the federation graph for a table,
  * sorting cross-catalog federation bridges first.
  */
 export function findDirectFederationLinks(

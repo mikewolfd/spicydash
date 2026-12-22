@@ -22,6 +22,7 @@ import {
 } from './civicLabelFormatters.ts';
 import {
   parseDistrictCode,
+  US_STATE_BY_ABBR,
 } from './districtParser.ts';
 
 test('normalizeDisplayName fixes ALL-CAPS person and company names while preserving acronyms', () => {
@@ -142,10 +143,133 @@ test('formatRelationshipDateContext adds clear citizen labels by relationship ty
 
 test('cleanRoleDetail removes noisy stray first names and opaque hashes while keeping real roles', () => {
   assert.equal(cleanRoleDetail('Kathleen', 'Kathleen Abernathy'), '');
-  assert.equal(cleanRoleDetail('Kathleen'), '');
+  assert.equal(cleanRoleDetail('Abernathy', 'ABERNATHY, KATHLEEN'), '');
   assert.equal(cleanRoleDetail('a1b2c3d4e5f607'), '');
   assert.equal(cleanRoleDetail('CHIEF OF STAFF, WIRELESS BUREAU'), 'Chief of Staff, Wireless Bureau');
   assert.equal(cleanRoleDetail('Commissioner'), 'Commissioner');
+});
+
+test('cleanRoleDetail keeps real one-word job titles', () => {
+  for (const title of ['Engineer', 'Ambassador', 'Principal', 'Physicist', 'Governor', 'Geologist']) {
+    assert.equal(cleanRoleDetail(title), title);
+    assert.equal(cleanRoleDetail(title, 'Kathleen Abernathy'), title);
+  }
+  // "Art" is part of the word "Stewart", not one of this person's names.
+  assert.equal(cleanRoleDetail('Art', 'Martha Stewart'), 'Art');
+});
+
+test('normalizeDisplayName keeps initials, surnames and accents that look like acronyms or small words', () => {
+  const cases: Array<[string, string]> = [
+    ['JOHN A SMITH', 'John A Smith'],
+    ['JOHN A. SMITH', 'John A. Smith'],
+    ['SMITH, JOHN A', 'Smith, John A'],
+    ['ROBERT V. SMITH', 'Robert V. Smith'],
+    ['COMMITTEE FOR A BETTER AMERICA', 'Committee for a Better America'],
+    ['AL GREEN', 'Al Green'],
+    ['JOHN MA', 'John Ma'],
+    ['MO BROOKS', 'Mo Brooks'],
+    ['MING GAO', 'Ming Gao'],
+    ['JANE DOE', 'Jane Doe'],
+    ['CHRIS VAN HOLLEN', 'Chris Van Hollen'],
+    ['LA JOLLA INSTITUTE', 'La Jolla Institute'],
+    ['IN RE GRAND JURY', 'In re Grand Jury'],
+    ['LET US VOTE', 'Let Us Vote'],
+    ['JOSÉ ÁLVAREZ', 'José Álvarez'],
+    ['PIÑA-LÓPEZ', 'Piña-López'],
+  ];
+  for (const [raw, expected] of cases) assert.equal(normalizeDisplayName(raw), expected);
+});
+
+test('normalizeDisplayName still capitalizes state codes and acronyms where they are ones', () => {
+  const cases: Array<[string, string]> = [
+    ['PORTLAND, OR', 'Portland, OR'],
+    ['BOSTON, MA 02110', 'Boston, MA 02110'],
+    ['BALTIMORE, MD 21201', 'Baltimore, MD 21201'],
+    ['SMITH (R-MA)', 'Smith (R-MA)'],
+    ['DEMOCRATIC PARTY (OR)', 'Democratic Party (OR)'],
+    ['GAO REPORT', 'GAO Report'],
+    ['DOE NATIONAL LABS', 'DOE National Labs'],
+    ['US STEEL CORP', 'US Steel Corp.'],
+    ['VA MEDICAL CENTER', 'VA Medical Center'],
+    ['CARES ACT', 'CARES Act'],
+    ['FF PAC', 'FF PAC'],
+    ['HMP', 'HMP'],
+    ['TEXAS A&M UNIVERSITY', 'Texas A&M University'],
+    ['DCCC', 'DCCC'],
+    ['MR JOHN NG', 'Mr John Ng'],
+    ['ST LOUIS COUNTY', 'St Louis County'],
+  ];
+  for (const [raw, expected] of cases) assert.equal(normalizeDisplayName(raw), expected);
+});
+
+test('short abbreviations keep their capitals and short words and surnames do not', () => {
+  const abbreviations: Array<[string, string]> = [
+    ['RTX CORPORATION', 'RTX Corporation'],
+    ['NYS DEPARTMENT OF HEALTH', 'NYS Department of Health'],
+    ['DCCC', 'DCCC'],
+    ['ACTBLUE', 'ActBlue'],
+    ['Actblue Civics', 'ActBlue Civics'],
+  ];
+  const words: Array<[string, string]> = [
+    ['SKY RIVER TRUST', 'Sky River Trust'],
+    ['LYNN BYRD', 'Lynn Byrd'],
+    ['MARY LYNCH', 'Mary Lynch'],
+    ['WHY WE TRY', 'Why We Try'],
+    ['JOHN NG', 'John Ng'],
+    ['WM SMITH AND SONS', 'Wm Smith and Sons'],
+    ['ACME MFG CO', 'Acme Mfg Co.'],
+    ['DR FT WORTH', 'Dr Ft Worth'],
+    ['LEE COX FOX', 'Lee Cox Fox'],
+  ];
+  for (const [raw, expected] of [...abbreviations, ...words]) assert.equal(normalizeDisplayName(raw), expected);
+});
+
+test('correct mixed-case names are not forced into acronyms', () => {
+  for (const name of ['Ming Gao', 'Who Cares Foundation', 'American Patriot Party', 'Sec. 230', 'Blue Tarp Financial', 'Álda Santos']) {
+    assert.equal(normalizeDisplayName(name), name);
+  }
+});
+
+test('normalizeHearingTitle reads IT and US as words unless the context says otherwise', () => {
+  assert.equal(normalizeHearingTitle('IS IT TIME TO ACT?'), 'Is It Time to Act?');
+  assert.equal(normalizeHearingTitle('OVERSIGHT OF IT MODERNIZATION'), 'Oversight of IT Modernization');
+});
+
+test('parseDistrictCode reads every state and territory by its full name', () => {
+  for (const [abbr, st] of Object.entries(US_STATE_BY_ABBR)) {
+    assert.equal(parseDistrictCode(st.name)?.stateAbbr, abbr, st.name);
+    assert.equal(parseDistrictCode(`Springfield, ${st.name}`)?.stateAbbr, abbr, `Springfield, ${st.name}`);
+    const first = parseDistrictCode(`${st.name} District 1`);
+    assert.equal(first?.stateAbbr, abbr, `${st.name} District 1`);
+    assert.equal(first?.geoid, `${st.fips}01`);
+  }
+});
+
+test('parseDistrictCode takes the state after the comma and refuses to guess', () => {
+  assert.equal(parseDistrictCode('Kansas City, Missouri')?.stateAbbr, 'MO');
+  assert.equal(parseDistrictCode('Washington State')?.stateAbbr, 'WA');
+  assert.equal(parseDistrictCode('Washington, D.C.')?.stateAbbr, 'DC');
+  assert.equal(parseDistrictCode('Washington County, Oregon')?.stateAbbr, 'OR');
+  assert.equal(parseDistrictCode('Congressional District 9 (119th Congress), Texas')?.geoid, '4809');
+  assert.equal(parseDistrictCode("Texas's 9th Congressional District")?.geoid, '4809');
+  for (const text of ['Kansas City', 'Washington State University', 'Texas Instruments', 'Virginia Beach']) {
+    assert.equal(parseDistrictCode(text), null, text);
+  }
+});
+
+test('parseDistrictCode rejects impossible district numbers in names as it does in codes', () => {
+  assert.equal(parseDistrictCode('TX-99'), null);
+  assert.equal(parseDistrictCode('Texas 99'), null);
+  assert.equal(parseDistrictCode('Texas District 119'), null);
+});
+
+test('parseDistrictCode opens the delegate districts of the territories', () => {
+  for (const [code, name] of [['GU-98', 'Guam'], ['VI-00', 'U.S. Virgin Islands'], ['AS-AL', 'American Samoa'], ['MP-98', 'Northern Mariana Islands']]) {
+    const parsed = parseDistrictCode(code);
+    assert.equal(parsed?.displayLabel, `${name} At-Large Congressional District`);
+    assert.equal(parsed?.districtNum, 0);
+  }
+  assert.equal(parseDistrictCode('Virgin Islands')?.stateAbbr, 'VI');
 });
 
 test('buildCsvDocument escapes commas, quotes, and formula prefixes safely', () => {

@@ -146,7 +146,7 @@ test('buildFederalAgencyStats links metrics to evidence tables, distinguishes ex
   const byTarget = new Map(fccStats.map((s) => [s.targetSectionId, s]));
   assert.equal(byTarget.get('agency-gao-recommendations')?.value, '15');
   assert.equal(byTarget.get('agency-fcc-filings')?.value, '14,839');
-  assert.equal(byTarget.get('agency-fcc-filings')?.scopeNote, 'Exact release total');
+  assert.equal(byTarget.get('agency-fcc-filings')?.scopeNote, 'All filings collected here');
   assert.match(byTarget.get('agency-fcc-filings')?.plainNote ?? '', /300/);
   assert.equal(byTarget.get('agency-executive-orders')?.value, '2');
   assert.equal(byTarget.get('agency-cfr-concepts')?.value, '23');
@@ -178,24 +178,6 @@ test('buildFederalAgencyStats links metrics to evidence tables, distinguishes ex
     !epaStats.some((s) => s.label.includes('FCC') || s.targetSectionId === 'agency-fcc-filings'),
     'EPA must never receive an FCC ECFS Filings stat card'
   );
-  const epaSummary = buildFederalAgencySummary({
-    agencyName: 'Environmental Protection Agency',
-    shortName: 'EPA',
-    isFcc: false,
-    subAgencyCount: 0,
-    aliasCount: 0,
-    reorgCount: 0,
-    connectedRecordCount: 728,
-    atlasConceptCount: 40,
-    oiraRuleCount: 50,
-    oiraExactCount: 1200,
-    gaoRecommendationCount: 80,
-    gaoIsExact: true,
-    recentOrdersCount: 12,
-    fccReleaseTotalRows: 14839,
-  });
-  assert.ok(!epaSummary.includes('FCC ECFS'), 'EPA summary must never mention FCC ECFS filings');
-
   const failedStats = buildFederalAgencyStats({
     agencyName: 'Environmental Protection Agency',
     shortName: 'EPA',
@@ -214,25 +196,108 @@ test('buildFederalAgencyStats links metrics to evidence tables, distinguishes ex
   assert.ok(failedStats.length >= 2);
   assert.ok(failedStats.every((s) => s.value === 'Unavailable'));
   assert.ok(failedStats.every((s) => s.value !== '0'));
+});
 
-  const summary = buildFederalAgencySummary({
-    agencyName: 'Federal Communications Commission',
-    subAgencyCount: 0,
-    aliasCount: 0,
-    reorgCount: 0,
-    connectedRecordCount: 18,
-    atlasConceptCount: 23,
-    oiraRuleCount: 0,
-    gaoRecommendationCount: 15,
-    gaoIsExact: true,
-    recentOrdersCount: 0,
+// Live figures for EPA, December 2026.
+const EPA_METRICS = {
+  agencyName: 'Environmental Protection Agency',
+  shortName: 'EPA',
+  subAgencyCount: 0,
+  aliasCount: 0,
+  reorgCount: 0,
+  connectedRecordCount: 725,
+  atlasConceptCount: 40,
+  oiraRuleCount: 3029,
+  oiraExactCount: 4569,
+  oiraSampleSize: 49256,
+  oiraTableTotalRows: 49256,
+  gaoRecommendationCount: 1,
+  gaoIsExact: true,
+  recentOrdersCount: 12,
+  eoArchiveTotal: 1579,
+  fccReleaseTotalRows: 14839,
+};
+
+test('the rule review card does not call the whole table a sample', () => {
+  const [oira] = buildFederalAgencyStats(EPA_METRICS);
+  assert.equal(oira.value, '4,569');
+  assert.equal(oira.scopeNote, 'of 49,256 reviews across all agencies');
+  assert.equal(oira.plainNote, "White House reviews of this agency's rules, covering 3,029 different rules.");
+
+  const [partly] = buildFederalAgencyStats({ ...EPA_METRICS, oiraExactCount: null, oiraRuleCount: 50, oiraSampleSize: 1500 });
+  assert.equal(partly.value, '50');
+  assert.equal(partly.scopeNote, 'Found in the 1,500 reviews checked, of 49,256');
+  assert.doesNotMatch(partly.plainNote, /\d/);
+});
+
+test('agency cards use no release or registry jargon', () => {
+  const stats = buildFederalAgencyStats({ ...EPA_METRICS, isFcc: true, fccFilingCount: 300, subAgencyCount: 3 });
+  for (const stat of stats) {
+    assert.doesNotMatch(`${stat.scopeNote} ${stat.plainNote}`, /exact in|release|\bRINs?\b|slice|registry|\bsample\b/i, stat.label);
+  }
+});
+
+test('the agency summary states complete counts only', () => {
+  assert.equal(
+    buildFederalAgencySummary(EPA_METRICS),
+    'Public records on the Environmental Protection Agency include 4,569 White House reviews of its rules, 1 GAO recommendation to it, and 12 executive orders that name it.'
+  );
+  assert.equal(
+    buildFederalAgencySummary({
+      ...EPA_METRICS,
+      agencyName: 'Food and Drug Administration',
+      parentName: 'Health and Human Services Department',
+      oiraExactCount: null,
+      gaoIsExact: false,
+      recentOrdersCount: 0,
+    }),
+    'The Food and Drug Administration, part of the Health and Human Services Department, is listed in the federal agency directory.'
+  );
+});
+
+test('an acronym shared with a child office means the parent department', () => {
+  const agency = (fr_id: string, name: string, short_name: string, parent = '', codes: string[] = []) => ({
+    resource_iri: `urn:ref:federal-register-agency:${fr_id}`,
+    fr_id,
+    slug: name.toLowerCase().replace(/\W+/g, '-'),
+    name,
+    short_name,
+    parent,
+    regulations_gov_codes: codes,
   });
-  assert.ok(!summary.includes('0 '));
-  assert.ok(!/verified/i.test(summary));
-  assert.ok(summary.includes('18 entity relationship records'));
-  assert.ok(summary.includes('15 GAO recommendations'));
-  assert.ok(summary.includes('23 CFR and legal concepts'));
-  assert.doesNotMatch(summary, /refspec|spicyentit/i);
+  const energy = agency('136', 'Energy Department', 'DOE');
+  const agencies = [
+    agency('137', 'Energy Efficiency and Renewable Energy Office', 'DOE', energy.resource_iri, ['EERE']),
+    energy,
+    agency('209', 'Forest Service', 'FS', 'urn:ref:federal-register-agency:12', ['FS']),
+    agency('196', 'Fiscal Service', 'FS', 'urn:ref:federal-register-agency:497', ['FISCAL']),
+    agency('28', 'Amtrak Reform Council', 'ARC'),
+    agency('30', 'Appalachian Regional Commission', 'ARC'),
+    agency('54', 'Census Bureau', 'USBC'),
+    agency('80', 'Civil Rights Office', ''),
+  ];
+  assert.equal(findAgencyRecord(agencies, 'DOE')?.name, 'Energy Department');
+  assert.equal(findAgencyRecord(agencies, 'eere')?.name, 'Energy Efficiency and Renewable Energy Office');
+  assert.equal(findAgencyRecord(agencies, 'FS')?.name, 'Forest Service');
+  assert.equal(findAgencyRecord(agencies, 'ARC'), undefined);
+  assert.equal(findAgencyRecord(agencies, 'Bureau of the Census')?.name, 'Census Bureau');
+  assert.equal(findAgencyRecord(agencies, 'Office for Civil Rights'), undefined);
+  assert.equal(findAgencyRecord(agencies, 'Civil Rights'), undefined);
+});
+
+test('rules of independent agencies are not counted under the department whose number they share', () => {
+  const cases: Array<[agencyName: string, code: string, rin: string, department: string, departmentCode: string]> = [
+    ['Social Security Administration', 'SSA', '0960-AJ10', 'Health and Human Services Department', 'HHS'],
+    ['Federal Housing Finance Agency', 'FHFA', '2590-AB29', 'Housing and Urban Development Department', 'HUD'],
+    ['Pension Benefit Guaranty Corporation', 'PBGC', '1212-AB53', 'Labor Department', 'DOL'],
+    ['Surface Transportation Board', 'STB', '2140-AB46', 'Transportation Department', 'DOT'],
+  ];
+  for (const [name, code, rin, department, departmentCode] of cases) {
+    assert.equal(matchesOiraAgency(name, code, rin, department, departmentCode, [departmentCode]), false, name);
+    assert.equal(matchesOiraAgency('', '', rin, department, departmentCode, [departmentCode]), false, rin);
+    assert.equal(matchesOiraAgency(name, code, rin, name, code, [code]), true, name);
+  }
+  assert.equal(matchesOiraAgency('Federal Aviation Administration', 'FAA', '2120-AL00', 'Transportation Department', 'DOT', ['DOT']), true);
 });
 
 test('extractTreasuryAccountSymbol, cleanTreasuryAccountLabel, matchesAgencyPrimaryCfr, and matchesOiraAgency work accurately', () => {

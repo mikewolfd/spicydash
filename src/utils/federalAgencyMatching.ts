@@ -77,6 +77,7 @@ export function getAgencyNameVariants(
   const suffixBureau = clean.match(/^(.+?)\s+Bureau$/i);
   if (suffixBureau) {
     variants.add(`Bureau of ${suffixBureau[1].trim()}`);
+    variants.add(`Bureau of the ${suffixBureau[1].trim()}`);
   }
   const prefixBureau = clean.match(/^Bureau\s+of\s+(?:the\s+)?(.+)$/i);
   if (prefixBureau) {
@@ -141,30 +142,27 @@ export function findAgencyRecord<T extends AgencyLookupCandidate>(
   if (!cleanKey || agencies.length === 0) return undefined;
   const lowerKey = cleanKey.toLowerCase();
 
-  // 1. Exact identifier / slug / acronym / Regulations.gov code match
-  const exactId = agencies.filter(
+  // 1. Codes that belong to one agency: IRI, slug, and Regulations.gov code
+  const byOwnCode = agencies.filter(
     (a) =>
       a.resource_iri.toLowerCase() === lowerKey ||
       a.slug.toLowerCase() === lowerKey ||
-      a.short_name.toLowerCase() === lowerKey ||
       a.regulations_gov_codes.some((c) => c.toLowerCase() === lowerKey)
   );
-  if (exactId.length === 1) return exactId[0];
-  if (exactId.length > 1) {
-    // When a parent department and a child office share a short code (e.g. DOE on both
-    // Energy Department and EERE), prefer the unique root parent of the other matches.
-    const rootMatches = exactId.filter((a) => !a.parent);
-    if (rootMatches.length === 1) {
-      const rootIri = rootMatches[0].resource_iri;
-      const allChildrenOrRoot = exactId.every(
-        (a) => a.resource_iri === rootIri || a.parent === rootIri
-      );
-      if (allChildrenOrRoot) return rootMatches[0];
-    }
-    return undefined;
+  if (byOwnCode.length === 1) return byOwnCode[0];
+
+  // 2. Acronym. Offices often carry their department's acronym (DOE is on the Energy Department
+  // and on its efficiency office), so a shared one means the parent of all the others.
+  // Unrelated agencies with the same acronym stay unresolved rather than guessed.
+  const byAcronym = agencies.filter((a) => a.short_name.toLowerCase() === lowerKey);
+  if (byAcronym.length === 1) return byAcronym[0];
+  if (byAcronym.length > 1) {
+    return byAcronym.find((parent) =>
+      byAcronym.every((a) => a === parent || a.parent === parent.resource_iri)
+    );
   }
 
-  // 2. Exact name or Department variant match ("Department of Justice" <-> "Justice Department")
+  // 3. Exact name or Department variant match ("Department of Justice" <-> "Justice Department")
   const keyVariants = new Set(
     getAgencyNameVariants(cleanKey).map((v) => v.toLowerCase())
   );
@@ -248,13 +246,31 @@ const DEPARTMENT_OMB_RIN_PREFIX: Record<string, RegExp> = {
 };
 
 /**
- * Independent agencies that retain an older parent department's 2-digit OMB RIN prefix
- * (e.g. SSA left HHS in 1995 but keeps 09xx; PBGC is independent of DOL but keeps 12xx).
+ * Independent agencies whose rule numbers start with a department's two digits: Social Security
+ * left HHS in 1995 but keeps 09xx, and so do PBGC (12xx, Labor), FHFA (25xx, HUD) and the
+ * Surface Transportation Board (21xx, Transportation). Names are lower case, codes upper case.
  */
 export const DEPARTMENT_RIN_EXCLUDED_AGENCIES: Record<string, ReadonlySet<string>> = {
   HHS: new Set(['SSA', 'social security administration']),
   DOL: new Set(['PBGC', 'pension benefit guaranty corporation']),
+  HUD: new Set(['FHFA', 'federal housing finance agency']),
+  DOT: new Set(['STB', 'surface transportation board']),
 };
+
+/** Four-digit rule number series of those agencies, for reviews that name no agency. */
+const DEPARTMENT_RIN_EXCLUDED_SERIES: Record<string, RegExp> = {
+  HHS: /^0960-/,
+  DOL: /^1212-/,
+  HUD: /^2590-/,
+  DOT: /^2140-/,
+};
+
+/** True when a rule carries the department's prefix but belongs to an independent agency. */
+function isIndependentAgencyRule(department: string, rin: string, code: string, name: string): boolean {
+  if (DEPARTMENT_RIN_EXCLUDED_SERIES[department]?.test(rin)) return true;
+  const excluded = DEPARTMENT_RIN_EXCLUDED_AGENCIES[department];
+  return Boolean(excluded?.has(code.trim().toUpperCase()) || excluded?.has(normalizeAgencyComparisonName(name)));
+}
 
 /** Exact canonical normalized names for top-level departments whose RefSpec record may lack a code. */
 const DEPARTMENT_CODE_BY_EXACT_NAME: Record<string, string> = {
@@ -351,20 +367,9 @@ export function matchesOiraAgency(
       const normName = normalizeAgencyComparisonName(agencyName);
       const exactDeptCode = DEPARTMENT_CODE_BY_EXACT_NAME[normName];
       if (exactDeptCode) deptKeys.add(exactDeptCode);
-      const candCodeUpper = candidateCode.trim().toUpperCase();
-      const candNameNorm = normalizeAgencyComparisonName(candidateName);
       for (const k of deptKeys) {
-        const deptRe = DEPARTMENT_OMB_RIN_PREFIX[k];
-        if (!deptRe || !deptRe.test(cleanRin)) continue;
-        const excluded = DEPARTMENT_RIN_EXCLUDED_AGENCIES[k];
-        if (
-          excluded &&
-          ((candCodeUpper && excluded.has(candCodeUpper)) ||
-            (candNameNorm && excluded.has(candNameNorm)))
-        ) {
-          continue;
-        }
-        return true;
+        if (!DEPARTMENT_OMB_RIN_PREFIX[k]?.test(cleanRin)) continue;
+        if (!isIndependentAgencyRule(k, cleanRin, candidateCode, candidateName)) return true;
       }
     }
   }

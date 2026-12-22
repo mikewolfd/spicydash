@@ -90,6 +90,7 @@ const VALID_ARCHETYPES: ReadonlySet<string> = new Set<EntityArchetypeId>([
   'place-district',
 ]);
 
+/** The one place that writes dashboard search state into a URL, for links and the address bar alike. */
 function appendExplorerParams(
   base: string,
   explorer?: Partial<ExplorerRequest>
@@ -102,8 +103,8 @@ function appendExplorerParams(
   if (explorer.sort) params.set('sort', explorer.sort);
   if (explorer.dir && explorer.sort) params.set('dir', explorer.dir);
   if (explorer.page && explorer.page > 1) params.set('page', String(explorer.page));
-  const qs = params.toString();
-  return qs ? `${base}?${qs}` : base;
+  // "q=" alone marks a search that was cleared, so Back and reload restore the same view state.
+  return `${base}?${params.toString() || 'q='}`;
 }
 
 /**
@@ -175,22 +176,11 @@ export function buildAppRouteHash(route: ParsedAppRoute): string {
       const qs = params.toString().replace(/\+/g, '%20');
       return qs ? `#/search?${qs}` : '#/search';
     }
-    case 'insight': {
-      const base = `#/dashboard/${encodeURIComponent(route.insightId)}`;
-      if (!route.explorer) return base;
-      const params = new URLSearchParams();
-      params.set('q', route.explorer.query.trim());
-      if (route.explorer.filter && route.explorer.filter !== 'all') {
-        params.set('filter', route.explorer.filter);
-      }
-      if (route.explorer.tab) params.set('tab', route.explorer.tab);
-      if (route.explorer.sort) params.set('sort', route.explorer.sort);
-      if (route.explorer.dir && route.explorer.sort) params.set('dir', route.explorer.dir);
-      if (route.explorer.page && route.explorer.page > 1) {
-        params.set('page', String(route.explorer.page));
-      }
-      return `${base}?${params.toString()}`;
-    }
+    case 'insight':
+      return appendExplorerParams(
+        `#/dashboard/${encodeURIComponent(route.insightId)}`,
+        route.explorer
+      );
     case 'topic':
       return `#/topic/${encodeURIComponent(route.topicId)}`;
     case 'archetype': {
@@ -231,7 +221,10 @@ export function parseAppHashRoute(rawHash: string): ParsedAppRoute | null {
   }
 
   const routePath = hash.slice(2);
-  const [pathPart, queryPart] = routePath.split('?');
+  // Only the first "?" starts the query; a later one belongs to the text ("what is EPA?").
+  const queryStart = routePath.indexOf('?');
+  const pathPart = queryStart === -1 ? routePath : routePath.slice(0, queryStart);
+  const queryPart = queryStart === -1 ? undefined : routePath.slice(queryStart + 1);
   const segments = pathPart.split('/').filter(Boolean);
 
   if (segments.length === 0) {

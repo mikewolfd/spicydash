@@ -134,3 +134,12 @@ December 9, 2026.`;
   assert.ok(!allText.includes('Trump.EPS'));
   assert.ok(allText.includes('THE WHITE HOUSE,'));
 });
+
+test('the order text keeps its published punctuation', () => {
+  const parsed = parseExecutiveOrderSections(
+    'By the authority vested in me as President, it is hereby ordered:\nSection 1. Policy. The Council—an advisory body—shall meet monthly.'
+  );
+  assert.equal(parsed.sections[0].paragraphs[0], 'The Council—an advisory body—shall meet monthly.');
+  const raw = JSON.stringify({ disposition_notes: 'See: EO 13526 — Correction' });
+  assert.equal(parseExecutiveOrderMetadata(raw).dispositionNotes, 'See: EO 13526 — Correction');
+});

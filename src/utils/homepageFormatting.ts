@@ -5,6 +5,7 @@ import type {
 import type { InsightDashboard } from '../types/entities.ts';
 import { getStableDashboardTitle } from '../data/dashboardDirectory.ts';
 import { formatOrdinal } from './civicPrimitives.ts';
+import { findSourceTable } from './sourceTableNames.ts';
 
 export const SHORT_TOPIC_LABELS: Record<InsightPillar, string> = {
   fiscal: 'Fiscal',
@@ -106,190 +107,6 @@ export function parseCommitteeActivityReportMeta(input: {
   return { chamber, reportCitation, periodLabel, govInfoUrl };
 }
 
-const SOURCE_LABELS_BY_TABLE: Record<string, string> = {
-  cbo_historical_budget: 'CBO',
-  cbo_ten_year_budget: 'CBO',
-  cbo_eval_actuals: 'CBO',
-  cbo_cost_estimates: 'CBO',
-  cbo_spending_detail: 'CBO',
-  treasury_statement_periods: 'Treasury',
-  treasury_debt_observations: 'Treasury',
-  usaspending_awards: 'USAspending',
-  usaspending_transactions: 'USAspending',
-  lobbying_quarterly_profiles: 'Senate LDA',
-  lobbying_issue_financial_observations: 'Senate LDA',
-  lobbying_activity_lobbyists: 'Senate LDA',
-  lobbying_activities: 'Senate LDA',
-  lobbying_conviction_disclosures: 'Senate LDA',
-  fec_outside_spending_profiles: 'FEC',
-  fec_outside_spending_spenders: 'FEC',
-  fec_contribution_profiles: 'FEC',
-  fec_committees: 'FEC',
-  fec_account_transfers: 'FEC',
-  fec_legal_matters: 'FEC',
-  irs527_eains: 'IRS 527',
-  irs527_form8872: 'IRS Form 8872',
-  court_financial_disclosure_gifts: 'CourtListener',
-  court_financial_disclosure_reimbursements: 'CourtListener',
-  fara_registrants: 'DOJ FARA',
-  federal_register_cfr_references: 'Federal Register',
-  federal_register_docket_candidates: 'Federal Register',
-  hospital_cost_report_measures: 'CMS HCRIS',
-  house_allowance_summary_pages: 'House of Representatives',
-  house_activity_reports: 'GovInfo',
-  house_disclosure_filings: 'House Clerk',
-  house_disclosure_reports: 'House Clerk',
-  lobbying_foreign_entities: 'Senate LDA',
-  members: 'Congress.gov',
-  scorecard_publishers: 'Advocacy Scorecards',
-  scorecards: 'Advocacy Scorecards',
-  irs990_grants: 'IRS 990',
-  irs990_filings: 'IRS 990',
-  irs990_officers: 'IRS 990',
-  org_committee_links: 'Entity Registry',
-  person_identity_decisions: 'Entity Registry',
-  witness_appearance_decisions: 'Hearing and lobbying registry',
-  'spicyentities.witness-appearance-decisions': 'Hearing and lobbying registry',
-  'spicyentities.projected-relationships': 'Entity Registry',
-  projected_relationships: 'Entity Registry',
-  'spicyentities.organization-crosswalk': 'Entity Registry',
-  'spicyentities.person-crosswalk': 'Entity Registry',
-  'spicyentities.entity-labels': 'Entity Registry',
-  'spicyentities.entity_labels': 'Entity Registry',
-  'spicyentities.entity-lifecycle-events': 'Organization History',
-  'spicyentities.entity-redirects': 'Entity Registry',
-  'agency-registry-organizations': 'Federal Agency Registry',
-  'refspec.agency-registry-organizations': 'Federal Agency Registry',
-  'refspec.agency-registry-events': 'Federal Agency Registry',
-  'refspec.agency-registry-aliases': 'Federal Agency Registry',
-  'refspec.agency-registry-current-successors': 'Federal Agency Registry',
-  'refspec.usc-popular-names': 'U.S. Code',
-  'refspec.atlas-concepts': 'Federal Vocabularies',
-  'refspec.atlas-schemes': 'Federal Vocabularies',
-  'refspec.atlas-relations': 'Federal Vocabularies',
-  'refspec.identifier-definitions': 'Federal ID Standards',
-  'congressional-tech.witnesses': 'Congressional Hearings',
-  'congressional-tech.channels': 'Congressional Hearings',
-  unified_agenda: 'OIRA',
-  oira_meetings: 'OIRA',
-  oira_reviews: 'OIRA',
-  comment_periods: 'Regulations.gov',
-  agency_lifecycle_stats: 'Federal Register',
-  agency_stats: 'Federal Register',
-  federal_register_documents: 'Federal Register',
-  executive_order_observations: 'Federal Register',
-  cms_part_d_drug_spending: 'CMS',
-  cms_part_b_drug_spending: 'CMS',
-  cms_medicaid_drug_spending: 'CMS',
-  cms_open_payments_summaries: 'CMS Open Payments',
-  hospital_cost_reports: 'CMS HCRIS',
-  sam_exclusion_observations: 'SAM.gov',
-  sam_entities: 'SAM.gov',
-  gsa_iolp_leases: 'GSA',
-  house_disclosure_transactions: 'House Clerk',
-  house_disbursements: 'House Clerk',
-  senate_disclosure_transactions: 'Senate eFD',
-  senate_disbursements: 'Senate',
-  executive_disclosure_transactions: 'OGE',
-  court_financial_disclosures: 'CourtListener',
-  court_financial_disclosure_investments: 'CourtListener',
-  court_opinion_cluster_panels: 'CourtListener',
-  court_dockets: 'CourtListener',
-  court_citation_map: 'CourtListener',
-  courtlistener_bankruptcy_dockets: 'CourtListener',
-  scdb_justice_votes: 'SCDB',
-  scdb_cases: 'SCDB',
-  scorecard_member_ratings: 'Advocacy Scorecards',
-  scorecard_member_links: 'Advocacy Scorecards',
-  scorecard_action_comparisons: 'Advocacy Scorecards',
-  fara_foreign_principals: 'DOJ FARA',
-  foreign_assistance_observations: 'ForeignAssistance.gov',
-  ofac_entity_observations: 'OFAC',
-  sec_filings: 'SEC EDGAR',
-  sec_reported_facts: 'SEC EDGAR',
-  section_diffs: 'Congress.gov',
-  financial_changes: 'Congress.gov',
-  administration_policy_statements: 'White House SAP',
-  nominations: 'Congress.gov',
-  hearing_transcripts: 'Congress.gov',
-  hearing_bill_links: 'Congress.gov',
-  table3_records: 'U.S. Code',
-  uscode_edition_sections: 'U.S. Code',
-  rule_targets: 'eCFR',
-  cfr_sections: 'eCFR',
-  fcc_proceedings: 'FCC ECFS',
-  fcc_filings: 'FCC ECFS',
-  gao_reports: 'GAO',
-  gao_recommendations: 'GAO',
-  gao_decisions: 'GAO',
-  bill_subjects: 'CRS and Congress.gov',
-};
-
-const HUMAN_TABLE_TITLES: Record<string, string> = {
-  'refspec.agency-registry-organizations': 'Federal agency directory',
-  'refspec.agency-registry-events': 'Agency reorganization history',
-  'refspec.agency-registry-aliases': 'Agency alternate names',
-  'refspec.agency-registry-current-successors': 'Agency successor map',
-  'refspec.agency-registry-anchors': 'Agency lineage anchors',
-  'refspec.agency-anchors': 'Agency lineage anchors',
-  'refspec.usc-popular-names': 'U.S. Code popular names',
-  'refspec.atlas-concepts': 'Federal legal and policy terms',
-  'atlas-concepts': 'Federal legal and policy terms',
-  'refspec.atlas-schemes': 'Official government vocabularies',
-  'refspec.atlas-relations': 'Related policy terms',
-  'refspec.identifier-definitions': 'Official federal ID formats',
-  'spicyentities.projected-relationships': 'Public-record relationships',
-  'spicyentities.projected_relationships': 'Public-record relationships',
-  projected_relationships: 'Public-record relationships',
-  'spicyentities.organization-crosswalk': 'Organization directory',
-  'spicyentities.organization_crosswalk': 'Organization directory',
-  'spicyentities.organizations': 'Organizations directory',
-  'spicyentities.person-crosswalk': 'Public officials and people directory',
-  'spicyentities.person_crosswalk': 'Public officials and people directory',
-  'spicyentities.people': 'Public figure directory',
-  'spicyentities.entity-labels': 'Alternate and historical names',
-  'spicyentities.entity_labels': 'Alternate and historical names',
-  'spicyentities.entity-identifiers': 'Cross-agency IDs',
-  'spicyentities.entity-lifecycle-events': 'Organization name and status changes',
-  'spicyentities.entity-redirects': 'Merged organization and person IDs',
-  'spicyentities.witness-appearance-decisions': 'Witness and lobbyist matches',
-  witness_appearance_decisions: 'Witness and lobbyist matches',
-  'congressional-tech.witnesses': 'Congressional hearing witnesses',
-  'congressional-tech.committees': 'Congressional committee roster',
-  'congressional-tech.members': 'Congressional member service history',
-  'congressional-tech.meetings': 'Congressional hearings',
-  'congressional-tech.organizations': 'Hearing witness organizations',
-  'congressional-tech.bills': 'Congressional hearing bills',
-  section_diffs: 'Bill section changes',
-  section_diff_items: 'Individual bill section edits',
-  financial_changes: 'Bill funding changes',
-  administration_policy_statements: 'White House policy statements',
-  bill_subjects: 'Bill policy subjects',
-  congress_bills: 'Congressional bills',
-  oira_reviews: 'White House OIRA rule reviews',
-  oira_meetings: 'White House OIRA stakeholder meetings',
-  unified_agenda: 'Federal rulemaking agenda',
-  scdb_cases: 'Supreme Court decisions',
-  scdb_justice_votes: 'Supreme Court justice votes',
-  fec_legal_matters: 'FEC enforcement matters',
-  fec_account_transfers: 'Joint fundraising transfers',
-  irs527_form8872: 'IRS Section 527 reports',
-  irs527_eains: 'IRS Section 527 organizations',
-  gao_recommendations: 'GAO oversight recommendations',
-  gao_reports: 'GAO oversight reports',
-  cms_part_d_drug_spending: 'Medicare Part D drug spending',
-  cms_medicaid_drug_spending: 'Medicaid drug spending',
-  cms_open_payments_summaries: 'Industry payments to clinicians',
-  hospital_cost_reports: 'CMS hospital cost reports',
-  hospital_cost_report_measures: 'Hospital financial measures',
-  executive_order_observations: 'Presidential executive orders',
-  federal_register_documents: 'Federal Register publications',
-  federal_register_cfr_references: 'CFR regulatory citations',
-  fcc_filings: 'FCC public filings',
-  fara_foreign_principals: 'DOJ FARA foreign principals',
-  fara_registrants: 'DOJ FARA registered agents',
-};
-
 const UPPERCASE_TABLE_TOKENS = new Set([
   'cfr',
   'cms',
@@ -328,15 +145,11 @@ const UPPERCASE_TABLE_TOKENS = new Set([
 export function formatHumanSourceTableName(tableName: string): string {
   const trimmed = tableName.trim();
   if (!trimmed) return 'Public dataset';
-  if (HUMAN_TABLE_TITLES[trimmed]) return HUMAN_TABLE_TITLES[trimmed];
+  const known = findSourceTable(trimmed);
+  if (known) return known.title;
 
-  const stripped = trimmed.replace(
-    /^(?:refspec|spicyentities|spicygov|spicyregs|congressional-tech)\./i,
-    ''
-  );
-  if (HUMAN_TABLE_TITLES[stripped]) return HUMAN_TABLE_TITLES[stripped];
-
-  return stripped
+  return trimmed
+    .replace(/^(?:refspec|spicyentities|spicygov|spicyregs|congressional-tech)\./i, '')
     .split(/[-_.]+/)
     .filter(Boolean)
     .map((part) => {
@@ -348,22 +161,10 @@ export function formatHumanSourceTableName(tableName: string): string {
     .join(' ');
 }
 
+/** The public bodies behind a dashboard's tables. Unlisted tables add nothing rather than a made-up name. */
 function deriveSourcesFromTables(tables: { tableName: string }[] | undefined): string[] {
-  if (!tables || tables.length === 0) return [];
-  const seen = new Set<string>();
-  const labels: string[] = [];
-  for (const t of tables) {
-    const mapped = SOURCE_LABELS_BY_TABLE[t.tableName] ??
-      (t.tableName.startsWith('refspec.') ? 'Federal Reference Registry' :
-        t.tableName.startsWith('spicyentities.') ? 'Entity Registry' :
-        t.tableName.startsWith('congressional-tech.') ? 'Congressional Hearings' : undefined);
-    if (mapped && !seen.has(mapped)) {
-      seen.add(mapped);
-      labels.push(mapped);
-    }
-    if (labels.length >= 3) break;
-  }
-  return labels;
+  const sources = (tables ?? []).flatMap((t) => findSourceTable(t.tableName)?.source ?? []);
+  return [...new Set(sources)].slice(0, 3);
 }
 
 function extractExplicitPeriod(text: string): string | null {
@@ -413,22 +214,23 @@ export function formatDashboardCard(
     stripLiveMarketingCopy(insight.cardSummary ?? '') ||
     stripLiveMarketingCopy(rawHeadline);
   const sources = deriveSourcesFromTables(insight.ddkTables);
+  const sourceList = sources.join(sources.some((name) => name.includes(',')) ? '; ' : ', ');
 
   if (insight.dataSource === 'directory') {
     return {
       topicLabel,
       heading,
       detail,
-      sourceAndPeriod: sources.join(', '),
+      sourceAndPeriod: sourceList,
     };
   }
 
-  const period = extractExplicitPeriod(
-    `${rawHeadline} ${insight.cardSummary ?? ''}`
-  );
+  // A year in the headline describes the headline's own source, so it cannot date several sources.
+  const period =
+    sources.length > 1 ? null : extractExplicitPeriod(`${rawHeadline} ${insight.cardSummary ?? ''}`);
 
   const parts: string[] = [];
-  if (sources.length > 0) parts.push(sources.join(', '));
+  if (sourceList) parts.push(sourceList);
   if (period) {
     parts.push(period);
   } else if (insight.updatedDate) {
@@ -444,27 +246,15 @@ export function formatDashboardCard(
 }
 
 /**
- * Extracts a leading dataset/table identifier from an internal technical note
- * (e.g. "senate_disclosure_transactions · filing year 2025") so UI captions can
- * display its plain-English source name.
+ * Finds the source table named in an internal note, such as "senate_disclosure_transactions ·
+ * filing year 2025" or "Total rows in gsa_iolp_leases". Only names of real source tables count,
+ * so column names and code fragments ("listed_open=true", "dump_date") are never cited.
  */
 export function extractSourceTableFromNote(stafferNote?: string): string | null {
-  if (!stafferNote) return null;
-  const trimmed = stafferNote.trim();
-  const first = trimmed.split(/[\s·+,(]+/)[0] ?? '';
-  if (
-    first &&
-    !/^[A-Z]+\(/.test(first) &&
-    /[a-z]/.test(first) &&
-    (first.includes('_') || first.includes('.') || first.includes('-'))
-  ) {
-    return first;
-  }
-  const embedded = trimmed.match(/\b(?:in|from)\s+([a-z][a-z0-9]*(?:[._-][a-z0-9]+)+)\b/i);
-  if (embedded?.[1]) {
-    return embedded[1];
-  }
-  return null;
+  const words = stafferNote?.match(/[A-Za-z0-9]+(?:[._-][A-Za-z0-9]+)*/g) ?? [];
+  // A one-word table name ("scorecards") is also an ordinary word, so it counts only in first place.
+  const table = words.find((word, i) => (i === 0 || /[._-]/.test(word)) && /^[a-z]/.test(word) && findSourceTable(word));
+  return table ?? null;
 }
 
 /**
