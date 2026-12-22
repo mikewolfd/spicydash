@@ -1,7 +1,7 @@
 /**
  * Data-truth gate (`npx tsx scripts/check-data.ts`).
  *
- * Asks the server's own functions for about 40 figures and links, covering every record
+ * Asks the server's own functions for about 50 figures and links, covering every record
  * type and the main dashboards, and compares each with a value computed separately from
  * the source tables (scripts/dataTruthCases.ts). Nothing is typed in: when the catalog
  * publishes a new release, both sides move together.
@@ -42,6 +42,11 @@ function once<T>(load: (key: string) => Promise<T>): (key: string) => Promise<T>
   };
 }
 
+/** The combined list as the pages get it; a dashboard that failed to build is marked, so it cannot match the catalog. */
+export function listDashboards(all: { insights: Array<{ id: string }>; failedIds?: string[] }): string[] {
+  return [...all.insights.map((i) => i.id), ...(all.failedIds ?? []).map((id) => `${id} (failed to build)`)];
+}
+
 function openSite(): SiteView {
   const record = once((id) => {
     const [archetype, ...key] = id.split('\u0000');
@@ -51,7 +56,7 @@ function openSite(): SiteView {
   return {
     record: (archetype, key) => record(`${archetype}\u0000${key}`),
     dashboard,
-    dashboardIds: async () => (await getAllLiveInsights()).insights.map((i) => i.id),
+    allDashboards: async () => listDashboards(await getAllLiveInsights()),
     topicBillsThisCongress: async (slug) => {
       const stat = (await getLiveTopicBriefing(slug))?.stats.find((s) => /Congress bills$/.test(s.label));
       return stat ? { kind: 'figure', text: stat.value, numericValue: stat.numericValue } : null;

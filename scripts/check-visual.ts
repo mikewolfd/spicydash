@@ -6,6 +6,7 @@
  *   - every dashboard, and the Dashboards, Topics and Activity pages
  *   - two policy topics
  *   - one real record of every record type that has any (scripts/sampleRecords.ts)
+ *   - the page a wrong address gives
  *
  * Exits non-zero on ANY violation, on a page that does not finish loading, on a "not
  * found" page where a record was expected, and when no page matches the options.
@@ -74,6 +75,7 @@ export function buildRouteMatrix(): RouteAuditTarget[] {
       hash: recordHash(r),
       isEpaProfile: r.archetype === 'federal-agency',
     })),
+    { label: 'Not found', hash: '#/no-such-page', isNotFoundPage: true },
   ];
 }
 
@@ -122,7 +124,9 @@ export function describeViewProblems(route: RouteAuditTarget, viewport: Viewport
   const problems = view.audit.issues.map(
     (issue) => `${issue.kind} x${issue.count} (${issue.samples.slice(0, 3).join('; ')})`
   );
-  if (/not found/i.test(view.heading)) problems.unshift(`shows "${view.heading}" instead of the page`);
+  const saysNotFound = /not found/i.test(view.heading);
+  if (saysNotFound && !route.isNotFoundPage) problems.unshift(`shows "${view.heading}" instead of the page`);
+  if (!saysNotFound && route.isNotFoundPage) problems.unshift(`shows "${view.heading}" for an address that does not exist`);
   if (route.isEpaProfile && viewport.name === 'phone' && view.audit.scrollHeight > EPA_PHONE_HEIGHT_LIMIT) {
     problems.push(`page is ${view.audit.scrollHeight}px tall on a phone (limit ${EPA_PHONE_HEIGHT_LIMIT}px)`);
   }

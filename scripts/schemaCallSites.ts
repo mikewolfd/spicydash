@@ -68,11 +68,37 @@ const READ_HELPERS: Record<string, ReadSignature> = {
 
 type Source = ParsedSource;
 
-/** What an expression can be: one or more lists of names, or a parameter of a function. */
-type Names =
-  | { kind: 'lists'; lists: string[][] }
-  | { kind: 'param'; fn: AstNode; index: number; path: string[]; extra: string[] }
-  | { kind: 'unknown'; why: string };
+/** A place in the code, with the file it is in. */
+interface Located {
+  source: Source;
+  node: AstNode;
+}
+
+/** A name or list of names that comes in through a function's parameter. */
+interface ParamRef {
+  fn: AstNode;
+  index: number;
+  path: string[];
+}
+
+/** What an expression can be: one or more lists of names, some still to be filled in by the callers. */
+type Names = { kind: 'lists'; lists: Array<Array<string | ParamRef>> } | { kind: 'unknown'; why: string };
+
+interface Request {
+  table: Names;
+  columns: Names;
+  key: Names | null;
+  manifestText: string;
+}
+
+function paramsOf(names: Names | null): ParamRef[] {
+  return names?.kind === 'lists' ? names.lists.flat().filter((n): n is ParamRef => typeof n !== 'string') : [];
+}
+
+/** Every way to put one list of each choice together. */
+function joinChoices(choices: Array<Array<Array<string | ParamRef>>>): Array<Array<string | ParamRef>> {
+  return choices.reduce((left, right) => left.flatMap((l) => right.map((r) => [...l, ...r])), [[]] as Array<Array<string | ParamRef>>);
+}
 
 const unknown = (why: string): Names => ({ kind: 'unknown', why });
 
@@ -85,12 +111,16 @@ export class CallSiteScanner {
   /** Calls written as `context.read(...)`, by method name. */
   private readonly methodCalls = new Map<string, Array<{ source: Source; call: AstNode }>>();
 
+  /** Functions given as the default of a parameter, by their own name. */
+  private readonly defaultUses = new Map<string, Array<{ source: Source; fn: AstNode; localName: string }>>();
+
   constructor(files: Array<{ relPath: string; content: string }>) {
     this.sources = new Map(files.map((f) => [f.relPath, parseSource(f.relPath, f.content)]));
     for (const source of this.sources.values()) {
       walkAst(source.program, (node, ancestors) => {
         const isLookup = node.type === 'Identifier' || node.type === 'MemberExpression' || node.type === 'CallExpression';
         if (isLookup || isFunctionNode(node)) this.parents.set(node, [...ancestors]);
+        if (isFunctionNode(node)) this.recordDefaults(source, node);
         if (node.type !== 'CallExpression') return;
         const callee = nodeField(node, 'callee');
         const name = identifierName(callee);
@@ -98,6 +128,14 @@ export class CallSiteScanner {
         if (name) this.callsByName.set(name, [...(this.callsByName.get(name) ?? []), { source, call: node }]);
         if (method) this.methodCalls.set(method, [...(this.methodCalls.get(method) ?? []), { source, call: node }]);
       });
+    }
+  }
+
+  private recordDefaults(source: Source, fn: AstNode): void {
+    for (const param of nodeList(fn, 'params')) {
+      const localName = identifierName(nodeField(param, 'left'));
+      const name = param.type === 'AssignmentPattern' ? identifierName(nodeField(param, 'right')) : null;
+      if (name && localName) this.defaultUses.set(name, [...(this.defaultUses.get(name) ?? []), { source, fn, localName }]);
     }
   }
 
@@ -138,33 +176,25 @@ export class CallSiteScanner {
   }
 
   /** Records a request, or moves to the callers when the names come in as parameters. */
-  private combine(
-    source: Source,
-    at: AstNode,
-    fnName: string,
-    request: { table: Names; columns: Names; key: Names | null; manifestText: string },
-    trail: string[]
-  ): void {
+  private combine(source: Source, at: AstNode, fnName: string, request: Request, trail: string[]): void {
     const parts = [request.table, request.columns, ...(request.key ? [request.key] : [])];
     const lost = parts.find((p) => p.kind === 'unknown');
     if (lost?.kind === 'unknown') {
       this.fail(source, at, fnName, lost.why);
       return;
     }
-    const params = parts.filter((p) => p.kind === 'param');
+    const params = parts.flatMap(paramsOf);
     if (params.length > 0) {
-      const fn = params[0].fn;
-      if (params.some((p) => p.fn !== fn)) {
-        this.fail(source, at, fnName, 'names come from the parameters of two different functions');
-        return;
-      }
-      this.visitCallers(source, at, fnName, fn, request, trail);
+      const { fn } = params[0];
+      if (params.some((p) => p.fn !== fn)) this.fail(source, at, fnName, 'names come from the parameters of two different functions');
+      else this.visitCallers(source, at, fnName, fn, request, trail);
       return;
     }
-    if (request.table.kind !== 'lists' || request.columns.kind !== 'lists') return;
-    const keys = request.key?.kind === 'lists' ? request.key.lists.flat() : [];
-    const tables = request.table.lists.map((l) => l[0]);
-    const columnLists = request.columns.lists;
+    const fixed = (names: Names | null): string[][] =>
+      names?.kind === 'lists' ? names.lists.map((l) => l.filter((n) => typeof n === 'string')) : [];
+    const keys = fixed(request.key).flat();
+    const tables = fixed(request.table).map((l) => l[0]);
+    const columnLists = fixed(request.columns);
     // Lists that come from the same loop or choice belong together, position by position.
     const paired = tables.length === columnLists.length;
     tables.forEach((tableName, i) => {
@@ -181,24 +211,19 @@ export class CallSiteScanner {
     });
   }
 
-  private visitCallers(
-    source: Source,
-    at: AstNode,
-    fnName: string,
-    fn: AstNode,
-    request: { table: Names; columns: Names; key: Names | null; manifestText: string },
-    trail: string[]
-  ): void {
+  private visitCallers(source: Source, at: AstNode, fnName: string, fn: AstNode, request: Request, trail: string[]): void {
     const wrapper = this.functionName(fn);
     const id = `${source.relPath}::${wrapper ?? fn.start}`;
-    const callers = wrapper ? this.callersOf(source, fn, wrapper) : [];
+    // The type checker refuses a call with too few arguments, so a shorter one is of another function.
+    const needed = Math.max(...[request.table, request.columns, request.key].flatMap(paramsOf).map((p) => this.requiredArguments(p)));
+    const callers = wrapper ? this.callersOf(source, fn, wrapper).filter((c) => nodeList(c.call, 'arguments').length >= needed) : [];
     if (!wrapper || callers.length === 0 || trail.includes(id)) {
       this.fail(source, at, fnName, wrapper ? `no readable caller of ${wrapper}() was found` : 'names come from an unnamed function');
       return;
     }
     for (const { source: callerSource, call } of callers) {
       const args = nodeList(call, 'arguments');
-      const fill = (names: Names): Names => (names.kind === 'param' ? this.throughArgument(callerSource, args, names) : names);
+      const fill = (names: Names): Names => this.fillFromCall(callerSource, args, names);
       this.combine(
         callerSource,
         call,
@@ -214,13 +239,48 @@ export class CallSiteScanner {
     }
   }
 
-  private throughArgument(source: Source, args: AstNode[], param: Extract<Names, { kind: 'param' }>): Names {
-    const defaults = nodeList(param.fn, 'params')[param.index];
-    let value: AstNode | null = args[param.index] ?? (defaults?.type === 'AssignmentPattern' ? nodeField(defaults, 'right') : null);
-    for (const key of param.path) value = this.property(source, value, key);
-    const names = this.names(source, value ?? undefined);
-    if (names.kind === 'lists') return { kind: 'lists', lists: names.lists.map((l) => [...l, ...param.extra]) };
-    return names.kind === 'param' ? { ...names, extra: [...names.extra, ...param.extra] } : names;
+  private requiredArguments(param: ParamRef): number {
+    return nodeList(param.fn, 'params')[param.index]?.type === 'AssignmentPattern' ? 0 : param.index + 1;
+  }
+
+  /** Puts the arguments of one call in the place of the parameters. */
+  private fillFromCall(source: Source, args: AstNode[], names: Names): Names {
+    if (names.kind === 'unknown') return names;
+    const lists: Array<Array<string | ParamRef>> = [];
+    for (const list of names.lists) {
+      const choices: Array<Array<Array<string | ParamRef>>> = [];
+      for (const item of list) {
+        const filled: Names = typeof item === 'string' ? { kind: 'lists', lists: [[item]] } : this.throughArgument(source, args, item);
+        if (filled.kind === 'unknown') return filled;
+        choices.push(filled.lists);
+      }
+      lists.push(...joinChoices(choices));
+    }
+    return { kind: 'lists', lists };
+  }
+
+  private throughArgument(source: Source, args: AstNode[], param: ParamRef): Names {
+    const declared = nodeList(param.fn, 'params')[param.index];
+    const value = args[param.index] ?? (declared?.type === 'AssignmentPattern' ? nodeField(declared, 'right') : null);
+    if (!value) return unknown('an argument is missing');
+    return this.namesAlong(this.registryItems(source, value) ?? [{ source, node: value }], param.path);
+  }
+
+  /**
+   * The names found by following `path` into each item. An item without that field asks
+   * for nothing (an optional part of a registry entry); when none has it, nothing is known.
+   */
+  private namesAlong(items: Located[], path: string[]): Names {
+    const lists: Array<Array<string | ParamRef>> = [];
+    for (const item of items) {
+      let value: Located | null = item;
+      for (const key of path) value = value && this.element(value, key);
+      if (!value && items.length > 1) continue;
+      const names = value ? this.names(value.source, value.node) : unknown(`"${path.join('.')}" cannot be read`);
+      if (names.kind === 'unknown') return names;
+      lists.push(...names.lists);
+    }
+    return lists.length > 0 ? { kind: 'lists', lists } : unknown(`no entry has "${path.join('.')}"`);
   }
 
   private functionName(fn: AstNode): string | null {
@@ -241,9 +301,17 @@ export class CallSiteScanner {
       });
       return [...(this.methodCalls.get(name) ?? []), ...taken];
     }
-    return (this.callsByName.get(name) ?? []).filter(
+    const direct = (this.callsByName.get(name) ?? []).filter(
       (c) => c.source === source || this.importedFrom(c.source, name) === source
     );
+    return [...direct, ...this.callsThroughDefault(source, name)];
+  }
+
+  /** `function find(id: string, read = readRows) { read(...) }`: the calls of `read` are calls of `readRows`. */
+  private callsThroughDefault(source: Source, name: string): Array<{ source: Source; call: AstNode }> {
+    return (this.defaultUses.get(name) ?? [])
+      .filter((use) => use.source === source || this.importedFrom(use.source, name) === source)
+      .flatMap((use) => (this.callsByName.get(use.localName) ?? []).filter((c) => c.source === use.source && c.call.start >= use.fn.start && c.call.end <= use.fn.end));
   }
 
   private importedFrom(source: Source, localName: string): Source | null {
@@ -258,17 +326,18 @@ export class CallSiteScanner {
   }
 
   /** The value of an object's field, through constants. */
-  private property(source: Source, object: AstNode | null, key: string): AstNode | null {
-    const target = this.constant(source, object);
+  private property(at: Located, key: string): Located | null {
+    const target = this.constant(at.source, at.node);
     if (target?.node.type !== 'ObjectExpression') return null;
     const field = nodeList(target.node, 'properties').find(
       (p) => (identifierName(nodeField(p, 'key')) ?? stringValue(nodeField(p, 'key'))) === key
     );
-    return nodeField(field, 'value');
+    const value = nodeField(field, 'value');
+    return value ? { source: target.source, node: value } : null;
   }
 
   /** Follows a name to the constant it was declared with, in this file or an imported one. */
-  private constant(source: Source, node: AstNode | null): { source: Source; node: AstNode } | null {
+  private constant(source: Source, node: AstNode | null): Located | null {
     const target = unwrapExpression(node);
     const name = identifierName(target);
     if (!target || !name) return target ? { source, node: target } : null;
@@ -297,13 +366,13 @@ export class CallSiteScanner {
   }
 
   private arrayNames(source: Source, node: AstNode): Names {
-    let lists: string[][] = [[]];
+    const choices: Array<Array<Array<string | ParamRef>>> = [];
     for (const element of nodeList(node, 'elements')) {
       const part = this.names(source, element.type === 'SpreadElement' ? nodeField(element, 'argument') ?? undefined : element);
-      if (part.kind !== 'lists') return part.kind === 'param' ? unknown('a list mixes fixed names and parameters') : part;
-      lists = lists.flatMap((left) => part.lists.map((right) => [...left, ...right]));
+      if (part.kind === 'unknown') return part;
+      choices.push(part.lists);
     }
-    return { kind: 'lists', lists };
+    return { kind: 'lists', lists: joinChoices(choices) };
   }
 
   private identifierNames(source: Source, node: AstNode): Names {
@@ -314,16 +383,21 @@ export class CallSiteScanner {
     return unknown(`"${identifierName(node)}" is not a constant this check can follow`);
   }
 
+  /** `a.b.c`, where `a` is a parameter or a constant object. */
   private memberNames(source: Source, node: AstNode): Names {
-    const key = identifierName(nodeField(node, 'property'));
-    const object = unwrapExpression(nodeField(node, 'object'));
-    const objectName = identifierName(object);
-    if (!key || !object || node.computed) return unknown(`"${this.text(source, node)}" cannot be read`);
-    const bound = objectName ? this.boundParameter(object, objectName) : null;
-    if (bound) return this.parameterNames(source, bound.fn, bound.index, [...bound.path, key]);
-    const value = this.constant(source, object);
-    const field = value ? this.property(value.source, value.node, key) : null;
-    return value && field ? this.names(value.source, field) : unknown(`"${this.text(source, node)}" cannot be read`);
+    const path: string[] = [];
+    let object: AstNode | null = node;
+    while (object?.type === 'MemberExpression') {
+      const key = identifierName(nodeField(object, 'property'));
+      if (!key || object.computed) return unknown(`"${this.text(source, node)}" cannot be read`);
+      path.unshift(key);
+      object = unwrapExpression(nodeField(object, 'object'));
+    }
+    if (!object) return unknown(`"${this.text(source, node)}" cannot be read`);
+    const bound = this.boundParameter(object, identifierName(object) ?? '');
+    return bound
+      ? this.parameterNames(source, bound.fn, bound.index, [...bound.path, ...path])
+      : this.namesAlong([{ source, node: object }], path);
   }
 
   /** The nearest function parameter with this name, looking inside `({ a: { b } })` patterns. */
@@ -354,33 +428,26 @@ export class CallSiteScanner {
     const callee = call?.type === 'CallExpression' ? nodeField(call, 'callee') : null;
     const method = identifierName(nodeField(callee, 'property'));
     if (index !== 0 || !method || !['map', 'forEach', 'flatMap'].includes(method)) {
-      return { kind: 'param', fn, index, path, extra: [] };
+      return { kind: 'lists', lists: [[{ fn, index, path }]] };
     }
     const items = this.listItems(source, nodeField(callee, 'object'));
-    if (!items) return unknown('names come from a list that is built while the server runs');
-    const lists: string[][] = [];
-    for (const item of items) {
-      const origin = this.constant(item.source, item.node) ?? item;
-      let value: AstNode | null = origin.node;
-      for (const key of path) value = this.element(origin.source, value, key);
-      const names = this.names(origin.source, value ?? undefined);
-      if (names.kind !== 'lists') return names;
-      lists.push(...names.lists);
-    }
-    return { kind: 'lists', lists };
+    return items ? this.namesAlong(items, path) : unknown('names come from a list that is built while the server runs');
   }
 
   /** The items of a constant list, or of a constant registry that a list of ids is looked up in. */
-  private listItems(source: Source, node: AstNode | null): Array<{ source: Source; node: AstNode }> | null {
+  private listItems(source: Source, node: AstNode | null): Located[] | null {
     const list = this.constant(source, node);
-    if (!list) return null;
-    const wrap = (items: AstNode[]) => items.map((item) => ({ source: list.source, node: item }));
-    if (list.node.type === 'ArrayExpression') return wrap(nodeList(list.node, 'elements'));
-    if (list.node.type !== 'CallExpression') return null;
+    if (list?.node.type === 'ArrayExpression') return nodeList(list.node, 'elements').map((item) => ({ source: list.source, node: item }));
+    if (list?.node.type !== 'CallExpression') return null;
     const callback = nodeList(list.node, 'arguments')[0];
-    const lookup = isFunctionNode(callback) ? unwrapExpression(nodeField(callback, 'body')) : null;
+    return isFunctionNode(callback) ? this.registryItems(list.source, nodeField(callback, 'body')) : null;
+  }
+
+  /** Every entry of a constant registry that is looked up with a computed key: `REGISTRY[id]`. */
+  private registryItems(source: Source, node: AstNode | null): Located[] | null {
+    const lookup = unwrapExpression(node);
     if (lookup?.type !== 'MemberExpression' || !lookup.computed) return null;
-    const registry = this.constant(list.source, nodeField(lookup, 'object'));
+    const registry = this.constant(source, nodeField(lookup, 'object'));
     if (registry?.node.type !== 'ObjectExpression') return null;
     return nodeList(registry.node, 'properties').flatMap((p) => {
       const value = nodeField(p, 'value');
@@ -388,10 +455,11 @@ export class CallSiteScanner {
     });
   }
 
-  private element(source: Source, value: AstNode | null, key: string): AstNode | null {
-    const target = this.constant(source, value);
-    if (target?.node.type === 'ArrayExpression') return nodeList(target.node, 'elements')[Number(key)] ?? null;
-    return this.property(source, value, key);
+  private element(at: Located, key: string): Located | null {
+    const target = this.constant(at.source, at.node);
+    if (target?.node.type !== 'ArrayExpression') return this.property(at, key);
+    const item = nodeList(target.node, 'elements')[Number(key)];
+    return item ? { source: target.source, node: item } : null;
   }
 }
 

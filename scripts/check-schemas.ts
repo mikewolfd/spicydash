@@ -8,6 +8,9 @@
  *
  * A request whose table or columns cannot be read from the code fails the gate.
  *
+ * It also compares the joins that src/utils/ddkBridge.ts keeps a copy of with the joins
+ * the live catalog publishes.
+ *
  * Usage:
  *   npm run check:schemas
  *   npm run check:schemas -- --list     (print every request that is checked)
@@ -22,6 +25,8 @@ import {
   SPICYGOV_POINTER_URL,
 } from '../src/config/catalogUrls.ts';
 import { getCatalogManifest } from '../src/server/manifestService.ts';
+import type { CatalogRelationship } from '../src/types/catalog.ts';
+import * as ddkBridge from '../src/utils/ddkBridge.ts';
 import { ddkFetchJson } from '../src/utils/ddkFetch.ts';
 import { parseFederationRecordGraph } from '../src/utils/federationGraph.ts';
 import {
@@ -189,6 +194,25 @@ export async function checkSites(
   return { failures, tablesChecked: entries.length };
 }
 
+/** Copied joins that the catalog no longer publishes, or publishes with other fields. */
+export function findStaleJoins(copied: readonly CatalogRelationship[], live: readonly CatalogRelationship[]): string[] {
+  if (copied.length === 0) return ['The copied join list is missing or empty, so nothing could be compared'];
+  if (live.length === 0) return ['The live catalog lists no joins, so nothing could be compared'];
+  const describe = (r: CatalogRelationship) =>
+    `${r.sourceTable}(${r.sourceFields.join(', ')}) -> ${r.targetTable}(${r.targetFields.join(', ')}) [${r.resolution}]`;
+  return copied.flatMap((r) => {
+    if (live.some((l) => describe(l) === describe(r))) return [];
+    const nearest = live.filter((l) => l.sourceTable === r.sourceTable && l.targetTable === r.targetTable).map(describe);
+    return [`Copied join ${describe(r)} is not in the live catalog, which has ${nearest.join(' and ') || 'no join between these tables'}`];
+  });
+}
+
+/** The copy in ddkBridge.ts. Empty, and so a failure, while that module does not export it. */
+function copiedJoins(): readonly CatalogRelationship[] {
+  const module: { FALLBACK_CATALOG_RELATIONSHIPS?: CatalogRelationship[]; fetchLiveCatalogGraph: unknown } = ddkBridge;
+  return module.FALLBACK_CATALOG_RELATIONSHIPS ?? [];
+}
+
 async function runSchemaGateCli(): Promise<void> {
   const graph = buildRepoGraph(process.cwd());
   const files = graph.files.filter(
@@ -207,12 +231,14 @@ async function runSchemaGateCli(): Promise<void> {
   for (const u of unresolved) {
     failures.push(`${u.file}:${u.line} (${u.fnName}) table or columns cannot be checked: ${u.detail}`);
   }
+  const copied = copiedJoins();
+  failures.push(...findStaleJoins(copied, (await ddkBridge.fetchLiveCatalogGraph()).relationships));
   if (failures.length > 0) {
     console.error(`\nSchema gate FAILED: ${failures.length} violation(s):`);
     for (const f of failures) console.error(`  [FAIL] ${f}`);
     process.exit(1);
   }
-  console.log(`Schema gate PASSED: ${sites.length} requests match ${tablesChecked} live tables.`);
+  console.log(`Schema gate PASSED: ${sites.length} requests match ${tablesChecked} live tables; ${copied.length} copied joins match the catalog.`);
 }
 
 const isDirectRun =

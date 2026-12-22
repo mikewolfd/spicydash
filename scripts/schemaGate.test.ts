@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { checkSites, type CatalogTableEntry } from './check-schemas.ts';
+import { checkSites, findStaleJoins, type CatalogTableEntry } from './check-schemas.ts';
 import { scanColumnSites } from './schemaCallSites.ts';
 
 const file = (relPath: string, ...code: string[]) => ({ relPath, content: `${code.join('\n')}\n` });
@@ -87,4 +87,49 @@ test('schema gate fails on a renamed column, a missing table and an unclear cata
 
   const good = scanColumnSites([file('src/server/a.ts', `export const a = () => readManifestParquet(manifest, 'gao_reports', ['report_id']);`)]);
   assert.deepEqual((await checkSites(good.sites, tables, async () => new Set(['report_id']))).failures, []);
+});
+
+test('schema gate fails when a copied join is gone from the catalog or changed there', () => {
+  const join = (sourceTable: string, change: { sourceFields?: string[]; resolution?: string; id?: string } = {}) => ({
+    id: 'x', sourceTable, sourceFields: ['bill_id'], targetTable: 'congress_bills', targetFields: ['bill_id'], resolution: 'required', meaning: '', ...change,
+  });
+  // The copy has its own ids, so only the tables, fields and resolution count.
+  assert.deepEqual(findStaleJoins([join('votes')], [join('votes', { id: 'urn:votes' }), join('cbo')]), []);
+  assert.match(findStaleJoins([join('votes'), join('gone')], [join('votes')])[0], /gone\(bill_id\).*no join between these tables/);
+  assert.match(findStaleJoins([join('votes')], [join('votes', { sourceFields: ['measure_id'] })])[0], /which has votes\(measure_id\)/);
+  assert.match(findStaleJoins([join('votes')], [join('votes', { resolution: 'unresolved_allowed' })])[0], /unresolved_allowed/);
+  assert.match(findStaleJoins([], [join('votes')])[0], /missing or empty/);
+  assert.match(findStaleJoins([join('votes')], [])[0], /lists no joins/);
+});
+
+test('schema scan follows a registry entry, an optional part, a default reader and a list with parameters', () => {
+  const { sites, unresolved } = scanColumnSites([
+    file(
+      'src/server/feed.ts',
+      `import { REGISTRY, ORDER } from './registry.ts';`,
+      `async function load(manifest: M, stream: S) {`,
+      `  await readBoundedParquetSlice(manifest, stream.table, stream.columns);`,
+      `  return stream.related ? readFullTableColumns(manifest, stream.related.table, stream.related.columns) : null;`,
+      `}`,
+      `export const all = (m: M) => ORDER.map((id) => load(m, REGISTRY[id]));`
+    ),
+    file('src/server/registry.ts', `import { votes } from './votes.ts';`, `const fara = { table: 'fara', columns: ['id'], related: { table: 'fara_docs', columns: ['url'] } };`, `export const ORDER = ['votes', 'fara'];`, `export const REGISTRY = { votes, fara };`),
+    file('src/server/votes.ts', `const COLUMNS = ['vote_id'];`, `export const votes = { table: 'votes', columns: COLUMNS };`),
+    file(
+      'src/server/keyed.ts',
+      `async function readKeyed(table: string, key: string, columns: string[]) { return readRowsByRowGroupKey(m, table, key, ['1'], columns); }`,
+      `export async function find(id: string, read = readKeyed) { return read('bills', 'bill_id', ['title']); }`,
+      `export const text = (reader: R) => reader.read();`
+    ),
+    file(
+      'src/server/field.ts',
+      `const field = (match: { column: string }, name: string) => readRowsByRowGroupKey(m, 'links', match.column, ['1'], ['link_id', match.column, name]);`,
+      `export const a = () => field({ column: 'conflict' }, 'evidence');`
+    ),
+  ]);
+  assert.deepEqual(unresolved, []);
+  assert.deepEqual(
+    sites.map((x) => `${x.tableName} ${x.columns.join()}`).sort(),
+    ['bills title,bill_id', 'fara id', 'fara_docs url', 'links link_id,conflict,evidence', 'votes vote_id']
+  );
 });

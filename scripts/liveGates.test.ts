@@ -13,10 +13,11 @@ import {
   findUncoveredBillProblems,
   findUnprovenZeros,
 } from './check-coverage.ts';
-import { findUncoveredRecordTypes, findWronglyEmptyTypes, runTruthCase, selectTruthCases } from './check-data.ts';
+import { DASHBOARD_CATALOG_26 } from '../src/data/dashboardCatalog.ts';
+import { findUncoveredRecordTypes, findWronglyEmptyTypes, listDashboards, runTruthCase, selectTruthCases } from './check-data.ts';
 import { CASES, findAnswerProblem, findOfflineProblems } from './check-search.ts';
 import { compareWithSource, parsePrintedNumber, type Shown } from './dataTruth.ts';
-import { TRUTH_CASES, type SiteView, type SourceView, type TruthCase } from './dataTruthCases.ts';
+import { latestFullYear, printedDay, TRUTH_CASES, type SiteView, type SourceView, type TruthCase } from './dataTruthCases.ts';
 import { EMPTY_RECORD_TYPES, sampleRecord, SAMPLE_RECORDS } from './sampleRecords.ts';
 
 // --- Data gate -------------------------------------------------------------------------
@@ -61,7 +62,7 @@ test('data gate: rounding passes, any other difference fails', () => {
 const NO_SITE: SiteView = {
   record: async () => null,
   dashboard: async () => { throw new Error('dashboard failed to load'); },
-  dashboardIds: async () => [],
+  allDashboards: async () => [],
   topicBillsThisCongress: async () => null,
   recordTableTotal: async () => figure('0'),
 };
@@ -106,6 +107,28 @@ test('data gate: a real case fails when the page and the source disagree', async
   });
   assert.equal((await runTruthCase(testimony, siteWith('2'), source)).problem, null);
   assert.match((await runTruthCase(testimony, siteWith('3'), source)).problem ?? '', /shows 3, the source gives 2/);
+});
+
+test('data gate: a dashboard that is missing, listed twice or failed to build fails the combined list', async () => {
+  const combined = TRUTH_CASES.find((c) => c.covers === 'all dashboards');
+  assert.ok(combined);
+  const insights = DASHBOARD_CATALOG_26.map((d) => ({ id: d.slug }));
+  const problemWith = async (load: () => string[]) => (await runTruthCase(combined, { ...NO_SITE, allDashboards: async () => load() }, NO_SOURCE)).problem;
+  assert.equal(await problemWith(() => listDashboards({ insights })), null);
+  assert.match((await problemWith(() => listDashboards({ insights: insights.slice(1) }))) ?? '', /1 missing/);
+  assert.match((await problemWith(() => listDashboards({ insights: [...insights, insights[0]] }))) ?? '', /27 shown, 26/);
+  assert.match((await problemWith(() => listDashboards({ insights, failedIds: ['bankruptcy-filings'] }))) ?? '', /bankruptcy-filings \(failed to build\)/);
+  // What the server did on 8438731: one dashboard without a chart value took down the whole list.
+  assert.match((await problemWith(() => { throw new Error('Missing dashboard measures for bankruptcy-filings'); })) ?? '', /bankruptcy-filings/);
+});
+
+test('data gate: printed dates are compared by day, and a year counts once all four quarters are in', () => {
+  assert.equal(printedDay('Dec 21, 2026'), '2026-12-21');
+  assert.equal(printedDay('2026-12-21'), '2026-12-21');
+  assert.equal(printedDay('Not reported'), 'Not reported');
+  const reports = (year: number, perQuarter: number[]) =>
+    perQuarter.flatMap((n, q) => Array.from({ length: n }, () => ({ filing_year: year, filing_period: `Q${q + 1}` })));
+  assert.equal(latestFullYear([...reports(2024, [8, 9, 8, 9]), ...reports(2025, [8, 8, 9, 8]), ...reports(2026, [8, 8, 8, 1])]), 2025);
 });
 
 // --- Coverage gate -----------------------------------------------------------------------

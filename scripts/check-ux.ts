@@ -22,21 +22,19 @@ import path from 'node:path';
 import type { Browser, BrowserContext, Page } from 'playwright';
 import { finishGate, launchGateBrowser, waitUntilSettled, type GateFailure } from './browserGate.ts';
 import { startProductionDistTarget } from './checkUxServer.ts';
+import {
+  findComboboxProblems,
+  findDirectProfileProblems,
+  findDrawerProblems,
+  findFocusProblems,
+  findLostFilterProblems,
+  findMatrixProblems,
+  findNotFoundPageProblems,
+  findScrollRestoreProblems,
+} from './uxRules.ts';
 
 const require = createRequire(import.meta.url);
 const AXE_SCRIPT_PATH = require.resolve('axe-core/axe.min.js');
-
-const CLS_LIMIT = 0.05;
-const SCROLL_RESTORE_TOLERANCE_PX = 40;
-
-/** Names that only the data pipeline needs: hashes, record keys, positions in a source file. */
-const INTERNAL_COLUMN_RE =
-  /^_|(?:^|_)(?:sha256|md5|hash|checksum|digest|fingerprint|uuid|guid|urn|json|blob|payload|locator|pointer|record_id|snapshot_id|observation_id|commit_sha|release_id|row_index|ingest\w*|extracted_at|loaded_at)$/;
-
-/** Internal columns among the headers of a source-table preview, however they are written. */
-export function findInternalColumns(headers: string[]): string[] {
-  return headers.filter((h) => INTERNAL_COLUMN_RE.test(h.trim().toLowerCase().replace(/[^a-z0-9_]+/g, '_')));
-}
 
 /** Dashboards whose source tables come from different parts of the catalog. */
 const DRAWER_DASHBOARDS = [
@@ -138,7 +136,7 @@ async function createMeasuredContext(
   return context;
 }
 
-function attachNetworkTracker(page: Page, baseOrigin: string): NetworkTracker {
+export function attachNetworkTracker(page: Pick<Page, 'on' | 'off'>, baseOrigin: string): NetworkTracker {
   const thirdPartyHosts = new Set<string>();
   const apiCallCounts = new Map<string, number>();
   const onRequest = (req: { url: () => string; method: () => string }) => {
@@ -194,34 +192,14 @@ async function runJourney1Combobox(
     }
 
     await input.press('ArrowDown');
-    const activeDesc = await input.getAttribute('aria-activedescendant');
-    if (!activeDesc) {
-      failures.push({
-        check: 'Journey 1 (Combobox)',
-        detail: 'ArrowDown did not set aria-activedescendant on the combobox input.',
-      });
-    }
-
-    const liveText = await page.evaluate(() =>
+    const activeOption = await input.getAttribute('aria-activedescendant');
+    const spokenText = await page.evaluate(() =>
       Array.from(document.querySelectorAll('[role="status"]'))
         .map((el) => el.textContent?.trim() ?? '')
         .join(' ')
     );
-    if (!/\d+/.test(liveText)) {
-      failures.push({
-        check: 'Journey 1 (Combobox)',
-        detail: `Expected ARIA live status announcement with option count; got "${liveText}".`,
-      });
-    }
-
     await input.press('Escape');
-    const stillVisible = await listbox.isVisible();
-    if (stillVisible) {
-      failures.push({
-        check: 'Journey 1 (Combobox)',
-        detail: 'Pressing Escape did not close the combobox listbox.',
-      });
-    }
+    failures.push(...findComboboxProblems({ activeOption, spokenText, isOpenAfterEscape: await listbox.isVisible() }));
 
     await input.press('ArrowDown');
     await listbox.waitFor({ state: 'visible', timeout: 5000 });
@@ -287,22 +265,12 @@ async function runJourney2And3FilterFocusAndScroll(
     const settledFocusTag = await page.evaluate(
       () => document.activeElement?.tagName ?? 'NONE'
     );
-    if (immediateFocusTag !== 'H1' || settledFocusTag !== 'H1') {
-      failures.push({
-        check: 'Focus on H1 after click',
-        detail: `Expected activeElement to be H1 immediately and after load; got immediate=${immediateFocusTag}, settled=${settledFocusTag}.`,
-      });
-    }
+    failures.push(...findFocusProblems(immediateFocusTag, settledFocusTag));
 
     await page.goBack();
     if (!(await waitForPageReady(page, 'search', failures))) return;
     const restoredHash = await page.evaluate(() => window.location.hash);
-    if (!restoredHash.includes('type=')) {
-      failures.push({
-        check: 'Journey 2 (Search ?type= filter)',
-        detail: `Lost ?type= filter after Back: before="${filteredHash}", after="${restoredHash}".`,
-      });
-    }
+    failures.push(...findLostFilterProblems(filteredHash, restoredHash));
 
     // Journey 3: Back restores scroll position within +/- 40px
     const page3 = await ctx.newPage();
@@ -350,13 +318,7 @@ async function runJourney2And3FilterFocusAndScroll(
     await page3.waitForTimeout(300);
 
     const restoredScrollY = await page3.evaluate(() => window.scrollY);
-    const delta = Math.abs(restoredScrollY - targetScrollY);
-    if (delta > SCROLL_RESTORE_TOLERANCE_PX) {
-      failures.push({
-        check: 'Journey 3 (Back scroll restore)',
-        detail: `Expected scrollY within +/-${SCROLL_RESTORE_TOLERANCE_PX}px of ${targetScrollY}; got ${restoredScrollY} (delta=${delta}px).`,
-      });
-    }
+    failures.push(...findScrollRestoreProblems(targetScrollY, restoredScrollY));
   } finally {
     await ctx.close();
   }
@@ -383,41 +345,18 @@ async function runJourney4NotFound(
       await page.goto(`${baseUrl}/${target.hash}`, { waitUntil: 'domcontentloaded' });
       if (!(await waitForPageReady(page, target.label, failures))) continue;
 
-      const audit = await page.evaluate(() => {
-        const h1Text = document.querySelector('h1')?.textContent?.trim() ?? '';
-        const bodyText = document.body.innerText ?? '';
+      const facts = await page.evaluate(() => {
         const retryButtons = Array.from(document.querySelectorAll('button')).filter((b) =>
           /\b(?:retry|try again)\b/i.test(b.textContent ?? '')
         );
         return {
           h1Count: document.querySelectorAll('h1').length,
-          h1Text,
-          hasNotFoundCopy: /\b(?:not found|couldn.t find|doesn.t exist|no matching|unknown)\b/i.test(
-            bodyText
-          ),
+          h1Text: document.querySelector('h1')?.textContent?.trim() ?? '',
+          bodyText: document.body.innerText ?? '',
           retryCount: retryButtons.length,
-          textLen: bodyText.trim().length,
         };
       });
-
-      if (audit.h1Count !== 1 || !audit.h1Text || audit.textLen < 40) {
-        failures.push({
-          check: `Journey 4 (${target.label})`,
-          detail: `Rendered blank or missing single H1 (h1Count=${audit.h1Count}, textLen=${audit.textLen}).`,
-        });
-      }
-      if (!audit.hasNotFoundCopy) {
-        failures.push({
-          check: `Journey 4 (${target.label})`,
-          detail: 'Did not render honest Not Found wording.',
-        });
-      }
-      if (audit.retryCount > 0) {
-        failures.push({
-          check: `Journey 4 (${target.label})`,
-          detail: 'Rendered a Retry / Try again button on a Not Found view.',
-        });
-      }
+      failures.push(...findNotFoundPageProblems(target.label, facts));
     }
   } finally {
     await ctx.close();
@@ -440,13 +379,6 @@ async function runJourney5DirectProfile(
 
     // Journey 5: direct profile load must not show "Back to search"
     const bodyText = await page.evaluate(() => document.body.innerText ?? '');
-    if (/back to search/i.test(bodyText)) {
-      failures.push({
-        check: 'Journey 5 (Direct profile back label)',
-        detail: 'Direct profile load incorrectly rendered "Back to search".',
-      });
-    }
-
     // Journey 6: landmarks, single <h1> and skip link
     const landmarks = await page.evaluate(() => {
       const skip = document.querySelector('a[href="#main-content"]');
@@ -458,18 +390,7 @@ async function runJourney5DirectProfile(
         hasSkipLink: Boolean(skip && /skip to (?:main )?content/i.test(skip.textContent ?? '')),
       };
     });
-    if (
-      landmarks.headers !== 1 ||
-      landmarks.mains !== 1 ||
-      landmarks.footers !== 1 ||
-      landmarks.h1s !== 1 ||
-      !landmarks.hasSkipLink
-    ) {
-      failures.push({
-        check: 'Journey 6 (Landmarks & skip link)',
-        detail: `Landmark mismatch: ${JSON.stringify(landmarks)}`,
-      });
-    }
+    failures.push(...findDirectProfileProblems(bodyText, landmarks));
   } finally {
     await ctx.close();
   }
@@ -492,11 +413,8 @@ async function checkSourceDrawer(page: Page, baseUrl: string, slug: string, fail
   const deadline = Date.now() + 15_000;
   while ((await headings.count()) === 0 && Date.now() < deadline) await page.waitForTimeout(250);
   const names = await headings.allTextContents();
-  const leaked = findInternalColumns(names);
-  if (names.length === 0) failures.push({ check, detail: 'The preview shows no columns, so nothing could be checked' });
-  if (leaked.length > 0) failures.push({ check, detail: `Internal columns in the default view: ${leaked.join(', ')}` });
   await page.keyboard.press('Escape');
-  if (await dialog.isVisible()) failures.push({ check, detail: 'Escape does not close the drawer' });
+  failures.push(...findDrawerProblems(slug, names, await dialog.isVisible()));
 }
 
 async function runJourney6SourceDrawers(browser: Browser, baseUrl: string, failures: GateFailure[]): Promise<void> {
@@ -543,7 +461,7 @@ async function runPageMatrix(
             __uxShifts?: Array<{ value: number; sources: string[] }>;
           };
           return {
-            cls: Number((win.__uxCls ?? 0).toFixed(4)),
+            cls: Number((win.__uxCls ?? Number.NaN).toFixed(4)),
             shifts: win.__uxShifts ?? [],
             scrollWidth: document.documentElement.scrollWidth,
             innerWidth: window.innerWidth,
@@ -552,8 +470,6 @@ async function runPageMatrix(
         });
 
         const tag = `${target.label} @ ${vp.width}px${vp.width <= 390 ? ' (4x CPU)' : ''}`;
-        const dupes = [...net.apiCallCounts.entries()].filter(([, count]) => count > 1);
-        const thirdParties = [...net.thirdPartyHosts];
 
         // Inject axe-core and run WCAG 2.2 AA ruleset
         await page.addScriptTag({ path: AXE_SCRIPT_PATH });
@@ -584,58 +500,16 @@ async function runPageMatrix(
           }));
         });
 
-        const status =
-          metrics.cls <= CLS_LIMIT &&
-          (vp.width > 390 || metrics.scrollWidth <= metrics.innerWidth) &&
-          thirdParties.length === 0 &&
-          dupes.length === 0 &&
-          metrics.h1Count === 1 &&
-          axeViolations.length === 0
-            ? 'PASS'
-            : 'FAIL';
-
+        const problems = findMatrixProblems(tag, {
+          ...metrics,
+          axeViolations,
+          thirdPartyHosts: [...net.thirdPartyHosts],
+          apiCallCounts: net.apiCallCounts,
+        });
+        failures.push(...problems);
         console.log(
-          `  [${status}] ${tag.padEnd(32)} CLS=${metrics.cls.toFixed(4)} overflow=${metrics.scrollWidth - metrics.innerWidth}px axe=${axeViolations.length} 3p=${thirdParties.length} dupApi=${dupes.length}`
+          `  [${problems.length === 0 ? 'PASS' : 'FAIL'}] ${tag.padEnd(32)} CLS=${metrics.cls.toFixed(4)} overflow=${metrics.scrollWidth - metrics.innerWidth}px axe=${axeViolations.length}`
         );
-
-        if (!(metrics.cls <= CLS_LIMIT)) {
-          failures.push({
-            check: `CLS (${tag})`,
-            detail: `CLS ${metrics.cls.toFixed(4)} > ${CLS_LIMIT} (shifts=${JSON.stringify(metrics.shifts.slice(0, 3))})`,
-          });
-        }
-        if (vp.width <= 390 && metrics.scrollWidth > metrics.innerWidth) {
-          failures.push({
-            check: `Sideways scroll (${tag})`,
-            detail: `scrollWidth ${metrics.scrollWidth}px > innerWidth ${metrics.innerWidth}px`,
-          });
-        }
-        if (metrics.h1Count !== 1) {
-          failures.push({
-            check: `Single H1 (${tag})`,
-            detail: `Expected 1 <h1>, found ${metrics.h1Count}`,
-          });
-        }
-        if (thirdParties.length > 0) {
-          failures.push({
-            check: `Zero 3P hosts before click (${tag})`,
-            detail: `Contacted third-party hosts: ${thirdParties.join(', ')}`,
-          });
-        }
-        if (dupes.length > 0) {
-          failures.push({
-            check: `No duplicate API calls (${tag})`,
-            detail: `Duplicate GETs: ${dupes.map(([k, n]) => `${k} (x${n})`).join(', ')}`,
-          });
-        }
-        if (axeViolations.length > 0) {
-          failures.push({
-            check: `axe-core WCAG 2.2 AA (${tag})`,
-            detail: axeViolations
-              .map((v) => `${v.id}[${v.impact}]x${v.count}: ${v.sample}`)
-              .join(' | '),
-          });
-        }
       } finally {
         await ctx.close();
       }

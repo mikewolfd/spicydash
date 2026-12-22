@@ -19,7 +19,8 @@ import type { SourceCatalogName, SourceRow } from './sourceTables.ts';
 export interface SiteView {
   record(archetype: EntityArchetypeId, key: string): Promise<LiveArchetypeDossier | null>;
   dashboard(slug: string): Promise<InsightDashboard>;
-  dashboardIds(): Promise<string[]>;
+  /** Every dashboard of the combined list behind /api/insights, and those that failed to build. */
+  allDashboards(): Promise<string[]>;
   topicBillsThisCongress(slug: string): Promise<Shown | null>;
   recordTableTotal(slug: string, tab?: string): Promise<Shown>;
 }
@@ -39,8 +40,13 @@ export interface TruthCase {
   truth(source: SourceView): Promise<Truth>;
 }
 
-const text = (v: unknown): string => (v == null ? '' : String(v).trim());
-const day = (v: unknown): string => (v instanceof Date ? v.toISOString() : text(v)).slice(0, 10);
+const asText = (v: unknown): string => (v == null ? '' : String(v).trim());
+const day = (v: unknown): string => (v instanceof Date ? v.toISOString() : asText(v)).slice(0, 10);
+/** A date as the site prints it ("Dec 21, 2026" or "2026-12-21"), as YYYY-MM-DD; other text stays as it is. */
+export function printedDay(shown: string): string {
+  const time = Date.parse(`${shown} UTC`);
+  return Number.isNaN(time) ? shown : new Date(time).toISOString().slice(0, 10);
+}
 const latest = (days: string[]): string => days.filter(Boolean).sort().at(-1) ?? '';
 const distinct = (values: string[]): number => new Set(values.filter(Boolean)).size;
 
@@ -81,7 +87,7 @@ const INSIDER_LINKS = new Set(['ten_percent_owner_of', 'director_of', 'officer_o
 /** Types listed as empty in scripts/sampleRecords.ts, with the number of records the source has now. */
 export async function countRecordsOfEmptyTypes(source: SourceView): Promise<Map<EntityArchetypeId, number>> {
   const links = await source.rows('projected_relationships', EDGE_COLUMNS, 'spicyentities');
-  const insiders = links.filter((r) => r.subject_kind === 'person' && INSIDER_LINKS.has(text(r.relationship_type)));
+  const insiders = links.filter((r) => r.subject_kind === 'person' && INSIDER_LINKS.has(asText(r.relationship_type)));
   return new Map([['corporate-insider', insiders.length]]);
 }
 
@@ -94,14 +100,32 @@ const edgeCount = (id: string, type?: string, onlyCurrent = false) => async (sou
       (!onlyCurrent || r.is_current === true)
   ).length;
 
-const edgesOfType = (type: string) => async (source: SourceView) =>
-  (await source.rows('projected_relationships', EDGE_COLUMNS, 'spicyentities')).filter((r) => r.relationship_type === type).length;
+/** Different people or organizations that have a relationship of this type. */
+const distinctSubjects = (type: string) => async (source: SourceView) =>
+  distinct(
+    (await source.rows('projected_relationships', EDGE_COLUMNS, 'spicyentities')).filter((r) => r.relationship_type === type).map((r) => asText(r.subject_entity_id))
+  );
+
+/** The newest year in which each of the four quarters has at least half as many reports as the busiest one. */
+export function latestFullYear(rows: SourceRow[]): number {
+  const quarters = new Map<number, Map<string, number>>();
+  for (const r of rows) {
+    const ofYear = quarters.get(Number(r.filing_year)) ?? new Map<string, number>();
+    ofYear.set(asText(r.filing_period), (ofYear.get(asText(r.filing_period)) ?? 0) + 1);
+    quarters.set(Number(r.filing_year), ofYear);
+  }
+  const full = [...quarters].filter(([, counts]) => {
+    const busiest = Math.max(...counts.values());
+    return [...counts.values()].filter((n) => n * 2 >= busiest).length === 4;
+  });
+  return Math.max(...full.map(([year]) => year));
+}
 
 const rowTotal = (table: string, column: string, catalog?: SourceCatalogName) => async (source: SourceView) =>
   (await source.rows(table, [column], catalog)).length;
 
 const rowsWhere = (table: string, column: string, value: string) => async (source: SourceView) =>
-  (await source.rows(table, [column])).filter((r) => text(r[column]) === value).length;
+  (await source.rows(table, [column])).filter((r) => asText(r[column]) === value).length;
 
 const RECORD_CASES: TruthCase[] = [
   {
@@ -115,18 +139,18 @@ const RECORD_CASES: TruthCase[] = [
     what: 'every sponsored bill, linked to its page',
     shown: linkedKeys('member-of-congress', 'member-sponsored-bills', 'bill'),
     truth: async (source) =>
-      (await source.select('congress_bills', ['bill_id', 'sponsor_bioguide_id'], (r) => r.sponsor_bioguide_id === sampleRecord('member-of-congress').key)).map((r) => text(r.bill_id)),
+      (await source.select('congress_bills', ['bill_id', 'sponsor_bioguide_id'], (r) => r.sponsor_bioguide_id === sampleRecord('member-of-congress').key)).map((r) => asText(r.bill_id)),
   },
   {
     covers: 'federal-judge',
     what: 'Travel reimbursements',
     shown: recordFigure('federal-judge', 'Travel reimbursements'),
     truth: async (source) => {
-      const people = (await source.rows('court_people', ['person_id', 'fjc_id'])).filter((r) => text(r.fjc_id) === sampleRecord('federal-judge').key);
-      const ids = new Set(people.map((r) => text(r.person_id)));
-      const filings = (await source.rows('court_financial_disclosures', ['financial_disclosure_id', 'person_id'])).filter((r) => ids.has(text(r.person_id)));
-      const filingIds = new Set(filings.map((r) => text(r.financial_disclosure_id)));
-      return (await source.rows('court_financial_disclosure_reimbursements', ['financial_disclosure_id'])).filter((r) => filingIds.has(text(r.financial_disclosure_id))).length;
+      const people = (await source.rows('court_people', ['person_id', 'fjc_id'])).filter((r) => asText(r.fjc_id) === sampleRecord('federal-judge').key);
+      const ids = new Set(people.map((r) => asText(r.person_id)));
+      const filings = (await source.rows('court_financial_disclosures', ['financial_disclosure_id', 'person_id'])).filter((r) => ids.has(asText(r.person_id)));
+      const filingIds = new Set(filings.map((r) => asText(r.financial_disclosure_id)));
+      return (await source.rows('court_financial_disclosure_reimbursements', ['financial_disclosure_id'])).filter((r) => filingIds.has(asText(r.financial_disclosure_id))).length;
     },
   },
   {
@@ -134,7 +158,7 @@ const RECORD_CASES: TruthCase[] = [
     what: 'link to the official biography',
     shown: recordLinks('federal-judge', 'https://www.fjc.gov/'),
     truth: async (source) =>
-      (await source.rows('fjc_judges', ['nid', 'biography_url'])).filter((r) => text(r.nid) === sampleRecord('federal-judge').key).map((r) => text(r.biography_url)),
+      (await source.rows('fjc_judges', ['nid', 'biography_url'])).filter((r) => asText(r.nid) === sampleRecord('federal-judge').key).map((r) => asText(r.biography_url)),
   },
   {
     covers: 'executive-official',
@@ -153,7 +177,7 @@ const RECORD_CASES: TruthCase[] = [
     what: 'rows in the table of owners, directors and officers',
     shown: (site) => site.recordTableTotal('company-ownership-and-boards', 'interlocks'),
     truth: async (source) =>
-      (await source.rows('projected_relationships', EDGE_COLUMNS, 'spicyentities')).filter((r) => INSIDER_LINKS.has(text(r.relationship_type))).length,
+      (await source.rows('projected_relationships', EDGE_COLUMNS, 'spicyentities')).filter((r) => INSIDER_LINKS.has(asText(r.relationship_type))).length,
   },
   {
     covers: 'healthcare-provider',
@@ -163,7 +187,7 @@ const RECORD_CASES: TruthCase[] = [
       const rows = await source.select(
         'cms_medicare_provider',
         ['npi', 'benefit_year', 'medicare_payment_usd'],
-        (r) => text(r.npi) === sampleRecord('healthcare-provider').key
+        (r) => asText(r.npi) === sampleRecord('healthcare-provider').key
       );
       const year = Math.max(...rows.map((r) => Number(r.benefit_year)));
       return rows.filter((r) => Number(r.benefit_year) === year).reduce((sum, r) => sum + Number(r.medicare_payment_usd), 0);
@@ -190,8 +214,8 @@ const RECORD_CASES: TruthCase[] = [
     },
     truth: async (source) =>
       (await source.rows('fec_committees', ['committee_id', 'name']))
-        .filter((r) => r.committee_id === sampleRecord('pac-committee').key && /^DCCC$/i.test(text(r.name)))
-        .map((r) => text(r.committee_id)),
+        .filter((r) => r.committee_id === sampleRecord('pac-committee').key && /^DCCC$/i.test(asText(r.name)))
+        .map((r) => asText(r.committee_id)),
   },
   {
     covers: 'hospital-research',
@@ -222,21 +246,20 @@ const RECORD_CASES: TruthCase[] = [
     what: 'link to the U.S. Code section',
     shown: recordLinks('popular-act', 'https://www.govinfo.gov/link/uscode/'),
     truth: async (source) => {
-      const rows = (await source.rows('usc-popular-names', ['name', 'usc_title', 'usc_section', 'see_also'], 'refspec')).filter((r) => text(r.name) === sampleRecord('popular-act').key);
+      const rows = (await source.rows('usc-popular-names', ['name', 'usc_title', 'usc_section', 'see_also'], 'refspec')).filter((r) => asText(r.name) === sampleRecord('popular-act').key);
       const target = rows.find((r) => r.usc_title) ??
-        (await source.rows('usc-popular-names', ['name', 'usc_title', 'usc_section', 'see_also'], 'refspec')).find((r) => text(r.name) === text(rows[0]?.see_also) && r.usc_title);
-      return target ? [`https://www.govinfo.gov/link/uscode/${text(target.usc_title)}/${text(target.usc_section)}?link-type=html`] : [];
+        (await source.rows('usc-popular-names', ['name', 'usc_title', 'usc_section', 'see_also'], 'refspec')).find((r) => asText(r.name) === asText(rows[0]?.see_also) && r.usc_title);
+      return target ? [`https://www.govinfo.gov/link/uscode/${asText(target.usc_title)}/${asText(target.usc_section)}?link-type=html`] : [];
     },
   },
   {
     covers: 'usc-section',
-    what: 'Acts placed in the section',
-    shown: recordFigure('usc-section', 'Distinct statutory placements'),
+    what: 'named laws listed at the section',
+    shown: recordFigure('usc-section', /^(?:Laws listed here|Distinct statutory placements)$/),
     truth: async (source) => {
       const [, title, section] = sampleRecord('usc-section').key.match(/^(\d+) U\.S\.C\. (\S+)$/) ?? [];
-      const columns = ['name', 'usc_title', 'usc_section', 'table3_key', 'statutes_at_large_volume', 'statutes_at_large_page'];
-      const rows = (await source.rows('usc-popular-names', columns, 'refspec')).filter((r) => text(r.usc_title) === title && text(r.usc_section) === section);
-      return distinct(rows.map((r) => columns.map((c) => text(r[c])).join('|')));
+      const rows = (await source.rows('usc-popular-names', ['name', 'usc_title', 'usc_section'], 'refspec')).filter((r) => asText(r.usc_title) === title && asText(r.usc_section) === section);
+      return distinct(rows.map((r) => asText(r.name).toLowerCase()));
     },
   },
   {
@@ -251,7 +274,7 @@ const RECORD_CASES: TruthCase[] = [
     shown: recordFigure('bill-diff', 'Policy subjects'),
     truth: async (source) =>
       distinct(
-        (await source.select('bill_subjects', ['bill_id', 'subjects'], (r) => r.bill_id === sampleRecord('bill-diff').key)).flatMap((r) => (r.subjects as unknown[]).map(text))
+        (await source.select('bill_subjects', ['bill_id', 'subjects'], (r) => r.bill_id === sampleRecord('bill-diff').key)).flatMap((r) => (r.subjects as unknown[]).map(asText))
       ),
   },
   {
@@ -269,8 +292,8 @@ const RECORD_CASES: TruthCase[] = [
     },
     truth: async (source) =>
       (await source.rows('executive_order_observations', ['executive_order_number', 'document_number', 'publication_date']))
-        .filter((r) => text(r.executive_order_number) === sampleRecord('executive-order').key)
-        .map((r) => `${day(r.publication_date).replaceAll('-', '/')}/${text(r.document_number)}`),
+        .filter((r) => asText(r.executive_order_number) === sampleRecord('executive-order').key)
+        .map((r) => `${day(r.publication_date).replaceAll('-', '/')}/${asText(r.document_number)}`),
   },
   {
     covers: 'court-case',
@@ -281,7 +304,7 @@ const RECORD_CASES: TruthCase[] = [
     },
     truth: async (source) => {
       const row = (await source.rows('scdb_cases', ['case_id', 'maj_votes', 'min_votes'])).find((r) => r.case_id === sampleRecord('court-case').key);
-      return row ? `${text(row.maj_votes)}-${text(row.min_votes)}` : '';
+      return row ? `${asText(row.maj_votes)}-${asText(row.min_votes)}` : '';
     },
   },
   {
@@ -295,7 +318,7 @@ const RECORD_CASES: TruthCase[] = [
     what: 'Held date',
     shown: async (site) => {
       const held = await recordFigure('hearing-video', 'Held date')(site);
-      return held?.kind === 'figure' ? { kind: 'text', text: held.text } : null;
+      return held?.kind === 'figure' ? { kind: 'text', text: printedDay(held.text) } : null;
     },
     truth: async (source) =>
       day((await source.rows('hearing_transcripts', ['package_id', 'held_date'])).find((r) => r.package_id === sampleRecord('hearing-video').key)?.held_date),
@@ -305,7 +328,7 @@ const RECORD_CASES: TruthCase[] = [
     what: 'Classifications',
     shown: recordFigure('atlas-concept', 'Classifications'),
     truth: async (source) =>
-      (await source.rows('atlas-concepts', ['pref_label'], 'refspec')).filter((r) => text(r.pref_label).toLowerCase() === sampleRecord('atlas-concept').key.toLowerCase()).length,
+      (await source.rows('atlas-concepts', ['pref_label'], 'refspec')).filter((r) => asText(r.pref_label).toLowerCase() === sampleRecord('atlas-concept').key.toLowerCase()).length,
   },
   {
     covers: 'place-district',
@@ -318,8 +341,8 @@ const RECORD_CASES: TruthCase[] = [
 const DASHBOARD_CASES: TruthCase[] = [
   {
     covers: 'all dashboards',
-    what: 'every dashboard loads',
-    shown: async (site) => ({ kind: 'list', items: await site.dashboardIds() }),
+    what: 'the combined list holds each dashboard of the catalog once and none failed',
+    shown: async (site) => ({ kind: 'list', items: await site.allDashboards() }),
     truth: async () => DASHBOARD_CATALOG_26.map((d) => d.slug),
   },
   {
@@ -330,10 +353,10 @@ const DASHBOARD_CASES: TruthCase[] = [
       const rows = (await source.rows('cbo_historical_budget', ['vintage', 'file_type', 'date', 'variable', 'value', 'unit'])).filter(
         (r) => r.variable === 'outlays' && r.file_type === 'annual_fy' && r.unit === 'billions_of_dollars' && r.value != null
       );
-      const vintage = latest(rows.map((r) => text(r.vintage)));
-      const inVintage = rows.filter((r) => text(r.vintage) === vintage);
-      const year = latest(inVintage.map((r) => text(r.date)));
-      return Number(inVintage.find((r) => text(r.date) === year)?.value) * 1e9;
+      const vintage = latest(rows.map((r) => asText(r.vintage)));
+      const inVintage = rows.filter((r) => asText(r.vintage) === vintage);
+      const year = latest(inVintage.map((r) => asText(r.date)));
+      return Number(inVintage.find((r) => asText(r.date) === year)?.value) * 1e9;
     },
   },
   {
@@ -347,18 +370,62 @@ const DASHBOARD_CASES: TruthCase[] = [
   { covers: 'house-office-spending', what: 'House disclosures', shown: dashboardFigure('house-office-spending', 'House disclosures'), truth: rowTotal('house_disclosure_filings', 'filing_id') },
   {
     covers: 'foreign-agent-registrations',
-    what: 'registrants without a reported end',
+    what: 'foreign clients without an end date on file',
     shown: dashboardFigure('foreign-agent-registrations', 'No termination reported'),
-    truth: rowsWhere('fara_registrants', 'registration_status', 'no_termination_reported'),
+    truth: async (source) => (await source.rows('fara_foreign_principals', ['termination_date'])).filter((r) => !day(r.termination_date)).length,
   },
-  { covers: 'company-ownership-and-boards', what: '10% owner links', shown: dashboardFigure('company-ownership-and-boards', '10% owner links'), truth: edgesOfType('ten_percent_owner_of') },
+  {
+    covers: 'company-ownership-and-boards',
+    what: 'different 10% owners',
+    shown: dashboardFigure('company-ownership-and-boards', '10% owners'),
+    truth: distinctSubjects('ten_percent_owner_of'),
+  },
+  {
+    covers: 'former-officials-and-data-flags',
+    what: 'different former officials',
+    shown: dashboardFigure('former-officials-and-data-flags', 'Former officials'),
+    truth: distinctSubjects('former_official_of'),
+  },
+  {
+    covers: 'hearings-and-witnesses',
+    what: 'different people who testified',
+    shown: dashboardFigure('hearings-and-witnesses', 'People who testified'),
+    truth: distinctSubjects('testified_representing'),
+  },
+  {
+    covers: 'lobbying-and-outside-spending',
+    what: 'in-house lobbying expenses in the latest full year',
+    shown: dashboardFigure('lobbying-and-outside-spending', /^\d{4} in-house expenses$/),
+    truth: async (source) => {
+      const rows = (await source.rows('lobbying_quarterly_profiles', ['filing_year', 'filing_period', 'selection_status', 'expenses'])).filter((r) => r.selection_status === 'selected');
+      const year = latestFullYear(rows);
+      return rows.filter((r) => Number(r.filing_year) === year).reduce((sum, r) => sum + Number(r.expenses ?? 0), 0);
+    },
+  },
+  {
+    covers: 'medicare-medicaid-drugs',
+    what: 'Medicare Part D spending in the latest year',
+    shown: dashboardFigure('medicare-medicaid-drugs', /^Medicare Part D drugs \(\d{4}\)$/),
+    truth: async (source) => {
+      const rows = (await source.rows('cms_part_d_drug_spending', ['benefit_year', 'aggregation_level', 'total_spending_usd'])).filter((r) => r.aggregation_level === 'all_manufacturers');
+      const year = Math.max(...rows.map((r) => Number(r.benefit_year)));
+      return rows.filter((r) => Number(r.benefit_year) === year).reduce((sum, r) => sum + Number(r.total_spending_usd ?? 0), 0);
+    },
+  },
+  {
+    covers: 'popular-acts-and-us-code',
+    what: 'index entries with a U.S. Code section',
+    shown: dashboardFigure('popular-acts-and-us-code', 'Entries with a U.S. Code section'),
+    truth: async (source) => (await source.rows('usc-popular-names', ['usc_title', 'usc_section'], 'refspec')).filter((r) => asText(r.usc_title) && asText(r.usc_section)).length,
+  },
+  { covers: 'bill-version-changes', what: 'Version comparisons', shown: dashboardFigure('bill-version-changes', 'Version comparisons'), truth: rowTotal('section_diffs', 'bill_id') },
   { covers: 'sec-corporate-reports', what: 'SEC filings', shown: dashboardFigure('sec-corporate-reports', 'SEC filings'), truth: rowTotal('sec_filings', 'accession') },
   { covers: 'official-financial-disclosures', what: 'Senate transactions', shown: dashboardFigure('official-financial-disclosures', 'Senate transactions'), truth: rowTotal('senate_disclosure_transactions', 'report_id') },
   {
     covers: 'executive-orders-and-statements',
     what: 'Distinct order numbers',
-    shown: dashboardFigure('executive-orders-and-statements', 'Distinct order numbers'),
-    truth: async (source) => distinct((await source.rows('executive_order_observations', ['executive_order_number'])).map((r) => text(r.executive_order_number))),
+    shown: dashboardFigure('executive-orders-and-statements', /^(?:Executive orders|Distinct order numbers)$/),
+    truth: async (source) => distinct((await source.rows('executive_order_observations', ['executive_order_number'])).map((r) => asText(r.executive_order_number))),
   },
   {
     covers: 'federal-rulemaking',
@@ -371,11 +438,11 @@ const DASHBOARD_CASES: TruthCase[] = [
     what: 'Latest filing',
     shown: async (site) => {
       const shown = await dashboardFigure('fcc-filings', 'Latest filing')(site);
-      return shown?.kind === 'figure' ? { kind: 'text', text: shown.text } : null;
+      return shown?.kind === 'figure' ? { kind: 'text', text: printedDay(shown.text) } : null;
     },
     truth: async (source) => latest((await source.rows('fcc_filings', ['date_received'])).map((r) => day(r.date_received))),
   },
-  { covers: 'gao-recommendations', what: 'Open recommendations', shown: dashboardFigure('gao-recommendations', 'Open recommendations'), truth: rowsWhere('gao_recommendations', 'status', 'Open') },
+  { covers: 'gao-recommendations', what: 'Open recommendations', shown: dashboardFigure('gao-recommendations', 'Open recommendations'), truth: async (source) => (await source.rows('gao_recommendations', ['listed_open'])).filter((r) => r.listed_open === true).length },
   {
     covers: 'gao-recommendations',
     what: 'rows in the record table',
@@ -395,7 +462,7 @@ const DASHBOARD_CASES: TruthCase[] = [
     what: 'bills in the current Congress',
     shown: (site) => site.topicBillsThisCongress('health'),
     truth: async (source) => {
-      const rows = await source.select('congress_bills', ['policy_area', 'congress'], (r) => text(r.policy_area) === 'Health');
+      const rows = await source.select('congress_bills', ['policy_area', 'congress'], (r) => asText(r.policy_area) === 'Health');
       const current = Math.max(...rows.map((r) => Number(r.congress)));
       return rows.filter((r) => Number(r.congress) === current).length;
     },

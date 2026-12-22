@@ -70,6 +70,7 @@ export async function checkMergedSources(get: ApiGet, failures: GateFailure[]): 
   const present = new Set(insights.map((i) => i.id));
   const missing = DASHBOARD_CATALOG_26.map((d) => d.slug).filter((slug) => !present.has(slug));
   if (missing.length > 0) failures.push({ check: 'Dashboards load', detail: `Missing from /api/insights: ${missing.join(', ')}` });
+  if (body.failedIds?.length) failures.push({ check: 'Dashboards load', detail: `Reported as failed by /api/insights: ${body.failedIds.join(', ')}` });
   for (const insight of insights) {
     const repeated = findDuplicateLabels((insight.stats ?? []).map((s) => s.label ?? ''));
     if (repeated.length > 0) failures.push({ check: 'Figures are distinct', detail: `${insight.id} repeats: ${repeated.join(', ')}` });

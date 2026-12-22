@@ -11,6 +11,8 @@ export interface RouteAuditTarget {
   label: string;
   hash: string;
   isEpaProfile?: boolean;
+  /** The page a wrong address gives; it must say so. Every other page must not. */
+  isNotFoundPage?: boolean;
 }
 
 export interface ViewportSpec {

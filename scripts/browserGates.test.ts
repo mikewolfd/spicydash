@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
@@ -20,7 +21,7 @@ import {
   type ApiGet,
 } from './checkIaPart3.ts';
 import { httpGet, isHealthReady, startServerProcess, waitForServerReady } from './checkUxServer.ts';
-import { findInternalColumns, selectUxChecks } from './check-ux.ts';
+import { attachNetworkTracker, selectUxChecks } from './check-ux.ts';
 import { buildRouteMatrix, describeViewProblems, parseVisualOptions, screenshotRoutes } from './check-visual.ts';
 import {
   clicksFromHome,
@@ -31,6 +32,17 @@ import {
   type IaRoute,
 } from './iaDomChecks.ts';
 import { SAMPLE_RECORDS } from './sampleRecords.ts';
+import {
+  findComboboxProblems,
+  findDirectProfileProblems,
+  findDrawerProblems,
+  findFocusProblems,
+  findInternalColumns,
+  findLostFilterProblems,
+  findMatrixProblems,
+  findNotFoundPageProblems,
+  findScrollRestoreProblems,
+} from './uxRules.ts';
 import { visualAuditSource, type PageVisualAudit } from './visualAuditBrowserScript.ts';
 
 /**
@@ -283,6 +295,10 @@ test('a dashboard missing from the list and a repeated figure are failures', asy
   await checkMergedSources(answer(200, { insights: [{ id: 'federal-budget', stats: [{ label: 'Debt' }, { label: 'Debt' }] }] }), failures);
   assert.match(failures[0].detail, /hearings-and-witnesses/);
   assert.match(failures[1].detail, /federal-budget repeats: Debt/);
+
+  const failed: GateFailure[] = [];
+  await checkMergedSources(answer(200, { insights: [], failedIds: ['bankruptcy-filings'] }), failed);
+  assert.ok(failed.some((f) => /failed by \/api\/insights: bankruptcy-filings/.test(f.detail)));
 });
 
 test('links that time out, give an error or are not found all count as broken', async () => {
@@ -357,6 +373,73 @@ test('internal columns are recognised by pattern, reader columns are not', () =>
   );
 });
 
+test('each UX rule fails for the page that breaks it, and a good page passes', () => {
+  const combobox = { activeOption: 'option-1', spokenText: '6 suggestions', isOpenAfterEscape: false };
+  assert.deepEqual(findComboboxProblems(combobox), []);
+  for (const change of [{ activeOption: null }, { spokenText: 'Suggestions' }, { isOpenAfterEscape: true }]) {
+    assert.equal(findComboboxProblems({ ...combobox, ...change }).length, 1, JSON.stringify(change));
+  }
+  assert.deepEqual(findFocusProblems('H1', 'H1'), []);
+  assert.equal(findFocusProblems('BODY', 'H1').length, 1);
+  assert.equal(findFocusProblems('H1', 'BODY').length, 1);
+  assert.deepEqual(findLostFilterProblems('#/search?q=EPA&type=bill-diff', '#/search?type=bill-diff&q=EPA'), []);
+  assert.equal(findLostFilterProblems('#/search?q=EPA&type=bill-diff', '#/search?q=EPA').length, 1);
+  assert.equal(findLostFilterProblems('#/search?q=EPA&type=bill-diff', '#/search?q=EPA&type=court').length, 1);
+  assert.deepEqual(findScrollRestoreProblems(620, 600), []);
+  assert.equal(findScrollRestoreProblems(620, 0).length, 1);
+
+  const missing = { h1Count: 1, h1Text: 'Page not found', bodyText: 'Page not found. Check the address or search the records.', retryCount: 0 };
+  assert.deepEqual(findNotFoundPageProblems('x', missing), []);
+  for (const change of [{ h1Count: 0 }, { bodyText: '' }, { bodyText: 'Something went wrong while loading this page, sorry.' }, { retryCount: 1 }]) {
+    assert.ok(findNotFoundPageProblems('x', { ...missing, ...change }).length > 0, JSON.stringify(change));
+  }
+  const landmarks = { headers: 1, mains: 1, footers: 1, h1s: 1, hasSkipLink: true };
+  assert.deepEqual(findDirectProfileProblems('EPA', landmarks), []);
+  assert.equal(findDirectProfileProblems('Back to search', landmarks).length, 1);
+  for (const change of [{ headers: 2 }, { mains: 0 }, { footers: 0 }, { h1s: 2 }, { hasSkipLink: false }]) {
+    assert.equal(findDirectProfileProblems('EPA', { ...landmarks, ...change }).length, 1, JSON.stringify(change));
+  }
+  assert.deepEqual(findDrawerProblems('x', ['Title'], false), []);
+  assert.match(findDrawerProblems('x', [], false)[0].detail, /no columns/);
+  assert.match(findDrawerProblems('x', ['raw_json'], false)[0].detail, /raw_json/);
+  assert.match(findDrawerProblems('x', ['Title'], true)[0].detail, /Escape/);
+});
+
+test('each measurement of the page matrix can fail, also one the browser did not take', () => {
+  const good = { cls: 0.01, shifts: [], scrollWidth: 390, innerWidth: 390, h1Count: 1, thirdPartyHosts: [], apiCallCounts: new Map([['/api/topics', 1]]), axeViolations: [] };
+  assert.deepEqual(findMatrixProblems('Home', good), []);
+  const cases: Array<[Partial<Parameters<typeof findMatrixProblems>[1]>, RegExp]> = [
+    [{ cls: 0.06 }, /^CLS/],
+    [{ cls: Number.NaN }, /^CLS/],
+    [{ scrollWidth: 400 }, /^Sideways/],
+    [{ scrollWidth: 1300, innerWidth: 1280 }, /^Sideways/],
+    [{ h1Count: 2 }, /^Single H1/],
+    [{ thirdPartyHosts: ['fonts.example.com'] }, /^Zero 3P/],
+    [{ apiCallCounts: new Map([['/api/topics', 2]]) }, /^No duplicate/],
+    [{ axeViolations: [{ id: 'label', impact: 'critical', count: 1, sample: '<input>' }] }, /^axe-core/],
+  ];
+  for (const [change, expected] of cases) {
+    const found = findMatrixProblems('Home', { ...good, ...change });
+    assert.equal(found.length, 1, JSON.stringify(change));
+    assert.match(found[0].check, expected);
+  }
+});
+
+test('requests to other hosts and repeated API calls are recorded', () => {
+  const page = new EventEmitter();
+  const net = attachNetworkTracker(page as unknown as Parameters<typeof attachNetworkTracker>[0], 'http://localhost:3000');
+  const request = (url: string, method = 'GET') => page.emit('request', { url: () => url, method: () => method });
+  request('http://localhost:3000/api/topics');
+  request('http://localhost:3000/api/topics');
+  request('http://localhost:3000/assets/i.js');
+  request('data:image/png;base64,x');
+  request('https://fonts.example.com/a.woff2');
+  net.stop();
+  request('https://late.example.com/');
+  assert.deepEqual([...net.thirdPartyHosts], ['fonts.example.com']);
+  assert.deepEqual([...net.apiCallCounts], [['/api/topics', 2]]);
+});
+
 // --- Visual gate -------------------------------------------------------------------------
 
 test('options that select nothing are errors, and screenshot targets are real pages', () => {
@@ -401,4 +484,9 @@ test('a "not found" page, console errors and an overlong phone page fail the vie
   assert.equal(problems.length, 3);
   assert.match(problems[0], /Record not found/);
   assert.deepEqual(describeViewProblems({ label: 'x', hash: '#/x' }, phone, { ...view, heading: 'EPA', consoleErrors: [] }), []);
+
+  const wrongAddress = buildRouteMatrix().find((r) => r.isNotFoundPage);
+  assert.ok(wrongAddress, 'the gate visits an address that does not exist');
+  assert.deepEqual(describeViewProblems(wrongAddress, phone, { ...view, consoleErrors: [] }), []);
+  assert.match(describeViewProblems(wrongAddress, phone, { ...view, heading: 'Home', consoleErrors: [] })[0], /does not exist/);
 });

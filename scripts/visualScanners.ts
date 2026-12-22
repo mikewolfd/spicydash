@@ -57,8 +57,9 @@ const UPPERCASE_RE = /\b(?:uppercase|tracking-wide|tracking-wider|tracking-wides
 const BANNED_RADIUS_RE = /\brounded-(?:full|xs|xl|2xl|3xl)\b/g;
 const BARE_ROUNDED_RE = /(?:className\s*=\s*(?:["'`][^"'`]*|{\s*`[^`]*)?)(?:^|[\s'"`])rounded(?=[\s'"`]|$)/g;
 const BANNED_SHADOW_RE = /\bshadow-(?:md|lg|xl|2xl)\b/g;
+/** Gradients in any spelling, their colour stops (`from-accent`, `via-tint`, `to-transparent`), and backdrop blur. */
 const GRADIENT_OR_BLUR_RE =
-  /\b(?:bg-gradient-[a-z-]+|bg-linear-[a-z-]+|linear-gradient|radial-gradient|backdrop-blur(?:-[a-z0-9-]+)?)\b/g;
+  /\b(?:bg-(?:gradient|linear|radial|conic)(?:-[a-z0-9-]+)?|(?:linear|radial|conic)-gradient|(?:from|via|to)-(?:paper|card|subtle|tint|ink|inverse|link|accent|line|code|ok|warn|err|info|chart|transparent|current|white|black)(?:-[a-z0-9]+)*|backdrop-blur(?:-[a-z0-9-]+)?)(?![\w-])/g;
 const OPACITY_TEXT_RE = /\btext-[a-z][a-z0-9-]*\/\d+\b/g;
 
 function isVisualScanTarget(relPath: string): boolean {
@@ -231,6 +232,8 @@ export const REQUIRED_CONTRAST_PAIRS: TokenContrastPair[] = [
   { fg: '--color-ink-muted', bg: '--color-paper', minRatio: 4.5, label: 'ink-muted on paper' },
   { fg: '--color-ink-muted', bg: '--color-card', minRatio: 4.5, label: 'ink-muted on card' },
   { fg: '--color-ink-muted', bg: '--color-subtle', minRatio: 4.5, label: 'ink-muted on subtle' },
+  { fg: '--color-ink-secondary', bg: '--color-tint', minRatio: 4.5, label: 'ink-secondary on tint' },
+  { fg: '--color-ink-muted', bg: '--color-tint', minRatio: 4.5, label: 'ink-muted on tint' },
   { fg: '--color-link', bg: '--color-paper', minRatio: 4.5, label: 'link on paper' },
   { fg: '--color-link', bg: '--color-card', minRatio: 4.5, label: 'link on card' },
   { fg: '--color-link', bg: '--color-subtle', minRatio: 4.5, label: 'link on subtle' },
@@ -253,6 +256,17 @@ export const REQUIRED_CONTRAST_PAIRS: TokenContrastPair[] = [
   { fg: '--color-chart-4', bg: '--color-card', minRatio: 3.0, label: 'chart-4 on card' },
   { fg: '--color-chart-5', bg: '--color-card', minRatio: 3.0, label: 'chart-5 on card' },
   { fg: '--color-chart-axis', bg: '--color-card', minRatio: 3.0, label: 'chart-axis on card' },
+  { fg: '--color-line-strong', bg: '--color-paper', minRatio: 3.0, label: 'line-strong on paper' },
+  { fg: '--color-chart-1', bg: '--color-paper', minRatio: 3.0, label: 'chart-1 on paper' },
+  { fg: '--color-chart-2', bg: '--color-paper', minRatio: 3.0, label: 'chart-2 on paper' },
+  { fg: '--color-chart-3', bg: '--color-paper', minRatio: 3.0, label: 'chart-3 on paper' },
+  { fg: '--color-chart-4', bg: '--color-paper', minRatio: 3.0, label: 'chart-4 on paper' },
+  { fg: '--color-chart-5', bg: '--color-paper', minRatio: 3.0, label: 'chart-5 on paper' },
+  { fg: '--color-chart-axis', bg: '--color-paper', minRatio: 3.0, label: 'chart-axis on paper' },
+  { fg: '--color-ok-line', bg: '--color-ok-bg', minRatio: 3.0, label: 'ok-line on ok-bg' },
+  { fg: '--color-warn-line', bg: '--color-warn-bg', minRatio: 3.0, label: 'warn-line on warn-bg' },
+  { fg: '--color-err-line', bg: '--color-err-bg', minRatio: 3.0, label: 'err-line on err-bg' },
+  { fg: '--color-info-line', bg: '--color-info-bg', minRatio: 3.0, label: 'info-line on info-bg' },
 ];
 
 export function parseCssColorTokens(cssContent: string): Map<string, string> {
@@ -308,7 +322,8 @@ export function findCssTokenAndWrapViolations(root: string): ViolationItem[] {
 
   // 2. Verify all required CL-VIS-1 WCAG AA contrast pairs
   const tokens = parseCssColorTokens(content);
-  if (tokens.size > 0) {
+  // Colours written in another notation leave `tokens` without them, and then every pair is reported missing.
+  if (/--color-[a-z]/.test(content)) {
     for (const pair of REQUIRED_CONTRAST_PAIRS) {
       const fgHex = tokens.get(pair.fg);
       const bgHex = tokens.get(pair.bg);

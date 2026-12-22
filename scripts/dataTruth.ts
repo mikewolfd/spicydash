@@ -33,7 +33,7 @@ function compareNumber(shown: Shown, truth: number): string | null {
   if (!printed) return `shows "${shown.text}", which is not a number; the source gives ${truth}`;
   // Half the last printed digit is honest rounding; anything more is a different number.
   if (Math.abs(printed.value - truth) > printed.step / 2 + Math.abs(truth) * 1e-9) {
-    return printed.step === 1 || printed.value !== truth ? `shows ${shown.text}, the source gives ${truth}` : null;
+    return `shows ${shown.text}, the source gives ${truth}`;
   }
   if (shown.numericValue !== undefined && Math.abs(shown.numericValue - truth) > Math.max(0.5, Math.abs(truth) * 1e-6)) {
     return `prints ${shown.text} but carries the value ${shown.numericValue}; the source gives ${truth}`;

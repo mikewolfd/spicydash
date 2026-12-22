@@ -684,6 +684,31 @@ test('Rule 15: catches a gradient written in CSS', () => {
   assert.equal(hits.length, 1);
 });
 
+test('Rule 14: catches gradients of any kind and their colour stops, not ordinary words', () => {
+  const file = (className: string) => ({
+    'src/components/G.tsx': lines(`export const G = () => <p className="${className}">Bills from committee to law, from code to ink</p>;`),
+    'src/App.tsx': `import { G } from './components/G.tsx';\nexport const A = G;\n`,
+  });
+  for (const bad of ['bg-conic-180', 'bg-conic', 'bg-radial', 'bg-radial-at-t', 'bg-linear-45', 'from-accent', 'via-chart-1', 'to-transparent', 'md:from-ok-bg']) {
+    assert.equal(hitsFor('vis-radius-and-effects', file(`p-2 ${bad}`)).length, 1, bad);
+  }
+  assert.deepEqual(hitsFor('vis-radius-and-effects', file('bg-tint text-ink border-line')), []);
+});
+
+test('Rule 15: every surface a token is used on is in the contrast list, and unreadable colours fail', () => {
+  const css = fs.readFileSync(path.join(process.cwd(), 'src/index.css'), 'utf8');
+  const contrast = (content: string) =>
+    hitsFor('vis-contrast-matrix', { 'src/index.css': content, 'src/App.tsx': `export const x = 1;\n` }).map((h) => h.detail).join('\n');
+  const withToken = (name: string, value: string) => css.replace(new RegExp(`(--color-${name}:)[^;]+;`), `$1 ${value};`);
+  assert.equal(contrast(css), '');
+  assert.match(contrast(withToken('ink-muted', '#657a6c')), /ink-muted on tint/);
+  assert.match(contrast(withToken('line-strong', '#b0b8b3')), /line-strong on paper/);
+  assert.match(contrast(withToken('chart-axis', '#a9b3ad')), /chart-axis on paper/);
+  for (const n of [1, 2, 3, 4, 5]) assert.match(contrast(withToken(`chart-${n}`, '#c4cfc8')), new RegExp(`chart-${n} on paper`));
+  for (const tone of ['ok', 'warn', 'err', 'info']) assert.match(contrast(withToken(`${tone}-line`, '#c9d3cc')), new RegExp(`${tone}-line on ${tone}-bg`));
+  assert.match(contrast(css.replace(/#[0-9a-fA-F]{3,6}/g, 'oklch(0.5 0.1 150)')), /Missing semantic color token for contrast pair "ink on paper"/);
+});
+
 test('Rule 16: follows each bounded read in every server module', () => {
   const helper = 'src/server/core/parquetSlice.ts';
   const hits = hitsFor('capped-read-coverage', {
