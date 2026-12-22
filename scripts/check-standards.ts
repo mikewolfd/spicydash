@@ -1,27 +1,30 @@
 /**
  * CL-SPEC-1 Automated Standards Gate (wired into `npm run check`).
  *
- * Exits with a non-zero code if ANY of the 12 rules fail:
- *   1. Explicit `any` or TypeScript ignore/expect-error directives
- *   2. Uncommented empty `catch {}` or bare silent `catch` blocks
- *   3. Silent `.catch(...)` promise fallbacks without logging/error state
- *   4. Duplicate top-level function names across non-test files (declarations & arrows)
+ * Exits with a non-zero code if ANY of the 22 rules fail. Each rule has a test in
+ * scripts/check-standards.test.ts that feeds it a bad input.
+ *   0. Source files the parser cannot read (no other rule could check them)
+ *   1. Explicit `any` or TypeScript ignore/expect-error/nocheck comments
+ *   2. `catch` blocks that hide the error (an `Expected:` comment explains the rest)
+ *   3. `.catch(...)` and `.then(ok, ...)` handlers that hide the rejection, inline or by name
+ *   4. Duplicate top-level functions across non-test files: same name, or same body
  *   5. Hardcoded catalog URLs outside `src/config/`
  *   6. Module-level `Map` caches or hand-rolled promise caches
- *   7. Raw `fetch(`, `globalThis.fetch(`, `window.fetch(` outside shared helpers
- *   8. Layer violations (upward imports or UI -> server imports)
+ *   7. Any use of the global `fetch` outside the shared helpers
+ *   8. Layer violations (upward imports, UI -> server, server -> UI)
  *   9. Runtime dependency cycles (Tarjan SCC)
- *  10. Non-test modules under `src/` imported only by test files
+ *  10. Modules under `src/` that no entry point reaches (unused, or used only by tests)
  *  11. Non-test files over 800 lines (shrinking-only baseline: `scripts/oversized-baseline.json`)
  *  12. Non-test functions over 250 lines (shrinking-only baseline: `scripts/oversized-functions-baseline.json`)
  *  13. package.json and package-lock.json dependency lockfile agreement (`npm ci` safety)
  *  14. CL-VIS-1 static visual rules
- *  15. CL-VIS-1 CSS token contrast matrix and global wrap discipline
- *  16. Capped/bounded dossier reads must capture and propagate CoverageState
- *  17. Every source file in the repo graph must have a row in docs/DAG_COMPLIANCE_INVENTORY.csv
+ *  15. CL-VIS-1 CSS token contrast matrix, effects and global wrap discipline
+ *  16. Every bounded read in `src/server/` must use or pass on its own coverage
+ *  17. docs/DAG_COMPLIANCE_INVENTORY.csv lists every source file and claims no outdated review
  *  18. Never pass DOM nodes or React elements to assert.equal/strictEqual/deepEqual in tests
- *  19. Never render raw err.message or technical error strings in src/components/
- *  20. Never use banned CL-UX-1 UX-31 jargon in reader-facing JSX text or server copy
+ *  19. Never render raw exception text or technical error strings in src/components/
+ *  20. Never use banned CL-UX-1 UX-31 jargon in text written for readers
+ *  21. Non-test functions with more than 60 paths through them
  *
  * Usage:
  *   npx tsx scripts/check-standards.ts
@@ -29,12 +32,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buildRepoGraph, findMissingCsvInventoryViolations, isTestFile } from './dagShared.ts';
+import { buildRepoGraph, isTestFile } from './dagShared.ts';
+import { findInventoryViolations } from './reviewInventory.ts';
 import {
   findAnyOrTsIgnore,
   findDomAssertEqualViolations,
   findDuplicateTopLevelFunctions,
-  findFunctionsWithLineCounts,
   findHardcodedCatalogUrls,
   findModuleLevelMapCaches,
   findPackageLockViolations,
@@ -42,9 +45,11 @@ import {
   findSilentCatchFallbacks,
   findTestOnlyModules,
   findUncommentedEmptyCatches,
+  findUnparseableSource,
+  measureFunctions,
   type ViolationItem,
 } from './standardsScanners.ts';
-import { findDossierCappedReadViolations } from './coverageScanners.ts';
+import { findCappedReadViolations } from './coverageScanners.ts';
 import {
   findCssTokenAndWrapViolations,
   findVisualStandardViolations,
@@ -56,6 +61,8 @@ import {
 
 export const FILE_LINE_CEILING = 800;
 export const FUNCTION_LINE_CEILING = 250;
+/** Branches + 1. A function can be short and still too tangled to check by reading. */
+export const FUNCTION_PATH_CEILING = 60;
 
 export interface StandardsCheckOptions {
   /** Optional map of pre-existing >800-line files -> max allowed line count (shrinking-only). */
@@ -111,9 +118,17 @@ export function checkRepoStandards(
   const violations: ViolationItem[] = [];
   const ratchetHints: string[] = [];
   const seenOversizedFnKeys = new Set<string>();
+  const parseFailures = new Set<string>();
 
   for (const f of graph.files) {
     const testFile = isTestFile(f.relPath);
+    // Rule 0: the other rules cannot see into a file that does not parse
+    const unparseable = findUnparseableSource(f.relPath, f.content);
+    if (unparseable.length > 0) {
+      violations.push(...unparseable);
+      parseFailures.add(f.relPath);
+      continue;
+    }
     // Rule 1: any or TypeScript suppression directives (all files)
     violations.push(...findAnyOrTsIgnore(f.relPath, f.content));
 
@@ -121,7 +136,7 @@ export function checkRepoStandards(
       // Rule 18: forbid DOM node / React element assertions inside assert.equal/deepEqual
       violations.push(...findDomAssertEqualViolations(f.relPath, f.content));
     } else {
-      // Rule 2: uncommented empty catches & bare silent catches
+      // Rule 2: catch blocks that hide the error
       violations.push(...findUncommentedEmptyCatches(f.relPath, f.content));
       // Rule 3: silent .catch fallbacks
       violations.push(...findSilentCatchFallbacks(f.relPath, f.content));
@@ -129,12 +144,12 @@ export function checkRepoStandards(
       violations.push(...findHardcodedCatalogUrls(f.relPath, f.content));
       // Rule 6: module-level Map caches / hand-rolled promise caches
       violations.push(...findModuleLevelMapCaches(f.relPath, f.content));
-      // Rule 7: raw fetch() / globalThis.fetch() / window.fetch() outside shared helpers
+      // Rule 7: the global fetch in any form outside shared helpers
       violations.push(...findRawFetchCalls(f.relPath, f.content));
       // Rule 14: CL-VIS-1 static visual rules (zero allowlists)
       violations.push(...findVisualStandardViolations(f.relPath, f.content));
-      // Rule 16: dossier capped/bounded reads must propagate CoverageState
-      violations.push(...findDossierCappedReadViolations(f.relPath, f.content));
+      // Rule 16: bounded server reads must use or pass on their own coverage
+      violations.push(...findCappedReadViolations(f.relPath, f.content));
       // Rule 19: UI components must never render raw err.message or technical error strings
       violations.push(...findRawErrorRenderViolations(f.relPath, f.content));
       // Rule 20: reader-facing copy must never use banned UX-31 jargon
@@ -166,8 +181,16 @@ export function checkRepoStandards(
         );
       }
 
-      // Rule 12: 250-line function ceiling with shrinking-only baseline
-      for (const fn of findFunctionsWithLineCounts(f.relPath, f.content)) {
+      // Rules 12 and 21: 250-line function ceiling (shrinking-only baseline) and path ceiling
+      for (const fn of measureFunctions(f.relPath, f.content)) {
+        if (fn.pathCount > FUNCTION_PATH_CEILING) {
+          violations.push({
+            rule: 'max-function-paths',
+            file: f.relPath,
+            line: fn.startLine,
+            detail: `Function "${fn.name}" has ${fn.pathCount} paths through it (limit ${FUNCTION_PATH_CEILING}); split it into named steps`,
+          });
+        }
         if (fn.lineCount <= FUNCTION_LINE_CEILING) continue;
         seenOversizedFnKeys.add(fn.key);
         const fnLimit = fnBaseline[fn.key];
@@ -221,8 +244,10 @@ export function checkRepoStandards(
     }
   }
 
-  // Rule 4: duplicate top-level function names across non-test files
-  violations.push(...findDuplicateTopLevelFunctions(graph.files));
+  // Rule 4: duplicate top-level functions across non-test files, by name or by body
+  violations.push(
+    ...findDuplicateTopLevelFunctions(graph.files.filter((f) => !parseFailures.has(f.relPath)))
+  );
 
   // Rule 8: layer violations
   for (const lv of graph.layerViolations) {
@@ -242,7 +267,7 @@ export function checkRepoStandards(
     });
   }
 
-  // Rule 10: modules only imported by tests
+  // Rule 10: modules that no entry point reaches
   violations.push(...findTestOnlyModules(graph));
 
   // Rule 13: package.json <-> package-lock.json agreement
@@ -251,8 +276,8 @@ export function checkRepoStandards(
   // Rule 15: CL-VIS-1 CSS token contrast matrix & global wrap discipline
   violations.push(...findCssTokenAndWrapViolations(root));
 
-  // Rule 17: every source file must be tracked in docs/DAG_COMPLIANCE_INVENTORY.csv
-  violations.push(...findMissingCsvInventoryViolations(root, graph));
+  // Rule 17: the review inventory lists every source file and claims no outdated review
+  violations.push(...findInventoryViolations(root, graph));
 
   violations.sort(
     (a, b) =>

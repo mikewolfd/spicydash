@@ -1,6 +1,5 @@
 /**
- * Shared DAG, layer classification, Tarjan SCC cycle detection, and
- * comment/string scrubbing utilities shared by:
+ * Import graph, layer classification and cycle detection shared by:
  *   - scripts/generate-dag.ts
  *   - scripts/audit-dag-csv.ts
  *   - scripts/standardsScanners.ts
@@ -8,6 +7,16 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import {
+  identifierName,
+  nodeField,
+  nodeList,
+  parseSource,
+  SourceSyntaxError,
+  stringValue,
+  walkAst,
+  type AstNode,
+} from './astShared.ts';
 
 export type EdgeKind = 'value' | 'type' | 'dynamic' | 'side-effect';
 
@@ -154,220 +163,42 @@ export function classifyLayer(relPath: string): LayerInfo {
   return { rank: 7, label: 'L7 root-config' };
 }
 
-/**
- * Strips // and /* *\/ comments while preserving string/template literals and newlines.
- */
-export function stripComments(code: string): string {
-  let out = '';
-  let i = 0;
-  while (i < code.length) {
-    const ch = code[i];
-    const next = code[i + 1];
-    if (ch === "'" || ch === '"' || ch === '`') {
-      const quote = ch;
-      out += ch;
-      i += 1;
-      while (i < code.length) {
-        const c = code[i];
-        out += c;
-        if (c === '\\' && i + 1 < code.length) {
-          out += code[i + 1];
-          i += 2;
-          continue;
-        }
-        if (c === quote) {
-          i += 1;
-          break;
-        }
-        i += 1;
-      }
-      continue;
-    }
-    if (ch === '/' && next === '/') {
-      while (i < code.length && code[i] !== '\n') i += 1;
-      continue;
-    }
-    if (ch === '/' && next === '*') {
-      i += 2;
-      while (i < code.length && !(code[i] === '*' && code[i + 1] === '/')) {
-        if (code[i] === '\n') out += '\n';
-        i += 1;
-      }
-      i += 2;
-      continue;
-    }
-    out += ch;
-    i += 1;
-  }
-  return out;
+/** Type-only when nothing is left of the import once types are erased. */
+function specifiersKind(node: AstNode, kindField: 'importKind' | 'exportKind'): EdgeKind {
+  if (node[kindField] === 'type') return 'type';
+  const specifiers = nodeList(node, 'specifiers');
+  return specifiers.length > 0 && specifiers.every((s) => s[kindField] === 'type') ? 'type' : 'value';
 }
 
-/**
- * Strips comments AND blanks out string/template literal bodies while preserving
- * line numbers and punctuation, preventing false positives on code-like strings.
- */
-export function stripCommentsAndStrings(code: string): string {
-  let out = '';
-  let i = 0;
-  while (i < code.length) {
-    const ch = code[i];
-    const next = code[i + 1];
-    if (ch === "'" || ch === '"' || ch === '`') {
-      const quote = ch;
-      out += ch;
-      i += 1;
-      while (i < code.length) {
-        const c = code[i];
-        if (c === '\\' && i + 1 < code.length) {
-          out += code[i + 1] === '\n' ? '\n' : '  ';
-          i += 2;
-          continue;
-        }
-        if (c === quote) {
-          out += quote;
-          i += 1;
-          break;
-        }
-        out += c === '\n' ? '\n' : ' ';
-        i += 1;
-      }
-      continue;
-    }
-    if (ch === '/' && next === '/') {
-      while (i < code.length && code[i] !== '\n') {
-        out += ' ';
-        i += 1;
-      }
-      continue;
-    }
-    if (ch === '/' && next === '*') {
-      out += '  ';
-      i += 2;
-      while (i < code.length && !(code[i] === '*' && code[i + 1] === '/')) {
-        out += code[i] === '\n' ? '\n' : ' ';
-        i += 1;
-      }
-      if (i + 1 < code.length) {
-        out += '  ';
-        i += 2;
-      }
-      continue;
-    }
-    if (ch === '/' && next !== '/' && next !== '*') {
-      // Heuristic: `/` starts a regex literal when preceded by an operator/delimiter or keyword
-      const prevNonWs = out.trimEnd();
-      const prevCh = prevNonWs[prevNonWs.length - 1] ?? '';
-      const isRegexStart =
-        prevCh === '' ||
-        '(=,[!&|?:;{}\n+-*%^~<>'.includes(prevCh) ||
-        /\b(?:return|case|throw|in|of|typeof|void|delete|await|yield)$/.test(prevNonWs);
-      if (isRegexStart) {
-        let j = i + 1;
-        let inCharClass = false;
-        let closed = false;
-        while (j < code.length && code[j] !== '\n') {
-          const c = code[j];
-          if (c === '\\' && j + 1 < code.length) {
-            j += 2;
-            continue;
-          }
-          if (c === '[') inCharClass = true;
-          else if (c === ']') inCharClass = false;
-          else if (c === '/' && !inCharClass) {
-            closed = true;
-            break;
-          }
-          j += 1;
-        }
-        if (closed) {
-          out += '/';
-          for (let k = i + 1; k < j; k++) out += ' ';
-          out += '/';
-          i = j + 1;
-          continue;
-        }
-      }
-    }
-    out += ch;
-    i += 1;
+function rawImportOf(node: AstNode): { spec: string; kind: EdgeKind } | null {
+  if (node.type === 'ImportDeclaration') {
+    const spec = stringValue(nodeField(node, 'source'));
+    if (!spec) return null;
+    const isBare = nodeList(node, 'specifiers').length === 0 && node.importKind !== 'type';
+    return { spec, kind: isBare ? 'side-effect' : specifiersKind(node, 'importKind') };
   }
-  return out;
-}
-
-/**
- * Extracts only the text of // and /* *\/ comments along with their 1-based line numbers.
- */
-export function extractComments(code: string): Array<{ line: number; text: string }> {
-  const comments: Array<{ line: number; text: string }> = [];
-  let i = 0;
-  let line = 1;
-  while (i < code.length) {
-    const ch = code[i];
-    const next = code[i + 1];
-    if (ch === "'" || ch === '"' || ch === '`') {
-      const quote = ch;
-      i += 1;
-      while (i < code.length) {
-        const c = code[i];
-        if (c === '\n') line += 1;
-        if (c === '\\' && i + 1 < code.length) {
-          if (code[i + 1] === '\n') line += 1;
-          i += 2;
-          continue;
-        }
-        if (c === quote) {
-          i += 1;
-          break;
-        }
-        i += 1;
-      }
-      continue;
-    }
-    if (ch === '/' && next === '/') {
-      const startLine = line;
-      let text = '';
-      while (i < code.length && code[i] !== '\n') {
-        text += code[i];
-        i += 1;
-      }
-      comments.push({ line: startLine, text });
-      continue;
-    }
-    if (ch === '/' && next === '*') {
-      const startLine = line;
-      let text = '/*';
-      i += 2;
-      while (i < code.length && !(code[i] === '*' && code[i + 1] === '/')) {
-        if (code[i] === '\n') line += 1;
-        text += code[i];
-        i += 1;
-      }
-      text += '*/';
-      i += 2;
-      comments.push({ line: startLine, text });
-      continue;
-    }
-    if (ch === '\n') line += 1;
-    i += 1;
+  if (node.type === 'ExportNamedDeclaration' || node.type === 'ExportAllDeclaration') {
+    const spec = stringValue(nodeField(node, 'source'));
+    return spec ? { spec, kind: specifiersKind(node, 'exportKind') } : null;
   }
-  return comments;
-}
-
-export function isAllTypeNamedClause(clause: string): boolean {
-  const braceMatch = clause.match(/\{([\s\S]*?)\}/);
-  if (!braceMatch) return false;
-  const beforeBrace = clause.slice(0, braceMatch.index ?? 0).replace(/,/g, '').trim();
-  if (beforeBrace.length > 0) return false;
-  const items = braceMatch[1]
-    .split(',')
-    .map((s) => s.trim())
-    .filter(Boolean);
-  return items.length > 0 && items.every((item) => /^type\s+/.test(item));
+  if (node.type === 'ImportExpression') {
+    const spec = stringValue(nodeField(node, 'source'));
+    return spec ? { spec, kind: 'dynamic' } : null;
+  }
+  if (node.type === 'TSImportType') {
+    const spec = stringValue(nodeField(node, 'source'));
+    return spec ? { spec, kind: 'type' } : null;
+  }
+  if (node.type === 'CallExpression' && identifierName(nodeField(node, 'callee')) === 'require') {
+    const spec = stringValue(nodeList(node, 'arguments')[0]);
+    return spec ? { spec, kind: 'value' } : null;
+  }
+  return null;
 }
 
 export function extractRawImports(
   code: string,
-  relPath = ''
+  relPath: string
 ): Array<{ spec: string; kind: EdgeKind }> {
   const found: Array<{ spec: string; kind: EdgeKind }> = [];
   if (relPath.endsWith('.html')) {
@@ -385,42 +216,15 @@ export function extractRawImports(
     return found;
   }
 
-  const cleaned = stripComments(code);
-
-  const importFromRe =
-    /(?:^|[\n;])[ \t]*import\s+(type\s+)?((?:[A-Za-z_$][\w$]*|\*\s+as\s+[A-Za-z_$][\w$]*|\{[^;{}]*\}|[A-Za-z_$][\w$]*\s*,\s*(?:\{[^;{}]*\}|\*\s+as\s+[A-Za-z_$][\w$]*)))\s+from\s*(['"])([^'"]+)\3/g;
-  for (const m of cleaned.matchAll(importFromRe)) {
-    const clause = m[2] ?? '';
-    const isExplicitType = Boolean(m[1]);
-    const isTypeOnly = isExplicitType || isAllTypeNamedClause(clause);
-    found.push({ spec: m[4], kind: isTypeOnly ? 'type' : 'value' });
+  try {
+    walkAst(parseSource(relPath, code).program, (node) => {
+      const item = rawImportOf(node);
+      if (item) found.push(item);
+    });
+  } catch (err) {
+    // Expected: check-standards reports the broken file itself as "unparseable-source".
+    if (!(err instanceof SourceSyntaxError)) throw err;
   }
-
-  const exportFromRe =
-    /(?:^|[\n;])[ \t]*export\s+(type\s+)?((?:\*(?:\s+as\s+[A-Za-z_$][\w$]*)?|\{[^;{}]*\}))\s+from\s*(['"])([^'"]+)\3/g;
-  for (const m of cleaned.matchAll(exportFromRe)) {
-    const clause = m[2] ?? '';
-    const isExplicitType = Boolean(m[1]);
-    const isTypeOnly = isExplicitType || isAllTypeNamedClause(clause);
-    found.push({ spec: m[4], kind: isTypeOnly ? 'type' : 'value' });
-  }
-
-  const sideEffectRe = /(?:^|[\n;])[ \t]*import\s*(['"])([^'"]+)\1/g;
-  for (const m of cleaned.matchAll(sideEffectRe)) {
-    found.push({ spec: m[2], kind: 'side-effect' });
-  }
-
-  const dynamicRe = /\bimport\s*\(\s*(['"])([^'"]+)\1\s*\)/g;
-  for (const m of cleaned.matchAll(dynamicRe)) {
-    if (m[2] === '...') continue;
-    found.push({ spec: m[2], kind: 'dynamic' });
-  }
-
-  const requireRe = /\brequire\s*\(\s*(['"])([^'"]+)\1\s*\)/g;
-  for (const m of cleaned.matchAll(requireRe)) {
-    found.push({ spec: m[2], kind: 'value' });
-  }
-
   return found;
 }
 
@@ -512,6 +316,17 @@ export function mergeEdgeKind(existing: EdgeKind | undefined, next: EdgeKind): E
   return existing;
 }
 
+const UI_DIRS = ['src/components/', 'src/context/', 'src/hooks/'];
+
+/** The browser and the server share only the layers below both; neither may import the other. */
+function uiServerCrossing(from: string, to: string): string | null {
+  const isUi = (file: string) => UI_DIRS.some((dir) => file.startsWith(dir));
+  const isServer = (file: string) => file.startsWith('src/server/');
+  if (isUi(from) && isServer(to)) return 'UI module imports server module';
+  if (isServer(from) && isUi(to)) return 'Server module imports UI module';
+  return null;
+}
+
 export function buildRepoGraph(
   root: string,
   options: { includeAssets?: boolean } = {}
@@ -593,19 +408,15 @@ export function buildRepoGraph(
     const fromFile = byPath.get(e.from)!;
     const toFile = byPath.get(e.to)!;
     if (fromFile.level.rank === 7 || toFile.level.rank === 7) continue;
-    if (
-      (e.from.startsWith('src/components/') ||
-        e.from.startsWith('src/context/') ||
-        e.from.startsWith('src/hooks/')) &&
-      e.to.startsWith('src/server/')
-    ) {
+    const crossing = uiServerCrossing(e.from, e.to);
+    if (crossing) {
       layerViolations.push({
         from: e.from,
         to: e.to,
         fromLayer: fromFile.level.label,
         toLayer: toFile.level.label,
         kind: e.kind,
-        reason: 'UI module imports server module',
+        reason: crossing,
       });
       continue;
     }
@@ -631,108 +442,4 @@ export function buildRepoGraph(
       (a, b) => a.from.localeCompare(b.from) || a.to.localeCompare(b.to)
     ),
   };
-}
-
-/**
- * Checks that every source file in the repository graph has a corresponding row
- * in docs/DAG_COMPLIANCE_INVENTORY.csv. Skips only when the CSV does not exist
- * (for synthetic temp repositories in unit tests).
- */
-export function findMissingCsvInventoryViolations(
-  root: string,
-  graph: RepoGraph
-): Array<{ rule: string; file: string; detail: string }> {
-  const csvPath = path.join(root, 'docs', 'DAG_COMPLIANCE_INVENTORY.csv');
-  if (!fs.existsSync(csvPath)) return [];
-
-  const csvFile = 'docs/DAG_COMPLIANCE_INVENTORY.csv';
-  const raw = fs.readFileSync(csvPath, 'utf8');
-  const violations: Array<{ rule: string; file: string; detail: string }> = [];
-  const push = (file: string, detail: string) => violations.push({ rule: 'csv-inventory-coverage', file, detail });
-
-  if (/(?:\r?\n){2,}$/.test(raw)) {
-    push(csvFile, 'DAG compliance inventory CSV ends with an empty trailing line');
-  }
-  const rawBodyLines = raw.replace(/\r?\n$/, '').split(/\r?\n/);
-  const blankLineIndices = rawBodyLines.map((l, idx) => (l.trim().length === 0 ? idx + 1 : -1)).filter((n) => n > 0);
-  if (blankLineIndices.length > 0 && !/(?:\r?\n){2,}$/.test(raw)) {
-    push(csvFile, `DAG compliance inventory CSV contains empty line(s): ${blankLineIndices.join(', ')}`);
-  }
-  const lines = raw.split(/\r?\n/).filter((l) => l.trim().length > 0);
-  if (lines.length === 0) return [{ rule: 'csv-inventory-coverage', file: csvFile, detail: 'DAG compliance inventory CSV is empty' }];
-
-  const parseCsvRow = (line: string): string[] => {
-    const fields: string[] = [];
-    let field = '', inQuotes = false;
-    for (let i = 0; i < line.length; i += 1) {
-      const ch = line[i];
-      if (inQuotes && ch === '"' && line[i + 1] === '"') { field += '"'; i += 1; }
-      else if (ch === '"') inQuotes = !inQuotes;
-      else if (!inQuotes && ch === ',') { fields.push(field); field = ''; }
-      else field += ch;
-    }
-    fields.push(field);
-    return fields;
-  };
-
-  const header = parseCsvRow(lines[0]);
-  const fileIdx = header.indexOf('file');
-  if (fileIdx === -1) {
-    return [{ rule: 'csv-inventory-coverage', file: csvFile, detail: 'DAG compliance inventory CSV is missing required "file" header column' }];
-  }
-
-  const uxStatusIdx = header.indexOf('ux_status');
-  const uxReviewedIdx = header.indexOf('ux_reviewed');
-  const uxNotesIdx = header.indexOf('ux_notes');
-  const missingUxCols = [
-    uxStatusIdx === -1 ? 'ux_status' : null,
-    uxReviewedIdx === -1 ? 'ux_reviewed' : null,
-    uxNotesIdx === -1 ? 'ux_notes' : null,
-  ].filter((c): c is string => c !== null);
-  if (missingUxCols.length > 0) {
-    push(csvFile, `DAG compliance inventory CSV is missing required UX column(s): ${missingUxCols.join(', ')}`);
-  }
-
-  const MIN_REAL_REPO_CSV_ROWS = 378;
-  const tracked = new Set<string>();
-  const seenUxNotes = new Map<string, string>();
-  const dataRowCount = lines.length - 1;
-
-  for (let i = 1; i < lines.length; i += 1) {
-    const row = parseCsvRow(lines[i]);
-    const fileVal = row[fileIdx]?.trim() || `line ${i + 1}`;
-    if (row.length !== header.length) {
-      push(csvFile, `CSV line ${i + 1} (${row[fileIdx] ?? 'unknown'}) has ${row.length} fields; expected ${header.length} (check for unquoted commas)`);
-    }
-    if (row[fileIdx]?.trim()) tracked.add(row[fileIdx].trim());
-
-    if (missingUxCols.length === 0 && row.length === header.length) {
-      const uxStatus = (row[uxStatusIdx] ?? '').trim();
-      const uxReviewed = (row[uxReviewedIdx] ?? '').trim();
-      const uxNotes = (row[uxNotesIdx] ?? '').trim();
-      if (uxReviewed !== 'yes') push(fileVal, `CSV row has ux_reviewed="${uxReviewed || '(empty)'}"; expected "yes"`);
-      if (uxStatus !== 'pass' && uxStatus !== 'not_applicable') {
-        push(fileVal, `CSV row has ux_status="${uxStatus || '(empty)'}"; expected "pass" or "not_applicable"`);
-      }
-      if (!uxNotes) {
-        push(fileVal, 'CSV row has empty ux_notes; every file must carry a unique review note');
-      } else {
-        const normNote = uxNotes.toLowerCase();
-        const prevFile = seenUxNotes.get(normNote);
-        if (prevFile) push(fileVal, `CSV row has duplicate ux_notes matching "${prevFile}"`);
-        else seenUxNotes.set(normNote, fileVal);
-      }
-    }
-  }
-
-  if (dataRowCount < graph.files.length) {
-    push(csvFile, `CSV row count (${dataRowCount}) is fewer than repository source file count (${graph.files.length})`);
-  }
-  if (graph.files.length >= 100 && dataRowCount < MIN_REAL_REPO_CSV_ROWS) {
-    push(csvFile, `CSV row count (${dataRowCount}) dropped below protected minimum baseline (${MIN_REAL_REPO_CSV_ROWS})`);
-  }
-  for (const f of graph.files) {
-    if (!tracked.has(f.relPath)) push(f.relPath, 'Source file is missing a row in docs/DAG_COMPLIANCE_INVENTORY.csv');
-  }
-  return violations;
 }
