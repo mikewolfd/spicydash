@@ -182,11 +182,6 @@ async function getExtendedSearchIndex(): Promise<LoadedSearchIndex> {
   return (await SEARCH_INDEX.get()).value;
 }
 
-/** Loads the search index ahead of the first search, which otherwise waits about ten seconds. */
-export async function warmExtendedSearch(): Promise<void> {
-  await getExtendedSearchIndex();
-}
-
 /** Congress numbers to try for a bill number, up to the one after the current Congress. */
 export function candidateCongresses(today: Date): number[] {
   const current = Math.floor((today.getUTCFullYear() - 1789) / 2) + 1;

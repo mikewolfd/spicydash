@@ -4,7 +4,6 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { getLiveActivityFeed } from './src/server/activity/feedService.ts';
 import { createApiApp } from './src/server/app.ts';
-import { warmExtendedSearch } from './src/server/extendedSearchService.ts';
 import { getAgencyActivitySlices } from './src/server/graph/agencyActivitySlices.ts';
 import { getCandidateRaces } from './src/server/graph/candidateRaces.ts';
 import { getMultiCatalogData } from './src/server/graph/graphStore.ts';
@@ -12,6 +11,7 @@ import { getAllLiveInsights } from './src/server/liveInsightsService.ts';
 import { logDegradedRead, logUnhandledRejections } from './src/server/logger.ts';
 import { getLiveManifest } from './src/server/manifestService.ts';
 import { getPrecomputedTrailsBundle } from './src/server/precomputedTrailsService.ts';
+import { searchMultiCatalog } from './src/server/graph/graphSearch.ts';
 import { resolveServerMode } from './src/server/serverMode.ts';
 import { createStartupPreload } from './src/server/startupPreload.ts';
 import { registerStaticSite } from './src/server/staticSite.ts';
@@ -22,13 +22,18 @@ const PRELOAD_RETRY_MS = 60 * 1000;
 const REWARM_MS = 15 * 60 * 1000;
 const startedAt = Date.now();
 
+/** One real search loads every index a search needs; without it the first reader waits. */
+async function warmSearch(): Promise<void> {
+  await searchMultiCatalog('EPA');
+}
+
 const preload = createStartupPreload([
   { name: 'manifest', run: () => getLiveManifest(false), required: true },
   { name: 'multiCatalogGraph', run: () => getMultiCatalogData(false) },
   { name: 'precomputedTrails', run: () => getPrecomputedTrailsBundle(false) },
   { name: 'liveActivity', run: () => getLiveActivityFeed(false) },
   { name: 'liveInsights', run: () => getAllLiveInsights(false) },
-  { name: 'searchIndex', run: warmExtendedSearch },
+  { name: 'search', run: warmSearch },
   { name: 'candidateRaces', run: () => getCandidateRaces() },
   { name: 'agencyActivitySlices', run: () => getAgencyActivitySlices() },
 ]);
@@ -36,7 +41,7 @@ const preload = createStartupPreload([
 /** Costs one small request while the release is unchanged. */
 function rewarm(): void {
   getAllLiveInsights(false).catch((err) => logDegradedRead('server.rewarm', 'liveInsights', err));
-  warmExtendedSearch().catch((err) => logDegradedRead('server.rewarm', 'searchIndex', err));
+  warmSearch().catch((err) => logDegradedRead('server.rewarm', 'search', err));
 }
 
 /** Loads shared data right after listen, and keeps retrying whatever failed. */
