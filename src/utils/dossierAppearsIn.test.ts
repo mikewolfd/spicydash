@@ -151,8 +151,7 @@ test('words in a name or summary never produce a policy topic', () => {
   assert.deepEqual(judge.map((t) => t.name), ['Law']);
 });
 
-test('an executive order shown as a text still leads to the dashboard that lists it', () => {
-  const [item] = buildDossierAppearsIn(dossier({ archetype: 'executive-order', key: '14108', title: 'Executive Order 14108' }));
-  assert.equal(item?.slug, 'executive-orders-and-statements');
-  assert.equal(item?.tab, 'orders');
+test('an order with no tables of its own still links to the list of orders', () => {
+  const items = buildDossierAppearsIn(dossier({ archetype: 'executive-order', key: '14108', tables: [], relationships: [] }));
+  assert.deepEqual(items.map((i) => i.href), ['#/dashboard/executive-orders-and-statements?tab=orders']);
 });
