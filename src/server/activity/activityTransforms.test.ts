@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { LiveActivityItem } from '../../types/entities.ts';
 import { formatFecMatterType } from '../../utils/civicLabelFormatters.ts';
-import { formatFecMatterLabel } from '../fecMatters.ts';
+import { formatFecMatterLabel, formatFecStatusLabel } from '../fecMatters.ts';
 import {
   buildHouseActivityReportTitle,
   filterRecentActivityWindow,
@@ -81,6 +81,9 @@ test('the FEC dashboard and its records table name each matter type the same way
   for (const type of ['administrative_fine', 'admin_fine', 'mur', 'adr', 'advisory_opinion', '']) {
     assert.equal(formatFecMatterLabel(type), formatFecMatterType(type));
   }
+  assert.equal(formatFecStatusLabel('open_under_review'), 'Open under review');
+  assert.equal(formatFecStatusLabel('Closed'), 'Closed');
+  assert.equal(formatFecStatusLabel(''), '');
 });
 
 test('buildHouseActivityReportTitle preserves real cleaned report title instead of synthesizing generic heading', () => {

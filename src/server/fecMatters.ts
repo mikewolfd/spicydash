@@ -3,6 +3,14 @@ import { formatFecMatterType } from '../utils/civicLabelFormatters.ts';
 /** The one matter-type label, so the dashboard and its table use the same words. */
 export const formatFecMatterLabel = formatFecMatterType;
 
+/** "open_under_review" becomes "Open under review"; a status already in plain words is kept. */
+export function formatFecStatusLabel(rawStatus: string): string {
+  const status = rawStatus.trim();
+  if (!/[_-]/.test(status) && status !== status.toLowerCase()) return status;
+  const words = status.replace(/[_\s-]+/g, ' ').trim().toLowerCase();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
 // The same matter can appear in several FEC collections. Only combine
 // determinations that agree. Amounts paid are a separate measure.
 export function summarizeFecMatters(rows: Record<string, unknown>[]) {
