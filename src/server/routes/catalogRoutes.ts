@@ -8,7 +8,6 @@ import {
   getCatalogTablePreview,
   previewToCsv,
 } from '../catalogPreviewService.ts';
-import { searchMultiCatalog } from '../graph/graphSearch.ts';
 import { getCatalogStatuses } from '../graph/graphStore.ts';
 import {
   asyncRoute,
@@ -19,6 +18,8 @@ import {
 } from '../httpHelpers.ts';
 import { fetchLiveDdkIndex } from '../../utils/ddkBridge.ts';
 import { getPrecomputedTrailsForContext } from '../precomputedTrailsService.ts';
+import { builtInSearchEngine } from '../search/builtInSearchEngine.ts';
+import type { SearchEngine } from '../../types/entities.ts';
 
 const VALID_ARCHETYPES = new Set<string>(ALL_ARCHETYPES.map((a) => a.id));
 
@@ -38,7 +39,10 @@ function isEntityTemplate(value: string): value is EntityTemplate {
   return Object.hasOwn(ENTITY_TEMPLATES, value);
 }
 
-export function registerCatalogRoutes(app: Express): void {
+export function registerCatalogRoutes(
+  app: Express,
+  searchEngine: SearchEngine = builtInSearchEngine
+): void {
   app.get(
     '/api/catalog/preview',
     asyncRoute(
@@ -139,7 +143,7 @@ export function registerCatalogRoutes(app: Express): void {
       },
       async (req, res) => {
         const exact = req.query.exact === '1' || req.query.exact === 'true';
-        const payload = await searchMultiCatalog(clampStr(req.query.q, 120), { exact });
+        const payload = await searchEngine.search(clampStr(req.query.q, 120), { exact });
         sendJsonCached(res, payload, 60);
       }
     )

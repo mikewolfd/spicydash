@@ -46,7 +46,7 @@ export function SearchBar({
     containerRef,
     inputRef,
     resolvedPlaceholder,
-    intent,
+    recognizedFormat,
     correctionLabel,
     liveAnnouncement,
     suggestions,
@@ -169,8 +169,8 @@ export function SearchBar({
             <span>
               {correctionLabel
                 ? correctionLabel
-                : intent.kind !== 'general'
-                  ? `Detected ${intent.label}: ${intent.normalized}`
+                : recognizedFormat
+                  ? `Detected ${recognizedFormat.label}: ${recognizedFormat.value}`
                   : 'Jump directly to a profile or dashboard'}
             </span>
             <span className="hidden sm:inline text-xs text-ink-muted shrink-0">
