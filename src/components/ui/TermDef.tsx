@@ -133,7 +133,7 @@ export function TermDef({ term, children, className = '' }: TermDefProps) {
           e.stopPropagation();
           setOpen((prev) => !prev);
         }}
-        className="relative align-baseline text-inherit font-inherit hover:text-link focus:outline-none focus:ring-2 focus:ring-accent-line rounded-sm cursor-help after:absolute after:left-1/2 after:top-1/2 after:h-11 after:w-11 after:min-w-full after:-translate-x-1/2 after:-translate-y-1/2 sm:after:h-6 sm:after:w-6 after:content-['']"
+        className="relative align-baseline text-inherit font-inherit hover:text-link focus:outline-none focus:ring-2 focus:ring-accent-line rounded-sm cursor-help after:absolute after:left-1/2 after:top-1/2 after:h-11 after:w-11 after:min-w-full after:-translate-x-1/2 after:-translate-y-1/2 sm:after:h-6 sm:after:w-6"
       >
         <span className="border-b border-dotted border-ink-muted hover:border-accent-line leading-tight">
           {children ?? entry.term}

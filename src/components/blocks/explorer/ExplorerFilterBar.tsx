@@ -7,7 +7,7 @@ import { fetchCsvDownload } from '../../../utils/api';
 import { formatExplorerScopeText } from '../../../utils/coverageDisplay';
 import { triggerBlobDownload } from '../../../utils/downloadFile';
 import { formatAllFilterOptionLabel } from '../../../utils/formatters';
-import { ApiError } from '../../../utils/userSafeError';
+import { classifyFetchError } from '../../../utils/userSafeError';
 import { Button } from '../../ui/Button';
 import { ChipRow } from '../../ui/ChipRow';
 import { ControlRow, SelectField, TextInput } from '../../ui/ControlRow';
@@ -92,10 +92,7 @@ export function ExplorerFilterBar({
       console.error('Explorer CSV download failed:', err);
       setExportStatus({
         kind: 'error',
-        message:
-          err instanceof ApiError
-            ? err.message
-            : 'Could not download CSV right now. Check your connection and try again.',
+        message: classifyFetchError(err, 'the CSV file').userMessage,
       });
     } finally {
       setExporting(false);

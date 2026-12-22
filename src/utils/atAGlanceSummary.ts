@@ -52,7 +52,7 @@ function findFigure(stats: KeyStat[], key: string): KeyStat | null {
 }
 
 /** A typed date for reading, or nothing when the source gives none. */
-function readableDate(iso?: string): string | null {
+function statDate(iso?: string): string | null {
   return iso ? formatReadableDate(iso) : null;
 }
 
@@ -91,7 +91,7 @@ const amount = (key: string, wording: string): SummaryFigure => ({
   phrase: (value, stat) => `${value} ${wording}${inPeriod(stat)}`,
 });
 
-const median = (key: string, wording: string): SummaryFigure => ({
+const medianFigure = (key: string, wording: string): SummaryFigure => ({
   key,
   phrase: (value) => `a ${value.replace(/\s+days$/i, '-day')} ${wording}`,
 });
@@ -111,7 +111,7 @@ function lobbyingOverlapNote(stats: KeyStat[]): string | null {
 
 function latestOrderNote(stats: KeyStat[]): string | null {
   const stat = findFigure(stats, 'latest-order');
-  const date = readableDate(stat?.asOfDate);
+  const date = statDate(stat?.asOfDate);
   return date ? `The latest order was signed on ${date}.` : null;
 }
 
@@ -119,7 +119,7 @@ function latestOrderNote(stats: KeyStat[]): string | null {
 function federalDebtNote(stats: KeyStat[]): string | null {
   const debt = findFigure(stats, 'gross-debt');
   if (!debt) return null;
-  const date = readableDate(debt.asOfDate);
+  const date = statDate(debt.asOfDate);
   return `The federal debt, a separate daily figure, was ${debt.value}${date ? ` on ${date}` : ''}.`;
 }
 
@@ -207,7 +207,7 @@ const DASHBOARD_SUMMARIES: Readonly<Record<string, DashboardSummary>> = {
       {
         key: 'bankruptcy-dockets',
         phrase: (value, stat) => {
-          const copied = readableDate(stat.asOfDate);
+          const copied = statDate(stat.asOfDate);
           return `${formatCountNoun(value, 'archived case')}${copied ? ` copied on ${copied}` : ''}`;
         },
       },
@@ -272,8 +272,8 @@ const DASHBOARD_SUMMARIES: Readonly<Record<string, DashboardSummary>> = {
     lead: 'Federal rules under White House review, meetings about them, and how long rules take.',
     figures: [
       count('pending-reviews', 'review under way', 'reviews under way'),
-      median('review-median', 'median for finished reviews'),
-      median('proposal-to-final-median', 'median from proposal to final rule'),
+      medianFigure('review-median', 'median for finished reviews'),
+      medianFigure('proposal-to-final-median', 'median from proposal to final rule'),
       count('meetings', 'completed meeting with outside groups', 'completed meetings with outside groups'),
     ],
   },
