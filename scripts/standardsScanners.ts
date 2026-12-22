@@ -2,17 +2,31 @@
  * Static-analysis scanners for CL-SPEC-1 rules, shared by:
  *   - scripts/check-standards.ts
  *   - scripts/audit-dag-csv.ts
+ *
+ * Every scanner works on the syntax tree from scripts/astShared.ts, not on raw text.
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import {
-  extractComments,
-  isCodeFile,
-  isTestFile,
-  stripComments,
-  stripCommentsAndStrings,
-  type RepoGraph,
-} from './dagShared.ts';
+  blankComments,
+  findNodes,
+  identifierName,
+  isAstNode,
+  isFunctionNode,
+  lineNumberAt,
+  listFunctions,
+  memberPath,
+  nodeField,
+  nodeList,
+  parseSource,
+  pathCount,
+  resolveLocalValue,
+  unwrapExpression,
+  walkAst,
+  type AstNode,
+  type ParsedSource,
+} from './astShared.ts';
+import { isCodeFile, isTestFile, type RepoGraph } from './dagShared.ts';
 
 export const SHARED_FETCH_HELPERS = new Set([
   'src/utils/ddkFetch.ts',
@@ -34,591 +48,484 @@ export interface ViolationItem {
   detail: string;
 }
 
-export interface FunctionLengthEntry {
+export interface FunctionSizeEntry {
   key: string;
   file: string;
   name: string;
   startLine: number;
   lineCount: number;
+  pathCount: number;
 }
 
-export function lineNumberAt(text: string, index: number): number {
-  let line = 1;
-  for (let i = 0; i < index && i < text.length; i++) {
-    if (text[i] === '\n') line += 1;
+/** Rule 0: a file the parser cannot read would silently skip every other rule. */
+export function findUnparseableSource(relPath: string, code: string): ViolationItem[] {
+  if (!isCodeFile(relPath)) return [];
+  try {
+    parseSource(relPath, code);
+    return [];
+  } catch (err) {
+    return [
+      {
+        rule: 'unparseable-source',
+        file: relPath,
+        detail: `No rule can check this file: ${err instanceof Error ? err.message : String(err)}`,
+      },
+    ];
   }
-  return line;
-}
-
-function findMatchingDelim(
-  text: string,
-  openIdx: number,
-  openCh: string,
-  closeCh: string
-): number {
-  let depth = 0;
-  for (let i = openIdx; i < text.length; i++) {
-    if (text[i] === openCh) depth += 1;
-    else if (text[i] === closeCh) {
-      depth -= 1;
-      if (depth === 0) return i;
-    }
-  }
-  return -1;
-}
-
-function skipWhitespace(text: string, idx: number): number {
-  let i = idx;
-  while (i < text.length && /\s/.test(text[i])) i += 1;
-  return i;
 }
 
 /**
- * Scans forward from after a variable name in scrubbed code to locate its
- * top-level assignment `=` (skipping type annotations and nested delimiters).
- */
-function findTopLevelAssignmentEq(scrubbed: string, startOffset: number): number {
-  let k = startOffset;
-  let angleDepth = 0;
-  let localBrace = 0;
-  let parenDepth = 0;
-  while (k < scrubbed.length) {
-    const ch = scrubbed[k];
-    if (ch === ';' && localBrace === 0 && parenDepth === 0) return -1;
-    if (
-      ch === '=' &&
-      scrubbed[k + 1] !== '>' &&
-      scrubbed[k + 1] !== '=' &&
-      angleDepth === 0 &&
-      localBrace === 0 &&
-      parenDepth === 0
-    ) {
-      return k;
-    }
-    if (ch === '{') localBrace += 1;
-    else if (ch === '}') localBrace = Math.max(0, localBrace - 1);
-    else if (ch === '(') parenDepth += 1;
-    else if (ch === ')') parenDepth = Math.max(0, parenDepth - 1);
-    else if (ch === '<') angleDepth += 1;
-    else if (ch === '>') angleDepth = Math.max(0, angleDepth - 1);
-    k += 1;
-  }
-  return -1;
-}
-
-/**
- * Given the character index right after `=` in a `const/let/var name = ...`
- * declaration on scrubbed code, returns the index of the function body `{` if
- * the initializer is a function expression or block arrow function, or `-2` if
- * it is an expression-bodied arrow function, or `-1` if it is not a function.
- */
-function inspectFunctionInitializer(scrubbed: string, afterEqIdx: number): number {
-  let i = skipWhitespace(scrubbed, afterEqIdx);
-  if (scrubbed.slice(i, i + 6).match(/^async\b/)) {
-    i = skipWhitespace(scrubbed, i + 5);
-  }
-  if (scrubbed.slice(i, i + 9).match(/^function\b/)) {
-    const parenIdx = scrubbed.indexOf('(', i + 8);
-    if (parenIdx < 0) return -1;
-    const closeParen = findMatchingDelim(scrubbed, parenIdx, '(', ')');
-    if (closeParen < 0) return -1;
-    const braceIdx = scrubbed.indexOf('{', closeParen + 1);
-    return braceIdx >= 0 ? braceIdx : -1;
-  }
-  // Optional generic parameter list: `<T, U extends ...>`
-  if (scrubbed[i] === '<') {
-    const closeAngle = findMatchingDelim(scrubbed, i, '<', '>');
-    if (closeAngle < 0) return -1;
-    i = skipWhitespace(scrubbed, closeAngle + 1);
-  }
-  if (scrubbed[i] === '(') {
-    const closeParen = findMatchingDelim(scrubbed, i, '(', ')');
-    if (closeParen < 0) return -1;
-    // Scan past optional return type annotation up to `=>` (stopping at `;` or statement break)
-    let j = closeParen + 1;
-    let angleDepth = 0;
-    let braceDepth = 0;
-    let parenDepth = 0;
-    while (j < scrubbed.length) {
-      const ch = scrubbed[j];
-      if (ch === '=' && scrubbed[j + 1] === '>' && angleDepth === 0 && braceDepth === 0 && parenDepth === 0) {
-        const bodyStart = skipWhitespace(scrubbed, j + 2);
-        return scrubbed[bodyStart] === '{' ? bodyStart : -2;
-      }
-      if (ch === ';' && braceDepth === 0 && parenDepth === 0) return -1;
-      if (ch === '{') braceDepth += 1;
-      else if (ch === '}') {
-        if (braceDepth === 0) return -1;
-        braceDepth -= 1;
-      } else if (ch === '(') parenDepth += 1;
-      else if (ch === ')') parenDepth = Math.max(0, parenDepth - 1);
-      else if (ch === '<') angleDepth += 1;
-      else if (ch === '>') angleDepth = Math.max(0, angleDepth - 1);
-      j += 1;
-    }
-    return -1;
-  }
-  // Single-parameter unparenthesized arrow: `x => ...`
-  const singleParam = scrubbed.slice(i).match(/^([A-Za-z_$][A-Za-z0-9_$]*)\s*=>/);
-  if (singleParam) {
-    const bodyStart = skipWhitespace(scrubbed, i + singleParam[0].length);
-    return scrubbed[bodyStart] === '{' ? bodyStart : -2;
-  }
-  return -1;
-}
-
-/**
- * Rule 1: Detect explicit `any` types/casts and TypeScript suppression directives.
+ * Rule 1: explicit `any` in any position, and TypeScript suppression comments.
  */
 export function findAnyOrTsIgnore(relPath: string, code: string): ViolationItem[] {
   if (!isCodeFile(relPath)) return [];
-  const violations: ViolationItem[] = [];
-  const scrubbed = stripCommentsAndStrings(code);
-  const anyRe = /(?::\s*any\b|\bas\s+any\b|[<,]\s*any\b|\bany\s*\[\s*\])/g;
-  for (const m of scrubbed.matchAll(anyRe)) {
+  const parsed = parseSource(relPath, code);
+  const violations: ViolationItem[] = findNodes(parsed.program, 'TSAnyKeyword').map((node) => ({
+    rule: 'no-any-or-ts-ignore',
+    file: relPath,
+    line: lineNumberAt(code, node.start),
+    detail: 'Disallowed explicit any',
+  }));
+  for (const comment of parsed.comments) {
+    const match = comment.value.match(/@ts-(?:ignore|expect-error|nocheck)\b/);
+    if (!match) continue;
     violations.push({
       rule: 'no-any-or-ts-ignore',
       file: relPath,
-      line: lineNumberAt(scrubbed, m.index ?? 0),
-      detail: `Disallowed explicit any (${m[0].trim()})`,
+      line: lineNumberAt(code, comment.start),
+      detail: `Disallowed TypeScript suppression (${match[0]})`,
     });
   }
-  for (const c of extractComments(code)) {
-    const match = c.text.match(/@ts-(?:ignore|expect-error)\b/);
-    if (match) {
-      violations.push({
-        rule: 'no-any-or-ts-ignore',
-        file: relPath,
-        line: c.line,
-        detail: `Disallowed TypeScript suppression (${match[0]})`,
-      });
-    }
-  }
   return violations;
 }
 
+/** Functions that record a problem or hand it on. */
+const REPORTING_CALLS = new Set([
+  'logDegradedRead',
+  'warnEmpty',
+  'warnNull',
+  'onError',
+  'next',
+  'reject',
+]);
+
+function isReportingCallee(callee: AstNode | null): boolean {
+  const calleePath = memberPath(callee);
+  if (!calleePath) return false;
+  if (/^console\.(?:warn|error|info|log)$/.test(calleePath)) return true;
+  const last = calleePath.split('.').at(-1) ?? '';
+  return REPORTING_CALLS.has(last) || /^set\w*Error$/.test(last);
+}
+
+function isErrorStatusCall(node: AstNode): boolean {
+  const callee = nodeField(node, 'callee');
+  if (callee?.type !== 'MemberExpression') return false;
+  if (identifierName(nodeField(callee, 'property')) !== 'status') return false;
+  const code = nodeList(node, 'arguments')[0]?.value;
+  return typeof code === 'number' && code >= 400;
+}
+
+/** A comment that starts with "Expected:" says why ignoring this error is right. */
+function hasExpectedMarker(parsed: ParsedSource, node: AstNode): boolean {
+  return parsed.comments.some(
+    (c) => c.start >= node.start && c.end <= node.end && /^\W*Expected:\s*\S/.test(c.value)
+  );
+}
+
+/** True when the code logs, rethrows, reports an error state, or uses the caught error. */
+function reportsProblem(body: AstNode, errorName: string | null): boolean {
+  let reports = false;
+  walkAst(body, (node, ancestors) => {
+    if (node.type === 'ThrowStatement') reports = true;
+    if (node.type === 'CallExpression') {
+      if (isReportingCallee(nodeField(node, 'callee')) || isErrorStatusCall(node)) reports = true;
+    }
+    if (errorName && identifierName(node) === errorName) {
+      const parent = ancestors.at(-1);
+      const isPropertyName =
+        (parent?.type === 'MemberExpression' && parent.property === node && !parent.computed) ||
+        (parent?.type === 'Property' && parent.key === node && parent.value !== node && !parent.shorthand);
+      if (!isPropertyName) reports = true;
+    }
+    return !reports;
+  });
+  return reports;
+}
+
 /**
- * Rule 2: Detect uncommented empty `catch {}` blocks AND bare `catch` blocks
- * that swallow errors (e.g., `catch { return null; }`) with no comment, log,
- * rethrow, or error-state handling.
+ * Rule 2: a `catch` block must log, rethrow, report or use the error, or carry an
+ * `Expected:` comment that says why nothing needs reporting. Any other comment is
+ * not enough.
  */
-export function findUncommentedEmptyCatches(
-  relPath: string,
-  code: string
-): ViolationItem[] {
+export function findUncommentedEmptyCatches(relPath: string, code: string): ViolationItem[] {
   if (!isCodeFile(relPath)) return [];
+  const parsed = parseSource(relPath, code);
   const violations: ViolationItem[] = [];
-  const scrubbed = stripCommentsAndStrings(code);
-  const catchRe = /\bcatch\b(?:\s*\([^)]*\))?\s*\{/g;
-  for (const m of scrubbed.matchAll(catchRe)) {
-    const openIdx = (m.index ?? 0) + m[0].length - 1;
-    const closeIdx = findMatchingDelim(scrubbed, openIdx, '{', '}');
-    if (closeIdx < 0) continue;
-    const rawInner = code.slice(openIdx + 1, closeIdx);
-    const scrubbedInner = scrubbed.slice(openIdx + 1, closeIdx);
-
-    if (rawInner.trim().length === 0) {
-      violations.push({
-        rule: 'no-empty-catch',
-        file: relPath,
-        line: lineNumberAt(code, m.index ?? 0),
-        detail: 'Uncommented empty catch block',
-      });
-      continue;
-    }
-
-    const hasComment = /\/\/|\/\*/.test(rawInner);
-    const handlesExplicitly =
-      /\b(?:console\.(?:warn|error|info|log)|logDegradedRead|warnEmpty|warnNull|throw|onError|next)\b/.test(
-        scrubbedInner
-      ) ||
-      /\bset(?:\w*)?Error\s*\(/.test(scrubbedInner) ||
-      /\.status\s*\(\s*[45]\d\d/.test(scrubbedInner);
-
-    if (!hasComment && !handlesExplicitly) {
-      violations.push({
-        rule: 'no-empty-catch',
-        file: relPath,
-        line: lineNumberAt(code, m.index ?? 0),
-        detail: 'Bare catch block swallows error without logging, rethrowing, or comment',
-      });
-    }
+  for (const clause of findNodes(parsed.program, 'CatchClause')) {
+    const body = nodeField(clause, 'body');
+    if (!body) continue;
+    if (reportsProblem(body, identifierName(nodeField(clause, 'param')))) continue;
+    if (hasExpectedMarker(parsed, body)) continue;
+    violations.push({
+      rule: 'no-empty-catch',
+      file: relPath,
+      line: lineNumberAt(code, clause.start),
+      detail:
+        nodeList(body, 'body').length === 0
+          ? 'Empty catch block; log the error or explain it with an "Expected:" comment'
+          : 'Catch block hides the error; log it, rethrow it, or explain it with an "Expected:" comment',
+    });
   }
   return violations;
 }
 
+/** Why a rejection handler hides the error, or null when it reports it. */
+function silentHandlerReason(
+  parsed: ParsedSource,
+  call: AstNode,
+  handler: AstNode,
+  localFunctions: Map<string, AstNode>
+): string | null {
+  const target = unwrapExpression(handler) ?? handler;
+  if (isReportingCallee(target)) return null;
+  if (target.type === 'CallExpression') {
+    return isReportingCallee(nodeField(target, 'callee'))
+      ? null
+      : 'handler comes from a call that is not a known error reporter';
+  }
+  const name = identifierName(target);
+  if (name === 'undefined' || (target.type === 'Literal' && target.value === null)) return null;
+  const fn = name ? localFunctions.get(name) : target;
+  if (!fn || !isFunctionNode(fn)) return `handler "${name ?? target.type}" is not a known error reporter`;
+  const body = nodeField(fn, 'body');
+  const param = identifierName(nodeList(fn, 'params')[0]);
+  if (body && reportsProblem(body, param)) return null;
+  if (hasExpectedMarker(parsed, call) || hasExpectedMarker(parsed, fn)) return null;
+  return name ? `handler "${name}" does nothing with the error` : 'handler does nothing with the error';
+}
+
 /**
- * Rule 3: Detect silent `.catch(...)` promise fallbacks that swallow rejections
- * without logging, rethrowing, or updating an error state.
+ * Rule 3: `.catch(handler)` and `.then(ok, handler)` must report the rejection,
+ * whether the handler is written inline or passed by name.
  */
-export function findSilentCatchFallbacks(
-  relPath: string,
-  code: string
-): ViolationItem[] {
+export function findSilentCatchFallbacks(relPath: string, code: string): ViolationItem[] {
   if (!isCodeFile(relPath)) return [];
+  const parsed = parseSource(relPath, code);
+  const localFunctions = new Map(listFunctions(parsed).map((f) => [f.name, f.node]));
   const violations: ViolationItem[] = [];
-  const scrubbed = stripCommentsAndStrings(code);
-  const dotCatchRe = /\.catch\s*\(/g;
-  for (const m of scrubbed.matchAll(dotCatchRe)) {
-    const openParen = (m.index ?? 0) + m[0].length - 1;
-    const closeParen = findMatchingDelim(scrubbed, openParen, '(', ')');
-    if (closeParen < 0) continue;
-    const handlerText = scrubbed.slice(openParen + 1, closeParen).trim();
-    if (!handlerText) continue;
-    if (/^(?:warnEmpty|warnNull|logDegradedRead)\b/.test(handlerText)) continue;
-    const isInlineFn =
-      handlerText.includes('=>') || /^function\b/.test(handlerText);
-    if (!isInlineFn) continue;
-    const reportsOrRethrows =
-      /\b(?:console\.(?:warn|error|info|log)|logDegradedRead|warnEmpty|warnNull|throw|onError)\b/.test(
-        handlerText
-      ) || /\bset(?:\w*)?Error\s*\(/.test(handlerText);
-    if (!reportsOrRethrows) {
-      violations.push({
-        rule: 'no-silent-dot-catch',
-        file: relPath,
-        line: lineNumberAt(code, m.index ?? 0),
-        detail: 'Silent .catch fallback without logging or error state',
-      });
-    }
+  for (const call of findNodes(parsed.program, 'CallExpression')) {
+    const callee = nodeField(call, 'callee');
+    if (callee?.type !== 'MemberExpression') continue;
+    const method = identifierName(nodeField(callee, 'property'));
+    const args = nodeList(call, 'arguments');
+    const handler = method === 'catch' ? args[0] : method === 'then' ? args[1] : undefined;
+    if (!handler) continue;
+    const reason = silentHandlerReason(parsed, call, handler, localFunctions);
+    if (!reason) continue;
+    violations.push({
+      rule: 'no-silent-dot-catch',
+      file: relPath,
+      line: lineNumberAt(code, nodeField(callee, 'property')?.start ?? call.start),
+      detail: `Silent .${method} rejection fallback: ${reason}`,
+    });
   }
   return violations;
 }
 
+const TYPE_ONLY_KEYS = new Set([
+  'type',
+  'start',
+  'end',
+  'raw',
+  'decorators',
+  'optional',
+  'typeAnnotation',
+  'returnType',
+  'typeParameters',
+  'typeArguments',
+  'accessibility',
+  'declare',
+]);
+
 /**
- * Rule 4: Detect duplicate top-level function names across non-test files,
- * covering both `function name(...)` declarations and top-level
- * `const/let/var name = (...) => ...` / `function(...)` bindings.
+ * Writes a function as text that ignores its own name, its local names, its types
+ * and `=> x` versus `{ return x; }`, so a renamed copy gives the same text.
+ */
+export function normalisedFunctionBody(fn: AstNode, ownName: string): string {
+  const localNames = new Map<string, string>([[ownName, '$self']]);
+  const bind = (pattern: AstNode | null): void => {
+    if (!pattern) return;
+    const name = identifierName(pattern);
+    if (name) {
+      if (!localNames.has(name)) localNames.set(name, `$${localNames.size}`);
+      return;
+    }
+    if (pattern.type === 'AssignmentPattern') bind(nodeField(pattern, 'left'));
+    else if (pattern.type === 'RestElement') bind(nodeField(pattern, 'argument'));
+    else if (pattern.type === 'ArrayPattern') nodeList(pattern, 'elements').forEach(bind);
+    else if (pattern.type === 'ObjectPattern') {
+      for (const prop of nodeList(pattern, 'properties')) bind(nodeField(prop, 'value') ?? prop);
+    }
+  };
+  walkAst(fn, (node) => {
+    if (isFunctionNode(node)) nodeList(node, 'params').forEach(bind);
+    if (node.type === 'VariableDeclarator') bind(nodeField(node, 'id'));
+    if (node.type === 'CatchClause') bind(nodeField(node, 'param'));
+  });
+
+  const write = (value: unknown): string => {
+    if (Array.isArray(value)) return `[${value.map(write).join(',')}]`;
+    if (!isAstNode(value)) return value === undefined ? '' : JSON.stringify(value) ?? '';
+    const node = unwrapExpression(value) ?? value;
+    const name = identifierName(node);
+    if (name) return localNames.get(name) ?? name;
+    if (isFunctionNode(node)) {
+      const body = nodeField(node, 'body');
+      const bodyText = body?.type === 'BlockStatement'
+        ? write(body)
+        : `BlockStatement{body:[ReturnStatement{argument:${write(body)}}]}`;
+      return `fn(async:${String(Boolean(node.async))};${write(node.params)})${bodyText}`;
+    }
+    const fields = Object.entries(node)
+      .filter(([key, v]) => !TYPE_ONLY_KEYS.has(key) && v !== undefined && v !== null)
+      .map(([key, v]) => `${key}:${write(v)}`);
+    return `${node.type}{${fields.join(';')}}`;
+  };
+  return write(fn);
+}
+
+/** Below this many syntax nodes two functions can be equal by accident, e.g. `(v) => v.trim()`. */
+const MIN_DUPLICATE_BODY_NODES = 14;
+
+interface TopLevelFunction {
+  name: string;
+  file: string;
+  line: number;
+  body: string | null;
+}
+
+function listTopLevelFunctions(relPath: string, content: string): TopLevelFunction[] {
+  const parsed = parseSource(relPath, content);
+  return listFunctions(parsed)
+    .filter((f) => f.topLevel && f.name !== '(anonymous)')
+    .map((f) => {
+      let nodes = 0;
+      walkAst(f.node, () => {
+        nodes += 1;
+      });
+      return {
+        name: f.name,
+        file: relPath,
+        line: lineNumberAt(content, f.start),
+        body: nodes >= MIN_DUPLICATE_BODY_NODES ? normalisedFunctionBody(f.node, f.name) : null,
+      };
+    });
+}
+
+/**
+ * Rule 4: two non-test files may not declare a top-level function with the same
+ * name, and no two top-level functions may have the same body under different names.
  */
 export function findDuplicateTopLevelFunctions(
   files: Array<{ relPath: string; content: string }>
 ): ViolationItem[] {
-  const declsByName = new Map<string, Array<{ file: string; line: number }>>();
-
-  for (const file of files) {
-    if (isTestFile(file.relPath) || !isCodeFile(file.relPath)) continue;
-    const scrubbed = stripCommentsAndStrings(file.content);
-    let braceDepth = 0;
-    let lineStartOffset = 0;
-    const lines = scrubbed.split('\n');
-
-    for (let i = 0; i < lines.length; i++) {
-      const line = lines[i];
-      if (braceDepth === 0) {
-        const fnMatch = line.match(
-          /^\s*(?:export\s+)?(?:default\s+)?(?:async\s+)?function\s+([A-Za-z_$][A-Za-z0-9_$]*)\s*(?:<|\()/
-        );
-        if (fnMatch) {
-          const fnName = fnMatch[1];
-          const list = declsByName.get(fnName) ?? [];
-          list.push({ file: file.relPath, line: i + 1 });
-          declsByName.set(fnName, list);
-        } else {
-          const varMatch = line.match(
-            /^\s*(?:export\s+)?(?:const|let|var)\s+([A-Za-z_$][A-Za-z0-9_$]*)\b/
-          );
-          if (varMatch) {
-            const eqIdx = findTopLevelAssignmentEq(
-              scrubbed,
-              lineStartOffset + varMatch[0].length
-            );
-            if (eqIdx >= 0 && inspectFunctionInitializer(scrubbed, eqIdx + 1) !== -1) {
-              const fnName = varMatch[1];
-              const list = declsByName.get(fnName) ?? [];
-              list.push({ file: file.relPath, line: i + 1 });
-              declsByName.set(fnName, list);
-            }
-          }
-        }
-      }
-      for (const ch of line) {
-        if (ch === '{') braceDepth += 1;
-        else if (ch === '}') braceDepth = Math.max(0, braceDepth - 1);
-      }
-      lineStartOffset += line.length + 1;
-    }
+  const all = files
+    .filter((f) => !isTestFile(f.relPath) && isCodeFile(f.relPath))
+    .flatMap((f) => listTopLevelFunctions(f.relPath, f.content));
+  const byName = new Map<string, TopLevelFunction[]>();
+  const byBody = new Map<string, TopLevelFunction[]>();
+  for (const fn of all) {
+    byName.set(fn.name, [...(byName.get(fn.name) ?? []), fn]);
+    if (fn.body) byBody.set(fn.body, [...(byBody.get(fn.body) ?? []), fn]);
   }
 
   const violations: ViolationItem[] = [];
-  for (const [fnName, locs] of declsByName.entries()) {
-    const distinctFiles = Array.from(new Set(locs.map((l) => l.file))).sort();
-    if (distinctFiles.length > 1) {
-      for (const loc of locs) {
-        violations.push({
-          rule: 'no-duplicate-top-level-function',
-          file: loc.file,
-          line: loc.line,
-          detail: `Duplicate top-level function "${fnName}" also declared in ${distinctFiles
-            .filter((f) => f !== loc.file)
-            .join(', ')}`,
-        });
-      }
+  const report = (fn: TopLevelFunction, detail: string) =>
+    violations.push({ rule: 'no-duplicate-top-level-function', file: fn.file, line: fn.line, detail });
+  for (const [name, group] of byName) {
+    const distinctFiles = [...new Set(group.map((f) => f.file))].sort();
+    if (distinctFiles.length < 2) continue;
+    for (const fn of group) {
+      const others = distinctFiles.filter((f) => f !== fn.file).join(', ');
+      report(fn, `Duplicate top-level function "${name}" also declared in ${others}`);
+    }
+  }
+  for (const group of byBody.values()) {
+    for (const fn of group) {
+      const copies = group.filter((other) => other !== fn && other.name !== fn.name);
+      if (copies.length === 0) continue;
+      const where = copies.map((c) => `"${c.name}" (${c.file}:${c.line})`).join(', ');
+      report(fn, `Top-level function "${fn.name}" has the same body as ${where}`);
     }
   }
   return violations;
 }
 
 /**
- * Rule 5: Detect hardcoded catalog URLs/hosts outside src/config/.
+ * Rule 5: catalog URLs and hosts belong in src/config/ only.
  */
-export function findHardcodedCatalogUrls(
-  relPath: string,
-  code: string
-): ViolationItem[] {
-  if (!isCodeFile(relPath) || isTestFile(relPath) || relPath.startsWith('src/config/')) {
-    return [];
-  }
+export function findHardcodedCatalogUrls(relPath: string, code: string): ViolationItem[] {
+  if (!isCodeFile(relPath) || isTestFile(relPath) || relPath.startsWith('src/config/')) return [];
   const violations: ViolationItem[] = [];
-  const cleaned = stripComments(code);
-  const lines = cleaned.split('\n');
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i];
-    for (const pat of CATALOG_HOST_PATTERNS) {
-      const match = line.match(pat);
-      if (match) {
-        violations.push({
-          rule: 'no-hardcoded-catalog-url',
-          file: relPath,
-          line: i + 1,
-          detail: `Hardcoded catalog URL/host "${match[0]}" outside src/config/`,
-        });
-        break;
-      }
-    }
-  }
+  blankComments(parseSource(relPath, code)).split('\n').forEach((line, i) => {
+    const match = CATALOG_HOST_PATTERNS.map((pat) => line.match(pat)).find(Boolean);
+    if (!match) return;
+    violations.push({
+      rule: 'no-hardcoded-catalog-url',
+      file: relPath,
+      line: i + 1,
+      detail: `Hardcoded catalog URL/host "${match[0]}" outside src/config/`,
+    });
+  });
   return violations;
 }
 
+/** True for a lookup table that is filled once, while the module loads, and never after. */
+function isFilledOnlyAtLoad(parsed: ParsedSource, mapName: string): boolean {
+  let writesAtLoad = 0;
+  let writesLater = 0;
+  walkAst(parsed.program, (node, ancestors) => {
+    if (node.type !== 'CallExpression') return;
+    if (memberPath(nodeField(node, 'callee')) !== `${mapName}.set`) return;
+    if (ancestors.some(isFunctionNode)) writesLater += 1;
+    else writesAtLoad += 1;
+  });
+  return writesAtLoad > 0 && writesLater === 0;
+}
+
+function moduleCacheProblem(parsed: ParsedSource, name: string, init: AstNode | null, kind: unknown): string | null {
+  const value = unwrapExpression(init);
+  if (value?.type === 'NewExpression' && identifierName(nodeField(value, 'callee')) === 'Map') {
+    if (/cache/i.test(name)) return 'Module-level Map cache (use TtlCache instead)';
+    const isEmpty = nodeList(value, 'arguments').length === 0;
+    if (isEmpty && !isFilledOnlyAtLoad(parsed, name)) {
+      return 'Module-level mutable Map cache (use TtlCache instead)';
+    }
+  }
+  const startsEmpty = !value || identifierName(value) === 'undefined' || (value.type === 'Literal' && value.value === null);
+  if (kind === 'let' && startsEmpty && /(?:inFlight|promise)$/i.test(name)) {
+    return 'Hand-rolled module-level promise/in-flight cache (use TtlCache.getOrLoad)';
+  }
+  return null;
+}
+
 /**
- * Rule 6: Detect module-level Map caches or hand-rolled in-flight promise caches
- * outside src/utils/ttlCache.ts.
+ * Rule 6: module-level Map caches or hand-rolled in-flight promise caches outside
+ * src/utils/ttlCache.ts.
  */
-export function findModuleLevelMapCaches(
-  relPath: string,
-  code: string
-): ViolationItem[] {
-  if (
-    !isCodeFile(relPath) ||
-    isTestFile(relPath) ||
-    relPath === 'src/utils/ttlCache.ts'
-  ) {
-    return [];
-  }
+export function findModuleLevelMapCaches(relPath: string, code: string): ViolationItem[] {
+  if (!isCodeFile(relPath) || isTestFile(relPath) || relPath === 'src/utils/ttlCache.ts') return [];
+  const parsed = parseSource(relPath, code);
   const violations: ViolationItem[] = [];
-  const scrubbed = stripCommentsAndStrings(code);
-  const lines = scrubbed.split('\n');
-  let braceDepth = 0;
-
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i];
-    if (braceDepth === 0) {
-      if (
-        /^\s*(?:export\s+)?(?:const|let)\s+[A-Za-z0-9_$]+\s*(?::[^=]+)?=\s*new\s+Map\s*(?:<[^>]*>)?\s*\(\s*\)/.test(
-          line
-        )
-      ) {
+  for (const statement of nodeList(parsed.program, 'body')) {
+    const declaration = statement.type === 'ExportNamedDeclaration' ? nodeField(statement, 'declaration') : statement;
+    if (declaration?.type !== 'VariableDeclaration') continue;
+    for (const declarator of nodeList(declaration, 'declarations')) {
+      const name = identifierName(nodeField(declarator, 'id')) ?? '';
+      const detail = moduleCacheProblem(parsed, name, nodeField(declarator, 'init'), declaration.kind);
+      if (detail) {
         violations.push({
           rule: 'no-module-map-cache',
           file: relPath,
-          line: i + 1,
-          detail: 'Module-level mutable Map cache (use TtlCache instead)',
-        });
-      } else if (
-        /^\s*(?:export\s+)?(?:const|let)\s+[A-Za-z0-9_$]*(?:cache|Cache|CACHE)[A-Za-z0-9_$]*\s*(?::[^=]+)?=\s*new\s+Map\b/.test(
-          line
-        )
-      ) {
-        violations.push({
-          rule: 'no-module-map-cache',
-          file: relPath,
-          line: i + 1,
-          detail: 'Module-level Map cache (use TtlCache instead)',
-        });
-      } else if (
-        /^\s*(?:export\s+)?let\s+[A-Za-z0-9_$]*(?:InFlight|inFlight|Promise)\s*(?::[^=]+)?=\s*(?:null|undefined)\b/.test(
-          line
-        )
-      ) {
-        violations.push({
-          rule: 'no-module-map-cache',
-          file: relPath,
-          line: i + 1,
-          detail: 'Hand-rolled module-level promise/in-flight cache (use TtlCache.getOrLoad)',
+          line: lineNumberAt(code, declarator.start),
+          detail,
         });
       }
-    }
-    for (const ch of line) {
-      if (ch === '{') braceDepth += 1;
-      else if (ch === '}') braceDepth = Math.max(0, braceDepth - 1);
     }
   }
   return violations;
 }
 
+/** True where the name is only a label (a property name, a type) and not a use of the value. */
+function isLabelPosition(node: AstNode, parent: AstNode | undefined): boolean {
+  if (!parent) return false;
+  if (parent.type === 'MemberExpression') return parent.property === node && !parent.computed;
+  if (parent.type === 'Property') return parent.key === node && !parent.shorthand;
+  if (parent.type === 'TSPropertySignature' || parent.type === 'MethodDefinition') return parent.key === node;
+  return parent.type === 'TSTypeQuery' || parent.type === 'TSMethodSignature';
+}
+
 /**
- * Rule 7: Detect raw `fetch(`, `globalThis.fetch(`, `window.fetch(`, and
- * `self.fetch(` calls outside the shared fetch helpers.
+ * Rule 7: the global `fetch` in any form (called, renamed or passed on) outside the
+ * shared fetch helpers.
  */
 export function findRawFetchCalls(relPath: string, code: string): ViolationItem[] {
-  if (
-    !isCodeFile(relPath) ||
-    isTestFile(relPath) ||
-    SHARED_FETCH_HELPERS.has(relPath)
-  ) {
-    return [];
-  }
+  if (!isCodeFile(relPath) || isTestFile(relPath) || SHARED_FETCH_HELPERS.has(relPath)) return [];
+  const parsed = parseSource(relPath, code);
   const violations: ViolationItem[] = [];
-  const scrubbed = stripCommentsAndStrings(code);
-
-  const bareFetchRe = /(?<![.\w$])fetch\s*\(/g;
-  for (const m of scrubbed.matchAll(bareFetchRe)) {
-    const idx = m.index ?? 0;
-    const prefix = scrubbed.slice(Math.max(0, idx - 16), idx);
-    if (/\bfunction\s+$/.test(prefix)) continue;
+  const report = (node: AstNode, what: string) =>
     violations.push({
       rule: 'no-raw-fetch',
       file: relPath,
-      line: lineNumberAt(scrubbed, idx),
-      detail:
-        'Raw fetch() call outside shared fetch helpers (src/utils/api.ts or src/utils/ddkFetch.ts)',
+      line: lineNumberAt(code, node.start),
+      detail: `Raw ${what} outside shared fetch helpers (src/utils/api.ts or src/utils/ddkFetch.ts)`,
     });
-  }
-
-  const globalFetchRe = /\b(?:globalThis|window|self)\s*\.\s*fetch\s*\(/g;
-  for (const m of scrubbed.matchAll(globalFetchRe)) {
-    violations.push({
-      rule: 'no-raw-fetch',
-      file: relPath,
-      line: lineNumberAt(scrubbed, m.index ?? 0),
-      detail: `Raw ${m[0].replace(/\s+/g, '')}) call outside shared fetch helpers`,
-    });
-  }
-
-  const noComments = stripComments(code);
-  const bracketFetchRe = /\b(?:globalThis|window|self)\s*\[\s*['"]fetch['"]\s*\]\s*\(/g;
-  for (const m of noComments.matchAll(bracketFetchRe)) {
-    violations.push({
-      rule: 'no-raw-fetch',
-      file: relPath,
-      line: lineNumberAt(noComments, m.index ?? 0),
-      detail: 'Raw computed global fetch() call outside shared fetch helpers',
-    });
-  }
-
+  walkAst(parsed.program, (node, ancestors) => {
+    if (node.type === 'MemberExpression' && /^(?:globalThis|window|self)\.fetch$/.test(memberPath(node) ?? '')) {
+      report(node, `${memberPath(node)} use`);
+      return false;
+    }
+    if (identifierName(node) === 'fetch' && !isLabelPosition(node, ancestors.at(-1))) report(node, 'fetch use');
+    return true;
+  });
   return violations;
 }
 
+/** Files a browser, Node or a person starts directly. */
+function isEntryPoint(relPath: string): boolean {
+  return (
+    !relPath.startsWith('src/') ||
+    relPath === 'src/App.tsx' ||
+    relPath === 'src/main.tsx'
+  );
+}
+
 /**
- * Rule 10: Detect non-test modules under src/ that are imported ONLY by test files.
+ * Rule 10: every non-test module under src/ must be reachable from an entry point
+ * without passing through a test. Code that only tests use, code that nothing uses
+ * and code that only dead code uses all fail.
  */
 export function findTestOnlyModules(graph: RepoGraph): ViolationItem[] {
-  const violations: ViolationItem[] = [];
-  for (const f of graph.files) {
-    if (isTestFile(f.relPath) || !f.relPath.startsWith('src/')) continue;
-    if (f.importedBy.length === 0) continue;
-    const hasNonTestImporter = f.importedBy.some((imp) => !isTestFile(imp.source));
-    if (!hasNonTestImporter) {
-      violations.push({
-        rule: 'no-test-only-modules',
-        file: f.relPath,
-        detail: `Module is imported only by test file(s): ${f.importedBy
-          .map((i) => i.source)
-          .join(', ')}`,
-      });
-    }
+  const reachable = new Set<string>();
+  const queue = graph.files
+    .filter((f) => isEntryPoint(f.relPath) && !isTestFile(f.relPath))
+    .map((f) => f.relPath);
+  while (queue.length > 0) {
+    const current = queue.pop();
+    if (current === undefined || reachable.has(current)) continue;
+    reachable.add(current);
+    for (const edge of graph.byPath.get(current)?.internalEdges ?? []) queue.push(edge.target);
   }
-  return violations;
+  return graph.files
+    .filter((f) => f.relPath.startsWith('src/') && !isTestFile(f.relPath) && !reachable.has(f.relPath))
+    .map((f) => {
+      const importers = f.importedBy.map((i) => i.source);
+      const why =
+        importers.length === 0
+          ? 'Nothing imports this module'
+          : importers.every(isTestFile)
+            ? `Module is imported only by test file(s): ${importers.join(', ')}`
+            : `Module is imported only by unused module(s): ${importers.filter((i) => !isTestFile(i)).join(', ')}`;
+      return { rule: 'no-test-only-modules', file: f.relPath, detail: why };
+    });
 }
 
 /**
- * Rule 12: Measure line lengths of all named function declarations and block
- * arrow/function-expression bindings in non-test code files.
+ * Rule 12: length and number of paths of every function in non-test code.
  */
-export function findFunctionsWithLineCounts(
-  relPath: string,
-  code: string
-): FunctionLengthEntry[] {
+export function measureFunctions(relPath: string, code: string): FunctionSizeEntry[] {
   if (!isCodeFile(relPath) || isTestFile(relPath)) return [];
-  const scrubbed = stripCommentsAndStrings(code);
-  const entries: FunctionLengthEntry[] = [];
-  const seenOffsets = new Set<number>();
-
-  // 1. Named `function foo(...) { ... }` declarations (top-level or nested)
-  const fnDeclRe =
-    /\b(?:async\s+)?function\s+([A-Za-z_$][A-Za-z0-9_$]*)\s*(?:<[^>]*>)?\s*\(/g;
-  for (const m of scrubbed.matchAll(fnDeclRe)) {
-    const startIdx = m.index ?? 0;
-    const parenIdx = startIdx + m[0].length - 1;
-    const closeParen = findMatchingDelim(scrubbed, parenIdx, '(', ')');
-    if (closeParen < 0) continue;
-    // Find body `{` after optional return type (skipping `;` for overload signatures)
-    let j = closeParen + 1;
-    let angleDepth = 0;
-    let typeParen = 0;
-    let openBrace = -1;
-    while (j < scrubbed.length) {
-      const ch = scrubbed[j];
-      if (ch === ';' && angleDepth === 0 && typeParen === 0) break;
-      if (ch === '{' && angleDepth === 0 && typeParen === 0) {
-        // Distinguish return-type object literal `: { a: number } {` from function body `{`
-        const before = scrubbed.slice(closeParen + 1, j).trim();
-        const matchClose = findMatchingDelim(scrubbed, j, '{', '}');
-        if (matchClose < 0) break;
-        const afterClose = skipWhitespace(scrubbed, matchClose + 1);
-        if (before.endsWith(':') && scrubbed[afterClose] === '{') {
-          j = matchClose + 1;
-          continue;
-        }
-        openBrace = j;
-        break;
-      }
-      if (ch === '(') typeParen += 1;
-      else if (ch === ')') typeParen = Math.max(0, typeParen - 1);
-      else if (ch === '<') angleDepth += 1;
-      else if (ch === '>') angleDepth = Math.max(0, angleDepth - 1);
-      j += 1;
-    }
-    if (openBrace < 0) continue;
-    const closeBrace = findMatchingDelim(scrubbed, openBrace, '{', '}');
-    if (closeBrace < 0) continue;
-    seenOffsets.add(openBrace);
-    const startLine = lineNumberAt(scrubbed, startIdx);
-    const endLine = lineNumberAt(scrubbed, closeBrace);
-    entries.push({
-      key: `${relPath}::${m[1]}`,
+  return listFunctions(parseSource(relPath, code)).map((fn) => {
+    const startLine = lineNumberAt(code, fn.start);
+    return {
+      key: `${relPath}::${fn.name}`,
       file: relPath,
-      name: m[1],
+      name: fn.name,
       startLine,
-      lineCount: endLine - startLine + 1,
-    });
-  }
-
-  // 2. Named `const/let/var foo = (...) => { ... }` or `= function(...) { ... }`
-  const varFnRe =
-    /(?:^|[\n;])[ \t]*(?:export\s+)?(?:const|let|var)\s+([A-Za-z_$][A-Za-z0-9_$]*)\b/g;
-  for (const m of scrubbed.matchAll(varFnRe)) {
-    const startIdx = m.index ?? 0;
-    const name = m[1];
-    const eqIdx = findTopLevelAssignmentEq(scrubbed, startIdx + m[0].length);
-    if (eqIdx < 0) continue;
-    const openBrace = inspectFunctionInitializer(scrubbed, eqIdx + 1);
-    if (openBrace < 0 || seenOffsets.has(openBrace)) continue;
-    const closeBrace = findMatchingDelim(scrubbed, openBrace, '{', '}');
-    if (closeBrace < 0) continue;
-    seenOffsets.add(openBrace);
-    const declStart = startIdx + (scrubbed[startIdx] === '\n' || scrubbed[startIdx] === ';' ? 1 : 0);
-    const startLine = lineNumberAt(scrubbed, declStart);
-    const endLine = lineNumberAt(scrubbed, closeBrace);
-    entries.push({
-      key: `${relPath}::${name}`,
-      file: relPath,
-      name,
-      startLine,
-      lineCount: endLine - startLine + 1,
-    });
-  }
-
-  return entries;
+      lineCount: lineNumberAt(code, fn.node.end) - startLine + 1,
+      pathCount: pathCount(fn.node),
+    };
+  });
 }
 
 const DEP_SECTIONS = [
@@ -747,46 +654,52 @@ export function findPackageLockViolations(root: string): ViolationItem[] {
 
   return violations;
 }
+
+const DOM_NODE_PATHS = new Set([
+  'document.activeElement',
+  'document.body',
+  'document.documentElement',
+  'document.head',
+]);
+
+/** True when the expression gives a DOM node, a list of them, or a React element. */
+function yieldsDomNode(parsed: ParsedSource, node: AstNode | null, depth = 0): boolean {
+  let target = unwrapExpression(node);
+  if (target?.type === 'AwaitExpression') target = unwrapExpression(nodeField(target, 'argument'));
+  if (!target || depth > 4) return false;
+  if (target.type === 'JSXElement' || target.type === 'JSXFragment') return true;
+  if (target.type === 'ArrayExpression') {
+    return nodeList(target, 'elements').some((el) => yieldsDomNode(parsed, el, depth + 1));
+  }
+  if (DOM_NODE_PATHS.has(memberPath(target) ?? '')) return true;
+  if (target.type === 'CallExpression') {
+    const callee = unwrapExpression(nodeField(target, 'callee'));
+    const method = callee?.type === 'MemberExpression' ? identifierName(nodeField(callee, 'property')) : identifierName(callee);
+    return /^(?:querySelector(?:All)?|getElementById|closest|createElement|(?:get|find|query)(?:All)?By[A-Z]\w*)$/.test(method ?? '');
+  }
+  const name = identifierName(target);
+  const init = name ? resolveLocalValue(parsed, name, target) : null;
+  return init ? yieldsDomNode(parsed, init, depth + 1) : false;
+}
+
 /**
  * Rule 18: Prevent passing DOM nodes or React elements to assert.equal /
  * strictEqual / deepEqual / deepStrictEqual (Node inspects the full happy-dom
  * tree on mismatch, causing runaway memory use / OOM kills).
  */
-export function findDomAssertEqualViolations(
-  relPath: string,
-  code: string
-): ViolationItem[] {
+export function findDomAssertEqualViolations(relPath: string, code: string): ViolationItem[] {
   if (!isTestFile(relPath) || !isCodeFile(relPath)) return [];
-  const violations: ViolationItem[] = [];
-  const scrubbed = stripComments(code);
-  const domArgPattern =
-    /\b(?:document\.(?:activeElement|body|documentElement|head)|document\.querySelector(?:All)?\s*\(|screen\.(?:get|find|query)(?:All)?By\w+\s*\(|React\.createElement\s*\()/;
-  const assertRe = /\bassert\.(?:equal|strictEqual|deepEqual|deepStrictEqual)\s*\(/g;
-
-  for (const m of scrubbed.matchAll(assertRe)) {
-    const startIdx = m.index ?? 0;
-    const openParen = scrubbed.indexOf('(', startIdx);
-    if (openParen < 0) continue;
-    const closeParen = findMatchingDelim(scrubbed, openParen, '(', ')');
-    if (closeParen < 0) continue;
-    const argsText = scrubbed.slice(openParen + 1, closeParen);
-
-    // Allow reading scalar properties/methods (e.g. .value, .getAttribute(...), .length, .textContent).
-    const strippedScalarAccess = argsText
-      .replace(
-        /\b(?:document\.(?:activeElement|body|documentElement|head)|screen\.(?:get|find|query)(?:All)?By\w+\([^)]*\))\s*\??\.\s*(?:value|textContent|innerHTML|outerHTML|tagName|id|className|getAttribute|hasAttribute|querySelectorAll|length|children\.length|disabled|checked)\b/g,
-        ''
-      );
-    if (domArgPattern.test(strippedScalarAccess)) {
-      violations.push({
-        rule: 'no-dom-assert-equal',
-        file: relPath,
-        line: lineNumberAt(scrubbed, startIdx),
-        detail:
-          'Do not pass DOM nodes or React elements to assert.equal/strictEqual/deepEqual; compare with assert.ok(a === b) or assert scalar properties instead',
-      });
-    }
-  }
-
-  return violations;
+  const parsed = parseSource(relPath, code);
+  return findNodes(parsed.program, 'CallExpression')
+    .filter((call) =>
+      /^assert\.(?:strict\.)?(?:equal|strictEqual|deepEqual|deepStrictEqual)$/.test(memberPath(nodeField(call, 'callee')) ?? '') &&
+      nodeList(call, 'arguments').slice(0, 2).some((arg) => yieldsDomNode(parsed, arg))
+    )
+    .map((call) => ({
+      rule: 'no-dom-assert-equal',
+      file: relPath,
+      line: lineNumberAt(code, call.start),
+      detail:
+        'Do not pass DOM nodes or React elements to assert.equal/strictEqual/deepEqual; compare with assert.ok(a === b) or assert scalar properties instead',
+    }));
 }

@@ -5,22 +5,23 @@
  * zero-importer files, and a per-file forward + reverse dependency listing.
  *
  * Usage:
- *   npx tsx scripts/generate-dag.ts
+ *   npx tsx scripts/generate-dag.ts           write the report
+ *   npx tsx scripts/generate-dag.ts --check   fail if the committed report is out of date
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { FILE_LINE_CEILING } from './check-standards.ts';
 import {
   buildRepoGraph,
   isTestFile,
-  toPosix,
   type EdgeKind,
   type RepoGraph,
 } from './dagShared.ts';
 
-const ROOT = process.cwd();
-const OUT_FILE = path.join(ROOT, 'docs', 'IMPORT_DAG.md');
+const OUT_FILE = 'docs/IMPORT_DAG.md';
 
-function renderMarkdown(data: RepoGraph): string {
+export function renderMarkdown(data: RepoGraph): string {
   const { files, edges, runtimeCycles, allCycles, layerViolations } = data;
   const nonTestFiles = files.filter((f) => !isTestFile(f.relPath));
   const testFiles = files.filter((f) => isTestFile(f.relPath));
@@ -56,7 +57,7 @@ function renderMarkdown(data: RepoGraph): string {
   const zeroImporters = nonTestFiles.filter((f) => f.importedBy.length === 0);
   const unresolvedList = files.filter((f) => f.unresolved.length > 0);
   const oversized = nonTestFiles
-    .filter((f) => f.lines > 800)
+    .filter((f) => f.lines > FILE_LINE_CEILING)
     .sort((a, b) => b.lines - a.lines);
 
   const lines: string[] = [];
@@ -75,7 +76,7 @@ function renderMarkdown(data: RepoGraph): string {
   lines.push(`| All-edge dependency cycles (incl. type-only) | **${allCycles.length}** |`);
   lines.push(`| CL-SPEC-1 layer violations (non-test) | **${layerViolations.length}** (${layerViolations.filter((v) => v.kind !== 'type').length} runtime, ${layerViolations.filter((v) => v.kind === 'type').length} type-only) |`);
   lines.push(`| Unresolved local specifiers | **${unresolvedList.reduce((acc, f) => acc + f.unresolved.length, 0)}** |`);
-  lines.push(`| Files exceeding CL-SPEC-1 hard ceiling (>800 lines) | **${oversized.length}** |`);
+  lines.push(`| Files exceeding CL-SPEC-1 hard ceiling (>${FILE_LINE_CEILING} lines) | **${oversized.length}** |`);
   lines.push('');
 
   lines.push('## Layer-Level Dependency Matrix');
@@ -158,7 +159,7 @@ function renderMarkdown(data: RepoGraph): string {
   lines.push('');
 
   if (oversized.length > 0) {
-    lines.push('## Oversized Files (>800 Lines — CL-SPEC-1 Axiom III Ratchet List)');
+    lines.push(`## Oversized Files (>${FILE_LINE_CEILING} Lines — CL-SPEC-1 Axiom III Ratchet List)`);
     lines.push('');
     lines.push('| File | Layer | Lines |');
     lines.push('| --- | --- | ---: |');
@@ -211,23 +212,39 @@ function renderMarkdown(data: RepoGraph): string {
   return lines.join('\n');
 }
 
-const data = buildRepoGraph(ROOT, { includeAssets: true });
-fs.mkdirSync(path.dirname(OUT_FILE), { recursive: true });
-fs.writeFileSync(OUT_FILE, renderMarkdown(data), 'utf8');
+/** Throws when the committed report differs from the one this repository would produce. */
+export function assertReportIsCurrent(root: string, report: string): void {
+  const outPath = path.join(root, OUT_FILE);
+  if (!fs.existsSync(outPath) || fs.readFileSync(outPath, 'utf8') !== report) {
+    throw new Error(`${OUT_FILE} is out of date; run \`npx tsx scripts/generate-dag.ts\``);
+  }
+}
 
-console.log(
-  JSON.stringify(
-    {
-      outFile: toPosix(ROOT, OUT_FILE),
-      totalFiles: data.files.length,
-      totalEdges: data.edges.length,
-      runtimeCycles: data.runtimeCycles.length,
-      allCycles: data.allCycles.length,
-      layerViolations: data.layerViolations.length,
-      runtimeViolations: data.layerViolations.filter((v) => v.kind !== 'type').length,
-      unresolved: data.files.reduce((acc, f) => acc + f.unresolved.length, 0),
-    },
-    null,
-    2
-  )
-);
+function runGenerateDagCli(): void {
+  const root = process.cwd();
+  const data = buildRepoGraph(root, { includeAssets: true });
+  const report = renderMarkdown(data);
+  if (process.argv.includes('--check')) {
+    assertReportIsCurrent(root, report);
+    console.log(`PASS: ${OUT_FILE} matches the ${data.files.length} source files.`);
+    return;
+  }
+  fs.mkdirSync(path.dirname(path.join(root, OUT_FILE)), { recursive: true });
+  fs.writeFileSync(path.join(root, OUT_FILE), report, 'utf8');
+  console.log(
+    `Wrote ${OUT_FILE}: ${data.files.length} files, ${data.edges.length} imports, ` +
+      `${data.runtimeCycles.length} runtime cycles, ${data.layerViolations.length} layer violations.`
+  );
+}
+
+const isDirectRun =
+  process.argv[1] !== undefined && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+
+if (isDirectRun) {
+  try {
+    runGenerateDagCli();
+  } catch (err) {
+    console.error(`[generate-dag] ${err instanceof Error ? err.message : String(err)}`);
+    process.exit(1);
+  }
+}

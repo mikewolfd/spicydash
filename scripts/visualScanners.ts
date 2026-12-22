@@ -4,8 +4,8 @@
  * Enforces zero-allowlist visual discipline across `src/`:
  *   - No hardcoded hex / rgb / hsl / Tailwind raw palette colors outside `src/index.css`
  *   - No legacy pre-CL-VIS-1 utility classes (`text-forest`, `text-muted`, etc.)
- *   - No Tailwind arbitrary bracket utilities (`text-[11px]`, `bg-[#...]`, `min-h-[44px]`)
- *   - No visual inline `style={{ ... }}` props on JSX elements
+ *   - No Tailwind arbitrary bracket utilities (`text-[11px]`, `size-[13px]`, `w-(--x)`)
+ *   - No visual inline styles on JSX elements, written in place or held in a variable
  *   - No font sizes outside the 7-step scale, no SVG fontSize outside {12, 14}
  *   - No `uppercase`, `tracking-wide|wider|widest`, or `text-transform: uppercase`
  *   - No banned corner radii (`rounded-full`, `rounded-xs`, bare `rounded`, `rounded-xl|2xl|3xl`)
@@ -15,6 +15,20 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import {
+  blankComments,
+  findNodes,
+  identifierName,
+  lineNumberAt,
+  nodeField,
+  nodeList,
+  parseSource,
+  resolveLocalValue,
+  stringValue,
+  unwrapExpression,
+  type AstNode,
+  type ParsedSource,
+} from './astShared.ts';
 import type { ViolationItem } from './standardsScanners.ts';
 
 const HEX_LITERAL_RE =
@@ -26,11 +40,16 @@ const RAW_WHITE_BLACK_RE = /\b(?:bg|text|border)-(?:white|black)\b/g;
 const LEGACY_TOKEN_RE =
   /\b(?:text-forest|bg-forest|border-forest|text-muted|border-input-border|bg-sage-tint|bg-sage-soft|border-sage-soft)\b/g;
 
+/**
+ * Any utility with a value in brackets or a CSS variable in parentheses:
+ * `w-[13px]`, `-mt-[3px]`, `md:size-[2rem]`, `w-(--x)`, `[color:red]`. A bracket that
+ * is followed by a colon is a variant (`data-[state=open]:block`), not a value.
+ */
 const ARBITRARY_TW_RE =
-  /(?:^|[\s'"`])(?:[a-z0-9-]+:)*(?:p|px|py|pt|pb|pl|pr|m|mx|my|mt|mb|ml|mr|w|h|min-w|max-w|min-h|max-h|text|bg|border|border-[trblxy]|rounded|gap|gap-[xy]|top|bottom|left|right|inset|leading|tracking|grid-cols|shadow|ring|outline|outline-offset|backdrop-blur|z|space-[xy]|divide)-\[[^\]]+\]/g;
+  /(?<=^|[\s'"`:!])-?(?:[a-z][a-z0-9]*(?:-[a-z0-9]+)*-(?:\[[^\]\s]+\]|\(--[^)\s]+\))|\[[a-z-]+:[^\]\s]+\])(?!:)(?=[\s'"`/!]|$)/g;
 
-const INLINE_VISUAL_STYLE_RE =
-  /style=\{\{[^}]*\b(?:color|background|backgroundColor|borderColor|borderTopColor|borderLeftColor|borderRightColor|borderBottomColor|fontSize|borderRadius|boxShadow|backgroundImage)\s*:/g;
+const VISUAL_STYLE_KEY_RE =
+  /^(?:color|background(?:Color|Image)?|border(?:Top|Left|Right|Bottom)?Color|fontSize|borderRadius|boxShadow)$/;
 
 const BANNED_FONT_CLASS_RE = /\btext-(?:4xl|5xl|6xl|7xl|8xl|9xl)\b/g;
 const SVG_FONT_SIZE_RE = /\bfontSize=(?:\{\s*(\d+(?:\.\d+)?)\s*\}|["'](\d+(?:\.\d+)?)["'])/g;
@@ -41,14 +60,6 @@ const BANNED_SHADOW_RE = /\bshadow-(?:md|lg|xl|2xl)\b/g;
 const GRADIENT_OR_BLUR_RE =
   /\b(?:bg-gradient-[a-z-]+|bg-linear-[a-z-]+|linear-gradient|radial-gradient|backdrop-blur(?:-[a-z0-9-]+)?)\b/g;
 const OPACITY_TEXT_RE = /\btext-[a-z][a-z0-9-]*\/\d+\b/g;
-
-function stripLineComments(line: string): string {
-  const idx = line.indexOf('//');
-  if (idx === -1) return line;
-  // Preserve URLs like https:// inside strings
-  if (idx > 0 && line[idx - 1] === ':') return line;
-  return line.slice(0, idx);
-}
 
 function isVisualScanTarget(relPath: string): boolean {
   if (!relPath.startsWith('src/')) return false;
@@ -64,213 +75,110 @@ function isClassBearingFile(relPath: string): boolean {
   );
 }
 
-export function findVisualStandardViolations(
-  relPath: string,
-  content: string
-): ViolationItem[] {
+interface LinePattern {
+  rule: string;
+  re: RegExp;
+  detail: (match: RegExpMatchArray) => string;
+  /** Skips matches that are not a problem on this line. */
+  accept?: (match: RegExpMatchArray, line: string) => boolean;
+}
+
+/** Colours are banned in every source file. */
+const COLOR_PATTERNS: LinePattern[] = [
+  { rule: 'vis-no-raw-colors', re: HEX_LITERAL_RE, detail: (m) => `Hardcoded hex color "${m[1]}" outside src/index.css` },
+  { rule: 'vis-no-raw-colors', re: COLOR_FN_RE, detail: (m) => `Raw CSS color function "${m[0].trim()}" outside src/index.css` },
+];
+
+/** Class names are banned in files that render. */
+const CLASS_PATTERNS: LinePattern[] = [
+  { rule: 'vis-no-raw-colors', re: RAW_TW_PALETTE_RE, detail: (m) => `Raw Tailwind palette utility "${m[0]}" — use CL-VIS-1 semantic tokens` },
+  { rule: 'vis-no-raw-colors', re: RAW_WHITE_BLACK_RE, detail: (m) => `Raw "${m[0]}" utility — use semantic tokens (bg-card, text-inverse, text-ink)` },
+  { rule: 'vis-no-raw-colors', re: LEGACY_TOKEN_RE, detail: (m) => `Removed legacy token "${m[0]}" — migrate to CL-VIS-1 tokens` },
+  { rule: 'vis-no-arbitrary-tailwind', re: ARBITRARY_TW_RE, detail: (m) => `Arbitrary Tailwind utility "${m[0].trim()}" is banned by CL-VIS-1` },
+  { rule: 'vis-typography-scale', re: BANNED_FONT_CLASS_RE, detail: (m) => `Font size "${m[0]}" exceeds the CL-VIS-1 7-step type scale (max text-3xl)` },
+  {
+    rule: 'vis-typography-scale',
+    re: SVG_FONT_SIZE_RE,
+    accept: (m) => ![12, 14].includes(Number(m[1] ?? m[2])),
+    detail: (m) => `SVG fontSize=${m[1] ?? m[2]} is outside allowed CL-VIS-1 chart sizes {12, 14}`,
+  },
+  {
+    rule: 'vis-no-uppercase',
+    re: UPPERCASE_RE,
+    // Prose and identifiers may use the word; class names and string literals may not.
+    accept: (_m, line) => /className|['"`][^'"`]*\b(?:uppercase|tracking-wide|tracking-wider|tracking-widest)\b/.test(line),
+    detail: (m) => `Banned "${m[0]}" typography class (CL-VIS-1 Amendment 2 requires sentence case)`,
+  },
+  { rule: 'vis-radius-and-effects', re: BANNED_RADIUS_RE, detail: (m) => `Banned corner radius "${m[0]}" (allowed: rounded-none, rounded-sm, rounded-md, rounded-lg)` },
+  {
+    rule: 'vis-radius-and-effects',
+    re: BARE_ROUNDED_RE,
+    accept: (_m, line) => /className|CLASS|\b(?:border|bg-|px-|py-|p-|h-|w-)/.test(line),
+    detail: () => 'Bare "rounded" class is banned — specify rounded-sm (4px), rounded-md (6px), or rounded-lg (10px)',
+  },
+  { rule: 'vis-radius-and-effects', re: BANNED_SHADOW_RE, detail: (m) => `Banned elevation shadow "${m[0]}" (max shadow-sm for modal/drawer only)` },
+  { rule: 'vis-radius-and-effects', re: GRADIENT_OR_BLUR_RE, detail: (m) => `Banned decorative effect "${m[0]}"` },
+  { rule: 'vis-radius-and-effects', re: OPACITY_TEXT_RE, detail: (m) => `Opacity-slashed text color "${m[0]}" is banned (use solid WCAG AA text tokens)` },
+];
+
+/** Why a `style` object breaks the rule: a banned key, or a value nobody can check here. */
+function styleObjectProblem(parsed: ParsedSource, value: AstNode | null, depth = 0): string | null {
+  const target = unwrapExpression(value);
+  if (!target || depth > 4) return 'cannot be checked';
+  if (target.type === 'ObjectExpression') {
+    for (const prop of nodeList(target, 'properties')) {
+      if (prop.type === 'SpreadElement') {
+        const inner = styleObjectProblem(parsed, nodeField(prop, 'argument'), depth + 1);
+        if (inner) return inner;
+        continue;
+      }
+      const key = identifierName(nodeField(prop, 'key')) ?? stringValue(nodeField(prop, 'key')) ?? '';
+      if (VISUAL_STYLE_KEY_RE.test(key)) return `sets "${key}"`;
+    }
+    return null;
+  }
+  if (target.type === 'ConditionalExpression') {
+    return (
+      styleObjectProblem(parsed, nodeField(target, 'consequent'), depth + 1) ??
+      styleObjectProblem(parsed, nodeField(target, 'alternate'), depth + 1)
+    );
+  }
+  const name = identifierName(target);
+  if (name === 'undefined') return null;
+  const declared = name ? resolveLocalValue(parsed, name, target) : null;
+  return declared
+    ? styleObjectProblem(parsed, declared, depth + 1)
+    : `comes from "${parsed.code.slice(target.start, target.end).slice(0, 40)}", which this check cannot read`;
+}
+
+function findInlineStyleViolations(parsed: ParsedSource): ViolationItem[] {
+  return findNodes(parsed.program, 'JSXAttribute').flatMap((attribute) => {
+    if (identifierName(nodeField(attribute, 'name')) !== 'style') return [];
+    const problem = styleObjectProblem(parsed, nodeField(nodeField(attribute, 'value'), 'expression'));
+    if (!problem) return [];
+    return [{
+      rule: 'vis-no-inline-style',
+      file: parsed.relPath,
+      line: lineNumberAt(parsed.code, attribute.start),
+      detail: `Inline style ${problem} — use semantic Tailwind classes or SVG attributes`,
+    }];
+  });
+}
+
+export function findVisualStandardViolations(relPath: string, content: string): ViolationItem[] {
   if (!isVisualScanTarget(relPath)) return [];
+  const parsed = parseSource(relPath, content);
+  const patterns = isClassBearingFile(relPath) ? [...COLOR_PATTERNS, ...CLASS_PATTERNS] : COLOR_PATTERNS;
   const out: ViolationItem[] = [];
-  const lines = content.split('\n');
-  const classTarget = isClassBearingFile(relPath);
-
-  let inBlockComment = false;
-  for (let i = 0; i < lines.length; i++) {
-    let raw = lines[i];
-    if (inBlockComment) {
-      const end = raw.indexOf('*/');
-      if (end === -1) continue;
-      raw = raw.slice(end + 2);
-      inBlockComment = false;
-    }
-    while (raw.includes('/*')) {
-      const start = raw.indexOf('/*');
-      const end = raw.indexOf('*/', start + 2);
-      if (end === -1) {
-        raw = raw.slice(0, start);
-        inBlockComment = true;
-        break;
-      }
-      raw = raw.slice(0, start) + raw.slice(end + 2);
-    }
-    const line = stripLineComments(raw);
-    const lineNo = i + 1;
-
-    HEX_LITERAL_RE.lastIndex = 0;
-    let m: RegExpExecArray | null;
-    while ((m = HEX_LITERAL_RE.exec(line)) !== null) {
-      out.push({
-        rule: 'vis-no-raw-colors',
-        file: relPath,
-        line: lineNo,
-        detail: `Hardcoded hex color "${m[1]}" outside src/index.css`,
-      });
-    }
-
-    COLOR_FN_RE.lastIndex = 0;
-    while ((m = COLOR_FN_RE.exec(line)) !== null) {
-      out.push({
-        rule: 'vis-no-raw-colors',
-        file: relPath,
-        line: lineNo,
-        detail: `Raw CSS color function "${m[0].trim()}" outside src/index.css`,
-      });
-    }
-
-    if (classTarget) {
-      RAW_TW_PALETTE_RE.lastIndex = 0;
-      while ((m = RAW_TW_PALETTE_RE.exec(line)) !== null) {
-        out.push({
-          rule: 'vis-no-raw-colors',
-          file: relPath,
-          line: lineNo,
-          detail: `Raw Tailwind palette utility "${m[0]}" — use CL-VIS-1 semantic tokens`,
-        });
-      }
-
-      RAW_WHITE_BLACK_RE.lastIndex = 0;
-      while ((m = RAW_WHITE_BLACK_RE.exec(line)) !== null) {
-        out.push({
-          rule: 'vis-no-raw-colors',
-          file: relPath,
-          line: lineNo,
-          detail: `Raw "${m[0]}" utility — use semantic tokens (bg-card, text-inverse, text-ink)`,
-        });
-      }
-
-      LEGACY_TOKEN_RE.lastIndex = 0;
-      while ((m = LEGACY_TOKEN_RE.exec(line)) !== null) {
-        out.push({
-          rule: 'vis-no-raw-colors',
-          file: relPath,
-          line: lineNo,
-          detail: `Removed legacy token "${m[0]}" — migrate to CL-VIS-1 tokens`,
-        });
-      }
-
-      ARBITRARY_TW_RE.lastIndex = 0;
-      while ((m = ARBITRARY_TW_RE.exec(line)) !== null) {
-        out.push({
-          rule: 'vis-no-arbitrary-tailwind',
-          file: relPath,
-          line: lineNo,
-          detail: `Arbitrary Tailwind bracket utility "${m[0].trim()}" is banned by CL-VIS-1`,
-        });
-      }
-
-      BANNED_FONT_CLASS_RE.lastIndex = 0;
-      while ((m = BANNED_FONT_CLASS_RE.exec(line)) !== null) {
-        out.push({
-          rule: 'vis-typography-scale',
-          file: relPath,
-          line: lineNo,
-          detail: `Font size "${m[0]}" exceeds the CL-VIS-1 7-step type scale (max text-3xl)`,
-        });
-      }
-
-      SVG_FONT_SIZE_RE.lastIndex = 0;
-      while ((m = SVG_FONT_SIZE_RE.exec(line)) !== null) {
-        const val = Number(m[1] ?? m[2]);
-        if (val !== 12 && val !== 14) {
-          out.push({
-            rule: 'vis-typography-scale',
-            file: relPath,
-            line: lineNo,
-            detail: `SVG fontSize=${val} is outside allowed CL-VIS-1 chart sizes {12, 14}`,
-          });
-        }
-      }
-
-      UPPERCASE_RE.lastIndex = 0;
-      while ((m = UPPERCASE_RE.exec(line)) !== null) {
-        // Ignore prose/identifier words unless inside className / string literals
-        if (
-          /className|['"`][^'"`]*\b(?:uppercase|tracking-wide|tracking-wider|tracking-widest)\b/.test(
-            line
-          )
-        ) {
-          out.push({
-            rule: 'vis-no-uppercase',
-            file: relPath,
-            line: lineNo,
-            detail: `Banned "${m[0]}" typography class (CL-VIS-1 Amendment 2 requires sentence case)`,
-          });
-        }
-      }
-
-      BANNED_RADIUS_RE.lastIndex = 0;
-      while ((m = BANNED_RADIUS_RE.exec(line)) !== null) {
-        out.push({
-          rule: 'vis-radius-and-effects',
-          file: relPath,
-          line: lineNo,
-          detail: `Banned corner radius "${m[0]}" (allowed: rounded-none, rounded-sm, rounded-md, rounded-lg)`,
-        });
-      }
-
-      if (
-        /(?:className|CLASS|CLASSES)/.test(line) ||
-        /\b(?:border|bg-|px-|py-|p-|h-|w-)/.test(line)
-      ) {
-        BARE_ROUNDED_RE.lastIndex = 0;
-        if (BARE_ROUNDED_RE.test(line)) {
-          out.push({
-            rule: 'vis-radius-and-effects',
-            file: relPath,
-            line: lineNo,
-            detail:
-              'Bare "rounded" class is banned — specify rounded-sm (4px), rounded-md (6px), or rounded-lg (10px)',
-          });
-        }
-      }
-
-      BANNED_SHADOW_RE.lastIndex = 0;
-      while ((m = BANNED_SHADOW_RE.exec(line)) !== null) {
-        out.push({
-          rule: 'vis-radius-and-effects',
-          file: relPath,
-          line: lineNo,
-          detail: `Banned elevation shadow "${m[0]}" (max shadow-sm for modal/drawer only)`,
-        });
-      }
-
-      GRADIENT_OR_BLUR_RE.lastIndex = 0;
-      while ((m = GRADIENT_OR_BLUR_RE.exec(line)) !== null) {
-        out.push({
-          rule: 'vis-radius-and-effects',
-          file: relPath,
-          line: lineNo,
-          detail: `Banned decorative effect "${m[0]}"`,
-        });
-      }
-
-      OPACITY_TEXT_RE.lastIndex = 0;
-      while ((m = OPACITY_TEXT_RE.exec(line)) !== null) {
-        out.push({
-          rule: 'vis-radius-and-effects',
-          file: relPath,
-          line: lineNo,
-          detail: `Opacity-slashed text color "${m[0]}" is banned (use solid WCAG AA text tokens)`,
-        });
+  blankComments(parsed).split('\n').forEach((line, i) => {
+    for (const pattern of patterns) {
+      for (const match of line.matchAll(pattern.re)) {
+        if (pattern.accept && !pattern.accept(match, line)) continue;
+        out.push({ rule: pattern.rule, file: relPath, line: i + 1, detail: pattern.detail(match) });
       }
     }
-  }
-
-  // Multi-line check for inline visual style={{ ... }} in JSX
-  if (relPath.endsWith('.tsx')) {
-    INLINE_VISUAL_STYLE_RE.lastIndex = 0;
-    let m: RegExpExecArray | null;
-    while ((m = INLINE_VISUAL_STYLE_RE.exec(content)) !== null) {
-      const lineNo = content.slice(0, m.index).split('\n').length;
-      out.push({
-        rule: 'vis-no-inline-style',
-        file: relPath,
-        line: lineNo,
-        detail: `Inline visual style prop "${m[0].slice(0, 60).replace(/\s+/g, ' ')}" is banned — use semantic Tailwind classes or SVG attributes`,
-      });
-    }
-  }
-
-  return out;
+  });
+  return [...out, ...findInlineStyleViolations(parsed)];
 }
 
 function parseHexToRgb(hex: string): [number, number, number] {
@@ -385,6 +293,15 @@ export function findCssTokenAndWrapViolations(root: string): ViolationItem[] {
         file: 'src/index.css',
         line: i + 1,
         detail: 'CSS "text-transform: uppercase" is banned by CL-VIS-1 Amendment 2',
+      });
+    }
+    const effect = line.match(/(?:linear|radial|conic)-gradient\(|backdrop-filter\s*:/i)?.[0];
+    if (effect) {
+      out.push({
+        rule: 'vis-radius-and-effects',
+        file: 'src/index.css',
+        line: i + 1,
+        detail: `Banned decorative effect "${effect}" in CSS`,
       });
     }
   }

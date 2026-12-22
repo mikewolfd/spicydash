@@ -1,22 +1,37 @@
 /**
- * Produces a bottom-up topological CSV compliance inventory against CL-SPEC-1:
- *   docs/DAG_COMPLIANCE_INVENTORY.csv
+ * Writes docs/DAG_COMPLIANCE_INVENTORY.csv: one row per source file with the facts
+ * the automated checks can measure, plus the reviews people recorded.
  *
- * All compliance statuses are strictly derived from live automated checks
- * shared with scripts/check-standards.ts — never typed in by hand. Any file
- * exceeding the 800-line ceiling is marked `needs_fix`.
+ * Measured columns come from the same scanners as scripts/check-standards.ts. A
+ * recorded review is kept only while the file still has the text that was reviewed;
+ * after any edit it goes back to "no" / "not_reviewed".
  *
  * Usage:
- *   npx tsx scripts/audit-dag-csv.ts
+ *   npx tsx scripts/audit-dag-csv.ts                           rewrite the CSV
+ *   npx tsx scripts/audit-dag-csv.ts --check                   fail if the CSV is out of date
+ *   npx tsx scripts/audit-dag-csv.ts --apply-reviews f.json    record reviews, then rewrite
+ *
+ * f.json is a list of reviews:
+ *   [{ "file": "src/App.tsx", "kind": "ux", "reviewer": "Name", "sha256": "<sha256sum of
+ *      the file you read>", "status": "pass", "notes": "What was checked and found" }]
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { escapeCsvCell } from '../src/utils/civicPrimitives.ts';
+import { FILE_LINE_CEILING } from './check-standards.ts';
+import { buildRepoGraph, isTestFile, type ParsedFile, type RepoGraph } from './dagShared.ts';
 import {
-  buildRepoGraph,
-  isTestFile,
-  toPosix,
-} from './dagShared.ts';
+  contentHash,
+  hasCurrentReview,
+  INVENTORY_FILE,
+  loadInventoryRows,
+  REVIEW_COLUMNS,
+  REVIEW_KINDS,
+  REVIEW_STATUSES,
+  type InventoryRow,
+  type ReviewKind,
+} from './reviewInventory.ts';
 import {
   findAnyOrTsIgnore,
   findDuplicateTopLevelFunctions,
@@ -28,381 +43,196 @@ import {
   findUncommentedEmptyCatches,
 } from './standardsScanners.ts';
 
-interface FileMetrics {
-  order: number;
+const HEADER = [
+  'order', 'file', 'layer', 'lines', 'fan_in', 'fan_out', 'imports', 'status',
+  'axiom_ii_issues', 'axiom_iii_oversized', 'axiom_iv_silent_catches', 'axiom_v_raw_caches',
+  'axiom_vii_casts_or_any', 'layer_violations', 'cycles',
+  ...REVIEW_KINDS.flatMap((kind) => {
+    const c = REVIEW_COLUMNS[kind];
+    return [...(c.status ? [c.status] : []), c.reviewed, c.reviewedBy, c.reviewedHash, c.notes];
+  }),
+];
+
+export interface ReviewRecord {
   file: string;
-  layer: string;
-  layerRank: number;
-  lines: number;
-  fanIn: number;
-  fanOut: number;
-  imports: string[];
-  status: 'compliant' | 'compliant_test' | 'needs_fix';
-  reviewed: 'yes' | 'no';
-  axiomII: string[];
-  axiomIII: string;
-  silentCatches: number;
-  rawCaches: number;
-  castsOrAny: string[];
-  layerViolations: string[];
-  cycles: string[];
+  kind: ReviewKind;
+  reviewer: string;
+  sha256: string;
+  status?: string;
   notes: string;
 }
 
-const ROOT = process.cwd();
-const OUT_CSV = path.join(ROOT, 'docs', 'DAG_COMPLIANCE_INVENTORY.csv');
-
-interface ExistingCsvData {
-  header: string[];
-  rowsByFile: Map<string, Record<string, string>>;
-  orderedFiles: string[];
-}
-
-const DEFAULT_HEADER = [
-  'order',
-  'file',
-  'layer',
-  'lines',
-  'fan_in',
-  'fan_out',
-  'imports',
-  'status',
-  'reviewed',
-  'axiom_ii_issues',
-  'axiom_iii_oversized',
-  'axiom_iv_silent_catches',
-  'axiom_v_raw_caches',
-  'axiom_vii_casts_or_any',
-  'layer_violations',
-  'cycles',
-  'notes',
-  'visual_status',
-  'visual_reviewed',
-  'visual_notes',
-  'ux_status',
-  'ux_reviewed',
-  'ux_notes',
-];
-
-function parseCsvLine(line: string): string[] {
-  const cols: string[] = [];
-  let cur = '';
-  let inQ = false;
-  for (let j = 0; j < line.length; j++) {
-    const ch = line[j];
-    if (ch === '"' && inQ && line[j + 1] === '"') {
-      cur += '"';
-      j += 1;
-    } else if (ch === '"') {
-      inQ = !inQ;
-    } else if (ch === ',' && !inQ) {
-      cols.push(cur);
-      cur = '';
-    } else {
-      cur += ch;
+/** Reads recorded reviews; a wrong path, kind, reviewer or file version stops the run. */
+export function readReviewRecords(jsonPath: string, graph: RepoGraph): ReviewRecord[] {
+  if (!fs.existsSync(jsonPath)) throw new Error(`--apply-reviews file not found: ${jsonPath}`);
+  const parsed = JSON.parse(fs.readFileSync(jsonPath, 'utf8')) as unknown;
+  if (!Array.isArray(parsed) || parsed.length === 0) {
+    throw new Error(`--apply-reviews file must hold a non-empty list of reviews: ${jsonPath}`);
+  }
+  return parsed.map((item: Partial<ReviewRecord>, i) => {
+    const where = `Review ${i + 1} (${item.file ?? 'no file'})`;
+    const { file, kind, reviewer, sha256, status, notes } = item;
+    const source = file ? graph.byPath.get(file) : undefined;
+    if (!file || !source) throw new Error(`${where}: not a source file in this repository`);
+    if (!kind || !REVIEW_KINDS.includes(kind)) throw new Error(`${where}: kind must be one of ${REVIEW_KINDS.join(', ')}`);
+    if (!reviewer?.trim() || !notes?.trim()) throw new Error(`${where}: reviewer and notes are required`);
+    const current = contentHash(source.content);
+    if (!sha256?.startsWith(current)) throw new Error(`${where}: reviewed text (${sha256 ?? 'no sha256'}) is not the current file (${current})`);
+    if (REVIEW_COLUMNS[kind].status && (!status || !REVIEW_STATUSES.has(status) || status === 'not_reviewed')) {
+      throw new Error(`${where}: status must be pass, needs_fix or not_applicable`);
     }
-  }
-  cols.push(cur);
-  return cols;
-}
-
-function loadExistingCsv(): ExistingCsvData {
-  const rowsByFile = new Map<string, Record<string, string>>();
-  const orderedFiles: string[] = [];
-  if (!fs.existsSync(OUT_CSV)) {
-    return { header: DEFAULT_HEADER, rowsByFile, orderedFiles };
-  }
-  const lines = fs
-    .readFileSync(OUT_CSV, 'utf8')
-    .split(/\r?\n/)
-    .filter((l) => l.trim().length > 0);
-  if (lines.length === 0) {
-    return { header: DEFAULT_HEADER, rowsByFile, orderedFiles };
-  }
-  const header = parseCsvLine(lines[0]);
-  const fileIdx = header.indexOf('file');
-  if (fileIdx < 0) {
-    throw new Error('Existing DAG_COMPLIANCE_INVENTORY.csv is missing the "file" header column.');
-  }
-  for (let i = 1; i < lines.length; i++) {
-    const cols = parseCsvLine(lines[i]);
-    if (cols.length !== header.length) {
-      throw new Error(
-        `Refusing to update CSV: existing line ${i + 1} has ${cols.length} fields (expected ${header.length}). Fix malformed rows first.`
-      );
-    }
-    const file = cols[fileIdx]?.trim();
-    if (!file) continue;
-    const rec: Record<string, string> = {};
-    header.forEach((h, idx) => {
-      rec[h] = cols[idx] ?? '';
-    });
-    rowsByFile.set(file, rec);
-    orderedFiles.push(file);
-  }
-  return { header, rowsByFile, orderedFiles };
-}
-
-function loadReviewMetadataUpdates(): Map<string, { reviewed?: 'yes' | 'no'; notes?: string }> {
-  const map = new Map<string, { reviewed?: 'yes' | 'no'; notes?: string }>();
-  const argIdx = process.argv.indexOf('--apply-reviews');
-  if (argIdx < 0 || !process.argv[argIdx + 1]) return map;
-  const jsonPath = path.resolve(ROOT, process.argv[argIdx + 1]);
-  if (!fs.existsSync(jsonPath)) return map;
-  const parsed = JSON.parse(fs.readFileSync(jsonPath, 'utf8')) as Record<
-    string,
-    { reviewed?: 'yes' | 'no'; notes?: string }
-  >;
-  for (const [k, v] of Object.entries(parsed)) {
-    map.set(k, { reviewed: v.reviewed, notes: v.notes });
-  }
-  return map;
-}
-
-function runAuditCsv(): void {
-  const graph = buildRepoGraph(ROOT, { includeAssets: true });
-  const existing = loadExistingCsv();
-  const updates = loadReviewMetadataUpdates();
-
-  const cycleMap = new Map<string, string[]>();
-  for (const c of graph.runtimeCycles) {
-    for (const n of c) cycleMap.set(n, [...(cycleMap.get(n) ?? []), `runtime-scc(${c.length})`]);
-  }
-  for (const c of graph.allCycles) {
-    if (graph.runtimeCycles.some((r) => r.join('|') === c.join('|'))) continue;
-    for (const n of c) cycleMap.set(n, [...(cycleMap.get(n) ?? []), `type-scc(${c.length})`]);
-  }
-
-  const layerViolationsByFile = new Map<string, string[]>();
-  for (const v of graph.layerViolations) {
-    const list = layerViolationsByFile.get(v.from) ?? [];
-    list.push(`${v.kind}:${v.to}(${v.toLayer})`);
-    layerViolationsByFile.set(v.from, list);
-  }
-
-  const dupFnsByFile = new Map<string, string[]>();
-  for (const v of findDuplicateTopLevelFunctions(graph.files)) {
-    const list = dupFnsByFile.get(v.file) ?? [];
-    list.push(v.detail);
-    dupFnsByFile.set(v.file, list);
-  }
-
-  const testOnlyByFile = new Map<string, string>();
-  for (const v of findTestOnlyModules(graph)) {
-    testOnlyByFile.set(v.file, v.detail);
-  }
-
-  const ordered = [...graph.files].sort((a, b) => {
-    if (a.level.rank !== b.level.rank) return a.level.rank - b.level.rank;
-    const at = isTestFile(a.relPath) ? 1 : 0;
-    const bt = isTestFile(b.relPath) ? 1 : 0;
-    if (at !== bt) return at - bt;
-    return a.relPath.localeCompare(b.relPath);
+    return { file, kind, reviewer: reviewer.trim(), sha256: current, status, notes: notes.trim() };
   });
+}
 
-  const metricsByFile = new Map<string, FileMetrics>();
-  ordered.forEach((f, idx) => {
-    const isTest = isTestFile(f.relPath);
-    const hardcodedUrls = findHardcodedCatalogUrls(f.relPath, f.content);
-    const rawFetches = findRawFetchCalls(f.relPath, f.content);
-    const dupFns = dupFnsByFile.get(f.relPath) ?? [];
-    const testOnlyNote = testOnlyByFile.get(f.relPath);
+function groupDetails(items: Array<{ file: string; detail: string }>): Map<string, string[]> {
+  const out = new Map<string, string[]>();
+  for (const { file, detail } of items) out.set(file, [...(out.get(file) ?? []), detail]);
+  return out;
+}
 
-    const axiomII: string[] = [
-      ...hardcodedUrls.map((v) => `hardcoded-url:L${v.line ?? 0}`),
-      ...rawFetches.map((v) => `raw-fetch:L${v.line ?? 0}`),
-      ...dupFns.map((d) => `dup-fn(${d.split('"')[1] ?? 'fn'})`),
-      ...(testOnlyNote ? ['test-only-module'] : []),
-    ];
+function describeCycles(graph: RepoGraph): Map<string, string[]> {
+  const runtime = new Set(graph.runtimeCycles.map((c) => c.join('|')));
+  return groupDetails([
+    ...graph.runtimeCycles.flatMap((c) => c.map((file) => ({ file, detail: `runtime-scc(${c.length})` }))),
+    ...graph.allCycles
+      .filter((c) => !runtime.has(c.join('|')))
+      .flatMap((c) => c.map((file) => ({ file, detail: `type-scc(${c.length})` }))),
+  ]);
+}
 
-    const isOversized = !isTest && f.lines > 800;
-    const axiomIII = isTest
-      ? 'ok'
-      : isOversized
-        ? 'needs_fix(>800)'
-        : f.lines > 500
-          ? 'warn(>500)'
-          : 'ok';
+interface RepoWideFacts {
+  layer: Map<string, string[]>;
+  cycles: Map<string, string[]>;
+  duplicates: Map<string, string[]>;
+  unused: Map<string, string[]>;
+}
 
-    const emptyCatches = isTest ? [] : findUncommentedEmptyCatches(f.relPath, f.content);
-    const silentDotCatches = isTest ? [] : findSilentCatchFallbacks(f.relPath, f.content);
-    const silentCatches = emptyCatches.length + silentDotCatches.length;
-
-    const rawCaches = findModuleLevelMapCaches(f.relPath, f.content).length;
-    const anyOrSuppress = findAnyOrTsIgnore(f.relPath, f.content);
-    const castsOrAny = anyOrSuppress.map((v) => `${v.detail}@L${v.line ?? 0}`);
-    const layerViolations = layerViolationsByFile.get(f.relPath) ?? [];
-    const cycles = cycleMap.get(f.relPath) ?? [];
-
-    const hasDefect =
-      isOversized ||
-      axiomII.length > 0 ||
-      silentCatches > 0 ||
-      rawCaches > 0 ||
-      castsOrAny.length > 0 ||
-      layerViolations.length > 0 ||
-      cycles.length > 0;
-
-    const status: FileMetrics['status'] = hasDefect
-      ? 'needs_fix'
-      : isTest
-        ? 'compliant_test'
-        : 'compliant';
-
-    const priorRec = existing.rowsByFile.get(f.relPath);
-    const updateEntry = updates.get(f.relPath);
-    const reviewed: 'yes' | 'no' =
-      updateEntry?.reviewed ?? (priorRec?.reviewed === 'yes' ? 'yes' : 'no');
-    const notes = updateEntry?.notes ?? priorRec?.notes ?? '';
-
-    metricsByFile.set(f.relPath, {
-      order: idx + 1,
-      file: f.relPath,
-      layer: f.level.label,
-      layerRank: f.level.rank,
-      lines: f.lines,
-      fanIn: f.importedBy.length,
-      fanOut: f.internalEdges.length,
-      imports: f.internalEdges.map(
-        (e) =>
-          `${e.target}${e.kind === 'type' ? '[type]' : e.kind === 'dynamic' ? '[dyn]' : ''}`
-      ),
-      status,
-      reviewed,
-      axiomII,
-      axiomIII,
-      silentCatches,
-      rawCaches,
-      castsOrAny,
-      layerViolations,
-      cycles,
-      notes,
-    });
-  });
-
-  // Add-or-update only: preserve every existing row order & review/visual columns, append new files.
-  const mergedRecords: Record<string, string>[] = [];
-  const seen = new Set<string>();
-  let maxOrder = 0;
-
-  for (const file of existing.orderedFiles) {
-    const prev = existing.rowsByFile.get(file);
-    if (!prev) continue;
-    seen.add(file);
-    const numOrder = Number.parseInt(prev.order ?? '', 10);
-    if (Number.isFinite(numOrder) && numOrder > maxOrder) maxOrder = numOrder;
-    const live = metricsByFile.get(file);
-    if (!live) {
-      // Never silently delete historical review rows
-      mergedRecords.push(prev);
-      continue;
-    }
-    mergedRecords.push({
-      ...prev,
-      layer: live.layer,
-      lines: String(live.lines),
-      fan_in: String(live.fanIn),
-      fan_out: String(live.fanOut),
-      imports: live.imports.join('; '),
-      status: live.status,
-      reviewed: live.reviewed,
-      axiom_ii_issues: live.axiomII.join('; '),
-      axiom_iii_oversized: live.axiomIII,
-      axiom_iv_silent_catches: String(live.silentCatches),
-      axiom_v_raw_caches: String(live.rawCaches),
-      axiom_vii_casts_or_any: live.castsOrAny.join('; '),
-      layer_violations: live.layerViolations.join('; '),
-      cycles: live.cycles.join('; '),
-      notes: live.notes,
-    });
-  }
-
-  for (const f of ordered) {
-    if (seen.has(f.relPath)) continue;
-    const live = metricsByFile.get(f.relPath);
-    if (!live) continue;
-    maxOrder += 1;
-    mergedRecords.push({
-      order: String(maxOrder),
-      file: live.file,
-      layer: live.layer,
-      lines: String(live.lines),
-      fan_in: String(live.fanIn),
-      fan_out: String(live.fanOut),
-      imports: live.imports.join('; '),
-      status: live.status,
-      reviewed: live.reviewed,
-      axiom_ii_issues: live.axiomII.join('; '),
-      axiom_iii_oversized: live.axiomIII,
-      axiom_iv_silent_catches: String(live.silentCatches),
-      axiom_v_raw_caches: String(live.rawCaches),
-      axiom_vii_casts_or_any: live.castsOrAny.join('; '),
-      layer_violations: live.layerViolations.join('; '),
-      cycles: live.cycles.join('; '),
-      notes: live.notes,
-      visual_status: 'not_applicable',
-      visual_reviewed: 'no',
-      visual_notes: '',
-      ux_status: 'needs_fix',
-      ux_reviewed: 'no',
-      ux_notes: '',
-    });
-  }
-
-  if (mergedRecords.length < existing.orderedFiles.length) {
-    throw new Error(
-      `Safety abort: merged row count (${mergedRecords.length}) is smaller than existing (${existing.orderedFiles.length}).`
-    );
-  }
-
-  const header = existing.header;
-  const csvLines = [
-    header.map(escapeCsvCell).join(','),
-    ...mergedRecords.map((rec) =>
-      header.map((col) => escapeCsvCell(rec[col] ?? '')).join(',')
-    ),
+function measuredColumns(f: ParsedFile, facts: RepoWideFacts): InventoryRow {
+  const isTest = isTestFile(f.relPath);
+  const issues = [
+    ...findHardcodedCatalogUrls(f.relPath, f.content).map((v) => `hardcoded-url:L${v.line ?? 0}`),
+    ...findRawFetchCalls(f.relPath, f.content).map((v) => `raw-fetch:L${v.line ?? 0}`),
+    ...(facts.duplicates.get(f.relPath) ?? []).map((d) => `dup-fn(${d.split('"')[1] ?? 'fn'})`),
+    ...(facts.unused.get(f.relPath) ?? []).map(() => 'unused-module'),
   ];
-
-  // Verify every emitted line parses back to the exact header column count before writing
-  for (let i = 1; i < csvLines.length; i++) {
-    const parsedLen = parseCsvLine(csvLines[i]).length;
-    if (parsedLen !== header.length) {
-      throw new Error(
-        `Safety abort: output CSV line ${i + 1} has ${parsedLen} fields (expected ${header.length}).`
-      );
-    }
-  }
-
-  const nonEmptyLines = csvLines.filter((line) => line.trim().length > 0);
-  const output = `${nonEmptyLines.join('\n')}\n`;
-  if (output.endsWith('\n\n')) {
-    throw new Error('Safety abort: output CSV ends with a blank line.');
-  }
-  fs.mkdirSync(path.dirname(OUT_CSV), { recursive: true });
-  fs.writeFileSync(OUT_CSV, output, 'utf8');
-
-  const statusCounts = mergedRecords.reduce<Record<string, number>>((acc, r) => {
-    const st = r.status || 'unknown';
-    acc[st] = (acc[st] ?? 0) + 1;
-    return acc;
-  }, {});
-  const reviewedCount = mergedRecords.filter((r) => r.reviewed === 'yes').length;
-
-  console.log(
-    JSON.stringify(
-      {
-        outCsv: toPosix(ROOT, OUT_CSV),
-        previousRows: existing.orderedFiles.length,
-        totalFiles: mergedRecords.length,
-        reviewedCount,
-        unreviewedCount: mergedRecords.length - reviewedCount,
-        statusCounts,
-        needsFixCount: mergedRecords.filter((r) => r.status === 'needs_fix').length,
-      },
-      null,
-      2
-    )
-  );
+  const isOversized = !isTest && f.lines > FILE_LINE_CEILING;
+  const silentCatches = isTest
+    ? 0
+    : findUncommentedEmptyCatches(f.relPath, f.content).length + findSilentCatchFallbacks(f.relPath, f.content).length;
+  const rawCaches = findModuleLevelMapCaches(f.relPath, f.content).length;
+  const casts = findAnyOrTsIgnore(f.relPath, f.content).map((v) => `${v.detail}@L${v.line ?? 0}`);
+  const layer = facts.layer.get(f.relPath) ?? [];
+  const cycles = facts.cycles.get(f.relPath) ?? [];
+  const hasDefect =
+    isOversized || silentCatches + rawCaches > 0 || [issues, casts, layer, cycles].some((list) => list.length > 0);
+  return {
+    file: f.relPath,
+    layer: f.level.label,
+    lines: String(f.lines),
+    fan_in: String(f.importedBy.length),
+    fan_out: String(f.internalEdges.length),
+    imports: f.internalEdges
+      .map((e) => `${e.target}${e.kind === 'type' ? '[type]' : e.kind === 'dynamic' ? '[dyn]' : ''}`)
+      .join('; '),
+    status: hasDefect ? 'needs_fix' : isTest ? 'compliant_test' : 'compliant',
+    axiom_ii_issues: issues.join('; '),
+    axiom_iii_oversized: isOversized ? `needs_fix(>${FILE_LINE_CEILING})` : !isTest && f.lines > 500 ? 'warn(>500)' : 'ok',
+    axiom_iv_silent_catches: String(silentCatches),
+    axiom_v_raw_caches: String(rawCaches),
+    axiom_vii_casts_or_any: casts.join('; '),
+    layer_violations: layer.join('; '),
+    cycles: cycles.join('; '),
+  };
 }
 
-runAuditCsv();
+function reviewColumns(
+  f: ParsedFile,
+  prior: InventoryRow | undefined,
+  records: ReviewRecord[]
+): InventoryRow {
+  const hash = contentHash(f.content);
+  const out: InventoryRow = {};
+  for (const kind of REVIEW_KINDS) {
+    const cols = REVIEW_COLUMNS[kind];
+    const record = records.findLast((r) => r.file === f.relPath && r.kind === kind);
+    const isCurrent = !!prior && hasCurrentReview(prior, kind, hash);
+    out[cols.reviewed] = record || isCurrent ? 'yes' : 'no';
+    out[cols.reviewedBy] = record?.reviewer ?? (isCurrent ? prior[cols.reviewedBy] : '');
+    out[cols.reviewedHash] = record?.sha256 ?? (isCurrent ? prior[cols.reviewedHash] : '');
+    // An outdated note may still help the next reviewer, so the text stays.
+    out[cols.notes] = record?.notes ?? prior?.[cols.notes] ?? '';
+    if (cols.status) out[cols.status] = record?.status ?? (isCurrent ? prior[cols.status] : 'not_reviewed');
+  }
+  return out;
+}
+
+/** The full CSV text for the repository as it is now. */
+export function renderInventory(graph: RepoGraph, priorRows: InventoryRow[], records: ReviewRecord[]): string {
+  const prior = new Map(priorRows.map((r) => [r.file, r]));
+  const facts: RepoWideFacts = {
+    layer: groupDetails(graph.layerViolations.map((v) => ({ file: v.from, detail: `${v.kind}:${v.to}(${v.toLayer})` }))),
+    cycles: describeCycles(graph),
+    duplicates: groupDetails(findDuplicateTopLevelFunctions(graph.files)),
+    unused: groupDetails(findTestOnlyModules(graph)),
+  };
+  const ordered = [...graph.files].sort(
+    (a, b) =>
+      a.level.rank - b.level.rank ||
+      Number(isTestFile(a.relPath)) - Number(isTestFile(b.relPath)) ||
+      a.relPath.localeCompare(b.relPath)
+  );
+  const lines = ordered.map((f, i) => {
+    const row: InventoryRow = {
+      order: String(i + 1),
+      ...measuredColumns(f, facts),
+      ...reviewColumns(f, prior.get(f.relPath), records),
+    };
+    return HEADER.map((col) => escapeCsvCell(row[col] ?? '')).join(',');
+  });
+  return `${[HEADER.join(','), ...lines].join('\n')}\n`;
+}
+
+function runAuditCsvCli(): void {
+  const root = process.cwd();
+  const csvPath = path.join(root, INVENTORY_FILE);
+  const graph = buildRepoGraph(root, { includeAssets: true });
+  const applyIdx = process.argv.indexOf('--apply-reviews');
+  const jsonArg = applyIdx >= 0 ? process.argv[applyIdx + 1] : undefined;
+  if (applyIdx >= 0 && !jsonArg) throw new Error('--apply-reviews needs the path of a JSON file');
+  const records = jsonArg ? readReviewRecords(path.resolve(root, jsonArg), graph) : [];
+  const { rows } = loadInventoryRows(csvPath);
+  const output = renderInventory(graph, rows, records);
+
+  if (process.argv.includes('--check')) {
+    if (!fs.existsSync(csvPath) || fs.readFileSync(csvPath, 'utf8') !== output) {
+      throw new Error(`${INVENTORY_FILE} is out of date; run \`npx tsx scripts/audit-dag-csv.ts\``);
+    }
+    console.log(`PASS: ${INVENTORY_FILE} matches the ${graph.files.length} source files.`);
+    return;
+  }
+
+  fs.writeFileSync(csvPath, output, 'utf8');
+  const current = new Set(graph.files.map((f) => f.relPath));
+  const dropped = rows.map((r) => r.file).filter((file) => !current.has(file));
+  const written = loadInventoryRows(csvPath).rows;
+  console.log(`Wrote ${INVENTORY_FILE}: ${written.length} files, ${rows.length} rows before.`);
+  if (dropped.length > 0) console.log(`Removed rows for deleted files: ${dropped.join(', ')}`);
+  for (const kind of REVIEW_KINDS) {
+    const count = written.filter((r) => r[REVIEW_COLUMNS[kind].reviewed] === 'yes').length;
+    console.log(`  ${kind} review on the current text: ${count} of ${written.length}`);
+  }
+  console.log(`  Automated checks need a fix: ${written.filter((r) => r.status === 'needs_fix').length}`);
+}
+
+const isDirectRun =
+  process.argv[1] !== undefined && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+
+if (isDirectRun) {
+  try {
+    runAuditCsvCli();
+  } catch (err) {
+    console.error(`[audit-dag-csv] ${err instanceof Error ? err.message : String(err)}`);
+    process.exit(1);
+  }
+}
