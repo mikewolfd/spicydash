@@ -336,7 +336,7 @@ test('member questions name stock trades and scorecard ratings, never disclosure
     relationships: [],
     tables: [
       { id: 'member-sponsored-bills', title: 'Sponsored legislation', subtitle: '', sourceTable: 'congress_bills', totalMatches: 49, columns: [], rows: [{ id: '1', cells: {} }] },
-      { id: 'member-financial-disclosures', title: 'Senate stock trades', subtitle: '', sourceTable: 'senate_disclosure_transactions', totalMatches: 213, columns: [], rows: [{ id: '2', cells: {} }] },
+      { id: 'member-senate-trades', title: 'Senate stock trades', subtitle: '', sourceTable: 'senate_disclosure_transactions', totalMatches: 213, columns: [], rows: [{ id: '2', cells: {} }] },
       { id: 'member-scorecards', title: 'Advocacy scorecards', subtitle: '', sourceTable: 'scorecard_member_ratings', totalMatches: 140, columns: [], rows: [{ id: '3', cells: {} }] },
     ],
   });

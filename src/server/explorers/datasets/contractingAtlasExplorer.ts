@@ -353,7 +353,9 @@ async function loadOpportunitiesTab(ctx: ExplorerLoaderContext): Promise<Explore
     'sam_opportunity_observations',
     ['native_id', 'title_raw', 'solicitation_number', 'department_raw', 'sub_tier_raw', 'office_raw', 'posted_date_raw', 'notice_type_raw'],
     2000,
-    3000
+    3000,
+    // Read in full, so that "newest first" is true whichever way the file is ordered.
+    { requireComplete: true }
   );
   const rows = transformSamOpportunityRows(raw);
   return {
