@@ -183,9 +183,9 @@ export function ResponsiveDataTable<T>({
                     col.align === 'right' ? 'text-right' : 'text-left'
                   } ${
                     col.isPrimaryTitle || (colIdx === 0 && !col.mono)
-                      ? 'min-w-52 max-w-lg'
+                      ? 'min-w-40 max-w-lg lg:min-w-52'
                       : col.isWideText
-                        ? 'min-w-44 max-w-md'
+                        ? 'min-w-72 max-w-md'
                         : ''
                   } ${
                     col.mono

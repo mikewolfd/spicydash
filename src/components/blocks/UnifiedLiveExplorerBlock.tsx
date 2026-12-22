@@ -36,6 +36,13 @@ function buildSearchedNote(data: DashboardExploreResponse): string | undefined {
     : `${total} indexed rows`;
 }
 
+/** Text longer than this needs a wide column, or its rows become very tall. */
+const LONG_TEXT_CHARS = 60;
+
+export function hasLongText(rows: readonly DataTableRow[], key: string): boolean {
+  return rows.some((row) => (row.cells[key] ?? '').length > LONG_TEXT_CHARS);
+}
+
 export function UnifiedLiveExplorerBlock({
   insightId,
   submitted,
@@ -78,12 +85,7 @@ export function UnifiedLiveExplorerBlock({
       sortable: col.sortable !== false,
       isPrimaryTitle: colIdx === primaryIdx,
       isWideText:
-        !col.mono &&
-        col.align !== 'right' &&
-        colIdx !== primaryIdx &&
-        /title|summary|issue|description|detail|purpose|subject|finding/i.test(
-          `${col.key} ${col.label}`
-        ),
+        !col.mono && col.align !== 'right' && colIdx !== primaryIdx && hasLongText(data?.rows ?? [], col.key),
       hasValue: (row) => {
         const val = row.cells[col.key];
         return Boolean(val && val.trim().length > 0 && val.trim() !== '—');
@@ -92,7 +94,7 @@ export function UnifiedLiveExplorerBlock({
         <DataTableCell row={row} col={col} colIdx={colIdx} rowNumber={rowIdx + 1} />
       ),
     }));
-  }, [data?.columns]);
+  }, [data?.columns, data?.rows]);
 
   const attribution = data
     ? formatSourceAttributionLine({

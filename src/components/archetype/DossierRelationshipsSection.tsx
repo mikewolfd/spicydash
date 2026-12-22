@@ -171,7 +171,7 @@ function RelationshipsListBody({
             <th scope="col" className="px-4 py-3 whitespace-nowrap">
               Date and context
             </th>
-            <th scope="col" className="px-4 py-3">
+            <th scope="col" className="min-w-72 px-4 py-3">
               Role details
             </th>
           </tr>
