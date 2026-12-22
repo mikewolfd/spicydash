@@ -38,6 +38,8 @@ export function hydratePreFlaggedConflictsInsight(
       {
         label: 'Source disagreements',
         value: conflicts.toLocaleString('en-US'),
+        numericValue: conflicts,
+        unitKind: 'count' as const,
         scopeNote: `${currentConflicts.toLocaleString('en-US')} marked current · not ethics violations`,
         plainNote: 'Relationship records where two public sources disagree',
         stafferNote: 'spicyentities.projected_relationships · conflict = true',
@@ -45,6 +47,8 @@ export function hydratePreFlaggedConflictsInsight(
       {
         label: 'Current source disagreements',
         value: currentConflicts.toLocaleString('en-US'),
+        numericValue: currentConflicts,
+        unitKind: 'count' as const,
         scopeNote: `Out of ${conflicts.toLocaleString('en-US')} total disagreements`,
         plainNote: 'Source disagreements on relationship records marked currently active',
         stafferNote: 'conflict = true AND is_current = true',
@@ -52,12 +56,16 @@ export function hydratePreFlaggedConflictsInsight(
       {
         label: 'Former official links',
         value: former.toLocaleString('en-US'),
+        numericValue: former,
+        unitKind: 'count' as const,
         plainNote: 'Recorded former-official organizational relationships',
         stafferNote: 'spicyentities.projected_relationships · former_official_of',
       },
       {
         label: 'Indexed relationships',
         value: data.edges.length.toLocaleString('en-US'),
+        numericValue: data.edges.length,
+        unitKind: 'count' as const,
         plainNote: data.projectedAsOfDate
           ? `Total indexed relationship records as of ${data.projectedAsOfDate}`
           : 'Total indexed relationship records in our data',

@@ -76,18 +76,24 @@ export function transformThreeBranchTrading(
       {
         label: 'Senate transactions',
         value: senateTx.totalRows.toLocaleString('en-US'),
+        numericValue: senateTx.totalRows,
+        unitKind: 'count' as const,
         plainNote: senateDates,
         stafferNote: 'Total rows in senate_disclosure_transactions',
       },
       {
         label: 'Executive transactions',
         value: execTx.totalRows.toLocaleString('en-US'),
+        numericValue: execTx.totalRows,
+        unitKind: 'count' as const,
         plainNote: execDates,
         stafferNote: 'Total rows in executive_disclosure_transactions',
       },
       {
         label: 'House filings',
         value: houseFilingsTotal.toLocaleString('en-US'),
+        numericValue: houseFilingsTotal,
+        unitKind: 'count' as const,
         plainNote:
           'House financial disclosure index entries across filing types',
         stafferNote: 'Total rows in house_disclosure_filings',
@@ -95,6 +101,8 @@ export function transformThreeBranchTrading(
       {
         label: 'Judicial gifts',
         value: courtGiftsTotal.toLocaleString('en-US'),
+        numericValue: courtGiftsTotal,
+        unitKind: 'count' as const,
         plainNote: 'Reported court gifts',
         stafferNote: 'Total rows in court_financial_disclosure_gifts',
       },

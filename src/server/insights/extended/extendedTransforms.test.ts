@@ -9,6 +9,8 @@ import { transformExecLegFriction } from './execLegFriction.ts';
 import { EXTENDED_LIVE_INSIGHT_IDS } from './extendedHelpers.ts';
 import { transformGaoOversight } from './gaoOversight.ts';
 import { transformNonprofitGrantFlow } from './nonprofitGrantFlow.ts';
+import { withCardFigures } from '../../dashboardSources.ts';
+import { buildCanonicalDashboardFromParts } from '../mergedInsights.ts';
 import { EXTENDED_INSIGHT_REGISTRY } from './registry.ts';
 
 function baseDashboard(id: string): InsightDashboard {
@@ -214,5 +216,16 @@ test('transformExecLegFriction and transformGaoOversight and transformCorporateD
     999
   );
   assert.equal(distress.stats[0].value, '5,000');
+  assert.equal(distress.stats[0].numericValue, 5000);
   assert.equal(distress.tables[0].rows[0].cells.form, '10-K');
+
+  const bankruptcy = buildCanonicalDashboardFromParts(
+    'bankruptcy-filings',
+    baseDashboard('insight-corporate-distress'),
+    new Map([['insight-corporate-distress', distress]])
+  );
+  assert.ok(bankruptcy, 'Expected bankruptcy-filings merged dashboard');
+  const finalized = withCardFigures(bankruptcy);
+  assert.equal(finalized.comparisonChart.points.length, 1);
+  assert.equal(finalized.comparisonChart.points[0].primaryValue, 5000);
 });

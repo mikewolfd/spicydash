@@ -41,6 +41,8 @@ export function transformCorporateDistress(
     {
       label: 'Bankruptcy dockets',
       value: dockets,
+      numericValue: bankruptcy.docketsCount,
+      unitKind: 'count' as const,
       plainNote: `CourtListener snapshot of ${bankruptcy.date}. ${bankruptcy.missing.toLocaleString('en-US')} rows lack a filing date.`,
       stafferNote: 'Archive row count',
     },
@@ -55,12 +57,16 @@ export function transformCorporateDistress(
     {
       label: 'SEC filings',
       value: filingCount,
+      numericValue: filings.totalRows,
+      unitKind: 'count' as const,
       plainNote: scope,
       stafferNote: 'sec_filings',
     },
     {
       label: 'SEC financial facts',
       value: facts,
+      numericValue: secFactsTotal,
+      unitKind: 'count' as const,
       plainNote:
         'Individual reported values in a separate extract. Several can come from one filing.',
       stafferNote: 'sec_reported_facts',
