@@ -6,68 +6,34 @@ import type {
   CivicDestination,
   DdkTableRef,
   EntityArchetypeId,
-  EntityTemplate,
+  ExplorerRequest,
   FeedStream,
   InsightPillar,
-  RecordKind,
   RollupMode,
   StaleDataNotice,
 } from './navigation.ts';
 import type {
   ComparisonChartSection,
-  CrossBranchLink,
   DataTableColumn,
   DataTableRow,
   DataTableSection,
   KeyStat,
   LifecycleStage,
   MoneyItem,
-  OpenCommentInfo,
   ScorecardItem,
-  TimelineEvent,
 } from './visualizations.ts';
 
+/** Minimal record reference handed to the optional record-selection callbacks. */
 export interface CivicRecord {
   id: string;
-  entityUid: string;
   name: string;
-  subtitle: string;
-  branch: BranchKey;
-  kind: RecordKind;
-  template?: EntityTemplate;
-  jurisdiction: string;
-  updatedDate: string;
-  plainSummary: string;
-  whyItMatters: string;
-  takeaways: string[];
-  stafferBrief: string;
-  identifiers: { label: string; value: string }[];
-  stats: KeyStat[];
-  moneySectionTitle: string;
-  moneySectionNote: string;
-  moneyItems: MoneyItem[];
-  scorecardSectionTitle: string;
-  scorecards: ScorecardItem[];
-  events: TimelineEvent[];
-  links: CrossBranchLink[];
-  ddkTables: DdkTableRef[];
-  searchAliases: string[];
-  lifecycle?: {
-    title: string;
-    subtitle: string;
-    stages: LifecycleStage[];
-  };
-  tables?: DataTableSection[];
-  openComment?: OpenCommentInfo;
-  zipCodes?: string[];
-  topics?: string[];
 }
 
 export interface InsightDashboard {
   id: string;
-  taskId: string;
+  /** Old planning code. No longer written or sent; kept until the last test fixtures drop it. */
+  taskId?: string;
   pillar?: InsightPillar;
-  servingTable?: string;
   kicker: string;
   accentClass: string;
   title: string;
@@ -102,12 +68,6 @@ export interface TopicLens {
   subtitle: string;
   keywords: string[];
   insightIds: string[];
-}
-
-export interface SearchHit {
-  record: CivicRecord;
-  score: number;
-  matchedIn: string[];
 }
 
 export interface LiveSearchMatch {
@@ -253,6 +213,8 @@ export interface LiveActivityItem {
   stafferCitation: string;
   ddkTable: string;
   targetInsightId?: string;
+  /** The table of that dashboard that holds this record, when it is not the first one. */
+  targetExplorer?: Partial<ExplorerRequest>;
   targetArchetype?: EntityArchetypeId;
   targetKey?: string;
   /** Direct substantiated official record URL (never a generic directory browser) */
@@ -273,6 +235,16 @@ export interface LiveStarterChip {
   entityKey?: string;
 }
 
+export interface ActivitySourceStatus {
+  id: string;
+  /** Plain name of the source, for example "Supreme Court decisions". */
+  name: string;
+  /** `none_recent` means the read worked but nothing falls in the feed's window. */
+  state: 'included' | 'none_recent' | 'failed';
+  itemCount: number;
+  excludedCount: number;
+}
+
 export interface LiveActivityFeedPayload {
   releaseId: string;
   releaseShortId: string;
@@ -283,6 +255,8 @@ export interface LiveActivityFeedPayload {
   windowEnd?: string;
   windowDays?: number;
   excludedOlderCount?: number;
+  /** One entry per source, including the ones that contributed nothing. */
+  sources?: ActivitySourceStatus[];
   sampledScopeNote?: string;
 }
 
@@ -392,11 +366,12 @@ export interface TopicBriefingPayload {
     key: string;
     name: string;
     shortName: string;
+    /** White House reviews of this agency's rules, on any subject. */
     ruleCount: number;
-    gaoCount: number;
+    /** Never sent; only the unused topic overview component still names it. */
+    gaoCount?: number;
   }[];
   lobbyingSummary?: {
-    totalAmountUsd?: number;
     firmIncomeUsd: number;
     inHouseExpensesUsd: number;
     issueCount: number;
@@ -429,8 +404,9 @@ export interface TopicBriefingPayload {
     slug: string;
     title: string;
     summary: string;
-    kicker: string;
-    filterHint: string;
+    /** Never sent; only the unused topic overview component still names these two. */
+    kicker?: string;
+    filterHint?: string;
     explorer?: { query?: string; filter?: string; tab?: string };
   }[];
   ddkTables: DdkTableRef[];

@@ -1,49 +1,7 @@
-function humanizeSnakeCase(raw: string): string {
-  const words = raw
-    .trim()
-    .replace(/[_-]+/g, ' ')
-    .replace(/\s+/g, ' ')
-    .split(' ')
-    .filter(Boolean)
-    .map((word) => word.toLowerCase());
-  if (words.length === 0) return '';
-  words[0] = words[0].charAt(0).toUpperCase() + words[0].slice(1);
-  return words.join(' ');
-}
+import { formatFecMatterType } from '../utils/civicLabelFormatters.ts';
 
-export function formatFecMatterLabel(rawType: string): string {
-  const norm = rawType.trim().toLowerCase().replace(/[\s-]+/g, '_');
-  switch (norm) {
-    case 'administrative_fine':
-    case 'admin_fine':
-    case 'af':
-      return 'Administrative fine';
-    case 'mur':
-    case 'matter_under_review':
-      return 'Enforcement matter (MUR)';
-    case 'adr':
-    case 'alternative_dispute_resolution':
-      return 'Alternative dispute resolution (ADR)';
-    case 'audit':
-      return 'Audit';
-    case 'ao':
-    case 'advisory_opinion':
-      return 'Advisory opinion';
-    case '':
-      return 'Enforcement matter';
-    default:
-      return humanizeSnakeCase(rawType);
-  }
-}
-
-export function formatFecStatusLabel(rawStatus: string): string {
-  const s = rawStatus.trim();
-  if (!s) return '';
-  if (/[_-]/.test(s) || s === s.toLowerCase()) {
-    return humanizeSnakeCase(s);
-  }
-  return s;
-}
+/** The one matter-type label, so the dashboard and its table use the same words. */
+export const formatFecMatterLabel = formatFecMatterType;
 
 // The same matter can appear in several FEC collections. Only combine
 // determinations that agree. Amounts paid are a separate measure.

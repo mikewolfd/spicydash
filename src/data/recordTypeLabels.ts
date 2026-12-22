@@ -6,7 +6,7 @@ export interface RecordTypeLabel {
 }
 
 /**
- * Natural singular and plural names for all 22 record types (CL-UX-1 E5).
+ * Natural singular and plural names for every record type.
  * Used everywhere a record type appears in sentences, not-found messages,
  * counts, and loading labels (e.g., "No bill was found" instead of
  * "No bill and text changes record was found").

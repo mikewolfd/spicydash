@@ -1,5 +1,6 @@
 import type { LiveActivityItem } from '../../../types/entities.ts';
 import { asString as str } from '../../../utils/civicPrimitives.ts';
+import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
 import {
   clipActivityText,
   compareDescDate,
@@ -7,62 +8,74 @@ import {
   type ActivityStreamDefinition,
 } from '../activityHelpers.ts';
 
+const RELATIONSHIP_STATUS_LABELS: Record<string, string> = {
+  no_termination_reported: 'No end date reported',
+  terminated: 'Ended',
+};
+
 export function transformFaraPrincipalActivityRows(
   rows: Record<string, unknown>[],
-  maxIsoDate?: string
+  maxIsoDate?: string,
+  registrantRows: Record<string, unknown>[] = []
 ): LiveActivityItem[] {
+  const agentByRegistration = new Map(
+    registrantRows.map((r) => [str(r.registration_number), str(r.registrant_name)])
+  );
   const valid = rows
     .map((r) => ({
       reg: str(r.registration_number),
-      principal: str(r.principal_name),
-      country: str(r.country),
+      rawPrincipal: str(r.principal_name),
+      country: normalizeDisplayName(str(r.country)),
       date: parseStrictIsoDate(r.registration_date, maxIsoDate),
-      status: str(r.relationship_status),
+      status: RELATIONSHIP_STATUS_LABELS[str(r.relationship_status)] ?? '',
     }))
-    .filter((r) => r.principal && r.date)
+    .filter((r) => r.rawPrincipal && r.date)
     .sort((a, b) => compareDescDate(a.date, b.date));
 
   const items: LiveActivityItem[] = [];
-  const seenFara = new Set<string>();
-  let added = 0;
+  const seenPairs = new Set<string>();
   for (const r of valid) {
-    if (added >= 4) break;
-    if (r.reg) {
-      if (seenFara.has(r.reg)) continue;
-      seenFara.add(r.reg);
-    }
+    if (items.length >= 4) break;
+    // One firm registers for each foreign client separately, so the pair is the record.
+    const pairKey = `${r.reg}::${r.rawPrincipal.toLowerCase()}`;
+    if (seenPairs.has(pairKey)) continue;
+    seenPairs.add(pairKey);
+    const principal = normalizeDisplayName(r.rawPrincipal);
+    const agent = normalizeDisplayName(agentByRegistration.get(r.reg) ?? '');
     const detailParts = [
       r.country,
-      r.reg ? `Registration ${r.reg}` : '',
+      agent ? `Represented in the U.S. by ${agent}` : '',
       r.status,
     ].filter(Boolean);
     items.push({
-      id: `fara-${r.reg || `${r.date}-${added}`}`,
+      id: `fara-${pairKey}`,
       date: r.date,
       branch: 'money',
       stream: 'money',
-      title: clipActivityText(r.principal, 104),
-      entityName: r.principal,
-      entitySubtitle: r.country || 'FARA foreign principal',
+      title: clipActivityText(principal, 104),
+      entityName: principal,
+      entitySubtitle: r.country || 'Foreign client',
       outcome: r.country,
       tone: 'neutral',
       plainDetail: detailParts.join(' · '),
       stafferCitation: `DOJ FARA | Reg #${r.reg || 'N/A'} | ${r.country}`,
       ddkTable: 'fara_foreign_principals',
       targetInsightId: 'foreign-agent-registrations',
+      targetArchetype: r.reg ? 'foreign-principal' : undefined,
+      targetKey: r.reg ? `${r.reg}::${r.rawPrincipal}` : undefined,
       sourceBrowse: {
         url: 'https://efile.fara.gov/ords/fara/f?p=1381:1',
         publisher: 'DOJ FARA',
         label: 'Browse DOJ FARA registry',
       },
     });
-    added++;
   }
   return items;
 }
 
 export const faraPrincipalsStream: ActivityStreamDefinition = {
   id: 'fara-principals',
+  sourceName: 'foreign agent registrations',
   table: 'fara_foreign_principals',
   columns: [
     'registration_number',
@@ -71,6 +84,10 @@ export const faraPrincipalsStream: ActivityStreamDefinition = {
     'registration_date',
     'relationship_status',
   ],
+  related: {
+    table: 'fara_registrants',
+    columns: ['registration_number', 'registrant_name'],
+  },
   maxRows: 400,
   fromHead: true,
   transform: transformFaraPrincipalActivityRows,

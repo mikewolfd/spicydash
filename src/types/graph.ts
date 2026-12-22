@@ -110,6 +110,8 @@ export interface GraphNeighborhoodAnalysis {
   clusters: NetworkClusterSummary[];
   strongestLinks: WeightedNetworkLink[];
   keystoneBridges: KeystoneBridgeItem[];
+  /** Checked link for each named node, by node ID. A node with no entry is plain text. */
+  destinations?: Record<string, CivicDestination>;
 }
 
 export interface GraphPathResult {
@@ -121,6 +123,8 @@ export interface GraphPathResult {
   hopCount: number;
   edges: GraphEdgeRecord[];
   note: string;
+  /** Checked link for each node on the path, by node ID. */
+  destinations?: Record<string, CivicDestination>;
 }
 
 export interface ConflictTriangleItem {

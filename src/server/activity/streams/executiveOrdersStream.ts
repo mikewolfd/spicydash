@@ -73,6 +73,7 @@ export function transformExecutiveOrderActivityRows(
 
 export const executiveOrdersStream: ActivityStreamDefinition = {
   id: 'executive-orders',
+  sourceName: 'executive orders',
   table: 'executive_order_observations',
   columns: [
     'executive_order_number',
