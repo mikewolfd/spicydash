@@ -4,7 +4,7 @@ import { installTestDom, uninstallTestDom } from '../../test/domSetup';
 import { BuildWithAiPromptControls } from './BuildWithAiPromptControls';
 
 const noop = () => undefined;
-const RELEASE_HASH = '9f3c2a7be41d';
+const RELEASE_HASH = 'release-under-test';
 
 describe('BuildWithAiPromptControls', () => {
   beforeEach(() => {

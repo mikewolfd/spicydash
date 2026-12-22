@@ -6,7 +6,7 @@ import {
   matchesDashboard,
   matchesWordOrPrefix,
 } from './searchMatching.ts';
-import { DASHBOARD_DIRECTORY_30 } from '../data/dashboardDirectory.ts';
+import { DASHBOARD_DIRECTORY_26 } from '../data/dashboardDirectory.ts';
 
 test('prevents Social Security from colliding with SEC acronym keywords', () => {
   const secOwnershipDashboard = {
@@ -67,7 +67,7 @@ test('requires word boundaries for short acronyms and full coverage for multi-wo
 
 test('one ordinary shared word does not suggest an unrelated dashboard', () => {
   const suggested = (query: string) =>
-    DASHBOARD_DIRECTORY_30.filter((d) => matchesDashboard(query, d)).map((d) => d.title);
+    DASHBOARD_DIRECTORY_26.filter((d) => matchesDashboard(query, d)).map((d) => d.title);
   // "white house" is a keyword of the executive orders dashboard; "house" alone fits others.
   assert.ok(suggested('white house').every((title) => /White House|OIRA|rulemaking/.test(title)));
   assert.deepEqual(suggested('Sam Altman'), []);
