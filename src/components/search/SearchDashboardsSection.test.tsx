@@ -31,7 +31,7 @@ describe('SearchDashboardsSection', () => {
         onOpenInsight={() => undefined}
       />
     );
-    assert.ok(screen.getByRole('heading', { name: 'Policy topics' }));
+    assert.ok(screen.getByRole('heading', { name: 'Matching policy topics' }));
     assert.ok(screen.getByText('1 policy topic'));
     assert.ok(screen.getByText('Policy topic'));
     assert.doesNotMatch(container.textContent ?? '', /collection/i);

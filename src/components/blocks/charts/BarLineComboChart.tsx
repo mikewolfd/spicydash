@@ -184,7 +184,6 @@ export function BarLineComboChart({
   const {
     width,
     height,
-    padL,
     padT,
     padB,
     plotH,

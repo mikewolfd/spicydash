@@ -210,7 +210,7 @@ function TopicsGridSection({
             type="button"
             aria-pressed={sortMode === 'current'}
             onClick={() => onSortModeChange('current')}
-            className={`min-h-9 px-3 text-xs font-semibold rounded-sm cursor-pointer transition-colors ${
+            className={`min-h-11 sm:min-h-9 px-3 text-xs font-semibold rounded-sm cursor-pointer transition-colors ${
               sortMode === 'current'
                 ? 'bg-tint text-link'
                 : 'text-ink-secondary hover:text-ink'
@@ -222,7 +222,7 @@ function TopicsGridSection({
             type="button"
             aria-pressed={sortMode === 'alpha'}
             onClick={() => onSortModeChange('alpha')}
-            className={`min-h-9 px-3 text-xs font-semibold rounded-sm cursor-pointer transition-colors ${
+            className={`min-h-11 sm:min-h-9 px-3 text-xs font-semibold rounded-sm cursor-pointer transition-colors ${
               sortMode === 'alpha'
                 ? 'bg-tint text-link'
                 : 'text-ink-secondary hover:text-ink'
@@ -311,7 +311,7 @@ function TopicsTopChart({
             <li key={topic.slug}>
               <a
                 href={`#/topic/${encodeURIComponent(topic.slug)}`}
-                className="group flex flex-wrap items-center justify-between gap-x-3 sm:flex-nowrap sm:gap-4 rounded-sm py-1 hover:bg-subtle px-1 -mx-1"
+                className="group flex min-h-11 sm:min-h-6 flex-wrap items-center content-center justify-between gap-x-3 sm:flex-nowrap sm:gap-4 rounded-sm py-1 hover:bg-subtle px-1 -mx-1"
               >
                 <span className="min-w-0 flex-1 sm:w-56 sm:flex-none text-sm font-medium text-ink group-hover:text-link group-hover:underline truncate">
                   {topic.name}

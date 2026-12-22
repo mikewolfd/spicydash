@@ -5,11 +5,6 @@ import { CivicLink } from '../../CivicLink';
 /** Page address for each graph record, checked by the server and keyed by record id. */
 export type NodeDestinations = Record<string, CivicDestination>;
 
-/** Graph responses that carry `destinations`. Optional, so responses without it still render. */
-export interface WithNodeDestinations {
-  destinations?: NodeDestinations;
-}
-
 export function isOrganizationKind(kind: string): boolean {
   return kind.toLowerCase().includes('org');
 }

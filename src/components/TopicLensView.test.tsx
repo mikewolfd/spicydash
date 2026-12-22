@@ -69,7 +69,6 @@ const SAMPLE_BRIEFING: TopicBriefingPayload = {
       name: 'Food and Drug Administration',
       shortName: 'FDA',
       ruleCount: 396,
-      gaoCount: 50,
     },
   ],
   dashboardLinks: [
@@ -77,9 +76,7 @@ const SAMPLE_BRIEFING: TopicBriefingPayload = {
       slug: 'medicare-medicaid-drugs',
       insightId: 'insight-medicare-medicaid',
       title: 'Medicare and Medicaid drug spending',
-      kicker: 'Health',
       summary: 'Drug spending trends across federal programs.',
-      filterHint: '',
     },
   ],
   pendingRules: {

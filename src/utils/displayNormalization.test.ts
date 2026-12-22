@@ -129,7 +129,7 @@ test('formatRelationshipDateContext adds clear citizen labels by relationship ty
       relationshipType: 'testified_representing',
       validFrom: '2023-05-14',
     }),
-    'Hearing 2023-05-14'
+    'Hearing May 14, 2023'
   );
   assert.equal(
     formatRelationshipDateContext({
@@ -137,7 +137,7 @@ test('formatRelationshipDateContext adds clear citizen labels by relationship ty
       validFrom: '2023-01-03',
       isCurrent: true,
     }),
-    'Serving since 2023-01-03'
+    'Serving since Jan 3, 2023'
   );
 });
 

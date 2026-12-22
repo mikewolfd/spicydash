@@ -8,13 +8,12 @@ import { Button } from '../../ui/Button';
 import { CardWell } from '../../ui/Card';
 import { FilterChip } from '../../ui/FilterChip';
 import { TracerCorridorCard } from './TracerCorridorCard';
-import type { WithNodeDestinations } from './TracerNodeLink';
 
 const INITIAL_ROWS = 6;
 
 interface TracerCorridorsTabProps {
   displayAnchor: string;
-  analysis: (GraphNeighborhoodAnalysis & WithNodeDestinations) | null;
+  analysis: GraphNeighborhoodAnalysis | null;
   analysisLoading: boolean;
   analysisSlow?: boolean;
   analysisError?: string | null;

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  ALL_22_ARCHETYPES as ALL_ARCHETYPES,
+  ALL_ARCHETYPES,
   ENGINE_GROUP_META,
   PILLAR_ORDER,
 } from '../data/archetypeRegistry';

@@ -10,12 +10,12 @@ import type {
 } from '../types/graph.ts';
 import { assignBridgeIdentityKeys } from './corridorGrouping.ts';
 import {
-  normalizeCsrNameKey,
   relationshipWeight,
   strongestEdgeByNeighbor,
   toCsrNodeSummary,
   type CsrGraphStorage,
 } from './csrGraphState.ts';
+import { normalizeEntityMatchText } from './entityGraphMatching.ts';
 import { formatRelationshipLabel } from './formatters.ts';
 
 type CivicDomain =
@@ -269,7 +269,7 @@ function buildKeystoneCandidate(
   const topConnections: KeystoneBridgeItem['topConnections'] = [];
   for (const item of outsideTargets) {
     const lbl = nodeLabels[item.idx];
-    const nk = normalizeCsrNameKey(lbl);
+    const nk = normalizeEntityMatchText(lbl);
     if (seenConnNames.has(nk)) continue;
     seenConnNames.add(nk);
     topConnections.push({

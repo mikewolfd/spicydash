@@ -65,7 +65,7 @@ test('groupProfileRelationships collapses repeated person records into one row w
   assert.equal(mp.detailSummary, 'FCC Commissioner & Chairman');
   assert.equal(mp.extraDetailCount, 0);
   assert.equal(mp.roles.length, 2);
-  assert.equal(mp.roles[0].roleLabel, 'Testified for');
+  assert.equal(mp.roles[0].roleLabel, 'Hearing witness');
   assert.equal(mp.roles[0].count, 8);
   assert.equal(mp.roles[1].roleLabel, 'Former official');
   assert.equal(mp.roles[1].count, 1);
@@ -377,4 +377,35 @@ test('a record with no role detail says nothing, not a placeholder word', () => 
   const [group] = groupProfileRelationships([edge], { dossierKey: 'org:court' });
   assert.equal(group.detailSummary, '');
   assert.equal(group.entries[0].detail, '');
+});
+
+test('a real name wins over the stand-in for an unnamed person', () => {
+  const [group] = groupProfileRelationships(
+    [
+      makeEdge({ key: 'n1', subjectId: 'person:x', subjectLabel: 'Unnamed witness (record 12)' }),
+      makeEdge({ key: 'n2', subjectId: 'person:x', subjectLabel: 'Ann Lee' }),
+    ],
+    { dossierKey: 'org:fcc' }
+  );
+  assert.equal(group.counterpartLabel, 'Ann Lee');
+});
+
+test('dates show no more than the source knows', () => {
+  const dates = (edge: Partial<GraphEdgeRecord>) =>
+    groupProfileRelationships([makeEdge(edge)], { dossierKey: 'org:fcc' })[0].dateSummary;
+  // Nancy Pelosi for Congress: the FEC lists election cycles, so the source knows years only.
+  assert.equal(
+    dates({ relationshipType: 'principal_campaign_committee', validFrom: '1987-01-01', validThrough: '2026-12-31', datePrecision: 'year' }),
+    '1987–2026'
+  );
+  // A lobbying filing whose record says "year" although it stores a day.
+  assert.equal(
+    dates({ relationshipType: 'former_official_of', validFrom: '2009-01-22', validThrough: '2009-01-22', datePrecision: 'year' }),
+    'Filed 2009'
+  );
+  // January 1 is a real day when the source says so.
+  assert.equal(
+    dates({ relationshipType: 'appointed_to', validFrom: '2013-01-01', validThrough: undefined, datePrecision: 'exact_day' }),
+    'Jan 1, 2013'
+  );
 });

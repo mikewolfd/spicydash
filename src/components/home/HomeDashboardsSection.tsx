@@ -44,7 +44,6 @@ function resolveGroupForInsight(insight: InsightDashboard): DashboardGroupId | n
 function buildFallbackCardInsight(entry: (typeof DASHBOARD_CATALOG_26)[number]): InsightDashboard {
   return {
     id: entry.slug,
-    taskId: entry.slug,
     pillar: 'fiscal',
     kicker: DASHBOARD_GROUP_BY_ID.get(entry.groupId)?.shortTitle ?? 'Dashboard',
     accentClass: 'text-ink-secondary',

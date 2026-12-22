@@ -271,7 +271,7 @@ function AppFooter({
                 if (item.section) onGoToSection(item.section);
                 else onGoHome();
               }}
-              className="inline-flex min-h-11 sm:min-h-0 items-center text-xs font-medium text-ink-secondary hover:text-link hover:underline underline-offset-2"
+              className="inline-flex min-h-11 sm:min-h-6 items-center text-xs font-medium text-ink-secondary hover:text-link hover:underline underline-offset-2"
             >
               {item.label}
             </a>

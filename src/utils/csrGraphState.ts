@@ -113,9 +113,3 @@ export function toCsrNodeSummary(
   };
 }
 
-export function normalizeCsrNameKey(label: string): string {
-  return label
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, ' ')
-    .trim();
-}

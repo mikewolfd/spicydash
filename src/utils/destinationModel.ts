@@ -3,14 +3,12 @@ import type {
   EntityArchetypeId,
   ExplorerRequest,
   FeedStream,
-  InsightPillar,
 } from '../types/navigation.ts';
 
 export type { CivicDestination, ExplorerRequest };
 
 export interface HomeRouteState {
   section?: 'dashboards' | 'activity';
-  pillar?: 'all' | InsightPillar;
   stream?: FeedStream;
   allDashboards?: boolean;
   allFeed?: boolean;
@@ -43,17 +41,6 @@ export type ParsedAppRoute =
       relState?: ArchetypeRelState;
     }
   | { kind: 'not-found'; path: string };
-
-const VALID_PILLARS: ReadonlySet<string> = new Set<InsightPillar>([
-  'fiscal',
-  'money',
-  'ethics',
-  'legislation',
-  'rulemaking',
-  'healthcare',
-  'reference',
-  'courts',
-]);
 
 const VALID_STREAMS: ReadonlySet<string> = new Set<FeedStream>([
   'all',
@@ -142,7 +129,6 @@ export function buildAppRouteHash(route: ParsedAppRoute): string {
   switch (route.kind) {
     case 'home': {
       const params = new URLSearchParams();
-      if (route.pillar && route.pillar !== 'all') params.set('pillar', route.pillar);
       if (route.stream && route.stream !== 'all') params.set('stream', route.stream);
       if (route.allDashboards) params.set('allDashboards', '1');
       if (route.allFeed) params.set('allFeed', '1');
@@ -199,6 +185,137 @@ export function buildAppRouteHash(route: ParsedAppRoute): string {
   }
 }
 
+/** Decodes one part of an address, or null when its percent-encoding is broken. */
+function decodeSegment(segment: string): string | null {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    // Expected: a mistyped or cut-off link; the caller shows the not-found page
+    return null;
+  }
+}
+
+/** A trimmed parameter of at most `maxLength` characters, or undefined when empty. */
+function readTextParam(params: URLSearchParams, name: string, maxLength: number): string | undefined {
+  return (params.get(name) ?? '').trim().slice(0, maxLength) || undefined;
+}
+
+/** A whole number above `floor`, or undefined: the default value never appears in an address. */
+function readNumberParam(params: URLSearchParams, name: string, floor: number): number | undefined {
+  const parsed = Number.parseInt(params.get(name) ?? '', 10);
+  return Number.isFinite(parsed) && parsed > floor ? parsed : undefined;
+}
+
+function readStreamParam(params: URLSearchParams): FeedStream | undefined {
+  const stream = (params.get('stream') ?? '').trim();
+  return VALID_STREAMS.has(stream) ? (stream as FeedStream) : undefined;
+}
+
+/** Copies only the parts that have a value, so routes compare equal without empty keys. */
+function definedOnly<T extends object>(parts: T): Partial<T> {
+  return Object.fromEntries(
+    Object.entries(parts).filter(([, value]) => value !== undefined)
+  ) as Partial<T>;
+}
+
+function parseHomeRoute(params: URLSearchParams): ParsedAppRoute {
+  const section = params.get('section');
+  return {
+    kind: 'home',
+    ...definedOnly({
+      stream: readStreamParam(params),
+      allDashboards: params.get('allDashboards') === '1' || undefined,
+      allFeed: params.get('allFeed') === '1' || undefined,
+      section: section === 'dashboards' || section === 'activity' ? section : undefined,
+    }),
+  };
+}
+
+function parseEntityRoute(segments: string[], params: URLSearchParams): ParsedAppRoute | null {
+  const archetype = decodeSegment(segments[1] ?? '');
+  const key = decodeSegment(segments.slice(2).join('/'))?.trim();
+  if (!archetype || !key || !VALID_ARCHETYPES.has(archetype)) return null;
+  const relState = definedOnly({
+    role: readTextParam(params, 'role', 80),
+    rq: readTextParam(params, 'rq', 120),
+    page: readNumberParam(params, 'page', 1),
+  });
+  return {
+    kind: 'archetype',
+    archetype: archetype as EntityArchetypeId,
+    key,
+    ...(Object.keys(relState).length > 0 ? { relState } : {}),
+  };
+}
+
+const EXPLORER_PARAMS = ['q', 'filter', 'tab', 'sort', 'page'];
+
+function parseDashboardRoute(segments: string[], params: URLSearchParams): ParsedAppRoute | null {
+  const insightId = decodeSegment(segments[1] ?? '')?.trim();
+  if (!insightId) return null;
+  if (!EXPLORER_PARAMS.some((name) => params.has(name))) return { kind: 'insight', insightId };
+  const dir = params.get('dir');
+  return {
+    kind: 'insight',
+    insightId,
+    explorer: {
+      query: readTextParam(params, 'q', 120) ?? '',
+      filter: (params.get('filter') || 'all').slice(0, 256),
+      ...definedOnly({
+        tab: readTextParam(params, 'tab', 64),
+        sort: readTextParam(params, 'sort', 64),
+        dir: dir === 'asc' || dir === 'desc' ? dir : undefined,
+        page: readNumberParam(params, 'page', 1),
+      }),
+    },
+  };
+}
+
+function parseSearchRoute(params: URLSearchParams): ParsedAppRoute {
+  const typeFilter = readTextParam(params, 'type', 80);
+  const limit = readNumberParam(params, 'limit', 18);
+  return {
+    kind: 'results',
+    query: (params.get('q') ?? '').trim(),
+    ...definedOnly({
+      typeFilter: typeFilter === 'all' ? undefined : typeFilter,
+      exact: params.get('exact') === '1' || undefined,
+      limit: limit && Math.min(limit, 200),
+    }),
+  };
+}
+
+/** The page an in-site path stands for, or null when there is none. */
+function parseRoutePath(segments: string[], params: URLSearchParams): ParsedAppRoute | null {
+  const isIndexPage = segments.length === 1;
+  switch (segments[0]) {
+    case undefined:
+      return parseHomeRoute(params);
+    case 'dashboards': {
+      const groupId = (params.get('group') ?? '').trim();
+      return isIndexPage ? { kind: 'dashboards', ...(groupId ? { groupId } : {}) } : null;
+    }
+    case 'topics':
+      return isIndexPage ? { kind: 'topics' } : null;
+    case 'activity':
+      return isIndexPage
+        ? { kind: 'activity', ...definedOnly({ stream: readStreamParam(params) }) }
+        : null;
+    case 'entity':
+      return parseEntityRoute(segments, params);
+    case 'dashboard':
+      return parseDashboardRoute(segments, params);
+    case 'topic': {
+      const topicId = decodeSegment(segments[1] ?? '')?.trim();
+      return topicId ? { kind: 'topic', topicId } : null;
+    }
+    case 'search':
+      return parseSearchRoute(params);
+    default:
+      return null;
+  }
+}
+
 /**
  * Parses `window.location.hash` back into a typed App view route so opening
  * any `<a href="#/...">` in a new tab or navigating Back/Forward lands on the
@@ -206,155 +323,21 @@ export function buildAppRouteHash(route: ParsedAppRoute): string {
  */
 export function parseAppHashRoute(rawHash: string): ParsedAppRoute | null {
   const hash = (rawHash || '').trim();
-  if (!hash || hash === '#' || hash === '#/') {
-    return { kind: 'home' };
-  }
-  if (hash === '#explore-dashboards') {
-    return { kind: 'dashboards' };
-  }
-  if (hash === '#recent-activity') {
-    return { kind: 'activity' };
-  }
-  if (!hash.startsWith('#/')) {
-    // Plain same-page anchor (e.g. #agency-oira-rules) — keep current view
-    return null;
-  }
+  if (!hash || hash === '#') return { kind: 'home' };
+  if (hash === '#explore-dashboards') return { kind: 'dashboards' };
+  if (hash === '#recent-activity') return { kind: 'activity' };
+  // Plain same-page anchor (e.g. #agency-oira-rules) — keep current view
+  if (!hash.startsWith('#/')) return null;
 
   const routePath = hash.slice(2);
   // Only the first "?" starts the query; a later one belongs to the text ("what is EPA?").
   const queryStart = routePath.indexOf('?');
   const pathPart = queryStart === -1 ? routePath : routePath.slice(0, queryStart);
-  const queryPart = queryStart === -1 ? undefined : routePath.slice(queryStart + 1);
+  const queryPart = queryStart === -1 ? '' : routePath.slice(queryStart + 1);
   const segments = pathPart.split('/').filter(Boolean);
-
-  if (segments.length === 0) {
-    const params = new URLSearchParams(queryPart ?? '');
-    const rawPillar = params.get('pillar') ?? '';
-    const rawStream = params.get('stream') ?? '';
-    const rawSection = params.get('section') ?? '';
-    const home: ParsedAppRoute = { kind: 'home' };
-    if (VALID_PILLARS.has(rawPillar)) home.pillar = rawPillar as InsightPillar;
-    if (VALID_STREAMS.has(rawStream)) home.stream = rawStream as FeedStream;
-    if (params.get('allDashboards') === '1') home.allDashboards = true;
-    if (params.get('allFeed') === '1') home.allFeed = true;
-    if (rawSection === 'dashboards' || rawSection === 'activity') {
-      home.section = rawSection;
-    }
-    return home;
-  }
-
-  if (segments[0] === 'dashboards' && segments.length === 1) {
-    const params = new URLSearchParams(queryPart ?? '');
-    const groupId = (params.get('group') ?? '').trim() || undefined;
-    return groupId ? { kind: 'dashboards', groupId } : { kind: 'dashboards' };
-  }
-
-  if (segments[0] === 'topics' && segments.length === 1) {
-    return { kind: 'topics' };
-  }
-
-  if (segments[0] === 'activity' && segments.length === 1) {
-    const params = new URLSearchParams(queryPart ?? '');
-    const rawStream = (params.get('stream') ?? '').trim();
-    return VALID_STREAMS.has(rawStream)
-      ? { kind: 'activity', stream: rawStream as FeedStream }
-      : { kind: 'activity' };
-  }
-
-  if (segments[0] === 'entity' && segments[1] && segments[2]) {
-    let archetype = '';
-    let key = '';
-    try {
-      archetype = decodeURIComponent(segments[1]);
-      key = decodeURIComponent(segments.slice(2).join('/'));
-    } catch {
-      // Expected: malformed percent-encoding in entity hash segment maps to not-found
-      return { kind: 'not-found', path: hash };
-    }
-    if (VALID_ARCHETYPES.has(archetype) && key.trim()) {
-      const params = new URLSearchParams(queryPart ?? '');
-      const role = (params.get('role') ?? '').trim().slice(0, 80) || undefined;
-      const rq = (params.get('rq') ?? '').trim().slice(0, 120) || undefined;
-      const parsedPage = Number.parseInt(params.get('page') || '1', 10);
-      const page = Number.isFinite(parsedPage) && parsedPage > 1 ? parsedPage : undefined;
-      const relState =
-        role || rq || page ? { role, rq, page } : undefined;
-      return {
-        kind: 'archetype',
-        archetype: archetype as EntityArchetypeId,
-        key: key.trim(),
-        ...(relState ? { relState } : {}),
-      };
-    }
-    return { kind: 'not-found', path: hash };
-  }
-
-  if (segments[0] === 'dashboard' && segments[1]) {
-    try {
-      const insightId = decodeURIComponent(segments[1]).trim();
-      const params = new URLSearchParams(queryPart);
-      if (
-        insightId &&
-        (params.has('q') ||
-          params.has('filter') ||
-          params.has('tab') ||
-          params.has('sort') ||
-          params.has('page'))
-      ) {
-        const query = (params.get('q') ?? '').trim().slice(0, 120);
-        const filter = (params.get('filter') || 'all').slice(0, 256);
-        const tab = (params.get('tab') || '').trim().slice(0, 64) || undefined;
-        const sort = (params.get('sort') || '').trim().slice(0, 64) || undefined;
-        const rawDir = params.get('dir');
-        const dir: 'asc' | 'desc' | undefined =
-          rawDir === 'asc' || rawDir === 'desc' ? rawDir : undefined;
-        const parsedPage = Number.parseInt(params.get('page') || '1', 10);
-        const page = Number.isFinite(parsedPage) && parsedPage > 1 ? parsedPage : undefined;
-        const explorer: ExplorerRequest = { query, filter };
-        if (tab) explorer.tab = tab;
-        if (sort) explorer.sort = sort;
-        if (dir) explorer.dir = dir;
-        if (page) explorer.page = page;
-        return {
-          kind: 'insight',
-          insightId,
-          explorer,
-        };
-      }
-      if (insightId) return { kind: 'insight', insightId };
-    } catch {
-      // Expected: malformed percent-encoding in dashboard hash segment maps to not-found
-      return { kind: 'not-found', path: hash };
-    }
-  }
-
-  if (segments[0] === 'topic' && segments[1]) {
-    try {
-      const topicId = decodeURIComponent(segments[1]).trim();
-      if (topicId) return { kind: 'topic', topicId };
-    } catch {
-      // Expected: malformed percent-encoding in topic hash segment maps to not-found
-      return { kind: 'not-found', path: hash };
-    }
-  }
-
-  if (segments[0] === 'search') {
-    const params = new URLSearchParams(queryPart ?? '');
-    const q = (params.get('q') ?? '').trim();
-    const typeFilter = (params.get('type') ?? '').trim().slice(0, 80) || undefined;
-    const exact = params.get('exact') === '1' ? true : undefined;
-    const rawLimit = Number.parseInt(params.get('limit') || '18', 10);
-    const limit = Number.isFinite(rawLimit) && rawLimit > 18 ? Math.min(rawLimit, 200) : undefined;
-    return {
-      kind: 'results',
-      query: q,
-      ...(typeFilter && typeFilter !== 'all' ? { typeFilter } : {}),
-      ...(exact ? { exact } : {}),
-      ...(limit ? { limit } : {}),
-    };
-  }
-
-  return { kind: 'not-found', path: hash };
+  return (
+    parseRoutePath(segments, new URLSearchParams(queryPart)) ?? { kind: 'not-found', path: hash }
+  );
 }
 
 /**

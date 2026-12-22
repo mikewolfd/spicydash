@@ -20,7 +20,6 @@ const noop = () => undefined;
 
 const BUDGET_INSIGHT: InsightDashboard = {
   id: 'federal-budget',
-  taskId: 'budget',
   pillar: 'fiscal',
   kicker: 'Spending',
   accentClass: 'text-ink-secondary',
@@ -227,6 +226,30 @@ describe('Home sections', () => {
     assert.ok(
       screen.getByText('Statement of Enforcement Policy on Pipeline Safety Management Systems')
     );
+  });
+
+  it('opens the table of the related dashboard that holds the record', async () => {
+    const { render, screen } = await import('@testing-library/react');
+    const { HomeActivityRow } = await import('./HomeActivityRow');
+    const report: LiveActivityItem = {
+      id: 'crpt-119hrpt412',
+      date: '2026-12-10',
+      branch: 'legislative',
+      stream: 'legislation',
+      title: 'Activities of the Committee on Agriculture',
+      entityName: 'Committee on Agriculture',
+      entitySubtitle: '',
+      outcome: '',
+      tone: 'neutral',
+      plainDetail: 'Committee activity report',
+      stafferCitation: '',
+      ddkTable: 'house_activity_reports',
+      targetInsightId: BUDGET_INSIGHT.id,
+      targetExplorer: { tab: 'reports' },
+    };
+    render(<HomeActivityRow item={report} insightsById={new Map([[BUDGET_INSIGHT.id, BUDGET_INSIGHT]])} />);
+    const hrefs = screen.getAllByRole('link').map((a) => a.getAttribute('href'));
+    assert.ok(hrefs.includes(`#/dashboard/${BUDGET_INSIGHT.id}?tab=reports`), hrefs.join(' '));
   });
 
   it('says so when policy areas fail to load and offers a retry', async () => {

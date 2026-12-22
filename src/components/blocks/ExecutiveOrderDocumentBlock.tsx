@@ -5,10 +5,12 @@ import { EoReferencesSection } from './eo/EoReferencesSection';
 
 interface ExecutiveOrderDocumentBlockProps {
   content: ExecutiveOrderDocumentContent;
+  orderNumber: string;
 }
 
 export function ExecutiveOrderDocumentBlock({
   content,
+  orderNumber,
 }: ExecutiveOrderDocumentBlockProps) {
   const hasReferences =
     content.mentionedAgencies.length > 0 ||
@@ -38,7 +40,7 @@ export function ExecutiveOrderDocumentBlock({
       )}
 
       {hasReferences && (
-        <EoReferencesSection content={content} />
+        <EoReferencesSection content={content} orderNumber={orderNumber} />
       )}
 
       {hasDocumentText && <EoDocumentBodySection content={content} />}

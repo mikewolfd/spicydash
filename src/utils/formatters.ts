@@ -102,7 +102,7 @@ const DIRECTIONAL_RELATIONSHIP_LABELS: Record<string, { fromSubject: string; fro
   linked_candidate_committee: { fromSubject: 'Linked candidate committee', fromObject: 'Linked candidate' },
   committee_member: { fromSubject: 'Committee membership', fromObject: 'Committee member' },
   appointed_to: { fromSubject: 'Appointed to', fromObject: 'Appointed official' },
-  appointed_by: { fromSubject: 'Appointed by', fromObject: 'Appointee' },
+  appointed_by: { fromSubject: 'Appointing president', fromObject: 'Appointed judge' },
   judge_of: { fromSubject: 'Court served on', fromObject: 'Judge' },
   lobbied_for: { fromSubject: 'Lobbied for', fromObject: 'Lobbyist' },
 };
@@ -198,7 +198,7 @@ const RELATIONSHIP_PROVENANCE: Record<string, RelationshipProvenance> = {
     reason: 'Listed as a corporate executive officer in SEC insider filings',
   },
   ultimate_parent: {
-    sourceLabel: 'Corporate registry',
+    sourceLabel: 'SAM.gov registration',
     reason: 'Parent company named in a SAM.gov registration',
   },
   subsidiary_of: {

@@ -12,6 +12,7 @@ import {
 } from '../../utils/destinationModel';
 import { normalizeAliasKey } from '../../utils/searchIntelligence';
 import { Button } from '../ui/Button';
+import { ChipRow } from '../ui/ChipRow';
 import { ExternalLink } from '../ui/ExternalLink';
 import { FilterChip } from '../ui/FilterChip';
 import { StatusBadge } from '../ui/StatusBadge';
@@ -132,6 +133,7 @@ function CorporateRegistrationGroupCard({
         <div className="mt-1 text-xs text-ink-secondary">
           {members.length} separate registrations share this name (not confirmed as the same legal entity).
         </div>
+        <MatchReason match={primary} />
       </div>
 
       {isExpanded && (
@@ -183,6 +185,17 @@ function CorporateRegistrationGroupCard({
   );
 }
 
+/** Why a record is in the results, so an unexpected name is not a mystery. */
+function MatchReason({ match }: { match: LiveSearchMatch }) {
+  const reason = match.matchReason ?? match.aliasNote;
+  if (!reason) return null;
+  return (
+    <div data-match-reason="true" className="mt-1 text-xs text-ink-muted">
+      {reason}
+    </div>
+  );
+}
+
 /** Link to a match's counterpart, such as the bill that enacted a law. */
 function RelatedRecordLink({ match }: { match: LiveSearchMatch }) {
   if (!match.relatedLabel || !match.relatedHref) return null;
@@ -211,6 +224,8 @@ function DirectoryMatchCard({ match, onOpenArchetype }: DirectoryMatchCardProps)
     isIdentifier: Boolean(match.identifierMatched),
   }).Icon;
   const displayTitle = formatDisplayRecordTitle(match.title);
+  // Some matches open a page of this site that is not a profile, such as a filtered dashboard
+  const isInternalUrl = Boolean(match.externalUrl?.startsWith('#/'));
   const hasRelated = Boolean(match.relatedLabel && match.relatedHref);
   const linkClass = hasRelated ? MATCH_CARD_BODY_CLASS : MATCH_CARD_CLASS;
 
@@ -228,10 +243,13 @@ function DirectoryMatchCard({ match, onOpenArchetype }: DirectoryMatchCardProps)
           {displayTitle}
         </div>
         <div className="mt-1 text-xs text-ink-secondary">{match.subtitle}</div>
+        <MatchReason match={match} />
       </div>
       <div className="mt-3 pt-2 border-t border-line-subtle flex items-center justify-between text-xs">
         <span className="inline-flex items-center gap-1 font-semibold text-link">
-          {match.externalUrl ? (
+          {isInternalUrl ? (
+            <span>{match.externalLabel || 'Open page'} →</span>
+          ) : match.externalUrl ? (
             <>
               <span>{match.externalLabel || 'Open official record'}</span>
               <ExternalLinkIcon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -246,7 +264,11 @@ function DirectoryMatchCard({ match, onOpenArchetype }: DirectoryMatchCardProps)
     </>
   );
 
-  const cardLink = match.externalUrl ? (
+  const cardLink = isInternalUrl ? (
+    <a href={match.externalUrl} data-record-class={match.archetype} className={linkClass}>
+      {body}
+    </a>
+  ) : match.externalUrl ? (
     <ExternalLink href={match.externalUrl} variant="plain" hideIcon className={linkClass}>
       {body}
     </ExternalLink>
@@ -334,6 +356,7 @@ function PrimaryWithGroupedSamCard({
           {displayTitle}
         </div>
         <div className="mt-1 text-xs text-ink-secondary">{primary.subtitle}</div>
+        <MatchReason match={primary} />
       </a>
 
       {isExpanded && (
@@ -441,37 +464,35 @@ export function SearchDirectoryMatchesSection({
       </div>
 
       {matchTypeBuckets.length > 1 && (
-        <div
-          role="group"
-          aria-label="Filter matching records by type"
-          className="mb-4 flex flex-wrap items-center gap-2"
-        >
-          <FilterChip
-            label="All types"
-            count={liveMatches.length}
-            selected={activeTypeFilter === 'all'}
-            onClick={() => onSelectTypeFilter('all')}
-          />
-          {matchTypeBuckets.map((bucket) => {
-            const vis = getArchetypeVisual(bucket.archetype, {
-              isIdentifier: bucket.isIdentifier,
-            });
-            const BucketIcon = vis.Icon;
-            return (
-              <FilterChip
-                key={bucket.key}
-                label={bucket.label}
-                count={bucket.matches.length}
-                selected={activeTypeFilter === bucket.key}
-                onClick={() => onSelectTypeFilter(bucket.key)}
-                icon={
-                  <BucketIcon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                }
-              />
-            );
-          })}
+        <div className="mb-4 space-y-2">
+          <ChipRow label="Filter matching records by type">
+            <FilterChip
+              label="All types"
+              count={liveMatches.length}
+              selected={activeTypeFilter === 'all'}
+              onClick={() => onSelectTypeFilter('all')}
+            />
+            {matchTypeBuckets.map((bucket) => {
+              const vis = getArchetypeVisual(bucket.archetype, {
+                isIdentifier: bucket.isIdentifier,
+              });
+              const BucketIcon = vis.Icon;
+              return (
+                <FilterChip
+                  key={bucket.key}
+                  label={bucket.label}
+                  count={bucket.matches.length}
+                  selected={activeTypeFilter === bucket.key}
+                  onClick={() => onSelectTypeFilter(bucket.key)}
+                  icon={
+                    <BucketIcon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  }
+                />
+              );
+            })}
+          </ChipRow>
           {activeFilterCount > 0 && (
-            <>
+            <div className="flex flex-wrap items-center gap-2">
               <span className="text-xs font-semibold text-link tabular-nums whitespace-nowrap">
                 {activeFilterCount} {activeFilterCount === 1 ? 'filter' : 'filters'} active
               </span>
@@ -486,7 +507,7 @@ export function SearchDirectoryMatchesSection({
                 <RotateCcw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 <span>Clear filters</span>
               </Button>
-            </>
+            </div>
           )}
         </div>
       )}

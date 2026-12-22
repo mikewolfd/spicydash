@@ -36,6 +36,7 @@ describe('App', () => {
   let failTopics = false;
   let topicsUpdatedDate = TOPICS_INDEX.updatedDate;
   let staleData: StaleDataNotice | undefined;
+  let missingParts: string[] | undefined;
 
   beforeEach(async () => {
     installTestDom();
@@ -46,6 +47,7 @@ describe('App', () => {
     failTopics = false;
     topicsUpdatedDate = TOPICS_INDEX.updatedDate;
     staleData = undefined;
+    missingParts = undefined;
     globalThis.fetch = (async (input: RequestInfo | URL) => {
       const url = new URL(String(input), 'http://localhost:3000');
       requests.push(url.host === 'localhost:3000' ? url.pathname : url.host);
@@ -57,7 +59,7 @@ describe('App', () => {
         case '/api/insights':
           return mockJsonResponse({ releaseId: RELEASE_ID, source: 'live', insights: [LIVE_BUDGET] });
         case '/api/insights/federal-budget':
-          return mockJsonResponse({ releaseId: RELEASE_ID, source: 'live', insight: LIVE_BUDGET, staleData });
+          return mockJsonResponse({ releaseId: RELEASE_ID, source: 'live', insight: LIVE_BUDGET, staleData, missingParts });
         case '/api/activity':
           return mockJsonResponse({ releaseId: RELEASE_ID, source: 'live', items: [] });
         case '/ddk-catalogs/spicy-regs/current.json':
@@ -119,6 +121,28 @@ describe('App', () => {
     staleData = { stale: true, asOf: '2026-12-18T09:30:00.000Z', sources: ['the data catalog'] };
     const screen = await openApp('#/dashboard/federal-budget');
     assert.ok(await screen.findByText(/Showing cached catalog data as of Dec 18, 2026/));
+  });
+
+  it('names the sources that are missing from a dashboard', async () => {
+    missingParts = ['FEC legal matters'];
+    const screen = await openApp('#/dashboard/federal-budget');
+    assert.ok(
+      await screen.findByText(/“FEC legal matters” could not be loaded right now, so its figures/)
+    );
+  });
+
+  it('puts the finding of a dashboard first under its title and never repeats it', async () => {
+    const screen = await openApp('#/dashboard/federal-budget');
+    const finding = await screen.findByText(/federal spending totaled \$7\.01T/);
+    const heading = screen.getByRole('heading', { level: 1 });
+    const lead = finding.closest('[data-lead-insight="true"]');
+    assert.ok(lead);
+    const main = heading.closest('main') ?? document.body;
+    const texts = Array.from(main.querySelectorAll('p')).filter(
+      (p) => heading.compareDocumentPosition(p) & Node.DOCUMENT_POSITION_FOLLOWING
+    );
+    assert.ok(texts[0] === lead, texts[0]?.textContent ?? 'no text');
+    assert.equal((main.textContent ?? '').split('federal spending totaled').length - 1, 1);
   });
 
   it('leaves out the update date of the topics page when the source gives none', async () => {

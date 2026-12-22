@@ -18,13 +18,6 @@ interface DossierRelationshipGroupRowProps {
   mergedDestinations: Record<string, CivicDestination>;
 }
 
-/** The grouping step writes this word when a record carries no role detail; it says nothing to a reader. */
-const NO_DETAIL_PLACEHOLDER = 'Recorded';
-
-function readableDetail(detail: string): string {
-  return detail === NO_DETAIL_PLACEHOLDER ? '' : detail;
-}
-
 function useRelationshipRowData(
   group: GroupedRelationship,
   activeRelationships: GraphEdgeRecord[]
@@ -48,6 +41,7 @@ function useRelationshipRowData(
           validFrom: primaryEdge.validFrom,
           validThrough: primaryEdge.validThrough,
           isCurrent: primaryEdge.isCurrent,
+          datePrecision: primaryEdge.datePrecision,
         })
       : group.dateSummary;
 
@@ -57,7 +51,7 @@ function useRelationshipRowData(
     isMulti,
     cleanName,
     contextualDate,
-    detailSummary: readableDetail(group.detailSummary),
+    detailSummary: group.detailSummary,
   };
 }
 
@@ -131,8 +125,7 @@ export function DossierRelationshipGroupRow({
               onClick={() => onToggle(group.groupKey)}
               aria-expanded={isExpanded}
               aria-controls={panelId}
-              aria-label={`${isExpanded ? 'Hide' : 'Show'} ${group.totalRecords} underlying records for ${cleanName}`}
-              className="mt-1 inline-flex min-h-7 items-center gap-1 text-xs font-medium text-link hover:underline rounded-sm cursor-pointer"
+              className="mt-1 inline-flex min-h-11 sm:min-h-7 items-center gap-1 text-xs font-medium text-link hover:underline rounded-sm cursor-pointer"
             >
               {isExpanded ? (
                 <ChevronDown className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -141,7 +134,8 @@ export function DossierRelationshipGroupRow({
               )}
               <span>
                 <span className="font-mono tabular-nums">{group.totalRecords}</span>{' '}
-                records on this page
+                records
+                <span className="sr-only"> for {cleanName}</span>
               </span>
             </button>
           )}
@@ -221,7 +215,7 @@ export function DossierRelationshipGroupRow({
                       )}
                     </span>
                     <span className="text-ink flex-1 min-w-0">
-                      {readableDetail(entry.detail)}
+                      {entry.detail}
                       {entry.conflictCount > 0 && (
                         <span className="ml-2 font-semibold text-info-ink">
                           Source disagreement
@@ -320,6 +314,7 @@ export function DossierRelationshipGroupCard({
             )}
             <span>
               {isExpanded ? 'Hide' : 'Show'} {group.totalRecords} records
+              <span className="sr-only"> for {cleanName}</span>
             </span>
           </button>
           {isExpanded && (
@@ -340,8 +335,8 @@ export function DossierRelationshipGroupCard({
                       ({entry.dateLabel})
                     </span>
                   </div>
-                  {readableDetail(entry.detail) && (
-                    <div className="text-ink-secondary">{readableDetail(entry.detail)}</div>
+                  {entry.detail && (
+                    <div className="text-ink-secondary">{entry.detail}</div>
                   )}
                   {entry.conflictCount > 0 && (
                     <div className="font-semibold text-info-ink">Source disagreement</div>

@@ -6,21 +6,23 @@ import {
 } from '../../utils/homepageFormatting';
 
 /**
- * Caption under a figure tile: where the number comes from and how old it is.
- * The tile's own typed date wins; otherwise the page's data date is shown. The
- * date is never dropped because of words that happen to be in the tile's text.
+ * Caption under a figure tile: where the number comes from. The page states its data date
+ * once, so a tile gives a date only when its own differs and its text does not say it.
  */
 export function buildStatSourceCaption(
-  stat: Pick<KeyStat, 'stafferNote' | 'asOfDate'>,
+  stat: Pick<KeyStat, 'stafferNote' | 'asOfDate'> &
+    Partial<Pick<KeyStat, 'value' | 'plainNote' | 'scopeNote'>>,
   context: { fallbackSourceTable?: string; pageDateLabel?: string }
 ): string | undefined {
+  const ownDate = stat.asOfDate ? formatReadableDate(stat.asOfDate) : '';
+  const alreadyShown = [context.pageDateLabel, stat.value, stat.plainNote, stat.scopeNote].some(
+    (text) => ownDate && text?.includes(ownDate)
+  );
   return (
     formatSourceAttributionLine({
       sourceTable: extractSourceTableFromNote(stat.stafferNote),
       fallbackSourceTable: context.fallbackSourceTable,
-      dataDateLabel: stat.asOfDate
-        ? `As of ${formatReadableDate(stat.asOfDate)}`
-        : context.pageDateLabel,
+      dataDateLabel: ownDate && !alreadyShown ? `As of ${ownDate}` : undefined,
       includePrefix: false,
     }) ?? undefined
   );

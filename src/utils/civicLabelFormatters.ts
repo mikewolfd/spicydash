@@ -5,6 +5,7 @@
 import { formatOrdinal } from './civicPrimitives.ts';
 import { FEDERAL_COURT_LABELS } from './federalCourtLabels.ts';
 import { isMostlyUppercase, normalizeDisplayName } from './displayNormalization.ts';
+import { formatRecordDate, formatRecordDateRange } from './recordDates.ts';
 
 export function formatAdministrationTag(raw: string | null | undefined): string {
   const cleaned = String(raw ?? '').replace(/\s+/g, ' ').trim();
@@ -220,10 +221,13 @@ export function formatRelationshipDateContext(params: {
   validFrom?: string | null;
   validThrough?: string | null;
   isCurrent?: boolean;
+  datePrecision?: string;
 }): string {
-  const { relationshipType, validFrom, validThrough, isCurrent } = params;
-  const from = formatCleanDateToken(validFrom);
-  const through = formatCleanDateToken(validThrough);
+  const { relationshipType, validFrom, validThrough, isCurrent, datePrecision } = params;
+  const from = validFrom ? formatRecordDate(validFrom, datePrecision) : '';
+  const through = validThrough ? formatRecordDate(validThrough, datePrecision) : '';
+  const range =
+    validFrom && validThrough ? formatRecordDateRange(validFrom, validThrough, datePrecision) : '';
 
   const isFilingEvent =
     relationshipType === 'former_official_of' ||
@@ -238,11 +242,11 @@ export function formatRelationshipDateContext(params: {
     relationshipType === 'served_at';
 
   if (from && relationshipType === 'appointed_to') {
-    return through && through !== from ? `Appointed ${from}–${through}` : `Appointed ${from}`;
+    return through && through !== from ? `Appointed ${range}` : `Appointed ${from}`;
   }
   if (from && through && from !== through) {
     const prefix = isService ? 'Served ' : '';
-    return `${prefix}${from}–${through}`;
+    return `${prefix}${range}`;
   }
   if (from && isCurrent) {
     return isService ? `Serving since ${from}` : `Active since ${from}`;

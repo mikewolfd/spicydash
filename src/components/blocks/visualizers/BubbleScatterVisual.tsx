@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import type { BubblePoint } from '../../../types/visualizations';
-import { computeBubbleScatterLayout } from '../../../utils/tableVisualizerGeometry';
+import { bubbleRadius, computeBubbleScatterLayout } from '../../../utils/tableVisualizerGeometry';
 import { CivicLink } from '../../CivicLink';
 import { ChartFrame, handleChartItemKeyDown } from '../../ui/ChartFrame';
 
@@ -16,14 +16,7 @@ export interface BubbleScatterVisualProps {
   points: BubblePoint[];
 }
 
-const MAX_BUBBLE_RADIUS = 27;
 const SIZE_KEY_SCALE = 0.5;
-
-/** Circle area is proportional to the value, measured from zero. */
-export function bubbleRadius(value: number, maxValue: number): number {
-  if (!Number.isFinite(value) || value <= 0 || maxValue <= 0) return 0;
-  return MAX_BUBBLE_RADIUS * Math.sqrt(value / maxValue);
-}
 
 /** Axis titles carry a scale note, such as "(log scale)", that does not belong beside one value. */
 function axisName(axisLabel: string): string {
@@ -331,9 +324,8 @@ export function BubbleScatterVisual({
             yTicks,
           })}
 
-          {plotted.map(({ pt, cx, cy }, idx) => {
+          {plotted.map(({ pt, cx, cy, r }, idx) => {
             const isActive = safeIdx === idx;
-            const r = bubbleRadius(pt.sizeValue, maxSize);
             return (
               <g
                 key={pt.id}

@@ -9,6 +9,7 @@ import type { DirectFederationLink } from './federationGraph.ts';
 import {
   buildDrawerSnippets,
   buildUnifiedDrawerJoins,
+  partitionPreviewColumns,
   resolveDrawerTabState,
 } from './drawerSnippetBuilder.ts';
 
@@ -125,4 +126,13 @@ test('the Python tab does not promise one library', () => {
     const { availableTabs } = resolveDrawerTabState(mode, 'python', snippets);
     assert.equal(availableTabs.find((tab) => tab.id === 'python')?.label, 'Python');
   }
+});
+
+test('internal columns stay behind the technical toggle', () => {
+  const columns = ['drug_name', 'observation_id', '_row', 'source_locator', 'ingested_on', 'raw_json', 'total_spending'];
+  const row = Object.fromEntries(columns.map((c) => [c, '1']));
+  assert.deepEqual(partitionPreviewColumns(columns, [row]), {
+    readableColumns: ['drug_name', 'total_spending'],
+    technicalColumns: ['observation_id', '_row', 'source_locator', 'ingested_on', 'raw_json'],
+  });
 });

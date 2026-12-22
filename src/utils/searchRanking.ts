@@ -134,7 +134,7 @@ function scoreIdentifierMatch(match: RankableSearchMatch, parsed: ParsedStructur
   }
 }
 
-function scoreTitleMatch(query: string, normQ: string, match: RankableSearchMatch): number {
+function scoreTitleMatch(normQ: string, match: RankableSearchMatch): number {
   const titleNorm = normalizeAliasKey(match.title);
   if (titleNorm === normQ) return 240;
   if (baseName(titleNorm) === normQ) return 225;
@@ -218,7 +218,7 @@ function scoreMatchRelevance(
   let score =
     ARCHETYPE_AUTHORITY[match.archetype] * 0.25 +
     scoreIdentifierMatch(match, parsed) +
-    scoreTitleMatch(query, normQ, match) +
+    scoreTitleMatch(normQ, match) +
     scoreLawAcronym(normQ, match);
 
   if (match.engineGroup === 'organizations') score += scoreOrganizationMatch(normQ, match);

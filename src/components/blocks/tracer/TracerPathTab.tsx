@@ -16,7 +16,6 @@ import { TracerNodeAutocomplete } from './TracerNodeAutocomplete';
 import {
   TracerNodeLink,
   type NodeDestinations,
-  type WithNodeDestinations,
 } from './TracerNodeLink';
 
 interface TracerPathTabProps {
@@ -27,7 +26,7 @@ interface TracerPathTabProps {
   maxHops: number;
   loading: boolean;
   slow?: boolean;
-  result: (GraphPathResult & WithNodeDestinations) | null;
+  result: GraphPathResult | null;
   error: string | null;
   errorRetryable?: boolean;
   summary: GraphSummaryResponse | null;
@@ -93,7 +92,7 @@ function PathAnswer({
   result,
   anchorKey,
 }: {
-  result: GraphPathResult & WithNodeDestinations;
+  result: GraphPathResult;
   anchorKey?: string;
 }) {
   const chain = buildOrderedPathChain(result);

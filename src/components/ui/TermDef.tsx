@@ -120,8 +120,10 @@ export function TermDef({ term, children, className = '' }: TermDefProps) {
     return <>{children ?? term}</>;
   }
 
+  // The word keeps its own size in the sentence. The ::after box widens only the area that
+  // answers a tap: 44px on phones, 24px elsewhere.
   return (
-    <span ref={rootRef} className={`relative inline-block ${className}`.trim()}>
+    <span ref={rootRef} className={`relative inline ${className}`.trim()}>
       <button
         type="button"
         aria-expanded={open}
@@ -131,7 +133,7 @@ export function TermDef({ term, children, className = '' }: TermDefProps) {
           e.stopPropagation();
           setOpen((prev) => !prev);
         }}
-        className="inline-flex min-h-11 min-w-11 sm:min-h-6 sm:min-w-6 -my-2.5 sm:-my-0.5 px-1 sm:px-0.5 items-center justify-center align-baseline text-inherit font-inherit hover:text-link focus:outline-none focus:ring-2 focus:ring-accent-line rounded-sm cursor-help"
+        className="relative align-baseline text-inherit font-inherit hover:text-link focus:outline-none focus:ring-2 focus:ring-accent-line rounded-sm cursor-help after:absolute after:left-1/2 after:top-1/2 after:h-11 after:w-11 after:min-w-full after:-translate-x-1/2 after:-translate-y-1/2 sm:after:h-6 sm:after:w-6 after:content-['']"
       >
         <span className="border-b border-dotted border-ink-muted hover:border-accent-line leading-tight">
           {children ?? entry.term}

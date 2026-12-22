@@ -56,11 +56,6 @@ interface RawCatalogDdk {
   }[];
 }
 
-/** Table info that also lists every data file, for tables split across several. */
-interface SplitTableInfo extends LiveDdkTableInfo {
-  parquetUrls?: string[];
-}
-
 function normalizeDatasetToTable(datasetId: string): string {
   return datasetId.replace(/-/g, '_');
 }
@@ -81,7 +76,7 @@ export function parseLiveDdkIndex(
     totalRows += rowCount;
     totalFiles += fileCount;
 
-    const info: SplitTableInfo = {
+    const info: LiveDdkTableInfo = {
       tableName: lt.table_name,
       rowCount,
       sizeBytes,
@@ -424,7 +419,7 @@ export interface DdkEtlSnippets {
 }
 
 /** Every known file of a table, or only its first when the full list is not available. */
-function listParquetUrls(live: SplitTableInfo | undefined, fallbackUrl?: string): string[] {
+function listParquetUrls(live: LiveDdkTableInfo | undefined, fallbackUrl?: string): string[] {
   if (live?.parquetUrls?.length) return live.parquetUrls;
   const url = live?.parquetUrl || fallbackUrl;
   return url ? [url] : [];
@@ -545,7 +540,7 @@ export function buildTableSnippets(
 ): DdkEtlSnippets {
   const tableRef =
     tables.find((t) => t.tableName === tableName) ?? tables[0];
-  const live: SplitTableInfo | undefined = liveIndex?.byTableName[tableRef.tableName];
+  const live: LiveDdkTableInfo | undefined = liveIndex?.byTableName[tableRef.tableName];
   const fileCount = live?.fileCount ?? 1;
   const parquetUrls = listParquetUrls(live, tableRef.parquetUrl);
   const icebergUrl = live?.icebergMetadataUrl;

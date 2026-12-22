@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import type { DashboardExploreResponse } from '../../../types/entities';
-import type { DataTableRow, DataTableSection } from '../../../types/visualizations';
+import type { DataTableRow, DataTableSection, TableVisualConfig } from '../../../types/visualizations';
 import type { ExplorerRequest } from '../../../utils/destinationModel';
 import { installTestDom, uninstallTestDom } from '../../../test/domSetup';
 import { sortTableRows } from './sortTableRows';
@@ -150,7 +150,7 @@ describe('dashboard tables', () => {
       <DataTableBlock
         section={{
           ...TESTIMONY_TABLE,
-          visual: { kind: 'range-bar', minBound: 1, maxBound: 2, ticks: [], legend: [], items: [] },
+          visual: { kind: 'range-bar', items: [] } as unknown as TableVisualConfig,
         }}
       />
     );
@@ -163,7 +163,7 @@ describe('dashboard tables', () => {
     const rtl = await import('@testing-library/react');
     const { ExplorerFilterBar } = await import('../explorer/ExplorerFilterBar');
     const updates: Partial<ExplorerRequest>[] = [];
-    rtl.render(
+    const { unmount } = rtl.render(
       <ExplorerFilterBar
         data={overrides.data ?? EXPLORER_DATA}
         loading={false}
@@ -179,7 +179,7 @@ describe('dashboard tables', () => {
         onPushUpdate={(patch) => updates.push(patch)}
       />
     );
-    return { ...rtl, updates };
+    return { ...rtl, updates, unmount };
   }
 
   it('does not count words that are still being typed as a filter', async () => {
@@ -204,6 +204,32 @@ describe('dashboard tables', () => {
     fireEvent.click(meetings);
     assert.equal(updates[0].sort, '');
     assert.equal(updates[0].tab, 'meetings');
+  });
+
+  it('says why a download failed, and stops one when the reader leaves', async () => {
+    const { fireEvent, screen, unmount } = await renderFilterBar();
+    const originalFetch = globalThis.fetch;
+    const originalError = console.error;
+    console.error = () => undefined;
+    try {
+      globalThis.fetch = async () =>
+        new Response('a\n1\n', { headers: { 'content-type': 'text/csv', 'x-export-row-count': '3' } });
+      fireEvent.click(screen.getByRole('button', { name: /CSV/ }));
+      assert.ok(await screen.findByText('The download stopped before every row arrived. Please try again.'));
+
+      let signal: AbortSignal | null | undefined;
+      globalThis.fetch = (_url, init) => {
+        signal = init?.signal;
+        return new Promise<Response>(() => undefined);
+      };
+      fireEvent.click(screen.getByRole('button', { name: /CSV/ }));
+      assert.equal(signal?.aborted, false);
+      unmount();
+      assert.equal(signal?.aborted, true);
+    } finally {
+      globalThis.fetch = originalFetch;
+      console.error = originalError;
+    }
   });
 
   it('offers sorting in the explorer on a phone', async () => {

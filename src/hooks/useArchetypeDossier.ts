@@ -10,7 +10,7 @@ import {
   fetchBillPublisherSummary,
   fetchEntityRelationshipsPage,
 } from '../utils/multiCatalogClient';
-import { groupProfileRelationships } from '../utils/relationshipGrouping';
+import { groupProfileRelationships, resolveSelfSide } from '../utils/relationshipGrouping';
 import { classifyFetchError } from '../utils/userSafeError';
 import { useSlowLoading } from './useSlowLoading';
 
@@ -43,22 +43,21 @@ function computeRoleFilterOptions(
     if (prev) prev.count += 1;
     else counts.set(id, { id, label: `${label}, loaded`, count: 1 });
   };
-  const selfIdSet = new Set(
-    [dossier?.key, dossier?.graphNodeId]
-      .map((v) => v?.trim().toLowerCase())
-      .filter((v): v is string => Boolean(v))
-  );
   let conflictRows = 0;
   for (const edge of rels) {
     if (edge.conflict) conflictRows += 1;
-    const objectIsSelf = selfIdSet.has(edge.objectId.trim().toLowerCase());
+    const selfSide = resolveSelfSide(edge, {
+      dossierKey: dossier?.key ?? '',
+      graphNodeId: dossier?.graphNodeId,
+      selfTitle: dossier?.title,
+    });
     if (edge.relationshipType === 'committee_member') {
       if (edge.isCurrent) bump('committee_member:current', 'Current membership');
       else bump('committee_member:former', 'Former membership');
-    } else if (edge.relationshipType === 'ultimate_parent' && objectIsSelf) {
+    } else if (edge.relationshipType === 'ultimate_parent' && selfSide === 'object') {
       bump('subsidiary_of', 'Subsidiary');
     } else {
-      bump(edge.relationshipType, formatRelationshipLabel(edge.relationshipType));
+      bump(edge.relationshipType, formatRelationshipLabel(edge.relationshipType, selfSide ?? undefined));
     }
   }
   const items = Array.from(counts.values()).sort((a, b) => b.count - a.count);

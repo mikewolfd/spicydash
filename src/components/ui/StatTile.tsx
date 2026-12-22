@@ -28,6 +28,9 @@ const VALUE_TONE_CLASSES: Record<NonNullable<StatTileProps['tone']>, string> = {
   teal: 'text-info-ink',
 };
 
+/** Longer values, such as the name of a law, wrap instead of widening the page. */
+const LONGEST_ONE_LINE_VALUE = 12;
+
 export function StatTile({
   label,
   value,
@@ -46,7 +49,16 @@ export function StatTile({
   const isInteractive = Boolean(href || onClick);
   const effectiveToneClass = isInteractive ? 'text-link' : VALUE_TONE_CLASSES[tone];
   const formattedCoverage = coverage ? formatCoverageStatDisplay(coverage) : null;
-  const displayedValue = formattedCoverage ? formattedCoverage.displayValue : value;
+  // The count of a complete source is not always the figure: dollars and dates keep their own value.
+  const hasOwnValue = String(value ?? '').trim() !== '';
+  const displayedValue =
+    formattedCoverage && !(formattedCoverage.isExactCount && hasOwnValue)
+      ? formattedCoverage.displayValue
+      : value;
+  const valueSizeClass =
+    String(displayedValue).length > LONGEST_ONE_LINE_VALUE
+      ? 'text-base sm:text-lg leading-snug break-words min-w-0'
+      : 'text-lg sm:text-xl whitespace-nowrap';
   const displayedScopeNote = scopeNote ?? formattedCoverage?.scopeNote;
   const displayedUnit =
     formattedCoverage && !formattedCoverage.isExactCount ? undefined : unit;
@@ -66,7 +78,7 @@ export function StatTile({
       </div>
       <div className="mt-1.5 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 min-w-0">
         <span
-          className={`font-mono text-lg sm:text-xl font-semibold tabular-nums whitespace-nowrap ${effectiveToneClass}`}
+          className={`font-mono font-semibold tabular-nums ${valueSizeClass} ${effectiveToneClass}`}
         >
           {displayedValue}
         </span>

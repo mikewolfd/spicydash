@@ -6,12 +6,11 @@ import { StatusBadge } from '../../ui/StatusBadge';
 import {
   isOrganizationKind,
   TracerNodeLink,
-  type WithNodeDestinations,
 } from './TracerNodeLink';
 
 interface TracerKeystonesTabProps {
   displayAnchor: string;
-  analysis: (GraphNeighborhoodAnalysis & WithNodeDestinations) | null;
+  analysis: GraphNeighborhoodAnalysis | null;
   analysisLoading: boolean;
   analysisSlow?: boolean;
   analysisError?: string | null;

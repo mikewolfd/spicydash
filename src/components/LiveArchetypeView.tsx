@@ -474,7 +474,7 @@ function ProfileAppearsInSection({ dossier }: { dossier: LiveArchetypeDossier })
             <li key={item.slug}>
               <a
                 href={item.href}
-                className="flex h-full items-center justify-between gap-3 rounded-md border border-line bg-subtle px-3 py-2.5 text-sm transition-colors hover:border-accent-line hover:bg-card"
+                className="flex h-full min-h-11 items-center justify-between gap-3 rounded-md border border-line bg-subtle px-3 py-2.5 text-sm transition-colors hover:border-accent-line hover:bg-card"
               >
                 <span className="font-medium text-link hover:underline min-w-0 truncate">
                   {item.title}
@@ -494,7 +494,7 @@ function ProfileAppearsInSection({ dossier }: { dossier: LiveArchetypeDossier })
             <a
               key={t.slug}
               href={t.href}
-              className="inline-flex min-h-8 items-center rounded-md border border-line bg-subtle px-2.5 text-xs font-medium text-link hover:border-accent-line hover:underline"
+              className="inline-flex min-h-11 sm:min-h-8 items-center rounded-md border border-line bg-subtle px-2.5 text-xs font-medium text-link hover:border-accent-line hover:underline"
             >
               {t.name}
             </a>
@@ -504,9 +504,6 @@ function ProfileAppearsInSection({ dossier }: { dossier: LiveArchetypeDossier })
     </section>
   );
 }
-
-/** A table whose server builder also sends the date of its own source. */
-type DatedTable = DataTableSection & { asOfDate?: string };
 
 const RELATIONSHIP_SOURCE_RE = /projected[-_]relationships$/;
 
@@ -544,7 +541,7 @@ function DossierEvidenceBlocks({
   const relationshipDateLabel =
     savedDataLabel ??
     (dossier.asOfDate ? `As of ${formatReadableDate(dossier.asOfDate)}` : undefined);
-  const tableDateLabel = (tbl: DatedTable) => {
+  const tableDateLabel = (tbl: DataTableSection) => {
     if (savedDataLabel) return savedDataLabel;
     if (tbl.asOfDate) return `As of ${formatReadableDate(tbl.asOfDate)}`;
     return RELATIONSHIP_SOURCE_RE.test(tbl.sourceTable ?? '') ? relationshipDateLabel : undefined;
@@ -568,7 +565,7 @@ function DossierEvidenceBlocks({
       />
 
       {dossier.documentContent && (
-        <ExecutiveOrderDocumentBlock content={dossier.documentContent} />
+        <ExecutiveOrderDocumentBlock content={dossier.documentContent} orderNumber={dossier.key} />
       )}
 
       {dossier.archetype === 'federal-agency' &&

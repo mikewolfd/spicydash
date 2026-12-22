@@ -13,7 +13,7 @@ import {
   resolvePrecomputedTrail,
 } from './precomputedTrails.ts';
 import { DASHBOARD_CATALOG_BY_SLUG } from '../data/dashboardCatalog.ts';
-import { ALL_22_ARCHETYPES } from '../data/archetypeRegistry.ts';
+import { ALL_ARCHETYPES } from '../data/archetypeRegistry.ts';
 import type { FederationGraphPayload } from '../types/catalog.ts';
 import type { InsightDashboard } from '../types/entities.ts';
 
@@ -253,7 +253,7 @@ test('buildAllPrecomputedTrails produces 12 clean citizen-safe trails without em
 });
 
 test('every trail points at dashboards and record types that exist', () => {
-  const archetypes = new Set<string>(ALL_22_ARCHETYPES.map((a) => a.id));
+  const archetypes = new Set<string>(ALL_ARCHETYPES.map((a) => a.id));
   for (const spec of NAMED_CIVIC_TRAIL_SPECS) {
     assert.ok(spec.insightIds.length > 0, spec.id);
     for (const id of spec.insightIds) {
@@ -361,7 +361,6 @@ test('Unverified paths leave dashboard measures and table columns unchanged', ()
   const trails = buildAllPrecomputedTrails(null);
   const sampleInsight: InsightDashboard = {
     id: 'federal-rulemaking',
-    taskId: 'rulemaking-pipeline',
     pillar: 'rulemaking',
     kicker: 'Agencies & Rules',
     accentClass: 'text-forest',

@@ -134,6 +134,7 @@ export function HomeActivityRow({ item, insightsById }: HomeActivityRowProps) {
                   destination={{
                     kind: 'dashboard',
                     insightId: item.targetInsightId,
+                    explorer: item.targetExplorer,
                   }}
                   text={targetInsightTitle}
                   className="font-medium"

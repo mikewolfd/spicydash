@@ -46,7 +46,7 @@ export function Breadcrumb({ items, className = '' }: BreadcrumbProps) {
                     e.preventDefault();
                     item.onClick();
                   }}
-                  className="inline-flex min-h-7 items-center text-link underline-offset-2 hover:underline rounded-sm break-words min-w-0"
+                  className="inline-flex min-h-11 min-w-6 sm:min-h-7 items-center text-link underline-offset-2 hover:underline rounded-sm break-words"
                 >
                   {item.label}
                 </a>

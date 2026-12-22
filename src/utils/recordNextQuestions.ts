@@ -23,7 +23,8 @@ import {
   SUPREME_COURT_VOTES,
   TABLE_QUESTIONS,
 } from './recordQuestionCatalog.ts';
-import { formatRecordDate, isCurrentRole } from './relationshipGrouping.ts';
+import { formatRecordDate } from './recordDates.ts';
+import { isCurrentRole } from './relationshipGrouping.ts';
 
 const MAX_QUESTIONS = 3;
 const MIN_QUESTIONS = 2;
