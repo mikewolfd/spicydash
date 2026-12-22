@@ -207,6 +207,13 @@ export interface LiveArchetypeDossier {
   staleData?: StaleDataNotice;
 }
 
+/** A member's voting record, which loads after the rest of the profile. */
+export interface MemberVotesPayload {
+  /** Counts over every vote on file. Empty when there are none. */
+  stats: KeyStat[];
+  table: DataTableSection;
+}
+
 export interface LiveActivityItem {
   id: string;
   date: string;
