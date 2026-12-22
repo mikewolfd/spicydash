@@ -234,14 +234,6 @@ export interface SenateDisclosureTxRow {
   amount_upper_usd?: number | string | null;
 }
 
-export interface HouseDisclosureReportRow {
-  extraction_status?: string | null;
-  index_year?: number | bigint | string | null;
-  transaction_count?: number | bigint | string | null;
-  filer_name_raw?: string | null;
-  state_district_raw?: string | null;
-}
-
 export interface ScorecardPublisherRow {
   publisher_id?: string | null;
   name?: string | null;

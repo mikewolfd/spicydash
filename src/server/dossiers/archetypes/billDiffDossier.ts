@@ -15,7 +15,6 @@ import {
   normalizeDisplayName,
 } from '../../../utils/displayNormalization.ts';
 import {
-  formatBillVersionCode,
   formatCleanDateToken,
 } from '../../../utils/civicLabelFormatters.ts';
 import {
@@ -29,6 +28,7 @@ import {
 import { logDegradedRead } from '../../logger.ts';
 import { getLiveManifest } from '../../manifestService.ts';
 import { formatCongressFilter, formatCongressSession } from '../../topics.ts';
+import { billVersionLabel } from '../../billVersions.ts';
 import {
   stripDossierHtml,
   type RawDossierRow,
@@ -214,7 +214,7 @@ export function buildBillDiffTables(
       rows: matchedDiffs.map((d, idx) => ({
         id: `bdiff-${idx}`,
         cells: {
-          transition: `${formatBillVersionCode(s(d.from_version_code))} → ${formatBillVersionCode(s(d.to_version_code))}`,
+          transition: `${billVersionLabel(s(d.from_version_code))} → ${billVersionLabel(s(d.to_version_code))}`,
           dates: `${formatCleanDateToken(s(d.from_version_date)) || '—'} → ${formatCleanDateToken(s(d.to_version_date)) || '—'}`,
           added: `+${n(d.added_count).toLocaleString('en-US')}`,
           modified: n(d.modified_count).toLocaleString('en-US'),
@@ -260,7 +260,7 @@ export function buildBillDiffTables(
           cellSubtext:
             s(it.from_version_code) && s(it.to_version_code)
               ? {
-                  sec: `${formatBillVersionCode(s(it.from_version_code))} → ${formatBillVersionCode(s(it.to_version_code))}`,
+                  sec: `${billVersionLabel(s(it.from_version_code))} → ${billVersionLabel(s(it.to_version_code))}`,
                 }
               : undefined,
         };
@@ -360,7 +360,7 @@ export function summarizeSectionChanges(
     return {
       label: 'Changed sections',
       count: changed(firstToFinal),
-      note: `Sections added, modified, or removed from ${formatBillVersionCode(firsts[0])} to ${formatBillVersionCode(finals[0])}.`,
+      note: `Sections added, modified, or removed from ${billVersionLabel(firsts[0])} to ${billVersionLabel(finals[0])}.`,
     };
   }
   return {

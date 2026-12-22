@@ -7,7 +7,7 @@ import {
   formatUtcShortDate,
 } from '../../../utils/civicPrimitives.ts';
 import { composeOfficialSourceLink } from '../../../utils/officialUrlComposer.ts';
-import { countStat } from '../insightStats.ts';
+import { countStat, type KeyedStat } from '../insightStats.ts';
 import {
   makeBars,
   readableSpan,
@@ -146,6 +146,16 @@ export function transformExecLegFriction(
     ? `${top.name} signed ${top.orders.toLocaleString('en-US')} of the ${orderCount.toLocaleString('en-US')} executive orders on record${firstSigned ? ` since ${formatUtcShortDate(firstSigned)}` : ''}`
     : `${orderCount.toLocaleString('en-US')} executive orders are on record`;
 
+  const latestOrder: KeyedStat = {
+    key: 'latest-order',
+    label: 'Latest order signed',
+    value: latestSigned ? formatUtcShortDate(latestSigned) : 'Undated',
+    unitKind: 'date',
+    asOfDate: latestSigned || undefined,
+    plainNote: latest ? `EO ${str(latest.executive_order_number)}` : 'No numbered order',
+    scopeNote: latestPublished ? `Published ${formatUtcShortDate(latestPublished)}` : undefined,
+    stafferNote: 'executive_order_observations · latest signing date',
+  };
   return {
     ...base,
     updatedDate,
@@ -179,15 +189,7 @@ export function transformExecLegFriction(
         plainNote: 'Official positions sent to Congress on pending bills',
         stafferNote: 'administration_policy_statements · rows',
       }),
-      {
-        label: 'Latest order signed',
-        value: latestSigned ? formatUtcShortDate(latestSigned) : 'Undated',
-        unitKind: 'date',
-        asOfDate: latestSigned || undefined,
-        plainNote: latest ? `EO ${str(latest.executive_order_number)}` : 'No numbered order',
-        scopeNote: latestPublished ? `Published ${formatUtcShortDate(latestPublished)}` : undefined,
-        stafferNote: 'executive_order_observations · latest signing date',
-      },
+      latestOrder,
       countStat({
         key: 'presidents',
         label: 'Presidents covered',

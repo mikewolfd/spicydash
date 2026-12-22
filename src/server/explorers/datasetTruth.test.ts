@@ -372,12 +372,13 @@ describe('lifecycle changes', () => {
     const dataset = buildLifecycleExplorerDataset(
       collectAgencyChanges({
         agencies: names.map((name) => ({ resource_iri: `urn:${name}`, name })),
-        agencyEvents: names.map((name) => ({ event_id: 'same-event', effective_date: '2002-04-18', date_basis: 'the order', originals: [`urn:${name}`], result: 'urn:Commerce' })),
+        agencyEvents: names.map((name) => ({ event_id: 'same-event', effective_date: '2002-04-18', date_basis: 'the one public record in hand; eCFR refused the fetch', originals: [`urn:${name}`], result: 'urn:Commerce' })),
       } as unknown as ExplorerMultiCatalogData),
       'agencies'
     );
     assert.equal(dataset.rows.length, 3);
     assert.equal(dataset.sourceTotalRows, 3);
+    assert.doesNotMatch(JSON.stringify(dataset), /in hand|refused/);
   });
 });
 

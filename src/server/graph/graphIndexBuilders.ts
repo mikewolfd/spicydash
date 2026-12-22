@@ -71,11 +71,23 @@ export function uniqueCommitteeByName(committees: CommitteeEntry[], normalized: 
   return matches.length === 1 ? matches[0] : undefined;
 }
 
+/** "1251", "note" or "App." from a section field that can carry a stray bracket. */
+function withoutStrayBracket(raw: string): string {
+  const text = raw.trim();
+  return text.includes(')') && !text.includes('(') ? text.replace(/\)+$/, '').trim() : text;
+}
+
+/** "33 U.S.C. § 1251", "48 U.S.C. note" (a note is not a section), "Title 42", or '' without a title. */
+export function citeUsCode(act: Pick<RefspecPopularActRow, 'usc_title' | 'usc_section'>): string {
+  if (!act.usc_title) return '';
+  const section = withoutStrayBracket(act.usc_section ?? '');
+  if (!section) return `Title ${act.usc_title}`;
+  return /^\d/.test(section) ? `${act.usc_title} U.S.C. § ${section}` : `${act.usc_title} U.S.C. ${section}`;
+}
+
 export function formatUscCitation(act: RefspecPopularActRow | undefined): string {
   if (!act) return 'U.S. Code';
-  if (act.usc_title && act.usc_section) {
-    return `${act.usc_title} U.S.C. § ${act.usc_section}`;
-  }
+  if (act.usc_title && act.usc_section) return citeUsCode(act);
   if (act.usc_title) return `Title ${act.usc_title} U.S.C.`;
   if (act.table3_key) return `Table III key ${act.table3_key}`;
   return 'U.S. Code cross-reference';
@@ -91,7 +103,7 @@ export function formatStatutesAtLarge(act: RefspecPopularActRow | undefined): st
 export function formatPopularActSubtitle(act: RefspecPopularActRow): string {
   const parts: string[] = [];
   if (act.usc_title && act.usc_section) {
-    parts.push(`${act.usc_title} U.S.C. § ${act.usc_section}`);
+    parts.push(citeUsCode(act));
   } else if (act.usc_title) {
     parts.push(`Title ${act.usc_title} U.S.C.`);
   }

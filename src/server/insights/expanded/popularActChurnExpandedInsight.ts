@@ -3,25 +3,13 @@ import type { InsightDashboard } from '../../../types/entities.ts';
 import { composeOfficialSourceLink } from '../../../utils/officialUrlComposer.ts';
 import { mergeCompatiblePopularActRows } from '../../../utils/popularActsMerge.ts';
 import { sourceTables } from '../../dashboardSources.ts';
+import { citeUsCode, formatStatutesAtLarge } from '../../graph/graphIndexBuilders.ts';
 import type { RefspecPopularActRow } from '../../graph/graphTypes.ts';
 import { countStat } from '../insightStats.ts';
 import type { ExpandedGraphHydrationContext } from './expandedGraphHelpers.ts';
 import { uscTitleLabel } from './uscTitles.ts';
 
 const NEWEST_LAWS = 15;
-
-/** "1251", "note" or "App." from a section field that can carry a stray bracket. */
-function withoutStrayBracket(raw: string): string {
-  const text = raw.trim();
-  return text.includes(')') && !text.includes('(') ? text.replace(/\)+$/, '').trim() : text;
-}
-
-function uscCitation(act: RefspecPopularActRow): string {
-  const section = withoutStrayBracket(act.usc_section);
-  return /^\d/.test(section)
-    ? `${act.usc_title} U.S.C. § ${section}`
-    : `${act.usc_title} U.S.C. ${section}`;
-}
 
 /** Congress and law number of a modern public law. Older laws are cited by chapter. */
 function publicLawNumber(act: RefspecPopularActRow): [congress: number, law: number] | null {
@@ -36,10 +24,8 @@ function lawLabel(act: RefspecPopularActRow): string {
 }
 
 function toLawRow(act: RefspecPopularActRow, idx: number): DataTableRow {
-  const usc = uscCitation(act);
-  const stat = act.statutes_at_large_volume
-    ? `${act.statutes_at_large_volume} Stat. ${act.statutes_at_large_page}`
-    : '';
+  const usc = citeUsCode(act);
+  const stat = formatStatutesAtLarge(act);
   const uscLink = /§/.test(usc) ? composeOfficialSourceLink(usc, 'usc') : null;
   const statLink = stat ? composeOfficialSourceLink(stat, 'stat') : null;
   const lawLink = publicLawNumber(act) ? composeOfficialSourceLink(act.table3_key, 'table3') : null;

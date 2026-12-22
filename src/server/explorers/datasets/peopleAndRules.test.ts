@@ -8,7 +8,8 @@ import { createMemberSeatLookup } from './memberSeatLookup.ts';
 import { transformInsiderLinkRows } from './ownershipInterlocksExplorer.ts';
 import { parseSourceStatements, transformSourceConflictRows } from './preFlaggedConflictsExplorer.ts';
 import { transformRevolvingDoorExplorerRows } from './revolvingDoorExplorer.ts';
-import { resolveOiraAgency, transformOiraReviewExplorerRows } from './rulemakingExplorer.ts';
+import { resolveOiraAgency } from '../../oiraAgencies.ts';
+import { transformOiraReviewExplorerRows } from './rulemakingExplorer.ts';
 import {
   transformExecutiveTradeExplorerRows,
   transformHouseTradeExplorerRows,

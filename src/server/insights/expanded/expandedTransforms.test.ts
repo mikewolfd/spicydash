@@ -329,9 +329,8 @@ test('changes to records show names and plain reasons, never IDs or pipeline log
   assert.match(table?.scopeNote ?? '', /^1 of 2 changes/);
 });
 
-test('an agency change names the kind of document, not the research notes', () => {
-  const [row] = dashboard('insight-agency-lineage').tables[0].rows;
-  assert.equal(row.cells.basis, 'Reorganization order');
+test('an agency change does not show the research notes behind its date, or guess from them', () => {
+  assert.doesNotMatch(JSON.stringify(dashboard('insight-agency-lineage').tables), /HTTP 403|Reorganization Plan|Federal Register notice/);
   assert.match(dashboard('insight-agency-lineage').plainSummary, /1 recorded reorganizations since 1970, among 1 current and former agencies/);
 });
 

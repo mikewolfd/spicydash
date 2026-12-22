@@ -1,15 +1,10 @@
 import { mergeCompatiblePopularActRows } from '../../../utils/popularActsMerge.ts';
-import { formatStatutesAtLarge } from '../../graph/graphIndexBuilders.ts';
+import { citeUsCode, formatStatutesAtLarge } from '../../graph/graphIndexBuilders.ts';
 import { getMultiCatalogData } from '../../graph/graphStore.ts';
 import type { RefspecPopularActRow } from '../../graph/graphTypes.ts';
 import type { ExplorerDataset, ExplorerRow } from '../explorerCore.ts';
 
 const NOT_LISTED = 'Not listed';
-
-function popularActCodeCitation(act: RefspecPopularActRow): string {
-  if (!act.usc_title) return '';
-  return act.usc_section ? `${act.usc_title} U.S.C. § ${act.usc_section}` : `Title ${act.usc_title}`;
-}
 
 /** "95-217" is a public law number; "1935:531" is chapter 531 of the laws of 1935, the older way. */
 function enactmentCitation(act: RefspecPopularActRow): string {
@@ -21,7 +16,7 @@ function enactmentCitation(act: RefspecPopularActRow): string {
 export function transformPopularActRows(acts: RefspecPopularActRow[]): ExplorerRow[] {
   return mergeCompatiblePopularActRows(acts)
     .map((act) => {
-      const citations = [popularActCodeCitation(act), formatStatutesAtLarge(act), enactmentCitation(act)];
+      const citations = [citeUsCode(act), formatStatutesAtLarge(act), enactmentCitation(act)];
       return { act, citations, known: citations.filter(Boolean).length };
     })
     .sort((a, b) => b.known - a.known || a.act.name.localeCompare(b.act.name))

@@ -59,8 +59,7 @@ export function awardRecipientsTakeaways(ranking: AwardRecipientRanking): string
   ];
 }
 
-export function awardRecipientStats(ranking: AwardRecipientRanking, asOf: string): KeyedStat[] {
-  const period = `Past 12 months, catalog dated ${asOf}`;
+export function awardRecipientStats(ranking: AwardRecipientRanking): KeyedStat[] {
   return [
     usdStat({
       key: 'all-awards',
@@ -68,7 +67,6 @@ export function awardRecipientStats(ranking: AwardRecipientRanking, asOf: string
       value: ranking.total,
       periodLabel: 'Past 12 months',
       plainNote: `Contracts, grants, loans and other aid, in ${ranking.recipients.length.toLocaleString('en-US')} recipient entries`,
-      scopeNote: period,
       stafferNote: `${SOURCE_TABLE} · total_award_amount, levels P and R`,
       targetSectionId: RECIPIENTS_TABLE_ID,
     }),
@@ -78,7 +76,6 @@ export function awardRecipientStats(ranking: AwardRecipientRanking, asOf: string
       value: topGroupShare(ranking),
       periodLabel: 'Past 12 months',
       plainNote: `${formatUsdCompact(ranking.topGroupTotal)} of ${formatUsdCompact(ranking.total)}`,
-      scopeNote: period,
       stafferNote: `${SOURCE_TABLE} · largest ${TOP_GROUP}`,
       targetSectionId: RECIPIENTS_TABLE_ID,
     }),

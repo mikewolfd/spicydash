@@ -8,9 +8,7 @@ import {
 import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
 import {
   DEPARTMENT_RIN_EXCLUDED_AGENCIES,
-  findAgencyRecord,
   getAgencyNameVariants,
-  matchesExternalAgencyName,
 } from '../../../utils/federalAgencyMatching.ts';
 import { getMultiCatalogData } from '../../graph/graphStore.ts';
 import type { RefspecAgencyRow } from '../../graph/graphTypes.ts';
@@ -26,6 +24,7 @@ import {
   sortDescendingBy,
   sortKeyOrEmpty,
 } from './explorerDatasetHelpers.ts';
+import { oiraAgencyLinker } from '../../oiraAgencies.ts';
 import { NOT_REPORTED } from '../../reportedText.ts';
 
 const RULEMAKING_TABS: DashboardExplorerTab[] = [
@@ -67,34 +66,6 @@ function buildOiraSearchBlob(parts: string[], agency: string, agencyCode: string
   return tokens.join(' ').toLowerCase();
 }
 
-/**
- * Finds the agency page for an OIRA agency code and name. Codes repeat across departments
- * ("FSA" is both Farm Service Agency and Federal Student Aid) and so do office names, so a
- * page is linked only when the name leads to it and the code does not point elsewhere.
- */
-export function resolveOiraAgency(
-  agencies: RefspecAgencyRow[],
-  code: string,
-  name: string
-): CivicDestination | undefined {
-  if (isPlaceholderEntityKey(name)) return undefined;
-  const byCode = isPlaceholderEntityKey(code) ? undefined : findAgencyRecord(agencies, code);
-  const byName = findAgencyRecord(agencies, name);
-  const namesAgree = byCode && matchesExternalAgencyName(name, '', byCode.name);
-  const agency = byName && byCode && byName !== byCode ? undefined : byName ?? (namesAgree ? byCode : undefined);
-  return agency ? { kind: 'archetype', archetype: 'federal-agency', key: agency.resource_iri } : undefined;
-}
-
-/** Agency links repeat on thousands of rows, so each code and name pair is resolved once. */
-function agencyLinker(agencies: RefspecAgencyRow[]) {
-  const known = new Map<string, CivicDestination | undefined>();
-  return (code: string, name: string): CivicDestination | undefined => {
-    const key = `${code}|${name}`;
-    if (!known.has(key)) known.set(key, resolveOiraAgency(agencies, code, name));
-    return known.get(key);
-  };
-}
-
 function ruleLinks(rin: string, agency: CivicDestination | undefined): Record<string, CivicDestination> {
   return {
     ...(rin ? { title: { kind: 'archetype', archetype: 'federal-rule', key: rin } } : {}),
@@ -111,7 +82,7 @@ export function transformOiraMeetingExplorerRows(
   raw: Record<string, unknown>[],
   agencies: RefspecAgencyRow[] = []
 ): ExplorerRow[] {
-  const linkAgency = agencyLinker(agencies);
+  const linkAgency = oiraAgencyLinker(agencies);
   return sortDescendingBy(raw, (r) => s(r.meeting_date)).map((r, i): ExplorerRow => {
     const agencyCode = s(r.agency_code);
     const agency = s(r.agency_name) || agencyCode || NOT_REPORTED;
@@ -147,7 +118,7 @@ export function transformOiraReviewExplorerRows(
   raw: Record<string, unknown>[],
   agencies: RefspecAgencyRow[] = []
 ): ExplorerRow[] {
-  const linkAgency = agencyLinker(agencies);
+  const linkAgency = oiraAgencyLinker(agencies);
   return sortDescendingBy(raw, (r) => s(r.received_date)).map((r, i): ExplorerRow => {
     const agencyCode = s(r.agency_code);
     const agency = s(r.agency_name) || agencyCode || NOT_REPORTED;

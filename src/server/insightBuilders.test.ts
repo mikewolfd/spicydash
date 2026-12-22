@@ -213,8 +213,6 @@ test('buildMoneyInsight, buildRulemakingInsight, buildRevolvingDoorInsight, and 
       { filing_year: 2025, transaction_date: '2025-10-10', owner: 'Self', ticker: 'NVDA', asset_name: 'NVIDIA Corp', transaction_type: 'Purchase', amount_raw: '$100,001 - $250,000', amount_lower_usd: 100001, amount_upper_usd: 250000 },
       { filing_year: 2025, transaction_date: '2025-10-12', owner: 'Self', ticker: '--', asset_name: 'Business Entity Company: Sweetgrass Land Co. LLC (Cheyenne, Wyoming) Description: Residential lots.', transaction_type: 'Sale', amount_raw: '$1,000,001 - $5,000,000', amount_lower_usd: 1000001, amount_upper_usd: 5000000 },
     ],
-    [{ index_year: 2025, transaction_count: 14 }],
-    32336,
     ctx
   );
   assert.equal(revolving.dataSource, 'live');
@@ -429,8 +427,6 @@ test('buildRevolvingDoorInsight counts accepted decisions, distinct witness_key_
       },
     ],
     [],
-    [],
-    32336,
     ctx
   );
 

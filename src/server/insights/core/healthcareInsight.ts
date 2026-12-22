@@ -360,17 +360,13 @@ function buildHealthcareTables(params: {
     visual: {
       kind: 'coverage-grid',
       items: oversightRows.map((r, idx): CoverageCardItem => {
-        const labels: [string, string, CoverageCardItem['tone']][] = [
-          ['Part D cost', 'Drugs', 'forest'],
-          ['Part B cost', 'Billing codes', 'teal'],
-          ['Beds reported', 'Hospitals', 'marigold'],
-          ['Federal exclusions', 'Payment summaries', 'crimson'],
+        const labels: [string, string][] = [
+          ['Part D cost', 'Drugs'],
+          ['Part B cost', 'Billing codes'],
+          ['Beds reported', 'Hospitals'],
+          ['Federal exclusions', 'Payment summaries'],
         ];
-        const [primaryLabel, secondaryLabel, tone] = labels[idx] ?? [
-          'Key metric',
-          'Volume',
-          'forest',
-        ];
+        const [primaryLabel, secondaryLabel] = labels[idx] ?? ['Key metric', 'Volume'];
         return {
           id: r.id,
           title: r.cells.cohort,
@@ -379,7 +375,6 @@ function buildHealthcareTables(params: {
           secondaryMetric: r.cells.records,
           secondaryLabel,
           description: r.cells.context,
-          tone,
         };
       }),
     },

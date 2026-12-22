@@ -422,23 +422,21 @@ export function buildScorecardsInsight(
     ].filter((line): line is string => line !== null),
     stats: [
       ...scoreStats(groups, closestRatings[0], publishers.length, scorecards.length),
-      {
+      countStat({
+        key: 'members-in-both',
         label: 'Members in both ratings',
-        value: scored.length.toLocaleString('en-US'),
-        numericValue: scored.length,
-        unitKind: 'count',
+        value: scored.length,
         plainNote:
           'Current roster only. Missing scores and unresolved identities are excluded.',
         stafferNote: 'scorecard_member_links -> members',
-      },
-      {
+      }),
+      countStat({
+        key: 'roll-calls',
         label: 'Distinct roll calls',
-        value: distinctRollCalls.toLocaleString('en-US'),
-        numericValue: distinctRollCalls,
-        unitKind: 'count',
+        value: distinctRollCalls,
         plainNote: `${totalVerified.toLocaleString('en-US')} matched comparisons across all scorecards`,
         stafferNote: 'scorecard_action_comparisons',
-      },
+      }),
     ],
     comparisonChart: {
       id: 'scorecard-party-chamber-live',

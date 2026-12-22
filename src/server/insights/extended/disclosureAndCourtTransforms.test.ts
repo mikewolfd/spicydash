@@ -285,7 +285,7 @@ test('a Supreme Court case without recorded votes has no split, and bars open ex
     27,
     11826
   );
-  assert.deepEqual(out.tables[0].rows.map((r) => r.cells.vote), ['6-3', 'Not reported', '9-0']);
+  assert.deepEqual(out.tables[0].rows.map((r) => r.cells.vote), ['6–3', 'Not reported', '9–0']);
   assert.deepEqual(out.tables[0].rows.map((r) => r.cells.precedent), ['Yes', 'No', 'Not reported']);
   const [bar] = out.comparisonChart.points;
   assert.equal(bar.primaryValue, 1);
