@@ -9,19 +9,52 @@ import {
   cleanRoleDetail,
   normalizeDisplayName,
 } from '../../../utils/displayNormalization.ts';
-import {
-  matchEntityGraphEdges,
-  normalizeEntityMatchText,
-} from '../../../utils/entityGraphMatching.ts';
+import { normalizeEntityMatchText } from '../../../utils/entityGraphMatching.ts';
 import { formatNominationRecordLabel } from '../../../utils/federalAgencyProfile.ts';
 import { resolveUltimateParent } from '../../../utils/graphKernel.ts';
-import type { CommitteeEntry } from '../../directory.ts';
-import { uniqueCommitteeByName } from '../../graph/graphIndexBuilders.ts';
+import {
+  personSummary,
+  personType,
+  type CommitteeEntry,
+} from '../../directory.ts';
+import {
+  archetypeForOrgKind,
+  formatOrgKindLabel,
+  uniqueCommitteeByName,
+} from '../../graph/graphIndexBuilders.ts';
 import type { MultiCatalogDataCache, OrgEntityMeta } from '../../graph/graphTypes.ts';
+import type { CandidateMatch } from '../dossierContext.ts';
+import { resolveExactEntityId } from '../exactEntityIds.ts';
+
+const MAX_EDGES_SHOWN = 250;
+
+/** DirectoryNames scores a published name at 100 and a published alternate name at 95. */
+const PUBLISHED_NAME_SCORE = 95;
+
+const PEOPLE_ARCHETYPES: ReadonlySet<EntityArchetypeId> = new Set([
+  'member-of-congress',
+  'federal-judge',
+  'executive-official',
+  'lobbyist-witness',
+  'corporate-insider',
+]);
 
 type IndexedPersonRecord = NonNullable<
   ReturnType<MultiCatalogDataCache['people']['byId']['get']>
 >;
+
+interface ParentOrgSummary {
+  id: string;
+  name: string;
+  subsidiaryCount: number;
+  isSelfParent?: boolean;
+}
+
+/** Counts of one relationship type, by which side of it this record is on. */
+export interface DirectionalCount {
+  asSubject: number;
+  asObject: number;
+}
 
 export interface ResolvedEntityGraphRecord {
   key: string;
@@ -29,214 +62,227 @@ export interface ResolvedEntityGraphRecord {
   exactCommittee: CommitteeEntry | undefined;
   committeeOrg: string | undefined;
   person: IndexedPersonRecord | undefined;
-  resolvedPersonName: string | undefined;
   canonicalEntityId: string | undefined;
-  totalEdgeCount: number;
+  /** Several directory records publish the requested name, so none was chosen. */
+  nameCandidates: CandidateMatch[];
+  /** Every relationship of this record, current and most recent first. */
+  allEdges: GraphEdgeRecord[];
   matchedEdges: GraphEdgeRecord[];
-  matchedDirectly: boolean;
-  relTypeBreakdown: Map<string, number>;
-  currentCommitteeMembers: number;
-  formerCommitteeMembers: number;
-  parentOrg:
-    | { id: string; name: string; subsidiaryCount: number; isSelfParent?: boolean }
-    | undefined;
+  relationCounts: Map<string, DirectionalCount>;
+  currentCommitteeSeats: number;
+  parentOrg: ParentOrgSummary | undefined;
   conflictCount: number;
   nominationTitle: string | null;
-  isRelTypeKey: boolean;
-  isRinKey: boolean;
-  isSamUeiKey: boolean;
   displayTitle: string;
   resolvedGraphNode: GraphNodeSummary | null;
   notableTwoHopPaths: NotableTwoHopPath[];
   isUnresolvedEntity: boolean;
 }
 
+const isOfficialIdLike = (key: string): boolean =>
+  /^(?:org|person|urn):/i.test(key) || !/[a-z]/i.test(key);
+
+/** Every directory record of the requested kind that publishes exactly this name. */
+export function findEntitiesByPublishedName(
+  data: MultiCatalogDataCache,
+  archetype: EntityArchetypeId,
+  key: string
+): CandidateMatch[] {
+  if (isOfficialIdLike(key.trim())) return [];
+  const wantsPerson = PEOPLE_ARCHETYPES.has(archetype);
+  const matches: CandidateMatch[] = [];
+  for (const [id, hit] of data.names.search(key)) {
+    // Below this score a hit is a partial match or a guessed nickname.
+    if (hit.score < PUBLISHED_NAME_SCORE) continue;
+    const person = wantsPerson ? data.people.byId.get(id) : undefined;
+    if (person) {
+      matches.push({
+        key: id,
+        archetype: personType(person).archetype,
+        name: normalizeDisplayName(person.name),
+        detail: personSummary(person),
+      });
+      continue;
+    }
+    const org = wantsPerson ? undefined : data.orgMetaById.get(id);
+    if (!org || archetypeForOrgKind(org.orgKind, data.agencyByOrg.has(id)) !== archetype) continue;
+    matches.push({
+      key: id,
+      name: normalizeDisplayName(org.canonicalName),
+      detail: [
+        formatOrgKindLabel(org.orgKind),
+        org.state,
+        org.edgeCount > 0
+          ? `${org.edgeCount.toLocaleString('en-US')} linked ${org.edgeCount === 1 ? 'record' : 'records'}`
+          : 'No linked records',
+      ]
+        .filter(Boolean)
+        .join(' · '),
+    });
+  }
+  return matches.sort((a, b) => a.name.localeCompare(b.name) || a.key.localeCompare(b.key));
+}
+
+interface ResolvedIdentity {
+  org?: OrgEntityMeta;
+  committee?: CommitteeEntry;
+  committeeOrg?: string;
+  person?: IndexedPersonRecord;
+  /** An ID that has relationships but no directory entry of its own. */
+  graphId?: string;
+}
+
+function resolveById(
+  data: MultiCatalogDataCache,
+  archetype: EntityArchetypeId,
+  key: string
+): ResolvedIdentity {
+  const lowerKey = key.toLowerCase();
+  const nominee = data.externalEntityIdMap?.get(`senate_nomination:${lowerKey}`);
+  const entityId = nominee ?? resolveExactEntityId(data, archetype, key) ?? undefined;
+  let org =
+    data.orgMetaById.get(key) ??
+    data.orgMetaById.get(
+      entityId ??
+        data.orgIdByExternalId.get(lowerKey) ??
+        data.committeeOrgIdByCode.get(lowerKey) ??
+        ''
+    );
+  const committee =
+    archetype === 'congressional-committee' || org?.committeeSystemCode
+      ? data.committees.lookup(key) ??
+        data.committees.lookup(org?.committeeSystemCode ?? '') ??
+        uniqueCommitteeByName(data.congressionalCommittees, normalizeEntityMatchText(key))
+      : undefined;
+  const committeeOrg = committee
+    ? data.committeeOrgIdByCode.get(committee.system_code.toLowerCase())
+    : undefined;
+  if (committeeOrg) org = data.orgMetaById.get(committeeOrg);
+  const person =
+    data.people.byId.get(lowerKey) ??
+    data.people.byExternal.get(lowerKey) ??
+    data.people.byId.get(entityId ?? '');
+  const graphId = data.csrIndex.getNodeById(key)?.id;
+  return { org, committee, committeeOrg, person, graphId };
+}
+
+const hasIdentity = (identity: ResolvedIdentity): boolean =>
+  Boolean(identity.org || identity.committee || identity.person || identity.graphId);
+
+function labelNominationEndpoints(edge: GraphEdgeRecord): GraphEdgeRecord {
+  const isNomination = (id: string, label: string) =>
+    Boolean(formatNominationRecordLabel(id) || formatNominationRecordLabel(label));
+  return {
+    ...edge,
+    subjectKind: isNomination(edge.subjectId, edge.subjectLabel) ? 'nomination' : edge.subjectKind,
+    objectKind: isNomination(edge.objectId, edge.objectLabel) ? 'nomination' : edge.objectKind,
+    subjectLabel: normalizeDisplayName(
+      formatNominationRecordLabel(edge.subjectLabel) ?? edge.subjectLabel
+    ),
+    objectLabel: normalizeDisplayName(
+      formatNominationRecordLabel(edge.objectLabel) ?? edge.objectLabel
+    ),
+    roleDetail: cleanRoleDetail(edge.roleDetail),
+  };
+}
+
+function countRelations(edges: GraphEdgeRecord[], entityId: string): Map<string, DirectionalCount> {
+  const counts = new Map<string, DirectionalCount>();
+  for (const edge of edges) {
+    const count = counts.get(edge.relationshipType) ?? { asSubject: 0, asObject: 0 };
+    if (edge.subjectId === entityId) count.asSubject += 1;
+    else count.asObject += 1;
+    counts.set(edge.relationshipType, count);
+  }
+  return counts;
+}
+
+function findParentOrg(
+  data: MultiCatalogDataCache,
+  spec: ArchetypeSpec,
+  entityId: string | undefined,
+  hasEdges: boolean
+): ParentOrgSummary | undefined {
+  if (!spec.supportsParentRollup || !entityId || !hasEdges) return undefined;
+  const parent = resolveUltimateParent(entityId, data.edges);
+  if (parent.subsidiaryIds.length === 0 && parent.parentId === entityId) return undefined;
+  return {
+    id: parent.parentId,
+    name: parent.parentName,
+    subsidiaryCount: parent.subsidiaryIds.length,
+    isSelfParent: parent.parentId === entityId,
+  };
+}
+
+/**
+ * Finds the one directory record a key stands for: by official ID, or by a published name
+ * that a single record carries. A shared name returns the candidates instead of a guess.
+ */
 export function resolveEntityGraphRecord(
   data: MultiCatalogDataCache,
   spec: ArchetypeSpec,
   archetype: EntityArchetypeId,
   key: string
 ): ResolvedEntityGraphRecord {
-  const lowerKey = key.toLowerCase();
-  const normKey = normalizeEntityMatchText(key);
-  const isRelTypeKey = Boolean(data.relationshipCounts[key]);
-
-  let resolvedOrg: OrgEntityMeta | undefined =
-    data.orgMetaById.get(key) ??
-    (() => {
-      const extId =
-        data.orgIdByExternalId.get(lowerKey) ??
-        data.orgIdByExternalId.get(`cik:${lowerKey.padStart(10, '0')}`) ??
-        data.committeeOrgIdByCode.get(lowerKey);
-      return extId ? data.orgMetaById.get(extId) : undefined;
-    })();
-
-  const exactCommittee =
-    archetype === 'congressional-committee' || resolvedOrg?.committeeSystemCode
-      ? data.committees.lookup(key) ??
-        data.committees.lookup(resolvedOrg?.committeeSystemCode ?? '') ??
-        uniqueCommitteeByName(data.congressionalCommittees, normKey)
-      : undefined;
-  const committeeOrg =
-    exactCommittee && data.committeeOrgIdByCode.get(exactCommittee.system_code.toLowerCase());
-  if (committeeOrg) resolvedOrg = data.orgMetaById.get(committeeOrg);
-
-  const person = data.people.byId.get(lowerKey) ?? data.people.byExternal.get(lowerKey);
-  const resolvedPersonName = person?.name;
-  const canonicalEntityId = resolvedOrg?.orgId ?? committeeOrg ?? person?.id;
-
-  const rawAllMatchedEdges = canonicalEntityId
-    ? data.edges.filter(
-        (e) => e.subjectId === canonicalEntityId || e.objectId === canonicalEntityId
-      )
-    : exactCommittee
-      ? []
-      : matchEntityGraphEdges(data.edges, key, { isRelTypeKey, maxRows: 500 });
-
-  const sortedMatchedEdges = [...rawAllMatchedEdges].sort((a, b) => {
-    const curDiff = Number(Boolean(b.isCurrent)) - Number(Boolean(a.isCurrent));
-    if (curDiff !== 0) return curDiff;
-    const dateCmp = (b.validFrom || '').localeCompare(a.validFrom || '');
-    if (dateCmp !== 0) return dateCmp;
-    return a.subjectLabel.localeCompare(b.subjectLabel);
-  });
-
-  const totalEdgeCount = sortedMatchedEdges.length;
-  const matchedEdges = sortedMatchedEdges.slice(0, 250).map((e) => ({
-    ...e,
-    subjectKind:
-      formatNominationRecordLabel(e.subjectId) ||
-      formatNominationRecordLabel(e.subjectLabel)
-        ? 'nomination'
-        : e.subjectKind,
-    objectKind:
-      formatNominationRecordLabel(e.objectId) ||
-      formatNominationRecordLabel(e.objectLabel)
-        ? 'nomination'
-        : e.objectKind,
-    subjectLabel: normalizeDisplayName(
-      formatNominationRecordLabel(e.subjectLabel) ?? e.subjectLabel
-    ),
-    objectLabel: normalizeDisplayName(
-      formatNominationRecordLabel(e.objectLabel) ?? e.objectLabel
-    ),
-    roleDetail: cleanRoleDetail(e.roleDetail),
-  }));
-
-  const matchedDirectly = totalEdgeCount > 0;
-  const relTypeBreakdown = new Map<string, number>();
-  let currentCommitteeMembers = 0;
-  let formerCommitteeMembers = 0;
-  for (const e of sortedMatchedEdges) {
-    relTypeBreakdown.set(
-      e.relationshipType,
-      (relTypeBreakdown.get(e.relationshipType) ?? 0) + 1
-    );
-    if (e.relationshipType === 'committee_member') {
-      if (e.isCurrent) currentCommitteeMembers += 1;
-      else formerCommitteeMembers += 1;
-    }
+  let identity = resolveById(data, archetype, key);
+  let nameCandidates: CandidateMatch[] = [];
+  if (!hasIdentity(identity)) {
+    const named = findEntitiesByPublishedName(data, archetype, key);
+    if (named.length === 1) identity = resolveById(data, archetype, named[0].key);
+    else nameCandidates = named;
   }
 
-  let parentOrg:
-    | { id: string; name: string; subsidiaryCount: number; isSelfParent?: boolean }
-    | undefined;
-  if (spec.supportsParentRollup && matchedDirectly) {
-    const directSubject =
-      canonicalEntityId ||
-      matchedEdges.find(
-        (e) =>
-          e.subjectId.toLowerCase() === lowerKey ||
-          normalizeEntityMatchText(e.subjectLabel) === normKey
-      )?.subjectId ||
-      key;
-    const parentInfo = resolveUltimateParent(directSubject, data.edges);
-    const hasHierarchy =
-      parentInfo.subsidiaryIds.length > 0 || parentInfo.parentId !== directSubject;
-    if (hasHierarchy) {
-      parentOrg = {
-        id: parentInfo.parentId,
-        name: parentInfo.parentName,
-        subsidiaryCount: parentInfo.subsidiaryIds.length,
-        isSelfParent: parentInfo.parentId === directSubject,
-      };
-    }
-  }
-
-  const conflictCount = sortedMatchedEdges.filter((e) => e.conflict).length;
-
-  const matchedNodeLabel = (() => {
-    const targetId = (canonicalEntityId || key).toLowerCase();
-    for (const e of matchedEdges) {
-      if (e.subjectId.toLowerCase() === targetId && e.subjectLabel) return e.subjectLabel;
-      if (e.objectId.toLowerCase() === targetId && e.objectLabel) return e.objectLabel;
-    }
-    return undefined;
-  })();
+  const { org, committee, committeeOrg, person, graphId } = identity;
+  const canonicalEntityId = org?.orgId ?? committeeOrg ?? person?.id ?? graphId;
+  const allEdges = canonicalEntityId
+    ? data.edges
+        .filter((e) => e.subjectId === canonicalEntityId || e.objectId === canonicalEntityId)
+        .sort(
+          (a, b) =>
+            Number(Boolean(b.isCurrent)) - Number(Boolean(a.isCurrent)) ||
+            (b.validFrom || '').localeCompare(a.validFrom || '') ||
+            a.subjectLabel.localeCompare(b.subjectLabel)
+        )
+        .map(labelNominationEndpoints)
+    : [];
+  const matchedEdges = allEdges.slice(0, MAX_EDGES_SHOWN);
 
   const nominationTitle = formatNominationRecordLabel(key);
-  const isRinKey = /^\d{4}-[A-Z]{2}\d{2}$/i.test(key);
-  const isSamUeiKey =
-    /^[A-Z0-9]{12}$/.test(key) &&
-    /[A-Z]/.test(key) &&
-    /\d/.test(key) &&
-    (Boolean(resolvedOrg?.uei) ||
-      matchedEdges.some((e) => e.key.toLowerCase().includes(`sam:${lowerKey}`)));
-
-  const displayTitle = isRelTypeKey
-    ? spec.sampleLabel
-    : nominationTitle
-      ? nominationTitle
-      : isRinKey
-        ? `Federal rulemaking RIN ${key.toUpperCase()}`
-        : exactCommittee
-          ? exactCommittee.name
-          : resolvedOrg?.canonicalName
-            ? resolvedOrg.canonicalName
-            : resolvedPersonName
-              ? resolvedPersonName
-              : matchedNodeLabel ?? key;
-
-  const resolvedGraphNode = matchedDirectly
-    ? data.csrIndex.resolveNode(canonicalEntityId || key)
-    : null;
-  const notableTwoHopPaths = resolvedGraphNode
-    ? data.csrIndex.getNotableTwoHopConnections(resolvedGraphNode.id, 6)
-    : [];
-
-  const isUnresolvedEntity =
-    !resolvedOrg &&
-    !exactCommittee &&
-    !resolvedPersonName &&
-    !matchedDirectly &&
-    !isRelTypeKey &&
-    !isRinKey &&
-    !nominationTitle &&
-    !isSamUeiKey;
+  const graphLabel = allEdges
+    .map((e) => (e.subjectId === canonicalEntityId ? e.subjectLabel : e.objectLabel))
+    .find(Boolean);
+  const displayTitle =
+    (canonicalEntityId ? nominationTitle : null) ??
+    committee?.name ??
+    org?.canonicalName ??
+    person?.name ??
+    graphLabel ??
+    key;
+  const resolvedGraphNode =
+    canonicalEntityId && allEdges.length > 0 ? data.csrIndex.getNodeById(canonicalEntityId) : null;
 
   return {
     key,
-    resolvedOrg,
-    exactCommittee,
+    resolvedOrg: org,
+    exactCommittee: committee,
     committeeOrg,
     person,
-    resolvedPersonName,
     canonicalEntityId,
-    totalEdgeCount,
+    nameCandidates,
+    allEdges,
     matchedEdges,
-    matchedDirectly,
-    relTypeBreakdown,
-    currentCommitteeMembers,
-    formerCommitteeMembers,
-    parentOrg,
-    conflictCount,
+    relationCounts: canonicalEntityId ? countRelations(allEdges, canonicalEntityId) : new Map(),
+    currentCommitteeSeats: allEdges.filter(
+      (e) => e.relationshipType === 'committee_member' && e.isCurrent
+    ).length,
+    parentOrg: findParentOrg(data, spec, canonicalEntityId, allEdges.length > 0),
+    conflictCount: allEdges.filter((e) => e.conflict).length,
     nominationTitle,
-    isRelTypeKey,
-    isRinKey,
-    isSamUeiKey,
     displayTitle,
     resolvedGraphNode,
-    notableTwoHopPaths,
-    isUnresolvedEntity,
+    notableTwoHopPaths: resolvedGraphNode
+      ? data.csrIndex.getNotableTwoHopConnections(resolvedGraphNode.id, 6)
+      : [],
+    isUnresolvedEntity: !hasIdentity(identity),
   };
 }

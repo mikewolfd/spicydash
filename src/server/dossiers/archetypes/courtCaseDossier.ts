@@ -3,17 +3,146 @@ import type { ArchetypeSpec } from '../../../data/archetypeRegistry.ts';
 import type { RollupMode } from '../../../types/navigation.ts';
 import type { DataTableSection } from '../../../types/visualizations.ts';
 import type { LiveArchetypeDossier } from '../../../types/entities.ts';
-import { asString as s } from '../../../utils/civicPrimitives.ts';
+import { asOptionalNumber, asString as s } from '../../../utils/civicPrimitives.ts';
 import {
   normalizeCaseName,
 } from '../../../utils/displayNormalization.ts';
 import {
   formatCleanDateToken,
 } from '../../../utils/civicLabelFormatters.ts';
+import { buildCandidateMatchesDossier } from '../dossierContext.ts';
 import {
-  readCachedDossierSlice,
+  readWholeDossierTable,
+  requireReadableSource,
   type RawDossierRow,
 } from '../dossierHelpers.ts';
+
+/** Issue areas as defined in the Supreme Court Database codebook. */
+const SCDB_ISSUE_AREAS: Record<number, string | undefined> = {
+  1: 'Criminal procedure',
+  2: 'Civil rights',
+  3: 'First Amendment',
+  4: 'Due process',
+  5: 'Privacy',
+  6: 'Attorneys',
+  7: 'Unions',
+  8: 'Economic activity',
+  9: 'Judicial power',
+  10: 'Federalism',
+  11: 'Interstate relations',
+  12: 'Federal taxation',
+  13: 'Miscellaneous',
+  14: 'Private action',
+};
+
+/** Outcome direction as defined in the Supreme Court Database codebook. */
+const SCDB_DIRECTIONS: Record<number, string | undefined> = {
+  1: 'Conservative',
+  2: 'Liberal',
+  3: 'Could not be classified',
+};
+
+const NOT_REPORTED = 'Not reported';
+const MAX_SAME_TERM_CASES = 20;
+
+/**
+ * Finds the cases a key points to: one row for a case ID, otherwise every case that
+ * carries the exact docket number or name. Docket numbers restarted each term.
+ */
+export function findCourtCaseMatches(caseRows: RawDossierRow[], key: string): RawDossierRow[] {
+  const lower = key.trim().toLowerCase();
+  if (!lower) return [];
+  const byId = caseRows.find(
+    (c) => s(c.case_id).toLowerCase() === lower || s(c.docket_id).toLowerCase() === lower
+  );
+  if (byId) return [byId];
+  const byDocket = caseRows.filter((c) => s(c.docket).toLowerCase() === lower);
+  if (byDocket.length > 0) return byDocket;
+  return caseRows.filter(
+    (c) =>
+      s(c.case_name).toLowerCase() === lower ||
+      normalizeCaseName(s(c.case_name)).toLowerCase() === lower
+  );
+}
+
+function formatVoteSplit(row: RawDossierRow): string {
+  const majority = asOptionalNumber(row.maj_votes);
+  const minority = asOptionalNumber(row.min_votes);
+  return majority === null || minority === null ? NOT_REPORTED : `${majority}–${minority}`;
+}
+
+/** The source flag only says whether a change was recorded, never that precedent was upheld. */
+function describePrecedent(flag: unknown): { altered: boolean; short: string; detail: string } {
+  const value = asOptionalNumber(flag);
+  if (value === 1) {
+    return {
+      altered: true,
+      short: 'Altered',
+      detail: 'Formally altered an earlier Supreme Court ruling',
+    };
+  }
+  return value === 0
+    ? { altered: false, short: 'No change recorded', detail: 'No change to precedent recorded' }
+    : { altered: false, short: NOT_REPORTED, detail: NOT_REPORTED };
+}
+
+/** Other decisions of the same term, closest decision date first. */
+function selectSameTermCases(caseRows: RawDossierRow[], matched: RawDossierRow): RawDossierRow[] {
+  const term = s(matched.term);
+  if (!term) return [];
+  const decidedAt = (row: RawDossierRow): number => {
+    const time = Date.parse(s(row.date_decision));
+    return Number.isNaN(time) ? Number.POSITIVE_INFINITY : time;
+  };
+  const anchor = decidedAt(matched);
+  const distance = (row: RawDossierRow): number => {
+    const at = decidedAt(row);
+    return Number.isFinite(at) && Number.isFinite(anchor)
+      ? Math.abs(at - anchor)
+      : Number.MAX_SAFE_INTEGER;
+  };
+  return caseRows
+    .filter((c) => s(c.term) === term && s(c.case_id) !== s(matched.case_id))
+    .sort((a, b) => distance(a) - distance(b) || s(a.case_id).localeCompare(s(b.case_id)));
+}
+
+function buildSameTermTable(
+  sameTermCases: RawDossierRow[],
+  term: string,
+  coverage?: CoverageState
+): DataTableSection {
+  const shown = sameTermCases.slice(0, MAX_SAME_TERM_CASES);
+  return {
+    id: 'same-term-cases',
+    title: `Other decisions from the ${term} Supreme Court term`,
+    subtitle: 'Separate cases the Court decided in the same term, nearest decision date first.',
+    sourceTable: 'scdb_cases',
+    totalMatches: sameTermCases.length,
+    scopeNote:
+      sameTermCases.length > shown.length
+        ? `Showing ${shown.length} of ${sameTermCases.length.toLocaleString('en-US')} other decisions that term.`
+        : undefined,
+    ...(coverage ? { coverage } : {}),
+    columns: [
+      { key: 'case', label: 'Case' },
+      { key: 'docket', label: 'Docket', mono: true },
+      { key: 'date', label: 'Decided', mono: true },
+      { key: 'vote', label: 'Vote', align: 'right', mono: true },
+    ],
+    rows: shown.map((c, idx) => ({
+      id: `ot-${idx}`,
+      cells: {
+        case: normalizeCaseName(s(c.case_name)) || s(c.case_id),
+        docket: s(c.docket) || '—',
+        date: formatCleanDateToken(s(c.date_decision)) || '—',
+        vote: formatVoteSplit(c),
+      },
+      cellDestinations: {
+        case: { kind: 'archetype', archetype: 'court-case', key: s(c.case_id) },
+      },
+    })),
+  };
+}
 
 export function transformCourtCaseDossier(
   spec: ArchetypeSpec,
@@ -22,29 +151,39 @@ export function transformCourtCaseDossier(
   caseRows: RawDossierRow[],
   casesCoverage?: CoverageState
 ): LiveArchetypeDossier | null {
-  if (!caseRows.length) return null;
+  const matches = findCourtCaseMatches(caseRows, key);
+  if (matches.length === 0) return null;
+  if (matches.length > 1) {
+    return buildCandidateMatchesDossier(
+      spec,
+      key.trim(),
+      rollupMode,
+      matches.map((c) => ({
+        key: s(c.case_id),
+        name: normalizeCaseName(s(c.case_name)) || s(c.case_id),
+        detail: [
+          formatCleanDateToken(s(c.date_decision)),
+          s(c.us_cite) || s(c.sct_cite),
+          s(c.docket) ? `Docket ${s(c.docket)}` : '',
+        ]
+          .filter(Boolean)
+          .join(' · '),
+      })),
+      'Decided and cited as'
+    );
+  }
 
-  const trimmed = key.trim();
-  const lower = trimmed.toLowerCase();
-
-  const matched =
-    caseRows.find((c) => s(c.case_id).toLowerCase() === lower || s(c.docket_id).toLowerCase() === lower) ??
-    caseRows.find((c) => s(c.docket).toLowerCase() === lower) ??
-    caseRows.find((c) => s(c.case_name).toLowerCase() === lower) ??
-    caseRows.find((c) => lower.length >= 5 && s(c.case_name).toLowerCase().includes(lower));
-
-  if (!matched) return null;
-
-  const caseName = normalizeCaseName(s(matched.case_name) || s(matched.case_id));
+  const matched = matches[0];
+  const caseName = normalizeCaseName(s(matched.case_name)) || s(matched.case_id);
   const term = s(matched.term);
-  const voteSplit = `${s(matched.maj_votes) || '?'}–${s(matched.min_votes) || '?'}`;
-  const altered =
-    s(matched.precedent_alteration) === '1' ||
-    s(matched.precedent_alteration).toLowerCase() === 'true';
-
-  const sameTermCases = caseRows
-    .filter((c) => s(c.term) === term && s(c.case_id) !== s(matched.case_id))
-    .slice(0, 20);
+  const chief = s(matched.chief);
+  const decided = formatCleanDateToken(s(matched.date_decision));
+  const voteSplit = formatVoteSplit(matched);
+  const hasVote = voteSplit !== NOT_REPORTED;
+  const precedent = describePrecedent(matched.precedent_alteration);
+  const issueArea = SCDB_ISSUE_AREAS[asOptionalNumber(matched.issue_area) ?? 0];
+  const direction = SCDB_DIRECTIONS[asOptionalNumber(matched.decision_direction) ?? 0];
+  const sameTermCases = selectSameTermCases(caseRows, matched);
 
   const tables: DataTableSection[] = [
     {
@@ -59,44 +198,22 @@ export function transformCourtCaseDossier(
       ],
       rows: [
         { id: 'f-name', cells: { field: 'Case name', value: caseName } },
+        { id: 'f-issue', cells: { field: 'Issue area', value: issueArea ?? NOT_REPORTED } },
+        { id: 'f-direction', cells: { field: 'Outcome as coded by the database', value: direction ?? NOT_REPORTED } },
         { id: 'f-docket', cells: { field: 'Docket number', value: s(matched.docket) || '—' } },
         { id: 'f-cite', cells: { field: 'U.S. Reports citation', value: s(matched.us_cite) || s(matched.sct_cite) || '—' } },
         { id: 'f-term', cells: { field: 'Supreme Court term', value: term ? `OT ${term}` : '—' } },
-        { id: 'f-chief', cells: { field: 'Chief Justice court', value: s(matched.chief) || '—' } },
+        { id: 'f-chief', cells: { field: 'Chief Justice court', value: chief || '—' } },
         { id: 'f-arg', cells: { field: 'Oral argument date', value: formatCleanDateToken(s(matched.date_argument)) || '—' } },
-        { id: 'f-dec', cells: { field: 'Decision date', value: formatCleanDateToken(s(matched.date_decision)) || '—' } },
+        { id: 'f-dec', cells: { field: 'Decision date', value: decided || '—' } },
         { id: 'f-vote', cells: { field: 'Vote split', value: voteSplit } },
-        { id: 'f-prec', cells: { field: 'Precedent alteration', value: altered ? 'Yes, altered prior precedent' : 'No' } },
+        { id: 'f-prec', cells: { field: 'Effect on earlier rulings', value: precedent.detail } },
       ],
     },
   ];
 
   if (sameTermCases.length > 0) {
-    tables.push({
-      id: 'same-term-cases',
-      title: `Other decisions from the ${term} Supreme Court term`,
-      subtitle: 'Companion rulings decided during the same October Term.',
-      sourceTable: 'scdb_cases',
-      ...(casesCoverage ? { coverage: casesCoverage } : {}),
-      columns: [
-        { key: 'case', label: 'Case' },
-        { key: 'docket', label: 'Docket', mono: true },
-        { key: 'date', label: 'Decided', mono: true },
-        { key: 'vote', label: 'Vote', align: 'right', mono: true },
-      ],
-      rows: sameTermCases.map((c, idx) => ({
-        id: `ot-${idx}`,
-        cells: {
-          case: normalizeCaseName(s(c.case_name)),
-          docket: s(c.docket) || '—',
-          date: formatCleanDateToken(s(c.date_decision)) || '—',
-          vote: `${s(c.maj_votes) || '?'}–${s(c.min_votes) || '?'}`,
-        },
-        cellDestinations: {
-          case: { kind: 'archetype', archetype: 'court-case', key: s(c.case_id) },
-        },
-      })),
-    });
+    tables.push(buildSameTermTable(sameTermCases, term, casesCoverage));
   }
 
   const clSearchUrl = `https://www.courtlistener.com/?q=${encodeURIComponent(s(matched.us_cite) || caseName)}`;
@@ -110,7 +227,7 @@ export function transformCourtCaseDossier(
     subtitle: [
       term ? `Supreme Court Term ${term}` : 'U.S. Supreme Court',
       s(matched.us_cite) || s(matched.sct_cite),
-      `Vote ${voteSplit}`,
+      hasVote ? `Vote ${voteSplit}` : '',
     ]
       .filter(Boolean)
       .join(' · '),
@@ -122,10 +239,15 @@ export function transformCourtCaseDossier(
     notableTwoHopPaths: [],
     precomputedTrails: [],
     conflictCount: 0,
-    plainSummary: `${caseName} was decided by the U.S. Supreme Court${s(matched.date_decision) ? ` on ${formatCleanDateToken(s(matched.date_decision))}` : ''} by a ${voteSplit} vote during the ${s(matched.chief) || ''} Court${altered ? ', formally altering prior Supreme Court precedent' : ''}.`,
-    whyItMatters:
-      'Supreme Court rulings set binding nationwide precedent governing federal statutes, agencies, and constitutional law.',
-    externalLinks: [{ label: 'Read opinion on CourtListener', url: clSearchUrl }],
+    plainSummary: [
+      `${caseName} was decided by the U.S. Supreme Court${decided ? ` on ${decided}` : ''}${hasVote ? ` by a ${voteSplit} vote` : ''}${chief ? ` under Chief Justice ${chief}` : ''}.`,
+      issueArea ? `Issue area: ${issueArea}.` : '',
+      precedent.altered ? 'It formally altered an earlier Supreme Court ruling.' : '',
+    ]
+      .filter(Boolean)
+      .join(' '),
+    whyItMatters: '',
+    externalLinks: [{ label: 'Find the opinion on CourtListener', url: clSearchUrl }],
     identifiersHeading: 'Case citation',
     identifiers: [
       { label: 'SCDB case ID', value: s(matched.case_id), system: 'plain' },
@@ -141,11 +263,21 @@ export function transformCourtCaseDossier(
         stafferNote: 'scdb_cases maj_votes / min_votes.',
       },
       {
-        label: 'Precedent status',
-        value: altered ? 'Altered' : 'Maintained',
-        plainNote: altered ? 'Formally overruled or altered prior precedent.' : 'Did not formally alter prior precedent.',
-        stafferNote: 'scdb_cases.precedent_alteration.',
+        label: 'Effect on earlier rulings',
+        value: precedent.short,
+        plainNote: precedent.detail,
+        stafferNote: 'scdb_cases.precedent_alteration (blank or 0 means no change recorded).',
       },
+      ...(issueArea
+        ? [
+            {
+              label: 'Issue area',
+              value: issueArea,
+              plainNote: 'Subject of the case, as classified by the Supreme Court Database.',
+              stafferNote: 'scdb_cases.issue_area.',
+            },
+          ]
+        : []),
     ],
     relationships: [],
     tables,
@@ -164,7 +296,7 @@ export async function buildCourtCaseDossier(
   key: string,
   rollupMode: RollupMode
 ): Promise<LiveArchetypeDossier | null> {
-  const { rows: cases, coverage: casesCoverage } = await readCachedDossierSlice(
+  const casesSlice = await readWholeDossierTable(
     'scdb_cases',
     [
       'case_id',
@@ -177,16 +309,13 @@ export async function buildCourtCaseDossier(
       'date_argument',
       'us_cite',
       'sct_cite',
-      'petitioner',
-      'respondent',
       'issue_area',
       'decision_direction',
       'precedent_alteration',
-      'maj_opin_writer',
       'maj_votes',
       'min_votes',
-    ],
-    30000
+    ]
   );
-  return transformCourtCaseDossier(spec, key, rollupMode, cases, casesCoverage);
+  requireReadableSource(casesSlice, 'Supreme Court cases');
+  return transformCourtCaseDossier(spec, key, rollupMode, casesSlice.rows, casesSlice.coverage);
 }

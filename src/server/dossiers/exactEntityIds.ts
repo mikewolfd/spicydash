@@ -1,0 +1,87 @@
+import type { EntityArchetypeId } from '../../types/navigation.ts';
+import type { MultiCatalogDataCache } from '../graph/graphTypes.ts';
+
+/** The identifier maps needed to turn an official ID into one directory record. */
+export type ExactIdIndex = Partial<
+  Pick<
+    MultiCatalogDataCache,
+    'externalEntityIdMap' | 'orgIdByExternalId' | 'committeeOrgIdByCode' | 'people'
+  >
+>;
+
+function lookupSystems(index: ExactIdIndex, systems: string[], value: string): string | null {
+  if (!value) return null;
+  for (const system of systems) {
+    const hit = index.externalEntityIdMap?.get(`${system}:${value}`);
+    if (hit) return hit;
+  }
+  return null;
+}
+
+function lookupSecCik(index: ExactIdIndex, value: string): string | null {
+  if (!/^\d{1,10}$/.test(value)) return null;
+  return (
+    lookupSystems(index, ['sec'], value) ?? lookupSystems(index, ['sec'], value.padStart(10, '0'))
+  );
+}
+
+function lookupEin(index: ExactIdIndex, value: string): string | null {
+  return /^\d{2}-?\d{7}$/.test(value)
+    ? lookupSystems(index, ['ein'], value.replace('-', ''))
+    : null;
+}
+
+/**
+ * Resolves an official identifier to a directory ID (`person:...` or `org:...`).
+ * The record type decides which numbering systems apply, because the same digits can
+ * be a hospital number in one system and a company number in another. Names never match.
+ */
+export function resolveExactEntityId(
+  index: ExactIdIndex,
+  archetype: EntityArchetypeId,
+  rawKey: string
+): string | null {
+  const key = rawKey.trim().toLowerCase();
+  if (!key) return null;
+  switch (archetype) {
+    case 'member-of-congress':
+      return (
+        lookupSystems(index, ['bioguide'], key) ?? index.people?.byExternal?.get(key)?.id ?? null
+      );
+    case 'federal-judge': {
+      const courtListenerId = key.match(/^courtlistener:(\d+)$/)?.[1];
+      return courtListenerId
+        ? lookupSystems(index, ['courtlistener_person'], courtListenerId)
+        : lookupSystems(index, ['fjc'], key);
+    }
+    case 'lobbyist-witness':
+    case 'executive-official':
+    case 'corporate-insider':
+      return index.people?.byExternal?.get(key)?.id ?? null;
+    case 'pac-committee':
+      return lookupSystems(index, ['fec_committee'], key) ?? index.orgIdByExternalId?.get(key) ?? null;
+    case 'corporate-family':
+      return (
+        lookupSecCik(index, key) ??
+        lookupSystems(index, ['sam'], key) ??
+        lookupEin(index, key) ??
+        index.orgIdByExternalId?.get(key) ??
+        null
+      );
+    case 'hospital-research':
+    case 'nonprofit-527':
+      return lookupEin(index, key);
+    case 'federal-agency':
+      return lookupSystems(index, ['federal_agencies', 'federal_register_agency'], key);
+    case 'court':
+      return lookupSystems(index, ['courtlistener_court', 'pacer_pcl_court'], key);
+    case 'congressional-committee':
+      return (
+        lookupSystems(index, ['house_committee'], key) ??
+        index.committeeOrgIdByCode?.get(key) ??
+        null
+      );
+    default:
+      return null;
+  }
+}

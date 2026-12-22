@@ -1,27 +1,157 @@
 import type { ArchetypeSpec } from '../../../data/archetypeRegistry.ts';
+import type { CoverageState } from '../../../types/coverage.ts';
 import type { RollupMode } from '../../../types/navigation.ts';
 import type { DataTableSection } from '../../../types/visualizations.ts';
 import type { LiveArchetypeDossier } from '../../../types/entities.ts';
 import {
-  asNumber as n,
+  asOptionalNumber,
   asString as s,
   isPlaceholderEntityKey,
 } from '../../../utils/civicPrimitives.ts';
+import { formatCleanDateToken } from '../../../utils/civicLabelFormatters.ts';
+import { formatCoverageStatDisplay } from '../../../utils/coverageDisplay.ts';
+import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
+import { composeOfficialSourceLink } from '../../../utils/officialUrlComposer.ts';
 import {
-  normalizeDisplayName,
-} from '../../../utils/displayNormalization.ts';
-import {
-  formatCleanDateToken,
-} from '../../../utils/civicLabelFormatters.ts';
-import type { CoverageState } from '../../../types/coverage.ts';
-import {
-  formatCoverageStatDisplay,
-} from '../../../utils/coverageDisplay.ts';
-import {
-  readCachedDossierSlice,
+  dossierCount,
+  dossierIsoDay,
+  readWholeDossierTable,
+  requireReadableSource,
   type RawDossierRow,
 } from '../dossierHelpers.ts';
 
+const NOT_REPORTED = 'Not reported';
+
+interface MeetingLogSpan {
+  first: string;
+  last: string;
+  label: string;
+}
+
+function getMeetingLogSpan(meetingRows: RawDossierRow[]): MeetingLogSpan | null {
+  const days = meetingRows.map((m) => dossierIsoDay(m.meeting_date)).filter(Boolean).sort();
+  if (days.length === 0) return null;
+  const first = days[0];
+  const last = days[days.length - 1];
+  const [firstYear, lastYear] = [first.slice(0, 4), last.slice(0, 4)];
+  return { first, last, label: firstYear === lastYear ? firstYear : `${firstYear}–${lastYear}` };
+}
+
+/** Meetings happen while a review is open, so only an overlapping review could have one logged. */
+function wasOpenDuring(review: RawDossierRow, span: MeetingLogSpan): boolean {
+  const received = dossierIsoDay(review.received_date);
+  if (!received) return false;
+  if (received > span.last) return false;
+  if (s(review.review_status).toLowerCase() === 'under review') return true;
+  // A finished review with no end date is known only to have been open on the day it arrived.
+  return (dossierIsoDay(review.concluded_date) || received) >= span.first;
+}
+
+/** The log also keeps requests where nobody came or the meeting had not happened yet. */
+function wasMeetingHeld(meeting: RawDossierRow): boolean {
+  const status = s(meeting.meeting_status).toLowerCase();
+  return !status || status === 'completed';
+}
+
+function getMeetingsCoverage(
+  reviews: RawDossierRow[],
+  heldMeetings: RawDossierRow[],
+  span: MeetingLogSpan | null,
+  sourceCoverage?: CoverageState
+): CoverageState {
+  if (
+    sourceCoverage?.state === 'partial_sample' ||
+    sourceCoverage?.state === 'failed' ||
+    sourceCoverage?.state === 'not_loaded'
+  ) {
+    return sourceCoverage;
+  }
+  if (heldMeetings.length > 0) return { state: 'complete', count: heldMeetings.length };
+  if (!span) return { state: 'not_loaded', reason: 'The meeting log is empty.' };
+  if (!reviews.some((review) => wasOpenDuring(review, span))) {
+    return {
+      state: 'not_covered',
+      reason: 'The meeting log does not reach the dates this rule was reviewed',
+      coveredRange: span.label,
+    };
+  }
+  return { state: 'confirmed_empty', reason: `The meeting log covers ${span.label} only.` };
+}
+
+function buildReviewsTable(reviews: RawDossierRow[], coverage: CoverageState): DataTableSection {
+  // Some old rule numbers were reused for many rules, so the title tells the rows apart.
+  const hasSeveralTitles = new Set(reviews.map((r) => s(r.title))).size > 1;
+  return {
+    id: 'rule-oira-reviews',
+    title: 'White House review history',
+    subtitle:
+      'Each time the Office of Information and Regulatory Affairs (OIRA) reviewed a draft under this rule number.',
+    sourceTable: 'oira_reviews',
+    coverage,
+    columns: [
+      { key: 'stage', label: 'Rulemaking stage' },
+      ...(hasSeveralTitles ? [{ key: 'title', label: 'Title at the time' }] : []),
+      { key: 'received', label: 'Received', mono: true },
+      { key: 'days', label: 'Review days', align: 'right', mono: true },
+      { key: 'significant', label: 'Economically significant' },
+      { key: 'status', label: 'Status' },
+    ],
+    rows: reviews.map((r, idx) => {
+      const days = asOptionalNumber(r.review_days);
+      return {
+        id: `rev-${idx}`,
+        cells: {
+          stage: s(r.stage) || NOT_REPORTED,
+          ...(hasSeveralTitles ? { title: s(r.title) || NOT_REPORTED } : {}),
+          received: formatCleanDateToken(s(r.received_date)) || NOT_REPORTED,
+          days: days === null ? '—' : Math.round(days).toLocaleString('en-US'),
+          significant: formatYesNo(r.economically_significant),
+          status: s(r.review_status) || NOT_REPORTED,
+        },
+      };
+    }),
+  };
+}
+
+function formatYesNo(value: unknown): string {
+  const text = s(value).toLowerCase();
+  if (text === 'yes' || text === 'true') return 'Yes';
+  if (text === 'no' || text === 'false') return 'No';
+  return NOT_REPORTED;
+}
+
+function buildMeetingsTable(meetings: RawDossierRow[], coverage: CoverageState): DataTableSection {
+  return {
+    id: 'rule-oira-meetings',
+    title: 'Outside stakeholder meetings at OIRA',
+    subtitle: 'Organizations and people who asked to meet White House reviewers about this rule.',
+    sourceTable: 'oira_meetings',
+    coverage,
+    columns: [
+      { key: 'date', label: 'Meeting date', mono: true },
+      { key: 'org', label: 'Requesting organization' },
+      { key: 'requestor', label: 'Representative' },
+      { key: 'status', label: 'Status' },
+    ],
+    rows: meetings.map((m, idx) => {
+      const url = s(m.url);
+      return {
+        id: `mtg-${idx}`,
+        cells: {
+          date: formatCleanDateToken(s(m.meeting_date)) || '—',
+          org: normalizeDisplayName(s(m.requestor_organization)) || NOT_REPORTED,
+          requestor: normalizeDisplayName(s(m.requestor_name)) || NOT_REPORTED,
+          status: s(m.meeting_status) || NOT_REPORTED,
+        },
+        cellHrefs: url.startsWith('https://www.reginfo.gov/')
+          ? { date: { url, label: 'Open meeting record on Reginfo.gov', external: true } }
+          : undefined,
+      };
+    }),
+  };
+}
+
+/** A rule is identified only by its RIN. Words from a title belong in search. */
 export function transformFederalRuleDossier(
   spec: ArchetypeSpec,
   key: string,
@@ -31,120 +161,52 @@ export function transformFederalRuleDossier(
   reviewsCoverage?: CoverageState,
   meetingsCoverage?: CoverageState
 ): LiveArchetypeDossier | null {
-  const trimmed = key.trim();
-  if (isPlaceholderEntityKey(trimmed)) return null;
-  const lower = trimmed.toLowerCase();
-
+  const rin = key.trim().toUpperCase();
+  if (isPlaceholderEntityKey(rin)) return null;
   const matchedReviews = reviewRows
-    .filter(
-      (r) =>
-        (!isPlaceholderEntityKey(r.rin) && s(r.rin).toLowerCase() === lower) ||
-        (lower.length >= 6 && s(r.title).toLowerCase().includes(lower))
-    )
+    .filter((r) => s(r.rin).toUpperCase() === rin)
     .sort((a, b) => s(b.received_date).localeCompare(s(a.received_date)));
-
   if (!matchedReviews.length) return null;
 
   const latest = matchedReviews[0];
-  const latestRin = s(latest.rin);
-  const rin = !isPlaceholderEntityKey(latestRin) ? latestRin : trimmed.toUpperCase();
-  const matchedMeetings = isPlaceholderEntityKey(rin)
-    ? []
-    : meetingRows
-        .filter((m) => s(m.rin).toLowerCase() === rin.toLowerCase())
-        .sort((a, b) => s(b.meeting_date).localeCompare(s(a.meeting_date)));
-
+  const matchedMeetings = meetingRows
+    .filter((m) => s(m.rin).toUpperCase() === rin)
+    .sort((a, b) => s(b.meeting_date).localeCompare(s(a.meeting_date)));
+  const heldMeetings = matchedMeetings.filter(wasMeetingHeld);
   const effReviewsCoverage: CoverageState =
-    reviewsCoverage?.state === 'partial_sample' || reviewsCoverage?.state === 'failed' || reviewsCoverage?.state === 'not_loaded'
-      ? reviewsCoverage
+    reviewsCoverage?.state === 'partial_sample'
+      ? { ...reviewsCoverage, matchedInSample: matchedReviews.length }
       : { state: 'complete', count: matchedReviews.length };
-  const effMeetingsCoverage: CoverageState =
-    meetingsCoverage?.state === 'partial_sample' || meetingsCoverage?.state === 'failed' || meetingsCoverage?.state === 'not_loaded'
-      ? meetingsCoverage
-      : matchedMeetings.length > 0
-        ? { state: 'complete', count: matchedMeetings.length }
-        : { state: 'confirmed_empty' };
-
-  const meetingYears = meetingRows
-    .map((m) => s(m.meeting_date).slice(0, 4))
-    .filter((y) => /^\d{4}$/.test(y))
-    .sort();
-  const meetingSpan =
-    meetingYears.length > 0
-      ? meetingYears[0] === meetingYears[meetingYears.length - 1]
-        ? meetingYears[0]
-        : `${meetingYears[0]}–${meetingYears[meetingYears.length - 1]}`
-      : '';
-  const reviewYears = matchedReviews
-    .map((r) => s(r.received_date).slice(0, 4))
-    .filter((y) => /^\d{4}$/.test(y))
-    .sort();
-  const hasOutsideMeetingSpan =
-    matchedMeetings.length === 0 &&
-    Boolean(meetingSpan) &&
-    reviewYears.length > 0 &&
-    (reviewYears[reviewYears.length - 1] < meetingYears[0] ||
-      reviewYears[0] > meetingYears[meetingYears.length - 1]);
-
+  const meetingSpan = getMeetingLogSpan(meetingRows);
+  const effMeetingsCoverage = getMeetingsCoverage(
+    matchedReviews,
+    heldMeetings,
+    meetingSpan,
+    meetingsCoverage
+  );
   const reviewsFmt = formatCoverageStatDisplay(effReviewsCoverage);
   const meetingsFmt = formatCoverageStatDisplay(effMeetingsCoverage);
+  const notCovered = effMeetingsCoverage.state === 'not_covered';
 
-  const title = s(latest.title) || `Federal rulemaking RIN ${rin}`;
-  const agencyName = s(latest.agency_name) || 'Federal agency';
-  const reginfoUrl = `https://www.reginfo.gov/public/do/eAgendaViewRule?pubId=202410&RIN=${encodeURIComponent(rin)}`;
-  const frSearchUrl = `https://www.federalregister.gov/documents/search?conditions%5Bterm%5D=${encodeURIComponent(rin)}`;
+  const agencyName = s(latest.agency_name);
+  const stage = s(latest.stage);
+  // Searches the Federal Register by rule number, so it works for a rule of any year.
+  const registerLink = composeOfficialSourceLink(rin, 'rin');
+  const reviewPhrase = dossierCount(
+    matchedReviews.length,
+    'White House review',
+    'White House reviews'
+  );
+  const meetingPhrase =
+    heldMeetings.length > 0
+      ? ` Outside groups had ${dossierCount(heldMeetings.length, 'logged meeting', 'logged meetings')} with reviewers.`
+      : notCovered && meetingSpan
+        ? ` Our log of outside meetings covers ${meetingSpan.label} only, so it cannot show any for this rule.`
+        : '';
 
-  const tables: DataTableSection[] = [
-    {
-      id: 'rule-oira-reviews',
-      title: 'OIRA regulatory review history',
-      subtitle: 'White House Office of Information and Regulatory Affairs (EO 12866) reviews for this RIN.',
-      sourceTable: 'oira_reviews',
-      coverage: effReviewsCoverage,
-      columns: [
-        { key: 'stage', label: 'Rulemaking stage' },
-        { key: 'received', label: 'Received', mono: true },
-        { key: 'days', label: 'Review days', align: 'right', mono: true },
-        { key: 'significant', label: 'Major rule' },
-        { key: 'status', label: 'Status' },
-      ],
-      rows: matchedReviews.map((r, idx) => ({
-        id: `rev-${idx}`,
-        cells: {
-          stage: s(r.stage) || '—',
-          received: formatCleanDateToken(s(r.received_date)) || '—',
-          days: n(r.review_days) > 0 ? `${Math.round(n(r.review_days))}d` : '—',
-          significant:
-            s(r.economically_significant).toLowerCase() === 'yes' || r.economically_significant === true
-              ? 'Economically significant'
-              : 'Standard',
-          status: s(r.review_status) || 'Reviewed',
-        },
-      })),
-    },
-  ];
-
+  const tables = [buildReviewsTable(matchedReviews, effReviewsCoverage)];
   if (matchedMeetings.length > 0) {
-    tables.push({
-      id: 'rule-oira-meetings',
-      title: 'Outside stakeholder meetings at OIRA',
-      subtitle: 'External organizations and representatives who met with White House regulatory reviewers on this rule.',
-      sourceTable: 'oira_meetings',
-      coverage: effMeetingsCoverage,
-      columns: [
-        { key: 'date', label: 'Meeting date', mono: true },
-        { key: 'org', label: 'Requesting organization' },
-        { key: 'requestor', label: 'Representative' },
-      ],
-      rows: matchedMeetings.map((m, idx) => ({
-        id: `mtg-${idx}`,
-        cells: {
-          date: formatCleanDateToken(s(m.meeting_date)) || '—',
-          org: normalizeDisplayName(s(m.requestor_organization)) || '—',
-          requestor: normalizeDisplayName(s(m.requestor_name)) || '—',
-        },
-      })),
-    });
+    tables.push(buildMeetingsTable(matchedMeetings, effMeetingsCoverage));
   }
 
   return {
@@ -152,8 +214,8 @@ export function transformFederalRuleDossier(
     archetype: 'federal-rule',
     archetypeLabel: spec.label,
     engineGroup: spec.engineGroup,
-    title,
-    subtitle: `${agencyName} · RIN ${rin} · ${s(latest.stage) || 'Rulemaking'}`,
+    title: s(latest.title) || `Federal rule ${rin}`,
+    subtitle: [agencyName, `RIN ${rin}`, stage].filter(Boolean).join(' · '),
     catalogSources: ['spicygov'],
     servingTable: 'oira_reviews',
     rollupMode,
@@ -162,24 +224,16 @@ export function transformFederalRuleDossier(
     notableTwoHopPaths: [],
     precomputedTrails: [],
     conflictCount: 0,
-    plainSummary: `Federal rulemaking docket RIN ${rin} issued by ${agencyName}. Tracked across ${matchedReviews.length} White House OIRA ${matchedReviews.length === 1 ? 'review' : 'reviews'}${
-      matchedMeetings.length > 0
-        ? ` and ${matchedMeetings.length} disclosed stakeholder ${matchedMeetings.length === 1 ? 'meeting' : 'meetings'}.`
-        : hasOutsideMeetingSpan
-          ? `. Stakeholder meeting logs in this catalog cover ${meetingSpan} only.`
-          : ' with no stakeholder meetings logged in the covered window.'
-    }`,
-    whyItMatters:
-      'Significant federal regulations undergo White House OIRA review under Executive Order 12866 before taking effect, and outside stakeholder meetings are logged publicly.',
-    externalLinks: [
-      { label: 'View on Reginfo.gov', url: reginfoUrl },
-      { label: 'Search FederalRegister.gov', url: frSearchUrl },
-    ],
+    plainSummary: `This federal rule${agencyName ? ` from the ${agencyName.replace(/^the\s+/i, '')}` : ''} has ${reviewPhrase} on record.${meetingPhrase}`,
+    whyItMatters: '',
+    externalLinks: registerLink
+      ? [{ label: 'Find this rule in the Federal Register', url: registerLink.url }]
+      : [],
     identifiersHeading: 'Rulemaking docket',
     identifiers: [
-      { label: 'Rule RIN', value: rin, system: 'federal_register', href: reginfoUrl },
-      { label: 'Agency', value: agencyName, system: 'plain' },
-      { label: 'Latest stage', value: s(latest.stage) || '—', system: 'plain' },
+      { label: 'Rule RIN', value: rin, system: 'federal_register', href: registerLink?.url },
+      ...(agencyName ? [{ label: 'Agency', value: agencyName, system: 'plain' }] : []),
+      ...(stage ? [{ label: 'Latest stage', value: stage, system: 'plain' }] : []),
     ],
     stats: [
       {
@@ -193,15 +247,14 @@ export function transformFederalRuleDossier(
       },
       {
         label: 'Stakeholder meetings',
-        value: hasOutsideMeetingSpan ? 'Not reported' : meetingsFmt.displayValue,
-        scopeNote: meetingSpan
-          ? `Meeting log covers ${meetingSpan}${meetingsFmt.scopeNote ? ` · ${meetingsFmt.scopeNote}` : ''}`
-          : meetingsFmt.scopeNote,
+        value: notCovered ? NOT_REPORTED : meetingsFmt.displayValue,
+        scopeNote: meetingSpan ? `Meeting log covers ${meetingSpan.label} only` : meetingsFmt.scopeNote,
         coverage: effMeetingsCoverage,
         targetSectionId: matchedMeetings.length > 0 ? 'rule-oira-meetings' : undefined,
-        plainNote: hasOutsideMeetingSpan
-          ? `No meeting data is loaded outside ${meetingSpan}.`
-          : 'Outside meetings logged with OIRA reviewers.',
+        plainNote:
+          notCovered && meetingSpan
+            ? `No meeting data is loaded outside ${meetingSpan.label}.`
+            : 'Outside meetings logged with OIRA reviewers.',
         stafferNote: 'oira_meetings by rin (full table read).',
       },
     ],
@@ -220,28 +273,27 @@ export async function buildFederalRuleDossier(
   rollupMode: RollupMode
 ): Promise<LiveArchetypeDossier | null> {
   const [reviewsSlice, meetingsSlice] = await Promise.all([
-    readCachedDossierSlice(
-      'oira_reviews',
-      [
-        'rin',
-        'agency_name',
-        'agency_code',
-        'title',
-        'stage',
-        'received_date',
-        'review_status',
-        'review_days',
-        'economically_significant',
-      ],
-      100000,
-      false
-    ),
-    readCachedDossierSlice(
-      'oira_meetings',
-      ['rin', 'meeting_date', 'requestor_name', 'requestor_organization', 'title'],
-      10000
-    ),
+    readWholeDossierTable('oira_reviews', [
+      'rin',
+      'agency_name',
+      'title',
+      'stage',
+      'received_date',
+      'concluded_date',
+      'review_status',
+      'review_days',
+      'economically_significant',
+    ]),
+    readWholeDossierTable('oira_meetings', [
+      'rin',
+      'meeting_date',
+      'meeting_status',
+      'requestor_name',
+      'requestor_organization',
+      'url',
+    ]),
   ]);
+  requireReadableSource(reviewsSlice, 'White House rule reviews');
 
   return transformFederalRuleDossier(
     spec,

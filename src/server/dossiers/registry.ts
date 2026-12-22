@@ -11,11 +11,7 @@ import {
   buildNotFoundDossier,
   type ArchetypeDossierBuilder,
 } from './dossierContext.ts';
-import {
-  SPECIALIZED_ARCHETYPE_IDS,
-  type SpecializedArchetypeId,
-  type SpecializedDossierBuilder,
-} from './dossierHelpers.ts';
+import type { SpecializedDossierBuilder } from './dossierHelpers.ts';
 import { validateDossierDestinations } from './linkValidator.ts';
 import { buildAtlasConceptDossier } from './archetypes/atlasConceptDossier.ts';
 import { buildBillDiffDossier } from './archetypes/billDiffDossier.ts';
@@ -38,23 +34,6 @@ function findArchetypeSpec(archetype: EntityArchetypeId): ArchetypeSpec | undefi
   return ALL_22_ARCHETYPES.find((spec) => spec.id === archetype);
 }
 
-export const SPECIALIZED_DOSSIER_REGISTRY: Record<
-  SpecializedArchetypeId,
-  SpecializedDossierBuilder
-> = {
-  'member-of-congress': buildMemberOfCongressDossier,
-  'federal-judge': buildFederalJudgeDossier,
-  'healthcare-provider': buildHealthcareProviderDossier,
-  'nonprofit-527': buildNonprofit527Dossier,
-  'hospital-research': buildHospitalResearchDossier,
-  'foreign-principal': buildForeignPrincipalDossier,
-  'bill-diff': buildBillDiffDossier,
-  'court-case': buildCourtCaseDossier,
-  'hearing-video': buildHearingVideoDossier,
-  'place-district': buildPlaceDistrictDossier,
-  'federal-rule': buildFederalRuleDossier,
-};
-
 function withSpecializedFallback(
   specializedBuilder: SpecializedDossierBuilder
 ): ArchetypeDossierBuilder {
@@ -67,6 +46,16 @@ function withSpecializedFallback(
   };
 }
 
+/** For record types that never appear in the relationship graph: no match means not found. */
+function withNotFound(specializedBuilder: SpecializedDossierBuilder): ArchetypeDossierBuilder {
+  return async (ctx) => {
+    const specialized = await specializedBuilder(ctx.spec, ctx.key, ctx.rollupMode);
+    return specialized
+      ? attachGraphConnectionsToDossier(ctx.data, specialized)
+      : buildNotFoundDossier(ctx.spec, ctx.key, ctx.rollupMode);
+  };
+}
+
 export const DOSSIER_REGISTRY: Record<EntityArchetypeId, ArchetypeDossierBuilder> = {
   // Engine A: People (6)
   'member-of-congress': withSpecializedFallback(buildMemberOfCongressDossier),
@@ -74,7 +63,7 @@ export const DOSSIER_REGISTRY: Record<EntityArchetypeId, ArchetypeDossierBuilder
   'executive-official': buildEntityGraphDossier,
   'lobbyist-witness': buildEntityGraphDossier,
   'corporate-insider': buildEntityGraphDossier,
-  'healthcare-provider': withSpecializedFallback(buildHealthcareProviderDossier),
+  'healthcare-provider': withNotFound(buildHealthcareProviderDossier),
 
   // Engine B: Organizations & Institutions (7)
   'corporate-family': buildEntityGraphDossier,
@@ -82,37 +71,23 @@ export const DOSSIER_REGISTRY: Record<EntityArchetypeId, ArchetypeDossierBuilder
   'pac-committee': buildEntityGraphDossier,
   'hospital-research': withSpecializedFallback(buildHospitalResearchDossier),
   'federal-agency': buildFederalAgencyDossier,
-  'foreign-principal': withSpecializedFallback(buildForeignPrincipalDossier),
+  'foreign-principal': withNotFound(buildForeignPrincipalDossier),
   'congressional-committee': buildEntityGraphDossier,
 
   // Engine C: Legal, Policy & Concepts (8)
   'popular-act': buildPopularActDossier,
   'usc-section': buildPopularActDossier,
-  'bill-diff': withSpecializedFallback(buildBillDiffDossier),
-  'federal-rule': withSpecializedFallback(buildFederalRuleDossier),
+  'bill-diff': withNotFound(buildBillDiffDossier),
+  'federal-rule': withNotFound(buildFederalRuleDossier),
   'executive-order': buildExecutiveOrderDossier,
-  'court-case': withSpecializedFallback(buildCourtCaseDossier),
+  'court-case': withNotFound(buildCourtCaseDossier),
   court: buildEntityGraphDossier,
-  'hearing-video': withSpecializedFallback(buildHearingVideoDossier),
+  'hearing-video': withNotFound(buildHearingVideoDossier),
   'atlas-concept': buildAtlasConceptDossier,
 
   // Engine D: Geography (1)
-  'place-district': withSpecializedFallback(buildPlaceDistrictDossier),
+  'place-district': withNotFound(buildPlaceDistrictDossier),
 };
-
-const SPECIALIZED_ID_SET = new Set<string>(SPECIALIZED_ARCHETYPE_IDS);
-
-export async function buildSpecializedArchetypeDossier(
-  spec: ArchetypeSpec,
-  key: string,
-  rollupMode: RollupMode
-): Promise<LiveArchetypeDossier | null> {
-  if (!SPECIALIZED_ID_SET.has(spec.id)) {
-    return null;
-  }
-  const builder = SPECIALIZED_DOSSIER_REGISTRY[spec.id as SpecializedArchetypeId];
-  return builder(spec, key, rollupMode);
-}
 
 export async function getArchetypeDossier(
   archetype: EntityArchetypeId,

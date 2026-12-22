@@ -5,10 +5,18 @@ import type {
 } from '../../types/entities.ts';
 import type { CivicDestination, EntityArchetypeId } from '../../types/navigation.ts';
 import { parseDistrictCode } from '../../utils/districtParser.ts';
-import { findAgencyRecord } from '../../utils/federalAgencyMatching.ts';
+import {
+  findAgencyRecord,
+  matchesExternalAgencyName,
+} from '../../utils/federalAgencyMatching.ts';
 import { isPlaceholderEntityKey } from '../../utils/civicPrimitives.ts';
 import { archetypeForOrgKind } from '../graph/graphIndexBuilders.ts';
-import type { MultiCatalogDataCache, OrgEntityMeta } from '../graph/graphTypes.ts';
+import type {
+  MultiCatalogDataCache,
+  OrgEntityMeta,
+  RefspecAgencyRow,
+} from '../graph/graphTypes.ts';
+import { resolveExactEntityId } from './exactEntityIds.ts';
 
 export type LinkValidationIndex = Pick<
   MultiCatalogDataCache,
@@ -20,7 +28,12 @@ export type LinkValidationIndex = Pick<
   | 'committeeOrgIdByCode'
   | 'atlas'
 > &
-  Partial<Pick<MultiCatalogDataCache, 'people' | 'edgeCountByEntityId'>>;
+  Partial<
+    Pick<
+      MultiCatalogDataCache,
+      'people' | 'edgeCountByEntityId' | 'externalEntityIdMap' | 'popularActs'
+    >
+  >;
 
 function resolveValidatedOrg(
   data: LinkValidationIndex,
@@ -57,189 +70,231 @@ function resolveValidatedOrg(
   };
 }
 
+const NO_LINK: CivicDestination = { kind: 'none' };
+
+function linkTo(archetype: EntityArchetypeId, key: string, label?: string): CivicDestination {
+  return { kind: 'archetype', archetype, key, ...(label ? { label } : {}) };
+}
+
+/** Same words in any order: "Administration for Children and Families" is one agency's two spellings. */
+function hasSameAgencyWords(a: string, b: string): boolean {
+  const words = (name: string): string =>
+    Array.from(
+      new Set(
+        name
+          .toLowerCase()
+          .replace(/\bu\.?s\.?(?=\s|$)|\bunited states\b/g, ' ')
+          .split(/[^a-z0-9]+/)
+          .filter((word) => word && !['of', 'the', 'for', 'and'].includes(word))
+      )
+    )
+      .sort()
+      .join(' ');
+  return words(a) !== '' && words(a) === words(b);
+}
+
 /**
- * Central server-side link validator (CL-IA-1 IA-14).
- * Ensures no emitted `{ kind: 'archetype', ... }` link points to a missing record or wrong class:
- *   - Reroutes known org:* records (e.g. committee/court IDs mistakenly tagged as federal-agency).
- *   - Returns { kind: 'none' } (plain text) for unindexed agency codes (e.g. DO, OAR) or
- *     unmapped atlas labels (e.g. Trade, Budget and appropriations).
+ * Finds the agency a key means. An agency code alone is proof only for a top-level agency:
+ * offices inside departments reuse codes (OST is the Transportation Secretary's office in
+ * rule records and the Special Trustee for American Indians in the directory), so a code
+ * for one of those must come with the name the source published beside it.
+ */
+function findLinkedAgency(
+  agencies: LinkValidationIndex['agencies'],
+  key: string,
+  publishedName?: string
+): RefspecAgencyRow | undefined {
+  const agency = findAgencyRecord(agencies, key);
+  if (!agency) return undefined;
+  const lower = key.toLowerCase();
+  const isBareCode =
+    agency.short_name.toLowerCase() === lower ||
+    agency.regulations_gov_codes.some((code) => code.toLowerCase() === lower);
+  const isUniqueId =
+    agency.resource_iri.toLowerCase() === lower || agency.slug.toLowerCase() === lower;
+  if (!isBareCode || isUniqueId || !agency.parent) return agency;
+
+  const name = publishedName?.trim() ?? '';
+  if (!name || name.toLowerCase() === lower) return undefined;
+  if (
+    matchesExternalAgencyName(name, '', agency.name) ||
+    hasSameAgencyWords(name, agency.name)
+  ) {
+    return agency;
+  }
+  const named = findAgencyRecord(agencies, name);
+  return named && matchesExternalAgencyName(name, '', named.name) ? named : undefined;
+}
+
+const POPULAR_ACT_KEYS = new WeakMap<object, Set<string>>();
+
+const normalizeActKey = (raw: string): string =>
+  raw.toLowerCase().replace(/§\s*/g, '').replace(/\s+/g, ' ').trim();
+
+function isKnownPopularAct(
+  acts: NonNullable<LinkValidationIndex['popularActs']>,
+  key: string
+): boolean {
+  let keys = POPULAR_ACT_KEYS.get(acts);
+  if (!keys) {
+    keys = new Set(
+      acts.flatMap((act) => [
+        normalizeActKey(act.name),
+        normalizeActKey(act.name_key),
+        normalizeActKey(act.table3_key),
+        act.usc_title ? normalizeActKey(`${act.usc_title} u.s.c. ${act.usc_section}`) : '',
+      ])
+    );
+    keys.delete('');
+    POPULAR_ACT_KEYS.set(acts, keys);
+  }
+  return keys.has(normalizeActKey(key));
+}
+
+/**
+ * Record types whose tables are not in memory here. Their links are checked for the shape
+ * of a real identifier only; a well-formed ID can still lead to a "not found" page.
+ */
+const ID_SHAPES: Partial<Record<EntityArchetypeId, RegExp>> = {
+  'bill-diff': /^(?:\d{1,3}-(?:hr|s|[hs]jres|[hs]conres|[hs]res)-\d+|(?:hr|s|[hs]jres|[hs]conres|[hs]res)\d+-\d{1,3})$/i,
+  'federal-rule': /^\d{4}-[a-z0-9]{2,4}$/i,
+  'court-case': /^\d{4}-\d{3}(?:-\d{2})?$/,
+  'healthcare-provider': /^\d{10}$/,
+  'executive-order': /^(?:(?:eo|executive order)[\s-]*)?(?:\d{4,5}|[a-z0-9]{1,2}-\d{4}-\d+|[a-z]?\d{1,4}-\d+)$/i,
+  'hearing-video': /^\S+$/,
+  'foreign-principal': /^\d{1,6}(?:::.+)?$/,
+  'pac-committee': /^C\d{8}$/i,
+  'nonprofit-527': /^\d{2}-?\d{7}$/,
+  'hospital-research': /^\d{2}[0-9a-z]\d{3}$/i,
+};
+
+const ORGANIZATION_ARCHETYPES: ReadonlySet<EntityArchetypeId> = new Set([
+  'court',
+  'corporate-family',
+  'pac-committee',
+  'hospital-research',
+  'nonprofit-527',
+]);
+
+const PERSON_ARCHETYPES: ReadonlySet<EntityArchetypeId> = new Set([
+  'lobbyist-witness',
+  'executive-official',
+  'corporate-insider',
+  'member-of-congress',
+  'federal-judge',
+]);
+
+function validateOrganizationLink(
+  data: LinkValidationIndex,
+  archetype: EntityArchetypeId,
+  key: string,
+  label?: string
+): CivicDestination {
+  // Tax and hospital numbers open their own source tables, not the directory entry.
+  const opensDirectory = archetype === 'court' || archetype === 'corporate-family';
+  const org =
+    data.orgMetaById.get(key) ??
+    data.orgMetaById.get(data.orgIdByExternalId.get(key.toLowerCase()) ?? '') ??
+    (opensDirectory
+      ? data.orgMetaById.get(resolveExactEntityId(data, archetype, key) ?? '')
+      : undefined);
+  if (org) return resolveValidatedOrg(data, org, label);
+  return ID_SHAPES[archetype]?.test(key) ? linkTo(archetype, key, label) : NO_LINK;
+}
+
+function validatePersonLink(
+  data: LinkValidationIndex,
+  archetype: EntityArchetypeId,
+  key: string,
+  label?: string
+): CivicDestination {
+  const lower = key.toLowerCase();
+  if (lower.startsWith('person:')) {
+    const exists =
+      !data.people ||
+      data.people.byId.has(lower) ||
+      (data.edgeCountByEntityId?.get(key) ?? 0) > 0 ||
+      (data.edgeCountByEntityId?.get(lower) ?? 0) > 0;
+    return exists ? linkTo(archetype, lower, label) : NO_LINK;
+  }
+  if (archetype === 'federal-judge') {
+    // Court-history numbers come in two series and only one is in the directory. Judges
+    // without one are linked by CourtListener number or address name ("john-l-kane-jr").
+    return /^(?:courtlistener:)?\d+$|^[a-z0-9]+(?:-[a-z0-9]+)+$/.test(lower) ? linkTo(archetype, key, label) : NO_LINK;
+  }
+  return resolveExactEntityId(data, archetype, key) ? linkTo(archetype, key, label) : NO_LINK;
+}
+
+/**
+ * Central server-side link validator (CL-IA-1 IA-14). Turns a link into plain text
+ * (`{ kind: 'none' }`) unless its key is an exact identifier:
+ *   - Agencies, committees, organizations, people, topics and laws must exist in the loaded
+ *     directory. Known `org:*` IDs filed under the wrong record type are rerouted.
+ *   - Other record types are checked for the shape of their official ID (see `ID_SHAPES`).
+ *   - Names are never accepted as identifiers for people or organizations.
+ *
+ * `publishedName` is the name the source printed next to an agency code; see `findLinkedAgency`.
  */
 export function validateArchetypeDestination(
   data: LinkValidationIndex,
   archetype: EntityArchetypeId,
   rawKey: string,
-  label?: string
+  label?: string,
+  publishedName?: string
 ): CivicDestination {
   const key = rawKey.trim();
-  if (!key || isPlaceholderEntityKey(key)) {
-    return { kind: 'none' };
-  }
-  const lower = key.toLowerCase();
-  const isOrgId = lower.startsWith('org:');
+  if (!key || isPlaceholderEntityKey(key)) return NO_LINK;
 
   if (archetype === 'federal-agency') {
-    const byOrg = data.agencyByOrg.get(key);
-    if (byOrg) {
-      return {
-        kind: 'archetype',
-        archetype: 'federal-agency',
-        key: byOrg.resource_iri,
-        ...(label ? { label } : {}),
-      };
-    }
     const org = data.orgMetaById.get(key);
-    if (org) {
-      return resolveValidatedOrg(data, org, label);
-    }
-    const agency = findAgencyRecord(data.agencies, key);
-    if (agency) {
-      return {
-        kind: 'archetype',
-        archetype: 'federal-agency',
-        key: agency.resource_iri,
-        ...(label ? { label } : {}),
-      };
-    }
-    return { kind: 'none' };
+    const agency =
+      data.agencyByOrg.get(key) ??
+      (org ? undefined : findLinkedAgency(data.agencies, key, publishedName));
+    if (agency) return linkTo('federal-agency', agency.resource_iri, label);
+    return org ? resolveValidatedOrg(data, org, label) : NO_LINK;
   }
-
   if (archetype === 'atlas-concept') {
-    const hits = data.atlas.exact(key);
-    if (hits.length > 0) {
-      return {
-        kind: 'archetype',
-        archetype: 'atlas-concept',
-        key,
-        ...(label ? { label } : {}),
-      };
-    }
-    return { kind: 'none' };
+    return data.atlas.exact(key).length > 0 ? linkTo(archetype, key, label) : NO_LINK;
   }
-
   if (archetype === 'congressional-committee') {
-    const cmte = data.committees.lookup(key);
-    if (cmte) {
-      return {
-        kind: 'archetype',
-        archetype: 'congressional-committee',
-        key: data.committees.keyFor(cmte),
-        ...(label ? { label } : {}),
-      };
-    }
-    const mappedOrgId = data.committeeOrgIdByCode.get(lower);
-    if (mappedOrgId) {
-      return {
-        kind: 'archetype',
-        archetype: 'congressional-committee',
-        key: lower,
-        ...(label ? { label } : {}),
-      };
+    const committee = data.committees.lookup(key);
+    if (committee) return linkTo(archetype, data.committees.keyFor(committee), label);
+    if (data.committeeOrgIdByCode.has(key.toLowerCase())) {
+      return linkTo(archetype, key.toLowerCase(), label);
     }
     const org = data.orgMetaById.get(key);
-    if (org) {
-      return resolveValidatedOrg(data, org, label);
-    }
-    return { kind: 'none' };
+    return org ? resolveValidatedOrg(data, org, label) : NO_LINK;
   }
-
-  if (
-    archetype === 'court' ||
-    archetype === 'corporate-family' ||
-    archetype === 'pac-committee' ||
-    archetype === 'hospital-research' ||
-    archetype === 'nonprofit-527'
-  ) {
-    const org =
-      data.orgMetaById.get(key) ??
-      (() => {
-        const ext = data.orgIdByExternalId.get(lower);
-        return ext ? data.orgMetaById.get(ext) : undefined;
-      })();
-    if (org) {
-      return resolveValidatedOrg(data, org, label);
-    }
-    if (isOrgId) {
-      return { kind: 'none' };
-    }
-    return {
-      kind: 'archetype',
-      archetype,
-      key,
-      ...(label ? { label } : {}),
-    };
-  }
-
   if (archetype === 'place-district') {
     const parsed = parseDistrictCode(key);
-    if (!parsed) {
-      return { kind: 'none' };
-    }
-    const normalizedKey = parsed.districtPadded
-      ? `${parsed.stateAbbr}-${parsed.districtPadded}`
-      : parsed.stateAbbr;
-    return {
-      kind: 'archetype',
-      archetype: 'place-district',
-      key: normalizedKey,
-      ...(label ? { label } : {}),
-    };
-  }
-
-  if (
-    (archetype === 'lobbyist-witness' ||
-      archetype === 'executive-official' ||
-      archetype === 'corporate-insider' ||
-      archetype === 'member-of-congress' ||
-      archetype === 'federal-judge') &&
-    lower.startsWith('person:')
-  ) {
-    if (data.people) {
-      const exists =
-        data.people.byId.has(lower) ||
-        data.people.byExternal.has(lower) ||
-        (data.edgeCountByEntityId?.get(key) ?? 0) > 0 ||
-        (data.edgeCountByEntityId?.get(lower) ?? 0) > 0;
-      if (!exists) {
-        return { kind: 'none' };
-      }
-    }
-    return {
-      kind: 'archetype',
+    if (!parsed) return NO_LINK;
+    return linkTo(
       archetype,
-      key: lower,
-      ...(label ? { label } : {}),
-    };
+      parsed.districtPadded ? `${parsed.stateAbbr}-${parsed.districtPadded}` : parsed.stateAbbr,
+      label
+    );
   }
-
-  return {
-    kind: 'archetype',
-    archetype,
-    key,
-    ...(label ? { label } : {}),
-  };
+  if (archetype === 'popular-act' || archetype === 'usc-section') {
+    return !data.popularActs || isKnownPopularAct(data.popularActs, key)
+      ? linkTo(archetype, key, label)
+      : NO_LINK;
+  }
+  if (ORGANIZATION_ARCHETYPES.has(archetype)) {
+    return validateOrganizationLink(data, archetype, key, label);
+  }
+  if (PERSON_ARCHETYPES.has(archetype)) {
+    return validatePersonLink(data, archetype, key, label);
+  }
+  return ID_SHAPES[archetype]?.test(key) ? linkTo(archetype, key, label) : NO_LINK;
 }
 
 export function validateCivicDestination(
   data: LinkValidationIndex,
-  dest: CivicDestination | undefined
+  dest: CivicDestination | undefined,
+  publishedName?: string
 ): CivicDestination | undefined {
   if (!dest || dest.kind !== 'archetype') return dest;
-  return validateArchetypeDestination(data, dest.archetype, dest.key, dest.label);
-}
-
-export function validateCellDestinations(
-  data: LinkValidationIndex,
-  cellDestinations: Record<string, CivicDestination> | undefined
-): Record<string, CivicDestination> | undefined {
-  if (!cellDestinations) return undefined;
-  const out: Record<string, CivicDestination> = {};
-  for (const [colKey, dest] of Object.entries(cellDestinations)) {
-    const validated = validateCivicDestination(data, dest);
-    if (validated && validated.kind !== 'none') {
-      out[colKey] = validated;
-    }
-  }
-  return Object.keys(out).length > 0 ? out : undefined;
+  return validateArchetypeDestination(data, dest.archetype, dest.key, dest.label, publishedName);
 }
 
 function validateImplicitCellTextDestination(
@@ -280,7 +335,8 @@ export function validateRowCellDestinations(
         out[colKey] = dest;
         continue;
       }
-      const validated = validateCivicDestination(data, dest);
+      // The linked cell shows the name the source published for this code.
+      const validated = validateCivicDestination(data, dest, cells?.[colKey]);
       if (validated && validated.kind !== 'none') {
         out[colKey] = validated;
       }
@@ -384,7 +440,13 @@ export function validateActivityDestinations(
 ): LiveActivityItem[] {
   return items.map((item) => {
     if (!item.targetArchetype || !item.targetKey) return item;
-    const validated = validateArchetypeDestination(data, item.targetArchetype, item.targetKey);
+    const validated = validateArchetypeDestination(
+      data,
+      item.targetArchetype,
+      item.targetKey,
+      undefined,
+      item.entityName
+    );
     if (!validated || validated.kind !== 'archetype') {
       return { ...item, targetArchetype: undefined, targetKey: undefined };
     }
