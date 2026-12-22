@@ -374,7 +374,7 @@ function TopicBriefingBody({ briefing }: { briefing: TopicBriefingPayload }) {
                     {ag.shortName ? ` (${ag.shortName})` : ''}
                   </a>
                   <span className="shrink-0 text-xs text-ink-secondary tabular-nums">
-                    {pluralize(ag.ruleCount, 'rule')}
+                    {pluralize(ag.ruleCount, 'White House review')}
                   </span>
                 </li>
               ))}

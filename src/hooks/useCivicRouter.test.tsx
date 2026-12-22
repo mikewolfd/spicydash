@@ -177,6 +177,19 @@ function RouterTestHarness() {
       <button type="button" onClick={() => router.setHomeStream('courts')}>
         Filter Home Courts
       </button>
+      <button
+        type="button"
+        onClick={() =>
+          router.navActions.navigateToDestination({
+            kind: 'jump',
+            sectionId: 'profile-relationships',
+            filterRole: 'director_of',
+            label: 'Directors',
+          })
+        }
+      >
+        Jump To Directors
+      </button>
       <div data-testid="back-label">{router.backLabel}</div>
       <div data-testid="active-type">{router.view.kind === 'results' ? router.view.typeFilter ?? 'all' : ''}</div>
       <AppMainRouter
@@ -681,5 +694,13 @@ describe('useCivicRouter navigation behavior (B1-B6)', () => {
     );
     await screen.findByRole('button', { name: /Clear filters/ });
     assert.ok(requests.some((url) => url.includes('q=smith') && url.includes('role=director_of')));
+  });
+
+  it('N8: a jump that names a connection type also filters the list', async () => {
+    const { render, screen, fireEvent } = await import('@testing-library/react');
+    window.location.hash = '#/entity/corporate-family/org%3Apfizer';
+    render(<RouterTestHarness />);
+    fireEvent.click(screen.getByRole('button', { name: 'Jump To Directors' }));
+    assert.equal(window.location.hash, '#/entity/corporate-family/org%3Apfizer?role=director_of');
   });
 });
