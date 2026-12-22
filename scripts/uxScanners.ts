@@ -110,7 +110,8 @@ function isDeveloperText(node: AstNode, ancestors: readonly AstNode[]): boolean 
     if (DEVELOPER_TEXT_ANCESTORS.has(a.type)) return true;
     if (a.type === 'ExportNamedDeclaration') return a.source === child;
     if (a.type === 'NewExpression') return /Error$/.test(identifierName(nodeField(a, 'callee')) ?? '');
-    if (a.type === 'BinaryExpression') return true;
+    // A comparison (`kind === 'dossier'`) shows no text; text joined with "+" is shown.
+    if (a.type === 'BinaryExpression') return a.operator !== '+';
     if (a.type === 'Property') return a.key === child;
     if (a.type === 'MemberExpression') return a.property === child;
     if (a.type === 'JSXAttribute') return /^(?:className|id|key|href|htmlFor|data-.*)$/.test(attributeName(a));
@@ -132,7 +133,7 @@ function attributeName(attribute: AstNode): string {
 function holderName(ancestors: readonly AstNode[]): string {
   for (let i = ancestors.length - 1; i >= 0; i--) {
     const a = ancestors[i];
-    if (['ConditionalExpression', 'LogicalExpression', 'JSXExpressionContainer', 'TSAsExpression', 'ArrayExpression'].includes(a.type)) continue;
+    if (['ConditionalExpression', 'LogicalExpression', 'BinaryExpression', 'JSXExpressionContainer', 'TSAsExpression', 'ArrayExpression'].includes(a.type)) continue;
     if (a.type === 'Property') return identifierName(nodeField(a, 'key')) ?? stringValue(nodeField(a, 'key')) ?? '';
     if (a.type === 'JSXAttribute') return attributeName(a);
     if (a.type === 'JSXElement' || a.type === 'JSXFragment') return 'text';

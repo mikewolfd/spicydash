@@ -12,6 +12,7 @@ import {
 import { NOT_REPORTED } from '../../reportedText.ts';
 
 const PRIORITY_FILTER = 'Priority recommendations';
+const NOT_LISTED_OPEN = 'No longer on GAO’s open list';
 
 /** "Open--Partially Addressed" becomes "Open, partially addressed". */
 function formatGaoStatus(raw: string): string {
@@ -28,7 +29,9 @@ export function transformGaoRecommendationExplorerRows(
     .map((r, i) => {
       const pub = s(r.publication_number);
       const agency = s(r.agency);
-      const status = formatGaoStatus(s(r.status));
+      // GAO took these off its open list without publishing a new status.
+      const leftOpenList = r.listed_open === false && /^open/i.test(s(r.status));
+      const status = leftOpenList ? NOT_LISTED_OPEN : formatGaoStatus(s(r.status));
       const isPriority = reportedYes(r.priority);
       const extraFilters = [
         ...(isPriority ? [PRIORITY_FILTER] : []),

@@ -4,6 +4,7 @@ import {
   asString as str,
   formatIsoDate,
 } from '../../../utils/civicPrimitives.ts';
+import { AGENCY_REVIEW_CASE_TYPE, describeCaseType } from '../../courtCaseTypes.ts';
 import { countStat } from '../insightStats.ts';
 import { cfrTitleLabel } from './cfrTitles.ts';
 import {
@@ -33,7 +34,7 @@ function toDocketRow(row: Record<string, unknown>, idx: number): DataTableRow {
       court: str(row.court, 'Not reported'),
       docket: str(row.docket_number, 'Not reported'),
       filed: formatDateOrFallback(row.date_filed),
-      suit: str(row.nature_of_suit),
+      suit: describeCaseType(row.nature_of_suit),
     },
     sortValues: { filed: formatIsoDate(row.date_filed) },
     cellHrefs: link ? { caseName: link, docket: link } : undefined,
@@ -52,11 +53,7 @@ export function transformLoperBrightRisk(
   const published = cfrRefs.rows.map((r) => formatIsoDate(r.publication_date));
   const dates = readableSpan(published);
   const reviewCases = dockets.rows
-    .filter((r) =>
-      /\b(?:APA|administrative procedures? act|review (?:or appeal )?of agency)\b/i.test(
-        str(r.nature_of_suit)
-      )
-    )
+    .filter((r) => describeCaseType(r.nature_of_suit) === AGENCY_REVIEW_CASE_TYPE)
     .sort((a, b) =>
       formatIsoDate(b.date_filed).localeCompare(formatIsoDate(a.date_filed))
     );

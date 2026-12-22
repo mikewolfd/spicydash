@@ -246,7 +246,7 @@ test('FCC filings count once under their first bureau, and unconfirmed reference
   );
   assert.deepEqual(values(out, ['proceedings']), ['1']);
   assert.equal(out.tables[0].rows[0].cells.date, '2026-12-21');
-  assert.match(out.takeaways.join(' '), /may refer to a case number.*have not been confirmed/);
+  assert.match(out.takeaways.join(' '), /may refer to a case number.*None has been confirmed/);
 });
 
 test('clinician payments show state names, largest first', () => {

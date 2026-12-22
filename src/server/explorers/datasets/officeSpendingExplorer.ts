@@ -20,6 +20,7 @@ import {
   sortDescendingBy,
   sortKeyOrEmpty,
 } from './explorerDatasetHelpers.ts';
+import { describeHouseSeat, parseHouseSeat } from '../../houseSeats.ts';
 import { NOT_REPORTED, fmtReportedCount, fmtReportedUsd } from '../../reportedText.ts';
 
 const OFFICE_SPENDING_TABS: DashboardExplorerTab[] = [
@@ -184,25 +185,24 @@ export function transformHouseAllowanceRows(raw: RawRow[]): ExplorerRow[] {
   );
   for (const r of latestFirst) {
     const year = s(r.allowance_year);
-    const state = s(r.state_literal).toUpperCase();
-    const district = s(r.district_literal).toUpperCase();
-    const seat = `${year}|${state}|${district || s(r.label)}`;
+    // A few budgets belong to a caucus and not to a seat, so they are kept by name.
+    const place = parseHouseSeat(r.state_literal, r.district_literal);
+    const seat = `${year}|${place?.key ?? s(r.label)}`;
     if (seen.has(seat)) continue;
     seen.add(seat);
     const amount = asOptionalNumber(r.value_decimal);
-    const place = [state, district].filter(Boolean).join('-');
     const url = sanitizeExternalUrl(s(r.source_url));
     rows.push({
       id: `house-mra-${seat.replace(/[^a-z0-9]+/gi, '-')}`,
       _filterVal: year || NOT_REPORTED,
       cells: {
         member: normalizeDisplayName(s(r.label)),
-        district: place || NOT_REPORTED,
+        district: place ? describeHouseSeat(place.state, place.district) : 'Not a House seat',
         budget: fmtReportedUsd(amount),
         year: year || NOT_REPORTED,
       },
-      ...(state && district
-        ? { cellDestinations: { district: { kind: 'archetype' as const, archetype: 'place-district' as const, key: place } } }
+      ...(place
+        ? { cellDestinations: { district: { kind: 'archetype' as const, archetype: 'place-district' as const, key: place.key } } }
         : {}),
       ...(url ? { cellHrefs: { year: { url, label: 'Open the House Statement of Disbursements (PDF)', external: true } } } : {}),
       sortValues: { budget: sortKeyOrEmpty(amount), year: n(year) },

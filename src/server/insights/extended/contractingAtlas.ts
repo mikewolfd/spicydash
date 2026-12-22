@@ -23,7 +23,7 @@ import {
   type ExtendedInsightContext,
   type ExtendedTableSlice,
 } from './extendedHelpers.ts';
-import { postalAreaName } from './placeNames.ts';
+import { postalAreaName } from '../../placeNames.ts';
 
 const LEASES_TABLE_ID = 'leases-by-state';
 

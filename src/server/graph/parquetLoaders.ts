@@ -1,10 +1,9 @@
-import { asyncBufferFromUrl, parquetMetadataAsync, parquetReadObjects } from 'hyparquet';
+import { parquetMetadataAsync, parquetReadObjects } from 'hyparquet';
 import { compressors } from 'hyparquet-compressors';
 import { asRawString as str } from '../../utils/civicPrimitives.ts';
 import { ddkFetchArrayBuffer, ddkFetchJsonWithMeta } from '../../utils/ddkFetch.ts';
 import {
   assertAllowedParquetUrl,
-  resilientParquetFetch,
 } from '../../utils/parquetRangeReader.ts';
 import type { CatalogManifestCache, ManifestTableEntry } from '../manifestService.ts';
 
@@ -108,34 +107,6 @@ export async function readManifestParquet(
   const rows = parts.length === 1 ? parts[0] : parts.flat();
   if (rows.length !== entry.rowCount) throw new Error('Incomplete release table ' + tableName);
   return rows;
-}
-
-/**
- * Reads the first `maxRows` rows with range requests. Every request has a timeout,
- * so a stalled connection gives its download slot back.
- */
-export async function readParquetColumnsRange(
-  url: string,
-  columns: string[],
-  maxRows: number,
-  fetchOptions: { timeoutMs?: number; retries?: number } = {}
-): Promise<Record<string, unknown>[]> {
-  assertAllowedParquetUrl(url);
-  const { timeoutMs = PARQUET_FETCH_TIMEOUT_MS, retries = 2 } = fetchOptions;
-  return withParquetSlot(async () => {
-    const file = await asyncBufferFromUrl({
-      url,
-      fetch: (input, init) => resilientParquetFetch(input, init, { timeoutMs, retries }),
-    });
-    const rows = await parquetReadObjects({
-      file,
-      compressors,
-      columns,
-      rowStart: 0,
-      rowEnd: maxRows,
-    });
-    return rows as unknown as Record<string, unknown>[];
-  });
 }
 
 /**

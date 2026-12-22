@@ -10,9 +10,8 @@ import {
   type ExplorerLoaderContext,
   type ExplorerRow,
 } from '../explorerCore.ts';
-import type { ExplorerEntityLookup } from '../explorerEntityLinking.ts';
 import { readWholeTable, sortKeyOrEmpty } from './explorerDatasetHelpers.ts';
-import { createMemberSeatLookup } from './memberSeatLookup.ts';
+import { createMemberSeatLookup, type MemberLookup } from './memberSeatLookup.ts';
 import { NOT_REPORTED } from '../../reportedText.ts';
 
 const TRADING_TABS: DashboardExplorerTab[] = [
@@ -76,7 +75,7 @@ function describeAction(raw: unknown): string {
 
 /** Links a filer by the seat held on the filing date; if that finds no one, on the trade date. */
 function linkMember(
-  lookup: Pick<ExplorerEntityLookup, 'resolveMember'> | undefined,
+  lookup: MemberLookup | undefined,
   name: string,
   seat: { state?: string; district?: string },
   dates: string[]
@@ -96,7 +95,7 @@ function sourceLink(cell: string, url: string, label: string): Pick<ExplorerRow,
 export function transformHouseTradeExplorerRows(
   txRows: Record<string, unknown>[],
   repRows: Record<string, unknown>[],
-  lookup?: Pick<ExplorerEntityLookup, 'resolveMember'>
+  lookup?: MemberLookup
 ): ExplorerRow[] {
   const reports = new Map(repRows.map((r) => [s(r.report_id), r]));
   return txRows
@@ -167,7 +166,7 @@ export function transformExecutiveTradeExplorerRows(
 export function transformSenateTradeExplorerRows(
   txRows: Record<string, unknown>[],
   repRows: Record<string, unknown>[],
-  lookup?: Pick<ExplorerEntityLookup, 'resolveMember'>
+  lookup?: MemberLookup
 ): ExplorerRow[] {
   const reports = new Map(repRows.map((r) => [s(r.report_id), r]));
   return txRows

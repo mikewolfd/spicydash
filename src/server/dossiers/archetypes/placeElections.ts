@@ -220,9 +220,11 @@ function describeOffice(r: PlaceElectionResult): string {
       : r.office === 'senate'
         ? 'U.S. Senate'
         : r.office === 'house'
-          ? r.district
-            ? `U.S. House, District ${r.district}`
-            : 'U.S. House, at large'
+          ? r.district === null
+            ? 'U.S. House, district not reported'
+            : r.district > 0
+              ? `U.S. House, District ${r.district}`
+              : 'U.S. House, at large'
           : 'Federal office';
   return r.isSpecial ? `${base} (special election)` : base;
 }

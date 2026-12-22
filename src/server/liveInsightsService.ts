@@ -30,7 +30,11 @@ import { logDegradedRead } from './logger.ts';
 import { createRefreshGate } from './refreshGate.ts';
 import type { StaleDataNotice } from '../types/navigation.ts';
 
-const CACHE_TTL_MS = 15 * 60 * 1000;
+/**
+ * Parts are stored by catalog release, and the files of a release never change. So they are kept
+ * for hours, and a dashboard opened on its own reuses what the full list has already built.
+ */
+const CACHE_TTL_MS = 6 * 60 * 60 * 1000;
 
 export { assertAllowedCatalogUrl, getLiveManifest, type CatalogManifestCache };
 

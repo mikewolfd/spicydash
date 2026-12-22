@@ -1,8 +1,18 @@
+import type { CivicDestination } from '../../../types/navigation.ts';
 import type { Person } from '../../directory.ts';
 import type { MultiCatalogDataCache } from '../../graph/graphTypes.ts';
-import type { ExplorerEntityLookup } from '../explorerEntityLinking.ts';
 
 type Chamber = 'House' | 'Senate';
+
+interface MemberResolveContext {
+  state?: string;
+  district?: string;
+  date?: string;
+}
+
+export interface MemberLookup {
+  resolveMember: (rawName: string, context?: MemberResolveContext) => CivicDestination | undefined;
+}
 
 interface SeatHolder {
   start: string;
@@ -61,7 +71,7 @@ function indexSeats(people: Iterable<Person>, chamber: Chamber): Map<string, Sea
 export function createMemberSeatLookup(
   multi: { people: Pick<MultiCatalogDataCache['people'], 'byId'> },
   chamber: Chamber
-): Pick<ExplorerEntityLookup, 'resolveMember'> {
+): MemberLookup {
   const seats = indexSeats(multi.people.byId.values(), chamber);
   return {
     resolveMember: (rawName, context) => {

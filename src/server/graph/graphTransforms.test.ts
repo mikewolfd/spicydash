@@ -32,7 +32,7 @@ import {
 } from './graphSearch.ts';
 import { readCongressionalTables } from './graphStore.ts';
 import type { MultiCatalogDataCache, OrgEntityMeta, RefspecAgencyRow } from './graphTypes.ts';
-import { readParquetColumnsRange, withParquetSlot } from './parquetLoaders.ts';
+import { readParquetFromUrl, withParquetSlot } from './parquetLoaders.ts';
 
 test('transformExecutiveOrderRows normalizes and sorts newest first', () => {
   const rows = transformExecutiveOrderRows([
@@ -336,7 +336,7 @@ test('a stalled table read gives its download slot back', async () => {
   const waiting = withParquetSlot(async () => 'read');
   for (const result of await Promise.allSettled(stalled)) assert.equal(result.status, 'rejected');
   assert.equal(await waiting, 'read');
-  await assert.rejects(readParquetColumnsRange('https://example.com/table.parquet', ['a'], 1), /./);
+  await assert.rejects(readParquetFromUrl('https://example.com/table.parquet', ['a'], 'a table'), /./);
 });
 
 const agency = (id: string, name: string, shortName: string, codes: string[] = []): RefspecAgencyRow => ({

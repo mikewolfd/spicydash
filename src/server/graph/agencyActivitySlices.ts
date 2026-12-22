@@ -227,10 +227,10 @@ async function readActivityRows(
   table: string,
   newestBy: string,
   columns: string[]
-): Promise<{ rows: Record<string, unknown>[]; totalRows: number }> {
+): Promise<{ rows: Record<string, unknown>[]; totalRows: number; isWhole: boolean }> {
   const totalRows = manifest.byTableName[table]?.rowCount ?? 0;
   if (totalRows > 0 && totalRows <= FULL_READ_MAX_ROWS) {
-    return { rows: await readManifestParquet(manifest, table, columns), totalRows };
+    return { rows: await readManifestParquet(manifest, table, columns), totalRows, isWhole: true };
   }
   const view: ExtendedManifestView = {
     releaseId: manifest.releaseId,
@@ -242,7 +242,7 @@ async function readActivityRows(
   const slice = await readBoundedParquetSlice(view, table, columns, FULL_READ_MAX_ROWS, FULL_READ_MAX_ROWS, {
     newestBy,
   });
-  return { rows: slice.rows, totalRows: slice.totalRows };
+  return { rows: slice.rows, totalRows, isWhole: slice.coverage.state !== 'partial_sample' };
 }
 
 export function buildOiraSlice(rows: Record<string, unknown>[], totalRows: number): OiraSlice {
@@ -311,12 +311,12 @@ async function loadGaoSlice(manifest: CatalogManifestCache): Promise<GaoSlice> {
         ])
       : [],
   ]);
-  const { rows, totalRows } = recommendations;
+  const { rows, totalRows, isWhole } = recommendations;
   return {
     ...indexGaoReportsAndRecommendations(reports, rows),
     gaoSampleSize: rows.length,
     gaoTableTotalRows: totalRows,
-    gaoIsExact: totalRows > 0 && rows.length >= totalRows,
+    gaoIsExact: isWhole && totalRows > 0,
     gaoFailed: false,
   };
 }

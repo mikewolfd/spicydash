@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { AGENCY_REVIEW_CASE_TYPE, describeCaseType } from '../../courtCaseTypes.ts';
 import { describe, it } from 'node:test';
 import type { GraphEdgeRecord } from '../../../types/graph.ts';
 import type { Person } from '../../directory.ts';
@@ -10,9 +11,7 @@ import {
 } from './judicialRecusalExplorer.ts';
 import { transformScdbCaseExplorerRows } from './judiciaryPrecedentExplorer.ts';
 import {
-  AGENCY_REVIEW_CASE_TYPE,
   createApaDocketLookup,
-  describeCaseType,
   transformApaCourtDocketRows,
 } from './loperBrightRiskExplorer.ts';
 

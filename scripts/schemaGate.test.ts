@@ -68,6 +68,20 @@ test('schema scan reports a request it cannot read instead of leaving it out', (
   assert.deepEqual(unresolved.map((u) => u.line), [1, 2]);
 });
 
+test('schema scan reads the topic and download helpers, and reports a table decoded anywhere else', () => {
+  const { sites, unresolved } = scanColumnSites([
+    file(
+      'src/server/a.ts',
+      `async function readTableRows(m: M, t: string, columns: string[]) { return parquetReadObjects({ file, columns }); }`,
+      `export const a = (m: M) => readTableRows(m, 'bill_committees', ['bill_id']);`,
+      `export const b = (url: string) => readParquetFromUrl(url, ['subjects'], 'bill_subjects');`,
+      `export const c = () => parquetReadObjects({ file, columns: ['secret'] });`
+    ),
+  ]);
+  assert.deepEqual(sites.map((s) => [s.tableName, ...s.columns]), [['bill_committees', 'bill_id'], ['bill_subjects', 'subjects']]);
+  assert.deepEqual(unresolved.map((u) => [u.line, u.fnName]), [[4, 'parquetReadObjects']]);
+});
+
 test('schema gate fails on a renamed column, a missing table and an unclear catalog', async () => {
   const entry = (catalog: CatalogTableEntry['catalog']): CatalogTableEntry => ({ catalog, files: [] });
   const tables = new Map<string, CatalogTableEntry[]>([

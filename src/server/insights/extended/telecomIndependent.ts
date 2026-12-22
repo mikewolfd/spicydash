@@ -114,7 +114,7 @@ export function transformTelecomIndependent(
     whyItMatters:
       'The Federal Communications Commission (FCC) takes public comments on its own website, so they do not appear with comments on other federal rules.',
     takeaways: [
-      `Separately, ${frDocketsTotal.toLocaleString('en-US')} Federal Register notices contain text that may refer to a case number. These are possible references and have not been confirmed.`,
+      `Separately, ${frDocketsTotal.toLocaleString('en-US')} pieces of text in Federal Register notices may refer to a case number. One notice can hold several. None has been confirmed.`,
     ],
     stats: [
       countStat({

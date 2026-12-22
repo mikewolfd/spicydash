@@ -1,4 +1,5 @@
 import { describe, it } from 'node:test';
+import { createMemberSeatLookup } from './datasets/memberSeatLookup.ts';
 import assert from 'node:assert/strict';
 import { CANONICAL_EXPLORER_REGISTRY, FORMER_OFFICIALS_TABS } from './canonicalExplorerRegistry.ts';
 import { transformHouseTradeExplorerRows } from './datasets/threeBranchTradingExplorer.ts';
@@ -43,7 +44,7 @@ describe('Batch 1 explorer correctness (H2, H6, H10, H12, H14)', () => {
       edges: [],
     } as unknown as MultiCatalogDataCache;
 
-    const lookup = getExplorerEntityLookup(multi);
+    const lookup = createMemberSeatLookup(multi, 'House');
     const rows = transformHouseTradeExplorerRows(
       [
         { transaction_id: 't1', report_id: 'r1', asset_raw: 'AAPL', action_raw: 'P', transaction_date_raw: '12/31/2025' },

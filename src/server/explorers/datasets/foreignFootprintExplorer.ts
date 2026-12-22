@@ -10,6 +10,7 @@ import {
   type ExplorerLoaderContext,
   type ExplorerRow,
 } from '../explorerCore.ts';
+import { countryName } from '../../placeNames.ts';
 import { NOT_REPORTED, fmtReportedUsd } from '../../reportedText.ts';
 
 const FOREIGN_TABS: DashboardExplorerTab[] = [
@@ -82,7 +83,7 @@ export function transformFaraPrincipalExplorerRows(
     .map((r, i) => {
       const regNum = s(r.registration_number);
       const principalNameRaw = s(r.principal_name);
-      const country = s(r.country) ? normalizeDisplayName(s(r.country)) : NOT_REPORTED;
+      const country = s(r.country) ? countryName(s(r.country)) : NOT_REPORTED;
       const status = s(r.termination_date) ? 'Ended' : 'No end date reported';
       const regIso = parseExplorerDateKey(r.registration_date);
       const endIso = parseExplorerDateKey(r.termination_date);

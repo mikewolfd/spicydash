@@ -385,3 +385,10 @@ describe('lifecycle changes', () => {
 it('former officials appear in one tab, and the other tab holds only records that disagree', () => {
   assert.deepEqual(FORMER_OFFICIALS_TABS.map((t) => t.label), ['Former officials', 'Records that disagree']);
 });
+
+it('a recommendation that left GAO’s open list is not shown as open', () => {
+  const rec = (id: string, listed_open: boolean) => ({ recommendation_id: id, publication_title: 'Fleet Costs', agency: 'NASA', status: 'Open', listed_open });
+  const rows = transformGaoRecommendationExplorerRows([rec('a', true), rec('b', false)]);
+  assert.deepEqual(rows.map((r) => r.cells.status), ['Open', 'No longer on GAO’s open list']);
+  assert.equal(filterSortPaginateExplorerRows(rows, { filter: 'Open' }).totalRows, 1);
+});

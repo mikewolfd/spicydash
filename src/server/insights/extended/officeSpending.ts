@@ -8,6 +8,7 @@ import {
 } from '../../../utils/civicPrimitives.ts';
 import { formatUsdCompact } from '../../../utils/formatters.ts';
 import { committeeReports, REPORT_COLUMNS } from '../../committeeReports.ts';
+import { parseHouseSeat } from '../../houseSeats.ts';
 import { countStat, rankedBars, usdStat, type KeyedStat } from '../insightStats.ts';
 import {
   makeBars,
@@ -15,7 +16,7 @@ import {
   type ExtendedInsightContext,
   type ExtendedTableSlice,
 } from './extendedHelpers.ts';
-import { postalAreaName } from './placeNames.ts';
+import { postalAreaName } from '../../placeNames.ts';
 
 interface SeatAllowance {
   seat: string;
@@ -34,13 +35,6 @@ function median(sortedValues: number[]): number {
   return (sortedValues[Math.floor(last / 2)] + sortedValues[Math.ceil(last / 2)]) / 2;
 }
 
-/** The state and district of an office. The reports write one seat in several ways. */
-function seatKey(row: Record<string, unknown>): string {
-  const state = str(row.state_literal).toUpperCase().replace(/[^A-Z]/g, '');
-  const district = Number(str(row.district_literal).replace(/\D/g, '') || 0);
-  return state ? `${state === 'NMI' ? 'MP' : state}-${district}` : '';
-}
-
 /**
  * Yearly allowance of each House seat. The House prints the same yearly amount again
  * every quarter, so only the newest report of a seat's allowance counts.
@@ -48,7 +42,7 @@ function seatKey(row: Record<string, unknown>): string {
 function allowancesByYear(rows: Record<string, unknown>[]): AllowanceYear[] {
   const newest = new Map<string, { row: Record<string, unknown>; reported: string }>();
   for (const row of rows) {
-    const seat = seatKey(row);
+    const seat = parseHouseSeat(row.state_literal, row.district_literal)?.key;
     const year = num(row.allowance_year);
     if (!seat || !year || asOptionalNumber(row.value_decimal) == null) continue;
     const reported = formatIsoDate(row.report_period_start);
