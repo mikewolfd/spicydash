@@ -5,6 +5,10 @@ import {
   isPlaceholderEntityKey,
 } from '../../../utils/civicPrimitives.ts';
 import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
+import {
+  DEPARTMENT_RIN_EXCLUDED_AGENCIES,
+  getAgencyNameVariants,
+} from '../../../utils/federalAgencyMatching.ts';
 import { warnEmpty } from '../../logger.ts';
 import {
   readExplorerSliceRows,
@@ -18,6 +22,40 @@ const RULEMAKING_TABS: DashboardExplorerTab[] = [
   { id: 'reviews', label: 'OIRA regulatory reviews', sourceTable: 'oira_reviews' },
   { id: 'meetings', label: 'Outside stakeholder meetings', sourceTable: 'oira_meetings' },
 ];
+
+const RIN_PREFIX_TO_DEPARTMENT: Record<string, { code: string; name: string }> = {
+  '05': { code: 'USDA', name: 'Agriculture Department Department of Agriculture' },
+  '06': { code: 'DOC', name: 'Commerce Department Department of Commerce' },
+  '07': { code: 'DOD', name: 'Defense Department Department of Defense' },
+  '09': { code: 'HHS', name: 'Health and Human Services Department Department of Health and Human Services' },
+  '10': { code: 'DOI', name: 'Interior Department Department of the Interior' },
+  '11': { code: 'DOJ', name: 'Justice Department Department of Justice' },
+  '12': { code: 'DOL', name: 'Labor Department Department of Labor' },
+  '14': { code: 'STATE', name: 'State Department Department of State' },
+  '15': { code: 'TREAS', name: 'Treasury Department Department of the Treasury' },
+  '16': { code: 'DHS', name: 'Homeland Security Department Department of Homeland Security' },
+  '18': { code: 'ED', name: 'Education Department Department of Education' },
+  '19': { code: 'DOE', name: 'Energy Department Department of Energy' },
+  '20': { code: 'EPA', name: 'Environmental Protection Agency' },
+  '21': { code: 'DOT', name: 'Transportation Department Department of Transportation' },
+  '25': { code: 'HUD', name: 'Housing and Urban Development Department Department of Housing and Urban Development' },
+  '29': { code: 'VA', name: 'Veterans Affairs Department Department of Veterans Affairs' },
+};
+
+function buildOiraSearchBlob(parts: string[], agency: string, agencyCode: string, rin: string): string {
+  const tokens = [...parts, ...getAgencyNameVariants(agency, agencyCode)];
+  const prefix = rin.match(/^(\d{2})\d{2}-/)?.[1];
+  const dept = prefix ? RIN_PREFIX_TO_DEPARTMENT[prefix] : undefined;
+  if (dept) {
+    const excluded = DEPARTMENT_RIN_EXCLUDED_AGENCIES[dept.code];
+    const codeUpper = agencyCode.trim().toUpperCase();
+    const nameLower = agency.trim().toLowerCase();
+    if (!excluded || (!excluded.has(codeUpper) && !excluded.has(nameLower))) {
+      tokens.push(dept.code, dept.name);
+    }
+  }
+  return tokens.join(' ').toLowerCase();
+}
 
 export function transformOiraMeetingExplorerRows(
   raw: Record<string, unknown>[]
@@ -64,22 +102,28 @@ export function transformOiraReviewExplorerRows(
       const rawRin = s(r.rin);
       const rin = isPlaceholderEntityKey(rawRin) ? '' : rawRin;
       const days = n(r.review_days);
+      const agencyCode = s(r.agency_code);
+      const rawTitle = s(r.title);
+      const stage = s(r.stage, 'Review');
+      const status = s(r.review_status, '—');
+      const received = s(r.received_date).slice(0, 10) || '—';
       return {
         id: `oira-r-${rin || i}`,
         _filterVal: agency,
+        _searchBlob: buildOiraSearchBlob([rawTitle, agency, agencyCode, rin, stage, status, received], agency, agencyCode, rin),
         cells: {
-          title: s(r.title),
+          title: rawTitle,
           agency,
           rin: rin || '—',
-          stage: s(r.stage, 'Review'),
-          status: s(r.review_status, '—'),
+          stage,
+          status,
           days: days > 0 ? `${Math.round(days)}d` : '—',
-          received: s(r.received_date).slice(0, 10) || '—',
+          received,
         },
         cellDestinations: {
           ...(rin ? { title: { kind: 'archetype', archetype: 'federal-rule', key: rin } } : {}),
-          ...(!isPlaceholderEntityKey(s(r.agency_code) || agency)
-            ? { agency: { kind: 'archetype', archetype: 'federal-agency', key: s(r.agency_code) || agency } }
+          ...(!isPlaceholderEntityKey(agencyCode || agency)
+            ? { agency: { kind: 'archetype', archetype: 'federal-agency', key: agencyCode || agency } }
             : {}),
         },
         sortValues: { days, received: s(r.received_date) },

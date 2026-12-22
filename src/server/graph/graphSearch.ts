@@ -45,7 +45,21 @@ function scoreAgencySearchMatches(
 ): { matches: LiveSearchMatch[]; hasHighScoreAgency: boolean } {
   const alias = new Map(
     data.agencyAliases
-      .filter((a) => a.fr_resource && normalizeEntityMatchText(a.name_key) === normQ)
+      .filter((a) => {
+        if (!a.fr_resource) return false;
+        if (normalizeEntityMatchText(a.name_key) === normQ) return true;
+        if (/^[a-z]{3,8}$/.test(lower)) {
+          const initials = a.name_key
+            .split(/[\s-]+/)
+            .filter((w) => w.length > 0 && !/^(?:of|the|and|for|in|on|to|by|at)$/i.test(w))
+            .map((w) => w[0].toLowerCase())
+            .join('');
+          if (initials === lower) return true;
+          const quotedAcronymRe = new RegExp(`'${lower.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}'`, 'i');
+          if (a.reasoning && quotedAcronymRe.test(a.reasoning)) return true;
+        }
+        return false;
+      })
       .map((a) => [a.fr_resource, a])
   );
   const agencyScored = data.agencies
@@ -85,14 +99,14 @@ function scoreAgencySearchMatches(
     })
     .sort((a, b) => b.score - a.score || a.ag.name.length - b.ag.name.length);
 
-  const matches: LiveSearchMatch[] = agencyScored.slice(0, 6).map(({ ag, context, exact }) => ({
+  const matches: LiveSearchMatch[] = agencyScored.slice(0, 6).map(({ ag, context, exact, score }) => ({
     key: ag.resource_iri,
     archetype: 'federal-agency',
     archetypeLabel: 'Federal agency',
     engineGroup: 'organizations',
     title: ag.name,
     catalog: 'refspec',
-    ...(exact ? { identifierMatched: q.toUpperCase() } : {}),
+    ...(exact || score >= 105 ? { identifierMatched: q.toUpperCase() } : {}),
     subtitle: [
       ag.short_name,
       context,

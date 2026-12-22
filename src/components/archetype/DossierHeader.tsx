@@ -232,41 +232,7 @@ export function DossierHeader({
         </Notice>
       )}
 
-      {dossier.parentOrg &&
-        (dossier.parentOrg.subsidiaryCount > 0 ||
-          dossier.parentOrg.name !== dossier.title) && (
-          <div className="mt-4 flex flex-wrap items-center gap-2 rounded-md border border-line bg-subtle px-4 py-2.5 text-sm text-ink">
-            <Building2
-              className="h-4 w-4 shrink-0 text-ink-secondary"
-              aria-hidden="true"
-            />
-            <span>
-              <strong>Parent and subsidiaries:</strong> Linked to ultimate parent{' '}
-              <CivicLink
-                text={dossier.parentOrg.name}
-                explicitArchetype="corporate-family"
-                explicitKey={dossier.parentOrg.id}
-                className="font-semibold"
-              />
-              {dossier.parentOrg.subsidiaryCount > 0 ? (
-                <>
-                  {' '}
-                  with{' '}
-                  <span className="font-mono font-semibold tabular-nums">
-                    {dossier.parentOrg.subsidiaryCount}
-                  </span>{' '}
-                  linked{' '}
-                  {dossier.parentOrg.subsidiaryCount === 1
-                    ? 'subsidiary'
-                    : 'subsidiaries'}
-                  .
-                </>
-              ) : (
-                '.'
-              )}
-            </span>
-          </div>
-        )}
+      <DossierParentBanner dossier={dossier} />
 
       <div className="mt-5 grid grid-cols-1 lg:grid-cols-12 gap-6 border-t border-line-subtle pt-5">
         <div
@@ -336,6 +302,48 @@ function DossierIdentifiersAside({
       <dl className="mt-2 space-y-1.5 text-xs">
         {identifiers.map(renderDossierIdentifierRow)}
       </dl>
+    </div>
+  );
+}
+
+function DossierParentBanner({ dossier }: { dossier: LiveArchetypeDossier }) {
+  const parent = dossier.parentOrg;
+  if (!parent || (parent.subsidiaryCount <= 0 && parent.name === dossier.title)) {
+    return null;
+  }
+  const isSelfUltimateParent =
+    Boolean(parent.isSelfParent) ||
+    parent.id === dossier.graphNodeId ||
+    parent.id === dossier.key;
+  return (
+    <div className="mt-4 flex flex-wrap items-center gap-2 rounded-md border border-line bg-subtle px-4 py-2.5 text-sm text-ink">
+      <Building2 className="h-4 w-4 shrink-0 text-ink-secondary" aria-hidden="true" />
+      {isSelfUltimateParent ? (
+        <span>
+          <strong>Parent and subsidiaries:</strong> Ultimate parent of{' '}
+          <span className="font-mono font-semibold tabular-nums">{parent.subsidiaryCount}</span>{' '}
+          linked {parent.subsidiaryCount === 1 ? 'subsidiary' : 'subsidiaries'}.
+        </span>
+      ) : (
+        <span>
+          <strong>Parent and subsidiaries:</strong> Linked to ultimate parent{' '}
+          <CivicLink
+            text={parent.name}
+            explicitArchetype="corporate-family"
+            explicitKey={parent.id}
+            className="font-semibold"
+          />
+          {parent.subsidiaryCount > 0 ? (
+            <>
+              {' '}with{' '}
+              <span className="font-mono font-semibold tabular-nums">{parent.subsidiaryCount}</span>{' '}
+              linked {parent.subsidiaryCount === 1 ? 'subsidiary' : 'subsidiaries'}.
+            </>
+          ) : (
+            '.'
+          )}
+        </span>
+      )}
     </div>
   );
 }

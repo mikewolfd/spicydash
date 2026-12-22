@@ -4,6 +4,7 @@ import type { DataTableSection } from '../../../types/visualizations.ts';
 import type { LiveArchetypeDossier } from '../../../types/entities.ts';
 import {
   asNumber as n,
+  asOptionalNumber as optNum,
   asString as s,
 } from '../../../utils/civicPrimitives.ts';
 import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
@@ -76,13 +77,21 @@ export function transformHealthcareProviderDossier(
   );
 
   const medStatVal =
-    effMedCov.state === 'complete' || (effMedCov.state === 'confirmed_empty' && medMatches.length === 0)
-      ? formatUsdCompact(totalMedicarePaid)
-      : medFmt.displayValue;
+    medMatches.length === 0
+      ? effMedCov.state === 'confirmed_empty'
+        ? 'Not reported'
+        : medFmt.displayValue
+      : effMedCov.state === 'complete'
+        ? formatUsdCompact(totalMedicarePaid)
+        : medFmt.displayValue;
   const payStatVal =
-    effPayCov.state === 'complete' || (effPayCov.state === 'confirmed_empty' && payMatches.length === 0)
-      ? formatUsdCompact(totalOpenPay)
-      : payFmt.displayValue;
+    payMatches.length === 0
+      ? effPayCov.state === 'confirmed_empty'
+        ? 'Not reported'
+        : payFmt.displayValue
+      : effPayCov.state === 'complete'
+        ? formatUsdCompact(totalOpenPay)
+        : payFmt.displayValue;
 
   const tables: DataTableSection[] = [];
   if (medMatches.length > 0) {
@@ -99,16 +108,21 @@ export function transformHealthcareProviderDossier(
         { key: 'services', label: 'Services', align: 'right', mono: true },
         { key: 'paid', label: 'Medicare paid', align: 'right', mono: true },
       ],
-      rows: medMatches.map((r, idx) => ({
-        id: `med-${idx}`,
-        cells: {
-          year: s(r.benefit_year) || '—',
-          specialty: s(r.specialty) || '—',
-          beneficiaries: n(r.beneficiaries).toLocaleString('en-US'),
-          services: n(r.services).toLocaleString('en-US'),
-          paid: formatUsdCompact(n(r.medicare_payment_usd)),
-        },
-      })),
+      rows: medMatches.map((r, idx) => {
+        const ben = optNum(r.beneficiaries);
+        const srv = optNum(r.services);
+        const paid = optNum(r.medicare_payment_usd);
+        return {
+          id: `med-${idx}`,
+          cells: {
+            year: s(r.benefit_year) || '—',
+            specialty: s(r.specialty) || '—',
+            beneficiaries: ben === null ? 'Not reported' : ben.toLocaleString('en-US'),
+            services: srv === null ? 'Not reported' : srv.toLocaleString('en-US'),
+            paid: paid === null ? 'Not reported' : formatUsdCompact(paid),
+          },
+        };
+      }),
     });
   }
 
@@ -127,16 +141,21 @@ export function transformHealthcareProviderDossier(
         { key: 'research', label: 'Research', align: 'right', mono: true },
         { key: 'total', label: 'Category total', align: 'right', mono: true },
       ],
-      rows: payMatches.slice(0, 60).map((r, idx) => ({
-        id: `op-${idx}`,
-        cells: {
-          year: s(r.program_year) || '—',
-          category: s(r.payment_category) || s(r.recipient_type) || 'Industry payment',
-          general: formatUsdCompact(n(r.general_amount_usd)),
-          research: formatUsdCompact(n(r.research_amount_usd)),
-          total: formatUsdCompact(n(r.category_amount_usd)),
-        },
-      })),
+      rows: payMatches.slice(0, 60).map((r, idx) => {
+        const gen = optNum(r.general_amount_usd);
+        const res = optNum(r.research_amount_usd);
+        const tot = optNum(r.category_amount_usd);
+        return {
+          id: `op-${idx}`,
+          cells: {
+            year: s(r.program_year) || '—',
+            category: s(r.payment_category) || s(r.recipient_type) || 'Industry payment',
+            general: gen === null ? 'Not reported' : formatUsdCompact(gen),
+            research: res === null ? 'Not reported' : formatUsdCompact(res),
+            total: tot === null ? 'Not reported' : formatUsdCompact(tot),
+          },
+        };
+      }),
     });
   }
 

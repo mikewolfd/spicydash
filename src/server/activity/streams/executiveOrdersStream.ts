@@ -82,6 +82,7 @@ export const executiveOrdersStream: ActivityStreamDefinition = {
     'president_name',
     'offered_renditions_json',
   ],
-  maxRows: 400,
+  maxRows: 2000,
+  hardCap: 2000,
   transform: transformExecutiveOrderActivityRows,
 };

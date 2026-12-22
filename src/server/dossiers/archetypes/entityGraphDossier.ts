@@ -410,6 +410,7 @@ export async function buildEntityGraphDossier(
     rollupMode,
     supportsParentRollup: Boolean(parentOrg),
     parentOrg,
+    ...(data.projectedAsOfDate ? { asOfDate: data.projectedAsOfDate } : {}),
     inConnectionGraph: Boolean(resolvedGraphNode),
     graphNodeId: resolvedGraphNode?.id,
     notableTwoHopPaths,

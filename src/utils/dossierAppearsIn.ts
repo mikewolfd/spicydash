@@ -229,7 +229,6 @@ export function buildDossierPolicyTopics(
     dossier.archetypeLabel,
     dossier.subtitle,
     dossier.plainSummary,
-    ...dossier.relationships.slice(0, 12).map((r) => `${r.objectLabel} ${r.roleDetail ?? ''}`),
   ]
     .join(' ')
     .toLowerCase();
@@ -256,11 +255,10 @@ export function buildDossierPolicyTopics(
             ? 'international-affairs'
             : dossier.archetype === 'pac-committee' || dossier.archetype === 'nonprofit-527'
               ? 'government-operations-and-politics'
-              : 'congress';
+              : null;
+    if (!fallbackSlug) return [];
     const found = OFFICIAL_CRS_TOPICS.find((t) => t.slug === fallbackSlug);
-    if (found) {
-      return [{ name: found.name, slug: found.slug, href: `#/topic/${found.slug}` }];
-    }
+    return found ? [{ name: found.name, slug: found.slug, href: `#/topic/${found.slug}` }] : [];
   }
 
   return matches

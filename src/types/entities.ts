@@ -167,7 +167,19 @@ export interface ExecutiveOrderSection {
 
 export interface ExecutiveOrderReferenceItem {
   eoNumber: string;
-  relation: 'Amends' | 'Amended by' | 'Revokes' | 'Revoked by' | 'Supersedes' | 'Superseded by' | 'Cites';
+  relation:
+    | 'Amends'
+    | 'Amended by'
+    | 'Revokes'
+    | 'Revoked by'
+    | 'Revokes in part'
+    | 'Revoked in part by'
+    | 'Suspends'
+    | 'Suspended by'
+    | 'Supersedes'
+    | 'Superseded by'
+    | 'See also'
+    | 'Cites';
   context: string;
 }
 
@@ -197,7 +209,8 @@ export interface LiveArchetypeDossier {
   servingTable: string;
   rollupMode: RollupMode;
   supportsParentRollup: boolean;
-  parentOrg?: { id: string; name: string; subsidiaryCount: number };
+  parentOrg?: { id: string; name: string; subsidiaryCount: number; isSelfParent?: boolean };
+  asOfDate?: string;
   conflictCount: number;
   plainSummary: string;
   whyItMatters: string;
@@ -383,7 +396,9 @@ export interface TopicBriefingPayload {
     gaoCount: number;
   }[];
   lobbyingSummary?: {
-    totalAmountUsd: number;
+    totalAmountUsd?: number;
+    firmIncomeUsd: number;
+    inHouseExpensesUsd: number;
     issueCount: number;
     issueCodes: string[];
   };

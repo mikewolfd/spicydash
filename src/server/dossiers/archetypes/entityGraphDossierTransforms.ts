@@ -309,10 +309,16 @@ export function buildEntityGraphSummaryAndStats(
       stats.push({
         label: 'Corporate hierarchy',
         value: `${parentOrg.subsidiaryCount.toLocaleString('en-US')} linked`,
-        unit: 'organizations',
-        scopeNote: `Ultimate parent: ${parentOrg.name}`,
+        unit: parentOrg.isSelfParent
+          ? parentOrg.subsidiaryCount === 1
+            ? 'subsidiary'
+            : 'subsidiaries'
+          : 'organizations',
+        scopeNote: parentOrg.isSelfParent
+          ? 'Ultimate parent entity'
+          : `Ultimate parent: ${parentOrg.name}`,
         targetSectionId: 'profile-relationships',
-        filterRole: 'ultimate_parent',
+        filterRole: parentOrg.isSelfParent ? 'subsidiary_of' : 'ultimate_parent',
         plainNote: 'Recorded parent and subsidiary links in federal disclosures.',
         stafferNote: 'ultimate_parent hierarchy edges.',
       });

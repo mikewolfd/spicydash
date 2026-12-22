@@ -88,7 +88,7 @@ export function getAgencyNameVariants(
   if (suffixOffice && !clean.includes(',')) {
     const stem = suffixOffice[1].trim();
     variants.add(`Office of ${stem}`);
-    variants.add(stem);
+    variants.add(`Office of the ${stem}`);
   }
   const prefixOffice = clean.match(/^Office\s+of\s+(?:the\s+)?(.+)$/i);
   if (prefixOffice && !clean.includes(',')) {
@@ -149,7 +149,20 @@ export function findAgencyRecord<T extends AgencyLookupCandidate>(
       a.short_name.toLowerCase() === lowerKey ||
       a.regulations_gov_codes.some((c) => c.toLowerCase() === lowerKey)
   );
-  if (exactId.length) return exactId.length === 1 ? exactId[0] : undefined;
+  if (exactId.length === 1) return exactId[0];
+  if (exactId.length > 1) {
+    // When a parent department and a child office share a short code (e.g. DOE on both
+    // Energy Department and EERE), prefer the unique root parent of the other matches.
+    const rootMatches = exactId.filter((a) => !a.parent);
+    if (rootMatches.length === 1) {
+      const rootIri = rootMatches[0].resource_iri;
+      const allChildrenOrRoot = exactId.every(
+        (a) => a.resource_iri === rootIri || a.parent === rootIri
+      );
+      if (allChildrenOrRoot) return rootMatches[0];
+    }
+    return undefined;
+  }
 
   // 2. Exact name or Department variant match ("Department of Justice" <-> "Justice Department")
   const keyVariants = new Set(
@@ -232,6 +245,15 @@ const DEPARTMENT_OMB_RIN_PREFIX: Record<string, RegExp> = {
   NRC: /^3150-/,
   SEC: /^3235-/,
   FTC: /^3084-/,
+};
+
+/**
+ * Independent agencies that retain an older parent department's 2-digit OMB RIN prefix
+ * (e.g. SSA left HHS in 1995 but keeps 09xx; PBGC is independent of DOL but keeps 12xx).
+ */
+export const DEPARTMENT_RIN_EXCLUDED_AGENCIES: Record<string, ReadonlySet<string>> = {
+  HHS: new Set(['SSA', 'social security administration']),
+  DOL: new Set(['PBGC', 'pension benefit guaranty corporation']),
 };
 
 /** Exact canonical normalized names for top-level departments whose RefSpec record may lack a code. */
@@ -329,9 +351,20 @@ export function matchesOiraAgency(
       const normName = normalizeAgencyComparisonName(agencyName);
       const exactDeptCode = DEPARTMENT_CODE_BY_EXACT_NAME[normName];
       if (exactDeptCode) deptKeys.add(exactDeptCode);
+      const candCodeUpper = candidateCode.trim().toUpperCase();
+      const candNameNorm = normalizeAgencyComparisonName(candidateName);
       for (const k of deptKeys) {
         const deptRe = DEPARTMENT_OMB_RIN_PREFIX[k];
-        if (deptRe && deptRe.test(cleanRin)) return true;
+        if (!deptRe || !deptRe.test(cleanRin)) continue;
+        const excluded = DEPARTMENT_RIN_EXCLUDED_AGENCIES[k];
+        if (
+          excluded &&
+          ((candCodeUpper && excluded.has(candCodeUpper)) ||
+            (candNameNorm && excluded.has(candNameNorm)))
+        ) {
+          continue;
+        }
+        return true;
       }
     }
   }

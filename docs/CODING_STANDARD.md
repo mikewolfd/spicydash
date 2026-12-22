@@ -61,6 +61,12 @@ Confidence comes from executable invariants, not visual spot-checks.
 - **SHALL:** Extract non-trivial business rules, matching, ranking, and formatting into pure functions testable via `node:test` with zero network mocks required.
 - **SHALL:** Require `npm run check` (`tsc --noEmit` + `npm test` + `vite build`) plus a live route smoke check (0 console errors) before any change is marked complete.
 
+### Axiom VIII — Layer Rule *(Typed Data Over Parsed Display Text)*
+The server owns facts, calculations, units, dates, sources, and coverage. The UI only formats them.
+- **SHALL:** Emit raw typed values from the server along with unit, as-of date, source, and coverage (`complete`, `partial` with rows read and rows held, or `missing` with a reason).
+- **SHALL NOT:** Parse a number, date, unit, or relationship back out of display text (for example, stripping `$`/`B` from a formatted stat string or regex-matching an `as of ...` date inside a summary sentence).
+- **Enforcement:** Typed fields (`numericValue`, `unitKind`, `asOfDate`, `coverage`) on view-model contracts; regression tests verifying raw source totals directly.
+
 ---
 
 ## 2. Import Direction DAG

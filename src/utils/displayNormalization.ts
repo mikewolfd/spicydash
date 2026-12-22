@@ -93,7 +93,12 @@ export function isMostlyLowercase(text: string): boolean {
   return lower / letters.length >= 0.9;
 }
 
-function titleCaseToken(token: string, isFirst: boolean, isLast: boolean): string {
+function titleCaseToken(
+  token: string,
+  isFirst: boolean,
+  isLast: boolean,
+  allowLegalVersus = false
+): string {
   if (!token) return token;
 
   const leadMatch = token.match(/^([^A-Za-z0-9]*)(.*?)([^A-Za-z0-9]*)$/);
@@ -104,7 +109,8 @@ function titleCaseToken(token: string, isFirst: boolean, isLast: boolean): strin
   const upperCore = core.toUpperCase();
   const lowerCore = core.toLowerCase();
 
-  const isLegalVersus = (lowerCore === 'v' || lowerCore === 'vs') && (!isLast || suffix === '.');
+  const isLegalVersus =
+    allowLegalVersus && (lowerCore === 'v' || lowerCore === 'vs') && (!isLast || suffix === '.');
   if (!isLegalVersus && SUFFIX_MAP[lowerCore]) {
     if (lowerCore === 'co' || lowerCore === 'co.') {
       return `${prefix}${isLast || suffix === '.' ? 'Co.' : 'Co'}${suffix === '.' ? '' : suffix}`;
@@ -202,13 +208,12 @@ export function normalizeDisplayName(raw: string | null | undefined): string {
           m.toLowerCase().startsWith('j') ? 'Jr.' : 'Sr.'
         )
         .replace(/\b(iii|ii|iv)\b/gi, (m) => m.toUpperCase())
-        .replace(/\s+V\.(\s+)/g, ' v.$1')
     );
   }
 
   const tokens = cleaned.split(' ');
   const titled = tokens
-    .map((tok, i) => titleCaseToken(tok, i === 0, i === tokens.length - 1))
+    .map((tok, i) => titleCaseToken(tok, i === 0, i === tokens.length - 1, false))
     .join(' ');
   return normalizePunctuationAndAbbreviations(fixMixedCaseAcronyms(titled));
 }

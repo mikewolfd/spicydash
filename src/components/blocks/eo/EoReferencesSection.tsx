@@ -16,6 +16,10 @@ function getRelationTone(relation: ExecutiveOrderReferenceItem['relation']): Sta
     case 'Revokes':
     case 'Revoked by':
       return 'err';
+    case 'Revokes in part':
+    case 'Revoked in part by':
+    case 'Suspends':
+    case 'Suspended by':
     case 'Supersedes':
     case 'Superseded by':
       return 'warn';

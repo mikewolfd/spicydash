@@ -10,11 +10,13 @@ import {
   toPolicyAreaSlug,
 } from '../utils/topicSlug.ts';
 import { TtlCache } from '../utils/ttlCache.ts';
-import { openReleaseTable } from './core/parquetSlice.ts';
+import { openReleaseTable, readFullTableColumns } from './core/parquetSlice.ts';
+import { warnEmpty } from './logger.ts';
 import {
   getCatalogManifest,
   getLiveManifest,
   readParquetTable,
+  type CatalogManifestCache,
 } from './manifestService.ts';
 
 export const CRS_POLICY_SCHEME_IRI = 'urn:ref:atlas-resource-scheme:crs-policy-areas';
@@ -74,6 +76,10 @@ export interface PolicyCrosswalk {
   agencyCodes: string[];
   ldaCodes: string[];
   dashboardSlugs: string[];
+  /** Optional keyword gate applied to broad cabinet departments when filtering OIRA reviews. */
+  ruleKeywords?: RegExp;
+  /** Sub-office agency codes dedicated strictly to this topic (always included without keyword filter). */
+  dedicatedRuleCodes?: string[];
 }
 
 const CONCEPT_CACHE = new TtlCache<ConceptSnapshotCache>({
@@ -193,6 +199,8 @@ export const CRS_POLICY_CROSSWALK: Record<string, PolicyCrosswalk> = {
   },
   immigration: {
     agencyCodes: ['DHS', 'DOJ', 'STATE'],
+    dedicatedRuleCodes: ['USCIS', 'USICE', 'USCBP', 'EOIR', 'INS'],
+    ruleKeywords: /\b(immigr\w*|visa|visas|asylum|refugee\w*|citizenship|naturaliz\w*|border|alien\w*|deport\w*|removal|parole|daca|tps|h-1b|h-2a|h-2b|l-1|eb-5|green card|uscis|eoir|consular|passport\w*|nonimmigrant\w*|inadmissib\w*)\b/i,
     ldaCodes: ['IMM'],
     dashboardSlugs: ['federal-rulemaking', 'supreme-court-cases'],
   },
@@ -547,4 +555,94 @@ export async function loadBillsAggregateSnapshot(forceRefresh = false): Promise<
     },
     forceRefresh
   );
+}
+
+export interface LobbyingIssueAggregateEntry {
+  firmIncomeUsd: number;
+  inHouseExpensesUsd: number;
+  count: number;
+}
+
+export interface LobbyingAggregateSnapshot {
+  totalRows: number;
+  byCode: Map<string, LobbyingIssueAggregateEntry>;
+}
+
+export interface OiraReviewSlimRow extends Record<string, unknown> {
+  rin?: unknown;
+  agency_code?: unknown;
+  agency_name?: unknown;
+  title?: unknown;
+  stage?: unknown;
+  review_status?: unknown;
+  received_date?: unknown;
+}
+
+const LOBBYING_AGG_CACHE = new TtlCache<LobbyingAggregateSnapshot>({
+  ttlMs: 30 * 60 * 1000,
+  maxEntries: 4,
+});
+
+const OIRA_FULL_CACHE = new TtlCache<OiraReviewSlimRow[]>({
+  ttlMs: 30 * 60 * 1000,
+  maxEntries: 4,
+});
+
+export async function loadFullOiraReviews(
+  manifest: CatalogManifestCache
+): Promise<OiraReviewSlimRow[]> {
+  return OIRA_FULL_CACHE.getOrLoad(manifest.releaseId, async () => {
+    const res = await readFullTableColumns<OiraReviewSlimRow>(manifest, 'oira_reviews', [
+      'rin',
+      'agency_code',
+      'agency_name',
+      'title',
+      'stage',
+      'review_status',
+      'received_date',
+    ]).catch((err) => {
+      warnEmpty('crsTopicService', 'oira_reviews')(err);
+      return { rows: [] as OiraReviewSlimRow[] };
+    });
+    return [...res.rows].sort((a, b) =>
+      asString(b.received_date).localeCompare(asString(a.received_date))
+    );
+  });
+}
+
+export async function loadFullLobbyingIssueAggregates(
+  manifest: CatalogManifestCache
+): Promise<LobbyingAggregateSnapshot> {
+  return LOBBYING_AGG_CACHE.getOrLoad(manifest.releaseId, async () => {
+    const res = await readFullTableColumns<{
+      issue_code?: unknown;
+      income?: unknown;
+      expenses?: unknown;
+    }>(manifest, 'lobbying_issue_financial_observations', ['issue_code', 'income', 'expenses']).catch(
+      (err) => {
+        warnEmpty('crsTopicService', 'lobbying_issue_financial_observations')(err);
+        return { rows: [] as { issue_code?: unknown; income?: unknown; expenses?: unknown }[] };
+      }
+    );
+    const byCode = new Map<string, LobbyingIssueAggregateEntry>();
+    for (const row of res.rows) {
+      const code = asString(row.issue_code).trim().toUpperCase();
+      if (!code) continue;
+      const inc = asNumber(row.income);
+      const exp = asNumber(row.expenses);
+      const prev = byCode.get(code);
+      if (prev) {
+        if (inc > 0) prev.firmIncomeUsd += inc;
+        if (exp > 0) prev.inHouseExpensesUsd += exp;
+        prev.count += 1;
+      } else {
+        byCode.set(code, {
+          firmIncomeUsd: inc > 0 ? inc : 0,
+          inHouseExpensesUsd: exp > 0 ? exp : 0,
+          count: 1,
+        });
+      }
+    }
+    return { totalRows: res.rows.length, byCode };
+  });
 }

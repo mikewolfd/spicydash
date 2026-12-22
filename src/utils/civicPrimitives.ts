@@ -57,6 +57,24 @@ export function asNumber(value: unknown): number {
 }
 
 /**
+ * Coerce numeric, bigint, or currency/percent-formatted string values into a finite number.
+ * Returns null for nullish, empty, non-finite, or unparseable inputs so missing values
+ * are never silently misrepresented as 0.
+ */
+export function asOptionalNumber(value: unknown): number | null {
+  if (value === null || value === undefined) return null;
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value === 'bigint') return Number(value);
+  if (typeof value === 'string') {
+    const cleaned = value.replace(/[$,%\s,]/g, '');
+    if (!cleaned) return null;
+    const parsed = Number(cleaned);
+    return Number.isFinite(parsed) ? parsed : null;
+  }
+  return null;
+}
+
+/**
  * Truncate text cleanly at a word boundary when possible.
  */
 export function truncateText(

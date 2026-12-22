@@ -74,5 +74,6 @@ export const courtDocketsStream: ActivityStreamDefinition = {
     'nature_of_suit',
   ],
   maxRows: 500,
+  fromHead: true,
   transform: transformCourtDocketActivityRows,
 };

@@ -97,6 +97,7 @@ async function scanOrganizationDirectoryTables(
   inactiveNames: Map<string, string>;
   orgMetaById: Map<string, OrgEntityMeta>;
   orgIdByExternalId: Map<string, string>;
+  externalEntityIdMap: Map<string, string>;
   agencyOrg: Map<string, string>;
   agencyByOrg: Map<string, RefspecAgencyRow>;
 }> {
@@ -105,23 +106,62 @@ async function scanOrganizationDirectoryTables(
   const inactiveNames = new Map<string, string>();
   const orgMetaById = new Map<string, OrgEntityMeta>();
   const orgIdByExternalId = new Map<string, string>();
+  const externalEntityIdMap = new Map<string, string>();
   const agencyOrg = new Map<string, string>();
   const agencyByOrg = new Map<string, RefspecAgencyRow>();
   const bySlug = new Map(agencies.map((agency) => [agency.slug, agency]));
 
+  const CROSSWALK_PERSON_SYSTEMS = new Set([
+    'bioguide',
+    'fjc',
+    'fec_candidate',
+    'courtlistener_person',
+    'lda_lobbyist',
+    'senate_nomination',
+  ]);
+  const CROSSWALK_ORG_SYSTEMS = new Set([
+    'sam',
+    'fec_committee',
+    'ein',
+    'sec',
+    'fdic_cert',
+    'house_committee',
+    'federal_agencies',
+    'federal_register_agency',
+    'courtlistener_court',
+    'pacer_pcl_court',
+    'ipeds_unitid',
+    'opeid',
+  ]);
+
   await scanCatalogTable(
     entitiesMan,
     'entity_identifiers',
-    ['entity_kind', 'source_system', 'source_identifier', 'org_id', 'valid_from', 'valid_through'],
+    ['entity_kind', 'source_system', 'source_identifier', 'person_id', 'org_id', 'valid_from', 'valid_through'],
     (rows) => {
       for (const row of rows) {
-        if (row.entity_kind !== 'organization' || row.source_system !== 'house_committee') continue;
-        if (isoDate(row.valid_from) > asOf || (row.valid_through && isoDate(row.valid_through) < asOf)) continue;
-        const code = str(row.source_identifier).toLowerCase();
-        const id = str(row.org_id);
-        if (!code || !id) continue;
-        committeeOrgIdByCode.set(code, id);
-        committeeCodeByOrgId.set(id, code);
+        const kind = str(row.entity_kind);
+        const sys = str(row.source_system).toLowerCase();
+        const rawId = str(row.source_identifier).trim().toLowerCase();
+        if (!rawId) continue;
+        if (row.valid_from && isoDate(row.valid_from) > asOf) continue;
+        if (row.valid_through && isoDate(row.valid_through) < asOf) continue;
+        if (kind === 'person' && CROSSWALK_PERSON_SYSTEMS.has(sys)) {
+          const pid = str(row.person_id).trim();
+          if (pid) externalEntityIdMap.set(`${sys}:${rawId}`, pid);
+          continue;
+        }
+        if (kind === 'organization') {
+          const oid = str(row.org_id).trim();
+          if (!oid) continue;
+          if (CROSSWALK_ORG_SYSTEMS.has(sys)) {
+            externalEntityIdMap.set(`${sys}:${rawId}`, oid);
+          }
+          if (sys === 'house_committee') {
+            committeeOrgIdByCode.set(rawId, oid);
+            committeeCodeByOrgId.set(oid, rawId);
+          }
+        }
       }
     }
   );
@@ -187,16 +227,32 @@ async function scanOrganizationDirectoryTables(
         if (secCik) {
           orgIdByExternalId.set(`cik:${secCik.toLowerCase()}`, orgId);
           orgIdByExternalId.set(secCik.toLowerCase(), orgId);
+          externalEntityIdMap.set(`sec:${secCik.toLowerCase()}`, orgId);
+          externalEntityIdMap.set(`sec:${secCik.toLowerCase().padStart(10, '0')}`, orgId);
         }
         if (fecCommitteeId) {
           orgIdByExternalId.set(fecCommitteeId.toLowerCase(), orgId);
+          externalEntityIdMap.set(`fec_committee:${fecCommitteeId.toLowerCase()}`, orgId);
         }
         if (uei) {
           orgIdByExternalId.set(uei.toLowerCase(), orgId);
+          externalEntityIdMap.set(`sam:${uei.toLowerCase()}`, orgId);
+        }
+        if (ein) {
+          externalEntityIdMap.set(`ein:${ein.replace(/\D/g, '')}`, orgId);
         }
       }
     }
   );
+
+  for (const person of people.byId.values()) {
+    if (person.bioguide) {
+      externalEntityIdMap.set(`bioguide:${person.bioguide.toLowerCase()}`, person.id);
+    }
+    if (person.candidate) {
+      externalEntityIdMap.set(`fec_candidate:${person.candidate.toLowerCase()}`, person.id);
+    }
+  }
 
   await scanCatalogTable(
     entitiesMan,
@@ -210,6 +266,7 @@ async function scanOrganizationDirectoryTables(
     inactiveNames,
     orgMetaById,
     orgIdByExternalId,
+    externalEntityIdMap,
     agencyOrg,
     agencyByOrg,
   };
@@ -432,6 +489,7 @@ async function loadMultiCatalogFresh(forceRefresh: boolean): Promise<MultiCatalo
     inactiveNames,
     orgMetaById,
     orgIdByExternalId,
+    externalEntityIdMap,
     agencyOrg,
     agencyByOrg,
   } = await scanOrganizationDirectoryTables(
@@ -508,6 +566,7 @@ async function loadMultiCatalogFresh(forceRefresh: boolean): Promise<MultiCatalo
     billSubjects: spicygovMan?.byTableName.bill_subjects,
     orgMetaById,
     orgIdByExternalId,
+    externalEntityIdMap,
     committeeOrgIdByCode,
     edgeCountByEntityId,
   };

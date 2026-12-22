@@ -267,6 +267,8 @@ export function buildRevolvingDoorInsight(
       {
         label: 'Accepted match decisions',
         value: acceptedDecisionsCount.toLocaleString('en-US'),
+        numericValue: acceptedDecisionsCount,
+        unitKind: 'count',
         scopeNote: asOfDateLabel
           ? `As of ${asOfDateLabel}`
           : 'Confirmed match decisions',
@@ -279,6 +281,8 @@ export function buildRevolvingDoorInsight(
       {
         label: 'Witness appearances',
         value: distinctWitnessCount.toLocaleString('en-US'),
+        numericValue: distinctWitnessCount,
+        unitKind: 'count',
         scopeNote:
           'Distinct hearing appearances (one person can appear multiple times)',
         plainNote: `Matched to ${distinctLobbyistCount.toLocaleString('en-US')} unique Senate LDA lobbyists`,
@@ -290,6 +294,8 @@ export function buildRevolvingDoorInsight(
       {
         label: 'Disclosed transactions',
         value: (senateTx.length + houseTxTotal).toLocaleString('en-US'),
+        numericValue: senateTx.length + houseTxTotal,
+        unitKind: 'count',
         plainNote: `${senateTx.length.toLocaleString('en-US')} Senate transactions · ${houseTxTotal.toLocaleString('en-US')} House transactions`,
         scopeNote: `House data extracted from ${parsedReports.length.toLocaleString('en-US')} of ${houseReports.length.toLocaleString('en-US')} reports.`,
         stafferNote:
@@ -301,6 +307,8 @@ export function buildRevolvingDoorInsight(
       {
         label: 'Judge disclosures',
         value: courtDisclosuresRowCount.toLocaleString('en-US'),
+        numericValue: courtDisclosuresRowCount,
+        unitKind: 'count',
         plainNote: 'Federal judicial financial disclosure filings',
         stafferNote: 'court_financial_disclosures · rows',
       },

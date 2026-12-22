@@ -63,24 +63,32 @@ export function transformFecFaraEnforcement(
       {
         label: 'FEC legal matters',
         value: countLabel,
+        numericValue: summary.matters.length,
+        unitKind: 'count',
         plainNote: `Counted once per matter across ${matters.totalRows.toLocaleString('en-US')} source rows`,
         stafferNote: 'Distinct matter_id',
       },
       {
         label: 'Final determinations',
         value: total,
+        numericValue: summary.determinations.length ? summary.total : undefined,
+        unitKind: 'usd',
         plainNote: `${rows.length} administrative fines with a reported amount. Payment amounts are separate.`,
         stafferNote: 'Sum of final_determination_amount once per matter',
       },
       {
         label: 'Lobbying filings',
         value: filings.toLocaleString('en-US'),
+        numericValue: filings,
+        unitKind: 'count',
         plainNote: 'Distinct filings with a conviction disclosure',
         stafferNote: 'Distinct filing_uuid',
       },
       {
         label: 'Conviction disclosures',
         value: convictions.totalRows.toLocaleString('en-US'),
+        numericValue: convictions.totalRows,
+        unitKind: 'count',
         plainNote:
           'A filing can list several entries. A person can appear more than once.',
         stafferNote: 'Total rows in lobbying_conviction_disclosures',

@@ -35,7 +35,8 @@ async function computeLiveActivityFeed(
         stream.table,
         stream.columns,
         stream.maxRows,
-        stream.hardCap
+        stream.hardCap,
+        { fromHead: stream.fromHead }
       )
     )
   );

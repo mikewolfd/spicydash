@@ -62,6 +62,89 @@ export function buildNotFoundDossier(
   };
 }
 
+function resolveExactGraphNodeId(
+  data: MultiCatalogDataCache,
+  archetype: EntityArchetypeId,
+  key: string,
+  identifiers: LiveArchetypeDossier['identifiers'] = []
+): string | null {
+  const xwalk = data.externalEntityIdMap;
+  const rawKey = key.trim();
+  const lowerKey = rawKey.toLowerCase();
+
+  if (data.csrIndex.resolveNode(rawKey)) return rawKey;
+
+  const tryLookup = (sys: string, val: string): string | null => {
+    const norm = val.trim().toLowerCase();
+    if (!norm) return null;
+    const hit = xwalk?.get(`${sys}:${norm}`);
+    if (hit) return hit;
+    return null;
+  };
+
+  if (archetype === 'member-of-congress') {
+    const hit = tryLookup('bioguide', lowerKey) ?? data.people?.byExternal?.get(lowerKey)?.id ?? null;
+    if (hit) return hit;
+  } else if (archetype === 'federal-judge') {
+    const hit = tryLookup('fjc', lowerKey) ?? tryLookup('courtlistener_person', lowerKey);
+    if (hit) return hit;
+  } else if (archetype === 'pac-committee') {
+    const hit = tryLookup('fec_committee', lowerKey) ?? data.orgIdByExternalId?.get(lowerKey) ?? null;
+    if (hit) return hit;
+  } else if (archetype === 'corporate-family' || archetype === 'hospital-research') {
+    const hit =
+      tryLookup('sec', lowerKey) ??
+      tryLookup('sec', lowerKey.padStart(10, '0')) ??
+      tryLookup('sam', lowerKey) ??
+      tryLookup('ein', lowerKey.replace(/\D/g, '')) ??
+      data.orgIdByExternalId?.get(lowerKey) ??
+      null;
+    if (hit) return hit;
+  } else if (archetype === 'federal-agency') {
+    const hit = tryLookup('federal_agencies', lowerKey) ?? tryLookup('federal_register_agency', lowerKey);
+    if (hit) return hit;
+  } else if (archetype === 'court') {
+    const hit = tryLookup('courtlistener_court', lowerKey) ?? tryLookup('pacer_pcl_court', lowerKey);
+    if (hit) return hit;
+  } else if (archetype === 'congressional-committee') {
+    const hit = tryLookup('house_committee', lowerKey) ?? data.committeeOrgIdByCode?.get(lowerKey) ?? null;
+    if (hit) return hit;
+  }
+
+  for (const ident of identifiers) {
+    const val = (ident.value ?? '').trim();
+    if (!val) continue;
+    const lbl = (ident.label ?? '').toLowerCase();
+    const sys = (ident.system ?? '').toLowerCase();
+    let hit: string | null = null;
+    if (lbl.includes('bioguide') || sys === 'bioguide') hit = tryLookup('bioguide', val);
+    else if (lbl.includes('fjc')) hit = tryLookup('fjc', val);
+    else if (lbl.includes('courtlistener')) {
+      hit =
+        archetype === 'court'
+          ? tryLookup('courtlistener_court', val)
+          : tryLookup('courtlistener_person', val);
+    } else if (lbl.includes('fec candidate') || sys === 'fec_candidate') {
+      hit = tryLookup('fec_candidate', val);
+    } else if (lbl.includes('fec committee') || sys === 'fec_committee') {
+      hit = tryLookup('fec_committee', val);
+    } else if (lbl.includes('cik') || sys === 'sec_cik') {
+      hit = tryLookup('sec', val) ?? tryLookup('sec', val.padStart(10, '0'));
+    } else if (lbl.includes('uei') || sys === 'sam_uei') {
+      hit = tryLookup('sam', val);
+    } else if (lbl.includes('ein') || sys === 'ein') {
+      hit = tryLookup('ein', val.replace(/\D/g, ''));
+    } else if (lbl.includes('ipeds')) {
+      hit = tryLookup('ipeds_unitid', val);
+    } else if (lbl.includes('opeid')) {
+      hit = tryLookup('opeid', val);
+    }
+    if (hit) return hit;
+  }
+
+  return null;
+}
+
 export function attachGraphConnectionsToDossier(
   data: MultiCatalogDataCache,
   dossier: LiveArchetypeDossier
@@ -69,7 +152,13 @@ export function attachGraphConnectionsToDossier(
   if (dossier.archetype === 'place-district') {
     return dossier;
   }
-  const graphNode = data.csrIndex.resolveNode(dossier.key);
+  const resolvedNodeId = resolveExactGraphNodeId(
+    data,
+    dossier.archetype,
+    dossier.key,
+    dossier.identifiers
+  );
+  const graphNode = resolvedNodeId ? data.csrIndex.resolveNode(resolvedNodeId) : null;
   if (!graphNode) {
     return dossier;
   }
@@ -86,6 +175,7 @@ export function attachGraphConnectionsToDossier(
   const notablePaths = data.csrIndex.getNotableTwoHopConnections(graphNode.id, 6);
   return {
     ...dossier,
+    ...(data.projectedAsOfDate ? { asOfDate: dossier.asOfDate ?? data.projectedAsOfDate } : {}),
     inConnectionGraph: true,
     graphNodeId: graphNode.id,
     notableTwoHopPaths: notablePaths,

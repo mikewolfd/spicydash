@@ -15,33 +15,60 @@ import {
 
 const BUDGET_TABS: DashboardExplorerTab[] = [
   { id: 'estimates', label: 'CBO cost estimates', sourceTable: 'cbo_cost_estimates' },
-  { id: 'history', label: 'Historical budget (1962–present)', sourceTable: 'cbo_eval_actuals' },
+  { id: 'history', label: 'Historical budget (1962–present)', sourceTable: 'cbo_historical_budget' },
 ];
 
 export function transformBudgetHistoryRows(
   raw: Record<string, unknown>[]
 ): ExplorerRow[] {
+  const isHistoricalSchema = raw.some((r) => r.variable !== undefined && r.date !== undefined);
   const byYear = new Map<
     number,
     { outlays: number; revenues: number; deficit: number; debt: number; gdp: number }
   >();
-  for (const r of raw) {
-    const yr = Math.round(n(r.fiscal_year));
-    if (yr < 1950) continue;
-    const cat = s(r.category).toLowerCase();
-    const sub = s(r.subcategory).toLowerCase();
-    const comp = s(r.component).toLowerCase();
-    if (cat !== 'total' || (sub && sub !== 'total')) continue;
-    const cur = byYear.get(yr) ?? { outlays: 0, revenues: 0, deficit: 0, debt: 0, gdp: 0 };
-    const val = n(r.actual_value_billions);
-    const gdp = n(r.gdp_billions);
-    if (gdp > 0) cur.gdp = gdp;
-    if (comp.includes('outlay')) cur.outlays = val;
-    else if (comp.includes('revenue')) cur.revenues = val;
-    else if (comp.includes('deficit') || comp.includes('surplus')) cur.deficit = val;
-    else if (comp.includes('debt')) cur.debt = val;
-    byYear.set(yr, cur);
+
+  if (isHistoricalSchema) {
+    const vintages = [
+      ...new Set(raw.map((r) => s(r.vintage)).filter(Boolean)),
+    ].sort();
+    const activeVintage = vintages[vintages.length - 1] ?? '';
+
+    for (const r of raw) {
+      if (activeVintage && s(r.vintage) !== activeVintage) continue;
+      const fyMatch = s(r.date).match(/^FY(\d{4})$/i);
+      if (!fyMatch) continue;
+      const yr = Number(fyMatch[1]);
+      if (yr < 1950) continue;
+      if (s(r.unit).toLowerCase() !== 'billions_of_dollars') continue;
+      const variable = s(r.variable).toLowerCase();
+      const val = n(r.value);
+      const cur = byYear.get(yr) ?? { outlays: 0, revenues: 0, deficit: 0, debt: 0, gdp: 0 };
+      if (variable === 'outlays') cur.outlays = val;
+      else if (variable === 'revenues') cur.revenues = val;
+      else if (variable === 'deficit_total') cur.deficit = val;
+      else if (variable === 'debt_held_by_public') cur.debt = val;
+      byYear.set(yr, cur);
+    }
+  } else {
+    for (const r of raw) {
+      const yr = Math.round(n(r.fiscal_year));
+      if (yr < 1950) continue;
+      const cat = s(r.category).toLowerCase();
+      const sub = s(r.subcategory).toLowerCase();
+      const comp = s(r.component).toLowerCase();
+      if (cat !== 'total' || (sub && sub !== 'total')) continue;
+      const cur = byYear.get(yr) ?? { outlays: 0, revenues: 0, deficit: 0, debt: 0, gdp: 0 };
+      const val = n(r.actual_value_billions);
+      const gdp = n(r.gdp_billions);
+      if (gdp > 0) cur.gdp = gdp;
+      if (comp.includes('outlay')) cur.outlays = val;
+      else if (comp.includes('revenue')) cur.revenues = val;
+      else if (comp.includes('deficit') || comp.includes('surplus')) cur.deficit = val;
+      else if (comp.includes('debt')) cur.debt = val;
+      byYear.set(yr, cur);
+    }
   }
+
   return Array.from(byYear.entries())
     .sort((a, b) => b[0] - a[0])
     .map(([yr, d], i) => {
@@ -109,22 +136,23 @@ export async function loadBudgetExplorer(
   if (activeTab === 'history') {
     const raw = await readExplorerSliceRows(
       ctx.manifest,
-      'cbo_eval_actuals',
-      ['component', 'category', 'subcategory', 'fiscal_year', 'actual_value_billions', 'gdp_billions'],
-      1000,
-      1200
+      'cbo_historical_budget',
+      ['vintage', 'date', 'variable', 'value', 'unit'],
+      20000,
+      20000
     ).catch(warnEmpty('dashboardExplorer', 'slice'));
     const rows = transformBudgetHistoryRows(raw);
+    const hasGdp = rows.some((r) => r.cells.gdp && r.cells.gdp !== '—');
     return {
       title: 'Explore federal budget history and CBO cost estimates',
-      subtitle: 'CBO historical federal outlays, revenues, deficits, debt held by the public, and nominal GDP (in billions of dollars).',
+      subtitle: 'CBO historical federal outlays, revenues, deficits, and debt held by the public (in billions of dollars, latest vintage).',
       searchPlaceholder: 'Search by fiscal year (e.g. 2024, 1999, 2009)…',
-      sourceTable: 'cbo_eval_actuals',
+      sourceTable: 'cbo_historical_budget',
       tabs: BUDGET_TABS,
       activeTab,
       filterLabel: 'Decade',
       filterOptions: topFilterOptions(rows.map((r) => r._filterVal || '')),
-      sourceTotalRows: ctx.tableCount('cbo_eval_actuals'),
+      sourceTotalRows: ctx.tableCount('cbo_historical_budget'),
       scannedRows: raw.length,
       columns: [
         { key: 'year', label: 'Fiscal year', mono: true },
@@ -132,7 +160,7 @@ export async function loadBudgetExplorer(
         { key: 'revenues', label: 'Total revenues', align: 'right', mono: true },
         { key: 'deficit', label: 'Surplus or deficit', align: 'right', mono: true },
         { key: 'debt', label: 'Public debt', align: 'right', mono: true },
-        { key: 'gdp', label: 'Nominal GDP', align: 'right', mono: true },
+        ...(hasGdp ? [{ key: 'gdp', label: 'Nominal GDP', align: 'right' as const, mono: true }] : []),
       ],
       rows,
     };

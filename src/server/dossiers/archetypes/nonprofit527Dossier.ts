@@ -5,6 +5,7 @@ import type { LiveArchetypeDossier } from '../../../types/entities.ts';
 import {
   asNumber as n,
   asString as s,
+  formatIsoDate,
   truncateText as clip,
 } from '../../../utils/civicPrimitives.ts';
 import {
@@ -133,9 +134,48 @@ export function transformNonprofit527Dossier(
   const einDigits = ein.replace(/\D/g, '');
   const orgName = normalizeDisplayName(s(matched.organization_name) || `IRS 527 EIN ${ein}`);
 
-  const reports = reportRows
+  const rawReports = reportRows
     .filter((r) => s(r.ein).replace(/\D/g, '') === einDigits)
     .sort((a, b) => parseDossierSortableDate(s(b.period_end_date)) - parseDossierSortableDate(s(a.period_end_date)));
+
+  // Deduplicate amended/refiling rows: keep only the latest filing per reporting period
+  // (using ISO period dates so Date objects never stringify as day-of-week strings).
+  const latestByPeriod = new Map<string, RawDossierRow>();
+  for (const r of rawReports) {
+    const beginIso = formatIsoDate(r.period_begin_date);
+    const endIso = formatIsoDate(r.period_end_date);
+    const periodKey =
+      beginIso || endIso
+        ? `${beginIso}|${endIso}`
+        : `form:${s(r.form_id_number) || Math.random()}`;
+    const prev = latestByPeriod.get(periodKey);
+    if (!prev) {
+      latestByPeriod.set(periodKey, r);
+      continue;
+    }
+    const curDt = s(r.insert_datetime_raw);
+    const prevDt = s(prev.insert_datetime_raw);
+    const curAmd = s(r.amended_report_indicator) === '1' ? 1 : 0;
+    const prevAmd = s(prev.amended_report_indicator) === '1' ? 1 : 0;
+    const curFid = n(r.form_id_number);
+    const prevFid = n(prev.form_id_number);
+    const isNewer =
+      (curDt && prevDt && curDt !== prevDt
+        ? curDt > prevDt
+        : curAmd !== prevAmd
+          ? curAmd > prevAmd
+          : curFid > prevFid);
+    if (isNewer) {
+      latestByPeriod.set(periodKey, r);
+    }
+  }
+  const reports = Array.from(latestByPeriod.values()).sort(
+    (a, b) =>
+      parseDossierSortableDate(formatIsoDate(b.period_end_date)) -
+      parseDossierSortableDate(formatIsoDate(a.period_end_date))
+  );
+  const supersededCount = Math.max(0, rawReports.length - reports.length);
+
   const contribs = contribRows
     .filter((c) => s(c.ein).replace(/\D/g, '') === einDigits)
     .sort((a, b) => n(b.contribution_amount) - n(a.contribution_amount));
@@ -145,8 +185,6 @@ export function transformNonprofit527Dossier(
 
   const reportTotalReceipts = reports.reduce((acc, r) => acc + n(r.total_sched_a), 0);
   const reportTotalSpend = reports.reduce((acc, r) => acc + n(r.total_sched_b), 0);
-  const totalContrib = Math.max(reportTotalReceipts, contribs.reduce((acc, c) => acc + n(c.contribution_amount), 0));
-  const totalExp = Math.max(reportTotalSpend, exps.reduce((acc, e) => acc + n(e.expenditure_amount), 0));
 
   const effContribCov: CoverageState | undefined =
     contribCoverage?.state === 'partial_sample'
@@ -191,7 +229,7 @@ export function transformNonprofit527Dossier(
     notableTwoHopPaths: [],
     precomputedTrails: [],
     conflictCount: 0,
-    plainSummary: `${orgName} (EIN ${ein}) is registered under IRS Section 527${s(matched.established_date) ? ` (established ${formatCleanDateToken(s(matched.established_date))})` : ''}. Full IRS Form 8872 periodic reports include ${reports.length} filings totaling ${formatUsdCompact(reportTotalReceipts)} in Schedule A receipts and ${formatUsdCompact(reportTotalSpend)} in Schedule B spending.`,
+    plainSummary: `${orgName} (EIN ${ein}) is registered under IRS Section 527${s(matched.established_date) ? ` (established ${formatCleanDateToken(s(matched.established_date))})` : ''}. IRS Form 8872 covers ${reports.length} distinct reporting periods${supersededCount > 0 ? ` (${supersededCount} superseded earlier or amended filings excluded from totals)` : ''}, totaling ${formatUsdCompact(reportTotalReceipts)} in Schedule A receipts and ${formatUsdCompact(reportTotalSpend)} in Schedule B spending.`,
     whyItMatters:
       'Section 527 organizations report fundraising and political spending directly to the IRS rather than the FEC.',
     externalLinks: [
@@ -212,36 +250,46 @@ export function transformNonprofit527Dossier(
     ],
     stats: [
       {
-        label: 'Form 8872 filings',
+        label: 'Form 8872 periods',
         value: reports.length.toLocaleString('en-US'),
+        numericValue: reports.length,
+        unitKind: 'count',
+        scopeNote:
+          supersededCount > 0
+            ? `${rawReports.length.toLocaleString('en-US')} filings · ${supersededCount.toLocaleString('en-US')} superseded excluded`
+            : undefined,
         coverage: { state: 'complete', count: reports.length },
         targetSectionId: reports.length > 0 ? 'irs527-reports' : undefined,
-        plainNote: 'Periodic disclosure reports across the full Form 8872 table.',
-        stafferNote: 'irs527_form8872 by EIN (full table read).',
+        plainNote: 'Distinct Form 8872 reporting periods (latest filing kept per period).',
+        stafferNote: 'irs527_form8872 deduplicated by EIN + period_begin_date + period_end_date.',
       },
       {
         label: 'Reported receipts',
         value: reports.length > 0 ? formatUsdCompact(reportTotalReceipts) : receiptsFmt.displayValue,
-        scopeNote: reports.length > 0 ? 'From full Form 8872 table' : receiptsFmt.scopeNote,
+        numericValue: reports.length > 0 ? reportTotalReceipts : undefined,
+        unitKind: 'usd',
+        scopeNote: reports.length > 0 ? 'Latest filing per period' : receiptsFmt.scopeNote,
         coverage: receiptsCov,
         targetSectionId: reports.length > 0 ? 'irs527-reports' : contribs.length > 0 ? 'irs527-contributions' : undefined,
         plainNote:
           reports.length > 0
-            ? 'Summed Schedule A receipts across all Form 8872 periodic reports.'
+            ? 'Summed Schedule A receipts using the latest Form 8872 filing per reporting period.'
             : 'Form 8872 summary unavailable; itemized Schedule A table is a bounded sample.',
-        stafferNote: 'irs527_form8872.total_sched_a (complete) / irs527_contributions (partial sample).',
+        stafferNote: 'irs527_form8872.total_sched_a deduplicated per reporting period.',
       },
       {
         label: 'Reported spending',
         value: reports.length > 0 ? formatUsdCompact(reportTotalSpend) : spendFmt.displayValue,
-        scopeNote: reports.length > 0 ? 'From full Form 8872 table' : spendFmt.scopeNote,
+        numericValue: reports.length > 0 ? reportTotalSpend : undefined,
+        unitKind: 'usd',
+        scopeNote: reports.length > 0 ? 'Latest filing per period' : spendFmt.scopeNote,
         coverage: spendCov,
         targetSectionId: reports.length > 0 ? 'irs527-reports' : exps.length > 0 ? 'irs527-expenditures' : undefined,
         plainNote:
           reports.length > 0
-            ? 'Summed Schedule B spending across all Form 8872 periodic reports.'
+            ? 'Summed Schedule B spending using the latest Form 8872 filing per reporting period.'
             : 'Form 8872 summary unavailable; itemized Schedule B table is a bounded sample.',
-        stafferNote: 'irs527_form8872.total_sched_b (complete) / irs527_expenditures (partial sample).',
+        stafferNote: 'irs527_form8872.total_sched_b deduplicated per reporting period.',
       },
     ],
     relationships: [],
@@ -291,7 +339,7 @@ export async function buildNonprofit527Dossier(
   const [reportsSlice, contribSlice, expSlice] = await Promise.all([
     readCachedDossierSlice(
       'irs527_form8872',
-      ['form_id_number', 'ein', 'organization_name', 'period_begin_date', 'period_end_date', 'total_sched_a', 'total_sched_b'],
+      ['form_id_number', 'ein', 'organization_name', 'period_begin_date', 'period_end_date', 'amended_report_indicator', 'insert_datetime_raw', 'total_sched_a', 'total_sched_b'],
       60000,
       false
     ),

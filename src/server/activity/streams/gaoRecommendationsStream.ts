@@ -76,5 +76,6 @@ export const gaoRecommendationsStream: ActivityStreamDefinition = {
   ],
   maxRows: 10_000,
   hardCap: 10_000,
+  fromHead: true,
   transform: transformGaoRecommendationActivityRows,
 };

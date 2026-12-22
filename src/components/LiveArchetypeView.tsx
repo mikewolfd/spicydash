@@ -523,13 +523,10 @@ function DossierEvidenceBlocks({
   onToggleAll: () => void;
   onOpenTracer: () => void;
 }) {
-  const asOfMatch = dossier.plainSummary.match(
-    /\bas of\s+([A-Z][a-z]+\s+\d{1,2},\s+\d{4}|\d{4}-\d{2}-\d{2})/i
-  );
   const dossierDateLabel = dossier.staleData?.asOf
     ? `Saved data from ${dossier.staleData.asOf}`
-    : asOfMatch
-      ? `As of ${asOfMatch[1]}`
+    : dossier.asOfDate
+      ? `As of ${dossier.asOfDate}`
       : 'Current public records';
   const fallbackSourceTable = dossier.ddkTables[0]?.tableName || dossier.servingTable;
 

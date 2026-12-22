@@ -409,11 +409,12 @@ function TopicBriefingBody({ briefing }: { briefing: TopicBriefingPayload }) {
             <h2 className="text-base font-semibold text-ink">
               Lobbying disclosures
             </h2>
-            <p className="mt-2 text-2xl font-semibold text-ink tabular-nums">
-              {formatUsdCompact(briefing.lobbyingSummary.totalAmountUsd)}
+            <p className="mt-2 text-lg font-semibold text-ink tabular-nums">
+              {formatUsdCompact(briefing.lobbyingSummary.inHouseExpensesUsd)} in-house expenses ·{' '}
+              {formatUsdCompact(briefing.lobbyingSummary.firmIncomeUsd)} firm income
             </p>
             <p className="mt-1 text-sm text-ink-secondary">
-              Reported in sampled lobbying observations across{' '}
+              Reported separately (in-house expenses can include fees paid to outside firms) across{' '}
               {briefing.lobbyingSummary.issueCount} official Senate LDA issue{' '}
               {briefing.lobbyingSummary.issueCount === 1 ? 'code' : 'codes'} (
               {briefing.lobbyingSummary.issueCodes.join(', ')}).

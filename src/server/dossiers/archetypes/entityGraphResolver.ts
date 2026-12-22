@@ -37,7 +37,9 @@ export interface ResolvedEntityGraphRecord {
   relTypeBreakdown: Map<string, number>;
   currentCommitteeMembers: number;
   formerCommitteeMembers: number;
-  parentOrg: { id: string; name: string; subsidiaryCount: number } | undefined;
+  parentOrg:
+    | { id: string; name: string; subsidiaryCount: number; isSelfParent?: boolean }
+    | undefined;
   conflictCount: number;
   nominationTitle: string | null;
   isRelTypeKey: boolean;
@@ -136,7 +138,9 @@ export function resolveEntityGraphRecord(
     }
   }
 
-  let parentOrg: { id: string; name: string; subsidiaryCount: number } | undefined;
+  let parentOrg:
+    | { id: string; name: string; subsidiaryCount: number; isSelfParent?: boolean }
+    | undefined;
   if (spec.supportsParentRollup && matchedDirectly) {
     const directSubject =
       canonicalEntityId ||
@@ -154,6 +158,7 @@ export function resolveEntityGraphRecord(
         id: parentInfo.parentId,
         name: parentInfo.parentName,
         subsidiaryCount: parentInfo.subsidiaryIds.length,
+        isSelfParent: parentInfo.parentId === directSubject,
       };
     }
   }

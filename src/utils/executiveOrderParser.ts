@@ -354,6 +354,58 @@ const CABINET_TITLE_TO_AGENCY: Array<{ pattern: RegExp; agencyName: string }> = 
   },
 ];
 
+const EO_RELATION_PRIORITY: Record<ExecutiveOrderReferenceItem['relation'], number> = {
+  'Revoked by': 6,
+  Revokes: 6,
+  'Revoked in part by': 5,
+  'Revokes in part': 5,
+  'Suspended by': 5,
+  Suspends: 5,
+  'Superseded by': 4,
+  Supersedes: 4,
+  'Amended by': 3,
+  Amends: 3,
+  'See also': 1,
+  Cites: 0,
+};
+
+const DISPOSITION_VERB_PATTERNS: Array<{
+  re: RegExp;
+  relation: ExecutiveOrderReferenceItem['relation'];
+}> = [
+  { re: /\b(?:revoked|rescinded)\s+in\s+part\s+by\b/gi, relation: 'Revoked in part by' },
+  { re: /\b(?:revokes|revoked|rescinds|rescinded|revoking)\s+in\s+part\b/gi, relation: 'Revokes in part' },
+  { re: /\b(?:revoked|revokes|revoking|rescinded|rescinds|rescinding)\s+by\b/gi, relation: 'Revoked by' },
+  { re: /\bsuspended\s+by\b/gi, relation: 'Suspended by' },
+  { re: /\b(?:suspends|suspended|suspending)\b/gi, relation: 'Suspends' },
+  { re: /\b(?:superseded|supersedes|superseding|replaced|replaces|replacing)\s+by\b/gi, relation: 'Superseded by' },
+  { re: /\b(?:amended|amends|amending|modified|modifies|modifying)\s+by\b/gi, relation: 'Amended by' },
+  { re: /\b(?:revoked|revokes|revoking|rescinded|rescinds|rescinding)\b(?!\s+by\b)/gi, relation: 'Revokes' },
+  { re: /\b(?:superseded|supersedes|superseding|replaced|replaces|replacing)\b(?!\s+by\b)/gi, relation: 'Supersedes' },
+  { re: /\b(?:amended|amends|amending|modified|modifies|modifying)\b(?!\s+by\b)/gi, relation: 'Amends' },
+  { re: /\bsee\s+also\s*:/gi, relation: 'See also' },
+  { re: /\bsee\s*:/gi, relation: 'See also' },
+];
+
+function findLastVerbInText(text: string): ExecutiveOrderReferenceItem['relation'] | null {
+  let bestPos = -1;
+  let bestLen = -1;
+  let bestRel: ExecutiveOrderReferenceItem['relation'] | null = null;
+  for (const { re, relation } of DISPOSITION_VERB_PATTERNS) {
+    re.lastIndex = 0;
+    let vm: RegExpExecArray | null;
+    while ((vm = re.exec(text)) !== null) {
+      const end = vm.index + vm[0].length;
+      if (end > bestPos || (end === bestPos && vm[0].length > bestLen)) {
+        bestPos = end;
+        bestLen = vm[0].length;
+        bestRel = relation;
+      }
+    }
+  }
+  return bestRel;
+}
+
 /**
  * Extract real referenced Executive Orders, statutes/CFR citations, and federal
  * agencies mentioned in this Executive Order's text and disposition notes.
@@ -367,64 +419,136 @@ export function extractExecutiveOrderReferences(
   ExecutiveOrderDocumentContent,
   'referencedOrders' | 'citedStatutes' | 'mentionedAgencies'
 > {
-  const combined = [dispositionNotes ?? '', bodyText ?? ''].join('\n');
   const cleanSelf = selfEoNumber.trim();
-
-  // 1. Referenced Executive Orders (excluding self)
   const eoRefMap = new Map<string, ExecutiveOrderReferenceItem>();
+  const eoFromDisposition = new Set<string>();
   const eoRe = /\b(?:Executive\s+Order|E\.?O\.?)\s*(?:No\.?\s*)?(\d{4,5})\b/gi;
-  let eoMatch: RegExpExecArray | null;
-  while ((eoMatch = eoRe.exec(combined)) !== null) {
-    const num = eoMatch[1];
-    if (num === cleanSelf) continue;
 
-    const windowStart = Math.max(0, eoMatch.index - 70);
-    const windowEnd = Math.min(combined.length, eoMatch.index + eoMatch[0].length + 70);
-    const snippet = combined.slice(windowStart, windowEnd).replace(/\s+/g, ' ').trim();
-    const rawBefore = combined.slice(windowStart, eoMatch.index);
-    const clauseBreak = Math.max(
-      rawBefore.lastIndexOf(';'),
-      rawBefore.lastIndexOf('.'),
-      rawBefore.lastIndexOf('\n')
-    );
-    const before = (
-      clauseBreak >= 0 ? rawBefore.slice(clauseBreak + 1) : rawBefore
-    ).toLowerCase();
+  const upsertEoRef = (
+    num: string,
+    relation: ExecutiveOrderReferenceItem['relation'],
+    snippet: string,
+    fromDisposition: boolean
+  ) => {
+    const existing = eoRefMap.get(num);
+    if (!existing) {
+      eoRefMap.set(num, { eoNumber: num, relation, context: snippet });
+      if (fromDisposition) eoFromDisposition.add(num);
+      return;
+    }
+    const existingDisp = eoFromDisposition.has(num);
+    if (existingDisp && !fromDisposition) return;
+    if (fromDisposition && !existingDisp) {
+      eoRefMap.set(num, { eoNumber: num, relation, context: snippet });
+      eoFromDisposition.add(num);
+      return;
+    }
+    if (EO_RELATION_PRIORITY[relation] > EO_RELATION_PRIORITY[existing.relation]) {
+      eoRefMap.set(num, { eoNumber: num, relation, context: snippet });
+    }
+  };
 
-    const verbMatches: Array<{
-      pos: number;
+  const dispText = (dispositionNotes ?? '').replace(/\s+/g, ' ').trim();
+  if (dispText) {
+    const labelHeaderRe =
+      /(?:^|[\s.;])((?:revoked|rescinded)\s+in\s+part\s+by|(?:revokes|revoked|rescinds|rescinded)\s+in\s+part|(?:revoked|rescinded)\s+by|suspended\s+by|(?:superseded|replaced)\s+by|(?:amended|modified)\s+by|revokes|rescinds|suspends|supersedes|replaces|amends|modifies|see\s+also|see)\s*:/gi;
+    const headers: Array<{
+      index: number;
+      end: number;
       relation: ExecutiveOrderReferenceItem['relation'];
     }> = [];
-    const findLastVerb = (
-      re: RegExp,
-      rel: ExecutiveOrderReferenceItem['relation']
-    ) => {
-      let vm: RegExpExecArray | null;
-      while ((vm = re.exec(before)) !== null) {
-        verbMatches.push({ pos: vm.index, relation: rel });
-      }
-    };
-    findLastVerb(/\b(?:revok(?:ed|es|ing)|rescind(?:ed|s|ing))\s+by\b/g, 'Revoked by');
-    findLastVerb(/\b(?:supersed(?:ed|es|ing)|replac(?:ed|es|ing))\s+by\b/g, 'Superseded by');
-    findLastVerb(/\b(?:amend(?:ed|s|ing)|modif(?:ied|ies|ying))\s+by\b/g, 'Amended by');
-    findLastVerb(/\b(?:revok(?:ed|es|ing)|rescind(?:ed|s|ing))\b(?!\s+by\b)/g, 'Revokes');
-    findLastVerb(/\b(?:supersed(?:ed|es|ing)|replac(?:ed|es|ing))\b(?!\s+by\b)/g, 'Supersedes');
-    findLastVerb(/\b(?:amend(?:ed|s|ing)|modif(?:ied|ies|ying))\b(?!\s+by\b)/g, 'Amends');
-
-    let relation: ExecutiveOrderReferenceItem['relation'] = 'Cites';
-    if (verbMatches.length > 0) {
-      verbMatches.sort((a, b) => b.pos - a.pos);
-      relation = verbMatches[0].relation;
-    }
-
-    const existing = eoRefMap.get(num);
-    if (!existing || (existing.relation === 'Cites' && relation !== 'Cites')) {
-      eoRefMap.set(num, {
-        eoNumber: num,
-        relation,
-        context: snippet,
+    let hm: RegExpExecArray | null;
+    while ((hm = labelHeaderRe.exec(dispText)) !== null) {
+      const verb = findLastVerbInText(hm[1] + ':') ?? 'Cites';
+      headers.push({
+        index: hm.index,
+        end: hm.index + hm[0].length,
+        relation: verb,
       });
     }
+
+    if (headers.length > 0) {
+      for (let i = 0; i < headers.length; i++) {
+        const segStart = headers[i].end;
+        const segEnd = i + 1 < headers.length ? headers[i + 1].index : dispText.length;
+        const segment = dispText.slice(segStart, segEnd);
+        const rel = headers[i].relation;
+        eoRe.lastIndex = 0;
+        let dm: RegExpExecArray | null;
+        while ((dm = eoRe.exec(segment)) !== null) {
+          const num = dm[1];
+          if (num === cleanSelf) continue;
+          const absStart = Math.max(0, segStart + dm.index - 55);
+          const absEnd = Math.min(dispText.length, segStart + dm.index + dm[0].length + 55);
+          const snippet = dispText.slice(absStart, absEnd).trim();
+          upsertEoRef(num, rel, snippet, true);
+        }
+      }
+      // Capture any leading EO reference appearing before the first explicit colon header.
+      const prefixSeg = dispText.slice(0, headers[0].index);
+      if (prefixSeg.trim()) {
+        const prefixVerb = findLastVerbInText(prefixSeg) ?? 'Cites';
+        eoRe.lastIndex = 0;
+        let dm: RegExpExecArray | null;
+        while ((dm = eoRe.exec(prefixSeg)) !== null) {
+          const num = dm[1];
+          if (num === cleanSelf) continue;
+          upsertEoRef(num, prefixVerb, prefixSeg.trim().slice(0, 140), true);
+        }
+      }
+    } else {
+      // Unheaded disposition notes: carry active verb across semicolon-separated lists
+      // and reset only at real sentence boundaries.
+      let activeVerb: ExecutiveOrderReferenceItem['relation'] = 'Cites';
+      let cursor = 0;
+      eoRe.lastIndex = 0;
+      let dm: RegExpExecArray | null;
+      while ((dm = eoRe.exec(dispText)) !== null) {
+        const num = dm[1];
+        const between = dispText.slice(cursor, dm.index);
+        if (/\.\s+/.test(between) && !/\b(?:e\.o|no|sec|u\.s\.c)\.\s*$/i.test(between)) {
+          activeVerb = 'Cites';
+        }
+        const verbInBetween = findLastVerbInText(between);
+        if (verbInBetween) activeVerb = verbInBetween;
+        cursor = dm.index + dm[0].length;
+        if (num === cleanSelf) continue;
+        const absStart = Math.max(0, dm.index - 65);
+        const absEnd = Math.min(dispText.length, dm.index + dm[0].length + 65);
+        upsertEoRef(num, activeVerb, dispText.slice(absStart, absEnd).trim(), true);
+      }
+    }
+  }
+
+  const body = bodyText ?? '';
+  let activeBodyVerb: ExecutiveOrderReferenceItem['relation'] = 'Cites';
+  let bodyCursor = 0;
+  eoRe.lastIndex = 0;
+  let eoMatch: RegExpExecArray | null;
+  while ((eoMatch = eoRe.exec(body)) !== null) {
+    const num = eoMatch[1];
+    const windowStart = Math.max(0, eoMatch.index - 70);
+    const windowEnd = Math.min(body.length, eoMatch.index + eoMatch[0].length + 70);
+    const snippet = body.slice(windowStart, windowEnd).replace(/\s+/g, ' ').trim();
+    const between = body.slice(bodyCursor, eoMatch.index);
+    const resetBoundary = /\n\s*\n|\.(?!\s*(?:[A-Z]\.|S\.C\.|O\.|L\.|No\.))(?:\s|$)/.test(between);
+    if (resetBoundary) {
+      activeBodyVerb = 'Cites';
+    }
+    const rawBefore = body.slice(windowStart, eoMatch.index);
+    const clauseBreak = Math.max(rawBefore.lastIndexOf('.'), rawBefore.lastIndexOf('\n'));
+    const clauseText = clauseBreak >= 0 ? rawBefore.slice(clauseBreak + 1) : rawBefore;
+    const verbHere = findLastVerbInText(clauseText);
+    if (verbHere) {
+      activeBodyVerb = verbHere;
+    } else if (rawBefore.includes(';') && activeBodyVerb !== 'Cites') {
+      // Carry active verb forward across semicolon-separated EO list items in the same sentence.
+    } else if (resetBoundary) {
+      activeBodyVerb = 'Cites';
+    }
+    bodyCursor = eoMatch.index + eoMatch[0].length;
+    if (num === cleanSelf) continue;
+    upsertEoRef(num, activeBodyVerb, snippet, false);
   }
 
   // 2. Statutory & regulatory citations (U.S.C., Public Laws, CFR parts)

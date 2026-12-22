@@ -169,6 +169,8 @@ export function hydrateHearingIntelligenceInsight(
       {
         label: 'Accepted match decisions',
         value: witnessAcceptedCount.toLocaleString('en-US'),
+        numericValue: witnessAcceptedCount,
+        unitKind: 'count',
         scopeNote: witnessAsOfDate ? `As of ${witnessAsOfDate}` : 'Confirmed match decisions',
         plainNote: 'Confirmed witness-to-lobbyist match decisions (reported separately from unique people)',
         stafferNote: "spicyentities.witness_appearance_decisions · decision='accepted'",
@@ -177,6 +179,8 @@ export function hydrateHearingIntelligenceInsight(
       {
         label: 'Witness appearances',
         value: distinctWitnessCount.toLocaleString('en-US'),
+        numericValue: distinctWitnessCount,
+        unitKind: 'count',
         scopeNote: 'Distinct hearing appearances (one person can appear multiple times)',
         plainNote: 'Distinct congressional hearing witness appearances matched to lobbyists',
         stafferNote: 'COUNT(DISTINCT witness_key_current)',
@@ -185,15 +189,33 @@ export function hydrateHearingIntelligenceInsight(
       {
         label: 'Distinct LDA lobbyists',
         value: distinctLobbyistCount.toLocaleString('en-US'),
+        numericValue: distinctLobbyistCount,
+        unitKind: 'count',
         scopeNote: 'Unique registered Senate LDA lobbyists',
         plainNote: 'Unique registered Senate LDA lobbyists matched to hearing appearances',
         stafferNote: 'COUNT(DISTINCT lda_lobbyist_id)',
       },
+      ...(data.congressionalRecordingCount > 0
+        ? [
+            {
+              label: 'Hearing videos',
+              value: data.congressionalRecordingCount.toLocaleString('en-US'),
+              numericValue: data.congressionalRecordingCount,
+              unitKind: 'count' as const,
+              scopeNote: `${activeCommittees.length} active committees · includes excerpts`,
+              plainNote: 'Committee hearing video recordings indexed across official channels',
+              stafferNote: 'congressional-tech.recordings · row count',
+              targetSectionId: liveChannelRows.length > 0 ? 'ct-committee-channels' : undefined,
+            },
+          ]
+        : []),
       ...(testified > 0
         ? [
             {
               label: 'Witness-org links',
               value: testified.toLocaleString('en-US'),
+              numericValue: testified,
+              unitKind: 'count' as const,
               plainNote: 'Witness-to-organization testimony links across hearings',
               stafferNote: 'spicyentities.projected_relationships · testified_representing',
               targetSectionId: topHearingOrgs.length > 0 ? 'hearing-witness-top-table' : undefined,
@@ -203,13 +225,16 @@ export function hydrateHearingIntelligenceInsight(
     ],
     comparisonChart: {
       id: 'hearing-intelligence-chart',
-      title: 'Hearing testimony and witness-lobbyist counts',
-      subtitle: `Separate counts for match decisions, witness appearances, distinct lobbyists, and testimony links${asOfSuffix}.`,
+      title: 'Hearing recordings, testimony, and witness-lobbyist counts',
+      subtitle: `Separate counts for hearing videos, match decisions, witness appearances, distinct lobbyists, and testimony links${asOfSuffix}.`,
       variant: 'horizontal',
       primarySeriesName: 'Recorded count',
       unit: 'count',
       sourceTable: 'spicyentities.witness-appearance-decisions',
       points: [
+        ...(data.congressionalRecordingCount > 0
+          ? [{ label: 'Indexed hearing videos', primaryValue: data.congressionalRecordingCount, primaryLabel: `${data.congressionalRecordingCount.toLocaleString('en-US')} videos` }]
+          : []),
         ...(testified > 0
           ? [{ label: 'Witness-to-organization links', primaryValue: testified, primaryLabel: `${testified.toLocaleString('en-US')} links` }]
           : []),

@@ -6,11 +6,31 @@ import { extractSourceTableFromNote } from '../../utils/homepageFormatting.ts';
 
 type PartsMap = ReadonlyMap<string, InsightDashboard>;
 
-function parseStatCount(value: string | undefined): number {
-  if (!value) return 0;
-  const cleaned = value.replace(/[^0-9.]/g, '');
-  const parsed = Number(cleaned);
-  return Number.isFinite(parsed) ? parsed : 0;
+function getStatNumericValue(stat: KeyStat | undefined): number | null {
+  if (!stat) return null;
+  if (typeof stat.numericValue === 'number' && Number.isFinite(stat.numericValue)) {
+    return stat.numericValue;
+  }
+  return null;
+}
+
+function pickLatestDisplayDate(dates: string[]): string {
+  let bestStr = '';
+  let bestMs = -Infinity;
+  for (const raw of dates) {
+    const trimmed = raw.trim();
+    if (!trimmed) continue;
+    const ms = Date.parse(trimmed);
+    if (!Number.isNaN(ms)) {
+      if (ms > bestMs) {
+        bestMs = ms;
+        bestStr = trimmed;
+      }
+    } else if (!bestStr) {
+      bestStr = trimmed;
+    }
+  }
+  return bestStr;
 }
 
 function dedupeInsightTables(lists: DataTableSection[][]): DataTableSection[] {
@@ -77,14 +97,18 @@ function dedupeStats(stats: KeyStat[]): KeyStat[] {
 function buildSummaryBarPoints(
   items: Array<{ label: string; stat?: KeyStat; note?: string }>
 ): ComparisonPoint[] {
-  return items
-    .map((item) => ({
+  const out: ComparisonPoint[] = [];
+  for (const item of items) {
+    const numeric = getStatNumericValue(item.stat);
+    if (numeric === null || numeric <= 0) continue;
+    out.push({
       label: item.label,
-      primaryValue: parseStatCount(item.stat?.value),
-      primaryLabel: item.stat?.value ?? '0',
+      primaryValue: numeric,
+      primaryLabel: item.stat?.value ?? numeric.toLocaleString('en-US'),
       meta: item.note ?? item.stat?.plainNote,
-    }))
-    .filter((p) => p.primaryValue > 0);
+    });
+  }
+  return out;
 }
 
 function applyCanonicalMeta(base: InsightDashboard, slug: string): InsightDashboard {
@@ -108,12 +132,13 @@ function mergeDashboardParts(opts: {
   chartTitle: string;
   chartSubtitle: string;
   chartPoints: ComparisonPoint[];
+  chartOverride?: InsightDashboard['comparisonChart'];
   stats: KeyStat[];
   tables: DataTableSection[];
 }): InsightDashboard {
   const parts = [opts.primary, opts.secondary].filter((p): p is InsightDashboard => Boolean(p));
   const merged = applyCanonicalMeta(opts.base, opts.slug);
-  const updatedDate = parts.map((p) => p.updatedDate).filter(Boolean).sort().at(-1) ?? '';
+  const updatedDate = pickLatestDisplayDate(parts.map((p) => p.updatedDate).filter(Boolean));
   return {
     ...merged,
     kicker: opts.kicker,
@@ -126,15 +151,16 @@ function mergeDashboardParts(opts: {
     takeaways: dedupeTextList(parts.map((p) => p.takeaways)).slice(0, 6),
     stafferBrief: parts.map((p) => p.stafferBrief).filter(Boolean).join(' '),
     stats: dedupeStats(opts.stats).slice(0, 6),
-    comparisonChart: {
-      id: `${opts.slug}-summary-chart`,
-      title: opts.chartTitle,
-      subtitle: opts.chartSubtitle,
-      primarySeriesName: 'Records',
-      unit: 'count',
-      sourceTable: parts[0]?.comparisonChart.sourceTable,
-      points: opts.chartPoints.length > 0 ? opts.chartPoints : opts.primary.comparisonChart.points,
-    },
+    comparisonChart:
+      opts.chartOverride ?? {
+        id: `${opts.slug}-summary-chart`,
+        title: opts.chartTitle,
+        subtitle: opts.chartSubtitle,
+        primarySeriesName: 'Records',
+        unit: 'count',
+        sourceTable: parts[0]?.comparisonChart.sourceTable,
+        points: opts.chartPoints.length > 0 ? opts.chartPoints : opts.primary.comparisonChart.points,
+      },
     tables: opts.tables,
     relatedRecordIds: dedupeTextList(parts.map((p) => p.relatedRecordIds)),
     ddkTables: dedupeInsightSources(parts.map((p) => p.ddkTables)),
@@ -145,9 +171,7 @@ function buildLobbyingMerged(base: InsightDashboard, parts: PartsMap): InsightDa
   const money = parts.get('insight-money-influence');
   const enf = parts.get('insight-fec-fara-enforcement');
   if (!money) return null;
-  const fecStat = enf?.stats.find((s) => /fec|legal|matter/i.test(s.label));
-  const ldStat = enf?.stats.find((s) => /ld-203|conviction/i.test(s.label));
-  const outStat = money.stats.find((s) => /outside|fec/i.test(s.label)) ?? money.stats[1];
+  // Keep dollar charts strictly on a USD scale (never mix dollars with matter counts).
   return mergeDashboardParts({
     slug: 'lobbying-and-outside-spending',
     base,
@@ -156,14 +180,10 @@ function buildLobbyingMerged(base: InsightDashboard, parts: PartsMap): InsightDa
     kicker: 'Elections & lobbying · Senate LDA + FEC',
     plainSummary:
       'Compare Senate lobbying spending, FEC outside election spending, and campaign-finance enforcement records in one place. Use the tabs below to search policy-issue lobbying filings, independent spenders, FEC legal matters, and LD-203 conviction disclosures.',
-    chartTitle: 'How the four lobbying and enforcement datasets compare',
-    chartSubtitle: 'Counts across Senate LDA issue filings, FEC outside spenders, FEC legal matters, and LD-203 disclosures.',
-    chartPoints: buildSummaryBarPoints([
-      { label: 'Lobbying filings', stat: money.stats[0] },
-      { label: 'Outside spenders', stat: outStat },
-      { label: 'FEC legal matters', stat: fecStat },
-      { label: 'LD-203 disclosures', stat: ldStat },
-    ]),
+    chartTitle: money.comparisonChart.title,
+    chartSubtitle: money.comparisonChart.subtitle,
+    chartPoints: [],
+    chartOverride: money.comparisonChart.points.length > 0 ? money.comparisonChart : undefined,
     stats: [
       ...withSourceTable(money.stats.slice(0, 3), money.ddkTables[0]?.tableName),
       ...withSourceTable(enf?.stats.slice(0, 2) ?? [], enf?.ddkTables[0]?.tableName),
@@ -177,6 +197,11 @@ function buildCampaignCommitteesMerged(base: InsightDashboard, parts: PartsMap):
   const irs = parts.get('insight-nonprofit-grant-flow');
   const primary = jfc ?? irs;
   if (!primary) return null;
+  const irsReportsStat = irs?.stats[0];
+  const irsOrgsStat = irs?.stats.find((s) => /organizations/i.test(s.label));
+  const irsAmendmentsStat = irs?.stats.find((s) => /amendments/i.test(s.label));
+  const jfcPrincipalStat = jfc?.stats.find((s) => /principal committee/i.test(s.label)) ?? jfc?.stats[0];
+  const jfcAuthStat = jfc?.stats.find((s) => /authorized committee/i.test(s.label)) ?? jfc?.stats[1];
   return mergeDashboardParts({
     slug: 'campaign-committees-and-groups',
     base,
@@ -185,13 +210,14 @@ function buildCampaignCommitteesMerged(base: InsightDashboard, parts: PartsMap):
     kicker: 'Elections & lobbying · FEC + IRS Form 8872',
     plainSummary:
       'Compare federal campaign committees and joint fundraising coalitions alongside IRS Section 527 political organizations. Every committee record, 527 group, Schedule A contribution, and Schedule B expenditure stays searchable underneath.',
-    chartTitle: 'Scale across committees and IRS 527 political filings',
-    chartSubtitle: 'Separate counts from FEC committee registrations and IRS Section 527 reports.',
+    chartTitle: 'Scale across FEC committee links and IRS 527 Form 8872 filings',
+    chartSubtitle: 'Separate counts from FEC committee link records and IRS Section 527 periodic reports.',
     chartPoints: buildSummaryBarPoints([
-      { label: 'FEC committees', stat: jfc?.stats[0] },
-      { label: 'IRS 527 groups', stat: irs?.stats[0] },
-      { label: '527 contributions', stat: irs?.stats[1] },
-      { label: '527 expenditures', stat: irs?.stats[2] },
+      ...(jfcPrincipalStat ? [{ label: jfcPrincipalStat.label, stat: jfcPrincipalStat }] : []),
+      ...(jfcAuthStat ? [{ label: jfcAuthStat.label, stat: jfcAuthStat }] : []),
+      ...(irsReportsStat ? [{ label: `IRS 527 ${irsReportsStat.label}`, stat: irsReportsStat }] : []),
+      ...(irsOrgsStat ? [{ label: 'IRS 527 organizations', stat: irsOrgsStat }] : []),
+      ...(irsAmendmentsStat ? [{ label: 'IRS 527 amendments', stat: irsAmendmentsStat }] : []),
     ]),
     stats: [
       ...withSourceTable(jfc?.stats.slice(0, 2) ?? [], jfc?.ddkTables[0]?.tableName),
@@ -355,8 +381,14 @@ function buildHearingsWitnessesMerged(base: InsightDashboard, parts: PartsMap): 
   const revDoor = parts.get('insight-revolving-door');
   const primary = hearings ?? revDoor;
   if (!primary) return null;
-  const witnessStats = revDoor?.stats.filter((s) => /witness|match|decision/i.test(s.label)) ?? [];
   const witnessTables = (revDoor?.tables ?? []).filter((t) => t.id === 'live-revolving-matches');
+  const baseStats = hearings?.stats.length
+    ? withSourceTable(hearings.stats, hearings.ddkTables[0]?.tableName)
+    : withSourceTable(
+        revDoor?.stats.filter((s) => /witness|match|decision/i.test(s.label)) ?? [],
+        revDoor?.ddkTables[0]?.tableName
+      );
+  const uniqueStats = dedupeStats(baseStats);
   return mergeDashboardParts({
     slug: 'hearings-and-witnesses',
     base,
@@ -364,17 +396,11 @@ function buildHearingsWitnessesMerged(base: InsightDashboard, parts: PartsMap): 
     secondary: hearings ? revDoor : undefined,
     kicker: 'Congress & laws · Committee hearings + witnesses',
     plainSummary:
-      'Search House, Senate, and Joint committee hearing transcripts alongside congressional witness appearances matched to registered lobbyist disclosures. One person can testify multiple times, so hearings and witness appearances are counted separately.',
-    chartTitle: 'Hearing transcripts and witness appearance records',
-    chartSubtitle: 'Combined counts from published hearing transcripts and matched witness appearances.',
-    chartPoints: buildSummaryBarPoints([
-      ...(hearings?.stats.slice(0, 2).map((st) => ({ label: st.label, stat: st })) ?? []),
-      ...witnessStats.slice(0, 2).map((st) => ({ label: st.label, stat: st })),
-    ]),
-    stats: [
-      ...withSourceTable(hearings?.stats.slice(0, 2) ?? [], hearings?.ddkTables[0]?.tableName),
-      ...withSourceTable(witnessStats.slice(0, 2), revDoor?.ddkTables[0]?.tableName),
-    ],
+      'Search House, Senate, and Joint committee hearing recordings alongside congressional witness appearances matched to registered lobbyist disclosures. One person can testify multiple times, so recordings and witness appearances are counted separately.',
+    chartTitle: 'Hearing recordings and witness appearance records',
+    chartSubtitle: 'Separate counts from indexed committee hearing videos, witness appearances, match decisions, and testimony links.',
+    chartPoints: buildSummaryBarPoints(uniqueStats.map((st) => ({ label: st.label, stat: st }))),
+    stats: uniqueStats,
     tables: dedupeInsightTables([hearings?.tables ?? [], witnessTables]),
   });
 }

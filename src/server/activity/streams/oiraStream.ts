@@ -1,5 +1,6 @@
 import type { LiveActivityItem } from '../../../types/entities.ts';
 import { asString as str } from '../../../utils/civicPrimitives.ts';
+import { reportedYes } from '../../dashboardSources.ts';
 import {
   clipActivityText,
   compareDescDate,
@@ -20,7 +21,7 @@ export function transformOiraActivityRows(
       stage: str(r.stage, 'Rulemaking review'),
       status: str(r.review_status),
       date: parseStrictIsoDate(r.received_date, maxIsoDate),
-      econ: Boolean(r.economically_significant),
+      econ: reportedYes(r.economically_significant),
     }))
     .filter((r) => r.title && r.agency && r.date)
     .sort((a, b) => compareDescDate(a.date, b.date));
@@ -80,5 +81,6 @@ export const oiraStream: ActivityStreamDefinition = {
     'economically_significant',
   ],
   maxRows: 600,
+  fromHead: true,
   transform: transformOiraActivityRows,
 };

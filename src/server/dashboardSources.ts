@@ -34,7 +34,12 @@ export function sourceTables(tables: Record<string, string>): DdkTableRef[] {
 export function measuredCounts(title: string, description: string, sourceTable: string,
   counts: [label: string, count: number, note: string, table?: string][]): Pick<InsightDashboard, 'stats' | 'comparisonChart'> {
   const stats = counts.map(([label, count, note, table = sourceTable]) => ({
-    label, value: count.toLocaleString('en-US'), plainNote: note, stafferNote: table,
+    label,
+    value: count.toLocaleString('en-US'),
+    numericValue: count,
+    unitKind: 'count' as const,
+    plainNote: note,
+    stafferNote: table,
   }));
   return {
     stats,

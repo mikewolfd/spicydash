@@ -11,33 +11,36 @@ import type {
 } from '../types/entities.ts';
 import type { DataTableSection } from '../types/visualizations.ts';
 import {
-  asNumber,
   asString,
   formatBillCode,
+  formatOrdinal,
   isPlaceholderEntityKey,
 } from '../utils/civicPrimitives.ts';
 import { normalizeDisplayName } from '../utils/displayNormalization.ts';
+import { matchesOiraAgency } from '../utils/federalAgencyMatching.ts';
 import { formatUsdCompact } from '../utils/formatters.ts';
 import { toPolicyAreaSlug } from '../utils/topicSlug.ts';
 import { TtlCache } from '../utils/ttlCache.ts';
-import { readBoundedParquetSlice } from './core/parquetSlice.ts';
 import {
   CRS_POLICY_CROSSWALK,
   LDA_CODE_TITLES,
   loadBillsAggregateSnapshot,
   loadCrsConceptSnapshot,
+  loadFullLobbyingIssueAggregates,
+  loadFullOiraReviews,
   type CrsConceptRecord,
+  type LobbyingIssueAggregateEntry,
   type PolicyAreaAggregate,
   type PolicyCrosswalk,
 } from './crsTopicData.ts';
 import { getMultiCatalogData } from './graph/graphStore.ts';
-import { warnEmpty } from './logger.ts';
 import { getLiveManifest, type CatalogManifestCache } from './manifestService.ts';
 
 interface IssueTotalRow {
   code: string;
   label: string;
-  amountUsd: number;
+  firmIncomeUsd: number;
+  inHouseExpensesUsd: number;
   count: number;
 }
 
@@ -45,7 +48,8 @@ interface CrosswalkEvidence {
   matchedRules: Record<string, unknown>[];
   agencySummaries: TopicBriefingPayload['agencies'];
   issueTotals: IssueTotalRow[];
-  lobbyingTotalUsd: number;
+  firmIncomeUsd: number;
+  inHouseExpensesUsd: number;
 }
 
 const TOPIC_INDEX_CACHE = new TtlCache<CrsTopicsIndexPayload>({
@@ -61,8 +65,8 @@ const TOPIC_BRIEFING_CACHE = new TtlCache<TopicBriefingPayload>({
 function buildCongressSpan(byCongress: Map<number, number>): string {
   const nums = Array.from(byCongress.keys()).sort((a, b) => a - b);
   if (nums.length === 0) return 'No dated Congresses';
-  if (nums.length === 1) return `${nums[0]}th Congress`;
-  return `${nums[0]}th–${nums[nums.length - 1]}th Congress`;
+  if (nums.length === 1) return `${formatOrdinal(nums[0])} Congress`;
+  return `${formatOrdinal(nums[0])}–${formatOrdinal(nums[nums.length - 1])} Congress`;
 }
 
 function buildCongressTrend(
@@ -75,7 +79,7 @@ function buildCongressTrend(
   for (let c = start; c <= currentCongress; c += 1) {
     out.push({
       congress: c,
-      label: `${c}th`,
+      label: formatOrdinal(c),
       billCount: byCongress.get(c) ?? 0,
     });
   }
@@ -221,8 +225,9 @@ function buildPendingRulesTable(
   return {
     id: 'topic-rules',
     title: `Regulatory reviews touching ${conceptName}`,
-    subtitle: `${rules.length.toLocaleString('en-US')} sampled OIRA regulatory reviews matched to agencies in this area.`,
+    subtitle: `${rules.length.toLocaleString('en-US')} OIRA regulatory reviews matched across the full review archive.`,
     sourceTable: 'oira_reviews',
+    totalMatches: rules.length,
     columns: [
       { key: 'rin', label: 'RIN', align: 'left' },
       { key: 'agency', label: 'Agency', align: 'left' },
@@ -265,13 +270,15 @@ function buildLobbyingIssuesTable(
   return {
     id: 'topic-lobbying',
     title: `Lobbying issues related to ${conceptName}`,
-    subtitle: 'Reported lobbying totals grouped by official Senate LDA issue code (sampled recent observations).',
+    subtitle:
+      'Full Senate LDA issue observations grouped by official code. Firm income and in-house expenses overlap and are never added together.',
     sourceTable: 'lobbying_issue_financial_observations',
     columns: [
       { key: 'code', label: 'Code', align: 'left' },
       { key: 'issue', label: 'Issue area', align: 'left' },
       { key: 'filings', label: 'Rows', align: 'right' },
-      { key: 'total', label: 'Reported total', align: 'right' },
+      { key: 'inHouse', label: 'In-house expenses', align: 'right' },
+      { key: 'firmIncome', label: 'Firm income', align: 'right' },
     ],
     rows: issueTotals.map((item) => ({
       id: item.code,
@@ -279,7 +286,8 @@ function buildLobbyingIssuesTable(
         code: item.code,
         issue: item.label,
         filings: item.count.toLocaleString('en-US'),
-        total: formatUsdCompact(item.amountUsd),
+        inHouse: formatUsdCompact(item.inHouseExpensesUsd),
+        firmIncome: formatUsdCompact(item.firmIncomeUsd),
       },
     })),
   };
@@ -339,98 +347,134 @@ function buildNextQuestions(params: {
   return out.slice(0, 3);
 }
 
+
+
 async function loadTopicCrosswalkEvidence(
   manifest: CatalogManifestCache,
   multiData: Awaited<ReturnType<typeof getMultiCatalogData>>,
   crosswalk: PolicyCrosswalk
 ): Promise<CrosswalkEvidence> {
   const agencyCodeSet = new Set(crosswalk.agencyCodes.map((c) => c.toUpperCase()));
+  const dedicatedCodeSet = new Set((crosswalk.dedicatedRuleCodes ?? []).map((c) => c.toUpperCase()));
   const ldaCodeSet = new Set(crosswalk.ldaCodes.map((c) => c.toUpperCase()));
 
-  const [oiraRows, lobbyRows] = await Promise.all([
-    agencyCodeSet.size > 0
-      ? readBoundedParquetSlice(
-          manifest,
-          'oira_reviews',
-          ['rin', 'agency_code', 'agency_name', 'title', 'stage', 'review_status', 'received_date'],
-          6000,
-          6000,
-          { fromHead: true }
-        )
-          .then((r) => r.rows)
-          .catch(warnEmpty('crsTopicService', 'oira_reviews'))
+  const [oiraRows, lobbyAgg] = await Promise.all([
+    agencyCodeSet.size > 0 || dedicatedCodeSet.size > 0
+      ? loadFullOiraReviews(manifest)
       : Promise.resolve([]),
     ldaCodeSet.size > 0
-      ? readBoundedParquetSlice(
-          manifest,
-          'lobbying_issue_financial_observations',
-          ['issue_code', 'income', 'expenses'],
-          6000,
-          6000
-        )
-          .then((r) => r.rows)
-          .catch(warnEmpty('crsTopicService', 'lobbying_issue_financial_observations'))
-      : Promise.resolve([]),
+      ? loadFullLobbyingIssueAggregates(manifest)
+      : Promise.resolve({ totalRows: 0, byCode: new Map<string, LobbyingIssueAggregateEntry>() }),
   ]);
 
+  const activeAgencies = multiData.agencies.filter((ag) => ag.current_successors.length === 0);
+  const subAgenciesByParent = new Map<string, typeof activeAgencies>();
+  for (const ag of activeAgencies) {
+    if (!ag.parent) continue;
+    const list = subAgenciesByParent.get(ag.parent) ?? [];
+    list.push(ag);
+    subAgenciesByParent.set(ag.parent, list);
+  }
+  const agencyByIri = new Map(multiData.agencies.map((ag) => [ag.resource_iri, ag]));
+
+  const matchedAgencies =
+    agencyCodeSet.size > 0
+      ? activeAgencies.filter((ag) => {
+          const short = ag.short_name.toUpperCase();
+          if (short && agencyCodeSet.has(short)) {
+            // Avoid selecting a child office sharing its parent's code (e.g. EERE sharing DOE).
+            if (ag.parent) {
+              const parent = agencyByIri.get(ag.parent);
+              if (parent && parent.short_name.toUpperCase() === short) return false;
+            }
+            return true;
+          }
+          return ag.regulations_gov_codes.some((c) => agencyCodeSet.has(c.toUpperCase()));
+        })
+      : [];
+
   const matchedRules = oiraRows.filter((r) => {
-    const code = asString(r.agency_code).trim().toUpperCase();
-    return Array.from(agencyCodeSet).some(
-      (ac) => code === ac || code.startsWith(`${ac}-`)
-    );
+    const rc = asString(r.agency_code).trim().toUpperCase();
+    const rName = asString(r.agency_name);
+    const rRin = asString(r.rin);
+    const rTitle = asString(r.title);
+    if (dedicatedCodeSet.has(rc)) return true;
+
+    const hitsCrosswalkAgency = matchedAgencies.some((ag) => {
+      const parent = ag.parent ? agencyByIri.get(ag.parent) : undefined;
+      const parentCodes = parent
+        ? [parent.short_name, ...parent.regulations_gov_codes].filter(Boolean)
+        : [];
+      const subs = subAgenciesByParent.get(ag.resource_iri) ?? [];
+      return matchesOiraAgency(
+        rName,
+        rc,
+        rRin,
+        ag.name,
+        ag.short_name,
+        ag.regulations_gov_codes,
+        subs,
+        parentCodes
+      );
+    });
+    if (!hitsCrosswalkAgency) return false;
+    if (crosswalk.ruleKeywords && !crosswalk.ruleKeywords.test(rTitle)) {
+      return false;
+    }
+    return true;
   });
 
   const agencySummaries: TopicBriefingPayload['agencies'] = [];
-  if (agencyCodeSet.size > 0) {
-    const matchedAgencies = multiData.agencies.filter((ag) => {
-      if (ag.current_successors.length > 0) return false;
-      const short = ag.short_name.toUpperCase();
-      return (
-        (short && agencyCodeSet.has(short)) ||
-        ag.regulations_gov_codes.some((c) => agencyCodeSet.has(c.toUpperCase()))
-      );
+  for (const ag of matchedAgencies.slice(0, 6)) {
+    const parent = ag.parent ? agencyByIri.get(ag.parent) : undefined;
+    const parentCodes = parent
+      ? [parent.short_name, ...parent.regulations_gov_codes].filter(Boolean)
+      : [];
+    const subs = subAgenciesByParent.get(ag.resource_iri) ?? [];
+    const ruleCount = oiraRows.filter((r) =>
+      matchesOiraAgency(
+        asString(r.agency_name),
+        asString(r.agency_code),
+        asString(r.rin),
+        ag.name,
+        ag.short_name,
+        ag.regulations_gov_codes,
+        subs,
+        parentCodes
+      )
+    ).length;
+    agencySummaries.push({
+      key: ag.resource_iri,
+      name: ag.name,
+      shortName: ag.short_name || ag.regulations_gov_codes[0] || '',
+      ruleCount,
+      gaoCount: 0,
     });
-    for (const ag of matchedAgencies.slice(0, 6)) {
-      const short = ag.short_name.toUpperCase();
-      const ruleCount = matchedRules.filter((r) => {
-        const rc = asString(r.agency_code).trim().toUpperCase();
-        return short && (rc === short || rc.startsWith(`${short}-`));
-      }).length;
-      agencySummaries.push({
-        key: ag.resource_iri,
-        name: ag.name,
-        shortName: ag.short_name || ag.regulations_gov_codes[0] || '',
-        ruleCount,
-        gaoCount: 0,
-      });
-    }
   }
 
-  const ldaTotals = new Map<string, { amountUsd: number; count: number }>();
-  let lobbyingTotalUsd = 0;
-  for (const row of lobbyRows) {
-    const code = asString(row.issue_code).trim().toUpperCase();
-    if (!ldaCodeSet.has(code)) continue;
-    const amt = asNumber(row.income) + asNumber(row.expenses);
-    lobbyingTotalUsd += amt;
-    const prev = ldaTotals.get(code);
-    if (prev) {
-      prev.amountUsd += amt;
-      prev.count += 1;
-    } else {
-      ldaTotals.set(code, { amountUsd: amt, count: 1 });
-    }
-  }
-  const issueTotals = Array.from(ldaTotals.entries())
-    .map(([code, v]) => ({
+  let firmIncomeUsd = 0;
+  let inHouseExpensesUsd = 0;
+  const issueTotals: IssueTotalRow[] = [];
+  for (const code of ldaCodeSet) {
+    const entry = lobbyAgg.byCode.get(code);
+    if (!entry) continue;
+    firmIncomeUsd += entry.firmIncomeUsd;
+    inHouseExpensesUsd += entry.inHouseExpensesUsd;
+    issueTotals.push({
       code,
       label: LDA_CODE_TITLES[code] || code,
-      amountUsd: v.amountUsd,
-      count: v.count,
-    }))
-    .sort((a, b) => b.amountUsd - a.amountUsd);
+      firmIncomeUsd: entry.firmIncomeUsd,
+      inHouseExpensesUsd: entry.inHouseExpensesUsd,
+      count: entry.count,
+    });
+  }
+  issueTotals.sort(
+    (a, b) =>
+      Math.max(b.inHouseExpensesUsd, b.firmIncomeUsd) -
+      Math.max(a.inHouseExpensesUsd, a.firmIncomeUsd)
+  );
 
-  return { matchedRules, agencySummaries, issueTotals, lobbyingTotalUsd };
+  return { matchedRules, agencySummaries, issueTotals, firmIncomeUsd, inHouseExpensesUsd };
 }
 
 function buildTopicStatsAndNotes(params: {
@@ -462,15 +506,17 @@ function buildTopicStatsAndNotes(params: {
     dashboardLinks,
   } = params;
 
+  const curOrd = formatOrdinal(currentCongress);
+  const priorOrd = formatOrdinal(priorCongress);
   const delta = currentCongressBills - priorCongressBills;
   const deltaSentence =
     currentCongressBills === 0
-      ? `No bills in the ${currentCongress}th Congress appear in our data.`
+      ? `No bills in the ${curOrd} Congress appear in our data.`
       : priorCongressBills === 0
-        ? `${currentCongressBills.toLocaleString('en-US')} bills appear in the ${currentCongress}th Congress.`
+        ? `${currentCongressBills.toLocaleString('en-US')} bills appear in the ${curOrd} Congress.`
         : delta === 0
-          ? `${currentCongressBills.toLocaleString('en-US')} bills in the ${currentCongress}th Congress (unchanged from the ${priorCongress}th).`
-          : `${currentCongressBills.toLocaleString('en-US')} bills in the ${currentCongress}th Congress (${delta > 0 ? '+' : ''}${delta.toLocaleString('en-US')} vs. the ${priorCongress}th).`;
+          ? `${currentCongressBills.toLocaleString('en-US')} bills in the ${curOrd} Congress (unchanged from the ${priorOrd}).`
+          : `${currentCongressBills.toLocaleString('en-US')} bills in the ${curOrd} Congress (${delta > 0 ? '+' : ''}${delta.toLocaleString('en-US')} vs. the ${priorOrd}).`;
 
   const plainSummary = `${totalBills.toLocaleString('en-US')} bills carry the official CRS policy area “${concept.name}” across ${congressSpan}. ${deltaSentence}`;
 
@@ -485,29 +531,34 @@ function buildTopicStatsAndNotes(params: {
     missingNotes.agencies = `No core federal agency crosswalk is recorded for ${concept.name} in our data.`;
   }
   if (evidence.matchedRules.length === 0) {
-    missingNotes.rules = `No sampled OIRA regulatory reviews matched ${concept.name} in our data.`;
+    missingNotes.rules = `No OIRA regulatory reviews matched ${concept.name} in our data.`;
   }
   if (evidence.issueTotals.length === 0) {
-    missingNotes.lobbying = `No lobbying issue codes matched ${concept.name} in the sampled disclosures.`;
+    missingNotes.lobbying = `No lobbying issue codes matched ${concept.name} in the disclosures.`;
   }
   if (dashboardLinks.length === 0) {
     missingNotes.dashboards = `No dedicated dashboard is mapped specifically to ${concept.name} yet.`;
   }
 
+  const hasLobbying = evidence.firmIncomeUsd > 0 || evidence.inHouseExpensesUsd > 0;
   const stats: TopicBriefingPayload['stats'] = [
     {
-      label: `${currentCongress}th Congress bills`,
+      label: `${curOrd} Congress bills`,
       value: currentCongressBills.toLocaleString('en-US'),
+      numericValue: currentCongressBills,
+      unitKind: 'count',
       unit:
         priorCongressBills > 0
-          ? `${delta > 0 ? '+' : ''}${delta.toLocaleString('en-US')} vs. ${priorCongress}th`
+          ? `${delta > 0 ? '+' : ''}${delta.toLocaleString('en-US')} vs. ${priorOrd}`
           : 'current Congress',
-      plainNote: `Bills labeled ${concept.name} in the ${currentCongress}th Congress.`,
+      plainNote: `Bills labeled ${concept.name} in the ${curOrd} Congress.`,
       stafferNote: `congress_bills rows with policy_area='${concept.name}' and congress=${currentCongress}.`,
     },
     {
       label: 'Total bills tracked',
       value: totalBills.toLocaleString('en-US'),
+      numericValue: totalBills,
+      unitKind: 'count',
       unit: congressSpan,
       plainNote: 'All bills tagged with this official CRS policy area.',
       stafferNote: `All congress_bills rows matching CRS concept ${concept.slug}.`,
@@ -515,34 +566,45 @@ function buildTopicStatsAndNotes(params: {
     {
       label: 'Top committees',
       value: busiestCommittees.length.toLocaleString('en-US'),
+      numericValue: busiestCommittees.length,
+      unitKind: 'count',
       unit: busiestCommittees[0]
         ? `led by ${busiestCommittees[0].name} (${busiestCommittees[0].count.toLocaleString('en-US')} bills)`
         : 'none matched',
       plainNote: 'Committees receiving the most bills in this policy area.',
       stafferNote: 'Top-level committees joined from bill_committees.',
     },
-    {
-      label: evidence.lobbyingTotalUsd > 0 ? 'Sampled lobbying' : 'Subject terms',
-      value:
-        evidence.lobbyingTotalUsd > 0
-          ? formatUsdCompact(evidence.lobbyingTotalUsd)
-          : relatedSubjectTerms.length.toLocaleString('en-US'),
-      unit: evidence.lobbyingTotalUsd > 0 ? `${evidence.issueTotals.length} issue codes` : 'CRS terms',
-      plainNote:
-        evidence.lobbyingTotalUsd > 0
-          ? 'Reported lobbying totals in matched Senate LDA issue codes.'
-          : 'Finer CRS subject terms appearing on these bills.',
-      stafferNote:
-        evidence.lobbyingTotalUsd > 0
-          ? 'Sampled lobbying_issue_financial_observations rows (income + expenses).'
-          : 'Distinct subject labels counted across congress_bills.subjects.',
-    },
+    ...(hasLobbying
+      ? [
+          {
+            label: 'Lobbying in-house expenses',
+            value: formatUsdCompact(evidence.inHouseExpensesUsd),
+            numericValue: evidence.inHouseExpensesUsd,
+            unitKind: 'usd' as const,
+            unit: `${evidence.issueTotals.length} issue codes`,
+            scopeNote: `Separate firm income: ${formatUsdCompact(evidence.firmIncomeUsd)}`,
+            plainNote:
+              'Reported in-house lobbying expenses across all rows in matched Senate LDA issue codes (kept separate from outside firm income).',
+            stafferNote: 'lobbying_issue_financial_observations (full table, sum(expenses)).',
+          },
+        ]
+      : [
+          {
+            label: 'Subject terms',
+            value: relatedSubjectTerms.length.toLocaleString('en-US'),
+            numericValue: relatedSubjectTerms.length,
+            unitKind: 'count' as const,
+            unit: 'CRS terms',
+            plainNote: 'Finer CRS subject terms appearing on these bills.',
+            stafferNote: 'Distinct subject labels counted across congress_bills.subjects.',
+          },
+        ]),
   ];
 
   const nextQuestions = buildNextQuestions({
     concept,
     dashboardLinks,
-    lobbyingTotalUsd: evidence.lobbyingTotalUsd,
+    lobbyingTotalUsd: Math.max(evidence.firmIncomeUsd, evidence.inHouseExpensesUsd),
     agencyCount: evidence.agencySummaries.length,
     ruleCount: evidence.matchedRules.length,
   });
@@ -667,10 +729,11 @@ export async function getCrsTopicBriefing(
         busiestCommittees,
         topSponsors,
         agencies: evidence.agencySummaries,
-        ...(evidence.lobbyingTotalUsd > 0
+        ...(evidence.firmIncomeUsd > 0 || evidence.inHouseExpensesUsd > 0
           ? {
               lobbyingSummary: {
-                totalAmountUsd: evidence.lobbyingTotalUsd,
+                firmIncomeUsd: evidence.firmIncomeUsd,
+                inHouseExpensesUsd: evidence.inHouseExpensesUsd,
                 issueCount: evidence.issueTotals.length,
                 issueCodes: evidence.issueTotals.map((t) => t.code),
               },

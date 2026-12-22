@@ -82,5 +82,6 @@ export const senateDisclosuresStream: ActivityStreamDefinition = {
     'amount_raw',
   ],
   maxRows: 1500,
+  fromHead: true,
   transform: transformSenateDisclosureActivityRows,
 };

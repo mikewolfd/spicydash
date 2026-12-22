@@ -4,7 +4,7 @@ import type { RollupMode } from '../../../types/navigation.ts';
 import type { DataTableSection } from '../../../types/visualizations.ts';
 import type { LiveArchetypeDossier } from '../../../types/entities.ts';
 import {
-  asNumber as n,
+  asOptionalNumber as optNum,
   asString as s,
 } from '../../../utils/civicPrimitives.ts';
 import {
@@ -47,18 +47,24 @@ export function transformHospitalResearchDossier(
         { key: 'value', label: 'Reported value', align: 'right', mono: true },
         { key: 'unit', label: 'Unit' },
       ],
-      rows: matchedMeasures.map((m, idx) => ({
-        id: `hm-${idx}`,
-        cells: {
-          measure: s(m.measure).replace(/_/g, ' '),
-          period: `${formatCleanDateToken(s(m.fiscal_begin))} to ${formatCleanDateToken(s(m.fiscal_end))}`,
-          value:
-            s(m.unit).toLowerCase().includes('usd') || s(m.unit) === '$'
-              ? formatUsdCompact(n(m.value))
-              : n(m.value).toLocaleString('en-US'),
-          unit: s(m.unit) || '—',
-        },
-      })),
+      rows: matchedMeasures.map((m, idx) => {
+        const val = optNum(m.value);
+        const isUsd = s(m.unit).toLowerCase().includes('usd') || s(m.unit) === '$';
+        return {
+          id: `hm-${idx}`,
+          cells: {
+            measure: s(m.measure).replace(/_/g, ' '),
+            period: `${formatCleanDateToken(s(m.fiscal_begin))} to ${formatCleanDateToken(s(m.fiscal_end))}`,
+            value:
+              val === null
+                ? 'Not reported'
+                : isUsd
+                  ? formatUsdCompact(val)
+                  : val.toLocaleString('en-US'),
+            unit: s(m.unit) || '—',
+          },
+        };
+      }),
     },
   ];
 

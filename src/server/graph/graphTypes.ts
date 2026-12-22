@@ -198,6 +198,7 @@ export interface MultiCatalogDataCache {
   orgMetaById: Map<string, OrgEntityMeta>;
   inactiveNames: Map<string, string>;
   orgIdByExternalId: Map<string, string>;
+  externalEntityIdMap: Map<string, string>;
   committeeOrgIdByCode: Map<string, string>;
   edgeCountByEntityId: Map<string, number>;
 }

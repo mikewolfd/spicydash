@@ -42,12 +42,20 @@ function computeRoleFilterOptions(
     if (prev) prev.count += 1;
     else counts.set(id, { id, label, count: 1 });
   };
+  const selfIdSet = new Set(
+    [dossier?.key, dossier?.graphNodeId]
+      .map((v) => v?.trim().toLowerCase())
+      .filter((v): v is string => Boolean(v))
+  );
   let conflictRows = 0;
   for (const edge of rels) {
     if (edge.conflict) conflictRows += 1;
+    const objectIsSelf = selfIdSet.has(edge.objectId.trim().toLowerCase());
     if (edge.relationshipType === 'committee_member') {
       if (edge.isCurrent) bump('committee_member:current', 'Current membership');
       else bump('committee_member:former', 'Former membership');
+    } else if (edge.relationshipType === 'ultimate_parent' && objectIsSelf) {
+      bump('subsidiary_of', 'Subsidiary');
     } else {
       bump(edge.relationshipType, formatRelationshipLabel(edge.relationshipType));
     }

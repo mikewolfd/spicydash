@@ -177,4 +177,90 @@ describe('Batch 1 dossier correctness (H1, H3, H4, H8, H9, H10, H13)', () => {
     assert.equal(mtgs?.rows.length, 1);
     assert.equal(mtgs?.rows[0].cells.rule, 'Energy Rule');
   });
+
+  it('B6: oiraStream treats "No" as standard review (not Major rule) and enables fromHead', async () => {
+    const { oiraStream, transformOiraActivityRows } = await import('../activity/streams/oiraStream.ts');
+    assert.equal(oiraStream.fromHead, true);
+    const items = transformOiraActivityRows([
+      { rin: '0938-AA01', agency_code: 'CMS', agency_name: 'CMS', title: 'Standard Rule', stage: 'Final Rule', received_date: '2026-12-10', economically_significant: 'No' },
+      { rin: '0938-AA02', agency_code: 'CMS', agency_name: 'CMS', title: 'Major Rule', stage: 'Final Rule', received_date: '2026-12-11', economically_significant: 'Yes' },
+    ], '2026-12-22');
+    assert.equal(items.find((i) => i.id === 'oira-0938-AA01')?.outcome, 'Final Rule');
+    assert.equal(items.find((i) => i.id === 'oira-0938-AA02')?.outcome, 'Major rule');
+  });
+
+  it('B9: hospitalResearchDossier shows Not reported for null measures and federalRuleDossier scopes meetings to covered years', async () => {
+    const { transformHospitalResearchDossier } = await import('./archetypes/hospitalResearchDossier.ts');
+    const hospSpec = getArchetypeSpec('hospital-research')!;
+    const hosp = transformHospitalResearchDossier(
+      hospSpec,
+      '072006',
+      'legal',
+      [{ ccn: '072006', form: '2552-10', cohort_year: '2010' }],
+      [
+        { ccn: '072006', measure: 'net_patient_revenue', unit: 'USD', value: null, value_raw: null, fiscal_begin: '2010-01-01', fiscal_end: '2010-12-31' },
+        { ccn: '072006', measure: 'beds', unit: 'count', value: 120, value_raw: '120', fiscal_begin: '2010-01-01', fiscal_end: '2010-12-31' },
+      ]
+    );
+    assert.equal(hosp?.tables[0].rows[0].cells.value, 'Not reported');
+    assert.equal(hosp?.tables[0].rows[1].cells.value, '120');
+
+    const { transformFederalRuleDossier } = await import('./archetypes/federalRuleDossier.ts');
+    const ruleSpec = getArchetypeSpec('federal-rule')!;
+    const rule = transformFederalRuleDossier(
+      ruleSpec,
+      '2070-AK07',
+      'legal',
+      [{ rin: '2070-AK07', agency_name: 'EPA', title: 'Test Rule', stage: 'Final Rule', received_date: '2021-05-01' }],
+      [{ rin: '9999-AA00', meeting_date: '2024-06-01' }]
+    );
+    const mtgStat = rule?.stats.find((s) => s.label === 'Stakeholder meetings');
+    assert.equal(mtgStat?.value, 'Not reported');
+    assert.match(mtgStat?.scopeNote ?? '', /2024/);
+  });
+
+  it('B10: scorecardsExplorer picks highest-priority rating metric over votes/presence and shows Not reported for missing values', async () => {
+    const { transformScorecardExplorerRows } = await import('../explorers/datasets/scorecardsExplorer.ts');
+    const rows = transformScorecardExplorerRows(
+      [
+        { scorecard_id: 'afp:1', metric_id: 'possible_score', publisher_member_key: 'm1', value_number: 12, value_text: '12' },
+        { scorecard_id: 'afp:1', metric_id: 'presence_score', publisher_member_key: 'm1', value_number: 100, value_text: '100' },
+        { scorecard_id: 'afp:1', metric_id: 'score', publisher_member_key: 'm1', value_number: 83, value_text: '83' },
+        { scorecard_id: 'cpac:1', metric_id: 'annual:votes', publisher_member_key: 'm2', value_number: 25, value_text: '25' },
+        { scorecard_id: 'cpac:1', metric_id: 'annual:rating', publisher_member_key: 'm2', value_number: null, value_text: '' },
+      ],
+      [
+        { scorecard_id: 'afp:1', publisher_member_key: 'm1', bioguide_id: 'P000197' },
+        { scorecard_id: 'cpac:1', publisher_member_key: 'm2', bioguide_id: 'S000033' },
+      ],
+      [
+        { scorecard_id: 'afp:1', publisher_name_text: 'AFP', year_text: '2025' },
+        { scorecard_id: 'cpac:1', publisher_name_text: 'CPAC', year_text: '2025' },
+      ],
+      [
+        { bioguide_id: 'P000197', name_official_full: 'Nancy Pelosi', current_term_party: 'Democrat', current_term_state: 'CA' },
+        { bioguide_id: 'S000033', name_official_full: 'Bernie Sanders', current_term_party: 'Independent', current_term_state: 'VT' },
+      ]
+    );
+    const pelosi = rows.find((r) => r.cells.member.includes('Nancy Pelosi'));
+    const sanders = rows.find((r) => r.cells.member.includes('Bernie Sanders'));
+    assert.equal(pelosi?.cells.score, '83');
+    assert.equal(sanders?.cells.score, 'Not reported');
+    assert.equal(sanders?.sortValues, undefined);
+  });
+
+  it('B11: budgetExplorer history tab selects latest vintage from cbo_historical_budget', async () => {
+    const { transformBudgetHistoryRows } = await import('../explorers/datasets/budgetExplorer.ts');
+    const rows = transformBudgetHistoryRows([
+      { vintage: '2024-02', date: 'FY2022', variable: 'outlays', value: 5900.4, unit: 'billions_of_dollars' },
+      { vintage: '2026-02', date: 'FY2022', variable: 'outlays', value: 6273.261, unit: 'billions_of_dollars' },
+      { vintage: '2026-02', date: 'FY2022', variable: 'revenues', value: 4897.339, unit: 'billions_of_dollars' },
+      { vintage: '2026-02', date: 'FY2022', variable: 'deficit_total', value: -1375.922, unit: 'billions_of_dollars' },
+      { vintage: '2026-02', date: 'FY2022', variable: 'debt_held_by_public', value: 24253.445, unit: 'billions_of_dollars' },
+    ]);
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0].cells.outlays, '$6,273.3B');
+    assert.equal(rows[0].cells.revenues, '$4,897.3B');
+    assert.equal(rows[0].cells.deficit, '-$1,375.9B');
+  });
 });

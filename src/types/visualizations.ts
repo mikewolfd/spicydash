@@ -9,12 +9,16 @@ import type {
 export interface KeyStat {
   label: string;
   value: string;
+  numericValue?: number;
+  unitKind?: 'count' | 'usd' | 'percent' | 'date';
   plainNote: string;
   stafferNote: string;
   targetSectionId?: string;
   filterRole?: string;
   unit?: string;
   scopeNote?: string;
+  asOfDate?: string;
+  periodLabel?: string;
   coverage?: CoverageState;
 }
 

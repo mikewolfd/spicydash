@@ -20,6 +20,7 @@ export interface ActivityStreamDefinition {
   readonly columns: string[];
   readonly maxRows: number;
   readonly hardCap?: number;
+  readonly fromHead?: boolean;
   readonly transform: (
     rows: Record<string, unknown>[],
     maxIsoDate?: string

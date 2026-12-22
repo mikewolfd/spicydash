@@ -116,6 +116,7 @@ function buildSyntheticMultiCatalogData(): MultiCatalogDataCache {
     ],
     agencyAliases: [],
     agencySuccessors: [],
+    externalEntityIdMap: new Map(),
     agencyEvents: [
       {
         event_id: 'ev1',

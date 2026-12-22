@@ -326,6 +326,9 @@ export function buildMoneyInsight(
     stats.push({
       label: `${latestYear} in-house expenses`,
       value: formatUsdCompact(totalInHouseExpensesUsd),
+      numericValue: totalInHouseExpensesUsd,
+      unitKind: 'usd',
+      periodLabel: String(latestYear),
       scopeNote: 'Separate metric · overlaps firm income',
       plainNote: `Reported in-house lobbying expenses across ${selectedProfilesCount.toLocaleString('en-US')} selected ${latestYear} profiles${unresolvedProfilesCount > 0 ? ` (${unresolvedProfilesCount.toLocaleString('en-US')} unresolved excluded)` : ''}. Can include outside firm fees; incomplete coverage.`,
       stafferNote: `lobbying_quarterly_profiles · ${latestYear} · selection_status='selected' · sum(expenses)`,
@@ -336,6 +339,9 @@ export function buildMoneyInsight(
     stats.push({
       label: `${latestYear} firm income`,
       value: formatUsdCompact(totalFirmIncomeUsd),
+      numericValue: totalFirmIncomeUsd,
+      unitKind: 'usd',
+      periodLabel: String(latestYear),
       scopeNote: 'Separate metric · overlaps expenses',
       plainNote: `Reported lobbying firm income across ${selectedProfilesCount.toLocaleString('en-US')} selected ${latestYear} profiles. Never summed with in-house expenses; incomplete coverage.`,
       stafferNote: `lobbying_quarterly_profiles · ${latestYear} · selection_status='selected' · sum(income)`,
@@ -346,6 +352,9 @@ export function buildMoneyInsight(
     stats.push({
       label: `${primaryCycle} FEC outside spend`,
       value: formatUsdCompact(primaryCycleUsd),
+      numericValue: primaryCycleUsd,
+      unitKind: 'usd',
+      periodLabel: `${primaryCycle} cycle`,
       scopeNote: `${fecScopeShort} · partial coverage`,
       plainNote: `Positive-only ${cycleLabel} FEC independent expenditures across ${fecScopeShort}. Partial catalog coverage, not national spending.`,
       stafferNote: `fec_outside_spending_profiles · source_cycle=${primaryCycle}`,
@@ -356,6 +365,8 @@ export function buildMoneyInsight(
     stats.push({
       label: 'Possible committee matches',
       value: orgCommitteeCount.toLocaleString('en-US'),
+      numericValue: orgCommitteeCount,
+      unitKind: 'count',
       scopeNote: 'Name similarity alone cannot establish affiliation.',
       plainNote: 'Organization and FEC committee pairs with matching names; text match alone does not establish affiliation.',
       stafferNote: 'org_committee_links · catalog rows',
@@ -364,6 +375,8 @@ export function buildMoneyInsight(
     stats.push({
       label: 'IRS 527 registry rows',
       value: irs527Count.toLocaleString('en-US'),
+      numericValue: irs527Count,
+      unitKind: 'count',
       scopeNote: 'Catalog registry rows',
       plainNote: 'Tax-exempt political organization IDs.',
       stafferNote: 'irs527_eains · catalog rows',

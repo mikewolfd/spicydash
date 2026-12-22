@@ -102,5 +102,6 @@ export const fccStream: ActivityStreamDefinition = {
   columns: [...FCC_FILINGS_BASE_COLUMNS],
   maxRows: 20_000,
   hardCap: 20_000,
+  fromHead: true,
   transform: transformFccActivityRows,
 };

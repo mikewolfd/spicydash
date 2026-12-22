@@ -1,6 +1,7 @@
 import type { DashboardExplorerTab } from '../../../types/entities.ts';
 import { asNumber as n, asString as s } from '../../../utils/civicPrimitives.ts';
 import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
+import { readFullTableColumns } from '../../core/parquetSlice.ts';
 import { warnEmpty } from '../../logger.ts';
 import {
   fmtExplorerUsd,
@@ -183,13 +184,15 @@ export async function loadMoneyInfluenceExplorer(
     };
   }
 
-  const raw = await readExplorerSliceRows(
+  const full = await readFullTableColumns<Record<string, unknown>>(
     ctx.manifest,
     'lobbying_issue_financial_observations',
-    ['issue_code', 'income', 'expenses', 'period_start', 'period_end'],
-    3000,
-    4500
-  ).catch(warnEmpty('dashboardExplorer', 'slice'));
+    ['issue_code', 'income', 'expenses', 'period_start', 'period_end']
+  ).catch((err) => {
+    warnEmpty('dashboardExplorer', 'slice')(err);
+    return { rows: [] as Record<string, unknown>[], totalRows: 0 };
+  });
+  const raw = full.rows;
   const rows = transformLobbyingIssueExplorerRows(raw);
   return {
     title: 'Explore lobbying spending and FEC outside spenders',

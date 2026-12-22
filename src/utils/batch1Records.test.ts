@@ -164,4 +164,92 @@ describe('Batch 1 pure utilities (H1, H5, H7, H11, H15, H16, H17)', () => {
     assert.equal(groups.length, 1);
     assert.equal(groups[0].dateSummary, '1995–1999; 2021 to present');
   });
+
+  it('A2: extractExecutiveOrderReferences captures Revokes in part, Suspends, and carries verb across semicolon lists', () => {
+    const refs = extractExecutiveOrderReferences(
+      'Section 1. Executive Order 13920 is hereby suspended for 90 days.',
+      '13990',
+      'Revokes: EO 13766, Jan 2017; EO 13778, Feb 2017; EO 13783, Mar 2017. Revokes in part: EO 13834, May 2018. Suspends: EO 13920, May 2020.'
+    );
+    const byNum = new Map(refs.referencedOrders.map((r) => [r.eoNumber, r.relation]));
+    assert.equal(byNum.get('13766'), 'Revokes');
+    assert.equal(byNum.get('13778'), 'Revokes');
+    assert.equal(byNum.get('13783'), 'Revokes');
+    assert.equal(byNum.get('13834'), 'Revokes in part');
+    assert.equal(byNum.get('13920'), 'Suspends');
+  });
+
+  it('A3: normalizeDisplayName never converts uppercase middle initial V. into legal versus v.', () => {
+    assert.equal(normalizeDisplayName('WILLIAM V. HILLEARY'), 'William V. Hilleary');
+    assert.equal(normalizeDisplayName('GEORGE V. VOINOVICH'), 'George V. Voinovich');
+    assert.equal(normalizeDisplayName('ROBERT V. DENNEY'), 'Robert V. Denney');
+    assert.equal(normalizeDisplayName('Brown v. Board of Education'), 'Brown v. Board of Education');
+  });
+
+  it('B7: federalAgencyMatching keeps DOE mapped to Energy Department and excludes SSA from HHS and PBGC from DOL', async () => {
+    const { findAgencyRecord, matchesOiraAgency, getAgencyNameVariants } = await import('./federalAgencyMatching.ts');
+    const agencies = [
+      { resource_iri: 'urn:ref:federal-register-agency:140', fr_id: '140', slug: 'energy-department', name: 'Energy Department', short_name: 'DOE', parent: '', regulations_gov_codes: ['DOE'] },
+      { resource_iri: 'urn:ref:federal-register-agency:139', fr_id: '139', slug: 'eere', name: 'Energy Efficiency and Renewable Energy Office', short_name: 'DOE', parent: 'urn:ref:federal-register-agency:140', regulations_gov_codes: ['EERE'] },
+    ];
+    assert.equal(findAgencyRecord(agencies, 'DOE')?.name, 'Energy Department');
+    assert.equal(getAgencyNameVariants('Federal Register Office').includes('Federal Register'), false);
+    assert.equal(matchesOiraAgency('Social Security Administration', 'SSA', '0960-AA01', 'Health and Human Services Department', 'HHS', ['HHS']), false);
+    assert.equal(matchesOiraAgency('Centers for Medicare & Medicaid Services', 'CMS', '0938-AA01', 'Health and Human Services Department', 'HHS', ['HHS']), true);
+    assert.equal(matchesOiraAgency('Pension Benefit Guaranty Corporation', 'PBGC', '1212-AA01', 'Labor Department', 'DOL', ['DOL']), false);
+    assert.equal(matchesOiraAgency('Occupational Safety and Health Administration', 'OSHA', '1218-AA01', 'Labor Department', 'DOL', ['DOL']), true);
+  });
+
+  it('B9: asOptionalNumber returns null for missing values instead of 0', async () => {
+    const { asOptionalNumber } = await import('./civicPrimitives.ts');
+    assert.equal(asOptionalNumber(null), null);
+    assert.equal(asOptionalNumber(undefined), null);
+    assert.equal(asOptionalNumber(''), null);
+    assert.equal(asOptionalNumber('   '), null);
+    assert.equal(asOptionalNumber(0), 0);
+    assert.equal(asOptionalNumber('42.5'), 42.5);
+  });
+
+  it('B8: buildDossierPolicyTopics returns empty list instead of guessing congress when no keywords match', async () => {
+    const { buildDossierPolicyTopics } = await import('./dossierAppearsIn.ts');
+    const topics = buildDossierPolicyTopics({
+      key: 'org:example',
+      archetype: 'corporate-family',
+      archetypeLabel: 'Company',
+      engineGroup: 'organizations',
+      title: 'Acme Widgets LLC',
+      subtitle: 'Private company',
+      catalogSources: [],
+      servingTable: 'organizations',
+      rollupMode: 'legal',
+      supportsParentRollup: false,
+      inConnectionGraph: false,
+      notableTwoHopPaths: [],
+      conflictCount: 0,
+      plainSummary: 'No matching policy terms here.',
+      whyItMatters: '',
+      identifiersHeading: '',
+      identifiers: [],
+      stats: [],
+      relationships: [
+        {
+          key: 'edge:example',
+          subjectId: 'org:example',
+          subjectLabel: 'Acme Widgets LLC',
+          subjectKind: 'organization',
+          relationshipType: 'connected_organization',
+          objectId: 'org:senate-pac',
+          objectLabel: 'Senate Victory Fund',
+          objectKind: 'organization',
+          roleDetail: 'court filing',
+          isCurrent: true,
+          conflict: false,
+          sourceCatalog: 'test',
+        },
+      ],
+      tables: [],
+      ddkTables: [],
+    });
+    assert.deepEqual(topics, []);
+  });
 });

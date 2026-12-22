@@ -160,20 +160,30 @@ function formatBillIdForProse(raw: string): string {
 
 const DASHBOARD_SUMMARY_TEMPLATES: Record<string, DashboardSummaryBuilder> = {
   'insight-budget': ({ stats, updatedDate }) => {
+    const outlaysStat = stats.find((s) => /outlays/i.test(s.label));
+    const debtStat = stats.find((s) => /gross debt/i.test(s.label));
     const outlays = findStat(stats, /outlays/i);
     const revenue = findStat(stats, /revenue/i);
     const interest = findStat(stats, /net interest/i);
     const debt = findStat(stats, /gross debt/i);
-    const detail = outlays && revenue
-      ? ` In FY 2025, federal outlays reached ${outlays} against ${revenue} in revenue${interest ? `, with ${interest} in net interest` : ''}${debt ? ` and ${debt} in gross Treasury debt` : ''}${catalogDateClause(updatedDate)}.`
+    const fyPrefix = outlaysStat?.periodLabel ? `In ${outlaysStat.periodLabel}, ` : '';
+    const debtDateLabel = debtStat?.asOfDate ? formatSummaryDate(debtStat.asOfDate) : null;
+    const budgetSentence =
+      outlays && revenue
+        ? ` ${fyPrefix}federal outlays reached ${outlays} against ${revenue} in revenue${interest ? `, with ${interest} in net interest` : ''}${catalogDateClause(updatedDate)}.`
+        : '';
+    const debtSentence = debt
+      ? ` Separate daily Treasury gross debt stood at ${debt}${debtDateLabel ? ` as of ${debtDateLabel}` : ''}.`
       : '';
-    return `Tracks historical federal outlays, revenues, deficits, daily Treasury debt, and published CBO cost estimates.${detail}`;
+    return `Tracks historical federal outlays, revenues, deficits, daily Treasury debt, and published CBO cost estimates.${budgetSentence}${debtSentence}`;
   },
   'insight-money-influence': ({ stats, updatedDate }) => {
+    const inHouseStat = stats.find((s) => /in-house expenses/i.test(s.label));
     const inHouse = findStat(stats, /in-house expenses/i);
     const firm = findStat(stats, /firm income/i);
+    const periodPrefix = inHouseStat?.periodLabel ? `For ${inHouseStat.periodLabel}, ` : '';
     const detail = inHouse && firm
-      ? ` For 2025, filers reported ${inHouse} in in-house lobbying expenses and ${firm} in outside lobbying firm income, shown separately because the two totals overlap${catalogDateClause(updatedDate)}.`
+      ? ` ${periodPrefix}filers reported ${inHouse} in in-house lobbying expenses and ${firm} in outside lobbying firm income, shown separately because the two totals overlap${catalogDateClause(updatedDate)}.`
       : '';
     return `Compares quarterly Senate LDA lobbying disclosures with FEC outside spending by election cycle.${detail}`;
   },
@@ -189,11 +199,15 @@ const DASHBOARD_SUMMARY_TEMPLATES: Record<string, DashboardSummaryBuilder> = {
     return `Follows active and concluded White House OIRA regulatory reviews, outside stakeholder meetings, and agency rulemaking timelines.${parts ? ` Loaded records show ${parts}${catalogDateClause(updatedDate)}.` : ''}`;
   },
   'insight-healthcare': ({ stats, updatedDate }) => {
+    const drugStat = stats.find((s) => /part d \+ medicaid/i.test(s.label));
+    const hospStat = stats.find((s) => /hospital cost reports/i.test(s.label));
     const drugs = findStat(stats, /part d \+ medicaid/i);
     const hospitals = formatCountNoun(findStat(stats, /hospital cost reports/i), 'hospital cost report');
+    const drugPeriod = drugStat?.periodLabel ? ` (${drugStat.periodLabel})` : '';
+    const hospPeriod = hospStat?.periodLabel ? ` (${hospStat.periodLabel})` : '';
     const detail = joinList([
-      drugs ? `${drugs} in 2024 spending across the top 5 Part D and Medicaid drugs` : null,
-      hospitals ? `${hospitals} from the 2010 cohort` : null,
+      drugs ? `${drugs} across the top 5 Part D and Medicaid drugs${drugPeriod}` : null,
+      hospitals ? `${hospitals}${hospPeriod}` : null,
     ]);
     return `Covers CMS Medicare Part D and Medicaid prescription spending before rebates, hospital cost reports, clinician Open Payments, and SAM exclusions.${detail ? ` Loaded records include ${detail}${catalogDateClause(updatedDate)}.` : ''}`;
   },
@@ -263,9 +277,14 @@ const DASHBOARD_SUMMARY_TEMPLATES: Record<string, DashboardSummaryBuilder> = {
   },
   'insight-nonprofit-grant-flow': ({ stats, updatedDate }) => {
     const allYears = formatCountNoun(findStat(stats, /all reporting years/i), 'filing across all reporting years', 'filings across all reporting years');
-    const reports2026 = formatCountNoun(findStat(stats, /2026 reports/i), 'report in 2026', 'reports in 2026');
+    const recentReportStat = stats.find((s) => /\breports$/i.test(s.label));
+    const recentReports = recentReportStat ? formatCountNoun(findStat(stats, /\breports$/i.test(recentReportStat.label) ? /\breports$/i : /^$/), 'report') : null;
+    const recentPeriod = recentReportStat?.periodLabel ? ` in ${recentReportStat.periodLabel}` : '';
     const orgs = formatCountNoun(findStat(stats, /organizations/i), 'organization');
-    const detail = joinList([allYears, reports2026 && orgs ? `${reports2026} from ${orgs}` : reports2026]);
+    const detail = joinList([
+      allYears,
+      recentReports && orgs ? `${recentReports}${recentPeriod} from ${orgs}` : recentReports ? `${recentReports}${recentPeriod}` : null,
+    ]);
     return `Collects IRS Section 527 political organization registrations, Form 8872 periodic reports, contributions, and expenditures.${detail ? ` The catalog spans ${detail}${catalogDateClause(updatedDate)}.` : ''}`;
   },
   'insight-jfc-coalitions': ({ stats, updatedDate }) => {

@@ -72,5 +72,6 @@ export const faraPrincipalsStream: ActivityStreamDefinition = {
     'relationship_status',
   ],
   maxRows: 400,
+  fromHead: true,
   transform: transformFaraPrincipalActivityRows,
 };

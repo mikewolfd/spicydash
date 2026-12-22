@@ -65,6 +65,27 @@ export function transformFederalRuleDossier(
         ? { state: 'complete', count: matchedMeetings.length }
         : { state: 'confirmed_empty' };
 
+  const meetingYears = meetingRows
+    .map((m) => s(m.meeting_date).slice(0, 4))
+    .filter((y) => /^\d{4}$/.test(y))
+    .sort();
+  const meetingSpan =
+    meetingYears.length > 0
+      ? meetingYears[0] === meetingYears[meetingYears.length - 1]
+        ? meetingYears[0]
+        : `${meetingYears[0]}–${meetingYears[meetingYears.length - 1]}`
+      : '';
+  const reviewYears = matchedReviews
+    .map((r) => s(r.received_date).slice(0, 4))
+    .filter((y) => /^\d{4}$/.test(y))
+    .sort();
+  const hasOutsideMeetingSpan =
+    matchedMeetings.length === 0 &&
+    Boolean(meetingSpan) &&
+    reviewYears.length > 0 &&
+    (reviewYears[reviewYears.length - 1] < meetingYears[0] ||
+      reviewYears[0] > meetingYears[meetingYears.length - 1]);
+
   const reviewsFmt = formatCoverageStatDisplay(effReviewsCoverage);
   const meetingsFmt = formatCoverageStatDisplay(effMeetingsCoverage);
 
@@ -141,7 +162,13 @@ export function transformFederalRuleDossier(
     notableTwoHopPaths: [],
     precomputedTrails: [],
     conflictCount: 0,
-    plainSummary: `Federal rulemaking docket RIN ${rin} issued by ${agencyName}. Tracked across ${matchedReviews.length} White House OIRA ${matchedReviews.length === 1 ? 'review' : 'reviews'} and ${matchedMeetings.length} disclosed stakeholder ${matchedMeetings.length === 1 ? 'meeting' : 'meetings'}.`,
+    plainSummary: `Federal rulemaking docket RIN ${rin} issued by ${agencyName}. Tracked across ${matchedReviews.length} White House OIRA ${matchedReviews.length === 1 ? 'review' : 'reviews'}${
+      matchedMeetings.length > 0
+        ? ` and ${matchedMeetings.length} disclosed stakeholder ${matchedMeetings.length === 1 ? 'meeting' : 'meetings'}.`
+        : hasOutsideMeetingSpan
+          ? `. Stakeholder meeting logs in this catalog cover ${meetingSpan} only.`
+          : ' with no stakeholder meetings logged in the covered window.'
+    }`,
     whyItMatters:
       'Significant federal regulations undergo White House OIRA review under Executive Order 12866 before taking effect, and outside stakeholder meetings are logged publicly.',
     externalLinks: [
@@ -166,11 +193,15 @@ export function transformFederalRuleDossier(
       },
       {
         label: 'Stakeholder meetings',
-        value: meetingsFmt.displayValue,
-        scopeNote: meetingsFmt.scopeNote,
+        value: hasOutsideMeetingSpan ? 'Not reported' : meetingsFmt.displayValue,
+        scopeNote: meetingSpan
+          ? `Meeting log covers ${meetingSpan}${meetingsFmt.scopeNote ? ` · ${meetingsFmt.scopeNote}` : ''}`
+          : meetingsFmt.scopeNote,
         coverage: effMeetingsCoverage,
         targetSectionId: matchedMeetings.length > 0 ? 'rule-oira-meetings' : undefined,
-        plainNote: 'Outside meetings logged with OIRA reviewers.',
+        plainNote: hasOutsideMeetingSpan
+          ? `No meeting data is loaded outside ${meetingSpan}.`
+          : 'Outside meetings logged with OIRA reviewers.',
         stafferNote: 'oira_meetings by rin (full table read).',
       },
     ],

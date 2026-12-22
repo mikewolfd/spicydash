@@ -1,4 +1,4 @@
-import { asNumber as n, asString as s } from '../../../utils/civicPrimitives.ts';
+import { asOptionalNumber as optNum, asString as s } from '../../../utils/civicPrimitives.ts';
 import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
 import { warnEmpty } from '../../logger.ts';
 import {
@@ -8,6 +8,85 @@ import {
   type ExplorerLoaderContext,
   type ExplorerRow,
 } from '../explorerCore.ts';
+
+function rankScorecardMetric(rawMetricId: string): number {
+  const m = rawMetricId.trim().toLowerCase();
+  if (!m) return -1;
+  // Exclude denominators, raw vote tallies, presence counts, and non-rating bookkeeping columns
+  if (
+    m === 'possible_score' ||
+    m === 'votes_possible' ||
+    m === 'total_votes' ||
+    m === 'presence_score' ||
+    m === 'vote_index' ||
+    m === 'session-right' ||
+    m === 'session-wrong' ||
+    m === 'cumulative-right' ||
+    m === 'cumulative-wrong' ||
+    m === 'nomination-votes' ||
+    m === 'reported-record' ||
+    /:(?:totalvotes|acuvotes|votes|total)$/.test(m)
+  ) {
+    return -1;
+  }
+  if (
+    m === 'score' ||
+    m === 'rating' ||
+    m === 'overall' ||
+    m === 'overall:score' ||
+    m === 'house:overall:score' ||
+    m === 'senate:overall:score' ||
+    m === 'house:score' ||
+    m === 'senate:score' ||
+    m === 'house:report-score' ||
+    m === 'senate:report-score' ||
+    m === 'annual:rating' ||
+    m === 'annual' ||
+    m === 'house:annual' ||
+    m === 'senate:annual' ||
+    m === 'current_score' ||
+    m.startsWith('current_score:')
+  ) {
+    return 100;
+  }
+  if (
+    m === 'lifetime:rating' ||
+    m === 'lifetime' ||
+    m === 'house:lifetime' ||
+    m === 'senate:lifetime' ||
+    m.endsWith(':career:score') ||
+    m === 'years-score' ||
+    m === 'lifetime-score' ||
+    m === 'lifetime-senate-assessment' ||
+    m === 'alignment' ||
+    m.endsWith(':alignment') ||
+    m === 'agreement' ||
+    m.endsWith(':agreement') ||
+    m === 'ss' ||
+    m === 'fs'
+  ) {
+    return 85;
+  }
+  if (
+    !m.includes('category:') &&
+    !m.includes('issue:') &&
+    (m === 'grade' || m === 'house:grade' || m === 'senate:grade' || m.endsWith(':overall:grade') || m === 'sg' || m === 'fg')
+  ) {
+    return 70;
+  }
+  if (
+    !m.includes('category:') &&
+    !m.includes('issue:') &&
+    !m.includes('printed-score:') &&
+    (m.startsWith('session-score:') || m.startsWith('rating:') || m.startsWith('prior_score:') || m.includes('score'))
+  ) {
+    return 60;
+  }
+  if (m.includes('category:') || m.includes('issue:') || m.includes('printed-score:')) {
+    return 30;
+  }
+  return 20;
+}
 
 export function transformScorecardExplorerRows(
   ratingRows: Record<string, unknown>[],
@@ -49,29 +128,40 @@ export function transformScorecardExplorerRows(
       normalizeDisplayName(id.replace(/[:_-]+/g, ' '));
     scMeta.set(id, { label, publisher: pub || label, url: s(sc.source_url) });
   }
-  const seenPair = new Set<string>();
-  const rows: ExplorerRow[] = [];
+  const bestByPair = new Map<
+    string,
+    { rank: number; hasNum: boolean; idx: number; scId: string; bio: string; member: { name: string; meta: string }; r: Record<string, unknown> }
+  >();
   for (let i = 0; i < ratingRows.length; i++) {
     const r = ratingRows[i];
-    const metric = s(r.metric_id).toLowerCase();
-    if (metric === 'possible_score' || metric === 'votes_possible' || metric === 'total_votes') {
-      continue;
-    }
+    const rank = rankScorecardMetric(s(r.metric_id));
+    if (rank < 0) continue;
     const scId = s(r.scorecard_id);
     const mkey = s(r.publisher_member_key);
     const bio = linkMap.get(`${scId}::${mkey}`) || (memberByBio.has(mkey) ? mkey : '');
     const member = bio ? memberByBio.get(bio) : undefined;
     if (!member) continue;
     const dedupeKey = `${scId}::${bio}`;
-    if (seenPair.has(dedupeKey)) continue;
-    seenPair.add(dedupeKey);
+    const hasNum = optNum(r.value_number) !== null;
+    const prev = bestByPair.get(dedupeKey);
+    if (
+      !prev ||
+      rank > prev.rank ||
+      (rank === prev.rank && hasNum && !prev.hasNum)
+    ) {
+      bestByPair.set(dedupeKey, { rank, hasNum, idx: i, scId, bio, member, r });
+    }
+  }
+  const rows: ExplorerRow[] = [];
+  for (const { scId, bio, member, idx, r } of bestByPair.values()) {
     const meta = scMeta.get(scId);
     const scLabel = meta?.label || normalizeDisplayName(scId.replace(/[:_-]+/g, ' '));
     const url = s(r.source_url) || meta?.url || '';
-    const valNum = n(r.value_number);
-    const scoreText = s(r.value_text) || (Number.isFinite(valNum) ? `${valNum}%` : '—');
+    const valNum = optNum(r.value_number);
+    const rawText = s(r.value_text);
+    const scoreText = rawText || (valNum !== null ? `${valNum}%` : 'Not reported');
     rows.push({
-      id: `sc-rat-${scId}-${bio}-${i}`,
+      id: `sc-rat-${scId}-${bio}-${idx}`,
       _filterVal: meta?.publisher || scLabel,
       cells: {
         member: member.meta ? `${member.name} (${member.meta})` : member.name,
@@ -85,7 +175,7 @@ export function transformScorecardExplorerRows(
       cellHrefs: url.startsWith('http')
         ? { scorecard: { url, label: 'Open published scorecard', external: true } }
         : undefined,
-      sortValues: { score: valNum },
+      sortValues: valNum !== null ? { score: valNum } : undefined,
     });
   }
   return rows;

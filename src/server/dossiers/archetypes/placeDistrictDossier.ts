@@ -10,6 +10,7 @@ import {
   normalizeDisplayName,
 } from '../../../utils/displayNormalization.ts';
 import {
+  normalizeCongressionalDistrictKey,
   parseDistrictCode,
   US_STATE_BY_ABBR,
 } from '../../../utils/districtParser.ts';
@@ -68,32 +69,87 @@ function buildPlaceDistrictTables(
     });
   }
 
-  if (fecMatches.length > 0) {
+  const generalMatches = fecMatches.filter((f) => {
+    const st = s(f.stage).toLowerCase();
+    return !st || st === 'general' || st === 'general_runoff';
+  });
+  const primaryMatches = fecMatches.filter((f) => {
+    const st = s(f.stage).toLowerCase();
+    return st === 'primary' || st === 'primary_runoff';
+  });
+
+  const formatStage = (raw: string): string => {
+    const lower = raw.trim().toLowerCase();
+    if (lower === 'general_runoff') return 'General runoff';
+    if (lower === 'primary_runoff') return 'Primary runoff';
+    if (lower === 'primary') return 'Primary';
+    return 'General';
+  };
+
+  if (generalMatches.length > 0) {
     tables.push({
       id: 'district-elections',
-      title: 'Federal election results (FEC)',
-      subtitle: 'Certified federal candidate vote totals and shares for this jurisdiction.',
+      title: 'General election results (FEC)',
+      subtitle: 'Certified federal general-election candidate vote totals and shares (primaries listed separately below).',
       sourceTable: 'fec_election_results',
-      totalMatches: fecMatches.length,
+      totalMatches: generalMatches.length,
       scopeNote:
-        fecMatches.length > 40
-          ? `Showing 40 most recent or top results of ${fecMatches.length.toLocaleString('en-US')} total election records.`
+        generalMatches.length > 40
+          ? `Showing 40 most recent or top general-election results of ${generalMatches.length.toLocaleString('en-US')} total.`
           : undefined,
       coverage: fecCoverage,
       columns: [
         { key: 'cycle', label: 'Cycle', mono: true },
+        { key: 'stage', label: 'Stage' },
         { key: 'office', label: 'Office' },
         { key: 'candidate', label: 'Candidate' },
         { key: 'party', label: 'Party' },
         { key: 'votes', label: 'Votes', align: 'right', mono: true },
         { key: 'pct', label: 'Share', align: 'right', mono: true },
       ],
-      rows: fecMatches.slice(0, 40).map((f, idx) => ({
-        id: `fec-el-${idx}`,
+      rows: generalMatches.slice(0, 40).map((f, idx) => ({
+        id: `fec-gen-${idx}`,
         cells: {
           cycle: s(f.source_cycle) || '—',
+          stage: formatStage(s(f.stage)),
           office: formatPlaceFecOffice(s(f.office), s(f.district)),
           candidate: `${normalizeDisplayName(s(f.candidate_name))}${s(f.general_winner_raw) ? ' ★' : ''}`,
+          party: s(f.party) || '—',
+          votes: n(f.votes).toLocaleString('en-US'),
+          pct: s(f.percentage_raw) || '—',
+        },
+      })),
+    });
+  }
+
+  if (primaryMatches.length > 0) {
+    tables.push({
+      id: 'district-primary-elections',
+      title: 'Primary election results (FEC)',
+      subtitle: 'Certified federal primary and primary-runoff candidate vote totals, kept separate from general elections.',
+      sourceTable: 'fec_election_results',
+      totalMatches: primaryMatches.length,
+      scopeNote:
+        primaryMatches.length > 40
+          ? `Showing 40 most recent or top primary results of ${primaryMatches.length.toLocaleString('en-US')} total.`
+          : undefined,
+      coverage: fecCoverage,
+      columns: [
+        { key: 'cycle', label: 'Cycle', mono: true },
+        { key: 'stage', label: 'Stage' },
+        { key: 'office', label: 'Office' },
+        { key: 'candidate', label: 'Candidate' },
+        { key: 'party', label: 'Party' },
+        { key: 'votes', label: 'Votes', align: 'right', mono: true },
+        { key: 'pct', label: 'Share', align: 'right', mono: true },
+      ],
+      rows: primaryMatches.slice(0, 40).map((f, idx) => ({
+        id: `fec-pri-${idx}`,
+        cells: {
+          cycle: s(f.source_cycle) || '—',
+          stage: formatStage(s(f.stage)),
+          office: formatPlaceFecOffice(s(f.office), s(f.district)),
+          candidate: `${normalizeDisplayName(s(f.candidate_name))}${s(f.primary_winner_raw) ? ' ★' : ''}`,
           party: s(f.party) || '—',
           votes: n(f.votes).toLocaleString('en-US'),
           pct: s(f.percentage_raw) || '—',
@@ -174,6 +230,8 @@ export function transformPlaceDistrictDossier(
 
   const fecMatches = fecRows
     .filter((f) => {
+      const rowKind = s(f.row_kind).toLowerCase();
+      if (rowKind && rowKind !== 'candidate') return false;
       const cand = s(f.candidate_name);
       if (!cand || /^total|scattering|write-?in|none of these|over ?votes|under ?votes/i.test(cand)) {
         return false;
@@ -188,12 +246,21 @@ export function transformPlaceDistrictDossier(
     .sort((a, b) => n(b.source_cycle) - n(a.source_cycle) || n(b.votes) - n(a.votes));
 
   const leaseState = stateCodeParam;
+  const targetDistrictKey =
+    parsed?.stateAbbr && parsed?.districtPadded
+      ? `${parsed.stateAbbr}-${parsed.districtPadded}`
+      : '';
   const leaseMatches = leaseState
     ? leaseRows
         .filter((l) => {
-          if (s(l.state).toUpperCase() !== leaseState) return false;
-          if (distParam && s(l.congressional_district)) {
-            return (s(l.congressional_district).replace(/^0+/, '') || '0') === distParam;
+          const rowState = s(l.state).toUpperCase();
+          if (rowState !== leaseState) return false;
+          if (targetDistrictKey) {
+            const rawDist = s(l.congressional_district);
+            if (!rawDist) return false;
+            const norm = normalizeCongressionalDistrictKey(rowState, rawDist);
+            if (!norm) return false;
+            return norm.key === targetDistrictKey;
           }
           return true;
         })
@@ -203,11 +270,9 @@ export function transformPlaceDistrictDossier(
   if (!acsMatches.length && !fecMatches.length && !leaseMatches.length) return null;
 
   const stateFull = (stateCodeParam && US_STATE_BY_ABBR[stateCodeParam]?.name) || parsed?.stateName || '';
-  const title =
-    s(acsMatches[0]?.name) ||
-    (stateFull && distParam
-      ? `${stateFull} Congressional District ${distParam}`
-      : stateFull || trimmed.toUpperCase());
+  const title = distParam
+    ? s(acsMatches[0]?.name) || (stateFull ? `${stateFull} Congressional District ${distParam}` : trimmed.toUpperCase())
+    : stateFull || s(acsMatches[0]?.name) || trimmed.toUpperCase();
 
   const effFecCov: CoverageState =
     fecCoverage?.state === 'partial_sample' || fecCoverage?.state === 'failed' || fecCoverage?.state === 'not_loaded'
@@ -305,7 +370,7 @@ export async function buildPlaceDistrictDossier(
     ),
     readCachedDossierSlice(
       'fec_election_results',
-      ['office', 'state', 'district', 'stage', 'candidate_name', 'party', 'votes', 'percentage_raw', 'general_winner_raw', 'source_cycle'],
+      ['office', 'state', 'district', 'stage', 'row_kind', 'candidate_name', 'party', 'votes', 'percentage_raw', 'general_winner_raw', 'primary_winner_raw', 'source_cycle'],
       120000,
       false
     ),

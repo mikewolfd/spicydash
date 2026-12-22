@@ -93,6 +93,28 @@ function resolveCanonicalRelationshipEntity(
     return { canonicalId: person.id, entityTitle: person.name };
   }
 
+  const xwalk = data.externalEntityIdMap;
+  if (xwalk) {
+    const xHit =
+      (archetype === 'member-of-congress' ? xwalk.get(`bioguide:${lowerKey}`) : undefined) ??
+      (archetype === 'federal-judge'
+        ? xwalk.get(`fjc:${lowerKey}`) ?? xwalk.get(`courtlistener_person:${lowerKey}`)
+        : undefined) ??
+      (archetype === 'court'
+        ? xwalk.get(`courtlistener_court:${lowerKey}`) ?? xwalk.get(`pacer_pcl_court:${lowerKey}`)
+        : undefined) ??
+      xwalk.get(`sec:${lowerKey}`) ??
+      xwalk.get(`sec:${lowerKey.padStart(10, '0')}`) ??
+      xwalk.get(`sam:${lowerKey}`) ??
+      xwalk.get(`fec_committee:${lowerKey}`) ??
+      xwalk.get(`ein:${lowerKey.replace(/\D/g, '')}`);
+    if (xHit) {
+      const p = data.people.byId.get(xHit);
+      const o = data.orgMetaById.get(xHit);
+      return { canonicalId: xHit, entityTitle: p?.name ?? o?.canonicalName ?? key };
+    }
+  }
+
   const node = data.csrIndex.resolveNode(key);
   if (node) {
     return { canonicalId: node.id, entityTitle: node.label };
@@ -145,12 +167,16 @@ export function paginateEntityRelationships(params: {
     if (prev) prev.count += 1;
     else roleCountMap.set(role, { role, label, count: 1 });
   };
+  const canonicalLower = (params.canonicalId ?? params.key).trim().toLowerCase();
   let conflictTotal = 0;
   for (const e of sortedAll) {
     if (e.conflict) conflictTotal += 1;
+    const objectIsSelf = Boolean(canonicalLower) && e.objectId.trim().toLowerCase() === canonicalLower;
     if (e.relationshipType === 'committee_member') {
       if (e.isCurrent) bumpRole('committee_member:current', 'Current membership');
       else bumpRole('committee_member:former', 'Former membership');
+    } else if (e.relationshipType === 'ultimate_parent' && objectIsSelf) {
+      bumpRole('subsidiary_of', 'Subsidiary');
     } else {
       bumpRole(e.relationshipType, formatRelationshipLabel(e.relationshipType));
     }
@@ -172,6 +198,20 @@ export function paginateEntityRelationships(params: {
       filtered = filtered.filter((e) => e.relationshipType === 'committee_member' && e.isCurrent);
     } else if (roleFilter === 'committee_member:former') {
       filtered = filtered.filter((e) => e.relationshipType === 'committee_member' && !e.isCurrent);
+    } else if (roleFilter === 'subsidiary_of') {
+      filtered = filtered.filter(
+        (e) =>
+          e.relationshipType === 'subsidiary_of' ||
+          (e.relationshipType === 'ultimate_parent' &&
+            Boolean(canonicalLower) &&
+            e.objectId.trim().toLowerCase() === canonicalLower)
+      );
+    } else if (roleFilter === 'ultimate_parent') {
+      filtered = filtered.filter(
+        (e) =>
+          e.relationshipType === 'ultimate_parent' &&
+          !(Boolean(canonicalLower) && e.objectId.trim().toLowerCase() === canonicalLower)
+      );
     } else {
       filtered = filtered.filter((e) => e.relationshipType === roleFilter);
     }

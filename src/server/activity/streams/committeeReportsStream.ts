@@ -65,5 +65,6 @@ export const committeeReportsStream: ActivityStreamDefinition = {
   table: 'house_activity_reports',
   columns: REPORT_COLUMNS,
   maxRows: 300,
+  fromHead: true,
   transform: transformCommitteeReportActivityRows,
 };
