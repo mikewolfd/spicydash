@@ -28,10 +28,20 @@ interface RawManifestTable {
   members?: { url: string; rows?: number; size?: number }[];
 }
 
-export interface ManifestTableEntry {
+export interface ManifestTablePart {
   url: string;
   rowCount: number;
   byteLength?: number;
+}
+
+export interface ManifestTableEntry {
+  /** First data file. Read `parts` instead when a table is split into several files. */
+  url: string;
+  /** Rows across every part. */
+  rowCount: number;
+  byteLength?: number;
+  /** Every data file of the table, in manifest order. */
+  parts?: ManifestTablePart[];
 }
 
 export interface CatalogManifestCache {
@@ -96,7 +106,16 @@ async function loadCatalogManifest(
     totalRows += rowCount;
     const url = members[0]?.url ?? '';
     const byteLength = typeof members[0]?.size === 'number' ? members[0].size : undefined;
-    byTableName[lt.table_name] = { url, rowCount, byteLength };
+    byTableName[lt.table_name] = {
+      url,
+      rowCount,
+      byteLength,
+      parts: members.map((m) => ({
+        url: m.url,
+        rowCount: Number(m.rows ?? 0),
+        byteLength: typeof m.size === 'number' ? m.size : undefined,
+      })),
+    };
     tableRowCounts[lt.table_name] = rowCount;
   }
 
@@ -158,12 +177,13 @@ export async function readParquetTable<T>(
 ): Promise<T[]> {
   const entry = manifest.byTableName[tableName];
   if (!entry?.url) throw new Error('Missing table ' + tableName);
-  const buffer = await fetchArrayBufferWithRetry(entry.url);
-  const rows = await parquetReadObjects({
-    file: buffer,
-    compressors,
-    columns,
-  });
+  const partUrls = entry.parts?.length ? entry.parts.map((p) => p.url) : [entry.url];
+  const rows: Record<string, unknown>[] = [];
+  for (const partUrl of partUrls) {
+    const buffer = await fetchArrayBufferWithRetry(partUrl);
+    const partRows = await parquetReadObjects({ file: buffer, compressors, columns });
+    for (const row of partRows) rows.push(row);
+  }
   if (rows.length !== entry.rowCount) {
     throw new Error('Incomplete release table ' + tableName);
   }

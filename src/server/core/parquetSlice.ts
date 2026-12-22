@@ -11,10 +11,15 @@ import {
 } from '../../utils/parquetRangeReader.ts';
 import { TtlCache } from '../../utils/ttlCache.ts';
 
-export interface ExtendedManifestEntry {
+export interface ExtendedManifestPart {
   url: string;
   rowCount: number;
   byteLength?: number;
+}
+
+export interface ExtendedManifestEntry extends ExtendedManifestPart {
+  /** Every data file of the table, in manifest order (absent for single-file fixtures). */
+  parts?: ExtendedManifestPart[];
 }
 
 export interface ExtendedManifestView {
@@ -41,7 +46,7 @@ const SLICE_STORE = new TtlCache<CachedSlice>({
   maxEntries: 128,
 });
 
-const TABLE_HANDLE_CACHE = new TtlCache<OpenedReleaseTable>({
+const TABLE_HANDLE_CACHE = new TtlCache<OpenedReleaseTable[]>({
   ttlMs: 15 * 60 * 1000,
   maxEntries: 48,
 });
@@ -93,52 +98,104 @@ function statValueToString(val: unknown): string | null {
   return String(val);
 }
 
-export async function openReleaseTable(
+async function openTablePart(
+  tableName: string,
+  part: ExtendedManifestPart
+): Promise<OpenedReleaseTable> {
+  assertAllowedParquetUrl(part.url);
+  const canBufferDirectly =
+    typeof part.byteLength === 'number' &&
+    part.byteLength > 0 &&
+    part.byteLength <= 8 * 1024 * 1024;
+
+  let file: OpenedReleaseTable['file'];
+  if (canBufferDirectly) {
+    const res = await resilientParquetFetch(
+      part.url,
+      { redirect: 'error' },
+      { retries: 3, timeoutMs: 35_000 }
+    );
+    if (!res.ok) {
+      throw new Error(`HTTP ${res.status} fetching ${tableName}`);
+    }
+    file = await res.arrayBuffer();
+  } else {
+    file = await asyncBufferFromUrl({
+      url: part.url,
+      byteLength: part.byteLength,
+      fetch: (input, init) =>
+        resilientParquetFetch(input, init, { retries: 3, timeoutMs: 30_000 }),
+    });
+  }
+  const meta = await parquetMetadataAsync(file);
+  if (Number(meta.num_rows) !== part.rowCount) {
+    throw new Error('Incomplete release table ' + tableName);
+  }
+  return { file, meta };
+}
+
+/**
+ * Opens every data file of a release table, in manifest order. The catalog splits
+ * large tables into several Parquet files, so callers must read all parts before
+ * they describe a result as complete.
+ */
+export async function openReleaseTableParts(
   manifest: ExtendedManifestView,
   tableName: string
-): Promise<OpenedReleaseTable> {
+): Promise<OpenedReleaseTable[]> {
   const cacheKey = `${manifest.releaseId}::${tableName}`;
   return TABLE_HANDLE_CACHE.getOrLoad(cacheKey, async () => {
     const entry = manifest.byTableName[tableName];
     if (!entry?.url) throw new Error(`Missing release table ${tableName}`);
-    assertAllowedParquetUrl(entry.url);
-    const canBufferDirectly =
-      typeof entry.byteLength === 'number' &&
-      entry.byteLength > 0 &&
-      entry.byteLength <= 8 * 1024 * 1024;
-
-    let file: ArrayBuffer | Awaited<ReturnType<typeof asyncBufferFromUrl>>;
-    if (canBufferDirectly) {
-      const res = await resilientParquetFetch(
-        entry.url,
-        { redirect: 'error' },
-        { retries: 3, timeoutMs: 35_000 }
-      );
-      if (!res.ok) {
-        throw new Error(`HTTP ${res.status} fetching ${tableName}`);
-      }
-      file = await res.arrayBuffer();
-    } else {
-      file = await asyncBufferFromUrl({
-        url: entry.url,
-        byteLength: entry.byteLength,
-        fetch: (input, init) =>
-          resilientParquetFetch(input, init, {
-            retries: 3,
-            timeoutMs: 30_000,
-          }),
-      });
-    }
-
-    const meta = await parquetMetadataAsync(file);
-    const fileRows = Number(meta.num_rows);
-    const totalRows = entry.rowCount;
-    if (fileRows !== totalRows) throw new Error('Incomplete release table ' + tableName);
-    if (totalRows !== manifest.tableRowCounts[tableName]) {
+    const parts = entry.parts?.length ? entry.parts : [entry];
+    const opened = await runBatched(parts, 4, (part) => openTablePart(tableName, part));
+    const fileRows = opened.reduce((sum, p) => sum + Number(p.meta.num_rows), 0);
+    if (fileRows !== entry.rowCount) throw new Error('Incomplete release table ' + tableName);
+    if (entry.rowCount !== manifest.tableRowCounts[tableName]) {
       throw new Error('Inconsistent release count ' + tableName);
     }
-    return { file, meta };
+    return opened;
   });
+}
+
+/** Opens a table stored in a single file. Use `openReleaseTableParts` for split tables. */
+export async function openReleaseTable(
+  manifest: ExtendedManifestView,
+  tableName: string
+): Promise<OpenedReleaseTable> {
+  const parts = await openReleaseTableParts(manifest, tableName);
+  if (parts.length !== 1) {
+    throw new Error(`Release table ${tableName} is split into ${parts.length} files`);
+  }
+  return parts[0];
+}
+
+/** Reads rows [rowStart, rowEnd) of a table as if its parts were one file. */
+async function readPartRange(
+  parts: OpenedReleaseTable[],
+  columns: string[],
+  rowStart: number,
+  rowEnd: number
+): Promise<Record<string, unknown>[]> {
+  const out: Record<string, unknown>[] = [];
+  let offset = 0;
+  for (const { file, meta } of parts) {
+    const partRows = Number(meta.num_rows);
+    const from = Math.max(0, rowStart - offset);
+    const to = Math.min(partRows, rowEnd - offset);
+    offset += partRows;
+    if (from >= to) continue;
+    const rows = (await parquetReadObjects({
+      file,
+      metadata: meta,
+      compressors,
+      columns,
+      rowStart: from,
+      rowEnd: to,
+    })) as unknown as Record<string, unknown>[];
+    for (const row of rows) out.push(row);
+  }
+  return out;
 }
 
 /**
@@ -152,10 +209,10 @@ export async function getTableCongressRange(
 ): Promise<{ minCongress: number; maxCongress: number } | null> {
   const cacheKey = `${manifest.releaseId}::${tableName}::${keyColumn}`;
   return CONGRESS_RANGE_CACHE.getOrLoad(cacheKey, async () => {
-    const { meta } = await openReleaseTable(manifest, tableName);
+    const parts = await openReleaseTableParts(manifest, tableName);
     let minCong = Infinity;
     let maxCong = -Infinity;
-    for (const rg of meta.row_groups ?? []) {
+    for (const rg of parts.flatMap((p) => p.meta.row_groups ?? [])) {
       const col = rg.columns?.find(
         (c) => c.meta_data?.path_in_schema?.join('.') === keyColumn
       );
@@ -207,19 +264,12 @@ export async function readFullTableColumns<T extends Record<string, unknown>>(
 }> {
   const cacheKey = `${manifest.releaseId}::${tableName}::${columns.join(',')}`;
   const res = await FULL_TABLE_CACHE.getOrLoad(cacheKey, async () => {
-    const { file, meta } = await openReleaseTable(manifest, tableName);
-    const totalRows = Number(meta.num_rows);
+    const parts = await openReleaseTableParts(manifest, tableName);
+    const totalRows = parts.reduce((sum, p) => sum + Number(p.meta.num_rows), 0);
     if (totalRows === 0) {
       return { rows: [], totalRows: 0 };
     }
-    const rows = (await parquetReadObjects({
-      file,
-      metadata: meta,
-      compressors,
-      columns,
-      rowStart: 0,
-      rowEnd: totalRows,
-    })) as unknown as Record<string, unknown>[];
+    const rows = await readPartRange(parts, columns, 0, totalRows);
     return { rows, totalRows };
   });
 
@@ -278,9 +328,9 @@ export async function readRowsByRowGroupKey<T extends Record<string, unknown>>(
   const concurrency = Math.max(1, Math.min(8, options?.concurrency ?? 5));
 
   const res = await ROW_GROUP_KEY_CACHE.getOrLoad(cacheKey, async () => {
-    const { file, meta } = await openReleaseTable(manifest, tableName);
-    const totalRows = Number(meta.num_rows);
-    const rowGroups = meta.row_groups ?? [];
+    const parts = await openReleaseTableParts(manifest, tableName);
+    const totalRows = parts.reduce((sum, p) => sum + Number(p.meta.num_rows), 0);
+    const rowGroups = parts.flatMap((p) => p.meta.row_groups ?? []);
 
     const candidateRgs: Array<{ rowStart: number; rowEnd: number }> = [];
     let rowOffset = 0;
@@ -316,14 +366,7 @@ export async function readRowsByRowGroupKey<T extends Record<string, unknown>>(
     let targetRgs = candidateRgs;
     if (useTwoPhase) {
       const flags = await runBatched(candidateRgs, concurrency, async (rg) => {
-        const keyRows = (await parquetReadObjects({
-          file,
-          metadata: meta,
-          compressors,
-          columns: [keyColumn],
-          rowStart: rg.rowStart,
-          rowEnd: rg.rowEnd,
-        })) as unknown as Record<string, unknown>[];
+        const keyRows = await readPartRange(parts, [keyColumn], rg.rowStart, rg.rowEnd);
         for (const r of keyRows) {
           const val = r[keyColumn];
           if (val != null && normalizedKeys.has(normalizeKey(String(val)))) {
@@ -336,14 +379,7 @@ export async function readRowsByRowGroupKey<T extends Record<string, unknown>>(
     }
 
     const rgMatches = await runBatched(targetRgs, concurrency, async (rg) => {
-      const rows = (await parquetReadObjects({
-        file,
-        metadata: meta,
-        compressors,
-        columns,
-        rowStart: rg.rowStart,
-        rowEnd: rg.rowEnd,
-      })) as unknown as Record<string, unknown>[];
+      const rows = await readPartRange(parts, columns, rg.rowStart, rg.rowEnd);
       const out: Record<string, unknown>[] = [];
       for (const r of rows) {
         const val = r[keyColumn];
@@ -387,14 +423,19 @@ export async function readFilteredReleaseTable(
   columns: string[],
   filter: Parameters<typeof parquetReadObjects>[0]['filter']
 ): Promise<Record<string, unknown>[]> {
-  const { file, meta } = await openReleaseTable(manifest, tableName);
-  return (await parquetReadObjects({
-    file,
-    metadata: meta,
-    compressors,
-    columns,
-    filter,
-  })) as unknown as Record<string, unknown>[];
+  const parts = await openReleaseTableParts(manifest, tableName);
+  const out: Record<string, unknown>[] = [];
+  for (const { file, meta } of parts) {
+    const rows = (await parquetReadObjects({
+      file,
+      metadata: meta,
+      compressors,
+      columns,
+      filter,
+    })) as unknown as Record<string, unknown>[];
+    for (const row of rows) out.push(row);
+  }
+  return out;
 }
 
 /**
@@ -424,7 +465,7 @@ export async function readBoundedParquetSlice<T extends Record<string, unknown>>
     let lastErr: unknown;
     for (let attempt = 0; attempt < 4; attempt++) {
       try {
-        const { file, meta } = await openReleaseTable(manifest, tableName);
+        const parts = await openReleaseTableParts(manifest, tableName);
         const fileRows = entry.rowCount;
         const totalRows = fileRows;
         if (fileRows === 0) {
@@ -436,14 +477,7 @@ export async function readBoundedParquetSlice<T extends Record<string, unknown>>
           : fileRows > readCount
             ? Math.max(0, fileRows - readCount)
             : 0;
-        const rows = (await parquetReadObjects({
-          file,
-          metadata: meta,
-          compressors,
-          columns,
-          rowStart,
-          rowEnd: rowStart + readCount,
-        })) as unknown as Record<string, unknown>[];
+        const rows = await readPartRange(parts, columns, rowStart, rowStart + readCount);
         return {
           rows,
           totalRows,
