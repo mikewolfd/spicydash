@@ -1,7 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { CANONICAL_EXPLORER_REGISTRY } from './canonicalExplorerRegistry.ts';
+import { CANONICAL_EXPLORER_REGISTRY, FORMER_OFFICIALS_TABS } from './canonicalExplorerRegistry.ts';
 import { transformHouseTradeExplorerRows } from './datasets/threeBranchTradingExplorer.ts';
 import { transformFaraPrincipalExplorerRows } from './datasets/foreignFootprintExplorer.ts';
 import { transformPartDExplorerRows } from './datasets/healthcareExplorer.ts';
@@ -65,8 +64,7 @@ describe('Batch 1 explorer correctness (H2, H6, H10, H12, H14)', () => {
   it('H6: canonicalExplorerRegistry does not label private individuals as "Flagged former officials"', () => {
     const entry = CANONICAL_EXPLORER_REGISTRY['former-officials-and-data-flags'];
     assert.ok(entry);
-    const src = readFileSync('src/server/explorers/canonicalExplorerRegistry.ts', 'utf8');
-    assert.equal(src.includes('Flagged former officials'), false);
+    assert.equal(FORMER_OFFICIALS_TABS.some((t) => /flagged/i.test(t.label)), false);
   });
 
   it('H10: transformFaraPrincipalExplorerRows does not label missing termination_date as "Active"', () => {
@@ -105,6 +103,7 @@ describe('Batch 1 explorer correctness (H2, H6, H10, H12, H14)', () => {
       { brand_name: 'TestDrug', generic_name: 'GenDrug', manufacturer_name: 'Pharma Co', total_spending_usd: 39_970_000, beneficiaries: 0, benefit_year: '2023' },
     ]);
     assert.equal(drugs[0].cells.beneficiaries, 'Not reported');
+    assert.equal(drugs[0].sortValues?.beneficiaries, undefined);
 
     const gifts = transformJudicialGiftRows(
       [

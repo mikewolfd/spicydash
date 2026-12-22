@@ -1,83 +1,134 @@
-import { asString as s } from '../../../utils/civicPrimitives.ts';
+import type { CivicDestination } from '../../../types/navigation.ts';
+import {
+  asOptionalNumber,
+  asString as s,
+  formatOrdinal,
+} from '../../../utils/civicPrimitives.ts';
 import {
   normalizeDisplayName,
   normalizeHearingTitle,
 } from '../../../utils/displayNormalization.ts';
-import { warnEmpty } from '../../logger.ts';
+import { getMultiCatalogData } from '../../graph/graphStore.ts';
 import {
+  buildSearchBlob,
+  NOT_REPORTED,
   readExplorerSliceRows,
+  reportedSortValues,
   topFilterOptions,
   type ExplorerDataset,
   type ExplorerLoaderContext,
   type ExplorerRow,
 } from '../explorerCore.ts';
 
+/** Returns the committee's name for an official committee code such as "hsag00". */
+export type CommitteeNameLookup = (code: string) => string | undefined;
+
+function describeCommittees(codes: unknown, nameOf: CommitteeNameLookup) {
+  const known = (Array.isArray(codes) ? codes : [])
+    .map((code) => ({ code: s(code), name: nameOf(s(code)) }))
+    .filter((c): c is { code: string; name: string } => Boolean(c.code && c.name));
+  const names = [...new Set(known.map((c) => c.name))];
+  const destination: CivicDestination | undefined =
+    names.length === 1
+      ? { kind: 'archetype', archetype: 'congressional-committee', key: known[0].code }
+      : undefined;
+  return { text: names.join('; ') || NOT_REPORTED, destination };
+}
+
+/** The source keeps every saved copy of a transcript; this returns the latest copy of each hearing. */
+function latestCopyPerHearing(raw: Record<string, unknown>[]): Record<string, unknown>[] {
+  const latest = new Map<string, Record<string, unknown>>();
+  raw.forEach((r, i) => {
+    const key = s(r.package_id) || `row ${i}`;
+    const kept = latest.get(key);
+    if (!kept || s(r.last_modified) > s(kept.last_modified)) latest.set(key, r);
+  });
+  return [...latest.values()];
+}
+
+/** One row per hearing, newest first. */
 export function transformHearingTranscriptRows(
-  raw: Record<string, unknown>[]
+  raw: Record<string, unknown>[],
+  committeeName: CommitteeNameLookup = () => undefined
 ): ExplorerRow[] {
-  return raw
+  return latestCopyPerHearing(raw)
     .filter((r) => s(r.title))
     .sort((a, b) =>
       s(b.held_date || b.date_issued).localeCompare(s(a.held_date || a.date_issued))
     )
     .map((r, i) => {
       const pid = s(r.package_id);
-      const chamber = normalizeDisplayName(s(r.chamber, 'Congress'));
-      const date = s(r.held_date || r.date_issued).slice(0, 10);
-      return {
+      const chamber = s(r.chamber) ? normalizeDisplayName(s(r.chamber)) : NOT_REPORTED;
+      const committee = describeCommittees(r.committee_system_codes, committeeName);
+      const held = s(r.held_date).slice(0, 10);
+      const issued = s(r.date_issued).slice(0, 10);
+      const row: ExplorerRow = {
         id: `hear-${pid || i}`,
         _filterVal: chamber,
         cells: {
           title: normalizeHearingTitle(s(r.title)),
+          committee: committee.text,
           chamber,
-          congress: s(r.congress) ? `${s(r.congress)}th` : '—',
-          date: date || '—',
-          jacket: s(r.jacket_number) || pid || '—',
+          congress: s(r.congress) ? formatOrdinal(s(r.congress)) : NOT_REPORTED,
+          date: held || (issued ? `Published ${issued}` : NOT_REPORTED),
+          jacket: pid ? 'Read transcript' : NOT_REPORTED,
         },
-        cellDestinations: pid
-          ? { title: { kind: 'archetype', archetype: 'hearing-video', key: pid } }
-          : undefined,
+        cellDestinations: {
+          ...(pid
+            ? { title: { kind: 'archetype' as const, archetype: 'hearing-video' as const, key: pid } }
+            : {}),
+          ...(committee.destination ? { committee: committee.destination } : {}),
+        },
         cellHrefs: pid
           ? {
               jacket: {
                 url: `https://www.govinfo.gov/app/details/${encodeURIComponent(pid)}`,
-                label: `Open ${pid} on GovInfo.gov`,
+                label: 'Open the transcript on GovInfo.gov',
                 external: true,
               },
             }
           : undefined,
-        sortValues: { date },
+        sortValues: reportedSortValues({ date: held || issued, congress: asOptionalNumber(r.congress) }),
       };
+      // The jacket number and package ID are searchable but are not shown.
+      const ids = `${s(r.jacket_number)} ${pid}`.toLowerCase();
+      return { ...row, _searchBlob: `${buildSearchBlob(row)} ${ids}` };
     });
 }
 
 export async function loadHearingIntelligenceExplorer(
   ctx: ExplorerLoaderContext
 ): Promise<ExplorerDataset> {
-  const raw = await readExplorerSliceRows(
-    ctx.manifest,
-    'hearing_transcripts',
-    ['package_id', 'congress', 'chamber', 'title', 'held_date', 'date_issued', 'jacket_number', 'detail_source_url'],
-    2000,
-    3000
-  ).catch(warnEmpty('dashboardExplorer', 'slice'));
-  const rows = transformHearingTranscriptRows(raw);
+  const [raw, multi] = await Promise.all([
+    readExplorerSliceRows(
+      ctx.manifest,
+      'hearing_transcripts',
+      ['package_id', 'congress', 'chamber', 'title', 'held_date', 'date_issued', 'jacket_number', 'committee_system_codes', 'last_modified'],
+      2000,
+      3000,
+      { requireComplete: true }
+    ),
+    getMultiCatalogData(),
+  ]);
+  const rows = transformHearingTranscriptRows(raw, (code) => multi.committees.lookup(code)?.name);
   return {
     title: 'Explore congressional hearing transcripts',
-    subtitle: 'Searchable House, Senate, and Joint committee hearing transcripts with GovInfo links.',
-    searchPlaceholder: 'Search hearing title, topic, committee, or package ID…',
+    subtitle: 'Published transcripts of House, Senate, and joint committee hearings, newest first.',
+    searchPlaceholder: 'Search hearing title, topic, or committee…',
     sourceTable: 'hearing_transcripts',
     activeTab: 'default',
     filterLabel: 'Chamber',
     filterOptions: topFilterOptions(rows.map((r) => r._filterVal || '')),
-    sourceTotalRows: ctx.tableCount('hearing_transcripts'),
-    scannedRows: raw.length,
+    // Counted in hearings, like the rows; the whole table was read.
+    sourceTotalRows: rows.length,
+    scannedRows: rows.length,
     columns: [
       { key: 'title', label: 'Hearing title' },
+      { key: 'committee', label: 'Committee' },
       { key: 'chamber', label: 'Chamber' },
       { key: 'congress', label: 'Congress', mono: true },
       { key: 'date', label: 'Held date', mono: true },
-      { key: 'jacket', label: 'GovInfo or jacket', mono: true },
+      { key: 'jacket', label: 'Transcript', sortable: false },
     ],
     rows,
   };

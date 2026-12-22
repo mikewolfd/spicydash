@@ -1,14 +1,20 @@
 import type { DashboardExplorerTab } from '../../../types/entities.ts';
-import { asNumber as n, asString as s } from '../../../utils/civicPrimitives.ts';
+import {
+  asOptionalNumber,
+  asString as s,
+  formatOrdinal,
+  formatUtcShortDate,
+} from '../../../utils/civicPrimitives.ts';
 import {
   normalizeDisplayName,
 } from '../../../utils/displayNormalization.ts';
 import {
   formatAdministrationTag,
 } from '../../../utils/civicLabelFormatters.ts';
-import { warnEmpty } from '../../logger.ts';
 import {
+  NOT_REPORTED,
   readExplorerSliceRows,
+  reportedSortValues,
   topFilterOptions,
   type ExplorerDataset,
   type ExplorerLoaderContext,
@@ -27,7 +33,7 @@ export function transformPolicyStatementExplorerRows(
     .filter((r) => s(r.document_title))
     .sort((a, b) => s(b.date_issued).localeCompare(s(a.date_issued)))
     .map((r, i) => {
-      const admin = formatAdministrationTag(s(r.administration, 'Administration'));
+      const admin = s(r.administration) ? formatAdministrationTag(s(r.administration)) : NOT_REPORTED;
       const url = s(r.archived_pdf_url);
       return {
         id: `sap-${s(r.statement_id) || i}`,
@@ -35,13 +41,16 @@ export function transformPolicyStatementExplorerRows(
         cells: {
           title: s(r.document_title),
           admin,
-          congress: s(r.congress) ? `${s(r.congress)}th` : '—',
-          date: s(r.date_issued).slice(0, 10) || '—',
+          congress: s(r.congress) ? formatOrdinal(s(r.congress)) : NOT_REPORTED,
+          date: s(r.date_issued).slice(0, 10) || NOT_REPORTED,
         },
         cellHrefs: url.startsWith('http')
-          ? { title: { url, label: 'Read official SAP PDF', external: true } }
+          ? { title: { url, label: 'Read the White House statement (PDF)', external: true } }
           : undefined,
-        sortValues: { date: s(r.date_issued) },
+        sortValues: reportedSortValues({
+          date: s(r.date_issued),
+          congress: asOptionalNumber(r.congress),
+        }),
       };
     });
 }
@@ -54,15 +63,15 @@ export function transformExecutiveOrderExplorerRows(
     .sort((a, b) => s(b.signing_date).localeCompare(s(a.signing_date)))
     .map((r, i) => {
       const eo = s(r.executive_order_number);
-      const pres = normalizeDisplayName(s(r.president_name, 'President'));
+      const pres = s(r.president_name) ? normalizeDisplayName(s(r.president_name)) : NOT_REPORTED;
       return {
-        id: `eo-${eo || s(r.document_number) || i}`,
+        id: `eo-${s(r.document_number) || eo || i}`,
         _filterVal: pres,
         cells: {
-          eo: eo ? `EO ${eo}` : s(r.document_number) || 'Order',
+          eo: eo ? `EO ${eo}` : 'Not numbered',
           title: s(r.title),
           president: pres,
-          signed: s(r.signing_date).slice(0, 10) || '—',
+          signed: s(r.signing_date).slice(0, 10) || NOT_REPORTED,
         },
         cellDestinations:
           eo || s(r.document_number)
@@ -71,9 +80,27 @@ export function transformExecutiveOrderExplorerRows(
                 title: { kind: 'archetype', archetype: 'executive-order', key: eo || s(r.document_number) },
               }
             : undefined,
-        sortValues: { signed: s(r.signing_date), eo: n(eo) },
+        sortValues: reportedSortValues({
+          signed: s(r.signing_date),
+          // Amended numbers such as "12958-A" keep their place next to the base number.
+          eo: Number.parseInt(eo, 10) || null,
+        }),
       };
     });
+}
+
+/** States the first signing date in the data and how many documents are not numbered orders. */
+export function describeExecutiveOrderCoverage(rows: ExplorerRow[]): string {
+  const first = formatUtcShortDate(
+    rows.map((r) => r.sortValues?.signed).filter((d): d is string => typeof d === 'string').sort()[0]
+  );
+  const unnumbered = rows.filter((r) => r.sortValues?.eo === undefined).length;
+  const span = first ? `Presidential executive orders signed since ${first}` : 'Presidential executive orders';
+  const extra =
+    unnumbered > 0
+      ? `, plus ${unnumbered.toLocaleString('en-US')} related ${unnumbered === 1 ? 'document' : 'documents'} without an order number, such as corrections`
+      : '';
+  return `${span}${extra}. Select any order to read its text and legal references.`;
 }
 
 export async function loadExecLegFrictionExplorer(
@@ -90,7 +117,7 @@ export async function loadExecLegFrictionExplorer(
       ['statement_id', 'administration', 'congress', 'document_title', 'date_issued', 'archived_pdf_url'],
       2000,
       3000
-    ).catch(warnEmpty('dashboardExplorer', 'slice'));
+    );
     const rows = transformPolicyStatementExplorerRows(raw);
     return {
       title: 'Explore executive orders and White House bill statements',
@@ -119,11 +146,11 @@ export async function loadExecLegFrictionExplorer(
     ['executive_order_number', 'document_number', 'title', 'president_name', 'signing_date'],
     1600,
     2000
-  ).catch(warnEmpty('dashboardExplorer', 'slice'));
+  );
   const rows = transformExecutiveOrderExplorerRows(raw);
   return {
     title: 'Explore executive orders and White House bill statements',
-    subtitle: 'Full searchable archive of Presidential Executive Orders. Select any order to read full text and legal references.',
+    subtitle: describeExecutiveOrderCoverage(rows),
     searchPlaceholder: 'Search EO number, title, topic, or President…',
     sourceTable: 'executive_order_observations',
     tabs: EXEC_LEG_TABS,

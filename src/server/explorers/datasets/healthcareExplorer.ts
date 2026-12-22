@@ -1,17 +1,20 @@
 import type { DashboardExplorerTab } from '../../../types/entities.ts';
 import type { CivicDestination } from '../../../types/navigation.ts';
-import { asNumber as n, asString as s } from '../../../utils/civicPrimitives.ts';
+import { asNumber as n, asOptionalNumber, asString as s } from '../../../utils/civicPrimitives.ts';
 import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
 import { getMultiCatalogData } from '../../graph/graphStore.ts';
-import { warnEmpty } from '../../logger.ts';
 import {
-  fmtExplorerUsd,
+  fmtReportedCount,
+  fmtReportedUsd,
+  NOT_REPORTED,
   readExplorerSliceRows,
+  reportedSortValues,
   topFilterOptions,
   type ExplorerDataset,
   type ExplorerLoaderContext,
   type ExplorerRow,
 } from '../explorerCore.ts';
+import { transformHospitalCostReportRows } from './hospitalCostReports.ts';
 import {
   getExplorerEntityLookup,
   type ExplorerEntityLookup,
@@ -21,36 +24,18 @@ const HEALTHCARE_TABS: DashboardExplorerTab[] = [
   { id: 'partd', label: 'Medicare Part D (by manufacturer)', sourceTable: 'cms_part_d_drug_spending' },
   { id: 'partd-totals', label: 'Medicare Part D (all manufacturers)', sourceTable: 'cms_part_d_drug_spending' },
   { id: 'medicaid', label: 'Medicaid drugs', sourceTable: 'cms_medicaid_drug_spending' },
-  { id: 'partb', label: 'Medicare Part B biologics', sourceTable: 'cms_part_b_drug_spending' },
-  { id: 'hospitals', label: 'Hospital cost reports (2010)', sourceTable: 'hospital_cost_reports' },
+  { id: 'partb', label: 'Medicare Part B drugs', sourceTable: 'cms_part_b_drug_spending' },
+  { id: 'hospitals', label: 'Hospital cost reports', sourceTable: 'hospital_cost_reports' },
 ];
 
 function isAllManufacturerRow(rawMfg: unknown): boolean {
-  const cleaned = s(rawMfg).trim();
-  return !cleaned || /^overall$/i.test(cleaned);
+  return /^overall$/i.test(s(rawMfg));
 }
 
-export function transformHospitalCostReportRows(
-  raw: Record<string, unknown>[]
-): ExplorerRow[] {
-  return raw.map((r, i) => {
-    const ccn = s(r.ccn);
-    const status = s(r.report_status_raw, 'Submitted');
-    return {
-      id: `hosp-${s(r.report_id) || i}`,
-      _filterVal: status,
-      cells: {
-        ccn: ccn || '—',
-        form: s(r.form, 'CMS-2552'),
-        cohort: s(r.cohort_year, '2010'),
-        period: `${s(r.fiscal_begin).slice(0, 10)} to ${s(r.fiscal_end).slice(0, 10)}`,
-        status,
-      },
-      cellDestinations: ccn
-        ? { ccn: { kind: 'archetype', archetype: 'hospital-research', key: ccn } }
-        : undefined,
-    };
-  });
+/** CMS withholds small patient counts, so an empty count is unknown, and spending never comes with zero patients. */
+function reportedPatients(value: unknown): number | null {
+  const count = asOptionalNumber(value);
+  return count !== null && count > 0 ? count : null;
 }
 
 export function transformPartBExplorerRows(
@@ -61,20 +46,21 @@ export function transformPartBExplorerRows(
     .sort((a, b) => n(b.total_spending_usd) - n(a.total_spending_usd))
     .map((r, i) => {
       const spend = n(r.total_spending_usd);
+      const patients = reportedPatients(r.beneficiaries);
       const yr = s(r.benefit_year);
       const brand = normalizeDisplayName(s(r.brand_name || r.generic_name));
       return {
         id: `partb-${s(r.hcpcs_code)}-${yr}-${i}`,
-        _filterVal: yr || 'Latest',
+        _filterVal: yr || NOT_REPORTED,
         cells: {
           brand,
-          generic: normalizeDisplayName(s(r.generic_name)) || '—',
-          hcpcs: s(r.hcpcs_code) || '—',
-          spending: fmtExplorerUsd(spend),
-          beneficiaries: n(r.beneficiaries) > 0 ? n(r.beneficiaries).toLocaleString('en-US') : 'Not reported',
-          year: yr || '—',
+          generic: normalizeDisplayName(s(r.generic_name)) || NOT_REPORTED,
+          hcpcs: s(r.hcpcs_code) || NOT_REPORTED,
+          spending: fmtReportedUsd(spend),
+          beneficiaries: fmtReportedCount(patients),
+          year: yr || NOT_REPORTED,
         },
-        sortValues: { spending: spend, beneficiaries: n(r.beneficiaries) },
+        sortValues: reportedSortValues({ spending: spend, beneficiaries: patients, year: asOptionalNumber(yr) }),
       };
     });
 }
@@ -92,22 +78,26 @@ export function transformMedicaidDrugExplorerRows(
       const isOverall = isAllManufacturerRow(r.manufacturer_name);
       const mfg = isOverall
         ? 'All manufacturers combined'
-        : normalizeDisplayName(s(r.manufacturer_name));
+        : normalizeDisplayName(s(r.manufacturer_name)) || NOT_REPORTED;
       const dest: CivicDestination | undefined =
         !isOverall && lookup ? lookup.resolveCompany(mfg) : undefined;
       return {
         id: `medicaid-${i}`,
-        _filterVal: yr || 'Latest',
+        _filterVal: yr || NOT_REPORTED,
         cells: {
           brand: normalizeDisplayName(s(r.brand_name)),
-          generic: normalizeDisplayName(s(r.generic_name)) || '—',
+          generic: normalizeDisplayName(s(r.generic_name)) || NOT_REPORTED,
           manufacturer: mfg,
-          spending: fmtExplorerUsd(spend),
-          claims: n(r.claims).toLocaleString('en-US'),
-          year: yr || '—',
+          spending: fmtReportedUsd(spend),
+          claims: fmtReportedCount(r.claims),
+          year: yr || NOT_REPORTED,
         },
         ...(dest ? { cellDestinations: { manufacturer: dest } } : {}),
-        sortValues: { spending: spend, claims: n(r.claims) },
+        sortValues: reportedSortValues({
+          spending: spend,
+          claims: asOptionalNumber(r.claims),
+          year: asOptionalNumber(yr),
+        }),
       };
     });
 }
@@ -132,28 +122,35 @@ export function transformPartDExplorerRows(
     .sort((a, b) => n(b.total_spending_usd) - n(a.total_spending_usd))
     .map((r, i) => {
       const spend = n(r.total_spending_usd);
-      const perBene = n(r.spending_per_beneficiary_usd);
+      const patients = reportedPatients(r.beneficiaries);
+      const perPatient = asOptionalNumber(r.spending_per_beneficiary_usd);
       const yr = s(r.benefit_year);
       const isOverall = isAllManufacturerRow(r.manufacturer_name);
       const mfg = isOverall
         ? 'All manufacturers combined'
-        : normalizeDisplayName(s(r.manufacturer_name));
+        : normalizeDisplayName(s(r.manufacturer_name)) || NOT_REPORTED;
       const dest: CivicDestination | undefined =
         !isOverall && lookup ? lookup.resolveCompany(mfg) : undefined;
       return {
         id: `partd-${scope}-${i}`,
-        _filterVal: yr || 'Latest',
+        _filterVal: yr || NOT_REPORTED,
         cells: {
           brand: normalizeDisplayName(s(r.brand_name)),
-          generic: normalizeDisplayName(s(r.generic_name)) || '—',
+          generic: normalizeDisplayName(s(r.generic_name)) || NOT_REPORTED,
           manufacturer: mfg,
-          spending: fmtExplorerUsd(spend),
-          beneficiaries: n(r.beneficiaries) > 0 ? n(r.beneficiaries).toLocaleString('en-US') : 'Not reported',
-          perBene: perBene > 0 ? `$${Math.round(perBene).toLocaleString('en-US')}` : '—',
-          year: yr || '—',
+          spending: fmtReportedUsd(spend),
+          beneficiaries: fmtReportedCount(patients),
+          perBene:
+            perPatient === null ? NOT_REPORTED : `$${Math.round(perPatient).toLocaleString('en-US')}`,
+          year: yr || NOT_REPORTED,
         },
         ...(dest ? { cellDestinations: { manufacturer: dest } } : {}),
-        sortValues: { spending: spend, beneficiaries: n(r.beneficiaries), perBene },
+        sortValues: reportedSortValues({
+          spending: spend,
+          beneficiaries: patients,
+          perBene: perPatient,
+          year: asOptionalNumber(yr),
+        }),
       };
     });
 }
@@ -166,32 +163,45 @@ export async function loadHealthcareExplorer(
     : 'partd';
 
   if (activeTab === 'hospitals') {
-    const raw = await readExplorerSliceRows(
-      ctx.manifest,
-      'hospital_cost_reports',
-      ['report_id', 'ccn', 'form', 'cohort_year', 'report_status_raw', 'fiscal_begin', 'fiscal_end', 'period_days'],
-      2400,
-      2500
-    ).catch(warnEmpty('dashboardExplorer', 'slice'));
-    const rows = transformHospitalCostReportRows(raw);
+    const [reports, measures] = await Promise.all([
+      readExplorerSliceRows(
+        ctx.manifest,
+        'hospital_cost_reports',
+        ['report_id', 'ccn', 'cohort_year', 'report_status_raw', 'fiscal_begin', 'fiscal_end'],
+        2400,
+        2500
+      ),
+      readExplorerSliceRows(
+        ctx.manifest,
+        'hospital_cost_report_measures',
+        ['report_id', 'measure', 'value'],
+        10_000,
+        10_000,
+        { requireComplete: true }
+      ),
+    ]);
+    const rows = transformHospitalCostReportRows(reports, measures);
+    const years = [...new Set(reports.map((r) => s(r.cohort_year)).filter(Boolean))].sort();
     return {
       title: 'Explore Medicare and Medicaid drug spending and hospital reports',
-      subtitle: 'CMS HCRIS hospital cost report filings (note: available archive reflects the 2010 reporting cohort).',
-      searchPlaceholder: 'Search CMS Certification Number (CCN) or status…',
+      subtitle: `What hospitals told Medicare they cost to run${years.length ? ` for reporting year ${years.join(', ')}` : ''}, highest total cost first.`,
+      searchPlaceholder: 'Search by state or Medicare hospital number (CCN)…',
       sourceTable: 'hospital_cost_reports',
       tabs: HEALTHCARE_TABS,
       activeTab,
-      filterLabel: 'Report status',
-      filterOptions: topFilterOptions(rows.map((r) => r._filterVal || '')),
+      filterLabel: 'State',
+      filterOptions: topFilterOptions(rows.map((r) => r._filterVal || ''), 60),
       sourceTotalRows: ctx.tableCount('hospital_cost_reports'),
-      scannedRows: raw.length,
-      scopeNote: 'Historical cohort note: CMS hospital cost report extract currently covers FY 2010 reports.',
+      scannedRows: reports.length,
+      scopeNote: 'The source lists hospitals by Medicare number (CCN) and gives no names.',
       columns: [
-        { key: 'ccn', label: 'Hospital CCN', mono: true },
-        { key: 'form', label: 'CMS form', mono: true },
-        { key: 'cohort', label: 'Cohort year', mono: true },
+        { key: 'ccn', label: 'Medicare hospital number', mono: true },
+        { key: 'state', label: 'State' },
+        { key: 'costs', label: 'Total costs', align: 'right', mono: true },
+        { key: 'revenue', label: 'Net patient revenue', align: 'right', mono: true },
+        { key: 'beds', label: 'Beds', align: 'right', mono: true },
         { key: 'period', label: 'Fiscal period', mono: true },
-        { key: 'status', label: 'Status' },
+        { key: 'status', label: 'Report status' },
       ],
       rows,
     };
@@ -204,7 +214,7 @@ export async function loadHealthcareExplorer(
       ['hcpcs_code', 'brand_name', 'generic_name', 'benefit_year', 'total_spending_usd', 'beneficiaries', 'spending_per_beneficiary_usd'],
       850,
       1000
-    ).catch(warnEmpty('dashboardExplorer', 'slice'));
+    );
     const rows = transformPartBExplorerRows(raw);
     return {
       title: 'Explore Medicare and Medicaid drug spending and hospital reports',
@@ -237,7 +247,7 @@ export async function loadHealthcareExplorer(
         ['brand_name', 'generic_name', 'manufacturer_name', 'benefit_year', 'total_spending_usd', 'claims'],
         2500,
         4000
-      ).catch(warnEmpty('dashboardExplorer', 'slice')),
+      ),
       getMultiCatalogData(),
     ]);
     const rows = transformMedicaidDrugExplorerRows(raw, getExplorerEntityLookup(multi));
@@ -271,7 +281,7 @@ export async function loadHealthcareExplorer(
       ['brand_name', 'generic_name', 'manufacturer_name', 'benefit_year', 'total_spending_usd', 'beneficiaries', 'spending_per_beneficiary_usd'],
       2500,
       4000
-    ).catch(warnEmpty('dashboardExplorer', 'slice')),
+    ),
     getMultiCatalogData(),
   ]);
   const isTotals = activeTab === 'partd-totals';
@@ -292,7 +302,7 @@ export async function loadHealthcareExplorer(
     activeTab,
     filterLabel: 'Benefit year',
     filterOptions: topFilterOptions(rows.map((r) => r._filterVal || '')),
-    sourceTotalRows: rows.length,
+    sourceTotalRows: ctx.tableCount('cms_part_d_drug_spending'),
     scannedRows: raw.length,
     columns: [
       { key: 'brand', label: 'Brand name' },
