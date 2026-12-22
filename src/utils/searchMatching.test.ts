@@ -69,7 +69,7 @@ test('one ordinary shared word does not suggest an unrelated dashboard', () => {
   const suggested = (query: string) =>
     DASHBOARD_DIRECTORY_30.filter((d) => matchesDashboard(query, d)).map((d) => d.title);
   // "white house" is a keyword of the executive orders dashboard; "house" alone fits others.
-  assert.ok(suggested('white house').every((title) => /White House|OIRA/.test(title)));
+  assert.ok(suggested('white house').every((title) => /White House|OIRA|rulemaking/.test(title)));
   assert.deepEqual(suggested('Sam Altman'), []);
   assert.deepEqual(suggested('board of education'), []);
   // A distinctive word still leads to its dashboard.

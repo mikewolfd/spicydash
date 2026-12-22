@@ -123,19 +123,23 @@ test('buildHealthcareInsight strictly uses all_manufacturers for Part D + Medica
   );
 
   assert.equal(result.dataSource, 'live');
-  assert.equal(result.comparisonChart.points[0].meta, 'BMS Primarycare');
-  assert.match(result.cardSummary, /top 2 drugs listed in both programs/);
+  // A Part D drug that Medicaid does not list stays in the ranking, marked as not matched.
+  assert.equal(result.comparisonChart.points[1].meta, 'BMS Primarycare');
+  assert.match(result.cardSummary, /Medicaid spending is not available for Part D only/);
   assert.equal(result.tables[0].rows.length, result.comparisonChart.points.length);
-  assert.ok(result.tables[0].rows[0].cells.drug.startsWith('Eliquis'));
-  assert.equal(result.tables[0].rows[0].cells.total, '$22.06B');
-  assert.ok(result.tables[0].rows[1].cells.drug.startsWith('Humira(Cf) Pen'));
-  assert.equal(result.tables[0].rows[1].cells.total, '$8.50B');
+  assert.equal(result.tables[0].rows[0].cells.medicaid, 'Not matched');
+  assert.ok(result.tables[0].rows[1].cells.drug.startsWith('Eliquis'));
+  assert.equal(result.tables[0].rows[1].cells.total, '$22.06B');
+  assert.ok(result.tables[0].rows[2].cells.drug.startsWith('Humira(Cf) Pen'));
+  assert.equal(result.tables[0].rows[2].cells.total, '$8.50B');
   // Part B must be in its own separate table, never merged into Part D + Medicaid
   assert.equal(result.tables[1].id, 'cms-part-b-biologics-live');
   assert.ok(result.tables[1].rows[0].cells.drug.startsWith('Keytruda'));
   assert.equal(result.tables[1].rows[0].cells.hcpcs, 'J9271');
-  assert.ok(result.stats[1].label.includes('2010 cohort'));
-  assert.ok(result.stats[2].label.toLowerCase().includes('summary'));
+  // Dataset sizes are in the coverage table. The headline figures are findings.
+  assert.equal(result.stats[0].value, '$76.97B');
+  assert.ok(result.tables[2].rows[2].cells.cohort.includes('2010 cohort'));
+  assert.ok(result.tables[2].rows[3].cells.records.includes('999,723 summaries'));
 });
 
 test('buildMoneyInsight, buildRulemakingInsight, buildRevolvingDoorInsight, and buildScorecardsInsight compute live outputs', () => {
@@ -217,7 +221,7 @@ test('buildMoneyInsight, buildRulemakingInsight, buildRevolvingDoorInsight, and 
   assert.equal(revolving.stats[0].value, '1');
   assert.equal(revolving.tables[1].rows[1].cells.asset, 'NVIDIA Corp (NVDA)');
   assert.equal(
-    revolving.tables[1].visual?.kind === 'range-bar' ? revolving.tables[1].visual.items[0].label : '',
+    revolving.tables[1].visual?.kind === 'ranked-bar' ? revolving.tables[1].visual.items[0].label : '',
     'Sweetgrass Land Co. LLC (Cheyenne…'
   );
 

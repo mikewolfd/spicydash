@@ -28,7 +28,7 @@ const COMPANY: LiveArchetypeDossier = {
   archetype: 'corporate-family',
   archetypeLabel: 'Company',
   engineGroup: 'organizations',
-  key: 'org:aaaaaaaaaaaaaaaa',
+  key: 'org:record-one',
   title: 'Example Holdings',
   subtitle: '',
   catalogSources: [],
@@ -80,7 +80,7 @@ function edge(id: string, overrides: Partial<GraphEdgeRecord> = {}): GraphEdgeRe
 }
 
 beforeEach(() => {
-  installTestDom('http://localhost:3000/#/entity/corporate-family/org%3Aaaaaaaaaaaaaaaaa');
+  installTestDom('http://localhost:3000/#/entity/corporate-family/org%3Arecord-one');
   setPhone(false);
 });
 

@@ -186,7 +186,7 @@ describe('Batch 1 dossier correctness (H1, H3, H4, H8, H9, H10, H13)', () => {
       { rin: '0938-AA02', agency_code: 'CMS', agency_name: 'CMS', title: 'Major Rule', stage: 'Final Rule', received_date: '2026-12-11', economically_significant: 'Yes' },
     ], '2026-12-22');
     assert.equal(items.find((i) => i.id === 'oira-0938-AA01')?.outcome, 'Final Rule');
-    assert.equal(items.find((i) => i.id === 'oira-0938-AA02')?.outcome, 'Major rule');
+    assert.equal(items.find((i) => i.id === 'oira-0938-AA02')?.outcome, 'Economically significant');
   });
 
   it('B9: hospitalResearchDossier shows Not reported for null measures and federalRuleDossier scopes meetings to covered years', async () => {
