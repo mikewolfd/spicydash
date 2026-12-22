@@ -17,6 +17,28 @@ export interface StackedSplitVisualProps {
   items: StackedSplitItem[];
 }
 
+/** A total with no split behind it. Percentages mean nothing here. */
+function hasNoSplit(item: StackedSplitItem): boolean {
+  return item.primaryValue === 0 && item.secondaryValue === 0;
+}
+
+function describeLargerSide(
+  item: StackedSplitItem,
+  primarySeriesName: string,
+  secondarySeriesName: string
+): string {
+  if (hasNoSplit(item)) return 'Split not reported';
+  const isPrimary = item.primaryPct >= item.secondaryPct;
+  const name = isPrimary ? primarySeriesName : secondarySeriesName;
+  return `${isPrimary ? item.primaryPct : item.secondaryPct}% ${name.charAt(0).toLowerCase()}${name.slice(1)}`;
+}
+
+function splitTexts(item: StackedSplitItem): [string, string] {
+  return hasNoSplit(item)
+    ? ['Not reported', 'Not reported']
+    : [item.primaryText, item.secondaryText];
+}
+
 export function StackedSplitVisual({
   title,
   primarySeriesName,
@@ -39,7 +61,7 @@ export function StackedSplitVisual({
   const tableHeaders = ['Item', primarySeriesName, secondarySeriesName, 'Total'];
   const tableRows = items.map((item) => ({
     label: item.label,
-    values: [item.primaryText, item.secondaryText, item.totalLabel],
+    values: [...splitTexts(item), item.totalLabel],
   }));
 
   const inspector = activeItem ? (
@@ -50,20 +72,24 @@ export function StackedSplitVisual({
           <span className="ml-2 text-ink-secondary">{activeItem.detail}</span>
         )}
       </div>
-      <div className="flex flex-wrap items-center gap-3 text-xs">
-        <span className="inline-flex items-center gap-1.5 font-semibold text-ink">
-          <svg width="8" height="8" viewBox="0 0 8 8" className="shrink-0" aria-hidden="true">
-            <rect width="8" height="8" rx="1.5" fill={primaryColor} />
-          </svg>
-          <span className="font-mono tabular-nums">{activeItem.primaryText}</span>
-        </span>
-        <span className="inline-flex items-center gap-1.5 font-semibold text-ink">
-          <svg width="8" height="8" viewBox="0 0 8 8" className="shrink-0" aria-hidden="true">
-            <rect width="8" height="8" rx="1.5" fill={secondaryColor} />
-          </svg>
-          <span className="font-mono tabular-nums">{activeItem.secondaryText}</span>
-        </span>
-      </div>
+      {hasNoSplit(activeItem) ? (
+        <span className="font-semibold text-ink">Split not reported</span>
+      ) : (
+        <div className="flex flex-wrap items-center gap-3 text-xs">
+          <span className="inline-flex items-center gap-1.5 font-semibold text-ink">
+            <svg width="8" height="8" viewBox="0 0 8 8" className="shrink-0" aria-hidden="true">
+              <rect width="8" height="8" rx="1.5" fill={primaryColor} />
+            </svg>
+            <span className="font-mono tabular-nums">{activeItem.primaryText}</span>
+          </span>
+          <span className="inline-flex items-center gap-1.5 font-semibold text-ink">
+            <svg width="8" height="8" viewBox="0 0 8 8" className="shrink-0" aria-hidden="true">
+              <rect width="8" height="8" rx="1.5" fill={secondaryColor} />
+            </svg>
+            <span className="font-mono tabular-nums">{activeItem.secondaryText}</span>
+          </span>
+        </div>
+      )}
     </div>
   ) : (
     <span className="text-xs text-ink-muted">
@@ -101,8 +127,9 @@ export function StackedSplitVisual({
         <div className="space-y-4">
           {items.map((item, idx) => {
             const totalWidth = Math.max(0, (item.totalValue / maxTotal) * 400);
-            const primaryW = (item.primaryPct / 100) * totalWidth;
-            const secondaryW = (item.secondaryPct / 100) * totalWidth;
+            const noSplit = hasNoSplit(item);
+            const primaryW = noSplit ? 0 : (item.primaryPct / 100) * totalWidth;
+            const secondaryW = noSplit ? 0 : (item.secondaryPct / 100) * totalWidth;
             const isActive = safeIdx === idx;
 
             return (
@@ -136,9 +163,7 @@ export function StackedSplitVisual({
 
                   <div className="flex items-baseline gap-2.5 text-xs shrink-0">
                     <span className="text-ink-muted">
-                      {item.primaryPct >= item.secondaryPct
-                        ? `${item.primaryPct}% oppose`
-                        : `${item.secondaryPct}% support`}
+                      {describeLargerSide(item, primarySeriesName, secondarySeriesName)}
                     </span>
                     <span className="font-mono font-semibold tabular-nums text-ink">
                       {item.totalLabel}
@@ -153,7 +178,7 @@ export function StackedSplitVisual({
                   }}
                   data-chart-item-idx={idx}
                   aria-pressed={isActive}
-                  aria-label={`${item.label}: ${item.totalLabel} total. ${item.primaryText}, ${item.secondaryText}`}
+                  aria-label={`${item.label}: ${item.totalLabel} total. ${noSplit ? 'Split not reported' : `${item.primaryText}, ${item.secondaryText}`}`}
                   onClick={() => toggleIdx(idx)}
                   onKeyDown={(e) =>
                     handleChartItemKeyDown({
@@ -174,6 +199,14 @@ export function StackedSplitVisual({
                     aria-hidden="true"
                   >
                     <rect width="400" height="12" rx="2" fill="var(--color-subtle)" />
+                    {noSplit && totalWidth > 0 && (
+                      <rect
+                        data-bar="no-split"
+                        width={totalWidth}
+                        height={12}
+                        fill="var(--color-chart-axis)"
+                      />
+                    )}
                     {primaryW > 0 && (
                       <rect x={0} y={0} width={primaryW} height={12} fill={primaryColor} />
                     )}

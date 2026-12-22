@@ -1,6 +1,5 @@
 import { GitBranch, Layers, Network } from 'lucide-react';
 import { useConnectionTracer } from '../../hooks/useConnectionTracer';
-import type { EntityArchetypeId } from '../../types/navigation';
 import type { GraphNodeSummary } from '../../types/graph';
 import { Card } from '../ui/Card';
 import { FilterChip } from '../ui/FilterChip';
@@ -16,7 +15,8 @@ interface ConnectionTracerBlockProps {
   title?: string;
   subtitle?: string;
   suggestedTargets?: GraphNodeSummary[];
-  onOpenArchetype: (archetype: EntityArchetypeId, key: string) => void;
+  /** Ignored: names in the tracer are links that open by themselves. */
+  onOpenArchetype?: unknown;
   sectionId?: string;
 }
 
@@ -28,7 +28,6 @@ export function ConnectionTracerBlock({
   title,
   subtitle,
   suggestedTargets = [],
-  onOpenArchetype: _onOpenArchetype,
   sectionId,
 }: ConnectionTracerBlockProps) {
   const state = useConnectionTracer({
@@ -38,6 +37,12 @@ export function ConnectionTracerBlock({
     initialTo,
     suggestedTargets,
   });
+
+  // The server's full count; the list below it holds only the strongest few.
+  const sharedConnectionCount = Math.max(
+    state.analysis?.summary.weightedPartnersCount ?? 0,
+    state.analysis?.strongestLinks.length ?? 0
+  );
 
   return (
     <Card as="section" id={sectionId}>
@@ -121,22 +126,20 @@ export function ConnectionTracerBlock({
 
       {state.isAnchored && (
         <div
-          role="tablist"
+          role="group"
           aria-label="Connection views"
           className="mt-4 flex flex-wrap items-center gap-2"
         >
           <FilterChip
-            role="tab"
-            active={state.activeTab === 'corridors'}
+            selected={state.activeTab === 'corridors'}
             label="Shared connections"
-            count={state.allGroupedCorridorCount > 0 ? state.allGroupedCorridorCount : undefined}
+            count={sharedConnectionCount > 0 ? sharedConnectionCount.toLocaleString('en-US') : undefined}
             icon={<Layers className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
             onClick={() => state.setActiveTab('corridors')}
           />
 
           <FilterChip
-            role="tab"
-            active={state.activeTab === 'keystones'}
+            selected={state.activeTab === 'keystones'}
             label="Key connectors"
             count={
               state.analysis?.keystoneBridges &&
@@ -149,8 +152,7 @@ export function ConnectionTracerBlock({
           />
 
           <FilterChip
-            role="tab"
-            active={state.activeTab === 'trace'}
+            selected={state.activeTab === 'trace'}
             label="Trace a path"
             icon={<GitBranch className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
             onClick={() => state.setActiveTab('trace')}

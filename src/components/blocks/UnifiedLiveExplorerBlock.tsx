@@ -1,16 +1,14 @@
 import { useMemo } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useLiveExplorer } from '../../hooks/useLiveExplorer';
-import type { DataTableColumn, DataTableRow } from '../../types/visualizations';
+import { useIsPhone } from '../../hooks/useMediaQuery';
+import type { DashboardExploreResponse } from '../../types/entities';
+import type { DataTableRow } from '../../types/visualizations';
 import type { ExplorerRequest } from '../../utils/destinationModel';
 import { formatSourceAttributionLine } from '../../utils/homepageFormatting';
-import { composeOfficialSourceLink } from '../../utils/officialUrlComposer';
-import { ActionDestination } from '../ActionDestination';
-import { CivicLink } from '../CivicLink';
 import { AsyncState } from '../ui/AsyncState';
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
-import { CellSourceToggle } from '../ui/CellSourceToggle';
 import { ControlRow } from '../ui/ControlRow';
 import {
   ResponsiveDataTable,
@@ -18,6 +16,7 @@ import {
 } from '../ui/ResponsiveDataTable';
 import { GlossaryText } from '../ui/TermDef';
 import { ExplorerFilterBar } from './explorer/ExplorerFilterBar';
+import { DataTableCell } from './table/DataTableCell';
 
 interface UnifiedLiveExplorerBlockProps {
   insightId: string;
@@ -27,86 +26,14 @@ interface UnifiedLiveExplorerBlockProps {
   onOpenCatalogTable?: (tableName: string) => void;
 }
 
-function ExplorerCell({
-  row,
-  col,
-  colIdx,
-  rowNumber,
-}: {
-  row: DataTableRow;
-  col: DataTableColumn;
-  colIdx: number;
-  rowNumber: number;
-}) {
-  const val = row.cells[col.key] ?? '';
-  const cellDest = row.cellDestinations?.[col.key];
-  const cellHref = row.cellHrefs?.[col.key];
-  const cellSubtext = row.cellSubtext?.[col.key];
-  const official =
-    !cellDest && !cellHref && Boolean(col.officialIdType)
-      ? composeOfficialSourceLink(val, col.officialIdType ?? col.label)
-      : null;
-
-  const rowContext =
-    row.cells.title ||
-    row.cells.name ||
-    row.cells.agency ||
-    row.cells.entity ||
-    row.cells.subject ||
-    row.cells.summary ||
-    Object.entries(row.cells).find(
-      ([k, v]) => k !== col.key && Boolean(v?.trim())
-    )?.[1];
-
-  return (
-    <>
-      <div
-        className={`inline-flex items-center gap-1.5 ${
-          colIdx === 0 ? 'font-medium text-ink' : 'text-ink-secondary'
-        }`}
-      >
-        {cellDest && cellDest.kind === 'external' ? (
-          <CellSourceToggle
-            link={{ url: cellDest.url, label: cellDest.label ?? `View source for ${val}` }}
-            val={val}
-            mono={col.mono}
-            rowContext={rowContext}
-            rowNumber={rowNumber}
-          />
-        ) : cellDest ? (
-          <ActionDestination destination={cellDest} text={val} accent={col.mono} />
-        ) : cellHref?.url ? (
-          <CellSourceToggle
-            link={cellHref}
-            val={val}
-            mono={col.mono}
-            rowContext={rowContext}
-            rowNumber={rowNumber}
-          />
-        ) : official ? (
-          <CellSourceToggle
-            link={official}
-            val={val}
-            mono={col.mono}
-            rowContext={rowContext}
-            rowNumber={rowNumber}
-          />
-        ) : (
-          <CivicLink
-            text={val}
-            colKey={col.key}
-            colLabel={col.label}
-            accent={col.mono}
-          />
-        )}
-      </div>
-      {cellSubtext && (
-        <div className="mt-0.5 font-sans text-xs font-normal leading-snug text-ink-muted whitespace-normal">
-          {cellSubtext}
-        </div>
-      )}
-    </>
-  );
+function buildSearchedNote(data: DashboardExploreResponse): string | undefined {
+  const totalRows = data.sourceTotalRows ?? 0;
+  if (totalRows <= 0) return undefined;
+  const total = totalRows.toLocaleString('en-US');
+  if (!data.scannedRows) return `Source holds ${total} rows`;
+  return totalRows > data.scannedRows
+    ? `Partial sample (${data.scannedRows.toLocaleString('en-US')} of ${total} rows indexed)`
+    : `${total} indexed rows`;
 }
 
 export function UnifiedLiveExplorerBlock({
@@ -135,6 +62,7 @@ export function UnifiedLiveExplorerBlock({
     endIdx,
     hasFiltersActive,
   } = useLiveExplorer(insightId, submitted, onExplore);
+  const isPhone = useIsPhone();
 
   const responsiveColumns = useMemo<ResponsiveTableColumn<DataTableRow>[]>(() => {
     const cols = data?.columns ?? [];
@@ -161,10 +89,18 @@ export function UnifiedLiveExplorerBlock({
         return Boolean(val && val.trim().length > 0 && val.trim() !== '—');
       },
       renderCell: (row, rowIdx) => (
-        <ExplorerCell row={row} col={col} colIdx={colIdx} rowNumber={rowIdx + 1} />
+        <DataTableCell row={row} col={col} colIdx={colIdx} rowNumber={rowIdx + 1} />
       ),
     }));
   }, [data?.columns]);
+
+  const attribution = data
+    ? formatSourceAttributionLine({
+        sourceTable: data.sourceTable,
+        dataDateLabel,
+        sampledNote: buildSearchedNote(data),
+      })
+    : null;
 
   return (
     <Card
@@ -182,7 +118,7 @@ export function UnifiedLiveExplorerBlock({
             <GlossaryText
               text={
                 data?.subtitle ||
-                'Search matching records, sort any column, browse pages, or export all matching rows as CSV.'
+                'Search matching records, sort the results, browse pages, or export all matching rows as CSV.'
               }
             />
           </p>
@@ -203,9 +139,12 @@ export function UnifiedLiveExplorerBlock({
       <ExplorerFilterBar
         data={data}
         loading={loading}
+        hasFailed={Boolean(error)}
         draftQuery={draftQuery}
         onChangeDraftQuery={setDraftQuery}
         activeFilter={activeFilter}
+        activeSort={activeSort}
+        activeDir={activeDir}
         hasFiltersActive={hasFiltersActive}
         startIdx={startIdx}
         endIdx={endIdx}
@@ -232,7 +171,7 @@ export function UnifiedLiveExplorerBlock({
           variant="rows"
           rows={6}
         />
-      ) : (
+      ) : error && !data?.rows.length ? null : (
         <div className={loading ? 'opacity-70 transition-opacity' : ''}>
           <ResponsiveDataTable
             rows={data?.rows ?? []}
@@ -242,7 +181,7 @@ export function UnifiedLiveExplorerBlock({
             emptyText="No records matched this filter. Try clearing the search or choosing another category."
             sortCol={activeSort}
             sortDir={activeDir}
-            onSort={handleSort}
+            onSort={isPhone ? undefined : handleSort}
           />
         </div>
       )}
@@ -277,27 +216,11 @@ export function UnifiedLiveExplorerBlock({
           </ControlRow>
         </div>
       )}
-      {data &&
-        (() => {
-          const totalRows = data.sourceTotalRows ?? 0;
-          const scannedRows = data.scannedRows ?? 0;
-          const sampledNote =
-            totalRows > scannedRows && scannedRows > 0
-              ? `Partial sample (${scannedRows.toLocaleString('en-US')} of ${totalRows.toLocaleString('en-US')} rows indexed)`
-              : totalRows > 0
-                ? `${totalRows.toLocaleString('en-US')} indexed rows`
-                : undefined;
-          const attribution = formatSourceAttributionLine({
-            sourceTable: data.sourceTable,
-            dataDateLabel,
-            sampledNote,
-          });
-          return attribution ? (
-            <p className="border-t border-line-subtle pt-2.5 font-sans text-xs text-ink-muted">
-              {attribution}
-            </p>
-          ) : null;
-        })()}
+      {attribution && (
+        <p className="border-t border-line-subtle pt-2.5 font-sans text-xs text-ink-muted">
+          {attribution}
+        </p>
+      )}
     </Card>
   );
 }

@@ -1,5 +1,4 @@
 import { ArrowLeft, Database } from 'lucide-react';
-import { getRecordTypeLabel } from '../../data/recordTypeLabels';
 import type { LiveArchetypeDossier } from '../../types/entities';
 import { ActionDestination } from '../ActionDestination';
 import { Button } from '../ui/Button';
@@ -22,20 +21,14 @@ export function DossierEmptyNotice({
   return (
     <Card
       as="section"
-      ariaLabel={
-        dossier.notFound ? 'Record not found' : 'Supporting records availability'
-      }
+      ariaLabel="Supporting records availability"
       className="bg-paper"
     >
       <h2 className="font-editorial font-normal text-xl text-ink">
-        {dossier.notFound
-          ? `No matching ${getRecordTypeLabel(dossier.archetype)} found`
-          : 'No linked records in our data'}
+        No linked records in our data
       </h2>
       <p className="mt-1.5 text-sm leading-relaxed text-ink-secondary max-w-2xl">
-        {dossier.notFound
-          ? `The directory has no exact match for “${dossier.title}”. Search by name or another identifier.`
-          : 'The directory lists this record. Search its name to find related entries in other sources.'}
+        The directory lists this record. Search its name to find related entries in other sources.
       </p>
       <ControlRow className="mt-4">
         <ActionDestination

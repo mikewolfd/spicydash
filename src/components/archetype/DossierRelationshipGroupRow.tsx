@@ -18,6 +18,13 @@ interface DossierRelationshipGroupRowProps {
   mergedDestinations: Record<string, CivicDestination>;
 }
 
+/** The grouping step writes this word when a record carries no role detail; it says nothing to a reader. */
+const NO_DETAIL_PLACEHOLDER = 'Recorded';
+
+function readableDetail(detail: string): string {
+  return detail === NO_DETAIL_PLACEHOLDER ? '' : detail;
+}
+
 function useRelationshipRowData(
   group: GroupedRelationship,
   activeRelationships: GraphEdgeRecord[]
@@ -44,7 +51,14 @@ function useRelationshipRowData(
         })
       : group.dateSummary;
 
-  return { isNomination, nomLink, isMulti, cleanName, contextualDate };
+  return {
+    isNomination,
+    nomLink,
+    isMulti,
+    cleanName,
+    contextualDate,
+    detailSummary: readableDetail(group.detailSummary),
+  };
 }
 
 function RelationshipCounterpartLink({
@@ -90,7 +104,7 @@ export function DossierRelationshipGroupRow({
   activeRelationships,
   mergedDestinations,
 }: DossierRelationshipGroupRowProps) {
-  const { isNomination, nomLink, isMulti, cleanName, contextualDate } =
+  const { isNomination, nomLink, isMulti, cleanName, contextualDate, detailSummary } =
     useRelationshipRowData(group, activeRelationships);
   const panelId = `rel-group-panel-${idx}`;
   const destination = mergedDestinations[group.counterpartId] ?? { kind: 'none' };
@@ -170,7 +184,7 @@ export function DossierRelationshipGroupRow({
         </td>
         <td className="px-4 py-3 align-top text-xs text-ink-secondary max-w-md">
           <div>
-            <span>{group.detailSummary}</span>
+            <span>{detailSummary}</span>
             {group.extraDetailCount > 0 && (
               <span className="ml-1.5 text-ink-muted">
                 <span className="font-mono tabular-nums">+{group.extraDetailCount}</span> more
@@ -207,10 +221,10 @@ export function DossierRelationshipGroupRow({
                       )}
                     </span>
                     <span className="text-ink flex-1 min-w-0">
-                      {entry.detail}
+                      {readableDetail(entry.detail)}
                       {entry.conflictCount > 0 && (
                         <span className="ml-2 font-semibold text-info-ink">
-                          · Source disagreement
+                          Source disagreement
                         </span>
                       )}
                     </span>
@@ -233,7 +247,7 @@ export function DossierRelationshipGroupCard({
   activeRelationships,
   mergedDestinations,
 }: DossierRelationshipGroupRowProps) {
-  const { isNomination, nomLink, isMulti, cleanName, contextualDate } =
+  const { isNomination, nomLink, isMulti, cleanName, contextualDate, detailSummary } =
     useRelationshipRowData(group, activeRelationships);
   const panelId = `rel-group-card-panel-${idx}`;
   const destination = mergedDestinations[group.counterpartId] ?? { kind: 'none' };
@@ -252,8 +266,17 @@ export function DossierRelationshipGroupCard({
       <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
         <div className="min-w-0">
           <dt className="font-medium text-ink-muted">Role</dt>
-          <dd className="mt-0.5 text-link font-medium line-clamp-2">
-            {group.roles.map((r) => (r.count > 1 ? `${r.roleLabel} ×${r.count}` : r.roleLabel)).join(', ')}
+          <dd className="mt-0.5 space-y-1">
+            {group.roles.map((role) => (
+              <div key={role.roleKey}>
+                <span className="font-medium text-link">
+                  {role.count > 1 ? `${role.roleLabel} ×${role.count}` : role.roleLabel}
+                </span>
+                {role.sourceLabel && (
+                  <span className="block text-ink-muted">via {role.sourceLabel}</span>
+                )}
+              </div>
+            ))}
           </dd>
         </div>
         <div className="min-w-0">
@@ -262,11 +285,11 @@ export function DossierRelationshipGroupCard({
             {contextualDate || group.dateSummary || 'Date not listed'}
           </dd>
         </div>
-        {group.detailSummary && (
+        {detailSummary && (
           <div className="col-span-2 min-w-0">
             <dt className="font-medium text-ink-muted">Role details</dt>
             <dd className="mt-0.5 text-ink-secondary">
-              {group.detailSummary}
+              {detailSummary}
               {group.extraDetailCount > 0 && ` (+${group.extraDetailCount} more)`}
             </dd>
           </div>
@@ -308,12 +331,20 @@ export function DossierRelationshipGroupCard({
                 <li key={entry.key}>
                   <div className="font-medium text-link">
                     {entry.roleLabel}{' '}
+                    {entry.count > 1 && (
+                      <span className="font-mono text-ink-muted tabular-nums">
+                        ×{entry.count}{' '}
+                      </span>
+                    )}
                     <span className="font-mono text-ink-muted tabular-nums">
                       ({entry.dateLabel})
                     </span>
                   </div>
-                  {entry.detail && (
-                    <div className="text-ink-secondary">{entry.detail}</div>
+                  {readableDetail(entry.detail) && (
+                    <div className="text-ink-secondary">{readableDetail(entry.detail)}</div>
+                  )}
+                  {entry.conflictCount > 0 && (
+                    <div className="font-semibold text-info-ink">Source disagreement</div>
                   )}
                 </li>
               ))}

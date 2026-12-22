@@ -16,7 +16,54 @@ export interface BubbleScatterVisualProps {
   points: BubblePoint[];
 }
 
-function renderBubbleDetailBar(activePoint: BubblePoint | null) {
+const MAX_BUBBLE_RADIUS = 27;
+const SIZE_KEY_SCALE = 0.5;
+
+/** Circle area is proportional to the value, measured from zero. */
+export function bubbleRadius(value: number, maxValue: number): number {
+  if (!Number.isFinite(value) || value <= 0 || maxValue <= 0) return 0;
+  return MAX_BUBBLE_RADIUS * Math.sqrt(value / maxValue);
+}
+
+/** Axis titles carry a scale note, such as "(log scale)", that does not belong beside one value. */
+function axisName(axisLabel: string): string {
+  return axisLabel.replace(/\s*\((?:log|linear) scale\)\s*$/i, '');
+}
+
+function BubbleSizeKey({ points, maxSize }: { points: BubblePoint[]; maxSize: number }) {
+  const bySize = [...points].sort((a, b) => b.sizeValue - a.sizeValue);
+  const examples = bySize.length > 1 ? [bySize[0], bySize[bySize.length - 1]] : bySize;
+  return (
+    <span className="inline-flex flex-wrap items-center gap-3" data-bubble-size-key="true">
+      <span>Size key, drawn at half size:</span>
+      {examples.map((p) => {
+        const r = bubbleRadius(p.sizeValue, maxSize) * SIZE_KEY_SCALE;
+        const side = Math.ceil(r * 2) + 2;
+        return (
+          <span key={p.id} className="inline-flex items-center gap-1.5">
+            <svg width={side} height={side} className="shrink-0" aria-hidden="true">
+              <circle
+                cx={side / 2}
+                cy={side / 2}
+                r={r}
+                fill="none"
+                stroke="var(--color-chart-axis)"
+                strokeWidth="1.5"
+              />
+            </svg>
+            <span className="font-mono tabular-nums">{p.sizeLabel}</span>
+          </span>
+        );
+      })}
+    </span>
+  );
+}
+
+function renderBubbleDetailBar(
+  activePoint: BubblePoint | null,
+  xAxisLabel: string,
+  yAxisLabel: string
+) {
   if (!activePoint) {
     return (
       <div className="text-xs text-ink-muted">
@@ -40,7 +87,6 @@ function renderBubbleDetailBar(activePoint: BubblePoint | null) {
               <CivicLink
                 text={activePoint.sublabel}
                 destination={activePoint.sublabelDestination}
-                colKey="manufacturer"
               />
             </span>
           )}
@@ -54,10 +100,14 @@ function renderBubbleDetailBar(activePoint: BubblePoint | null) {
           {activePoint.sizeLabel}
         </span>
         <span className="text-ink-secondary">
-          <span className="font-mono tabular-nums">{activePoint.xLabel}</span> patients
+          {axisName(xAxisLabel)}:{' '}
+          <span className="font-mono tabular-nums">{activePoint.xLabel}</span>
         </span>
-        <span className="font-mono tabular-nums font-semibold text-warn-ink">
-          {activePoint.yLabel}
+        <span className="text-ink-secondary">
+          {axisName(yAxisLabel)}:{' '}
+          <span className="font-mono tabular-nums font-semibold text-warn-ink">
+            {activePoint.yLabel}
+          </span>
         </span>
       </div>
     </div>
@@ -90,22 +140,6 @@ function renderBubbleGridAndAxes(params: {
   } = params;
   return (
     <>
-      <line
-        x1={padL + plotW / 2}
-        y1={padT}
-        x2={padL + plotW / 2}
-        y2={padT + plotH}
-        stroke="var(--color-chart-grid)"
-        strokeDasharray="4 4"
-      />
-      <line
-        x1={padL}
-        y1={padT + plotH / 2}
-        x2={padL + plotW}
-        y2={padT + plotH / 2}
-        stroke="var(--color-chart-grid)"
-        strokeDasharray="4 4"
-      />
       {quadrantLabels && (
         <>
           <text
@@ -118,11 +152,14 @@ function renderBubbleGridAndAxes(params: {
             {quadrantLabels.topLeft}
           </text>
           <text
-            x={padL + plotW - 4}
-            y={padT - 8}
+            x={padL + plotW - 6}
+            y={padT + plotH - 8}
             textAnchor="end"
             fontSize="12"
             fill="var(--color-ink-muted)"
+            stroke="var(--color-paper)"
+            strokeWidth={4}
+            paintOrder="stroke"
             className="font-sans"
           >
             {quadrantLabels.bottomRight}
@@ -213,6 +250,8 @@ export function BubbleScatterVisual({
   );
   const { width, height, padL, padT, plotW, plotH, xTicks, yTicks, plotted } = layout;
 
+  const maxSize = Math.max(...points.map((p) => p.sizeValue), 0);
+
   const visibleXTicks = useMemo(() => {
     const kept: typeof xTicks = [];
     for (const tick of xTicks) {
@@ -250,7 +289,10 @@ export function BubbleScatterVisual({
             </span>
           ))}
         </div>
-        <span className="text-xs text-ink-muted">{sizeNote}</span>
+        <span className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-ink-muted">
+          <span>{sizeNote}</span>
+          <BubbleSizeKey points={points} maxSize={maxSize} />
+        </span>
       </div>
 
       <ChartFrame
@@ -260,7 +302,7 @@ export function BubbleScatterVisual({
             : `Bubble scatter plot comparing ${xAxisLabel} and ${yAxisLabel}`
         }
         chartVariant="bubble-scatter"
-        inspector={renderBubbleDetailBar(activePoint)}
+        inspector={renderBubbleDetailBar(activePoint, xAxisLabel, yAxisLabel)}
         inspectorOpen={activePoint !== null}
         onCloseInspector={() => setSelectedIdx(null)}
         tableHeaders={tableHeaders}
@@ -289,8 +331,9 @@ export function BubbleScatterVisual({
             yTicks,
           })}
 
-          {plotted.map(({ pt, cx, cy, r }, idx) => {
+          {plotted.map(({ pt, cx, cy }, idx) => {
             const isActive = safeIdx === idx;
+            const r = bubbleRadius(pt.sizeValue, maxSize);
             return (
               <g
                 key={pt.id}
@@ -302,7 +345,7 @@ export function BubbleScatterVisual({
                 data-chart-item-idx={idx}
                 aria-pressed={isActive}
                 className="cursor-pointer focus:outline-none"
-                aria-label={`${pt.label} by ${pt.sublabel ?? 'manufacturer'}: ${pt.xLabel} patients, ${pt.yLabel} per patient, ${pt.sizeLabel} total`}
+                aria-label={`${pt.label}${pt.sublabel ? `, ${pt.sublabel}` : ''}. ${axisName(xAxisLabel)}: ${pt.xLabel}. ${axisName(yAxisLabel)}: ${pt.yLabel}. Total: ${pt.sizeLabel}`}
                 onClick={() => toggleIdx(idx)}
                 onKeyDown={(e) =>
                   handleChartItemKeyDown({
@@ -324,7 +367,8 @@ export function BubbleScatterVisual({
                 <circle
                   cx={cx}
                   cy={cy}
-                  r={isActive ? r + 2.5 : r}
+                  data-bubble={pt.id}
+                  r={r}
                   fill={pt.color}
                   fillOpacity={isActive ? 0.9 : 0.72}
                   stroke={isActive ? 'var(--color-ink)' : pt.color}

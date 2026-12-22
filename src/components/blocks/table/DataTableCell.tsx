@@ -1,156 +1,68 @@
-import type {
-  DataTableColumn,
-  DataTableRow,
-  InlineCellVisual,
-} from '../../../types/visualizations';
-import { computeDivergingBarMetrics } from '../../../utils/chartMath';
+import type { DataTableColumn, DataTableRow } from '../../../types/visualizations';
 import { composeOfficialSourceLink } from '../../../utils/officialUrlComposer';
 import { ActionDestination } from '../../ActionDestination';
 import { CivicLink } from '../../CivicLink';
 import { CellSourceToggle } from '../../ui/CellSourceToggle';
 
-function renderInlineCellVisual(vis: InlineCellVisual, alignRight: boolean) {
-  if (vis.kind === 'stance' && vis.stanceLabel) {
-    const toneClass =
-      vis.tone === 'forest'
-        ? 'text-link'
-        : vis.tone === 'crimson'
-          ? 'text-err-ink'
-          : vis.tone === 'marigold'
-            ? 'text-warn-ink'
-            : vis.tone === 'teal'
-              ? 'text-info-ink'
-              : 'text-ink-muted';
-    return (
-      <div className={`mt-0.5 font-sans text-xs font-medium ${toneClass}`}>
-        {vis.stanceLabel}
-      </div>
-    );
-  }
-
-  if (vis.kind === 'diverging-bar' && vis.value != null && vis.max != null && vis.max > 0) {
-    const { leftPct, widthPct, isNegative } = computeDivergingBarMetrics(
-      vis.value,
-      vis.max
-    );
-    const fillClass = isNegative ? 'bg-accent' : 'bg-err-solid';
-    const textColor = isNegative ? 'text-link' : 'text-err-ink';
-    return (
-      <div className={`mt-1.5 flex flex-col ${alignRight ? 'items-end' : 'items-start'}`}>
-        <div className="relative h-1.5 w-24 rounded-sm bg-subtle overflow-hidden">
-          <span
-            aria-hidden="true"
-            className="pointer-events-none absolute top-0 bottom-0 left-1/2 w-px bg-line-strong"
-          />
-          <div
-            className={`absolute top-0 bottom-0 rounded-sm ${fillClass}`}
-            style={{ left: `${leftPct}%`, width: `${widthPct}%` }}
-          />
-        </div>
-        {vis.sublabel && (
-          <div className={`mt-0.5 font-mono text-xs tabular-nums ${textColor}`}>
-            {vis.sublabel}
-          </div>
-        )}
-      </div>
-    );
-  }
-
-  if (vis.kind === 'bar' && vis.value != null && vis.max != null && vis.max > 0) {
-    const pct = Math.max(0, Math.min(100, (vis.value / vis.max) * 100));
-    const fillClass =
-      vis.tone === 'marigold'
-        ? 'bg-warn-line'
-        : vis.tone === 'crimson'
-          ? 'bg-err-solid'
-          : vis.tone === 'teal'
-            ? 'bg-info-line'
-            : 'bg-accent';
-    return (
-      <div
-        className={`mt-1.5 flex items-center ${alignRight ? 'justify-end' : 'justify-start'}`}
-      >
-        <div className="h-1.5 w-20 overflow-hidden rounded-sm bg-subtle">
-          <div
-            className={`h-full rounded-sm ${fillClass}`}
-            style={{ width: `${pct}%` }}
-          />
-        </div>
-      </div>
-    );
-  }
-
-  if (
-    vis.kind === 'threshold-bar' &&
-    vis.value != null &&
-    vis.max != null &&
-    vis.max > 0
-  ) {
-    const pct = Math.max(0, Math.min(100, (vis.value / vis.max) * 100));
-    const thresholdPct =
-      vis.threshold != null ? Math.min(100, (vis.threshold / vis.max) * 100) : null;
-    const isOver = vis.threshold != null && vis.value > vis.threshold;
-    const isNear =
-      vis.threshold != null && !isOver && vis.value >= vis.threshold * 0.75;
-    const fillClass = isOver ? 'bg-err-solid' : isNear ? 'bg-warn-line' : 'bg-accent';
-    const textColor = isOver
-      ? 'text-err-ink'
-      : isNear
-        ? 'text-warn-ink'
-        : 'text-ink-muted';
-
-    return (
-      <div className={`mt-1 flex flex-col ${alignRight ? 'items-end' : 'items-start'}`}>
-        <div className="relative h-1.5 w-24 overflow-visible rounded-sm bg-subtle">
-          <div
-            className={`h-full rounded-sm ${fillClass}`}
-            style={{ width: `${pct}%` }}
-          />
-          {thresholdPct != null && (
-            <span
-              title={`${vis.threshold}-day review benchmark`}
-              className="pointer-events-none absolute -top-0.5 -bottom-0.5 w-0.5 bg-line-strong"
-              style={{ left: `${thresholdPct}%` }}
-            />
-          )}
-        </div>
-        {vis.sublabel && (
-          <div className={`mt-0.5 font-mono text-xs tabular-nums ${textColor}`}>
-            {vis.sublabel}
-          </div>
-        )}
-      </div>
-    );
-  }
-
-  return null;
-}
+const OFFICIAL_ID_COLUMN_RE =
+  /^(?:rin|docket|usc|stat|cfr|plaw|table3|gaoReport|bill|cik|ein|bioguide|uei|npi|govinfo)$/i;
 
 export interface DataTableCellProps {
   row: DataTableRow;
   col: DataTableColumn;
   colIdx: number;
   rowNumber?: number;
+  /** Also link values in well-known ID columns that carry no explicit officialIdType. */
+  linkKnownIdColumns?: boolean;
 }
 
-export function DataTableCell({ row, col, colIdx, rowNumber }: DataTableCellProps) {
-  const val = row.cells[col.key] ?? '';
-  const inlineVis = row.inlineVisuals?.[col.key];
-  const cellDest = row.cellDestinations?.[col.key];
-  const cellHref = row.cellHrefs?.[col.key];
-  const cellSubtext = row.cellSubtext?.[col.key];
-  const congressContext = row.cells.congress
-    ? `${col.officialIdType ?? col.label} ${row.cells.congress}`
-    : col.officialIdType ?? col.label;
-  const isExplicitOfficialCol =
+function officialLinkFor(
+  row: DataTableRow,
+  col: DataTableColumn,
+  val: string,
+  linkKnownIdColumns: boolean
+) {
+  if (row.cellHrefs?.[col.key]?.url) return row.cellHrefs[col.key];
+  const isOfficialCol =
     Boolean(col.officialIdType) ||
-    /^(?:rin|docket|usc|stat|cfr|plaw|table3|gaoReport|bill|cik|ein|bioguide|uei|npi|govinfo)$/i.test(
-      col.key
-    );
-  const official =
-    !cellDest && !cellHref && isExplicitOfficialCol
-      ? composeOfficialSourceLink(val, congressContext)
-      : null;
+    (linkKnownIdColumns && OFFICIAL_ID_COLUMN_RE.test(col.key));
+  if (!isOfficialCol) return null;
+  const idType = col.officialIdType ?? col.label;
+  return composeOfficialSourceLink(
+    val,
+    row.cells.congress ? `${idType} ${row.cells.congress}` : idType
+  );
+}
+
+function rowContextFor(row: DataTableRow, colKey: string): string | undefined {
+  return (
+    row.cells.title ||
+    row.cells.name ||
+    row.cells.agency ||
+    row.cells.entity ||
+    row.cells.subject ||
+    row.cells.summary ||
+    Object.entries(row.cells).find(([k, v]) => k !== colKey && Boolean(v?.trim()))?.[1]
+  );
+}
+
+/** One table cell: value, its link or source button, and subtext. Shared by every dashboard table. */
+export function DataTableCell({
+  row,
+  col,
+  colIdx,
+  rowNumber,
+  linkKnownIdColumns = false,
+}: DataTableCellProps) {
+  const val = row.cells[col.key] ?? '';
+  const cellDest = row.cellDestinations?.[col.key];
+  const cellSubtext = row.cellSubtext?.[col.key];
+  const sourceLink =
+    cellDest?.kind === 'external'
+      ? { url: cellDest.url, label: cellDest.label }
+      : cellDest
+        ? null
+        : officialLinkFor(row, col, val, linkKnownIdColumns);
 
   return (
     <>
@@ -159,30 +71,16 @@ export function DataTableCell({ row, col, colIdx, rowNumber }: DataTableCellProp
           colIdx === 0 ? 'font-medium text-ink' : 'text-ink-secondary'
         }`}
       >
-        {cellDest && cellDest.kind !== 'external' ? (
-          <ActionDestination destination={cellDest} text={val} accent={col.mono} />
-        ) : cellDest?.kind === 'external' || cellHref?.url || official ? (
+        {sourceLink ? (
           <CellSourceToggle
-            link={
-              cellDest?.kind === 'external'
-                ? { url: cellDest.url, label: cellDest.label }
-                : (cellHref ?? official)!
-            }
+            link={sourceLink}
             val={val}
             mono={col.mono}
-            rowContext={
-              row.cells.title ||
-              row.cells.name ||
-              row.cells.agency ||
-              row.cells.entity ||
-              row.cells.subject ||
-              row.cells.summary ||
-              Object.entries(row.cells).find(
-                ([k, v]) => k !== col.key && Boolean(v?.trim())
-              )?.[1]
-            }
+            rowContext={rowContextFor(row, col.key)}
             rowNumber={rowNumber}
           />
+        ) : cellDest ? (
+          <ActionDestination destination={cellDest} text={val} accent={col.mono} />
         ) : (
           <CivicLink
             text={val}
@@ -198,7 +96,6 @@ export function DataTableCell({ row, col, colIdx, rowNumber }: DataTableCellProp
           {cellSubtext}
         </div>
       )}
-      {inlineVis && renderInlineCellVisual(inlineVis, col.align === 'right')}
     </>
   );
 }

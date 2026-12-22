@@ -8,10 +8,13 @@ import { Button } from '../../ui/Button';
 import { CardWell } from '../../ui/Card';
 import { FilterChip } from '../../ui/FilterChip';
 import { TracerCorridorCard } from './TracerCorridorCard';
+import type { WithNodeDestinations } from './TracerNodeLink';
+
+const INITIAL_ROWS = 6;
 
 interface TracerCorridorsTabProps {
   displayAnchor: string;
-  analysis: GraphNeighborhoodAnalysis | null;
+  analysis: (GraphNeighborhoodAnalysis & WithNodeDestinations) | null;
   analysisLoading: boolean;
   analysisSlow?: boolean;
   analysisError?: string | null;
@@ -50,6 +53,14 @@ export function TracerCorridorsTab({
   onSwitchToTrace,
   onOpenInTracer,
 }: TracerCorridorsTabProps) {
+  const listedCount = analysis?.strongestLinks.length ?? 0;
+  const partnerCount = Math.max(analysis?.summary.weightedPartnersCount ?? 0, listedCount);
+  const isTopSlice = partnerCount > listedCount;
+  const maxConnectorCount = Math.max(
+    1,
+    ...(analysis?.strongestLinks.map((link) => link.sharedBridgeCount) ?? [])
+  );
+
   return (
     <div className="mt-4">
       {analysisLoading && !analysis ? (
@@ -70,7 +81,7 @@ export function TracerCorridorsTab({
           retryLabel="Retry"
           compact
         />
-      ) : !analysis || corridorItems.length === 0 ? (
+      ) : !analysis || listedCount === 0 ? (
         <CardWell className="text-sm text-ink-secondary">
           No notable two-step connections were found for {displayAnchor}. Try{' '}
           <button
@@ -84,7 +95,13 @@ export function TracerCorridorsTab({
         </CardWell>
       ) : (
         <>
-          {analysis.clusters.length > 1 && (
+          <p className="mb-3 text-xs text-ink-secondary">
+            {isTopSlice
+              ? `Showing the ${listedCount.toLocaleString('en-US')} strongest of ${partnerCount.toLocaleString('en-US')} shared connections. Group counts cover those ${listedCount.toLocaleString('en-US')}.`
+              : `${partnerCount.toLocaleString('en-US')} shared ${partnerCount === 1 ? 'connection' : 'connections'}.`}{' '}
+            Rows that share one connector are combined.
+          </p>
+          {(analysis.clusters.length > 1 || selectedCluster !== 'all') && (
             <div
               role="group"
               aria-label="Filter shared connections by relationship group"
@@ -109,39 +126,47 @@ export function TracerCorridorsTab({
             </div>
           )}
 
-          <div className="divide-y divide-line-subtle rounded-md border border-line bg-paper">
-            {(showAllCorridors ? corridorItems : corridorItems.slice(0, 6)).map(
-              (item) => {
-                const itemId =
-                  item.kind === 'shared-connector'
-                    ? item.id
-                    : item.link.target.id;
-                return (
-                  <TracerCorridorCard
-                    key={itemId}
-                    item={item}
-                    displayAnchor={displayAnchor}
-                    isExpanded={expandedTargetId === itemId}
-                    onToggleExpand={() => onToggleExpand(itemId)}
-                    onOpenInTracer={onOpenInTracer}
-                  />
-                );
-              }
-            )}
-          </div>
+          {corridorItems.length === 0 ? (
+            <CardWell className="text-sm text-ink-secondary">
+              None of the shared connections listed for {displayAnchor} are in this group. Choose “All groups” to see them.
+            </CardWell>
+          ) : (
+            <div className="divide-y divide-line-subtle rounded-md border border-line bg-paper">
+              {(showAllCorridors ? corridorItems : corridorItems.slice(0, INITIAL_ROWS)).map(
+                (item) => {
+                  const itemId =
+                    item.kind === 'shared-connector'
+                      ? item.id
+                      : item.link.target.id;
+                  return (
+                    <TracerCorridorCard
+                      key={itemId}
+                      item={item}
+                      displayAnchor={displayAnchor}
+                      destinations={analysis.destinations}
+                      maxConnectorCount={maxConnectorCount}
+                      isExpanded={expandedTargetId === itemId}
+                      onToggleExpand={() => onToggleExpand(itemId)}
+                      onOpenInTracer={onOpenInTracer}
+                    />
+                  );
+                }
+              )}
+            </div>
+          )}
 
-          {corridorItems.length > 6 && (
+          {corridorItems.length > INITIAL_ROWS && (
             <div className="mt-2.5">
               <Button variant="ghost" size="compact" onClick={onToggleShowAll}>
                 {showAllCorridors
-                  ? 'Show top 6 connections'
-                  : `Show all ${corridorItems.length} connections`}
+                  ? `Show first ${INITIAL_ROWS} rows`
+                  : `Show ${corridorItems.length - INITIAL_ROWS} more ${corridorItems.length - INITIAL_ROWS === 1 ? 'row' : 'rows'}`}
               </Button>
             </div>
           )}
 
           <p className="mt-2.5 text-xs leading-relaxed text-ink-muted">
-            Ranked by how many specific people or organizations connect both sides, giving more weight to focused connectors and skipping broad shared institutions with more than{' '}
+            Bar length is the number of shared connectors. Ranked by how many specific people or organizations connect both sides, giving more weight to focused connectors and skipping broad shared institutions with more than{' '}
             {analysis.summary.hubDegreeThreshold} links.
             {analysis.summary.scannedNeighbors <
               analysis.summary.directConnections &&

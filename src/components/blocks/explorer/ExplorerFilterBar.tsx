@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Download, RotateCcw, Search } from 'lucide-react';
+import { useIsPhone } from '../../../hooks/useMediaQuery';
 import type { DashboardExploreResponse } from '../../../types/entities';
 import type { ExplorerRequest } from '../../../utils/destinationModel';
 import { fetchCsvDownload } from '../../../utils/api';
@@ -10,13 +11,18 @@ import { Button } from '../../ui/Button';
 import { ControlRow, SelectField, TextInput } from '../../ui/ControlRow';
 import { FilterChip } from '../../ui/FilterChip';
 import { StatusBadge } from '../../ui/StatusBadge';
+import { SortSelect } from '../table/SortSelect';
 
 export interface ExplorerFilterBarProps {
   data: DashboardExploreResponse | null;
   loading: boolean;
+  /** The last request failed, so the counts in `data` do not describe it. */
+  hasFailed?: boolean;
   draftQuery: string;
   onChangeDraftQuery: (val: string) => void;
   activeFilter: string;
+  activeSort?: string;
+  activeDir?: 'asc' | 'desc';
   hasFiltersActive: boolean;
   startIdx: number;
   endIdx: number;
@@ -27,9 +33,12 @@ export interface ExplorerFilterBarProps {
 export function ExplorerFilterBar({
   data,
   loading,
+  hasFailed = false,
   draftQuery,
   onChangeDraftQuery,
   activeFilter,
+  activeSort = '',
+  activeDir = 'desc',
   hasFiltersActive,
   startIdx,
   endIdx,
@@ -46,9 +55,13 @@ export function ExplorerFilterBar({
     setExportStatus(null);
   }, [csvHref]);
 
-  const appliedQuery = (data?.query ?? '').trim();
-  const activeFilterCount =
-    (appliedQuery || draftQuery.trim() ? 1 : 0) + (activeFilter !== 'all' ? 1 : 0);
+  const isPhone = useIsPhone();
+  // Only what has been applied counts: text still being typed filters nothing yet.
+  const hasCategoryFilter = activeFilter !== '' && activeFilter !== 'all';
+  const hasAppliedQuery = hasCategoryFilter
+    ? Boolean((data?.query ?? '').trim())
+    : hasFiltersActive;
+  const activeFilterCount = (hasAppliedQuery ? 1 : 0) + (hasCategoryFilter ? 1 : 0);
 
   async function handleExportCsv() {
     if (exporting) return;
@@ -77,7 +90,7 @@ export function ExplorerFilterBar({
     <>
       {data?.tabs && data.tabs.length > 1 && (
         <div
-          role="tablist"
+          role="group"
           aria-label="Dataset views"
           className="flex flex-wrap items-center gap-2 border-b border-line-subtle pb-3"
         >
@@ -86,11 +99,10 @@ export function ExplorerFilterBar({
             return (
               <FilterChip
                 key={tab.id}
-                role="tab"
-                active={isActive}
+                selected={isActive}
                 label={tab.label}
                 onClick={() =>
-                  onPushUpdate({ tab: tab.id, filter: 'all', sort: undefined, page: 1 })
+                  onPushUpdate({ tab: tab.id, filter: 'all', sort: '', page: 1 })
                 }
               />
             );
@@ -137,11 +149,23 @@ export function ExplorerFilterBar({
             </SelectField>
           )}
 
+          {isPhone && data && data.columns.length > 0 && data.totalRows > 1 && (
+            <SortSelect
+              tableTitle={data.title}
+              columns={data.columns}
+              sortCol={activeSort || null}
+              sortDir={activeDir}
+              onSelectSort={(col, dir) =>
+                onPushUpdate({ sort: col ?? '', dir, page: 1 })
+              }
+            />
+          )}
+
           <Button type="submit" variant="primary" disabled={loading}>
             {loading ? 'Searching…' : 'Search'}
           </Button>
 
-          {(hasFiltersActive || activeFilterCount > 0) && (
+          {activeFilterCount > 0 && (
             <>
               <span className="text-xs font-semibold text-link tabular-nums whitespace-nowrap">
                 {activeFilterCount} {activeFilterCount === 1 ? 'filter' : 'filters'} active
@@ -182,7 +206,7 @@ export function ExplorerFilterBar({
         <span role="status" className="font-sans">
           {loading && !data
             ? 'Loading live records…'
-            : data
+            : data && !hasFailed
               ? formatExplorerScopeText({
                   totalMatches: data.totalRows,
                   scannedRows: data.scannedRows,

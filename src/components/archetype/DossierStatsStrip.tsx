@@ -3,10 +3,7 @@ import {
   isPlainLeftClick,
   jumpToSectionById,
 } from '../../utils/destinationModel';
-import {
-  extractSourceTableFromNote,
-  formatSourceAttributionLine,
-} from '../../utils/homepageFormatting';
+import { buildStatSourceCaption, currentPageHref } from '../blocks/statTileProps';
 import { StatGrid } from '../ui/StatGrid';
 import { StatTile } from '../ui/StatTile';
 
@@ -28,18 +25,10 @@ export function DossierStatsStrip({
     <section aria-label="Key record metrics">
       <StatGrid>
         {dossier.stats.map((st) => {
-          const existingText = `${st.label} ${st.plainNote ?? ''} ${st.scopeNote ?? ''}`;
-          const hasPeriodOrDate =
-            /\b(?:FY\s?\d{2,4}|18\d{2}|19\d{2}|20\d{2}|as of|catalog updated|all-time|current)\b/i.test(
-              existingText
-            );
-          const sourceCaption =
-            formatSourceAttributionLine({
-              sourceTable: extractSourceTableFromNote(st.stafferNote),
-              fallbackSourceTable,
-              dataDateLabel: hasPeriodOrDate ? undefined : dataDateLabel,
-              includePrefix: false,
-            }) ?? undefined;
+          const sourceCaption = buildStatSourceCaption(st, {
+            fallbackSourceTable,
+            pageDateLabel: dataDateLabel,
+          });
 
           if (st.targetSectionId) {
             const resolvedTargetId =
@@ -58,7 +47,7 @@ export function DossierStatsStrip({
                 scopeNote={st.scopeNote}
                 sourceCaption={sourceCaption}
                 coverage={st.coverage}
-                href={`#${resolvedTargetId}`}
+                href={currentPageHref()}
                 onClick={(e) => {
                   if (!isPlainLeftClick(e)) return;
                   e.preventDefault();

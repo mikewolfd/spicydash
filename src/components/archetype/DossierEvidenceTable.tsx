@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
-import { RotateCcw, Search } from 'lucide-react';
 import { useIsPhone } from '../../hooks/useMediaQuery';
 import {
   makeWidgetParamPrefix,
   useUrlWidgetParam,
 } from '../../hooks/useUrlWidgetParams';
+import type { CivicDestination } from '../../types/navigation';
 import type {
   DataTableColumn,
   DataTableRow,
@@ -13,18 +13,70 @@ import type {
 import { formatCoverageEmptyMessage } from '../../utils/coverageDisplay';
 import { formatSourceAttributionLine } from '../../utils/homepageFormatting';
 import { composeOfficialSourceLink } from '../../utils/officialUrlComposer';
-import { ActionDestination, SourceLink } from '../ActionDestination';
+import { ActionDestination } from '../ActionDestination';
+import { sortTableRows } from '../blocks/table/sortTableRows';
 import { CivicLink } from '../CivicLink';
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
 import { CellSourceToggle } from '../ui/CellSourceToggle';
-import { ControlRow, TextInput } from '../ui/ControlRow';
+import { ControlRow } from '../ui/ControlRow';
 import { ResponsiveDataTable } from '../ui/ResponsiveDataTable';
 import { GlossaryText } from '../ui/TermDef';
+import { EvidenceTableControls } from './EvidenceTableControls';
 
 const DESKTOP_INITIAL_ROWS = 5;
 const PHONE_INITIAL_ROWS = 4;
 const TABLE_PAGE_STEP = 20;
+const FILTER_MIN_ROWS = 7;
+
+/** `allRowsDestination`: where every matching row can be browsed, when the server knows it. */
+type EvidenceTable = DataTableSection & { allRowsDestination?: CivicDestination };
+
+function describeRowCount(
+  tbl: EvidenceTable,
+  shown: number,
+  matching: number,
+  isFiltered: boolean
+): string {
+  const n = (value: number) => value.toLocaleString('en-US');
+  const loaded = tbl.rows.length;
+  if (tbl.coverage?.state === 'failed' || tbl.fetchFailed) return 'Source query unavailable';
+  if (tbl.coverage?.state === 'not_covered') return 'Outside source coverage';
+  if (tbl.coverage?.state === 'not_loaded') return 'Not loaded';
+  if (tbl.coverage?.state === 'partial_sample' && loaded === 0) {
+    return `Sampled (${n(tbl.coverage.loadedRows)} of ${n(tbl.coverage.sourceTotalRows)} rows checked)`;
+  }
+  if (isFiltered) return `Showing ${n(shown)} of ${n(matching)} filtered rows (${n(loaded)} loaded)`;
+  if (typeof tbl.totalMatches === 'number' && tbl.totalMatches > loaded) {
+    return `Showing ${n(shown)} of ${n(loaded)} loaded (${n(tbl.totalMatches)} total matches)`;
+  }
+  return `Showing ${n(shown)} of ${n(loaded)} ${loaded === 1 ? 'record' : 'records'}`;
+}
+
+function CollapsedEvidenceTable({ tbl, onOpen }: { tbl: EvidenceTable; onOpen: () => void }) {
+  const loaded = tbl.rows.length.toLocaleString('en-US');
+  const noun = tbl.rows.length === 1 ? 'row' : 'rows';
+  const isPartial = typeof tbl.totalMatches === 'number' && tbl.totalMatches > tbl.rows.length;
+  return (
+    <Card id={tbl.id} className="scroll-mt-24">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="font-editorial font-semibold text-xl text-ink">
+            <GlossaryText text={tbl.title} />
+          </h2>
+          <p className="mt-0.5 font-sans text-xs text-ink-secondary">
+            {isPartial
+              ? `${loaded} of ${tbl.totalMatches!.toLocaleString('en-US')} rows loaded`
+              : `${loaded} ${noun} available`}
+          </p>
+        </div>
+        <Button variant="secondary" onClick={onOpen}>
+          Show {loaded} {noun}
+        </Button>
+      </div>
+    </Card>
+  );
+}
 
 function renderEvidenceCellContent(
   tbl: DataTableSection,
@@ -118,7 +170,7 @@ export function DossierEvidenceTable({
   defaultCollapsed = false,
   forceExpanded = false,
 }: {
-  tbl: DataTableSection;
+  tbl: EvidenceTable;
   dataDateLabel?: string;
   fallbackSourceTable?: string;
   defaultCollapsed?: boolean;
@@ -127,7 +179,13 @@ export function DossierEvidenceTable({
   const isPhone = useIsPhone();
   const initialLimit = isPhone ? PHONE_INITIAL_ROWS : DESKTOP_INITIAL_ROWS;
   const paramPrefix = makeWidgetParamPrefix(tbl.id, 'tb');
-  const [filterText, setFilterText] = useUrlWidgetParam(`${paramPrefix}f`, '');
+  const [urlFilterText, setFilterText] = useUrlWidgetParam(`${paramPrefix}f`, '');
+  const [sortCol, setSortCol] = useUrlWidgetParam(`${paramPrefix}s`, '');
+  const [rawSortDir, setSortDir] = useUrlWidgetParam(`${paramPrefix}d`, 'desc');
+  const sortDir: 'asc' | 'desc' = rawSortDir === 'asc' ? 'asc' : 'desc';
+  // Short tables have no filter box, so a filter left in the address must not hide rows.
+  const showFilter = tbl.rows.length >= FILTER_MIN_ROWS;
+  const filterText = showFilter ? urlFilterText : '';
   const [visibleCount, setVisibleCount] = useState(initialLimit);
   const [isOpen, setIsOpen] = useState(!defaultCollapsed || forceExpanded);
 
@@ -142,15 +200,25 @@ export function DossierEvidenceTable({
 
   const filteredRows = useMemo(() => {
     const q = filterText.trim().toLowerCase();
-    if (!q) return tbl.rows;
-    return tbl.rows.filter(
-      (row) =>
-        Object.values(row.cells).some((v) => v.toLowerCase().includes(q)) ||
-        Object.values(row.cellSubtext ?? {}).some((v) =>
-          v.toLowerCase().includes(q)
+    const matching = q
+      ? tbl.rows.filter((row) =>
+          [...Object.values(row.cells), ...Object.values(row.cellSubtext ?? {})].some((v) =>
+            v.toLowerCase().includes(q)
+          )
         )
-    );
-  }, [tbl.rows, filterText]);
+      : tbl.rows;
+    return sortCol ? sortTableRows(matching, sortCol, sortDir) : matching;
+  }, [tbl.rows, filterText, sortCol, sortDir]);
+
+  const selectSort = (col: string | null, dir: 'asc' | 'desc') => {
+    setSortCol(col ?? '');
+    setSortDir(dir);
+  };
+  const toggleHeaderSort = (colKey: string) => {
+    if (colKey === sortCol) return selectSort(colKey, sortDir === 'desc' ? 'asc' : 'desc');
+    const isNumeric = tbl.columns.find((c) => c.key === colKey)?.align === 'right';
+    return selectSort(colKey, isNumeric ? 'desc' : 'asc');
+  };
 
   const displayedRows = filteredRows.slice(0, visibleCount);
   const hasMoreRows = filteredRows.length > displayedRows.length;
@@ -159,20 +227,12 @@ export function DossierEvidenceTable({
     tbl.id === 'recent-executive-orders' ||
     tbl.id === 'agency-executive-orders';
 
-  const countSummary =
-    tbl.coverage?.state === 'failed' || tbl.fetchFailed
-      ? 'Source query unavailable'
-      : tbl.coverage?.state === 'not_covered'
-        ? 'Outside source coverage'
-        : tbl.coverage?.state === 'not_loaded'
-          ? 'Not loaded'
-          : tbl.coverage?.state === 'partial_sample' && tbl.rows.length === 0
-            ? `Sampled (${tbl.coverage.loadedRows.toLocaleString('en-US')} of ${tbl.coverage.sourceTotalRows.toLocaleString('en-US')} rows checked)`
-            : filterText.trim()
-              ? `Showing ${displayedRows.length.toLocaleString('en-US')} of ${filteredRows.length.toLocaleString('en-US')} filtered rows (${tbl.rows.length.toLocaleString('en-US')} loaded)`
-              : typeof tbl.totalMatches === 'number' && tbl.totalMatches > tbl.rows.length
-                ? `Showing ${displayedRows.length.toLocaleString('en-US')} of ${tbl.rows.length.toLocaleString('en-US')} loaded (${tbl.totalMatches.toLocaleString('en-US')} total matches)`
-                : `Showing ${displayedRows.length.toLocaleString('en-US')} of ${tbl.rows.length.toLocaleString('en-US')} ${tbl.rows.length === 1 ? 'record' : 'records'}`;
+  const countSummary = describeRowCount(
+    tbl,
+    displayedRows.length,
+    filteredRows.length,
+    Boolean(filterText.trim())
+  );
 
   const titleColIndex = useMemo(() => {
     const preferred = tbl.columns.findIndex((c) =>
@@ -181,37 +241,17 @@ export function DossierEvidenceTable({
     return preferred >= 0 ? preferred : 0;
   }, [tbl.columns]);
 
-  const emptyText = tbl.coverage
-    ? formatCoverageEmptyMessage(tbl.coverage)
-    : tbl.fetchFailed
-      ? 'Could not retrieve rows from this source right now.'
-      : filterText.trim()
-        ? `No loaded rows match “${filterText.trim()}”.`
-        : 'No matching rows were returned for this record.';
+  const emptyText =
+    filterText.trim() && tbl.rows.length > 0
+      ? `No loaded rows match “${filterText.trim()}”.`
+      : tbl.coverage
+        ? formatCoverageEmptyMessage(tbl.coverage)
+        : tbl.fetchFailed
+          ? 'Could not retrieve rows from this source right now.'
+          : 'No matching rows were returned for this record.';
 
   if (defaultCollapsed && !isOpen) {
-    const totalLabel = (
-      typeof tbl.totalMatches === 'number' && tbl.totalMatches > tbl.rows.length
-        ? tbl.totalMatches
-        : tbl.rows.length
-    ).toLocaleString('en-US');
-    return (
-      <Card id={tbl.id} className="scroll-mt-24">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="min-w-0">
-            <h2 className="font-editorial font-semibold text-xl text-ink">
-              <GlossaryText text={tbl.title} />
-            </h2>
-            <p className="mt-0.5 font-sans text-xs text-ink-secondary">
-              {totalLabel} {tbl.rows.length === 1 ? 'row' : 'rows'} available
-            </p>
-          </div>
-          <Button variant="secondary" onClick={() => setIsOpen(true)}>
-            Show {tbl.rows.length.toLocaleString('en-US')} {tbl.rows.length === 1 ? 'row' : 'rows'}
-          </Button>
-        </div>
-      </Card>
-    );
+    return <CollapsedEvidenceTable tbl={tbl} onOpen={() => setIsOpen(true)} />;
   }
 
   return (
@@ -234,48 +274,19 @@ export function DossierEvidenceTable({
           <span className="font-sans text-xs text-ink-muted">
             {countSummary}
           </span>
-          {tbl.rows.length > 6 && (
-            <ControlRow>
-              <div className="relative w-full sm:w-52">
-                <label htmlFor={`filter-${tbl.id}`} className="sr-only">
-                  Filter {tbl.title}
-                </label>
-                <Search
-                  className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted"
-                  aria-hidden="true"
-                />
-                <TextInput
-                  id={`filter-${tbl.id}`}
-                  type="text"
-                  value={filterText}
-                  onChange={(e) => {
-                    setFilterText(e.target.value);
-                    setVisibleCount(initialLimit);
-                  }}
-                  placeholder="Filter loaded rows..."
-                  className="w-full pl-9"
-                />
-              </div>
-              {filterText.trim().length > 0 && (
-                <>
-                  <span className="text-xs font-semibold text-link tabular-nums whitespace-nowrap">
-                    1 filter active
-                  </span>
-                  <Button
-                    variant="secondary"
-                    size="compact"
-                    onClick={() => {
-                      setFilterText('');
-                      setVisibleCount(initialLimit);
-                    }}
-                  >
-                    <RotateCcw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                    <span>Clear filters</span>
-                  </Button>
-                </>
-              )}
-            </ControlRow>
-          )}
+          <EvidenceTableControls
+            tbl={tbl}
+            matchingRows={filteredRows}
+            showFilter={showFilter}
+            filterText={filterText}
+            onChangeFilter={(text) => {
+              setFilterText(text);
+              setVisibleCount(initialLimit);
+            }}
+            sortCol={sortCol || null}
+            sortDir={sortDir}
+            onSelectSort={selectSort}
+          />
         </div>
       </div>
 
@@ -285,12 +296,15 @@ export function DossierEvidenceTable({
           rowKey={(row, idx) => `${row.id}-${idx}`}
           caption={tbl.title}
           emptyText={emptyText}
+          sortCol={sortCol || null}
+          sortDir={sortDir}
+          onSort={isPhone ? undefined : toggleHeaderSort}
           columns={tbl.columns.map((col, colIdx) => ({
             key: col.key,
             label: col.label,
             align: col.align,
             mono: col.mono,
-            sortable: false,
+            sortable: col.sortable,
             isPrimaryTitle: colIdx === titleColIndex,
             isWideText: Boolean(col.fullWidth),
             hasValue: (row) => Boolean(row.cells[col.key] || row.cellSubtext?.[col.key]),
@@ -345,6 +359,14 @@ export function DossierEvidenceTable({
             )}
           </ControlRow>
         </div>
+      )}
+      {tbl.allRowsDestination && (tbl.totalMatches ?? 0) > tbl.rows.length && (
+        <p className="mt-3 text-sm">
+          <ActionDestination
+            destination={tbl.allRowsDestination}
+            text={`See all ${tbl.totalMatches!.toLocaleString('en-US')} rows`}
+          />
+        </p>
       )}
       <EvidenceTableAttribution
         tbl={tbl}
