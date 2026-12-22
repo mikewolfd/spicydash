@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useMediaQuery } from '../../hooks/useMediaQuery';
 import type { EntityArchetypeId } from '../../types/navigation';
 import type {
   InsightDashboard,
@@ -17,9 +18,13 @@ import { ActionDestination } from '../ActionDestination';
 import { SearchBar } from '../SearchBar';
 import { GlossaryText } from '../ui/TermDef';
 
-const HERO_ENGRAVING_URL =
-  '/src/assets/images/spicygov_civic_engraving_1797349435370.jpg';
+const HERO_ENGRAVING_URL = new URL(
+  '../../assets/images/civic-engraving.webp',
+  import.meta.url
+).href;
 
+// Keys are published identifiers or official names. The catalog generates its own
+// organization ids and can change them in a new release.
 const STARTER_CHIPS: LiveStarterChip[] = [
   { label: 'Medicare', query: 'Medicare', archetype: 'atlas-concept', entityKey: 'Medicare' },
   {
@@ -44,7 +49,7 @@ const STARTER_CHIPS: LiveStarterChip[] = [
     label: 'Eli Lilly',
     query: 'Eli Lilly & Co',
     archetype: 'corporate-family',
-    entityKey: 'org:24d2f6d5d536fbb2',
+    entityKey: 'cik:0000059478',
   },
   {
     label: 'EO 14108',
@@ -56,7 +61,7 @@ const STARTER_CHIPS: LiveStarterChip[] = [
     label: 'Senate Commerce',
     query: 'Senate Committee on Commerce, Science, and Transportation',
     archetype: 'congressional-committee',
-    entityKey: 'org:4c41c16f45592986',
+    entityKey: 'Senate Committee on Commerce, Science, and Transportation',
   },
 ];
 
@@ -82,6 +87,8 @@ export function HomeHeroSection({
   topics = [],
 }: HomeHeroSectionProps) {
   const [imgError, setImgError] = useState(false);
+  // Browsers download images inside hidden elements, so the picture is only added on wide screens.
+  const hasRoomForEngraving = useMediaQuery('(min-width: 64rem)');
 
   return (
     <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-10 items-center pt-6 sm:pt-9 pb-8 sm:pb-10">
@@ -157,17 +164,18 @@ export function HomeHeroSection({
       </div>
 
       <div className="hidden lg:flex lg:col-span-4 items-center justify-end">
-        {!imgError ? (
+        {hasRoomForEngraving && !imgError && (
           <img
             src={HERO_ENGRAVING_URL}
             alt="Pen-and-ink architectural engraving of the U.S. Capitol dome surrounded by oak trees and a golden sun"
-            width={1200}
-            height={896}
+            width={800}
+            height={597}
             referrerPolicy="no-referrer"
             onError={() => setImgError(true)}
             className="w-full max-w-sm h-auto object-contain hero-engraving select-none"
           />
-        ) : (
+        )}
+        {imgError && (
           <div className="flex h-60 w-full max-w-sm items-center justify-center rounded-lg border border-line bg-subtle p-6 text-center">
             <div>
               <div className="font-editorial text-2xl text-link">✳</div>

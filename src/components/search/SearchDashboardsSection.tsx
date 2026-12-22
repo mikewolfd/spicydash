@@ -5,6 +5,7 @@ import {
   buildDestinationHref,
   isPlainLeftClick,
 } from '../../utils/destinationModel';
+import { CardInsight } from '../ui/CardInsight';
 
 export interface SearchDashboardsSectionProps {
   matchingTopics: TopicLens[];
@@ -21,20 +22,26 @@ export function SearchDashboardsSection({
 }: SearchDashboardsSectionProps) {
   const topicVisual = getTopicVisual();
   const TopicIcon = topicVisual.Icon;
+  const heading =
+    matchingInsights.length === 0
+      ? 'Policy topics'
+      : matchingTopics.length === 0
+        ? 'Dashboards'
+        : 'Policy topics and dashboards';
 
   return (
     <section className="mb-8">
       <div className="mb-3 flex items-baseline justify-between gap-2">
         <h2 className="font-editorial font-normal text-xl text-ink">
-          Dashboards and collections
+          {heading}
         </h2>
         <span className="text-xs text-ink-muted tabular-nums">
           {[
+            matchingTopics.length
+              ? `${matchingTopics.length} policy topic${matchingTopics.length === 1 ? '' : 's'}`
+              : '',
             matchingInsights.length
               ? `${matchingInsights.length} dashboard${matchingInsights.length === 1 ? '' : 's'}`
-              : '',
-            matchingTopics.length
-              ? `${matchingTopics.length} collection${matchingTopics.length === 1 ? '' : 's'}`
               : '',
           ]
             .filter(Boolean)
@@ -56,7 +63,7 @@ export function SearchDashboardsSection({
             <div className="min-w-0">
               <div className="inline-flex items-center gap-1.5 text-xs text-ink-secondary">
                 <TopicIcon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span className="font-semibold">Dashboard collection</span>
+                <span className="font-semibold">Policy topic</span>
               </div>
               <div className="mt-1.5 font-editorial text-xl text-ink underline decoration-accent-line underline-offset-2 group-hover:text-link">
                 {topic.name}
@@ -96,9 +103,15 @@ export function SearchDashboardsSection({
                 <div className="mt-1.5 font-editorial text-xl text-ink underline decoration-accent-line underline-offset-2 group-hover:text-link">
                   {insight.title}
                 </div>
-                <div className="mt-0.5 text-xs text-ink-secondary">
-                  {insight.cardSummary || insight.cardHeadline}
-                </div>
+                <CardInsight
+                  insight={insight}
+                  shownText={[insight.title, insight.cardSummary]}
+                />
+                {insight.cardSummary && (
+                  <div className="mt-0.5 text-xs text-ink-secondary">
+                    {insight.cardSummary}
+                  </div>
+                )}
               </div>
               <ArrowRight
                 className="h-4 w-4 shrink-0 text-ink-muted group-hover:text-link"

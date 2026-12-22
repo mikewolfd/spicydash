@@ -76,23 +76,15 @@ export function DrawerOutputPanel({
         baseTitle: formatHumanSourceTableName(previewData.tableName),
         suffix: 'sample',
       });
-      const cols = visibleColumns.map((c) => ({
-        key: c,
-        label: formatPreviewColumnHeading(c),
-      }));
-      const formattedRows = previewData.rows.map((row) => {
-        const out: Record<string, string> = {};
-        for (const col of visibleColumns) {
-          const formatted = formatPreviewCellValue(col, row[col]);
-          out[col] = formatted === '—' ? '' : formatted;
-        }
-        return out;
-      });
-      const csv = buildCsvDocument(cols, formattedRows);
+      // Source column names, values as received and the hidden ID columns, so rows can be joined.
+      const csv = buildCsvDocument(
+        previewData.columns.map((name) => ({ key: name, label: name })),
+        previewData.rows
+      );
       triggerFileDownload(csv, filename, 'text/csv;charset=utf-8');
       setCsvStatus({
         kind: 'ok',
-        message: `Downloaded ${previewData.rows.length.toLocaleString('en-US')} sample ${previewData.rows.length === 1 ? 'row' : 'rows'} to ${filename}.`,
+        message: `Downloaded ${previewData.rows.length.toLocaleString('en-US')} sample ${previewData.rows.length === 1 ? 'row' : 'rows'} to ${filename}, with every column of this preview${technicalColumns.length > 0 ? ' (technical ones included)' : ''}. Long text is shortened; the Parquet file has the full table.`,
       });
     } catch (err) {
       console.error('Drawer sample CSV download failed:', err);

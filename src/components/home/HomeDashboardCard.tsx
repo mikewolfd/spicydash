@@ -6,6 +6,7 @@ import {
   isPlainLeftClick,
 } from '../../utils/destinationModel';
 import { formatDashboardCard } from '../../utils/homepageFormatting';
+import { CardInsight } from '../ui/CardInsight';
 
 interface HomeDashboardCardProps {
   insight: InsightDashboard;
@@ -54,6 +55,8 @@ export function HomeDashboardCard({
         <h3 className="mt-2.5 font-editorial font-normal text-xl leading-snug text-ink group-hover:text-link group-hover:underline decoration-accent-line underline-offset-2">
           {card.heading}
         </h3>
+
+        <CardInsight insight={insight} shownText={[card.heading, card.detail]} />
 
         <p className="mt-2 text-xs leading-relaxed text-ink-secondary">
           {card.detail}
