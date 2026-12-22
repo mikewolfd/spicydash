@@ -4,7 +4,7 @@ import type { GraphEdgeRecord } from '../../../types/graph.ts';
 import type { Person } from '../../directory.ts';
 import type { RefspecAgencyRow } from '../../graph/graphTypes.ts';
 import { filterSortPaginateExplorerRows } from '../explorerCore.ts';
-import { createMemberSeatLookup } from './memberSeatLookup.ts';
+import { createMemberSeatLookup } from '../../memberSeatLookup.ts';
 import { transformInsiderLinkRows } from './ownershipInterlocksExplorer.ts';
 import { parseSourceStatements, transformSourceConflictRows } from './preFlaggedConflictsExplorer.ts';
 import { transformRevolvingDoorExplorerRows } from './revolvingDoorExplorer.ts';

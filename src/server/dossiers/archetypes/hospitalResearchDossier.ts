@@ -14,7 +14,7 @@ import { readRowsByRowGroupKey } from '../../core/parquetSlice.ts';
 import { logDegradedRead } from '../../logger.ts';
 import { getLiveManifest } from '../../manifestService.ts';
 import type { RawDossierRow } from '../dossierHelpers.ts';
-import { readCompleteDossierTable } from '../fullTableReads.ts';
+import { readCompleteDossierTable, readRequiredDossierTable } from '../fullTableReads.ts';
 import { isUnreadCoverage } from '../reportedValues.ts';
 
 /** Where form CMS-2552-10 holds the hospital's own name and address (Worksheet S-2, Part I). */
@@ -293,7 +293,7 @@ export async function buildHospitalResearchDossier(
 ): Promise<LiveArchetypeDossier | null> {
   // Relationship-graph IDs belong to universities and other organizations, never to a hospital report.
   if (/^org:/i.test(key.trim())) return null;
-  const { rows: allReports } = await readCompleteDossierTable('hospital_cost_reports', [
+  const { rows: allReports } = await readRequiredDossierTable('Hospital cost reports', 'hospital_cost_reports', [
     'report_id', 'ccn', 'form', 'cohort_year', 'fiscal_begin', 'fiscal_end',
   ]);
   const reports = findHospitalReports(allReports, key);

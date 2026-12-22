@@ -11,7 +11,7 @@ import {
 import { getRecordTypeLabel } from '../../data/recordTypeLabels.ts';
 import { profileDestinations } from '../graph/graphIndexBuilders.ts';
 import type { MultiCatalogDataCache } from '../graph/graphTypes.ts';
-import { resolveExactEntityId } from './exactEntityIds.ts';
+import { isDirectoryRecordType, resolveExactEntityId } from './exactEntityIds.ts';
 
 export interface ArchetypeDossierContext {
   spec: ArchetypeSpec;
@@ -161,6 +161,7 @@ function resolveExactGraphNodeId(
     return (norm && data.externalEntityIdMap?.get(`${sys}:${norm}`)) || null;
   };
 
+  if (!isDirectoryRecordType(archetype)) return null;
   for (const ident of identifiers) {
     const val = (ident.value ?? '').trim();
     if (!val) continue;

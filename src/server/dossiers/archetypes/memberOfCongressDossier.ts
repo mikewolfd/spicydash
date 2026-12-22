@@ -18,7 +18,7 @@ import { readRowsByRowGroupKey } from '../../core/parquetSlice.ts';
 import { logDegradedRead } from '../../logger.ts';
 import { getLiveManifest } from '../../manifestService.ts';
 import { parseDossierSortableDate, type RawDossierRow } from '../dossierHelpers.ts';
-import { readCompleteDossierTable } from '../fullTableReads.ts';
+import { readCompleteDossierTable, readRequiredDossierTable } from '../fullTableReads.ts';
 import { countCoverage, isUnreadCoverage } from '../reportedValues.ts';
 import {
   buildSameNameChoicesDossier,
@@ -560,7 +560,7 @@ export async function buildMemberOfCongressDossier(
   key: string,
   rollupMode: RollupMode
 ): Promise<LiveArchetypeDossier | null> {
-  const { rows: members } = await readCompleteDossierTable('members', MEMBER_COLUMNS);
+  const { rows: members } = await readRequiredDossierTable('Members of Congress', 'members', MEMBER_COLUMNS);
   const { matches, exact } = findMemberCandidates(members, key);
   if (matches.length === 0) return null;
   if (!exact || matches.length > 1) {

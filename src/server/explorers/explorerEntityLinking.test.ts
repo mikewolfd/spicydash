@@ -4,7 +4,7 @@ import { buildCsrGraphIndex } from '../../utils/csrGraphIndex.ts';
 import type { Person } from '../directory.ts';
 import type { MultiCatalogDataCache, OrgEntityMeta } from '../graph/graphTypes.ts';
 import { normalizeCourtKey } from './courtKeys.ts';
-import { createMemberSeatLookup } from './datasets/memberSeatLookup.ts';
+import { createMemberSeatLookup } from '../memberSeatLookup.ts';
 import { getExplorerEntityLookup } from './explorerEntityLinking.ts';
 
 function lookupFor(orgs: Partial<OrgEntityMeta>[], people: Partial<Person>[] = []) {

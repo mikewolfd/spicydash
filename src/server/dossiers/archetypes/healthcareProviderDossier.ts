@@ -14,7 +14,7 @@ import { readRowsByRowGroupKey } from '../../core/parquetSlice.ts';
 import { logDegradedRead } from '../../logger.ts';
 import { getLiveManifest } from '../../manifestService.ts';
 import { buildNotFoundDossier } from '../dossierContext.ts';
-import type { RawDossierRow } from '../dossierHelpers.ts';
+import { requireReadableSource, type RawDossierRow } from '../dossierHelpers.ts';
 import { isUnreadCoverage, sumReported } from '../reportedValues.ts';
 import { fmtReportedUsd } from '../../reportedText.ts';
 
@@ -284,6 +284,10 @@ export async function buildHealthcareProviderDossier(
       'general_amount_usd', 'research_amount_usd', 'associated_research_amount_usd',
     ]),
   ]);
+  if (medicare.rows.length === 0 && industry.rows.length === 0) {
+    requireReadableSource(medicare, 'Medicare provider payments');
+    requireReadableSource(industry, 'Drug and device company payments');
+  }
   return transformHealthcareProviderDossier(
     spec,
     npi,

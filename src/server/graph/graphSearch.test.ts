@@ -224,3 +224,21 @@ test('two candidates of one name are told apart by the race each ran in', async 
   ]));
   assert.deepEqual(res.matches.map((m) => m.matchReason), ['Name', 'Name']);
 });
+
+test('a law links to its bill when the index lists the law number on another row of the same name', async () => {
+  const bill = (key: string, publicLaw: string) => ({
+    key, archetype: 'bill-diff' as const, archetypeLabel: 'Bill', engineGroup: 'legal-policy' as const,
+    title: 'Laken Riley Act', subtitle: '', catalog: 'spicygov' as const, rank: { publicLaw },
+  });
+  const billOf = async (acts: { name: string; law: string }[], bills: ReturnType<typeof bill>[]) => {
+    const res = await search({ acts }, 'laken riley act', sourcesOf({ matches: bills }));
+    const law = res.matches.find((m) => m.archetype === 'popular-act');
+    assert.ok(law);
+    return law.relatedHref;
+  };
+  const code = { name: 'Laken Riley Act', law: '8 U.S.C. 1101' };
+  assert.equal(await billOf([code, { name: 'Laken Riley Act', law: '119-1' }], [bill('119-s-5', '119-1')]), '#/entity/bill-diff/119-s-5');
+  // When two public laws share the name, neither is stated as this one.
+  const twoLaws = [{ name: 'Laken Riley Act', law: '119-1' }, { name: 'Laken Riley Act', law: '118-9' }, code];
+  assert.equal(await billOf(twoLaws, [bill('119-s-5', '119-1')]), undefined);
+});

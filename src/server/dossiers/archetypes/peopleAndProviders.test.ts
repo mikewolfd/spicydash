@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { ALL_ARCHETYPES } from '../../../data/archetypeRegistry.ts';
 import { buildHealthcareProviderDossier, transformHealthcareProviderDossier } from './healthcareProviderDossier.ts';
+import { transformHouseTradeExplorerRows } from '../../explorers/datasets/threeBranchTradingExplorer.ts';
+import { createMemberSeatLookup } from '../../memberSeatLookup.ts';
 import { buildMemberTradeDisclosures, type MemberTradeSources } from './memberDisclosures.ts';
 import {
   buildMemberDossierTables,
@@ -95,6 +97,29 @@ describe('member stock trades', () => {
     });
     assert.equal(buildMemberTradeDisclosures('D000624', sources, terms, members).stat?.value, '2');
     assert.equal(buildMemberTradeDisclosures('D000355', sources, terms, members).stat?.value, 'None found');
+  });
+
+  it('keeps a report filed under the old district number after a new map, as the dashboard does', () => {
+    const term = (district: string, start: string, end: string) => ({ bioguide_id: 'P000197', term_type: 'rep', term_state: 'CA', term_district: district, term_start: start, term_end: end });
+    const terms = [term('12', '2021-01-03', '2023-01-03'), term('11', '2023-01-03', '2025-01-03')];
+    const members = [{ bioguide_id: 'P000197', name_first: 'Nancy', name_last: 'Pelosi' }];
+    const filing = { filing_id: 'f1', filing_type: 'P', last: 'Pelosi', state_district: 'CA12', filing_date: '2023-01-12' };
+    const reports = [{ report_id: 'r1', filing_id: 'f1', extraction_status: 'native_layout', source_uri: '' }];
+    const trade = (transaction_date_raw: string) => ({ report_id: 'r1', transaction_date_raw, asset_raw: 'Google [ST]', action_raw: 'S', amount_raw: '$1,001 - $15,000' });
+    const page = buildMemberTradeDisclosures('P000197', houseSources({ filings: [filing], reports, transactions: [trade('12/28/2022'), trade('01/05/2023')] }), terms, members);
+    assert.equal(page.stat?.value, '2');
+
+    const seats = createMemberSeatLookup(
+      { people: { byId: new Map([['p', { bioguide: 'P000197', name: 'Nancy Pelosi', terms: terms.map((t) => ({ chamber: 'House', state: 'CA', district: Number(t.term_district), party: '', start: t.term_start, end: t.term_end })) }]]) } },
+      'House'
+    );
+    const rows = transformHouseTradeExplorerRows([trade('12/28/2022'), trade('01/05/2023')], [{ report_id: 'r1', filer_name_raw: 'Hon. Nancy Pelosi', state_district_raw: 'CA12', signed_date_raw: '01/12/2023' }], seats);
+    assert.equal(rows.filter((r) => r.cellDestinations?.filer).length, 2);
+
+    // Every trade falls after the move, so nobody held that seat: the reader is told.
+    const late = buildMemberTradeDisclosures('P000197', houseSources({ filings: [filing], reports, transactions: [trade('01/05/2023')] }), terms, members);
+    assert.equal(late.stat?.value, 'None found');
+    assert.match(late.stat?.plainNote ?? '', /1 more report has this last name and state/);
   });
 
   it('separates two sitting senators with one surname by first name', () => {

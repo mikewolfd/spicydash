@@ -14,7 +14,7 @@ import { readRowsByRowGroupKey } from '../../core/parquetSlice.ts';
 import { logDegradedRead } from '../../logger.ts';
 import { getLiveManifest } from '../../manifestService.ts';
 import type { RawDossierRow } from '../dossierHelpers.ts';
-import { readCompleteDossierTable } from '../fullTableReads.ts';
+import { readRequiredDossierTable } from '../fullTableReads.ts';
 import { isUnreadCoverage } from '../reportedValues.ts';
 import {
   buildSameNameChoicesDossier,
@@ -226,7 +226,7 @@ export async function buildHearingVideoDossier(
   key: string,
   rollupMode: RollupMode
 ): Promise<LiveArchetypeDossier | null> {
-  const { rows } = await readCompleteDossierTable('hearing_transcripts', [
+  const { rows } = await readRequiredDossierTable('Congressional hearings', 'hearing_transcripts', [
     'package_id', 'congress', 'chamber', 'title', 'date_issued', 'held_date', 'jacket_number', 'witnesses', 'last_modified',
   ]);
   const hearings = latestRevisionPerHearing(rows);

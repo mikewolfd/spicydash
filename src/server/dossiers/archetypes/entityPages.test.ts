@@ -12,6 +12,7 @@ import {
   buildCandidateMatchesDossier,
   buildNotFoundDossier,
 } from '../dossierContext.ts';
+import { resolveRelationshipOwner } from '../../graph/graphQueries.ts';
 import { buildEntityGraphSummaryAndStats } from './entityGraphDossierTransforms.ts';
 import { resolveEntityGraphRecord } from './entityGraphResolver.ts';
 import {
@@ -106,6 +107,24 @@ describe('which record a key opens', () => {
   });
 });
 
+describe('whose relationships a page lists', () => {
+  const owner = (archetype: EntityArchetypeId, key: string) =>
+    resolveRelationshipOwner(makeData(), archetype, key).canonicalId;
+
+  it('reads a number by the numbering system of the record type', () => {
+    assert.equal(owner('corporate-family', '59478'), LILLY[0]);
+    // The same digits as Lilly's SEC number, but these are a judge, a rule and a hospital.
+    assert.equal(owner('federal-judge', '59478'), undefined);
+    assert.equal(owner('federal-rule', '59478'), undefined);
+    assert.equal(owner('hospital-research', '59478'), undefined);
+  });
+
+  it('finds nobody for a bill or a place', () => {
+    assert.equal(owner('bill-diff', '118-hr-82'), undefined);
+    assert.equal(owner('place-district', 'VA'), undefined);
+  });
+});
+
 describe('what a page says about its relationships', () => {
   const labels = (archetype: EntityArchetypeId, key: string) =>
     describeRecord(archetype, key).stats.slice(1).map((x) => `${x.label}: ${x.value} ${x.unit}`);
@@ -140,6 +159,17 @@ describe('attaching relationships to a specialized profile', () => {
   it('never uses a name, even one that is unique in the graph', () => {
     assert.equal(attachedTo('foreign-principal', 'Vermeer Equipment of Texas, LLC'), undefined);
     assert.equal(attachedTo('healthcare-provider', '1992903769', 'Barry M. Hartman'), undefined);
+  });
+
+  it('never brings in the relationships of a person or organization that a record only mentions', () => {
+    const data = makeData();
+    data.externalEntityIdMap!.set('bioguide:h000001', HARTMAN[0]);
+    const withId = (archetype: EntityArchetypeId, key: string, label: string, value: string) =>
+      attachGraphConnectionsToDossier(data, {
+        ...profile(archetype, key, key), identifiers: [{ label, value, system: 'plain' }],
+      }).graphNodeId;
+    assert.equal(withId('bill-diff', '118-hr-82', 'Sponsor Bioguide', 'H000001'), undefined);
+    assert.equal(withId('member-of-congress', 'H000001', 'Bioguide', 'H000001'), HARTMAN[0]);
   });
 
   it('attaches nobody to a page that lists several records', () => {

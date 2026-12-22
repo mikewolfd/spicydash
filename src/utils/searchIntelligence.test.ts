@@ -350,7 +350,7 @@ test('"filings" and "votes" open the dashboard of the subject in front of them',
   assert.equal(target('bankruptcy filings'), 'bankruptcy-filings');
   assert.equal(target('supreme court votes'), 'supreme-court-cases');
   assert.equal(stripIntentModifier('boeing donations')?.destination?.tab, 'contributions');
-  assert.equal(stripIntentModifier('boeing grants')?.destination?.tab, 'awards');
+  assert.equal(stripIntentModifier('boeing grants')?.destination?.tab, 'recipients');
 });
 
 const organization = (key: string, over: Partial<RankableSearchMatch> = {}): RankableSearchMatch => ({

@@ -147,7 +147,7 @@ export async function readWholeDossierTable(
  * A profile must not say "not found" when its main source could not be read.
  * Throwing lets the route answer with a retryable error instead.
  */
-export function requireReadableSource(slice: DossierSliceResult, sourceLabel: string): void {
+export function requireReadableSource(slice: Pick<DossierSliceResult, 'coverage'>, sourceLabel: string): void {
   if (slice.coverage.state === 'failed' || slice.coverage.state === 'not_loaded') {
     throw new Error(`${sourceLabel} could not be read: ${slice.coverage.reason ?? 'unknown reason'}`);
   }

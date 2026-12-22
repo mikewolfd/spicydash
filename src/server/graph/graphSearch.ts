@@ -33,6 +33,7 @@ import {
   buildAgencyMatch,
   buildOrganizationMatch,
   buildPopularActMatch,
+  publicLawByName,
   collectAgencyMatches,
   collectCommitteeMatches,
   collectDirectoryNameMatches,
@@ -275,7 +276,7 @@ async function resolveAliasTarget(
     }
     case 'popular-act': {
       const act = data.popularActs.find((a) => isNamed(a.name));
-      return act && buildPopularActMatch(act);
+      return act && buildPopularActMatch(act, publicLawByName(data.popularActs, new Set([act.name])).get(act.name));
     }
     case 'member-of-congress': {
       const person = data.people.byExternal.get((target.entityKey ?? '').toLowerCase());

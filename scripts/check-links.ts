@@ -7,6 +7,7 @@
  * exist, requests it, and fails when a page is gone (404 or 410) or its site has no such host.
  * Sites that refuse scripts (401, 403, 429) or are down for now are listed, not failed.
  */
+import { get } from 'node:https';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -67,20 +68,19 @@ export function listSampleLinks(): string[] {
   return [...composed, bill.url, composeFccProceedingUrl('17-108'), composeFccFilingUrl('26110087430')];
 }
 
-async function requestLink(url: string): Promise<{ verdict: LinkVerdict; detail: string }> {
-  try {
-    const res = await fetch(url, {
-      redirect: 'follow',
-      signal: AbortSignal.timeout(20_000),
-      headers: { 'User-Agent': 'official-link-check' },
+/** Asks for the page and reads only its status. A redirect counts as found. */
+function requestLink(url: string): Promise<{ verdict: LinkVerdict; detail: string }> {
+  return new Promise((resolve) => {
+    const request = get(url, { timeout: 20_000, headers: { 'User-Agent': 'official-link-check' } }, (res) => {
+      const status = res.statusCode ?? 0;
+      res.destroy();
+      resolve({ verdict: judgeLinkStatus(status), detail: `HTTP ${status}` });
     });
-    await res.body?.cancel();
-    return { verdict: judgeLinkStatus(res.status), detail: `HTTP ${res.status}` };
-  } catch (err) {
-    const cause = err instanceof Error && err.cause instanceof Error ? err.cause : err;
-    const detail = cause instanceof Error ? cause.message : String(cause);
-    return { verdict: /ENOTFOUND/.test(detail) ? 'gone' : 'unclear', detail };
-  }
+    request.on('timeout', () => request.destroy(new Error('no answer in 20 seconds')));
+    request.on('error', (err) =>
+      resolve({ verdict: /ENOTFOUND/.test(err.message) ? 'gone' : 'unclear', detail: err.message })
+    );
+  });
 }
 
 async function main(): Promise<void> {

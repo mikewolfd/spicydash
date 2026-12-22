@@ -36,6 +36,7 @@ import {
   type DatedGraphEdge,
   type DestinationDirectory,
 } from './graphIndexBuilders.ts';
+import { isDirectoryRecordType, resolveExactEntityId } from '../dossiers/exactEntityIds.ts';
 import { getMultiCatalogData } from './graphStore.ts';
 import type { MultiCatalogDataCache } from './graphTypes.ts';
 
@@ -65,72 +66,45 @@ export function humanizeRelationshipEndpointLabel(
   return `Unnamed record${recorded}`;
 }
 
-function resolveCanonicalRelationshipEntity(
+/**
+ * The directory record a page is about. An official ID is read by the record type's own numbering
+ * systems, because one number can be a judge in one system and a company in another.
+ */
+export function resolveRelationshipOwner(
   data: MultiCatalogDataCache,
   archetype: EntityArchetypeId,
   key: string
 ): { canonicalId?: string; entityTitle: string } {
-  const lowerKey = key.toLowerCase();
-  const normKey = normalizeEntityMatchText(key);
-
   if (archetype === 'federal-agency' || data.agencyByOrg.has(key)) {
     const agency = data.agencyByOrg.get(key) ?? findAgencyRecord(data.agencies, key);
     if (agency) {
       return { canonicalId: data.agencyOrg.get(agency.resource_iri), entityTitle: agency.name };
     }
   }
-
-  const extId =
-    data.orgIdByExternalId.get(lowerKey) ??
-    data.orgIdByExternalId.get(`cik:${lowerKey.padStart(10, '0')}`) ??
-    data.committeeOrgIdByCode.get(lowerKey);
-  const org = data.orgMetaById.get(key) ?? (extId ? data.orgMetaById.get(extId) : undefined);
-  if (org) {
-    return { canonicalId: org.orgId, entityTitle: org.canonicalName };
-  }
-
-  const comm =
-    data.committees.lookup(key) ?? uniqueCommitteeByName(data.congressionalCommittees, normKey);
-  if (comm) {
-    return {
-      canonicalId: data.committeeOrgIdByCode.get(comm.system_code.toLowerCase()),
-      entityTitle: comm.name,
-    };
-  }
-
-  const person = data.people.byId.get(lowerKey) ?? data.people.byExternal.get(lowerKey);
-  if (person) {
-    return { canonicalId: person.id, entityTitle: person.name };
-  }
-
-  const xwalk = data.externalEntityIdMap;
-  if (xwalk) {
-    const xHit =
-      (archetype === 'member-of-congress' ? xwalk.get(`bioguide:${lowerKey}`) : undefined) ??
-      (archetype === 'federal-judge'
-        ? xwalk.get(`fjc:${lowerKey}`) ?? xwalk.get(`courtlistener_person:${lowerKey}`)
-        : undefined) ??
-      (archetype === 'court'
-        ? xwalk.get(`courtlistener_court:${lowerKey}`) ?? xwalk.get(`pacer_pcl_court:${lowerKey}`)
-        : undefined) ??
-      xwalk.get(`sec:${lowerKey}`) ??
-      xwalk.get(`sec:${lowerKey.padStart(10, '0')}`) ??
-      xwalk.get(`sam:${lowerKey}`) ??
-      xwalk.get(`fec_committee:${lowerKey}`) ??
-      xwalk.get(`ein:${lowerKey.replace(/\D/g, '')}`);
-    if (xHit) {
-      const p = data.people.byId.get(xHit);
-      const o = data.orgMetaById.get(xHit);
-      return { canonicalId: xHit, entityTitle: p?.name ?? o?.canonicalName ?? key };
+  if (archetype === 'congressional-committee') {
+    const committee =
+      data.committees.lookup(key) ??
+      uniqueCommitteeByName(data.congressionalCommittees, normalizeEntityMatchText(key));
+    if (committee) {
+      return {
+        canonicalId: data.committeeOrgIdByCode.get(committee.system_code.toLowerCase()),
+        entityTitle: committee.name,
+      };
     }
   }
-
-  const node = data.csrIndex.resolveNode(key);
-  if (node) {
-    return { canonicalId: node.id, entityTitle: node.label };
-  }
-
-  return { canonicalId: undefined, entityTitle: key };
+  const node = data.csrIndex.getNodeById(key);
+  const id =
+    node?.id ??
+    (data.orgMetaById.has(key) ? key : undefined) ??
+    data.people.byId.get(key.toLowerCase())?.id ??
+    resolveExactEntityId(data, archetype, key) ??
+    undefined;
+  if (!id) return { canonicalId: undefined, entityTitle: key };
+  return {
+    canonicalId: id,
+    entityTitle:
+      data.people.byId.get(id)?.name ?? data.orgMetaById.get(id)?.canonicalName ?? node?.label ?? key,
+  };
 }
 
 interface RelationshipPageParams {
@@ -318,11 +292,13 @@ export async function getEntityRelationshipsPage(params: {
 > {
   const data = await getMultiCatalogData();
   const key = params.key.trim().slice(0, 1024);
-  const { canonicalId, entityTitle } = resolveCanonicalRelationshipEntity(data, params.archetype, key);
+  const { canonicalId, entityTitle } = resolveRelationshipOwner(data, params.archetype, key);
 
-  const match = canonicalId
-    ? null
-    : resolveEntityGraphMatch(data.edges, key, { maxRows: Number.MAX_SAFE_INTEGER });
+  // A bill, rule or place has no relationships of its own, and its key is not a name to search for.
+  const canMatchByName = !canonicalId && isDirectoryRecordType(params.archetype) && !/^\d+$/.test(key);
+  const match = canMatchByName
+    ? resolveEntityGraphMatch(data.edges, key, { maxRows: Number.MAX_SAFE_INTEGER })
+    : null;
   const rawAllEdges =
     match?.edges ??
     data.edges.filter((e) => e.subjectId === canonicalId || e.objectId === canonicalId);

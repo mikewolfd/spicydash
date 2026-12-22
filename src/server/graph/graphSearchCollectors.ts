@@ -398,7 +398,27 @@ export function collectOfficialIdMatches(
 
 // ---- Named laws
 
-export function buildPopularActMatch(act: RefspecPopularActRow, statedAcronym = false): RankableSearchMatch {
+const PUBLIC_LAW_NUMBER = /^\d{2,3}-\d+$/;
+
+/**
+ * The public law number of each name. The index lists a law in several rows, one with the law
+ * number and others with its places in the U.S. Code, so the number is taken from any of them.
+ * A name that more than one public law uses gets none.
+ */
+export function publicLawByName(acts: RefspecPopularActRow[], names: ReadonlySet<string>): Map<string, string> {
+  const numbers = new Map<string, Set<string>>();
+  for (const { name, table3_key } of acts) {
+    if (!names.has(name) || !PUBLIC_LAW_NUMBER.test(table3_key)) continue;
+    numbers.set(name, (numbers.get(name) ?? new Set()).add(table3_key));
+  }
+  return new Map([...numbers].flatMap(([name, laws]) => (laws.size === 1 ? [[name, [...laws][0]] as const] : [])));
+}
+
+export function buildPopularActMatch(
+  act: RefspecPopularActRow,
+  publicLaw: string | undefined,
+  statedAcronym = false
+): RankableSearchMatch {
   return {
     key: act.name,
     archetype: 'popular-act',
@@ -410,7 +430,7 @@ export function buildPopularActMatch(act: RefspecPopularActRow, statedAcronym = 
     rank: {
       statedAcronym,
       hasCitation: Boolean(act.usc_title || act.statutes_at_large_volume || act.table3_key),
-      ...(/^\d{2,3}-\d+$/.test(act.table3_key) ? { publicLaw: act.table3_key } : {}),
+      ...(publicLaw ? { publicLaw } : {}),
     },
   };
 }
@@ -489,7 +509,11 @@ export function matchPopularActSearchRows(
   const ranked = Array.from(bestByName.values()).sort(
     (a, b) => b.priority - a.priority || a.act.name.length - b.act.name.length
   );
-  return collected(ranked.map(({ act, statedAcronym }) => buildPopularActMatch(act, statedAcronym)), LAW_LIMIT);
+  const laws = publicLawByName(popularActs, new Set(bestByName.keys()));
+  return collected(
+    ranked.map(({ act, statedAcronym }) => buildPopularActMatch(act, laws.get(act.name), statedAcronym)),
+    LAW_LIMIT
+  );
 }
 
 // ---- Committees

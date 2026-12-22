@@ -17,8 +17,8 @@ import {
 import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
 import type { CoverageState } from '../../../types/coverage.ts';
 import { formatUsdCompact } from '../../../utils/formatters.ts';
-import { withAsOfDate, type RawDossierRow } from '../dossierHelpers.ts';
-import { readCompleteDossierTable } from '../fullTableReads.ts';
+import { requireReadableSource, withAsOfDate, type RawDossierRow } from '../dossierHelpers.ts';
+import { readCompleteDossierTable, readRequiredDossierTable } from '../fullTableReads.ts';
 import { countCoverage, isUnreadCoverage, sumReported } from '../reportedValues.ts';
 import { buildSameNameChoicesDossier } from '../sameNameChoices.ts';
 import { fmtReportedUsd } from '../../reportedText.ts';
@@ -238,7 +238,7 @@ export function transformPacCommitteeEnrichment(
 export async function enrichPacCommitteeDossier(opts: {
   name: string;
   fecCommitteeId?: string;
-}): Promise<CommitteeEnrichment> {
+}): Promise<CommitteeEnrichment & { requireSources: () => void }> {
   const [spenders, profiles] = await Promise.all([
     readCompleteDossierTable('fec_outside_spending_spenders', [
       'spender_id', 'spender_name', 'candidate_id', 'candidate_name', 'support_oppose', 'total', 'source_cycle',
@@ -247,13 +247,14 @@ export async function enrichPacCommitteeDossier(opts: {
       'entity_id', 'entity_name', 'source_cycle', 'period_end', 'receipts', 'disbursements', 'cash_on_hand', 'debts_owed',
     ]),
   ]);
-  return transformPacCommitteeEnrichment(
-    opts,
-    spenders.rows,
-    profiles.rows,
-    profiles.coverage,
-    spenders.coverage
-  );
+  return {
+    ...transformPacCommitteeEnrichment(opts, spenders.rows, profiles.rows, profiles.coverage, spenders.coverage),
+    /** Throws when one of the two tables could not be read, so that "nothing found" is not certain. */
+    requireSources: () => {
+      requireReadableSource(spenders, 'FEC outside spending');
+      requireReadableSource(profiles, 'FEC committee finances');
+    },
+  };
 }
 
 /** Lists the committees that share a name, so none is opened as if it were the only one. */
@@ -296,7 +297,7 @@ export async function buildPacCommitteeDossier(
   const lower = trimmed.toLowerCase();
   const isFecId = FEC_COMMITTEE_ID_RE.test(upper);
 
-  const { rows: committees } = await readCompleteDossierTable('fec_committees', [
+  const { rows: committees } = await readRequiredDossierTable('FEC committee list', 'fec_committees', [
     'committee_id',
     'name',
     'committee_type_full',
@@ -315,7 +316,10 @@ export async function buildPacCommitteeDossier(
   const fecId = s(matched?.committee_id) || upper;
   const displayName = normalizeDisplayName(s(matched?.name)) || fecId;
   const enriched = await enrichPacCommitteeDossier({ name: displayName, fecCommitteeId: fecId });
-  if (!matched && enriched.tables.length === 0) return null;
+  if (!matched && enriched.tables.length === 0) {
+    enriched.requireSources();
+    return null;
+  }
 
   const committeeTypeFull = s(matched?.committee_type_full);
   const committeeState = s(matched?.state);

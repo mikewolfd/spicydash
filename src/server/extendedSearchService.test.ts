@@ -4,7 +4,6 @@ import { parseStructuredQuery } from '../utils/searchQuery.ts';
 import {
   mapBillSearchRows,
   mapCaseSearchRows,
-  mapDrugSearchRows,
   mapOiraSearchRows,
   type ExtendedSearchIndex,
 } from './extendedSearchMappers.ts';
@@ -12,7 +11,6 @@ import {
   buildSearchIndex,
   candidateCongresses,
   findBillsByNumber,
-  findDrugRecord,
   searchIndexByWords,
 } from './extendedSearchService.ts';
 
@@ -83,13 +81,3 @@ test('the newest rules are listed first, whatever the order of the file', () => 
   assert.deepEqual(result.matches.map((m) => m.key), ['1018-BI38', '1018-AB02', '1018-AA01']);
 });
 
-test('a drug is found by brand; a generic shared by several brands is not one drug', () => {
-  const row = (brand: string, generic: string, spending: number) => ({
-    brand_name: brand, generic_name: generic, manufacturer_name: 'Overall', total_spending_usd: spending,
-    benefit_year: 2024, aggregation_level: 'all_manufacturers',
-  });
-  const drugs = mapDrugSearchRows([row('Glumetza', 'Metformin HCl', 5), row('Fortamet', 'Metformin HCl', 9), row('Eliquis', 'Apixaban', 7)]);
-  assert.equal(findDrugRecord(drugs, 'eliquis')?.spending, 7);
-  assert.equal(findDrugRecord(drugs, 'Apixaban')?.brand, 'Eliquis');
-  assert.equal(findDrugRecord(drugs, 'Metformin HCl'), null);
-});

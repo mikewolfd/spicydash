@@ -30,6 +30,7 @@ import { getLiveManifest } from '../../manifestService.ts';
 import { formatCongressFilter, formatCongressSession } from '../../topics.ts';
 import { billVersionLabel } from '../../billVersions.ts';
 import {
+  requireReadableSource,
   stripDossierHtml,
   type RawDossierRow,
 } from '../dossierHelpers.ts';
@@ -697,9 +698,7 @@ export async function buildBillDiffDossier(
   );
 
   if (!matchedBill && !matchedDiffs.length && !matchedSubjectRow) {
-    if (billsRes.coverage.state === 'failed') {
-      throw new Error('Congressional bills could not be read');
-    }
+    requireReadableSource(billsRes, 'Congressional bills');
     return null;
   }
 

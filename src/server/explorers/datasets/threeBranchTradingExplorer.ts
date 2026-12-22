@@ -11,7 +11,7 @@ import {
   type ExplorerRow,
 } from '../explorerCore.ts';
 import { readWholeTable, sortKeyOrEmpty } from './explorerDatasetHelpers.ts';
-import { createMemberSeatLookup, type MemberLookup } from './memberSeatLookup.ts';
+import { createMemberSeatLookup, resolveHouseFiler, type MemberLookup } from '../../memberSeatLookup.ts';
 import { NOT_REPORTED } from '../../reportedText.ts';
 
 const TRADING_TABS: DashboardExplorerTab[] = [
@@ -38,12 +38,6 @@ export function parseTradeDateToIso(raw: unknown): string {
     return `${fullYr}-${usShort[1].padStart(2, '0')}-${usShort[2].padStart(2, '0')}`;
   }
   return '';
-}
-
-function parseHouseDistrict(raw: string): { state?: string; district?: string } {
-  const cleaned = raw.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
-  const m = cleaned.match(/^([A-Z]{2})(\d{1,2}|AL)$/);
-  return m ? { state: m[1], district: m[2] } : {};
 }
 
 interface TradeDate {
@@ -92,12 +86,41 @@ function sourceLink(cell: string, url: string, label: string): Pick<ExplorerRow,
   return url.startsWith('http') ? { cellHrefs: { [cell]: { url, label, external: true } } } : {};
 }
 
+/** The member behind each House report, found once per report from its seat and dates. */
+function resolveHouseFilers(
+  txRows: Record<string, unknown>[],
+  reports: ReadonlyMap<string, Record<string, unknown>>,
+  lookup: MemberLookup | undefined
+): Map<string, CivicDestination> {
+  const found = new Map<string, CivicDestination>();
+  if (!lookup) return found;
+  const tradeDates = new Map<string, Set<string>>();
+  for (const tx of txRows) {
+    const id = s(tx.report_id);
+    const filedOn = parseTradeDateToIso(reports.get(id)?.signed_date_raw);
+    const { sortKey } = readTradeDate(tx.transaction_date_raw, filedOn);
+    tradeDates.set(id, (tradeDates.get(id) ?? new Set()).add(sortKey));
+  }
+  for (const [id, dates] of tradeDates) {
+    const report = reports.get(id);
+    const member = resolveHouseFiler(lookup, {
+      name: normalizeDisplayName(s(report?.filer_name_raw)),
+      stateDistrict: s(report?.state_district_raw),
+      filedOn: parseTradeDateToIso(report?.signed_date_raw),
+      tradeDates: dates,
+    });
+    if (member) found.set(id, member);
+  }
+  return found;
+}
+
 export function transformHouseTradeExplorerRows(
   txRows: Record<string, unknown>[],
   repRows: Record<string, unknown>[],
   lookup?: MemberLookup
 ): ExplorerRow[] {
   const reports = new Map(repRows.map((r) => [s(r.report_id), r]));
+  const memberByReport = resolveHouseFilers(txRows, reports, lookup);
   return txRows
     .map((r, i): ExplorerRow => {
       const report = reports.get(s(r.report_id));
@@ -106,7 +129,7 @@ export function transformHouseTradeExplorerRows(
       const action = describeAction(r.action_raw);
       const filedOn = parseTradeDateToIso(report?.signed_date_raw);
       const date = readTradeDate(r.transaction_date_raw, filedOn);
-      const member = linkMember(lookup, filer, parseHouseDistrict(district), [filedOn, date.sortKey]);
+      const member = memberByReport.get(s(r.report_id));
       return {
         id: `h-tx-${s(r.transaction_id) || i}`,
         _filterVal: action,

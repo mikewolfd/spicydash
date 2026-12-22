@@ -12,7 +12,7 @@ import {
 import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
 import { formatUsdCompact } from '../../../utils/formatters.ts';
 import { readCachedDossierSlice, type RawDossierRow } from '../dossierHelpers.ts';
-import { readCompleteDossierTable } from '../fullTableReads.ts';
+import { readCompleteDossierTable, readRequiredDossierTable } from '../fullTableReads.ts';
 import { countCoverage, isUnreadCoverage, sumReported } from '../reportedValues.ts';
 import {
   buildSameNameChoicesDossier,
@@ -394,7 +394,7 @@ export async function buildNonprofit527Dossier(
   key: string,
   rollupMode: RollupMode
 ): Promise<LiveArchetypeDossier | null> {
-  const { rows: notices } = await readCompleteDossierTable('irs527_form8871', [
+  const { rows: notices } = await readRequiredDossierTable('IRS political group notices', 'irs527_form8871', [
     'ein',
     'organization_name',
     'mailing_address_city',

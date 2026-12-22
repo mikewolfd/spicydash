@@ -1,5 +1,5 @@
 import { describe, it } from 'node:test';
-import { createMemberSeatLookup } from './datasets/memberSeatLookup.ts';
+import { createMemberSeatLookup } from '../memberSeatLookup.ts';
 import assert from 'node:assert/strict';
 import { CANONICAL_EXPLORER_REGISTRY, FORMER_OFFICIALS_TABS } from './canonicalExplorerRegistry.ts';
 import { transformHouseTradeExplorerRows } from './datasets/threeBranchTradingExplorer.ts';

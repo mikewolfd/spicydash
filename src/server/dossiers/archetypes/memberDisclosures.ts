@@ -2,6 +2,7 @@ import type { DataTableSection, KeyStat } from '../../../types/visualizations.ts
 import {
   asOptionalNumber as optNum,
   asString as s,
+  formatIsoDate,
   truncateText as clip,
 } from '../../../utils/civicPrimitives.ts';
 import { formatCleanDateToken } from '../../../utils/civicLabelFormatters.ts';
@@ -10,6 +11,13 @@ import {
   type DossierSliceResult,
   type RawDossierRow,
 } from '../dossierHelpers.ts';
+import {
+  createMemberSeatLookup,
+  parseStateDistrict,
+  resolveHouseFiler,
+  type MemberLookup,
+  type SeatPerson,
+} from '../../memberSeatLookup.ts';
 import { readCompleteDossierTable } from '../fullTableReads.ts';
 import { isUnreadCoverage } from '../reportedValues.ts';
 import { foldName } from '../sameNameChoices.ts';
@@ -21,6 +29,12 @@ const STOCK_ACT_YEAR = '2012';
 const HOUSE_TRADE_REPORT_TYPE = 'P';
 
 type DisclosureChamber = 'house' | 'senate';
+
+/** An ISO day from the source's own date or from the "12/18/2023" that filers write. */
+function isoDay(raw: unknown): string {
+  const ms = parseDossierSortableDate(s(raw));
+  return ms > 0 ? new Date(ms).toISOString().slice(0, 10) : '';
+}
 
 interface TradeReport {
   reportId: string;
@@ -92,43 +106,72 @@ function isOnlyOfficeHolder(
   return fits.length === 1 && fits[0] === bioguideId;
 }
 
-function parseSeat(raw: string): { state: string; district: number } | null {
-  const m = raw.trim().toUpperCase().match(/^([A-Z]{2})(\d{1,2})?$/);
-  return m ? { state: m[1], district: Number(m[2] ?? 0) } : null;
+/** The House terms as the shared seat lookup reads them. */
+function houseSeatLookup(terms: RawDossierRow[], membersById: Map<string, RawDossierRow>): MemberLookup {
+  const byId = new Map<string, SeatPerson>();
+  for (const term of tradeEraTerms(terms, 'rep')) {
+    const bioguide = s(term.bioguide_id);
+    const member = membersById.get(bioguide);
+    const person = byId.get(bioguide) ?? {
+      bioguide,
+      name: [s(member?.name_first), s(member?.name_last)].join(' ').trim(),
+      terms: [],
+    };
+    person.terms.push({
+      chamber: 'House',
+      state: s(term.term_state).toUpperCase(),
+      district: optNum(term.term_district),
+      party: '',
+      start: formatIsoDate(term.term_start),
+      end: formatIsoDate(term.term_end) || '9999-12-31',
+    });
+    byId.set(bioguide, person);
+  }
+  return createMemberSeatLookup({ people: { byId } }, 'House');
 }
 
+/** The member's reports, and how many others under this name and state fit no single member. */
 function findHouseTradeReports(
   bioguideId: string,
   sources: MemberTradeSources,
   terms: RawDossierRow[],
   membersById: Map<string, RawDossierRow>
-): TradeReport[] {
-  const houseTerms = tradeEraTerms(terms, 'rep');
-  const ownTerms = houseTerms.filter((t) => s(t.bioguide_id) === bioguideId);
+): { reports: TradeReport[]; unmatched: number } {
+  const lookup = houseSeatLookup(terms, membersById);
+  const ownStates = new Set(
+    terms.filter((t) => s(t.bioguide_id) === bioguideId).map((t) => s(t.term_state).toUpperCase())
+  );
+  const surname = s(membersById.get(bioguideId)?.name_last);
   const reportByFiling = new Map(sources.reports.map((r) => [s(r.filing_id), r]));
-  const out: TradeReport[] = [];
+  const datesByReport = new Map<string, Set<string>>();
+  for (const tx of sources.transactions) {
+    const id = s(tx.report_id);
+    const date = isoDay(tx.transaction_date || tx.transaction_date_raw);
+    if (date) datesByReport.set(id, (datesByReport.get(id) ?? new Set()).add(date));
+  }
+  const reports: TradeReport[] = [];
+  let unmatched = 0;
   for (const filing of sources.filings) {
     if (s(filing.filing_type).toUpperCase() !== HOUSE_TRADE_REPORT_TYPE) continue;
-    const seat = parseSeat(s(filing.state_district));
-    const filedMs = parseDossierSortableDate(s(filing.filing_date));
-    if (!seat || filedMs === 0) continue;
-    const inSeat = (t: RawDossierRow) =>
-      s(t.term_state).toUpperCase() === seat.state && optNum(t.term_district) === seat.district;
-    if (!ownTerms.some((t) => inSeat(t) && termCovers(t, filedMs))) continue;
-    if (
-      !isOnlyOfficeHolder(bioguideId, s(filing.last), filedMs, houseTerms.filter(inSeat), membersById)
-    ) {
-      continue;
-    }
+    const stateDistrict = s(filing.state_district);
+    const name = s(filing.last);
+    const filedOn = isoDay(filing.filing_date);
+    // Reading the surname first keeps this quick: most of the filings are other members'.
+    if (!filedOn || !shareSurname(name, surname)) continue;
+    if (!ownStates.has(parseStateDistrict(stateDistrict).state ?? '')) continue;
     const report = reportByFiling.get(s(filing.filing_id));
-    out.push({
+    const tradeDates = [...(datesByReport.get(s(report?.report_id)) ?? [])].filter((d) => d <= filedOn);
+    const filer = resolveHouseFiler(lookup, { name, stateDistrict, filedOn, tradeDates });
+    if (!filer) unmatched += 1;
+    if (filer?.kind !== 'archetype' || filer.key !== bioguideId) continue;
+    reports.push({
       reportId: s(report?.report_id),
-      filedMs,
+      filedMs: parseDossierSortableDate(filedOn),
       url: s(report?.source_uri) || s(filing.report_url),
       readable: Boolean(report) && s(report?.extraction_status) !== 'refused',
     });
   }
-  return out;
+  return { reports, unmatched };
 }
 
 function findSenateTradeReports(
@@ -281,10 +324,14 @@ export function buildMemberTradeDisclosures(
   if (!years || !servedInRange) return { table: null, stat: null };
 
   const membersById = new Map(members.map((m) => [s(m.bioguide_id), m]));
-  const reports =
+  const { reports, unmatched } =
     sources.chamber === 'house'
       ? findHouseTradeReports(bioguideId, sources, terms, membersById)
-      : findSenateTradeReports(bioguideId, sources, terms, membersById);
+      : { reports: findSenateTradeReports(bioguideId, sources, terms, membersById), unmatched: 0 };
+  const unmatchedNote =
+    unmatched > 0
+      ? `${unmatched.toLocaleString('en-US')} more ${unmatched === 1 ? 'report has' : 'reports have'} this last name and state, but a district that this member did not hold then, so ${unmatched === 1 ? 'it is' : 'they are'} not counted.`
+      : '';
   const yearText = years.first === years.last ? `${years.first}` : `${years.first}–${years.last}`;
   const chamberName = sources.chamber === 'house' ? 'House' : 'Senate';
   const statBase = {
@@ -298,7 +345,9 @@ export function buildMemberTradeDisclosures(
         ...statBase,
         value: 'None found',
         scopeNote: `${chamberName} reports filed in ${yearText}`,
-        plainNote: 'No stock trade report was found under this member’s office for these years.',
+        plainNote: ['No stock trade report was found under this member’s office for these years.', unmatchedNote]
+          .filter(Boolean)
+          .join(' '),
       },
     };
   }
@@ -334,6 +383,7 @@ export function buildMemberTradeDisclosures(
       ? `The other ${unread.toLocaleString('en-US')} could not be read by machine, so their trades are missing here.`
       : '',
     amendedNote,
+    unmatchedNote,
   ];
   return {
     table: buildTradeTable(sources.chamber, trades, notes.filter(Boolean).join(' ')),

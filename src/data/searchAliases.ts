@@ -446,10 +446,11 @@ export interface IntentModifier {
   generic?: boolean;
 }
 
-const ASSISTANCE_AWARDS = {
+// The recipients table can be searched by name. The table of single awards holds only a part of them.
+const AWARD_RECIPIENTS = {
   insightId: 'awards-and-leases',
-  tab: 'awards',
-  actionLabel: 'View federal grants and assistance awards',
+  tab: 'recipients',
+  actionLabel: 'View federal award totals by recipient',
 };
 const RULEMAKING = { insightId: 'federal-rulemaking', actionLabel: 'View federal rulemaking' };
 
@@ -457,15 +458,8 @@ export const INTENT_MODIFIERS: readonly IntentModifier[] = [
   // Single award records on this site are grants and other assistance, not contracts.
   { word: 'contracts' },
   { word: 'contract' },
-  {
-    word: 'awards',
-    destination: {
-      insightId: 'awards-and-leases',
-      tab: 'recipients',
-      actionLabel: 'View federal award totals by recipient',
-    },
-  },
-  { word: 'grants', destination: ASSISTANCE_AWARDS },
+  { word: 'awards', destination: AWARD_RECIPIENTS },
+  { word: 'grants', destination: AWARD_RECIPIENTS },
   {
     word: 'lobbying',
     destination: { insightId: 'lobbying-and-outside-spending', actionLabel: 'View lobbying filings' },
