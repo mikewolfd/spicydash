@@ -56,6 +56,11 @@ interface RawCatalogDdk {
   }[];
 }
 
+/** Table info that also lists every data file, for tables split across several. */
+interface SplitTableInfo extends LiveDdkTableInfo {
+  parquetUrls?: string[];
+}
+
 function normalizeDatasetToTable(datasetId: string): string {
   return datasetId.replace(/-/g, '_');
 }
@@ -76,18 +81,20 @@ export function parseLiveDdkIndex(
     totalRows += rowCount;
     totalFiles += fileCount;
 
-    byTableName[lt.table_name] = {
+    const info: SplitTableInfo = {
       tableName: lt.table_name,
       rowCount,
       sizeBytes,
       fileCount,
-      parquetUrl: members[0]?.url || lt.iceberg_snapshot?.metadata_location || '',
+      parquetUrl: members[0]?.url ?? '',
       icebergMetadataUrl: lt.iceberg_snapshot?.metadata_location,
       snapshotId:
         lt.iceberg_snapshot?.snapshot_id != null
           ? String(lt.iceberg_snapshot.snapshot_id)
           : undefined,
     };
+    if (fileCount > 1) info.parquetUrls = members.map((m) => m.url);
+    byTableName[lt.table_name] = info;
   }
 
   const catalogArtifact = (manifest.catalog_artifacts || []).find(
@@ -163,10 +170,11 @@ export function parseLiveCatalogGraph(raw: RawCatalogDdk): LiveCatalogGraph {
 }
 
 /**
- * Verified baseline relationships extracted from catalog.ddk.json so join queries
- * work immediately even before the 4.5MB catalog file finishes streaming.
+ * Relationships copied from catalog.ddk.json so join queries work immediately, before
+ * the 4.5MB catalog file finishes streaming. Every entry must exist in the current
+ * release (last compared on 2026-12-22); drop any the catalog no longer publishes.
  */
-const FALLBACK_CATALOG_RELATIONSHIPS: CatalogRelationship[] = [
+export const FALLBACK_CATALOG_RELATIONSHIPS: CatalogRelationship[] = [
   {
     id: 'rel:roll_call_votes:bill_id:congress_bills:bill_id',
     sourceTable: 'roll_call_votes',
@@ -193,15 +201,6 @@ const FALLBACK_CATALOG_RELATIONSHIPS: CatalogRelationship[] = [
     targetFields: ['bioguide_id'],
     resolution: 'required',
     meaning: 'Links individual floor votes to lawmakers.',
-  },
-  {
-    id: 'rel:scorecard_member_links:bioguide_id:members:bioguide_id',
-    sourceTable: 'scorecard_member_links',
-    sourceFields: ['bioguide_id'],
-    targetTable: 'members',
-    targetFields: ['bioguide_id'],
-    resolution: 'unresolved_allowed',
-    meaning: 'Links advocacy scorecard member ratings to lawmakers.',
   },
   {
     id: 'rel:oira_meetings:rin:unified_agenda:rin',
@@ -424,35 +423,119 @@ export interface DdkEtlSnippets {
   icebergMetadataUrl?: string;
 }
 
+/** Every known file of a table, or only its first when the full list is not available. */
+function listParquetUrls(live: SplitTableInfo | undefined, fallbackUrl?: string): string[] {
+  if (live?.parquetUrls?.length) return live.parquetUrls;
+  const url = live?.parquetUrl || fallbackUrl;
+  return url ? [url] : [];
+}
+
+function readParquetExpression(urls: string[]): string {
+  if (urls.length === 1) return `read_parquet(\n  '${urls[0]}'\n)`;
+  return `read_parquet([\n  ${urls.map((url) => `'${url}'`).join(',\n  ')}\n])`;
+}
+
 function getScanExpression(
   tableName: string,
   liveIndex: LiveDdkIndex | null
-): { expr: string; usesIceberg: boolean; url: string } {
+): { expr: string; usesIceberg: boolean } {
   const live = liveIndex?.byTableName[tableName];
-  if (live && live.fileCount > 1 && live.icebergMetadataUrl) {
-    return {
-      expr: `iceberg_scan('${live.icebergMetadataUrl}')`,
-      usesIceberg: true,
-      url: live.icebergMetadataUrl,
-    };
+  if (live && live.fileCount !== 1 && live.icebergMetadataUrl) {
+    return { expr: `iceberg_scan('${live.icebergMetadataUrl}')`, usesIceberg: true };
   }
-  if (live && live.parquetUrl) {
-    return {
-      expr: `read_parquet('${live.parquetUrl}')`,
-      usesIceberg: false,
-      url: live.parquetUrl,
-    };
-  }
+  const urls = listParquetUrls(live);
   return {
-    expr: `read_parquet('<${tableName}_parquet_url>')`,
+    expr: readParquetExpression(urls.length > 0 ? urls : [`<${tableName}_parquet_url>`]),
     usesIceberg: false,
-    url: DDK_POINTER_URL,
   };
 }
 
 export function duckDbTableFilter(table: DdkTableRef): string {
   if (table.whereSql) return 'WHERE ' + table.whereSql;
   return table.filterHint ? '-- ' + table.filterHint.replace(/[\r\n]+/g, ' ') : '';
+}
+
+/** Makes SQL safe inside a Python triple-quoted string. */
+function escapeForPythonString(sql: string): string {
+  return sql.replaceAll('\\', '\\\\').replaceAll('"""', '\\"\\"\\"');
+}
+
+/**
+ * Python for the first rows of a table, with the same record filter as the SQL version.
+ * Filters are written in DuckDB SQL, so a filtered query runs through DuckDB too.
+ */
+export function buildPythonTableQuery(
+  table: DdkTableRef,
+  source: { parquetUrls: string[]; icebergUrl?: string }
+): string {
+  const { parquetUrls, icebergUrl } = source;
+  if (!icebergUrl && !table.whereSql) {
+    const hint = table.filterHint ? `# ${table.filterHint.replace(/[\r\n]+/g, ' ')}\n` : '';
+    const target =
+      parquetUrls.length === 1
+        ? `"${parquetUrls[0]}"`
+        : `[\n${parquetUrls.map((url) => `    "${url}",`).join('\n')}\n]`;
+    return `import polars as pl
+
+# Stream public Parquet straight from the Data Catalog into Polars
+${hint}df = pl.scan_parquet(${target}).limit(500).collect()
+print(df.head())`;
+  }
+  const scan = icebergUrl ? `iceberg_scan('${icebergUrl}')` : readParquetExpression(parquetUrls);
+  const query = ['SELECT *', `FROM ${scan}`, duckDbTableFilter(table), 'LIMIT 500']
+    .filter(Boolean)
+    .join('\n');
+  return `import duckdb
+
+con = duckdb.connect()
+con.execute("INSTALL httpfs; LOAD httpfs;${icebergUrl ? ' INSTALL iceberg; LOAD iceberg;' : ''}")
+
+df = con.execute("""
+${escapeForPythonString(query)}
+""").pl()
+print(df.head())`;
+}
+
+/** Shell commands that download the whole table, never one part that looks complete. */
+function buildDownloadCommand(
+  tableName: string,
+  parquetUrls: string[],
+  fileCount: number,
+  icebergUrl?: string
+): string {
+  const browse = `# Browse the SpicyGov Data Catalog at ${DDK_CATALOG_WEB_URL}`;
+  if (parquetUrls.length === 0) {
+    return `# This table is published through Iceberg. Use the SQL or Python query to read it:
+# ${icebergUrl}
+
+${browse}`;
+  }
+  if (parquetUrls.length > 1) {
+    return `# This table is split into ${parquetUrls.length} Parquet files. Download all of them:
+# one file alone holds only part of the rows.
+part=1
+for url in \\
+${parquetUrls.map((url) => `  "${url}"`).join(' \\\n')}
+do
+  curl -L -o "${tableName}.part-$part-of-${parquetUrls.length}.parquet" "$url"
+  part=$((part + 1))
+done
+
+${browse}`;
+  }
+  if (fileCount > 1) {
+    return `# Part 1 of ${fileCount}: this file alone holds only part of the rows.
+# Use the SQL or Python query to read the whole table.
+curl -L -o ${tableName}.part-1-of-${fileCount}.parquet \\
+  "${parquetUrls[0]}"
+
+${browse}`;
+  }
+  return `# Download the immutable Parquet file directly via curl
+curl -L -o ${tableName}.parquet \\
+  "${parquetUrls[0]}"
+
+${browse}`;
 }
 
 export function buildTableSnippets(
@@ -462,67 +545,41 @@ export function buildTableSnippets(
 ): DdkEtlSnippets {
   const tableRef =
     tables.find((t) => t.tableName === tableName) ?? tables[0];
-  const live = liveIndex?.byTableName[tableRef.tableName];
-
-  const isMultiFile = (live?.fileCount ?? 0) > 1;
-  const parquetUrl = live?.parquetUrl ?? tableRef.parquetUrl;
+  const live: SplitTableInfo | undefined = liveIndex?.byTableName[tableRef.tableName];
+  const fileCount = live?.fileCount ?? 1;
+  const parquetUrls = listParquetUrls(live, tableRef.parquetUrl);
   const icebergUrl = live?.icebergMetadataUrl;
+  // Iceberg names every file of a split table; a single file is simpler to read directly.
+  const scanIcebergUrl = fileCount !== 1 ? icebergUrl : undefined;
 
-  if (parquetUrl || (isMultiFile && icebergUrl)) {
-    const duckdb =
-      isMultiFile && icebergUrl
-        ? `-- Pull "${tableRef.tableName}" (${live?.fileCount} Parquet files) from the Data Catalog
+  if (parquetUrls.length > 0 || scanIcebergUrl) {
+    const filter = duckDbTableFilter(tableRef);
+    const duckdb = scanIcebergUrl
+      ? `-- Pull "${tableRef.tableName}" (${fileCount} Parquet files) from the Data Catalog
 INSTALL httpfs; LOAD httpfs;
 INSTALL iceberg; LOAD iceberg;
 
 SELECT *
 FROM iceberg_scan(
-  '${icebergUrl}'
+  '${scanIcebergUrl}'
 )
-${duckDbTableFilter(tableRef)}
+${filter}
 LIMIT 100;`
-        : `-- Pull "${tableRef.tableName}" directly over HTTPS from the Data Catalog (no login)
+      : `-- Pull "${tableRef.tableName}" directly over HTTPS from the Data Catalog (no login)
 INSTALL httpfs; LOAD httpfs;
 
 SELECT *
-FROM read_parquet(
-  '${parquetUrl}'
-)
-${duckDbTableFilter(tableRef)}
+FROM ${readParquetExpression(parquetUrls)}
+${filter}
 LIMIT 100;`;
-
-    const python =
-      isMultiFile && icebergUrl
-        ? `import duckdb
-
-con = duckdb.connect()
-con.execute("INSTALL httpfs; LOAD httpfs; INSTALL iceberg; LOAD iceberg;")
-
-df = con.execute("""
-    SELECT *
-    FROM iceberg_scan('${icebergUrl}')
-    LIMIT 500
-""").pl()
-print(df.head())`
-        : `import polars as pl
-
-# Stream public Parquet straight from the Data Catalog into Polars
-df = pl.scan_parquet("${parquetUrl}").limit(500).collect()
-print(df.head())`;
-
-    const cli = `# Download the immutable Parquet file directly via curl
-curl -L -o ${tableRef.tableName}.parquet \\
-  "${parquetUrl ?? icebergUrl}"
-
-# Browse the SpicyGov Data Catalog at ${DDK_CATALOG_WEB_URL}`;
 
     return {
       tableName: tableRef.tableName,
       duckdb,
-      python,
-      cli,
+      python: buildPythonTableQuery(tableRef, { parquetUrls, icebergUrl: scanIcebergUrl }),
+      cli: buildDownloadCommand(tableRef.tableName, parquetUrls, fileCount, icebergUrl),
       isLiveUrl: true,
-      parquetUrl,
+      parquetUrl: parquetUrls[0],
       icebergMetadataUrl: icebergUrl,
     };
   }
@@ -567,7 +624,7 @@ export function buildCatalogJoinSnippets(
     ? 'INSTALL iceberg; LOAD iceberg;\n'
     : '';
 
-  const duckdb = `-- Verified Data Catalog JOIN: ${rel.sourceTable} -> ${rel.targetTable}
+  const duckdb = `-- Data Catalog JOIN: ${rel.sourceTable} -> ${rel.targetTable}
 INSTALL httpfs; LOAD httpfs;
 ${icebergSetup}
 SELECT a.*, b.*
@@ -602,7 +659,7 @@ curl -sL "${DDK_POINTER_URL}" | jq '.iceberg_snapshots[] | select(.table_name ==
       liveIndex?.byTableName[rel.sourceTable] &&
         liveIndex?.byTableName[rel.targetTable]
     ),
-    parquetUrl: liveIndex?.byTableName[rel.sourceTable]?.parquetUrl,
+    parquetUrl: liveIndex?.byTableName[rel.sourceTable]?.parquetUrl || undefined,
     icebergMetadataUrl:
       liveIndex?.byTableName[rel.sourceTable]?.icebergMetadataUrl,
   };

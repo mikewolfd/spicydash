@@ -1,7 +1,12 @@
-import { parquetMetadataAsync, asyncBufferFromUrl, parquetReadObjects } from 'hyparquet';
+import { parquetReadObjects, parquetSchema, type FileMetaData } from 'hyparquet';
 import { compressors } from 'hyparquet-compressors';
 import type { CatalogTablePreviewResponse } from '../types/catalog.ts';
-import { assertAllowedCatalogUrl, getLiveManifest } from './manifestService.ts';
+import { openTablePart } from './core/parquetSlice.ts';
+import {
+  getLiveManifest,
+  type CatalogManifestCache,
+  type ManifestTableEntry,
+} from './manifestService.ts';
 import { buildCsvDocument } from '../utils/displayNormalization.ts';
 import { TtlCache } from '../utils/ttlCache.ts';
 import { logDegradedRead } from './logger.ts';
@@ -30,87 +35,81 @@ function formatCellValue(v: unknown): string {
   return s.length > 160 ? `${s.slice(0, 157)}…` : s;
 }
 
+const BULKY_COLUMN =
+  /(?:_json$|_sha256$|_digest$|source_locator|raw_fields|raw_row|body_text|summary_html|page_reading|fragments)/i;
+const MAX_PREVIEW_COLUMNS = 10;
+
 /**
- * Fetches a bounded live preview (first 20 rows, up to 10 readable columns)
- * from any table in the SpicyGov manifest for the non-technical Data Drawer tab.
- *
- * Opens the resolved Parquet URL once via `asyncBufferFromUrl`, inspects its
- * schema metadata, and reads the requested row slice directly from that handle
- * so no redundant fallback Parquet read is ever issued.
+ * Picks readable top-level columns. Nested columns (lists and records) and their
+ * inner fields are left out, as are raw JSON, hashes and long text where possible.
  */
-export async function getCatalogTablePreview(
-  rawTableName: string,
-  limit = 20
-): Promise<CatalogTablePreviewResponse> {
+export function pickPreviewColumns(meta: FileMetaData): string[] {
+  const topLevel = parquetSchema(meta).children;
+  const flat = topLevel.filter((c) => c.children.length === 0).map((c) => c.element.name);
+  const readable = flat.filter((name) => !BULKY_COLUMN.test(name));
+  const candidates = [readable, flat, topLevel.map((c) => c.element.name)];
+  return (candidates.find((names) => names.length > 0) ?? []).slice(0, MAX_PREVIEW_COLUMNS);
+}
+
+function findTable(
+  manifest: CatalogManifestCache,
+  rawTableName: string
+): { tableName: string; entry: ManifestTableEntry } | null {
+  const tables = Object.entries(manifest.byTableName);
   const cleanName = rawTableName
     .trim()
     .replace(/^[a-z0-9_-]+\./i, '')
     .replace(/-/g, '_')
     .toLowerCase();
+  const bareName = cleanName.replace(/_/g, '');
+  const match =
+    tables.find(([name]) => name === cleanName) ??
+    tables.find(([name]) => name === rawTableName.trim()) ??
+    tables.find(([name]) => name.replace(/_/g, '') === bareName);
+  return match ? { tableName: match[0], entry: match[1] } : null;
+}
+
+/**
+ * Fetches a bounded live preview (first 20 rows, up to 10 readable columns)
+ * from any table in the SpicyGov manifest for the non-technical Data Drawer tab.
+ * Returns null when the current release has no such table. A failed read throws,
+ * so an outage is never mistaken for a missing or empty table.
+ */
+export async function getCatalogTablePreview(
+  rawTableName: string,
+  limit = 20,
+  manifestOverride?: CatalogManifestCache
+): Promise<CatalogTablePreviewResponse | null> {
+  const manifest = manifestOverride ?? (await getLiveManifest());
+  const found = findTable(manifest, rawTableName);
+  if (!found) return null;
+  const { tableName, entry } = found;
   const safeLimit = Math.max(1, Math.min(50, limit));
-  const cacheKey = `${cleanName}:${safeLimit}`;
 
-  return PREVIEW_CACHE.getOrLoad(cacheKey, async () => {
-    const manifest = await getLiveManifest();
-    const entry =
-      manifest.byTableName[cleanName] ||
-      manifest.byTableName[rawTableName.trim()] ||
-      Object.entries(manifest.byTableName).find(
-        ([k]) => k.replace(/_/g, '') === cleanName.replace(/_/g, '')
-      )?.[1];
-
-    if (!entry) {
-      return {
-        tableName: rawTableName,
-        rowCount: 0,
-        columns: [],
-        rows: [],
-      };
-    }
-
-    assertAllowedCatalogUrl(entry.url);
-
-    const file = await asyncBufferFromUrl({
-      url: entry.url,
-      byteLength: entry.byteLength,
-    });
-    const meta = await parquetMetadataAsync(file);
-
-    // Pick top-level primitive columns, skipping bulky raw JSON / hash / internal locator columns
-    const allCols = meta.schema
-      .slice(1)
-      .filter((s: { num_children?: number; name: string }) => !s.num_children && s.name !== 'element')
-      .map((s: { name: string }) => s.name);
-
-    const preferredCols = allCols.filter(
-      (c) =>
-        !/(?:_json$|_sha256$|_digest$|source_locator|raw_fields|raw_row|body_text|summary_html|page_reading|fragments)/i.test(
-          c
-        )
+  return PREVIEW_CACHE.getOrLoad(`${manifest.releaseId}:${tableName}:${safeLimit}`, async () => {
+    // A preview needs only the first rows, so one non-empty file of a split table is enough.
+    const parts = entry.parts?.length ? entry.parts : [entry];
+    const { file, meta } = await openTablePart(
+      tableName,
+      parts.find((part) => part.rowCount > 0) ?? parts[0]
     );
-    const selectedCols = (preferredCols.length > 0 ? preferredCols : allCols).slice(0, 10);
-
+    const columns = pickPreviewColumns(meta);
     const rawRows = (await parquetReadObjects({
       file,
-      columns: selectedCols,
+      metadata: meta,
+      columns,
       rowStart: 0,
-      rowEnd: safeLimit,
+      rowEnd: Math.min(safeLimit, Number(meta.num_rows)),
       compressors,
     })) as Record<string, unknown>[];
 
-    const rows = rawRows.slice(0, safeLimit).map((r) => {
-      const out: Record<string, string> = {};
-      for (const col of selectedCols) {
-        out[col] = formatCellValue(r[col]);
-      }
-      return out;
-    });
-
     return {
-      tableName: cleanName,
+      tableName,
       rowCount: entry.rowCount,
-      columns: selectedCols,
-      rows,
+      columns,
+      rows: rawRows.map((row) =>
+        Object.fromEntries(columns.map((col) => [col, formatCellValue(row[col])]))
+      ),
       parquetUrl: entry.url,
     };
   });

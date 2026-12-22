@@ -246,12 +246,14 @@ test('buildMoneyInsight, buildRulemakingInsight, buildRevolvingDoorInsight, and 
   assert.equal(sc.tables[0].rows[0].cells.heritage, '45%');
 });
 
-test('buildBudgetInsight attaches exact Congress.gov bill URL on H.R. 8883 and never invents $38.00T when treasury rows are missing', () => {
+test('buildBudgetInsight attaches exact Congress.gov bill URL on H.R. 8883 and reports no debt figure when treasury rows are missing', () => {
   const result = buildBudgetInsight(
     baseOf('insight-budget'),
     [
       { component: 'outlay', category: 'Total', subcategory: 'Total', fiscal_year: 2025, actual_value_billions: 7016, gdp_billions: 30000 },
       { component: 'revenue', category: 'Total', subcategory: 'Total', fiscal_year: 2025, actual_value_billions: 5235, gdp_billions: 30000 },
+      { component: 'outlay', category: 'Net Interest', subcategory: 'Net Interest', fiscal_year: 2025, actual_value_billions: 970, gdp_billions: 30000 },
+      { component: 'outlay', category: 'Discretionary', subcategory: 'Total Discretionary', fiscal_year: 2025, actual_value_billions: 1872, gdp_billions: 30000 },
     ],
     [],
     [{ bill_id: '119-hr-8883', congress: '119', pub_date: '2026-12-14T21:29:00Z', title: 'H.R. 8883, Test Act', description: 'Ordered reported', report_citation_count: 2 }],
@@ -262,8 +264,15 @@ test('buildBudgetInsight attaches exact Congress.gov bill URL on H.R. 8883 and n
     result.tables[0].rows[0].cellHrefs?.bill?.url,
     'https://www.congress.gov/bill/119th-congress/house-bill/8883'
   );
-  assert.ok(!result.stats.some((s) => s.value === '$38.00T'));
-  assert.ok(!result.plainSummary.includes('$38.00T'));
+  assert.ok(!result.stats.some((s) => /debt/i.test(s.label)));
+  // Every amount shown must come from the CBO rows above (the deficit is outlays less revenue).
+  const shown = [
+    ...result.stats.map((s) => s.value),
+    ...[result.cardHeadline, result.cardSummary, result.plainSummary, ...result.takeaways].flatMap(
+      (text) => text.match(/\$[\d.,]+[TBMK]?/g) ?? []
+    ),
+  ];
+  assert.deepEqual([...new Set(shown)].sort(), ['$1.78T', '$1.87T', '$5.24T', '$7.02T', '$970B']);
 });
 
 test('buildMoneyInsight keeps lobbying income and expenses strictly separate, enforces selection_status, scopes FEC profiles per cycle, and omits hardcoded fallbacks', () => {
@@ -360,7 +369,8 @@ test('buildMoneyInsight keeps lobbying income and expenses strictly separate, en
   assert.equal(fecStat.value, '$180M');
   assert.ok(fecStat.scopeNote?.includes('2 candidates (3 profiles)'));
 
-  // Missing rows must NEVER emit hardcoded fallback names or dollar amounts
+  // With no rows there is nothing to report: the result is the plain directory entry,
+  // so no name or amount of any kind can appear.
   const emptyMoney = buildMoneyInsight(
     baseOf('insight-money-influence'),
     [],
@@ -371,11 +381,7 @@ test('buildMoneyInsight keeps lobbying income and expenses strictly separate, en
     ctx,
     []
   );
-  const serializedEmpty = JSON.stringify(emptyMoney);
-  assert.ok(!serializedEmpty.includes('Top Trade Group'));
-  assert.ok(!serializedEmpty.includes('Top Super PAC'));
-  assert.ok(!serializedEmpty.includes('$50M+'));
-  assert.ok(!serializedEmpty.includes('$300M+'));
+  assert.deepEqual(emptyMoney, baseOf('insight-money-influence'));
 });
 
 test('buildRevolvingDoorInsight counts accepted decisions, distinct witness_key_current, and distinct lda_lobbyist_id separately', () => {

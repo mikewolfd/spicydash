@@ -105,6 +105,82 @@ test('buildTableSnippets generates live read_parquet for 1-file tables and icebe
   assert.ok(multi.duckdb.includes('https://data.spicygov.ai/iceberg/comments.metadata.json'));
 });
 
+const SPLIT_FILES = [0, 1, 2].map((i) => `https://data.spicygov.ai/generations/s/part-${i}.parquet`);
+
+function indexWithSplitTable(icebergUrl?: string) {
+  return parseLiveDdkIndex(
+    { release_id: 'e9cd512eb2df' },
+    {
+      release_id: 'e9cd512eb2df',
+      logical_tables: [
+        {
+          table_name: 'bill_sections',
+          members: SPLIT_FILES.map((url) => ({ url, rows: 100, size: 10 })),
+          iceberg_snapshot: icebergUrl ? { metadata_location: icebergUrl } : undefined,
+        },
+        {
+          table_name: 'congress_bills',
+          members: [{ url: 'https://data.spicygov.ai/b.parquet', rows: 5, size: 5 }],
+        },
+      ],
+    }
+  );
+}
+
+test('every snippet for a split table covers all of its files', () => {
+  const table: DdkTableRef = { tableName: 'bill_sections', plainRole: '' };
+  const withIceberg = buildTableSnippets([table], 'bill_sections', indexWithSplitTable('https://data.spicygov.ai/i.json'));
+  const withoutIceberg = buildTableSnippets([table], 'bill_sections', indexWithSplitTable());
+  for (const url of SPLIT_FILES) {
+    assert.ok(withIceberg.cli.includes(url), `download misses ${url}`);
+    assert.ok(withoutIceberg.duckdb.includes(url), `SQL misses ${url}`);
+    assert.ok(withoutIceberg.python.includes(url), `Python misses ${url}`);
+  }
+  assert.match(withIceberg.cli, /split into 3 Parquet files/);
+  assert.doesNotMatch(withIceberg.cli, /-o bill_sections\.parquet/);
+
+  const join = buildCatalogJoinSnippets(
+    { id: 'r', sourceTable: 'bill_sections', sourceFields: ['bill_id'], targetTable: 'congress_bills', targetFields: ['bill_id'], resolution: 'required', meaning: '' },
+    indexWithSplitTable()
+  );
+  for (const url of SPLIT_FILES) assert.ok(join.duckdb.includes(url));
+});
+
+test('a split table whose other files are unknown is labelled as one part', () => {
+  const index = indexWithSplitTable();
+  const { parquetUrls: _dropped, ...info } = index.byTableName.bill_sections as { parquetUrls?: string[] } & typeof index.byTableName.bill_sections;
+  const cli = buildTableSnippets([{ tableName: 'bill_sections', plainRole: '' }], 'bill_sections', {
+    ...index,
+    byTableName: { bill_sections: info },
+  }).cli;
+  assert.match(cli, /Part 1 of 3: this file alone holds only part of the rows/);
+  assert.match(cli, /-o bill_sections\.part-1-of-3\.parquet/);
+});
+
+test('the Python snippet applies the same record filter as the SQL snippet', () => {
+  const whereSql = "sponsor = 'O''Brien' AND title LIKE '%\\_%'";
+  for (const tableName of ['congress_bills', 'bill_sections']) {
+    const index = indexWithSplitTable('https://data.spicygov.ai/i.json');
+    const snippets = buildTableSnippets([{ tableName, plainRole: '', whereSql }], tableName, index);
+    assert.ok(snippets.duckdb.includes(`WHERE ${whereSql}`));
+    // Backslashes are doubled so Python passes the original SQL to DuckDB.
+    assert.ok(snippets.python.includes(`WHERE ${whereSql.replaceAll('\\', '\\\\')}`));
+    assert.match(snippets.python, /LIMIT 500/);
+  }
+  const hinted = buildTableSnippets(
+    [{ tableName: 'congress_bills', plainRole: '', filterHint: 'Use the bill number' }],
+    'congress_bills',
+    indexWithSplitTable()
+  );
+  assert.match(hinted.python, /^# Use the bill number$/m);
+});
+
+test('a relationship the catalog does not publish is never offered as a join', () => {
+  // scorecard_member_links to members was listed here but is absent from the live catalog.
+  assert.deepEqual(findRelationshipsForTable('scorecard_member_links', null), []);
+  assert.equal(findRelationshipsForTable('roll_call_votes', null)[0].targetTable, 'congress_bills');
+});
+
 test('parseLiveCatalogGraph and buildCatalogJoinSnippets build verified multi-table SQL JOIN queries', () => {
   const graph = parseLiveCatalogGraph({
     relationships: [

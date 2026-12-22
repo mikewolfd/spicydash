@@ -74,7 +74,8 @@ export interface StreamCsvOptions {
 }
 
 function writeChunkWithBackpressure(res: Response, chunk: string): Promise<void> {
-  if (res.write(chunk)) return Promise.resolve();
+  // After a disconnect no further event arrives, so waiting for one would never end.
+  if (res.destroyed || res.write(chunk) || res.destroyed) return Promise.resolve();
   return new Promise<void>((resolve, reject) => {
     const onDrain = () => {
       cleanup();
@@ -147,11 +148,11 @@ export interface AsyncRouteOptions {
   label: string;
   /** HTTP status code returned on unhandled failures. */
   status?: number;
-  /** Safe fallback error message if the thrown error has no message or exposeError is false. */
+  /** The error text sent to the client. */
   fallbackMessage: string;
   /** Whether to include `retryable: true` in the error JSON body. */
   retryable?: boolean;
-  /** When false, never forward raw Error.message to the client. Defaults to true. */
+  /** Forward the raw Error.message to the client. Off unless the route throws only reader-safe text. */
   exposeError?: boolean;
 }
 
@@ -164,13 +165,23 @@ export function asyncRoute(
   handler: (req: Request, res: Response) => Promise<void>
 ): RequestHandler {
   const status = options.status ?? 503;
-  const exposeError = options.exposeError ?? true;
+  const exposeError = options.exposeError ?? false;
   return async (req, res) => {
     try {
       await handler(req, res);
     } catch (err) {
       console.error(`[${options.label}] error:`, err);
-      if (res.headersSent) return;
+      if (res.headersSent) {
+        // Part of the body is out, so the status cannot change. Cutting the connection
+        // tells the browser the download failed instead of leaving it waiting.
+        if (!res.writableFinished) res.destroy();
+        return;
+      }
+      // Headers meant for the successful response (a CSV download, a long cache) no longer apply.
+      for (const name of ['Content-Disposition', 'Content-Length', 'Content-Type', 'X-Export-Row-Count']) {
+        res.removeHeader(name);
+      }
+      res.setHeader('Cache-Control', 'no-store');
       const body: Record<string, unknown> = {
         error:
           exposeError && err instanceof Error && err.message

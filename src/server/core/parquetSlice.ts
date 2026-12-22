@@ -10,6 +10,7 @@ import {
   resilientParquetFetch,
 } from '../../utils/parquetRangeReader.ts';
 import { TtlCache } from '../../utils/ttlCache.ts';
+import { logDegradedRead } from '../logger.ts';
 
 export interface ExtendedManifestPart {
   url: string;
@@ -30,10 +31,14 @@ export interface ExtendedManifestView {
   tableRowCounts: Record<string, number>;
 }
 
+/** Which end of the file a bounded slice was read from. */
+type SliceEnd = 'head' | 'tail';
+
 interface CachedSlice {
   rows: Record<string, unknown>[];
   totalRows: number;
   sampled: boolean;
+  end: SliceEnd;
 }
 
 type OpenedReleaseTable = {
@@ -41,14 +46,32 @@ type OpenedReleaseTable = {
   meta: Awaited<ReturnType<typeof parquetMetadataAsync>>;
 };
 
+/**
+ * Decoded tables differ in size by five orders of magnitude, so the row caches are
+ * limited by the number of decoded cells they hold, not only by entry count.
+ */
+const MAX_CACHED_CELLS = 8_000_000;
+const MAX_CACHED_FILE_BYTES = 256 * 1024 * 1024;
+
+export function countCells(value: { rows: Record<string, unknown>[] }): number {
+  const columns = value.rows.length > 0 ? Object.keys(value.rows[0]).length : 0;
+  return value.rows.length * Math.max(1, columns);
+}
+
 const SLICE_STORE = new TtlCache<CachedSlice>({
   ttlMs: 15 * 60 * 1000,
   maxEntries: 128,
+  weigh: countCells,
+  maxWeight: MAX_CACHED_CELLS,
 });
 
 const TABLE_HANDLE_CACHE = new TtlCache<OpenedReleaseTable[]>({
   ttlMs: 15 * 60 * 1000,
   maxEntries: 48,
+  // Only small files are held in memory; the rest are read by range.
+  weigh: (parts) =>
+    parts.reduce((sum, p) => sum + (p.file instanceof ArrayBuffer ? p.file.byteLength : 0), 0),
+  maxWeight: MAX_CACHED_FILE_BYTES,
 });
 
 const CONGRESS_RANGE_CACHE = new TtlCache<{ minCongress: number; maxCongress: number } | null>({
@@ -64,6 +87,8 @@ const ROW_GROUP_KEY_CACHE = new TtlCache<{
 }>({
   ttlMs: 10 * 60 * 1000,
   maxEntries: 256,
+  weigh: countCells,
+  maxWeight: MAX_CACHED_CELLS,
 });
 
 const FULL_TABLE_CACHE = new TtlCache<{
@@ -72,6 +97,8 @@ const FULL_TABLE_CACHE = new TtlCache<{
 }>({
   ttlMs: 15 * 60 * 1000,
   maxEntries: 48,
+  weigh: countCells,
+  maxWeight: MAX_CACHED_CELLS,
 });
 
 async function runBatched<T, R>(
@@ -98,7 +125,31 @@ function statValueToString(val: unknown): string | null {
   return String(val);
 }
 
-async function openTablePart(
+/**
+ * Whether a row group whose statistics span [min, max] can hold `key`. Numbers are
+ * compared as numbers: as text, "15" falls outside "2" to "100". Statistics of any
+ * other type (dates, booleans, none) prove nothing, so the group must be read.
+ */
+export function rowGroupCouldContainKey(min: unknown, max: unknown, key: string): boolean {
+  const isNumber = (v: unknown): v is number | bigint =>
+    typeof v === 'number' || typeof v === 'bigint';
+  if (isNumber(min) && isNumber(max)) {
+    const value = key.trim() === '' ? NaN : Number(key);
+    return Number.isNaN(value) || (value >= Number(min) && value <= Number(max));
+  }
+  const isText = (v: unknown): boolean => typeof v === 'string' || v instanceof Uint8Array;
+  const minText = isText(min) ? statValueToString(min) : null;
+  const maxText = isText(max) ? statValueToString(max) : null;
+  if (minText === null || maxText === null) return true;
+  const lower = key.toLowerCase();
+  return (
+    (key >= minText && key <= maxText) ||
+    (lower >= minText.toLowerCase() && lower <= maxText.toLowerCase())
+  );
+}
+
+/** Opens one data file and checks it against its published row count. */
+export async function openTablePart(
   tableName: string,
   part: ExtendedManifestPart
 ): Promise<OpenedReleaseTable> {
@@ -340,19 +391,11 @@ export async function readRowsByRowGroupKey<T extends Record<string, unknown>>(
         (c) => c.meta_data?.path_in_schema?.join('.') === keyColumn
       );
       const st = colMeta?.meta_data?.statistics;
-      const min = statValueToString(st?.min_value ?? st?.min);
-      const max = statValueToString(st?.max_value ?? st?.max);
+      const min = st?.min_value ?? st?.min;
+      const max = st?.max_value ?? st?.max;
 
       const couldMatch =
-        stripNonDigits ||
-        min == null ||
-        max == null ||
-        cleanKeys.some((k) => {
-          const kl = k.toLowerCase();
-          const minL = min.toLowerCase();
-          const maxL = max.toLowerCase();
-          return (k >= min && k <= max) || (kl >= minL && kl <= maxL);
-        });
+        stripNonDigits || cleanKeys.some((k) => rowGroupCouldContainKey(min, max, k));
 
       if (couldMatch) {
         candidateRgs.push({ rowStart: rowOffset, rowEnd: rowOffset + nRows });
@@ -438,10 +481,105 @@ export async function readFilteredReleaseTable(
   return out;
 }
 
+export interface BoundedSliceOptions {
+  /** Read from the start of the file instead of the end. */
+  fromHead?: boolean;
+  /** Date column used to find the end that holds the newest rows. Overrides `fromHead`. */
+  newestBy?: string;
+}
+
+const ORDER_PROBE_ROWS = 64;
+
+function toEpoch(value: unknown): number {
+  if (value instanceof Date) return value.getTime();
+  if (typeof value !== 'string') return NaN;
+  const text = value.trim();
+  if (/^\d{4}-\d{2}(?:-\d{2})?/.test(text) || /^\d{1,2}\/\d{1,2}\/\d{4}/.test(text)) {
+    return Date.parse(text);
+  }
+  return NaN;
+}
+
+function medianEpoch(rows: Record<string, unknown>[], column: string): number {
+  const times = rows
+    .map((row) => toEpoch(row[column]))
+    .filter((time) => !Number.isNaN(time))
+    .sort((a, b) => a - b);
+  return times.length > 0 ? times[Math.floor(times.length / 2)] : NaN;
+}
+
+/**
+ * Picks the end of a table that holds its newest rows by comparing `dateColumn` at
+ * both ends. Some tables are stored newest first and others oldest first, so file
+ * position alone says nothing about age.
+ */
+async function findNewestEnd(
+  parts: OpenedReleaseTable[],
+  dateColumn: string,
+  totalRows: number
+): Promise<SliceEnd> {
+  // Halved for short tables, so the two samples never overlap.
+  const probe = Math.max(1, Math.min(ORDER_PROBE_ROWS, Math.floor(totalRows / 2)));
+  const [first, last] = await Promise.all([
+    readPartRange(parts, [dateColumn], 0, probe),
+    readPartRange(parts, [dateColumn], totalRows - probe, totalRows),
+  ]);
+  const headTime = medianEpoch(first, dateColumn);
+  const tailTime = medianEpoch(last, dateColumn);
+  if (Number.isNaN(headTime) || Number.isNaN(tailTime)) {
+    throw new Error(`Cannot order rows by ${dateColumn}: it holds no readable dates`);
+  }
+  return headTime > tailTime ? 'head' : 'tail';
+}
+
+/** Errors that another attempt cannot fix. */
+function isPermanentReadError(err: unknown): boolean {
+  const message = err instanceof Error ? err.message : String(err);
+  return (
+    message.startsWith('Incomplete release table') ||
+    message.startsWith('Inconsistent release count') ||
+    message.includes('parquet column not found') ||
+    message.includes('not found in DDK catalog') ||
+    message.startsWith('Cannot order rows by')
+  );
+}
+
+async function withReadRetries<T>(read: () => Promise<T>): Promise<T> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await read();
+    } catch (err) {
+      if (attempt >= 3 || isPermanentReadError(err)) throw err;
+      const jitter = Math.floor(Math.random() * 250);
+      await new Promise((resolve) => setTimeout(resolve, 450 * (attempt + 1) + jitter));
+    }
+  }
+}
+
+function sliceCoverage(slice: CachedSlice): CoverageState {
+  if (slice.sampled) {
+    return {
+      state: 'partial_sample',
+      loadedRows: slice.rows.length,
+      sourceTotalRows: slice.totalRows,
+      matchedInSample: slice.rows.length,
+      reason: slice.end === 'head' ? 'bounded head slice' : 'bounded tail slice',
+    };
+  }
+  return slice.rows.length > 0
+    ? { state: 'complete', count: slice.rows.length, totalRows: slice.totalRows }
+    : { state: 'confirmed_empty', sourceTotalRows: slice.totalRows };
+}
+
 /**
  * Reads a bounded slice of rows from a remote Parquet file via HTTP Range requests
  * with release-keyed caching, in-flight deduplication, and transient network retry
  * so multi-gigabyte DDK tables never exhaust memory or egress proxy limits.
+ *
+ * A table longer than the slice is cut, so say which rows matter: `newestBy` names a
+ * date column and reads the end that holds the latest dates, `fromHead` picks an end by
+ * file position. Position says nothing about age, and with neither option the result is
+ * simply the last rows of the file. `end` in the result says which end was read.
  */
 export async function readBoundedParquetSlice<T extends Record<string, unknown>>(
   manifest: ExtendedManifestView,
@@ -449,8 +587,14 @@ export async function readBoundedParquetSlice<T extends Record<string, unknown>>
   columns: string[],
   maxRows = 1500,
   hardCap = 1500,
-  options?: { fromHead?: boolean }
-): Promise<{ rows: T[]; totalRows: number; sampled: boolean; coverage: CoverageState }> {
+  options?: BoundedSliceOptions
+): Promise<{
+  rows: T[];
+  totalRows: number;
+  sampled: boolean;
+  end: SliceEnd;
+  coverage: CoverageState;
+}> {
   const entry = manifest.byTableName[tableName];
   if (!entry?.url) {
     throw new Error(`Live table "${tableName}" not found in DDK catalog manifest.`);
@@ -458,73 +602,41 @@ export async function readBoundedParquetSlice<T extends Record<string, unknown>>
   assertAllowedParquetUrl(entry.url);
 
   const boundedMax = Math.min(maxRows, Math.max(1500, hardCap));
-  const fromHead = Boolean(options?.fromHead);
-  const cacheKey = `${manifest.releaseId}::${tableName}::${columns.join(',')}::${boundedMax}::${fromHead ? 'head' : 'tail'}`;
+  const dateColumn = options?.newestBy;
+  const position: SliceEnd = options?.fromHead ? 'head' : 'tail';
+  const endKey = dateColumn ? `newest:${dateColumn}` : position;
+  const cacheKey = `${manifest.releaseId}::${tableName}::${columns.join(',')}::${boundedMax}::${endKey}`;
 
-  const res = await SLICE_STORE.getOrLoad(cacheKey, async () => {
-    let lastErr: unknown;
-    for (let attempt = 0; attempt < 4; attempt++) {
-      try {
-        const parts = await openReleaseTableParts(manifest, tableName);
-        const fileRows = entry.rowCount;
-        const totalRows = fileRows;
-        if (fileRows === 0) {
-          return { rows: [], totalRows, sampled: false };
-        }
-        const readCount = Math.min(fileRows, boundedMax);
-        const rowStart = fromHead
-          ? 0
-          : fileRows > readCount
-            ? Math.max(0, fileRows - readCount)
-            : 0;
-        const rows = await readPartRange(parts, columns, rowStart, rowStart + readCount);
-        return {
-          rows,
-          totalRows,
-          sampled: totalRows > readCount,
-        };
-      } catch (err) {
-        lastErr = err;
-        const msg = err instanceof Error ? err.message : String(err);
-        if (
-          msg.startsWith('Incomplete release table') ||
-          msg.includes('parquet column not found') ||
-          msg.includes('not found in DDK catalog')
-        ) {
-          throw err;
-        }
-        if (attempt < 3) {
-          const jitter = Math.floor(Math.random() * 250);
-          await new Promise((r) => setTimeout(r, 450 * (attempt + 1) + jitter));
-        }
+  const slice = await SLICE_STORE.getOrLoad(cacheKey, () =>
+    withReadRetries(async (): Promise<CachedSlice> => {
+      const parts = await openReleaseTableParts(manifest, tableName);
+      const totalRows = entry.rowCount;
+      if (totalRows <= boundedMax) {
+        const rows = totalRows === 0 ? [] : await readPartRange(parts, columns, 0, totalRows);
+        return { rows, totalRows, sampled: false, end: position };
       }
-    }
-    throw lastErr instanceof Error ? lastErr : new Error(String(lastErr));
-  });
-
-  const coverage: CoverageState = res.sampled
-    ? {
-        state: 'partial_sample',
-        loadedRows: res.rows.length,
-        sourceTotalRows: res.totalRows,
-        matchedInSample: res.rows.length,
-        reason: fromHead ? 'bounded head slice' : 'bounded tail slice',
+      if (!dateColumn && options?.fromHead === undefined) {
+        logDegradedRead('parquetSlice', tableName, `cut to its last ${boundedMax} rows; no end was stated`);
       }
-    : res.rows.length > 0
-      ? { state: 'complete', count: res.rows.length, totalRows: res.totalRows }
-      : { state: 'confirmed_empty', sourceTotalRows: res.totalRows };
+      const end = dateColumn ? await findNewestEnd(parts, dateColumn, totalRows) : position;
+      const rowStart = end === 'head' ? 0 : totalRows - boundedMax;
+      const rows = await readPartRange(parts, columns, rowStart, rowStart + boundedMax);
+      return { rows, totalRows, sampled: true, end };
+    })
+  );
 
   return {
-    rows: res.rows as T[],
-    totalRows: res.totalRows,
-    sampled: res.sampled,
-    coverage,
+    rows: slice.rows as T[],
+    totalRows: slice.totalRows,
+    sampled: slice.sampled,
+    end: slice.end,
+    coverage: sliceCoverage(slice),
   };
 }
 
 export function describeCoverage(
   table: string,
-  result: { rows: unknown[]; totalRows: number; sampled: boolean },
+  result: { rows: unknown[]; totalRows: number; sampled: boolean; end?: SliceEnd },
   expected: number,
   preview = false
 ): string {
@@ -537,5 +649,5 @@ export function describeCoverage(
   const total = expected.toLocaleString('en-US');
   return n === expected
     ? `All ${total} rows`
-    : `Last ${n.toLocaleString('en-US')} of ${total} rows in file order`;
+    : `${result.end === 'head' ? 'First' : 'Last'} ${n.toLocaleString('en-US')} of ${total} rows in file order`;
 }

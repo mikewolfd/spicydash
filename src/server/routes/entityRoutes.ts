@@ -25,7 +25,6 @@ export function registerEntityRoutes(app: Express): void {
         label: 'api/entities/bill-diff/:key/summary',
         fallbackMessage: 'Unable to load CRS bill summary from the DDK catalog.',
         retryable: true,
-        exposeError: false,
       },
       async (req, res) => {
         const key = clampStr(req.params.key, 256);
@@ -42,7 +41,6 @@ export function registerEntityRoutes(app: Express): void {
         label: 'api/entities/:archetype/:key',
         fallbackMessage: 'Unable to load this live record profile from the data catalog.',
         retryable: true,
-        exposeError: false,
       },
       async (req, res) => {
         const archetype = clampStr(req.params.archetype, 60);
@@ -82,7 +80,6 @@ export function registerEntityRoutes(app: Express): void {
         label: 'api/entities/:archetype/:key/relationships',
         fallbackMessage: 'Unable to load linked relationship records.',
         retryable: true,
-        exposeError: false,
       },
       async (req, res) => {
         const archetype = clampStr(req.params.archetype, 60);

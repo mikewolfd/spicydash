@@ -21,7 +21,17 @@ import {
   enrichInsightsWithPrecomputedTrails,
   enrichInsightWithPrecomputedTrails,
 } from '../precomputedTrailsService.ts';
+import { createRefreshGate } from '../refreshGate.ts';
 import { getLiveTopicBriefing, getLiveTopicsIndex } from '../topicBriefingService.ts';
+
+const activityRefresh = createRefreshGate();
+/** Shared by the index and every briefing: both reload the same source tables. */
+const topicsRefresh = createRefreshGate();
+
+/** A result with missing parts is kept only briefly, so a recovered source shows up soon. */
+function insightMaxAge(complete: boolean): number {
+  return complete ? 300 : 30;
+}
 
 export function registerInsightRoutes(app: Express): void {
   app.get(
@@ -33,7 +43,7 @@ export function registerInsightRoutes(app: Express): void {
         retryable: true,
       },
       async (req, res) => {
-        const payload = await getLiveActivityFeed(req.query.refresh === '1');
+        const payload = await getLiveActivityFeed(activityRefresh.allow(req.query.refresh === '1'));
         sendJsonCached(res, payload, 300);
       }
     )
@@ -55,7 +65,11 @@ export function registerInsightRoutes(app: Express): void {
         } catch (trailErr) {
           console.warn('[api/insights] trail enrichment skipped:', trailErr);
         }
-        sendJsonCached(res, { ...envelope, insights: enriched }, 300);
+        sendJsonCached(
+          res,
+          { ...envelope, insights: enriched },
+          insightMaxAge(envelope.source === 'live')
+        );
       }
     )
   );
@@ -81,7 +95,11 @@ export function registerInsightRoutes(app: Express): void {
         } catch (trailErr) {
           console.warn(`[api/insights/${id}] trail enrichment skipped:`, trailErr);
         }
-        sendJsonCached(res, { ...payload, insight: enriched }, 300);
+        sendJsonCached(
+          res,
+          { ...payload, insight: enriched },
+          insightMaxAge(payload.source === 'live')
+        );
       }
     )
   );
@@ -134,7 +152,7 @@ export function registerInsightRoutes(app: Express): void {
         retryable: true,
       },
       async (req, res) => {
-        const payload = await getLiveTopicsIndex(req.query.refresh === '1');
+        const payload = await getLiveTopicsIndex(topicsRefresh.allow(req.query.refresh === '1'));
         sendJsonCached(res, payload, 600);
       }
     )
@@ -150,7 +168,10 @@ export function registerInsightRoutes(app: Express): void {
       },
       async (req, res) => {
         const topicId = clampStr(req.params.id, 80);
-        const payload = await getLiveTopicBriefing(topicId, req.query.refresh === '1');
+        const payload = await getLiveTopicBriefing(
+          topicId,
+          topicsRefresh.allow(req.query.refresh === '1')
+        );
         if (!payload) {
           res.status(404).json({ error: 'Unknown topic briefing ID', notFound: true });
           return;

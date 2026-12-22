@@ -17,10 +17,16 @@ import { formatUtcShortDate } from '../utils/civicPrimitives.ts';
 import {
   ddkFetchArrayBuffer,
   ddkFetchJsonWithMeta,
+  type DdkFetchOptions,
 } from '../utils/ddkFetch.ts';
 import { TtlCache } from '../utils/ttlCache.ts';
+import { logDegradedRead } from './logger.ts';
 
 const MANIFEST_TTL_MS = 15 * 60 * 1000;
+/** How long the last good manifest may stand in while the catalog cannot be reached. */
+const LAST_GOOD_TTL_MS = 24 * 60 * 60 * 1000;
+/** During an outage, how often to try the catalog again. */
+const OUTAGE_RETRY_MS = 60 * 1000;
 const FETCH_TIMEOUT_MS = 35_000;
 
 interface RawManifestTable {
@@ -47,8 +53,11 @@ export interface ManifestTableEntry {
 export interface CatalogManifestCache {
   releaseId: string;
   releaseShortId: string;
+  /** Publication date of the release, or an empty string when the catalog does not report one. */
   updatedDate: string;
   fetchedAt: number;
+  /** True when the catalog could not be reached and this is the copy loaded at `fetchedAt`. */
+  stale?: boolean;
   tableCount: number;
   totalRows: number;
   byTableName: Record<string, ManifestTableEntry>;
@@ -57,6 +66,16 @@ export interface CatalogManifestCache {
 
 const manifestStore = new TtlCache<CatalogManifestCache>({
   ttlMs: MANIFEST_TTL_MS,
+  maxEntries: 8,
+});
+
+const lastGoodStore = new TtlCache<CatalogManifestCache>({
+  ttlMs: LAST_GOOD_TTL_MS,
+  maxEntries: 8,
+});
+
+const outageStore = new TtlCache<CatalogManifestCache>({
+  ttlMs: OUTAGE_RETRY_MS,
   maxEntries: 8,
 });
 
@@ -75,15 +94,16 @@ async function fetchArrayBufferWithRetry(url: string, retries = 3): Promise<Arra
 
 async function loadCatalogManifest(
   pointerUrl: string,
-  retries = 3
+  options: DdkFetchOptions
 ): Promise<CatalogManifestCache> {
+  const fetchOptions = { timeoutMs: FETCH_TIMEOUT_MS, ...options };
   assertAllowedCatalogUrl(pointerUrl);
   const { data: pointer, lastModified: ptrLastMod } = await ddkFetchJsonWithMeta<{
     release_id?: string;
     published_at?: string;
     created_at?: string;
     release_manifest?: { remote_key?: string };
-  }>(pointerUrl, { timeoutMs: FETCH_TIMEOUT_MS, retries });
+  }>(pointerUrl, fetchOptions);
   const manifestKey = pointer.release_manifest?.remote_key;
   if (!manifestKey) throw new Error(`Missing release_manifest.remote_key for ${pointerUrl}`);
 
@@ -94,7 +114,7 @@ async function loadCatalogManifest(
     published_at?: string;
     created_at?: string;
     logical_tables?: RawManifestTable[];
-  }>(manUrl, { timeoutMs: FETCH_TIMEOUT_MS, retries });
+  }>(manUrl, fetchOptions);
 
   const byTableName: Record<string, ManifestTableEntry> = {};
   const tableRowCounts: Record<string, number> = {};
@@ -120,15 +140,15 @@ async function loadCatalogManifest(
   }
 
   const releaseId = pointer.release_id || manifest.release_id || '';
-  const updatedDate =
-    formatUtcShortDate(
-      manifest.published_at ||
-        manifest.created_at ||
-        pointer.published_at ||
-        pointer.created_at ||
-        manLastMod ||
-        ptrLastMod
-    ) || formatUtcShortDate(new Date());
+  // No date is better than a guess: an empty string means the catalog did not report one.
+  const updatedDate = formatUtcShortDate(
+    manifest.published_at ||
+      manifest.created_at ||
+      pointer.published_at ||
+      pointer.created_at ||
+      manLastMod ||
+      ptrLastMod
+  );
 
   return {
     releaseId,
@@ -144,17 +164,40 @@ async function loadCatalogManifest(
 
 /**
  * Resolves any DDK catalog manifest by pointer URL with bounded TTL caching and
- * single-flight coalescing.
+ * single-flight coalescing. If the catalog cannot be reached, returns the last good
+ * manifest marked `stale` instead of failing every page, and tries again a minute later.
  */
 export async function getCatalogManifest(
   pointerUrl: string,
-  forceRefresh = false
+  forceRefresh = false,
+  fetchOptions?: DdkFetchOptions
 ): Promise<CatalogManifestCache> {
-  return manifestStore.getOrLoad(
-    pointerUrl,
-    () => loadCatalogManifest(pointerUrl),
-    forceRefresh
-  );
+  const duringOutage = forceRefresh ? undefined : outageStore.get(pointerUrl);
+  if (duringOutage) return duringOutage;
+
+  const lastGood = lastGoodStore.get(pointerUrl);
+  try {
+    return await manifestStore.getOrLoad(
+      pointerUrl,
+      async () => {
+        // With a copy to fall back on, do not keep readers waiting through every retry.
+        const manifest = await loadCatalogManifest(pointerUrl, {
+          retries: lastGood ? 1 : 3,
+          ...fetchOptions,
+        });
+        lastGoodStore.set(pointerUrl, manifest);
+        outageStore.delete(pointerUrl);
+        return manifest;
+      },
+      forceRefresh
+    );
+  } catch (err) {
+    if (!lastGood) throw err;
+    logDegradedRead('manifest', pointerUrl, err);
+    const stale: CatalogManifestCache = { ...lastGood, stale: true };
+    outageStore.set(pointerUrl, stale);
+    return stale;
+  }
 }
 
 /**

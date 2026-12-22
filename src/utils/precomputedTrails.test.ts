@@ -12,8 +12,19 @@ import {
   getTrailsForContext,
   resolvePrecomputedTrail,
 } from './precomputedTrails.ts';
+import { DASHBOARD_CATALOG_BY_SLUG } from '../data/dashboardCatalog.ts';
+import { ALL_22_ARCHETYPES } from '../data/archetypeRegistry.ts';
 import type { FederationGraphPayload } from '../types/catalog.ts';
 import type { InsightDashboard } from '../types/entities.ts';
+
+/** Release folders in catalog URLs: `seed-v67-37f6048f37d4`, or a bare 12+ digit hex hash. */
+const RELEASE_ID_PATTERN = /seed-v\d+-[0-9a-f]+|\b(?=[0-9a-f]*\d)(?=[0-9a-f]*[a-f])[0-9a-f]{12,}\b/g;
+
+/** Release identifiers in a query that did not come from the graph it was built from. */
+function foreignReleaseIds(sql: string, graph: FederationGraphPayload): string[] {
+  const known = JSON.stringify(graph);
+  return (sql.match(RELEASE_ID_PATTERN) ?? []).filter((id) => !known.includes(id));
+}
 
 function createMockFederationGraph(): FederationGraphPayload {
   return {
@@ -197,10 +208,9 @@ test('buildAllPrecomputedTrails produces 12 clean citizen-safe trails without em
     assert.equal(trail.hopCount, trail.hops.length);
     assert.deepEqual(trail.topMatches, []);
 
-    assert.ok(
-      !trail.duckdbTraverseSql.includes('seed-v42-39c25a2dd540'),
-      `Hardcoded release hash in traverse SQL for "${trail.id}"`
-    );
+    for (const sql of [trail.duckdbTraverseSql, trail.duckdbRecursiveCteSql, trail.pythonPolars]) {
+      assert.deepEqual(foreignReleaseIds(sql, mockGraph), [], `Pinned release in "${trail.id}"`);
+    }
 
     const userFacingTexts = [
       trail.title,
@@ -232,7 +242,53 @@ test('buildAllPrecomputedTrails produces 12 clean citizen-safe trails without em
     /https:\/\/data\.spicygov\.ai\/spicyentities\/live-rel\/organization_crosswalk\.parquet/
   );
   for (const recipe of [...orgRecipes, ...personRecipes, ...witnessRecipes]) {
-    assert.ok(!recipe.sql.includes('seed-v42-39c25a2dd540'));
+    assert.deepEqual(foreignReleaseIds(recipe.sql, mockGraph), [], recipe.id);
+  }
+  // The check itself must recognise any release, not one remembered value.
+  assert.deepEqual(
+    foreignReleaseIds("read_parquet('https://x/releases/seed-v67-37f6048f37d4/people.parquet')", mockGraph),
+    ['seed-v67-37f6048f37d4']
+  );
+  assert.equal(foreignReleaseIds('/releases/e9cd512eb2dfd28a654322d5/', mockGraph).length, 1);
+});
+
+test('every trail points at dashboards and record types that exist', () => {
+  const archetypes = new Set<string>(ALL_22_ARCHETYPES.map((a) => a.id));
+  for (const spec of NAMED_CIVIC_TRAIL_SPECS) {
+    assert.ok(spec.insightIds.length > 0, spec.id);
+    for (const id of spec.insightIds) {
+      assert.ok(DASHBOARD_CATALOG_BY_SLUG.has(id), `${spec.id} lists unknown dashboard "${id}"`);
+    }
+    for (const id of spec.archetypes) assert.ok(archetypes.has(id), `${spec.id}: ${id}`);
+  }
+});
+
+test('trail questions are plain questions', () => {
+  const internal =
+    /\b(?:canonical|crosswalks?|federated|bridges?|resolves?|entit(?:y|ies)|registr(?:y|ies)|cross-registry|unified|datasets?|joins?|catalogs?|records? identifiers?)\b/i;
+  for (const spec of NAMED_CIVIC_TRAIL_SPECS) {
+    assert.match(spec.question, /^(?:Which|Who|How|Do|What)\b.*\?$/, spec.id);
+    for (const text of [spec.title, spec.question, ...spec.plainSteps]) {
+      assert.doesNotMatch(text, internal, `${spec.id}: ${text}`);
+    }
+  }
+});
+
+test('example queries filter on a real ID, or pick one from the data when none is known', () => {
+  const graph = createMockFederationGraph();
+  graph.nodes.push({
+    ...graph.nodes[4],
+    index: 5,
+    key: 'spicyentities.projected-relationships',
+    location: 'https://data.spicygov.ai/spicyentities/live-rel/projected_relationships.parquet',
+  });
+  const [ids, relationships] = buildSpicyEntitiesSqlRecipes('org', graph, { orgId: 'org:00042e5cbcd2b290' });
+  assert.match(ids.sql, /WHERE o\.org_id = 'org:00042e5cbcd2b290'/);
+  assert.match(relationships.sql, /WHERE o\.org_id = 'org:00042e5cbcd2b290'/);
+
+  for (const recipe of buildSpicyEntitiesSqlRecipes('org', graph)) {
+    assert.match(recipe.sql, /WHERE o\.org_id = \(SELECT min\(/);
+    assert.doesNotMatch(recipe.sql, /org_epa|person_example/);
   }
 });
 
@@ -266,9 +322,9 @@ test('resolvePrecomputedTrail upgrades trail to live route with read_parquet SQL
   );
   assert.match(resolved.duckdbRecursiveCteSql, /record-graph\.json/);
   assert.deepEqual(resolved.headlineMetrics, [
-    { label: 'Datasets', value: '4' },
-    { label: 'Joins', value: '3' },
-    { label: 'Cross-catalog joins', value: '3' },
+    { label: 'Sources linked', value: '4' },
+    { label: 'Steps', value: '3' },
+    { label: 'Steps between archives', value: '3' },
   ]);
   assert.deepEqual(resolved.topMatches, []);
 });
@@ -276,9 +332,10 @@ test('resolvePrecomputedTrail upgrades trail to live route with read_parquet SQL
 test('Dashboards only offer matching live paths, while records can use template recipes', () => {
   const trails = buildAllPrecomputedTrails(null);
 
-  const ctx = { insightId: 'insight-rulemaking', tables: [{ tableName: 'oira_reviews', plainRole: '', filterHint: '' }] };
+  const ctx = { insightId: 'federal-rulemaking', tables: [{ tableName: 'oira_reviews', plainRole: '', filterHint: '' }] };
   assert.deepEqual(getTrailsForContext(trails, ctx), []);
-  const live = { ...trails[0], insightIds: [ctx.insightId], source: 'live' as const,
+  // Uses the dashboards the trail really lists, so a retired id in the list fails here.
+  const live = { ...trails[0], source: 'live' as const,
     hops: [{ fromKey: 'spicygov.oira-reviews', toKey: 'refspec.agency-registry-organizations' }] as typeof trails[0]['hops'] };
   assert.deepEqual(getTrailsForContext([live], ctx), [live]);
   assert.deepEqual(getTrailsForContext([live], { ...ctx, tables: [] }), []);
@@ -288,6 +345,11 @@ test('Dashboards only offer matching live paths, while records can use template 
   assert.deepEqual(getTrailsForContext([live], agency), [live]);
   assert.deepEqual(getTrailsForContext([live], { recordTemplate: 'agency' }), [live]);
   assert.deepEqual(getTrailsForContext([live], { recordTemplate: 'bill' }), []);
+  assert.deepEqual(
+    getTrailsForContext(trails.map((t) => ({ ...t, source: 'live' as const, hops: live.hops })), { archetype: 'executive-order' }),
+    [],
+    'no published path starts from an executive order'
+  );
   const bundled = { ...live, source: 'bundle' as const };
   assert.deepEqual(getTrailsForContext([bundled], ctx), [bundled]);
 
@@ -298,7 +360,7 @@ test('Dashboards only offer matching live paths, while records can use template 
 test('Unverified paths leave dashboard measures and table columns unchanged', () => {
   const trails = buildAllPrecomputedTrails(null);
   const sampleInsight: InsightDashboard = {
-    id: 'insight-rulemaking',
+    id: 'federal-rulemaking',
     taskId: 'rulemaking-pipeline',
     pillar: 'rulemaking',
     kicker: 'Agencies & Rules',
