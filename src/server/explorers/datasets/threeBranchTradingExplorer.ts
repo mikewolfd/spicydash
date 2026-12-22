@@ -11,8 +11,9 @@ import {
   type ExplorerRow,
 } from '../explorerCore.ts';
 import type { ExplorerEntityLookup } from '../explorerEntityLinking.ts';
-import { NOT_REPORTED, readWholeTable, sortKeyOrEmpty } from './explorerDatasetHelpers.ts';
+import { readWholeTable, sortKeyOrEmpty } from './explorerDatasetHelpers.ts';
 import { createMemberSeatLookup } from './memberSeatLookup.ts';
+import { NOT_REPORTED } from '../../reportedText.ts';
 
 const TRADING_TABS: DashboardExplorerTab[] = [
   { id: 'senate', label: 'Senate stock trades', sourceTable: 'senate_disclosure_transactions' },

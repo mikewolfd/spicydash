@@ -6,7 +6,7 @@ import { asString as s } from '../../../utils/civicPrimitives.ts';
 import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
 import { composeCongressBillUrl } from '../../../utils/officialUrlComposer.ts';
 import { TtlCache } from '../../../utils/ttlCache.ts';
-import { readBoundedParquetSlice } from '../../core/parquetSlice.ts';
+import { readBoundedParquetSlice, readFullTableColumns } from '../../core/parquetSlice.ts';
 import { getLiveManifest } from '../../manifestService.ts';
 import {
   formatBillIdLabel,
@@ -28,9 +28,8 @@ export const BILL_TABS: DashboardExplorerTab[] = [
   { id: 'bills', label: 'Bills and resolutions', sourceTable: 'bill_subjects' },
 ];
 
-/** Titles are read from the start of the bill table; searching all of them waits for the search engine. */
+/** Titles are read for the newest bills only; searching all of them waits for the search engine. */
 const TITLED_BILL_ROWS = 32_000;
-const SUBJECT_ROWS = 250_000;
 const MAX_DOWNLOAD_ROWS = 20_000;
 const TITLE_MISSING = 'Title not loaded; open the bill to read it';
 
@@ -47,6 +46,8 @@ export interface CongressBill {
 export interface CongressBillIndex {
   bills: CongressBill[];
   titledCount: number;
+  /** True when every row of the bill table was read. */
+  readEveryBill: boolean;
   filterOptions: DashboardExplorerFilterOption[];
 }
 
@@ -61,7 +62,8 @@ function readSubjects(raw: unknown): string[] {
 /** One entry per bill, joined by bill ID from the subject table and the bill table. */
 export function indexCongressBills(
   subjectRows: Record<string, unknown>[],
-  billRows: Record<string, unknown>[]
+  billRows: Record<string, unknown>[],
+  readEveryBill = false
 ): CongressBillIndex {
   const byId = new Map<string, CongressBill>();
   const entryFor = (row: Record<string, unknown>): CongressBill | null => {
@@ -102,6 +104,7 @@ export function indexCongressBills(
   return {
     bills,
     titledCount: bills.filter((b) => b.title).length,
+    readEveryBill,
     filterOptions: [...perCongress]
       .sort(([a], [b]) => b - a)
       .map(([congress, count]) => ({
@@ -228,19 +231,16 @@ export function toCongressBillRow(bill: CongressBill): ExplorerRow {
   };
 }
 
-/** The bill rows that carry titles, sponsors and dates: the start of the bill table. */
-export async function readTitledBillRows(
-  manifest: ExplorerManifest
-): Promise<Record<string, unknown>[]> {
-  const res = await readBoundedParquetSlice(
+/** The bills whose titles, sponsors and dates are loaded: the newest ones in the bill table. */
+export function readTitledBillRows(manifest: ExplorerManifest) {
+  return readBoundedParquetSlice(
     manifest,
     'congress_bills',
     ['bill_id', 'title', 'sponsor_full_name', 'latest_action_date', 'policy_area'],
     TITLED_BILL_ROWS,
     TITLED_BILL_ROWS,
-    { fromHead: true }
+    { newestBy: 'latest_action_date' }
   );
-  return res.rows;
 }
 
 const BILL_INDEX_CACHE = new TtlCache<CongressBillIndex>({ ttlMs: 10 * 60 * 1000, maxEntries: 1 });
@@ -248,22 +248,15 @@ const BILL_INDEX_CACHE = new TtlCache<CongressBillIndex>({ ttlMs: 10 * 60 * 1000
 async function loadCongressBillIndex(manifest: ExplorerManifest & { releaseId: string }) {
   return BILL_INDEX_CACHE.getOrLoad(manifest.releaseId, async () => {
     const [subjects, titled] = await Promise.all([
-      readBoundedParquetSlice(
-        manifest,
-        'bill_subjects',
-        ['bill_id', 'policy_area', 'subjects'],
-        SUBJECT_ROWS,
-        SUBJECT_ROWS,
-        { fromHead: true }
-      ),
+      readFullTableColumns(manifest, 'bill_subjects', ['bill_id', 'policy_area', 'subjects']),
       readTitledBillRows(manifest),
     ]);
-    return indexCongressBills(subjects.rows, titled);
+    return indexCongressBills(subjects.rows, titled.rows, titled.coverage.state !== 'partial_sample');
   });
 }
 
-function describeBillCoverage(index: CongressBillIndex, totalBills: number): string | undefined {
-  if (index.titledCount >= totalBills) return undefined;
+function describeSearchLimits(index: CongressBillIndex, totalBills: number): string | undefined {
+  if (index.readEveryBill) return undefined;
   const count = (n: number) => n.toLocaleString('en-US');
   return `Bill numbers and subjects are searchable for ${count(index.bills.length)} of ${count(totalBills)} bills. Titles and sponsors are searchable for only ${count(index.titledCount)} of them, so a title search can miss a bill.`;
 }
@@ -285,7 +278,7 @@ export function buildCongressBillsDataset(
     sourceTotalRows: Math.max(totalBills, index.bills.length),
     scannedRows: index.bills.length,
     sliceOrder: 'first',
-    scopeNote: describeBillCoverage(index, totalBills),
+    scopeNote: describeSearchLimits(index, totalBills),
     columns: [
       { key: 'bill', label: 'Bill', mono: true },
       { key: 'title', label: 'Title and sponsor' },

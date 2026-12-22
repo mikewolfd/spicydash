@@ -7,9 +7,8 @@ import {
 } from '../../../utils/civicPrimitives.ts';
 import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
 import { formatBillVersionCode } from '../../../utils/civicLabelFormatters.ts';
-import { readBoundedParquetSlice } from '../../core/parquetSlice.ts';
+import { readFullTableColumns } from '../../core/parquetSlice.ts';
 import {
-  NOT_REPORTED,
   readExplorerSliceRows,
   reportedSortValues,
   topFilterOptions,
@@ -18,6 +17,7 @@ import {
   type ExplorerRow,
 } from '../explorerCore.ts';
 import { BILL_TABS, readTitledBillRows } from './congressBillsExplorer.ts';
+import { NOT_REPORTED } from '../../reportedText.ts';
 
 const NO_POLICY_AREA = 'No policy area assigned';
 
@@ -127,7 +127,7 @@ export function transformBillVersionDiffRows(
 }
 
 async function loadSectionChanges(ctx: ExplorerLoaderContext): Promise<ExplorerDataset> {
-  const [raw, billRows] = await Promise.all([
+  const [raw, bills] = await Promise.all([
     readExplorerSliceRows(
       ctx.manifest,
       'section_diff_items',
@@ -137,7 +137,7 @@ async function loadSectionChanges(ctx: ExplorerLoaderContext): Promise<ExplorerD
     ),
     readTitledBillRows(ctx.manifest),
   ]);
-  const rows = transformBillSectionDiffItemRows(raw, billRows);
+  const rows = transformBillSectionDiffItemRows(raw, bills.rows);
   const total = ctx.tableCount('section_diff_items');
   return {
     title: 'Explore bill version changes and section diffs',
@@ -166,7 +166,7 @@ async function loadSectionChanges(ctx: ExplorerLoaderContext): Promise<ExplorerD
 }
 
 async function loadVersionComparisons(ctx: ExplorerLoaderContext): Promise<ExplorerDataset> {
-  const [raw, subjects, billRows] = await Promise.all([
+  const [raw, subjects, bills] = await Promise.all([
     readExplorerSliceRows(
       ctx.manifest,
       'section_diffs',
@@ -174,12 +174,10 @@ async function loadVersionComparisons(ctx: ExplorerLoaderContext): Promise<Explo
       2000,
       3000
     ),
-    readBoundedParquetSlice(ctx.manifest, 'bill_subjects', ['bill_id', 'policy_area'], 250_000, 250_000, {
-      fromHead: true,
-    }),
+    readFullTableColumns(ctx.manifest, 'bill_subjects', ['bill_id', 'policy_area']),
     readTitledBillRows(ctx.manifest),
   ]);
-  const rows = transformBillVersionDiffRows(raw, subjects.rows, billRows);
+  const rows = transformBillVersionDiffRows(raw, subjects.rows, bills.rows);
   return {
     title: 'Explore bill version changes and section diffs',
     subtitle: 'How much a bill changed from one version to the next, largest changes first. Select a bill to see its title and each changed section.',

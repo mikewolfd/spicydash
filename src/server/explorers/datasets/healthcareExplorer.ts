@@ -4,9 +4,6 @@ import { asNumber as n, asOptionalNumber, asString as s } from '../../../utils/c
 import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
 import { getMultiCatalogData } from '../../graph/graphStore.ts';
 import {
-  fmtReportedCount,
-  fmtReportedUsd,
-  NOT_REPORTED,
   readExplorerSliceRows,
   reportedSortValues,
   topFilterOptions,
@@ -19,6 +16,7 @@ import {
   getExplorerEntityLookup,
   type ExplorerEntityLookup,
 } from '../explorerEntityLinking.ts';
+import { NOT_REPORTED, fmtReportedCount, fmtReportedUsd } from '../../reportedText.ts';
 
 const HEALTHCARE_TABS: DashboardExplorerTab[] = [
   { id: 'partd', label: 'Medicare Part D (by manufacturer)', sourceTable: 'cms_part_d_drug_spending' },

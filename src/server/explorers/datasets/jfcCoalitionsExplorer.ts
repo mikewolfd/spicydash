@@ -6,7 +6,8 @@ import {
   type ExplorerLoaderContext,
   type ExplorerRow,
 } from '../explorerCore.ts';
-import { NOT_REPORTED, readWholeTable, sortDescendingBy } from './explorerDatasetHelpers.ts';
+import { readWholeTable, sortDescendingBy } from './explorerDatasetHelpers.ts';
+import { NOT_REPORTED } from '../../reportedText.ts';
 
 /** The FEC's word "Unauthorized" only means that no candidate authorized the committee. */
 function describeDesignation(raw: string): string {

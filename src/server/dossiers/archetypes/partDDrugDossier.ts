@@ -13,8 +13,8 @@ import {
   requireReadableSource,
   type RawDossierRow,
 } from '../dossierHelpers.ts';
+import { NOT_REPORTED } from '../../reportedText.ts';
 
-const NOT_REPORTED = 'Not reported';
 const MAX_LISTED_MANUFACTURERS = 5;
 
 interface PartDDrugYear {

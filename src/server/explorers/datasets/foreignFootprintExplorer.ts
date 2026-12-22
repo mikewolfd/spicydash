@@ -2,8 +2,6 @@ import type { DashboardExplorerTab } from '../../../types/entities.ts';
 import { asOptionalNumber, asString as s } from '../../../utils/civicPrimitives.ts';
 import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
 import {
-  fmtReportedUsd,
-  NOT_REPORTED,
   parseExplorerDateKey,
   readExplorerSliceRows,
   reportedSortValues,
@@ -12,6 +10,7 @@ import {
   type ExplorerLoaderContext,
   type ExplorerRow,
 } from '../explorerCore.ts';
+import { NOT_REPORTED, fmtReportedUsd } from '../../reportedText.ts';
 
 const FOREIGN_TABS: DashboardExplorerTab[] = [
   { id: 'fara', label: 'DOJ FARA foreign principals', sourceTable: 'fara_foreign_principals' },

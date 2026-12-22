@@ -1,3 +1,4 @@
+import { countOf } from '../../joinNames.ts';
 import type { ArchetypeSpec } from '../../../data/archetypeRegistry.ts';
 import type { CoverageState } from '../../../types/coverage.ts';
 import type { RollupMode } from '../../../types/navigation.ts';
@@ -13,14 +14,13 @@ import { formatCoverageStatDisplay } from '../../../utils/coverageDisplay.ts';
 import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
 import { composeOfficialSourceLink } from '../../../utils/officialUrlComposer.ts';
 import {
-  dossierCount,
+  
   dossierIsoDay,
   readWholeDossierTable,
   requireReadableSource,
   type RawDossierRow,
 } from '../dossierHelpers.ts';
-
-const NOT_REPORTED = 'Not reported';
+import { NOT_REPORTED } from '../../reportedText.ts';
 
 interface MeetingLogSpan {
   first: string;
@@ -192,14 +192,14 @@ export function transformFederalRuleDossier(
   const stage = s(latest.stage);
   // Searches the Federal Register by rule number, so it works for a rule of any year.
   const registerLink = composeOfficialSourceLink(rin, 'rin');
-  const reviewPhrase = dossierCount(
+  const reviewPhrase = countOf(
     matchedReviews.length,
     'White House review',
     'White House reviews'
   );
   const meetingPhrase =
     heldMeetings.length > 0
-      ? ` Outside groups had ${dossierCount(heldMeetings.length, 'logged meeting', 'logged meetings')} with reviewers.`
+      ? ` Outside groups had ${countOf(heldMeetings.length, 'logged meeting', 'logged meetings')} with reviewers.`
       : notCovered && meetingSpan
         ? ` Our log of outside meetings covers ${meetingSpan.label} only, so it cannot show any for this rule.`
         : '';

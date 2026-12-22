@@ -21,10 +21,10 @@ import { courtListenerJudgeKey } from '../../dossiers/archetypes/judgeIdentity.t
 import type { ExplorerDataset, ExplorerLoaderContext, ExplorerRow } from '../explorerCore.ts';
 import {
   newestFirstFilterOptions,
-  NOT_REPORTED,
   readWholeTable,
   sortKeyOrEmpty,
 } from './explorerDatasetHelpers.ts';
+import { NOT_REPORTED } from '../../reportedText.ts';
 
 const JUDICIAL_TABS: DashboardExplorerTab[] = [
   { id: 'reimbursements', label: 'Travel and seminar reimbursements', sourceTable: 'court_financial_disclosure_reimbursements' },

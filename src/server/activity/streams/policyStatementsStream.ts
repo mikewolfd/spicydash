@@ -81,6 +81,7 @@ export const policyStatementsStream: ActivityStreamDefinition = {
     'date_issued',
     'archived_pdf_url',
   ],
+  newestBy: 'date_issued',
   maxRows: 10_000,
   hardCap: 10_000,
   transform: transformPolicyStatementActivityRows,

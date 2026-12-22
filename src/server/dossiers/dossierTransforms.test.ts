@@ -357,7 +357,7 @@ test('humanizeAgencyRelatedEdges and buildAgencyHierarchyTable transform agency 
       sourceCatalog: 'spicyentities',
     },
   ]);
-  assert.equal(edges[0]?.subjectLabel, 'Former official (LDA #123456)');
+  assert.equal(edges[0]?.subjectLabel, 'Unnamed former official');
 
   const table = buildAgencyHierarchyTable(
     [

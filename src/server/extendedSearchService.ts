@@ -380,7 +380,7 @@ function describeFailures(failed: CategoryId[]): string[] {
   return [`This search could not check ${list} just now. Try again in a minute.`];
 }
 
-function describeBillCoverage({ searched, total }: LoadedSearchIndex['billCoverage']): string[] {
+function describeBillSearchLimit({ searched, total }: LoadedSearchIndex['billCoverage']): string[] {
   if (searched === 0 || searched >= total) return [];
   return [
     `Bill titles are only partly searchable: ${searched.toLocaleString('en-US')} of ${total.toLocaleString('en-US')} bills were checked. Any bill can be found by its number, such as H.R. 1.`,
@@ -431,7 +431,7 @@ export function searchIndexByWords(index: LoadedSearchIndex, rawQuery: string): 
   const listsBills = result.matches.some((m) => m.archetype === 'bill-diff');
   result.coverageNotes = [
     ...describeFailures(index.failed),
-    ...(listsBills || result.found.size === 0 ? describeBillCoverage(index.billCoverage) : []),
+    ...(listsBills || result.found.size === 0 ? describeBillSearchLimit(index.billCoverage) : []),
   ];
   return result;
 }

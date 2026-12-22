@@ -85,7 +85,7 @@ export const courtDocketsStream: ActivityStreamDefinition = {
     'date_filed',
     'nature_of_suit',
   ],
+  newestBy: 'date_filed',
   maxRows: 500,
-  fromHead: true,
   transform: transformCourtDocketActivityRows,
 };

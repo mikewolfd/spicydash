@@ -89,7 +89,7 @@ export const oiraStream: ActivityStreamDefinition = {
     'economically_significant',
     'major',
   ],
+  newestBy: 'received_date',
   maxRows: 600,
-  fromHead: true,
   transform: transformOiraActivityRows,
 };

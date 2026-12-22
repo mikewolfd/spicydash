@@ -12,7 +12,7 @@ export const FORMER_OFFICIALS_TABLE_ID = 'former-officials-table';
 const FORMER_OFFICIAL_ROWS = 15;
 const DISAGREEMENT_ROWS = 15;
 
-const newestFirst = (a: GraphEdgeRecord, b: GraphEdgeRecord): number =>
+const byNewestStart = (a: GraphEdgeRecord, b: GraphEdgeRecord): number =>
   (b.validFrom ?? '').localeCompare(a.validFrom ?? '') ||
   a.subjectLabel.localeCompare(b.subjectLabel);
 
@@ -34,7 +34,7 @@ function formerOfficialsTable(
       { key: 'disclosed', label: 'Disclosed', align: 'right', mono: true },
     ],
     rows: [...jobs]
-      .sort(newestFirst)
+      .sort(byNewestStart)
       .slice(0, FORMER_OFFICIAL_ROWS)
       .map((edge) => ({
         id: edge.key,
@@ -74,7 +74,7 @@ function disagreementsTable(
       { key: 'status', label: 'Current?' },
     ],
     rows: [...disagreements]
-      .sort((a, b) => Number(b.isCurrent ?? false) - Number(a.isCurrent ?? false) || newestFirst(a, b))
+      .sort((a, b) => Number(b.isCurrent ?? false) - Number(a.isCurrent ?? false) || byNewestStart(a, b))
       .slice(0, DISAGREEMENT_ROWS)
       .map((edge) => ({
         id: edge.key,

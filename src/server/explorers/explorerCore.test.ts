@@ -6,12 +6,11 @@ import {
   buildCorporateRelationshipExplorerDataset,
   failedExplorerReads,
   filterSortPaginateExplorerRows,
-  fmtReportedCount,
-  fmtReportedUsd,
   isSortableExplorerColumn,
   readExplorerSliceRows,
   type ExplorerManifest,
 } from './explorerCore.ts';
+import { fmtReportedCount, fmtReportedUsd } from '../reportedText.ts';
 
 // 120,000 rows with ids "first", "middle"…, "last".
 const FILE = readFileSync(new URL('./fixtures/rows-120k.parquet', import.meta.url));

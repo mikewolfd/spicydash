@@ -135,6 +135,16 @@ test('Count each bill once for exact subjects and preserve partial coverage and 
   assert.equal(recentTbl.rows[0].cellDestinations?.title?.kind, 'archetype');
 });
 
+test('The newest bill of a Congress leads the recent list, wherever it sits in the file', async () => {
+  const bills = Array.from({ length: 300 }, (_, i) => ({ bill_id: `119-hr-${i + 1}`, subjects: ['Medicare'] }));
+  const dateOf = (id: string) => (id === '119-hr-300' ? '2026-12-18' : '2025-03-01');
+  const page = await topicProfile(atlas.exact('Medicare'), 'legal', async () => bills, async (ids) =>
+    new Map(ids.map((id) => [id, { title: 'A bill', latestActionDate: dateOf(id) }]))
+  );
+  const recent = page.tables.find((t) => t.id === 'topic-recent-bills')!;
+  assert.equal(recent.rows[0].id, 'recent-119-hr-300');
+});
+
 test('Escape text in executable subject filters, keep descriptive hints inert, and distinguish failed reads from zero', async () => {
   const page = await topicProfile(atlas.exact('d'), 'legal', async () => []);
   assert.equal(page.tables[1].fetchFailed, true);

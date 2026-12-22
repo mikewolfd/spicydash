@@ -114,8 +114,8 @@ export const gaoRecommendationsStream: ActivityStreamDefinition = {
     'listed_open',
     'priority',
   ],
+  newestBy: 'publication_date',
   maxRows: 10_000,
   hardCap: 10_000,
-  fromHead: true,
   transform: transformGaoRecommendationActivityRows,
 };

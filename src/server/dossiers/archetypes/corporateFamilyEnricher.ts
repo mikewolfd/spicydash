@@ -1,3 +1,4 @@
+import { countOf } from '../../joinNames.ts';
 import type { CoverageState } from '../../../types/coverage.ts';
 import type { DdkTableRef } from '../../../types/navigation.ts';
 import type {
@@ -17,7 +18,7 @@ import { readRowsByRowGroupKey } from '../../core/parquetSlice.ts';
 import { logDegradedRead } from '../../logger.ts';
 import { getLiveManifest } from '../../manifestService.ts';
 import {
-  dossierCount,
+  
   readWholeDossierTable,
   type DossierSliceResult,
   type RawDossierRow,
@@ -27,10 +28,9 @@ import {
   readFederalAwardTotals,
   type AwardTotalsRead,
 } from './federalAwardTotals.ts';
+import { NOT_REPORTED } from '../../reportedText.ts';
 
 const MAX_ROWS_SHOWN = 30;
-const NOT_REPORTED = 'Not reported';
-
 export interface CorporateIdentity {
   name: string;
   secCik?: string;
@@ -169,7 +169,7 @@ function buildFederalAwards(
   const agencies = countDistinct(awardRows, 'awarding_agency_code');
   const span = describeDateSpan(awardRows, 'action_date');
   // No dollar total: a sum over an extract would read as everything the company received.
-  const extract = `Our copy of USAspending holds ${dossierCount(awardRows.length, 'transaction', 'transactions')} from ${dossierCount(agencies, 'agency', 'agencies')}${span ? `, ${span}` : ''}, so other awards to this company may exist.`;
+  const extract = `Our copy of USAspending holds ${countOf(awardRows.length, 'transaction', 'transactions')} from ${countOf(agencies, 'agency', 'agencies')}${span ? `, ${span}` : ''}, so other awards to this company may exist.`;
   return {
     tables: [
       {

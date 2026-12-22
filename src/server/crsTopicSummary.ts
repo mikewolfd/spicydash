@@ -6,15 +6,8 @@ import type {
 import type { KeyStat } from '../types/visualizations.ts';
 import { formatOrdinal } from '../utils/civicPrimitives.ts';
 import { formatUsdCompact } from '../utils/formatters.ts';
+import { countOf } from './joinNames.ts';
 import type { CrosswalkEvidence, TopicLobbyingEvidence } from './crsTopicEvidence.ts';
-
-function fmt(count: number): string {
-  return count.toLocaleString('en-US');
-}
-
-function pluralizeCount(count: number, singular: string, plural = `${singular}s`): string {
-  return `${fmt(count)} ${count === 1 ? singular : plural}`;
-}
 
 export interface TopicBillCoverage {
   /** Congresses drawn in the chart, for example "108th–119th Congress". */
@@ -46,7 +39,7 @@ export function describeBillCoverage(
       : `${formatOrdinal(firstLabeledCongress)}–${formatOrdinal(currentCongress)} Congress`;
   return {
     span,
-    fullSpan: earlierBills > 0 ? `${span}, plus ${pluralizeCount(earlierBills, 'earlier bill')}` : span,
+    fullSpan: earlierBills > 0 ? `${span}, plus ${countOf(earlierBills, 'earlier bill')}` : span,
     trend,
     earlierBills,
   };
@@ -71,13 +64,13 @@ export function buildTopicSummary(facts: TopicBillFacts): string {
   const prior = formatOrdinal(facts.priorCongress);
   const older =
     coverage.earlierBills > 0
-      ? `, including ${fmt(coverage.earlierBills)} from before the ${coverage.trend[0]?.label ?? current} Congress`
+      ? `, including ${coverage.earlierBills.toLocaleString('en-US')} from before the ${coverage.trend[0]?.label ?? current} Congress`
       : '';
-  const total = `${pluralizeCount(totalBills, 'bill carries', 'bills carry')} the official policy area “${topicName}”${older}.`;
+  const total = `${countOf(totalBills, 'bill carries', 'bills carry')} the official policy area “${topicName}”${older}.`;
   const recent =
     currentCongressBills === 0
       ? `None are from the ${current} Congress so far.`
-      : `${pluralizeCount(currentCongressBills, 'is', 'are')} from the ${current} Congress so far, compared with ${fmt(priorCongressBills)} in all of the ${prior}.`;
+      : `${countOf(currentCongressBills, 'is', 'are')} from the ${current} Congress so far, compared with ${priorCongressBills.toLocaleString('en-US')} in all of the ${prior}.`;
   return `${total} ${recent}`;
 }
 
@@ -87,7 +80,7 @@ function buildCommitteeStat({ committees, totalBills }: TopicBillFacts): KeyStat
     label: 'Busiest committee',
     value: leader?.name ?? 'Not reported',
     unit: leader
-      ? `received ${fmt(leader.count)} of ${pluralizeCount(totalBills, 'bill')} (${Math.round((leader.count / totalBills) * 100)}%)`
+      ? `received ${leader.count.toLocaleString('en-US')} of ${countOf(totalBills, 'bill')} (${Math.round((leader.count / totalBills) * 100)}%)`
       : undefined,
     plainNote: 'A bill can be sent to more than one committee.',
     stafferNote: 'Full committees by distinct referred bills, bill_committees joined on bill_id.',
@@ -100,7 +93,7 @@ function buildLobbyingStat(lobbying: TopicLobbyingEvidence): KeyStat {
     value: formatUsdCompact(lobbying.total.inHouseExpensesUsd),
     numericValue: lobbying.total.inHouseExpensesUsd,
     unitKind: 'usd',
-    unit: `${pluralizeCount(lobbying.issues.length, 'lobbying issue')} matched`,
+    unit: `${countOf(lobbying.issues.length, 'lobbying issue')} matched`,
     scopeNote: `Outside firms separately reported ${formatUsdCompact(lobbying.total.firmIncomeUsd)} in income. The two overlap, so do not add them.`,
     asOfDate: lobbying.periodEnd || undefined,
     plainNote: `Full totals of the reports filed for ${lobbying.periodStart} to ${lobbying.periodEnd} that list a related issue. A report can also cover other issues.`,
@@ -111,7 +104,7 @@ function buildLobbyingStat(lobbying: TopicLobbyingEvidence): KeyStat {
 function buildSubjectTermStat({ subjectTermCount }: TopicBillFacts): KeyStat {
   return {
     label: 'Detailed subjects',
-    value: fmt(subjectTermCount),
+    value: subjectTermCount.toLocaleString('en-US'),
     numericValue: subjectTermCount,
     unitKind: 'count',
     unit: subjectTermCount === 1 ? 'subject term' : 'subject terms',
@@ -127,16 +120,16 @@ export function buildTopicStats(facts: TopicBillFacts, evidence: CrosswalkEviden
   return [
     {
       label: `${current} Congress bills`,
-      value: fmt(currentCongressBills),
+      value: currentCongressBills.toLocaleString('en-US'),
       numericValue: currentCongressBills,
       unitKind: 'count',
-      unit: `so far, ${fmt(priorCongressBills)} in the ${prior}`,
+      unit: `so far, ${priorCongressBills.toLocaleString('en-US')} in the ${prior}`,
       plainNote: `Bills labeled ${topicName} in the current Congress.`,
       stafferNote: `congress_bills with policy_area='${topicName}' and congress=${facts.currentCongress}.`,
     },
     {
       label: 'All bills',
-      value: fmt(totalBills),
+      value: totalBills.toLocaleString('en-US'),
       numericValue: totalBills,
       unitKind: 'count',
       unit: facts.coverage.fullSpan,

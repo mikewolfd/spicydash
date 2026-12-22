@@ -21,8 +21,8 @@ export interface ActivityStreamDefinition {
   readonly columns: string[];
   readonly maxRows: number;
   readonly hardCap?: number;
-  /** True for tables stored newest first, so the recent rows are at the start. */
-  readonly fromHead?: boolean;
+  /** Date column that finds the end of the table with the newest rows, however it is stored. */
+  readonly newestBy: string;
   /** Small companion table, read in full and joined on an exact published ID. */
   readonly related?: { readonly table: string; readonly columns: string[] };
   readonly transform: (

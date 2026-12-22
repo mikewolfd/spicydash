@@ -11,17 +11,17 @@ import {
   type ExplorerLoaderContext,
   type ExplorerRow,
 } from '../explorerCore.ts';
+import { candidateNameInOrder } from '../../insights/core/coreTypes.ts';
 import { committeesWithFinanceReports } from '../../outsideSpendingRules.ts';
 import { resolveLdaIssueTopicSlug } from '../explorerEntityLinking.ts';
 import {
-  formatUsdOrNotReported,
   newestFirstFilterOptions,
-  NOT_REPORTED,
   readWholeTable,
   sortKeyOrEmpty,
 } from './explorerDatasetHelpers.ts';
 import { summarizeIndependentExpenditures } from './independentExpenditures.ts';
 import { vocabularyLabelsByCode } from './vocabularyLabels.ts';
+import { NOT_REPORTED, fmtReportedUsd } from '../../reportedText.ts';
 
 const MONEY_TABS: DashboardExplorerTab[] = [
   { id: 'issues', label: 'Lobbying by policy issue', sourceTable: 'lobbying_issue_financial_observations' },
@@ -38,12 +38,6 @@ interface SpenderTotals {
   support: number;
   oppose: number;
   byCandidate: Map<string, { support: number; oppose: number }>;
-}
-
-/** "Harris, Kamala" -> "Kamala Harris" */
-function candidateNameInOrder(raw: string): string {
-  const [surname, given] = raw.split(',').map((part) => part.trim());
-  return normalizeDisplayName(given ? `${given} ${surname}` : raw);
 }
 
 function describeTopTarget(spender: SpenderTotals): string {
@@ -104,9 +98,9 @@ export function transformFecOutsideSpenderExplorerRows(
           committee: g.name,
           id: g.id || NOT_REPORTED,
           cycle: g.cycle,
-          total: formatUsdOrNotReported(g.total),
-          support: formatUsdOrNotReported(g.support),
-          oppose: formatUsdOrNotReported(g.oppose),
+          total: fmtReportedUsd(g.total),
+          support: fmtReportedUsd(g.support),
+          oppose: fmtReportedUsd(g.oppose),
         },
         ...(topTarget ? { cellSubtext: { committee: topTarget } } : {}),
         ...(/^C\d{8}$/i.test(g.id)
@@ -164,8 +158,8 @@ export function transformLobbyingIssueExplorerRows(
         cells: {
           issue,
           year: g.yr,
-          income: formatUsdOrNotReported(g.inc),
-          expenses: formatUsdOrNotReported(g.exp),
+          income: fmtReportedUsd(g.inc),
+          expenses: fmtReportedUsd(g.exp),
           filings: g.count.toLocaleString('en-US'),
           code: g.code,
         },

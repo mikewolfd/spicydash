@@ -88,7 +88,7 @@ export const faraPrincipalsStream: ActivityStreamDefinition = {
     table: 'fara_registrants',
     columns: ['registration_number', 'registrant_name'],
   },
+  newestBy: 'registration_date',
   maxRows: 400,
-  fromHead: true,
   transform: transformFaraPrincipalActivityRows,
 };

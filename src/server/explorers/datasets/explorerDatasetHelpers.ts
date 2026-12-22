@@ -1,10 +1,7 @@
 import type { DashboardExplorerFilterOption } from '../../../types/entities.ts';
 import { asOptionalNumber, asString } from '../../../utils/civicPrimitives.ts';
-import { formatUsdCompact } from '../../../utils/formatters.ts';
 import { readFullTableColumns } from '../../core/parquetSlice.ts';
 import type { ExplorerLoaderContext } from '../explorerCore.ts';
-
-export const NOT_REPORTED = 'Not reported';
 
 /**
  * Reads every row of a small table. A failed read rejects, so the reader sees the
@@ -17,18 +14,6 @@ export async function readWholeTable(
 ): Promise<Record<string, unknown>[]> {
   const res = await readFullTableColumns<Record<string, unknown>>(ctx.manifest, tableName, columns);
   return res.rows;
-}
-
-/** Formats a dollar amount. A real zero stays "$0"; a missing amount is "Not reported". */
-export function formatUsdOrNotReported(value: unknown): string {
-  const amount = asOptionalNumber(value);
-  return amount === null ? NOT_REPORTED : formatUsdCompact(amount);
-}
-
-/** Formats a count. A real zero stays "0"; a missing count is "Not reported". */
-export function formatCountOrNotReported(value: unknown): string {
-  const count = asOptionalNumber(value);
-  return count === null ? NOT_REPORTED : count.toLocaleString('en-US');
 }
 
 /** Sort key for a value that can be missing: an empty key orders below every number. */

@@ -112,8 +112,8 @@ export const fccStream: ActivityStreamDefinition = {
   sourceName: 'FCC filings',
   table: 'fcc_filings',
   columns: [...FCC_FILINGS_BASE_COLUMNS],
+  newestBy: 'date_received',
   maxRows: 20_000,
   hardCap: 20_000,
-  fromHead: true,
   transform: transformFccActivityRows,
 };

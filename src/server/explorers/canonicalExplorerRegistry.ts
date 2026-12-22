@@ -185,7 +185,7 @@ async function loadFormerOfficialsExplorer(
   const dataset =
     activeTab === 'former'
       ? await loadRevolvingDoorExplorer({ ...ctx, requestedTab: 'former' })
-      : await loadPreFlaggedConflictsExplorer({ ...ctx, requestedTab: activeTab });
+      : await loadPreFlaggedConflictsExplorer();
   return withMergedTabs(
     dataset,
     FORMER_OFFICIALS_TABS,

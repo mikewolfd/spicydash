@@ -6,13 +6,13 @@ import { formatLifecycleEventKind } from '../../utils/formatters.ts';
 import { directoryDestination } from '../graph/graphIndexBuilders.ts';
 import {
   buildSearchBlob,
-  NOT_REPORTED,
   reportedSortValues,
   topFilterOptions,
   type ExplorerDataset,
   type ExplorerMultiCatalogData,
   type ExplorerRow,
 } from './explorerCore.ts';
+import { NOT_REPORTED } from '../reportedText.ts';
 
 export interface LifecycleRecord {
   id: string;

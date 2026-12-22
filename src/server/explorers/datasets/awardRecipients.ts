@@ -3,12 +3,11 @@ import { formatUsdCompact } from '../../../utils/formatters.ts';
 import { awardRecipientName, COUNTED_RECIPIENT_LEVELS } from '../../awardRecipientRules.ts';
 import { directoryDestination } from '../../graph/graphIndexBuilders.ts';
 import {
-  fmtReportedUsd,
-  NOT_REPORTED,
   reportedSortValues,
   type ExplorerMultiCatalogData,
   type ExplorerRow,
 } from '../explorerCore.ts';
+import { NOT_REPORTED, fmtReportedUsd } from '../../reportedText.ts';
 
 const ROW_ID_PREFIX = 'recipient-';
 

@@ -43,11 +43,6 @@ export function dossierIsoDay(value: unknown): string {
   return asString(value).match(/^\d{4}-\d{2}-\d{2}/)?.[0] ?? '';
 }
 
-/** "1 review", "1,204 reviews". */
-export function dossierCount(value: number, singular: string, plural: string): string {
-  return `${value.toLocaleString('en-US')} ${value === 1 ? singular : plural}`;
-}
-
 export function stripDossierHtml(html: string): string {
   return html
     .replace(/<[^>]+>/g, ' ')

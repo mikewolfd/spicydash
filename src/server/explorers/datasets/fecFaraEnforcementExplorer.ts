@@ -9,8 +9,6 @@ import {
 } from '../../../utils/displayNormalization.ts';
 import { formatFecMatterLabel, formatFecStatusLabel } from '../../fecMatters.ts';
 import {
-  fmtReportedUsd,
-  NOT_REPORTED,
   readExplorerSliceRows,
   reportedSortValues,
   topFilterOptions,
@@ -18,6 +16,7 @@ import {
   type ExplorerLoaderContext,
   type ExplorerRow,
 } from '../explorerCore.ts';
+import { NOT_REPORTED, fmtReportedUsd } from '../../reportedText.ts';
 
 const ENFORCEMENT_TABS: DashboardExplorerTab[] = [
   { id: 'fec', label: 'FEC legal matters', sourceTable: 'fec_legal_matters' },

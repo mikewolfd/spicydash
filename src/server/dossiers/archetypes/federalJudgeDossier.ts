@@ -36,8 +36,7 @@ import {
   findFjcJudgeMatches,
   findJudgesBySlug,
 } from './judgeIdentity.ts';
-
-const NOT_REPORTED = 'Not reported';
+import { NOT_REPORTED } from '../../reportedText.ts';
 
 function fjcDisplayName(judge: RawDossierRow): string {
   return normalizeDisplayName(

@@ -39,7 +39,8 @@ describe('bills and resolutions', () => {
     const dataset = buildCongressBillsDataset(index, [], 423_246);
     assert.match(dataset.scopeNote ?? '', /searchable for only 2 of them, so a title search can miss a bill/);
     assert.doesNotMatch(dataset.searchPlaceholder, /title|sponsor/i);
-    assert.equal(buildCongressBillsDataset(index, [], 2).scopeNote, undefined);
+    const whole = indexCongressBills(SUBJECT_ROWS, BILL_ROWS, true);
+    assert.equal(buildCongressBillsDataset(whole, [], 4).scopeNote, undefined);
   });
 
   it('searches subjects, bill numbers and loaded titles, exact matches first', () => {

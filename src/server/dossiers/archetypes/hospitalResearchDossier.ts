@@ -291,6 +291,8 @@ export async function buildHospitalResearchDossier(
   key: string,
   rollupMode: RollupMode
 ): Promise<LiveArchetypeDossier | null> {
+  // Relationship-graph IDs belong to universities and other organizations, never to a hospital report.
+  if (/^org:/i.test(key.trim())) return null;
   const { rows: allReports } = await readCompleteDossierTable('hospital_cost_reports', [
     'report_id', 'ccn', 'form', 'cohort_year', 'fiscal_begin', 'fiscal_end',
   ]);

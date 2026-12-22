@@ -9,7 +9,7 @@ import {
   type ExplorerMultiCatalogData,
   type ExplorerRow,
 } from '../explorerCore.ts';
-import { NOT_REPORTED } from './explorerDatasetHelpers.ts';
+import { NOT_REPORTED } from '../../reportedText.ts';
 
 type Edge = ExplorerMultiCatalogData['edges'][number];
 

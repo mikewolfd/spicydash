@@ -20,7 +20,7 @@ const PARQUET_SLOT_DEADLINE_MS = 4 * 60 * 1000;
 let activeParquetFetches = 0;
 const parquetFetchQueue: Array<() => void> = [];
 
-function rejectAfter<T>(work: Promise<T>, deadlineMs: number): Promise<T> {
+function failAtDeadline<T>(work: Promise<T>, deadlineMs: number): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const deadline = new Promise<never>((_resolve, reject) => {
     timer = setTimeout(
@@ -44,7 +44,7 @@ export async function withParquetSlot<T>(
   }
   activeParquetFetches += 1;
   try {
-    return await rejectAfter(fn(), deadlineMs);
+    return await failAtDeadline(fn(), deadlineMs);
   } finally {
     activeParquetFetches -= 1;
     const next = parquetFetchQueue.shift();

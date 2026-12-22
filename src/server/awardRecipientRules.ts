@@ -8,7 +8,7 @@ import { titleCaseOrg } from './insights/core/coreTypes.ts';
  * A parent's total (level P) already includes its subsidiaries (level C), so C is left out:
  * listing or adding both would count money twice. R holds awards with no parent on record.
  */
-export const COUNTED_RECIPIENT_LEVELS: Readonly<Record<string, string | undefined>> = {
+export const COUNTED_RECIPIENT_LEVELS: Readonly<Record<string, string>> = {
   P: 'Parent, subsidiaries included',
   R: 'No parent on record',
 };

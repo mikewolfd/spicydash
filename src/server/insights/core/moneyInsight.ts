@@ -1,6 +1,7 @@
 import type { ComparisonPoint, DataTableSection, KeyStat } from '../../../types/visualizations.ts';
 import type { InsightDashboard } from '../../../types/entities.ts';
 import { formatUsdCompact } from '../../../utils/formatters.ts';
+import { countOf } from '../../joinNames.ts';
 import { countStat, usdStat } from '../insightStats.ts';
 import {
   LDA_ISSUE_LABELS,
@@ -45,21 +46,18 @@ interface MoneyFigures {
   national: OutsideSpendingSummary | null;
 }
 
-const plural = (count: number, one: string, many: string): string =>
-  `${count.toLocaleString('en-US')} ${count === 1 ? one : many}`;
-
 function trackedCandidateScope({ tracked, national }: MoneyFigures): string {
-  const candidates = plural(tracked.primaryCycleCandidateCount, 'candidate', 'candidates');
+  const candidates = countOf(tracked.primaryCycleCandidateCount, 'candidate', 'candidates');
   return national || !tracked.hasProfileScope
     ? candidates
-    : `${candidates} (${plural(tracked.primaryCycleProfileCount, 'profile', 'profiles')})`;
+    : `${candidates} (${countOf(tracked.primaryCycleProfileCount, 'profile', 'profiles')})`;
 }
 
 /** A year in progress must say so wherever its totals appear. */
 function lobbyingPeriod(lobby: LobbyingMetrics): string {
   const { latestYear, quartersReported } = lobby;
   return quartersReported > 0 && quartersReported < QUARTERS_PER_YEAR
-    ? `${latestYear} so far (${plural(quartersReported, 'quarter', 'quarters')})`
+    ? `${latestYear} so far (${countOf(quartersReported, 'quarter', 'quarters')})`
     : String(latestYear);
 }
 
@@ -77,7 +75,7 @@ function issueChartPoints(lobby: LobbyingMetrics): ComparisonPoint[] {
 
 function lobbyingStats(lobby: LobbyingMetrics): KeyStat[] {
   const period = lobbyingPeriod(lobby);
-  const reports = plural(lobby.selectedProfilesCount, 'quarterly report', 'quarterly reports');
+  const reports = countOf(lobby.selectedProfilesCount, 'quarterly report', 'quarterly reports');
   const unresolved = lobby.unresolvedProfilesCount.toLocaleString('en-US');
   const excluded =
     lobby.unresolvedProfilesCount > 0
@@ -177,7 +175,7 @@ function moneyHeadline({ lobby, tracked, national }: MoneyFigures, fallback: str
     return `Outside groups spent ${formatUsdCompact(national.totalUsd)} on the ${national.cycle} election`;
   }
   return tracked.primaryCycleUsd > 0
-    ? `Outside groups spent ${formatUsdCompact(tracked.primaryCycleUsd)} on ${plural(tracked.primaryCycleCandidateCount, 'tracked candidate', 'tracked candidates')} in the ${tracked.primaryCycle} cycle`
+    ? `Outside groups spent ${formatUsdCompact(tracked.primaryCycleUsd)} on ${countOf(tracked.primaryCycleCandidateCount, 'tracked candidate', 'tracked candidates')} in the ${tracked.primaryCycle} cycle`
     : fallback;
 }
 

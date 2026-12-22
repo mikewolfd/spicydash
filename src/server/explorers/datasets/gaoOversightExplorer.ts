@@ -1,7 +1,6 @@
 import { asString as s, truncateText } from '../../../utils/civicPrimitives.ts';
 import { reportedYes } from '../../dashboardSources.ts';
 import {
-  NOT_REPORTED,
   readExplorerSliceRows,
   reportedSortValues,
   topFilterOptions,
@@ -9,6 +8,7 @@ import {
   type ExplorerLoaderContext,
   type ExplorerRow,
 } from '../explorerCore.ts';
+import { NOT_REPORTED } from '../../reportedText.ts';
 
 const PRIORITY_FILTER = 'Priority recommendations';
 

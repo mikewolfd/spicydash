@@ -25,8 +25,8 @@ import {
   readManifestParquet,
 } from './parquetLoaders.ts';
 import { RefreshingSnapshot } from './refreshingSnapshot.ts';
+import { NOT_REPORTED } from '../reportedText.ts';
 
-const NOT_REPORTED = 'Not reported';
 /** Tables up to this size are read in full; larger ones as a labelled sample. */
 const FULL_READ_MAX_ROWS = 100_000;
 /** Recent FCC filings kept for display. Counts always use every row read. */
@@ -225,6 +225,7 @@ function emptyFcc(): FccSlice {
 async function readActivityRows(
   manifest: CatalogManifestCache,
   table: string,
+  newestBy: string,
   columns: string[]
 ): Promise<{ rows: Record<string, unknown>[]; totalRows: number }> {
   const totalRows = manifest.byTableName[table]?.rowCount ?? 0;
@@ -238,8 +239,10 @@ async function readActivityRows(
     byTableName: manifest.byTableName,
     tableRowCounts: manifest.tableRowCounts,
   };
-  const { rows } = await readBoundedParquetSlice(view, table, columns, FULL_READ_MAX_ROWS, FULL_READ_MAX_ROWS);
-  return { rows, totalRows };
+  const slice = await readBoundedParquetSlice(view, table, columns, FULL_READ_MAX_ROWS, FULL_READ_MAX_ROWS, {
+    newestBy,
+  });
+  return { rows: slice.rows, totalRows: slice.totalRows };
 }
 
 export function buildOiraSlice(rows: Record<string, unknown>[], totalRows: number): OiraSlice {
@@ -269,7 +272,7 @@ export function buildFccSlice(rows: Record<string, unknown>[], totalRows: number
 }
 
 async function loadOiraSlice(manifest: CatalogManifestCache): Promise<OiraSlice> {
-  const { rows, totalRows } = await readActivityRows(manifest, 'oira_reviews', [
+  const { rows, totalRows } = await readActivityRows(manifest, 'oira_reviews', 'received_date', [
     'rin',
     'agency_code',
     'agency_name',
@@ -284,7 +287,7 @@ async function loadOiraSlice(manifest: CatalogManifestCache): Promise<OiraSlice>
 
 async function loadGaoSlice(manifest: CatalogManifestCache): Promise<GaoSlice> {
   const [recommendations, reports] = await Promise.all([
-    readActivityRows(manifest, 'gao_recommendations', [
+    readActivityRows(manifest, 'gao_recommendations', 'publication_date', [
       'recommendation_id',
       'report_id',
       'recommendation_number',
@@ -319,7 +322,7 @@ async function loadGaoSlice(manifest: CatalogManifestCache): Promise<GaoSlice> {
 }
 
 async function loadFccSlice(manifest: CatalogManifestCache): Promise<FccSlice> {
-  const { rows, totalRows } = await readActivityRows(manifest, 'fcc_filings', [
+  const { rows, totalRows } = await readActivityRows(manifest, 'fcc_filings', 'date_received', [
     ...FCC_FILINGS_BASE_COLUMNS,
   ]);
   return buildFccSlice(rows, totalRows);

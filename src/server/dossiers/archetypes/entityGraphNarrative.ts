@@ -3,17 +3,15 @@ import type { GraphEdgeRecord } from '../../../types/graph.ts';
 import { formatCleanDateToken } from '../../../utils/civicLabelFormatters.ts';
 import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
 import { formatOrgKindLabel } from '../../graph/graphIndexBuilders.ts';
-import { dossierCount } from '../dossierHelpers.ts';
+import { countOf, joinNames } from '../../joinNames.ts';
 import type { ResolvedEntityGraphRecord } from './entityGraphResolver.ts';
 
 const MAX_NAMES = 3;
 
-function joinNames(names: string[], total = names.length): string {
-  const shown = names.slice(0, MAX_NAMES);
-  const hidden = total - shown.length;
-  const parts = hidden > 0 ? [...shown, dossierCount(hidden, 'other', 'others')] : shown;
-  if (parts.length <= 1) return parts[0] ?? '';
-  return `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`;
+/** The first few names as prose, then how many more there are. */
+function nameAFew(names: string[]): string {
+  const hidden = names.length - MAX_NAMES;
+  return joinNames(hidden > 0 ? [...names.slice(0, MAX_NAMES), countOf(hidden, 'other')] : names);
 }
 
 /** The records on the far side of one relationship, each listed once. */
@@ -34,7 +32,7 @@ export function relatedParties(
   return [...parties].map(([id, name]) => ({ id, name }));
 }
 
-function latestDate(edges: GraphEdgeRecord[]): string {
+function latestRelationshipDate(edges: GraphEdgeRecord[]): string {
   const latest = edges.reduce((max, e) => ((e.validFrom ?? '') > max ? e.validFrom ?? '' : max), '');
   return formatCleanDateToken(latest);
 }
@@ -52,11 +50,11 @@ function collectSentences(resolved: ResolvedEntityGraphRecord): Sentence[] {
 
   const owners = names('ten_percent_owner_of', 'object');
   if (owners.length > 0) {
-    sentences.push((it) => `${joinNames(owners)} reported owning 10% or more of ${it}`);
+    sentences.push((it) => `${nameAFew(owners)} reported owning 10% or more of ${it}`);
   }
   const holdings = names('ten_percent_owner_of', 'subject');
   if (holdings.length > 0) {
-    sentences.push((it) => `${it} reported owning 10% or more of ${joinNames(holdings)}`);
+    sentences.push((it) => `${it} reported owning 10% or more of ${nameAFew(holdings)}`);
   }
   if (parentOrg && !parentOrg.isSelfParent) {
     sentences.push(
@@ -65,58 +63,58 @@ function collectSentences(resolved: ResolvedEntityGraphRecord): Sentence[] {
   } else if (parentOrg) {
     sentences.push(
       (it) =>
-        `${dossierCount(parentOrg.subsidiaryCount, 'registered organization', 'registered organizations')} listed ${it} as the ultimate parent`
+        `${countOf(parentOrg.subsidiaryCount, 'registered organization', 'registered organizations')} listed ${it} as the ultimate parent`
     );
   }
   const seats = total('committee_member', person ? 'asSubject' : 'asObject');
   if (person && currentCommitteeSeats > 0) {
     sentences.push(
-      (it) => `${it} serves on ${dossierCount(currentCommitteeSeats, 'committee', 'committees')}`
+      (it) => `${it} serves on ${countOf(currentCommitteeSeats, 'committee', 'committees')}`
     );
   } else if (!person && seats > 0) {
     sentences.push(
-      (it) => `${it} has ${dossierCount(currentCommitteeSeats, 'current member', 'current members')} on record`
+      (it) => `${it} has ${countOf(currentCommitteeSeats, 'current member', 'current members')} on record`
     );
   }
   const judges = names('judge_of', 'object');
   if (judges.length > 0) {
     sentences.push(
-      (it) => `${dossierCount(judges.length, 'federal judge is', 'federal judges are')} on record for ${it}`
+      (it) => `${countOf(judges.length, 'federal judge is', 'federal judges are')} on record for ${it}`
     );
   }
   const benches = names('judge_of', 'subject');
   if (benches.length > 0) {
-    sentences.push((it) => `${it} has been a judge of ${joinNames(benches)}`);
+    sentences.push((it) => `${it} has been a judge of ${nameAFew(benches)}`);
   }
   const testified = resolved.allEdges.filter((e) => e.relationshipType === 'testified_representing');
   if (testified.length > 0) {
-    const times = dossierCount(testified.length, 'time', 'times');
-    const latest = latestDate(testified);
+    const times = countOf(testified.length, 'time', 'times');
+    const latest = latestRelationshipDate(testified);
     const recency = latest ? `, most recently ${latest.length === 4 ? 'in' : 'on'} ${latest}` : '';
     sentences.push((it) =>
       total('testified_representing', 'asObject') > 0
         ? `Witnesses for ${it} testified to Congress ${times}${recency}`
-        : `${it} testified to Congress ${times}${recency}, for ${joinNames(names('testified_representing', 'subject'))}`
+        : `${it} testified to Congress ${times}${recency}, for ${nameAFew(names('testified_representing', 'subject'))}`
     );
   }
   const pacs = names('connected_organization', 'object');
   if (pacs.length > 0) {
-    sentences.push((it) => `Political committees connected to ${it}: ${joinNames(pacs)}`);
+    sentences.push((it) => `Political committees connected to ${it}: ${nameAFew(pacs)}`);
   }
   const sponsors = names('connected_organization', 'subject');
   if (sponsors.length > 0) {
-    sentences.push((it) => `${it} is a political committee connected to ${joinNames(sponsors)}`);
+    sentences.push((it) => `${it} is a political committee connected to ${nameAFew(sponsors)}`);
   }
   const formerOfficials = names('former_official_of', 'object');
   if (formerOfficials.length > 0) {
     sentences.push(
       (it) =>
-        `${dossierCount(formerOfficials.length, 'lobbyist or former official lists', 'lobbyists or former officials list')} past service at ${it}`
+        `${countOf(formerOfficials.length, 'lobbyist or former official lists', 'lobbyists or former officials list')} past service at ${it}`
     );
   }
   const formerPosts = names('former_official_of', 'subject');
   if (formerPosts.length > 0) {
-    sentences.push((it) => `${it} lists past government service at ${joinNames(formerPosts)}`);
+    sentences.push((it) => `${it} lists past government service at ${nameAFew(formerPosts)}`);
   }
   return sentences;
 }
@@ -152,7 +150,7 @@ export function describeEntity(resolved: ResolvedEntityGraphRecord): string {
     const listing = `${title}${kind ? ` (${kind})` : ''}`;
     facts.push(
       allEdges.length > 0
-        ? `${listing} has ${dossierCount(allEdges.length, 'linked public record', 'linked public records')}.`
+        ? `${listing} has ${countOf(allEdges.length, 'linked public record', 'linked public records')}.`
         : `${listing} is in the directory. Our records show no ties to other people or organizations yet.`
     );
     if (allEdges.length === 0 && resolvedOrg) {
@@ -161,7 +159,7 @@ export function describeEntity(resolved: ResolvedEntityGraphRecord): string {
   }
   if (conflictCount > 0) {
     facts.push(
-      `Two sources disagree about ${dossierCount(conflictCount, 'linked record', 'linked records')}.`
+      `Two sources disagree about ${countOf(conflictCount, 'linked record', 'linked records')}.`
     );
   }
   return facts.join(' ');

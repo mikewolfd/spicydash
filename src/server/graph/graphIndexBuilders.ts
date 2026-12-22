@@ -81,6 +81,13 @@ export function formatUscCitation(act: RefspecPopularActRow | undefined): string
   return 'U.S. Code cross-reference';
 }
 
+/** "91 Stat. 1566", or '' when the source gives no volume. */
+export function formatStatutesAtLarge(act: RefspecPopularActRow | undefined): string {
+  return act?.statutes_at_large_volume
+    ? `${act.statutes_at_large_volume} Stat. ${act.statutes_at_large_page}`
+    : '';
+}
+
 export function formatPopularActSubtitle(act: RefspecPopularActRow): string {
   const parts: string[] = [];
   if (act.usc_title && act.usc_section) {

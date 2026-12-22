@@ -1,3 +1,4 @@
+import { formatRelationshipLabel } from '../../utils/formatters.ts';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { GraphEdgeRecord } from '../../types/graph.ts';
@@ -450,10 +451,10 @@ test('all records of one person stay together, and paging by connection never sp
     ...Array.from({ length: 8 }, (_, i) => edgeBetween(`busy-${i}`, 'person:busy', 'org:x', { validFrom: `20${10 + i * 2}-05-01` })),
     ...Array.from({ length: 8 }, (_, i) => edgeBetween(`p${i}`, `person:${i}`, 'org:x', { validFrom: `20${11 + i * 2}-05-01` })),
   ];
-  const pageOf = (page: number, pageBy?: 'records' | 'connections') =>
-    paginateEntityRelationships({ rawAllEdges: edges, canonicalId: 'org:x', key: 'org:x', entityTitle: 'X', page, pageSize: 5, pageBy, degreeOf: () => 1 });
+  const pageOf = (page: number) =>
+    paginateEntityRelationships({ rawAllEdges: edges, canonicalId: 'org:x', key: 'org:x', entityTitle: 'X', page, pageSize: 5, degreeOf: () => 1 });
 
-  const pages = [pageOf(1, 'connections'), pageOf(2, 'connections')];
+  const pages = [pageOf(1), pageOf(2)];
   assert.equal(pages[0].totalPages, 2);
   assert.equal(pages[0].connectionTotal, 9);
   assert.equal(pages[0].filteredTotal, 16);
@@ -461,10 +462,22 @@ test('all records of one person stay together, and paging by connection never sp
   assert.deepEqual(people.map((p) => p.size), [5, 4]);
   assert.equal([...people[0]].some((id) => people[1].has(id)), false);
   assert.deepEqual(pages.map((p) => [p.firstRecord, p.lastRecord]), [[1, 12], [13, 16]]);
+});
 
-  // Paging by record keeps exact page sizes, with each person's records in one run.
-  const records = [1, 2, 3, 4].flatMap((n) => pageOf(n).relationships.map((e) => e.subjectId));
-  assert.equal(records.length, 16);
-  assert.equal(records.filter((id, i) => id !== records[i - 1]).length, 9);
-  assert.deepEqual([pageOf(2).firstRecord, pageOf(2).lastRecord], [6, 10]);
+test('role filters are worded for the record at the other end, unless a role runs both ways', () => {
+  const link = (key: string, relationshipType: string, subjectId: string, objectId: string) =>
+    edgeBetween(key, subjectId, objectId, { relationshipType });
+  const { roleCounts } = paginateEntityRelationships({
+    rawAllEdges: [
+      link('a', 'director_of', 'person:1', 'org:x'),
+      link('b', 'former_official_of', 'person:2', 'org:x'),
+      link('c', 'ten_percent_owner_of', 'person:3', 'org:x'),
+      link('d', 'ten_percent_owner_of', 'org:x', 'org:y'),
+    ],
+    canonicalId: 'org:x', key: 'org:x', entityTitle: 'X', degreeOf: () => 1,
+  });
+  const labels = Object.fromEntries(roleCounts.map((r) => [r.role, r.label]));
+  assert.equal(labels.director_of, 'Board director');
+  assert.equal(labels.former_official_of, 'Former official');
+  assert.equal(labels.ten_percent_owner_of, formatRelationshipLabel('ten_percent_owner_of'));
 });

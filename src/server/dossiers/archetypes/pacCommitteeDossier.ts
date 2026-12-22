@@ -19,8 +19,9 @@ import type { CoverageState } from '../../../types/coverage.ts';
 import { formatUsdCompact } from '../../../utils/formatters.ts';
 import type { RawDossierRow } from '../dossierHelpers.ts';
 import { readCompleteDossierTable } from '../fullTableReads.ts';
-import { countCoverage, formatReportedUsd, isUnreadCoverage, sumReported } from '../reportedValues.ts';
+import { countCoverage, isUnreadCoverage, sumReported } from '../reportedValues.ts';
 import { buildSameNameChoicesDossier } from '../sameNameChoices.ts';
+import { fmtReportedUsd } from '../../reportedText.ts';
 
 const FEC_COMMITTEE_ID_RE = /^C\d{8}$/;
 
@@ -79,10 +80,10 @@ function buildFinanceSection(rows: RawDossierRow[], coverage?: CoverageState): C
           cells: {
             cycle: s(p.source_cycle) || 'Not reported',
             through: formatIsoDate(p.period_end) || 'Not reported',
-            receipts: formatReportedUsd(p.receipts),
-            disbursements: formatReportedUsd(p.disbursements),
-            coh: formatReportedUsd(p.cash_on_hand),
-            debts: formatReportedUsd(p.debts_owed),
+            receipts: fmtReportedUsd(p.receipts),
+            disbursements: fmtReportedUsd(p.disbursements),
+            coh: fmtReportedUsd(p.cash_on_hand),
+            debts: fmtReportedUsd(p.debts_owed),
           },
         })),
       },

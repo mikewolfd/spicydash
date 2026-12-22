@@ -1,3 +1,4 @@
+import { countOf } from '../../joinNames.ts';
 import type { ArchetypeSpec } from '../../../data/archetypeRegistry.ts';
 import type { CoverageState } from '../../../types/coverage.ts';
 import type { RollupMode } from '../../../types/navigation.ts';
@@ -12,7 +13,7 @@ import { logDegradedRead } from '../../logger.ts';
 import { getLiveManifest } from '../../manifestService.ts';
 import { buildCandidateMatchesDossier } from '../dossierContext.ts';
 import {
-  dossierCount,
+  
   parseDossierSortableDate,
   readWholeDossierTable,
   requireReadableSource,
@@ -183,7 +184,7 @@ function buildFilingsTable(filings: RawDossierRow[], coverage: CoverageState): D
   };
 }
 
-function describeScope(params: {
+function describeClients(params: {
   scope: ForeignPrincipalScope;
   title: string;
   agentCount: number;
@@ -194,17 +195,17 @@ function describeScope(params: {
   const clientCount = new Set(
     scope.rows.map((p) => `${lowerText(p.principal_name)}|${lowerText(p.country)}`)
   ).size;
-  const agents = dossierCount(agentCount, 'registered U.S. agent', 'registered U.S. agents');
+  const agents = countOf(agentCount, 'registered U.S. agent', 'registered U.S. agents');
   if (scope.kind === 'country') {
     return {
       subtitle: 'Foreign clients by country',
-      summary: `${dossierCount(clientCount, 'foreign client', 'foreign clients')} from ${title} worked with ${agents}.${filings}`,
+      summary: `${countOf(clientCount, 'foreign client', 'foreign clients')} from ${title} worked with ${agents}.${filings}`,
     };
   }
   if (scope.kind === 'registrant') {
     return {
       subtitle: 'U.S. agent registered under FARA',
-      summary: `${title} registered as the U.S. agent of ${dossierCount(clientCount, 'foreign client', 'foreign clients')}.${filings}`,
+      summary: `${title} registered as the U.S. agent of ${countOf(clientCount, 'foreign client', 'foreign clients')}.${filings}`,
     };
   }
   return {
@@ -288,7 +289,7 @@ export function transformForeignPrincipalDossier(
   const filingsFmt = formatCoverageStatDisplay(effFilingsCoverage);
   const unnamedNote =
     filingsKnown && unnamedCount > 0
-      ? `The same U.S. ${registrations.size === 1 ? 'agent' : 'agents'} also filed ${dossierCount(unnamedCount, 'document that names', 'documents that name')} no client. Those are not counted here.`
+      ? `The same U.S. ${registrations.size === 1 ? 'agent' : 'agents'} also filed ${countOf(unnamedCount, 'document that names', 'documents that name')} no client. Those are not counted here.`
       : undefined;
 
   const title = {
@@ -299,9 +300,9 @@ export function transformForeignPrincipalDossier(
   const filingsSentence = !filingsKnown
     ? ''
     : scope.kind === 'registrant'
-      ? ` The firm has ${dossierCount(filings.length, 'filing', 'filings')} at the Justice Department.`
-      : ` ${dossierCount(filings.length, 'Justice Department filing names', 'Justice Department filings name')} ${scope.kind === 'country' ? 'these clients' : 'this client'} directly.`;
-  const { subtitle, summary } = describeScope({
+      ? ` The firm has ${countOf(filings.length, 'filing', 'filings')} at the Justice Department.`
+      : ` ${countOf(filings.length, 'Justice Department filing names', 'Justice Department filings name')} ${scope.kind === 'country' ? 'these clients' : 'this client'} directly.`;
+  const { subtitle, summary } = describeClients({
     scope,
     title,
     agentCount: registrations.size,

@@ -11,13 +11,13 @@ import { uscTitleLabel } from './uscTitles.ts';
 const NEWEST_LAWS = 15;
 
 /** "1251", "note" or "App." from a section field that can carry a stray bracket. */
-function cleanSection(raw: string): string {
+function withoutStrayBracket(raw: string): string {
   const text = raw.trim();
   return text.includes(')') && !text.includes('(') ? text.replace(/\)+$/, '').trim() : text;
 }
 
 function uscCitation(act: RefspecPopularActRow): string {
-  const section = cleanSection(act.usc_section);
+  const section = withoutStrayBracket(act.usc_section);
   return /^\d/.test(section)
     ? `${act.usc_title} U.S.C. § ${section}`
     : `${act.usc_title} U.S.C. ${section}`;

@@ -16,6 +16,7 @@ import {
   requireReadableSource,
   type RawDossierRow,
 } from '../dossierHelpers.ts';
+import { NOT_REPORTED, fmtCourtVote } from '../../reportedText.ts';
 
 /** Issue areas as defined in the Supreme Court Database codebook. */
 const SCDB_ISSUE_AREAS: Record<number, string | undefined> = {
@@ -42,7 +43,6 @@ const SCDB_DIRECTIONS: Record<number, string | undefined> = {
   3: 'Could not be classified',
 };
 
-const NOT_REPORTED = 'Not reported';
 const MAX_SAME_TERM_CASES = 20;
 
 /**
@@ -63,12 +63,6 @@ export function findCourtCaseMatches(caseRows: RawDossierRow[], key: string): Ra
       s(c.case_name).toLowerCase() === lower ||
       normalizeCaseName(s(c.case_name)).toLowerCase() === lower
   );
-}
-
-function formatVoteSplit(row: RawDossierRow): string {
-  const majority = asOptionalNumber(row.maj_votes);
-  const minority = asOptionalNumber(row.min_votes);
-  return majority === null || minority === null ? NOT_REPORTED : `${majority}–${minority}`;
 }
 
 /** The source flag only says whether a change was recorded, never that precedent was upheld. */
@@ -135,7 +129,7 @@ function buildSameTermTable(
         case: normalizeCaseName(s(c.case_name)) || s(c.case_id),
         docket: s(c.docket) || '—',
         date: formatCleanDateToken(s(c.date_decision)) || '—',
-        vote: formatVoteSplit(c),
+        vote: fmtCourtVote(c),
       },
       cellDestinations: {
         case: { kind: 'archetype', archetype: 'court-case', key: s(c.case_id) },
@@ -178,7 +172,7 @@ export function transformCourtCaseDossier(
   const term = s(matched.term);
   const chief = s(matched.chief);
   const decided = formatCleanDateToken(s(matched.date_decision));
-  const voteSplit = formatVoteSplit(matched);
+  const voteSplit = fmtCourtVote(matched);
   const hasVote = voteSplit !== NOT_REPORTED;
   const precedent = describePrecedent(matched.precedent_alteration);
   const issueArea = SCDB_ISSUE_AREAS[asOptionalNumber(matched.issue_area) ?? 0];

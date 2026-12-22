@@ -22,11 +22,11 @@ import {
 } from '../explorerCore.ts';
 import {
   describeYearRange,
-  NOT_REPORTED,
   readWholeTable,
   sortDescendingBy,
   sortKeyOrEmpty,
 } from './explorerDatasetHelpers.ts';
+import { NOT_REPORTED } from '../../reportedText.ts';
 
 const RULEMAKING_TABS: DashboardExplorerTab[] = [
   { id: 'reviews', label: 'OIRA regulatory reviews', sourceTable: 'oira_reviews' },

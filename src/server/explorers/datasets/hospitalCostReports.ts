@@ -1,11 +1,6 @@
 import { asOptionalNumber, asString as s } from '../../../utils/civicPrimitives.ts';
-import {
-  fmtReportedCount,
-  fmtReportedUsd,
-  NOT_REPORTED,
-  reportedSortValues,
-  type ExplorerRow,
-} from '../explorerCore.ts';
+import { reportedSortValues, type ExplorerRow } from '../explorerCore.ts';
+import { NOT_REPORTED, fmtReportedCount, fmtReportedUsd } from '../../reportedText.ts';
 
 /** First two digits of a Medicare hospital number (CCN), as assigned by CMS. */
 const CCN_STATES: Record<string, string> = {
