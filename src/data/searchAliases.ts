@@ -11,6 +11,8 @@ export interface SearchAliasTarget {
   entityKey?: string;
   topicId?: string;
   insightId?: string;
+  /** Public law number of an enacted bill, used to link it with the named law. */
+  publicLaw?: string;
   sourceNote: string;
 }
 
@@ -18,7 +20,8 @@ export interface SearchAliasEntry {
   alias: string;
   sourceNote: string;
   targets: SearchAliasTarget[];
-  missingNote?: string;
+  /** Never set: a search always looks the record up instead of declaring it missing. */
+  missingNote?: undefined;
 }
 
 export const VERIFIED_SEARCH_EXAMPLES: readonly string[] = [
@@ -37,6 +40,7 @@ export const SEARCH_ALIASES: readonly SearchAliasEntry[] = [
         query: 'Alexandria Ocasio-Cortez',
         preferredTitle: 'Alexandria Ocasio-Cortez',
         archetype: 'member-of-congress',
+        entityKey: 'O000172',
         sourceNote: 'Publicly used initials for the U.S. Representative from New York.',
       },
       {
@@ -56,6 +60,7 @@ export const SEARCH_ALIASES: readonly SearchAliasEntry[] = [
         preferredTitle: 'Affordable Care Act',
         archetype: 'bill-diff',
         entityKey: '111-hr-3590',
+        publicLaw: '111-148',
         sourceNote: 'Enacted as H.R. 3590 / Pub. L. 111-148 (111th Congress).',
       },
     ],
@@ -69,6 +74,7 @@ export const SEARCH_ALIASES: readonly SearchAliasEntry[] = [
         preferredTitle: 'Affordable Care Act',
         archetype: 'bill-diff',
         entityKey: '111-hr-3590',
+        publicLaw: '111-148',
         sourceNote: 'Enacted as H.R. 3590 / Pub. L. 111-148 (111th Congress).',
       },
     ],
@@ -82,6 +88,7 @@ export const SEARCH_ALIASES: readonly SearchAliasEntry[] = [
         preferredTitle: 'Infrastructure Investment and Jobs Act',
         archetype: 'bill-diff',
         entityKey: '117-hr-3684',
+        publicLaw: '117-58',
         sourceNote: 'Enacted as H.R. 3684 / Pub. L. 117-58 (117th Congress).',
       },
     ],
@@ -95,6 +102,7 @@ export const SEARCH_ALIASES: readonly SearchAliasEntry[] = [
         preferredTitle: 'Infrastructure Investment and Jobs Act',
         archetype: 'bill-diff',
         entityKey: '117-hr-3684',
+        publicLaw: '117-58',
         sourceNote: 'Enacted as H.R. 3684 / Pub. L. 117-58 (117th Congress).',
       },
     ],
@@ -108,6 +116,7 @@ export const SEARCH_ALIASES: readonly SearchAliasEntry[] = [
         preferredTitle: 'Infrastructure Investment and Jobs Act',
         archetype: 'bill-diff',
         entityKey: '117-hr-3684',
+        publicLaw: '117-58',
         sourceNote: 'Enacted as H.R. 3684 / Pub. L. 117-58 (117th Congress).',
       },
     ],
@@ -121,6 +130,7 @@ export const SEARCH_ALIASES: readonly SearchAliasEntry[] = [
         preferredTitle: 'Inflation Reduction Act',
         archetype: 'bill-diff',
         entityKey: '117-hr-5376',
+        publicLaw: '117-169',
         sourceNote: 'Enacted as H.R. 5376 / Pub. L. 117-169 (117th Congress).',
       },
     ],
@@ -134,6 +144,7 @@ export const SEARCH_ALIASES: readonly SearchAliasEntry[] = [
         preferredTitle: 'CARES Act',
         archetype: 'bill-diff',
         entityKey: '116-hr-748',
+        publicLaw: '116-136',
         sourceNote: 'Enacted as H.R. 748 / Pub. L. 116-136 (116th Congress).',
       },
     ],
@@ -170,7 +181,7 @@ export const SEARCH_ALIASES: readonly SearchAliasEntry[] = [
         query: 'Defense Department',
         preferredTitle: 'Defense Department',
         archetype: 'federal-agency',
-        sourceNote: 'Federal Register agency 103 (DOD).',
+        sourceNote: 'Listed in the Federal Register agency directory as DOD.',
       },
     ],
   },
@@ -182,7 +193,7 @@ export const SEARCH_ALIASES: readonly SearchAliasEntry[] = [
         query: 'Defense Department',
         preferredTitle: 'Defense Department',
         archetype: 'federal-agency',
-        sourceNote: 'Federal Register agency 103 (DOD).',
+        sourceNote: 'Listed in the Federal Register agency directory as DOD.',
       },
     ],
   },
@@ -194,7 +205,7 @@ export const SEARCH_ALIASES: readonly SearchAliasEntry[] = [
         query: 'State Department',
         preferredTitle: 'State Department',
         archetype: 'federal-agency',
-        sourceNote: 'Federal Register agency 476 (DOS).',
+        sourceNote: 'Listed in the Federal Register agency directory as DOS.',
       },
     ],
   },
@@ -206,7 +217,7 @@ export const SEARCH_ALIASES: readonly SearchAliasEntry[] = [
         query: 'Justice Department',
         preferredTitle: 'Justice Department',
         archetype: 'federal-agency',
-        sourceNote: 'Federal Register agency 268 (DOJ).',
+        sourceNote: 'Listed in the Federal Register agency directory as DOJ.',
       },
     ],
   },
@@ -218,7 +229,7 @@ export const SEARCH_ALIASES: readonly SearchAliasEntry[] = [
         query: 'Justice Department',
         preferredTitle: 'Justice Department',
         archetype: 'federal-agency',
-        sourceNote: 'Federal Register agency 268 (DOJ).',
+        sourceNote: 'Listed in the Federal Register agency directory as DOJ.',
       },
     ],
   },
@@ -230,7 +241,7 @@ export const SEARCH_ALIASES: readonly SearchAliasEntry[] = [
         query: 'Homeland Security Department',
         preferredTitle: 'Homeland Security Department',
         archetype: 'federal-agency',
-        sourceNote: 'Federal Register agency 227 (DHS).',
+        sourceNote: 'Listed in the Federal Register agency directory as DHS.',
       },
     ],
   },
@@ -242,7 +253,7 @@ export const SEARCH_ALIASES: readonly SearchAliasEntry[] = [
         query: 'Treasury Department',
         preferredTitle: 'Treasury Department',
         archetype: 'federal-agency',
-        sourceNote: 'Federal Register agency 497 (TREAS).',
+        sourceNote: 'Listed in the Federal Register agency directory as TREAS.',
       },
     ],
   },
@@ -254,7 +265,7 @@ export const SEARCH_ALIASES: readonly SearchAliasEntry[] = [
         query: 'Federal Reserve System',
         preferredTitle: 'Federal Reserve System',
         archetype: 'federal-agency',
-        sourceNote: 'Federal Register agency 188 (FRS).',
+        sourceNote: 'Listed in the Federal Register agency directory as FRS.',
       },
     ],
   },
@@ -266,7 +277,7 @@ export const SEARCH_ALIASES: readonly SearchAliasEntry[] = [
         query: 'Executive Office of the President',
         preferredTitle: 'Executive Office of the President',
         archetype: 'federal-agency',
-        sourceNote: 'Federal Register agency 538 (EOP).',
+        sourceNote: 'Listed in the Federal Register agency directory as EOP.',
       },
     ],
   },
@@ -278,7 +289,7 @@ export const SEARCH_ALIASES: readonly SearchAliasEntry[] = [
         query: 'Secret Service',
         preferredTitle: 'Secret Service',
         archetype: 'federal-agency',
-        sourceNote: 'Federal Register agency 465 (USSS).',
+        sourceNote: 'Listed in the Federal Register agency directory as USSS.',
       },
     ],
   },
@@ -290,7 +301,7 @@ export const SEARCH_ALIASES: readonly SearchAliasEntry[] = [
         query: 'U.S. Customs and Border Protection',
         preferredTitle: 'U.S. Customs and Border Protection',
         archetype: 'federal-agency',
-        sourceNote: 'Federal Register agency 501 (USCBP).',
+        sourceNote: 'Listed in the Federal Register agency directory as USCBP.',
       },
     ],
   },
@@ -302,7 +313,7 @@ export const SEARCH_ALIASES: readonly SearchAliasEntry[] = [
         query: 'Loper Bright Enterprises v. Raimondo',
         preferredTitle: 'Loper Bright Enterprises v. Raimondo',
         archetype: 'court-case',
-        sourceNote: 'Supreme Court Database decision overriding Chevron deference.',
+        sourceNote: '2024 decision that ended Chevron deference to agency readings of the law.',
       },
     ],
   },
@@ -394,19 +405,58 @@ export const SEARCH_ALIASES: readonly SearchAliasEntry[] = [
   },
 ];
 
-export const INTENT_MODIFIERS: readonly { word: string; insightId: string; actionLabel: string }[] = [
-  { word: 'contracts', insightId: 'awards-and-leases', actionLabel: 'View federal awards and contracts' },
-  { word: 'contract', insightId: 'awards-and-leases', actionLabel: 'View federal awards and contracts' },
-  { word: 'awards', insightId: 'awards-and-leases', actionLabel: 'View federal awards and contracts' },
-  { word: 'grants', insightId: 'awards-and-leases', actionLabel: 'View federal awards and grants' },
-  { word: 'lobbying', insightId: 'lobbying-and-outside-spending', actionLabel: 'View lobbying filings' },
-  { word: 'donations', insightId: 'lobbying-and-outside-spending', actionLabel: 'View campaign contributions' },
-  { word: 'rules', insightId: 'federal-rulemaking', actionLabel: 'View federal rulemaking' },
-  { word: 'regulations', insightId: 'federal-rulemaking', actionLabel: 'View federal rulemaking' },
-  { word: 'hearings', insightId: 'hearings-and-witnesses', actionLabel: 'View congressional hearings' },
-  { word: 'votes', insightId: 'scorecards-and-votes', actionLabel: 'View congressional votes and scorecards' },
-  { word: 'disclosures', insightId: 'official-financial-disclosures', actionLabel: 'View financial disclosures' },
-  { word: 'filings', insightId: 'lobbying-and-outside-spending', actionLabel: 'View public filings' },
+export interface IntentModifier {
+  word: string;
+  /** Where the word leads. Left out when the site holds no such records, so no shortcut is offered. */
+  destination?: { insightId: string; tab?: string; actionLabel: string };
+  /** True for words such as "filings" that fit the records of many dashboards. */
+  generic?: boolean;
+}
+
+const ASSISTANCE_AWARDS = {
+  insightId: 'awards-and-leases',
+  tab: 'awards',
+  actionLabel: 'View federal grants and assistance awards',
+};
+const RULEMAKING = { insightId: 'federal-rulemaking', actionLabel: 'View federal rulemaking' };
+
+export const INTENT_MODIFIERS: readonly IntentModifier[] = [
+  // The award records on this site are grants and other assistance, not contracts.
+  { word: 'contracts' },
+  { word: 'contract' },
+  { word: 'awards', destination: ASSISTANCE_AWARDS },
+  { word: 'grants', destination: ASSISTANCE_AWARDS },
+  {
+    word: 'lobbying',
+    destination: { insightId: 'lobbying-and-outside-spending', actionLabel: 'View lobbying filings' },
+  },
+  {
+    word: 'donations',
+    destination: {
+      insightId: 'campaign-committees-and-groups',
+      tab: 'contributions',
+      actionLabel: 'View contributions to 527 political groups',
+    },
+  },
+  { word: 'rules', destination: RULEMAKING },
+  { word: 'regulations', destination: RULEMAKING },
+  {
+    word: 'hearings',
+    destination: { insightId: 'hearings-and-witnesses', actionLabel: 'View congressional hearings' },
+  },
+  {
+    word: 'votes',
+    destination: { insightId: 'scorecards-and-votes', actionLabel: 'View congressional votes and scorecards' },
+  },
+  {
+    word: 'disclosures',
+    destination: { insightId: 'official-financial-disclosures', actionLabel: 'View financial disclosures' },
+  },
+  {
+    word: 'filings',
+    generic: true,
+    destination: { insightId: 'lobbying-and-outside-spending', actionLabel: 'View lobbying filings' },
+  },
 ];
 
 export const TYPO_VOCABULARY: readonly string[] = [

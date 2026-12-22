@@ -1,9 +1,11 @@
 import type {
+  GraphEdgeRecord,
   GraphPathResult,
   NotableTwoHopPath,
 } from '../types/graph.ts';
 import {
-  HIGH_SIGNAL_REL_WEIGHT,
+  relationshipWeight,
+  strongestEdgeByNeighbor,
   toCsrNodeSummary,
   type CsrGraphStorage,
 } from './csrGraphState.ts';
@@ -11,7 +13,10 @@ import { formatRelationshipLabel } from './formatters.ts';
 
 /**
  * Bidirectional BFS directly over flat Int32Array CSR adjacency.
- * Expands the smaller frontier at each step up to maxHops.
+ * Expands the smaller frontier at each step up to maxHops. With `skipSuperHubs`
+ * a very large organization is never part of the path, not even as the point
+ * where both sides meet, unless it is the start or the target.
+ * Returns the node indices from start to target, or null when nothing connects them.
  */
 export function runCsrBidirectionalBfs(
   storage: CsrGraphStorage,
@@ -20,38 +25,28 @@ export function runCsrBidirectionalBfs(
   maxHops: number,
   skipSuperHubs: boolean
 ): number[] | null {
-  if (startIdx === targetIdx) return [];
+  if (startIdx === targetIdx) return [startIdx];
 
-  const { offsets, neighbors, edgeIndices, nodeDegrees, hubDegreeThreshold } = storage;
-  const parentA = new Map<number, { prev: number; edgeIdx: number }>();
-  const parentB = new Map<number, { prev: number; edgeIdx: number }>();
-  parentA.set(startIdx, { prev: -1, edgeIdx: -1 });
-  parentB.set(targetIdx, { prev: -1, edgeIdx: -1 });
+  const { offsets, neighbors, nodeDegrees, hubDegreeThreshold } = storage;
+  const parentA = new Map<number, number>([[startIdx, -1]]);
+  const parentB = new Map<number, number>([[targetIdx, -1]]);
 
   let frontierA: number[] = [startIdx];
   let frontierB: number[] = [targetIdx];
   let depthA = 0;
   let depthB = 0;
+  const isSkippedHub = (idx: number): boolean =>
+    skipSuperHubs &&
+    idx !== startIdx &&
+    idx !== targetIdx &&
+    nodeDegrees[idx] > hubDegreeThreshold;
 
   const reconstruct = (meetNode: number): number[] => {
-    const leftEdges: number[] = [];
-    let cur = meetNode;
-    while (cur !== startIdx) {
-      const step = parentA.get(cur)!;
-      leftEdges.push(step.edgeIdx);
-      cur = step.prev;
-    }
-    leftEdges.reverse();
-
-    const rightEdges: number[] = [];
-    cur = meetNode;
-    while (cur !== targetIdx) {
-      const step = parentB.get(cur)!;
-      rightEdges.push(step.edgeIdx);
-      cur = step.prev;
-    }
-
-    return [...leftEdges, ...rightEdges];
+    const path: number[] = [];
+    for (let cur = meetNode; cur !== -1; cur = parentA.get(cur) ?? -1) path.push(cur);
+    path.reverse();
+    for (let cur = parentB.get(meetNode) ?? -1; cur !== -1; cur = parentB.get(cur) ?? -1) path.push(cur);
+    return path;
   };
 
   while (
@@ -70,32 +65,16 @@ export function runCsrBidirectionalBfs(
 
     for (let i = 0; i < activeFrontier.length; i++) {
       const u = activeFrontier[i];
-      if (
-        skipSuperHubs &&
-        u !== startIdx &&
-        u !== targetIdx &&
-        nodeDegrees[u] > hubDegreeThreshold
-      ) {
-        continue;
-      }
       const begin = offsets[u];
       const end = offsets[u + 1];
       for (let slot = begin; slot < end; slot++) {
         const v = neighbors[slot];
-        if (ownVisited.has(v)) continue;
-        const eIdx = edgeIndices[slot];
-        ownVisited.set(v, { prev: u, edgeIdx: eIdx });
+        if (ownVisited.has(v) || isSkippedHub(v)) continue;
+        ownVisited.set(v, u);
         if (otherVisited.has(v)) {
           return reconstruct(v);
         }
-        if (
-          !skipSuperHubs ||
-          v === startIdx ||
-          v === targetIdx ||
-          nodeDegrees[v] <= hubDegreeThreshold
-        ) {
-          nextFrontier.push(v);
-        }
+        nextFrontier.push(v);
       }
     }
 
@@ -106,19 +85,30 @@ export function runCsrBidirectionalBfs(
   return null;
 }
 
+function describeUnresolvedName(name: string, candidateCount: number): string {
+  return candidateCount > 1
+    ? `${candidateCount.toLocaleString('en-US')} records are named "${name}". Pick one from the suggested list.`
+    : `"${name}" was not found in the linked people and organizations index. Pick a suggested name from the list.`;
+}
+
 export function findCsrShortestPath(
   storage: CsrGraphStorage,
-  resolveNodeIndex: (query: string) => number,
+  resolveNode: (query: string) => { idx: number; candidates: number[] },
   fromQuery: string,
   toQuery: string,
   maxHops = 4
 ): GraphPathResult {
   const safeHops = Math.max(1, Math.min(4, maxHops));
-  const startIdx = resolveNodeIndex(fromQuery);
-  const targetIdx = resolveNodeIndex(toQuery);
+  const start = resolveNode(fromQuery);
+  const target = resolveNode(toQuery);
+  const startIdx = start.idx;
+  const targetIdx = target.idx;
 
   if (startIdx < 0 || targetIdx < 0) {
-    const missingName = startIdx < 0 ? fromQuery : toQuery;
+    const note =
+      startIdx < 0
+        ? describeUnresolvedName(fromQuery, start.candidates.length)
+        : describeUnresolvedName(toQuery, target.candidates.length);
     return {
       fromId: startIdx >= 0 ? storage.nodeIds[startIdx] : fromQuery,
       fromLabel: startIdx >= 0 ? storage.nodeLabels[startIdx] : fromQuery,
@@ -127,7 +117,7 @@ export function findCsrShortestPath(
       found: false,
       hopCount: 0,
       edges: [],
-      note: `"${missingName}" was not found in the linked people and organizations index. Pick a suggested name from the list.`,
+      note,
     };
   }
 
@@ -144,15 +134,15 @@ export function findCsrShortestPath(
     };
   }
 
-  let pathEdgeIndices = runCsrBidirectionalBfs(storage, startIdx, targetIdx, safeHops, true);
+  let pathNodes = runCsrBidirectionalBfs(storage, startIdx, targetIdx, safeHops, true);
   let usedHubFallback = false;
 
-  if (!pathEdgeIndices) {
-    pathEdgeIndices = runCsrBidirectionalBfs(storage, startIdx, targetIdx, safeHops, false);
-    usedHubFallback = Boolean(pathEdgeIndices);
+  if (!pathNodes) {
+    pathNodes = runCsrBidirectionalBfs(storage, startIdx, targetIdx, safeHops, false);
+    usedHubFallback = Boolean(pathNodes);
   }
 
-  if (!pathEdgeIndices) {
+  if (!pathNodes) {
     return {
       fromId: storage.nodeIds[startIdx],
       fromLabel: storage.nodeLabels[startIdx],
@@ -165,7 +155,10 @@ export function findCsrShortestPath(
     };
   }
 
-  const pathEdges = pathEdgeIndices.map((idx) => storage.edges[idx]);
+  const pathEdges = pathNodes
+    .slice(1)
+    .map((nodeIdx, i) => strongestEdgeByNeighbor(storage, pathNodes[i]).get(nodeIdx))
+    .filter((edge): edge is GraphEdgeRecord => edge !== undefined);
   return {
     fromId: storage.nodeIds[startIdx],
     fromLabel: storage.nodeLabels[startIdx],
@@ -181,74 +174,60 @@ export function findCsrShortestPath(
 }
 
 /**
- * Computes top hub-filtered 2-hop notable connections for a node.
+ * Computes top hub-filtered 2-hop notable connections for a node. Every direct
+ * neighbour is considered, and each hop shows its strongest relationship.
+ * A source disagreement marks a doubtful record, so it adds nothing to the score.
  */
 export function computeCsrNotableTwoHopPaths(
   storage: CsrGraphStorage,
   startIdx: number,
   safeLimit: number
 ): NotableTwoHopPath[] {
-  const { offsets, neighbors, edgeIndices, nodeDegrees, opaqueFlags, hubDegreeThreshold, edges, nodeIds } =
-    storage;
-  const directNeighbors = new Set<number>([startIdx]);
-  const startBegin = offsets[startIdx];
-  const startEnd = offsets[startIdx + 1];
-  for (let slot = startBegin; slot < startEnd; slot++) {
-    directNeighbors.add(neighbors[slot]);
-  }
+  const { nodeDegrees, opaqueFlags, hubDegreeThreshold, nodeIds } = storage;
+  const directEdges = strongestEdgeByNeighbor(storage, startIdx);
+  const bestByTarget = new Map<
+    number,
+    { viaIdx: number; edge1: GraphEdgeRecord; edge2: GraphEdgeRecord; score: number }
+  >();
 
-  const bestByTarget = new Map<number, NotableTwoHopPath>();
-  const maxFirstHops = Math.min(startEnd - startBegin, 180);
-
-  for (let k = 0; k < maxFirstHops; k++) {
-    const slot1 = startBegin + k;
-    const viaIdx = neighbors[slot1];
-    if (viaIdx === startIdx) continue;
+  for (const [viaIdx, edge1] of directEdges) {
     const viaDegree = nodeDegrees[viaIdx];
     if (viaDegree > hubDegreeThreshold || viaDegree < 2) continue;
 
-    const edge1 = edges[edgeIndices[slot1]];
-    const w1 = HIGH_SIGNAL_REL_WEIGHT[edge1.relationshipType] ?? 8;
+    const viaScore =
+      relationshipWeight(edge1.relationshipType) -
+      Math.log2(viaDegree + 1) * 4 +
+      (opaqueFlags[viaIdx] === 0 ? 18 : 0);
 
-    const viaBegin = offsets[viaIdx];
-    const viaEnd = offsets[viaIdx + 1];
-    const maxSecondHops = Math.min(viaEnd - viaBegin, 120);
-
-    for (let j = 0; j < maxSecondHops; j++) {
-      const slot2 = viaBegin + j;
-      const targetIdx = neighbors[slot2];
-      if (targetIdx === startIdx || directNeighbors.has(targetIdx)) continue;
-
-      const edge2 = edges[edgeIndices[slot2]];
-      const w2 = HIGH_SIGNAL_REL_WEIGHT[edge2.relationshipType] ?? 8;
-      const hasConflict = Boolean(edge1.conflict || edge2.conflict);
-
-      let score = w1 + w2;
-      if (hasConflict) score += 100;
-      score -= Math.log2(viaDegree + 1) * 4;
-      if (opaqueFlags[viaIdx] === 0) score += 18;
-      if (opaqueFlags[targetIdx] === 0) score += 22;
-      if (edge1.relationshipType !== edge2.relationshipType) score += 14;
-
+    for (const [targetIdx, edge2] of strongestEdgeByNeighbor(storage, viaIdx)) {
+      if (targetIdx === startIdx || directEdges.has(targetIdx)) continue;
+      const score =
+        viaScore +
+        relationshipWeight(edge2.relationshipType) +
+        (opaqueFlags[targetIdx] === 0 ? 22 : 0) +
+        (edge1.relationshipType !== edge2.relationshipType ? 14 : 0);
       const existing = bestByTarget.get(targetIdx);
       if (!existing || score > existing.score) {
-        const viaSummary = toCsrNodeSummary(storage, viaIdx);
-        const targetSummary = toCsrNodeSummary(storage, targetIdx);
-        bestByTarget.set(targetIdx, {
-          id: `${nodeIds[startIdx]}__${viaSummary.id}__${targetSummary.id}`,
-          via: viaSummary,
-          target: targetSummary,
-          firstEdge: edge1,
-          secondEdge: edge2,
-          hasConflict,
-          score: Math.round(score * 10) / 10,
-          summary: `${formatRelationshipLabel(edge1.relationshipType)} via ${viaSummary.label} → ${formatRelationshipLabel(edge2.relationshipType)}`,
-        });
+        bestByTarget.set(targetIdx, { viaIdx, edge1, edge2, score });
       }
     }
   }
 
-  return Array.from(bestByTarget.values())
-    .sort((a, b) => b.score - a.score)
-    .slice(0, safeLimit);
+  return Array.from(bestByTarget)
+    .sort((a, b) => b[1].score - a[1].score)
+    .slice(0, safeLimit)
+    .map(([targetIdx, { viaIdx, edge1, edge2, score }]) => {
+      const via = toCsrNodeSummary(storage, viaIdx);
+      const target = toCsrNodeSummary(storage, targetIdx);
+      return {
+        id: `${nodeIds[startIdx]}__${via.id}__${target.id}`,
+        via,
+        target,
+        firstEdge: edge1,
+        secondEdge: edge2,
+        hasConflict: Boolean(edge1.conflict || edge2.conflict),
+        score: Math.round(score * 10) / 10,
+        summary: `${formatRelationshipLabel(edge1.relationshipType)} via ${via.label} → ${formatRelationshipLabel(edge2.relationshipType)}`,
+      };
+    });
 }

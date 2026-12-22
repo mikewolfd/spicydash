@@ -3,8 +3,10 @@ import test from 'node:test';
 import {
   containsWholeWord,
   matchesBoundaryAwareQuery,
+  matchesDashboard,
   matchesWordOrPrefix,
 } from './searchMatching.ts';
+import { DASHBOARD_DIRECTORY_30 } from '../data/dashboardDirectory.ts';
 
 test('prevents Social Security from colliding with SEC acronym keywords', () => {
   const secOwnershipDashboard = {
@@ -61,4 +63,16 @@ test('requires word boundaries for short acronyms and full coverage for multi-wo
     matchesBoundaryAwareQuery('Clean Water Act', ssaCandidate),
     false
   );
+});
+
+test('one ordinary shared word does not suggest an unrelated dashboard', () => {
+  const suggested = (query: string) =>
+    DASHBOARD_DIRECTORY_30.filter((d) => matchesDashboard(query, d)).map((d) => d.title);
+  // "white house" is a keyword of the executive orders dashboard; "house" alone fits others.
+  assert.ok(suggested('white house').every((title) => /White House|OIRA/.test(title)));
+  assert.deepEqual(suggested('Sam Altman'), []);
+  assert.deepEqual(suggested('board of education'), []);
+  // A distinctive word still leads to its dashboard.
+  assert.ok(suggested('medicare fraud').some((title) => /Medicare/.test(title)));
+  assert.ok(suggested('bankruptcy').some((title) => /Bankruptcy/.test(title)));
 });

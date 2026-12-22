@@ -70,54 +70,82 @@ export function detectRefspecIdentifier(
   return matches;
 }
 
+const RAW_ENTITY_ID = /^(?:org|person):[0-9a-f]{8,}$/i;
+const UNNAMED_ORGANIZATION = 'Organization name not listed';
+
+/** A current record wins; otherwise the one that was valid most recently. */
+function isNewerParentRecord(candidate: GraphEdgeRecord, known: GraphEdgeRecord): boolean {
+  const currentDiff = Number(Boolean(candidate.isCurrent)) - Number(Boolean(known.isCurrent));
+  if (currentDiff !== 0) return currentDiff > 0;
+  const lastDate = (e: GraphEdgeRecord) => e.validThrough || e.validFrom || '';
+  return lastDate(candidate) > lastDate(known);
+}
+
 /**
- * Resolves any organization entity up to its canonical Ultimate Parent using
- * spicyentities.projected_relationships (`ultimate_parent` / `connected_organization`).
+ * Walks `ultimate_parent` links up to the top parent. When a company has had
+ * several parents, the current or most recent record is followed. A company with no parent is
+ * its own top parent. When companies name each other as parent there is no top
+ * parent, so the company itself is returned with no subsidiaries and callers make
+ * no ownership claim.
  */
 export function resolveUltimateParent(
   orgId: string,
   edges: GraphEdgeRecord[]
 ): { parentId: string; parentName: string; subsidiaryIds: string[] } {
-  const parentMap = new Map<string, { id: string; name: string }>();
-  const childrenMap = new Map<string, Set<string>>();
-  const labelMap = new Map<string, string>();
+  const parentEdgeOf = new Map<string, GraphEdgeRecord>();
+  const childrenOf = new Map<string, Set<string>>();
+  const nameOf = new Map<string, string>();
+  const recordName = (id: string, label: string) => {
+    if (label && !RAW_ENTITY_ID.test(label.trim())) nameOf.set(id, label);
+  };
 
   for (const e of edges) {
-    if (e.subjectLabel && !/^(?:org|person):[0-9a-f]{8,}$/i.test(e.subjectLabel.trim())) {
-      labelMap.set(e.subjectId, e.subjectLabel);
-    }
-    if (e.objectLabel && !/^(?:org|person):[0-9a-f]{8,}$/i.test(e.objectLabel.trim())) {
-      labelMap.set(e.objectId, e.objectLabel);
-    }
-    if (e.relationshipType === 'ultimate_parent') {
-      parentMap.set(e.subjectId, { id: e.objectId, name: e.objectLabel });
-      if (!childrenMap.has(e.objectId)) childrenMap.set(e.objectId, new Set());
-      childrenMap.get(e.objectId)!.add(e.subjectId);
-    }
+    recordName(e.subjectId, e.subjectLabel);
+    recordName(e.objectId, e.objectLabel);
+    if (e.relationshipType !== 'ultimate_parent') continue;
+    const known = parentEdgeOf.get(e.subjectId);
+    if (!known || isNewerParentRecord(e, known)) parentEdgeOf.set(e.subjectId, e);
+    const children = childrenOf.get(e.objectId) ?? new Set<string>();
+    children.add(e.subjectId);
+    childrenOf.set(e.objectId, children);
   }
 
-  let current = orgId;
-  let currentName = labelMap.get(orgId) ?? orgId;
+  const describe = (id: string, subsidiaryIds: string[]) => ({
+    parentId: id,
+    parentName: nameOf.get(id) ?? UNNAMED_ORGANIZATION,
+    subsidiaryIds,
+  });
+
+  const parentOf = (id: string) => parentEdgeOf.get(id)?.objectId;
   const seen = new Set<string>([orgId]);
-  while (parentMap.has(current)) {
-    const next = parentMap.get(current)!;
-    if (seen.has(next.id)) break;
-    seen.add(next.id);
-    current = next.id;
-    currentName = labelMap.get(next.id) ?? next.name;
+  let top = orgId;
+  for (let next = parentOf(top); next !== undefined && next !== top; next = parentOf(top)) {
+    if (seen.has(next)) return describe(orgId, []);
+    seen.add(next);
+    top = next;
   }
+  return describe(top, Array.from(childrenOf.get(top) ?? []).filter((id) => id !== top));
+}
 
-  const subsidiaries = Array.from(childrenMap.get(current) ?? []);
-  return {
-    parentId: current,
-    parentName: currentName,
-    subsidiaryIds: subsidiaries,
-  };
+/** `relationship-conflict`: two sources disagree. `revolving-door`: a former-official link. */
+function conflictKindOf(edge: GraphEdgeRecord): 'relationship-conflict' | 'revolving-door' | null {
+  if (edge.conflict) return 'relationship-conflict';
+  return edge.relationshipType === 'former_official_of' ? 'revolving-door' : null;
+}
+
+/** Counts every record `extractConflictTriangles` would return without a limit. */
+export function countConflictRecords(edges: GraphEdgeRecord[], filter = 'all'): number {
+  let count = 0;
+  for (const e of edges) {
+    const kind = conflictKindOf(e);
+    if (kind && (filter === 'all' || filter === kind)) count += 1;
+  }
+  return count;
 }
 
 /**
- * Extracts verified conflict triangles and pre-flagged `conflict: true` edges
- * from spicyentities standing relationships.
+ * Lists relationship records whose sources disagree, and former-official links.
+ * Each item is one record; either side can be a person or an organization.
  */
 export function extractConflictTriangles(
   edges: GraphEdgeRecord[],
@@ -125,16 +153,10 @@ export function extractConflictTriangles(
   filter = 'all'
 ): ConflictTriangleItem[] {
   const items: ConflictTriangleItem[] = [];
-
   for (const e of edges) {
-    if (!e.conflict && e.relationshipType !== 'former_official_of') continue;
-    const kind: ConflictTriangleItem['conflictKind'] = e.conflict
-      ? 'relationship-conflict'
-      : e.relationshipType === 'former_official_of'
-        ? 'revolving-door'
-        : 'ownership-interlock';
-
-    if (filter !== 'all' && filter !== kind) continue;
+    if (items.length >= limit) break;
+    const kind = conflictKindOf(e);
+    if (!kind || (filter !== 'all' && filter !== kind)) continue;
     items.push({
       id: e.key,
       conflictKind: kind,
@@ -143,16 +165,21 @@ export function extractConflictTriangles(
       organizationId: e.objectId,
       organizationName: e.objectLabel,
       relationshipType: formatRelationshipLabel(e.relationshipType),
-      roleDetail: e.roleDetail || 'Public filing record',
+      roleDetail: e.roleDetail ?? '',
       jurisdictionOrBody: e.sourceCatalog,
       sourceCatalog: e.sourceCatalog,
-      asOf: e.validFrom || 'Current release',
+      asOf: e.validFrom ?? '',
     });
-
-    if (items.length >= limit) break;
   }
-
   return items;
+}
+
+export const UNLISTED_AGENCY = 'An agency not in the current directory';
+export const AGENCY_REORGANIZATION_LABEL = 'Recorded in the federal agency registry';
+
+/** A history step. `sourceNote` keeps the registry's research note out of the main text. */
+export interface AgencyLineageStage extends LifecycleStage {
+  sourceNote?: string;
 }
 
 /**
@@ -170,8 +197,9 @@ export function buildAgencyLineageStages(
     originals: string[];
     result: string;
   }[]
-): LifecycleStage[] {
-  const stages: LifecycleStage[] = [];
+): AgencyLineageStage[] {
+  const nameOf = (iri: string) => agencyNameByIri.get(iri) ?? UNLISTED_AGENCY;
+  const stages: AgencyLineageStage[] = [];
   const matchingEvents = events
     .filter(
       (ev) =>
@@ -181,14 +209,12 @@ export function buildAgencyLineageStages(
     .sort((a, b) => (a.effective_date || '').localeCompare(b.effective_date || ''));
 
   for (const ev of matchingEvents) {
-    const origNames = (ev.originals || [])
-      .map((o) => agencyNameByIri.get(o) ?? o.split(':').pop() ?? o)
-      .join(', ');
-    const resName = agencyNameByIri.get(ev.result) ?? ev.result.split(':').pop() ?? ev.result;
+    const origNames = (ev.originals || []).map(nameOf).join(', ') || UNLISTED_AGENCY;
     stages.push({
-      label: `${origNames} → ${resName}`,
+      label: `${origNames} → ${nameOf(ev.result)}`,
       date: ev.effective_date || undefined,
-      detail: ev.date_basis || 'Recorded federal agency reorganization',
+      detail: AGENCY_REORGANIZATION_LABEL,
+      ...(ev.date_basis ? { sourceNote: ev.date_basis } : {}),
       status: ev.result === agencyIri ? 'current' : 'complete',
     });
   }
@@ -196,7 +222,7 @@ export function buildAgencyLineageStages(
   const succ = successors.find((s) => s.original === agencyIri);
   if (succ && stages.length === 0) {
     stages.push({
-      label: `Succeeded by ${agencyNameByIri.get(succ.successor) ?? succ.successor}`,
+      label: `Succeeded by ${agencyNameByIri.get(succ.successor) ?? 'an agency not in the current directory'}`,
       detail: 'Current successor agency',
       status: 'current',
     });

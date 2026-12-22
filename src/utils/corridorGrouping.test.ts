@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { WeightedNetworkLink } from '../types/graph.ts';
 import {
+  assignBridgeIdentityKeys,
   formatAnchorRolePhrase,
   groupCorridorLinks,
   normalizeBridgeIdentityKey,
@@ -195,3 +196,43 @@ test('groupCorridorLinks deduplicates repeated roleDetail segments and formatAnc
   );
 });
 
+test('people with different middle initials keep different identities', () => {
+  const keysFor = (...labels: string[]) => {
+    const keys = assignBridgeIdentityKeys(labels.map((label, i) => ({ id: `person:${i}`, label, kind: 'person' })));
+    return labels.map((_, i) => keys.get(`person:${i}`));
+  };
+  const [a, b] = keysFor('John A. Smith', 'John B. Smith');
+  assert.notEqual(a, b);
+
+  const [full, short] = keysFor('JASON C. SCISM', 'Jason Scism');
+  assert.equal(full, short);
+
+  // With two initials in use, a record without one could be either person.
+  const [first, second, plain] = keysFor('John A. Smith', 'John B. Smith', 'John Smith');
+  assert.equal(new Set([first, second, plain]).size, 3);
+});
+
+test('groupCorridorLinks never joins two directory records that only share a name', () => {
+  const via = (id: string, label: string) => [
+    { id, label, kind: 'person', degree: 2, relToAnchor: 'Former official', relToTarget: 'Former official', conflict: false },
+  ];
+  const items = groupCorridorLinks([
+    makeLink({ target: { id: 'org:navy', label: 'Navy Department', kind: 'org', degree: 1 }, bridges: via('person:1', 'John A. Smith') }),
+    makeLink({ target: { id: 'org:army', label: 'Army Department', kind: 'org', degree: 1 }, bridges: via('person:2', 'John B. Smith') }),
+  ]);
+  assert.deepEqual(items.map((i) => i.kind), ['corridor', 'corridor']);
+});
+
+test('a group badge appears only when it is true of every institution on the card', () => {
+  const [mixed] = groupCorridorLinks([
+    makeLink({ target: { id: 'org:navy', label: 'Navy Department', kind: 'org', degree: 1 }, isClosedTriangle: true, hasConflict: true }),
+    makeLink({ target: { id: 'org:army', label: 'Army Department', kind: 'org', degree: 1 } }),
+  ]);
+  assert.equal(mixed.kind === 'shared-connector' && mixed.isClosedTriangle, false);
+  assert.equal(mixed.kind === 'shared-connector' && mixed.hasConflict, false);
+  const [all] = groupCorridorLinks([
+    makeLink({ target: { id: 'org:navy', label: 'Navy Department', kind: 'org', degree: 1 }, isClosedTriangle: true }),
+    makeLink({ target: { id: 'org:army', label: 'Army Department', kind: 'org', degree: 1 }, isClosedTriangle: true }),
+  ]);
+  assert.equal(all.kind === 'shared-connector' && all.isClosedTriangle, true);
+});

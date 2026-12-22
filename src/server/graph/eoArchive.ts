@@ -5,6 +5,7 @@ import { TtlCache } from '../../utils/ttlCache.ts';
 import { logDegradedRead } from '../logger.ts';
 import { getCatalogManifest } from '../manifestService.ts';
 import type { ExecutiveOrderArchiveRow, StaleFallbackSlot } from './graphTypes.ts';
+import { groupOrderDocuments } from './eoCorrections.ts';
 import { GRAPH_CACHE_TTL_MS, readManifestParquet } from './parquetLoaders.ts';
 import { loadWithStaleFallback } from './staleFallback.ts';
 
@@ -20,11 +21,12 @@ const EO_ARCHIVE_STORE = new TtlCache<{
 
 let lastGoodEoArchive: StaleFallbackSlot<ExecutiveOrderArchiveRow[]> | null = null;
 
+/** One entry per order, newest first, with any correction documents attached. */
 export function transformExecutiveOrderRows(
   rawRows: Record<string, unknown>[]
 ): ExecutiveOrderArchiveRow[] {
-  return rawRows
-    .map((r) => {
+  const documents = rawRows
+    .map((r): ExecutiveOrderArchiveRow => {
       const eoNumber = str(r.executive_order_number);
       const documentNumber = str(r.document_number);
       const links = parseExecutiveOrderRenditions(
@@ -38,14 +40,29 @@ export function transformExecutiveOrderRows(
         signingDate: formatIsoDate(r.signing_date),
         publicationDate: formatIsoDate(r.publication_date),
         title: str(r.title),
-        president: str(r.president_name) || 'White House',
+        president: str(r.president_name),
         bodyText: str(r.body_text),
         rawMetadataJson: str(r.raw_metadata_json),
         htmlUrl: links.htmlUrl,
         pdfUrl: links.pdfUrl,
       };
     })
-    .filter((r) => Boolean(r.title || r.eoNumber))
+    .filter((r) => Boolean(r.title || r.eoNumber));
+
+  return groupOrderDocuments(documents)
+    .map(({ original, corrections }) =>
+      corrections.length === 0
+        ? original
+        : {
+            ...original,
+            corrections: corrections.map(({ documentNumber, publicationDate, htmlUrl, pdfUrl }) => ({
+              documentNumber,
+              publicationDate,
+              htmlUrl,
+              pdfUrl,
+            })),
+          }
+    )
     .sort((a, b) =>
       (b.signingDate || b.publicationDate).localeCompare(
         a.signingDate || a.publicationDate

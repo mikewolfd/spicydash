@@ -19,7 +19,6 @@ import {
   parseFederationRecordGraph,
 } from '../../utils/federationGraph.ts';
 import { createAtlas, schemeLabel } from '../../utils/graphKernel.ts';
-import { TtlCache } from '../../utils/ttlCache.ts';
 import {
   committeeIndex,
   DirectoryNames,
@@ -27,7 +26,7 @@ import {
   isoDate,
   type CommitteeEntry,
 } from '../directory.ts';
-import { warnNull } from '../logger.ts';
+import { logDegradedRead, warnNull } from '../logger.ts';
 import { getCatalogManifest, type CatalogManifestCache } from '../manifestService.ts';
 import {
   buildAgencyAndCommitteeNameMaps,
@@ -45,6 +44,7 @@ import type {
 } from './graphTypes.ts';
 import {
   GRAPH_CACHE_TTL_MS,
+  GRAPH_RETRY_MS,
   parseGraphBool,
   parseGraphStringArray,
   readManifestParquet,
@@ -52,11 +52,7 @@ import {
   safeFetchGraphJson,
   scanCatalogTable,
 } from './parquetLoaders.ts';
-
-const DATA_STORE = new TtlCache<MultiCatalogDataCache>({
-  ttlMs: GRAPH_CACHE_TTL_MS,
-  maxEntries: 1,
-});
+import { RefreshingSnapshot } from './refreshingSnapshot.ts';
 
 async function fetchLiveFederationGraph(): Promise<FederationGraphPayload | null> {
   try {
@@ -378,8 +374,43 @@ function normalizeCatalogReferenceRows(raw: {
   };
 }
 
-async function loadMultiCatalogFresh(forceRefresh: boolean): Promise<MultiCatalogDataCache> {
-  const [refspecMan, entitiesMan, spicygovMan, ctCatalogRaw, federationGraph] = await Promise.all([
+const CONGRESSIONAL_CATALOG = 'congressional-tech';
+
+/**
+ * Reads the congressional tables, which add committees, terms and recordings to the
+ * core directory. Without them people, agencies and companies still work, so a
+ * failure is reported in `available` instead of stopping the whole load.
+ */
+export async function readCongressionalTables(
+  federationGraph: FederationGraphPayload | null,
+  readTable: typeof readParquetFromUrl = readParquetFromUrl
+) {
+  const read = (alias: string, columns: string[]) => {
+    const location = federationGraph?.nodes.find(
+      (n) => n.catalogId === CONGRESSIONAL_CATALOG && n.alias === alias
+    )?.location;
+    return readTable(location ?? '', columns, `${CONGRESSIONAL_CATALOG}.${alias}`);
+  };
+  try {
+    const [members, committees, channels, recordings, witnesses] = await Promise.all([
+      read('members', ['bioguide_id', 'name', 'terms']),
+      read('committees', ['system_code', 'name', 'chamber', 'committee_type', 'website', 'is_current', 'names', 'parent_system_code']),
+      read('channels', ['handle', 'channel_id', 'system_code', 'committee_label', 'role', 'title']),
+      read('recordings', ['video_key', 'recording_scope']),
+      read('witnesses', ['witness_key', 'name', 'organization', 'position', 'package_id']),
+    ]);
+    return { available: true, members, committees, channels, recordings, witnesses };
+  } catch (err) {
+    logDegradedRead('multiCatalogGraphService', 'congressionalTables', err);
+    return { available: false, members: [], committees: [], channels: [], recordings: [], witnesses: [] };
+  }
+}
+
+async function loadMultiCatalogFresh(
+  previous: MultiCatalogDataCache | null,
+  forceRefresh: boolean
+): Promise<MultiCatalogDataCache> {
+  const [refspecMan, entitiesMan, spicygovMan, ctCatalogRaw, liveFederationGraph] = await Promise.all([
     getCatalogManifest(REFSPEC_POINTER_URL, forceRefresh),
     getCatalogManifest(SPICYENTITIES_POINTER_URL, forceRefresh),
     getCatalogManifest(SPICYGOV_POINTER_URL, forceRefresh).catch(warnNull('multiCatalogGraphService', 'spicygovManifest')),
@@ -387,8 +418,15 @@ async function loadMultiCatalogFresh(forceRefresh: boolean): Promise<MultiCatalo
     fetchLiveFederationGraph(),
   ]);
 
-  const congressionalTable = (alias: string) =>
-    federationGraph?.nodes.find((n) => n.catalogId === 'congressional-tech' && n.alias === alias)?.location ?? '';
+  // The last known table locations still work when only the federation index is down.
+  const federationGraph = liveFederationGraph ?? previous?.federationGraph ?? null;
+  const releaseSignature = [refspecMan, entitiesMan, spicygovMan, federationGraph]
+    .map((source) => source?.releaseId ?? 'none')
+    .join('|');
+  // Release tables never change, so the same releases mean the same data.
+  if (previous && !previous.unavailableCatalogs?.length && previous.releaseSignature === releaseSignature) {
+    return previous;
+  }
 
   const [
     idDefRows,
@@ -402,15 +440,11 @@ async function loadMultiCatalogFresh(forceRefresh: boolean): Promise<MultiCatalo
     atlasRelRows,
     relRows,
     peopleRows,
-    memberRows,
     memberNames,
     witnessRows,
     lifecycleRows,
     redirectRows,
-    ctCommitteeRows,
-    ctChannelRows,
-    ctRecordingRows,
-    ctWitnessRows,
+    congressional,
   ] = await Promise.all([
     readManifestParquet(refspecMan, 'identifier-definitions', ['name', 'concept', 'description', 'pattern', 'multiplicity']),
     readManifestParquet(refspecMan, 'agency-registry-organizations', ['resource_iri', 'fr_id', 'slug', 'name', 'short_name', 'parent', 'regulations_gov_codes', 'current_successors']),
@@ -421,21 +455,31 @@ async function loadMultiCatalogFresh(forceRefresh: boolean): Promise<MultiCatalo
     readManifestParquet(refspecMan, 'atlas-schemes', ['scheme', 'name']),
     readManifestParquet(refspecMan, 'atlas-concepts', ['resource', 'pref_label', 'definition', 'scheme', 'notations_json']),
     readManifestParquet(refspecMan, 'atlas-relations', ['statement_id', 'subject', 'predicate', 'object']),
-    readManifestParquet(entitiesMan, 'projected_relationships', ['relationship_key', 'as_of', 'relationship_type', 'subject_kind', 'subject_system', 'subject_identifier', 'subject_entity_id', 'object_kind', 'object_system', 'object_identifier', 'object_entity_id', 'role_detail', 'valid_from', 'valid_through', 'is_current', 'conflict']),
+    readManifestParquet(entitiesMan, 'projected_relationships', ['relationship_key', 'as_of', 'relationship_type', 'subject_kind', 'subject_system', 'subject_identifier', 'subject_entity_id', 'object_kind', 'object_system', 'object_identifier', 'object_entity_id', 'role_detail', 'valid_from', 'valid_through', 'date_precision', 'is_current', 'conflict']),
     readManifestParquet(entitiesMan, 'person_crosswalk', ['person_id', 'canonical_name', 'primary_role', 'bioguide_id', 'fec_candidate_id', 'as_of', 'status', 'audience']),
-    readParquetFromUrl(congressionalTable('members'), ['bioguide_id', 'name', 'terms'], 'members'),
     spicygovMan ? readManifestParquet(spicygovMan, 'members', ['bioguide_id', 'name_first', 'name_last', 'name_nickname', 'name_official_full', 'other_names']) : [],
     readManifestParquet(entitiesMan, 'witness_appearance_decisions', ['decision_event_id', 'as_of', 'decision', 'rule', 'witness_key', 'witness_key_current', 'lda_lobbyist_id', 'occasion', 'chamber']),
     readManifestParquet(entitiesMan, 'entity_lifecycle_events', ['event_id', 'entity_id', 'entity_kind', 'event_kind', 'effective_on', 'related_entity_id', 'evidence']),
     readManifestParquet(entitiesMan, 'entity_redirects', ['superseded_id', 'entity_kind', 'current_id', 'reason', 'since']),
-    readParquetFromUrl(congressionalTable('committees'), ['system_code', 'name', 'chamber', 'committee_type', 'website', 'is_current', 'names', 'parent_system_code'], 'congressional-tech.committees'),
-    readParquetFromUrl(congressionalTable('channels'), ['handle', 'channel_id', 'system_code', 'committee_label', 'role', 'title'], 'congressional-tech.channels'),
-    readParquetFromUrl(congressionalTable('recordings'), ['video_key', 'recording_scope'], 'congressional-tech.recordings'),
-    readParquetFromUrl(congressionalTable('witnesses'), ['witness_key', 'name', 'organization', 'position', 'package_id'], 'congressional-tech.witnesses'),
+    readCongressionalTables(federationGraph),
   ]);
+  const {
+    members: memberRows,
+    committees: ctCommitteeRows,
+    channels: ctChannelRows,
+    recordings: ctRecordingRows,
+    witnesses: ctWitnessRows,
+  } = congressional;
 
   if (!agencyRows.length || !peopleRows.length || !atlasConceptRows.length || !relRows.length) {
     throw new Error('An essential catalog table could not be read. Please retry.');
+  }
+  const unavailableCatalogs = [
+    ...(congressional.available ? [] : [CONGRESSIONAL_CATALOG]),
+    ...(spicygovMan ? [] : ['spicygov']),
+  ];
+  if (previous && unavailableCatalogs.length > (previous.unavailableCatalogs?.length ?? 0)) {
+    throw new Error(`Kept the last complete copy: ${unavailableCatalogs.join(', ')} unavailable`);
   }
 
   const agencies: RefspecAgencyRow[] = agencyRows.map((r) => ({
@@ -502,7 +546,7 @@ async function loadMultiCatalogFresh(forceRefresh: boolean): Promise<MultiCatalo
   );
 
   const { edges, relationshipCounts, conflictEdgeCount, maxProjectedAsOfIso } =
-    buildProjectedGraphEdges(relRows, people, orgMetaById, agencyNameByIri, committeeNameByCode);
+    buildProjectedGraphEdges(relRows, people, orgMetaById, agencyNameByIri, committeeNameByCode, inactiveNames);
 
   const { witnessDecisions, maxWitnessAsOfIso } = buildEnrichedWitnessDecisions(
     witnessRows,
@@ -551,7 +595,10 @@ async function loadMultiCatalogFresh(forceRefresh: boolean): Promise<MultiCatalo
     agencies,
     ...normalizedRef,
     edges,
-    csrIndex: buildCompiledCsrGraphIndex(edges, agencies, committeeNameByCode, people, orgMetaById),
+    csrIndex: buildCompiledCsrGraphIndex(edges, agencies, committeeNameByCode, people, orgMetaById, {
+      agencies: agencyOrg,
+      committees: committeeOrgIdByCode,
+    }),
     relationshipCounts,
     conflictEdgeCount,
     witnessDecisions,
@@ -569,22 +616,28 @@ async function loadMultiCatalogFresh(forceRefresh: boolean): Promise<MultiCatalo
     externalEntityIdMap,
     committeeOrgIdByCode,
     edgeCountByEntityId,
+    releaseSignature,
+    unavailableCatalogs,
   };
 }
 
+const DATA_STORE = new RefreshingSnapshot<MultiCatalogDataCache>({
+  ttlMs: GRAPH_CACHE_TTL_MS,
+  retryMs: GRAPH_RETRY_MS,
+  load: ({ previous, force }) => loadMultiCatalogFresh(previous, force),
+  isPartial: (data) => Boolean(data.unavailableCatalogs?.length),
+  onError: (err) => console.error('[multi-catalog] Could not load the selected release', err),
+});
+
+/**
+ * The shared directory and relationship data. After the first load readers never
+ * wait: an expired copy is served while a new release loads in the background.
+ */
 export async function getMultiCatalogData(forceRefresh = false): Promise<MultiCatalogDataCache> {
-  return DATA_STORE.getOrLoad(
-    'multi-catalog-data',
-    async () => {
-      try {
-        return await loadMultiCatalogFresh(forceRefresh);
-      } catch (err) {
-        console.error('[multi-catalog] Could not load the selected release', err);
-        throw err;
-      }
-    },
-    forceRefresh
-  );
+  const { value, stale, asOf } = await DATA_STORE.get(forceRefresh);
+  value.stale = stale;
+  value.staleAsOf = stale ? asOf : null;
+  return value;
 }
 
 export async function getCatalogStatuses(): Promise<CatalogStatusSummary[]> {

@@ -1,16 +1,18 @@
-import type { LiveSearchMatch } from '../types/entities.ts';
-import { isPlaceholderEntityKey } from '../utils/civicPrimitives.ts';
+import { formatCongressFilter, isPlaceholderEntityKey } from '../utils/civicPrimitives.ts';
 import {
-  matchesAllTokensAtBoundary,
   matchesPersonNameWithNicknames,
   normalizeAliasKey,
   parseStructuredQuery,
-} from '../utils/searchIntelligence.ts';
-import { TtlCache } from '../utils/ttlCache.ts';
+  type ParsedStructuredQuery,
+} from '../utils/searchQuery.ts';
+import { searchRecordKey, type RankableSearchMatch } from '../utils/searchRanking.ts';
+import { buildDestinationHref } from '../utils/destinationModel.ts';
+import { formatUsdCompact } from '../utils/formatters.ts';
 import {
   readBoundedParquetSlice,
   readFullTableColumns,
   readRowsByRowGroupKey,
+  type ExtendedManifestView,
 } from './core/parquetSlice.ts';
 import {
   mapBillSearchRows,
@@ -26,520 +28,479 @@ import {
   mapOrg527SearchRows,
   type ExtendedSearchIndex,
 } from './extendedSearchMappers.ts';
-import { warnEmpty } from './logger.ts';
+import { describeServiceYears } from './directory.ts';
+import { GRAPH_CACHE_TTL_MS, GRAPH_RETRY_MS } from './graph/parquetLoaders.ts';
+import { RefreshingSnapshot } from './graph/refreshingSnapshot.ts';
+import { logDegradedRead } from './logger.ts';
 import { getLiveManifest } from './manifestService.ts';
 
-const INDEX_CACHE = new TtlCache<ExtendedSearchIndex>({
-  ttlMs: 15 * 60 * 1000,
-  maxEntries: 1,
-});
+type Row = Record<string, unknown>;
+type CategoryId = Exclude<keyof ExtendedSearchIndex, 'fetchedAt'>;
 
-async function getExtendedSearchIndex(): Promise<ExtendedSearchIndex> {
-  return INDEX_CACHE.getOrLoad('extended-search-index', async () => {
-    const manifest = await getLiveManifest();
-    const read = (table: string, cols: string[], maxRows: number, hardCap: number) =>
-      readBoundedParquetSlice(manifest, table, cols, maxRows, hardCap)
-        .then((r) => r.rows)
-        .catch(warnEmpty('extendedSearch', table));
+/** What readers call each kind of record when one cannot be searched. */
+const CATEGORY_NAMES: Record<CategoryId, string> = {
+  bills: 'bills',
+  members: 'members of Congress',
+  judges: 'federal judges',
+  cases: 'Supreme Court cases',
+  oiraRules: 'federal rules',
+  faraPrincipals: 'foreign agent registrations',
+  orgs527: '527 political groups',
+  hearings: 'congressional hearings',
+  drugs: 'Medicare drugs',
+  executiveOrders: 'executive orders',
+  gaoRecs: 'GAO reports',
+};
 
-    const [
-      billRows,
-      memberRows,
-      judgeRows,
-      caseRows,
-      oiraRows,
-      faraRows,
-      org527Rows,
-      hearingRows,
-      drugRows,
-      eoRows,
-      gaoRows,
-    ] = await Promise.all([
-      read(
-        'congress_bills',
-        ['bill_id', 'congress', 'bill_type', 'bill_number', 'title', 'policy_area', 'sponsor_full_name', 'latest_action_date'],
-        2500,
-        4000
+const BILL_COLUMNS = [
+  'bill_id', 'congress', 'bill_type', 'bill_number', 'title', 'policy_area',
+  'sponsor_full_name', 'latest_action_date', 'public_law_number',
+];
+/** Bill titles are searched in a sample only. Any bill can be found by its number. */
+const BILL_TITLE_SAMPLE_ROWS = 2_500;
+/** The table starts with the newest bills. `newestBy` lets the reader check which end is newest. */
+const NEWEST_BILLS = { fromHead: true, newestBy: 'latest_action_date' };
+
+export interface LoadedSearchIndex {
+  records: ExtendedSearchIndex;
+  /** Lowercase whole-word text per record, in the same order as `records`. */
+  text: Record<CategoryId, string[]>;
+  /** Kinds of record whose table could not be read. */
+  failed: CategoryId[];
+  /** True when a table failed and an earlier copy, or nothing, stands in for it. */
+  incomplete: boolean;
+  billCoverage: { searched: number; total: number };
+}
+
+export interface ExtendedSearchResult {
+  matches: RankableSearchMatch[];
+  /** Further matches, shown after the ranked ones. */
+  more: RankableSearchMatch[];
+  /** Every record that matched, by record key, with its type label. Includes ones not listed. */
+  found: Map<string, string>;
+  /** Plain sentences about what this search could not cover. */
+  coverageNotes: string[];
+}
+
+function newestFirst<T>(rows: T[], dateOf: (row: T) => string): T[] {
+  return [...rows].sort((a, b) => dateOf(b).localeCompare(dateOf(a)));
+}
+
+/** Text with a space on both sides so whole words and word starts can be tested quickly. */
+function toMatchText(text: string): string {
+  return ` ${normalizeAliasKey(text)} `;
+}
+
+export function buildSearchIndex(
+  records: ExtendedSearchIndex,
+  failed: CategoryId[],
+  totalBills: number,
+  incomplete = failed.length > 0
+): LoadedSearchIndex {
+  const ordered: ExtendedSearchIndex = {
+    ...records,
+    bills: newestFirst(records.bills, (b) => b.latestDate),
+    members: newestFirst(records.members, (m) => m.end),
+    oiraRules: newestFirst(records.oiraRules, (r) => r.receivedDate),
+    hearings: newestFirst(records.hearings, (h) => h.date),
+    executiveOrders: newestFirst(records.executiveOrders, (eo) => eo.signingDate),
+    gaoRecs: newestFirst(records.gaoRecs, (g) => g.date),
+    drugs: [...records.drugs].sort((a, b) => b.spending - a.spending),
+  };
+  const categories = Object.keys(CATEGORY_NAMES) as CategoryId[];
+  const text = Object.fromEntries(
+    categories.map((id) => [id, ordered[id].map((r: { searchText: string }) => toMatchText(r.searchText))])
+  ) as Record<CategoryId, string[]>;
+  return {
+    records: ordered,
+    text,
+    failed,
+    incomplete,
+    billCoverage: { searched: records.bills.length, total: totalBills },
+  };
+}
+
+async function loadSearchIndex(previous: LoadedSearchIndex | null): Promise<LoadedSearchIndex> {
+  const manifest = await getLiveManifest();
+  const failed: CategoryId[] = [];
+  let incomplete = false;
+
+  const load = async <K extends CategoryId>(
+    category: K,
+    read: () => Promise<{ rows: Row[] }>,
+    map: (rows: Row[]) => ExtendedSearchIndex[K]
+  ): Promise<ExtendedSearchIndex[K]> => {
+    try {
+      return map((await read()).rows);
+    } catch (err) {
+      logDegradedRead('extendedSearch', category, err);
+      incomplete = true;
+      // An earlier copy of this table is better than an empty category.
+      if (previous && !previous.failed.includes(category)) return previous.records[category];
+      failed.push(category);
+      return [] as unknown as ExtendedSearchIndex[K];
+    }
+  };
+  const all = (table: string, columns: string[]) => () => readFullTableColumns<Row>(manifest, table, columns);
+
+  const [bills, members, judges, cases, oiraRules, faraPrincipals, orgs527, hearings, drugs, executiveOrders, gaoRecs] =
+    await Promise.all([
+      load(
+        'bills',
+        () => readBoundedParquetSlice(manifest, 'congress_bills', BILL_COLUMNS, BILL_TITLE_SAMPLE_ROWS, BILL_TITLE_SAMPLE_ROWS, NEWEST_BILLS),
+        mapBillSearchRows
       ),
-      readFullTableColumns<Record<string, unknown>>(
-        manifest,
-        'members',
-        ['bioguide_id', 'name_official_full', 'name_first', 'name_last', 'first_term_start', 'last_term_end']
-      )
-        .then((r) => r.rows)
-        .catch(warnEmpty('extendedSearch', 'members')),
-      read(
-        'fjc_judges',
-        ['nid', 'first_name', 'middle_name_raw', 'last_name', 'suffix_raw', 'birth_year_raw'],
-        4100,
-        4500
-      ),
-      read(
-        'scdb_cases',
-        ['case_id', 'case_name', 'term', 'us_cite', 'maj_votes', 'min_votes'],
-        30000,
-        30000
-      ),
-      read(
-        'oira_reviews',
-        ['rin', 'agency_name', 'agency_code', 'title', 'stage', 'received_date'],
-        2000,
-        3500
-      ),
-      read(
-        'fara_foreign_principals',
-        ['registration_number', 'principal_name', 'country', 'relationship_status'],
-        25000,
-        25000
-      ),
-      read(
-        'irs527_form8871',
-        ['ein', 'organization_name', 'mailing_address_state', 'established_date'],
-        2500,
-        4000
-      ),
-      read(
-        'hearing_transcripts',
-        ['package_id', 'title', 'chamber', 'congress', 'held_date', 'date_issued'],
-        2500,
-        3500
-      ),
-      read(
-        'cms_part_d_drug_spending',
-        ['brand_name', 'generic_name', 'manufacturer_name', 'total_spending_usd', 'benefit_year', 'aggregation_level'],
-        2500,
-        4000
-      ),
-      read(
-        'executive_order_observations',
-        ['executive_order_number', 'document_number', 'title', 'president_name', 'signing_date'],
-        1600,
-        2000
-      ),
-      read(
-        'gao_recommendations',
-        ['publication_number', 'publication_title', 'agency', 'status', 'publication_date'],
-        2500,
-        4000
-      ),
+      load('members', all('members', ['bioguide_id', 'name_official_full', 'name_first', 'name_last', 'first_term_start', 'last_term_end']), mapMemberSearchRows),
+      load('judges', all('fjc_judges', ['nid', 'first_name', 'middle_name_raw', 'last_name', 'suffix_raw', 'birth_year_raw']), mapJudgeSearchRows),
+      load('cases', all('scdb_cases', ['case_id', 'case_name', 'term', 'us_cite', 'maj_votes', 'min_votes']), mapCaseSearchRows),
+      load('oiraRules', all('oira_reviews', ['rin', 'agency_name', 'agency_code', 'title', 'stage', 'received_date']), mapOiraSearchRows),
+      load('faraPrincipals', all('fara_foreign_principals', ['registration_number', 'principal_name', 'country', 'relationship_status']), mapFaraSearchRows),
+      load('orgs527', all('irs527_form8871', ['ein', 'organization_name', 'mailing_address_state', 'established_date']), mapOrg527SearchRows),
+      load('hearings', all('hearing_transcripts', ['package_id', 'title', 'chamber', 'congress', 'held_date', 'date_issued', 'last_modified']), mapHearingSearchRows),
+      load('drugs', all('cms_part_d_drug_spending', ['brand_name', 'generic_name', 'manufacturer_name', 'total_spending_usd', 'benefit_year', 'aggregation_level']), mapDrugSearchRows),
+      load('executiveOrders', all('executive_order_observations', ['executive_order_number', 'document_number', 'title', 'president_name', 'signing_date', 'publication_date']), mapExecutiveOrderSearchRows),
+      load('gaoRecs', all('gao_recommendations', ['publication_number', 'publication_title', 'agency', 'status', 'listed_open', 'publication_date']), mapGaoSearchRows),
     ]);
 
-    return {
-      fetchedAt: Date.now(),
-      bills: mapBillSearchRows(billRows),
-      members: mapMemberSearchRows(memberRows),
-      judges: mapJudgeSearchRows(judgeRows),
-      cases: mapCaseSearchRows(caseRows),
-      oiraRules: mapOiraSearchRows(oiraRows),
-      faraPrincipals: mapFaraSearchRows(faraRows),
-      orgs527: mapOrg527SearchRows(org527Rows),
-      hearings: mapHearingSearchRows(hearingRows),
-      drugs: mapDrugSearchRows(drugRows),
-      executiveOrders: mapExecutiveOrderSearchRows(eoRows),
-      gaoRecs: mapGaoSearchRows(gaoRows),
-    };
-  });
+  return buildSearchIndex(
+    { fetchedAt: Date.now(), bills, members, judges, cases, oiraRules, faraPrincipals, orgs527, hearings, drugs, executiveOrders, gaoRecs },
+    failed,
+    manifest.byTableName.congress_bills?.rowCount ?? 0,
+    incomplete
+  );
+}
+
+const SEARCH_INDEX = new RefreshingSnapshot<LoadedSearchIndex>({
+  ttlMs: GRAPH_CACHE_TTL_MS,
+  retryMs: GRAPH_RETRY_MS,
+  load: ({ previous }) => loadSearchIndex(previous),
+  isPartial: (index) => index.incomplete,
+  onError: (err) => logDegradedRead('extendedSearch', 'index', err),
+});
+
+async function getExtendedSearchIndex(): Promise<LoadedSearchIndex> {
+  return (await SEARCH_INDEX.get()).value;
+}
+
+export type MedicareDrugRecord = ExtendedSearchIndex['drugs'][number];
+
+/**
+ * Finds a drug by "Brand (Generic)", then by brand name (the highest-spending entry
+ * when one brand covers several generics). A generic name that belongs to several
+ * brands is not one drug, so it finds nothing.
+ */
+export function findDrugRecord(drugs: MedicareDrugRecord[], rawKey: string): MedicareDrugRecord | null {
+  const key = normalizeAliasKey(rawKey);
+  if (!key) return null;
+  const named = drugs.find((d) => normalizeAliasKey(`${d.brand} (${d.generic})`) === key);
+  if (named) return named;
+  const brands = drugs.filter((d) => normalizeAliasKey(d.brand) === key);
+  if (brands.length > 0) return brands.reduce((a, b) => (b.spending > a.spending ? b : a));
+  const generics = drugs.filter((d) => normalizeAliasKey(d.generic) === key);
+  return generics.length === 1 ? generics[0] : null;
 }
 
 export async function findMedicarePartDDrugByName(
   rawKey: string
-): Promise<ExtendedSearchIndex['drugs'][number] | null> {
-  const norm = rawKey.trim().toLowerCase();
-  if (!norm) return null;
-  const idx = await getExtendedSearchIndex();
-  const exact = idx.drugs.find(
-    (d) =>
-      d.brand.trim().toLowerCase() === norm ||
-      `${d.brand} (${d.generic})`.trim().toLowerCase() === norm
-  );
-  if (exact) return exact;
-  return (
-    idx.drugs.find((d) => d.generic.trim().toLowerCase() === norm) ?? null
-  );
+): Promise<MedicareDrugRecord | null> {
+  return findDrugRecord((await getExtendedSearchIndex()).records.drugs, rawKey);
 }
 
-function formatBillSearchMatch(
-  b: ExtendedSearchIndex['bills'][number],
-  identifierMatched: string
-): LiveSearchMatch {
-  return {
+/** Congress numbers to try for a bill number, up to the one after the current Congress. */
+export function candidateCongresses(today: Date): number[] {
+  const current = Math.floor((today.getUTCFullYear() - 1789) / 2) + 1;
+  return Array.from({ length: current + 1 }, (_, i) => i + 1);
+}
+
+function shorten(text: string, max: number): string {
+  return text.length > max ? `${text.slice(0, max - 3)}…` : text;
+}
+
+function joinDetails(...parts: (string | false | undefined)[]): string {
+  return parts.filter(Boolean).join(' · ');
+}
+
+function formatCongress(congress: string): string {
+  const number = Number(congress);
+  return number > 0 ? formatCongressFilter(number) : '';
+}
+
+const toMatch: { [K in CategoryId]: (record: ExtendedSearchIndex[K][number]) => RankableSearchMatch } = {
+  members: (m) => {
+    const today = new Date().toISOString().slice(0, 10);
+    const serviceYears = describeServiceYears(m.start, m.end, today);
+    return {
+      key: m.bioguideId,
+      archetype: 'member-of-congress',
+      archetypeLabel: 'Member of Congress',
+      engineGroup: 'people',
+      title: m.name,
+      subtitle: serviceYears,
+      catalog: 'spicygov',
+      rank: { bioguide: m.bioguideId, currentlyServing: m.end > today, serviceYears },
+    };
+  },
+  judges: (j) => ({
+    key: j.nid,
+    archetype: 'federal-judge',
+    archetypeLabel: 'Federal judge',
+    engineGroup: 'people',
+    title: j.name,
+    subtitle: joinDetails('Federal Judicial Center Directory', j.birthYear && `Born ${j.birthYear}`),
+    catalog: 'spicygov',
+  }),
+  bills: (b) => ({
     key: b.billId,
     archetype: 'bill-diff',
     archetypeLabel: 'Congressional bill',
     engineGroup: 'legal-policy',
-    title: `${b.code}: ${b.title.length > 92 ? `${b.title.slice(0, 89)}…` : b.title}`,
-    subtitle: [
-      b.congress ? `${b.congress}th Congress` : '',
-      b.policyArea,
-      b.sponsor ? `Sponsor: ${b.sponsor}` : '',
-    ]
-      .filter(Boolean)
-      .join(' · '),
+    title: `${b.code}: ${shorten(b.title, 92)}`,
+    subtitle: joinDetails(formatCongress(b.congress), b.policyArea, b.sponsor && `Sponsor: ${b.sponsor}`),
     catalog: 'spicygov',
-    identifierMatched,
-  };
-}
-
-function formatOiraSearchMatch(
-  r: ExtendedSearchIndex['oiraRules'][number],
-  identifierMatched: string
-): LiveSearchMatch {
-  return {
+    rank: { congress: Number(b.congress) || 0, ...(b.publicLaw ? { publicLaw: b.publicLaw } : {}) },
+  }),
+  cases: (c) => ({
+    key: c.caseId,
+    archetype: 'court-case',
+    archetypeLabel: 'Supreme Court case',
+    engineGroup: 'legal-policy',
+    title: c.name,
+    subtitle: joinDetails(
+      c.term && `${c.term} term`,
+      c.usCite,
+      c.majVotes && c.minVotes && `${c.majVotes}-${c.minVotes} decision`
+    ),
+    catalog: 'spicygov',
+  }),
+  oiraRules: (r) => ({
     key: r.rin,
     archetype: 'federal-rule',
     archetypeLabel: 'Federal rule (OIRA)',
     engineGroup: 'legal-policy',
-    title: r.title.length > 96 ? `${r.title.slice(0, 93)}…` : r.title,
-    subtitle: [r.agency, `RIN ${r.rin}`, r.stage].filter(Boolean).join(' · '),
+    title: shorten(r.title, 96),
+    subtitle: joinDetails(r.agency, `RIN ${r.rin}`, r.stage),
     catalog: 'spicygov',
-    identifierMatched,
-  };
-}
-
-function formatEoSearchMatch(
-  eo: ExtendedSearchIndex['executiveOrders'][number],
-  identifierMatched: string
-): LiveSearchMatch {
-  return {
+  }),
+  executiveOrders: (eo) => ({
     key: eo.eoNumber || eo.docNumber,
     archetype: 'executive-order',
     archetypeLabel: 'Executive order',
     engineGroup: 'legal-policy',
     title: eo.eoNumber ? `Executive Order ${eo.eoNumber}: ${eo.title}` : eo.title,
-    subtitle: [eo.president, eo.signingDate ? `Signed ${eo.signingDate}` : '']
-      .filter(Boolean)
-      .join(' · '),
+    subtitle: joinDetails(eo.president, eo.signingDate && `Signed ${eo.signingDate}`),
     catalog: 'spicygov',
-    identifierMatched,
+  }),
+  faraPrincipals: (fp) => ({
+    key: `${fp.regNum}::${fp.filedName}`,
+    archetype: 'foreign-principal',
+    archetypeLabel: 'FARA foreign principal',
+    engineGroup: 'organizations',
+    title: fp.name,
+    subtitle: joinDetails(fp.country, `DOJ FARA registration ${fp.regNum}`, fp.status),
+    catalog: 'spicygov',
+  }),
+  orgs527: (org) => ({
+    key: org.ein,
+    archetype: 'nonprofit-527',
+    archetypeLabel: 'Political organization (IRS 527)',
+    engineGroup: 'organizations',
+    title: org.name,
+    subtitle: joinDetails(`EIN ${org.ein}`, org.state, org.established && `Established ${org.established}`),
+    catalog: 'spicygov',
+  }),
+  hearings: (h) => ({
+    key: h.packageId,
+    archetype: 'hearing-video',
+    archetypeLabel: 'Congressional hearing',
+    engineGroup: 'legal-policy',
+    title: shorten(h.title, 96),
+    subtitle: joinDetails(
+      h.chamber && h.chamber.charAt(0).toUpperCase() + h.chamber.slice(1).toLowerCase(),
+      formatCongress(h.congress),
+      h.date
+    ),
+    catalog: 'spicygov',
+  }),
+  drugs: (d) => ({
+    key: d.key,
+    archetype: 'atlas-concept',
+    archetypeLabel: 'Medicare Part D drug',
+    engineGroup: 'legal-policy',
+    title: d.generic ? `${d.brand} (${d.generic})` : d.brand,
+    subtitle: joinDetails(
+      d.manufacturer,
+      `${formatUsdCompact(d.spending)} Medicare Part D spending${d.year ? ` (${d.year})` : ''}`
+    ),
+    catalog: 'spicygov',
+    externalUrl: buildDestinationHref({
+      kind: 'dashboard',
+      insightId: 'medicare-medicaid-drugs',
+      explorer: { query: d.brand },
+    }),
+    externalLabel: 'Inspect in healthcare spending',
+  }),
+  gaoRecs: (g) => ({
+    key: g.pubNum,
+    archetype: 'federal-rule',
+    archetypeLabel: 'GAO oversight report',
+    engineGroup: 'legal-policy',
+    title: `${g.pubNum}: ${shorten(g.title, 88)}`,
+    subtitle: joinDetails(
+      g.agencies.length > 2 ? `${g.agencies.length} agencies` : g.agencies.join(' and '),
+      describeOpenRecommendations(g),
+      g.date
+    ),
+    catalog: 'spicygov',
+    externalUrl: `https://www.gao.gov/products/${encodeURIComponent(g.pubNum.toLowerCase())}`,
+    externalLabel: 'Read on GAO.gov',
+  }),
+};
+
+function describeOpenRecommendations(g: ExtendedSearchIndex['gaoRecs'][number]): string {
+  if (g.openCount === 0) return 'No longer on GAO’s open recommendations list';
+  const open = `${g.openCount} open ${g.openCount === 1 ? 'recommendation' : 'recommendations'}`;
+  return g.partlyAddressedCount > 0 ? `${open} (${g.partlyAddressedCount} partly addressed)` : open;
+}
+
+function emptyResult(): ExtendedSearchResult {
+  return { matches: [], more: [], found: new Map(), coverageNotes: [] };
+}
+
+function addMatches(result: ExtendedSearchResult, matches: RankableSearchMatch[], limit: number): void {
+  for (const m of matches) result.found.set(searchRecordKey(m), m.archetypeLabel);
+  result.matches.push(...matches.slice(0, limit));
+  result.more.push(...matches.slice(limit, limit + MORE_PER_CATEGORY));
+}
+
+function describeFailures(failed: CategoryId[]): string[] {
+  if (failed.length === 0) return [];
+  const names = failed.map((id) => CATEGORY_NAMES[id]);
+  const list =
+    names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+  return [`This search could not check ${list} just now. Try again in a minute.`];
+}
+
+function describeBillCoverage({ searched, total }: LoadedSearchIndex['billCoverage']): string[] {
+  if (searched === 0 || searched >= total) return [];
+  return [
+    `Bill titles are only partly searchable: ${searched.toLocaleString('en-US')} of ${total.toLocaleString('en-US')} bills were checked. Any bill can be found by its number, such as H.R. 1.`,
+  ];
+}
+
+/** Further matches kept per kind of record, so short lists can be shown in full. */
+const MORE_PER_CATEGORY = 40;
+
+/** Matches listed per kind of record, in display order. Totals always count every match. */
+const LISTED_PER_CATEGORY: [CategoryId, number][] = [
+  ['members', 6],
+  ['judges', 4],
+  ['bills', 5],
+  ['cases', 6],
+  ['oiraRules', 4],
+  ['executiveOrders', 3],
+  ['faraPrincipals', 3],
+  ['orgs527', 3],
+  ['hearings', 3],
+  ['drugs', 3],
+  ['gaoRecs', 3],
+];
+
+/** Finds records in which every word of the query appears, as a word or the start of one. */
+export function searchIndexByWords(index: LoadedSearchIndex, rawQuery: string): ExtendedSearchResult {
+  const result = emptyResult();
+  const normQ = normalizeAliasKey(rawQuery);
+  const terms = normQ.split(' ').filter((t) => t.length >= 2);
+  if (terms.length === 0) return result;
+  const patterns = terms.map((t) => (t.length <= 3 || /^\d+$/.test(t) ? ` ${t} ` : ` ${t}`));
+
+  const collect = <K extends CategoryId>(category: K, limit: number) => {
+    const records: ExtendedSearchIndex[K][number][] = index.records[category];
+    const hits = records.filter((record, i) => {
+      if (patterns.every((p) => index.text[category][i].includes(p))) {
+        return !('rin' in record && isPlaceholderEntityKey(record.rin));
+      }
+      return category === 'members' && 'name' in record && matchesPersonNameWithNicknames(record.name, rawQuery);
+    });
+    // Titles that begin with the query come first; the index order decides the rest.
+    const matches = hits.map(toMatch[category]);
+    const leads = (m: RankableSearchMatch) => normalizeAliasKey(m.title).startsWith(normQ);
+    addMatches(result, [...matches.filter(leads), ...matches.filter((m) => !leads(m))], limit);
   };
+  for (const [category, limit] of LISTED_PER_CATEGORY) collect(category, limit);
+
+  const listsBills = result.matches.some((m) => m.archetype === 'bill-diff');
+  result.coverageNotes = [
+    ...describeFailures(index.failed),
+    ...(listsBills || result.found.size === 0 ? describeBillCoverage(index.billCoverage) : []),
+  ];
+  return result;
 }
 
-async function searchStructuredExtendedRecords(
-  idx: ExtendedSearchIndex,
-  parsed: ReturnType<typeof parseStructuredQuery>
-): Promise<LiveSearchMatch[] | null> {
-  if (parsed.kind === 'bill_key' || parsed.kind === 'bill_number') {
-    let matchedBills = idx.bills.filter((b) =>
-      parsed.kind === 'bill_key'
-        ? b.billId.toLowerCase() === parsed.canonical.toLowerCase()
-        : normalizeAliasKey(b.code) === normalizeAliasKey(parsed.canonical)
-    );
+type KeyedReader = (table: string, keyColumn: string, keys: string[], columns: string[]) => Promise<Row[]>;
 
-    if (matchedBills.length === 0) {
-      const manifest = await getLiveManifest();
-      const candidateKeys =
-        parsed.kind === 'bill_key'
-          ? [parsed.canonical]
-          : ['119', '118', '117', '116', '115', '114'].map(
-              (c) => `${c}-${parsed.billChamber}-${parsed.billNumber}`
-            );
-      const res = await readRowsByRowGroupKey(
-        manifest,
-        'congress_bills',
-        'bill_id',
-        candidateKeys,
-        ['bill_id', 'congress', 'bill_type', 'bill_number', 'title', 'policy_area', 'sponsor_full_name', 'latest_action_date']
-      ).catch((err) => {
-        warnEmpty('extendedSearch', 'congress_bills:keyed')(err);
-        return { rows: [] as Record<string, unknown>[] };
-      });
-      matchedBills = mapBillSearchRows(res.rows);
-    }
-
-    matchedBills.sort((a, b) => Number(b.congress || 0) - Number(a.congress || 0));
-    return matchedBills.slice(0, 5).map((b) => formatBillSearchMatch(b, parsed.canonical));
-  }
-
-  if (parsed.kind === 'rin') {
-    let matchedRules = idx.oiraRules.filter(
-      (r) => !isPlaceholderEntityKey(r.rin) && r.rin.toUpperCase() === parsed.canonical
-    );
-    if (matchedRules.length === 0) {
-      const manifest = await getLiveManifest();
-      const res = await readRowsByRowGroupKey(
-        manifest,
-        'oira_reviews',
-        'rin',
-        [parsed.canonical],
-        ['rin', 'agency_name', 'agency_code', 'title', 'stage', 'received_date']
-      ).catch((err) => {
-        warnEmpty('extendedSearch', 'oira_reviews:keyed')(err);
-        return { rows: [] as Record<string, unknown>[] };
-      });
-      matchedRules = mapOiraSearchRows(res.rows).filter((r) => !isPlaceholderEntityKey(r.rin));
-    }
-    return matchedRules.map((r) => formatOiraSearchMatch(r, r.rin));
-  }
-
-  if (parsed.kind === 'executive_order' && parsed.eoNumber) {
-    let matchedEos = idx.executiveOrders.filter((eo) => eo.eoNumber === parsed.eoNumber);
-    if (matchedEos.length === 0) {
-      const manifest = await getLiveManifest();
-      const res = await readRowsByRowGroupKey(
-        manifest,
-        'executive_order_observations',
-        'executive_order_number',
-        [parsed.eoNumber],
-        ['executive_order_number', 'document_number', 'title', 'president_name', 'signing_date']
-      ).catch((err) => {
-        warnEmpty('extendedSearch', 'executive_order_observations:keyed')(err);
-        return { rows: [] as Record<string, unknown>[] };
-      });
-      matchedEos = mapExecutiveOrderSearchRows(res.rows);
-    }
-    return matchedEos.slice(0, 5).map((eo) => formatEoSearchMatch(eo, parsed.canonical));
-  }
-
-  return null;
+async function readKeyedRows(table: string, keyColumn: string, keys: string[], columns: string[]): Promise<Row[]> {
+  const manifest: ExtendedManifestView = await getLiveManifest();
+  return (await readRowsByRowGroupKey<Row>(manifest, table, keyColumn, keys, columns)).rows;
 }
+
+/** Every bill with this number, from all Congresses, newest first. */
+export async function findBillsByNumber(
+  parsed: ParsedStructuredQuery,
+  read: KeyedReader = readKeyedRows,
+  today = new Date()
+): Promise<ExtendedSearchResult> {
+  const keys =
+    parsed.kind === 'bill_key'
+      ? [parsed.canonical.toLowerCase()]
+      : candidateCongresses(today).map((c) => `${c}-${parsed.billChamber}-${parsed.billNumber}`);
+  const result = emptyResult();
+  try {
+    const bills = mapBillSearchRows(await read('congress_bills', 'bill_id', keys, BILL_COLUMNS));
+    bills.sort((a, b) => Number(b.congress) - Number(a.congress));
+    const matches = bills.map((b) => ({ ...toMatch.bills(b), identifierMatched: parsed.canonical }));
+    addMatches(result, matches, matches.length);
+  } catch (err) {
+    logDegradedRead('extendedSearch', 'congress_bills:keyed', err);
+    result.coverageNotes = describeFailures(['bills']);
+  }
+  return result;
+}
+
+/** Looks up records by an official number. Returns null when the query is not one. */
+async function searchByOfficialNumber(parsed: ParsedStructuredQuery): Promise<ExtendedSearchResult | null> {
+  if (parsed.kind === 'bill_key' || parsed.kind === 'bill_number') return findBillsByNumber(parsed);
+
+  const einDigits = parsed.kind === 'ein' ? parsed.canonical.replace(/\D/g, '') : '';
+  const isRin = parsed.kind === 'rin';
+  const isMember = parsed.kind === 'bioguide';
+  if (!einDigits && !isRin && !isMember) return null;
+
+  const index = await getExtendedSearchIndex();
+  const { oiraRules, members, orgs527 } = index.records;
+  const result = emptyResult();
+  const matches: RankableSearchMatch[] = isRin
+    ? oiraRules.filter((r) => r.rin.toUpperCase() === parsed.canonical).map(toMatch.oiraRules)
+    : isMember
+      ? members.filter((m) => m.bioguideId.toUpperCase() === parsed.canonical).map(toMatch.members)
+      : orgs527.filter((o) => o.ein.replace(/\D/g, '') === einDigits).map(toMatch.orgs527);
+  addMatches(result, matches.map((m) => ({ ...m, identifierMatched: parsed.canonical })), matches.length);
+  const category: CategoryId = isRin ? 'oiraRules' : isMember ? 'members' : 'orgs527';
+  result.coverageNotes = describeFailures(index.failed.filter((id) => id === category));
+  return result;
+}
+
+const UNSEARCHABLE_KINDS = new Set<ParsedStructuredQuery['kind']>(['empty', 'placeholder', 'zip', 'phone', 'sql_noise']);
 
 /**
- * Searches live slices of Congressional Bills, Members, Federal Judges, SCOTUS Cases,
- * OIRA Rules, Executive Orders, FARA Principals, IRS 527s, Hearings, Medicare Drugs, and GAO Reports.
+ * Searches bills, members, judges, Supreme Court cases, rules, executive orders,
+ * FARA principals, 527 groups, hearings, Medicare drugs and GAO reports.
  */
-export async function searchExtendedCivicRecords(
-  rawQuery: string
-): Promise<LiveSearchMatch[]> {
+export async function searchExtendedRecords(rawQuery: string): Promise<ExtendedSearchResult> {
   const trimmed = rawQuery.trim();
-  if (trimmed.length < 2) return [];
   const parsed = parseStructuredQuery(trimmed);
-  if (
-    parsed.kind === 'empty' ||
-    parsed.kind === 'placeholder' ||
-    parsed.kind === 'zip' ||
-    parsed.kind === 'phone' ||
-    parsed.kind === 'sql_noise'
-  ) {
-    return [];
-  }
-
-  const normQuery = normalizeAliasKey(trimmed);
-  const terms = normQuery
-    .split(' ')
-    .filter((t) => t.length >= 2 || (/^\d+$/.test(t) && (parsed.kind === 'bill_number' || parsed.kind === 'bill_key' || parsed.kind === 'cfr')));
-  if (terms.length === 0) return [];
-
-  const idx = await getExtendedSearchIndex();
-  const structuredMatches = await searchStructuredExtendedRecords(idx, parsed);
-  if (structuredMatches !== null) return structuredMatches;
-
-  const matchesAllTerms = (haystack: string) =>
-    matchesAllTokensAtBoundary(haystack, terms);
-
-  const out: LiveSearchMatch[] = [];
-
-  // 1. Members of Congress (up to 6 — matches official names and common nicknames)
-  for (const m of idx.members) {
-    if (out.filter((x) => x.archetype === 'member-of-congress').length >= 6) break;
-    if (matchesAllTerms(m.searchText) || matchesPersonNameWithNicknames(m.name, trimmed)) {
-      out.push({
-        key: m.bioguideId,
-        archetype: 'member-of-congress',
-        archetypeLabel: 'Member of Congress',
-        engineGroup: 'people',
-        title: m.name,
-        subtitle: [
-          `Bioguide ${m.bioguideId}`,
-          m.start ? `${m.start}–${m.end || 'present'}` : '',
-        ]
-          .filter(Boolean)
-          .join(' · '),
-        catalog: 'spicygov',
-      });
-    }
-  }
-
-  // 2. Federal Judges (up to 4)
-  for (const j of idx.judges) {
-    if (out.filter((x) => x.archetype === 'federal-judge').length >= 4) break;
-    if (matchesAllTerms(j.searchText)) {
-      out.push({
-        key: j.nid,
-        archetype: 'federal-judge',
-        archetypeLabel: 'Federal judge',
-        engineGroup: 'people',
-        title: j.name,
-        subtitle: `Federal Judicial Center Directory${j.birthYear ? ` · Born ${j.birthYear}` : ''}`,
-        catalog: 'spicygov',
-      });
-    }
-  }
-
-  // 3. Congressional Bills (up to 5)
-  for (const b of idx.bills) {
-    if (out.filter((x) => x.archetype === 'bill-diff').length >= 5) break;
-    if (matchesAllTerms(b.searchText)) {
-      out.push({
-        key: b.billId,
-        archetype: 'bill-diff',
-        archetypeLabel: 'Congressional bill',
-        engineGroup: 'legal-policy',
-        title: `${b.code}: ${b.title.length > 92 ? `${b.title.slice(0, 89)}…` : b.title}`,
-        subtitle: [
-          b.congress ? `${b.congress}th Congress` : '',
-          b.policyArea,
-          b.sponsor ? `Sponsor: ${b.sponsor}` : '',
-        ]
-          .filter(Boolean)
-          .join(' · '),
-        catalog: 'spicygov',
-      });
-    }
-  }
-
-  // 4. Supreme Court Cases (up to 4)
-  for (const c of idx.cases) {
-    if (out.filter((x) => x.archetype === 'court-case').length >= 4) break;
-    if (matchesAllTerms(c.searchText)) {
-      out.push({
-        key: c.caseId,
-        archetype: 'court-case',
-        archetypeLabel: 'Supreme Court case',
-        engineGroup: 'legal-policy',
-        title: c.name,
-        subtitle: [
-          c.term ? `OT ${c.term}` : '',
-          c.usCite,
-          c.majVotes ? `${c.majVotes}-${c.minVotes || '0'} decision` : '',
-        ]
-          .filter(Boolean)
-          .join(' · '),
-        catalog: 'spicygov',
-      });
-    }
-  }
-
-  // 5. OIRA Regulatory Reviews (up to 4)
-  for (const r of idx.oiraRules) {
-    if (out.filter((x) => x.archetype === 'federal-rule').length >= 4) break;
-    if (isPlaceholderEntityKey(r.rin)) continue;
-    if (matchesAllTerms(r.searchText)) {
-      out.push({
-        key: r.rin,
-        archetype: 'federal-rule',
-        archetypeLabel: 'Federal rule (OIRA)',
-        engineGroup: 'legal-policy',
-        title: r.title.length > 96 ? `${r.title.slice(0, 93)}…` : r.title,
-        subtitle: [r.agency, `RIN ${r.rin}`, r.stage].filter(Boolean).join(' · '),
-        catalog: 'spicygov',
-      });
-    }
-  }
-
-  // 6. Executive Orders by title/president/number (up to 3)
-  for (const eo of idx.executiveOrders) {
-    if (out.filter((x) => x.archetype === 'executive-order').length >= 3) break;
-    if (matchesAllTerms(eo.searchText)) {
-      out.push({
-        key: eo.eoNumber || eo.docNumber,
-        archetype: 'executive-order',
-        archetypeLabel: 'Executive order',
-        engineGroup: 'legal-policy',
-        title: eo.eoNumber ? `Executive Order ${eo.eoNumber}: ${eo.title}` : eo.title,
-        subtitle: [eo.president, eo.signingDate ? `Signed ${eo.signingDate}` : '']
-          .filter(Boolean)
-          .join(' · '),
-        catalog: 'spicygov',
-      });
-    }
-  }
-
-  // 7. FARA Foreign Principals (up to 3)
-  for (const fp of idx.faraPrincipals) {
-    if (out.filter((x) => x.archetype === 'foreign-principal').length >= 3) break;
-    if (matchesAllTerms(fp.searchText)) {
-      out.push({
-        key: fp.regNum,
-        archetype: 'foreign-principal',
-        archetypeLabel: 'FARA foreign principal',
-        engineGroup: 'organizations',
-        title: fp.name,
-        subtitle: [fp.country, `DOJ FARA registration ${fp.regNum}`, fp.status]
-          .filter(Boolean)
-          .join(' · '),
-        catalog: 'spicygov',
-      });
-    }
-  }
-
-  // 8. IRS 527 Political Organizations (up to 3)
-  for (const org of idx.orgs527) {
-    if (out.filter((x) => x.archetype === 'nonprofit-527').length >= 3) break;
-    if (matchesAllTerms(org.searchText)) {
-      out.push({
-        key: org.ein,
-        archetype: 'nonprofit-527',
-        archetypeLabel: 'Political organization (IRS 527)',
-        engineGroup: 'organizations',
-        title: org.name,
-        subtitle: [`EIN ${org.ein}`, org.state, org.established ? `Established ${org.established}` : '']
-          .filter(Boolean)
-          .join(' · '),
-        catalog: 'spicygov',
-      });
-    }
-  }
-
-  // 9. Congressional Hearings (up to 3)
-  for (const h of idx.hearings) {
-    if (out.filter((x) => x.archetype === 'hearing-video').length >= 3) break;
-    if (matchesAllTerms(h.searchText)) {
-      out.push({
-        key: h.packageId,
-        archetype: 'hearing-video',
-        archetypeLabel: 'Congressional hearing',
-        engineGroup: 'legal-policy',
-        title: h.title.length > 96 ? `${h.title.slice(0, 93)}…` : h.title,
-        subtitle: [h.chamber, h.congress ? `${h.congress}th Congress` : '', h.date]
-          .filter(Boolean)
-          .join(' · '),
-        catalog: 'spicygov',
-      });
-    }
-  }
-
-  // 10. Medicare Part D Drugs (up to 3 — opens official CMS Part D dashboard pre-filtered via external/dashboard or search)
-  let drugHits = 0;
-  for (const d of idx.drugs) {
-    if (drugHits >= 3) break;
-    if (matchesAllTerms(d.searchText)) {
-      drugHits++;
-      out.push({
-        key: d.brand,
-        archetype: 'atlas-concept',
-        archetypeLabel: 'Medicare Part D drug',
-        engineGroup: 'legal-policy',
-        title: `${d.brand}${d.generic ? ` (${d.generic})` : ''}`,
-        subtitle: [
-          d.manufacturer || 'Manufacturer in CMS Part D',
-          `$${(d.spending / 1e6).toFixed(1)}M Medicare Part D spending (${d.year || 'latest'})`,
-        ].join(' · '),
-        catalog: 'spicygov',
-        externalUrl: `#/dashboard/medicare-medicaid-drugs?q=${encodeURIComponent(d.brand)}`,
-        externalLabel: 'Inspect in healthcare spending',
-      });
-    }
-  }
-
-  // 11. GAO Oversight Reports (up to 3)
-  let gaoHits = 0;
-  for (const g of idx.gaoRecs) {
-    if (gaoHits >= 3) break;
-    if (matchesAllTerms(g.searchText)) {
-      gaoHits++;
-      out.push({
-        key: g.pubNum,
-        archetype: 'federal-rule',
-        archetypeLabel: 'GAO oversight report',
-        engineGroup: 'legal-policy',
-        title: `${g.pubNum}: ${g.title.length > 88 ? `${g.title.slice(0, 85)}…` : g.title}`,
-        subtitle: [g.agency, g.status, g.date].filter(Boolean).join(' · '),
-        catalog: 'spicygov',
-        externalUrl: `https://www.gao.gov/products/${encodeURIComponent(g.pubNum.toLowerCase())}`,
-        externalLabel: 'Read on GAO.gov',
-      });
-    }
-  }
-
-  return out;
+  if (trimmed.length < 2 || UNSEARCHABLE_KINDS.has(parsed.kind)) return emptyResult();
+  return (
+    (await searchByOfficialNumber(parsed)) ??
+    searchIndexByWords(await getExtendedSearchIndex(), trimmed)
+  );
 }

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  ALL_22_ARCHETYPES,
+  ALL_22_ARCHETYPES as ALL_ARCHETYPES,
   ENGINE_GROUP_META,
   PILLAR_ORDER,
 } from '../data/archetypeRegistry';
@@ -16,6 +16,7 @@ import type { GraphEdgeRecord } from '../types/graph';
 import {
   buildAgencyLineageStages,
   buildOrderedPathChain,
+  countConflictRecords,
   createAtlas,
   detectRefspecIdentifier,
   extractConflictTriangles,
@@ -138,7 +139,7 @@ test('dataTypeVisuals maps every archetype and pillar cleanly and formats unders
     getPillarVisual,
   } = await import('./dataTypeVisuals');
 
-  for (const arch of ALL_22_ARCHETYPES) {
+  for (const arch of ALL_ARCHETYPES) {
     const visual = getArchetypeVisual(arch.id);
     assert.ok(visual.Icon, `Missing icon for ${arch.id}`);
     assert.ok(visual.shortLabel.length > 0, `Missing shortLabel for ${arch.id}`);
@@ -167,7 +168,7 @@ test('dataTypeVisuals maps every archetype and pillar cleanly and formats unders
   assert.equal(formatDisplayRecordTitle('FEC_COMMITTEE_01'), 'FEC_COMMITTEE_01');
 });
 
-test('resolveUltimateParent walks subsidiary hierarchies safely and guards cycles', () => {
+test('resolveUltimateParent walks subsidiary hierarchies to the top parent', () => {
   const edges: GraphEdgeRecord[] = [
     {
       key: 'u1',
@@ -201,6 +202,36 @@ test('resolveUltimateParent walks subsidiary hierarchies safely and guards cycle
   assert.deepEqual(resolved.subsidiaryIds, ['mid-b']);
 });
 
+function parentEdge(childId: string, parentId: string, childLabel = childId, parentLabel = parentId): GraphEdgeRecord {
+  return {
+    key: `${childId}>${parentId}`,
+    relationshipType: 'ultimate_parent',
+    subjectId: childId,
+    subjectLabel: childLabel,
+    subjectKind: 'organization',
+    objectId: parentId,
+    objectLabel: parentLabel,
+    objectKind: 'organization',
+    conflict: false,
+    sourceCatalog: 'spicyentities',
+  };
+}
+
+test('resolveUltimateParent claims no parent when companies name each other', () => {
+  const edges = [parentEdge('a', 'b', 'Alpha Co', 'Beta Co'), parentEdge('b', 'a', 'Beta Co', 'Alpha Co'), parentEdge('c', 'a', 'Gamma Co', 'Alpha Co')];
+  for (const [id, name] of [['a', 'Alpha Co'], ['b', 'Beta Co'], ['c', 'Gamma Co']]) {
+    assert.deepEqual(resolveUltimateParent(id, edges), { parentId: id, parentName: name, subsidiaryIds: [] });
+  }
+});
+
+test('resolveUltimateParent names a top-level company, and never shows a raw ID', () => {
+  const top = 'org:4d85ec915cdd5494';
+  const named = resolveUltimateParent(top, [parentEdge('org:1111111111', top, 'NAPA', 'Genuine Parts Company')]);
+  assert.deepEqual(named, { parentId: top, parentName: 'Genuine Parts Company', subsidiaryIds: ['org:1111111111'] });
+  const unnamed = resolveUltimateParent(top, [parentEdge('org:1111111111', top, 'NAPA', top)]);
+  assert.equal(unnamed.parentName, 'Organization name not listed');
+});
+
 test('extractConflictTriangles surfaces conflict=true and former_official_of edges', () => {
   const edges: GraphEdgeRecord[] = [
     {
@@ -229,9 +260,22 @@ test('extractConflictTriangles surfaces conflict=true and former_official_of edg
     },
   ];
 
+  edges.push({
+    ...edges[1],
+    key: 'c3',
+    relationshipType: 'former_official_of',
+    subjectLabel: 'Pat Ray',
+    objectLabel: 'State Department',
+  });
   const items = extractConflictTriangles(edges, 10);
-  assert.equal(items.length, 1);
-  assert.equal(items[0].conflictKind, 'relationship-conflict');
+  assert.deepEqual(items.map((i) => [i.id, i.conflictKind]), [
+    ['c1', 'relationship-conflict'],
+    ['c3', 'revolving-door'],
+  ]);
+  // The total follows the same rule as the list, with or without a filter or a limit.
+  assert.equal(countConflictRecords(edges), 2);
+  assert.equal(countConflictRecords(edges, 'revolving-door'), 1);
+  assert.equal(extractConflictTriangles(edges, 1).length, 1);
 });
 
 test('buildAgencyLineageStages builds ordered agency succession timeline', () => {
@@ -256,6 +300,21 @@ test('buildAgencyLineageStages builds ordered agency succession timeline', () =>
   assert.equal(stages.length, 1);
   assert.equal(stages[0].status, 'current');
   assert.match(stages[0].label, /Bureau of Industry and Security/);
+});
+
+test('agency history shows a short label, keeps the research note apart, and never prints an ID', () => {
+  const note =
+    "the effective date of 91 FR 37779's revision; USDA's own instrument refused the fetch (HTTP 403) and was not read";
+  const known = 'urn:ref:federal-register-agency:625';
+  const [stage] = buildAgencyLineageStages(known, new Map([[known, 'Food and Nutrition Administration']]), [], [
+    { event_id: 'e', effective_date: '2026-06-24', date_basis: note, originals: ['urn:ref:federal-register-agency:99'], result: known },
+  ]);
+  assert.equal(stage.label, 'An agency not in the current directory → Food and Nutrition Administration');
+  assert.equal(stage.detail, 'Recorded in the federal agency registry');
+  assert.equal(stage.sourceNote, note);
+
+  const [successor] = buildAgencyLineageStages('urn:ag:old', new Map(), [{ original: 'urn:ag:old', successor: known }], []);
+  assert.equal(successor.label, 'Succeeded by an agency not in the current directory');
 });
 
 test('createAtlas translates concepts across schemes via SKOS links', () => {
@@ -307,11 +366,11 @@ test('Plain-English formatters translate raw schema predicates, relationships, e
 });
 
 test('Registry invariants: all 23 archetypes and all 30 insights across registered categories exist with zero em dashes and no schema leakage', () => {
-  assert.equal(ALL_22_ARCHETYPES.length, 23);
-  const archIds = new Set(ALL_22_ARCHETYPES.map((a) => a.id));
+  assert.equal(ALL_ARCHETYPES.length, 23);
+  const archIds = new Set(ALL_ARCHETYPES.map((a) => a.id));
   assert.equal(archIds.size, 23);
 
-  for (const a of ALL_22_ARCHETYPES) {
+  for (const a of ALL_ARCHETYPES) {
     assert.ok(ENGINE_GROUP_META[a.engineGroup], `Missing engine group for ${a.id}`);
     assert.equal(
       JSON.stringify(a).includes('—'),

@@ -22,29 +22,63 @@ export type CorridorDisplayItem =
       hasConflict: boolean;
     };
 
-/**
- * Normalizes a person or organization name for bridge deduplication.
- * For people, strips single-letter middle initials (e.g. "Jason C. Scism" -> "jason scism")
- * so minor filing variations for the same person do not double-count in one corridor.
- */
-export function normalizeBridgeIdentityKey(label: string, kind: string): string {
-  const tokens = label
+function nameTokens(label: string): string[] {
+  return label
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, ' ')
     .trim()
     .split(' ')
     .filter(Boolean);
+}
 
-  if (tokens.length === 0) return '';
+function middleInitials(tokens: string[]): string[] {
+  return tokens.length >= 3 ? tokens.slice(1, -1).filter((t) => t.length === 1) : [];
+}
 
-  if (kind.toLowerCase().includes('person') && tokens.length >= 3) {
-    const first = tokens[0];
-    const last = tokens[tokens.length - 1];
-    const middle = tokens.slice(1, -1).filter((t) => t.length > 1);
-    return [first, ...middle, last].join(' ');
+/**
+ * Name with single-letter middle initials removed for people, so "Jason C. Scism"
+ * and "Jason Scism" can be compared. This is a candidate key, not an identity:
+ * use `assignBridgeIdentityKeys` to decide which records are counted as one.
+ */
+export function normalizeBridgeIdentityKey(label: string, kind: string): string {
+  const tokens = nameTokens(label);
+  if (!kind.toLowerCase().includes('person') || tokens.length < 3) return tokens.join(' ');
+  const middle = tokens.slice(1, -1).filter((t) => t.length > 1);
+  return [tokens[0], ...middle, tokens[tokens.length - 1]].join(' ');
+}
+
+/**
+ * Gives each connector a key so duplicate directory entries are not counted twice.
+ * Records with the same name share a key. A record without a middle initial joins
+ * one with an initial only when a single initial is in use: "John A. Smith" and
+ * "John B. Smith" stay apart, and a plain "John Smith" next to both stays apart too.
+ */
+export function assignBridgeIdentityKeys(
+  records: readonly { id: string; label: string; kind: string }[]
+): Map<string, string> {
+  const byName = new Map<string, { id: string; initials: string }[]>();
+  const keys = new Map<string, string>();
+  for (const record of records) {
+    const name = normalizeBridgeIdentityKey(record.label, record.kind);
+    if (!name) {
+      keys.set(record.id, record.id);
+      continue;
+    }
+    const isPerson = record.kind.toLowerCase().includes('person');
+    const group = byName.get(name) ?? [];
+    group.push({
+      id: record.id,
+      initials: isPerson ? middleInitials(nameTokens(record.label)).join('') : '',
+    });
+    byName.set(name, group);
   }
-
-  return tokens.join(' ');
+  for (const [name, group] of byName) {
+    const distinctInitials = new Set(group.map((r) => r.initials).filter(Boolean));
+    for (const { id, initials } of group) {
+      keys.set(id, distinctInitials.size <= 1 ? name : `${name}|${initials || id}`);
+    }
+  }
+  return keys;
 }
 
 /**
@@ -96,9 +130,10 @@ function pickBestBridge(
 }
 
 /**
- * Groups consecutive or repeated single-connector corridor rows that all pass
- * through the exact same bridge person/organization into one clean card listing
- * all linked institutions once, while preserving multi-bridge corridors intact.
+ * Groups single-connector rows that pass through the same bridge record (same
+ * directory ID) into one card listing every linked institution once. The card
+ * names one person, so a shared name alone is not enough. Rows with several
+ * connectors stay as they are.
  */
 export function groupCorridorLinks(
   links: WeightedNetworkLink[]
@@ -111,9 +146,7 @@ export function groupCorridorLinks(
   for (const link of links) {
     if (link.sharedBridgeCount === 1 && link.bridges.length === 1) {
       const bridge = link.bridges[0];
-      const bKey =
-        normalizeBridgeIdentityKey(bridge.label, bridge.kind) ||
-        bridge.id.toLowerCase();
+      const bKey = bridge.id.toLowerCase();
       const bucket = singleByBridge.get(bKey);
       if (bucket) bucket.push(link);
       else singleByBridge.set(bKey, [link]);
@@ -126,9 +159,7 @@ export function groupCorridorLinks(
   for (const link of links) {
     if (link.sharedBridgeCount === 1 && link.bridges.length === 1) {
       const bridge = link.bridges[0];
-      const bKey =
-        normalizeBridgeIdentityKey(bridge.label, bridge.kind) ||
-        bridge.id.toLowerCase();
+      const bKey = bridge.id.toLowerCase();
       const bucket = singleByBridge.get(bKey);
       if (bucket && bucket.length >= 2) {
         if (emittedBridgeKeys.has(bKey)) continue;
@@ -147,8 +178,9 @@ export function groupCorridorLinks(
           clusterId: bucket[0].clusterId,
           clusterLabel: bucket[0].clusterLabel,
           relativeStrength: Math.max(...bucket.map((l) => l.relativeStrength)),
-          isClosedTriangle: bucket.some((l) => l.isClosedTriangle),
-          hasConflict: bucket.some((l) => l.hasConflict),
+          // Badges describe the whole card, so they must hold for every target on it.
+          isClosedTriangle: bucket.every((l) => l.isClosedTriangle),
+          hasConflict: bucket.every((l) => l.hasConflict),
         });
         continue;
       }
