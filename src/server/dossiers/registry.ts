@@ -1,4 +1,4 @@
-import { ALL_22_ARCHETYPES, type ArchetypeSpec } from '../../data/archetypeRegistry.ts';
+import { ALL_ARCHETYPES, type ArchetypeSpec } from '../../data/archetypeRegistry.ts';
 import type {
   EntityArchetypeId,
   RollupMode,
@@ -31,7 +31,7 @@ import { buildPlaceDistrictDossier } from './archetypes/placeDistrictDossier.ts'
 import { buildPopularActDossier } from './archetypes/popularActDossier.ts';
 
 function findArchetypeSpec(archetype: EntityArchetypeId): ArchetypeSpec | undefined {
-  return ALL_22_ARCHETYPES.find((spec) => spec.id === archetype);
+  return ALL_ARCHETYPES.find((spec) => spec.id === archetype);
 }
 
 function withSpecializedFallback(

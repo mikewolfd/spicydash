@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { ALL_22_ARCHETYPES } from '../../data/archetypeRegistry.ts';
+import { ALL_ARCHETYPES } from '../../data/archetypeRegistry.ts';
 import { SEARCH_ALIASES } from '../../data/searchAliases.ts';
 import { buildCsrGraphIndex } from '../../utils/csrGraphIndex.ts';
 import { attachGraphConnectionsToDossier } from './dossierContext.ts';
@@ -12,7 +12,7 @@ import { transformCorporateFamilyEnrichment } from './archetypes/corporateFamily
 import type { MultiCatalogDataCache } from '../graph/graphTypes.ts';
 import type { LiveArchetypeDossier } from '../../types/entities.ts';
 
-const getArchetypeSpec = (id: string) => ALL_22_ARCHETYPES.find((a) => a.id === id);
+const getArchetypeSpec = (id: string) => ALL_ARCHETYPES.find((a) => a.id === id);
 
 describe('Batch 1 dossier correctness (H1, H3, H4, H8, H9, H10, H13)', () => {
   it('H1: attachGraphConnectionsToDossier does not fall back to title prefix/substring match when key ID is absent', () => {

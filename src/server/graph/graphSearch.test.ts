@@ -144,10 +144,10 @@ test('a named law is labelled by what it is, not as a major law', async () => {
   assert.equal(res.matches[0].archetypeLabel, 'Federal law');
 });
 
-test('contract searches say that no contract data exists instead of offering a shortcut', async () => {
+test('contract searches say that single contracts are missing instead of offering a shortcut', async () => {
   const res = await search({ orgs: [{ orgId: 'org:b', canonicalName: 'Boeing Co', orgKind: 'sec_registrant' }] }, 'boeing contracts');
   assert.equal(res.intentNote, undefined);
-  assert.match(res.aliasNote ?? '', /^Contract awards are not on this site yet/);
+  assert.match(res.aliasNote ?? '', /^Single contracts are not on this site yet; .*adds up contracts/);
 });
 
 test('Roe v. Wade is looked up, not declared missing', async () => {

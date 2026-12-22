@@ -8,7 +8,7 @@ import {
   buildAllPrecomputedTrails,
   buildSpicyEntitiesSqlRecipes,
 } from '../utils/precomputedTrails.ts';
-import { ALL_22_ARCHETYPES } from '../data/archetypeRegistry.ts';
+import { ALL_ARCHETYPES } from '../data/archetypeRegistry.ts';
 import { DASHBOARD_CATALOG_26 } from '../data/dashboardCatalog.ts';
 import { DASHBOARD_DIRECTORY_30 } from '../data/dashboardDirectory.ts';
 import { getRequiredLegacyIdsForSlug } from './insights/mergedInsights.ts';
@@ -71,7 +71,7 @@ test('trails without a live graph claim no matches, figures or archives', () => 
 });
 
 test('archetype registry has zero fictional curatedRecordId bindings', () => {
-  for (const def of ALL_22_ARCHETYPES) {
+  for (const def of ALL_ARCHETYPES) {
     assert.equal(
       def.curatedRecordId,
       undefined,

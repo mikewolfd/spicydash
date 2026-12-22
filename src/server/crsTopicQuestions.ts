@@ -28,6 +28,8 @@ export interface TopicQuestionFacts {
   leadOffice?: { name: string; label: string };
   topSponsor?: { key: string; name: string };
   topCommittee?: { key: string; name: string };
+  /** True when federal awards are the first dashboard linked to this topic. */
+  leadsWithAwards?: boolean;
 }
 
 const QUESTIONS_SHOWN = 3;
@@ -50,6 +52,14 @@ function buildTableQuestions(facts: TopicQuestionFacts): TableQuestion[] {
       hint: 'Every review on file, newest first.',
       target: { insightId: 'federal-rulemaking', tab: 'reviews', filter: office.name },
       answers: (row) => row.cells.agency === office.name,
+    });
+  }
+  if (facts.leadsWithAwards) {
+    questions.push({
+      question: 'Who receives the most federal award money?',
+      hint: 'Contracts, grants, and loans from all agencies over the past 12 months, not only this topic.',
+      target: { insightId: 'awards-and-leases', tab: 'recipients' },
+      answers: (row) => typeof row.sortValues?.total === 'number',
     });
   }
   questions.push({

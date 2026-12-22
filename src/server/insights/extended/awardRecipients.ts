@@ -2,7 +2,7 @@ import type { DataTableSection } from '../../../types/visualizations.ts';
 import type { InsightDashboard } from '../../../types/entities.ts';
 import { asNumber as num, asString as str } from '../../../utils/civicPrimitives.ts';
 import { formatUsdCompact } from '../../../utils/formatters.ts';
-import { titleCaseOrg } from '../core/coreTypes.ts';
+import { awardRecipientName, COUNTED_RECIPIENT_LEVELS } from '../../awardRecipientRules.ts';
 import { percentStat, shareOf, usdStat, type KeyedStat } from '../insightStats.ts';
 import { makeBars, type ExtendedTableSlice } from './extendedHelpers.ts';
 
@@ -25,25 +25,14 @@ export interface AwardRecipientRanking {
   topGroupTotal: number;
 }
 
-/** "HEALTH CARE SERVICES, CALIFORNIA DEPARTMENT OF" as "California Department of Health Care Services". */
-function recipientName(raw: string): string {
-  const inverted = raw.match(/^([^,]+),\s*(.+\s(?:OF|FOR))$/i);
-  return titleCaseOrg(inverted ? `${inverted[2]} ${inverted[1]}` : raw);
-}
-
-/**
- * Ranks who received the most federal award money. USAspending lists a company as a
- * parent (P) and its subsidiaries as children (C), and the parent already includes them,
- * so only parents and recipients without a parent (R) are added. These are the same rows
- * as the records table on this page, so the two agree.
- */
+/** Ranks who received the most federal award money, counted as in the records table on this page. */
 export function rankAwardRecipients(rows: Record<string, unknown>[]): AwardRecipientRanking {
   const recipients = rows
-    .filter((row) => ['P', 'R'].includes(str(row.recipient_level)))
+    .filter((row) => COUNTED_RECIPIENT_LEVELS[str(row.recipient_level)])
     .map((row) => ({
       profileId: str(row.recipient_id),
       uei: str(row.uei),
-      name: str(row.name) ? recipientName(str(row.name)) : 'Name not reported',
+      name: awardRecipientName(row.name),
       total: num(row.total_award_amount),
     }))
     .sort((a, b) => b.total - a.total);

@@ -421,10 +421,17 @@ const ASSISTANCE_AWARDS = {
 const RULEMAKING = { insightId: 'federal-rulemaking', actionLabel: 'View federal rulemaking' };
 
 export const INTENT_MODIFIERS: readonly IntentModifier[] = [
-  // The award records on this site are grants and other assistance, not contracts.
+  // Single award records on this site are grants and other assistance, not contracts.
   { word: 'contracts' },
   { word: 'contract' },
-  { word: 'awards', destination: ASSISTANCE_AWARDS },
+  {
+    word: 'awards',
+    destination: {
+      insightId: 'awards-and-leases',
+      tab: 'recipients',
+      actionLabel: 'View federal award totals by recipient',
+    },
+  },
   { word: 'grants', destination: ASSISTANCE_AWARDS },
   {
     word: 'lobbying',

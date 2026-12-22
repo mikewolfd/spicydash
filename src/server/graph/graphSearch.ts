@@ -437,7 +437,7 @@ export async function searchCatalogData(
   const intentNote = intent && ranked.length > 0 && !correction ? buildIntentNote(intent) : undefined;
   const coverageNotes = [...core.coverageNotes];
   if (intent && !intent.destination && /^contracts?$/.test(intent.modifier)) {
-    coverageNotes.unshift(`Contract awards are not on this site yet. Showing records that match “${intent.strippedQuery}”.`);
+    coverageNotes.unshift(`Single contracts are not on this site yet; the awards dashboard adds up contracts, grants, and loans for each recipient. Showing records that match “${intent.strippedQuery}”.`);
   }
   const matches = ranked.slice(0, RESULT_LIMIT).map(toPublicSearchMatch);
   if (intentNote && matches[0]) {

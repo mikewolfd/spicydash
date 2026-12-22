@@ -1,5 +1,5 @@
 import type { Express } from 'express';
-import { ALL_22_ARCHETYPES } from '../../data/archetypeRegistry.ts';
+import { ALL_ARCHETYPES } from '../../data/archetypeRegistry.ts';
 import type {
   EntityArchetypeId,
   EntityTemplate,
@@ -20,7 +20,7 @@ import {
 import { fetchLiveDdkIndex } from '../../utils/ddkBridge.ts';
 import { getPrecomputedTrailsForContext } from '../precomputedTrailsService.ts';
 
-const VALID_ARCHETYPES = new Set<string>(ALL_22_ARCHETYPES.map((a) => a.id));
+const VALID_ARCHETYPES = new Set<string>(ALL_ARCHETYPES.map((a) => a.id));
 
 // A record keeps this list complete: a template added to the type fails to compile here.
 const ENTITY_TEMPLATES: Record<EntityTemplate, true> = {

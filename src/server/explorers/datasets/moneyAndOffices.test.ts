@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { committeeCycleKey, summarizeIndependentExpenditures } from './independentExpenditures.ts';
+import { committeeCycleKey } from '../../outsideSpendingRules.ts';
+import { summarizeIndependentExpenditures } from './independentExpenditures.ts';
 import { transformFecCommitteeExplorerRows } from './jfcCoalitionsExplorer.ts';
 import {
   transformFecOutsideSpenderExplorerRows,

@@ -7,6 +7,7 @@ import {
 } from '../../../utils/civicPrimitives.ts';
 import { formatCoverageStatDisplay } from '../../../utils/coverageDisplay.ts';
 import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
+import { reportedJudicialGifts, reportedJudicialTrips } from '../../judicialDisclosureRules.ts';
 import { dossierCount, type RawDossierRow } from '../dossierHelpers.ts';
 
 const MAX_TRIPS_SHOWN = 60;
@@ -80,8 +81,8 @@ export function collectJudgeDisclosures(
   return {
     ...(reports.length === 0 ? { gap: findArchiveGap(personId, disclosureRows, lastServiceYear) } : {}),
     reports,
-    trips: ownNewestFirst(tripRows),
-    gifts: ownNewestFirst(giftRows),
+    trips: ownNewestFirst(reportedJudicialTrips(tripRows).entries),
+    gifts: ownNewestFirst(reportedJudicialGifts(giftRows).entries),
     yearByReportId,
   };
 }

@@ -11,6 +11,7 @@ import {
   type ExplorerLoaderContext,
   type ExplorerRow,
 } from '../explorerCore.ts';
+import { committeesWithFinanceReports } from '../../outsideSpendingRules.ts';
 import { resolveLdaIssueTopicSlug } from '../explorerEntityLinking.ts';
 import {
   formatUsdOrNotReported,
@@ -19,7 +20,7 @@ import {
   readWholeTable,
   sortKeyOrEmpty,
 } from './explorerDatasetHelpers.ts';
-import { committeeCycleKey, summarizeIndependentExpenditures } from './independentExpenditures.ts';
+import { summarizeIndependentExpenditures } from './independentExpenditures.ts';
 import { vocabularyLabelsByCode } from './vocabularyLabels.ts';
 
 const MONEY_TABS: DashboardExplorerTab[] = [
@@ -201,14 +202,9 @@ async function loadOutsideSpendersTab(ctx: ExplorerLoaderContext): Promise<Explo
       'committee_native_id',
     ]),
   ]);
-  const committeesWithReports = new Set(
-    summaries
-      .filter((r) => s(r.summary_type).startsWith('committee-summary'))
-      .map((r) => committeeCycleKey(r.source_cycle, r.committee_native_id))
-  );
   const { totals, cycles, unsupportedFilers } = summarizeIndependentExpenditures(
     expenditures,
-    committeesWithReports
+    committeesWithFinanceReports(summaries)
   );
   const rows = transformFecOutsideSpenderExplorerRows(totals);
   const cycleText = cycles.join(', ');

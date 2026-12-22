@@ -15,12 +15,12 @@
  */
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ALL_22_ARCHETYPES } from '../src/data/archetypeRegistry.ts';
+import { ALL_ARCHETYPES } from '../src/data/archetypeRegistry.ts';
 import { getArchetypeDossier } from '../src/server/dossiers/registry.ts';
 import { queryDashboardExplorer } from '../src/server/explorers/explorerService.ts';
+import { getCrsTopicBriefing } from '../src/server/crsTopicService.ts';
 import { getAllLiveInsights, getLiveInsightById } from '../src/server/liveInsightsService.ts';
 import { getLiveManifest } from '../src/server/manifestService.ts';
-import { getLiveTopicBriefing } from '../src/server/topicBriefingService.ts';
 import { compareWithSource } from './dataTruth.ts';
 import {
   countRecordsOfEmptyTypes,
@@ -58,7 +58,7 @@ function openSite(): SiteView {
     dashboard,
     allDashboards: async () => listDashboards(await getAllLiveInsights()),
     topicBillsThisCongress: async (slug) => {
-      const stat = (await getLiveTopicBriefing(slug))?.stats.find((s) => /Congress bills$/.test(s.label));
+      const stat = (await getCrsTopicBriefing(slug))?.stats.find((s) => /Congress bills$/.test(s.label));
       return stat ? { kind: 'figure', text: stat.value, numericValue: stat.numericValue } : null;
     },
     recordTableTotal: async (slug, tab) => {
@@ -127,7 +127,7 @@ async function runDataGateCli(): Promise<void> {
   const site = openSite();
   const source = openSource();
   const before: SourceTables = await openSourceTables('spicygov');
-  const failures = findUncoveredRecordTypes(TRUTH_CASES, ALL_22_ARCHETYPES.map((a) => a.id)).map(
+  const failures = findUncoveredRecordTypes(TRUTH_CASES, ALL_ARCHETYPES.map((a) => a.id)).map(
     (a) => `${a}: no figure or link of this record type is checked`
   );
   failures.push(...(await findWronglyEmptyTypes(source)));

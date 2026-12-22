@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { ALL_22_ARCHETYPES } from '../../../data/archetypeRegistry.ts';
+import { ALL_ARCHETYPES } from '../../../data/archetypeRegistry.ts';
 import { buildHealthcareProviderDossier, transformHealthcareProviderDossier } from './healthcareProviderDossier.ts';
 import { buildMemberTradeDisclosures, type MemberTradeSources } from './memberDisclosures.ts';
 import {
@@ -13,7 +13,7 @@ import {
 import { joinMemberScorecardRatings, pickHeadlineRatings } from './memberScorecards.ts';
 
 const spec = (id: string) => {
-  const found = ALL_22_ARCHETYPES.find((a) => a.id === id);
+  const found = ALL_ARCHETYPES.find((a) => a.id === id);
   assert.ok(found);
   return found;
 };

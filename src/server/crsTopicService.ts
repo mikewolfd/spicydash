@@ -216,6 +216,7 @@ async function composeBriefing({ concept, bills, crosswalk, evidence }: Briefing
       leadOffice: reviews?.leadOffice,
       topSponsor: facts.sponsors[0],
       topCommittee: facts.committees[0],
+      leadsWithAwards: crosswalk.dashboardSlugs?.[0] === 'awards-and-leases',
     },
     probeExplorer
   );

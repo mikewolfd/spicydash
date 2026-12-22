@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { ALL_22_ARCHETYPES } from '../../../data/archetypeRegistry.ts';
+import { ALL_ARCHETYPES } from '../../../data/archetypeRegistry.ts';
 import type { EntityArchetypeId } from '../../../types/navigation.ts';
 import { selectBestBillSummary, summarizeSectionChanges, transformBillDiffDossier, buildBillDiffDossier } from './billDiffDossier.ts';
 import { transformCorporateFamilyEnrichment } from './corporateFamilyEnricher.ts';
@@ -11,7 +11,7 @@ import { buildFederalAwardTotals } from './federalAwardTotals.ts';
 import { transformForeignPrincipalDossier } from './foreignPrincipalDossier.ts';
 import { transformPartDDrugDossier } from './partDDrugDossier.ts';
 
-const specOf = (id: EntityArchetypeId) => ALL_22_ARCHETYPES.find((a) => a.id === id)!;
+const specOf = (id: EntityArchetypeId) => ALL_ARCHETYPES.find((a) => a.id === id)!;
 
 describe('court case pages', () => {
   const scdb = (row: Record<string, unknown>) => ({

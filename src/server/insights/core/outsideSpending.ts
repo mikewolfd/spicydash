@@ -2,6 +2,12 @@ import type { InsightDashboard } from '../../../types/entities.ts';
 import type { StackedSplitItem } from '../../../types/visualizations.ts';
 import { truncateText } from '../../../utils/civicPrimitives.ts';
 import { formatUsdCompact } from '../../../utils/formatters.ts';
+import {
+  committeesWithFinanceReports,
+  countedExpenditures,
+  electionCycle,
+  writtenNameKey,
+} from '../../outsideSpendingRules.ts';
 import { percentStat, shareOf, usdStat, type KeyedStat } from '../insightStats.ts';
 import {
   candidateNameInOrder,
@@ -51,32 +57,6 @@ interface SpenderTally {
 }
 
 const text = (value: unknown): string => String(value ?? '').trim();
-
-/** FEC numbers that start with C9 belong to people and groups that are not committees. */
-const filesFinanceReports = (spenderId: string): boolean => !spenderId.startsWith('C9');
-
-function committeesWithReports(reports: FecFinanceReportRow[], cycle: number): Set<string> {
-  return new Set(
-    reports
-      .filter(
-        (r) =>
-          text(r.summary_type).startsWith('committee-summary') &&
-          Math.round(toNum(r.source_cycle)) === cycle
-      )
-      .map((r) => text(r.committee_native_id).toUpperCase())
-  );
-}
-
-/**
- * Surname and first name, because filers write one candidate several ways ("HARRIS,
- * KAMALA", "Harris, Kamala D."). The FEC candidate number cannot group them: one line in
- * eight has none, and in 2024 one number covers both Joe Biden and Kamala Harris.
- */
-function writtenNameKey(name: string): string {
-  const letters = (part: string) => part.toLowerCase().replace(/[^a-z]/g, '');
-  const [surname, given = ''] = name.split(',');
-  return letters(surname) ? `${letters(surname)}|${letters(given.trim().split(/[\s.]+/)[0])}` : '';
-}
 
 function addLine(tallies: Map<string, SpenderTally>, row: FecIndependentExpenditureRow): void {
   const key = text(row.spender_native_id).toUpperCase();
@@ -131,40 +111,30 @@ function toSpender(id: string, tally: SpenderTally): OutsideSpender {
 }
 
 /**
- * Totals the newest election cycle in the national FEC file, or null when it has none.
- * The rules are the ones of the outside-spender records table, so the two agree:
- * - A report that a later one names as its predecessor was replaced, and is not counted.
- * - Lines without a cycle come from single filings that repeat the cycle file.
- * - A committee must also have filed a finance report for the cycle. The public file holds
- *   filings that claim billions of dollars, and no finance report supports any of them.
+ * Totals the newest election cycle in the national FEC file, or null when it has none or
+ * when no finance report exists to check its filers against.
  */
 export function aggregateOutsideSpending(
   rows: FecIndependentExpenditureRow[],
   financeReports: FecFinanceReportRow[],
   topCount = 8
 ): OutsideSpendingSummary | null {
-  const cycle = rows.reduce((latest, r) => Math.max(latest, Math.round(toNum(r.source_cycle))), 0);
-  const supported = committeesWithReports(financeReports, cycle);
+  const cycle = rows.reduce((latest, r) => {
+    const next = electionCycle(r.source_cycle);
+    return next > latest ? next : latest;
+  }, '');
+  const supported = committeesWithFinanceReports(
+    financeReports.filter((r) => electionCycle(r.source_cycle) === cycle)
+  );
   if (!cycle || supported.size === 0) return null;
-  const inCycle = rows.filter(
-    (r) => Math.round(toNum(r.source_cycle)) === cycle && text(r.spender_native_id)
+  const { lines, replacedLines, unsupportedFilers } = countedExpenditures(
+    rows.filter((r) => electionCycle(r.source_cycle) === cycle),
+    supported
   );
-  const reportKey = (r: FecIndependentExpenditureRow, report: unknown) =>
-    `${text(r.spender_native_id)}|${text(report)}`;
-  const replaced = new Set(
-    inCycle.filter((r) => text(r.previous_report_number)).map((r) => reportKey(r, r.previous_report_number))
-  );
-  const current = inCycle.filter((r) => !replaced.has(reportKey(r, r.report_number)));
 
   const tallies = new Map<string, SpenderTally>();
-  const unsupported = new Set<string>();
   let latestReceipt = '';
-  for (const row of current) {
-    const id = text(row.spender_native_id).toUpperCase();
-    if (filesFinanceReports(id) && !supported.has(id)) {
-      unsupported.add(id);
-      continue;
-    }
+  for (const row of lines) {
     addLine(tallies, row);
     const received = toIsoDate(row.receipt_date);
     if (received > latestReceipt) latestReceipt = received;
@@ -172,13 +142,13 @@ export function aggregateOutsideSpending(
   const sum = (pick: (tally: SpenderTally) => number) =>
     [...tallies.values()].reduce((total, tally) => total + pick(tally), 0) / 100;
   return {
-    cycle: String(cycle),
+    cycle,
     totalUsd: sum((t) => t.cents),
     supportUsd: sum((t) => t.supportCents),
     opposeUsd: sum((t) => t.opposeCents),
     spenderCount: tallies.size,
-    replacedLines: inCycle.length - current.length,
-    unsupportedFilers: unsupported.size,
+    replacedLines,
+    unsupportedFilers,
     latestReceipt,
     topSpenders: [...tallies.entries()]
       .sort((a, b) => b[1].cents - a[1].cents)

@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { ALL_22_ARCHETYPES } from '../src/data/archetypeRegistry.ts';
+import { ALL_ARCHETYPES } from '../src/data/archetypeRegistry.ts';
 import type { MultiCatalogSearchResponse } from '../src/types/entities.ts';
 import { checkBundleSizes, MAX_ENTRY_JS_GZIP_BYTES, MAX_HOME_IMAGE_BYTES } from './check-bundle.ts';
 import {
@@ -80,7 +80,7 @@ test('data gate: an error or an empty source is a failed case, never a skipped o
 });
 
 test('data gate: every record type has a case, a missing one is reported, and --only must match', () => {
-  const types = ALL_22_ARCHETYPES.map((a) => a.id);
+  const types = ALL_ARCHETYPES.map((a) => a.id);
   assert.deepEqual(findUncoveredRecordTypes(TRUTH_CASES, types), []);
   assert.deepEqual(findUncoveredRecordTypes(TRUTH_CASES.filter((c) => c.covers !== 'court'), types), ['court']);
   assert.ok(TRUTH_CASES.length >= 30);
@@ -177,7 +177,7 @@ test('coverage gate: a page that is missing or about something else fails', () =
 });
 
 test('sample records are identifiers, not names of tables or relationships', () => {
-  assert.equal(SAMPLE_RECORDS.length + EMPTY_RECORD_TYPES.length, ALL_22_ARCHETYPES.length);
+  assert.equal(SAMPLE_RECORDS.length + EMPTY_RECORD_TYPES.length, ALL_ARCHETYPES.length);
   for (const r of SAMPLE_RECORDS) assert.doesNotMatch(r.key, /^[a-z]+(?:[_-][a-z0-9]+)+$/, r.key);
 });
 

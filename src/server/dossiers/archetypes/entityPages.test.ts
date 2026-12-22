@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { ALL_22_ARCHETYPES } from '../../../data/archetypeRegistry.ts';
+import { ALL_ARCHETYPES } from '../../../data/archetypeRegistry.ts';
 import type { GraphEdgeRecord } from '../../../types/graph.ts';
 import type { LiveArchetypeDossier } from '../../../types/entities.ts';
 import type { EntityArchetypeId } from '../../../types/navigation.ts';
@@ -21,7 +21,7 @@ import {
 } from './federalAgencyMatching.ts';
 import { buildAgencyOiraTable } from './federalAgencyTables.ts';
 
-const specOf = (id: EntityArchetypeId) => ALL_22_ARCHETYPES.find((a) => a.id === id)!;
+const specOf = (id: EntityArchetypeId) => ALL_ARCHETYPES.find((a) => a.id === id)!;
 
 const org = (orgId: string, canonicalName: string, orgKind: string, extra: Partial<OrgEntityMeta> = {}): OrgEntityMeta => ({
   orgId, canonicalName, orgKind, parentOrgId: '', secCik: '', uei: '', ein: '', fecCommitteeId: '', ldaRegistrantId: '', ldaClientId: '', agencyCode: '', state: '', edgeCount: 1, ...extra,
