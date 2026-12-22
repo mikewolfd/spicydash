@@ -26,6 +26,7 @@ import {
   readFilteredReleaseTable,
 } from '../core/parquetSlice.ts';
 import { logDegradedRead } from '../logger.ts';
+import { subsidiariesFilter } from '../tableFilterNames.ts';
 import type { CatalogManifestCache } from '../manifestService.ts';
 import type { getMultiCatalogData } from '../graph/graphStore.ts';
 
@@ -358,6 +359,7 @@ export function buildCorporateRelationshipExplorerDataset(
     return {
       id: `corp-edge-${i}`,
       _filterVal: relLabel,
+      ...(e.relationshipType === 'ultimate_parent' ? { _extraFilterVals: [subsidiariesFilter(e.objectLabel)] } : {}),
       cells: {
         subject: subj,
         relation: relLabel,

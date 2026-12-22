@@ -7,7 +7,7 @@ import {
 } from '../../../utils/civicPrimitives.ts';
 import { composeOfficialSourceLink } from '../../../utils/officialUrlComposer.ts';
 import { reportedYes } from '../../dashboardSources.ts';
-import { openGaoFilter } from '../../gaoFilters.ts';
+import { openGaoFilter } from '../../tableFilterNames.ts';
 import { countStat } from '../insightStats.ts';
 import {
   formatDateOrFallback,

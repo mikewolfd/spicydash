@@ -113,6 +113,7 @@ export function transformFecFaraEnforcement(
         topCounts(summary.matters, 'type').map((t) => ({
           label: formatFecMatterLabel(t.key),
           value: t.count,
+          tableFilter: { tab: 'fec', filter: formatFecMatterLabel(t.key) },
         }))
       ),
     },

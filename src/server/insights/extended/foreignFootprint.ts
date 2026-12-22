@@ -157,6 +157,7 @@ export function transformForeignFootprint(
           value: c.count,
           valueLabel: c.count.toLocaleString('en-US'),
           meta: `${(openByCountry.get(c.key) ?? 0).toLocaleString('en-US')} without an end date`,
+          tableFilter: { tab: 'fara', filter: c.key },
         }))
       ),
     },

@@ -4,6 +4,19 @@ import type { GraphEdgeRecord } from '../../../types/graph.ts';
 import { buildCsrGraphIndex } from '../../../utils/csrGraphIndex.ts';
 import { createAtlas } from '../../../utils/graphKernel.ts';
 import { committeeIndex, DirectoryNames, indexPeople } from '../../directory.ts';
+import { transformInsiderLinkRows } from '../../explorers/datasets/ownershipInterlocksExplorer.ts';
+import { transformPopularActRows } from '../../explorers/datasets/popularActChurnExplorer.ts';
+import { transformRevolvingDoorExplorerRows } from '../../explorers/datasets/revolvingDoorExplorer.ts';
+import {
+  buildCorporateRelationshipExplorerDataset,
+  filterSortPaginateExplorerRows,
+  type ExplorerRow,
+} from '../../explorers/explorerCore.ts';
+import {
+  buildLifecycleExplorerDataset,
+  collectAgencyChanges,
+  collectEntityChanges,
+} from '../../explorers/lifecycleExplorer.ts';
 import type { MultiCatalogDataCache } from '../../graph/graphTypes.ts';
 import type { InsightDashboard } from '../../../types/entities.ts';
 import { pickStats } from '../insightStats.ts';
@@ -255,9 +268,8 @@ test('EXPANDED_INSIGHT_REGISTRY covers all 9 expanded graph insight IDs', () => 
   assert.deepEqual(keys, [...EXPANDED_GRAPH_INSIGHT_IDS].sort());
 });
 
-const dashboards = new Map(
-  hydrateExpandedGraphInsights(buildSyntheticMultiCatalogData()).map((d) => [d.id, d])
-);
+const catalog = buildSyntheticMultiCatalogData();
+const dashboards = new Map(hydrateExpandedGraphInsights(catalog).map((d) => [d.id, d]));
 
 function dashboard(id: string): InsightDashboard {
   const found = dashboards.get(id);
@@ -348,4 +360,23 @@ test('vocabularies are all listed, by name and without internal identifiers', ()
   assert.deepEqual(table.columns.map((c) => c.key), ['scheme', 'concepts']);
   assert.match(table.subtitle, /^All 1 /);
   assert.doesNotMatch(JSON.stringify(table), /urn:ref/);
+});
+
+test('the "Filter table" button of a bar opens the records that the bar counts', () => {
+  const { edges, popularActs } = catalog;
+  const recordTables: Record<string, [tab: string | undefined, rows: ExplorerRow[], recordsPerBar: number[]]> = {
+    // Two subsidiaries, one of them on two source rows
+    'insight-corporate-shadow-footprint': ['ownership', buildCorporateRelationshipExplorerDataset(edges).rows, [3]],
+    'insight-ownership-interlocks': ['interlocks', transformInsiderLinkRows(edges), [1]],
+    'insight-hearing-intelligence': ['witnesses', transformRevolvingDoorExplorerRows(edges, 'witnesses'), [3]],
+    'insight-pre-flagged-conflicts': ['former', transformRevolvingDoorExplorerRows(edges, 'former'), [2, 1]],
+    'insight-popular-act-churn': [undefined, transformPopularActRows(popularActs), [1]],
+    'insight-agency-lineage': [undefined, buildLifecycleExplorerDataset(collectAgencyChanges(catalog), 'agencies').rows, [1]],
+    'insight-catalog-integrity': [undefined, buildLifecycleExplorerDataset(collectEntityChanges(catalog), 'entities').rows, [2]],
+  };
+  for (const [id, [tab, rows, expected]] of Object.entries(recordTables)) {
+    const filters = dashboard(id).comparisonChart.points.map((p) => p.tableFilter);
+    assert.deepEqual(filters.map((f) => f?.tab), expected.map(() => tab), id);
+    assert.deepEqual(filters.map((f) => filterSortPaginateExplorerRows(rows, f ?? {}).totalRows), expected, id);
+  }
 });

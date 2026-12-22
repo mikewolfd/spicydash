@@ -20,6 +20,7 @@ import {
   type ExplorerRow,
 } from '../explorerCore.ts';
 import { NOT_REPORTED } from '../../reportedText.ts';
+import { numberedOrdersFilter } from '../../tableFilterNames.ts';
 
 const EXEC_LEG_TABS: DashboardExplorerTab[] = [
   { id: 'orders', label: 'Executive orders', sourceTable: 'executive_order_observations' },
@@ -67,6 +68,7 @@ export function transformExecutiveOrderExplorerRows(
       return {
         id: `eo-${s(r.document_number) || eo || i}`,
         _filterVal: pres,
+        ...(eo ? { _extraFilterVals: [numberedOrdersFilter(pres)] } : {}),
         cells: {
           eo: eo ? `EO ${eo}` : 'Not numbered',
           title: s(r.title),

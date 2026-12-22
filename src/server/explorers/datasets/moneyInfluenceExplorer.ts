@@ -22,6 +22,7 @@ import {
 import { summarizeIndependentExpenditures } from './independentExpenditures.ts';
 import { vocabularyLabelsByCode } from './vocabularyLabels.ts';
 import { NOT_REPORTED, fmtReportedUsd } from '../../reportedText.ts';
+import { lobbyingIssueFilter } from '../../tableFilterNames.ts';
 
 const MONEY_TABS: DashboardExplorerTab[] = [
   { id: 'issues', label: 'Lobbying by policy issue', sourceTable: 'lobbying_issue_financial_observations' },
@@ -155,6 +156,7 @@ export function transformLobbyingIssueExplorerRows(
       return {
         id: `lda-iss-${g.code}-${g.yr}-${i}`,
         _filterVal: g.yr,
+        _extraFilterVals: [lobbyingIssueFilter(g.code)],
         cells: {
           issue,
           year: g.yr,

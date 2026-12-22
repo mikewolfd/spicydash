@@ -199,6 +199,7 @@ export function transformSenateTradeExplorerRows(
       const senator = normalizeDisplayName(filedName);
       const type = normalizeDisplayName(s(r.transaction_type)) || NOT_REPORTED;
       const ticker = s(r.ticker);
+      const hasTicker = Boolean(ticker) && ticker !== '--';
       const asset = s(r.asset_name) || NOT_REPORTED;
       const filedOn = parseTradeDateToIso(report?.report_date);
       const date = readTradeDate(r.transaction_date, filedOn);
@@ -206,9 +207,10 @@ export function transformSenateTradeExplorerRows(
       return {
         id: `s-tx-${s(r.report_id)}-${s(r.row_number) || i}`,
         _filterVal: type,
+        ...(hasTicker ? { _extraFilterVals: [ticker] } : {}),
         cells: {
           senator: senator || NOT_REPORTED,
-          asset: ticker && ticker !== '--' ? `${asset} (${ticker})` : asset,
+          asset: hasTicker ? `${asset} (${ticker})` : asset,
           type,
           owner: s(r.owner) || NOT_REPORTED,
           amount: s(r.amount_raw) || NOT_REPORTED,

@@ -14,6 +14,7 @@ import {
 import {
   hasReadableName,
   isBlankEntry,
+  readableSourceName,
   reportedJudicialGifts,
   reportedJudicialTrips,
 } from '../../judicialDisclosureRules.ts';
@@ -90,9 +91,7 @@ function filingLinks(filing: JudgeFiling): Pick<ExplorerRow, 'cellDestinations' 
 }
 
 function describeSource(row: Record<string, unknown>): string {
-  const raw = s(row.source);
-  if (hasReadableName(raw)) return normalizeDisplayName(raw);
-  return row.redacted === true ? 'Redacted' : NOT_REPORTED;
+  return readableSourceName(row.source) ?? (row.redacted === true ? 'Redacted' : NOT_REPORTED);
 }
 
 const GIFT_AMOUNT = /^(?:over|under|approx\.?|about|~)?\s*\$?\s*(\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?)(?:\s*(?:[-–]|to)\s*\$?\s*[\d,]+(?:\.\d{1,2})?)?$/i;
@@ -156,9 +155,11 @@ export function transformJudicialReimbursementRows(
     .entries.map((r, i): ExplorerRow => {
       const filing = filings.get(s(r.financial_disclosure_id)) ?? UNKNOWN_FILING;
       const purpose = s(r.purpose);
+      const sponsor = readableSourceName(r.source);
       return {
         id: `j-reimb-${s(r.reimbursement_id) || i}`,
         _filterVal: filing.year,
+        ...(sponsor ? { _extraFilterVals: [sponsor] } : {}),
         cells: {
           judge: filing.judge,
           source: describeSource(r),

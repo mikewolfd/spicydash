@@ -179,6 +179,7 @@ export function hydratePreFlaggedConflictsInsight(
         primaryValue: office.linked.size,
         primaryLabel: `${office.linked.size.toLocaleString('en-US')} people`,
         destination: directoryDestination(data, office.id),
+        tableFilter: { tab: 'former', filter: normalizeDisplayName(office.label) },
       })),
     },
     tables: [

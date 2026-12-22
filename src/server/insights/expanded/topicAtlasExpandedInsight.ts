@@ -65,6 +65,7 @@ export function hydrateTopicAtlasInsight(
         label: vocabularyName(scheme),
         primaryValue: count,
         primaryLabel: `${count.toLocaleString('en-US')} entries`,
+        ...(schemeNameMap.has(scheme) ? { tableFilter: { filter: vocabularyName(scheme) } } : {}),
       })),
     },
     tables: [

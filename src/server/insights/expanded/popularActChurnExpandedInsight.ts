@@ -125,6 +125,7 @@ export function hydratePopularActChurnInsight(
         label: uscTitleLabel(title),
         primaryValue: count,
         primaryLabel: `${count.toLocaleString('en-US')} entries`,
+        tableFilter: { filter: `Title ${title}` },
       })),
     },
     tables: [

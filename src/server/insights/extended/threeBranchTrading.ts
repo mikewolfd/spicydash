@@ -146,6 +146,7 @@ function withoutRepeatedTrades(rows: SourceRow[], filers: ReadonlyMap<string, Fi
 }
 
 interface TradedAsset {
+  ticker: string;
   label: string;
   senators: number;
   trades: number;
@@ -163,6 +164,7 @@ function assetsTradedByMostSenators(rows: SourceRow[], filers: ReadonlyMap<strin
     .map(([ticker, trades]) => {
       const [name] = topCounts(trades, 'asset_name', '');
       return {
+        ticker,
         label: name ? `${name.key} (${ticker})` : ticker,
         senators: new Set(trades.map((r) => filers.get(str(r.report_id))?.name)).size,
         trades: trades.length,
@@ -282,6 +284,7 @@ export function transformThreeBranchTrading(
           value: asset.senators,
           valueLabel: countOf(asset.senators, 'senator', 'senators'),
           meta: countOf(asset.trades, 'trade', 'trades'),
+          tableFilter: { tab: 'senate', filter: asset.ticker },
         }))
       ),
     },

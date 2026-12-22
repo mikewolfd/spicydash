@@ -10,6 +10,7 @@ import {
   type ExplorerMultiCatalogData,
   type ExplorerRow,
 } from './explorerCore.ts';
+import { newestFirstFilterOptions } from './datasets/explorerDatasetHelpers.ts';
 import { NOT_REPORTED } from '../reportedText.ts';
 
 export interface LifecycleRecord {
@@ -80,7 +81,7 @@ export function collectEntityChanges(data: ExplorerMultiCatalogData): LifecycleR
   }));
 }
 
-function toLifecycleRow(record: LifecycleRecord): ExplorerRow {
+function toLifecycleRow(record: LifecycleRecord, filterBy: 'kind' | 'year'): ExplorerRow {
   const kind = formatLifecycleEventKind(record.kind);
   const row: DataTableRow = {
     id: record.id,
@@ -97,7 +98,7 @@ function toLifecycleRow(record: LifecycleRecord): ExplorerRow {
       : {}),
     sortValues: reportedSortValues({ date: record.date }),
   };
-  return { ...row, _filterVal: kind };
+  return { ...row, _filterVal: filterBy === 'kind' ? kind : record.date.slice(0, 4) || 'Undated' };
 }
 
 export function buildLifecycleExplorerDataset(
@@ -105,7 +106,11 @@ export function buildLifecycleExplorerDataset(
   scope: 'agencies' | 'entities'
 ): ExplorerDataset {
   const isAgencies = scope === 'agencies';
-  const rows = [...records].sort((a, b) => b.date.localeCompare(a.date)).map(toLifecycleRow);
+  // Every agency change is of the same kind, so agencies are filtered by year.
+  const rows = [...records]
+    .sort((a, b) => b.date.localeCompare(a.date))
+    .map((record) => toLifecycleRow(record, isAgencies ? 'year' : 'kind'));
+  const filterValues = rows.map((r) => r._filterVal || '');
   return {
     title: isAgencies
       ? 'Explore federal agency reorganizations and lineage'
@@ -118,8 +123,8 @@ export function buildLifecycleExplorerDataset(
       : 'Search a name or type of change (e.g. merged)…',
     sourceTable: isAgencies ? 'refspec.agency_events' : 'spicyentities.lifecycle_events',
     activeTab: 'default',
-    filterLabel: 'Change type',
-    filterOptions: topFilterOptions(rows.map((r) => r._filterVal || '')),
+    filterLabel: isAgencies ? 'Year' : 'Change type',
+    filterOptions: isAgencies ? newestFirstFilterOptions(filterValues) : topFilterOptions(filterValues),
     sourceTotalRows: records.length,
     scannedRows: rows.length,
     columns: [

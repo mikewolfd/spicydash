@@ -7,6 +7,7 @@ import {
   formatUtcShortDate,
 } from '../../../utils/civicPrimitives.ts';
 import { composeOfficialSourceLink } from '../../../utils/officialUrlComposer.ts';
+import { numberedOrdersFilter } from '../../tableFilterNames.ts';
 import { countStat, type KeyedStat } from '../insightStats.ts';
 import {
   makeBars,
@@ -22,13 +23,15 @@ interface PresidentOrders {
   lastSigned: string;
 }
 
+const NO_PRESIDENT = 'President not reported';
+
 /** Counts each order number once. Notices and memos without a number are not orders. */
 function ordersByPresident(rows: Record<string, unknown>[]): PresidentOrders[] {
   const byPresident = new Map<string, { numbers: Set<string>; dates: string[] }>();
   for (const row of rows) {
     const number = str(row.executive_order_number);
     if (!number) continue;
-    const name = str(row.president_name, 'President not reported');
+    const name = str(row.president_name, NO_PRESIDENT);
     const entry = byPresident.get(name) ?? { numbers: new Set<string>(), dates: [] };
     entry.numbers.add(number);
     const signed = formatIsoDate(row.signing_date);
@@ -211,6 +214,8 @@ export function transformExecLegFriction(
           value: p.orders,
           valueLabel: `${p.orders.toLocaleString('en-US')} orders`,
           meta: readableSpan([p.firstSigned, p.lastSigned]),
+          tableFilter:
+            p.name === NO_PRESIDENT ? undefined : { tab: 'orders', filter: numberedOrdersFilter(p.name) },
         }))
       ),
     },

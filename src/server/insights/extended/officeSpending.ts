@@ -259,6 +259,7 @@ export function transformOfficeSpending(
           value: y.median,
           valueLabel: formatUsdCompact(y.median),
           meta: `${y.seats.length.toLocaleString('en-US')} offices`,
+          tableFilter: { tab: 'allowances', filter: String(y.year) },
         })),
         years.length
       ),

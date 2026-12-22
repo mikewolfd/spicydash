@@ -207,6 +207,7 @@ export function transformBillDiffs(
             .filter(Boolean)
             .join(' · '),
           destination: billDestination(p.billId),
+          tableFilter: { tab: 'diffs', filter: billWithCongress(p.billId) },
         }))
       ),
     },

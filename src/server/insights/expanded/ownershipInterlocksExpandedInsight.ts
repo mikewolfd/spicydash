@@ -1,6 +1,7 @@
 import type { InsightDashboard } from '../../../types/entities.ts';
 import type { DataTableSection } from '../../../types/visualizations.ts';
 import { truncateText } from '../../../utils/civicPrimitives.ts';
+import { tenPercentStakesFilter } from '../../tableFilterNames.ts';
 import { titleCaseOrg } from '../core/coreTypes.ts';
 import { countStat, rankedBars } from '../insightStats.ts';
 import {
@@ -118,6 +119,7 @@ export function hydrateOwnershipInterlocksInsight(
         label: groupName(group),
         primaryValue: group.companies.length,
         primaryLabel: `${group.companies.length.toLocaleString('en-US')} companies`,
+        tableFilter: { tab: 'interlocks', filter: tenPercentStakesFilter(group.names[0]) },
       })),
     },
     takeaways: topOwner

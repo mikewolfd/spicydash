@@ -1,6 +1,7 @@
 import type { InsightDashboard } from '../../../types/entities.ts';
 import { titleCaseOrg } from '../core/coreTypes.ts';
 import { directoryDestination } from '../../graph/graphIndexBuilders.ts';
+import { subsidiariesFilter } from '../../tableFilterNames.ts';
 import { countStat, rankedBars } from '../insightStats.ts';
 import { rankByLinkedRecords } from './entityLinkRankings.ts';
 import type { ExpandedGraphHydrationContext } from './expandedGraphHelpers.ts';
@@ -62,6 +63,7 @@ export function hydrateCorporateShadowInsight(
         primaryLabel: `${p.linked.size.toLocaleString('en-US')} subsidiaries`,
         meta: `${p.current.toLocaleString('en-US')} current`,
         destination: directoryDestination(data, p.id),
+        tableFilter: { tab: 'ownership', filter: subsidiariesFilter(p.label) },
       })),
     },
     tables: [

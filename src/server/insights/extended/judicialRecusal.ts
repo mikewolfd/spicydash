@@ -7,9 +7,9 @@ import {
 import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
 import { countStat } from '../insightStats.ts';
 import {
-  hasReadableName,
   JUDICIAL_GIFT_COLUMNS,
   JUDICIAL_TRIP_COLUMNS,
+  readableSourceName,
   reportedJudicialGifts,
   reportedJudicialTrips,
 } from '../../judicialDisclosureRules.ts';
@@ -62,10 +62,9 @@ function toTrips(
   const judges = judgesById(people);
   return entries.map((row) => {
     const report = reports.get(str(row.financial_disclosure_id));
-    const source = str(row.source);
     return {
       id: str(row.reimbursement_id),
-      source: hasReadableName(source) ? source : null,
+      source: readableSourceName(row.source),
       hidden: row.redacted === true,
       location: str(row.location, 'Not reported'),
       purpose: str(row.purpose, 'Not reported'),
@@ -172,6 +171,7 @@ export function transformJudicialRecusal(
           label: s.key,
           value: s.count,
           valueLabel: `${s.count.toLocaleString('en-US')} reimbursements`,
+          tableFilter: { tab: 'reimbursements', filter: s.key },
         }))
       ),
     },

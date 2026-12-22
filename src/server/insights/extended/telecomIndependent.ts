@@ -19,6 +19,8 @@ import {
   type ExtendedTableSlice,
 } from './extendedHelpers.ts';
 
+const NO_BUREAU = 'Unspecified';
+
 export function transformTelecomIndependent(
   base: InsightDashboard,
   releaseId: string,
@@ -50,7 +52,8 @@ export function transformTelecomIndependent(
 
   const byBureau = topCounts(
     normalizedFcc.flatMap(({ bureaus }) => bureaus.map((bureau) => ({ bureau }))),
-    'bureau'
+    'bureau',
+    NO_BUREAU
   ).slice(0, 7);
 
   const isoDay = (date: string): string => (/^\d{4}-\d{2}-\d{2}$/.test(date) ? date : '');
@@ -161,6 +164,7 @@ export function transformTelecomIndependent(
           label: b.key,
           value: b.count,
           valueLabel: `${b.count.toLocaleString('en-US')} filings`,
+          tableFilter: b.key === NO_BUREAU ? undefined : { filter: b.key },
         }))
       ),
     },

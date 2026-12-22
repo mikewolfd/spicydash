@@ -2,9 +2,9 @@ import type { ComparisonPoint, DataTableSection, KeyStat } from '../../../types/
 import type { InsightDashboard } from '../../../types/entities.ts';
 import { formatUsdCompact } from '../../../utils/formatters.ts';
 import { countOf } from '../../joinNames.ts';
+import { lobbyingIssueFilter } from '../../tableFilterNames.ts';
 import { countStat, scaledUsdChart, usdStat } from '../insightStats.ts';
 import {
-  LDA_ISSUE_LABELS,
   titleCaseOrg,
   type CoreInsightLoaderContext,
   type FecFinanceReportRow,
@@ -63,13 +63,14 @@ function lobbyingPeriod(lobby: LobbyingMetrics): string {
 
 function issueChartPoints(lobby: LobbyingMetrics): ComparisonPoint[] {
   return lobby.topIssues.map(([code, agg]) => ({
-    label: LDA_ISSUE_LABELS[code] ?? `Issue code ${code}`,
+    label: lobbyingIssueFilter(code),
     callout: `${formatUsdCompact(agg.inHouse)} expenses · ${formatUsdCompact(agg.firmIncome)} firm income`,
     meta: `${agg.filings.toLocaleString('en-US')} reports with an amount`,
     primaryValue: Number((agg.inHouse / 1e6).toFixed(1)),
     primaryLabel: `${formatUsdCompact(agg.inHouse)} in-house expenses`,
     secondaryValue: Number((agg.firmIncome / 1e6).toFixed(1)),
     secondaryLabel: `${formatUsdCompact(agg.firmIncome)} firm income`,
+    tableFilter: { tab: 'issues', filter: lobbyingIssueFilter(code) },
   }));
 }
 

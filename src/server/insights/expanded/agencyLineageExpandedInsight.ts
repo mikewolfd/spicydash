@@ -47,6 +47,7 @@ function eventsPerYear(reorganizations: Reorganization[]): ComparisonPoint[] {
       meta: events.map((e) => e.from.join(', ')).join('; '),
       primaryValue: events.length,
       primaryLabel: `${events.length} ${events.length === 1 ? 'reorganization' : 'reorganizations'}`,
+      tableFilter: { filter: year },
     }));
 }
 

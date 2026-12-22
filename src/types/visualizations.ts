@@ -235,7 +235,7 @@ export interface ComparisonPoint {
   note?: string;
   targetRecordId?: string;
   destination?: CivicDestination;
-  /** The dashboard table filter that lists exactly the records behind this bar. */
+  /** The dashboard table filter that lists the records behind this bar, and no record of another bar. */
   tableFilter?: Partial<ExplorerRequest>;
 }
 

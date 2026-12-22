@@ -1,6 +1,7 @@
 import type { DataTableRow, DataTableSection } from '../../../types/visualizations.ts';
 import type { InsightDashboard } from '../../../types/entities.ts';
 import { sourceTables } from '../../dashboardSources.ts';
+import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
 import { directoryDestination } from '../../graph/graphIndexBuilders.ts';
 import { countStat } from '../insightStats.ts';
 import { witnessMatchTable } from '../witnessMatches.ts';
@@ -191,6 +192,7 @@ export function hydrateHearingIntelligenceInsight(
         primaryValue: org.linked.size,
         primaryLabel: `${org.linked.size.toLocaleString('en-US')} people`,
         destination: directoryDestination(data, org.id),
+        tableFilter: { tab: 'witnesses', filter: normalizeDisplayName(org.label) },
       })),
     },
     tables,
