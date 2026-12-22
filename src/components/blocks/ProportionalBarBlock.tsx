@@ -70,11 +70,7 @@ export function ProportionalBarBlock({
         <div className="mt-1 text-ink-muted">{activeItem.sourceLabel}</div>
       )}
     </div>
-  ) : (
-    <span className="text-xs text-ink-muted">
-      Tap or press Enter on any bar to inspect exact figures, or use arrow keys to move across bars.
-    </span>
-  );
+  ) : null;
 
   return (
     <Card as="section">
