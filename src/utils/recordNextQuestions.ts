@@ -83,7 +83,8 @@ class QuestionList {
 
   push(item: NextQuestionLink): void {
     if (this.items.length >= MAX_QUESTIONS) return;
-    if (this.items.some((q) => q.question === item.question)) return;
+    // Two questions that open the same place are one choice for the reader.
+    if (this.items.some((q) => q.question === item.question || q.href === item.href)) return;
     this.items.push(item);
   }
 }

@@ -109,6 +109,11 @@ const RELATIONSHIP_DASHBOARDS: Readonly<Record<string, DashboardTarget>> = {
   ten_percent_owner_of: { slug: 'company-ownership-and-boards', tab: 'interlocks', openWith: 'browse' },
 };
 
+/** Record types whose own page is a text, not a table, and the dashboard that lists them. */
+const DASHBOARD_BY_RECORD_TYPE: Partial<Record<EntityArchetypeId, DashboardTarget>> = {
+  'executive-order': { slug: 'executive-orders-and-statements', tab: 'orders', openWith: 'browse' },
+};
+
 const MAX_DASHBOARDS = 6;
 const MAX_TOPICS = 3;
 
@@ -142,6 +147,7 @@ function countRecordsByDashboardTab(
     add(DASHBOARD_BY_SOURCE_TABLE[(table.sourceTable ?? '').trim()], table.totalMatches ?? table.rows.length);
   }
   for (const rel of dossier.relationships) add(RELATIONSHIP_DASHBOARDS[rel.relationshipType], 1);
+  if (!dossier.notFound) add(DASHBOARD_BY_RECORD_TYPE[dossier.archetype], 1);
   return [...byTab.values()];
 }
 

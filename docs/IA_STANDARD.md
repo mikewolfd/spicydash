@@ -226,7 +226,7 @@ Implemented in `src/App.tsx` + `src/components/Header.tsx`. Verified by `scripts
 - **IA-13a (`SCRIPT`, 10 sampled profiles):** Every non-404 profile renders an **Appears in** section listing each dashboard containing its loaded records with exact row counts and filtered links (`#/dashboard/<slug>?q=<record>`), plus linked **Policy topics** (`#/topic/<slug>`), plus 2–3 record-specific next questions.
 - **IA-13b (`REVIEW`):** Every generated CRS topic page links its top committees (`congressional-committee`), bill sponsors (`member-of-congress`), touching agencies (`federal-agency`), and recent bills (`bill-diff`), and links each related dashboard filtered to that topic (`#/dashboard/<slug>?q=<topic>`).
 - **IA-13c (`SCRIPT`):** The `hospital-research` record type uses the plain label **`Universities, hospitals and research centers`** across breadcrumbs, labels, and indexes.
-- **IA-13d (`SCRIPT`):** `scripts/check-ia.ts` / `scripts/checkIaPart3.ts` verifies that every one of the 26 dashboards has at least 1 record link in its first 10 rows, samples up to 210 internal links for HTTP 404 / `notFound` responses, and checks 10 sampled profiles for both **Appears in** and 2–3 next questions.
+- **IA-13d (`SCRIPT`):** `scripts/check-ia.ts` / `scripts/checkIaPart3.ts` verifies that every one of the 26 dashboards has at least 1 record link in its first 10 rows (except the two tables in `TABLES_WITHOUT_RECORD_IDS`, whose sources publish names without IDs), samples up to 210 internal links for HTTP 404 / `notFound` responses, and checks 10 sampled profiles for both **Appears in** and 2–3 next questions.
 
 ---
 

@@ -174,12 +174,21 @@ export function hasMidTitleCapital(value: unknown): boolean {
   return typeof value === 'string' && /\S (?:And|Of|The|For|In|On|To|With) \S/.test(value);
 }
 
+/**
+ * IA-13d exceptions: tables whose source prints typed names and no ID, so an exact record
+ * link cannot exist and a link by name would be a guess. Remove a line when its source gains IDs.
+ */
+export const TABLES_WITHOUT_RECORD_IDS: Readonly<Record<string, string>> = {
+  'house-office-spending': 'The House disbursement file names offices and has no member or office ID.',
+  'fcc-filings': 'FCC comment filings name the filer as typed on the form and have no organization ID.',
+};
+
 /** Problems in the first rows of a dashboard's record table. */
 export function findRowProblems(slug: string, rows: RowLike[]): GateFailure[] {
   const out: GateFailure[] = [];
   const cell = (key: string) => rows.map((r) => r.cells?.[key]);
   const dests = rows.flatMap((r) => Object.values(r.cellDestinations ?? {}));
-  if (!dests.some((d) => d?.kind === 'archetype' || d?.kind === 'topic')) {
+  if (!(slug in TABLES_WITHOUT_RECORD_IDS) && !dests.some((d) => d?.kind === 'archetype' || d?.kind === 'topic')) {
     out.push({ check: 'Record links', detail: `${slug}: no record link in the first ${rows.length} rows` });
   }
   for (const key of ['court', 'district', 'circuit']) {

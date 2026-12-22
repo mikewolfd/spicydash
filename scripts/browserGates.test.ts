@@ -330,6 +330,7 @@ test('any court code, any capital inside a name and rows without links are found
   assert.match(checks('fcc-filings', { bureau: 'Bureau Of Consumer And Governmental Affairs' })[0], /Consumer And/);
   assert.deepEqual(checks('bankruptcy-filings', { court: 'Bankruptcy Court, S.D. Texas', bureau: 'Office of Economics and Analytics' }), []);
   assert.match(findRowProblems('gao-recommendations', [{ cells: {} }])[0].detail, /no record link/);
+  assert.deepEqual(findRowProblems('fcc-filings', [{ cells: {} }]), [], 'its source has no record IDs');
   assert.match(checks('medicare-medicaid-drugs', { manufacturer: 'Overall' })[0], /Overall/);
 });
 

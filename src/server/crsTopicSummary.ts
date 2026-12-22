@@ -1,3 +1,4 @@
+import { formatRecordDate } from '../utils/recordDates.ts';
 import type {
   TopicBriefingPayload,
   TopicCongressTrendPoint,
@@ -96,7 +97,7 @@ function buildLobbyingStat(lobbying: TopicLobbyingEvidence): KeyStat {
     unit: `${countOf(lobbying.issues.length, 'lobbying issue')} matched`,
     scopeNote: `Outside firms separately reported ${formatUsdCompact(lobbying.total.firmIncomeUsd)} in income. The two overlap, so do not add them.`,
     asOfDate: lobbying.periodEnd || undefined,
-    plainNote: `Full totals of the reports filed for ${lobbying.periodStart} to ${lobbying.periodEnd} that list a related issue. A report can also cover other issues.`,
+    plainNote: `Full totals of the reports filed for ${formatRecordDate(lobbying.periodStart, 'exact_day')} to ${formatRecordDate(lobbying.periodEnd, 'exact_day')} that list a related issue. A report can also cover other issues.`,
     stafferNote: 'lobbying_issue_financial_observations, each filing_uuid counted once per topic.',
   };
 }
