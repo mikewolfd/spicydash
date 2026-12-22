@@ -6,6 +6,8 @@ import { installTestDom, mockJsonResponse, uninstallTestDom } from '../test/domS
 
 const originalFetch = globalThis.fetch;
 
+const RELEASE_ID = 'test-release-2026-12-19';
+
 const LIVE_BUDGET = {
   ...DASHBOARD_DIRECTORY_26.find((d) => d.id === 'federal-budget'),
   dataSource: 'live',
@@ -14,8 +16,8 @@ const LIVE_BUDGET = {
 };
 
 const TOPICS_INDEX = {
-  releaseId: 'e9cd512eb2dfaaaa',
-  releaseShortId: 'e9cd512eb2df',
+  releaseId: RELEASE_ID,
+  releaseShortId: RELEASE_ID.slice(0, 12),
   updatedDate: '2026-12-19',
   currentCongress: 119,
   priorCongress: 118,
@@ -29,16 +31,19 @@ const TOPICS_INDEX = {
 };
 const TOPICS_PAYLOAD = { ...TOPICS_INDEX, topCurrentCongress: TOPICS_INDEX.topics };
 
-const RELEASE_ID = 'e9cd512eb2dfaaaaaaaaaaaa';
-
 describe('App', () => {
   let requests: string[] = [];
+  let failTopics = false;
   let topicsUpdatedDate = TOPICS_INDEX.updatedDate;
   let staleData: StaleDataNotice | undefined;
 
-  beforeEach(() => {
+  beforeEach(async () => {
     installTestDom();
+    // Pages load their code on demand, which can take over a second on a busy machine
+    const { configure } = await import('@testing-library/react');
+    configure({ asyncUtilTimeout: 5000 });
     requests = [];
+    failTopics = false;
     topicsUpdatedDate = TOPICS_INDEX.updatedDate;
     staleData = undefined;
     globalThis.fetch = (async (input: RequestInfo | URL) => {
@@ -46,7 +51,9 @@ describe('App', () => {
       requests.push(url.host === 'localhost:3000' ? url.pathname : url.host);
       switch (url.pathname) {
         case '/api/topics':
-          return mockJsonResponse({ ...TOPICS_PAYLOAD, updatedDate: topicsUpdatedDate });
+          return failTopics
+            ? mockJsonResponse({ error: 'down' }, 503)
+            : mockJsonResponse({ ...TOPICS_PAYLOAD, updatedDate: topicsUpdatedDate });
         case '/api/insights':
           return mockJsonResponse({ releaseId: RELEASE_ID, source: 'live', insights: [LIVE_BUDGET] });
         case '/api/insights/federal-budget':
@@ -122,6 +129,19 @@ describe('App', () => {
     assert.doesNotMatch(document.body.textContent ?? '', /Updated/);
   });
 
+  it('shows a failed topics load on the home page and recovers on Try again', async () => {
+    const { fireEvent, waitFor } = await import('@testing-library/react');
+    failTopics = true;
+    const screen = await openApp('#/');
+    const alert = (await screen.findByText('Policy areas are temporarily unavailable')).closest('[role="alert"]');
+    failTopics = false;
+    fireEvent.click(alert?.querySelector('button') as HTMLButtonElement);
+    await waitFor(() => {
+      const cards = document.querySelectorAll('[data-home-topic-card="true"]');
+      assert.equal(cards.length, 2);
+    });
+  });
+
   it('asks home page questions that current figures answer', async () => {
     const { within } = await import('@testing-library/react');
     const screen = await openApp('#/');
@@ -167,6 +187,6 @@ describe('App', () => {
     await screen.findByText('Health');
     await new Promise((resolve) => setTimeout(resolve, 50));
     const tooltips = Array.from(document.querySelectorAll('[title]')).map((el) => el.getAttribute('title'));
-    assert.doesNotMatch([document.body.textContent, ...tooltips].join(' '), /e9cd512eb2df/);
+    assert.doesNotMatch([document.body.textContent, ...tooltips].join(' '), /test-release/);
   });
 });

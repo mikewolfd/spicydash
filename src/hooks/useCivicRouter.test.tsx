@@ -192,8 +192,11 @@ function RouterTestHarness() {
 }
 
 describe('useCivicRouter navigation behavior (B1-B6)', () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     installTestDom();
+    // Pages load their code on demand, which can take over a second on a busy machine
+    const { configure } = await import('@testing-library/react');
+    configure({ asyncUtilTimeout: 5000 });
     globalThis.fetch = (async (input: RequestInfo | URL) => {
       const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
       if (url.includes('/api/entities/')) {

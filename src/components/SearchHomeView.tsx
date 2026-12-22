@@ -13,6 +13,7 @@ import { HomeCatalogAccessStrip } from './home/HomeCatalogAccessStrip';
 import { HomeDashboardsSection } from './home/HomeDashboardsSection';
 import { HomeHeroSection } from './home/HomeHeroSection';
 import { HomeTopicsSection } from './home/HomeTopicsSection';
+import { AsyncState } from './ui/AsyncState';
 import { NextQuestions } from './ui/NextQuestions';
 import { GlossaryPageProvider } from './ui/TermDef';
 
@@ -101,7 +102,6 @@ export function SearchHomeView({
 }: SearchHomeViewProps) {
   const [aiDialogOpen, setAiDialogOpen] = useState(false);
   const aiTriggerRef = useRef<HTMLButtonElement | null>(null);
-  const topicsFailure = { error: topicsError, onRetry: onRetryTopics };
 
   return (
     <GlossaryPageProvider resetKey="home">
@@ -117,7 +117,30 @@ export function SearchHomeView({
           topics={topics}
         />
 
-        <HomeTopicsSection topicsIndex={topicsIndex} loading={topicsLoading} {...topicsFailure} />
+        {topicsError && !topicsIndex ? (
+          <section
+            aria-labelledby="home-topics-heading"
+            className="mt-6 sm:mt-8 border-t border-line pt-6 sm:pt-7"
+          >
+            <h2
+              id="home-topics-heading"
+              className="mb-4 font-editorial font-normal text-2xl sm:text-3xl text-ink"
+            >
+              Most active policy areas
+            </h2>
+            <AsyncState
+              kind="failed"
+              subject="policy areas"
+              title="Policy areas are temporarily unavailable"
+              detail={topicsError}
+              retryable={Boolean(onRetryTopics)}
+              onRetry={onRetryTopics}
+              retryLabel="Retry policy areas"
+            />
+          </section>
+        ) : (
+          <HomeTopicsSection topicsIndex={topicsIndex} loading={topicsLoading} />
+        )}
 
         <HomeDashboardsSection
           insights={insights}

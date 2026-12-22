@@ -8,7 +8,6 @@ import type { StaleDataNotice } from '../types/navigation';
 import type { LiveDdkIndex } from '../types/catalog';
 import type { InsightDashboard } from '../types/entities';
 import { buildDashboardAtAGlance } from '../utils/atAGlanceSummary';
-import { jumpToSectionById } from '../utils/destinationModel';
 import { downloadKeyFigures } from '../utils/downloadFile';
 import { formatCatalogUpdatedLabel } from '../utils/formatters';
 import { CatalogTablesBlock } from './blocks/CatalogTablesBlock';
@@ -252,14 +251,6 @@ export function InsightDashboardView({
     }
   }
 
-  // A bar filters the records only when the server says exactly which ones it stands for
-  const chartActions = {
-    onExploreFilter: (filter: Partial<ExplorerRequest>) => {
-      onExplore({ query: '', filter: 'all', page: 1, ...filter });
-      jumpToSectionById('dashboard-live-explorer');
-    },
-  };
-
   const dataDateLabel = formatCatalogUpdatedLabel(insight.updatedDate);
   const primarySourceTable = insight.ddkTables[0]?.tableName;
 
@@ -302,7 +293,6 @@ export function InsightDashboardView({
               fallbackSourceTable={primarySourceTable}
               onOpenRecordId={handleOpenRecordId}
               onOpenCatalogTable={(tableName) => onOpenCatalogDrawer(tableName)}
-              {...chartActions}
             />
 
             {insight.moneyItems &&

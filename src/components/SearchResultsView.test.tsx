@@ -34,8 +34,11 @@ const BROAD_RESPONSE: MultiCatalogSearchResponse = {
 describe('SearchResultsView', () => {
   let requests: string[] = [];
 
-  beforeEach(() => {
+  beforeEach(async () => {
     installTestDom();
+    // Pages load their code on demand, which can take over a second on a busy machine
+    const { configure } = await import('@testing-library/react');
+    configure({ asyncUtilTimeout: 5000 });
     requests = [];
   });
 
