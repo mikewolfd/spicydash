@@ -210,9 +210,11 @@ test('search gate: empty answers and look-alikes fail', () => {
   assert.equal(problem(byQuery('mike johnson'), answer([{ archetype: 'member-of-congress', key: 'x', title: 'Mike Johnson' }])), null);
   assert.ok(problem(byQuery('40 CFR'), answer([{ archetype: 'federal-rule', key: 'x', title: 'A rule about something else' }])));
   assert.equal(problem(byQuery('40 CFR'), answer([{ archetype: 'federal-rule', key: 'x', title: 'Closure -- 40 CFR Part 264' }])), null);
-  const twins = [{ archetype: 'federal-judge' as const, key: 'a', title: 'John Roberts' }, { archetype: 'lobbyist-witness' as const, key: 'b', title: 'John Roberts' }];
+  const twins = [{ archetype: 'federal-judge' as const, key: '1391841', title: 'John Roberts' }, { archetype: 'lobbyist-witness' as const, key: 'b', title: 'John Roberts' }];
   assert.ok(problem(byQuery('john roberts'), answer(twins)), 'two people without a distinguishing line');
   assert.equal(problem(byQuery('john roberts'), answer(twins.map((t) => ({ ...t, subtitle: t.key })))), null);
+  const otherJudge = twins.map((t) => ({ ...t, key: `x-${t.key}`, subtitle: t.key }));
+  assert.match(problem(byQuery('john roberts'), answer(otherJudge)) ?? '', /1391841/, 'another John Roberts first');
   assert.match(problem(byQuery('epa'), answer([{ archetype: 'federal-agency', key: 'urn:ref:federal-register-agency:1', title: 'Environmental Protection Agency' }])) ?? '', /agency:145/);
 });
 

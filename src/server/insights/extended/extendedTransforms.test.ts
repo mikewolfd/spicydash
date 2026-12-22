@@ -10,6 +10,8 @@ import { transformExecLegFriction } from './execLegFriction.ts';
 import { EXTENDED_LIVE_INSIGHT_IDS } from './extendedHelpers.ts';
 import { transformGaoOversight } from './gaoOversight.ts';
 import { transformNonprofitGrantFlow } from './nonprofitGrantFlow.ts';
+import { withCardFigures } from '../../dashboardSources.ts';
+import { buildCanonicalDashboardFromParts } from '../mergedInsights.ts';
 import { EXTENDED_INSIGHT_REGISTRY } from './registry.ts';
 
 function baseDashboard(id: string): InsightDashboard {
@@ -231,4 +233,13 @@ test('orders, open recommendations and SEC filings are counted from the rows giv
   assert.match(distress.stats[0].scopeNote ?? '', /^12 have no filing date/);
   assert.equal(distress.tables[0].rows[0].cells.form, 'Annual report (Form 10-K)');
   assert.match(distress.cardHeadline, /1 of the 1 SEC filings on record for 1 company, 2026/);
+  assert.equal(distress.stats[0].numericValue, 5000);
+
+  const bankruptcy = buildCanonicalDashboardFromParts(
+    'bankruptcy-filings',
+    baseDashboard('insight-corporate-distress'),
+    new Map([['insight-corporate-distress', distress]])
+  );
+  assert.ok(bankruptcy, 'Expected bankruptcy-filings merged dashboard');
+  assert.ok(withCardFigures(bankruptcy).comparisonChart.points.length > 0);
 });
