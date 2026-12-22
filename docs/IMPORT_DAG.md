@@ -7,7 +7,7 @@ Generated automatically by `npx tsx scripts/generate-dag.ts`.
 | Metric | Value |
 | --- | --- |
 | Total source files scanned | **576** (437 app/script, 139 tests) |
-| Total lines of code | **119,571** |
+| Total lines of code | **119,583** |
 | Total internal edges | **2988** (2283 runtime/side-effect/dynamic, 705 type-only, 60 dynamic) |
 | Runtime dependency cycles (SCC) | **0** |
 | All-edge dependency cycles (incl. type-only) | **0** |
@@ -22,7 +22,7 @@ flowchart TD
   L0_config["L0 config\n1 files · 36 lines"]
   L1_types["L1 types\n6 files · 1,323 lines"]
   L2_data["L2 data\n7 files · 2,049 lines"]
-  L3_utils["L3 utils\n107 files · 24,753 lines"]
+  L3_utils["L3 utils\n107 files · 24,765 lines"]
   L4_context["L4 context\n1 files · 38 lines"]
   L4_hooks["L4 hooks\n23 files · 4,514 lines"]
   L4_server_core["L4 server-core\n6 files · 1,362 lines"]
@@ -2933,13 +2933,13 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/server/dossiers/archetypes/placeDistrictDossier.ts`, `src/server/dossiers/linkValidator.test.ts`, `src/server/dossiers/linkValidator.ts`, `src/server/explorers/datasets/contractingAtlasExplorer.ts`, `src/server/placeNames.ts`, `src/utils/batch1Records.test.ts`, `src/utils/displayNormalization.test.ts`, `src/utils/dossierAppearsIn.ts`, `src/utils/profileAtAGlance.ts`, `src/utils/recordNextQuestions.ts`
 
 ### `src/utils/dossierAppearsIn.test.ts`
-- **Layer:** L3 utils · **Lines:** 159 · **Fan-out:** 4 · **Fan-in:** 0
+- **Layer:** L3 utils · **Lines:** 158 · **Fan-out:** 4 · **Fan-in:** 0
 - **Imports (internal):** `src/types/entities.ts` *(type)*, `src/types/graph.ts` *(type)*, `src/types/visualizations.ts` *(type)*, `src/utils/dossierAppearsIn.ts`
 - **Imports (external):** `node:assert/strict`, `node:fs`, `node:path`, `node:test`
 - **Imported by:** *(none)*
 
 ### `src/utils/dossierAppearsIn.ts`
-- **Layer:** L3 utils · **Lines:** 228 · **Fan-out:** 6 · **Fan-in:** 4
+- **Layer:** L3 utils · **Lines:** 224 · **Fan-out:** 6 · **Fan-in:** 4
 - **Imports (internal):** `src/data/dashboardCatalog.ts`, `src/types/entities.ts` *(type)*, `src/types/navigation.ts` *(type)*, `src/utils/destinationModel.ts`, `src/utils/districtParser.ts`, `src/utils/topicSlug.ts`
 - **Imported by:** `src/components/LiveArchetypeView.tsx`, `src/server/explorers/explorerTransforms.test.ts`, `src/utils/batch1Records.test.ts` *(dyn)*, `src/utils/dossierAppearsIn.test.ts`
 
@@ -3166,7 +3166,7 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/utils/atAGlanceSummary.ts`, `src/utils/profileAtAGlance.organizations.test.ts`, `src/utils/profileCopy.test.ts`
 
 ### `src/utils/profileCopy.test.ts`
-- **Layer:** L3 utils · **Lines:** 459 · **Fan-out:** 8 · **Fan-in:** 0
+- **Layer:** L3 utils · **Lines:** 476 · **Fan-out:** 8 · **Fan-in:** 0
 - **Imports (internal):** `src/data/dashboardCatalog.ts`, `src/types/entities.ts` *(type)*, `src/types/graph.ts` *(type)*, `src/types/navigation.ts` *(type)*, `src/types/visualizations.ts` *(type)*, `src/utils/profileAtAGlance.ts`, `src/utils/recordNextQuestions.ts`, `src/utils/recordQuestionCatalog.ts`
 - **Imports (external):** `node:assert/strict`, `node:test`
 - **Imported by:** *(none)*
