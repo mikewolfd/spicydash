@@ -120,10 +120,10 @@ export function TermDef({ term, children, className = '' }: TermDefProps) {
     return <>{children ?? term}</>;
   }
 
-  // The word keeps its own size in the sentence. The ::after box widens only the area that
-  // answers a tap: 44px on phones, 24px elsewhere.
+  // The button is 44px high on phones and 24px elsewhere. Negative margins give back exactly
+  // what that adds, so the words of the sentence stay as far apart as in plain text.
   return (
-    <span ref={rootRef} className={`relative inline ${className}`.trim()}>
+    <span ref={rootRef} className={`relative inline-block ${className}`.trim()}>
       <button
         type="button"
         aria-expanded={open}
@@ -133,9 +133,9 @@ export function TermDef({ term, children, className = '' }: TermDefProps) {
           e.stopPropagation();
           setOpen((prev) => !prev);
         }}
-        className="relative align-baseline text-inherit font-inherit hover:text-link focus:outline-none focus:ring-2 focus:ring-accent-line rounded-sm cursor-help after:absolute after:left-1/2 after:top-1/2 after:h-11 after:w-11 after:min-w-full after:-translate-x-1/2 after:-translate-y-1/2 sm:after:h-6 sm:after:w-6"
+        className="group inline-flex min-h-11 sm:min-h-6 -my-3.5 sm:-my-1 px-2 -mx-2 items-center align-baseline text-inherit font-inherit hover:text-link focus:outline-none cursor-help"
       >
-        <span className="border-b border-dotted border-ink-muted hover:border-accent-line leading-tight">
+        <span className="border-b border-dotted border-ink-muted group-hover:border-accent-line group-focus-visible:ring-2 group-focus-visible:ring-accent-line leading-tight">
           {children ?? entry.term}
         </span>
       </button>

@@ -79,7 +79,7 @@ export function DashboardShell({
       <div className="mt-4 space-y-6">
         {/* Identity / Insight Header & Controls */}
         <Card as="section">
-          <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-5">
+          <div className="space-y-4">
             <div className="min-w-0 max-w-4xl">
               {leadInsight && (
                 <p

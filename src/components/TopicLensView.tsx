@@ -81,7 +81,7 @@ function CongressTrendChart({ briefing }: { briefing: TopicBriefingPayload }) {
       <div
         role="group"
         aria-label={`Bar chart showing ${briefing.name} bill counts from ${trend[0]?.label} through ${trend[lastIdx]?.label} Congress`}
-        className="mt-4 grid grid-flow-col auto-cols-fr items-end gap-1 sm:gap-2 h-40 pt-5"
+        className="mt-4 grid grid-flow-col auto-cols-fr items-end gap-0.5 sm:gap-2 h-40 pt-5"
       >
         {trend.map((pt, idx) => {
           const pct = pt.billCount > 0 ? Math.max(4, Math.round((pt.billCount / maxBills) * 100)) : 0;
