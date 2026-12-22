@@ -19,7 +19,7 @@ import type {
   DashboardExploreResponse,
   LiveActivityFeedPayload,
   LiveArchetypeDossier,
-  LiveSearchMatch,
+  MultiCatalogSearchResponse,
   TopicBriefingPayload,
 } from '../types/entities';
 
@@ -58,7 +58,7 @@ export function fetchMultiCatalogSearch(
   query: string,
   signal?: AbortSignal,
   options?: { exact?: boolean }
-): Promise<import('../types/entities').MultiCatalogSearchResponse> {
+): Promise<MultiCatalogSearchResponse> {
   const exactParam = options?.exact ? '&exact=1' : '';
   return fetchApiJson(`/api/search?q=${encodeURIComponent(query)}${exactParam}`, signal);
 }

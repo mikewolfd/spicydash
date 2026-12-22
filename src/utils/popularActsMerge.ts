@@ -16,6 +16,7 @@
  * 3. If an already-complete row exists for the exact same `(usc_title, usc_section)`
  *    or exact same statutory citation within the same `name_key`, subsume redundant
  *    partial duplicate rows.
+ *    A "see also" note on a folded row moves to the row that is kept.
  * 4. Whenever multiple distinct statutory citations exist alongside U.S. Code rows,
  *    keep rows separate rather than guessing pairings.
  */
@@ -66,6 +67,15 @@ export function isPopularActAliasRow(r: PopularActRowLike): boolean {
   const hasStat = Boolean(norm(r.statutes_at_large_volume) || norm(r.table3_key));
   const hasSeeAlso = Boolean(norm(r.see_also) || norm(r.see_also_key));
   return !hasUsc && !hasStat && hasSeeAlso;
+}
+
+/** Keeps the "see also" cross-reference when the row that carried it is folded into another. */
+function withSeeAlsoFrom<T extends PopularActRowLike>(row: T, folded: T[]): T {
+  if (norm(row.see_also) || norm(row.see_also_key)) return row;
+  const source = folded.find((r) => norm(r.see_also) || norm(r.see_also_key));
+  return source
+    ? { ...row, see_also: source.see_also, see_also_key: source.see_also_key }
+    : row;
 }
 
 export function mergeCompatiblePopularActRows<T extends PopularActRowLike>(
@@ -150,7 +160,7 @@ export function mergeCompatiblePopularActRows<T extends PopularActRowLike>(
     ) {
       const statSrc = uniqueStatOnly[0];
       for (const u of uscOnlyRows) {
-        pushUnique({
+        const combined = {
           ...u,
           table3_key: norm(u.table3_key) || norm(statSrc.table3_key),
           statutes_at_large_volume:
@@ -159,7 +169,8 @@ export function mergeCompatiblePopularActRows<T extends PopularActRowLike>(
           statutes_at_large_page:
             norm(u.statutes_at_large_page) || norm(statSrc.statutes_at_large_page),
           release_point: norm(u.release_point) || norm(statSrc.release_point),
-        });
+        };
+        pushUnique(withSeeAlsoFrom(combined, statOnlyRows));
       }
       for (const o of otherRows) pushUnique(o);
       continue;
@@ -170,7 +181,11 @@ export function mergeCompatiblePopularActRows<T extends PopularActRowLike>(
     const completeStatSigs = new Set(completeRows.map(statSignature));
 
     for (const c of completeRows) {
-      pushUnique(c);
+      const folded = [
+        ...uscOnlyRows.filter((u) => uscSignature(u) === uscSignature(c)),
+        ...statOnlyRows.filter((r) => statSignature(r) === statSignature(c)),
+      ];
+      pushUnique(withSeeAlsoFrom(c, folded));
     }
     for (const u of uscOnlyRows) {
       if (completeUscSigs.has(uscSignature(u))) continue;
@@ -178,7 +193,8 @@ export function mergeCompatiblePopularActRows<T extends PopularActRowLike>(
     }
     for (const s of uniqueStatOnly) {
       if (completeStatSigs.has(statSignature(s))) continue;
-      pushUnique(s);
+      const sameCitation = statOnlyRows.filter((r) => statSignature(r) === statSignature(s));
+      pushUnique(withSeeAlsoFrom(s, sameCitation));
     }
     for (const o of otherRows) {
       pushUnique(o);
