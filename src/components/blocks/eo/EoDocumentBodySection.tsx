@@ -42,9 +42,11 @@ export function EoDocumentBodySection({ content }: EoDocumentBodySectionProps) {
 
   const handleJumpToSection = (sectionNum: string) => {
     const idx = content.sections.findIndex((s) => s.number === sectionNum);
-    const isHidden = isLongOrder || idx >= INITIAL_VISIBLE_SECTIONS;
-    if (isHidden && !expanded) {
-      setExpanded(true);
+    const isCollapsed = !expanded && (isLongOrder || idx >= INITIAL_VISIBLE_SECTIONS);
+    if (isCollapsed || cleanFilter) {
+      // A text search hides sections that do not match, so clear it before jumping.
+      setTextFilter('');
+      if (isCollapsed) setExpanded(true);
       window.setTimeout(() => {
         jumpToSectionById(`eo-section-${sectionNum}`);
       }, 60);
@@ -65,12 +67,12 @@ export function EoDocumentBodySection({ content }: EoDocumentBodySectionProps) {
           <div className="flex items-start gap-2">
             <FileText className="h-4 w-4 text-link shrink-0 mt-1" aria-hidden="true" />
             <h2 className="font-editorial font-normal text-xl sm:text-2xl text-ink">
-              Published order text (Federal Register source excerpt)
+              Full order text from the Federal Register
             </h2>
           </div>
           <p className="mt-1 text-xs text-ink-secondary">
             {content.sections.length > 0
-              ? `${content.sections.length} ${content.sections.length === 1 ? 'section' : 'sections'}`
+              ? `Complete text in ${content.sections.length} ${content.sections.length === 1 ? 'section' : 'sections'}`
               : 'Complete text'}
             {content.wordCount > 0
               ? ` · ${content.wordCount.toLocaleString('en-US')} words`
@@ -81,6 +83,7 @@ export function EoDocumentBodySection({ content }: EoDocumentBodySectionProps) {
                 <span className="font-mono text-ink-muted">{content.frCitation}</span>
               </>
             )}
+            . Title lines, signature images and filing notes are left out.
           </p>
         </div>
 
@@ -162,7 +165,7 @@ export function EoDocumentBodySection({ content }: EoDocumentBodySectionProps) {
         {content.preamble && (
           <div className="border-l-2 border-line pl-4 space-y-1">
             <div className="text-xs font-semibold text-ink-muted">
-              Source excerpt
+              {content.sections.length > 0 ? 'Opening text' : 'Order text'}
             </div>
             <p className="text-sm leading-relaxed text-ink-secondary italic">
               {content.preamble}

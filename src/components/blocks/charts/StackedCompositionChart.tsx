@@ -159,13 +159,13 @@ export function StackedCompositionChart({ chart }: StackedCompositionChartProps)
                   >
                     {pShare > 0 && (
                       <span
-                        className="block h-full bg-accent"
+                        className="block h-full bg-chart-1"
                         style={{ width: `${pShare}%` }}
                       />
                     )}
                     {sShare > 0 && (
                       <span
-                        className="block h-full bg-warn-line"
+                        className="block h-full bg-chart-2"
                         style={{ width: `${sShare}%` }}
                       />
                     )}

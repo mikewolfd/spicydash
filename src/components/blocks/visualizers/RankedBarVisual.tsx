@@ -7,6 +7,7 @@ import {
   handleChartItemKeyDown,
   isInteractiveChild,
 } from '../../ui/ChartFrame';
+import { computeBarDomain, NegativeBarNote, SignedBar } from '../charts/SignedBar';
 
 export interface RankedBarVisualProps {
   title?: string;
@@ -17,7 +18,7 @@ export interface RankedBarVisualProps {
 export function RankedBarVisual({ title, legend, items }: RankedBarVisualProps) {
   const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
   const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
-  const maxVal = Math.max(...items.map((i) => Math.abs(i.value)), 1);
+  const domain = computeBarDomain(items.map((i) => i.value));
   const safeIdx =
     selectedIdx !== null && selectedIdx < items.length ? selectedIdx : null;
   const activeItem = safeIdx !== null ? items[safeIdx] ?? null : null;
@@ -82,9 +83,9 @@ export function RankedBarVisual({ title, legend, items }: RankedBarVisualProps) 
         tableHeaders={tableHeaders}
         tableRows={tableRows}
       >
+        <NegativeBarNote domain={domain} />
         <div className="space-y-3">
           {items.map((item, idx) => {
-            const widthPct = Math.max(0, (Math.abs(item.value) / maxVal) * 100);
             const isActive = safeIdx === idx;
 
             return (
@@ -145,20 +146,13 @@ export function RankedBarVisual({ title, legend, items }: RankedBarVisualProps) 
                   }
                   className="mt-1 flex min-h-11 sm:min-h-6 w-full items-center rounded-sm py-1.5 cursor-pointer focus:outline-none focus:ring-2 focus:ring-accent"
                 >
-                  <svg
-                    viewBox="0 0 400 10"
-                    preserveAspectRatio="none"
+                  <SignedBar
+                    value={item.value}
+                    domain={domain}
+                    color={item.color ?? 'var(--color-chart-1)'}
+                    height={10}
                     className="h-2.5 w-full block"
-                    aria-hidden="true"
-                  >
-                    <rect width="400" height="10" rx="2" fill="var(--color-subtle)" />
-                    <rect
-                      width={Math.max(2, (widthPct / 100) * 400)}
-                      height="10"
-                      rx="2"
-                      fill={item.color ?? 'var(--color-chart-1)'}
-                    />
-                  </svg>
+                  />
                 </button>
               </div>
             );

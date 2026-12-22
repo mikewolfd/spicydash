@@ -1,18 +1,20 @@
 import { Fragment } from 'react';
 import { ChevronDown, ChevronUp } from 'lucide-react';
-import {
-  archetypeForNodeKind,
-  CLUSTER_BADGE_STYLES,
-} from '../../../hooks/useConnectionTracer';
+import { CLUSTER_BADGE_STYLES } from '../../../hooks/useConnectionTracer';
 import {
   formatAnchorRolePhrase,
   type CorridorDisplayItem,
 } from '../../../utils/corridorGrouping';
 import { normalizeDisplayName } from '../../../utils/displayNormalization';
-import { CivicLink } from '../../CivicLink';
 import { Button } from '../../ui/Button';
 import { CardWell } from '../../ui/Card';
 import { StatusBadge } from '../../ui/StatusBadge';
+import { ConnectorCountBar } from './ConnectorCountBar';
+import {
+  isOrganizationKind,
+  TracerNodeLink,
+  type NodeDestinations,
+} from './TracerNodeLink';
 
 type SharedConnectorItem = Extract<
   CorridorDisplayItem,
@@ -22,6 +24,8 @@ type SharedConnectorItem = Extract<
 interface TracerSharedConnectorCardProps {
   item: SharedConnectorItem;
   displayAnchor: string;
+  destinations?: NodeDestinations;
+  maxConnectorCount: number;
   isExpanded: boolean;
   onToggleExpand: () => void;
   onOpenInTracer: (targetId: string, targetLabel: string) => void;
@@ -30,6 +34,8 @@ interface TracerSharedConnectorCardProps {
 export function TracerSharedConnectorCard({
   item,
   displayAnchor,
+  destinations,
+  maxConnectorCount,
   isExpanded,
   onToggleExpand,
   onOpenInTracer,
@@ -46,13 +52,9 @@ export function TracerSharedConnectorCard({
             <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 text-sm font-semibold text-ink">
               {shownTargets.map((t, idx) => (
                 <Fragment key={t.target.id}>
-                  <CivicLink
-                    text={t.target.label}
-                    explicitArchetype={archetypeForNodeKind(t.target.kind, {
-                      label: t.target.label,
-                      rel: t.bridges[0]?.relToTarget,
-                    })}
-                    explicitKey={t.target.id}
+                  <TracerNodeLink
+                    node={t.target}
+                    destinations={destinations}
                     className="text-sm font-semibold text-ink"
                   />
                   {idx < shownTargets.length - 1 && (
@@ -73,7 +75,7 @@ export function TracerSharedConnectorCard({
             >
               {item.clusterLabel}
             </span>
-            {item.isClosedTriangle && (
+            {item.targets.every((t) => t.isClosedTriangle) && (
               <StatusBadge
                 tone="neutral"
                 title={`Also directly connected with ${displayAnchor}`}
@@ -81,32 +83,19 @@ export function TracerSharedConnectorCard({
                 Direct and indirect
               </StatusBadge>
             )}
-            {item.hasConflict && (
+            {item.targets.every((t) => t.hasConflict) && (
               <StatusBadge tone="info">Source disagreement</StatusBadge>
             )}
           </div>
 
           <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
-            <svg
-              viewBox="0 0 260 6"
-              preserveAspectRatio="none"
-              className="h-1.5 flex-1 max-w-64 block"
-              aria-hidden="true"
-            >
-              <rect width="260" height="6" rx="1.5" fill="var(--color-subtle)" />
-              <rect
-                width={Math.max(4, (item.relativeStrength / 100) * 260)}
-                height="6"
-                rx="1.5"
-                fill="var(--color-chart-1)"
-              />
-            </svg>
+            <ConnectorCountBar count={1} maxCount={maxConnectorCount} />
             <span className="text-xs font-semibold text-link">
               <span className="font-mono tabular-nums">1</span> shared connector ·{' '}
               <span className="font-mono tabular-nums">{item.targets.length}</span>{' '}
-              {item.targets.every((t) => t.target.kind.toLowerCase().includes('org'))
+              {item.targets.every((t) => isOrganizationKind(t.target.kind))
                 ? 'linked institutions'
-                : item.targets.every((t) => !t.target.kind.toLowerCase().includes('org'))
+                : item.targets.every((t) => !isOrganizationKind(t.target.kind))
                   ? 'linked people'
                   : 'linked records'}
             </span>
@@ -142,13 +131,10 @@ export function TracerSharedConnectorCard({
           <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-line-subtle text-xs">
             <div className="flex flex-wrap items-center gap-1.5">
               <span className="text-xs text-ink-muted">Shared connector:</span>
-              <CivicLink
+              <TracerNodeLink
+                node={item.bridge}
+                destinations={destinations}
                 text={normalizeDisplayName(item.bridge.label)}
-                explicitArchetype={archetypeForNodeKind(item.bridge.kind, {
-                  label: item.bridge.label,
-                  rel: item.bridge.relToAnchor,
-                })}
-                explicitKey={item.bridge.id}
                 className="font-semibold text-ink"
               />
               <StatusBadge tone="ok">
@@ -178,17 +164,21 @@ export function TracerSharedConnectorCard({
                 >
                   <div className="flex flex-wrap items-center gap-1.5 min-w-0">
                     <span className="text-ink-muted" aria-hidden="true">→</span>
-                    <CivicLink
-                      text={t.target.label}
-                      explicitArchetype={archetypeForNodeKind(t.target.kind, {
-                        label: t.target.label,
-                        rel: b?.relToTarget,
-                      })}
-                      explicitKey={t.target.id}
+                    <TracerNodeLink
+                      node={t.target}
+                      destinations={destinations}
                       className="font-semibold text-ink"
                     />
                     {b?.relToTarget && (
                       <StatusBadge tone="info">{b.relToTarget}</StatusBadge>
+                    )}
+                    {t.isClosedTriangle && (
+                      <StatusBadge
+                        tone="neutral"
+                        title={`Also directly connected with ${displayAnchor}`}
+                      >
+                        Direct and indirect
+                      </StatusBadge>
                     )}
                     {t.hasConflict && (
                       <StatusBadge tone="info">Source disagreement</StatusBadge>

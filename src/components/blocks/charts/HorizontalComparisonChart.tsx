@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { ArrowRight } from 'lucide-react';
-import type { ComparisonChartSection } from '../../../types/visualizations';
-import { projectLinearPercent } from '../../../utils/chartMath';
+import type { ExplorerRequest } from '../../../types/navigation';
+import type { ComparisonChartSection, ComparisonPoint } from '../../../types/visualizations';
 import { CivicLink } from '../../CivicLink';
 import { Button } from '../../ui/Button';
 import {
@@ -9,25 +9,29 @@ import {
   handleChartItemKeyDown,
   isInteractiveChild,
 } from '../../ui/ChartFrame';
+import { computeBarDomain, NegativeBarNote, SignedBar } from './SignedBar';
+
+/**
+ * `tableFilter` is the exact explorer filter that lists the records behind a bar.
+ * It must come from the server: a bar's label is display text, not a search term.
+ */
+export type FilterableComparisonPoint = ComparisonPoint & {
+  tableFilter?: Partial<ExplorerRequest>;
+};
 
 export interface HorizontalComparisonChartProps {
   chart: ComparisonChartSection;
-  onFilterSelect?: (filterValue: string) => void;
+  onExploreFilter?: (filter: Partial<ExplorerRequest>) => void;
 }
 
 export function HorizontalComparisonChart({
   chart,
-  onFilterSelect,
+  onExploreFilter,
 }: HorizontalComparisonChartProps) {
   const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
   const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
-  const maxVal = Math.max(
-    ...chart.points.flatMap((p) => [
-      Math.abs(p.primaryValue),
-      p.secondaryValue != null ? Math.abs(p.secondaryValue) : 0,
-    ]),
-    1
-  );
+  const points: FilterableComparisonPoint[] = chart.points;
+  const domain = computeBarDomain(points.flatMap((p) => [p.primaryValue, p.secondaryValue]));
 
   const safeIdx =
     selectedIdx !== null && selectedIdx < chart.points.length ? selectedIdx : null;
@@ -88,13 +92,10 @@ export function HorizontalComparisonChart({
       tableHeaders={tableHeaders}
       tableRows={tableRows}
     >
+      <NegativeBarNote domain={domain} />
       <div className="space-y-3">
-        {chart.points.map((pt, index) => {
-          const pWidth = projectLinearPercent(Math.abs(pt.primaryValue), 0, maxVal);
-          const sWidth =
-            pt.secondaryValue == null
-              ? null
-              : projectLinearPercent(Math.abs(pt.secondaryValue), 0, maxVal);
+        {points.map((pt, index) => {
+          const { tableFilter } = pt;
           const isActive = safeIdx === index;
 
           return (
@@ -126,11 +127,12 @@ export function HorizontalComparisonChart({
                       · {pt.meta}
                     </span>
                   )}
-                  {onFilterSelect && (
+                  {onExploreFilter && tableFilter && (
                     <Button
                       variant="ghost"
                       size="compact"
-                      onClick={() => onFilterSelect(pt.label)}
+                      aria-label={`Filter table to ${pt.label}`}
+                      onClick={() => onExploreFilter(tableFilter)}
                     >
                       Filter table
                     </Button>
@@ -165,19 +167,21 @@ export function HorizontalComparisonChart({
                 }
                 className="flex min-h-11 sm:min-h-6 w-full flex-col justify-center space-y-1 rounded-sm py-1 cursor-pointer focus:outline-none focus:ring-2 focus:ring-accent"
               >
-                <span className="block h-2.5 w-full overflow-hidden rounded-sm bg-subtle">
-                  <span
-                    className="block h-full rounded-sm bg-accent"
-                    style={{ width: `${pWidth}%` }}
+                <SignedBar
+                  value={pt.primaryValue}
+                  domain={domain}
+                  color="var(--color-chart-1)"
+                  height={10}
+                  className="block h-2.5 w-full"
+                />
+                {pt.secondaryValue != null && (
+                  <SignedBar
+                    value={pt.secondaryValue}
+                    domain={domain}
+                    color="var(--color-chart-2)"
+                    height={10}
+                    className="block h-2.5 w-full"
                   />
-                </span>
-                {sWidth != null && (
-                  <span className="block h-2.5 w-full overflow-hidden rounded-sm bg-subtle">
-                    <span
-                      className="block h-full rounded-sm bg-warn-line"
-                      style={{ width: `${sWidth}%` }}
-                    />
-                  </span>
                 )}
               </button>
 

@@ -8,6 +8,7 @@ import {
   handleChartItemKeyDown,
   isInteractiveChild,
 } from '../ui/ChartFrame';
+import { computeBarDomain, NegativeBarNote, SignedBar } from './charts/SignedBar';
 
 interface ProportionalBarBlockProps {
   title: string;
@@ -28,9 +29,10 @@ export function ProportionalBarBlock({
   const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
   if (items.length === 0) return null;
 
-  const useAmountScale = items.some((m) => m.hideSharePct);
-  const maxShare = Math.max(...items.map((m) => m.sharePct), 1);
-  const maxAmount = Math.max(...items.map((m) => Math.abs(m.amountUsd)), 1);
+  // Shares cannot show which way an amount runs, so any negative switches to the amount scale.
+  const useAmountScale = items.some((m) => m.hideSharePct || m.amountUsd < 0);
+  const barValue = (m: MoneyItem) => (useAmountScale ? m.amountUsd : m.sharePct);
+  const domain = computeBarDomain(items.map(barValue));
 
   const safeIdx =
     selectedIdx !== null && selectedIdx < items.length ? selectedIdx : null;
@@ -95,11 +97,9 @@ export function ProportionalBarBlock({
         tableHeaders={tableHeaders}
         tableRows={tableRows}
       >
+        <NegativeBarNote domain={domain} />
         <div className="space-y-3">
           {items.map((item, idx) => {
-            const widthPct = useAmountScale
-              ? (Math.abs(item.amountUsd) / maxAmount) * 100
-              : (item.sharePct / maxShare) * 100;
             const isActive = safeIdx === idx;
             const formattedValue = item.valueLabel ?? formatUsdCompact(item.amountUsd);
             const shareText = item.shareLabel
@@ -160,20 +160,13 @@ export function ProportionalBarBlock({
                   }
                   className="mt-1 flex min-h-11 sm:min-h-6 w-full items-center rounded-sm py-1.5 cursor-pointer focus:outline-none focus:ring-2 focus:ring-accent"
                 >
-                  <svg
-                    viewBox="0 0 400 8"
-                    preserveAspectRatio="none"
+                  <SignedBar
+                    value={barValue(item)}
+                    domain={domain}
+                    color={barColor}
+                    height={8}
                     className="h-2 w-full block"
-                    aria-hidden="true"
-                  >
-                    <rect width="400" height="8" rx="2" fill="var(--color-subtle)" />
-                    <rect
-                      width={Math.max(2, (widthPct / 100) * 400)}
-                      height="8"
-                      rx="2"
-                      fill={barColor}
-                    />
-                  </svg>
+                  />
                 </button>
                 <div className="mt-0.5 text-xs text-ink-muted">
                   {item.sourceLabel}

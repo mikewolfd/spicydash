@@ -4,7 +4,10 @@ import {
   Database,
   GitBranch,
 } from 'lucide-react';
-import { ALL_22_ARCHETYPES, ENGINE_GROUP_META } from '../../data/archetypeRegistry';
+import {
+  ALL_22_ARCHETYPES as RECORD_TYPE_SPECS,
+  ENGINE_GROUP_META,
+} from '../../data/archetypeRegistry';
 import { getCapitalizedRecordTypeLabel } from '../../data/recordTypeLabels';
 import type { EntityArchetypeId } from '../../types/navigation';
 import type { LiveArchetypeDossier } from '../../types/entities';
@@ -82,7 +85,7 @@ export function DossierHeader({
   primaryJumpLabel,
   onOpenConnections,
 }: DossierHeaderProps) {
-  const spec = ALL_22_ARCHETYPES.find((a) => a.id === dossier.archetype);
+  const spec = RECORD_TYPE_SPECS.find((a) => a.id === dossier.archetype);
   const engineMeta = spec ? ENGINE_GROUP_META[spec.engineGroup] : null;
   const typeVisual = getArchetypeVisual(dossier.archetype);
   const TypeIcon = typeVisual.Icon;
@@ -315,6 +318,7 @@ function DossierParentBanner({ dossier }: { dossier: LiveArchetypeDossier }) {
     Boolean(parent.isSelfParent) ||
     parent.id === dossier.graphNodeId ||
     parent.id === dossier.key;
+  if (isSelfUltimateParent && parent.subsidiaryCount <= 0) return null;
   return (
     <div className="mt-4 flex flex-wrap items-center gap-2 rounded-md border border-line bg-subtle px-4 py-2.5 text-sm text-ink">
       <Building2 className="h-4 w-4 shrink-0 text-ink-secondary" aria-hidden="true" />

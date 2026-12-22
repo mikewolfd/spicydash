@@ -1,19 +1,20 @@
 import { ChevronDown, ChevronUp } from 'lucide-react';
-import {
-  archetypeForNodeKind,
-  CLUSTER_BADGE_STYLES,
-} from '../../../hooks/useConnectionTracer';
+import { CLUSTER_BADGE_STYLES } from '../../../hooks/useConnectionTracer';
 import type { CorridorDisplayItem } from '../../../utils/corridorGrouping';
 import { normalizeDisplayName } from '../../../utils/displayNormalization';
-import { CivicLink } from '../../CivicLink';
 import { Button } from '../../ui/Button';
 import { CardWell } from '../../ui/Card';
 import { StatusBadge } from '../../ui/StatusBadge';
+import { ConnectorCountBar } from './ConnectorCountBar';
+import { TracerNodeLink, type NodeDestinations } from './TracerNodeLink';
 import { TracerSharedConnectorCard } from './TracerSharedConnectorCard';
 
 interface TracerCorridorCardProps {
   item: CorridorDisplayItem;
   displayAnchor: string;
+  destinations?: NodeDestinations;
+  /** Highest shared-connector count in the list; sets the bar scale. */
+  maxConnectorCount: number;
   isExpanded: boolean;
   onToggleExpand: () => void;
   onOpenInTracer: (targetId: string, targetLabel: string) => void;
@@ -22,6 +23,8 @@ interface TracerCorridorCardProps {
 export function TracerCorridorCard({
   item,
   displayAnchor,
+  destinations,
+  maxConnectorCount,
   isExpanded,
   onToggleExpand,
   onOpenInTracer,
@@ -31,6 +34,8 @@ export function TracerCorridorCard({
       <TracerSharedConnectorCard
         item={item}
         displayAnchor={displayAnchor}
+        destinations={destinations}
+        maxConnectorCount={maxConnectorCount}
         isExpanded={isExpanded}
         onToggleExpand={onToggleExpand}
         onOpenInTracer={onOpenInTracer}
@@ -50,13 +55,9 @@ export function TracerCorridorCard({
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
-            <CivicLink
-              text={link.target.label}
-              explicitArchetype={archetypeForNodeKind(link.target.kind, {
-                label: link.target.label,
-                rel: link.bridges[0]?.relToTarget,
-              })}
-              explicitKey={link.target.id}
+            <TracerNodeLink
+              node={link.target}
+              destinations={destinations}
               className="text-sm font-semibold text-ink"
             />
             <span
@@ -78,20 +79,7 @@ export function TracerCorridorCard({
           </div>
 
           <div className="mt-2 flex items-center gap-3">
-            <svg
-              viewBox="0 0 260 6"
-              preserveAspectRatio="none"
-              className="h-1.5 flex-1 max-w-64 block"
-              aria-hidden="true"
-            >
-              <rect width="260" height="6" rx="1.5" fill="var(--color-subtle)" />
-              <rect
-                width={Math.max(4, (link.relativeStrength / 100) * 260)}
-                height="6"
-                rx="1.5"
-                fill="var(--color-chart-1)"
-              />
-            </svg>
+            <ConnectorCountBar count={link.sharedBridgeCount} maxCount={maxConnectorCount} />
             <span className="text-xs font-semibold text-link">
               <span className="font-mono tabular-nums">{link.sharedBridgeCount}</span>{' '}
               {link.sharedBridgeCount === 1
@@ -150,13 +138,10 @@ export function TracerCorridorCard({
               <li key={bridge.id} className="py-2 first:pt-0 last:pb-0 text-xs">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <CivicLink
+                    <TracerNodeLink
+                      node={bridge}
+                      destinations={destinations}
                       text={normalizeDisplayName(bridge.label)}
-                      explicitArchetype={archetypeForNodeKind(bridge.kind, {
-                        label: bridge.label,
-                        rel: bridge.relToAnchor,
-                      })}
-                      explicitKey={bridge.id}
                       className="font-semibold text-ink"
                     />
                     <StatusBadge tone="ok">{bridge.relToAnchor}</StatusBadge>

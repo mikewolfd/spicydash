@@ -47,6 +47,41 @@ interface DossierRelationshipsSectionProps {
   dataDateLabel?: string;
 }
 
+/** Label for the list's expand button. Entries are grouped, so it counts people, not records. */
+function toggleGroupsLabel(
+  showAll: boolean,
+  initialLimit: number,
+  totalGroups: number
+): string {
+  if (showAll) return `Show first ${initialLimit} people and organizations`;
+  const hidden = totalGroups - initialLimit;
+  return `Show ${hidden.toLocaleString('en-US')} more ${
+    hidden === 1 ? 'person or organization' : 'people and organizations'
+  }`;
+}
+
+/** Counts connection records (one per filing, role or term), not people. */
+function describeRecordCount(
+  page: EntityRelationshipsPageResponse | null,
+  previewCount: number,
+  loadFailed: boolean
+): string {
+  if (!page) {
+    const preview = `Showing the first ${previewCount.toLocaleString('en-US')} connection ${
+      previewCount === 1 ? 'record' : 'records'
+    }`;
+    return loadFailed ? `${preview} (full count unavailable)` : `${preview} while the rest load`;
+  }
+  const total = page.totalRelationships.toLocaleString('en-US');
+  if (page.filteredTotal === 0) return `0 of ${total} connection records`;
+  const first = (page.page - 1) * page.pageSize + 1;
+  const last = Math.min(page.page * page.pageSize, page.filteredTotal);
+  const matching = page.filteredTotal.toLocaleString('en-US');
+  return page.filteredTotal < page.totalRelationships
+    ? `Showing ${first}–${last} of ${matching} matching connection records (${total} total)`
+    : `Showing ${first}–${last} of ${matching} connection records`;
+}
+
 interface RelationshipsListBodyProps {
   isPhone: boolean;
   relLoading: boolean;
@@ -104,9 +139,7 @@ function RelationshipsListBody({
             {groupedRelationships.length > initialLimit && (
               <div className="border-t border-line-subtle px-4 py-3 flex justify-center">
                 <Button variant="secondary" onClick={onToggleShowAllGroups}>
-                  {showAllGroups
-                    ? `Show first ${initialLimit} connected records`
-                    : `Show ${groupedRelationships.length - initialLimit} more connected records`}
+                  {toggleGroupsLabel(showAllGroups, initialLimit, groupedRelationships.length)}
                 </Button>
               </div>
             )}
@@ -167,9 +200,7 @@ function RelationshipsListBody({
       {groupedRelationships.length > initialLimit && (
         <div className="border-t border-line-subtle px-4 py-3 flex justify-start">
           <Button variant="secondary" onClick={onToggleShowAllGroups}>
-            {showAllGroups
-              ? `Show first ${initialLimit} connected records`
-              : `Show ${groupedRelationships.length - initialLimit} more connected records`}
+            {toggleGroupsLabel(showAllGroups, initialLimit, groupedRelationships.length)}
           </Button>
         </div>
       )}
@@ -217,6 +248,9 @@ export function DossierRelationshipsSection({
       ? groupedRelationships
       : groupedRelationships.slice(0, initialLimit);
 
+  const activeFilterCount =
+    (relSubmittedQuery.trim() ? 1 : 0) + (activeRoleFilter !== 'all' ? 1 : 0);
+
   return (
     <Card
       as="section"
@@ -237,18 +271,7 @@ export function DossierRelationshipsSection({
             </p>
           </div>
           <span className="text-xs text-ink-muted shrink-0">
-            {relPageData
-              ? relPageData.filteredTotal > 0
-                ? `Showing ${(relPageData.page - 1) * relPageData.pageSize + 1}–${Math.min(
-                    relPageData.page * relPageData.pageSize,
-                    relPageData.filteredTotal
-                  )} of ${relPageData.filteredTotal.toLocaleString('en-US')}${
-                    relPageData.filteredTotal < relPageData.totalRelationships
-                      ? ` filtered (${relPageData.totalRelationships.toLocaleString('en-US')} total)`
-                      : ' records'
-                  }`
-                : `0 of ${relPageData.totalRelationships.toLocaleString('en-US')} records`
-              : `${dossier.relationships.length.toLocaleString('en-US')} records`}
+            {describeRecordCount(relPageData, dossier.relationships.length, Boolean(relError))}
           </span>
         </div>
 
@@ -282,22 +305,17 @@ export function DossierRelationshipsSection({
             <Button type="submit" variant="secondary" disabled={relLoading}>
               Find
             </Button>
-            {(relSubmittedQuery.trim() || relSearchText.trim() || activeRoleFilter !== 'all') && (() => {
-              const count =
-                (relSubmittedQuery.trim() || relSearchText.trim() ? 1 : 0) +
-                (activeRoleFilter !== 'all' ? 1 : 0);
-              return (
-                <>
-                  <span className="text-xs font-semibold text-link tabular-nums whitespace-nowrap">
-                    {count} {count === 1 ? 'filter' : 'filters'} active
-                  </span>
-                  <Button variant="secondary" size="compact" onClick={onResetFilters}>
-                    <RotateCcw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                    <span>Clear filters</span>
-                  </Button>
-                </>
-              );
-            })()}
+            {activeFilterCount > 0 && (
+              <>
+                <span className="text-xs font-semibold text-link tabular-nums whitespace-nowrap">
+                  {activeFilterCount} {activeFilterCount === 1 ? 'filter' : 'filters'} active
+                </span>
+                <Button variant="secondary" size="compact" onClick={onResetFilters}>
+                  <RotateCcw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>Clear filters</span>
+                </Button>
+              </>
+            )}
           </ControlRow>
         </form>
 
@@ -363,7 +381,7 @@ export function DossierRelationshipsSection({
             <span className="font-mono tabular-nums">
               {relPageData.totalPages.toLocaleString('en-US')}
             </span>{' '}
-            ({relPageData.filteredTotal.toLocaleString('en-US')} matching records)
+            ({relPageData.filteredTotal.toLocaleString('en-US')} matching connection records). Someone with records on several pages is listed on each.
           </span>
           <ControlRow>
             <Button

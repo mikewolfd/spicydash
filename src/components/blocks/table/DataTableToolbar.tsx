@@ -1,7 +1,9 @@
 import { Download, RotateCcw } from 'lucide-react';
+import { useIsPhone } from '../../../hooks/useMediaQuery';
 import type { DataTableSection } from '../../../types/visualizations';
 import { Button } from '../../ui/Button';
-import { ControlRow, SelectField, TextInput } from '../../ui/ControlRow';
+import { ControlRow, TextInput } from '../../ui/ControlRow';
+import { SortSelect } from './SortSelect';
 
 export interface DataTableToolbarProps {
   section: DataTableSection;
@@ -42,6 +44,7 @@ export function DataTableToolbar({
   onInspectTrail,
   onOpenCatalogTable,
 }: DataTableToolbarProps) {
+  const isPhone = useIsPhone();
   const hasFilterActive = filterText.trim().length > 0;
   return (
     <div className="space-y-2 max-w-full">
@@ -79,27 +82,14 @@ export function DataTableToolbar({
           </div>
         )}
 
-        {!showVisual && useRecords && (
-          <SelectField
-            aria-label={`Sort ${section.title}`}
-            value={sortCol ? `${sortCol}:${sortDir}` : ''}
-            onChange={(e) => {
-              const [column, direction] = e.target.value.split(':');
-              onSelectSort(column || null, direction === 'asc' ? 'asc' : 'desc');
-            }}
-            className="max-w-full"
-          >
-            <option value="">Default order</option>
-            {section.columns
-              .filter((c) => c.sortable !== false)
-              .flatMap((c) =>
-                ['asc', 'desc'].map((dir) => (
-                  <option key={c.key + dir} value={`${c.key}:${dir}`}>
-                    {c.label} · {dir === 'asc' ? 'ascending' : 'descending'}
-                  </option>
-                ))
-              )}
-          </SelectField>
+        {!showVisual && (useRecords || isPhone) && section.rows.length > 1 && (
+          <SortSelect
+            tableTitle={section.title}
+            columns={section.columns}
+            sortCol={sortCol}
+            sortDir={sortDir}
+            onSelectSort={onSelectSort}
+          />
         )}
 
         {!showVisual && section.rows.length > 4 && (
@@ -140,7 +130,7 @@ export function DataTableToolbar({
 
         {section.trailId && onInspectTrail && (
           <Button variant="ghost" onClick={() => onInspectTrail(section.trailId!)}>
-            <span>Inspect SQL query →</span>
+            <span>How this table is built →</span>
           </Button>
         )}
 

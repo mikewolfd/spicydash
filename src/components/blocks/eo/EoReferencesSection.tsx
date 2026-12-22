@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import { BookOpen, Building2, ScrollText } from 'lucide-react';
-import type { EntityArchetypeId } from '../../../types/navigation';
 import type {
   ExecutiveOrderDocumentContent,
   ExecutiveOrderReferenceItem,
 } from '../../../types/entities';
 import { composeOfficialSourceLink } from '../../../utils/officialUrlComposer';
+import { CivicLink } from '../../CivicLink';
 import { Button } from '../../ui/Button';
 import { Card } from '../../ui/Card';
 import { ExternalLink } from '../../ui/ExternalLink';
@@ -31,25 +31,37 @@ function getRelationTone(relation: ExecutiveOrderReferenceItem['relation']): Sta
   }
 }
 
-export interface EoReferencesSectionProps {
-  content: ExecutiveOrderDocumentContent;
-  onOpenArchetype: (archetype: EntityArchetypeId, key: string) => void;
+const CHANGED_THIS_ORDER = new Set<ExecutiveOrderReferenceItem['relation']>([
+  'Revoked by',
+  'Revoked in part by',
+  'Suspended by',
+  'Superseded by',
+  'Amended by',
+]);
+
+/** Orders that changed this one come first, so the short list never hides that it was revoked. */
+function changesToThisOrderFirst(
+  orders: ExecutiveOrderReferenceItem[]
+): ExecutiveOrderReferenceItem[] {
+  return [
+    ...orders.filter((ref) => CHANGED_THIS_ORDER.has(ref.relation)),
+    ...orders.filter((ref) => !CHANGED_THIS_ORDER.has(ref.relation)),
+  ];
 }
 
-export function EoReferencesSection({
-  content,
-  onOpenArchetype,
-}: EoReferencesSectionProps) {
+export interface EoReferencesSectionProps {
+  content: ExecutiveOrderDocumentContent;
+}
+
+export function EoReferencesSection({ content }: EoReferencesSectionProps) {
   const [showAllStatutes, setShowAllStatutes] = useState(false);
   const [showAllOrders, setShowAllOrders] = useState(false);
   const visibleStatutes =
     showAllStatutes || content.citedStatutes.length <= 3
       ? content.citedStatutes
       : content.citedStatutes.slice(0, 3);
-  const visibleOrders =
-    showAllOrders || content.referencedOrders.length <= 12
-      ? content.referencedOrders
-      : content.referencedOrders.slice(0, 12);
+  const orders = changesToThisOrderFirst(content.referencedOrders);
+  const visibleOrders = showAllOrders ? orders : orders.slice(0, 12);
   const refGroupCount = [
     content.mentionedAgencies.length > 0,
     content.referencedOrders.length > 0,
@@ -90,19 +102,18 @@ export function EoReferencesSection({
             <ul className={singleGroupListClass}>
               {content.mentionedAgencies.map((ag) => (
                 <li key={`${ag.key}-${ag.name}`}>
-                  <button
-                    type="button"
-                    onClick={() => onOpenArchetype('federal-agency', ag.key)}
-                    className="group w-full min-h-11 sm:min-h-9 flex items-center justify-between gap-2 rounded-md border border-line bg-paper px-3 py-2 text-left text-xs font-medium text-ink hover:border-accent-line hover:text-link transition-colors cursor-pointer"
-                  >
-                    <span className="leading-snug">{ag.name}</span>
-                    <span
-                      className="shrink-0 text-xs font-semibold text-ink-muted group-hover:text-link"
-                      aria-hidden="true"
-                    >
-                      Profile →
+                  {ag.key === ag.name ? (
+                    // The parser found the name but no registry ID, so there is no page to open.
+                    <span className="flex w-full min-h-11 sm:min-h-9 items-center rounded-md border border-line bg-paper px-3 py-2 text-xs font-medium text-ink">
+                      {ag.name}
                     </span>
-                  </button>
+                  ) : (
+                    <CivicLink
+                      text={ag.name}
+                      destination={{ kind: 'archetype', archetype: 'federal-agency', key: ag.key }}
+                      className="w-full rounded-md border border-line bg-paper px-3 py-2 text-xs font-medium hover:border-accent-line"
+                    />
+                  )}
                 </li>
               ))}
             </ul>
@@ -118,15 +129,17 @@ export function EoReferencesSection({
             <ul className="mt-2.5 space-y-2">
               {visibleOrders.map((ref) => (
                 <li key={`${ref.eoNumber}-${ref.relation}`}>
-                  <button
-                    type="button"
-                    onClick={() => onOpenArchetype('executive-order', ref.eoNumber)}
-                    className="w-full min-h-11 rounded-md border border-line bg-paper px-3 py-2 text-left hover:border-accent-line transition-colors cursor-pointer"
-                  >
+                  <div className="rounded-md border border-line bg-paper px-3 py-2">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono text-xs font-semibold text-link whitespace-nowrap">
-                        EO {ref.eoNumber}
-                      </span>
+                      <CivicLink
+                        text={`EO ${ref.eoNumber}`}
+                        destination={{
+                          kind: 'archetype',
+                          archetype: 'executive-order',
+                          key: ref.eoNumber,
+                        }}
+                        className="font-mono text-xs font-semibold whitespace-nowrap"
+                      />
                       <StatusBadge tone={getRelationTone(ref.relation)}>
                         {ref.relation}
                       </StatusBadge>
@@ -136,7 +149,7 @@ export function EoReferencesSection({
                         {ref.context}
                       </p>
                     )}
-                  </button>
+                  </div>
                 </li>
               ))}
             </ul>

@@ -1,9 +1,14 @@
 import { Layers } from 'lucide-react';
 import type { LiveArchetypeDossier } from '../../types/entities';
-import { formatRelationshipLabel } from '../../utils/formatters';
-import { CivicLink } from '../CivicLink';
 import { Card } from '../ui/Card';
-import { StatusBadge } from '../ui/StatusBadge';
+
+type LineageStage = NonNullable<LiveArchetypeDossier['lineageStages']>[number];
+
+/** Stages run oldest to newest, so only the last one can still be in effect. */
+function stageStatusLabel(stage: LineageStage, isLatest: boolean): string {
+  if (stage.status === 'upcoming') return 'Upcoming';
+  return stage.status === 'current' && isLatest ? 'Current' : 'Completed';
+}
 
 export function DossierLineageSection({
   stages,
@@ -21,135 +26,50 @@ export function DossierLineageSection({
         </h2>
       </div>
       <ol className="mt-4 divide-y divide-line-subtle">
-        {stages.map((stage, idx) => (
-          <li
-            key={`${stage.label}-${idx}`}
-            className="py-3 flex flex-col sm:flex-row sm:items-baseline justify-between gap-2"
-          >
-            <div>
-              <div className="text-sm font-semibold text-ink">
-                {stage.label}
-              </div>
-              {stage.detail && (
-                <div className="text-xs text-ink-secondary mt-0.5">
-                  {stage.detail}
+        {stages.map((stage, idx) => {
+          const statusLabel = stageStatusLabel(stage, idx === stages.length - 1);
+          return (
+            <li
+              key={`${stage.label}-${idx}`}
+              className="py-3 flex flex-col sm:flex-row sm:items-baseline justify-between gap-2"
+            >
+              <div>
+                <div className="text-sm font-semibold text-ink">
+                  {stage.label}
                 </div>
-              )}
-            </div>
-            <div className="flex items-center gap-3 shrink-0 text-xs">
-              {stage.date && (
-                <span className="font-mono text-ink-secondary tabular-nums">
-                  {stage.date}
+                {stage.detail && (
+                  <div className="text-xs text-ink-secondary mt-0.5">
+                    {stage.detail}
+                  </div>
+                )}
+              </div>
+              <div className="flex items-center gap-3 shrink-0 text-xs">
+                {stage.date && (
+                  <span className="font-mono text-ink-secondary tabular-nums">
+                    {stage.date}
+                  </span>
+                )}
+                <span
+                  className={`font-semibold ${
+                    statusLabel === 'Current' ? 'text-link' : 'text-ink-muted'
+                  }`}
+                >
+                  {statusLabel}
                 </span>
-              )}
-              <span
-                className={`font-semibold ${
-                  stage.status === 'current' ? 'text-link' : 'text-ink-muted'
-                }`}
-              >
-                {stage.status === 'current'
-                  ? 'Current'
-                  : stage.status === 'complete'
-                    ? 'Recorded'
-                    : 'Connected'}
-              </span>
-            </div>
-          </li>
-        ))}
+              </div>
+            </li>
+          );
+        })}
       </ol>
     </Card>
   );
 }
 
-export function DossierTwoHopSection({
-  dossier,
-}: {
-  dossier: LiveArchetypeDossier;
-}) {
-  if (
-    dossier.inConnectionGraph ||
-    !dossier.notableTwoHopPaths ||
-    dossier.notableTwoHopPaths.length === 0
-  ) {
-    return null;
-  }
-
-  return (
-    <Card as="section">
-      <div className="flex flex-wrap items-baseline justify-between gap-2 pb-3 border-b border-line-subtle">
-        <div>
-          <h2 className="font-editorial font-normal text-xl sm:text-2xl text-ink">
-            Notable two-step connections
-          </h2>
-          <p className="mt-1 text-sm text-ink-secondary">
-            Indirect ties through shared people, PACs, or organizations (excluding broad shared institutions).
-          </p>
-        </div>
-        <span className="text-xs text-ink-muted">
-          Top{' '}
-          <span className="font-mono tabular-nums">
-            {dossier.notableTwoHopPaths.length}
-          </span>{' '}
-          indirect links
-        </span>
-      </div>
-
-      <div className="mt-4 divide-y divide-line-subtle">
-        {dossier.notableTwoHopPaths.map((path) => (
-          <div
-            key={path.id}
-            className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 py-3"
-          >
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                <StatusBadge tone="ok">
-                  {formatRelationshipLabel(path.firstEdge.relationshipType)}
-                </StatusBadge>
-                <span className="text-ink-muted">via</span>
-                <CivicLink
-                  text={path.via.label}
-                  destination={
-                    dossier.destinations?.[path.via.id] ?? { kind: 'none' }
-                  }
-                  className="font-semibold text-ink"
-                />
-                <span className="text-ink-muted" aria-hidden="true">
-                  →
-                </span>
-                <StatusBadge tone="info">
-                  {formatRelationshipLabel(path.secondEdge.relationshipType)}
-                </StatusBadge>
-                {path.hasConflict && (
-                  <StatusBadge tone="info">Source disagreement</StatusBadge>
-                )}
-              </div>
-              <div className="mt-1 text-sm font-semibold text-ink">
-                <CivicLink
-                  text={path.target.label}
-                  destination={
-                    dossier.destinations?.[path.target.id] ?? { kind: 'none' }
-                  }
-                  className="font-semibold"
-                />
-                <span className="ml-2 text-xs font-normal text-ink-muted">
-                  (
-                  <span className="font-mono tabular-nums">
-                    {path.target.degree}
-                  </span>{' '}
-                  {path.target.degree === 1 ? 'link' : 'links'})
-                </span>
-              </div>
-              {(path.firstEdge.roleDetail || path.secondEdge.roleDetail) && (
-                <p className="mt-0.5 text-xs text-ink-secondary">
-                  {[path.firstEdge.roleDetail, path.secondEdge.roleDetail]
-                    .filter(Boolean)
-                    .join(' · ')}
-                </p>
-              )}
-            </div>
-          </div>
-        ))}
-      </div>
-    </Card>
-  );
+/**
+ * Retired: the connection tracer shows these two-step links for every record in
+ * the graph, and no other record has any. Kept as an empty component only until
+ * LiveArchetypeView stops rendering it.
+ */
+export function DossierTwoHopSection(_props: { dossier: LiveArchetypeDossier }) {
+  return null;
 }
