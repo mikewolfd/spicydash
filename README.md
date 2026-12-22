@@ -43,6 +43,8 @@ There is no CI service, so nothing below runs by itself.
 | `npm run lint` | The type check alone. |
 | `npm test` | The unit tests alone. |
 
+`npm run check:all` runs everything below as well.
+
 `npm run check` does not touch the running site. These do, and they need the live catalog. Run them before a release.
 
 | Command | What it is for |
@@ -52,6 +54,7 @@ There is no CI service, so nothing below runs by itself.
 | `npm run check:ia` | Navigation, breadcrumbs, dead links, and no page that opens with a table. |
 | `npm run check:visual` | Layout, text size, contrast and touch size on phone, tablet and desktop. |
 | `npm run check:schemas` | Do the columns the server asks for still exist in the live tables? |
+| `npm run check:data` | Do about 50 figures and links on the site match the source tables? |
 | `npm run check:coverage` | Do sample profiles load, and do they avoid showing 0 for data that was not read? |
 
 `check:ux`, `check:ia` and `check:visual` need a Chromium browser for Playwright. Each script says at the top exactly what it covers.

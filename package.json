@@ -3,25 +3,28 @@
   "private": true,
   "version": "1.0.0",
   "type": "module",
+  "engines": {
+    "node": ">=22.12"
+  },
   "scripts": {
-    "dev": "tsx server.ts",
-    "start": "node --import tsx server.ts",
+    "dev": "NODE_ENV=development tsx server.ts",
+    "start": "NODE_ENV=production node --import tsx server.ts",
     "test": "node --import tsx --test --test-timeout=15000 'src/server/**/*.test.ts' 'src/utils/*.test.ts' 'scripts/*.test.ts' 'src/components/**/*.test.tsx' 'src/hooks/*.test.ts' 'src/hooks/*.test.tsx'",
     "build": "vite build",
-    "preview": "vite preview",
-    "clean": "rm -rf dist server.js",
+    "clean": "rm -rf dist",
     "lint": "tsc --noEmit",
-    "check": "tsx scripts/check-standards.ts && npm run lint && npm test && npm run build && tsx scripts/check-bundle.ts",
+    "check": "npm run check:docs && tsx scripts/check-standards.ts && npm run lint && npm test && npm run build && tsx scripts/check-bundle.ts",
+    "check:docs": "tsx scripts/generate-dag.ts --check && tsx scripts/generate-data-coverage.ts --check",
     "check:visual": "tsx scripts/check-visual.ts",
     "check:schemas": "tsx scripts/check-schemas.ts",
     "check:coverage": "tsx scripts/check-coverage.ts",
     "check:search": "tsx scripts/check-search.ts",
     "check:ux": "tsx scripts/check-ux.ts",
     "check:ia": "tsx scripts/check-ia.ts",
-    "precompute:trails": "tsx scripts/precompute-trails.ts"
+    "check:data": "tsx scripts/check-data.ts",
+    "check:all": "npm run check && npm run check:schemas && npm run check:coverage && npm run check:data && npm run check:search && npm run check:ux && npm run check:ia && npm run check:visual"
   },
   "dependencies": {
-    "@google/genai": "^2.4.0",
     "@tailwindcss/vite": "^4.3.3",
     "@vitejs/plugin-react": "^6.1.1",
     "dotenv": "^17.2.3",
@@ -29,9 +32,9 @@
     "hyparquet": "^1.35.1",
     "hyparquet-compressors": "^1.1.5",
     "lucide-react": "^0.546.0",
-    "motion": "^12.23.24",
     "react": "^19.0.1",
     "react-dom": "^19.0.1",
+    "tsx": "^4.21.0",
     "vite": "^8.3.0"
   },
   "devDependencies": {
@@ -44,7 +47,6 @@
     "happy-dom": "^21.0.4",
     "playwright": "^1.66.1",
     "tailwindcss": "^4.3.3",
-    "tsx": "^4.21.0",
     "typescript": "^7.0.2"
   }
 }
