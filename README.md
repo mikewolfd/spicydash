@@ -35,11 +35,11 @@ NODE_ENV=production npm start
 
 ## Checks
 
-There is no CI service, so nothing below runs by itself.
+GitHub runs `npm run check` on every pull request and on `main`. The checks that need the live catalog run every Monday, and can be started by hand under Actions, "Live data checks". Those can fail because the data changed and not the code, so they do not hold up a pull request.
 
 | Command | What it does |
 | --- | --- |
-| `npm run check` | `check:docs`, the standards scan, type check, unit tests, production build and script size limit. Run it before every merge. |
+| `npm run check` | `check:docs`, the standards scan, type check, unit tests, production build and script size limit. Must pass before a merge. |
 | `npm run check:docs` | Do the generated import list and data-coverage table still match the code? If not, run `npx tsx scripts/generate-dag.ts` and `npx tsx scripts/generate-data-coverage.ts` and commit the result. |
 | `npm run lint` | The type check alone. |
 | `npm test` | The unit tests alone. |
@@ -57,6 +57,7 @@ There is no CI service, so nothing below runs by itself.
 | `npm run check:schemas` | Do the columns the server asks for still exist in the live tables? |
 | `npm run check:data` | Do about 50 figures and links on the site match the source tables? |
 | `npm run check:links` | Do our links to official sites still open? Run it on a schedule: it asks other sites. `check:all` leaves it out. |
+| `npm run measure:server` | How long does the server take to load, and how much memory does it need? Linux only. |
 | `npm run check:coverage` | Do sample profiles load, and do they avoid showing 0 for data that was not read? |
 
 `check:ux`, `check:ia` and `check:visual` need a Chromium browser for Playwright. Each script says at the top exactly what it covers.

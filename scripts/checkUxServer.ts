@@ -18,6 +18,8 @@ const READY_TIMEOUT_MS = 240_000;
 export interface ProductionDistTarget {
   baseUrl: string;
   description: string;
+  /** The server's process id. */
+  pid: number;
   close: () => Promise<void>;
 }
 
@@ -122,6 +124,8 @@ export async function startServerProcess(args: string[], timeoutMs?: number): Pr
   child.stderr?.on('data', (chunk: Buffer) => {
     errorText = (errorText + chunk.toString('utf8')).slice(-4_000);
   });
+  if (child.pid === undefined) throw new Error('The server process could not be started');
+  const pid = child.pid;
   const exitReason = () =>
     child.exitCode === null && child.signalCode === null
       ? null
@@ -132,7 +136,7 @@ export async function startServerProcess(args: string[], timeoutMs?: number): Pr
     await stopChild(child);
     throw err;
   }
-  return { baseUrl, description: `a new server for this checkout at ${baseUrl}`, close: () => stopChild(child) };
+  return { baseUrl, description: `a new server for this checkout at ${baseUrl}`, pid, close: () => stopChild(child) };
 }
 
 export async function startProductionDistTarget(): Promise<ProductionDistTarget> {

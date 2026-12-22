@@ -23,6 +23,7 @@
     "check:ia": "tsx scripts/check-ia.ts",
     "check:data": "tsx scripts/check-data.ts",
     "check:all": "npm run check && npm run check:schemas && npm run check:coverage && npm run check:data && npm run check:search && npm run check:ux && npm run check:ia && npm run check:visual",
+    "measure:server": "tsx scripts/measure-server.ts",
     "check:links": "tsx scripts/check-links.ts"
   },
   "dependencies": {

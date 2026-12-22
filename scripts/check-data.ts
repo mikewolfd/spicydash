@@ -16,6 +16,7 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ALL_ARCHETYPES } from '../src/data/archetypeRegistry.ts';
+import { getBillPublisherSummary } from '../src/server/dossiers/archetypes/billDiffDossier.ts';
 import { getArchetypeDossier } from '../src/server/dossiers/registry.ts';
 import { queryDashboardExplorer } from '../src/server/explorers/explorerService.ts';
 import { getCrsTopicBriefing } from '../src/server/crsTopicService.ts';
@@ -57,6 +58,7 @@ function openSite(): SiteView {
     record: (archetype, key) => record(`${archetype}\u0000${key}`),
     dashboard,
     allDashboards: async () => listDashboards(await getAllLiveInsights()),
+    billSummary: async (key) => (await getBillPublisherSummary(key)).summaryText,
     topicBillsThisCongress: async (slug) => {
       const stat = (await getCrsTopicBriefing(slug))?.stats.find((s) => /Congress bills$/.test(s.label));
       return stat ? { kind: 'figure', text: stat.value, numericValue: stat.numericValue } : null;

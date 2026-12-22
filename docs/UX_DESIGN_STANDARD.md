@@ -411,7 +411,7 @@ Targets measured on a `390px` viewport (simulated mid-tier phone / 4× CPU slowd
 
 ## 16. Enforcement
 
-No CI service runs these; someone has to. Each script lists its exact cases at the top of the file, and that list is what a pass covers.
+GitHub runs `npm run check` on every pull request, and the checks that need live data every Monday or when started by hand (`.github/workflows/live-data.yml`). Each script lists its exact cases at the top of the file, and that list is what a pass covers.
 
 | Command | What it is for | Needs |
 |---|---|---|
