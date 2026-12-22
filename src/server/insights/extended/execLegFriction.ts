@@ -13,6 +13,7 @@ import {
   type ExtendedInsightContext,
   type ExtendedTableSlice,
 } from './extendedHelpers.ts';
+import { partOf, takeawayList } from '../findings.ts';
 
 export function transformExecLegFriction(
   base: InsightDashboard,
@@ -26,6 +27,7 @@ export function transformExecLegFriction(
   ).size;
 
   const byPresident = topCounts(eos.rows, 'president_name', 'Unspecified');
+  const topPresident = byPresident.find((p) => p.key !== 'Unspecified');
   const recentEos = [...eos.rows]
     .filter((r) => str(r.title) || str(r.executive_order_number))
     .sort((a, b) => {
@@ -111,11 +113,11 @@ export function transformExecLegFriction(
     cardHeadline: `${distinctEoNumbers.toLocaleString('en-US')} distinct executive orders (${eos.totalRows.toLocaleString('en-US')} observations) and ${sapCount.toLocaleString('en-US')} SAPs`,
     cardSummary: `Browse ${distinctEoNumbers.toLocaleString('en-US')} executive orders by signing date and read the White House position on selected bills.`,
     whyItMatters: `Executive orders and formal White House Statements of Administration Policy document presidential directives and positions on pending bills.`,
-    takeaways: [
-      `${distinctEoNumbers.toLocaleString('en-US')} distinct executive order numbers across ${eos.totalRows.toLocaleString('en-US')} observation rows in executive_order_observations.`,
-      `Most recent dated order: ${latestEoSummary}.`,
-      `${sapCount.toLocaleString('en-US')} White House Statements of Administration Policy are indexed in administration_policy_statements.`,
-    ],
+    takeaways: takeawayList(
+      topPresident &&
+        `${topPresident.key} has the most records in this archive: ${partOf(topPresident.count, eos.totalRows, 'records')}. One order can have more than one record.`,
+      latestEo && latestSigned && `The most recent order with a date is ${latestEoSummary}.`
+    ),
     stats: [
       {
         label: 'Distinct order numbers',
@@ -147,16 +149,16 @@ export function transformExecLegFriction(
     ],
     comparisonChart: {
       id: 'exec-orders-by-president',
-      title: 'Executive order observations by president',
-      subtitle: `Counts across all ${eos.totalRows.toLocaleString('en-US')} rows in executive_order_observations.`,
+      title: 'Executive order records by president',
+      subtitle: `All ${eos.totalRows.toLocaleString('en-US')} records in the archive. One order can have more than one record.`,
       sourceTable: 'executive_order_observations',
-      primarySeriesName: 'Observations',
+      primarySeriesName: 'Records',
       unit: 'count',
       points: makeBars(
         byPresident.map((p) => ({
           label: p.key,
           value: p.count,
-          valueLabel: `${p.count.toLocaleString('en-US')} rows`,
+          valueLabel: `${p.count.toLocaleString('en-US')} records`,
         }))
       ),
     },
@@ -164,7 +166,7 @@ export function transformExecLegFriction(
       {
         id: 'exec-recent-orders',
         title: 'Recent executive order records',
-        subtitle: `Sorted by signing date descending (undated rows last) across all ${eos.totalRows.toLocaleString('en-US')} observations.`,
+        subtitle: 'Newest signing date first. Orders without a date come last.',
         sourceTable: 'executive_order_observations',
         columns: [
           { key: 'eo', label: 'Order number', mono: true, officialIdType: 'eo' },

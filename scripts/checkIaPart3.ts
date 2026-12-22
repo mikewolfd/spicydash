@@ -20,6 +20,7 @@ interface InsightPayloadLike {
   ddkTables?: { tableName?: string }[];
   tables?: { rows?: { cellDestinations?: Record<string, DestLike>; rowDestination?: DestLike }[] }[];
   comparisonChart?: { points?: { destination?: DestLike }[] };
+  supportingCharts?: { points?: { destination?: DestLike }[] }[];
   moneyItems?: { destination?: DestLike }[];
 }
 
@@ -39,7 +40,9 @@ function collectInsightDests(
       for (const cd of Object.values(row.cellDestinations ?? {})) collectDest(out, cd);
     }
   }
-  for (const pt of insight.comparisonChart?.points ?? []) collectDest(out, pt.destination);
+  for (const chart of [insight.comparisonChart, ...(insight.supportingCharts ?? [])]) {
+    for (const pt of chart?.points ?? []) collectDest(out, pt.destination);
+  }
   for (const mi of insight.moneyItems ?? []) collectDest(out, mi.destination);
 }
 

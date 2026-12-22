@@ -1,8 +1,10 @@
 import type { DdkTableRef } from '../../../types/navigation.ts';
 import type { InsightDashboard } from '../../../types/entities.ts';
+import type { ComparisonPoint } from '../../../types/visualizations.ts';
 import { formatRelationshipLabel } from '../../../utils/formatters.ts';
 import { sourceTables, witnessMeasures } from '../../dashboardSources.ts';
 import type { MultiCatalogDataCache, WitnessDecisionRow } from '../../graph/graphTypes.ts';
+import { makeBars } from '../extended/extendedHelpers.ts';
 
 export const EXPANDED_GRAPH_INSIGHT_IDS = [
   'insight-agency-lineage',
@@ -18,6 +20,34 @@ export const EXPANDED_GRAPH_INSIGHT_IDS = [
 
 export type ExpandedGraphInsightId = (typeof EXPANDED_GRAPH_INSIGHT_IDS)[number];
 
+/** An organization or person at one end of many relationship records. */
+interface LinkHub {
+  label: string;
+  count: number;
+}
+
+interface ParentHub extends LinkHub {
+  relationshipType: string;
+  type: string;
+  conflicts: number;
+}
+
+interface OwnerHub extends LinkHub {
+  relType: string;
+  sample: string;
+}
+
+interface CommitteeHub extends LinkHub {
+  relationshipType: string;
+  role: string;
+  active: number;
+}
+
+interface TestimonyHub extends LinkHub {
+  current: number;
+  role: string;
+}
+
 export interface ExpandedGraphHydrationContext {
   data: MultiCatalogDataCache;
   relCounts: Record<string, number>;
@@ -32,10 +62,11 @@ export interface ExpandedGraphHydrationContext {
   topTitles: [string, number][];
   schemeNameMap: Map<string, string>;
   topSchemes: [string, number][];
-  parentHubs: Map<string, { label: string; type: string; count: number; conflicts: number }>;
-  ownerHubs: Map<string, { label: string; relType: string; count: number; sample: string }>;
-  jfcHubs: Map<string, { label: string; role: string; count: number; active: number }>;
-  hearingHubs: Map<string, { label: string; count: number; current: number; role: string }>;
+  parentHubs: Map<string, ParentHub>;
+  ownerHubs: Map<string, OwnerHub>;
+  jfcHubs: Map<string, CommitteeHub>;
+  hearingHubs: Map<string, TestimonyHub>;
+  formerOfficialHubs: Map<string, LinkHub>;
   acceptedWitnessRows: WitnessDecisionRow[];
   witnessAcceptedCount: number;
   distinctWitnessCount: number;
@@ -46,6 +77,23 @@ export type ExpandedInsightHydrator = (
   base: InsightDashboard,
   ctx: ExpandedGraphHydrationContext
 ) => InsightDashboard;
+
+/** Largest hubs first, with a stable order when counts tie. */
+export function rankHubs<T extends LinkHub>(hubs: Map<string, T>): [string, T][] {
+  return Array.from(hubs.entries()).sort(
+    (a, b) => b[1].count - a[1].count || a[1].label.localeCompare(b[1].label, 'en-US')
+  );
+}
+
+export function hubBars(hubs: [string, LinkHub][], noun: string): ComparisonPoint[] {
+  return makeBars(
+    hubs.map(([, hub]) => ({
+      label: hub.label,
+      value: hub.count,
+      valueLabel: `${hub.count.toLocaleString('en-US')} ${hub.count === 1 ? noun : `${noun}s`}`,
+    }))
+  );
+}
 
 export function buildExpandedGraphContext(
   data: MultiCatalogDataCache
@@ -74,22 +122,11 @@ export function buildExpandedGraphContext(
     .sort((a, b) => b[1] - a[1])
     .slice(0, 12);
 
-  const parentHubs = new Map<
-    string,
-    { label: string; type: string; count: number; conflicts: number }
-  >();
-  const ownerHubs = new Map<
-    string,
-    { label: string; relType: string; count: number; sample: string }
-  >();
-  const jfcHubs = new Map<
-    string,
-    { label: string; role: string; count: number; active: number }
-  >();
-  const hearingHubs = new Map<
-    string,
-    { label: string; count: number; current: number; role: string }
-  >();
+  const parentHubs = new Map<string, ParentHub>();
+  const ownerHubs = new Map<string, OwnerHub>();
+  const jfcHubs = new Map<string, CommitteeHub>();
+  const hearingHubs = new Map<string, TestimonyHub>();
+  const formerOfficialHubs = new Map<string, LinkHub>();
 
   for (const e of data.edges) {
     if (
@@ -99,6 +136,7 @@ export function buildExpandedGraphContext(
       const k = `${e.objectId}|${e.relationshipType}`;
       const prev = parentHubs.get(k) ?? {
         label: e.objectLabel,
+        relationshipType: e.relationshipType,
         type: formatRelationshipLabel(e.relationshipType),
         count: 0,
         conflicts: 0,
@@ -131,6 +169,7 @@ export function buildExpandedGraphContext(
       const k = `${e.objectId}|${e.relationshipType}`;
       const prev = jfcHubs.get(k) ?? {
         label: e.objectLabel,
+        relationshipType: e.relationshipType,
         role: formatRelationshipLabel(e.relationshipType),
         count: 0,
         active: 0,
@@ -150,6 +189,12 @@ export function buildExpandedGraphContext(
       prev.count += 1;
       if (e.isCurrent) prev.current += 1;
       hearingHubs.set(e.objectId, prev);
+    }
+
+    if (e.relationshipType === 'former_official_of') {
+      const prev = formerOfficialHubs.get(e.objectId) ?? { label: e.objectLabel, count: 0 };
+      prev.count += 1;
+      formerOfficialHubs.set(e.objectId, prev);
     }
   }
 
@@ -181,6 +226,7 @@ export function buildExpandedGraphContext(
     ownerHubs,
     jfcHubs,
     hearingHubs,
+    formerOfficialHubs,
     acceptedWitnessRows,
     witnessAcceptedCount: acceptedWitnessRows.length,
     distinctWitnessCount,

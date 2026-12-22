@@ -13,6 +13,7 @@ import {
   type ExtendedInsightContext,
   type ExtendedTableSlice,
 } from './extendedHelpers.ts';
+import { partOf, takeawayList } from '../findings.ts';
 
 export function transformLoperBrightRisk(
   base: InsightDashboard,
@@ -26,12 +27,12 @@ export function transformLoperBrightRisk(
   const dates = spanOf(
     cfrRefs.rows.map((r) => formatIsoDate(r.publication_date))
   );
-  const tableSource = dockets.rows
-    .filter((r) =>
-      /\b(?:APA|administrative procedures? act|review (?:or appeal )?of agency)\b/i.test(
-        str(r.nature_of_suit)
-      )
+  const reviewDockets = dockets.rows.filter((r) =>
+    /\b(?:APA|administrative procedures? act|review (?:or appeal )?of agency)\b/i.test(
+      str(r.nature_of_suit)
     )
+  );
+  const tableSource = [...reviewDockets]
     .sort((a, b) =>
       formatIsoDate(b.date_filed).localeCompare(formatIsoDate(a.date_filed))
     )
@@ -55,6 +56,12 @@ export function transformLoperBrightRisk(
     dataSource: 'live',
     cardHeadline: `${formatRowCount(cfrSectionsTotal)} CFR sections and ${formatRowCount(cfrRefs.totalRows)} Federal Register citations`,
     cardSummary: `Federal Register documents cited the Code of Federal Regulations ${cfrRefs.totalRows.toLocaleString('en-US')} times from ${dates}. The court records below form a separate collection.`,
+    takeaways: takeawayList(
+      byCfrTitle[0] &&
+        `CFR Title ${byCfrTitle[0].key} is cited most often: ${partOf(byCfrTitle[0].count, cfrRefs.totalRows, 'references')}.`,
+      reviewDockets.length > 0 &&
+        `${partOf(reviewDockets.length, dockets.totalRows, 'selected court dockets')} are classified as review of agency action.`
+    ),
     stats: [
       {
         label: 'CFR section records',

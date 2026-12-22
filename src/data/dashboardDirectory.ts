@@ -161,18 +161,16 @@ export const DASHBOARD_DIRECTORY_30: InsightDashboard[] = [
     taskId: 'T15',
     pillar: 'ethics',
     servingTable: 'S11 macro_insight_panels',
-    kicker: 'Ethics · Witness Matches + Financial Disclosures',
+    kicker: 'Ethics · Witness Matches',
     accentClass: 'text-ink-secondary',
-    title: 'Witness appearances and financial disclosures',
+    title: 'Hearing witnesses matched to registered lobbyists',
     cardSummary:
-      'Congressional witness appearances matched to lobbying disclosures alongside House, Senate, and judicial financial filings.',
+      'Congressional witness appearances matched to people registered as Senate lobbyists.',
     searchKeywords: [
       'revolving door',
       'ethics',
       'witnesses',
-      'stock trades',
-      'disclosures',
-      'stock act',
+      'lobbyists',
     ],
   }),
   makeDirectoryEntry({

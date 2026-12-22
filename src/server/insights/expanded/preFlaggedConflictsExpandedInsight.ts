@@ -1,31 +1,64 @@
 import type { InsightDashboard } from '../../../types/entities.ts';
 import { extractConflictTriangles } from '../../../utils/graphKernel.ts';
 import { measuredCounts } from '../../dashboardSources.ts';
-import type { ExpandedGraphHydrationContext } from './expandedGraphHelpers.ts';
+import { partOf, rankingOr, takeawayList } from '../findings.ts';
+import {
+  hubBars,
+  rankHubs,
+  type ExpandedGraphHydrationContext,
+} from './expandedGraphHelpers.ts';
 
 export function hydratePreFlaggedConflictsInsight(
   base: InsightDashboard,
   ctx: ExpandedGraphHydrationContext
 ): InsightDashboard {
-  const { data, relCounts, relationshipSources, relationshipsTable, entitiesDate } = ctx;
+  const {
+    data,
+    relCounts,
+    formerOfficialHubs,
+    relationshipSources,
+    relationshipsTable,
+    nowSuffix,
+    entitiesDate,
+  } = ctx;
   const conflicts = data.conflictEdgeCount;
   const currentConflicts = data.edges.filter((e) => e.conflict && e.isCurrent).length;
   const former = relCounts.former_official_of ?? 0;
   const conflictSample = extractConflictTriangles(data.edges, 18);
+  const officeRanking = rankHubs(formerOfficialHubs);
+  const topOffice = officeRanking[0]?.[1];
 
   return {
     ...base,
     title: base.title,
     ddkTables: relationshipSources,
-    comparisonChart: measuredCounts(
-      'Source-disagreement records by status',
-      'A data flag indicates a disagreement between source records. It does not establish misconduct.',
-      relationshipsTable,
-      [
-        ['Current', currentConflicts, 'Marked current in source data'],
-        ['Other', conflicts - currentConflicts, 'Not marked current'],
-      ]
-    ).comparisonChart,
+    comparisonChart: rankingOr(
+      {
+        id: 'former-official-office-ranking',
+        title: 'Offices named most often by former officials',
+        subtitle: `Prior government service disclosed on lobbying filings${nowSuffix}. One person can have several links.`,
+        variant: 'horizontal',
+        primarySeriesName: 'Former-official links',
+        unit: 'count',
+        sourceTable: relationshipsTable,
+        points: hubBars(officeRanking, 'link'),
+      },
+      measuredCounts(
+        'Source-disagreement records by status',
+        'A data flag indicates a disagreement between source records. It does not establish misconduct.',
+        relationshipsTable,
+        [
+          ['Current', currentConflicts, 'Marked current in source data'],
+          ['Other', conflicts - currentConflicts, 'Not marked current'],
+        ]
+      ).comparisonChart
+    ),
+    takeaways: takeawayList(
+      topOffice &&
+        `Former officials name ${topOffice.label} most often: ${partOf(topOffice.count, former, 'links')}.`,
+      conflicts > 0 &&
+        `Two public sources disagree on ${conflicts.toLocaleString('en-US')} relationship records, and ${currentConflicts.toLocaleString('en-US')} of those are marked current. A disagreement is not a finding of misconduct.`
+    ),
     dataSource: 'live',
     releaseId: data.entitiesRelease,
     updatedDate: entitiesDate,

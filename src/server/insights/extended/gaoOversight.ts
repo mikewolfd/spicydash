@@ -13,6 +13,7 @@ import {
   type ExtendedInsightContext,
   type ExtendedTableSlice,
 } from './extendedHelpers.ts';
+import { partOf, takeawayList } from '../findings.ts';
 
 export function transformGaoOversight(
   base: InsightDashboard,
@@ -33,6 +34,8 @@ export function transformGaoOversight(
     0,
     7
   );
+
+  const topAgency = byAgency.find((a) => a.key !== 'Unspecified agency');
 
   const recentOpen = [...openRecs]
     .sort((a, b) =>
@@ -64,8 +67,6 @@ export function transformGaoOversight(
     };
   });
 
-  const recsScope = `of ${recs.totalRows.toLocaleString('en-US')} tracked recommendations`;
-
   return {
     ...base,
     updatedDate,
@@ -74,11 +75,12 @@ export function transformGaoOversight(
     cardHeadline: `${openRecs.length.toLocaleString('en-US')} open GAO recommendations across ${openAgencySet.size.toLocaleString('en-US')} recipients`,
     cardSummary: `${openRecs.length.toLocaleString('en-US')} recommendations are listed as open across ${openReportSet.size.toLocaleString('en-US')} reports. Review the actions GAO recommended and who received them.`,
     whyItMatters: `Recommendations listed as open track unresolved GAO audit items separately from the full historical GAO report archive.`,
-    takeaways: [
-      `${openRecs.length.toLocaleString('en-US')} ${recsScope} are listed as open across ${openAgencySet.size.toLocaleString('en-US')} recipients and ${openReportSet.size.toLocaleString('en-US')} reports (${priorityOpenRecs.length.toLocaleString('en-US')} priority).`,
-      `${byAgency[0]?.key ?? 'Leading agency'} has the highest open count (${(byAgency[0]?.count ?? 0).toLocaleString('en-US')} open recommendations).`,
-      `The separate GAO reports archive holds ${reportsTotal.toLocaleString('en-US')} published audit reports.`,
-    ],
+    takeaways: takeawayList(
+      topAgency &&
+        `${topAgency.key} has the most open recommendations: ${partOf(topAgency.count, openRecs.length, 'open')}.`,
+      priorityOpenRecs.length > 0 &&
+        `GAO marks ${partOf(priorityOpenRecs.length, openRecs.length, 'open recommendations')} as priority.`
+    ),
     stats: [
       {
         label: 'Open recommendations',

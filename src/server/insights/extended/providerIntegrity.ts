@@ -3,6 +3,7 @@ import { formatUsdCompact } from '../../../utils/formatters.ts';
 import { readFilteredReleaseTable } from '../../core/parquetSlice.ts';
 import { openPaymentsTotals } from '../../publishedSummaries.ts';
 import { makeBars, type ExtendedInsightContext } from './extendedHelpers.ts';
+import { takeawayList } from '../findings.ts';
 
 export function transformProviderIntegrity(
   base: InsightDashboard,
@@ -28,12 +29,20 @@ export function transformProviderIntegrity(
     },
   ]);
 
+  const topState = states[0];
+
   const dashboard: InsightDashboard = {
     ...base,
     updatedDate,
     releaseId,
     dataSource: 'live',
     stats,
+    takeaways: takeawayList(
+      topState &&
+        `Clinicians in ${topState.state} received the most in general payments: ${formatUsdCompact(topState.amount)} across ${topState.payments.toLocaleString('en-US')} payments in ${year}.`,
+      general.payments > 0 &&
+        `The average general payment nationwide was ${formatUsdCompact(Math.round(general.amount / general.payments))}. A clinician can receive many.`
+    ),
     cardHeadline: `${formatUsdCompact(general.amount)} in general payments to clinicians in ${year}`,
     cardSummary: `Compare general payments by recipient state with national totals for general and research payments in ${year}.`,
     plainSummary: scope,

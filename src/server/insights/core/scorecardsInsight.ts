@@ -17,6 +17,7 @@ import {
   type ScorecardPublisherRow,
   type ScorecardRatingRow,
 } from './coreTypes.ts';
+import { takeawayList } from '../findings.ts';
 
 interface ScoredMember {
   bio: string;
@@ -268,6 +269,10 @@ export function buildScorecardsInsight(
     })
     .slice(0, 8);
 
+  const ratingGap = (pt: ComparisonPoint) =>
+    Math.abs(pt.primaryValue - (pt.secondaryValue ?? pt.primaryValue));
+  const widestGroup = [...chartPoints].sort((a, b) => ratingGap(b) - ratingGap(a))[0];
+
   const memberRows: DataTableRow[] = closestRatings.map((m) => ({
     id: `live-sc-${m.bio}`,
     cells: {
@@ -298,7 +303,11 @@ export function buildScorecardsInsight(
       'Each group selects its own votes, time period and scoring method.',
     whyItMatters:
       'A small gap between these ratings cannot establish bipartisan voting.',
-    takeaways: [],
+    takeaways: takeawayList(
+      widestGroup &&
+        `The widest average gap is among ${widestGroup.label}: ${widestGroup.primaryLabel} and ${widestGroup.secondaryLabel}.`,
+      `${closestRatings[0].name} has the closest pair of ratings, ${closestRatings[0].lcv}% from LCV and ${closestRatings[0].heritage}% from Heritage Action. Each group picks its own votes, so close scores do not show bipartisan voting.`
+    ),
     stats: [
       {
         label: 'Scorecard publishers',

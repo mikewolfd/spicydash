@@ -1,4 +1,4 @@
-import type { DataTableRow } from '../../../types/visualizations.ts';
+import type { ComparisonChartSection, DataTableRow } from '../../../types/visualizations.ts';
 import type { InsightDashboard } from '../../../types/entities.ts';
 import {
   asNumber as num,
@@ -13,6 +13,7 @@ import {
   type ExtendedInsightContext,
   type ExtendedTableSlice,
 } from './extendedHelpers.ts';
+import { partOf, takeawayList } from '../findings.ts';
 
 export function transformContractingAtlas(
   base: InsightDashboard,
@@ -117,6 +118,40 @@ export function transformContractingAtlas(
     leases.rows.map((r) => formatIsoDate(r.snapshot_date))
   );
 
+  const recipientRanking: ComparisonChartSection = {
+    id: 'contracting-recipients',
+    title: 'Recipients with the largest net awards',
+    subtitle: `Awards minus later reductions in the ${txScopePhrase}. This is a sample, not nationwide spending.`,
+    sourceTable: 'usaspending_transactions',
+    primarySeriesName: 'Net obligations',
+    unit: 'usd',
+    points: makeBars(
+      topRecipients
+        .filter((r) => r.netObligated > 0)
+        .map((r) => ({
+          label: r.name,
+          meta: `${r.awards.size.toLocaleString('en-US')} ${r.awards.size === 1 ? 'award' : 'awards'}`,
+          value: r.netObligated,
+          valueLabel: formatUsdCompact(r.netObligated),
+        }))
+    ),
+  };
+  const leaseRanking: ComparisonChartSection = {
+    id: 'contracting-leases-state',
+    title: 'GSA federal leases by state',
+    subtitle: `The seven largest state totals in the ${leaseDates} inventory. Counts include all listed leases, regardless of expiration date.`,
+    sourceTable: 'gsa_iolp_leases',
+    primarySeriesName: 'GSA leases',
+    unit: 'count',
+    points: makeBars(
+      leasesByState.map((s) => ({
+        label: s.key,
+        value: s.count,
+        valueLabel: `${s.count.toLocaleString('en-US')} leases`,
+      }))
+    ),
+  };
+
   return {
     ...base,
     updatedDate,
@@ -125,10 +160,14 @@ export function transformContractingAtlas(
     cardHeadline: `${formatUsdCompact(totalNetObligated)} net in ${txScopePhrase} and ${leases.totalRows.toLocaleString('en-US')} GSA leases`,
     cardSummary: `This USAspending sample covers ${distinctAwards.size.toLocaleString('en-US')} awards from ${agencyLabel} in ${fyLabel}. The nationwide GSA lease inventory is separate.`,
     whyItMatters: `This view separates the catalog's bounded USAspending assistance extract (${txScopePhrase}) from the full nationwide GSA building lease inventory.`,
-    takeaways: [
-      `Net obligations in the USAspending extract total ${formatUsdCompact(totalNetObligated)} across ${txs.totalRows.toLocaleString('en-US')} transactions (including ${negativeAdjustmentCount} downward adjustments), ${distinctAwards.size.toLocaleString('en-US')} distinct awards, and ${distinctUeis.size.toLocaleString('en-US')} recipient UEIs.`,
-      `All ${leases.totalRows.toLocaleString('en-US')} GSA building leases are counted separately, led by ${leasesByState.slice(0, 3).map((s) => `${s.key} (${s.count})`).join(', ')}.`,
-    ],
+    takeaways: takeawayList(
+      topRecipients[0] &&
+        `${topRecipients[0].name} received the most in this sample: ${formatUsdCompact(topRecipients[0].netObligated)} net across ${topRecipients[0].awards.size.toLocaleString('en-US')} ${topRecipients[0].awards.size === 1 ? 'award' : 'awards'}.`,
+      negativeAdjustmentCount > 0 &&
+        `${partOf(negativeAdjustmentCount, txs.totalRows, 'transactions')} reduced an earlier award. The net totals already subtract them.`,
+      leasesByState[0] &&
+        `${leasesByState[0].key} has the most federal building leases: ${partOf(leasesByState[0].count, leases.totalRows, 'leases')}.`
+    ),
     stats: [
       {
         label: 'Net obligations (extract)',
@@ -162,21 +201,8 @@ export function transformContractingAtlas(
         stafferNote: 'Full-table state counts in gsa_iolp_leases',
       },
     ],
-    comparisonChart: {
-      id: 'contracting-leases-state',
-      title: 'GSA federal leases by state',
-      subtitle: `The seven largest state totals in the ${leaseDates} inventory. Counts include all listed leases, regardless of expiration date.`,
-      sourceTable: 'gsa_iolp_leases',
-      primarySeriesName: 'GSA leases',
-      unit: 'count',
-      points: makeBars(
-        leasesByState.map((s) => ({
-          label: s.key,
-          value: s.count,
-          valueLabel: `${s.count.toLocaleString('en-US')} leases`,
-        }))
-      ),
-    },
+    comparisonChart: recipientRanking.points.length > 0 ? recipientRanking : leaseRanking,
+    supportingCharts: recipientRanking.points.length > 0 ? [leaseRanking] : [],
     tables: [
       {
         id: 'contracting-live-recipients',

@@ -14,6 +14,7 @@ import {
   type ExtendedInsightContext,
   type ExtendedTableSlice,
 } from './extendedHelpers.ts';
+import { partOf, takeawayList } from '../findings.ts';
 
 export function transformJudiciaryPrecedent(
   base: InsightDashboard,
@@ -64,6 +65,12 @@ export function transformJudiciaryPrecedent(
     dataSource: 'live',
     cardHeadline: `${scdbCases.totalRows.toLocaleString('en-US')} Supreme Court decisions and ${formatRowCount(justiceVotesTotal)} justice votes`,
     cardSummary: `The Supreme Court Database covers ${scdbCases.totalRows.toLocaleString('en-US')} decisions from the ${terms} terms. It flags ${alterations.toLocaleString('en-US')} decisions as altering precedent.`,
+    takeaways: takeawayList(
+      alterations > 0 &&
+        `The Supreme Court Database flags ${partOf(alterations, scdbCases.totalRows, 'decisions')} as altering earlier precedent.`,
+      byChief[0] &&
+        `The ${byChief[0].key} Court issued the most decisions: ${partOf(byChief[0].count, scdbCases.totalRows, 'decisions')}. Tenures vary in length.`
+    ),
     stats: [
       {
         label: 'SCOTUS decisions',

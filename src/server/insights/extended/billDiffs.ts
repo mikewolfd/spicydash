@@ -5,6 +5,7 @@ import {
   asString as str,
   formatIsoDate,
 } from '../../../utils/civicPrimitives.ts';
+import { formatBillIdForProse } from '../../../utils/atAGlanceSummary.ts';
 import { formatBillVersionCode } from '../../../utils/civicLabelFormatters.ts';
 import {
   formatVersionDates,
@@ -12,6 +13,7 @@ import {
   type ExtendedInsightContext,
   type ExtendedTableSlice,
 } from './extendedHelpers.ts';
+import { partOf, takeawayList } from '../findings.ts';
 
 export function transformBillDiffs(
   base: InsightDashboard,
@@ -29,9 +31,13 @@ export function transformBillDiffs(
       if (fromDate > latestVersionDate) latestVersionDate = fromDate;
       if (toDate > latestVersionDate) latestVersionDate = toDate;
       if (!fromDate || !toDate) undatedPairs++;
+      const fromVersion = formatBillVersionCode(str(r.from_version_code, 'v1'));
+      const toVersion = formatBillVersionCode(str(r.to_version_code, 'v2'));
       return {
         billId: str(r.bill_id, 'Bill'),
-        transition: `${formatBillVersionCode(str(r.from_version_code, 'v1'))} → ${formatBillVersionCode(str(r.to_version_code, 'v2'))}`,
+        fromVersion,
+        toVersion,
+        transition: `${fromVersion} → ${toVersion}`,
         added: num(r.added_count),
         removed: num(r.removed_count),
         modified: num(r.modified_count),
@@ -43,6 +49,8 @@ export function transformBillDiffs(
     })
     .sort((a, b) => b.totalChurn - a.totalChurn)
     .slice(0, 12);
+
+  const top = largestDiffs[0];
 
   const rows: DataTableRow[] = largestDiffs.map((d, idx) => ({
     id: `diff-${idx}`,
@@ -75,11 +83,12 @@ export function transformBillDiffs(
     cardHeadline: `${diffs.totalRows.toLocaleString('en-US')} bill version comparisons and ${sapCount.toLocaleString('en-US')} policy statements`,
     cardSummary: `Compare ${diffs.totalRows.toLocaleString('en-US')} pairs of bill versions across ${billCount.toLocaleString('en-US')} bills. Each comparison counts sections added, removed or edited.`,
     whyItMatters: `Section-by-section diffs measure exact additions, edits, and deletions between consecutive congressional bill versions.`,
-    takeaways: [
-      `${diffs.totalRows.toLocaleString('en-US')} version-to-version legislative section diffs are indexed in section_diffs.`,
-      `Most section changes ${diffScopeLabel}: ${largestDiffs[0]?.billId ?? 'Top bill'} (${(largestDiffs[0]?.totalChurn ?? 0).toLocaleString('en-US')} sections in ${largestDiffs[0]?.transition ?? 'transition'}).`,
-      `${sapCount.toLocaleString('en-US')} White House Statements of Administration Policy are indexed in administration_policy_statements.`,
-    ],
+    takeaways: takeawayList(
+      top &&
+        `${formatBillIdForProse(top.billId)} changed the most between two versions: ${top.totalChurn.toLocaleString('en-US')} sections were added, edited, or removed from “${top.fromVersion}” to “${top.toVersion}”.`,
+      undatedPairs > 0 &&
+        `${partOf(undatedPairs, diffs.totalRows, 'comparisons')} lack a date for at least one version, so they cannot be placed in time.`
+    ),
     stats: [
       {
         label: 'Version comparisons',

@@ -1,5 +1,6 @@
 import type { InsightDashboard } from '../../../types/entities.ts';
 import { measuredCounts, sourceTables } from '../../dashboardSources.ts';
+import { partOf, takeawayList } from '../findings.ts';
 import type { ExpandedGraphHydrationContext } from './expandedGraphHelpers.ts';
 
 export function hydrateTopicAtlasInsight(
@@ -7,6 +8,8 @@ export function hydrateTopicAtlasInsight(
   ctx: ExpandedGraphHydrationContext
 ): InsightDashboard {
   const { data, refspecDate, schemeNameMap, topSchemes } = ctx;
+  const schemeName = (scheme: string) =>
+    schemeNameMap.get(scheme) || scheme.replace(/^urn:ref:atlas-resource-scheme:/, '');
 
   return {
     ...base,
@@ -26,6 +29,10 @@ export function hydrateTopicAtlasInsight(
     updatedDate: refspecDate,
     cardHeadline: `${data.atlasConcepts.length.toLocaleString('en-US')} vocabulary entries across ${data.atlasSchemes.length} vocabularies`,
     cardSummary: `Compare how Congress, agencies and courts classify the same subject. A term can have several meanings across the ${data.atlasSchemes.length} vocabularies.`,
+    takeaways: takeawayList(
+      topSchemes[0] &&
+        `${schemeName(topSchemes[0][0])} is the largest vocabulary: ${partOf(topSchemes[0][1], data.atlasConcepts.length, 'entries')}.`
+    ),
     comparisonChart: {
       ...base.comparisonChart,
       primarySeriesName: 'Vocabulary entries',
@@ -33,9 +40,7 @@ export function hydrateTopicAtlasInsight(
       title: 'Largest reference lists',
       subtitle: 'Counts include subject terms, codes and other classifications. The same name can appear in more than one list.',
       points: topSchemes.slice(0, 6).map(([scheme, count]) => ({
-        label:
-          schemeNameMap.get(scheme) ||
-          scheme.replace(/^urn:ref:atlas-resource-scheme:/, ''),
+        label: schemeName(scheme),
         primaryValue: count,
         primaryLabel: `${count.toLocaleString('en-US')} entries`,
       })),
@@ -46,14 +51,12 @@ export function hydrateTopicAtlasInsight(
         columns: [
           { key: 'scheme', label: 'Vocabulary' },
           { key: 'branch', label: 'Identifier' },
-          { key: 'concepts', label: 'Entries' },
+          { key: 'concepts', label: 'Entries', align: 'right', mono: true },
         ],
         rows: topSchemes.map(([scheme, count]) => ({
           id: scheme,
           cells: {
-            scheme:
-              schemeNameMap.get(scheme) ||
-              scheme.replace(/^urn:ref:atlas-resource-scheme:/, ''),
+            scheme: schemeName(scheme),
             branch: scheme,
             concepts: count.toLocaleString('en-US'),
           },

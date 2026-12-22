@@ -12,6 +12,7 @@ import {
   type ExtendedInsightContext,
   type ExtendedTableSlice,
 } from './extendedHelpers.ts';
+import { partOf, takeawayList } from '../findings.ts';
 
 export function transformJudicialRecusal(
   base: InsightDashboard,
@@ -63,6 +64,12 @@ export function transformJudicialRecusal(
     dataSource: 'live',
     cardHeadline: `${formatRowCount(disclosures.totalRows)} judicial disclosures and ${formatRowCount(reimbursements.totalRows)} reimbursement entries`,
     cardSummary: `Judges reported ${reimbursements.totalRows.toLocaleString('en-US')} reimbursements in disclosure years ${period}. A filing can include multiple entries for a single trip.`,
+    takeaways: takeawayList(
+      topSponsors[0] &&
+        `Judges name ${topSponsors[0].key} most often as a source of reimbursement: ${partOf(topSponsors[0].count, named.length, 'named entries')}.`,
+      excluded > 0 &&
+        `${partOf(excluded, linked.length, 'reimbursement entries')} have a blank or redacted source.`
+    ),
     stats: [
       {
         label: 'Judge disclosures',

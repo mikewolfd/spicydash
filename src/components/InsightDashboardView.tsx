@@ -18,6 +18,7 @@ import { CatalogTablesBlock } from './blocks/CatalogTablesBlock';
 import { ComparisonChartBlock } from './blocks/ComparisonChartBlock';
 import { DashboardShell } from './blocks/DashboardShell';
 import { DataTableBlock } from './blocks/DataTableBlock';
+import { KeyFindingsBlock } from './blocks/KeyFindingsBlock';
 import { ProportionalBarBlock } from './blocks/ProportionalBarBlock';
 import { ScorecardListBlock } from './blocks/ScorecardListBlock';
 import { UnifiedLiveExplorerBlock } from './blocks/UnifiedLiveExplorerBlock';
@@ -76,7 +77,7 @@ function CollapsedDashboardTableCard({
 }
 
 function ExtraDashboardTablesSection({
-  extraVisualTables,
+  extraTables,
   expandedExtraTables,
   allExtrasOpen,
   onToggleAll,
@@ -86,7 +87,7 @@ function ExtraDashboardTablesSection({
   dataDateLabel,
   fallbackSourceTable,
 }: {
-  extraVisualTables: InsightDashboard['tables'];
+  extraTables: InsightDashboard['tables'];
   expandedExtraTables: Set<string>;
   allExtrasOpen: boolean;
   onToggleAll: () => void;
@@ -96,18 +97,18 @@ function ExtraDashboardTablesSection({
   dataDateLabel?: string;
   fallbackSourceTable?: string;
 }) {
-  if (extraVisualTables.length === 0) return null;
+  if (extraTables.length === 0) return null;
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="text-xs font-semibold text-ink-secondary">
-          More dashboard sections ({extraVisualTables.length})
+          More tables ({extraTables.length})
         </span>
         <Button variant="secondary" size="compact" onClick={onToggleAll}>
-          {allExtrasOpen ? 'Collapse extra sections' : 'Open all sections'}
+          {allExtrasOpen ? 'Collapse tables' : 'Open all tables'}
         </Button>
       </div>
-      {extraVisualTables.map((section) =>
+      {extraTables.map((section) =>
         expandedExtraTables.has(section.id) ? (
           <DataTableBlock
             key={section.id}
@@ -170,24 +171,26 @@ export function InsightDashboardView({
         ? cleanHeadline
         : '';
 
-  const visualTables = insight.tables.filter((section) => Boolean(section.visual));
-  const primaryVisualTables = visualTables.slice(0, 2);
-  const extraVisualTables = visualTables.slice(2);
+  // Two charted tables open on arrival. Every other table waits behind its row count.
+  const primaryTables = insight.tables.filter((section) => section.visual).slice(0, 2);
+  const extraTables = insight.tables.filter(
+    (section) => section.rows.length > 0 && !primaryTables.includes(section)
+  );
   const allExtrasOpen =
-    extraVisualTables.length > 0 &&
-    extraVisualTables.every((s) => expandedExtraTables.has(s.id));
+    extraTables.length > 0 &&
+    extraTables.every((s) => expandedExtraTables.has(s.id));
 
   useEffect(() => {
     const onBeforePrint = () => {
-      setExpandedExtraTables(new Set(extraVisualTables.map((s) => s.id)));
+      setExpandedExtraTables(new Set(extraTables.map((s) => s.id)));
     };
     window.addEventListener('beforeprint', onBeforePrint);
     return () => window.removeEventListener('beforeprint', onBeforePrint);
-  }, [extraVisualTables]);
+  }, [extraTables]);
 
-  const visualTableIds = new Set(visualTables.map((t) => t.id));
+  const shownTableIds = new Set([...primaryTables, ...extraTables].map((t) => t.id));
   const normalizedStats = insight.stats.map((stat) =>
-    stat.targetSectionId && !visualTableIds.has(stat.targetSectionId)
+    stat.targetSectionId && !shownTableIds.has(stat.targetSectionId)
       ? { ...stat, targetSectionId: 'dashboard-live-explorer' }
       : stat
   );
@@ -273,15 +276,23 @@ export function InsightDashboardView({
       omitShellHeading={omitShellHeading}
       mainColumn={
         <>
-          <ComparisonChartBlock
-            key={`${insight.id}-comparison`}
-            chart={insight.comparisonChart}
+          <KeyFindingsBlock
+            findings={insight.takeaways}
+            sources={insight.ddkTables}
             dataDateLabel={dataDateLabel}
-            fallbackSourceTable={primarySourceTable}
-            onOpenRecordId={handleOpenRecordId}
-            onOpenCatalogTable={(tableName) => onOpenCatalogDrawer(tableName)}
-            onFilterSelect={handleChartFilterSelect}
           />
+
+          {[insight.comparisonChart, ...(insight.supportingCharts ?? [])].map((chart) => (
+            <ComparisonChartBlock
+              key={`${insight.id}-${chart.id}`}
+              chart={chart}
+              dataDateLabel={dataDateLabel}
+              fallbackSourceTable={primarySourceTable}
+              onOpenRecordId={handleOpenRecordId}
+              onOpenCatalogTable={(tableName) => onOpenCatalogDrawer(tableName)}
+              onFilterSelect={handleChartFilterSelect}
+            />
+          ))}
 
           {insight.moneyItems &&
             insight.moneyItems.length > 0 &&
@@ -295,7 +306,7 @@ export function InsightDashboardView({
               />
             )}
 
-          {primaryVisualTables.map((section) => (
+          {primaryTables.map((section) => (
             <DataTableBlock
               key={`${insight.id}-${section.id}`}
               section={section}
@@ -312,12 +323,12 @@ export function InsightDashboardView({
           ))}
 
           <ExtraDashboardTablesSection
-            extraVisualTables={extraVisualTables}
+            extraTables={extraTables}
             expandedExtraTables={expandedExtraTables}
             allExtrasOpen={allExtrasOpen}
             onToggleAll={() =>
               setExpandedExtraTables(
-                allExtrasOpen ? new Set() : new Set(extraVisualTables.map((s) => s.id))
+                allExtrasOpen ? new Set() : new Set(extraTables.map((s) => s.id))
               )
             }
             onExpandOne={(id) =>

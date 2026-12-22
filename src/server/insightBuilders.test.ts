@@ -205,21 +205,12 @@ test('buildMoneyInsight, buildRulemakingInsight, buildRevolvingDoorInsight, and 
   const revolving = buildRevolvingDoorInsight(
     baseOf('insight-revolving-door'),
     [{ decision: 'accepted', stated_name: 'Mark Wagner', stated_org: 'Johnson Controls, Inc.', role: 'witness_appearance_lobbyist', decided_at: '2026-11-28' }],
-    [
-      { filing_year: 2025, transaction_date: '2025-10-10', owner: 'Self', ticker: 'NVDA', asset_name: 'NVIDIA Corp', transaction_type: 'Purchase', amount_raw: '$100,001 - $250,000', amount_lower_usd: 100001, amount_upper_usd: 250000 },
-      { filing_year: 2025, transaction_date: '2025-10-12', owner: 'Self', ticker: '--', asset_name: 'Business Entity Company: Sweetgrass Land Co. LLC (Cheyenne, Wyoming) Description: Residential lots.', transaction_type: 'Sale', amount_raw: '$1,000,001 - $5,000,000', amount_lower_usd: 1000001, amount_upper_usd: 5000000 },
-    ],
-    [{ index_year: 2025, transaction_count: 14 }],
-    32336,
     ctx
   );
   assert.equal(revolving.dataSource, 'live');
   assert.equal(revolving.stats[0].value, '1');
-  assert.equal(revolving.tables[1].rows[1].cells.asset, 'NVIDIA Corp (NVDA)');
-  assert.equal(
-    revolving.tables[1].visual?.kind === 'range-bar' ? revolving.tables[1].visual.items[0].label : '',
-    'Sweetgrass Land Co. LLC (Cheyenne…'
-  );
+  assert.equal(revolving.comparisonChart.points[0].label, 'Johnson Controls, Inc.');
+  assert.deepEqual(revolving.tables.map(t => t.id), ['live-revolving-matches']);
 
   const sc = buildScorecardsInsight(
     baseOf('insight-scorecards'),
@@ -418,9 +409,6 @@ test('buildRevolvingDoorInsight counts accepted decisions, distinct witness_key_
         as_of: '2026-11-22',
       },
     ],
-    [],
-    [],
-    32336,
     ctx
   );
 

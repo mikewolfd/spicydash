@@ -187,26 +187,6 @@ export interface PersonIdentityDecisionRow {
   witness_package_id?: string | null;
 }
 
-export interface SenateDisclosureTxRow {
-  filing_year?: number | bigint | string | null;
-  transaction_date?: string | Date | null;
-  owner?: string | null;
-  ticker?: string | null;
-  asset_name?: string | null;
-  transaction_type?: string | null;
-  amount_raw?: string | null;
-  amount_lower_usd?: number | string | null;
-  amount_upper_usd?: number | string | null;
-}
-
-export interface HouseDisclosureReportRow {
-  extraction_status?: string | null;
-  index_year?: number | bigint | string | null;
-  transaction_count?: number | bigint | string | null;
-  filer_name_raw?: string | null;
-  state_district_raw?: string | null;
-}
-
 export interface ScorecardPublisherRow {
   publisher_id?: string | null;
   name?: string | null;

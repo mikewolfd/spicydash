@@ -17,6 +17,7 @@ import {
   type HospitalMeasureRow,
   type LiveBuildContext,
 } from './coreTypes.ts';
+import { takeawayList } from '../findings.ts';
 
 interface CombinedPartDMedicaidDrug {
   brand: string;
@@ -492,11 +493,12 @@ export function buildHealthcareInsight(
     cardSummary: `In ${combinedYear}, Medicare Part D and Medicaid spent ${formatUsdCompact(leadingTotalUsd)} before rebates on the top ${leaders.length} drugs listed in both programs. ${leader.brand} ranked first.`,
     plainSummary: `Top ${leaders.length} combined Medicare Part D and Medicaid drugs totaled ${formatUsdCompact(leadingTotalUsd)} in ${combinedYear} gross spending before rebates (${formatUsdCompact(leadingPartDUsd)} Part D + ${formatUsdCompact(leadingMedicaidUsd)} Medicaid), using all-manufacturer totals matched on exact brand and generic name. Medicare Part B (${maxBY}) is reported in a separate table below.`,
     whyItMatters: `Hospital cost reports in our data cover the ${hospitalCohortLabel} (${uniqueHospitalCcns.size.toLocaleString('en-US')} unique facilities), and Open Payments reflects summary totals rather than individual transactions.`,
-    takeaways: [
-      `Top ${leaders.length} Part D + Medicaid drugs (${combinedYear}, across all manufacturers, before rebates): ${formatUsdCompact(leadingTotalUsd)} (${formatUsdCompact(leadingPartDUsd)} Part D + ${formatUsdCompact(leadingMedicaidUsd)} Medicaid).`,
-      `Medicare Part B clinic-administered drugs (${maxBY}) are tracked separately and excluded from the Part D + Medicaid combined ranking.`,
-      `Hospital cost reports cover ${hospitalReports.length.toLocaleString('en-US')} filings (${hospitalCohortLabel}) alongside ${formatRowCount(openPaymentsRowCount)} Open Payments summary records and ${formatRowCount(samExclusionsRowCount)} SAM.gov exclusion records.`,
-    ],
+    takeaways: takeawayList(
+      `${leader.brand} ranks first at ${formatUsdCompact(leader.totalUsd)} before rebates in ${combinedYear}: ${formatUsdCompact(leader.partDUsd)} from Medicare Part D and ${formatUsdCompact(leader.medicaidUsd)} from Medicaid.`,
+      `Drugs given in clinics (Medicare Part B) are listed separately for ${maxBY} and are not part of this ranking.`,
+      hospitalReports.length > 0 &&
+        `Hospital cost reports cover ${uniqueHospitalCcns.size.toLocaleString('en-US')} facilities (${hospitalCohortLabel}).`
+    ),
     stats: [
       {
         label: `Top ${leaders.length} Part D + Medicaid (${combinedYear})`,

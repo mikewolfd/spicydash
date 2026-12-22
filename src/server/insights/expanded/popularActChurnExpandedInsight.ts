@@ -3,6 +3,7 @@ import { composeOfficialSourceLink } from '../../../utils/officialUrlComposer.ts
 import { mergeCompatiblePopularActRows } from '../../../utils/popularActsMerge.ts';
 import { sourceTables } from '../../dashboardSources.ts';
 import { formatUscCitation } from '../../graph/graphIndexBuilders.ts';
+import { partOf, takeawayList } from '../findings.ts';
 import type { ExpandedGraphHydrationContext } from './expandedGraphHelpers.ts';
 
 export function hydratePopularActChurnInsight(
@@ -97,6 +98,12 @@ export function hydratePopularActChurnInsight(
           ]
         : []),
     ],
+    takeaways: takeawayList(
+      topTitles[0] &&
+        `U.S. Code Title ${topTitles[0][0]} has the most entries: ${partOf(topTitles[0][1], data.popularActs.length, 'entries')}.`,
+      crossRefCount > 0 &&
+        `${partOf(crossRefCount, data.popularActs.length, 'entries')} point to another name instead of a citation. These include renamed laws.`
+    ),
     comparisonChart: {
       ...base.comparisonChart,
       primarySeriesName: 'Index entries',

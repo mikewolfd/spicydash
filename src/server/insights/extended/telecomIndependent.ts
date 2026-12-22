@@ -16,6 +16,7 @@ import {
   type ExtendedInsightContext,
   type ExtendedTableSlice,
 } from './extendedHelpers.ts';
+import { partOf, takeawayList } from '../findings.ts';
 
 export function transformTelecomIndependent(
   base: InsightDashboard,
@@ -52,6 +53,12 @@ export function transformTelecomIndependent(
     'bureau',
     'FCC Bureau'
   ).slice(0, 7);
+
+  const topBureau = byBureau.find((b) => b.key !== 'Unspecified');
+  const topProceeding = Array.from(submissionsByProceeding, ([name, ids]) => ({
+    name,
+    count: ids.size,
+  })).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, 'en-US'))[0];
 
   const recentFcc = [...normalizedFcc]
     .filter((r) => r.filer || r.proceeding)
@@ -98,8 +105,6 @@ export function transformTelecomIndependent(
     };
   });
 
-  const fccScopeLabel = `across all ${fcc.totalRows.toLocaleString('en-US')} filings in our data`;
-
   return {
     ...base,
     updatedDate,
@@ -108,11 +113,12 @@ export function transformTelecomIndependent(
     cardHeadline: `${fcc.totalRows.toLocaleString('en-US')} FCC ECFS filings and ${formatRowCount(frDocketsTotal)} possible Federal Register docket links`,
     cardSummary: `${fcc.totalRows.toLocaleString('en-US')} FCC filings reference ${submissionsByProceeding.size.toLocaleString('en-US')} proceedings. One filing can name more than one proceeding.`,
     whyItMatters: `Independent commissions like the FCC run their own electronic comment and proceeding systems outside executive rulemaking portals, making direct ECFS docket tracking essential for telecom and broadband oversight.`,
-    takeaways: [
-      `${fcc.totalRows.toLocaleString('en-US')} FCC ECFS filings are indexed in our data, with latest receipts dated ${recentFcc[0]?.date ?? 'Undated'}.`,
-      `${byBureau[0]?.key ?? 'Top FCC bureau'} leads filing volume with ${(byBureau[0]?.count ?? 0).toLocaleString('en-US')} submissions ${fccScopeLabel}.`,
-      `${frDocketsTotal.toLocaleString('en-US')} Federal Register docket candidates link regulatory notices across independent and executive agencies.`,
-    ],
+    takeaways: takeawayList(
+      topBureau &&
+        `The ${topBureau.key} receives the most filings: ${partOf(topBureau.count, fcc.totalRows, 'filings')}.`,
+      topProceeding &&
+        `Proceeding ${topProceeding.name} drew the most filings, with ${topProceeding.count.toLocaleString('en-US')}. One filing can name several proceedings.`
+    ),
     stats: [
       {
         label: 'FCC filings',

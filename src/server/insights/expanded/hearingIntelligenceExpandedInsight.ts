@@ -1,6 +1,11 @@
 import type { InsightDashboard } from '../../../types/entities.ts';
-import { sourceTables } from '../../dashboardSources.ts';
-import type { ExpandedGraphHydrationContext } from './expandedGraphHelpers.ts';
+import { measuredCounts, sourceTables } from '../../dashboardSources.ts';
+import { rankingOr, takeawayList } from '../findings.ts';
+import {
+  hubBars,
+  rankHubs,
+  type ExpandedGraphHydrationContext,
+} from './expandedGraphHelpers.ts';
 
 export function hydrateHearingIntelligenceInsight(
   base: InsightDashboard,
@@ -19,11 +24,8 @@ export function hydrateHearingIntelligenceInsight(
   } = ctx;
 
   const testified = relCounts.testified_representing ?? 0;
-  const committeeMemberCount = relCounts.committee_member ?? 0;
-  const formerCount = relCounts.former_official_of ?? 0;
-  const topHearingOrgs = Array.from(hearingHubs.entries())
-    .sort((a, b) => b[1].count - a[1].count)
-    .slice(0, 15);
+  const topHearingOrgs = rankHubs(hearingHubs).slice(0, 15);
+  const topHearingOrg = topHearingOrgs[0]?.[1];
   const activeCommittees = data.congressionalCommittees.filter((c) => c.is_current);
   const committeeNameByCode = new Map(
     data.congressionalCommittees.map((c) => [c.system_code.toLowerCase(), c])
@@ -119,8 +121,7 @@ export function hydrateHearingIntelligenceInsight(
           {
             id: 'ct-committee-channels',
             title: 'Official House and Senate committee video channels',
-            subtitle:
-              'Official House and Senate committee hearing video channels indexed in the congressional video directory.',
+            subtitle: 'Channels where committees publish hearing video.',
             sourceTable: 'congressional-tech.channels',
             columns: [
               { key: 'committee', label: 'Congressional committee' },
@@ -152,19 +153,13 @@ export function hydrateHearingIntelligenceInsight(
     updatedDate: witnessAsOfDate,
     cardHeadline: `Congressional hearings and witness appearances`,
     cardSummary: `${witnessAcceptedCount.toLocaleString('en-US')} accepted witness-lobbyist decisions covering ${distinctWitnessCount.toLocaleString('en-US')} witness appearances and ${distinctLobbyistCount.toLocaleString('en-US')} LDA lobbyists${asOfSuffix}.`,
-    takeaways: [
-      `Record matching tracks ${witnessAcceptedCount.toLocaleString('en-US')} accepted witness-to-lobbyist decisions${asOfSuffix}, spanning ${distinctWitnessCount.toLocaleString('en-US')} distinct witness appearances (one person can appear multiple times) and ${distinctLobbyistCount.toLocaleString('en-US')} distinct registered Senate LDA lobbyists.`,
-      ...(testified > 0
-        ? [
-            `The catalog records ${testified.toLocaleString('en-US')} testimony links to organizations. One appearance can have several links.`,
-          ]
-        : []),
-      ...(data.congressionalRecordingCount > 0
-        ? [
-            `The congressional video archive indexes ${data.congressionalRecordingCount.toLocaleString('en-US')} committee hearing videos, including excerpts, across ${activeCommittees.length} active committees.`,
-          ]
-        : []),
-    ],
+    takeaways: takeawayList(
+      topHearingOrg &&
+        `${topHearingOrg.label} is named most often in testimony records, with ${topHearingOrg.count.toLocaleString('en-US')} links. One appearance can create several links.`,
+      data.congressionalRecordingCount > 0 &&
+        activeCommittees.length > 0 &&
+        `The video archive covers ${data.congressionalRecordingCount.toLocaleString('en-US')} committee hearing videos, including excerpts, across ${activeCommittees.length.toLocaleString('en-US')} active committees.`
+    ),
     stats: [
       {
         label: 'Accepted match decisions',
@@ -223,32 +218,28 @@ export function hydrateHearingIntelligenceInsight(
           ]
         : []),
     ],
-    comparisonChart: {
-      id: 'hearing-intelligence-chart',
-      title: 'Hearing recordings, testimony, and witness-lobbyist counts',
-      subtitle: `Separate counts for hearing videos, match decisions, witness appearances, distinct lobbyists, and testimony links${asOfSuffix}.`,
-      variant: 'horizontal',
-      primarySeriesName: 'Recorded count',
-      unit: 'count',
-      sourceTable: 'spicyentities.witness-appearance-decisions',
-      points: [
-        ...(data.congressionalRecordingCount > 0
-          ? [{ label: 'Indexed hearing videos', primaryValue: data.congressionalRecordingCount, primaryLabel: `${data.congressionalRecordingCount.toLocaleString('en-US')} videos` }]
-          : []),
-        ...(testified > 0
-          ? [{ label: 'Witness-to-organization links', primaryValue: testified, primaryLabel: `${testified.toLocaleString('en-US')} links` }]
-          : []),
-        ...(formerCount > 0
-          ? [{ label: 'Former official links', primaryValue: formerCount, primaryLabel: `${formerCount.toLocaleString('en-US')} links` }]
-          : []),
-        ...(committeeMemberCount > 0
-          ? [{ label: 'Committee membership links', primaryValue: committeeMemberCount, primaryLabel: `${committeeMemberCount.toLocaleString('en-US')} seats` }]
-          : []),
-        { label: 'Accepted witness-lobbyist decisions', primaryValue: witnessAcceptedCount, primaryLabel: `${witnessAcceptedCount.toLocaleString('en-US')} decisions` },
-        { label: 'Distinct witness appearances', primaryValue: distinctWitnessCount, primaryLabel: `${distinctWitnessCount.toLocaleString('en-US')} appearances` },
-        { label: 'Distinct registered lobbyists', primaryValue: distinctLobbyistCount, primaryLabel: `${distinctLobbyistCount.toLocaleString('en-US')} lobbyists` },
-      ],
-    },
+    comparisonChart: rankingOr(
+      {
+        id: 'hearing-organization-ranking',
+        title: 'Organizations named most often in testimony records',
+        subtitle: `Links between hearing witnesses and the organizations they represented${asOfSuffix}. One appearance can create several links.`,
+        variant: 'horizontal',
+        primarySeriesName: 'Testimony links',
+        unit: 'count',
+        sourceTable: relationshipsTable,
+        points: hubBars(topHearingOrgs, 'link'),
+      },
+      measuredCounts(
+        'Hearing witnesses matched to registered lobbyists',
+        `Separate counts of matches, appearances, and lobbyists${asOfSuffix}.`,
+        'spicyentities.witness-appearance-decisions',
+        [
+          ['Accepted matches', witnessAcceptedCount, 'Matches between a witness and a lobbyist'],
+          ['Witness appearances', distinctWitnessCount, 'One person can appear several times'],
+          ['Registered lobbyists', distinctLobbyistCount, 'Each lobbyist counts once'],
+        ]
+      ).comparisonChart
+    ),
     tables,
   };
 }

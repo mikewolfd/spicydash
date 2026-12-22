@@ -17,6 +17,7 @@ import {
   type LobbyIssueRow,
   type LobbyQuarterlyRow,
 } from './coreTypes.ts';
+import { takeawayList } from '../findings.ts';
 import {
   aggregateFecOutsideSpending,
   aggregateLobbyingMetrics,
@@ -91,7 +92,7 @@ function buildMoneyTables(params: {
     tables.push({
       id: 'live-top-inhouse-lobbying',
       title: `Top in-house lobbying filers (${latestYear} expenses)`,
-      subtitle: `Ranked strictly by reported in-house expenses (${latestYear}, selection_status = selected). ${lobbyCoverageNote}`,
+      subtitle: `Ranked by reported in-house expenses in ${latestYear}. ${lobbyCoverageNote}`,
       sourceTable: 'lobbying_quarterly_profiles',
       columns: [
         { key: 'org', label: 'Organization' },
@@ -121,7 +122,7 @@ function buildMoneyTables(params: {
     tables.push({
       id: 'live-top-lobbying-firms',
       title: `Top outside lobbying firms (${latestYear} reported income)`,
-      subtitle: `Ranked strictly by reported firm client income (${latestYear}, selection_status = selected). Kept separate from in-house expenses because client expenses can include these fees.`,
+      subtitle: `Ranked by reported client income in ${latestYear}. Kept separate from in-house expenses because client expenses can include these fees.`,
       sourceTable: 'lobbying_quarterly_profiles',
       columns: [
         { key: 'firm', label: 'Lobbying firm (registrant)' },
@@ -228,7 +229,7 @@ export function buildMoneyInsight(
   }
 
   const { latestYear, selectedProfilesCount, unresolvedProfilesCount, totalFirmIncomeUsd, totalInHouseExpensesUsd, topIssues, topInHouse, topFirms } = lobby;
-  const { primaryCycle, otherCycles, hasProfileScope, primaryCycleUsd, primaryCycleProfileCount, primaryCycleCandidateCount, skippedNonPositiveRows, topSpenders } = fec;
+  const { primaryCycle, hasProfileScope, primaryCycleUsd, primaryCycleProfileCount, primaryCycleCandidateCount, skippedNonPositiveRows, topSpenders } = fec;
 
   const chartPoints: ComparisonPoint[] = topIssues.map(([code, agg]) => {
     const label = LDA_ISSUE_LABELS[code] ?? `Issue Code ${code}`;
@@ -299,27 +300,25 @@ export function buildMoneyInsight(
     summaryParts.push(`The ${primaryCycle} FEC sample covers ${formatUsdCompact(primaryCycleUsd)} in outside spending across ${fecScopeShort}.`);
   }
 
-  const takeaways: string[] = [];
-  if (hasInHouse && hasFirmIncome) {
-    takeaways.push(`In ${latestYear} selected Senate LDA quarterly profiles, organizations reported ${formatUsdCompact(totalInHouseExpensesUsd)} in in-house lobbying expenses${topInHouseName ? ` (led by ${topInHouseName} at ${topInHouseAmt})` : ''} and outside lobbying firms reported ${formatUsdCompact(totalFirmIncomeUsd)} in client income${topFirmName ? ` (led by ${topFirmName} at ${topFirmAmt})` : ''}. Because in-house expenses can include fees paid to outside firms, the two figures overlap and are never added together.`);
-  } else if (hasInHouse) {
-    takeaways.push(`Selected ${latestYear} Senate LDA quarterly profiles report ${formatUsdCompact(totalInHouseExpensesUsd)} in in-house lobbying expenses${topInHouseName ? `, led by ${topInHouseName} (${topInHouseAmt})` : ''}.`);
-  } else if (hasFirmIncome) {
-    takeaways.push(`Selected ${latestYear} Senate LDA quarterly profiles report ${formatUsdCompact(totalFirmIncomeUsd)} in outside lobbying firm income${topFirmName ? `, led by ${topFirmName} (${topFirmAmt})` : ''}.`);
-  }
-  if (hasLobby) {
-    takeaways.push(`Coverage note: ${latestYear} totals reflect ${selectedProfilesCount.toLocaleString('en-US')} selected quarterly profiles${unresolvedProfilesCount > 0 ? ` with ${unresolvedProfilesCount.toLocaleString('en-US')} unresolved profiles excluded` : ''} and incomplete reporting coverage.`);
-  }
-  if (hasFecCycle) {
-    const otherCyclesNote = otherCycles.length > 0 ? ` Earlier cycles present in the catalog (${otherCycles.join(', ')}) are kept separate and not combined.` : '';
-    takeaways.push(`In the ${cycleLabel}, available positive-amount FEC outside spending totals ${formatUsdCompact(primaryCycleUsd)} across ${fecScopeShort}${topSpenderName && topSpenderAmt ? `, with ${topSpenderName} (${topSpenderAmt}) leading recorded outside spenders` : ''}. This reflects partial catalog coverage, not national outside spending.${otherCyclesNote}`);
-  }
-  if (irs527Count > 0 || orgCommitteeCount > 0) {
-    const parts: string[] = [];
-    if (irs527Count > 0) parts.push(`${irs527Count.toLocaleString('en-US')} IRS 527 political organization records`);
-    if (orgCommitteeCount > 0) parts.push(`${orgCommitteeCount.toLocaleString('en-US')} organization and committee name candidates`);
-    takeaways.push(`Cross-referenced registry tables include ${parts.join(' and ')}.`);
-  }
+  const topIssue = topIssues[0]?.[1];
+  const excludedProfiles =
+    unresolvedProfilesCount > 0
+      ? ` The total leaves out ${unresolvedProfilesCount.toLocaleString('en-US')} unresolved ${unresolvedProfilesCount === 1 ? 'filing' : 'filings'}.`
+      : '';
+  const takeaways = takeawayList(
+    hasInHouse &&
+      topInHouseName &&
+      `${topInHouseName} reported the most in-house lobbying expenses in ${latestYear}: ${topInHouseAmt} of the ${formatUsdCompact(totalInHouseExpensesUsd)} total.${excludedProfiles}`,
+    hasFirmIncome &&
+      topFirmName &&
+      `${topFirmName} reported the most income among lobbying firms in ${latestYear}: ${topFirmAmt} of the ${formatUsdCompact(totalFirmIncomeUsd)} total. In-house expenses can include fees paid to firms, so the two totals overlap.`,
+    hasLobby &&
+      topIssue &&
+      `${chartPoints[0].label} tops the ${latestYear} issue ranking, with ${formatUsdCompact(topIssue.inHouse)} in in-house expenses and ${formatUsdCompact(topIssue.firmIncome)} in firm income. A filing counts in full toward every issue it names.`,
+    hasFecCycle &&
+      topSpenderName &&
+      `${topSpenderName} leads outside spending in our ${cycleLabel} records with ${topSpenderAmt}. These cover ${fecScopeShort}, not the whole country.`
+  );
 
   const stats: InsightDashboard['stats'] = [];
   if (hasInHouse) {

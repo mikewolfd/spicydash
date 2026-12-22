@@ -1,6 +1,11 @@
 import type { InsightDashboard } from '../../../types/entities.ts';
 import { measuredCounts } from '../../dashboardSources.ts';
-import type { ExpandedGraphHydrationContext } from './expandedGraphHelpers.ts';
+import { rankingOr, takeawayList } from '../findings.ts';
+import {
+  hubBars,
+  rankHubs,
+  type ExpandedGraphHydrationContext,
+} from './expandedGraphHelpers.ts';
 
 export function hydrateJfcCoalitionsInsight(
   base: InsightDashboard,
@@ -11,9 +16,23 @@ export function hydrateJfcCoalitionsInsight(
   const lpac = relCounts.leadership_pac_sponsor ?? 0;
   const pcc = relCounts.principal_campaign_committee ?? 0;
   const auth = relCounts.authorized_committee ?? 0;
-  const topJfc = Array.from(jfcHubs.entries())
-    .sort((a, b) => b[1].count - a[1].count)
-    .slice(0, 15);
+  const rankedHubs = rankHubs(jfcHubs);
+  const topJfc = rankedHubs.slice(0, 15);
+  const jointRanking = rankedHubs.filter(
+    ([, h]) => h.relationshipType === 'joint_fundraising_participant'
+  );
+  const leader = jointRanking[0]?.[1];
+  const counts = measuredCounts(
+    'Campaign committee relationships',
+    'Records by relationship type' + nowSuffix + ', including historical links.',
+    relationshipsTable,
+    [
+      ['Principal committee', pcc, 'Principal campaign committee links'],
+      ['Authorized committee', auth, 'Authorized committee links'],
+      ['Joint fundraising', jfc, 'Participant links'],
+      ['Leadership PAC', lpac, 'Sponsor links'],
+    ]
+  );
 
   return {
     ...base,
@@ -24,16 +43,23 @@ export function hydrateJfcCoalitionsInsight(
     cardHeadline: `${jfc.toLocaleString('en-US')} joint fundraising links and ${lpac.toLocaleString('en-US')} leadership PAC sponsor links`,
     cardSummary: `Maps ${jfc.toLocaleString('en-US')} joint fundraising links, ${lpac.toLocaleString('en-US')} leadership PAC sponsor links, and ${pcc.toLocaleString('en-US')} principal campaign committee links${data.projectedAsOfDate ? ` (as of ${data.projectedAsOfDate})` : ''}.`,
     ddkTables: relationshipSources,
-    ...measuredCounts(
-      'Campaign committee relationships',
-      'Records by relationship type' + nowSuffix + ', including historical links.',
-      relationshipsTable,
-      [
-        ['Principal committee', pcc, 'Principal campaign committee links'],
-        ['Authorized committee', auth, 'Authorized committee links'],
-        ['Joint fundraising', jfc, 'Participant links'],
-        ['Leadership PAC', lpac, 'Sponsor links'],
-      ]
+    stats: counts.stats,
+    comparisonChart: rankingOr(
+      {
+        id: 'joint-fundraising-ranking',
+        title: 'Committees with the most joint fundraising links',
+        subtitle: `FEC joint fundraising records${nowSuffix}, including historical links.`,
+        variant: 'horizontal',
+        primarySeriesName: 'Joint fundraising links',
+        unit: 'count',
+        sourceTable: relationshipsTable,
+        points: hubBars(jointRanking, 'link'),
+      },
+      counts.comparisonChart
+    ),
+    takeaways: takeawayList(
+      leader &&
+        `${leader.label} has the most joint fundraising links: ${leader.count.toLocaleString('en-US')}, of which ${leader.active.toLocaleString('en-US')} are current.`
     ),
     tables: [
       {

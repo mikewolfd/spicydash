@@ -151,7 +151,7 @@ const BILL_TYPE_LABELS: Record<string, string> = {
   hconres: 'H.Con.Res.', sconres: 'S.Con.Res.', hres: 'H.Res.', sres: 'S.Res.',
 };
 
-function formatBillIdForProse(raw: string): string {
+export function formatBillIdForProse(raw: string): string {
   const m = raw.trim().match(/^(\d+)-(hr|s|hjres|sjres|hconres|sconres|hres|sres)-(\d+)$/i);
   if (!m) return raw.trim();
   const prefix = BILL_TYPE_LABELS[m[2].toLowerCase()] ?? m[2].toUpperCase();
@@ -214,10 +214,8 @@ const DASHBOARD_SUMMARY_TEMPLATES: Record<string, DashboardSummaryBuilder> = {
   'insight-revolving-door': ({ stats, updatedDate }) => {
     const witnesses = formatCountNoun(findStat(stats, /witness appearances/i), 'witness appearance');
     const matches = formatCountNoun(findStat(stats, /accepted match/i), 'accepted lobbyist match', 'accepted lobbyist matches');
-    const judges = formatCountNoun(findStat(stats, /judge disclosures/i), 'judicial financial disclosure');
-    const tx = formatCountNoun(findStatAny(stats, /disclosed transactions/i), 'extracted legislative transaction');
-    const detail = joinList([witnesses, matches, judges, tx]);
-    return `Connects congressional witness appearances to registered Senate LDA lobbyists alongside legislative and judicial financial disclosures.${detail ? ` Loaded records include ${detail} (House transactions reflect a partial extraction)${catalogDateClause(updatedDate)}.` : ''}`;
+    const detail = joinList([witnesses, matches]);
+    return `Connects congressional witness appearances to registered Senate LDA lobbyists.${detail ? ` Loaded records include ${detail}${catalogDateClause(updatedDate)}.` : ''}`;
   },
   'insight-scorecards': ({ stats, updatedDate }) => {
     const pubs = formatCountNoun(findStat(stats, /scorecard publishers/i), 'scorecard publisher');

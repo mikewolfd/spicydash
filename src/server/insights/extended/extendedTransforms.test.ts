@@ -9,6 +9,7 @@ import { transformExecLegFriction } from './execLegFriction.ts';
 import { EXTENDED_LIVE_INSIGHT_IDS } from './extendedHelpers.ts';
 import { transformGaoOversight } from './gaoOversight.ts';
 import { transformNonprofitGrantFlow } from './nonprofitGrantFlow.ts';
+import { transformThreeBranchTrading } from './threeBranchTrading.ts';
 import { withCardFigures } from '../../dashboardSources.ts';
 import { buildCanonicalDashboardFromParts } from '../mergedInsights.ts';
 import { EXTENDED_INSIGHT_REGISTRY } from './registry.ts';
@@ -226,6 +227,70 @@ test('transformExecLegFriction and transformGaoOversight and transformCorporateD
   );
   assert.ok(bankruptcy, 'Expected bankruptcy-filings merged dashboard');
   const finalized = withCardFigures(bankruptcy);
-  assert.equal(finalized.comparisonChart.points.length, 1);
-  assert.equal(finalized.comparisonChart.points[0].primaryValue, 5000);
+  assert.deepEqual(
+    finalized.comparisonChart.points.map((p) => [p.label, p.primaryValue]),
+    [
+      ['Filing date recorded', 4988],
+      ['No filing date', 12],
+    ]
+  );
+  assert.match(finalized.takeaways[0], /^12 of 5,000 dockets \(less than 1%\) have no filing date/);
+
+  const sec = buildCanonicalDashboardFromParts(
+    'sec-corporate-reports',
+    baseDashboard('insight-corporate-distress'),
+    new Map([['insight-corporate-distress', distress]])
+  );
+  assert.ok(sec, 'Expected sec-corporate-reports merged dashboard');
+  assert.equal(sec.takeaways[0], 'Form 10-K is the most common filing: 1 of 1 SEC filings (100%).');
+  assert.equal(sec.supportingCharts, undefined);
+});
+
+test('transformThreeBranchTrading ranks Senate trades by the top of their reported range', () => {
+  const out = transformThreeBranchTrading(
+    baseDashboard('insight-three-branch-trading'),
+    'rel-1',
+    '2026-12-18',
+    { rows: [], totalRows: 0, sampled: false },
+    {
+      rows: [
+        {
+          filing_year: 2025,
+          transaction_date: '2025-10-10',
+          owner: 'Self',
+          ticker: 'NVDA',
+          asset_name: 'NVIDIA Corp',
+          transaction_type: 'Purchase',
+          amount_raw: '$100,001 - $250,000',
+          amount_lower_usd: 100_001,
+          amount_upper_usd: 250_000,
+        },
+        {
+          filing_year: 2025,
+          transaction_date: '2025-10-12',
+          owner: 'Self',
+          ticker: '--',
+          asset_name:
+            'Business Entity Company: Sweetgrass Land Co. LLC (Cheyenne, Wyoming) Description: Residential lots.',
+          transaction_type: 'Sale',
+          amount_raw: '$1,000,001 - $5,000,000',
+          amount_lower_usd: 1_000_001,
+          amount_upper_usd: 5_000_000,
+        },
+      ],
+      totalRows: 2,
+      sampled: false,
+    },
+    3,
+    4
+  );
+  const trades = out.tables[0];
+  assert.equal(trades.id, 'live-senate-stock-trades');
+  assert.equal(trades.rows[1].cells.asset, 'NVIDIA Corp (NVDA)');
+  assert.equal(
+    trades.visual?.kind === 'range-bar' ? trades.visual.items[0].label : '',
+    'Sweetgrass Land Co. LLC (Cheyenne…'
+  );
+  assert.match(out.takeaways[0], /^NVDA is the ticker named most often/);
+  assert.match(out.takeaways[1], /\$1,000,001 - \$5,000,000 on Oct 12, 2025\.$/);
 });

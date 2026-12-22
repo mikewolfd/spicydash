@@ -5,6 +5,7 @@ import {
   findAgencyRecord,
   type AgencyLookupCandidate,
 } from '../../../utils/federalAgencyMatching.ts';
+import { formatReadableDate } from '../../../utils/homepageFormatting.ts';
 import { reportedYes } from '../../dashboardSources.ts';
 import { warnEmpty } from '../../logger.ts';
 import { getMultiCatalogData } from '../../graph/graphStore.ts';
@@ -17,6 +18,7 @@ import {
   type OiraMeetingRow,
   type OiraReviewRow,
 } from './coreTypes.ts';
+import { takeawayList } from '../findings.ts';
 
 export function buildRulemakingInsight(
   base: InsightDashboard,
@@ -145,6 +147,7 @@ export function buildRulemakingInsight(
       };
     });
 
+  const oldestPending = pendingRows[0];
   const count = underReview.length.toLocaleString('en-US');
   const period = 'received since January 2024';
   const headline = `${count} reviews pending at OIRA · ${medianOiraDays} days median for concluded reviews`;
@@ -190,6 +193,11 @@ export function buildRulemakingInsight(
     cardSummary: summary,
     plainSummary: summary,
     stats,
+    takeaways: takeawayList(
+      `Reviews from ${office(ranked[0].code).label} take the longest, averaging ${Math.round(ranked[0].mean).toLocaleString('en-US')} days across ${ranked[0].count.toLocaleString('en-US')} concluded reviews.`,
+      oldestPending &&
+        `The oldest pending review reached OIRA on ${formatReadableDate(String(oldestPending.cells.received))}: ${oldestPending.cells.rule}.`
+    ),
     comparisonChart: {
       id: 'oira-avg-days-live',
       title: 'Longest average OIRA reviews by office',

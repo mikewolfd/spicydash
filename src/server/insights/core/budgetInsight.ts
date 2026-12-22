@@ -17,6 +17,7 @@ import {
   type LiveBuildContext,
   type TreasuryDebtRow,
 } from './coreTypes.ts';
+import { takeawayList } from '../findings.ts';
 
 interface FyBudgetEntry {
   outlayTotal: number;
@@ -460,11 +461,12 @@ export function buildBudgetInsight(
     whyItMatters: hasDebt
       ? `Separate daily Treasury Debt to the Penny data recorded ${debtLabel} in gross federal debt${publicDebtUsd > 0 ? ` (${formatUsdCompact(publicDebtUsd)} held by the public)` : ''} as of ${debtDateStr}.`
       : `Net debt interest reached ${formatUsdCompact(interestUsd)} (${intPct}% of outlays) in FY ${latestFy}.`,
-    takeaways: [
-      `FY ${latestFy} actual outlays totaled ${formatUsdCompact(outlaysUsd)} against ${formatUsdCompact(revUsd)} in revenues${indivPct > 0 ? ` (${indivPct}% individual income, ${payrollPct}% payroll, ${corpPct}% corporate)` : ''}, leaving a ${formatUsdCompact(deficitUsd)} deficit${deficitPctGdpStr ? ` (${deficitPctGdpStr})` : ''}.`,
-      `Net interest totaled ${formatUsdCompact(interestUsd)} (${intPct}% of FY ${latestFy} outlays), while discretionary spending totaled ${formatUsdCompact(discUsd)}.`,
-      `Catalog includes ${distinctBillCount.toLocaleString('en-US')} bills with CBO cost estimates${hasDebt ? ` alongside daily Treasury debt records through ${debtDateStr}` : ''}.`,
-    ],
+    takeaways: takeawayList(
+      `The government spent ${formatUsdCompact(deficitUsd)} more than it collected in FY ${latestFy}${deficitPctGdpStr ? ` (${deficitPctGdpStr})` : ''}.`,
+      `Interest on the debt took ${formatUsdCompact(interestUsd)}, or ${intPct}% of FY ${latestFy} spending. Discretionary programs took ${formatUsdCompact(discUsd)}.`,
+      indivPct > 0 &&
+        `Individual income taxes supplied ${indivPct}% of FY ${latestFy} revenue, payroll taxes ${payrollPct}%, and corporate taxes ${corpPct}%.`
+    ),
     stats: [
       {
         label: `FY ${latestFy} outlays`,

@@ -1,6 +1,11 @@
 import type { InsightDashboard } from '../../../types/entities.ts';
 import { measuredCounts } from '../../dashboardSources.ts';
-import type { ExpandedGraphHydrationContext } from './expandedGraphHelpers.ts';
+import { rankingOr, takeawayList } from '../findings.ts';
+import {
+  hubBars,
+  rankHubs,
+  type ExpandedGraphHydrationContext,
+} from './expandedGraphHelpers.ts';
 
 export function hydrateCorporateShadowInsight(
   base: InsightDashboard,
@@ -9,22 +14,47 @@ export function hydrateCorporateShadowInsight(
   const { data, relCounts, parentHubs, relationshipSources, relationshipsTable, nowSuffix, entitiesDate } = ctx;
   const upCount = relCounts.ultimate_parent ?? 0;
   const connCount = relCounts.connected_organization ?? 0;
-  const topParents = Array.from(parentHubs.entries())
-    .sort((a, b) => b[1].count - a[1].count)
-    .slice(0, 15);
+  const rankedHubs = rankHubs(parentHubs);
+  const topParents = rankedHubs.slice(0, 15);
+  const parentRanking = rankedHubs.filter(([, h]) => h.relationshipType === 'ultimate_parent');
+  const sponsorRanking = rankedHubs.filter(
+    ([, h]) => h.relationshipType === 'connected_organization'
+  );
+  const topParent = parentRanking[0]?.[1];
+  const topSponsor = sponsorRanking[0]?.[1];
+  const counts = measuredCounts(
+    'Parent and committee relationships',
+    'Counts of relationship records' + nowSuffix + ', including historical links.',
+    relationshipsTable,
+    [
+      ['Ultimate parent', upCount, 'Subsidiary to parent links'],
+      ['Connected organization', connCount, 'Political committee to organization links'],
+    ]
+  );
 
   return {
     ...base,
     title: 'Corporate parent and committee links',
     ddkTables: relationshipSources,
-    ...measuredCounts(
-      'Parent and committee relationships',
-      'Counts of relationship records' + nowSuffix + ', including historical links.',
-      relationshipsTable,
-      [
-        ['Ultimate parent', upCount, 'Subsidiary to parent links'],
-        ['Connected organization', connCount, 'Political committee to organization links'],
-      ]
+    stats: counts.stats,
+    comparisonChart: rankingOr(
+      {
+        id: 'corporate-parent-ranking',
+        title: 'Parent companies with the most recorded subsidiaries',
+        subtitle: `Subsidiary links${nowSuffix}, including historical ones.`,
+        variant: 'horizontal',
+        primarySeriesName: 'Subsidiary links',
+        unit: 'count',
+        sourceTable: relationshipsTable,
+        points: hubBars(parentRanking, 'subsidiary link'),
+      },
+      counts.comparisonChart
+    ),
+    takeaways: takeawayList(
+      topParent &&
+        `${topParent.label} has the most recorded subsidiaries, with ${topParent.count.toLocaleString('en-US')} links.`,
+      topSponsor &&
+        `${topSponsor.label} is connected to the most political committees, with ${topSponsor.count.toLocaleString('en-US')} links.`
     ),
     dataSource: 'live',
     releaseId: data.entitiesRelease,

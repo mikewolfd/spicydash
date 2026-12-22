@@ -13,6 +13,9 @@ import {
   type ExtendedTableSlice,
 } from './extendedHelpers.ts';
 
+export const BANKRUPTCY_DATE_CHART_ID = 'bankruptcy-filing-date-coverage';
+export const BANKRUPTCY_UNDATED_LABEL = 'No filing date';
+
 export function transformCorporateDistress(
   base: InsightDashboard,
   releaseId: string,
@@ -37,6 +40,8 @@ export function transformCorporateDistress(
   const byForm = topCounts(filings.rows, 'form');
   const filingCount = filings.totalRows.toLocaleString('en-US');
   const scope = `${filingCount} filings for ${issuers} SEC registrant identifiers, ${coverage}.`;
+  const undated = Math.min(bankruptcy.missing, bankruptcy.docketsCount);
+  const dated = bankruptcy.docketsCount - undated;
   const stats = [
     {
       label: 'Bankruptcy dockets',
@@ -92,6 +97,20 @@ export function transformCorporateDistress(
         byForm.map((f) => ({ label: `Form ${f.key}`, value: f.count }))
       ),
     },
+    supportingCharts: [
+      {
+        id: BANKRUPTCY_DATE_CHART_ID,
+        title: 'Bankruptcy dockets with and without a filing date',
+        subtitle: `All ${dockets} dockets in the ${bankruptcy.date} snapshot. Searches by filing date miss the undated ones.`,
+        sourceTable: 'courtlistener_bankruptcy_dockets',
+        primarySeriesName: 'Dockets',
+        unit: 'count',
+        points: makeBars([
+          { label: 'Filing date recorded', value: dated },
+          { label: BANKRUPTCY_UNDATED_LABEL, value: undated },
+        ]),
+      },
+    ],
     tables: [
       {
         id: 'sec-filing-coverage',

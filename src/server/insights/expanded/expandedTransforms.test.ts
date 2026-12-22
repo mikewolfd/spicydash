@@ -233,3 +233,22 @@ test('hydrateExpandedGraphInsights hydrates all 9 graph dashboards from syntheti
     assert.ok(dashboard.tables.length > 0, `Expected tables on ${dashboard.id}`);
   }
 });
+
+test('relationship dashboards rank named entities instead of charting record counts', () => {
+  const byId = new Map(
+    hydrateExpandedGraphInsights(buildSyntheticMultiCatalogData()).map((d) => [d.id, d])
+  );
+  const jfc = byId.get('insight-jfc-coalitions');
+  assert.equal(jfc?.comparisonChart.id, 'joint-fundraising-ranking');
+  assert.equal(jfc?.comparisonChart.points[0].primaryValue, 1);
+  assert.match(jfc?.takeaways[0] ?? '', /most joint fundraising links: 1/);
+
+  const owners = byId.get('insight-ownership-interlocks');
+  assert.equal(owners?.comparisonChart.id, 'ownership-board-ranking');
+  assert.equal(owners?.comparisonChart.points[0].label, 'Jane Director');
+
+  // This release has no parent links, so the measured counts stand in for the ranking.
+  const parents = byId.get('insight-corporate-shadow-footprint');
+  assert.notEqual(parents?.comparisonChart.id, 'corporate-parent-ranking');
+  assert.ok((parents?.comparisonChart.points.length ?? 0) > 0);
+});

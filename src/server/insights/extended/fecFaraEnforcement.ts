@@ -8,6 +8,7 @@ import {
   type ExtendedInsightContext,
   type ExtendedTableSlice,
 } from './extendedHelpers.ts';
+import { partOf, takeawayList } from '../findings.ts';
 
 export function transformFecFaraEnforcement(
   base: InsightDashboard,
@@ -31,6 +32,9 @@ export function transformFecFaraEnforcement(
   const total = summary.determinations.length
     ? usd(summary.total)
     : 'Unavailable';
+  const byType = topCounts(summary.matters, 'type');
+  const topType = byType[0];
+  const topFine = summary.determinations[0];
   const rows: DataTableRow[] = summary.determinations.map((fine) => ({
     id: fine.number,
     cells: {
@@ -59,6 +63,12 @@ export function transformFecFaraEnforcement(
     dataSource: 'live',
     cardHeadline: `${countLabel} distinct FEC legal matters`,
     cardSummary: `${countLabel} Federal Election Commission matters include ${rows.length} administrative fine determinations totaling ${total}. Lobbying filings report convictions separately.`,
+    takeaways: takeawayList(
+      topType &&
+        `${formatFecMatterLabel(topType.key)} is the most common FEC matter type: ${partOf(topType.count, summary.matters.length, 'matters')}.`,
+      topFine &&
+        `The largest administrative fine in our data is ${usd(topFine.amount)}, in matter ${topFine.number}.`
+    ),
     stats: [
       {
         label: 'FEC legal matters',
@@ -103,7 +113,7 @@ export function transformFecFaraEnforcement(
       primarySeriesName: 'Matters',
       unit: 'count',
       points: makeBars(
-        topCounts(summary.matters, 'type').map((t) => ({
+        byType.map((t) => ({
           label: formatFecMatterLabel(t.key),
           value: t.count,
         }))

@@ -2,6 +2,8 @@ import type { InsightDashboard } from '../../../types/entities.ts';
 import { formatLifecycleEventKind } from '../../../utils/formatters.ts';
 import { sourceTables } from '../../dashboardSources.ts';
 import { directoryDestination } from '../../graph/graphIndexBuilders.ts';
+import { topCounts } from '../extended/extendedHelpers.ts';
+import { partOf, takeawayList } from '../findings.ts';
 import type { ExpandedGraphHydrationContext } from './expandedGraphHelpers.ts';
 
 function plainArchiveCollectionLabel(id: string): { name: string; focus: string } {
@@ -45,6 +47,10 @@ export function hydrateCatalogIntegrityInsight(
 ): InsightDashboard {
   const { data, entitiesDate, refspecDate } = ctx;
   const fed = data.federationGraph;
+  const topEventKind = topCounts(
+    data.lifecycleEvents.map((ev) => ({ kind: formatLifecycleEventKind(ev.event_kind) })),
+    'kind'
+  )[0];
 
   const federationRows = (fed?.catalogs ?? []).map((cat) => {
     const info = plainArchiveCollectionLabel(cat.id);
@@ -114,6 +120,12 @@ export function hydrateCatalogIntegrityInsight(
           },
         ]
       : base.stats,
+    takeaways: takeawayList(
+      topEventKind &&
+        `“${topEventKind.key}” is the most common recorded change: ${partOf(topEventKind.count, data.lifecycleEvents.length, 'events')}.`,
+      data.entityRedirects.length > 0 &&
+        `${data.entityRedirects.length.toLocaleString('en-US')} outdated identifiers now point to a current record.`
+    ),
     comparisonChart: {
       ...base.comparisonChart,
       primarySeriesName: 'Records',

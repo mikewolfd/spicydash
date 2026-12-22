@@ -1,18 +1,12 @@
 import type { DdkTableRef } from '../../types/navigation.ts';
-import type { ComparisonPoint, DataTableSection, KeyStat } from '../../types/visualizations.ts';
+import type { ComparisonChartSection, DataTableSection, KeyStat } from '../../types/visualizations.ts';
 import type { InsightDashboard } from '../../types/entities.ts';
 import { getDashboardCatalogEntry } from '../../data/dashboardCatalog.ts';
 import { extractSourceTableFromNote } from '../../utils/homepageFormatting.ts';
+import { BANKRUPTCY_DATE_CHART_ID, BANKRUPTCY_UNDATED_LABEL } from './extended/corporateDistress.ts';
+import { partOf, takeawayList } from './findings.ts';
 
 type PartsMap = ReadonlyMap<string, InsightDashboard>;
-
-function getStatNumericValue(stat: KeyStat | undefined): number | null {
-  if (!stat) return null;
-  if (typeof stat.numericValue === 'number' && Number.isFinite(stat.numericValue)) {
-    return stat.numericValue;
-  }
-  return null;
-}
 
 function pickLatestDisplayDate(dates: string[]): string {
   let bestStr = '';
@@ -94,21 +88,15 @@ function dedupeStats(stats: KeyStat[]): KeyStat[] {
   return out;
 }
 
-function buildSummaryBarPoints(
-  items: Array<{ label: string; stat?: KeyStat; note?: string }>
-): ComparisonPoint[] {
-  const out: ComparisonPoint[] = [];
-  for (const item of items) {
-    const numeric = getStatNumericValue(item.stat);
-    if (numeric === null || numeric <= 0) continue;
-    out.push({
-      label: item.label,
-      primaryValue: numeric,
-      primaryLabel: item.stat?.value ?? numeric.toLocaleString('en-US'),
-      meta: item.note ?? item.stat?.plainNote,
-    });
-  }
-  return out;
+/** Every source keeps its own chart. The first one with bars leads the page. */
+function orderCharts(
+  parts: InsightDashboard[]
+): Pick<InsightDashboard, 'comparisonChart' | 'supportingCharts'> {
+  const charts = parts
+    .flatMap((p): ComparisonChartSection[] => [p.comparisonChart, ...(p.supportingCharts ?? [])])
+    .filter((chart) => chart.points.length > 0);
+  const [lead, ...rest] = charts;
+  return { comparisonChart: lead ?? parts[0].comparisonChart, supportingCharts: rest };
 }
 
 function applyCanonicalMeta(base: InsightDashboard, slug: string): InsightDashboard {
@@ -129,10 +117,6 @@ function mergeDashboardParts(opts: {
   secondary?: InsightDashboard;
   kicker: string;
   plainSummary: string;
-  chartTitle: string;
-  chartSubtitle: string;
-  chartPoints: ComparisonPoint[];
-  chartOverride?: InsightDashboard['comparisonChart'];
   stats: KeyStat[];
   tables: DataTableSection[];
 }): InsightDashboard {
@@ -151,16 +135,7 @@ function mergeDashboardParts(opts: {
     takeaways: dedupeTextList(parts.map((p) => p.takeaways)).slice(0, 6),
     stafferBrief: parts.map((p) => p.stafferBrief).filter(Boolean).join(' '),
     stats: dedupeStats(opts.stats).slice(0, 6),
-    comparisonChart:
-      opts.chartOverride ?? {
-        id: `${opts.slug}-summary-chart`,
-        title: opts.chartTitle,
-        subtitle: opts.chartSubtitle,
-        primarySeriesName: 'Records',
-        unit: 'count',
-        sourceTable: parts[0]?.comparisonChart.sourceTable,
-        points: opts.chartPoints.length > 0 ? opts.chartPoints : opts.primary.comparisonChart.points,
-      },
+    ...orderCharts(parts),
     tables: opts.tables,
     relatedRecordIds: dedupeTextList(parts.map((p) => p.relatedRecordIds)),
     ddkTables: dedupeInsightSources(parts.map((p) => p.ddkTables)),
@@ -171,7 +146,6 @@ function buildLobbyingMerged(base: InsightDashboard, parts: PartsMap): InsightDa
   const money = parts.get('insight-money-influence');
   const enf = parts.get('insight-fec-fara-enforcement');
   if (!money) return null;
-  // Keep dollar charts strictly on a USD scale (never mix dollars with matter counts).
   return mergeDashboardParts({
     slug: 'lobbying-and-outside-spending',
     base,
@@ -180,10 +154,6 @@ function buildLobbyingMerged(base: InsightDashboard, parts: PartsMap): InsightDa
     kicker: 'Elections & lobbying · Senate LDA + FEC',
     plainSummary:
       'Compare Senate lobbying spending, FEC outside election spending, and campaign-finance enforcement records in one place. Use the tabs below to search policy-issue lobbying filings, independent spenders, FEC legal matters, and LD-203 conviction disclosures.',
-    chartTitle: money.comparisonChart.title,
-    chartSubtitle: money.comparisonChart.subtitle,
-    chartPoints: [],
-    chartOverride: money.comparisonChart.points.length > 0 ? money.comparisonChart : undefined,
     stats: [
       ...withSourceTable(money.stats.slice(0, 3), money.ddkTables[0]?.tableName),
       ...withSourceTable(enf?.stats.slice(0, 2) ?? [], enf?.ddkTables[0]?.tableName),
@@ -197,11 +167,6 @@ function buildCampaignCommitteesMerged(base: InsightDashboard, parts: PartsMap):
   const irs = parts.get('insight-nonprofit-grant-flow');
   const primary = jfc ?? irs;
   if (!primary) return null;
-  const irsReportsStat = irs?.stats[0];
-  const irsOrgsStat = irs?.stats.find((s) => /organizations/i.test(s.label));
-  const irsAmendmentsStat = irs?.stats.find((s) => /amendments/i.test(s.label));
-  const jfcPrincipalStat = jfc?.stats.find((s) => /principal committee/i.test(s.label)) ?? jfc?.stats[0];
-  const jfcAuthStat = jfc?.stats.find((s) => /authorized committee/i.test(s.label)) ?? jfc?.stats[1];
   return mergeDashboardParts({
     slug: 'campaign-committees-and-groups',
     base,
@@ -210,17 +175,8 @@ function buildCampaignCommitteesMerged(base: InsightDashboard, parts: PartsMap):
     kicker: 'Elections & lobbying · FEC + IRS Form 8872',
     plainSummary:
       'Compare federal campaign committees and joint fundraising coalitions alongside IRS Section 527 political organizations. Every committee record, 527 group, Schedule A contribution, and Schedule B expenditure stays searchable underneath.',
-    chartTitle: 'Scale across FEC committee links and IRS 527 Form 8872 filings',
-    chartSubtitle: 'Separate counts from FEC committee link records and IRS Section 527 periodic reports.',
-    chartPoints: buildSummaryBarPoints([
-      ...(jfcPrincipalStat ? [{ label: jfcPrincipalStat.label, stat: jfcPrincipalStat }] : []),
-      ...(jfcAuthStat ? [{ label: jfcAuthStat.label, stat: jfcAuthStat }] : []),
-      ...(irsReportsStat ? [{ label: `IRS 527 ${irsReportsStat.label}`, stat: irsReportsStat }] : []),
-      ...(irsOrgsStat ? [{ label: 'IRS 527 organizations', stat: irsOrgsStat }] : []),
-      ...(irsAmendmentsStat ? [{ label: 'IRS 527 amendments', stat: irsAmendmentsStat }] : []),
-    ]),
     stats: [
-      ...withSourceTable(jfc?.stats.slice(0, 2) ?? [], jfc?.ddkTables[0]?.tableName),
+      ...withSourceTable(jfc?.stats.slice(0, 3) ?? [], jfc?.ddkTables[0]?.tableName),
       ...withSourceTable(irs?.stats.slice(0, 3) ?? [], irs?.ddkTables[0]?.tableName),
     ],
     tables: dedupeInsightTables([jfc?.tables ?? [], irs?.tables ?? []]),
@@ -240,14 +196,6 @@ function buildCompanyOwnershipMerged(base: InsightDashboard, parts: PartsMap): I
     kicker: 'Companies & ownership · Corporate trees + SEC governance',
     plainSummary:
       'See how companies connect through parent-subsidiary trees, corporate-sponsored PACs, 10% beneficial owners, and shared board directors. Switch tabs underneath to explore ownership hierarchies or board and officer interlocks.',
-    chartTitle: 'Corporate hierarchy and board governance links',
-    chartSubtitle: 'Combined record counts from parent/PAC links and SEC ownership/board disclosures.',
-    chartPoints: buildSummaryBarPoints([
-      { label: shadow?.stats[0]?.label ?? 'Parent links', stat: shadow?.stats[0] },
-      { label: shadow?.stats[1]?.label ?? 'Connected PACs', stat: shadow?.stats[1] },
-      { label: interlock?.stats[0]?.label ?? 'Ownership links', stat: interlock?.stats[0] },
-      { label: interlock?.stats[1]?.label ?? 'Board links', stat: interlock?.stats[1] },
-    ]),
     stats: [
       ...withSourceTable(shadow?.stats.slice(0, 2) ?? [], shadow?.ddkTables[0]?.tableName),
       ...withSourceTable(interlock?.stats.slice(0, 2) ?? [], interlock?.ddkTables[0]?.tableName),
@@ -264,6 +212,7 @@ function buildSecReportsSplit(base: InsightDashboard, parts: PartsMap): InsightD
   const secSources = distress.ddkTables.filter((d) => /sec/i.test(d.tableName));
   const filingVal = secStats[0]?.value ?? '0';
   const factsVal = secStats[1]?.value ?? '0';
+  const topForm = distress.comparisonChart.points[0];
   return {
     ...applyCanonicalMeta(base, 'sec-corporate-reports'),
     kicker: 'Companies & ownership · SEC EDGAR',
@@ -274,10 +223,11 @@ function buildSecReportsSplit(base: InsightDashboard, parts: PartsMap): InsightD
     plainSummary:
       'Public companies file periodic reports with the SEC alongside structured XBRL financial facts. This dashboard separates live corporate SEC reports from federal bankruptcy dockets so you can inspect form frequency and reported balance-sheet values directly.',
     whyItMatters: '',
-    takeaways: [
-      `The live extract covers ${filingVal} SEC filings with direct links to EDGAR.`,
-      `${factsVal} structured financial facts are searchable on the SEC financial facts tab.`,
-    ],
+    takeaways: takeawayList(
+      topForm &&
+        `${topForm.label} is the most common filing: ${partOf(topForm.primaryValue, secStats[0]?.numericValue ?? 0, 'SEC filings')}.`,
+      'Filings and financial facts come from separate extracts. Several facts can come from one filing, so the two counts should not be compared.'
+    ),
     stats: secStats,
     comparisonChart: distress.comparisonChart,
     tables: secTables,
@@ -292,6 +242,9 @@ function buildBankruptcySplit(base: InsightDashboard, parts: PartsMap): InsightD
   const bkSources = distress.ddkTables.filter((d) => /bankruptcy/i.test(d.tableName));
   const docketsVal = bkStats[0]?.value ?? '0';
   const snapDate = bkStats[1]?.value ?? '2022';
+  const dateChart = distress.supportingCharts?.find((c) => c.id === BANKRUPTCY_DATE_CHART_ID);
+  if (!dateChart) return null;
+  const undated = dateChart.points.find((p) => p.label === BANKRUPTCY_UNDATED_LABEL)?.primaryValue ?? 0;
   return {
     ...applyCanonicalMeta(base, 'bankruptcy-filings'),
     kicker: 'Companies & ownership · CourtListener Bankruptcy Archive',
@@ -301,20 +254,13 @@ function buildBankruptcySplit(base: InsightDashboard, parts: PartsMap): InsightD
     cardHeadline: `${docketsVal} bankruptcy dockets in the ${snapDate} archive snapshot`,
     plainSummary: `This archive holds ${docketsVal} named federal bankruptcy court dockets from the CourtListener ${snapDate} snapshot. It is kept separate from live SEC corporate filings because the datasets do not cross-link issuers to bankruptcy cases.`,
     whyItMatters: '',
-    takeaways: [
-      `Snapshot date: ${snapDate}. Cases outside that snapshot are not included here.`,
-      'Use the docket explorer below to search by debtor name or filter by federal bankruptcy court.',
-    ],
+    takeaways: takeawayList(
+      undated > 0 &&
+        `${partOf(undated, bkStats[0]?.numericValue ?? 0, 'dockets')} have no filing date, so a search by date misses them.`,
+      `Cases added after the ${snapDate} snapshot are not included.`
+    ),
     stats: withSourceTable(bkStats, 'courtlistener_bankruptcy_dockets'),
-    comparisonChart: {
-      id: 'bankruptcy-snapshot-chart',
-      title: 'Bankruptcy docket archive snapshot',
-      subtitle: `Total named bankruptcy dockets stored in the ${snapDate} CourtListener snapshot.`,
-      primarySeriesName: 'Dockets',
-      unit: 'count',
-      sourceTable: 'courtlistener_bankruptcy_dockets',
-      points: buildSummaryBarPoints([{ label: `Archive dockets (${snapDate})`, stat: bkStats[0] }]),
-    },
+    comparisonChart: dateChart,
     tables: [],
     ddkTables: bkSources.length > 0 ? bkSources : distress.ddkTables,
   };
@@ -333,12 +279,6 @@ function buildOfficialDisclosuresMerged(base: InsightDashboard, parts: PartsMap)
     kicker: 'Ethics & disclosures · Congress + Executive + Judiciary',
     plainSummary:
       'Review financial disclosures across all three branches of federal government in one place: Senate and House STOCK Act trades, executive branch OGE Form 278-T filings, and federal judge travel reimbursements and reported gifts.',
-    chartTitle: 'Disclosure volume across the three branches',
-    chartSubtitle: 'Reported records from Congress, executive branch filings, and judicial travel and gift disclosures.',
-    chartPoints: buildSummaryBarPoints([
-      ...(trading?.stats.slice(0, 3).map((st) => ({ label: st.label, stat: st })) ?? []),
-      ...(judicial?.stats.slice(0, 2).map((st) => ({ label: st.label, stat: st })) ?? []),
-    ]),
     stats: [
       ...withSourceTable(trading?.stats.slice(0, 3) ?? [], trading?.ddkTables[0]?.tableName),
       ...withSourceTable(judicial?.stats.slice(0, 2) ?? [], judicial?.ddkTables[0]?.tableName),
@@ -352,8 +292,6 @@ function buildFormerOfficialsMerged(base: InsightDashboard, parts: PartsMap): In
   const revDoor = parts.get('insight-revolving-door');
   const primary = conflicts ?? revDoor;
   if (!primary) return null;
-  const formerStats = revDoor?.stats.filter((s) => !/transaction|judge/i.test(s.label)) ?? [];
-  const revTables = (revDoor?.tables ?? []).filter((t) => t.id !== 'live-senate-stock-trades');
   return mergeDashboardParts({
     slug: 'former-officials-and-data-flags',
     base,
@@ -362,17 +300,11 @@ function buildFormerOfficialsMerged(base: InsightDashboard, parts: PartsMap): In
     kicker: 'Ethics & disclosures · Revolving door + source record checks',
     plainSummary:
       'Track former federal officials disclosed in lobbying filings alongside source-data discrepancy flags where two public registries disagree on a role or date. Discrepancy flags mark differing source records, not findings of misconduct.',
-    chartTitle: 'Former officials and source discrepancy flags',
-    chartSubtitle: 'Counts across disclosed former officials, witness matches, and flagged record disagreements.',
-    chartPoints: buildSummaryBarPoints([
-      ...(conflicts?.stats.slice(0, 2).map((st) => ({ label: st.label, stat: st })) ?? []),
-      ...formerStats.slice(0, 2).map((st) => ({ label: st.label, stat: st })),
-    ]),
     stats: [
-      ...withSourceTable(conflicts?.stats.slice(0, 2) ?? [], conflicts?.ddkTables[0]?.tableName),
-      ...withSourceTable(formerStats.slice(0, 2), revDoor?.ddkTables[0]?.tableName),
+      ...withSourceTable(conflicts?.stats.slice(0, 3) ?? [], conflicts?.ddkTables[0]?.tableName),
+      ...withSourceTable(revDoor?.stats ?? [], revDoor?.ddkTables[0]?.tableName),
     ],
-    tables: dedupeInsightTables([conflicts?.tables ?? [], revTables]),
+    tables: dedupeInsightTables([conflicts?.tables ?? [], revDoor?.tables ?? []]),
   });
 }
 
@@ -381,14 +313,14 @@ function buildHearingsWitnessesMerged(base: InsightDashboard, parts: PartsMap): 
   const revDoor = parts.get('insight-revolving-door');
   const primary = hearings ?? revDoor;
   if (!primary) return null;
-  const witnessTables = (revDoor?.tables ?? []).filter((t) => t.id === 'live-revolving-matches');
-  const baseStats = hearings?.stats.length
-    ? withSourceTable(hearings.stats, hearings.ddkTables[0]?.tableName)
-    : withSourceTable(
-        revDoor?.stats.filter((s) => /witness|match|decision/i.test(s.label)) ?? [],
-        revDoor?.ddkTables[0]?.tableName
-      );
-  const uniqueStats = dedupeStats(baseStats);
+  // Both sources list the accepted witness matches, so the page shows that table once.
+  const matchTables = hearings?.tables.some((t) => t.id === 'hearing-witness-lobbyist-decisions')
+    ? []
+    : (revDoor?.tables ?? []);
+  const baseStats = withSourceTable(
+    primary.stats,
+    primary.ddkTables[0]?.tableName
+  );
   return mergeDashboardParts({
     slug: 'hearings-and-witnesses',
     base,
@@ -397,11 +329,8 @@ function buildHearingsWitnessesMerged(base: InsightDashboard, parts: PartsMap): 
     kicker: 'Congress & laws · Committee hearings + witnesses',
     plainSummary:
       'Search House, Senate, and Joint committee hearing recordings alongside congressional witness appearances matched to registered lobbyist disclosures. One person can testify multiple times, so recordings and witness appearances are counted separately.',
-    chartTitle: 'Hearing recordings and witness appearance records',
-    chartSubtitle: 'Separate counts from indexed committee hearing videos, witness appearances, match decisions, and testimony links.',
-    chartPoints: buildSummaryBarPoints(uniqueStats.map((st) => ({ label: st.label, stat: st }))),
-    stats: uniqueStats,
-    tables: dedupeInsightTables([hearings?.tables ?? [], witnessTables]),
+    stats: baseStats,
+    tables: dedupeInsightTables([hearings?.tables ?? [], matchTables]),
   });
 }
 

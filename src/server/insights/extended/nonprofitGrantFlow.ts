@@ -13,6 +13,7 @@ import {
   type ExtendedInsightContext,
   type ExtendedTableSlice,
 } from './extendedHelpers.ts';
+import { takeawayList } from '../findings.ts';
 
 export function transformNonprofitGrantFlow(
   base: InsightDashboard,
@@ -65,6 +66,7 @@ export function transformNonprofitGrantFlow(
     },
   }));
 
+  const topReport = rows[0];
   const reports = inYear.length.toLocaleString('en-US');
   const subtitle = `Reporting periods ending in ${year} through ${latest}. Each bar represents one original report. Amendments are excluded and later corrections may change the amounts.`;
 
@@ -75,6 +77,10 @@ export function transformNonprofitGrantFlow(
     dataSource: 'live',
     cardHeadline: `${reports} political organization reports for periods ending in ${year}`,
     cardSummary: `${orgs.toLocaleString('en-US')} organizations filed ${reports} IRS Form 8872 reports for periods ending in ${year}, including ${amendments.toLocaleString('en-US')} amendments. Compare receipts and spending by report.`,
+    takeaways: takeawayList(
+      topReport &&
+        `${topReport.cells.org} reported the most spending on one original report: ${topReport.cells.spending} for ${topReport.cells.period}.`
+    ),
     stats: [
       {
         label: `${year} reports`,

@@ -1,6 +1,7 @@
 import type { DataTableRow } from '../../../types/visualizations.ts';
 import type { InsightDashboard } from '../../../types/entities.ts';
 import { asNumber as num } from '../../../utils/civicPrimitives.ts';
+import { formatReadableDate } from '../../../utils/homepageFormatting.ts';
 import { committeeReports, REPORT_COLUMNS } from '../../committeeReports.ts';
 import {
   makeBars,
@@ -8,6 +9,7 @@ import {
   type ExtendedInsightContext,
   type ExtendedTableSlice,
 } from './extendedHelpers.ts';
+import { partOf, takeawayList } from '../findings.ts';
 
 export function transformOfficeSpending(
   base: InsightDashboard,
@@ -28,6 +30,8 @@ export function transformOfficeSpending(
     0
   );
   const reports = committeeReports(activityReports.rows);
+  const unreadablePages = allowancePages.totalRows - parsedPages.length;
+  const latestReport = reports[0];
   const differing = reports.filter((report) => report.differingCounts).length;
   const rows: DataTableRow[] = reports.map(
     ({ packageId, meta, committee, rawTitle, date, bills }) => ({
@@ -59,11 +63,17 @@ export function transformOfficeSpending(
     dataSource: 'live',
     cardHeadline: `${allowancePages.totalRows.toLocaleString('en-US')} House allowance pages and ${reports.length} committee reports`,
     cardSummary: `${parsedPages.length.toLocaleString('en-US')} of ${allowancePages.totalRows.toLocaleString('en-US')} House allowance pages yielded ${totalExtractedRecords.toLocaleString('en-US')} entries. Browse ${reports.length} House and Senate committee reports by issue date.`,
+    takeaways: takeawayList(
+      unreadablePages > 0 &&
+        `${partOf(unreadablePages, allowancePages.totalRows, 'allowance pages')} could not be read, so the entries are incomplete.`,
+      latestReport?.date &&
+        `The newest committee report is ${latestReport.meta.reportCitation || latestReport.packageId}, issued ${formatReadableDate(latestReport.date)}.`
+    ),
     stats: [
       {
         label: 'Allowance pages',
         value: allowancePages.totalRows.toLocaleString('en-US'),
-        plainNote: `${(allowancePages.totalRows - parsedPages.length).toLocaleString('en-US')} pages could not be read`,
+        plainNote: `${unreadablePages.toLocaleString('en-US')} pages could not be read`,
         stafferNote: 'Total rows in house_allowance_summary_pages',
       },
       {

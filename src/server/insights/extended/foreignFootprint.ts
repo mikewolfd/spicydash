@@ -12,6 +12,7 @@ import {
   type ExtendedInsightContext,
   type ExtendedTableSlice,
 } from './extendedHelpers.ts';
+import { partOf, takeawayList } from '../findings.ts';
 
 export function transformForeignFootprint(
   base: InsightDashboard,
@@ -35,6 +36,9 @@ export function transformForeignFootprint(
     .filter((r) => str(r.name) && r.contribution != null)
     .sort((a, b) => num(b.contribution) - num(a.contribution))
     .slice(0, 12);
+
+  const topCountry = topCountries.find((c) => c.key !== 'Unspecified');
+  const topContribution = topForeignContrib[0];
 
   const rows: DataTableRow[] = topForeignContrib.map((r, idx) => ({
     id: `foreign-${idx}`,
@@ -61,11 +65,15 @@ export function transformForeignFootprint(
     cardHeadline: `${principals.totalRows.toLocaleString('en-US')} FARA foreign principals and ${foreignLobby.totalRows.toLocaleString('en-US')} LDA foreign entities`,
     cardSummary: `See which countries appear most often in foreign agent registrations. Compare contributions reported separately in Senate lobbying filings.`,
     whyItMatters: `Foreign principals registered under DOJ FARA and foreign-affiliated entities disclosed in Senate lobbying reports.`,
-    takeaways: [
-      `${principals.totalRows.toLocaleString('en-US')} FARA foreign principal records and ${registrantCount.toLocaleString('en-US')} registrant records are in our data.`,
-      `${noTerminationRows.length.toLocaleString('en-US')} FARA principal rows have no termination date reported; absence of a termination date does not mean a registration is currently active.`,
-      `${foreignLobby.totalRows.toLocaleString('en-US')} foreign-entity entries appear in Senate lobbying disclosures.`,
-    ],
+    takeaways: takeawayList(
+      topCountry &&
+        `${topCountry.key} has the most foreign principal records: ${partOf(topCountry.count, principals.totalRows, 'records')}. Past registrations are included.`,
+      noTerminationRows.length > 0 &&
+        `${partOf(noTerminationRows.length, principals.totalRows, 'records')} list no end date. That alone does not mean the registration is still active.`,
+      topContribution &&
+        num(topContribution.contribution) > 0 &&
+        `The largest contribution listed for a foreign entity in Senate lobbying filings is ${formatUsdCompact(num(topContribution.contribution))}, from ${str(topContribution.name)}.`
+    ),
     stats: [
       {
         label: 'FARA principals',

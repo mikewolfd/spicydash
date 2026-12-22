@@ -82,6 +82,8 @@ export interface InsightDashboard {
   stafferBrief: string;
   stats: KeyStat[];
   comparisonChart: ComparisonChartSection;
+  /** Rankings from the dashboard's other sources, shown after the lead chart. */
+  supportingCharts?: ComparisonChartSection[];
   moneySectionTitle?: string;
   moneySectionNote?: string;
   moneyItems?: MoneyItem[];
