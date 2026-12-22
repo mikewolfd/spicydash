@@ -23,13 +23,7 @@ function renderDumbbellInspector(
   activeItem: DumbbellItem | null,
   seriesByKey: Map<string, { key: string; label: string; color: string }>
 ) {
-  if (!activeItem) {
-    return (
-      <span className="text-xs text-ink-muted">
-        Tap or press Enter on any row to inspect group scores, or use arrow keys to move across rows.
-      </span>
-    );
-  }
+  if (!activeItem) return null;
   return (
     <div className="text-xs text-ink-secondary flex flex-wrap items-center justify-between gap-2">
       <div>

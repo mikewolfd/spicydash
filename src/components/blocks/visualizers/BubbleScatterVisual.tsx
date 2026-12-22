@@ -57,13 +57,7 @@ function renderBubbleDetailBar(
   xAxisLabel: string,
   yAxisLabel: string
 ) {
-  if (!activePoint) {
-    return (
-      <div className="text-xs text-ink-muted">
-        Tap or press Enter on any point to inspect exact totals, or use arrow keys to move across points.
-      </div>
-    );
-  }
+  if (!activePoint) return null;
 
   return (
     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-ink-secondary">

@@ -7,7 +7,7 @@ Generated automatically by `npx tsx scripts/generate-dag.ts`.
 | Metric | Value |
 | --- | --- |
 | Total source files scanned | **576** (437 app/script, 139 tests) |
-| Total lines of code | **119,586** |
+| Total lines of code | **119,542** |
 | Total internal edges | **2988** (2283 runtime/side-effect/dynamic, 705 type-only, 60 dynamic) |
 | Runtime dependency cycles (SCC) | **0** |
 | All-edge dependency cycles (incl. type-only) | **0** |
@@ -27,7 +27,7 @@ flowchart TD
   L4_hooks["L4 hooks\n23 files · 4,514 lines"]
   L4_server_core["L4 server-core\n6 files · 1,362 lines"]
   L5_server_domain["L5 server-domain\n251 files · 51,648 lines"]
-  L5_ui_components["L5 ui-components\n128 files · 22,869 lines"]
+  L5_ui_components["L5 ui-components\n128 files · 22,825 lines"]
   L5_ui_styles["L5 ui-styles\n1 files · 252 lines"]
   L6_composition_root["L6 composition-root\n4 files · 438 lines"]
   L7_root_config["L7 root-config\n1 files · 17 lines"]
@@ -460,7 +460,7 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/components/InsightDashboardView.tsx`
 
 ### `src/components/blocks/charts/BarLineComboChart.tsx`
-- **Layer:** L5 ui-components · **Lines:** 417 · **Fan-out:** 4 · **Fan-in:** 1
+- **Layer:** L5 ui-components · **Lines:** 409 · **Fan-out:** 4 · **Fan-in:** 1
 - **Imports (internal):** `src/components/ui/ChartFrame.tsx`, `src/context/CivicNavigationContext.tsx`, `src/types/visualizations.ts` *(type)*, `src/utils/comparisonChartGeometry.ts`
 - **Imports (external):** `lucide-react`, `react`
 - **Imported by:** `src/components/blocks/ComparisonChartBlock.tsx`
@@ -472,13 +472,13 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** *(none)*
 
 ### `src/components/blocks/charts/HorizontalComparisonChart.tsx`
-- **Layer:** L5 ui-components · **Lines:** 197 · **Fan-out:** 6 · **Fan-in:** 2
+- **Layer:** L5 ui-components · **Lines:** 193 · **Fan-out:** 6 · **Fan-in:** 2
 - **Imports (internal):** `src/components/blocks/charts/SignedBar.tsx`, `src/components/CivicLink.tsx`, `src/components/ui/Button.tsx`, `src/components/ui/ChartFrame.tsx`, `src/types/navigation.ts` *(type)*, `src/types/visualizations.ts` *(type)*
 - **Imports (external):** `lucide-react`, `react`
 - **Imported by:** `src/components/blocks/charts/honestCharts.test.tsx` *(dyn)*, `src/components/blocks/ComparisonChartBlock.tsx`
 
 ### `src/components/blocks/charts/PolarizationDumbbellChart.tsx`
-- **Layer:** L5 ui-components · **Lines:** 199 · **Fan-out:** 5 · **Fan-in:** 2
+- **Layer:** L5 ui-components · **Lines:** 195 · **Fan-out:** 5 · **Fan-in:** 2
 - **Imports (internal):** `src/components/blocks/charts/ScaleTrack.tsx`, `src/components/CivicLink.tsx`, `src/components/ui/ChartFrame.tsx`, `src/types/visualizations.ts` *(type)*, `src/utils/chartMath.ts`
 - **Imports (external):** `react`
 - **Imported by:** `src/components/blocks/charts/honestCharts.test.tsx` *(dyn)*, `src/components/blocks/ComparisonChartBlock.tsx`
@@ -494,7 +494,7 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/components/blocks/charts/HorizontalComparisonChart.tsx`, `src/components/blocks/ProportionalBarBlock.tsx`, `src/components/blocks/visualizers/RankedBarVisual.tsx`
 
 ### `src/components/blocks/charts/StackedCompositionChart.tsx`
-- **Layer:** L5 ui-components · **Lines:** 183 · **Fan-out:** 4 · **Fan-in:** 1
+- **Layer:** L5 ui-components · **Lines:** 179 · **Fan-out:** 4 · **Fan-in:** 1
 - **Imports (internal):** `src/components/CivicLink.tsx`, `src/components/ui/ChartFrame.tsx`, `src/types/visualizations.ts` *(type)*, `src/utils/comparisonChartGeometry.ts`
 - **Imports (external):** `lucide-react`, `react`
 - **Imported by:** `src/components/blocks/ComparisonChartBlock.tsx`
@@ -558,7 +558,7 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** *(none)*
 
 ### `src/components/blocks/ProportionalBarBlock.tsx`
-- **Layer:** L5 ui-components · **Lines:** 188 · **Fan-out:** 6 · **Fan-in:** 2
+- **Layer:** L5 ui-components · **Lines:** 184 · **Fan-out:** 6 · **Fan-in:** 2
 - **Imports (internal):** `src/components/blocks/charts/SignedBar.tsx`, `src/components/CivicLink.tsx`, `src/components/ui/Card.tsx`, `src/components/ui/ChartFrame.tsx`, `src/types/visualizations.ts` *(type)*, `src/utils/formatters.ts`
 - **Imports (external):** `react`
 - **Imported by:** `src/components/blocks/charts/honestCharts.test.tsx` *(dyn)*, `src/components/InsightDashboardView.tsx`
@@ -669,7 +669,7 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/components/blocks/explorerColumns.test.tsx`, `src/components/blocks/table/dashboardTables.test.tsx` *(dyn)*, `src/components/InsightDashboardView.tsx`
 
 ### `src/components/blocks/visualizers/BubbleScatterVisual.tsx`
-- **Layer:** L5 ui-components · **Lines:** 410 · **Fan-out:** 4 · **Fan-in:** 2
+- **Layer:** L5 ui-components · **Lines:** 404 · **Fan-out:** 4 · **Fan-in:** 2
 - **Imports (internal):** `src/components/CivicLink.tsx`, `src/components/ui/ChartFrame.tsx`, `src/types/visualizations.ts` *(type)*, `src/utils/tableVisualizerGeometry.ts`
 - **Imports (external):** `react`
 - **Imported by:** `src/components/blocks/charts/honestCharts.test.tsx` *(dyn)*, `src/components/blocks/TableVisualizers.tsx`
@@ -681,19 +681,19 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/components/blocks/charts/honestCharts.test.tsx` *(dyn)*, `src/components/blocks/TableVisualizers.tsx`
 
 ### `src/components/blocks/visualizers/DumbbellVisual.tsx`
-- **Layer:** L5 ui-components · **Lines:** 233 · **Fan-out:** 5 · **Fan-in:** 2
+- **Layer:** L5 ui-components · **Lines:** 227 · **Fan-out:** 5 · **Fan-in:** 2
 - **Imports (internal):** `src/components/blocks/charts/ScaleTrack.tsx`, `src/components/CivicLink.tsx`, `src/components/ui/ChartFrame.tsx`, `src/types/visualizations.ts` *(type)*, `src/utils/chartMath.ts`
 - **Imports (external):** `lucide-react`, `react`
 - **Imported by:** `src/components/blocks/charts/honestCharts.test.tsx` *(dyn)*, `src/components/blocks/TableVisualizers.tsx`
 
 ### `src/components/blocks/visualizers/RankedBarVisual.tsx`
-- **Layer:** L5 ui-components · **Lines:** 166 · **Fan-out:** 4 · **Fan-in:** 1
+- **Layer:** L5 ui-components · **Lines:** 162 · **Fan-out:** 4 · **Fan-in:** 1
 - **Imports (internal):** `src/components/blocks/charts/SignedBar.tsx`, `src/components/CivicLink.tsx`, `src/components/ui/ChartFrame.tsx`, `src/types/visualizations.ts` *(type)*
 - **Imports (external):** `lucide-react`, `react`
 - **Imported by:** `src/components/blocks/TableVisualizers.tsx`
 
 ### `src/components/blocks/visualizers/StackedSplitVisual.tsx`
-- **Layer:** L5 ui-components · **Lines:** 232 · **Fan-out:** 3 · **Fan-in:** 2
+- **Layer:** L5 ui-components · **Lines:** 228 · **Fan-out:** 3 · **Fan-in:** 2
 - **Imports (internal):** `src/components/CivicLink.tsx`, `src/components/ui/ChartFrame.tsx`, `src/types/visualizations.ts` *(type)*
 - **Imports (external):** `lucide-react`, `react`
 - **Imported by:** `src/components/blocks/charts/honestCharts.test.tsx` *(dyn)*, `src/components/blocks/TableVisualizers.tsx`

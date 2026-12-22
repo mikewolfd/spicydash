@@ -75,11 +75,7 @@ export function PolarizationDumbbellChart({ chart }: PolarizationDumbbellChartPr
         <span className="ml-2 text-ink-secondary">{activePoint.note}</span>
       )}
     </div>
-  ) : (
-    <span className="font-sans text-xs text-ink-muted">
-      Tap or press Enter on any row to inspect group scores and gaps, or use arrow keys to move across rows.
-    </span>
-  );
+  ) : null;
 
   return (
     <ChartFrame

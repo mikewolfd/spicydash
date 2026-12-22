@@ -91,11 +91,7 @@ export function StackedSplitVisual({
         </div>
       )}
     </div>
-  ) : (
-    <span className="text-xs text-ink-muted">
-      Tap or press Enter on any bar to inspect split totals, or use arrow keys to move across bars.
-    </span>
-  );
+  ) : null;
 
   return (
     <div className="mt-4">

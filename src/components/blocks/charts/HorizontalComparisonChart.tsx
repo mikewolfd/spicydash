@@ -75,11 +75,7 @@ export function HorizontalComparisonChart({
         <div className="mt-1 text-ink-secondary">{activePoint.note}</div>
       )}
     </div>
-  ) : (
-    <span className="font-sans text-xs text-ink-muted">
-      Tap or press Enter on any bar to inspect exact figures, or use arrow keys to move across bars.
-    </span>
-  );
+  ) : null;
 
   return (
     <ChartFrame
