@@ -126,7 +126,7 @@ export function transformJudicialRecusal(
     dataSource: 'live',
     cardHeadline: headline,
     cardSummary: `${headline}, in reports for ${period}.`,
-    takeaways: [`${headline}, in reports for ${period}. ${leftOut}`],
+    takeaways: [`${headline}, in reports for ${period}.`],
     stats: [
       countStat({
         key: 'judge-disclosures',
@@ -163,7 +163,7 @@ export function transformJudicialRecusal(
       id: 'judicial-travel-sponsors',
       sourceTable: 'court_financial_disclosure_reimbursements',
       title: "Groups that paid for judges' travel most often",
-      subtitle: `Reimbursements in reports for ${period}, grouped by source name as filed, so spelling variations can appear separately. ${leftOut}`,
+      subtitle: `Reimbursements in reports for ${period}, grouped by the name on the form, so different spellings can appear separately. ${leftOut}`,
       primarySeriesName: 'Reimbursements',
       unit: 'count',
       points: makeBars(
