@@ -1,10 +1,5 @@
-import type {
-  CappedSliceCoverageState,
-  CoverageState,
-  ExhaustiveCountCoverageState,
-} from '../types/coverage.ts';
+import type { CoverageState } from '../types/coverage.ts';
 import type { ExplorerSliceOrder } from '../types/entities.ts';
-import type { KeyStat } from '../types/visualizations.ts';
 import { formatHumanSourceTableName } from './homepageFormatting.ts';
 
 export interface FormattedCoverageStat {
@@ -100,36 +95,6 @@ export function formatCoverageEmptyMessage(coverage: CoverageState): string {
       return _exhaustive;
     }
   }
-}
-
-export function createExactKeyStat(
-  label: string,
-  coverage: ExhaustiveCountCoverageState,
-  meta: Omit<KeyStat, 'label' | 'value' | 'coverage'>
-): KeyStat {
-  const formatted = formatCoverageStatDisplay(coverage);
-  return {
-    ...meta,
-    label,
-    value: formatted.displayValue,
-    scopeNote: meta.scopeNote ?? formatted.scopeNote,
-    coverage,
-  };
-}
-
-export function createQualifiedKeyStat(
-  label: string,
-  coverage: CappedSliceCoverageState,
-  meta: Omit<KeyStat, 'label' | 'value' | 'coverage'>
-): KeyStat {
-  const formatted = formatCoverageStatDisplay(coverage);
-  return {
-    ...meta,
-    label,
-    value: formatted.displayValue,
-    scopeNote: meta.scopeNote ?? formatted.scopeNote,
-    coverage,
-  };
 }
 
 export interface ExplorerScopeOptions {

@@ -1,57 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { KeyboardEvent as ReactKeyboardEvent, MutableRefObject, ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { ArrowRight, Table, X } from 'lucide-react';
 import { Button } from './Button';
 
 export interface ChartDataTableRow {
   label: string;
   values: string[];
-}
-
-export function isInteractiveChild(target: EventTarget | null): boolean {
-  if (!(target instanceof Element)) return false;
-  return Boolean(target.closest('a[href], button'));
-}
-
-export function handleChartItemKeyDown(params: {
-  e: ReactKeyboardEvent;
-  idx: number;
-  count: number;
-  itemRefs: MutableRefObject<Array<HTMLElement | SVGElement | null>>;
-  onSelect: (nextIdx: number | null) => void;
-  onToggle: (idx: number) => void;
-}): void {
-  const { e, idx, count, itemRefs, onSelect, onToggle } = params;
-  if (count <= 0) return;
-
-  if (e.key === 'Escape') {
-    e.preventDefault();
-    onSelect(null);
-    return;
-  }
-  if (e.key === 'Enter' || e.key === ' ') {
-    if (isInteractiveChild(e.target)) return;
-    e.preventDefault();
-    onToggle(idx);
-    return;
-  }
-
-  let nextIdx: number | null = null;
-  if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
-    nextIdx = (idx + 1) % count;
-  } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
-    nextIdx = (idx - 1 + count) % count;
-  } else if (e.key === 'Home') {
-    nextIdx = 0;
-  } else if (e.key === 'End') {
-    nextIdx = count - 1;
-  }
-
-  if (nextIdx !== null) {
-    e.preventDefault();
-    onSelect(nextIdx);
-    itemRefs.current[nextIdx]?.focus();
-  }
 }
 
 export interface ChartFrameProps {

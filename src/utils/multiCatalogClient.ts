@@ -19,7 +19,6 @@ import type {
   DashboardExploreResponse,
   LiveActivityFeedPayload,
   LiveArchetypeDossier,
-  LiveSearchMatch,
   TopicBriefingPayload,
 } from '../types/entities';
 

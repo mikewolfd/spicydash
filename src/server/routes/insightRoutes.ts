@@ -1,7 +1,7 @@
 import type { Express } from 'express';
+import { escapeCsvCell } from '../../utils/civicPrimitives.ts';
 import { getLiveActivityFeed } from '../activity/feedService.ts';
 import {
-  escapeCsvCell,
   prepareDashboardExplorerCsvStream,
   queryDashboardExplorer,
 } from '../explorers/explorerService.ts';

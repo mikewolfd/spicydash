@@ -2,6 +2,7 @@ import type { LiveArchetypeDossier, NextQuestionLink } from '../types/entities.t
 import type { EntityArchetypeId } from '../types/navigation.ts';
 import { formatDisplayRecordTitle } from './dataTypeVisuals.ts';
 import { US_STATE_BY_ABBR } from './districtParser.ts';
+import { formatSummaryDate } from './summaryText.ts';
 
 function shortRecordLabel(dossier: LiveArchetypeDossier): string {
   const clean = formatDisplayRecordTitle(dossier.title).trim();
@@ -332,13 +333,6 @@ function addCourtQuestions(
   });
 }
 
-function formatShortIsoDate(iso?: string): string {
-  if (!iso || !/^\d{4}-\d{2}-\d{2}/.test(iso)) return '';
-  const dt = new Date(`${iso.slice(0, 10)}T00:00:00Z`);
-  if (Number.isNaN(dt.getTime())) return iso.slice(0, 10);
-  return dt.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
-}
-
 function addOrganizationQuestions(
   dossier: LiveArchetypeDossier,
   name: string,
@@ -350,7 +344,7 @@ function addOrganizationQuestions(
     .sort((a, b) => (b.validFrom ?? '').localeCompare(a.validFrom ?? ''));
   if (testimonyRels.length > 0) {
     const latest = testimonyRels[0];
-    const latestDate = formatShortIsoDate(latest.validFrom);
+    const latestDate = formatSummaryDate(latest.validFrom);
     pushUniqueQuestion(out, seen, {
       question: `Who testified for ${name} most recently?`,
       href: buildSectionHref('profile-relationships'),

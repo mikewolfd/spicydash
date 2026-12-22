@@ -8,7 +8,9 @@ import type { LiveArchetypeDossier } from '../../../types/entities.ts';
 import {
   asNumber as n,
   asString as s,
+  compareDatesNewestFirst,
   formatBillCode,
+  formatOrdinal,
   truncateText as clip,
 } from '../../../utils/civicPrimitives.ts';
 import {
@@ -177,7 +179,7 @@ export function buildMemberDossierTables(
       rows: sponsoredBills.slice(0, 60).map((b, idx) => {
         const billId = s(b.bill_id);
         const bt = s(b.bill_type).toLowerCase();
-        const billDisplay = `${formatBillCode(bt, s(b.bill_number))} (${s(b.congress)}th)`;
+        const billDisplay = `${formatBillCode(bt, s(b.bill_number))} (${formatOrdinal(s(b.congress))})`;
         return {
           id: `bill-${billId}-${idx}`,
           cells: {
@@ -305,25 +307,14 @@ function buildMemberDisclosureTable(
   }
   if (repIds.size === 0) return null;
 
-  const toIsoSort = (raw: string): string => {
-    const t = raw.trim();
-    const iso = t.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
-    if (iso) return `${iso[1]}-${iso[2].padStart(2, '0')}-${iso[3].padStart(2, '0')}`;
-    const us = t.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
-    if (us) return `${us[3]}-${us[1].padStart(2, '0')}-${us[2].padStart(2, '0')}`;
-    return t;
-  };
-  const maxYear = `${new Date().getUTCFullYear() + 1}-12-31`;
   const matchedTx = txRows
     .filter((tx) => repIds.has(s(tx.report_id)))
-    .sort((a, b) => {
-      const ia = toIsoSort(s(a.transaction_date || a.transaction_date_raw));
-      const ib = toIsoSort(s(b.transaction_date || b.transaction_date_raw));
-      const aValid = ia && ia <= maxYear ? 1 : 0;
-      const bValid = ib && ib <= maxYear ? 1 : 0;
-      if (bValid !== aValid) return bValid - aValid;
-      return ib.localeCompare(ia);
-    });
+    .sort((a, b) =>
+      compareDatesNewestFirst(
+        a.transaction_date || a.transaction_date_raw,
+        b.transaction_date || b.transaction_date_raw
+      )
+    );
   if (matchedTx.length === 0) return null;
 
   const isSenate = chamber === 'senate';

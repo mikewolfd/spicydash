@@ -6,16 +6,13 @@ import type {
   NotableTwoHopPath,
 } from '../../../types/graph.ts';
 import {
-  cleanRoleDetail,
-  normalizeDisplayName,
-} from '../../../utils/displayNormalization.ts';
-import {
   matchEntityGraphEdges,
   normalizeEntityMatchText,
 } from '../../../utils/entityGraphMatching.ts';
 import { formatNominationRecordLabel } from '../../../utils/federalAgencyProfile.ts';
 import { resolveUltimateParent } from '../../../utils/graphKernel.ts';
 import type { CommitteeEntry } from '../../directory.ts';
+import { formatEdgeNames } from '../../graph/edgeLabels.ts';
 import { uniqueCommitteeByName } from '../../graph/graphIndexBuilders.ts';
 import type { MultiCatalogDataCache, OrgEntityMeta } from '../../graph/graphTypes.ts';
 
@@ -102,26 +99,7 @@ export function resolveEntityGraphRecord(
   });
 
   const totalEdgeCount = sortedMatchedEdges.length;
-  const matchedEdges = sortedMatchedEdges.slice(0, 250).map((e) => ({
-    ...e,
-    subjectKind:
-      formatNominationRecordLabel(e.subjectId) ||
-      formatNominationRecordLabel(e.subjectLabel)
-        ? 'nomination'
-        : e.subjectKind,
-    objectKind:
-      formatNominationRecordLabel(e.objectId) ||
-      formatNominationRecordLabel(e.objectLabel)
-        ? 'nomination'
-        : e.objectKind,
-    subjectLabel: normalizeDisplayName(
-      formatNominationRecordLabel(e.subjectLabel) ?? e.subjectLabel
-    ),
-    objectLabel: normalizeDisplayName(
-      formatNominationRecordLabel(e.objectLabel) ?? e.objectLabel
-    ),
-    roleDetail: cleanRoleDetail(e.roleDetail),
-  }));
+  const matchedEdges = sortedMatchedEdges.slice(0, 250).map(formatEdgeNames);
 
   const matchedDirectly = totalEdgeCount > 0;
   const relTypeBreakdown = new Map<string, number>();

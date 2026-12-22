@@ -1,6 +1,7 @@
 import type { ComparisonPoint, DataTableRow } from '../../../types/visualizations.ts';
 import type { InsightDashboard } from '../../../types/entities.ts';
-import { truncateText } from '../../../utils/civicPrimitives.ts';
+import { formatIsoDate, truncateText } from '../../../utils/civicPrimitives.ts';
+import { formatReadableDate } from '../../../utils/homepageFormatting.ts';
 import {
   appearanceKey,
   lobbyistKey,
@@ -9,8 +10,6 @@ import {
 import { getWitnessAppearanceDecisions } from '../../graph/graphStore.ts';
 import { takeawayList } from '../findings.ts';
 import {
-  formatShortDate,
-  toIsoDate,
   type CoreInsightLoaderContext,
   type LiveBuildContext,
   type PersonIdentityDecisionRow,
@@ -33,7 +32,7 @@ export function buildRevolvingDoorInsight(
   for (const r of accepted) {
     const wk = appearanceKey(r);
     const lid = lobbyistKey(r);
-    const rawAsOf = toIsoDate(r.as_of ?? r.decided_at);
+    const rawAsOf = formatIsoDate(r.as_of ?? r.decided_at);
     if (rawAsOf && rawAsOf > maxAsOfIso) maxAsOfIso = rawAsOf;
 
     const org = String(r.witness_org ?? r.stated_org ?? '').trim();
@@ -55,7 +54,7 @@ export function buildRevolvingDoorInsight(
   }
 
   const acceptedDecisionsCount = accepted.length;
-  const asOfDateLabel = maxAsOfIso ? formatShortDate(maxAsOfIso) : ctx.updatedDate;
+  const asOfDateLabel = maxAsOfIso ? formatReadableDate(maxAsOfIso) : ctx.updatedDate;
   const topOrgs = [...byOrg.entries()]
     .sort((a, b) => b[1].decisions - a[1].decisions)
     .slice(0, 6);
@@ -73,8 +72,8 @@ export function buildRevolvingDoorInsight(
   const recentMatches = [...accepted]
     .filter((r) => Boolean(r.witness_name || r.stated_name || r.witness_key_current))
     .sort((a, b) =>
-      toIsoDate(b.as_of ?? b.decided_at).localeCompare(
-        toIsoDate(a.as_of ?? a.decided_at)
+      formatIsoDate(b.as_of ?? b.decided_at).localeCompare(
+        formatIsoDate(a.as_of ?? a.decided_at)
       )
     )
     .slice(0, 8);

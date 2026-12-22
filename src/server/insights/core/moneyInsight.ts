@@ -8,8 +8,8 @@ import type { InsightDashboard } from '../../../types/entities.ts';
 import { formatLobbyingIssue } from '../../../data/lobbyingIssues.ts';
 import { truncateText } from '../../../utils/civicPrimitives.ts';
 import { formatUsdCompact } from '../../../utils/formatters.ts';
+import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
 import {
-  titleCaseOrg,
   type CoreInsightLoaderContext,
   type FecOutsideProfileRow,
   type FecOutsideSpenderRow,
@@ -46,7 +46,7 @@ function buildMoneyTables(params: {
   const inHouseRows: DataTableRow[] = topInHouse.map(([name, agg], idx) => ({
     id: `live-lob-exp-${idx}`,
     cells: {
-      org: truncateText(titleCaseOrg(name), 52, '…'),
+      org: truncateText(normalizeDisplayName(name), 52, '…'),
       filings: agg.filings.toLocaleString('en-US'),
       expenses: formatUsdCompact(agg.expenses),
     },
@@ -57,7 +57,7 @@ function buildMoneyTables(params: {
   const firmRows: DataTableRow[] = topFirms.map(([name, agg], idx) => ({
     id: `live-lob-inc-${idx}`,
     cells: {
-      firm: truncateText(titleCaseOrg(name), 52, '…'),
+      firm: truncateText(normalizeDisplayName(name), 52, '…'),
       filings: agg.filings.toLocaleString('en-US'),
       income: formatUsdCompact(agg.income),
     },
@@ -76,7 +76,7 @@ function buildMoneyTables(params: {
     return {
       id: `live-ie-${agg.cycle}-${idx}`,
       cells: {
-        pac: truncateText(titleCaseOrg(agg.name), 42, '…'),
+        pac: truncateText(normalizeDisplayName(agg.name), 42, '…'),
         cycle: agg.cycle,
         posture,
         topTarget: truncateText(agg.topCandidate || 'Multiple federal races', 34, '…'),
@@ -105,7 +105,7 @@ function buildMoneyTables(params: {
         legend: [{ label: 'Reported in-house expenses (can include outside firm fees)', color: 'var(--color-chart-1)' }],
         items: topInHouse.map(([name, agg], idx): RankedBarItem => ({
           id: `live-lob-exp-${idx}`,
-          label: truncateText(titleCaseOrg(name), 48, '…'),
+          label: truncateText(normalizeDisplayName(name), 48, '…'),
           sublabel: `${agg.filings} selected profiles`,
           value: agg.expenses,
           valueLabel: formatUsdCompact(agg.expenses),
@@ -135,7 +135,7 @@ function buildMoneyTables(params: {
         legend: [{ label: 'Reported outside firm income (kept separate from in-house expenses)', color: 'var(--color-chart-3)' }],
         items: topFirms.map(([name, agg], idx): RankedBarItem => ({
           id: `live-lob-inc-${idx}`,
-          label: truncateText(titleCaseOrg(name), 48, '…'),
+          label: truncateText(normalizeDisplayName(name), 48, '…'),
           sublabel: `${agg.filings} selected profiles`,
           value: agg.income,
           valueLabel: formatUsdCompact(agg.income),
@@ -179,7 +179,7 @@ function buildMoneyTables(params: {
           const targetName = truncateText(agg.topCandidate || 'Multiple federal races', 32, '…');
           return {
             id: `live-ie-${agg.cycle}-${idx}`,
-            label: truncateText(titleCaseOrg(agg.name), 42, '…'),
+            label: truncateText(normalizeDisplayName(agg.name), 42, '…'),
             sublabel: `${agg.cycle} cycle · Largest entry: ${targetName}`,
             primaryValue: agg.oppose,
             secondaryValue: agg.support,
@@ -273,11 +273,11 @@ export function buildMoneyInsight(
     fecCoverageQualifier,
   });
 
-  const topInHouseName = topInHouse[0] ? titleCaseOrg(topInHouse[0][0]) : '';
+  const topInHouseName = topInHouse[0] ? normalizeDisplayName(topInHouse[0][0]) : '';
   const topInHouseAmt = topInHouse[0] ? formatUsdCompact(topInHouse[0][1].expenses) : '';
-  const topFirmName = topFirms[0] ? titleCaseOrg(topFirms[0][0]) : '';
+  const topFirmName = topFirms[0] ? normalizeDisplayName(topFirms[0][0]) : '';
   const topFirmAmt = topFirms[0] ? formatUsdCompact(topFirms[0][1].income) : '';
-  const topSpenderName = topSpenders[0] ? titleCaseOrg(topSpenders[0].name) : '';
+  const topSpenderName = topSpenders[0] ? normalizeDisplayName(topSpenders[0].name) : '';
   const topSpenderAmt = topSpenders[0] ? formatUsdCompact(topSpenders[0].total) : '';
 
   const cardHeadline =

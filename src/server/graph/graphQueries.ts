@@ -12,17 +12,17 @@ import type {
   LifecycleTimelineItem,
   PopularActLineageItem,
 } from '../../types/graph.ts';
-import { cleanRoleDetail, normalizeDisplayName } from '../../utils/displayNormalization.ts';
+import { normalizeDisplayName } from '../../utils/displayNormalization.ts';
 import {
   matchEntityGraphEdges,
   normalizeEntityMatchText,
 } from '../../utils/entityGraphMatching.ts';
 import { findAgencyRecord } from '../../utils/federalAgencyMatching.ts';
-import { formatNominationRecordLabel } from '../../utils/federalAgencyProfile.ts';
 import { formatRelationshipLabel } from '../../utils/formatters.ts';
 import { extractConflictTriangles } from '../../utils/graphKernel.ts';
 import { mergeCompatiblePopularActRows } from '../../utils/popularActsMerge.ts';
 import { distinctKeys } from '../dashboardSources.ts';
+import { countUnnamedEndpoints, formatEdgeForReader } from './edgeLabels.ts';
 import {
   directoryDestination,
   profileDestinations,
@@ -30,30 +30,6 @@ import {
 } from './graphIndexBuilders.ts';
 import { getMultiCatalogData } from './graphStore.ts';
 import type { MultiCatalogDataCache } from './graphTypes.ts';
-
-function isRawOpaqueRelationshipId(val: string): boolean {
-  return /^[0-9a-f]{10,}$/i.test(val.trim()) || /^\d{3,}$/.test(val.trim());
-}
-
-function humanizeRelationshipEndpointLabel(
-  label: string,
-  relType: string,
-  roleDetail?: string
-): string {
-  const trimmed = label.trim();
-  const nomLabel = formatNominationRecordLabel(trimmed);
-  if (nomLabel) return nomLabel;
-  if (!isRawOpaqueRelationshipId(trimmed)) return normalizeDisplayName(trimmed);
-  if (relType === 'former_official_of') {
-    return /^\d+$/.test(trimmed) ? `Former official (LDA #${trimmed})` : 'Former agency official';
-  }
-  if (relType === 'testified_representing') {
-    const cleanRole = cleanRoleDetail(roleDetail);
-    if (cleanRole && cleanRole.length <= 48) return `Witness: ${cleanRole}`;
-    return `Congressional witness (#${trimmed.slice(0, 6)})`;
-  }
-  return `Connected record (#${trimmed.slice(0, 6)})`;
-}
 
 function resolveCanonicalRelationshipEntity(
   data: MultiCatalogDataCache,
@@ -137,13 +113,8 @@ export function paginateEntityRelationships(params: {
   const pageSize = Math.max(5, Math.min(100, params.pageSize ?? 25));
 
   const sortedAll = [...params.rawAllEdges].sort((a, b) => {
-    const aOpaque =
-      (isRawOpaqueRelationshipId(a.subjectLabel) ? 1 : 0) +
-      (isRawOpaqueRelationshipId(a.objectLabel) ? 1 : 0);
-    const bOpaque =
-      (isRawOpaqueRelationshipId(b.subjectLabel) ? 1 : 0) +
-      (isRawOpaqueRelationshipId(b.objectLabel) ? 1 : 0);
-    if (aOpaque !== bOpaque) return aOpaque - bOpaque;
+    const unnamedDiff = countUnnamedEndpoints(a) - countUnnamedEndpoints(b);
+    if (unnamedDiff !== 0) return unnamedDiff;
 
     const curDiff = Number(Boolean(b.isCurrent)) - Number(Boolean(a.isCurrent));
     if (curDiff !== 0) return curDiff;
@@ -230,20 +201,7 @@ export function paginateEntityRelationships(params: {
   const page = Math.max(1, Math.min(totalPages, params.page ?? 1));
   const start = (page - 1) * pageSize;
 
-  const pageEdges = filtered.slice(start, start + pageSize).map((e) => ({
-    ...e,
-    subjectKind:
-      formatNominationRecordLabel(e.subjectId) || formatNominationRecordLabel(e.subjectLabel)
-        ? 'nomination'
-        : e.subjectKind,
-    objectKind:
-      formatNominationRecordLabel(e.objectId) || formatNominationRecordLabel(e.objectLabel)
-        ? 'nomination'
-        : e.objectKind,
-    subjectLabel: humanizeRelationshipEndpointLabel(e.subjectLabel, e.relationshipType, e.roleDetail),
-    objectLabel: humanizeRelationshipEndpointLabel(e.objectLabel, e.relationshipType, e.roleDetail),
-    roleDetail: cleanRoleDetail(e.roleDetail),
-  }));
+  const pageEdges = filtered.slice(start, start + pageSize).map(formatEdgeForReader);
 
   return {
     key: params.canonicalId || params.key,

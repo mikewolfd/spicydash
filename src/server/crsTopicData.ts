@@ -259,6 +259,17 @@ export const CRS_POLICY_CROSSWALK: Record<string, PolicyCrosswalk> = {
   },
 };
 
+// Reversed so that an issue in several policy areas belongs to the first one that lists it.
+const POLICY_AREA_BY_LDA_CODE: Readonly<Record<string, string>> = Object.fromEntries(
+  Object.entries(CRS_POLICY_CROSSWALK)
+    .reverse()
+    .flatMap(([slug, { ldaCodes }]) => ldaCodes.map((code) => [code, slug]))
+);
+
+export function resolveLdaIssueTopicSlug(issueCode: string): string | undefined {
+  return POLICY_AREA_BY_LDA_CODE[issueCode.trim().toUpperCase()];
+}
+
 function shortSchemeLabel(schemeIri: string): string {
   const parts = schemeIri.split(':');
   return parts[parts.length - 1] || schemeIri;

@@ -1,5 +1,5 @@
 import type { DashboardExplorerTab } from '../../../types/entities.ts';
-import { asNumber as n, asString as s } from '../../../utils/civicPrimitives.ts';
+import { asNumber as n, asString as s, formatOrdinal } from '../../../utils/civicPrimitives.ts';
 import {
   normalizeDisplayName,
 } from '../../../utils/displayNormalization.ts';
@@ -34,7 +34,7 @@ export function transformPolicyStatementExplorerRows(
         cells: {
           title: s(r.document_title),
           admin,
-          congress: s(r.congress) ? `${s(r.congress)}th` : '—',
+          congress: formatOrdinal(s(r.congress)) || '—',
           date: s(r.date_issued).slice(0, 10) || '—',
         },
         cellHrefs: url.startsWith('http')

@@ -9,8 +9,6 @@ import type {
   ExplorerSliceOrder,
 } from '../../types/entities.ts';
 import {
-  asString as s } from '../../utils/civicPrimitives.ts';
-import {
   cleanRoleDetail,
   normalizeDisplayName,
 } from '../../utils/displayNormalization.ts';
@@ -30,41 +28,6 @@ import type { getMultiCatalogData } from '../graph/graphStore.ts';
 
 export type ExplorerMultiCatalogData = Awaited<ReturnType<typeof getMultiCatalogData>>;
 export type ExplorerLifecycleResponse = Awaited<ReturnType<typeof queryLifecycleTimeline>>;
-
-export const EXPLORER_DASHBOARD_IDS = [
-  'insight-budget',
-  'insight-contracting-atlas',
-  'insight-office-spending',
-  'insight-money-influence',
-  'insight-corporate-shadow-footprint',
-  'insight-ownership-interlocks',
-  'insight-nonprofit-grant-flow',
-  'insight-jfc-coalitions',
-  'insight-fec-fara-enforcement',
-  'insight-three-branch-trading',
-  'insight-judicial-recusal',
-  'insight-foreign-footprint',
-  'insight-revolving-door',
-  'insight-pre-flagged-conflicts',
-  'insight-bill-diffs',
-  'insight-scorecards',
-  'insight-hearing-intelligence',
-  'insight-exec-leg-friction',
-  'insight-popular-act-churn',
-  'insight-rulemaking',
-  'insight-loper-bright-risk',
-  'insight-telecom-independent',
-  'insight-gao-oversight',
-  'insight-healthcare',
-  'insight-provider-integrity',
-  'insight-judiciary-precedent',
-  'insight-corporate-distress',
-  'insight-agency-lineage',
-  'insight-catalog-integrity',
-  'insight-topic-atlas',
-] as const;
-
-export type ExplorerDashboardId = (typeof EXPLORER_DASHBOARD_IDS)[number];
 
 export interface DashboardExploreParams {
   insightId: string;
@@ -180,15 +143,6 @@ export async function readExplorerLookupRows(
 export function fmtExplorerUsd(v: number): string {
   if (!Number.isFinite(v) || v === 0) return '—';
   return formatUsdCompact(v);
-}
-
-export function parseExplorerDateKey(v: unknown): string {
-  const txt = s(v);
-  const iso = txt.match(/(\d{4})-(\d{2})-(\d{2})/);
-  if (iso) return `${iso[1]}-${iso[2]}-${iso[3]}`;
-  const mdy = txt.match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/);
-  if (mdy) return `${mdy[3]}-${mdy[1].padStart(2, '0')}-${mdy[2].padStart(2, '0')}`;
-  return '';
 }
 
 export function topFilterOptions(

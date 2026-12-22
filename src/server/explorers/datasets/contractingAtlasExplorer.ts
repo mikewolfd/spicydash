@@ -1,5 +1,10 @@
 import type { DashboardExplorerTab } from '../../../types/entities.ts';
-import { asNumber as n, asString as s } from '../../../utils/civicPrimitives.ts';
+import {
+  asNumber as n,
+  asString as s,
+  compareDatesNewestFirst,
+  formatIsoDate,
+} from '../../../utils/civicPrimitives.ts';
 import {
   normalizeDisplayName,
 } from '../../../utils/displayNormalization.ts';
@@ -11,7 +16,6 @@ import { normalizeCongressionalDistrictKey } from '../../../utils/districtParser
 import { getMultiCatalogData } from '../../graph/graphStore.ts';
 import { logDegradedRead } from '../../logger.ts';
 import {
-  parseExplorerDateKey,
   readExplorerSliceRows,
   topFilterOptions,
   type ExplorerDataset,
@@ -98,16 +102,12 @@ export function transformSamOpportunityRows(
 ): ExplorerRow[] {
   return raw
     .filter((r) => s(r.title_raw))
-    .sort((a, b) =>
-      parseExplorerDateKey(b.posted_date_raw).localeCompare(
-        parseExplorerDateKey(a.posted_date_raw)
-      )
-    )
+    .sort((a, b) => compareDatesNewestFirst(a.posted_date_raw, b.posted_date_raw))
     .map((r, i) => {
       const dept = formatInvertedDepartmentName(s(r.department_raw || r.sub_tier_raw));
       const sol = s(r.solicitation_number);
       const posted =
-        parseExplorerDateKey(r.posted_date_raw) || s(r.posted_date_raw).slice(0, 10) || '—';
+        formatIsoDate(r.posted_date_raw) || s(r.posted_date_raw).slice(0, 10) || '—';
       return {
         id: `sam-opp-${s(r.native_id) || i}`,
         _filterVal: dept || 'Other',

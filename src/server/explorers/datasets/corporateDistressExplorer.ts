@@ -4,16 +4,11 @@ import {
 import {
   normalizeCaseName,
   normalizeDisplayName,
-  normalizeJudgeLookupName,
 } from '../../../utils/displayNormalization.ts';
-import {
-  formatCourtName,
-} from '../../../utils/civicLabelFormatters.ts';
 import {
   formatSecReportedValue,
 } from '../../../utils/civicLabelFormatters.ts';
 import { formatUsdCompact } from '../../../utils/formatters.ts';
-import type { CivicDestination } from '../../../types/navigation.ts';
 import { getMultiCatalogData } from '../../graph/graphStore.ts';
 import {
   readExplorerSliceRows,
@@ -24,7 +19,9 @@ import {
   type ExplorerRow,
 } from '../explorerCore.ts';
 import {
+  describeDocketCourtAndJudge,
   getExplorerEntityLookup,
+  linkCourtListenerDocket,
   type ExplorerEntityLookup,
 } from '../explorerEntityLinking.ts';
 
@@ -107,18 +104,11 @@ export function transformBankruptcyDocketRows(
     .sort((a, b) => s(b.date_filed).localeCompare(s(a.date_filed)))
     .map((r, i) => {
       const did = s(r.cl_docket_id);
-      const rawCourt = s(r.court_id, 'Bankruptcy Court');
-      const court = formatCourtName(rawCourt);
-      const judge = normalizeJudgeLookupName(normalizeDisplayName(s(r.assigned_to_str))) || '—';
-      const cellDestinations: Record<string, CivicDestination> = {};
-      if (lookup) {
-        const courtDest = lookup.resolveCourt(court) ?? lookup.resolveCourt(rawCourt);
-        if (courtDest) cellDestinations.court = courtDest;
-        if (judge !== '—') {
-          const judgeDest = lookup.resolveJudge(judge);
-          if (judgeDest) cellDestinations.judge = judgeDest;
-        }
-      }
+      const { court, judge, cellDestinations } = describeDocketCourtAndJudge(
+        s(r.court_id, 'Bankruptcy Court'),
+        s(r.assigned_to_str),
+        lookup
+      );
       return {
         id: `bk-${did || i}`,
         _filterVal: court,
@@ -130,15 +120,9 @@ export function transformBankruptcyDocketRows(
           filed: s(r.date_filed).slice(0, 10) || '—',
           terminated: s(r.date_terminated).slice(0, 10) || 'Open or unlisted',
         },
-        ...(Object.keys(cellDestinations).length > 0 ? { cellDestinations } : {}),
+        cellDestinations,
         cellHrefs: {
-          caseName: {
-            url: did
-              ? `https://www.courtlistener.com/docket/${encodeURIComponent(did)}/`
-              : `https://www.courtlistener.com/?q=${encodeURIComponent(s(r.case_name))}`,
-            label: 'Inspect bankruptcy docket on CourtListener',
-            external: true,
-          },
+          caseName: linkCourtListenerDocket(did, s(r.case_name), 'Inspect bankruptcy docket on CourtListener'),
         },
         sortValues: { filed: s(r.date_filed) },
       };

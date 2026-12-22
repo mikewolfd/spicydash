@@ -1,8 +1,6 @@
 import { getStableDashboardTitle } from '../../data/dashboardDirectory.ts';
 import type { DataTableRow } from '../../types/visualizations.ts';
 import type { DashboardExploreResponse } from '../../types/entities.ts';
-import { escapeCsvCell } from '../../utils/civicPrimitives.ts';
-import { buildCsvDocument } from '../../utils/displayNormalization.ts';
 import {
   buildCivicCsvFilename,
   formatCsvScopeComment,
@@ -235,17 +233,3 @@ export async function prepareDashboardExplorerCsvStream(
     rows: matchingRows,
   };
 }
-
-export async function exportDashboardExplorerCsv(
-  params: DashboardExploreParams
-): Promise<{ filename: string; csv: string; rowCount: number }> {
-  const plan = await prepareDashboardExplorerCsvStream(params);
-  const rawCsv = buildCsvDocument(
-    plan.columns,
-    plan.rows.map((r) => r.cells)
-  );
-  const csv = plan.scopeComment ? `${plan.scopeComment}\n${rawCsv}` : rawCsv;
-  return { filename: plan.filename, csv, rowCount: plan.rowCount };
-}
-
-export { escapeCsvCell };

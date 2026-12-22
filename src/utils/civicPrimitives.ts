@@ -3,7 +3,7 @@
  * browser formatters and server-side Parquet ingestion services.
  */
 
-export const BILL_TYPE_LABELS: Readonly<Record<string, string>> = {
+const BILL_TYPE_LABELS: Readonly<Record<string, string>> = {
   hr: 'H.R.',
   s: 'S.',
   hjres: 'H.J.Res.',
@@ -105,7 +105,6 @@ export function stripDisclosureAssetPrefix(value: string): string {
   return stripped || clean;
 }
 
-
 /**
  * Format positive integers with English ordinal suffixes (e.g. 119 -> "119th").
  */
@@ -127,7 +126,8 @@ export function formatOrdinal(value: number | string): string {
   }
 }
 
-export function formatCongressFilter(congress: number): string {
+/** Names a Congress ("119th Congress"), as a label and as a filter value. */
+export function formatCongressFilter(congress: number | string): string {
   return `${formatOrdinal(congress)} Congress`;
 }
 
@@ -148,20 +148,28 @@ export function formatBillCode(billType: string, billNumber: string | number): s
   return `${prefix} ${cleanNum}`.trim();
 }
 
+function parseBillId(billId: string): { congress: string; code: string } | null {
+  const match = String(billId ?? '').trim().match(/^(\d+)-([a-z]+)-(\d+)$/i);
+  return match ? { congress: match[1], code: formatBillCode(match[2], match[3]) } : null;
+}
+
 /**
  * Format a slug bill ID (e.g. "119-hr-8883") into a readable bill label ("H.R. 8883").
  */
 export function formatBillIdLabel(billId: string): string {
-  const match = String(billId ?? '').trim().match(/^(\d+)-([a-z]+)-(\d+)$/i);
-  if (!match) return billId;
-  return formatBillCode(match[2], match[3]);
+  return parseBillId(billId)?.code ?? billId;
 }
 
-/** Format a slug bill ID (e.g. "119-hr-8883") with its Congress ("H.R. 8883 (119th)"). */
+/** Format a slug bill ID for a table or chart ("H.R. 8883 (119th)"). */
 export function formatBillIdWithCongress(billId: string): string {
-  const match = String(billId ?? '').trim().match(/^(\d+)-([a-z]+)-(\d+)$/i);
-  if (!match) return billId;
-  return `${formatBillCode(match[2], match[3])} (${formatOrdinal(Number(match[1]))})`;
+  const bill = parseBillId(billId);
+  return bill ? `${bill.code} (${formatOrdinal(bill.congress)})` : billId;
+}
+
+/** Format a slug bill ID for a sentence ("H.R. 8883 (119th Congress)"). */
+export function formatBillIdForProse(billId: string): string {
+  const bill = parseBillId(billId);
+  return bill ? `${bill.code} (${formatCongressFilter(bill.congress)})` : billId.trim();
 }
 
 const GENUINE_NEGATIVE_NUMBER_RE = /^-(?:\d+(?:\.\d+)?|\.\d+)$/;
@@ -193,26 +201,59 @@ export function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
+const MONTH_NAME_DATE_RE =
+  /^(?:[a-z]+,\s+)?(?:(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d{1,2}|\d{1,2}[\s-](?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*)\b.*\d{4}/i;
+
+function joinIsoDate(year: string, month: string, day: string): string {
+  const monthNum = Number(month);
+  const dayNum = Number(day);
+  if (monthNum < 1 || monthNum > 12 || dayNum < 1 || dayNum > 31) return '';
+  return `${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}`;
+}
+
+/** Reads a two-digit year from 70 as 19xx and the others as 20xx. */
+function expandYear(year: string): string {
+  if (year.length !== 2) return year;
+  return `${Number(year) >= 70 ? '19' : '20'}${year}`;
+}
+
 /**
- * Coerces a Date or date-like string into a YYYY-MM-DD ISO calendar date.
- * Returns `fallback` (default empty string) when the input cannot be parsed.
+ * Coerces a Date or a source date into a YYYY-MM-DD calendar date. Reads ISO,
+ * YYYYMMDD, US (M/D/YYYY, M/D/YY) and month-name dates.
+ * Returns `fallback` (default empty string) when the input is not a date.
  */
 export function formatIsoDate(value: unknown, fallback = ''): string {
-  if (value === null || value === undefined || value === '') return fallback;
-  if (value instanceof Date && !Number.isNaN(value.getTime())) {
-    return value.toISOString().slice(0, 10);
+  if (value instanceof Date) {
+    return Number.isNaN(value.getTime()) ? fallback : value.toISOString().slice(0, 10);
   }
-  const s = String(value).trim();
-  if (!s) return fallback;
-  if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
+  const s = String(value ?? '').trim();
+  const iso = s.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?!\d)/) ?? s.match(/^(\d{4})(\d{2})(\d{2})$/);
+  if (iso) return joinIsoDate(iso[1], iso[2], iso[3]) || fallback;
+  const us = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4}|\d{2})(?!\d)/);
+  if (us) return joinIsoDate(expandYear(us[3]), us[1], us[2]) || fallback;
+  // Date.parse finds a date in almost any text ("Form 10"), so it only gets these forms.
+  if (!/^\d{4}(?:-\d{2})?$/.test(s) && !MONTH_NAME_DATE_RE.test(s)) return fallback;
   const parsed = Date.parse(s);
-  if (!Number.isNaN(parsed)) return new Date(parsed).toISOString().slice(0, 10);
-  return fallback;
+  return Number.isNaN(parsed) ? fallback : new Date(parsed).toISOString().slice(0, 10);
+}
+
+/**
+ * Sorts source dates newest first. Missing dates and dates more than a year
+ * ahead (typing errors in filings) sort last.
+ */
+export function compareDatesNewestFirst(rawA: unknown, rawB: unknown): number {
+  const latestPlausible = `${new Date().getUTCFullYear() + 1}-12-31`;
+  const a = formatIsoDate(rawA);
+  const b = formatIsoDate(rawB);
+  const aPlausible = a !== '' && a <= latestPlausible;
+  const bPlausible = b !== '' && b <= latestPlausible;
+  if (aPlausible !== bPlausible) return aPlausible ? -1 : 1;
+  return b.localeCompare(a);
 }
 
 /**
  * Formats a Date, timestamp, or date string into a short UTC display date
- * (e.g. "Dec 16, 2026"). Returns `fallback` (default empty string) if invalid.
+ * (e.g. "Dec 5, 2026"). Returns `fallback` (default empty string) if invalid.
  */
 export function formatUtcShortDate(
   value: string | number | Date | null | undefined,
@@ -223,7 +264,7 @@ export function formatUtcShortDate(
   if (Number.isNaN(d.getTime())) return fallback;
   return d.toLocaleDateString('en-US', {
     month: 'short',
-    day: '2-digit',
+    day: 'numeric',
     year: 'numeric',
     timeZone: 'UTC',
   });
@@ -288,6 +329,3 @@ export function isPlaceholderEntityKey(raw: unknown): boolean {
   if (/^0+$/.test(compact)) return true;
   return false;
 }
-
-
-

@@ -1,32 +1,21 @@
-import { useMemo, useRef, useState } from 'react';
-import { ArrowRight } from 'lucide-react';
+import { useMemo } from 'react';
+import { useChartSelection } from '../../../hooks/useChartSelection';
 import type { ComparisonChartSection } from '../../../types/visualizations';
 import { computeBenchmarkBarLayout } from '../../../utils/comparisonChartGeometry';
-import { CivicLink } from '../../CivicLink';
-import {
-  ChartFrame,
-  handleChartItemKeyDown,
-  isInteractiveChild,
-} from '../../ui/ChartFrame';
+import { ChartFrame } from '../../ui/ChartFrame';
+import { ChartItemLink } from '../../ui/ChartItemLink';
 
 export interface BenchmarkBarChartProps {
   chart: ComparisonChartSection;
 }
 
 export function BenchmarkBarChart({ chart }: BenchmarkBarChartProps) {
-  const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
-  const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const { activeIdx, clear, itemProps, rowProps } = useChartSelection(chart.points.length);
   const { benchmark, benchmarkPct, ticks, rows } = useMemo(
     () => computeBenchmarkBarLayout(chart),
     [chart]
   );
-  const safeIdx =
-    selectedIdx !== null && selectedIdx < chart.points.length ? selectedIdx : null;
-  const activeRow = safeIdx !== null ? rows[safeIdx] ?? null : null;
-
-  const toggleIdx = (idx: number) => {
-    setSelectedIdx((prev) => (prev === idx ? null : idx));
-  };
+  const activeRow = activeIdx !== null ? rows[activeIdx] ?? null : null;
 
   const tableHeaders = [
     'Agency',
@@ -71,7 +60,7 @@ export function BenchmarkBarChart({ chart }: BenchmarkBarChartProps) {
       scrollBox={false}
       inspector={inspector}
       inspectorOpen={activeRow !== null}
-      onCloseInspector={() => setSelectedIdx(null)}
+      onCloseInspector={clear}
       tableHeaders={tableHeaders}
       tableRows={tableRows}
     >
@@ -101,7 +90,7 @@ export function BenchmarkBarChart({ chart }: BenchmarkBarChartProps) {
 
       <div className="divide-y divide-line-subtle">
         {rows.map(({ pt, idx, widthPct, statusColorClass, deltaText }) => {
-          const isActive = safeIdx === idx;
+          const isActive = activeIdx === idx;
           const isOver = pt.primaryValue > benchmark;
           const isNear = !isOver && pt.primaryValue >= benchmark * 0.78;
           const barClass = isOver
@@ -113,27 +102,18 @@ export function BenchmarkBarChart({ chart }: BenchmarkBarChartProps) {
           return (
             <div
               key={`${pt.label}-${idx}`}
-              onClick={(e) => {
-                if (isInteractiveChild(e.target)) return;
-                toggleIdx(idx);
-              }}
+              {...rowProps(idx)}
               className={`grid grid-cols-1 sm:grid-cols-12 items-center gap-2 sm:gap-4 py-3 px-2 rounded-md transition-colors ${
                 isActive ? 'bg-subtle ring-1 ring-accent/40' : 'hover:bg-subtle'
               }`}
             >
               <div className="sm:col-span-3 min-w-0">
                 <div className="font-sans text-sm font-semibold text-ink leading-snug">
-                  <CivicLink
-                    text={pt.label}
+                  <ChartItemLink
+                    label={pt.label}
                     destination={pt.destination}
                     targetRecordId={pt.targetRecordId}
-                    className="inline-flex items-center gap-1 font-semibold"
-                  >
-                    <span>{pt.label}</span>
-                    {pt.targetRecordId && (
-                      <ArrowRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                    )}
-                  </CivicLink>
+                  />
                 </div>
                 {pt.meta && (
                   <div className="font-sans text-xs text-ink-muted">{pt.meta}</div>
@@ -143,23 +123,8 @@ export function BenchmarkBarChart({ chart }: BenchmarkBarChartProps) {
               <div className="sm:col-span-6">
                 <button
                   type="button"
-                  ref={(el) => {
-                    itemRefs.current[idx] = el;
-                  }}
-                  data-chart-item-idx={idx}
-                  aria-pressed={isActive}
+                  {...itemProps(idx)}
                   aria-label={`${pt.label}: ${pt.primaryLabel}, ${deltaText} (${benchmark}-day benchmark)`}
-                  onClick={() => toggleIdx(idx)}
-                  onKeyDown={(e) =>
-                    handleChartItemKeyDown({
-                      e,
-                      idx,
-                      count: rows.length,
-                      itemRefs,
-                      onSelect: setSelectedIdx,
-                      onToggle: toggleIdx,
-                    })
-                  }
                   className="relative flex min-h-11 sm:min-h-6 w-full items-center rounded-sm cursor-pointer focus:outline-none focus:ring-2 focus:ring-accent"
                 >
                   <span className="block h-2.5 w-full overflow-hidden rounded-sm bg-subtle border border-line-subtle">

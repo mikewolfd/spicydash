@@ -1,12 +1,7 @@
-import { useRef, useState } from 'react';
-import { ArrowRight } from 'lucide-react';
+import { useChartSelection } from '../../../hooks/useChartSelection';
 import type { StackedSplitItem } from '../../../types/visualizations';
-import { CivicLink } from '../../CivicLink';
-import {
-  ChartFrame,
-  handleChartItemKeyDown,
-  isInteractiveChild,
-} from '../../ui/ChartFrame';
+import { ChartFrame } from '../../ui/ChartFrame';
+import { ChartItemLink } from '../../ui/ChartItemLink';
 
 export interface StackedSplitVisualProps {
   title?: string;
@@ -25,16 +20,9 @@ export function StackedSplitVisual({
   secondaryColor,
   items,
 }: StackedSplitVisualProps) {
-  const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
-  const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const { activeIdx, clear, itemProps, rowProps } = useChartSelection(items.length);
   const maxTotal = Math.max(...items.map((i) => i.totalValue), 1);
-  const safeIdx =
-    selectedIdx !== null && selectedIdx < items.length ? selectedIdx : null;
-  const activeItem = safeIdx !== null ? items[safeIdx] ?? null : null;
-
-  const toggleIdx = (idx: number) => {
-    setSelectedIdx((prev) => (prev === idx ? null : idx));
-  };
+  const activeItem = activeIdx !== null ? items[activeIdx] ?? null : null;
 
   const tableHeaders = ['Item', primarySeriesName, secondarySeriesName, 'Total'];
   const tableRows = items.map((item) => ({
@@ -94,7 +82,7 @@ export function StackedSplitVisual({
         scrollBox={false}
         inspector={inspector}
         inspectorOpen={activeItem !== null}
-        onCloseInspector={() => setSelectedIdx(null)}
+        onCloseInspector={clear}
         tableHeaders={tableHeaders}
         tableRows={tableRows}
       >
@@ -103,32 +91,23 @@ export function StackedSplitVisual({
             const totalWidth = Math.max(0, (item.totalValue / maxTotal) * 400);
             const primaryW = (item.primaryPct / 100) * totalWidth;
             const secondaryW = (item.secondaryPct / 100) * totalWidth;
-            const isActive = safeIdx === idx;
+            const isActive = activeIdx === idx;
 
             return (
               <div
                 key={item.id}
-                onClick={(e) => {
-                  if (isInteractiveChild(e.target)) return;
-                  toggleIdx(idx);
-                }}
+                {...rowProps(idx)}
                 className={`rounded-md py-1.5 px-2 transition-colors ${
                   isActive ? 'bg-subtle ring-1 ring-accent/40' : 'hover:bg-subtle'
                 }`}
               >
                 <div className="flex flex-wrap items-baseline justify-between gap-2 text-sm">
                   <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 min-w-0">
-                    <CivicLink
-                      text={item.label}
+                    <ChartItemLink
+                      label={item.label}
                       destination={item.destination}
                       targetRecordId={item.targetRecordId}
-                      className="inline-flex items-center gap-1 font-semibold"
-                    >
-                      <span>{item.label}</span>
-                      {item.targetRecordId && (
-                        <ArrowRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                      )}
-                    </CivicLink>
+                    />
                     {item.sublabel && (
                       <span className="text-xs text-ink-muted">· {item.sublabel}</span>
                     )}
@@ -148,23 +127,8 @@ export function StackedSplitVisual({
 
                 <button
                   type="button"
-                  ref={(el) => {
-                    itemRefs.current[idx] = el;
-                  }}
-                  data-chart-item-idx={idx}
-                  aria-pressed={isActive}
+                  {...itemProps(idx)}
                   aria-label={`${item.label}: ${item.totalLabel} total. ${item.primaryText}, ${item.secondaryText}`}
-                  onClick={() => toggleIdx(idx)}
-                  onKeyDown={(e) =>
-                    handleChartItemKeyDown({
-                      e,
-                      idx,
-                      count: items.length,
-                      itemRefs,
-                      onSelect: setSelectedIdx,
-                      onToggle: toggleIdx,
-                    })
-                  }
                   className="mt-1 flex min-h-11 sm:min-h-6 w-full items-center rounded-sm py-1.5 cursor-pointer focus:outline-none focus:ring-2 focus:ring-accent"
                 >
                   <svg

@@ -1,12 +1,8 @@
-import { useRef, useState } from 'react';
+import { useChartSelection } from '../../../hooks/useChartSelection';
 import type { RangeBarItem } from '../../../types/visualizations';
 import { projectLogPercent } from '../../../utils/chartMath';
 import { CivicLink } from '../../CivicLink';
-import {
-  ChartFrame,
-  handleChartItemKeyDown,
-  isInteractiveChild,
-} from '../../ui/ChartFrame';
+import { ChartFrame } from '../../ui/ChartFrame';
 
 export interface RangeBarVisualProps {
   title?: string;
@@ -25,20 +21,13 @@ export function RangeBarVisual({
   legend,
   items,
 }: RangeBarVisualProps) {
-  const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
-  const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
-  const safeIdx =
-    selectedIdx !== null && selectedIdx < items.length ? selectedIdx : null;
-  const activeItem = safeIdx !== null ? items[safeIdx] ?? null : null;
+  const { activeIdx, clear, itemProps, rowProps } = useChartSelection(items.length);
+  const activeItem = activeIdx !== null ? items[activeIdx] ?? null : null;
 
   const trackW = 400;
   const padX = 8;
   const innerW = trackW - padX * 2;
   const toX = (pct: number) => padX + (pct / 100) * innerW;
-
-  const toggleIdx = (idx: number) => {
-    setSelectedIdx((prev) => (prev === idx ? null : idx));
-  };
 
   const tableHeaders = ['Asset and owner', 'Direction', 'Reported range', 'Date'];
   const tableRows = items.map((item) => ({
@@ -97,7 +86,7 @@ export function RangeBarVisual({
         scrollBox={false}
         inspector={inspector}
         inspectorOpen={activeItem !== null}
-        onCloseInspector={() => setSelectedIdx(null)}
+        onCloseInspector={clear}
         tableHeaders={tableHeaders}
         tableRows={tableRows}
       >
@@ -134,17 +123,14 @@ export function RangeBarVisual({
           {items.map((item, idx) => {
             const leftPct = projectLogPercent(item.lowValue, minBound, maxBound);
             const rightPct = projectLogPercent(item.highValue, minBound, maxBound);
-            const isActive = safeIdx === idx;
+            const isActive = activeIdx === idx;
             const x1 = toX(leftPct);
             const x2 = Math.max(x1 + 10, toX(rightPct));
 
             return (
               <div
                 key={item.id}
-                onClick={(e) => {
-                  if (isInteractiveChild(e.target)) return;
-                  toggleIdx(idx);
-                }}
+                {...rowProps(idx)}
                 className={`grid grid-cols-1 sm:grid-cols-12 items-center gap-2 sm:gap-4 py-3 px-2 rounded-md ${
                   isActive ? 'bg-subtle ring-1 ring-accent/40' : 'hover:bg-subtle'
                 }`}
@@ -179,23 +165,8 @@ export function RangeBarVisual({
                 <div className="sm:col-span-5">
                   <button
                     type="button"
-                    ref={(el) => {
-                      itemRefs.current[idx] = el;
-                    }}
-                    data-chart-item-idx={idx}
-                    aria-pressed={isActive}
+                    {...itemProps(idx)}
                     aria-label={`${item.label}: ${item.directionLabel}, ${item.rangeLabel}${item.dateLabel ? ` on ${item.dateLabel}` : ''}`}
-                    onClick={() => toggleIdx(idx)}
-                    onKeyDown={(e) =>
-                      handleChartItemKeyDown({
-                        e,
-                        idx,
-                        count: items.length,
-                        itemRefs,
-                        onSelect: setSelectedIdx,
-                        onToggle: toggleIdx,
-                      })
-                    }
                     className="flex min-h-11 sm:min-h-6 w-full items-center rounded-sm cursor-pointer focus:outline-none focus:ring-2 focus:ring-accent"
                   >
                     <svg viewBox={`0 0 ${trackW} 24`} className="h-6 w-full block" aria-hidden="true">

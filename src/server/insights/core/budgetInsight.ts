@@ -6,10 +6,9 @@ import type { InsightDashboard } from '../../../types/entities.ts';
 import { computeYoYPercent } from '../../../utils/chartMath.ts';
 import { formatUsdCompact } from '../../../utils/formatters.ts';
 import { composeCongressBillUrl } from '../../../utils/officialUrlComposer.ts';
+import { asNumber, formatIsoDate, formatOrdinal } from '../../../utils/civicPrimitives.ts';
+import { formatReadableDate } from '../../../utils/homepageFormatting.ts';
 import {
-  formatShortDate,
-  toIsoDate,
-  toNum,
   type CboCostEstimateRow,
   type CboEvalActualRow,
   type CboHistoricalBudgetRow,
@@ -97,7 +96,7 @@ function aggregateBudgetYears(
 
       const unit = String(r.unit ?? '').trim().toLowerCase();
       const variable = String(r.variable ?? '').trim().toLowerCase();
-      const val = toNum(r.value);
+      const val = asNumber(r.value);
 
       let entry = byFy.get(fy);
       if (!entry) {
@@ -140,7 +139,7 @@ function aggregateBudgetYears(
 
   if (!usedHistoricalBudget) {
     for (const r of evalActuals) {
-      const fy = Math.round(toNum(r.fiscal_year));
+      const fy = Math.round(asNumber(r.fiscal_year));
       if (fy < 1990) continue;
 
       let entry = byFy.get(fy);
@@ -149,8 +148,8 @@ function aggregateBudgetYears(
         byFy.set(fy, entry);
       }
 
-      const val = toNum(r.actual_value_billions);
-      const gdp = toNum(r.gdp_billions);
+      const val = asNumber(r.actual_value_billions);
+      const gdp = asNumber(r.gdp_billions);
       if (gdp > entry.gdp) entry.gdp = gdp;
 
       const comp = String(r.component ?? '').trim();
@@ -296,14 +295,14 @@ function buildBudgetSpendingItems(params: {
 function buildBudgetCostEstimateRows(costEstimates: CboCostEstimateRow[]): DataTableRow[] {
   const sortedBills = [...costEstimates]
     .filter((b) => b.title && b.pub_date)
-    .sort((a, b) => toIsoDate(b.pub_date).localeCompare(toIsoDate(a.pub_date)))
+    .sort((a, b) => formatIsoDate(b.pub_date).localeCompare(formatIsoDate(a.pub_date)))
     .slice(0, 6);
 
   return sortedBills.map((b, idx) => {
-    const pubIso = toIsoDate(b.pub_date);
+    const pubIso = formatIsoDate(b.pub_date);
     const titleStr = String(b.title ?? '').trim();
     const descStr = String(b.description ?? '').trim() || 'No description provided';
-    const cites = Math.round(toNum(b.report_citation_count));
+    const cites = Math.round(asNumber(b.report_citation_count));
     const congressUrl =
       (b.bill_id ? composeCongressBillUrl(b.bill_id, b.congress) : null) ??
       composeCongressBillUrl(titleStr, b.congress);
@@ -313,7 +312,7 @@ function buildBudgetCostEstimateRows(costEstimates: CboCostEstimateRow[]): DataT
       cells: {
         bill: titleStr,
         stage: descStr,
-        congress: b.congress ? `${b.congress}th` : 'Recent',
+        congress: b.congress ? formatOrdinal(b.congress) : 'Recent',
         published: pubIso || '—',
       },
       cellHrefs: congressUrl
@@ -327,7 +326,7 @@ function buildBudgetCostEstimateRows(costEstimates: CboCostEstimateRow[]): DataT
         : undefined,
       sortValues: {
         published: pubIso,
-        congress: toNum(b.congress),
+        congress: asNumber(b.congress),
       },
       stafferNote: `bill_id ${b.bill_id ?? 'N/A'} · ${cites} committee report citation${cites === 1 ? '' : 's'}`,
     };
@@ -356,13 +355,13 @@ export function buildBudgetInsight(
     : `CBO historical actuals (FY ${latestFy})`;
 
   const sortedDebt = [...debtObs]
-    .filter((d) => toNum(d.total_debt_usd) > 0)
-    .sort((a, b) => toIsoDate(b.record_date).localeCompare(toIsoDate(a.record_date)));
+    .filter((d) => asNumber(d.total_debt_usd) > 0)
+    .sort((a, b) => formatIsoDate(b.record_date).localeCompare(formatIsoDate(a.record_date)));
   const latestDebt = sortedDebt[0];
-  const totalDebtUsd = latestDebt ? toNum(latestDebt.total_debt_usd) : 0;
-  const publicDebtUsd = latestDebt ? toNum(latestDebt.public_debt_usd) : 0;
-  const debtDateIso = latestDebt ? toIsoDate(latestDebt.record_date) : '';
-  const debtDateStr = debtDateIso ? formatShortDate(debtDateIso) : ctx.updatedDate;
+  const totalDebtUsd = latestDebt ? asNumber(latestDebt.total_debt_usd) : 0;
+  const publicDebtUsd = latestDebt ? asNumber(latestDebt.public_debt_usd) : 0;
+  const debtDateIso = latestDebt ? formatIsoDate(latestDebt.record_date) : '';
+  const debtDateStr = debtDateIso ? formatReadableDate(debtDateIso) : ctx.updatedDate;
 
   const outlaysUsd = latest.outlayTotal * 1e9;
   const revUsd = latest.revenueTotal * 1e9;

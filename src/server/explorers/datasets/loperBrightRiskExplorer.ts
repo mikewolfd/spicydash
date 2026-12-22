@@ -1,15 +1,7 @@
 import {
   asString as s } from '../../../utils/civicPrimitives.ts';
-import {
-  normalizeCaseName,
-  normalizeDisplayName,
-  normalizeJudgeLookupName,
-} from '../../../utils/displayNormalization.ts';
-import {
-  formatCourtName,
-  formatNatureOfSuit,
-} from '../../../utils/civicLabelFormatters.ts';
-import type { CivicDestination } from '../../../types/navigation.ts';
+import { normalizeCaseName } from '../../../utils/displayNormalization.ts';
+import { formatNatureOfSuit } from '../../../utils/civicLabelFormatters.ts';
 import { getMultiCatalogData } from '../../graph/graphStore.ts';
 import {
   readExplorerSliceRows,
@@ -19,7 +11,9 @@ import {
   type ExplorerRow,
 } from '../explorerCore.ts';
 import {
+  describeDocketCourtAndJudge,
   getExplorerEntityLookup,
+  linkCourtListenerDocket,
   type ExplorerEntityLookup,
 } from '../explorerEntityLinking.ts';
 
@@ -32,18 +26,11 @@ export function transformApaCourtDocketRows(
     .sort((a, b) => s(b.date_filed).localeCompare(s(a.date_filed)))
     .map((r, i) => {
       const did = s(r.cl_docket_id);
-      const rawCourt = s(r.court, 'Federal court');
-      const court = formatCourtName(rawCourt);
-      const judge = normalizeJudgeLookupName(normalizeDisplayName(s(r.assigned_to))) || '—';
-      const cellDestinations: Record<string, CivicDestination> = {};
-      if (lookup) {
-        const courtDest = lookup.resolveCourt(court) ?? lookup.resolveCourt(rawCourt);
-        if (courtDest) cellDestinations.court = courtDest;
-        if (judge !== '—') {
-          const judgeDest = lookup.resolveJudge(judge);
-          if (judgeDest) cellDestinations.judge = judgeDest;
-        }
-      }
+      const { court, judge, cellDestinations } = describeDocketCourtAndJudge(
+        s(r.court, 'Federal court'),
+        s(r.assigned_to),
+        lookup
+      );
       return {
         id: `apa-dock-${did || i}`,
         _filterVal: court,
@@ -55,15 +42,9 @@ export function transformApaCourtDocketRows(
           judge,
           filed: s(r.date_filed).slice(0, 10) || '—',
         },
-        ...(Object.keys(cellDestinations).length > 0 ? { cellDestinations } : {}),
+        cellDestinations,
         cellHrefs: {
-          caseName: {
-            url: did
-              ? `https://www.courtlistener.com/docket/${encodeURIComponent(did)}/`
-              : `https://www.courtlistener.com/?q=${encodeURIComponent(s(r.case_name))}`,
-            label: 'Inspect docket on CourtListener',
-            external: true,
-          },
+          caseName: linkCourtListenerDocket(did, s(r.case_name), 'Inspect docket on CourtListener'),
         },
         sortValues: { filed: s(r.date_filed) },
       };

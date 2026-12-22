@@ -374,43 +374,6 @@ export const ALL_22_ARCHETYPES: ArchetypeSpec[] = [
   },
 ];
 
-export const PILLAR_META: Record<
-  InsightPillar,
-  { label: string; shortLabel: string; description: string }
-> = {
-  fiscal: {
-    label: 'Federal budget and spending', shortLabel: 'Fiscal',
-    description: 'Compare annual budgets, assistance awards, federal leases and congressional office expenses.',
-  },
-  money: {
-    label: 'Lobbying, elections and ownership', shortLabel: 'Money',
-    description: 'Explore lobbying disclosures, campaign spending, corporate ownership and enforcement records.',
-  },
-  ethics: {
-    label: 'Ethics and disclosures', shortLabel: 'Ethics',
-    description: 'Review foreign agent registrations, public officials’ disclosures, witness matches and relationship data flags.',
-  },
-  legislation: {
-    label: 'Legislation, hearings and law', shortLabel: 'Legislation',
-    description: 'Compare bill versions, votes, hearing records, public laws and executive orders.',
-  },
-  rulemaking: {
-    label: 'Rulemaking and oversight', shortLabel: 'Rulemaking',
-    description: 'Track rule reviews, agency filings and audit recommendations.',
-  },
-  healthcare: {
-    label: 'Healthcare spending and payments', shortLabel: 'Healthcare',
-    description: 'Compare Medicare and Medicaid drug spending, industry payments and hospital cost reports.',
-  },
-  courts: {
-    label: 'Courts and bankruptcy', shortLabel: 'Courts',
-    description: 'Explore Supreme Court decisions, justice votes and bankruptcy dockets.',
-  },
-  reference: {
-    label: 'Reference tools', shortLabel: 'Reference',
-    description: 'Trace agency reorganizations, look up policy terms and check how records are matched.',
-  },
-};
 export const PILLAR_ORDER: InsightPillar[] = [
   'fiscal',
   'money',

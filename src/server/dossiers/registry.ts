@@ -12,7 +12,6 @@ import {
   type ArchetypeDossierBuilder,
 } from './dossierContext.ts';
 import {
-  SPECIALIZED_ARCHETYPE_IDS,
   type SpecializedArchetypeId,
   type SpecializedDossierBuilder,
 } from './dossierHelpers.ts';
@@ -99,20 +98,6 @@ export const DOSSIER_REGISTRY: Record<EntityArchetypeId, ArchetypeDossierBuilder
   // Engine D: Geography (1)
   'place-district': withSpecializedFallback(buildPlaceDistrictDossier),
 };
-
-const SPECIALIZED_ID_SET = new Set<string>(SPECIALIZED_ARCHETYPE_IDS);
-
-export async function buildSpecializedArchetypeDossier(
-  spec: ArchetypeSpec,
-  key: string,
-  rollupMode: RollupMode
-): Promise<LiveArchetypeDossier | null> {
-  if (!SPECIALIZED_ID_SET.has(spec.id)) {
-    return null;
-  }
-  const builder = SPECIALIZED_DOSSIER_REGISTRY[spec.id as SpecializedArchetypeId];
-  return builder(spec, key, rollupMode);
-}
 
 export async function getArchetypeDossier(
   archetype: EntityArchetypeId,

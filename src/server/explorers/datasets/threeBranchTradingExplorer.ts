@@ -1,5 +1,9 @@
 import type { DashboardExplorerTab } from '../../../types/entities.ts';
-import { asString as s } from '../../../utils/civicPrimitives.ts';
+import {
+  asString as s,
+  compareDatesNewestFirst,
+  formatIsoDate,
+} from '../../../utils/civicPrimitives.ts';
 import {
   normalizeDisplayName,
 } from '../../../utils/displayNormalization.ts';
@@ -43,42 +47,12 @@ function inferExecutiveAgencyFromPosition(pos: string, official: string): string
   return 'Executive branch';
 }
 
-export function parseTradeDateToIso(raw: unknown): string {
-  const txt = s(raw).trim();
-  if (!txt) return '';
-  const iso = txt.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
-  if (iso) {
-    return `${iso[1]}-${iso[2].padStart(2, '0')}-${iso[3].padStart(2, '0')}`;
-  }
-  const us = txt.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
-  if (us) {
-    return `${us[3]}-${us[1].padStart(2, '0')}-${us[2].padStart(2, '0')}`;
-  }
-  const usShort = txt.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2})$/);
-  if (usShort) {
-    const yr = Number(usShort[3]);
-    const fullYr = yr >= 70 ? 1900 + yr : 2000 + yr;
-    return `${fullYr}-${usShort[1].padStart(2, '0')}-${usShort[2].padStart(2, '0')}`;
-  }
-  return '';
-}
-
 function parseHouseDistrict(raw: string): { state?: string; district?: string } {
   const cleaned = raw.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
   const m = cleaned.match(/^([A-Z]{2})(\d{1,2}|AL)?$/);
   if (!m) return {};
   const district = !m[2] || m[2] === 'AL' ? undefined : String(Number(m[2]));
   return { state: m[1], ...(district !== undefined ? { district } : {}) };
-}
-
-function compareTradeDatesIso(rawA: unknown, rawB: unknown): number {
-  const maxDate = `${new Date().getUTCFullYear() + 1}-12-31`;
-  const a = parseTradeDateToIso(rawA);
-  const b = parseTradeDateToIso(rawB);
-  const aValid = a && a <= maxDate ? 1 : 0;
-  const bValid = b && b <= maxDate ? 1 : 0;
-  if (bValid !== aValid) return bValid - aValid;
-  return b.localeCompare(a);
 }
 
 export function transformHouseTradeExplorerRows(
@@ -97,14 +71,14 @@ export function transformHouseTradeExplorerRows(
     });
   }
   return [...txRows]
-    .sort((a, b) => compareTradeDatesIso(a.transaction_date_raw, b.transaction_date_raw))
+    .sort((a, b) => compareDatesNewestFirst(a.transaction_date_raw, b.transaction_date_raw))
     .map((r, i) => {
       const rep = repMap.get(s(r.report_id));
       const filer = rep?.filer || 'House filer';
       const action = formatStockAction(s(r.action_raw, 'Transaction'));
       const url = s(r.source_uri) || rep?.url || '';
       const dist = rep?.district || '';
-      const isoDate = parseTradeDateToIso(r.transaction_date_raw);
+      const isoDate = formatIsoDate(r.transaction_date_raw);
       const cellDestinations: Record<string, CivicDestination> = {};
       if (dist) {
         cellDestinations.district = { kind: 'archetype', archetype: 'place-district', key: dist };
@@ -152,16 +126,12 @@ export function transformExecutiveTradeExplorerRows(
     filMap.set(fid, { official, position, agency, url: s(f.source_url) });
   }
   return [...txRows]
-    .sort((a, b) =>
-      parseTradeDateToIso(b.transaction_date_raw).localeCompare(
-        parseTradeDateToIso(a.transaction_date_raw)
-      )
-    )
+    .sort((a, b) => compareDatesNewestFirst(a.transaction_date_raw, b.transaction_date_raw))
     .map((r, i) => {
       const fil = filMap.get(s(r.filing_id));
       const ttype = formatStockAction(s(r.transaction_type_raw, 'Transaction'));
       const url = s(r.source_url) || fil?.url || '';
-      const isoDate = parseTradeDateToIso(r.transaction_date_raw);
+      const isoDate = formatIsoDate(r.transaction_date_raw);
       return {
         id: `ex-tx-${s(r.transaction_id) || i}`,
         _filterVal: fil?.agency || ttype,
@@ -197,18 +167,14 @@ export function transformSenateTradeExplorerRows(
     repMap.set(rid, { senator, url: s(r.source_url) });
   }
   return [...txRows]
-    .sort((a, b) =>
-      parseTradeDateToIso(b.transaction_date).localeCompare(
-        parseTradeDateToIso(a.transaction_date)
-      )
-    )
+    .sort((a, b) => compareDatesNewestFirst(a.transaction_date, b.transaction_date))
     .map((r, i) => {
       const rep = repMap.get(s(r.report_id));
       const senator = rep?.senator || 'U.S. Senator';
       const txType = normalizeDisplayName(s(r.transaction_type, 'Transaction'));
       const ticker = s(r.ticker);
       const url = s(r.source_url) || rep?.url || '';
-      const isoDate = parseTradeDateToIso(r.transaction_date);
+      const isoDate = formatIsoDate(r.transaction_date);
       const cellDestinations: Record<string, CivicDestination> = {};
       if (lookup && rep?.senator) {
         const memberDest = lookup.resolveMember(

@@ -317,10 +317,7 @@ export function AppMainRouter(props: AppMainRouterProps) {
     onQueryChange,
     onReplaceResultsQuery,
     onUpdateResultsState,
-    onUpdateArchetypeRelState,
     onSearchHeadingChange,
-    activeArchetypeTitle,
-    onArchetypeTitleChange,
     onSubmitSearch,
     onOpenInsight,
     onOpenTopic,
@@ -328,8 +325,6 @@ export function AppMainRouter(props: AppMainRouterProps) {
     onBack,
     onGoHome,
     backLabel,
-    onOpenCatalogDrawer,
-    onOpenArchetypeDrawer,
     liveDdkIndex,
     liveInsights,
     insightsLoading,
@@ -394,6 +389,8 @@ export function AppMainRouter(props: AppMainRouterProps) {
         onChangeShowAllFeed={onChangeHomeShowAllFeed}
         topicsIndex={topicsIndex}
         topicsLoading={topicsLoading}
+        topicsError={topicsError}
+        onRetryTopics={onRetryTopics}
         topics={topics}
       />
     );

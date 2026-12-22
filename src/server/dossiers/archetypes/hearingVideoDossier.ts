@@ -5,6 +5,8 @@ import type { DataTableSection } from '../../../types/visualizations.ts';
 import type { LiveArchetypeDossier } from '../../../types/entities.ts';
 import {
   asString as s,
+  formatCongressFilter,
+  formatOrdinal,
   truncateText as clip,
 } from '../../../utils/civicPrimitives.ts';
 import {
@@ -76,7 +78,7 @@ export function transformHearingVideoDossier(
     title: normalizeHearingTitle(title),
     subtitle: [
       s(matched.chamber) ? `${s(matched.chamber)} hearing` : 'Congressional hearing',
-      s(matched.congress) ? `${s(matched.congress)}th Congress` : '',
+      s(matched.congress) ? formatCongressFilter(s(matched.congress)) : '',
       formatCleanDateToken(s(matched.held_date || matched.date_issued)),
     ]
       .filter(Boolean)
@@ -96,7 +98,7 @@ export function transformHearingVideoDossier(
     identifiersHeading: 'Hearing record',
     identifiers: [
       { label: 'GovInfo package', value: pkgId, system: 'plain', href: govInfoUrl },
-      ...(s(matched.congress) ? [{ label: 'Congress', value: `${s(matched.congress)}th`, system: 'plain' }] : []),
+      ...(s(matched.congress) ? [{ label: 'Congress', value: formatOrdinal(s(matched.congress)), system: 'plain' }] : []),
       ...(s(matched.jacket_number) ? [{ label: 'Jacket number', value: s(matched.jacket_number), system: 'plain' }] : []),
     ],
     stats: [

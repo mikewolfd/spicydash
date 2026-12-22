@@ -43,19 +43,6 @@ const DOSSIER_SLICE_CACHE = new TtlCache<DossierSliceResult>({
   maxEntries: 80,
 });
 
-export function parseDossierSortableDate(raw: string): number {
-  const clean = raw.trim();
-  if (!clean) return 0;
-  const iso = clean.match(/^(\d{4})-(\d{2})-(\d{2})/);
-  if (iso) return Date.UTC(Number(iso[1]), Number(iso[2]) - 1, Number(iso[3]));
-  const us = clean.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
-  if (us) return Date.UTC(Number(us[3]), Number(us[1]) - 1, Number(us[2]));
-  const compact = clean.match(/^(\d{4})(\d{2})(\d{2})$/);
-  if (compact) return Date.UTC(Number(compact[1]), Number(compact[2]) - 1, Number(compact[3]));
-  const parsed = Date.parse(clean);
-  return Number.isNaN(parsed) ? 0 : parsed;
-}
-
 export function stripDossierHtml(html: string): string {
   return html
     .replace(/<[^>]+>/g, ' ')

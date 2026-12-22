@@ -6,7 +6,10 @@ import type { LiveArchetypeDossier } from '../../../types/entities.ts';
 import {
   asNumber as n,
   asString as s,
-  BILL_TYPE_LABELS,
+  formatBillCode,
+  formatCongressFilter,
+  formatCongressSession,
+  formatOrdinal,
   truncateText as clip,
 } from '../../../utils/civicPrimitives.ts';
 import {
@@ -19,6 +22,7 @@ import {
 import {
   formatCoverageStatDisplay,
 } from '../../../utils/coverageDisplay.ts';
+import { composeCongressBillUrl } from '../../../utils/officialUrlComposer.ts';
 import {
   getTableCongressRange,
   readRowsByRowGroupKey,
@@ -26,23 +30,11 @@ import {
 } from '../../core/parquetSlice.ts';
 import { logDegradedRead } from '../../logger.ts';
 import { getLiveManifest } from '../../manifestService.ts';
-import { formatCongressFilter, formatCongressSession } from '../../topics.ts';
 import {
   readCachedDossierSlice,
   stripDossierHtml,
   type RawDossierRow,
 } from '../dossierHelpers.ts';
-
-const CONGRESS_BILL_TYPE_SLUGS: Record<string, string> = {
-  hr: 'house-bill',
-  s: 'senate-bill',
-  hjres: 'house-joint-resolution',
-  sjres: 'senate-joint-resolution',
-  hconres: 'house-concurrent-resolution',
-  sconres: 'senate-concurrent-resolution',
-  hres: 'house-resolution',
-  sres: 'senate-resolution',
-};
 
 const MAX_DISPLAYED_DIFF_ITEMS = 80;
 
@@ -95,21 +87,6 @@ export function extractBillCandidateKeys(rawKey: string): {
   };
 }
 
-function ordinalCongress(num: number): string {
-  const mod100 = num % 100;
-  if (mod100 >= 11 && mod100 <= 13) return `${num}th`;
-  switch (num % 10) {
-    case 1:
-      return `${num}st`;
-    case 2:
-      return `${num}nd`;
-    case 3:
-      return `${num}rd`;
-    default:
-      return `${num}th`;
-  }
-}
-
 async function readBillRowsComplete(
   manifest: ExtendedManifestView,
   tableName: string,
@@ -121,12 +98,12 @@ async function readBillRowsComplete(
     if (congressNum != null) {
       const range = await getTableCongressRange(manifest, tableName, 'bill_id');
       if (range && (congressNum < range.minCongress || congressNum > range.maxCongress)) {
-        const coveredRange = `${ordinalCongress(range.minCongress)}–${ordinalCongress(range.maxCongress)} Congress`;
+        const coveredRange = `${formatOrdinal(range.minCongress)}–${formatOrdinal(range.maxCongress)} Congress`;
         return {
           rows: [],
           coverage: {
             state: 'not_covered',
-            reason: `Source table ${tableName} does not cover the ${ordinalCongress(congressNum)} Congress`,
+            reason: `Source table ${tableName} does not cover the ${formatCongressFilter(congressNum)}`,
             coveredRange,
           },
         };
@@ -370,7 +347,7 @@ export function transformBillDiffDossier(
   const billNum = s(matchedBill?.bill_number) || modernMatch?.[3] || legacyMatch?.[2] || '';
   const billCode =
     billType && billNum
-      ? `${BILL_TYPE_LABELS[billType] ?? billType.toUpperCase()} ${billNum}${Number.isInteger(billCongressNum) && billCongressNum > 0 ? ` (${formatCongressFilter(billCongressNum)})` : ''}`
+      ? `${formatBillCode(billType, billNum)}${Number.isInteger(billCongressNum) && billCongressNum > 0 ? ` (${formatCongressFilter(billCongressNum)})` : ''}`
       : billId;
 
   const billIdLower = billId.toLowerCase();
@@ -394,10 +371,7 @@ export function transformBillDiffDossier(
     ? clip(stripDossierHtml(s(summaries[summaries.length - 1].summary_html)), 420)
     : '';
 
-  const congressUrl =
-    billCongress && billNum && CONGRESS_BILL_TYPE_SLUGS[billType]
-      ? `https://www.congress.gov/bill/${billCongress}th-congress/${CONGRESS_BILL_TYPE_SLUGS[billType]}/${billNum}`
-      : undefined;
+  const congressUrl = composeCongressBillUrl(`${billCongress}-${billType}-${billNum}`)?.url;
 
   const tables = buildBillDiffTables(
     matchedDiffs,

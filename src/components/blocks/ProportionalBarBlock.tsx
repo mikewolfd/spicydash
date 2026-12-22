@@ -1,13 +1,9 @@
-import { useRef, useState } from 'react';
+import { useChartSelection } from '../../hooks/useChartSelection';
 import type { MoneyItem } from '../../types/visualizations';
 import { formatUsdCompact } from '../../utils/formatters';
 import { CivicLink } from '../CivicLink';
 import { Card } from '../ui/Card';
-import {
-  ChartFrame,
-  handleChartItemKeyDown,
-  isInteractiveChild,
-} from '../ui/ChartFrame';
+import { ChartFrame } from '../ui/ChartFrame';
 
 interface ProportionalBarBlockProps {
   title: string;
@@ -24,21 +20,14 @@ export function ProportionalBarBlock({
   barColor = 'var(--color-chart-1)',
   dataDateLabel,
 }: ProportionalBarBlockProps) {
-  const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
-  const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const { activeIdx, clear, itemProps, rowProps } = useChartSelection(items.length);
   if (items.length === 0) return null;
 
   const useAmountScale = items.some((m) => m.hideSharePct);
   const maxShare = Math.max(...items.map((m) => m.sharePct), 1);
   const maxAmount = Math.max(...items.map((m) => Math.abs(m.amountUsd)), 1);
 
-  const safeIdx =
-    selectedIdx !== null && selectedIdx < items.length ? selectedIdx : null;
-  const activeItem = safeIdx !== null ? items[safeIdx] ?? null : null;
-
-  const toggleIdx = (idx: number) => {
-    setSelectedIdx((prev) => (prev === idx ? null : idx));
-  };
+  const activeItem = activeIdx !== null ? items[activeIdx] ?? null : null;
 
   const hasShare = items.some((m) => Boolean(m.shareLabel) || !m.hideSharePct);
   const tableHeaders = ['Category', 'Amount', ...(hasShare ? ['Share'] : []), 'Source'];
@@ -87,7 +76,7 @@ export function ProportionalBarBlock({
         scrollBox={false}
         inspector={inspector}
         inspectorOpen={activeItem !== null}
-        onCloseInspector={() => setSelectedIdx(null)}
+        onCloseInspector={clear}
         tableHeaders={tableHeaders}
         tableRows={tableRows}
       >
@@ -96,7 +85,7 @@ export function ProportionalBarBlock({
             const widthPct = useAmountScale
               ? (Math.abs(item.amountUsd) / maxAmount) * 100
               : (item.sharePct / maxShare) * 100;
-            const isActive = safeIdx === idx;
+            const isActive = activeIdx === idx;
             const formattedValue = item.valueLabel ?? formatUsdCompact(item.amountUsd);
             const shareText = item.shareLabel
               ? ` (${item.shareLabel})`
@@ -107,10 +96,7 @@ export function ProportionalBarBlock({
             return (
               <div
                 key={`${item.label}-${idx}`}
-                onClick={(e) => {
-                  if (isInteractiveChild(e.target)) return;
-                  toggleIdx(idx);
-                }}
+                {...rowProps(idx)}
                 className={`rounded-md p-2 transition-colors ${
                   isActive ? 'bg-subtle ring-1 ring-accent/40' : 'hover:bg-subtle'
                 }`}
@@ -137,23 +123,8 @@ export function ProportionalBarBlock({
                 </div>
                 <button
                   type="button"
-                  ref={(el) => {
-                    itemRefs.current[idx] = el;
-                  }}
-                  data-chart-item-idx={idx}
-                  aria-pressed={isActive}
+                  {...itemProps(idx)}
                   aria-label={`${item.label}: ${formattedValue}${shareText}`}
-                  onClick={() => toggleIdx(idx)}
-                  onKeyDown={(e) =>
-                    handleChartItemKeyDown({
-                      e,
-                      idx,
-                      count: items.length,
-                      itemRefs,
-                      onSelect: setSelectedIdx,
-                      onToggle: toggleIdx,
-                    })
-                  }
                   className="mt-1 flex min-h-11 sm:min-h-6 w-full items-center rounded-sm py-1.5 cursor-pointer focus:outline-none focus:ring-2 focus:ring-accent"
                 >
                   <svg

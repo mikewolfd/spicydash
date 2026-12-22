@@ -1,5 +1,10 @@
 import type { DashboardExplorerTab } from '../../../types/entities.ts';
-import { asNumber as n, asString as s } from '../../../utils/civicPrimitives.ts';
+import {
+  asNumber as n,
+  asString as s,
+  formatCongressFilter,
+  formatOrdinal,
+} from '../../../utils/civicPrimitives.ts';
 import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
 import {
   fmtExplorerUsd,
@@ -138,11 +143,11 @@ export function transformHouseActivityReportRows(
       const cong = s(r.congress);
       return {
         id: `house-act-${s(r.package_id) || i}`,
-        _filterVal: cong ? `${cong}th Congress` : 'Other',
+        _filterVal: cong ? formatCongressFilter(cong) : 'Other',
         cells: {
           committee: committee || 'House committee',
           title: s(r.title),
-          congress: cong ? `${cong}th` : '—',
+          congress: formatOrdinal(cong) || '—',
           bills: n(r.associated_bill_count).toLocaleString('en-US'),
           laws: n(r.associated_law_count).toLocaleString('en-US'),
           date: s(r.date_issued).slice(0, 10) || '—',

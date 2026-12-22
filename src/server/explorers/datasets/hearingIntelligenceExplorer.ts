@@ -1,4 +1,4 @@
-import { asString as s } from '../../../utils/civicPrimitives.ts';
+import { asString as s, formatOrdinal } from '../../../utils/civicPrimitives.ts';
 import {
   normalizeDisplayName,
   normalizeHearingTitle,
@@ -29,7 +29,7 @@ export function transformHearingTranscriptRows(
         cells: {
           title: normalizeHearingTitle(s(r.title)),
           chamber,
-          congress: s(r.congress) ? `${s(r.congress)}th` : '—',
+          congress: formatOrdinal(s(r.congress)) || '—',
           date: date || '—',
           jacket: s(r.jacket_number) || pid || '—',
         },

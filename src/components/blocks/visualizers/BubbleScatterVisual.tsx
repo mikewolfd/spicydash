@@ -1,8 +1,9 @@
-import { useMemo, useRef, useState } from 'react';
+import { useMemo } from 'react';
+import { useChartSelection } from '../../../hooks/useChartSelection';
 import type { BubblePoint } from '../../../types/visualizations';
 import { computeBubbleScatterLayout } from '../../../utils/tableVisualizerGeometry';
 import { CivicLink } from '../../CivicLink';
-import { ChartFrame, handleChartItemKeyDown } from '../../ui/ChartFrame';
+import { ChartFrame } from '../../ui/ChartFrame';
 
 export interface BubbleScatterVisualProps {
   title?: string;
@@ -204,9 +205,6 @@ export function BubbleScatterVisual({
   legend,
   points,
 }: BubbleScatterVisualProps) {
-  const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
-  const itemRefs = useRef<Array<SVGGElement | null>>([]);
-
   const layout = useMemo(
     () => computeBubbleScatterLayout(points, xUnit, yUnit),
     [points, xUnit, yUnit]
@@ -223,13 +221,8 @@ export function BubbleScatterVisual({
     return kept;
   }, [xTicks]);
 
-  const safeIdx =
-    selectedIdx !== null && selectedIdx < plotted.length ? selectedIdx : null;
-  const activePoint = safeIdx !== null ? plotted[safeIdx]?.pt ?? null : null;
-
-  const toggleIdx = (idx: number) => {
-    setSelectedIdx((prev) => (prev === idx ? null : idx));
-  };
+  const { activeIdx, clear, itemProps } = useChartSelection<SVGGElement>(plotted.length);
+  const activePoint = activeIdx !== null ? plotted[activeIdx]?.pt ?? null : null;
 
   const tableHeaders = ['Item', 'Group', xAxisLabel, yAxisLabel, 'Total'];
   const tableRows = points.map((p) => ({
@@ -262,7 +255,7 @@ export function BubbleScatterVisual({
         chartVariant="bubble-scatter"
         inspector={renderBubbleDetailBar(activePoint)}
         inspectorOpen={activePoint !== null}
-        onCloseInspector={() => setSelectedIdx(null)}
+        onCloseInspector={clear}
         tableHeaders={tableHeaders}
         tableRows={tableRows}
       >
@@ -290,30 +283,15 @@ export function BubbleScatterVisual({
           })}
 
           {plotted.map(({ pt, cx, cy, r }, idx) => {
-            const isActive = safeIdx === idx;
+            const isActive = activeIdx === idx;
             return (
               <g
                 key={pt.id}
-                ref={(el) => {
-                  itemRefs.current[idx] = el;
-                }}
                 role="button"
                 tabIndex={0}
-                data-chart-item-idx={idx}
-                aria-pressed={isActive}
+                {...itemProps(idx)}
                 className="cursor-pointer focus:outline-none"
                 aria-label={`${pt.label} by ${pt.sublabel ?? 'manufacturer'}: ${pt.xLabel} patients, ${pt.yLabel} per patient, ${pt.sizeLabel} total`}
-                onClick={() => toggleIdx(idx)}
-                onKeyDown={(e) =>
-                  handleChartItemKeyDown({
-                    e,
-                    idx,
-                    count: plotted.length,
-                    itemRefs,
-                    onSelect: setSelectedIdx,
-                    onToggle: toggleIdx,
-                  })
-                }
               >
                 <circle
                   cx={cx}
@@ -337,7 +315,7 @@ export function BubbleScatterVisual({
           <g aria-hidden="true" className="pointer-events-none">
             {plotted.map(({ pt, cx, cy, shortBrand, labelX, labelY, labelAnchor, needsLeader, showLabel }, idx) => {
               if (!showLabel) return null;
-              const isActive = safeIdx === idx;
+              const isActive = activeIdx === idx;
               return (
                 <g key={`label-${pt.id}`}>
                   {needsLeader && (

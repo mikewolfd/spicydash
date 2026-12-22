@@ -1,28 +1,17 @@
-import { useRef, useState } from 'react';
+import { useChartSelection } from '../../../hooks/useChartSelection';
 import type { ComparisonChartSection } from '../../../types/visualizations';
 import { computeDumbbellSpan, projectLinearPercent } from '../../../utils/chartMath';
 import { CivicLink } from '../../CivicLink';
-import {
-  ChartFrame,
-  handleChartItemKeyDown,
-  isInteractiveChild,
-} from '../../ui/ChartFrame';
+import { ChartFrame } from '../../ui/ChartFrame';
 
 export interface PolarizationDumbbellChartProps {
   chart: ComparisonChartSection;
 }
 
 export function PolarizationDumbbellChart({ chart }: PolarizationDumbbellChartProps) {
-  const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
-  const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const { activeIdx, clear, itemProps, rowProps } = useChartSelection(chart.points.length);
   const ticks = [0, 25, 50, 75, 100];
-  const safeIdx =
-    selectedIdx !== null && selectedIdx < chart.points.length ? selectedIdx : null;
-  const activePoint = safeIdx !== null ? chart.points[safeIdx] ?? null : null;
-
-  const toggleIdx = (idx: number) => {
-    setSelectedIdx((prev) => (prev === idx ? null : idx));
-  };
+  const activePoint = activeIdx !== null ? chart.points[activeIdx] ?? null : null;
 
   const tableHeaders = [
     'Chamber and caucus',
@@ -71,7 +60,7 @@ export function PolarizationDumbbellChart({ chart }: PolarizationDumbbellChartPr
       scrollBox={false}
       inspector={inspector}
       inspectorOpen={activePoint !== null}
-      onCloseInspector={() => setSelectedIdx(null)}
+      onCloseInspector={clear}
       tableHeaders={tableHeaders}
       tableRows={tableRows}
     >
@@ -104,15 +93,12 @@ export function PolarizationDumbbellChart({ chart }: PolarizationDumbbellChartPr
           const rightPct = projectLinearPercent(span.max, 0, 100);
           const pPct = projectLinearPercent(pVal, 0, 100);
           const sPct = projectLinearPercent(sVal, 0, 100);
-          const isActive = safeIdx === idx;
+          const isActive = activeIdx === idx;
 
           return (
             <div
               key={`${pt.label}-${idx}`}
-              onClick={(e) => {
-                if (isInteractiveChild(e.target)) return;
-                toggleIdx(idx);
-              }}
+              {...rowProps(idx)}
               className={`grid grid-cols-1 sm:grid-cols-12 items-center gap-2 sm:gap-4 py-3 px-2 rounded-md transition-colors ${
                 isActive ? 'bg-subtle ring-1 ring-accent/40' : 'hover:bg-subtle'
               }`}
@@ -134,23 +120,8 @@ export function PolarizationDumbbellChart({ chart }: PolarizationDumbbellChartPr
               <div className="sm:col-span-5">
                 <button
                   type="button"
-                  ref={(el) => {
-                    itemRefs.current[idx] = el;
-                  }}
-                  data-chart-item-idx={idx}
-                  aria-pressed={isActive}
+                  {...itemProps(idx)}
                   aria-label={`${pt.label}: ${pt.primaryLabel} vs ${pt.secondaryLabel ?? ''}, ${span.spread}-point gap`}
-                  onClick={() => toggleIdx(idx)}
-                  onKeyDown={(e) =>
-                    handleChartItemKeyDown({
-                      e,
-                      idx,
-                      count: chart.points.length,
-                      itemRefs,
-                      onSelect: setSelectedIdx,
-                      onToggle: toggleIdx,
-                    })
-                  }
                   className="flex min-h-11 sm:min-h-6 w-full items-center rounded-sm cursor-pointer focus:outline-none focus:ring-2 focus:ring-accent"
                 >
                   <svg

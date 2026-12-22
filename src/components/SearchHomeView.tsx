@@ -61,6 +61,8 @@ interface SearchHomeViewProps {
   onChangeShowAllFeed: (show: boolean) => void;
   topicsIndex?: CrsTopicsIndexPayload | null;
   topicsLoading?: boolean;
+  topicsError?: string | null;
+  onRetryTopics?: () => void;
   topics?: TopicLens[];
 }
 
@@ -95,6 +97,8 @@ export function SearchHomeView({
   onChangeShowAllFeed,
   topicsIndex = null,
   topicsLoading = false,
+  topicsError = null,
+  onRetryTopics,
   topics = [],
 }: SearchHomeViewProps) {
   const [aiDialogOpen, setAiDialogOpen] = useState(false);
@@ -135,6 +139,8 @@ export function SearchHomeView({
         <HomeTopicsSection
           topicsIndex={topicsIndex}
           loading={topicsLoading}
+          error={topicsError}
+          onRetry={onRetryTopics}
         />
 
         <HomeDashboardsSection

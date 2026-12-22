@@ -3,10 +3,10 @@ import type { InsightDashboard } from '../../../types/entities.ts';
 import {
   asNumber as num,
   asString as str,
+  formatBillIdForProse,
   formatBillIdWithCongress,
   formatIsoDate,
 } from '../../../utils/civicPrimitives.ts';
-import { formatBillIdForProse } from '../../../utils/atAGlanceSummary.ts';
 import { formatBillVersionCode } from '../../../utils/civicLabelFormatters.ts';
 import {
   formatVersionDates,

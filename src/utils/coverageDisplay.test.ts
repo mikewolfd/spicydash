@@ -1,8 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
-  createExactKeyStat,
-  createQualifiedKeyStat,
   formatCoverageEmptyMessage,
   formatCoverageStatDisplay,
   formatExplorerScopeClause,
@@ -56,33 +54,21 @@ describe('coverageDisplay (Axiom I)', () => {
   });
 
   it('renders exact counts only for complete and confirmed_empty', () => {
-    const exact = createExactKeyStat(
-      'Recorded actions',
-      { state: 'complete', count: 84, totalRows: 939574 },
-      { plainNote: 'Complete read', stafferNote: 'bill_actions' }
-    );
-    assert.equal(exact.value, '84');
+    const exact = formatCoverageStatDisplay({ state: 'complete', count: 84, totalRows: 939574 });
+    assert.equal(exact.displayValue, '84');
 
-    const empty = createExactKeyStat(
-      'Committee referrals',
-      { state: 'confirmed_empty', sourceTotalRows: 288258 },
-      { plainNote: 'Complete read', stafferNote: 'bill_committees' }
-    );
-    assert.equal(empty.value, '0');
+    const empty = formatCoverageStatDisplay({ state: 'confirmed_empty', sourceTotalRows: 288258 });
+    assert.equal(empty.displayValue, '0');
     assert.ok(empty.scopeNote?.includes('288,258'));
 
-    const qualified = createQualifiedKeyStat(
-      'LOBBYING filings',
-      {
-        state: 'partial_sample',
-        loadedRows: 5000,
-        sourceTotalRows: 200000,
-        matchedInSample: 0,
-        reason: 'bounded preview',
-      },
-      { plainNote: 'Sampled', stafferNote: 'lda' }
-    );
-    assert.equal(qualified.value, 'Sampled');
+    const partial = formatCoverageStatDisplay({
+      state: 'partial_sample',
+      loadedRows: 5000,
+      sourceTotalRows: 200000,
+      matchedInSample: 0,
+      reason: 'bounded preview',
+    });
+    assert.equal(partial.displayValue, 'Sampled');
   });
 
   it('never claims zero records exist in empty message for partial_sample', () => {

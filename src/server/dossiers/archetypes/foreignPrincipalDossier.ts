@@ -2,7 +2,7 @@ import type { ArchetypeSpec } from '../../../data/archetypeRegistry.ts';
 import type { RollupMode } from '../../../types/navigation.ts';
 import type { DataTableSection } from '../../../types/visualizations.ts';
 import type { LiveArchetypeDossier } from '../../../types/entities.ts';
-import { asString as s } from '../../../utils/civicPrimitives.ts';
+import { asString as s, compareDatesNewestFirst } from '../../../utils/civicPrimitives.ts';
 import {
   normalizeDisplayName,
 } from '../../../utils/displayNormalization.ts';
@@ -15,7 +15,6 @@ import { readRowsByRowGroupKey } from '../../core/parquetSlice.ts';
 import { logDegradedRead } from '../../logger.ts';
 import { getLiveManifest } from '../../manifestService.ts';
 import {
-  parseDossierSortableDate,
   readCachedDossierSlice,
   type RawDossierRow,
 } from '../dossierHelpers.ts';
@@ -51,7 +50,7 @@ export function transformForeignPrincipalDossier(
       const aTerm = s(a.termination_date) || /terminated/i.test(s(a.relationship_status)) ? 0 : 1;
       const bTerm = s(b.termination_date) || /terminated/i.test(s(b.relationship_status)) ? 0 : 1;
       if (aTerm !== bTerm) return bTerm - aTerm;
-      return parseDossierSortableDate(s(b.registration_date)) - parseDossierSortableDate(s(a.registration_date));
+      return compareDatesNewestFirst(a.registration_date, b.registration_date);
     });
 
   if (!matchedPrincipals.length) return null;
@@ -90,7 +89,7 @@ export function transformForeignPrincipalDossier(
       }
       return true;
     })
-    .sort((a, b) => parseDossierSortableDate(s(b.stamped_date)) - parseDossierSortableDate(s(a.stamped_date)));
+    .sort((a, b) => compareDatesNewestFirst(a.stamped_date, b.stamped_date));
 
   const effFilingsCoverage: CoverageState =
     filingsCoverage?.state === 'partial_sample' || filingsCoverage?.state === 'failed' || filingsCoverage?.state === 'not_loaded'

@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ALL_22_ARCHETYPES } from '../../data/archetypeRegistry.ts';
 import {
-  parseDossierSortableDate,
   SPECIALIZED_ARCHETYPE_IDS,
   stripDossierHtml,
 } from './dossierHelpers.ts';
@@ -61,10 +60,7 @@ test('DOSSIER_REGISTRY covers all 22 entity archetype IDs', () => {
   assert.deepEqual(keys, expected);
 });
 
-test('dossierHelpers parse dates and strip HTML cleanly', () => {
-  assert.equal(parseDossierSortableDate('2024-03-15'), Date.UTC(2024, 2, 15));
-  assert.equal(parseDossierSortableDate('03/15/2024'), Date.UTC(2024, 2, 15));
-  assert.equal(parseDossierSortableDate('20240315'), Date.UTC(2024, 2, 15));
+test('stripDossierHtml removes tags and decodes entities', () => {
   assert.equal(stripDossierHtml('<p>Hello &amp; <b>world</b>&nbsp;!</p>'), 'Hello & world !');
 });
 

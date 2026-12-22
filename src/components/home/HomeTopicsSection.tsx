@@ -1,14 +1,20 @@
 import { ArrowRight } from 'lucide-react';
 import type { CrsTopicsIndexPayload } from '../../types/entities';
+import { formatCongressFilter, formatOrdinal } from '../../utils/civicPrimitives';
+import { AsyncState } from '../ui/AsyncState';
 
 interface HomeTopicsSectionProps {
   topicsIndex: CrsTopicsIndexPayload | null;
   loading: boolean;
+  error: string | null;
+  onRetry?: () => void;
 }
 
 export function HomeTopicsSection({
   topicsIndex,
   loading,
+  error,
+  onRetry,
 }: HomeTopicsSectionProps) {
   const topSix = topicsIndex?.topCurrentCongress ?? [];
 
@@ -28,7 +34,7 @@ export function HomeTopicsSection({
           </h2>
           <p className="mt-1 text-sm text-ink-secondary">
             {topicsIndex
-              ? `Top 6 official CRS policy areas by bill count in the ${topicsIndex.currentCongress}th Congress (${topicsIndex.updatedDate}).`
+              ? `Top 6 official CRS policy areas by bill count in the ${formatCongressFilter(topicsIndex.currentCongress)} (${topicsIndex.updatedDate}).`
               : 'Top 6 official CRS policy areas by bill count in the current Congress.'}
           </p>
         </div>
@@ -69,7 +75,7 @@ export function HomeTopicsSection({
                 <div className="mt-3 flex items-center justify-between gap-2 text-xs text-ink-secondary tabular-nums">
                   <span>
                     {topic.currentCongressBills.toLocaleString('en-US')} bills in{' '}
-                    {topic.currentCongress}th
+                    {formatOrdinal(topic.currentCongress)}
                   </span>
                   <span className="inline-flex items-center gap-0.5 font-semibold text-link">
                     <span>Open</span>
@@ -83,6 +89,16 @@ export function HomeTopicsSection({
             </li>
           ))}
         </ul>
+      ) : error ? (
+        <AsyncState
+          kind="failed"
+          subject="policy areas"
+          title="Policy areas are temporarily unavailable"
+          detail={error}
+          retryable={Boolean(onRetry)}
+          onRetry={onRetry}
+          retryLabel="Retry policy areas"
+        />
       ) : (
         <p className="text-sm text-ink-secondary">
           Open{' '}

@@ -4,10 +4,13 @@ import {
   asNumber,
   asRawString,
   asString,
+  compareDatesNewestFirst,
   escapeCsvCell,
   escapeRegExp,
   formatBillCode,
+  formatBillIdForProse,
   formatBillIdLabel,
+  formatBillIdWithCongress,
   formatCongressFilter,
   formatCongressSession,
   formatIsoDate,
@@ -143,6 +146,37 @@ test('escapeRegExp and shared date formatters work identically across callers', 
   assert.equal(formatIsoDate('not-a-date'), '');
 
   assert.equal(formatUtcShortDate('2026-12-15T14:30:00Z'), 'Dec 15, 2026');
-  assert.equal(formatUtcShortDate('2025-01-05'), 'Jan 05, 2025');
+  assert.equal(formatUtcShortDate('2025-01-05'), 'Jan 5, 2025');
   assert.equal(formatUtcShortDate('invalid', 'Fallback'), 'Fallback');
+});
+
+test('formatIsoDate reads the date formats that the source tables use', () => {
+  assert.equal(formatIsoDate('2026-3-9'), '2026-03-09');
+  assert.equal(formatIsoDate('20240315'), '2024-03-15');
+  assert.equal(formatIsoDate('3/9/2026'), '2026-03-09');
+  assert.equal(formatIsoDate('03/15/24 10:30'), '2024-03-15');
+  assert.equal(formatIsoDate('5/6/99'), '1999-05-06');
+  assert.equal(formatIsoDate('2023'), '2023-01-01');
+});
+
+test('formatIsoDate does not find dates in text or accept impossible ones', () => {
+  for (const text of ['Form 10', 'N/A 2023', 'FY 2025', '13/45/2024', '2024-13-01', '1234567', '']) {
+    assert.equal(formatIsoDate(text), '', text);
+  }
+  assert.equal(formatIsoDate('unknown', '—'), '—');
+});
+
+test('compareDatesNewestFirst puts missing dates and typing errors last', () => {
+  const sorted = ['', '2024-03-05', '03/04/3031', '12/1/2024', 'N/A', '1/2/24'].sort(
+    compareDatesNewestFirst
+  );
+  assert.deepEqual(sorted.slice(0, 3), ['12/1/2024', '2024-03-05', '1/2/24']);
+  assert.deepEqual(sorted.slice(3).sort(), ['', '03/04/3031', 'N/A']);
+});
+
+test('bill labels name the Congress with the right ordinal', () => {
+  assert.equal(formatBillIdLabel('103-s-22'), 'S. 22');
+  assert.equal(formatBillIdWithCongress('103-s-22'), 'S. 22 (103rd)');
+  assert.equal(formatBillIdForProse('103-s-22'), 'S. 22 (103rd Congress)');
+  assert.equal(formatBillIdForProse('Senate Bill 22'), 'Senate Bill 22');
 });

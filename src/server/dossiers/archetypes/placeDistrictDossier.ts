@@ -33,6 +33,61 @@ function formatPlaceFecOffice(officeRaw: string, distRaw: string): string {
   return normalizeDisplayName(officeRaw) || 'Federal office';
 }
 
+const ELECTION_STAGE_LABELS: Record<string, string> = {
+  general_runoff: 'General runoff',
+  primary_runoff: 'Primary runoff',
+  primary: 'Primary',
+};
+
+const MAX_ELECTION_ROWS = 40;
+
+function buildElectionTable(
+  results: RawDossierRow[],
+  coverage: CoverageState | undefined,
+  options: {
+    id: string;
+    title: string;
+    subtitle: string;
+    resultName: string;
+    rowIdPrefix: string;
+    winnerField: string;
+  }
+): DataTableSection {
+  return {
+    id: options.id,
+    title: options.title,
+    subtitle: options.subtitle,
+    sourceTable: 'fec_election_results',
+    totalMatches: results.length,
+    scopeNote:
+      results.length > MAX_ELECTION_ROWS
+        ? `Showing ${MAX_ELECTION_ROWS} most recent or top ${options.resultName} results of ${results.length.toLocaleString('en-US')} total.`
+        : undefined,
+    coverage,
+    columns: [
+      { key: 'cycle', label: 'Cycle', mono: true },
+      { key: 'stage', label: 'Stage' },
+      { key: 'office', label: 'Office' },
+      { key: 'candidate', label: 'Candidate' },
+      { key: 'party', label: 'Party' },
+      { key: 'votes', label: 'Votes', align: 'right', mono: true },
+      { key: 'pct', label: 'Share', align: 'right', mono: true },
+    ],
+    rows: results.slice(0, MAX_ELECTION_ROWS).map((f, idx) => ({
+      id: `${options.rowIdPrefix}-${idx}`,
+      cells: {
+        cycle: s(f.source_cycle) || '—',
+        stage: ELECTION_STAGE_LABELS[s(f.stage).toLowerCase()] ?? 'General',
+        office: formatPlaceFecOffice(s(f.office), s(f.district)),
+        candidate: `${normalizeDisplayName(s(f.candidate_name))}${s(f[options.winnerField]) ? ' ★' : ''}`,
+        party: s(f.party) || '—',
+        votes: n(f.votes).toLocaleString('en-US'),
+        pct: s(f.percentage_raw) || '—',
+      },
+    })),
+  };
+}
+
 function buildPlaceDistrictTables(
   acsMatches: RawDossierRow[],
   fecMatches: RawDossierRow[],
@@ -78,84 +133,30 @@ function buildPlaceDistrictTables(
     return st === 'primary' || st === 'primary_runoff';
   });
 
-  const formatStage = (raw: string): string => {
-    const lower = raw.trim().toLowerCase();
-    if (lower === 'general_runoff') return 'General runoff';
-    if (lower === 'primary_runoff') return 'Primary runoff';
-    if (lower === 'primary') return 'Primary';
-    return 'General';
-  };
-
   if (generalMatches.length > 0) {
-    tables.push({
-      id: 'district-elections',
-      title: 'General election results (FEC)',
-      subtitle: 'Certified federal general-election candidate vote totals and shares (primaries listed separately below).',
-      sourceTable: 'fec_election_results',
-      totalMatches: generalMatches.length,
-      scopeNote:
-        generalMatches.length > 40
-          ? `Showing 40 most recent or top general-election results of ${generalMatches.length.toLocaleString('en-US')} total.`
-          : undefined,
-      coverage: fecCoverage,
-      columns: [
-        { key: 'cycle', label: 'Cycle', mono: true },
-        { key: 'stage', label: 'Stage' },
-        { key: 'office', label: 'Office' },
-        { key: 'candidate', label: 'Candidate' },
-        { key: 'party', label: 'Party' },
-        { key: 'votes', label: 'Votes', align: 'right', mono: true },
-        { key: 'pct', label: 'Share', align: 'right', mono: true },
-      ],
-      rows: generalMatches.slice(0, 40).map((f, idx) => ({
-        id: `fec-gen-${idx}`,
-        cells: {
-          cycle: s(f.source_cycle) || '—',
-          stage: formatStage(s(f.stage)),
-          office: formatPlaceFecOffice(s(f.office), s(f.district)),
-          candidate: `${normalizeDisplayName(s(f.candidate_name))}${s(f.general_winner_raw) ? ' ★' : ''}`,
-          party: s(f.party) || '—',
-          votes: n(f.votes).toLocaleString('en-US'),
-          pct: s(f.percentage_raw) || '—',
-        },
-      })),
-    });
+    tables.push(
+      buildElectionTable(generalMatches, fecCoverage, {
+        id: 'district-elections',
+        title: 'General election results (FEC)',
+        subtitle: 'Certified federal general-election candidate vote totals and shares (primaries listed separately below).',
+        resultName: 'general-election',
+        rowIdPrefix: 'fec-gen',
+        winnerField: 'general_winner_raw',
+      })
+    );
   }
 
   if (primaryMatches.length > 0) {
-    tables.push({
-      id: 'district-primary-elections',
-      title: 'Primary election results (FEC)',
-      subtitle: 'Certified federal primary and primary-runoff candidate vote totals, kept separate from general elections.',
-      sourceTable: 'fec_election_results',
-      totalMatches: primaryMatches.length,
-      scopeNote:
-        primaryMatches.length > 40
-          ? `Showing 40 most recent or top primary results of ${primaryMatches.length.toLocaleString('en-US')} total.`
-          : undefined,
-      coverage: fecCoverage,
-      columns: [
-        { key: 'cycle', label: 'Cycle', mono: true },
-        { key: 'stage', label: 'Stage' },
-        { key: 'office', label: 'Office' },
-        { key: 'candidate', label: 'Candidate' },
-        { key: 'party', label: 'Party' },
-        { key: 'votes', label: 'Votes', align: 'right', mono: true },
-        { key: 'pct', label: 'Share', align: 'right', mono: true },
-      ],
-      rows: primaryMatches.slice(0, 40).map((f, idx) => ({
-        id: `fec-pri-${idx}`,
-        cells: {
-          cycle: s(f.source_cycle) || '—',
-          stage: formatStage(s(f.stage)),
-          office: formatPlaceFecOffice(s(f.office), s(f.district)),
-          candidate: `${normalizeDisplayName(s(f.candidate_name))}${s(f.primary_winner_raw) ? ' ★' : ''}`,
-          party: s(f.party) || '—',
-          votes: n(f.votes).toLocaleString('en-US'),
-          pct: s(f.percentage_raw) || '—',
-        },
-      })),
-    });
+    tables.push(
+      buildElectionTable(primaryMatches, fecCoverage, {
+        id: 'district-primary-elections',
+        title: 'Primary election results (FEC)',
+        subtitle: 'Certified federal primary and primary-runoff candidate vote totals, kept separate from general elections.',
+        resultName: 'primary',
+        rowIdPrefix: 'fec-pri',
+        winnerField: 'primary_winner_raw',
+      })
+    );
   }
 
   if (leaseMatches.length > 0) {

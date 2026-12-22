@@ -4,6 +4,7 @@ import { DASHBOARD_DIRECTORY_26 } from '../../data/dashboardDirectory.ts';
 import type { DataTableRow } from '../../types/visualizations.ts';
 import { formatCourtName } from '../../utils/civicLabelFormatters.ts';
 import { buildCsvDocument } from '../../utils/displayNormalization.ts';
+import { resolveLdaIssueTopicSlug } from '../crsTopicData.ts';
 import { buildDossierAppearsIn, buildDossierPolicyTopics } from '../../utils/dossierAppearsIn.ts';
 import { buildRecordNextQuestions } from '../../utils/recordNextQuestions.ts';
 import { CANONICAL_EXPLORER_REGISTRY } from './canonicalExplorerRegistry.ts';
@@ -18,7 +19,6 @@ import {
 import { transformFccFilingExplorerRows } from './datasets/telecomIndependentExplorer.ts';
 import {
   filterSortPaginateExplorerRows,
-  parseExplorerDateKey,
   topFilterOptions,
 } from './explorerCore.ts';
 
@@ -162,8 +162,6 @@ test('buildCsvDocument properly escapes quotes, commas, and newlines', () => {
 });
 
 test('pure explorer transforms produce expected rows, sort order, and filter keys', () => {
-  assert.equal(parseExplorerDateKey('3/9/2026'), '2026-03-09');
-  assert.equal(parseExplorerDateKey('2026-11-02T10:00:00Z'), '2026-11-02');
   assert.deepEqual(
     topFilterOptions(['EPA', 'HHS', 'EPA', '—', ''], 2).map((o) => o.value),
     ['EPA', 'HHS']
@@ -246,6 +244,9 @@ test('E2/E3 transforms: bankruptcy court labels, FCC casing, Part D scope split,
     topicId: 'taxation',
     label: 'Taxation and the Internal Revenue Code',
   });
+  assert.equal(resolveLdaIssueTopicSlug('was'), 'environmental-protection');
+  assert.equal(resolveLdaIssueTopicSlug('GOV'), 'government-operations-and-politics');
+  assert.equal(resolveLdaIssueTopicSlug('ZZZ'), undefined);
 
   const scotusBase = {
     archetype: 'court' as const,

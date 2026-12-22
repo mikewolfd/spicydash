@@ -1,71 +1,14 @@
 import type { EntityArchetypeId } from '../types/navigation.ts';
 import type { LiveArchetypeDossier } from '../types/entities.ts';
-import type { KeyStat } from '../types/visualizations.ts';
 import { getRecordTypeLabel } from '../data/recordTypeLabels.ts';
-import { formatCatalogUpdatedLabel } from './formatters.ts';
-
-function parseNum(raw: string | undefined | null): number | null {
-  if (!raw) return null;
-  const cleaned = raw.replace(/,/g, '').trim();
-  if (!/^-?\d+(?:\.\d+)?$/.test(cleaned)) return null;
-  const n = Number(cleaned);
-  return Number.isFinite(n) ? n : null;
-}
-
-function isUsable(raw: string | undefined | null): boolean {
-  const val = String(raw ?? '').trim();
-  if (!val) return false;
-  return !/^(?:n\/a|not covered|unavailable|unknown|-|—|0(?:\.0+)?%?)$/i.test(val);
-}
-
-function countNoun(
-  rawValue: string | number | undefined | null,
-  singular: string,
-  pluralWord?: string
-): string | null {
-  if (rawValue === undefined || rawValue === null) return null;
-  const str = typeof rawValue === 'number' ? rawValue.toLocaleString('en-US') : String(rawValue).trim();
-  if (!str || /^(?:0|0\.0+|n\/a|unknown|-|—)$/i.test(str)) return null;
-  const n = typeof rawValue === 'number' ? rawValue : parseNum(str);
-  return `${str} ${n === 1 ? singular : (pluralWord ?? `${singular}s`)}`;
-}
-
-function joinComma(parts: Array<string | null | undefined>): string {
-  const clean = parts.filter((p): p is string => Boolean(p && p.trim()));
-  if (clean.length === 0) return '';
-  if (clean.length === 1) return clean[0];
-  if (clean.length === 2) return `${clean[0]} and ${clean[1]}`;
-  return `${clean.slice(0, -1).join(', ')}, and ${clean[clean.length - 1]}`;
-}
-
-function statComplete(stats: KeyStat[], labelPattern: RegExp): string | null {
-  const match = stats.find((s) => labelPattern.test(s.label));
-  if (!match) return null;
-  const val = String(match.value ?? '').trim();
-  if (!isUsable(val)) return null;
-  if (match.coverage && match.coverage.state !== 'complete') return null;
-  return val;
-}
-
-function formatDateToken(raw?: string | null): string | null {
-  if (!raw) return null;
-  const trimmed = raw.trim();
-  if (!trimmed) return null;
-  const isoMatch = trimmed.match(/\b(17|18|19|20)\d{2}-\d{2}-\d{2}\b/);
-  if (isoMatch) {
-    const dt = new Date(`${isoMatch[0]}T00:00:00Z`);
-    if (!Number.isNaN(dt.getTime())) {
-      return dt.toLocaleDateString('en-US', {
-        month: 'short',
-        day: 'numeric',
-        year: 'numeric',
-        timeZone: 'UTC',
-      });
-    }
-  }
-  const fromCatalog = formatCatalogUpdatedLabel(trimmed);
-  return fromCatalog ? fromCatalog.replace(/^Catalog updated\s+/i, '') : null;
-}
+import {
+  findCompleteStat,
+  formatCountNoun,
+  formatSummaryDate,
+  isUsableValue,
+  joinList,
+  parseStatNumber,
+} from './summaryText.ts';
 
 function extractDossierYearRange(dossier: LiveArchetypeDossier): string | null {
   const years: number[] = [];
@@ -97,7 +40,7 @@ function yearCoverageSuffix(dossier: LiveArchetypeDossier): string {
   const range = extractDossierYearRange(dossier);
   if (range) return ` covering ${range}`;
   if (dossier.staleData?.asOf) {
-    const formatted = formatDateToken(dossier.staleData.asOf);
+    const formatted = formatSummaryDate(dossier.staleData.asOf);
     if (formatted) return ` as of ${formatted}`;
   }
   return '';
@@ -106,7 +49,7 @@ function yearCoverageSuffix(dossier: LiveArchetypeDossier): string {
 function findIdentifier(dossier: LiveArchetypeDossier, labelPattern: RegExp): string | null {
   const match = (dossier.identifiers ?? []).find((id) => labelPattern.test(id.label));
   const val = match?.value?.trim();
-  return val && isUsable(val) ? val : null;
+  return val && isUsableValue(val) ? val : null;
 }
 
 function findTableRow(dossier: LiveArchetypeDossier, tableId: string): Record<string, string> | null {
@@ -119,7 +62,7 @@ function findKeyValueRow(dossier: LiveArchetypeDossier, tableId: string, fieldPa
   if (!tbl) return null;
   const row = tbl.rows.find((r) => fieldPattern.test(r.cells.field ?? ''));
   const val = row?.cells.value?.trim();
-  return val && isUsable(val) ? val : null;
+  return val && isUsableValue(val) ? val : null;
 }
 
 function splitSubtitle(dossier: LiveArchetypeDossier): string[] {
@@ -140,26 +83,26 @@ function truncateClause(raw: string, maxLen: number): string {
 }
 
 function recordsSentence(items: Array<string | null | undefined>, suffix: string): string {
-  const joined = joinComma(items);
+  const joined = joinList(items);
   return joined ? ` Loaded records include ${joined}${suffix}.` : '';
 }
 
 function extractAsOfDateLabel(dossier: LiveArchetypeDossier): string | null {
   if (dossier.staleData?.asOf) {
-    const formatted = formatDateToken(dossier.staleData.asOf);
+    const formatted = formatSummaryDate(dossier.staleData.asOf);
     if (formatted) return formatted;
   }
   for (const stat of dossier.stats) {
     const m = stat.scopeNote?.match(/\bas of\s+([A-Za-z]+\s+\d{1,2},\s+\d{4}|\d{4}-\d{2}-\d{2})/i);
     if (m) {
-      return formatDateToken(m[1]) ?? m[1];
+      return formatSummaryDate(m[1]) ?? m[1];
     }
   }
   const plainMatch = dossier.plainSummary?.match(
     /\bas of\s+([A-Za-z]+\s+\d{1,2},\s+\d{4}|\d{4}-\d{2}-\d{2})/i
   );
   if (plainMatch) {
-    return formatDateToken(plainMatch[1]) ?? plainMatch[1];
+    return formatSummaryDate(plainMatch[1]) ?? plainMatch[1];
   }
   return null;
 }
@@ -174,7 +117,7 @@ function latestRelationshipDateLabel(
       if (m && m[1] > maxIso) maxIso = m[1];
     }
   }
-  return maxIso ? formatDateToken(maxIso) : null;
+  return maxIso ? formatSummaryDate(maxIso) : null;
 }
 
 function expandCourtDistrict(raw: string): string {
@@ -218,7 +161,7 @@ function buildCourtAtAGlance(d: LiveArchetypeDossier): string {
     activeSource.filter((r) => r.isCurrent).map((r) => r.subjectId || r.subjectLabel).filter(Boolean)
   );
   const testifiedRels = d.relationships.filter((r) => r.relationshipType === 'testified_representing');
-  const linkedStatNum = parseNum(statComplete(d.stats, /linked records/i));
+  const linkedStatNum = parseStatNumber(findCompleteStat(d.stats, /linked records/i));
   const totalLinks = Math.max(d.relationships.length, linkedStatNum ?? 0);
 
   if (distinctJudges.size > 0) {
@@ -226,7 +169,7 @@ function buildCourtAtAGlance(d: LiveArchetypeDossier): string {
       .filter((r) => Boolean(r.validFrom))
       .map((r) => ({ ...r, validThrough: undefined }));
     const latestJudgeDate = latestRelationshipDateLabel(appointmentRels);
-    const judgeDetail = joinComma([
+    const judgeDetail = joinList([
       activeJudges.size > 0 ? `${activeJudges.size.toLocaleString('en-US')} currently serving` : null,
       latestJudgeDate ? `latest appointment ${latestJudgeDate}` : null,
     ]);
@@ -263,8 +206,8 @@ function buildHospitalResearchAtAGlance(d: LiveArchetypeDossier): string {
     const meta = [ccn ? `CMS CCN ${ccn}` : null, cohort ? `${cohort} cohort` : null]
       .filter(Boolean)
       .join(', ');
-    const reports = countNoun(statComplete(d.stats, /cost reports/i), 'CMS cost report');
-    const measures = countNoun(statComplete(d.stats, /financial measures/i), 'financial measure');
+    const reports = formatCountNoun(findCompleteStat(d.stats, /cost reports/i), 'CMS cost report');
+    const measures = formatCountNoun(findCompleteStat(d.stats, /financial measures/i), 'financial measure');
     const extra = recordsSentence([reports, measures], yearCoverageSuffix(d));
     return `Medicare-certified hospital${meta ? ` (${meta})` : ''}.${extra}`;
   }
@@ -282,9 +225,9 @@ function buildHospitalResearchAtAGlance(d: LiveArchetypeDossier): string {
   const asOfClause = asOf ? `, as of ${asOf}` : '';
 
   const testifiedRels = d.relationships.filter((r) => r.relationshipType === 'testified_representing');
-  const testifiedStatNum = parseNum(statComplete(d.stats, /testimony/i));
+  const testifiedStatNum = parseStatNumber(findCompleteStat(d.stats, /testimony/i));
   const testifiedTotal = Math.max(testifiedRels.length, testifiedStatNum ?? 0);
-  const linkedStatNum = parseNum(statComplete(d.stats, /linked records/i));
+  const linkedStatNum = parseStatNumber(findCompleteStat(d.stats, /linked records/i));
   const totalLinks = Math.max(d.relationships.length, linkedStatNum ?? 0);
 
   if (testifiedTotal > 0) {
@@ -317,20 +260,20 @@ const PROFILE_SUMMARY_TEMPLATES: Record<EntityArchetypeId, ProfileSummaryBuilder
     const roleHead = party ? `${chamber} ${party}` : chamber;
     const where = state ? ` representing ${state}` : '';
     const when = span ? ` (${span})` : '';
-    const terms = countNoun(statComplete(d.stats, /terms served/i), 'term served', 'terms served');
-    const bills = countNoun(statComplete(d.stats, /sponsored bills/i), 'sponsored bill');
-    const committees = countNoun(statComplete(d.stats, /current committee/i), 'current committee assignment');
-    const scorecards = countNoun(statComplete(d.stats, /scorecard/i), 'scorecard rating');
-    const linked = countNoun(statComplete(d.stats, /linked records/i), 'linked record');
-    const disagreements = countNoun(statComplete(d.stats, /source disagreement/i), 'source disagreement');
+    const terms = formatCountNoun(findCompleteStat(d.stats, /terms served/i), 'term served', 'terms served');
+    const bills = formatCountNoun(findCompleteStat(d.stats, /sponsored bills/i), 'sponsored bill');
+    const committees = formatCountNoun(findCompleteStat(d.stats, /current committee/i), 'current committee assignment');
+    const scorecards = formatCountNoun(findCompleteStat(d.stats, /scorecard/i), 'scorecard rating');
+    const linked = formatCountNoun(findCompleteStat(d.stats, /linked records/i), 'linked record');
+    const disagreements = formatCountNoun(findCompleteStat(d.stats, /source disagreement/i), 'source disagreement');
     return `${roleHead}${where}${when}.${recordsSentence([terms, bills, committees, scorecards, linked, disagreements], '')}`;
   },
   'federal-judge': (d) => {
     const apptRow = findTableRow(d, 'judge-appointments');
     const apptRel = d.relationships.find((r) => /appointed/i.test(r.relationshipType));
-    const apptCountRaw = statComplete(d.stats, /judicial appointment/i)
+    const apptCountRaw = findCompleteStat(d.stats, /judicial appointment/i)
       ?? (d.tables.find((t) => t.id === 'judge-appointments')?.rows.length || null);
-    const apptNoun = countNoun(apptCountRaw, 'seat');
+    const apptNoun = formatCountNoun(apptCountRaw, 'seat');
     const apptDateRaw = apptRel?.validFrom || apptRow?.nominated;
     const apptYear = apptDateRaw?.match(/\b(17|18|19|20)\d{2}\b/)?.[0] ?? null;
     const president = apptRow?.president?.replace(/\s*\([^)]*\)\s*$/, '').trim()
@@ -341,10 +284,10 @@ const PROFILE_SUMMARY_TEMPLATES: Record<EntityArchetypeId, ProfileSummaryBuilder
     const apptClause = apptNoun || apptYear || president
       ? ` Appointed${apptNoun ? ` to ${apptNoun}` : ''}${apptYear ? ` in ${apptYear}` : ''}${president ? ` by ${president}` : ''}.`
       : '';
-    const disclosures = countNoun(statComplete(d.stats, /financial disclosure/i), 'financial disclosure');
-    const travel = countNoun(statComplete(d.stats, /travel reimbursement/i), 'travel reimbursement');
-    const gifts = countNoun(statComplete(d.stats, /disclosed gifts/i), 'disclosed gift');
-    const linked = countNoun(statComplete(d.stats, /linked records/i), 'linked record');
+    const disclosures = formatCountNoun(findCompleteStat(d.stats, /financial disclosure/i), 'financial disclosure');
+    const travel = formatCountNoun(findCompleteStat(d.stats, /travel reimbursement/i), 'travel reimbursement');
+    const gifts = formatCountNoun(findCompleteStat(d.stats, /disclosed gifts/i), 'disclosed gift');
+    const linked = formatCountNoun(findCompleteStat(d.stats, /linked records/i), 'linked record');
     return `${head}${apptClause}${recordsSentence([disclosures, travel, gifts, linked], '')}`;
   },
   'executive-official': (d) => {
@@ -352,14 +295,14 @@ const PROFILE_SUMMARY_TEMPLATES: Record<EntityArchetypeId, ProfileSummaryBuilder
     const nomId = findIdentifier(d, /nomination id/i);
     const subParts = splitSubtitle(d).filter((p) => !/profile$/i.test(p) && p.toLowerCase() !== role.toLowerCase());
     const qualifier = nomId ? ` (${nomId})` : subParts[0] ? ` (${subParts[0]})` : '';
-    const linked = countNoun(statComplete(d.stats, /linked records/i), 'linked record');
-    const former = countNoun(statComplete(d.stats, /former officials/i), 'former-official record');
+    const linked = formatCountNoun(findCompleteStat(d.stats, /linked records/i), 'linked record');
+    const former = formatCountNoun(findCompleteStat(d.stats, /former officials/i), 'former-official record');
     const extra = recordsSentence([linked, former], yearCoverageSuffix(d));
     return `${role}${qualifier}${!extra ? yearCoverageSuffix(d) : ''}.${extra}`;
   },
   'lobbyist-witness': (d) => {
-    const testimony = countNoun(statComplete(d.stats, /testimony/i), 'congressional testimony record');
-    const linked = countNoun(statComplete(d.stats, /linked records/i), 'linked record');
+    const testimony = formatCountNoun(findCompleteStat(d.stats, /testimony/i), 'congressional testimony record');
+    const linked = formatCountNoun(findCompleteStat(d.stats, /linked records/i), 'linked record');
     const role = testimony && !linked
       ? 'Congressional witness'
       : stripProfileWord(d.archetypeLabel || 'Lobbyist or congressional witness');
@@ -368,8 +311,8 @@ const PROFILE_SUMMARY_TEMPLATES: Record<EntityArchetypeId, ProfileSummaryBuilder
   },
   'corporate-insider': (d) => {
     const role = stripProfileWord(d.archetypeLabel || 'Corporate officer, director, or major shareholder');
-    const owners = countNoun(statComplete(d.stats, /10% ownership/i), 'major-shareholder (10%+) filing');
-    const linked = countNoun(statComplete(d.stats, /linked records/i), 'linked record');
+    const owners = formatCountNoun(findCompleteStat(d.stats, /10% ownership/i), 'major-shareholder (10%+) filing');
+    const linked = formatCountNoun(findCompleteStat(d.stats, /linked records/i), 'linked record');
     const extra = recordsSentence([owners, linked], yearCoverageSuffix(d));
     return `${role}${!extra ? yearCoverageSuffix(d) : ''}.${extra}`;
   },
@@ -378,9 +321,9 @@ const PROFILE_SUMMARY_TEMPLATES: Record<EntityArchetypeId, ProfileSummaryBuilder
     const state = findIdentifier(d, /^state$/i);
     const npi = findIdentifier(d, /^npi$/i);
     const meta = [specialty, state, npi ? `NPI ${npi}` : null].filter(Boolean).join(', ');
-    const payments = statComplete(d.stats, /medicare payments/i);
-    const industry = statComplete(d.stats, /industry payments/i);
-    const services = countNoun(statComplete(d.stats, /services|claims/i), 'billed service');
+    const payments = findCompleteStat(d.stats, /medicare payments/i);
+    const industry = findCompleteStat(d.stats, /industry payments/i);
+    const services = formatCountNoun(findCompleteStat(d.stats, /services|claims/i), 'billed service');
     const extra = recordsSentence(
       [
         payments ? `${payments} in Medicare payments` : null,
@@ -402,24 +345,24 @@ const PROFILE_SUMMARY_TEMPLATES: Record<EntityArchetypeId, ProfileSummaryBuilder
           ? subFirst
           : 'Organization';
     const state = findIdentifier(d, /^state$/i);
-    const linked = countNoun(statComplete(d.stats, /linked records/i), 'linked record');
-    const testimony = countNoun(statComplete(d.stats, /testimony/i), 'congressional testimony record');
-    const owners = countNoun(statComplete(d.stats, /10% ownership/i), 'major-shareholder (10%+) filing');
-    const pacs = countNoun(statComplete(d.stats, /connected pac/i), 'connected PAC');
-    const hierarchyRaw = statComplete(d.stats, /corporate hierarchy/i)?.replace(/\s+linked$/i, '');
-    const hierarchy = countNoun(hierarchyRaw, 'corporate hierarchy link');
+    const linked = formatCountNoun(findCompleteStat(d.stats, /linked records/i), 'linked record');
+    const testimony = formatCountNoun(findCompleteStat(d.stats, /testimony/i), 'congressional testimony record');
+    const owners = formatCountNoun(findCompleteStat(d.stats, /10% ownership/i), 'major-shareholder (10%+) filing');
+    const pacs = formatCountNoun(findCompleteStat(d.stats, /connected pac/i), 'connected PAC');
+    const hierarchyRaw = findCompleteStat(d.stats, /corporate hierarchy/i)?.replace(/\s+linked$/i, '');
+    const hierarchy = formatCountNoun(hierarchyRaw, 'corporate hierarchy link');
     const extra = recordsSentence([linked, hierarchy, testimony, owners, pacs], yearCoverageSuffix(d));
     return `${recordClass}${state ? ` (${state})` : ''}${!extra ? yearCoverageSuffix(d) : ''}.${extra}`;
   },
   'nonprofit-527': (d) => {
     const ein = findIdentifier(d, /ein/i);
     const established = findIdentifier(d, /established/i);
-    const meta = [ein ? `EIN ${ein}` : null, established ? `established ${formatDateToken(established) ?? established}` : null]
+    const meta = [ein ? `EIN ${ein}` : null, established ? `established ${formatSummaryDate(established) ?? established}` : null]
       .filter(Boolean)
       .join(', ');
-    const filings = countNoun(statComplete(d.stats, /8872|filings/i), 'Form 8872 filing');
-    const receipts = statComplete(d.stats, /receipts/i);
-    const spending = statComplete(d.stats, /spending|expenditures/i);
+    const filings = formatCountNoun(findCompleteStat(d.stats, /8872|filings/i), 'Form 8872 filing');
+    const receipts = findCompleteStat(d.stats, /receipts/i);
+    const spending = findCompleteStat(d.stats, /spending|expenditures/i);
     const extra = recordsSentence(
       [
         filings,
@@ -439,10 +382,10 @@ const PROFILE_SUMMARY_TEMPLATES: Record<EntityArchetypeId, ProfileSummaryBuilder
     const fecId = findIdentifier(d, /fec committee id/i);
     const state = findIdentifier(d, /^state$/i);
     const meta = [fecId ? `FEC ${fecId}` : null, state].filter(Boolean).join(', ');
-    const receipts = statComplete(d.stats, /fec receipts/i);
-    const outside = statComplete(d.stats, /outside spending/i);
-    const linked = countNoun(statComplete(d.stats, /linked records/i), 'linked record');
-    const pacs = countNoun(statComplete(d.stats, /connected pac/i), 'connected PAC');
+    const receipts = findCompleteStat(d.stats, /fec receipts/i);
+    const outside = findCompleteStat(d.stats, /outside spending/i);
+    const linked = formatCountNoun(findCompleteStat(d.stats, /linked records/i), 'linked record');
+    const pacs = formatCountNoun(findCompleteStat(d.stats, /connected pac/i), 'connected PAC');
     const extra = recordsSentence(
       [
         receipts ? `${receipts} in reported FEC receipts` : null,
@@ -461,19 +404,19 @@ const PROFILE_SUMMARY_TEMPLATES: Record<EntityArchetypeId, ProfileSummaryBuilder
     const abbr = parts.find((p) => /^[A-Z0-9-]{2,10}$/.test(p));
     const parent = findIdentifier(d, /parent department/i);
     const meta = [abbr, parent ? `within ${parent}` : null].filter(Boolean).join(', ');
-    const oira = countNoun(statComplete(d.stats, /oira/i), 'OIRA rule review');
-    const gao = countNoun(statComplete(d.stats, /gao/i), 'GAO recommendation');
-    const eos = countNoun(statComplete(d.stats, /executive orders/i), 'executive order');
-    const fcc = countNoun(statComplete(d.stats, /fcc/i), 'FCC filing');
-    const rels = countNoun(statComplete(d.stats, /relationship records|linked records/i), 'relationship record');
+    const oira = formatCountNoun(findCompleteStat(d.stats, /oira/i), 'OIRA rule review');
+    const gao = formatCountNoun(findCompleteStat(d.stats, /gao/i), 'GAO recommendation');
+    const eos = formatCountNoun(findCompleteStat(d.stats, /executive orders/i), 'executive order');
+    const fcc = formatCountNoun(findCompleteStat(d.stats, /fcc/i), 'FCC filing');
+    const rels = formatCountNoun(findCompleteStat(d.stats, /relationship records|linked records/i), 'relationship record');
     const extra = recordsSentence([oira, gao, eos, fcc, rels], yearCoverageSuffix(d));
     return `${kind}${meta ? ` (${meta})` : ''}${!extra ? yearCoverageSuffix(d) : ''}.${extra}`;
   },
   'foreign-principal': (d) => {
     const country = findIdentifier(d, /country/i);
-    const regs = countNoun(statComplete(d.stats, /fara registration/i), 'FARA registration');
-    const agents = countNoun(statComplete(d.stats, /u\.s\. registrant/i), 'U.S. registrant');
-    const filings = countNoun(statComplete(d.stats, /doj filings/i), 'DOJ FARA filing');
+    const regs = formatCountNoun(findCompleteStat(d.stats, /fara registration/i), 'FARA registration');
+    const agents = formatCountNoun(findCompleteStat(d.stats, /u\.s\. registrant/i), 'U.S. registrant');
+    const filings = formatCountNoun(findCompleteStat(d.stats, /doj filings/i), 'DOJ FARA filing');
     const extra = recordsSentence([regs, agents, filings], yearCoverageSuffix(d));
     return `Foreign principal${country ? ` based in ${country}` : ''} registered under DOJ FARA.${extra}`;
   },
@@ -497,9 +440,9 @@ const PROFILE_SUMMARY_TEMPLATES: Record<EntityArchetypeId, ProfileSummaryBuilder
       ? nameRow.name
       : null;
     const yearRange = extractDossierYearRange(d);
-    const members = countNoun(statComplete(d.stats, /current members/i), 'current member');
-    const former = countNoun(statComplete(d.stats, /former officials/i), 'former-official record');
-    const linked = countNoun(statComplete(d.stats, /linked records/i), 'linked record');
+    const members = formatCountNoun(findCompleteStat(d.stats, /current members/i), 'current member');
+    const former = formatCountNoun(findCompleteStat(d.stats, /former officials/i), 'former-official record');
+    const linked = formatCountNoun(findCompleteStat(d.stats, /linked records/i), 'linked record');
     const extra = recordsSentence([members, former, linked], yearCoverageSuffix(d));
     if (!extra) {
       const spanClause = yearRange
@@ -515,10 +458,10 @@ const PROFILE_SUMMARY_TEMPLATES: Record<EntityArchetypeId, ProfileSummaryBuilder
   'popular-act': (d) => {
     const usc = findIdentifier(d, /primary u\.s\. code/i);
     const pubLaw = findIdentifier(d, /public law/i);
-    const primaryTitle = statComplete(d.stats, /primary title/i);
-    const placements = countNoun(statComplete(d.stats, /statutory placement/i), 'statutory placement');
-    const titles = countNoun(statComplete(d.stats, /u\.s\. code titles/i), 'U.S. Code title');
-    const indexed = joinComma([placements, titles]);
+    const primaryTitle = findCompleteStat(d.stats, /primary title/i);
+    const placements = formatCountNoun(findCompleteStat(d.stats, /statutory placement/i), 'statutory placement');
+    const titles = formatCountNoun(findCompleteStat(d.stats, /u\.s\. code titles/i), 'U.S. Code title');
+    const indexed = joinList([placements, titles]);
     const second = indexed
       ? ` Indexed across ${indexed}${primaryTitle ? `, primarily in ${primaryTitle}` : ''}.`
       : '';
@@ -527,11 +470,11 @@ const PROFILE_SUMMARY_TEMPLATES: Record<EntityArchetypeId, ProfileSummaryBuilder
   'usc-section': (d) => {
     const usc = findIdentifier(d, /primary u\.s\. code/i);
     const pubLaw = findIdentifier(d, /public law/i);
-    const primaryTitle = statComplete(d.stats, /primary title/i);
-    const placements = countNoun(statComplete(d.stats, /statutory placement/i), 'statutory placement');
-    const titles = countNoun(statComplete(d.stats, /u\.s\. code titles/i), 'U.S. Code title');
+    const primaryTitle = findCompleteStat(d.stats, /primary title/i);
+    const placements = formatCountNoun(findCompleteStat(d.stats, /statutory placement/i), 'statutory placement');
+    const titles = formatCountNoun(findCompleteStat(d.stats, /u\.s\. code titles/i), 'U.S. Code title');
     const meta = [usc, pubLaw].filter(Boolean).join(', ');
-    const indexed = joinComma([placements, titles]);
+    const indexed = joinList([placements, titles]);
     const second = indexed
       ? ` Indexed across ${indexed}${primaryTitle ? `, primarily in ${primaryTitle}` : ''}.`
       : '';
@@ -542,22 +485,22 @@ const PROFILE_SUMMARY_TEMPLATES: Record<EntityArchetypeId, ProfileSummaryBuilder
     const congress = parts.find((p) => /\b\d+(?:st|nd|rd|th)\s+congress\b/i.test(p));
     const sponsor = parts.find((p) => /^sponsor:/i.test(p))?.replace(/^sponsor:\s*/i, '').trim();
     const introRaw = parts.find((p) => /^introduced\b/i.test(p))?.replace(/^introduced\s*/i, '').trim();
-    const introDate = formatDateToken(introRaw) ?? introRaw;
+    const introDate = formatSummaryDate(introRaw) ?? introRaw;
     const leadParts = [
       congress ? `Congressional bill in the ${congress}` : 'Congressional bill',
       sponsor ? `sponsored by ${sponsor}` : null,
       introDate ? `introduced ${introDate}` : null,
     ].filter(Boolean);
     const actionRow = findTableRow(d, 'bill-actions');
-    const actionDate = formatDateToken(actionRow?.date) ?? actionRow?.date;
+    const actionDate = formatSummaryDate(actionRow?.date) ?? actionRow?.date;
     const actionText = actionRow?.action ? truncateClause(actionRow.action, 140) : null;
     const latestSentence = actionText
       ? ` Latest action${actionDate ? ` (${actionDate})` : ''}: ${actionText}.`
       : '';
-    const diffs = countNoun(statComplete(d.stats, /version comparison/i), 'version comparison');
-    const sections = countNoun(statComplete(d.stats, /changed section/i), 'changed section');
-    const subjects = countNoun(statComplete(d.stats, /policy subject/i), 'policy subject');
-    const actions = countNoun(statComplete(d.stats, /recorded action/i), 'recorded action');
+    const diffs = formatCountNoun(findCompleteStat(d.stats, /version comparison/i), 'version comparison');
+    const sections = formatCountNoun(findCompleteStat(d.stats, /changed section/i), 'changed section');
+    const subjects = formatCountNoun(findCompleteStat(d.stats, /policy subject/i), 'policy subject');
+    const actions = formatCountNoun(findCompleteStat(d.stats, /recorded action/i), 'recorded action');
     return `${leadParts.join(', ')}.${latestSentence}${recordsSentence([diffs, sections, actions, subjects], '')}`;
   },
   'federal-rule': (d) => {
@@ -566,30 +509,30 @@ const PROFILE_SUMMARY_TEMPLATES: Record<EntityArchetypeId, ProfileSummaryBuilder
     const rin = findIdentifier(d, /rin/i) || parts.find((p) => /^RIN\b/i.test(p))?.replace(/^RIN\s+/i, '');
     const reviewRow = findTableRow(d, 'rule-oira-reviews');
     const stage = findIdentifier(d, /latest stage/i) || reviewRow?.stage || parts[2] || null;
-    const received = formatDateToken(reviewRow?.received) ?? reviewRow?.received ?? null;
+    const received = formatSummaryDate(reviewRow?.received) ?? reviewRow?.received ?? null;
     const head = `Federal rule${agency ? ` from ${agency}` : ''}${rin ? ` (RIN ${rin})` : ''}${stage ? ` at the ${stage} stage` : ''}${received ? `, received ${received}` : ''}.`;
-    const reviews = countNoun(statComplete(d.stats, /oira review/i), 'OIRA review');
-    const meetings = countNoun(statComplete(d.stats, /stakeholder meeting/i), 'stakeholder meeting');
+    const reviews = formatCountNoun(findCompleteStat(d.stats, /oira review/i), 'OIRA review');
+    const meetings = formatCountNoun(findCompleteStat(d.stats, /stakeholder meeting/i), 'stakeholder meeting');
     return `${head}${recordsSentence([reviews, meetings], '')}`;
   },
   'executive-order': (d) => {
     const eoNum = findIdentifier(d, /executive order/i)?.replace(/^EO\s+/i, '');
     const president = findIdentifier(d, /issuing president/i);
     const signedRaw = findIdentifier(d, /^signed$/i) ?? d.documentContent?.effectiveOn;
-    const signed = formatDateToken(signedRaw) ?? signedRaw;
+    const signed = formatSummaryDate(signedRaw) ?? signedRaw;
     const pubRaw = findIdentifier(d, /^published$/i);
-    const pub = formatDateToken(pubRaw) ?? pubRaw;
-    const cites = countNoun(d.documentContent?.citedStatutes?.length, 'cited statute');
+    const pub = formatSummaryDate(pubRaw) ?? pubRaw;
+    const cites = formatCountNoun(d.documentContent?.citedStatutes?.length, 'cited statute');
     const head = `Presidential executive order${eoNum ? ` (EO ${eoNum})` : ''}${signed ? ` signed ${signed}` : ''}${president ? ` by President ${president.replace(/^President\s+/i, '')}` : ''}${pub ? ` and published ${pub}` : ''}.`;
     return `${head}${cites ? ` Lists ${cites} in the Federal Register record.` : ''}`;
   },
   'court-case': (d) => {
     const decidedRaw = findKeyValueRow(d, 'case-details', /decision date/i);
-    const decided = formatDateToken(decidedRaw) ?? decidedRaw;
+    const decided = formatSummaryDate(decidedRaw) ?? decidedRaw;
     const chief = findKeyValueRow(d, 'case-details', /chief justice/i);
     const cite = findKeyValueRow(d, 'case-details', /citation/i) || findIdentifier(d, /citation/i);
-    const split = statComplete(d.stats, /vote split/i) || findKeyValueRow(d, 'case-details', /vote split/i);
-    const prec = statComplete(d.stats, /precedent/i);
+    const split = findCompleteStat(d.stats, /vote split/i) || findKeyValueRow(d, 'case-details', /vote split/i);
+    const prec = findCompleteStat(d.stats, /precedent/i);
     const precClause = prec
       ? /altered/i.test(prec)
         ? ', altering prior Supreme Court precedent'
@@ -612,9 +555,9 @@ const PROFILE_SUMMARY_TEMPLATES: Record<EntityArchetypeId, ProfileSummaryBuilder
           : 'House'
       : null;
     const congress = findIdentifier(d, /^congress$/i);
-    const heldRaw = statComplete(d.stats, /held date/i);
-    const heldDate = formatDateToken(heldRaw) ?? heldRaw;
-    const words = statComplete(d.stats, /transcript length/i);
+    const heldRaw = findCompleteStat(d.stats, /held date/i);
+    const heldDate = formatSummaryDate(heldRaw) ?? heldRaw;
+    const words = findCompleteStat(d.stats, /transcript length/i);
     const head = chamber ? `${chamber} hearing` : 'Congressional hearing';
     const heldClause = heldDate ? `, held ${heldDate}` : '';
     const transcriptClause = words
@@ -623,20 +566,20 @@ const PROFILE_SUMMARY_TEMPLATES: Record<EntityArchetypeId, ProfileSummaryBuilder
     return `${head}${congress ? ` (${congress} Congress)` : ''}${heldClause}${transcriptClause}.`;
   },
   'atlas-concept': (d) => {
-    const partDSpend = statComplete(d.stats, /medicare part d spending/i);
+    const partDSpend = findCompleteStat(d.stats, /medicare part d spending/i);
     if (partDSpend) {
-      const year = statComplete(d.stats, /benefit year|reporting year/i);
-      const mfr = statComplete(d.stats, /manufacturer/i);
-      const clauses = joinComma([
+      const year = findCompleteStat(d.stats, /benefit year|reporting year/i);
+      const mfr = findCompleteStat(d.stats, /manufacturer/i);
+      const clauses = joinList([
         `${partDSpend} in Medicare Part D drug spending${year ? ` (${year})` : ''}`,
         mfr && mfr.toLowerCase() !== 'overall' ? `reported under ${mfr}` : null,
       ]);
       return `Prescription drug tracked in CMS Medicare Part D spending data, with ${clauses}.`;
     }
-    const classes = countNoun(statComplete(d.stats, /classification/i), 'classification');
-    const bills = countNoun(statComplete(d.stats, /bills and resolutions/i), 'tagged bill');
-    const terms = countNoun(statComplete(d.stats, /related term/i), 'related term');
-    const items = joinComma([classes, bills, terms]);
+    const classes = formatCountNoun(findCompleteStat(d.stats, /classification/i), 'classification');
+    const bills = formatCountNoun(findCompleteStat(d.stats, /bills and resolutions/i), 'tagged bill');
+    const terms = formatCountNoun(findCompleteStat(d.stats, /related term/i), 'related term');
+    const items = joinList([classes, bills, terms]);
     return items
       ? `Federal policy subject indexed across ${items}.`
       : 'Federal policy subject in the public records index.';
@@ -645,9 +588,9 @@ const PROFILE_SUMMARY_TEMPLATES: Record<EntityArchetypeId, ProfileSummaryBuilder
     const state = findIdentifier(d, /^state$/i);
     const geoid = findIdentifier(d, /geoid/i);
     const meta = [state, geoid ? `GEOID ${geoid}` : null].filter(Boolean).join(', ');
-    const indicators = countNoun(statComplete(d.stats, /census indicator/i), 'Census ACS indicator');
-    const elections = countNoun(statComplete(d.stats, /election record/i), 'election record');
-    const leases = countNoun(statComplete(d.stats, /gsa federal lease/i), 'GSA federal lease');
+    const indicators = formatCountNoun(findCompleteStat(d.stats, /census indicator/i), 'Census ACS indicator');
+    const elections = formatCountNoun(findCompleteStat(d.stats, /election record/i), 'election record');
+    const leases = formatCountNoun(findCompleteStat(d.stats, /gsa federal lease/i), 'GSA federal lease');
     const extra = recordsSentence([indicators, elections, leases], yearCoverageSuffix(d));
     return `Congressional district and state jurisdiction${meta ? ` (${meta})` : ''}.${extra}`;
   },

@@ -38,13 +38,3 @@ export type CoverageState =
       count: number;
       totalRows?: number;
     };
-
-export type CappedSliceCoverageState = Extract<
-  CoverageState,
-  { state: 'not_loaded' | 'partial_sample' | 'failed' | 'not_covered' }
->;
-
-export type ExhaustiveCountCoverageState = Extract<
-  CoverageState,
-  { state: 'complete' | 'confirmed_empty' }
->;

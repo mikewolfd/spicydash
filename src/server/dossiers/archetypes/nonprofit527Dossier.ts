@@ -5,6 +5,7 @@ import type { LiveArchetypeDossier } from '../../../types/entities.ts';
 import {
   asNumber as n,
   asString as s,
+  compareDatesNewestFirst,
   formatIsoDate,
   truncateText as clip,
 } from '../../../utils/civicPrimitives.ts';
@@ -18,7 +19,6 @@ import type { CoverageState } from '../../../types/coverage.ts';
 import { formatCoverageStatDisplay } from '../../../utils/coverageDisplay.ts';
 import { formatUsdCompact } from '../../../utils/formatters.ts';
 import {
-  parseDossierSortableDate,
   readCachedDossierSlice,
   type RawDossierRow,
 } from '../dossierHelpers.ts';
@@ -136,7 +136,7 @@ export function transformNonprofit527Dossier(
 
   const rawReports = reportRows
     .filter((r) => s(r.ein).replace(/\D/g, '') === einDigits)
-    .sort((a, b) => parseDossierSortableDate(s(b.period_end_date)) - parseDossierSortableDate(s(a.period_end_date)));
+    .sort((a, b) => compareDatesNewestFirst(a.period_end_date, b.period_end_date));
 
   // Deduplicate amended/refiling rows: keep only the latest filing per reporting period
   // (using ISO period dates so Date objects never stringify as day-of-week strings).
@@ -169,10 +169,8 @@ export function transformNonprofit527Dossier(
       latestByPeriod.set(periodKey, r);
     }
   }
-  const reports = Array.from(latestByPeriod.values()).sort(
-    (a, b) =>
-      parseDossierSortableDate(formatIsoDate(b.period_end_date)) -
-      parseDossierSortableDate(formatIsoDate(a.period_end_date))
+  const reports = Array.from(latestByPeriod.values()).sort((a, b) =>
+    compareDatesNewestFirst(a.period_end_date, b.period_end_date)
   );
   const supersededCount = Math.max(0, rawReports.length - reports.length);
 

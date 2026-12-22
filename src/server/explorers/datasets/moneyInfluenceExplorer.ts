@@ -3,6 +3,7 @@ import type { DashboardExplorerTab } from '../../../types/entities.ts';
 import { asNumber as n, asString as s } from '../../../utils/civicPrimitives.ts';
 import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
 import { readFullTableColumns } from '../../core/parquetSlice.ts';
+import { resolveLdaIssueTopicSlug } from '../../crsTopicData.ts';
 import {
   fmtExplorerUsd,
   readExplorerSliceRows,
@@ -11,7 +12,6 @@ import {
   type ExplorerLoaderContext,
   type ExplorerRow,
 } from '../explorerCore.ts';
-import { resolveLdaIssueTopicSlug } from '../explorerEntityLinking.ts';
 
 const MONEY_TABS: DashboardExplorerTab[] = [
   { id: 'issues', label: 'Lobbying by policy issue', sourceTable: 'lobbying_issue_financial_observations' },

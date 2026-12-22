@@ -234,57 +234,6 @@ export interface MemberRow {
   current_term_district?: number | string | null;
 }
 
-export function toNum(v: unknown): number {
-  if (v == null || v === '') return 0;
-  if (typeof v === 'bigint') return Number(v);
-  const n = Number(v);
-  return Number.isFinite(n) ? n : 0;
-}
-
-export function toIsoDate(v: string | Date | null | undefined): string {
-  if (!v) return '';
-  if (v instanceof Date) return v.toISOString().slice(0, 10);
-  return String(v).slice(0, 10);
-}
-
-export function formatShortDate(iso: string): string {
-  if (!iso || iso.length < 10) return iso || 'Recent';
-  const d = new Date(`${iso.slice(0, 10)}T12:00:00Z`);
-  if (Number.isNaN(d.getTime())) return iso.slice(0, 10);
-  return d.toLocaleDateString('en-US', {
-    month: 'short',
-    day: '2-digit',
-    year: 'numeric',
-    timeZone: 'UTC',
-  });
-}
-
-export function titleCaseOrg(raw: string): string {
-  const cleaned = raw.trim().replace(/\s+/g, ' ');
-  if (!cleaned) return 'Unknown organization';
-  const isAllCaps = cleaned === cleaned.toUpperCase() && /[A-Z]/.test(cleaned);
-  if (!isAllCaps) return cleaned;
-  const keepUpper = new Set([
-    'U.S.', 'U.S.A.', 'USA', 'PAC', 'LLC', 'INC', 'INC.', 'LLP', 'LP',
-    'CORP', 'CORP.', 'IRS', 'EPA', 'FTC', 'FDA', 'FAA', 'FCC', 'FERC',
-    'DOE', 'DOD', 'DHS', 'HHS', 'CMS', 'SMP', 'GOP', 'DNC', 'RNC',
-    'AFL-CIO', 'NRA', 'AARP', 'AI',
-  ]);
-  const lowerWords = new Set([
-    'of', 'and', 'for', 'the', 'in', 'on', 'to', 'at', 'by', 'a', 'an',
-  ]);
-  return cleaned
-    .split(' ')
-    .map((word, idx) => {
-      const upper = word.toUpperCase();
-      if (keepUpper.has(upper)) return upper;
-      const lower = word.toLowerCase();
-      if (idx > 0 && lowerWords.has(lower)) return lower;
-      return lower.charAt(0).toUpperCase() + lower.slice(1);
-    })
-    .join(' ');
-}
-
 export function cleanDrugBrand(raw: string): string {
   return raw
     .replace(/\*+$/g, '')

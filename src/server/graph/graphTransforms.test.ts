@@ -235,7 +235,7 @@ test('graphSearch pure matchers and paginateEntityRelationships filter and pagin
       {
         key: 'e2',
         subjectId: 'p2',
-        subjectLabel: 'Bob Jones',
+        subjectLabel: '123456',
         subjectKind: 'person',
         objectId: 'o1',
         objectLabel: 'Acme Corp',
@@ -257,4 +257,5 @@ test('graphSearch pure matchers and paginateEntityRelationships filter and pagin
   assert.equal(page.totalRelationships, 2);
   assert.equal(page.filteredTotal, 1);
   assert.equal(page.relationships[0]?.key, 'e2');
+  assert.equal(page.relationships[0]?.subjectLabel, 'Former official (LDA #123456)');
 });

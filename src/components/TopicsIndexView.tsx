@@ -7,6 +7,7 @@ import type {
   NextQuestionLink,
   TopicLens,
 } from '../types/entities';
+import { formatCongressFilter, formatOrdinal } from '../utils/civicPrimitives';
 import { SearchBar } from './SearchBar';
 import { AsyncState } from './ui/AsyncState';
 import { Breadcrumb } from './ui/Breadcrumb';
@@ -177,7 +178,7 @@ export function TopicsIndexView({
               <div className="rounded-lg border border-line bg-card px-4 py-3">
                 <dt className="text-xs font-medium text-ink-secondary">Current Congress</dt>
                 <dd className="mt-0.5 text-xl font-semibold text-ink tabular-nums">
-                  {topicsIndex.currentCongress}th
+                  {formatOrdinal(topicsIndex.currentCongress)}
                 </dd>
               </div>
               <div className="rounded-lg border border-line bg-card px-4 py-3">
@@ -250,7 +251,7 @@ function TopicsGridSection({
                 : 'text-ink-secondary hover:text-ink'
             }`}
           >
-            Most active ({topicsIndex.currentCongress}th)
+            Most active ({formatOrdinal(topicsIndex.currentCongress)})
           </button>
           <button
             type="button"
@@ -282,10 +283,10 @@ function TopicsGridSection({
                   </h3>
                   <p className="mt-1.5 text-xs text-ink-secondary tabular-nums">
                     {topic.currentCongressBills > 0
-                      ? `${topic.currentCongressBills.toLocaleString('en-US')} bills in ${topic.currentCongress}th Congress`
-                      : `No bills in ${topic.currentCongress}th Congress`}
+                      ? `${topic.currentCongressBills.toLocaleString('en-US')} bills in ${formatCongressFilter(topic.currentCongress)}`
+                      : `No bills in ${formatCongressFilter(topic.currentCongress)}`}
                     {topic.priorCongressBills > 0 && topic.currentCongressBills > 0
-                      ? ` (${delta > 0 ? '+' : ''}${delta.toLocaleString('en-US')} vs. ${topic.priorCongress}th)`
+                      ? ` (${delta > 0 ? '+' : ''}${delta.toLocaleString('en-US')} vs. ${formatOrdinal(topic.priorCongress)})`
                       : ''}
                   </p>
                 </div>
@@ -336,7 +337,7 @@ function TopicsTopChart({
           id="topics-top-chart-heading"
           className="text-base font-semibold text-ink"
         >
-          Most active policy areas in the {topicsIndex.currentCongress}th Congress
+          Most active policy areas in the {formatCongressFilter(topicsIndex.currentCongress)}
         </h2>
         <span className="text-xs text-ink-secondary">
           Source: congress_bills · Updated {topicsIndex.updatedDate}

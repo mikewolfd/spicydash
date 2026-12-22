@@ -1,5 +1,4 @@
 import type { DashboardExplorerTab } from '../../../types/entities.ts';
-import type { CivicDestination } from '../../../types/navigation.ts';
 import { asNumber as n, asString as s } from '../../../utils/civicPrimitives.ts';
 import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
 import { getMultiCatalogData } from '../../graph/graphStore.ts';
@@ -27,6 +26,18 @@ const HEALTHCARE_TABS: DashboardExplorerTab[] = [
 function isAllManufacturerRow(rawMfg: unknown): boolean {
   const cleaned = s(rawMfg).trim();
   return !cleaned || /^overall$/i.test(cleaned);
+}
+
+function describeManufacturer(
+  rawName: unknown,
+  lookup?: Pick<ExplorerEntityLookup, 'resolveCompany'>
+): { name: string; cellDestinations: ExplorerRow['cellDestinations'] } {
+  if (isAllManufacturerRow(rawName)) {
+    return { name: 'All manufacturers combined', cellDestinations: undefined };
+  }
+  const name = normalizeDisplayName(s(rawName));
+  const manufacturer = lookup?.resolveCompany(name);
+  return { name, cellDestinations: manufacturer ? { manufacturer } : undefined };
 }
 
 export function transformHospitalCostReportRows(
@@ -88,24 +99,19 @@ export function transformMedicaidDrugExplorerRows(
     .map((r, i) => {
       const spend = n(r.total_spending_usd);
       const yr = s(r.benefit_year);
-      const isOverall = isAllManufacturerRow(r.manufacturer_name);
-      const mfg = isOverall
-        ? 'All manufacturers combined'
-        : normalizeDisplayName(s(r.manufacturer_name));
-      const dest: CivicDestination | undefined =
-        !isOverall && lookup ? lookup.resolveCompany(mfg) : undefined;
+      const manufacturer = describeManufacturer(r.manufacturer_name, lookup);
       return {
         id: `medicaid-${i}`,
         _filterVal: yr || 'Latest',
         cells: {
           brand: normalizeDisplayName(s(r.brand_name)),
           generic: normalizeDisplayName(s(r.generic_name)) || '—',
-          manufacturer: mfg,
+          manufacturer: manufacturer.name,
           spending: fmtExplorerUsd(spend),
           claims: n(r.claims).toLocaleString('en-US'),
           year: yr || '—',
         },
-        ...(dest ? { cellDestinations: { manufacturer: dest } } : {}),
+        cellDestinations: manufacturer.cellDestinations,
         sortValues: { spending: spend, claims: n(r.claims) },
       };
     });
@@ -133,25 +139,20 @@ export function transformPartDExplorerRows(
       const spend = n(r.total_spending_usd);
       const perBene = n(r.spending_per_beneficiary_usd);
       const yr = s(r.benefit_year);
-      const isOverall = isAllManufacturerRow(r.manufacturer_name);
-      const mfg = isOverall
-        ? 'All manufacturers combined'
-        : normalizeDisplayName(s(r.manufacturer_name));
-      const dest: CivicDestination | undefined =
-        !isOverall && lookup ? lookup.resolveCompany(mfg) : undefined;
+      const manufacturer = describeManufacturer(r.manufacturer_name, lookup);
       return {
         id: `partd-${scope}-${i}`,
         _filterVal: yr || 'Latest',
         cells: {
           brand: normalizeDisplayName(s(r.brand_name)),
           generic: normalizeDisplayName(s(r.generic_name)) || '—',
-          manufacturer: mfg,
+          manufacturer: manufacturer.name,
           spending: fmtExplorerUsd(spend),
           beneficiaries: n(r.beneficiaries) > 0 ? n(r.beneficiaries).toLocaleString('en-US') : 'Not reported',
           perBene: perBene > 0 ? `$${Math.round(perBene).toLocaleString('en-US')}` : '—',
           year: yr || '—',
         },
-        ...(dest ? { cellDestinations: { manufacturer: dest } } : {}),
+        cellDestinations: manufacturer.cellDestinations,
         sortValues: { spending: spend, beneficiaries: n(r.beneficiaries), perBene },
       };
     });

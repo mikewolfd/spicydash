@@ -1,7 +1,4 @@
-import {
-  BILL_TYPE_LABELS,
-  formatOrdinal as congressOrdinal,
-} from './civicPrimitives.ts';
+import { formatBillCode, formatOrdinal } from './civicPrimitives.ts';
 
 export interface ComposedOfficialLink {
   url: string;
@@ -75,8 +72,8 @@ export function composeCongressBillUrl(
   const typeSlug = typeSlugMap[rawType];
   if (!typeSlug) return null;
 
-  const displayBill = `${BILL_TYPE_LABELS[rawType] ?? rawType.toUpperCase()} ${num}`;
-  const ord = congressOrdinal(congress);
+  const displayBill = formatBillCode(rawType, num);
+  const ord = formatOrdinal(congress);
   return {
     url: `https://www.congress.gov/bill/${ord}-congress/${typeSlug}/${num}`,
     sourceName: 'Congress.gov',
@@ -133,7 +130,7 @@ function matchRegulatoryAndDocketLink(
     const congress = nomSlugMatch ? nomSlugMatch[1] : nomPrettyMatch![2];
     const num = nomSlugMatch ? nomSlugMatch[2] : nomPrettyMatch![1];
     const baseNum = num.split('-')[0];
-    const ord = congressOrdinal(congress);
+    const ord = formatOrdinal(congress);
     return {
       url: `https://www.congress.gov/nomination/${ord}-congress/${baseNum}`,
       sourceName: 'Congress.gov',
@@ -240,9 +237,9 @@ function matchLegislativeAndStatutoryLink(
       };
     }
     return {
-      url: `https://www.congress.gov/public-laws/${congressOrdinal(cong)}-congress`,
+      url: `https://www.congress.gov/public-laws/${formatOrdinal(cong)}-congress`,
       sourceName: 'Congress.gov',
-      label: `Browse ${congressOrdinal(cong)} Congress Public Laws (P.L. ${cong}-${num})`,
+      label: `Browse ${formatOrdinal(cong)} Congress Public Laws (P.L. ${cong}-${num})`,
     };
   }
 

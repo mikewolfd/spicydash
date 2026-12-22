@@ -1,5 +1,9 @@
 import type { CivicDestination, EntityArchetypeId } from '../../types/navigation.ts';
 import { formatCourtName } from '../../utils/civicLabelFormatters.ts';
+import {
+  normalizeDisplayName,
+  normalizeJudgeLookupName,
+} from '../../utils/displayNormalization.ts';
 import { validateArchetypeDestination } from '../dossiers/linkValidator.ts';
 import { archetypeForOrgKind } from '../graph/graphIndexBuilders.ts';
 import type { MultiCatalogDataCache, OrgEntityMeta } from '../graph/graphTypes.ts';
@@ -403,38 +407,33 @@ export function getExplorerEntityLookup(multi: MultiCatalogDataCache): ExplorerE
   return lookup;
 }
 
-const LDA_ISSUE_TO_CRS_TOPIC_SLUG: Record<string, string> = {
-  HCR: 'health',
-  MMM: 'health',
-  PHA: 'health',
-  TAX: 'taxation',
-  BUD: 'economics-and-public-finance',
-  ENG: 'energy',
-  FUE: 'energy',
-  UTI: 'energy',
-  ENV: 'environmental-protection',
-  DEF: 'armed-forces-and-national-security',
-  FIN: 'finance-and-financial-sector',
-  BAN: 'finance-and-financial-sector',
-  TEC: 'science-technology-communications',
-  CPI: 'science-technology-communications',
-  TRD: 'foreign-trade-and-international-finance',
-  TRA: 'transportation-and-public-works',
-  EDU: 'education',
-  AGR: 'agriculture-and-food',
-  HOU: 'housing-and-community-development',
-  IMM: 'immigration',
-  LAW: 'crime-and-law-enforcement',
-  LBR: 'labor-and-employment',
-  RET: 'social-welfare',
-  VET: 'armed-forces-and-national-security',
-};
-
-export function resolveLdaIssueTopicSlug(issueCode: string): string | undefined {
-  return LDA_ISSUE_TO_CRS_TOPIC_SLUG[issueCode.trim().toUpperCase()];
+/** Names a docket's court and judge, and links the ones that have a profile. */
+export function describeDocketCourtAndJudge(
+  rawCourt: string,
+  rawJudge: string,
+  lookup?: Pick<ExplorerEntityLookup, 'resolveCourt' | 'resolveJudge'>
+): { court: string; judge: string; cellDestinations: Record<string, CivicDestination> | undefined } {
+  const court = formatCourtName(rawCourt);
+  const judge = normalizeJudgeLookupName(normalizeDisplayName(rawJudge));
+  const cellDestinations: Record<string, CivicDestination> = {};
+  const courtDest = lookup?.resolveCourt(court) ?? lookup?.resolveCourt(rawCourt);
+  if (courtDest) cellDestinations.court = courtDest;
+  const judgeDest = judge ? lookup?.resolveJudge(judge) : undefined;
+  if (judgeDest) cellDestinations.judge = judgeDest;
+  return {
+    court,
+    judge: judge || '—',
+    cellDestinations: courtDest || judgeDest ? cellDestinations : undefined,
+  };
 }
 
-export function resolveLdaIssueTopicHref(issueCode: string): string | undefined {
-  const slug = resolveLdaIssueTopicSlug(issueCode);
-  return slug ? `#/topic/${slug}` : undefined;
+/** Links a case name to its docket on CourtListener, or to a search when the docket id is missing. */
+export function linkCourtListenerDocket(docketId: string, caseName: string, label: string) {
+  return {
+    url: docketId
+      ? `https://www.courtlistener.com/docket/${encodeURIComponent(docketId)}/`
+      : `https://www.courtlistener.com/?q=${encodeURIComponent(caseName)}`,
+    label,
+    external: true,
+  };
 }

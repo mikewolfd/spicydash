@@ -228,21 +228,6 @@ export function validateCivicDestination(
   return validateArchetypeDestination(data, dest.archetype, dest.key, dest.label);
 }
 
-export function validateCellDestinations(
-  data: LinkValidationIndex,
-  cellDestinations: Record<string, CivicDestination> | undefined
-): Record<string, CivicDestination> | undefined {
-  if (!cellDestinations) return undefined;
-  const out: Record<string, CivicDestination> = {};
-  for (const [colKey, dest] of Object.entries(cellDestinations)) {
-    const validated = validateCivicDestination(data, dest);
-    if (validated && validated.kind !== 'none') {
-      out[colKey] = validated;
-    }
-  }
-  return Object.keys(out).length > 0 ? out : undefined;
-}
-
 function validateImplicitCellTextDestination(
   data: LinkValidationIndex,
   rawVal: string

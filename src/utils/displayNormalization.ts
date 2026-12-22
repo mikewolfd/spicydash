@@ -24,7 +24,8 @@ const PRESERVED_ACRONYMS = new Set([
   'AOC', 'ACA', 'STL', 'CARES', 'PATRIOT', 'IRS', 'CDC', 'NASA', 'FBI', 'CIA',
   'NSA', 'DEA', 'ATF', 'TSA', 'CBP', 'BLM', 'NPS', 'FWS', 'USFS', 'HUD',
   'USAID', 'DARPA', 'NSF', 'NNSA', 'ERISA', 'HIPAA', 'FERPA',
-  'FOIA', 'NEPA', 'FISA', 'TARP',
+  'FOIA', 'NEPA', 'FISA', 'TARP', 'SMP', 'GOP', 'DNC', 'RNC', 'DCCC', 'DSCC',
+  'NRCC', 'NRSC', 'HMP',
 ]);
 
 // Acronyms that are unambiguous (never ordinary English words) so they are safe

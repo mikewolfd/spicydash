@@ -13,7 +13,7 @@ import type {
 import { formatCoverageEmptyMessage } from '../../utils/coverageDisplay';
 import { formatSourceAttributionLine } from '../../utils/homepageFormatting';
 import { composeOfficialSourceLink } from '../../utils/officialUrlComposer';
-import { ActionDestination, SourceLink } from '../ActionDestination';
+import { ActionDestination } from '../ActionDestination';
 import { CivicLink } from '../CivicLink';
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';

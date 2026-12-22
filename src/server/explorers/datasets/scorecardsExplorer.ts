@@ -1,4 +1,8 @@
-import { asOptionalNumber as optNum, asString as s } from '../../../utils/civicPrimitives.ts';
+import {
+  asOptionalNumber as optNum,
+  asString as s,
+  formatCongressFilter,
+} from '../../../utils/civicPrimitives.ts';
 import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
 import {
   readExplorerSliceRows,
@@ -121,7 +125,7 @@ export function transformScorecardExplorerRows(
     const pub = s(sc.publisher_name_text);
     const title = s(sc.title);
     const period =
-      s(sc.year_text) || (s(sc.congress_text) ? `${s(sc.congress_text)}th Congress` : '');
+      s(sc.year_text) || (s(sc.congress_text) ? formatCongressFilter(s(sc.congress_text)) : '');
     const label =
       [pub, title || period].filter(Boolean).join(': ') ||
       normalizeDisplayName(id.replace(/[:_-]+/g, ' '));

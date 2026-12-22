@@ -8,14 +8,9 @@ import {
   RECORD_TYPE_LABELS,
 } from '../data/recordTypeLabels';
 import type { LiveArchetypeDossier } from '../types/entities';
-import {
-  buildDashboardAtAGlance,
-  buildProfileAtAGlance,
-  buildTopicAtAGlance,
-  formatActionHeadingLabel,
-  formatCountNoun,
-  withArticle,
-} from './atAGlanceSummary';
+import { buildDashboardAtAGlance, formatActionHeadingLabel } from './atAGlanceSummary';
+import { buildProfileAtAGlance } from './profileAtAGlance';
+import { formatCountNoun } from './summaryText';
 
 describe('recordTypeLabels', () => {
   it('provides natural singular and plural labels for all 23 record types', () => {
@@ -36,10 +31,7 @@ describe('recordTypeLabels', () => {
 });
 
 describe('atAGlanceSummary hand-written templates (N3, N4)', () => {
-  it('handles a/an, singular/plural, and acronym casing in button labels', () => {
-    assert.equal(withArticle('U.S. Code section'), 'a U.S. Code section');
-    assert.equal(withArticle('executive order'), 'an executive order');
-    assert.equal(withArticle('federal agency'), 'a federal agency');
+  it('handles singular/plural counts and acronym casing in button labels', () => {
     assert.equal(formatCountNoun('1', 'linked record'), '1 linked record');
     assert.equal(formatCountNoun('25', 'linked record'), '25 linked records');
     assert.equal(formatCountNoun('0', 'linked record'), null);
@@ -272,18 +264,5 @@ describe('atAGlanceSummary hand-written templates (N3, N4)', () => {
     });
     assert.match(fecText, /128 FEC legal matters, including 16 administrative fines with reported determinations totaling \$94,311/);
     assert.doesNotMatch(fecText, /128 FEC legal matters totaling \$94,311/);
-
-    const topicText = buildTopicAtAGlance({
-      topicId: 'health',
-      topicName: 'Healthcare & Drugs',
-      stats: [
-        { label: 'Scoped agencies', value: '8', unit: 'agencies', plainNote: '', stafferNote: '' },
-        { label: 'Issue lobbying spend', value: '$66.30M', unit: '4 issue codes', plainNote: '', stafferNote: '' },
-      ],
-      updatedDate: '2026-12-20T00:00:00Z',
-    });
-    assert.match(topicText, /8 core agencies/);
-    assert.match(topicText, /\$66\.30M in reported lobbying across 4 issue codes/);
-    assert.doesNotMatch(topicText, /Exact totals include/);
   });
 });

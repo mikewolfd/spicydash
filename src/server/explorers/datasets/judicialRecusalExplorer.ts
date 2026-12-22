@@ -1,4 +1,3 @@
-import type { EntityArchetypeId } from '../../../types/navigation.ts';
 import type { DashboardExplorerTab } from '../../../types/entities.ts';
 import { asNumber as n, asString as s } from '../../../utils/civicPrimitives.ts';
 import {
@@ -57,6 +56,11 @@ function buildJudicialLookupMaps(
   return { personMap, discMap };
 }
 
+function linkJudgeCell(person: JudgePersonInfo | undefined): ExplorerRow['cellDestinations'] {
+  const key = person?.fjcId || person?.name;
+  return key ? { judge: { kind: 'archetype', archetype: 'federal-judge', key } } : undefined;
+}
+
 export function formatJudicialGiftValue(raw: unknown): string {
   const txt = s(raw).trim();
   if (!txt || /^[-—–]+$/.test(txt) || /^(?:n\/?a|none|blank|not\s+reported)$/i.test(txt)) {
@@ -98,11 +102,7 @@ export function transformJudicialGiftRows(
             value: val,
             year: yr,
           },
-          cellDestinations: person?.fjcId
-            ? { judge: { kind: 'archetype' as const, archetype: 'federal-judge' as EntityArchetypeId, key: person.fjcId } }
-            : person?.name
-              ? { judge: { kind: 'archetype' as const, archetype: 'federal-judge' as EntityArchetypeId, key: person.name } }
-              : undefined,
+          cellDestinations: linkJudgeCell(person),
           sortValues: { year: n(yr) },
         } as ExplorerRow,
       };
@@ -136,11 +136,7 @@ export function transformJudicialReimbursementRows(
             purpose: s(r.purpose, '—').slice(0, 120),
             year: yr,
           },
-          cellDestinations: person?.fjcId
-            ? { judge: { kind: 'archetype' as const, archetype: 'federal-judge' as EntityArchetypeId, key: person.fjcId } }
-            : person?.name
-              ? { judge: { kind: 'archetype' as const, archetype: 'federal-judge' as EntityArchetypeId, key: person.name } }
-              : undefined,
+          cellDestinations: linkJudgeCell(person),
           sortValues: { year: n(yr) },
         } as ExplorerRow,
       };

@@ -1,17 +1,12 @@
-import { useRef, useState } from 'react';
-import { ArrowRight } from 'lucide-react';
+import { useChartSelection } from '../../../hooks/useChartSelection';
 import type {
   ChartExplorerFilter,
   ComparisonChartSection,
 } from '../../../types/visualizations';
 import { projectLinearPercent } from '../../../utils/chartMath';
-import { CivicLink } from '../../CivicLink';
 import { Button } from '../../ui/Button';
-import {
-  ChartFrame,
-  handleChartItemKeyDown,
-  isInteractiveChild,
-} from '../../ui/ChartFrame';
+import { ChartFrame } from '../../ui/ChartFrame';
+import { ChartItemLink } from '../../ui/ChartItemLink';
 
 export interface HorizontalComparisonChartProps {
   chart: ComparisonChartSection;
@@ -22,8 +17,7 @@ export function HorizontalComparisonChart({
   chart,
   onFilterSelect,
 }: HorizontalComparisonChartProps) {
-  const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
-  const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const { activeIdx, clear, itemProps, rowProps } = useChartSelection(chart.points.length);
   const maxVal = Math.max(
     ...chart.points.flatMap((p) => [
       Math.abs(p.primaryValue),
@@ -32,13 +26,7 @@ export function HorizontalComparisonChart({
     1
   );
 
-  const safeIdx =
-    selectedIdx !== null && selectedIdx < chart.points.length ? selectedIdx : null;
-  const activePoint = safeIdx !== null ? chart.points[safeIdx] ?? null : null;
-
-  const toggleIdx = (idx: number) => {
-    setSelectedIdx((prev) => (prev === idx ? null : idx));
-  };
+  const activePoint = activeIdx !== null ? chart.points[activeIdx] ?? null : null;
 
   const hasSecondary = Boolean(chart.secondarySeriesName || chart.points.some((p) => p.secondaryLabel));
   const tableHeaders = [
@@ -87,7 +75,7 @@ export function HorizontalComparisonChart({
       scrollBox={false}
       inspector={inspector}
       inspectorOpen={activePoint !== null}
-      onCloseInspector={() => setSelectedIdx(null)}
+      onCloseInspector={clear}
       tableHeaders={tableHeaders}
       tableRows={tableRows}
     >
@@ -99,32 +87,23 @@ export function HorizontalComparisonChart({
             pt.secondaryValue == null
               ? null
               : projectLinearPercent(Math.abs(pt.secondaryValue), 0, maxVal);
-          const isActive = safeIdx === index;
+          const isActive = activeIdx === index;
 
           return (
             <div
               key={`${pt.label}-${index}`}
-              onClick={(e) => {
-                if (isInteractiveChild(e.target)) return;
-                toggleIdx(index);
-              }}
+              {...rowProps(index)}
               className={`space-y-1.5 rounded-md p-2 transition-colors ${
                 isActive ? 'bg-subtle ring-1 ring-accent/40' : 'hover:bg-subtle'
               }`}
             >
               <div className="flex flex-wrap items-baseline justify-between gap-2 text-sm">
                 <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 min-w-0">
-                  <CivicLink
-                    text={pt.label}
+                  <ChartItemLink
+                    label={pt.label}
                     destination={pt.destination}
                     targetRecordId={pt.targetRecordId}
-                    className="inline-flex items-center gap-1 font-semibold"
-                  >
-                    <span>{pt.label}</span>
-                    {pt.targetRecordId && (
-                      <ArrowRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                    )}
-                  </CivicLink>
+                  />
                   {pt.meta && (
                     <span className="font-sans text-xs font-normal text-ink-muted">
                       · {pt.meta}
@@ -151,23 +130,8 @@ export function HorizontalComparisonChart({
 
               <button
                 type="button"
-                ref={(el) => {
-                  itemRefs.current[index] = el;
-                }}
-                data-chart-item-idx={index}
-                aria-pressed={isActive}
+                {...itemProps(index)}
                 aria-label={`${pt.label}: ${pt.primaryLabel}${pt.secondaryLabel ? `, ${pt.secondaryLabel}` : ''}`}
-                onClick={() => toggleIdx(index)}
-                onKeyDown={(e) =>
-                  handleChartItemKeyDown({
-                    e,
-                    idx: index,
-                    count: chart.points.length,
-                    itemRefs,
-                    onSelect: setSelectedIdx,
-                    onToggle: toggleIdx,
-                  })
-                }
                 className="flex min-h-11 sm:min-h-6 w-full flex-col justify-center space-y-1 rounded-sm py-1 cursor-pointer focus:outline-none focus:ring-2 focus:ring-accent"
               >
                 <span className="block h-2.5 w-full overflow-hidden rounded-sm bg-subtle">

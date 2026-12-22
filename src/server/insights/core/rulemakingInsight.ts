@@ -9,12 +9,11 @@ import {
   formatHumanSourceTableName,
   formatReadableDate,
 } from '../../../utils/homepageFormatting.ts';
+import { asNumber, formatIsoDate } from '../../../utils/civicPrimitives.ts';
 import { reportedYes } from '../../dashboardSources.ts';
 import { warnNull } from '../../logger.ts';
 import { getMultiCatalogData } from '../../graph/graphStore.ts';
 import {
-  toIsoDate,
-  toNum,
   type AgencyLifecycleStatRow,
   type CoreInsightLoaderContext,
   type LiveBuildContext,
@@ -67,7 +66,7 @@ export function buildRulemakingInsight(
     (r) => r.meeting_status === 'Completed'
   );
   const meetingDates = completedMeetings
-    .map((r) => toIsoDate(r.meeting_date))
+    .map((r) => formatIsoDate(r.meeting_date))
     .filter(Boolean)
     .sort();
   const meetingPeriod = meetingDates.length
@@ -92,7 +91,7 @@ export function buildRulemakingInsight(
       r.review_days == null || !String(r.review_days).trim()
         ? NaN
         : Number(r.review_days);
-    const recDate = toIsoDate(r.received_date);
+    const recDate = formatIsoDate(r.received_date);
     if (!Number.isFinite(days) || days < 0 || !recDate || recDate < '2024-01-01') {
       continue;
     }
@@ -120,7 +119,7 @@ export function buildRulemakingInsight(
     (s) => !s.agency_code && String(s.stratum ?? '').toLowerCase() === 'all'
   );
   const overallRulesCount = overallStat
-    ? Math.round(toNum(overallStat.rules))
+    ? Math.round(asNumber(overallStat.rules))
     : null;
   const overallMedianDays =
     overallStat?.median_days == null ? null : Number(overallStat.median_days);
@@ -133,16 +132,16 @@ export function buildRulemakingInsight(
   if (!ranked.length || medianOiraDays == null) return base;
 
   const pendingRows = underReview
-    .filter((r) => toIsoDate(r.received_date))
+    .filter((r) => formatIsoDate(r.received_date))
     .sort(
       (a, b) =>
-        toIsoDate(a.received_date).localeCompare(toIsoDate(b.received_date)) ||
+        formatIsoDate(a.received_date).localeCompare(formatIsoDate(b.received_date)) ||
         String(a.rin).localeCompare(String(b.rin))
     )
     .slice(0, 6)
     .map((r, idx): DataTableRow => {
       const agency = String(r.agency_code ?? '').trim();
-      const received = toIsoDate(r.received_date);
+      const received = formatIsoDate(r.received_date);
       return {
         id: `live-oira-${idx}`,
         cells: {

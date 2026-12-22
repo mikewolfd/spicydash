@@ -8,7 +8,7 @@ import { ALL_22_ARCHETYPES, ENGINE_GROUP_META } from '../../data/archetypeRegist
 import { getCapitalizedRecordTypeLabel } from '../../data/recordTypeLabels';
 import type { EntityArchetypeId } from '../../types/navigation';
 import type { LiveArchetypeDossier } from '../../types/entities';
-import { buildProfileAtAGlance } from '../../utils/atAGlanceSummary';
+import { buildProfileAtAGlance } from '../../utils/profileAtAGlance';
 import {
   formatDisplayRecordTitle,
   getArchetypeVisual,

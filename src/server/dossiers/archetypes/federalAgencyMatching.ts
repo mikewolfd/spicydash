@@ -1,15 +1,11 @@
 import type { GraphEdgeRecord } from '../../../types/graph.ts';
 import type { LiveArchetypeDossier } from '../../../types/entities.ts';
 import {
-  cleanRoleDetail,
-  normalizeDisplayName,
-} from '../../../utils/displayNormalization.ts';
-import {
   cleanTreasuryAccountLabel,
   extractTreasuryAccountSymbol,
-  formatNominationRecordLabel,
   matchesAgencyPrimaryCfr,
 } from '../../../utils/federalAgencyProfile.ts';
+import { countUnnamedEndpoints, formatEdgeForReader } from '../../graph/edgeLabels.ts';
 import type {
   RefspecAgencyRow,
   RefspecAliasRow,
@@ -23,70 +19,20 @@ export interface AgencyBudgetAccountItem {
   name: string;
 }
 
-function isOpaqueEndpointId(val: string): boolean {
-  return /^[0-9a-f]{10,}$/i.test(val.trim()) || /^\d{3,}$/.test(val.trim());
-}
+const MAX_AGENCY_RELATED_EDGES = 40;
 
-function humanizeAgencyEdgeEndpoint(
-  label: string,
-  relType: string,
-  roleDetail?: string
-): string {
-  const trimmed = label.trim();
-  const nomLabel = formatNominationRecordLabel(trimmed);
-  if (nomLabel) return nomLabel;
-  if (!isOpaqueEndpointId(trimmed)) return trimmed;
-  if (relType === 'former_official_of') {
-    return /^\d+$/.test(trimmed)
-      ? `Former official (LDA #${trimmed})`
-      : 'Former agency official';
-  }
-  if (relType === 'testified_representing') {
-    const cleanRole = (roleDetail || '').replace(/\s+/g, ' ').trim();
-    if (cleanRole && cleanRole.length <= 42 && !isOpaqueEndpointId(cleanRole)) {
-      return `Witness: ${cleanRole}`;
-    }
-    return `Congressional witness (#${trimmed.slice(0, 6)})`;
-  }
-  return `Connected record (#${trimmed.slice(0, 6)})`;
-}
-
+/** Picks an agency's relationships to show: named records first, then those with a stated role. */
 export function humanizeAgencyRelatedEdges(
   allMatchedEdges: GraphEdgeRecord[]
 ): GraphEdgeRecord[] {
-  const sortedEdges = [...allMatchedEdges].sort((a, b) => {
-    const aRaw =
-      (isOpaqueEndpointId(a.subjectLabel) ? 1 : 0) +
-      (isOpaqueEndpointId(a.objectLabel) ? 1 : 0);
-    const bRaw =
-      (isOpaqueEndpointId(b.subjectLabel) ? 1 : 0) +
-      (isOpaqueEndpointId(b.objectLabel) ? 1 : 0);
-    if (aRaw !== bRaw) return aRaw - bRaw;
-    const aDetail = a.roleDetail ? 0 : 1;
-    const bDetail = b.roleDetail ? 0 : 1;
-    return aDetail - bDetail;
-  });
-
-  return sortedEdges.slice(0, 40).map((e) => ({
-    ...e,
-    subjectKind:
-      formatNominationRecordLabel(e.subjectId) ||
-      formatNominationRecordLabel(e.subjectLabel)
-        ? 'nomination'
-        : e.subjectKind,
-    objectKind:
-      formatNominationRecordLabel(e.objectId) ||
-      formatNominationRecordLabel(e.objectLabel)
-        ? 'nomination'
-        : e.objectKind,
-    subjectLabel: normalizeDisplayName(
-      humanizeAgencyEdgeEndpoint(e.subjectLabel, e.relationshipType, e.roleDetail)
-    ),
-    objectLabel: normalizeDisplayName(
-      humanizeAgencyEdgeEndpoint(e.objectLabel, e.relationshipType, e.roleDetail)
-    ),
-    roleDetail: cleanRoleDetail(e.roleDetail),
-  }));
+  return [...allMatchedEdges]
+    .sort(
+      (a, b) =>
+        countUnnamedEndpoints(a) - countUnnamedEndpoints(b) ||
+        Number(!a.roleDetail) - Number(!b.roleDetail)
+    )
+    .slice(0, MAX_AGENCY_RELATED_EDGES)
+    .map(formatEdgeForReader);
 }
 
 export function matchAgencyAtlasConcepts(

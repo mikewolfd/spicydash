@@ -1,6 +1,7 @@
-import { useMemo, useRef, useState } from 'react';
+import { useMemo } from 'react';
 import { ArrowRight } from 'lucide-react';
 import { useCivicNavigation } from '../../../context/CivicNavigationContext';
+import { useChartSelection } from '../../../hooks/useChartSelection';
 import type {
   ComparisonChartSection,
   ComparisonPoint,
@@ -9,7 +10,7 @@ import {
   computeBarLineComboLayout,
   extractShortBarValue,
 } from '../../../utils/comparisonChartGeometry';
-import { ChartFrame, handleChartItemKeyDown } from '../../ui/ChartFrame';
+import { ChartFrame } from '../../ui/ChartFrame';
 
 export interface BarLineComboChartProps {
   chart: ComparisonChartSection;
@@ -176,15 +177,13 @@ export function BarLineComboChart({
   chart,
   onOpenRecordId,
 }: BarLineComboChartProps) {
-  const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
-  const itemRefs = useRef<Array<SVGGElement | null>>([]);
+  const { activeIdx, clear, itemProps } = useChartSelection<SVGGElement>(chart.points.length);
   const civicNav = useCivicNavigation();
 
   const layout = useMemo(() => computeBarLineComboLayout(chart), [chart]);
   const {
     width,
     height,
-    padL,
     padT,
     padB,
     plotH,
@@ -196,14 +195,8 @@ export function BarLineComboChart({
     linePath,
   } = layout;
 
-  const safeIdx =
-    selectedIdx !== null && selectedIdx < chart.points.length ? selectedIdx : null;
   const activePoint: ComparisonPoint | null =
-    safeIdx !== null ? chart.points[safeIdx] ?? null : null;
-
-  const togglePoint = (idx: number) => {
-    setSelectedIdx((prev) => (prev === idx ? null : idx));
-  };
+    activeIdx !== null ? chart.points[activeIdx] ?? null : null;
 
   const openPointRecord = (pt: ComparisonPoint) => {
     if (pt.destination && pt.destination.kind !== 'none') {
@@ -238,7 +231,7 @@ export function BarLineComboChart({
         onOpenPoint: openPointRecord,
       })}
       inspectorOpen={activePoint !== null}
-      onCloseInspector={() => setSelectedIdx(null)}
+      onCloseInspector={clear}
       tableHeaders={tableHeaders}
       tableRows={tableRows}
     >
@@ -263,29 +256,14 @@ export function BarLineComboChart({
             sH,
             hasSecondary,
           }) => {
-            const isActive = safeIdx === idx;
+            const isActive = activeIdx === idx;
             return (
               <g
                 key={`${pt.label}-${idx}`}
-                ref={(el) => {
-                  itemRefs.current[idx] = el;
-                }}
                 role="button"
                 tabIndex={0}
-                data-chart-item-idx={idx}
-                aria-pressed={isActive}
+                {...itemProps(idx)}
                 aria-label={`${pt.label}: ${pt.primaryLabel}${pt.secondaryLabel ? `, ${pt.secondaryLabel}` : ''}${pt.lineLabel ? `, ${pt.lineLabel}` : ''}`}
-                onClick={() => togglePoint(idx)}
-                onKeyDown={(e) =>
-                  handleChartItemKeyDown({
-                    e,
-                    idx,
-                    count: plotted.length,
-                    itemRefs,
-                    onSelect: setSelectedIdx,
-                    onToggle: togglePoint,
-                  })
-                }
                 className="cursor-pointer focus:outline-none"
               >
                 <rect
@@ -341,7 +319,7 @@ export function BarLineComboChart({
               shortXLabel,
               cleanCallout,
             }) => {
-              const isActive = safeIdx === idx;
+              const isActive = activeIdx === idx;
               return (
                 <g key={`lbl-${pt.label}-${idx}`}>
                   {showPrimaryLabel && (
@@ -408,7 +386,7 @@ export function BarLineComboChart({
             linePath,
             lineColor,
             plotted,
-            selectedIdx: safeIdx,
+            selectedIdx: activeIdx,
           })}
       </svg>
     </ChartFrame>

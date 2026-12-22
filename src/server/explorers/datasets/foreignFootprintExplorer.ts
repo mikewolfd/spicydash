@@ -1,9 +1,13 @@
 import type { DashboardExplorerTab } from '../../../types/entities.ts';
-import { asNumber as n, asString as s } from '../../../utils/civicPrimitives.ts';
+import {
+  asNumber as n,
+  asString as s,
+  compareDatesNewestFirst,
+  formatIsoDate,
+} from '../../../utils/civicPrimitives.ts';
 import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
 import {
   fmtExplorerUsd,
-  parseExplorerDateKey,
   readExplorerLookupRows,
   readExplorerSliceRows,
   topFilterOptions,
@@ -70,9 +74,7 @@ export function transformFaraPrincipalExplorerRows(
       const aActive = s(a.termination_date) ? 0 : 1;
       const bActive = s(b.termination_date) ? 0 : 1;
       if (bActive !== aActive) return bActive - aActive;
-      return parseExplorerDateKey(b.registration_date).localeCompare(
-        parseExplorerDateKey(a.registration_date)
-      );
+      return compareDatesNewestFirst(a.registration_date, b.registration_date);
     })
     .map((r, i) => {
       const regNum = s(r.registration_number);
@@ -80,7 +82,7 @@ export function transformFaraPrincipalExplorerRows(
       const country = normalizeDisplayName(s(r.country, 'Unspecified'));
       const status = s(r.termination_date) ? 'Terminated' : 'No termination reported';
       const regIso =
-        parseExplorerDateKey(r.registration_date) || s(r.registration_date).slice(0, 10) || '—';
+        formatIsoDate(r.registration_date) || s(r.registration_date).slice(0, 10) || '—';
       const principalKey = principalNameRaw ? `${regNum}::${principalNameRaw}` : regNum;
       return {
         id: `fara-fp-${regNum}-${i}`,

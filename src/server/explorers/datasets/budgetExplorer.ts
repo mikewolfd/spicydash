@@ -3,6 +3,8 @@ import {
   asNumber as n,
   asString as s,
   formatBillCode as fmtBillCode,
+  formatCongressFilter,
+  formatOrdinal,
 } from '../../../utils/civicPrimitives.ts';
 import {
   readExplorerSliceRows,
@@ -106,11 +108,11 @@ export function transformBudgetEstimateRows(
       const desc = s(r.description);
       return {
         id: `cbo-est-${pubId || billId || i}`,
-        _filterVal: congress ? `${congress}th Congress` : 'Other',
+        _filterVal: congress ? formatCongressFilter(congress) : 'Other',
         cells: {
           bill: billLabel,
           title: s(r.title),
-          congress: congress ? `${congress}th` : '—',
+          congress: formatOrdinal(congress) || '—',
           date: s(r.pub_date).slice(0, 10) || '—',
         },
         cellSubtext: desc ? { title: desc.slice(0, 120) } : undefined,

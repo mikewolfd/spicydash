@@ -1,12 +1,11 @@
 import {
-  titleCaseOrg,
-  toIsoDate,
-  toNum,
   type FecOutsideProfileRow,
   type FecOutsideSpenderRow,
   type LobbyIssueRow,
   type LobbyQuarterlyRow,
 } from './coreTypes.ts';
+import { asNumber, formatIsoDate } from '../../../utils/civicPrimitives.ts';
+import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
 
 export interface CycleSpenderAgg {
   name: string;
@@ -49,7 +48,7 @@ export function aggregateLobbyingMetrics(
   for (const r of lobbyQuarterly) {
     const status = String(r.selection_status ?? 'selected').trim().toLowerCase();
     if (status !== 'selected') continue;
-    const y = Math.round(toNum(r.filing_year));
+    const y = Math.round(asNumber(r.filing_year));
     if (y >= 2015) yearCounts.set(y, (yearCounts.get(y) ?? 0) + 1);
   }
   const yearsWithVolume = [...yearCounts.entries()]
@@ -73,15 +72,15 @@ export function aggregateLobbyingMetrics(
 
   if (latestYear > 0) {
     for (const r of lobbyQuarterly) {
-      if (Math.round(toNum(r.filing_year)) !== latestYear) continue;
+      if (Math.round(asNumber(r.filing_year)) !== latestYear) continue;
       const status = String(r.selection_status ?? 'selected').trim().toLowerCase();
       if (status !== 'selected') {
         unresolvedProfilesCount += 1;
         continue;
       }
       selectedProfilesCount += 1;
-      const inc = toNum(r.income);
-      const exp = toNum(r.expenses);
+      const inc = asNumber(r.income);
+      const exp = asNumber(r.expenses);
 
       if (exp > 0) {
         totalInHouseExpensesUsd += exp;
@@ -110,11 +109,11 @@ export function aggregateLobbyingMetrics(
   if (latestYear > 0) {
     const yearPrefix = String(latestYear);
     for (const r of lobbyIssues) {
-      if (!toIsoDate(r.period_start).startsWith(yearPrefix)) continue;
+      if (!formatIsoDate(r.period_start).startsWith(yearPrefix)) continue;
       const code = String(r.issue_code ?? '').trim().toUpperCase();
       if (!code) continue;
-      const inc = toNum(r.income);
-      const exp = toNum(r.expenses);
+      const inc = asNumber(r.income);
+      const exp = asNumber(r.expenses);
       if (inc <= 0 && exp <= 0) continue;
       const cur = issueAgg.get(code) ?? { inHouse: 0, firmIncome: 0, filings: 0 };
       if (exp > 0) cur.inHouse += exp;
@@ -182,7 +181,7 @@ export function aggregateFecOutsideSpending(
   };
 
   for (const p of outsideProfiles) {
-    const amt = toNum(p.total);
+    const amt = asNumber(p.total);
     if (amt <= 0) {
       skippedNonPositiveRows += 1;
       continue;
@@ -198,7 +197,7 @@ export function aggregateFecOutsideSpending(
   }
 
   for (const r of outsideSpenders) {
-    const amt = toNum(r.total);
+    const amt = asNumber(r.total);
     if (amt <= 0) {
       skippedNonPositiveRows += 1;
       continue;
@@ -233,7 +232,7 @@ export function aggregateFecOutsideSpending(
       else cur.other += amt;
       if (amt > cur.topCandAmt && r.candidate_name) {
         cur.topCandAmt = amt;
-        cur.topCandidate = titleCaseOrg(String(r.candidate_name));
+        cur.topCandidate = normalizeDisplayName(String(r.candidate_name));
       }
       bucket.spenders.set(spenderKey, cur);
     }

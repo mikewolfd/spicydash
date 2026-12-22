@@ -6,8 +6,8 @@ import type {
 } from '../../../types/visualizations.ts';
 import type { InsightDashboard } from '../../../types/entities.ts';
 import { computeDumbbellSpan } from '../../../utils/chartMath.ts';
+import { asNumber, formatCongressFilter } from '../../../utils/civicPrimitives.ts';
 import {
-  toNum,
   type CoreInsightLoaderContext,
   type LiveBuildContext,
   type MemberRow,
@@ -184,7 +184,7 @@ function summarizeRollCallVerification(
         maxScore: 100,
         cycle:
           meta?.year_text ??
-          (meta?.congress_text ? `${meta.congress_text}th Congress` : 'Latest'),
+          (meta?.congress_text ? formatCongressFilter(meta.congress_text) : 'Latest'),
         plainNote: `${v.matched.toLocaleString('en-US')} of ${v.total.toLocaleString('en-US')} comparisons have a roll-call match. Multiple comparisons can refer to the same vote.`,
         stafferMethodology: `scorecard_action_comparisons · ${sid}`,
       };
@@ -212,8 +212,8 @@ export function buildScorecardsInsight(
     scorecards
       .filter((s) => String(s.publisher_id ?? '').toLowerCase() === pubId)
       .sort((a, b) => {
-        const ay = toNum(a.year_text) || toNum(a.congress_text) * 20;
-        const by = toNum(b.year_text) || toNum(b.congress_text) * 20;
+        const ay = asNumber(a.year_text) || asNumber(a.congress_text) * 20;
+        const by = asNumber(b.year_text) || asNumber(b.congress_text) * 20;
         return by - ay;
       })[0];
 
@@ -232,7 +232,7 @@ export function buildScorecardsInsight(
 
   const lcvPeriod = lcvCard.year_text || lcvCard.scorecard_id;
   const heritagePeriod = heritageCard.congress_text
-    ? `${heritageCard.congress_text}th Congress`
+    ? formatCongressFilter(heritageCard.congress_text)
     : heritageCard.scorecard_id;
   const chartPoints: ComparisonPoint[] = [];
   for (const chamber of ['Senate', 'House']) {

@@ -102,10 +102,3 @@ export function sanitizeUserErrorText(
   }
   return cleaned;
 }
-
-export function toUserSafeErrorMessage(
-  err: unknown,
-  subject = 'this information'
-): string {
-  return classifyFetchError(err, subject).userMessage;
-}
