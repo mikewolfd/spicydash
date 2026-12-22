@@ -150,3 +150,8 @@ test('words in a name or summary never produce a policy topic', () => {
   const judge = buildDossierPolicyTopics(dossier({ archetype: 'federal-judge', title: 'Justice Clarence Thomas' }));
   assert.deepEqual(judge.map((t) => t.name), ['Law']);
 });
+
+test('an order with no tables of its own still links to the list of orders', () => {
+  const items = buildDossierAppearsIn(dossier({ archetype: 'executive-order', key: '14108', tables: [], relationships: [] }));
+  assert.deepEqual(items.map((i) => i.href), ['#/dashboard/executive-orders-and-statements?tab=orders']);
+});

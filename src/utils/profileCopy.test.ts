@@ -312,7 +312,7 @@ test('a cut-off relationship list gives no count', () => {
 });
 
 test('a role count uses the server total when it is given', () => {
-  const [, question] = buildRecordNextQuestions(
+  const [question] = buildRecordNextQuestions(
     makeDossier({
       archetype: 'congressional-committee',
       title: 'Commerce Committee',
@@ -321,12 +321,29 @@ test('a role count uses the server total when it is given', () => {
         makeStat('Former officials', '111', { filterRole: 'former_official_of' }),
       ],
       relationships: [
-        makeLink({ relationshipType: 'committee_member', isCurrent: true }),
         makeLink({ relationshipType: 'former_official_of' }),
       ],
     })
   );
   assert.equal(question.hint, '111 records in the connections list.');
+});
+
+test('each next question opens something else', () => {
+  // Eli Lilly: owners, holdings and testimony all sit in the one connections list.
+  const questions = buildRecordNextQuestions(
+    makeDossier({
+      archetype: 'corporate-family',
+      title: 'Eli Lilly & Co.',
+      relationships: [
+        makeLink({ relationshipType: 'testified_representing', validFrom: '2023-05-10' }),
+        makeLink({ relationshipType: 'ten_percent_owner_of' }),
+        makeLink({ relationshipType: 'connected_organization' }),
+      ],
+    })
+  );
+  assert.ok(questions.length >= 2);
+  assert.equal(new Set(questions.map((q) => q.href)).size, questions.length);
+  for (const { hint } of questions) assert.doesNotMatch(hint ?? '', /\.\./);
 });
 
 test('hints say how many rows the page holds, not only the archive total', () => {

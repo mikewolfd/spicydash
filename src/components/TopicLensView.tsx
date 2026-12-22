@@ -87,7 +87,8 @@ function CongressTrendChart({ briefing }: { briefing: TopicBriefingPayload }) {
           const pct = pt.billCount > 0 ? Math.max(4, Math.round((pt.billCount / maxBills) * 100)) : 0;
           const isCurrent = pt.congress === briefing.currentCongress;
           const isSelected = pt.congress === activePoint.congress;
-          const showMobileValue = idx === peakIdx || idx === lastIdx;
+          // Next to the last bar, the number of the peak has no room of its own; the readout above has it
+          const showMobileValue = idx === lastIdx || (idx === peakIdx && lastIdx - peakIdx > 1);
           const mobileAxisStep = Math.max(1, Math.ceil(trend.length / 4));
           const showMobileAxis = idx === 0 || idx === lastIdx || idx % mobileAxisStep === 0;
           return (

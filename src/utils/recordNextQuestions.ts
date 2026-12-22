@@ -83,7 +83,8 @@ class QuestionList {
 
   push(item: NextQuestionLink): void {
     if (this.items.length >= MAX_QUESTIONS) return;
-    if (this.items.some((q) => q.question === item.question)) return;
+    // Two questions with one address would send the reader to the same place twice
+    if (this.items.some((q) => q.question === item.question || q.href === item.href)) return;
     this.items.push(item);
   }
 }
@@ -133,7 +134,7 @@ function pushLatestTestimonyQuestion(out: QuestionList, dossier: LiveArchetypeDo
   const when = /^\d{4}$/.test(date) ? ` in ${date}` : ` on ${date}`;
   const total = roleTotal(dossier, 'testified_representing')
     ?? (relationshipsAreComplete(dossier) ? testimony.length.toLocaleString('en-US') : null);
-  const appearances = total && total !== '1' ? ` ${total} total appearances for ${name}.` : '';
+  const appearances = total && total !== '1' ? ` ${total} total appearances for ${name.replace(/\.$/, '')}.` : '';
   out.push({
     question: `Who testified for ${name} most recently?`,
     href: CONNECTIONS_HREF,

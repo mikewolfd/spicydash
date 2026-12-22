@@ -141,6 +141,8 @@ function countRecordsByDashboardTab(
   for (const table of dossier.tables) {
     add(DASHBOARD_BY_SOURCE_TABLE[(table.sourceTable ?? '').trim()], table.totalMatches ?? table.rows.length);
   }
+  // An order is itself a row of this dashboard, whatever tables its page has.
+  if (dossier.archetype === 'executive-order') add(DASHBOARD_BY_SOURCE_TABLE.executive_order_observations, 1);
   for (const rel of dossier.relationships) add(RELATIONSHIP_DASHBOARDS[rel.relationshipType], 1);
   return [...byTab.values()];
 }
