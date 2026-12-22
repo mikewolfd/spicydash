@@ -1,60 +1,62 @@
 import { useMemo } from 'react';
-import { ArrowRight } from 'lucide-react';
-import type { EntityArchetypeId, FeedStream } from '../types/navigation';
-import type {
-  InsightDashboard,
-  LiveActivityFeedPayload,
-  NextQuestionLink,
-  TopicLens,
-} from '../types/entities';
+import { getStableDashboardTitle } from '../data/dashboardDirectory';
+import type { FeedStream } from '../types/navigation';
+import type { LiveActivityFeedPayload, LiveActivityItem } from '../types/entities';
 import { formatReadableDate } from '../utils/homepageFormatting';
+import { buildActivityNextQuestions } from '../utils/pageNextQuestions';
 import { HomeActivityRow } from './home/HomeActivityRow';
-import { SearchBar } from './SearchBar';
+import { PageToolbar, type PageSearchProps } from './PageToolbar';
 import { AsyncState } from './ui/AsyncState';
 import { Breadcrumb } from './ui/Breadcrumb';
 import { NextQuestions } from './ui/NextQuestions';
 
-const STREAM_LABELS: { key: FeedStream; label: string }[] = [
-  { key: 'all', label: 'All activity' },
-  { key: 'legislation', label: 'Legislation' },
-  { key: 'rulemaking', label: 'Rules & orders' },
-  { key: 'courts', label: 'Courts' },
-  { key: 'money', label: 'Money & lobbying' },
-  { key: 'oversight', label: 'Oversight' },
+const STREAMS: { key: FeedStream; label: string; noun: string; dashboardId?: string }[] = [
+  { key: 'all', label: 'All activity', noun: 'federal record' },
+  { key: 'legislation', label: 'Legislation', noun: 'legislative record', dashboardId: 'bill-version-changes' },
+  { key: 'rulemaking', label: 'Rules & orders', noun: 'rule or order', dashboardId: 'federal-rulemaking' },
+  { key: 'courts', label: 'Courts', noun: 'court record', dashboardId: 'supreme-court-cases' },
+  { key: 'money', label: 'Money & lobbying', noun: 'money or lobbying record', dashboardId: 'lobbying-and-outside-spending' },
+  { key: 'oversight', label: 'Oversight', noun: 'oversight record', dashboardId: 'gao-recommendations' },
 ];
 
-const ACTIVITY_NEXT_QUESTIONS: NextQuestionLink[] = [
-  {
-    question: 'Which federal rules are currently under review?',
-    href: '#/dashboard/federal-rulemaking',
-    hint: 'Track pending and concluded regulatory reviews and meetings.',
-  },
-  {
-    question: 'Which policy areas have the most bills this Congress?',
-    href: '#/topics',
-    hint: 'Browse all 32 official CRS policy areas.',
-  },
-  {
-    question: 'What dashboards cover courts, Congress, and spending?',
-    href: '#/dashboards',
-    hint: 'See all 26 research dashboards organized by topic.',
-  },
-];
+const RECORD_NOUNS: Record<string, string> = {
+  oira_reviews: 'White House rule review',
+  fcc_filings: 'FCC filing',
+  executive_order_observations: 'executive order',
+  administration_policy_statements: 'White House statement on a bill',
+  court_dockets: 'federal court case',
+  scdb_cases: 'Supreme Court decision',
+  senate_disclosure_transactions: 'Senate financial disclosure',
+  fec_legal_matters: 'election law case',
+  fara_foreign_principals: 'foreign agent registration',
+  gao_recommendations: 'GAO report',
+  house_activity_reports: 'committee report',
+};
 
-interface ActivityPageViewProps {
-  queryInput: string;
-  onQueryChange: (val: string) => void;
-  onSubmitSearch: (q: string) => void;
+const LEAD_SENTENCE_COUNT = 3;
+
+function getRecordNoun(item: LiveActivityItem): string {
+  return (
+    RECORD_NOUNS[item.ddkTable] ??
+    STREAMS.find((s) => s.key === item.stream)?.noun ??
+    'federal record'
+  );
+}
+
+/** One plain sentence for the newest item of each kind of record, newest first. */
+function buildLeadSentences(items: LiveActivityItem[]): string[] {
+  const newestByNoun = new Map<string, LiveActivityItem>();
+  for (const item of [...items].sort((a, b) => b.date.localeCompare(a.date))) {
+    const noun = getRecordNoun(item);
+    if (item.date && !newestByNoun.has(noun)) newestByNoun.set(noun, item);
+  }
+  return [...newestByNoun]
+    .slice(0, LEAD_SENTENCE_COUNT)
+    .map(([noun, item]) => `The newest ${noun} here is “${item.title}”, dated ${formatReadableDate(item.date)}.`);
+}
+
+interface ActivityPageViewProps extends PageSearchProps {
   onGoHome: () => void;
-  onOpenInsight: (insight: InsightDashboard) => void;
-  onOpenTopic: (topic: TopicLens) => void;
-  onOpenArchetype: (
-    archetype: EntityArchetypeId,
-    key: string,
-    displayName?: string
-  ) => void;
-  insights: InsightDashboard[];
-  topics: TopicLens[];
   activityFeed: LiveActivityFeedPayload | null;
   activityLoading: boolean;
   activitySlow?: boolean;
@@ -66,15 +68,7 @@ interface ActivityPageViewProps {
 }
 
 export function ActivityPageView({
-  queryInput,
-  onQueryChange,
-  onSubmitSearch,
   onGoHome,
-  onOpenInsight,
-  onOpenTopic,
-  onOpenArchetype,
-  insights,
-  topics,
   activityFeed,
   activityLoading,
   activitySlow = false,
@@ -83,55 +77,19 @@ export function ActivityPageView({
   onRetryActivity,
   activeStream,
   onChangeStream,
+  ...search
 }: ActivityPageViewProps) {
-  const items = activityFeed?.items ?? [];
-
-  const streamCounts = useMemo(() => {
-    const counts: Record<string, number> = {};
-    for (const item of items) {
-      counts[item.stream] = (counts[item.stream] ?? 0) + 1;
-    }
-    return counts;
-  }, [items]);
-
-  const maxStreamCount = Math.max(1, ...Object.values(streamCounts));
-
-  const filtered = useMemo(() => {
-    if (activeStream === 'all') return items;
-    return items.filter((item) => item.stream === activeStream);
-  }, [items, activeStream]);
-
-  const insightsById = useMemo(
-    () => new Map(insights.map((ins) => [ins.id, ins])),
-    [insights]
-  );
+  const items = useMemo(() => {
+    const all = activityFeed?.items ?? [];
+    return activeStream === 'all' ? all : all.filter((item) => item.stream === activeStream);
+  }, [activityFeed, activeStream]);
 
   return (
     <div className="pb-16">
-      <div className="border-b border-line bg-subtle">
-        <div className="mx-auto flex max-w-6xl flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 sm:px-6 py-3">
-          <div className="w-full sm:max-w-md">
-            <SearchBar
-              value={queryInput}
-              onChange={onQueryChange}
-              onSubmit={onSubmitSearch}
-              onSelectInsight={onOpenInsight}
-              onSelectTopic={onOpenTopic}
-              onSelectArchetype={onOpenArchetype}
-              insights={insights}
-              topics={topics}
-              variant="compact"
-            />
-          </div>
-          <a
-            href="#/dashboards"
-            className="inline-flex min-h-11 sm:min-h-9 items-center gap-1 text-sm font-semibold text-link hover:underline underline-offset-2 self-start sm:self-auto"
-          >
-            <span>All 26 dashboards</span>
-            <ArrowRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-          </a>
-        </div>
-      </div>
+      <PageToolbar
+        search={search}
+        relatedLink={{ label: 'All dashboards', href: '#/dashboards' }}
+      />
 
       <main className="mx-auto max-w-6xl px-4 sm:px-6 pt-7 space-y-8">
         <div>
@@ -145,10 +103,6 @@ export function ActivityPageView({
           <h1 className="font-editorial font-normal text-2xl sm:text-3xl text-ink">
             Recent activity
           </h1>
-          <p className="mt-2 max-w-3xl text-sm sm:text-base text-ink-secondary leading-relaxed">
-            {activityFeed?.sampledScopeNote ||
-              'Latest dated executive orders, policy statements, rules, court filings, financial disclosures, and watchdog reports across sampled federal sources.'}
-          </p>
         </div>
 
         {activityLoading && !activityFeed && (
@@ -175,100 +129,108 @@ export function ActivityPageView({
 
         {activityFeed && (
           <>
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-              <dl className="lg:col-span-5 grid grid-cols-2 gap-3 content-start">
-                <div className="rounded-lg border border-line bg-card px-4 py-3">
-                  <dt className="text-xs font-medium text-ink-secondary">Items shown</dt>
-                  <dd className="mt-0.5 text-xl font-semibold text-ink tabular-nums">
-                    {items.length}
-                  </dd>
-                </div>
-                <div className="rounded-lg border border-line bg-card px-4 py-3">
-                  <dt className="text-xs font-medium text-ink-secondary">Latest date</dt>
-                  <dd className="mt-0.5 text-base font-semibold text-ink">
-                    {activityFeed.windowEnd
-                      ? formatReadableDate(activityFeed.windowEnd)
-                      : 'Most recent'}
-                  </dd>
-                </div>
-              </dl>
+            <ActivityLead feed={activityFeed} items={items} />
 
-              <section
-                aria-label="Activity breakdown by stream"
-                className="lg:col-span-7 rounded-lg border border-line bg-card p-4"
-              >
-                <h2 className="text-xs font-semibold text-ink-secondary">
-                  Items by government stream
-                </h2>
-                <ul className="mt-3 space-y-2">
-                  {STREAM_LABELS.filter((s) => s.key !== 'all').map((stream) => {
-                    const count = streamCounts[stream.key] ?? 0;
-                    const pct = count > 0 ? Math.max(4, Math.round((count / maxStreamCount) * 100)) : 0;
-                    return (
-                      <li key={stream.key} className="flex items-center gap-3">
-                        <span className="w-28 shrink-0 text-xs font-medium text-ink truncate">
-                          {stream.label}
-                        </span>
-                        <span className="h-2 flex-1 rounded-sm bg-subtle overflow-hidden">
-                          <span
-                            className="block h-full rounded-sm bg-link"
-                            style={{ width: `${pct}%` }}
-                          />
-                        </span>
-                        <span className="w-8 shrink-0 text-right text-xs font-semibold text-ink-secondary tabular-nums">
-                          {count}
-                        </span>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </section>
-            </div>
-
-            <div className="flex flex-wrap gap-2" role="group" aria-label="Filter activity stream">
-              {STREAM_LABELS.map((stream) => {
+            <div className="flex flex-wrap gap-2" role="group" aria-label="Filter activity by kind">
+              {STREAMS.map((stream) => {
                 const active = activeStream === stream.key;
-                const count =
-                  stream.key === 'all' ? items.length : streamCounts[stream.key] ?? 0;
                 return (
                   <button
                     key={stream.key}
                     type="button"
                     aria-pressed={active}
                     onClick={() => onChangeStream(stream.key)}
-                    className={`inline-flex min-h-11 sm:min-h-9 items-center gap-1.5 rounded-md border px-3 text-xs sm:text-sm font-medium cursor-pointer transition-colors ${
+                    className={`inline-flex min-h-11 sm:min-h-9 items-center rounded-md border px-3 text-xs sm:text-sm font-medium cursor-pointer transition-colors ${
                       active
                         ? 'border-accent-line bg-tint text-link'
                         : 'border-line bg-card text-ink-secondary hover:border-accent-line hover:text-link'
                     }`}
                   >
-                    <span>{stream.label}</span>
-                    <span className="text-xs text-ink-muted tabular-nums">({count})</span>
+                    {stream.label}
                   </button>
                 );
               })}
             </div>
 
-            {filtered.length === 0 ? (
-              <p className="rounded-lg border border-line bg-card p-6 text-sm text-ink-secondary">
-                No recent items matched this stream in the current release.
-              </p>
-            ) : (
-              <ol className="divide-y divide-line border-t border-b border-line bg-card rounded-lg overflow-hidden">
-                {filtered.map((item) => (
-                  <HomeActivityRow
-                    key={item.id}
-                    item={item}
-                    insightsById={insightsById}
-                  />
-                ))}
-              </ol>
-            )}
+            <ActivityList items={items} activeStream={activeStream} insights={search.insights} />
           </>
         )}
 
-        <NextQuestions questions={ACTIVITY_NEXT_QUESTIONS} />
+        <NextQuestions questions={buildActivityNextQuestions(items)} />
       </main>
     </div>
+  );
+}
+
+function ActivityLead({
+  feed,
+  items,
+}: {
+  feed: LiveActivityFeedPayload;
+  items: LiveActivityItem[];
+}) {
+  const sentences = buildLeadSentences(items);
+  const dates = items.map((item) => item.date).filter(Boolean).sort();
+  const oldest = dates[0];
+  const newest = dates[dates.length - 1];
+  return (
+    <section aria-label="What is new" className="max-w-3xl space-y-2">
+      {sentences.map((sentence) => (
+        <p key={sentence} className="text-sm sm:text-base text-ink leading-relaxed">
+          {sentence}
+        </p>
+      ))}
+      <p className="text-xs text-ink-secondary leading-relaxed">
+        {newest && oldest !== newest
+          ? `Records below are dated ${formatReadableDate(oldest)} to ${formatReadableDate(newest)}. Each source publishes on its own schedule, so dates can be months apart. `
+          : ''}
+        {feed.sampledScopeNote || 'A selection of the latest records from federal sources, not all of them.'}
+      </p>
+    </section>
+  );
+}
+
+function ActivityList({
+  items,
+  activeStream,
+  insights,
+}: {
+  items: LiveActivityItem[];
+  activeStream: FeedStream;
+  insights: PageSearchProps['insights'];
+}) {
+  const insightsById = useMemo(
+    () => new Map(insights.map((ins) => [ins.id, ins])),
+    [insights]
+  );
+  if (items.length === 0) {
+    const stream = STREAMS.find((s) => s.key === activeStream);
+    return (
+      <p className="rounded-lg border border-line bg-card p-6 text-sm text-ink-secondary">
+        None of the records loaded here fall under {stream?.label ?? 'this filter'}. That does not
+        mean nothing happened.
+        {stream?.dashboardId && (
+          <>
+            {' '}
+            <a
+              href={`#/dashboard/${stream.dashboardId}`}
+              className="font-semibold text-link underline underline-offset-2"
+            >
+              Open {getStableDashboardTitle(stream.dashboardId)}
+            </a>
+          </>
+        )}
+      </p>
+    );
+  }
+  return (
+    <ol
+      aria-label="Recent records"
+      className="divide-y divide-line border-t border-b border-line bg-card rounded-lg overflow-hidden"
+    >
+      {items.map((item) => (
+        <HomeActivityRow key={item.id} item={item} insightsById={insightsById} />
+      ))}
+    </ol>
   );
 }

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { DdkTableRef } from '../types/navigation';
 import type {
   CatalogTablePreviewResponse,
@@ -23,6 +23,7 @@ import {
   findDirectFederationLinks,
   resolveFederationNode,
 } from '../utils/federationGraph';
+import { formatHumanSourceTableName } from '../utils/homepageFormatting';
 import { classifyFetchError } from '../utils/userSafeError';
 import { useSlowLoading } from './useSlowLoading';
 
@@ -38,6 +39,50 @@ export interface UseDdkDrawerStateOptions {
   liveDdkIndex: LiveDdkIndex | null;
   liveCatalogGraph: LiveCatalogGraph | null;
   federationGraph: FederationGraphPayload | null;
+}
+
+/** The first rows of `tableName`; loads nothing while it is empty. */
+function useTablePreview(tableName: string) {
+  const [previewData, setPreviewData] = useState<CatalogTablePreviewResponse | null>(null);
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const previewSlow = useSlowLoading(previewLoading);
+  const [previewError, setPreviewError] = useState<string | null>(null);
+  const [previewRetryable, setPreviewRetryable] = useState(true);
+  const [retryNonce, setRetryNonce] = useState(0);
+
+  useEffect(() => {
+    if (!tableName) return;
+    const controller = new AbortController();
+    setPreviewLoading(true);
+    setPreviewError(null);
+    fetchApiJson<CatalogTablePreviewResponse>(
+      `/api/catalog/preview?table=${encodeURIComponent(tableName)}&limit=20`,
+      controller.signal
+    )
+      .then((data) => {
+        if (controller.signal.aborted) return;
+        setPreviewData(data);
+        setPreviewLoading(false);
+      })
+      .catch((err: unknown) => {
+        if (controller.signal.aborted) return;
+        const info = classifyFetchError(err, 'this table preview');
+        setPreviewData(null);
+        setPreviewLoading(false);
+        setPreviewError(info.userMessage);
+        setPreviewRetryable(info.retryable);
+      });
+    return () => controller.abort();
+  }, [tableName, retryNonce]);
+
+  return {
+    previewData,
+    previewLoading,
+    previewSlow,
+    previewError,
+    previewRetryable,
+    retryPreview: () => setRetryNonce((n) => n + 1),
+  };
 }
 
 export function useDdkDrawerState({
@@ -58,12 +103,12 @@ export function useDdkDrawerState({
     return [
       {
         tableName: requested,
-        plainRole: `Serving dataset for ${title}`,
+        plainRole: formatHumanSourceTableName(requested),
         filterHint: `SELECT * FROM ${requested.replace(/[^a-zA-Z0-9_]/g, '_')} LIMIT 50`,
       },
       ...tables,
     ];
-  }, [tables, initialTableName, title]);
+  }, [tables, initialTableName]);
 
   const defaultTable =
     initialTableName &&
@@ -79,6 +124,9 @@ export function useDdkDrawerState({
   const initialMode: DrawerQueryMode =
     initialTrailId && precomputedTrails.length > 0 ? 'trails' : 'single';
 
+  // Tables and guides can finish loading after the drawer opens. Their defaults
+  // apply only until the reader makes a choice.
+  const readerChoseRef = useRef(false);
   const [selectedTable, setSelectedTable] = useState(defaultTable);
   const [queryMode, setQueryMode] = useState<DrawerQueryMode>(initialMode);
   const [selectedJoinId, setSelectedJoinId] = useState('');
@@ -88,54 +136,33 @@ export function useDdkDrawerState({
     initialMode === 'single' ? 'preview' : 'duckdb'
   );
   const [copyError, setCopyError] = useState(false);
-  const [previewData, setPreviewData] =
-    useState<CatalogTablePreviewResponse | null>(null);
-  const [previewLoading, setPreviewLoading] = useState(false);
-  const previewSlow = useSlowLoading(previewLoading);
-  const [previewError, setPreviewError] = useState<string | null>(null);
-  const [previewRetryable, setPreviewRetryable] = useState(true);
-  const [previewRetryNonce, setPreviewRetryNonce] = useState(0);
-
+  const recordKey = [title, initialTableName ?? '', initialTrailId ?? ''].join('|');
+  const appliedRecordKeyRef = useRef(recordKey);
   useEffect(() => {
+    if (appliedRecordKeyRef.current !== recordKey) {
+      appliedRecordKeyRef.current = recordKey;
+      readerChoseRef.current = false;
+    }
+    if (readerChoseRef.current) return;
     setSelectedTable(defaultTable);
     setSelectedTrailId(defaultTrailId);
     setSelectedRecipeId('');
-    const nextMode: DrawerQueryMode =
-      initialTrailId && precomputedTrails.length > 0 ? 'trails' : 'single';
-    setQueryMode(nextMode);
-    setToolTab(nextMode === 'single' ? 'preview' : 'duckdb');
+    setQueryMode(initialMode);
+    setToolTab(initialMode === 'single' ? 'preview' : 'duckdb');
     setCopyError(false);
-  }, [defaultTable, defaultTrailId, initialTrailId, precomputedTrails.length, title]);
+  }, [recordKey, defaultTable, defaultTrailId, initialMode]);
 
-  useEffect(() => {
-    if (queryMode !== 'single' || toolTab !== 'preview' || !selectedTable) {
-      return;
-    }
-    const controller = new AbortController();
-    setPreviewLoading(true);
-    setPreviewError(null);
-    fetchApiJson<CatalogTablePreviewResponse>(
-      `/api/catalog/preview?table=${encodeURIComponent(selectedTable)}&limit=20`,
-      controller.signal
-    )
-      .then((data) => {
-        if (!controller.signal.aborted) {
-          setPreviewData(data);
-          setPreviewLoading(false);
-        }
-      })
-      .catch((err: unknown) => {
-        if (controller.signal.aborted) return;
-        const info = classifyFetchError(err, 'this table preview');
-        setPreviewData(null);
-        setPreviewLoading(false);
-        setPreviewError(info.userMessage);
-        setPreviewRetryable(info.retryable);
-      });
-    return () => {
-      controller.abort();
+  /** Wraps a setter so the reader's own choice is never overwritten by late defaults. */
+  function chosenByReader<T>(set: (value: T) => void) {
+    return (value: T) => {
+      readerChoseRef.current = true;
+      set(value);
     };
-  }, [queryMode, toolTab, selectedTable, previewRetryNonce]);
+  }
+
+  const preview = useTablePreview(
+    queryMode === 'single' && toolTab === 'preview' ? selectedTable : ''
+  );
 
   const peerTableNames = useMemo(
     () => effectiveTables.map((t) => t.tableName),
@@ -250,22 +277,17 @@ export function useDdkDrawerState({
   return {
     effectiveTables,
     selectedTable,
-    setSelectedTable,
+    setSelectedTable: chosenByReader(setSelectedTable),
     queryMode,
-    setQueryMode,
+    setQueryMode: chosenByReader(setQueryMode),
     selectedRecipeId,
-    setSelectedRecipeId,
-    setSelectedTrailId,
-    setSelectedJoinId,
-    setToolTab,
+    setSelectedRecipeId: chosenByReader(setSelectedRecipeId),
+    setSelectedTrailId: chosenByReader(setSelectedTrailId),
+    setSelectedJoinId: chosenByReader(setSelectedJoinId),
+    setToolTab: chosenByReader(setToolTab),
     copyError,
     setCopyError,
-    previewData,
-    previewLoading,
-    previewSlow,
-    previewError,
-    previewRetryable,
-    retryPreview: () => setPreviewRetryNonce((n) => n + 1),
+    ...preview,
     unifiedJoins,
     activeJoin,
     activeTrail,

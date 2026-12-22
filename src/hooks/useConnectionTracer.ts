@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { EntityArchetypeId } from '../types/navigation';
 import type {
   GraphNeighborhoodAnalysis,
@@ -30,23 +30,28 @@ export const CLUSTER_BADGE_STYLES: Record<NetworkClusterId, string> = {
 
 const PAC_OR_CAMPAIGN_REL_RE =
   /(?:principal_campaign|leadership_pac|connected_pac|authorized_committee|joint_fundraising|campaign_committee|\bpac\b)/i;
-const PAC_OR_CAMPAIGN_LABEL_RE =
-  /\bPAC\b|Political Action Committee|\bfor Congress\b|\bfor Senate\b|\bfor President\b|\bVictory Fund\b|\bCampaign Committee\b|\bCommittee to Re-?Elect\b/i;
+/**
+ * Names that state what the organization is. "PAC" counts only in capitals and
+ * as the last word, so "Pac Rim Inc" and "PAC-12 Conference" stay organizations.
+ */
+const PAC_NAME_RE = /\bPAC\)?$/;
+const POLITICAL_COMMITTEE_NAME_RE =
+  /\bPolitical Action Committee\b|\bfor (?:Congress|Senate|President)$/i;
 
+/**
+ * Record type for a node. A relationship that only a political committee can
+ * have settles it; otherwise only a name that states the type outright counts.
+ */
 export function archetypeForNodeKind(
   kind: string,
   hint?: { label?: string; rel?: string }
 ): EntityArchetypeId {
-  if (kind.toLowerCase().includes('org')) {
-    if (
-      (hint?.rel && PAC_OR_CAMPAIGN_REL_RE.test(hint.rel)) ||
-      (hint?.label && PAC_OR_CAMPAIGN_LABEL_RE.test(hint.label))
-    ) {
-      return 'pac-committee';
-    }
-    return 'corporate-family';
-  }
-  return 'lobbyist-witness';
+  if (!kind.toLowerCase().includes('org')) return 'lobbyist-witness';
+  if (hint?.rel && PAC_OR_CAMPAIGN_REL_RE.test(hint.rel)) return 'pac-committee';
+  const label = hint?.label?.trim() ?? '';
+  return PAC_NAME_RE.test(label) || POLITICAL_COMMITTEE_NAME_RE.test(label)
+    ? 'pac-committee'
+    : 'corporate-family';
 }
 
 export interface UseConnectionTracerOptions {
@@ -74,7 +79,20 @@ function parseTracerCluster(raw: string | null | undefined): NetworkClusterId | 
   return raw && VALID_CLUSTERS.has(raw) ? (raw as NetworkClusterId) : null;
 }
 
-function readTracerUrlParams() {
+const TRACER_PARAM_KEYS = ['tr_t', 'tr_cl', 'tr_h', 'tr_f', 'tr_fi', 'tr_to', 'tr_ti'] as const;
+
+interface TracerUrlState {
+  tab: TracerTab | null;
+  cluster: NetworkClusterId | 'all';
+  hops: number;
+  from: string;
+  fromId: string | null;
+  to: string;
+  toId: string | null;
+}
+
+/** Tracer state in the address. A missing parameter means the default value. */
+function readTracerUrlParams(): TracerUrlState {
   const p = readHashQueryParams();
   const rawHops = Number.parseInt(p.get('tr_h') || '', 10);
   return {
@@ -82,8 +100,82 @@ function readTracerUrlParams() {
     cluster: parseTracerCluster(p.get('tr_cl')) ?? 'all',
     hops: rawHops >= 2 && rawHops <= 4 ? rawHops : 4,
     from: p.get('tr_f') ?? '',
+    fromId: p.get('tr_fi') || null,
     to: p.get('tr_to') ?? '',
+    toId: p.get('tr_ti') || null,
   };
+}
+
+/** True when the address holds tracer state, so the page should open with the tracer showing. */
+export function hasTracerUrlState(): boolean {
+  const p = readHashQueryParams();
+  return TRACER_PARAM_KEYS.some((key) => Boolean(p.get(key)));
+}
+
+/** Forgets the tracer state in the address, for when the reader closes the tracer. */
+export function clearTracerUrlState(): void {
+  writeHashQueryParams(Object.fromEntries(TRACER_PARAM_KEYS.map((key) => [key, null])));
+}
+
+/** Shared connections of the chosen group, with the size of every group. */
+function useCorridorGroups(
+  analysis: GraphNeighborhoodAnalysis | null,
+  selectedCluster: NetworkClusterId | 'all'
+) {
+  return useMemo(() => {
+    const links: WeightedNetworkLink[] = analysis?.strongestLinks ?? [];
+    const inCluster = (clusterId: NetworkClusterId) =>
+      groupCorridorLinks(links.filter((link) => link.clusterId === clusterId));
+    return {
+      corridorItems:
+        selectedCluster === 'all' ? groupCorridorLinks(links) : inCluster(selectedCluster),
+      allGroupedCorridorCount: groupCorridorLinks(links).length,
+      groupedCountByCluster: new Map<NetworkClusterId, number>(
+        (analysis?.clusters ?? []).map((cluster) => [cluster.id, inCluster(cluster.id).length])
+      ),
+    };
+  }, [analysis, selectedCluster]);
+}
+
+/** Runs one path search at a time; a newer search or `cancel` drops the older answer. */
+function usePathTrace(maxHops: number) {
+  const controllerRef = useRef<AbortController | null>(null);
+  const [loading, setLoading] = useState(false);
+  const traceSlow = useSlowLoading(loading);
+  const [result, setResult] = useState<GraphPathResult | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [errorRetryable, setErrorRetryable] = useState(true);
+
+  useEffect(() => () => controllerRef.current?.abort(), []);
+
+  async function trace(start: string, target: string) {
+    controllerRef.current?.abort();
+    const controller = new AbortController();
+    controllerRef.current = controller;
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await fetchGraphPath(start, target, maxHops, controller.signal);
+      if (!controller.signal.aborted) setResult(res);
+    } catch (err) {
+      if (controller.signal.aborted) return;
+      const info = classifyFetchError(err, 'this connection path');
+      setResult(null);
+      setError(info.userMessage);
+      setErrorRetryable(info.retryable);
+    } finally {
+      if (!controller.signal.aborted) setLoading(false);
+    }
+  }
+
+  function clear() {
+    controllerRef.current?.abort();
+    setLoading(false);
+    setResult(null);
+    setError(null);
+  }
+
+  return { trace, clear, state: { loading, traceSlow, result, error, errorRetryable } };
 }
 
 export function useConnectionTracer({
@@ -114,15 +206,14 @@ export function useConnectionTracer({
   const [fromValue, setFromValueState] = useState(
     anchorLabel || anchorKey || initialUrl.from || initialFrom || ''
   );
-  const [fromNodeId, setFromNodeId] = useState<string | null>(anchorKey ?? null);
+  const [fromNodeId, setFromNodeIdState] = useState<string | null>(
+    anchorKey ?? initialUrl.fromId
+  );
   const [toValue, setToValueState] = useState(initialUrl.to || initialTo || '');
-  const [toNodeId, setToNodeId] = useState<string | null>(null);
+  const [toNodeId, setToNodeIdState] = useState<string | null>(initialUrl.toId);
   const [maxHops, setMaxHopsState] = useState(initialUrl.hops);
-  const [loading, setLoading] = useState(false);
-  const traceSlow = useSlowLoading(loading);
-  const [result, setResult] = useState<GraphPathResult | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [errorRetryable, setErrorRetryable] = useState(true);
+  const path = usePathTrace(maxHops);
+  const fromEditedRef = useRef(false);
   const [summary, setSummary] = useState<GraphSummaryResponse | null>(null);
   const [summaryError, setSummaryError] = useState(false);
 
@@ -135,12 +226,21 @@ export function useConnectionTracer({
     writeHashQueryParams({ tr_cl: cluster === 'all' ? null : cluster });
   };
   const setFromValue = (next: string) => {
+    fromEditedRef.current = true;
     setFromValueState(next);
     if (!isAnchored) writeHashQueryParams({ tr_f: next.trim() || null });
+  };
+  const setFromNodeId = (nodeId: string | null) => {
+    setFromNodeIdState(nodeId);
+    if (!isAnchored) writeHashQueryParams({ tr_fi: nodeId });
   };
   const setToValue = (next: string) => {
     setToValueState(next);
     writeHashQueryParams({ tr_to: next.trim() || null });
+  };
+  const setToNodeId = (nodeId: string | null) => {
+    setToNodeIdState(nodeId);
+    writeHashQueryParams({ tr_ti: nodeId });
   };
   const setMaxHops = (hops: number) => {
     setMaxHopsState(hops);
@@ -149,34 +249,38 @@ export function useConnectionTracer({
 
   useEffect(() => {
     const syncFromPop = () => {
-      const p = readHashQueryParams();
-      const t = parseTracerTab(p.get('tr_t'));
-      if (t) setActiveTabState(t);
-      const cl = parseTracerCluster(p.get('tr_cl'));
-      if (cl) setSelectedClusterState(cl);
-      const h = Number.parseInt(p.get('tr_h') || '', 10);
-      if (h >= 2 && h <= 4) setMaxHopsState(h);
-      if (!isAnchored && p.has('tr_f')) setFromValueState(p.get('tr_f') || '');
-      if (p.has('tr_to')) setToValueState(p.get('tr_to') || '');
+      const url = readTracerUrlParams();
+      setActiveTabState(url.tab ?? (isAnchored ? 'corridors' : 'trace'));
+      setSelectedClusterState(url.cluster);
+      setMaxHopsState(url.hops);
+      if (!isAnchored) {
+        setFromValueState(url.from);
+        setFromNodeIdState(url.fromId);
+      }
+      setToValueState(url.to);
+      setToNodeIdState(url.toId);
     };
     window.addEventListener('popstate', syncFromPop);
     return () => window.removeEventListener('popstate', syncFromPop);
   }, [isAnchored]);
 
+  const previousAnchorKeyRef = useRef(anchorKey);
   useEffect(() => {
-    if (anchorKey) {
-      setFromValueState(anchorLabel || anchorKey);
-      setFromNodeId(anchorKey);
-      setResult(null);
-      setError(null);
-      setExpandedTargetId(null);
-      setShowAllCorridors(false);
-    } else if (initialFrom !== undefined || initialTo !== undefined) {
-      if (initialFrom !== undefined && !initialUrl.from) setFromValueState(initialFrom);
-      if (initialTo !== undefined && !initialUrl.to) setToValueState(initialTo);
-      setFromNodeId(null);
-    }
-  }, [anchorKey, anchorLabel, initialFrom, initialTo, initialUrl.from, initialUrl.to]);
+    if (!anchorKey) return;
+    setFromValueState(anchorLabel || anchorKey);
+    setFromNodeIdState(anchorKey);
+    if (previousAnchorKeyRef.current === anchorKey) return;
+    previousAnchorKeyRef.current = anchorKey;
+    path.clear();
+    setExpandedTargetId(null);
+    setShowAllCorridors(false);
+  }, [anchorKey, anchorLabel]);
+
+  useEffect(() => {
+    // A suggested first name fills an empty, untouched box once; it never replaces what is there
+    if (anchorKey || !initialFrom || fromEditedRef.current) return;
+    setFromValueState((current) => current || initialFrom);
+  }, [anchorKey, initialFrom]);
 
   useEffect(() => {
     if (!anchorKey) {
@@ -239,19 +343,14 @@ export function useConnectionTracer({
     const start = (overrideFrom ?? (isAnchored ? anchorKey : fromNodeId || fromValue) ?? '').trim();
     const target = (overrideTo ?? toNodeId ?? toValue).trim();
     if (!start || !target) return;
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await fetchGraphPath(start, target, maxHops);
-      setResult(res);
-    } catch (err) {
-      const info = classifyFetchError(err, 'this connection path');
-      setError(info.userMessage);
-      setErrorRetryable(info.retryable);
-    } finally {
-      setLoading(false);
-    }
+    await path.trace(start, target);
   }
+
+  // A shared or reloaded address with both names shows their connection straight away
+  useEffect(() => {
+    const hasStart = isAnchored || Boolean(initialUrl.fromId || initialUrl.from);
+    if (hasStart && (initialUrl.toId || initialUrl.to)) void runTrace();
+  }, []);
 
   function openTargetInPathTracer(targetId: string, targetLabel: string) {
     setToValue(targetLabel);
@@ -260,28 +359,7 @@ export function useConnectionTracer({
     void runTrace(anchorKey, targetId);
   }
 
-  const visibleLinks: WeightedNetworkLink[] = useMemo(() => {
-    if (!analysis?.strongestLinks) return [];
-    if (selectedCluster === 'all') return analysis.strongestLinks;
-    return analysis.strongestLinks.filter((link) => link.clusterId === selectedCluster);
-  }, [analysis, selectedCluster]);
-
-  const corridorItems = useMemo(() => groupCorridorLinks(visibleLinks), [visibleLinks]);
-
-  const allGroupedCorridorCount = useMemo(
-    () => groupCorridorLinks(analysis?.strongestLinks ?? []).length,
-    [analysis?.strongestLinks]
-  );
-
-  const groupedCountByCluster = useMemo(() => {
-    const counts = new Map<NetworkClusterId, number>();
-    if (!analysis?.strongestLinks || !analysis.clusters) return counts;
-    for (const cluster of analysis.clusters) {
-      const clusterLinks = analysis.strongestLinks.filter((l) => l.clusterId === cluster.id);
-      counts.set(cluster.id, groupCorridorLinks(clusterLinks).length);
-    }
-    return counts;
-  }, [analysis]);
+  const corridors = useCorridorGroups(analysis, selectedCluster);
 
   const quickTargets = useMemo(() => {
     if (analysis?.strongestLinks && analysis.strongestLinks.length > 0) {
@@ -315,18 +393,12 @@ export function useConnectionTracer({
     setToNodeId,
     maxHops,
     setMaxHops,
-    loading,
-    traceSlow,
-    result,
-    error,
-    errorRetryable,
+    ...path.state,
     summary,
     summaryError,
     runTrace,
     openTargetInPathTracer,
-    corridorItems,
-    allGroupedCorridorCount,
-    groupedCountByCluster,
+    ...corridors,
     quickTargets,
   };
 }

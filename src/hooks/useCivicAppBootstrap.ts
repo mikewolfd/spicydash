@@ -1,24 +1,15 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { DASHBOARD_DIRECTORY_26 } from '../data/dashboardDirectory';
-import type {
-  FederationGraphPayload,
-  LiveCatalogGraph,
-  LiveDdkIndex,
-  PrecomputedTrail,
-} from '../types/catalog';
-import type {
-  CrsTopicsIndexPayload,
-  InsightDashboard,
-  LiveActivityFeedPayload,
-  TopicLens,
-} from '../types/entities';
-import {
-  fetchLiveCatalogGraph,
-  fetchLiveDdkIndex,
-} from '../utils/ddkBridge';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { DASHBOARD_DIRECTORY_26, isKnownDashboardId } from '../data/dashboardDirectory';
+import type { PrecomputedTrail } from '../types/catalog';
+import type { InsightDashboard, TopicLens } from '../types/entities';
+import type { StaleDataNotice } from '../types/navigation';
+import { fetchLiveCatalogGraph, fetchLiveDdkIndex } from '../utils/ddkBridge';
+import type { ParsedAppRoute } from '../utils/destinationModel';
 import {
   fetchAllLiveInsights,
   fetchLiveInsightById,
+  type LiveInsightsResponse,
+  type LiveSingleInsightResponse,
 } from '../utils/liveInsightsClient';
 import {
   fetchFederationGraph,
@@ -27,39 +18,63 @@ import {
   fetchTopicsIndex,
 } from '../utils/multiCatalogClient';
 import { classifyFetchError } from '../utils/userSafeError';
+import { useLazyResource } from './useLazyResource';
 import { useSlowLoading } from './useSlowLoading';
 
-function useTopicsIndexBootstrap() {
-  const [topicsIndex, setTopicsIndex] = useState<CrsTopicsIndexPayload | null>(null);
-  const [topicsLoading, setTopicsLoading] = useState(true);
-  const [topicsError, setTopicsError] = useState<string | null>(null);
-  const [topicsRetryNonce, setTopicsRetryNonce] = useState(0);
+const NO_TRAILS: PrecomputedTrail[] = [];
 
-  useEffect(() => {
-    const controller = new AbortController();
-    setTopicsLoading(true);
-    setTopicsError(null);
-    fetchTopicsIndex(controller.signal)
-      .then((payload) => {
-        if (!controller.signal.aborted) setTopicsIndex(payload);
-      })
-      .catch((err) => {
-        if (!controller.signal.aborted) {
-          const info = classifyFetchError(err, 'policy-area topics');
-          setTopicsError(info.userMessage);
-        }
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setTopicsLoading(false);
-      });
-    return () => {
-      controller.abort();
-    };
-  }, [topicsRetryNonce]);
+/** The server adds `staleData` to an answer when it serves an earlier release during an outage. */
+type MaybeStale<T> = T & { staleData?: StaleDataNotice };
 
+interface LoadedDashboard {
+  insight: InsightDashboard;
+  staleData?: StaleDataNotice;
+}
+
+/** What the current page has to load. Everything else waits until a page needs it. */
+export interface PageDataNeeds {
+  allDashboards: boolean;
+  topics: boolean;
+  activity: boolean;
+  catalogIndex: boolean;
+  dashboardId: string | null;
+}
+
+export const NO_DATA_NEEDS: PageDataNeeds = {
+  allDashboards: false,
+  topics: false,
+  activity: false,
+  catalogIndex: false,
+  dashboardId: null,
+};
+
+export function getPageDataNeeds(view: ParsedAppRoute, queryInput: string): PageDataNeeds {
+  const isHome = view.kind === 'home';
+  return {
+    allDashboards: isHome || view.kind === 'dashboards',
+    // Topic names feed the page itself or, once the reader types, the search suggestions
+    topics:
+      isHome ||
+      view.kind === 'topics' ||
+      view.kind === 'topic' ||
+      view.kind === 'results' ||
+      view.kind === 'not-found' ||
+      queryInput.trim().length > 0,
+    activity: isHome || view.kind === 'activity',
+    catalogIndex: isHome || view.kind === 'insight',
+    dashboardId: view.kind === 'insight' && isKnownDashboardId(view.insightId) ? view.insightId : null,
+  };
+}
+
+function useTopics(isNeeded: boolean) {
+  const topics = useLazyResource(
+    isNeeded,
+    (_refresh, signal) => fetchTopicsIndex(signal),
+    'policy-area topics'
+  );
   const topicsById = useMemo(() => {
     const map = new Map<string, TopicLens>();
-    for (const t of topicsIndex?.topics ?? []) {
+    for (const t of topics.data?.topics ?? []) {
       map.set(t.slug, {
         id: t.slug,
         name: t.name,
@@ -69,239 +84,133 @@ function useTopicsIndexBootstrap() {
       });
     }
     return map;
-  }, [topicsIndex]);
-
-  const retryTopics = useCallback(() => setTopicsRetryNonce((n) => n + 1), []);
-  return { topicsIndex, topicsById, topicsLoading, topicsError, retryTopics };
+  }, [topics.data]);
+  const topicList = useMemo(() => Array.from(topicsById.values()), [topicsById]);
+  return { topics, topicsById, topicList };
 }
 
-export function useCivicAppBootstrap(activeInsightId: string | null, drawerOpen: boolean) {
-  const [liveDdkIndex, setLiveDdkIndex] = useState<LiveDdkIndex | null>(null);
-  const [liveInsights, setLiveInsights] = useState<InsightDashboard[]>(
-    () => DASHBOARD_DIRECTORY_26
-  );
-  const [insightsLoading, setInsightsLoading] = useState(true);
-  const insightsSlow = useSlowLoading(insightsLoading);
-  const [insightsError, setInsightsError] = useState<string | null>(null);
-  const [insightsRetryable, setInsightsRetryable] = useState(true);
-  const [failedInsightCount, setFailedInsightCount] = useState(0);
-  const [insightsRetryNonce, setInsightsRetryNonce] = useState(0);
-
-  const [activeInsightLoading, setActiveInsightLoading] = useState(false);
-  const activeInsightSlow = useSlowLoading(activeInsightLoading);
-  const [activeInsightError, setActiveInsightError] = useState<string | null>(null);
-  const [activeInsightRetryable, setActiveInsightRetryable] = useState(true);
-  const [activeInsightRetryNonce, setActiveInsightRetryNonce] = useState(0);
-
-  const [activityFeed, setActivityFeed] = useState<LiveActivityFeedPayload | null>(null);
-  const [activityLoading, setActivityLoading] = useState(true);
-  const activitySlow = useSlowLoading(activityLoading);
-  const [activityError, setActivityError] = useState<string | null>(null);
-  const [activityRetryable, setActivityRetryable] = useState(true);
-  const [activityRetryNonce, setActivityRetryNonce] = useState(0);
-
-  const { topicsIndex, topicsById, topicsLoading, topicsError, retryTopics } =
-    useTopicsIndexBootstrap();
-
-  const [allPrecomputedTrails, setAllPrecomputedTrails] = useState<PrecomputedTrail[]>([]);
-  const [liveCatalogGraph, setLiveCatalogGraph] = useState<LiveCatalogGraph | null>(null);
-  const [catalogGraphLoading, setCatalogGraphLoading] = useState(false);
-  const graphFetchStartedRef = useRef(false);
-
-  const [federationGraph, setFederationGraph] = useState<FederationGraphPayload | null>(null);
-  const [federationLoading, setFederationLoading] = useState(false);
-  const federationFetchStartedRef = useRef(false);
+/** Loads one dashboard for its own page, unless the full set already has it. */
+function useSingleDashboard(
+  dashboardId: string | null,
+  insightsById: Map<string, InsightDashboard>,
+  onLoaded: (loaded: LoadedDashboard) => void
+) {
+  const [retryNonce, setRetryNonce] = useState(0);
+  const [failure, setFailure] = useState<{ id: string; message: string; retryable: boolean } | null>(null);
+  const isLoaded = dashboardId !== null && insightsById.get(dashboardId)?.dataSource === 'live';
+  const isMissing = dashboardId !== null && !isLoaded;
 
   useEffect(() => {
-    const controller = new AbortController();
-    fetchLiveDdkIndex()
-      .then((index) => {
-        if (!controller.signal.aborted) setLiveDdkIndex(index);
-      })
-      .catch((err) => {
-        if (!controller.signal.aborted) {
-          console.warn('[useCivicAppBootstrap] live DDK catalog index unavailable:', err);
-        }
-      });
-    fetchPrecomputedTrails(undefined, controller.signal)
-      .then((bundle) => {
-        if (!controller.signal.aborted && bundle.trails && bundle.trails.length > 0) {
-          setAllPrecomputedTrails(bundle.trails);
-        }
-      })
-      .catch((err) => {
-        if (!controller.signal.aborted) {
-          console.warn('[useCivicAppBootstrap] precomputed trails unavailable:', err);
-        }
-      });
-    return () => {
-      controller.abort();
-    };
-  }, [insightsRetryNonce]);
-
-  useEffect(() => {
+    if (!isMissing) return;
     let active = true;
-    setInsightsLoading(true);
-    setInsightsError(null);
-    fetchAllLiveInsights(insightsRetryNonce > 0)
-      .then((envelope) => {
-        if (!active) return;
-        const liveById = new Map(envelope.insights.map((ins) => [ins.id, ins]));
-        setLiveInsights((prev) =>
-          prev.map((entry) => liveById.get(entry.id) ?? entry)
-        );
-        setFailedInsightCount(envelope.failedIds?.length ?? 0);
+    setFailure(null);
+    fetchLiveInsightById(dashboardId, retryNonce > 0)
+      .then((payload: MaybeStale<LiveSingleInsightResponse>) => {
+        if (active) onLoaded({ insight: payload.insight, staleData: payload.staleData });
       })
-      .catch((err) => {
+      .catch((err: unknown) => {
         if (!active) return;
-        const info = classifyFetchError(err, 'dashboards');
-        setInsightsError(info.userMessage);
-        setInsightsRetryable(info.retryable);
-      })
-      .finally(() => {
-        if (active) setInsightsLoading(false);
+        console.warn(`[useCivicAppBootstrap] dashboard ${dashboardId} failed:`, err);
+        const info = classifyFetchError(err, 'this dashboard');
+        setFailure({ id: dashboardId, message: info.userMessage, retryable: info.retryable });
       });
     return () => {
       active = false;
     };
-  }, [insightsRetryNonce]);
+  }, [dashboardId, isMissing, retryNonce, onLoaded]);
 
-  useEffect(() => {
-    const controller = new AbortController();
-    setActivityLoading(true);
-    setActivityError(null);
-    fetchLiveActivity(activityRetryNonce > 0, controller.signal)
-      .then((payload) => {
-        if (!controller.signal.aborted) setActivityFeed(payload);
-      })
-      .catch((err) => {
-        if (!controller.signal.aborted) {
-          const info = classifyFetchError(err, 'recent federal activity');
-          setActivityError(info.userMessage);
-          setActivityRetryable(info.retryable);
-        }
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setActivityLoading(false);
-      });
-    return () => {
-      controller.abort();
-    };
-  }, [activityRetryNonce]);
+  const error = isMissing && failure?.id === dashboardId ? failure : null;
+  const loading = isMissing && !error;
+  return {
+    activeInsightLoading: loading,
+    activeInsightSlow: useSlowLoading(loading),
+    activeInsightError: error?.message ?? null,
+    activeInsightRetryable: error?.retryable ?? true,
+    retryActiveInsight: useCallback(() => setRetryNonce((n) => n + 1), []),
+    resetActiveInsightRetry: useCallback(() => setRetryNonce(0), []),
+  };
+}
 
+export function useCivicAppBootstrap(needs: PageDataNeeds, drawerOpen: boolean) {
+  const catalogIndex = useLazyResource(
+    needs.catalogIndex || drawerOpen,
+    () => fetchLiveDdkIndex(),
+    'the data catalog'
+  );
+  const dashboards = useLazyResource<MaybeStale<LiveInsightsResponse>>(
+    needs.allDashboards,
+    (refresh) => fetchAllLiveInsights(refresh),
+    'dashboards'
+  );
+  const activity = useLazyResource(
+    needs.activity,
+    (refresh, signal) => fetchLiveActivity(refresh, signal),
+    'recent federal activity'
+  );
+  const { topics, topicsById, topicList } = useTopics(needs.topics);
+  const trails = useLazyResource(
+    drawerOpen,
+    (_refresh, signal) => fetchPrecomputedTrails(undefined, signal),
+    'table guides'
+  );
+  const catalogGraph = useLazyResource(
+    drawerOpen,
+    () => fetchLiveCatalogGraph(),
+    'table relationships'
+  );
+  const federation = useLazyResource(
+    drawerOpen,
+    (_refresh, signal) => fetchFederationGraph(signal),
+    'connected catalogs'
+  );
+
+  const [singleDashboards, setSingleDashboards] = useState<LoadedDashboard[]>([]);
+  const addSingleDashboard = useCallback((loaded: LoadedDashboard) => {
+    setSingleDashboards((prev) => [
+      ...prev.filter((item) => item.insight.id !== loaded.insight.id),
+      loaded,
+    ]);
+  }, []);
+  const liveInsights = useMemo(() => {
+    const live = new Map(
+      [
+        ...singleDashboards.map((loaded) => loaded.insight),
+        ...(dashboards.data?.insights ?? []),
+      ].map((ins) => [ins.id, ins])
+    );
+    return DASHBOARD_DIRECTORY_26.map((entry) => live.get(entry.id) ?? entry);
+  }, [singleDashboards, dashboards.data]);
   const insightsById = useMemo(
     () => new Map(liveInsights.map((i) => [i.id, i])),
     [liveInsights]
   );
-
-  useEffect(() => {
-    if (!activeInsightId) {
-      setActiveInsightError(null);
-      setActiveInsightLoading(false);
-      return;
-    }
-    const existing = insightsById.get(activeInsightId);
-    if (existing && existing.dataSource === 'live') {
-      setActiveInsightError(null);
-      setActiveInsightLoading(false);
-      return;
-    }
-
-    let active = true;
-    setActiveInsightLoading(true);
-    setActiveInsightError(null);
-    fetchLiveInsightById(activeInsightId, activeInsightRetryNonce > 0)
-      .then((payload) => {
-        if (!active) return;
-        setLiveInsights((prev) => {
-          const exists = prev.some((item) => item.id === payload.insight.id);
-          return exists
-            ? prev.map((item) =>
-                item.id === payload.insight.id ? payload.insight : item
-              )
-            : [...prev, payload.insight];
-        });
-      })
-      .catch((err) => {
-        if (!active) return;
-        const info = classifyFetchError(err, 'this dashboard');
-        setActiveInsightError(info.userMessage);
-        setActiveInsightRetryable(info.retryable);
-      })
-      .finally(() => {
-        if (active) setActiveInsightLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [activeInsightId, insightsById, activeInsightRetryNonce]);
-
-  useEffect(() => {
-    if (!drawerOpen || liveCatalogGraph || graphFetchStartedRef.current) {
-      return;
-    }
-    graphFetchStartedRef.current = true;
-    setCatalogGraphLoading(true);
-    fetchLiveCatalogGraph(liveDdkIndex?.catalogDdkUrl)
-      .then((graph) => setLiveCatalogGraph(graph))
-      .catch((err) => {
-        console.warn('[useCivicAppBootstrap] live catalog graph fetch failed:', err);
-        graphFetchStartedRef.current = false;
-      })
-      .finally(() => setCatalogGraphLoading(false));
-  }, [drawerOpen, liveCatalogGraph, liveDdkIndex?.catalogDdkUrl]);
-
-  useEffect(() => {
-    if (!drawerOpen || federationGraph || federationFetchStartedRef.current) {
-      return;
-    }
-    federationFetchStartedRef.current = true;
-    setFederationLoading(true);
-    fetchFederationGraph()
-      .then((fed) => setFederationGraph(fed))
-      .catch((err) => {
-        console.warn('[useCivicAppBootstrap] federation graph fetch failed:', err);
-        federationFetchStartedRef.current = false;
-      })
-      .finally(() => setFederationLoading(false));
-  }, [drawerOpen, federationGraph]);
-
-  const retryInsights = useCallback(() => setInsightsRetryNonce((n) => n + 1), []);
-  const retryActivity = useCallback(() => setActivityRetryNonce((n) => n + 1), []);
-  const retryActiveInsight = useCallback(() => setActiveInsightRetryNonce((n) => n + 1), []);
-  const resetActiveInsightRetry = useCallback(() => setActiveInsightRetryNonce(0), []);
+  const activeInsight = useSingleDashboard(needs.dashboardId, insightsById, addSingleDashboard);
+  // The full set wins over a dashboard loaded alone, so its notice does too
+  const isInFullSet = dashboards.data?.insights.some((ins) => ins.id === needs.dashboardId);
+  const dashboardStaleData =
+    (isInFullSet
+      ? dashboards.data?.staleData
+      : singleDashboards.find((loaded) => loaded.insight.id === needs.dashboardId)?.staleData) ??
+    null;
 
   return {
-    liveDdkIndex,
+    liveDdkIndex: catalogIndex.data,
     liveInsights,
     insightsById,
-    insightsLoading,
-    insightsSlow,
-    insightsError,
-    insightsRetryable,
-    failedInsightCount,
-    retryInsights,
-    activeInsightLoading,
-    activeInsightSlow,
-    activeInsightError,
-    activeInsightRetryable,
-    retryActiveInsight,
-    resetActiveInsightRetry,
-    activityFeed,
-    activityLoading,
-    activitySlow,
-    activityError,
-    activityRetryable,
-    retryActivity,
-    topicsIndex,
+    dashboards,
+    failedInsightCount: dashboards.data?.failedIds?.length ?? 0,
+    ...activeInsight,
+    dashboardStaleData,
+    activity,
+    topics,
     topicsById,
-    topicsLoading,
-    topicsError,
-    retryTopics,
-    allPrecomputedTrails,
-    liveCatalogGraph,
-    catalogGraphLoading,
-    federationGraph,
-    federationLoading,
+    topicList,
+    allPrecomputedTrails: trails.data?.trails ?? NO_TRAILS,
+    liveCatalogGraph: catalogGraph.data,
+    catalogGraphLoading: catalogGraph.loading,
+    federationGraph: federation.data,
+    federationLoading: federation.loading,
   };
 }
+
+export type CivicAppData = ReturnType<typeof useCivicAppBootstrap>;

@@ -3,6 +3,7 @@ import { ArrowDown, Search } from 'lucide-react';
 import { useCivicNavigation } from '../context/CivicNavigationContext';
 import type { CivicDestination } from '../types/navigation';
 import {
+  buildAppRouteHash,
   buildDestinationHref,
   isPlainLeftClick,
   jumpToSectionById,
@@ -21,10 +22,12 @@ export interface ActionDestinationProps {
   searchLabelPrefix?: string;
 }
 
+const INTERNAL_LINK_CLASS =
+  'inline-flex min-h-11 sm:min-h-6 min-w-11 sm:min-w-6 items-center max-w-full rounded-sm text-link underline decoration-line underline-offset-2 hover:decoration-accent-line transition-colors';
+
 function isSafeExternalHref(rawUrl: string): boolean {
   const trimmed = rawUrl.trim();
   if (!trimmed) return false;
-  if (trimmed.startsWith('#/')) return true;
   try {
     const parsed = new URL(trimmed);
     return parsed.protocol === 'https:' || parsed.protocol === 'http:';
@@ -68,21 +71,36 @@ export function ActionDestination({
       destination.label ??
       (searchLabelPrefix ? `${searchLabelPrefix} ${text}` : text);
     return (
-      <button
-        type="button"
+      <a
+        href={buildAppRouteHash({ kind: 'results', query: destination.query })}
         onClick={(e) => {
           e.stopPropagation();
-          nav?.openSearch(destination.query);
+          if (!nav || !isPlainLeftClick(e)) return;
+          e.preventDefault();
+          nav.openSearch(destination.query);
         }}
         className={`inline-flex min-h-11 sm:min-h-0 sm:h-9 items-center gap-1.5 rounded-md border border-line-strong bg-card px-2.5 py-1 font-sans text-sm font-medium text-ink no-underline transition-colors hover:border-accent-line hover:bg-subtle cursor-pointer ${className}`.trim()}
       >
         <Search className="h-3.5 w-3.5 shrink-0 text-link" aria-hidden="true" />
         <span>{children ?? visibleLabel}</span>
-      </button>
+      </a>
     );
   }
 
   if (destination.kind === 'external') {
+    const inAppHref = destination.url.trim();
+    if (inAppHref.startsWith('#/')) {
+      // The server marks some addresses inside this site as external; they stay in this tab
+      return (
+        <a
+          href={inAppHref}
+          onClick={(e) => e.stopPropagation()}
+          className={`${INTERNAL_LINK_CLASS} ${accent ? 'font-mono civic-id-wrap' : ''} ${className}`.trim()}
+        >
+          <span>{children ?? text}</span>
+        </a>
+      );
+    }
     if (!isSafeExternalHref(destination.url)) {
       return (
         <span className={fallbackClassName || className}>
@@ -154,7 +172,7 @@ export function ActionDestination({
           nav.navigateToDestination(destination);
         }
       }}
-      className={`inline-flex min-h-11 sm:min-h-6 min-w-11 sm:min-w-6 items-center max-w-full rounded-sm text-link underline decoration-line underline-offset-2 hover:decoration-accent-line transition-colors ${
+      className={`${INTERNAL_LINK_CLASS} ${
         accent ? 'font-mono civic-id-wrap' : ''
       } ${className}`.trim()}
     >

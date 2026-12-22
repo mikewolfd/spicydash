@@ -11,6 +11,7 @@ interface ModalProps {
 // Native modal focus containment, Escape, focus restoration and inert background.
 export function Modal({ titleId, descriptionId, side, onClose, children }: ModalProps) {
   const ref = useRef<HTMLDialogElement>(null);
+  const pressBeganOnBackdropRef = useRef(false);
   useLayoutEffect(() => {
     const element = ref.current!;
     element.showModal();
@@ -30,8 +31,12 @@ export function Modal({ titleId, descriptionId, side, onClose, children }: Modal
             ? 'flex h-full justify-end'
             : 'flex h-full items-center justify-center p-4'
         }
+        onMouseDown={(event) => {
+          pressBeganOnBackdropRef.current = event.target === event.currentTarget;
+        }}
         onClick={(event) => {
-          if (event.target === event.currentTarget) onClose();
+          // Dragging a text selection out of the box also ends in a click here
+          if (event.target === event.currentTarget && pressBeganOnBackdropRef.current) onClose();
         }}
       >
         {children}
