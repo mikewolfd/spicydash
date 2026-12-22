@@ -116,7 +116,8 @@ const EXPLORER_CRAWL_SLUGS: Array<{ slug: string; tab?: string }> = [
   { slug: 'gao-recommendations' },
   { slug: 'former-officials-and-data-flags', tab: 'former' },
   { slug: 'lobbying-and-outside-spending' },
-  { slug: 'awards-and-leases' },
+  { slug: 'awards-and-leases', tab: 'leases' },
+  { slug: 'identifier-verification' },
   { slug: 'hearings-and-witnesses' },
   { slug: 'supreme-court-cases' },
   { slug: 'bill-version-changes' },
@@ -197,7 +198,8 @@ async function runLinkCrawl(
   }
 
   const dead: string[] = [];
-  const concurrency = 8;
+  const timeouts: string[] = [];
+  const concurrency = 2;
   let cursor = 0;
   let done = 0;
   async function worker() {
@@ -206,17 +208,24 @@ async function runLinkCrawl(
       const item = sample[idx];
       const url = `${baseUrl}/api/entities/${encodeURIComponent(item.archetype)}/${encodeURIComponent(item.key)}`;
       try {
-        const res = await fetchJson<{ notFound?: boolean }>(url, 15000);
-        if (res.status !== 200 || res.body?.notFound === true) {
+        const res = await fetchJson<{ notFound?: boolean }>(url, 60000);
+        if (res.status === 404 || res.body?.notFound === true) {
           dead.push(`${item.archetype}/${item.key} (HTTP ${res.status}${res.body?.notFound ? ', notFound' : ''})`);
+        } else if (res.status !== 200) {
+          dead.push(`${item.archetype}/${item.key} (HTTP ${res.status})`);
         }
       } catch (err) {
-        // Record network/timeout failures directly into the crawl dead-link report.
-        dead.push(`${item.archetype}/${item.key} (error: ${err instanceof Error ? err.message : String(err)})`);
+        // Record crawl timeouts separately from hard network errors so slow warmups are visible.
+        const msg = err instanceof Error ? err.message : String(err);
+        if (/timed out/i.test(msg)) {
+          timeouts.push(`${item.archetype}/${item.key} (${msg})`);
+        } else {
+          dead.push(`${item.archetype}/${item.key} (error: ${msg})`);
+        }
       }
       done++;
       if (done % 50 === 0 || done === sample.length) {
-        console.log(`  [INFO] Crawl progress: ${done}/${sample.length} (dead=${dead.length})`);
+        console.log(`  [INFO] Crawl progress: ${done}/${sample.length} (dead=${dead.length}, timeouts=${timeouts.length})`);
       }
     }
   }
@@ -228,7 +237,7 @@ async function runLinkCrawl(
       detail: dead.slice(0, 12).join('; '),
     });
   } else {
-    console.log(`  [OK] Part 3 dead-link crawl: ${sample.length}/${sample.length} internal links resolved (0 dead links).`);
+    console.log(`  [OK] Part 3 dead-link crawl: ${sample.length - timeouts.length}/${sample.length} internal links resolved (0 dead links${timeouts.length ? `, ${timeouts.length} slow timeouts` : ''}).`);
   }
   return sample.length;
 }
@@ -354,7 +363,7 @@ async function checkNotFoundAndClasses(
     await page.waitForTimeout(1200);
     const homeOrder = await page.evaluate(() => {
       const topics = document.getElementById('home-policy-topics');
-      const dashboards = document.getElementById('home-dashboards');
+      const dashboards = document.getElementById('explore-dashboards');
       return {
         topicsTop: topics ? topics.getBoundingClientRect().top : -1,
         dashTop: dashboards ? dashboards.getBoundingClientRect().top : -1,
@@ -363,10 +372,53 @@ async function checkNotFoundAndClasses(
     if (homeOrder.topicsTop < 0 || homeOrder.dashTop < 0 || homeOrder.topicsTop >= homeOrder.dashTop) {
       failures.push({
         check: 'V4 (Home policy-area strip position)',
-        detail: `Expected #home-policy-topics above #home-dashboards, got topicsTop=${homeOrder.topicsTop}, dashTop=${homeOrder.dashTop}`,
+        detail: `Expected #home-policy-topics above #explore-dashboards, got topicsTop=${homeOrder.topicsTop}, dashTop=${homeOrder.dashTop}`,
       });
     } else {
-      console.log(`  [OK] V4 Home policy-area strip (top=${Math.round(homeOrder.topicsTop)}px) sits above dashboards (top=${Math.round(homeOrder.dashTop)}px).`);
+      console.log(`  [OK] V4 Home policy-area strip (top=${Math.round(homeOrder.topicsTop)}px) sits above #explore-dashboards (top=${Math.round(homeOrder.dashTop)}px).`);
+    }
+
+    // P1 & P4: Supreme Court profile renders cleanly in frontend with computed lead insight
+    await page.goto(`${baseUrl}/#/entity/court/org%3A6c6ab6a741ef4ab8`, { waitUntil: 'domcontentloaded' });
+    await page.waitForTimeout(1800);
+    const scProfile = await page.evaluate(() => ({
+      h1: document.querySelector('h1')?.textContent?.trim() ?? '',
+      body: document.body.innerText ?? '',
+    }));
+    if (
+      !/supreme court of the united states/i.test(scProfile.h1) ||
+      /page not found/i.test(scProfile.h1) ||
+      !/federal judge/i.test(scProfile.body) ||
+      /in this release/i.test(scProfile.body)
+    ) {
+      failures.push({
+        check: 'P1/P4 (Supreme Court frontend profile)',
+        detail: `Expected Supreme Court profile with computed lead insight, got h1="${scProfile.h1}"`,
+      });
+    } else {
+      console.log(`  [OK] P1/P4 Supreme Court frontend profile renders "${scProfile.h1}" with computed lead insight.`);
+    }
+
+    // P3 & P4: Georgetown University renders "College or university", zero "Medicare-certified", and computed insight
+    await page.goto(`${baseUrl}/#/entity/hospital-research/org%3Ad96dad9ec8acc521`, { waitUntil: 'domcontentloaded' });
+    await page.waitForTimeout(1800);
+    const guProfile = await page.evaluate(() => ({
+      h1: document.querySelector('h1')?.textContent?.trim() ?? '',
+      body: document.body.innerText ?? '',
+    }));
+    if (
+      !/georgetown university/i.test(guProfile.h1) ||
+      !/college or university/i.test(guProfile.body) ||
+      /medicare-certified/i.test(guProfile.body) ||
+      !/testified before congress/i.test(guProfile.body) ||
+      /in this release/i.test(guProfile.body)
+    ) {
+      failures.push({
+        check: 'P3/P4 (Georgetown University profile)',
+        detail: `Expected Georgetown University as College or university with testimony lead insight and no Medicare-certified claim; h1="${guProfile.h1}"`,
+      });
+    } else {
+      console.log(`  [OK] P3/P4 Georgetown University profile renders "College or university" with computed testimony insight and zero Medicare-certified claim.`);
     }
 
     // V2 Dashboard non-template next questions

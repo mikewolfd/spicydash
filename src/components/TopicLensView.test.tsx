@@ -47,7 +47,7 @@ const SAMPLE_BRIEFING: TopicBriefingPayload = {
     sponsors: 'No sponsor rows.',
     agencies: 'No agency rows.',
     rules: 'No regulatory review rows.',
-    lobbying: 'No lobbying issue code maps directly to Health in this release.',
+    lobbying: 'No lobbying issue code maps directly to Health in our data.',
     dashboards: 'No related dashboards.',
   },
   nextQuestions: [

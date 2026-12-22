@@ -62,7 +62,7 @@ export function transformForeignFootprint(
     cardSummary: `See which countries appear most often in foreign agent registrations. Compare contributions reported separately in Senate lobbying filings.`,
     whyItMatters: `Foreign principals registered under DOJ FARA and foreign-affiliated entities disclosed in Senate lobbying reports.`,
     takeaways: [
-      `${principals.totalRows.toLocaleString('en-US')} FARA foreign principal records and ${registrantCount.toLocaleString('en-US')} registrant records are in this release.`,
+      `${principals.totalRows.toLocaleString('en-US')} FARA foreign principal records and ${registrantCount.toLocaleString('en-US')} registrant records are in our data.`,
       `${noTerminationRows.length.toLocaleString('en-US')} FARA principal rows have no termination date reported; absence of a termination date does not mean a registration is currently active.`,
       `${foreignLobby.totalRows.toLocaleString('en-US')} foreign-entity entries appear in Senate lobbying disclosures.`,
     ],

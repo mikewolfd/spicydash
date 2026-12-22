@@ -39,33 +39,77 @@ export interface ParsedDistrictQuery {
   displayLabel: string;
 }
 
+const NON_VOTING_DELEGATE_STATES = new Set(['DC', 'PR']);
+
+function buildParsedDistrict(
+  abbr: string,
+  st: { name: string; fips: string },
+  num: number,
+  ordinal: (n: number) => string
+): ParsedDistrictQuery | null {
+  const normalizedNum = num === 98 && NON_VOTING_DELEGATE_STATES.has(abbr) ? 0 : num;
+  if (!Number.isInteger(normalizedNum) || normalizedNum < 0 || normalizedNum > 53) {
+    return null;
+  }
+  const pad = String(normalizedNum).padStart(2, '0');
+  return {
+    stateAbbr: abbr,
+    stateName: st.name,
+    stateFips: st.fips,
+    districtPadded: pad,
+    districtNum: normalizedNum,
+    geoid: `${st.fips}${pad}`,
+    displayLabel:
+      normalizedNum === 0
+        ? `${st.name} At-Large Congressional District`
+        : `${st.name}'s ${ordinal(normalizedNum)} Congressional District`,
+  };
+}
+
+/**
+ * Normalizes a state + raw congressional district string (including 4-digit Census/GSA
+ * FIPS+district GEOIDs such as VA + "5108" -> "VA-08" or DC + "1198" -> "DC-00") into
+ * a canonical place-district route key, or null when invalid.
+ */
+export function normalizeCongressionalDistrictKey(
+  stateAbbr: string,
+  rawDistrict: string
+): { key: string; display: string } | null {
+  const st = stateAbbr.trim().toUpperCase();
+  const raw = rawDistrict.trim().toUpperCase();
+  const stMeta = US_STATE_BY_ABBR[st];
+  if (!stMeta || !raw) return null;
+
+  let code = raw;
+  if (/^\d{4}$/.test(raw) && raw.startsWith(stMeta.fips)) {
+    code = raw.slice(2);
+  }
+  const parsed = parseDistrictCode(`${st}-${code}`);
+  if (!parsed || !parsed.districtPadded) return null;
+  const key = `${parsed.stateAbbr}-${parsed.districtPadded}`;
+  const display = parsed.districtNum === 0 ? `${parsed.stateAbbr}-AL` : key;
+  return { key, display };
+}
+
 export function parseDistrictCode(raw: string | null | undefined): ParsedDistrictQuery | null {
   const cleaned = String(raw ?? '').replace(/\s+/g, ' ').trim();
   if (!cleaned) return null;
 
   const ordinal = (n: number): string => (n === 0 ? 'At-Large' : formatOrdinal(n));
 
-  // Match "CA01", "CA-01", "CA 1", "MS03", "DE-AL", "AK-00"
-  const abbrDist = cleaned.match(/^([A-Za-z]{2})[\s-]?(\d{1,2}|AL)$/i);
+  // Match "CA01", "CA-01", "CA 1", "MS03", "DE-AL", "AK-00", or 4-digit FIPS+dist "VA-5108", "DC-1198"
+  const abbrDist = cleaned.match(/^([A-Za-z]{2})[\s-]?(\d{1,2}|\d{4}|AL)$/i);
   if (abbrDist) {
     const abbr = abbrDist[1].toUpperCase();
     const st = US_STATE_BY_ABBR[abbr];
     if (st) {
-      const distRaw = abbrDist[2].toUpperCase();
+      let distRaw = abbrDist[2].toUpperCase();
+      if (/^\d{4}$/.test(distRaw)) {
+        if (!distRaw.startsWith(st.fips)) return null;
+        distRaw = distRaw.slice(2);
+      }
       const num = distRaw === 'AL' ? 0 : Number(distRaw);
-      const pad = String(num).padStart(2, '0');
-      return {
-        stateAbbr: abbr,
-        stateName: st.name,
-        stateFips: st.fips,
-        districtPadded: pad,
-        districtNum: num,
-        geoid: `${st.fips}${pad}`,
-        displayLabel:
-          num === 0
-            ? `${st.name} At-Large Congressional District`
-            : `${st.name}'s ${ordinal(num)} Congressional District`,
-      };
+      return buildParsedDistrict(abbr, st, num, ordinal);
     }
   }
 

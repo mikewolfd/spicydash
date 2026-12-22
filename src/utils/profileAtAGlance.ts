@@ -144,6 +144,161 @@ function recordsSentence(items: Array<string | null | undefined>, suffix: string
   return joined ? ` Loaded records include ${joined}${suffix}.` : '';
 }
 
+function extractAsOfDateLabel(dossier: LiveArchetypeDossier): string | null {
+  if (dossier.staleData?.asOf) {
+    const formatted = formatDateToken(dossier.staleData.asOf);
+    if (formatted) return formatted;
+  }
+  for (const stat of dossier.stats) {
+    const m = stat.scopeNote?.match(/\bas of\s+([A-Za-z]+\s+\d{1,2},\s+\d{4}|\d{4}-\d{2}-\d{2})/i);
+    if (m) {
+      return formatDateToken(m[1]) ?? m[1];
+    }
+  }
+  const plainMatch = dossier.plainSummary?.match(
+    /\bas of\s+([A-Za-z]+\s+\d{1,2},\s+\d{4}|\d{4}-\d{2}-\d{2})/i
+  );
+  if (plainMatch) {
+    return formatDateToken(plainMatch[1]) ?? plainMatch[1];
+  }
+  return null;
+}
+
+function latestRelationshipDateLabel(
+  rels: LiveArchetypeDossier['relationships']
+): string | null {
+  let maxIso = '';
+  for (const rel of rels) {
+    for (const raw of [rel.validFrom, rel.validThrough]) {
+      const m = raw?.match(/\b((?:17|18|19|20)\d{2}-\d{2}-\d{2})\b/);
+      if (m && m[1] > maxIso) maxIso = m[1];
+    }
+  }
+  return maxIso ? formatDateToken(maxIso) : null;
+}
+
+function expandCourtDistrict(raw: string): string {
+  return raw
+    .replace(/\bN\.D\.\s*/g, 'Northern District of ')
+    .replace(/\bS\.D\.\s*/g, 'Southern District of ')
+    .replace(/\bE\.D\.\s*/g, 'Eastern District of ')
+    .replace(/\bW\.D\.\s*/g, 'Western District of ')
+    .replace(/\bC\.D\.\s*/g, 'Central District of ')
+    .replace(/\bM\.D\.\s*/g, 'Middle District of ')
+    .replace(/\bD\.\s*/g, 'District of ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function buildCourtAtAGlance(d: LiveArchetypeDossier): string {
+  const state = findIdentifier(d, /^state$/i);
+  const courtKind = /bankruptcy\s+court/i.test(d.title)
+    ? 'Federal bankruptcy court'
+    : /court\s+of\s+appeals/i.test(d.title)
+      ? 'Federal appeals court'
+      : /district\s+court/i.test(d.title)
+        ? 'Federal district court'
+        : /supreme\s+court/i.test(d.title)
+          ? 'Supreme court'
+          : 'Court';
+  const districtPart = d.title.includes(',')
+    ? expandCourtDistrict(d.title.slice(d.title.indexOf(',') + 1))
+    : state ?? '';
+  const qualifier = districtPart ? ` (${districtPart})` : '';
+  const asOf = extractAsOfDateLabel(d);
+  const asOfClause = asOf ? `, as of ${asOf}` : '';
+
+  const judgeRels = d.relationships.filter(
+    (r) => r.relationshipType === 'judge_of' || r.relationshipType === 'appointed_to'
+  );
+  const distinctJudges = new Set(judgeRels.map((r) => r.subjectId || r.subjectLabel).filter(Boolean));
+  const activeJudges = new Set(
+    judgeRels.filter((r) => r.isCurrent).map((r) => r.subjectId || r.subjectLabel).filter(Boolean)
+  );
+  const testifiedRels = d.relationships.filter((r) => r.relationshipType === 'testified_representing');
+  const linkedStatNum = parseNum(statComplete(d.stats, /linked records/i));
+  const totalLinks = Math.max(d.relationships.length, linkedStatNum ?? 0);
+
+  if (distinctJudges.size > 0) {
+    const latestJudgeDate = latestRelationshipDateLabel(judgeRels);
+    const judgeDetail = joinComma([
+      activeJudges.size > 0 ? `${activeJudges.size.toLocaleString('en-US')} listed active` : null,
+      latestJudgeDate ? `latest appointment ${latestJudgeDate}` : null,
+    ]);
+    const testimonyClause =
+      testifiedRels.length > 0
+        ? ` and ${testifiedRels.length.toLocaleString('en-US')} congressional testimony ${testifiedRels.length === 1 ? 'appearance' : 'appearances'}`
+        : '';
+    const sourceLabel =
+      testifiedRels.length > 0
+        ? 'Federal Judicial Center and congressional hearings'
+        : 'Federal Judicial Center and Senate nominations';
+    return `${courtKind}${qualifier}. Links ${distinctJudges.size.toLocaleString('en-US')} federal ${distinctJudges.size === 1 ? 'judge' : 'judges'}${judgeDetail ? ` (${judgeDetail})` : ''}${testimonyClause} across ${totalLinks.toLocaleString('en-US')} linked ${totalLinks === 1 ? 'record' : 'records'} (${sourceLabel}${asOfClause}).`;
+  }
+
+  if (testifiedRels.length > 0) {
+    const latestTestimony = latestRelationshipDateLabel(testifiedRels);
+    return `${courtKind}${qualifier}. Representatives testified before Congress ${testifiedRels.length.toLocaleString('en-US')} ${testifiedRels.length === 1 ? 'time' : 'times'}${latestTestimony ? `, most recently on ${latestTestimony}` : ''} (Congressional hearings and public entities registry${asOfClause}).`;
+  }
+
+  if (totalLinks > 0) {
+    const latestDate = latestRelationshipDateLabel(d.relationships);
+    return `${courtKind}${qualifier}. Includes ${totalLinks.toLocaleString('en-US')} linked ${totalLinks === 1 ? 'record' : 'records'}${yearCoverageSuffix(d)}${latestDate ? `, most recently dated ${latestDate}` : ''} (Public entities registry${asOfClause}).`;
+  }
+
+  return `${courtKind}${qualifier} in the public records directory${asOf ? ` (as of ${asOf})` : ''}. No linked judge or case records are matched in our data.`;
+}
+
+function buildHospitalResearchAtAGlance(d: LiveArchetypeDossier): string {
+  const ccn = findIdentifier(d, /ccn/i);
+  const isCmsHospital = Boolean(ccn) || /hospital_cost_reports/i.test(d.servingTable ?? '');
+
+  if (isCmsHospital) {
+    const cohort = findIdentifier(d, /cohort/i);
+    const meta = [ccn ? `CMS CCN ${ccn}` : null, cohort ? `${cohort} cohort` : null]
+      .filter(Boolean)
+      .join(', ');
+    const reports = countNoun(statComplete(d.stats, /cost reports/i), 'CMS cost report');
+    const measures = countNoun(statComplete(d.stats, /financial measures/i), 'financial measure');
+    const extra = recordsSentence([reports, measures], yearCoverageSuffix(d));
+    return `Medicare-certified hospital${meta ? ` (${meta})` : ''}.${extra}`;
+  }
+
+  const rawLabel = stripProfileWord(d.archetypeLabel || '');
+  const recordClass =
+    rawLabel && !/^hospital(?:\s+or|\s*\/)\s*research center$/i.test(rawLabel)
+      ? rawLabel
+      : 'Education or health organization';
+  const state = findIdentifier(d, /^state$/i);
+  const ein = findIdentifier(d, /ein/i);
+  const meta = [state, ein ? `EIN ${ein}` : null].filter(Boolean).join(', ');
+  const head = `${recordClass}${meta ? ` (${meta})` : ''}`;
+  const asOf = extractAsOfDateLabel(d);
+  const asOfClause = asOf ? `, as of ${asOf}` : '';
+
+  const testifiedRels = d.relationships.filter((r) => r.relationshipType === 'testified_representing');
+  const testifiedStatNum = parseNum(statComplete(d.stats, /testimony/i));
+  const testifiedTotal = Math.max(testifiedRels.length, testifiedStatNum ?? 0);
+  const linkedStatNum = parseNum(statComplete(d.stats, /linked records/i));
+  const totalLinks = Math.max(d.relationships.length, linkedStatNum ?? 0);
+
+  if (testifiedTotal > 0) {
+    const distinctWitnesses = new Set(
+      testifiedRels.map((r) => r.subjectId || r.subjectLabel).filter(Boolean)
+    ).size;
+    const latestTestimony = latestRelationshipDateLabel(testifiedRels);
+    const otherCount = Math.max(0, totalLinks - testifiedTotal);
+    return `${head}. Representatives testified before Congress ${testifiedTotal.toLocaleString('en-US')} ${testifiedTotal === 1 ? 'time' : 'times'}${distinctWitnesses > 1 ? ` (${distinctWitnesses.toLocaleString('en-US')} distinct witnesses)` : ''}${latestTestimony ? `, most recently on ${latestTestimony}` : ''}${otherCount > 0 ? `, alongside ${otherCount.toLocaleString('en-US')} other linked ${otherCount === 1 ? 'record' : 'records'}` : ''} (Congressional hearings and public entities registry${asOfClause}).`;
+  }
+
+  if (totalLinks > 0) {
+    const latestDate = latestRelationshipDateLabel(d.relationships);
+    return `${head}. Links ${totalLinks.toLocaleString('en-US')} public ${totalLinks === 1 ? 'record' : 'records'}${latestDate ? `, most recently dated ${latestDate}` : ''} (Public entities registry${asOfClause}).`;
+  }
+
+  return `${head}. Listed in the public entities registry${asOf ? ` (as of ${asOf})` : ''}, with no linked congressional testimony or lobbying records in our data.`;
+}
+
 type ProfileSummaryBuilder = (dossier: LiveArchetypeDossier) => string;
 
 const PROFILE_SUMMARY_TEMPLATES: Record<EntityArchetypeId, ProfileSummaryBuilder> = {
@@ -231,36 +386,7 @@ const PROFILE_SUMMARY_TEMPLATES: Record<EntityArchetypeId, ProfileSummaryBuilder
     );
     return `Healthcare provider${meta ? ` (${meta})` : ''}.${extra}`;
   },
-  court: (d) => {
-    const state = findIdentifier(d, /^state$/i);
-    const linked = countNoun(statComplete(d.stats, /linked records/i), 'linked record');
-    const extra = recordsSentence([linked], yearCoverageSuffix(d));
-    const expandDistrict = (raw: string): string =>
-      raw
-        .replace(/\bN\.D\.\s*/g, 'Northern District of ')
-        .replace(/\bS\.D\.\s*/g, 'Southern District of ')
-        .replace(/\bE\.D\.\s*/g, 'Eastern District of ')
-        .replace(/\bW\.D\.\s*/g, 'Western District of ')
-        .replace(/\bC\.D\.\s*/g, 'Central District of ')
-        .replace(/\bM\.D\.\s*/g, 'Middle District of ')
-        .replace(/\bD\.\s*/g, 'District of ')
-        .replace(/\s+/g, ' ')
-        .trim();
-    const courtKind = /bankruptcy\s+court/i.test(d.title)
-      ? 'Federal bankruptcy court'
-      : /court\s+of\s+appeals/i.test(d.title)
-        ? 'Federal appeals court'
-        : /district\s+court/i.test(d.title)
-          ? 'Federal district court'
-          : /supreme\s+court/i.test(d.title)
-            ? 'Supreme court'
-            : 'Court';
-    const districtPart = d.title.includes(',')
-      ? expandDistrict(d.title.slice(d.title.indexOf(',') + 1))
-      : state ?? '';
-    const qualifier = districtPart ? ` (${districtPart})` : '';
-    return `${courtKind}${qualifier} in the public records directory${!extra ? yearCoverageSuffix(d) : ''}.${extra || ' No linked judge or case records are matched in this release.'}`;
-  },
+  court: (d) => buildCourtAtAGlance(d),
   'corporate-family': (d) => {
     const rawLabel = stripProfileWord(d.archetypeLabel || '');
     const subFirst = stripProfileWord(splitSubtitle(d)[0] || '');
@@ -323,15 +449,7 @@ const PROFILE_SUMMARY_TEMPLATES: Record<EntityArchetypeId, ProfileSummaryBuilder
     );
     return `${kind}${meta ? ` (${meta})` : ''}.${extra}`;
   },
-  'hospital-research': (d) => {
-    const ccn = findIdentifier(d, /ccn/i);
-    const cohort = findIdentifier(d, /cohort/i);
-    const meta = [ccn ? `CMS CCN ${ccn}` : null, cohort ? `${cohort} cohort` : null].filter(Boolean).join(', ');
-    const reports = countNoun(statComplete(d.stats, /cost reports/i), 'CMS cost report');
-    const measures = countNoun(statComplete(d.stats, /financial measures/i), 'financial measure');
-    const extra = recordsSentence([reports, measures], yearCoverageSuffix(d));
-    return `Medicare-certified hospital${meta ? ` (${meta})` : ''}.${extra}`;
-  },
+  'hospital-research': (d) => buildHospitalResearchAtAGlance(d),
   'federal-agency': (d) => {
     const kind = stripProfileWord(d.archetypeLabel || 'Federal agency');
     const parts = splitSubtitle(d);

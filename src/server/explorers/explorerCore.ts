@@ -325,8 +325,8 @@ export function buildLifecycleExplorerDataset(
       evidence: ev.evidence ? ev.evidence.slice(0, 140) : '—',
     },
     cellDestinations: {
-      ...(ev.entityDestination ? { entity: ev.entityDestination } : {}),
-      ...(ev.relatedDestination ? { related: ev.relatedDestination } : {}),
+      entity: ev.entityDestination ?? { kind: 'none' },
+      ...(ev.relatedDestination ? { related: ev.relatedDestination } : { related: { kind: 'none' } }),
     },
     sortValues: { date: ev.date || '' },
   }));

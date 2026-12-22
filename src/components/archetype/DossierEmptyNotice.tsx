@@ -30,7 +30,7 @@ export function DossierEmptyNotice({
       <h2 className="font-editorial font-normal text-xl text-ink">
         {dossier.notFound
           ? `No matching ${getRecordTypeLabel(dossier.archetype)} found`
-          : 'No linked records in this release'}
+          : 'No linked records in our data'}
       </h2>
       <p className="mt-1.5 text-sm leading-relaxed text-ink-secondary max-w-2xl">
         {dossier.notFound

@@ -88,12 +88,17 @@ export function DossierHeader({
   const TypeIcon = typeVisual.Icon;
   const defaultTypeLabel = getCapitalizedRecordTypeLabel(dossier.archetype, 1);
   const specificLabel = dossier.archetypeLabel?.replace(/\s+profile$/i, '').trim();
-  const typeLabel =
-    dossier.archetype === 'corporate-family' &&
-    specificLabel &&
-    !/^(?:company|company and parent group|organization)$/i.test(specificLabel)
-      ? specificLabel
-      : defaultTypeLabel;
+  const useSpecificLabel =
+    Boolean(specificLabel) &&
+    (dossier.archetype === 'corporate-family' ||
+      dossier.archetype === 'hospital-research' ||
+      dossier.archetype === 'court' ||
+      dossier.archetype === 'pac-committee' ||
+      dossier.archetype === 'nonprofit-527') &&
+    !/^(?:company|company and parent group|organization|hospital or research center|hospital\s*\/\s*research center)$/i.test(
+      specificLabel ?? ''
+    );
+  const typeLabel = useSpecificLabel && specificLabel ? specificLabel : defaultTypeLabel;
   const mergedSummary = buildProfileAtAGlance(dossier);
   const rawSubtitle = (dossier.subtitle ?? '').trim();
   const isCompactMetaSubtitle =

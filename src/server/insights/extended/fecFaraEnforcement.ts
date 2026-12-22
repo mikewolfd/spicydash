@@ -90,7 +90,7 @@ export function transformFecFaraEnforcement(
       id: 'fec-enforcement-by-type',
       title: 'FEC legal matters by type',
       subtitle:
-        'Counts cover the matters in this release. The FEC may have additional cases.',
+        'Counts cover the matters in our data. The FEC may have additional cases.',
       sourceTable: 'fec_legal_matters',
       primarySeriesName: 'Matters',
       unit: 'count',

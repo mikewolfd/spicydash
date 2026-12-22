@@ -312,17 +312,17 @@ const ARCHETYPE_AUTHORITY: Record<EntityArchetypeId, number> = {
   'bill-diff': 86,
   'executive-order': 85,
   'court-case': 84,
-  court: 76,
+  court: 82,
   'member-of-congress': 82,
   'congressional-committee': 78,
   'corporate-family': 75,
   'federal-rule': 72,
   'usc-section': 70,
   'federal-judge': 68,
+  'hospital-research': 66,
   'executive-official': 64,
   'atlas-concept': 62,
   'place-district': 60,
-  'hospital-research': 54,
   'healthcare-provider': 52,
   'foreign-principal': 50,
   'nonprofit-527': 45,
@@ -333,42 +333,18 @@ const ARCHETYPE_AUTHORITY: Record<EntityArchetypeId, number> = {
 };
 
 const FIRST_NAME_NICKNAME_GROUPS: readonly (readonly string[])[] = [
-  ['bernie', 'bernard'],
-  ['ted', 'rafael', 'theodore', 'edward'],
-  ['chuck', 'charles', 'charlie'],
-  ['mike', 'michael'],
-  ['bob', 'rob', 'bobby', 'robert'],
-  ['bill', 'billy', 'will', 'william'],
-  ['dick', 'rick', 'rich', 'richard'],
-  ['jim', 'jimmy', 'james'],
-  ['joe', 'joseph'],
-  ['tom', 'tommy', 'thomas'],
-  ['liz', 'beth', 'elizabeth'],
-  ['mitch', 'addison', 'mitchell'],
-  ['pat', 'patrick', 'patricia'],
-  ['chris', 'christopher'],
-  ['dan', 'danny', 'daniel'],
-  ['sam', 'samuel'],
-  ['ed', 'eddie', 'edward'],
-  ['tim', 'timothy'],
-  ['steve', 'steven', 'stephen'],
-  ['matt', 'matthew'],
-  ['ben', 'benjamin'],
-  ['al', 'albert', 'alan'],
-  ['ron', 'ronald'],
-  ['don', 'donald'],
-  ['pete', 'peter'],
-  ['tony', 'anthony'],
-  ['nick', 'nicholas'],
-  ['greg', 'gregory'],
-  ['jeff', 'jeffrey'],
-  ['dave', 'david'],
-  ['andy', 'andrew'],
-  ['josh', 'joshua'],
-  ['ken', 'kenneth'],
-  ['larry', 'lawrence'],
-  ['jerry', 'gerald'],
-  ['alex', 'alexander', 'alexandria'],
+  ['bernie', 'bernard'], ['ted', 'rafael', 'theodore', 'edward'], ['chuck', 'charles', 'charlie'],
+  ['mike', 'michael'], ['bob', 'rob', 'bobby', 'robert'], ['bill', 'billy', 'will', 'william'],
+  ['dick', 'rick', 'rich', 'richard'], ['jim', 'jimmy', 'james'], ['joe', 'joseph'],
+  ['tom', 'tommy', 'thomas'], ['liz', 'beth', 'elizabeth'], ['mitch', 'addison', 'mitchell'],
+  ['pat', 'patrick', 'patricia'], ['chris', 'christopher'], ['dan', 'danny', 'daniel'],
+  ['sam', 'samuel'], ['ed', 'eddie', 'edward'], ['tim', 'timothy'],
+  ['steve', 'steven', 'stephen'], ['matt', 'matthew'], ['ben', 'benjamin'],
+  ['al', 'albert', 'alan'], ['ron', 'ronald'], ['don', 'donald'],
+  ['pete', 'peter'], ['tony', 'anthony'], ['nick', 'nicholas'],
+  ['greg', 'gregory'], ['jeff', 'jeffrey'], ['dave', 'david'],
+  ['andy', 'andrew'], ['josh', 'joshua'], ['ken', 'kenneth'],
+  ['larry', 'lawrence'], ['jerry', 'gerald'], ['alex', 'alexander', 'alexandria'],
 ];
 
 const NICKNAME_MAP = new Map<string, Set<string>>();
@@ -423,6 +399,31 @@ function parseCongressNumber(subtitle: string): number {
   return m ? Number(m[1]) || 0 : 0;
 }
 
+const ORG_LINKED_WEIGHT_ARCHETYPES: ReadonlySet<EntityArchetypeId> = new Set([
+  'court',
+  'hospital-research',
+  'corporate-family',
+  'nonprofit-527',
+  'congressional-committee',
+]);
+
+function isSamRegistrantMatch(match: LiveSearchMatch): boolean {
+  if (/^SAM\.gov registrant$/i.test(match.archetypeLabel)) return true;
+  if (/Federal contractor \(SAM\.gov\)/i.test(match.subtitle)) return true;
+  return (
+    match.archetype === 'corporate-family' &&
+    /\bUEI\s+[A-Z0-9]{12}\b/i.test(match.subtitle) &&
+    !/\bSEC\s+CIK\b/i.test(match.subtitle)
+  );
+}
+
+function hasExactQuotedShortNameMatch(subtitle: string, normQ: string): boolean {
+  if (!normQ) return false;
+  const quoted = subtitle.match(/(?:Short name|Also known as|Doing business as)\s+[“"]([^”"]+)[”"]/i);
+  if (!quoted) return false;
+  return normalizeAliasKey(quoted[1]) === normQ;
+}
+
 function scoreCorporateMatch(normQ: string, match: LiveSearchMatch): number {
   const titleNorm = normalizeAliasKey(match.title);
   const titleNoThe = titleNorm.replace(/^the\s+/, '');
@@ -443,9 +444,7 @@ function scoreCorporateMatch(normQ: string, match: LiveSearchMatch): number {
   } else if (SUBSIDIARY_KEYWORDS.test(match.title) && !SUBSIDIARY_KEYWORDS.test(normQ)) {
     bonus -= 60;
   }
-  const linked = parseLinkedRecordCount(match.subtitle);
-  bonus += Math.min(linked, 40) * 1.5;
-  if (/\bSEC\s+CIK\b/i.test(match.subtitle)) bonus += 25;
+  if (/\bSEC\s+CIK\b/i.test(match.subtitle)) bonus += 35;
   return bonus;
 }
 
@@ -492,8 +491,25 @@ function scoreMatchRelevance(query: string, match: LiveSearchMatch, parsed: Pars
   else if (normQ.length >= 4 && (titleNorm.split(' ')[0] ?? '').startsWith(normQ)) score += 120;
   else if (match.aliasNote) score += 180;
 
+  // Exact short-name / official alias match (e.g. "Supreme Court" -> Supreme Court of the United States)
+  if (hasExactQuotedShortNameMatch(match.subtitle, normQ)) {
+    score += 200;
+  }
+
+  // Weight linked records across ALL organization, court, and research/university archetypes (P5)
+  const linked = parseLinkedRecordCount(match.subtitle);
+  if (ORG_LINKED_WEIGHT_ARCHETYPES.has(match.archetype) && linked > 0) {
+    score += Math.min(linked, 100) * 2.5;
+  }
+
   if (match.archetype === 'corporate-family') {
     score += scoreCorporateMatch(normQ, match);
+  }
+
+  // Demote unlinked or 1-link SAM.gov contractor stubs below canonical institutions/courts
+  if (isSamRegistrantMatch(match)) {
+    if (linked === 0) score -= 55;
+    else if (linked === 1) score -= 25;
   }
 
   // Demote court cases on plain company/word queries lacking legal-citation cues (A6)
@@ -522,9 +538,9 @@ function scoreMatchRelevance(query: string, match: LiveSearchMatch, parsed: Pars
     match.archetype !== 'federal-agency' &&
     match.archetype !== 'popular-act' &&
     /^[a-z]{2,8}$/.test(normQ) &&
+    !titleNorm.startsWith(`${normQ} `) &&
     (match.identifierMatched || computeOrgInitials(match.title).includes(normQ))
   ) {
-    const linked = parseLinkedRecordCount(match.subtitle);
     score += 220 + Math.min(linked, 50) * 4;
   }
 
@@ -684,7 +700,66 @@ export function rankAndDedupeSearchMatches(rawQuery: string, matches: LiveSearch
         })()
       : sorted;
 
-  return linkLawPairs(capped);
+  return groupSameNameSamRegistrations(linkLawPairs(capped));
+}
+
+/**
+ * When a primary non-SAM record (e.g. a university, court, federal agency, or SEC filer)
+ * shares an exact normalized name with one or more SAM.gov contractor registrations, roll
+ * those SAM.gov registrations under the primary result rather than repeating them as noise.
+ */
+function groupSameNameSamRegistrations(matches: LiveSearchMatch[]): LiveSearchMatch[] {
+  const primaryIndexByTitle = new Map<string, number>();
+  for (let i = 0; i < matches.length; i++) {
+    const m = matches[i];
+    if (isSamRegistrantMatch(m) || m.externalUrl) continue;
+    const normTitle = normalizeAliasKey(m.title);
+    if (normTitle && !primaryIndexByTitle.has(normTitle)) {
+      primaryIndexByTitle.set(normTitle, i);
+    }
+  }
+
+  if (primaryIndexByTitle.size === 0) return matches;
+
+  const groupedByPrimaryIdx = new Map<number, LiveSearchMatch[]>();
+  const absorbed = new Set<number>();
+
+  for (let i = 0; i < matches.length; i++) {
+    const m = matches[i];
+    if (!isSamRegistrantMatch(m) || m.externalUrl) continue;
+    const normTitle = normalizeAliasKey(m.title);
+    const primaryIdx = primaryIndexByTitle.get(normTitle);
+    if (primaryIdx === undefined || primaryIdx === i) continue;
+    const list = groupedByPrimaryIdx.get(primaryIdx) ?? [];
+    list.push(m);
+    groupedByPrimaryIdx.set(primaryIdx, list);
+    absorbed.add(i);
+  }
+
+  if (absorbed.size === 0) return matches;
+
+  const out: LiveSearchMatch[] = [];
+  for (let i = 0; i < matches.length; i++) {
+    if (absorbed.has(i)) continue;
+    const m = matches[i];
+    const sams = groupedByPrimaryIdx.get(i);
+    if (sams && sams.length > 0) {
+      const tag = `+${sams.length} SAM.gov registration${sams.length === 1 ? '' : 's'}`;
+      const subtitle = m.subtitle.includes('SAM.gov registration')
+        ? m.subtitle
+        : m.subtitle
+          ? `${m.subtitle} · ${tag}`
+          : tag;
+      out.push({
+        ...m,
+        subtitle,
+        groupedSamRegistrations: sams,
+      });
+    } else {
+      out.push(m);
+    }
+  }
+  return out;
 }
 
 function linkLawPairs(matches: LiveSearchMatch[]): LiveSearchMatch[] {

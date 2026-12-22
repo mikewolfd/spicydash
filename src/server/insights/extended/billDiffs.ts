@@ -65,7 +65,7 @@ export function transformBillDiffs(
   const billCount = new Set(
     diffs.rows.map((row) => str(row.bill_id)).filter(Boolean)
   ).size;
-  const diffScopeLabel = `across all ${diffs.totalRows.toLocaleString('en-US')} version comparisons in this release`;
+  const diffScopeLabel = `across all ${diffs.totalRows.toLocaleString('en-US')} version comparisons in our data`;
 
   return {
     ...base,

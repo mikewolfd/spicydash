@@ -7,6 +7,7 @@ import {
   formatInvertedDepartmentName,
 } from '../../../utils/civicLabelFormatters.ts';
 import { formatUsdCompact } from '../../../utils/formatters.ts';
+import { normalizeCongressionalDistrictKey } from '../../../utils/districtParser.ts';
 import { warnEmpty, warnNull } from '../../logger.ts';
 import { getMultiCatalogData } from '../../graph/graphStore.ts';
 import {
@@ -189,6 +190,7 @@ export function transformGsaLeaseRows(
       const st = s(r.state).toUpperCase();
       const sqft = n(r.rentable_square_feet_raw);
       const dist = s(r.congressional_district);
+      const normDist = dist && st ? normalizeCongressionalDistrictKey(st, dist) : null;
       return {
         id: `gsa-lease-${s(r.location_code) || i}`,
         _filterVal: st || 'Other',
@@ -197,13 +199,13 @@ export function transformGsaLeaseRows(
           location: [normalizeDisplayName(s(r.city)), st, s(r.zip_code)].filter(Boolean).join(', '),
           type: normalizeDisplayName(s(r.asset_type, 'Office lease')),
           sqft: sqft > 0 ? `${Math.round(sqft).toLocaleString('en-US')} sq ft` : '—',
-          district: dist ? `${st}-${dist}` : '—',
+          district: normDist ? normDist.display : dist ? `${st}-${dist}` : '—',
         },
         cellSubtext: s(r.street_address)
           ? { asset: normalizeDisplayName(s(r.street_address)) }
           : undefined,
-        cellDestinations: dist && st
-          ? { district: { kind: 'archetype', archetype: 'place-district', key: `${st}-${dist}` } }
+        cellDestinations: normDist
+          ? { district: { kind: 'archetype', archetype: 'place-district', key: normDist.key } }
           : undefined,
         sortValues: { sqft },
       };

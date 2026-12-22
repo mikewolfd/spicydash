@@ -1,13 +1,17 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { ALL_22_ARCHETYPES } from '../../data/archetypeRegistry.ts';
 import { DASHBOARD_CATALOG_26 } from '../../data/dashboardCatalog.ts';
 import { DASHBOARD_DIRECTORY_BY_ID } from '../../data/dashboardDirectory.ts';
-import type { InsightDashboard, LiveArchetypeDossier } from '../../types/entities.ts';
+import type { InsightDashboard, LiveArchetypeDossier, LiveSearchMatch } from '../../types/entities.ts';
 import { getDashboardNextQuestions } from '../../utils/dashboardNextQuestions.ts';
+import { parseAppHashRoute } from '../../utils/destinationModel.ts';
+import { normalizeCongressionalDistrictKey } from '../../utils/districtParser.ts';
 import { createAtlas } from '../../utils/graphKernel.ts';
 import { extractSourceTableFromNote } from '../../utils/homepageFormatting.ts';
 import { buildProfileAtAGlance } from '../../utils/profileAtAGlance.ts';
 import { buildRecordNextQuestions } from '../../utils/recordNextQuestions.ts';
+import { rankAndDedupeSearchMatches } from '../../utils/searchIntelligence.ts';
 import { committeeIndex } from '../directory.ts';
 import { archetypeForOrgKind, formatOrgKindLabel } from '../graph/graphIndexBuilders.ts';
 import type { OrgEntityMeta, RefspecAgencyRow } from '../graph/graphTypes.ts';
@@ -15,8 +19,10 @@ import { buildCanonicalDashboardFromParts } from '../insights/mergedInsights.ts'
 import {
   validateArchetypeDestination,
   validateDossierDestinations,
+  validateRowCellDestinations,
   type LinkValidationIndex,
 } from './linkValidator.ts';
+import { DOSSIER_REGISTRY } from './registry.ts';
 
 function makeOrg(partial: Partial<OrgEntityMeta> & Pick<OrgEntityMeta, 'orgId' | 'canonicalName' | 'orgKind'>): OrgEntityMeta {
   return {
@@ -117,6 +123,29 @@ function makeTestIndex(): LinkValidationIndex {
     [],
     new Map([['urn:s:crs', 'CRS']])
   );
+  const people = {
+    byId: new Map([
+      [
+        'person:b66e5c6090ed706b',
+        {
+          id: 'person:b66e5c6090ed706b',
+          name: 'Christopher R Parandian',
+          bioguide: '',
+          fjc: '',
+          fec: '',
+          lda: '7790',
+          party: '',
+          state: '',
+          chamber: '',
+          roles: ['lobbyist'],
+          terms: [],
+          names: [],
+        },
+      ],
+    ]),
+    byExternal: new Map(),
+    list: [],
+  } as unknown as LinkValidationIndex['people'];
   return {
     agencies,
     agencyByOrg: new Map([['org:epa', epa]]),
@@ -125,6 +154,8 @@ function makeTestIndex(): LinkValidationIndex {
     committees,
     committeeOrgIdByCode,
     atlas,
+    people,
+    edgeCountByEntityId: new Map([['person:b66e5c6090ed706b', 4]]),
   };
 }
 
@@ -434,4 +465,271 @@ test('V2 all 26 dashboards and court-case/court profiles have non-template next 
   for (const q of courtCaseQs) {
     assert.doesNotMatch(q.question, /profile\?$/i, `Awkward profile? phrasing: ${q.question}`);
   }
+});
+
+test('P1 every server record type parses as a valid frontend route', () => {
+  const registryIds = Object.keys(DOSSIER_REGISTRY);
+  const specIds = ALL_22_ARCHETYPES.map((a) => a.id);
+  assert.ok(registryIds.includes('court'), 'DOSSIER_REGISTRY must include court');
+  assert.ok(specIds.includes('court'), 'ALL_22_ARCHETYPES must include court');
+
+  for (const id of new Set([...registryIds, ...specIds])) {
+    const parsed = parseAppHashRoute(`#/entity/${id}/org%3A6c6ab6a741ef4ab8`);
+    assert.deepEqual(
+      parsed,
+      { kind: 'archetype', archetype: id, key: 'org:6c6ab6a741ef4ab8' },
+      `Archetype "${id}" must parse cleanly as a frontend route`
+    );
+  }
+});
+
+test('P2 blocks superseded Person:* dead links and normalizes GSA FIPS-prefixed districts', () => {
+  const index = makeTestIndex();
+
+  const deadPersonIds = [
+    'Person:0156a9cc40726595',
+    'Person:0d07d112b5358650',
+    'Person:11494b1f60c779c0',
+    'Person:15d968b34ae80e1f',
+    'Person:1f2e9b5ee20832b1',
+    'Person:2b0d54a0ffb849d5',
+    'Person:320ef290604664a2',
+  ];
+  for (const pid of deadPersonIds) {
+    assert.deepEqual(validateArchetypeDestination(index, 'lobbyist-witness', pid), { kind: 'none' });
+    const cellDests = validateRowCellDestinations(index, { entity: pid }, undefined);
+    assert.deepEqual(cellDests, { entity: { kind: 'none' } });
+  }
+
+  // Existing person passes and normalizes to lowercase
+  assert.deepEqual(
+    validateArchetypeDestination(index, 'lobbyist-witness', 'Person:b66e5c6090ed706b'),
+    { kind: 'archetype', archetype: 'lobbyist-witness', key: 'person:b66e5c6090ed706b' }
+  );
+
+  // All 7 reported GSA lease district codes normalize cleanly to valid place-district keys
+  const districtExpectations: Array<[string, string, string]> = [
+    ['DC', '1198', 'DC-00'],
+    ['KS', '2003', 'KS-03'],
+    ['MD', '2408', 'MD-08'],
+    ['MO', '2905', 'MO-05'],
+    ['PA', '4203', 'PA-03'],
+    ['VA', '5108', 'VA-08'],
+    ['VA', '5111', 'VA-11'],
+  ];
+  for (const [st, rawDist, expectedKey] of districtExpectations) {
+    const norm = normalizeCongressionalDistrictKey(st, rawDist);
+    assert.ok(norm, `Expected ${st}-${rawDist} to normalize`);
+    assert.equal(norm.key, expectedKey);
+    assert.deepEqual(validateArchetypeDestination(index, 'place-district', `${st}-${rawDist}`), {
+      kind: 'archetype',
+      archetype: 'place-district',
+      key: expectedKey,
+    });
+  }
+
+  // Truly invalid district codes return { kind: 'none' }
+  assert.deepEqual(validateArchetypeDestination(index, 'place-district', 'ZZ-99'), { kind: 'none' });
+  assert.deepEqual(validateArchetypeDestination(index, 'place-district', 'VA-99'), { kind: 'none' });
+});
+
+test('P3 & P4 moved education/health orgs never claim Medicare-certified and emit computed lead insights with source and date', () => {
+  const georgetown: LiveArchetypeDossier = {
+    key: 'org:d96dad9ec8acc521',
+    archetype: 'hospital-research',
+    archetypeLabel: 'College or university',
+    engineGroup: 'organizations',
+    title: 'Georgetown University',
+    subtitle: 'College or university',
+    catalogSources: ['spicyentities'],
+    servingTable: 'S04 graph_edges_by_subject',
+    rollupMode: 'parent',
+    supportsParentRollup: false,
+    conflictCount: 0,
+    plainSummary: 'Georgetown University (College or university) has 82 linked records (as of Nov 22, 2026).',
+    whyItMatters: '',
+    identifiers: [
+      { label: 'IRS EIN', value: '530196603', system: 'ein' },
+      { label: 'State', value: 'DC', system: 'plain' },
+    ],
+    stats: [
+      { label: 'Linked records', value: '82', scopeNote: 'As of Nov 22, 2026', plainNote: '', stafferNote: '' },
+      { label: 'Congressional testimony', value: '82', scopeNote: 'As of Nov 22, 2026', plainNote: '', stafferNote: '' },
+    ],
+    relationships: [
+      {
+        key: 'r1',
+        relationshipType: 'testified_representing',
+        subjectId: 'person:a',
+        subjectLabel: 'Jeffrey Huther',
+        subjectKind: 'person',
+        objectId: 'org:d96dad9ec8acc521',
+        objectLabel: 'Georgetown University',
+        objectKind: 'organization',
+        validFrom: '2026-03-18',
+        conflict: false,
+        sourceCatalog: 'spicyentities',
+      },
+      {
+        key: 'r2',
+        relationshipType: 'testified_representing',
+        subjectId: 'person:b',
+        subjectLabel: 'Laura K. Cooper',
+        subjectKind: 'person',
+        objectId: 'org:d96dad9ec8acc521',
+        objectLabel: 'Georgetown University',
+        objectKind: 'organization',
+        validFrom: '2025-12-16',
+        conflict: false,
+        sourceCatalog: 'spicyentities',
+      },
+    ],
+    tables: [],
+    ddkTables: [],
+  };
+
+  const guSummary = buildProfileAtAGlance(georgetown);
+  assert.doesNotMatch(guSummary, /medicare-certified/i);
+  assert.doesNotMatch(guSummary, /in this release/i);
+  assert.match(guSummary, /College or university/i);
+  assert.match(guSummary, /testified before Congress 82 times/i);
+  assert.match(guSummary, /Mar 18, 2026/);
+  assert.match(guSummary, /Nov 22, 2026/);
+
+  const cmsHospital: LiveArchetypeDossier = {
+    ...georgetown,
+    key: '050454',
+    title: 'UCSF Medical Center',
+    archetypeLabel: 'Hospital or research center',
+    servingTable: 'hospital_cost_reports',
+    identifiers: [{ label: 'CMS CCN', value: '050454', system: 'plain' }],
+    stats: [{ label: 'Cost reports', value: '5', plainNote: '', stafferNote: '' }],
+    relationships: [],
+  };
+  assert.match(buildProfileAtAGlance(cmsHospital), /Medicare-certified hospital \(CMS CCN 050454\)/);
+
+  const scotus: LiveArchetypeDossier = {
+    ...georgetown,
+    key: 'org:6c6ab6a741ef4ab8',
+    archetype: 'court',
+    archetypeLabel: 'Court',
+    title: 'Supreme Court of the United States',
+    identifiers: [],
+    stats: [{ label: 'Linked records', value: '141', scopeNote: 'As of Nov 22, 2026', plainNote: '', stafferNote: '' }],
+    relationships: [
+      {
+        key: 'j1',
+        relationshipType: 'judge_of',
+        subjectId: 'person:kbj',
+        subjectLabel: 'Ketanji Brown Jackson',
+        subjectKind: 'person',
+        objectId: 'org:6c6ab6a741ef4ab8',
+        objectLabel: 'Supreme Court of the United States',
+        objectKind: 'organization',
+        validFrom: '2022-04-08',
+        isCurrent: true,
+        conflict: false,
+        sourceCatalog: 'spicyentities',
+      },
+      {
+        key: 't1',
+        relationshipType: 'testified_representing',
+        subjectId: 'person:w1',
+        subjectLabel: 'Chief Justice Witness',
+        subjectKind: 'person',
+        objectId: 'org:6c6ab6a741ef4ab8',
+        objectLabel: 'Supreme Court of the United States',
+        objectKind: 'organization',
+        validFrom: '2026-07-14',
+        conflict: false,
+        sourceCatalog: 'spicyentities',
+      },
+    ],
+  };
+  const scSummary = buildProfileAtAGlance(scotus);
+  assert.doesNotMatch(scSummary, /in this release/i);
+  assert.match(scSummary, /Links 1 federal judge/i);
+  assert.match(scSummary, /Apr 8, 2022/);
+  assert.match(scSummary, /Federal Judicial Center/i);
+  assert.match(scSummary, /Nov 22, 2026/);
+});
+
+test('P5 ranks Supreme Court and Georgetown University #1 and groups same-name SAM.gov registrations', () => {
+  const scMatches: LiveSearchMatch[] = [
+    {
+      key: 'Supreme Court',
+      archetype: 'atlas-concept',
+      archetypeLabel: 'Policy topic',
+      engineGroup: 'legal-policy',
+      title: 'Supreme Court',
+      subtitle: 'CRS Legislative Subject Terms',
+      catalog: 'refspec',
+    },
+    {
+      key: 'org:ohio',
+      archetype: 'corporate-family',
+      archetypeLabel: 'SAM.gov registrant',
+      engineGroup: 'organizations',
+      title: 'Supreme Court of Ohio',
+      subtitle: 'UEI RKBVM1DEMS69 · OH · 1 linked record',
+      catalog: 'spicyentities',
+    },
+    {
+      key: 'org:6c6ab6a741ef4ab8',
+      archetype: 'court',
+      archetypeLabel: 'Court',
+      engineGroup: 'organizations',
+      title: 'Supreme Court of the United States',
+      subtitle: 'Short name “Supreme Court” · 141 linked records',
+      catalog: 'spicyentities',
+    },
+  ];
+  const rankedSc = rankAndDedupeSearchMatches('supreme court', scMatches);
+  assert.equal(rankedSc[0].key, 'org:6c6ab6a741ef4ab8');
+  assert.equal(rankedSc[0].archetype, 'court');
+
+  const guMatches: LiveSearchMatch[] = [
+    {
+      key: 'org:sam1',
+      archetype: 'corporate-family',
+      archetypeLabel: 'SAM.gov registrant',
+      engineGroup: 'organizations',
+      title: 'Georgetown University',
+      subtitle: 'Federal contractor (SAM.gov) · UEI TF2CMKY1HMX9 · DC · 1 linked record',
+      catalog: 'spicyentities',
+    },
+    {
+      key: 'org:sam2',
+      archetype: 'corporate-family',
+      archetypeLabel: 'SAM.gov registrant',
+      engineGroup: 'organizations',
+      title: 'Georgetown University',
+      subtitle: 'Federal contractor (SAM.gov) · UEI ZJEJMZ7MZ1F7 · DC · No linked public records found',
+      catalog: 'spicyentities',
+    },
+    {
+      key: 'org:sam3',
+      archetype: 'corporate-family',
+      archetypeLabel: 'SAM.gov registrant',
+      engineGroup: 'organizations',
+      title: 'Georgetown University',
+      subtitle: 'Federal contractor (SAM.gov) · UEI HYNALLQ5HNL4 · DC · No linked public records found',
+      catalog: 'spicyentities',
+    },
+    {
+      key: 'org:d96dad9ec8acc521',
+      archetype: 'hospital-research',
+      archetypeLabel: 'College or university',
+      engineGroup: 'organizations',
+      title: 'Georgetown University',
+      subtitle: 'EIN 530196603 · DC · 82 linked records',
+      catalog: 'spicyentities',
+    },
+  ];
+  const rankedGu = rankAndDedupeSearchMatches('georgetown university', guMatches);
+  assert.equal(rankedGu.length, 1);
+  assert.equal(rankedGu[0].key, 'org:d96dad9ec8acc521');
+  assert.equal(rankedGu[0].archetype, 'hospital-research');
+  assert.equal(rankedGu[0].groupedSamRegistrations?.length, 3);
+  assert.match(rankedGu[0].subtitle, /\+3 SAM\.gov registrations/);
 });

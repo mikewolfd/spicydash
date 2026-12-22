@@ -1,6 +1,7 @@
 import type { InsightDashboard } from '../../../types/entities.ts';
 import { formatLifecycleEventKind } from '../../../utils/formatters.ts';
 import { sourceTables } from '../../dashboardSources.ts';
+import { directoryDestination } from '../../graph/graphIndexBuilders.ts';
 import type { ExpandedGraphHydrationContext } from './expandedGraphHelpers.ts';
 
 function plainArchiveCollectionLabel(id: string): { name: string; focus: string } {
@@ -182,9 +183,13 @@ export function hydrateCatalogIntegrityInsight(
               entity:
                 data.orgMetaById.get(ev.entity_id)?.canonicalName ??
                 data.inactiveNames.get(ev.entity_id) ??
+                data.people.byId.get(ev.entity_id.toLowerCase())?.name ??
                 ev.entity_id,
               event: formatLifecycleEventKind(ev.event_kind),
               evidence: ev.evidence || 'Federal registry record',
+            },
+            cellDestinations: {
+              entity: directoryDestination(data, ev.entity_id) ?? { kind: 'none' },
             },
           })),
       },

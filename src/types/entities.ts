@@ -136,6 +136,8 @@ export interface LiveSearchMatch {
   aliasNote?: string;
   /** Contextual deep-link action when an intent modifier like "contracts" was stripped. */
   intentAction?: { label: string; href: string };
+  /** Same-name SAM.gov contractor registrations grouped under a primary institution record. */
+  groupedSamRegistrations?: LiveSearchMatch[];
 }
 
 export interface SearchCorrectionMeta {

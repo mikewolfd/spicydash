@@ -186,6 +186,30 @@ const CASES: SearchBenchmarkCase[] = [
     const leaked = r.matches.some((m) => /ID\s+org:/i.test(m.subtitle));
     return { ok: r.matches.length > 0 && !leaked, actual: leaked ? 'LEAKED ID org:' : `${r.matches.length} hits, clean subtitles` };
   }},
+  { id: 79, query: 'supreme court', category: 'P5 Court ranking', expectDescription: 'Supreme Court of the United States #1 (court)', check: (r) => {
+    const first = r.matches[0];
+    const ok = Boolean(first && first.archetype === 'court' && /supreme court of the united states/i.test(first.title));
+    return { ok, actual: first ? `${first.title} [${first.archetype}]` : '(no matches)' };
+  }},
+  { id: 80, query: 'georgetown university', category: 'P5 Institution + SAM grouping', expectDescription: 'Georgetown University (hospital-research) #1 with SAM.gov registrations grouped', check: (r) => {
+    const first = r.matches[0];
+    const hasGroupedSam = Boolean(
+      first &&
+      ((first.groupedSamRegistrations?.length ?? 0) >= 1 || /\+\d+\s+SAM\.gov registration/i.test(first.subtitle))
+    );
+    const ok = Boolean(
+      first &&
+      first.archetype === 'hospital-research' &&
+      /^georgetown university$/i.test(first.title) &&
+      hasGroupedSam
+    );
+    return {
+      ok,
+      actual: first
+        ? `${first.title} [${first.archetype}] (${first.subtitle})`
+        : '(no matches)',
+    };
+  }},
 ];
 
 function fetchSearchBenchmarkJson<T>(url: string, timeoutMs: number): Promise<T> {

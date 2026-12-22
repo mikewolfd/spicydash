@@ -114,11 +114,13 @@ function collectDirectoryNameMatches(
   nameHits: Map<string, { score: number; alternative?: Name }>,
   seenMatchKeys: Set<string>
 ): LiveSearchMatch[] {
-  const rankedNames = Array.from(nameHits, ([id, hit]) => ({
-    id,
-    ...hit,
-    degree: data.edgeCountByEntityId.get(id) ?? 0,
-  })).sort((a, b) => b.score - a.score || b.degree - a.degree);
+  const rankedNames = Array.from(nameHits, ([id, hit]) => {
+    const org = data.orgMetaById.get(id);
+    const degree = data.edgeCountByEntityId.get(id) ?? 0;
+    const isLowEdgeSam = org?.orgKind === 'sam_registrant' && degree <= 1;
+    const effectiveScore = hit.score + Math.min(degree, 50) * 2 - (isLowEdgeSam ? 18 : 0);
+    return { id, ...hit, degree, effectiveScore };
+  }).sort((a, b) => b.effectiveScore - a.effectiveScore || b.degree - a.degree);
 
   const matches: LiveSearchMatch[] = [];
   let peopleCount = 0;
@@ -129,7 +131,7 @@ function collectDirectoryNameMatches(
     const org = data.orgMetaById.get(id);
     if (data.agencyByOrg.has(id)) continue;
     if (org?.orgKind === 'federal_agency') continue;
-    if ((person && peopleCount >= 6) || (org && orgCount >= 8)) continue;
+    if ((person && peopleCount >= 6) || (org && orgCount >= 16)) continue;
     const match: LiveSearchMatch | undefined = person
       ? personMatch(person)
       : org
@@ -151,7 +153,7 @@ function collectDirectoryNameMatches(
     else orgCount++;
     matches.push(match);
     if (org?.committeeSystemCode) seenMatchKeys.add('committee-code:' + org.committeeSystemCode);
-    if (peopleCount === 6 && orgCount === 8) break;
+    if (peopleCount === 6 && orgCount === 16) break;
   }
 
   return matches;

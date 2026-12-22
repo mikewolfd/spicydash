@@ -72,6 +72,7 @@ const VALID_ARCHETYPES: ReadonlySet<string> = new Set<EntityArchetypeId>([
   'corporate-insider',
   'healthcare-provider',
   'corporate-family',
+  'court',
   'nonprofit-527',
   'pac-committee',
   'hospital-research',

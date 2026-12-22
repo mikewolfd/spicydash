@@ -93,9 +93,9 @@ async function startServer(): Promise<void> {
     });
   }
 
-  const HOST = process.env.HOST || '0.0.0.0';
-  app.listen(PORT, HOST, () => {
-    console.log(`CivicLedger server listening on http://${HOST}:${PORT}`);
+  const bindHost = '0.0.0.0';
+  app.listen(PORT, bindHost, () => {
+    console.log(`CivicLedger server listening on http://${bindHost}:${PORT}`);
     scheduleColdBootPrewarm();
   });
 }

@@ -12,7 +12,7 @@ import {
   formatExplorerScopeText,
 } from '../../utils/coverageDisplay.ts';
 import { TtlCache } from '../../utils/ttlCache.ts';
-import { validateCellDestinations } from '../dossiers/linkValidator.ts';
+import { validateRowCellDestinations } from '../dossiers/linkValidator.ts';
 import { getMultiCatalogData } from '../graph/graphStore.ts';
 import { logDegradedRead } from '../logger.ts';
 import { getLiveManifest } from '../manifestService.ts';
@@ -88,12 +88,15 @@ export async function queryDashboardExplorer(
   });
   // Strip internal _filterVal / _searchBlob and validate all outgoing archetype links (IA-14)
   const cleanRows: DataTableRow[] = pageRows.map(
-    ({ _filterVal: _f, _searchBlob: _b, ...rest }) => ({
-      ...rest,
-      ...(multiData && rest.cellDestinations
-        ? { cellDestinations: validateCellDestinations(multiData, rest.cellDestinations) }
-        : {}),
-    })
+    ({ _filterVal: _f, _searchBlob: _b, ...rest }) => {
+      const validated = multiData
+        ? validateRowCellDestinations(multiData, rest.cells, rest.cellDestinations)
+        : rest.cellDestinations;
+      return {
+        ...rest,
+        ...(validated ? { cellDestinations: validated } : { cellDestinations: undefined }),
+      };
+    }
   );
 
   return {

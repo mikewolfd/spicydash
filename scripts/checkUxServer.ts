@@ -220,7 +220,7 @@ export async function startProductionDistTarget(): Promise<ProductionDistTarget>
   const port = await findFreePort();
   const baseUrl = `http://127.0.0.1:${port}`;
   const child: ChildProcess = spawn('node', ['--import', 'tsx', 'server.ts'], {
-    env: { ...process.env, NODE_ENV: 'production', HOST: '127.0.0.1', PORT: String(port) },
+    env: { ...process.env, NODE_ENV: 'production', PORT: String(port) },
     stdio: 'ignore',
   });
   let exited = false;

@@ -4,6 +4,7 @@ import type {
   LiveArchetypeDossier,
 } from '../../types/entities.ts';
 import type { CivicDestination, EntityArchetypeId } from '../../types/navigation.ts';
+import { parseDistrictCode } from '../../utils/districtParser.ts';
 import { findAgencyRecord } from '../../utils/federalAgencyMatching.ts';
 import { isPlaceholderEntityKey } from '../../utils/civicPrimitives.ts';
 import { archetypeForOrgKind } from '../graph/graphIndexBuilders.ts';
@@ -18,7 +19,8 @@ export type LinkValidationIndex = Pick<
   | 'committees'
   | 'committeeOrgIdByCode'
   | 'atlas'
->;
+> &
+  Partial<Pick<MultiCatalogDataCache, 'people' | 'edgeCountByEntityId'>>;
 
 function resolveValidatedOrg(
   data: LinkValidationIndex,
@@ -167,6 +169,48 @@ export function validateArchetypeDestination(
     };
   }
 
+  if (archetype === 'place-district') {
+    const parsed = parseDistrictCode(key);
+    if (!parsed) {
+      return { kind: 'none' };
+    }
+    const normalizedKey = parsed.districtPadded
+      ? `${parsed.stateAbbr}-${parsed.districtPadded}`
+      : parsed.stateAbbr;
+    return {
+      kind: 'archetype',
+      archetype: 'place-district',
+      key: normalizedKey,
+      ...(label ? { label } : {}),
+    };
+  }
+
+  if (
+    (archetype === 'lobbyist-witness' ||
+      archetype === 'executive-official' ||
+      archetype === 'corporate-insider' ||
+      archetype === 'member-of-congress' ||
+      archetype === 'federal-judge') &&
+    lower.startsWith('person:')
+  ) {
+    if (data.people) {
+      const exists =
+        data.people.byId.has(lower) ||
+        data.people.byExternal.has(lower) ||
+        (data.edgeCountByEntityId?.get(key) ?? 0) > 0 ||
+        (data.edgeCountByEntityId?.get(lower) ?? 0) > 0;
+      if (!exists) {
+        return { kind: 'none' };
+      }
+    }
+    return {
+      kind: 'archetype',
+      archetype,
+      key: lower,
+      ...(label ? { label } : {}),
+    };
+  }
+
   return {
     kind: 'archetype',
     archetype,
@@ -198,6 +242,62 @@ export function validateCellDestinations(
   return Object.keys(out).length > 0 ? out : undefined;
 }
 
+function validateImplicitCellTextDestination(
+  data: LinkValidationIndex,
+  rawVal: string
+): CivicDestination | undefined {
+  const val = rawVal.trim();
+  if (!val) return undefined;
+  if (/^person:[0-9a-f]{8,}$/i.test(val)) {
+    return validateArchetypeDestination(data, 'lobbyist-witness', val);
+  }
+  if (/^org:[0-9a-f]{8,}$/i.test(val)) {
+    return validateArchetypeDestination(data, 'corporate-family', val);
+  }
+  if (val.startsWith('urn:ref:federal-register-agency:')) {
+    return validateArchetypeDestination(data, 'federal-agency', val);
+  }
+  if (val.startsWith('urn:ref:atlas-')) {
+    return validateArchetypeDestination(data, 'atlas-concept', val);
+  }
+  return undefined;
+}
+
+/**
+ * Validates explicit cellDestinations AND ensures any cell whose raw text looks like an
+ * internal entity ID (`person:...`, `org:...`, `urn:ref:...`) cannot be auto-linked on the
+ * client when that record does not exist in the directory (emitting `{ kind: 'none' }`).
+ */
+export function validateRowCellDestinations(
+  data: LinkValidationIndex,
+  cells: Record<string, string> | undefined,
+  cellDestinations: Record<string, CivicDestination> | undefined
+): Record<string, CivicDestination> | undefined {
+  const out: Record<string, CivicDestination> = {};
+  if (cellDestinations) {
+    for (const [colKey, dest] of Object.entries(cellDestinations)) {
+      if (dest.kind === 'none') {
+        out[colKey] = dest;
+        continue;
+      }
+      const validated = validateCivicDestination(data, dest);
+      if (validated && validated.kind !== 'none') {
+        out[colKey] = validated;
+      }
+    }
+  }
+  if (cells) {
+    for (const [colKey, rawVal] of Object.entries(cells)) {
+      if (out[colKey]) continue;
+      const implicit = validateImplicitCellTextDestination(data, rawVal);
+      if (implicit) {
+        out[colKey] = implicit;
+      }
+    }
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
 export function validateDossierDestinations(
   data: LinkValidationIndex,
   dossier: LiveArchetypeDossier
@@ -208,7 +308,7 @@ export function validateDossierDestinations(
   const tables = dossier.tables.map((table) => {
     let rowsChanged = false;
     const rows = table.rows.map((row) => {
-      const nextCells = validateCellDestinations(data, row.cellDestinations);
+      const nextCells = validateRowCellDestinations(data, row.cells, row.cellDestinations);
       const nextRowDest = row.rowDestination
         ? validateCivicDestination(data, row.rowDestination)
         : undefined;
@@ -254,7 +354,7 @@ export function validateInsightDestinations(
     ...table,
     rows: table.rows.map((row) => ({
       ...row,
-      cellDestinations: validateCellDestinations(data, row.cellDestinations),
+      cellDestinations: validateRowCellDestinations(data, row.cells, row.cellDestinations),
       rowDestination: stripDeadDest(data, row.rowDestination),
     })),
   }));

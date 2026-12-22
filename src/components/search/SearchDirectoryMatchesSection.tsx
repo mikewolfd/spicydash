@@ -169,6 +169,122 @@ function CorporateRegistrationGroupCard({
   );
 }
 
+interface PrimaryWithGroupedSamCardProps {
+  primary: LiveSearchMatch;
+  groupedSams: LiveSearchMatch[];
+  groupKey: string;
+  isExpanded: boolean;
+  onToggle: (groupKey: string) => void;
+  onOpenArchetype: (archetype: EntityArchetypeId, key: string, displayName?: string) => void;
+}
+
+function PrimaryWithGroupedSamCard({
+  primary,
+  groupedSams,
+  groupKey,
+  isExpanded,
+  onToggle,
+  onOpenArchetype,
+}: PrimaryWithGroupedSamCardProps) {
+  const vis = getArchetypeVisual(primary.archetype, {
+    isIdentifier: Boolean(primary.identifierMatched),
+  });
+  const TypeIcon = vis.Icon;
+  const displayTitle = formatDisplayRecordTitle(primary.title);
+  const profileHref = buildDestinationHref({
+    kind: 'archetype',
+    archetype: primary.archetype,
+    key: primary.key,
+  });
+  const regNoun = groupedSams.length === 1 ? 'registration' : 'registrations';
+
+  return (
+    <div
+      data-record-class={primary.archetype}
+      className="flex flex-col justify-between rounded-lg border border-line bg-card p-4 text-left"
+    >
+      <a
+        href={profileHref}
+        onClick={(e) => {
+          if (!isPlainLeftClick(e)) return;
+          e.preventDefault();
+          onOpenArchetype(primary.archetype, primary.key, displayTitle);
+        }}
+        className="group block"
+      >
+        <div className="flex items-center justify-between gap-2 text-xs">
+          <span className="inline-flex items-center gap-1.5 min-w-0 text-ink-secondary">
+            <TypeIcon className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span className="font-semibold truncate">{primary.archetypeLabel}</span>
+          </span>
+          <StatusBadge tone="info">+{groupedSams.length} SAM.gov {regNoun}</StatusBadge>
+        </div>
+        <div className="mt-2 font-editorial text-lg text-ink group-hover:text-link leading-snug">
+          {displayTitle}
+        </div>
+        <div className="mt-1 text-xs text-ink-secondary">{primary.subtitle}</div>
+      </a>
+
+      {isExpanded && (
+        <ul className="mt-3 space-y-2 border-t border-line-subtle pt-3">
+          {groupedSams.map((reg) => {
+            const regHref = buildDestinationHref({
+              kind: 'archetype',
+              archetype: reg.archetype,
+              key: reg.key,
+            });
+            return (
+              <li key={`${reg.archetype}:${reg.key}`}>
+                <a
+                  href={regHref}
+                  onClick={(e) => {
+                    if (!isPlainLeftClick(e)) return;
+                    e.preventDefault();
+                    onOpenArchetype(reg.archetype, reg.key, formatDisplayRecordTitle(reg.title));
+                  }}
+                  className="block rounded-md border border-line-subtle bg-subtle px-2.5 py-2 text-xs hover:border-accent-line"
+                >
+                  <div className="font-semibold text-link">Open SAM.gov registration →</div>
+                  <div className="mt-0.5 text-ink-secondary">{reg.subtitle}</div>
+                </a>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+
+      <div className="mt-3 pt-2 border-t border-line-subtle flex flex-wrap items-center justify-between gap-2 text-xs">
+        <a
+          href={profileHref}
+          onClick={(e) => {
+            if (!isPlainLeftClick(e)) return;
+            e.preventDefault();
+            onOpenArchetype(primary.archetype, primary.key, displayTitle);
+          }}
+          className="inline-flex min-h-11 sm:min-h-6 items-center gap-1 font-semibold text-link hover:underline"
+        >
+          <span>Open profile →</span>
+        </a>
+        <button
+          type="button"
+          aria-expanded={isExpanded}
+          onClick={() => onToggle(groupKey)}
+          className="inline-flex min-h-11 sm:min-h-6 items-center gap-1 font-medium text-ink-secondary hover:text-link cursor-pointer"
+        >
+          <span>
+            {isExpanded ? 'Hide SAM.gov registrations' : `+${groupedSams.length} SAM.gov ${regNoun}`}
+          </span>
+          {isExpanded ? (
+            <ChevronUp className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          ) : (
+            <ChevronDown className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          )}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export function SearchDirectoryMatchesSection({
   liveMatches,
   filteredLiveMatches,
@@ -345,6 +461,21 @@ export function SearchDirectoryMatchesSection({
             archetype: m.archetype,
             key: m.key,
           });
+          const groupedSams = m.groupedSamRegistrations ?? [];
+          if (groupedSams.length > 0) {
+            const samGroupKey = `sam-sub:${m.archetype}:${m.key}`;
+            return (
+              <PrimaryWithGroupedSamCard
+                key={`${m.archetype}-${m.key}-${idx}`}
+                primary={m}
+                groupedSams={groupedSams}
+                groupKey={samGroupKey}
+                isExpanded={expandedGroups.has(samGroupKey)}
+                onToggle={toggleGroup}
+                onOpenArchetype={onOpenArchetype}
+              />
+            );
+          }
 
           return (
             <a

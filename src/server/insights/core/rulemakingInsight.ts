@@ -153,7 +153,7 @@ export function buildRulemakingInsight(
     {
       label: 'Pending OIRA reviews',
       value: count,
-      plainNote: 'Marked under review in this release',
+      plainNote: 'Marked under review in our data',
       stafferNote: 'oira_reviews · Under Review',
     },
     {

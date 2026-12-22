@@ -46,7 +46,7 @@ function CongressTrendChart({ briefing }: { briefing: TopicBriefingPayload }) {
   if (trend.length === 0) {
     return (
       <p className="text-sm text-ink-secondary">
-        No dated Congress counts are recorded for {briefing.name} in this release.
+        No dated Congress counts are recorded for {briefing.name} in our data.
       </p>
     );
   }
@@ -165,7 +165,7 @@ function RankedActorsCard({
   if (actors.length === 0) {
     return (
       <p className="rounded-lg border border-line bg-card px-4 py-3 text-sm text-ink-secondary">
-        {emptyNote || `No matching ${noun} appear in this release.`}
+        {emptyNote || `No matching ${noun} appear in our data.`}
       </p>
     );
   }
@@ -481,7 +481,7 @@ function TopicBriefingBody({ briefing }: { briefing: TopicBriefingPayload }) {
           <DataTableBlock section={briefing.recentBills} />
         ) : (
           <p className="text-sm text-ink-secondary">
-            No bill rows are listed for {briefing.name} in this release.
+            No bill rows are listed for {briefing.name} in our data.
           </p>
         )}
 

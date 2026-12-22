@@ -465,7 +465,7 @@ function buildTopicStatsAndNotes(params: {
   const delta = currentCongressBills - priorCongressBills;
   const deltaSentence =
     currentCongressBills === 0
-      ? `No bills in the ${currentCongress}th Congress appear in this release.`
+      ? `No bills in the ${currentCongress}th Congress appear in our data.`
       : priorCongressBills === 0
         ? `${currentCongressBills.toLocaleString('en-US')} bills appear in the ${currentCongress}th Congress.`
         : delta === 0
@@ -476,16 +476,16 @@ function buildTopicStatsAndNotes(params: {
 
   const missingNotes: TopicBriefingPayload['missingNotes'] = {};
   if (busiestCommittees.length === 0) {
-    missingNotes.committees = `No committee referrals matched ${concept.name} bills in this release.`;
+    missingNotes.committees = `No committee referrals matched ${concept.name} bills in our data.`;
   }
   if (topSponsors.length === 0) {
-    missingNotes.sponsors = `No sponsor records matched ${concept.name} bills in this release.`;
+    missingNotes.sponsors = `No sponsor records matched ${concept.name} bills in our data.`;
   }
   if (evidence.agencySummaries.length === 0) {
-    missingNotes.agencies = `No core federal agency crosswalk is recorded for ${concept.name} in this release.`;
+    missingNotes.agencies = `No core federal agency crosswalk is recorded for ${concept.name} in our data.`;
   }
   if (evidence.matchedRules.length === 0) {
-    missingNotes.rules = `No sampled OIRA regulatory reviews matched ${concept.name} in this release.`;
+    missingNotes.rules = `No sampled OIRA regulatory reviews matched ${concept.name} in our data.`;
   }
   if (evidence.issueTotals.length === 0) {
     missingNotes.lobbying = `No lobbying issue codes matched ${concept.name} in the sampled disclosures.`;
