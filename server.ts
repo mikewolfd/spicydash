@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { getLiveActivityFeed } from './src/server/activity/feedService.ts';
 import { createApiApp } from './src/server/app.ts';
+import { warmExtendedSearch } from './src/server/extendedSearchService.ts';
 import { getAgencyActivitySlices } from './src/server/graph/agencyActivitySlices.ts';
 import { getCandidateRaces } from './src/server/graph/candidateRaces.ts';
 import { getMultiCatalogData } from './src/server/graph/graphStore.ts';
@@ -17,7 +18,7 @@ import { registerStaticSite } from './src/server/staticSite.ts';
 
 const DIST_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), 'dist');
 const PRELOAD_RETRY_MS = 60 * 1000;
-/** How often to look for a new catalog release, so its dashboards are built before a reader asks. */
+/** How often to look for a new catalog release, so dashboards and search are ready before a reader asks. */
 const REWARM_MS = 15 * 60 * 1000;
 const startedAt = Date.now();
 
@@ -27,13 +28,15 @@ const preload = createStartupPreload([
   { name: 'precomputedTrails', run: () => getPrecomputedTrailsBundle(false) },
   { name: 'liveActivity', run: () => getLiveActivityFeed(false) },
   { name: 'liveInsights', run: () => getAllLiveInsights(false) },
+  { name: 'searchIndex', run: warmExtendedSearch },
   { name: 'candidateRaces', run: () => getCandidateRaces() },
   { name: 'agencyActivitySlices', run: () => getAgencyActivitySlices() },
 ]);
 
 /** Costs one small request while the release is unchanged. */
-function rewarmDashboards(): void {
+function rewarm(): void {
   getAllLiveInsights(false).catch((err) => logDegradedRead('server.rewarm', 'liveInsights', err));
+  warmExtendedSearch().catch((err) => logDegradedRead('server.rewarm', 'searchIndex', err));
 }
 
 /** Loads shared data right after listen, and keeps retrying whatever failed. */
@@ -42,7 +45,7 @@ async function runPreload(): Promise<void> {
   const { failed } = preload.status();
   console.log(`[startup-preload] settled after ${Date.now() - startedAt}ms, ${failed.length} failed`);
   if (failed.length > 0) setTimeout(runPreload, PRELOAD_RETRY_MS);
-  else setInterval(rewarmDashboards, REWARM_MS).unref();
+  else setInterval(rewarm, REWARM_MS).unref();
 }
 
 async function startServer(): Promise<void> {
