@@ -14,12 +14,11 @@ import {
   formatDateOrFallback,
   makeBars,
   readableSpan,
-  topCounts,
+  topNames,
   type ExtendedInsightContext,
   type ExtendedTableSlice,
 } from './extendedHelpers.ts';
 
-const NO_BUREAU = 'Unspecified';
 
 export function transformTelecomIndependent(
   base: InsightDashboard,
@@ -50,11 +49,7 @@ export function transformTelecomIndependent(
     };
   });
 
-  const byBureau = topCounts(
-    normalizedFcc.flatMap(({ bureaus }) => bureaus.map((bureau) => ({ bureau }))),
-    'bureau',
-    NO_BUREAU
-  ).slice(0, 7);
+  const byBureau = topNames(normalizedFcc.flatMap(({ bureaus }) => bureaus)).slice(0, 7);
 
   const isoDay = (date: string): string => (/^\d{4}-\d{2}-\d{2}$/.test(date) ? date : '');
   const recentFcc = [...normalizedFcc]
@@ -115,9 +110,7 @@ export function transformTelecomIndependent(
     cardSummary: `${headline}. They mention ${submissionsByProceeding.size.toLocaleString('en-US')} FCC cases, which the agency calls proceedings.`,
     whyItMatters:
       'The Federal Communications Commission (FCC) takes public comments on its own website, so they do not appear with comments on other federal rules.',
-    takeaways: [
-      `Separately, ${frDocketsTotal.toLocaleString('en-US')} pieces of text in Federal Register notices may refer to a case number. One notice can hold several. None has been confirmed.`,
-    ],
+    takeaways: [],
     stats: [
       countStat({
         key: 'fcc-filings',
@@ -164,7 +157,7 @@ export function transformTelecomIndependent(
           label: b.key,
           value: b.count,
           valueLabel: `${b.count.toLocaleString('en-US')} filings`,
-          tableFilter: b.key === NO_BUREAU ? undefined : { filter: b.key },
+          tableFilter: { filter: b.key },
         }))
       ),
     },

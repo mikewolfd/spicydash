@@ -518,15 +518,7 @@ export function buildHealthcareInsight(
     cardSummary: `${headline}. ${topDrugsSentence}`,
     plainSummary: `${headline}. ${topDrugsSentence} Drugs given in clinics (Medicare Part B, ${maxBY}) are counted separately.`,
     whyItMatters: `The hospital cost reports here are old: they cover the ${hospitalCohortLabel} (${uniqueHospitalCcns.size.toLocaleString('en-US')} hospitals).`,
-    takeaways: [
-      topDrugsSentence,
-      ...(leader.beneficiaries > 0
-        ? [
-            `${formatRowCount(leader.beneficiaries)} Medicare patients took ${leader.brand}, at about ${perYear(leader.perPatientUsd)} each before rebates.`,
-          ]
-        : []),
-      `Drugs given in clinics (Medicare Part B) cost ${formatUsdCompact(partBTotalUsd)} in ${maxBY}. They are not part of the ranking above.`,
-    ],
+    takeaways: [],
     stats: [
       usdStat({
         key: 'part-d-total',

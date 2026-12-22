@@ -20,7 +20,6 @@ import {
   IN_HOUSE_TABLE_ID,
   TRACKED_SPENDERS_TABLE_ID,
   inHouseTable,
-  leftOutReportsNote,
   lobbyingFirmsTable,
   trackedSpendersTable,
 } from './moneyTables.ts';
@@ -218,12 +217,6 @@ function moneySummarySentences(figures: MoneyFigures): string[] {
   return sentences;
 }
 
-function moneyTakeaways(figures: MoneyFigures): string[] {
-  const takeaways = moneySummarySentences(figures);
-  if (figures.lobby.latestYear > 0) takeaways.push(leftOutReportsNote(figures.lobby));
-  return takeaways;
-}
-
 function moneyTables(figures: MoneyFigures): DataTableSection[] {
   const { lobby, tracked, national } = figures;
   return [
@@ -271,7 +264,8 @@ export function buildMoneyInsight(
     measured.length < 4
       ? [...measured, ...registryStats(irs527Count, orgCommitteeCount)]
       : measured;
-  const summary = moneySummarySentences(figures).join(' ');
+  const summarySentences = moneySummarySentences(figures);
+  const summary = summarySentences.join(' ');
 
   return {
     ...base,
@@ -283,7 +277,7 @@ export function buildMoneyInsight(
     cardSummary: summary || base.cardSummary,
     plainSummary: summary || base.plainSummary,
     whyItMatters: '',
-    takeaways: moneyTakeaways(figures),
+    takeaways: summarySentences,
     stats,
     comparisonChart: scaledUsdChart(
       {

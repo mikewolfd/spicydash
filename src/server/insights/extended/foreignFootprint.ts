@@ -107,10 +107,12 @@ export function transformForeignFootprint(
     cardSummary: `${headline}. The records cover registrations from ${dates}.${topOpen ? ` Among those without an end date, ${topOpen.key} leads with ${topOpen.count.toLocaleString('en-US')} of ${withoutEnd.length.toLocaleString('en-US')}.` : ''}`,
     whyItMatters:
       'U.S. law requires people who do political or publicity work for a foreign government, party or company to register with the Justice Department.',
-    takeaways: [
-      `${withoutEnd.length.toLocaleString('en-US')} registrations have no end date on file. That does not prove they are still active.`,
-      `Lobbying reports separately list ${foreignLobby.totalRows.toLocaleString('en-US')} foreign owners, funders or affiliates of lobbying clients.`,
-    ],
+    takeaways:
+      topOpen && topOpen.key !== top?.key
+        ? [
+            `Among registrations without an end date, clients in ${topOpen.key} are named most often: ${topOpen.count.toLocaleString('en-US')} of ${withoutEnd.length.toLocaleString('en-US')}.`,
+          ]
+        : [],
     stats: [
       countStat({
         key: 'principals',

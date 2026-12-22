@@ -123,6 +123,16 @@ export function makeBars(
   }));
 }
 
+/** Counts names without regard to capital letters, each under its most common spelling. */
+export function topNames(names: string[]): { key: string; count: number }[] {
+  const spellings = new Map<string, string>();
+  for (const { key } of topCounts(names.map((name) => ({ name })), 'name')) {
+    const id = key.toLowerCase();
+    if (!spellings.has(id)) spellings.set(id, key);
+  }
+  return topCounts(names.map((name) => ({ name: spellings.get(name.toLowerCase()) })), 'name');
+}
+
 export function topCounts(
   rows: Record<string, unknown>[],
   field: string,

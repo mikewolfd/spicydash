@@ -14,6 +14,17 @@ export const openGaoFilter = (agency: string): string => `Open: ${agency}`;
 export const numberedOrdersFilter = (president: string): string =>
   `Numbered orders: ${normalizeDisplayName(president)}`;
 
+/**
+ * Tells which names belong to one entity only. A table filter goes by name, so for two entities
+ * with one name it would open the records of both, and their bars get no filter.
+ */
+export function namesOfOneEntity(names: string[]): (name: string) => boolean {
+  const key = (name: string) => normalizeDisplayName(name).toLowerCase();
+  const counts = new Map<string, number>();
+  for (const name of names) counts.set(key(name), (counts.get(key(name)) ?? 0) + 1);
+  return (name) => counts.get(key(name)) === 1;
+}
+
 /** The past and present subsidiaries of one parent company. */
 export const subsidiariesFilter = (parent: string): string =>
   `Subsidiaries of ${normalizeDisplayName(parent)}`;

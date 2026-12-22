@@ -128,6 +128,13 @@ test('a second source keeps its chart where no table shows it as bars, unless it
   const judgesOnly = merge('official-financial-disclosures', [judicial]);
   assert.deepEqual(judgesOnly.comparisonChart, judicial.comparisonChart);
   assert.deepEqual(judgesOnly.supportingCharts, []);
+  // Its chart shows the finding, so the page doesn't repeat it in words. IRS groups have no chart here.
+  const judgeFinding = /Finding of insight-judicial-recusal/;
+  assert.doesNotMatch(merge('official-financial-disclosures', [trading, judicial]).takeaways.join(' '), judgeFinding);
+  assert.match(
+    merge('campaign-committees-and-groups', [part('insight-jfc-coalitions', {}), part('insight-nonprofit-grant-flow', {})]).takeaways.join(' '),
+    /Finding of insight-nonprofit-grant-flow/
+  );
 });
 
 test('the newest date wins, not the last one in the alphabet', () => {

@@ -16,7 +16,7 @@ import {
 import {
   makeBars,
   spanOf,
-  topCounts,
+  topNames,
   type ExtendedInsightContext,
   type ExtendedTableSlice,
 } from './extendedHelpers.ts';
@@ -107,10 +107,7 @@ export function transformJudicialRecusal(
   const trips = toTrips(entries, disclosures.rows, people);
   const giftCount = reportedJudicialGifts(gifts.rows).entries.length;
   const period = spanOf(trips.map((t) => t.year));
-  const sources = topCounts(
-    trips.flatMap((t) => (t.source ? [{ source: t.source }] : [])),
-    'source'
-  );
+  const sources = topNames(trips.flatMap((t) => (t.source ? [t.source] : [])));
   const unnamed = trips.filter((t) => !t.source).length;
   const top = sources[0];
   const reported = trips.length.toLocaleString('en-US');
@@ -126,7 +123,7 @@ export function transformJudicialRecusal(
     dataSource: 'live',
     cardHeadline: headline,
     cardSummary: `${headline}, in reports for ${period}.`,
-    takeaways: [`${headline}, in reports for ${period}.`],
+    takeaways: [],
     stats: [
       countStat({
         key: 'judge-disclosures',

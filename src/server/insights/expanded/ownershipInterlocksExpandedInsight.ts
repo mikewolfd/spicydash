@@ -1,7 +1,8 @@
 import type { InsightDashboard } from '../../../types/entities.ts';
 import type { DataTableSection } from '../../../types/visualizations.ts';
 import { truncateText } from '../../../utils/civicPrimitives.ts';
-import { tenPercentStakesFilter } from '../../tableFilterNames.ts';
+import { countOf } from '../../joinNames.ts';
+import { namesOfOneEntity, tenPercentStakesFilter } from '../../tableFilterNames.ts';
 import { titleCaseOrg } from '../core/coreTypes.ts';
 import { countStat, rankedBars } from '../insightStats.ts';
 import {
@@ -76,6 +77,7 @@ export function hydrateOwnershipInterlocksInsight(
   );
   const ownerGroups = groupByIdenticalCompanies(owners);
   const topOwner = ownerGroups[0];
+  const isOneOwner = namesOfOneEntity(owners.map((o) => o.label));
   const summary = `${shared.companies.toLocaleString('en-US')} companies share a director firm with at least one other company, forming ${shared.companyPairs.toLocaleString('en-US')} pairs. ${owners.length.toLocaleString('en-US')} investors report owning more than 10% of a company${nowSuffix}.`;
 
   return {
@@ -84,7 +86,9 @@ export function hydrateOwnershipInterlocksInsight(
     dataSource: 'live',
     releaseId: data.entitiesRelease,
     updatedDate: entitiesDate,
-    cardHeadline: `${shared.companies.toLocaleString('en-US')} companies share a director firm with at least one other company`,
+    cardHeadline: topOwner
+      ? `${groupName(topOwner)} reported stakes above 10% in ${countOf(topOwner.companies.length, 'company', 'companies')}, and no other investor reported more`
+      : `${shared.companies.toLocaleString('en-US')} companies share a director firm with at least one other company`,
     cardSummary: summary,
     plainSummary: summary,
     ddkTables: relationshipSources,
@@ -119,14 +123,12 @@ export function hydrateOwnershipInterlocksInsight(
         label: groupName(group),
         primaryValue: group.companies.length,
         primaryLabel: `${group.companies.length.toLocaleString('en-US')} companies`,
-        tableFilter: { tab: 'interlocks', filter: tenPercentStakesFilter(group.names[0]) },
+        tableFilter: isOneOwner(group.names[0])
+          ? { tab: 'interlocks', filter: tenPercentStakesFilter(group.names[0]) }
+          : undefined,
       })),
     },
-    takeaways: topOwner
-      ? [
-          `${groupName(topOwner)} reported stakes of more than 10% in ${topOwner.companies.length.toLocaleString('en-US')} companies, more than any other investor.`,
-        ]
-      : [],
+    takeaways: [],
     tables: [
       investorTable({
         id: base.tables[0]?.id ?? 'ownership-hubs-table',

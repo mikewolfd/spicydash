@@ -165,7 +165,7 @@ export function transformCorporateDistress(
     // The SEC finding. The bankruptcy page writes its own from the figures above.
     cardHeadline: headline,
     cardSummary: `Bankruptcy cases as of ${copied}, and SEC filings by ${companies}. The two are not linked.`,
-    takeaways: [secScope],
+    takeaways: [],
     comparisonChart: {
       id: 'distress-sec-forms',
       title: `What ${companies} filed with the SEC`,

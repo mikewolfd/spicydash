@@ -110,10 +110,10 @@ export function transformFecFaraEnforcement(
       primarySeriesName: 'Matters',
       unit: 'count',
       points: makeBars(
-        topCounts(summary.matters, 'type').map((t) => ({
-          label: formatFecMatterLabel(t.key),
+        topCounts(summary.matters.map((m) => ({ type: formatFecMatterLabel(m.type) })), 'type').map((t) => ({
+          label: t.key,
           value: t.count,
-          tableFilter: { tab: 'fec', filter: formatFecMatterLabel(t.key) },
+          tableFilter: { tab: 'fec', filter: t.key },
         }))
       ),
     },

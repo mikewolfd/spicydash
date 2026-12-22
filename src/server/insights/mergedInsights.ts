@@ -152,8 +152,12 @@ function mergeDashboardParts(opts: {
     (part): part is InsightDashboard => Boolean(part)
   );
   const takeaways = speakers.flatMap((part) => part.takeaways);
+  const charted = (opts.alsoChart ?? []).filter(
+    (part): part is InsightDashboard => Boolean(part && part !== lead && part.comparisonChart.points.length > 0)
+  );
+  // A chart shows the finding of its source, so only a source without one says it in words
   const otherHeadlines = speakers
-    .filter((part) => part !== lead && !takeaways.some((text) => text.startsWith(part.cardHeadline)))
+    .filter((part) => part !== lead && !charted.includes(part) && !takeaways.some((text) => text.startsWith(part.cardHeadline)))
     .map((part) => asSentence(part.cardHeadline));
   return {
     ...merged,
@@ -173,9 +177,7 @@ function mergeDashboardParts(opts: {
     stafferBrief: '',
     stats: dedupeStats(opts.stats).slice(0, 6),
     comparisonChart: lead.comparisonChart,
-    supportingCharts: (opts.alsoChart ?? []).flatMap((part) =>
-      part && part !== lead && part.comparisonChart.points.length > 0 ? [part.comparisonChart] : []
-    ),
+    supportingCharts: charted.map((part) => part.comparisonChart),
     tables: dedupeInsightTables(opts.tables),
     relatedRecordIds: dedupeTextList(parts.flatMap((p) => p.relatedRecordIds)),
     ddkTables: dedupeInsightSources(parts.map((p) => p.ddkTables)),
@@ -253,7 +255,7 @@ function buildSecReportsSplit(base: InsightDashboard, parts: PartsMap): InsightD
     cardHeadline: distress.cardHeadline,
     plainSummary: scope,
     whyItMatters: '',
-    takeaways: distress.takeaways,
+    takeaways: [],
     stats,
     comparisonChart: distress.comparisonChart,
     tables: tablesFrom(distress, ['sec-filing-coverage']),
@@ -302,7 +304,7 @@ function buildBankruptcySplit(base: InsightDashboard, parts: PartsMap): InsightD
     cardHeadline: headline,
     plainSummary: `${headline}. This is a one-time copy of court records, so newer cases are not included.`,
     whyItMatters: '',
-    takeaways: open ? [asSentence(open.plainNote)] : [],
+    takeaways: [],
     stats,
     comparisonChart: {
       id: 'bankruptcy-snapshot-chart',

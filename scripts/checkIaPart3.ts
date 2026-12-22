@@ -28,11 +28,16 @@ interface RowLike {
   rowDestination?: DestLike;
 }
 
+interface ChartLike {
+  points?: { label?: string; destination?: DestLike; tableFilter?: { tab?: string; filter?: string } }[];
+}
+
 interface InsightLike {
   id: string;
   stats?: { label?: string; stafferNote?: string }[];
   tables?: { rows?: RowLike[] }[];
-  comparisonChart?: { points?: { destination?: DestLike }[] };
+  comparisonChart?: ChartLike;
+  supportingCharts?: ChartLike[];
   moneyItems?: { destination?: DestLike }[];
 }
 
@@ -81,6 +86,30 @@ export async function checkMergedSources(get: ApiGet, failures: GateFailure[]): 
   return insights;
 }
 
+function chartPoints(insight: InsightLike): NonNullable<ChartLike['points']> {
+  return [insight.comparisonChart, ...(insight.supportingCharts ?? [])].flatMap((chart) => chart?.points ?? []);
+}
+
+/** "Filter table" on a chart bar must open records, and in the tab that the bar names. */
+export async function checkChartFilters(get: ApiGet, insights: InsightLike[], failures: GateFailure[]): Promise<void> {
+  for (const insight of insights) {
+    for (const { label, tableFilter } of chartPoints(insight)) {
+      if (!tableFilter) continue;
+      const params = new URLSearchParams({ page: '1', pageSize: '5', ...tableFilter });
+      const records = await requireSource<{ totalRows?: number; activeTab?: string }>(
+        get,
+        `/api/insights/${insight.id}/explore?${params}`,
+        failures
+      );
+      if (!records) continue;
+      const bar = `${insight.id}, bar "${label}"`;
+      if (!records.totalRows) failures.push({ check: 'Chart bars open records', detail: `${bar} opens an empty table` });
+      if (tableFilter.tab && records.activeTab !== tableFilter.tab)
+        failures.push({ check: 'Chart bars open records', detail: `${bar} opens tab ${records.activeTab}, not ${tableFilter.tab}` });
+    }
+  }
+}
+
 /** Record links in a table row, a chart point or a list item. */
 function addLinks(out: Map<string, RecordLink>, dests: Array<DestLike | undefined>): void {
   for (const d of dests) {
@@ -104,7 +133,7 @@ export async function collectRecordLinks(get: ApiGet, insights: InsightLike[], f
   const links = new Map<string, RecordLink>();
   for (const insight of insights) {
     addLinks(links, (insight.tables ?? []).flatMap((t) => rowLinks(t.rows)));
-    addLinks(links, (insight.comparisonChart?.points ?? []).map((p) => p.destination));
+    addLinks(links, chartPoints(insight).map((p) => p.destination));
     addLinks(links, (insight.moneyItems ?? []).map((m) => m.destination));
   }
   const explorers = [...DASHBOARD_CATALOG_26.map((d) => `${d.slug}/explore?page=1&pageSize=25`), ...EXTRA_EXPLORER_TABS.map((e) => `${e.slug}/explore?page=1&pageSize=25&tab=${e.tab}`)];
@@ -330,6 +359,7 @@ export async function runPart3AndLeftoverChecks(baseUrl: string, browser: Browse
   const get: ApiGet = (path) => httpGetJson(`${baseUrl}${path}`, 60_000);
   const insights = await checkMergedSources(get, failures);
   await checkDashboardRows(get, failures);
+  await checkChartFilters(get, insights, failures);
   const links = await collectRecordLinks(get, insights, failures);
   const sample = balancedSample(links, CRAWL_SAMPLE_SIZE);
   console.log(`  Opening ${sample.length} of ${links.length} record links...`);

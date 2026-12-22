@@ -234,7 +234,7 @@ export function transformThreeBranchTrading(
     dataSource: 'live',
     cardHeadline: headline,
     cardSummary: `${headline}. ${coverageNote}.`,
-    takeaways: [...(withoutTicker > 0 ? [tickerNote] : []), `${coverageNote}.`],
+    takeaways: [],
     stats: [
       countStat({
         key: 'senate-trades',

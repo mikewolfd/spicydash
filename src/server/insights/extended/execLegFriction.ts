@@ -142,6 +142,7 @@ export function transformExecLegFriction(
   });
 
   const latest = recentEos.find((r) => str(r.executive_order_number));
+  const latestTitle = str(latest?.title);
   const latestSigned = formatIsoDate(latest?.signing_date);
   const latestPublished = formatIsoDate(latest?.publication_date);
   const top = presidents[0];
@@ -168,14 +169,7 @@ export function transformExecLegFriction(
     cardSummary: `${headline}. The data also holds ${sapCount.toLocaleString('en-US')} White House statements on bills in Congress.`,
     whyItMatters:
       'Presidents serve different lengths of time, so a higher count does not mean a faster pace.',
-    takeaways: [
-      startNote,
-      ...(latest
-        ? [
-            `The newest order is EO ${str(latest.executive_order_number)}, "${str(latest.title, 'title not reported')}"${latestSigned ? `, signed ${formatUtcShortDate(latestSigned)}` : ''}.`,
-          ]
-        : []),
-    ],
+    takeaways: latestTitle ? [`The newest order, EO ${str(latest?.executive_order_number)}, is titled “${latestTitle}”.`] : [],
     stats: [
       countStat({
         key: 'orders',

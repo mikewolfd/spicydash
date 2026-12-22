@@ -519,7 +519,7 @@ export function buildBudgetInsight(
       : null;
   const discretionary =
     entry.discretionary > 0
-      ? `Congress set ${formatUsdCompact(entry.discretionary * 1e9)} of it in yearly spending bills, ${latest.outlayPct(entry.discretionary)}% of spending. The rest follows standing law.`
+      ? `Congress set ${formatUsdCompact(entry.discretionary * 1e9)} of the spending in yearly bills, ${latest.outlayPct(entry.discretionary)}% of the total. The rest follows standing law.`
       : null;
   const revenueMix =
     entry.indivTax > 0
@@ -539,7 +539,7 @@ export function buildBudgetInsight(
     whyItMatters: debt
       ? `Federal debt stood at ${formatUsdCompact(debt.totalUsd)} on ${debt.asOfLabel}.`
       : '',
-    takeaways: [interest, discretionary, revenueMix].filter((line): line is string => line !== null),
+    takeaways: [discretionary, revenueMix].filter((line): line is string => line !== null),
     stats: budgetStats(latest, debt, sourceNote, sourceTable),
     comparisonChart: scaledUsdChart(
       {

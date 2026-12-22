@@ -90,9 +90,7 @@ export function transformNonprofitGrantFlow(
     dataSource: 'live',
     cardHeadline: headline,
     cardSummary: `${headline}. ${orgs.toLocaleString('en-US')} groups filed ${reports} reports for periods ending in ${year}.`,
-    takeaways: [
-      `${orgs.toLocaleString('en-US')} tax-exempt political groups filed ${reports} reports for periods ending in ${year}, including ${amendments.toLocaleString('en-US')} corrections.`,
-    ],
+    takeaways: [],
     stats: [
       countStat({
         key: 'irs-reports',

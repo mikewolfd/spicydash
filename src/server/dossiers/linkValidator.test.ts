@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { DASHBOARD_DIRECTORY_BY_ID } from '../../data/dashboardDirectory.ts';
 import type { LiveArchetypeDossier } from '../../types/entities.ts';
 import { normalizeCongressionalDistrictKey } from '../../utils/districtParser.ts';
 import { createAtlas } from '../../utils/graphKernel.ts';
@@ -9,6 +10,7 @@ import {
   validateActivityDestinations,
   validateArchetypeDestination,
   validateDossierDestinations,
+  validateInsightDestinations,
   validateRowCellDestinations,
   type LinkValidationIndex,
 } from './linkValidator.ts';
@@ -274,6 +276,14 @@ test('validateDossierDestinations strips dead cellDestinations cleanly', () => {
   assert.deepEqual(out.tables[0].rows[0].cellDestinations, {
     live: { kind: 'archetype', archetype: 'atlas-concept', key: 'Health' },
   });
+});
+
+test('a dead link is taken off the bars of every chart of a dashboard', () => {
+  const base = DASHBOARD_DIRECTORY_BY_ID.get('insight-money-influence')!;
+  const bar = (key: string) => ({ label: key, primaryValue: 1, primaryLabel: '1', destination: { kind: 'archetype' as const, archetype: 'corporate-family' as const, key } });
+  const chart = { ...base.comparisonChart, points: [bar('org:not-in-the-data')] };
+  const page = validateInsightDestinations(makeTestIndex(), { ...base, comparisonChart: chart, supportingCharts: [chart] });
+  assert.deepEqual([page.comparisonChart, ...(page.supportingCharts ?? [])].map((c) => c.points[0].destination), [undefined, undefined]);
 });
 
 test('P2 blocks superseded Person:* dead links and normalizes GSA FIPS-prefixed districts', () => {

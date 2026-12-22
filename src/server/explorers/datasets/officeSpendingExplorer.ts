@@ -23,7 +23,7 @@ import {
 import { describeHouseSeat, parseHouseSeat } from '../../houseSeats.ts';
 import { NOT_REPORTED, fmtReportedCount, fmtReportedUsd } from '../../reportedText.ts';
 
-const OFFICE_SPENDING_TABS: DashboardExplorerTab[] = [
+export const OFFICE_SPENDING_TABS: DashboardExplorerTab[] = [
   { id: 'spending', label: 'House office spending', sourceTable: 'house_disbursements_summary' },
   { id: 'allowances', label: 'House member office budgets', sourceTable: 'house_allowance_summary_values' },
   { id: 'senate', label: 'Senate spending by account', sourceTable: 'senate_financial_summary_values' },

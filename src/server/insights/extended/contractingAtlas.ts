@@ -13,7 +13,6 @@ import {
   awardRecipientsChart,
   awardRecipientsHeadline,
   awardRecipientsTable,
-  awardRecipientsTakeaways,
   readAwardRecipients,
 } from './awardRecipients.ts';
 import {
@@ -262,7 +261,7 @@ export function transformContractingAtlas(
       ? `${headline}. ${leaseSentence}`
       : `${oneAgencyOnly} ${agencySentence} ${leaseSentence}`,
     whyItMatters: ranking ? '' : oneAgencyOnly,
-    takeaways: [...(ranking ? awardRecipientsTakeaways(ranking) : [agencySentence]), leaseSentence],
+    takeaways: [],
     stats: ranking
       ? [...awardRecipientStats(ranking), leaseStat(lease), ...agencyStats(totals, agency)]
       : [...agencyStats(totals, agency), leaseStat(lease)],

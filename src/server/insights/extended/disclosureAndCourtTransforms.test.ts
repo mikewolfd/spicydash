@@ -190,7 +190,7 @@ test('stocks are ranked by how many senators traded them, and an amended report 
     out.comparisonChart.points.map((p) => [p.label, p.primaryLabel, p.meta]),
     [['Microsoft Corporation (MSFT)', '2 senators', '3 trades'], ['Bitwise Bitcoin ETF (BITB)', '1 senator', '3 trades']]
   );
-  assert.match(out.takeaways[0], /^1 of 10 Senate trades give no ticker symbol/);
+  assert.match(out.comparisonChart.subtitle, /1 of 10 Senate trades give no ticker symbol/);
 });
 
 test("judges' trips name the judge, and repeated, blank and exempt lines are not counted", () => {
@@ -285,7 +285,8 @@ test('FCC filings count once for each bureau of their cases, and unconfirmed ref
   assert.match(out.cardHeadline, /^Cases of the Wireline Competition Bureau drew the most FCC filings: 3 of 3/);
   assert.deepEqual(values(out, ['proceedings']), ['1']);
   assert.equal(out.tables[0].rows[0].cells.date, '2026-12-21');
-  assert.match(out.takeaways.join(' '), /may refer to a case number.*None has been confirmed/);
+  const references = out.stats.find((s) => s.label === 'Possible docket links');
+  assert.deepEqual([references?.value, references?.scopeNote], ['248,133', 'Not confirmed']);
 });
 
 test('clinician payments show state names, largest first', () => {

@@ -5,6 +5,7 @@ import { cleanRoleDetail, normalizeDisplayName } from '../../../utils/displayNor
 import { knownIsoDate } from '../../../utils/recordDates.ts';
 import { formatRelationshipLabel } from '../../../utils/formatters.ts';
 import { directoryDestination } from '../../graph/graphIndexBuilders.ts';
+import { namesOfOneEntity } from '../../tableFilterNames.ts';
 import { countStat, shareOf } from '../insightStats.ts';
 import { rankByLinkedRecords } from './entityLinkRankings.ts';
 import type { ExpandedGraphHydrationContext } from './expandedGraphHelpers.ts';
@@ -110,6 +111,7 @@ export function hydratePreFlaggedConflictsInsight(
   const disagreements = data.edges.filter((e) => e.conflict);
   const current = disagreements.filter((e) => e.isCurrent).length;
   const topOffice = offices[0];
+  const isOneOffice = namesOfOneEntity(offices.map((o) => o.label));
   const topOfficeShare = topOffice ? shareOf(topOffice.linked.size, people.length) : null;
   const peopleCount = people.length.toLocaleString('en-US');
   const headline =
@@ -179,7 +181,9 @@ export function hydratePreFlaggedConflictsInsight(
         primaryValue: office.linked.size,
         primaryLabel: `${office.linked.size.toLocaleString('en-US')} people`,
         destination: directoryDestination(data, office.id),
-        tableFilter: { tab: 'former', filter: normalizeDisplayName(office.label) },
+        tableFilter: isOneOffice(office.label)
+          ? { tab: 'former', filter: normalizeDisplayName(office.label) }
+          : undefined,
       })),
     },
     tables: [

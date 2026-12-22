@@ -42,6 +42,7 @@ export interface InsightDashboard {
   updatedDate: string;
   plainSummary: string;
   whyItMatters: string;
+  /** Findings and limits that the headline, key figures and chart of the page do not show. */
   takeaways: string[];
   stafferBrief: string;
   stats: KeyStat[];
