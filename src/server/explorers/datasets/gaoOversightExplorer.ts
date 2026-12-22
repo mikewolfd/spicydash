@@ -1,5 +1,8 @@
+import {
+  formatGaoOpenLabel,
+  GAO_AGENCY_UNSPECIFIED,
+} from '../../../utils/civicLabelFormatters.ts';
 import { asString as s } from '../../../utils/civicPrimitives.ts';
-import { warnEmpty } from '../../logger.ts';
 import {
   readExplorerSliceRows,
   topFilterOptions,
@@ -16,11 +19,12 @@ export function transformGaoRecommendationExplorerRows(
     .sort((a, b) => s(b.publication_date).localeCompare(s(a.publication_date)))
     .map((r, i) => {
       const pub = s(r.publication_number);
-      const agency = s(r.agency, 'Federal agency');
+      const agency = s(r.agency, GAO_AGENCY_UNSPECIFIED);
       const status = s(r.status, 'Open');
       return {
         id: `gao-r-${s(r.recommendation_id) || i}`,
         _filterVal: status,
+        _alsoMatches: r.listed_open === true ? [formatGaoOpenLabel(agency)] : undefined,
         cells: {
           report: pub || 'GAO report',
           title: s(r.publication_title),
@@ -31,9 +35,9 @@ export function transformGaoRecommendationExplorerRows(
         cellSubtext: s(r.recommendation)
           ? { title: s(r.recommendation).slice(0, 140) }
           : undefined,
-        cellDestinations: {
-          agency: { kind: 'archetype', archetype: 'federal-agency', key: agency },
-        },
+        cellDestinations: s(r.agency)
+          ? { agency: { kind: 'archetype', archetype: 'federal-agency', key: agency } }
+          : undefined,
         cellHrefs: pub
           ? {
               report: {
@@ -54,10 +58,10 @@ export async function loadGaoOversightExplorer(
   const raw = await readExplorerSliceRows(
     ctx.manifest,
     'gao_recommendations',
-    ['recommendation_id', 'publication_number', 'publication_title', 'publication_date', 'agency', 'status', 'priority', 'recommendation'],
+    ['recommendation_id', 'publication_number', 'publication_title', 'publication_date', 'agency', 'status', 'listed_open', 'priority', 'recommendation'],
     3000,
     5000
-  ).catch(warnEmpty('dashboardExplorer', 'slice'));
+  );
   const rows = transformGaoRecommendationExplorerRows(raw);
   return {
     title: 'Explore GAO watchdog audits and open recommendations',

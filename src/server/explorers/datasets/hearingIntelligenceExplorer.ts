@@ -3,7 +3,6 @@ import {
   normalizeDisplayName,
   normalizeHearingTitle,
 } from '../../../utils/displayNormalization.ts';
-import { warnEmpty } from '../../logger.ts';
 import {
   readExplorerSliceRows,
   topFilterOptions,
@@ -60,7 +59,7 @@ export async function loadHearingIntelligenceExplorer(
     ['package_id', 'congress', 'chamber', 'title', 'held_date', 'date_issued', 'jacket_number', 'detail_source_url'],
     2000,
     3000
-  ).catch(warnEmpty('dashboardExplorer', 'slice'));
+  );
   const rows = transformHearingTranscriptRows(raw);
   return {
     title: 'Explore congressional hearing transcripts',

@@ -11,7 +11,6 @@ import {
 } from '../../../utils/civicLabelFormatters.ts';
 import type { CivicDestination } from '../../../types/navigation.ts';
 import { getMultiCatalogData } from '../../graph/graphStore.ts';
-import { warnEmpty } from '../../logger.ts';
 import {
   readExplorerSliceRows,
   topFilterOptions,
@@ -81,7 +80,7 @@ export async function loadLoperBrightRiskExplorer(
       ['cl_docket_id', 'case_name', 'court', 'docket_number', 'date_filed', 'nature_of_suit', 'cause', 'assigned_to'],
       2500,
       4000
-    ).catch(warnEmpty('dashboardExplorer', 'slice')),
+    ),
     getMultiCatalogData(),
   ]);
   const rows = transformApaCourtDocketRows(raw, getExplorerEntityLookup(multi));

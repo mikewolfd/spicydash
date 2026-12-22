@@ -92,48 +92,6 @@ const BILLS_AGG_CACHE = new TtlCache<BillsSnapshotCache>({
   maxEntries: 4,
 });
 
-export const LDA_CODE_TITLES: Record<string, string> = {
-  AGR: 'Agriculture',
-  BAN: 'Banking',
-  BUD: 'Budget and appropriations',
-  CAW: 'Clean air and water',
-  CIV: 'Civil rights and civil liberties',
-  COM: 'Communications and broadcasting',
-  CPI: 'Computer industry',
-  DEF: 'Defense',
-  DIS: 'Disaster planning and emergencies',
-  ECN: 'Economics and economic development',
-  EDU: 'Education',
-  ENG: 'Energy and nuclear',
-  ENV: 'Environment and Superfund',
-  FAM: 'Family issues and welfare',
-  FIN: 'Financial institutions and investments',
-  FOR: 'Foreign relations',
-  FUE: 'Fuel, gas, and oil',
-  GOV: 'Government issues',
-  HCR: 'Health issues',
-  HOU: 'Housing',
-  IMM: 'Immigration',
-  IND: 'Indian and Native American affairs',
-  LAW: 'Law enforcement and crime',
-  LBR: 'Labor, antitrust, and workplace',
-  MED: 'Medical research and disease',
-  MMM: 'Medicare and Medicaid',
-  NAT: 'Natural resources',
-  PHA: 'Pharmacy',
-  RET: 'Retirement',
-  SCI: 'Science and technology',
-  TAX: 'Taxation and internal revenue',
-  TEC: 'Telecommunications',
-  TOU: 'Travel and tourism',
-  TRA: 'Transportation',
-  TRD: 'Trade (domestic and foreign)',
-  UTI: 'Utilities',
-  VET: 'Veterans',
-  WAS: 'Waste and hazardous materials',
-  WEL: 'Welfare',
-};
-
 // Optional structured crosswalk from CRS policy areas to official federal codes & canonical dashboards.
 // Areas without verified codes emit honest empty-section notes (Decision C).
 export const CRS_POLICY_CROSSWALK: Record<string, PolicyCrosswalk> = {

@@ -2,6 +2,7 @@ import type { DdkTableRef } from '../../types/navigation.ts';
 import type { ComparisonChartSection, DataTableSection, KeyStat } from '../../types/visualizations.ts';
 import type { InsightDashboard } from '../../types/entities.ts';
 import { getDashboardCatalogEntry } from '../../data/dashboardCatalog.ts';
+import { DASHBOARD_DIRECTORY_BY_ID } from '../../data/dashboardDirectory.ts';
 import { extractSourceTableFromNote } from '../../utils/homepageFormatting.ts';
 import { BANKRUPTCY_DATE_CHART_ID, BANKRUPTCY_UNDATED_LABEL } from './extended/corporateDistress.ts';
 import { partOf, takeawayList } from './findings.ts';
@@ -360,7 +361,28 @@ export function getRequiredLegacyIdsForSlug(slug: string): string[] {
   return [...entry.legacyIds];
 }
 
+function listMissingSources(slug: string, parts: PartsMap): string[] {
+  return dedupeTextList(
+    getRequiredLegacyIdsForSlug(slug).map((id) => {
+      const part = parts.get(id);
+      return part ? (part.missingSources ?? []) : [DASHBOARD_DIRECTORY_BY_ID.get(id)?.title ?? id];
+    })
+  );
+}
+
+/** Builds a dashboard from the parts that loaded and names the ones that did not. */
 export function buildCanonicalDashboardFromParts(
+  slug: string,
+  base: InsightDashboard,
+  parts: PartsMap
+): InsightDashboard | null {
+  const dashboard = buildFromAvailableParts(slug, base, parts);
+  if (!dashboard) return null;
+  const missingSources = listMissingSources(slug, parts);
+  return missingSources.length > 0 ? { ...dashboard, missingSources } : dashboard;
+}
+
+function buildFromAvailableParts(
   slug: string,
   base: InsightDashboard,
   parts: PartsMap

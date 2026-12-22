@@ -103,3 +103,23 @@ test('finding helpers size a part, fall back to counts, and drop missing sentenc
   assert.equal(rankingOr(chart('ranking', [2]), chart('counts', [1])).id, 'ranking');
   assert.deepEqual(takeawayList('Kept.', false, null, undefined, ''), ['Kept.']);
 });
+
+test('a merged dashboard names every source it could not load', () => {
+  const complete = merge('campaign-committees-and-groups', [
+    part('insight-jfc-coalitions', { comparisonChart: chart('joint', [9]) }),
+    part('insight-nonprofit-grant-flow', { comparisonChart: chart('irs', [200]) }),
+  ]);
+  assert.equal(complete.missingSources, undefined);
+
+  const partial = merge('campaign-committees-and-groups', [
+    part('insight-jfc-coalitions', {
+      comparisonChart: chart('joint', [9]),
+      missingSources: ['Committee names'],
+    }),
+  ]);
+  assert.equal(partial.comparisonChart.id, 'joint');
+  assert.deepEqual(partial.missingSources, [
+    'Committee names',
+    DASHBOARD_DIRECTORY_BY_ID.get('insight-nonprofit-grant-flow')?.title,
+  ]);
+});

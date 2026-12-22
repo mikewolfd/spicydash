@@ -8,8 +8,8 @@ import {
 } from '../../../utils/civicLabelFormatters.ts';
 import { formatUsdCompact } from '../../../utils/formatters.ts';
 import { normalizeCongressionalDistrictKey } from '../../../utils/districtParser.ts';
-import { warnEmpty, warnNull } from '../../logger.ts';
 import { getMultiCatalogData } from '../../graph/graphStore.ts';
+import { logDegradedRead } from '../../logger.ts';
 import {
   parseExplorerDateKey,
   readExplorerSliceRows,
@@ -24,8 +24,10 @@ const CONTRACTING_TABS: DashboardExplorerTab[] = [
   { id: 'leases', label: 'GSA leased buildings', sourceTable: 'gsa_iolp_leases' },
   { id: 'exclusions', label: 'SAM.gov exclusions', sourceTable: 'sam_exclusion_observations' },
   { id: 'opportunities', label: 'SAM.gov opportunities', sourceTable: 'sam_opportunity_observations' },
-  { id: 'awards', label: 'USAspending awards', sourceTable: 'usaspending_awards' },
+  { id: 'awards', label: 'USAspending awards', sourceTable: 'usaspending_transactions' },
 ];
+
+const AGENCY_NAMES_TABLE = 'refspec.agency-registry-organizations';
 
 const CGAC_AGENCY_NAMES: Record<string, string> = {
   '012': 'Department of Agriculture',
@@ -226,7 +228,7 @@ export async function loadContractingAtlasExplorer(
       ['native_id', 'name_raw', 'first_name_raw', 'last_name_raw', 'classification_raw', 'uei', 'snapshot_date'],
       1500,
       2500
-    ).catch(warnEmpty('dashboardExplorer', 'slice'));
+    );
     const rows = transformSamExclusionRows(raw);
     return {
       title: 'Explore federal awards, exclusions, and GSA leases',
@@ -256,7 +258,7 @@ export async function loadContractingAtlasExplorer(
       ['native_id', 'title_raw', 'solicitation_number', 'department_raw', 'sub_tier_raw', 'office_raw', 'posted_date_raw'],
       2000,
       3000
-    ).catch(warnEmpty('dashboardExplorer', 'slice'));
+    );
     const rows = transformSamOpportunityRows(raw);
     return {
       title: 'Explore federal awards, exclusions, and GSA leases',
@@ -297,8 +299,12 @@ export async function loadContractingAtlasExplorer(
         ],
         1500,
         2500
-      ).catch(warnEmpty('dashboardExplorer', 'slice')),
-      getMultiCatalogData().catch(warnNull('dashboardExplorer', 'multiCatalogData')),
+      ),
+      getMultiCatalogData().catch((err) => {
+        logDegradedRead('dashboardExplorer', AGENCY_NAMES_TABLE, err);
+        ctx.missingLookups.add(AGENCY_NAMES_TABLE);
+        return null;
+      }),
     ]);
     const rows = transformUsaspendingAwardRows(raw, multi?.agencies ?? []);
     return {
@@ -329,7 +335,7 @@ export async function loadContractingAtlasExplorer(
     ['location_code', 'asset_name', 'street_address', 'city', 'state', 'zip_code', 'rentable_square_feet_raw', 'congressional_district', 'asset_type'],
     2500,
     4000
-  ).catch(warnEmpty('dashboardExplorer', 'slice'));
+  );
   const rows = transformGsaLeaseRows(raw);
   return {
     title: 'Explore federal awards, exclusions, and GSA leases',

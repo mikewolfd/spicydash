@@ -1,4 +1,5 @@
 import type { InsightDashboard } from '../../../types/entities.ts';
+import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
 import { measuredCounts, sourceTables } from '../../dashboardSources.ts';
 import { rankingOr, takeawayList } from '../findings.ts';
 import {
@@ -227,7 +228,10 @@ export function hydrateHearingIntelligenceInsight(
         primarySeriesName: 'Testimony links',
         unit: 'count',
         sourceTable: relationshipsTable,
-        points: hubBars(topHearingOrgs, 'link'),
+        points: hubBars(topHearingOrgs, 'link', (hub) => ({
+          tab: 'witnesses',
+          filter: normalizeDisplayName(hub.label),
+        })),
       },
       measuredCounts(
         'Hearing witnesses matched to registered lobbyists',

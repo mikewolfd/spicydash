@@ -184,7 +184,6 @@ async function loadOfficialFinancialDisclosuresExplorer(
 const FORMER_OFFICIALS_TABS: DashboardExplorerTab[] = [
   { id: 'former', label: 'Former officials (LDA)', sourceTable: 'spicyentities.projected_relationships' },
   { id: 'relationship-conflict', label: 'Source data discrepancy flags', sourceTable: 'spicyentities.projected_relationships' },
-  { id: 'revolving-door', label: 'Former federal officials', sourceTable: 'spicyentities.projected_relationships' },
 ];
 
 async function loadFormerOfficialsExplorer(
@@ -194,7 +193,7 @@ async function loadFormerOfficialsExplorer(
   const dataset =
     activeTab === 'former'
       ? await loadRevolvingDoorExplorer({ ...ctx, requestedTab: 'former' })
-      : await loadPreFlaggedConflictsExplorer({ ...ctx, requestedTab: activeTab });
+      : await loadPreFlaggedConflictsExplorer();
   return withMergedTabs(
     dataset,
     FORMER_OFFICIALS_TABS,

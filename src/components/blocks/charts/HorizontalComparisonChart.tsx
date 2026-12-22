@@ -1,6 +1,9 @@
 import { useRef, useState } from 'react';
 import { ArrowRight } from 'lucide-react';
-import type { ComparisonChartSection } from '../../../types/visualizations';
+import type {
+  ChartExplorerFilter,
+  ComparisonChartSection,
+} from '../../../types/visualizations';
 import { projectLinearPercent } from '../../../utils/chartMath';
 import { CivicLink } from '../../CivicLink';
 import { Button } from '../../ui/Button';
@@ -12,7 +15,7 @@ import {
 
 export interface HorizontalComparisonChartProps {
   chart: ComparisonChartSection;
-  onFilterSelect?: (filterValue: string) => void;
+  onFilterSelect?: (target: ChartExplorerFilter) => void;
 }
 
 export function HorizontalComparisonChart({
@@ -90,6 +93,7 @@ export function HorizontalComparisonChart({
     >
       <div className="space-y-3">
         {chart.points.map((pt, index) => {
+          const { explorerFilter } = pt;
           const pWidth = projectLinearPercent(Math.abs(pt.primaryValue), 0, maxVal);
           const sWidth =
             pt.secondaryValue == null
@@ -126,11 +130,12 @@ export function HorizontalComparisonChart({
                       · {pt.meta}
                     </span>
                   )}
-                  {onFilterSelect && (
+                  {onFilterSelect && explorerFilter && (
                     <Button
                       variant="ghost"
                       size="compact"
-                      onClick={() => onFilterSelect(pt.label)}
+                      aria-label={`Filter table to ${pt.label}`}
+                      onClick={() => onFilterSelect(explorerFilter)}
                     >
                       Filter table
                     </Button>

@@ -12,7 +12,7 @@ export interface LiveInsightsResponse {
 export interface LiveSingleInsightResponse {
   releaseId: string;
   computedAt: string;
-  source: 'live';
+  source: 'live' | 'partial';
   insight: InsightDashboard;
 }
 

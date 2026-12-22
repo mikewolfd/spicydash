@@ -3,6 +3,15 @@ import test from 'node:test';
 import type { GraphEdgeRecord } from '../../../types/graph.ts';
 import { buildCsrGraphIndex } from '../../../utils/csrGraphIndex.ts';
 import { createAtlas } from '../../../utils/graphKernel.ts';
+import { transformAtlasConceptRows } from '../../explorers/datasets/topicAtlasExplorer.ts';
+import { transformPopularActRows } from '../../explorers/datasets/popularActChurnExplorer.ts';
+import { transformRevolvingDoorExplorerRows } from '../../explorers/datasets/revolvingDoorExplorer.ts';
+import { transformFecCommitteeExplorerRows } from '../../explorers/datasets/jfcCoalitionsExplorer.ts';
+import {
+  buildCorporateRelationshipExplorerDataset,
+  filterSortPaginateExplorerRows,
+  type ExplorerRow,
+} from '../../explorers/explorerCore.ts';
 import { committeeIndex, DirectoryNames, indexPeople } from '../../directory.ts';
 import type { MultiCatalogDataCache } from '../../graph/graphTypes.ts';
 import { EXPANDED_GRAPH_INSIGHT_IDS } from './expandedGraphHelpers.ts';
@@ -251,4 +260,109 @@ test('relationship dashboards rank named entities instead of charting record cou
   const parents = byId.get('insight-corporate-shadow-footprint');
   assert.notEqual(parents?.comparisonChart.id, 'corporate-parent-ranking');
   assert.ok((parents?.comparisonChart.points.length ?? 0) > 0);
+});
+
+test('relationship, law and vocabulary charts filter their record tables', () => {
+  const synthetic = buildSyntheticMultiCatalogData();
+  const link = (
+    key: string,
+    relationshipType: string,
+    subjectLabel: string,
+    objectLabel: string
+  ): GraphEdgeRecord => ({
+    ...synthetic.edges[0],
+    key,
+    relationshipType,
+    subjectId: `id:${subjectLabel}`,
+    subjectLabel,
+    objectId: `id:${objectLabel}`,
+    objectLabel,
+  });
+  const edges = [
+    ...synthetic.edges,
+    link('p1', 'ultimate_parent', 'APEX EAST LLC', 'APEX HOLDINGS INC'),
+    link('p2', 'ultimate_parent', 'APEX WEST LLC', 'APEX HOLDINGS INC'),
+    link('f1', 'former_official_of', 'Pat Staffer', 'DEPARTMENT OF ENERGY'),
+    link('t1', 'testified_representing', 'Jo Witness', 'NATIONAL TRADE GROUP'),
+  ];
+  const concepts = [
+    ...synthetic.atlasConcepts,
+    { resource: 'urn:ref:concept:z', pref_label: 'Zinc', definition: '', scheme: 'urn:ref:atlas-resource-scheme:gao-topics', notations_json: '' },
+  ];
+  const atlas = createAtlas(concepts, [], new Map([['urn:ref:scheme:crs', 'CRS Subjects']]));
+  const charts = new Map(
+    hydrateExpandedGraphInsights({
+      ...synthetic,
+      edges,
+      atlasConcepts: concepts,
+      relationshipCounts: { ultimate_parent: 2, former_official_of: 1, testified_representing: 1 },
+      orgMetaById: new Map([
+        [
+          'org:4',
+          {
+            orgId: 'org:4', canonicalName: 'State Party Committee', orgKind: 'committee', parentOrgId: '',
+            secCik: '', uei: '', ein: '', fecCommitteeId: 'C00000004', ldaRegistrantId: '', ldaClientId: '',
+            agencyCode: '', state: '', edgeCount: 1,
+          },
+        ],
+      ]),
+    }).map((d) => [d.id, d.comparisonChart])
+  );
+  const tables: Record<string, { rows: ExplorerRow[]; counts: number[] }> = {
+    'insight-corporate-shadow-footprint': {
+      rows: buildCorporateRelationshipExplorerDataset(edges, 'shadow-footprint').rows,
+      counts: [2],
+    },
+    'insight-ownership-interlocks': {
+      rows: buildCorporateRelationshipExplorerDataset(edges, 'ownership-interlocks').rows,
+      // One person with two roles has two bars. The table lists both roles for each.
+      counts: [2, 2],
+    },
+    'insight-jfc-coalitions': {
+      rows: transformFecCommitteeExplorerRows([
+        { committee_id: 'C00000004', name: 'STATE PARTY CMTE' },
+        { committee_id: 'C00000005', name: 'OTHER CMTE' },
+      ]),
+      counts: [1],
+    },
+    'insight-pre-flagged-conflicts': {
+      rows: transformRevolvingDoorExplorerRows(edges, 'former'),
+      counts: [1],
+    },
+    'insight-hearing-intelligence': {
+      rows: transformRevolvingDoorExplorerRows(edges, 'witnesses'),
+      counts: [1],
+    },
+    'insight-popular-act-churn': {
+      rows: transformPopularActRows([
+        { name: 'Clean Water Act', table3Key: '', uscTitle: '33', uscSection: '1251', statutesAtLarge: '', releasePoint: '', cfrHint: '', relatedInsightId: '' },
+      ]),
+      counts: [1],
+    },
+    'insight-topic-atlas': {
+      rows: transformAtlasConceptRows(atlas.search('', 'all', Number.POSITIVE_INFINITY)),
+      counts: [1, 1],
+    },
+  };
+  for (const [id, { rows, counts }] of Object.entries(tables)) {
+    const points = charts.get(id)?.points ?? [];
+    const matched = points.map(({ label, explorerFilter }) => {
+      assert.ok(explorerFilter, `Expected a filter on "${label}" in ${id}`);
+      const { query, filter } = explorerFilter;
+      return filterSortPaginateExplorerRows(rows, { query, filter }).totalRows;
+    });
+    assert.deepEqual(matched, counts, id);
+  }
+});
+
+test('one dashboard that cannot be built does not remove the others', (t) => {
+  t.mock.method(EXPANDED_INSIGHT_REGISTRY, 'insight-topic-atlas', () => {
+    throw new Error('Synthetic failure');
+  });
+  t.mock.method(console, 'warn', () => undefined);
+  const ids = hydrateExpandedGraphInsights(buildSyntheticMultiCatalogData()).map((d) => d.id);
+  assert.deepEqual(
+    ids.sort(),
+    EXPANDED_GRAPH_INSIGHT_IDS.filter((id) => id !== 'insight-topic-atlas').sort()
+  );
 });

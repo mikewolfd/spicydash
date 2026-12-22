@@ -23,6 +23,10 @@ import {
 } from '../precomputedTrailsService.ts';
 import { getLiveTopicBriefing, getLiveTopicsIndex } from '../topicBriefingService.ts';
 
+// Incomplete responses use a max age of 0, so a reload can fill the gaps.
+const DASHBOARD_MAX_AGE_SECONDS = 300;
+const EXPLORER_MAX_AGE_SECONDS = 120;
+
 export function registerInsightRoutes(app: Express): void {
   app.get(
     '/api/activity',
@@ -55,7 +59,11 @@ export function registerInsightRoutes(app: Express): void {
         } catch (trailErr) {
           console.warn('[api/insights] trail enrichment skipped:', trailErr);
         }
-        sendJsonCached(res, { ...envelope, insights: enriched }, 300);
+        sendJsonCached(
+          res,
+          { ...envelope, insights: enriched },
+          envelope.source === 'live' ? DASHBOARD_MAX_AGE_SECONDS : 0
+        );
       }
     )
   );
@@ -81,7 +89,11 @@ export function registerInsightRoutes(app: Express): void {
         } catch (trailErr) {
           console.warn(`[api/insights/${id}] trail enrichment skipped:`, trailErr);
         }
-        sendJsonCached(res, { ...payload, insight: enriched }, 300);
+        sendJsonCached(
+          res,
+          { ...payload, insight: enriched },
+          payload.source === 'live' ? DASHBOARD_MAX_AGE_SECONDS : 0
+        );
       }
     )
   );
@@ -103,7 +115,7 @@ export function registerInsightRoutes(app: Express): void {
         const params = {
           insightId: id,
           query: clampStr(req.query.q, 120),
-          filter: clampStr(req.query.filter, 120, 'all'),
+          filter: clampStr(req.query.filter, 256, 'all'),
           tab: req.query.tab ? clampStr(req.query.tab, 80) : undefined,
           sort: req.query.sort ? clampStr(req.query.sort, 80) : undefined,
           dir: (req.query.dir === 'asc' ? 'asc' : 'desc') as 'asc' | 'desc',
@@ -111,16 +123,20 @@ export function registerInsightRoutes(app: Express): void {
           pageSize: clampInt(req.query.pageSize, 5, 100, 25),
         };
         if (req.query.format === 'csv') {
-          const plan = await prepareDashboardExplorerCsvStream(params);
+          const { incomplete, ...plan } = await prepareDashboardExplorerCsvStream(params);
           await streamCsvDownload(res, {
             ...plan,
             escapeCell: escapeCsvCell,
-            maxAgeSeconds: 120,
+            maxAgeSeconds: incomplete ? 0 : EXPLORER_MAX_AGE_SECONDS,
           });
           return;
         }
         const payload = await queryDashboardExplorer(params);
-        sendJsonCached(res, payload, 120);
+        sendJsonCached(
+          res,
+          payload,
+          payload.missingDetailTables ? 0 : EXPLORER_MAX_AGE_SECONDS
+        );
       }
     )
   );

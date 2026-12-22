@@ -244,7 +244,7 @@ test('E2/E3 transforms: bankruptcy court labels, FCC casing, Part D scope split,
   assert.deepEqual(issueRows[0].cellDestinations?.issue, {
     kind: 'topic',
     topicId: 'taxation',
-    label: 'Taxation',
+    label: 'Taxation and the Internal Revenue Code',
   });
 
   const scotusBase = {

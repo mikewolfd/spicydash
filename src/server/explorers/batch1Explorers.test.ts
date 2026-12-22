@@ -4,8 +4,14 @@ import { readFileSync } from 'node:fs';
 import { CANONICAL_EXPLORER_REGISTRY } from './canonicalExplorerRegistry.ts';
 import { transformHouseTradeExplorerRows } from './datasets/threeBranchTradingExplorer.ts';
 import { transformFaraPrincipalExplorerRows } from './datasets/foreignFootprintExplorer.ts';
+import { transformCongressBillsCatalog } from './datasets/billDiffsExplorer.ts';
 import { transformPartDExplorerRows } from './datasets/healthcareExplorer.ts';
 import { transformJudicialGiftRows } from './datasets/judicialRecusalExplorer.ts';
+import {
+  readExplorerLookupRows,
+  readExplorerSliceRows,
+  type ExplorerLoaderContext,
+} from './explorerCore.ts';
 import { getExplorerEntityLookup } from './explorerEntityLinking.ts';
 import { buildCsrGraphIndex } from '../../utils/csrGraphIndex.ts';
 import type { MultiCatalogDataCache, OrgEntityMeta } from '../graph/graphTypes.ts';
@@ -119,5 +125,38 @@ describe('Batch 1 explorer correctness (H2, H6, H10, H12, H14)', () => {
     assert.equal(byId['j-gift-g1'], 'Unreadable in source');
     assert.equal(byId['j-gift-g2'], 'Unreadable in source');
     assert.equal(byId['j-gift-g3'], '$ 365.00');
+  });
+
+  it('counts a bill found in both source tables once', () => {
+    const result = transformCongressBillsCatalog(
+      [
+        { bill_id: '119-hr-1', subjects: ['Taxation'] },
+        { bill_id: '119-hr-2', subjects: ['Health'] },
+        { bill_id: '119-hr-2', subjects: ['Health'] },
+      ],
+      [
+        { bill_id: '119-hr-1', title: 'First Act', congress: 119 },
+        { bill_id: '119-s-9', title: 'Ninth Act', congress: 119 },
+      ],
+      undefined,
+      undefined
+    );
+    assert.equal(result.scannedBills, 3);
+    assert.equal(result.matchedTotal, 3);
+    assert.equal(result.filterOptions[0]?.count, 3);
+  });
+
+  it('a failed main table fails the request, and a failed lookup is recorded', async (t) => {
+    t.mock.method(console, 'warn', () => undefined);
+    const manifest = {
+      releaseId: 'rel-1',
+      byTableName: {},
+      tableRowCounts: {},
+    } as unknown as ExplorerLoaderContext['manifest'];
+    const ctx = { manifest, missingLookups: new Set<string>() };
+
+    await assert.rejects(readExplorerSliceRows(manifest, 'house_trades', ['ticker']));
+    assert.deepEqual(await readExplorerLookupRows(ctx, 'people_directory', ['name']), []);
+    assert.deepEqual([...ctx.missingLookups], ['people_directory']);
   });
 });

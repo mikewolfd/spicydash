@@ -108,6 +108,7 @@ export function transformOfficeSpending(
           label: `Year ${y.key}`,
           value: y.count,
           valueLabel: `${y.count.toLocaleString('en-US')} pages`,
+          explorerFilter: { tab: 'allowances', filter: y.key },
         }))
       ),
     },

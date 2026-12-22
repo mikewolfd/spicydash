@@ -25,8 +25,9 @@ import {
   getRequiredLegacyIdsForSlug,
 } from './insights/mergedInsights.ts';
 import { getMultiCatalogData } from './graph/graphStore.ts';
+import type { MultiCatalogDataCache } from './graph/graphTypes.ts';
 import { validateInsightDestinations } from './dossiers/linkValidator.ts';
-import { logDegradedRead } from './logger.ts';
+import { logDegradedRead, warnEmpty, warnNull } from './logger.ts';
 
 const CACHE_TTL_MS = 15 * 60 * 1000;
 const REFRESH_COOLDOWN_MS = 30 * 1000;
@@ -98,7 +99,7 @@ async function computeCachedSourceInsight(
     throw new Error(`Unknown source insight ID: ${sourceId}`);
   }
   const requestKey = `${manifest.releaseId}:${sourceId}`;
-  return insightStore.getOrLoad(
+  const insight = await insightStore.getOrLoad(
     requestKey,
     async () => {
       const sources = new DashboardSources();
@@ -115,6 +116,24 @@ async function computeCachedSourceInsight(
     },
     force
   );
+  // The next request tries a failed source again, so only a full result is kept.
+  if (insight.missingSources) insightStore.delete(requestKey);
+  return insight;
+}
+
+/** Returns null when the sources this dashboard cannot do without are absent. */
+function assembleDashboard(
+  slug: string,
+  parts: ReadonlyMap<string, InsightDashboard>,
+  graphData: MultiCatalogDataCache | null
+): InsightDashboard | null {
+  const entry = DASHBOARD_CATALOG_BY_SLUG.get(slug);
+  const base = entry && BASE_BY_ID.get(entry.primaryLegacyId);
+  if (!base) throw new Error(`Missing directory seed for "${slug}"`);
+  const merged = buildCanonicalDashboardFromParts(slug, base, parts);
+  if (!merged) return null;
+  const cardReady = withCardFigures(merged);
+  return graphData ? validateInsightDestinations(graphData, cardReady) : cardReady;
 }
 
 async function resolveSourcePart(
@@ -136,7 +155,7 @@ export async function getLiveInsightById(
 ): Promise<{
   releaseId: string;
   computedAt: string;
-  source: 'live';
+  source: 'live' | 'partial';
   insight: InsightDashboard;
 }> {
   const catalogEntry = DASHBOARD_CATALOG_BY_SLUG.get(slug);
@@ -155,8 +174,10 @@ export async function getLiveInsightById(
   );
 
   const [manifest, expandedList] = await Promise.all([
-    needsParquet ? getLiveManifest(force) : Promise.resolve(null),
-    needsGraph ? getHydratedExpandedInsights() : Promise.resolve([]),
+    needsParquet ? getLiveManifest(force).catch(warnNull('live-insights', 'manifest')) : null,
+    needsGraph
+      ? getHydratedExpandedInsights().catch(warnEmpty('live-insights', 'graph_dashboards'))
+      : [],
   ]);
   const expandedById = new Map<string, InsightDashboard>();
   for (const item of expandedList) {
@@ -170,28 +191,23 @@ export async function getLiveInsightById(
         const part = await resolveSourcePart(sourceId, manifest, expandedById, force);
         if (part) loadedParts.set(sourceId, part);
       } catch (err) {
-        console.warn(`[live-insights] Source part "${sourceId}" failed for "${slug}":`, err);
+        logDegradedRead('live-insights', sourceId, err);
       }
     })
   );
 
-  const base = BASE_BY_ID.get(catalogEntry.primaryLegacyId);
-  if (!base) throw new Error(`Missing directory seed for "${slug}"`);
-  const canonical = buildCanonicalDashboardFromParts(slug, base, loadedParts);
-  if (!canonical) {
+  const graphData = await getMultiCatalogData().catch(
+    warnNull('live-insights', 'link_validator_graph')
+  );
+  const insight = assembleDashboard(slug, loadedParts, graphData);
+  if (!insight) {
     throw new Error(`Live catalog data is currently unavailable for "${catalogEntry.title}".`);
   }
-  const baseFinalized = withCardFigures(canonical);
-  const graphData = await getMultiCatalogData().catch((err) => {
-    logDegradedRead('live-insights', 'link_validator_graph', err);
-    return null;
-  });
-  const finalized = graphData ? validateInsightDestinations(graphData, baseFinalized) : baseFinalized;
   return {
-    releaseId: finalized.releaseId ?? manifest?.releaseId ?? '',
+    releaseId: insight.releaseId ?? manifest?.releaseId ?? '',
     computedAt: new Date().toISOString(),
-    source: 'live',
-    insight: finalized,
+    source: insight.missingSources ? 'partial' : 'live',
+    insight,
   };
 }
 
@@ -204,10 +220,7 @@ export async function getAllLiveInsights(
 
   const [manifest, expandedGraphInsights] = await Promise.all([
     getLiveManifest(force),
-    getHydratedExpandedInsights().catch((error) => {
-      console.warn('[live-insights] Cross-catalog dashboards unavailable', error);
-      return [];
-    }),
+    getHydratedExpandedInsights().catch(warnEmpty('live-insights', 'graph_dashboards')),
   ]);
 
   const partsMap = new Map<string, InsightDashboard>();
@@ -226,7 +239,7 @@ export async function getAllLiveInsights(
           const data = await computeCachedSourceInsight(id, manifest, force);
           partsMap.set(id, data);
         } catch (err) {
-          console.warn(`[live-insights] Live fetch failed for ${id}:`, err);
+          logDegradedRead('live-insights', id, err);
         }
       })
     );
@@ -234,22 +247,17 @@ export async function getAllLiveInsights(
 
   const orderedLive: InsightDashboard[] = [];
   const failedIds: string[] = [];
-  const graphData = await getMultiCatalogData().catch((err) => {
-    logDegradedRead('live-insights', 'link_validator_graph', err);
-    return null;
-  });
-  for (const entry of DASHBOARD_CATALOG_26) {
-    const base = BASE_BY_ID.get(entry.primaryLegacyId);
-    if (!base) {
-      failedIds.push(entry.slug);
-      continue;
-    }
-    const merged = buildCanonicalDashboardFromParts(entry.slug, base, partsMap);
-    if (merged) {
-      const cardReady = withCardFigures(merged);
-      orderedLive.push(graphData ? validateInsightDestinations(graphData, cardReady) : cardReady);
-    } else {
-      failedIds.push(entry.slug);
+  const graphData = await getMultiCatalogData().catch(
+    warnNull('live-insights', 'link_validator_graph')
+  );
+  for (const { slug } of DASHBOARD_CATALOG_26) {
+    try {
+      const dashboard = assembleDashboard(slug, partsMap, graphData);
+      if (dashboard) orderedLive.push(dashboard);
+      else failedIds.push(slug);
+    } catch (err) {
+      logDegradedRead('live-insights', slug, err);
+      failedIds.push(slug);
     }
   }
 
@@ -262,7 +270,8 @@ export async function getAllLiveInsights(
   return {
     releaseId: manifest.releaseId,
     computedAt: new Date().toISOString(),
-    source: failedIds.length === 0 ? 'live' : 'partial',
+    source:
+      failedIds.length > 0 || orderedLive.some((d) => d.missingSources) ? 'partial' : 'live',
     insights: orderedLive,
     failedIds: failedIds.length > 0 ? failedIds : undefined,
   };

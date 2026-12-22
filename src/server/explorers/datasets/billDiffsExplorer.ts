@@ -6,7 +6,7 @@ import type {
 import {
   asNumber as n,
   asString as s,
-  formatBillCode as fmtBillCode,
+  formatBillIdWithCongress,
 } from '../../../utils/civicPrimitives.ts';
 import {
   normalizeDisplayName,
@@ -15,15 +15,13 @@ import {
   formatBillVersionCode,
 } from '../../../utils/civicLabelFormatters.ts';
 import { composeCongressBillUrl } from '../../../utils/officialUrlComposer.ts';
-import { readBoundedParquetSlice } from '../../core/parquetSlice.ts';
-import { logDegradedRead, warnEmpty } from '../../logger.ts';
-import { getLiveManifest } from '../../manifestService.ts';
 import {
   formatBillIdLabel,
   formatCongressFilter,
   formatCongressSession,
 } from '../../topics.ts';
 import {
+  readExplorerLookupRows,
   readExplorerSliceRows,
   topFilterOptions,
   type ExplorerDataset,
@@ -38,16 +36,8 @@ const BILL_DIFFS_TABS: DashboardExplorerTab[] = [
 ];
 
 interface BillIndexEntry {
-  code: string;
   title: string;
   policy: string;
-  congress: string;
-}
-
-function parseBillIdShortLabel(bid: string): string {
-  const m = bid.match(/^(\d+)-([a-z]+)-(\d+)$/i);
-  if (!m) return bid;
-  return `${fmtBillCode(m[2], m[3])} (${m[1]}th)`;
 }
 
 function buildBillLookupMap(billRows: Record<string, unknown>[]): Map<string, BillIndexEntry> {
@@ -56,10 +46,8 @@ function buildBillLookupMap(billRows: Record<string, unknown>[]): Map<string, Bi
     const bid = s(b.bill_id);
     if (!bid) continue;
     billMap.set(bid, {
-      code: fmtBillCode(s(b.bill_type), s(b.bill_number)),
       title: s(b.title),
       policy: s(b.policy_area),
-      congress: s(b.congress),
     });
   }
   return billMap;
@@ -87,7 +75,7 @@ export function transformBillSectionDiffItemRows(
           id: `sdi-${bid}-${i}`,
           _filterVal: op,
           cells: {
-            bill: b ? `${b.code} (${b.congress}th)` : parseBillIdShortLabel(bid),
+            bill: formatBillIdWithCongress(bid),
             section:
               [secNum && secNum !== '0' ? `Section ${secNum}` : '', heading].filter(Boolean).join(': ') ||
               (rawOp === 'unchanged' ? 'Unchanged statutory provision' : 'Statutory text revision'),
@@ -128,11 +116,12 @@ export function transformBillVersionDiffRows(
       const mod = n(r.modified_count);
       const rem = n(r.removed_count);
       const changed = added + mod + rem;
-      const billCode = b ? `${b.code} (${b.congress}th)` : parseBillIdShortLabel(bid);
+      const billCode = formatBillIdWithCongress(bid);
       const toStage = formatBillVersionCode(s(r.to_version_code));
       return {
         id: `sd-${bid}-${i}`,
         _filterVal: b?.policy || toStage || 'Other',
+        _alsoMatches: [billCode],
         cells: {
           bill: billCode,
           title: b?.title || `${billCode} version revision`,
@@ -160,6 +149,8 @@ export function transformCongressBillsCatalog(
   rows: ExplorerRow[];
   filterOptions: DashboardExplorerFilterOption[];
   matchedTotal: number;
+  /** Distinct bills checked. A bill found in both tables counts once. */
+  scannedBills: number;
 } {
   const billMeta = new Map<
     string,
@@ -227,8 +218,10 @@ export function transformCongressBillsCatalog(
     matched.push({ billId: bid, congress, subjects: rawSubs, meta, exactSubjectHit });
   }
 
+  let scannedBills = seenIds.size;
   for (const [bid, meta] of billMeta.entries()) {
     if (seenIds.has(bid)) continue;
+    scannedBills += 1;
     const congress = meta.congress || Number(bid.split('-')[0]);
     if (!Number.isInteger(congress) || congress < 90) continue;
     congressCounts.set(congress, (congressCounts.get(congress) ?? 0) + 1);
@@ -308,44 +301,36 @@ export function transformCongressBillsCatalog(
     };
   });
 
-  return { rows, filterOptions, matchedTotal: matched.length };
+  return { rows, filterOptions, matchedTotal: matched.length, scannedBills };
 }
 
 export async function buildCongressBillsDataset(
+  ctx: ExplorerLoaderContext,
   queryRaw: string | undefined,
   filterRaw: string | undefined
 ): Promise<ExplorerDataset> {
-  const manifest = await getLiveManifest();
-  const tableCount = (tbl: string): number => manifest.tableRowCounts[tbl] ?? 0;
-
-  const [subjectsRes, recentBillsRes] = await Promise.all([
-    readBoundedParquetSlice(
-      manifest,
+  const [subjectRows, recentBillRows] = await Promise.all([
+    readExplorerSliceRows(
+      ctx.manifest,
       'bill_subjects',
       ['bill_id', 'subjects'],
       250000,
       250000,
       { fromHead: true }
-    ).catch((err) => {
-      logDegradedRead('dashboardExplorer', 'bill_subjects', err);
-      return { rows: [] as Record<string, unknown>[], totalRows: 0, sampled: false };
-    }),
-    readBoundedParquetSlice(
-      manifest,
+    ),
+    readExplorerLookupRows(
+      ctx,
       'congress_bills',
       ['bill_id', 'congress', 'bill_type', 'bill_number', 'title', 'sponsor_full_name', 'latest_action_date', 'policy_area'],
       12000,
       15000,
       { fromHead: true }
-    ).catch((err) => {
-      logDegradedRead('dashboardExplorer', 'congress_bills', err);
-      return { rows: [] as Record<string, unknown>[], totalRows: 0, sampled: false };
-    }),
+    ),
   ]);
 
-  const { rows, filterOptions, matchedTotal } = transformCongressBillsCatalog(
-    subjectsRes.rows,
-    recentBillsRes.rows,
+  const { rows, filterOptions, matchedTotal, scannedBills } = transformCongressBillsCatalog(
+    subjectRows,
+    recentBillRows,
     queryRaw,
     filterRaw
   );
@@ -359,9 +344,9 @@ export async function buildCongressBillsDataset(
     activeTab: 'bills',
     filterLabel: 'Congress',
     filterOptions,
-    sourceTotalRows: Math.max(tableCount('congress_bills'), tableCount('bill_subjects')),
-    scannedRows: subjectsRes.rows.length + recentBillsRes.rows.length,
-    sliceOrder: 'first',
+    sourceTotalRows: Math.max(ctx.tableCount('congress_bills') ?? 0, scannedBills),
+    scannedRows: scannedBills,
+    sliceOrder: 'selected',
     scopeNote:
       matchedTotal > 3000
         ? `Showing top 3,000 of ${matchedTotal.toLocaleString('en-US')} matching bills. Narrow by Congress or subject.`
@@ -384,14 +369,14 @@ export async function loadBillDiffsExplorer(
     ? ctx.requestedTab!
     : 'diffs';
 
-  const billRows = await readExplorerSliceRows(
-    ctx.manifest,
+  const billRows = await readExplorerLookupRows(
+    ctx,
     'congress_bills',
     ['bill_id', 'congress', 'bill_type', 'bill_number', 'title', 'policy_area'],
     10000,
     15000,
     { fromHead: true }
-  ).catch(warnEmpty('dashboardExplorer', 'slice'));
+  );
 
   if (activeTab === 'sections') {
     const raw = await readExplorerSliceRows(
@@ -400,7 +385,7 @@ export async function loadBillDiffsExplorer(
       ['bill_id', 'from_version_code', 'to_version_code', 'op', 'section_number', 'heading', 'financial_amounts_changed'],
       2500,
       3500
-    ).catch(warnEmpty('dashboardExplorer', 'slice'));
+    );
     const rows = transformBillSectionDiffItemRows(raw, billRows);
     return {
       title: 'Explore bill version changes and section diffs',
@@ -430,7 +415,7 @@ export async function loadBillDiffsExplorer(
     ['bill_id', 'from_version_code', 'to_version_code', 'to_version_date', 'added_count', 'modified_count', 'removed_count', 'item_count'],
     2000,
     3000
-  ).catch(warnEmpty('dashboardExplorer', 'slice'));
+  );
   const rows = transformBillVersionDiffRows(raw, billRows);
   return {
     title: 'Explore bill version changes and section diffs',

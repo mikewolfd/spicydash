@@ -5,6 +5,6 @@ import {
 } from '../explorerCore.ts';
 
 export async function loadAgencyLineageExplorer(): Promise<ExplorerDataset> {
-  const res = await queryLifecycleTimeline('', 250, 'agencies');
+  const res = await queryLifecycleTimeline('', Number.POSITIVE_INFINITY, 'agencies');
   return buildLifecycleExplorerDataset(res, 'agencies');
 }

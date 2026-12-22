@@ -3,6 +3,7 @@ import type { InsightDashboard } from '../../../types/entities.ts';
 import {
   asNumber as num,
   asString as str,
+  formatBillIdWithCongress,
   formatIsoDate,
 } from '../../../utils/civicPrimitives.ts';
 import { formatBillIdForProse } from '../../../utils/atAGlanceSummary.ts';
@@ -132,6 +133,7 @@ export function transformBillDiffs(
           value: d.totalChurn,
           valueLabel: `${d.totalChurn.toLocaleString('en-US')} sections`,
           meta: d.transition,
+          explorerFilter: { tab: 'diffs', filter: formatBillIdWithCongress(d.billId) },
         }))
       ),
     },

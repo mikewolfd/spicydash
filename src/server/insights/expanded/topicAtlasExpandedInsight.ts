@@ -1,4 +1,5 @@
 import type { InsightDashboard } from '../../../types/entities.ts';
+import { schemeLabel } from '../../../utils/graphKernel.ts';
 import { measuredCounts, sourceTables } from '../../dashboardSources.ts';
 import { partOf, takeawayList } from '../findings.ts';
 import type { ExpandedGraphHydrationContext } from './expandedGraphHelpers.ts';
@@ -8,8 +9,7 @@ export function hydrateTopicAtlasInsight(
   ctx: ExpandedGraphHydrationContext
 ): InsightDashboard {
   const { data, refspecDate, schemeNameMap, topSchemes } = ctx;
-  const schemeName = (scheme: string) =>
-    schemeNameMap.get(scheme) || scheme.replace(/^urn:ref:atlas-resource-scheme:/, '');
+  const schemeName = (scheme: string) => schemeNameMap.get(scheme) || schemeLabel(scheme);
 
   return {
     ...base,
@@ -43,6 +43,7 @@ export function hydrateTopicAtlasInsight(
         label: schemeName(scheme),
         primaryValue: count,
         primaryLabel: `${count.toLocaleString('en-US')} entries`,
+        explorerFilter: { filter: schemeName(scheme) },
       })),
     },
     tables: [

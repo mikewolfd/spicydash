@@ -5,6 +5,7 @@ import {
   asString as str,
   formatIsoDate,
 } from '../../../utils/civicPrimitives.ts';
+import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
 import { formatRowCount } from '../../../utils/formatters.ts';
 import {
   formatDateOrFallback,
@@ -109,6 +110,7 @@ export function transformJudiciaryPrecedent(
           label: `${c.key} Court`,
           value: c.count,
           valueLabel: `${c.count.toLocaleString('en-US')} rulings`,
+          explorerFilter: { filter: `${normalizeDisplayName(c.key)} Court` },
         }))
       ),
     },

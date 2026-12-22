@@ -6,6 +6,7 @@ import type {
 import type {
   DashboardExplorerFilterOption,
   DashboardExplorerTab,
+  ExplorerSliceOrder,
 } from '../../types/entities.ts';
 import {
   asString as s } from '../../utils/civicPrimitives.ts';
@@ -22,6 +23,7 @@ import {
   formatUsdCompact,
 } from '../../utils/formatters.ts';
 import { readBoundedParquetSlice } from '../core/parquetSlice.ts';
+import { logDegradedRead } from '../logger.ts';
 import type { CatalogManifestCache } from '../manifestService.ts';
 import type { queryLifecycleTimeline } from '../graph/graphQueries.ts';
 import type { getMultiCatalogData } from '../graph/graphStore.ts';
@@ -75,7 +77,13 @@ export interface DashboardExploreParams {
   pageSize?: number;
 }
 
-export type ExplorerRow = DataTableRow & { _filterVal?: string; _searchBlob?: string };
+export type ExplorerRow = DataTableRow & {
+  /** The value listed in the filter menu. */
+  _filterVal?: string;
+  /** Other exact values that select this row, such as the ones chart bars use. */
+  _alsoMatches?: string[];
+  _searchBlob?: string;
+};
 
 export interface ExplorerDataset {
   title: string;
@@ -88,8 +96,10 @@ export interface ExplorerDataset {
   filterOptions?: DashboardExplorerFilterOption[];
   sourceTotalRows?: number;
   scannedRows?: number;
-  sliceOrder?: 'first' | 'last' | 'most_recent';
+  sliceOrder?: ExplorerSliceOrder;
   scopeNote?: string;
+  /** Lookup tables that failed, so the names, dates or links they add are missing. */
+  missingDetailTables?: string[];
   columns: DataTableColumn[];
   rows: ExplorerRow[];
 }
@@ -98,6 +108,8 @@ export interface ExplorerLoaderContext {
   manifest: CatalogManifestCache;
   tableCount: (name: string) => number | undefined;
   requestedTab?: string;
+  /** Tables that only add names, dates or links and could not be read. */
+  missingLookups: Set<string>;
 }
 
 export type ExplorerDatasetLoader = (
@@ -112,6 +124,10 @@ const explorerCollator = new Intl.Collator('en-US', {
 const EXPLORER_FULL_READ_MAX_ROWS = 100_000;
 const EXPLORER_FULL_READ_MAX_BYTES = 20 * 1024 * 1024;
 
+/**
+ * Reads the table a view lists. A failure is thrown, so the reader sees a load
+ * error instead of an empty table.
+ */
 export async function readExplorerSliceRows(
   manifest: Parameters<typeof readBoundedParquetSlice>[0],
   tableName: string,
@@ -137,6 +153,28 @@ export async function readExplorerSliceRows(
     options
   );
   return res.rows;
+}
+
+/**
+ * Reads a table that only adds names, dates or links to rows from another
+ * table. A failure is recorded on the context, so the response can say what is
+ * missing.
+ */
+export async function readExplorerLookupRows(
+  ctx: Pick<ExplorerLoaderContext, 'manifest' | 'missingLookups'>,
+  tableName: string,
+  columns: string[],
+  maxRows?: number,
+  hardCap?: number,
+  options?: { fromHead?: boolean }
+): Promise<Record<string, unknown>[]> {
+  try {
+    return await readExplorerSliceRows(ctx.manifest, tableName, columns, maxRows, hardCap, options);
+  } catch (err) {
+    logDegradedRead('dashboardExplorer', tableName, err);
+    ctx.missingLookups.add(tableName);
+    return [];
+  }
 }
 
 export function fmtExplorerUsd(v: number): string {
@@ -182,7 +220,8 @@ export function buildSearchBlob(row: DataTableRow): string {
  * Pure filtering, sorting, and pagination helper (also unit-tested directly).
  */
 export function filterSortPaginateExplorerRows<
-  T extends DataTableRow & { _filterVal?: string; _searchBlob?: string },
+  T extends DataTableRow &
+    Pick<ExplorerRow, '_filterVal' | '_alsoMatches' | '_searchBlob'>,
 >(
   rows: T[],
   params: {
@@ -210,7 +249,9 @@ export function filterSortPaginateExplorerRows<
   if (filter && filter !== 'all') {
     const fLower = filter.toLowerCase();
     matching = matching.filter(
-      (r) => (r._filterVal ?? '').toLowerCase() === fLower
+      (r) =>
+        r._filterVal?.toLowerCase() === fLower ||
+        r._alsoMatches?.some((value) => value.toLowerCase() === fLower)
     );
   }
   if (terms.length > 0) {
@@ -252,13 +293,14 @@ export function buildCorporateRelationshipExplorerDataset(
     ? new Set(['ultimate_parent', 'connected_organization', 'subsidiary_of'])
     : new Set(['ten_percent_owner_of', 'director_of', 'officer_of']);
   const matched = edges.filter((e) => targetRelTypes.has(e.relationshipType));
-  const rows: ExplorerRow[] = matched.slice(0, 2500).map((e, i) => {
+  const rows: ExplorerRow[] = matched.map((e, i) => {
     const relLabel = formatRelationshipLabel(e.relationshipType);
     const subj = normalizeDisplayName(e.subjectLabel);
     const obj = normalizeDisplayName(e.objectLabel);
     return {
       id: `corp-edge-${i}`,
       _filterVal: relLabel,
+      _alsoMatches: [isShadow ? obj : subj],
       cells: {
         subject: subj,
         relation: relLabel,
@@ -298,7 +340,6 @@ export function buildCorporateRelationshipExplorerDataset(
     filterOptions: topFilterOptions(rows.map((r) => r._filterVal || '')),
     sourceTotalRows: matched.length,
     scannedRows: rows.length,
-    sliceOrder: matched.length > rows.length ? 'first' : undefined,
     columns: [
       { key: 'subject', label: 'Person or organization' },
       { key: 'relation', label: 'Relationship' },

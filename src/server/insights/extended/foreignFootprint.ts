@@ -4,6 +4,7 @@ import {
   asNumber as num,
   asString as str,
 } from '../../../utils/civicPrimitives.ts';
+import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
 import { formatUsdCompact } from '../../../utils/formatters.ts';
 import { optionalSortValue } from '../../dashboardSources.ts';
 import {
@@ -113,6 +114,7 @@ export function transformForeignFootprint(
           label: c.key,
           value: c.count,
           valueLabel: `${c.count.toLocaleString('en-US')} records`,
+          explorerFilter: { tab: 'fara', filter: normalizeDisplayName(c.key) },
         }))
       ),
     },

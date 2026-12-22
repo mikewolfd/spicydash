@@ -10,7 +10,9 @@ import type {
   InsightDashboard,
   TopicLens,
 } from '../types/entities';
+import type { ChartExplorerFilter } from '../types/visualizations';
 import { buildDashboardAtAGlance } from '../utils/atAGlanceSummary';
+import { formatMissingSourcesNote } from '../utils/coverageDisplay';
 import { jumpToSectionById } from '../utils/destinationModel';
 import { downloadKeyFigures } from '../utils/downloadFile';
 import { formatCatalogUpdatedLabel } from '../utils/formatters';
@@ -22,6 +24,7 @@ import { KeyFindingsBlock } from './blocks/KeyFindingsBlock';
 import { ProportionalBarBlock } from './blocks/ProportionalBarBlock';
 import { ScorecardListBlock } from './blocks/ScorecardListBlock';
 import { UnifiedLiveExplorerBlock } from './blocks/UnifiedLiveExplorerBlock';
+import { AsyncState } from './ui/AsyncState';
 import { Button } from './ui/Button';
 import { Card } from './ui/Card';
 import { GlossaryText } from './ui/TermDef';
@@ -42,6 +45,8 @@ interface InsightDashboardViewProps {
   liveDdkIndex: LiveDdkIndex | null;
   allInsights?: InsightDashboard[];
   omitShellHeading?: boolean;
+  onRetryMissing?: () => void;
+  retryingMissing?: boolean;
 }
 
 function CollapsedDashboardTableCard({
@@ -133,6 +138,33 @@ function ExtraDashboardTablesSection({
   );
 }
 
+function MissingSourcesNotice({
+  sources,
+  retrying,
+  onRetry,
+}: {
+  sources?: string[];
+  retrying: boolean;
+  onRetry?: () => void;
+}) {
+  const note = formatMissingSourcesNote('figures, tables or links', sources);
+  if (!note) return null;
+  return (
+    <AsyncState
+      kind="partial"
+      title="Part of this dashboard is missing"
+      detail={note}
+      action={
+        onRetry && (
+          <Button variant="secondary" size="compact" disabled={retrying} onClick={onRetry}>
+            {retrying ? 'Loading…' : 'Try again'}
+          </Button>
+        )
+      }
+    />
+  );
+}
+
 export function InsightDashboardView({
   insight,
   explorer,
@@ -149,6 +181,8 @@ export function InsightDashboardView({
   liveDdkIndex,
   allInsights = [],
   omitShellHeading = false,
+  onRetryMissing,
+  retryingMissing = false,
 }: InsightDashboardViewProps) {
   const [csvSaved, setCsvSaved] = useState(false);
   const [csvStatus, setCsvStatus] = useState<{ kind: 'ok' | 'error'; message: string } | null>(null);
@@ -224,13 +258,11 @@ export function InsightDashboardView({
     }
   }
 
-  function handleChartFilterSelect(filterValue: string) {
-    const cleaned = filterValue.trim();
-    if (!cleaned) return;
+  function handleChartFilterSelect(target: ChartExplorerFilter) {
     onExplore({
-      query: cleaned,
-      filter: 'all',
-      tab: explorer?.tab,
+      query: target.query ?? '',
+      filter: target.filter ?? 'all',
+      tab: target.tab,
       page: 1,
     });
     jumpToSectionById('dashboard-live-explorer');
@@ -276,6 +308,12 @@ export function InsightDashboardView({
       omitShellHeading={omitShellHeading}
       mainColumn={
         <>
+          <MissingSourcesNotice
+            sources={insight.missingSources}
+            retrying={retryingMissing}
+            onRetry={onRetryMissing}
+          />
+
           <KeyFindingsBlock
             findings={insight.takeaways}
             sources={insight.ddkTables}

@@ -1,6 +1,5 @@
 import { asString as s } from '../../../utils/civicPrimitives.ts';
 import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
-import { warnEmpty } from '../../logger.ts';
 import {
   readExplorerSliceRows,
   topFilterOptions,
@@ -47,7 +46,7 @@ export async function loadJfcCoalitionsExplorer(
     ['committee_id', 'name', 'committee_type_full', 'designation_full', 'party_full', 'state', 'treasurer_name', 'last_file_date'],
     2000,
     3000
-  ).catch(warnEmpty('dashboardExplorer', 'slice'));
+  );
   const rows = transformFecCommitteeExplorerRows(raw);
   return {
     title: 'Explore FEC committees, joint fundraisers, and leadership PACs',

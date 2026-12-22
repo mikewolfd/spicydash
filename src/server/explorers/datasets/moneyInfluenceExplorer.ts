@@ -1,8 +1,8 @@
+import { formatLobbyingIssue } from '../../../data/lobbyingIssues.ts';
 import type { DashboardExplorerTab } from '../../../types/entities.ts';
 import { asNumber as n, asString as s } from '../../../utils/civicPrimitives.ts';
 import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
 import { readFullTableColumns } from '../../core/parquetSlice.ts';
-import { warnEmpty } from '../../logger.ts';
 import {
   fmtExplorerUsd,
   readExplorerSliceRows,
@@ -17,17 +17,6 @@ const MONEY_TABS: DashboardExplorerTab[] = [
   { id: 'issues', label: 'Lobbying by policy issue', sourceTable: 'lobbying_issue_financial_observations' },
   { id: 'spenders', label: 'FEC outside spenders', sourceTable: 'fec_outside_spending_spenders' },
 ];
-
-const EXPLORER_LDA_ISSUE_NAMES: Record<string, string> = {
-  HCR: 'Health issues', MMM: 'Medicare and Medicaid', PHA: 'Pharmacy',
-  TAX: 'Taxation', BUD: 'Budget and appropriations', ENG: 'Energy and nuclear',
-  ENV: 'Environment and Superfund', DEF: 'Defense', FIN: 'Financial institutions',
-  TEC: 'Telecommunications', TRD: 'Trade', TRA: 'Transportation',
-  CPI: 'Computer industry', EDU: 'Education', AGR: 'Agriculture',
-  BAN: 'Banking', FUE: 'Fuel, gas, and oil', UTI: 'Utilities',
-  HOU: 'Housing', IMM: 'Immigration', LAW: 'Law enforcement',
-  LBR: 'Labor and workplace', RET: 'Retirement', VET: 'Veterans',
-};
 
 export function transformFecOutsideSpenderExplorerRows(
   raw: Record<string, unknown>[]
@@ -104,12 +93,12 @@ export function transformLobbyingIssueExplorerRows(
     { code: string; name: string; yr: string; inc: number; exp: number; count: number }
   >();
   for (const r of raw) {
-    const code = s(r.issue_code).toUpperCase() || 'OTHER';
+    const code = s(r.issue_code).toUpperCase();
     const yr = s(r.period_end || r.period_start).slice(0, 4) || '—';
     const key = `${code}::${yr}`;
     const cur = grouped.get(key) ?? {
       code,
-      name: EXPLORER_LDA_ISSUE_NAMES[code] || code,
+      name: formatLobbyingIssue(code),
       yr,
       inc: 0,
       exp: 0,
@@ -127,8 +116,9 @@ export function transformLobbyingIssueExplorerRows(
       return {
         id: `lda-iss-${g.code}-${g.yr}-${i}`,
         _filterVal: g.yr,
+        _alsoMatches: [g.name],
         cells: {
-          code: g.code,
+          code: g.code || '—',
           issue: g.name,
           year: g.yr,
           income: fmtExplorerUsd(g.inc),
@@ -159,7 +149,7 @@ export async function loadMoneyInfluenceExplorer(
       ['spender_id', 'spender_name', 'candidate_name', 'support_oppose', 'total', 'source_cycle', 'reported_transaction_count'],
       2401,
       2500
-    ).catch(warnEmpty('dashboardExplorer', 'slice'));
+    );
     const rows = transformFecOutsideSpenderExplorerRows(raw);
     return {
       title: 'Explore lobbying spending and FEC outside spenders',
@@ -188,10 +178,7 @@ export async function loadMoneyInfluenceExplorer(
     ctx.manifest,
     'lobbying_issue_financial_observations',
     ['issue_code', 'income', 'expenses', 'period_start', 'period_end']
-  ).catch((err) => {
-    warnEmpty('dashboardExplorer', 'slice')(err);
-    return { rows: [] as Record<string, unknown>[], totalRows: 0 };
-  });
+  );
   const raw = full.rows;
   const rows = transformLobbyingIssueExplorerRows(raw);
   return {

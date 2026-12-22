@@ -13,7 +13,6 @@ import {
   formatBillVersionCode,
   formatCleanDateToken,
   formatCourtName,
-  formatFecMatterType,
   formatInvertedDepartmentName,
   formatNatureOfSuit,
   formatRelationshipDateContext,
@@ -61,7 +60,7 @@ test('normalizeCaseName preserves lowercase v. and never turns it into Roman num
   assert.equal(normalizeDisplayName('Smith v. Jones'), 'Smith v. Jones');
 });
 
-test('formatting helpers humanize SAP tags, bill version codes, stock actions, departments, FEC types, courts, NOS, hearings, SEC values, judges, and districts', () => {
+test('formatting helpers humanize SAP tags, bill version codes, stock actions, departments, courts, NOS, hearings, SEC values, judges, and districts', () => {
   assert.equal(formatAdministrationTag('trump_47'), 'Trump Administration (47th)');
   assert.equal(formatAdministrationTag('biden_46'), 'Biden Administration (46th)');
   assert.equal(formatAdministrationTag('47-trump'), 'Trump Administration (47th)');
@@ -74,7 +73,6 @@ test('formatting helpers humanize SAP tags, bill version codes, stock actions, d
   assert.equal(formatStockAction('S (partial)'), 'Partial sale');
   assert.equal(formatInvertedDepartmentName('VETERANS AFFAIRS, DEPARTMENT OF'), 'Department of Veterans Affairs');
   assert.equal(formatInvertedDepartmentName('INTERIOR, DEPARTMENT OF THE'), 'Department of the Interior');
-  assert.equal(formatFecMatterType('mur'), 'MUR (enforcement)');
   assert.equal(formatCourtName('dcd'), 'U.S. District Court, D.C.');
   assert.equal(formatNatureOfSuit('899'), 'Administrative Procedure Act');
   assert.equal(

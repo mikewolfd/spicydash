@@ -1,4 +1,5 @@
 import type { InsightDashboard } from '../../../types/entities.ts';
+import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
 import { measuredCounts } from '../../dashboardSources.ts';
 import { rankingOr, takeawayList } from '../findings.ts';
 import {
@@ -46,7 +47,10 @@ export function hydrateCorporateShadowInsight(
         primarySeriesName: 'Subsidiary links',
         unit: 'count',
         sourceTable: relationshipsTable,
-        points: hubBars(parentRanking, 'subsidiary link'),
+        points: hubBars(parentRanking, 'subsidiary link', (hub) => ({
+          tab: 'ownership',
+          filter: normalizeDisplayName(hub.label),
+        })),
       },
       counts.comparisonChart
     ),

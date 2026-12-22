@@ -3,6 +3,7 @@ import type { InsightDashboard } from '../../../types/entities.ts';
 import { withCardFigures } from '../../dashboardSources.ts';
 import { getMultiCatalogData } from '../../graph/graphStore.ts';
 import type { MultiCatalogDataCache } from '../../graph/graphTypes.ts';
+import { logDegradedRead } from '../../logger.ts';
 import { hydrateAgencyLineageInsight } from './agencyLineageExpandedInsight.ts';
 import { hydrateCatalogIntegrityInsight } from './catalogIntegrityExpandedInsight.ts';
 import { hydrateCorporateShadowInsight } from './corporateShadowExpandedInsight.ts';
@@ -35,14 +36,17 @@ const EXPANDED_GRAPH_ID_SET = new Set<string>(EXPANDED_GRAPH_INSIGHT_IDS);
 
 export function hydrateExpandedGraphInsights(data: MultiCatalogDataCache): InsightDashboard[] {
   const ctx = buildExpandedGraphContext(data);
-  const graphViews = EXPANDED_24_INSIGHTS.map((base): InsightDashboard | null => {
-    if (!EXPANDED_GRAPH_ID_SET.has(base.id)) return null;
+  return EXPANDED_24_INSIGHTS.flatMap((base): InsightDashboard[] => {
+    if (!EXPANDED_GRAPH_ID_SET.has(base.id)) return [];
     const hydrator = EXPANDED_INSIGHT_REGISTRY[base.id as ExpandedGraphInsightId];
-    return hydrator(base, ctx);
+    try {
+      return [withCardFigures(hydrator(base, ctx))];
+    } catch (err) {
+      // One view without figures must not take the other views down with it.
+      logDegradedRead('live-insights', base.id, err);
+      return [];
+    }
   });
-  return graphViews
-    .filter((view): view is InsightDashboard => view !== null)
-    .map(withCardFigures);
 }
 
 /**

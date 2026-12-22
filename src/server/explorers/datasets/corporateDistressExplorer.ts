@@ -13,7 +13,6 @@ import {
   formatSecReportedValue,
 } from '../../../utils/civicLabelFormatters.ts';
 import { formatUsdCompact } from '../../../utils/formatters.ts';
-import { warnEmpty } from '../../logger.ts';
 import type { CivicDestination } from '../../../types/navigation.ts';
 import { getMultiCatalogData } from '../../graph/graphStore.ts';
 import {
@@ -46,7 +45,7 @@ export function transformSecFilingExplorerRows(
       const padCik = rawCik.padStart(10, '0');
       const orgId = multi.orgIdByExternalId.get(`cik:${padCik}`);
       const org = orgId ? multi.orgMetaById.get(orgId) : undefined;
-      const form = s(r.form, 'Filing');
+      const form = s(r.form, 'Unspecified');
       const url = s(r.primary_document_url || r.filing_url);
       return {
         id: `sec-f-${s(r.accession) || i}`,
@@ -161,7 +160,7 @@ export async function loadCorporateDistressExplorer(
         ['cik', 'accession', 'form', 'filing_date', 'filing_url', 'primary_document_url'],
         600,
         1000
-      ).catch(warnEmpty('dashboardExplorer', 'slice')),
+      ),
       getMultiCatalogData(),
     ]);
     const rows = transformSecFilingExplorerRows(filRows, multi);
@@ -195,7 +194,7 @@ export async function loadCorporateDistressExplorer(
         ['cik', 'label', 'concept', 'value_text', 'unit', 'fiscal_year', 'form', 'filing_url'],
         200,
         500
-      ).catch(warnEmpty('dashboardExplorer', 'slice')),
+      ),
       getMultiCatalogData(),
     ]);
     const rows = transformSecFactExplorerRows(factRows, multi);
@@ -228,7 +227,7 @@ export async function loadCorporateDistressExplorer(
       ['cl_docket_id', 'court_id', 'docket_number', 'case_name', 'date_filed', 'date_terminated', 'assigned_to_str'],
       2000,
       3000
-    ).catch(warnEmpty('dashboardExplorer', 'slice')),
+    ),
     getMultiCatalogData(),
   ]);
   const rows = transformBankruptcyDocketRows(raw, getExplorerEntityLookup(multi));

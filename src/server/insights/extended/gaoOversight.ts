@@ -4,6 +4,10 @@ import {
   asString as str,
   formatIsoDate,
 } from '../../../utils/civicPrimitives.ts';
+import {
+  formatGaoOpenLabel,
+  GAO_AGENCY_UNSPECIFIED,
+} from '../../../utils/civicLabelFormatters.ts';
 import { composeOfficialSourceLink } from '../../../utils/officialUrlComposer.ts';
 import { reportedYes } from '../../dashboardSources.ts';
 import {
@@ -30,12 +34,12 @@ export function transformGaoOversight(
   const openReportSet = new Set(
     openRecs.map((r) => str(r.publication_number)).filter(Boolean)
   );
-  const byAgency = topCounts(openRecs, 'agency', 'Unspecified agency').slice(
+  const byAgency = topCounts(openRecs, 'agency', GAO_AGENCY_UNSPECIFIED).slice(
     0,
     7
   );
 
-  const topAgency = byAgency.find((a) => a.key !== 'Unspecified agency');
+  const topAgency = byAgency.find((a) => a.key !== GAO_AGENCY_UNSPECIFIED);
 
   const recentOpen = [...openRecs]
     .sort((a, b) =>
@@ -121,6 +125,7 @@ export function transformGaoOversight(
           label: a.key,
           value: a.count,
           valueLabel: `${a.count.toLocaleString('en-US')} open`,
+          explorerFilter: { filter: formatGaoOpenLabel(a.key) },
         }))
       ),
     },

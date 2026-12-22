@@ -285,29 +285,6 @@ export function titleCaseOrg(raw: string): string {
     .join(' ');
 }
 
-export const LDA_ISSUE_LABELS: Record<string, string> = {
-  TAX: 'Taxation and IRS policy',
-  BUD: 'Federal budget and appropriations',
-  TRD: 'Trade and tariffs',
-  HCR: 'Healthcare and pharmaceuticals',
-  DEF: 'Defense and national security',
-  ENG: 'Energy and nuclear power',
-  FIN: 'Banking and financial services',
-  MMM: 'Medicare and Medicaid',
-  TEC: 'Telecom and technology',
-  ENV: 'Environment and Superfund',
-  TRA: 'Transportation and infrastructure',
-  COM: 'Communications and media',
-  AGR: 'Agriculture and food',
-  EDU: 'Education policy',
-  NAT: 'Natural resources and public lands',
-  CPT: 'Copyright and intellectual property',
-  IMM: 'Immigration',
-  LBR: 'Labor and workplace rules',
-  SCI: 'Science and AI research',
-  GOV: 'Government contracting',
-};
-
 export function cleanDrugBrand(raw: string): string {
   return raw
     .replace(/\*+$/g, '')

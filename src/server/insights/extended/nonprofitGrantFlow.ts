@@ -126,11 +126,14 @@ export function transformNonprofitGrantFlow(
       primarySeriesName: 'Schedule B expenditures',
       unit: 'usd',
       points: makeBars(
-        rows.map((r) => ({
+        rows.map((r, idx) => ({
           label: r.cells.org,
           meta: `${r.cells.period} · ID ${r.cells.form}`,
           value: Number(r.sortValues!.spending),
           valueLabel: r.cells.spending,
+          explorerFilter: str(ranked[idx].ein)
+            ? { tab: 'orgs', query: str(ranked[idx].ein) }
+            : undefined,
         }))
       ),
     },

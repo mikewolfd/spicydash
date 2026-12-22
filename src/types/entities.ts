@@ -94,6 +94,8 @@ export interface InsightDashboard {
   ddkTables: DdkTableRef[];
   searchKeywords: string[];
   dataSource?: 'live' | 'fallback' | 'directory';
+  /** Plain names of the sources that failed to load, so their part is absent. */
+  missingSources?: string[];
   releaseId?: string;
   precomputedTrails?: PrecomputedTrail[];
 }
@@ -301,6 +303,9 @@ export interface DashboardExplorerFilterOption {
   count?: number;
 }
 
+/** 'selected' means the rows scanned are not one run of the file. */
+export type ExplorerSliceOrder = 'first' | 'last' | 'most_recent' | 'selected';
+
 export interface DashboardExploreResponse {
   insightId: string;
   title: string;
@@ -321,8 +326,10 @@ export interface DashboardExploreResponse {
   totalPages: number;
   scannedRows?: number;
   sourceTotalRows?: number;
-  sliceOrder?: 'first' | 'last' | 'most_recent';
+  sliceOrder?: ExplorerSliceOrder;
   scopeNote?: string;
+  /** Lookup tables that failed, so the names, dates or links they add are missing. */
+  missingDetailTables?: string[];
   columns: DataTableColumn[];
   rows: DataTableRow[];
 }

@@ -107,7 +107,8 @@ export function useLiveExplorer(
     const qs = new URLSearchParams({ format: 'csv' });
     if (activeQuery) qs.set('q', activeQuery);
     if (activeFilter && activeFilter !== 'all') qs.set('filter', activeFilter);
-    if (data?.activeTab || activeTab) qs.set('tab', data?.activeTab || activeTab);
+    const exportTab = activeTab || data?.activeTab;
+    if (exportTab) qs.set('tab', exportTab);
     if (activeSort) {
       qs.set('sort', activeSort);
       qs.set('dir', activeDir);
@@ -125,6 +126,7 @@ export function useLiveExplorer(
 
   return {
     activeFilter,
+    activeTab,
     activeSort,
     activeDir,
     draftQuery,

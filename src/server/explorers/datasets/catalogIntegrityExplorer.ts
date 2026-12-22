@@ -5,6 +5,6 @@ import {
 } from '../explorerCore.ts';
 
 export async function loadCatalogIntegrityExplorer(): Promise<ExplorerDataset> {
-  const res = await queryLifecycleTimeline('', 250, 'entities');
+  const res = await queryLifecycleTimeline('', Number.POSITIVE_INFINITY, 'entities');
   return buildLifecycleExplorerDataset(res, 'entities');
 }

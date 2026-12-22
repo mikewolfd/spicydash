@@ -7,6 +7,7 @@ import {
 } from '../../../utils/officialUrlComposer.ts';
 import {
   FCC_FILINGS_BASE_COLUMNS,
+  formatFccFilingBureau,
   parseFccFilingRow,
 } from '../../core/fccFilings.ts';
 import {
@@ -40,9 +41,7 @@ export function transformTelecomIndependent(
       submissionId: submission,
       proceeding,
       filer: parsed.firstFilerName || 'Filer unavailable',
-      bureau: (parsed.firstBureauName || parsed.firstProceedingBureauName || 'Unspecified')
-        .replace(/\s+&\s+/g, ' and ')
-        .replace(/\s+/g, ' '),
+      bureau: formatFccFilingBureau(parsed),
       subType: parsed.submissionType || 'Filing',
       date: formatDateOrFallback(parsed.rawDateReceived),
     };
@@ -157,6 +156,7 @@ export function transformTelecomIndependent(
           label: b.key,
           value: b.count,
           valueLabel: `${b.count.toLocaleString('en-US')} filings`,
+          explorerFilter: { filter: b.key },
         }))
       ),
     },

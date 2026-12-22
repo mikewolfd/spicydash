@@ -53,7 +53,10 @@ export function hydrateJfcCoalitionsInsight(
         primarySeriesName: 'Joint fundraising links',
         unit: 'count',
         sourceTable: relationshipsTable,
-        points: hubBars(jointRanking, 'link'),
+        points: hubBars(jointRanking, 'link', (hub) => {
+          const fecId = data.orgMetaById.get(hub.orgId)?.fecCommitteeId;
+          return fecId ? { tab: 'committees', query: fecId } : undefined;
+        }),
       },
       counts.comparisonChart
     ),

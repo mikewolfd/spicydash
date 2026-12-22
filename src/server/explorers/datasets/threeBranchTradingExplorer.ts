@@ -8,8 +8,8 @@ import {
 } from '../../../utils/civicLabelFormatters.ts';
 import type { CivicDestination } from '../../../types/navigation.ts';
 import { getMultiCatalogData } from '../../graph/graphStore.ts';
-import { warnEmpty } from '../../logger.ts';
 import {
+  readExplorerLookupRows,
   readExplorerSliceRows,
   topFilterOptions,
   type ExplorerDataset,
@@ -220,6 +220,7 @@ export function transformSenateTradeExplorerRows(
       return {
         id: `s-tx-${s(r.report_id)}-${s(r.row_number) || i}`,
         _filterVal: txType,
+        _alsoMatches: ticker ? [ticker] : undefined,
         cells: {
           senator,
           asset: ticker && ticker !== '--' ? `${s(r.asset_name)} (${ticker})` : s(r.asset_name),
@@ -252,14 +253,14 @@ export async function loadThreeBranchTradingExplorer(
         ['transaction_id', 'report_id', 'asset_raw', 'action_raw', 'transaction_date_raw', 'amount_raw', 'owner_raw', 'source_uri'],
         2000,
         3000
-      ).catch(warnEmpty('dashboardExplorer', 'slice')),
-      readExplorerSliceRows(
-        ctx.manifest,
+      ),
+      readExplorerLookupRows(
+        ctx,
         'house_disclosure_reports',
         ['report_id', 'filer_name_raw', 'state_district_raw', 'signed_date_raw', 'source_uri'],
         8500,
         9000
-      ).catch(warnEmpty('dashboardExplorer', 'slice')),
+      ),
       getMultiCatalogData(),
     ]);
     const rows = transformHouseTradeExplorerRows(txRows, repRows, getExplorerEntityLookup(multi));
@@ -294,14 +295,14 @@ export async function loadThreeBranchTradingExplorer(
         ['transaction_id', 'filing_id', 'description_raw', 'transaction_type_raw', 'transaction_date_raw', 'amount_raw', 'source_url'],
         500,
         1000
-      ).catch(warnEmpty('dashboardExplorer', 'slice')),
-      readExplorerSliceRows(
-        ctx.manifest,
+      ),
+      readExplorerLookupRows(
+        ctx,
         'executive_disclosure_filings',
         ['filing_id', 'official_name', 'position_raw', 'agency_raw', 'source_url'],
         100,
         200
-      ).catch(warnEmpty('dashboardExplorer', 'slice')),
+      ),
     ]);
     const rows = transformExecutiveTradeExplorerRows(txRows, filRows);
     return {
@@ -334,14 +335,14 @@ export async function loadThreeBranchTradingExplorer(
       ['report_id', 'row_number', 'transaction_date', 'asset_name', 'ticker', 'transaction_type', 'amount_raw', 'owner', 'source_url'],
       1200,
       2000
-    ).catch(warnEmpty('dashboardExplorer', 'slice')),
-    readExplorerSliceRows(
-      ctx.manifest,
+    ),
+    readExplorerLookupRows(
+      ctx,
       'senate_disclosure_reports',
       ['report_id', 'first_name', 'last_name', 'filer_label', 'source_url'],
       300,
       500
-    ).catch(warnEmpty('dashboardExplorer', 'slice')),
+    ),
     getMultiCatalogData(),
   ]);
   const rows = transformSenateTradeExplorerRows(txRows, repRows, getExplorerEntityLookup(multi));

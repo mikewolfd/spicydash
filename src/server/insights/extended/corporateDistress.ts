@@ -94,7 +94,11 @@ export function transformCorporateDistress(
       primarySeriesName: 'SEC filings',
       unit: 'count',
       points: makeBars(
-        byForm.map((f) => ({ label: `Form ${f.key}`, value: f.count }))
+        byForm.map((f) => ({
+          label: `Form ${f.key}`,
+          value: f.count,
+          explorerFilter: { tab: 'sec', filter: f.key },
+        }))
       ),
     },
     supportingCharts: [

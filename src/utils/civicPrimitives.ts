@@ -157,6 +157,13 @@ export function formatBillIdLabel(billId: string): string {
   return formatBillCode(match[2], match[3]);
 }
 
+/** Format a slug bill ID (e.g. "119-hr-8883") with its Congress ("H.R. 8883 (119th)"). */
+export function formatBillIdWithCongress(billId: string): string {
+  const match = String(billId ?? '').trim().match(/^(\d+)-([a-z]+)-(\d+)$/i);
+  if (!match) return billId;
+  return `${formatBillCode(match[2], match[3])} (${formatOrdinal(Number(match[1]))})`;
+}
+
 const GENUINE_NEGATIVE_NUMBER_RE = /^-(?:\d+(?:\.\d+)?|\.\d+)$/;
 
 /**

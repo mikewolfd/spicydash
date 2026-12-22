@@ -385,8 +385,7 @@ export async function queryConflictTriangles(
   limit = 40
 ): Promise<{ totalConflicts: number; items: ConflictTriangleItem[] }> {
   const data = await getMultiCatalogData();
-  const safeLimit = Math.max(1, Math.min(80, limit));
-  const items = extractConflictTriangles(data.edges, safeLimit, kindFilter);
+  const items = extractConflictTriangles(data.edges, limit, kindFilter);
   return {
     totalConflicts: data.conflictEdgeCount,
     items: items.map((item) => ({
@@ -403,7 +402,6 @@ export async function queryLivingLawLineage(
 ): Promise<{ totalPopularActs: number; items: PopularActLineageItem[] }> {
   const data = await getMultiCatalogData();
   const q = rawQuery.trim().toLowerCase().slice(0, 100);
-  const safeLimit = Math.max(1, Math.min(60, limit));
 
   const matchedRaw = q
     ? data.popularActs.filter(
@@ -439,7 +437,7 @@ export async function queryLivingLawLineage(
 
   return {
     totalPopularActs: data.popularActs.length,
-    items: mergedMatched.slice(0, safeLimit).map((a) => ({
+    items: mergedMatched.slice(0, limit).map((a) => ({
       name: a.name,
       table3Key: a.table3_key || '',
       uscTitle: a.usc_title || '',
@@ -469,8 +467,7 @@ export async function queryAtlasBridge(
   hits: AtlasConceptHit[];
 }> {
   const data = await getMultiCatalogData();
-  const safeLimit = Math.max(1, Math.min(50, limit));
-  const hits = data.atlas.search(rawQuery.slice(0, 100), scheme, safeLimit);
+  const hits = data.atlas.search(rawQuery.slice(0, 100), scheme, limit);
   return {
     schemes: data.atlasSchemes,
     totalConcepts: data.atlasConcepts.length,
@@ -490,7 +487,6 @@ export async function queryLifecycleTimeline(
 }> {
   const data = await getMultiCatalogData();
   const q = rawQuery.trim().toLowerCase().slice(0, 100);
-  const safeLimit = Math.max(1, Math.min(80, limit));
 
   const agencyNameMap = new Map(data.agencies.map((a) => [a.resource_iri, a.name]));
   const items: LifecycleTimelineItem[] = [];
@@ -563,6 +559,6 @@ export async function queryLifecycleTimeline(
     totalLifecycleEvents: data.lifecycleEvents.length,
     totalRedirects: data.entityRedirects.length,
     totalAgencyEvents: distinctKeys(data.agencyEvents, (event) => event.event_id),
-    items: items.slice(0, safeLimit),
+    items: items.slice(0, limit),
   };
 }

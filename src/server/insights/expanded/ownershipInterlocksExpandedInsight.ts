@@ -1,4 +1,5 @@
 import type { InsightDashboard } from '../../../types/entities.ts';
+import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
 import { measuredCounts } from '../../dashboardSources.ts';
 import { rankingOr, takeawayList } from '../findings.ts';
 import { makeBars } from '../extended/extendedHelpers.ts';
@@ -50,6 +51,7 @@ export function hydrateOwnershipInterlocksInsight(
             meta: h.relType,
             value: h.count,
             valueLabel: `${h.count.toLocaleString('en-US')} ${h.count === 1 ? 'link' : 'links'}`,
+            explorerFilter: { tab: 'interlocks', filter: normalizeDisplayName(h.label) },
           }))
         ),
       },

@@ -1,4 +1,4 @@
-import type { ComparisonChartSection } from '../../types/visualizations';
+import type { ChartExplorerFilter, ComparisonChartSection } from '../../types/visualizations';
 import { formatSourceAttributionLine } from '../../utils/homepageFormatting';
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
@@ -15,7 +15,7 @@ interface ComparisonChartBlockProps {
   fallbackSourceTable?: string;
   onOpenRecordId?: (recordId: string) => void;
   onOpenCatalogTable?: (tableName: string) => void;
-  onFilterSelect?: (filterValue: string) => void;
+  onFilterSelect?: (target: ChartExplorerFilter) => void;
 }
 
 export function ComparisonChartBlock({

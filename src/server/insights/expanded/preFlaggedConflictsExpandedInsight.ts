@@ -1,4 +1,5 @@
 import type { InsightDashboard } from '../../../types/entities.ts';
+import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
 import { extractConflictTriangles } from '../../../utils/graphKernel.ts';
 import { measuredCounts } from '../../dashboardSources.ts';
 import { partOf, rankingOr, takeawayList } from '../findings.ts';
@@ -41,7 +42,10 @@ export function hydratePreFlaggedConflictsInsight(
         primarySeriesName: 'Former-official links',
         unit: 'count',
         sourceTable: relationshipsTable,
-        points: hubBars(officeRanking, 'link'),
+        points: hubBars(officeRanking, 'link', (hub) => ({
+          tab: 'former',
+          filter: normalizeDisplayName(hub.label),
+        })),
       },
       measuredCounts(
         'Source-disagreement records by status',

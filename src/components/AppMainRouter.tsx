@@ -278,6 +278,8 @@ function renderInsightRoute(props: AppMainRouterProps & { insightId: string; exp
               liveDdkIndex={liveDdkIndex}
               allInsights={liveInsights}
               omitShellHeading
+              onRetryMissing={onRetryActiveInsight}
+              retryingMissing={activeInsightLoading}
             />
           </Suspense>
         ) : activeInsightError && !activeInsightLoading ? (

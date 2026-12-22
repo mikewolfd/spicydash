@@ -108,20 +108,11 @@ export function formatInvertedDepartmentName(raw: string | null | undefined): st
   return normalizeDisplayName(cleaned);
 }
 
-export function formatFecMatterType(raw: string | null | undefined): string {
-  const key = String(raw ?? '').trim().toUpperCase();
-  if (!key) return 'Enforcement matter';
-  const map: Record<string, string> = {
-    ADVISORY_OPINION: 'Advisory opinion',
-    AO: 'Advisory opinion',
-    MUR: 'MUR (enforcement)',
-    ADR: 'ADR (dispute resolution)',
-    ADMIN_FINE: 'Administrative fine',
-    AF: 'Administrative fine',
-    AUDIT: 'Audit',
-    MATTER: 'Enforcement matter',
-  };
-  return map[key] ?? normalizeDisplayName(key.replace(/_/g, ' '));
+export const GAO_AGENCY_UNSPECIFIED = 'Unspecified agency';
+
+/** Names the open recommendations of one agency, in the chart and in the record table. */
+export function formatGaoOpenLabel(agency: string): string {
+  return `${agency}, listed as open`;
 }
 
 const FEDERAL_COURT_LABELS: Record<string, string> = {

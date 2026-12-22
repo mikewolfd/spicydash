@@ -5,9 +5,12 @@ import {
   findAgencyRecord,
   type AgencyLookupCandidate,
 } from '../../../utils/federalAgencyMatching.ts';
-import { formatReadableDate } from '../../../utils/homepageFormatting.ts';
+import {
+  formatHumanSourceTableName,
+  formatReadableDate,
+} from '../../../utils/homepageFormatting.ts';
 import { reportedYes } from '../../dashboardSources.ts';
-import { warnEmpty } from '../../logger.ts';
+import { warnNull } from '../../logger.ts';
 import { getMultiCatalogData } from '../../graph/graphStore.ts';
 import {
   toIsoDate,
@@ -19,6 +22,8 @@ import {
   type OiraReviewRow,
 } from './coreTypes.ts';
 import { takeawayList } from '../findings.ts';
+
+const AGENCY_DIRECTORY_TABLE = 'refspec.agency-registry-organizations';
 
 export function buildRulemakingInsight(
   base: InsightDashboard,
@@ -46,7 +51,12 @@ export function buildRulemakingInsight(
           key: agency.resource_iri,
         }
       : { kind: 'none' };
-    return { label, destination };
+    return {
+      label,
+      destination,
+      explorerFilter:
+        names?.size === 1 ? { tab: 'reviews', filter: label } : { tab: 'reviews', query: code },
+    };
   }
 
   const underReview = oiraReviews.filter(
@@ -235,7 +245,7 @@ export function buildRulemakingInsight(
 export async function loadRulemakingInsight(
   loaderCtx: CoreInsightLoaderContext
 ): Promise<InsightDashboard> {
-  const [oiraReviews, oiraMeetings, lifecycleStats, agencies] =
+  const [oiraReviews, oiraMeetings, lifecycleStats, directory] =
     await Promise.all([
       loaderCtx.read<OiraReviewRow>('oira_reviews', [
         'rin',
@@ -260,23 +270,21 @@ export async function loadRulemakingInsight(
         'finals',
         'median_days',
       ]),
-      getMultiCatalogData()
-        .then((data) => data.agencies)
-        .catch(warnEmpty('liveInsightsService', 'agencies')),
+      getMultiCatalogData().catch(warnNull('live-insights', AGENCY_DIRECTORY_TABLE)),
     ]);
-  if (agencies.length) {
-    loaderCtx.sources.add(
-      'refspec.agency-registry-organizations',
-      'Agency names for review records'
-    );
+  if (directory) {
+    loaderCtx.sources.add(AGENCY_DIRECTORY_TABLE, 'Agency names for review records');
   }
-  return buildRulemakingInsight(
+  const dashboard = buildRulemakingInsight(
     loaderCtx.base,
     oiraReviews,
     oiraMeetings,
     lifecycleStats,
     loaderCtx.sources.count('comment_periods', loaderCtx.manifest.tableRowCounts),
     loaderCtx.ctx,
-    agencies
+    directory?.agencies
   );
+  return directory
+    ? dashboard
+    : { ...dashboard, missingSources: [formatHumanSourceTableName(AGENCY_DIRECTORY_TABLE)] };
 }

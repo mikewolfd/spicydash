@@ -3,10 +3,7 @@ import { asString as s } from '../../../utils/civicPrimitives.ts';
 import {
   normalizeDisplayName,
 } from '../../../utils/displayNormalization.ts';
-import {
-  formatFecMatterType,
-} from '../../../utils/civicLabelFormatters.ts';
-import { warnEmpty } from '../../logger.ts';
+import { formatFecMatterLabel } from '../../fecMatters.ts';
 import {
   readExplorerSliceRows,
   topFilterOptions,
@@ -63,7 +60,7 @@ export function transformFecLegalMatterRows(
   return raw
     .filter((r) => s(r.title) || s(r.native_matter_id))
     .map((r, i) => {
-      const mt = formatFecMatterType(s(r.matter_type, 'Matter'));
+      const mt = formatFecMatterLabel(s(r.matter_type));
       const nid = s(r.native_matter_id || r.matter_id);
       return {
         id: `fec-m-${nid || i}`,
@@ -101,7 +98,7 @@ export async function loadFecFaraEnforcementExplorer(
       ['filing_uuid', 'first_name', 'middle_name', 'last_name', 'suffix', 'date', 'description'],
       1700,
       2000
-    ).catch(warnEmpty('dashboardExplorer', 'slice'));
+    );
     const rows = transformLd203ConvictionRows(raw);
     return {
       title: 'Explore FEC enforcement and LD-203 conviction disclosures',
@@ -130,7 +127,7 @@ export async function loadFecFaraEnforcementExplorer(
     ['matter_id', 'native_matter_id', 'matter_type', 'title', 'description'],
     300,
     500
-  ).catch(warnEmpty('dashboardExplorer', 'slice'));
+  );
   const rows = transformFecLegalMatterRows(raw);
   return {
     title: 'Explore FEC enforcement and LD-203 conviction disclosures',

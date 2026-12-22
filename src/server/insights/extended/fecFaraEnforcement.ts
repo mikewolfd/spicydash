@@ -113,10 +113,14 @@ export function transformFecFaraEnforcement(
       primarySeriesName: 'Matters',
       unit: 'count',
       points: makeBars(
-        byType.map((t) => ({
-          label: formatFecMatterLabel(t.key),
-          value: t.count,
-        }))
+        byType.map((t) => {
+          const label = formatFecMatterLabel(t.key);
+          return {
+            label,
+            value: t.count,
+            explorerFilter: { tab: 'fec', filter: label },
+          };
+        })
       ),
     },
     tables: [

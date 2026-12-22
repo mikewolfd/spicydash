@@ -92,6 +92,7 @@ export function useCivicAppBootstrap(activeInsightId: string | null, drawerOpen:
   const [activeInsightError, setActiveInsightError] = useState<string | null>(null);
   const [activeInsightRetryable, setActiveInsightRetryable] = useState(true);
   const [activeInsightRetryNonce, setActiveInsightRetryNonce] = useState(0);
+  const servedInsightRetryRef = useRef(0);
 
   const [activityFeed, setActivityFeed] = useState<LiveActivityFeedPayload | null>(null);
   const [activityLoading, setActivityLoading] = useState(true);
@@ -195,13 +196,16 @@ export function useCivicAppBootstrap(activeInsightId: string | null, drawerOpen:
   );
 
   useEffect(() => {
+    const retryRequested = activeInsightRetryNonce > servedInsightRetryRef.current;
+    servedInsightRetryRef.current = activeInsightRetryNonce;
     if (!activeInsightId) {
       setActiveInsightError(null);
       setActiveInsightLoading(false);
       return;
     }
     const existing = insightsById.get(activeInsightId);
-    if (existing && existing.dataSource === 'live') {
+    // A retry reloads a dashboard that is already on screen but missing a source.
+    if (existing && existing.dataSource === 'live' && !retryRequested) {
       setActiveInsightError(null);
       setActiveInsightLoading(false);
       return;

@@ -1,3 +1,4 @@
+import type { AtlasConceptHit } from '../../../types/graph.ts';
 import type { EntityArchetypeId } from '../../../types/navigation.ts';
 import { queryAtlasBridge } from '../../graph/graphQueries.ts';
 import {
@@ -6,9 +7,8 @@ import {
   type ExplorerRow,
 } from '../explorerCore.ts';
 
-export async function loadTopicAtlasExplorer(): Promise<ExplorerDataset> {
-  const res = await queryAtlasBridge('', 'all', 250);
-  const rows: ExplorerRow[] = res.hits.map((hit, i) => ({
+export function transformAtlasConceptRows(hits: AtlasConceptHit[]): ExplorerRow[] {
+  return hits.map((hit, i) => ({
     id: `atlas-${i}`,
     _filterVal: hit.schemeShortName,
     cells: {
@@ -25,6 +25,11 @@ export async function loadTopicAtlasExplorer(): Promise<ExplorerDataset> {
       },
     },
   }));
+}
+
+export async function loadTopicAtlasExplorer(): Promise<ExplorerDataset> {
+  const res = await queryAtlasBridge('', 'all', Number.POSITIVE_INFINITY);
+  const rows = transformAtlasConceptRows(res.hits);
   return {
     title: 'Explore federal policy topic vocabularies',
     subtitle: 'Search official subject classifications across CRS Legislative Subjects, CFR parts, and federal agency taxonomies.',
@@ -34,7 +39,8 @@ export async function loadTopicAtlasExplorer(): Promise<ExplorerDataset> {
     filterLabel: 'Vocabulary scheme',
     filterOptions: topFilterOptions(rows.map((r) => r._filterVal || '')),
     sourceTotalRows: res.totalConcepts,
-    scannedRows: rows.length,
+    // Entries without a name are left out, so there can be fewer rows than entries.
+    scannedRows: res.totalConcepts,
     columns: [
       { key: 'term', label: 'Policy term' },
       { key: 'scheme', label: 'Classification scheme' },

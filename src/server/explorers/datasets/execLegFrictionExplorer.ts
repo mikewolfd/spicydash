@@ -6,7 +6,6 @@ import {
 import {
   formatAdministrationTag,
 } from '../../../utils/civicLabelFormatters.ts';
-import { warnEmpty } from '../../logger.ts';
 import {
   readExplorerSliceRows,
   topFilterOptions,
@@ -54,7 +53,7 @@ export function transformExecutiveOrderExplorerRows(
     .sort((a, b) => s(b.signing_date).localeCompare(s(a.signing_date)))
     .map((r, i) => {
       const eo = s(r.executive_order_number);
-      const pres = normalizeDisplayName(s(r.president_name, 'President'));
+      const pres = normalizeDisplayName(s(r.president_name, 'Unspecified'));
       return {
         id: `eo-${eo || s(r.document_number) || i}`,
         _filterVal: pres,
@@ -90,7 +89,7 @@ export async function loadExecLegFrictionExplorer(
       ['statement_id', 'administration', 'congress', 'document_title', 'date_issued', 'archived_pdf_url'],
       2000,
       3000
-    ).catch(warnEmpty('dashboardExplorer', 'slice'));
+    );
     const rows = transformPolicyStatementExplorerRows(raw);
     return {
       title: 'Explore executive orders and White House bill statements',
@@ -119,7 +118,7 @@ export async function loadExecLegFrictionExplorer(
     ['executive_order_number', 'document_number', 'title', 'president_name', 'signing_date'],
     1600,
     2000
-  ).catch(warnEmpty('dashboardExplorer', 'slice'));
+  );
   const rows = transformExecutiveOrderExplorerRows(raw);
   return {
     title: 'Explore executive orders and White House bill statements',

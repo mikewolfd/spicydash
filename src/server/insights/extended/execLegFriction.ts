@@ -5,6 +5,7 @@ import {
   asString as str,
   formatIsoDate,
 } from '../../../utils/civicPrimitives.ts';
+import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
 import { composeOfficialSourceLink } from '../../../utils/officialUrlComposer.ts';
 import { distinctKeys } from '../../dashboardSources.ts';
 import {
@@ -159,6 +160,7 @@ export function transformExecLegFriction(
           label: p.key,
           value: p.count,
           valueLabel: `${p.count.toLocaleString('en-US')} records`,
+          explorerFilter: { tab: 'orders', filter: normalizeDisplayName(p.key) },
         }))
       ),
     },

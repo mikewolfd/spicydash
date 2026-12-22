@@ -5,8 +5,8 @@ import {
   normalizeDisplayName,
   normalizeJudgeLookupName,
 } from '../../../utils/displayNormalization.ts';
-import { warnEmpty } from '../../logger.ts';
 import {
+  readExplorerLookupRows,
   readExplorerSliceRows,
   topFilterOptions,
   type ExplorerDataset,
@@ -122,14 +122,16 @@ export function transformJudicialReimbursementRows(
       const disc = discMap.get(s(r.financial_disclosure_id));
       const person = disc ? personMap.get(disc.personId) : undefined;
       const yr = disc?.year || '—';
+      const source = normalizeDisplayName(s(r.source, 'Sponsor'));
       return {
         yrNum: n(yr),
         row: {
           id: `j-reimb-${s(r.reimbursement_id) || i}`,
           _filterVal: yr,
+          _alsoMatches: [source],
           cells: {
             judge: person?.name || 'Federal judge',
-            source: normalizeDisplayName(s(r.source, 'Sponsor')),
+            source,
             location: normalizeDisplayName(s(r.location)) || '—',
             purpose: s(r.purpose, '—').slice(0, 120),
             year: yr,
@@ -155,20 +157,20 @@ export async function loadJudicialRecusalExplorer(
     : 'reimbursements';
 
   const [discRows, peopleRows] = await Promise.all([
-    readExplorerSliceRows(
-      ctx.manifest,
+    readExplorerLookupRows(
+      ctx,
       'court_financial_disclosures',
       ['financial_disclosure_id', 'person_id', 'year', 'download_filepath'],
       33000,
       35000
-    ).catch(warnEmpty('dashboardExplorer', 'slice')),
-    readExplorerSliceRows(
-      ctx.manifest,
+    ),
+    readExplorerLookupRows(
+      ctx,
       'court_people',
       ['person_id', 'name_first', 'name_middle', 'name_last', 'name_suffix', 'slug', 'fjc_id'],
       16500,
       17000
-    ).catch(warnEmpty('dashboardExplorer', 'slice')),
+    ),
   ]);
 
   if (activeTab === 'gifts') {
@@ -178,7 +180,7 @@ export async function loadJudicialRecusalExplorer(
       ['gift_id', 'financial_disclosure_id', 'source', 'description', 'value'],
       2100,
       2500
-    ).catch(warnEmpty('dashboardExplorer', 'slice'));
+    );
     const rows = transformJudicialGiftRows(giftRows, discRows, peopleRows);
     return {
       title: 'Explore federal judge travel and gift disclosures',
@@ -208,7 +210,7 @@ export async function loadJudicialRecusalExplorer(
     ['reimbursement_id', 'financial_disclosure_id', 'source', 'location', 'purpose', 'date_raw'],
     2000,
     3000
-  ).catch(warnEmpty('dashboardExplorer', 'slice'));
+  );
   const rows = transformJudicialReimbursementRows(reimbRows, discRows, peopleRows);
   return {
     title: 'Explore federal judge travel and gift disclosures',

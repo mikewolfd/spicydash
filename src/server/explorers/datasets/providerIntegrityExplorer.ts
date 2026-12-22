@@ -1,7 +1,6 @@
 import type { DashboardExplorerTab } from '../../../types/entities.ts';
 import { asNumber as n, asString as s } from '../../../utils/civicPrimitives.ts';
 import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
-import { warnEmpty } from '../../logger.ts';
 import {
   fmtExplorerUsd,
   readExplorerSliceRows,
@@ -96,7 +95,7 @@ export async function loadProviderIntegrityExplorer(
       ['observation_id', 'program_year', 'name', 'recipient_type', 'npi', 'state', 'general_amount_usd', 'research_amount_usd', 'category_amount_usd'],
       2000,
       3000
-    ).catch(warnEmpty('dashboardExplorer', 'slice'));
+    );
     const rows = transformOpenPaymentsSummaryRows(raw);
     return {
       title: 'Explore Medicare clinicians and industry Open Payments',
@@ -127,7 +126,7 @@ export async function loadProviderIntegrityExplorer(
     ['npi', 'last_or_organization_name', 'first_name', 'specialty', 'city', 'state', 'beneficiaries', 'services', 'medicare_payment_usd'],
     2000,
     3000
-  ).catch(warnEmpty('dashboardExplorer', 'slice'));
+  );
   const rows = transformMedicareProviderRows(raw);
   return {
     title: 'Explore Medicare clinicians and industry Open Payments',

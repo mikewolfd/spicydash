@@ -15,6 +15,8 @@ import {
 } from './extendedHelpers.ts';
 import { partOf, takeawayList } from '../findings.ts';
 
+const UEI_NOT_LISTED = 'Not listed';
+
 export function transformContractingAtlas(
   base: InsightDashboard,
   releaseId: string,
@@ -63,7 +65,7 @@ export function transformContractingAtlas(
     const key = uei || name.toLowerCase();
     const prev = byRecipient.get(key) ?? {
       name,
-      uei: uei || 'Not listed',
+      uei: uei || UEI_NOT_LISTED,
       agencyCode: ag || 'Listed',
       state: str(r.recipient_state_code, 'US'),
       netObligated: 0,
@@ -133,6 +135,7 @@ export function transformContractingAtlas(
           meta: `${r.awards.size.toLocaleString('en-US')} ${r.awards.size === 1 ? 'award' : 'awards'}`,
           value: r.netObligated,
           valueLabel: formatUsdCompact(r.netObligated),
+          explorerFilter: { tab: 'awards', query: r.uei === UEI_NOT_LISTED ? r.name : r.uei },
         }))
     ),
   };
@@ -148,6 +151,7 @@ export function transformContractingAtlas(
         label: s.key,
         value: s.count,
         valueLabel: `${s.count.toLocaleString('en-US')} leases`,
+        explorerFilter: { tab: 'leases', filter: s.key },
       }))
     ),
   };

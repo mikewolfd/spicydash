@@ -4,7 +4,6 @@ import {
   asString as s,
   formatBillCode as fmtBillCode,
 } from '../../../utils/civicPrimitives.ts';
-import { warnEmpty } from '../../logger.ts';
 import {
   readExplorerSliceRows,
   topFilterOptions,
@@ -140,7 +139,7 @@ export async function loadBudgetExplorer(
       ['vintage', 'date', 'variable', 'value', 'unit'],
       20000,
       20000
-    ).catch(warnEmpty('dashboardExplorer', 'slice'));
+    );
     const rows = transformBudgetHistoryRows(raw);
     const hasGdp = rows.some((r) => r.cells.gdp && r.cells.gdp !== '—');
     return {
@@ -172,7 +171,7 @@ export async function loadBudgetExplorer(
     ['bill_id', 'congress', 'bill_type', 'bill_number', 'publication_id', 'pub_date', 'title', 'description'],
     1500,
     2500
-  ).catch(warnEmpty('dashboardExplorer', 'slice'));
+  );
   const rows = transformBudgetEstimateRows(raw);
   return {
     title: 'Explore CBO cost estimates and budget history',

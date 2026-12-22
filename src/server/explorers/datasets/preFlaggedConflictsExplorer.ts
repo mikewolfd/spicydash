@@ -1,4 +1,3 @@
-import type { DashboardExplorerTab } from '../../../types/entities.ts';
 import {
   cleanRoleDetail,
   normalizeDisplayName,
@@ -8,22 +7,11 @@ import { queryConflictTriangles } from '../../graph/graphQueries.ts';
 import {
   topFilterOptions,
   type ExplorerDataset,
-  type ExplorerLoaderContext,
   type ExplorerRow,
 } from '../explorerCore.ts';
 
-const CONFLICT_TABS: DashboardExplorerTab[] = [
-  { id: 'relationship-conflict', label: 'Source data discrepancy flags', sourceTable: 'spicyentities.projected_relationships' },
-  { id: 'revolving-door', label: 'Former federal officials', sourceTable: 'spicyentities.projected_relationships' },
-];
-
-export async function loadPreFlaggedConflictsExplorer(
-  ctx: ExplorerLoaderContext
-): Promise<ExplorerDataset> {
-  const activeTab = CONFLICT_TABS.some((t) => t.id === ctx.requestedTab)
-    ? ctx.requestedTab!
-    : 'relationship-conflict';
-  const res = await queryConflictTriangles(activeTab, 80);
+export async function loadPreFlaggedConflictsExplorer(): Promise<ExplorerDataset> {
+  const res = await queryConflictTriangles('relationship-conflict', Number.POSITIVE_INFINITY);
   const rows: ExplorerRow[] = res.items.map((item, i) => ({
     id: `conf-${item.id}-${i}`,
     _filterVal: formatRelationshipLabel(item.relationshipType),
@@ -32,8 +20,6 @@ export async function loadPreFlaggedConflictsExplorer(
       relation: formatRelationshipLabel(item.relationshipType),
       org: normalizeDisplayName(item.organizationName),
       detail: cleanRoleDetail(item.roleDetail, item.officialName) || '—',
-      category:
-        item.conflictKind === 'relationship-conflict' ? 'Source disagreement' : 'Former official',
     },
     cellDestinations: {
       ...(item.subjectDestination ? { person: item.subjectDestination } : {}),
@@ -41,12 +27,11 @@ export async function loadPreFlaggedConflictsExplorer(
     },
   }));
   return {
-    title: 'Explore former officials and source disagreements',
-    subtitle: 'Source disagreements show where two federal registries differ on a role or date (not findings of misconduct); former official rows are kept in a separate tab.',
+    title: 'Explore source disagreements',
+    subtitle: 'Records where two federal registries differ on a role or date. A disagreement is not a finding of misconduct.',
     searchPlaceholder: 'Search person, organization, or role…',
     sourceTable: 'spicyentities.projected_relationships',
-    tabs: CONFLICT_TABS,
-    activeTab,
+    activeTab: 'relationship-conflict',
     filterLabel: 'Relationship',
     filterOptions: topFilterOptions(rows.map((r) => r._filterVal || '')),
     sourceTotalRows: res.totalConflicts,
@@ -56,7 +41,6 @@ export async function loadPreFlaggedConflictsExplorer(
       { key: 'relation', label: 'Relationship' },
       { key: 'org', label: 'Connected record' },
       { key: 'detail', label: 'Detail' },
-      { key: 'category', label: 'Category' },
     ],
     rows,
   };

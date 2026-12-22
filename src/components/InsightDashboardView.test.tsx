@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { DASHBOARD_DIRECTORY_BY_SLUG } from '../data/dashboardDirectory';
 import type { InsightDashboard } from '../types/entities';
+import type { ExplorerRequest } from '../utils/destinationModel';
 import type { ComparisonChartSection, DataTableSection } from '../types/visualizations';
 import { installTestDom, uninstallTestDom } from '../test/domSetup';
 
@@ -14,7 +15,15 @@ function chart(id: string, title: string): ComparisonChartSection {
     subtitle: 'All records in this release.',
     primarySeriesName: 'Links',
     unit: 'count',
-    points: [{ label: 'Victory Fund', primaryValue: 9, primaryLabel: '9 links' }],
+    points: [
+      {
+        label: 'Victory Fund',
+        primaryValue: 9,
+        primaryLabel: '9 links',
+        explorerFilter: { tab: 'joint', query: 'C00000001' },
+      },
+      { label: 'Unlisted Fund', primaryValue: 4, primaryLabel: '4 links' },
+    ],
   };
 }
 
@@ -71,13 +80,16 @@ describe('InsightDashboardView', () => {
     uninstallTestDom();
   });
 
-  async function renderDashboard() {
+  async function renderDashboard(
+    overrides: Partial<InsightDashboard> = {},
+    onExplore: (request: ExplorerRequest) => void = () => undefined
+  ) {
     const testing = await import('@testing-library/react');
     const { InsightDashboardView } = await import('./InsightDashboardView');
     testing.render(
       <InsightDashboardView
-        insight={liveDashboard()}
-        onExplore={() => undefined}
+        insight={{ ...liveDashboard(), ...overrides }}
+        onExplore={onExplore}
         searchQuery=""
         onSearchQueryChange={() => undefined}
         onSubmitSearch={() => undefined}
@@ -112,5 +124,26 @@ describe('InsightDashboardView', () => {
     assert.ok(screen.queryByText('Empty table') === null);
     fireEvent.click(screen.getByRole('button', { name: 'Show 3 rows' }));
     assert.ok(screen.getAllByText('Joint fundraising committees row 1').length >= 1);
+  });
+
+  it('filters the record table only from bars whose rows it can list', async () => {
+    const requests: ExplorerRequest[] = [];
+    const { screen, fireEvent } = await renderDashboard({ supportingCharts: [] }, (request) =>
+      requests.push(request)
+    );
+    assert.ok(screen.queryByRole('button', { name: 'Filter table to Unlisted Fund' }) === null);
+    fireEvent.click(screen.getByRole('button', { name: 'Filter table to Victory Fund' }));
+    assert.equal(requests.length, 1);
+    assert.equal(requests[0].tab, 'joint');
+    assert.equal(requests[0].query, 'C00000001');
+    assert.equal(requests[0].page, 1);
+  });
+
+  it('names a source that did not load', async () => {
+    const complete = await renderDashboard();
+    assert.ok(complete.screen.queryByText(/couldn’t load/) === null);
+    complete.cleanup();
+    const { screen } = await renderDashboard({ missingSources: ['Nonprofit political groups'] });
+    assert.ok(screen.getByText(/couldn’t load: Nonprofit political groups\./));
   });
 });

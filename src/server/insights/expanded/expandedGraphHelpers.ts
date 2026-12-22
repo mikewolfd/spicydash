@@ -1,6 +1,9 @@
 import type { DdkTableRef } from '../../../types/navigation.ts';
 import type { InsightDashboard } from '../../../types/entities.ts';
-import type { ComparisonPoint } from '../../../types/visualizations.ts';
+import type {
+  ChartExplorerFilter,
+  ComparisonPoint,
+} from '../../../types/visualizations.ts';
 import { formatRelationshipLabel } from '../../../utils/formatters.ts';
 import { sourceTables, witnessMeasures } from '../../dashboardSources.ts';
 import type { MultiCatalogDataCache, WitnessDecisionRow } from '../../graph/graphTypes.ts';
@@ -38,6 +41,7 @@ interface OwnerHub extends LinkHub {
 }
 
 interface CommitteeHub extends LinkHub {
+  orgId: string;
   relationshipType: string;
   role: string;
   active: number;
@@ -85,12 +89,17 @@ export function rankHubs<T extends LinkHub>(hubs: Map<string, T>): [string, T][]
   );
 }
 
-export function hubBars(hubs: [string, LinkHub][], noun: string): ComparisonPoint[] {
+export function hubBars<T extends LinkHub>(
+  hubs: [string, T][],
+  noun: string,
+  explorerFilter: (hub: T) => ChartExplorerFilter | undefined
+): ComparisonPoint[] {
   return makeBars(
     hubs.map(([, hub]) => ({
       label: hub.label,
       value: hub.count,
       valueLabel: `${hub.count.toLocaleString('en-US')} ${hub.count === 1 ? noun : `${noun}s`}`,
+      explorerFilter: explorerFilter(hub),
     }))
   );
 }
@@ -168,6 +177,7 @@ export function buildExpandedGraphContext(
     ) {
       const k = `${e.objectId}|${e.relationshipType}`;
       const prev = jfcHubs.get(k) ?? {
+        orgId: e.objectId,
         label: e.objectLabel,
         relationshipType: e.relationshipType,
         role: formatRelationshipLabel(e.relationshipType),

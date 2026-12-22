@@ -3,7 +3,6 @@ import {
   normalizeCaseName,
   normalizeDisplayName,
 } from '../../../utils/displayNormalization.ts';
-import { warnEmpty } from '../../logger.ts';
 import {
   readExplorerSliceRows,
   topFilterOptions,
@@ -11,6 +10,8 @@ import {
   type ExplorerLoaderContext,
   type ExplorerRow,
 } from '../explorerCore.ts';
+
+const PRECEDENT_ALTERING = 'Precedent-altering';
 
 export function transformScdbCaseExplorerRows(
   raw: Record<string, unknown>[]
@@ -26,7 +27,8 @@ export function transformScdbCaseExplorerRows(
     const chief = normalizeDisplayName(s(r.chief, 'Court'));
     rows.push({
       id: `scdb-${cid}`,
-      _filterVal: altered ? 'Precedent-altering' : `${chief} Court`,
+      _filterVal: `${chief} Court`,
+      _alsoMatches: altered ? [PRECEDENT_ALTERING] : undefined,
       cells: {
         caseName: name,
         term: s(r.term) ? `OT ${s(r.term)}` : '—',
@@ -55,7 +57,7 @@ export async function loadJudiciaryPrecedentExplorer(
     ['case_id', 'term', 'chief', 'case_name', 'date_decision', 'us_cite', 'maj_votes', 'min_votes', 'precedent_alteration'],
     3000,
     5000
-  ).catch(warnEmpty('dashboardExplorer', 'slice'));
+  );
   const rows = transformScdbCaseExplorerRows(raw);
   return {
     title: 'Explore Supreme Court decisions and precedent alterations',
@@ -66,13 +68,10 @@ export async function loadJudiciaryPrecedentExplorer(
     filterLabel: 'Era or precedent',
     filterOptions: [
       {
-        value: 'Precedent-altering',
-        label: `Precedent-altering (${rows.filter((r) => r._filterVal === 'Precedent-altering').length})`,
+        value: PRECEDENT_ALTERING,
+        label: `${PRECEDENT_ALTERING} (${rows.filter((r) => r._alsoMatches?.includes(PRECEDENT_ALTERING)).length})`,
       },
-      ...topFilterOptions(
-        rows.filter((r) => r._filterVal !== 'Precedent-altering').map((r) => r._filterVal || ''),
-        12
-      ),
+      ...topFilterOptions(rows.map((r) => r._filterVal || ''), 20),
     ],
     sourceTotalRows: ctx.tableCount('scdb_cases'),
     scannedRows: raw.length,

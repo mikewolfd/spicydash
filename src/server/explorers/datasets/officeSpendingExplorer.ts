@@ -1,7 +1,6 @@
 import type { DashboardExplorerTab } from '../../../types/entities.ts';
 import { asNumber as n, asString as s } from '../../../utils/civicPrimitives.ts';
 import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
-import { warnEmpty } from '../../logger.ts';
 import {
   fmtExplorerUsd,
   readExplorerSliceRows,
@@ -110,7 +109,7 @@ export function transformHouseAllowanceRows(
       const url = s(r.source_url);
       return {
         id: `house-all-${i}`,
-        _filterVal: yr || 'Other',
+        _filterVal: yr || 'Undated',
         cells: {
           period:
             [s(r.report_period_start).slice(0, 10), s(r.report_period_end).slice(0, 10)]
@@ -170,7 +169,7 @@ export async function loadOfficeSpendingExplorer(
       ['package_id', 'office', 'appropriation_title', 'account_title', 'section_heading', 'row_kind', 'period_start', 'period_end', 'funding_year', 'amounts', 'cells', 'printed_page'],
       2000,
       3500
-    ).catch(warnEmpty('dashboardExplorer', 'slice'));
+    );
     const rows = transformSenateExpenditureRows(raw);
     return {
       title: 'Explore congressional office spending and committee reports',
@@ -201,7 +200,7 @@ export async function loadOfficeSpendingExplorer(
       ['package_id', 'report_year', 'report_period_start', 'report_period_end', 'printed_page', 'record_count', 'source_url'],
       1100,
       1200
-    ).catch(warnEmpty('dashboardExplorer', 'slice'));
+    );
     const rows = transformHouseAllowanceRows(raw);
     return {
       title: 'Explore congressional office spending and committee reports',
@@ -230,7 +229,7 @@ export async function loadOfficeSpendingExplorer(
     ['package_id', 'congress', 'title', 'committee_name', 'committee_system_code', 'date_issued', 'associated_bill_count', 'associated_law_count'],
     200,
     300
-  ).catch(warnEmpty('dashboardExplorer', 'slice'));
+  );
   const rows = transformHouseActivityReportRows(raw);
   return {
     title: 'Explore congressional office spending and committee reports',

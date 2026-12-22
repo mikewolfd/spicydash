@@ -5,10 +5,10 @@ import type {
   StackedSplitItem,
 } from '../../../types/visualizations.ts';
 import type { InsightDashboard } from '../../../types/entities.ts';
+import { formatLobbyingIssue } from '../../../data/lobbyingIssues.ts';
 import { truncateText } from '../../../utils/civicPrimitives.ts';
 import { formatUsdCompact } from '../../../utils/formatters.ts';
 import {
-  LDA_ISSUE_LABELS,
   titleCaseOrg,
   type CoreInsightLoaderContext,
   type FecOutsideProfileRow,
@@ -232,7 +232,7 @@ export function buildMoneyInsight(
   const { primaryCycle, hasProfileScope, primaryCycleUsd, primaryCycleProfileCount, primaryCycleCandidateCount, skippedNonPositiveRows, topSpenders } = fec;
 
   const chartPoints: ComparisonPoint[] = topIssues.map(([code, agg]) => {
-    const label = LDA_ISSUE_LABELS[code] ?? `Issue Code ${code}`;
+    const label = formatLobbyingIssue(code);
     return {
       label,
       callout: `${formatUsdCompact(agg.inHouse)} expenses · ${formatUsdCompact(agg.firmIncome)} firm income`,
@@ -242,6 +242,7 @@ export function buildMoneyInsight(
       secondaryValue: Number((agg.firmIncome / 1e6).toFixed(1)),
       secondaryLabel: `${formatUsdCompact(agg.firmIncome)} firm income`,
       note: `Separate issue-tagged metrics across ${agg.filings.toLocaleString('en-US')} Senate LDA reports (in-house expenses can include outside firm fees, and multi-issue filings appear in each tagged issue).`,
+      explorerFilter: { tab: 'issues', filter: label },
     };
   });
 

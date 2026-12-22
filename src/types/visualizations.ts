@@ -309,6 +309,13 @@ export interface DataTableSection {
   coverage?: CoverageState;
 }
 
+/** The rows behind a chart bar, as the dashboard's record table selects them. */
+export interface ChartExplorerFilter {
+  tab?: string;
+  filter?: string;
+  query?: string;
+}
+
 export interface ComparisonPoint {
   label: string;
   meta?: string;
@@ -322,6 +329,8 @@ export interface ComparisonPoint {
   note?: string;
   targetRecordId?: string;
   destination?: CivicDestination;
+  /** Leave out when the record table can't list the rows this bar counts. */
+  explorerFilter?: ChartExplorerFilter;
 }
 
 export interface ComparisonChartSection {

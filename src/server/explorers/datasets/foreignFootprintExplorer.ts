@@ -1,10 +1,10 @@
 import type { DashboardExplorerTab } from '../../../types/entities.ts';
 import { asNumber as n, asString as s } from '../../../utils/civicPrimitives.ts';
 import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
-import { warnEmpty } from '../../logger.ts';
 import {
   fmtExplorerUsd,
   parseExplorerDateKey,
+  readExplorerLookupRows,
   readExplorerSliceRows,
   topFilterOptions,
   type ExplorerDataset,
@@ -115,7 +115,7 @@ export async function loadForeignFootprintExplorer(
       ['filing_uuid', 'name', 'country_display', 'country', 'contribution', 'ownership_percentage'],
       2000,
       3000
-    ).catch(warnEmpty('dashboardExplorer', 'slice'));
+    );
     const rows = transformLdaForeignEntityRows(raw);
     return {
       title: 'Explore foreign agent registrations (FARA and LDA)',
@@ -146,14 +146,14 @@ export async function loadForeignFootprintExplorer(
       ['registration_number', 'principal_name', 'country', 'registration_date', 'termination_date', 'relationship_status'],
       3500,
       5000
-    ).catch(warnEmpty('dashboardExplorer', 'slice')),
-    readExplorerSliceRows(
-      ctx.manifest,
+    ),
+    readExplorerLookupRows(
+      ctx,
       'fara_registrants',
       ['registration_number', 'registrant_name'],
       7200,
       7500
-    ).catch(warnEmpty('dashboardExplorer', 'slice')),
+    ),
   ]);
   const rows = transformFaraPrincipalExplorerRows(fpRows, regRows);
   return {

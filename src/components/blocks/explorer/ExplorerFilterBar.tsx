@@ -12,8 +12,11 @@ import { FilterChip } from '../../ui/FilterChip';
 import { StatusBadge } from '../../ui/StatusBadge';
 
 export interface ExplorerFilterBarProps {
+  /** The last response. After a failed load it can describe an earlier request. */
   data: DashboardExploreResponse | null;
+  requestedTab: string;
   loading: boolean;
+  failed: boolean;
   draftQuery: string;
   onChangeDraftQuery: (val: string) => void;
   activeFilter: string;
@@ -26,7 +29,9 @@ export interface ExplorerFilterBarProps {
 
 export function ExplorerFilterBar({
   data,
+  requestedTab,
   loading,
+  failed,
   draftQuery,
   onChangeDraftQuery,
   activeFilter,
@@ -46,6 +51,9 @@ export function ExplorerFilterBar({
     setExportStatus(null);
   }, [csvHref]);
 
+  const currentTab = data?.tabs?.some((tab) => tab.id === requestedTab)
+    ? requestedTab
+    : data?.activeTab;
   const appliedQuery = (data?.query ?? '').trim();
   const activeFilterCount =
     (appliedQuery || draftQuery.trim() ? 1 : 0) + (activeFilter !== 'all' ? 1 : 0);
@@ -82,7 +90,7 @@ export function ExplorerFilterBar({
           className="flex flex-wrap items-center gap-2 border-b border-line-subtle pb-3"
         >
           {data.tabs.map((tab) => {
-            const isActive = tab.id === data.activeTab;
+            const isActive = tab.id === currentTab;
             return (
               <FilterChip
                 key={tab.id}
@@ -121,7 +129,7 @@ export function ExplorerFilterBar({
             />
           </div>
 
-          {data?.filterOptions && data.filterOptions.length > 1 && (
+          {!failed && data?.filterOptions && data.filterOptions.length > 1 && (
             <SelectField
               aria-label={data.filterLabel || 'Filter records'}
               value={activeFilter}
@@ -129,6 +137,10 @@ export function ExplorerFilterBar({
               className="max-w-60"
             >
               <option value="all">{formatAllFilterOptionLabel(data.filterLabel)}</option>
+              {activeFilter !== 'all' &&
+                !data.filterOptions.some((opt) => opt.value === activeFilter) && (
+                  <option value={activeFilter}>{activeFilter}</option>
+                )}
               {data.filterOptions.map((opt) => (
                 <option key={opt.value} value={opt.value}>
                   {opt.label}
@@ -159,7 +171,7 @@ export function ExplorerFilterBar({
             </>
           )}
 
-          {data && data.totalRows > 0 && (
+          {!failed && data && data.totalRows > 0 && (
             <Button
               variant="secondary"
               disabled={exporting}
@@ -182,7 +194,7 @@ export function ExplorerFilterBar({
         <span role="status" className="font-sans">
           {loading && !data
             ? 'Loading live records…'
-            : data
+            : data && !failed
               ? formatExplorerScopeText({
                   totalMatches: data.totalRows,
                   scannedRows: data.scannedRows,
@@ -193,7 +205,7 @@ export function ExplorerFilterBar({
                 })
               : ''}
         </span>
-        {data?.scopeNote && <StatusBadge tone="warn">{data.scopeNote}</StatusBadge>}
+        {!failed && data?.scopeNote && <StatusBadge tone="warn">{data.scopeNote}</StatusBadge>}
       </div>
 
       {exportStatus && (

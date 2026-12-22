@@ -4,6 +4,7 @@ import {
   asNumber as num,
   asString as str,
 } from '../../../utils/civicPrimitives.ts';
+import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
 import { formatRowCount } from '../../../utils/formatters.ts';
 import {
   makeBars,
@@ -116,6 +117,7 @@ export function transformJudicialRecusal(
           label: s.key,
           value: s.count,
           valueLabel: `${s.count} entries`,
+          explorerFilter: { tab: 'reimbursements', filter: normalizeDisplayName(s.key) },
         }))
       ),
     },

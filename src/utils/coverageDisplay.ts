@@ -3,7 +3,9 @@ import type {
   CoverageState,
   ExhaustiveCountCoverageState,
 } from '../types/coverage.ts';
+import type { ExplorerSliceOrder } from '../types/entities.ts';
 import type { KeyStat } from '../types/visualizations.ts';
+import { formatHumanSourceTableName } from './homepageFormatting.ts';
 
 export interface FormattedCoverageStat {
   displayValue: string;
@@ -130,8 +132,6 @@ export function createQualifiedKeyStat(
   };
 }
 
-export type ExplorerSliceOrder = 'first' | 'last' | 'most_recent';
-
 export interface ExplorerScopeOptions {
   totalMatches: number;
   scannedRows?: number;
@@ -155,6 +155,9 @@ export function formatExplorerScopeClause(opts: {
     return undefined;
   }
   const order = sliceOrder ?? 'last';
+  if (order === 'selected') {
+    return `in ${scannedRows.toLocaleString('en-US')} of ${sourceTotalRows.toLocaleString('en-US')} records`;
+  }
   if (order === 'most_recent') {
     return `in the ${scannedRows.toLocaleString('en-US')} most recent of ${sourceTotalRows.toLocaleString('en-US')} records`;
   }
@@ -184,3 +187,19 @@ export function formatExplorerScopeText(opts: ExplorerScopeOptions): string {
   return clause ? `${rangePrefix}${countLabel} ${clause}` : `${rangePrefix}${countLabel}`;
 }
 
+/** Tells the reader what a failed source left out. `details` completes "Some … are missing". */
+export function formatMissingSourcesNote(
+  details: string,
+  sources: string[] | undefined
+): string | undefined {
+  if (!sources?.length) return undefined;
+  return `Some ${details} are missing because we couldn’t load: ${sources.join('; ')}.`;
+}
+
+/** The same note for lookup tables, which only add detail to the rows shown. */
+export function formatMissingDetailsNote(tableNames: string[] | undefined): string | undefined {
+  return formatMissingSourcesNote(
+    'names, dates or links',
+    tableNames?.map(formatHumanSourceTableName)
+  );
+}

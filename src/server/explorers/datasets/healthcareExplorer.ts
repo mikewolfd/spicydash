@@ -3,7 +3,6 @@ import type { CivicDestination } from '../../../types/navigation.ts';
 import { asNumber as n, asString as s } from '../../../utils/civicPrimitives.ts';
 import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
 import { getMultiCatalogData } from '../../graph/graphStore.ts';
-import { warnEmpty } from '../../logger.ts';
 import {
   fmtExplorerUsd,
   readExplorerSliceRows,
@@ -172,7 +171,7 @@ export async function loadHealthcareExplorer(
       ['report_id', 'ccn', 'form', 'cohort_year', 'report_status_raw', 'fiscal_begin', 'fiscal_end', 'period_days'],
       2400,
       2500
-    ).catch(warnEmpty('dashboardExplorer', 'slice'));
+    );
     const rows = transformHospitalCostReportRows(raw);
     return {
       title: 'Explore Medicare and Medicaid drug spending and hospital reports',
@@ -204,7 +203,7 @@ export async function loadHealthcareExplorer(
       ['hcpcs_code', 'brand_name', 'generic_name', 'benefit_year', 'total_spending_usd', 'beneficiaries', 'spending_per_beneficiary_usd'],
       850,
       1000
-    ).catch(warnEmpty('dashboardExplorer', 'slice'));
+    );
     const rows = transformPartBExplorerRows(raw);
     return {
       title: 'Explore Medicare and Medicaid drug spending and hospital reports',
@@ -237,7 +236,7 @@ export async function loadHealthcareExplorer(
         ['brand_name', 'generic_name', 'manufacturer_name', 'benefit_year', 'total_spending_usd', 'claims'],
         2500,
         4000
-      ).catch(warnEmpty('dashboardExplorer', 'slice')),
+      ),
       getMultiCatalogData(),
     ]);
     const rows = transformMedicaidDrugExplorerRows(raw, getExplorerEntityLookup(multi));
@@ -271,7 +270,7 @@ export async function loadHealthcareExplorer(
       ['brand_name', 'generic_name', 'manufacturer_name', 'benefit_year', 'total_spending_usd', 'beneficiaries', 'spending_per_beneficiary_usd'],
       2500,
       4000
-    ).catch(warnEmpty('dashboardExplorer', 'slice')),
+    ),
     getMultiCatalogData(),
   ]);
   const isTotals = activeTab === 'partd-totals';

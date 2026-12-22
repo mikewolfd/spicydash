@@ -1,6 +1,7 @@
 import {
   getDashboardCatalogEntry,
 } from '../data/dashboardCatalog.ts';
+import { formatLobbyingIssue } from '../data/lobbyingIssues.ts';
 import type {
   CrsTopicSummary,
   CrsTopicsIndexPayload,
@@ -23,7 +24,6 @@ import { toPolicyAreaSlug } from '../utils/topicSlug.ts';
 import { TtlCache } from '../utils/ttlCache.ts';
 import {
   CRS_POLICY_CROSSWALK,
-  LDA_CODE_TITLES,
   loadBillsAggregateSnapshot,
   loadCrsConceptSnapshot,
   loadFullLobbyingIssueAggregates,
@@ -462,7 +462,7 @@ async function loadTopicCrosswalkEvidence(
     inHouseExpensesUsd += entry.inHouseExpensesUsd;
     issueTotals.push({
       code,
-      label: LDA_CODE_TITLES[code] || code,
+      label: formatLobbyingIssue(code),
       firmIncomeUsd: entry.firmIncomeUsd,
       inHouseExpensesUsd: entry.inHouseExpensesUsd,
       count: entry.count,

@@ -1,5 +1,8 @@
 import type { CivicDestination } from '../../../types/navigation.ts';
-import type { ComparisonPoint } from '../../../types/visualizations.ts';
+import type {
+  ChartExplorerFilter,
+  ComparisonPoint,
+} from '../../../types/visualizations.ts';
 import type { InsightDashboard } from '../../../types/entities.ts';
 import {
   asString as str,
@@ -102,6 +105,7 @@ export function makeBars(
     valueLabel?: string;
     meta?: string;
     destination?: CivicDestination;
+    explorerFilter?: ChartExplorerFilter;
   }[],
   limit = 7
 ): ComparisonPoint[] {
@@ -111,6 +115,7 @@ export function makeBars(
     primaryValue: e.value,
     primaryLabel: e.valueLabel ?? e.value.toLocaleString('en-US'),
     destination: e.destination,
+    explorerFilter: e.explorerFilter,
   }));
 }
 

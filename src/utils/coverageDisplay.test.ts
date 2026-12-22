@@ -7,6 +7,8 @@ import {
   formatCoverageStatDisplay,
   formatExplorerScopeClause,
   formatExplorerScopeText,
+  formatMissingDetailsNote,
+  formatMissingSourcesNote,
 } from './coverageDisplay.ts';
 
 describe('coverageDisplay (Axiom I)', () => {
@@ -137,5 +139,27 @@ describe('coverageDisplay (Axiom I)', () => {
       }),
       '0 matching records in the last 2,000 of 34,653,306 records in file order'
     );
+  });
+
+  it('states a selected set of records without claiming a file position', () => {
+    assert.equal(
+      formatExplorerScopeText({
+        totalMatches: 3,
+        scannedRows: 12000,
+        sourceTotalRows: 180000,
+        sliceOrder: 'selected',
+      }),
+      '3 matching records in 12,000 of 180,000 records'
+    );
+  });
+
+  it('names what a failed source or lookup leaves out', () => {
+    assert.equal(formatMissingSourcesNote('findings', []), undefined);
+    assert.equal(formatMissingDetailsNote(undefined), undefined);
+    assert.equal(
+      formatMissingSourcesNote('findings', ['Lobbying', 'Campaign committees']),
+      'Some findings are missing because we couldn’t load: Lobbying; Campaign committees.'
+    );
+    assert.ok(formatMissingDetailsNote(['bill_actions'])?.startsWith('Some names, dates or links are missing'));
   });
 });

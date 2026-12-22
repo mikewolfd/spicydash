@@ -249,6 +249,7 @@ export function transformThreeBranchTrading(
           label: a.key,
           value: a.count,
           valueLabel: `${a.count} trades`,
+          explorerFilter: { tab: 'senate', filter: a.key },
         }))
       ),
     },

@@ -10,6 +10,7 @@ import {
 import {
   formatExplorerScopeClause,
   formatExplorerScopeText,
+  formatMissingDetailsNote,
 } from '../../utils/coverageDisplay.ts';
 import { TtlCache } from '../../utils/ttlCache.ts';
 import { validateRowCellDestinations } from '../dossiers/linkValidator.ts';
@@ -22,6 +23,7 @@ import {
   filterSortPaginateExplorerRows,
   type DashboardExploreParams,
   type ExplorerDataset,
+  type ExplorerLoaderContext,
 } from './explorerCore.ts';
 import { CANONICAL_EXPLORER_REGISTRY } from './canonicalExplorerRegistry.ts';
 
@@ -34,6 +36,22 @@ function isCanonicalExplorerSlug(id: string): boolean {
   return Object.prototype.hasOwnProperty.call(CANONICAL_EXPLORER_REGISTRY, id);
 }
 
+async function createLoaderContext(requestedTab?: string): Promise<ExplorerLoaderContext> {
+  const manifest = await getLiveManifest();
+  return {
+    manifest,
+    tableCount: (name) => manifest.tableRowCounts[name],
+    requestedTab,
+    missingLookups: new Set(),
+  };
+}
+
+function withMissingLookups(dataset: ExplorerDataset, ctx: ExplorerLoaderContext): ExplorerDataset {
+  return ctx.missingLookups.size > 0
+    ? { ...dataset, missingDetailTables: [...ctx.missingLookups] }
+    : dataset;
+}
+
 async function loadExplorerDataset(
   insightId: string,
   requestedTab?: string
@@ -42,11 +60,9 @@ async function loadExplorerDataset(
   const cached = DATASET_CACHE.get(cacheKey);
   if (cached) return cached;
 
-  const manifest = await getLiveManifest();
-  const tableCount = (name: string) => manifest.tableRowCounts[name];
-
-  const dataset: ExplorerDataset = isCanonicalExplorerSlug(insightId)
-    ? await CANONICAL_EXPLORER_REGISTRY[insightId]({ manifest, tableCount, requestedTab })
+  const ctx = await createLoaderContext(requestedTab);
+  const loaded: ExplorerDataset = isCanonicalExplorerSlug(insightId)
+    ? await CANONICAL_EXPLORER_REGISTRY[insightId](ctx)
     : {
         title: 'Explore records',
         subtitle: 'No explorer dataset configured for this dashboard.',
@@ -56,26 +72,44 @@ async function loadExplorerDataset(
         columns: [],
         rows: [],
       };
+  const dataset = withMissingLookups(loaded, ctx);
 
   for (const row of dataset.rows) {
     if (!row._searchBlob) row._searchBlob = buildSearchBlob(row);
   }
 
-  DATASET_CACHE.set(cacheKey, dataset);
+  // The next request tries a failed lookup again, so only a full dataset is kept.
+  if (!dataset.missingDetailTables) DATASET_CACHE.set(cacheKey, dataset);
   return dataset;
+}
+
+/**
+ * Loads the rows for a request. The bills tab searches a table too large to
+ * keep in the cache, so its loader applies the query and filter itself.
+ */
+async function loadRequestedDataset(
+  params: DashboardExploreParams
+): Promise<{ dataset: ExplorerDataset; query?: string; filter?: string }> {
+  if (params.insightId === 'bill-version-changes' && params.tab === 'bills') {
+    const ctx = await createLoaderContext(params.tab);
+    const dataset = await buildCongressBillsDataset(ctx, params.query, params.filter);
+    return { dataset: withMissingLookups(dataset, ctx), query: '', filter: 'all' };
+  }
+  return {
+    dataset: await loadExplorerDataset(params.insightId, params.tab),
+    query: params.query,
+    filter: params.filter,
+  };
 }
 
 export async function queryDashboardExplorer(
   params: DashboardExploreParams
 ): Promise<DashboardExploreResponse> {
-  const isFullBillsTab = params.insightId === 'bill-version-changes' && params.tab === 'bills';
-  const dataset = isFullBillsTab
-    ? await buildCongressBillsDataset(params.query, params.filter)
-    : await loadExplorerDataset(params.insightId, params.tab);
+  const { dataset, query, filter } = await loadRequestedDataset(params);
   const { pageRows, totalRows, page, pageSize, totalPages } =
     filterSortPaginateExplorerRows(dataset.rows, {
-      query: isFullBillsTab ? '' : params.query,
-      filter: isFullBillsTab ? 'all' : params.filter,
+      query,
+      filter,
       sort: params.sort,
       dir: params.dir,
       page: params.page,
@@ -86,9 +120,9 @@ export async function queryDashboardExplorer(
     logDegradedRead('explorers', 'link_validator_graph', err);
     return null;
   });
-  // Strip internal _filterVal / _searchBlob and validate all outgoing archetype links (IA-14)
+  // Strip the fields used only for filtering and search, and validate all outgoing archetype links (IA-14)
   const cleanRows: DataTableRow[] = pageRows.map(
-    ({ _filterVal: _f, _searchBlob: _b, ...rest }) => {
+    ({ _filterVal: _f, _alsoMatches: _a, _searchBlob: _b, ...rest }) => {
       const validated = multiData
         ? validateRowCellDestinations(multiData, rest.cells, rest.cellDestinations)
         : rest.cellDestinations;
@@ -126,6 +160,7 @@ export async function queryDashboardExplorer(
         ? (dataset.sliceOrder ?? 'last')
         : undefined,
     scopeNote: dataset.scopeNote,
+    missingDetailTables: dataset.missingDetailTables,
     columns: dataset.columns,
     rows: cleanRows,
   };
@@ -135,6 +170,8 @@ export interface ExplorerCsvStreamPlan {
   filename: string;
   rowCount: number;
   scopeComment?: string;
+  /** True when a lookup table failed, so the file should not be cached. */
+  incomplete: boolean;
   columns: { key: string; label: string }[];
   rows: { cells: Record<string, string> }[];
 }
@@ -142,13 +179,10 @@ export interface ExplorerCsvStreamPlan {
 export async function prepareDashboardExplorerCsvStream(
   params: DashboardExploreParams
 ): Promise<ExplorerCsvStreamPlan> {
-  const isFullBillsTab = params.insightId === 'bill-version-changes' && params.tab === 'bills';
-  const dataset = isFullBillsTab
-    ? await buildCongressBillsDataset(params.query, params.filter)
-    : await loadExplorerDataset(params.insightId, params.tab);
+  const { dataset, query, filter } = await loadRequestedDataset(params);
   const { matchingRows } = filterSortPaginateExplorerRows(dataset.rows, {
-    query: isFullBillsTab ? '' : params.query,
-    filter: isFullBillsTab ? 'all' : params.filter,
+    query,
+    filter,
     sort: params.sort,
     dir: params.dir,
     page: 1,
@@ -161,15 +195,18 @@ export async function prepareDashboardExplorerCsvStream(
     sourceTotalRows: dataset.sourceTotalRows,
     sliceOrder: effectiveSliceOrder,
   });
+  const missingNote = formatMissingDetailsNote(dataset.missingDetailTables);
   let scopeComment: string | undefined;
-  if (scopeClause) {
+  if (scopeClause || missingNote) {
     const scopeLine = formatExplorerScopeText({
       totalMatches: matchingRows.length,
       scannedRows: dataset.scannedRows,
       sourceTotalRows: dataset.sourceTotalRows,
       sliceOrder: effectiveSliceOrder,
     });
-    scopeComment = formatCsvScopeComment(scopeLine);
+    scopeComment = formatCsvScopeComment(
+      missingNote ? `${scopeLine}. ${missingNote}` : scopeLine
+    );
   }
 
   const baseTitle = getStableDashboardTitle(params.insightId, dataset.title);
@@ -193,6 +230,7 @@ export async function prepareDashboardExplorerCsvStream(
     filename,
     rowCount: matchingRows.length,
     scopeComment,
+    incomplete: Boolean(dataset.missingDetailTables),
     columns: dataset.columns.map((c) => ({ key: c.key, label: c.label })),
     rows: matchingRows,
   };

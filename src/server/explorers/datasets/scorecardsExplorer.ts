@@ -1,6 +1,5 @@
 import { asOptionalNumber as optNum, asString as s } from '../../../utils/civicPrimitives.ts';
 import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
-import { warnEmpty } from '../../logger.ts';
 import {
   readExplorerSliceRows,
   topFilterOptions,
@@ -191,28 +190,28 @@ export async function loadScorecardsExplorer(
       ['scorecard_id', 'metric_id', 'publisher_member_key', 'value_text', 'value_number', 'value_status_text', 'source_url'],
       6000,
       8000
-    ).catch(warnEmpty('dashboardExplorer', 'slice')),
+    ),
     readExplorerSliceRows(
       ctx.manifest,
       'scorecard_member_links',
       ['scorecard_id', 'publisher_member_key', 'bioguide_id'],
       220000,
       250000
-    ).catch(warnEmpty('dashboardExplorer', 'slice')),
+    ),
     readExplorerSliceRows(
       ctx.manifest,
       'scorecards',
       ['scorecard_id', 'publisher_name_text', 'title', 'congress_text', 'year_text', 'source_url'],
       500,
       600
-    ).catch(warnEmpty('dashboardExplorer', 'slice')),
+    ),
     readExplorerSliceRows(
       ctx.manifest,
       'members',
       ['bioguide_id', 'name_official_full', 'name_first', 'name_last', 'current_term_party', 'current_term_state'],
       15000,
       20000
-    ).catch(warnEmpty('dashboardExplorer', 'slice')),
+    ),
   ]);
   const rows = transformScorecardExplorerRows(ratingRows, linkRows, scorecardRows, memberRows);
   return {

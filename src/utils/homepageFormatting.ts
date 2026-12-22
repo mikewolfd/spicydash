@@ -288,6 +288,11 @@ const HUMAN_TABLE_TITLES: Record<string, string> = {
   fcc_filings: 'FCC public filings',
   fara_foreign_principals: 'DOJ FARA foreign principals',
   fara_registrants: 'DOJ FARA registered agents',
+  court_people: 'Federal judge directory',
+  court_financial_disclosures: 'Federal judge financial disclosures',
+  house_disclosure_reports: 'House financial disclosure reports',
+  senate_disclosure_reports: 'Senate financial disclosure reports',
+  executive_disclosure_filings: 'Executive branch disclosure filings',
 };
 
 const UPPERCASE_TABLE_TOKENS = new Set([

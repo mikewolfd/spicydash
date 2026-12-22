@@ -1,7 +1,6 @@
 import type { DashboardExplorerTab } from '../../../types/entities.ts';
 import { asNumber as n, asString as s } from '../../../utils/civicPrimitives.ts';
 import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
-import { warnEmpty } from '../../logger.ts';
 import {
   fmtExplorerUsd,
   readExplorerSliceRows,
@@ -114,7 +113,7 @@ export async function loadNonprofitGrantFlowExplorer(
       ['org_name', 'ein', 'contributor_name', 'contributor_employer', 'contributor_address_state', 'contribution_amount', 'contribution_date'],
       1500,
       2500
-    ).catch(warnEmpty('dashboardExplorer', 'slice'));
+    );
     const rows = transformIrs527ContributionRows(raw);
     return {
       title: 'Explore IRS Section 527 political organizations',
@@ -145,7 +144,7 @@ export async function loadNonprofitGrantFlowExplorer(
       ['org_name', 'ein', 'recipient_name', 'expenditure_purpose', 'expenditure_amount', 'expenditure_date'],
       1500,
       2500
-    ).catch(warnEmpty('dashboardExplorer', 'slice'));
+    );
     const rows = transformIrs527ExpenditureRows(raw);
     return {
       title: 'Explore IRS Section 527 political organizations',
@@ -173,7 +172,7 @@ export async function loadNonprofitGrantFlowExplorer(
     ['ein', 'organization_name', 'mailing_address_city', 'mailing_address_state', 'custodian_name', 'established_date'],
     2000,
     3000
-  ).catch(warnEmpty('dashboardExplorer', 'slice'));
+  );
   const rows = transformIrs527OrgRows(raw);
   return {
     title: 'Explore IRS Section 527 political organizations',

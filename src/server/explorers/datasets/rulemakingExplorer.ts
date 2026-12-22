@@ -9,7 +9,6 @@ import {
   DEPARTMENT_RIN_EXCLUDED_AGENCIES,
   getAgencyNameVariants,
 } from '../../../utils/federalAgencyMatching.ts';
-import { warnEmpty } from '../../logger.ts';
 import {
   readExplorerSliceRows,
   topFilterOptions,
@@ -145,7 +144,7 @@ export async function loadRulemakingExplorer(
       ['meeting_id', 'rin', 'agency_name', 'agency_code', 'title', 'meeting_date', 'requestor_organization', 'requestor_name', 'url'],
       1200,
       1500
-    ).catch(warnEmpty('dashboardExplorer', 'slice'));
+    );
     const rows = transformOiraMeetingExplorerRows(raw);
     return {
       title: 'Explore federal rulemaking and OIRA stakeholder meetings',
@@ -175,7 +174,7 @@ export async function loadRulemakingExplorer(
     ['rin', 'agency_code', 'agency_name', 'title', 'stage', 'review_status', 'received_date', 'review_days', 'economically_significant'],
     2500,
     4000
-  ).catch(warnEmpty('dashboardExplorer', 'slice'));
+  );
   const rows = transformOiraReviewExplorerRows(raw);
   return {
     title: 'Explore federal rulemaking and OIRA stakeholder meetings',

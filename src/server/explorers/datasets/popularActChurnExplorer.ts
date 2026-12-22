@@ -1,3 +1,4 @@
+import type { PopularActLineageItem } from '../../../types/graph.ts';
 import type { EntityArchetypeId } from '../../../types/navigation.ts';
 import { queryLivingLawLineage } from '../../graph/graphQueries.ts';
 import {
@@ -6,9 +7,8 @@ import {
   type ExplorerRow,
 } from '../explorerCore.ts';
 
-export async function loadPopularActChurnExplorer(): Promise<ExplorerDataset> {
-  const res = await queryLivingLawLineage('', 60);
-  const rows: ExplorerRow[] = res.items.map((item, i) => ({
+export function transformPopularActRows(items: PopularActLineageItem[]): ExplorerRow[] {
+  return items.map((item, i) => ({
     id: `law-${i}`,
     _filterVal: item.uscTitle ? `Title ${item.uscTitle}` : 'Other',
     cells: {
@@ -30,6 +30,11 @@ export async function loadPopularActChurnExplorer(): Promise<ExplorerDataset> {
       },
     },
   }));
+}
+
+export async function loadPopularActChurnExplorer(): Promise<ExplorerDataset> {
+  const res = await queryLivingLawLineage('', Number.POSITIVE_INFINITY);
+  const rows = transformPopularActRows(res.items);
   return {
     title: 'Look up federal laws by popular name',
     subtitle: 'Search federal statutes by popular name, U.S. Code title, or Statutes at Large citation.',
@@ -39,7 +44,8 @@ export async function loadPopularActChurnExplorer(): Promise<ExplorerDataset> {
     filterLabel: 'U.S. Code title',
     filterOptions: topFilterOptions(rows.map((r) => r._filterVal || '')),
     sourceTotalRows: res.totalPopularActs,
-    scannedRows: rows.length,
+    // Entries for one act are merged, so there are fewer rows than entries.
+    scannedRows: res.totalPopularActs,
     columns: [
       { key: 'name', label: 'Popular act name' },
       { key: 'usc', label: 'U.S. Code citation', mono: true, officialIdType: 'usc' },
