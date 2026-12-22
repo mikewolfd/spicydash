@@ -23,7 +23,7 @@ export function registerEntityRoutes(app: Express): void {
     asyncRoute(
       {
         label: 'api/entities/bill-diff/:key/summary',
-        fallbackMessage: 'Unable to load CRS bill summary from the DDK catalog.',
+        fallbackMessage: 'Unable to load the bill summary from the source data catalog.',
         retryable: true,
       },
       async (req, res) => {

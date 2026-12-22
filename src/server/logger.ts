@@ -37,3 +37,13 @@ export function warnNull(source: string, op: string): (err: unknown) => null {
     return null;
   };
 }
+
+/**
+ * Logs a rejected promise that nothing awaited. Node would otherwise stop the process,
+ * so one failed catalog read could take the whole site down for every reader.
+ */
+export function logUnhandledRejections(): void {
+  process.on('unhandledRejection', (err) => {
+    console.error('[server] unhandled rejection:', err);
+  });
+}

@@ -12,6 +12,7 @@ import {
   securityHeaders,
 } from './src/server/httpHelpers.ts';
 import { getAllLiveInsights } from './src/server/liveInsightsService.ts';
+import { logUnhandledRejections } from './src/server/logger.ts';
 import { getLiveManifest } from './src/server/manifestService.ts';
 import { getPrecomputedTrailsBundle } from './src/server/precomputedTrailsService.ts';
 import { registerCatalogRoutes } from './src/server/routes/catalogRoutes.ts';
@@ -95,4 +96,5 @@ async function startServer(): Promise<void> {
   });
 }
 
+logUnhandledRejections();
 startServer();

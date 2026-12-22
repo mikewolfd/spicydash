@@ -59,7 +59,7 @@ export function registerGraphRoutes(app: Express): void {
       {
         label: 'api/graph/path',
         status: 500,
-        fallbackMessage: 'Unable to compute shortest path',
+        fallbackMessage: 'Unable to find how these records are connected',
       },
       async (req, res) => {
         const result = await queryGraphPath(
@@ -172,7 +172,7 @@ export function registerGraphRoutes(app: Express): void {
       {
         label: 'api/federation/graph',
         status: 500,
-        fallbackMessage: 'Unable to load federated catalog graph',
+        fallbackMessage: 'Unable to load the links between data archives',
       },
       async (_req, res) => {
         const graph = await getFederationGraphPayload();
@@ -191,7 +191,7 @@ export function registerGraphRoutes(app: Express): void {
       {
         label: 'api/federation/route',
         status: 500,
-        fallbackMessage: 'Unable to compute federated route',
+        fallbackMessage: 'Unable to find a link between these data archives',
       },
       async (req, res) => {
         const from = clampStr(req.query.from, 140);

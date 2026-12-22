@@ -112,6 +112,23 @@ for (const encoding of ['gzip', 'identity']) {
     if (res) await assert.rejects(res.text());
   });
 
+  test(`an error before the first chunk leaves the server still cuts the download (${encoding})`, async (t) => {
+    // A few rows fit in the gzip buffer, so nothing has reached the network when the row fails.
+    const rows = [...FILINGS.slice(0, 3), {
+      get cells(): Record<string, string> {
+        throw new Error('row could not be read');
+      },
+    }];
+    const base = await serve(t, (app) => {
+      app.get('/csv', asyncRoute({ label: 'csv', fallbackMessage: 'x' }, (_req, res) =>
+        streamCsvDownload(res, { ...CSV_OPTIONS, rows, rowCount: rows.length, chunkSize: 1 })));
+    });
+    const body = await fetch(`${base}/csv`, { headers: { 'Accept-Encoding': encoding } })
+      .then((res) => res.text())
+      .catch(() => null);
+    assert.equal(body, null, 'part of the file was delivered as a finished response');
+  });
+
   test(`a reader who leaves part way stops the export (${encoding})`, { timeout: 10_000 }, async (t) => {
     // 100,000 rows of incompressible text: 20 MB, far beyond what the network can buffer.
     let rowsRead = 0;

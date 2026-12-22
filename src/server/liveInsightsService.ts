@@ -92,13 +92,11 @@ async function computeSingleInsight(
     manifest,
     sources,
     ctx,
-    read: <T>(table: string, columns: string[]) => {
-      sources.add(
-        table,
-        'All ' +
-          manifest.tableRowCounts[table].toLocaleString('en-US') +
-          ' rows available for analysis'
-      );
+    // Async, so a missing table rejects like any failed read. A throw while a builder is
+    // still starting its reads would leave the ones already running without a handler.
+    read: async <T>(table: string, columns: string[]) => {
+      const rowCount = sources.count(table, manifest.tableRowCounts);
+      sources.add(table, `All ${rowCount.toLocaleString('en-US')} rows available for analysis`);
       return readParquetTable<T>(manifest, table, columns);
     },
   });
@@ -197,17 +195,38 @@ export function assembleDashboard(
   };
 }
 
-/** One dashboard that cannot be built must not take the other 25 down with it. */
-export function tryAssembleDashboard(
-  slug: string,
-  parts: ReadonlyMap<string, InsightDashboard>
-): ReturnType<typeof assembleDashboard> {
-  try {
-    return assembleDashboard(slug, parts);
-  } catch (err) {
-    logDegradedRead('live-insights', `assemble:${slug}`, err);
-    return null;
+/**
+ * Builds every dashboard that can be built. One that fails is listed in `failedIds`
+ * and must not take the other 25 down with it. When none can be built this throws, so
+ * an empty list is never cached or shown as a result.
+ */
+export function assembleAllDashboards(
+  parts: ReadonlyMap<string, InsightDashboard>,
+  validateLinks: (insight: InsightDashboard) => InsightDashboard
+): Required<Pick<LiveInsightsEnvelope, 'insights' | 'failedIds' | 'incomplete'>> {
+  const insights: InsightDashboard[] = [];
+  const failedIds: string[] = [];
+  const incomplete: { id: string; missingParts: string[] }[] = [];
+  for (const { slug } of DASHBOARD_CATALOG_26) {
+    try {
+      const assembled = assembleDashboard(slug, parts);
+      if (!assembled) {
+        failedIds.push(slug);
+        continue;
+      }
+      insights.push(validateLinks(assembled.insight));
+      if (assembled.missingParts.length > 0) {
+        incomplete.push({ id: slug, missingParts: assembled.missingParts });
+      }
+    } catch (err) {
+      logDegradedRead('live-insights', `assemble:${slug}`, err);
+      failedIds.push(slug);
+    }
   }
+  if (insights.length === 0) {
+    throw new Error('No dashboard could be built from the public data catalog.');
+  }
+  return { insights, failedIds, incomplete };
 }
 
 /** Checks a dashboard's links against the graph, or leaves them alone if it is unavailable. */
@@ -304,26 +323,7 @@ export async function getAllLiveInsights(
   }
 
   const validateLinks = await loadLinkValidator();
-  const insights: InsightDashboard[] = [];
-  const failedIds: string[] = [];
-  const incomplete: { id: string; missingParts: string[] }[] = [];
-  for (const { slug } of DASHBOARD_CATALOG_26) {
-    const assembled = tryAssembleDashboard(slug, parts);
-    if (!assembled) {
-      failedIds.push(slug);
-      continue;
-    }
-    insights.push(validateLinks(assembled.insight));
-    if (assembled.missingParts.length > 0) {
-      incomplete.push({ id: slug, missingParts: assembled.missingParts });
-    }
-  }
-
-  if (insights.length === 0) {
-    throw new Error(
-      'Unable to reach the public DDK catalog to compute live insight dashboards.'
-    );
-  }
+  const { insights, failedIds, incomplete } = assembleAllDashboards(parts, validateLinks);
 
   return {
     releaseId: manifest.releaseId,

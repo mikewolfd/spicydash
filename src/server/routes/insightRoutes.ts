@@ -54,7 +54,7 @@ export function registerInsightRoutes(app: Express): void {
     asyncRoute(
       {
         label: 'api/insights',
-        fallbackMessage: 'Unable to compute live insights from the DDK catalog.',
+        fallbackMessage: 'Unable to load dashboards from the source data catalog.',
         retryable: true,
       },
       async (req, res) => {
@@ -79,7 +79,7 @@ export function registerInsightRoutes(app: Express): void {
     asyncRoute(
       {
         label: 'api/insights/:id',
-        fallbackMessage: 'Unable to compute this live dashboard from the DDK catalog.',
+        fallbackMessage: 'Unable to load this dashboard from the source data catalog.',
         retryable: true,
       },
       async (req, res) => {
@@ -148,7 +148,7 @@ export function registerInsightRoutes(app: Express): void {
     asyncRoute(
       {
         label: 'api/topics',
-        fallbackMessage: 'Unable to load CRS policy areas.',
+        fallbackMessage: 'Unable to load the list of topics.',
         retryable: true,
       },
       async (req, res) => {
@@ -163,7 +163,7 @@ export function registerInsightRoutes(app: Express): void {
     asyncRoute(
       {
         label: 'api/topics/:id',
-        fallbackMessage: 'Unable to build live topic briefing.',
+        fallbackMessage: 'Unable to load this topic.',
         retryable: true,
       },
       async (req, res) => {
@@ -173,7 +173,7 @@ export function registerInsightRoutes(app: Express): void {
           topicsRefresh.allow(req.query.refresh === '1')
         );
         if (!payload) {
-          res.status(404).json({ error: 'Unknown topic briefing ID', notFound: true });
+          res.status(404).json({ error: 'No topic with this address.', notFound: true });
           return;
         }
         sendJsonCached(res, payload, 300);

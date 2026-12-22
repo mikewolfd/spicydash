@@ -91,7 +91,7 @@ export function registerCatalogRoutes(app: Express): void {
     asyncRoute(
       {
         label: 'api/trails',
-        fallbackMessage: 'Unable to load live precomputed trails.',
+        fallbackMessage: 'Unable to load linked public records.',
         retryable: true,
       },
       async (req, res) => {
@@ -134,7 +134,7 @@ export function registerCatalogRoutes(app: Express): void {
     asyncRoute(
       {
         label: 'api/search',
-        fallbackMessage: 'Unable to execute live multi-catalog search.',
+        fallbackMessage: 'Unable to search public records right now.',
         retryable: true,
       },
       async (req, res) => {

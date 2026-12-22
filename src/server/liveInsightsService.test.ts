@@ -3,7 +3,7 @@ import test from 'node:test';
 import { DASHBOARD_DIRECTORY_30 } from '../data/dashboardDirectory.ts';
 import type { InsightDashboard } from '../types/entities.ts';
 import { measuredCounts } from './dashboardSources.ts';
-import { assembleDashboard, loadGraphParts, tryAssembleDashboard } from './liveInsightsService.ts';
+import { assembleAllDashboards, assembleDashboard, loadGraphParts } from './liveInsightsService.ts';
 
 function livePart(id: string, label: string, count: number): InsightDashboard {
   const base = DASHBOARD_DIRECTORY_30.find((entry) => entry.id === id);
@@ -75,15 +75,34 @@ test('a dashboard with nothing loaded is unavailable, not empty', () => {
   assert.equal(assembleDashboard('no-such-dashboard', new Map()), null);
 });
 
-test('a dashboard whose source has no usable figures is skipped instead of failing the whole list', () => {
+test('one dashboard that cannot be built is listed as failed and the others stay', () => {
   // The bankruptcy chart needs a raw count; formatted text alone leaves it without points.
   const distress = livePart('insight-corporate-distress', 'Bankruptcy dockets', 34653306);
   const textOnly = { ...distress, stats: distress.stats.map(({ numericValue: _raw, ...stat }) => stat) };
-  const parts = new Map([[textOnly.id, textOnly]]);
+  const parts = new Map([lobbying, fecMatters, textOnly].map((part) => [part.id, part]));
   assert.throws(() => assembleDashboard('bankruptcy-filings', parts), /Missing dashboard measures/);
-  assert.equal(tryAssembleDashboard('bankruptcy-filings', parts), null);
-  assert.equal(
-    tryAssembleDashboard('bankruptcy-filings', new Map([[distress.id, distress]]))?.insight.stats[0].value,
-    '34,653,306'
-  );
+
+  const result = assembleAllDashboards(parts, (insight) => insight);
+  assert.ok(result.insights.some((insight) => insight.id === 'lobbying-and-outside-spending'));
+  assert.ok(result.failedIds.includes('bankruptcy-filings'));
+  assert.equal(result.insights.length + result.failedIds.length, 26);
+
+  parts.set(distress.id, distress);
+  const recovered = assembleAllDashboards(parts, (insight) => insight);
+  assert.ok(!recovered.failedIds.includes('bankruptcy-filings'));
+});
+
+test('a dashboard whose links cannot be checked does not take the others down', () => {
+  const politicalOrgs = livePart('insight-nonprofit-grant-flow', 'Periodic reports', 40210);
+  const parts = new Map([lobbying, fecMatters, politicalOrgs].map((part) => [part.id, part]));
+  const result = assembleAllDashboards(parts, (insight) => {
+    if (insight.id === 'lobbying-and-outside-spending') throw new Error('bad destination');
+    return insight;
+  });
+  assert.deepEqual(result.insights.map((insight) => insight.id), ['campaign-committees-and-groups']);
+  assert.ok(result.failedIds.includes('lobbying-and-outside-spending'));
+});
+
+test('a total failure is an error, never an empty list that could be cached', () => {
+  assert.throws(() => assembleAllDashboards(new Map(), (insight) => insight), /No dashboard could be built/);
 });

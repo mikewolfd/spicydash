@@ -90,8 +90,12 @@ export function compressResponses(req: Request, res: Response, next: NextFunctio
   };
 
   res.write = ((...args: unknown[]): boolean => {
+    const isFirstWrite = !decided;
     const stream = start();
     if (!stream) return rawWrite(...args);
+    // As without compression, the first write commits the status. A handler that fails
+    // afterwards then cuts the download instead of adding an error to half a file.
+    if (isFirstWrite) res.flushHeaders();
     const { chunk, encoding } = readChunk(args);
     if (chunk === undefined || ended || stream.destroyed) return false;
     return typeof chunk === 'string' ? stream.write(chunk, encoding ?? 'utf8') : stream.write(chunk);

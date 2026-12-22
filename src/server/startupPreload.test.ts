@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
 import { test } from 'node:test';
+import { promisify } from 'node:util';
 import { createRefreshGate } from './refreshGate.ts';
 import { createStartupPreload } from './startupPreload.ts';
 
@@ -46,4 +48,17 @@ test('repeated refresh requests reload at most once per cooldown', (t) => {
   assert.equal(gate.allow(true), false);
   t.mock.timers.tick(1);
   assert.equal(gate.allow(true), true);
+});
+
+test('a failed read that nothing awaited is logged and the server keeps running', async () => {
+  const script = `
+    import { logUnhandledRejections } from ${JSON.stringify(new URL('./logger.ts', import.meta.url).href)};
+    logUnhandledRejections();
+    void Promise.reject(new Error('HTTP 503 fetching congress_bills'));
+    setTimeout(() => console.log('still serving'), 50);`;
+  const { stdout, stderr } = await promisify(execFile)(process.execPath, [
+    '--import', 'tsx', '--input-type=module', '-e', script,
+  ]);
+  assert.match(stdout, /still serving/);
+  assert.match(stderr, /unhandled rejection: Error: HTTP 503 fetching congress_bills/);
 });

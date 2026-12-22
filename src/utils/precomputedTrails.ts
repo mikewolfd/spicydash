@@ -41,23 +41,23 @@ const DATASET_DISPLAY_LABELS: Record<string, string> = {
   'spicyentities.projected-relationships': 'Public-record relationships',
   'spicyentities.person-crosswalk': 'Public officials and people directory',
   'spicyentities.people': 'Public figure directory',
-  'spicyentities.entity-identifiers': 'Official federal ID numbers',
+  'spicyentities.entity-identifiers': 'ID numbers in public records',
   'spicyentities.entity-redirects': 'Merged organization and person IDs',
   'spicyentities.witness-appearance-decisions': 'Witness and lobbyist matches',
   'spicygov.agency-stats': 'Agency rulemaking activity',
   'spicyregs.agency-stats': 'Regulations.gov agency stats',
-  'spicygov.sam-entities': 'Federal contractor registry',
+  'spicygov.sam-entities': 'Federal contractor list',
   'spicyregs.sam-entities': 'Regulatory contractor records',
   'spicygov.fec-committees': 'FEC political committees',
   'spicyregs.fec-committees': 'Regulatory committee records',
-  'spicyregs.congress-bills': 'Regulatory bill references',
-  'spicygov.fcc-filings': 'Federal telecom filings',
+  'spicyregs.congress-bills': 'Bills in Congress',
+  'spicygov.fcc-filings': 'FCC filings',
   'spicyregs.fcc-filings': 'FCC filing archive',
   'refspec.agency-registry-organizations': 'Federal agency directory',
-  'refspec.agency-registry-anchors': 'Agency lineage and successors',
-  'congressional-tech.organizations': 'Congressional witness organizations',
-  'congressional-tech.members': 'Congressional member archive',
-  'congressional-tech.bills': 'Congressional bill archive',
+  'refspec.agency-anchors': 'Matching agency IDs',
+  'congressional-tech.organizations': 'Hearing witness organizations',
+  'congressional-tech.members': 'Members of Congress',
+  'congressional-tech.bills': 'Bills in hearing records',
   'congressional-tech.committees': 'Congressional committee roster',
 };
 
@@ -166,9 +166,9 @@ FROM read_json('${SPICYENTITIES_POINTER_URL}');`;
     return [
       {
         id: 'se-org-crosswalk',
-        title: 'Organization cross-registry IDs',
+        title: 'ID numbers of an organization',
         description:
-          'Resolves an organization to its matching UEI, EIN, CIK, FEC committee, and agency codes.',
+          'Lists the contractor, tax, SEC, FEC and agency ID numbers recorded for one organization.',
         sql:
           orgCrosswalk && orgs
             ? `-- Mirrors spicyentities queries/organization_crosswalk.sql (release ${releaseTag})
@@ -185,9 +185,9 @@ LIMIT 50;`
       },
       {
         id: 'se-org-relationships',
-        title: 'Standing organization relationships and source flags',
+        title: 'Relationships of an organization',
         description:
-          'Lists active and historical ownership, leadership, and source-disagreement records touching an organization.',
+          'Lists current and past ownership, leadership and other relationships of one organization, and marks those where sources disagree.',
         sql:
           rels && orgs
             ? `-- Mirrors spicyentities queries/org_relationships.sql (release ${releaseTag})
@@ -212,9 +212,9 @@ LIMIT 50;`
     return [
       {
         id: 'se-person-crosswalk',
-        title: 'Person cross-registry identifiers',
+        title: 'ID numbers of a person',
         description:
-          'Maps a public figure across Bioguide, FEC, FJC judicial IDs, and lobbying registries.',
+          'Lists the congressional, FEC and court ID numbers recorded for one person.',
         sql:
           personCrosswalk && people
             ? `-- Mirrors spicyentities queries/person_crosswalk.sql (release ${releaseTag})
@@ -231,9 +231,9 @@ LIMIT 50;`
       },
       {
         id: 'se-person-redirects',
-        title: 'Merged and superseded person IDs (1-hop)',
+        title: 'Merged person records',
         description:
-          'Audits identity merges and redirects touching a person record.',
+          'Lists person records that were merged, with the old and the current ID.',
         sql:
           redirects && people
             ? `-- Mirrors spicyentities queries/person_redirects.sql (release ${releaseTag})
@@ -254,9 +254,9 @@ LIMIT 50;`
   return [
     {
       id: 'se-witness-lobbyist-2hop',
-      title: '2-hop witness-to-lobbyist traversal',
+      title: 'Lobbyists who testified',
       description:
-        'Links canonical people through entity identifiers to congressional witness-lobbyist match decisions.',
+        'Lists hearing appearances by people who were matched to a registered lobbyist.',
       sql:
         witnessDecisions && people && identifiers
           ? `-- Mirrors spicyentities 2-hop traversal (release ${releaseTag}): people -> entity_identifiers -> witness_appearance_decisions
@@ -288,11 +288,11 @@ export const NAMED_CIVIC_TRAIL_SPECS: NamedCivicTrailSpec[] = [
     id: 'trail-agency-to-hearing-witnesses',
     title: 'Agencies and organizations in hearing records',
     question:
-      'Which federal agencies are also listed as organizations in the congressional hearing archive?',
+      'Which federal agencies are listed as witness organizations in congressional hearings?',
     plainSteps: [
       'Organization directory',
       'Federal agency directory',
-      'Hearing archive organizations',
+      'Hearing witness organizations',
     ],
     fromDataset: 'spicyentities.organization-crosswalk',
     toDataset: 'congressional-tech.organizations',
@@ -306,11 +306,11 @@ export const NAMED_CIVIC_TRAIL_SPECS: NamedCivicTrailSpec[] = [
     id: 'trail-agency-lineage-oversight',
     title: 'The federal agency directory and hearing records',
     question:
-      'Which agencies in the official federal directory appear in the congressional hearing archive?',
+      'Which agencies in the official federal directory are listed as witness organizations in congressional hearings?',
     plainSteps: [
       'Federal agency directory',
-      'Current and past agency names',
-      'Hearing archive organizations',
+      'Matching agency IDs',
+      'Hearing witness organizations',
     ],
     fromDataset: 'refspec.agency-registry-organizations',
     toDataset: 'congressional-tech.organizations',
@@ -339,12 +339,12 @@ export const NAMED_CIVIC_TRAIL_SPECS: NamedCivicTrailSpec[] = [
   },
   {
     id: 'trail-bill-sponsors-identity',
-    title: 'Bill sponsors and their other public records',
+    title: 'Sponsors of bills in hearing records',
     question:
-      'Who sponsored each bill in the congressional archive, and which other public records name the same person?',
+      'Who sponsored each bill in the congressional hearing records?',
     plainSteps: [
-      'Congressional bill archive',
-      'Official federal ID numbers',
+      'Bills in hearing records',
+      'ID numbers in public records',
     ],
     fromDataset: 'congressional-tech.bills',
     toDataset: 'spicyentities.entity-identifiers',
@@ -356,12 +356,12 @@ export const NAMED_CIVIC_TRAIL_SPECS: NamedCivicTrailSpec[] = [
   },
   {
     id: 'trail-contractors-to-parent-family',
-    title: 'Federal contractors in other public records',
+    title: 'Federal contractors in the organization directory',
     question:
-      'Which registered federal contractors also appear in other public records?',
+      'Which organization in the directory matches each registered federal contractor?',
     plainSteps: [
       'Federal contractor list',
-      'Official federal ID numbers',
+      'ID numbers in public records',
     ],
     fromDataset: 'spicygov.sam-entities',
     toDataset: 'spicyentities.entity-identifiers',
@@ -377,12 +377,12 @@ export const NAMED_CIVIC_TRAIL_SPECS: NamedCivicTrailSpec[] = [
   },
   {
     id: 'trail-pacs-to-parent-orgs',
-    title: 'Political committees in other public records',
+    title: 'Political committees in the organization directory',
     question:
-      'Which political committees belong to an organization that appears in other public records?',
+      'Which organization in the directory matches each political committee?',
     plainSteps: [
-      'Political committees',
-      'Official federal ID numbers',
+      'FEC political committees',
+      'ID numbers in public records',
     ],
     fromDataset: 'spicygov.fec-committees',
     toDataset: 'spicyentities.entity-identifiers',
@@ -403,7 +403,7 @@ export const NAMED_CIVIC_TRAIL_SPECS: NamedCivicTrailSpec[] = [
       'Which registered lobbyists have also appeared as witnesses at congressional hearings?',
     plainSteps: [
       'People directory',
-      'Official federal ID numbers',
+      'ID numbers in public records',
       'Witness and lobbyist matches',
     ],
     fromDataset: 'spicyentities.people',
@@ -422,7 +422,7 @@ export const NAMED_CIVIC_TRAIL_SPECS: NamedCivicTrailSpec[] = [
     id: 'trail-agencies-to-comment-volume',
     title: 'Agencies and public comments',
     question:
-      'How many rules and public comments does each federal agency have?',
+      'How many rulemaking dockets and public comments does each federal agency have?',
     plainSteps: [
       'Agency rulemaking activity',
       'Organization directory',
@@ -440,12 +440,12 @@ export const NAMED_CIVIC_TRAIL_SPECS: NamedCivicTrailSpec[] = [
   },
   {
     id: 'trail-bills-across-archives',
-    title: 'Bills in both archives',
+    title: 'Bills in congressional hearing records',
     question:
-      'Which bills cited in rulemaking records are also in the congressional bill archive?',
+      'Which bills in Congress also appear in congressional hearing records?',
     plainSteps: [
-      'Bills cited in rulemaking records',
-      'Congressional bill archive',
+      'Bills in Congress',
+      'Bills in hearing records',
     ],
     fromDataset: 'spicyregs.congress-bills',
     toDataset: 'congressional-tech.bills',
@@ -478,12 +478,12 @@ export const NAMED_CIVIC_TRAIL_SPECS: NamedCivicTrailSpec[] = [
   },
   {
     id: 'trail-agency-id-integrity',
-    title: 'Agency codes in different records',
+    title: 'Agency codes on Regulations.gov',
     question:
-      'Do the agency codes on Regulations.gov point to the same agencies in other public records?',
+      'Which agency does each Regulations.gov agency code stand for?',
     plainSteps: [
-      'Regulations.gov agencies',
-      'Official federal ID numbers',
+      'Regulations.gov agency stats',
+      'ID numbers in public records',
     ],
     fromDataset: 'spicyregs.agency-stats',
     toDataset: 'spicyentities.entity-identifiers',

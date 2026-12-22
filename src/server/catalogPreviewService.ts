@@ -1,4 +1,9 @@
-import { parquetReadObjects, parquetSchema, type FileMetaData } from 'hyparquet';
+import {
+  parquetReadObjects,
+  parquetSchema,
+  type FileMetaData,
+  type SchemaElement,
+} from 'hyparquet';
 import { compressors } from 'hyparquet-compressors';
 import type { CatalogTablePreviewResponse } from '../types/catalog.ts';
 import { openTablePart } from './core/parquetSlice.ts';
@@ -8,17 +13,33 @@ import {
   type ManifestTableEntry,
 } from './manifestService.ts';
 import { buildCsvDocument } from '../utils/displayNormalization.ts';
+import { formatCsvScopeComment } from '../utils/downloadFile.ts';
 import { TtlCache } from '../utils/ttlCache.ts';
 import { logDegradedRead } from './logger.ts';
 
-const PREVIEW_CACHE = new TtlCache<CatalogTablePreviewResponse>({
+/** A preview that also says which columns of the table it leaves out. */
+export interface CatalogTablePreview extends CatalogTablePreviewResponse {
+  omittedColumns: string[];
+}
+
+const PREVIEW_CACHE = new TtlCache<CatalogTablePreview>({
   ttlMs: 10 * 60 * 1000,
   maxEntries: 64,
 });
 
-function formatCellValue(v: unknown): string {
+/** A date column shows the day; a timestamp keeps its time, marked UTC only when the file says so. */
+function formatDateValue(value: Date, element: SchemaElement | undefined): string {
+  if (Number.isNaN(value.getTime())) return '';
+  const iso = value.toISOString();
+  const logical = element?.logical_type;
+  if (element?.converted_type === 'DATE' || logical?.type === 'DATE') return iso.slice(0, 10);
+  const isLocalTime = logical?.type === 'TIMESTAMP' && !logical.isAdjustedToUTC;
+  return `${iso.slice(0, 19)}${isLocalTime ? '' : 'Z'}`;
+}
+
+function formatCellValue(v: unknown, element?: SchemaElement): string {
   if (v === null || v === undefined) return '';
-  if (v instanceof Date) return v.toISOString().slice(0, 10);
+  if (v instanceof Date) return formatDateValue(v, element);
   if (typeof v === 'bigint') return v.toString();
   if (typeof v === 'object') {
     try {
@@ -79,7 +100,7 @@ export async function getCatalogTablePreview(
   rawTableName: string,
   limit = 20,
   manifestOverride?: CatalogManifestCache
-): Promise<CatalogTablePreviewResponse | null> {
+): Promise<CatalogTablePreview | null> {
   const manifest = manifestOverride ?? (await getLiveManifest());
   const found = findTable(manifest, rawTableName);
   if (!found) return null;
@@ -94,6 +115,9 @@ export async function getCatalogTablePreview(
       parts.find((part) => part.rowCount > 0) ?? parts[0]
     );
     const columns = pickPreviewColumns(meta);
+    const elements = new Map(
+      parquetSchema(meta).children.map((c) => [c.element.name, c.element])
+    );
     const rawRows = (await parquetReadObjects({
       file,
       metadata: meta,
@@ -108,16 +132,26 @@ export async function getCatalogTablePreview(
       rowCount: entry.rowCount,
       columns,
       rows: rawRows.map((row) =>
-        Object.fromEntries(columns.map((col) => [col, formatCellValue(row[col])]))
+        Object.fromEntries(columns.map((col) => [col, formatCellValue(row[col], elements.get(col))]))
       ),
+      omittedColumns: [...elements.keys()].filter((name) => !columns.includes(name)),
       parquetUrl: entry.url,
     };
   });
 }
 
-export function previewToCsv(preview: CatalogTablePreviewResponse): string {
-  return buildCsvDocument(
-    preview.columns.map((c) => ({ key: c, label: c })),
-    preview.rows
+/** The sample as CSV. Its first line says how much of the table is not in the file. */
+export function previewToCsv(preview: CatalogTablePreview): string {
+  const { columns, omittedColumns, rows, rowCount } = preview;
+  const csv = buildCsvDocument(
+    columns.map((c) => ({ key: c, label: c })),
+    rows
   );
+  if (omittedColumns.length === 0 && rows.length >= rowCount) return csv;
+  const scope =
+    `Sample of ${rows.length.toLocaleString('en-US')} of ${rowCount.toLocaleString('en-US')} rows` +
+    ` and ${columns.length} of ${columns.length + omittedColumns.length} columns.` +
+    (omittedColumns.length > 0 ? ` Columns left out: ${omittedColumns.join(', ')}.` : '') +
+    ' Long values are shortened.';
+  return `${formatCsvScopeComment(scope)}\n${csv}`;
 }
