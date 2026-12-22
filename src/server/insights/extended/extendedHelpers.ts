@@ -109,6 +109,7 @@ export function makeBars(
     valueLabel?: string;
     meta?: string;
     destination?: CivicDestination;
+    tableFilter?: ComparisonPoint['tableFilter'];
   }[],
   limit = 7
 ): ComparisonPoint[] {
@@ -118,6 +119,7 @@ export function makeBars(
     primaryValue: e.value,
     primaryLabel: e.valueLabel ?? e.value.toLocaleString('en-US'),
     destination: e.destination,
+    ...(e.tableFilter ? { tableFilter: e.tableFilter } : {}),
   }));
 }
 

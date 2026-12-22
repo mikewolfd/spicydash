@@ -263,6 +263,19 @@ it('GAO priority recommendations are marked, searchable and filterable', () => {
   assert.equal(rows[1].cellDestinations, undefined);
 });
 
+it("a bar's filter lists only that agency's open recommendations", () => {
+  const rec = (id: string, agency: string, listed_open: boolean, title = 'Fleet Costs') => ({
+    recommendation_id: id, publication_title: title, agency, status: listed_open ? 'Open' : 'Closed', listed_open,
+  });
+  const rows = transformGaoRecommendationExplorerRows([
+    rec('a', 'Department of Energy', true),
+    rec('b', 'Department of Energy', false),
+    rec('c', 'Department of State', true, 'Department of Energy Contracts'),
+  ]);
+  const open = filterSortPaginateExplorerRows(rows, { filter: 'Open: Department of Energy' });
+  assert.deepEqual(open.pageRows.map((r) => r.id), ['gao-r-a']);
+});
+
 describe('health spending', () => {
   it('shows withheld patient and claim counts as "Not reported" and sorts them last', () => {
     const partD = transformPartDExplorerRows([

@@ -2,7 +2,7 @@ import type { ComparisonPoint, DataTableSection, KeyStat } from '../../../types/
 import type { InsightDashboard } from '../../../types/entities.ts';
 import { formatUsdCompact } from '../../../utils/formatters.ts';
 import { countOf } from '../../joinNames.ts';
-import { countStat, usdStat } from '../insightStats.ts';
+import { countStat, scaledUsdChart, usdStat } from '../insightStats.ts';
 import {
   LDA_ISSUE_LABELS,
   titleCaseOrg,
@@ -284,23 +284,26 @@ export function buildMoneyInsight(
     whyItMatters: '',
     takeaways: moneyTakeaways(figures),
     stats,
-    comparisonChart: {
-      id: 'lobby-issues-live',
-      variant: 'horizontal',
-      title:
-        lobby.topIssues.length > 0
-          ? `Issues named by the biggest lobbying spenders (${lobbyingPeriod(lobby)})`
-          : 'Issues named by the biggest lobbying spenders',
-      subtitle:
-        lobby.topIssues.length > 0
-          ? 'Each report counts its full amount under every issue it names, so the bars overlap and cannot be added. In-house expenses can include outside firm fees.'
-          : 'No lobbying reports with an issue and an amount are available.',
-      primarySeriesName: 'In-house expenses ($M)',
-      secondarySeriesName: 'Outside firm income ($M)',
-      unit: 'usd',
-      sourceTable: 'lobbying_issue_financial_observations',
-      points: issueChartPoints(lobby),
-    },
+    comparisonChart: scaledUsdChart(
+      {
+        id: 'lobby-issues-live',
+        variant: 'horizontal',
+        title:
+          lobby.topIssues.length > 0
+            ? `Issues named by the biggest lobbying spenders (${lobbyingPeriod(lobby)})`
+            : 'Issues named by the biggest lobbying spenders',
+        subtitle:
+          lobby.topIssues.length > 0
+            ? 'Each report counts its full amount under every issue it names, so the bars overlap and cannot be added. In-house expenses can include outside firm fees.'
+            : 'No lobbying reports with an issue and an amount are available.',
+        primarySeriesName: 'In-house expenses ($M)',
+        secondarySeriesName: 'Outside firm income ($M)',
+        unit: 'usd',
+        sourceTable: 'lobbying_issue_financial_observations',
+        points: issueChartPoints(lobby),
+      },
+      1e6
+    ),
     tables: moneyTables(figures),
   };
 }

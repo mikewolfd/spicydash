@@ -6,7 +6,7 @@ import type {
 } from '../../../types/visualizations.ts';
 import type { InsightDashboard } from '../../../types/entities.ts';
 import { formatRowCount, formatUsdCompact } from '../../../utils/formatters.ts';
-import { usdStat } from '../insightStats.ts';
+import { scaledUsdChart, usdStat } from '../insightStats.ts';
 import {
   cleanDrugBrand,
   toNum,
@@ -577,17 +577,20 @@ export function buildHealthcareInsight(
           ]
         : []),
     ],
-    comparisonChart: {
-      id: 'cms-top-drugs-live',
-      variant: 'stacked-composition',
-      title: `Top Medicare Part D and Medicaid drugs (${combinedYear}, before rebates)`,
-      subtitle: `Medicare Part D and Medicaid combined, in billions of dollars before rebates. ${matchingNote(leaders)}`.trim(),
-      primarySeriesName: `Medicare Part D ($B, ${combinedYear})`,
-      secondarySeriesName: `Medicaid ($B, ${combinedYear})`,
-      unit: 'usd',
-      sourceTable: 'cms_part_d_drug_spending',
-      points: chartPoints,
-    },
+    comparisonChart: scaledUsdChart(
+      {
+        id: 'cms-top-drugs-live',
+        variant: 'stacked-composition',
+        title: `Top Medicare Part D and Medicaid drugs (${combinedYear}, before rebates)`,
+        subtitle: `Medicare Part D and Medicaid combined, in billions of dollars before rebates. ${matchingNote(leaders)}`.trim(),
+        primarySeriesName: `Medicare Part D ($B, ${combinedYear})`,
+        secondarySeriesName: `Medicaid ($B, ${combinedYear})`,
+        unit: 'usd',
+        sourceTable: 'cms_part_d_drug_spending',
+        points: chartPoints,
+      },
+      1e9
+    ),
     tables,
   };
 }

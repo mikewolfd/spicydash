@@ -17,7 +17,7 @@ import {
 import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
 import type { CoverageState } from '../../../types/coverage.ts';
 import { formatUsdCompact } from '../../../utils/formatters.ts';
-import type { RawDossierRow } from '../dossierHelpers.ts';
+import { withAsOfDate, type RawDossierRow } from '../dossierHelpers.ts';
 import { readCompleteDossierTable } from '../fullTableReads.ts';
 import { countCoverage, isUnreadCoverage, sumReported } from '../reportedValues.ts';
 import { buildSameNameChoicesDossier } from '../sameNameChoices.ts';
@@ -61,32 +61,35 @@ function buildFinanceSection(rows: RawDossierRow[], coverage?: CoverageState): C
   const through = formatIsoDate(cycles[0]?.period_end);
   return {
     tables: [
-      {
-        id: 'pac-fec-finances',
-        title: 'Money raised and spent, by election cycle',
-        subtitle: 'Totals the committee reported to the Federal Election Commission for each two-year cycle.',
-        sourceTable: 'fec_financial_profiles',
-        coverage: countCoverage(coverage, cycles.length),
-        columns: [
-          { key: 'cycle', label: 'Cycle', mono: true },
-          { key: 'through', label: 'Reported through', mono: true },
-          { key: 'receipts', label: 'Raised', align: 'right', mono: true },
-          { key: 'disbursements', label: 'Spent', align: 'right', mono: true },
-          { key: 'coh', label: 'Cash on hand', align: 'right', mono: true },
-          { key: 'debts', label: 'Debts owed', align: 'right', mono: true },
-        ],
-        rows: cycles.map((p, idx) => ({
-          id: `pf-${idx}`,
-          cells: {
-            cycle: s(p.source_cycle) || 'Not reported',
-            through: formatIsoDate(p.period_end) || 'Not reported',
-            receipts: fmtReportedUsd(p.receipts),
-            disbursements: fmtReportedUsd(p.disbursements),
-            coh: fmtReportedUsd(p.cash_on_hand),
-            debts: fmtReportedUsd(p.debts_owed),
-          },
-        })),
-      },
+      withAsOfDate(
+        {
+          id: 'pac-fec-finances',
+          title: 'Money raised and spent, by election cycle',
+          subtitle: 'Totals the committee reported to the Federal Election Commission for each two-year cycle.',
+          sourceTable: 'fec_financial_profiles',
+          coverage: countCoverage(coverage, cycles.length),
+          columns: [
+            { key: 'cycle', label: 'Cycle', mono: true },
+            { key: 'through', label: 'Reported through', mono: true },
+            { key: 'receipts', label: 'Raised', align: 'right', mono: true },
+            { key: 'disbursements', label: 'Spent', align: 'right', mono: true },
+            { key: 'coh', label: 'Cash on hand', align: 'right', mono: true },
+            { key: 'debts', label: 'Debts owed', align: 'right', mono: true },
+          ],
+          rows: cycles.map((p, idx) => ({
+            id: `pf-${idx}`,
+            cells: {
+              cycle: s(p.source_cycle) || 'Not reported',
+              through: formatIsoDate(p.period_end) || 'Not reported',
+              receipts: fmtReportedUsd(p.receipts),
+              disbursements: fmtReportedUsd(p.disbursements),
+              coh: fmtReportedUsd(p.cash_on_hand),
+              debts: fmtReportedUsd(p.debts_owed),
+            },
+          })),
+        },
+        through || undefined
+      ),
     ],
     stats: [
       {

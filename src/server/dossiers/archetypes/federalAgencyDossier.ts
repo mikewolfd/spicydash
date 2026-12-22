@@ -20,6 +20,7 @@ import type {
   ExecutiveOrderArchiveRow,
   RefspecAgencyRow,
 } from '../../graph/graphTypes.ts';
+import { withAsOfDate } from '../dossierHelpers.ts';
 import { buildStaleDataNotice } from '../../graph/staleFallback.ts';
 import {
   buildNotFoundDossier,
@@ -307,7 +308,8 @@ export async function buildFederalAgencyDossier(
     tables.push(buildAgencyOiraTable(uniqueOira, oiraExactCount, activitySlices));
   }
   if (matchedGao.length > 0) {
-    tables.push(buildAgencyGaoTable(matchedGao, activitySlices));
+    const statusDate = matchedGao.reduce((latest, r) => (r.statusAsOf > latest ? r.statusAsOf : latest), '');
+    tables.push(withAsOfDate(buildAgencyGaoTable(matchedGao, activitySlices), statusDate));
   }
   if (matchedFccFilings.length > 0) {
     tables.push(buildAgencyFccTable(matchedFccFilings, activitySlices));

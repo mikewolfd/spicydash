@@ -2,6 +2,7 @@ import type { ArchetypeSpec } from '../../data/archetypeRegistry.ts';
 import type { CoverageState } from '../../types/coverage.ts';
 import type { RollupMode } from '../../types/navigation.ts';
 import type { LiveArchetypeDossier } from '../../types/entities.ts';
+import type { DataTableSection } from '../../types/visualizations.ts';
 import { asString } from '../../utils/civicPrimitives.ts';
 import { readBoundedParquetSlice, readFullTableColumns } from '../core/parquetSlice.ts';
 import { logDegradedRead } from '../logger.ts';
@@ -36,6 +37,14 @@ export function parseDossierSortableDate(raw: string): number {
   if (compact) return Date.UTC(Number(compact[1]), Number(compact[2]) - 1, Number(compact[3]));
   const parsed = Date.parse(clean);
   return Number.isNaN(parsed) ? 0 : parsed;
+}
+
+/** Dates a table by its own source. A source that gives no date leaves the table undated. */
+export function withAsOfDate(
+  table: DataTableSection,
+  asOfDate: string | undefined
+): DataTableSection & { asOfDate?: string } {
+  return asOfDate ? { ...table, asOfDate } : table;
 }
 
 /** The YYYY-MM-DD part of a source date, or an empty string when it has none. */

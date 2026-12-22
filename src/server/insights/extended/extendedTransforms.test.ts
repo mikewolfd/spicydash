@@ -206,6 +206,7 @@ test('orders, open recommendations and SEC filings are counted from the rows giv
   );
   assert.equal(gao.stats[0].value, '1');
   assert.equal(gao.stats[1].value, '1');
+  assert.deepEqual(gao.comparisonChart.points[0].tableFilter, { filter: 'Open: Department of Energy' });
 
   const distress = transformCorporateDistress(
     baseDashboard('insight-corporate-distress'),

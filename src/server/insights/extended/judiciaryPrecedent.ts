@@ -2,12 +2,11 @@ import type { ComparisonPoint, DataTableRow } from '../../../types/visualization
 import type { InsightDashboard } from '../../../types/entities.ts';
 import {
   asNumber as num,
-  asOptionalNumber,
   asString as str,
   formatIsoDate,
 } from '../../../utils/civicPrimitives.ts';
-import type { ExplorerRequest } from '../../../utils/destinationModel.ts';
 import { normalizeCaseName } from '../../../utils/displayNormalization.ts';
+import { fmtCourtVote } from '../../reportedText.ts';
 import { countStat, shareOf } from '../insightStats.ts';
 import {
   formatDateOrFallback,
@@ -42,27 +41,17 @@ function chiefJusticeEras(cases: Record<string, unknown>[]): ChiefJusticeEra[] {
 }
 
 /** A case without recorded votes has no split. Zero to zero would be a false count. */
-function voteSplit(row: Record<string, unknown>): string {
-  const majority = asOptionalNumber(row.maj_votes);
-  const minority = asOptionalNumber(row.min_votes);
-  return majority == null || minority == null ? 'Not reported' : `${majority}-${minority}`;
-}
-
-/** A bar and the records-table filter that lists exactly the decisions it counts. */
-interface FilteredPoint extends ComparisonPoint {
-  tableFilter: Partial<ExplorerRequest>;
-}
-
-function precedentBars(eras: ChiefJusticeEra[]): FilteredPoint[] {
-  const bars = makeBars(
+/** Each bar opens the records table on exactly the decisions it counts. */
+function precedentBars(eras: ChiefJusticeEra[]): ComparisonPoint[] {
+  return makeBars(
     eras.map((era) => ({
       label: `${era.chief} Court`,
       value: era.altered,
       valueLabel: `${era.altered.toLocaleString('en-US')} decisions`,
       meta: `${(shareOf(era.altered, era.decisions) ?? 0).toFixed(1)}% of ${era.decisions.toLocaleString('en-US')} decisions, ${era.terms} terms`,
+      tableFilter: { tab: 'altered', filter: `${era.chief} Court` },
     }))
   );
-  return bars.map((bar) => ({ ...bar, tableFilter: { tab: 'altered', filter: bar.label } }));
 }
 
 export function transformJudiciaryPrecedent(
@@ -98,7 +87,7 @@ export function transformJudiciaryPrecedent(
     cells: {
       caseName: normalizeCaseName(str(r.case_name)),
       term: str(r.term, 'Not reported'),
-      vote: voteSplit(r),
+      vote: fmtCourtVote(r),
       cite: str(r.us_cite, formatDateOrFallback(r.date_decision)),
       precedent:
         r.precedent_alteration == null
