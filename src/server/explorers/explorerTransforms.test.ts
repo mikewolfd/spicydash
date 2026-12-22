@@ -7,8 +7,6 @@ import { buildCsvDocument } from '../../utils/displayNormalization.ts';
 import { buildDossierAppearsIn, buildDossierPolicyTopics } from '../../utils/dossierAppearsIn.ts';
 import { buildRecordNextQuestions } from '../../utils/recordNextQuestions.ts';
 import { CANONICAL_EXPLORER_REGISTRY } from './canonicalExplorerRegistry.ts';
-import { transformCongressBillsCatalog } from './datasets/billDiffsExplorer.ts';
-import { transformBudgetHistoryRows } from './datasets/budgetExplorer.ts';
 import { transformUsaspendingAwardRows } from './datasets/contractingAtlasExplorer.ts';
 import { transformPartDExplorerRows } from './datasets/healthcareExplorer.ts';
 import {
@@ -20,6 +18,7 @@ import {
   filterSortPaginateExplorerRows,
   parseExplorerDateKey,
   topFilterOptions,
+  withSortableColumns,
 } from './explorerCore.ts';
 
 type TestRow = DataTableRow & { _filterVal?: string; _searchBlob?: string };
@@ -125,6 +124,35 @@ test('filterSortPaginateExplorerRows sorts numerically via sortValues and alphab
   assert.equal(ascTitle.pageRows[5].id, 'r4');
 });
 
+test('a money column without sort values is not offered for sorting and is not put in text order', () => {
+  const rows: TestRow[] = [
+    { id: 'thousands', cells: { value: '$45K', title: 'C' } },
+    { id: 'billions', cells: { value: '$1.2B', title: 'A' } },
+    { id: 'millions', cells: { value: '$900M', title: 'B' } },
+    { id: 'missing', cells: { value: 'Not reported', title: 'D' } },
+  ];
+  const columns = [{ key: 'value', label: 'Value' }, { key: 'title', label: 'Title' }];
+  assert.deepEqual(
+    withSortableColumns(columns, rows).map((c) => c.sortable),
+    [false, undefined]
+  );
+  // Text order used to give $900M, $45K, $1.2B. Without real values the source order stays.
+  const sorted = filterSortPaginateExplorerRows(rows, { sort: 'value', dir: 'desc' });
+  assert.deepEqual(sorted.pageRows.map((r) => r.id), ['thousands', 'billions', 'millions', 'missing']);
+});
+
+test('rows without a value sort last in both directions', () => {
+  const rows: TestRow[] = [
+    { id: 'unknown', cells: { patients: 'Not reported' } },
+    { id: 'many', cells: { patients: '4,000,000' }, sortValues: { patients: 4_000_000 } },
+    { id: 'few', cells: { patients: '12' }, sortValues: { patients: 12 } },
+  ];
+  const order = (dir: 'asc' | 'desc') =>
+    filterSortPaginateExplorerRows(rows, { sort: 'patients', dir }).pageRows.map((r) => r.id);
+  assert.deepEqual(order('desc'), ['many', 'few', 'unknown']);
+  assert.deepEqual(order('asc'), ['few', 'many', 'unknown']);
+});
+
 test('filterSortPaginateExplorerRows enforces pageSize floor (5) and clamps out-of-range page numbers', () => {
   const p1 = filterSortPaginateExplorerRows(SAMPLE_ROWS, { page: 1, pageSize: 5 });
   assert.equal(p1.page, 1);
@@ -161,22 +189,16 @@ test('buildCsvDocument properly escapes quotes, commas, and newlines', () => {
   );
 });
 
-test('pure explorer transforms produce expected rows, sort order, and filter keys', () => {
+test('parseExplorerDateKey reads US and ISO dates; topFilterOptions counts and skips blanks', () => {
   assert.equal(parseExplorerDateKey('3/9/2026'), '2026-03-09');
   assert.equal(parseExplorerDateKey('2026-11-02T10:00:00Z'), '2026-11-02');
   assert.deepEqual(
     topFilterOptions(['EPA', 'HHS', 'EPA', '—', ''], 2).map((o) => o.value),
     ['EPA', 'HHS']
   );
+});
 
-  const budgetRows = transformBudgetHistoryRows([
-    { component: 'outlay', category: 'Total', subcategory: 'Total', fiscal_year: 2025, actual_value_billions: 7000, gdp_billions: 30000 },
-    { component: 'revenue', category: 'Total', subcategory: 'Total', fiscal_year: 2025, actual_value_billions: 5200, gdp_billions: 30000 },
-  ]);
-  assert.equal(budgetRows.length, 1);
-  assert.equal(budgetRows[0].cells.year, 'FY 2025');
-  assert.equal(budgetRows[0].cells.deficit, '-$1,800B');
-
+test('FEC outside spenders are grouped by committee with support and oppose totals', () => {
   const fecRows = transformFecOutsideSpenderExplorerRows([
     { spender_id: 'C00571703', spender_name: 'SENATE LEADERSHIP FUND', candidate_name: 'DOE, JANE', support_oppose: 'O', total: 5_000_000, source_cycle: '2026' },
     { spender_id: 'C00571703', spender_name: 'SENATE LEADERSHIP FUND', candidate_name: 'SMITH, BOB', support_oppose: 'S', total: 2_000_000, source_cycle: '2026' },
@@ -185,34 +207,24 @@ test('pure explorer transforms produce expected rows, sort order, and filter key
   assert.equal(fecRows[0].cells.total, '$7M');
   assert.equal(fecRows[0].cells.oppose, '$5M');
   assert.equal(fecRows[0].cellDestinations?.committee?.kind, 'archetype');
+});
 
+test('award rows show the agency name for its code', () => {
   const awardRows = transformUsaspendingAwardRows([
     { award_key: 'A1', recipient_name: 'ACME LABS', awarding_agency_code: '075', federal_action_obligation: 12_000_000, action_date: '2026-04-01' },
   ]);
   assert.equal(awardRows[0].cells.agency, 'Department of Health and Human Services');
   assert.equal(awardRows[0].cells.amount, '$12M');
-
-  const partDRows = transformPartDExplorerRows([
-    { brand_name: 'ELIQUIS', generic_name: 'APIXABAN', manufacturer_name: 'BMS', benefit_year: 2024, total_spending_usd: 20_000_000_000, beneficiaries: 4_000_000, spending_per_beneficiary_usd: 5000 },
-  ]);
-  assert.equal(partDRows[0].cells.spending, '$20B');
-
-  const billsCatalog = transformCongressBillsCatalog(
-    [{ bill_id: '119-hr-1', subjects: ['Medicare', 'Taxation'] }],
-    [{ bill_id: '119-hr-1', congress: 119, bill_type: 'hr', bill_number: 1, title: 'Medicare Act', sponsor_full_name: 'JANE DOE', latest_action_date: '2026-05-01', policy_area: 'Health' }],
-    'medicare',
-    '119th Congress'
-  );
-  assert.equal(billsCatalog.matchedTotal, 1);
-  assert.equal(billsCatalog.rows[0].cells.bill, 'H.R. 1');
 });
 
-test('E2/E3 transforms: bankruptcy court labels, FCC casing, Part D scope split, LDA topic links, and Appears in', () => {
+test('formatCourtName expands court IDs', () => {
   assert.equal(formatCourtName('innb'), 'Bankr. N.D. Indiana');
   assert.equal(formatCourtName('orb'), 'Bankr. D. Or.');
   assert.equal(formatCourtName('gamb'), 'Bankr. M.D. Ga.');
   assert.equal(formatCourtName('vaed'), 'E.D. Va.');
+});
 
+test('FCC filings keep small words in lower case', () => {
   const fccRows = transformFccFilingExplorerRows([
     {
       id_submission: '12345',
@@ -224,7 +236,9 @@ test('E2/E3 transforms: bankruptcy court labels, FCC casing, Part D scope split,
   ]);
   assert.equal(fccRows[0].cells.bureau, 'Office of Economics and Analytics');
   assert.equal(fccRows[0].cells.filer, 'Coalition for the Open Internet');
+});
 
+test('Part D rows separate one manufacturer from all manufacturers combined', () => {
   const partDSample = [
     { brand_name: 'ELIQUIS', generic_name: 'APIXABAN', manufacturer_name: 'Overall', benefit_year: 2024, total_spending_usd: 20_000_000_000, beneficiaries: 4_000_000, spending_per_beneficiary_usd: 5000 },
     { brand_name: 'ELIQUIS', generic_name: 'APIXABAN', manufacturer_name: 'BMS Primarycare', benefit_year: 2024, total_spending_usd: 20_000_000_000, beneficiaries: 4_000_000, spending_per_beneficiary_usd: 5000 },
@@ -232,12 +246,15 @@ test('E2/E3 transforms: bankruptcy court labels, FCC casing, Part D scope split,
   const byManufacturer = transformPartDExplorerRows(partDSample, { scope: 'manufacturer' });
   assert.equal(byManufacturer.length, 1);
   assert.equal(byManufacturer[0].cells.manufacturer, 'BMS Primarycare');
+  assert.equal(byManufacturer[0].cells.spending, '$20B');
   assert.equal(byManufacturer[0].cellDestinations?.manufacturer, undefined);
 
   const totalsOnly = transformPartDExplorerRows(partDSample, { scope: 'totals' });
   assert.equal(totalsOnly.length, 1);
   assert.equal(totalsOnly[0].cells.manufacturer, 'All manufacturers combined');
+});
 
+test('a lobbying issue links to its policy topic', () => {
   const issueRows = transformLobbyingIssueExplorerRows([
     { issue_code: 'TAX', income: 1000, expenses: 2000, period_start: '2026-01-01', period_end: '2026-03-31' },
   ]);
@@ -246,28 +263,30 @@ test('E2/E3 transforms: bankruptcy court labels, FCC casing, Part D scope split,
     topicId: 'taxation',
     label: 'Taxation',
   });
+});
 
-  const scotusBase = {
-    archetype: 'court' as const,
-    archetypeLabel: 'Court',
-    engineGroup: 'organizations' as const,
-    key: 'org:scotus',
-    title: 'Supreme Court of the United States',
-    subtitle: 'Federal court',
-    plainSummary: 'The Supreme Court decides federal constitutional and statutory law cases.',
-    whyItMatters: '',
-    catalogSources: ['spicyentities'],
-    servingTable: 'projected_entities',
-    rollupMode: 'parent' as const,
-    supportsParentRollup: false,
-    conflictCount: 0,
-    identifiers: [],
-    stats: [],
-    ddkTables: [],
-  };
+const SCOTUS_BASE = {
+  archetype: 'court' as const,
+  archetypeLabel: 'Court',
+  engineGroup: 'organizations' as const,
+  key: 'org:scotus',
+  title: 'Supreme Court of the United States',
+  subtitle: 'Federal court',
+  plainSummary: 'The Supreme Court decides federal constitutional and statutory law cases.',
+  whyItMatters: '',
+  catalogSources: ['spicyentities'],
+  servingTable: 'projected_entities',
+  rollupMode: 'parent' as const,
+  supportsParentRollup: false,
+  conflictCount: 0,
+  identifiers: [],
+  stats: [],
+  ddkTables: [],
+};
 
+test('the Supreme Court page lists the dashboards that hold its records', () => {
   const appearsIn = buildDossierAppearsIn({
-    ...scotusBase,
+    ...SCOTUS_BASE,
     relationships: [
       {
         key: 'r1',
@@ -297,17 +316,20 @@ test('E2/E3 transforms: bankruptcy court labels, FCC casing, Part D scope split,
   });
   assert.ok(appearsIn.some((item) => item.slug === 'supreme-court-cases' && item.count === 42));
   assert.ok(!appearsIn.some((item) => item.slug === 'agency-court-challenges'));
+});
 
+test('the Supreme Court page links to the law topic', () => {
   const topics = buildDossierPolicyTopics({
-    ...scotusBase,
+    ...SCOTUS_BASE,
     relationships: [],
     tables: [],
   });
   assert.ok(topics.some((t) => t.slug === 'law' && t.href === '#/topic/law'));
+});
 
-  // F1: member scorecard ratings must never be labeled as disclosure rows
+test('member questions name stock trades and scorecard ratings, never disclosure rows', () => {
   const memberQs = buildRecordNextQuestions({
-    ...scotusBase,
+    ...SCOTUS_BASE,
     archetype: 'member-of-congress',
     archetypeLabel: 'Member of Congress',
     title: 'David McCormick',
@@ -321,10 +343,11 @@ test('E2/E3 transforms: bankruptcy court labels, FCC casing, Part D scope split,
   assert.ok(memberQs.some((q) => /stock trades/i.test(q.question) && /213 reported trades/i.test(q.hint ?? '')));
   assert.ok(memberQs.some((q) => /advocacy groups rate/i.test(q.question) && /140 scorecard ratings/i.test(q.hint ?? '')));
   assert.ok(!memberQs.some((q) => /disclosure row/i.test(q.hint ?? '')));
+});
 
-  // F2: SCOTUS next question counts distinct judges (1, not 2 when judge_of + appointed_to share subjectId)
+test('the Supreme Court question counts each judge once', () => {
   const scQs = buildRecordNextQuestions({
-    ...scotusBase,
+    ...SCOTUS_BASE,
     relationships: [
       { key: 'a', relationshipType: 'judge_of', subjectId: 'p1', subjectLabel: 'Justice A', subjectKind: 'person', objectId: 'org:scotus', objectLabel: 'SCOTUS', objectKind: 'organization', isCurrent: true, conflict: false, sourceCatalog: 'spicyentities' },
       { key: 'b', relationshipType: 'appointed_to', subjectId: 'p1', subjectLabel: 'Justice A', subjectKind: 'person', objectId: 'org:scotus', objectLabel: 'SCOTUS', objectKind: 'organization', isCurrent: false, conflict: false, sourceCatalog: 'spicyentities' },
@@ -332,10 +355,11 @@ test('E2/E3 transforms: bankruptcy court labels, FCC casing, Part D scope split,
     tables: [],
   });
   assert.ok(scQs.some((q) => /1 federal judge/i.test(q.hint ?? '')));
+});
 
-  // F3 + G1: Georgetown org questions avoid templates and attribute total appearances to the university
+test('university questions name the latest witness and the total appearances', () => {
   const guQs = buildRecordNextQuestions({
-    ...scotusBase,
+    ...SCOTUS_BASE,
     archetype: 'hospital-research',
     archetypeLabel: 'College or university',
     title: 'Georgetown University',
@@ -351,10 +375,11 @@ test('E2/E3 transforms: bankruptcy court labels, FCC casing, Part D scope split,
   assert.ok(guQs.some((q) => /who testified for georgetown university most recently/i.test(q.question)));
   assert.ok(guQs.some((q) => /2 total appearances for georgetown university/i.test(q.hint ?? '')));
   assert.ok(!guQs.some((q) => /public-record relationships|other names appear/i.test(q.question)));
+});
 
-  // F4 + G2: Low-link SAM.gov company still produces >= 2 real questions and spells out Oklahoma
+test('a company with few links still gets two questions with its state spelled out', () => {
   const tepQs = buildRecordNextQuestions({
-    ...scotusBase,
+    ...SCOTUS_BASE,
     archetype: 'corporate-family',
     archetypeLabel: 'SAM.gov registrant',
     title: 'Tep Flint Bankruptcy Court LLC',
@@ -367,4 +392,3 @@ test('E2/E3 transforms: bankruptcy court labels, FCC casing, Part D scope split,
   assert.ok(tepQs.some((q) => /in Oklahoma\?$/i.test(q.question) && /in Oklahoma\.$/i.test(q.hint ?? '')));
   assert.ok(!tepQs.some((q) => /in OK[?.]/.test(q.question) || /in OK[?.]/.test(q.hint ?? '')));
 });
-

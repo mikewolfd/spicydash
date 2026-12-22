@@ -1,11 +1,12 @@
 import type { DashboardExplorerTab } from '../../../types/entities.ts';
-import { asNumber as n, asString as s } from '../../../utils/civicPrimitives.ts';
+import { asOptionalNumber, asString as s } from '../../../utils/civicPrimitives.ts';
 import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
-import { warnEmpty } from '../../logger.ts';
 import {
-  fmtExplorerUsd,
+  fmtReportedUsd,
+  NOT_REPORTED,
   parseExplorerDateKey,
   readExplorerSliceRows,
+  reportedSortValues,
   topFilterOptions,
   type ExplorerDataset,
   type ExplorerLoaderContext,
@@ -22,10 +23,12 @@ export function transformLdaForeignEntityRows(
 ): ExplorerRow[] {
   return raw
     .filter((r) => s(r.name))
-    .sort((a, b) => n(b.contribution) - n(a.contribution))
+    .sort((a, b) => (asOptionalNumber(b.contribution) ?? -1) - (asOptionalNumber(a.contribution) ?? -1))
     .map((r, i) => {
-      const country = normalizeDisplayName(s(r.country_display || r.country, 'Foreign'));
-      const contrib = n(r.contribution);
+      const country = s(r.country_display || r.country)
+        ? normalizeDisplayName(s(r.country_display || r.country))
+        : NOT_REPORTED;
+      const ownership = asOptionalNumber(r.ownership_percentage);
       const entityName = normalizeDisplayName(s(r.name));
       const uuid = s(r.filing_uuid);
       return {
@@ -34,9 +37,9 @@ export function transformLdaForeignEntityRows(
         cells: {
           entity: entityName,
           country,
-          contribution: fmtExplorerUsd(contrib),
-          ownership: n(r.ownership_percentage) > 0 ? `${n(r.ownership_percentage)}%` : '—',
-          filing: uuid ? 'View LDA filing' : '—',
+          contribution: fmtReportedUsd(r.contribution),
+          ownership: ownership === null ? NOT_REPORTED : `${ownership}%`,
+          filing: uuid ? 'View LDA filing' : NOT_REPORTED,
         },
         cellDestinations: {
           entity: { kind: 'search', query: entityName },
@@ -50,7 +53,10 @@ export function transformLdaForeignEntityRows(
               },
             }
           : undefined,
-        sortValues: { contribution: contrib, ownership: n(r.ownership_percentage) },
+        sortValues: reportedSortValues({
+          contribution: asOptionalNumber(r.contribution),
+          ownership,
+        }),
       };
     });
 }
@@ -67,9 +73,9 @@ export function transformFaraPrincipalExplorerRows(
   return fpRows
     .filter((r) => s(r.principal_name))
     .sort((a, b) => {
-      const aActive = s(a.termination_date) ? 0 : 1;
-      const bActive = s(b.termination_date) ? 0 : 1;
-      if (bActive !== aActive) return bActive - aActive;
+      const aEnded = s(a.termination_date) ? 1 : 0;
+      const bEnded = s(b.termination_date) ? 1 : 0;
+      if (aEnded !== bEnded) return aEnded - bEnded;
       return parseExplorerDateKey(b.registration_date).localeCompare(
         parseExplorerDateKey(a.registration_date)
       );
@@ -77,10 +83,10 @@ export function transformFaraPrincipalExplorerRows(
     .map((r, i) => {
       const regNum = s(r.registration_number);
       const principalNameRaw = s(r.principal_name);
-      const country = normalizeDisplayName(s(r.country, 'Unspecified'));
-      const status = s(r.termination_date) ? 'Terminated' : 'No termination reported';
-      const regIso =
-        parseExplorerDateKey(r.registration_date) || s(r.registration_date).slice(0, 10) || '—';
+      const country = s(r.country) ? normalizeDisplayName(s(r.country)) : NOT_REPORTED;
+      const status = s(r.termination_date) ? 'Ended' : 'No end date reported';
+      const regIso = parseExplorerDateKey(r.registration_date);
+      const endIso = parseExplorerDateKey(r.termination_date);
       const principalKey = principalNameRaw ? `${regNum}::${principalNameRaw}` : regNum;
       return {
         id: `fara-fp-${regNum}-${i}`,
@@ -88,15 +94,15 @@ export function transformFaraPrincipalExplorerRows(
         cells: {
           principal: normalizeDisplayName(principalNameRaw),
           country,
-          registrant: regMap.get(regNum) || `Registration ${regNum}`,
-          regNum: regNum || '—',
-          registered: regIso,
-          status,
+          registrant: regMap.get(regNum) || NOT_REPORTED,
+          regNum: regNum || NOT_REPORTED,
+          registered: regIso || NOT_REPORTED,
+          status: endIso ? `${status} ${endIso}` : status,
         },
         cellDestinations: regNum
           ? { principal: { kind: 'archetype', archetype: 'foreign-principal', key: principalKey } }
           : undefined,
-        sortValues: { registered: regIso },
+        sortValues: reportedSortValues({ registered: regIso, status: endIso }),
       };
     });
 }
@@ -115,7 +121,7 @@ export async function loadForeignFootprintExplorer(
       ['filing_uuid', 'name', 'country_display', 'country', 'contribution', 'ownership_percentage'],
       2000,
       3000
-    ).catch(warnEmpty('dashboardExplorer', 'slice'));
+    );
     const rows = transformLdaForeignEntityRows(raw);
     return {
       title: 'Explore foreign agent registrations (FARA and LDA)',
@@ -146,19 +152,19 @@ export async function loadForeignFootprintExplorer(
       ['registration_number', 'principal_name', 'country', 'registration_date', 'termination_date', 'relationship_status'],
       3500,
       5000
-    ).catch(warnEmpty('dashboardExplorer', 'slice')),
+    ),
     readExplorerSliceRows(
       ctx.manifest,
       'fara_registrants',
       ['registration_number', 'registrant_name'],
       7200,
       7500
-    ).catch(warnEmpty('dashboardExplorer', 'slice')),
+    ),
   ]);
   const rows = transformFaraPrincipalExplorerRows(fpRows, regRows);
   return {
     title: 'Explore foreign agent registrations (FARA and LDA)',
-    subtitle: 'DOJ Foreign Agents Registration Act principals joined with registered U.S. agents (registrations without a termination date sorted first).',
+    subtitle: 'Foreign governments, parties and companies, and the U.S. agents registered to represent them. Entries with no end date reported come first; that does not mean they are still active.',
     searchPlaceholder: 'Search foreign principal, country, or U.S. lobbying firm…',
     sourceTable: 'fara_foreign_principals',
     tabs: FOREIGN_TABS,

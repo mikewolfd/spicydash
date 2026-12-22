@@ -1,14 +1,18 @@
 import type { DashboardExplorerTab } from '../../../types/entities.ts';
-import { asString as s } from '../../../utils/civicPrimitives.ts';
+import {
+  asOptionalNumber,
+  asString as s,
+  truncateText,
+} from '../../../utils/civicPrimitives.ts';
 import {
   normalizeDisplayName,
 } from '../../../utils/displayNormalization.ts';
+import { formatFecMatterLabel, formatFecStatusLabel } from '../../fecMatters.ts';
 import {
-  formatFecMatterType,
-} from '../../../utils/civicLabelFormatters.ts';
-import { warnEmpty } from '../../logger.ts';
-import {
+  fmtReportedUsd,
+  NOT_REPORTED,
   readExplorerSliceRows,
+  reportedSortValues,
   topFilterOptions,
   type ExplorerDataset,
   type ExplorerLoaderContext,
@@ -35,10 +39,10 @@ export function transformLd203ConvictionRows(
         id: `ld203-${uuid}-${i}`,
         _filterVal: yr || 'Undated',
         cells: {
-          lobbyist: name || 'Lobbyist',
-          date: s(r.date).slice(0, 10) || '—',
-          description: s(r.description, 'Conviction disclosure filed under 2 U.S.C. § 1604(d)'),
-          filing: uuid ? 'View LD-203 filing' : '—',
+          lobbyist: name || NOT_REPORTED,
+          date: s(r.date).slice(0, 10) || NOT_REPORTED,
+          description: s(r.description, 'No description reported'),
+          filing: uuid ? 'View LD-203 filing' : NOT_REPORTED,
         },
         cellDestinations: name
           ? { lobbyist: { kind: 'search', query: name } }
@@ -52,39 +56,79 @@ export function transformLd203ConvictionRows(
               },
             }
           : undefined,
-        sortValues: { date: s(r.date) },
+        sortValues: reportedSortValues({ date: s(r.date) }),
       };
     });
 }
 
-export function transformFecLegalMatterRows(
-  raw: Record<string, unknown>[]
-): ExplorerRow[] {
-  return raw
-    .filter((r) => s(r.title) || s(r.native_matter_id))
-    .map((r, i) => {
-      const mt = formatFecMatterType(s(r.matter_type, 'Matter'));
-      const nid = s(r.native_matter_id || r.matter_id);
-      return {
-        id: `fec-m-${nid || i}`,
-        _filterVal: mt,
+interface FecMatter {
+  number: string;
+  type: string;
+  title: string;
+  description: string;
+  status: string;
+  year: string;
+  url: string;
+  fines: Set<number>;
+}
+
+/** The FEC publishes one matter in several lists, so rows are merged by matter ID. */
+function mergeFecMatters(raw: Record<string, unknown>[]): FecMatter[] {
+  const byId = new Map<string, FecMatter>();
+  for (const r of raw) {
+    const id = s(r.matter_id) || s(r.native_matter_id);
+    if (!id) continue;
+    const matter = byId.get(id) ?? {
+      number: '', type: '', title: '', description: '', status: '', year: '', url: '', fines: new Set<number>(),
+    };
+    matter.number ||= s(r.native_matter_id);
+    matter.type ||= s(r.matter_type);
+    matter.title ||= s(r.title);
+    matter.description ||= s(r.description);
+    matter.status ||= s(r.civil_penalty_payment_status) || s(r.status);
+    matter.year ||= s(r.report_year);
+    matter.url ||= s(r.source_url);
+    const fine = asOptionalNumber(r.final_determination_amount);
+    if (fine !== null) matter.fines.add(fine);
+    byId.set(id, matter);
+  }
+  return [...byId.values()];
+}
+
+function fecMatterLink(matter: FecMatter) {
+  const url = /^https:\/\/www\.fec\.gov\//.test(matter.url)
+    ? matter.url
+    : matter.number
+      ? `https://www.fec.gov/data/legal/search/?search=${encodeURIComponent(matter.number)}`
+      : '';
+  return url ? { matter: { url, label: `Open matter ${matter.number} on FEC.gov`, external: true } } : undefined;
+}
+
+/** One row per FEC matter, largest fine first. */
+export function transformFecLegalMatterRows(raw: Record<string, unknown>[]): ExplorerRow[] {
+  return mergeFecMatters(raw)
+    .map((matter, i) => {
+      const fine = matter.fines.size === 1 ? [...matter.fines][0] : null;
+      const type = formatFecMatterLabel(matter.type);
+      const row: ExplorerRow = {
+        id: `fec-m-${matter.type}-${matter.number || i}`,
+        _filterVal: type,
         cells: {
-          matter: nid || '—',
-          type: mt,
-          title: normalizeDisplayName(s(r.title || nid)),
-          description: s(r.description).slice(0, 160) || '—',
+          matter: matter.number || NOT_REPORTED,
+          title: matter.title ? normalizeDisplayName(matter.title) : NOT_REPORTED,
+          type,
+          fine: matter.fines.size > 1 ? 'FEC lists disagree' : fmtReportedUsd(fine),
+          year: matter.year || NOT_REPORTED,
+          status: formatFecStatusLabel(matter.status) || NOT_REPORTED,
+          description: matter.description ? truncateText(matter.description, 160) : NOT_REPORTED,
         },
-        cellHrefs: nid
-          ? {
-              matter: {
-                url: `https://www.fec.gov/data/legal/search/?search=${encodeURIComponent(nid)}`,
-                label: `Inspect ${nid} on FEC.gov`,
-                external: true,
-              },
-            }
-          : undefined,
+        cellHrefs: fecMatterLink(matter),
+        sortValues: reportedSortValues({ fine }),
       };
-    });
+      return { row, fine };
+    })
+    .sort((a, b) => (b.fine ?? -1) - (a.fine ?? -1))
+    .map((x) => x.row);
 }
 
 export async function loadFecFaraEnforcementExplorer(
@@ -101,7 +145,7 @@ export async function loadFecFaraEnforcementExplorer(
       ['filing_uuid', 'first_name', 'middle_name', 'last_name', 'suffix', 'date', 'description'],
       1700,
       2000
-    ).catch(warnEmpty('dashboardExplorer', 'slice'));
+    );
     const rows = transformLd203ConvictionRows(raw);
     return {
       title: 'Explore FEC enforcement and LD-203 conviction disclosures',
@@ -127,26 +171,42 @@ export async function loadFecFaraEnforcementExplorer(
   const raw = await readExplorerSliceRows(
     ctx.manifest,
     'fec_legal_matters',
-    ['matter_id', 'native_matter_id', 'matter_type', 'title', 'description'],
+    [
+      'matter_id',
+      'native_matter_id',
+      'matter_type',
+      'title',
+      'description',
+      'status',
+      'civil_penalty_payment_status',
+      'report_year',
+      'final_determination_amount',
+      'source_url',
+    ],
     300,
-    500
-  ).catch(warnEmpty('dashboardExplorer', 'slice'));
+    500,
+    { requireComplete: true }
+  );
   const rows = transformFecLegalMatterRows(raw);
   return {
     title: 'Explore FEC enforcement and LD-203 conviction disclosures',
-    subtitle: 'Published FEC enforcement matters (MURs, ADRs, Advisory Opinions, and Administrative Fines) with direct FEC.gov lookup links.',
+    subtitle: 'Federal Election Commission cases, fines and advisory opinions in our data, largest fine first. The FEC may have more.',
     searchPlaceholder: 'Search case title, committee, or MUR number…',
     sourceTable: 'fec_legal_matters',
     tabs: ENFORCEMENT_TABS,
     activeTab,
     filterLabel: 'Matter type',
     filterOptions: topFilterOptions(rows.map((r) => r._filterVal || '')),
-    sourceTotalRows: ctx.tableCount('fec_legal_matters'),
-    scannedRows: raw.length,
+    // Counted in matters, like the rows; the whole table was read.
+    sourceTotalRows: rows.length,
+    scannedRows: rows.length,
     columns: [
-      { key: 'matter', label: 'Matter ID', mono: true },
-      { key: 'type', label: 'Type' },
       { key: 'title', label: 'Case or respondent' },
+      { key: 'type', label: 'Type' },
+      { key: 'fine', label: 'Final fine', align: 'right', mono: true },
+      { key: 'year', label: 'Report year', mono: true },
+      { key: 'status', label: 'Status or payment' },
+      { key: 'matter', label: 'Matter number', mono: true },
       { key: 'description', label: 'Summary' },
     ],
     rows,

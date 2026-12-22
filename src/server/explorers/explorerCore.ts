@@ -7,8 +7,7 @@ import type {
   DashboardExplorerFilterOption,
   DashboardExplorerTab,
 } from '../../types/entities.ts';
-import {
-  asString as s } from '../../utils/civicPrimitives.ts';
+import { asOptionalNumber, asString as s } from '../../utils/civicPrimitives.ts';
 import {
   cleanRoleDetail,
   normalizeDisplayName,
@@ -17,52 +16,19 @@ import {
   formatCleanDateToken,
 } from '../../utils/civicLabelFormatters.ts';
 import {
-  formatLifecycleEventKind,
   formatRelationshipLabel,
   formatUsdCompact,
 } from '../../utils/formatters.ts';
-import { readBoundedParquetSlice } from '../core/parquetSlice.ts';
+import {
+  openReleaseTableParts,
+  readBoundedParquetSlice,
+  readFilteredReleaseTable,
+} from '../core/parquetSlice.ts';
+import { logDegradedRead } from '../logger.ts';
 import type { CatalogManifestCache } from '../manifestService.ts';
-import type { queryLifecycleTimeline } from '../graph/graphQueries.ts';
 import type { getMultiCatalogData } from '../graph/graphStore.ts';
 
 export type ExplorerMultiCatalogData = Awaited<ReturnType<typeof getMultiCatalogData>>;
-export type ExplorerLifecycleResponse = Awaited<ReturnType<typeof queryLifecycleTimeline>>;
-
-export const EXPLORER_DASHBOARD_IDS = [
-  'insight-budget',
-  'insight-contracting-atlas',
-  'insight-office-spending',
-  'insight-money-influence',
-  'insight-corporate-shadow-footprint',
-  'insight-ownership-interlocks',
-  'insight-nonprofit-grant-flow',
-  'insight-jfc-coalitions',
-  'insight-fec-fara-enforcement',
-  'insight-three-branch-trading',
-  'insight-judicial-recusal',
-  'insight-foreign-footprint',
-  'insight-revolving-door',
-  'insight-pre-flagged-conflicts',
-  'insight-bill-diffs',
-  'insight-scorecards',
-  'insight-hearing-intelligence',
-  'insight-exec-leg-friction',
-  'insight-popular-act-churn',
-  'insight-rulemaking',
-  'insight-loper-bright-risk',
-  'insight-telecom-independent',
-  'insight-gao-oversight',
-  'insight-healthcare',
-  'insight-provider-integrity',
-  'insight-judiciary-precedent',
-  'insight-corporate-distress',
-  'insight-agency-lineage',
-  'insight-catalog-integrity',
-  'insight-topic-atlas',
-] as const;
-
-export type ExplorerDashboardId = (typeof EXPLORER_DASHBOARD_IDS)[number];
 
 export interface DashboardExploreParams {
   insightId: string;
@@ -75,7 +41,13 @@ export interface DashboardExploreParams {
   pageSize?: number;
 }
 
-export type ExplorerRow = DataTableRow & { _filterVal?: string; _searchBlob?: string };
+export type ExplorerRow = DataTableRow & {
+  /** Value the filter compares with. */
+  _filterVal?: string;
+  /** Further filter values, for a row that belongs to more than one filter option. */
+  _extraFilterVals?: string[];
+  _searchBlob?: string;
+};
 
 export interface ExplorerDataset {
   title: string;
@@ -92,6 +64,8 @@ export interface ExplorerDataset {
   scopeNote?: string;
   columns: DataTableColumn[];
   rows: ExplorerRow[];
+  /** Adds links to the rows of one page, so that large datasets do not hold them for every row. */
+  decorateRow?: (row: ExplorerRow) => ExplorerRow;
 }
 
 export interface ExplorerLoaderContext {
@@ -109,39 +83,120 @@ const explorerCollator = new Intl.Collator('en-US', {
   sensitivity: 'base',
 });
 
-const EXPLORER_FULL_READ_MAX_ROWS = 100_000;
-const EXPLORER_FULL_READ_MAX_BYTES = 20 * 1024 * 1024;
+/** Tables up to this size are searched in full. Larger ones wait for the search engine. */
+const FULL_READ_MAX_ROWS = 200_000;
+/** Compressed size of the requested columns only: a table can be large because of one text column. */
+const FULL_READ_MAX_COLUMN_BYTES = 32 * 1024 * 1024;
+/** Raw rows of larger full reads are not kept in the shared slice cache next to the built dataset. */
+const SHARED_CACHE_MAX_ROWS = 50_000;
 
+const FAILED_READS = new WeakMap<ExplorerManifest, string[]>();
+
+export type ExplorerManifest = Parameters<typeof readBoundedParquetSlice>[0];
+
+/** Tables that could not be read for this manifest object, even when a loader handled the error. */
+export function failedExplorerReads(manifest: ExplorerManifest): string[] {
+  return FAILED_READS.get(manifest) ?? [];
+}
+
+async function requestedColumnBytes(
+  manifest: ExplorerManifest,
+  tableName: string,
+  columns: string[]
+): Promise<number> {
+  const wanted = new Set(columns);
+  let bytes = 0;
+  for (const part of await openReleaseTableParts(manifest, tableName)) {
+    for (const group of part.meta.row_groups) {
+      for (const { meta_data: column } of group.columns) {
+        if (column && wanted.has(column.path_in_schema[0])) {
+          bytes += Number(column.total_compressed_size);
+        }
+      }
+    }
+  }
+  return bytes;
+}
+
+async function canReadAllRows(
+  manifest: ExplorerManifest,
+  tableName: string,
+  columns: string[]
+): Promise<boolean> {
+  const rowCount = manifest.byTableName[tableName]?.rowCount ?? 0;
+  if (rowCount <= 0 || rowCount > FULL_READ_MAX_ROWS) return false;
+  return (await requestedColumnBytes(manifest, tableName, columns)) <= FULL_READ_MAX_COLUMN_BYTES;
+}
+
+/**
+ * Reads the rows an explorer searches: the whole table when it is small enough, otherwise
+ * `maxRows` rows from one end. With `requireComplete` a table that no longer fits is an
+ * error instead of a silent sample. Errors reject; do not turn them into an empty list.
+ */
 export async function readExplorerSliceRows(
-  manifest: Parameters<typeof readBoundedParquetSlice>[0],
+  manifest: ExplorerManifest,
   tableName: string,
   columns: string[],
   maxRows = 1500,
   hardCap = 1500,
-  options?: { fromHead?: boolean }
+  options?: { fromHead?: boolean; requireComplete?: boolean }
 ): Promise<Record<string, unknown>[]> {
-  const entry = manifest.byTableName[tableName];
-  const canReadFull =
-    entry &&
-    entry.rowCount > 0 &&
-    entry.rowCount <= EXPLORER_FULL_READ_MAX_ROWS &&
-    (entry.byteLength ?? 0) <= EXPLORER_FULL_READ_MAX_BYTES;
-  const effectiveMax = canReadFull ? Math.max(maxRows, entry.rowCount) : maxRows;
-  const effectiveHardCap = canReadFull ? Math.max(hardCap, entry.rowCount) : hardCap;
-  const res = await readBoundedParquetSlice(
-    manifest,
-    tableName,
-    columns,
-    effectiveMax,
-    effectiveHardCap,
-    options
-  );
-  return res.rows;
+  try {
+    const readAll = await canReadAllRows(manifest, tableName, columns);
+    if (!readAll && options?.requireComplete) {
+      throw new Error(`${tableName} is too large to read in full`);
+    }
+    const rowCount = manifest.byTableName[tableName]?.rowCount ?? 0;
+    if (readAll && rowCount > SHARED_CACHE_MAX_ROWS) {
+      return await readFilteredReleaseTable(manifest, tableName, columns, undefined);
+    }
+    const res = await readBoundedParquetSlice(
+      manifest,
+      tableName,
+      columns,
+      readAll ? rowCount : maxRows,
+      readAll ? rowCount : hardCap,
+      { fromHead: options?.fromHead }
+    );
+    return res.rows;
+  } catch (err) {
+    FAILED_READS.set(manifest, [...failedExplorerReads(manifest), tableName]);
+    logDegradedRead('dashboardExplorer', tableName, err);
+    throw err;
+  }
 }
 
 export function fmtExplorerUsd(v: number): string {
   if (!Number.isFinite(v) || v === 0) return '—';
   return formatUsdCompact(v);
+}
+
+export const NOT_REPORTED = 'Not reported';
+
+/** Formats a dollar amount as reported: a missing amount is not $0, and $0 is not missing. */
+export function fmtReportedUsd(value: unknown): string {
+  const amount = asOptionalNumber(value);
+  return amount === null ? NOT_REPORTED : formatUsdCompact(amount);
+}
+
+/** Formats a count as reported, with the same rule for missing values. */
+export function fmtReportedCount(value: unknown): string {
+  const count = asOptionalNumber(value);
+  return count === null ? NOT_REPORTED : count.toLocaleString('en-US');
+}
+
+/**
+ * Sort values for the numbers and dates that a record reports. Missing ones are left
+ * out, so that they sort last in both directions.
+ */
+export function reportedSortValues(
+  values: Record<string, number | string | null | undefined>
+): Record<string, number | string> {
+  const out: Record<string, number | string> = {};
+  for (const [key, value] of Object.entries(values)) {
+    if (value !== null && value !== undefined && value !== '') out[key] = value;
+  }
+  return out;
 }
 
 export function parseExplorerDateKey(v: unknown): string {
@@ -178,12 +233,67 @@ export function buildSearchBlob(row: DataTableRow): string {
     .toLowerCase();
 }
 
+const MISSING_CELL_RE =
+  /^(?:[—–-]*|n\/a|undated|unknown|not (?:reported|recorded|stated|listed|available|loaded)\b.*|unreadable\b.*)$/i;
+/** Money, percentages, decimals, grouped or signed numbers and US dates: text order is wrong for these. */
+const FORMATTED_QUANTITY_RE =
+  /^(?:[+−-]?\s?\$\s?[\d,.]+\s?[KMBT]?(?: per share)?|[+−-]?[\d,]*\.\d+\s?[KMBT%]?|[+−-]?\d[\d,]*\s?[KMBT%]|[+−-]\d[\d,]*|\d{1,3}(?:,\d{3})+(?: [a-z ]+)?|\d{1,2}\/\d{1,2}\/\d{2,4})$/i;
+
+/**
+ * Whether a column can be put in a true order: it has typed sort values, or its text
+ * is words, codes, years or ISO dates that sort correctly as text.
+ */
+export function isSortableExplorerColumn(rows: DataTableRow[], key: string): boolean {
+  let shown = 0;
+  let quantities = 0;
+  for (const row of rows) {
+    if (row.sortValues?.[key] !== undefined) return true;
+    const text = (row.cells[key] ?? '').trim();
+    if (MISSING_CELL_RE.test(text)) continue;
+    shown += 1;
+    if (FORMATTED_QUANTITY_RE.test(text)) quantities += 1;
+  }
+  return shown === 0 || quantities * 4 < shown;
+}
+
+/** Turns sorting off for the columns that would come out in the wrong order. */
+export function withSortableColumns(columns: DataTableColumn[], rows: DataTableRow[]): DataTableColumn[] {
+  return columns.map((col) =>
+    col.sortable !== false && !isSortableExplorerColumn(rows, col.key) ? { ...col, sortable: false } : col
+  );
+}
+
+type SortKey = number | string | null;
+
+function toSortKey(value: number | string | undefined): SortKey {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  const text = (value ?? '').trim();
+  return MISSING_CELL_RE.test(text) ? null : text;
+}
+
+/** Orders two sort keys. A missing value comes last in either direction. */
+export function compareSortKeys(a: SortKey, b: SortKey, dir: 'asc' | 'desc'): number {
+  if (a === null || b === null) return a === b ? 0 : a === null ? 1 : -1;
+  const order =
+    typeof a === 'number' && typeof b === 'number'
+      ? a - b
+      : explorerCollator.compare(String(a), String(b));
+  return dir === 'asc' ? order : -order;
+}
+
+function sortExplorerRows<T extends DataTableRow>(rows: T[], column: string, dir: 'asc' | 'desc'): T[] {
+  const typed = rows.some((r) => r.sortValues?.[column] !== undefined);
+  if (!typed && !isSortableExplorerColumn(rows, column)) return rows;
+  return rows
+    .map((row) => ({ row, key: toSortKey(typed ? row.sortValues?.[column] : row.cells[column]) }))
+    .sort((a, b) => compareSortKeys(a.key, b.key, dir))
+    .map(({ row }) => row);
+}
+
 /**
  * Pure filtering, sorting, and pagination helper (also unit-tested directly).
  */
-export function filterSortPaginateExplorerRows<
-  T extends DataTableRow & { _filterVal?: string; _searchBlob?: string },
->(
+export function filterSortPaginateExplorerRows<T extends ExplorerRow>(
   rows: T[],
   params: {
     query?: string;
@@ -210,7 +320,9 @@ export function filterSortPaginateExplorerRows<
   if (filter && filter !== 'all') {
     const fLower = filter.toLowerCase();
     matching = matching.filter(
-      (r) => (r._filterVal ?? '').toLowerCase() === fLower
+      (r) =>
+        (r._filterVal ?? '').toLowerCase() === fLower ||
+        Boolean(r._extraFilterVals?.some((v) => v.toLowerCase() === fLower))
     );
   }
   if (terms.length > 0) {
@@ -221,17 +333,7 @@ export function filterSortPaginateExplorerRows<
   }
 
   if (params.sort) {
-    const sortCol = params.sort;
-    const dir = params.dir === 'asc' ? 'asc' : 'desc';
-    matching = [...matching].sort((a, b) => {
-      const av = a.sortValues?.[sortCol] ?? a.cells[sortCol] ?? '';
-      const bv = b.sortValues?.[sortCol] ?? b.cells[sortCol] ?? '';
-      if (typeof av === 'number' && typeof bv === 'number') {
-        return dir === 'asc' ? av - bv : bv - av;
-      }
-      const order = explorerCollator.compare(String(av), String(bv));
-      return dir === 'asc' ? order : -order;
-    });
+    matching = sortExplorerRows(matching, params.sort, params.dir === 'asc' ? 'asc' : 'desc');
   }
 
   const totalRows = matching.length;
@@ -252,7 +354,7 @@ export function buildCorporateRelationshipExplorerDataset(
     ? new Set(['ultimate_parent', 'connected_organization', 'subsidiary_of'])
     : new Set(['ten_percent_owner_of', 'director_of', 'officer_of']);
   const matched = edges.filter((e) => targetRelTypes.has(e.relationshipType));
-  const rows: ExplorerRow[] = matched.slice(0, 2500).map((e, i) => {
+  const rows: ExplorerRow[] = matched.map((e, i) => {
     const relLabel = formatRelationshipLabel(e.relationshipType);
     const subj = normalizeDisplayName(e.subjectLabel);
     const obj = normalizeDisplayName(e.objectLabel);
@@ -282,6 +384,7 @@ export function buildCorporateRelationshipExplorerDataset(
           key: e.objectId,
         },
       },
+      sortValues: reportedSortValues({ dates: e.validFrom }),
     };
   });
   return {
@@ -298,65 +401,12 @@ export function buildCorporateRelationshipExplorerDataset(
     filterOptions: topFilterOptions(rows.map((r) => r._filterVal || '')),
     sourceTotalRows: matched.length,
     scannedRows: rows.length,
-    sliceOrder: matched.length > rows.length ? 'first' : undefined,
     columns: [
       { key: 'subject', label: 'Person or organization' },
       { key: 'relation', label: 'Relationship' },
       { key: 'object', label: 'Company or parent' },
       { key: 'detail', label: 'Role detail' },
       { key: 'dates', label: 'Filed or status', mono: true },
-    ],
-    rows,
-  };
-}
-
-export function buildLifecycleExplorerDataset(
-  res: ExplorerLifecycleResponse,
-  scope: 'agencies' | 'entities'
-): ExplorerDataset {
-  const rows: ExplorerRow[] = res.items.map((ev, i) => ({
-    id: `life-${ev.id}-${i}`,
-    _filterVal: formatLifecycleEventKind(ev.eventKind),
-    cells: {
-      date: ev.date || 'Undated',
-      entity: normalizeDisplayName(ev.entityName),
-      change: formatLifecycleEventKind(ev.eventKind),
-      related: ev.relatedName ? normalizeDisplayName(ev.relatedName) : '—',
-      evidence: ev.evidence ? ev.evidence.slice(0, 140) : '—',
-    },
-    cellDestinations: {
-      entity: ev.entityDestination ?? { kind: 'none' },
-      ...(ev.relatedDestination ? { related: ev.relatedDestination } : { related: { kind: 'none' } }),
-    },
-    sortValues: { date: ev.date || '' },
-  }));
-  return {
-    title:
-      scope === 'agencies'
-        ? 'Explore federal agency reorganizations and lineage'
-        : 'Explore organization name and identifier changes',
-    subtitle:
-      scope === 'agencies'
-        ? 'Searchable federal agency splits, mergers, renamings, and statutory successor transitions.'
-        : 'Searchable organization renames, mergers, and identifier redirects across public registries.',
-    searchPlaceholder:
-      scope === 'agencies'
-        ? 'Search agency or predecessor (e.g. INS, DHS, Energy, Commerce)…'
-        : 'Search organization name, change type, or ID…',
-    sourceTable:
-      scope === 'agencies' ? 'refspec.agency_events' : 'spicyentities.lifecycle_events',
-    activeTab: 'default',
-    filterLabel: 'Change type',
-    filterOptions: topFilterOptions(rows.map((r) => r._filterVal || '')),
-    sourceTotalRows:
-      scope === 'agencies' ? res.totalAgencyEvents : res.totalLifecycleEvents,
-    scannedRows: rows.length,
-    columns: [
-      { key: 'date', label: 'Effective date', mono: true },
-      { key: 'entity', label: scope === 'agencies' ? 'Successor agency' : 'Organization' },
-      { key: 'change', label: 'Transition' },
-      { key: 'related', label: scope === 'agencies' ? 'Predecessor' : 'Related record' },
-      { key: 'evidence', label: 'Statutory or source note' },
     ],
     rows,
   };

@@ -2,7 +2,6 @@ import { getStableDashboardTitle } from '../../data/dashboardDirectory.ts';
 import type { DataTableRow } from '../../types/visualizations.ts';
 import type { DashboardExploreResponse } from '../../types/entities.ts';
 import { escapeCsvCell } from '../../utils/civicPrimitives.ts';
-import { buildCsvDocument } from '../../utils/displayNormalization.ts';
 import {
   buildCivicCsvFilename,
   formatCsvScopeComment,
@@ -15,80 +14,143 @@ import { TtlCache } from '../../utils/ttlCache.ts';
 import { validateRowCellDestinations } from '../dossiers/linkValidator.ts';
 import { getMultiCatalogData } from '../graph/graphStore.ts';
 import { logDegradedRead } from '../logger.ts';
-import { getLiveManifest } from '../manifestService.ts';
-import { buildCongressBillsDataset } from './datasets/billDiffsExplorer.ts';
+import { getLiveManifest, type CatalogManifestCache } from '../manifestService.ts';
+import { loadCongressBillsPage } from './datasets/congressBillsExplorer.ts';
 import {
   buildSearchBlob,
+  failedExplorerReads,
   filterSortPaginateExplorerRows,
+  withSortableColumns,
   type DashboardExploreParams,
   type ExplorerDataset,
+  type ExplorerDatasetLoader,
+  type ExplorerRow,
 } from './explorerCore.ts';
 import { CANONICAL_EXPLORER_REGISTRY } from './canonicalExplorerRegistry.ts';
 
-const DATASET_CACHE = new TtlCache<ExplorerDataset>({
-  ttlMs: 10 * 60 * 1000,
-  maxEntries: 6,
-});
+/** Search text is prepared once per row, except for tables where that would use too much memory. */
+const MAX_ROWS_WITH_SEARCH_TEXT = 50_000;
 
-function isCanonicalExplorerSlug(id: string): boolean {
-  return Object.prototype.hasOwnProperty.call(CANONICAL_EXPLORER_REGISTRY, id);
+interface KnownTabs {
+  ids: Set<string>;
+  /** Tab that opens when none is requested; unknown until a request without a tab was served. */
+  defaultTab?: string;
 }
 
-async function loadExplorerDataset(
-  insightId: string,
-  requestedTab?: string
+async function buildExplorerDataset(
+  loader: ExplorerDatasetLoader,
+  requestedTab: string | undefined,
+  readManifest: () => Promise<CatalogManifestCache>
 ): Promise<ExplorerDataset> {
-  const cacheKey = `${insightId}::${requestedTab || 'default'}`;
-  const cached = DATASET_CACHE.get(cacheKey);
-  if (cached) return cached;
-
-  const manifest = await getLiveManifest();
-  const tableCount = (name: string) => manifest.tableRowCounts[name];
-
-  const dataset: ExplorerDataset = isCanonicalExplorerSlug(insightId)
-    ? await CANONICAL_EXPLORER_REGISTRY[insightId]({ manifest, tableCount, requestedTab })
-    : {
-        title: 'Explore records',
-        subtitle: 'No explorer dataset configured for this dashboard.',
-        searchPlaceholder: 'Search records…',
-        sourceTable: 'spicygov',
-        activeTab: 'default',
-        columns: [],
-        rows: [],
-      };
-
-  for (const row of dataset.rows) {
-    if (!row._searchBlob) row._searchBlob = buildSearchBlob(row);
+  // A manifest object of its own for this load, so that failed reads can be told apart per load.
+  const manifest = { ...(await readManifest()) };
+  const dataset = await loader({
+    manifest,
+    tableCount: (name) => manifest.tableRowCounts[name],
+    requestedTab,
+  });
+  // Several loaders replace a failed read with an empty list. An empty list would be shown,
+  // and cached, as "no records", so the whole load fails instead and the reader can retry.
+  if (failedExplorerReads(manifest).length > 0) {
+    throw new Error('These records could not be loaded right now. Please try again.');
   }
+  if (dataset.rows.length <= MAX_ROWS_WITH_SEARCH_TEXT) {
+    for (const row of dataset.rows) row._searchBlob ??= buildSearchBlob(row);
+  }
+  return { ...dataset, columns: withSortableColumns(dataset.columns, dataset.rows) };
+}
 
-  DATASET_CACHE.set(cacheKey, dataset);
-  return dataset;
+/**
+ * Loads explorer datasets and keeps them for ten minutes. Entries are stored under the tab
+ * that was really opened, so an unknown tab name shares the entry of the default tab.
+ */
+export function createExplorerDatasetStore(
+  registry: Record<string, ExplorerDatasetLoader>,
+  readManifest: () => Promise<CatalogManifestCache> = getLiveManifest
+) {
+  const cache = new TtlCache<ExplorerDataset>({ ttlMs: 10 * 60 * 1000, maxEntries: 24 });
+  const tabsByDashboard = new Map<string, KnownTabs>();
+
+  const resolveTab = (insightId: string, requestedTab: string | undefined): string | undefined => {
+    const known = tabsByDashboard.get(insightId);
+    if (!known) return requestedTab;
+    return requestedTab && known.ids.has(requestedTab) ? requestedTab : known.defaultTab;
+  };
+
+  return {
+    async load(insightId: string, requestedTab?: string): Promise<ExplorerDataset> {
+      if (!Object.prototype.hasOwnProperty.call(registry, insightId)) {
+        throw new Error('This dashboard has no searchable records.');
+      }
+      const tab = resolveTab(insightId, requestedTab);
+      const key = `${insightId}::${tab ?? ''}`;
+      const dataset = await cache.getOrLoad(key, () =>
+        buildExplorerDataset(registry[insightId], tab, readManifest)
+      );
+
+      const openedDefault = !tab || tab !== dataset.activeTab;
+      tabsByDashboard.set(insightId, {
+        ids: new Set([dataset.activeTab, ...(dataset.tabs ?? []).map((t) => t.id)]),
+        defaultTab: openedDefault ? dataset.activeTab : tabsByDashboard.get(insightId)?.defaultTab,
+      });
+      if (openedDefault) {
+        cache.delete(key);
+        cache.set(`${insightId}::${dataset.activeTab}`, dataset);
+      }
+      return dataset;
+    },
+    get size(): number {
+      return cache.size;
+    },
+  };
+}
+
+const DATASET_STORE = createExplorerDatasetStore(CANONICAL_EXPLORER_REGISTRY);
+
+interface ExplorerSelection {
+  dataset: ExplorerDataset;
+  rows: ExplorerRow[];
+  totalRows: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+}
+
+/** The rows a request asks for: one page, or every match for a download. */
+async function selectExplorerRows(
+  params: DashboardExploreParams,
+  scope: 'page' | 'all'
+): Promise<ExplorerSelection> {
+  if (params.insightId === 'bill-version-changes' && params.tab === 'bills') {
+    const bills = await loadCongressBillsPage(params, scope);
+    return { ...bills, rows: bills.dataset.rows };
+  }
+  const dataset = await DATASET_STORE.load(params.insightId, params.tab);
+  const sortable = dataset.columns.some((c) => c.key === params.sort && c.sortable !== false);
+  const { matchingRows, pageRows, ...paging } = filterSortPaginateExplorerRows(dataset.rows, {
+    ...params,
+    sort: sortable ? params.sort : undefined,
+  });
+  const rows = scope === 'all' ? matchingRows : pageRows;
+  return {
+    ...paging,
+    dataset,
+    rows: scope === 'page' && dataset.decorateRow ? rows.map(dataset.decorateRow) : rows,
+  };
 }
 
 export async function queryDashboardExplorer(
   params: DashboardExploreParams
 ): Promise<DashboardExploreResponse> {
-  const isFullBillsTab = params.insightId === 'bill-version-changes' && params.tab === 'bills';
-  const dataset = isFullBillsTab
-    ? await buildCongressBillsDataset(params.query, params.filter)
-    : await loadExplorerDataset(params.insightId, params.tab);
-  const { pageRows, totalRows, page, pageSize, totalPages } =
-    filterSortPaginateExplorerRows(dataset.rows, {
-      query: isFullBillsTab ? '' : params.query,
-      filter: isFullBillsTab ? 'all' : params.filter,
-      sort: params.sort,
-      dir: params.dir,
-      page: params.page,
-      pageSize: params.pageSize,
-    });
+  const { dataset, rows, totalRows, page, pageSize, totalPages } = await selectExplorerRows(params, 'page');
 
   const multiData = await getMultiCatalogData().catch((err) => {
     logDegradedRead('explorers', 'link_validator_graph', err);
     return null;
   });
-  // Strip internal _filterVal / _searchBlob and validate all outgoing archetype links (IA-14)
-  const cleanRows: DataTableRow[] = pageRows.map(
-    ({ _filterVal: _f, _searchBlob: _b, ...rest }) => {
+  // Strip the internal fields and validate all outgoing archetype links (IA-14)
+  const cleanRows: DataTableRow[] = rows.map(
+    ({ _filterVal: _f, _extraFilterVals: _e, _searchBlob: _b, ...rest }) => {
       const validated = multiData
         ? validateRowCellDestinations(multiData, rest.cells, rest.cellDestinations)
         : rest.cellDestinations;
@@ -142,18 +204,7 @@ export interface ExplorerCsvStreamPlan {
 export async function prepareDashboardExplorerCsvStream(
   params: DashboardExploreParams
 ): Promise<ExplorerCsvStreamPlan> {
-  const isFullBillsTab = params.insightId === 'bill-version-changes' && params.tab === 'bills';
-  const dataset = isFullBillsTab
-    ? await buildCongressBillsDataset(params.query, params.filter)
-    : await loadExplorerDataset(params.insightId, params.tab);
-  const { matchingRows } = filterSortPaginateExplorerRows(dataset.rows, {
-    query: isFullBillsTab ? '' : params.query,
-    filter: isFullBillsTab ? 'all' : params.filter,
-    sort: params.sort,
-    dir: params.dir,
-    page: 1,
-    pageSize: Math.max(1, dataset.rows.length),
-  });
+  const { dataset, rows: matchingRows, totalRows } = await selectExplorerRows(params, 'all');
 
   const effectiveSliceOrder = dataset.sliceOrder ?? 'last';
   const scopeClause = formatExplorerScopeClause({
@@ -161,16 +212,22 @@ export async function prepareDashboardExplorerCsvStream(
     sourceTotalRows: dataset.sourceTotalRows,
     sliceOrder: effectiveSliceOrder,
   });
-  let scopeComment: string | undefined;
-  if (scopeClause) {
-    const scopeLine = formatExplorerScopeText({
-      totalMatches: matchingRows.length,
-      scannedRows: dataset.scannedRows,
-      sourceTotalRows: dataset.sourceTotalRows,
-      sliceOrder: effectiveSliceOrder,
-    });
-    scopeComment = formatCsvScopeComment(scopeLine);
-  }
+  const scopeText = [
+    scopeClause
+      ? formatExplorerScopeText({
+          totalMatches: totalRows,
+          scannedRows: dataset.scannedRows,
+          sourceTotalRows: dataset.sourceTotalRows,
+          sliceOrder: effectiveSliceOrder,
+        })
+      : '',
+    matchingRows.length < totalRows
+      ? `This file holds the first ${matchingRows.length.toLocaleString('en-US')} of ${totalRows.toLocaleString('en-US')} matching records`
+      : '',
+    dataset.scopeNote ?? '',
+  ]
+    .filter(Boolean)
+    .join('. ');
 
   const baseTitle = getStableDashboardTitle(params.insightId, dataset.title);
   const isNonDefaultTab =
@@ -192,22 +249,10 @@ export async function prepareDashboardExplorerCsvStream(
   return {
     filename,
     rowCount: matchingRows.length,
-    scopeComment,
+    scopeComment: scopeText ? formatCsvScopeComment(scopeText) : undefined,
     columns: dataset.columns.map((c) => ({ key: c.key, label: c.label })),
     rows: matchingRows,
   };
-}
-
-export async function exportDashboardExplorerCsv(
-  params: DashboardExploreParams
-): Promise<{ filename: string; csv: string; rowCount: number }> {
-  const plan = await prepareDashboardExplorerCsvStream(params);
-  const rawCsv = buildCsvDocument(
-    plan.columns,
-    plan.rows.map((r) => r.cells)
-  );
-  const csv = plan.scopeComment ? `${plan.scopeComment}\n${rawCsv}` : rawCsv;
-  return { filename: plan.filename, csv, rowCount: plan.rowCount };
 }
 
 export { escapeCsvCell };

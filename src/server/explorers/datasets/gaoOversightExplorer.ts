@@ -1,12 +1,22 @@
-import { asString as s } from '../../../utils/civicPrimitives.ts';
-import { warnEmpty } from '../../logger.ts';
+import { asString as s, truncateText } from '../../../utils/civicPrimitives.ts';
+import { reportedYes } from '../../dashboardSources.ts';
 import {
+  NOT_REPORTED,
   readExplorerSliceRows,
+  reportedSortValues,
   topFilterOptions,
   type ExplorerDataset,
   type ExplorerLoaderContext,
   type ExplorerRow,
 } from '../explorerCore.ts';
+
+const PRIORITY_FILTER = 'Priority recommendations';
+
+/** "Open--Partially Addressed" becomes "Open, partially addressed". */
+function formatGaoStatus(raw: string): string {
+  const [first, ...rest] = raw.split(/\s*--\s*/);
+  return [first, ...rest.map((part) => part.toLowerCase())].filter(Boolean).join(', ') || NOT_REPORTED;
+}
 
 export function transformGaoRecommendationExplorerRows(
   raw: Record<string, unknown>[]
@@ -16,24 +26,26 @@ export function transformGaoRecommendationExplorerRows(
     .sort((a, b) => s(b.publication_date).localeCompare(s(a.publication_date)))
     .map((r, i) => {
       const pub = s(r.publication_number);
-      const agency = s(r.agency, 'Federal agency');
-      const status = s(r.status, 'Open');
+      const agency = s(r.agency);
+      const status = formatGaoStatus(s(r.status));
+      const isPriority = reportedYes(r.priority);
       return {
         id: `gao-r-${s(r.recommendation_id) || i}`,
         _filterVal: status,
+        ...(isPriority ? { _extraFilterVals: [PRIORITY_FILTER] } : {}),
         cells: {
-          report: pub || 'GAO report',
+          report: pub || NOT_REPORTED,
           title: s(r.publication_title),
-          agency,
-          status: s(r.priority).toLowerCase().includes('priority') ? `${status} (priority)` : status,
-          date: s(r.publication_date).slice(0, 10) || '—',
+          agency: agency || NOT_REPORTED,
+          status: isPriority ? `${status} (priority)` : status,
+          date: s(r.publication_date).slice(0, 10) || NOT_REPORTED,
         },
         cellSubtext: s(r.recommendation)
-          ? { title: s(r.recommendation).slice(0, 140) }
+          ? { title: truncateText(s(r.recommendation), 160) }
           : undefined,
-        cellDestinations: {
-          agency: { kind: 'archetype', archetype: 'federal-agency', key: agency },
-        },
+        cellDestinations: agency
+          ? { agency: { kind: 'archetype', archetype: 'federal-agency', key: agency } }
+          : undefined,
         cellHrefs: pub
           ? {
               report: {
@@ -43,7 +55,7 @@ export function transformGaoRecommendationExplorerRows(
               },
             }
           : undefined,
-        sortValues: { date: s(r.publication_date) },
+        sortValues: reportedSortValues({ date: s(r.publication_date) }),
       };
     });
 }
@@ -57,16 +69,22 @@ export async function loadGaoOversightExplorer(
     ['recommendation_id', 'publication_number', 'publication_title', 'publication_date', 'agency', 'status', 'priority', 'recommendation'],
     3000,
     5000
-  ).catch(warnEmpty('dashboardExplorer', 'slice'));
+  );
   const rows = transformGaoRecommendationExplorerRows(raw);
+  const priorityCount = rows.filter((r) => r._extraFilterVals?.includes(PRIORITY_FILTER)).length;
   return {
     title: 'Explore GAO watchdog audits and open recommendations',
-    subtitle: 'Searchable Government Accountability Office recommendations by agency, status, and priority.',
+    subtitle: 'What the Government Accountability Office told agencies to fix. Filter by status, or show only the recommendations GAO marked as priority.',
     searchPlaceholder: 'Search GAO report number, agency, or oversight topic…',
     sourceTable: 'gao_recommendations',
     activeTab: 'default',
     filterLabel: 'Recommendation status',
-    filterOptions: topFilterOptions(rows.map((r) => r._filterVal || '')),
+    filterOptions: [
+      ...topFilterOptions(rows.map((r) => r._filterVal || '')),
+      ...(priorityCount > 0
+        ? [{ value: PRIORITY_FILTER, label: `${PRIORITY_FILTER} (${priorityCount})`, count: priorityCount }]
+        : []),
+    ],
     sourceTotalRows: ctx.tableCount('gao_recommendations'),
     scannedRows: raw.length,
     columns: [

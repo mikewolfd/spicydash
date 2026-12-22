@@ -146,15 +146,7 @@ async function loadBankruptcyFilingsExplorer(
   ctx: ExplorerLoaderContext
 ): Promise<ExplorerDataset> {
   const dataset = await loadCorporateDistressExplorer({ ...ctx, requestedTab: 'bankruptcy' });
-  return {
-    ...dataset,
-    title: 'Explore bankruptcy court filings (2022 snapshot)',
-    subtitle: 'Named federal bankruptcy dockets from the CourtListener archive snapshot.',
-    tabs: undefined,
-    activeTab: 'bankruptcy',
-    scopeNote:
-      'Archive note: CourtListener bulk bankruptcy dockets are a historical archive snapshot (through 2022). For current public-company filings, visit SEC corporate reports.',
-  };
+  return { ...dataset, tabs: undefined };
 }
 
 const OFFICIAL_DISCLOSURES_TABS: DashboardExplorerTab[] = [
@@ -181,10 +173,9 @@ async function loadOfficialFinancialDisclosuresExplorer(
   );
 }
 
-const FORMER_OFFICIALS_TABS: DashboardExplorerTab[] = [
-  { id: 'former', label: 'Former officials (LDA)', sourceTable: 'spicyentities.projected_relationships' },
-  { id: 'relationship-conflict', label: 'Source data discrepancy flags', sourceTable: 'spicyentities.projected_relationships' },
-  { id: 'revolving-door', label: 'Former federal officials', sourceTable: 'spicyentities.projected_relationships' },
+export const FORMER_OFFICIALS_TABS: DashboardExplorerTab[] = [
+  { id: 'former', label: 'Former officials', sourceTable: 'spicyentities.projected_relationships' },
+  { id: 'relationship-conflict', label: 'Records that disagree', sourceTable: 'spicyentities.projected_relationships' },
 ];
 
 async function loadFormerOfficialsExplorer(
