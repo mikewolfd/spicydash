@@ -21,27 +21,29 @@ interface DashboardPartSeed {
   id: string;
   pillar: InsightPillar;
   kicker: string;
+  /** Set when a dashboard has two parts, so a notice can say which one is missing. */
+  partTitle?: string;
 }
 
 const DASHBOARD_PART_SEEDS: readonly DashboardPartSeed[] = [
   { id: 'insight-budget', pillar: 'fiscal', kicker: 'Fiscal · CBO + Treasury' },
-  { id: 'insight-money-influence', pillar: 'money', kicker: 'Money · Senate LDA + FEC + IRS 527' },
+  { id: 'insight-money-influence', pillar: 'money', kicker: 'Money · Senate LDA + FEC + IRS 527', partTitle: 'Lobbying filings and FEC outside spending' },
   { id: 'insight-rulemaking', pillar: 'rulemaking', kicker: 'Rulemaking · OIRA + Federal Register' },
   { id: 'insight-healthcare', pillar: 'healthcare', kicker: 'Healthcare · CMS + Hospitals + SAM' },
-  { id: 'insight-revolving-door', pillar: 'ethics', kicker: 'Ethics · Witness Matches + Financial Disclosures' },
+  { id: 'insight-revolving-door', pillar: 'ethics', kicker: 'Ethics · Witness Matches + Financial Disclosures', partTitle: 'Witness appearances and financial disclosures' },
   { id: 'insight-scorecards', pillar: 'legislation', kicker: 'Legislation · Advocacy Scorecards + Congress' },
   { id: 'insight-contracting-atlas', pillar: 'fiscal', kicker: 'Fiscal · USAspending + GSA' },
   { id: 'insight-agency-lineage', pillar: 'reference', kicker: 'Reference · Agency Registry' },
   { id: 'insight-office-spending', pillar: 'fiscal', kicker: 'Fiscal · House Clerk' },
   { id: 'insight-foreign-footprint', pillar: 'ethics', kicker: 'Ethics · DOJ FARA' },
-  { id: 'insight-corporate-shadow-footprint', pillar: 'money', kicker: 'Money · Linked Records + PACs' },
-  { id: 'insight-ownership-interlocks', pillar: 'money', kicker: 'Money · SEC + Corporate Governance' },
-  { id: 'insight-nonprofit-grant-flow', pillar: 'money', kicker: 'Money · IRS Form 8872' },
-  { id: 'insight-jfc-coalitions', pillar: 'money', kicker: 'Money · FEC Committees' },
-  { id: 'insight-fec-fara-enforcement', pillar: 'money', kicker: 'Money · FEC + Senate LDA' },
-  { id: 'insight-pre-flagged-conflicts', pillar: 'ethics', kicker: 'Ethics · Linked Records' },
-  { id: 'insight-three-branch-trading', pillar: 'ethics', kicker: 'Ethics · House + Senate + OGE' },
-  { id: 'insight-judicial-recusal', pillar: 'ethics', kicker: 'Ethics · CourtListener' },
+  { id: 'insight-corporate-shadow-footprint', pillar: 'money', kicker: 'Money · Linked Records + PACs', partTitle: 'Corporate parent and committee links' },
+  { id: 'insight-ownership-interlocks', pillar: 'money', kicker: 'Money · SEC + Corporate Governance', partTitle: 'SEC 10% ownership and corporate boards' },
+  { id: 'insight-nonprofit-grant-flow', pillar: 'money', kicker: 'Money · IRS Form 8872', partTitle: 'Political organization filings (IRS 527)' },
+  { id: 'insight-jfc-coalitions', pillar: 'money', kicker: 'Money · FEC Committees', partTitle: 'Joint fundraising and leadership PACs' },
+  { id: 'insight-fec-fara-enforcement', pillar: 'money', kicker: 'Money · FEC + Senate LDA', partTitle: 'FEC legal matters and lobbying disclosures' },
+  { id: 'insight-pre-flagged-conflicts', pillar: 'ethics', kicker: 'Ethics · Linked Records', partTitle: 'Former officials and source disagreements' },
+  { id: 'insight-three-branch-trading', pillar: 'ethics', kicker: 'Ethics · House + Senate + OGE', partTitle: 'Official financial disclosure transactions' },
+  { id: 'insight-judicial-recusal', pillar: 'ethics', kicker: 'Ethics · CourtListener', partTitle: 'Judicial disclosures and travel' },
   { id: 'insight-bill-diffs', pillar: 'legislation', kicker: 'Legislation · Congress.gov' },
   { id: 'insight-hearing-intelligence', pillar: 'legislation', kicker: 'Legislation · Congressional Hearings' },
   { id: 'insight-popular-act-churn', pillar: 'legislation', kicker: 'Legislation · U.S. Code Popular Names' },
@@ -57,21 +59,22 @@ const DASHBOARD_PART_SEEDS: readonly DashboardPartSeed[] = [
 ];
 
 /**
- * Builds an empty dashboard shell. The title, card text and search words always
- * come from the catalog entry, so there is one place to edit reader copy.
+ * Builds an empty dashboard shell. Card text and search words always come from the
+ * catalog entry, and so does the title, except for one part of a two-part dashboard.
  */
 function makeDirectoryEntry(
   id: string,
   entry: DashboardCatalogEntry,
   pillar: InsightPillar,
-  kicker: string
+  kicker: string,
+  title: string = entry.title
 ): InsightDashboard {
   return {
     id,
     pillar,
     kicker,
     accentClass: 'text-ink-secondary',
-    title: entry.title,
+    title,
     cardHeadline: '',
     cardSummary: entry.cardSummary,
     cardStats: [],
@@ -83,7 +86,7 @@ function makeDirectoryEntry(
     stats: [],
     comparisonChart: {
       id: `${id}-chart`,
-      title: entry.title,
+      title,
       subtitle: entry.cardSummary,
       primarySeriesName: 'Value',
       unit: 'count',
@@ -99,10 +102,10 @@ function makeDirectoryEntry(
 
 /** Server-side building blocks; several can feed one published dashboard. */
 export const DASHBOARD_DIRECTORY_30: InsightDashboard[] = DASHBOARD_PART_SEEDS.map(
-  ({ id, pillar, kicker }) => {
+  ({ id, pillar, kicker, partTitle }) => {
     const entry = DASHBOARD_CATALOG_BY_LEGACY_ID.get(id);
     if (!entry) throw new Error(`Dashboard part ${id} belongs to no catalog entry`);
-    return makeDirectoryEntry(id, entry, pillar, kicker);
+    return makeDirectoryEntry(id, entry, pillar, kicker, partTitle);
   }
 );
 

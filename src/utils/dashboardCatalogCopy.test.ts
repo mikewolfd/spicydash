@@ -29,11 +29,19 @@ test('no dashboard card carries a typed-in record count', () => {
   }
 });
 
-test('titles and card text are written once, and planning notes are not sent', () => {
+test('published titles and card text come from the catalog, and planning notes are not sent', () => {
+  for (const d of DASHBOARD_DIRECTORY_26) assert.equal(d.title, getDashboardCatalogEntry(d.id)!.title);
   for (const d of [...DASHBOARD_DIRECTORY_30, ...DASHBOARD_DIRECTORY_26]) {
-    const entry = getDashboardCatalogEntry(d.id)!;
-    assert.equal(d.title, entry.title);
-    assert.equal(d.cardSummary, entry.cardSummary);
+    assert.equal(d.cardSummary, getDashboardCatalogEntry(d.id)!.cardSummary);
     assert.equal('taskId' in d || 'servingTable' in d, false, d.id);
+  }
+});
+
+test('the two parts of one dashboard have different names, so a notice can say which is missing', () => {
+  const titleById = new Map(DASHBOARD_DIRECTORY_30.map((d) => [d.id, d.title]));
+  for (const entry of DASHBOARD_CATALOG_26) {
+    const titles = entry.legacyIds.map((id) => titleById.get(id));
+    assert.equal(new Set(titles).size, titles.length, entry.slug);
+    if (titles.length > 1) assert.ok(!titles.includes(entry.title), entry.slug);
   }
 });
