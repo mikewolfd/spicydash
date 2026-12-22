@@ -1,0 +1,149 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { DASHBOARD_DIRECTORY_BY_ID } from '../../data/dashboardDirectory.ts';
+import type { InsightDashboard } from '../../types/entities.ts';
+import { withCardFigures } from '../dashboardSources.ts';
+import { transformCorporateDistress } from './extended/corporateDistress.ts';
+import { countStat, usdStat } from './insightStats.ts';
+import { buildCanonicalDashboardFromParts, getRequiredLegacyIdsForSlug } from './mergedInsights.ts';
+
+function seed(id: string): InsightDashboard {
+  const found = DASHBOARD_DIRECTORY_BY_ID.get(id);
+  assert.ok(found, `No directory entry for ${id}`);
+  return found;
+}
+
+const count = (key: string, label: string, value: number) =>
+  countStat({ key, label, value, plainNote: label, stafferNote: `source_table · ${key}` });
+
+function part(id: string, overrides: Partial<InsightDashboard>): InsightDashboard {
+  return {
+    ...seed(id),
+    dataSource: 'live',
+    cardHeadline: `Finding of ${id}`,
+    cardSummary: `Summary of ${id}.`,
+    takeaways: [`Takeaway of ${id}.`],
+    updatedDate: 'Dec 20, 2026',
+    tables: [],
+    stats: [{ label: 'X', value: '1', numericValue: 1, plainNote: '', stafferNote: 'source_table' }],
+    comparisonChart: {
+      id: `${id}-chart`,
+      title: `Chart of ${id}`,
+      subtitle: '',
+      primarySeriesName: 'Records',
+      unit: 'count',
+      points: [{ label: 'A', primaryValue: 2, primaryLabel: '2' }],
+    },
+    ...overrides,
+  };
+}
+
+function merge(slug: string, parts: InsightDashboard[]): InsightDashboard {
+  const merged = buildCanonicalDashboardFromParts(slug, parts[0], new Map(parts.map((p) => [p.id, p])));
+  assert.ok(merged, `${slug} was not built`);
+  return withCardFigures(merged);
+}
+
+const distress = (withoutClosingDate: number | null) =>
+  transformCorporateDistress(
+    seed('insight-corporate-distress'),
+    'r1',
+    'Dec 22, 2026',
+    {
+      rows: [
+        { form: '4', filing_date: '2023-01-12', cik: '1', is_amendment: false },
+        { form: '4', filing_date: '2024-12-18', cik: '2', is_amendment: false },
+        { form: '10-K', filing_date: '2024-02-01', cik: '2', is_amendment: false },
+      ],
+      totalRows: 3,
+      sampled: false,
+    },
+    { docketsCount: 34_653_306, date: '2022-09-19', missing: 75_389, laterDate: true, withoutClosingDate },
+    142,
+    ['Apple Inc.', 'MICROSOFT CORP']
+  );
+
+test('the bankruptcy page loads with raw counts, the right date and a real comparison', () => {
+  const page = merge('bankruptcy-filings', [distress(821_225)]);
+  assert.equal(page.cardHeadline, '34,653,306 federal bankruptcy cases are in a copy of court records made on Sep 19, 2022');
+  assert.deepEqual(
+    page.comparisonChart.points.map((p) => p.primaryValue),
+    [33_832_081, 821_225]
+  );
+  // Without closing dates in the file the page still loads, on the total alone.
+  assert.deepEqual(
+    merge('bankruptcy-filings', [distress(null)]).comparisonChart.points.map((p) => p.primaryValue),
+    [34_653_306]
+  );
+});
+
+test('the SEC page says in its headline that it covers two companies', () => {
+  const page = merge('sec-corporate-reports', [distress(null)]);
+  assert.equal(
+    page.cardHeadline,
+    'Insider trades (Form 4) make up 2 of the 3 SEC filings on record for Apple Inc. and Microsoft Corp., 2023 to 2024'
+  );
+  assert.deepEqual(page.stats.map((s) => s.label), ['SEC filings', 'SEC financial facts']);
+});
+
+test('figures are chosen by key, whatever their order or wording', () => {
+  const jfc = part('insight-jfc-coalitions', {
+    stats: [count('leadership-pacs', 'Leadership PACs', 1045), count('joint-committees', 'Joint committees', 2200)],
+  });
+  const irs = part('insight-nonprofit-grant-flow', {
+    stats: [
+      count('irs-reports', '2026 reports', 2436),
+      count('irs-organizations', 'Organizations', 695),
+      count('irs-amendments', 'Corrected reports', 151),
+      count('irs-all-reports', 'All years', 56756),
+    ],
+  });
+  const page = merge('campaign-committees-and-groups', [jfc, irs]);
+  assert.deepEqual(
+    page.stats.map((s) => [s.label, s.numericValue]),
+    [['Joint committees', 2200], ['Leadership PACs', 1045], ['Organizations', 695], ['2026 reports', 2436], ['Corrected reports', 151]]
+  );
+});
+
+test('the page keeps the chart of its main source and never plots dollars as record counts', () => {
+  const money = part('insight-money-influence', {
+    stats: [usdStat({ key: 'lobbying-in-house', label: 'In-house', value: 3_300_000_000, plainNote: '', stafferNote: 't_x' })],
+  });
+  const page = merge('lobbying-and-outside-spending', [
+    money,
+    part('insight-fec-fara-enforcement', { stats: [count('fec-matters', 'FEC legal matters', 128)] }),
+  ]);
+  assert.deepEqual(page.comparisonChart, money.comparisonChart);
+});
+
+test('the newest date wins, not the last one in the alphabet', () => {
+  const page = merge('company-ownership-and-boards', [
+    part('insight-corporate-shadow-footprint', { updatedDate: 'Nov 22, 2026' }),
+    part('insight-ownership-interlocks', { updatedDate: 'Dec 20, 2026' }),
+  ]);
+  assert.equal(page.updatedDate, 'Dec 20, 2026');
+});
+
+test('each page speaks only for its own sources', () => {
+  const table = (id: string) => ({ id, title: id, subtitle: '', columns: [], rows: [] });
+  const hearings = part('insight-hearing-intelligence', { tables: [table('hearing-witness-lobbyist-decisions')] });
+  const matches = part('insight-revolving-door', {
+    takeaways: ['Senators reported 975 stock trades.'],
+    tables: ['live-revolving-matches', 'live-senate-stock-trades', 'live-witness-organizations'].map(table),
+  });
+  const page = merge('hearings-and-witnesses', [hearings, matches]);
+  assert.doesNotMatch([page.plainSummary, ...page.takeaways].join(' '), /stock trades/);
+  // The same matches are not listed twice, and stock trades are on the disclosures page.
+  assert.deepEqual(page.tables.map((t) => t.id), ['hearing-witness-lobbyist-decisions', 'live-witness-organizations']);
+  const disclosures = merge('official-financial-disclosures', [part('insight-three-branch-trading', {}), matches]);
+  assert.deepEqual(disclosures.tables.map((t) => t.id), ['live-senate-stock-trades']);
+  assert.ok(getRequiredLegacyIdsForSlug('official-financial-disclosures').includes('insight-revolving-door'));
+});
+
+test('text never mentions a source that did not load', () => {
+  const page = merge('campaign-committees-and-groups', [
+    part('insight-nonprofit-grant-flow', { cardSummary: 'Political groups filed 2,436 reports.' }),
+  ]);
+  assert.equal(page.plainSummary, 'Political groups filed 2,436 reports.');
+  assert.equal(page.cardHeadline, 'Finding of insight-nonprofit-grant-flow');
+});

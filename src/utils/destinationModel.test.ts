@@ -151,7 +151,6 @@ test('Dashboard searches survive Back and reload including empty queries and voc
 test('B1 and B4: home, search, and profile URL states round-trip and unknown paths become not-found', () => {
   const homeRoute = {
     kind: 'home' as const,
-    pillar: 'money' as const,
     stream: 'legislation' as const,
     allDashboards: true,
     allFeed: true,
@@ -175,7 +174,38 @@ test('B1 and B4: home, search, and profile URL states round-trip and unknown pat
   };
   assert.deepEqual(parseAppHashRoute(buildAppRouteHash(archetypeRoute)), archetypeRoute);
 
+  // Read by a link that no longer means anything; the page opens as usual.
+  assert.deepEqual(parseAppHashRoute('#/?pillar=money'), { kind: 'home' });
+  assert.deepEqual(parseAppHashRoute('#/activity?stream=nonsense'), { kind: 'activity' });
+  assert.equal(parseAppHashRoute('#/topics/extra')?.kind, 'not-found');
+  assert.equal(parseAppHashRoute('#/dashboard/%E0%A4%A')?.kind, 'not-found');
   assert.equal(parseAppHashRoute('#/does-not-exist')?.kind, 'not-found');
   assert.equal(parseAppHashRoute('#/entity/not-an-archetype/123')?.kind, 'not-found');
   assert.equal(parseAppHashRoute('#/entity/federal-agency/%E0%A4%A')?.kind, 'not-found');
+});
+
+test('a dashboard link and the address bar give the same URL for the same view', () => {
+  const views = [
+    undefined,
+    { query: '', filter: 'all' },
+    { query: '', filter: 'VA', tab: 'leases' },
+    { query: 'solar ', filter: 'all', sort: 'sqft', dir: 'desc' as const, page: 3 },
+  ];
+  for (const explorer of views) {
+    const link = buildDestinationHref({ kind: 'dashboard', insightId: 'awards-and-leases', explorer });
+    assert.equal(buildAppRouteHash({ kind: 'insight', insightId: 'awards-and-leases', explorer }), link);
+  }
+  assert.equal(
+    buildAppRouteHash({ kind: 'insight', insightId: 'awards-and-leases', explorer: { query: '', filter: 'VA' } }),
+    '#/dashboard/awards-and-leases?filter=VA'
+  );
+});
+
+test('a question mark inside a hand-typed address stays in the search text', () => {
+  assert.deepEqual(parseAppHashRoute('#/search?q=what is EPA?'), { kind: 'results', query: 'what is EPA?' });
+  assert.deepEqual(parseAppHashRoute('#/dashboard/gao-recommendations?q=why?&tab=x'), {
+    kind: 'insight',
+    insightId: 'gao-recommendations',
+    explorer: { query: 'why?', filter: 'all', tab: 'x' },
+  });
 });

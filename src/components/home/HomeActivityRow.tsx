@@ -2,19 +2,30 @@ import { getStableDashboardTitle } from '../../data/dashboardDirectory';
 import type { CivicDestination } from '../../types/navigation';
 import type { InsightDashboard, LiveActivityItem } from '../../types/entities';
 import {
+  isMostlyUppercase,
+  normalizeCaseName,
+  normalizeHearingTitle,
+} from '../../utils/displayNormalization';
+import {
   formatActivityRowType,
   formatReadableDate,
 } from '../../utils/homepageFormatting';
 import { ActionDestination } from '../ActionDestination';
 import { GlossaryText } from '../ui/TermDef';
 
-function resolveActivityDestination(item: LiveActivityItem): CivicDestination {
+/** Sources often send titles in capitals; case names use the same format as case profiles. */
+function formatActivityTitle(item: LiveActivityItem): string {
+  if (item.stream === 'courts') return normalizeCaseName(item.title);
+  return isMostlyUppercase(item.title) ? normalizeHearingTitle(item.title) : item.title;
+}
+
+function resolveActivityDestination(item: LiveActivityItem, title: string): CivicDestination {
   if (item.targetArchetype === 'executive-order' && item.targetKey) {
     return {
       kind: 'archetype',
       archetype: 'executive-order',
       key: item.targetKey,
-      label: item.title,
+      label: title,
     };
   }
   if (item.externalUrl) {
@@ -22,7 +33,7 @@ function resolveActivityDestination(item: LiveActivityItem): CivicDestination {
       kind: 'external',
       url: item.externalUrl,
       publisher: item.externalLabel ?? 'Official source',
-      label: `${item.title} (${item.externalLabel ?? 'Official source'})`,
+      label: `${title} (${item.externalLabel ?? 'Official source'})`,
     };
   }
   if (item.targetArchetype && item.targetKey) {
@@ -30,7 +41,7 @@ function resolveActivityDestination(item: LiveActivityItem): CivicDestination {
       kind: 'archetype',
       archetype: item.targetArchetype,
       key: item.targetKey,
-      label: item.title,
+      label: title,
     };
   }
   return { kind: 'none' };
@@ -44,7 +55,8 @@ interface HomeActivityRowProps {
 export function HomeActivityRow({ item, insightsById }: HomeActivityRowProps) {
   const rowType = formatActivityRowType(item.ddkTable, item.stream);
   const readableDate = formatReadableDate(item.date);
-  const primaryDest = resolveActivityDestination(item);
+  const title = formatActivityTitle(item);
+  const primaryDest = resolveActivityDestination(item, title);
   const targetInsight = item.targetInsightId
     ? insightsById.get(item.targetInsightId)
     : undefined;
@@ -84,7 +96,7 @@ export function HomeActivityRow({ item, insightsById }: HomeActivityRowProps) {
         <h3 className="font-editorial font-normal text-lg leading-snug text-ink">
           <ActionDestination
             destination={primaryDest}
-            text={item.title}
+            text={title}
             className="text-left"
           />
         </h3>
@@ -122,6 +134,7 @@ export function HomeActivityRow({ item, insightsById }: HomeActivityRowProps) {
                   destination={{
                     kind: 'dashboard',
                     insightId: item.targetInsightId,
+                    explorer: item.targetExplorer,
                   }}
                   text={targetInsightTitle}
                   className="font-medium"

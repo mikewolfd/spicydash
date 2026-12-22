@@ -2,15 +2,26 @@ import type { TableVisualConfig } from '../../types/visualizations';
 import { BubbleScatterVisual } from './visualizers/BubbleScatterVisual';
 import { CoverageGridVisual } from './visualizers/CoverageGridVisual';
 import { DumbbellVisual } from './visualizers/DumbbellVisual';
-import { RangeBarVisual } from './visualizers/RangeBarVisual';
 import { RankedBarVisual } from './visualizers/RankedBarVisual';
 import { StackedSplitVisual } from './visualizers/StackedSplitVisual';
-import { ThresholdBarsVisual } from './visualizers/ThresholdBarsVisual';
 
 interface TableVisualizerProps {
   title?: string;
   visual: TableVisualConfig;
   onOpenRecordId?: (recordId: string) => void;
+}
+
+const DRAWN_KINDS = new Set<TableVisualConfig['kind']>([
+  'ranked-bar',
+  'stacked-split',
+  'bubble-scatter',
+  'dumbbell',
+  'coverage-grid',
+]);
+
+/** Whether a table's chart can be drawn. If not, the table shows its rows instead. */
+export function canDrawVisual(visual: TableVisualConfig | undefined): boolean {
+  return Boolean(visual && DRAWN_KINDS.has(visual.kind));
 }
 
 export function TableVisualizer({
@@ -57,27 +68,6 @@ export function TableVisualizer({
           items={visual.items}
         />
       );
-    case 'range-bar':
-      return (
-        <RangeBarVisual
-          title={title}
-          minBound={visual.minBound}
-          maxBound={visual.maxBound}
-          ticks={visual.ticks}
-          legend={visual.legend}
-          items={visual.items}
-        />
-      );
-    case 'threshold-bars':
-      return (
-        <ThresholdBarsVisual
-          title={title}
-          thresholdValue={visual.thresholdValue}
-          thresholdLabel={visual.thresholdLabel}
-          unitLabel={visual.unitLabel}
-          items={visual.items}
-        />
-      );
     case 'coverage-grid':
       return (
         <CoverageGridVisual
@@ -85,5 +75,7 @@ export function TableVisualizer({
           onOpenRecordId={onOpenRecordId}
         />
       );
+    default:
+      return null;
   }
 }

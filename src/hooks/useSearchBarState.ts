@@ -3,14 +3,20 @@ import type { EntityArchetypeId } from '../types/navigation';
 import type {
   InsightDashboard,
   LiveSearchMatch,
+  MultiCatalogSearchResponse,
   TopicLens,
 } from '../types/entities';
-import { fetchMultiCatalogSearch } from '../utils/multiCatalogClient';
+import { sanitizeExternalUrl } from '../utils/civicPrimitives';
 import { detectQueryIntent } from '../utils/resolver';
 import { lookupSearchAlias } from '../utils/searchIntelligence';
 import { matchesBoundaryAwareQuery, matchesDashboard } from '../utils/searchMatching';
-import { classifyFetchError } from '../utils/userSafeError';
+import { classifyFetchError, type SafeErrorInfo } from '../utils/userSafeError';
+import { useIsPhone } from './useMediaQuery';
+import { loadSearch, readLoadedSearch } from './searchRequests';
 import { useSlowLoading } from './useSlowLoading';
+
+const MIN_QUERY_CHARS = 2;
+const NO_MATCHES: LiveSearchMatch[] = [];
 
 export type SearchDropdownItem =
   | {
@@ -160,6 +166,74 @@ function buildSearchSuggestions(
   return items.slice(0, 8);
 }
 
+/**
+ * Record matches for the text in the box. The answer is tied to its text, so a
+ * late answer to older text is never shown.
+ */
+function useSuggestedRecords(trimmed: string, open: boolean) {
+  const [answer, setAnswer] = useState<{
+    query: string;
+    response?: MultiCatalogSearchResponse;
+    error?: SafeErrorInfo;
+  } | null>(null);
+  const current = useMemo(() => {
+    if (answer?.query === trimmed) return answer;
+    const loaded = trimmed.length >= MIN_QUERY_CHARS ? readLoadedSearch(trimmed) : undefined;
+    return loaded ? { query: trimmed, response: loaded } : null;
+  }, [answer, trimmed]);
+  const isPending = open && trimmed.length >= MIN_QUERY_CHARS && current === null;
+
+  useEffect(() => {
+    if (!isPending) return;
+    let active = true;
+    const timer = setTimeout(() => {
+      loadSearch(trimmed)
+        .then((response) => {
+          if (active) setAnswer({ query: trimmed, response });
+        })
+        .catch((err: unknown) => {
+          console.warn('[useSearchBarState] suggestions failed:', err);
+          if (active) {
+            setAnswer({ query: trimmed, error: classifyFetchError(err, 'instant suggestions') });
+          }
+        });
+    }, 180);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [trimmed, isPending]);
+
+  return {
+    matches: current?.response?.matches ?? NO_MATCHES,
+    correction: current?.response?.correction ?? null,
+    error: current?.error ?? null,
+    isPending,
+    retry: () => setAnswer(null),
+  };
+}
+
+/** Text for the screen-reader status line under the search box. */
+function buildLiveAnnouncement(args: {
+  hasText: boolean;
+  canLookUp: boolean;
+  count: number;
+  error: string | null;
+  isPending: boolean;
+  isSlow: boolean;
+  correctionLabel: string | null;
+}): string {
+  if (!args.hasText) return '';
+  if (args.error) return args.error;
+  if (args.count > 0) {
+    const noun = args.count === 1 ? 'suggestion' : 'suggestions';
+    const correction = args.correctionLabel ? ` ${args.correctionLabel}.` : '';
+    return `${args.count} ${noun} available.${correction} Use up and down arrows to review.`;
+  }
+  if (args.isPending) return args.isSlow ? 'Still loading suggestions.' : 'Looking for suggestions.';
+  return args.canLookUp ? 'No instant suggestions. Press Enter to search all records.' : '';
+}
+
 export function useSearchBarState({
   value,
   insights,
@@ -172,129 +246,53 @@ export function useSearchBarState({
   onSelectArchetype,
 }: UseSearchBarStateOptions) {
   const [open, setOpen] = useState(false);
-  const [activeIndex, setActiveIndex] = useState(-1);
-  const [liveMatches, setLiveMatches] = useState<LiveSearchMatch[]>([]);
-  const [correctionLabel, setCorrectionLabel] = useState<string | null>(null);
-  const [suggestionsLoading, setSuggestionsLoading] = useState(false);
-  const [suggestionsError, setSuggestionsError] = useState<string | null>(null);
-  const [suggestionsRetryable, setSuggestionsRetryable] = useState(true);
-  const suggestionsSlow = useSlowLoading(suggestionsLoading);
-  const [retryNonce, setRetryNonce] = useState(0);
-  const [isCompactViewport, setIsCompactViewport] = useState(() =>
-    typeof window !== 'undefined' ? window.innerWidth < 640 : false
-  );
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const isPhone = useIsPhone();
   const containerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const suppressFocusOpenRef = useRef(false);
-  const lastFetchedQueryRef = useRef<string>('');
-
-  useEffect(() => {
-    if (typeof window === 'undefined' || !window.matchMedia) return;
-    const mq = window.matchMedia('(max-width: 639px)');
-    const sync = () => setIsCompactViewport(mq.matches);
-    sync();
-    mq.addEventListener('change', sync);
-    return () => mq.removeEventListener('change', sync);
-  }, []);
 
   const resolvedPlaceholder =
-    placeholder ??
-    (isCompactViewport
-      ? 'Name or ID'
-      : 'Name, topic, law, agency or federal ID');
+    placeholder ?? (isPhone ? 'Name or ID' : 'Name, topic, law, agency or federal ID');
 
   const trimmed = value.trim();
   const intent = detectQueryIntent(value);
-
-  useEffect(() => {
-    setActiveIndex(-1);
-    if (!open || trimmed.length < 2) {
-      if (trimmed.length < 2) {
-        lastFetchedQueryRef.current = '';
-        setLiveMatches([]);
-        setCorrectionLabel(null);
-        setSuggestionsError(null);
-        setSuggestionsRetryable(true);
-      }
-      setSuggestionsLoading(false);
-      return;
-    }
-    const fetchKey = `${trimmed}::${retryNonce}`;
-    if (lastFetchedQueryRef.current === fetchKey) {
-      setSuggestionsLoading(false);
-      return;
-    }
-    setLiveMatches([]);
-    setCorrectionLabel(null);
-    setSuggestionsError(null);
-    setSuggestionsRetryable(true);
-    const controller = new AbortController();
-    let active = true;
-    setSuggestionsLoading(true);
-    const timer = setTimeout(() => {
-      fetchMultiCatalogSearch(trimmed, controller.signal)
-        .then((res) => {
-          if (!active) return;
-          lastFetchedQueryRef.current = fetchKey;
-          setLiveMatches(res.matches.slice(0, 6));
-          setCorrectionLabel(
-            res.correction
-              ? `Showing suggestions for “${res.correction.correctedQuery}”`
-              : null
-          );
-          setSuggestionsError(null);
-        })
-        .catch((err) => {
-          if (active && !controller.signal.aborted) {
-            const info = classifyFetchError(err, 'instant suggestions');
-            setLiveMatches([]);
-            setCorrectionLabel(null);
-            setSuggestionsError(info.userMessage);
-            setSuggestionsRetryable(info.retryable);
-          }
-        })
-        .finally(() => {
-          if (active && !controller.signal.aborted) {
-            setSuggestionsLoading(false);
-          }
-        });
-    }, 180);
-    return () => {
-      active = false;
-      controller.abort();
-      clearTimeout(timer);
-    };
-  }, [trimmed, open, retryNonce]);
+  const lookup = useSuggestedRecords(trimmed, open);
+  const suggestionsSlow = useSlowLoading(lookup.isPending);
+  const suggestionsError = lookup.error?.userMessage ?? null;
+  const correctionLabel = lookup.correction
+    ? `Showing suggestions for “${lookup.correction.correctedQuery}”`
+    : null;
 
   const suggestions = useMemo<SearchDropdownItem[]>(
-    () => buildSearchSuggestions(trimmed, liveMatches, insights, topics),
-    [trimmed, liveMatches, insights, topics]
+    () => buildSearchSuggestions(trimmed, lookup.matches, insights, topics),
+    [trimmed, lookup.matches, insights, topics]
   );
 
   const showDropdown =
     open &&
     trimmed.length > 0 &&
     (suggestions.length > 0 || Boolean(suggestionsError) || suggestionsSlow);
-  const clampedActiveIndex =
-    showDropdown && activeIndex >= 0 && activeIndex < suggestions.length
-      ? activeIndex
-      : -1;
-  const activeOptionId =
-    clampedActiveIndex >= 0
-      ? `${listboxId}-opt-${clampedActiveIndex}`
-      : undefined;
+  const showListbox = showDropdown && suggestions.length > 0;
+  // The highlight follows the item, not its row, so rows arriving above it cannot swap it
+  const activeIndex =
+    showListbox && activeId ? suggestions.findIndex((item) => item.id === activeId) : -1;
+  const activeOptionId = activeIndex >= 0 ? `${listboxId}-opt-${activeIndex}` : undefined;
 
-  const liveAnnouncement = !open || trimmed.length === 0
-    ? ''
-    : suggestionsError
-      ? suggestionsError
-      : suggestions.length > 0
-        ? `${suggestions.length} ${suggestions.length === 1 ? 'suggestion' : 'suggestions'} available.${correctionLabel ? ` ${correctionLabel}.` : ''} Use up and down arrows to review.`
-        : suggestionsSlow
-          ? 'Still loading suggestions.'
-          : trimmed.length >= 2
-            ? 'No instant suggestions. Press Enter to search all records.'
-            : '';
+  const liveAnnouncement = buildLiveAnnouncement({
+    hasText: open && trimmed.length > 0,
+    canLookUp: trimmed.length >= MIN_QUERY_CHARS,
+    count: suggestions.length,
+    error: suggestionsError,
+    isPending: lookup.isPending,
+    isSlow: suggestionsSlow,
+    correctionLabel,
+  });
+
+  function close() {
+    setOpen(false);
+    setActiveId(null);
+  }
 
   useEffect(() => {
     function handleOutsideClick(e: MouseEvent) {
@@ -303,7 +301,7 @@ export function useSearchBarState({
         !containerRef.current.contains(e.target as Node)
       ) {
         setOpen(false);
-        setActiveIndex(-1);
+        setActiveId(null);
       }
     }
     document.addEventListener('mousedown', handleOutsideClick);
@@ -311,9 +309,15 @@ export function useSearchBarState({
   }, []);
 
   function selectSuggestion(item: SearchDropdownItem) {
-    setOpen(false);
-    setActiveIndex(-1);
-    if (item.kind === 'archetype' && onSelectArchetype) {
+    close();
+    if (item.kind === 'archetype' && item.externalUrl) {
+      // The same place a click on this row goes to
+      if (item.externalUrl.startsWith('#/')) window.location.hash = item.externalUrl;
+      else {
+        const url = sanitizeExternalUrl(item.externalUrl);
+        if (url) window.open(url, '_blank', 'noopener,noreferrer');
+      }
+    } else if (item.kind === 'archetype' && onSelectArchetype) {
       onSelectArchetype(item.archetype, item.entityKey, item.title);
     } else if (item.kind === 'insight' && onSelectInsight) {
       onSelectInsight(item.insight);
@@ -332,47 +336,47 @@ export function useSearchBarState({
     setOpen(true);
   }
 
+  function moveHighlight(step: 1 | -1) {
+    if (suggestions.length === 0) return;
+    const from = activeIndex < 0 && step === -1 ? 0 : activeIndex;
+    const next = (from + step + suggestions.length) % suggestions.length;
+    setActiveId(suggestions[next].id);
+  }
+
   function handleKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
     if (event.key === 'Tab') {
-      setOpen(false);
-      setActiveIndex(-1);
+      close();
       return;
     }
     if (!showDropdown) {
       if (event.key === 'ArrowDown' && trimmed.length > 0) {
         event.preventDefault();
         setOpen(true);
-        setActiveIndex(0);
+        setActiveId(suggestions[0]?.id ?? null);
       }
       return;
     }
     if (event.key === 'Escape') {
       event.preventDefault();
-      setOpen(false);
-      setActiveIndex(-1);
+      close();
       if (document.activeElement !== inputRef.current) {
         suppressFocusOpenRef.current = true;
         inputRef.current?.focus();
       }
-    } else if (event.key === 'ArrowDown') {
+    } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault();
-      setActiveIndex((prev) => (prev + 1) % suggestions.length);
-    } else if (event.key === 'ArrowUp') {
+      moveHighlight(event.key === 'ArrowDown' ? 1 : -1);
+    } else if (event.key === 'Enter' && activeIndex >= 0) {
       event.preventDefault();
-      setActiveIndex((prev) =>
-        prev <= 0 ? suggestions.length - 1 : prev - 1
-      );
-    } else if (event.key === 'Enter' && clampedActiveIndex >= 0) {
-      event.preventDefault();
-      selectSuggestion(suggestions[clampedActiveIndex]);
+      selectSuggestion(suggestions[activeIndex]);
     }
   }
 
   return {
-    open,
-    setOpen,
-    activeIndex: clampedActiveIndex,
-    setActiveIndex,
+    openList: () => setOpen(true),
+    close,
+    activeIndex,
+    setActiveId,
     activeOptionId,
     containerRef,
     inputRef,
@@ -381,12 +385,12 @@ export function useSearchBarState({
     correctionLabel,
     liveAnnouncement,
     suggestions,
-    suggestionsLoading,
     suggestionsSlow,
     suggestionsError,
-    suggestionsRetryable,
-    retrySuggestions: () => setRetryNonce((n) => n + 1),
+    suggestionsRetryable: lookup.error?.retryable ?? true,
+    retrySuggestions: lookup.retry,
     showDropdown,
+    showListbox,
     selectSuggestion,
     handleFocus,
     handleKeyDown,

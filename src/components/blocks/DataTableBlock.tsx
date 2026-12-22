@@ -18,11 +18,11 @@ import { Card } from '../ui/Card';
 import { ResponsiveDataTable } from '../ui/ResponsiveDataTable';
 import { GlossaryText } from '../ui/TermDef';
 import { RecordList } from './RecordList';
-import { TableVisualizer } from './TableVisualizers';
+import { canDrawVisual, TableVisualizer } from './TableVisualizers';
 import { DataTableCell } from './table/DataTableCell';
 import { DataTableToolbar } from './table/DataTableToolbar';
+import { sortTableRows } from './table/sortTableRows';
 
-const collator = new Intl.Collator('en-US', { numeric: true, sensitivity: 'base' });
 const PHONE_INITIAL_ROWS = 10;
 const PHONE_PAGE_STEP = 10;
 
@@ -44,7 +44,7 @@ export function DataTableBlock({
   onInspectTrail,
 }: DataTableBlockProps) {
   const isPhone = useIsPhone();
-  const hasVisual = Boolean(section.visual);
+  const hasVisual = canDrawVisual(section.visual);
   const paramPrefix = makeWidgetParamPrefix(section.id, 'tb');
   const defaultViewMode: 'visual' | 'table' = hasVisual ? 'visual' : 'table';
   const [rawViewMode, setRawViewMode] = useUrlWidgetParam(
@@ -86,17 +86,7 @@ export function DataTableBlock({
         )
       : section.rows;
 
-    if (!sortCol) return filtered;
-
-    return [...filtered].sort((a, b) => {
-      const av = a.sortValues?.[sortCol] ?? a.cells[sortCol] ?? '';
-      const bv = b.sortValues?.[sortCol] ?? b.cells[sortCol] ?? '';
-      if (typeof av === 'number' && typeof bv === 'number') {
-        return sortDir === 'asc' ? av - bv : bv - av;
-      }
-      const order = collator.compare(String(av), String(bv));
-      return sortDir === 'asc' ? order : -order;
-    });
+    return sortCol ? sortTableRows(filtered, sortCol, sortDir) : filtered;
   }, [section.rows, section.columns, sortCol, sortDir, filterText]);
 
   const renderedRows = isPhone ? visibleRows.slice(0, phoneVisibleCount) : visibleRows;
@@ -130,8 +120,9 @@ export function DataTableBlock({
     if (sortCol === colKey) {
       setSortDir(sortDir === 'desc' ? 'asc' : 'desc');
     } else {
+      const isNumeric = section.columns.find((c) => c.key === colKey)?.align === 'right';
       setSortCol(colKey);
-      setSortDir('desc');
+      setSortDir(isNumeric ? 'desc' : 'asc');
     }
   }
 
@@ -199,7 +190,9 @@ export function DataTableBlock({
               label: col.label,
               mono: col.mono,
               fullWidth: col.fullWidth,
-              render: (row) => <DataTableCell row={row} col={col} colIdx={colIdx} />,
+              render: (row) => (
+                <DataTableCell row={row} col={col} colIdx={colIdx} linkKnownIdColumns />
+              ),
             }))}
           />
         </div>
@@ -212,7 +205,7 @@ export function DataTableBlock({
             emptyText={emptyText}
             sortCol={sortCol}
             sortDir={sortDir}
-            onSort={handleSort}
+            onSort={isPhone ? undefined : handleSort}
             hasRowAction={hasRowDestinations}
             columns={section.columns.map((col, colIdx) => ({
               key: col.key,
@@ -224,7 +217,13 @@ export function DataTableBlock({
               isWideText: Boolean(col.fullWidth),
               hasValue: (row) => Boolean(row.cells[col.key] || row.cellSubtext?.[col.key]),
               renderCell: (row, rowIdx) => (
-                <DataTableCell row={row} col={col} colIdx={colIdx} rowNumber={rowIdx + 1} />
+                <DataTableCell
+                  row={row}
+                  col={col}
+                  colIdx={colIdx}
+                  rowNumber={rowIdx + 1}
+                  linkKnownIdColumns
+                />
               ),
             }))}
             renderRowAction={(row) =>

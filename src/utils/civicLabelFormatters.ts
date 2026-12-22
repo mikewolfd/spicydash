@@ -1,8 +1,9 @@
 /**
  * Domain label formatters for administrations, bill versions, stock actions,
- * courts, FEC matters, SEC reported values, and relationship date contexts.
+ * courts, FEC matters, and SEC reported values.
  */
 import { formatOrdinal } from './civicPrimitives.ts';
+import { FEDERAL_COURT_LABELS } from './federalCourtLabels.ts';
 import { isMostlyUppercase, normalizeDisplayName } from './displayNormalization.ts';
 
 export function formatAdministrationTag(raw: string | null | undefined): string {
@@ -28,6 +29,7 @@ export function formatAdministrationTag(raw: string | null | undefined): string 
   return stripped ? `${stripped} Administration` : 'White House';
 }
 
+/** The version codes of the Government Publishing Office, and the longer names some sources use. */
 const BILL_VERSION_LABELS: Record<string, string> = {
   ih: 'Introduced (House)',
   is: 'Introduced (Senate)',
@@ -48,6 +50,43 @@ const BILL_VERSION_LABELS: Record<string, string> = {
   cph: 'Considered and passed (House)',
   cps: 'Considered and passed (Senate)',
   pl: 'Public law',
+  'held-at-desk-senate': 'Held at desk (Senate)',
+  'returned-to-the-house-by-unanimous-consent': 'Returned to the House by unanimous consent',
+  ah: 'Amendment ordered printed (House)',
+  as: 'Amendment ordered printed (Senate)',
+  ash: 'Additional sponsors (House)',
+  sas: 'Additional sponsors (Senate)',
+  cdh: 'Committee discharged (House)',
+  cds: 'Committee discharged (Senate)',
+  eph: 'Engrossed and deemed passed (House)',
+  fah: 'Failed amendment (House)',
+  fph: 'Failed passage (House)',
+  fps: 'Failed passage (Senate)',
+  hdh: 'Held at desk (House)',
+  hds: 'Held at desk (Senate)',
+  iph: 'Indefinitely postponed (House)',
+  ips: 'Indefinitely postponed (Senate)',
+  lth: 'Laid on table (House)',
+  lts: 'Laid on table (Senate)',
+  oph: 'Ordered printed (House)',
+  ops: 'Ordered printed (Senate)',
+  pap: 'Printed as passed',
+  pav: 'Previous action vitiated',
+  pwah: 'Ordered printed with House amendment',
+  rah: 'Referred with amendments (House)',
+  ras: 'Referred with amendments (Senate)',
+  rch: 'Reference change (House)',
+  rcs: 'Reference change (Senate)',
+  rdh: 'Received in House',
+  rds: 'Received in Senate',
+  reah: 'Re-engrossed amendment (House)',
+  res: 'Re-engrossed amendment (Senate)',
+  renr: 'Re-enrolled bill',
+  rih: 'Referral instructions (House)',
+  ris: 'Referral instructions (Senate)',
+  rth: 'Referred to committee (House)',
+  rts: 'Referred to committee (Senate)',
+  sc: 'Sponsor change',
   'introduced-in-house': 'Introduced (House)',
   'introduced-in-senate': 'Introduced (Senate)',
   'reported-in-house': 'Reported (House)',
@@ -124,114 +163,13 @@ export function formatFecMatterType(raw: string | null | undefined): string {
   return map[key] ?? normalizeDisplayName(key.replace(/_/g, ' '));
 }
 
-const FEDERAL_COURT_LABELS: Record<string, string> = {
-  scotus: 'U.S. Supreme Court',
-  cadc: 'D.C. Circuit',
-  cafc: 'Federal Circuit',
-  dcd: 'U.S. District Court, D.C.',
-  nysd: 'S.D.N.Y.',
-  nyed: 'E.D.N.Y.',
-  cand: 'N.D. Cal.',
-  cacd: 'C.D. Cal.',
-  txsd: 'S.D. Tex.',
-  txnd: 'N.D. Tex.',
-  ilnd: 'N.D. Ill.',
-  flsd: 'S.D. Fla.',
-  vaed: 'E.D. Va.',
-  almb: 'Bankr. M.D. Ala.',
-  alnb: 'Bankr. N.D. Ala.',
-  alsb: 'Bankr. S.D. Ala.',
-  arb: 'Bankr. D. Ariz.',
-  areb: 'Bankr. E.D. Ark.',
-  arwb: 'Bankr. W.D. Ark.',
-  azb: 'Bankr. D. Ariz.',
-  cacb: 'Bankr. C.D. Cal.',
-  caeb: 'Bankr. E.D. Cal.',
-  canb: 'Bankr. N.D. Cal.',
-  casb: 'Bankr. S.D. Cal.',
-  cob: 'Bankr. D. Colo.',
-  ctb: 'Bankr. D. Conn.',
-  deb: 'Bankr. D. Del.',
-  flmb: 'Bankr. M.D. Fla.',
-  flnb: 'Bankr. N.D. Fla.',
-  flsb: 'Bankr. S.D. Fla.',
-  gamb: 'Bankr. M.D. Ga.',
-  ganb: 'Bankr. N.D. Ga.',
-  gasb: 'Bankr. S.D. Ga.',
-  hib: 'Bankr. D. Haw.',
-  ianb: 'Bankr. N.D. Iowa',
-  iasb: 'Bankr. S.D. Iowa',
-  idb: 'Bankr. D. Idaho',
-  ilcb: 'Bankr. C.D. Ill.',
-  ilnb: 'Bankr. N.D. Ill.',
-  ilsb: 'Bankr. S.D. Ill.',
-  innb: 'Bankr. N.D. Indiana',
-  insb: 'Bankr. S.D. Indiana',
-  ksb: 'Bankr. D. Kan.',
-  kyeb: 'Bankr. E.D. Ky.',
-  kywb: 'Bankr. W.D. Ky.',
-  laeb: 'Bankr. E.D. La.',
-  lamb: 'Bankr. M.D. La.',
-  lawb: 'Bankr. W.D. La.',
-  mab: 'Bankr. D. Mass.',
-  mdb: 'Bankr. D. Md.',
-  meb: 'Bankr. D. Me.',
-  mib: 'Bankr. E.D. Mich.',
-  mieb: 'Bankr. E.D. Mich.',
-  miwb: 'Bankr. W.D. Mich.',
-  mnb: 'Bankr. D. Minn.',
-  moeb: 'Bankr. E.D. Mo.',
-  mowb: 'Bankr. W.D. Mo.',
-  msnb: 'Bankr. N.D. Miss.',
-  mssb: 'Bankr. S.D. Miss.',
-  mtb: 'Bankr. D. Mont.',
-  nceb: 'Bankr. E.D.N.C.',
-  ncmb: 'Bankr. M.D.N.C.',
-  ncwb: 'Bankr. W.D.N.C.',
-  nebraskab: 'Bankr. D. Neb.',
-  nhb: 'Bankr. D.N.H.',
-  njb: 'Bankr. D.N.J.',
-  nmb: 'Bankr. D.N.M.',
-  nvb: 'Bankr. D. Nev.',
-  nyeb: 'Bankr. E.D.N.Y.',
-  nynb: 'Bankr. N.D.N.Y.',
-  nysb: 'Bankr. S.D.N.Y.',
-  nywb: 'Bankr. W.D.N.Y.',
-  ohnb: 'Bankr. N.D. Ohio',
-  ohsb: 'Bankr. S.D. Ohio',
-  okeb: 'Bankr. E.D. Okla.',
-  oknb: 'Bankr. N.D. Okla.',
-  okwb: 'Bankr. W.D. Okla.',
-  orb: 'Bankr. D. Or.',
-  paeb: 'Bankr. E.D. Pa.',
-  pamb: 'Bankr. M.D. Pa.',
-  pawb: 'Bankr. W.D. Pa.',
-  prb: 'Bankr. D.P.R.',
-  rib: 'Bankr. D.R.I.',
-  scb: 'Bankr. D.S.C.',
-  tneb: 'Bankr. E.D. Tenn.',
-  tnmb: 'Bankr. M.D. Tenn.',
-  tnwb: 'Bankr. W.D. Tenn.',
-  txeb: 'Bankr. E.D. Tex.',
-  txnb: 'Bankr. N.D. Tex.',
-  txsb: 'Bankr. S.D. Tex.',
-  txwb: 'Bankr. W.D. Tex.',
-  utb: 'Bankr. D. Utah',
-  vaeb: 'Bankr. E.D. Va.',
-  vawb: 'Bankr. W.D. Va.',
-  waeb: 'Bankr. E.D. Wash.',
-  wawb: 'Bankr. W.D. Wash.',
-  wieb: 'Bankr. E.D. Wis.',
-  wiwb: 'Bankr. W.D. Wis.',
-  wvnb: 'Bankr. N.D. W. Va.',
-  wvsb: 'Bankr. S.D. W. Va.',
-};
-
 export function formatCourtName(raw: string | null | undefined): string {
   const cleaned = String(raw ?? '').replace(/\s+/g, ' ').trim();
   if (!cleaned) return 'Federal court';
   const lower = cleaned.toLowerCase();
-  if (FEDERAL_COURT_LABELS[lower]) return FEDERAL_COURT_LABELS[lower];
+  const known = FEDERAL_COURT_LABELS.get(lower);
+  if (known) return known;
+  if (/^[a-z]{2,8}\d{0,2}$/.test(cleaned)) return `Federal court (code ${cleaned.toUpperCase()})`;
   if (isMostlyUppercase(cleaned)) {
     return normalizeDisplayName(cleaned)
       .replace(/\b([NSEWM])\.d\./g, (_, d: string) => `${d}.D.`)
@@ -256,14 +194,26 @@ const NOS_CODE_LABELS: Record<string, string> = {
 
 export function formatNatureOfSuit(raw: string | null | undefined): string {
   const cleaned = String(raw ?? '').replace(/\s+/g, ' ').trim();
-  if (!cleaned) return 'Administrative review';
+  if (!cleaned) return 'Not listed';
   if (NOS_CODE_LABELS[cleaned]) return NOS_CODE_LABELS[cleaned];
+  if (/^\d{3}$/.test(cleaned)) return `Suit type ${cleaned}`;
   const m = cleaned.match(/^(\d{3})\s+(.+)$/);
   if (m) {
     const label = m[2].replace(/^Other Statutes:\s*/i, '').trim();
     return label || NOS_CODE_LABELS[m[1]] || cleaned;
   }
   return cleaned;
+}
+
+/** Turns an XBRL unit code into a word a reader knows, or '' when the number stands alone. */
+function describeXbrlUnit(unit: string): string {
+  const name = unit.replace(/^\w+:/, '');
+  if (/^(?:pure|number|ratio)$/i.test(name)) return '';
+  if (/^[A-Z]{3}$/.test(name)) return name;
+  return name
+    .replace(/([a-z])([A-Z])/g, '$1 $2')
+    .replace(/[_-]+/g, ' ')
+    .toLowerCase();
 }
 
 export function formatSecReportedValue(
@@ -273,23 +223,17 @@ export function formatSecReportedValue(
 ): string {
   const val = String(valueText ?? '').trim();
   if (!val) return '—';
-  const u = String(unit ?? '').trim();
+  const unitName = describeXbrlUnit(String(unit ?? '').trim());
   const num = Number(val.replace(/,/g, ''));
-  if (Number.isFinite(num)) {
-    if (u.toUpperCase() === 'USD') {
-      return compactUsd(num);
-    }
-    if (u.toLowerCase() === 'usd/shares' || u.toLowerCase() === 'usd/share') {
-      return `$${num.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} per share`;
-    }
-    if (u.toLowerCase() === 'shares') {
-      return `${Math.round(num).toLocaleString('en-US')} shares`;
-    }
-    if (Math.abs(num) >= 1000) {
-      return `${num.toLocaleString('en-US', { maximumFractionDigits: 2 })}${u ? ` ${u}` : ''}`;
-    }
+  if (!Number.isFinite(num)) return unitName ? `${val} ${unitName}` : val;
+
+  if (unitName === 'USD') return compactUsd(num);
+  if (/^usd\s?(?:\/|per)\s?shares?$/.test(unitName)) {
+    const amount = Math.abs(num).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    return `${num < 0 ? '-' : ''}$${amount} per share`;
   }
-  return u ? `${val} ${u}` : val;
+  const amount = num.toLocaleString('en-US', { maximumFractionDigits: unitName === 'shares' ? 0 : 4 });
+  return unitName ? `${amount} ${unitName}` : amount;
 }
 
 /**
@@ -304,51 +248,4 @@ export function formatCleanDateToken(raw: string | null | undefined): string {
   const [, year, month, day] = m;
   if (month === '01' && day === '01') return year;
   return `${year}-${month}-${day}`;
-}
-
-/**
- * Formats an edge/relationship date range with explicit citizen-friendly context.
- */
-export function formatRelationshipDateContext(params: {
-  relationshipType: string;
-  validFrom?: string | null;
-  validThrough?: string | null;
-  isCurrent?: boolean;
-}): string {
-  const { relationshipType, validFrom, validThrough, isCurrent } = params;
-  const from = formatCleanDateToken(validFrom);
-  const through = formatCleanDateToken(validThrough);
-
-  const isFilingEvent =
-    relationshipType === 'former_official_of' ||
-    relationshipType === 'lobbied_for' ||
-    relationshipType === 'registered_for' ||
-    relationshipType === 'ten_percent_owner_of';
-  const isHearing = relationshipType === 'testified_representing';
-  const isService =
-    relationshipType === 'committee_member' ||
-    relationshipType === 'officer_of' ||
-    relationshipType === 'director_of' ||
-    relationshipType === 'served_at';
-
-  if (from && relationshipType === 'appointed_to') {
-    return through && through !== from ? `Appointed ${from}–${through}` : `Appointed ${from}`;
-  }
-  if (from && through && from !== through) {
-    const prefix = isService ? 'Served ' : '';
-    return `${prefix}${from}–${through}`;
-  }
-  if (from && isCurrent) {
-    return isService ? `Serving since ${from}` : `Active since ${from}`;
-  }
-  if (from) {
-    if (isHearing) return `Hearing ${from}`;
-    if (isFilingEvent) return `Filed ${from}`;
-    if (isService) return `Served ${from}`;
-    return from;
-  }
-  if (through) {
-    return `Through ${through}`;
-  }
-  return isCurrent ? 'Current' : 'Date not listed';
 }

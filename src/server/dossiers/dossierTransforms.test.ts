@@ -1,15 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ALL_22_ARCHETYPES } from '../../data/archetypeRegistry.ts';
+import { ALL_ARCHETYPES } from '../../data/archetypeRegistry.ts';
 import {
   parseDossierSortableDate,
-  SPECIALIZED_ARCHETYPE_IDS,
   stripDossierHtml,
 } from './dossierHelpers.ts';
-import {
-  DOSSIER_REGISTRY,
-  SPECIALIZED_DOSSIER_REGISTRY,
-} from './registry.ts';
+import { DOSSIER_REGISTRY } from './registry.ts';
 import { assemblePopularActDossier } from './archetypes/popularActDossier.ts';
 import {
   assembleExecutiveOrderDossier,
@@ -25,10 +21,10 @@ import {
   transformMemberOfCongressDossier,
 } from './archetypes/memberOfCongressDossier.ts';
 import {
-  matchFjcJudgeRow,
-  transformCourtPeopleFallbackDossier,
+  transformCourtPeopleDossier,
   transformFjcJudgeDossier,
 } from './archetypes/federalJudgeDossier.ts';
+import { findFjcJudgeMatches } from './archetypes/judgeIdentity.ts';
 import { transformHealthcareProviderDossier } from './archetypes/healthcareProviderDossier.ts';
 import { transformNonprofit527Dossier } from './archetypes/nonprofit527Dossier.ts';
 import { transformHospitalResearchDossier } from './archetypes/hospitalResearchDossier.ts';
@@ -45,19 +41,14 @@ import { transformPacCommitteeEnrichment } from './archetypes/pacCommitteeDossie
 import { transformCorporateFamilyEnrichment } from './archetypes/corporateFamilyEnricher.ts';
 
 const specById = (id: string) => {
-  const found = ALL_22_ARCHETYPES.find((a) => a.id === id);
+  const found = ALL_ARCHETYPES.find((a) => a.id === id);
   assert.ok(found, `Missing archetype spec for ${id}`);
   return found;
 };
 
-test('SPECIALIZED_DOSSIER_REGISTRY covers every specialized archetype ID', () => {
-  const keys = Object.keys(SPECIALIZED_DOSSIER_REGISTRY).sort();
-  assert.deepEqual(keys, [...SPECIALIZED_ARCHETYPE_IDS].sort());
-});
-
 test('DOSSIER_REGISTRY covers all 22 entity archetype IDs', () => {
   const keys = Object.keys(DOSSIER_REGISTRY).sort();
-  const expected = ALL_22_ARCHETYPES.map((a) => a.id).sort();
+  const expected = ALL_ARCHETYPES.map((a) => a.id).sort();
   assert.deepEqual(keys, expected);
 });
 
@@ -66,6 +57,8 @@ test('dossierHelpers parse dates and strip HTML cleanly', () => {
   assert.equal(parseDossierSortableDate('03/15/2024'), Date.UTC(2024, 2, 15));
   assert.equal(parseDossierSortableDate('20240315'), Date.UTC(2024, 2, 15));
   assert.equal(stripDossierHtml('<p>Hello &amp; <b>world</b>&nbsp;!</p>'), 'Hello & world !');
+  // An escaped entity is text about markup, not markup.
+  assert.equal(stripDossierHtml('Use &amp;lt;b&amp;gt; &lt;5% &quot;AT&amp;T&quot;'), 'Use &lt;b&gt; <5% "AT&T"');
 });
 
 test('transformMemberOfCongressDossier joins terms, bills, and scorecard ratings', () => {
@@ -115,7 +108,7 @@ test('transformMemberOfCongressDossier joins terms, bills, and scorecard ratings
 });
 
 test('federalJudgeDossier handles FJC matches and CourtListener fallback', () => {
-  const fjcRow = matchFjcJudgeRow(
+  const [fjcRow] = findFjcJudgeMatches(
     [{ nid: '1234', first_name: 'John', middle_name_raw: 'G.', last_name: 'Roberts', suffix_raw: 'Jr.' }],
     'John Roberts'
   );
@@ -132,18 +125,21 @@ test('federalJudgeDossier handles FJC matches and CourtListener fallback', () =>
     []
   );
   assert.equal(fjcDossier.key, '1234');
-  assert.equal(fjcDossier.tables.length, 2);
+  // Appointments, travel, and the disclosure reports themselves.
+  assert.deepEqual(
+    fjcDossier.tables.map((t) => t.id),
+    ['judge-appointments', 'judge-reimbursements', 'judge-disclosures']
+  );
 
-  const fallback = transformCourtPeopleFallbackDossier(
+  const fallback = transformCourtPeopleDossier(
     specById('federal-judge'),
-    'Jane Doe',
     'legal',
-    [{ person_id: '500', slug: 'jane-doe', name_first: 'Jane', name_last: 'Doe' }],
+    { person_id: '500', slug: 'jane-doe', name_first: 'Jane', name_last: 'Doe' },
     [{ financial_disclosure_id: 'd2', year: '2024', person_id: '500', report_type: 'Annual' }],
     [],
     [{ financial_disclosure_id: 'd2', source: 'Bar Assoc', description: 'Plaque', value: '$50' }]
   );
-  assert.ok(fallback);
+  assert.equal(fallback.key, 'courtlistener:500');
   assert.equal(fallback.servingTable, 'court_people');
   assert.equal(fallback.tables.length, 2);
 });
@@ -165,7 +161,12 @@ test('billDiffDossier matches bill subjects and builds section diffs', () => {
     matched.matchedBill,
     matched.matchedDiffs,
     matched.billSubjects,
-    [{ bill_id: 'hr815-118', summary_html: '<p>Funds national defense.</p>' }],
+    // Real order in the source: the law is not the last row and the first draft is.
+    [
+      { bill_id: 'hr815-118', action_date: '2024-02-13', action_desc: 'Passed Senate', summary_html: '<p>Senate text.</p>' },
+      { bill_id: 'hr815-118', action_date: '2024-04-24', action_desc: 'Public Law', summary_html: '<p>Funds national defense.</p>' },
+      { bill_id: 'hr815-118', action_date: '2023-02-02', action_desc: 'Introduced in House', summary_html: '<p>Veterans emergency care.</p>' },
+    ],
     [{ bill_id: 'hr815-118', action_date: '2024-04-24', chamber: 'Senate', action_text: 'Became Public Law' }],
     [{ bill_id: 'hr815-118', name: 'Appropriations' }],
     [{ bill_id: 'hr815-118', seq: 1, op: 'modified', section_number: '101', heading: 'Funding', financial_amounts_changed: true }]
@@ -213,7 +214,7 @@ test('remaining specialized dossier transforms return structured LiveArchetypeDo
     'legal',
     [{ registration_number: '100', principal_name: 'Embassy of Japan', country: 'Japan', registration_date: '2020-01-01', relationship_status: 'Active' }],
     [{ registration_number: '100', registrant_name: 'Beltway Advisors LLC' }],
-    [{ registration_number: '100', document_id: 'D1', document_type: 'Supplemental', stamped_date: '2024-02-01' }]
+    [{ registration_number: '100', principal_name: 'Embassy of Japan', document_type: 'Exhibit AB', stamped_date: '2024-02-01' }]
   );
   assert.ok(fara);
   assert.equal(fara.tables.length, 2);
@@ -265,9 +266,9 @@ test('remaining specialized dossier transforms return structured LiveArchetypeDo
   assert.equal(pacEnrich.tables.length, 2);
 
   const corpEnrich = transformCorporateFamilyEnrichment(
-    { name: 'Boeing Co.', secCik: '0000012927' },
+    { name: 'Boeing Co.', secCik: '0000012927', uei: 'NU2UC8MX6NK1' },
     [{ cik: '12927', form: '10-K', filing_date: '2024-01-31', accession: '0001-24-0001', filing_url: 'https://sec.gov/test' }],
-    [{ recipient_name: 'THE BOEING COMPANY', awarding_agency_code: '097', award_family: 'contract', award_key: 'K1', federal_action_obligation: 12000000, action_date: '2024-03-01' }],
+    [{ recipient_uei: 'NU2UC8MX6NK1', awarding_agency_code: '097', federal_action_obligation: 12000000, action_date: '2024-03-01' }],
     [{ rin: '2120-AA01', meeting_date: '2024-02-10', requestor_organization: 'Boeing Company', requestor_name: 'Pat Smith', title: 'Aviation Safety' }]
   );
   assert.equal(corpEnrich.tables.length, 3);
@@ -333,7 +334,6 @@ test('matchExecutiveOrderByKey and assembleExecutiveOrderDossier preserve stale 
     'EO 14008',
     'parent',
     matched,
-    cleanedNum,
     { stale: true, asOf: '2026-12-01T00:00:00.000Z' },
     []
   );
@@ -357,7 +357,7 @@ test('humanizeAgencyRelatedEdges and buildAgencyHierarchyTable transform agency 
       sourceCatalog: 'spicyentities',
     },
   ]);
-  assert.equal(edges[0]?.subjectLabel, 'Former official (LDA #123456)');
+  assert.equal(edges[0]?.subjectLabel, 'Unnamed former official');
 
   const table = buildAgencyHierarchyTable(
     [

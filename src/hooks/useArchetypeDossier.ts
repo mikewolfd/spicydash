@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { EntityArchetypeId } from '../types/navigation';
 import type { EntityRelationshipsPageResponse } from '../types/graph';
 import type { LiveArchetypeDossier } from '../types/entities';
@@ -10,7 +10,7 @@ import {
   fetchBillPublisherSummary,
   fetchEntityRelationshipsPage,
 } from '../utils/multiCatalogClient';
-import { groupProfileRelationships } from '../utils/relationshipGrouping';
+import { groupProfileRelationships, resolveSelfSide } from '../utils/relationshipGrouping';
 import { classifyFetchError } from '../utils/userSafeError';
 import { useSlowLoading } from './useSlowLoading';
 
@@ -34,37 +34,37 @@ function computeRoleFilterOptions(
       })),
     ];
   }
+  // Without the connections service only the first few ties are here, so every label says "loaded"
   const rels = dossier?.relationships ?? [];
   if (rels.length === 0) return [];
   const counts = new Map<string, RoleFilterOption>();
   const bump = (id: string, label: string) => {
     const prev = counts.get(id);
     if (prev) prev.count += 1;
-    else counts.set(id, { id, label, count: 1 });
+    else counts.set(id, { id, label: `${label}, loaded`, count: 1 });
   };
-  const selfIdSet = new Set(
-    [dossier?.key, dossier?.graphNodeId]
-      .map((v) => v?.trim().toLowerCase())
-      .filter((v): v is string => Boolean(v))
-  );
   let conflictRows = 0;
   for (const edge of rels) {
     if (edge.conflict) conflictRows += 1;
-    const objectIsSelf = selfIdSet.has(edge.objectId.trim().toLowerCase());
+    const selfSide = resolveSelfSide(edge, {
+      dossierKey: dossier?.key ?? '',
+      graphNodeId: dossier?.graphNodeId,
+      selfTitle: dossier?.title,
+    });
     if (edge.relationshipType === 'committee_member') {
       if (edge.isCurrent) bump('committee_member:current', 'Current membership');
       else bump('committee_member:former', 'Former membership');
-    } else if (edge.relationshipType === 'ultimate_parent' && objectIsSelf) {
+    } else if (edge.relationshipType === 'ultimate_parent' && selfSide === 'object') {
       bump('subsidiary_of', 'Subsidiary');
     } else {
-      bump(edge.relationshipType, formatRelationshipLabel(edge.relationshipType));
+      bump(edge.relationshipType, formatRelationshipLabel(edge.relationshipType, selfSide ?? undefined));
     }
   }
   const items = Array.from(counts.values()).sort((a, b) => b.count - a.count);
   if (conflictRows > 0) {
-    items.push({ id: 'conflict', label: 'Source disagreement', count: conflictRows });
+    items.push({ id: 'conflict', label: 'Source disagreement, loaded', count: conflictRows });
   }
-  return [{ id: 'all', label: 'All', count: rels.length }, ...items];
+  return [{ id: 'all', label: 'All loaded', count: rels.length }, ...items];
 }
 
 function deriveDossierView(
@@ -109,9 +109,52 @@ function deriveDossierView(
 }
 
 export interface UseArchetypeDossierOptions {
-  initialRelState?: ArchetypeRelState;
+  /** Connection filter, search and page. With onRelStateChange the caller owns these values. */
+  relState?: ArchetypeRelState;
   onRelStateChange?: (state: ArchetypeRelState) => void;
   onTitleResolved?: (title: string) => void;
+}
+
+interface RelationshipFilters {
+  role: string;
+  rq: string;
+  page: number;
+}
+
+function normalizeRelState(state: ArchetypeRelState | undefined): RelationshipFilters {
+  return { role: state?.role || 'all', rq: state?.rq ?? '', page: state?.page ?? 1 };
+}
+
+/**
+ * Role, search words and page of the connections list as one value with one
+ * setter, so changing one part never puts an old value of another part back.
+ */
+function useRelationshipFilters(
+  controlled: ArchetypeRelState | undefined,
+  onChange: ((state: ArchetypeRelState) => void) | undefined
+) {
+  const [local, setLocal] = useState<RelationshipFilters>(() => normalizeRelState(controlled));
+  const relState = onChange ? normalizeRelState(controlled) : local;
+  const latestRef = useRef(relState);
+  latestRef.current = relState;
+
+  const [draft, setDraft] = useState({ forQuery: relState.rq, text: relState.rq });
+  if (draft.forQuery !== relState.rq) setDraft({ forQuery: relState.rq, text: relState.rq });
+
+  const updateRelState = (patch: Partial<RelationshipFilters>) => {
+    const next = { ...latestRef.current, ...patch };
+    latestRef.current = next;
+    if (patch.rq !== undefined) setDraft({ forQuery: next.rq, text: next.rq });
+    if (onChange) onChange(next);
+    else setLocal(next);
+  };
+
+  return {
+    relState,
+    updateRelState,
+    relSearchText: draft.text,
+    setRelSearchText: (text: string) => setDraft({ forQuery: relState.rq, text }),
+  };
 }
 
 export function useArchetypeDossier(
@@ -119,9 +162,13 @@ export function useArchetypeDossier(
   entityKey: string,
   options: UseArchetypeDossierOptions = {}
 ) {
-  const initialRole = options.initialRelState?.role || 'all';
-  const initialRq = options.initialRelState?.rq || '';
-  const initialPage = options.initialRelState?.page ?? 1;
+  const {
+    relState,
+    updateRelState,
+    relSearchText,
+    setRelSearchText,
+  } = useRelationshipFilters(options.relState, options.onRelStateChange);
+  const { role: activeRoleFilter, rq: relSubmittedQuery, page: relPage } = relState;
 
   const [dossier, setDossier] = useState<LiveArchetypeDossier | null>(null);
   const [notFound, setNotFound] = useState(false);
@@ -130,10 +177,6 @@ export function useArchetypeDossier(
   const [error, setError] = useState<string | null>(null);
   const [errorRetryable, setErrorRetryable] = useState(true);
   const [retryNonce, setRetryNonce] = useState(0);
-  const [activeRoleFilter, setActiveRoleFilterState] = useState<string>(initialRole);
-  const [relSearchText, setRelSearchText] = useState(initialRq);
-  const [relSubmittedQuery, setRelSubmittedQueryState] = useState(initialRq);
-  const [relPage, setRelPageState] = useState(initialPage);
   const [relPageData, setRelPageData] =
     useState<EntityRelationshipsPageResponse | null>(null);
   const [relLoading, setRelLoading] = useState(false);
@@ -148,23 +191,6 @@ export function useArchetypeDossier(
   const [deferredSummaryLoading, setDeferredSummaryLoading] = useState(false);
 
   const onTitleResolved = options.onTitleResolved;
-  const onRelStateChange = options.onRelStateChange;
-
-  const setActiveRoleFilter = (role: string) => {
-    setActiveRoleFilterState(role);
-    onRelStateChange?.({ role, rq: relSubmittedQuery, page: 1 });
-  };
-
-  const setRelSubmittedQuery = (rq: string) => {
-    setRelSubmittedQueryState(rq);
-    onRelStateChange?.({ role: activeRoleFilter, rq, page: 1 });
-  };
-
-  const setRelPage = (page: number) => {
-    setRelPageState(page);
-    onRelStateChange?.({ role: activeRoleFilter, rq: relSubmittedQuery, page });
-  };
-
   useEffect(() => {
     const controller = new AbortController();
     setLoading(true);
@@ -296,14 +322,6 @@ export function useArchetypeDossier(
     }));
   };
 
-  const resetRelationshipFilters = (role = 'all') => {
-    setActiveRoleFilterState(role);
-    setRelSearchText('');
-    setRelSubmittedQueryState('');
-    setRelPageState(1);
-    onRelStateChange?.({ role, rq: '', page: 1 });
-  };
-
   return {
     dossier,
     notFound,
@@ -313,13 +331,13 @@ export function useArchetypeDossier(
     errorRetryable,
     retry: () => setRetryNonce((n) => n + 1),
     activeRoleFilter,
-    setActiveRoleFilter,
+    setActiveRoleFilter: (role: string) => updateRelState({ role, page: 1 }),
     relSearchText,
     setRelSearchText,
     relSubmittedQuery,
-    setRelSubmittedQuery,
+    setRelSubmittedQuery: (rq: string) => updateRelState({ rq, page: 1 }),
     relPage,
-    setRelPage,
+    setRelPage: (page: number) => updateRelState({ page }),
     relPageData,
     relLoading,
     relSlow,
@@ -328,7 +346,7 @@ export function useArchetypeDossier(
     retryRelationships: () => setRelRetryNonce((n) => n + 1),
     expandedRelGroups,
     toggleRelGroup,
-    resetRelationshipFilters,
+    resetRelationshipFilters: (role = 'all') => updateRelState({ role, rq: '', page: 1 }),
     roleFilterOptions,
     activeRelationships,
     mergedDestinations,

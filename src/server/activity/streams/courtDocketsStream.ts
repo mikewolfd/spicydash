@@ -1,11 +1,27 @@
 import type { LiveActivityItem } from '../../../types/entities.ts';
 import { asString as str } from '../../../utils/civicPrimitives.ts';
 import {
+  formatCourtName,
+  formatNatureOfSuit,
+} from '../../../utils/civicLabelFormatters.ts';
+import { normalizeCaseName } from '../../../utils/displayNormalization.ts';
+import {
   clipActivityText,
   compareDescDate,
   parseStrictIsoDate,
   type ActivityStreamDefinition,
 } from '../activityHelpers.ts';
+
+/** CourtListener finds a docket by its number; the last part is a readable name. */
+function composeDocketUrl(docketId: string, caseName: string): string {
+  const slug =
+    caseName
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 75) || 'case';
+  return `https://www.courtlistener.com/docket/${encodeURIComponent(docketId)}/${slug}/`;
+}
 
 export function transformCourtDocketActivityRows(
   rows: Record<string, unknown>[],
@@ -14,8 +30,8 @@ export function transformCourtDocketActivityRows(
   const valid = rows
     .map((r) => ({
       docketId: str(r.cl_docket_id),
-      caseName: str(r.case_name),
-      court: str(r.court, 'Federal court'),
+      caseName: normalizeCaseName(str(r.case_name)),
+      court: formatCourtName(str(r.court)),
       docket: str(r.docket_number),
       date: parseStrictIsoDate(r.date_filed, maxIsoDate),
       suit: str(r.nature_of_suit),
@@ -25,45 +41,41 @@ export function transformCourtDocketActivityRows(
 
   const items: LiveActivityItem[] = [];
   const seenDockets = new Set<string>();
-  let added = 0;
   for (const r of valid) {
-    if (added >= 6) break;
-    if (r.docketId) {
-      if (seenDockets.has(r.docketId)) continue;
-      seenDockets.add(r.docketId);
-    }
+    if (items.length >= 6) break;
+    const stableId = r.docketId || `${r.date}-${r.court}-${r.docket || r.caseName}`;
+    if (seenDockets.has(stableId)) continue;
+    seenDockets.add(stableId);
+    const suitLabel = r.suit ? formatNatureOfSuit(r.suit) : '';
     const detailParts = [
-      r.court.toUpperCase(),
+      r.court,
       r.docket ? `Docket ${r.docket}` : '',
-      r.suit,
+      suitLabel,
     ].filter(Boolean);
     items.push({
-      id: `docket-${r.docketId || `${r.date}-${added}`}`,
+      id: `docket-${stableId}`,
       date: r.date,
       branch: 'judicial',
       stream: 'courts',
       title: clipActivityText(r.caseName, 108),
-      entityName: r.court.toUpperCase(),
-      entitySubtitle: r.suit || 'Federal court docket',
+      entityName: r.court,
+      entitySubtitle: suitLabel || 'Federal court docket',
       outcome: '',
       tone: 'neutral',
       plainDetail: detailParts.join(' · '),
       stafferCitation: `Court: ${r.court} | Docket ${r.docket || 'N/A'} | Filed ${r.date}`,
       ddkTable: 'court_dockets',
       targetInsightId: 'agency-court-challenges',
-      sourceBrowse: {
-        url: 'https://www.courtlistener.com/',
-        publisher: 'CourtListener',
-        label: 'Browse CourtListener',
-      },
+      externalUrl: r.docketId ? composeDocketUrl(r.docketId, r.caseName) : undefined,
+      externalLabel: r.docketId ? 'CourtListener' : undefined,
     });
-    added++;
   }
   return items;
 }
 
 export const courtDocketsStream: ActivityStreamDefinition = {
   id: 'court-dockets',
+  sourceName: 'court cases about agency decisions',
   table: 'court_dockets',
   columns: [
     'cl_docket_id',
@@ -73,7 +85,7 @@ export const courtDocketsStream: ActivityStreamDefinition = {
     'date_filed',
     'nature_of_suit',
   ],
+  newestBy: 'date_filed',
   maxRows: 500,
-  fromHead: true,
   transform: transformCourtDocketActivityRows,
 };

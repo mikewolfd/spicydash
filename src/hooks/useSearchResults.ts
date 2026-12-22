@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import type {
   InsightDashboard,
   LiveSearchMatch,
@@ -6,8 +6,6 @@ import type {
   SearchCorrectionMeta,
   TopicLens,
 } from '../types/entities';
-import { formatIdentifierName } from '../utils/formatters';
-import { fetchMultiCatalogSearch } from '../utils/multiCatalogClient';
 import { detectQueryIntent } from '../utils/resolver';
 import {
   buildUnsupportedQueryMessage,
@@ -20,61 +18,56 @@ import {
   matchesBoundaryAwareQuery,
   matchesDashboard,
 } from '../utils/searchMatching';
-import { TtlCache } from '../utils/ttlCache';
-import { classifyFetchError } from '../utils/userSafeError';
+import { classifyFetchError, type SafeErrorInfo } from '../utils/userSafeError';
+import { loadSearch, readLoadedSearch } from './searchRequests';
 import { useSlowLoading } from './useSlowLoading';
 
-const searchResultCache = new TtlCache<MultiCatalogSearchResponse>({
-  ttlMs: 5 * 60 * 1000,
-  maxEntries: 20,
-});
-
-function getSearchCacheKey(query: string, exact: boolean): string {
-  return `${query.toLowerCase()}|${exact ? '1' : '0'}`;
-}
+const MIN_QUERY_CHARS = 2;
+const RESULTS_STEP = 18;
 
 export interface UseSearchResultsOptions {
   topics?: TopicLens[];
-  initialTypeFilter?: string;
-  onChangeTypeFilter?: (filterKey: string) => void;
-  initialExactOnly?: boolean;
-  onChangeExactOnly?: (exact: boolean) => void;
-  initialLimit?: number;
-  onChangeLimit?: (limit: number) => void;
+  typeFilter: string;
+  onChangeTypeFilter: (filterKey: string) => void;
+  exactOnly: boolean;
+  onChangeExactOnly: (exact: boolean) => void;
+  limit: number;
+  onChangeLimit: (limit: number) => void;
 }
 
+/**
+ * The server keeps only the best few matches of each record type, so the
+ * heading names the results and never states a number of matches.
+ */
 function buildSearchHeadingText(args: {
   trimmedQuery: string;
+  isTooShort: boolean;
   insightCount: number;
   searchError: string | null;
-  localUnsupported: string | null;
+  isUnsupported: boolean;
   searchLoading: boolean;
-  effectiveTypeFilter: string;
-  totalCount: number;
-  totalDirectoryMatches: number;
-  topicCount: number;
-  matchingInsightCount: number;
+  typeFilterLabel: string | null;
+  hasResults: boolean;
 }): string {
-  // Never show contradictory match counts beside an error alert (UX-23)
+  const quoted = `“${args.trimmedQuery}”`;
   if (!args.trimmedQuery) return `Browse ${args.insightCount} research dashboards`;
+  if (args.isTooShort) return 'Type at least two characters';
   if (args.searchError) return 'Search unavailable';
-  if (args.localUnsupported) return `Nothing matched “${args.trimmedQuery}”`;
-  if (args.searchLoading) return `Searching public records for “${args.trimmedQuery}”…`;
-  const count =
-    args.effectiveTypeFilter === 'all'
-      ? Math.max(args.totalCount, args.totalDirectoryMatches + args.topicCount + args.matchingInsightCount)
-      : args.totalCount;
-  return `${count.toLocaleString('en-US')} ${count === 1 ? 'match' : 'matches'} for “${args.trimmedQuery}”`;
+  if (args.searchLoading) return `Searching public records for ${quoted}…`;
+  if (args.isUnsupported || !args.hasResults) return `No matches for ${quoted}`;
+  return args.typeFilterLabel
+    ? `${args.typeFilterLabel} results for ${quoted}`
+    : `Top results for ${quoted}`;
 }
 
 function matchLocalTopicsAndInsights(
   trimmedQuery: string,
-  localUnsupported: string | null,
+  canSearch: boolean,
   insights: InsightDashboard[],
   topics: TopicLens[]
 ) {
   if (!trimmedQuery) return { matchingTopics: [], matchingInsights: insights };
-  if (localUnsupported) return { matchingTopics: [], matchingInsights: [] };
+  if (!canSearch) return { matchingTopics: [], matchingInsights: [] };
   const alias = lookupSearchAlias(trimmedQuery);
   const aliasTopicIds = new Set(
     alias?.targets.map((t) => t.topicId).filter((x): x is string => Boolean(x)) ?? []
@@ -94,10 +87,9 @@ function matchLocalTopicsAndInsights(
   };
 }
 
-interface SearchMetaState {
+interface SearchMeta {
   liveMatches: LiveSearchMatch[];
-  totalDirectoryMatches: number;
-  detectedIdLabel: string | null;
+  identifierNote: string | null;
   correction: SearchCorrectionMeta | null;
   guidanceMessage: string | null;
   suggestedExamples: string[];
@@ -106,184 +98,103 @@ interface SearchMetaState {
   intentNote: MultiCatalogSearchResponse['intentNote'] | null;
 }
 
-function emptySearchMeta(guidanceMessage: string | null = null): SearchMetaState {
+function mapResponseToMeta(
+  res: MultiCatalogSearchResponse | undefined,
+  localGuidance: string | null
+): SearchMeta {
   return {
-    liveMatches: [],
-    totalDirectoryMatches: 0,
-    detectedIdLabel: null,
-    correction: null,
-    guidanceMessage,
-    suggestedExamples: [...VERIFIED_SEARCH_EXAMPLES],
-    aliasNote: null,
-    missingCaseNote: null,
-    intentNote: null,
+    liveMatches: res?.matches ?? [],
+    identifierNote: res?.identifierNote ?? null,
+    correction: res?.correction ?? null,
+    guidanceMessage: res?.guidanceMessage ?? localGuidance,
+    suggestedExamples: res?.suggestedExamples?.length
+      ? res.suggestedExamples
+      : [...VERIFIED_SEARCH_EXAMPLES],
+    aliasNote: res?.aliasNote ?? null,
+    missingCaseNote: res?.missingCaseNote ?? null,
+    intentNote: res?.intentNote ?? null,
   };
 }
 
-function mapResponseToMeta(res: MultiCatalogSearchResponse): SearchMetaState {
+interface SearchOutcome {
+  key: string;
+  response?: MultiCatalogSearchResponse;
+  error?: SafeErrorInfo;
+}
+
+/**
+ * Runs the search for `query`, or nothing when it is null. The answer is tied
+ * to its request, so a new query is "loading" from its very first render.
+ */
+function useSearchRequest(query: string | null, exact: boolean) {
+  const [retryNonce, setRetryNonce] = useState(0);
+  const [settled, setSettled] = useState<SearchOutcome | null>(null);
+  const requestKey = query === null ? '' : `${exact ? 1 : 0}:${retryNonce}:${query}`;
+  const loaded = useMemo(
+    () => (query === null ? undefined : readLoadedSearch(query, exact)),
+    [query, exact]
+  );
+
+  useEffect(() => {
+    if (query === null || loaded) return;
+    let active = true;
+    const timer = setTimeout(() => {
+      loadSearch(query, exact)
+        .then((response) => {
+          if (active) setSettled({ key: requestKey, response });
+        })
+        .catch((err: unknown) => {
+          console.warn('[useSearchResults] search failed:', err);
+          if (active) setSettled({ key: requestKey, error: classifyFetchError(err, 'search results') });
+        });
+    }, 100);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [query, exact, loaded, requestKey]);
+
+  const outcome: SearchOutcome | null = loaded
+    ? { key: requestKey, response: loaded }
+    : settled?.key === requestKey
+      ? settled
+      : null;
   return {
-    liveMatches: res.matches,
-    totalDirectoryMatches:
-      typeof res.totalMatches === 'number' ? res.totalMatches : res.matches.length,
-    detectedIdLabel: res.detectedIdentifiers[0]
-      ? `${formatIdentifierName(res.detectedIdentifiers[0].name)} (${res.detectedIdentifiers[0].description})`
-      : null,
-    correction: res.correction ?? null,
-    guidanceMessage: res.guidanceMessage ?? null,
-    suggestedExamples: res.suggestedExamples?.length
-      ? res.suggestedExamples
-      : [...VERIFIED_SEARCH_EXAMPLES],
-    aliasNote: res.aliasNote ?? null,
-    missingCaseNote: res.missingCaseNote ?? null,
-    intentNote: res.intentNote ?? null,
+    response: outcome?.response,
+    error: outcome?.error ?? null,
+    loading: query !== null && outcome === null,
+    retry: useCallback(() => setRetryNonce((n) => n + 1), []),
   };
 }
 
 export function useSearchResults(
   query: string,
   insights: InsightDashboard[],
-  options: UseSearchResultsOptions = {}
+  options: UseSearchResultsOptions
 ) {
+  const { typeFilter, onChangeTypeFilter, exactOnly, onChangeExactOnly, limit, onChangeLimit } = options;
   const trimmedQuery = query.trim();
   const intent = detectQueryIntent(trimmedQuery);
-  const parsed = parseStructuredQuery(trimmedQuery);
-  const localUnsupported = buildUnsupportedQueryMessage(parsed);
+  const localUnsupported = buildUnsupportedQueryMessage(parseStructuredQuery(trimmedQuery));
+  const isTooShort = trimmedQuery.length > 0 && trimmedQuery.length < MIN_QUERY_CHARS;
+  const canSearch = trimmedQuery.length >= MIN_QUERY_CHARS && !localUnsupported;
 
-  const initialExact = Boolean(options.initialExactOnly);
-  const [meta, setMeta] = useState<SearchMetaState>(() => {
-    const cached =
-      trimmedQuery.length >= 2 && !localUnsupported
-        ? searchResultCache.get(getSearchCacheKey(trimmedQuery, initialExact))
-        : undefined;
-    return cached ? mapResponseToMeta(cached) : emptySearchMeta(localUnsupported);
-  });
-  const [localLimit, setLocalLimit] = useState(options.initialLimit ?? 18);
-  const [searchLoading, setSearchLoading] = useState(false);
+  const { response, error, loading: searchLoading, retry: retrySearch } = useSearchRequest(
+    canSearch ? trimmedQuery : null,
+    exactOnly
+  );
   const searchSlow = useSlowLoading(searchLoading);
-  const [searchError, setSearchError] = useState<string | null>(null);
-  const [searchRetryable, setSearchRetryable] = useState(true);
-  const [retryNonce, setRetryNonce] = useState(0);
-  const [localExactOnly, setLocalExactOnly] = useState(initialExact);
-  const [localTypeFilter, setLocalTypeFilter] = useState<string>(
-    options.initialTypeFilter || 'all'
+  const meta = useMemo(
+    () => mapResponseToMeta(response, localUnsupported),
+    [response, localUnsupported]
   );
-  const requestIdRef = useRef(0);
-  const prevQueryRef = useRef(trimmedQuery);
-  const prevRetryNonceRef = useRef(retryNonce);
+  const { liveMatches, correction } = meta;
 
-  const activeTypeFilter =
-    options.onChangeTypeFilter !== undefined
-      ? options.initialTypeFilter || 'all'
-      : localTypeFilter;
-  const visibleMatchLimit =
-    options.onChangeLimit !== undefined ? options.initialLimit ?? 18 : localLimit;
-  const exactOnly =
-    options.onChangeExactOnly !== undefined
-      ? Boolean(options.initialExactOnly)
-      : localExactOnly;
-
-  const setActiveTypeFilter = useCallback(
-    (next: string) => {
-      if (options.onChangeTypeFilter) options.onChangeTypeFilter(next);
-      else setLocalTypeFilter(next);
-    },
-    [options.onChangeTypeFilter]
-  );
-
-  useEffect(() => {
-    const queryChanged = prevQueryRef.current !== trimmedQuery;
-    prevQueryRef.current = trimmedQuery;
-    if (queryChanged) {
-      if (!options.onChangeExactOnly) setLocalExactOnly(false);
-      if (!options.onChangeLimit) setLocalLimit(18);
-      if (!options.onChangeTypeFilter) setLocalTypeFilter('all');
-    }
-  }, [trimmedQuery, options.onChangeTypeFilter, options.onChangeExactOnly, options.onChangeLimit]);
-
-  useEffect(() => {
-    const requestId = ++requestIdRef.current;
-    const isRetry = prevRetryNonceRef.current !== retryNonce;
-    prevRetryNonceRef.current = retryNonce;
-
-    if (!trimmedQuery || trimmedQuery.length < 2 || localUnsupported) {
-      setMeta(emptySearchMeta(localUnsupported));
-      setSearchError(null);
-      setSearchRetryable(true);
-      setSearchLoading(false);
-      return;
-    }
-
-    const cacheKey = getSearchCacheKey(trimmedQuery, exactOnly);
-    const cached = !isRetry ? searchResultCache.get(cacheKey) : undefined;
-    if (cached) {
-      setSearchError(null);
-      setSearchRetryable(true);
-      setSearchLoading(false);
-      setMeta(mapResponseToMeta(cached));
-      return;
-    }
-
-    setMeta(emptySearchMeta(localUnsupported));
-    setSearchError(null);
-    setSearchRetryable(true);
-
-    const controller = new AbortController();
-    setSearchLoading(true);
-    const timer = setTimeout(() => {
-      fetchMultiCatalogSearch(trimmedQuery, controller.signal, { exact: exactOnly })
-        .then((res) => {
-          if (requestIdRef.current !== requestId) return;
-          searchResultCache.set(cacheKey, res);
-          setMeta(mapResponseToMeta(res));
-        })
-        .catch((err) => {
-          if (controller.signal.aborted || requestIdRef.current !== requestId) return;
-          const info = classifyFetchError(err, 'search results');
-          setMeta(emptySearchMeta(localUnsupported));
-          setSearchError(info.userMessage);
-          setSearchRetryable(info.retryable);
-        })
-        .finally(() => {
-          if (requestIdRef.current === requestId) setSearchLoading(false);
-        });
-    }, 100);
-
-    return () => {
-      controller.abort();
-      clearTimeout(timer);
-    };
-  }, [trimmedQuery, retryNonce, exactOnly, localUnsupported]);
-
-  const {
-    liveMatches,
-    totalDirectoryMatches,
-    detectedIdLabel,
-    correction,
-    guidanceMessage,
-    suggestedExamples,
-    aliasNote,
-    missingCaseNote,
-    intentNote,
-  } = meta;
-
-  const matchTypeBuckets = useMemo(
-    () => groupDirectoryMatches(liveMatches),
-    [liveMatches]
-  );
-
-  // If a restored URL filter no longer matches any bucket once results arrive, fall back to 'all'
-  const effectiveTypeFilter =
-    activeTypeFilter === 'all' ||
-    matchTypeBuckets.some((b) => b.key === activeTypeFilter)
-      ? activeTypeFilter
-      : 'all';
-
-  const filteredLiveMatches =
-    effectiveTypeFilter === 'all'
-      ? liveMatches
-      : matchTypeBuckets.find((bucket) => bucket.key === effectiveTypeFilter)?.matches ?? [];
-
-  const paginatedLiveMatches = filteredLiveMatches.slice(0, visibleMatchLimit);
+  const matchTypeBuckets = useMemo(() => groupDirectoryMatches(liveMatches), [liveMatches]);
+  // A type filter from the address that matches nothing here falls back to all types
+  const activeBucket = matchTypeBuckets.find((bucket) => bucket.key === typeFilter);
+  const filteredLiveMatches = activeBucket ? activeBucket.matches : liveMatches;
+  const paginatedLiveMatches = filteredLiveMatches.slice(0, limit);
 
   const traceableMatch = useMemo(
     () =>
@@ -293,67 +204,58 @@ export function useSearchResults(
     [liveMatches]
   );
 
-  const topicsList = options.topics ?? [];
+  const topics = options.topics;
   const { matchingTopics, matchingInsights } = useMemo(
-    () => matchLocalTopicsAndInsights(trimmedQuery, localUnsupported, insights, topicsList),
-    [trimmedQuery, localUnsupported, insights, topicsList]
+    () => matchLocalTopicsAndInsights(trimmedQuery, canSearch, insights, topics ?? []),
+    [trimmedQuery, canSearch, insights, topics]
   );
-
-  const totalCount =
-    matchingTopics.length + matchingInsights.length + filteredLiveMatches.length;
+  const hasResults = matchingTopics.length + matchingInsights.length + liveMatches.length > 0;
 
   const headingText = buildSearchHeadingText({
     trimmedQuery,
+    isTooShort,
     insightCount: insights.length,
-    searchError,
-    localUnsupported,
+    searchError: error?.userMessage ?? null,
+    isUnsupported: Boolean(localUnsupported),
     searchLoading,
-    effectiveTypeFilter,
-    totalCount,
-    totalDirectoryMatches,
-    topicCount: matchingTopics.length,
-    matchingInsightCount: matchingInsights.length,
+    typeFilterLabel: activeBucket?.label ?? null,
+    hasResults,
   });
 
-  const retrySearch = useCallback(() => setRetryNonce((n) => n + 1), []);
+  // The exact search answers without its correction, so remember it for the way back
+  const [setAside, setSetAside] = useState<SearchCorrectionMeta | null>(null);
   const searchOriginalQuery = useCallback(() => {
-    if (options.onChangeExactOnly) options.onChangeExactOnly(true);
-    else setLocalExactOnly(true);
-  }, [options.onChangeExactOnly]);
-  const showMoreMatches = useCallback(() => {
-    const nextLimit = visibleMatchLimit + 18;
-    if (options.onChangeLimit) options.onChangeLimit(nextLimit);
-    else setLocalLimit(nextLimit);
-  }, [options.onChangeLimit, visibleMatchLimit]);
+    setSetAside(correction);
+    onChangeExactOnly(true);
+  }, [correction, onChangeExactOnly]);
+  const showCorrectedResults = useCallback(() => onChangeExactOnly(false), [onChangeExactOnly]);
 
   return {
+    ...meta,
     trimmedQuery,
+    isTooShort,
     intent,
-    liveMatches,
-    totalDirectoryMatches,
     matchTypeBuckets,
     filteredLiveMatches,
     paginatedLiveMatches,
     traceableMatch,
     matchingTopics,
     matchingInsights,
-    totalCount,
+    hasResults,
     headingText,
     searchLoading,
     searchSlow,
-    searchError,
-    searchRetryable,
-    detectedIdLabel,
-    correction,
-    guidanceMessage,
-    suggestedExamples,
-    aliasNote,
-    missingCaseNote,
-    intentNote,
-    activeTypeFilter: effectiveTypeFilter,
-    setActiveTypeFilter,
+    searchError: error?.userMessage ?? null,
+    searchRetryable: error?.retryable ?? true,
+    activeTypeFilter: activeBucket?.key ?? 'all',
+    setActiveTypeFilter: onChangeTypeFilter,
     retrySearch,
     searchOriginalQuery,
-    showMoreMatches,
+    showCorrectedResults,
+    correctedQuery:
+      setAside && setAside.originalQuery.toLowerCase() === trimmedQuery.toLowerCase()
+        ? setAside.correctedQuery
+        : null,
+    showMoreMatches: useCallback(() => onChangeLimit(limit + RESULTS_STEP), [onChangeLimit, limit]),
   };
 }

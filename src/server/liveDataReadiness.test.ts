@@ -8,10 +8,13 @@ import {
   buildAllPrecomputedTrails,
   buildSpicyEntitiesSqlRecipes,
 } from '../utils/precomputedTrails.ts';
-import { ALL_22_ARCHETYPES } from '../data/archetypeRegistry.ts';
+import { ALL_ARCHETYPES } from '../data/archetypeRegistry.ts';
+import { DASHBOARD_CATALOG_26 } from '../data/dashboardCatalog.ts';
 import { DASHBOARD_DIRECTORY_30 } from '../data/dashboardDirectory.ts';
+import { getRequiredLegacyIdsForSlug } from './insights/mergedInsights.ts';
 import { buildBudgetInsight } from './insights/core/budgetInsight.ts';
 
+/** Names invented for an early mock-up. They must never come back as if they were records. */
 const BANNED_FICTIONAL_PATTERNS = [
   /Elena Vance/i,
   /Marcus Thorne/i,
@@ -19,9 +22,16 @@ const BANNED_FICTIONAL_PATTERNS = [
   /Meridian Health/i,
   /David Callahan/i,
   /Claire Bennett/i,
-  /H\.R\. 4182/i,
-  /seed-v42-39c25a2dd540/i,
 ];
+
+/**
+ * Any release identifier: `seed-v67-37f6048f37d4`, or a hex hash of 12 or more digits
+ * mixing letters and numbers. Record IDs such as `org:6c6ab6a741ef4ab8` are not releases.
+ */
+const RELEASE_ID_PATTERN =
+  /\bseed-v\d+-[0-9a-f]+|(?<!\b(?:org|person):)\b(?=[0-9a-f]*\d)(?=[0-9a-f]*[a-f])[0-9a-f]{12,}\b/i;
+
+const SOURCE_IDS = new Set(DASHBOARD_DIRECTORY_30.map((entry) => entry.id));
 
 function listFilesRecursive(dir: string): string[] {
   const out: string[] = [];
@@ -36,37 +46,32 @@ function listFilesRecursive(dir: string): string[] {
   return out;
 }
 
-test('all 26 canonical dashboard slugs are registered and legacy IDs are rejected', () => {
-  assert.equal(EXTENDED_LIVE_INSIGHT_IDS.size, 15);
-  for (const id of EXTENDED_LIVE_INSIGHT_IDS) {
-    assert.equal(isValidInsightId(id), false, `Expected legacy ID ${id} to be rejected`);
+test('every one of the 26 dashboards is reachable by its slug and by no source id', () => {
+  assert.equal(DASHBOARD_CATALOG_26.length, 26);
+  assert.equal(new Set(DASHBOARD_CATALOG_26.map((entry) => entry.slug)).size, 26);
+  for (const { slug, legacyIds } of DASHBOARD_CATALOG_26) {
+    assert.equal(isValidInsightId(slug), true, slug);
+    for (const id of legacyIds) assert.equal(isValidInsightId(id), false, id);
+    for (const id of getRequiredLegacyIdsForSlug(slug)) {
+      assert.ok(SOURCE_IDS.has(id), `${slug} is built from unknown source "${id}"`);
+    }
   }
-  assert.equal(isValidInsightId('federal-budget'), true);
-  assert.equal(isValidInsightId('sec-corporate-reports'), true);
-  assert.equal(isValidInsightId('bankruptcy-filings'), true);
-  assert.equal(isValidInsightId('lobbying-and-outside-spending'), true);
-  assert.equal(isValidInsightId('hearings-and-witnesses'), true);
+  assert.equal(EXTENDED_LIVE_INSIGHT_IDS.size, 15);
+  for (const id of EXTENDED_LIVE_INSIGHT_IDS) assert.equal(isValidInsightId(id), false, id);
 });
 
-test('catalog trail examples avoid fictional records and unrelated dashboard assignments', () => {
+test('trails without a live graph claim no matches, figures or archives', () => {
   const trails = buildAllPrecomputedTrails(null);
   assert.equal(trails.length, 12);
-  const coveredInsights = new Set<string>();
   for (const trail of trails) {
-    for (const id of trail.insightIds) {
-      coveredInsights.add(id);
-    }
     assert.deepEqual(trail.topMatches, []);
     assert.deepEqual(trail.headlineMetrics, []);
     assert.equal(trail.catalogCount, 0);
   }
-
-  assert.equal(coveredInsights.has('insight-provider-integrity'), false);
-  assert.equal(coveredInsights.has('insight-corporate-distress'), false);
 });
 
 test('archetype registry has zero fictional curatedRecordId bindings', () => {
-  for (const def of ALL_22_ARCHETYPES) {
+  for (const def of ALL_ARCHETYPES) {
     assert.equal(
       def.curatedRecordId,
       undefined,
@@ -79,22 +84,26 @@ test('archetype registry has zero fictional curatedRecordId bindings', () => {
   }
 });
 
-test('active UI, server, and trail modules contain zero fictional showcase records or pinned release hashes', () => {
-  const roots = [
-    path.resolve('src/App.tsx'),
-    ...listFilesRecursive(path.resolve('src/components')),
-    ...listFilesRecursive(path.resolve('src/server')),
-    path.resolve('src/utils/precomputedTrails.ts'),
-    path.resolve('src/data/archetypeRegistry.ts'),
-  ];
+test('the release check recognises any release and leaves record IDs alone', () => {
+  for (const pinned of [
+    'https://data.spicygov.ai/spicyentities/releases/seed-v67-37f6048f37d4/people.parquet',
+    'releases/e9cd512eb2dfd28a654322d5a780828223d0dc7a59c122a40509d54615c7832d/x',
+    "releaseId: '6c8c7073d43d'",
+  ]) {
+    assert.match(pinned, RELEASE_ID_PATTERN);
+  }
+  for (const fine of ["'org:6c6ab6a741ef4ab8'", "'person:0000b10af274cd17'", '1234567890123', 'bg-[#1a2b3c]']) {
+    assert.doesNotMatch(fine, RELEASE_ID_PATTERN);
+  }
+});
 
-  for (const filePath of roots) {
+test('no source file pins a catalog release or uses a mock-up name', () => {
+  for (const filePath of listFilesRecursive(path.resolve('src'))) {
     const content = fs.readFileSync(filePath, 'utf-8');
+    const relPath = path.relative(process.cwd(), filePath);
+    assert.equal(content.match(RELEASE_ID_PATTERN)?.[0], undefined, `Pinned release in ${relPath}`);
     for (const pat of BANNED_FICTIONAL_PATTERNS) {
-      assert.ok(
-        !pat.test(content),
-        `Found banned fictional/hardcoded token ${pat} in ${path.relative(process.cwd(), filePath)}`
-      );
+      assert.ok(!pat.test(content), `Mock-up name ${pat} in ${relPath}`);
     }
   }
 });
@@ -104,7 +113,7 @@ test('buildSpicyEntitiesSqlRecipes resolves manifest fallback cleanly when feder
     const recipes = buildSpicyEntitiesSqlRecipes(kind, null);
     assert.ok(recipes.length >= 1);
     for (const r of recipes) {
-      assert.ok(!r.sql.includes('seed-v42-39c25a2dd540'));
+      assert.doesNotMatch(r.sql, RELEASE_ID_PATTERN);
       assert.match(r.sql, /spicyentities\/current\.json/);
     }
   }

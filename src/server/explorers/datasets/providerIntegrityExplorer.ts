@@ -1,53 +1,65 @@
 import type { DashboardExplorerTab } from '../../../types/entities.ts';
-import { asNumber as n, asString as s } from '../../../utils/civicPrimitives.ts';
+import { asString as s } from '../../../utils/civicPrimitives.ts';
 import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
-import { warnEmpty } from '../../logger.ts';
 import {
-  fmtExplorerUsd,
   readExplorerSliceRows,
   topFilterOptions,
   type ExplorerDataset,
   type ExplorerLoaderContext,
   type ExplorerRow,
 } from '../explorerCore.ts';
+import {
+  describeSampleScope,
+  describeYearRange,
+  sortKeyOrEmpty,
+} from './explorerDatasetHelpers.ts';
+import { NOT_REPORTED, fmtReportedCount, fmtReportedUsd } from '../../reportedText.ts';
 
 const PROVIDER_TABS: DashboardExplorerTab[] = [
-  { id: 'providers', label: 'Medicare providers (NPI)', sourceTable: 'cms_medicare_provider' },
-  { id: 'payments', label: 'Open Payments summaries', sourceTable: 'cms_open_payments_summaries' },
+  { id: 'payments', label: 'Industry payments', sourceTable: 'cms_open_payments_summaries' },
+  { id: 'providers', label: 'Medicare clinicians', sourceTable: 'cms_medicare_provider' },
 ];
+
+/** Both source tables hold about a million rows, so these tabs show a sample. */
+const SAMPLE_ROWS = 2000;
+
+/**
+ * Sample rows are listed by name. Listing them by amount would look like a national ranking,
+ * and the best-paid people are most likely not in the sample.
+ */
+function byCell(key: string) {
+  return (a: ExplorerRow, b: ExplorerRow) => a.cells[key].localeCompare(b.cells[key]);
+}
 
 export function transformOpenPaymentsSummaryRows(
   raw: Record<string, unknown>[]
 ): ExplorerRow[] {
   return raw
-    .sort(
-      (a, b) =>
-        n(b.general_amount_usd) + n(b.research_amount_usd) -
-        (n(a.general_amount_usd) + n(a.research_amount_usd))
-    )
-    .map((r, i) => {
-      const gen = n(r.general_amount_usd);
-      const res = n(r.research_amount_usd);
-      const tot = Math.max(gen + res, n(r.category_amount_usd));
+    .map((r, i): ExplorerRow => {
       const npi = s(r.npi);
-      const st = s(r.state).toUpperCase();
+      const state = s(r.state).toUpperCase() || NOT_REPORTED;
       return {
         id: `op-sum-${s(r.observation_id) || i}`,
-        _filterVal: st || 'Other',
+        _filterVal: state,
         cells: {
-          recipient: normalizeDisplayName(s(r.name, npi || 'Recipient')),
-          type: normalizeDisplayName(s(r.recipient_type, 'Clinician or organization')),
-          state: st || '—',
-          general: fmtExplorerUsd(gen),
-          research: fmtExplorerUsd(res),
-          year: s(r.program_year) || '—',
+          recipient: normalizeDisplayName(s(r.name)) || (npi ? `NPI ${npi}` : NOT_REPORTED),
+          type: normalizeDisplayName(s(r.recipient_type)) || NOT_REPORTED,
+          state,
+          general: fmtReportedUsd(r.general_amount_usd),
+          research: fmtReportedUsd(r.research_amount_usd),
+          year: s(r.program_year) || NOT_REPORTED,
         },
-        cellDestinations: npi
-          ? { recipient: { kind: 'archetype', archetype: 'healthcare-provider', key: npi } }
-          : undefined,
-        sortValues: { general: gen, research: res, total: tot },
+        ...(npi
+          ? { cellDestinations: { recipient: { kind: 'archetype', archetype: 'healthcare-provider', key: npi } } }
+          : {}),
+        sortValues: {
+          general: sortKeyOrEmpty(r.general_amount_usd),
+          research: sortKeyOrEmpty(r.research_amount_usd),
+          year: sortKeyOrEmpty(r.program_year),
+        },
       };
-    });
+    })
+    .sort(byCell('recipient'));
 }
 
 export function transformMedicareProviderRows(
@@ -55,99 +67,105 @@ export function transformMedicareProviderRows(
 ): ExplorerRow[] {
   return raw
     .filter((r) => s(r.npi))
-    .sort((a, b) => n(b.medicare_payment_usd) - n(a.medicare_payment_usd))
-    .map((r) => {
+    .map((r): ExplorerRow => {
       const npi = s(r.npi);
       const name = normalizeDisplayName(
         [s(r.first_name), s(r.last_or_organization_name)].filter(Boolean).join(' ')
       );
-      const st = s(r.state).toUpperCase();
-      const pay = n(r.medicare_payment_usd);
+      const state = s(r.state).toUpperCase();
       return {
         id: `med-prov-${npi}`,
-        _filterVal: st || 'Other',
+        _filterVal: state || NOT_REPORTED,
         cells: {
           provider: name || `NPI ${npi}`,
           npi,
-          specialty: normalizeDisplayName(s(r.specialty, 'Provider')),
-          location: [normalizeDisplayName(s(r.city)), st].filter(Boolean).join(', ') || '—',
-          beneficiaries: n(r.beneficiaries).toLocaleString('en-US'),
-          payment: fmtExplorerUsd(pay),
+          specialty: normalizeDisplayName(s(r.specialty)) || NOT_REPORTED,
+          location: [normalizeDisplayName(s(r.city)), state].filter(Boolean).join(', ') || NOT_REPORTED,
+          beneficiaries: fmtReportedCount(r.beneficiaries),
+          payment: fmtReportedUsd(r.medicare_payment_usd),
         },
         cellDestinations: {
           provider: { kind: 'archetype', archetype: 'healthcare-provider', key: npi },
         },
-        sortValues: { payment: pay, beneficiaries: n(r.beneficiaries) },
+        sortValues: {
+          payment: sortKeyOrEmpty(r.medicare_payment_usd),
+          beneficiaries: sortKeyOrEmpty(r.beneficiaries),
+        },
       };
-    });
+    })
+    .sort(byCell('provider'));
 }
 
-export async function loadProviderIntegrityExplorer(
-  ctx: ExplorerLoaderContext
-): Promise<ExplorerDataset> {
-  const activeTab = PROVIDER_TABS.some((t) => t.id === ctx.requestedTab)
-    ? ctx.requestedTab!
-    : 'providers';
+async function loadPaymentsTab(ctx: ExplorerLoaderContext): Promise<ExplorerDataset> {
+  const raw = await readExplorerSliceRows(
+    ctx.manifest,
+    'cms_open_payments_summaries',
+    ['observation_id', 'program_year', 'name', 'recipient_type', 'npi', 'state', 'general_amount_usd', 'research_amount_usd'],
+    SAMPLE_ROWS,
+    SAMPLE_ROWS
+  );
+  const rows = transformOpenPaymentsSummaryRows(raw);
+  const years = describeYearRange(raw.map((r) => r.program_year));
+  return {
+    title: 'Explore Medicare clinicians and industry Open Payments',
+    subtitle: `A sample of clinicians and what drug and device makers reported paying them${years ? ` in ${years}` : ''}.`,
+    searchPlaceholder: 'Filter this sample by clinician, NPI, or state…',
+    sourceTable: 'cms_open_payments_summaries',
+    tabs: PROVIDER_TABS,
+    activeTab: 'payments',
+    filterLabel: 'State',
+    filterOptions: topFilterOptions(rows.map((r) => r._filterVal || ''), 60),
+    sourceTotalRows: ctx.tableCount('cms_open_payments_summaries'),
+    scannedRows: raw.length,
+    scopeNote: describeSampleScope('payment records'),
+    columns: [
+      { key: 'recipient', label: 'Clinician or recipient' },
+      { key: 'type', label: 'Recipient type' },
+      { key: 'state', label: 'State', mono: true },
+      { key: 'general', label: 'General payments', align: 'right', mono: true },
+      { key: 'research', label: 'Research payments', align: 'right', mono: true },
+      { key: 'year', label: 'Year', align: 'right', mono: true },
+    ],
+    rows,
+  };
+}
 
-  if (activeTab === 'payments') {
-    const raw = await readExplorerSliceRows(
-      ctx.manifest,
-      'cms_open_payments_summaries',
-      ['observation_id', 'program_year', 'name', 'recipient_type', 'npi', 'state', 'general_amount_usd', 'research_amount_usd', 'category_amount_usd'],
-      2000,
-      3000
-    ).catch(warnEmpty('dashboardExplorer', 'slice'));
-    const rows = transformOpenPaymentsSummaryRows(raw);
-    return {
-      title: 'Explore Medicare clinicians and industry Open Payments',
-      subtitle: 'General and research payments from drug and device makers disclosed in CMS Open Payments.',
-      searchPlaceholder: 'Search clinician, hospital, NPI, or state…',
-      sourceTable: 'cms_open_payments_summaries',
-      tabs: PROVIDER_TABS,
-      activeTab,
-      filterLabel: 'State',
-      filterOptions: topFilterOptions(rows.map((r) => r._filterVal || ''), 25),
-      sourceTotalRows: ctx.tableCount('cms_open_payments_summaries'),
-      scannedRows: raw.length,
-      columns: [
-        { key: 'recipient', label: 'Clinician or recipient' },
-        { key: 'type', label: 'Recipient type' },
-        { key: 'state', label: 'State', mono: true },
-        { key: 'general', label: 'General payments', align: 'right', mono: true },
-        { key: 'research', label: 'Research payments', align: 'right', mono: true },
-        { key: 'year', label: 'Year', align: 'right', mono: true },
-      ],
-      rows,
-    };
-  }
-
+async function loadProvidersTab(ctx: ExplorerLoaderContext): Promise<ExplorerDataset> {
   const raw = await readExplorerSliceRows(
     ctx.manifest,
     'cms_medicare_provider',
-    ['npi', 'last_or_organization_name', 'first_name', 'specialty', 'city', 'state', 'beneficiaries', 'services', 'medicare_payment_usd'],
-    2000,
-    3000
-  ).catch(warnEmpty('dashboardExplorer', 'slice'));
+    ['npi', 'last_or_organization_name', 'first_name', 'specialty', 'city', 'state', 'beneficiaries', 'medicare_payment_usd', 'benefit_year'],
+    SAMPLE_ROWS,
+    SAMPLE_ROWS
+  );
   const rows = transformMedicareProviderRows(raw);
+  const years = describeYearRange(raw.map((r) => r.benefit_year));
   return {
     title: 'Explore Medicare clinicians and industry Open Payments',
-    subtitle: 'Named Medicare billing clinicians and medical practices by NPI, specialty, and Medicare reimbursement.',
-    searchPlaceholder: 'Search clinician name, NPI, specialty, city, or state…',
+    subtitle: `A sample of clinicians and practices that billed Original Medicare${years ? ` in ${years}` : ''}, with patients seen and the amount Medicare paid.`,
+    searchPlaceholder: 'Filter this sample by clinician, NPI, specialty, city, or state…',
     sourceTable: 'cms_medicare_provider',
     tabs: PROVIDER_TABS,
-    activeTab,
+    activeTab: 'providers',
     filterLabel: 'State',
-    filterOptions: topFilterOptions(rows.map((r) => r._filterVal || ''), 25),
+    filterOptions: topFilterOptions(rows.map((r) => r._filterVal || ''), 60),
     sourceTotalRows: ctx.tableCount('cms_medicare_provider'),
     scannedRows: raw.length,
+    scopeNote: describeSampleScope('Medicare clinicians'),
     columns: [
       { key: 'provider', label: 'Clinician or practice' },
       { key: 'npi', label: 'NPI', mono: true },
       { key: 'specialty', label: 'Specialty' },
       { key: 'location', label: 'Location' },
-      { key: 'beneficiaries', label: 'Patients', align: 'right', mono: true },
+      { key: 'beneficiaries', label: 'Medicare patients', align: 'right', mono: true },
       { key: 'payment', label: 'Medicare paid', align: 'right', mono: true },
     ],
     rows,
   };
+}
+
+export async function loadProviderIntegrityExplorer(
+  ctx: ExplorerLoaderContext
+): Promise<ExplorerDataset> {
+  return ctx.requestedTab === 'providers' ? loadProvidersTab(ctx) : loadPaymentsTab(ctx);
 }

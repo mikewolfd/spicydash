@@ -1,34 +1,12 @@
 import { lazy, Suspense } from 'react';
-import { ArrowLeft } from 'lucide-react';
-import {
-  getDashboardCatalogEntry,
-  getDashboardGroupForEntry,
-  getStableDashboardTitle,
-  isKnownDashboardId,
-} from '../data/dashboardDirectory';
+import { getDashboardGroupForEntry, getStableDashboardTitle, isKnownDashboardId } from '../data/dashboardDirectory';
 import { getCapitalizedRecordTypeLabel, getRecordTypeLabel } from '../data/recordTypeLabels';
-import type {
-  DdkTableRef,
-  EntityArchetypeId,
-  FeedStream,
-  InsightPillar,
-} from '../types/navigation';
-import type { LiveDdkIndex } from '../types/catalog';
-import type {
-  CrsTopicsIndexPayload,
-  InsightDashboard,
-  LiveActivityFeedPayload,
-  NextQuestionLink,
-  TopicLens,
-} from '../types/entities';
+import type { CivicAppData } from '../hooks/useCivicAppBootstrap';
+import type { AppViewState, useCivicRouter } from '../hooks/useCivicRouter';
+import type { InsightDashboard, TopicLens } from '../types/entities';
+import type { DdkTableRef } from '../types/navigation';
 import { getDashboardNextQuestions } from '../utils/dashboardNextQuestions';
-import { formatDisplayRecordTitle } from '../utils/dataTypeVisuals';
-import {
-  type ArchetypeRelState,
-  type ExplorerRequest,
-} from '../utils/destinationModel';
-import type { AppViewState } from '../hooks/useCivicRouter';
-import { SearchBar } from './SearchBar';
+import { PageLoadingShell, PageToolbar, type PageSearchProps } from './PageToolbar';
 import { SearchHomeView } from './SearchHomeView';
 import { SearchResultsView } from './SearchResultsView';
 import { AsyncState } from './ui/AsyncState';
@@ -36,715 +14,407 @@ import { Breadcrumb } from './ui/Breadcrumb';
 import { NextQuestions } from './ui/NextQuestions';
 
 const InsightDashboardView = lazy(() =>
-  import('./InsightDashboardView').then((module) => ({
-    default: module.InsightDashboardView,
-  }))
+  import('./InsightDashboardView').then((module) => ({ default: module.InsightDashboardView }))
 );
 const LiveArchetypeView = lazy(() =>
-  import('./LiveArchetypeView').then((module) => ({
-    default: module.LiveArchetypeView,
-  }))
+  import('./LiveArchetypeView').then((module) => ({ default: module.LiveArchetypeView }))
 );
 const TopicLensView = lazy(() =>
-  import('./TopicLensView').then((module) => ({
-    default: module.TopicLensView,
-  }))
+  import('./TopicLensView').then((module) => ({ default: module.TopicLensView }))
 );
 const DashboardsIndexView = lazy(() =>
-  import('./DashboardsIndexView').then((module) => ({
-    default: module.DashboardsIndexView,
-  }))
+  import('./DashboardsIndexView').then((module) => ({ default: module.DashboardsIndexView }))
 );
 const TopicsIndexView = lazy(() =>
-  import('./TopicsIndexView').then((module) => ({
-    default: module.TopicsIndexView,
-  }))
+  import('./TopicsIndexView').then((module) => ({ default: module.TopicsIndexView }))
 );
 const ActivityPageView = lazy(() =>
-  import('./ActivityPageView').then((module) => ({
-    default: module.ActivityPageView,
-  }))
+  import('./ActivityPageView').then((module) => ({ default: module.ActivityPageView }))
 );
 const NotFoundView = lazy(() =>
-  import('./NotFoundView').then((module) => ({
-    default: module.NotFoundView,
-  }))
+  import('./NotFoundView').then((module) => ({ default: module.NotFoundView }))
 );
 
+const DEFAULT_RESULTS_LIMIT = 18;
+
+export type CivicRouter = ReturnType<typeof useCivicRouter>;
+
 export interface AppMainRouterProps {
-  view: AppViewState;
-  queryInput: string;
-  onQueryChange: (val: string) => void;
-  onReplaceResultsQuery: (val: string) => void;
-  onUpdateResultsState?: (patch: { typeFilter?: string; exact?: boolean; limit?: number }) => void;
-  onUpdateArchetypeRelState?: (relState: ArchetypeRelState) => void;
-  onSearchHeadingChange?: (heading: string) => void;
-  activeArchetypeTitle?: string | null;
-  onArchetypeTitleChange?: (title: string) => void;
-  onUpdateActiveExplorer: (explorer: ExplorerRequest) => void;
-  onSubmitSearch: (query: string) => void;
-  onOpenInsight: (insight: InsightDashboard, explorer?: ExplorerRequest) => void;
-  onOpenTopic: (topic: TopicLens) => void;
-  onOpenArchetype: (archetype: EntityArchetypeId, key: string, displayName?: string) => void;
-  onBack: () => void;
-  onGoHome?: () => void;
-  backLabel: string;
+  router: CivicRouter;
+  data: CivicAppData;
+  activeInsight: InsightDashboard | null;
+  activeTopic: TopicLens | null;
   onOpenCatalogDrawer: (tableName?: string, trailId?: string) => void;
   onOpenArchetypeDrawer: (record: { title: string; ddkTables: DdkTableRef[] }) => void;
-  liveDdkIndex: LiveDdkIndex | null;
-  liveInsights: InsightDashboard[];
-  insightsLoading: boolean;
-  insightsSlow?: boolean;
-  insightsError: string | null;
-  insightsRetryable?: boolean;
-  failedInsightCount: number;
-  onRetryInsights: () => void;
-  activeInsight: InsightDashboard | null;
-  activeInsightLoading: boolean;
-  activeInsightSlow?: boolean;
-  activeInsightError: string | null;
-  activeInsightRetryable?: boolean;
-  onRetryActiveInsight: () => void;
-  activeTopic: TopicLens | null;
-  topicsIndex?: CrsTopicsIndexPayload | null;
-  topics?: TopicLens[];
-  topicsLoading?: boolean;
-  topicsError?: string | null;
-  onRetryTopics?: () => void;
-  activityFeed: LiveActivityFeedPayload | null;
-  activityLoading: boolean;
-  activitySlow?: boolean;
-  activityError: string | null;
-  activityRetryable?: boolean;
-  onRetryActivity: () => void;
-  homePillar: 'all' | InsightPillar;
-  onChangeHomePillar: (pillar: 'all' | InsightPillar) => void;
-  homeShowAllInsights: boolean;
-  onChangeHomeShowAllInsights: (show: boolean) => void;
-  homeStream: FeedStream;
-  onChangeHomeStream: (stream: FeedStream) => void;
-  homeShowAllFeed: boolean;
-  onChangeHomeShowAllFeed: (show: boolean) => void;
 }
 
-function resolveInitialArchetypeHeading(
-  archetype: EntityArchetypeId,
-  key: string,
-  activeArchetypeTitle?: string | null
-): string {
-  if (activeArchetypeTitle && activeArchetypeTitle.trim()) {
-    return activeArchetypeTitle.trim();
+type RouteProps<K extends AppViewState['kind']> = AppMainRouterProps & {
+  view: Extract<AppViewState, { kind: K }>;
+  search: PageSearchProps;
+};
+
+/** Shows the page for the current view. Each page takes its state from `view`, never from another page's. */
+export function AppMainRouter(props: AppMainRouterProps) {
+  const { router, data, activeTopic } = props;
+  const { view } = router;
+  const search: PageSearchProps = {
+    queryInput: router.queryInput,
+    onQueryChange: router.setQueryInput,
+    onSubmitSearch: router.handleSubmitSearch,
+    onOpenInsight: router.handleOpenInsight,
+    onOpenTopic: router.handleOpenTopic,
+    onOpenArchetype: router.handleOpenArchetype,
+    insights: data.liveInsights,
+    topics: data.topicList,
+  };
+
+  switch (view.kind) {
+    case 'home':
+      return <HomeRoute {...props} view={view} search={search} />;
+    case 'dashboards':
+      return (
+        <Suspense
+          fallback={
+            <PageLoadingShell title="Dashboards" subject="dashboards" onGoHome={router.handleGoHome} />
+          }
+        >
+          <DashboardsIndexView
+            {...search}
+            onGoHome={router.handleGoHome}
+            selectedGroupId={view.groupId}
+            onSelectGroup={router.setDashboardGroup}
+          />
+        </Suspense>
+      );
+    case 'topics':
+      return (
+        <Suspense
+          fallback={
+            <PageLoadingShell title="Topics" subject="policy areas" onGoHome={router.handleGoHome} />
+          }
+        >
+          <TopicsIndexView
+            {...search}
+            onGoHome={router.handleGoHome}
+            topicsIndex={data.topics.data}
+            topicsLoading={data.topics.loading}
+            topicsError={data.topics.error}
+            onRetryTopics={data.topics.retry}
+          />
+        </Suspense>
+      );
+    case 'activity':
+      return (
+        <Suspense
+          fallback={
+            <PageLoadingShell
+              title="Recent activity"
+              subject="recent federal activity"
+              onGoHome={router.handleGoHome}
+            />
+          }
+        >
+          <ActivityPageView
+            {...search}
+            onGoHome={router.handleGoHome}
+            activityFeed={data.activity.data}
+            activityLoading={data.activity.loading}
+            activitySlow={data.activity.slow}
+            activityError={data.activity.error}
+            activityRetryable={data.activity.retryable}
+            onRetryActivity={data.activity.retry}
+            activeStream={view.stream ?? 'all'}
+            onChangeStream={router.setActivityStream}
+          />
+        </Suspense>
+      );
+    case 'results':
+      return (
+        <SearchResultsView
+          query={router.queryInput}
+          typeFilter={view.typeFilter ?? 'all'}
+          onChangeTypeFilter={(typeFilter) => router.updateResultsState({ typeFilter })}
+          exactOnly={Boolean(view.exact)}
+          onChangeExactOnly={(exact) => router.updateResultsState({ exact })}
+          limit={view.limit ?? DEFAULT_RESULTS_LIMIT}
+          onChangeLimit={(limit) => router.updateResultsState({ limit })}
+          onQueryChange={router.replaceResultsQuery}
+          onSubmitSearch={router.handleSubmitSearch}
+          onOpenInsight={router.handleOpenInsight}
+          onOpenTopic={router.handleOpenTopic}
+          onOpenArchetype={router.handleOpenArchetype}
+          onReset={() => router.replaceResultsQuery('')}
+          onGoHome={router.handleGoHome}
+          insights={data.liveInsights}
+          topics={data.topicList}
+        />
+      );
+    case 'insight':
+      return <DashboardRoute {...props} view={view} search={search} />;
+    case 'topic':
+      return (
+        <Suspense
+          fallback={
+            <PageLoadingShell
+              title={activeTopic?.name ?? 'Policy topic'}
+              subject="this policy area"
+              onGoHome={router.handleGoHome}
+              parent={{ label: 'Topics', href: '#/topics' }}
+            />
+          }
+        >
+          <TopicLensView
+            {...search}
+            topicId={view.topicId}
+            topic={activeTopic}
+            onBack={router.handleBack}
+            onGoHome={router.handleGoHome}
+            backLabel={router.backLabel}
+            onTitleResolved={router.setPageTitle}
+          />
+        </Suspense>
+      );
+    case 'archetype':
+      return <RecordRoute {...props} view={view} search={search} />;
+    case 'not-found':
+      return (
+        <MissingPage
+          router={router}
+          search={search}
+          heading="Page not found"
+          detail="There is no page at this address. It may have been mistyped or moved."
+          missingName={view.path}
+        />
+      );
   }
-  const trimmedKey = key.trim();
-  if (archetype === 'executive-order' && /^\d+$/.test(trimmedKey)) {
-    return `Executive Order ${trimmedKey}`;
-  }
-  if (
-    trimmedKey &&
-    !/^(?:org|person|urn|bill|plaw|cfr|usc|fec|ein|cik|npi|ccn|rin):/i.test(trimmedKey) &&
-    !/^\d{4,}$/.test(trimmedKey) &&
-    !/^[a-f0-9]{12,}$/i.test(trimmedKey)
-  ) {
-    return formatDisplayRecordTitle(trimmedKey);
-  }
-  return getCapitalizedRecordTypeLabel(archetype, 1);
 }
 
-function renderInsightRoute(props: AppMainRouterProps & { insightId: string; explorer?: ExplorerRequest }) {
-  const {
-    insightId,
-    explorer,
-    activeInsight,
-    activeInsightLoading,
-    activeInsightSlow = false,
-    activeInsightError,
-    activeInsightRetryable = true,
-    onRetryActiveInsight,
-    liveInsights,
-    topics = [],
-    liveDdkIndex,
-    queryInput,
-    onQueryChange,
-    onSubmitSearch,
-    onOpenInsight,
-    onOpenTopic,
-    onOpenArchetype,
-    onUpdateActiveExplorer,
-    onBack,
-    onGoHome,
-    backLabel,
-    onOpenCatalogDrawer,
-  } = props;
+function HomeRoute({ router, data }: RouteProps<'home'>) {
+  return (
+    <SearchHomeView
+      query={router.queryInput}
+      onQueryChange={router.setQueryInput}
+      onSubmitSearch={router.handleSubmitSearch}
+      onOpenInsight={router.handleOpenInsight}
+      onOpenTopic={router.handleOpenTopic}
+      onOpenArchetype={router.handleOpenArchetype}
+      liveDdkIndex={data.liveDdkIndex}
+      insights={data.liveInsights}
+      insightsLoading={data.dashboards.loading}
+      insightsSlow={data.dashboards.slow}
+      insightsError={data.dashboards.error}
+      insightsRetryable={data.dashboards.retryable}
+      failedInsightCount={data.failedInsightCount}
+      onRetryInsights={data.dashboards.retry}
+      activityFeed={data.activity.data}
+      activityLoading={data.activity.loading}
+      activitySlow={data.activity.slow}
+      activityError={data.activity.error}
+      activityRetryable={data.activity.retryable}
+      onRetryActivity={data.activity.retry}
+      showAllInsights={router.homeShowAllInsights}
+      onChangeShowAllInsights={router.setHomeShowAllInsights}
+      activeStream={router.homeStream}
+      onChangeStream={router.setHomeStream}
+      showAllFeed={router.homeShowAllFeed}
+      onChangeShowAllFeed={router.setHomeShowAllFeed}
+      topicsIndex={data.topics.data}
+      topicsLoading={data.topics.loading}
+      topicsError={data.topics.error}
+      onRetryTopics={data.topics.retryable ? data.topics.retry : undefined}
+      topics={data.topicList}
+    />
+  );
+}
 
+function MissingPage({
+  router,
+  search,
+  heading,
+  detail,
+  missingName,
+}: {
+  router: CivicRouter;
+  search: PageSearchProps;
+  heading: string;
+  detail: string;
+  missingName: string;
+}) {
+  return (
+    <Suspense
+      fallback={
+        <PageLoadingShell title={heading} subject="other pages" onGoHome={router.handleGoHome} />
+      }
+    >
+      <NotFoundView
+        heading={heading}
+        detail={detail}
+        missingName={missingName}
+        backLabel={router.backLabel}
+        onBack={router.handleBack}
+        onGoHome={router.handleGoHome}
+        searchQuery={search.queryInput}
+        onSearchQueryChange={search.onQueryChange}
+        onSubmitSearch={search.onSubmitSearch}
+        onOpenInsight={search.onOpenInsight}
+        onOpenTopic={search.onOpenTopic}
+        onOpenArchetype={search.onOpenArchetype}
+        insights={search.insights}
+        topics={search.topics}
+      />
+    </Suspense>
+  );
+}
+
+function DashboardRoute({
+  router,
+  data,
+  view,
+  search,
+  activeInsight,
+  onOpenCatalogDrawer,
+}: RouteProps<'insight'>) {
+  const { insightId, explorer } = view;
   if (!isKnownDashboardId(insightId)) {
     return (
-      <Suspense fallback={renderFallbackShell('Dashboard not found', onGoHome ?? onBack)}>
-        <NotFoundView
-          heading="Dashboard not found"
-          detail={`No research dashboard exists with ID “${insightId}”. Search for a topic or browse the 26 dashboards from the Dashboards index.`}
-          backLabel={backLabel}
-          onBack={onBack}
-          onGoHome={onGoHome ?? onBack}
-          searchQuery={queryInput}
-          onSearchQueryChange={onQueryChange}
-          onSubmitSearch={onSubmitSearch}
-          onOpenInsight={onOpenInsight}
-          onOpenTopic={onOpenTopic}
-          onOpenArchetype={onOpenArchetype}
-          insights={liveInsights}
-          topics={topics}
-        />
-      </Suspense>
+      <MissingPage
+        router={router}
+        search={search}
+        heading="Dashboard not found"
+        detail="We could not find this dashboard. It may have been renamed or joined with another one."
+        missingName={insightId}
+      />
     );
   }
 
-  const catalogEntry = getDashboardCatalogEntry(insightId);
   const group = getDashboardGroupForEntry(insightId);
-  const effectiveExplorer = explorer;
-  const dashboardHeading =
-    catalogEntry?.title ??
-    getStableDashboardTitle(
-      insightId,
-      activeInsight?.title ?? liveInsights.find((i) => i.id === insightId)?.title
-    );
-  const dashboardNextQuestions: NextQuestionLink[] = getDashboardNextQuestions(insightId);
-
-  const breadcrumbItems = [
-    { label: 'Home', href: '#/', onClick: onGoHome ?? onBack },
-    { label: 'Dashboards', href: '#/dashboards' },
-    ...(group
-      ? [{ label: group.title, href: `#/dashboards` }]
-      : []),
-    { label: dashboardHeading },
-  ];
+  const heading = getStableDashboardTitle(insightId);
 
   // Single persistent h1 stays mounted outside Suspense and outside the loading/loaded switch (N9)
   return (
     <div className="pb-16">
-      <div className="border-b border-line bg-subtle">
-        <div className="mx-auto flex max-w-6xl flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 sm:px-6 py-3">
-          <button
-            type="button"
-            onClick={onBack}
-            className="inline-flex min-h-11 sm:min-h-9 items-center gap-1.5 self-start text-sm font-medium text-ink-secondary hover:text-link cursor-pointer min-w-0 text-left"
-          >
-            <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>{backLabel}</span>
-          </button>
-
-          <div className="w-full sm:max-w-md">
-            <SearchBar
-              value={queryInput}
-              onChange={onQueryChange}
-              onSubmit={onSubmitSearch}
-              onSelectInsight={onOpenInsight}
-              onSelectTopic={onOpenTopic}
-              onSelectArchetype={onOpenArchetype}
-              insights={liveInsights}
-              topics={topics}
-              variant="compact"
-              placeholder="Jump to an agency, law, company, committee, or ID…"
-            />
-          </div>
-        </div>
-      </div>
+      <PageToolbar search={search} back={{ label: router.backLabel, onBack: router.handleBack }} />
 
       <main className="mx-auto max-w-6xl px-4 sm:px-6 pt-6 sm:pt-7">
-        <Breadcrumb items={breadcrumbItems} className="mb-2" />
+        <Breadcrumb
+          items={[
+            { label: 'Home', href: '#/', onClick: router.handleGoHome },
+            { label: 'Dashboards', href: '#/dashboards' },
+            ...(group
+              ? [{ label: group.title, href: `#/dashboards?group=${encodeURIComponent(group.id)}` }]
+              : []),
+            { label: heading },
+          ]}
+          className="mb-2"
+        />
         <h1 className="font-editorial font-normal text-2xl sm:text-3xl leading-tight tracking-tight text-ink">
-          {dashboardHeading}
+          {heading}
         </h1>
 
         <div className="min-h-screen">
-        {activeInsight ? (
-          <Suspense
-            fallback={
-              <AsyncState kind="loading" subject="this dashboard" variant="cards" rows={3} className="mt-4" />
-            }
-          >
-            <InsightDashboardView
-              insight={activeInsight}
-              explorer={effectiveExplorer}
-              onExplore={onUpdateActiveExplorer}
-              searchQuery={queryInput}
-              onSearchQueryChange={onQueryChange}
-              onSubmitSearch={onSubmitSearch}
-              onOpenInsight={onOpenInsight}
-              onOpenTopic={onOpenTopic}
-              onOpenArchetype={onOpenArchetype}
-              onBack={onBack}
-              backLabel={backLabel}
-              onOpenCatalogDrawer={onOpenCatalogDrawer}
-              liveDdkIndex={liveDdkIndex}
-              allInsights={liveInsights}
-              omitShellHeading
+          {activeInsight ? (
+            <Suspense
+              fallback={
+                <AsyncState kind="loading" subject="this dashboard" variant="cards" rows={3} className="mt-4" />
+              }
+            >
+              <InsightDashboardView
+                insight={activeInsight}
+                staleData={data.dashboardStaleData}
+                missingParts={data.dashboardMissingParts}
+                explorer={explorer}
+                onExplore={router.updateActiveExplorer}
+                onSubmitSearch={search.onSubmitSearch}
+                onOpenCatalogDrawer={onOpenCatalogDrawer}
+                liveDdkIndex={data.liveDdkIndex}
+              />
+            </Suspense>
+          ) : data.activeInsightError ? (
+            <AsyncState
+              kind="failed"
+              subject="this dashboard"
+              title="Could not load this dashboard"
+              detail={data.activeInsightError}
+              retryable={data.activeInsightRetryable}
+              onRetry={data.retryActiveInsight}
+              retryLabel="Retry dashboard"
+              className="mt-4"
             />
-          </Suspense>
-        ) : activeInsightError && !activeInsightLoading ? (
-          <AsyncState
-            kind="failed"
-            subject="this dashboard"
-            title="Could not load this dashboard"
-            detail={activeInsightError}
-            retryable={activeInsightRetryable}
-            onRetry={onRetryActiveInsight}
-            retryLabel="Retry dashboard"
-            className="mt-4"
-          />
-        ) : (
-          <AsyncState
-            kind={activeInsightSlow ? 'slow' : 'loading'}
-            subject="this dashboard"
-            variant="cards"
-            rows={3}
-            className="mt-4"
-          />
-        )}
+          ) : (
+            <AsyncState
+              kind={data.activeInsightSlow ? 'slow' : 'loading'}
+              subject="this dashboard"
+              variant="cards"
+              rows={3}
+              className="mt-4"
+            />
+          )}
         </div>
 
-        <NextQuestions questions={dashboardNextQuestions} className="mt-10" />
+        <NextQuestions questions={getDashboardNextQuestions(insightId)} className="mt-10" />
       </main>
     </div>
   );
 }
 
-export function AppMainRouter(props: AppMainRouterProps) {
-  const {
-    view,
-    queryInput,
-    onQueryChange,
-    onReplaceResultsQuery,
-    onUpdateResultsState,
-    onUpdateArchetypeRelState,
-    onSearchHeadingChange,
-    activeArchetypeTitle,
-    onArchetypeTitleChange,
-    onSubmitSearch,
-    onOpenInsight,
-    onOpenTopic,
-    onOpenArchetype,
-    onBack,
-    onGoHome,
-    backLabel,
-    onOpenCatalogDrawer,
-    onOpenArchetypeDrawer,
-    liveDdkIndex,
-    liveInsights,
-    insightsLoading,
-    insightsSlow = false,
-    insightsError,
-    insightsRetryable = true,
-    failedInsightCount,
-    onRetryInsights,
-    activeTopic,
-    topicsIndex = null,
-    topics = [],
-    topicsLoading = false,
-    topicsError = null,
-    onRetryTopics = () => undefined,
-    activityFeed,
-    activityLoading,
-    activitySlow = false,
-    activityError,
-    activityRetryable = true,
-    onRetryActivity,
-    homePillar,
-    onChangeHomePillar,
-    homeShowAllInsights,
-    onChangeHomeShowAllInsights,
-    homeStream,
-    onChangeHomeStream,
-    homeShowAllFeed,
-    onChangeHomeShowAllFeed,
-  } = props;
-  const goHomeHandler = onGoHome ?? onBack;
-
-  if (view.kind === 'home') {
-    return (
-      <SearchHomeView
-        query={queryInput}
-        onQueryChange={onQueryChange}
-        onSubmitSearch={onSubmitSearch}
-        onOpenInsight={onOpenInsight}
-        onOpenTopic={onOpenTopic}
-        onOpenArchetype={onOpenArchetype}
-        liveDdkIndex={liveDdkIndex}
-        insights={liveInsights}
-        insightsLoading={insightsLoading}
-        insightsSlow={insightsSlow}
-        insightsError={insightsError}
-        insightsRetryable={insightsRetryable}
-        failedInsightCount={failedInsightCount}
-        onRetryInsights={onRetryInsights}
-        activityFeed={activityFeed}
-        activityLoading={activityLoading}
-        activitySlow={activitySlow}
-        activityError={activityError}
-        activityRetryable={activityRetryable}
-        onRetryActivity={onRetryActivity}
-        activePillar={homePillar}
-        onChangePillar={onChangeHomePillar}
-        showAllInsights={homeShowAllInsights}
-        onChangeShowAllInsights={onChangeHomeShowAllInsights}
-        activeStream={homeStream}
-        onChangeStream={onChangeHomeStream}
-        showAllFeed={homeShowAllFeed}
-        onChangeShowAllFeed={onChangeHomeShowAllFeed}
-        topicsIndex={topicsIndex}
-        topicsLoading={topicsLoading}
-        topics={topics}
-      />
-    );
-  }
-
-  if (view.kind === 'dashboards' || view.kind === 'topics' || view.kind === 'activity') {
-    return renderSecondaryIndexRoute(props, goHomeHandler);
-  }
-
-  if (view.kind === 'results') {
-    return (
-      <SearchResultsView
-        query={queryInput}
-        typeFilter={view.typeFilter ?? 'all'}
-        onChangeTypeFilter={
-          onUpdateResultsState
-            ? (typeFilter) => onUpdateResultsState({ typeFilter })
-            : undefined
-        }
-        exactOnly={Boolean(view.exact)}
-        onChangeExactOnly={
-          onUpdateResultsState
-            ? (exact) => onUpdateResultsState({ exact })
-            : undefined
-        }
-        limit={view.limit ?? 18}
-        onChangeLimit={
-          onUpdateResultsState
-            ? (limit) => onUpdateResultsState({ limit })
-            : undefined
-        }
-        onHeadingChange={onSearchHeadingChange}
-        onQueryChange={onReplaceResultsQuery}
-        onSubmitSearch={onSubmitSearch}
-        onOpenInsight={onOpenInsight}
-        onOpenTopic={onOpenTopic}
-        onOpenArchetype={onOpenArchetype}
-        onReset={() => onReplaceResultsQuery('')}
-        onGoHome={goHomeHandler}
-        insights={liveInsights}
-        topics={topics}
-      />
-    );
-  }
-
-  if (view.kind === 'archetype') {
-    return renderArchetypeRoute(props, view, goHomeHandler);
-  }
-
-  const notFoundShared = {
-    backLabel,
-    onBack,
-    onGoHome: goHomeHandler,
-    searchQuery: queryInput,
-    onSearchQueryChange: onQueryChange,
-    onSubmitSearch,
-    onOpenInsight,
-    onOpenTopic,
-    onOpenArchetype,
-    insights: liveInsights,
-    topics,
-  };
-
-  if (view.kind === 'insight') {
-    return renderInsightRoute({ ...props, insightId: view.insightId, explorer: view.explorer });
-  }
-
-  if (view.kind === 'topic') {
-    return (
-      <Suspense
-        fallback={
-          <main className="mx-auto max-w-6xl px-4 sm:px-6 pt-7 pb-16">
-            <Breadcrumb
-              items={[
-                { label: 'Home', href: '#/', onClick: goHomeHandler },
-                { label: 'Topics', href: '#/topics' },
-                { label: activeTopic?.name ?? view.topicId },
-              ]}
-              className="mb-2"
-            />
-            <h1 className="font-editorial font-normal text-2xl sm:text-3xl text-ink">
-              {activeTopic?.name ?? 'Policy area'}
-            </h1>
-            <AsyncState kind="loading" subject="this policy area" variant="cards" rows={4} className="mt-4" />
-          </main>
-        }
-      >
-        <TopicLensView
-          topicId={view.topicId}
-          topic={activeTopic}
-          queryInput={queryInput}
-          onQueryChange={onQueryChange}
-          onSubmitSearch={onSubmitSearch}
-          onBack={onBack}
-          onGoHome={goHomeHandler}
-          backLabel={backLabel}
-          onOpenInsight={onOpenInsight}
-          onOpenTopic={onOpenTopic}
-          onOpenArchetype={onOpenArchetype}
-          insights={liveInsights}
-          topics={topics}
-        />
-      </Suspense>
-    );
-  }
-
-  return (
-    <Suspense fallback={renderFallbackShell('Page not found', goHomeHandler)}>
-      <NotFoundView
-        heading="Page not found"
-        detail={`We could not find a page for “${view.kind === 'not-found' ? view.path : ''}”. Search federal records below or return home.`}
-        {...notFoundShared}
-      />
-    </Suspense>
-  );
-}
-
-function renderSecondaryIndexRoute(props: AppMainRouterProps, goHomeHandler: () => void) {
-  const {
-    view,
-    queryInput,
-    onQueryChange,
-    onSubmitSearch,
-    onOpenInsight,
-    onOpenTopic,
-    onOpenArchetype,
-    liveInsights,
-    topicsIndex = null,
-    topics = [],
-    topicsLoading = false,
-    topicsError = null,
-    onRetryTopics = () => undefined,
-    activityFeed,
-    activityLoading,
-    activitySlow = false,
-    activityError,
-    activityRetryable = true,
-    onRetryActivity,
-    homeStream,
-    onChangeHomeStream,
-  } = props;
-
-  if (view.kind === 'dashboards') {
-    return (
-      <Suspense
-        fallback={
-          <main className="mx-auto max-w-6xl px-4 sm:px-6 pt-7 pb-16">
-            <h1 className="font-editorial font-normal text-2xl sm:text-3xl text-ink">
-              Dashboards
-            </h1>
-            <AsyncState kind="loading" subject="dashboards" variant="cards" rows={4} className="mt-4" />
-          </main>
-        }
-      >
-        <DashboardsIndexView
-          queryInput={queryInput}
-          onQueryChange={onQueryChange}
-          onSubmitSearch={onSubmitSearch}
-          onGoHome={goHomeHandler}
-          onOpenInsight={onOpenInsight}
-          onOpenTopic={onOpenTopic}
-          onOpenArchetype={onOpenArchetype}
-          insights={liveInsights}
-          topics={topics}
-        />
-      </Suspense>
-    );
-  }
-
-  if (view.kind === 'topics') {
-    return (
-      <Suspense
-        fallback={
-          <main className="mx-auto max-w-6xl px-4 sm:px-6 pt-7 pb-16">
-            <h1 className="font-editorial font-normal text-2xl sm:text-3xl text-ink">
-              Topics
-            </h1>
-            <AsyncState kind="loading" subject="policy areas" variant="cards" rows={4} className="mt-4" />
-          </main>
-        }
-      >
-        <TopicsIndexView
-          queryInput={queryInput}
-          onQueryChange={onQueryChange}
-          onSubmitSearch={onSubmitSearch}
-          onGoHome={goHomeHandler}
-          onOpenInsight={onOpenInsight}
-          onOpenTopic={onOpenTopic}
-          onOpenArchetype={onOpenArchetype}
-          insights={liveInsights}
-          topicsIndex={topicsIndex}
-          topicsLoading={topicsLoading}
-          topicsError={topicsError}
-          onRetryTopics={onRetryTopics}
-          topics={topics}
-        />
-      </Suspense>
-    );
-  }
-
-  return (
-    <Suspense
-      fallback={
-        <main className="mx-auto max-w-6xl px-4 sm:px-6 pt-7 pb-16">
-          <h1 className="font-editorial font-normal text-2xl sm:text-3xl text-ink">
-            Recent activity
-          </h1>
-          <AsyncState kind="loading" subject="recent federal activity" variant="rows" rows={5} className="mt-4" />
-        </main>
-      }
-    >
-      <ActivityPageView
-        queryInput={queryInput}
-        onQueryChange={onQueryChange}
-        onSubmitSearch={onSubmitSearch}
-        onGoHome={goHomeHandler}
-        onOpenInsight={onOpenInsight}
-        onOpenTopic={onOpenTopic}
-        onOpenArchetype={onOpenArchetype}
-        insights={liveInsights}
-        topics={topics}
-        activityFeed={activityFeed}
-        activityLoading={activityLoading}
-        activitySlow={activitySlow}
-        activityError={activityError}
-        activityRetryable={activityRetryable}
-        onRetryActivity={onRetryActivity}
-        activeStream={homeStream}
-        onChangeStream={onChangeHomeStream}
-      />
-    </Suspense>
-  );
-}
-
-function renderArchetypeRoute(
-  props: AppMainRouterProps,
-  view: Extract<AppViewState, { kind: 'archetype' }>,
-  goHomeHandler: () => void
-) {
-  const {
-    queryInput,
-    onQueryChange,
-    onUpdateArchetypeRelState,
-    activeArchetypeTitle,
-    onArchetypeTitleChange,
-    onSubmitSearch,
-    onOpenInsight,
-    onOpenTopic,
-    onOpenArchetype,
-    onBack,
-    backLabel,
-    onOpenArchetypeDrawer,
-    liveInsights,
-    topics = [],
-  } = props;
-  const persistentHeading = resolveInitialArchetypeHeading(
-    view.archetype,
-    view.key,
-    activeArchetypeTitle
-  );
+function RecordRoute({ router, view, search, onOpenArchetypeDrawer }: RouteProps<'archetype'>) {
   const singularLabel = getRecordTypeLabel(view.archetype, 1);
-  const pluralLabel = getCapitalizedRecordTypeLabel(view.archetype, 2);
+  const heading = router.pageTitle?.trim() || getCapitalizedRecordTypeLabel(view.archetype, 1);
 
   // Single persistent h1 stays mounted outside Suspense and outside loading/loaded transitions (N9)
   return (
     <div className="pb-20">
-      <div className="border-b border-line bg-subtle">
-        <div className="mx-auto flex max-w-6xl flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 sm:px-6 py-3">
-          <button
-            type="button"
-            onClick={onBack}
-            className="inline-flex min-h-11 sm:min-h-9 items-center gap-1.5 self-start text-sm font-medium text-ink-secondary hover:text-link rounded-sm cursor-pointer"
-          >
-            <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>{backLabel}</span>
-          </button>
-          <div className="w-full sm:max-w-md">
-            <SearchBar
-              value={queryInput}
-              onChange={onQueryChange}
-              onSubmit={onSubmitSearch}
-              onSelectInsight={onOpenInsight}
-              onSelectTopic={onOpenTopic}
-              onSelectArchetype={onOpenArchetype}
-              insights={liveInsights}
-              topics={topics}
-              variant="compact"
-              placeholder="Jump to an agency, law, company, committee, or ID…"
-            />
-          </div>
-        </div>
-      </div>
+      <PageToolbar search={search} back={{ label: router.backLabel, onBack: router.handleBack }} />
 
       <main className="mx-auto max-w-6xl px-4 sm:px-6 pt-6">
         <Breadcrumb
           items={[
-            { label: 'Home', href: '#/', onClick: goHomeHandler },
-            { label: pluralLabel },
-            { label: persistentHeading },
+            { label: 'Home', href: '#/', onClick: router.handleGoHome },
+            { label: getCapitalizedRecordTypeLabel(view.archetype, 2) },
+            { label: heading },
           ]}
           className="mb-2"
         />
         <h1 className="font-editorial font-normal text-2xl sm:text-3xl text-ink leading-tight">
-          {persistentHeading}
+          {heading}
         </h1>
 
         <div className="min-h-screen">
-        <Suspense
-          fallback={
-            <AsyncState
-              kind="loading"
-              subject={`this ${singularLabel}`}
-              variant="card"
-              rows={4}
-              className="mt-4"
+          <Suspense
+            fallback={
+              <AsyncState
+                kind="loading"
+                subject={`this ${singularLabel}`}
+                variant="card"
+                rows={4}
+                className="mt-4"
+              />
+            }
+          >
+            <LiveArchetypeView
+              key={`${view.archetype}:${view.key}`}
+              archetype={view.archetype}
+              entityKey={view.key}
+              relState={view.relState}
+              onRelStateChange={router.updateArchetypeRelState}
+              onTitleResolved={router.setPageTitle}
+              onBack={router.handleBack}
+              onGoHome={router.handleGoHome}
+              backLabel={router.backLabel}
+              searchQuery={search.queryInput}
+              onSearchQueryChange={search.onQueryChange}
+              onSubmitSearch={search.onSubmitSearch}
+              onOpenInsight={search.onOpenInsight}
+              onOpenTopic={search.onOpenTopic}
+              onOpenArchetype={search.onOpenArchetype}
+              onOpenCatalogDrawer={onOpenArchetypeDrawer}
+              insights={search.insights}
+              topics={search.topics}
+              omitShellHeading
             />
-          }
-        >
-          <LiveArchetypeView
-            key={`${view.archetype}:${view.key}`}
-            archetype={view.archetype}
-            entityKey={view.key}
-            relState={view.relState}
-            onRelStateChange={onUpdateArchetypeRelState}
-            onTitleResolved={onArchetypeTitleChange}
-            onBack={onBack}
-            onGoHome={goHomeHandler}
-            backLabel={backLabel}
-            searchQuery={queryInput}
-            onSearchQueryChange={onQueryChange}
-            onSubmitSearch={onSubmitSearch}
-            onOpenInsight={onOpenInsight}
-            onOpenTopic={onOpenTopic}
-            onOpenArchetype={onOpenArchetype}
-            onOpenCatalogDrawer={onOpenArchetypeDrawer}
-            insights={liveInsights}
-            omitShellHeading
-          />
-        </Suspense>
+          </Suspense>
         </div>
       </main>
     </div>
-  );
-}
-
-function renderFallbackShell(title: string, onGoHome: () => void) {
-  return (
-    <main className="mx-auto max-w-6xl px-4 sm:px-6 pt-7 pb-16">
-      <Breadcrumb
-        items={[{ label: 'Home', href: '#/', onClick: onGoHome }, { label: title }]}
-        className="mb-2"
-      />
-      <h1 className="font-editorial font-normal text-2xl sm:text-3xl text-ink">{title}</h1>
-    </main>
   );
 }

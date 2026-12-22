@@ -1,8 +1,10 @@
 import type { GraphEdgeRecord } from '../types/graph.ts';
+import { normalizeEntityMatchText } from './entityGraphMatching.ts';
 import {
   formatRelationshipLabel,
   getRelationshipProvenance,
 } from './formatters.ts';
+import { formatRecordDate, formatRecordDateRange } from './recordDates.ts';
 
 export interface GroupedRoleSummary {
   roleKey: string;
@@ -19,6 +21,7 @@ export interface CollapsedRelationshipEntry {
   roleLabel: string;
   dateLabel: string;
   sortDate: string;
+  /** Empty when the record gives no role detail. */
   detail: string;
   count: number;
   isCurrent: boolean;
@@ -36,49 +39,107 @@ export interface GroupedRelationship {
   latestDate: string;
   hasCurrent: boolean;
   conflictCount: number;
+  /** Empty when no record says more than the role itself. */
   detailSummary: string;
   extraDetailCount: number;
   entries: CollapsedRelationshipEntry[];
+}
+
+/**
+ * Dated events, not terms of office. The source flags nearly every nomination since
+ * 1981 as current, so that flag never means the person still holds the post.
+ */
+const EVENT_TYPES = new Set(['appointed_to', 'appointed_by', 'testified_representing']);
+
+/** Dates are when the link was filed or listed, not when the role began or ended. */
+const FILING_DATE_VERBS: Record<string, string> = {
+  former_official_of: 'Filed',
+  ten_percent_owner_of: 'Filed',
+  director_of: 'Filed',
+  officer_of: 'Filed',
+  lobbied_for: 'Filed',
+  ultimate_parent: 'Listed',
+  leadership_pac_sponsor: 'Listed',
+};
+
+export type SelfSide = 'subject' | 'object';
+
+export interface RelationshipSelf {
+  dossierKey: string;
+  graphNodeId?: string;
+  canonicalId?: string;
+  selfTitle?: string;
+}
+
+/** Which end of a link is the profile being read. Null when neither end can be identified. */
+export function resolveSelfSide(
+  edge: GraphEdgeRecord,
+  self: RelationshipSelf
+): SelfSide | null {
+  const ids = [self.dossierKey, self.graphNodeId, self.canonicalId]
+    .map((v) => v?.trim().toLowerCase())
+    .filter(Boolean);
+  if (ids.includes(edge.objectId.trim().toLowerCase())) return 'object';
+  if (ids.includes(edge.subjectId.trim().toLowerCase())) return 'subject';
+  // The server matched these links by ID; the title only tells the two ends apart.
+  const title = normalizeEntityMatchText(self.selfTitle ?? '');
+  if (!title) return null;
+  const objectMatches = normalizeEntityMatchText(edge.objectLabel) === title;
+  const subjectMatches = normalizeEntityMatchText(edge.subjectLabel) === title;
+  if (objectMatches === subjectMatches) return null;
+  return objectMatches ? 'object' : 'subject';
+}
+
+/** True when the source says the role is held now, which filings and events cannot say. */
+export function isCurrentRole(edge: GraphEdgeRecord): boolean {
+  return (
+    Boolean(edge.isCurrent) &&
+    !EVENT_TYPES.has(edge.relationshipType) &&
+    edge.relationshipType !== 'former_official_of'
+  );
+}
+
+function isOpenEnded(edge: GraphEdgeRecord): boolean {
+  return (
+    isCurrentRole(edge) &&
+    !FILING_DATE_VERBS[edge.relationshipType] &&
+    (!edge.validThrough || edge.validThrough === edge.validFrom)
+  );
 }
 
 export function formatEdgeDates(
   edge: GraphEdgeRecord,
   undatedFallback = 'Undated'
 ): string {
-  if (edge.validFrom && edge.validThrough && edge.validFrom !== edge.validThrough) {
-    return `${edge.validFrom} to ${edge.validThrough}`;
+  const { validFrom: from, validThrough: through, datePrecision: precision } = edge;
+  const verb = FILING_DATE_VERBS[edge.relationshipType];
+  const prefix = verb ? `${verb} ` : '';
+  if (from && through && from !== through) {
+    return prefix + formatRecordDateRange(from, through, precision);
   }
-  if (edge.validFrom && edge.isCurrent) {
-    return `${edge.validFrom} to present`;
+  if (from) {
+    return isOpenEnded(edge)
+      ? `${formatRecordDate(from, precision)} to present`
+      : prefix + formatRecordDate(from, precision);
   }
-  if (edge.validFrom) return edge.validFrom;
-  if (edge.validThrough) return `Through ${edge.validThrough}`;
-  return edge.isCurrent ? 'Current' : undatedFallback;
+  if (through) return `${verb ? prefix : 'Through '}${formatRecordDate(through, precision)}`;
+  return isCurrentRole(edge) ? 'Current' : undatedFallback;
 }
 
 function getEdgeRole(
   edge: GraphEdgeRecord,
-  objectIsSelf: boolean
+  selfSide: SelfSide | null
 ): { roleKey: string; roleLabel: string } {
   if (edge.relationshipType === 'committee_member') {
     return edge.isCurrent
       ? { roleKey: 'committee_member:current', roleLabel: 'Current committee membership' }
       : { roleKey: 'committee_member:former', roleLabel: 'Former committee membership' };
   }
-  if (edge.relationshipType === 'ultimate_parent' && objectIsSelf) {
-    return { roleKey: 'subsidiary_of', roleLabel: 'Subsidiary' };
-  }
+  const type = edge.relationshipType;
   return {
-    roleKey: edge.relationshipType,
-    roleLabel: formatRelationshipLabel(edge.relationshipType),
+    roleKey: type === 'ultimate_parent' && selfSide === 'object' ? 'subsidiary_of' : type,
+    roleLabel: formatRelationshipLabel(type, selfSide ?? undefined),
   };
-}
-
-function normalizeToken(value: string): string {
-  return value
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, ' ')
-    .trim();
 }
 
 function hasMixedCase(value: string): boolean {
@@ -92,6 +153,7 @@ function isPlaceholderLabel(value: string): boolean {
     /^connected record\b/i.test(t) ||
     /^former (?:official|agency official)\b/i.test(t) ||
     /^congressional witness\b/i.test(t) ||
+    /^unnamed (?:witness|former official|record)\b/i.test(t) ||
     /^(?:person|org):[0-9a-f]{8,}$/i.test(t)
   );
 }
@@ -108,10 +170,9 @@ function pickPreferredCasing(a: string, b: string): string {
   return a.length >= b.length ? a : b;
 }
 
-function extractYear(iso?: string): string | null {
-  if (!iso) return null;
-  const m = iso.match(/^(\d{4})/);
-  return m ? m[1] : null;
+function extractYear(iso?: string): number | null {
+  const m = iso?.match(/^(\d{4})/);
+  return m ? Number(m[1]) : null;
 }
 
 function isWordBoundarySubstring(shorterNorm: string, longerNorm: string): boolean {
@@ -127,7 +188,7 @@ function deduplicateDetails(rawDetails: string[]): {
   for (const raw of rawDetails) {
     const cleaned = raw.trim().replace(/[.;,\s]+$/, '').trim();
     if (!cleaned) continue;
-    const norm = normalizeToken(cleaned);
+    const norm = normalizeEntityMatchText(cleaned);
     if (!norm) continue;
     const prev = byNorm.get(norm);
     byNorm.set(norm, prev ? pickPreferredCasing(prev, cleaned) : cleaned);
@@ -149,7 +210,7 @@ function deduplicateDetails(rawDetails: string[]): {
   }
 
   if (kept.length === 0) {
-    return { summary: 'Recorded', extraCount: 0 };
+    return { summary: '', extraCount: 0 };
   }
   const MAX_VISIBLE = 2;
   const visible = kept.slice(0, MAX_VISIBLE);
@@ -160,72 +221,71 @@ function deduplicateDetails(rawDetails: string[]): {
   };
 }
 
-function buildGroupDateSummary(
-  edges: GraphEdgeRecord[],
-  hasCurrent: boolean
-): string {
-  if (edges.length === 1) {
-    return formatEdgeDates(edges[0]);
-  }
+interface YearSpan {
+  start: number;
+  end: number;
+}
 
-  const exactDates = new Set<string>();
-  const intervals: Array<{ start: number; end: number; open: boolean }> = [];
-  const currentYear = new Date().getUTCFullYear();
+const MAX_LISTED_SPANS = 4;
+
+function formatYearSpan(span: YearSpan): string {
+  return span.start === span.end ? `${span.start}` : `${span.start}–${span.end}`;
+}
+
+/** Joins spans that share a year. Neighbouring years stay apart: a gap may lie between them. */
+function mergeYearSpans(spans: YearSpan[]): YearSpan[] {
+  const merged: YearSpan[] = [];
+  for (const span of [...spans].sort((a, b) => a.start - b.start || a.end - b.end)) {
+    const prev = merged[merged.length - 1];
+    if (prev && span.start <= prev.end) prev.end = Math.max(prev.end, span.end);
+    else merged.push({ ...span });
+  }
+  return merged;
+}
+
+function describeYearSpans(spans: YearSpan[]): string[] {
+  const merged = mergeYearSpans(spans);
+  if (merged.length <= MAX_LISTED_SPANS) return merged.map(formatYearSpan);
+  return [`${merged.length} periods between ${merged[0].start} and ${merged[merged.length - 1].end}`];
+}
+
+/**
+ * Summarises the dates of several links to one person or organization. Ended spans,
+ * filing dates and roles still held are reported apart, so an old role never reads as
+ * the start of the present one.
+ */
+function buildGroupDateSummary(edges: GraphEdgeRecord[]): string {
+  const labels = new Set(edges.map((e) => formatEdgeDates(e)));
+  if (labels.size === 1) return Array.from(labels)[0];
+
+  const recorded: YearSpan[] = [];
+  const filed: YearSpan[] = [];
+  let openSince: number | null = null;
 
   for (const e of edges) {
-    const yf = extractYear(e.validFrom);
-    const yt = extractYear(e.validThrough);
-    if (e.validFrom) exactDates.add(e.validFrom);
-    if (e.validThrough) exactDates.add(e.validThrough);
-    if (yf && yt) {
-      const a = Number(yf);
-      const b = Number(yt);
-      intervals.push({ start: Math.min(a, b), end: Math.max(a, b), open: Boolean(e.isCurrent && !e.validThrough) });
-    } else if (yf) {
-      const a = Number(yf);
-      intervals.push({ start: a, end: e.isCurrent ? Math.max(currentYear, a) : a, open: Boolean(e.isCurrent) });
-    } else if (yt) {
-      const b = Number(yt);
-      intervals.push({ start: b, end: b, open: false });
+    const from = extractYear(e.validFrom);
+    const through = extractYear(e.validThrough);
+    const start = from ?? through;
+    if (start === null) continue;
+    if (isOpenEnded(e) && from !== null) {
+      openSince = openSince === null ? from : Math.min(openSince, from);
+      continue;
     }
+    const end = through ?? start;
+    const span = { start: Math.min(start, end), end: Math.max(start, end) };
+    (FILING_DATE_VERBS[e.relationshipType] ? filed : recorded).push(span);
   }
 
-  if (intervals.length > 0) {
-    intervals.sort((a, b) => a.start - b.start || a.end - b.end);
-    const merged: Array<{ start: number; end: number; open: boolean }> = [intervals[0]];
-    for (let i = 1; i < intervals.length; i++) {
-      const prev = merged[merged.length - 1];
-      const cur = intervals[i];
-      if (cur.start <= prev.end + 1) {
-        prev.end = Math.max(prev.end, cur.end);
-        prev.open = prev.open || cur.open;
-      } else {
-        merged.push({ ...cur });
-      }
-    }
-    if (merged.length > 1) {
-      return merged
-        .map((m) =>
-          m.open
-            ? `${m.start} to present`
-            : m.start === m.end
-              ? `${m.start}`
-              : `${m.start}–${m.end}`
-        )
-        .join('; ');
-    }
-    const only = merged[0];
-    if (only.open) return `${only.start} to present`;
-    if (only.start !== only.end) return `${only.start} to ${only.end}`;
-    if (exactDates.size === 1) {
-      const onlyDate = Array.from(exactDates)[0];
-      if (/^\d{4}-01-01$/.test(onlyDate)) return onlyDate.slice(0, 4);
-      return onlyDate;
-    }
-    return `${only.start}`;
+  const parts = describeYearSpans(
+    recorded.filter((s) => openSince === null || s.start < openSince)
+  );
+  if (openSince !== null) parts.push(`${openSince} to present`);
+  if (filed.length > 0) {
+    const text = `filed ${describeYearSpans(filed).join(', ')}`;
+    parts.push(parts.length === 0 ? text.charAt(0).toUpperCase() + text.slice(1) : text);
   }
-
-  return hasCurrent ? 'Current' : 'Undated';
+  if (parts.length > 0) return parts.join('; ');
+  return edges.some(isCurrentRole) ? 'Current' : 'Undated';
 }
 
 /**
@@ -235,44 +295,23 @@ function buildGroupDateSummary(
  */
 export function groupProfileRelationships(
   edges: GraphEdgeRecord[],
-  selfIds: {
-    dossierKey: string;
-    graphNodeId?: string;
-    canonicalId?: string;
-    selfTitle?: string;
-  }
+  selfIds: RelationshipSelf
 ): GroupedRelationship[] {
   if (edges.length === 0) return [];
-
-  const selfIdSet = new Set(
-    [selfIds.dossierKey, selfIds.graphNodeId, selfIds.canonicalId]
-      .map((v) => v?.trim().toLowerCase())
-      .filter((v): v is string => Boolean(v))
-  );
-  const selfTitleNorm = selfIds.selfTitle ? normalizeToken(selfIds.selfTitle) : '';
 
   type Bucket = {
     groupKey: string;
     counterpartId: string;
     counterpartLabel: string;
     counterpartKind: string;
-    edges: Array<{ edge: GraphEdgeRecord; objectIsSelf: boolean }>;
+    edges: Array<{ edge: GraphEdgeRecord; selfSide: SelfSide | null }>;
   };
 
   const buckets = new Map<string, Bucket>();
 
   for (const edge of edges) {
-    const objIdLower = edge.objectId.trim().toLowerCase();
-    const subjIdLower = edge.subjectId.trim().toLowerCase();
-    let objectIsSelf = selfIdSet.has(objIdLower);
-    const subjectIsSelf = selfIdSet.has(subjIdLower);
-    if (!objectIsSelf && !subjectIsSelf && selfTitleNorm) {
-      const objTitleMatches = normalizeToken(edge.objectLabel) === selfTitleNorm;
-      const subjTitleMatches = normalizeToken(edge.subjectLabel) === selfTitleNorm;
-      if (objTitleMatches && !subjTitleMatches) {
-        objectIsSelf = true;
-      }
-    }
+    const selfSide = resolveSelfSide(edge, selfIds);
+    const objectIsSelf = selfSide === 'object';
     const counterpartId = (objectIsSelf ? edge.subjectId : edge.objectId).trim();
     const counterpartLabel = (
       objectIsSelf ? edge.subjectLabel : edge.objectLabel
@@ -282,7 +321,7 @@ export function groupProfileRelationships(
     ).toLowerCase();
 
     const groupKey =
-      counterpartId || `${counterpartKind}:${normalizeToken(counterpartLabel)}`;
+      counterpartId || `${counterpartKind}:${normalizeEntityMatchText(counterpartLabel)}`;
 
     const existing = buckets.get(groupKey);
     if (existing) {
@@ -293,14 +332,14 @@ export function groupProfileRelationships(
       if (existing.counterpartKind === 'nomination' && counterpartKind !== 'nomination') {
         existing.counterpartKind = counterpartKind;
       }
-      existing.edges.push({ edge, objectIsSelf });
+      existing.edges.push({ edge, selfSide });
     } else {
       buckets.set(groupKey, {
         groupKey,
         counterpartId,
         counterpartLabel,
         counterpartKind,
-        edges: [{ edge, objectIsSelf }],
+        edges: [{ edge, selfSide }],
       });
     }
   }
@@ -315,16 +354,17 @@ export function groupProfileRelationships(
     let latestDate = '';
     const allDetails: string[] = [];
 
-    for (const { edge, objectIsSelf } of bucket.edges) {
-      if (edge.isCurrent) hasCurrent = true;
+    for (const { edge, selfSide } of bucket.edges) {
+      const isCurrent = isCurrentRole(edge);
+      if (isCurrent) hasCurrent = true;
       if (edge.conflict) conflictCount += 1;
 
-      const { roleKey, roleLabel } = getEdgeRole(edge, objectIsSelf);
+      const { roleKey, roleLabel } = getEdgeRole(edge, selfSide);
       const provenance = getRelationshipProvenance(edge.relationshipType);
       const roleEntry = roleMap.get(roleKey);
       if (roleEntry) {
         roleEntry.count += 1;
-        if (edge.isCurrent) roleEntry.hasCurrent = true;
+        if (isCurrent) roleEntry.hasCurrent = true;
       } else {
         roleMap.set(roleKey, {
           roleKey,
@@ -332,7 +372,7 @@ export function groupProfileRelationships(
           sourceLabel: provenance?.sourceLabel,
           reason: provenance?.reason,
           count: 1,
-          hasCurrent: Boolean(edge.isCurrent),
+          hasCurrent: isCurrent,
         });
       }
 
@@ -343,12 +383,12 @@ export function groupProfileRelationships(
       if (rawDetail) allDetails.push(rawDetail);
 
       const dateLabel = formatEdgeDates(edge);
-      const detailNorm = normalizeToken(rawDetail);
+      const detailNorm = normalizeEntityMatchText(rawDetail);
       const entryKey = `${roleKey}|${dateLabel}|${detailNorm}`;
       const prevEntry = collapsedMap.get(entryKey);
       if (prevEntry) {
         prevEntry.count += 1;
-        if (edge.isCurrent) prevEntry.isCurrent = true;
+        if (isCurrent) prevEntry.isCurrent = true;
         if (edge.conflict) prevEntry.conflictCount += 1;
         if (rawDetail) {
           prevEntry.detail = pickPreferredCasing(prevEntry.detail, rawDetail);
@@ -360,9 +400,9 @@ export function groupProfileRelationships(
           roleLabel,
           dateLabel,
           sortDate,
-          detail: rawDetail || 'Recorded',
+          detail: rawDetail,
           count: 1,
-          isCurrent: Boolean(edge.isCurrent),
+          isCurrent,
           conflictCount: edge.conflict ? 1 : 0,
         });
       }
@@ -391,7 +431,7 @@ export function groupProfileRelationships(
       counterpartKind: bucket.counterpartKind,
       totalRecords: bucket.edges.length,
       roles,
-      dateSummary: buildGroupDateSummary(bucket.edges.map((x) => x.edge), hasCurrent),
+      dateSummary: buildGroupDateSummary(bucket.edges.map((x) => x.edge)),
       latestDate,
       hasCurrent,
       conflictCount,

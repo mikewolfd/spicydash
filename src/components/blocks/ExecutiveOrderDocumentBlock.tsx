@@ -1,4 +1,3 @@
-import type { EntityArchetypeId } from '../../types/navigation';
 import type { ExecutiveOrderDocumentContent } from '../../types/entities';
 import { Notice } from '../ui/Notice';
 import { EoDocumentBodySection } from './eo/EoDocumentBodySection';
@@ -6,12 +5,12 @@ import { EoReferencesSection } from './eo/EoReferencesSection';
 
 interface ExecutiveOrderDocumentBlockProps {
   content: ExecutiveOrderDocumentContent;
-  onOpenArchetype: (archetype: EntityArchetypeId, key: string) => void;
+  orderNumber: string;
 }
 
 export function ExecutiveOrderDocumentBlock({
   content,
-  onOpenArchetype,
+  orderNumber,
 }: ExecutiveOrderDocumentBlockProps) {
   const hasReferences =
     content.mentionedAgencies.length > 0 ||
@@ -41,7 +40,7 @@ export function ExecutiveOrderDocumentBlock({
       )}
 
       {hasReferences && (
-        <EoReferencesSection content={content} onOpenArchetype={onOpenArchetype} />
+        <EoReferencesSection content={content} orderNumber={orderNumber} />
       )}
 
       {hasDocumentText && <EoDocumentBodySection content={content} />}

@@ -6,6 +6,8 @@ export interface LiveDdkTableInfo {
   sizeBytes: number;
   fileCount: number;
   parquetUrl: string;
+  /** Every file of a table that is split into several. */
+  parquetUrls?: string[];
   icebergMetadataUrl?: string;
   snapshotId?: string;
 }
@@ -210,6 +212,8 @@ export interface CatalogTablePreviewResponse {
   tableName: string;
   rowCount: number;
   columns: string[];
+  /** Columns of the table that this preview leaves out. */
+  omittedColumns?: string[];
   rows: Record<string, string>[];
   parquetUrl?: string;
 }

@@ -201,6 +201,14 @@ export interface MultiCatalogDataCache {
   externalEntityIdMap: Map<string, string>;
   committeeOrgIdByCode: Map<string, string>;
   edgeCountByEntityId: Map<string, number>;
+  /** Identifies the source releases this copy was built from. */
+  releaseSignature?: string;
+  /** Optional catalogs that could not be read for this copy. */
+  unavailableCatalogs?: string[];
+  /** True while the newest refresh has failed and this older copy is served. */
+  stale?: boolean;
+  /** When this copy was last confirmed as up to date (ISO), set while `stale`. */
+  staleAsOf?: string | null;
 }
 
 export interface ExecutiveOrderArchiveRow {
@@ -214,6 +222,8 @@ export interface ExecutiveOrderArchiveRow {
   rawMetadataJson: string;
   htmlUrl: string;
   pdfUrl?: string;
+  /** Later Federal Register documents that correct or reprint this order. */
+  corrections?: { documentNumber: string; publicationDate: string; htmlUrl: string; pdfUrl?: string }[];
 }
 
 export interface AgencyOiraReviewRow {

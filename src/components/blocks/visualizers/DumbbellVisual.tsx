@@ -8,6 +8,7 @@ import {
   handleChartItemKeyDown,
   isInteractiveChild,
 } from '../../ui/ChartFrame';
+import { phoneTicks, ScaleAxisLabels, ScaleTrack } from '../charts/ScaleTrack';
 
 export interface DumbbellVisualProps {
   title?: string;
@@ -22,13 +23,7 @@ function renderDumbbellInspector(
   activeItem: DumbbellItem | null,
   seriesByKey: Map<string, { key: string; label: string; color: string }>
 ) {
-  if (!activeItem) {
-    return (
-      <span className="text-xs text-ink-muted">
-        Tap or press Enter on any row to inspect group scores, or use arrow keys to move across rows.
-      </span>
-    );
-  }
+  if (!activeItem) return null;
   return (
     <div className="text-xs text-ink-secondary flex flex-wrap items-center justify-between gap-2">
       <div>
@@ -71,12 +66,10 @@ export function DumbbellVisual({
   const safeIdx =
     selectedIdx !== null && selectedIdx < items.length ? selectedIdx : null;
   const activeItem = safeIdx !== null ? items[safeIdx] ?? null : null;
-  const ticks = [0, 25, 50, 75, 100];
-
-  const trackW = 400;
-  const padX = 10;
-  const innerW = trackW - padX * 2;
-  const toX = (pct: number) => padX + (pct / 100) * innerW;
+  const ticks = [0, 25, 50, 75, 100].map((pct) => ({
+    pct,
+    label: `${Math.round(min + (pct / 100) * (max - min))}${unit}`,
+  }));
 
   const toggleIdx = (idx: number) => {
     setSelectedIdx((prev) => (prev === idx ? null : idx));
@@ -119,26 +112,9 @@ export function DumbbellVisual({
         tableHeaders={tableHeaders}
         tableRows={tableRows}
       >
-        <div className="hidden sm:grid sm:grid-cols-12 items-center gap-4 pb-2 border-b border-line text-xs text-ink-muted">
+        <div className="hidden sm:grid sm:grid-cols-12 items-center gap-4 px-2 pb-2 border-b border-line text-xs text-ink-muted">
           <span className="sm:col-span-4 font-sans font-semibold text-ink-secondary">Lawmaker</span>
-          <div className="sm:col-span-5">
-            <svg viewBox={`0 0 ${trackW} 18`} className="h-4.5 w-full block" aria-hidden="true">
-              {ticks.map((t) => (
-                <text
-                  key={t}
-                  x={toX(t)}
-                  y={13}
-                  textAnchor={t === 0 ? 'start' : t === 100 ? 'end' : 'middle'}
-                  fontSize="12"
-                  fill="var(--color-ink-muted)"
-                  className="font-mono"
-                >
-                  {t}
-                  {unit}
-                </text>
-              ))}
-            </svg>
-          </div>
+          <ScaleAxisLabels ticks={ticks} className="sm:col-span-5" />
           <span className="sm:col-span-3 text-right font-sans font-semibold text-ink-secondary">
             Group scores
           </span>
@@ -147,8 +123,18 @@ export function DumbbellVisual({
         <div className="divide-y divide-line-subtle">
           {items.map((item, idx) => {
             const span = computeDumbbellSpan(item.dots.map((d) => d.value));
-            const leftPct = projectLinearPercent(span.min, min, max);
-            const rightPct = projectLinearPercent(span.max, min, max);
+            const dots = item.dots.map((d, dotIdx) => {
+              const seriesMeta = seriesByKey.get(d.seriesKey);
+              return {
+                key: d.seriesKey,
+                pct: projectLinearPercent(d.value, min, max),
+                color: seriesMeta?.color ?? 'var(--color-chart-1)',
+                title: `${seriesMeta?.label ?? d.seriesKey}: ${d.label}`,
+                raised: item.dots
+                  .slice(0, dotIdx)
+                  .some((prev) => Math.abs(prev.value - d.value) <= 2),
+              };
+            });
             const isActive = safeIdx === idx;
             const dotBySeries = new Map(item.dots.map((d) => [d.seriesKey, d]));
 
@@ -205,64 +191,15 @@ export function DumbbellVisual({
                     }
                     className="flex min-h-11 sm:min-h-7 w-full items-center rounded-sm cursor-pointer focus:outline-none focus:ring-2 focus:ring-accent"
                   >
-                    <svg
-                      viewBox={`0 0 ${trackW} 28`}
-                      className="h-7 w-full block"
-                      aria-hidden="true"
-                    >
-                      {ticks.map((t) => (
-                        <line
-                          key={t}
-                          x1={toX(t)}
-                          y1={4}
-                          x2={toX(t)}
-                          y2={24}
-                          stroke={t === 50 ? 'var(--color-chart-axis)' : 'var(--color-chart-grid)'}
-                          strokeWidth="1"
-                        />
-                      ))}
-                      <line
-                        x1={padX}
-                        y1={14}
-                        x2={trackW - padX}
-                        y2={14}
-                        stroke="var(--color-chart-grid)"
-                        strokeWidth="4"
-                        strokeLinecap="round"
-                      />
-                      <line
-                        x1={toX(leftPct)}
-                        y1={14}
-                        x2={toX(rightPct)}
-                        y2={14}
-                        stroke="var(--color-chart-axis)"
-                        strokeWidth="6"
-                        strokeLinecap="round"
-                      />
-                      {item.dots.map((d, dotIdx) => {
-                        const pos = projectLinearPercent(d.value, min, max);
-                        const sMeta = seriesByKey.get(d.seriesKey);
-                        const duplicateBefore = item.dots
-                          .slice(0, dotIdx)
-                          .some((prev) => Math.abs(prev.value - d.value) <= 2);
-                        return (
-                          <circle
-                            key={d.seriesKey}
-                            cx={toX(pos)}
-                            cy={duplicateBefore ? 8 : 14}
-                            r={isActive ? 7 : 6}
-                            fill={sMeta?.color ?? 'var(--color-chart-1)'}
-                            stroke="var(--color-card)"
-                            strokeWidth="2"
-                          >
-                            <title>
-                              {`${sMeta?.label ?? d.seriesKey}: ${d.label}`}
-                            </title>
-                          </circle>
-                        );
-                      })}
-                    </svg>
+                    <ScaleTrack
+                      ticks={ticks}
+                      spanStart={projectLinearPercent(span.min, min, max)}
+                      spanEnd={projectLinearPercent(span.max, min, max)}
+                      dots={dots}
+                      isActive={isActive}
+                    />
                   </button>
+                  <ScaleAxisLabels ticks={phoneTicks(ticks)} className="sm:hidden" />
                 </div>
 
                 <div className="sm:col-span-3 flex items-center justify-start sm:justify-end gap-1.5 font-mono text-xs tabular-nums whitespace-nowrap">

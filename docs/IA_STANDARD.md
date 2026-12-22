@@ -1,8 +1,10 @@
 # CivicLedger Information Architecture Standard (`CL-IA-1`)
 
-**Status:** Owner's **Core Concept (Section 0)** and all IA decisions **#1–#7 and A–E** recorded (**2026-12-21**). Part 1 (navigation shell, dynamic CRS topics, and indexes) approved for implementation.  
-**Scope:** Core product concept (**Section 0: `0.1`–`0.5`**, the test every other rule serves), navigation, site map, merged dashboard taxonomy (**30 → 26**), dynamic CRS policy-area Topics (**32 official CRS policy areas**, replacing hand-kept `TOPIC_LENSES`), URL design (greenfield, **no legacy redirects**), cross-linking, dead-link prevention, record-class disambiguation (`23` archetypes including `court`), naming consistency, and automated enforcement (`check:ia`).  
-**Rule format:** Every rule is numbered (`0.1`…`0.5` and `IA-01`…`IA-27`), testable, tagged **`SCRIPT`** (enforced automatically by `npm run check:ia` or existing checks) or **`REVIEW`** (human review against `docs/DAG_COMPLIANCE_INVENTORY.csv`), and names the exact file that implements it.
+**Status:** Adopted. The owner's **Core Concept (Section 0)** and all IA decisions **#1–#7 and A–E** were recorded on **2026-12-21** and are built: navigation, generated topics, the 26 merged dashboards, record classes, linking and HTTP 404 handling. Checks that are described here but not built say so.  
+**Scope:** Core product concept (**Section 0: `0.1`–`0.5`**, the test every other rule serves), navigation, site map, merged dashboard taxonomy (**30 → 26**), dynamic CRS policy-area Topics (**32 official CRS policy areas**, which replaced the hand-kept `TOPIC_LENSES`), URL design (greenfield, **no legacy redirects**), cross-linking, dead-link prevention, record-class disambiguation (`23` archetypes including `court`), naming consistency, and automated enforcement (`check:ia`).  
+**Rule format:** Every rule is numbered (`0.1`…`0.5` and `IA-01`…`IA-27`), testable, tagged **`SCRIPT`** or **`REVIEW`**, and names the file that implements it. `SCRIPT` means a check exists for at least part of the rule, on the pages and records that Section K lists; it does not mean every page is tested. `REVIEW` means a person has to look. The list at the top of each script is the authority on what is automated, and it can be ahead of the tags here.
+
+**Order of precedence:** Section 0 is the owner's core concept. Where `docs/UX_DESIGN_STANDARD.md` or `docs/VISUAL_DESIGN_STANDARD.md` disagrees with it, Section 0 wins.
 
 ---
 
@@ -14,11 +16,11 @@ Every IA rule (`IA-01`…`IA-27`), page template, dashboard, topic page, and sea
 
 | Rule | Mode | Requirement | Implementing surfaces & checks |
 |---|---|---|---|
-| **0.1** | `SCRIPT` | **Lead with insight, never a table.** Every page opens with what a curious person would want to know — plain sentences plus a chart or a few highlighted figures computed from real data — **before any table**. Tables are the evidence underneath, one click away, **never** the first thing on screen. On both `390×844` and `1280×800`, no page's first screen (`y: 0..viewportHeight`) may be mostly a table (`<table>` area must be `< 35%` of the main content viewport, and a summary + chart or highlighted figures must precede the first `<table>` in DOM/visual order). | `src/components/*View.tsx`, `src/components/blocks/DashboardShell.tsx`, `src/components/TopicView.tsx`; enforced by `scripts/check-ia.ts` (**IA-26**). |
-| **0.2** | `SCRIPT` | **Search is the front door.** Every page includes the search box (directly usable without digging into nested menus), and **every search result** states in one plain-English line **why it matched** and **what is notable about it** (from real record data, never boilerplate). | `src/components/Header.tsx`, `src/components/SearchResultsView.tsx`, `src/server/search*.ts`; enforced by `scripts/check-ia.ts` (**IA-26**). |
-| **0.3** | `SCRIPT` | **Offer 2 or 3 next questions.** Every content page (Home, Topics, Dashboards, Record profiles, Recent activity) displays **2 or 3 plain-language next questions as clickable links** (for example: *"Who lobbied on this?"*, *"Which bills changed most?"*, *"Which agencies write rules in this area?"*) leading to **real, resolving internal pages** (HTTP 200, `notFound !== true`). | `src/components/ui/NextQuestions.tsx` *(new)*, topic/dashboard/dossier builders; enforced by `scripts/check-ia.ts` (**IA-26**). |
-| **0.4** | `REVIEW` | **Power for researchers lives one layer down.** Filters, full sortable tables, CSV exports, source table names, and technical identifiers stay complete and intact — tucked behind **`Show the data`** and similar disclosure controls rather than crowding the opening view. | `src/components/blocks/DataTableBlock.tsx`, `src/components/blocks/UnifiedLiveExplorerBlock.tsx`, `src/components/TopicView.tsx`, `src/components/archetype/*`. |
-| **0.5** | `REVIEW` | **Insights are computed by rule and cited.** Every insight sentence, trend, rank, and highlighted figure is computed deterministically from real data — **never invented or embellished** — and displays its **source dataset name and data/release date** alongside or directly beneath it. | `src/server/insights/*`, `src/server/topics.ts`, `src/server/dossiers/archetypes/*`, `src/components/ui/SourceCitation.tsx`. |
+| **0.1** | `SCRIPT` | **Lead with insight, never a table.** Every page opens with what a curious person would want to know — plain sentences plus a chart or a few highlighted figures computed from real data — **before any table**. Tables are the evidence underneath, one click away, **never** the first thing on screen. On both `390×844` and `1280×800`, no page's first screen (`y: 0..viewportHeight`) may be mostly a table (`<table>` area must be `< 35%` of the main content viewport, and a summary + chart or highlighted figures must precede the first `<table>` in DOM/visual order). The paragraph that carries the finding is marked `data-lead-insight`; on a dashboard it is the computed headline, first and largest under the title, and the text below must not repeat it. | `src/components/*View.tsx`, `src/components/blocks/DashboardShell.tsx`, `src/components/TopicLensView.tsx`; enforced by `scripts/check-ia.ts` (**IA-26**). |
+| **0.2** | `SCRIPT` | **Search is the front door.** Every page includes the search box (directly usable without digging into nested menus), and **every search result** states in one plain-English line **why it matched** and **what is notable about it** (from real record data, never boilerplate). The reason stands in the element marked `data-match-reason`. | `src/components/Header.tsx`, `src/components/SearchResultsView.tsx`, `src/server/graph/graphSearch.ts`, `src/server/extendedSearchService.ts`; the search box is enforced by `scripts/check-ia.ts` (**IA-26**). |
+| **0.3** | `SCRIPT` | **Offer 2 or 3 next questions.** Every content page (Home, Topics, Dashboards, Record profiles, Recent activity) displays **2 or 3 plain-language next questions as clickable links** (for example: *"Who lobbied on this?"*, *"Which bills changed most?"*, *"Which agencies write rules in this area?"*) leading to **real, resolving internal pages** (HTTP 200, `notFound !== true`). | `src/components/ui/NextQuestions.tsx`, topic/dashboard/dossier builders; enforced by `scripts/check-ia.ts` (**IA-26**). |
+| **0.4** | `REVIEW` | **Power for researchers lives one layer down.** Filters, full sortable tables, CSV exports, source table names, and technical identifiers stay complete and intact — tucked behind **`Show the data`** and similar disclosure controls rather than crowding the opening view. | `src/components/blocks/DataTableBlock.tsx`, `src/components/blocks/UnifiedLiveExplorerBlock.tsx`, `src/components/TopicLensView.tsx`, `src/components/archetype/*`. |
+| **0.5** | `REVIEW` | **Insights are computed by rule and cited.** Every insight sentence, trend, rank, and highlighted figure is computed deterministically from real data — **never invented or embellished** — and displays its **source dataset name and data/release date** alongside or directly beneath it. | `src/server/insights/*`, `src/server/crsTopicService.ts`, `src/server/dossiers/archetypes/*`, `src/components/ActionDestination.tsx` (`SourceLink`). |
 
 ### How Section 0 Applies First: Generated Policy-Area Topic Pages (`#/topic/<slug>`)
 
@@ -33,7 +35,7 @@ A generated CRS policy-area page (`#/topic/<slug>`) **must never open with a tab
 
 ## Measured Baseline (Before Any IA Change)
 
-Every count below was measured against the live codebase and live DDK Parquet catalogs on **2026-12-21**. How each number was measured is noted inline.
+This table is history: it records the site as it was before this standard, so it names files, dashboards and gaps that no longer exist. Every count below was measured against the live codebase and live DDK Parquet catalogs on **2026-12-21**. How each number was measured is noted inline.
 
 | Observation | Measured count | How measured |
 |---|---|---|
@@ -56,7 +58,7 @@ Every count below was measured against the live codebase and live DDK Parquet ca
 
 **Primary audience:** Curious citizens, journalists, policy staffers, and researchers who do *not* know federal dataset names (`OIRA`, `SCDB`, `LD-203`, `EFD`, `Form 8872`, `Table 3`) and arrive with a plain-English question about a person, company, agency, law, court case, or public dollar.
 
-**IA-01 (`SCRIPT`):** Every core question below MUST have a shortest path of **≤ 3 clicks/steps from `#/`** without using `Show all` toggles or typing an internal ID. Implemented & checked by `scripts/check-ia.ts` (path graph BFS over rendered links).
+**IA-01 (`SCRIPT`):** Every core question below MUST have a shortest path of **≤ 3 clicks/steps from `#/`** without using `Show all` toggles or typing an internal ID. `scripts/check-ia.ts` follows the links it sees and measures the distance to every dashboard and topic. Walk the paths to records by hand.
 
 | # | Core reader question | Target page type | Shortest path from `#/` (≤ 3 steps) |
 |---|---|---|---|
@@ -75,21 +77,21 @@ Every count below was measured against the live codebase and live DDK Parquet ca
 
 ## (B) Site Map
 
-**IA-02 (`SCRIPT`):** Every page type MUST have exactly one declared parent, a plain-English purpose, and the required outgoing links listed below. Enforced by `scripts/check-ia.ts` + `src/utils/destinationModel.ts`.
+**IA-02 (`REVIEW`):** Every page type MUST have exactly one declared parent, a plain-English purpose, and the required outgoing links listed below. Routes are defined in `src/utils/destinationModel.ts`. `scripts/check-ia.ts` checks only the breadcrumb, header, footer and next-question links from this table.
 
 | Page type | Route pattern | Purpose | Parent | Required outgoing links |
 |---|---|---|---|---|
 | **Home** | `#/` | Search-first entry with featured dashboards, the **6 policy areas with the most bills in the current Congress** plus **`All 32 topics`** (Decision E), and recent federal activity. | *(root)* | Topics index (`#/topics`) + top 6 current-Congress policy-area links, all 7 dashboard group links, featured dashboards (≤ 6), Recent activity (`#/activity`), Search (`#/search`), Footer sitemap links. |
-| **Dashboards index** | `#/dashboards` *(new)* | Complete directory of all **26 merged dashboards** organized into the **7 Option B groups** (max 6 per group) with group jump links. | Home | All 26 dashboards (each in exactly 1 primary group), Topics index (`#/topics`). |
-| **Topics index** | `#/topics` *(new)* | Generated directory of **only the 32 official CRS policy areas** (replacing hand-kept `TOPIC_LENSES`), sorted by bill count or A–Z. `Commemorations` and `Private Legislation` remain searchable with **no topic page** (Decision A). | Home | Every generated policy-area topic page (`#/topic/<slug>`), Policy topic vocabularies dashboard (`#/dashboard/policy-topic-vocabularies`). |
+| **Dashboards index** | `#/dashboards` | Complete directory of all **26 merged dashboards** organized into the **7 Option B groups** (max 6 per group) with group jump links. | Home | All 26 dashboards (each in exactly 1 primary group), Topics index (`#/topics`). |
+| **Topics index** | `#/topics` | Generated directory of **only the 32 official CRS policy areas** (replacing hand-kept `TOPIC_LENSES`), sorted by bill count or A–Z. `Commemorations` and `Private Legislation` remain searchable with **no topic page** (Decision A). | Home | Every generated policy-area topic page (`#/topic/<slug>`), Policy topic vocabularies dashboard (`#/dashboard/policy-topic-vocabularies`). |
 | **Topic page** | `#/topic/<slug>` | Generated policy-area page driven by `congress_bills.policy_area` + `urn:ref:atlas-resource-scheme:crs-policy-areas`. **Per Section 0**, opens with what is happening in that area (bills this Congress + trend chart, busiest committees & sponsors, touching agencies & lobbying, source/date) and **2–3 next questions** — *not* a vocabulary table. Finer **CRS legislative subject terms** (`1,043`), mapped `refspec` vocabularies (`30` schemes), full bills, exports, and IDs sit behind **`Show the data`**. | Home → Topics (`#/topics`) | Link back to All topics (`#/topics`); **2–3 next-question links** (`0.3`); ≥ 1 related dashboard link (when relevant); linked committees, sponsors, agencies, bills, and (under `Show the data`) CRS subject terms (`#/entity/atlas-concept/...`). |
-| **Recent activity** | `#/activity` *(promoted from `#recent-activity`)* | Stream of recent filings, rules, orders, court dockets, and reports. | Home | Direct links to the underlying record profile (`entity/*`) or official source, plus the related dashboard. |
+| **Recent activity** | `#/activity` | Stream of recent filings, rules, orders, court dockets, and reports. | Home | Direct links to the underlying record profile (`entity/*`) or official source, plus the related dashboard. |
 | **Dashboard** | `#/dashboard/<slug>` | Analytical overview + tabbed live explorer for one merged dataset family (all rows preserved). | Dashboards index → Group | Breadcrumb to Home / Dashboards / Group; ≥ 1 related dashboard; ≥ 1 related Topic page (when applicable); profile links on every row naming an indexed record (Section E). |
 | **Record profile** | `#/entity/<class>/<key>` | Unified public record dossier across **23** archetypes (including new `court`). | Search results or originating Dashboard/Topic | Breadcrumb to Home / Record class / Name; links to every verified connected profile (Section E); ≥ 1 link to the relevant Dashboard for that record class. |
 | **Search results** | `#/search?q=<term>` | Ranked federated results across records, CRS policy-area topics, and dashboards with type filters + inline connection tracer toggle. | Home | Matching Topics, matching Dashboards, matching Record profiles, inline **"Check how two names connect"** button. |
 | **Not found** | any unmatched `#/...` or HTTP 404 record | Honest missing-page or missing-record screen with search box and recovery links (**no Retry button**). | Home | Home, Dashboards index, Topics index, Search input. |
 
-**IA-03 (`SCRIPT`):** Every topic page and every dashboard MUST be reachable in **≤ 3 clicks** from `#/` via standard `<a href>` links (no JS-only hidden state toggles). Implemented in `src/components/HomeDashboardsSection.tsx`, `src/App.tsx` (footer), `src/components/Header.tsx`, and the new `#/dashboards` + `#/topics` indexes; verified by `scripts/check-ia.ts`.
+**IA-03 (`SCRIPT`):** Every topic page and every dashboard MUST be reachable in **≤ 3 clicks** from `#/` via standard `<a href>` links (no JS-only hidden state toggles). Implemented in `src/components/home/HomeDashboardsSection.tsx`, `src/App.tsx` (footer), `src/components/Header.tsx`, `src/components/DashboardsIndexView.tsx` and `src/components/TopicsIndexView.tsx`. Tested the same way as IA-01.
 
 ---
 
@@ -98,47 +100,49 @@ Every count below was measured against the live codebase and live DDK Parquet ca
 **Owner Decisions #2, #6, and B applied in spec:**
 - **7 groups (Option B)** — every group has **≤ 6 dashboards** (actual sizes: `3, 3, 3, 2, 5, 6, 4`; **max = 6**).
 - **Greenfield merge now (30 → 26)** — overlapping dashboards are merged into clean tabbed dashboards with **every single row and source table preserved**, and SEC corporate reports are split out of bankruptcy filings into their own dashboard under **Companies & ownership** (**Decision B**).
-- **No legacy redirects** — because the site is greenfield with no external links to protect, old `insight-*` addresses are dropped after the merge rather than redirected. *(During Part 1, before Part 2 executes the merges, legacy `insight-*` IDs temporarily remain mapped to the new directory entries so every live page keeps working.)*
+- **No legacy redirects** — because the site is greenfield with no external links to protect, links to old `insight-*` addresses are never produced. *(The old IDs still exist inside the code as `legacyIds` in `src/data/dashboardCatalog.ts`, which maps them to the new entries.)*
 - **No forced merges** — dashboards a reader would not expect together stay separate (e.g., `foreign-agent-registrations` stays separate from domestic campaign committees; `sec-corporate-reports` stays separate from `bankruptcy-filings`; `medicare-medicaid-drugs` stays separate from `clinician-industry-payments`; `supreme-court-cases` stays separate from `agency-court-challenges`).
 
-**IA-04 (`SCRIPT`):** Every dashboard in `src/data/dashboardDirectory.ts` MUST belong to exactly **1** of the **7** primary groups. No group may exceed **6** dashboards. Checked by `scripts/check-ia.ts`.
+**IA-04 (`SCRIPT`):** Every dashboard in `src/data/dashboardCatalog.ts` MUST belong to exactly **1** of the **7** primary groups. No group may exceed **6** dashboards. Checked by `scripts/check-ia.ts`.
 
 ### Complete Merged Dashboard Table (26 Dashboards, All 30 Old IDs Accounted For)
 
-| Group (Option B) | # | New slug (`#/dashboard/<slug>`) | Plain-English Title | Old ID(s) absorbed | Tabs / source tables preserved |
+The slugs and titles come from `src/data/dashboardCatalog.ts`; the tabs, in the order a reader sees them, come from `src/server/explorers/canonicalExplorerRegistry.ts` and the files in `src/server/explorers/datasets/`. When they differ from this table, the code is right and the table needs an update.
+
+| Group (Option B) | # | New slug (`#/dashboard/<slug>`) | Plain-English Title | Old ID(s) absorbed | Tabs (first one opens by default) and source tables |
 |---|---:|---|---|---|---|
-| **1. Budget & spending (3)** | 1 | `federal-budget` | Federal budget, debt, and CBO history | `insight-budget` | Outlays/revenues/deficits, Treasury debt, CBO estimates |
-| | 2 | `awards-and-leases` | Federal awards, exclusions, and GSA leases | `insight-contracting-atlas` | USAspending awards, SAM.gov exclusions, GSA leased offices |
-| | 3 | `house-office-spending` | House allowances and committee reports | `insight-office-spending` | House MRA disbursements, committee activity reports |
-| **2. Elections & lobbying (3)** | 4 | `lobbying-and-outside-spending` | Lobbying, outside spending, and FEC legal matters | `insight-money-influence` **+** `insight-fec-fara-enforcement` | **1.** Lobbying by policy issue (`lobbying_issue_financial_observations`) · **2.** FEC outside spenders (`fec_outside_spending_spenders`) · **3.** FEC legal matters (`fec_legal_matters`) · **4.** Lobbying conviction disclosures (`lobbying_conviction_disclosures`) |
-| | 5 | `campaign-committees-and-groups` | Campaign committees, PACs, and IRS political groups | `insight-jfc-coalitions` **+** `insight-nonprofit-grant-flow` | **1.** FEC committees & joint fundraisers (`fec_committees`) · **2.** IRS political groups (`irs527_form8871`) · **3.** Contributions (`irs527_contributions`) · **4.** Expenditures (`irs527_expenditures`) |
+| **1. Budget & spending (3)** | 1 | `federal-budget` | Federal budget, debt, and CBO history | `insight-budget` | **1.** CBO cost estimates (`cbo_cost_estimates`) · **2.** Budget totals by year (`cbo_historical_budget`); the overview above the tabs adds Treasury debt |
+| | 2 | `awards-and-leases` | Federal awards, exclusions, and GSA leases | `insight-contracting-atlas` | **1.** Top award recipients (`usaspending_recipients`), the whole government over 12 months · **2.** Individual award payments (`usaspending_transactions`), one agency so far · **3.** GSA leased buildings (`gsa_iolp_leases`) · **4.** SAM.gov exclusions (`sam_exclusion_observations`) · **5.** SAM.gov opportunities (`sam_opportunity_observations`) |
+| | 3 | `house-office-spending` | House and Senate office spending and committee reports | `insight-office-spending` | **1.** House office spending (`house_disbursements_summary`) · **2.** House member office budgets (`house_allowance_summary_values`) · **3.** Senate spending by account (`senate_financial_summary_values`) · **4.** Committee activity reports (`house_activity_reports`) |
+| **2. Elections & lobbying (3)** | 4 | `lobbying-and-outside-spending` | Lobbying, outside spending, and FEC legal matters | `insight-money-influence` **+** `insight-fec-fara-enforcement` | **1.** Lobbying by policy issue (`lobbying_issue_financial_observations`) · **2.** FEC outside spenders (`fec_independent_expenditures`) · **3.** FEC legal matters (`fec_legal_matters`) · **4.** LD-203 conviction disclosures (`lobbying_conviction_disclosures`) |
+| | 5 | `campaign-committees-and-groups` | Campaign committees, PACs, and IRS political groups | `insight-jfc-coalitions` **+** `insight-nonprofit-grant-flow` | **1.** FEC committees (`fec_committees`) · **2.** IRS political groups (`irs527_form8871`) · **3.** Contributions (`irs527_contributions`) · **4.** Expenditures (`irs527_expenditures`) |
 | | 6 | `foreign-agent-registrations` | Foreign agent registrations (DOJ FARA) | `insight-foreign-footprint` | **1.** DOJ FARA foreign principals (`fara_foreign_principals`) · **2.** Foreign entities in Senate LDA (`lobbying_foreign_entities`) |
-| **3. Companies & ownership (3)** | 7 | `company-ownership-and-boards` | Company ownership, boards, and connected PACs | `insight-corporate-shadow-footprint` **+** `insight-ownership-interlocks` | **1.** Parent companies & subsidiaries (`ultimate_parent`, `subsidiary_of`) · **2.** Connected PACs (`connected_organization`) · **3.** 10% owners & board seats (`ten_percent_owner_of`, `director_of`, `officer_of`) |
+| **3. Companies & ownership (3)** | 7 | `company-ownership-and-boards` | Company ownership, boards, and connected PACs | `insight-corporate-shadow-footprint` **+** `insight-ownership-interlocks` | **1.** Parent companies & connected PACs (`ultimate_parent`, `connected_organization`) · **2.** 10% owners & board seats (`ten_percent_owner_of`, `director_of`, `officer_of`) |
 | | 8 | `sec-corporate-reports` | SEC corporate reports and financial facts | `insight-corporate-distress` *(SEC tabs)* | **1.** SEC corporate filings (`sec_filings`) · **2.** SEC financial facts (`sec_reported_facts`) *(Decision B)* |
 | | 9 | `bankruptcy-filings` | Bankruptcy court filings (2022 snapshot) | `insight-corporate-distress` *(bankruptcy tab)* | **1.** Bankruptcy dockets — 2022 snapshot (`courtlistener_bankruptcy_dockets`) *(Decision B)* |
 | **4. Ethics & disclosures (2)** | 10 | `official-financial-disclosures` | Official financial disclosures (all 3 branches) | `insight-three-branch-trading` **+** `insight-judicial-recusal` | **1.** Senate (`senate_disclosure_transactions`) · **2.** House (`house_disclosure_transactions`) · **3.** Executive / OGE (`executive_disclosure_transactions`) · **4.** Judicial travel (`court_financial_disclosure_reimbursements`) · **5.** Judicial gifts (`court_financial_disclosure_gifts`) |
-| | 11 | `former-officials-and-data-flags` | Former federal officials and source disagreements | `insight-pre-flagged-conflicts` **+** `insight-revolving-door` *(tab `former`: `former_official_of`)* | **1.** Former federal officials (`former_official_of`, deduplicated) · **2.** Source data disagreements (`relationship-conflict`) |
-| **5. Congress & laws (5)** | 12 | `hearings-and-witnesses` | Congressional hearings and witness appearances | `insight-hearing-intelligence` **+** `insight-revolving-door` *(tab `witnesses`: `testified_representing`)* | **1.** Hearing transcripts (`hearing_transcripts`) · **2.** Witness appearances (`witness_appearance_decisions` + `testified_representing`) · **3.** Committee channels (`congressional-tech.channels`) |
+| | 11 | `former-officials-and-data-flags` | Former federal officials and source disagreements | `insight-pre-flagged-conflicts` **+** `insight-revolving-door` *(tab `former`: `former_official_of`)* | **1.** Former officials from lobbying disclosures (`former_official_of`) · **2.** Records on which sources disagree |
+| **5. Congress & laws (5)** | 12 | `hearings-and-witnesses` | Congressional hearings and witness appearances | `insight-hearing-intelligence` **+** `insight-revolving-door` *(tab `witnesses`: `testified_representing`)* | **1.** Committee hearings (`hearing_transcripts`) · **2.** Congressional witnesses (`testified_representing`) |
 | | 13 | `scorecards-and-votes` | Advocacy scorecards and congressional votes | `insight-scorecards` | Advocacy ratings & recorded member actions |
-| | 14 | `bill-version-changes` | Changes between bill versions | `insight-bill-diffs` | Bill diffs & CRS subjects tab |
+| | 14 | `bill-version-changes` | Changes between bill versions | `insight-bill-diffs` | **1.** Bill version comparisons (`section_diffs`) · **2.** Section-level changes (`section_diff_items`) · **3.** Bills and resolutions (`bill_subjects`) |
 | | 15 | `popular-acts-and-us-code` | Popular Acts index and U.S. Code references | `insight-popular-act-churn` | Popular Acts, U.S. Code titles/sections, Public Laws |
-| | 16 | `executive-orders-and-statements` | Executive orders and White House bill statements | `insight-exec-leg-friction` | Executive orders, Statements of Administration Policy |
-| **6. Agencies, rules & health care (6)** | 17 | `federal-rulemaking` | Federal rulemaking and reviews | `insight-rulemaking` | Active/concluded regulatory reviews, stakeholder meetings |
+| | 16 | `executive-orders-and-statements` | Executive orders and White House bill statements | `insight-exec-leg-friction` | **1.** Executive orders (`executive_order_observations`) · **2.** White House bill statements (`administration_policy_statements`) |
+| **6. Agencies, rules & health care (6)** | 17 | `federal-rulemaking` | Federal rulemaking and reviews | `insight-rulemaking` | **1.** Regulatory reviews (`oira_reviews`) · **2.** Outside stakeholder meetings (`oira_meetings`) |
 | | 18 | `fcc-filings` | FCC filings and proceedings | `insight-telecom-independent` | FCC ECFS filings & bureaus |
 | | 19 | `gao-recommendations` | GAO audits and open recommendations | `insight-gao-oversight` | Open & priority GAO recommendations |
-| | 20 | `medicare-medicaid-drugs` | Medicare and Medicaid drug spending and hospitals | `insight-healthcare` | Part D, Part B, Medicaid drugs, hospital cost reports |
-| | 21 | `clinician-industry-payments` | Industry payments to clinicians | `insight-provider-integrity` | CMS Open Payments general & research payments |
+| | 20 | `medicare-medicaid-drugs` | Medicare and Medicaid drug spending and hospitals | `insight-healthcare` | **1.** Medicare Part D by manufacturer · **2.** Medicare Part D, all manufacturers (`cms_part_d_drug_spending`) · **3.** Medicaid drugs (`cms_medicaid_drug_spending`) · **4.** Medicare Part B (`cms_part_b_drug_spending`) · **5.** Hospital cost reports (`hospital_cost_reports`) |
+| | 21 | `clinician-industry-payments` | Industry payments to clinicians | `insight-provider-integrity` | **1.** Industry payments (`cms_open_payments_summaries`), which is what drug and device makers paid them · **2.** Medicare clinicians (`cms_medicare_provider`), which is what Medicare paid them |
 | | 22 | `agency-history` | Federal agency history and reorganizations | `insight-agency-lineage` | Agency splits, mergers, renames, predecessor/successor events |
-| **7. Courts & reference (4)** | 23 | `supreme-court-cases` | Supreme Court cases and votes | `insight-judiciary-precedent` | SCDB decisions, chief justice eras, vote splits, precedent changes |
+| **7. Courts & reference (4)** | 23 | `supreme-court-cases` | Supreme Court cases and votes | `insight-judiciary-precedent` | **1.** All decisions · **2.** Decisions that altered precedent (both `scdb_cases`) |
 | | 24 | `agency-court-challenges` | Agency regulations and administrative court challenges | `insight-loper-bright-risk` | APA court dockets & CFR citation intensity |
 | | 25 | `policy-topic-vocabularies` | Federal policy topic vocabularies | `insight-topic-atlas` | All 30 `refspec.atlas-schemes` / `34,543` concepts |
 | | 26 | `identifier-verification` | Entity matching and identifier verification | `insight-catalog-integrity` | Organization renames, merges, and identifier changes |
 
 **Final count check:** `3 + 3 + 3 + 2 + 5 + 6 + 4 = 26 dashboards` (**max group size: 6**; **4** redundant dashboards removed after splitting SEC corporate reports out of bankruptcy filings; **all 30** old dashboard datasets and **100%** of rows preserved).  
 *Note on `insight-revolving-door`:* its `former` (`former_official_of`) tab moves into `former-officials-and-data-flags` (removing the duplicate with `pre-flagged-conflicts`), and its `witnesses` (`testified_representing`) tab moves into `hearings-and-witnesses`.  
-*Note on Connection Tracer:* no standalone dashboard page exists today (`src/components/InsightDashboardView.tsx:277` has an unused conditional branch for `insight.id === 'insight-connection-tracer'`). Keep it as an inline tool on `#/search` and in-graph `#/entity/*` profiles (see Q10).
+*Note on Connection Tracer:* there is no standalone dashboard page for it. Keep it as an inline tool on `#/search` and in-graph `#/entity/*` profiles (see Q10).
 
-**IA-05 (`REVIEW`):** Every merged dashboard's title, description, tabs, and URL slug MUST reflect only datasets actually queried by its server builder (e.g., no "FARA" on `lobbying-and-outside-spending`, no "Recusal" on `official-financial-disclosures`). Reviewed in `src/data/dashboardDirectory.ts` and `src/server/explorers/datasets/`.
+**IA-05 (`REVIEW`):** Every merged dashboard's title, description, tabs, and URL slug MUST reflect only datasets actually queried by its server builder (e.g., no "FARA" on `lobbying-and-outside-spending`, no "Recusal" on `official-financial-disclosures`). Reviewed in `src/data/dashboardCatalog.ts` and `src/server/explorers/datasets/`. The first tab must hold what the title names: `clinician-industry-payments` opens on industry payments, and `house-office-spending` names both chambers in its title because one of its tabs is Senate spending.
 
 ---
 
@@ -157,7 +161,7 @@ Every count below was measured against the live codebase and live DDK Parquet ca
 - `#/entity/*` and Not Found → no primary nav tab carries `aria-current="page"`; breadcrumb shows final item with `aria-current="page"`.  
 Implemented in `src/App.tsx` + `src/components/Header.tsx`. Verified by `scripts/check-ia.ts`.
 
-**IA-08 (`SCRIPT`):** Every non-home page (`dashboards`, `dashboard`, `topics`, `topic`, `activity`, `entity`, `search`, `not-found`) MUST render `<nav aria-label="Breadcrumb">` directly above the page `<h1>` (`src/components/ui/Breadcrumb.tsx`, new):
+**IA-08 (`SCRIPT`):** Every non-home page (`dashboards`, `dashboard`, `topics`, `topic`, `activity`, `entity`, `search`, `not-found`) MUST render `<nav aria-label="Breadcrumb">` directly above the page `<h1>` (`src/components/ui/Breadcrumb.tsx`):
 - Home: *(no breadcrumb)*.
 - Dashboards index: `Home / Dashboards`
 - Dashboard: `Home / Dashboards / <Group name> / <Dashboard title>`
@@ -176,7 +180,7 @@ Implemented in `src/App.tsx` + `src/components/Header.tsx`. Verified by `scripts
 
 ## (E) Linking Rules for All 23 Record Types (Including New `court`)
 
-**IA-11 (`SCRIPT`):** Every dashboard table row and explorer row naming a record belonging to an indexed profile type MUST link to that profile using `cellDestinations` (never plain text, never a `search` fallback when an exact profile key exists). Verified by `scripts/check-ia.ts` on page 1 of all **26** merged dashboards.
+**IA-11 (`REVIEW`):** Every dashboard table row and explorer row naming a record belonging to an indexed profile type MUST link to that profile using `cellDestinations` (never plain text, never a `search` fallback when an exact profile key exists). `npm run check:ia` checks far less than this: only that each of the **26** dashboards has at least one record link in its first 10 rows. Whether every named record is linked needs a reviewer.
 
 **IA-12 (`SCRIPT`):** When a referenced profile key does *not* resolve in the live index (Section F), render **plain text** (or a clearly labeled `Search "<name>"` button — never a broken `#/entity/...` anchor). Enforced by `src/server/dossiers/linkValidator.ts`.
 
@@ -219,16 +223,16 @@ Implemented in `src/App.tsx` + `src/components/Header.tsx`. Verified by `scripts
 6. `lobbying-and-outside-spending` (`moneyInfluenceExplorer.ts`): `Policy issue` cells link directly to their official CRS topic page (`#/topic/<slug>`, e.g., `Taxation` -> `#/topic/taxation`), keeping `FEC outside spenders` linked to `pac-committee`.
 
 ### Profile & Topic Back-Linking (Part 4, E3–E5)
-- **IA-13a (`SCRIPT`):** Every non-404 profile renders an **Appears in** section listing each dashboard containing its loaded records with exact row counts and filtered links (`#/dashboard/<slug>?q=<record>`), plus linked **Policy topics** (`#/topic/<slug>`), plus 2–3 record-specific next questions.
-- **IA-13b (`SCRIPT`):** Every generated CRS topic page links its top committees (`congressional-committee`), bill sponsors (`member-of-congress`), touching agencies (`federal-agency`), and recent bills (`bill-diff`), and links each related dashboard filtered to that topic (`#/dashboard/<slug>?q=<topic>`).
+- **IA-13a (`SCRIPT`, 10 sampled profiles):** Every non-404 profile renders an **Appears in** section listing each dashboard containing its loaded records with exact row counts and filtered links (`#/dashboard/<slug>?q=<record>`), plus linked **Policy topics** (`#/topic/<slug>`), plus 2–3 record-specific next questions.
+- **IA-13b (`REVIEW`):** Every generated CRS topic page links its top committees (`congressional-committee`), bill sponsors (`member-of-congress`), touching agencies (`federal-agency`), and recent bills (`bill-diff`), and links each related dashboard filtered to that topic (`#/dashboard/<slug>?q=<topic>`).
 - **IA-13c (`SCRIPT`):** The `hospital-research` record type uses the plain label **`Universities, hospitals and research centers`** across breadcrumbs, labels, and indexes.
-- **IA-13d (`SCRIPT`):** `scripts/check-ia.ts` / `scripts/checkIaPart3.ts` verifies that every one of the 26 dashboards has at least 1 record link in its first 10 rows, crawls at least 200 internal links with 0 HTTP 404 / `notFound` responses, and checks 10 sampled profiles for both **Appears in** and 2–3 next questions.
+- **IA-13d (`SCRIPT`):** `scripts/check-ia.ts` / `scripts/checkIaPart3.ts` verifies that every one of the 26 dashboards has at least 1 record link in its first 10 rows (except the two tables in `TABLES_WITHOUT_RECORD_IDS`, whose sources publish names without IDs), samples up to 210 internal links for HTTP 404 / `notFound` responses, and checks 10 sampled profiles for both **Appears in** and 2–3 next questions.
 
 ---
 
 ## (F) Dead-Link Prevention & HTTP 404 Handling
 
-**IA-14 (`SCRIPT`):** Every server builder constructing `{ kind: 'archetype', archetype, key }` MUST pass the candidate through a central validator (`src/server/dossiers/linkValidator.ts`, proposed) backed by `getMultiCatalogData()` **before** returning the destination:
+**IA-14 (`SCRIPT`):** Every server builder constructing `{ kind: 'archetype', archetype, key }` MUST pass the candidate through a central validator (`src/server/dossiers/linkValidator.ts`) backed by `getMultiCatalogData()` **before** returning the destination:
 - `federal-agency`: key must match an anchor/FR ID in `data.agencies` (`472`), or an `org:*` in `data.agencyByOrg` (`442`). If the `org:*` has `org_kind === 'congressional_committee'` (e.g., `org:a4b26a25055d4407`), **reroute** to `congressional-committee`; if raw unknown acronym (`DO`, `OAR`), emit plain text.
 - `atlas-concept`: key must exist in `data.atlas.exact` (`34,543`). Raw LDA issue labels (`Trade`, `Budget and appropriations`) emit plain text or a `search` button unless mapped via an explicit alias.
 - `congressional-committee`: key must exist in `data.committees.lookup` or `data.committeeOrgIdByCode`.
@@ -238,20 +242,19 @@ Implemented in `src/App.tsx` + `src/components/Header.tsx`. Verified by `scripts
 **IA-15 (`SCRIPT` — Decided #7):**
 1. **Server (`src/server/routes/entityRoutes.ts`):** `GET /api/entities/:archetype/:key` MUST return **HTTP 404** (not HTTP 200) with JSON `{ notFound: true, ... }` when a record is missing or invalid.
 2. **Client (`src/hooks/useArchetypeDossier.ts` + `src/components/LiveArchetypeView.tsx`):** When the API returns **HTTP 404** (`ApiError` with `status === 404` / `kind === 'not-found'`), the profile page MUST render **`<NotFoundView />` with NO Retry / Try again button** — **never** the generic error view (`<ProfileStatusBlock />`).
-   - *Current code gap to fix during implementation:* `src/utils/api.ts:53-59` throws `ApiError({ kind: 'not-found', retryable: false, status: 404 })`, `useArchetypeDossier.ts:139-145` stores it in `state.error` instead of setting `dossier.notFound`, and `LiveArchetypeView.tsx:299` only renders `<NotFoundView />` when `dossier && dossier.notFound` is truthy. Both server and client must be updated together.
 
-**IA-16 (`SCRIPT`):** `scripts/check-ia.ts` crawls all core routes plus a deterministic sample of ≥ 70 outgoing internal `#/entity/`, `#/dashboard/`, and `#/topic/` links from live responses and fails if **any** returns HTTP 404 or `notFound: true`. Target: **0 dead links**.
+**IA-16 (`SCRIPT`):** `npm run check:ia` follows a sample of internal `#/entity/`, `#/dashboard/`, and `#/topic/` links taken from live responses (`scripts/checkIaPart3.ts`) and fails if **any** of them returns HTTP 404 or `notFound: true`. A link that times out has not been checked, and must not be counted as working. Target: **0 dead links**.
 
 ---
 
 ## (G) One Name Per Thing (Single Source of Truth)
 
-**IA-17 (`SCRIPT`):** Every dashboard, topic, group, and record class MUST have **one** canonical record from which page `<h1>`, header/menu label, breadcrumb crumb, search result title, `<title>`, and URL slug are all derived:
-- Dashboards & 7 groups: `src/data/dashboardDirectory.ts` (`id`/`slug`, `group`, `title`, `shortLabel`, `kicker`, `cardSummary`, `tabs`, `relatedDashboardIds`, `relatedPolicyAreas`, `searchKeywords`).
-- Topics: **generated dynamically from `congress_bills.policy_area` + `refspec.atlas-concepts` (`urn:ref:atlas-resource-scheme:crs-policy-areas`)** — **`TOPIC_LENSES` in `src/data/insightsAndTopics.ts` is removed** (Decided #4).
+**IA-17 (`REVIEW`):** Every dashboard, topic, group, and record class MUST have **one** canonical record from which page `<h1>`, header/menu label, breadcrumb crumb, search result title, `<title>`, and URL slug are all derived:
+- Dashboards & 7 groups: `src/data/dashboardCatalog.ts` (`slug`, `groupId`, `title`, `cardSummary`, `legacyIds`, `relatedSlugs`, `searchKeywords`). `src/data/dashboardDirectory.ts` still holds the older 30-entry list that the catalog maps from; do not add names there.
+- Topics: **generated dynamically from `congress_bills.policy_area` + `refspec.atlas-concepts` (`urn:ref:atlas-resource-scheme:crs-policy-areas`)** — The hand-kept `TOPIC_LENSES` list is gone (Decided #4), and `npm run check:ia` fails if the name returns.
 - Record types/classes (singular, plural, URL slug — all **23** including `court`): `src/data/recordTypeLabels.ts` + `src/data/archetypeRegistry.ts`.
 
-**IA-18 (`SCRIPT`):** For every dashboard and generated topic page, `document.title` MUST equal `<canonical title> · CivicLedger`, the rendered `<h1>` MUST equal `<canonical title>`, and the final breadcrumb item MUST equal `<canonical title>`. Verified by `scripts/check-ia.ts`.
+**IA-18 (`SCRIPT`, sampled pages):** For every dashboard and generated topic page, `document.title` MUST equal `<canonical title> · CivicLedger`, the rendered `<h1>` MUST equal `<canonical title>`, and the final breadcrumb item MUST equal `<canonical title>`. Section K lists the pages that `scripts/check-ia.ts` samples.
 
 **IA-19 (`REVIEW`):** Do not use internal task IDs (`P3-07`, `S11`, `T14`), internal model names (`archetype`, `engine`, `lens`), or mismatched acronyms (`fara` on a non-FARA page, `recusal` without recusal rulings) in any reader-facing label, title, breadcrumb, or URL.
 
@@ -259,7 +262,7 @@ Implemented in `src/App.tsx` + `src/components/Header.tsx`. Verified by `scripts
 
 ## (H) Readable URL Slugs (Greenfield — No Legacy Redirects)
 
-**IA-20 (`SCRIPT`):** Because the site is greenfield with no external links to protect (**Decided #6**), all links and `buildAppRouteHash()` emit canonical readable slugs (`#/dashboard/<slug>`, `#/topic/<slug>`) with **no redirect layer** for old `insight-*`, `topic-*`, or `corporate-family/<court>` addresses (unrecognized URLs render `<NotFoundView />` with no Retry). Slugs MUST use plain words with **no form numbers or agency jargon** (`LD-203`, `OIRA`, `527`, `8872`, `SCDB`, `EFD`), though widely known acronyms (`FEC`, `SEC`, `IRS`, `FCC`, `GAO`) may stay. No dashboard or topic slug may collide with reserved route words (`dashboards`, `dashboard`, `topics`, `topic`, `activity`, `search`, `entity`, `entities`, `api`, `home`, `not-found`, `explore-dashboards`, `recent-activity`).
+**IA-20 (`SCRIPT`):** Because the site is greenfield with no external links to protect (**Decided #6**), all links and `buildAppRouteHash()` emit canonical readable slugs (`#/dashboard/<slug>`, `#/topic/<slug>`) with **no redirect layer** for old `insight-*`, `topic-*`, or `corporate-family/<court>` addresses (unrecognized URLs render `<NotFoundView />` with no Retry). Slugs MUST use plain words with **no form numbers or agency jargon** (`LD-203`, `OIRA`, `527`, `8872`, `SCDB`, `EFD`), though widely known acronyms (`FEC`, `SEC`, `IRS`, `FCC`, `GAO`) may stay. Whether a slug is plain enough is for a reviewer; `scripts/check-ia.ts` checks only uniqueness, format and the reserved words. No dashboard or topic slug may collide with reserved route words (`dashboards`, `dashboard`, `topics`, `topic`, `activity`, `search`, `entity`, `entities`, `api`, `home`, `not-found`, `explore-dashboards`, `recent-activity`).
 
 **Route-word & slug collision check (verified 2026-12-21):** **0 collisions** between all **26** merged dashboard slugs (Section C), all **32** generated CRS policy-area slugs (Section J), and all `13` reserved route words (`federal-budget` ≠ `economics-and-public-finance`, `policy-topic-vocabularies` ≠ `topic`/`topics`, `sec-corporate-reports` and `bankruptcy-filings` are unique).
 
@@ -291,12 +294,14 @@ Measured across **all 916,396 rows** of `spicyentities.organization_crosswalk` (
 
 ## (J) Dynamic Topics (CRS Policy Areas) & Search Routing
 
-**Decisions #3 and #4 applied in spec:** **`TOPIC_LENSES` is removed.** The `#/topics` index and `#/topic/<slug>` pages are **generated dynamically** from:
+**Decisions #3 and #4:** The `#/topics` index and `#/topic/<slug>` pages are **generated dynamically** from:
 1. **`urn:ref:atlas-resource-scheme:crs-policy-areas`** in `refspec.atlas-concepts` (**`32`** official concepts, `100%` matched in `congress_bills.policy_area`).
 2. **`congress_bills.policy_area`** (`spicy-regs` `bddaec5c3b30`: **`423,230`** total bills; **`173,906`** have a non-blank `policy_area`, **`249,324`** are blank — mostly pre-108th Congress + `574` in 119th Congress).
 3. **Finer terms & other vocabularies linked *inside* each policy-area page:** `crs-legislative-subject-terms` (**`1,043`** concepts; `bill_subjects` has `218,009` rows) plus the remaining `28` `refspec` vocabularies (`30` schemes / `34,543` concepts total — including `usc-popular-names`: `13,022`, `cfr-subject-index`: `8,424`, `treasury-account-symbol-structure`: `3,581`, `courtlistener-jurisdictions`: `3,359`, `federal-register-api-topics`: `1,044`, `federal-register-thesaurus-2025`: `705`, `lda-general-issue-codes`: `79`, `gao-topics`: `31`, `omb-a11-budget-codes`: `144`).
 
 ### Folding the 4 Old Hand-Written Topics Into Generated Policy Areas
+
+Done; kept as a record of where each old topic went. Counts are from 2026-12-21.
 
 | Removed `TOPIC_LENSES` entry | New generated CRS policy-area page | Bills | Cross-linked related policy areas |
 |---|---|---:|---|
@@ -361,70 +366,47 @@ There is **no special low-record layout** or arbitrary bill-count threshold. Eve
 | **Specific named entity or ID** (e.g., `EPA`, `hr815-118`, `Eli Lilly`) | **Record profile** (`#/entity/...`) | 1. Exact/top Record profile matches → 2. Related CRS Policy Area → 3. Relevant Dashboards. |
 | **Broad policy area** (e.g., `health`, `energy`, `taxation`, `immigration`) | **Generated Topic page** (`#/topic/<slug>`) | 1. Matching Policy-area Topic(s) → 2. Relevant Dashboards → 3. Matching Records. |
 | **Analytical / aggregate question** (e.g., `lobbying spending`, `bill changes`, `GAO audits`) | **Dashboard** (`#/dashboard/<slug>`) | 1. Matching Dashboard(s) → 2. Matching Topic → 3. Individual Records. |
-| **Relationship question** (e.g., `A and B`, `connected to`) | **Connection tracer** *(inline tool)* | Inline **"Check how two names connect"** button at the top of `#/search` (`SearchResultsView.tsx:183`); on in-graph profiles, **"Open connection tracer"** (`#dossier-connection-tracer`, `LiveArchetypeView.tsx:131-159`). |
+| **Relationship question** (e.g., `A and B`, `connected to`) | **Connection tracer** *(inline tool)* | Inline **"Check how two names connect"** button at the top of `#/search` (`SearchResultsView.tsx`); on in-graph profiles, **"Open connection tracer"** (`#dossier-connection-tracer`, `LiveArchetypeView.tsx`). |
 
 **IA-23 (`REVIEW`):** Search results follow the intent-based section order above.  
-**IA-24 (`SCRIPT`):** Every active Topic page MUST link back to `#/topics` and expose ≥ 1 verified bill/term/profile link (showing the low-record state honestly when rules/dashboards are empty); every Dashboard MUST link to ≥ 1 related dashboard and (when applicable) a matching policy-area Topic page. Verified by `scripts/check-ia.ts`.  
-**IA-25 (`SCRIPT`):** Search results (`src/components/SearchResultsView.tsx`) MUST deduplicate records resolving to the same canonical ID and MUST label each result with its corrected record class (Section I — e.g., `Court`, `Federal office`, `SAM.gov registrant`).
+**IA-24 (`REVIEW`):** Every active Topic page MUST link back to `#/topics` and expose ≥ 1 working bill/term/profile link (showing the low-record state honestly when rules/dashboards are empty); every Dashboard MUST link to ≥ 1 related dashboard and (when applicable) a matching policy-area Topic page.  
+**IA-25 (`SCRIPT`, sampled searches):** Search results (`src/components/SearchResultsView.tsx`) MUST deduplicate records resolving to the same canonical ID and MUST label each result with its corrected record class (Section I — e.g., `Court`, `Federal office`, `SAM.gov registrant`).
 
 ---
 
-## (K) Enforcement (`check:ia`, 390/1280 Matrix & CSV Audit Columns)
+## (K) Enforcement (`npm run check:ia`)
 
-**IA-26 (`SCRIPT`):** Add `scripts/check-ia.ts` (wired as `"check:ia": "tsx scripts/check-ia.ts"` in `package.json`) covering **all `SCRIPT` rules (including Section 0 rules `0.1`, `0.2`, and `0.3`)** at **`390×844` (phone)** and **`1280×800` (desktop)** against the production `dist/` build:
-- **0.1 — No table-first screens:** On every sampled page (Home, Dashboards index, Topics index, generated Topic pages, all **26** merged Dashboards, sampled Record profiles, Activity, Search), a plain-English summary + chart or highlighted figures precedes any `<table>`, and total visible `<table>` area inside the initial viewport (`y: 0..viewportHeight`) is **`< 35%`** of the main content viewport at both `390×844` and `1280×800`.
-- **0.2 — Search box everywhere & explained results:** Every page renders a reachable search box (`role="search"` / `input[type="search"]`), and every sampled search result includes a plain-language match reason and notable fact line.
-- **0.3 — 2–3 next-question links:** Every sampled content page (Home, Topics, Dashboards, Record profiles, Activity) renders **2 to 3** distinct next-question `<a href>` links, and every target resolves cleanly (HTTP 200, `notFound !== true`).
-1. All **26** merged dashboards assigned to exactly **1** of the **7** Option B groups; no group > **6** dashboards (`IA-04`).
-2. All **26** dashboards, all **32** active CRS policy-area topics (via `#/topics`), Recent activity, and Search reachable in ≤ 3 clicks from `#/` via standard `<a href>` links (`IA-01`, `IA-03`, `IA-09`).
-3. Zero hand-kept `TOPIC_LENSES` list; Topics index matches the live `crs-policy-areas` scheme (`32` entries) (`IA-17`, `IA-24`).
-4. Unique plain-English slugs with no form numbers or agency jargon (`ld203`, `8872`, `527`, `oira`, `scdb`, `efd`), zero reserved-route-word collisions, and matching `<h1>` / `<title>` / final breadcrumb (`IA-17`, `IA-18`, `IA-20`).
-5. Breadcrumb landmark (`nav[aria-label="Breadcrumb"]`) present on every non-home route; `aria-current="page"` accurate on Header and Breadcrumb at both `390px` and `1280px` (`IA-07`, `IA-08`).
-6. Page 1 of every one of the **26** merged dashboard explorers emits ≥ 1 profile link where the dataset names indexed records (`IA-11`).
-7. Dead-link crawl: ≥ 70 sampled internal `#/entity/`, `#/dashboard/`, `#/topic/` links return HTTP 200 and `notFound !== true` (`IA-14`, `IA-15`, `IA-16`).
-8. `GET /api/entities/:archetype/:key` returns **HTTP 404** for unknown or wrong-class keys, **and** opening that URL renders `<NotFoundView />` with **no Retry / Try again button** (`IA-15`).
-9. Record-class checks: `org:6c6ab6a741ef4ab8` (Supreme Court) = `court`; `org:a4b26a25055d4407` (Energy & Commerce) = `congressional-committee`; unlinked federal sub-offices labeled `"Federal office"`; `org:0a84630e62b97cf8` (Tep Flint Bankruptcy Court LLC) = `corporate-family` labeled `"SAM.gov registrant"` (`IA-21`, `IA-22`).
+**IA-26 (`SCRIPT`):** `npm run check:ia` runs `scripts/check-ia.ts` and `scripts/checkIaPart3.ts` in a real browser against the built site. It is slow and needs the live catalog, so it is not part of `npm run check`; run it before a release. Any failure must end the run with exit code 1. A page that never finished loading, or a link that timed out, was not checked and must not be reported as a pass.
 
-**Failure criteria:** `check:ia` exits non-zero (`exit 1`) on **any** single failure — zero warnings-as-pass.
+The top of `scripts/check-ia.ts` lists the pages it opens and the rules it tests on them. A pass covers those pages and rules only. When you add a page type, add a page of that type to the script.
 
-### How Each IA Rule Is Checked at `390×844` and `1280×800`
+| What the check is for | Rules |
+|---|---|
+| No page opens with a table: something other than a table comes first, and tables fill less than 35% of the first screen, on a phone (`390×844`) and a desktop (`1280×800`). It cannot tell whether the opening text is a real insight. | 0.1 |
+| Every sampled page has a search box, and two or three next questions that lead to a page that exists. | 0.2, 0.3 |
+| 26 dashboards in 7 groups of at most 6, with unique, well-formed slugs that do not clash with route words. | IA-04, IA-20 |
+| Header links, touch size on a phone, and the right link marked as the current page. | IA-06, IA-07 |
+| A breadcrumb above the title, ending in the current page, with no sideways overflow. | IA-08 |
+| The footer's internal links. | IA-09 |
+| The title, main heading and last breadcrumb agree on the sampled pages. | IA-18 |
+| 32 topics, no hand-kept topic list, and no topic page for the two retired policy areas. | IA-17, Decision A |
+| Each dashboard has at least one record link in its first 10 rows. | part of IA-11 |
+| A sample of internal links resolves, unknown records return HTTP 404, and the not-found page has no Retry button. | IA-15, IA-16 |
+| A few known organizations keep the right record class and label, in profiles and in search. | IA-21, IA-22, IA-25 |
+| "Appears in" and next questions on the sampled profiles. | IA-13a, IA-13d |
 
-| Rule | Mode | How checked at `390×844` (phone) | How checked at `1280×800` (desktop) |
-|---|---|---|---|
-| **0.1** | `SCRIPT` | Verify summary + chart/figures precede any `<table>` and visible `<table>` area in `y: 0..844` is `< 35%` of main content viewport across all sampled pages. | Same DOM-order and above-the-fold `<table>` area `< 35%` check across `y: 0..800`. |
-| **0.2** | `SCRIPT` | Verify search input is directly reachable on every page and sampled search results each show match reason + notable line without overflow. | Verify visible search box on every page and sampled search results each show match reason + notable line. |
-| **0.3** | `SCRIPT` | Verify every content page renders **2–3** visible next-question `<a href>` links and every link resolves (HTTP 200, `notFound !== true`). | Same count (**2–3**) and live-resolution check on desktop. |
-| **0.4** | `REVIEW` | Confirm filters, full tables, CSV exports, source tables, and IDs sit behind `Show the data` (or equivalent) and expand cleanly on mobile. | Confirm researcher controls stay complete one click down without cluttering the opening insight view. |
-| **0.5** | `REVIEW` | Spot-check computed insight sentences, trend figures, and dates against live source payloads (no invented claims; source + date visible). | Same factual accuracy and source + date attribution check on desktop. |
-| **IA-01** | `SCRIPT` | Rendered link-graph BFS from `#/` confirms Q1–Q10 ≤ 3 taps with no hidden toggles. | Same BFS over rendered `<a href>` graph from `#/` confirms Q1–Q10 ≤ 3 clicks. |
-| **IA-02** | `SCRIPT` | Load each page type at 390px; verify required outgoing links are visible (not `display: none`). | Load each page type at 1280px; verify required outgoing links exist in the rendered DOM. |
-| **IA-03** | `SCRIPT` | Verify all 32 active topics and all 26 dashboards are reachable in ≤ 3 `<a href>` hops from `#/`. | Same `<a href>` reachability check from `#/`. |
-| **IA-04** | `SCRIPT` | Data check on `dashboardDirectory.ts` (7 groups, max 6, total 26) + confirm `#/dashboards` renders counts with no overflow. | Data check + confirm `#/dashboards` shows every dashboard once under its group. |
-| **IA-05** | `REVIEW` | Confirm visible mobile title/tabs match queried datasets (no false `FARA`/jargon). | Confirm visible desktop title/tabs and slug match queried datasets. |
-| **IA-06** | `SCRIPT` | Header layout: 2 compact rows, `scrollWidth <= 390`, ≤ 5 primary internal links, every link `min-h-11` (`≥ 44px`). | Header layout: 1 row, `scrollWidth <= 1280`, ≤ 5 primary internal links + ext utility links. |
-| **IA-07** | `SCRIPT` | Assert exact `aria-current="page"` link in header across all route types including `#/topics`, `#/topic/*`, `#/entity/*`, and Not Found. | Same exact `aria-current="page"` assertion across all route types. |
-| **IA-08** | `SCRIPT` | Verify `nav[aria-label="Breadcrumb"]` above `<h1>` on every non-home route; ancestors unclipped, final item `aria-current="page"` plain text, `scrollWidth <= 390`. | Same landmark, hierarchy, and `aria-current="page"` check with `scrollWidth <= 1280`. |
-| **IA-09** | `SCRIPT` | Confirm footer internal links (Home, Dashboards, Topics, Activity, Search) are visible and `≥ 44px` tall. | Confirm all footer internal links are visible and resolve cleanly. |
-| **IA-10** | `REVIEW` | Spot-check contextual Back button + persistent breadcrumb both visible on search→profile without overflowing 390px. | Spot-check contextual Back button sits beside/below breadcrumb without replacing it. |
-| **IA-11** | `SCRIPT` | API check on page 1 of all 26 merged explorers + confirm profile `<a href="#/entity/...">` anchors render visibly in mobile view. | API check on page 1 of all 26 explorers + confirm profile anchors render inside desktop rows. |
-| **IA-12** | `SCRIPT` | Verify unindexed references render plain text or `Search` button (never broken `#/entity/...` anchor) on 390px. | Same check across desktop rows + unit tests on `linkValidator.ts`. |
-| **IA-13** | `REVIEW` | Spot-check sampled profiles across all 23 types (incl. `court`) for visible links and empty fallback. | Same spot-check on desktop table/relationship layout. |
-| **IA-14** | `SCRIPT` | Server-side check via `linkValidator.ts` (viewport-independent); confirmed by live crawl in `IA-16`. | Same server-side validator check (viewport-independent). |
-| **IA-15** | `SCRIPT` | Navigate to unknown `#/entity/...` returning HTTP 404; assert `<NotFoundView />`, `0` Retry buttons, `<h1>` visible, `scrollWidth <= 390`. | Same HTTP 404 assertion + browser `<NotFoundView />` check with `0` Retry buttons. |
-| **IA-16** | `SCRIPT` | Click/fetch ≥ 70 sampled outgoing internal links; verify HTTP 200 and `notFound !== true`. | Same ≥ 70 link crawl (API + rendered DOM check). |
-| **IA-17** | `SCRIPT` | Static single-source-of-truth check + confirm `TOPIC_LENSES` is removed (viewport-independent). | Same static check (viewport-independent). |
-| **IA-18** | `SCRIPT` | On every dashboard and topic, assert `document.title === "<title> · CivicLedger"`, `<h1> === <title>`, final breadcrumb `=== <title>`. | Same exact equality check. |
-| **IA-19** | `REVIEW` | Scan mobile copy, headers, tabs, and breadcrumbs for banned internal IDs/jargon. | Same review across desktop copy, titles, tabs, breadcrumbs, and URLs. |
-| **IA-20** | `SCRIPT` | Static slug uniqueness, banned-jargon, and route-collision check; verify old unmapped `insight-*` URLs render `<NotFoundView />` (after Part 2 removes legacy mappings). | Same static check + browser verification. |
-| **IA-21** | `SCRIPT` | Server precedence check + load Supreme Court (`court`), Energy & Commerce (`congressional-committee`), and an unlinked sub-office (`"Federal office"`) at 390px. | Same data check + verify corrected class badge renders cleanly at 1280px. |
-| **IA-22** | `SCRIPT` | Assert `sam_registrant` rows render `"SAM.gov registrant"` badge with no overflow at 390px. | Same label assertion on desktop profile header and search results. |
-| **IA-23** | `REVIEW` | Inspect Search Results section order at 390px for 4 sample queries (entity, policy area, dashboard, relationship). | Same inspection at 1280px confirming ordering and tracer button. |
-| **IA-24** | `SCRIPT` | Load `#/topics`, sample active policy areas (incl. `Social Sciences and History`), and all 26 dashboards at 390px; verify required links + honest empty-section lines. | Same assertions at 1280px. |
-| **IA-25** | `SCRIPT` | Search `Supreme Court` and `EPA` at 390px; assert zero duplicate canonical IDs and corrected class badges without overflow. | Same dedup and badge assertions at 1280px. |
-| **IA-26** | `SCRIPT` | Runs all `SCRIPT` checks inside `npm run check:ia` with `390×844` against `dist/` and exits `1` on any failure. | Runs all `SCRIPT` checks inside `npm run check:ia` with `1280×800` against `dist/` and exits `1` on any failure. |
-| **IA-27** | `SCRIPT` | CSV schema check (`ia_status`, `ia_reviewed`, `ia_notes`, byte-preserved cols 1–23, no trailing blank line). | Same CSV schema check. |
+A reviewer checks these rules by hand, unless the top of the script lists them:
 
-**IA-27 (`SCRIPT`):** Once IA implementation begins, extend `docs/DAG_COMPLIANCE_INVENTORY.csv` with **3 new columns** (preserving columns 1–23 byte-for-byte, no trailing blank line): `ia_status` (`pass` | `fail` | `not_applicable`), `ia_reviewed` (`yes` | `no`), and `ia_notes`.
+- **IA-01, IA-03:** the core questions, dashboards and topics are within 3 clicks of Home.
+- **IA-02:** each page type has the outgoing links its row lists.
+- **IA-11, IA-13, IA-13b, IA-24:** every record, sponsor, committee and agency that can be linked is linked.
+- **IA-20, IA-19:** slugs, titles and tabs use plain words.
+- **0.2 (second half):** each search result says why it matched.
+- **0.4, 0.5, IA-05, IA-10, IA-23.**
+
+`src/server/dossiers/linkValidator.ts` enforces IA-12 and IA-14 when the site runs; its unit tests are part of `npm test`.
+
+**IA-27 (`REVIEW`):** the file-by-file IA review is recorded in `docs/DAG_COMPLIANCE_INVENTORY.csv` in the columns `ia_status` (`pass`, `needs_fix`, `not_applicable`, `not_reviewed`), `ia_reviewed` (`yes`, `no`), `ia_reviewed_by` (who read it), `ia_reviewed_sha256` (which text they read) and `ia_notes`. A file counts as reviewed only after a person or agent has read it against this standard, and only while its text is still the one they read. Until then, and after any later change, its row says `not_reviewed` or `no`.
 
 ---
 

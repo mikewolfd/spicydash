@@ -1,22 +1,30 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Download, RotateCcw, Search } from 'lucide-react';
+import { useIsPhone } from '../../../hooks/useMediaQuery';
 import type { DashboardExploreResponse } from '../../../types/entities';
 import type { ExplorerRequest } from '../../../utils/destinationModel';
 import { fetchCsvDownload } from '../../../utils/api';
 import { formatExplorerScopeText } from '../../../utils/coverageDisplay';
 import { triggerBlobDownload } from '../../../utils/downloadFile';
 import { formatAllFilterOptionLabel } from '../../../utils/formatters';
+import { classifyFetchError } from '../../../utils/userSafeError';
 import { Button } from '../../ui/Button';
+import { ChipRow } from '../../ui/ChipRow';
 import { ControlRow, SelectField, TextInput } from '../../ui/ControlRow';
 import { FilterChip } from '../../ui/FilterChip';
 import { StatusBadge } from '../../ui/StatusBadge';
+import { SortSelect } from '../table/SortSelect';
 
 export interface ExplorerFilterBarProps {
   data: DashboardExploreResponse | null;
   loading: boolean;
+  /** The last request failed, so the counts in `data` do not describe it. */
+  hasFailed?: boolean;
   draftQuery: string;
   onChangeDraftQuery: (val: string) => void;
   activeFilter: string;
+  activeSort?: string;
+  activeDir?: 'asc' | 'desc';
   hasFiltersActive: boolean;
   startIdx: number;
   endIdx: number;
@@ -27,9 +35,12 @@ export interface ExplorerFilterBarProps {
 export function ExplorerFilterBar({
   data,
   loading,
+  hasFailed = false,
   draftQuery,
   onChangeDraftQuery,
   activeFilter,
+  activeSort = '',
+  activeDir = 'desc',
   hasFiltersActive,
   startIdx,
   endIdx,
@@ -42,20 +53,34 @@ export function ExplorerFilterBar({
     message: string;
   } | null>(null);
 
+  const downloadRef = useRef<AbortController | null>(null);
+
+  // A download belongs to the rows it was started for: a new search or leaving the page stops it
   useEffect(() => {
     setExportStatus(null);
+    return () => downloadRef.current?.abort();
   }, [csvHref]);
 
-  const appliedQuery = (data?.query ?? '').trim();
-  const activeFilterCount =
-    (appliedQuery || draftQuery.trim() ? 1 : 0) + (activeFilter !== 'all' ? 1 : 0);
+  const isPhone = useIsPhone();
+  // Only what has been applied counts: text still being typed filters nothing yet.
+  const hasCategoryFilter = activeFilter !== '' && activeFilter !== 'all';
+  const hasAppliedQuery = hasCategoryFilter
+    ? Boolean((data?.query ?? '').trim())
+    : hasFiltersActive;
+  const activeFilterCount = (hasAppliedQuery ? 1 : 0) + (hasCategoryFilter ? 1 : 0);
 
   async function handleExportCsv() {
     if (exporting) return;
+    const controller = new AbortController();
+    downloadRef.current = controller;
     setExporting(true);
     setExportStatus(null);
     try {
-      const { blob, filename, rowCount: headerCount } = await fetchCsvDownload(csvHref);
+      const { blob, filename, rowCount: headerCount } = await fetchCsvDownload(
+        csvHref,
+        undefined,
+        { signal: controller.signal }
+      );
       triggerBlobDownload(blob, filename);
       const rowCount = headerCount ?? (data?.totalRows ?? 0);
       setExportStatus({
@@ -63,10 +88,11 @@ export function ExplorerFilterBar({
         message: `Downloaded ${rowCount.toLocaleString('en-US')} ${rowCount === 1 ? 'row' : 'rows'} to ${filename}.`,
       });
     } catch (err) {
+      if (controller.signal.aborted) return;
       console.error('Explorer CSV download failed:', err);
       setExportStatus({
         kind: 'error',
-        message: 'Could not download CSV right now. Check your connection and try again.',
+        message: classifyFetchError(err, 'the CSV file').userMessage,
       });
     } finally {
       setExporting(false);
@@ -76,26 +102,21 @@ export function ExplorerFilterBar({
   return (
     <>
       {data?.tabs && data.tabs.length > 1 && (
-        <div
-          role="tablist"
-          aria-label="Dataset views"
-          className="flex flex-wrap items-center gap-2 border-b border-line-subtle pb-3"
-        >
+        <ChipRow label="Dataset views" className="border-b border-line-subtle pb-3">
           {data.tabs.map((tab) => {
             const isActive = tab.id === data.activeTab;
             return (
               <FilterChip
                 key={tab.id}
-                role="tab"
-                active={isActive}
+                selected={isActive}
                 label={tab.label}
                 onClick={() =>
-                  onPushUpdate({ tab: tab.id, filter: 'all', sort: undefined, page: 1 })
+                  onPushUpdate({ tab: tab.id, filter: 'all', sort: '', page: 1 })
                 }
               />
             );
           })}
-        </div>
+        </ChipRow>
       )}
 
       <form
@@ -129,6 +150,10 @@ export function ExplorerFilterBar({
               className="max-w-60"
             >
               <option value="all">{formatAllFilterOptionLabel(data.filterLabel)}</option>
+              {hasCategoryFilter && !data.filterOptions.some((opt) => opt.value === activeFilter) && (
+                // A link can set a filter that is not in the short list, such as one agency and its offices.
+                <option value={activeFilter}>{activeFilter}</option>
+              )}
               {data.filterOptions.map((opt) => (
                 <option key={opt.value} value={opt.value}>
                   {opt.label}
@@ -137,11 +162,23 @@ export function ExplorerFilterBar({
             </SelectField>
           )}
 
-          <Button type="submit" variant="primary" disabled={loading}>
+          {isPhone && data && data.columns.length > 0 && data.totalRows > 1 && (
+            <SortSelect
+              tableTitle={data.title}
+              columns={data.columns}
+              sortCol={activeSort || null}
+              sortDir={activeDir}
+              onSelectSort={(col, dir) =>
+                onPushUpdate({ sort: col ?? '', dir, page: 1 })
+              }
+            />
+          )}
+
+          <Button type="submit" variant="secondary" disabled={loading}>
             {loading ? 'Searching…' : 'Search'}
           </Button>
 
-          {(hasFiltersActive || activeFilterCount > 0) && (
+          {activeFilterCount > 0 && (
             <>
               <span className="text-xs font-semibold text-link tabular-nums whitespace-nowrap">
                 {activeFilterCount} {activeFilterCount === 1 ? 'filter' : 'filters'} active
@@ -182,7 +219,7 @@ export function ExplorerFilterBar({
         <span role="status" className="font-sans">
           {loading && !data
             ? 'Loading live records…'
-            : data
+            : data && !hasFailed
               ? formatExplorerScopeText({
                   totalMatches: data.totalRows,
                   scannedRows: data.scannedRows,

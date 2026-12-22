@@ -1,39 +1,32 @@
-import { useState } from 'react';
-import { ArrowLeft, ArrowRight } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { ArrowRight } from 'lucide-react';
 import { useTopicBriefing } from '../hooks/useTopicBriefing';
-import type { EntityArchetypeId } from '../types/navigation';
-import type {
-  InsightDashboard,
-  TopicBriefingPayload,
-  TopicLens,
-} from '../types/entities';
+import type { TopicBriefingPayload, TopicLens } from '../types/entities';
+import { buildDestinationHref } from '../utils/destinationModel';
 import { formatUsdCompact } from '../utils/formatters';
+import { formatHumanSourceTableName } from '../utils/homepageFormatting';
 import { DataTableBlock } from './blocks/DataTableBlock';
 import { NotFoundView } from './NotFoundView';
-import { SearchBar } from './SearchBar';
+import { PageToolbar, type PageSearchProps } from './PageToolbar';
 import { AsyncState } from './ui/AsyncState';
 import { Breadcrumb } from './ui/Breadcrumb';
 import { NextQuestions } from './ui/NextQuestions';
 import { ShowTheData } from './ui/ShowTheData';
 
-interface TopicLensViewProps {
+const BILLS_SOURCE_TABLE = 'congress_bills';
+
+interface TopicLensViewProps extends PageSearchProps {
   topicId: string;
   topic: TopicLens | null;
-  queryInput: string;
-  onQueryChange: (val: string) => void;
-  onSubmitSearch: (q: string) => void;
   onBack: () => void;
   onGoHome: () => void;
   backLabel: string;
-  onOpenInsight: (insight: InsightDashboard) => void;
-  onOpenTopic: (topic: TopicLens) => void;
-  onOpenArchetype: (
-    archetype: EntityArchetypeId,
-    key: string,
-    displayName?: string
-  ) => void;
-  insights: InsightDashboard[];
-  topics: TopicLens[];
+  /** Reports the name for the browser tab and the Back link. */
+  onTitleResolved?: (title: string) => void;
+}
+
+function pluralize(count: number, singular: string): string {
+  return `${count.toLocaleString('en-US')} ${count === 1 ? singular : `${singular}s`}`;
 }
 
 function CongressTrendChart({ briefing }: { briefing: TopicBriefingPayload }) {
@@ -69,7 +62,8 @@ function CongressTrendChart({ briefing }: { briefing: TopicBriefingPayload }) {
           Bills by Congress ({briefing.congressSpan})
         </h2>
         <span className="text-xs text-ink-secondary">
-          Source: congress_bills · Updated {briefing.updatedDate}
+          Source: {formatHumanSourceTableName(BILLS_SOURCE_TABLE)}
+          {briefing.updatedDate && ` · Updated ${briefing.updatedDate}`}
         </span>
       </div>
       <div
@@ -79,22 +73,22 @@ function CongressTrendChart({ briefing }: { briefing: TopicBriefingPayload }) {
         className="mt-2.5 flex flex-wrap items-baseline justify-between gap-2 rounded-md border border-line-subtle bg-subtle px-3 py-2 text-xs"
       >
         <span className="font-semibold text-ink tabular-nums">
-          {activePoint.label} Congress: {activePoint.billCount.toLocaleString('en-US')}{' '}
-          {activePoint.billCount === 1 ? 'bill' : 'bills'}
-          {activePoint.congress === briefing.currentCongress ? ' (current)' : ''}
+          {activePoint.label} Congress: {pluralize(activePoint.billCount, 'bill')}
+          {activePoint.congress === briefing.currentCongress ? ' so far' : ''}
         </span>
-        <span className="text-ink-secondary">Tap a bar to inspect a Congress</span>
+        <span className="text-ink-secondary">Choose a bar to see its count</span>
       </div>
       <div
         role="group"
         aria-label={`Bar chart showing ${briefing.name} bill counts from ${trend[0]?.label} through ${trend[lastIdx]?.label} Congress`}
-        className="mt-4 grid grid-flow-col auto-cols-fr items-end gap-1 sm:gap-2 h-40 pt-5"
+        className="mt-4 grid grid-flow-col auto-cols-fr items-end gap-0.5 sm:gap-2 h-40 pt-5"
       >
         {trend.map((pt, idx) => {
           const pct = pt.billCount > 0 ? Math.max(4, Math.round((pt.billCount / maxBills) * 100)) : 0;
           const isCurrent = pt.congress === briefing.currentCongress;
           const isSelected = pt.congress === activePoint.congress;
-          const showMobileValue = idx === peakIdx || idx === lastIdx;
+          // Next to the last bar, the number of the peak has no room of its own; the readout above has it
+          const showMobileValue = idx === lastIdx || (idx === peakIdx && lastIdx - peakIdx > 1);
           const mobileAxisStep = Math.max(1, Math.ceil(trend.length / 4));
           const showMobileAxis = idx === 0 || idx === lastIdx || idx % mobileAxisStep === 0;
           return (
@@ -116,7 +110,7 @@ function CongressTrendChart({ briefing }: { briefing: TopicBriefingPayload }) {
               <button
                 type="button"
                 aria-pressed={isSelected}
-                aria-label={`${pt.label} Congress: ${pt.billCount.toLocaleString('en-US')} bills`}
+                aria-label={`${pt.label} Congress: ${pluralize(pt.billCount, 'bill')}`}
                 onClick={() => setSelectedCongress(pt.congress)}
                 className="group w-full flex-1 flex flex-col items-center justify-end min-w-0 cursor-pointer rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-link"
               >
@@ -181,12 +175,12 @@ function RankedActorsCard({
               <div className="flex items-baseline justify-between gap-2 text-sm">
                 <a
                   href={`#/entity/${encodeURIComponent(actor.archetype)}/${encodeURIComponent(actor.key)}`}
-                  className="font-medium text-link hover:underline underline-offset-2 truncate min-w-0"
+                  className="inline-flex min-h-11 sm:min-h-6 items-center font-medium text-link hover:underline underline-offset-2 min-w-0"
                 >
                   {actor.name}
                 </a>
                 <span className="shrink-0 text-xs font-semibold text-ink-secondary tabular-nums">
-                  {actor.count.toLocaleString('en-US')} bills
+                  {pluralize(actor.count, 'bill')}
                 </span>
               </div>
               <div className="h-1.5 w-full rounded-sm bg-subtle overflow-hidden">
@@ -206,77 +200,48 @@ function RankedActorsCard({
 export function TopicLensView({
   topicId,
   topic,
-  queryInput,
-  onQueryChange,
-  onSubmitSearch,
   onBack,
   onGoHome,
   backLabel,
-  onOpenInsight,
-  onOpenTopic,
-  onOpenArchetype,
-  insights,
-  topics,
+  onTitleResolved,
+  ...search
 }: TopicLensViewProps) {
   const { briefing, notFound, loading, slow, error, errorRetryable, retry } =
     useTopicBriefing(topicId);
 
-  const displayName =
-    briefing?.name ??
-    topic?.name ??
-    topicId
-      .split('-')
-      .filter(Boolean)
-      .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
-      .join(' ');
+  // The address holds only a slug, so until a real name arrives the heading stays general
+  const resolvedName = briefing?.name ?? topic?.name ?? null;
+  const displayName = resolvedName ?? 'Policy topic';
+
+  const titleToReport = notFound ? 'Topic not found' : resolvedName;
+  useEffect(() => {
+    if (titleToReport) onTitleResolved?.(titleToReport);
+  }, [titleToReport, onTitleResolved]);
 
   if (notFound) {
     return (
       <NotFoundView
         heading="Topic not found"
-        detail={`No official CRS policy area matches “${topicId}”. Browse the 32 official policy areas from the Topics index, or search across federal records.`}
+        detail="We could not find this policy topic. Search below, or pick one from the list of all topics."
+        missingName={topicId}
         backLabel={backLabel}
         onBack={onBack}
         onGoHome={onGoHome}
-        searchQuery={queryInput}
-        onSearchQueryChange={onQueryChange}
-        onSubmitSearch={onSubmitSearch}
-        onOpenInsight={onOpenInsight}
-        onOpenTopic={onOpenTopic}
-        onOpenArchetype={onOpenArchetype}
-        insights={insights}
+        searchQuery={search.queryInput}
+        onSearchQueryChange={search.onQueryChange}
+        onSubmitSearch={search.onSubmitSearch}
+        onOpenInsight={search.onOpenInsight}
+        onOpenTopic={search.onOpenTopic}
+        onOpenArchetype={search.onOpenArchetype}
+        insights={search.insights}
+        topics={search.topics}
       />
     );
   }
 
   return (
     <div className="pb-16">
-      <div className="border-b border-line bg-subtle">
-        <div className="mx-auto flex max-w-6xl flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 sm:px-6 py-3">
-          <button
-            type="button"
-            onClick={onBack}
-            className="inline-flex min-h-11 sm:min-h-9 items-center gap-1.5 self-start text-sm font-medium text-ink-secondary hover:text-link cursor-pointer min-w-0 text-left"
-          >
-            <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>{backLabel}</span>
-          </button>
-
-          <div className="w-full sm:max-w-md">
-            <SearchBar
-              value={queryInput}
-              onChange={onQueryChange}
-              onSubmit={onSubmitSearch}
-              onSelectInsight={onOpenInsight}
-              onSelectTopic={onOpenTopic}
-              onSelectArchetype={onOpenArchetype}
-              insights={insights}
-              topics={topics}
-              variant="compact"
-            />
-          </div>
-        </div>
-      </div>
+      <PageToolbar search={search} back={{ label: backLabel, onBack }} />
 
       <main className="mx-auto max-w-6xl px-4 sm:px-6 pt-7 space-y-8">
         <div>
@@ -293,11 +258,15 @@ export function TopicLensView({
           </h1>
           {briefing && (
             <>
-              <p className="mt-2 max-w-3xl text-sm sm:text-base text-ink leading-relaxed">
+              <p
+                data-lead-insight="true"
+                className="mt-2 max-w-3xl text-sm sm:text-base text-ink leading-relaxed"
+              >
                 {briefing.plainSummary}
               </p>
               <p className="mt-1.5 text-xs text-ink-secondary">
-                Official CRS policy area · Updated {briefing.updatedDate}
+                Official CRS policy area
+                {briefing.updatedDate && ` · Updated ${briefing.updatedDate}`}
               </p>
             </>
           )}
@@ -307,7 +276,7 @@ export function TopicLensView({
           <div className="min-h-96">
             <AsyncState
               kind={slow ? 'slow' : 'loading'}
-              subject={`${displayName} policy area`}
+              subject={resolvedName ? `${resolvedName} policy area` : 'this policy area'}
               variant="cards"
               rows={4}
             />
@@ -331,6 +300,18 @@ export function TopicLensView({
   );
 }
 
+/**
+ * Lobbying records carry issue codes, never topic names, so the link filters by
+ * code. One search cannot hold several codes, so those open the full issue list.
+ */
+function buildLobbyingHref(issueCodes: string[]): string | undefined {
+  return buildDestinationHref({
+    kind: 'dashboard',
+    insightId: 'lobbying-and-outside-spending',
+    explorer: { tab: 'issues', ...(issueCodes.length === 1 ? { query: issueCodes[0] } : {}) },
+  });
+}
+
 function TopicBriefingBody({ briefing }: { briefing: TopicBriefingPayload }) {
   return (
     <>
@@ -351,6 +332,11 @@ function TopicBriefingBody({ briefing }: { briefing: TopicBriefingPayload }) {
                 </span>
               )}
             </dd>
+            {[stat.plainNote, stat.scopeNote].filter(Boolean).map((note) => (
+              <dd key={note} className="mt-1 text-xs text-ink-secondary leading-relaxed">
+                {note}
+              </dd>
+            ))}
           </div>
         ))}
       </dl>
@@ -376,7 +362,7 @@ function TopicBriefingBody({ briefing }: { briefing: TopicBriefingPayload }) {
         {briefing.agencies.length > 0 ? (
           <section className="rounded-lg border border-line bg-card p-5">
             <h2 className="text-base font-semibold text-ink">
-              Touching federal agencies
+              Federal agencies involved
             </h2>
             <ul className="mt-3 divide-y divide-line">
               {briefing.agencies.map((ag) => (
@@ -386,13 +372,13 @@ function TopicBriefingBody({ briefing }: { briefing: TopicBriefingPayload }) {
                 >
                   <a
                     href={`#/entity/federal-agency/${encodeURIComponent(ag.key)}`}
-                    className="font-medium text-link hover:underline underline-offset-2 min-w-0 truncate"
+                    className="inline-flex min-h-11 sm:min-h-6 items-center font-medium text-link hover:underline underline-offset-2 min-w-0"
                   >
                     {ag.name}
                     {ag.shortName ? ` (${ag.shortName})` : ''}
                   </a>
                   <span className="shrink-0 text-xs text-ink-secondary tabular-nums">
-                    {ag.ruleCount} {ag.ruleCount === 1 ? 'rule' : 'rules'}
+                    {pluralize(ag.ruleCount, 'White House review')}
                   </span>
                 </li>
               ))}
@@ -414,14 +400,13 @@ function TopicBriefingBody({ briefing }: { briefing: TopicBriefingPayload }) {
               {formatUsdCompact(briefing.lobbyingSummary.firmIncomeUsd)} firm income
             </p>
             <p className="mt-1 text-sm text-ink-secondary">
-              Reported separately (in-house expenses can include fees paid to outside firms) across{' '}
-              {briefing.lobbyingSummary.issueCount} official Senate LDA issue{' '}
-              {briefing.lobbyingSummary.issueCount === 1 ? 'code' : 'codes'} (
-              {briefing.lobbyingSummary.issueCodes.join(', ')}).
+              Two separate totals: in-house expenses can include fees paid to outside firms, so do
+              not add them. Covers {pluralize(briefing.lobbyingSummary.issueCount, 'lobbying issue')}{' '}
+              that match this topic.
             </p>
             <a
-              href={`#/dashboard/lobbying-and-outside-spending?q=${encodeURIComponent(briefing.name)}`}
-              className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-link hover:underline"
+              href={buildLobbyingHref(briefing.lobbyingSummary.issueCodes)}
+              className="mt-2 inline-flex min-h-11 sm:min-h-6 items-center gap-1 text-xs font-semibold text-link hover:underline"
             >
               <span>Open lobbying dashboard</span>
               <ArrowRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -446,7 +431,11 @@ function TopicBriefingBody({ briefing }: { briefing: TopicBriefingPayload }) {
             {briefing.dashboardLinks.map((dl) => (
               <li key={dl.slug}>
                 <a
-                  href={`#/dashboard/${encodeURIComponent(dl.slug)}?q=${encodeURIComponent(briefing.name)}`}
+                  href={buildDestinationHref({
+                    kind: 'dashboard',
+                    insightId: dl.slug,
+                    explorer: dl.explorer,
+                  })}
                   className="group flex h-full flex-col justify-between rounded-lg border border-line bg-card p-4 transition-colors hover:border-accent-line hover:bg-subtle"
                 >
                   <div>

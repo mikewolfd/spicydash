@@ -1,18 +1,81 @@
 import type { InsightDashboard } from '../../../types/entities.ts';
-import { measuredCounts } from '../../dashboardSources.ts';
+import type { DataTableSection } from '../../../types/visualizations.ts';
+import { truncateText } from '../../../utils/civicPrimitives.ts';
+import { titleCaseOrg } from '../core/coreTypes.ts';
+import { countStat, rankedBars } from '../insightStats.ts';
+import {
+  findSharedDirectors,
+  groupByIdenticalCompanies,
+  rankByLinkedRecords,
+  type InvestorGroup,
+} from './entityLinkRankings.ts';
 import type { ExpandedGraphHydrationContext } from './expandedGraphHelpers.ts';
+
+const MAX_ROWS = 10;
+
+function groupName(group: InvestorGroup): string {
+  const [first, ...others] = group.names.map(titleCaseOrg);
+  return others.length === 0
+    ? first
+    : `${first} and ${others.length} ${others.length === 1 ? 'affiliate' : 'affiliates'} with the same list`;
+}
+
+function investorTable(params: {
+  id: string;
+  title: string;
+  subtitle: string;
+  sourceTable: string;
+  groups: InvestorGroup[];
+}): DataTableSection {
+  const top = params.groups.slice(0, MAX_ROWS);
+  return {
+    id: params.id,
+    title: params.title,
+    subtitle: params.subtitle,
+    sourceTable: params.sourceTable,
+    columns: [
+      { key: 'investor', label: 'Investor' },
+      { key: 'companies', label: 'Companies', align: 'right', mono: true },
+      { key: 'latest', label: 'Newest company' },
+    ],
+    rows: top.map((group) => ({
+      id: group.id,
+      cells: {
+        investor: groupName(group),
+        companies: group.companies.length.toLocaleString('en-US'),
+        latest: titleCaseOrg(group.latestCompany),
+      },
+      sortValues: { companies: group.companies.length },
+    })),
+    visual: rankedBars(
+      'Companies',
+      top.map((group) => ({
+        id: group.id,
+        label: truncateText(groupName(group), 60, '…'),
+        sublabel: `Newest: ${titleCaseOrg(group.latestCompany)}`,
+        value: group.companies.length,
+        valueLabel: `${group.companies.length.toLocaleString('en-US')} companies`,
+        detail: truncateText(group.companies.map(titleCaseOrg).join(', '), 240, '…'),
+      }))
+    ),
+  };
+}
 
 export function hydrateOwnershipInterlocksInsight(
   base: InsightDashboard,
   ctx: ExpandedGraphHydrationContext
 ): InsightDashboard {
-  const { data, relCounts, ownerHubs, relationshipSources, relationshipsTable, nowSuffix, entitiesDate } = ctx;
-  const tenPct = relCounts.ten_percent_owner_of ?? 0;
-  const dir = relCounts.director_of ?? 0;
-  const off = relCounts.officer_of ?? 0;
-  const topOwners = Array.from(ownerHubs.entries())
-    .sort((a, b) => b[1].count - a[1].count)
-    .slice(0, 15);
+  const { data, relationshipSources, relationshipsTable, nowSuffix, entitiesDate } = ctx;
+  const directors = rankByLinkedRecords(data.edges, ['director_of'], 'subject');
+  const owners = rankByLinkedRecords(data.edges, ['ten_percent_owner_of'], 'subject');
+  const ownedCompanies = rankByLinkedRecords(data.edges, ['ten_percent_owner_of'], 'object');
+  const shared = findSharedDirectors(directors);
+  const directorGroups = groupByIdenticalCompanies(
+    directors.filter((d) => d.linked.size > 1)
+  );
+  const ownerGroups = groupByIdenticalCompanies(owners);
+  const topOwner = ownerGroups[0];
+  const summary = `${shared.companies.toLocaleString('en-US')} companies share a director firm with at least one other company, forming ${shared.companyPairs.toLocaleString('en-US')} pairs. ${owners.length.toLocaleString('en-US')} investors report owning more than 10% of a company${nowSuffix}.`;
 
   return {
     ...base,
@@ -20,33 +83,68 @@ export function hydrateOwnershipInterlocksInsight(
     dataSource: 'live',
     releaseId: data.entitiesRelease,
     updatedDate: entitiesDate,
-    cardHeadline: `${tenPct.toLocaleString('en-US')} reported 10% owner links and ${dir.toLocaleString('en-US')} board director roles`,
-    cardSummary: `Tracks ${tenPct.toLocaleString('en-US')} reported 10% owner links, ${dir.toLocaleString('en-US')} board director roles, and ${off.toLocaleString('en-US')} officer records${data.projectedAsOfDate ? ` (as of ${data.projectedAsOfDate})` : ''}.`,
+    cardHeadline: `${shared.companies.toLocaleString('en-US')} companies share a director firm with at least one other company`,
+    cardSummary: summary,
+    plainSummary: summary,
     ddkTables: relationshipSources,
-    ...measuredCounts(
-      'Ownership and board relationships',
-      'Relationship records' + nowSuffix + '. One person may appear in several filings.',
-      relationshipsTable,
-      [
-        ['10% owner links', tenPct, 'Reported ownership relationships'],
-        ['Director links', dir, 'Board relationships'],
-        ['Officer links', off, 'Officer relationships'],
-      ]
-    ),
+    stats: [
+      countStat({
+        key: 'owners',
+        label: '10% owners',
+        value: owners.length,
+        plainNote: `Investors that report owning more than 10% of a company, across ${ownedCompanies.length.toLocaleString('en-US')} companies`,
+        stafferNote: `${relationshipsTable} · ten_percent_owner_of, distinct owners`,
+        targetSectionId: 'ownership-hubs-table',
+      }),
+      countStat({
+        key: 'shared-director-companies',
+        label: 'Companies sharing a director',
+        value: shared.companies,
+        plainNote: `${shared.companyPairs.toLocaleString('en-US')} pairs of companies report the same firm as a director`,
+        scopeNote: 'Counts firms that report board seats to the SEC, not individual people',
+        stafferNote: `${relationshipsTable} · director_of, shared by two or more companies`,
+        targetSectionId: 'shared-director-firms',
+      }),
+    ],
+    comparisonChart: {
+      id: 'ten-percent-owners-by-companies',
+      title: 'Investors with stakes above 10% in the most companies',
+      subtitle: `Companies in which each investor reports owning more than 10%${nowSuffix}. Filers that report exactly the same companies share one bar.`,
+      variant: 'horizontal',
+      primarySeriesName: 'Companies',
+      unit: 'count',
+      sourceTable: relationshipsTable,
+      points: ownerGroups.slice(0, 7).map((group) => ({
+        label: groupName(group),
+        primaryValue: group.companies.length,
+        primaryLabel: `${group.companies.length.toLocaleString('en-US')} companies`,
+      })),
+    },
+    takeaways: topOwner
+      ? [
+          `${groupName(topOwner)} reported stakes of more than 10% in ${topOwner.companies.length.toLocaleString('en-US')} companies, more than any other investor.`,
+        ]
+      : [],
     tables: [
-      {
-        ...base.tables[0],
+      investorTable({
+        id: base.tables[0]?.id ?? 'ownership-hubs-table',
+        title: 'Investors with stakes above 10% in the most companies',
+        subtitle: 'Filers that report exactly the same companies are shown on one row.',
         sourceTable: relationshipsTable,
-        rows: topOwners.map(([id, h]) => ({
-          id,
-          cells: {
-            subject: h.label,
-            relType: h.relType,
-            targets: h.count.toLocaleString('en-US'),
-            sample: h.sample,
-          },
-        })),
-      },
+        groups: ownerGroups,
+      }),
+      ...(directorGroups.length > 0
+        ? [
+            investorTable({
+              id: 'shared-director-firms',
+              title: 'Firms reported as a director of several companies',
+              subtitle:
+                'An investment firm files as a director when one of its people sits on the board. Filers that report exactly the same companies are shown on one row.',
+              sourceTable: relationshipsTable,
+              groups: directorGroups,
+            }),
+          ]
+        : []),
     ],
   };
 }

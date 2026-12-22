@@ -1,7 +1,8 @@
 import givenNames from '../../third_party/congressional-tech/person-nicknames.json' with { type: 'json' };
+import extraGivenNames from '../data/extraGivenNames.json' with { type: 'json' };
 import type { EntityArchetypeId } from '../types/navigation.ts';
 import type { DataTableSection } from '../types/visualizations.ts';
-import type { LiveSearchMatch } from '../types/entities.ts';
+import type { RankableSearchMatch } from '../utils/searchRanking.ts';
 import { normalizeSearchText } from '../utils/searchMatching.ts';
 
 type Row = Record<string, unknown>;
@@ -63,11 +64,11 @@ export class DirectoryNames {
     }
     // One-way, exact given + family name suggestions only. Never persist these
     // as aliases, use them as identity keys, or imply this person uses that name.
-    for (const [short, formal] of givenNames) {
+    for (const [short, formal] of [...givenNames, ...extraGivenNames]) {
       if (formal !== first.toLowerCase()) continue;
       const key = normalizeSearchText(short + ' ' + last);
       const ids = this.possible.get(key) ?? [];
-      ids.push(person.id);
+      if (!ids.includes(person.id)) ids.push(person.id);
       this.possible.set(key, ids);
     }
   }
@@ -112,14 +113,35 @@ export function personType(person: Person): { archetype: EntityArchetypeId; arch
   return { archetype, archetypeLabel };
 }
 
+function latestTerm(person: Person): Term | undefined {
+  return person.terms.find(t => t.start <= person.asOf);
+}
+
+export function isServingInCongress(person: Person): boolean {
+  const latest = latestTerm(person);
+  return Boolean(latest && latest.end > person.asOf);
+}
+
+/** First and last year in Congress, e.g. "Served 1801–1815" or "Serving since 2018". */
+export function describeServiceYears(firstStart: string, lastEnd: string, asOf: string): string {
+  if (!firstStart) return '';
+  const start = firstStart.slice(0, 4);
+  if (lastEnd > asOf) return `Serving since ${start}`;
+  return lastEnd ? `Served ${start}–${lastEnd.slice(0, 4)}` : `Served from ${start}`;
+}
+
+function serviceYears(person: Person): string {
+  const latest = latestTerm(person);
+  const first = person.terms[person.terms.length - 1];
+  return latest && first ? describeServiceYears(first.start, latest.end, person.asOf) : '';
+}
+
+/** Who the person is, in words. Their ID numbers are listed with the profile's identifiers. */
 export function personSummary(person: Person) {
-  const latest = person.terms.find(t => t.start <= person.asOf);
-  const current = latest && latest.end > person.asOf;
-  return [
-    latest && [(current ? 'U.S. ' : 'Former ') + latest.chamber, latest.state, latest.party].filter(Boolean).join(' · '),
-    person.bioguide && 'Bioguide ' + person.bioguide,
-    person.candidate && 'FEC ' + person.candidate,
-  ].filter(Boolean).join(' · ') || personType(person).archetypeLabel;
+  const latest = latestTerm(person);
+  if (!latest) return personType(person).archetypeLabel;
+  const seat = (isServingInCongress(person) ? 'U.S. ' : 'Former ') + latest.chamber;
+  return [seat, latest.state, latest.party, serviceYears(person)].filter(Boolean).join(' · ');
 }
 
 export function indexPeople(people: Row[], members: Row[], names: DirectoryNames, memberNames: Row[] = []) {
@@ -150,10 +172,15 @@ export function indexPeople(people: Row[], members: Row[], names: DirectoryNames
   return { byId, byExternal };
 }
 
-export function personMatch(person: Person): LiveSearchMatch {
+export function personMatch(person: Person): RankableSearchMatch {
   return {
     key: person.id, ...personType(person), title: person.name, subtitle: personSummary(person),
     catalog: 'spicyentities', engineGroup: 'people',
+    rank: {
+      ...(person.bioguide ? { bioguide: person.bioguide } : {}),
+      currentlyServing: isServingInCongress(person),
+      ...(person.terms.length > 0 ? { serviceYears: serviceYears(person) } : {}),
+    },
   };
 }
 

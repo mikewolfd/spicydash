@@ -13,7 +13,7 @@ export interface ResolveLinkOptions {
   explicitKey?: string;
   /** Legacy targetRecordId — only honored when it is an explicit dashboard/topic/canonical URN ID */
   targetRecordId?: string;
-  /** Optional column context (only honored for strictly unambiguous typed columns like topic/act) */
+  /** Column key and label, passed to the official-source link composer as context for bare numbers */
   colKey?: string;
   colLabel?: string;
 }
@@ -68,6 +68,46 @@ export function isIdentifierLikeQuery(raw: string): boolean {
 }
 
 
+const PERSON_ARCHETYPES: ReadonlySet<EntityArchetypeId> = new Set<EntityArchetypeId>([
+  'member-of-congress',
+  'federal-judge',
+  'executive-official',
+  'lobbyist-witness',
+  'corporate-insider',
+]);
+
+/**
+ * Finds the profile for an ID that names exactly one record on this site.
+ * A `person:` ID says nothing about the person's role, so it uses the role the
+ * caller knows. Without one it opens the general person route, where the server
+ * looks the ID up and shows the person's recorded role.
+ */
+function resolveProfileById(
+  id: string,
+  knownArchetype?: EntityArchetypeId
+): CivicDestination | null {
+  const profile = (archetype: EntityArchetypeId, key = id): CivicDestination => ({
+    kind: 'archetype',
+    archetype,
+    key,
+  });
+  if (id.startsWith('urn:ref:federal-register-agency:')) return profile('federal-agency');
+  if (id.startsWith('urn:ref:atlas-')) return profile('atlas-concept');
+  if (/^org:[0-9a-f]{8,}$/i.test(id)) return profile('corporate-family');
+  if (/^person:[0-9a-f]{8,}$/i.test(id)) {
+    return profile(
+      knownArchetype && PERSON_ARCHETYPES.has(knownArchetype) ? knownArchetype : 'lobbyist-witness'
+    );
+  }
+  if (/^[A-Z]\d{6}$/.test(id)) return profile('member-of-congress');
+  if (/^C\d{8}$/.test(id)) return profile('pac-committee');
+  if (/^\d{2,3}-(?:hr|s|hjres|sjres|hconres|sconres|hres|sres)-[1-9]\d{0,4}$/i.test(id)) {
+    return profile('bill-diff', id.toLowerCase());
+  }
+  const order = id.match(/^(?:Executive\s+Order|E\.?O\.?)\s*(?:No\.?\s*)?(\d{4,5})$/i);
+  return order ? profile('executive-order', order[1]) : null;
+}
+
 /**
  * Resolves a verified `CivicDestination` strictly from explicit destination metadata
  * or self-describing, unambiguous canonical identifiers.
@@ -104,18 +144,8 @@ export function resolveVerifiedDestination(
       const slug = targetId.slice('topic:'.length).trim();
       if (slug) return { kind: 'topic', topicId: slug };
     }
-    if (targetId.startsWith('urn:ref:federal-register-agency:')) {
-      return { kind: 'archetype', archetype: 'federal-agency', key: targetId };
-    }
-    if (targetId.startsWith('urn:ref:atlas-')) {
-      return { kind: 'archetype', archetype: 'atlas-concept', key: targetId };
-    }
-    if (/^org:[0-9a-f]{8,}$/i.test(targetId)) {
-      return { kind: 'archetype', archetype: 'corporate-family', key: targetId };
-    }
-    if (/^person:[0-9a-f]{8,}$/i.test(targetId)) {
-      return { kind: 'archetype', archetype: 'lobbyist-witness', key: targetId };
-    }
+    const profile = resolveProfileById(targetId, options.explicitArchetype);
+    if (profile) return profile;
   }
 
   const val = rawText.trim();
@@ -123,36 +153,12 @@ export function resolveVerifiedDestination(
     return { kind: 'none' };
   }
 
-  // 4. Strictly self-describing canonical URNs and entity IDs
-  if (val.startsWith('urn:ref:federal-register-agency:')) {
-    return { kind: 'archetype', archetype: 'federal-agency', key: val };
-  }
-  if (val.startsWith('urn:ref:atlas-')) {
-    return { kind: 'archetype', archetype: 'atlas-concept', key: val };
-  }
-  if (/^org:[0-9a-f]{8,}$/i.test(val)) {
-    return { kind: 'archetype', archetype: 'corporate-family', key: val };
-  }
-  if (/^person:[0-9a-f]{8,}$/i.test(val)) {
-    return { kind: 'archetype', archetype: 'lobbyist-witness', key: val };
-  }
+  // 4. IDs of records that have a profile on this site
+  const profile = resolveProfileById(val, options.explicitArchetype);
+  if (profile) return profile;
 
-  // 5. Self-describing Executive Order numbers (e.g. "EO 14443", "Executive Order 12866")
-  const eoMatch = val.match(
-    /^(?:Executive\s+Order|E\.?O\.?)\s*(?:No\.?\s*)?(\d{4,5})$/i
-  );
-  if (eoMatch) {
-    return {
-      kind: 'archetype',
-      archetype: 'executive-order',
-      key: eoMatch[1],
-    };
-  }
-
-
-  // 7. Self-describing official external record identifiers (GovInfo CHRG/CRPT/PLAW, GAO, CRS,
-  //    U.S.C., Statutes at Large, eCFR, Bioguide, FEC committee/candidate, SEC CIK, EIN, FR citation)
-  //    Note: composeOfficialSourceLink itself rejects bare 5-digit numbers without ZIP context!
+  // 5. Other official identifiers open on the publisher's site. composeOfficialSourceLink
+  //    rejects bare 5-digit numbers without ZIP context.
   const colContext = `${options.colKey ?? ''} ${options.colLabel ?? ''}`.trim();
   const isStrictlySelfDescribingOfficialId =
     /^(?:CHRG|CRPT|PLAW)-\d{2,3}[a-z0-9-]+$/i.test(val) ||
@@ -163,15 +169,12 @@ export function resolveVerifiedDestination(
     /^\d{1,3}\s+Stat\.?\s+\d{1,5}/i.test(val) ||
     /^\d{1,2}\s+C\.?F\.?R\.?\s+(?:Part\s+\d+|(?:§+\s*)?\d+\.\d+)/i.test(val) ||
     /^\d{2,3}\s+FR\s+\d{1,6}$/i.test(val) ||
-    /^[A-Z]\d{6}$/.test(val) ||
-    /^C\d{8}$/.test(val) ||
     /^[HSP]\d[A-Z0-9]{7}$/.test(val) ||
     /^CIK\s+0?\d{4,10}$/i.test(val) ||
     /^(?:RIN\s+)?\d{4}-[A-Z]{2}\d{2}$/i.test(val) ||
     /^[A-Z]{2,6}(?:-[A-Z0-9]{2,6}){0,3}-\d{4}-\d{3,6}$/i.test(val) ||
     /^(?:RM|ER|EL|CP|RP|AD|PL|EC)\d{2}-\d{1,5}(?:-\d{3})?$/i.test(val) ||
-    /^\d{2,3}-pn-[1-9]\d{0,4}(?:-\d{1,3})?$/i.test(val) ||
-    /^\d{2,3}-(?:hr|s|hjres|sjres|hconres|sconres|hres|sres)-[1-9]\d{0,4}$/i.test(val);
+    /^\d{2,3}-pn-[1-9]\d{0,4}(?:-\d{1,3})?$/i.test(val);
 
   if (isStrictlySelfDescribingOfficialId) {
     const official = composeOfficialSourceLink(val, colContext);

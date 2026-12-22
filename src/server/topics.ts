@@ -42,6 +42,148 @@ export function subjectBills(bills: Bill[], labels: Set<string>) {
   return { count: ids.size, groups: Array.from(byCongress).sort(([a],[b]) => b - a) };
 }
 
+const RECENT_BILLS_SHOWN = 40;
+
+/** Search text the bill table reads as "this subject exactly", so its list matches the count. */
+export function exactSubjectQuery(subject: string): string {
+  return `subject:"${subject}"`;
+}
+
+/**
+ * Every bill of the newest Congress, plus older Congresses until the list can be
+ * filled. Whole Congresses only: their bills are in no date order, so stopping
+ * partway would drop bills newer than the ones shown.
+ */
+export function pickRecentBillIds(groups: [number, Set<string>][]): string[] {
+  const ids: string[] = [];
+  for (const [, billIds] of groups) {
+    if (ids.length >= RECENT_BILLS_SHOWN) break;
+    ids.push(...billIds);
+  }
+  return ids;
+}
+
+function buildBillsByCongressTable(
+  title: string,
+  subject: string,
+  groups: [number, Set<string>][],
+  metaMap: ReadonlyMap<string, BillSummaryMeta>
+): DataTableSection {
+  return {
+    id: 'topic-bills', title: 'Legislation by Congress', sourceTable: 'bill_subjects',
+    subtitle: 'Select any Congress or bill count to browse the matching legislation, or select a sample bill to open its legislative profile.',
+    columns: [
+      { key: 'congress', label: 'Congress' },
+      { key: 'count', label: 'Bills and resolutions', align: 'right', mono: true },
+      { key: 'example', label: 'Sample bill' },
+      { key: 'official', label: 'Official source' },
+    ],
+    rows: groups.map(([congress, ids]) => {
+      const idList = Array.from(ids);
+      const id = idList.find((bid) => metaMap.has(bid)) ?? idList[0];
+      const meta = metaMap.get(id);
+      const link = composeCongressBillUrl(id);
+      const filterLabel = formatCongressFilter(congress);
+      return {
+        id: String(congress),
+        cells: {
+          congress: formatCongressSession(congress),
+          count: ids.size.toLocaleString('en-US'),
+          example: formatBillIdLabel(id),
+          official: 'Congress.gov',
+        },
+        cellSubtext: meta?.title ? { example: meta.title.slice(0, 88) } : undefined,
+        cellDestinations: {
+          congress: {
+            kind: 'dashboard',
+            insightId: 'bill-version-changes',
+            label: `Browse ${filterLabel} bills`,
+            explorer: { tab: 'bills', filter: filterLabel, query: '' },
+          },
+          count: {
+            kind: 'dashboard',
+            insightId: 'bill-version-changes',
+            label: `Browse ${ids.size.toLocaleString('en-US')} ${title} bills in the ${filterLabel}`,
+            explorer: { tab: 'bills', filter: filterLabel, query: exactSubjectQuery(subject) },
+          },
+          example: {
+            kind: 'archetype',
+            archetype: 'bill-diff',
+            key: id,
+            label: `Open bill profile for ${formatBillIdLabel(id)}`,
+          },
+        },
+        cellHrefs: link ? { official: { url: link.url, label: link.label, external: true } } : undefined,
+      };
+    }),
+  };
+}
+
+function buildRecentBillsTable(
+  title: string,
+  subject: string,
+  billIds: string[],
+  metaMap: ReadonlyMap<string, BillSummaryMeta>
+): DataTableSection {
+  const dateOf = (id: string) => metaMap.get(id)?.latestActionDate ?? '';
+  const shown = [...billIds]
+    .sort((a, b) => dateOf(b).localeCompare(dateOf(a)) || Number(b.split('-')[0]) - Number(a.split('-')[0]))
+    .slice(0, RECENT_BILLS_SHOWN);
+  const dated = shown.some((id) => dateOf(id));
+  return {
+    id: 'topic-recent-bills',
+    title: dated ? 'Recent bills and resolutions' : 'Bills and resolutions from the latest Congress',
+    subtitle: dated
+      ? `Bills listed under “${title}”, by date of latest action, newest first. Select a bill to open its profile.`
+      : `Bills listed under “${title}”. Titles and dates could not be loaded just now, so these are in no particular order.`,
+    sourceTable: 'bill_subjects',
+    columns: [
+      { key: 'bill', label: 'Bill', mono: true },
+      { key: 'title', label: 'Title and sponsor' },
+      { key: 'congress', label: 'Congress' },
+      { key: 'action', label: 'Latest action' },
+      { key: 'official', label: 'Official source' },
+    ],
+    rows: shown.map((billId) => {
+      const meta = metaMap.get(billId);
+      const congress = Number(billId.split('-')[0]);
+      const billLabel = formatBillIdLabel(billId);
+      const filterLabel = formatCongressFilter(congress);
+      const link = composeCongressBillUrl(billId);
+      const profile = {
+        kind: 'archetype' as const,
+        archetype: 'bill-diff' as const,
+        key: billId,
+        label: `Open bill profile for ${billLabel}`,
+      };
+      return {
+        id: `recent-${billId}`,
+        cells: {
+          bill: billLabel,
+          title: meta?.title || 'Title not loaded',
+          congress: formatCongressSession(congress),
+          action: meta?.latestActionDate || 'Date not listed',
+          official: link ? 'Congress.gov' : 'Not reported',
+        },
+        cellSubtext: meta?.sponsor ? { title: `Sponsor: ${meta.sponsor}` } : undefined,
+        cellDestinations: {
+          bill: profile,
+          title: profile,
+          congress: {
+            kind: 'dashboard',
+            insightId: 'bill-version-changes',
+            label: `Browse ${title} bills in the ${filterLabel}`,
+            explorer: { tab: 'bills', filter: filterLabel, query: exactSubjectQuery(subject) },
+          },
+        },
+        cellHrefs: link
+          ? { official: { url: link.url, label: link.label, external: true } }
+          : undefined,
+      };
+    }),
+  };
+}
+
 export async function topicProfile(
   entries: AtlasConceptHit[],
   rollupMode: RollupMode,
@@ -53,7 +195,7 @@ export async function topicProfile(
   const terms = new Set(entries.filter(e => e.scheme.endsWith(':crs-legislative-subject-terms')).map(e => e.label));
   const links = entries.flatMap(from => from.related.map(to => ({ from, to })));
   const cross = links.filter(({ to }) => to.crossVocabulary).length;
-  const codes = (entry: AtlasConceptHit) => entry.codes.join(', ') || '—';
+  const codes = (entry: AtlasConceptHit) => entry.codes.join(', ') || 'None';
   const tables: DataTableSection[] = [{
     id: 'topic-classifications', title: 'How agencies use this term',
     subtitle: 'Each row comes from a different federal glossary or code system. A shared label can carry different meanings across agencies.',
@@ -62,7 +204,7 @@ export async function topicProfile(
       { key: 'meaning', label: 'Published definition' }],
     rows: entries.map(entry => ({
       id: entry.resource,
-      cells: { source: entry.schemeShortName, code: codes(entry), meaning: entry.definition || '—' },
+      cells: { source: entry.schemeShortName, code: codes(entry), meaning: entry.definition || 'Not reported' },
     })),
   }];
   const quote = (value: string) => "'" + value.replaceAll("'", "''") + "'";
@@ -76,6 +218,8 @@ export async function topicProfile(
       plainNote: 'Individual source entries', stafferNote: 'Distinct resource IDs' },
   ];
   if (terms.size) {
+    // One subject term stands behind the count; its own spelling is what bills list.
+    const subject = [...terms][0];
     ddkTables.push({ tableName: 'bill_subjects', plainRole: 'Legislation listed under this subject',
       filterHint: Array.from(terms, term => 'list_contains(subjects, ' + quote(term) + ')').join(' OR ') });
     const bills = await getBills();
@@ -86,135 +230,16 @@ export async function topicProfile(
           targetSectionId: 'topic-bills', scopeNote: 'Partial archive · exact subject',
           plainNote: 'Distinct bill IDs with this subject', stafferNote: 'Distinct bill_id' });
       }
-      const recentCandidateIds: Array<{ billId: string; congress: number }> = [];
-      for (const [congress, ids] of groups) {
-        for (const bid of ids) {
-          recentCandidateIds.push({ billId: bid, congress });
-          if (recentCandidateIds.length >= 250) break;
-        }
-        if (recentCandidateIds.length >= 250) break;
-      }
-      const metaMap = getBillMeta && recentCandidateIds.length > 0
-        ? await getBillMeta(recentCandidateIds.map((x) => x.billId)).catch((err) => {
+      const recentIds = pickRecentBillIds(groups);
+      const metaMap = getBillMeta
+        ? await getBillMeta(recentIds).catch((err) => {
             logDegradedRead('topics', 'getBillMeta', err);
             return new Map<string, BillSummaryMeta>();
           })
         : new Map<string, BillSummaryMeta>();
 
-      tables.push({
-        id: 'topic-bills', title: 'Legislation by Congress', sourceTable: 'bill_subjects',
-        subtitle: 'Select any Congress or bill count to browse the matching legislation, or select a sample bill to open its legislative profile.',
-        columns: [
-          { key: 'congress', label: 'Congress' },
-          { key: 'count', label: 'Bills and resolutions', align: 'right', mono: true },
-          { key: 'example', label: 'Sample bill' },
-          { key: 'official', label: 'Official source' },
-        ],
-        rows: groups.map(([congress, ids]) => {
-          const idList = Array.from(ids);
-          const id = idList.find((bid) => metaMap.has(bid)) ?? idList[0];
-          const meta = metaMap.get(id);
-          const link = composeCongressBillUrl(id);
-          const filterLabel = formatCongressFilter(congress);
-          return {
-            id: String(congress),
-            cells: {
-              congress: formatCongressSession(congress),
-              count: ids.size.toLocaleString('en-US'),
-              example: formatBillIdLabel(id),
-              official: 'Congress.gov',
-            },
-            cellSubtext: meta?.title ? { example: meta.title.slice(0, 88) } : undefined,
-            cellDestinations: {
-              congress: {
-                kind: 'dashboard',
-                insightId: 'bill-version-changes',
-                label: `Browse ${filterLabel} bills`,
-                explorer: { tab: 'bills', filter: filterLabel, query: '' },
-              },
-              count: {
-                kind: 'dashboard',
-                insightId: 'bill-version-changes',
-                label: `Browse ${ids.size.toLocaleString('en-US')} ${title} bills in the ${filterLabel}`,
-                explorer: { tab: 'bills', filter: filterLabel, query: title },
-              },
-              example: {
-                kind: 'archetype',
-                archetype: 'bill-diff',
-                key: id,
-                label: `Open bill profile for ${formatBillIdLabel(id)}`,
-              },
-            },
-            cellHrefs: link ? { official: { url: link.url, label: link.label, external: true } } : undefined,
-          };
-        }),
-      });
-
-      if (recentCandidateIds.length > 0) {
-        const sortedRecent = [...recentCandidateIds]
-          .sort((a, b) => {
-            const aMeta = metaMap.get(a.billId);
-            const bMeta = metaMap.get(b.billId);
-            if (b.congress !== a.congress) return b.congress - a.congress;
-            const aTitled = aMeta?.title ? 1 : 0;
-            const bTitled = bMeta?.title ? 1 : 0;
-            if (bTitled !== aTitled) return bTitled - aTitled;
-            return (bMeta?.latestActionDate ?? '').localeCompare(aMeta?.latestActionDate ?? '');
-          })
-          .slice(0, 40);
-
-        tables.push({
-          id: 'topic-recent-bills',
-          title: 'Recent bills and resolutions',
-          subtitle: `Individual bills tagged with "${title}" from the most recent Congresses. Select any bill to inspect its full legislative profile and version history.`,
-          sourceTable: 'bill_subjects',
-          columns: [
-            { key: 'bill', label: 'Bill', mono: true },
-            { key: 'title', label: 'Title and sponsor' },
-            { key: 'congress', label: 'Congress' },
-            { key: 'action', label: 'Latest action' },
-          ],
-          rows: sortedRecent.map(({ billId, congress }) => {
-            const meta = metaMap.get(billId);
-            const billLabel = formatBillIdLabel(billId);
-            const filterLabel = formatCongressFilter(congress);
-            const link = composeCongressBillUrl(billId);
-            return {
-              id: `recent-${billId}`,
-              cells: {
-                bill: billLabel,
-                title: meta?.title || `${billLabel} — Tagged under ${title}`,
-                congress: formatCongressSession(congress),
-                action: meta?.latestActionDate || 'Congress.gov',
-              },
-              cellSubtext: meta?.sponsor ? { title: `Sponsor: ${meta.sponsor}` } : undefined,
-              cellDestinations: {
-                bill: {
-                  kind: 'archetype',
-                  archetype: 'bill-diff',
-                  key: billId,
-                  label: `Open bill profile for ${billLabel}`,
-                },
-                title: {
-                  kind: 'archetype',
-                  archetype: 'bill-diff',
-                  key: billId,
-                  label: `Open bill profile for ${billLabel}`,
-                },
-                congress: {
-                  kind: 'dashboard',
-                  insightId: 'bill-version-changes',
-                  label: `Browse ${title} bills in the ${filterLabel}`,
-                  explorer: { tab: 'bills', filter: filterLabel, query: title },
-                },
-              },
-              cellHrefs: !meta?.latestActionDate && link
-                ? { action: { url: link.url, label: link.label, external: true } }
-                : undefined,
-            };
-          }),
-        });
-      }
+      tables.push(buildBillsByCongressTable(title, subject, groups, metaMap));
+      if (recentIds.length > 0) tables.push(buildRecentBillsTable(title, subject, recentIds, metaMap));
     } else {
       tables.push({ id: 'topic-bills', title: 'Legislation by Congress', subtitle: 'The bill subject file could not be verified. Try again later.',
         fetchFailed: true, columns: [], rows: [] });

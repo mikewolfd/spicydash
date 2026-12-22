@@ -1,6 +1,5 @@
-import { Fragment } from 'react';
+import { Fragment, useState } from 'react';
 import { GitBranch } from 'lucide-react';
-import { archetypeForNodeKind } from '../../../hooks/useConnectionTracer';
 import type {
   GraphNodeSummary,
   GraphPathResult,
@@ -8,13 +7,16 @@ import type {
 import { formatRelationshipLabel } from '../../../utils/formatters';
 import { buildOrderedPathChain } from '../../../utils/graphKernel';
 import type { GraphSummaryResponse } from '../../../utils/multiCatalogClient';
-import { CivicLink } from '../../CivicLink';
 import { AsyncState } from '../../ui/AsyncState';
 import { Button } from '../../ui/Button';
 import { CardWell } from '../../ui/Card';
 import { SelectField } from '../../ui/ControlRow';
 import { StatusBadge } from '../../ui/StatusBadge';
 import { TracerNodeAutocomplete } from './TracerNodeAutocomplete';
+import {
+  TracerNodeLink,
+  type NodeDestinations,
+} from './TracerNodeLink';
 
 interface TracerPathTabProps {
   isAnchored: boolean;
@@ -41,18 +43,129 @@ interface TracerPathTabProps {
 
 function renderChainNode(
   node: { id: string; label: string; kind: string },
-  isCurrentAnchor: boolean
+  isCurrentAnchor: boolean,
+  destinations: NodeDestinations | undefined
 ) {
   if (isCurrentAnchor) {
     return <span className="font-semibold text-ink">{node.label}</span>;
   }
   return (
-    <CivicLink
-      text={node.label}
-      explicitArchetype={archetypeForNodeKind(node.kind, { label: node.label })}
-      explicitKey={node.id}
-      className="font-semibold"
-    />
+    <TracerNodeLink node={node} destinations={destinations} className="font-semibold" />
+  );
+}
+
+/**
+ * The answer to show, or none: an earlier answer must not stay under a new error,
+ * during a new search, or once the reader has changed either name.
+ */
+function useCurrentResult(
+  result: TracerPathTabProps['result'],
+  loading: boolean,
+  error: string | null
+) {
+  const [outdatedResult, setOutdatedResult] = useState<TracerPathTabProps['result']>(null);
+  const isCurrent = Boolean(result) && result !== outdatedResult && !loading && !error;
+  return {
+    currentResult: isCurrent ? result : null,
+    markOutdated: () => setOutdatedResult(result),
+  };
+}
+
+/** Role notes along the path, without repeats and notes contained in a longer one. */
+function distinctRoleDetails(chain: NonNullable<ReturnType<typeof buildOrderedPathChain>>) {
+  const roleDetails = chain.hops
+    .map((h) => h.edge.roleDetail?.trim())
+    .filter((d): d is string => Boolean(d));
+  return roleDetails.filter((detail, i) => {
+    const lower = detail.toLowerCase();
+    return !roleDetails.some(
+      (other, j) =>
+        i !== j &&
+        other.length >= detail.length &&
+        other.toLowerCase().includes(lower) &&
+        (other.length > detail.length || j < i)
+    );
+  });
+}
+
+function PathAnswer({
+  result,
+  anchorKey,
+}: {
+  result: GraphPathResult;
+  anchorKey?: string;
+}) {
+  const chain = buildOrderedPathChain(result);
+  const uniqueRoleDetails = chain ? distinctRoleDetails(chain) : [];
+  const isAnchor = (nodeId: string) =>
+    Boolean(anchorKey) && nodeId.toLowerCase() === anchorKey?.toLowerCase();
+
+  return (
+    <div className="mt-4 border-t border-line-subtle pt-4">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+        <span
+          className={`font-semibold ${
+            result.found ? 'text-ok-ink' : 'text-err-ink'
+          }`}
+        >
+          {result.found
+            ? `Connected in ${result.hopCount} step${result.hopCount === 1 ? '' : 's'}`
+            : 'No connection found within the step limit'}
+        </span>
+        <span className="text-ink-secondary">{result.note}</span>
+      </div>
+
+      {chain && (
+        <CardWell className="mt-3">
+          <div
+            role="list"
+            aria-label="Connection chain"
+            className="flex flex-wrap items-center gap-x-2 gap-y-2 text-sm"
+          >
+            <span role="listitem">
+              {renderChainNode(
+                chain.startNode,
+                isAnchor(chain.startNode.id),
+                result.destinations
+              )}
+            </span>
+
+            {chain.hops.map((hop, idx) => {
+              const relLabel = formatRelationshipLabel(
+                hop.edge.relationshipType
+              );
+              const isForward = hop.direction === 'forward';
+              const relationTitle = `${hop.edge.subjectLabel} · ${relLabel} · ${hop.edge.objectLabel}`;
+              return (
+                <Fragment key={`${hop.edge.key}-${idx}`}>
+                  <StatusBadge tone="ok" title={relationTitle}>
+                    {!isForward && <span aria-hidden="true">←</span>}
+                    <span>{relLabel}</span>
+                    {isForward && <span aria-hidden="true">→</span>}
+                  </StatusBadge>
+                  {hop.edge.conflict && (
+                    <StatusBadge tone="info">Source disagreement</StatusBadge>
+                  )}
+                  <span role="listitem">
+                    {renderChainNode(
+                      hop.nextNode,
+                      isAnchor(hop.nextNode.id),
+                      result.destinations
+                    )}
+                  </span>
+                </Fragment>
+              );
+            })}
+          </div>
+
+          {uniqueRoleDetails.length > 0 && (
+            <p className="mt-2 text-xs leading-relaxed text-ink-secondary">
+              {uniqueRoleDetails.join(' · ')}
+            </p>
+          )}
+        </CardWell>
+      )}
+    </div>
   );
 }
 
@@ -78,22 +191,7 @@ export function TracerPathTab({
   onPickQuickTarget,
   onPickDemoPair,
 }: TracerPathTabProps) {
-  const chain = result ? buildOrderedPathChain(result) : null;
-  const roleDetails = chain
-    ? chain.hops
-        .map((h) => h.edge.roleDetail?.trim())
-        .filter((d): d is string => Boolean(d))
-    : [];
-  const uniqueRoleDetails = roleDetails.filter((detail, i) => {
-    const lower = detail.toLowerCase();
-    return !roleDetails.some(
-      (other, j) =>
-        i !== j &&
-        other.length >= detail.length &&
-        other.toLowerCase().includes(lower) &&
-        (other.length > detail.length || j < i)
-    );
-  });
+  const { currentResult, markOutdated } = useCurrentResult(result, loading, error);
 
   return (
     <div className="mt-4">
@@ -111,8 +209,15 @@ export function TracerPathTab({
               label="First person or organization"
               value={fromValue}
               placeholder="Pick or type a person, agency, or organization…"
-              onChangeText={onFromTextChange}
-              onSelectNode={onSelectFromNode}
+              busy={loading}
+              onChangeText={(text) => {
+                markOutdated();
+                onFromTextChange(text);
+              }}
+              onSelectNode={(node) => {
+                markOutdated();
+                onSelectFromNode(node);
+              }}
             />
           </div>
         )}
@@ -127,8 +232,15 @@ export function TracerPathTab({
             }
             value={toValue}
             placeholder="Type to pick a person or organization…"
-            onChangeText={onToTextChange}
-            onSelectNode={onSelectToNode}
+            busy={loading}
+            onChangeText={(text) => {
+              markOutdated();
+              onToTextChange(text);
+            }}
+            onSelectNode={(node) => {
+              markOutdated();
+              onSelectToNode(node);
+            }}
           />
         </div>
 
@@ -174,6 +286,7 @@ export function TracerPathTab({
               key={target.id}
               variant="secondary"
               size="compact"
+              disabled={loading}
               onClick={() => onPickQuickTarget(target)}
             >
               {target.label}
@@ -187,6 +300,7 @@ export function TracerPathTab({
           <span>Try a verified live pair:</span>
           <button
             type="button"
+            disabled={loading}
             onClick={onPickDemoPair}
             className="min-h-11 sm:min-h-6 inline-flex items-center font-semibold text-link hover:underline cursor-pointer"
           >
@@ -216,80 +330,11 @@ export function TracerPathTab({
         </div>
       )}
 
-      {result && (
-        <div className="mt-4 border-t border-line-subtle pt-4">
-          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-            <span
-              className={`font-semibold ${
-                result.found ? 'text-ok-ink' : 'text-err-ink'
-              }`}
-            >
-              {result.found
-                ? `Connected in ${result.hopCount} step${result.hopCount === 1 ? '' : 's'}`
-                : 'No connection found within the step limit'}
-            </span>
-            <span className="text-ink-secondary">{result.note}</span>
-          </div>
-
-          {chain && (
-            <CardWell className="mt-3">
-              <div
-                role="list"
-                aria-label="Connection chain"
-                className="flex flex-wrap items-center gap-x-2 gap-y-2 text-sm"
-              >
-                <span role="listitem">
-                  {renderChainNode(
-                    chain.startNode,
-                    Boolean(
-                      isAnchored &&
-                        anchorKey &&
-                        chain.startNode.id.toLowerCase() ===
-                          anchorKey.toLowerCase()
-                    )
-                  )}
-                </span>
-
-                {chain.hops.map((hop, idx) => {
-                  const relLabel = formatRelationshipLabel(
-                    hop.edge.relationshipType
-                  );
-                  const isForward = hop.direction === 'forward';
-                  const relationTitle = `${hop.edge.subjectLabel} · ${relLabel} · ${hop.edge.objectLabel}`;
-                  return (
-                    <Fragment key={`${hop.edge.key}-${idx}`}>
-                      <StatusBadge tone="ok" title={relationTitle}>
-                        {!isForward && <span aria-hidden="true">←</span>}
-                        <span>{relLabel}</span>
-                        {isForward && <span aria-hidden="true">→</span>}
-                      </StatusBadge>
-                      {hop.edge.conflict && (
-                        <StatusBadge tone="info">Source disagreement</StatusBadge>
-                      )}
-                      <span role="listitem">
-                        {renderChainNode(
-                          hop.nextNode,
-                          Boolean(
-                            isAnchored &&
-                              anchorKey &&
-                              hop.nextNode.id.toLowerCase() ===
-                                anchorKey.toLowerCase()
-                          )
-                        )}
-                      </span>
-                    </Fragment>
-                  );
-                })}
-              </div>
-
-              {uniqueRoleDetails.length > 0 && (
-                <p className="mt-2 text-xs leading-relaxed text-ink-secondary">
-                  {uniqueRoleDetails.join(' · ')}
-                </p>
-              )}
-            </CardWell>
-          )}
-        </div>
+      {currentResult && (
+        <PathAnswer
+          result={currentResult}
+          anchorKey={isAnchored ? anchorKey : undefined}
+        />
       )}
     </div>
   );

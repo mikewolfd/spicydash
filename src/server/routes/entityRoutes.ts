@@ -1,5 +1,5 @@
 import type { Express } from 'express';
-import { ALL_22_ARCHETYPES } from '../../data/archetypeRegistry.ts';
+import { ALL_ARCHETYPES } from '../../data/archetypeRegistry.ts';
 import type {
   EntityArchetypeId,
   RollupMode,
@@ -15,7 +15,7 @@ import {
 } from '../httpHelpers.ts';
 import { attachPrecomputedTrailsToDossier } from '../precomputedTrailsService.ts';
 
-const VALID_ARCHETYPES = new Set<string>(ALL_22_ARCHETYPES.map((a) => a.id));
+const VALID_ARCHETYPES = new Set<string>(ALL_ARCHETYPES.map((a) => a.id));
 
 export function registerEntityRoutes(app: Express): void {
   app.get(
@@ -23,9 +23,8 @@ export function registerEntityRoutes(app: Express): void {
     asyncRoute(
       {
         label: 'api/entities/bill-diff/:key/summary',
-        fallbackMessage: 'Unable to load CRS bill summary from the DDK catalog.',
+        fallbackMessage: 'Unable to load the bill summary from the source data catalog.',
         retryable: true,
-        exposeError: false,
       },
       async (req, res) => {
         const key = clampStr(req.params.key, 256);
@@ -42,12 +41,11 @@ export function registerEntityRoutes(app: Express): void {
         label: 'api/entities/:archetype/:key',
         fallbackMessage: 'Unable to load this live record profile from the data catalog.',
         retryable: true,
-        exposeError: false,
       },
       async (req, res) => {
         const archetype = clampStr(req.params.archetype, 60);
         if (!VALID_ARCHETYPES.has(archetype)) {
-          res.status(400).json({ error: 'Invalid entity archetype' });
+          res.status(400).json({ error: 'Unknown record type' });
           return;
         }
         const key = clampStr(req.params.key, 1024);
@@ -82,12 +80,11 @@ export function registerEntityRoutes(app: Express): void {
         label: 'api/entities/:archetype/:key/relationships',
         fallbackMessage: 'Unable to load linked relationship records.',
         retryable: true,
-        exposeError: false,
       },
       async (req, res) => {
         const archetype = clampStr(req.params.archetype, 60);
         if (!VALID_ARCHETYPES.has(archetype)) {
-          res.status(400).json({ error: 'Invalid entity archetype' });
+          res.status(400).json({ error: 'Unknown record type' });
           return;
         }
         const payload = await getEntityRelationshipsPage({

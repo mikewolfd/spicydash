@@ -1,16 +1,25 @@
 import { lazy, Suspense, useCallback, useMemo, useState } from 'react';
-import { Header } from './components/Header';
+import { Header, type HeaderSection } from './components/Header';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { AppMainRouter } from './components/AppMainRouter';
 import { ExternalLink } from './components/ui/ExternalLink';
 import { CivicNavigationProvider } from './context/CivicNavigationContext';
-import { useCivicAppBootstrap } from './hooks/useCivicAppBootstrap';
+import {
+  getPageDataNeeds,
+  NO_DATA_NEEDS,
+  useCivicAppBootstrap,
+  type PageDataNeeds,
+} from './hooks/useCivicAppBootstrap';
 import { useCivicRouter } from './hooks/useCivicRouter';
 import type { DdkTableRef } from './types/navigation';
 import type { PrecomputedTrail } from './types/catalog';
-import type { InsightDashboard, TopicLens } from './types/entities';
-import { DDK_CATALOG_WEB_URL, DDK_POINTER_URL } from './utils/ddkBridge';
-import { buildAppRouteHash, type ParsedAppRoute } from './utils/destinationModel';
+import type { InsightDashboard } from './types/entities';
+import { DDK_CATALOG_WEB_URL } from './utils/ddkBridge';
+import {
+  buildAppRouteHash,
+  isPlainLeftClick,
+  type ParsedAppRoute,
+} from './utils/destinationModel';
 import { downloadKeyFigures } from './utils/downloadFile';
 import { getTrailsForContext } from './utils/precomputedTrails';
 
@@ -36,13 +45,11 @@ interface DrawerContextData {
 
 function buildAppDrawerContext(params: {
   activeInsight: InsightDashboard | null;
-  activeTopic: TopicLens | null;
   view: ParsedAppRoute;
   allPrecomputedTrails: PrecomputedTrail[];
-  liveInsights: InsightDashboard[];
   record?: { title: string; tables: DdkTableRef[] };
 }): DrawerContextData | null {
-  const { activeInsight, activeTopic, view, allPrecomputedTrails, liveInsights, record } = params;
+  const { activeInsight, view, allPrecomputedTrails, record } = params;
   if (activeInsight) {
     const trails =
       activeInsight.precomputedTrails && activeInsight.precomputedTrails.length > 0
@@ -61,22 +68,6 @@ function buildAppDrawerContext(params: {
         : undefined,
     };
   }
-  if (activeTopic) {
-    return {
-      title: activeTopic.name,
-      tables: Array.from(
-        new Map(
-          liveInsights
-            .filter(
-              (i) => i.dataSource === 'live' && activeTopic.insightIds.includes(i.id)
-            )
-            .flatMap((i) => i.ddkTables)
-            .map((table) => [table.tableName, table])
-        ).values()
-      ),
-      trails: [],
-    };
-  }
   if (view.kind === 'archetype' && record) {
     return {
       ...record,
@@ -89,67 +80,63 @@ function buildAppDrawerContext(params: {
   return null;
 }
 
+function getHeaderSection(view: ParsedAppRoute): HeaderSection {
+  switch (view.kind) {
+    case 'home':
+      return view.section ?? 'home';
+    case 'dashboards':
+    case 'insight':
+      return 'dashboards';
+    case 'topics':
+    case 'topic':
+      return 'topics';
+    case 'activity':
+      return 'activity';
+    case 'results':
+      return 'search';
+    case 'archetype':
+    case 'not-found':
+      return 'other';
+  }
+}
+
+function sameNeeds(a: PageDataNeeds, b: PageDataNeeds): boolean {
+  return (Object.keys(a) as (keyof PageDataNeeds)[]).every((key) => a[key] === b[key]);
+}
+
 export default function App() {
   const [etlDrawer, setEtlDrawer] = useState<EtlDrawerState>({ open: false });
   const closeDrawer = useCallback(() => setEtlDrawer({ open: false }), []);
 
-  const [activeInsightIdForFetch, setActiveInsightIdForFetch] = useState<string | null>(null);
-  const bootstrap = useCivicAppBootstrap(activeInsightIdForFetch, etlDrawer.open);
-
-  const topicsList = useMemo(
-    () => Array.from(bootstrap.topicsById.values()),
-    [bootstrap.topicsById]
-  );
-
+  // The router needs names from the loaded data, and the data depends on the
+  // route, so the route's needs are fed back in before anything is painted
+  const [needs, setNeeds] = useState<PageDataNeeds>(NO_DATA_NEEDS);
+  const data = useCivicAppBootstrap(needs, etlDrawer.open);
   const router = useCivicRouter({
-    insightsById: bootstrap.insightsById,
-    topicsById: bootstrap.topicsById,
+    insightsById: data.insightsById,
+    topicsById: data.topicsById,
     onCloseDrawer: closeDrawer,
-    onResetInsightRetry: bootstrap.resetActiveInsightRetry,
+    onResetInsightRetry: data.resetActiveInsightRetry,
   });
+  const { view } = router;
+  const nextNeeds = getPageDataNeeds(view, router.queryInput);
+  if (!sameNeeds(needs, nextNeeds)) setNeeds(nextNeeds);
 
-  const resolvedInsightId =
-    router.view.kind === 'insight' ? router.view.insightId : null;
-
-  const nextActiveInsightId =
-    resolvedInsightId && bootstrap.insightsById.has(resolvedInsightId)
-      ? resolvedInsightId
-      : null;
-  if (nextActiveInsightId !== activeInsightIdForFetch) {
-    setActiveInsightIdForFetch(nextActiveInsightId);
-  }
-
-  const activeInsight =
-    resolvedInsightId
-      ? (() => {
-          const found = bootstrap.insightsById.get(resolvedInsightId) ?? null;
-          return found && found.dataSource === 'live' ? found : null;
-        })()
-      : null;
-
+  const viewedInsight =
+    view.kind === 'insight' ? data.insightsById.get(view.insightId) ?? null : null;
+  const activeInsight = viewedInsight?.dataSource === 'live' ? viewedInsight : null;
   const activeTopic =
-    router.view.kind === 'topic'
-      ? bootstrap.topicsById.get(router.view.topicId) ?? null
-      : null;
+    view.kind === 'topic' ? data.topicsById.get(view.topicId) ?? null : null;
 
   const drawerContext = useMemo(
     () =>
       buildAppDrawerContext({
         activeInsight,
-        activeTopic,
-        view: router.view,
-        allPrecomputedTrails: bootstrap.allPrecomputedTrails,
-        liveInsights: bootstrap.liveInsights,
+        view,
+        allPrecomputedTrails: data.allPrecomputedTrails,
         record: etlDrawer.record,
       }),
-    [
-      activeInsight,
-      activeTopic,
-      router.view,
-      bootstrap.allPrecomputedTrails,
-      bootstrap.liveInsights,
-      etlDrawer.record,
-    ]
+    [activeInsight, view, data.allPrecomputedTrails, etlDrawer.record]
   );
 
   return (
@@ -166,19 +153,7 @@ export default function App() {
           Skip to content
         </a>
         <Header
-          activeSection={
-            router.view.kind === 'home'
-              ? router.homeFocusSection ?? 'home'
-              : router.view.kind === 'dashboards' || router.view.kind === 'insight'
-                ? 'dashboards'
-                : router.view.kind === 'topics' || router.view.kind === 'topic'
-                  ? 'topics'
-                  : router.view.kind === 'activity'
-                    ? 'activity'
-                    : router.view.kind === 'results'
-                      ? 'search'
-                      : 'other'
-          }
+          activeSection={getHeaderSection(view)}
           onGoHome={router.handleGoHome}
           onGoToSection={router.handleGoToSection}
         />
@@ -190,27 +165,15 @@ export default function App() {
           className="flex-1 min-h-screen focus:outline-none"
         >
           <ErrorBoundary
-            resetKey={buildAppRouteHash(router.view)}
+            resetKey={buildAppRouteHash(view)}
             onReset={router.handleGoHome}
+            resetLabel="Go to home"
           >
             <AppMainRouter
-              view={router.view}
-              queryInput={router.queryInput}
-              onQueryChange={router.setQueryInput}
-              onReplaceResultsQuery={router.replaceResultsQuery}
-              onUpdateResultsState={router.updateResultsState}
-              onUpdateArchetypeRelState={router.updateArchetypeRelState}
-              onSearchHeadingChange={router.setSearchHeading}
-              activeArchetypeTitle={router.activeArchetypeTitle}
-              onArchetypeTitleChange={router.setActiveArchetypeTitle}
-              onUpdateActiveExplorer={router.updateActiveExplorer}
-              onSubmitSearch={router.handleSubmitSearch}
-              onOpenInsight={router.handleOpenInsight}
-              onOpenTopic={router.handleOpenTopic}
-              onOpenArchetype={router.handleOpenArchetype}
-              onBack={router.handleBack}
-              onGoHome={router.handleGoHome}
-              backLabel={router.backLabel}
+              router={router}
+              data={data}
+              activeInsight={activeInsight}
+              activeTopic={activeTopic}
               onOpenCatalogDrawer={(tableName, trailId) =>
                 setEtlDrawer({ open: true, tableName, trailId })
               }
@@ -221,56 +184,18 @@ export default function App() {
                   record: { title, tables: ddkTables },
                 })
               }
-              liveDdkIndex={bootstrap.liveDdkIndex}
-              liveInsights={bootstrap.liveInsights}
-              insightsLoading={bootstrap.insightsLoading}
-              insightsSlow={bootstrap.insightsSlow}
-              insightsError={bootstrap.insightsError}
-              insightsRetryable={bootstrap.insightsRetryable}
-              failedInsightCount={bootstrap.failedInsightCount}
-              onRetryInsights={bootstrap.retryInsights}
-              activeInsight={activeInsight}
-              activeInsightLoading={bootstrap.activeInsightLoading}
-              activeInsightSlow={bootstrap.activeInsightSlow}
-              activeInsightError={bootstrap.activeInsightError}
-              activeInsightRetryable={bootstrap.activeInsightRetryable}
-              onRetryActiveInsight={bootstrap.retryActiveInsight}
-              activeTopic={activeTopic}
-              topicsIndex={bootstrap.topicsIndex}
-              topics={topicsList}
-              topicsLoading={bootstrap.topicsLoading}
-              topicsError={bootstrap.topicsError}
-              onRetryTopics={bootstrap.retryTopics}
-              activityFeed={bootstrap.activityFeed}
-              activityLoading={bootstrap.activityLoading}
-              activitySlow={bootstrap.activitySlow}
-              activityError={bootstrap.activityError}
-              activityRetryable={bootstrap.activityRetryable}
-              onRetryActivity={bootstrap.retryActivity}
-              homePillar={router.homePillar}
-              onChangeHomePillar={router.setHomePillar}
-              homeShowAllInsights={router.homeShowAllInsights}
-              onChangeHomeShowAllInsights={router.setHomeShowAllInsights}
-              homeStream={router.homeStream}
-              onChangeHomeStream={router.setHomeStream}
-              homeShowAllFeed={router.homeShowAllFeed}
-              onChangeHomeShowAllFeed={router.setHomeShowAllFeed}
             />
           </ErrorBoundary>
         </div>
 
-        <AppFooter
-          catalogDdkUrl={bootstrap.liveDdkIndex?.catalogDdkUrl}
-          releaseShortId={bootstrap.liveDdkIndex?.releaseShortId}
-          onGoHome={router.handleGoHome}
-          onGoToSection={router.handleGoToSection}
-        />
+        <AppFooter onGoHome={router.handleGoHome} onGoToSection={router.handleGoToSection} />
 
         {etlDrawer.open && drawerContext && (
           <ErrorBoundary
             resetKey={`${etlDrawer.tableName ?? ''}:${etlDrawer.trailId ?? ''}`}
             title="Could not open the source data drawer"
             onReset={closeDrawer}
+            resetLabel="Close"
           >
             <Suspense
               fallback={
@@ -285,11 +210,11 @@ export default function App() {
                 initialTableName={etlDrawer.tableName}
                 initialTrailId={etlDrawer.trailId}
                 precomputedTrails={drawerContext.trails}
-                liveDdkIndex={bootstrap.liveDdkIndex}
-                liveCatalogGraph={bootstrap.liveCatalogGraph}
-                catalogGraphLoading={bootstrap.catalogGraphLoading}
-                federationGraph={bootstrap.federationGraph}
-                federationLoading={bootstrap.federationLoading}
+                liveDdkIndex={data.liveDdkIndex}
+                liveCatalogGraph={data.liveCatalogGraph}
+                catalogGraphLoading={data.catalogGraphLoading}
+                federationGraph={data.federationGraph}
+                federationLoading={data.federationLoading}
                 onExportCsv={drawerContext.onExportCsv}
                 onClose={closeDrawer}
               />
@@ -310,17 +235,13 @@ const FOOTER_NAV_ITEMS: Array<{
   { label: 'Dashboards', href: '#/dashboards', section: 'dashboards' },
   { label: 'Topics', href: '#/topics', section: 'topics' },
   { label: 'Activity', href: '#/activity', section: 'activity' },
-  { label: 'Search', href: '#/search?q=', section: 'search' },
+  { label: 'Search', href: '#/search', section: 'search' },
 ];
 
 function AppFooter({
-  catalogDdkUrl,
-  releaseShortId,
   onGoHome,
   onGoToSection,
 }: {
-  catalogDdkUrl?: string;
-  releaseShortId?: string;
   onGoHome: () => void;
   onGoToSection: (section: 'dashboards' | 'topics' | 'activity' | 'search') => void;
 }) {
@@ -345,12 +266,12 @@ function AppFooter({
               key={item.label}
               href={item.href}
               onClick={(e) => {
-                if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                if (!isPlainLeftClick(e)) return;
                 e.preventDefault();
                 if (item.section) onGoToSection(item.section);
                 else onGoHome();
               }}
-              className="inline-flex min-h-11 sm:min-h-0 items-center text-xs font-medium text-ink-secondary hover:text-link hover:underline underline-offset-2"
+              className="inline-flex min-h-11 sm:min-h-6 items-center text-xs font-medium text-ink-secondary hover:text-link hover:underline underline-offset-2"
             >
               {item.label}
             </a>
@@ -361,22 +282,6 @@ function AppFooter({
           <ExternalLink href={DDK_CATALOG_WEB_URL} className="text-xs font-semibold">
             Data catalog
           </ExternalLink>
-          {catalogDdkUrl ? (
-            <ExternalLink
-              href={catalogDdkUrl}
-              title={`SpicyGov catalog.ddk.json (release ${releaseShortId ?? ''})`}
-              className="text-xs font-medium text-ink-secondary"
-            >
-              Catalog JSON
-            </ExternalLink>
-          ) : (
-            <ExternalLink
-              href={DDK_POINTER_URL}
-              className="text-xs font-medium text-ink-secondary"
-            >
-              Release pointer
-            </ExternalLink>
-          )}
         </nav>
       </div>
     </footer>

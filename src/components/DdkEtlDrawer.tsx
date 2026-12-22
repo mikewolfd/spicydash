@@ -70,12 +70,12 @@ export function DdkEtlDrawer({
             </h2>
             <p className="mt-0.5 text-xs text-ink-muted tabular-nums">
               {federationGraph
-                ? `${federationGraph.catalogs.length} federated catalogs · ${federationGraph.nodeCount} datasets · ${federationGraph.edgeCount} declared relationships`
+                ? `${federationGraph.catalogs.length} connected catalogs · ${federationGraph.nodeCount.toLocaleString('en-US')} tables · ${federationGraph.edgeCount.toLocaleString('en-US')} links between tables`
                 : liveDdkIndex
-                  ? `SpicyGov catalog · ${liveDdkIndex.tableCount} tables`
-                  : 'Open Parquet and Iceberg warehouse'}
+                  ? `SpicyGov catalog · ${liveDdkIndex.tableCount.toLocaleString('en-US')} tables`
+                  : 'Public data files behind this page'}
               {!federationGraph && (catalogGraphLoading || federationLoading)
-                ? ' · Syncing live federation manifest…'
+                ? ' · Loading related tables…'
                 : ''}
             </p>
           </div>
@@ -210,7 +210,9 @@ export function DdkEtlDrawer({
 
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line bg-card px-5 py-4 sm:px-6">
           <span className="text-xs text-ink-secondary">
-            Explore all 5 connected catalogs and schemas in the public data catalog.
+            {federationGraph
+              ? `Explore all ${federationGraph.catalogs.length} connected catalogs in the public data catalog.`
+              : 'Explore every table in the public data catalog.'}
           </span>
           <ExternalLink
             href={DDK_CATALOG_WEB_URL}

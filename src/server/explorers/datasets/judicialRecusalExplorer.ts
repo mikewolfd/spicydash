@@ -1,72 +1,117 @@
-import type { EntityArchetypeId } from '../../../types/navigation.ts';
+import type { CivicDestination } from '../../../types/navigation.ts';
 import type { DashboardExplorerTab } from '../../../types/entities.ts';
-import { asNumber as n, asString as s } from '../../../utils/civicPrimitives.ts';
+import {
+  asNumber as n,
+  asOptionalNumber,
+  asString as s,
+  sanitizeExternalUrl,
+  truncateText,
+} from '../../../utils/civicPrimitives.ts';
 import {
   normalizeDisplayName,
   normalizeJudgeLookupName,
 } from '../../../utils/displayNormalization.ts';
-import { warnEmpty } from '../../logger.ts';
 import {
-  readExplorerSliceRows,
-  topFilterOptions,
-  type ExplorerDataset,
-  type ExplorerLoaderContext,
-  type ExplorerRow,
-} from '../explorerCore.ts';
+  hasReadableName,
+  isBlankEntry,
+  reportedJudicialGifts,
+  reportedJudicialTrips,
+} from '../../judicialDisclosureRules.ts';
+import { courtListenerJudgeKey } from '../../dossiers/archetypes/judgeIdentity.ts';
+import type { ExplorerDataset, ExplorerLoaderContext, ExplorerRow } from '../explorerCore.ts';
+import {
+  newestFirstFilterOptions,
+  readWholeTable,
+  sortKeyOrEmpty,
+} from './explorerDatasetHelpers.ts';
+import { NOT_REPORTED } from '../../reportedText.ts';
 
 const JUDICIAL_TABS: DashboardExplorerTab[] = [
   { id: 'reimbursements', label: 'Travel and seminar reimbursements', sourceTable: 'court_financial_disclosure_reimbursements' },
   { id: 'gifts', label: 'Reported gifts', sourceTable: 'court_financial_disclosure_gifts' },
 ];
 
-interface JudgePersonInfo {
-  name: string;
-  slug: string;
-  fjcId: string;
-}
+const UNREADABLE = 'Unreadable in source';
+const SCAN_NOTE = 'The text was read by computer from scanned forms, so spelling can be wrong. Open the original filing from the year.';
 
-interface JudgeDisclosureInfo {
-  personId: string;
+interface JudgeFiling {
+  judge: string;
   year: string;
+  destination?: CivicDestination;
+  filingUrl?: string;
 }
 
-function buildJudicialLookupMaps(
+function personName(p: Record<string, unknown>): string {
+  return normalizeJudgeLookupName(
+    normalizeDisplayName(
+      [s(p.name_first), s(p.name_middle), s(p.name_last), s(p.name_suffix)].filter(Boolean).join(' ')
+    )
+  );
+}
+
+/**
+ * Judge pages open by Federal Judicial Center ID, or by CourtListener number for judges
+ * without one. CourtListener slugs are not used: 153 of them are shared by two people.
+ */
+function judgeDestination(person: Record<string, unknown>): CivicDestination {
+  const key = s(person.fjc_id) || courtListenerJudgeKey(s(person.person_id));
+  return { kind: 'archetype', archetype: 'federal-judge', key };
+}
+
+function buildFilingLookup(
   discRows: Record<string, unknown>[],
   peopleRows: Record<string, unknown>[]
-): {
-  personMap: Map<string, JudgePersonInfo>;
-  discMap: Map<string, JudgeDisclosureInfo>;
-} {
-  const personMap = new Map<string, JudgePersonInfo>();
-  for (const p of peopleRows) {
-    const pid = s(p.person_id);
-    if (!pid) continue;
-    const name = normalizeJudgeLookupName(
-      normalizeDisplayName(
-        [s(p.name_first), s(p.name_middle), s(p.name_last), s(p.name_suffix)].filter(Boolean).join(' ')
-      )
-    );
-    personMap.set(pid, { name, slug: s(p.slug), fjcId: s(p.fjc_id) });
-  }
-  const discMap = new Map<string, JudgeDisclosureInfo>();
+): Map<string, JudgeFiling> {
+  const judges = new Map(
+    peopleRows.map((p) => [s(p.person_id), { name: personName(p), destination: judgeDestination(p) }])
+  );
+  const filings = new Map<string, JudgeFiling>();
   for (const d of discRows) {
-    const did = s(d.financial_disclosure_id);
-    if (!did) continue;
-    discMap.set(did, { personId: s(d.person_id), year: s(d.year) });
+    const judge = judges.get(s(d.person_id));
+    filings.set(s(d.financial_disclosure_id), {
+      judge: judge?.name || 'Judge not identified',
+      year: s(d.year) || NOT_REPORTED,
+      destination: judge?.destination,
+      filingUrl: sanitizeExternalUrl(s(d.download_filepath)) ?? undefined,
+    });
   }
-  return { personMap, discMap };
+  return filings;
+}
+
+const UNKNOWN_FILING: JudgeFiling = { judge: 'Judge not identified', year: NOT_REPORTED };
+
+function filingLinks(filing: JudgeFiling): Pick<ExplorerRow, 'cellDestinations' | 'cellHrefs'> {
+  return {
+    ...(filing.destination ? { cellDestinations: { judge: filing.destination } } : {}),
+    ...(filing.filingUrl
+      ? { cellHrefs: { year: { url: filing.filingUrl, label: 'Open the original filing (PDF)', external: true } } }
+      : {}),
+  };
+}
+
+function describeSource(row: Record<string, unknown>): string {
+  const raw = s(row.source);
+  if (hasReadableName(raw)) return normalizeDisplayName(raw);
+  return row.redacted === true ? 'Redacted' : NOT_REPORTED;
+}
+
+const GIFT_AMOUNT = /^(?:over|under|approx\.?|about|~)?\s*\$?\s*(\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?)(?:\s*(?:[-–]|to)\s*\$?\s*[\d,]+(?:\.\d{1,2})?)?$/i;
+
+/**
+ * Reads a gift value as dollars (the lower end of a range). Returns null for text that is
+ * not an amount, and for five or more digits with no comma or decimal point: there the
+ * scan has lost the punctuation ("$491700"), so the size is unknown.
+ */
+export function parseJudicialGiftValue(raw: unknown): number | null {
+  const match = s(raw).match(GIFT_AMOUNT);
+  if (!match || /^\d{5,}$/.test(match[1])) return null;
+  return asOptionalNumber(match[1]);
 }
 
 export function formatJudicialGiftValue(raw: unknown): string {
-  const txt = s(raw).trim();
-  if (!txt || /^[-—–]+$/.test(txt) || /^(?:n\/?a|none|blank|not\s+reported)$/i.test(txt)) {
-    return 'Not reported';
-  }
-  const cleanNumeric =
-    /^(?:over|under|approx\.?|about|~)?\s*\$?\s*\d{1,3}(?:,\d{3})*(?:\.\d{1,2})?(?:\s*(?:[-–]|to)\s*\$?\s*\d{1,3}(?:,\d{3})*(?:\.\d{1,2})?)?$/i.test(txt) ||
-    /^(?:over|under|approx\.?|about|~)?\s*\$?\s*\d+(?:\.\d{1,2})?$/i.test(txt);
-  if (cleanNumeric) return txt;
-  return 'Unreadable in source';
+  const txt = s(raw);
+  if (isBlankEntry(txt)) return NOT_REPORTED;
+  return parseJudicialGiftValue(txt) === null ? UNREADABLE : txt;
 }
 
 export function transformJudicialGiftRows(
@@ -74,41 +119,31 @@ export function transformJudicialGiftRows(
   discRows: Record<string, unknown>[],
   peopleRows: Record<string, unknown>[]
 ): ExplorerRow[] {
-  const { personMap, discMap } = buildJudicialLookupMaps(discRows, peopleRows);
-  return giftRows
-    .map((r, i) => {
-      const disc = discMap.get(s(r.financial_disclosure_id));
-      const person = disc ? personMap.get(disc.personId) : undefined;
-      const yr = disc?.year || '—';
-      const src = normalizeDisplayName(s(r.source));
-      const val = formatJudicialGiftValue(r.value);
-      const hasReadableVal = val !== 'Not reported' && val !== 'Unreadable in source';
-      const desc = s(r.description);
-      const completeness = (src ? 2 : 0) + (hasReadableVal ? 2 : 0) + (desc && desc.length > 12 ? 1 : 0);
-      return {
-        completeness,
-        yrNum: n(yr),
-        row: {
-          id: `j-gift-${s(r.gift_id) || i}`,
-          _filterVal: yr,
-          cells: {
-            judge: person?.name || 'Federal judge',
-            source: src || 'Unspecified source',
-            description: desc || '—',
-            value: val,
-            year: yr,
-          },
-          cellDestinations: person?.fjcId
-            ? { judge: { kind: 'archetype' as const, archetype: 'federal-judge' as EntityArchetypeId, key: person.fjcId } }
-            : person?.name
-              ? { judge: { kind: 'archetype' as const, archetype: 'federal-judge' as EntityArchetypeId, key: person.name } }
-              : undefined,
-          sortValues: { year: n(yr) },
-        } as ExplorerRow,
+  const filings = buildFilingLookup(discRows, peopleRows);
+  return reportedJudicialGifts(giftRows)
+    .entries.map((r, i) => {
+      const filing = filings.get(s(r.financial_disclosure_id)) ?? UNKNOWN_FILING;
+      const amount = parseJudicialGiftValue(r.value);
+      const description = s(r.description);
+      const row: ExplorerRow = {
+        id: `j-gift-${s(r.gift_id) || i}`,
+        _filterVal: filing.year,
+        cells: {
+          judge: filing.judge,
+          source: describeSource(r),
+          description: hasReadableName(description) ? description : NOT_REPORTED,
+          value: formatJudicialGiftValue(r.value),
+          year: filing.year,
+        },
+        ...filingLinks(filing),
+        sortValues: { year: n(filing.year), value: sortKeyOrEmpty(amount) },
       };
+      // Complete rows first, so the first page is not a list of unreadable scans.
+      const completeness = (hasReadableName(s(r.source)) ? 2 : 0) + (amount !== null ? 2 : 0) + (description.length > 12 ? 1 : 0);
+      return { row, completeness, year: n(filing.year) };
     })
-    .sort((a, b) => b.completeness - a.completeness || b.yrNum - a.yrNum)
-    .map((x) => x.row);
+    .sort((a, b) => b.completeness - a.completeness || b.year - a.year)
+    .map((entry) => entry.row);
 }
 
 export function transformJudicialReimbursementRows(
@@ -116,118 +151,121 @@ export function transformJudicialReimbursementRows(
   discRows: Record<string, unknown>[],
   peopleRows: Record<string, unknown>[]
 ): ExplorerRow[] {
-  const { personMap, discMap } = buildJudicialLookupMaps(discRows, peopleRows);
-  return reimbRows
-    .map((r, i) => {
-      const disc = discMap.get(s(r.financial_disclosure_id));
-      const person = disc ? personMap.get(disc.personId) : undefined;
-      const yr = disc?.year || '—';
+  const filings = buildFilingLookup(discRows, peopleRows);
+  return reportedJudicialTrips(reimbRows)
+    .entries.map((r, i): ExplorerRow => {
+      const filing = filings.get(s(r.financial_disclosure_id)) ?? UNKNOWN_FILING;
+      const purpose = s(r.purpose);
       return {
-        yrNum: n(yr),
-        row: {
-          id: `j-reimb-${s(r.reimbursement_id) || i}`,
-          _filterVal: yr,
-          cells: {
-            judge: person?.name || 'Federal judge',
-            source: normalizeDisplayName(s(r.source, 'Sponsor')),
-            location: normalizeDisplayName(s(r.location)) || '—',
-            purpose: s(r.purpose, '—').slice(0, 120),
-            year: yr,
-          },
-          cellDestinations: person?.fjcId
-            ? { judge: { kind: 'archetype' as const, archetype: 'federal-judge' as EntityArchetypeId, key: person.fjcId } }
-            : person?.name
-              ? { judge: { kind: 'archetype' as const, archetype: 'federal-judge' as EntityArchetypeId, key: person.name } }
-              : undefined,
-          sortValues: { year: n(yr) },
-        } as ExplorerRow,
+        id: `j-reimb-${s(r.reimbursement_id) || i}`,
+        _filterVal: filing.year,
+        cells: {
+          judge: filing.judge,
+          source: describeSource(r),
+          location: normalizeDisplayName(s(r.location)) || NOT_REPORTED,
+          purpose: hasReadableName(purpose) ? truncateText(purpose, 120) : NOT_REPORTED,
+          year: filing.year,
+        },
+        ...filingLinks(filing),
+        sortValues: { year: n(filing.year) },
       };
     })
-    .sort((a, b) => b.yrNum - a.yrNum)
-    .map((x) => x.row);
+    .sort((a, b) => Number(b.sortValues?.year) - Number(a.sortValues?.year));
 }
 
-export async function loadJudicialRecusalExplorer(
-  ctx: ExplorerLoaderContext
-): Promise<ExplorerDataset> {
-  const activeTab = JUDICIAL_TABS.some((t) => t.id === ctx.requestedTab)
-    ? ctx.requestedTab!
-    : 'reimbursements';
-
-  const [discRows, peopleRows] = await Promise.all([
-    readExplorerSliceRows(
-      ctx.manifest,
-      'court_financial_disclosures',
-      ['financial_disclosure_id', 'person_id', 'year', 'download_filepath'],
-      33000,
-      35000
-    ).catch(warnEmpty('dashboardExplorer', 'slice')),
-    readExplorerSliceRows(
-      ctx.manifest,
-      'court_people',
-      ['person_id', 'name_first', 'name_middle', 'name_last', 'name_suffix', 'slug', 'fjc_id'],
-      16500,
-      17000
-    ).catch(warnEmpty('dashboardExplorer', 'slice')),
+function loadJudgeIdentityRows(ctx: ExplorerLoaderContext) {
+  return Promise.all([
+    readWholeTable(ctx, 'court_financial_disclosures', [
+      'financial_disclosure_id',
+      'person_id',
+      'year',
+      'download_filepath',
+    ]),
+    readWholeTable(ctx, 'court_people', [
+      'person_id',
+      'name_first',
+      'name_middle',
+      'name_last',
+      'name_suffix',
+      'fjc_id',
+    ]),
   ]);
+}
 
-  if (activeTab === 'gifts') {
-    const giftRows = await readExplorerSliceRows(
-      ctx.manifest,
-      'court_financial_disclosure_gifts',
-      ['gift_id', 'financial_disclosure_id', 'source', 'description', 'value'],
-      2100,
-      2500
-    ).catch(warnEmpty('dashboardExplorer', 'slice'));
-    const rows = transformJudicialGiftRows(giftRows, discRows, peopleRows);
-    return {
-      title: 'Explore federal judge travel and gift disclosures',
-      subtitle: 'Judicial gift disclosures joined with federal judge identities from CourtListener.',
-      searchPlaceholder: 'Search judge name, gift source, or description…',
-      sourceTable: 'court_financial_disclosure_gifts',
-      tabs: JUDICIAL_TABS,
-      activeTab,
-      filterLabel: 'Filing year',
-      filterOptions: topFilterOptions(rows.map((r) => r._filterVal || '')),
-      sourceTotalRows: ctx.tableCount('court_financial_disclosure_gifts'),
-      scannedRows: giftRows.length,
-      columns: [
-        { key: 'judge', label: 'Federal judge' },
-        { key: 'source', label: 'Gift source' },
-        { key: 'description', label: 'Description' },
-        { key: 'value', label: 'Reported value', align: 'right', mono: true },
-        { key: 'year', label: 'Year', align: 'right', mono: true },
-      ],
-      rows,
-    };
-  }
+async function loadJudgeGiftsTab(ctx: ExplorerLoaderContext): Promise<ExplorerDataset> {
+  const [[discRows, peopleRows], giftRows] = await Promise.all([
+    loadJudgeIdentityRows(ctx),
+    readWholeTable(ctx, 'court_financial_disclosure_gifts', [
+      'gift_id',
+      'financial_disclosure_id',
+      'source',
+      'description',
+      'value',
+      'redacted',
+    ]),
+  ]);
+  const rows = transformJudicialGiftRows(giftRows, discRows, peopleRows);
+  return {
+    title: 'Explore federal judge travel and gift disclosures',
+    subtitle: `Gifts that federal judges listed on their yearly financial disclosure forms. ${SCAN_NOTE}`,
+    searchPlaceholder: 'Search judge name, gift source, or description…',
+    sourceTable: 'court_financial_disclosure_gifts',
+    tabs: JUDICIAL_TABS,
+    activeTab: 'gifts',
+    filterLabel: 'Filing year',
+    filterOptions: newestFirstFilterOptions(rows.map((r) => r._filterVal || '')),
+    sourceTotalRows: ctx.tableCount('court_financial_disclosure_gifts'),
+    scannedRows: giftRows.length,
+    columns: [
+      { key: 'judge', label: 'Federal judge' },
+      { key: 'source', label: 'Gift source' },
+      { key: 'description', label: 'Description' },
+      { key: 'value', label: 'Reported value', align: 'right', mono: true },
+      { key: 'year', label: 'Year', align: 'right', mono: true },
+    ],
+    rows,
+  };
+}
 
-  const reimbRows = await readExplorerSliceRows(
-    ctx.manifest,
-    'court_financial_disclosure_reimbursements',
-    ['reimbursement_id', 'financial_disclosure_id', 'source', 'location', 'purpose', 'date_raw'],
-    2000,
-    3000
-  ).catch(warnEmpty('dashboardExplorer', 'slice'));
+async function loadJudgeReimbursementsTab(ctx: ExplorerLoaderContext): Promise<ExplorerDataset> {
+  const [[discRows, peopleRows], reimbRows] = await Promise.all([
+    loadJudgeIdentityRows(ctx),
+    readWholeTable(ctx, 'court_financial_disclosure_reimbursements', [
+      'reimbursement_id',
+      'financial_disclosure_id',
+      'source',
+      'location',
+      'purpose',
+      'date_raw',
+      'items_paid_or_provided',
+      'redacted',
+    ]),
+  ]);
   const rows = transformJudicialReimbursementRows(reimbRows, discRows, peopleRows);
   return {
     title: 'Explore federal judge travel and gift disclosures',
-    subtitle: 'Privately funded judicial travel and seminar reimbursements joined with judge names.',
+    subtitle: `Reimbursed travel and seminars reported by federal judges. ${SCAN_NOTE}`,
     searchPlaceholder: 'Search judge name, law school, sponsor, or location…',
     sourceTable: 'court_financial_disclosure_reimbursements',
     tabs: JUDICIAL_TABS,
-    activeTab,
+    activeTab: 'reimbursements',
     filterLabel: 'Filing year',
-    filterOptions: topFilterOptions(rows.map((r) => r._filterVal || '')),
+    filterOptions: newestFirstFilterOptions(rows.map((r) => r._filterVal || '')),
     sourceTotalRows: ctx.tableCount('court_financial_disclosure_reimbursements'),
     scannedRows: reimbRows.length,
     columns: [
       { key: 'judge', label: 'Federal judge' },
-      { key: 'source', label: 'Funding source' },
+      { key: 'source', label: 'Reimbursed by' },
       { key: 'location', label: 'Location' },
       { key: 'purpose', label: 'Purpose' },
       { key: 'year', label: 'Year', align: 'right', mono: true },
     ],
     rows,
   };
+}
+
+export async function loadJudicialRecusalExplorer(
+  ctx: ExplorerLoaderContext
+): Promise<ExplorerDataset> {
+  return ctx.requestedTab === 'gifts' ? loadJudgeGiftsTab(ctx) : loadJudgeReimbursementsTab(ctx);
 }

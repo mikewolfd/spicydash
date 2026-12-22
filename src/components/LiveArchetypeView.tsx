@@ -2,27 +2,28 @@ import { useEffect, useState } from 'react';
 import { ArrowLeft, GitBranch } from 'lucide-react';
 import { getRecordTypeLabel } from '../data/recordTypeLabels';
 import { useArchetypeDossier } from '../hooks/useArchetypeDossier';
+import { clearTracerUrlState, hasTracerUrlState } from '../hooks/useConnectionTracer';
 import type { EntityArchetypeId } from '../types/navigation';
 import type {
   InsightDashboard,
   LiveArchetypeDossier,
   TopicLens,
 } from '../types/entities';
+import type { DataTableSection } from '../types/visualizations';
 import { formatActionHeadingLabel } from '../utils/atAGlanceSummary';
+import { formatUtcShortDate } from '../utils/civicPrimitives';
 import { formatDisplayRecordTitle } from '../utils/dataTypeVisuals';
 import { jumpToSectionById, type ArchetypeRelState } from '../utils/destinationModel';
 import {
   buildDossierAppearsIn,
   buildDossierPolicyTopics,
 } from '../utils/dossierAppearsIn';
+import { formatReadableDate } from '../utils/homepageFormatting';
 import { buildRecordNextQuestions } from '../utils/recordNextQuestions';
 import { DossierEmptyNotice } from './archetype/DossierEmptyNotice';
 import { DossierEvidenceTable } from './archetype/DossierEvidenceTable';
 import { DossierHeader } from './archetype/DossierHeader';
-import {
-  DossierLineageSection,
-  DossierTwoHopSection,
-} from './archetype/DossierLineageAndPaths';
+import { DossierLineageSection } from './archetype/DossierLineageAndPaths';
 import { DossierRelationshipsSection } from './archetype/DossierRelationshipsSection';
 import { DossierStatsStrip } from './archetype/DossierStatsStrip';
 import { ConnectionTracerBlock } from './blocks/ConnectionTracerBlock';
@@ -51,6 +52,7 @@ interface LiveArchetypeViewProps {
   onOpenArchetype: (archetype: EntityArchetypeId, key: string, displayName?: string) => void;
   onOpenCatalogDrawer?: (record: LiveArchetypeDossier) => void;
   insights?: InsightDashboard[];
+  topics?: TopicLens[];
   /** When true, AppMainRouter renders the single persistent <main>, back button, and <h1> outside Suspense (N9). */
   omitShellHeading?: boolean;
 }
@@ -266,21 +268,25 @@ export function LiveArchetypeView({
   onOpenArchetype,
   onOpenCatalogDrawer,
   insights = [],
+  topics = [],
   omitShellHeading = false,
 }: LiveArchetypeViewProps) {
   const [openAllSections, setOpenAllSections] = useState(false);
-  const [showTracer, setShowTracer] = useState(false);
+  const [openSectionIds, setOpenSectionIds] = useState<ReadonlySet<string>>(new Set());
+  const [showTracer, setShowTracer] = useState(hasTracerUrlState);
+  const [shownRecord, setShownRecord] = useState(`${archetype}:${entityKey}`);
+  if (shownRecord !== `${archetype}:${entityKey}`) {
+    setShownRecord(`${archetype}:${entityKey}`);
+    setOpenAllSections(false);
+    setOpenSectionIds(new Set());
+    setShowTracer(hasTracerUrlState());
+  }
   const state = useArchetypeDossier(archetype, entityKey, {
-    initialRelState: relState,
+    relState,
     onRelStateChange,
     onTitleResolved,
   });
   const { dossier } = state;
-
-  useEffect(() => {
-    setOpenAllSections(false);
-    setShowTracer(false);
-  }, [archetype, entityKey]);
 
   useEffect(() => {
     const onBeforePrint = () => {
@@ -302,11 +308,11 @@ export function LiveArchetypeView({
     }
   }, [state.notFound, dossier?.notFound, dossier, state.error, state.errorRetryable, capitalizedLabel, onTitleResolved]);
 
-  if (state.notFound || (dossier && dossier.notFound)) {
+  if (state.notFound || dossier?.notFound) {
     return (
       <NotFoundView
         heading="Record not found"
-        detail={`No ${singularLabel} was found for ID “${entityKey}”. Check the identifier or search by name below.`}
+        detail={`We could not find this ${singularLabel} in our records. Search by name or official ID below.`}
         backLabel={backLabel}
         onBack={onBack}
         onGoHome={onGoHome ?? onBack}
@@ -317,6 +323,7 @@ export function LiveArchetypeView({
         onOpenTopic={onOpenTopic}
         onOpenArchetype={onOpenArchetype}
         insights={insights}
+        topics={topics}
         omitShellHeading={omitShellHeading}
       />
     );
@@ -335,11 +342,21 @@ export function LiveArchetypeView({
     : [];
   const primaryTables = allTables.slice(0, 2);
   const collapsedTables = allTables.slice(2);
-  const collapsedCount = collapsedTables.length + (dossier?.inConnectionGraph && !showTracer ? 1 : 0);
+  const collapsedCount =
+    collapsedTables.filter((t) => !openSectionIds.has(t.id)).length +
+    (dossier?.inConnectionGraph && !showTracer ? 1 : 0);
   const { targetId: primaryJumpTargetId, label: primaryJumpLabel } =
     getProfilePrimaryJump(dossier, primaryTables);
   const tocItems = buildProfileTocItems(dossier, primaryTables, collapsedTables);
   const tracerExpanded = showTracer || openAllSections;
+
+  /** Opens the one section a link points at; the other extra sections stay closed. */
+  function openSection(id: string) {
+    if (id === 'dossier-connection-tracer') setShowTracer(true);
+    else if (collapsedTables.some((t) => t.id === id)) {
+      setOpenSectionIds((prev) => new Set(prev).add(id));
+    }
+  }
 
   const body = (
     <>
@@ -376,22 +393,21 @@ export function LiveArchetypeView({
             tocItems={tocItems}
             collapsedCount={collapsedCount}
             openAllSections={openAllSections}
+            openSectionIds={openSectionIds}
             tracerExpanded={tracerExpanded}
             state={state}
-            onOpenArchetype={onOpenArchetype}
-            onOpenItem={(id) => {
-              if (id === 'dossier-connection-tracer') setShowTracer(true);
-              else if (collapsedTables.some((t) => t.id === id)) setOpenAllSections(true);
-            }}
+            onOpenItem={openSection}
             onToggleAll={() => {
               const next = !openAllSections;
               setOpenAllSections(next);
+              setOpenSectionIds(new Set());
               setShowTracer(next);
+              if (!next) clearTracerUrlState();
             }}
             onOpenTracer={() => setShowTracer(true)}
           />
 
-          {(dossier.notFound || !state.hasSupportingEvidence) && (
+          {!state.hasSupportingEvidence && (
             <DossierEmptyNotice
               dossier={dossier}
               backLabel={backLabel}
@@ -400,26 +416,19 @@ export function LiveArchetypeView({
             />
           )}
 
-          {!dossier.notFound && (
-            <>
-              <ProfileAppearsInSection dossier={dossier} />
-              <NextQuestions
-                className="mt-8"
-                heading={`More about ${formatDisplayRecordTitle(dossier.title)}`}
-                questions={buildRecordNextQuestions(dossier)}
-                onSelectQuestion={(item) => {
-                  if (item.href.startsWith('#') && !item.href.startsWith('#/')) {
-                    const id = item.href.slice(1);
-                    if (id === 'dossier-connection-tracer') setShowTracer(true);
-                    else if (collapsedTables.some((t) => t.id === id)) setOpenAllSections(true);
-                    requestAnimationFrame(() => jumpToSectionById(id));
-                    return true;
-                  }
-                  return false;
-                }}
-              />
-            </>
-          )}
+          <ProfileAppearsInSection dossier={dossier} />
+          <NextQuestions
+            className="mt-8"
+            heading={`More about ${formatDisplayRecordTitle(dossier.title)}`}
+            questions={buildRecordNextQuestions(dossier)}
+            onSelectQuestion={(item) => {
+              if (!item.href.startsWith('#') || item.href.startsWith('#/')) return false;
+              const id = item.href.slice(1);
+              openSection(id);
+              requestAnimationFrame(() => jumpToSectionById(id));
+              return true;
+            }}
+          />
         </div>
       ) : null}
     </>
@@ -465,7 +474,7 @@ function ProfileAppearsInSection({ dossier }: { dossier: LiveArchetypeDossier })
             <li key={item.slug}>
               <a
                 href={item.href}
-                className="flex h-full items-center justify-between gap-3 rounded-md border border-line bg-subtle px-3 py-2.5 text-sm transition-colors hover:border-accent-line hover:bg-card"
+                className="flex h-full min-h-11 items-center justify-between gap-3 rounded-md border border-line bg-subtle px-3 py-2.5 text-sm transition-colors hover:border-accent-line hover:bg-card"
               >
                 <span className="font-medium text-link hover:underline min-w-0 truncate">
                   {item.title}
@@ -485,7 +494,7 @@ function ProfileAppearsInSection({ dossier }: { dossier: LiveArchetypeDossier })
             <a
               key={t.slug}
               href={t.href}
-              className="inline-flex min-h-8 items-center rounded-md border border-line bg-subtle px-2.5 text-xs font-medium text-link hover:border-accent-line hover:underline"
+              className="inline-flex min-h-11 sm:min-h-8 items-center rounded-md border border-line bg-subtle px-2.5 text-xs font-medium text-link hover:border-accent-line hover:underline"
             >
               {t.name}
             </a>
@@ -496,6 +505,8 @@ function ProfileAppearsInSection({ dossier }: { dossier: LiveArchetypeDossier })
   );
 }
 
+const RELATIONSHIP_SOURCE_RE = /projected[-_]relationships$/;
+
 function DossierEvidenceBlocks({
   dossier,
   primaryTables,
@@ -503,9 +514,9 @@ function DossierEvidenceBlocks({
   tocItems,
   collapsedCount,
   openAllSections,
+  openSectionIds,
   tracerExpanded,
   state,
-  onOpenArchetype,
   onOpenItem,
   onToggleAll,
   onOpenTracer,
@@ -516,25 +527,32 @@ function DossierEvidenceBlocks({
   tocItems: Array<{ id: string; label: string }>;
   collapsedCount: number;
   openAllSections: boolean;
+  openSectionIds: ReadonlySet<string>;
   tracerExpanded: boolean;
   state: ReturnType<typeof useArchetypeDossier>;
-  onOpenArchetype: (archetype: EntityArchetypeId, key: string, displayName?: string) => void;
   onOpenItem: (id: string) => void;
   onToggleAll: () => void;
   onOpenTracer: () => void;
 }) {
-  const dossierDateLabel = dossier.staleData?.asOf
-    ? `Saved data from ${dossier.staleData.asOf}`
-    : dossier.asOfDate
-      ? `As of ${dossier.asOfDate}`
-      : 'Current public records';
+  const savedDataLabel = dossier.staleData?.asOf
+    ? `Saved data from ${formatUtcShortDate(dossier.staleData.asOf) || 'an earlier load'}`
+    : undefined;
+  // dossier.asOfDate dates the relationship records only; tables and figures have other sources
+  const relationshipDateLabel =
+    savedDataLabel ??
+    (dossier.asOfDate ? `As of ${formatReadableDate(dossier.asOfDate)}` : undefined);
+  const tableDateLabel = (tbl: DataTableSection) => {
+    if (savedDataLabel) return savedDataLabel;
+    if (tbl.asOfDate) return `As of ${formatReadableDate(tbl.asOfDate)}`;
+    return RELATIONSHIP_SOURCE_RE.test(tbl.sourceTable ?? '') ? relationshipDateLabel : undefined;
+  };
   const fallbackSourceTable = dossier.ddkTables[0]?.tableName || dossier.servingTable;
 
   return (
     <>
       <DossierStatsStrip
         dossier={dossier}
-        dataDateLabel={dossierDateLabel}
+        dataDateLabel={savedDataLabel}
         onJumpToRelationships={(filterRole) => state.resetRelationshipFilters(filterRole)}
       />
 
@@ -547,10 +565,7 @@ function DossierEvidenceBlocks({
       />
 
       {dossier.documentContent && (
-        <ExecutiveOrderDocumentBlock
-          content={dossier.documentContent}
-          onOpenArchetype={onOpenArchetype}
-        />
+        <ExecutiveOrderDocumentBlock content={dossier.documentContent} orderNumber={dossier.key} />
       )}
 
       {dossier.archetype === 'federal-agency' &&
@@ -558,7 +573,7 @@ function DossierEvidenceBlocks({
           <DossierEvidenceTable
             key={`primary-${tbl.id}`}
             tbl={tbl}
-            dataDateLabel={dossierDateLabel}
+            dataDateLabel={tableDateLabel(tbl)}
             fallbackSourceTable={fallbackSourceTable}
           />
         ))}
@@ -579,26 +594,17 @@ function DossierEvidenceBlocks({
         relSearchText={state.relSearchText}
         relSubmittedQuery={state.relSubmittedQuery}
         roleFilterOptions={state.roleFilterOptions}
-        activeRelationships={state.activeRelationships}
         mergedDestinations={state.mergedDestinations}
         groupedRelationships={state.groupedRelationships}
         expandedRelGroups={state.expandedRelGroups}
         onSearchTextChange={state.setRelSearchText}
-        onSubmitSearch={() => {
-          state.setRelSubmittedQuery(state.relSearchText.trim());
-          state.setRelPage(1);
-        }}
+        onSubmitSearch={() => state.setRelSubmittedQuery(state.relSearchText.trim())}
         onResetFilters={() => state.resetRelationshipFilters('all')}
-        onSelectRole={(roleId) => {
-          state.setActiveRoleFilter(roleId);
-          state.setRelPage(1);
-        }}
+        onSelectRole={state.setActiveRoleFilter}
         onToggleGroup={state.toggleRelGroup}
         onPageChange={state.setRelPage}
-        dataDateLabel={dossierDateLabel}
+        dataDateLabel={relationshipDateLabel}
       />
-
-      <DossierTwoHopSection dossier={dossier} />
 
       {dossier.inConnectionGraph &&
         (tracerExpanded ? (
@@ -607,7 +613,6 @@ function DossierEvidenceBlocks({
             anchorKey={dossier.graphNodeId ?? dossier.key}
             anchorLabel={dossier.title}
             suggestedTargets={dossier.notableTwoHopPaths?.map((p) => p.target)}
-            onOpenArchetype={onOpenArchetype}
           />
         ) : (
           <CollapsedTracerCard
@@ -621,7 +626,7 @@ function DossierEvidenceBlocks({
           <DossierEvidenceTable
             key={tbl.id}
             tbl={tbl}
-            dataDateLabel={dossierDateLabel}
+            dataDateLabel={tableDateLabel(tbl)}
             fallbackSourceTable={fallbackSourceTable}
           />
         ))}
@@ -630,10 +635,10 @@ function DossierEvidenceBlocks({
         <DossierEvidenceTable
           key={`extra-${tbl.id}`}
           tbl={tbl}
-          dataDateLabel={dossierDateLabel}
+          dataDateLabel={tableDateLabel(tbl)}
           fallbackSourceTable={fallbackSourceTable}
-          defaultCollapsed={!openAllSections}
-          forceExpanded={openAllSections}
+          defaultCollapsed={!openAllSections && !openSectionIds.has(tbl.id)}
+          forceExpanded={openAllSections || openSectionIds.has(tbl.id)}
         />
       ))}
     </>

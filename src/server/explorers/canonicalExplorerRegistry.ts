@@ -59,7 +59,7 @@ function withMergedTabs(
 
 const LOBBYING_AND_OUTSIDE_SPENDING_TABS: DashboardExplorerTab[] = [
   { id: 'issues', label: 'Lobbying by policy issue', sourceTable: 'lobbying_issue_financial_observations' },
-  { id: 'spenders', label: 'FEC outside spenders', sourceTable: 'fec_outside_spending_spenders' },
+  { id: 'spenders', label: 'FEC outside spenders', sourceTable: 'fec_independent_expenditures' },
   { id: 'fec', label: 'FEC legal matters', sourceTable: 'fec_legal_matters' },
   { id: 'ld203', label: 'LD-203 conviction disclosures', sourceTable: 'lobbying_conviction_disclosures' },
 ];
@@ -81,7 +81,7 @@ async function loadLobbyingAndOutsideSpendingExplorer(
 }
 
 const CAMPAIGN_COMMITTEES_TABS: DashboardExplorerTab[] = [
-  { id: 'committees', label: 'FEC committees & JFCs', sourceTable: 'fec_committees' },
+  { id: 'committees', label: 'FEC committees', sourceTable: 'fec_committees' },
   { id: 'orgs', label: 'IRS 527 organizations', sourceTable: 'irs527_form8871' },
   { id: 'contributions', label: 'Contributions (Schedule A)', sourceTable: 'irs527_contributions' },
   { id: 'expenditures', label: 'Expenditures (Schedule B)', sourceTable: 'irs527_expenditures' },
@@ -146,15 +146,7 @@ async function loadBankruptcyFilingsExplorer(
   ctx: ExplorerLoaderContext
 ): Promise<ExplorerDataset> {
   const dataset = await loadCorporateDistressExplorer({ ...ctx, requestedTab: 'bankruptcy' });
-  return {
-    ...dataset,
-    title: 'Explore bankruptcy court filings (2022 snapshot)',
-    subtitle: 'Named federal bankruptcy dockets from the CourtListener archive snapshot.',
-    tabs: undefined,
-    activeTab: 'bankruptcy',
-    scopeNote:
-      'Archive note: CourtListener bulk bankruptcy dockets are a historical archive snapshot (through 2022). For current public-company filings, visit SEC corporate reports.',
-  };
+  return { ...dataset, tabs: undefined };
 }
 
 const OFFICIAL_DISCLOSURES_TABS: DashboardExplorerTab[] = [
@@ -181,10 +173,9 @@ async function loadOfficialFinancialDisclosuresExplorer(
   );
 }
 
-const FORMER_OFFICIALS_TABS: DashboardExplorerTab[] = [
-  { id: 'former', label: 'Former officials (LDA)', sourceTable: 'spicyentities.projected_relationships' },
-  { id: 'relationship-conflict', label: 'Source data discrepancy flags', sourceTable: 'spicyentities.projected_relationships' },
-  { id: 'revolving-door', label: 'Former federal officials', sourceTable: 'spicyentities.projected_relationships' },
+export const FORMER_OFFICIALS_TABS: DashboardExplorerTab[] = [
+  { id: 'former', label: 'Former officials', sourceTable: 'spicyentities.projected_relationships' },
+  { id: 'relationship-conflict', label: 'Records that disagree', sourceTable: 'spicyentities.projected_relationships' },
 ];
 
 async function loadFormerOfficialsExplorer(
@@ -194,7 +185,7 @@ async function loadFormerOfficialsExplorer(
   const dataset =
     activeTab === 'former'
       ? await loadRevolvingDoorExplorer({ ...ctx, requestedTab: 'former' })
-      : await loadPreFlaggedConflictsExplorer({ ...ctx, requestedTab: activeTab });
+      : await loadPreFlaggedConflictsExplorer();
   return withMergedTabs(
     dataset,
     FORMER_OFFICIALS_TABS,

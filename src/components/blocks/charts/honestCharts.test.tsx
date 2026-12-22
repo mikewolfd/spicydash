@@ -1,0 +1,421 @@
+import { afterEach, beforeEach, describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import type { ReactElement } from 'react';
+import type {
+  BubblePoint,
+  ComparisonChartSection,
+  ComparisonPoint,
+  KeyStat,
+  StackedSplitItem,
+} from '../../../types/visualizations';
+import { installTestDom, uninstallTestDom } from '../../../test/domSetup';
+
+async function renderNode(node: ReactElement) {
+  const rtl = await import('@testing-library/react');
+  return { ...rtl, ...rtl.render(node) };
+}
+
+function chartOf(
+  points: ComparisonPoint[],
+  overrides: Partial<ComparisonChartSection> = {}
+): ComparisonChartSection {
+  return {
+    id: 'chart',
+    title: 'Sample chart',
+    subtitle: 'Fixed sample data',
+    primarySeriesName: 'First group',
+    unit: 'count',
+    points,
+    ...overrides,
+  };
+}
+
+function leftOf(el: Element | null): number {
+  assert.ok(el);
+  return Number.parseFloat(el.getAttribute('style')?.match(/left:\s*([\d.]+)%/)?.[1] ?? 'NaN');
+}
+
+function numberAttr(el: Element | null, name: string): number {
+  assert.ok(el);
+  return Number(el.getAttribute(name));
+}
+
+beforeEach(() => {
+  installTestDom('http://localhost:3000/#/dashboard/scorecards-and-votes');
+});
+
+afterEach(async () => {
+  const { cleanup } = await import('@testing-library/react');
+  cleanup();
+  uninstallTestDom();
+});
+
+describe('bars', () => {
+  it('draws amounts below zero to the left of zero and nothing for zero', async () => {
+    const { ProportionalBarBlock } = await import('../ProportionalBarBlock');
+    const item = { hideSharePct: true, sharePct: 0, sourceLabel: 'CBO', filingRef: '' };
+    const { container, screen } = await renderNode(
+      <ProportionalBarBlock
+        title="Budget"
+        note="Sample"
+        items={[
+          { ...item, label: 'Spending', amountUsd: 300 },
+          { ...item, label: 'Net receipts', amountUsd: -100 },
+          { ...item, label: 'Nothing recorded', amountUsd: 0 },
+        ]}
+      />
+    );
+    const bars = [...container.querySelectorAll('[data-bar]')];
+    assert.deepEqual(bars.map((b) => b.getAttribute('data-bar')), ['positive', 'negative']);
+    // -100 to 300 on a 400-wide track: zero sits at 100.
+    assert.equal(numberAttr(bars[0], 'x'), 100);
+    assert.equal(numberAttr(bars[1], 'x'), 0);
+    assert.equal(numberAttr(bars[1], 'width'), 100);
+    assert.ok(screen.getByText(/amounts below zero/));
+  });
+
+  it('marks a negative value in a comparison chart', async () => {
+    const { ComparisonChartBlock } = await import('../ComparisonChartBlock');
+    const { container } = await renderNode(
+      <ComparisonChartBlock
+        chart={chartOf([
+          { label: 'Rise', primaryValue: 50, primaryLabel: '50' },
+          { label: 'Fall', primaryValue: -50, primaryLabel: '-50' },
+        ])}
+      />
+    );
+    assert.deepEqual(
+      [...container.querySelectorAll('[data-bar]')].map((b) => b.getAttribute('data-bar')),
+      ['positive', 'negative']
+    );
+  });
+
+  it('paints both series in the colours the legend names', async () => {
+    const { ComparisonChartBlock } = await import('../ComparisonChartBlock');
+    const { container } = await renderNode(
+      <ComparisonChartBlock
+        chart={chartOf(
+          [{ label: '2025', primaryValue: 5, primaryLabel: '5', secondaryValue: 3, secondaryLabel: '3' }],
+          { secondarySeriesName: 'Second group' }
+        )}
+      />
+    );
+    assert.deepEqual(
+      [...container.querySelectorAll('[data-bar]')].map((b) => b.getAttribute('fill')),
+      ['var(--color-chart-1)', 'var(--color-chart-2)']
+    );
+  });
+
+  it('offers "Filter table" only for a bar with an exact filter, and sends that filter', async () => {
+    const { HorizontalComparisonChart } = await import('./HorizontalComparisonChart');
+    const sent: unknown[] = [];
+    const filter = { query: '', filter: 'open', tab: 'gao' };
+    const points = [
+      { label: 'Lobbying filings', primaryValue: 9, primaryLabel: '9' },
+      { label: 'Open recommendations', primaryValue: 5, primaryLabel: '5', tableFilter: filter },
+    ];
+    const { screen, fireEvent } = await renderNode(
+      <HorizontalComparisonChart chart={chartOf(points)} onExploreFilter={(f) => sent.push(f)} />
+    );
+    const buttons = screen.getAllByRole('button', { name: /Filter table/ });
+    assert.equal(buttons.length, 1);
+    fireEvent.click(buttons[0]);
+    assert.deepEqual(sent, [filter]);
+  });
+});
+
+describe('score tracks', () => {
+  it('puts each dot on the same scale as the percent labels', async () => {
+    const { PolarizationDumbbellChart } = await import('./PolarizationDumbbellChart');
+    const { container } = await renderNode(
+      <PolarizationDumbbellChart
+        chart={chartOf([
+          {
+            label: 'Senate Democrats',
+            primaryValue: 95,
+            primaryLabel: '95% LCV',
+            secondaryValue: 5,
+            secondaryLabel: '5% Heritage',
+          },
+        ])}
+      />
+    );
+    const label100 = container.querySelector('[data-scale-label="100%"]');
+    const dot = container.querySelector('[data-scale-dot="first"]');
+    assert.equal(leftOf(label100), 100);
+    assert.equal(leftOf(container.querySelector('[data-scale-label="0%"]')), 0);
+    assert.equal(leftOf(dot), 95);
+    // Same side margin on both, so the same percentage is the same place on screen.
+    assert.ok(label100?.parentElement?.classList.contains('mx-4'));
+    assert.ok(dot?.parentElement?.classList.contains('mx-4'));
+  });
+
+  it('prints N/A and no gap when the second score is missing', async () => {
+    const { PolarizationDumbbellChart } = await import('./PolarizationDumbbellChart');
+    const { container, screen } = await renderNode(
+      <PolarizationDumbbellChart
+        chart={chartOf([{ label: 'House Independents', primaryValue: 95, primaryLabel: '95% LCV' }])}
+      />
+    );
+    assert.ok(screen.getByText('N/A'));
+    assert.ok(screen.getByText('Gap not available'));
+    assert.doesNotMatch(container.innerHTML, /0-point gap|95% \/ 95%/);
+    assert.equal(container.querySelectorAll('[data-scale-dot]').length, 1);
+  });
+
+  it('shows scale labels in readable text, also under each row on a phone', async () => {
+    const { DumbbellVisual } = await import('../visualizers/DumbbellVisual');
+    const { container } = await renderNode(
+      <DumbbellVisual
+        min={0}
+        max={100}
+        unit="%"
+        series={[{ key: 'lcv', label: 'LCV', color: 'var(--color-chart-1)' }]}
+        items={[{ id: '1', label: 'Sen. Example', dots: [{ seriesKey: 'lcv', value: 40, label: '40%' }] }]}
+      />
+    );
+    const labels = [...container.querySelectorAll('[data-scale-label]')];
+    assert.ok(labels.every((el) => el.closest('svg') === null && el.parentElement?.classList.contains('text-xs')));
+    const phoneLabels = [...container.querySelectorAll('.sm\\:hidden [data-scale-label]')];
+    assert.deepEqual(phoneLabels.map((el) => el.textContent), ['0%', '50%', '100%']);
+  });
+});
+
+function drug(id: string, sizeValue: number, sizeLabel: string): BubblePoint {
+  return {
+    id,
+    label: id,
+    sublabel: 'Example Labs',
+    xValue: 1000 + sizeValue,
+    xLabel: '1,200',
+    yValue: 500,
+    yLabel: '$500',
+    sizeValue,
+    sizeLabel,
+    groupKey: 'g',
+    groupLabel: 'Group',
+    color: 'var(--color-chart-1)',
+  };
+}
+
+describe('bubble chart', () => {
+  async function renderBubbles() {
+    const { BubbleScatterVisual } = await import('../visualizers/BubbleScatterVisual');
+    return renderNode(
+      <BubbleScatterVisual
+        xAxisLabel="Contracts signed (log scale)"
+        yAxisLabel="Average contract (log scale)"
+        sizeNote="Bubble area = total"
+        xUnit="count"
+        yUnit="usd"
+        quadrantLabels={{ topLeft: 'Few and costly', bottomRight: 'Many and cheap' }}
+        legend={[]}
+        points={[drug('Big', 100, '$100M'), drug('Small', 35, '$35M')]}
+      />
+    );
+  }
+
+  it('gives a value 35% as large a bubble with 35% of the area', async () => {
+    const { container } = await renderBubbles();
+    const big = numberAttr(container.querySelector('[data-bubble="Big"]'), 'r');
+    const small = numberAttr(container.querySelector('[data-bubble="Small"]'), 'r');
+    assert.ok(Math.abs((small * small) / (big * big) - 0.35) < 0.001);
+    const key = container.querySelector('[data-bubble-size-key]')?.textContent ?? '';
+    assert.match(key, /\$100M/);
+    assert.match(key, /\$35M/);
+  });
+
+  it('prints the bottom-right note below the top-left one', async () => {
+    const { screen } = await renderBubbles();
+    const top = numberAttr(screen.getByText('Few and costly'), 'y');
+    const bottom = numberAttr(screen.getByText('Many and cheap'), 'y');
+    assert.ok(top < 40);
+    assert.ok(bottom > 200);
+  });
+
+  it('describes points with the axis names it was given', async () => {
+    const { container, screen } = await renderBubbles();
+    assert.ok(
+      screen.getByRole('button', {
+        name: 'Big, Example Labs. Contracts signed: 1,200. Average contract: $500. Total: $100M',
+      })
+    );
+    assert.doesNotMatch(container.innerHTML, /patient|manufacturer/i);
+  });
+});
+
+function spender(overrides: Partial<StackedSplitItem>): StackedSplitItem {
+  return {
+    id: 's',
+    label: 'Example PAC',
+    primaryValue: 0,
+    secondaryValue: 0,
+    totalValue: 100,
+    totalLabel: '$100',
+    primaryPct: 0,
+    secondaryPct: 100,
+    primaryText: '$0 oppose (0%)',
+    secondaryText: '$0 support (100%)',
+    ...overrides,
+  };
+}
+
+describe('split bars', () => {
+  async function renderSplit(item: StackedSplitItem) {
+    const { StackedSplitVisual } = await import('../visualizers/StackedSplitVisual');
+    return renderNode(
+      <StackedSplitVisual
+        primarySeriesName="Rejected"
+        secondarySeriesName="Approved"
+        primaryColor="var(--color-chart-4)"
+        secondaryColor="var(--color-chart-3)"
+        items={[item]}
+      />
+    );
+  }
+
+  it('says the split is not reported instead of 100% for one side', async () => {
+    const { container, screen } = await renderSplit(spender({}));
+    assert.ok(screen.getByText('Split not reported'));
+    assert.doesNotMatch(container.innerHTML, /100%\s*(?:support|approved|\))/i);
+  });
+
+  it('uses the names of its own series', async () => {
+    const { container, screen } = await renderSplit(
+      spender({ primaryValue: 82, secondaryValue: 18, primaryPct: 82, secondaryPct: 18, primaryText: '82', secondaryText: '18' })
+    );
+    assert.ok(screen.getByText('82% rejected'));
+    assert.doesNotMatch(container.innerHTML, /oppose|support/);
+  });
+});
+
+describe('cards and tiles', () => {
+  it('uses one ink colour for every figure in the coverage grid', async () => {
+    const { CoverageGridVisual } = await import('../visualizers/CoverageGridVisual');
+    const card = { secondaryMetric: '1', secondaryLabel: 'x', primaryLabel: 'y', description: 'd' };
+    const { screen } = await renderNode(
+      <CoverageGridVisual
+        items={[
+          { ...card, id: 'a', title: 'Part D', primaryMetric: '14,000' },
+          { ...card, id: 'b', title: 'Exclusions', primaryMetric: '83,000' },
+        ]}
+      />
+    );
+    assert.equal(screen.getByText('14,000').className, screen.getByText('83,000').className);
+  });
+
+  it('does not present a match rate as a score', async () => {
+    const { ScorecardListBlock } = await import('../ScorecardListBlock');
+    const { container } = await renderNode(
+      <ScorecardListBlock
+        title="Roll-call matching coverage"
+        scorecards={[
+          {
+            group: 'League of Conservation Voters',
+            topic: 'Share of comparison rows linked to a roll call',
+            score: 90,
+            maxScore: 100,
+            cycle: '2025',
+            plainNote: '900 of 1,000 comparisons have a roll-call match.',
+            stafferMethodology: '',
+          },
+        ]}
+      />
+    );
+    const text = container.textContent ?? '';
+    assert.match(text, /90% of entries matched/);
+    assert.match(text, /not ratings by or of the groups/);
+    assert.doesNotMatch(text, /90\s*\/\s*100/);
+  });
+
+  const STATS: KeyStat[] = [
+    {
+      label: 'Current source disagreements',
+      value: '12',
+      plainNote: 'Open flags since 2019',
+      stafferNote: '',
+      targetSectionId: 'dashboard-live-explorer',
+    },
+    { label: 'Debt', value: '$38T', plainNote: '', stafferNote: '', asOfDate: '2026-12-15' },
+  ];
+
+  async function renderShell() {
+    const { DashboardShell } = await import('../DashboardShell');
+    return renderNode(
+      <DashboardShell
+        kickerText="Ethics"
+        metaItems={[]}
+        title="Former officials"
+        subtitle="Two lines of summary."
+        layoutMode="full-width"
+        onOpenCatalogDrawer={() => undefined}
+        stats={STATS}
+        mainColumn={null}
+        sideRail={null}
+        dataAsOfLabel="Catalog updated Dec 16, 2026"
+      />
+    );
+  }
+
+  it('states the page date once and a tile date only when it differs', async () => {
+    const { container } = await renderShell();
+    const tiles = [...container.querySelectorAll('[aria-label="Key figures"] .rounded-lg')];
+    assert.equal((container.textContent ?? '').split('Dec 16, 2026').length - 1, 1);
+    assert.doesNotMatch(tiles[0].textContent ?? '', /Catalog updated/);
+    assert.match(tiles[1].textContent ?? '', /As of Dec 15, 2026/);
+    assert.doesNotMatch(tiles[1].textContent ?? '', /Catalog updated/);
+  });
+
+  it('credits a tile only with sources its note names', async () => {
+    const { buildStatSourceCaption } = await import('../statTileProps');
+    const page = { fallbackSourceTable: 'agency_profiles' };
+    const caption = (stafferNote: string) => buildStatSourceCaption({ stafferNote }, page);
+    assert.equal(caption('ddk-federation-v1'), undefined);
+    assert.equal(caption('Matched rows in legal concepts index.'), undefined);
+    assert.equal(
+      caption('cms_part_d_drug_spending + cms_medicaid_drug_spending · 2024'),
+      'Medicare Part D drug spending and Medicaid drug spending'
+    );
+    assert.ok(caption(''));
+  });
+
+  it('keeps a dollar figure when the coverage counts the rows behind it', async () => {
+    const { StatTile } = await import('../../ui/StatTile');
+    const { screen } = await renderNode(
+      <>
+        <StatTile label="Spending" value="$2.4M" coverage={{ state: 'complete', count: 1204 }} />
+        <StatTile label="Rows" value="" coverage={{ state: 'complete', count: 37 }} />
+        <StatTile label="Contracts" value="$9M" coverage={{ state: 'failed', reason: 'No answer' }} />
+      </>
+    );
+    assert.ok(screen.getByText('$2.4M'));
+    assert.ok(screen.queryByText('1,204') === null);
+    assert.ok(screen.getByText('37'));
+    assert.ok(screen.getByText('Unavailable'));
+  });
+
+  it('wraps a figure that is a long name instead of widening the page', async () => {
+    const { StatTile } = await import('../../ui/StatTile');
+    const { screen } = await renderNode(
+      <>
+        <StatTile label="Most referenced title" value="The Public Health and Welfare (Title 42)" />
+        <StatTile label="Spending" value="$288.67B" />
+      </>
+    );
+    assert.doesNotMatch(screen.getByText(/Title 42/).className, /whitespace-nowrap/);
+    assert.match(screen.getByText('$288.67B').className, /whitespace-nowrap/);
+  });
+
+  it('gives a tile the address of the page, so a new tab opens the dashboard', async () => {
+    const { container } = await renderShell();
+    assert.equal(
+      container.querySelector('[aria-label="Key figures"] a')?.getAttribute('href'),
+      '#/dashboard/scorecards-and-votes'
+    );
+  });
+
+  it('reserves no blank space for the summary once figures are on the page', async () => {
+    const { screen } = await renderShell();
+    assert.doesNotMatch(screen.getByText('Two lines of summary.').closest('p')?.className ?? '', /min-h/);
+  });
+});

@@ -1,10 +1,12 @@
 import { Building2, UserCheck } from 'lucide-react';
-import { archetypeForNodeKind } from '../../../hooks/useConnectionTracer';
 import type { GraphNeighborhoodAnalysis } from '../../../types/graph';
-import { CivicLink } from '../../CivicLink';
 import { AsyncState } from '../../ui/AsyncState';
 import { CardWell } from '../../ui/Card';
 import { StatusBadge } from '../../ui/StatusBadge';
+import {
+  isOrganizationKind,
+  TracerNodeLink,
+} from './TracerNodeLink';
 
 interface TracerKeystonesTabProps {
   displayAnchor: string;
@@ -52,11 +54,11 @@ export function TracerKeystonesTab({
       ) : (
         <>
           <p className="mb-3 text-xs text-ink-secondary">
-            People and organizations directly linked to {displayAnchor} that also connect to the widest set of outside institutions.
+            People and organizations directly linked to {displayAnchor} that also connect to at least two outside records. The order favors connectors with few other ties, so it is not a ranking by number of outside links.
           </p>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             {analysis.keystoneBridges.map((kb) => {
-              const isOrg = kb.node.kind.toLowerCase().includes('org');
+              const isOrg = isOrganizationKind(kb.node.kind);
               return (
                 <CardWell
                   key={kb.node.id}
@@ -76,13 +78,9 @@ export function TracerKeystonesTab({
                           )}
                         </span>
                         <div className="min-w-0">
-                          <CivicLink
-                            text={kb.node.label}
-                            explicitArchetype={archetypeForNodeKind(
-                              kb.node.kind,
-                              { label: kb.node.label, rel: kb.roleAtAnchor }
-                            )}
-                            explicitKey={kb.node.id}
+                          <TracerNodeLink
+                            node={kb.node}
+                            destinations={analysis.destinations}
                             className="text-sm font-semibold text-ink leading-snug block"
                           />
                           <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-ink-secondary">
@@ -113,13 +111,9 @@ export function TracerKeystonesTab({
                               key={conn.id}
                               className="flex items-baseline justify-between gap-2 text-xs"
                             >
-                              <CivicLink
-                                text={conn.label}
-                                explicitArchetype={archetypeForNodeKind(
-                                  conn.kind,
-                                  { label: conn.label, rel: conn.relationshipLabel }
-                                )}
-                                explicitKey={conn.id}
+                              <TracerNodeLink
+                                node={conn}
+                                destinations={analysis.destinations}
                                 className="font-medium text-ink leading-snug"
                               />
                               <span className="shrink-0 text-xs text-ink-muted">

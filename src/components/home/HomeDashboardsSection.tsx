@@ -1,4 +1,4 @@
-import { useMemo, useState, type RefObject } from 'react';
+import { useMemo, type RefObject } from 'react';
 import { Code2, RotateCcw } from 'lucide-react';
 import {
   DASHBOARD_CATALOG_26,
@@ -7,7 +7,7 @@ import {
   getDashboardCatalogEntry,
   type DashboardGroupId,
 } from '../../data/dashboardCatalog';
-import type { InsightPillar } from '../../types/navigation';
+import { useUrlWidgetParam } from '../../hooks/useUrlWidgetParams';
 import type { InsightDashboard } from '../../types/entities';
 import { buildProposeDashboardGithubUrl } from '../../utils/aiPromptBuilder';
 import { AsyncState } from '../ui/AsyncState';
@@ -19,6 +19,7 @@ import { Notice } from '../ui/Notice';
 import { HomeDashboardCard } from './HomeDashboardCard';
 
 const PROPOSE_DASHBOARD_URL = buildProposeDashboardGithubUrl();
+const GROUP_URL_PARAM = 'tb_home_group';
 
 interface HomeDashboardsSectionProps {
   insights: InsightDashboard[];
@@ -28,8 +29,6 @@ interface HomeDashboardsSectionProps {
   insightsRetryable?: boolean;
   failedInsightCount: number;
   onRetryInsights: () => void;
-  activePillar: 'all' | InsightPillar;
-  onChangePillar: (pillar: 'all' | InsightPillar) => void;
   showAllInsights: boolean;
   onChangeShowAllInsights: (show: boolean) => void;
   onOpenInsight: (insight: InsightDashboard) => void;
@@ -45,7 +44,6 @@ function resolveGroupForInsight(insight: InsightDashboard): DashboardGroupId | n
 function buildFallbackCardInsight(entry: (typeof DASHBOARD_CATALOG_26)[number]): InsightDashboard {
   return {
     id: entry.slug,
-    taskId: entry.slug,
     pillar: 'fiscal',
     kicker: DASHBOARD_GROUP_BY_ID.get(entry.groupId)?.shortTitle ?? 'Dashboard',
     accentClass: 'text-ink-secondary',
@@ -178,7 +176,9 @@ export function HomeDashboardsSection({
   onOpenAiDialog,
   aiTriggerRef,
 }: HomeDashboardsSectionProps) {
-  const [activeGroup, setActiveGroup] = useState<'all' | DashboardGroupId>('all');
+  const [groupParam, setActiveGroup] = useUrlWidgetParam(GROUP_URL_PARAM, 'all');
+  const activeGroupDef = DASHBOARD_GROUPS.find((group) => group.id === groupParam);
+  const activeGroup: 'all' | DashboardGroupId = activeGroupDef?.id ?? 'all';
 
   const catalogBySlug = useMemo(() => {
     const insightsByKey = new Map<string, InsightDashboard>();
@@ -228,8 +228,6 @@ export function HomeDashboardsSection({
     setActiveGroup('all');
     onChangeShowAllInsights(false);
   };
-
-  const activeGroupDef = activeGroup !== 'all' ? DASHBOARD_GROUP_BY_ID.get(activeGroup) : undefined;
 
   return (
     <section

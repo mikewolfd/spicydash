@@ -1,50 +1,68 @@
-import type { EntityArchetypeId } from '../../../types/navigation.ts';
-import { queryLivingLawLineage } from '../../graph/graphQueries.ts';
-import {
-  topFilterOptions,
-  type ExplorerDataset,
-  type ExplorerRow,
-} from '../explorerCore.ts';
+import { mergeCompatiblePopularActRows } from '../../../utils/popularActsMerge.ts';
+import { citeUsCode, formatStatutesAtLarge } from '../../graph/graphIndexBuilders.ts';
+import { getMultiCatalogData } from '../../graph/graphStore.ts';
+import type { RefspecPopularActRow } from '../../graph/graphTypes.ts';
+import type { ExplorerDataset, ExplorerRow } from '../explorerCore.ts';
+
+const NOT_LISTED = 'Not listed';
+
+/** "95-217" is a public law number; "1935:531" is chapter 531 of the laws of 1935, the older way. */
+function enactmentCitation(act: RefspecPopularActRow): string {
+  const chapter = act.table3_key.match(/^(\d{4}):(\d+)$/);
+  return chapter ? `${chapter[1]}, ch. ${chapter[2]}` : act.table3_key;
+}
+
+/** Every named law, those with the most citations first, then by name. */
+export function transformPopularActRows(acts: RefspecPopularActRow[]): ExplorerRow[] {
+  return mergeCompatiblePopularActRows(acts)
+    .map((act) => {
+      const citations = [citeUsCode(act), formatStatutesAtLarge(act), enactmentCitation(act)];
+      return { act, citations, known: citations.filter(Boolean).length };
+    })
+    .sort((a, b) => b.known - a.known || a.act.name.localeCompare(b.act.name))
+    .map(({ act, citations: [usc, stat, publicLaw] }, i): ExplorerRow => ({
+      id: `law-${i}`,
+      _filterVal: act.usc_title ? `Title ${act.usc_title}` : 'No U.S. Code title listed',
+      cells: {
+        name: act.name,
+        usc: usc || NOT_LISTED,
+        stat: stat || NOT_LISTED,
+        table3: publicLaw || NOT_LISTED,
+      },
+      ...(act.see_also ? { cellSubtext: { name: `See: ${act.see_also}` } } : {}),
+      cellDestinations: {
+        name: { kind: 'archetype', archetype: 'popular-act', key: act.name },
+      },
+      sortValues: { usc, stat, table3: publicLaw },
+    }));
+}
+
+function codeTitleOptions(rows: ExplorerRow[]) {
+  const counts = new Map<string, number>();
+  for (const { _filterVal: value = '' } of rows) counts.set(value, (counts.get(value) ?? 0) + 1);
+  return Array.from(counts)
+    .sort((a, b) => Number(a[0].startsWith('No')) - Number(b[0].startsWith('No')) || a[0].localeCompare(b[0], 'en-US', { numeric: true }))
+    .map(([value, count]) => ({ value, label: `${value} (${count.toLocaleString('en-US')})`, count }));
+}
 
 export async function loadPopularActChurnExplorer(): Promise<ExplorerDataset> {
-  const res = await queryLivingLawLineage('', 60);
-  const rows: ExplorerRow[] = res.items.map((item, i) => ({
-    id: `law-${i}`,
-    _filterVal: item.uscTitle ? `Title ${item.uscTitle}` : 'Other',
-    cells: {
-      name: item.name,
-      usc:
-        item.uscTitle && item.uscSection
-          ? `${item.uscTitle} U.S.C. § ${item.uscSection}`
-          : item.uscTitle
-            ? `Title ${item.uscTitle}`
-            : '—',
-      stat: item.statutesAtLarge || '—',
-      table3: item.table3Key || '—',
-    },
-    cellDestinations: {
-      name: {
-        kind: 'archetype' as const,
-        archetype: 'popular-act' as EntityArchetypeId,
-        key: item.name,
-      },
-    },
-  }));
+  const { popularActs } = await getMultiCatalogData();
+  const rows = transformPopularActRows(popularActs);
   return {
     title: 'Look up federal laws by popular name',
-    subtitle: 'Search federal statutes by popular name, U.S. Code title, or Statutes at Large citation.',
+    subtitle: 'Search federal laws by the name people use, by U.S. Code title, or by Statutes at Large citation.',
     searchPlaceholder: 'Search any law (e.g. Clean Water Act, Social Security, Title 42)…',
     sourceTable: 'refspec.popular_acts',
     activeTab: 'default',
     filterLabel: 'U.S. Code title',
-    filterOptions: topFilterOptions(rows.map((r) => r._filterVal || '')),
-    sourceTotalRows: res.totalPopularActs,
-    scannedRows: rows.length,
+    filterOptions: codeTitleOptions(rows),
+    sourceTotalRows: popularActs.length,
+    scannedRows: popularActs.length,
     columns: [
       { key: 'name', label: 'Popular act name' },
       { key: 'usc', label: 'U.S. Code citation', mono: true, officialIdType: 'usc' },
       { key: 'stat', label: 'Statutes at Large', mono: true, officialIdType: 'stat' },
-      { key: 'table3', label: 'Public law or Table III', mono: true, officialIdType: 'plaw' },
+      { key: 'table3', label: 'Public law or chapter', mono: true, officialIdType: 'plaw' },
     ],
     rows,
   };

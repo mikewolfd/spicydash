@@ -32,6 +32,37 @@ describe('userSafeError & fetchApiJson', () => {
     }
   });
 
+  it('replaces error text it does not recognise as our own copy', () => {
+    const internal = [
+      "Cannot read properties of undefined (reading 'rows')",
+      'ENOENT: no such file or directory, open /srv/x.parquet',
+      'read ECONNRESET',
+      'parquet column not found: name',
+      'Incomplete release table congress_bills',
+      'Live table "nope" not found in DDK catalog manifest.',
+      'insight.stats is not iterable',
+      'Maximum call stack size exceeded',
+      'Request to https://data.spicygov.ai/x failed.',
+    ];
+    for (const raw of internal) {
+      assert.equal(
+        sanitizeUserErrorText(raw, 'this record'),
+        'Couldn’t load this record. Check your connection and try again.'
+      );
+    }
+  });
+
+  it('keeps messages written for readers', () => {
+    const written = [
+      classifyFetchError(new TypeError('Failed to fetch'), 'policy-area topics').userMessage,
+      classifyFetchError(new Error('timeout'), 'shared connections').userMessage,
+      new ApiError('We couldn’t find this public record.', { kind: 'not-found', retryable: false }).message,
+      'Try reloading this view or returning to the home page.',
+      'No official policy area matches “C000127”. Browse the 32 areas, or search again.',
+    ];
+    for (const text of written) assert.equal(sanitizeUserErrorText(text), text);
+  });
+
   it('classifies 404 and 400 responses as non-retryable without leaking status codes', async () => {
     for (const status of [400, 404]) {
       globalThis.fetch = (async () =>

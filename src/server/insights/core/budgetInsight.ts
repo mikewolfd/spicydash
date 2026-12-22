@@ -3,6 +3,7 @@ import type {
   DataTableRow,
 } from '../../../types/visualizations.ts';
 import type { InsightDashboard } from '../../../types/entities.ts';
+import { formatOrdinal } from '../../../utils/civicPrimitives.ts';
 import { computeYoYPercent } from '../../../utils/chartMath.ts';
 import { formatUsdCompact } from '../../../utils/formatters.ts';
 import { composeCongressBillUrl } from '../../../utils/officialUrlComposer.ts';
@@ -17,27 +18,29 @@ import {
   type LiveBuildContext,
   type TreasuryDebtRow,
 } from './coreTypes.ts';
+import { scaledUsdChart, usdStat, type KeyedStat } from '../insightStats.ts';
 
+/** Amounts for one fiscal year, in billions of dollars. */
 interface FyBudgetEntry {
   outlayTotal: number;
   mandatory: number;
   socialSecurity: number;
   medicare: number;
   medicaid: number;
-  otherMandatory: number;
   discretionary: number;
   defense: number;
   nondefense: number;
   netInterest: number;
   revenueTotal: number;
-  deficit: number;
+  /** Published deficit as a share of GDP, in percent, when the source gives one. */
   deficitPctGdp: number | null;
   gdp: number;
   indivTax: number;
   payrollTax: number;
   corpTax: number;
-  customsTax: number;
 }
+
+type BudgetAmountKey = Exclude<keyof FyBudgetEntry, 'deficitPctGdp' | 'gdp'>;
 
 function emptyFyBudgetEntry(): FyBudgetEntry {
   return {
@@ -46,249 +49,251 @@ function emptyFyBudgetEntry(): FyBudgetEntry {
     socialSecurity: 0,
     medicare: 0,
     medicaid: 0,
-    otherMandatory: 0,
     discretionary: 0,
     defense: 0,
     nondefense: 0,
     netInterest: 0,
     revenueTotal: 0,
-    deficit: 0,
     deficitPctGdp: null,
     gdp: 0,
     indivTax: 0,
     payrollTax: 0,
     corpTax: 0,
-    customsTax: 0,
+  };
+}
+
+function entryFor(byFy: Map<number, FyBudgetEntry>, fy: number): FyBudgetEntry {
+  const entry = byFy.get(fy) ?? emptyFyBudgetEntry();
+  byFy.set(fy, entry);
+  return entry;
+}
+
+const HISTORICAL_VARIABLES: Readonly<Record<string, BudgetAmountKey>> = {
+  outlays: 'outlayTotal',
+  revenues: 'revenueTotal',
+  outlays_net_interest: 'netInterest',
+  mand_total: 'mandatory',
+  mand_social_security: 'socialSecurity',
+  mand_medicare: 'medicare',
+  mand_medicaid: 'medicaid',
+  disc_total: 'discretionary',
+  disc_defense: 'defense',
+  disc_nondefense: 'nondefense',
+  rev_individual_income: 'indivTax',
+  rev_payroll: 'payrollTax',
+  rev_corporate_income: 'corpTax',
+};
+
+const GDP_SHARE_UNITS = new Set(['% of gdp', 'percent_of_gdp']);
+const DEFICIT_SHARE_VARIABLES = new Set(['deficit_total_gdp_share', 'deficit_total']);
+
+function readHistoricalBudget(rows: CboHistoricalBudgetRow[]): {
+  byFy: Map<number, FyBudgetEntry>;
+  vintage: string;
+} {
+  const byFy = new Map<number, FyBudgetEntry>();
+  const vintage = rows
+    .map((r) => String(r.vintage ?? '').trim())
+    .reduce((latest, v) => (v > latest ? v : latest), '');
+  for (const r of rows) {
+    if (String(r.vintage ?? '').trim() !== vintage) continue;
+    const fy = Number(String(r.date ?? '').trim().match(/^FY(\d{4})$/i)?.[1] ?? 0);
+    if (fy < 1990 || r.value == null) continue;
+    const unit = String(r.unit ?? '').trim().toLowerCase();
+    const variable = String(r.variable ?? '').trim().toLowerCase();
+    if (GDP_SHARE_UNITS.has(unit) && DEFICIT_SHARE_VARIABLES.has(variable)) {
+      // CBO prints a deficit as a negative share.
+      entryFor(byFy, fy).deficitPctGdp = -toNum(r.value);
+    } else if (unit === 'billions_of_dollars' && HISTORICAL_VARIABLES[variable]) {
+      entryFor(byFy, fy)[HISTORICAL_VARIABLES[variable]] = toNum(r.value);
+    }
+  }
+  return { byFy, vintage };
+}
+
+const EVAL_REVENUE_CATEGORIES: Readonly<Record<string, BudgetAmountKey>> = {
+  Total: 'revenueTotal',
+  'Individual Income Taxes': 'indivTax',
+  'Payroll Taxes': 'payrollTax',
+  'Corporate Income Taxes': 'corpTax',
+};
+
+const EVAL_OUTLAY_SUBCATEGORIES: Readonly<Record<string, BudgetAmountKey>> = {
+  'Social Security': 'socialSecurity',
+  Medicare: 'medicare',
+  Medicaid: 'medicaid',
+  'Defense Discretionary': 'defense',
+  'Nondefense Discretionary': 'nondefense',
+};
+
+const EVAL_OUTLAY_TOTALS: Readonly<Record<string, BudgetAmountKey>> = {
+  'Total|Total': 'outlayTotal',
+  'Mandatory|Total Mandatory': 'mandatory',
+  'Mandatory|Total': 'mandatory',
+  'Discretionary|Total Discretionary': 'discretionary',
+  'Discretionary|Total': 'discretionary',
+};
+
+function evalActualKey(row: CboEvalActualRow): BudgetAmountKey | undefined {
+  const category = String(row.category ?? '').trim();
+  const subcategory = String(row.subcategory ?? '').trim();
+  if (row.component === 'revenue') return EVAL_REVENUE_CATEGORIES[category];
+  if (row.component !== 'outlay') return undefined;
+  if (category === 'Net Interest') return 'netInterest';
+  return EVAL_OUTLAY_TOTALS[`${category}|${subcategory}`] ?? EVAL_OUTLAY_SUBCATEGORIES[subcategory];
+}
+
+function readEvalActuals(rows: CboEvalActualRow[]): Map<number, FyBudgetEntry> {
+  const byFy = new Map<number, FyBudgetEntry>();
+  for (const r of rows) {
+    const fy = Math.round(toNum(r.fiscal_year));
+    if (fy < 1990) continue;
+    const entry = entryFor(byFy, fy);
+    entry.gdp = Math.max(entry.gdp, toNum(r.gdp_billions));
+    const key = evalActualKey(r);
+    if (key) entry[key] = toNum(r.actual_value_billions);
+  }
+  return byFy;
+}
+
+/** One complete fiscal year with every derived amount and share worked out once. */
+interface FiscalYear {
+  fy: number;
+  entry: FyBudgetEntry;
+  outlaysUsd: number;
+  revenueUsd: number;
+  interestUsd: number;
+  /** Positive when the government spent more than it collected. */
+  deficitUsd: number;
+  /** "$1.78T deficit" or "$236B surplus". */
+  balanceText: string;
+  /** "5.8% of GDP", or empty when neither the share nor GDP is available. */
+  gdpShareText: string;
+  outlayPct: (billions: number) => number;
+  revenuePct: (billions: number) => number;
+}
+
+function toFiscalYear(fy: number, entry: FyBudgetEntry): FiscalYear {
+  const deficitB = entry.outlayTotal - entry.revenueTotal;
+  const pctGdp =
+    entry.deficitPctGdp ?? (entry.gdp > 0 ? (deficitB / entry.gdp) * 100 : null);
+  const share = (whole: number) => (billions: number) => Math.round((billions / whole) * 100);
+  return {
+    fy,
+    entry,
+    outlaysUsd: entry.outlayTotal * 1e9,
+    revenueUsd: entry.revenueTotal * 1e9,
+    interestUsd: entry.netInterest * 1e9,
+    deficitUsd: deficitB * 1e9,
+    balanceText: `${formatUsdCompact(Math.abs(deficitB) * 1e9)} ${deficitB >= 0 ? 'deficit' : 'surplus'}`,
+    gdpShareText: pctGdp == null ? '' : `${Math.abs(pctGdp).toFixed(1)}% of GDP`,
+    outlayPct: share(entry.outlayTotal),
+    revenuePct: share(entry.revenueTotal),
   };
 }
 
 function aggregateBudgetYears(
   evalActuals: CboEvalActualRow[],
   historicalBudget: CboHistoricalBudgetRow[]
-): {
-  completeYears: [number, FyBudgetEntry][];
-  usedHistoricalBudget: boolean;
-  activeVintage: string;
-} {
-  const byFy = new Map<number, FyBudgetEntry>();
-  let usedHistoricalBudget = false;
-  let activeVintage = '';
+): { completeYears: FiscalYear[]; usedHistoricalBudget: boolean; activeVintage: string } {
+  const complete = (byFy: Map<number, FyBudgetEntry>): FiscalYear[] =>
+    [...byFy.entries()]
+      .filter(([, v]) => v.outlayTotal > 0 && v.revenueTotal > 0)
+      .sort((a, b) => a[0] - b[0])
+      .map(([fy, entry]) => toFiscalYear(fy, entry));
 
-  if (historicalBudget.length > 0) {
-    const vintages = [
-      ...new Set(
-        historicalBudget
-          .map((r) => String(r.vintage ?? '').trim())
-          .filter(Boolean)
-      ),
-    ].sort();
-    activeVintage = vintages[vintages.length - 1] ?? '';
-
-    for (const r of historicalBudget) {
-      if (activeVintage && String(r.vintage ?? '').trim() !== activeVintage) {
-        continue;
-      }
-      const dateStr = String(r.date ?? '').trim();
-      const fyMatch = dateStr.match(/^FY(\d{4})$/i);
-      if (!fyMatch) continue;
-      const fy = Number(fyMatch[1]);
-      if (fy < 1990) continue;
-
-      const unit = String(r.unit ?? '').trim().toLowerCase();
-      const variable = String(r.variable ?? '').trim().toLowerCase();
-      const val = toNum(r.value);
-
-      let entry = byFy.get(fy);
-      if (!entry) {
-        entry = emptyFyBudgetEntry();
-        byFy.set(fy, entry);
-      }
-
-      if (unit === 'percent_of_gdp') {
-        if (variable === 'deficit_total') entry.deficitPctGdp = Math.abs(val);
-        continue;
-      }
-      if (unit !== 'billions_of_dollars') continue;
-
-      if (variable === 'outlays') entry.outlayTotal = val;
-      else if (variable === 'revenues') entry.revenueTotal = val;
-      else if (variable === 'deficit_total') entry.deficit = Math.abs(val);
-      else if (variable === 'outlays_net_interest') entry.netInterest = val;
-      else if (variable === 'mand_total') entry.mandatory = val;
-      else if (variable === 'mand_social_security') entry.socialSecurity = val;
-      else if (variable === 'mand_medicare') entry.medicare = val;
-      else if (variable === 'mand_medicaid') entry.medicaid = val;
-      else if (variable === 'disc_total') entry.discretionary = val;
-      else if (variable === 'disc_defense') entry.defense = val;
-      else if (variable === 'disc_nondefense') entry.nondefense = val;
-      else if (variable === 'rev_individual_income') entry.indivTax = val;
-      else if (variable === 'rev_payroll') entry.payrollTax = val;
-      else if (variable === 'rev_corporate_income') entry.corpTax = val;
-      else if (variable === 'rev_customs') entry.customsTax = val;
-    }
-
-    const histComplete = [...byFy.values()].some(
-      (v) => v.outlayTotal > 0 && v.revenueTotal > 0
-    );
-    if (histComplete) {
-      usedHistoricalBudget = true;
-    } else {
-      byFy.clear();
-    }
+  const historical = readHistoricalBudget(historicalBudget);
+  const historicalYears = complete(historical.byFy);
+  if (historicalYears.length > 0) {
+    return {
+      completeYears: historicalYears,
+      usedHistoricalBudget: true,
+      activeVintage: historical.vintage,
+    };
   }
-
-  if (!usedHistoricalBudget) {
-    for (const r of evalActuals) {
-      const fy = Math.round(toNum(r.fiscal_year));
-      if (fy < 1990) continue;
-
-      let entry = byFy.get(fy);
-      if (!entry) {
-        entry = emptyFyBudgetEntry();
-        byFy.set(fy, entry);
-      }
-
-      const val = toNum(r.actual_value_billions);
-      const gdp = toNum(r.gdp_billions);
-      if (gdp > entry.gdp) entry.gdp = gdp;
-
-      const comp = String(r.component ?? '').trim();
-      const cat = String(r.category ?? '').trim();
-      const sub = String(r.subcategory ?? '').trim();
-
-      if (comp === 'outlay' && cat === 'Total' && sub === 'Total') entry.outlayTotal = val;
-      else if (comp === 'outlay' && cat === 'Mandatory' && (sub === 'Total Mandatory' || sub === 'Total')) entry.mandatory = val;
-      else if (comp === 'outlay' && sub === 'Social Security') entry.socialSecurity = val;
-      else if (comp === 'outlay' && sub === 'Medicare') entry.medicare = val;
-      else if (comp === 'outlay' && sub === 'Medicaid') entry.medicaid = val;
-      else if (comp === 'outlay' && sub === 'Other Mandatory') entry.otherMandatory = val;
-      else if (comp === 'outlay' && cat === 'Discretionary' && (sub === 'Total Discretionary' || sub === 'Total')) entry.discretionary = val;
-      else if (comp === 'outlay' && sub === 'Defense Discretionary') entry.defense = val;
-      else if (comp === 'outlay' && sub === 'Nondefense Discretionary') entry.nondefense = val;
-      else if (comp === 'outlay' && cat === 'Net Interest') entry.netInterest = val;
-      else if (comp === 'revenue' && cat === 'Total' && sub === 'Total') entry.revenueTotal = val;
-      else if (comp === 'deficit' && cat === 'Total') entry.deficit = Math.abs(val);
-      else if (comp === 'revenue' && cat === 'Individual Income Taxes') entry.indivTax = val;
-      else if (comp === 'revenue' && cat === 'Payroll Taxes') entry.payrollTax = val;
-      else if (comp === 'revenue' && cat === 'Corporate Income Taxes') entry.corpTax = val;
-      else if (comp === 'revenue' && cat === 'Customs Duties') entry.customsTax = val;
-    }
-  }
-
-  const completeYears = [...byFy.entries()]
-    .filter(([, v]) => v.outlayTotal > 0 && v.revenueTotal > 0)
-    .sort((a, b) => a[0] - b[0]);
-
-  return { completeYears, usedHistoricalBudget, activeVintage };
+  return {
+    completeYears: complete(readEvalActuals(evalActuals)),
+    usedHistoricalBudget: false,
+    activeVintage: '',
+  };
 }
 
 function buildBudgetSpendingItems(params: {
-  latestFy: number;
-  latest: FyBudgetEntry;
+  year: FiscalYear;
   cboSourceTable: string;
   hasFullSplit: boolean;
-  hasDebt: boolean;
-  debtLabel: string;
-  debtDateStr: string;
+  debtNote: string;
 }) {
-  const { latestFy, latest, cboSourceTable, hasFullSplit, hasDebt, debtLabel, debtDateStr } = params;
-  const interestUsd = latest.netInterest * 1e9;
-  const mandatoryUsd = latest.mandatory * 1e9;
-  const discUsd = latest.discretionary * 1e9;
-  const ssUsd = latest.socialSecurity * 1e9;
-  const medicareUsd = latest.medicare * 1e9;
-  const medicaidUsd = latest.medicaid * 1e9;
-  const defenseUsd = latest.defense * 1e9;
-  const nondefenseUsd = latest.nondefense * 1e9;
-  const payrollTaxUsd = latest.payrollTax * 1e9;
-  const earnedBenefitsB = latest.socialSecurity + latest.medicare;
-  const medicaidAndOtherMandB = Math.max(0, latest.mandatory - earnedBenefitsB);
-  const medicaidAndOtherMandUsd = medicaidAndOtherMandB * 1e9;
-
-  const mandPct = Math.round((latest.mandatory / latest.outlayTotal) * 100);
-  const ssPct = Math.round((latest.socialSecurity / latest.outlayTotal) * 100);
-  const medicarePct = Math.round((latest.medicare / latest.outlayTotal) * 100);
-  const medicaidOtherPct = Math.max(0, Math.round((medicaidAndOtherMandB / latest.outlayTotal) * 100));
-  const discPct = Math.round((latest.discretionary / latest.outlayTotal) * 100);
-  const defensePct = Math.round((latest.defense / latest.outlayTotal) * 100);
-  const nondefensePct = Math.round((latest.nondefense / latest.outlayTotal) * 100);
-  const intPct = Math.round((latest.netInterest / latest.outlayTotal) * 100);
+  const { year, cboSourceTable, hasFullSplit, debtNote } = params;
+  const { fy: latestFy, entry: latest, outlayPct } = year;
+  const otherMandatoryB = Math.max(0, latest.mandatory - latest.socialSecurity - latest.medicare);
+  const interestItem = {
+    label: 'Net interest on federal debt',
+    amountUsd: year.interestUsd,
+    sharePct: outlayPct(latest.netInterest),
+    sourceLabel: `FY ${latestFy} net interest outlays.${debtNote}`,
+    filingRef: `${cboSourceTable} · FY${latestFy} · Net Interest`,
+  };
 
   if (hasFullSplit) {
     return [
       {
         label: 'Social Security (mandatory)',
         destination: { kind: 'archetype', archetype: 'atlas-concept', key: 'Social Security' } as const,
-        amountUsd: ssUsd,
-        sharePct: ssPct,
-        sourceLabel: `Earned benefits funded by payroll taxes${payrollTaxUsd > 0 ? ` (FY ${latestFy} payroll tax receipts: ${formatUsdCompact(payrollTaxUsd)})` : ''}.`,
+        amountUsd: latest.socialSecurity * 1e9,
+        sharePct: outlayPct(latest.socialSecurity),
+        sourceLabel: `Earned benefits funded by payroll taxes${latest.payrollTax > 0 ? ` (FY ${latestFy} payroll tax receipts: ${formatUsdCompact(latest.payrollTax * 1e9)})` : ''}.`,
         filingRef: `${cboSourceTable} · FY${latestFy} · Social Security`,
       },
       {
         label: 'Medicare (mandatory)',
         destination: { kind: 'archetype', archetype: 'atlas-concept', key: 'Medicare' } as const,
-        amountUsd: medicareUsd,
-        sharePct: medicarePct,
+        amountUsd: latest.medicare * 1e9,
+        sharePct: outlayPct(latest.medicare),
         sourceLabel: 'Hospital care (Part A) via payroll taxes; Part B and Part D via premiums and general revenues.',
         filingRef: `${cboSourceTable} · FY${latestFy} · Medicare`,
       },
       {
         label: 'Medicaid and other mandatory (net of offsetting receipts)',
-        amountUsd: medicaidAndOtherMandUsd,
-        sharePct: medicaidOtherPct,
-        sourceLabel: `Medicaid (${formatUsdCompact(medicaidUsd)}), income security, veterans benefits, federal retirement, and other mandatory programs net of offsetting receipts.`,
+        amountUsd: otherMandatoryB * 1e9,
+        sharePct: outlayPct(otherMandatoryB),
+        sourceLabel: `Medicaid (${formatUsdCompact(latest.medicaid * 1e9)}), income security, veterans benefits, federal retirement, and other mandatory programs net of offsetting receipts.`,
         filingRef: `${cboSourceTable} · FY${latestFy} · Other Mandatory`,
       },
       {
         label: 'National defense (discretionary)',
-        amountUsd: defenseUsd,
-        sharePct: defensePct,
+        amountUsd: latest.defense * 1e9,
+        sharePct: outlayPct(latest.defense),
         sourceLabel: 'Annually appropriated defense spending.',
         filingRef: `${cboSourceTable} · FY${latestFy} · Defense`,
       },
       {
         label: 'Nondefense discretionary',
-        amountUsd: nondefenseUsd,
-        sharePct: nondefensePct,
+        amountUsd: latest.nondefense * 1e9,
+        sharePct: outlayPct(latest.nondefense),
         sourceLabel: 'Annually appropriated civilian agencies, courts, highways, VA healthcare, and research.',
         filingRef: `${cboSourceTable} · FY${latestFy} · Nondefense`,
       },
-      {
-        label: 'Net interest on federal debt',
-        amountUsd: interestUsd,
-        sharePct: intPct,
-        sourceLabel: hasDebt
-          ? `FY ${latestFy} net interest outlays. Separate daily Treasury gross debt stood at ${debtLabel} on ${debtDateStr}.`
-          : `FY ${latestFy} net interest outlays.`,
-        filingRef: `${cboSourceTable} · FY${latestFy} · Net Interest`,
-      },
+      interestItem,
     ];
   }
 
   return [
     {
       label: 'Mandatory programs',
-      amountUsd: mandatoryUsd,
-      sharePct: mandPct,
+      amountUsd: latest.mandatory * 1e9,
+      sharePct: outlayPct(latest.mandatory),
       sourceLabel: 'Social Security, Medicare, Medicaid, and other standing-law programs.',
       filingRef: `${cboSourceTable} · FY${latestFy} · Mandatory`,
     },
     {
       label: 'Discretionary budgets',
-      amountUsd: discUsd,
-      sharePct: discPct,
+      amountUsd: latest.discretionary * 1e9,
+      sharePct: outlayPct(latest.discretionary),
       sourceLabel: 'Defense and civilian agency budgets appropriated annually.',
       filingRef: `${cboSourceTable} · FY${latestFy} · Discretionary`,
     },
-    {
-      label: 'Net interest on federal debt',
-      amountUsd: interestUsd,
-      sharePct: intPct,
-      sourceLabel: hasDebt
-        ? `FY ${latestFy} net interest outlays. Separate daily Treasury gross debt stood at ${debtLabel} on ${debtDateStr}.`
-        : `FY ${latestFy} net interest outlays.`,
-      filingRef: `${cboSourceTable} · FY${latestFy} · Net Interest`,
-    },
+    interestItem,
   ];
 }
 
@@ -312,8 +317,8 @@ function buildBudgetCostEstimateRows(costEstimates: CboCostEstimateRow[]): DataT
       cells: {
         bill: titleStr,
         stage: descStr,
-        congress: b.congress ? `${b.congress}th` : 'Recent',
-        published: pubIso || '—',
+        congress: b.congress ? formatOrdinal(b.congress) : 'Not listed',
+        published: pubIso || 'Undated',
       },
       cellHrefs: congressUrl
         ? {
@@ -333,6 +338,157 @@ function buildBudgetCostEstimateRows(costEstimates: CboCostEstimateRow[]): DataT
   });
 }
 
+interface FederalDebt {
+  totalUsd: number;
+  publicUsd: number;
+  asOf: string;
+  asOfLabel: string;
+}
+
+function latestFederalDebt(debtObs: TreasuryDebtRow[]): FederalDebt | null {
+  const latest = [...debtObs]
+    .filter((d) => toNum(d.total_debt_usd) > 0 && toIsoDate(d.record_date))
+    .sort((a, b) => toIsoDate(b.record_date).localeCompare(toIsoDate(a.record_date)))[0];
+  if (!latest) return null;
+  const asOf = toIsoDate(latest.record_date);
+  return {
+    totalUsd: toNum(latest.total_debt_usd),
+    publicUsd: toNum(latest.public_debt_usd),
+    asOf,
+    asOfLabel: formatShortDate(asOf),
+  };
+}
+
+/** Parts of a year's spending. A part with no source row is left out, never shown as $0. */
+function spendingBreakdown(entry: FyBudgetEntry): string | undefined {
+  const parts = (
+    [
+      ['Mandatory', entry.mandatory],
+      ['Discretionary', entry.discretionary],
+      ['Net interest', entry.netInterest],
+    ] as const
+  )
+    .filter(([, billions]) => billions > 0)
+    .map(([label, billions]) => `${label} ${formatUsdCompact(billions * 1e9)}`);
+  return parts.length > 0 ? `${parts.join(' · ')}.` : undefined;
+}
+
+function budgetChartPoints(years: FiscalYear[]): ComparisonPoint[] {
+  return years.map((year, idx) => {
+    const { entry } = year;
+    const previous = idx > 0 ? years[idx - 1].entry : null;
+    const yoy = previous ? computeYoYPercent(entry.outlayTotal, previous.outlayTotal) : null;
+    return {
+      label: `FY ${year.fy}`,
+      callout:
+        yoy != null
+          ? `${yoy >= 0 ? '+' : ''}${yoy.toFixed(1)}% spending`
+          : year.gdpShareText || 'First year shown',
+      meta: `${year.balanceText}${year.gdpShareText ? ` (${year.gdpShareText})` : ''}`,
+      primaryValue: Number((entry.outlayTotal / 1000).toFixed(2)),
+      primaryLabel: `${formatUsdCompact(year.outlaysUsd)} spending`,
+      secondaryValue: Number((entry.revenueTotal / 1000).toFixed(2)),
+      secondaryLabel: `${formatUsdCompact(year.revenueUsd)} revenue`,
+      lineValue: Number((year.deficitUsd / 1e12).toFixed(2)),
+      lineLabel: year.balanceText,
+      note: spendingBreakdown(entry),
+    };
+  });
+}
+
+function budgetPreview(year: FiscalYear, hasFullSplit: boolean): InsightDashboard['stackedPreview'] {
+  const { entry, outlayPct } = year;
+  const benefitsB = entry.socialSecurity + entry.medicare;
+  const segments: [label: string, billions: number, color: string][] = hasFullSplit
+    ? [
+        ['Social Security and Medicare', benefitsB, 'var(--color-chart-1)'],
+        ['Medicaid and other', Math.max(0, entry.mandatory - benefitsB), 'var(--color-chart-5)'],
+      ]
+    : [['mandatory', entry.mandatory, 'var(--color-chart-1)']];
+  segments.push(
+    ['discretionary', entry.discretionary, 'var(--color-chart-3)'],
+    ['interest', entry.netInterest, 'var(--color-chart-2)']
+  );
+  return segments.filter(([, billions]) => billions > 0).map(([label, billions, color]) => {
+    const pct = outlayPct(billions);
+    return { label: `${pct}% ${label}`, pct, color };
+  });
+}
+
+function budgetStats(
+  year: FiscalYear,
+  debt: FederalDebt | null,
+  sourceNote: string,
+  sourceTable: string
+): KeyedStat[] {
+  const period = `FY ${year.fy}`;
+  const share = year.gdpShareText ? `, or ${year.gdpShareText}` : '';
+  return [
+    usdStat({
+      key: 'outlays',
+      label: `${period} outlays`,
+      value: year.outlaysUsd,
+      periodLabel: period,
+      plainNote: `Total federal spending. ${sourceNote}.`,
+      stafferNote: `${sourceTable} · FY${year.fy}`,
+    }),
+    usdStat({
+      key: 'revenue',
+      label: `${period} revenue`,
+      value: year.revenueUsd,
+      periodLabel: period,
+      plainNote: `Leaves a ${year.balanceText}${share}.`,
+      stafferNote: `${sourceTable} · revenues`,
+    }),
+    ...(year.interestUsd > 0
+      ? [
+          usdStat({
+            key: 'net-interest',
+            label: `${period} net interest`,
+            value: year.interestUsd,
+            periodLabel: period,
+            plainNote: `${year.outlayPct(year.entry.netInterest)}% of ${period} spending`,
+            stafferNote: `${sourceTable} · net interest`,
+          }),
+        ]
+      : []),
+    ...(debt
+      ? [
+          usdStat({
+            key: 'gross-debt',
+            label: 'Treasury gross debt',
+            value: debt.totalUsd,
+            asOfDate: debt.asOf,
+            plainNote: `Total owed on ${debt.asOfLabel}${debt.publicUsd > 0 ? `, including ${formatUsdCompact(debt.publicUsd)} held by the public` : ''}.`,
+            scopeNote: 'Treasury daily figure, separate from the fiscal-year totals',
+            stafferNote: 'treasury_debt_observations · latest',
+          }),
+        ]
+      : []),
+  ];
+}
+
+function costEstimateTables(costEstimates: CboCostEstimateRow[]): InsightDashboard['tables'] {
+  const rows = buildBudgetCostEstimateRows(costEstimates);
+  if (rows.length === 0) return [];
+  const billCount = new Set(costEstimates.map((row) => row.bill_id).filter(Boolean)).size;
+  return [
+    {
+      id: 'cbo-recent-cost-estimates',
+      title: 'Recent CBO cost estimates',
+      subtitle: `The newest of ${costEstimates.length.toLocaleString('en-US')} estimates for ${billCount.toLocaleString('en-US')} bills. A bill can have several estimates.`,
+      sourceTable: 'cbo_cost_estimates',
+      columns: [
+        { key: 'bill', label: 'Legislation' },
+        { key: 'stage', label: 'CBO description' },
+        { key: 'congress', label: 'Congress', align: 'right', mono: true },
+        { key: 'published', label: 'Published', align: 'right', mono: true },
+      ],
+      rows,
+    },
+  ];
+}
+
 export function buildBudgetInsight(
   base: InsightDashboard,
   evalActuals: CboEvalActualRow[],
@@ -343,98 +499,34 @@ export function buildBudgetInsight(
 ): InsightDashboard {
   const { completeYears, usedHistoricalBudget, activeVintage } =
     aggregateBudgetYears(evalActuals, historicalBudget);
-  if (completeYears.length === 0) return base;
+  const latest = completeYears.at(-1);
+  if (!latest) return base;
 
-  const [latestFy, latest] = completeYears[completeYears.length - 1];
+  const { fy, entry } = latest;
   const recent5 = completeYears.slice(-5);
-  const cboSourceTable = usedHistoricalBudget
-    ? 'cbo_historical_budget'
-    : 'cbo_eval_actuals';
-  const cboVintageNote = activeVintage
-    ? `CBO historical budget (vintage ${activeVintage}, FY ${latestFy} actuals)`
-    : `CBO historical actuals (FY ${latestFy})`;
-
-  const sortedDebt = [...debtObs]
-    .filter((d) => toNum(d.total_debt_usd) > 0)
-    .sort((a, b) => toIsoDate(b.record_date).localeCompare(toIsoDate(a.record_date)));
-  const latestDebt = sortedDebt[0];
-  const totalDebtUsd = latestDebt ? toNum(latestDebt.total_debt_usd) : 0;
-  const publicDebtUsd = latestDebt ? toNum(latestDebt.public_debt_usd) : 0;
-  const debtDateIso = latestDebt ? toIsoDate(latestDebt.record_date) : '';
-  const debtDateStr = debtDateIso ? formatShortDate(debtDateIso) : ctx.updatedDate;
-
-  const outlaysUsd = latest.outlayTotal * 1e9;
-  const revUsd = latest.revenueTotal * 1e9;
-  const deficitUsd =
-    (latest.deficit > 0
-      ? latest.deficit
-      : Math.max(0, latest.outlayTotal - latest.revenueTotal)) * 1e9;
-  const interestUsd = latest.netInterest * 1e9;
-  const discUsd = latest.discretionary * 1e9;
-  const earnedBenefitsB = latest.socialSecurity + latest.medicare;
-  const medicaidAndOtherMandB = Math.max(0, latest.mandatory - earnedBenefitsB);
+  const sourceTable = usedHistoricalBudget ? 'cbo_historical_budget' : 'cbo_eval_actuals';
+  const sourceNote = `CBO historical actuals${activeVintage ? `, published ${activeVintage}` : ''}`;
+  const debt = latestFederalDebt(debtObs);
+  const debtNote = debt
+    ? ` Total federal debt was ${formatUsdCompact(debt.totalUsd)} on ${debt.asOfLabel}, a separate daily Treasury figure.`
+    : '';
   const hasFullSplit =
-    latest.socialSecurity > 0 &&
-    latest.medicare > 0 &&
-    latest.defense > 0 &&
-    latest.nondefense > 0;
-
-  const deficitPctGdpStr =
-    latest.deficitPctGdp != null
-      ? `${latest.deficitPctGdp.toFixed(1)}% GDP`
-      : latest.gdp > 0
-        ? `${((deficitUsd / 1e9 / latest.gdp) * 100).toFixed(1)}% GDP`
-        : '';
-  const mandPct = Math.round((latest.mandatory / latest.outlayTotal) * 100);
-  const earnedBenefitsPct = Math.round((earnedBenefitsB / latest.outlayTotal) * 100);
-  const medicaidOtherPct = Math.max(0, Math.round((medicaidAndOtherMandB / latest.outlayTotal) * 100));
-  const discPct = Math.round((latest.discretionary / latest.outlayTotal) * 100);
-  const intPct = Math.round((latest.netInterest / latest.outlayTotal) * 100);
-  const indivPct = latest.revenueTotal > 0 ? Math.round((latest.indivTax / latest.revenueTotal) * 100) : 0;
-  const payrollPct = latest.revenueTotal > 0 ? Math.round((latest.payrollTax / latest.revenueTotal) * 100) : 0;
-  const corpPct = latest.revenueTotal > 0 ? Math.round((latest.corpTax / latest.revenueTotal) * 100) : 0;
-
-  const chartPoints: ComparisonPoint[] = recent5.map(([fy, row], idx) => {
-    const defB =
-      row.deficit > 0 ? row.deficit : Math.max(0, row.outlayTotal - row.revenueTotal);
-    const gdpPct =
-      row.deficitPctGdp != null
-        ? `${row.deficitPctGdp.toFixed(1)}% GDP`
-        : row.gdp > 0
-          ? `${((defB / row.gdp) * 100).toFixed(1)}% GDP`
-          : '';
-    const prevRow = idx > 0 ? recent5[idx - 1][1] : null;
-    const yoy = prevRow ? computeYoYPercent(row.outlayTotal, prevRow.outlayTotal) : null;
-    const yoyLabel =
-      yoy != null ? `${yoy >= 0 ? '+' : ''}${yoy.toFixed(1)}% outlays` : gdpPct || 'Base year';
-
-    return {
-      label: `FY ${fy}`,
-      callout: yoyLabel,
-      meta: `Deficit ${formatUsdCompact(defB * 1e9)}${gdpPct ? ` (${gdpPct})` : ''}`,
-      primaryValue: Number((row.outlayTotal / 1000).toFixed(2)),
-      primaryLabel: `${formatUsdCompact(row.outlayTotal * 1e9)} outlays`,
-      secondaryValue: Number((row.revenueTotal / 1000).toFixed(2)),
-      secondaryLabel: `${formatUsdCompact(row.revenueTotal * 1e9)} revenue`,
-      lineValue: Number((defB / 1000).toFixed(2)),
-      lineLabel: formatUsdCompact(defB * 1e9),
-      note: `Mandatory ${formatUsdCompact(row.mandatory * 1e9)} · Discretionary ${formatUsdCompact(row.discretionary * 1e9)} · Net interest ${formatUsdCompact(row.netInterest * 1e9)}.`,
-    };
-  });
-
-  const distinctBillCount = new Set(costEstimates.map((row) => row.bill_id).filter(Boolean)).size;
-  const billRows = buildBudgetCostEstimateRows(costEstimates);
-  const debtLabel = totalDebtUsd > 0 ? formatUsdCompact(totalDebtUsd) : 'Unavailable';
-  const hasDebt = totalDebtUsd > 0;
-  const spendingItems = buildBudgetSpendingItems({
-    latestFy,
-    latest,
-    cboSourceTable,
-    hasFullSplit,
-    hasDebt,
-    debtLabel,
-    debtDateStr,
-  });
+    entry.socialSecurity > 0 && entry.medicare > 0 && entry.defense > 0 && entry.nondefense > 0;
+  const spent = formatUsdCompact(latest.outlaysUsd);
+  const collected = formatUsdCompact(latest.revenueUsd);
+  const gdpShare = latest.gdpShareText ? ` (${latest.gdpShareText})` : '';
+  const interest =
+    entry.netInterest > 0
+      ? `${formatUsdCompact(latest.interestUsd)} went to interest on the debt, ${latest.outlayPct(entry.netInterest)}% of spending.`
+      : null;
+  const discretionary =
+    entry.discretionary > 0
+      ? `Congress set ${formatUsdCompact(entry.discretionary * 1e9)} of it in yearly spending bills, ${latest.outlayPct(entry.discretionary)}% of spending. The rest follows standing law.`
+      : null;
+  const revenueMix =
+    entry.indivTax > 0
+      ? `Individual income taxes brought in ${latest.revenuePct(entry.indivTax)}% of revenue, payroll taxes ${latest.revenuePct(entry.payrollTax)}% and corporate income taxes ${latest.revenuePct(entry.corpTax)}%.`
+      : null;
 
   return {
     ...base,
@@ -442,106 +534,42 @@ export function buildBudgetInsight(
     dataSource: 'live',
     releaseId: ctx.releaseId,
     updatedDate: ctx.updatedDate,
-    cardHeadline: `FY ${latestFy} federal spending totaled ${formatUsdCompact(outlaysUsd)}`,
-    cardSummary: `CBO historical actuals for fiscal year ${latestFy} show ${formatUsdCompact(revUsd)} in revenue and a ${formatUsdCompact(deficitUsd)} deficit. Net interest accounted for ${formatUsdCompact(interestUsd)} of spending.`,
-    stackedPreview: hasFullSplit
-      ? [
-          { label: `${earnedBenefitsPct}% Social Security and Medicare`, pct: earnedBenefitsPct, color: 'var(--color-chart-1)' },
-          { label: `${medicaidOtherPct}% Medicaid and other`, pct: medicaidOtherPct, color: 'var(--color-chart-5)' },
-          { label: `${discPct}% discretionary`, pct: discPct, color: 'var(--color-chart-3)' },
-          { label: `${intPct}% interest`, pct: intPct, color: 'var(--color-chart-2)' },
-        ]
-      : [
-          { label: `${mandPct}% mandatory`, pct: mandPct, color: 'var(--color-chart-1)' },
-          { label: `${discPct}% discretionary`, pct: discPct, color: 'var(--color-chart-3)' },
-          { label: `${intPct}% interest`, pct: intPct, color: 'var(--color-chart-2)' },
-        ],
-    plainSummary: `${cboVintageNote}: federal outlays totaled ${formatUsdCompact(outlaysUsd)} against ${formatUsdCompact(revUsd)} in revenues, leaving a ${formatUsdCompact(deficitUsd)} deficit and ${formatUsdCompact(interestUsd)} in net interest.`,
-    whyItMatters: hasDebt
-      ? `Separate daily Treasury Debt to the Penny data recorded ${debtLabel} in gross federal debt${publicDebtUsd > 0 ? ` (${formatUsdCompact(publicDebtUsd)} held by the public)` : ''} as of ${debtDateStr}.`
-      : `Net debt interest reached ${formatUsdCompact(interestUsd)} (${intPct}% of outlays) in FY ${latestFy}.`,
-    takeaways: [
-      `FY ${latestFy} actual outlays totaled ${formatUsdCompact(outlaysUsd)} against ${formatUsdCompact(revUsd)} in revenues${indivPct > 0 ? ` (${indivPct}% individual income, ${payrollPct}% payroll, ${corpPct}% corporate)` : ''}, leaving a ${formatUsdCompact(deficitUsd)} deficit${deficitPctGdpStr ? ` (${deficitPctGdpStr})` : ''}.`,
-      `Net interest totaled ${formatUsdCompact(interestUsd)} (${intPct}% of FY ${latestFy} outlays), while discretionary spending totaled ${formatUsdCompact(discUsd)}.`,
-      `Catalog includes ${distinctBillCount.toLocaleString('en-US')} bills with CBO cost estimates${hasDebt ? ` alongside daily Treasury debt records through ${debtDateStr}` : ''}.`,
-    ],
-    stats: [
+    cardHeadline: `The federal government spent ${spent} and collected ${collected} in FY ${fy}, a ${latest.balanceText}${gdpShare}`,
+    cardSummary: `CBO historical actuals for FY ${fy} show ${spent} in spending, ${collected} in revenue and a ${latest.balanceText}${gdpShare}.${interest ? ` ${interest}` : ''}`,
+    stackedPreview: budgetPreview(latest, hasFullSplit),
+    plainSummary: `In FY ${fy} the federal government spent ${spent} and collected ${collected}, leaving a ${latest.balanceText}${gdpShare}.${interest ? ` ${interest}` : ''}`,
+    whyItMatters: debt
+      ? `Federal debt stood at ${formatUsdCompact(debt.totalUsd)} on ${debt.asOfLabel}.`
+      : '',
+    takeaways: [interest, discretionary, revenueMix].filter((line): line is string => line !== null),
+    stats: budgetStats(latest, debt, sourceNote, sourceTable),
+    comparisonChart: scaledUsdChart(
       {
-        label: `FY ${latestFy} outlays`,
-        value: formatUsdCompact(outlaysUsd),
-        numericValue: outlaysUsd,
-        unitKind: 'usd',
-        periodLabel: `FY ${latestFy}`,
-        plainNote: `${cboVintageNote}`,
-        stafferNote: `${cboSourceTable} · FY${latestFy}`,
+        id: 'cbo-actual-outlays-vs-revenue',
+        variant: 'bar-line-combo',
+        title: `Federal spending, revenue and annual deficit (FY ${recent5[0].fy} to FY ${fy})`,
+        subtitle: `Bars compare spending and revenue in trillions of dollars, not adjusted for inflation. The line shows the size of the annual deficit. Source: ${sourceNote}.`,
+        primarySeriesName: 'Federal spending ($T)',
+        secondarySeriesName: 'Federal revenue ($T)',
+        lineSeriesName: 'Annual deficit ($T)',
+        lineSeriesColor: 'var(--color-chart-4)',
+        lineAxis: 'same',
+        lineUnit: 'usd',
+        unit: 'usd',
+        sourceTable,
+        points: budgetChartPoints(recent5),
       },
-      {
-        label: `FY ${latestFy} revenue`,
-        value: formatUsdCompact(revUsd),
-        numericValue: revUsd,
-        unitKind: 'usd',
-        periodLabel: `FY ${latestFy}`,
-        plainNote: `${formatUsdCompact(deficitUsd)} deficit${deficitPctGdpStr ? ` (${deficitPctGdpStr})` : ''}`,
-        stafferNote: `${cboSourceTable} · revenues`,
-      },
-      {
-        label: `FY ${latestFy} net interest`,
-        value: formatUsdCompact(interestUsd),
-        numericValue: interestUsd,
-        unitKind: 'usd',
-        periodLabel: `FY ${latestFy}`,
-        plainNote: `${intPct}% of FY ${latestFy} outlays`,
-        stafferNote: `${cboSourceTable} · net interest`,
-      },
-      ...(hasDebt
-        ? [
-            {
-              label: 'Treasury gross debt',
-              value: debtLabel,
-              numericValue: totalDebtUsd,
-              unitKind: 'usd' as const,
-              asOfDate: debtDateIso || undefined,
-              plainNote: `Daily Debt to the Penny as of ${debtDateStr} (separate from FY ${latestFy} CBO totals)`,
-              stafferNote: 'treasury_debt_observations · latest',
-            },
-          ]
-        : []),
-    ],
-    comparisonChart: {
-      id: 'cbo-actual-outlays-vs-revenue',
-      variant: 'bar-line-combo',
-      title: `Federal outlays, revenue, and annual deficit (FY ${recent5[0][0]} to FY ${latestFy})`,
-      subtitle: `${cboVintageNote}. Bars compare outlays and revenue in trillions of dollars. The line shows the size of the annual deficit.`,
-      primarySeriesName: 'Actual federal outlays ($T)',
-      secondarySeriesName: 'Actual tax revenue ($T)',
-      lineSeriesName: 'Annual deficit ($T)',
-      lineSeriesColor: 'var(--color-chart-4)',
-      lineAxis: 'same',
-      lineUnit: 'usd',
-      unit: 'usd',
-      sourceTable: cboSourceTable,
-      points: chartPoints,
-    },
-    moneySectionTitle: `FY ${latestFy} spending breakdown (${formatUsdCompact(outlaysUsd)} actual outlays)`,
-    moneySectionNote: `${cboVintageNote}. Components use direct CBO actuals.`,
-    moneyItems: spendingItems,
-    tables: billRows.length
-      ? [
-          {
-            id: 'cbo-recent-cost-estimates',
-            title: 'Recent CBO cost estimates',
-            subtitle: `${costEstimates.length.toLocaleString('en-US')} bill and publication pairs cover ${distinctBillCount.toLocaleString('en-US')} distinct bills. A bill can have several estimates.`,
-            sourceTable: 'cbo_cost_estimates',
-            columns: [
-              { key: 'bill', label: 'Legislation' },
-              { key: 'stage', label: 'CBO description' },
-              { key: 'congress', label: 'Congress', align: 'right', mono: true },
-              { key: 'published', label: 'Published', align: 'right', mono: true },
-            ],
-            rows: billRows,
-          },
-        ]
-      : [],
+      1e12
+    ),
+    moneySectionTitle: `Where FY ${fy} spending went (${spent})`,
+    moneySectionNote: `${sourceNote}.`,
+    moneyItems: buildBudgetSpendingItems({
+      year: latest,
+      cboSourceTable: sourceTable,
+      hasFullSplit,
+      debtNote,
+    }).filter((item) => item.amountUsd > 0),
+    tables: costEstimateTables(costEstimates),
   };
 }
 

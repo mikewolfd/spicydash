@@ -1,6 +1,6 @@
 {
   "name": "CivicLedger",
-  "description": "Searchable public data warehouse and unified dashboard across the Legislative, Executive, and Judicial branches, built for direct ETL access and plain-English exploration.",
+  "description": "Search US federal public records in plain English: lawmakers, bills, agencies, court cases, companies and public spending. See what stands out, with a link to the official source.",
   "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+  "majorCapabilities": []
 }

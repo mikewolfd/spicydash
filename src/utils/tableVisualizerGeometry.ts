@@ -1,11 +1,16 @@
-import type { BubblePoint, ThresholdBarItem } from '../types/visualizations';
+import type { BubblePoint } from '../types/visualizations';
 import {
   computeBubbleRadius,
   computeLogDomain,
-  computeNiceAxisMax,
-  projectLinearPercent,
   projectLogPercent,
 } from './chartMath';
+
+/** Circle area is proportional to the value, measured from zero, so a tenth of the money is a tenth of the area. */
+const MAX_BUBBLE_RADIUS = 27;
+
+export function bubbleRadius(value: number, maxValue: number): number {
+  return computeBubbleRadius(value, 0, maxValue, 0, MAX_BUBBLE_RADIUS);
+}
 
 export interface PlottedBubblePoint {
   pt: BubblePoint;
@@ -57,7 +62,6 @@ export function computeBubbleScatterLayout(
     yUnit
   );
   const sizes = points.map((p) => p.sizeValue);
-  const minS = Math.min(...sizes, 0);
   const maxS = Math.max(...sizes, 1);
 
   const rawPoints = points.map((pt) => {
@@ -65,7 +69,7 @@ export function computeBubbleScatterLayout(
     const yPct = projectLogPercent(pt.yValue, yd.min, yd.max);
     const cx = padL + (xPct / 100) * plotW;
     const cy = padT + ((100 - yPct) / 100) * plotH;
-    const r = computeBubbleRadius(pt.sizeValue, minS, maxS, 11, 27);
+    const r = bubbleRadius(pt.sizeValue, maxS);
     return { pt, cx, cy, r };
   });
 
@@ -176,53 +180,4 @@ export function computeBubbleScatterLayout(
     yTicks,
     plotted,
   };
-}
-
-export interface ThresholdBarRowLayout {
-  item: ThresholdBarItem;
-  widthPct: number;
-  barColor: string;
-  statusColorClass: string;
-}
-
-export interface ThresholdBarsLayout {
-  axisMax: number;
-  thresholdPct: number;
-  ticks: { value: number; pct: number }[];
-  rows: ThresholdBarRowLayout[];
-}
-
-export function computeThresholdBarsLayout(
-  items: ThresholdBarItem[],
-  thresholdValue: number
-): ThresholdBarsLayout {
-  const rawMax = Math.max(
-    thresholdValue * 1.25,
-    ...items.map((i) => Math.abs(i.value))
-  );
-  const axisMax = computeNiceAxisMax(rawMax);
-  const thresholdPct = projectLinearPercent(thresholdValue, 0, axisMax);
-  const ticks = [0, Math.round(axisMax * 0.5), axisMax].map((value) => ({
-    value,
-    pct: projectLinearPercent(value, 0, axisMax),
-  }));
-
-  const rows: ThresholdBarRowLayout[] = items.map((item) => {
-    const widthPct = Math.max(0, projectLinearPercent(item.value, 0, axisMax));
-    const isOver = item.value > thresholdValue;
-    const isNear = !isOver && item.value >= thresholdValue * 0.75;
-    const barColor = isOver
-      ? 'var(--color-chart-4)'
-      : isNear
-        ? 'var(--color-chart-2)'
-        : 'var(--color-chart-1)';
-    const statusColorClass = isOver
-      ? 'text-err-ink'
-      : isNear
-        ? 'text-warn-ink'
-        : 'text-link';
-    return { item, widthPct, barColor, statusColorClass };
-  });
-
-  return { axisMax, thresholdPct, ticks, rows };
 }

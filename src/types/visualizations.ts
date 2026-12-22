@@ -1,12 +1,13 @@
 import type { CoverageState } from './coverage.ts';
 import type {
-  BranchKey,
   CivicDestination,
-  FeedStream,
+  ExplorerRequest,
   OfficialIdType,
 } from './navigation.ts';
 
 export interface KeyStat {
+  /** Stable name of the figure. Text and merged dashboards pick figures by it, never by label. */
+  key?: string;
   label: string;
   value: string;
   numericValue?: number;
@@ -44,38 +45,6 @@ export interface ScorecardItem {
   stafferMethodology: string;
 }
 
-export interface OpenCommentInfo {
-  docketId: string;
-  documentId?: string;
-  rin?: string;
-  closesDate: string;
-  commentCount: number;
-  regulationsUrl: string;
-  existingCommentsUrl?: string;
-}
-
-export interface TimelineEvent {
-  id: string;
-  date: string;
-  branch: BranchKey;
-  stream?: Exclude<FeedStream, 'all'>;
-  title: string;
-  outcome: string;
-  tone: 'positive' | 'negative' | 'caution' | 'neutral';
-  plainDetail: string;
-  stafferCitation: string;
-  ddkTable: string;
-  openComment?: OpenCommentInfo;
-}
-
-export interface CrossBranchLink {
-  targetId: string;
-  branch: BranchKey;
-  role: string;
-  plainWhy: string;
-  stafferJoinKey: string;
-}
-
 export interface LifecycleStage {
   label: string;
   date?: string;
@@ -95,16 +64,6 @@ export interface DataTableColumn {
   officialIdType?: OfficialIdType;
 }
 
-export interface InlineCellVisual {
-  kind: 'bar' | 'threshold-bar' | 'diverging-bar' | 'stance';
-  value?: number;
-  max?: number;
-  threshold?: number;
-  sublabel?: string;
-  tone?: 'forest' | 'marigold' | 'teal' | 'crimson' | 'neutral';
-  stanceLabel?: string;
-}
-
 export interface DataTableRow {
   id: string;
   cells: Record<string, string>;
@@ -113,7 +72,6 @@ export interface DataTableRow {
   cellDestinations?: Record<string, CivicDestination>;
   rowDestination?: CivicDestination;
   sortValues?: Record<string, number | string>;
-  inlineVisuals?: Record<string, InlineCellVisual>;
   stafferNote?: string;
   targetRecordId?: string;
 }
@@ -188,37 +146,6 @@ export interface DumbbellItem {
   destination?: CivicDestination;
 }
 
-export interface RangeBarItem {
-  id: string;
-  label: string;
-  sublabel?: string;
-  lowValue: number;
-  highValue: number;
-  rangeLabel: string;
-  directionKey: 'purchase' | 'sale' | 'other';
-  directionLabel: string;
-  color: string;
-  dateLabel?: string;
-  detail?: string;
-  stafferNote?: string;
-  targetRecordId?: string;
-  destination?: CivicDestination;
-}
-
-export interface ThresholdBarItem {
-  id: string;
-  label: string;
-  sublabel?: string;
-  value: number;
-  valueLabel: string;
-  meta?: string;
-  badgeText?: string;
-  detail?: string;
-  stafferNote?: string;
-  targetRecordId?: string;
-  destination?: CivicDestination;
-}
-
 export interface CoverageCardItem {
   id: string;
   title: string;
@@ -227,7 +154,6 @@ export interface CoverageCardItem {
   secondaryMetric: string;
   secondaryLabel: string;
   description: string;
-  tone?: 'forest' | 'marigold' | 'teal' | 'crimson';
   targetRecordId?: string;
   destination?: CivicDestination;
 }
@@ -253,8 +179,6 @@ export type TableVisualConfig =
       sizeNote: string;
       xUnit: 'count' | 'usd';
       yUnit: 'usd' | 'count';
-      xScale?: 'log' | 'linear';
-      yScale?: 'log' | 'linear';
       quadrantLabels?: {
         topLeft: string;
         bottomRight: string;
@@ -269,21 +193,6 @@ export type TableVisualConfig =
       unit: string;
       series: { key: string; label: string; color: string }[];
       items: DumbbellItem[];
-    }
-  | {
-      kind: 'range-bar';
-      minBound: number;
-      maxBound: number;
-      ticks: { value: number; label: string }[];
-      legend: { key: string; label: string; color: string }[];
-      items: RangeBarItem[];
-    }
-  | {
-      kind: 'threshold-bars';
-      thresholdValue: number;
-      thresholdLabel: string;
-      unitLabel: string;
-      items: ThresholdBarItem[];
     }
   | {
       kind: 'coverage-grid';
@@ -301,10 +210,14 @@ export interface DataTableSection {
   trailId?: string;
   trailLabel?: string;
   totalMatches?: number;
+  /** Where every matching row can be browsed. Set only when that page lists exactly those rows. */
+  allRows?: { destination: CivicDestination; text: string };
   sampleSize?: number;
   sourceTotalRows?: number;
   isSampled?: boolean;
   scopeNote?: string;
+  /** The day this table's data is from, when it differs from the rest of the page. */
+  asOfDate?: string;
   fetchFailed?: boolean;
   coverage?: CoverageState;
 }
@@ -322,6 +235,8 @@ export interface ComparisonPoint {
   note?: string;
   targetRecordId?: string;
   destination?: CivicDestination;
+  /** The dashboard table filter that lists exactly the records behind this bar. */
+  tableFilter?: Partial<ExplorerRequest>;
 }
 
 export interface ComparisonChartSection {
@@ -332,7 +247,6 @@ export interface ComparisonChartSection {
     | 'horizontal'
     | 'vertical-grouped'
     | 'bar-line-combo'
-    | 'benchmark-bar'
     | 'stacked-composition'
     | 'polarization-dumbbell';
   primarySeriesName: string;
@@ -341,9 +255,9 @@ export interface ComparisonChartSection {
   lineSeriesColor?: string;
   lineAxis?: 'same' | 'right';
   lineUnit?: 'usd' | 'percent' | 'days';
-  benchmarkValue?: number;
-  benchmarkLabel?: string;
   unit: 'usd' | 'percent' | 'count' | 'days' | 'score';
+  /** Dollars that a value of 1 stands for when `unit` is 'usd', such as 1e12 for trillions. */
+  usdPerUnit?: number;
   points: ComparisonPoint[];
   sourceTable?: string;
 }

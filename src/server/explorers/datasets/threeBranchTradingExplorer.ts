@@ -1,47 +1,24 @@
 import type { DashboardExplorerTab } from '../../../types/entities.ts';
-import { asString as s } from '../../../utils/civicPrimitives.ts';
-import {
-  normalizeDisplayName,
-} from '../../../utils/displayNormalization.ts';
-import {
-  formatStockAction,
-} from '../../../utils/civicLabelFormatters.ts';
 import type { CivicDestination } from '../../../types/navigation.ts';
+import { asString as s } from '../../../utils/civicPrimitives.ts';
+import { formatStockAction } from '../../../utils/civicLabelFormatters.ts';
+import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
 import { getMultiCatalogData } from '../../graph/graphStore.ts';
-import { warnEmpty } from '../../logger.ts';
 import {
-  readExplorerSliceRows,
   topFilterOptions,
   type ExplorerDataset,
   type ExplorerLoaderContext,
   type ExplorerRow,
 } from '../explorerCore.ts';
-import {
-  getExplorerEntityLookup,
-  type ExplorerEntityLookup,
-} from '../explorerEntityLinking.ts';
+import { readWholeTable, sortKeyOrEmpty } from './explorerDatasetHelpers.ts';
+import { createMemberSeatLookup, resolveHouseFiler, type MemberLookup } from '../../memberSeatLookup.ts';
+import { NOT_REPORTED } from '../../reportedText.ts';
 
 const TRADING_TABS: DashboardExplorerTab[] = [
   { id: 'senate', label: 'Senate stock trades', sourceTable: 'senate_disclosure_transactions' },
   { id: 'house', label: 'House stock trades', sourceTable: 'house_disclosure_transactions' },
   { id: 'executive', label: 'Executive branch trades', sourceTable: 'executive_disclosure_transactions' },
 ];
-
-function inferExecutiveAgencyFromPosition(pos: string, official: string): string {
-  const p = pos.toLowerCase();
-  if (
-    p.includes('president') ||
-    official.toLowerCase().includes('biden') ||
-    official.toLowerCase().includes('harris') ||
-    official.toLowerCase().includes('trump')
-  ) {
-    return 'Executive Office of the President';
-  }
-  const secMatch = pos.match(/Secretary of (?:the )?(.+)/i);
-  if (secMatch) return `Department of ${secMatch[1].trim()}`;
-  if (p.includes('attorney general')) return 'Department of Justice';
-  return 'Executive branch';
-}
 
 export function parseTradeDateToIso(raw: unknown): string {
   const txt = s(raw).trim();
@@ -63,299 +40,335 @@ export function parseTradeDateToIso(raw: unknown): string {
   return '';
 }
 
-function parseHouseDistrict(raw: string): { state?: string; district?: string } {
-  const cleaned = raw.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
-  const m = cleaned.match(/^([A-Z]{2})(\d{1,2}|AL)?$/);
-  if (!m) return {};
-  const district = !m[2] || m[2] === 'AL' ? undefined : String(Number(m[2]));
-  return { state: m[1], ...(district !== undefined ? { district } : {}) };
+interface TradeDate {
+  /** What the reader sees: the date, or the filer's own text when it cannot be a real date. */
+  text: string;
+  /** Empty when the date is missing or impossible, so such rows sort last. */
+  sortKey: string;
 }
 
-function compareTradeDatesIso(rawA: unknown, rawB: unknown): number {
-  const maxDate = `${new Date().getUTCFullYear() + 1}-12-31`;
-  const a = parseTradeDateToIso(rawA);
-  const b = parseTradeDateToIso(rawB);
-  const aValid = a && a <= maxDate ? 1 : 0;
-  const bValid = b && b <= maxDate ? 1 : 0;
-  if (bValid !== aValid) return bValid - aValid;
-  return b.localeCompare(a);
+/**
+ * Reads a trade date. Filers mistype dates ("2220", or a day after they signed the form), and a
+ * trade cannot be later than the report about it, or than today when the report has no date.
+ */
+function readTradeDate(raw: unknown, filedOn = ''): TradeDate {
+  const iso = parseTradeDateToIso(raw);
+  const latest = filedOn || new Date().toISOString().slice(0, 10);
+  if (iso && iso <= latest) return { text: iso, sortKey: iso };
+  const filed = s(raw);
+  return { text: filed ? `${filed} (as filed)` : NOT_REPORTED, sortKey: '' };
+}
+
+function newestTradeFirst(a: ExplorerRow, b: ExplorerRow): number {
+  return String(b.sortValues?.date ?? '').localeCompare(String(a.sortValues?.date ?? ''));
+}
+
+function describeAction(raw: unknown): string {
+  return s(raw) ? formatStockAction(s(raw)) : NOT_REPORTED;
+}
+
+/** Links a filer by the seat held on the filing date; if that finds no one, on the trade date. */
+function linkMember(
+  lookup: MemberLookup | undefined,
+  name: string,
+  seat: { state?: string; district?: string },
+  dates: string[]
+): CivicDestination | undefined {
+  if (!lookup || !name) return undefined;
+  for (const date of dates) {
+    const destination = date ? lookup.resolveMember(name, { ...seat, date }) : undefined;
+    if (destination) return destination;
+  }
+  return undefined;
+}
+
+function sourceLink(cell: string, url: string, label: string): Pick<ExplorerRow, 'cellHrefs'> {
+  return url.startsWith('http') ? { cellHrefs: { [cell]: { url, label, external: true } } } : {};
+}
+
+/** The member behind each House report, found once per report from its seat and dates. */
+function resolveHouseFilers(
+  txRows: Record<string, unknown>[],
+  reports: ReadonlyMap<string, Record<string, unknown>>,
+  lookup: MemberLookup | undefined
+): Map<string, CivicDestination> {
+  const found = new Map<string, CivicDestination>();
+  if (!lookup) return found;
+  const tradeDates = new Map<string, Set<string>>();
+  for (const tx of txRows) {
+    const id = s(tx.report_id);
+    const filedOn = parseTradeDateToIso(reports.get(id)?.signed_date_raw);
+    const { sortKey } = readTradeDate(tx.transaction_date_raw, filedOn);
+    tradeDates.set(id, (tradeDates.get(id) ?? new Set()).add(sortKey));
+  }
+  for (const [id, dates] of tradeDates) {
+    const report = reports.get(id);
+    const member = resolveHouseFiler(lookup, {
+      name: normalizeDisplayName(s(report?.filer_name_raw)),
+      stateDistrict: s(report?.state_district_raw),
+      filedOn: parseTradeDateToIso(report?.signed_date_raw),
+      tradeDates: dates,
+    });
+    if (member) found.set(id, member);
+  }
+  return found;
 }
 
 export function transformHouseTradeExplorerRows(
   txRows: Record<string, unknown>[],
   repRows: Record<string, unknown>[],
-  lookup?: Pick<ExplorerEntityLookup, 'resolveMember'>
+  lookup?: MemberLookup
 ): ExplorerRow[] {
-  const repMap = new Map<string, { filer: string; district: string; url: string }>();
-  for (const r of repRows) {
-    const rid = s(r.report_id);
-    if (!rid) continue;
-    repMap.set(rid, {
-      filer: normalizeDisplayName(s(r.filer_name_raw)),
-      district: s(r.state_district_raw).toUpperCase(),
-      url: s(r.source_uri),
-    });
-  }
-  return [...txRows]
-    .sort((a, b) => compareTradeDatesIso(a.transaction_date_raw, b.transaction_date_raw))
-    .map((r, i) => {
-      const rep = repMap.get(s(r.report_id));
-      const filer = rep?.filer || 'House filer';
-      const action = formatStockAction(s(r.action_raw, 'Transaction'));
-      const url = s(r.source_uri) || rep?.url || '';
-      const dist = rep?.district || '';
-      const isoDate = parseTradeDateToIso(r.transaction_date_raw);
-      const cellDestinations: Record<string, CivicDestination> = {};
-      if (dist) {
-        cellDestinations.district = { kind: 'archetype', archetype: 'place-district', key: dist };
-      }
-      if (lookup && rep?.filer) {
-        const ctx = {
-          ...parseHouseDistrict(dist),
-          ...(isoDate ? { date: isoDate } : {}),
-        };
-        const memberDest = lookup.resolveMember(rep.filer, ctx);
-        if (memberDest) cellDestinations.filer = memberDest;
-      }
+  const reports = new Map(repRows.map((r) => [s(r.report_id), r]));
+  const memberByReport = resolveHouseFilers(txRows, reports, lookup);
+  return txRows
+    .map((r, i): ExplorerRow => {
+      const report = reports.get(s(r.report_id));
+      const filer = normalizeDisplayName(s(report?.filer_name_raw));
+      const district = s(report?.state_district_raw).toUpperCase();
+      const action = describeAction(r.action_raw);
+      const filedOn = parseTradeDateToIso(report?.signed_date_raw);
+      const date = readTradeDate(r.transaction_date_raw, filedOn);
+      const member = memberByReport.get(s(r.report_id));
       return {
         id: `h-tx-${s(r.transaction_id) || i}`,
         _filterVal: action,
         cells: {
-          filer,
-          district: dist || '—',
-          asset: s(r.asset_raw, 'Asset'),
+          filer: filer || NOT_REPORTED,
+          district: district || NOT_REPORTED,
+          asset: s(r.asset_raw) || NOT_REPORTED,
           action,
-          amount: s(r.amount_raw, '—'),
-          date: isoDate || s(r.transaction_date_raw).slice(0, 10) || '—',
+          amount: s(r.amount_raw) || NOT_REPORTED,
+          date: date.text,
         },
-        ...(Object.keys(cellDestinations).length > 0 ? { cellDestinations } : {}),
-        cellHrefs: url.startsWith('http')
-          ? { asset: { url, label: 'Open House Clerk disclosure PDF', external: true } }
-          : undefined,
-        sortValues: { date: isoDate || s(r.transaction_date_raw) },
+        cellDestinations: {
+          ...(district ? { district: { kind: 'archetype', archetype: 'place-district', key: district } } : {}),
+          ...(member ? { filer: member } : {}),
+        },
+        ...sourceLink('asset', s(r.source_uri) || s(report?.source_uri), 'Open the House disclosure (PDF)'),
+        sortValues: { date: date.sortKey, amount: sortKeyOrEmpty(r.amount_lower_usd) },
       };
-    });
+    })
+    .sort(newestTradeFirst);
 }
 
 export function transformExecutiveTradeExplorerRows(
   txRows: Record<string, unknown>[],
   filRows: Record<string, unknown>[]
 ): ExplorerRow[] {
-  const filMap = new Map<string, { official: string; position: string; agency: string; url: string }>();
-  for (const f of filRows) {
-    const fid = s(f.filing_id);
-    if (!fid) continue;
-    const official = normalizeDisplayName(s(f.official_name));
-    const position = s(f.position_raw);
-    const agency =
-      normalizeDisplayName(s(f.agency_raw)) || inferExecutiveAgencyFromPosition(position, official);
-    filMap.set(fid, { official, position, agency, url: s(f.source_url) });
-  }
-  return [...txRows]
-    .sort((a, b) =>
-      parseTradeDateToIso(b.transaction_date_raw).localeCompare(
-        parseTradeDateToIso(a.transaction_date_raw)
-      )
-    )
-    .map((r, i) => {
-      const fil = filMap.get(s(r.filing_id));
-      const ttype = formatStockAction(s(r.transaction_type_raw, 'Transaction'));
-      const url = s(r.source_url) || fil?.url || '';
-      const isoDate = parseTradeDateToIso(r.transaction_date_raw);
+  const filings = new Map(filRows.map((f) => [s(f.filing_id), f]));
+  return txRows
+    .map((r, i): ExplorerRow => {
+      const filing = filings.get(s(r.filing_id));
+      const official = normalizeDisplayName(s(filing?.official_name)) || NOT_REPORTED;
+      const date = readTradeDate(r.transaction_date_raw);
+      const form = s(r.form_type);
       return {
         id: `ex-tx-${s(r.transaction_id) || i}`,
-        _filterVal: fil?.agency || ttype,
+        _filterVal: official,
         cells: {
-          official: fil?.official || 'Executive official',
-          agency: fil?.agency || 'Executive branch',
-          asset: s(r.description_raw, 'Asset'),
-          type: ttype,
-          amount: s(r.amount_raw, '—'),
-          date: isoDate || s(r.transaction_date_raw).slice(0, 10) || '—',
+          official,
+          position: s(filing?.position_raw) || NOT_REPORTED,
+          agency: normalizeDisplayName(s(filing?.agency_raw)) || NOT_REPORTED,
+          asset: s(r.description_raw) || NOT_REPORTED,
+          type: describeAction(r.transaction_type_raw),
+          amount: s(r.amount_raw) || NOT_REPORTED,
+          date: date.text,
         },
-        cellSubtext: fil?.position ? { official: fil.position } : undefined,
-        cellHrefs: url.startsWith('http')
-          ? { official: { url, label: 'Open OGE Form 278-T', external: true } }
-          : undefined,
-        sortValues: { date: isoDate || s(r.transaction_date_raw) },
+        ...sourceLink(
+          'official',
+          s(r.source_url) || s(filing?.source_url),
+          form ? `Open the filed disclosure (OGE Form ${form})` : 'Open the filed disclosure'
+        ),
+        sortValues: { date: date.sortKey, amount: sortKeyOrEmpty(r.amount_lower) },
       };
-    });
+    })
+    .sort(newestTradeFirst);
 }
 
 export function transformSenateTradeExplorerRows(
   txRows: Record<string, unknown>[],
   repRows: Record<string, unknown>[],
-  lookup?: Pick<ExplorerEntityLookup, 'resolveMember'>
+  lookup?: MemberLookup
 ): ExplorerRow[] {
-  const repMap = new Map<string, { senator: string; url: string }>();
-  for (const r of repRows) {
-    const rid = s(r.report_id);
-    if (!rid) continue;
-    const senator = normalizeDisplayName(
-      `${s(r.first_name)} ${s(r.last_name)}`.trim() || s(r.filer_label)
-    );
-    repMap.set(rid, { senator, url: s(r.source_url) });
-  }
-  return [...txRows]
-    .sort((a, b) =>
-      parseTradeDateToIso(b.transaction_date).localeCompare(
-        parseTradeDateToIso(a.transaction_date)
-      )
-    )
-    .map((r, i) => {
-      const rep = repMap.get(s(r.report_id));
-      const senator = rep?.senator || 'U.S. Senator';
-      const txType = normalizeDisplayName(s(r.transaction_type, 'Transaction'));
+  const reports = new Map(repRows.map((r) => [s(r.report_id), r]));
+  return txRows
+    .map((r, i): ExplorerRow => {
+      const report = reports.get(s(r.report_id));
+      const filedName = `${s(report?.first_name)} ${s(report?.last_name)}`.trim() || s(report?.filer_label);
+      const senator = normalizeDisplayName(filedName);
+      const type = normalizeDisplayName(s(r.transaction_type)) || NOT_REPORTED;
       const ticker = s(r.ticker);
-      const url = s(r.source_url) || rep?.url || '';
-      const isoDate = parseTradeDateToIso(r.transaction_date);
-      const cellDestinations: Record<string, CivicDestination> = {};
-      if (lookup && rep?.senator) {
-        const memberDest = lookup.resolveMember(
-          rep.senator,
-          isoDate ? { date: isoDate } : undefined
-        );
-        if (memberDest) cellDestinations.senator = memberDest;
-      }
+      const asset = s(r.asset_name) || NOT_REPORTED;
+      const filedOn = parseTradeDateToIso(report?.report_date);
+      const date = readTradeDate(r.transaction_date, filedOn);
+      const member = linkMember(lookup, filedName, {}, [filedOn, date.sortKey]);
       return {
         id: `s-tx-${s(r.report_id)}-${s(r.row_number) || i}`,
-        _filterVal: txType,
+        _filterVal: type,
         cells: {
-          senator,
-          asset: ticker && ticker !== '--' ? `${s(r.asset_name)} (${ticker})` : s(r.asset_name),
-          type: txType,
-          owner: s(r.owner, 'Self'),
-          amount: s(r.amount_raw, '—'),
-          date: isoDate || s(r.transaction_date).slice(0, 10) || '—',
+          senator: senator || NOT_REPORTED,
+          asset: ticker && ticker !== '--' ? `${asset} (${ticker})` : asset,
+          type,
+          owner: s(r.owner) || NOT_REPORTED,
+          amount: s(r.amount_raw) || NOT_REPORTED,
+          date: date.text,
         },
-        ...(Object.keys(cellDestinations).length > 0 ? { cellDestinations } : {}),
-        cellHrefs: url.startsWith('http')
-          ? { asset: { url, label: 'Open Senate eFD filing', external: true } }
-          : undefined,
-        sortValues: { date: isoDate || s(r.transaction_date) },
+        ...(member ? { cellDestinations: { senator: member } } : {}),
+        ...sourceLink('asset', s(r.source_url) || s(report?.source_url), 'Open the Senate disclosure'),
+        sortValues: { date: date.sortKey, amount: sortKeyOrEmpty(r.amount_lower_usd) },
       };
-    });
+    })
+    .sort(newestTradeFirst);
 }
 
-export async function loadThreeBranchTradingExplorer(
-  ctx: ExplorerLoaderContext
-): Promise<ExplorerDataset> {
-  const activeTab = TRADING_TABS.some((t) => t.id === ctx.requestedTab)
-    ? ctx.requestedTab!
-    : 'senate';
+const EXPLORER_TITLE = 'Explore official stock trades across three branches';
 
-  if (activeTab === 'house') {
-    const [txRows, repRows, multi] = await Promise.all([
-      readExplorerSliceRows(
-        ctx.manifest,
-        'house_disclosure_transactions',
-        ['transaction_id', 'report_id', 'asset_raw', 'action_raw', 'transaction_date_raw', 'amount_raw', 'owner_raw', 'source_uri'],
-        2000,
-        3000
-      ).catch(warnEmpty('dashboardExplorer', 'slice')),
-      readExplorerSliceRows(
-        ctx.manifest,
-        'house_disclosure_reports',
-        ['report_id', 'filer_name_raw', 'state_district_raw', 'signed_date_raw', 'source_uri'],
-        8500,
-        9000
-      ).catch(warnEmpty('dashboardExplorer', 'slice')),
-      getMultiCatalogData(),
-    ]);
-    const rows = transformHouseTradeExplorerRows(txRows, repRows, getExplorerEntityLookup(multi));
-    return {
-      title: 'Explore official stock trades across three branches',
-      subtitle: 'House STOCK Act periodic transaction reports joined with member filer names and districts.',
-      searchPlaceholder: 'Search representative name, ticker, stock, or state (e.g. NVDA, CA)…',
-      sourceTable: 'house_disclosure_transactions',
-      tabs: TRADING_TABS,
-      activeTab,
-      filterLabel: 'Action',
-      filterOptions: topFilterOptions(rows.map((r) => r._filterVal || '')),
-      sourceTotalRows: ctx.tableCount('house_disclosure_transactions'),
-      scannedRows: txRows.length,
-      columns: [
-        { key: 'filer', label: 'Representative' },
-        { key: 'district', label: 'District', mono: true },
-        { key: 'asset', label: 'Asset or security' },
-        { key: 'action', label: 'Action' },
-        { key: 'amount', label: 'Amount range', align: 'right', mono: true },
-        { key: 'date', label: 'Trade date', mono: true },
-      ],
-      rows,
-    };
-  }
+/** Tells the reader how many filed reports have no trades in the table because the source could not read them. */
+function unreadReportsNote(reports: Record<string, unknown>[], isUnread: (r: Record<string, unknown>) => boolean) {
+  const unread = reports.filter(isUnread).length;
+  return unread > 0
+    ? {
+        scopeNote: `${unread.toLocaleString('en-US')} of ${reports.length.toLocaleString('en-US')} reports could not be read by computer. Their trades are missing here.`,
+      }
+    : {};
+}
 
-  if (activeTab === 'executive') {
-    const [txRows, filRows] = await Promise.all([
-      readExplorerSliceRows(
-        ctx.manifest,
-        'executive_disclosure_transactions',
-        ['transaction_id', 'filing_id', 'description_raw', 'transaction_type_raw', 'transaction_date_raw', 'amount_raw', 'source_url'],
-        500,
-        1000
-      ).catch(warnEmpty('dashboardExplorer', 'slice')),
-      readExplorerSliceRows(
-        ctx.manifest,
-        'executive_disclosure_filings',
-        ['filing_id', 'official_name', 'position_raw', 'agency_raw', 'source_url'],
-        100,
-        200
-      ).catch(warnEmpty('dashboardExplorer', 'slice')),
-    ]);
-    const rows = transformExecutiveTradeExplorerRows(txRows, filRows);
-    return {
-      title: 'Explore official stock trades across three branches',
-      subtitle: 'Executive Branch OGE Form 278-T transactions joined with senior official names and agencies.',
-      searchPlaceholder: 'Search official name, agency, or asset…',
-      sourceTable: 'executive_disclosure_transactions',
-      tabs: TRADING_TABS,
-      activeTab,
-      filterLabel: 'Agency',
-      filterOptions: topFilterOptions(rows.map((r) => r._filterVal || '')),
-      sourceTotalRows: ctx.tableCount('executive_disclosure_transactions'),
-      scannedRows: txRows.length,
-      columns: [
-        { key: 'official', label: 'Senior official' },
-        { key: 'agency', label: 'Agency' },
-        { key: 'asset', label: 'Asset description' },
-        { key: 'type', label: 'Type' },
-        { key: 'amount', label: 'Amount range', align: 'right', mono: true },
-        { key: 'date', label: 'Date', mono: true },
-      ],
-      rows,
-    };
-  }
-
+async function loadHouseTradesTab(ctx: ExplorerLoaderContext): Promise<ExplorerDataset> {
   const [txRows, repRows, multi] = await Promise.all([
-    readExplorerSliceRows(
-      ctx.manifest,
-      'senate_disclosure_transactions',
-      ['report_id', 'row_number', 'transaction_date', 'asset_name', 'ticker', 'transaction_type', 'amount_raw', 'owner', 'source_url'],
-      1200,
-      2000
-    ).catch(warnEmpty('dashboardExplorer', 'slice')),
-    readExplorerSliceRows(
-      ctx.manifest,
-      'senate_disclosure_reports',
-      ['report_id', 'first_name', 'last_name', 'filer_label', 'source_url'],
-      300,
-      500
-    ).catch(warnEmpty('dashboardExplorer', 'slice')),
+    readWholeTable(ctx, 'house_disclosure_transactions', [
+      'transaction_id',
+      'report_id',
+      'asset_raw',
+      'action_raw',
+      'transaction_date_raw',
+      'amount_raw',
+      'amount_lower_usd',
+      'source_uri',
+    ]),
+    readWholeTable(ctx, 'house_disclosure_reports', [
+      'report_id',
+      'filer_name_raw',
+      'state_district_raw',
+      'signed_date_raw',
+      'source_uri',
+      'extraction_status',
+    ]),
     getMultiCatalogData(),
   ]);
-  const rows = transformSenateTradeExplorerRows(txRows, repRows, getExplorerEntityLookup(multi));
+  const rows = transformHouseTradeExplorerRows(txRows, repRows, createMemberSeatLookup(multi, 'House'));
   return {
-    title: 'Explore official stock trades across three branches',
-    subtitle: 'Senate eFD periodic transaction reports joined with Senator names and filing links.',
+    title: EXPLORER_TITLE,
+    subtitle: 'Trades that House members reported under the STOCK Act, newest first. Amounts are the ranges on the form.',
+    searchPlaceholder: 'Search representative name, ticker, stock, or state (e.g. NVDA, CA)…',
+    sourceTable: 'house_disclosure_transactions',
+    tabs: TRADING_TABS,
+    activeTab: 'house',
+    filterLabel: 'Action',
+    filterOptions: topFilterOptions(rows.map((r) => r._filterVal || '')),
+    sourceTotalRows: ctx.tableCount('house_disclosure_transactions'),
+    scannedRows: txRows.length,
+    ...unreadReportsNote(repRows, (r) => s(r.extraction_status) === 'refused'),
+    columns: [
+      { key: 'filer', label: 'Representative' },
+      { key: 'district', label: 'District', mono: true },
+      { key: 'asset', label: 'Asset or security' },
+      { key: 'action', label: 'Action' },
+      { key: 'amount', label: 'Amount range', align: 'right', mono: true },
+      { key: 'date', label: 'Trade date', mono: true },
+    ],
+    rows,
+  };
+}
+
+async function loadExecutiveTradesTab(ctx: ExplorerLoaderContext): Promise<ExplorerDataset> {
+  const [txRows, filRows] = await Promise.all([
+    readWholeTable(ctx, 'executive_disclosure_transactions', [
+      'transaction_id',
+      'filing_id',
+      'form_type',
+      'description_raw',
+      'transaction_type_raw',
+      'transaction_date_raw',
+      'amount_raw',
+      'amount_lower',
+      'source_url',
+    ]),
+    readWholeTable(ctx, 'executive_disclosure_filings', [
+      'filing_id',
+      'official_name',
+      'position_raw',
+      'agency_raw',
+      'source_url',
+    ]),
+  ]);
+  const rows = transformExecutiveTradeExplorerRows(txRows, filRows);
+  const officials = new Set(rows.map((r) => r.cells.official)).size;
+  return {
+    title: EXPLORER_TITLE,
+    subtitle: 'Trades listed on the public financial disclosures of a few senior executive branch officials.',
+    searchPlaceholder: 'Search official name, agency, or asset…',
+    sourceTable: 'executive_disclosure_transactions',
+    tabs: TRADING_TABS,
+    activeTab: 'executive',
+    filterLabel: 'Official',
+    filterOptions: topFilterOptions(rows.map((r) => r._filterVal || '')),
+    sourceTotalRows: ctx.tableCount('executive_disclosure_transactions'),
+    scannedRows: txRows.length,
+    scopeNote: `Selected filings only: trades of ${officials.toLocaleString('en-US')} ${officials === 1 ? 'official' : 'officials'}. This is not a full list for the executive branch.`,
+    columns: [
+      { key: 'official', label: 'Senior official' },
+      { key: 'position', label: 'Position' },
+      { key: 'agency', label: 'Agency' },
+      { key: 'asset', label: 'Asset description' },
+      { key: 'type', label: 'Type' },
+      { key: 'amount', label: 'Amount range', align: 'right', mono: true },
+      { key: 'date', label: 'Date', mono: true },
+    ],
+    rows,
+  };
+}
+
+async function loadSenateTradesTab(ctx: ExplorerLoaderContext): Promise<ExplorerDataset> {
+  const [txRows, repRows, multi] = await Promise.all([
+    readWholeTable(ctx, 'senate_disclosure_transactions', [
+      'filing_year',
+      'report_id',
+      'row_number',
+      'transaction_date',
+      'asset_name',
+      'ticker',
+      'transaction_type',
+      'amount_raw',
+      'amount_lower_usd',
+      'owner',
+      'source_url',
+    ]),
+    readWholeTable(ctx, 'senate_disclosure_reports', [
+      'report_id',
+      'first_name',
+      'last_name',
+      'filer_label',
+      'report_date',
+      'source_url',
+      'parse_status',
+    ]),
+    getMultiCatalogData(),
+  ]);
+  const rows = transformSenateTradeExplorerRows(txRows, repRows, createMemberSeatLookup(multi, 'Senate'));
+  const filingYears = Array.from(new Set(txRows.map((r) => s(r.filing_year)).filter(Boolean))).sort();
+  return {
+    title: EXPLORER_TITLE,
+    subtitle: `Trades that senators reported under the STOCK Act in ${filingYears.join(', ')}, newest first. Amounts are the ranges on the form.`,
     searchPlaceholder: 'Search senator name, company, ticker, or amount…',
     sourceTable: 'senate_disclosure_transactions',
     tabs: TRADING_TABS,
-    activeTab,
+    activeTab: 'senate',
     filterLabel: 'Transaction type',
     filterOptions: topFilterOptions(rows.map((r) => r._filterVal || '')),
     sourceTotalRows: ctx.tableCount('senate_disclosure_transactions'),
     scannedRows: txRows.length,
+    ...unreadReportsNote(repRows, (r) => s(r.parse_status) !== 'parsed'),
     columns: [
       { key: 'senator', label: 'Senator' },
       { key: 'asset', label: 'Asset and ticker' },
@@ -366,4 +379,12 @@ export async function loadThreeBranchTradingExplorer(
     ],
     rows,
   };
+}
+
+export async function loadThreeBranchTradingExplorer(
+  ctx: ExplorerLoaderContext
+): Promise<ExplorerDataset> {
+  if (ctx.requestedTab === 'house') return loadHouseTradesTab(ctx);
+  if (ctx.requestedTab === 'executive') return loadExecutiveTradesTab(ctx);
+  return loadSenateTradesTab(ctx);
 }

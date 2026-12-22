@@ -1,10 +1,7 @@
-import { queryLifecycleTimeline } from '../../graph/graphQueries.ts';
-import {
-  buildLifecycleExplorerDataset,
-  type ExplorerDataset,
-} from '../explorerCore.ts';
+import { getMultiCatalogData } from '../../graph/graphStore.ts';
+import type { ExplorerDataset } from '../explorerCore.ts';
+import { buildLifecycleExplorerDataset, collectAgencyChanges } from '../lifecycleExplorer.ts';
 
 export async function loadAgencyLineageExplorer(): Promise<ExplorerDataset> {
-  const res = await queryLifecycleTimeline('', 250, 'agencies');
-  return buildLifecycleExplorerDataset(res, 'agencies');
+  return buildLifecycleExplorerDataset(collectAgencyChanges(await getMultiCatalogData()), 'agencies');
 }

@@ -57,3 +57,68 @@ test('TtlCache coalesces concurrent in-flight loads and does not cache failures'
   );
   assert.equal(cache.get('bad'), undefined);
 });
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((r) => {
+    resolve = r;
+  });
+  return { promise, resolve };
+}
+
+test('an older slow load never overwrites a refresh that finished first', async () => {
+  const cache = new TtlCache<string>({ ttlMs: 1000 });
+  const slow = deferred<string>();
+  const older = cache.getOrLoad('k', () => slow.promise);
+  assert.equal(await cache.getOrLoad('k', async () => 'refreshed', true), 'refreshed');
+
+  slow.resolve('stale');
+  assert.equal(await older, 'stale');
+  assert.equal(cache.get('k'), 'refreshed');
+});
+
+test('forced refreshes running at the same time share one load', async () => {
+  const cache = new TtlCache<number>({ ttlMs: 1000 });
+  const gate = deferred<number>();
+  let loads = 0;
+  const load = () => {
+    loads += 1;
+    return gate.promise;
+  };
+  const refreshes = [1, 2, 3].map(() => cache.getOrLoad('k', load, true));
+  gate.resolve(7);
+  assert.deepEqual(await Promise.all(refreshes), [7, 7, 7]);
+  assert.equal(loads, 1);
+});
+
+test('a load that never settles is rejected and its key can be loaded again', async () => {
+  const cache = new TtlCache<string>({ ttlMs: 1000, loadTimeoutMs: 20 });
+  // The load timer does not keep the process alive, so hold it open for the test.
+  const keepAlive = setInterval(() => {}, 5);
+  try {
+    await assert.rejects(
+      cache.getOrLoad('k', () => new Promise<string>(() => {})),
+      /timed out after 20ms/
+    );
+    assert.equal(await cache.getOrLoad('k', async () => 'ok'), 'ok');
+  } finally {
+    clearInterval(keepAlive);
+  }
+});
+
+test('maxWeight evicts the oldest-used values and always keeps the newest', () => {
+  const cache = new TtlCache<unknown[]>({ ttlMs: 1000, maxWeight: 5, weigh: (rows) => rows.length });
+  cache.set('a', [1, 2]);
+  cache.set('b', [1, 2, 3]);
+  assert.equal(cache.size, 2);
+  cache.get('a');
+  cache.set('c', [1]); // 6 > 5, so 'b' (oldest-used) goes
+  assert.equal(cache.get('b'), undefined);
+  assert.equal(cache.get('a')?.length, 2);
+  cache.set('huge', new Array(50).fill(0));
+  assert.equal(cache.size, 1);
+  assert.equal(cache.get('huge')?.length, 50);
+  cache.set('huge', [1]); // replacing a value releases its old weight
+  cache.set('d', [1, 2, 3]);
+  assert.equal(cache.size, 2);
+});

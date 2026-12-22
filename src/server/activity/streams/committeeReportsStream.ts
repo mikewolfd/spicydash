@@ -53,6 +53,7 @@ export function transformCommitteeReportActivityRows(
         .join(' | '),
       ddkTable: 'house_activity_reports',
       targetInsightId: 'house-office-spending',
+      targetExplorer: { tab: 'reports' },
       externalUrl: meta.govInfoUrl,
       externalLabel: meta.govInfoUrl ? 'GovInfo' : undefined,
     });
@@ -62,9 +63,10 @@ export function transformCommitteeReportActivityRows(
 
 export const committeeReportsStream: ActivityStreamDefinition = {
   id: 'committee-reports',
+  sourceName: 'committee activity reports',
   table: 'house_activity_reports',
   columns: REPORT_COLUMNS,
+  newestBy: 'date_issued',
   maxRows: 300,
-  fromHead: true,
   transform: transformCommitteeReportActivityRows,
 };

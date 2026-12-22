@@ -1,84 +1,68 @@
 import 'dotenv/config';
-import express from 'express';
+import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { getLiveActivityFeed } from './src/server/activity/feedService.ts';
+import { createApiApp } from './src/server/app.ts';
 import { getAgencyActivitySlices } from './src/server/graph/agencyActivitySlices.ts';
+import { getCandidateRaces } from './src/server/graph/candidateRaces.ts';
 import { getMultiCatalogData } from './src/server/graph/graphStore.ts';
-import {
-  apiNotFoundHandler,
-  securityHeaders,
-} from './src/server/httpHelpers.ts';
 import { getAllLiveInsights } from './src/server/liveInsightsService.ts';
-import { logDegradedRead } from './src/server/logger.ts';
+import { logDegradedRead, logUnhandledRejections } from './src/server/logger.ts';
 import { getLiveManifest } from './src/server/manifestService.ts';
 import { getPrecomputedTrailsBundle } from './src/server/precomputedTrailsService.ts';
-import { registerCatalogRoutes } from './src/server/routes/catalogRoutes.ts';
-import { registerEntityRoutes } from './src/server/routes/entityRoutes.ts';
-import { registerGraphRoutes } from './src/server/routes/graphRoutes.ts';
-import { registerInsightRoutes } from './src/server/routes/insightRoutes.ts';
+import { searchMultiCatalog } from './src/server/graph/graphSearch.ts';
+import { resolveServerMode } from './src/server/serverMode.ts';
+import { createStartupPreload } from './src/server/startupPreload.ts';
+import { registerStaticSite } from './src/server/staticSite.ts';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
+const DIST_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), 'dist');
+const PRELOAD_RETRY_MS = 60 * 1000;
+/** How often to look for a new catalog release, so dashboards and search are ready before a reader asks. */
+const REWARM_MS = 15 * 60 * 1000;
+const startedAt = Date.now();
 
-async function timedPrewarm(name: string, task: () => Promise<unknown>): Promise<void> {
-  const start = Date.now();
-  try {
-    await task();
-    console.log(`[startup-preload] ${name}: ${Date.now() - start}ms`);
-  } catch (err) {
-    console.warn(`[startup-preload] ${name} failed after ${Date.now() - start}ms`);
-    logDegradedRead('server.prewarm', name, err);
-  }
+/** One real search loads every index a search needs; without it the first reader waits. */
+async function warmSearch(): Promise<void> {
+  await searchMultiCatalog('EPA');
 }
 
-let preloadReady = false;
-const preloadStartedAt = Date.now();
+const preload = createStartupPreload([
+  { name: 'manifest', run: () => getLiveManifest(false), required: true },
+  { name: 'multiCatalogGraph', run: () => getMultiCatalogData(false) },
+  { name: 'precomputedTrails', run: () => getPrecomputedTrailsBundle(false) },
+  { name: 'liveActivity', run: () => getLiveActivityFeed(false) },
+  { name: 'liveInsights', run: () => getAllLiveInsights(false) },
+  { name: 'search', run: warmSearch },
+  { name: 'candidateRaces', run: () => getCandidateRaces() },
+  { name: 'agencyActivitySlices', run: () => getAgencyActivitySlices() },
+]);
 
-function scheduleColdBootPrewarm(): void {
-  // Load shared startup dependencies in parallel right after listen so the first
-  // profile request does not pay the 13–19s cold initialization cost.
-  setTimeout(async () => {
-    const totalStart = Date.now();
-    await Promise.allSettled([
-      timedPrewarm('manifest', () => getLiveManifest(false)),
-      timedPrewarm('multiCatalogGraph', () => getMultiCatalogData(false)),
-      timedPrewarm('precomputedTrails', () => getPrecomputedTrailsBundle(false)),
-      timedPrewarm('liveActivity', () => getLiveActivityFeed(false)),
-      timedPrewarm('liveInsights', () => getAllLiveInsights(false)),
-      timedPrewarm('agencyActivitySlices', () => getAgencyActivitySlices()),
-    ]);
-    preloadReady = true;
-    console.log(`[startup-preload] total: ${Date.now() - totalStart}ms`);
-  }, 50);
+/** Costs one small request while the release is unchanged. */
+function rewarm(): void {
+  getAllLiveInsights(false).catch((err) => logDegradedRead('server.rewarm', 'liveInsights', err));
+  warmSearch().catch((err) => logDegradedRead('server.rewarm', 'search', err));
+}
+
+/** Loads shared data right after listen, and keeps retrying whatever failed. */
+async function runPreload(): Promise<void> {
+  await preload.run();
+  const { failed } = preload.status();
+  console.log(`[startup-preload] settled after ${Date.now() - startedAt}ms, ${failed.length} failed`);
+  if (failed.length > 0) setTimeout(runPreload, PRELOAD_RETRY_MS);
 }
 
 async function startServer(): Promise<void> {
-  const app = express();
   const PORT = Number(process.env.PORT) || 3000;
-
-  app.disable('x-powered-by');
-  app.use(securityHeaders);
-  app.use(express.json({ limit: '64kb' }));
-
-  app.get('/api/health', (_req, res) => {
-    res.setHeader('Cache-Control', 'no-store');
-    res.status(200).json({
-      ok: true,
-      ready: preloadReady,
-      uptimeMs: Date.now() - preloadStartedAt,
-    });
+  const mode = resolveServerMode({
+    nodeEnv: process.env.NODE_ENV,
+    npmScript: process.env.npm_lifecycle_event,
+    hasBuild: fs.existsSync(path.join(DIST_DIR, 'index.html')),
   });
 
-  registerInsightRoutes(app);
-  registerCatalogRoutes(app);
-  registerEntityRoutes(app);
-  registerGraphRoutes(app);
+  const app = createApiApp(mode, () => ({ ...preload.status(), uptimeMs: Date.now() - startedAt }));
 
-  // Any unmatched /api/* path must return a JSON 404 instead of falling through to the HTML SPA shell.
-  app.use('/api', apiNotFoundHandler);
-
-  if (process.env.NODE_ENV !== 'production') {
+  if (mode === 'development') {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true },
@@ -86,18 +70,16 @@ async function startServer(): Promise<void> {
     });
     app.use(vite.middlewares);
   } else {
-    const distDir = path.resolve(__dirname, 'dist');
-    app.use(express.static(distDir));
-    app.get('*', (_req, res) => {
-      res.sendFile(path.join(distDir, 'index.html'));
-    });
+    registerStaticSite(app, DIST_DIR);
   }
 
   const bindHost = '0.0.0.0';
   app.listen(PORT, bindHost, () => {
-    console.log(`CivicLedger server listening on http://${bindHost}:${PORT}`);
-    scheduleColdBootPrewarm();
+    console.log(`CivicLedger ${mode} server listening on http://${bindHost}:${PORT}`);
+    // The refresh starts after the first load, even when one optional source is still failing.
+    void runPreload().then(() => setInterval(rewarm, REWARM_MS).unref());
   });
 }
 
+logUnhandledRejections();
 startServer();

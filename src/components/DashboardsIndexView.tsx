@@ -4,89 +4,35 @@ import {
   DASHBOARD_GROUPS,
   getDashboardsInGroup,
 } from '../data/dashboardCatalog';
-import type { EntityArchetypeId } from '../types/navigation';
-import type {
-  InsightDashboard,
-  NextQuestionLink,
-  TopicLens,
-} from '../types/entities';
-import { SearchBar } from './SearchBar';
+import { dashboardGroupSectionId } from '../hooks/useCivicRouter';
+import { isPlainLeftClick, jumpToSectionById } from '../utils/destinationModel';
+import { withGeneralQuestions } from '../utils/pageNextQuestions';
+import { PageToolbar, type PageSearchProps } from './PageToolbar';
 import { Breadcrumb } from './ui/Breadcrumb';
 import { NextQuestions } from './ui/NextQuestions';
 
-interface DashboardsIndexViewProps {
-  queryInput: string;
-  onQueryChange: (val: string) => void;
-  onSubmitSearch: (q: string) => void;
+interface DashboardsIndexViewProps extends PageSearchProps {
   onGoHome: () => void;
-  onOpenInsight: (insight: InsightDashboard) => void;
-  onOpenTopic: (topic: TopicLens) => void;
-  onOpenArchetype: (
-    archetype: EntityArchetypeId,
-    key: string,
-    displayName?: string
-  ) => void;
-  insights: InsightDashboard[];
-  topics: TopicLens[];
-  initialGroupId?: string;
+  /** Subject group named in the address; the router scrolls to it. */
+  selectedGroupId?: string;
+  onSelectGroup: (groupId: string) => void;
 }
 
-const INDEX_NEXT_QUESTIONS: NextQuestionLink[] = [
-  {
-    question: 'Which policy areas have the most bills this Congress?',
-    href: '#/topics',
-    hint: 'Browse all 32 official CRS policy areas with live Congress trends.',
-  },
-  {
-    question: 'What federal rules, orders, or filings happened recently?',
-    href: '#/activity',
-    hint: 'Scan the latest dated federal activity across branches.',
-  },
-  {
-    question: 'Who lobbied Congress or funded outside election ads?',
-    href: '#/dashboard/lobbying-and-outside-spending',
-    hint: 'Open lobbying disclosures, outside spenders, and FEC legal matters.',
-  },
-];
-
 export function DashboardsIndexView({
-  queryInput,
-  onQueryChange,
-  onSubmitSearch,
   onGoHome,
-  onOpenInsight,
-  onOpenTopic,
-  onOpenArchetype,
-  insights,
-  topics,
-  initialGroupId,
+  selectedGroupId,
+  onSelectGroup,
+  ...search
 }: DashboardsIndexViewProps) {
+  const liveHeadlines = new Map(
+    search.insights
+      .filter((insight) => insight.dataSource === 'live')
+      .map((insight) => [insight.id, insight.cardHeadline.trim()])
+  );
+
   return (
     <div className="pb-16">
-      <div className="border-b border-line bg-subtle">
-        <div className="mx-auto flex max-w-6xl flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 sm:px-6 py-3">
-          <div className="w-full sm:max-w-md">
-            <SearchBar
-              value={queryInput}
-              onChange={onQueryChange}
-              onSubmit={onSubmitSearch}
-              onSelectInsight={onOpenInsight}
-              onSelectTopic={onOpenTopic}
-              onSelectArchetype={onOpenArchetype}
-              insights={insights}
-              topics={topics}
-              variant="compact"
-            />
-          </div>
-          <a
-            href="#/topics"
-            className="inline-flex min-h-11 sm:min-h-9 items-center gap-1 text-sm font-semibold text-link hover:underline underline-offset-2 self-start sm:self-auto"
-          >
-            <span>All 32 topics</span>
-            <ArrowRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-          </a>
-        </div>
-      </div>
+      <PageToolbar search={search} relatedLink={{ label: 'All topics', href: '#/topics' }} />
 
       <main className="mx-auto max-w-6xl px-4 sm:px-6 pt-7 space-y-10">
         <div>
@@ -101,54 +47,26 @@ export function DashboardsIndexView({
             Dashboards
           </h1>
           <p className="mt-2 max-w-3xl text-sm sm:text-base text-ink-secondary leading-relaxed">
-            Explore {DASHBOARD_CATALOG_26.length} research dashboards organized into{' '}
-            {DASHBOARD_GROUPS.length} plain-English subject groups. Each dashboard opens with
-            computed takeaways and charts before the underlying records.
+            {DASHBOARD_CATALOG_26.length} dashboards on how the federal government spends, makes
+            rules, and is influenced. Open one for its findings, charts and the records behind them.
           </p>
-
-          <dl className="mt-5 grid grid-cols-2 sm:grid-cols-4 gap-3">
-            <div className="rounded-lg border border-line bg-card px-4 py-3">
-              <dt className="text-xs font-medium text-ink-secondary">Dashboards</dt>
-              <dd className="mt-0.5 text-xl font-semibold text-ink tabular-nums">
-                {DASHBOARD_CATALOG_26.length}
-              </dd>
-            </div>
-            <div className="rounded-lg border border-line bg-card px-4 py-3">
-              <dt className="text-xs font-medium text-ink-secondary">Subject groups</dt>
-              <dd className="mt-0.5 text-xl font-semibold text-ink tabular-nums">
-                {DASHBOARD_GROUPS.length}
-              </dd>
-            </div>
-            <div className="rounded-lg border border-line bg-card px-4 py-3">
-              <dt className="text-xs font-medium text-ink-secondary">Policy topics</dt>
-              <dd className="mt-0.5 text-xl font-semibold text-ink tabular-nums">
-                {topics.length > 0 ? topics.length : 32}
-              </dd>
-            </div>
-            <div className="rounded-lg border border-line bg-card px-4 py-3">
-              <dt className="text-xs font-medium text-ink-secondary">Largest group</dt>
-              <dd className="mt-0.5 text-xl font-semibold text-ink tabular-nums">
-                {Math.max(...DASHBOARD_GROUPS.map((g) => g.dashboardSlugs.length))}
-              </dd>
-            </div>
-          </dl>
 
           <nav
             aria-label="Dashboard groups"
             className="mt-5 flex flex-wrap gap-2"
           >
             {DASHBOARD_GROUPS.map((group) => {
-              const isSelected = initialGroupId === group.id;
+              const isSelected = selectedGroupId === group.id;
               return (
                 <a
                   key={group.id}
-                  href={`#group-${group.id}`}
+                  href={`#/dashboards?group=${encodeURIComponent(group.id)}`}
+                  aria-current={isSelected ? 'location' : undefined}
                   onClick={(e) => {
+                    if (!isPlainLeftClick(e)) return;
                     e.preventDefault();
-                    document.getElementById(`group-${group.id}`)?.scrollIntoView({
-                      behavior: 'smooth',
-                      block: 'start',
-                    });
+                    onSelectGroup(group.id);
+                    jumpToSectionById(dashboardGroupSectionId(group.id));
                   }}
                   className={`inline-flex min-h-11 sm:min-h-9 items-center gap-1.5 rounded-md border px-3 text-xs sm:text-sm font-medium transition-colors ${
                     isSelected
@@ -167,32 +85,27 @@ export function DashboardsIndexView({
         </div>
 
         <div className="space-y-10">
-          {DASHBOARD_GROUPS.map((group) => {
-            const entries = getDashboardsInGroup(group.id);
-            return (
-              <section
-                key={group.id}
-                id={`group-${group.id}`}
-                aria-labelledby={`group-heading-${group.id}`}
-                className="scroll-mt-24 border-t border-line pt-7"
+          {DASHBOARD_GROUPS.map((group) => (
+            <section
+              key={group.id}
+              id={dashboardGroupSectionId(group.id)}
+              aria-labelledby={`group-heading-${group.id}`}
+              className="scroll-mt-24 border-t border-line pt-7 focus:outline-none"
+            >
+              <h2
+                id={`group-heading-${group.id}`}
+                className="font-editorial font-normal text-2xl text-ink"
               >
-                <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-1">
-                  <h2
-                    id={`group-heading-${group.id}`}
-                    className="font-editorial font-normal text-2xl text-ink"
-                  >
-                    {group.title}
-                  </h2>
-                  <span className="text-xs font-medium text-ink-secondary tabular-nums">
-                    {entries.length} {entries.length === 1 ? 'dashboard' : 'dashboards'}
-                  </span>
-                </div>
-                <p className="mt-1 max-w-2xl text-sm text-ink-secondary leading-relaxed">
-                  {group.summary}
-                </p>
+                {group.title}
+              </h2>
+              <p className="mt-1 max-w-2xl text-sm text-ink-secondary leading-relaxed">
+                {group.summary}
+              </p>
 
-                <ul className="mt-4 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                  {entries.map((entry) => (
+              <ul className="mt-4 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                {getDashboardsInGroup(group.id).map((entry) => {
+                  const headline = liveHeadlines.get(entry.slug);
+                  return (
                     <li key={entry.slug} className="min-w-0">
                       <a
                         href={`#/dashboard/${encodeURIComponent(entry.slug)}`}
@@ -202,6 +115,11 @@ export function DashboardsIndexView({
                           <h3 className="text-base font-semibold text-ink group-hover:text-link group-hover:underline underline-offset-2 leading-snug">
                             {entry.title}
                           </h3>
+                          {headline && (
+                            <p className="mt-2 text-sm font-medium text-ink leading-relaxed">
+                              {headline}
+                            </p>
+                          )}
                           <p className="mt-2 text-sm text-ink-secondary leading-relaxed">
                             {entry.cardSummary}
                           </p>
@@ -215,14 +133,14 @@ export function DashboardsIndexView({
                         </span>
                       </a>
                     </li>
-                  ))}
-                </ul>
-              </section>
-            );
-          })}
+                  );
+                })}
+              </ul>
+            </section>
+          ))}
         </div>
 
-        <NextQuestions questions={INDEX_NEXT_QUESTIONS} />
+        <NextQuestions questions={withGeneralQuestions([], '#/dashboards')} />
       </main>
     </div>
   );

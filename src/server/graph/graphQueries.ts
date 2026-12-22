@@ -14,249 +14,266 @@ import type {
 } from '../../types/graph.ts';
 import { cleanRoleDetail, normalizeDisplayName } from '../../utils/displayNormalization.ts';
 import {
-  matchEntityGraphEdges,
   normalizeEntityMatchText,
+  resolveEntityGraphMatch,
+  type EntityGraphMatchCandidate,
 } from '../../utils/entityGraphMatching.ts';
 import { findAgencyRecord } from '../../utils/federalAgencyMatching.ts';
 import { formatNominationRecordLabel } from '../../utils/federalAgencyProfile.ts';
 import { formatRelationshipLabel } from '../../utils/formatters.ts';
-import { extractConflictTriangles } from '../../utils/graphKernel.ts';
+import {
+  AGENCY_REORGANIZATION_LABEL,
+  countConflictRecords,
+  extractConflictTriangles,
+  UNLISTED_AGENCY,
+} from '../../utils/graphKernel.ts';
+import { knownIsoDate } from '../../utils/recordDates.ts';
 import { mergeCompatiblePopularActRows } from '../../utils/popularActsMerge.ts';
 import { distinctKeys } from '../dashboardSources.ts';
 import {
   directoryDestination,
   profileDestinations,
   uniqueCommitteeByName,
+  type DatedGraphEdge,
+  type DestinationDirectory,
 } from './graphIndexBuilders.ts';
+import { isDirectoryRecordType, resolveExactEntityId } from '../dossiers/exactEntityIds.ts';
 import { getMultiCatalogData } from './graphStore.ts';
 import type { MultiCatalogDataCache } from './graphTypes.ts';
 
-function isRawOpaqueRelationshipId(val: string): boolean {
+/** True for an endpoint that the source names only by a number or a hash. */
+export function isOpaqueEndpointId(val: string): boolean {
   return /^[0-9a-f]{10,}$/i.test(val.trim()) || /^\d{3,}$/.test(val.trim());
 }
 
-function humanizeRelationshipEndpointLabel(
+/** Plain name for an endpoint the source lists only by number. Never shows the number. */
+export function humanizeRelationshipEndpointLabel(
   label: string,
   relType: string,
-  roleDetail?: string
+  roleDetail?: string,
+  date?: string
 ): string {
   const trimmed = label.trim();
   const nomLabel = formatNominationRecordLabel(trimmed);
   if (nomLabel) return nomLabel;
-  if (!isRawOpaqueRelationshipId(trimmed)) return normalizeDisplayName(trimmed);
-  if (relType === 'former_official_of') {
-    return /^\d+$/.test(trimmed) ? `Former official (LDA #${trimmed})` : 'Former agency official';
-  }
+  if (!isOpaqueEndpointId(trimmed)) return normalizeDisplayName(trimmed);
+  const recorded = date ? ` (${date})` : '';
+  if (relType === 'former_official_of') return `Unnamed former official${recorded}`;
   if (relType === 'testified_representing') {
     const cleanRole = cleanRoleDetail(roleDetail);
-    if (cleanRole && cleanRole.length <= 48) return `Witness: ${cleanRole}`;
-    return `Congressional witness (#${trimmed.slice(0, 6)})`;
+    if (cleanRole && cleanRole.length <= 48) return `Unnamed witness: ${cleanRole}`;
+    return `Unnamed witness${recorded}`;
   }
-  return `Connected record (#${trimmed.slice(0, 6)})`;
+  return `Unnamed record${recorded}`;
 }
 
-function resolveCanonicalRelationshipEntity(
+/**
+ * The directory record a page is about. An official ID is read by the record type's own numbering
+ * systems, because one number can be a judge in one system and a company in another.
+ */
+export function resolveRelationshipOwner(
   data: MultiCatalogDataCache,
   archetype: EntityArchetypeId,
   key: string
 ): { canonicalId?: string; entityTitle: string } {
-  const lowerKey = key.toLowerCase();
-  const normKey = normalizeEntityMatchText(key);
-
   if (archetype === 'federal-agency' || data.agencyByOrg.has(key)) {
     const agency = data.agencyByOrg.get(key) ?? findAgencyRecord(data.agencies, key);
     if (agency) {
       return { canonicalId: data.agencyOrg.get(agency.resource_iri), entityTitle: agency.name };
     }
   }
-
-  const extId =
-    data.orgIdByExternalId.get(lowerKey) ??
-    data.orgIdByExternalId.get(`cik:${lowerKey.padStart(10, '0')}`) ??
-    data.committeeOrgIdByCode.get(lowerKey);
-  const org = data.orgMetaById.get(key) ?? (extId ? data.orgMetaById.get(extId) : undefined);
-  if (org) {
-    return { canonicalId: org.orgId, entityTitle: org.canonicalName };
-  }
-
-  const comm =
-    data.committees.lookup(key) ?? uniqueCommitteeByName(data.congressionalCommittees, normKey);
-  if (comm) {
-    return {
-      canonicalId: data.committeeOrgIdByCode.get(comm.system_code.toLowerCase()),
-      entityTitle: comm.name,
-    };
-  }
-
-  const person = data.people.byId.get(lowerKey) ?? data.people.byExternal.get(lowerKey);
-  if (person) {
-    return { canonicalId: person.id, entityTitle: person.name };
-  }
-
-  const xwalk = data.externalEntityIdMap;
-  if (xwalk) {
-    const xHit =
-      (archetype === 'member-of-congress' ? xwalk.get(`bioguide:${lowerKey}`) : undefined) ??
-      (archetype === 'federal-judge'
-        ? xwalk.get(`fjc:${lowerKey}`) ?? xwalk.get(`courtlistener_person:${lowerKey}`)
-        : undefined) ??
-      (archetype === 'court'
-        ? xwalk.get(`courtlistener_court:${lowerKey}`) ?? xwalk.get(`pacer_pcl_court:${lowerKey}`)
-        : undefined) ??
-      xwalk.get(`sec:${lowerKey}`) ??
-      xwalk.get(`sec:${lowerKey.padStart(10, '0')}`) ??
-      xwalk.get(`sam:${lowerKey}`) ??
-      xwalk.get(`fec_committee:${lowerKey}`) ??
-      xwalk.get(`ein:${lowerKey.replace(/\D/g, '')}`);
-    if (xHit) {
-      const p = data.people.byId.get(xHit);
-      const o = data.orgMetaById.get(xHit);
-      return { canonicalId: xHit, entityTitle: p?.name ?? o?.canonicalName ?? key };
+  if (archetype === 'congressional-committee') {
+    const committee =
+      data.committees.lookup(key) ??
+      uniqueCommitteeByName(data.congressionalCommittees, normalizeEntityMatchText(key));
+    if (committee) {
+      return {
+        canonicalId: data.committeeOrgIdByCode.get(committee.system_code.toLowerCase()),
+        entityTitle: committee.name,
+      };
     }
   }
-
-  const node = data.csrIndex.resolveNode(key);
-  if (node) {
-    return { canonicalId: node.id, entityTitle: node.label };
-  }
-
-  return { canonicalId: undefined, entityTitle: key };
+  const node = data.csrIndex.getNodeById(key);
+  const id =
+    node?.id ??
+    (data.orgMetaById.has(key) ? key : undefined) ??
+    data.people.byId.get(key.toLowerCase())?.id ??
+    resolveExactEntityId(data, archetype, key) ??
+    undefined;
+  if (!id) return { canonicalId: undefined, entityTitle: key };
+  return {
+    canonicalId: id,
+    entityTitle:
+      data.people.byId.get(id)?.name ?? data.orgMetaById.get(id)?.canonicalName ?? node?.label ?? key,
+  };
 }
 
-export function paginateEntityRelationships(params: {
-  rawAllEdges: GraphEdgeRecord[];
+interface RelationshipPageParams {
+  rawAllEdges: DatedGraphEdge[];
   canonicalId?: string;
   key: string;
   entityTitle: string;
   q?: string;
   role?: string;
   page?: number;
+  /** People or organizations on one page, each with every record, so nobody is split over two pages. */
   pageSize?: number;
   degreeOf: (id: string) => number;
-}): Omit<EntityRelationshipsPageResponse, 'destinations'> {
-  const pageSize = Math.max(5, Math.min(100, params.pageSize ?? 25));
+}
 
-  const sortedAll = [...params.rawAllEdges].sort((a, b) => {
-    const aOpaque =
-      (isRawOpaqueRelationshipId(a.subjectLabel) ? 1 : 0) +
-      (isRawOpaqueRelationshipId(a.objectLabel) ? 1 : 0);
-    const bOpaque =
-      (isRawOpaqueRelationshipId(b.subjectLabel) ? 1 : 0) +
-      (isRawOpaqueRelationshipId(b.objectLabel) ? 1 : 0);
-    if (aOpaque !== bOpaque) return aOpaque - bOpaque;
+/** Counts added to the shared response type. `relationships` holds each connection's records together. */
+export interface RelationshipPageCounts {
+  /** People and organizations that match the current filter, on all pages. */
+  connectionTotal: number;
+  /** Position of this page's first and last record among the matching records. 0 when empty. */
+  firstRecord: number;
+  lastRecord: number;
+}
 
-    const curDiff = Number(Boolean(b.isCurrent)) - Number(Boolean(a.isCurrent));
-    if (curDiff !== 0) return curDiff;
+type EdgeTest = (edge: GraphEdgeRecord) => boolean;
 
-    const dateDiff = (b.validFrom || b.validThrough || '').localeCompare(
-      a.validFrom || a.validThrough || ''
-    );
-    if (dateDiff !== 0) return dateDiff;
+/** The record at the other end of a relationship from the profile. */
+function counterpartOf(edge: GraphEdgeRecord, selfId: string): { id: string; label: string } {
+  return edge.objectId.trim().toLowerCase() === selfId
+    ? { id: edge.subjectId, label: edge.subjectLabel }
+    : { id: edge.objectId, label: edge.objectLabel };
+}
 
-    const aOther = a.subjectId === params.canonicalId ? a.objectId : a.subjectId;
-    const bOther = b.subjectId === params.canonicalId ? b.objectId : b.subjectId;
-    const degDiff = params.degreeOf(bOther) - params.degreeOf(aOther);
-    if (degDiff !== 0) return degDiff;
+/** Named, current, recent and well-connected records first. */
+function sortRelationships<T extends GraphEdgeRecord>(
+  edges: T[],
+  selfId: string,
+  degreeOf: (id: string) => number
+): T[] {
+  const unnamedEnds = (e: GraphEdgeRecord) =>
+    Number(isOpaqueEndpointId(e.subjectLabel)) + Number(isOpaqueEndpointId(e.objectLabel));
+  const dateOf = (e: GraphEdgeRecord) => e.validFrom || e.validThrough || '';
+  return [...edges].sort(
+    (a, b) =>
+      unnamedEnds(a) - unnamedEnds(b) ||
+      Number(Boolean(b.isCurrent)) - Number(Boolean(a.isCurrent)) ||
+      dateOf(b).localeCompare(dateOf(a)) ||
+      degreeOf(counterpartOf(b, selfId).id) - degreeOf(counterpartOf(a, selfId).id) ||
+      a.subjectLabel.localeCompare(b.subjectLabel)
+  );
+}
 
-    return a.subjectLabel.localeCompare(b.subjectLabel);
-  });
+/** Puts all records of one person or organization together, in the order of its first record. */
+function groupByConnection<T extends GraphEdgeRecord>(edges: T[], selfId: string): T[][] {
+  const groups = new Map<string, T[]>();
+  for (const edge of edges) {
+    const { id, label } = counterpartOf(edge, selfId);
+    const key = id.trim() || `name:${normalizeEntityMatchText(label)}`;
+    const group = groups.get(key);
+    if (group) group.push(edge);
+    else groups.set(key, [edge]);
+  }
+  return Array.from(groups.values());
+}
 
-  const roleCountMap = new Map<string, { role: string; label: string; count: number }>();
-  const bumpRole = (role: string, label: string) => {
-    const prev = roleCountMap.get(role);
-    if (prev) prev.count += 1;
-    else roleCountMap.set(role, { role, label, count: 1 });
+/**
+ * Which role filter a record belongs to, with the filter's label. The label is worded for
+ * the record at the other end: a company's page lists "Board director", not "Board seat".
+ */
+function roleOf(edge: GraphEdgeRecord, selfId: string): { role: string; label: string } {
+  if (edge.relationshipType === 'committee_member') {
+    return edge.isCurrent
+      ? { role: 'committee_member:current', label: 'Current membership' }
+      : { role: 'committee_member:former', label: 'Former membership' };
+  }
+  if (edge.relationshipType === 'ultimate_parent' && edge.objectId.trim().toLowerCase() === selfId) {
+    return { role: 'subsidiary_of', label: 'Subsidiary' };
+  }
+  const side = edge.objectId.trim().toLowerCase() === selfId ? 'object' : 'subject';
+  return { role: edge.relationshipType, label: formatRelationshipLabel(edge.relationshipType, side) };
+}
+
+function countRoles(edges: GraphEdgeRecord[], selfId: string): EntityRelationshipsPageResponse['roleCounts'] {
+  const counts = new Map<string, { role: string; label: string; count: number }>();
+  for (const edge of edges) {
+    const { role, label } = roleOf(edge, selfId);
+    const known = counts.get(role);
+    if (known) {
+      known.count += 1;
+      // One filter covers both directions, so its label must fit both.
+      if (known.label !== label) known.label = formatRelationshipLabel(edge.relationshipType);
+    } else counts.set(role, { role, label, count: 1 });
+  }
+  const roleCounts = Array.from(counts.values()).sort((a, b) => b.count - a.count);
+  const disagreements = edges.filter((e) => e.conflict).length;
+  if (disagreements > 0) {
+    roleCounts.push({ role: 'conflict', label: 'Source disagreement', count: disagreements });
+  }
+  return roleCounts;
+}
+
+function roleTest(roleFilter: string, selfId: string): EdgeTest {
+  if (roleFilter === 'all') return () => true;
+  if (roleFilter === 'conflict') return (e) => e.conflict;
+  // "committee_member" without a suffix covers current and former memberships.
+  return (e) => roleOf(e, selfId).role === roleFilter || (roleFilter === 'committee_member' && e.relationshipType === roleFilter);
+}
+
+function textTest(query: string): EdgeTest {
+  const q = query.toLowerCase();
+  return (e) =>
+    !q ||
+    `${e.subjectLabel} ${e.objectLabel} ${e.roleDetail ?? ''} ${formatRelationshipLabel(e.relationshipType)} ${e.validFrom ?? ''} ${e.validThrough ?? ''}`
+      .toLowerCase()
+      .includes(q);
+}
+
+/** Replaces numbers and codes with plain names before a record is sent to readers. */
+export function toReaderEdge(e: DatedGraphEdge): DatedGraphEdge {
+  const isNomination = (id: string, label: string) =>
+    Boolean(formatNominationRecordLabel(id) || formatNominationRecordLabel(label));
+  const date = e.validFrom && knownIsoDate(e.validFrom, e.datePrecision ?? 'exact_day');
+  const nameOf = (label: string) =>
+    humanizeRelationshipEndpointLabel(label, e.relationshipType, e.roleDetail, date);
+  return {
+    ...e,
+    subjectKind: isNomination(e.subjectId, e.subjectLabel) ? 'nomination' : e.subjectKind,
+    objectKind: isNomination(e.objectId, e.objectLabel) ? 'nomination' : e.objectKind,
+    subjectLabel: nameOf(e.subjectLabel),
+    objectLabel: nameOf(e.objectLabel),
+    roleDetail: cleanRoleDetail(e.roleDetail),
   };
-  const canonicalLower = (params.canonicalId ?? params.key).trim().toLowerCase();
-  let conflictTotal = 0;
-  for (const e of sortedAll) {
-    if (e.conflict) conflictTotal += 1;
-    const objectIsSelf = Boolean(canonicalLower) && e.objectId.trim().toLowerCase() === canonicalLower;
-    if (e.relationshipType === 'committee_member') {
-      if (e.isCurrent) bumpRole('committee_member:current', 'Current membership');
-      else bumpRole('committee_member:former', 'Former membership');
-    } else if (e.relationshipType === 'ultimate_parent' && objectIsSelf) {
-      bumpRole('subsidiary_of', 'Subsidiary');
-    } else {
-      bumpRole(e.relationshipType, formatRelationshipLabel(e.relationshipType));
-    }
-  }
-  const roleCounts = Array.from(roleCountMap.values()).sort((a, b) => b.count - a.count);
-  if (conflictTotal > 0) {
-    roleCounts.push({ role: 'conflict', label: 'Source disagreement', count: conflictTotal });
-  }
+}
 
+export function paginateEntityRelationships(
+  params: RelationshipPageParams
+): Omit<EntityRelationshipsPageResponse, 'destinations'> & RelationshipPageCounts {
+  const pageSize = Math.max(5, Math.min(100, params.pageSize ?? 25));
+  const selfId = (params.canonicalId ?? params.key).trim().toLowerCase();
   const roleFilter = (params.role ?? 'all').trim() || 'all';
   const query = (params.q ?? '').trim();
-  const qLower = query.toLowerCase();
 
-  let filtered = sortedAll;
-  if (roleFilter !== 'all') {
-    if (roleFilter === 'conflict') {
-      filtered = filtered.filter((e) => e.conflict);
-    } else if (roleFilter === 'committee_member:current') {
-      filtered = filtered.filter((e) => e.relationshipType === 'committee_member' && e.isCurrent);
-    } else if (roleFilter === 'committee_member:former') {
-      filtered = filtered.filter((e) => e.relationshipType === 'committee_member' && !e.isCurrent);
-    } else if (roleFilter === 'subsidiary_of') {
-      filtered = filtered.filter(
-        (e) =>
-          e.relationshipType === 'subsidiary_of' ||
-          (e.relationshipType === 'ultimate_parent' &&
-            Boolean(canonicalLower) &&
-            e.objectId.trim().toLowerCase() === canonicalLower)
-      );
-    } else if (roleFilter === 'ultimate_parent') {
-      filtered = filtered.filter(
-        (e) =>
-          e.relationshipType === 'ultimate_parent' &&
-          !(Boolean(canonicalLower) && e.objectId.trim().toLowerCase() === canonicalLower)
-      );
-    } else {
-      filtered = filtered.filter((e) => e.relationshipType === roleFilter);
-    }
-  }
+  const hasRole = roleTest(roleFilter, selfId);
+  const hasText = textTest(query);
+  const matching = params.rawAllEdges.filter((e) => hasRole(e) && hasText(e));
+  const connections = groupByConnection(sortRelationships(matching, selfId, params.degreeOf), selfId);
 
-  if (qLower) {
-    filtered = filtered.filter((e) => {
-      const hay = `${e.subjectLabel} ${e.objectLabel} ${e.roleDetail ?? ''} ${formatRelationshipLabel(e.relationshipType)} ${e.validFrom ?? ''} ${e.validThrough ?? ''}`.toLowerCase();
-      return hay.includes(qLower);
-    });
-  }
-
-  const totalRelationships = sortedAll.length;
-  const filteredTotal = filtered.length;
-  const totalPages = Math.max(1, Math.ceil(filteredTotal / pageSize));
+  const totalPages = Math.max(1, Math.ceil(connections.length / pageSize));
   const page = Math.max(1, Math.min(totalPages, params.page ?? 1));
   const start = (page - 1) * pageSize;
-
-  const pageEdges = filtered.slice(start, start + pageSize).map((e) => ({
-    ...e,
-    subjectKind:
-      formatNominationRecordLabel(e.subjectId) || formatNominationRecordLabel(e.subjectLabel)
-        ? 'nomination'
-        : e.subjectKind,
-    objectKind:
-      formatNominationRecordLabel(e.objectId) || formatNominationRecordLabel(e.objectLabel)
-        ? 'nomination'
-        : e.objectKind,
-    subjectLabel: humanizeRelationshipEndpointLabel(e.subjectLabel, e.relationshipType, e.roleDetail),
-    objectLabel: humanizeRelationshipEndpointLabel(e.objectLabel, e.relationshipType, e.roleDetail),
-    roleDetail: cleanRoleDetail(e.roleDetail),
-  }));
+  const pageRecords = connections.slice(start, start + pageSize).flat();
+  const recordsBefore = connections.slice(0, start).flat().length;
 
   return {
     key: params.canonicalId || params.key,
     title: normalizeDisplayName(params.entityTitle),
-    totalRelationships,
-    filteredTotal,
+    totalRelationships: params.rawAllEdges.length,
+    filteredTotal: matching.length,
+    connectionTotal: connections.length,
+    firstRecord: pageRecords.length > 0 ? recordsBefore + 1 : 0,
+    lastRecord: recordsBefore + pageRecords.length,
     page,
     pageSize,
     totalPages,
     query,
     roleFilter,
-    roleCounts,
-    relationships: pageEdges,
+    roleCounts: countRoles(params.rawAllEdges, selfId),
+    relationships: pageRecords.map(toReaderEdge),
   };
 }
 
@@ -267,14 +284,24 @@ export async function getEntityRelationshipsPage(params: {
   role?: string;
   page?: number;
   pageSize?: number;
-}): Promise<EntityRelationshipsPageResponse> {
+}): Promise<
+  EntityRelationshipsPageResponse & RelationshipPageCounts & {
+    /** Different records that share the requested name. No relationships are listed then. */
+    candidates?: (EntityGraphMatchCandidate & { destination: CivicDestination })[];
+  }
+> {
   const data = await getMultiCatalogData();
   const key = params.key.trim().slice(0, 1024);
-  const { canonicalId, entityTitle } = resolveCanonicalRelationshipEntity(data, params.archetype, key);
+  const { canonicalId, entityTitle } = resolveRelationshipOwner(data, params.archetype, key);
 
-  const rawAllEdges = canonicalId
-    ? data.edges.filter((e) => e.subjectId === canonicalId || e.objectId === canonicalId)
-    : matchEntityGraphEdges(data.edges, key, { maxRows: 5000 });
+  // A bill, rule or place has no relationships of its own, and its key is not a name to search for.
+  const canMatchByName = !canonicalId && isDirectoryRecordType(params.archetype) && !/^\d+$/.test(key);
+  const match = canMatchByName
+    ? resolveEntityGraphMatch(data.edges, key, { maxRows: Number.MAX_SAFE_INTEGER })
+    : null;
+  const rawAllEdges =
+    match?.edges ??
+    data.edges.filter((e) => e.subjectId === canonicalId || e.objectId === canonicalId);
 
   const pageResult = paginateEntityRelationships({
     rawAllEdges,
@@ -291,6 +318,9 @@ export async function getEntityRelationshipsPage(params: {
   return {
     ...pageResult,
     destinations: profileDestinations(data, pageResult.relationships, []),
+    ...(match?.candidates.length
+      ? { candidates: match.candidates.map((c) => ({ ...c, destination: directoryDestination(data, c.id) })) }
+      : {}),
   };
 }
 
@@ -342,11 +372,35 @@ export async function getGraphSummary() {
   };
 }
 
+/** Page for each record named in a graph answer, by record ID. `kind: 'none'` means it has no page. */
+export interface NodeDestinations {
+  destinations: Record<string, CivicDestination>;
+}
+
+export function pathDestinations(
+  data: DestinationDirectory,
+  path: Pick<GraphPathResult, 'edges'>
+): NodeDestinations['destinations'] {
+  const ids = new Set(path.edges.flatMap((edge) => [edge.subjectId, edge.objectId]));
+  return Object.fromEntries(Array.from(ids, (id) => [id, directoryDestination(data, id)]));
+}
+
+export function neighborhoodDestinations(
+  data: DestinationDirectory,
+  analysis: Pick<GraphNeighborhoodAnalysis, 'strongestLinks' | 'keystoneBridges'>
+): NodeDestinations['destinations'] {
+  const nodes = [
+    ...analysis.strongestLinks.flatMap((link) => [link.target, ...link.bridges]),
+    ...analysis.keystoneBridges.flatMap((bridge) => [bridge.node, ...bridge.topConnections]),
+  ];
+  return Object.fromEntries(nodes.map(({ id }) => [id, directoryDestination(data, id)]));
+}
+
 export async function queryGraphPath(
   rawFrom: string,
   rawTo: string,
   maxHops = 4
-): Promise<GraphPathResult> {
+): Promise<GraphPathResult & NodeDestinations> {
   const data = await getMultiCatalogData();
   const fromQuery = rawFrom.trim().slice(0, 120);
   const toQuery = rawTo.trim().slice(0, 120);
@@ -360,24 +414,31 @@ export async function queryGraphPath(
       found: false,
       hopCount: 0,
       edges: [],
+      destinations: {},
       note: 'Enter two people or organizations to check how they connect.',
     };
   }
 
-  return data.csrIndex.findBidirectionalShortestPath(fromQuery, toQuery, maxHops);
+  const path = data.csrIndex.findBidirectionalShortestPath(fromQuery, toQuery, maxHops);
+  return { ...path, destinations: pathDestinations(data, path) };
 }
 
 export async function queryGraphNeighborhood(
   rawKey: string,
   maxLinks = 12,
   maxKeystones = 6
-): Promise<GraphNeighborhoodAnalysis> {
+): Promise<GraphNeighborhoodAnalysis & NodeDestinations> {
   const data = await getMultiCatalogData();
   const key = rawKey.trim().slice(0, 160);
-  if (!key) {
-    return data.csrIndex.analyzeNeighborhood('', { maxLinks, maxKeystones });
-  }
-  return data.csrIndex.analyzeNeighborhood(key, { maxLinks, maxKeystones });
+  const analysis = data.csrIndex.analyzeNeighborhood(key, { maxLinks, maxKeystones });
+  return { ...analysis, destinations: neighborhoodDestinations(data, analysis) };
+}
+
+/** Rows a caller may ask for. The public routes apply their own, smaller limits. */
+const MAX_QUERY_ROWS = 50_000;
+
+function clampRows(limit: number): number {
+  return Math.max(1, Math.min(MAX_QUERY_ROWS, limit));
 }
 
 export async function queryConflictTriangles(
@@ -385,10 +446,9 @@ export async function queryConflictTriangles(
   limit = 40
 ): Promise<{ totalConflicts: number; items: ConflictTriangleItem[] }> {
   const data = await getMultiCatalogData();
-  const safeLimit = Math.max(1, Math.min(80, limit));
-  const items = extractConflictTriangles(data.edges, safeLimit, kindFilter);
+  const items = extractConflictTriangles(data.edges, clampRows(limit), kindFilter);
   return {
-    totalConflicts: data.conflictEdgeCount,
+    totalConflicts: countConflictRecords(data.edges, kindFilter),
     items: items.map((item) => ({
       ...item,
       subjectDestination: directoryDestination(data, item.officialId),
@@ -400,10 +460,9 @@ export async function queryConflictTriangles(
 export async function queryLivingLawLineage(
   rawQuery: string,
   limit = 30
-): Promise<{ totalPopularActs: number; items: PopularActLineageItem[] }> {
+): Promise<{ totalPopularActs: number; items: Omit<PopularActLineageItem, 'cfrHint'>[] }> {
   const data = await getMultiCatalogData();
   const q = rawQuery.trim().toLowerCase().slice(0, 100);
-  const safeLimit = Math.max(1, Math.min(60, limit));
 
   const matchedRaw = q
     ? data.popularActs.filter(
@@ -439,7 +498,7 @@ export async function queryLivingLawLineage(
 
   return {
     totalPopularActs: data.popularActs.length,
-    items: mergedMatched.slice(0, safeLimit).map((a) => ({
+    items: mergedMatched.slice(0, clampRows(limit)).map((a) => ({
       name: a.name,
       table3Key: a.table3_key || '',
       uscTitle: a.usc_title || '',
@@ -448,11 +507,6 @@ export async function queryLivingLawLineage(
         ? `${a.statutes_at_large_volume} Stat. ${a.statutes_at_large_page}`
         : '',
       releasePoint: a.release_point || '',
-      cfrHint: a.usc_title
-        ? `CFR Authority Index (Title ${a.usc_title})`
-        : a.see_also
-          ? `See: ${a.see_also}`
-          : 'Federal statutory cross-reference',
       seeAlso: a.see_also || undefined,
       relatedInsightId: 'popular-acts-and-us-code',
     })),
@@ -469,14 +523,26 @@ export async function queryAtlasBridge(
   hits: AtlasConceptHit[];
 }> {
   const data = await getMultiCatalogData();
-  const safeLimit = Math.max(1, Math.min(50, limit));
-  const hits = data.atlas.search(rawQuery.slice(0, 100), scheme, safeLimit);
+  const hits = data.atlas.search(rawQuery.slice(0, 100), scheme, clampRows(limit));
   return {
     schemes: data.atlasSchemes,
     totalConcepts: data.atlasConcepts.length,
     hits,
   };
 }
+
+/** A timeline item. `sourceNote` keeps the raw source remark, with its internal IDs, out of `evidence`. */
+export interface LifecycleTimelineEntry extends LifecycleTimelineItem {
+  sourceNote?: string;
+}
+
+const LIFECYCLE_EVIDENCE_LABELS: Readonly<Record<string, string>> = {
+  deactivated: 'No longer listed as active by its source registry',
+  merged: 'Combined with another entry for the same record',
+  duplicate: 'Marked as a duplicate of another entry',
+  split: 'Separated into more than one record',
+  renamed: 'Name changed in its source registry',
+};
 
 export async function queryLifecycleTimeline(
   rawQuery = '',
@@ -485,15 +551,17 @@ export async function queryLifecycleTimeline(
 ): Promise<{
   totalLifecycleEvents: number;
   totalRedirects: number;
+  /** Distinct reorganizations. One can cover several agencies. */
   totalAgencyEvents: number;
-  items: LifecycleTimelineItem[];
+  /** Agency changes as listed in `items`: one for each agency a reorganization replaced. */
+  totalAgencyChanges: number;
+  items: LifecycleTimelineEntry[];
 }> {
   const data = await getMultiCatalogData();
   const q = rawQuery.trim().toLowerCase().slice(0, 100);
-  const safeLimit = Math.max(1, Math.min(80, limit));
 
   const agencyNameMap = new Map(data.agencies.map((a) => [a.resource_iri, a.name]));
-  const items: LifecycleTimelineItem[] = [];
+  const items: LifecycleTimelineEntry[] = [];
 
   const agencyDestination = (key: string): CivicDestination =>
     agencyNameMap.has(key) ? { kind: 'archetype', archetype: 'federal-agency', key } : { kind: 'none' };
@@ -501,12 +569,12 @@ export async function queryLifecycleTimeline(
     data.orgMetaById.get(id)?.canonicalName ??
     data.inactiveNames.get(id) ??
     data.people.byId.get(id)?.name ??
-    id;
+    'A record without a listed name';
 
   if (scope !== 'entities') {
     data.agencyEvents.forEach((ev, idx) => {
-      const resName = agencyNameMap.get(ev.result) ?? ev.result;
-      const origLabel = ev.originals.map((o) => agencyNameMap.get(o) ?? o).join(', ');
+      const resName = agencyNameMap.get(ev.result) ?? UNLISTED_AGENCY;
+      const origLabel = ev.originals.map((o) => agencyNameMap.get(o) ?? UNLISTED_AGENCY).join(', ');
       if (q && !resName.toLowerCase().includes(q) && !origLabel.toLowerCase().includes(q)) {
         return;
       }
@@ -521,7 +589,8 @@ export async function queryLifecycleTimeline(
         eventKind: 'agency_succession',
         relatedId: ev.originals[0],
         relatedName: origLabel,
-        evidence: ev.date_basis || 'Federal agency reorganization record',
+        evidence: AGENCY_REORGANIZATION_LABEL,
+        ...(ev.date_basis ? { sourceNote: ev.date_basis } : {}),
         sourceCatalog: 'refspec',
       });
     });
@@ -552,7 +621,8 @@ export async function queryLifecycleTimeline(
       entityKind: ev.entity_kind || 'entity',
       eventKind: ev.event_kind || 'lifecycle_event',
       relatedId: ev.related_entity_id || undefined,
-      evidence: ev.evidence || 'Public filing status change',
+      evidence: LIFECYCLE_EVIDENCE_LABELS[ev.event_kind] ?? 'Recorded in the public entity directory',
+      ...(ev.evidence ? { sourceNote: ev.evidence } : {}),
       sourceCatalog: 'spicyentities',
     });
   }
@@ -563,6 +633,7 @@ export async function queryLifecycleTimeline(
     totalLifecycleEvents: data.lifecycleEvents.length,
     totalRedirects: data.entityRedirects.length,
     totalAgencyEvents: distinctKeys(data.agencyEvents, (event) => event.event_id),
-    items: items.slice(0, safeLimit),
+    totalAgencyChanges: data.agencyEvents.length,
+    items: items.slice(0, clampRows(limit)),
   };
 }

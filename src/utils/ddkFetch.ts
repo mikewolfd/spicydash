@@ -6,18 +6,27 @@
  *   and all caller-supplied headers
  * - Handles timeouts and bounded retries with exponential backoff + jitter on
  *   transient CDN/egress errors (408, 409, 425, 429, 5xx) and AbortError timeouts
+ * - Reads the whole body inside the timed attempt, so a stalled download is
+ *   retried instead of hanging its caller
+ * - Checks every redirect target against the same host allowlist
  * - Never overrides or monkeypatches `globalThis.fetch`
  */
 
 import { ALLOWED_DDK_HOSTS } from '../config/catalogUrls.ts';
+import { createStallGuard, readBodyChunks, type StallGuard } from './stallGuard.ts';
 
 export const CIVICLEDGER_USER_AGENT = 'CivicLedger/1.0';
 export { ALLOWED_DDK_HOSTS };
 
+/** An attempt that keeps receiving data may run this many times longer than `timeoutMs`. */
+const MAX_ATTEMPT_TIMEOUTS = 10;
+const MAX_REDIRECTS = 3;
+const REDIRECT_HTTP_STATUSES = new Set([301, 302, 303, 307, 308]);
 const RETRYABLE_HTTP_STATUSES = new Set([408, 409, 425, 429, 500, 502, 503, 504]);
 
 export interface DdkFetchOptions {
   retries?: number;
+  /** Longest wait without receiving any data, before or during the body. */
   timeoutMs?: number;
   /** Optional custom fetch implementation for dependency-injected unit tests */
   fetchImpl?: typeof fetch;
@@ -27,10 +36,18 @@ function isRetryableDdkStatus(status: number): boolean {
   return RETRYABLE_HTTP_STATUSES.has(status);
 }
 
+/** A request we refuse to make. Trying again cannot help. */
+export class DdkRequestRefusedError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'DdkRequestRefusedError';
+  }
+}
+
 export function assertAllowedDdkUrl(rawUrl: string): URL {
   const parsed = new URL(rawUrl);
   if (parsed.protocol !== 'https:' || !ALLOWED_DDK_HOSTS.has(parsed.hostname)) {
-    throw new Error(`Disallowed DDK host: ${parsed.hostname}`);
+    throw new DdkRequestRefusedError(`Disallowed DDK host: ${parsed.hostname}`);
   }
   return parsed;
 }
@@ -51,6 +68,64 @@ function extractUrlString(input: string | URL | Request): string {
   return input.url;
 }
 
+/** Headers from both a Request (if passed) and `init`, with our own User-Agent. */
+function mergeRequestHeaders(input: string | URL | Request, init?: RequestInit): Headers {
+  const merged = buildDdkRequestHeaders(input instanceof Request ? input.headers : undefined);
+  new Headers(init?.headers).forEach((value, key) => {
+    if (key.toLowerCase() !== 'user-agent') merged.set(key, value);
+  });
+  return merged;
+}
+
+/** Fetches one URL, following redirects only while they stay on allowed hosts. */
+async function fetchWithinAllowlist(
+  url: string,
+  init: RequestInit,
+  fetchFn: typeof fetch
+): Promise<Response> {
+  if (init.redirect === 'error') return fetchFn(url, init);
+  let current = url;
+  for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+    const res = await fetchFn(current, { ...init, redirect: 'manual' });
+    const target = REDIRECT_HTTP_STATUSES.has(res.status) ? res.headers.get('location') : null;
+    if (!target) return res;
+    await discardBody(res);
+    current = assertAllowedDdkUrl(new URL(target, current).toString()).toString();
+  }
+  throw new DdkRequestRefusedError(`Too many redirects fetching ${url}`);
+}
+
+async function discardBody(res: Response): Promise<void> {
+  try {
+    await res.body?.cancel();
+  } catch {
+    // Expected: the response is being thrown away; failing to cancel it changes nothing.
+  }
+}
+
+/** Returns an equivalent response whose body has already arrived in full. */
+async function withDownloadedBody(res: Response, guard: StallGuard): Promise<Response> {
+  if (!res.body) return res;
+  const chunks = await readBodyChunks(res.body, guard);
+  const body = new ReadableStream<Uint8Array>({
+    pull(controller) {
+      const chunk = chunks.shift();
+      if (chunk) controller.enqueue(chunk);
+      else controller.close();
+    },
+  });
+  return new Response(body, {
+    status: res.status,
+    statusText: res.statusText,
+    headers: res.headers,
+  });
+}
+
+function waitBeforeRetry(attempt: number): Promise<void> {
+  const jitter = Math.floor(Math.random() * 200);
+  return new Promise((resolve) => setTimeout(resolve, 350 * (attempt + 1) + jitter));
+}
+
 /**
  * Shared resilient fetch for all DDK catalog JSON, manifests, and Parquet Range reads.
  */
@@ -59,71 +134,37 @@ export async function ddkFetch(
   init?: RequestInit,
   options?: DdkFetchOptions
 ): Promise<Response> {
-  const rawUrl = extractUrlString(input);
-  const safeUrl = assertAllowedDdkUrl(rawUrl).toString();
+  const safeUrl = assertAllowedDdkUrl(extractUrlString(input)).toString();
   const retries = options?.retries ?? 3;
   const timeoutMs = options?.timeoutMs ?? 30_000;
   const fetchFn = options?.fetchImpl ?? fetch;
+  const headers = mergeRequestHeaders(input, init);
 
-  // Preserve headers from both Request (if passed) and init
-  const mergedHeaders = buildDdkRequestHeaders(
-    input instanceof Request ? input.headers : undefined
-  );
-  if (init?.headers) {
-    const initHeaders = new Headers(init.headers);
-    initHeaders.forEach((value, key) => {
-      if (key.toLowerCase() !== 'user-agent') {
-        mergedHeaders.set(key, value);
-      }
+  for (let attempt = 0; ; attempt++) {
+    const guard = createStallGuard({
+      stallMs: timeoutMs,
+      maxMs: timeoutMs * MAX_ATTEMPT_TIMEOUTS,
+      outerSignal: init?.signal,
     });
-  }
-
-  let lastError: unknown;
-
-  for (let attempt = 0; attempt <= retries; attempt++) {
-    const controller = new AbortController();
-    const outerSignal = init?.signal;
-    const onOuterAbort = () => controller.abort();
-    if (outerSignal) {
-      if (outerSignal.aborted) controller.abort();
-      else outerSignal.addEventListener('abort', onOuterAbort, { once: true });
-    }
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    const canRetry = attempt < retries;
     try {
-      const res = await fetchFn(safeUrl, {
-        ...init,
-        headers: mergedHeaders,
-        signal: controller.signal,
-      });
-      if (isRetryableDdkStatus(res.status) && attempt < retries) {
-        try {
-          await res.body?.cancel();
-        } catch {
-          // ignore body cancel error
-        }
-        const jitter = Math.floor(Math.random() * 200);
-        await new Promise((r) => setTimeout(r, 350 * (attempt + 1) + jitter));
-        continue;
+      const res = await fetchWithinAllowlist(
+        safeUrl,
+        { ...init, headers, signal: guard.signal },
+        fetchFn
+      );
+      if (!canRetry || !isRetryableDdkStatus(res.status)) {
+        guard.touch();
+        return await withDownloadedBody(res, guard);
       }
-      return res;
+      await discardBody(res);
     } catch (err) {
-      lastError = err;
-      if (outerSignal?.aborted) throw err;
-      if (attempt < retries) {
-        const jitter = Math.floor(Math.random() * 200);
-        await new Promise((r) => setTimeout(r, 350 * (attempt + 1) + jitter));
-        continue;
-      }
-      throw err;
+      if (!canRetry || init?.signal?.aborted || err instanceof DdkRequestRefusedError) throw err;
     } finally {
-      clearTimeout(timer);
-      if (outerSignal) {
-        outerSignal.removeEventListener('abort', onOuterAbort);
-      }
+      guard.dispose();
     }
+    await waitBeforeRetry(attempt);
   }
-
-  throw lastError instanceof Error ? lastError : new Error(String(lastError));
 }
 
 export async function ddkFetchJsonWithMeta<T = unknown>(

@@ -8,8 +8,10 @@ import {
   cleanRoleDetail,
   normalizeDisplayName,
 } from '../../utils/displayNormalization.ts';
+import { getRecordTypeLabel } from '../../data/recordTypeLabels.ts';
 import { profileDestinations } from '../graph/graphIndexBuilders.ts';
 import type { MultiCatalogDataCache } from '../graph/graphTypes.ts';
+import { isDirectoryRecordType, resolveExactEntityId } from './exactEntityIds.ts';
 
 export interface ArchetypeDossierContext {
   spec: ArchetypeSpec;
@@ -35,7 +37,7 @@ export function buildNotFoundDossier(
     archetypeLabel: spec.label,
     engineGroup: spec.engineGroup,
     title: displayKey,
-    subtitle: `No matching ${spec.label.toLowerCase()} record found`,
+    subtitle: `No matching ${getRecordTypeLabel(spec.id, 1)} found`,
     notFound: true,
     suggestedSearchQuery: key || undefined,
     catalogSources: spec.catalogs,
@@ -45,7 +47,7 @@ export function buildNotFoundDossier(
     inConnectionGraph: false,
     notableTwoHopPaths: [],
     conflictCount: 0,
-    plainSummary: `No ${spec.label.toLowerCase()} record matched "${displayKey}" in the currently loaded federal catalog snapshot.`,
+    plainSummary: `We found no ${getRecordTypeLabel(spec.id, 1)} for “${displayKey}”. Check the spelling or number, or search by name.`,
     whyItMatters: '',
     identifiersHeading: 'Requested record',
     identifiers: [{ label: 'Lookup key', value: displayKey, system: 'plain' }],
@@ -62,55 +64,104 @@ export function buildNotFoundDossier(
   };
 }
 
+const MAX_CANDIDATE_ROWS = 100;
+/** Table ID the interface can use to recognise a "which one did you mean?" page. */
+export const CANDIDATE_MATCHES_TABLE_ID = 'possible-matches';
+
+/** Pages that list records with one name describe nobody, so they have no relationships. */
+const CHOICE_TABLE_IDS = new Set([CANDIDATE_MATCHES_TABLE_ID, 'same-name-choices']);
+
+export interface CandidateMatch {
+  key: string;
+  archetype?: EntityArchetypeId;
+  name: string;
+  detail: string;
+}
+
+/**
+ * Several records share the requested name or number, so the reader picks one.
+ * Opening the first match would show one record's facts under another's name.
+ */
+export function buildCandidateMatchesDossier(
+  spec: ArchetypeSpec,
+  key: string,
+  rollupMode: RollupMode,
+  candidates: CandidateMatch[],
+  detailLabel: string
+): LiveArchetypeDossier {
+  const noun = getRecordTypeLabel(spec.id, 2);
+  const total = candidates.length.toLocaleString('en-US');
+  const shown = candidates.slice(0, MAX_CANDIDATE_ROWS);
+  return {
+    key,
+    archetype: spec.id,
+    archetypeLabel: spec.label,
+    engineGroup: spec.engineGroup,
+    title: `Several ${noun} match “${key}”`,
+    subtitle: `${total} possible matches`,
+    suggestedSearchQuery: key,
+    catalogSources: spec.catalogs,
+    servingTable: spec.servingTable,
+    rollupMode,
+    supportsParentRollup: false,
+    inConnectionGraph: false,
+    notableTwoHopPaths: [],
+    conflictCount: 0,
+    plainSummary: `“${key}” matches ${total} different ${noun}. Choose the one you want.`,
+    whyItMatters: '',
+    identifiers: [],
+    stats: [],
+    relationships: [],
+    tables: [
+      {
+        id: CANDIDATE_MATCHES_TABLE_ID,
+        title: 'Choose a record',
+        subtitle: `These ${noun} share the name or number you asked for. Select one to open it.`,
+        totalMatches: candidates.length,
+        scopeNote:
+          candidates.length > shown.length
+            ? `Showing the first ${shown.length.toLocaleString('en-US')} of ${total}. Search with more detail to narrow the list.`
+            : undefined,
+        columns: [
+          { key: 'name', label: 'Name' },
+          { key: 'detail', label: detailLabel },
+        ],
+        rows: shown.map((candidate) => ({
+          id: `match-${candidate.key}`,
+          cells: { name: candidate.name, detail: candidate.detail || 'Not reported' },
+          cellDestinations: {
+            name: {
+              kind: 'archetype',
+              archetype: candidate.archetype ?? spec.id,
+              key: candidate.key,
+              label: `Open ${candidate.name}`,
+            },
+          },
+        })),
+      },
+    ],
+    ddkTables: [],
+  };
+}
+
 function resolveExactGraphNodeId(
   data: MultiCatalogDataCache,
   archetype: EntityArchetypeId,
   key: string,
   identifiers: LiveArchetypeDossier['identifiers'] = []
 ): string | null {
-  const xwalk = data.externalEntityIdMap;
-  const rawKey = key.trim();
-  const lowerKey = rawKey.toLowerCase();
+  const directNode = data.csrIndex.getNodeById(key.trim());
+  if (directNode) return directNode.id;
 
-  if (data.csrIndex.resolveNode(rawKey)) return rawKey;
+  const keyHit = resolveExactEntityId(data, archetype, key);
+  if (keyHit) return keyHit;
 
   const tryLookup = (sys: string, val: string): string | null => {
     const norm = val.trim().toLowerCase();
-    if (!norm) return null;
-    const hit = xwalk?.get(`${sys}:${norm}`);
-    if (hit) return hit;
-    return null;
+    return (norm && data.externalEntityIdMap?.get(`${sys}:${norm}`)) || null;
   };
 
-  if (archetype === 'member-of-congress') {
-    const hit = tryLookup('bioguide', lowerKey) ?? data.people?.byExternal?.get(lowerKey)?.id ?? null;
-    if (hit) return hit;
-  } else if (archetype === 'federal-judge') {
-    const hit = tryLookup('fjc', lowerKey) ?? tryLookup('courtlistener_person', lowerKey);
-    if (hit) return hit;
-  } else if (archetype === 'pac-committee') {
-    const hit = tryLookup('fec_committee', lowerKey) ?? data.orgIdByExternalId?.get(lowerKey) ?? null;
-    if (hit) return hit;
-  } else if (archetype === 'corporate-family' || archetype === 'hospital-research') {
-    const hit =
-      tryLookup('sec', lowerKey) ??
-      tryLookup('sec', lowerKey.padStart(10, '0')) ??
-      tryLookup('sam', lowerKey) ??
-      tryLookup('ein', lowerKey.replace(/\D/g, '')) ??
-      data.orgIdByExternalId?.get(lowerKey) ??
-      null;
-    if (hit) return hit;
-  } else if (archetype === 'federal-agency') {
-    const hit = tryLookup('federal_agencies', lowerKey) ?? tryLookup('federal_register_agency', lowerKey);
-    if (hit) return hit;
-  } else if (archetype === 'court') {
-    const hit = tryLookup('courtlistener_court', lowerKey) ?? tryLookup('pacer_pcl_court', lowerKey);
-    if (hit) return hit;
-  } else if (archetype === 'congressional-committee') {
-    const hit = tryLookup('house_committee', lowerKey) ?? data.committeeOrgIdByCode?.get(lowerKey) ?? null;
-    if (hit) return hit;
-  }
-
+  if (!isDirectoryRecordType(archetype)) return null;
   for (const ident of identifiers) {
     const val = (ident.value ?? '').trim();
     if (!val) continue;
@@ -149,7 +200,7 @@ export function attachGraphConnectionsToDossier(
   data: MultiCatalogDataCache,
   dossier: LiveArchetypeDossier
 ): LiveArchetypeDossier {
-  if (dossier.archetype === 'place-district') {
+  if (dossier.archetype === 'place-district' || CHOICE_TABLE_IDS.has(dossier.tables[0]?.id)) {
     return dossier;
   }
   const resolvedNodeId = resolveExactGraphNodeId(
@@ -158,7 +209,7 @@ export function attachGraphConnectionsToDossier(
     dossier.key,
     dossier.identifiers
   );
-  const graphNode = resolvedNodeId ? data.csrIndex.resolveNode(resolvedNodeId) : null;
+  const graphNode = resolvedNodeId ? data.csrIndex.getNodeById(resolvedNodeId) : null;
   if (!graphNode) {
     return dossier;
   }

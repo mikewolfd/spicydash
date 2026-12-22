@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import type { DdkTableRef } from '../../types/navigation';
 import type {
   FederationNodeSummary,
@@ -7,11 +8,13 @@ import {
   formatDrawerCatalogLabel,
   type UnifiedDrawerJoin,
 } from '../../utils/drawerSnippetBuilder';
-import { DDK_FEDERATION_POINTER_URL } from '../../utils/federationGraph';
 import { formatBytesCompact, formatRowCount } from '../../utils/formatters';
 import { formatHumanSourceTableName } from '../../utils/homepageFormatting';
+import { Button } from '../ui/Button';
 import { CardWell } from '../ui/Card';
 import { FilterChip } from '../ui/FilterChip';
+
+const INITIAL_JOIN_COUNT = 6;
 
 interface DrawerTablesAndJoinsPanelProps {
   queryMode: 'single' | 'join';
@@ -75,10 +78,7 @@ export function DrawerTablesAndJoinsPanel({
               </div>
             ) : (
               <div className="mt-1 text-xs text-ink-muted">
-                Federation index:{' '}
-                <span className="font-mono civic-id-wrap">
-                  {DDK_FEDERATION_POINTER_URL}
-                </span>
+                Size and row count are not available for this table.
               </div>
             )}
 
@@ -99,46 +99,87 @@ export function DrawerTablesAndJoinsPanel({
       </div>
 
       {queryMode === 'join' && unifiedJoins.length > 0 && (
-        <div className="space-y-2">
-          {unifiedJoins.slice(0, 6).map((item) => {
-            const isActive = item.id === activeJoin?.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                aria-pressed={isActive}
-                onClick={() => onSelectJoin(item.id)}
-                className={`w-full rounded-lg border px-3.5 py-2.5 text-left transition-colors cursor-pointer ${
-                  isActive
-                    ? 'border-accent-line bg-tint'
-                    : 'border-line bg-card hover:border-accent-line'
-                }`}
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-1.5 font-mono text-xs font-semibold text-ink">
-                    <span>
-                      {selectedTable} + {item.peerLabel}
-                    </span>
-                    {item.isCrossCatalog && item.peerCatalog && (
-                      <span className="font-sans text-xs font-semibold text-link">
-                        · {formatDrawerCatalogLabel(item.peerCatalog)}
-                      </span>
-                    )}
-                  </span>
-                  <span className="font-mono text-xs text-link">
-                    {item.joinKeysLabel}
-                  </span>
-                </div>
-                {item.meaning && (
-                  <div className="mt-1 text-xs text-ink-secondary">
-                    {item.meaning}
-                  </div>
-                )}
-              </button>
-            );
-          })}
-        </div>
+        <DrawerJoinList
+          key={selectedTable}
+          selectedTable={selectedTable}
+          joins={unifiedJoins}
+          activeJoinId={activeJoin?.id}
+          onSelectJoin={onSelectJoin}
+        />
       )}
     </>
+  );
+}
+
+interface DrawerJoinListProps {
+  selectedTable: string;
+  joins: UnifiedDrawerJoin[];
+  activeJoinId?: string;
+  onSelectJoin: (joinId: string) => void;
+}
+
+function DrawerJoinList({
+  selectedTable,
+  joins,
+  activeJoinId,
+  onSelectJoin,
+}: DrawerJoinListProps) {
+  const [showAll, setShowAll] = useState(false);
+  const visibleJoins = showAll ? joins : joins.slice(0, INITIAL_JOIN_COUNT);
+
+  return (
+    <div className="space-y-2">
+      {visibleJoins.map((item) => {
+        const isActive = item.id === activeJoinId;
+        return (
+          <button
+            key={item.id}
+            type="button"
+            aria-pressed={isActive}
+            onClick={() => onSelectJoin(item.id)}
+            className={`w-full rounded-lg border px-3.5 py-2.5 text-left transition-colors cursor-pointer ${
+              isActive
+                ? 'border-accent-line bg-tint'
+                : 'border-line bg-card hover:border-accent-line'
+            }`}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="inline-flex flex-wrap items-center gap-1.5 text-xs font-semibold text-ink">
+                <span>
+                  {formatHumanSourceTableName(selectedTable)} +{' '}
+                  {formatHumanSourceTableName(item.peerLabel)}
+                </span>
+                {item.isCrossCatalog && item.peerCatalog && (
+                  <span className="text-link">
+                    · {formatDrawerCatalogLabel(item.peerCatalog)}
+                  </span>
+                )}
+              </span>
+              <span className="font-mono text-xs text-link civic-id-wrap">
+                {item.joinKeysLabel}
+              </span>
+            </div>
+            {item.meaning && (
+              <div className="mt-1 text-xs text-ink-secondary">{item.meaning}</div>
+            )}
+          </button>
+        );
+      })}
+      {joins.length > INITIAL_JOIN_COUNT && (
+        <div className="flex flex-wrap items-center gap-2 text-xs text-ink-secondary">
+          <span role="status" className="tabular-nums">
+            Showing {visibleJoins.length} of {joins.length} connections
+          </span>
+          <Button
+            variant="ghost"
+            size="compact"
+            aria-expanded={showAll}
+            onClick={() => setShowAll((open) => !open)}
+          >
+            {showAll ? 'Show fewer' : `Show all ${joins.length}`}
+          </Button>
+        </div>
+      )}
+    </div>
   );
 }

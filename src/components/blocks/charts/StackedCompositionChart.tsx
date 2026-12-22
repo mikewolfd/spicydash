@@ -68,11 +68,7 @@ export function StackedCompositionChart({ chart }: StackedCompositionChartProps)
         <div className="mt-1 text-ink-secondary">{activePoint.note}</div>
       )}
     </div>
-  ) : (
-    <span className="font-sans text-xs text-ink-muted">
-      Tap or press Enter on any bar to inspect exact channel totals, or use arrow keys to move across bars.
-    </span>
-  );
+  ) : null;
 
   return (
     <ChartFrame
@@ -159,13 +155,13 @@ export function StackedCompositionChart({ chart }: StackedCompositionChartProps)
                   >
                     {pShare > 0 && (
                       <span
-                        className="block h-full bg-accent"
+                        className="block h-full bg-chart-1"
                         style={{ width: `${pShare}%` }}
                       />
                     )}
                     {sShare > 0 && (
                       <span
-                        className="block h-full bg-warn-line"
+                        className="block h-full bg-chart-2"
                         style={{ width: `${sShare}%` }}
                       />
                     )}

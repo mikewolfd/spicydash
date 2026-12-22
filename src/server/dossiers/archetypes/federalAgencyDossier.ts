@@ -1,15 +1,20 @@
 import type { LiveArchetypeDossier } from '../../../types/entities.ts';
+import { escapeRegExp, isPlaceholderEntityKey } from '../../../utils/civicPrimitives.ts';
 import {
   findAgencyRecord,
   getAgencyNameVariants,
-  matchesGaoAgency,
-  matchesOiraAgency,
 } from '../../../utils/federalAgencyMatching.ts';
 import {
   buildFederalAgencyStats,
   buildFederalAgencySummary,
 } from '../../../utils/federalAgencyProfile.ts';
 import { buildAgencyLineageStages } from '../../../utils/graphKernel.ts';
+import {
+  agencyOfRecordsFilter,
+  agencyRecordMatcher,
+  agencyRecordsFilter,
+  type AgencyRecordMatcher,
+} from '../../agencyRecordRules.ts';
 import { namesTable } from '../../directory.ts';
 import { getAgencyActivitySlices } from '../../graph/agencyActivitySlices.ts';
 import { getExecutiveOrderArchive } from '../../graph/eoArchive.ts';
@@ -19,6 +24,7 @@ import type {
   ExecutiveOrderArchiveRow,
   RefspecAgencyRow,
 } from '../../graph/graphTypes.ts';
+import { withAsOfDate } from '../dossierHelpers.ts';
 import { buildStaleDataNotice } from '../../graph/staleFallback.ts';
 import {
   buildNotFoundDossier,
@@ -99,31 +105,18 @@ function buildAgencyIdentifiersAndLinks(
 
 function matchAgencyOperationalRecords(
   agency: RefspecAgencyRow,
-  parentAgency: RefspecAgencyRow | undefined,
-  subAgencies: RefspecAgencyRow[],
+  matcher: AgencyRecordMatcher,
   agencyVariants: string[],
   activitySlices: AgencyActivitySlices,
   eoOrders: ExecutiveOrderArchiveRow[]
 ) {
-  const parentCodes = parentAgency
-    ? [parentAgency.short_name, ...parentAgency.regulations_gov_codes].filter(Boolean)
-    : [];
-
   const matchedOira = activitySlices.oiraRules.filter((r) =>
-    matchesOiraAgency(
-      r.agencyName,
-      r.agencyCode,
-      r.rin,
-      agency.name,
-      agency.short_name,
-      agency.regulations_gov_codes,
-      subAgencies,
-      parentCodes
-    )
+    matcher.ownsReview({ name: r.agencyName, code: r.agencyCode, rin: r.rin })
   );
   const seenOiraRin = new Set<string>();
   const uniqueOira = matchedOira.filter((r) => {
-    const k = r.rin || r.title.toLowerCase();
+    // Thousands of old reviews carry "Unknown" as their rule number; those are not one rule.
+    const k = isPlaceholderEntityKey(r.rin) ? `title:${r.title.toLowerCase()}` : r.rin;
     if (seenOiraRin.has(k)) return false;
     seenOiraRin.add(k);
     return true;
@@ -131,29 +124,11 @@ function matchAgencyOperationalRecords(
 
   const oiraExactCount = activitySlices.oiraAgencyPairs
     ? activitySlices.oiraAgencyPairs.filter((p) =>
-        matchesOiraAgency(
-          p.agencyName,
-          p.agencyCode,
-          p.rin,
-          agency.name,
-          agency.short_name,
-          agency.regulations_gov_codes,
-          subAgencies,
-          parentCodes
-        )
+        matcher.ownsReview({ name: p.agencyName, code: p.agencyCode, rin: p.rin })
       ).length
     : null;
 
-  const matchedGao = activitySlices.gaoRecs.filter((r) =>
-    matchesGaoAgency(
-      r.agency,
-      agency.name,
-      agency.short_name,
-      agency.regulations_gov_codes,
-      subAgencies,
-      parentCodes
-    )
-  );
+  const matchedGao = activitySlices.gaoRecs.filter((r) => matcher.ownsRecommendation(r.agency));
 
   const isFcc =
     agency.short_name?.toUpperCase() === 'FCC' ||
@@ -162,7 +137,7 @@ function matchAgencyOperationalRecords(
 
   const longVariants = agencyVariants.filter((v) => v.length >= 12);
   const eoRegexes = longVariants.map(
-    (v) => new RegExp(`\\b${v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i')
+    (v) => new RegExp(`\\b${escapeRegExp(v)}\\b`, 'i')
   );
   const allMatchedOrders =
     eoRegexes.length > 0
@@ -195,7 +170,6 @@ export async function buildFederalAgencyDossier(
 
   const agencyName = agency.name;
   const agencyVariants = getAgencyNameVariants(agencyName, agency.short_name);
-  const lowerVariants = agencyVariants.map((v) => v.toLowerCase());
   const parentAgency = agency.parent
     ? data.agencies.find((a) => a.resource_iri === agency.parent)
     : undefined;
@@ -227,7 +201,7 @@ export async function buildFederalAgencyDossier(
     : [];
   const relatedEdges = humanizeAgencyRelatedEdges(allMatchedEdges);
 
-  const resolvedAgencyNode = orgId ? data.csrIndex.resolveNode(orgId) : null;
+  const resolvedAgencyNode = orgId ? data.csrIndex.getNodeById(orgId) : null;
   const agencyNotablePaths = resolvedAgencyNode
     ? data.csrIndex.getNotableTwoHopConnections(resolvedAgencyNode.id, 6)
     : [];
@@ -239,8 +213,7 @@ export async function buildFederalAgencyDossier(
   const { matchedLegalConcepts, matchedBudgetAccounts } = matchAgencyAtlasConcepts(
     data.atlasConcepts,
     agency,
-    agencyName,
-    lowerVariants
+    agencyName
   );
 
   const {
@@ -253,8 +226,7 @@ export async function buildFederalAgencyDossier(
     allMatchedOrders,
   } = matchAgencyOperationalRecords(
     agency,
-    parentAgency,
-    subAgencies,
+    agencyRecordMatcher(data.agencies, agency),
     agencyVariants,
     activitySlices,
     eoOrders
@@ -278,7 +250,11 @@ export async function buildFederalAgencyDossier(
     atlasConceptCount: matchedLegalConcepts.length,
     oiraRuleCount: uniqueOira.length,
     oiraExactCount,
-    oiraSampleSize: activitySlices.oiraSampleSize,
+    // Only a partly read table counts as a sample.
+    oiraSampleSize:
+      activitySlices.oiraSampleSize < activitySlices.oiraTableTotalRows
+        ? activitySlices.oiraSampleSize
+        : undefined,
     oiraTableTotalRows: activitySlices.oiraTableTotalRows,
     oiraFailed: activitySlices.oiraFailed,
     gaoRecommendationCount: matchedGao.length,
@@ -299,11 +275,15 @@ export async function buildFederalAgencyDossier(
   const plainSummary = buildFederalAgencySummary(metricsInput);
 
   const tables: LiveArchetypeDossier['tables'] = [];
+  const filter = agencyRecordsFilter(agency);
+  // Two agencies can share a name; then the filter could list the records of the other one.
+  const recordsFilter = agencyOfRecordsFilter(data.agencies, filter) === agency ? filter : undefined;
   if (uniqueOira.length > 0) {
-    tables.push(buildAgencyOiraTable(uniqueOira, oiraExactCount, activitySlices));
+    tables.push(buildAgencyOiraTable(uniqueOira, oiraExactCount, activitySlices, recordsFilter));
   }
   if (matchedGao.length > 0) {
-    tables.push(buildAgencyGaoTable(matchedGao, activitySlices));
+    const statusDate = matchedGao.reduce((latest, r) => (r.statusAsOf > latest ? r.statusAsOf : latest), '');
+    tables.push(withAsOfDate(buildAgencyGaoTable(matchedGao, activitySlices, recordsFilter), statusDate));
   }
   if (matchedFccFilings.length > 0) {
     tables.push(buildAgencyFccTable(matchedFccFilings, activitySlices));
@@ -381,11 +361,9 @@ export async function buildFederalAgencyDossier(
         ? lineageStages
         : [
             {
-              label: `Active federal agency: ${agencyName}`,
-              detail: parentAgency
-                ? `Component agency within ${parentAgency.name}. No predecessor mergers or formal renames are recorded in the Federal Register agency lineage table.`
-                : 'Independent or cabinet-level federal agency listed in the Federal Register directory with no recorded predecessor mergers or renames.',
-              status: 'current' as const,
+              label: 'No reorganizations recorded',
+              detail: `The Federal Register agency history lists no mergers or renames for ${agencyName}.${parentAgency ? ` It is listed under ${parentAgency.name}.` : ''}`,
+              status: 'complete' as const,
             },
           ],
     relationships: relatedEdges,

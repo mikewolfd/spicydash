@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import type { ComparisonChartSection } from '../../../types/visualizations';
+import type { ComparisonChartSection, ComparisonPoint } from '../../../types/visualizations';
 import { computeDumbbellSpan, projectLinearPercent } from '../../../utils/chartMath';
 import { CivicLink } from '../../CivicLink';
 import {
@@ -7,15 +7,30 @@ import {
   handleChartItemKeyDown,
   isInteractiveChild,
 } from '../../ui/ChartFrame';
+import { phoneTicks, ScaleAxisLabels, ScaleTrack, type ScaleDot } from './ScaleTrack';
 
 export interface PolarizationDumbbellChartProps {
   chart: ComparisonChartSection;
 }
 
+const TICKS = [0, 25, 50, 75, 100].map((pct) => ({ pct, label: `${pct}%` }));
+
+/** The gap needs both scores; with one missing there is no gap to state. */
+function describePair(pt: ComparisonPoint) {
+  const hasSecond = pt.secondaryValue != null;
+  const values = hasSecond ? [pt.primaryValue, pt.secondaryValue!] : [pt.primaryValue];
+  const span = computeDumbbellSpan(values);
+  return {
+    span,
+    firstText: `${Math.round(pt.primaryValue)}%`,
+    secondText: hasSecond ? `${Math.round(pt.secondaryValue!)}%` : 'N/A',
+    gapText: hasSecond ? `${span.spread}-point gap` : 'Gap not available',
+  };
+}
+
 export function PolarizationDumbbellChart({ chart }: PolarizationDumbbellChartProps) {
   const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
   const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
-  const ticks = [0, 25, 50, 75, 100];
   const safeIdx =
     selectedIdx !== null && selectedIdx < chart.points.length ? selectedIdx : null;
   const activePoint = safeIdx !== null ? chart.points[safeIdx] ?? null : null;
@@ -31,12 +46,14 @@ export function PolarizationDumbbellChart({ chart }: PolarizationDumbbellChartPr
     'Gap',
   ];
   const tableRows = chart.points.map((pt) => {
-    const pVal = pt.primaryValue;
-    const sVal = pt.secondaryValue ?? pVal;
-    const span = computeDumbbellSpan([pVal, sVal]);
+    const { span, secondText } = describePair(pt);
     return {
       label: pt.label,
-      values: [pt.primaryLabel, pt.secondaryLabel ?? `${Math.round(sVal)}%`, `${span.spread} pts`],
+      values: [
+        pt.primaryLabel,
+        pt.secondaryValue != null ? pt.secondaryLabel ?? secondText : 'N/A',
+        pt.secondaryValue != null ? `${span.spread} pts` : 'N/A',
+      ],
     };
   });
 
@@ -58,11 +75,7 @@ export function PolarizationDumbbellChart({ chart }: PolarizationDumbbellChartPr
         <span className="ml-2 text-ink-secondary">{activePoint.note}</span>
       )}
     </div>
-  ) : (
-    <span className="font-sans text-xs text-ink-muted">
-      Tap or press Enter on any row to inspect group scores and gaps, or use arrow keys to move across rows.
-    </span>
-  );
+  ) : null;
 
   return (
     <ChartFrame
@@ -75,21 +88,11 @@ export function PolarizationDumbbellChart({ chart }: PolarizationDumbbellChartPr
       tableHeaders={tableHeaders}
       tableRows={tableRows}
     >
-      <div className="hidden sm:grid sm:grid-cols-12 items-center gap-4 pb-2 border-b border-line text-xs font-mono text-ink-muted">
+      <div className="hidden sm:grid sm:grid-cols-12 items-center gap-4 px-2 pb-2 border-b border-line text-xs text-ink-muted">
         <span className="sm:col-span-4 font-sans font-semibold text-ink-secondary">
           Chamber and party caucus
         </span>
-        <div className="sm:col-span-5 relative h-4">
-          {ticks.map((t) => (
-            <span
-              key={t}
-              className="absolute -translate-x-1/2 tabular-nums"
-              style={{ left: `${t}%` }}
-            >
-              {t}%
-            </span>
-          ))}
-        </div>
+        <ScaleAxisLabels ticks={TICKS} className="sm:col-span-5" />
         <span className="sm:col-span-3 text-right font-sans font-semibold text-ink-secondary">
           Scores and gap
         </span>
@@ -97,13 +100,22 @@ export function PolarizationDumbbellChart({ chart }: PolarizationDumbbellChartPr
 
       <div className="divide-y divide-line-subtle">
         {chart.points.map((pt, idx) => {
-          const pVal = pt.primaryValue;
-          const sVal = pt.secondaryValue ?? pVal;
-          const span = computeDumbbellSpan([pVal, sVal]);
-          const leftPct = projectLinearPercent(span.min, 0, 100);
-          const rightPct = projectLinearPercent(span.max, 0, 100);
-          const pPct = projectLinearPercent(pVal, 0, 100);
-          const sPct = projectLinearPercent(sVal, 0, 100);
+          const { span, firstText, secondText, gapText } = describePair(pt);
+          const dots: ScaleDot[] = [
+            {
+              key: 'first',
+              pct: projectLinearPercent(pt.primaryValue, 0, 100),
+              color: 'var(--color-chart-1)',
+            },
+          ];
+          if (pt.secondaryValue != null) {
+            dots.push({
+              key: 'second',
+              pct: projectLinearPercent(pt.secondaryValue, 0, 100),
+              color: 'var(--color-chart-2)',
+              raised: Math.abs(pt.secondaryValue - pt.primaryValue) <= 2,
+            });
+          }
           const isActive = safeIdx === idx;
 
           return (
@@ -139,7 +151,7 @@ export function PolarizationDumbbellChart({ chart }: PolarizationDumbbellChartPr
                   }}
                   data-chart-item-idx={idx}
                   aria-pressed={isActive}
-                  aria-label={`${pt.label}: ${pt.primaryLabel} vs ${pt.secondaryLabel ?? ''}, ${span.spread}-point gap`}
+                  aria-label={`${pt.label}: ${pt.primaryLabel} vs ${pt.secondaryValue != null ? pt.secondaryLabel ?? secondText : 'no second score'}, ${gapText}`}
                   onClick={() => toggleIdx(idx)}
                   onKeyDown={(e) =>
                     handleChartItemKeyDown({
@@ -153,69 +165,24 @@ export function PolarizationDumbbellChart({ chart }: PolarizationDumbbellChartPr
                   }
                   className="flex min-h-11 sm:min-h-6 w-full items-center rounded-sm cursor-pointer focus:outline-none focus:ring-2 focus:ring-accent"
                 >
-                  <svg
-                    viewBox="0 0 240 24"
-                    className="block h-6 w-full"
-                    aria-hidden="true"
-                  >
-                    {ticks.map((t) => (
-                      <line
-                        key={t}
-                        x1={(t / 100) * 224 + 8}
-                        y1={4}
-                        x2={(t / 100) * 224 + 8}
-                        y2={20}
-                        stroke={t === 50 ? 'var(--color-chart-axis)' : 'var(--color-chart-grid)'}
-                        strokeWidth={1}
-                      />
-                    ))}
-                    <line
-                      x1={8}
-                      y1={12}
-                      x2={232}
-                      y2={12}
-                      stroke="var(--color-line-subtle)"
-                      strokeWidth={3}
-                      strokeLinecap="round"
-                    />
-                    <line
-                      x1={(leftPct / 100) * 224 + 8}
-                      y1={12}
-                      x2={(rightPct / 100) * 224 + 8}
-                      y2={12}
-                      stroke="var(--color-chart-axis)"
-                      strokeWidth={4}
-                      strokeLinecap="round"
-                    />
-                    <circle
-                      cx={(pPct / 100) * 224 + 8}
-                      cy={12}
-                      r={6}
-                      fill="var(--color-chart-1)"
-                      stroke="var(--color-card)"
-                      strokeWidth={2}
-                    />
-                    {pt.secondaryValue != null && (
-                      <circle
-                        cx={(sPct / 100) * 224 + 8}
-                        cy={12}
-                        r={6}
-                        fill="var(--color-chart-2)"
-                        stroke="var(--color-card)"
-                        strokeWidth={2}
-                      />
-                    )}
-                  </svg>
+                  <ScaleTrack
+                    ticks={TICKS}
+                    spanStart={projectLinearPercent(span.min, 0, 100)}
+                    spanEnd={projectLinearPercent(span.max, 0, 100)}
+                    dots={dots}
+                    isActive={isActive}
+                  />
                 </button>
+                <ScaleAxisLabels ticks={phoneTicks(TICKS)} className="sm:hidden" />
               </div>
 
               <div className="sm:col-span-3 flex sm:flex-col items-baseline sm:items-end justify-between sm:justify-center gap-2 sm:gap-0 font-mono text-xs tabular-nums whitespace-nowrap">
                 <div>
-                  <span className="font-semibold text-link">{Math.round(pVal)}%</span>
+                  <span className="font-semibold text-link">{firstText}</span>
                   <span className="mx-1 text-ink-muted">/</span>
-                  <span className="font-semibold text-warn-ink">{Math.round(sVal)}%</span>
+                  <span className="font-semibold text-warn-ink">{secondText}</span>
                 </div>
-                <span className="text-ink-muted">{span.spread}-point gap</span>
+                <span className="text-ink-muted">{gapText}</span>
               </div>
             </div>
           );

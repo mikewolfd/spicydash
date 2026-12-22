@@ -4,7 +4,10 @@ import {
   Database,
   GitBranch,
 } from 'lucide-react';
-import { ALL_22_ARCHETYPES, ENGINE_GROUP_META } from '../../data/archetypeRegistry';
+import {
+  ALL_ARCHETYPES,
+  ENGINE_GROUP_META,
+} from '../../data/archetypeRegistry';
 import { getCapitalizedRecordTypeLabel } from '../../data/recordTypeLabels';
 import type { EntityArchetypeId } from '../../types/navigation';
 import type { LiveArchetypeDossier } from '../../types/entities';
@@ -82,7 +85,7 @@ export function DossierHeader({
   primaryJumpLabel,
   onOpenConnections,
 }: DossierHeaderProps) {
-  const spec = ALL_22_ARCHETYPES.find((a) => a.id === dossier.archetype);
+  const spec = ALL_ARCHETYPES.find((a) => a.id === dossier.archetype);
   const engineMeta = spec ? ENGINE_GROUP_META[spec.engineGroup] : null;
   const typeVisual = getArchetypeVisual(dossier.archetype);
   const TypeIcon = typeVisual.Icon;
@@ -129,89 +132,17 @@ export function DossierHeader({
           )}
       </div>
 
-      <div
-        className={`mt-3 ${
-          dossier.externalLinks && dossier.externalLinks.length > 0
-            ? 'space-y-4'
-            : 'flex flex-col lg:flex-row lg:items-start justify-between gap-4'
-        }`}
-      >
-        <div
-          className={
-            dossier.externalLinks && dossier.externalLinks.length > 0
-              ? 'max-w-4xl'
-              : 'max-w-3xl'
-          }
-        >
-          {!omitHeading && (
-            <h1 className="font-editorial font-normal text-2xl sm:text-3xl text-ink leading-tight">
-              {formatDisplayRecordTitle(dossier.title)}
-            </h1>
-          )}
-          {isCompactMetaSubtitle && (
-            <p className={`${omitHeading ? '' : 'mt-1.5'} text-sm text-ink-secondary`}>
-              <GlossaryText text={rawSubtitle} />
-            </p>
-          )}
-        </div>
-
-        <ControlRow className="min-w-0 max-w-full shrink-0">
-          {hasJumpPrimary && primaryJumpTargetId && primaryJumpLabel && (
-            <Button
-              variant="primary"
-              data-primary-action="true"
-              onClick={() => jumpToSectionById(primaryJumpTargetId)}
-            >
-              <ArrowDown className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span>{primaryJumpLabel}</span>
-            </Button>
-          )}
-          {dossier.inConnectionGraph && (
-            <Button
-              variant={hasGraphPrimary ? 'primary' : 'secondary'}
-              data-primary-action={hasGraphPrimary ? 'true' : undefined}
-              onClick={() => {
-                if (onOpenConnections) {
-                  onOpenConnections();
-                } else {
-                  jumpToSectionById('dossier-connection-tracer');
-                }
-              }}
-            >
-              <GitBranch className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span>Check connections</span>
-            </Button>
-          )}
-          {onOpenCatalogDrawer && dossier.ddkTables.length > 0 && (
-            <Button
-              variant={hasDrawerPrimary ? 'primary' : 'secondary'}
-              data-primary-action={hasDrawerPrimary ? 'true' : undefined}
-              onClick={() => onOpenCatalogDrawer(dossier)}
-            >
-              <Database className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span>View source tables</span>
-            </Button>
-          )}
-          {dossier.externalLinks?.map((ext) =>
-            isSourceSearch(ext.url) ? (
-              <SourceLink
-                key={ext.url}
-                link={ext}
-                text={ext.label}
-                className="sm:min-h-0 sm:h-9 px-2"
-              />
-            ) : (
-              <ExternalLink
-                key={`${ext.label}-${ext.url}`}
-                href={ext.url}
-                variant="secondary"
-                ariaLabel={`View ${ext.label}`}
-              >
-                {ext.label}
-              </ExternalLink>
-            )
-          )}
-        </ControlRow>
+      <div className="mt-3 max-w-4xl">
+        {!omitHeading && (
+          <h1 className="font-editorial font-normal text-2xl sm:text-3xl text-ink leading-tight">
+            {formatDisplayRecordTitle(dossier.title)}
+          </h1>
+        )}
+        {isCompactMetaSubtitle && (
+          <p className={`${omitHeading ? '' : 'mt-1.5'} text-sm text-ink-secondary`}>
+            <GlossaryText text={rawSubtitle} />
+          </p>
+        )}
       </div>
 
       {dossier.staleData?.stale && (
@@ -222,27 +153,75 @@ export function DossierHeader({
         />
       )}
 
-      {dossier.conflictCount > 0 && (
-        <Notice tone="info" role="note" className="mt-4">
-          <span className="font-semibold">
-            Two sources disagree about {dossier.conflictCount}{' '}
-            {dossier.conflictCount === 1 ? 'linked record' : 'linked records'}.
-          </span>{' '}
-          This notes a discrepancy between public source files (for example overlapping dates or mismatched names), not an accusation or finding of wrongdoing.
-        </Notice>
-      )}
-
-      <DossierParentBanner dossier={dossier} />
-
-      <div className="mt-5 grid grid-cols-1 lg:grid-cols-12 gap-6 border-t border-line-subtle pt-5">
+      <div className="mt-5 grid grid-cols-1 lg:grid-cols-12 gap-6 border-t border-line-subtle pt-4">
         <div
           className={
             dossier.identifiers.length > 0 ? 'lg:col-span-8 space-y-2.5' : 'lg:col-span-12 space-y-2.5'
           }
         >
-          <p className="text-sm sm:text-base leading-relaxed text-ink">
+          <p
+            data-lead-insight="true"
+            className="text-sm sm:text-base leading-relaxed text-ink"
+          >
             <GlossaryText text={mergedSummary} />
           </p>
+          <ControlRow className="min-w-0 max-w-full py-1">
+            {hasJumpPrimary && primaryJumpTargetId && primaryJumpLabel && (
+              <Button
+                variant="primary"
+                data-primary-action="true"
+                onClick={() => jumpToSectionById(primaryJumpTargetId)}
+              >
+                <ArrowDown className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>{primaryJumpLabel}</span>
+              </Button>
+            )}
+            {dossier.inConnectionGraph && (
+              <Button
+                variant={hasGraphPrimary ? 'primary' : 'secondary'}
+                data-primary-action={hasGraphPrimary ? 'true' : undefined}
+                onClick={() => {
+                  if (onOpenConnections) {
+                    onOpenConnections();
+                  } else {
+                    jumpToSectionById('dossier-connection-tracer');
+                  }
+                }}
+              >
+                <GitBranch className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>Check connections</span>
+              </Button>
+            )}
+            {onOpenCatalogDrawer && dossier.ddkTables.length > 0 && (
+              <Button
+                variant={hasDrawerPrimary ? 'primary' : 'secondary'}
+                data-primary-action={hasDrawerPrimary ? 'true' : undefined}
+                onClick={() => onOpenCatalogDrawer(dossier)}
+              >
+                <Database className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>View source tables</span>
+              </Button>
+            )}
+            {dossier.externalLinks?.map((ext) =>
+              isSourceSearch(ext.url) ? (
+                <SourceLink
+                  key={ext.url}
+                  link={ext}
+                  text={ext.label}
+                  className="sm:min-h-0 sm:h-9 px-2"
+                />
+              ) : (
+                <ExternalLink
+                  key={`${ext.label}-${ext.url}`}
+                  href={ext.url}
+                  variant="secondary"
+                  ariaLabel={`View ${ext.label}`}
+                >
+                  {ext.label}
+                </ExternalLink>
+              )
+            )}
+          </ControlRow>
           {deferredSummaryText && (
             <p className="text-sm leading-relaxed text-ink-secondary">
               <strong className="font-semibold text-ink">CRS bill summary:</strong>{' '}
@@ -282,6 +261,18 @@ export function DossierHeader({
           identifiers={dossier.identifiers}
         />
       </div>
+
+      {dossier.conflictCount > 0 && (
+        <Notice tone="info" role="note" className="mt-4">
+          <span className="font-semibold">
+            Two sources disagree about {dossier.conflictCount}{' '}
+            {dossier.conflictCount === 1 ? 'linked record' : 'linked records'}.
+          </span>{' '}
+          This notes a discrepancy between public source files (for example overlapping dates or mismatched names), not an accusation or finding of wrongdoing.
+        </Notice>
+      )}
+
+      <DossierParentBanner dossier={dossier} />
     </Card>
   );
 }
@@ -315,6 +306,7 @@ function DossierParentBanner({ dossier }: { dossier: LiveArchetypeDossier }) {
     Boolean(parent.isSelfParent) ||
     parent.id === dossier.graphNodeId ||
     parent.id === dossier.key;
+  if (isSelfUltimateParent && parent.subsidiaryCount <= 0) return null;
   return (
     <div className="mt-4 flex flex-wrap items-center gap-2 rounded-md border border-line bg-subtle px-4 py-2.5 text-sm text-ink">
       <Building2 className="h-4 w-4 shrink-0 text-ink-secondary" aria-hidden="true" />

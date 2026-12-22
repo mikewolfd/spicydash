@@ -2,19 +2,29 @@ import type {
   ComparisonChartSection,
   ComparisonPoint,
 } from '../types/visualizations';
-import { computeNiceAxisMax, projectLinearPercent } from './chartMath';
+import { formatCompactAxisNumber } from './chartMath';
+
+const USD_PER_TRILLION = 1e12;
+
+/**
+ * Dollars per chart unit. Charts sent without a scale are in trillions, as the budget chart is,
+ * unless a value is too large for that (no federal figure reaches 1,000 trillion) and must
+ * already be in dollars.
+ */
+function resolveUsdPerUnit(chart: ComparisonChartSection, largest: number): number {
+  if (chart.usdPerUnit && chart.usdPerUnit > 0) return chart.usdPerUnit;
+  return largest >= 1_000 ? 1 : USD_PER_TRILLION;
+}
 
 export function formatComparisonAxisTick(
   val: number,
-  unit: ComparisonChartSection['unit'] | 'usd' | 'percent' | 'days'
+  unit: ComparisonChartSection['unit'] | 'usd' | 'percent' | 'days',
+  usdPerUnit = USD_PER_TRILLION
 ): string {
-  if (unit === 'usd') {
-    if (val === 0) return '$0';
-    return `$${Number.isInteger(val) ? val.toFixed(0) : val.toFixed(1)}T`;
-  }
-  if (unit === 'percent') return `${Number.isInteger(val) ? val : val.toFixed(1)}%`;
-  if (unit === 'days') return `${Math.round(val)}d`;
-  return `${Math.round(val)}`;
+  if (unit === 'usd') return formatCompactAxisNumber(val * usdPerUnit, 'usd');
+  if (unit === 'percent') return `${val.toLocaleString('en-US', { maximumFractionDigits: 2 })}%`;
+  if (unit === 'days') return `${Math.round(val).toLocaleString('en-US')}d`;
+  return Math.round(val).toLocaleString('en-US');
 }
 
 export function extractShortBarValue(label: string): string {
@@ -48,17 +58,6 @@ function boxesOverlap(a: LabelBox, b: LabelBox, gap = 6): boolean {
     a.y2 + gap <= b.y1 ||
     b.y2 + gap <= a.y1
   );
-}
-
-function deduplicateTicks(ticks: AxisTickCoord[]): AxisTickCoord[] {
-  const seen = new Set<string>();
-  const result: AxisTickCoord[] = [];
-  for (const tick of ticks) {
-    if (seen.has(tick.label)) continue;
-    seen.add(tick.label);
-    result.push(tick);
-  }
-  return result;
 }
 
 export interface PlottedBarLinePoint {
@@ -106,10 +105,64 @@ export interface BarLineComboLayout {
   lineColor: string;
   leftAxisMax: number;
   rightAxisMax: number;
+  /** Height of the zero line. Bars below zero hang down from it. */
+  zeroY: number;
   leftTicks: AxisTickCoord[];
   rightTicks: AxisTickCoord[];
   plotted: PlottedBarLinePoint[];
   linePath: string;
+}
+
+interface ValueAxis {
+  min: number;
+  max: number;
+  /** Highest first. Always includes zero. */
+  ticks: number[];
+}
+
+const TICK_STEPS = [1, 2, 2.5, 5, 10];
+
+/** Round step for about `intervals` gaps; whole numbers only where a fraction has no meaning. */
+function computeTickStep(range: number, intervals: number, wholeNumbers: boolean): number {
+  const raw = range / intervals;
+  const magnitude = 10 ** Math.floor(Math.log10(raw));
+  const candidates = TICK_STEPS.map((step) => step * magnitude);
+  const step = candidates.find(
+    (s) => s >= raw * 0.999999 && (!wholeNumbers || Number.isInteger(s))
+  );
+  return step ?? Math.max(1, Math.ceil(raw));
+}
+
+/** Axis from the data, starting at zero unless some values are below it. */
+function computeValueAxis(values: number[], intervals: number, wholeNumbers: boolean): ValueAxis {
+  const highest = Math.max(0, ...values);
+  const lowest = Math.min(0, ...values);
+  const step = computeTickStep(highest - lowest || 1, intervals, wholeNumbers);
+  const above = Math.max(1, Math.ceil(highest / step - 1e-9));
+  const below = Math.ceil(-lowest / step - 1e-9);
+  const ticks: number[] = [];
+  for (let i = above; i >= -below; i--) ticks.push(i === 0 ? 0 : Number((i * step).toPrecision(12)));
+  return { min: ticks[ticks.length - 1], max: ticks[0], ticks };
+}
+
+/** Extends the axis downward so that its zero sits at the given share of the height. */
+function alignZero(axis: ValueAxis, zeroShare: number): ValueAxis {
+  return { ...axis, min: (-axis.max * zeroShare) / (1 - zeroShare) };
+}
+
+const zeroShareOf = (axis: ValueAxis): number => -axis.min / (axis.max - axis.min);
+
+/** Left axis for the bars and right axis for the line, with one shared zero line. */
+function computeAxes(chart: ComparisonChartSection, useRightAxis: boolean): { left: ValueAxis; right: ValueAxis } {
+  const bars = chart.points.flatMap((p) => [p.primaryValue, p.secondaryValue ?? 0]);
+  const line = chart.points.map((p) => p.lineValue ?? 0);
+  const isWhole = (unit: string) => unit !== 'usd' && unit !== 'percent';
+
+  const left = computeValueAxis(useRightAxis ? bars : [...bars, ...line], 4, isWhole(chart.unit));
+  if (!useRightAxis) return { left, right: left };
+  const right = computeValueAxis(line, 2, isWhole(chart.lineUnit ?? 'percent'));
+  const zeroShare = Math.max(zeroShareOf(left), zeroShareOf(right));
+  return { left: alignZero(left, zeroShare), right: alignZero(right, zeroShare) };
 }
 
 export function computeBarLineComboLayout(
@@ -118,29 +171,8 @@ export function computeBarLineComboLayout(
   const lineColor = chart.lineSeriesColor ?? 'var(--color-chart-4)';
   const useRightAxis = chart.lineAxis === 'right';
   const hasLine = chart.points.some((p) => p.lineValue != null);
-
-  const rawBarMax = Math.max(
-    ...chart.points.flatMap((p) => [
-      Math.abs(p.primaryValue),
-      p.secondaryValue != null ? Math.abs(p.secondaryValue) : 0,
-      !useRightAxis && p.lineValue != null ? Math.abs(p.lineValue) : 0,
-    ]),
-    1
-  );
-  const leftAxisMax = computeNiceAxisMax(rawBarMax);
-  const rawLeftTicks = [
-    leftAxisMax,
-    leftAxisMax * 0.75,
-    leftAxisMax * 0.5,
-    leftAxisMax * 0.25,
-    0,
-  ];
-
-  const rawRightMax = useRightAxis
-    ? Math.max(...chart.points.map((p) => Math.abs(p.lineValue ?? 0)), 1)
-    : leftAxisMax;
-  const rightAxisMax = useRightAxis ? computeNiceAxisMax(rawRightMax) : leftAxisMax;
-  const rawRightTicks = [rightAxisMax, rightAxisMax * 0.5, 0];
+  const { left, right } = computeAxes(chart, useRightAxis);
+  const usdPerUnit = resolveUsdPerUnit(chart, Math.max(left.max, -left.min));
 
   const width = 840;
   const height = 328;
@@ -156,10 +188,12 @@ export function computeBarLineComboLayout(
   const barW = Math.min(36, Math.max(18, slotW * 0.28));
   const barGap = 8;
 
-  const yForLeft = (v: number) =>
-    padT + plotH - (Math.max(0, v) / leftAxisMax) * plotH;
-  const yForLine = (v: number) =>
-    padT + plotH - (Math.max(0, v) / (useRightAxis ? rightAxisMax : leftAxisMax)) * plotH;
+  const yOn = (axis: ValueAxis) => (v: number) => padT + ((axis.max - v) / (axis.max - axis.min)) * plotH;
+  const yForLeft = yOn(left);
+  const yForLine = yOn(right);
+  const zeroY = yForLeft(0);
+  /** Top and height of a bar drawn from the zero line, upward or downward. */
+  const barSpan = (v: number) => ({ top: Math.min(zeroY, yForLeft(v)), height: Math.abs(yForLeft(v) - zeroY) });
 
   const placedBoxes: LabelBox[] = [];
 
@@ -168,11 +202,9 @@ export function computeBarLineComboLayout(
     const hasSecondary = pt.secondaryValue != null;
     const pX = hasSecondary ? cx - barW - barGap / 2 : cx - barW / 2;
     const sX = cx + barGap / 2;
-    const pY = yForLeft(Math.abs(pt.primaryValue));
-    const pH = Math.max(0, padT + plotH - pY);
-    const sY = hasSecondary ? yForLeft(Math.abs(pt.secondaryValue!)) : padT + plotH;
-    const sH = hasSecondary ? Math.max(0, padT + plotH - sY) : 0;
-    const lY = pt.lineValue != null ? yForLine(Math.abs(pt.lineValue)) : null;
+    const { top: pY, height: pH } = barSpan(pt.primaryValue);
+    const { top: sY, height: sH } = barSpan(pt.secondaryValue ?? 0);
+    const lY = pt.lineValue != null ? yForLine(pt.lineValue) : null;
 
     const barTopAtCenter = Math.min(pY, hasSecondary ? sY : pY);
     const lineLabelAbove =
@@ -325,85 +357,22 @@ export function computeBarLineComboLayout(
     useRightAxis,
     hasLine,
     lineColor,
-    leftAxisMax,
-    rightAxisMax,
-    leftTicks: deduplicateTicks(
-      rawLeftTicks.map((value) => ({
-        value,
-        y: yForLeft(value),
-        label: formatComparisonAxisTick(value, chart.unit),
-      }))
-    ),
-    rightTicks: deduplicateTicks(
-      rawRightTicks.map((value) => ({
-        value,
-        y: yForLine(value),
-        label: formatComparisonAxisTick(value, chart.lineUnit ?? 'percent'),
-      }))
-    ),
+    leftAxisMax: left.max,
+    rightAxisMax: right.max,
+    zeroY,
+    leftTicks: left.ticks.map((value) => ({
+      value,
+      y: yForLeft(value),
+      label: formatComparisonAxisTick(value, chart.unit, usdPerUnit),
+    })),
+    rightTicks: right.ticks.map((value) => ({
+      value,
+      y: yForLine(value),
+      label: formatComparisonAxisTick(value, chart.lineUnit ?? 'percent', usdPerUnit),
+    })),
     plotted,
     linePath,
   };
-}
-
-export interface BenchmarkBarRowLayout {
-  pt: ComparisonPoint;
-  idx: number;
-  widthPct: number;
-  delta: number;
-  barColor: string;
-  statusColorClass: string;
-  deltaText: string;
-}
-
-export interface BenchmarkBarLayout {
-  benchmark: number;
-  axisMax: number;
-  benchmarkPct: number;
-  ticks: { value: number; pct: number }[];
-  rows: BenchmarkBarRowLayout[];
-}
-
-export function computeBenchmarkBarLayout(
-  chart: ComparisonChartSection
-): BenchmarkBarLayout {
-  const benchmark = chart.benchmarkValue ?? chart.points[0]?.secondaryValue ?? 90;
-  const rawMax = Math.max(
-    benchmark * 1.18,
-    ...chart.points.map((p) => Math.abs(p.primaryValue))
-  );
-  const axisMax = computeNiceAxisMax(rawMax);
-  const benchmarkPct = projectLinearPercent(benchmark, 0, axisMax);
-  const ticks = [0, Math.round(axisMax * 0.5), axisMax].map((value) => ({
-    value,
-    pct: projectLinearPercent(value, 0, axisMax),
-  }));
-
-  const rows: BenchmarkBarRowLayout[] = chart.points.map((pt, idx) => {
-    const widthPct = projectLinearPercent(pt.primaryValue, 0, axisMax);
-    const delta = Math.round(pt.primaryValue - benchmark);
-    const isOver = pt.primaryValue > benchmark;
-    const isNear = !isOver && pt.primaryValue >= benchmark * 0.78;
-    const barColor = isOver
-      ? 'var(--color-chart-4)'
-      : isNear
-        ? 'var(--color-chart-2)'
-        : 'var(--color-chart-1)';
-    const statusColorClass = isOver
-      ? 'text-err-ink'
-      : isNear
-        ? 'text-warn-ink'
-        : 'text-link';
-    const deltaText =
-      delta > 0
-        ? `+${delta}d over`
-        : delta === 0
-          ? 'At benchmark'
-          : `${Math.abs(delta)}d under`;
-    return { pt, idx, widthPct, delta, barColor, statusColorClass, deltaText };
-  });
-
-  return { benchmark, axisMax, benchmarkPct, ticks, rows };
 }
 
 export interface StackedCompositionRowLayout {
@@ -414,21 +383,29 @@ export interface StackedCompositionRowLayout {
   sShare: number;
 }
 
+/**
+ * Rows of a stacked bar. A part cannot be below zero, so a negative part takes no width, and a
+ * row whose parts add up to nothing has no shares.
+ */
 export function computeStackedCompositionLayout(
   points: ComparisonPoint[]
 ): StackedCompositionRowLayout[] {
-  const maxTotal = Math.max(
-    ...points.map((p) => Math.abs(p.primaryValue) + Math.abs(p.secondaryValue ?? 0)),
-    1
-  );
+  const parts = points.map((pt) => ({
+    primary: Math.max(0, pt.primaryValue),
+    secondary: Math.max(0, pt.secondaryValue ?? 0),
+  }));
+  const maxTotal = Math.max(...parts.map((p) => p.primary + p.secondary), 0) || 1;
 
   return points.map((pt, idx) => {
-    const pVal = Math.abs(pt.primaryValue);
-    const sVal = Math.abs(pt.secondaryValue ?? 0);
-    const total = pVal + sVal;
-    const barWidthPct = Math.max(0, (total / maxTotal) * 100);
-    const pShare = total > 0 ? Math.round((pVal / total) * 100) : 100;
-    const sShare = Math.max(0, 100 - pShare);
-    return { pt, idx, barWidthPct, pShare, sShare };
+    const { primary, secondary } = parts[idx];
+    const total = primary + secondary;
+    const pShare = total > 0 ? Math.round((primary / total) * 100) : 0;
+    return {
+      pt,
+      idx,
+      barWidthPct: (total / maxTotal) * 100,
+      pShare,
+      sShare: total > 0 ? 100 - pShare : 0,
+    };
   });
 }

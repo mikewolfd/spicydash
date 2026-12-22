@@ -6,5 +6,5 @@ import {
 
 export async function loadCorporateShadowExplorer(): Promise<ExplorerDataset> {
   const multi = await getMultiCatalogData();
-  return buildCorporateRelationshipExplorerDataset(multi.edges, 'shadow-footprint');
+  return buildCorporateRelationshipExplorerDataset(multi.edges);
 }

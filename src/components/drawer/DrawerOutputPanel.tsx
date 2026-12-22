@@ -5,6 +5,7 @@ import type { CatalogTablePreviewResponse } from '../../types/catalog';
 import { buildCsvDocument } from '../../utils/displayNormalization';
 import {
   buildCivicCsvFilename,
+  formatCsvScopeComment,
   triggerFileDownload,
 } from '../../utils/downloadFile';
 import {
@@ -32,6 +33,30 @@ interface DrawerOutputPanelProps {
   onSelectTab: (tab: DrawerToolTab) => void;
   onCopyResult: (ok: boolean) => void;
   onRetryPreview: () => void;
+}
+
+/** Source column names, values as received and the hidden ID columns, so rows can be joined. */
+function buildSampleCsv(preview: CatalogTablePreviewResponse): string {
+  const { columns, omittedColumns = [], rows, rowCount } = preview;
+  const csv = buildCsvDocument(
+    columns.map((name) => ({ key: name, label: name })),
+    rows
+  );
+  if (omittedColumns.length === 0 && rows.length >= rowCount) return csv;
+  const leftOut = omittedColumns.length > 0 ? ` Columns left out: ${omittedColumns.join(', ')}.` : '';
+  const scope =
+    `Sample of ${rows.length.toLocaleString('en-US')} of ${rowCount.toLocaleString('en-US')} rows and ` +
+    `${columns.length} of ${columns.length + omittedColumns.length} columns.${leftOut} Long values are shortened.`;
+  return `${formatCsvScopeComment(scope)}\n${csv}`;
+}
+
+/** "Left out of this preview: Parties and Body text." or nothing when every column is here. */
+function describeOmittedColumns(omittedColumns: string[] = []): string {
+  if (omittedColumns.length === 0) return '';
+  const names = omittedColumns.map(formatPreviewColumnHeading);
+  const list =
+    names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0];
+  return `Left out of this preview: ${list}.`;
 }
 
 export function DrawerOutputPanel({
@@ -76,23 +101,11 @@ export function DrawerOutputPanel({
         baseTitle: formatHumanSourceTableName(previewData.tableName),
         suffix: 'sample',
       });
-      const cols = visibleColumns.map((c) => ({
-        key: c,
-        label: formatPreviewColumnHeading(c),
-      }));
-      const formattedRows = previewData.rows.map((row) => {
-        const out: Record<string, string> = {};
-        for (const col of visibleColumns) {
-          const formatted = formatPreviewCellValue(col, row[col]);
-          out[col] = formatted === '—' ? '' : formatted;
-        }
-        return out;
-      });
-      const csv = buildCsvDocument(cols, formattedRows);
-      triggerFileDownload(csv, filename, 'text/csv;charset=utf-8');
+      triggerFileDownload(buildSampleCsv(previewData), filename, 'text/csv;charset=utf-8');
+      const omittedNote = describeOmittedColumns(previewData.omittedColumns);
       setCsvStatus({
         kind: 'ok',
-        message: `Downloaded ${previewData.rows.length.toLocaleString('en-US')} sample ${previewData.rows.length === 1 ? 'row' : 'rows'} to ${filename}.`,
+        message: `Downloaded ${previewData.rows.length.toLocaleString('en-US')} sample ${previewData.rows.length === 1 ? 'row' : 'rows'} to ${filename}, with every column of this preview${technicalColumns.length > 0 ? ' (technical ones included)' : ''}.${omittedNote ? ` ${omittedNote}` : ''} Long text is shortened; the Parquet file has the full table.`,
       });
     } catch (err) {
       console.error('Drawer sample CSV download failed:', err);
@@ -239,6 +252,12 @@ export function DrawerOutputPanel({
                   </tbody>
                 </table>
               </div>
+              {(previewData.omittedColumns?.length ?? 0) > 0 && (
+                <p className="border-t border-line-subtle px-3.5 py-2 text-xs text-ink-secondary">
+                  {describeOmittedColumns(previewData.omittedColumns)} The Parquet file has{' '}
+                  {previewData.omittedColumns?.length === 1 ? 'it' : 'them'}.
+                </p>
+              )}
             </div>
           ) : previewError ? (
             <div className="p-3">

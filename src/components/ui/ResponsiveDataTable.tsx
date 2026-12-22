@@ -23,6 +23,7 @@ export interface ResponsiveDataTableProps<T> {
   caption?: string;
   sortCol?: string | null;
   sortDir?: 'asc' | 'desc';
+  /** Makes the column headers sort. On phones there are none, so the caller shows a SortSelect. */
   onSort?: (colKey: string) => void;
   renderRowAction?: (row: T, rowIdx: number) => ReactNode;
   hasRowAction?: boolean;
@@ -59,66 +60,68 @@ export function ResponsiveDataTable<T>({
     const metaCols = columns.filter((_, idx) => idx !== titleColIdx);
 
     return (
-      <ul
-        aria-label={caption}
-        className="divide-y divide-line-subtle rounded-lg border border-line bg-card"
-      >
-        {rows.map((row, rowIdx) => {
-          const actionNode = hasRowAction && renderRowAction ? renderRowAction(row, rowIdx) : null;
-          return (
-            <li
-              key={rowKey(row, rowIdx)}
-              data-phone-record="true"
-              className="px-3.5 py-3"
-            >
-              {titleCol && (
-                <div
-                  data-clamp-cell={titleCol.mono ? undefined : 'true'}
-                  className={`font-sans text-sm font-semibold text-ink leading-snug line-clamp-3 ${
-                    titleCol.mono ? 'font-mono civic-id-wrap' : ''
-                  }`}
-                >
-                  {titleCol.renderCell(row, rowIdx)}
-                </div>
-              )}
+      <>
+        <ul
+          aria-label={caption}
+          className="divide-y divide-line-subtle rounded-lg border border-line bg-card"
+        >
+          {rows.map((row, rowIdx) => {
+            const actionNode = hasRowAction && renderRowAction ? renderRowAction(row, rowIdx) : null;
+            return (
+              <li
+                key={rowKey(row, rowIdx)}
+                data-phone-record="true"
+                className="px-3.5 py-3"
+              >
+                {titleCol && (
+                  <div
+                    data-clamp-cell={titleCol.mono ? undefined : 'true'}
+                    className={`font-sans text-sm font-semibold text-ink leading-snug line-clamp-3 ${
+                      titleCol.mono ? 'font-mono civic-id-wrap' : ''
+                    }`}
+                  >
+                    {titleCol.renderCell(row, rowIdx)}
+                  </div>
+                )}
 
-              {metaCols.length > 0 && (
-                <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-2">
-                  {metaCols.map((col) => {
-                    if (col.hasValue && !col.hasValue(row)) return null;
-                    return (
-                      <div
-                        key={col.key}
-                        className={col.isWideText ? 'col-span-2 min-w-0' : 'min-w-0'}
-                      >
-                        <dt className="font-sans text-xs font-medium text-ink-muted">
-                          <GlossaryText text={col.label} />
-                        </dt>
-                        <dd
-                          data-clamp-cell={col.mono ? undefined : 'true'}
-                          className={`mt-0.5 leading-snug line-clamp-2 ${
-                            col.mono
-                              ? 'font-mono text-xs tabular-nums civic-id-wrap text-ink'
-                              : 'font-sans text-xs text-ink'
-                          }`}
+                {metaCols.length > 0 && (
+                  <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-2">
+                    {metaCols.map((col) => {
+                      if (col.hasValue && !col.hasValue(row)) return null;
+                      return (
+                        <div
+                          key={col.key}
+                          className={col.isWideText ? 'col-span-2 min-w-0' : 'min-w-0'}
                         >
-                          {col.renderCell(row, rowIdx)}
-                        </dd>
-                      </div>
-                    );
-                  })}
-                </dl>
-              )}
+                          <dt className="font-sans text-xs font-medium text-ink-muted">
+                            <GlossaryText text={col.label} />
+                          </dt>
+                          <dd
+                            data-clamp-cell={col.mono ? undefined : 'true'}
+                            className={`mt-0.5 leading-snug line-clamp-2 ${
+                              col.mono
+                                ? 'font-mono text-xs tabular-nums civic-id-wrap text-ink'
+                                : 'font-sans text-xs text-ink'
+                            }`}
+                          >
+                            {col.renderCell(row, rowIdx)}
+                          </dd>
+                        </div>
+                      );
+                    })}
+                  </dl>
+                )}
 
-              {actionNode && (
-                <div className="mt-2 pt-2 border-t border-line-subtle flex items-center justify-end">
-                  {actionNode}
-                </div>
-              )}
-            </li>
-          );
-        })}
-      </ul>
+                {actionNode && (
+                  <div className="mt-2 pt-2 border-t border-line-subtle flex items-center justify-end">
+                    {actionNode}
+                  </div>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      </>
     );
   }
 
@@ -180,9 +183,9 @@ export function ResponsiveDataTable<T>({
                     col.align === 'right' ? 'text-right' : 'text-left'
                   } ${
                     col.isPrimaryTitle || (colIdx === 0 && !col.mono)
-                      ? 'min-w-52 max-w-lg'
+                      ? 'min-w-40 max-w-lg lg:min-w-52'
                       : col.isWideText
-                        ? 'min-w-44 max-w-md'
+                        ? 'min-w-72 max-w-md'
                         : ''
                   } ${
                     col.mono

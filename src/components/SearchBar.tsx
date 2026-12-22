@@ -2,11 +2,7 @@ import { useId } from 'react';
 import { ArrowRight, Search, X } from 'lucide-react';
 import { useSearchBarState } from '../hooks/useSearchBarState';
 import type { EntityArchetypeId } from '../types/navigation';
-import type {
-  CivicRecord,
-  InsightDashboard,
-  TopicLens,
-} from '../types/entities';
+import type { InsightDashboard, TopicLens } from '../types/entities';
 import { SearchSuggestionRow } from './search/SearchSuggestionRow';
 import { AsyncState } from './ui/AsyncState';
 import { Button } from './ui/Button';
@@ -15,7 +11,6 @@ interface SearchBarProps {
   value: string;
   onChange: (value: string) => void;
   onSubmit: (query: string) => void;
-  onSelectRecord?: (record: CivicRecord) => void;
   onSelectInsight?: (insight: InsightDashboard) => void;
   onSelectTopic?: (topic: TopicLens) => void;
   onSelectArchetype?: (archetype: EntityArchetypeId, key: string, displayName?: string) => void;
@@ -43,9 +38,10 @@ export function SearchBar({
 }: SearchBarProps) {
   const listboxId = useId();
   const {
-    setOpen,
+    openList,
+    close,
     activeIndex,
-    setActiveIndex,
+    setActiveId,
     activeOptionId,
     containerRef,
     inputRef,
@@ -59,6 +55,7 @@ export function SearchBar({
     suggestionsRetryable,
     retrySuggestions,
     showDropdown,
+    showListbox,
     selectSuggestion,
     handleFocus,
     handleKeyDown,
@@ -87,16 +84,14 @@ export function SearchBar({
           event.relatedTarget &&
           !event.currentTarget.contains(event.relatedTarget)
         ) {
-          setOpen(false);
-          setActiveIndex(-1);
+          close();
         }
       }}
     >
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          setOpen(false);
-          setActiveIndex(-1);
+          close();
           onSubmit(value);
         }}
         role="search"
@@ -118,8 +113,8 @@ export function SearchBar({
           type="text"
           role="combobox"
           aria-autocomplete="list"
-          aria-expanded={showDropdown}
-          aria-controls={listboxId}
+          aria-expanded={showListbox}
+          aria-controls={showListbox ? listboxId : undefined}
           aria-activedescendant={activeOptionId}
           aria-label="Search public federal records, topics, and dashboards"
           autoComplete="off"
@@ -127,8 +122,8 @@ export function SearchBar({
           autoFocus={autoFocus}
           onChange={(e) => {
             onChange(e.target.value);
-            setOpen(true);
-            setActiveIndex(-1);
+            openList();
+            setActiveId(null);
           }}
           onFocus={handleFocus}
           placeholder={resolvedPlaceholder}
@@ -142,8 +137,7 @@ export function SearchBar({
             type="button"
             onClick={() => {
               onChange('');
-              setOpen(false);
-              setActiveIndex(-1);
+              close();
               inputRef.current?.focus();
             }}
             aria-label="Clear search query"
@@ -206,7 +200,7 @@ export function SearchBar({
               />
             </div>
           )}
-          {suggestions.length > 0 && (
+          {showListbox && (
             <ul
               id={listboxId}
               role="listbox"
@@ -219,12 +213,9 @@ export function SearchBar({
                   item={item}
                   optionId={`${listboxId}-opt-${idx}`}
                   isActive={idx === activeIndex}
-                  onHover={() => setActiveIndex(idx)}
+                  onHover={() => setActiveId(item.id)}
                   onSelect={selectSuggestion}
-                  onClose={() => {
-                    setOpen(false);
-                    setActiveIndex(-1);
-                  }}
+                  onClose={close}
                 />
               ))}
             </ul>
@@ -232,8 +223,7 @@ export function SearchBar({
           <button
             type="button"
             onClick={() => {
-              setOpen(false);
-              setActiveIndex(-1);
+              close();
               onSubmit(value);
             }}
             className="flex min-h-11 sm:min-h-9 w-full items-center justify-between border-t border-line bg-paper px-3.5 py-2 text-xs font-semibold text-link no-underline hover:bg-tint cursor-pointer"

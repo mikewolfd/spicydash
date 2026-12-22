@@ -1,5 +1,5 @@
 import type { Express } from 'express';
-import { ALL_22_ARCHETYPES } from '../../data/archetypeRegistry.ts';
+import { ALL_ARCHETYPES } from '../../data/archetypeRegistry.ts';
 import type {
   EntityArchetypeId,
   EntityTemplate,
@@ -20,7 +20,23 @@ import {
 import { fetchLiveDdkIndex } from '../../utils/ddkBridge.ts';
 import { getPrecomputedTrailsForContext } from '../precomputedTrailsService.ts';
 
-const VALID_ARCHETYPES = new Set<string>(ALL_22_ARCHETYPES.map((a) => a.id));
+const VALID_ARCHETYPES = new Set<string>(ALL_ARCHETYPES.map((a) => a.id));
+
+// A record keeps this list complete: a template added to the type fails to compile here.
+const ENTITY_TEMPLATES: Record<EntityTemplate, true> = {
+  person: true,
+  organization: true,
+  bill: true,
+  agency: true,
+  rule: true,
+  court_case: true,
+  committee: true,
+  place: true,
+};
+
+function isEntityTemplate(value: string): value is EntityTemplate {
+  return Object.hasOwn(ENTITY_TEMPLATES, value);
+}
 
 export function registerCatalogRoutes(app: Express): void {
   app.get(
@@ -28,8 +44,8 @@ export function registerCatalogRoutes(app: Express): void {
     asyncRoute(
       {
         label: 'api/catalog/preview',
-        status: 404,
-        fallbackMessage: 'Unable to preview requested catalog table.',
+        fallbackMessage: 'Unable to preview this table right now.',
+        retryable: true,
       },
       async (req, res) => {
         const tableName = clampStr(req.query.table, 120).trim();
@@ -39,6 +55,11 @@ export function registerCatalogRoutes(app: Express): void {
         }
         const limit = clampInt(req.query.limit, 5, 50, 20);
         const preview = await getCatalogTablePreview(tableName, limit);
+        if (!preview) {
+          res.setHeader('Cache-Control', 'no-store');
+          res.status(404).json({ error: 'No table with this name is in the catalog.', notFound: true });
+          return;
+        }
         if (req.query.format === 'csv') {
           const csv = previewToCsv(preview);
           const safeName = tableName.replace(/[^a-z0-9_-]+/gi, '-').toLowerCase();
@@ -57,7 +78,6 @@ export function registerCatalogRoutes(app: Express): void {
         label: 'api/catalog/ddk-index',
         fallbackMessage: 'Unable to load the live data catalog index.',
         retryable: true,
-        exposeError: false,
       },
       async (_req, res) => {
         const index = await fetchLiveDdkIndex();
@@ -71,7 +91,7 @@ export function registerCatalogRoutes(app: Express): void {
     asyncRoute(
       {
         label: 'api/trails',
-        fallbackMessage: 'Unable to load live precomputed trails.',
+        fallbackMessage: 'Unable to load linked public records.',
         retryable: true,
       },
       async (req, res) => {
@@ -82,12 +102,11 @@ export function registerCatalogRoutes(app: Express): void {
           archetypeRaw && VALID_ARCHETYPES.has(archetypeRaw)
             ? (archetypeRaw as EntityArchetypeId)
             : undefined;
+        const template = clampStr(req.query.template, 40);
         const payload = await getPrecomputedTrailsForContext({
           insightId: req.query.insightId ? clampStr(req.query.insightId, 80) : undefined,
           archetype,
-          recordTemplate: req.query.template
-            ? (clampStr(req.query.template, 40) as EntityTemplate)
-            : undefined,
+          recordTemplate: isEntityTemplate(template) ? template : undefined,
           limit: req.query.limit ? clampInt(req.query.limit, 1, 12, 2) : undefined,
         });
         sendJsonCached(res, payload, 300);
@@ -102,7 +121,6 @@ export function registerCatalogRoutes(app: Express): void {
         label: 'api/catalogs/status',
         status: 500,
         fallbackMessage: 'Unable to load catalog status',
-        exposeError: false,
       },
       async (_req, res) => {
         const catalogs = await getCatalogStatuses();
@@ -116,9 +134,8 @@ export function registerCatalogRoutes(app: Express): void {
     asyncRoute(
       {
         label: 'api/search',
-        fallbackMessage: 'Unable to execute live multi-catalog search.',
+        fallbackMessage: 'Unable to search public records right now.',
         retryable: true,
-        exposeError: false,
       },
       async (req, res) => {
         const exact = req.query.exact === '1' || req.query.exact === 'true';

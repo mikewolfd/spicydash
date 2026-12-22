@@ -3,15 +3,13 @@ import { ChevronLeft, ChevronRight, RotateCcw, Search } from 'lucide-react';
 import type { RoleFilterOption } from '../../hooks/useArchetypeDossier';
 import { useIsPhone } from '../../hooks/useMediaQuery';
 import type { CivicDestination } from '../../types/navigation';
-import type {
-  EntityRelationshipsPageResponse,
-  GraphEdgeRecord,
-} from '../../types/graph';
+import type { EntityRelationshipsPageResponse } from '../../types/graph';
 import type { LiveArchetypeDossier } from '../../types/entities';
 import type { GroupedRelationship } from '../../utils/relationshipGrouping';
 import { AsyncState } from '../ui/AsyncState';
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
+import { ChipRow } from '../ui/ChipRow';
 import { ControlRow, TextInput } from '../ui/ControlRow';
 import { FilterChip } from '../ui/FilterChip';
 import {
@@ -34,7 +32,6 @@ interface DossierRelationshipsSectionProps {
   relSearchText: string;
   relSubmittedQuery: string;
   roleFilterOptions: RoleFilterOption[];
-  activeRelationships: GraphEdgeRecord[];
   mergedDestinations: Record<string, CivicDestination>;
   groupedRelationships: GroupedRelationship[];
   expandedRelGroups: Record<string, boolean>;
@@ -47,6 +44,55 @@ interface DossierRelationshipsSectionProps {
   dataDateLabel?: string;
 }
 
+/** Label for the list's expand button. Entries are grouped, so it counts people, not records. */
+function toggleGroupsLabel(
+  showAll: boolean,
+  initialLimit: number,
+  totalGroups: number
+): string {
+  if (showAll) return `Show first ${initialLimit} people and organizations`;
+  const hidden = totalGroups - initialLimit;
+  return `Show ${hidden.toLocaleString('en-US')} more ${
+    hidden === 1 ? 'person or organization' : 'people and organizations'
+  }`;
+}
+
+/** Counts connection records (one per filing, role or term), not people. */
+function describeRecordCount(
+  page: EntityRelationshipsPageResponse | null,
+  previewCount: number,
+  loadFailed: boolean
+): string {
+  if (!page) {
+    const preview = `Showing the first ${previewCount.toLocaleString('en-US')} connection ${
+      previewCount === 1 ? 'record' : 'records'
+    }`;
+    return loadFailed ? `${preview} (full count unavailable)` : `${preview} while the rest load`;
+  }
+  const total = page.totalRelationships.toLocaleString('en-US');
+  if (page.filteredTotal === 0) return `0 of ${total} connection records`;
+  const matching = page.filteredTotal.toLocaleString('en-US');
+  const shown = page.relationships.length;
+  // Pages hold whole people and organizations, so only the server knows where a page starts.
+  const range =
+    page.firstRecord && page.lastRecord
+      ? `${page.firstRecord.toLocaleString('en-US')}–${page.lastRecord.toLocaleString('en-US')}`
+      : shown.toLocaleString('en-US');
+  return page.filteredTotal < page.totalRelationships
+    ? `Showing ${range} of ${matching} matching connection records (${total} total)`
+    : `Showing ${range} of ${matching} connection records`;
+}
+
+/** "48 people and organizations, 132 connection records", or only the records without a group count. */
+function describePageTotals(page: EntityRelationshipsPageResponse): string {
+  const records = `${page.filteredTotal.toLocaleString('en-US')} connection ${
+    page.filteredTotal === 1 ? 'record' : 'records'
+  }`;
+  if (!page.connectionTotal) return records;
+  const parties = page.connectionTotal === 1 ? 'person or organization' : 'people and organizations';
+  return `${page.connectionTotal.toLocaleString('en-US')} ${parties}, ${records}`;
+}
+
 interface RelationshipsListBodyProps {
   isPhone: boolean;
   relLoading: boolean;
@@ -55,7 +101,6 @@ interface RelationshipsListBodyProps {
   initialLimit: number;
   showAllGroups: boolean;
   expandedRelGroups: Record<string, boolean>;
-  activeRelationships: GraphEdgeRecord[];
   mergedDestinations: Record<string, CivicDestination>;
   onToggleGroup: (groupKey: string) => void;
   onToggleShowAllGroups: () => void;
@@ -69,7 +114,6 @@ function RelationshipsListBody({
   initialLimit,
   showAllGroups,
   expandedRelGroups,
-  activeRelationships,
   mergedDestinations,
   onToggleGroup,
   onToggleShowAllGroups,
@@ -96,7 +140,6 @@ function RelationshipsListBody({
                   idx={idx}
                   isExpanded={Boolean(expandedRelGroups[group.groupKey])}
                   onToggle={onToggleGroup}
-                  activeRelationships={activeRelationships}
                   mergedDestinations={mergedDestinations}
                 />
               ))}
@@ -104,9 +147,7 @@ function RelationshipsListBody({
             {groupedRelationships.length > initialLimit && (
               <div className="border-t border-line-subtle px-4 py-3 flex justify-center">
                 <Button variant="secondary" onClick={onToggleShowAllGroups}>
-                  {showAllGroups
-                    ? `Show first ${initialLimit} connected records`
-                    : `Show ${groupedRelationships.length - initialLimit} more connected records`}
+                  {toggleGroupsLabel(showAllGroups, initialLimit, groupedRelationships.length)}
                 </Button>
               </div>
             )}
@@ -130,7 +171,7 @@ function RelationshipsListBody({
             <th scope="col" className="px-4 py-3 whitespace-nowrap">
               Date and context
             </th>
-            <th scope="col" className="px-4 py-3">
+            <th scope="col" className="min-w-72 px-4 py-3">
               Role details
             </th>
           </tr>
@@ -157,7 +198,6 @@ function RelationshipsListBody({
                 idx={idx}
                 isExpanded={Boolean(expandedRelGroups[group.groupKey])}
                 onToggle={onToggleGroup}
-                activeRelationships={activeRelationships}
                 mergedDestinations={mergedDestinations}
               />
             ))
@@ -167,9 +207,7 @@ function RelationshipsListBody({
       {groupedRelationships.length > initialLimit && (
         <div className="border-t border-line-subtle px-4 py-3 flex justify-start">
           <Button variant="secondary" onClick={onToggleShowAllGroups}>
-            {showAllGroups
-              ? `Show first ${initialLimit} connected records`
-              : `Show ${groupedRelationships.length - initialLimit} more connected records`}
+            {toggleGroupsLabel(showAllGroups, initialLimit, groupedRelationships.length)}
           </Button>
         </div>
       )}
@@ -189,7 +227,6 @@ export function DossierRelationshipsSection({
   relSearchText,
   relSubmittedQuery,
   roleFilterOptions,
-  activeRelationships,
   mergedDestinations,
   groupedRelationships,
   expandedRelGroups,
@@ -217,6 +254,9 @@ export function DossierRelationshipsSection({
       ? groupedRelationships
       : groupedRelationships.slice(0, initialLimit);
 
+  const activeFilterCount =
+    (relSubmittedQuery.trim() ? 1 : 0) + (activeRoleFilter !== 'all' ? 1 : 0);
+
   return (
     <Card
       as="section"
@@ -237,18 +277,7 @@ export function DossierRelationshipsSection({
             </p>
           </div>
           <span className="text-xs text-ink-muted shrink-0">
-            {relPageData
-              ? relPageData.filteredTotal > 0
-                ? `Showing ${(relPageData.page - 1) * relPageData.pageSize + 1}–${Math.min(
-                    relPageData.page * relPageData.pageSize,
-                    relPageData.filteredTotal
-                  )} of ${relPageData.filteredTotal.toLocaleString('en-US')}${
-                    relPageData.filteredTotal < relPageData.totalRelationships
-                      ? ` filtered (${relPageData.totalRelationships.toLocaleString('en-US')} total)`
-                      : ' records'
-                  }`
-                : `0 of ${relPageData.totalRelationships.toLocaleString('en-US')} records`
-              : `${dossier.relationships.length.toLocaleString('en-US')} records`}
+            {describeRecordCount(relPageData, dossier.relationships.length, Boolean(relError))}
           </span>
         </div>
 
@@ -282,31 +311,22 @@ export function DossierRelationshipsSection({
             <Button type="submit" variant="secondary" disabled={relLoading}>
               Find
             </Button>
-            {(relSubmittedQuery.trim() || relSearchText.trim() || activeRoleFilter !== 'all') && (() => {
-              const count =
-                (relSubmittedQuery.trim() || relSearchText.trim() ? 1 : 0) +
-                (activeRoleFilter !== 'all' ? 1 : 0);
-              return (
-                <>
-                  <span className="text-xs font-semibold text-link tabular-nums whitespace-nowrap">
-                    {count} {count === 1 ? 'filter' : 'filters'} active
-                  </span>
-                  <Button variant="secondary" size="compact" onClick={onResetFilters}>
-                    <RotateCcw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                    <span>Clear filters</span>
-                  </Button>
-                </>
-              );
-            })()}
+            {activeFilterCount > 0 && (
+              <>
+                <span className="text-xs font-semibold text-link tabular-nums whitespace-nowrap">
+                  {activeFilterCount} {activeFilterCount === 1 ? 'filter' : 'filters'} active
+                </span>
+                <Button variant="secondary" size="compact" onClick={onResetFilters}>
+                  <RotateCcw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>Clear filters</span>
+                </Button>
+              </>
+            )}
           </ControlRow>
         </form>
 
         {roleFilterOptions.length > 2 && (
-          <div
-            role="group"
-            aria-label="Filter relationships by type"
-            className="flex flex-wrap gap-2"
-          >
+          <ChipRow label="Filter relationships by type">
             {roleFilterOptions.map((opt) => (
               <FilterChip
                 key={opt.id}
@@ -316,7 +336,7 @@ export function DossierRelationshipsSection({
                 onClick={() => onSelectRole(opt.id)}
               />
             ))}
-          </div>
+          </ChipRow>
         )}
       </div>
 
@@ -349,7 +369,6 @@ export function DossierRelationshipsSection({
         initialLimit={initialLimit}
         showAllGroups={showAllGroups}
         expandedRelGroups={expandedRelGroups}
-        activeRelationships={activeRelationships}
         mergedDestinations={mergedDestinations}
         onToggleGroup={onToggleGroup}
         onToggleShowAllGroups={() => setShowAllGroups((v) => !v)}
@@ -363,7 +382,7 @@ export function DossierRelationshipsSection({
             <span className="font-mono tabular-nums">
               {relPageData.totalPages.toLocaleString('en-US')}
             </span>{' '}
-            ({relPageData.filteredTotal.toLocaleString('en-US')} matching records)
+            ({describePageTotals(relPageData)})
           </span>
           <ControlRow>
             <Button

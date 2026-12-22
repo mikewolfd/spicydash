@@ -1,15 +1,14 @@
 import type { GraphEdgeRecord } from '../../../types/graph.ts';
 import type { LiveArchetypeDossier } from '../../../types/entities.ts';
-import {
-  cleanRoleDetail,
-  normalizeDisplayName,
-} from '../../../utils/displayNormalization.ts';
+import { escapeRegExp } from '../../../utils/civicPrimitives.ts';
+import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
+import { getAgencyNameVariants } from '../../../utils/federalAgencyMatching.ts';
 import {
   cleanTreasuryAccountLabel,
   extractTreasuryAccountSymbol,
-  formatNominationRecordLabel,
   matchesAgencyPrimaryCfr,
 } from '../../../utils/federalAgencyProfile.ts';
+import { isOpaqueEndpointId, toReaderEdge } from '../../graph/graphQueries.ts';
 import type {
   RefspecAgencyRow,
   RefspecAliasRow,
@@ -23,96 +22,95 @@ export interface AgencyBudgetAccountItem {
   name: string;
 }
 
-function isOpaqueEndpointId(val: string): boolean {
-  return /^[0-9a-f]{10,}$/i.test(val.trim()) || /^\d{3,}$/.test(val.trim());
-}
-
-function humanizeAgencyEdgeEndpoint(
-  label: string,
-  relType: string,
-  roleDetail?: string
-): string {
-  const trimmed = label.trim();
-  const nomLabel = formatNominationRecordLabel(trimmed);
-  if (nomLabel) return nomLabel;
-  if (!isOpaqueEndpointId(trimmed)) return trimmed;
-  if (relType === 'former_official_of') {
-    return /^\d+$/.test(trimmed)
-      ? `Former official (LDA #${trimmed})`
-      : 'Former agency official';
-  }
-  if (relType === 'testified_representing') {
-    const cleanRole = (roleDetail || '').replace(/\s+/g, ' ').trim();
-    if (cleanRole && cleanRole.length <= 42 && !isOpaqueEndpointId(cleanRole)) {
-      return `Witness: ${cleanRole}`;
-    }
-    return `Congressional witness (#${trimmed.slice(0, 6)})`;
-  }
-  return `Connected record (#${trimmed.slice(0, 6)})`;
-}
-
+/** The agency's own relationships, named ones first, worded as on the relationships page. */
 export function humanizeAgencyRelatedEdges(
   allMatchedEdges: GraphEdgeRecord[]
 ): GraphEdgeRecord[] {
-  const sortedEdges = [...allMatchedEdges].sort((a, b) => {
-    const aRaw =
-      (isOpaqueEndpointId(a.subjectLabel) ? 1 : 0) +
-      (isOpaqueEndpointId(a.objectLabel) ? 1 : 0);
-    const bRaw =
-      (isOpaqueEndpointId(b.subjectLabel) ? 1 : 0) +
-      (isOpaqueEndpointId(b.objectLabel) ? 1 : 0);
-    if (aRaw !== bRaw) return aRaw - bRaw;
-    const aDetail = a.roleDetail ? 0 : 1;
-    const bDetail = b.roleDetail ? 0 : 1;
-    return aDetail - bDetail;
-  });
+  const unnamedEnds = (e: GraphEdgeRecord) =>
+    Number(isOpaqueEndpointId(e.subjectLabel)) + Number(isOpaqueEndpointId(e.objectLabel));
+  return [...allMatchedEdges]
+    .sort(
+      (a, b) =>
+        unnamedEnds(a) - unnamedEnds(b) || Number(!a.roleDetail) - Number(!b.roleDetail)
+    )
+    .slice(0, 40)
+    .map(toReaderEdge);
+}
 
-  return sortedEdges.slice(0, 40).map((e) => ({
-    ...e,
-    subjectKind:
-      formatNominationRecordLabel(e.subjectId) ||
-      formatNominationRecordLabel(e.subjectLabel)
-        ? 'nomination'
-        : e.subjectKind,
-    objectKind:
-      formatNominationRecordLabel(e.objectId) ||
-      formatNominationRecordLabel(e.objectLabel)
-        ? 'nomination'
-        : e.objectKind,
-    subjectLabel: normalizeDisplayName(
-      humanizeAgencyEdgeEndpoint(e.subjectLabel, e.relationshipType, e.roleDetail)
-    ),
-    objectLabel: normalizeDisplayName(
-      humanizeAgencyEdgeEndpoint(e.objectLabel, e.relationshipType, e.roleDetail)
-    ),
-    roleDetail: cleanRoleDetail(e.roleDetail),
-  }));
+const isTasScheme = (scheme: string): boolean => scheme.includes('treasury-account-symbol');
+const isSelfAgencyConcept = (scheme: string): boolean => scheme.includes('us-civic-agencies');
+
+const normalizeAccountName = (raw: string): string =>
+  raw
+    .toLowerCase()
+    .replace(/&/g, ' and ')
+    .replace(/\bu\.?s\.?(?=\s|$)|\bunited states\b/g, ' ')
+    .replace(/[^a-z0-9,]+/g, ' ')
+    .replace(/\s*,\s*(?:the )?/g, ',')
+    .trim()
+    .replace(/^the /, '');
+
+const treasuryAgencyCode = (resource: string): string =>
+  resource.match(/^urn:ref:treasury-account:(\d{3})/i)?.[1] ?? '';
+
+/**
+ * Finds an agency's Treasury accounts. Labels read "Owner — Account title, Bureau, Department",
+ * so an account belongs to an agency when it carries the three-digit Treasury code the agency
+ * owns, or when the agency's whole name is one of the comma-separated parts.
+ */
+export function matchTreasuryAccounts(
+  accounts: RefspecAtlasConceptRow[],
+  agencyName: string
+): RefspecAtlasConceptRow[] {
+  const names = new Set(getAgencyNameVariants(agencyName).map(normalizeAccountName));
+  const parsed = accounts.map((account) => {
+    const divider = account.pref_label.indexOf(' — ');
+    return {
+      account,
+      code: treasuryAgencyCode(account.resource),
+      owner: normalizeAccountName(divider > 0 ? account.pref_label.slice(0, divider) : ''),
+      title: normalizeAccountName(
+        divider > 0 ? account.pref_label.slice(divider + 3) : account.pref_label
+      ),
+    };
+  });
+  const ownCodes = new Set(
+    parsed.filter((p) => p.code && names.has(p.owner)).map((p) => p.code)
+  );
+  return parsed
+    .filter(
+      (p) => ownCodes.has(p.code) || [...names].some((name) => `,${p.title},`.includes(`,${name},`))
+    )
+    .map((p) => p.account);
+}
+
+/** Whole-name match, so "Labor Department" is not found inside a longer word or phrase part. */
+function buildNamePatterns(names: string[]): RegExp[] {
+  return names
+    .filter((name) => name.length >= 8)
+    .map((name) => new RegExp(`(?<![\\w-])${escapeRegExp(name)}(?![\\w-])`, 'i'));
 }
 
 export function matchAgencyAtlasConcepts(
   atlasConcepts: RefspecAtlasConceptRow[],
   agency: RefspecAgencyRow,
-  agencyName: string,
-  lowerVariants: string[]
+  agencyName: string
 ): {
   matchedLegalConcepts: RefspecAtlasConceptRow[];
   matchedBudgetAccounts: AgencyBudgetAccountItem[];
 } {
-  const rawMatchedConcepts = atlasConcepts.filter((c) => {
-    const lbl = c.pref_label.toLowerCase();
-    const nameHit = lowerVariants.some((v) => v.length >= 8 && lbl.includes(v));
-    const cfrHit =
-      c.scheme.includes('cfr-subject-index') &&
-      matchesAgencyPrimaryCfr(c.resource, agency.short_name, agency.regulations_gov_codes);
-    return nameHit || cfrHit;
+  const namePatterns = buildNamePatterns(getAgencyNameVariants(agencyName));
+  const legalConcepts = atlasConcepts.filter((c) => {
+    if (isTasScheme(c.scheme) || isSelfAgencyConcept(c.scheme)) return false;
+    return (
+      namePatterns.some((pattern) => pattern.test(c.pref_label)) ||
+      (c.scheme.includes('cfr-subject-index') &&
+        matchesAgencyPrimaryCfr(c.resource, agency.short_name, agency.regulations_gov_codes))
+    );
   });
 
-  const isTasScheme = (scheme: string) => scheme.includes('treasury-account-symbol');
-  const isSelfAgencyConcept = (scheme: string) => scheme.includes('us-civic-agencies');
-
   const seenLegalKey = new Set<string>();
-  const matchedLegalConcepts = rawMatchedConcepts
-    .filter((c) => !isTasScheme(c.scheme) && !isSelfAgencyConcept(c.scheme))
+  const matchedLegalConcepts = legalConcepts
     .sort((a, b) => {
       const rank = (s: string) =>
         s.includes('cfr-subject-index')
@@ -149,8 +147,10 @@ export function matchAgencyAtlasConcepts(
     });
 
   const seenTasKey = new Set<string>();
-  const matchedBudgetAccounts = rawMatchedConcepts
-    .filter((c) => isTasScheme(c.scheme))
+  const matchedBudgetAccounts = matchTreasuryAccounts(
+    atlasConcepts.filter((c) => isTasScheme(c.scheme)),
+    agencyName
+  )
     .map((c) => {
       const parsed = extractTreasuryAccountSymbol(c.resource);
       const cleanName = cleanTreasuryAccountLabel(c.pref_label, agencyName);
@@ -170,6 +170,18 @@ export function matchAgencyAtlasConcepts(
     .sort((a, b) => a.name.localeCompare(b.name) || a.symbol.localeCompare(b.symbol));
 
   return { matchedLegalConcepts, matchedBudgetAccounts };
+}
+
+const ALIAS_KINDS: Record<string, string | undefined> = {
+  same: 'Alternate name',
+  partOf: 'Part of this agency',
+};
+
+/** The registry keeps names as lower-case search keys without punctuation. */
+function formatAliasName(nameKey: string): string {
+  return normalizeDisplayName(
+    nameKey.replace(/(\w) s(?=\s|$)/g, "$1's").replace(/\s+of$/i, '')
+  );
 }
 
 export function buildAgencyHierarchyTable(
@@ -207,8 +219,8 @@ export function buildAgencyHierarchyTable(
   const labels = registryNames.map((al) => ({
     id: al.alias_id,
     cells: {
-      name: al.name_key,
-      kind: al.fr_relation === 'same' ? 'Alternate name' : 'Part of this agency',
+      name: formatAliasName(al.name_key),
+      kind: ALIAS_KINDS[al.fr_relation] ?? 'Related name',
       code: '—',
     },
   }));

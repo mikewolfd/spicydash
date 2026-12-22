@@ -123,19 +123,23 @@ test('buildHealthcareInsight strictly uses all_manufacturers for Part D + Medica
   );
 
   assert.equal(result.dataSource, 'live');
-  assert.equal(result.comparisonChart.points[0].meta, 'BMS Primarycare');
-  assert.match(result.cardSummary, /top 2 drugs listed in both programs/);
+  // A Part D drug that Medicaid does not list stays in the ranking, marked as not matched.
+  assert.equal(result.comparisonChart.points[1].meta, 'BMS Primarycare');
+  assert.match(result.cardSummary, /Medicaid spending is not available for Part D only/);
   assert.equal(result.tables[0].rows.length, result.comparisonChart.points.length);
-  assert.ok(result.tables[0].rows[0].cells.drug.startsWith('Eliquis'));
-  assert.equal(result.tables[0].rows[0].cells.total, '$22.06B');
-  assert.ok(result.tables[0].rows[1].cells.drug.startsWith('Humira(Cf) Pen'));
-  assert.equal(result.tables[0].rows[1].cells.total, '$8.50B');
+  assert.equal(result.tables[0].rows[0].cells.medicaid, 'Not matched');
+  assert.ok(result.tables[0].rows[1].cells.drug.startsWith('Eliquis'));
+  assert.equal(result.tables[0].rows[1].cells.total, '$22.06B');
+  assert.ok(result.tables[0].rows[2].cells.drug.startsWith('Humira(Cf) Pen'));
+  assert.equal(result.tables[0].rows[2].cells.total, '$8.50B');
   // Part B must be in its own separate table, never merged into Part D + Medicaid
   assert.equal(result.tables[1].id, 'cms-part-b-biologics-live');
   assert.ok(result.tables[1].rows[0].cells.drug.startsWith('Keytruda'));
   assert.equal(result.tables[1].rows[0].cells.hcpcs, 'J9271');
-  assert.ok(result.stats[1].label.includes('2010 cohort'));
-  assert.ok(result.stats[2].label.toLowerCase().includes('summary'));
+  // Dataset sizes are in the coverage table. The headline figures are findings.
+  assert.equal(result.stats[0].value, '$76.97B');
+  assert.ok(result.tables[2].rows[2].cells.cohort.includes('2010 cohort'));
+  assert.ok(result.tables[2].rows[3].cells.records.includes('999,723 summaries'));
 });
 
 test('buildMoneyInsight, buildRulemakingInsight, buildRevolvingDoorInsight, and buildScorecardsInsight compute live outputs', () => {
@@ -209,15 +213,13 @@ test('buildMoneyInsight, buildRulemakingInsight, buildRevolvingDoorInsight, and 
       { filing_year: 2025, transaction_date: '2025-10-10', owner: 'Self', ticker: 'NVDA', asset_name: 'NVIDIA Corp', transaction_type: 'Purchase', amount_raw: '$100,001 - $250,000', amount_lower_usd: 100001, amount_upper_usd: 250000 },
       { filing_year: 2025, transaction_date: '2025-10-12', owner: 'Self', ticker: '--', asset_name: 'Business Entity Company: Sweetgrass Land Co. LLC (Cheyenne, Wyoming) Description: Residential lots.', transaction_type: 'Sale', amount_raw: '$1,000,001 - $5,000,000', amount_lower_usd: 1000001, amount_upper_usd: 5000000 },
     ],
-    [{ index_year: 2025, transaction_count: 14 }],
-    32336,
     ctx
   );
   assert.equal(revolving.dataSource, 'live');
   assert.equal(revolving.stats[0].value, '1');
   assert.equal(revolving.tables[1].rows[1].cells.asset, 'NVIDIA Corp (NVDA)');
   assert.equal(
-    revolving.tables[1].visual?.kind === 'range-bar' ? revolving.tables[1].visual.items[0].label : '',
+    revolving.tables[1].visual?.kind === 'ranked-bar' ? revolving.tables[1].visual.items[0].label : '',
     'Sweetgrass Land Co. LLC (Cheyenne…'
   );
 
@@ -246,12 +248,14 @@ test('buildMoneyInsight, buildRulemakingInsight, buildRevolvingDoorInsight, and 
   assert.equal(sc.tables[0].rows[0].cells.heritage, '45%');
 });
 
-test('buildBudgetInsight attaches exact Congress.gov bill URL on H.R. 8883 and never invents $38.00T when treasury rows are missing', () => {
+test('buildBudgetInsight attaches exact Congress.gov bill URL on H.R. 8883 and reports no debt figure when treasury rows are missing', () => {
   const result = buildBudgetInsight(
     baseOf('insight-budget'),
     [
       { component: 'outlay', category: 'Total', subcategory: 'Total', fiscal_year: 2025, actual_value_billions: 7016, gdp_billions: 30000 },
       { component: 'revenue', category: 'Total', subcategory: 'Total', fiscal_year: 2025, actual_value_billions: 5235, gdp_billions: 30000 },
+      { component: 'outlay', category: 'Net Interest', subcategory: 'Net Interest', fiscal_year: 2025, actual_value_billions: 970, gdp_billions: 30000 },
+      { component: 'outlay', category: 'Discretionary', subcategory: 'Total Discretionary', fiscal_year: 2025, actual_value_billions: 1872, gdp_billions: 30000 },
     ],
     [],
     [{ bill_id: '119-hr-8883', congress: '119', pub_date: '2026-12-14T21:29:00Z', title: 'H.R. 8883, Test Act', description: 'Ordered reported', report_citation_count: 2 }],
@@ -262,8 +266,15 @@ test('buildBudgetInsight attaches exact Congress.gov bill URL on H.R. 8883 and n
     result.tables[0].rows[0].cellHrefs?.bill?.url,
     'https://www.congress.gov/bill/119th-congress/house-bill/8883'
   );
-  assert.ok(!result.stats.some((s) => s.value === '$38.00T'));
-  assert.ok(!result.plainSummary.includes('$38.00T'));
+  assert.ok(!result.stats.some((s) => /debt/i.test(s.label)));
+  // Every amount shown must come from the CBO rows above (the deficit is outlays less revenue).
+  const shown = [
+    ...result.stats.map((s) => s.value),
+    ...[result.cardHeadline, result.cardSummary, result.plainSummary, ...result.takeaways].flatMap(
+      (text) => text.match(/\$[\d.,]+[TBMK]?/g) ?? []
+    ),
+  ];
+  assert.deepEqual([...new Set(shown)].sort(), ['$1.78T', '$1.87T', '$5.24T', '$7.02T', '$970B']);
 });
 
 test('buildMoneyInsight keeps lobbying income and expenses strictly separate, enforces selection_status, scopes FEC profiles per cycle, and omits hardcoded fallbacks', () => {
@@ -360,7 +371,8 @@ test('buildMoneyInsight keeps lobbying income and expenses strictly separate, en
   assert.equal(fecStat.value, '$180M');
   assert.ok(fecStat.scopeNote?.includes('2 candidates (3 profiles)'));
 
-  // Missing rows must NEVER emit hardcoded fallback names or dollar amounts
+  // With no rows there is nothing to report: the result is the plain directory entry,
+  // so no name or amount of any kind can appear.
   const emptyMoney = buildMoneyInsight(
     baseOf('insight-money-influence'),
     [],
@@ -371,11 +383,7 @@ test('buildMoneyInsight keeps lobbying income and expenses strictly separate, en
     ctx,
     []
   );
-  const serializedEmpty = JSON.stringify(emptyMoney);
-  assert.ok(!serializedEmpty.includes('Top Trade Group'));
-  assert.ok(!serializedEmpty.includes('Top Super PAC'));
-  assert.ok(!serializedEmpty.includes('$50M+'));
-  assert.ok(!serializedEmpty.includes('$300M+'));
+  assert.deepEqual(emptyMoney, baseOf('insight-money-influence'));
 });
 
 test('buildRevolvingDoorInsight counts accepted decisions, distinct witness_key_current, and distinct lda_lobbyist_id separately', () => {
@@ -419,8 +427,6 @@ test('buildRevolvingDoorInsight counts accepted decisions, distinct witness_key_
       },
     ],
     [],
-    [],
-    32336,
     ctx
   );
 

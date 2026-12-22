@@ -4,9 +4,6 @@ import {
   cleanRoleDetail,
   normalizeDisplayName,
 } from '../../../utils/displayNormalization.ts';
-import {
-  formatCleanDateToken,
-} from '../../../utils/civicLabelFormatters.ts';
 import { validateArchetypeDestination } from '../../dossiers/linkValidator.ts';
 import { getMultiCatalogData } from '../../graph/graphStore.ts';
 import {
@@ -16,25 +13,44 @@ import {
   type ExplorerMultiCatalogData,
   type ExplorerRow,
 } from '../explorerCore.ts';
+import { sortDescendingBy } from './explorerDatasetHelpers.ts';
+import { readRelationshipField } from './relationshipSourceRows.ts';
+import { knownIsoDate } from '../../../utils/recordDates.ts';
+import { NOT_REPORTED } from '../../reportedText.ts';
 
 const REVOLVING_DOOR_TABS: DashboardExplorerTab[] = [
   { id: 'former', label: 'Former federal officials', sourceTable: 'spicyentities.projected_relationships' },
   { id: 'witnesses', label: 'Congressional witnesses', sourceTable: 'spicyentities.projected_relationships' },
 ];
 
+function relationshipTypeFor(activeTab: string): string {
+  return activeTab === 'witnesses' ? 'testified_representing' : 'former_official_of';
+}
+
+/**
+ * Writes a date only as exactly as the source knows it. Many hearing records carry a stand-in
+ * date (1 January, or the day the data was made) with the precision "unknown".
+ */
+function describeLinkDate(validFrom: string | undefined, precision: string | undefined): string {
+  if (!validFrom) return NOT_REPORTED;
+  if (precision === 'unknown') {
+    return validFrom.endsWith('-01-01') ? `Around ${validFrom.slice(0, 4)}` : NOT_REPORTED;
+  }
+  return knownIsoDate(validFrom, precision || 'exact_day');
+}
+
+/** Every disclosed link of the chosen kind, most recent first. */
 export function transformRevolvingDoorExplorerRows(
   edges: ExplorerMultiCatalogData['edges'],
   activeTab: string,
-  resolveOrgDest?: (objectId: string) => { kind: 'archetype'; archetype: EntityArchetypeId; key: string } | { kind: 'none' }
-): { rows: ExplorerRow[]; matchedCount: number } {
-  const targetRel = activeTab === 'witnesses' ? 'testified_representing' : 'former_official_of';
-  const matched = edges
-    .filter((e) => e.relationshipType === targetRel)
-    .sort((a, b) => (b.validFrom || '').localeCompare(a.validFrom || ''));
-  const rows: ExplorerRow[] = matched.slice(0, 2500).map((e, i) => {
+  resolveOrgDest?: (objectId: string) => { kind: 'archetype'; archetype: EntityArchetypeId; key: string } | { kind: 'none' },
+  precisionByRelationship: ReadonlyMap<string, string> = new Map()
+): ExplorerRow[] {
+  const matched = edges.filter((e) => e.relationshipType === relationshipTypeFor(activeTab));
+  const rows = matched.map((e, i): ExplorerRow => {
     const subj = normalizeDisplayName(e.subjectLabel);
     const obj = normalizeDisplayName(e.objectLabel);
-    const dateStr = formatCleanDateToken(e.validFrom) || '—';
+    const dateStr = describeLinkDate(e.validFrom, precisionByRelationship.get(e.key));
     const fallbackOrgDest = {
       kind: 'archetype' as const,
       archetype: (activeTab === 'former' ? 'federal-agency' : 'corporate-family') as EntityArchetypeId,
@@ -47,9 +63,7 @@ export function transformRevolvingDoorExplorerRows(
       cells: {
         person: subj,
         org: obj,
-        role:
-          cleanRoleDetail(e.roleDetail, subj) ||
-          (activeTab === 'witnesses' ? 'Congressional witness' : 'Former official'),
+        role: cleanRoleDetail(e.roleDetail, subj) || NOT_REPORTED,
         date: dateStr,
       },
       cellDestinations: {
@@ -60,20 +74,24 @@ export function transformRevolvingDoorExplorerRows(
         },
         ...(orgDest.kind === 'archetype' ? { org: orgDest } : {}),
       },
-      sortValues: { date: e.validFrom || '' },
+      sortValues: { date: dateStr === NOT_REPORTED ? '' : e.validFrom || '' },
     };
   });
-  return { rows, matchedCount: matched.length };
+  return sortDescendingBy(rows, (r) => r.sortValues?.date ?? '');
 }
 
 export async function loadRevolvingDoorExplorer(
   ctx: ExplorerLoaderContext
 ): Promise<ExplorerDataset> {
-  const multi = await getMultiCatalogData();
-  const activeTab = REVOLVING_DOOR_TABS.some((t) => t.id === ctx.requestedTab)
-    ? ctx.requestedTab!
-    : 'former';
-  const { rows, matchedCount } = transformRevolvingDoorExplorerRows(
+  const activeTab = ctx.requestedTab === 'witnesses' ? 'witnesses' : 'former';
+  const [multi, datePrecision] = await Promise.all([
+    getMultiCatalogData(),
+    readRelationshipField(
+      { column: 'relationship_type', value: relationshipTypeFor(activeTab) },
+      'date_precision'
+    ),
+  ]);
+  const rows = transformRevolvingDoorExplorerRows(
     multi.edges,
     activeTab,
     (objectId) => {
@@ -83,27 +101,28 @@ export async function loadRevolvingDoorExplorer(
         objectId
       );
       return dest.kind === 'archetype' ? dest : { kind: 'none' };
-    }
+    },
+    datePrecision
   );
   return {
     title: 'Explore former federal officials and congressional witnesses',
     subtitle:
       activeTab === 'witnesses'
-        ? 'Individuals who testified before Congress representing companies, trade groups, or agencies.'
-        : 'Former federal officials disclosed on Lobbying Disclosure Act filings.',
+        ? 'People who testified before Congress for a company, trade group, or agency. Older records often give only a rough year.'
+        : 'Past federal jobs that lobbyists listed on their Lobbying Disclosure Act filings.',
     searchPlaceholder: 'Search person, agency, company, or role…',
     sourceTable: 'spicyentities.projected_relationships',
     tabs: REVOLVING_DOOR_TABS,
     activeTab,
     filterLabel: activeTab === 'former' ? 'Agency or body' : 'Organization',
     filterOptions: topFilterOptions(rows.map((r) => r._filterVal || ''), 20),
-    sourceTotalRows: matchedCount,
+    sourceTotalRows: rows.length,
     scannedRows: rows.length,
     columns: [
       { key: 'person', label: 'Person' },
       { key: 'org', label: activeTab === 'former' ? 'Former agency or body' : 'Represented organization' },
       { key: 'role', label: 'Disclosed role' },
-      { key: 'date', label: 'Date or filed', mono: true },
+      { key: 'date', label: activeTab === 'former' ? 'First disclosed' : 'Hearing date', mono: true },
     ],
     rows,
   };

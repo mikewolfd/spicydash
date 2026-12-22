@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { ALL_22_ARCHETYPES } from '../../data/archetypeRegistry.ts';
+import { ALL_ARCHETYPES } from '../../data/archetypeRegistry.ts';
 import { SEARCH_ALIASES } from '../../data/searchAliases.ts';
 import { buildCsrGraphIndex } from '../../utils/csrGraphIndex.ts';
 import { attachGraphConnectionsToDossier } from './dossierContext.ts';
@@ -12,7 +12,7 @@ import { transformCorporateFamilyEnrichment } from './archetypes/corporateFamily
 import type { MultiCatalogDataCache } from '../graph/graphTypes.ts';
 import type { LiveArchetypeDossier } from '../../types/entities.ts';
 
-const getArchetypeSpec = (id: string) => ALL_22_ARCHETYPES.find((a) => a.id === id);
+const getArchetypeSpec = (id: string) => ALL_ARCHETYPES.find((a) => a.id === id);
 
 describe('Batch 1 dossier correctness (H1, H3, H4, H8, H9, H10, H13)', () => {
   it('H1: attachGraphConnectionsToDossier does not fall back to title prefix/substring match when key ID is absent', () => {
@@ -178,15 +178,15 @@ describe('Batch 1 dossier correctness (H1, H3, H4, H8, H9, H10, H13)', () => {
     assert.equal(mtgs?.rows[0].cells.rule, 'Energy Rule');
   });
 
-  it('B6: oiraStream treats "No" as standard review (not Major rule) and enables fromHead', async () => {
+  it('B6: oiraStream treats "No" as standard review (not Major rule) and finds the newest reviews by date', async () => {
     const { oiraStream, transformOiraActivityRows } = await import('../activity/streams/oiraStream.ts');
-    assert.equal(oiraStream.fromHead, true);
+    assert.equal(oiraStream.newestBy, 'received_date');
     const items = transformOiraActivityRows([
       { rin: '0938-AA01', agency_code: 'CMS', agency_name: 'CMS', title: 'Standard Rule', stage: 'Final Rule', received_date: '2026-12-10', economically_significant: 'No' },
       { rin: '0938-AA02', agency_code: 'CMS', agency_name: 'CMS', title: 'Major Rule', stage: 'Final Rule', received_date: '2026-12-11', economically_significant: 'Yes' },
     ], '2026-12-22');
     assert.equal(items.find((i) => i.id === 'oira-0938-AA01')?.outcome, 'Final Rule');
-    assert.equal(items.find((i) => i.id === 'oira-0938-AA02')?.outcome, 'Major rule');
+    assert.equal(items.find((i) => i.id === 'oira-0938-AA02')?.outcome, 'Economically significant');
   });
 
   it('B9: hospitalResearchDossier shows Not reported for null measures and federalRuleDossier scopes meetings to covered years', async () => {

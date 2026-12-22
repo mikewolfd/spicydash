@@ -12,6 +12,7 @@ import {
   sendJsonCached,
   streamCsvDownload,
 } from '../httpHelpers.ts';
+import { getCrsTopicBriefing, getCrsTopicsIndex } from '../crsTopicService.ts';
 import {
   getAllLiveInsights,
   getLiveInsightById,
@@ -21,7 +22,16 @@ import {
   enrichInsightsWithPrecomputedTrails,
   enrichInsightWithPrecomputedTrails,
 } from '../precomputedTrailsService.ts';
-import { getLiveTopicBriefing, getLiveTopicsIndex } from '../topicBriefingService.ts';
+import { createRefreshGate } from '../refreshGate.ts';
+
+const activityRefresh = createRefreshGate();
+/** Shared by the index and every briefing: both reload the same source tables. */
+const topicsRefresh = createRefreshGate();
+
+/** A result with missing parts is kept only briefly, so a recovered source shows up soon. */
+function insightMaxAge(complete: boolean): number {
+  return complete ? 300 : 30;
+}
 
 export function registerInsightRoutes(app: Express): void {
   app.get(
@@ -33,7 +43,7 @@ export function registerInsightRoutes(app: Express): void {
         retryable: true,
       },
       async (req, res) => {
-        const payload = await getLiveActivityFeed(req.query.refresh === '1');
+        const payload = await getLiveActivityFeed(activityRefresh.allow(req.query.refresh === '1'));
         sendJsonCached(res, payload, 300);
       }
     )
@@ -44,7 +54,7 @@ export function registerInsightRoutes(app: Express): void {
     asyncRoute(
       {
         label: 'api/insights',
-        fallbackMessage: 'Unable to compute live insights from the DDK catalog.',
+        fallbackMessage: 'Unable to load dashboards from the source data catalog.',
         retryable: true,
       },
       async (req, res) => {
@@ -55,7 +65,11 @@ export function registerInsightRoutes(app: Express): void {
         } catch (trailErr) {
           console.warn('[api/insights] trail enrichment skipped:', trailErr);
         }
-        sendJsonCached(res, { ...envelope, insights: enriched }, 300);
+        sendJsonCached(
+          res,
+          { ...envelope, insights: enriched },
+          insightMaxAge(envelope.source === 'live')
+        );
       }
     )
   );
@@ -65,7 +79,7 @@ export function registerInsightRoutes(app: Express): void {
     asyncRoute(
       {
         label: 'api/insights/:id',
-        fallbackMessage: 'Unable to compute this live dashboard from the DDK catalog.',
+        fallbackMessage: 'Unable to load this dashboard from the source data catalog.',
         retryable: true,
       },
       async (req, res) => {
@@ -81,7 +95,11 @@ export function registerInsightRoutes(app: Express): void {
         } catch (trailErr) {
           console.warn(`[api/insights/${id}] trail enrichment skipped:`, trailErr);
         }
-        sendJsonCached(res, { ...payload, insight: enriched }, 300);
+        sendJsonCached(
+          res,
+          { ...payload, insight: enriched },
+          insightMaxAge(payload.source === 'live')
+        );
       }
     )
   );
@@ -130,11 +148,11 @@ export function registerInsightRoutes(app: Express): void {
     asyncRoute(
       {
         label: 'api/topics',
-        fallbackMessage: 'Unable to load CRS policy areas.',
+        fallbackMessage: 'Unable to load the list of topics.',
         retryable: true,
       },
       async (req, res) => {
-        const payload = await getLiveTopicsIndex(req.query.refresh === '1');
+        const payload = await getCrsTopicsIndex(topicsRefresh.allow(req.query.refresh === '1'));
         sendJsonCached(res, payload, 600);
       }
     )
@@ -145,14 +163,17 @@ export function registerInsightRoutes(app: Express): void {
     asyncRoute(
       {
         label: 'api/topics/:id',
-        fallbackMessage: 'Unable to build live topic briefing.',
+        fallbackMessage: 'Unable to load this topic.',
         retryable: true,
       },
       async (req, res) => {
         const topicId = clampStr(req.params.id, 80);
-        const payload = await getLiveTopicBriefing(topicId, req.query.refresh === '1');
+        const payload = await getCrsTopicBriefing(
+          topicId,
+          topicsRefresh.allow(req.query.refresh === '1')
+        );
         if (!payload) {
-          res.status(404).json({ error: 'Unknown topic briefing ID', notFound: true });
+          res.status(404).json({ error: 'No topic with this address.', notFound: true });
           return;
         }
         sendJsonCached(res, payload, 300);

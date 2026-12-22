@@ -1,13 +1,19 @@
 /**
- * Single source of truth for CL-UX-1 Section 8.1 glossary definitions.
- * Every federal acronym and technical term appearing in reader copy maps here
- * so `<TermDef>` can explain first visible use in place.
+ * Definitions for the acronyms and technical terms readers meet most often, so
+ * `<TermDef>` can explain the first visible use in place. The list is not every
+ * federal acronym: add an entry when a new one appears in reader copy. Terms for
+ * how the site itself is built do not belong here.
  */
 
 export interface GlossaryEntry {
   term: string;
   expansion: string;
   definition: string;
+  /**
+   * Regex source for how the term must appear in prose, when the bare token also
+   * has ordinary meanings (527 as a number, DOE as a surname).
+   */
+  prosePattern?: string;
 }
 
 export const GLOSSARY_ENTRIES: GlossaryEntry[] = [
@@ -15,6 +21,7 @@ export const GLOSSARY_ENTRIES: GlossaryEntry[] = [
     term: '527',
     expansion: 'IRS Section 527 political organization',
     definition: 'A tax-exempt group formed mainly to influence elections or political campaigns; files disclosures with the IRS.',
+    prosePattern: '\\b(?:Section|IRS) 527\\b|\\b527(?= (?:groups?|organizations?|political|filings?|filers?|committees?)\\b)',
   },
   {
     term: 'ACS',
@@ -67,11 +74,6 @@ export const GLOSSARY_ENTRIES: GlossaryEntry[] = [
     definition: 'Nonpartisan research arm of Congress that writes policy reports and bill summaries.',
   },
   {
-    term: 'DDK',
-    expansion: 'Data Distribution Kit',
-    definition: 'The technical publishing format used by the underlying open public-data catalog (shown only in source drawers).',
-  },
-  {
     term: 'DHS',
     expansion: 'Department of Homeland Security',
     definition: 'Federal cabinet department overseeing border security, immigration, emergency response, and cybersecurity.',
@@ -85,6 +87,7 @@ export const GLOSSARY_ENTRIES: GlossaryEntry[] = [
     term: 'DOE',
     expansion: 'Department of Energy',
     definition: 'Federal cabinet department overseeing national energy policy, research labs, and nuclear security.',
+    prosePattern: '\\bDOE\\b(?!\\s+(?:v|vs|et al)\\b)(?!\\s+\\d)',
   },
   {
     term: 'DOI',
@@ -224,7 +227,7 @@ export const GLOSSARY_ENTRIES: GlossaryEntry[] = [
   {
     term: 'MUR',
     expansion: 'Matter Under Review',
-    definition: 'A formal FEC enforcement investigation into alleged campaign-finance violations.',
+    definition: 'A case the FEC opens to review an alleged campaign-finance violation. It is not a finding that a law was broken.',
   },
   {
     term: 'NAICS',
@@ -300,6 +303,7 @@ export const GLOSSARY_ENTRIES: GlossaryEntry[] = [
     term: 'SEC',
     expansion: 'Securities and Exchange Commission',
     definition: 'Agency regulating U.S. stock markets and public company financial disclosures.',
+    prosePattern: '\\bSEC\\b(?!\\.\\s*\\d)',
   },
   {
     term: 'STOCK Act',
@@ -310,16 +314,6 @@ export const GLOSSARY_ENTRIES: GlossaryEntry[] = [
     term: 'UEI',
     expansion: 'Unique Entity Identifier',
     definition: 'The 12-character federal ID replacing DUNS numbers for contractors and grant recipients on SAM.gov.',
-  },
-  {
-    term: 'URN',
-    expansion: 'Uniform Resource Name',
-    definition: 'An internal catalog identifier string — hidden from reader copy unless you searched for it.',
-  },
-  {
-    term: 'MCP',
-    expansion: 'Model Context Protocol',
-    definition: 'An open standard for connecting AI tools directly to external data sources like this public catalog.',
   },
   {
     term: 'MOU',
@@ -351,6 +345,37 @@ export const GLOSSARY_ENTRIES: GlossaryEntry[] = [
     expansion: 'U.S. Department of Agriculture',
     definition: 'Cabinet department covering farming, food safety, forestry, and nutrition programs.',
   },
+  {
+    term: 'DOT',
+    expansion: 'Department of Transportation',
+    definition: 'Federal cabinet department overseeing highways, aviation, railroads, transit, and pipelines.',
+  },
+  {
+    term: 'FBI',
+    expansion: 'Federal Bureau of Investigation',
+    definition: 'Justice Department agency that investigates federal crimes and national security threats.',
+  },
+  {
+    term: 'HUD',
+    expansion: 'Department of Housing and Urban Development',
+    definition: 'Federal cabinet department running housing assistance, mortgage insurance, and community development programs.',
+  },
+  {
+    term: 'LD-203',
+    expansion: 'Lobbying contribution report',
+    definition: 'A report lobbyists file twice a year listing the political contributions they made.',
+  },
+  {
+    term: 'SBA',
+    expansion: 'Small Business Administration',
+    definition: 'Federal agency that backs loans and offers support to small businesses.',
+  },
+  {
+    term: 'VA',
+    expansion: 'Department of Veterans Affairs',
+    definition: 'Federal cabinet department providing health care, benefits, and burial services to veterans.',
+    prosePattern: '\\bVA\\b(?!\\s+\\d{5})',
+  },
 ];
 
 export const GLOSSARY_BY_TERM = new Map<string, GlossaryEntry>(
@@ -358,17 +383,34 @@ export const GLOSSARY_BY_TERM = new Map<string, GlossaryEntry>(
 );
 
 export function lookupGlossaryTerm(term: string): GlossaryEntry | undefined {
-  return GLOSSARY_BY_TERM.get(term.trim().toUpperCase());
+  const key = term.trim().toUpperCase().replace(/^(?:SECTION|IRS) (?=527$)/, '');
+  return GLOSSARY_BY_TERM.get(key);
 }
 
 /**
- * Regex matching Section 8.1 glossary tokens on word boundaries in prose.
- * Longest tokens first so "STOCK Act" and "SAM.gov" match before shorter ones.
+ * Phrases that contain a glossary token but mean something else. They match
+ * first and have no glossary entry, so the token inside them is left alone.
+ */
+const NOT_GLOSSARY_USES = [
+  '\\b(?:JOHN|JANE)\\s+DOE\\b',
+  '\\bv\\.?\\s+DOE\\b',
+  // A postal state after a city name, as in "Reston, VA".
+  '[a-z],\\s+VA\\b',
+];
+
+/**
+ * Matches glossary terms in prose. Longest terms come first so "STOCK Act" and
+ * "SAM.gov" match before shorter ones, and terms with a `prosePattern` match
+ * only where that pattern does.
  */
 export const GLOSSARY_TOKEN_REGEX = new RegExp(
-  `\\b(${[...GLOSSARY_ENTRIES]
-    .sort((a, b) => b.term.length - a.term.length)
-    .map((e) => e.term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
-    .join('|')})\\b`,
+  [
+    ...NOT_GLOSSARY_USES,
+    ...[...GLOSSARY_ENTRIES]
+      .sort((a, b) => b.term.length - a.term.length)
+      .map((e) => e.prosePattern ?? `\\b${e.term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`),
+  ]
+    .map((source) => `(?:${source})`)
+    .join('|'),
   'g'
 );

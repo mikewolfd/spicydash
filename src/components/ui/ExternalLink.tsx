@@ -1,3 +1,4 @@
+import { Children, isValidElement } from 'react';
 import type { MouseEventHandler, ReactNode } from 'react';
 import { ExternalLink as ExternalLinkIcon } from 'lucide-react';
 import { sanitizeExternalUrl } from '../../utils/civicPrimitives';
@@ -14,6 +15,35 @@ export interface ExternalLinkProps {
   variant?: 'link' | 'secondary' | 'plain';
   hideIcon?: boolean;
   onClick?: MouseEventHandler<HTMLAnchorElement>;
+}
+
+/** Text a reader sees in a node, including text nested inside elements. */
+function readVisibleText(node: ReactNode): string {
+  return Children.toArray(node)
+    .map((child) => {
+      if (typeof child === 'string' || typeof child === 'number') return String(child);
+      return isValidElement<{ children?: ReactNode }>(child)
+        ? readVisibleText(child.props.children)
+        : '';
+    })
+    .join('');
+}
+
+/**
+ * Accessible name for the link. A given label is used only when it contains the
+ * visible words, so voice-control users can still say what they see (WCAG 2.5.3).
+ */
+function resolveAccessibleName(content: ReactNode, ariaLabel?: string): string | undefined {
+  if (!ariaLabel) return undefined;
+  const toWords = (value: string) =>
+    value.toLowerCase().replace(/[()[\]{}]/g, ' ').replace(/\s+/g, ' ').trim();
+  const visibleText = readVisibleText(content).trim().toLowerCase();
+  const visibleOnlyInBrackets =
+    visibleText.length > 0 && ariaLabel.toLowerCase().includes(`(${visibleText})`);
+  const containsVisibleText =
+    toWords(ariaLabel).includes(toWords(visibleText)) && !visibleOnlyInBrackets;
+  if (!containsVisibleText) return undefined;
+  return /opens in new tab/i.test(ariaLabel) ? ariaLabel : `${ariaLabel} (opens in new tab)`;
 }
 
 /**
@@ -38,19 +68,7 @@ export function ExternalLink({
   if (!safeHref) return null;
 
   const content = children ?? label ?? safeHref;
-  const visibleText = typeof content === 'string' ? content.trim().toLowerCase() : null;
-  const normalizedAria = (ariaLabel ?? '').toLowerCase().replace(/[()[\]{}]/g, ' ');
-  const ariaMatchesVisible =
-    Boolean(ariaLabel) &&
-    visibleText !== null &&
-    (visibleText.length === 0 ||
-      normalizedAria.includes(visibleText) &&
-        !ariaLabel!.toLowerCase().includes(`(${visibleText})`));
-  const accessibleText = ariaMatchesVisible
-    ? !/opens in new tab/i.test(ariaLabel!)
-      ? `${ariaLabel} (opens in new tab)`
-      : ariaLabel
-    : undefined;
+  const accessibleText = resolveAccessibleName(content, ariaLabel);
 
   if (variant === 'plain') {
     return (

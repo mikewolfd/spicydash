@@ -1,110 +1,112 @@
-import type {
-  LiveActivityFeedPayload,
-  LiveActivityItem,
-} from '../../types/entities.ts';
+import type { LiveActivityFeedPayload } from '../../types/entities.ts';
 import { TtlCache } from '../../utils/ttlCache.ts';
-import { readBoundedParquetSlice } from '../core/parquetSlice.ts';
+import { readBoundedParquetSlice, readFullTableColumns } from '../core/parquetSlice.ts';
+import { validateActivityDestinations } from '../dossiers/linkValidator.ts';
+import { getMultiCatalogData } from '../graph/graphStore.ts';
 import { logDegradedRead } from '../logger.ts';
-import { getLiveManifest } from '../manifestService.ts';
+import { getLiveManifest, type CatalogManifestCache } from '../manifestService.ts';
+import type { ActivityStreamDefinition } from './activityHelpers.ts';
 import {
-  filterRecentActivityWindow,
-  RECENT_ACTIVITY_WINDOW_DAYS,
-} from './activityHelpers.ts';
+  assembleActivityFeed,
+  describeActivityScope,
+  type ActivityStreamResult,
+} from './feedAssembly.ts';
 import {
   ACTIVITY_STREAM_ORDER,
   ACTIVITY_STREAM_REGISTRY,
 } from './registry.ts';
-import { getMultiCatalogData } from '../graph/graphStore.ts';
-import { validateActivityDestinations } from '../dossiers/linkValidator.ts';
+
+const ACTIVITY_CACHE_KEY = 'live-activity';
 
 const ACTIVITY_CACHE = new TtlCache<LiveActivityFeedPayload>({
   ttlMs: 15 * 60 * 1000,
   maxEntries: 1,
 });
 
-async function computeLiveActivityFeed(
-  forceRefresh = false
-): Promise<LiveActivityFeedPayload> {
-  const manifest = await getLiveManifest(forceRefresh);
-  const streams = ACTIVITY_STREAM_ORDER.map((id) => ACTIVITY_STREAM_REGISTRY[id]);
-
-  const settled = await Promise.allSettled(
-    streams.map((stream) =>
+async function loadStream(
+  manifest: CatalogManifestCache,
+  stream: ActivityStreamDefinition
+): Promise<ActivityStreamResult> {
+  const result = { id: stream.id, sourceName: stream.sourceName };
+  try {
+    const [main, related] = await Promise.all([
       readBoundedParquetSlice(
         manifest,
         stream.table,
         stream.columns,
         stream.maxRows,
         stream.hardCap,
-        { fromHead: stream.fromHead }
-      )
-    )
-  );
-
-  const items: LiveActivityItem[] = [];
-  for (let i = 0; i < streams.length; i++) {
-    const stream = streams[i];
-    const result = settled[i];
-    if (result.status === 'rejected') {
-      logDegradedRead('liveActivity', stream.table, result.reason);
-      continue;
-    }
-    items.push(...stream.transform(result.value.rows));
+        { newestBy: stream.newestBy }
+      ),
+      stream.related
+        ? readFullTableColumns(manifest, stream.related.table, stream.related.columns)
+        : Promise.resolve(null),
+    ]);
+    return {
+      ...result,
+      items: stream.transform(main.rows, undefined, related?.rows),
+      readWholeTable: main.coverage.state !== 'partial_sample',
+    };
+  } catch (err) {
+    logDegradedRead('liveActivity', stream.table, err);
+    return { ...result, items: null, readWholeTable: false };
   }
+}
 
-  // Enforce strict full ISO date recent window so historical rows (1942/1981/2013) never pollute Recent activity
-  const windowed = filterRecentActivityWindow(
-    items,
-    RECENT_ACTIVITY_WINDOW_DAYS
+async function computeLiveActivityFeed(
+  forceRefresh = false
+): Promise<LiveActivityFeedPayload> {
+  const manifest = await getLiveManifest(forceRefresh);
+  const streams = await Promise.all(
+    ACTIVITY_STREAM_ORDER.map((id) => loadStream(manifest, ACTIVITY_STREAM_REGISTRY[id]))
   );
-  const recentItems = windowed.items;
-
-  if (recentItems.length === 0) {
+  const feed = assembleActivityFeed(streams);
+  if (feed.items.length === 0) {
     throw new Error(
       'Unable to load recent federal activity from the public catalog.'
     );
   }
-
-  // Guarantee unique React keys across the feed
-  const usedIds = new Set<string>();
-  for (let i = 0; i < recentItems.length; i++) {
-    let candidate = recentItems[i].id;
-    if (usedIds.has(candidate)) {
-      candidate = `${candidate}-${i}`;
-      recentItems[i] = { ...recentItems[i], id: candidate };
+  for (const source of feed.sources) {
+    if (source.state === 'none_recent') {
+      logDegradedRead(
+        'liveActivity',
+        source.id,
+        `No item in the ${feed.windowStart} to ${feed.windowEnd} window; ${source.excludedCount} older or undated`
+      );
     }
-    usedIds.add(candidate);
   }
 
   const graphData = await getMultiCatalogData().catch((err) => {
     logDegradedRead('liveActivity', 'link_validator_graph', err);
     return null;
   });
-  const validatedItems = graphData ? validateActivityDestinations(graphData, recentItems) : recentItems;
 
   return {
     releaseId: manifest.releaseId,
     releaseShortId: manifest.releaseShortId,
     computedAt: new Date().toISOString(),
     source: 'live',
-    windowStart: windowed.windowStart,
-    windowEnd: windowed.windowEnd,
-    windowDays: windowed.windowDays,
-    excludedOlderCount: windowed.excludedOlderCount,
-    sampledScopeNote:
-      windowed.windowStart && windowed.windowEnd
-        ? `Sampled federal filings with full dates in the latest ${windowed.windowDays}-day window. Each source contributes a limited number of dated examples.`
-        : 'Sampled recent federal filings from public catalog tables.',
-    items: validatedItems,
+    windowStart: feed.windowStart,
+    windowEnd: feed.windowEnd,
+    windowDays: feed.windowDays,
+    excludedOlderCount: feed.excludedOlderCount,
+    sources: feed.sources,
+    sampledScopeNote: describeActivityScope(feed.sources, feed.windowDays),
+    items: graphData ? validateActivityDestinations(graphData, feed.items) : feed.items,
   };
 }
 
 export async function getLiveActivityFeed(
   forceRefresh = false
 ): Promise<LiveActivityFeedPayload> {
-  return ACTIVITY_CACHE.getOrLoad(
-    'live-activity',
+  const feed = await ACTIVITY_CACHE.getOrLoad(
+    ACTIVITY_CACHE_KEY,
     () => computeLiveActivityFeed(forceRefresh),
     forceRefresh
   );
+  // A feed with a source missing because of a failed read is served once, not kept.
+  if (feed.sources?.some((s) => s.state === 'failed')) {
+    ACTIVITY_CACHE.delete(ACTIVITY_CACHE_KEY);
+  }
+  return feed;
 }

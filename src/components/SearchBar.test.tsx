@@ -22,7 +22,6 @@ const EMPTY_CHART = {
 const SAMPLE_INSIGHTS: InsightDashboard[] = [
   {
     id: 'insight-budget',
-    taskId: 'budget',
     pillar: 'fiscal',
     title: 'Federal Budget & Deficit',
     kicker: 'Spending',
@@ -45,7 +44,6 @@ const SAMPLE_INSIGHTS: InsightDashboard[] = [
   },
   {
     id: 'insight-healthcare-oversight',
-    taskId: 'healthcare',
     pillar: 'healthcare',
     title: 'Healthcare & Drug Safety Oversight',
     kicker: 'Healthcare',
@@ -73,7 +71,6 @@ const SAMPLE_TOPICS: TopicLens[] = [
     id: 'health',
     name: 'Health',
     subtitle: 'Official CRS policy area covering federal health legislation.',
-    insightIds: ['insight-healthcare-oversight'],
     keywords: ['health', 'healthcare', 'medical', 'drug'],
   },
 ];
@@ -174,5 +171,147 @@ describe('SearchBar keyboard navigation', () => {
     fireEvent.keyDown(input, { key: 'ArrowDown' });
     fireEvent.keyDown(input, { key: 'Enter' });
     assert.equal(selectedInsights.length + selectedTopics.length, 1);
+  });
+
+  const GAO_MATCH = {
+    key: 'GAO-24-106203',
+    archetype: 'federal-rule',
+    archetypeLabel: 'GAO report',
+    engineGroup: 'legal-policy',
+    title: 'Healthcare Fraud: Actions Needed',
+    subtitle: 'GAO-24-106203',
+    catalog: 'spicygov',
+    externalUrl: 'https://www.gao.gov/products/gao-24-106203',
+    externalLabel: 'GAO.gov',
+  };
+  const AGENCY_MATCH = {
+    key: 'HHS',
+    archetype: 'federal-agency',
+    archetypeLabel: 'Federal agency',
+    engineGroup: 'organizations',
+    title: 'Department of Health and Human Services',
+    subtitle: 'Cabinet department',
+    catalog: 'spicygov',
+  };
+
+  /** Renders the search box with a search that answers only when told to. */
+  async function renderWithDelayedSearch(initial = '') {
+    const { render, screen } = await import('@testing-library/react');
+    const { SearchBar } = await import('./SearchBar');
+    const answers = new Map<string, (matches: unknown[]) => void>();
+    globalThis.fetch = ((input: RequestInfo | URL) => {
+      const query = new URL(String(input), 'http://localhost').searchParams.get('q') ?? '';
+      return new Promise<Response>((resolve) => {
+        answers.set(query, (matches) =>
+          resolve(mockJsonResponse({ query, detectedIdentifiers: [], matches }))
+        );
+      });
+    }) as typeof fetch;
+    const opened: string[] = [];
+    function Harness() {
+      const [query, setQuery] = useState(initial);
+      return (
+        <SearchBar
+          value={query}
+          onChange={setQuery}
+          onSubmit={(q) => opened.push(`search:${q}`)}
+          onSelectInsight={(ins) => opened.push(ins.id)}
+          onSelectTopic={(t) => opened.push(t.id)}
+          onSelectArchetype={(archetype, key) => opened.push(`${archetype}:${key}`)}
+          insights={SAMPLE_INSIGHTS}
+          topics={SAMPLE_TOPICS}
+        />
+      );
+    }
+    render(<Harness />);
+    const input = screen.getByRole('combobox') as HTMLInputElement;
+    return { screen, input, answers, opened };
+  }
+
+  it('keeps the highlight on the same item when record matches arrive above it', async () => {
+    const { fireEvent, waitFor } = await import('@testing-library/react');
+    const { screen, input, answers, opened } = await renderWithDelayedSearch();
+    input.focus();
+    fireEvent.change(input, { target: { value: 'healthcare' } });
+    await screen.findByRole('listbox');
+    fireEvent.keyDown(input, { key: 'ArrowDown' });
+    const highlighted = () =>
+      document.getElementById(input.getAttribute('aria-activedescendant') ?? '')?.textContent ?? '';
+    const before = highlighted();
+    assert.match(before, /Healthcare & Drug Safety Oversight/);
+
+    await waitFor(() => assert.ok(answers.has('healthcare')));
+    answers.get('healthcare')?.([AGENCY_MATCH]);
+    await screen.findByText('Department of Health and Human Services');
+    assert.equal(highlighted(), before);
+    fireEvent.keyDown(input, { key: 'Enter' });
+    assert.deepEqual(opened, ['insight-healthcare-oversight']);
+  });
+
+  it('Enter on an outside record opens the same address as a click', async () => {
+    const { fireEvent, waitFor } = await import('@testing-library/react');
+    const { screen, input, answers, opened } = await renderWithDelayedSearch();
+    const windowsOpened: string[] = [];
+    window.open = ((url: string) => {
+      windowsOpened.push(url);
+      return null;
+    }) as typeof window.open;
+    input.focus();
+    fireEvent.change(input, { target: { value: 'GAO-24-106203' } });
+    await waitFor(() => assert.ok(answers.has('GAO-24-106203')));
+    answers.get('GAO-24-106203')?.([GAO_MATCH]);
+    const link = (await screen.findByText('Healthcare Fraud: Actions Needed')).closest('a');
+
+    fireEvent.keyDown(input, { key: 'ArrowDown' });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    assert.deepEqual(windowsOpened, [link?.getAttribute('href')]);
+    assert.deepEqual(opened, []);
+  });
+
+  it('never tells screen readers there are no suggestions while the lookup runs', async () => {
+    const { fireEvent, waitFor } = await import('@testing-library/react');
+    const { screen, input, answers } = await renderWithDelayedSearch();
+    const status = () => document.querySelector('[role="status"]')?.textContent;
+    input.focus();
+    fireEvent.change(input, { target: { value: 'zoning variance' } });
+    assert.equal(status(), 'Looking for suggestions.');
+    // Nothing to control yet
+    assert.equal(input.getAttribute('aria-expanded'), 'false');
+    assert.equal(input.getAttribute('aria-controls'), null);
+
+    await waitFor(() => assert.ok(answers.has('zoning variance')));
+    answers.get('zoning variance')?.([]);
+    await waitFor(() =>
+      assert.equal(status(), 'No instant suggestions. Press Enter to search all records.')
+    );
+    assert.ok(screen.queryByRole('listbox') === null);
+  });
+
+  it('ignores a late answer to older text', async () => {
+    const { fireEvent, waitFor, act } = await import('@testing-library/react');
+    const { screen, input, answers } = await renderWithDelayedSearch();
+    input.focus();
+    fireEvent.change(input, { target: { value: 'older words' } });
+    await waitFor(() => assert.ok(answers.has('older words')));
+    fireEvent.change(input, { target: { value: 'newer words' } });
+    await waitFor(() => assert.ok(answers.has('newer words')));
+    await act(async () => {
+      answers.get('newer words')?.([AGENCY_MATCH]);
+      answers.get('older words')?.([GAO_MATCH]);
+    });
+    await screen.findByText('Department of Health and Human Services');
+    assert.ok(screen.queryByText('Healthcare Fraud: Actions Needed') === null);
+  });
+
+  it('highlights the first row on the first Down Arrow of a closed list', async () => {
+    const { fireEvent } = await import('@testing-library/react');
+    const { screen, input } = await renderWithDelayedSearch('healthcare');
+    assert.ok(screen.queryByRole('listbox') === null);
+    fireEvent.keyDown(input, { key: 'ArrowDown' });
+    const listbox = await screen.findByRole('listbox');
+    const first = listbox.querySelector('[role="option"]');
+    assert.ok(first?.id);
+    assert.equal(input.getAttribute('aria-activedescendant'), first?.id);
+    assert.equal(input.getAttribute('aria-controls'), listbox.id);
   });
 });

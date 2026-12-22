@@ -50,12 +50,14 @@ export function composeCongressBillUrl(
 
   if (!slugBillMatch && !inlineBillMatch) return null;
 
+  const statedInText = val.match(/\((\d{2,3})(?:st|nd|rd|th)(?:\s+Congress)?\)/i)?.[1];
   const overrideDigits =
     congressOverride != null
       ? String(congressOverride).match(/\b(\d{2,3})\b/)?.[1]
       : undefined;
   const congress =
-    slugBillMatch?.[1] || inlineBillMatch?.[1] || overrideDigits;
+    slugBillMatch?.[1] || inlineBillMatch?.[1] || statedInText || overrideDigits;
+  // Bill numbers restart every Congress, so a number alone names many different bills.
   if (!congress) return null;
 
   const rawType = (slugBillMatch ? slugBillMatch[2] : inlineBillMatch![2])
@@ -98,9 +100,10 @@ function matchRegulatoryAndDocketLink(
     };
   }
 
-  // 1b. Regulations.gov Docket ID (e.g. EPA-HQ-OW-2022-0128, CMS-2026-0041, FTC-2025-0005)
+  // 1b. Regulations.gov Docket ID (e.g. EPA-HQ-OW-2022-0128, CMS-2026-0041, FTC-2025-0005).
+  // FDA and the Energy Department put letters after the year (FDA-2019-N-5711, EERE-2019-BT-STD-0036).
   if (
-    /^[A-Z]{2,6}(?:-[A-Z0-9]{2,6}){0,3}-\d{4}-\d{3,6}$/i.test(val) &&
+    /^[A-Z]{2,6}(?:-[A-Z0-9]{2,6}){0,3}-\d{4}(?:-[A-Z]{1,4}){0,2}-\d{3,6}$/i.test(val) &&
     !isFercDocket(val)
   ) {
     const id = val.toUpperCase();
@@ -176,7 +179,9 @@ function matchRegulatoryAndDocketLink(
     };
   }
   const frDocMatch = val.match(/^(?:FR\s+)?(\d{4}-\d{4,6})$/i);
-  if (frDocMatch) {
+  const saysFederalRegister =
+    /^FR\s/i.test(val) || /\bfr\b|federal register/.test(hint);
+  if (frDocMatch && (saysFederalRegister || !/-(?:19|20)\d{2}$/.test(val))) {
     const docNum = frDocMatch[1];
     return {
       url: `https://www.federalregister.gov/d/${encodeURIComponent(docNum)}`,
@@ -246,24 +251,14 @@ function matchLegislativeAndStatutoryLink(
     };
   }
 
-  // 6. Federal Bill (e.g. H.R. 4182, S. 2104, 119-hr-4182, H.J.Res. 12, or "H.R. 8883, Test Act" with Congress hint)
-  const slugBillMatch = val.match(
-    /^(\d{2,3})-(hr|s|hjres|sjres|hconres|sconres|hres|sres)-([1-9]\d{0,4})$/i
-  );
-  const exactBillMatch = val.match(
-    /^(?:(\d{2,3})(?:st|nd|rd|th)?\s+Cong\.?\s+)?(H\.?R\.?|S\.?|H\.?J\.?Res\.?|S\.?J\.?Res\.?)(?:\s+|\.\s*)([1-9]\d{0,4})$/i
-  );
-  if (slugBillMatch || exactBillMatch) {
+  // 6. Federal bill (e.g. 119-hr-4182, "101st Cong. S. 5", or "H.R. 8883, Test Act" with a Congress in the hint)
+  const isBareBillReference =
+    /^(?:\d{2,3}(?:st|nd|rd|th)?\s+Cong\.?\s+)?(?:H\.?R\.?|S\.?|H\.?J\.?Res\.?|S\.?J\.?Res\.?)(?:\s+|\.\s*)[1-9]\d{0,4}$/i.test(val) ||
+    /^\d{2,3}-[a-z]+-\d+$/i.test(val);
+  if (isBareBillReference || hint.includes('bill') || hint.includes('congress')) {
     const congressHint = hint.match(/\b(\d{2,3})(?:st|nd|rd|th)?\b/)?.[1];
-    const congress = slugBillMatch
-      ? slugBillMatch[1]
-      : exactBillMatch![1] || congressHint || '119';
-    return composeCongressBillUrl(val, congress);
-  }
-  if (hint.includes('bill') || hint.includes('congress')) {
-    const congressHint = hint.match(/\b(\d{2,3})(?:st|nd|rd|th)?\b/)?.[1];
-    const billWithTitle = composeCongressBillUrl(val, congressHint);
-    if (billWithTitle) return billWithTitle;
+    const bill = composeCongressBillUrl(val, congressHint);
+    if (bill) return bill;
   }
 
   // 6b. CRS Report Code (e.g. CRS-R48211)
@@ -458,9 +453,8 @@ function matchEntityAndIdentifierLink(
 }
 
 /**
- * Compose an authoritative deep-linked official federal URL directly from a
- * canonical identifier, citation, or key. Every URL template here has been
- * verified against live federal endpoints so clicking never lands on a dead 404.
+ * Builds a link to the official record for an identifier or citation, or null when the
+ * value does not name one record. Nothing here checks that the page exists.
  */
 export function composeOfficialSourceLink(
   rawValue: string,
@@ -516,7 +510,7 @@ export function parseExecutiveOrderRenditions(
         pdfUrl = parsed.pdf_url.trim();
       }
     } catch {
-      // Ignore malformed JSON and use deterministic canonical fallbacks below
+      // Expected: ignore malformed JSON and use deterministic canonical fallbacks below
     }
   }
 

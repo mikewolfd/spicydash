@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { GraphEdgeRecord } from '../types/graph';
-import { matchEntityGraphEdges } from './entityGraphMatching';
+import { resolveEntityGraphMatch } from './entityGraphMatching';
+
+const edgesFor = (edges: GraphEdgeRecord[], key: string) => resolveEntityGraphMatch(edges, key).edges;
 import { createAtlas } from './graphKernel';
 
 const SAMPLE_EDGES: GraphEdgeRecord[] = [
@@ -46,21 +48,21 @@ const SAMPLE_EDGES: GraphEdgeRecord[] = [
   },
 ];
 
-test('matchEntityGraphEdges returns empty array on no-match for Eli Lilly and Company and Senate Commerce (no fallback)', () => {
+test('an entity match returns empty array on no-match for Eli Lilly and Company and Senate Commerce (no fallback)', () => {
   assert.deepEqual(
-    matchEntityGraphEdges(SAMPLE_EDGES, 'Eli Lilly and Company'),
+    edgesFor(SAMPLE_EDGES, 'Eli Lilly and Company'),
     []
   );
   assert.deepEqual(
-    matchEntityGraphEdges(SAMPLE_EDGES, 'org:eli-lilly'),
+    edgesFor(SAMPLE_EDGES, 'org:eli-lilly'),
     []
   );
   assert.deepEqual(
-    matchEntityGraphEdges(SAMPLE_EDGES, 'Senate Commerce'),
+    edgesFor(SAMPLE_EDGES, 'Senate Commerce'),
     []
   );
   assert.deepEqual(
-    matchEntityGraphEdges(
+    edgesFor(
       SAMPLE_EDGES,
       'Senate Committee on Commerce, Science, and Transportation'
     ),
@@ -68,25 +70,25 @@ test('matchEntityGraphEdges returns empty array on no-match for Eli Lilly and Co
   );
 });
 
-test('matchEntityGraphEdges matches exact IDs, colon-suffixes, and normalized labels without substring false positives', () => {
+test('an entity match matches exact IDs, colon-suffixes, and normalized labels without substring false positives', () => {
   // Exact ID match
   assert.equal(
-    matchEntityGraphEdges(SAMPLE_EDGES, 'org:chamber-us').length,
+    edgesFor(SAMPLE_EDGES, 'org:chamber-us').length,
     1
   );
   // Colon-suffix exact match
   assert.equal(
-    matchEntityGraphEdges(SAMPLE_EDGES, 'p-003').length,
+    edgesFor(SAMPLE_EDGES, 'p-003').length,
     1
   );
   // Exact normalized label match
   assert.equal(
-    matchEntityGraphEdges(SAMPLE_EDGES, 'Chamber of Commerce of the U S A').length,
+    edgesFor(SAMPLE_EDGES, 'Chamber of Commerce of the U S A').length,
     1
   );
   // Substring-only must NOT match
-  assert.deepEqual(matchEntityGraphEdges(SAMPLE_EDGES, 'Chamber'), []);
-  assert.deepEqual(matchEntityGraphEdges(SAMPLE_EDGES, 'Senate'), []);
+  assert.deepEqual(edgesFor(SAMPLE_EDGES, 'Chamber'), []);
+  assert.deepEqual(edgesFor(SAMPLE_EDGES, 'Senate'), []);
 });
 
 test('createAtlas.search blocks arbitrary substring hits for identifier-like queries like 24-30', () => {
@@ -111,4 +113,41 @@ test('createAtlas.search blocks arbitrary substring hits for identifier-like que
   assert.ok(
     !hits.some((h) => h.label.includes('Texas 506th Judicial District Court'))
   );
+});
+
+function personEdge(key: string, id: string, label: string, orgId: string): GraphEdgeRecord {
+  return {
+    key,
+    relationshipType: 'testified_representing',
+    subjectId: id,
+    subjectLabel: label,
+    subjectKind: 'person',
+    objectId: orgId,
+    objectLabel: `Organization ${orgId}`,
+    objectKind: 'organization',
+    conflict: false,
+    sourceCatalog: 'spicyentities',
+  };
+}
+
+test('two people who share a name are offered as a choice, not merged', () => {
+  const edges = [
+    personEdge('e1', 'person:1', 'John Smith', 'org:a'),
+    personEdge('e2', 'person:2', 'JOHN SMITH', 'org:b'),
+    personEdge('e3', 'person:1', 'John Smith', 'org:c'),
+  ];
+  const byName = resolveEntityGraphMatch(edges, 'John Smith');
+  assert.deepEqual(byName.edges, []);
+  assert.equal(byName.total, 0);
+  assert.deepEqual(byName.candidates.map((c) => c.id), ['person:1', 'person:2']);
+  assert.deepEqual(edgesFor(edges, 'John Smith'), []);
+  // The ID still selects one of them.
+  assert.deepEqual(edgesFor(edges, 'person:1').map((e) => e.key), ['e1', 'e3']);
+});
+
+test('the total counts every matching record when the list is cut', () => {
+  const edges = Array.from({ length: 620 }, (_, i) => personEdge(`e${i}`, 'person:1', 'Ann Lee', `org:${i}`));
+  const match = resolveEntityGraphMatch(edges, 'Ann Lee', { maxRows: 500 });
+  assert.equal(match.edges.length, 500);
+  assert.equal(match.total, 620);
 });

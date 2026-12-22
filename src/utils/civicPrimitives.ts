@@ -42,18 +42,12 @@ export function asRawString(value: unknown): string {
 
 /**
  * Coerce numeric, bigint, or currency/percent-formatted string values into a finite number.
- * Returns 0 for nullish, non-finite, or unparseable inputs.
+ * Returns 0 for nullish, non-finite, or unparseable inputs, so use it only for sorting, paging
+ * and sums where a gap cannot be seen. For any figure a reader sees, use `asOptionalNumber`
+ * and show "Not reported" for null.
  */
 export function asNumber(value: unknown): number {
-  if (typeof value === 'number') return Number.isFinite(value) ? value : 0;
-  if (typeof value === 'bigint') return Number(value);
-  if (typeof value === 'string') {
-    const cleaned = value.replace(/[$,%\s,]/g, '');
-    if (!cleaned) return 0;
-    const parsed = Number(cleaned);
-    return Number.isFinite(parsed) ? parsed : 0;
-  }
-  return 0;
+  return asOptionalNumber(value) ?? 0;
 }
 
 /**
@@ -62,7 +56,6 @@ export function asNumber(value: unknown): number {
  * are never silently misrepresented as 0.
  */
 export function asOptionalNumber(value: unknown): number | null {
-  if (value === null || value === undefined) return null;
   if (typeof value === 'number') return Number.isFinite(value) ? value : null;
   if (typeof value === 'bigint') return Number(value);
   if (typeof value === 'string') {
@@ -205,7 +198,7 @@ export function formatIsoDate(value: unknown, fallback = ''): string {
 
 /**
  * Formats a Date, timestamp, or date string into a short UTC display date
- * (e.g. "Dec 16, 2026"). Returns `fallback` (default empty string) if invalid.
+ * (e.g. "Dec 6, 2026"). Returns `fallback` (default empty string) if invalid.
  */
 export function formatUtcShortDate(
   value: string | number | Date | null | undefined,
@@ -216,7 +209,7 @@ export function formatUtcShortDate(
   if (Number.isNaN(d.getTime())) return fallback;
   return d.toLocaleDateString('en-US', {
     month: 'short',
-    day: '2-digit',
+    day: 'numeric',
     year: 'numeric',
     timeZone: 'UTC',
   });
@@ -234,7 +227,7 @@ export function sanitizeExternalUrl(raw: string | null | undefined): string | nu
     if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return null;
     return parsed.toString();
   } catch {
-    /* invalid URL input returns null */
+    /* Expected: invalid URL input returns null */
     return null;
   }
 }

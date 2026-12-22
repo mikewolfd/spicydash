@@ -1,4 +1,3 @@
-import { escapeRegExp } from './civicPrimitives.ts';
 import type {
   GraphEdgeRecord,
   GraphNeighborhoodAnalysis,
@@ -32,6 +31,7 @@ export interface CsrGraphIndex {
   readonly edgeCount: number;
   readonly hubDegreeThreshold: number;
   readonly buildTimeMs: number;
+  /** Exact ID, official alias or unique full name only. Never a prefix or partial match. */
   resolveNode(query: string): GraphNodeSummary | null;
   searchNodes(query: string, limit?: number): GraphNodeSummary[];
   findBidirectionalShortestPath(
@@ -48,6 +48,21 @@ export interface CsrGraphIndex {
     options?: { maxLinks?: number; maxKeystones?: number }
   ): GraphNeighborhoodAnalysis;
   getNodeById(id: string): GraphNodeSummary | null;
+}
+
+function countDistinctNeighbors(offsets: Int32Array, neighbors: Int32Array): Int32Array {
+  const nodeCount = offsets.length - 1;
+  const degrees = new Int32Array(nodeCount);
+  const lastSeenFrom = new Int32Array(nodeCount).fill(-1);
+  for (let u = 0; u < nodeCount; u++) {
+    for (let slot = offsets[u]; slot < offsets[u + 1]; slot++) {
+      const v = neighbors[slot];
+      if (lastSeenFrom[v] === u) continue;
+      lastSeenFrom[v] = u;
+      degrees[u] += 1;
+    }
+  }
+  return degrees;
 }
 
 function compileCsrStorage(
@@ -96,7 +111,7 @@ function compileCsrStorage(
   const validEdgeSubjects: number[] = [];
   const validEdgeObjects: number[] = [];
   const validEdgeSourceIdx: number[] = [];
-  const degreeTemp: number[] = [];
+  const slotCounts: number[] = [];
 
   for (let i = 0; i < edges.length; i++) {
     const e = edges[i];
@@ -104,9 +119,9 @@ function compileCsrStorage(
     const u = getOrCreateNode(e.subjectId, e.subjectLabel, e.subjectKind);
     const v = getOrCreateNode(e.objectId, e.objectLabel, e.objectKind);
     if (u === v) continue;
-    while (degreeTemp.length < nodeIds.length) degreeTemp.push(0);
-    degreeTemp[u] += 1;
-    degreeTemp[v] += 1;
+    while (slotCounts.length < nodeIds.length) slotCounts.push(0);
+    slotCounts[u] += 1;
+    slotCounts[v] += 1;
     validEdgeSubjects.push(u);
     validEdgeObjects.push(v);
     validEdgeSourceIdx.push(i);
@@ -114,14 +129,12 @@ function compileCsrStorage(
 
   const nodeCount = nodeIds.length;
   const edgeCount = validEdgeSourceIdx.length;
-  const nodeDegrees = new Int32Array(nodeCount);
   const opaqueFlags = new Uint8Array(nodeCount);
   const offsets = new Int32Array(nodeCount + 1);
 
   for (let u = 0; u < nodeCount; u++) {
-    nodeDegrees[u] = degreeTemp[u] ?? 0;
     opaqueFlags[u] = isOpaqueIdentifierLabel(nodeLabels[u]) ? 1 : 0;
-    offsets[u + 1] = offsets[u] + nodeDegrees[u];
+    offsets[u + 1] = offsets[u] + (slotCounts[u] ?? 0);
   }
 
   const neighbors = new Int32Array(offsets[nodeCount]);
@@ -141,6 +154,8 @@ function compileCsrStorage(
     neighbors[posV] = u;
     edgeIndices[posV] = srcIdx;
   }
+
+  const nodeDegrees = countDistinctNeighbors(offsets, neighbors);
 
   const nodeIndexByExactLabel = new Map<string, number[]>();
   for (let u = 0; u < nodeCount; u++) {
@@ -196,26 +211,52 @@ function compileCsrStorage(
   };
 }
 
-function resolveCsrNodeIndex(storage: CsrGraphStorage, rawQuery: string): number {
-  const trimmed = rawQuery.trim();
-  if (!trimmed) return -1;
-  const lower = trimmed.toLowerCase();
+/**
+ * Finds the node for an exact ID, an official alias, or a full name. A name
+ * shared by several records resolves to nothing and returns every candidate.
+ */
+function resolveCsrNode(
+  storage: CsrGraphStorage,
+  rawQuery: string
+): { idx: number; candidates: number[] } {
+  const none = { idx: -1, candidates: [] };
+  const lower = rawQuery.trim().toLowerCase();
+  if (!lower) return none;
 
   const byId = storage.nodeIndexById.get(lower);
-  if (byId !== undefined) return byId;
+  if (byId !== undefined) return { idx: byId, candidates: [byId] };
 
   const aliasTarget = storage.aliasMap.get(lower);
-  if (aliasTarget) {
-    const aliasById = storage.nodeIndexById.get(aliasTarget);
-    if (aliasById !== undefined) return aliasById;
-    const aliasByLabel = storage.nodeIndexByExactLabel.get(aliasTarget);
-    if (aliasByLabel && aliasByLabel.length > 0) return aliasByLabel[0];
+  const aliasById = aliasTarget ? storage.nodeIndexById.get(aliasTarget) : undefined;
+  if (aliasById !== undefined) return { idx: aliasById, candidates: [aliasById] };
+
+  for (const label of [aliasTarget, lower]) {
+    const bucket = label ? storage.nodeIndexByExactLabel.get(label) : undefined;
+    if (bucket?.length) {
+      return { idx: bucket.length === 1 ? bucket[0] : -1, candidates: bucket };
+    }
   }
+  return none;
+}
 
-  const exactBucket = storage.nodeIndexByExactLabel.get(lower);
-  if (exactBucket && exactBucket.length === 1) return exactBucket[0];
-
-  return -1;
+/**
+ * Rates how a typed name matches a label. Whole words always beat partial words,
+ * so "ford" offers Ford Motor and Henry Ford Health before Fordham University.
+ */
+function scoreLabelMatch(label: string, query: string): number {
+  let best = 0;
+  for (let at = label.indexOf(query); at >= 0; at = label.indexOf(query, at + 1)) {
+    const startsWord = at === 0 || !/[a-z0-9]/.test(label[at - 1]);
+    const next = label[at + query.length];
+    const endsWord = next === undefined || !/[a-z0-9]/.test(next);
+    let score = 0;
+    if (startsWord && endsWord) score = at === 0 ? 600 : 450;
+    else if (startsWord) score = at === 0 ? 300 : 200;
+    else if (query.length >= 4) score = 100;
+    if (score > best) best = score;
+    if (best === 600) break;
+  }
+  return best;
 }
 
 function searchCsrNodes(
@@ -238,7 +279,6 @@ function searchCsrNodes(
 
   const lower = trimmed.toLowerCase();
   const queryLooksOpaque = isOpaqueIdentifierLabel(trimmed);
-  const wordRe = new RegExp(`\\b${escapeRegExp(lower)}`, 'i');
   const scored: { idx: number; score: number }[] = [];
   const seen = new Set<number>();
 
@@ -272,18 +312,13 @@ function searchCsrNodes(
   for (let i = 0; i < storage.readableNodesByDegree.length; i++) {
     const u = storage.readableNodesByDegree[i];
     if (seen.has(u)) continue;
-    const lbl = storage.nodeLowerLabels[u];
-    let base = 0;
-    if (lbl.startsWith(lower)) base = 500;
-    else if (wordRe.test(lbl)) base = 350;
-    else if (lower.length >= 4 && lbl.includes(lower)) base = 200;
-    else continue;
+    const base = scoreLabelMatch(storage.nodeLowerLabels[u], lower);
+    if (base === 0) continue;
     scored.push({
       idx: u,
       score: base + Math.min(80, Math.log2(storage.nodeDegrees[u] + 1) * 10),
     });
     seen.add(u);
-    if (scored.length >= safeLimit * 8) break;
   }
 
   if (queryLooksOpaque || (lower.length >= 6 && scored.length < safeLimit)) {
@@ -323,7 +358,8 @@ export function buildCsrGraphIndex(
   const neighborhoodCache = new BoundedLruCache<GraphNeighborhoodAnalysis>(256);
   const buildTimeMs = Date.now() - startMs;
 
-  const resolveIdx = (q: string) => resolveCsrNodeIndex(storage, q);
+  const resolve = (q: string) => resolveCsrNode(storage, q);
+  const resolveIdx = (q: string) => resolve(q).idx;
 
   return {
     nodeCount: storage.nodeCount,
@@ -336,7 +372,7 @@ export function buildCsrGraphIndex(
     },
     searchNodes: (q: string, limit = 10) => searchCsrNodes(storage, q, limit),
     findBidirectionalShortestPath: (fromQuery: string, toQuery: string, maxHops = 4) =>
-      findCsrShortestPath(storage, resolveIdx, fromQuery, toQuery, maxHops),
+      findCsrShortestPath(storage, resolve, fromQuery, toQuery, maxHops),
     getNotableTwoHopConnections: (nodeQuery: string, limit = 6) => {
       const startIdx = resolveIdx(nodeQuery);
       if (startIdx < 0) return [];

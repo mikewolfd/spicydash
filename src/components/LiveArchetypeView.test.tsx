@@ -107,6 +107,27 @@ describe('LiveArchetypeView states', () => {
     });
   });
 
+  it('says what the record is before it offers actions', async () => {
+    const { render, screen } = await import('@testing-library/react');
+    const { LiveArchetypeView } = await import('./LiveArchetypeView');
+    globalThis.fetch = (async () => mockJsonResponse(makeSampleDossier())) as typeof fetch;
+    render(
+      <LiveArchetypeView
+        archetype="federal-agency"
+        entityKey="EPA"
+        onBack={() => undefined}
+        backLabel="Back to home"
+        onOpenArchetype={() => undefined}
+        onOpenCatalogDrawer={() => undefined}
+      />
+    );
+    const summary = await screen.findByText(/Oversees Clean Air Act/);
+    assert.ok(summary.closest('[data-lead-insight="true"]'));
+    const actions = Array.from(document.querySelectorAll('[data-primary-action="true"]'));
+    assert.equal(actions.length, 1);
+    assert.ok(summary.compareDocumentPosition(actions[0]) & Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
   it('shows error state with Retry button and recovers on retry', async () => {
     const { render, fireEvent, screen, waitFor } = await import(
       '@testing-library/react'
@@ -178,7 +199,7 @@ describe('LiveArchetypeView states', () => {
     );
   });
 
-  it('renders honest empty/notFound notice when no matching record exists', async () => {
+  it('says a missing record is missing, for the 404 the server sends', async () => {
     const { render, screen } = await import('@testing-library/react');
     const { LiveArchetypeView } = await import('./LiveArchetypeView');
 
@@ -191,7 +212,8 @@ describe('LiveArchetypeView states', () => {
           stats: [],
           tables: [],
           relationships: [],
-        })
+        }),
+        404
       )) as typeof fetch;
 
     render(
@@ -205,9 +227,114 @@ describe('LiveArchetypeView states', () => {
     );
 
     assert.ok(await screen.findByRole('heading', { level: 1, name: /Record not found/i }));
-    assert.ok(screen.getByText(/No federal agency was found for ID “UNKNOWN-AGENCY”/i));
+    assert.ok(screen.getByText(/We could not find this federal agency in our records/i));
     assert.ok(screen.getByRole('button', { name: /Go to home/i }));
     assert.ok(screen.queryByText('Retry record fetch') === null);
     assert.equal(document.title, 'Record not found · CivicLedger');
+  });
+
+  function makeTable(id: string, title: string, sourceTable: string) {
+    return {
+      id,
+      title,
+      subtitle: '',
+      sourceTable,
+      columns: [{ key: 'title', label: 'Title' }],
+      rows: [{ id: `${id}-1`, cells: { title: `${title} row` } }],
+    };
+  }
+
+  async function renderProfile(dossier: LiveArchetypeDossier) {
+    const { render, screen } = await import('@testing-library/react');
+    const { LiveArchetypeView } = await import('./LiveArchetypeView');
+    globalThis.fetch = (async () => mockJsonResponse(dossier)) as typeof fetch;
+    render(
+      <LiveArchetypeView
+        archetype="federal-agency"
+        entityKey="EPA"
+        onBack={() => undefined}
+        backLabel="Back to home"
+        onOpenArchetype={() => undefined}
+      />
+    );
+    await screen.findByRole('heading', { name: dossier.tables[0].title });
+    return screen;
+  }
+
+  it('dates a table only by its own source, never by the date of the connection records', async () => {
+    const screen = await renderProfile(
+      makeSampleDossier({
+        asOfDate: '2026-11-22',
+        tables: [
+          makeTable('agency-rules', 'Recent rules', 'federal_register_documents'),
+          makeTable('agency-ties', 'Listed ties', 'spicyentities.projected_relationships'),
+        ],
+      })
+    );
+    const card = (title: string) => screen.getByRole('heading', { name: title }).closest('#agency-rules, #agency-ties');
+    assert.doesNotMatch(card('Recent rules')?.textContent ?? '', /As of/);
+    assert.match(card('Listed ties')?.textContent ?? '', /As of Nov 22, 2026/);
+  });
+
+  it('writes the date of saved data the way people read it', async () => {
+    const screen = await renderProfile(
+      makeSampleDossier({
+        staleData: { stale: true, asOf: '2026-09-14T12:00:00.000Z', sources: ['Agency Activity'] },
+      })
+    );
+    assert.ok(screen.getAllByText(/Saved data from Sep 14, 2026/).length > 0);
+    assert.ok(screen.queryByText(/2026-09-14T12/) === null);
+  });
+
+  it('opens only the section chosen in the section list', async () => {
+    const { fireEvent } = await import('@testing-library/react');
+    const screen = await renderProfile(
+      makeSampleDossier({
+        tables: ['Rules', 'Audits', 'Leases', 'Meetings'].map((title) =>
+          makeTable(title.toLowerCase(), title, 'gao_reports')
+        ),
+      })
+    );
+    assert.ok(screen.queryByText('Leases row') === null);
+    fireEvent.click(screen.getByRole('link', { name: 'Leases' }));
+    assert.ok(screen.getByText('Leases row'));
+    assert.ok(screen.queryByText('Meetings row') === null);
+  });
+
+  it('labels connection counts as loaded when the full list cannot be read', async () => {
+    const { render, screen } = await import('@testing-library/react');
+    const { LiveArchetypeView } = await import('./LiveArchetypeView');
+    const edge = (id: string, relationshipType: string) => ({
+      id,
+      subjectId: `person:${id}`,
+      subjectLabel: `Person ${id}`,
+      subjectKind: 'person',
+      relationshipType,
+      objectId: 'EPA',
+      objectLabel: 'Environmental Protection Agency',
+      objectKind: 'organization',
+    });
+    globalThis.fetch = (async (input: RequestInfo | URL) =>
+      String(input).includes('/relationships')
+        ? mockJsonResponse({ error: 'unavailable' }, 503)
+        : mockJsonResponse({
+            ...makeSampleDossier(),
+            relationships: [edge('1', 'director_of'), edge('2', 'director_of'), edge('3', 'officer_of')],
+          })) as typeof fetch;
+    render(
+      <LiveArchetypeView
+        archetype="federal-agency"
+        entityKey="EPA"
+        onBack={() => undefined}
+        backLabel="Back to home"
+        onOpenArchetype={() => undefined}
+      />
+    );
+    assert.ok(await screen.findByText('Could not update connected records'));
+    const chips = Array.from(
+      screen.getByRole('group', { name: 'Filter relationships by type' }).querySelectorAll('button')
+    ).map((button) => button.textContent ?? '');
+    assert.equal(chips.length, 3);
+    assert.ok(chips.every((chip) => /loaded/.test(chip)), chips.join(' | '));
   });
 });

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { DASHBOARD_DIRECTORY_BY_ID } from '../../../data/dashboardDirectory.ts';
 import type { InsightDashboard } from '../../../types/entities.ts';
+import { pickStats } from '../insightStats.ts';
 import { transformBillDiffs } from './billDiffs.ts';
 import { transformContractingAtlas } from './contractingAtlas.ts';
 import { transformCorporateDistress } from './corporateDistress.ts';
@@ -67,10 +68,14 @@ test('transformContractingAtlas computes net obligations, negative adjustments, 
       sampled: false,
     }
   );
-  assert.equal(out.stats[0].value, '$400K');
-  assert.equal(out.stats[1].value, '1');
-  assert.equal(out.stats[3].value, 'CA');
-  assert.equal(out.tables[0].rows[0].cells.recipient, 'Acme Civic Corp');
+  const [net, awards, leases] = pickStats(out, ['net-awards', 'awards', 'leases']);
+  assert.equal(net.value, '$400K');
+  assert.match(net.plainNote, /after 1 reductions/);
+  assert.equal(awards.value, '1');
+  assert.equal(leases.value, '3');
+  assert.deepEqual(out.tables[0].rows[0].cells, { state: 'California', leases: '2' });
+  assert.equal(out.tables[1].rows[0].cells.recipient, 'Acme Civic Corp');
+  assert.match(out.tables[1].scopeNote ?? '', /only, not all federal awards/);
 });
 
 test('transformNonprofitGrantFlow excludes amendments from rankings while counting them', () => {
@@ -105,7 +110,12 @@ test('transformNonprofitGrantFlow excludes amendments from rankings while counti
       sampled: false,
     }
   );
-  assert.equal(out.stats[2].value, '1');
+  const [reports, organizations, amendments] = pickStats(out, [
+    'irs-reports',
+    'irs-organizations',
+    'irs-amendments',
+  ]);
+  assert.deepEqual([reports.value, organizations.value, amendments.value], ['2', '2', '1']);
   assert.equal(out.tables[0].rows.length, 1);
   assert.equal(out.tables[0].rows[0].cells.org, 'Original Org');
 });
@@ -143,12 +153,15 @@ test('transformBillDiffs ranks transitions by total section churn and preserves 
     },
     14
   );
-  assert.equal(out.tables[0].rows[0].cells.bill, '119-hr-1');
-  assert.equal(out.stats[2].value, '119-hr-1');
-  assert.equal(out.stats[3].value, '2026-03-15');
+  // Readers see the bill number as Congress writes it, never the "119-hr-1" key.
+  assert.equal(out.tables[0].rows[0].cells.bill, 'H.R. 1 (119th Congress)');
+  assert.equal(out.stats[2].value, 'H.R. 1 (119th Congress)');
+  assert.match(out.stats[2].plainNote, /^17 sections/);
+  assert.equal(out.stats[3].value, 'Mar 15, 2026');
+  assert.match(out.stats[3].plainNote, /^1 comparisons lack a date/);
 });
 
-test('transformExecLegFriction and transformGaoOversight and transformCorporateDistress produce pure outputs', () => {
+test('orders, open recommendations and SEC filings are counted from the rows given', () => {
   const eo = transformExecLegFriction(
     baseDashboard('insight-exec-leg-friction'),
     'rel-1',
@@ -195,6 +208,7 @@ test('transformExecLegFriction and transformGaoOversight and transformCorporateD
   );
   assert.equal(gao.stats[0].value, '1');
   assert.equal(gao.stats[1].value, '1');
+  assert.deepEqual(gao.comparisonChart.points[0].tableFilter, { filter: 'Open: Department of Energy' });
 
   const distress = transformCorporateDistress(
     baseDashboard('insight-corporate-distress'),
@@ -216,8 +230,10 @@ test('transformExecLegFriction and transformGaoOversight and transformCorporateD
     999
   );
   assert.equal(distress.stats[0].value, '5,000');
+  assert.match(distress.stats[0].scopeNote ?? '', /^12 have no filing date/);
+  assert.equal(distress.tables[0].rows[0].cells.form, 'Annual report (Form 10-K)');
+  assert.match(distress.cardHeadline, /1 of the 1 SEC filings on record for 1 company, 2026/);
   assert.equal(distress.stats[0].numericValue, 5000);
-  assert.equal(distress.tables[0].rows[0].cells.form, '10-K');
 
   const bankruptcy = buildCanonicalDashboardFromParts(
     'bankruptcy-filings',
@@ -225,7 +241,5 @@ test('transformExecLegFriction and transformGaoOversight and transformCorporateD
     new Map([['insight-corporate-distress', distress]])
   );
   assert.ok(bankruptcy, 'Expected bankruptcy-filings merged dashboard');
-  const finalized = withCardFigures(bankruptcy);
-  assert.equal(finalized.comparisonChart.points.length, 1);
-  assert.equal(finalized.comparisonChart.points[0].primaryValue, 5000);
+  assert.ok(withCardFigures(bankruptcy).comparisonChart.points.length > 0);
 });

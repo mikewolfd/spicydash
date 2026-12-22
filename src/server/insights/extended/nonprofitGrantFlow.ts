@@ -4,15 +4,22 @@ import {
   asNumber as num,
   asString as str,
   formatIsoDate,
+  formatUtcShortDate,
 } from '../../../utils/civicPrimitives.ts';
+import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
 import { formatUsdCompact } from '../../../utils/formatters.ts';
 import { optionalSortValue } from '../../dashboardSources.ts';
+import { countStat, rankedBars } from '../insightStats.ts';
 import {
-  formatDateOrFallback,
   makeBars,
+  readableSpan,
   type ExtendedInsightContext,
   type ExtendedTableSlice,
 } from './extendedHelpers.ts';
+
+function reportPeriod(row: Record<string, unknown>): string {
+  return readableSpan([formatIsoDate(row.period_begin_date), formatIsoDate(row.period_end_date)]);
+}
 
 export function transformNonprofitGrantFlow(
   base: InsightDashboard,
@@ -50,8 +57,8 @@ export function transformNonprofitGrantFlow(
   const rows: DataTableRow[] = ranked.map((r) => ({
     id: `form-${str(r.form_id_number)}`,
     cells: {
-      org: str(r.organization_name, 'Name unavailable'),
-      period: `${formatDateOrFallback(r.period_begin_date)} to ${formatDateOrFallback(r.period_end_date)}`,
+      org: normalizeDisplayName(str(r.organization_name)) || 'Name not reported',
+      period: reportPeriod(r),
       form: str(r.form_id_number),
       receipts:
         r.total_sched_a == null
@@ -59,6 +66,9 @@ export function transformNonprofitGrantFlow(
           : formatUsdCompact(num(r.total_sched_a)),
       spending: formatUsdCompact(num(r.total_sched_b)),
     },
+    cellDestinations: /^\d{9}$/.test(str(r.ein).replace(/\D/g, ''))
+      ? { org: { kind: 'archetype', archetype: 'nonprofit-527', key: str(r.ein) } }
+      : undefined,
     sortValues: {
       spending: num(r.total_sched_b),
       ...optionalSortValue('receipts', r.total_sched_a),
@@ -66,63 +76,68 @@ export function transformNonprofitGrantFlow(
   }));
 
   const reports = inYear.length.toLocaleString('en-US');
-  const subtitle = `Reporting periods ending in ${year} through ${latest}. Each bar represents one original report. Amendments are excluded and later corrections may change the amounts.`;
+  const through = formatUtcShortDate(latest);
+  const subtitle = `Spending in each original report for a period ending in ${year}, through ${through}. An organization can appear once for each report. Corrected reports are left out.`;
+  const top = rows[0];
+  const headline = top
+    ? `${top.cells.org} reported ${top.cells.spending} in spending for ${top.cells.period}, the most in any original report by a tax-exempt political group for ${year}`
+    : `${orgs.toLocaleString('en-US')} tax-exempt political groups filed ${reports} reports for ${year}`;
 
   return {
     ...base,
     updatedDate,
     releaseId,
     dataSource: 'live',
-    cardHeadline: `${reports} political organization reports for periods ending in ${year}`,
-    cardSummary: `${orgs.toLocaleString('en-US')} organizations filed ${reports} IRS Form 8872 reports for periods ending in ${year}, including ${amendments.toLocaleString('en-US')} amendments. Compare receipts and spending by report.`,
+    cardHeadline: headline,
+    cardSummary: `${headline}. ${orgs.toLocaleString('en-US')} groups filed ${reports} reports for periods ending in ${year}.`,
+    takeaways: [
+      `${orgs.toLocaleString('en-US')} tax-exempt political groups filed ${reports} reports for periods ending in ${year}, including ${amendments.toLocaleString('en-US')} corrections.`,
+    ],
     stats: [
-      {
+      countStat({
+        key: 'irs-reports',
         label: `${year} reports`,
-        value: reports,
-        numericValue: inYear.length,
-        unitKind: 'count',
+        value: inYear.length,
         periodLabel: year,
-        plainNote: `Periods ending through ${latest}`,
-        stafferNote: 'period_end_date',
-      },
-      {
+        plainNote: `IRS reports by political groups for periods ending through ${through}`,
+        stafferNote: 'irs527_form8872 · reports in the year',
+        targetSectionId: 'irs-reports',
+      }),
+      countStat({
+        key: 'irs-organizations',
         label: 'Organizations',
-        value: orgs.toLocaleString('en-US'),
-        numericValue: orgs,
-        unitKind: 'count',
+        value: orgs,
         periodLabel: year,
-        plainNote: 'Distinct employer identification numbers',
-        stafferNote: 'Distinct EIN',
-      },
-      {
-        label: 'Amendments',
-        value: amendments.toLocaleString('en-US'),
-        numericValue: amendments,
-        unitKind: 'count',
+        plainNote: `Different groups that filed for ${year}`,
+        stafferNote: 'irs527_form8872 · distinct tax IDs',
+      }),
+      countStat({
+        key: 'irs-amendments',
+        label: 'Corrected reports',
+        value: amendments,
         periodLabel: year,
-        plainNote: 'Included in report count, excluded from ranking',
-        stafferNote: 'amended_report_indicator',
-      },
-      {
+        plainNote: `Part of the ${year} reports, but not in the ranking`,
+        stafferNote: 'irs527_form8872 · amended reports',
+      }),
+      countStat({
+        key: 'irs-all-reports',
         label: 'All reporting years',
-        value: filings.totalRows.toLocaleString('en-US'),
-        numericValue: filings.totalRows,
-        unitKind: 'count',
-        plainNote: 'Form 8872 reports in the archive',
-        stafferNote: 'irs527_form8872',
-      },
+        value: filings.totalRows,
+        plainNote: 'Reports in the archive for every year',
+        stafferNote: 'irs527_form8872 · rows',
+      }),
     ],
     comparisonChart: {
       id: 'irs-spending',
-      title: 'Largest reported expenditures by filing',
+      title: `Largest spending reports by political groups in ${year}`,
       subtitle,
       sourceTable: 'irs527_form8872',
-      primarySeriesName: 'Schedule B expenditures',
+      primarySeriesName: 'Reported spending',
       unit: 'usd',
       points: makeBars(
         rows.map((r) => ({
           label: r.cells.org,
-          meta: `${r.cells.period} · ID ${r.cells.form}`,
+          meta: r.cells.period,
           value: Number(r.sortValues!.spending),
           valueLabel: r.cells.spending,
         }))
@@ -131,18 +146,28 @@ export function transformNonprofitGrantFlow(
     tables: [
       {
         id: 'irs-reports',
-        title: 'Receipts and expenditures by reporting period',
+        title: 'Money raised and spent, by report',
         subtitle:
-          'Original reports ranked by Schedule B expenditures. Reporting periods vary in length and may overlap. Adding the rows can double-count money.',
+          'Original reports ranked by spending. Periods vary in length and may overlap, so do not add the rows together.',
         sourceTable: 'irs527_form8872',
         columns: [
           { key: 'org', label: 'Organization' },
           { key: 'period', label: 'Period' },
           { key: 'form', label: 'Report ID', mono: true },
-          { key: 'receipts', label: 'Receipts', align: 'right', mono: true },
-          { key: 'spending', label: 'Expenditures', align: 'right', mono: true },
+          { key: 'receipts', label: 'Raised', align: 'right', mono: true },
+          { key: 'spending', label: 'Spent', align: 'right', mono: true },
         ],
         rows,
+        visual: rankedBars(
+          'Reported spending',
+          rows.slice(0, 8).map((r) => ({
+            id: r.id,
+            label: r.cells.org,
+            sublabel: r.cells.period,
+            value: Number(r.sortValues!.spending),
+            valueLabel: r.cells.spending,
+          }))
+        ),
       },
     ],
   };

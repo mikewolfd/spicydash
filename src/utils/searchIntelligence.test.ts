@@ -1,3 +1,4 @@
+import { rankSearchFixtures } from '../test/rankSearchFixtures.ts';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
@@ -9,12 +10,11 @@ import {
   matchesAllTokensAtBoundary,
   normalizeAliasKey,
   parseStructuredQuery,
-  rankAndDedupeSearchMatches,
   SEARCH_ALIASES,
   stripIntentModifier,
   suggestTypoCorrection,
 } from './searchIntelligence.ts';
-import type { LiveSearchMatch } from '../types/entities.ts';
+import { rankSearchMatches, type RankableSearchMatch } from './searchRanking.ts';
 
 test('parseStructuredQuery detects bills, EOs, RINs, CFR, U.S.C., ZIP, phone, SQL, and placeholder keys', () => {
   assert.equal(parseStructuredQuery('HR 1').kind, 'bill_number');
@@ -71,11 +71,12 @@ test('intent modifier stripping extracts Boeing from "boeing contracts"', () => 
   assert.ok(mod);
   assert.equal(mod.strippedQuery, 'boeing');
   assert.equal(mod.modifier, 'contracts');
-  assert.equal(mod.insightId, 'awards-and-leases');
+  // The awards dashboard holds no contracts, so nothing is offered for the word.
+  assert.equal(mod.destination, undefined);
 });
 
-test('rankAndDedupeSearchMatches ranks Pfizer Inc. above Pitzer College, dedupes, disambiguates John Roberts, and links law pairs', () => {
-  const raw: LiveSearchMatch[] = [
+test('search ranks Pfizer Inc. above Pitzer College, dedupes, disambiguates John Roberts, and links law pairs', () => {
+  const raw: RankableSearchMatch[] = [
     {
       key: 'org_pitzer',
       archetype: 'corporate-family',
@@ -104,12 +105,12 @@ test('rankAndDedupeSearchMatches ranks Pfizer Inc. above Pitzer College, dedupes
       catalog: 'spicyentities',
     },
   ];
-  const ranked = rankAndDedupeSearchMatches('pfizer', raw);
+  const ranked = rankSearchFixtures('pfizer', raw);
   assert.equal(ranked.length, 2);
   assert.equal(ranked[0].title, 'Pfizer Inc.');
   assert.equal(ranked[1].title, 'Pitzer College');
 
-  const dupPeople = rankAndDedupeSearchMatches('john roberts', [
+  const dupPeople = rankSearchFixtures('john roberts', [
     {
       key: 'p1',
       archetype: 'lobbyist-witness',
@@ -134,15 +135,16 @@ test('rankAndDedupeSearchMatches ranks Pfizer Inc. above Pitzer College, dedupes
   assert.ok(!/spicyentities|spicygov|refspec|\bp1\b|\bp2\b/i.test(dupPeople[0].subtitle));
   assert.ok(!/spicyentities|spicygov|refspec|\bp1\b|\bp2\b/i.test(dupPeople[1].subtitle));
 
-  const lawPair = rankAndDedupeSearchMatches('affordable care act', [
+  const lawPair = rankSearchFixtures('affordable care act', [
     {
       key: 'Affordable Care Act',
       archetype: 'popular-act',
-      archetypeLabel: 'Major federal law',
+      archetypeLabel: 'Federal law',
       engineGroup: 'legal-policy',
       title: 'Affordable Care Act',
       subtitle: '42 U.S.C.',
       catalog: 'refspec',
+      rank: { publicLaw: '111-148' },
     },
     {
       key: '111-hr-3590',
@@ -152,6 +154,7 @@ test('rankAndDedupeSearchMatches ranks Pfizer Inc. above Pitzer College, dedupes
       title: 'Affordable Care Act',
       subtitle: '111th Congress',
       catalog: 'spicygov',
+      rank: { publicLaw: '111-148' },
     },
   ]);
   assert.ok(lawPair[0].relatedHref);
@@ -178,7 +181,7 @@ test('L2/L3/L4/L6: & equals and, law acronyms, transposition typos, and clean un
   assert.equal(suggestTypoCorrection('pentagom', false)?.corrected, 'Pentagon');
 
   // L6: no internal dataset names in duplicate subtitles; confirmed record ranked #1
-  const judges = rankAndDedupeSearchMatches('clarence thomas', [
+  const judges = rankSearchFixtures('clarence thomas', [
     {
       key: 'person:5bb6bd33ea7f45aa',
       archetype: 'federal-judge',
@@ -214,7 +217,7 @@ test('M4/M5/M6/M7: org initials, agency aliases, uppercase law acronyms with stu
   assert.equal(lookupSearchAlias('white house')?.targets[0]?.preferredTitle, 'Executive Office of the President');
 
   // M6: bare acronym stub collapses when full statute matches; acronym stays uppercase
-  const erisa = rankAndDedupeSearchMatches('erisa', [
+  const erisa = rankSearchFixtures('erisa', [
     {
       key: 'Erisa',
       archetype: 'popular-act',
@@ -223,6 +226,7 @@ test('M4/M5/M6/M7: org initials, agency aliases, uppercase law acronyms with stu
       title: 'Erisa',
       subtitle: 'Federal popular act name',
       catalog: 'refspec',
+      rank: { hasCitation: false },
     },
     {
       key: 'Employee Retirement Income Security Act of 1974',
@@ -238,7 +242,7 @@ test('M4/M5/M6/M7: org initials, agency aliases, uppercase law acronyms with stu
   assert.match(erisa[0].title, /Employee Retirement Income Security Act/i);
 
   // M4: org initials match beats non-curated computed law initials and caps computed laws at <= 2
-  const nra = rankAndDedupeSearchMatches('nra', [
+  const nra = rankSearchFixtures('nra', [
     {
       key: 'National Recovery Act',
       archetype: 'popular-act',
@@ -281,7 +285,7 @@ test('M4/M5/M6/M7: org initials, agency aliases, uppercase law acronyms with stu
   assert.ok(nraLaws.length <= 2, `Expected <= 2 computed-initials laws, got ${nraLaws.length}`);
 
   // M7: duplicate org subtitles never leak internal ID org:...
-  const raytheon = rankAndDedupeSearchMatches('raytheon', [
+  const raytheon = rankSearchFixtures('raytheon', [
     {
       key: 'org:53d4a987b221',
       archetype: 'corporate-family',
@@ -304,4 +308,112 @@ test('M4/M5/M6/M7: org initials, agency aliases, uppercase law acronyms with stu
   for (const r of raytheon) {
     assert.ok(!/ID\s+org:/i.test(r.subtitle), `Leaked internal ID in subtitle: ${r.subtitle}`);
   }
+});
+
+test('concurrent resolutions are recognised in every common spelling', () => {
+  for (const q of ['H.Con.Res. 14', 'hconres 14', 'H Con Res 14', 'HCONRES14']) {
+    const parsed = parseStructuredQuery(q);
+    assert.equal(parsed.kind, 'bill_number', q);
+    assert.equal(parsed.billChamber, 'hconres', q);
+    assert.equal(parsed.canonical, 'H.Con.Res. 14', q);
+  }
+  assert.equal(parseStructuredQuery('S. Con. Res. 7').billChamber, 'sconres');
+  const key = parseStructuredQuery('119-hconres-14');
+  assert.deepEqual([key.kind, key.congress, key.billChamber, key.billNumber], ['bill_key', '119', 'hconres', '14']);
+});
+
+test('a lawmaker ID that starts with S is not read as a Senate bill', () => {
+  assert.equal(parseStructuredQuery('S000148').kind, 'bioguide');
+  assert.equal(parseStructuredQuery('S 148').kind, 'bill_number');
+});
+
+test('U.S. Code sections keep their letter case and accept section signs and subsections', () => {
+  const section = (q: string) => {
+    const { kind, uscTitle, uscSection } = parseStructuredQuery(q);
+    return [kind, uscTitle, uscSection];
+  };
+  assert.deepEqual(section('42 U.S.C. 1396a'), ['usc', '42', '1396a']);
+  assert.deepEqual(section('42 USC 1395(a)'), ['usc', '42', '1395']);
+  assert.deepEqual(section('42 USC § 1395ww(d)(5)'), ['usc', '42', '1395ww']);
+  assert.equal(parseStructuredQuery('40 CFR § 60.5').canonical, '40 CFR 60.5');
+});
+
+test('a tax ID is told apart from other nine-digit numbers', () => {
+  assert.equal(parseStructuredQuery('04-2103580').canonical, '04-2103580');
+  assert.equal(parseStructuredQuery('EIN 042103580').canonical, '04-2103580');
+});
+
+test('"filings" and "votes" open the dashboard of the subject in front of them', () => {
+  const target = (q: string) => stripIntentModifier(q)?.destination?.insightId;
+  assert.equal(target('boeing filings'), 'lobbying-and-outside-spending');
+  assert.equal(target('sec filings'), 'sec-corporate-reports');
+  assert.equal(target('bankruptcy filings'), 'bankruptcy-filings');
+  assert.equal(target('supreme court votes'), 'supreme-court-cases');
+  assert.equal(stripIntentModifier('boeing donations')?.destination?.tab, 'contributions');
+  assert.equal(stripIntentModifier('boeing grants')?.destination?.tab, 'recipients');
+});
+
+const organization = (key: string, over: Partial<RankableSearchMatch> = {}): RankableSearchMatch => ({
+  key,
+  archetype: 'corporate-family',
+  archetypeLabel: 'Company',
+  engineGroup: 'organizations',
+  title: 'Acme Holdings',
+  subtitle: 'Company',
+  catalog: 'spicyentities',
+  rank: {},
+  ...over,
+});
+
+test('records with the same name are described by their own type', () => {
+  const companies = rankSearchMatches('acme holdings', [organization('org:1'), organization('org:2')]);
+  for (const m of companies) {
+    assert.match(m.subtitle, /not confirmed as the same organization/);
+    assert.doesNotMatch(m.subtitle, /person/);
+  }
+});
+
+test('a contractor registration is never placed under a person, and says it is unconfirmed', () => {
+  const sam = (key: string, title: string) =>
+    organization(key, { title, archetypeLabel: 'SAM.gov registrant', subtitle: 'UEI X · VA', rank: { registry: 'sam' } });
+  const witness = organization('person:1', {
+    title: 'John Smith',
+    archetype: 'lobbyist-witness',
+    archetypeLabel: 'Hearing witness',
+    engineGroup: 'people',
+    subtitle: 'Hearing witness',
+  });
+  const people = rankSearchMatches('john smith', [witness, sam('org:s', 'John Smith')]);
+  assert.equal(people.length, 2);
+  assert.ok(people.every((m) => !m.groupedSamRegistrations));
+
+  const university = organization('org:u', { title: 'Georgetown University', archetype: 'hospital-research', subtitle: 'DC' });
+  const [first, ...rest] = rankSearchMatches('georgetown university', [university, sam('org:s', 'Georgetown University')]);
+  assert.equal(rest.length, 0);
+  assert.match(first.subtitle, /\+1 SAM\.gov registration with the same name, not confirmed as the same organization/);
+});
+
+test('a law and its bill are linked by public law number, whatever the law', () => {
+  const act = organization('Social Security Fairness Act', {
+    title: 'Social Security Fairness Act',
+    archetype: 'popular-act',
+    archetypeLabel: 'Federal law',
+    engineGroup: 'legal-policy',
+    subtitle: '138 Stat. 3232',
+    rank: { publicLaw: '118-273' },
+  });
+  const bill = (key: string, publicLaw: string) =>
+    organization(key, {
+      title: 'H.R. 82: Social Security Fairness Act',
+      archetype: 'bill-diff',
+      archetypeLabel: 'Congressional bill',
+      engineGroup: 'legal-policy',
+      subtitle: key,
+      rank: { publicLaw },
+    });
+  const byKey = new Map(
+    rankSearchMatches('social security fairness', [act, bill('118-hr-82', '118-273'), bill('117-hr-82', '')]).map((m) => [m.key, m])
+  );
+  assert.match(byKey.get(act.key)?.relatedHref ?? '', /118-hr-82$/);
+  assert.equal(byKey.get('117-hr-82')?.relatedHref, undefined);
 });

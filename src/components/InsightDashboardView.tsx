@@ -1,15 +1,12 @@
 import type { ExplorerRequest } from '../utils/destinationModel';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   getStableDashboardKicker,
   getStableDashboardTitle,
 } from '../data/dashboardDirectory';
-import type { EntityArchetypeId } from '../types/navigation';
+import type { StaleDataNotice } from '../types/navigation';
 import type { LiveDdkIndex } from '../types/catalog';
-import type {
-  InsightDashboard,
-  TopicLens,
-} from '../types/entities';
+import type { InsightDashboard } from '../types/entities';
 import { buildDashboardAtAGlance } from '../utils/atAGlanceSummary';
 import { jumpToSectionById } from '../utils/destinationModel';
 import { downloadKeyFigures } from '../utils/downloadFile';
@@ -23,24 +20,22 @@ import { ScorecardListBlock } from './blocks/ScorecardListBlock';
 import { UnifiedLiveExplorerBlock } from './blocks/UnifiedLiveExplorerBlock';
 import { Button } from './ui/Button';
 import { Card } from './ui/Card';
+import { Notice } from './ui/Notice';
+import { ShowTheData } from './ui/ShowTheData';
+import { StaleDataBanner } from './ui/StaleDataBanner';
 import { GlossaryText } from './ui/TermDef';
 
 interface InsightDashboardViewProps {
   insight: InsightDashboard;
+  /** Set when the source could not be reached and an earlier release is shown. */
+  staleData?: StaleDataNotice | null;
+  /** Names of the sources that could not be loaded, so their figures are not on the page. */
+  missingParts?: string[];
   explorer?: ExplorerRequest;
   onExplore: (request: ExplorerRequest) => void;
-  searchQuery: string;
-  onSearchQueryChange: (val: string) => void;
   onSubmitSearch: (query: string) => void;
-  onOpenInsight: (insight: InsightDashboard, explorer?: ExplorerRequest) => void;
-  onOpenTopic: (topic: TopicLens) => void;
-  onOpenArchetype: (archetype: EntityArchetypeId, key: string, displayName?: string) => void;
-  onBack: () => void;
-  backLabel: string;
   onOpenCatalogDrawer: (tableName?: string, trailId?: string) => void;
   liveDdkIndex: LiveDdkIndex | null;
-  allInsights?: InsightDashboard[];
-  omitShellHeading?: boolean;
 }
 
 function CollapsedDashboardTableCard({
@@ -83,7 +78,6 @@ function ExtraDashboardTablesSection({
   onExpandOne,
   onOpenRecordId,
   onOpenCatalogDrawer,
-  dataDateLabel,
   fallbackSourceTable,
 }: {
   extraVisualTables: InsightDashboard['tables'];
@@ -93,7 +87,6 @@ function ExtraDashboardTablesSection({
   onExpandOne: (id: string) => void;
   onOpenRecordId: (id: string) => void;
   onOpenCatalogDrawer: (tableName?: string, trailId?: string) => void;
-  dataDateLabel?: string;
   fallbackSourceTable?: string;
 }) {
   if (extraVisualTables.length === 0) return null;
@@ -112,7 +105,6 @@ function ExtraDashboardTablesSection({
           <DataTableBlock
             key={section.id}
             section={section}
-            dataDateLabel={dataDateLabel}
             fallbackSourceTable={fallbackSourceTable}
             onOpenRecordId={onOpenRecordId}
             onOpenCatalogTable={(tableName) => onOpenCatalogDrawer(tableName)}
@@ -132,22 +124,44 @@ function ExtraDashboardTablesSection({
   );
 }
 
+/** Tables with no chart of their own, one click away so they never lead the page. */
+function PlainTablesSection({
+  tables,
+  onOpenRecordId,
+  onOpenCatalogDrawer,
+  fallbackSourceTable,
+}: {
+  tables: InsightDashboard['tables'];
+  onOpenRecordId: (id: string) => void;
+  onOpenCatalogDrawer: (tableName?: string, trailId?: string) => void;
+  fallbackSourceTable?: string;
+}) {
+  if (tables.length === 0) return null;
+  return (
+    <ShowTheData description={tables.map((section) => section.title).join(' · ')}>
+      {tables.map((section) => (
+        <DataTableBlock
+          key={section.id}
+          section={section}
+          fallbackSourceTable={fallbackSourceTable}
+          onOpenRecordId={onOpenRecordId}
+          onOpenCatalogTable={(tableName) => onOpenCatalogDrawer(tableName)}
+          onInspectTrail={(trailId) => onOpenCatalogDrawer(undefined, trailId)}
+        />
+      ))}
+    </ShowTheData>
+  );
+}
+
 export function InsightDashboardView({
   insight,
+  staleData = null,
+  missingParts = [],
   explorer,
   onExplore,
-  searchQuery,
-  onSearchQueryChange,
   onSubmitSearch,
-  onOpenInsight,
-  onOpenTopic,
-  onOpenArchetype,
-  onBack,
-  backLabel,
   onOpenCatalogDrawer,
   liveDdkIndex,
-  allInsights = [],
-  omitShellHeading = false,
 }: InsightDashboardViewProps) {
   const [csvSaved, setCsvSaved] = useState(false);
   const [csvStatus, setCsvStatus] = useState<{ kind: 'ok' | 'error'; message: string } | null>(null);
@@ -169,10 +183,18 @@ export function InsightDashboardView({
       : cleanHeadline && cleanHeadline.toLowerCase() !== stableTitle.toLowerCase()
         ? cleanHeadline
         : '';
+  const leadInsight =
+    cleanHeadline.toLowerCase() === stableTitle.toLowerCase() ? '' : cleanHeadline;
 
-  const visualTables = insight.tables.filter((section) => Boolean(section.visual));
-  const primaryVisualTables = visualTables.slice(0, 2);
-  const extraVisualTables = visualTables.slice(2);
+  const { visualTables, primaryVisualTables, extraVisualTables, plainTables } = useMemo(() => {
+    const visual = insight.tables.filter((section) => section.visual);
+    return {
+      visualTables: visual,
+      primaryVisualTables: visual.slice(0, 2),
+      extraVisualTables: visual.slice(2),
+      plainTables: insight.tables.filter((section) => !section.visual && section.rows.length > 0),
+    };
+  }, [insight.tables]);
   const allExtrasOpen =
     extraVisualTables.length > 0 &&
     extraVisualTables.every((s) => expandedExtraTables.has(s.id));
@@ -190,12 +212,6 @@ export function InsightDashboardView({
     stat.targetSectionId && !visualTableIds.has(stat.targetSectionId)
       ? { ...stat, targetSectionId: 'dashboard-live-explorer' }
       : stat
-  );
-
-  const hasScorecards = Boolean(
-    insight.scorecards &&
-      insight.scorecards.length > 0 &&
-      insight.scorecardSectionTitle
   );
 
   function handleOpenRecordId(queryOrId: string) {
@@ -221,144 +237,144 @@ export function InsightDashboardView({
     }
   }
 
-  function handleChartFilterSelect(filterValue: string) {
-    const cleaned = filterValue.trim();
-    if (!cleaned) return;
-    onExplore({
-      query: cleaned,
-      filter: 'all',
-      tab: explorer?.tab,
-      page: 1,
-    });
+  // A bar filters the records only when the server says exactly which ones it stands for
+  function handleExploreFilter(filter: Partial<ExplorerRequest>) {
+    onExplore({ query: '', filter: 'all', page: 1, ...filter });
     jumpToSectionById('dashboard-live-explorer');
   }
 
+  // Said once, in the page header: every figure on the page comes from the same catalog
   const dataDateLabel = formatCatalogUpdatedLabel(insight.updatedDate);
   const primarySourceTable = insight.ddkTables[0]?.tableName;
 
   return (
-    <DashboardShell
-      backLabel={backLabel}
-      onBack={onBack}
-      searchQuery={searchQuery}
-      onSearchQueryChange={onSearchQueryChange}
-      onSubmitSearch={onSubmitSearch}
-      onSelectInsight={onOpenInsight}
-      onSelectTopic={onOpenTopic}
-      onSelectArchetype={onOpenArchetype}
-      insights={allInsights}
-      kickerText={stableKicker}
-      kickerClassName="text-ink-secondary"
-      metaItems={[]}
-      dataAsOfLabel={dataDateLabel}
-      defaultSourceTable={primarySourceTable}
-      layoutMode={hasScorecards ? 'two-column' : 'full-width'}
-      title={stableTitle}
-      subtitle={resolvedSubtitle}
-      atAGlance={buildDashboardAtAGlance({
-        id: insight.id,
-        title: stableTitle,
-        stats: normalizedStats,
-        updatedDate: insight.updatedDate,
-        fallbackSummary: resolvedSubtitle,
-      })}
-      primaryActionLabel="Explore records"
-      primaryActionTargetId="dashboard-live-explorer"
-      onOpenCatalogDrawer={() => onOpenCatalogDrawer()}
-      csvLabel="Download key figures"
-      onExportCsv={insight.stats.length > 0 ? handleExportCsv : undefined}
-      csvSaved={csvSaved}
-      csvStatus={csvStatus}
-      stats={normalizedStats}
-      omitShellHeading={omitShellHeading}
-      mainColumn={
-        <>
-          <ComparisonChartBlock
-            key={`${insight.id}-comparison`}
-            chart={insight.comparisonChart}
-            dataDateLabel={dataDateLabel}
-            fallbackSourceTable={primarySourceTable}
-            onOpenRecordId={handleOpenRecordId}
-            onOpenCatalogTable={(tableName) => onOpenCatalogDrawer(tableName)}
-            onFilterSelect={handleChartFilterSelect}
-          />
+    <>
+      {staleData && (
+        <StaleDataBanner asOf={staleData.asOf} sources={staleData.sources} className="mt-4" />
+      )}
+      {missingParts.length > 0 && (
+        <Notice tone="warn" className="mt-4">
+          {missingParts.map((name) => `“${name}”`).join(' and ')} could not be loaded right now, so{' '}
+          {missingParts.length === 1 ? 'its' : 'their'} figures and tables are missing from this page.
+        </Notice>
+      )}
+      <DashboardShell
+        kickerText={stableKicker}
+        kickerClassName="text-ink-secondary"
+        metaItems={[]}
+        dataAsOfLabel={dataDateLabel}
+        defaultSourceTable={primarySourceTable}
+        layoutMode="full-width"
+        title={stableTitle}
+        subtitle={resolvedSubtitle}
+        leadInsight={leadInsight}
+        atAGlance={buildDashboardAtAGlance({
+          id: insight.id,
+          title: stableTitle,
+          stats: normalizedStats,
+          headline: leadInsight,
+          fallbackSummary: resolvedSubtitle,
+        })}
+        primaryActionLabel="Explore records"
+        primaryActionTargetId="dashboard-live-explorer"
+        onOpenCatalogDrawer={() => onOpenCatalogDrawer()}
+        csvLabel="Download key figures"
+        onExportCsv={insight.stats.length > 0 ? handleExportCsv : undefined}
+        csvSaved={csvSaved}
+        csvStatus={csvStatus}
+        stats={normalizedStats}
+        mainColumn={
+          <>
+            <ComparisonChartBlock
+              key={`${insight.id}-comparison`}
+              chart={insight.comparisonChart}
+              fallbackSourceTable={primarySourceTable}
+              onOpenRecordId={handleOpenRecordId}
+              onOpenCatalogTable={(tableName) => onOpenCatalogDrawer(tableName)}
+              onExploreFilter={handleExploreFilter}
+            />
 
-          {insight.moneyItems &&
-            insight.moneyItems.length > 0 &&
-            insight.moneySectionTitle && (
-              <ProportionalBarBlock
-                key={`${insight.id}-money`}
-                title={insight.moneySectionTitle}
-                note={insight.moneySectionNote ?? ''}
-                items={insight.moneyItems}
-                dataDateLabel={dataDateLabel}
+            {insight.moneyItems &&
+              insight.moneyItems.length > 0 &&
+              insight.moneySectionTitle && (
+                <ProportionalBarBlock
+                  key={`${insight.id}-money`}
+                  title={insight.moneySectionTitle}
+                  note={insight.moneySectionNote ?? ''}
+                  items={insight.moneyItems}
+                />
+              )}
+
+            {primaryVisualTables.map((section) => (
+              <DataTableBlock
+                key={`${insight.id}-${section.id}`}
+                section={section}
+                fallbackSourceTable={primarySourceTable}
+                onOpenRecordId={handleOpenRecordId}
+                onOpenCatalogTable={(tableName) =>
+                  onOpenCatalogDrawer(tableName)
+                }
+                onInspectTrail={(trailId) =>
+                  onOpenCatalogDrawer(undefined, trailId)
+                }
+              />
+            ))}
+
+            <ExtraDashboardTablesSection
+              extraVisualTables={extraVisualTables}
+              expandedExtraTables={expandedExtraTables}
+              allExtrasOpen={allExtrasOpen}
+              onToggleAll={() =>
+                setExpandedExtraTables(
+                  allExtrasOpen ? new Set() : new Set(extraVisualTables.map((s) => s.id))
+                )
+              }
+              onExpandOne={(id) =>
+                setExpandedExtraTables((prev) => {
+                  const next = new Set(prev);
+                  next.add(id);
+                  return next;
+                })
+              }
+              onOpenRecordId={handleOpenRecordId}
+              onOpenCatalogDrawer={onOpenCatalogDrawer}
+              fallbackSourceTable={primarySourceTable}
+            />
+
+            <PlainTablesSection
+              key={`${insight.id}-plain-tables`}
+              tables={plainTables}
+              onOpenRecordId={handleOpenRecordId}
+              onOpenCatalogDrawer={onOpenCatalogDrawer}
+              fallbackSourceTable={primarySourceTable}
+            />
+
+            <UnifiedLiveExplorerBlock
+              key={insight.id}
+              insightId={insight.id}
+              submitted={explorer}
+              onExplore={onExplore}
+              onOpenCatalogTable={(tableName) => onOpenCatalogDrawer(tableName)}
+            />
+          </>
+        }
+        sideRail={
+          <>
+            {insight.scorecards && insight.scorecards.length > 0 && insight.scorecardSectionTitle && (
+              <ScorecardListBlock
+                title={insight.scorecardSectionTitle}
+                scorecards={insight.scorecards}
               />
             )}
 
-          {primaryVisualTables.map((section) => (
-            <DataTableBlock
-              key={`${insight.id}-${section.id}`}
-              section={section}
-              dataDateLabel={dataDateLabel}
-              fallbackSourceTable={primarySourceTable}
-              onOpenRecordId={handleOpenRecordId}
-              onOpenCatalogTable={(tableName) =>
-                onOpenCatalogDrawer(tableName)
-              }
-              onInspectTrail={(trailId) =>
-                onOpenCatalogDrawer(undefined, trailId)
-              }
+            <CatalogTablesBlock
+              tables={insight.ddkTables}
+              liveDdkIndex={liveDdkIndex}
+              onOpenCatalogDrawer={(tableName) => onOpenCatalogDrawer(tableName)}
             />
-          ))}
-
-          <ExtraDashboardTablesSection
-            extraVisualTables={extraVisualTables}
-            expandedExtraTables={expandedExtraTables}
-            allExtrasOpen={allExtrasOpen}
-            onToggleAll={() =>
-              setExpandedExtraTables(
-                allExtrasOpen ? new Set() : new Set(extraVisualTables.map((s) => s.id))
-              )
-            }
-            onExpandOne={(id) =>
-              setExpandedExtraTables((prev) => {
-                const next = new Set(prev);
-                next.add(id);
-                return next;
-              })
-            }
-            onOpenRecordId={handleOpenRecordId}
-            onOpenCatalogDrawer={onOpenCatalogDrawer}
-            dataDateLabel={dataDateLabel}
-            fallbackSourceTable={primarySourceTable}
-          />
-
-          <UnifiedLiveExplorerBlock
-            key={insight.id}
-            insightId={insight.id}
-            submitted={explorer}
-            dataDateLabel={dataDateLabel}
-            onExplore={onExplore}
-            onOpenCatalogTable={(tableName) => onOpenCatalogDrawer(tableName)}
-          />
-        </>
-      }
-      sideRail={
-        <>
-          {hasScorecards && insight.scorecards && insight.scorecardSectionTitle && (
-            <ScorecardListBlock
-              title={insight.scorecardSectionTitle}
-              scorecards={insight.scorecards}
-            />
-          )}
-
-          <CatalogTablesBlock
-            tables={insight.ddkTables}
-            liveDdkIndex={liveDdkIndex}
-            onOpenCatalogDrawer={(tableName) => onOpenCatalogDrawer(tableName)}
-          />
-        </>
-      }
-    />
+          </>
+        }
+      />
+    </>
   );
 }

@@ -1,17 +1,29 @@
 import { useCallback, useEffect, useState } from 'react';
 
+const PREFIX_SLUG_MAX_CHARS = 20;
+
+function shortHash(text: string): string {
+  let hash = 5381;
+  for (let i = 0; i < text.length; i += 1) {
+    hash = ((hash * 33) ^ text.charCodeAt(i)) >>> 0;
+  }
+  return hash.toString(36).slice(0, 5).padStart(5, '0');
+}
+
 /**
- * Converts an arbitrary section/table identifier into a short, deterministic
- * URL query-parameter namespace so multiple tables on the same page never
- * collide (e.g., "agency-oira-rules" -> "tb_agency_oira_rules_").
+ * Converts a section or table identifier into a short, deterministic URL
+ * parameter prefix (e.g., "agency-oira-rules" -> "tb_agency_oira_rules_").
+ * An id that is too long, or that loses characters on the way, also gets a
+ * hash of the full id, so two tables on one page do not share a prefix.
  */
 export function makeWidgetParamPrefix(rawId: string, prefix = 'tb'): string {
-  const slug = rawId
+  const fullSlug = rawId
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '_')
-    .replace(/^_+|_+$/g, '')
-    .slice(0, 20);
-  return `${prefix}_${slug || 't'}_`;
+    .replace(/^_+|_+$/g, '');
+  const slug = fullSlug.slice(0, PREFIX_SLUG_MAX_CHARS) || 't';
+  const isLossless = slug === rawId.replace(/-/g, '_');
+  return isLossless ? `${prefix}_${slug}_` : `${prefix}_${slug}_${shortHash(rawId)}_`;
 }
 
 export function readHashQueryParams(rawHash?: string): Map<string, string> {
@@ -49,7 +61,7 @@ export function writeHashQueryParams(
   try {
     window.history.replaceState(window.history.state, '', nextHash);
   } catch {
-    // Restricted iframe fallback when replaceState is unavailable
+    // Expected: restricted iframe fallback when replaceState is unavailable
     window.location.hash = nextHash;
   }
 }
@@ -85,16 +97,19 @@ export function useUrlWidgetParam(
   key: string,
   defaultValue = ''
 ): [string, (next: string) => void] {
-  const [value, setValueState] = useState<string>(() => {
-    const existing = readHashQueryParams().get(key);
-    return existing !== undefined && existing !== '' ? existing : defaultValue;
-  });
+  const readFromUrl = () => readHashQueryParams().get(key) || defaultValue;
+  const [state, setState] = useState(() => ({ key, value: readFromUrl() }));
+  let value = state.value;
+  if (state.key !== key) {
+    // The component now shows another table: take that table's value, not the old one
+    value = readFromUrl();
+    setState({ key, value });
+  }
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const syncFromHash = () => {
-      const existing = readHashQueryParams().get(key);
-      setValueState(existing !== undefined && existing !== '' ? existing : defaultValue);
+      setState({ key, value: readHashQueryParams().get(key) || defaultValue });
     };
     window.addEventListener('popstate', syncFromHash);
     return () => window.removeEventListener('popstate', syncFromHash);
@@ -102,7 +117,7 @@ export function useUrlWidgetParam(
 
   const setValue = useCallback(
     (next: string) => {
-      setValueState(next);
+      setState({ key, value: next });
       writeHashQueryParams({ [key]: next === defaultValue ? null : next });
     },
     [key, defaultValue]

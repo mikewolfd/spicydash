@@ -7,7 +7,6 @@ import { courtDocketsStream } from './streams/courtDocketsStream.ts';
 import { executiveOrdersStream } from './streams/executiveOrdersStream.ts';
 import { faraPrincipalsStream } from './streams/faraPrincipalsStream.ts';
 import { fccStream } from './streams/fccStream.ts';
-import { fecMattersStream } from './streams/fecMattersStream.ts';
 import { gaoRecommendationsStream } from './streams/gaoRecommendationsStream.ts';
 import { oiraStream } from './streams/oiraStream.ts';
 import { policyStatementsStream } from './streams/policyStatementsStream.ts';
@@ -17,6 +16,9 @@ import { senateDisclosuresStream } from './streams/senateDisclosuresStream.ts';
 /**
  * Exhaustive compile-time registry of live activity streams.
  * Adding an ActivityStreamId without a corresponding definition is a type error.
+ *
+ * FEC legal matters are not here: the published records carry only a reporting
+ * year for some fines and no event date, so none can be placed on a dated feed.
  */
 export const ACTIVITY_STREAM_REGISTRY: Record<
   ActivityStreamId,
@@ -29,7 +31,6 @@ export const ACTIVITY_STREAM_REGISTRY: Record<
   'court-dockets': courtDocketsStream,
   'scdb-cases': scdbCasesStream,
   'senate-disclosures': senateDisclosuresStream,
-  'fec-matters': fecMattersStream,
   'fara-principals': faraPrincipalsStream,
   'gao-recommendations': gaoRecommendationsStream,
   'committee-reports': committeeReportsStream,
@@ -43,7 +44,6 @@ export const ACTIVITY_STREAM_ORDER: readonly ActivityStreamId[] = [
   'court-dockets',
   'scdb-cases',
   'senate-disclosures',
-  'fec-matters',
   'fara-principals',
   'gao-recommendations',
   'committee-reports',

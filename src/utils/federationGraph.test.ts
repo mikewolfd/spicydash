@@ -1,6 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  buildFederationRecursiveCteSql,
   findDirectFederationLinks,
   findFederationRoute,
   hasWhenConflict,
@@ -144,7 +145,7 @@ describe('federationGraph', () => {
     assert.equal(n2?.alias, 'organizations');
   });
 
-  it('finds multi-hop bidirectional routes across 4 catalogs and emits executable DuckDB SQL', () => {
+  it('finds multi-hop bidirectional routes across 4 catalogs and emits the full DuckDB SQL and Python for it', () => {
     const graph = parseFederationRecordGraph(SAMPLE_FEDERATION, SAMPLE_RECORD_GRAPH);
     const route = findFederationRoute(
       graph,
@@ -164,9 +165,57 @@ describe('federationGraph', () => {
     assert.equal(route.hops[1].direction, 'reverse');
     assert.deepEqual(route.hops[1].fromFields, ['agency_code']);
     assert.deepEqual(route.hops[1].toFields, ['source_value']);
-    assert.match(route.duckdbSql, /read_parquet\('https:\/\/congressional-data\.spicygov\.ai\/organizations\.parquet'\)/);
-    assert.match(route.duckdbSql, /ON t1\."agency_code" = t2\."source_value"/);
-    assert.match(route.pythonPolars, /pl\.scan_parquet/);
+    assert.equal(
+      route.duckdbSql,
+      `-- Route across catalogs (3 hops)
+-- spicyentities.organization-crosswalk -> spicygov.agency-stats -> refspec.agency-anchors -> congressional-tech.organizations
+INSTALL httpfs; LOAD httpfs;
+SELECT
+  t0."agency_code" AS hop_1_from_1,
+  t1."agency_code" AS hop_1_to_1,
+  t1."agency_code" AS hop_2_from_1,
+  t2."source_value" AS hop_2_to_1,
+  t2."anchor" AS hop_3_from_1,
+  t3."anchor" AS hop_3_to_1,
+  count(*) AS matching_rows
+FROM read_parquet('https://data.spicygov.ai/org_crosswalk.parquet') AS t0
+JOIN read_parquet('https://data.spicygov.ai/agency_stats.parquet') AS t1
+  ON t0."agency_code" = t1."agency_code"
+JOIN read_parquet('https://data.spicygov.ai/agency_anchors.parquet') AS t2
+  ON t1."agency_code" = t2."source_value"
+JOIN read_parquet('https://congressional-data.spicygov.ai/organizations.parquet') AS t3
+  ON t2."anchor" = t3."anchor"
+GROUP BY ALL
+ORDER BY matching_rows DESC
+LIMIT 25;`
+    );
+    // Hop 2 starts from the right-hand key of hop 1, which a plain Polars join would have dropped.
+    assert.equal(
+      route.pythonPolars,
+      `import polars as pl
+
+# Start: spicyentities.organization-crosswalk
+t0 = pl.scan_parquet("https://data.spicygov.ai/org_crosswalk.parquet").select(pl.all().name.prefix("t0."))
+df = t0
+
+# Hop 1: spicyentities.organization-crosswalk -> spicygov.agency-stats
+t1 = pl.scan_parquet("https://data.spicygov.ai/agency_stats.parquet").select(pl.all().name.prefix("t1."))
+df = df.join(t1, left_on=["t0.agency_code"], right_on=["t1.agency_code"], how="inner", coalesce=False)
+
+# Hop 2: spicygov.agency-stats -> refspec.agency-anchors
+t2 = pl.scan_parquet("https://data.spicygov.ai/agency_anchors.parquet").select(pl.all().name.prefix("t2."))
+df = df.join(t2, left_on=["t1.agency_code"], right_on=["t2.source_value"], how="inner", coalesce=False)
+
+# Hop 3: refspec.agency-anchors -> congressional-tech.organizations
+t3 = pl.scan_parquet("https://congressional-data.spicygov.ai/organizations.parquet").select(pl.all().name.prefix("t3."))
+df = df.join(t3, left_on=["t2.anchor"], right_on=["t3.anchor"], how="inner", coalesce=False)
+
+result = df.head(25).collect()
+print(result)`
+    );
+    // The shell sees one quoted argument: every quote inside the SQL is escaped.
+    const [, argument] = route.cliCommand.match(/^duckdb -c "(.*)"$/) ?? [];
+    assert.ok(argument && !/(?<!\\)"/.test(argument), route.cliCommand);
   });
 
   it('rejects routes that violate intermediate `when` condition conflicts or `nulls: reject`', () => {
@@ -193,5 +242,20 @@ describe('federationGraph', () => {
     const links = findDirectFederationLinks(graph, 'agency_stats');
     assert.equal(links.length, 2);
     assert.equal(links.every((l) => l.edge.isCrossCatalog), true);
+  });
+
+  it('filters the table that a condition belongs to', () => {
+    const graph = parseFederationRecordGraph(SAMPLE_FEDERATION, SAMPLE_RECORD_GRAPH);
+    const route = findFederationRoute(graph, 'spicyentities.entity-identifiers', 'spicygov.members', 2);
+    assert.match(route.pythonPolars, /^df = df\.filter\(pl\.col\("t0\.entity_kind"\) == "person"\)$/m);
+    assert.match(route.duckdbSql, /^WHERE t0\."entity_kind" = 'person'$/m);
+  });
+
+  it('gives no route query when the address of the record graph is unknown', () => {
+    const ends = { fromCatalogId: 'refspec', fromAlias: 'agency-anchors', toCatalogId: 'spicygov', toAlias: 'members' };
+    assert.equal(buildFederationRecursiveCteSql(ends), '');
+    const sql = buildFederationRecursiveCteSql({ ...ends, graphUrl: 'https://data.spicygov.ai/record-graph.json' });
+    assert.match(sql, /'https:\/\/data\.spicygov\.ai\/record-graph\.json'/);
+    assert.doesNotMatch(sql, /all \d+ catalogs/);
   });
 });

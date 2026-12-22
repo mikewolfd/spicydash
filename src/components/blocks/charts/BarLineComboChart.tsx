@@ -18,17 +18,10 @@ export interface BarLineComboChartProps {
 
 function renderBarLineInspector(params: {
   activePoint: ComparisonPoint | null;
-  pointCount: number;
   onOpenPoint?: (pt: ComparisonPoint) => void;
 }) {
-  const { activePoint, pointCount, onOpenPoint } = params;
-  if (!activePoint) {
-    return (
-      <div className="font-sans text-xs text-ink-muted">
-        Tap or press Enter on any bar to inspect exact values{pointCount > 1 ? ', or use arrow keys to move across periods.' : '.'}
-      </div>
-    );
-  }
+  const { activePoint, onOpenPoint } = params;
+  if (!activePoint) return null;
   const canOpen =
     Boolean(activePoint.destination && activePoint.destination.kind !== 'none') ||
     Boolean(activePoint.targetRecordId);
@@ -184,7 +177,6 @@ export function BarLineComboChart({
   const {
     width,
     height,
-    padL,
     padT,
     padB,
     plotH,
@@ -234,7 +226,6 @@ export function BarLineComboChart({
       chartVariant={chart.variant ?? 'bar-line-combo'}
       inspector={renderBarLineInspector({
         activePoint,
-        pointCount: chart.points.length,
         onOpenPoint: openPointRecord,
       })}
       inspectorOpen={activePoint !== null}

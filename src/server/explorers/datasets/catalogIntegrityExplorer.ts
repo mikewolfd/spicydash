@@ -1,10 +1,7 @@
-import { queryLifecycleTimeline } from '../../graph/graphQueries.ts';
-import {
-  buildLifecycleExplorerDataset,
-  type ExplorerDataset,
-} from '../explorerCore.ts';
+import { getMultiCatalogData } from '../../graph/graphStore.ts';
+import type { ExplorerDataset } from '../explorerCore.ts';
+import { buildLifecycleExplorerDataset, collectEntityChanges } from '../lifecycleExplorer.ts';
 
 export async function loadCatalogIntegrityExplorer(): Promise<ExplorerDataset> {
-  const res = await queryLifecycleTimeline('', 250, 'entities');
-  return buildLifecycleExplorerDataset(res, 'entities');
+  return buildLifecycleExplorerDataset(collectEntityChanges(await getMultiCatalogData()), 'entities');
 }

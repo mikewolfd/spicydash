@@ -2,12 +2,13 @@ import type { DdkTableRef } from '../types/navigation';
 import type {
   CatalogRelationship,
   FederationGraphPayload,
-  LiveCatalogGraph,
+  FederationNodeSummary,
   LiveDdkIndex,
   PrecomputedTrail,
 } from '../types/catalog';
 import {
   buildCatalogJoinSnippets,
+  buildPythonTableQuery,
   buildTableSnippets,
   duckDbTableFilter,
 } from './ddkBridge';
@@ -51,6 +52,16 @@ export interface DrawerSnippets {
   icebergMetadataUrl?: string;
 }
 
+/** One key for a join however it is written: always "this table's field = the other table's field". */
+function joinPairKey(peerKey: string, localFields: string[], peerFields: string[]): string {
+  const pairs = localFields.map((field, i) => `${field}=${peerFields[i] ?? ''}`).sort();
+  return `${peerKey}:${pairs.join(',')}`;
+}
+
+const formatJoinKeys = (localFields: string[], peerFields: string[]): string =>
+  `${localFields.join(', ')} = ${peerFields.join(', ')}`;
+
+/** Every distinct join from the selected table, cross-catalog links first. */
 export function buildUnifiedDrawerJoins(
   federationLinks: DirectFederationLink[],
   catalogRelationships: CatalogRelationship[],
@@ -58,11 +69,10 @@ export function buildUnifiedDrawerJoins(
 ): UnifiedDrawerJoin[] {
   const items: UnifiedDrawerJoin[] = [];
   const seenPairs = new Set<string>();
+  const isRepeat = (pairKey: string) => seenPairs.size === seenPairs.add(pairKey).size;
 
   federationLinks.forEach((link, idx) => {
-    const pairKey = `${link.peerNode.key}:${link.localFields.join(',')}=${link.peerFields.join(',')}`;
-    if (seenPairs.has(pairKey)) return;
-    seenPairs.add(pairKey);
+    if (isRepeat(joinPairKey(link.peerNode.key, link.localFields, link.peerFields))) return;
     items.push({
       id: `fed:${link.edge.id}:${link.direction}`,
       kind: 'federation',
@@ -71,7 +81,7 @@ export function buildUnifiedDrawerJoins(
         ? `${link.peerNode.catalogId}.${link.peerNode.alias}`
         : link.peerNode.alias,
       peerCatalog: link.peerNode.catalogId,
-      joinKeysLabel: `${link.localFields.join(', ')} = ${link.peerFields.join(', ')}`,
+      joinKeysLabel: formatJoinKeys(link.localFields, link.peerFields),
       meaning: link.edge.isCrossCatalog
         ? `Cross-catalog bridge to ${formatDrawerCatalogLabel(link.peerNode.catalogId)} (${link.peerNode.datasetTitle})`
         : link.peerNode.datasetTitle,
@@ -80,25 +90,43 @@ export function buildUnifiedDrawerJoins(
   });
 
   catalogRelationships.forEach((rel, idx) => {
-    const peer =
-      rel.sourceTable === selectedTable ? rel.targetTable : rel.sourceTable;
-    const normPeer = `spicygov.${peer.replace(/_/g, '-')}`;
-    const pairKey = `${normPeer}:${rel.sourceFields.join(',')}=${rel.targetFields.join(',')}`;
-    if (seenPairs.has(pairKey)) return;
-    seenPairs.add(pairKey);
+    const isSource = rel.sourceTable === selectedTable;
+    const peer = isSource ? rel.targetTable : rel.sourceTable;
+    const localFields = isSource ? rel.sourceFields : rel.targetFields;
+    const peerFields = isSource ? rel.targetFields : rel.sourceFields;
+    if (isRepeat(joinPairKey(`spicygov.${peer.replace(/_/g, '-')}`, localFields, peerFields))) return;
     items.push({
       id: `cat:${rel.id}`,
       kind: 'catalog',
       isCrossCatalog: false,
       peerLabel: peer,
       peerCatalog: 'spicygov',
-      joinKeysLabel: `${rel.sourceFields.join(', ')} = ${rel.targetFields.join(', ')}`,
+      joinKeysLabel: formatJoinKeys(localFields, peerFields),
       meaning: rel.meaning,
       catalogRelIndex: idx,
     });
   });
 
-  return items.slice(0, 12);
+  return items;
+}
+
+/** SQL, Python and curl for one published file, with the same record filter in the SQL and the Python. */
+function buildSingleFileSnippets(
+  node: FederationNodeSummary,
+  table: DdkTableRef | undefined
+): Pick<DrawerSnippets, 'duckdb' | 'python' | 'cli'> {
+  const filter = table ? duckDbTableFilter(table) : '';
+  const query = ['SELECT *', `FROM read_parquet(\n  '${node.location}'\n)`, filter, 'LIMIT 100']
+    .filter(Boolean)
+    .join('\n');
+  return {
+    duckdb: `-- Pull "${node.key}" (${node.catalogTitle}) over HTTPS\nINSTALL httpfs; LOAD httpfs;\n\n${query};`,
+    python: buildPythonTableQuery(
+      table ?? { tableName: node.key, plainRole: '', filterHint: '' },
+      { parquetUrls: [node.location] }
+    ),
+    cli: `# Download the immutable Parquet file directly via curl\ncurl -L -o ${node.alias}.parquet \\\n  "${node.location}"`,
+  };
 }
 
 export interface BuildDrawerSnippetsArgs {
@@ -112,7 +140,6 @@ export interface BuildDrawerSnippetsArgs {
   selectedTable: string;
   liveDdkIndex: LiveDdkIndex | null;
   federationGraph: FederationGraphPayload | null;
-  liveCatalogGraph?: LiveCatalogGraph | null;
 }
 
 export function buildDrawerSnippets({
@@ -221,15 +248,12 @@ export function buildDrawerSnippets({
     : null;
   const single = buildTableSnippets(effectiveTables, selectedTable, liveDdkIndex);
   if (!single.isLiveUrl && resolvedFedNode?.location) {
-    const loc = resolvedFedNode.location;
-    const tblRef =
-      effectiveTables.find((t) => t.tableName === selectedTable) ??
-      effectiveTables[0];
     return {
-      duckdb: `-- Pull "${resolvedFedNode.key}" (${resolvedFedNode.catalogTitle}) over HTTPS\nINSTALL httpfs; LOAD httpfs;\n\nSELECT *\nFROM read_parquet(\n  '${loc}'\n)\n${tblRef ? duckDbTableFilter(tblRef) + '\n' : ''}LIMIT 100;`,
-      python: `import polars as pl\n\n# Stream public Parquet from ${resolvedFedNode.catalogTitle}\ndf = pl.scan_parquet("${loc}").limit(500).collect()\nprint(df.head())`,
-      cli: `# Download the immutable Parquet file directly via curl\ncurl -L -o ${resolvedFedNode.alias}.parquet \\\n  "${loc}"`,
-      parquetUrl: loc,
+      ...buildSingleFileSnippets(
+        resolvedFedNode,
+        effectiveTables.find((t) => t.tableName === selectedTable)
+      ),
+      parquetUrl: resolvedFedNode.location,
       icebergMetadataUrl: undefined,
       cte: activeTrail?.duckdbRecursiveCteSql ?? '',
     };
@@ -312,19 +336,19 @@ export function resolveDrawerTabState(
     ? [
         { id: 'duckdb', label: 'DuckDB SQL' },
         { id: 'cte', label: 'Recursive CTE' },
-        { id: 'python', label: 'Python (Polars)' },
+        { id: 'python', label: 'Python' },
         { id: 'cli', label: 'curl or CLI' },
       ]
     : showPreviewTab
       ? [
           { id: 'preview', label: 'Preview and CSV' },
           { id: 'duckdb', label: 'DuckDB SQL' },
-          { id: 'python', label: 'Python (Polars)' },
+          { id: 'python', label: 'Python' },
           { id: 'cli', label: 'curl or CLI' },
         ]
       : [
           { id: 'duckdb', label: 'DuckDB SQL' },
-          { id: 'python', label: 'Python (Polars)' },
+          { id: 'python', label: 'Python' },
           { id: 'cli', label: 'curl or CLI' },
         ];
 
@@ -332,7 +356,7 @@ export function resolveDrawerTabState(
 }
 
 const TECHNICAL_COL_RE =
-  /(?:^__|(?:^|_)(?:hash|sha256|md5|uuid|guid|urn|etag|checksum|digest|fingerprint|printing_id|source_record_id|record_id|row_id|raw_json|raw_payload|metadata_json|payload|blob|snapshot_id|commit_sha|commit_id|release_id|ingest_id|ingested_at|extracted_at|loaded_at|batch_id|run_id|file_key|object_key|remote_key|source_key|row_hash|content_hash|canonical_id|entity_key|node_key|edge_key|subject_id|object_id|filing_uuid|package_id|document_id|external_native_id)$)/i;
+  /(?:^_|(?:^|_)(?:observation_id|locator|pointer|json|row_index|hash|sha256|md5|uuid|guid|urn|etag|checksum|digest|fingerprint|printing_id|source_record_id|record_id|row_id|raw_json|raw_payload|metadata_json|payload|blob|snapshot_id|commit_sha|commit_id|release_id|ingest\w*|extracted_at|loaded_at|batch_id|run_id|file_key|object_key|remote_key|source_key|row_hash|content_hash|canonical_id|entity_key|node_key|edge_key|subject_id|object_id|filing_uuid|package_id|document_id|external_native_id)$)/i;
 
 const HEX_OR_URN_VALUE_RE = /^(?:[0-9a-f]{24,64}|urn:[a-z0-9._:-]+|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
 

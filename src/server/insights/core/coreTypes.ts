@@ -1,6 +1,8 @@
 import type { InsightDashboard } from '../../../types/entities.ts';
 import type { DashboardSources } from '../../dashboardSources.ts';
 import type { CatalogManifestCache } from '../../manifestService.ts';
+import { formatIsoDate, formatUtcShortDate } from '../../../utils/civicPrimitives.ts';
+import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
 
 export const CORE_INSIGHT_IDS = [
   'insight-budget',
@@ -67,7 +69,9 @@ export interface CboCostEstimateRow {
 
 export interface LobbyQuarterlyRow {
   client_name?: string | null;
+  registrant_id?: string | null;
   registrant_name?: string | null;
+  filing_period?: string | null;
   filing_year?: number | bigint | string | null;
   selection_status?: string | null;
   income?: number | string | null;
@@ -82,6 +86,7 @@ export interface LobbyIssueRow {
 }
 
 export interface FecOutsideSpenderRow {
+  spender_id?: string | null;
   spender_name?: string | null;
   candidate_name?: string | null;
   support_oppose?: string | null;
@@ -96,6 +101,28 @@ export interface FecOutsideProfileRow {
   support_oppose?: string | null;
   total?: number | string | null;
   source_cycle?: number | string | null;
+}
+
+/** One line of the FEC bulk independent-expenditure file. */
+export interface FecIndependentExpenditureRow {
+  spender_native_id?: string | null;
+  spender_name?: string | null;
+  candidate_id?: string | null;
+  candidate_name?: string | null;
+  support_oppose_code?: string | null;
+  amount?: number | string | null;
+  report_number?: string | null;
+  /** The report that this one replaces, when it is an amendment. */
+  previous_report_number?: string | null;
+  source_cycle?: number | string | null;
+  receipt_date?: string | Date | null;
+}
+
+/** A committee's yearly finance report, used to check that a spender really exists. */
+export interface FecFinanceReportRow {
+  summary_type?: string | null;
+  source_cycle?: number | string | null;
+  committee_native_id?: string | null;
 }
 
 export interface OiraReviewRow {
@@ -187,7 +214,15 @@ export interface PersonIdentityDecisionRow {
   witness_package_id?: string | null;
 }
 
+export interface SenateDisclosureReportRow {
+  report_id?: string | null;
+  first_name?: string | null;
+  last_name?: string | null;
+  source_url?: string | null;
+}
+
 export interface SenateDisclosureTxRow {
+  report_id?: string | null;
   filing_year?: number | bigint | string | null;
   transaction_date?: string | Date | null;
   owner?: string | null;
@@ -197,14 +232,6 @@ export interface SenateDisclosureTxRow {
   amount_raw?: string | null;
   amount_lower_usd?: number | string | null;
   amount_upper_usd?: number | string | null;
-}
-
-export interface HouseDisclosureReportRow {
-  extraction_status?: string | null;
-  index_year?: number | bigint | string | null;
-  transaction_count?: number | bigint | string | null;
-  filer_name_raw?: string | null;
-  state_district_raw?: string | null;
 }
 
 export interface ScorecardPublisherRow {
@@ -262,70 +289,115 @@ export function toNum(v: unknown): number {
 }
 
 export function toIsoDate(v: string | Date | null | undefined): string {
-  if (!v) return '';
-  if (v instanceof Date) return v.toISOString().slice(0, 10);
-  return String(v).slice(0, 10);
+  return formatIsoDate(v);
 }
 
 export function formatShortDate(iso: string): string {
-  if (!iso || iso.length < 10) return iso || 'Recent';
-  const d = new Date(`${iso.slice(0, 10)}T12:00:00Z`);
-  if (Number.isNaN(d.getTime())) return iso.slice(0, 10);
-  return d.toLocaleDateString('en-US', {
-    month: 'short',
-    day: '2-digit',
-    year: 'numeric',
-    timeZone: 'UTC',
-  });
+  return formatUtcShortDate(iso, iso || 'Undated');
 }
 
+const BRACKETED_ACRONYM_RE = /^[("'\u2018\u201c[]+[A-Z0-9&]{2,6}[)"'\u2019\u201d\],.]+$/;
+
+/**
+ * Words and given names of two or three letters. Any other short word of an all-capitals name
+ * ("RA Capital", "PMI Mgmt.") is taken for initials and stays as filed.
+ */
+const SHORT_WORDS = new Set(
+  `
+  abe doe act ada add age aid air ali all am amy an ana and ann apt art as at ave bar bay be bee
+  ben big bin bio bob box boy bus by cal cap car che co com con cox ctr cty cut da dan day de
+  del dem des dev di do dog don dos dow dr dry du eco el elk elm en end era et eva eye far
+  fay fed for fox fun gas gay gem gen geo get go god gov gun gus guy hal hay her hi his ho
+  hon hot hub ian ibn ice ida if ike in inc ind inn int ira is its ivy jan jay jeb jet jim job
+  joe jon joy jr kai kay ken key kim kit la lab las law le lea lee leo les let liz los lot
+  lou low ltd lyn mac mae map mar mas max may me med meg mel men mfg mid min mr mrs ms my
+  nam nan nat ned net new no non nor not now oak of off oh oil ola old on one or org ost our
+  out owl own pam pan pat pay peg pen per pet pig pit por pro pub ram raw ray rd red rep rev
+  rex rio rob rod ron row roy run sal sam san sao sch sea see sen sid sin six sky so sol son
+  spa sr st sud sue sum sun sur svc tad tax tea ted ten the tim to tom top toy tri two twp
+  ty una und up use val van vet via vic von war way we web wes wet who win you zev zip zoe
+`.trim().split(/\s+/)
+);
+
+/**
+ * Whether one word of an all-capitals name must stay in capitals. The source gives no other
+ * hint, so only words that are not ordinary ones qualify: a letter-and-digit name (L3HARRIS),
+ * words of two or three letters that are in no word list, words without a vowel (BGR, SLF), and
+ * short ones set in brackets or quotes ('UDP').
+ */
+function isAcronymToken(token: string): boolean {
+  if (BRACKETED_ACRONYM_RE.test(token)) return true;
+  const core = token.replace(/^[^A-Z0-9]+|[^A-Z0-9]+$/g, '');
+  // "L3HARRIS" and "3M" are names; "1ST" and "20TH" are not.
+  if (/\d/.test(core)) return /[A-Z]/.test(core) && !/^\d+(?:ST|ND|RD|TH|S)$/.test(core);
+  const letters = core.replace(/[^A-Z]/g, '');
+  if (letters !== core.replace(/[.&]/g, '') || letters.length < 2) return false;
+  if (SHORT_WORDS.has(letters.toLowerCase()) || /^(?:MGMT|BLDG|DEPT|CORP|GRP)$/.test(letters)) return false;
+  return letters.length <= 3 || (letters.length <= 5 && !/[AEIOUY]/.test(letters));
+}
+
+/**
+ * Readable form of an organization name. Mixed-case names are kept as filed. A
+ * one-word name in capitals is also kept, because nothing says how to case it.
+ */
 export function titleCaseOrg(raw: string): string {
   const cleaned = raw.trim().replace(/\s+/g, ' ');
-  if (!cleaned) return 'Unknown organization';
-  const isAllCaps = cleaned === cleaned.toUpperCase() && /[A-Z]/.test(cleaned);
-  if (!isAllCaps) return cleaned;
-  const keepUpper = new Set([
-    'U.S.', 'U.S.A.', 'USA', 'PAC', 'LLC', 'INC', 'INC.', 'LLP', 'LP',
-    'CORP', 'CORP.', 'IRS', 'EPA', 'FTC', 'FDA', 'FAA', 'FCC', 'FERC',
-    'DOE', 'DOD', 'DHS', 'HHS', 'CMS', 'SMP', 'GOP', 'DNC', 'RNC',
-    'AFL-CIO', 'NRA', 'AARP', 'AI',
-  ]);
-  const lowerWords = new Set([
-    'of', 'and', 'for', 'the', 'in', 'on', 'to', 'at', 'by', 'a', 'an',
-  ]);
-  return cleaned
-    .split(' ')
-    .map((word, idx) => {
-      const upper = word.toUpperCase();
-      if (keepUpper.has(upper)) return upper;
-      const lower = word.toLowerCase();
-      if (idx > 0 && lowerWords.has(lower)) return lower;
-      return lower.charAt(0).toUpperCase() + lower.slice(1);
-    })
+  if (!cleaned) return 'Name unavailable';
+  if (cleaned !== cleaned.toUpperCase() || !/[A-Z]/.test(cleaned)) return cleaned;
+  if (!cleaned.includes(' ')) return cleaned;
+  const sourceTokens = cleaned.split(' ');
+  const titled = normalizeDisplayName(cleaned);
+  const tokens = titled.split(' ');
+  if (tokens.length !== sourceTokens.length) return titled;
+  return tokens
+    .map((token, i) => (isAcronymToken(sourceTokens[i]) ? sourceTokens[i] : token))
     .join(' ');
 }
 
+/** "PAXTON, WARREN KENNETH JR." as "Warren Kenneth Paxton Jr.", the order readers use. */
+export function candidateNameInOrder(raw: string): string {
+  const [surname, given = ''] = raw.split(',').map((part) => part.trim());
+  const suffix = given.match(/\s+((?:jr|sr|ii|iii|iv)\.?)$/i);
+  const firstNames = suffix ? given.slice(0, suffix.index) : given;
+  return normalizeDisplayName([firstNames, surname, suffix?.[1]].filter(Boolean).join(' '));
+}
+
+/** General issue areas, worded as on the Senate and House lobbying report form. */
 export const LDA_ISSUE_LABELS: Record<string, string> = {
-  TAX: 'Taxation and IRS policy',
-  BUD: 'Federal budget and appropriations',
-  TRD: 'Trade and tariffs',
-  HCR: 'Healthcare and pharmaceuticals',
-  DEF: 'Defense and national security',
-  ENG: 'Energy and nuclear power',
-  FIN: 'Banking and financial services',
-  MMM: 'Medicare and Medicaid',
-  TEC: 'Telecom and technology',
-  ENV: 'Environment and Superfund',
-  TRA: 'Transportation and infrastructure',
-  COM: 'Communications and media',
-  AGR: 'Agriculture and food',
-  EDU: 'Education policy',
-  NAT: 'Natural resources and public lands',
-  CPT: 'Copyright and intellectual property',
+  AGR: 'Agriculture',
+  AVI: 'Aviation/Airlines/Airports',
+  BAN: 'Banking',
+  BUD: 'Budget/Appropriations',
+  COM: 'Communications/Broadcasting/Radio/TV',
+  CPI: 'Computer Industry',
+  CPT: 'Copyright/Patent/Trademark',
+  CSP: 'Consumer Issues/Safety/Products',
+  DEF: 'Defense',
+  EDU: 'Education',
+  ENG: 'Energy/Nuclear',
+  ENV: 'Environment/Superfund',
+  FIN: 'Financial Institutions/Investments/Securities',
+  FOR: 'Foreign Relations',
+  FUE: 'Fuel/Gas/Oil',
+  GOV: 'Government Issues',
+  HCR: 'Health Issues',
+  HOM: 'Homeland Security',
+  HOU: 'Housing',
   IMM: 'Immigration',
-  LBR: 'Labor and workplace rules',
-  SCI: 'Science and AI research',
-  GOV: 'Government contracting',
+  INS: 'Insurance',
+  LBR: 'Labor Issues/Antitrust/Workplace',
+  MAN: 'Manufacturing',
+  MMM: 'Medicare/Medicaid',
+  NAT: 'Natural Resources',
+  PHA: 'Pharmacy',
+  RET: 'Retirement',
+  SCI: 'Science/Technology',
+  SMB: 'Small Business',
+  TAX: 'Taxation/Internal Revenue Code',
+  TEC: 'Telecommunications',
+  TRA: 'Transportation',
+  TRD: 'Trade (domestic/foreign)',
+  VET: 'Veterans',
 };
 
 export function cleanDrugBrand(raw: string): string {

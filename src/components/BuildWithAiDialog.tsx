@@ -14,7 +14,6 @@ interface BuildWithAiDialogProps {
   open: boolean;
   onClose: () => void;
   liveDdkIndex: LiveDdkIndex | null;
-  triggerRef?: React.RefObject<HTMLButtonElement | null>;
 }
 
 export function BuildWithAiDialog({
@@ -43,9 +42,8 @@ export function BuildWithAiDialog({
       buildAiCodingPrompt({
         question,
         catalogDdkUrl: liveDdkIndex?.catalogDdkUrl,
-        releaseShortId: liveDdkIndex?.releaseShortId,
       }),
-    [question, liveDdkIndex?.catalogDdkUrl, liveDdkIndex?.releaseShortId]
+    [question, liveDdkIndex?.catalogDdkUrl]
   );
 
   useEffect(() => {

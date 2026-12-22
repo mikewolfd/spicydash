@@ -1,6 +1,8 @@
 import { ArrowLeft, Home } from 'lucide-react';
 import type { EntityArchetypeId } from '../types/navigation';
 import type { InsightDashboard, TopicLens } from '../types/entities';
+import { findCloseMatches, withGeneralQuestions } from '../utils/pageNextQuestions';
+import { BackButton } from './PageToolbar';
 import { SearchBar } from './SearchBar';
 import { AsyncState } from './ui/AsyncState';
 import { Breadcrumb } from './ui/Breadcrumb';
@@ -10,6 +12,8 @@ import { NextQuestions } from './ui/NextQuestions';
 export interface NotFoundViewProps {
   heading: string;
   detail: string;
+  /** The part of the address that matched nothing; used to suggest pages with a similar name. */
+  missingName?: string;
   backLabel: string;
   onBack: () => void;
   onGoHome: () => void;
@@ -31,6 +35,7 @@ export interface NotFoundViewProps {
 export function NotFoundView({
   heading,
   detail,
+  missingName = '',
   backLabel,
   onBack,
   onGoHome,
@@ -44,6 +49,7 @@ export function NotFoundView({
   topics = [],
   omitShellHeading = false,
 }: NotFoundViewProps) {
+  const closeMatches = findCloseMatches(missingName, insights, topics);
   const card = (
     <AsyncState
       kind="not-found"
@@ -74,7 +80,7 @@ export function NotFoundView({
           insights={insights}
           topics={topics}
           variant="compact"
-          submitVariant="primary"
+          submitVariant="secondary"
         />
       </div>
     </AsyncState>
@@ -87,14 +93,7 @@ export function NotFoundView({
   return (
     <main className="mx-auto max-w-4xl px-4 sm:px-6 pt-8 pb-20 space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <button
-          type="button"
-          onClick={onBack}
-          className="inline-flex min-h-11 sm:min-h-9 items-center gap-1.5 text-sm font-medium text-ink-secondary hover:text-link cursor-pointer"
-        >
-          <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>{backLabel}</span>
-        </button>
+        <BackButton label={backLabel} onBack={onBack} />
       </div>
 
       <Breadcrumb
@@ -106,25 +105,10 @@ export function NotFoundView({
 
       {card}
 
-      <NextQuestions
-        questions={[
-          {
-            question: 'Browse all 26 research dashboards',
-            href: '#/dashboards',
-            hint: 'Organized into 7 plain-language subject groups.',
-          },
-          {
-            question: 'Explore all 32 official CRS policy areas',
-            href: '#/topics',
-            hint: 'See live bill counts and Congress trends by policy area.',
-          },
-          {
-            question: 'Check recent federal activity',
-            href: '#/activity',
-            hint: 'Rules, executive orders, bills, and filings.',
-          },
-        ]}
-      />
+      {closeMatches.length > 0 && (
+        <NextQuestions heading="Pages with a similar name" questions={closeMatches} />
+      )}
+      <NextQuestions questions={withGeneralQuestions([])} />
     </main>
   );
 }

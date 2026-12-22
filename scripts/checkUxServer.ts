@@ -1,10 +1,10 @@
 /**
- * Starts a local production `dist/` target for `scripts/check-ux.ts`.
+ * Starts the server of this checkout for the gates that need one.
  *
- * If a server is already responding on http://127.0.0.1:3000, serves static
- * built assets from `dist/` on an ephemeral port and reverse-proxies `/api/*`
- * to port 3000 (avoiding a second cold catalog load). Otherwise spawns a
- * temporary `NODE_ENV=production` Express server on an ephemeral port.
+ * It always starts a new process on a free port. A server that happens to run already
+ * (on port 3000, for example) may be an older build or another app, and would make the
+ * gates pass or fail for code that is not here. To test such a server on purpose, pass
+ * its address to the gate (`--base-url=...` or `SEARCH_BASE_URL`).
  */
 import { spawn, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
@@ -12,25 +12,8 @@ import http from 'node:http';
 import net from 'node:net';
 import path from 'node:path';
 
-const DIST_DIR = path.resolve(process.cwd(), 'dist');
-const DEFAULT_API_UPSTREAM = 'http://127.0.0.1:3000';
-
-const MIME_TYPES: Record<string, string> = {
-  '.html': 'text/html; charset=utf-8',
-  '.js': 'text/javascript; charset=utf-8',
-  '.mjs': 'text/javascript; charset=utf-8',
-  '.css': 'text/css; charset=utf-8',
-  '.json': 'application/json; charset=utf-8',
-  '.svg': 'image/svg+xml',
-  '.png': 'image/png',
-  '.jpg': 'image/jpeg',
-  '.jpeg': 'image/jpeg',
-  '.webp': 'image/webp',
-  '.woff2': 'font/woff2',
-  '.woff': 'font/woff',
-  '.ico': 'image/x-icon',
-  '.txt': 'text/plain; charset=utf-8',
-};
+const DIST_INDEX = path.resolve(process.cwd(), 'dist', 'index.html');
+const READY_TIMEOUT_MS = 240_000;
 
 export interface ProductionDistTarget {
   baseUrl: string;
@@ -38,213 +21,123 @@ export interface ProductionDistTarget {
   close: () => Promise<void>;
 }
 
-function isLocalHttpReachable(url: string, timeoutMs = 1500): Promise<boolean> {
-  return new Promise((resolve) => {
+export interface HttpReply {
+  status: number;
+  body: string;
+}
+
+/** One GET request; rejects when nothing answers in time. */
+export function httpGet(url: string, timeoutMs = 30_000): Promise<HttpReply> {
+  return new Promise((resolve, reject) => {
     const req = http.get(url, { timeout: timeoutMs }, (res) => {
-      res.resume();
-      resolve((res.statusCode ?? 500) < 500);
+      const chunks: Buffer[] = [];
+      res.on('data', (chunk: Buffer) => chunks.push(chunk));
+      res.on('end', () => resolve({ status: res.statusCode ?? 0, body: Buffer.concat(chunks).toString('utf8') }));
+      res.on('error', reject);
     });
-    req.on('timeout', () => {
-      req.destroy();
-      resolve(false);
-    });
-    req.on('error', () => {
-      resolve(false);
-    });
+    req.on('timeout', () => req.destroy(new Error(`Request timed out after ${timeoutMs}ms: ${url}`)));
+    req.on('error', reject);
   });
 }
 
-function readHealthReady(url: string, timeoutMs = 2000): Promise<{ reachable: boolean; ready: boolean }> {
-  return new Promise((resolve) => {
-    const req = http.get(url, { timeout: timeoutMs }, (res) => {
-      let body = '';
-      res.setEncoding('utf8');
-      res.on('data', (chunk) => {
-        body += chunk;
-      });
-      res.on('end', () => {
-        const status = res.statusCode ?? 500;
-        if (status === 404) {
-          resolve({ reachable: true, ready: true });
-          return;
-        }
-        if (status >= 500) {
-          resolve({ reachable: false, ready: false });
-          return;
-        }
-        try {
-          const parsed = JSON.parse(body) as { ready?: boolean };
-          resolve({ reachable: true, ready: Boolean(parsed.ready) });
-        } catch {
-          // Non-JSON response (e.g. HTML error or warming proxy) means preload is not ready yet.
-          resolve({ reachable: true, ready: false });
-        }
-      });
-    });
-    req.on('timeout', () => {
-      req.destroy();
-      resolve({ reachable: false, ready: false });
-    });
-    req.on('error', () => {
-      resolve({ reachable: false, ready: false });
-    });
-  });
-}
-
-async function waitForApiPreloadReady(
-  baseUrl: string,
-  timeoutMs = 120000,
-  isAborted?: () => boolean
-): Promise<void> {
-  const healthUrl = `${baseUrl}/api/health`;
-  const deadline = Date.now() + timeoutMs;
-  let loggedWaiting = false;
-  while (Date.now() < deadline) {
-    if (isAborted?.()) {
-      throw new Error('Temporary production server exited unexpectedly before becoming ready.');
-    }
-    const status = await readHealthReady(healthUrl);
-    if (status.reachable && status.ready) {
-      return;
-    }
-    if (!loggedWaiting) {
-      console.log(`Waiting for server preload (${healthUrl})...`);
-      loggedWaiting = true;
-    }
-    await new Promise((r) => setTimeout(r, 500));
+/** Status and parsed body; `body` is null when the reply is not JSON. */
+export async function httpGetJson<T>(url: string, timeoutMs?: number): Promise<{ status: number; body: T | null }> {
+  const reply = await httpGet(url, timeoutMs);
+  try {
+    return { status: reply.status, body: JSON.parse(reply.body) as T };
+  } catch {
+    // Expected: an HTML error page is not JSON; callers check for a null body.
+    return { status: reply.status, body: null };
   }
-  throw new Error(`Timed out waiting for server preload readiness at ${healthUrl}.`);
+}
+
+/** Ready only when the CivicLedger health route says so. A 404 or any other page is not ready. */
+export function isHealthReady(reply: HttpReply): boolean {
+  if (reply.status !== 200) return false;
+  try {
+    const health = JSON.parse(reply.body) as { ok?: unknown; ready?: unknown } | null;
+    return health?.ok === true && health.ready === true;
+  } catch {
+    // Expected: another app may answer with a web page.
+    return false;
+  }
+}
+
+export async function waitForServerReady(
+  baseUrl: string,
+  options: { timeoutMs?: number; exitReason?: () => string | null } = {}
+): Promise<void> {
+  const deadline = Date.now() + (options.timeoutMs ?? READY_TIMEOUT_MS);
+  let last = 'no answer';
+  while (Date.now() < deadline) {
+    const exited = options.exitReason?.();
+    if (exited) throw new Error(exited);
+    try {
+      const reply = await httpGet(`${baseUrl}/api/health`, 2_000);
+      if (isHealthReady(reply)) return;
+      last = `HTTP ${reply.status} ${reply.body.slice(0, 120)}`;
+    } catch (err) {
+      last = err instanceof Error ? err.message : String(err);
+    }
+    await new Promise((resolve) => setTimeout(resolve, 500));
+  }
+  throw new Error(`Server at ${baseUrl} was not ready in time (last health answer: ${last})`);
 }
 
 function findFreePort(): Promise<number> {
   return new Promise((resolve, reject) => {
     const srv = net.createServer();
-    srv.unref();
     srv.on('error', reject);
     srv.listen(0, '127.0.0.1', () => {
       const addr = srv.address();
-      if (addr && typeof addr === 'object') {
-        const { port } = addr;
-        srv.close(() => resolve(port));
-      } else {
-        srv.close(() => reject(new Error('Could not allocate ephemeral port')));
-      }
+      srv.close(() => {
+        if (addr && typeof addr === 'object') resolve(addr.port);
+        else reject(new Error('Could not allocate a free port'));
+      });
     });
   });
 }
 
-function createDistProxyServer(indexHtml: string, upstreamUrl: string): http.Server {
-  const upstreamOrigin = new URL(upstreamUrl);
-  return http.createServer((req, res) => {
-    const reqUrl = req.url || '/';
-    if (reqUrl.startsWith('/api/') || reqUrl === '/api') {
-      const proxyReq = http.request(
-        {
-          hostname: upstreamOrigin.hostname,
-          port: Number(upstreamOrigin.port) || 80,
-          path: reqUrl,
-          method: req.method,
-          headers: { ...req.headers, host: upstreamOrigin.host },
-        },
-        (proxyRes) => {
-          res.writeHead(proxyRes.statusCode ?? 502, proxyRes.headers);
-          proxyRes.pipe(res, { end: true });
-        }
-      );
-      proxyReq.on('error', (err) => {
-        if (!res.headersSent) {
-          res.writeHead(502, { 'Content-Type': 'application/json; charset=utf-8' });
-        }
-        res.end(JSON.stringify({ error: `Proxy error: ${err.message}` }));
-      });
-      req.pipe(proxyReq, { end: true });
-      return;
-    }
-
-    let rawPathname = '/';
-    try {
-      rawPathname = decodeURIComponent(reqUrl.split('?')[0]);
-    } catch {
-      // Malformed percent-encoding falls back to SPA index.html
-      rawPathname = '/';
-    }
-    const normalized = path.posix.normalize(rawPathname).replace(/^\/+/, '');
-    let filePath = path.resolve(DIST_DIR, normalized || 'index.html');
-    if (
-      !filePath.startsWith(DIST_DIR + path.sep) ||
-      !fs.existsSync(filePath) ||
-      fs.statSync(filePath).isDirectory()
-    ) {
-      filePath = indexHtml;
-    }
-    const ext = path.extname(filePath).toLowerCase();
-    res.writeHead(200, {
-      'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
-      'Cache-Control': ext === '.html' ? 'no-cache' : 'public, max-age=3600',
+function stopChild(child: ChildProcess): Promise<void> {
+  if (child.exitCode !== null || child.signalCode !== null) return Promise.resolve();
+  return new Promise((resolve) => {
+    const force = setTimeout(() => child.kill('SIGKILL'), 3_000);
+    child.once('exit', () => {
+      clearTimeout(force);
+      resolve();
     });
-    fs.createReadStream(filePath).pipe(res);
+    child.kill('SIGTERM');
   });
+}
+
+/** Starts `node <args>` as a server and waits for its health route; a crash is reported with its own error text. */
+export async function startServerProcess(args: string[], timeoutMs?: number): Promise<ProductionDistTarget> {
+  const port = await findFreePort();
+  const baseUrl = `http://127.0.0.1:${port}`;
+  const child = spawn(process.execPath, args, {
+    env: { ...process.env, NODE_ENV: 'production', PORT: String(port) },
+    stdio: ['ignore', 'ignore', 'pipe'],
+  });
+  let errorText = '';
+  child.stderr?.on('data', (chunk: Buffer) => {
+    errorText = (errorText + chunk.toString('utf8')).slice(-4_000);
+  });
+  const exitReason = () =>
+    child.exitCode === null && child.signalCode === null
+      ? null
+      : `The server stopped before it was ready (exit ${child.exitCode ?? child.signalCode}).\n${errorText.trim()}`;
+  try {
+    await waitForServerReady(baseUrl, { timeoutMs, exitReason });
+  } catch (err) {
+    await stopChild(child);
+    throw err;
+  }
+  return { baseUrl, description: `a new server for this checkout at ${baseUrl}`, close: () => stopChild(child) };
 }
 
 export async function startProductionDistTarget(): Promise<ProductionDistTarget> {
-  const indexHtml = path.join(DIST_DIR, 'index.html');
-  if (!fs.existsSync(indexHtml)) {
-    throw new Error(
-      `Production build not found at ${indexHtml}. Run "npm run build" before "npm run check:ux".`
-    );
+  if (!fs.existsSync(DIST_INDEX)) {
+    throw new Error(`Production build not found at ${DIST_INDEX}. Run "npm run build" first.`);
   }
-
-  if (await isLocalHttpReachable(`${DEFAULT_API_UPSTREAM}/`)) {
-    const server = createDistProxyServer(indexHtml, DEFAULT_API_UPSTREAM);
-    await new Promise<void>((resolve, reject) => {
-      server.on('error', reject);
-      server.listen(0, '127.0.0.1', () => resolve());
-    });
-    const addr = server.address();
-    if (!addr || typeof addr !== 'object') {
-      server.close();
-      throw new Error('Failed to bind local production dist server.');
-    }
-    const baseUrl = `http://127.0.0.1:${addr.port}`;
-    await waitForApiPreloadReady(DEFAULT_API_UPSTREAM);
-    return {
-      baseUrl,
-      description: `production dist/ at ${baseUrl} (proxying /api to ${DEFAULT_API_UPSTREAM})`,
-      close: () =>
-        new Promise<void>((resolve) => {
-          server.close(() => resolve());
-        }),
-    };
-  }
-
-  const port = await findFreePort();
-  const baseUrl = `http://127.0.0.1:${port}`;
-  const child: ChildProcess = spawn('node', ['--import', 'tsx', 'server.ts'], {
-    env: { ...process.env, NODE_ENV: 'production', PORT: String(port) },
-    stdio: 'ignore',
-  });
-  let exited = false;
-  child.once('exit', () => {
-    exited = true;
-  });
-
-  try {
-    await waitForApiPreloadReady(baseUrl, 120000, () => exited);
-    return {
-      baseUrl,
-      description: `temporary production server (dist/) at ${baseUrl}`,
-      close: () =>
-        new Promise<void>((resolve) => {
-          if (exited) return resolve();
-          child.once('exit', () => resolve());
-          child.kill('SIGTERM');
-          setTimeout(() => {
-            if (!exited) child.kill('SIGKILL');
-          }, 3000).unref();
-        }),
-    };
-  } catch (err) {
-    if (!exited) child.kill('SIGKILL');
-    throw err;
-  }
+  return startServerProcess(['--import', 'tsx', 'server.ts']);
 }

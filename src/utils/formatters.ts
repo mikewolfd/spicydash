@@ -1,40 +1,54 @@
+const USD_UNITS = [
+  { size: 1e12, suffix: 'T' },
+  { size: 1e9, suffix: 'B' },
+  { size: 1e6, suffix: 'M' },
+] as const;
+
+/**
+ * Short dollar amount for cards and tables. Each amount is rounded before its unit is chosen,
+ * so 999,999 reads "$1M" and not "$1,000K". Small amounts stay exact enough to trust:
+ * full dollars below $10K and one decimal below $100K.
+ */
 export function formatUsdCompact(amount: number): string {
+  if (!Number.isFinite(amount)) return 'Not reported';
   const abs = Math.abs(amount);
   const sign = amount < 0 ? '-' : '';
-  if (abs >= 1_000_000_000_000) {
-    return `${sign}$${(abs / 1_000_000_000_000).toFixed(2)}T`;
+
+  if (abs < 999.995) {
+    const hasCents = Math.round(abs * 100) % 100 !== 0;
+    const digits = hasCents ? 2 : 0;
+    const text = abs.toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits });
+    return `${Number(text) === 0 ? '' : sign}$${text}`;
   }
-  if (abs >= 1_000_000_000) {
-    return `${sign}$${(abs / 1_000_000_000).toFixed(2).replace(/\.00$/, '')}B`;
-  }
-  if (abs >= 1_000_000) {
-    return `${sign}$${(abs / 1_000_000).toFixed(2).replace(/\.00$/, '')}M`;
-  }
-  if (abs >= 1_000) {
-    return `${sign}$${Math.round(abs / 1_000).toLocaleString('en-US')}K`;
-  }
-  return `${sign}$${abs.toLocaleString('en-US')}`;
+  if (abs < 9_999.5) return `${sign}$${Math.round(abs).toLocaleString('en-US')}`;
+  if (abs < 99_950) return `${sign}$${(abs / 1_000).toFixed(1).replace(/\.0$/, '')}K`;
+  if (abs < 999_500) return `${sign}$${Math.round(abs / 1_000)}K`;
+
+  const unit = USD_UNITS.find(({ size }) => abs >= size * 0.999995) ?? USD_UNITS[USD_UNITS.length - 1];
+  const scaled = (abs / unit.size).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return `${sign}$${unit.suffix === 'T' ? scaled : scaled.replace(/\.00$/, '')}${unit.suffix}`;
 }
 
 export function formatRowCount(rows: number): string {
-  if (rows >= 999_500_000) {
+  if (!Number.isFinite(rows)) return 'Not reported';
+  if (rows >= 999_950_000) {
     return `${(rows / 1_000_000_000).toFixed(1)}B`;
   }
   if (rows >= 999_500) {
     return `${(rows / 1_000_000).toFixed(1)}M`;
   }
-  if (rows >= 1_000) {
+  if (rows >= 10_000) {
     return `${Math.round(rows / 1_000).toLocaleString('en-US')}K`;
   }
   return rows.toLocaleString('en-US');
 }
 
 export function formatBytesCompact(bytes: number): string {
-  if (!Number.isFinite(bytes) || bytes < 0) return '0 B';
-  if (bytes >= 1_000_000_000) {
+  if (!Number.isFinite(bytes) || bytes < 0) return 'Size not reported';
+  if (bytes >= 999_950_000) {
     return `${(bytes / 1_000_000_000).toFixed(2)} GB`;
   }
-  if (bytes >= 1_000_000) {
+  if (bytes >= 999_500) {
     return `${(bytes / 1_000_000).toFixed(1)} MB`;
   }
   if (bytes >= 1_000) {
@@ -63,9 +77,49 @@ const RELATIONSHIP_LABELS: Record<string, string> = {
   lobbied_for: 'Lobbied for',
 };
 
-export function formatRelationshipLabel(raw: string | null | undefined): string {
+/** Which end of the source record the page is about: "subject -> relationship -> object". */
+export type RelationshipPerspective = 'subject' | 'object';
+
+/**
+ * What the other party is to the page's own record. `fromSubject` applies when the page is
+ * about the subject, so for ultimate_parent the other party is the parent; `fromObject` applies
+ * when the page is about the object, so the other party is the subsidiary.
+ */
+const DIRECTIONAL_RELATIONSHIP_LABELS: Record<string, { fromSubject: string; fromObject: string }> = {
+  ultimate_parent: { fromSubject: 'Parent company', fromObject: 'Subsidiary' },
+  subsidiary_of: { fromSubject: 'Parent company', fromObject: 'Subsidiary' },
+  connected_organization: { fromSubject: 'Connected PAC sponsor', fromObject: 'Connected committee' },
+  former_official_of: { fromSubject: 'Former government employer', fromObject: 'Former official' },
+  testified_representing: { fromSubject: 'Testified for', fromObject: 'Hearing witness' },
+  ten_percent_owner_of: { fromSubject: 'Company owned 10% or more', fromObject: 'Major shareholder (10%+)' },
+  director_of: { fromSubject: 'Board seat', fromObject: 'Board director' },
+  officer_of: { fromSubject: 'Officer position', fromObject: 'Officer' },
+  joint_fundraising_participant: { fromSubject: 'Joint fundraising committee', fromObject: 'Joint fundraising partner' },
+  leadership_pac_sponsor: { fromSubject: 'Leadership PAC', fromObject: 'Leadership PAC sponsor' },
+  principal_campaign_committee: { fromSubject: 'Principal campaign committee', fromObject: 'Candidate' },
+  authorized_committee: { fromSubject: 'Authorized committee', fromObject: 'Candidate' },
+  candidate_committee: { fromSubject: 'Candidate committee', fromObject: 'Candidate' },
+  linked_candidate_committee: { fromSubject: 'Linked candidate committee', fromObject: 'Linked candidate' },
+  committee_member: { fromSubject: 'Committee membership', fromObject: 'Committee member' },
+  appointed_to: { fromSubject: 'Appointed to', fromObject: 'Appointed official' },
+  appointed_by: { fromSubject: 'Appointing president', fromObject: 'Appointed judge' },
+  judge_of: { fromSubject: 'Court served on', fromObject: 'Judge' },
+  lobbied_for: { fromSubject: 'Lobbied for', fromObject: 'Lobbyist' },
+};
+
+/**
+ * Plain label for a relationship. Pass `perspective` on any page about one of the two parties,
+ * so a parent company's page lists its children as "Subsidiary" and not "Parent company".
+ * Without it the label names the relationship type itself (filters, legends, paths).
+ */
+export function formatRelationshipLabel(
+  raw: string | null | undefined,
+  perspective?: RelationshipPerspective
+): string {
   if (!raw) return 'Connected record';
   const normalized = raw.trim().toLowerCase().replace(/[\s-]+/g, '_');
+  const directional = perspective ? DIRECTIONAL_RELATIONSHIP_LABELS[normalized] : undefined;
+  if (directional) return perspective === 'object' ? directional.fromObject : directional.fromSubject;
   if (RELATIONSHIP_LABELS[normalized]) {
     return RELATIONSHIP_LABELS[normalized];
   }
@@ -82,6 +136,14 @@ const RELATIONSHIP_PROVENANCE: Record<string, RelationshipProvenance> = {
   appointed_to: {
     sourceLabel: 'Senate nomination',
     reason: 'Nominated by the President in Senate nomination records',
+  },
+  judge_of: {
+    sourceLabel: 'Federal Judicial Center',
+    reason: 'Recorded in the Federal Judicial Center directory of federal judges',
+  },
+  appointed_by: {
+    sourceLabel: 'Federal Judicial Center',
+    reason: 'Appointing president recorded by the Federal Judicial Center',
   },
   former_official_of: {
     sourceLabel: 'Lobbying disclosure',
@@ -136,8 +198,8 @@ const RELATIONSHIP_PROVENANCE: Record<string, RelationshipProvenance> = {
     reason: 'Listed as a corporate executive officer in SEC insider filings',
   },
   ultimate_parent: {
-    sourceLabel: 'Corporate registry',
-    reason: 'Recorded corporate parent–subsidiary ownership link',
+    sourceLabel: 'SAM.gov registration',
+    reason: 'Parent company named in a SAM.gov registration',
   },
   subsidiary_of: {
     sourceLabel: 'Corporate registry',
@@ -206,52 +268,6 @@ export function formatTopicRelationLabel(raw: string | null | undefined): string
     .replace(/[_-]+/g, ' ')
     .trim();
   return spaced.charAt(0).toUpperCase() + spaced.slice(1).toLowerCase();
-}
-
-const ID_ACRONYMS = new Set([
-  'id',
-  'rin',
-  'fec',
-  'ein',
-  'uei',
-  'cik',
-  'npi',
-  'irs',
-  'sam',
-  'sec',
-  'cfr',
-  'usc',
-  'fr',
-  'fjc',
-  'gao',
-  'fcc',
-  'ferc',
-  'cms',
-  'ccn',
-  'fda',
-  'epa',
-  'ftc',
-  'lda',
-  'fara',
-  'crs',
-  'oge',
-  'pac',
-  'gsa',
-  'zip',
-]);
-
-export function formatIdentifierName(raw: string | null | undefined): string {
-  if (!raw) return 'Official ID';
-  return raw
-    .trim()
-    .split(/[_-\s]+/)
-    .filter(Boolean)
-    .map((word) => {
-      const lower = word.toLowerCase();
-      if (ID_ACRONYMS.has(lower)) return lower.toUpperCase();
-      return lower.charAt(0).toUpperCase() + lower.slice(1);
-    })
-    .join(' ');
 }
 
 /**

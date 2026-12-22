@@ -19,26 +19,67 @@ import type {
 } from '../../graph/graphTypes.ts';
 import type { AgencyBudgetAccountItem } from './federalAgencyMatching.ts';
 
+const MAX_RULES_SHOWN = 100;
+const MAX_GAO_SHOWN = 150;
+const MAX_LEGAL_SHOWN = 120;
+const MAX_ACCOUNTS_SHOWN = 100;
+const MAX_ORDERS_SHOWN = 100;
+
+/** Says how many rows are listed: "Showing the 100 most recent of 3,865 rules." */
+function describeShown(
+  total: number,
+  limit: number,
+  noun: [singular: string, plural: string],
+  order: 'first' | 'most recent' = 'first'
+): string {
+  const listed = order === 'first' ? `first ${limit}` : `${limit} most recent`;
+  return total > limit
+    ? `Showing the ${listed} of ${total.toLocaleString('en-US')} ${noun[1]}.`
+    : `${total.toLocaleString('en-US')} ${total === 1 ? noun[0] : noun[1]}.`;
+}
+
+/** A link to the dashboard table that lists every record of the agency, with their number. */
+function linkToAllRows(
+  insightId: string,
+  explorer: { tab?: string; filter: string },
+  count: number,
+  noun: string
+): NonNullable<LiveArchetypeDossier['tables'][number]['allRows']> {
+  return {
+    destination: { kind: 'dashboard', insightId, explorer },
+    text: `See all ${count.toLocaleString('en-US')} ${noun}`,
+  };
+}
+
 export function buildAgencyOiraTable(
   uniqueOira: AgencyOiraReviewRow[],
   oiraExactCount: number | null,
-  activitySlices: AgencyActivitySlices
+  activitySlices: AgencyActivitySlices,
+  recordsFilter?: string
 ): LiveArchetypeDossier['tables'][number] {
-  const oiraScopeNote =
-    oiraExactCount != null && activitySlices.oiraTableTotalRows > 0
-      ? `${oiraExactCount.toLocaleString('en-US')} total agency reviews across ${activitySlices.oiraTableTotalRows.toLocaleString('en-US')} archived OIRA rows; table lists ${uniqueOira.length.toLocaleString('en-US')} distinct RINs from the ${activitySlices.oiraSampleSize.toLocaleString('en-US')}-row recent display sample.`
-      : `Matched ${uniqueOira.length.toLocaleString('en-US')} distinct RINs within a ${activitySlices.oiraSampleSize.toLocaleString('en-US')}-row sample of ${activitySlices.oiraTableTotalRows.toLocaleString('en-US')} OIRA rows.`;
+  const { oiraSampleSize, oiraTableTotalRows } = activitySlices;
+  const isSampled = oiraSampleSize < oiraTableTotalRows;
+  const shown = describeShown(uniqueOira.length, MAX_RULES_SHOWN, ['rule', 'rules'], 'most recent');
+  const scope = isSampled
+    ? ` Only ${oiraSampleSize.toLocaleString('en-US')} of ${oiraTableTotalRows.toLocaleString('en-US')} reviews were checked, so there may be more.`
+    : oiraExactCount != null && oiraExactCount > uniqueOira.length
+      ? ` They went through ${oiraExactCount.toLocaleString('en-US')} reviews, because a rule can be reviewed more than once.`
+      : '';
   return {
     id: 'agency-oira-rules',
-    title: 'OIRA rulemaking reviews',
+    title: 'White House rule reviews',
     subtitle:
-      'Federal regulations reviewed by the White House Office of Information and Regulatory Affairs. Select any RIN or rule title to inspect the Federal Register docket.',
+      'Draft rules reviewed by the Office of Information and Regulatory Affairs (OIRA). Open a title for the rule’s history, or a RIN for its Federal Register documents.',
     sourceTable: 'oira_reviews',
-    totalMatches: oiraExactCount ?? uniqueOira.length,
-    sampleSize: activitySlices.oiraSampleSize,
-    sourceTotalRows: activitySlices.oiraTableTotalRows,
-    isSampled: true,
-    scopeNote: oiraScopeNote,
+    totalMatches: uniqueOira.length,
+    sampleSize: oiraSampleSize,
+    sourceTotalRows: oiraTableTotalRows,
+    isSampled,
+    scopeNote: `${shown}${scope}`,
+    // The dashboard lists reviews, not rules, so the link gives the number of reviews.
+    ...(recordsFilter && oiraExactCount != null && uniqueOira.length > MAX_RULES_SHOWN
+      ? { allRows: linkToAllRows('federal-rulemaking', { tab: 'reviews', filter: recordsFilter }, oiraExactCount, 'reviews') }
+      : {}),
     columns: [
       { key: 'rin', label: 'RIN', mono: true },
       { key: 'title', label: 'Rule title' },
@@ -46,7 +87,7 @@ export function buildAgencyOiraTable(
       { key: 'status', label: 'Status' },
       { key: 'date', label: 'Received', mono: true },
     ],
-    rows: uniqueOira.slice(0, 100).map((r, i) => {
+    rows: uniqueOira.slice(0, MAX_RULES_SHOWN).map((r, i) => {
       const validRin = isPlaceholderEntityKey(r.rin) ? '' : r.rin;
       const rinLink = validRin ? composeOfficialSourceLink(validRin, 'rin') : null;
       return {
@@ -54,14 +95,21 @@ export function buildAgencyOiraTable(
         cells: {
           rin: validRin || '—',
           title: r.title,
-          stage: r.econSignificant ? `${r.stage} (Major)` : r.stage,
+          stage: r.econSignificant ? `${r.stage} (economically significant)` : r.stage,
           status: r.status,
           date: r.receivedDate || '—',
         },
         cellHrefs: rinLink
+          ? { rin: { url: rinLink.url, label: rinLink.label, external: true } }
+          : undefined,
+        cellDestinations: validRin
           ? {
-              rin: { url: rinLink.url, label: rinLink.label, external: true },
-              title: { url: rinLink.url, label: `Federal Register docket for ${validRin}`, external: true },
+              title: {
+                kind: 'archetype' as const,
+                archetype: 'federal-rule' as const,
+                key: validRin,
+                label: `Open rule: ${r.title}`,
+              },
             }
           : undefined,
       };
@@ -71,14 +119,17 @@ export function buildAgencyOiraTable(
 
 export function buildAgencyGaoTable(
   matchedGao: AgencyGaoRecRow[],
-  activitySlices: AgencyActivitySlices
+  activitySlices: AgencyActivitySlices,
+  recordsFilter?: string
 ): LiveArchetypeDossier['tables'][number] {
   const distinctReports = new Set(
     matchedGao.map((r) => (r.reportId || r.pubNum || r.title).toLowerCase()).filter(Boolean)
   ).size;
   const openGaoCount = matchedGao.filter((r) => r.listedOpen).length;
+  const gaoShown =
+    matchedGao.length > MAX_GAO_SHOWN ? `Showing the ${MAX_GAO_SHOWN} most recent. ` : '';
   const gaoScopeNote = activitySlices.gaoIsExact
-    ? `${matchedGao.length.toLocaleString('en-US')} individual GAO recommendations across ${distinctReports.toLocaleString('en-US')} ${distinctReports === 1 ? 'report' : 'reports'} (${openGaoCount.toLocaleString('en-US')} listed open; all ${activitySlices.gaoTableTotalRows.toLocaleString('en-US')} indexed GAO recommendations checked).`
+    ? `${gaoShown}${matchedGao.length.toLocaleString('en-US')} individual GAO recommendations across ${distinctReports.toLocaleString('en-US')} ${distinctReports === 1 ? 'report' : 'reports'} (${openGaoCount.toLocaleString('en-US')} listed open; all ${activitySlices.gaoTableTotalRows.toLocaleString('en-US')} indexed GAO recommendations checked).`
     : `${matchedGao.length.toLocaleString('en-US')} matching recommendations in a ${activitySlices.gaoSampleSize.toLocaleString('en-US')}-row sample of ${activitySlices.gaoTableTotalRows.toLocaleString('en-US')} GAO rows.`;
   return {
     id: 'agency-gao-recommendations',
@@ -91,13 +142,16 @@ export function buildAgencyGaoTable(
     sourceTotalRows: activitySlices.gaoTableTotalRows,
     isSampled: !activitySlices.gaoIsExact,
     scopeNote: gaoScopeNote,
+    ...(recordsFilter && activitySlices.gaoIsExact && matchedGao.length > MAX_GAO_SHOWN
+      ? { allRows: linkToAllRows('gao-recommendations', { filter: recordsFilter }, matchedGao.length, 'recommendations') }
+      : {}),
     columns: [
       { key: 'gaoReport', label: 'GAO report', mono: true },
       { key: 'title', label: 'Report and recommendation' },
       { key: 'status', label: 'Status' },
       { key: 'date', label: 'Published', mono: true },
     ],
-    rows: matchedGao.slice(0, 150).map((r, i) => {
+    rows: matchedGao.slice(0, MAX_GAO_SHOWN).map((r, i) => {
       const gaoUrl =
         r.url ||
         (r.pubNum ? composeOfficialSourceLink(r.pubNum, 'gaoReport')?.url : '') ||
@@ -238,13 +292,16 @@ export function buildAgencyLegalConceptsTable(
     sourceTable: 'atlas-concepts',
     totalMatches: matchedLegalConcepts.length,
     isSampled: false,
-    scopeNote: `All ${matchedLegalConcepts.length.toLocaleString('en-US')} regulatory and legal entries.`,
+    scopeNote: describeShown(matchedLegalConcepts.length, MAX_LEGAL_SHOWN, [
+      'regulation or legal subject',
+      'regulations and legal subjects',
+    ]),
     columns: [
       { key: 'citation', label: 'Citation or code', mono: true },
       { key: 'concept', label: 'Regulation or legal subject' },
       { key: 'scheme', label: 'Category' },
     ],
-    rows: matchedLegalConcepts.slice(0, 120).map((c, i) => {
+    rows: matchedLegalConcepts.slice(0, MAX_LEGAL_SHOWN).map((c, i) => {
       const notation = extractCfrNotation(c.notations_json, c.resource);
       const cfrLink =
         notation && /CFR/i.test(notation)
@@ -306,13 +363,16 @@ export function buildAgencyBudgetAccountsTable(
     sourceTable: 'atlas-concepts',
     totalMatches: matchedBudgetAccounts.length,
     isSampled: false,
-    scopeNote: `${matchedBudgetAccounts.length.toLocaleString('en-US')} distinct Treasury budget accounts.`,
+    scopeNote: describeShown(matchedBudgetAccounts.length, MAX_ACCOUNTS_SHOWN, [
+      'Treasury account',
+      'Treasury accounts',
+    ]),
     columns: [
       { key: 'symbol', label: 'Account symbol', mono: true },
       { key: 'account', label: 'Budget account' },
       { key: 'availability', label: 'Fund availability' },
     ],
-    rows: matchedBudgetAccounts.slice(0, 100).map((acc, i) => ({
+    rows: matchedBudgetAccounts.slice(0, MAX_ACCOUNTS_SHOWN).map((acc, i) => ({
       id: `tas-${i}`,
       cells: {
         symbol: acc.symbol,
@@ -338,12 +398,12 @@ export function buildAgencyExecutiveOrdersTable(
     id: 'agency-executive-orders',
     title: 'Executive orders naming this agency',
     subtitle:
-      'Presidential directives from the Federal Register archive that name or assign responsibilities to this agency.',
+      'Orders whose title or text uses this agency’s name.',
     sourceTable: 'executive_order_observations',
     totalMatches: allMatchedOrders.length,
     sourceTotalRows: eoOrdersTotal,
     isSampled: false,
-    scopeNote: `Exact count: ${allMatchedOrders.length.toLocaleString('en-US')} matching orders across ${eoOrdersTotal.toLocaleString('en-US')} archived Federal Register executive orders.`,
+    scopeNote: `${describeShown(allMatchedOrders.length, MAX_ORDERS_SHOWN, ['order', 'orders'], 'most recent')} All ${eoOrdersTotal.toLocaleString('en-US')} orders in our Federal Register archive were checked for the agency’s name.`,
     columns: [
       { key: 'eo', label: 'Order number', mono: true },
       { key: 'title', label: 'Executive order title' },
@@ -351,15 +411,27 @@ export function buildAgencyExecutiveOrdersTable(
       { key: 'signed', label: 'Signed', mono: true },
       { key: 'docNum', label: 'FR document', mono: true },
     ],
-    rows: allMatchedOrders.slice(0, 100).map((o, i) => ({
+    rows: allMatchedOrders.slice(0, MAX_ORDERS_SHOWN).map((o, i) => ({
       id: `ag-eo-${o.eoNumber || o.documentNumber || i}-${i}`,
       cells: {
         eo: o.eoNumber ? `EO ${o.eoNumber}` : 'Unnumbered',
         title: o.title,
-        president: o.president,
+        // The archive loader writes "White House" when the source names no president.
+        president: o.president && o.president !== 'White House' ? o.president : '—',
         signed: o.signingDate || '-',
         docNum: o.documentNumber || '-',
       },
+      cellDestinations:
+        o.eoNumber || o.documentNumber
+          ? {
+              title: {
+                kind: 'archetype' as const,
+                archetype: 'executive-order' as const,
+                key: o.eoNumber || o.documentNumber,
+                label: `Open ${o.title}`,
+              },
+            }
+          : undefined,
       cellHrefs: o.htmlUrl
         ? {
             docNum: {

@@ -27,43 +27,44 @@ export function projectLogPercent(
 }
 
 /**
- * Area-proportional bubble radius so circle area (pi * r^2) accurately encodes magnitude.
+ * Bubble radius whose circle area is proportional to the value, measured from zero: a value five
+ * times larger gets five times the area. The one exception is `minRadius`, the smallest circle a
+ * reader can still see and tap, so very small values are drawn larger than their share.
+ * `minVal` is not used: scaling from the smallest value would exaggerate differences.
  */
 export function computeBubbleRadius(
   value: number,
-  minVal: number,
+  _minVal: number,
   maxVal: number,
   minRadius = 11,
   maxRadius = 28
 ): number {
-  if (!Number.isFinite(value) || value <= 0) return minRadius;
-  const safeMin = Math.max(minVal, 0);
-  const safeMax = Math.max(maxVal, safeMin + 1);
-  const ratio = Math.max(0, Math.min(1, (value - safeMin) / (safeMax - safeMin)));
-  const minArea = minRadius * minRadius;
-  const maxArea = maxRadius * maxRadius;
-  return Math.sqrt(minArea + ratio * (maxArea - minArea));
+  if (!Number.isFinite(value) || value <= 0 || !(maxVal > 0)) return minRadius;
+  return Math.max(minRadius, maxRadius * Math.sqrt(Math.min(1, value / maxVal)));
 }
 
+const COMPACT_UNITS = [
+  { size: 1, suffix: '', decimals: 1 },
+  { size: 1e3, suffix: 'K', decimals: 1 },
+  { size: 1e6, suffix: 'M', decimals: 1 },
+  { size: 1e9, suffix: 'B', decimals: 1 },
+  { size: 1e12, suffix: 'T', decimals: 1 },
+] as const;
+
+/** Short axis label. The amount is rounded before its unit is chosen, so 999,999 is "1M", not "1000K". */
 export function formatCompactAxisNumber(
   value: number,
   unit: 'usd' | 'count'
 ): string {
+  if (!Number.isFinite(value)) return '';
   const abs = Math.abs(value);
-  const prefix = unit === 'usd' ? '$' : '';
-  if (abs >= 1e9) {
-    const n = value / 1e9;
-    return `${prefix}${Number.isInteger(n) ? n : n.toFixed(1)}B`;
-  }
-  if (abs >= 1e6) {
-    const n = value / 1e6;
-    return `${prefix}${Number.isInteger(n) ? n : n.toFixed(1)}M`;
-  }
-  if (abs >= 1e3) {
-    const n = value / 1e3;
-    return `${prefix}${Number.isInteger(n) ? n : n.toFixed(0)}K`;
-  }
-  return `${prefix}${Math.round(value)}`;
+  const prefix = `${value < 0 ? '-' : ''}${unit === 'usd' ? '$' : ''}`;
+  if (abs > 0 && abs < 1) return `${prefix}${Number(abs.toPrecision(2))}`;
+
+  const scaled = ({ size, decimals }: (typeof COMPACT_UNITS)[number]) =>
+    Number((abs / size).toFixed(size === 1 && unit === 'count' ? 0 : decimals));
+  const step = COMPACT_UNITS.find((u) => scaled(u) < 1000) ?? COMPACT_UNITS[COMPACT_UNITS.length - 1];
+  return `${prefix}${scaled(step).toLocaleString('en-US')}${step.suffix}`;
 }
 
 export interface LogDomainResult {
@@ -169,30 +170,3 @@ export function computeYoYPercent(
   }
   return Number((((current - previous) / previous) * 100).toFixed(1));
 }
-
-/**
- * Computes left offset and width (in % of a centered 0-midpoint track) for signed values.
- * Negative values grow left from 50%; positive values grow right from 50%.
- */
-export function computeDivergingBarMetrics(
-  value: number,
-  maxAbs: number
-): { leftPct: number; widthPct: number; isNegative: boolean } {
-  if (!Number.isFinite(value) || !Number.isFinite(maxAbs) || maxAbs <= 0) {
-    return { leftPct: 50, widthPct: 0, isNegative: false };
-  }
-  const halfSpan = Math.min(50, Math.max(4, (Math.abs(value) / maxAbs) * 50));
-  if (value < 0) {
-    return {
-      leftPct: 50 - halfSpan,
-      widthPct: halfSpan,
-      isNegative: true,
-    };
-  }
-  return {
-    leftPct: 50,
-    widthPct: halfSpan,
-    isNegative: false,
-  };
-}
-

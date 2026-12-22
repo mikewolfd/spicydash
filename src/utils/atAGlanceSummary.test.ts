@@ -1,26 +1,25 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { ALL_22_ARCHETYPES } from '../data/archetypeRegistry';
-import { DASHBOARD_DIRECTORY_30 } from '../data/dashboardDirectory';
+import { ALL_ARCHETYPES } from '../data/archetypeRegistry';
+import { DASHBOARD_CATALOG_26 } from '../data/dashboardCatalog';
 import {
   getCapitalizedRecordTypeLabel,
   getRecordTypeLabel,
   RECORD_TYPE_LABELS,
 } from '../data/recordTypeLabels';
 import type { LiveArchetypeDossier } from '../types/entities';
+import type { KeyStat } from '../types/visualizations';
 import {
   buildDashboardAtAGlance,
   buildProfileAtAGlance,
-  buildTopicAtAGlance,
   formatActionHeadingLabel,
   formatCountNoun,
-  withArticle,
 } from './atAGlanceSummary';
 
 describe('recordTypeLabels', () => {
   it('provides natural singular and plural labels for all 23 record types', () => {
-    assert.equal(ALL_22_ARCHETYPES.length, 23);
-    for (const spec of ALL_22_ARCHETYPES) {
+    assert.equal(ALL_ARCHETYPES.length, 23);
+    for (const spec of ALL_ARCHETYPES) {
       const entry = RECORD_TYPE_LABELS[spec.id];
       assert.ok(entry, `Missing recordTypeLabels entry for ${spec.id}`);
       assert.ok(entry.singular.length > 0);
@@ -36,10 +35,7 @@ describe('recordTypeLabels', () => {
 });
 
 describe('atAGlanceSummary hand-written templates (N3, N4)', () => {
-  it('handles a/an, singular/plural, and acronym casing in button labels', () => {
-    assert.equal(withArticle('U.S. Code section'), 'a U.S. Code section');
-    assert.equal(withArticle('executive order'), 'an executive order');
-    assert.equal(withArticle('federal agency'), 'a federal agency');
+  it('handles singular/plural and keeps names and acronyms in button labels', () => {
     assert.equal(formatCountNoun('1', 'linked record'), '1 linked record');
     assert.equal(formatCountNoun('25', 'linked record'), '25 linked records');
     assert.equal(formatCountNoun('0', 'linked record'), null);
@@ -55,9 +51,13 @@ describe('atAGlanceSummary hand-written templates (N3, N4)', () => {
       formatActionHeadingLabel('View', 'Census American Community Survey (ACS) indicators'),
       'View Census American Community Survey (ACS) indicators'
     );
+    assert.equal(formatActionHeadingLabel('View', 'Payments to Pfizer in Virginia'), 'View payments to Pfizer in Virginia');
+    assert.equal(formatActionHeadingLabel('View', 'U.S. Code sections'), 'View U.S. Code sections');
+    assert.equal(formatActionHeadingLabel('View', ''), 'View');
+    assert.equal(formatCountNoun('Not available', 'filing'), null);
   });
 
-  it('produces crisp, singular-safe EPA and sparse atlas-concept summaries without partial data', () => {
+  it('shows the sentence of the server for an agency and builds the others from complete data', () => {
     const epa: LiveArchetypeDossier = {
       key: 'urn:ref:federal-register-agency:145',
       archetype: 'federal-agency',
@@ -123,12 +123,8 @@ describe('atAGlanceSummary hand-written templates (N3, N4)', () => {
       tables: [],
       ddkTables: [],
     };
-    const epaText = buildProfileAtAGlance(epa);
-    assert.match(epaText, /4,569 OIRA rule reviews/);
-    assert.match(epaText, /1 GAO recommendation\b/);
-    assert.doesNotMatch(epaText, /1 GAO recommendations/);
-    assert.doesNotMatch(epaText, /Partial contracts/);
-    assert.match(epaText, /1995–2026/);
+    // The server writes the agency sentence from complete counts, so the page shows that one.
+    assert.equal(buildProfileAtAGlance(epa), epa.plainSummary);
 
     const arthrotec: LiveArchetypeDossier = {
       ...epa,
@@ -186,23 +182,6 @@ describe('atAGlanceSummary hand-written templates (N3, N4)', () => {
     assert.match(perezText, /1 seat in 2022/);
     assert.doesNotMatch(perezText, /profile|financial disclosure|travel|gift/i);
 
-    const aoCourts: LiveArchetypeDossier = {
-      ...epa,
-      key: 'urn:ref:federal-register-agency:3',
-      archetype: 'federal-agency',
-      archetypeLabel: 'Federal agency',
-      title: 'Administrative Office of United States Courts',
-      subtitle: 'AO · Federal agency profile',
-      stats: [{ label: 'Relationship records', value: '4', plainNote: '', stafferNote: '' }],
-      relationships: [
-        { ...epa.relationships[0], validFrom: '2015-01-01', validThrough: '2018-12-31' },
-      ],
-    };
-    const aoText = buildProfileAtAGlance(aoCourts);
-    assert.match(aoText, /Federal agency \(AO\)/);
-    assert.match(aoText, /4 relationship records covering 2015–2018/);
-    assert.doesNotMatch(aoText, /OIRA|GAO|executive order/i);
-
     const commerceHist: LiveArchetypeDossier = {
       ...epa,
       key: 'n81096145',
@@ -240,50 +219,115 @@ describe('atAGlanceSummary hand-written templates (N3, N4)', () => {
     };
     const ndText = buildProfileAtAGlance(ndIll);
     assert.match(ndText, /^Federal district court \(Northern District of Illinois\)/);
-    assert.match(ndText, /30 linked records covering 2024/);
+    assert.match(ndText, /30 linked records on file, the newest dated Nov 12, 2024/);
     assert.doesNotMatch(ndText, /company/i);
   });
+});
 
-  it('produces non-boilerplate hand-written summaries for all 30 dashboards and 4 topics and separates FEC fines (P2)', () => {
-    for (const dash of DASHBOARD_DIRECTORY_30) {
-      const text = buildDashboardAtAGlance({
-        id: dash.id,
-        title: dash.title,
-        stats: [
-          { label: 'Distinct awards', value: '227', plainNote: 'Extract', stafferNote: '' },
-          { label: 'Net obligations (extract)', value: '$177.86M', plainNote: 'Extract', stafferNote: '' },
-        ],
-        updatedDate: '2026-12-20T00:00:00Z',
-      });
-      assert.doesNotMatch(text, /brings together linked public filings in one searchable view/i);
-      assert.doesNotMatch(text, /Exact figures include/i);
-      assert.ok(text.length > 40, `Too short for ${dash.id}: ${text}`);
+type Figure = [key: string, value: string, extra?: Partial<KeyStat>];
+
+function paragraphFor(id: string, figures: Figure[], headline = ''): string {
+  return buildDashboardAtAGlance({
+    id,
+    title: id,
+    headline,
+    stats: figures.map(([key, value, extra]) => ({
+      key,
+      // Labels change with the wording of a page, so nothing may depend on them.
+      label: `Label of ${key}`,
+      value,
+      plainNote: '',
+      stafferNote: '',
+      ...extra,
+    })),
+  });
+}
+
+/** Figures of the live pages on 22 December 2026, and what the paragraph makes of them. */
+const PARAGRAPH_CASES: Record<string, { figures: Figure[]; headline: string; says: string }> = {
+  'federal-budget': {
+    headline: 'The federal government spent $7.01T and collected $5.23T in FY 2025, a $1.78T deficit (5.8% of GDP)',
+    figures: [
+      ['outlays', '$7.01T', { periodLabel: 'FY 2025' }],
+      ['revenue', '$5.23T', { periodLabel: 'FY 2025' }],
+      ['net-interest', '$969.94B', { periodLabel: 'FY 2025' }],
+      ['gross-debt', '$40.86T', { asOfDate: '2026-12-18' }],
+    ],
+    says: 'This page also covers $969.94B in interest on the debt in FY 2025. The federal debt, a separate daily figure, was $40.86T on Dec 18, 2026.',
+  },
+  'awards-and-leases': {
+    headline: 'California Department of Health Care Services received $119.15B in federal awards over the past 12 months, more than any other recipient',
+    figures: [
+      ['all-awards', '$2.31T', { periodLabel: 'Past 12 months' }],
+      ['leases', '7,075'],
+      // One agency's extract: it must never stand for all federal awards.
+      ['net-awards', '$177.86M', { periodLabel: 'FY 2025' }],
+      ['awards', '227', { periodLabel: 'FY 2025' }],
+    ],
+    says: 'This page also covers $2.31T in contracts, grants, loans and other aid from the whole federal government over the past 12 months and 7,075 building leases.',
+  },
+  'lobbying-and-outside-spending': {
+    headline: 'Organizations reported $3.30B in lobbying costs in 2025, and lobbying firms reported $2.80B in client income',
+    figures: [
+      ['lobbying-in-house', '$3.30B', { periodLabel: '2025' }],
+      ['lobbying-firm-income', '$2.80B', { periodLabel: '2025' }],
+      ['outside-spending', '$4.44B', { periodLabel: '2024 cycle' }],
+      ['fec-matters', '128'],
+    ],
+    says: 'This page also covers $4.44B in outside election spending (2024 cycle) and 128 FEC legal matters. In-house lobbying costs and firm income overlap, so do not add them.',
+  },
+  'former-officials-and-data-flags': {
+    headline: '49% of the 9,478 former officials in lobbying filings once worked for the U.S. House of Representatives',
+    figures: [['former-officials', '9,478'], ['disagreements', '9,418']],
+    says: 'This page also covers 9,418 records where sources disagree.',
+  },
+  'federal-rulemaking': {
+    headline: '',
+    figures: [['pending-reviews', '174'], ['review-median', '36 days'], ['proposal-to-final-median', '259 days'], ['meetings', '1']],
+    says: 'This page covers 174 reviews under way, a 36-day median for finished reviews, a 259-day median from proposal to final rule, and 1 completed meeting with outside groups.',
+  },
+  'executive-orders-and-statements': {
+    headline: 'Donald Trump signed 518 of the 1,555 executive orders on record since Dec 30, 1993',
+    figures: [['orders', '1,555'], ['policy-statements', '5,663'], ['latest-order', 'Dec 11, 2026', { asOfDate: '2026-12-11' }]],
+    says: 'This page also covers 5,663 White House statements on bills. The latest order was signed on Dec 11, 2026.',
+  },
+};
+
+describe('the paragraph under a dashboard finding', () => {
+  it('adds figures the finding does not give, found by their key', () => {
+    for (const [slug, { figures, headline, says }] of Object.entries(PARAGRAPH_CASES)) {
+      const text = paragraphFor(slug, figures, headline);
+      assert.ok(text.endsWith(` ${says}`), `${slug}:\n${text}`);
     }
+  });
 
-    const fecText = buildDashboardAtAGlance({
-      id: 'insight-fec-fara-enforcement',
-      title: 'FEC & Lobbying Enforcement',
-      stats: [
-        { label: 'FEC legal matters', value: '128', plainNote: 'Counted once per matter', stafferNote: '' },
-        { label: 'Final determinations', value: '$94,311', plainNote: '16 administrative fines with a reported amount. Payment amounts are separate.', stafferNote: '' },
-        { label: 'Lobbying filings', value: '45', plainNote: '', stafferNote: '' },
-      ],
-      updatedDate: '2026-12-20T00:00:00Z',
-    });
-    assert.match(fecText, /128 FEC legal matters, including 16 administrative fines with reported determinations totaling \$94,311/);
-    assert.doesNotMatch(fecText, /128 FEC legal matters totaling \$94,311/);
+  it('says what each dashboard holds, even without figures', () => {
+    for (const { slug } of DASHBOARD_CATALOG_26) {
+      const text = buildDashboardAtAGlance({ id: slug, title: 'Title only', stats: [] });
+      assert.match(text, /^\p{Lu}.{30,}\.$/u, slug);
+      assert.doesNotMatch(text, /Title only|This page/, slug);
+    }
+  });
 
-    const topicText = buildTopicAtAGlance({
-      topicId: 'health',
-      topicName: 'Healthcare & Drugs',
-      stats: [
-        { label: 'Scoped agencies', value: '8', unit: 'agencies', plainNote: '', stafferNote: '' },
-        { label: 'Issue lobbying spend', value: '$66.30M', unit: '4 issue codes', plainNote: '', stafferNote: '' },
-      ],
-      updatedDate: '2026-12-20T00:00:00Z',
-    });
-    assert.match(topicText, /8 core agencies/);
-    assert.match(topicText, /\$66\.30M in reported lobbying across 4 issue codes/);
-    assert.doesNotMatch(topicText, /Exact totals include/);
+  it('compares whole figures, so 28 is not mistaken for a part of 128', () => {
+    assert.match(
+      paragraphFor('gao-recommendations', [['priority', '28'], ['reports', '5,539']], '128 of 15,539 items'),
+      /covers 28 priority recommendations and 5,539 reports/
+    );
+  });
+
+  it('leaves out missing and partial figures instead of stating them', () => {
+    const partial: Partial<KeyStat> = {
+      coverage: { state: 'partial_sample', loadedRows: 100, sourceTotalRows: 1000, matchedInSample: 12, reason: 'Sampled' },
+    };
+    const text = paragraphFor('gao-recommendations', [['open', '12', partial], ['priority', '0'], ['reports', 'Not available']]);
+    assert.doesNotMatch(text, /\d|Not available|This page/);
+  });
+
+  it('falls back to the description given for a dashboard it does not know', () => {
+    assert.equal(
+      buildDashboardAtAGlance({ id: 'new-page', title: 'New page', stats: [], fallbackSummary: 'Records about ports.' }),
+      'Records about ports.'
+    );
   });
 });

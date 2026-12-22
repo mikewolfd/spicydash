@@ -2,8 +2,9 @@ import type { ArchetypeSpec } from '../../data/archetypeRegistry.ts';
 import type { CoverageState } from '../../types/coverage.ts';
 import type { RollupMode } from '../../types/navigation.ts';
 import type { LiveArchetypeDossier } from '../../types/entities.ts';
-import { TtlCache } from '../../utils/ttlCache.ts';
-import { readBoundedParquetSlice } from '../core/parquetSlice.ts';
+import type { DataTableSection } from '../../types/visualizations.ts';
+import { asString } from '../../utils/civicPrimitives.ts';
+import { readBoundedParquetSlice, readFullTableColumns } from '../core/parquetSlice.ts';
 import { logDegradedRead } from '../logger.ts';
 import { getLiveManifest } from '../manifestService.ts';
 
@@ -16,32 +17,14 @@ export interface DossierSliceResult {
   coverage: CoverageState;
 }
 
-export const SPECIALIZED_ARCHETYPE_IDS = [
-  'member-of-congress',
-  'federal-judge',
-  'healthcare-provider',
-  'nonprofit-527',
-  'hospital-research',
-  'foreign-principal',
-  'bill-diff',
-  'court-case',
-  'hearing-video',
-  'place-district',
-  'federal-rule',
-] as const;
-
-export type SpecializedArchetypeId = (typeof SPECIALIZED_ARCHETYPE_IDS)[number];
-
 export type SpecializedDossierBuilder = (
   spec: ArchetypeSpec,
   key: string,
   rollupMode: RollupMode
 ) => Promise<LiveArchetypeDossier | null>;
 
-const DOSSIER_SLICE_CACHE = new TtlCache<DossierSliceResult>({
-  ttlMs: 10 * 60 * 1000,
-  maxEntries: 80,
-});
+/** Full reads are for small tables only. Larger tables need an exact key lookup. */
+const MAX_FULL_TABLE_ROWS = 200_000;
 
 export function parseDossierSortableDate(raw: string): number {
   const clean = raw.trim();
@@ -56,40 +39,64 @@ export function parseDossierSortableDate(raw: string): number {
   return Number.isNaN(parsed) ? 0 : parsed;
 }
 
+/** Dates a table by its own source. A source that gives no date leaves the table undated. */
+export function withAsOfDate(
+  table: DataTableSection,
+  asOfDate: string | undefined
+): DataTableSection & { asOfDate?: string } {
+  return asOfDate ? { ...table, asOfDate } : table;
+}
+
+/** The YYYY-MM-DD part of a source date, or an empty string when it has none. */
+export function dossierIsoDay(value: unknown): string {
+  return asString(value).match(/^\d{4}-\d{2}-\d{2}/)?.[0] ?? '';
+}
+
 export function stripDossierHtml(html: string): string {
   return html
     .replace(/<[^>]+>/g, ' ')
     .replace(/&nbsp;/gi, ' ')
-    .replace(/&amp;/gi, '&')
     .replace(/&lt;/gi, '<')
     .replace(/&gt;/gi, '>')
     .replace(/&quot;/gi, '"')
     .replace(/&#39;/gi, "'")
+    // Last, so "&amp;lt;" stays the text "&lt;" instead of turning into "<".
+    .replace(/&amp;/gi, '&')
     .replace(/\s+/g, ' ')
     .trim();
 }
 
+function missingTableResult(tableName: string): DossierSliceResult {
+  return {
+    rows: [],
+    totalRows: 0,
+    sampled: false,
+    coverage: { state: 'not_loaded', reason: `Table ${tableName} missing from live manifest.` },
+  };
+}
+
+function failedReadResult(tableName: string, totalRows: number): DossierSliceResult {
+  return {
+    rows: [],
+    totalRows,
+    sampled: false,
+    coverage: { state: 'failed', reason: `Could not read ${tableName} from the live catalog.` },
+  };
+}
+
+/**
+ * Reads up to `maxRows` rows of a table. Results are cached per data release by
+ * `readBoundedParquetSlice`, so one profile never mixes rows from two releases.
+ */
 export async function readCachedDossierSlice(
   tableName: string,
   columns: string[],
   maxRows: number,
   fromTail = false
 ): Promise<DossierSliceResult> {
-  const cacheKey = `${tableName}:${columns.join(',')}:${maxRows}:${fromTail ? 'tail' : 'head'}`;
-  const cached = DOSSIER_SLICE_CACHE.get(cacheKey);
-  if (cached) {
-    return cached;
-  }
   const manifest = await getLiveManifest();
   const entry = manifest.byTableName[tableName];
-  if (!entry?.url) {
-    return {
-      rows: [],
-      totalRows: 0,
-      sampled: false,
-      coverage: { state: 'not_loaded', reason: `Table ${tableName} missing from live manifest.` },
-    };
-  }
+  if (!entry?.url) return missingTableResult(tableName);
   const totalRows = entry.rowCount ?? 0;
   try {
     const slice = await readBoundedParquetSlice(
@@ -100,21 +107,48 @@ export async function readCachedDossierSlice(
       Math.max(1500, maxRows),
       { fromHead: !fromTail }
     );
-    const result: DossierSliceResult = {
-      rows: slice.rows,
-      totalRows,
-      sampled: slice.sampled,
-      coverage: slice.coverage,
-    };
-    DOSSIER_SLICE_CACHE.set(cacheKey, result);
-    return result;
+    return { rows: slice.rows, totalRows, sampled: slice.sampled, coverage: slice.coverage };
   } catch (err) {
     logDegradedRead('entityDossier', tableName, err);
+    return failedReadResult(tableName, totalRows);
+  }
+}
+
+/**
+ * Reads every row of a small table, however much it grows between releases, so
+ * counts taken from it are true totals.
+ */
+export async function readWholeDossierTable(
+  tableName: string,
+  columns: string[]
+): Promise<DossierSliceResult> {
+  const manifest = await getLiveManifest();
+  const entry = manifest.byTableName[tableName];
+  if (!entry?.url) return missingTableResult(tableName);
+  const totalRows = entry.rowCount ?? 0;
+  if (totalRows > MAX_FULL_TABLE_ROWS) {
     return {
       rows: [],
       totalRows,
       sampled: false,
-      coverage: { state: 'failed', reason: `Could not read ${tableName} from the live catalog.` },
+      coverage: { state: 'not_loaded', reason: 'This source is too large to check on this page.' },
     };
+  }
+  try {
+    const { rows, coverage } = await readFullTableColumns(manifest, tableName, columns);
+    return { rows, totalRows, sampled: false, coverage };
+  } catch (err) {
+    logDegradedRead('entityDossier', tableName, err);
+    return failedReadResult(tableName, totalRows);
+  }
+}
+
+/**
+ * A profile must not say "not found" when its main source could not be read.
+ * Throwing lets the route answer with a retryable error instead.
+ */
+export function requireReadableSource(slice: Pick<DossierSliceResult, 'coverage'>, sourceLabel: string): void {
+  if (slice.coverage.state === 'failed' || slice.coverage.state === 'not_loaded') {
+    throw new Error(`${sourceLabel} could not be read: ${slice.coverage.reason ?? 'unknown reason'}`);
   }
 }

@@ -35,6 +35,16 @@ test('Distinguish published member names from possible given-name matches and re
   assert.equal(byId.size, 2);
 });
 
+test('Common short names missing from the shared list still suggest the formal name', () => {
+  const names = new DirectoryNames();
+  indexPeople(
+    [{ ...base, person_id: 'p1', bioguide_id: 'S000250', canonical_name: 'Stephen Womack' }],
+    [], names, [{ bioguide_id: 'S000250', name_first: 'Stephen', name_last: 'Womack' }]
+  );
+  assert.equal(names.search('steve womack').get('p1')?.alternative?.kind, 'Possible nickname match for');
+  assert.equal(names.search('steve').size, 0);
+});
+
 test('Choose the latest term that had started on the release date, independent of input order', () => {
   const { byId } = indexPeople([{ ...base, person_id: 'x', canonical_name: 'Member', bioguide_id: 'X' }],
     [{ bioguide_id: 'X', terms: [
@@ -44,6 +54,8 @@ test('Choose the latest term that had started on the release date, independent o
     ] }], new DirectoryNames());
   const member = byId.get('x')!;
   assert.match(personMatch(member).subtitle, /^U.S. Senate · WA/);
+  // Who the person is, without ID codes.
+  assert.doesNotMatch(personMatch({ ...member, candidate: 'S2WA00189' }).subtitle, /bioguide|fec|S2WA00189/i);
   assert.equal(termTable(member).rows[0].cells.state, 'WA at large');
   assert.match(personMatch({ ...member, asOf: '2031-01-03' }).subtitle, /^Former House/);
 });
@@ -121,6 +133,16 @@ test('Count each bill once for exact subjects and preserve partial coverage and 
   assert.equal(recentTbl.rows.length, 2);
   assert.equal(recentTbl.rows[0].cellDestinations?.bill?.kind, 'archetype');
   assert.equal(recentTbl.rows[0].cellDestinations?.title?.kind, 'archetype');
+});
+
+test('The newest bill of a Congress leads the recent list, wherever it sits in the file', async () => {
+  const bills = Array.from({ length: 300 }, (_, i) => ({ bill_id: `119-hr-${i + 1}`, subjects: ['Medicare'] }));
+  const dateOf = (id: string) => (id === '119-hr-300' ? '2026-12-18' : '2025-03-01');
+  const page = await topicProfile(atlas.exact('Medicare'), 'legal', async () => bills, async (ids) =>
+    new Map(ids.map((id) => [id, { title: 'A bill', latestActionDate: dateOf(id) }]))
+  );
+  const recent = page.tables.find((t) => t.id === 'topic-recent-bills')!;
+  assert.equal(recent.rows[0].id, 'recent-119-hr-300');
 });
 
 test('Escape text in executable subject filters, keep descriptive hints inert, and distinguish failed reads from zero', async () => {

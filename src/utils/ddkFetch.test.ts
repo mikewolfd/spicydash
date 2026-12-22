@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict';
+import { createServer, type RequestListener } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import test from 'node:test';
 import {
   CIVICLEDGER_USER_AGENT,
   assertAllowedDdkUrl,
   buildDdkRequestHeaders,
   ddkFetch,
+  ddkFetchArrayBuffer,
   ddkFetchJsonWithMeta,
 } from './ddkFetch.ts';
 
@@ -85,4 +88,120 @@ test('assertAllowedDdkUrl and ddkFetch reject disallowed hosts and non-HTTPS URL
   const headers = buildDdkRequestHeaders({ Range: 'bytes=0-63' });
   assert.equal(headers.get('user-agent'), CIVICLEDGER_USER_AGENT);
   assert.equal(headers.get('range'), 'bytes=0-63');
+});
+
+/** Runs a real HTTP server and a fetch that sends allowed catalog URLs to it. */
+async function withCatalogServer(
+  listener: RequestListener,
+  run: (fetchImpl: typeof fetch) => Promise<void>
+): Promise<void> {
+  const server = createServer(listener);
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address() as AddressInfo;
+  const fetchImpl: typeof fetch = (input, init) =>
+    fetch(`http://127.0.0.1:${port}${new URL(String(input)).pathname}`, init);
+  try {
+    await run(fetchImpl);
+  } finally {
+    server.closeAllConnections();
+    await new Promise((resolve) => server.close(resolve));
+  }
+}
+
+test('a body that stalls after its headers is timed out and retried', async () => {
+  let requests = 0;
+  await withCatalogServer(
+    (_req, res) => {
+      requests += 1;
+      res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': '8' });
+      res.write('PAR1');
+      if (requests > 1) res.end('PAR1');
+    },
+    async (fetchImpl) => {
+      const buffer = await ddkFetchArrayBuffer('https://data.spicygov.ai/table.parquet', {
+        fetchImpl,
+        timeoutMs: 100,
+        retries: 1,
+      });
+      assert.equal(new TextDecoder().decode(buffer), 'PAR1PAR1');
+      assert.equal(requests, 2);
+
+      requests = 0;
+      await assert.rejects(
+        ddkFetchArrayBuffer('https://data.spicygov.ai/table.parquet', {
+          fetchImpl,
+          timeoutMs: 100,
+          retries: 0,
+        }),
+        { name: 'AbortError' }
+      );
+    }
+  );
+});
+
+test('a slow download that keeps moving is allowed to run past the stall limit', async () => {
+  await withCatalogServer(
+    (_req, res) => {
+      res.writeHead(200);
+      let sent = 0;
+      const timer = setInterval(() => {
+        res.write('x');
+        sent += 1;
+        if (sent === 8) {
+          clearInterval(timer);
+          res.end();
+        }
+      }, 40);
+    },
+    async (fetchImpl) => {
+      const buffer = await ddkFetchArrayBuffer('https://data.spicygov.ai/large.parquet', {
+        fetchImpl,
+        timeoutMs: 200,
+        retries: 0,
+      });
+      assert.equal(buffer.byteLength, 8);
+    }
+  );
+});
+
+test('the caller can cancel while the body is still arriving', async () => {
+  await withCatalogServer(
+    (_req, res) => {
+      res.writeHead(200);
+      res.write('start');
+    },
+    async (fetchImpl) => {
+      const controller = new AbortController();
+      setTimeout(() => controller.abort(), 40);
+      await assert.rejects(
+        ddkFetch('https://data.spicygov.ai/x.json', { signal: controller.signal }, { fetchImpl, timeoutMs: 5000 }),
+        { name: 'AbortError' }
+      );
+    }
+  );
+});
+
+test('redirects are followed on allowed hosts and refused everywhere else', async () => {
+  const visited: string[] = [];
+  const redirectTo = (location: string): typeof fetch => async (input) => {
+    visited.push(String(input));
+    return visited.length === 1
+      ? new Response(null, { status: 302, headers: { Location: location } })
+      : new Response('ok', { status: 200 });
+  };
+
+  const res = await ddkFetch('https://data.spicygov.ai/old.json', undefined, {
+    fetchImpl: redirectTo('/new.json'),
+  });
+  assert.equal(await res.text(), 'ok');
+  assert.deepEqual(visited, ['https://data.spicygov.ai/old.json', 'https://data.spicygov.ai/new.json']);
+
+  visited.length = 0;
+  await assert.rejects(
+    ddkFetch('https://data.spicygov.ai/old.json', undefined, {
+      fetchImpl: redirectTo('http://169.254.169.254/latest/meta-data/'),
+    }),
+    /Disallowed DDK host/
+  );
+  assert.deepEqual(visited, ['https://data.spicygov.ai/old.json']);
 });

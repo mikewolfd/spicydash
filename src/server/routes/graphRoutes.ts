@@ -28,7 +28,6 @@ export function registerGraphRoutes(app: Express): void {
         label: 'api/graph/summary',
         status: 500,
         fallbackMessage: 'Unable to load graph summary',
-        exposeError: false,
       },
       async (_req, res) => {
         sendJsonCached(res, await getGraphSummary(), 300);
@@ -43,7 +42,6 @@ export function registerGraphRoutes(app: Express): void {
         label: 'api/graph/nodes',
         status: 500,
         fallbackMessage: 'Unable to search indexed records',
-        exposeError: false,
       },
       async (req, res) => {
         const nodes = await searchGraphNodes(
@@ -61,8 +59,7 @@ export function registerGraphRoutes(app: Express): void {
       {
         label: 'api/graph/path',
         status: 500,
-        fallbackMessage: 'Unable to compute shortest path',
-        exposeError: false,
+        fallbackMessage: 'Unable to find how these records are connected',
       },
       async (req, res) => {
         const result = await queryGraphPath(
@@ -70,7 +67,7 @@ export function registerGraphRoutes(app: Express): void {
           clampStr(req.query.to, 120),
           clampInt(req.query.maxHops, 1, 4, 4)
         );
-        res.json(result);
+        sendJsonCached(res, result, 180);
       }
     )
   );
@@ -82,7 +79,6 @@ export function registerGraphRoutes(app: Express): void {
         label: 'api/graph/neighborhood',
         status: 500,
         fallbackMessage: 'Unable to analyze record connections',
-        exposeError: false,
       },
       async (req, res) => {
         const result = await queryGraphNeighborhood(
@@ -102,7 +98,6 @@ export function registerGraphRoutes(app: Express): void {
         label: 'api/graph/conflicts',
         status: 500,
         fallbackMessage: 'Unable to load conflict triangles',
-        exposeError: false,
       },
       async (req, res) => {
         const result = await queryConflictTriangles(
@@ -121,7 +116,6 @@ export function registerGraphRoutes(app: Express): void {
         label: 'api/graph/lineage',
         status: 500,
         fallbackMessage: 'Unable to load statutory lineage',
-        exposeError: false,
       },
       async (req, res) => {
         const result = await queryLivingLawLineage(
@@ -140,7 +134,6 @@ export function registerGraphRoutes(app: Express): void {
         label: 'api/graph/atlas',
         status: 500,
         fallbackMessage: 'Unable to query Vocabulary Atlas',
-        exposeError: false,
       },
       async (req, res) => {
         const result = await queryAtlasBridge(
@@ -160,7 +153,6 @@ export function registerGraphRoutes(app: Express): void {
         label: 'api/graph/lifecycle',
         status: 500,
         fallbackMessage: 'Unable to load lifecycle timeline',
-        exposeError: false,
       },
       async (req, res) => {
         const scope = req.query.scope;
@@ -180,8 +172,7 @@ export function registerGraphRoutes(app: Express): void {
       {
         label: 'api/federation/graph',
         status: 500,
-        fallbackMessage: 'Unable to load federated catalog graph',
-        exposeError: false,
+        fallbackMessage: 'Unable to load the links between data archives',
       },
       async (_req, res) => {
         const graph = await getFederationGraphPayload();
@@ -200,8 +191,7 @@ export function registerGraphRoutes(app: Express): void {
       {
         label: 'api/federation/route',
         status: 500,
-        fallbackMessage: 'Unable to compute federated route',
-        exposeError: false,
+        fallbackMessage: 'Unable to find a link between these data archives',
       },
       async (req, res) => {
         const from = clampStr(req.query.from, 140);

@@ -1,8 +1,8 @@
 import type { DdkTableRef } from '../../../types/navigation.ts';
 import type { InsightDashboard } from '../../../types/entities.ts';
-import { formatRelationshipLabel } from '../../../utils/formatters.ts';
 import { sourceTables, witnessMeasures } from '../../dashboardSources.ts';
 import type { MultiCatalogDataCache, WitnessDecisionRow } from '../../graph/graphTypes.ts';
+import { rankByLinkedRecords, type LinkRanking } from './entityLinkRankings.ts';
 
 export const EXPANDED_GRAPH_INSIGHT_IDS = [
   'insight-agency-lineage',
@@ -20,7 +20,6 @@ export type ExpandedGraphInsightId = (typeof EXPANDED_GRAPH_INSIGHT_IDS)[number]
 
 export interface ExpandedGraphHydrationContext {
   data: MultiCatalogDataCache;
-  relCounts: Record<string, number>;
   refspecDate: string;
   entitiesDate: string;
   witnessAsOfDate: string;
@@ -32,12 +31,8 @@ export interface ExpandedGraphHydrationContext {
   topTitles: [string, number][];
   schemeNameMap: Map<string, string>;
   topSchemes: [string, number][];
-  parentHubs: Map<string, { label: string; type: string; count: number; conflicts: number }>;
-  ownerHubs: Map<string, { label: string; relType: string; count: number; sample: string }>;
-  jfcHubs: Map<string, { label: string; role: string; count: number; active: number }>;
-  hearingHubs: Map<string, { label: string; count: number; current: number; role: string }>;
+  hearingOrganizations: LinkRanking[];
   acceptedWitnessRows: WitnessDecisionRow[];
-  witnessAcceptedCount: number;
   distinctWitnessCount: number;
   distinctLobbyistCount: number;
 }
@@ -50,7 +45,6 @@ export type ExpandedInsightHydrator = (
 export function buildExpandedGraphContext(
   data: MultiCatalogDataCache
 ): ExpandedGraphHydrationContext {
-  const relCounts = data.relationshipCounts;
   const refspecDate = data.refspecUpdatedDate || '';
   const entitiesDate = data.entitiesUpdatedDate || data.witnessAsOfDate || '';
   const witnessAsOfDate = data.witnessAsOfDate || entitiesDate;
@@ -71,87 +65,9 @@ export function buildExpandedGraphContext(
     schemeCounts.set(c.scheme, (schemeCounts.get(c.scheme) ?? 0) + 1);
   }
   const topSchemes = Array.from(schemeCounts.entries())
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, 12);
+    .sort((a, b) => b[1] - a[1]);
 
-  const parentHubs = new Map<
-    string,
-    { label: string; type: string; count: number; conflicts: number }
-  >();
-  const ownerHubs = new Map<
-    string,
-    { label: string; relType: string; count: number; sample: string }
-  >();
-  const jfcHubs = new Map<
-    string,
-    { label: string; role: string; count: number; active: number }
-  >();
-  const hearingHubs = new Map<
-    string,
-    { label: string; count: number; current: number; role: string }
-  >();
-
-  for (const e of data.edges) {
-    if (
-      e.relationshipType === 'ultimate_parent' ||
-      e.relationshipType === 'connected_organization'
-    ) {
-      const k = `${e.objectId}|${e.relationshipType}`;
-      const prev = parentHubs.get(k) ?? {
-        label: e.objectLabel,
-        type: formatRelationshipLabel(e.relationshipType),
-        count: 0,
-        conflicts: 0,
-      };
-      prev.count += 1;
-      if (e.conflict) prev.conflicts += 1;
-      parentHubs.set(k, prev);
-    }
-
-    if (
-      e.relationshipType === 'ten_percent_owner_of' ||
-      e.relationshipType === 'director_of' ||
-      e.relationshipType === 'officer_of'
-    ) {
-      const k = `${e.subjectId}|${e.relationshipType}`;
-      const prev = ownerHubs.get(k) ?? {
-        label: e.subjectLabel,
-        relType: formatRelationshipLabel(e.relationshipType),
-        count: 0,
-        sample: e.objectLabel,
-      };
-      prev.count += 1;
-      ownerHubs.set(k, prev);
-    }
-
-    if (
-      e.relationshipType === 'joint_fundraising_participant' ||
-      e.relationshipType === 'leadership_pac_sponsor'
-    ) {
-      const k = `${e.objectId}|${e.relationshipType}`;
-      const prev = jfcHubs.get(k) ?? {
-        label: e.objectLabel,
-        role: formatRelationshipLabel(e.relationshipType),
-        count: 0,
-        active: 0,
-      };
-      prev.count += 1;
-      if (e.isCurrent) prev.active += 1;
-      jfcHubs.set(k, prev);
-    }
-
-    if (e.relationshipType === 'testified_representing') {
-      const prev = hearingHubs.get(e.objectId) ?? {
-        label: e.objectLabel,
-        count: 0,
-        current: 0,
-        role: e.roleDetail || 'Congressional committee testimony',
-      };
-      prev.count += 1;
-      if (e.isCurrent) prev.current += 1;
-      hearingHubs.set(e.objectId, prev);
-    }
-  }
+  const hearingOrganizations = rankByLinkedRecords(data.edges, ['testified_representing'], 'object');
 
   const { accepted: acceptedWitnessRows, distinctWitnessCount, distinctLobbyistCount } =
     witnessMeasures(data.witnessDecisions);
@@ -165,7 +81,6 @@ export function buildExpandedGraphContext(
 
   return {
     data,
-    relCounts,
     refspecDate,
     entitiesDate,
     witnessAsOfDate,
@@ -177,12 +92,8 @@ export function buildExpandedGraphContext(
     topTitles,
     schemeNameMap,
     topSchemes,
-    parentHubs,
-    ownerHubs,
-    jfcHubs,
-    hearingHubs,
+    hearingOrganizations,
     acceptedWitnessRows,
-    witnessAcceptedCount: acceptedWitnessRows.length,
     distinctWitnessCount,
     distinctLobbyistCount,
   };

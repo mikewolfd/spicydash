@@ -85,13 +85,14 @@ export function Header({
           </nav>
 
           <div
-            aria-label="External data utilities"
+            role="group"
+            aria-label="External data links"
             className="flex shrink-0 items-center gap-3 md:gap-4"
           >
             <ExternalLink
               href="https://spicygov.ai/mcp/"
               variant="plain"
-              className="inline-flex min-h-9 items-center gap-1 whitespace-nowrap text-sm font-medium text-ink-secondary transition-colors hover:text-link hover:underline underline-offset-4 rounded-sm px-1.5"
+              className="hidden min-h-9 items-center gap-1 whitespace-nowrap text-sm font-medium text-ink-secondary lg:inline-flex transition-colors hover:text-link hover:underline underline-offset-4 rounded-sm px-1.5"
             >
               <span>Connect to AI</span>
             </ExternalLink>

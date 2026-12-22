@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   computeBubbleRadius,
-  computeDivergingBarMetrics,
   computeDumbbellSpan,
   computeLogDomain,
   computeNiceAxisMax,
@@ -23,15 +22,32 @@ test('projectLinearPercent and projectLogPercent clamp cleanly across ranges', (
   assert.equal(projectLogPercent(10000, 10, 1000), 100);
 });
 
-test('computeBubbleRadius scales area proportionally to value', () => {
-  const rSmall = computeBubbleRadius(5e9, 5e9, 25e9, 10, 30);
-  const rLarge = computeBubbleRadius(25e9, 5e9, 25e9, 10, 30);
-  const rMid = computeBubbleRadius(15e9, 5e9, 25e9, 10, 30);
+test('computeBubbleRadius gives a value five times larger five times the area', () => {
+  const area = (value: number) => computeBubbleRadius(value, 5e9, 25e9, 5, 30) ** 2;
+  assert.equal(computeBubbleRadius(25e9, 5e9, 25e9, 5, 30), 30);
+  assert.ok(Math.abs(area(25e9) / area(5e9) - 5) < 1e-9);
+  assert.ok(Math.abs(area(15e9) / area(5e9) - 3) < 1e-9);
+  // Only values too small to see are raised to the minimum size.
+  assert.equal(computeBubbleRadius(1, 0, 25e9, 5, 30), 5);
+  assert.equal(computeBubbleRadius(0, 0, 25e9, 5, 30), 5);
+});
 
-  assert.equal(rSmall, 10);
-  assert.equal(rLarge, 30);
-  // Area at midpoint should be average of minArea (100) and maxArea (900) => 500 => sqrt(500) ≈ 22.36
-  assert.ok(Math.abs(rMid * rMid - 500) < 0.01);
+test('formatCompactAxisNumber rounds before it picks a unit and puts the sign first', () => {
+  const cases: Array<[number, 'usd' | 'count', string]> = [
+    [0, 'usd', '$0'],
+    [0.25, 'usd', '$0.25'],
+    [2.5, 'usd', '$2.5'],
+    [90.4, 'count', '90'],
+    [999, 'count', '999'],
+    [1_500, 'usd', '$1.5K'],
+    [999_999, 'usd', '$1M'],
+    [999_999_999, 'usd', '$1B'],
+    [2_000_000_000_000, 'usd', '$2T'],
+    [-5_000_000, 'usd', '-$5M'],
+    [-250_000, 'count', '-250K'],
+    [NaN, 'usd', ''],
+  ];
+  for (const [value, unit, label] of cases) assert.equal(formatCompactAxisNumber(value, unit), label);
 });
 
 test('computeLogDomain produces well-spaced ticks and compact formatting', () => {
@@ -59,12 +75,4 @@ test('computeYoYPercent handles growth, contraction, and zero guard', () => {
   assert.equal(computeYoYPercent(7.02, 6.75), 4.0);
   assert.equal(computeYoYPercent(6.13, 6.27), -2.2);
   assert.equal(computeYoYPercent(5, 0), null);
-});
-
-test('computeDivergingBarMetrics places negative left of 50% and positive right of 50%', () => {
-  const pos = computeDivergingBarMetrics(8.4, 8.4);
-  assert.deepEqual(pos, { leftPct: 50, widthPct: 50, isNegative: false });
-
-  const neg = computeDivergingBarMetrics(-4.2, 8.4);
-  assert.deepEqual(neg, { leftPct: 25, widthPct: 25, isNegative: true });
 });

@@ -1,0 +1,219 @@
+import { afterEach, beforeEach, describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { useState } from 'react';
+import { DASHBOARD_DIRECTORY_26 } from '../data/dashboardDirectory';
+import type { LiveSearchMatch, MultiCatalogSearchResponse } from '../types/entities';
+import { installTestDom, mockJsonResponse, uninstallTestDom } from '../test/domSetup';
+
+const originalFetch = globalThis.fetch;
+
+function makeMatch(index: number, archetypeLabel: string): LiveSearchMatch {
+  const isAgency = archetypeLabel === 'Federal agency';
+  return {
+    key: `${archetypeLabel}-${index}`,
+    archetype: isAgency ? 'federal-agency' : 'member-of-congress',
+    archetypeLabel,
+    engineGroup: isAgency ? 'organizations' : 'people',
+    title: `${archetypeLabel} number ${index}`,
+    subtitle: 'From the public record',
+    catalog: 'spicygov',
+  };
+}
+
+// What the server really sends for a broad word: 48 of the 60 matches it kept after its own caps
+const BROAD_RESPONSE: MultiCatalogSearchResponse = {
+  query: 'health',
+  totalMatches: 60,
+  detectedIdentifiers: [],
+  matches: [
+    ...Array.from({ length: 6 }, (_, i) => makeMatch(i, 'Federal agency')),
+    ...Array.from({ length: 42 }, (_, i) => makeMatch(i, 'Member of Congress')),
+  ],
+};
+
+describe('SearchResultsView', () => {
+  let requests: string[] = [];
+
+  beforeEach(async () => {
+    installTestDom();
+    // Pages load their code on demand, which can take over a second on a busy machine
+    const { configure } = await import('@testing-library/react');
+    configure({ asyncUtilTimeout: 5000 });
+    requests = [];
+  });
+
+  afterEach(async () => {
+    globalThis.fetch = originalFetch;
+    const { cleanup } = await import('@testing-library/react');
+    cleanup();
+    uninstallTestDom();
+  });
+
+  function respondWith(respond: (url: URL) => unknown) {
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = new URL(String(input), 'http://localhost');
+      requests.push(`${url.pathname}${url.search}`);
+      return url.pathname === '/api/search'
+        ? mockJsonResponse(respond(url))
+        : mockJsonResponse({ error: 'not used' }, 503);
+    }) as typeof fetch;
+  }
+
+  async function renderResults(initialQuery: string) {
+    const { render, screen } = await import('@testing-library/react');
+    const { SearchResultsView } = await import('./SearchResultsView');
+    function Harness() {
+      const [query, setQuery] = useState(initialQuery);
+      const [typeFilter, setTypeFilter] = useState('all');
+      const [exact, setExact] = useState(false);
+      const [limit, setLimit] = useState(18);
+      return (
+        <SearchResultsView
+          query={query}
+          typeFilter={typeFilter}
+          onChangeTypeFilter={setTypeFilter}
+          exactOnly={exact}
+          onChangeExactOnly={setExact}
+          limit={limit}
+          onChangeLimit={setLimit}
+          onQueryChange={setQuery}
+          onSubmitSearch={setQuery}
+          onOpenInsight={() => undefined}
+          onOpenTopic={() => undefined}
+          onOpenArchetype={() => undefined}
+          onReset={() => setQuery('')}
+          insights={DASHBOARD_DIRECTORY_26}
+        />
+      );
+    }
+    render(<Harness />);
+    return screen;
+  }
+
+  const heading = () => document.querySelector('h1')?.textContent ?? '';
+  const recordCards = () => document.querySelectorAll('a[data-record-class]').length;
+
+  it('names the results without a match count, and every match it mentions can be reached', async () => {
+    const { fireEvent } = await import('@testing-library/react');
+    respondWith(() => BROAD_RESPONSE);
+    const screen = await renderResults('health');
+    // The first paint is already "searching", never "0 matches"
+    assert.equal(heading(), 'Searching public records for “health”…');
+
+    await screen.findByText('Showing 18 of 48 matches');
+    assert.equal(heading(), 'Top results for “health”');
+    assert.doesNotMatch(document.body.textContent ?? '', /\b60\b/);
+
+    fireEvent.click(screen.getByRole('button', { name: /Show more matches/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Show more matches/ }));
+    assert.equal(recordCards(), 48);
+    assert.ok(screen.queryByRole('button', { name: /Show more matches/ }) === null);
+  });
+
+  it('names the chosen record type and leaves dashboards out of a filtered list', async () => {
+    const { fireEvent } = await import('@testing-library/react');
+    respondWith(() => ({ ...BROAD_RESPONSE, query: 'medicare' }));
+    const screen = await renderResults('medicare');
+    await screen.findByText('Medicare and Medicaid drug spending and hospitals');
+    fireEvent.click(screen.getByRole('button', { name: /^Federal agency/ }));
+    assert.equal(heading(), 'Federal agency results for “medicare”');
+    assert.equal(recordCards(), 6);
+    assert.ok(screen.queryByText('Medicare and Medicaid drug spending and hospitals') === null);
+  });
+
+  it('asks for more text instead of reporting on a one-letter search', async () => {
+    respondWith(() => BROAD_RESPONSE);
+    const screen = await renderResults('h');
+    assert.equal(heading(), 'Type at least two characters');
+    assert.ok(screen.queryByText(/No matches/) === null);
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    assert.deepEqual(requests, []);
+  });
+
+  it('offers a way back when the original spelling finds nothing', async () => {
+    const { fireEvent } = await import('@testing-library/react');
+    respondWith((url) =>
+      url.searchParams.get('exact') === '1'
+        ? { query: 'pfzer', detectedIdentifiers: [], matches: [] }
+        : {
+            query: 'pfzer',
+            detectedIdentifiers: [],
+            matches: [makeMatch(1, 'Company')],
+            correction: {
+              originalQuery: 'pfzer',
+              correctedQuery: 'pfizer',
+              reason: 'Showing results for “pfizer”.',
+            },
+          }
+    );
+    const screen = await renderResults('pfzer');
+    fireEvent.click(await screen.findByRole('button', { name: /Search “pfzer” instead/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Back to results for “pfizer”' }));
+    assert.ok(await screen.findByText('Company number 1'));
+  });
+
+  it('sends one request for text that both the list and the results need', async () => {
+    const { fireEvent } = await import('@testing-library/react');
+    respondWith(() => ({ ...BROAD_RESPONSE, query: 'veterans' }));
+    const screen = await renderResults('');
+    const input = screen.getByRole('combobox');
+    input.focus();
+    fireEvent.change(input, { target: { value: 'veterans' } });
+    await screen.findByText('Showing 18 of 48 matches');
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    assert.deepEqual(requests, ['/api/search?q=veterans']);
+  });
+
+  it('says what an official code in the search stands for', async () => {
+    const note = 'EPA is the Regulations.gov code for the Environmental Protection Agency.';
+    respondWith(() => ({
+      query: 'EPA',
+      detectedIdentifiers: [{ name: 'agency_code', concept: '', description: 'x' }],
+      identifierNote: note,
+      matches: [makeMatch(1, 'Agency')],
+    }));
+    const screen = await renderResults('EPA');
+    assert.ok(await screen.findByText(note));
+    assert.ok(screen.queryByText(/format/) === null);
+  });
+
+  it('describes the court cases it holds when nothing is found', async () => {
+    respondWith(() => ({ query: 'zzzz', detectedIdentifiers: [], matches: [] }));
+    const screen = await renderResults('zzzz');
+    assert.ok(await screen.findByText(/Supreme Court decisions only, not those of lower courts/));
+  });
+
+  it('opens the connection tracer, and runs it, for an address that holds two names', async () => {
+    respondWith(() => ({ query: 'boeing', detectedIdentifiers: [], matches: [] }));
+    window.location.hash = '#/search?q=boeing&tr_f=Boeing&tr_fi=org%3Aboeing&tr_to=FAA&tr_ti=org%3Afaa';
+    const screen = await renderResults('boeing');
+    const from = (await screen.findByLabelText('First person or organization')) as HTMLInputElement;
+    assert.equal(from.value, 'Boeing');
+    const { waitFor } = await import('@testing-library/react');
+    await waitFor(() =>
+      assert.ok(
+        requests.includes('/api/graph/path?from=org%3Aboeing&to=org%3Afaa&maxHops=4'),
+        requests.join(' ')
+      )
+    );
+  });
+
+  it('never replaces a name typed in the tracer when the search changes', async () => {
+    const { fireEvent } = await import('@testing-library/react');
+    respondWith((url) => ({
+      query: url.searchParams.get('q'),
+      detectedIdentifiers: [],
+      matches: [{ ...makeMatch(1, 'Company'), title: `Top match for ${url.searchParams.get('q')}` }],
+    }));
+    const screen = await renderResults('lockheed');
+    await screen.findByText('Top match for lockheed');
+    fireEvent.click(screen.getByRole('button', { name: 'Check how two names connect' }));
+    const from = (await screen.findByLabelText('First person or organization')) as HTMLInputElement;
+    assert.equal(from.value, 'Top match for lockheed');
+
+    fireEvent.change(from, { target: { value: 'Raytheon' } });
+    fireEvent.change(screen.getByLabelText(/Search public federal records/), { target: { value: 'grumman' } });
+    await screen.findByText('Top match for grumman');
+    assert.equal(from.value, 'Raytheon');
+  });
+});

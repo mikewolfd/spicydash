@@ -1,11 +1,22 @@
 import type { InsightDashboard } from '../../../types/entities.ts';
 import { formatLifecycleEventKind } from '../../../utils/formatters.ts';
 import { sourceTables } from '../../dashboardSources.ts';
+import type { LifecycleEventRow } from '../../graph/graphTypes.ts';
 import { directoryDestination } from '../../graph/graphIndexBuilders.ts';
+import { titleCaseOrg } from '../core/coreTypes.ts';
+import { countStat } from '../insightStats.ts';
 import type { ExpandedGraphHydrationContext } from './expandedGraphHelpers.ts';
 
-function plainArchiveCollectionLabel(id: string): { name: string; focus: string } {
-  switch (id) {
+function plainArchiveCollectionLabel(archive: { id: string; title: string }): {
+  name: string;
+  focus: string;
+} {
+  switch (archive.id) {
+    case 'eavs-clc':
+      return {
+        name: 'Elections and voting',
+        focus: 'Voter turnout, mail ballots, polling places, election budgets, and voting lawsuits',
+      };
     case 'spicygov':
       return {
         name: 'Core federal spending, bills, and disclosures',
@@ -33,11 +44,63 @@ function plainArchiveCollectionLabel(id: string): { name: string; focus: string 
       };
     default:
       return {
-        name: id,
-        focus: 'Public federal dataset collection',
+        name: archive.title || 'Other public archive',
+        focus: 'Not described yet',
       };
   }
 }
+
+/** Counts organization and person records by what happened to them. */
+function changesByKind(events: LifecycleEventRow[]): { kind: string; count: number }[] {
+  const counts = new Map<string, number>();
+  for (const event of events) {
+    counts.set(event.event_kind, (counts.get(event.event_kind) ?? 0) + 1);
+  }
+  return [...counts.entries()]
+    .map(([kind, count]) => ({ kind, count }))
+    .sort((a, b) => b.count - a.count || a.kind.localeCompare(b.kind));
+}
+
+/** Why the record changed, in plain words. Reviewer notes and pipeline logs are not shown. */
+function changeReason(kind: string, name: string, relatedName: string | undefined): string {
+  const other = relatedName && relatedName !== name ? relatedName : null;
+  switch (kind) {
+    case 'merged':
+      return other ? `Combined with ${other}` : 'Combined with another record of the same name';
+    case 'duplicate':
+      return other ? `Second record for ${other}` : 'Second record for the same organization';
+    case 'renamed':
+      return other ? `Now recorded as ${other}` : 'Name changed at the source';
+    case 'split':
+      return other ? `Part of it became ${other}` : 'Split into separate records';
+    case 'deactivated':
+      return other ? `Closed or replaced by ${other}` : 'No longer listed as active by its source';
+    default:
+      return 'Updated by its source';
+  }
+}
+
+const CHANGE_PHRASES: Record<string, string> = {
+  deactivated: 'mark an organization as closed or inactive',
+  merged: 'combine two records of the same organization or person',
+  duplicate: 'remove a second record of the same organization',
+  renamed: 'give an organization a new name',
+  split: 'split one organization into several',
+};
+
+/** The federal college directory (IPEDS) supplies most of these records, which a reader cannot guess. */
+const fromCollegeDirectory = (event: LifecycleEventRow): boolean => /^IPEDS\b/.test(event.evidence);
+
+const NEARLY_ALL = 0.9;
+
+function changesHeadline(events: LifecycleEventRow[], top: { kind: string; count: number } | undefined): string {
+  if (!top) return 'No changes to organization or person records are on file';
+  const colleges = events.filter((e) => e.event_kind === top.kind && fromCollegeDirectory(e)).length;
+  const scope = colleges >= top.count * NEARLY_ALL ? ', nearly all of them colleges and trade schools' : '';
+  return `${top.count.toLocaleString('en-US')} of ${events.length.toLocaleString('en-US')} recorded changes ${CHANGE_PHRASES[top.kind] ?? 'update a record'}${scope}`;
+}
+
+const MAX_CHANGE_ROWS = 20;
 
 export function hydrateCatalogIntegrityInsight(
   base: InsightDashboard,
@@ -45,9 +108,25 @@ export function hydrateCatalogIntegrityInsight(
 ): InsightDashboard {
   const { data, entitiesDate, refspecDate } = ctx;
   const fed = data.federationGraph;
+  const nameOf = (id: string): string | undefined =>
+    data.orgMetaById.get(id)?.canonicalName ??
+    data.inactiveNames.get(id) ??
+    data.people.byId.get(id.toLowerCase())?.name;
+  const relatedName = (id: string): string | undefined => {
+    const name = nameOf(id);
+    return name && titleCaseOrg(name);
+  };
+  const changes = changesByKind(data.lifecycleEvents);
+  const topChange = changes[0];
+  const namedChanges = [...data.lifecycleEvents]
+    .sort((a, b) => b.effective_on.localeCompare(a.effective_on))
+    .flatMap((event) => {
+      const name = nameOf(event.entity_id);
+      return name ? [{ event, name: titleCaseOrg(name) }] : [];
+    });
 
   const federationRows = (fed?.catalogs ?? []).map((cat) => {
-    const info = plainArchiveCollectionLabel(cat.id);
+    const info = plainArchiveCollectionLabel(cat);
     return {
       id: `fed-cat-${cat.id}`,
       cells: {
@@ -56,6 +135,7 @@ export function hydrateCatalogIntegrityInsight(
         bridges: cat.crossCatalogBridgeCount.toLocaleString('en-US'),
         coverage: info.focus,
       },
+      sortValues: { datasets: cat.nodeCount, bridges: cat.crossCatalogBridgeCount },
     };
   });
 
@@ -79,78 +159,56 @@ export function hydrateCatalogIntegrityInsight(
     dataSource: 'live',
     releaseId: fed?.releaseShortId || data.entitiesRelease,
     updatedDate: entitiesDate || refspecDate,
-    cardHeadline: fed
-      ? `${fed.catalogs.length} linked federal archives and ${fed.nodeCount.toLocaleString('en-US')} indexed datasets`
-      : `${data.identifierDefinitions.length} identifier formats and ${data.lifecycleEvents.length.toLocaleString('en-US')} status events`,
-    cardSummary: fed
-      ? `Connects ${fed.nodeCount.toLocaleString('en-US')} datasets across ${fed.catalogs.length} public archives with ${data.lifecycleEvents.length.toLocaleString('en-US')} organization status events and ${data.entityRedirects.length.toLocaleString('en-US')} merged IDs.`
-      : `Documents ${data.identifierDefinitions.length} identifier formats, ${data.lifecycleEvents.length.toLocaleString('en-US')} organization status events, and ${data.entityRedirects.length.toLocaleString('en-US')} merged IDs.`,
-    stats: fed
-      ? [
-          {
-            label: 'Connected public archives',
-            value: String(fed.catalogs.length),
-            plainNote:
-              'Federal spending, entities, agencies, hearings, and rulemaking linked together',
-            stafferNote: `ddk-federation-v1 (${fed.catalogs.map((c) => c.id).join(', ')})`,
-          },
-          {
-            label: 'Indexed public datasets',
-            value: fed.nodeCount.toLocaleString('en-US'),
-            plainNote: `${fed.edgeCount.toLocaleString('en-US')} recorded graph links including ${fed.crossCatalogBridgeCount} cross-archive bridges`,
-            stafferNote: `ddk-record-graph-v1 (${fed.nodeCount} nodes, ${fed.edgeCount} edges)`,
-          },
-          {
-            label: 'Recorded status changes',
-            value: data.lifecycleEvents.length.toLocaleString('en-US'),
-            plainNote: 'Dated mergers, name changes, and filing status updates',
-            stafferNote: 'spicyentities.entity_lifecycle_events',
-          },
-          {
-            label: 'Identifier formats',
-            value: String(data.identifierDefinitions.length),
-            plainNote: `Official formats for federal and third-party identifiers`,
-            stafferNote: 'refspec.identifier-definitions',
-          },
-        ]
-      : base.stats,
+    cardHeadline: changesHeadline(data.lifecycleEvents, topChange),
+    cardSummary: `Tracks ${data.lifecycleEvents.length.toLocaleString('en-US')} mergers, name changes and closures, and ${data.entityRedirects.length.toLocaleString('en-US')} old identifiers that now point to a newer record.`,
+    stats: [
+      countStat({
+        key: 'record-changes',
+        label: 'Recorded status changes',
+        value: data.lifecycleEvents.length,
+        plainNote: 'Dated mergers, name changes and closures of organizations and people',
+        stafferNote: 'spicyentities.entity_lifecycle_events',
+        targetSectionId: base.tables[0]?.id,
+      }),
+      countStat({
+        key: 'identifier-formats',
+        label: 'Identifier formats',
+        value: data.identifierDefinitions.length,
+        plainNote: 'Official ID formats, such as bill numbers and company registration numbers',
+        stafferNote: 'refspec.identifier-definitions',
+      }),
+      ...(fed
+        ? [
+            countStat({
+              key: 'archives',
+              label: 'Connected public archives',
+              value: fed.catalogs.length,
+              plainNote: 'Collections of federal records that link to each other',
+              stafferNote: 'ddk-federation-v1',
+            }),
+            countStat({
+              key: 'datasets',
+              label: 'Indexed public datasets',
+              value: fed.nodeCount,
+              plainNote: `Connected by ${fed.edgeCount.toLocaleString('en-US')} links, ${fed.crossCatalogBridgeCount} of them between archives`,
+              stafferNote: 'ddk-record-graph-v1',
+            }),
+          ]
+        : []),
+    ],
     comparisonChart: {
-      ...base.comparisonChart,
-      primarySeriesName: 'Records',
-      title: 'Identity records and archive links',
-      subtitle: 'These measures describe different kinds of records and cannot be added together.',
-      points: [
-        {
-          label: 'Witness matching decisions',
-          primaryValue: data.witnessDecisions.length,
-          primaryLabel: `${data.witnessDecisions.length.toLocaleString('en-US')} decisions`,
-        },
-        {
-          label: 'Recorded status changes',
-          primaryValue: data.lifecycleEvents.length,
-          primaryLabel: `${data.lifecycleEvents.length.toLocaleString('en-US')} events`,
-        },
-        {
-          label: 'Redirected identifiers',
-          primaryValue: data.entityRedirects.length,
-          primaryLabel: `${data.entityRedirects.length.toLocaleString('en-US')} merged IDs`,
-        },
-        ...(fed
-          ? [
-              {
-                label: 'All dataset relationships',
-                primaryValue: fed.edgeCount,
-                primaryLabel: `${fed.edgeCount.toLocaleString('en-US')} links (${fed.crossCatalogBridgeCount} cross-archive)`,
-              },
-            ]
-          : [
-              {
-                label: 'Identifier formats',
-                primaryValue: data.identifierDefinitions.length,
-                primaryLabel: `${data.identifierDefinitions.length} formats`,
-              },
-            ]),
-      ],
+      id: 'record-changes-by-kind',
+      title: 'Changes to organization and person records, by type',
+      subtitle: 'Each bar counts dated changes recorded by the source registries.',
+      variant: 'horizontal',
+      primarySeriesName: 'Recorded changes',
+      unit: 'count',
+      sourceTable: 'spicyentities.entity-lifecycle-events',
+      points: changes.map(({ kind, count }) => ({
+        label: formatLifecycleEventKind(kind),
+        primaryValue: count,
+        primaryLabel: count.toLocaleString('en-US'),
+      })),
     },
     tables: [
       ...(federationRows.length > 0
@@ -173,25 +231,28 @@ export function hydrateCatalogIntegrityInsight(
         : []),
       {
         ...base.tables[0],
-        rows: [...data.lifecycleEvents]
-          .sort((a, b) => b.effective_on.localeCompare(a.effective_on))
-          .slice(0, 20)
-          .map((ev, idx) => ({
-            id: `${ev.event_id || 'lifecycle-ev'}-${idx}`,
-            cells: {
-              date: ev.effective_on || 'Recorded',
-              entity:
-                data.orgMetaById.get(ev.entity_id)?.canonicalName ??
-                data.inactiveNames.get(ev.entity_id) ??
-                data.people.byId.get(ev.entity_id.toLowerCase())?.name ??
-                ev.entity_id,
-              event: formatLifecycleEventKind(ev.event_kind),
-              evidence: ev.evidence || 'Federal registry record',
-            },
-            cellDestinations: {
-              entity: directoryDestination(data, ev.entity_id) ?? { kind: 'none' },
-            },
-          })),
+        columns: [
+          { key: 'date', label: 'Effective date', mono: true },
+          { key: 'entity', label: 'Organization or official' },
+          { key: 'event', label: 'Change' },
+          { key: 'evidence', label: 'What happened' },
+        ],
+        subtitle: 'Newest changes first.',
+        scopeNote: `${namedChanges.length.toLocaleString('en-US')} of ${data.lifecycleEvents.length.toLocaleString('en-US')} changes concern a record with a public name. Only those are listed.`,
+        totalMatches: namedChanges.length,
+        rows: namedChanges.slice(0, MAX_CHANGE_ROWS).map(({ event, name }, idx) => ({
+          id: `record-change-${idx}`,
+          cells: {
+            date: event.effective_on || 'Not reported',
+            entity: name,
+            event: formatLifecycleEventKind(event.event_kind),
+            evidence: changeReason(event.event_kind, name, relatedName(event.related_entity_id)),
+          },
+          cellDestinations: {
+            entity: directoryDestination(data, event.entity_id),
+          },
+          sortValues: { date: event.effective_on },
+        })),
       },
     ],
   };
