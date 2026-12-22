@@ -4,9 +4,6 @@ import {
   cleanRoleDetail,
   normalizeDisplayName,
 } from '../../../utils/displayNormalization.ts';
-import {
-  formatCleanDateToken,
-} from '../../../utils/civicLabelFormatters.ts';
 import { validateArchetypeDestination } from '../../dossiers/linkValidator.ts';
 import { getMultiCatalogData } from '../../graph/graphStore.ts';
 import {
@@ -18,6 +15,7 @@ import {
 } from '../explorerCore.ts';
 import { sortDescendingBy } from './explorerDatasetHelpers.ts';
 import { readRelationshipField } from './relationshipSourceRows.ts';
+import { knownIsoDate } from '../../../utils/recordDates.ts';
 import { NOT_REPORTED } from '../../reportedText.ts';
 
 const REVOLVING_DOOR_TABS: DashboardExplorerTab[] = [
@@ -35,11 +33,10 @@ function relationshipTypeFor(activeTab: string): string {
  */
 function describeLinkDate(validFrom: string | undefined, precision: string | undefined): string {
   if (!validFrom) return NOT_REPORTED;
-  if (precision === 'year') return validFrom.slice(0, 4);
   if (precision === 'unknown') {
     return validFrom.endsWith('-01-01') ? `Around ${validFrom.slice(0, 4)}` : NOT_REPORTED;
   }
-  return formatCleanDateToken(validFrom);
+  return knownIsoDate(validFrom, precision || 'exact_day');
 }
 
 /** Every disclosed link of the chosen kind, most recent first. */

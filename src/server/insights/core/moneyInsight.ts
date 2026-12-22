@@ -172,7 +172,7 @@ function moneyHeadline({ lobby, tracked, national }: MoneyFigures, fallback: str
     return `Lobbying firms reported ${income} in client income in ${period}`;
   }
   if (national) {
-    return `Outside groups spent ${formatUsdCompact(national.totalUsd)} on the ${national.cycle} election`;
+    return `Outside groups reported ${formatUsdCompact(national.totalUsd)} in independent spending on the ${national.cycle} election`;
   }
   return tracked.primaryCycleUsd > 0
     ? `Outside groups spent ${formatUsdCompact(tracked.primaryCycleUsd)} on ${countOf(tracked.primaryCycleCandidateCount, 'tracked candidate', 'tracked candidates')} in the ${tracked.primaryCycle} cycle`
@@ -200,7 +200,7 @@ function lobbyingSentence(lobby: LobbyingMetrics): string | null {
 
 function nationalSentence(national: OutsideSpendingSummary): string {
   const [top] = national.topSpenders;
-  return `Outside groups spent ${formatUsdCompact(national.totalUsd)} on the ${national.cycle} election${top ? `, led by ${top.name} (${formatUsdCompact(top.total)})` : ''}.`;
+  return `Outside groups reported ${formatUsdCompact(national.totalUsd)} in independent spending on the ${national.cycle} election${top ? `, led by ${top.name} (${formatUsdCompact(top.total)})` : ''}.`;
 }
 
 function moneySummarySentences(figures: MoneyFigures): string[] {

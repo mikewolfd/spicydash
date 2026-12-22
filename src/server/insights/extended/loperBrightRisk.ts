@@ -78,7 +78,7 @@ export function transformLoperBrightRisk(
         key: 'fr-citations',
         label: 'Federal Register citations',
         value: cfrRefs.totalRows,
-        plainNote: 'Times a published rule or notice cited federal regulations',
+        plainNote: 'Parts of the federal rulebook that published rules and notices cite',
         scopeNote: `Published ${dates}`,
         stafferNote: 'federal_register_cfr_references · rows',
       }),
@@ -114,7 +114,7 @@ export function transformLoperBrightRisk(
     comparisonChart: {
       id: 'loper-cfr-titles',
       title: 'Regulation subjects cited most in the Federal Register',
-      subtitle: `Citations to each title of the Code of Federal Regulations, ${dates}. One document can cite several titles.`,
+      subtitle: `Citations to each title of the Code of Federal Regulations, ${dates}. Each part that a document cites counts once, and one document can cite many.`,
       sourceTable: 'federal_register_cfr_references',
       primarySeriesName: 'Citations',
       unit: 'count',

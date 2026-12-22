@@ -92,7 +92,10 @@ test('foreign clients are grouped by the current country name, and one organizat
     out.comparisonChart.points.map((p) => [p.label, p.primaryValue]),
     [['Germany', 2], ['South Korea', 1]]
   );
-  assert.match(out.cardHeadline, /2 of 3 registered 1950 to 2020/);
+  assert.match(out.cardHeadline, /^More foreign agent registrations name clients in Germany .*2 of 3, 1950 to 2020/);
+  assert.doesNotMatch(JSON.stringify([out.cardHeadline, out.comparisonChart.title, out.stats]), /\d foreign clients|registered foreign clients/);
+  // An all-capitals name keeps its initials.
+  assert.equal(out.tables[0].rows[0].cells.entity, 'PMI Mgmt. S.A.');
   assert.deepEqual(values(out, ['principals', 'without-end-date']), ['3', '2']);
   const [pmi, lg] = out.tables[0].rows;
   assert.deepEqual([pmi.cells.contribution, pmi.cells.filings, pmi.cells.ownership], ['$2.18M', '2', '0%']);
@@ -151,9 +154,43 @@ test('each trade names its filer, covers all three branches and drops impossible
   assert.ok(rows[0].cellHrefs?.filer);
   assert.deepEqual(
     out.comparisonChart.points.map((p) => [p.label, p.primaryValue]),
-    [['Bitwise Bitcoin ETF (BITB)', 2]]
+    [['Bitwise Bitcoin ETF (BITB)', 1]]
   );
   assert.match(out.tables[0].subtitle, /House trades Nov 17, 2026; executive branch trades Dec 20, 2023/);
+});
+
+test('stocks are ranked by how many senators traded them, and an amended report does not count twice', () => {
+  const trade = (report_id: string, ticker: string, asset_name: string, transaction_date: string) => ({
+    report_id, ticker, asset_name, transaction_date, transaction_type: 'Purchase', amount_raw: '$1,001 - $15,000', owner: 'Self',
+  });
+  const bitcoin = ['2025-01-02', '2025-01-03', '2025-01-06'].map((day) => trade('m1', 'BITB', 'Bitwise Bitcoin ETF', day));
+  const out = transformThreeBranchTrading(
+    base('insight-three-branch-trading'), 'r1', 'Dec 22, 2026', table([]),
+    table([
+      ...bitcoin,
+      // The amendment repeats the trades of the first report.
+      ...bitcoin.map((t) => ({ ...t, report_id: 'm2' })),
+      trade('m1', '--', 'County bonds', '2025-01-07'),
+      trade('m1', 'MSFT', 'Microsoft Corporation', '2025-02-01'),
+      trade('c1', 'MSFT', 'Microsoft Corporation', '2025-03-01'),
+      // Two equal lines in one report are two trades.
+      trade('c1', 'MSFT', 'Microsoft Corporation', '2025-03-01'),
+    ]),
+    0,
+    {
+      senateReports: [
+        { report_id: 'm1', first_name: 'David', last_name: 'McCormick' },
+        { report_id: 'm2', first_name: 'David', last_name: 'McCormick' },
+        { report_id: 'c1', first_name: 'Susan', last_name: 'Collins' },
+      ],
+    }
+  );
+  assert.match(out.cardHeadline, /^Microsoft Corporation \(MSFT\) was traded by 2 senators, more than any other stock or fund/);
+  assert.deepEqual(
+    out.comparisonChart.points.map((p) => [p.label, p.primaryLabel, p.meta]),
+    [['Microsoft Corporation (MSFT)', '2 senators', '3 trades'], ['Bitwise Bitcoin ETF (BITB)', '1 senator', '3 trades']]
+  );
+  assert.match(out.takeaways[0], /^1 of 10 Senate trades give no ticker symbol/);
 });
 
 test("judges' trips name the judge, and repeated, blank and exempt lines are not counted", () => {
@@ -220,10 +257,10 @@ test('court cases link to their docket, and other suits are not counted as agenc
   assert.match(entries.scopeNote ?? '', /more than one yearly edition/);
 });
 
-test('FCC filings count once under their first bureau, and unconfirmed references are called possible', () => {
-  const filing = (id: string, bureau: string, received: string) => ({
+test('FCC filings count once for each bureau of their cases, and unconfirmed references are called possible', () => {
+  const filing = (id: string, bureau: string, received: string, caseBureau = bureau) => ({
     id_submission: id,
-    proceedings: [{ name: '18-89' }],
+    proceedings: [{ name: '18-89', bureau_name: caseBureau }],
     filers: [{ name: 'Qwest Corporation' }],
     bureaus: [{ name: bureau }],
     date_received: received,
@@ -236,14 +273,16 @@ test('FCC filings count once under their first bureau, and unconfirmed reference
     table([
       filing('1', 'Wireline Competition Bureau', '2026-08-24'),
       filing('2', 'Wireline Competition Bureau', '2026-12-21'),
-      filing('3', 'Media Bureau', '2026-12-20'),
+      // Filed with the Media Bureau in a case of the Wireline Bureau.
+      filing('3', 'Media Bureau', '2026-12-20', 'Wireline Competition Bureau'),
     ]),
     248133
   );
   assert.deepEqual(
     out.comparisonChart.points.map((p) => [p.label, p.primaryValue]),
-    [['Wireline Competition Bureau', 2], ['Media Bureau', 1]]
+    [['Wireline Competition Bureau', 3], ['Media Bureau', 1]]
   );
+  assert.match(out.cardHeadline, /^Cases of the Wireline Competition Bureau drew the most FCC filings: 3 of 3/);
   assert.deepEqual(values(out, ['proceedings']), ['1']);
   assert.equal(out.tables[0].rows[0].cells.date, '2026-12-21');
   assert.match(out.takeaways.join(' '), /may refer to a case number.*None has been confirmed/);

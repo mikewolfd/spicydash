@@ -108,7 +108,7 @@ export function hydrateOwnershipInterlocksInsight(
     ],
     comparisonChart: {
       id: 'ten-percent-owners-by-companies',
-      title: 'Investors with 10% stakes in the most companies',
+      title: 'Investors with stakes above 10% in the most companies',
       subtitle: `Companies in which each investor reports owning more than 10%${nowSuffix}. Filers that report exactly the same companies share one bar.`,
       variant: 'horizontal',
       primarySeriesName: 'Companies',
@@ -122,13 +122,13 @@ export function hydrateOwnershipInterlocksInsight(
     },
     takeaways: topOwner
       ? [
-          `${groupName(topOwner)} reports 10% stakes in ${topOwner.companies.length.toLocaleString('en-US')} companies, more than any other investor.`,
+          `${groupName(topOwner)} reported stakes of more than 10% in ${topOwner.companies.length.toLocaleString('en-US')} companies, more than any other investor.`,
         ]
       : [],
     tables: [
       investorTable({
         id: base.tables[0]?.id ?? 'ownership-hubs-table',
-        title: 'Investors with 10% stakes in the most companies',
+        title: 'Investors with stakes above 10% in the most companies',
         subtitle: 'Filers that report exactly the same companies are shown on one row.',
         sourceTable: relationshipsTable,
         groups: ownerGroups,

@@ -158,7 +158,7 @@ describe('dashboard tables', () => {
   });
 
   async function renderFilterBar(
-    overrides: { draftQuery?: string; data?: DashboardExploreResponse; hasFiltersActive?: boolean } = {}
+    overrides: { draftQuery?: string; activeFilter?: string; data?: DashboardExploreResponse; hasFiltersActive?: boolean } = {}
   ) {
     const rtl = await import('@testing-library/react');
     const { ExplorerFilterBar } = await import('../explorer/ExplorerFilterBar');
@@ -169,7 +169,7 @@ describe('dashboard tables', () => {
         loading={false}
         draftQuery={overrides.draftQuery ?? ''}
         onChangeDraftQuery={() => undefined}
-        activeFilter="all"
+        activeFilter={overrides.activeFilter ?? 'all'}
         activeSort="date"
         activeDir="desc"
         hasFiltersActive={overrides.hasFiltersActive ?? false}
@@ -186,6 +186,15 @@ describe('dashboard tables', () => {
     const { screen } = await renderFilterBar({ draftQuery: 'water' });
     assert.ok(screen.queryByText(/filters? active/) === null);
     assert.ok(screen.queryByRole('button', { name: 'Clear filters' }) === null);
+  });
+
+  it('shows a filter that came with a link although the short list lacks it', async () => {
+    const { screen } = await renderFilterBar({
+      activeFilter: 'EPA and its offices',
+      hasFiltersActive: true,
+      data: { ...EXPLORER_DATA, filterOptions: ['EPA', 'NASA'].map((value) => ({ value, label: value, count: 1 })) },
+    });
+    assert.equal(screen.getByRole<HTMLSelectElement>('combobox').value, 'EPA and its offices');
   });
 
   it('counts the search once it has run', async () => {

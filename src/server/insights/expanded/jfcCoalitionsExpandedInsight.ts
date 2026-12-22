@@ -1,4 +1,5 @@
 import type { InsightDashboard } from '../../../types/entities.ts';
+import type { GraphEdgeRecord } from '../../../types/graph.ts';
 import type { DataTableSection } from '../../../types/visualizations.ts';
 import { titleCaseOrg } from '../core/coreTypes.ts';
 import { directoryDestination } from '../../graph/graphIndexBuilders.ts';
@@ -10,6 +11,13 @@ const COALITION_TYPES: Record<string, string> = {
   joint_fundraising_participant: 'Joint fundraising committee',
   leadership_pac_sponsor: 'Leadership PAC',
 };
+
+/** The FEC lists one candidate for most joint committees, so who else took part is usually unknown. */
+function describeNamedCandidates(edges: GraphEdgeRecord[]): string {
+  const committees = rankByLinkedRecords(edges, ['joint_fundraising_participant'], 'object');
+  const single = committees.filter((c) => c.linked.size === 1).length;
+  return `The source names only one candidate for ${single.toLocaleString('en-US')} of the ${committees.length.toLocaleString('en-US')} joint committees, so other candidates who took part are often missing.`;
+}
 
 export const JFC_CANDIDATES_TABLE_ID = 'jfc-candidates-table';
 
@@ -36,8 +44,8 @@ function candidateTable(
   const { data, relationshipsTable, nowSuffix } = ctx;
   return {
     id: JFC_CANDIDATES_TABLE_ID,
-    title: 'Candidates in the most joint fundraising committees',
-    subtitle: `Different joint fundraising committees each candidate has taken part in${nowSuffix}, including past ones.`,
+    title: 'Candidates named on the most joint fundraising committees',
+    subtitle: `Different joint fundraising committees that name each candidate${nowSuffix}, including past ones. ${describeNamedCandidates(data.edges)}`,
     sourceTable: relationshipsTable,
     columns: [
       { key: 'candidate', label: 'Candidate' },
@@ -70,7 +78,7 @@ export function hydrateJfcCoalitionsInsight(
   const coalitions = rankCoalitions(ctx);
   const top = candidates[0];
   const headline = top
-    ? `${top.label} has taken part in ${top.linked.size.toLocaleString('en-US')} joint fundraising committees, the most of any candidate on record`
+    ? `${top.label} is the named candidate on ${top.linked.size.toLocaleString('en-US')} joint fundraising committees, more than anyone else in the FEC records`
     : `${leadershipPacs.toLocaleString('en-US')} leadership PACs are on record`;
   const summary = `${headline}. The data covers ${jointCommittees.toLocaleString('en-US')} joint fundraising committees and ${leadershipPacs.toLocaleString('en-US')} leadership PACs${nowSuffix}.`;
 
@@ -89,7 +97,8 @@ export function hydrateJfcCoalitionsInsight(
         key: 'joint-committees',
         label: 'Joint fundraising committees',
         value: jointCommittees,
-        plainNote: `Shared by ${candidates.length.toLocaleString('en-US')} candidates. Past committees are included.`,
+        plainNote: `They name ${candidates.length.toLocaleString('en-US')} different candidates. Past committees are included.`,
+        scopeNote: describeNamedCandidates(data.edges),
         stafferNote: `${relationshipsTable} · joint_fundraising_participant, distinct committees`,
         targetSectionId: JFC_CANDIDATES_TABLE_ID,
       }),
@@ -103,8 +112,8 @@ export function hydrateJfcCoalitionsInsight(
     ],
     comparisonChart: {
       id: 'jfc-candidates-chart',
-      title: 'Candidates in the most joint fundraising committees',
-      subtitle: `Different committees each candidate has taken part in${nowSuffix}, including past ones.`,
+      title: 'Candidates named on the most joint fundraising committees',
+      subtitle: `Different committees that name each candidate${nowSuffix}, including past ones. ${describeNamedCandidates(data.edges)}`,
       variant: 'horizontal',
       primarySeriesName: 'Joint fundraising committees',
       unit: 'count',
@@ -122,13 +131,13 @@ export function hydrateJfcCoalitionsInsight(
         ...base.tables[0],
         title: 'Joint fundraising committees and leadership PACs',
         subtitle:
-          'Committees with a current link come first, then those with the most candidates.',
+          'Committees with a current link come first, then those that name the most candidates.',
         sourceTable: relationshipsTable,
         totalMatches: coalitions.length,
         columns: [
           { key: 'committee', label: 'Committee' },
           { key: 'role', label: 'Type' },
-          { key: 'members', label: 'Candidates', align: 'right', mono: true },
+          { key: 'members', label: 'Candidates named', align: 'right', mono: true },
           { key: 'status', label: 'Current?' },
         ],
         rows: coalitions.slice(0, 15).map((c) => ({

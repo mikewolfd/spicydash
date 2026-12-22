@@ -2,6 +2,7 @@ import type { InsightDashboard } from '../../../types/entities.ts';
 import type { GraphEdgeRecord } from '../../../types/graph.ts';
 import type { DataTableSection } from '../../../types/visualizations.ts';
 import { cleanRoleDetail, normalizeDisplayName } from '../../../utils/displayNormalization.ts';
+import { knownIsoDate } from '../../../utils/recordDates.ts';
 import { formatRelationshipLabel } from '../../../utils/formatters.ts';
 import { directoryDestination } from '../../graph/graphIndexBuilders.ts';
 import { countStat, shareOf } from '../insightStats.ts';
@@ -18,7 +19,7 @@ const byNewestStart = (a: GraphEdgeRecord, b: GraphEdgeRecord): number =>
 
 /** The date as far as the source knows it. For a year-only date the stored day is a stand-in. */
 const recordedDate = (edge: GraphEdgeRecord & { datePrecision?: string }): string =>
-  (edge.datePrecision === 'year' ? edge.validFrom?.slice(0, 4) : edge.validFrom) || 'Not reported';
+  (edge.validFrom && knownIsoDate(edge.validFrom, edge.datePrecision ?? 'exact_day')) || 'Not reported';
 
 function formerOfficialsTable(
   jobs: GraphEdgeRecord[],

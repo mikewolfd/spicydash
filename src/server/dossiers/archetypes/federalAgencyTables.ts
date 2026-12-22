@@ -38,10 +38,24 @@ function describeShown(
     : `${total.toLocaleString('en-US')} ${total === 1 ? noun[0] : noun[1]}.`;
 }
 
+/** A link to the dashboard table that lists every record of the agency, with their number. */
+function linkToAllRows(
+  insightId: string,
+  explorer: { tab?: string; filter: string },
+  count: number,
+  noun: string
+): NonNullable<LiveArchetypeDossier['tables'][number]['allRows']> {
+  return {
+    destination: { kind: 'dashboard', insightId, explorer },
+    text: `See all ${count.toLocaleString('en-US')} ${noun}`,
+  };
+}
+
 export function buildAgencyOiraTable(
   uniqueOira: AgencyOiraReviewRow[],
   oiraExactCount: number | null,
-  activitySlices: AgencyActivitySlices
+  activitySlices: AgencyActivitySlices,
+  recordsFilter?: string
 ): LiveArchetypeDossier['tables'][number] {
   const { oiraSampleSize, oiraTableTotalRows } = activitySlices;
   const isSampled = oiraSampleSize < oiraTableTotalRows;
@@ -62,6 +76,10 @@ export function buildAgencyOiraTable(
     sourceTotalRows: oiraTableTotalRows,
     isSampled,
     scopeNote: `${shown}${scope}`,
+    // The dashboard lists reviews, not rules, so the link gives the number of reviews.
+    ...(recordsFilter && oiraExactCount != null && uniqueOira.length > MAX_RULES_SHOWN
+      ? { allRows: linkToAllRows('federal-rulemaking', { tab: 'reviews', filter: recordsFilter }, oiraExactCount, 'reviews') }
+      : {}),
     columns: [
       { key: 'rin', label: 'RIN', mono: true },
       { key: 'title', label: 'Rule title' },
@@ -101,7 +119,8 @@ export function buildAgencyOiraTable(
 
 export function buildAgencyGaoTable(
   matchedGao: AgencyGaoRecRow[],
-  activitySlices: AgencyActivitySlices
+  activitySlices: AgencyActivitySlices,
+  recordsFilter?: string
 ): LiveArchetypeDossier['tables'][number] {
   const distinctReports = new Set(
     matchedGao.map((r) => (r.reportId || r.pubNum || r.title).toLowerCase()).filter(Boolean)
@@ -123,6 +142,9 @@ export function buildAgencyGaoTable(
     sourceTotalRows: activitySlices.gaoTableTotalRows,
     isSampled: !activitySlices.gaoIsExact,
     scopeNote: gaoScopeNote,
+    ...(recordsFilter && activitySlices.gaoIsExact && matchedGao.length > MAX_GAO_SHOWN
+      ? { allRows: linkToAllRows('gao-recommendations', { filter: recordsFilter }, matchedGao.length, 'recommendations') }
+      : {}),
     columns: [
       { key: 'gaoReport', label: 'GAO report', mono: true },
       { key: 'title', label: 'Report and recommendation' },

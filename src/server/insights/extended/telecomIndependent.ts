@@ -41,16 +41,15 @@ export function transformTelecomIndependent(
       submissionId: submission,
       proceeding,
       filer: parsed.firstFilerName || 'Filer unavailable',
-      bureau: (parsed.firstBureauName || parsed.firstProceedingBureauName || 'Unspecified')
-        .replace(/\s+&\s+/g, ' and ')
-        .replace(/\s+/g, ' '),
+      bureau: parsed.bureauNames[0] ?? 'Not reported',
+      bureaus: parsed.bureauNames,
       subType: parsed.submissionType || 'Filing',
       date: formatDateOrFallback(parsed.rawDateReceived),
     };
   });
 
   const byBureau = topCounts(
-    normalizedFcc.map(({ bureau }) => ({ bureau })),
+    normalizedFcc.flatMap(({ bureaus }) => bureaus.map((bureau) => ({ bureau }))),
     'bureau'
   ).slice(0, 7);
 
@@ -101,7 +100,7 @@ export function transformTelecomIndependent(
   const newest = isoDay(recentFcc[0]?.date ?? '');
   const top = byBureau[0];
   const headline = top
-    ? `The ${top.key} handles the most FCC filings: ${top.count.toLocaleString('en-US')} of ${filings} received ${dates}`
+    ? `Cases of the ${top.key} drew the most FCC filings: ${top.count.toLocaleString('en-US')} of ${filings} received ${dates}`
     : 'No FCC filings are on record';
 
   return {
@@ -154,7 +153,7 @@ export function transformTelecomIndependent(
       id: 'fcc-filings-by-bureau',
       sourceTable: 'fcc_filings',
       title: 'FCC filings by bureau',
-      subtitle: `Filings received ${dates}. Each counts once, under the first bureau it names.`,
+      subtitle: `Filings received ${dates}. A filing in cases of several bureaus counts once for each of them.`,
       primarySeriesName: 'Filings',
       unit: 'count',
       points: makeBars(

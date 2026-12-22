@@ -3,14 +3,18 @@ import { escapeRegExp, isPlaceholderEntityKey } from '../../../utils/civicPrimit
 import {
   findAgencyRecord,
   getAgencyNameVariants,
-  matchesGaoAgency,
-  matchesOiraAgency,
 } from '../../../utils/federalAgencyMatching.ts';
 import {
   buildFederalAgencyStats,
   buildFederalAgencySummary,
 } from '../../../utils/federalAgencyProfile.ts';
 import { buildAgencyLineageStages } from '../../../utils/graphKernel.ts';
+import {
+  agencyOfRecordsFilter,
+  agencyRecordMatcher,
+  agencyRecordsFilter,
+  type AgencyRecordMatcher,
+} from '../../agencyRecordRules.ts';
 import { namesTable } from '../../directory.ts';
 import { getAgencyActivitySlices } from '../../graph/agencyActivitySlices.ts';
 import { getExecutiveOrderArchive } from '../../graph/eoArchive.ts';
@@ -101,27 +105,13 @@ function buildAgencyIdentifiersAndLinks(
 
 function matchAgencyOperationalRecords(
   agency: RefspecAgencyRow,
-  parentAgency: RefspecAgencyRow | undefined,
-  subAgencies: RefspecAgencyRow[],
+  matcher: AgencyRecordMatcher,
   agencyVariants: string[],
   activitySlices: AgencyActivitySlices,
   eoOrders: ExecutiveOrderArchiveRow[]
 ) {
-  const parentCodes = parentAgency
-    ? [parentAgency.short_name, ...parentAgency.regulations_gov_codes].filter(Boolean)
-    : [];
-
   const matchedOira = activitySlices.oiraRules.filter((r) =>
-    matchesOiraAgency(
-      r.agencyName,
-      r.agencyCode,
-      r.rin,
-      agency.name,
-      agency.short_name,
-      agency.regulations_gov_codes,
-      subAgencies,
-      parentCodes
-    )
+    matcher.ownsReview({ name: r.agencyName, code: r.agencyCode, rin: r.rin })
   );
   const seenOiraRin = new Set<string>();
   const uniqueOira = matchedOira.filter((r) => {
@@ -134,29 +124,11 @@ function matchAgencyOperationalRecords(
 
   const oiraExactCount = activitySlices.oiraAgencyPairs
     ? activitySlices.oiraAgencyPairs.filter((p) =>
-        matchesOiraAgency(
-          p.agencyName,
-          p.agencyCode,
-          p.rin,
-          agency.name,
-          agency.short_name,
-          agency.regulations_gov_codes,
-          subAgencies,
-          parentCodes
-        )
+        matcher.ownsReview({ name: p.agencyName, code: p.agencyCode, rin: p.rin })
       ).length
     : null;
 
-  const matchedGao = activitySlices.gaoRecs.filter((r) =>
-    matchesGaoAgency(
-      r.agency,
-      agency.name,
-      agency.short_name,
-      agency.regulations_gov_codes,
-      subAgencies,
-      parentCodes
-    )
-  );
+  const matchedGao = activitySlices.gaoRecs.filter((r) => matcher.ownsRecommendation(r.agency));
 
   const isFcc =
     agency.short_name?.toUpperCase() === 'FCC' ||
@@ -254,8 +226,7 @@ export async function buildFederalAgencyDossier(
     allMatchedOrders,
   } = matchAgencyOperationalRecords(
     agency,
-    parentAgency,
-    subAgencies,
+    agencyRecordMatcher(data.agencies, agency),
     agencyVariants,
     activitySlices,
     eoOrders
@@ -304,12 +275,15 @@ export async function buildFederalAgencyDossier(
   const plainSummary = buildFederalAgencySummary(metricsInput);
 
   const tables: LiveArchetypeDossier['tables'] = [];
+  const filter = agencyRecordsFilter(agency);
+  // Two agencies can share a name; then the filter could list the records of the other one.
+  const recordsFilter = agencyOfRecordsFilter(data.agencies, filter) === agency ? filter : undefined;
   if (uniqueOira.length > 0) {
-    tables.push(buildAgencyOiraTable(uniqueOira, oiraExactCount, activitySlices));
+    tables.push(buildAgencyOiraTable(uniqueOira, oiraExactCount, activitySlices, recordsFilter));
   }
   if (matchedGao.length > 0) {
     const statusDate = matchedGao.reduce((latest, r) => (r.statusAsOf > latest ? r.statusAsOf : latest), '');
-    tables.push(withAsOfDate(buildAgencyGaoTable(matchedGao, activitySlices), statusDate));
+    tables.push(withAsOfDate(buildAgencyGaoTable(matchedGao, activitySlices, recordsFilter), statusDate));
   }
   if (matchedFccFilings.length > 0) {
     tables.push(buildAgencyFccTable(matchedFccFilings, activitySlices));

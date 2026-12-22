@@ -164,4 +164,14 @@ test('P3 & P4 moved education/health orgs never claim Medicare-certified and emi
   assert.match(scSummary, /latest appointment Apr 8, 2022/);
   assert.match(scSummary, /Federal Judicial Center/i);
   assert.match(scSummary, /Nov 22, 2026/);
+
+  // An appointment dated January 1 is a day when the source says so, and a year when it does not.
+  const onNewYear = (datePrecision?: string): LiveArchetypeDossier => ({
+    ...scotus,
+    relationships: scotus.relationships.map((r) =>
+      r.validFrom === '2022-04-08' ? { ...r, validFrom: '2027-01-01', ...(datePrecision ? { datePrecision } : {}) } : r
+    ),
+  });
+  assert.match(buildProfileAtAGlance(onNewYear('exact_day')), /latest appointment Jan 1, 2027/);
+  assert.match(buildProfileAtAGlance(onNewYear()), /latest appointment 2027/);
 });

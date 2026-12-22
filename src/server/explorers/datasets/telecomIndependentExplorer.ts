@@ -7,16 +7,14 @@ import {
   type ExplorerLoaderContext,
   type ExplorerRow,
 } from '../explorerCore.ts';
+import { fccBureauName, parseFccFilingRow } from '../../core/fccFilings.ts';
 import { readWholeTable, sortDescendingBy } from './explorerDatasetHelpers.ts';
 import { NOT_REPORTED } from '../../reportedText.ts';
 
 type RawRow = Record<string, unknown>;
 
 function formatFccLabelCase(raw: string): string {
-  const cleaned = raw
-    .replace(/\s+&\s+/g, ' and ')
-    .replace(/\s+/g, ' ')
-    .trim();
+  const cleaned = fccBureauName(raw);
   if (!cleaned) return '';
   return cleaned.replace(/\b(And|Of|The|For|In|On|To|At|By)\b/g, (word, _g, offset: number) =>
     offset === 0 ? word : word.toLowerCase()
@@ -43,13 +41,13 @@ export function transformFccFilingExplorerRows(raw: RawRow[]): ExplorerRow[] {
     const filers = asRows(r.filers)
       .map((f) => formatFccLabelCase(normalizeDisplayName(s(f.name))))
       .filter(Boolean);
-    const [firstBureau = {}] = asRows(r.bureaus);
-    const bureau = formatFccLabelCase(s(firstBureau.name) || s(proceeding.bureau_name)) || NOT_REPORTED;
+    const [bureau = NOT_REPORTED, ...otherBureaus] = parseFccFilingRow(r).bureauNames.map(formatFccLabelCase);
     const subId = s(r.id_submission);
     const received = s(r.date_received).slice(0, 10);
     const row: ExplorerRow = {
       id: `fcc-f-${subId || i}`,
       _filterVal: bureau,
+      ...(otherBureaus.length > 0 ? { _extraFilterVals: otherBureaus } : {}),
       cells: {
         proceeding:
           s(proceeding.description_display || proceeding.description) ||
@@ -63,6 +61,7 @@ export function transformFccFilingExplorerRows(raw: RawRow[]): ExplorerRow[] {
       cellSubtext: {
         ...(dockets.length > 1 ? { docket: andMore(dockets.length - 1, 'docket') } : {}),
         ...(filers.length > 1 ? { filer: andMore(filers.length - 1, 'filer') } : {}),
+        ...(otherBureaus.length > 0 ? { bureau: andMore(otherBureaus.length, 'bureau') } : {}),
       },
       ...(subId
         ? {
@@ -102,7 +101,7 @@ export async function loadTelecomIndependentExplorer(
     sourceTable: 'fcc_filings',
     activeTab: 'default',
     filterLabel: 'FCC bureau',
-    filterOptions: topFilterOptions(rows.map((r) => r._filterVal || '')),
+    filterOptions: topFilterOptions(rows.flatMap((r) => [r._filterVal || '', ...(r._extraFilterVals ?? [])])),
     sourceTotalRows: ctx.tableCount('fcc_filings'),
     scannedRows: raw.length,
     columns: [

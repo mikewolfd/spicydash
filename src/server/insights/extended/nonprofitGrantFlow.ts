@@ -80,7 +80,7 @@ export function transformNonprofitGrantFlow(
   const subtitle = `Spending in each original report for a period ending in ${year}, through ${through}. An organization can appear once for each report. Corrected reports are left out.`;
   const top = rows[0];
   const headline = top
-    ? `${top.cells.org} reported ${top.cells.spending} in spending for ${top.cells.period}, the largest report by a tax-exempt political group in ${year}`
+    ? `${top.cells.org} reported ${top.cells.spending} in spending for ${top.cells.period}, the most in any original report by a tax-exempt political group for ${year}`
     : `${orgs.toLocaleString('en-US')} tax-exempt political groups filed ${reports} reports for ${year}`;
 
   return {

@@ -257,10 +257,13 @@ export function extractSourceTableFromNote(stafferNote?: string): string | null 
 /** Every source table a note names, for a figure that adds up more than one. */
 export function extractSourceTablesFromNote(stafferNote?: string): string[] {
   const words = stafferNote?.match(/[A-Za-z0-9]+(?:[._-][A-Za-z0-9]+)*/g) ?? [];
-  // A one-word table name ("scorecards") is also an ordinary word, so it counts only in first place.
-  const tables = words.filter(
-    (word, i) => (i === 0 || /[._-]/.test(word)) && /^[a-z]/.test(word) && findSourceTable(word)
-  );
+  const tables = words.flatMap((word, i) => {
+    // A one-word table name ("scorecards") is also an ordinary word, so it counts only in first place.
+    if ((i > 0 && !/[._-]/.test(word)) || !/^[a-z]/.test(word)) return [];
+    // "cms_part_d_drug_spending.manufacturer_name" is a column of that table.
+    const table = [word, word.replace(/\.[^.]+$/, '')].find((name) => findSourceTable(name));
+    return table ? [table] : [];
+  });
   return [...new Set(tables)];
 }
 

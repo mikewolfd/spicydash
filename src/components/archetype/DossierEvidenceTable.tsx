@@ -356,12 +356,9 @@ export function DossierEvidenceTable({
           </ControlRow>
         </div>
       )}
-      {tbl.allRowsDestination && (tbl.totalMatches ?? 0) > tbl.rows.length && (
+      {tbl.allRows && (
         <p className="mt-3 text-sm">
-          <ActionDestination
-            destination={tbl.allRowsDestination}
-            text={`See all ${tbl.totalMatches!.toLocaleString('en-US')} rows`}
-          />
+          <ActionDestination destination={tbl.allRows.destination} text={tbl.allRows.text} />
         </p>
       )}
       <EvidenceTableAttribution

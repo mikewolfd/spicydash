@@ -23,7 +23,7 @@ import {
   SUPREME_COURT_VOTES,
   TABLE_QUESTIONS,
 } from './recordQuestionCatalog.ts';
-import { formatRecordDate } from './recordDates.ts';
+import { formatRecordDate, latestDatedLink } from './recordDates.ts';
 import { isCurrentRole } from './relationshipGrouping.ts';
 
 const MAX_QUESTIONS = 3;
@@ -120,7 +120,8 @@ function pushTableQuestion(out: QuestionList, dossier: LiveArchetypeDossier, tab
 function pushLatestTestimonyQuestion(out: QuestionList, dossier: LiveArchetypeDossier, name: string): void {
   const testimony = edgesForRole(dossier, 'testified_representing', 'object');
   if (testimony.length === 0) return;
-  const latest = testimony.reduce((max, r) => ((r.validFrom ?? '') > max ? r.validFrom ?? '' : max), '');
+  const latestLink = latestDatedLink(testimony);
+  const latest = latestLink?.validFrom;
   // Without a single date nobody can say which appearance was the latest.
   if (!latest) return;
   const witnesses = Array.from(
@@ -130,8 +131,8 @@ function pushLatestTestimonyQuestion(out: QuestionList, dossier: LiveArchetypeDo
   const who = others > 0
     ? `${witnesses.slice(0, 2).join(', ')} and ${countNoun(others, 'other')}`
     : joinPhrases(witnesses);
-  const date = formatRecordDate(latest);
-  const when = /^\d{4}$/.test(date) ? ` in ${date}` : ` on ${date}`;
+  const date = formatRecordDate(latest, latestLink.datePrecision);
+  const when = /^(?:[A-Z][a-z]{2} )?\d{4}$/.test(date) ? ` in ${date}` : ` on ${date}`;
   const total = roleTotal(dossier, 'testified_representing')
     ?? (relationshipsAreComplete(dossier) ? testimony.length.toLocaleString('en-US') : null);
   const appearances = total && total !== '1' ? ` ${total} total appearances for ${name.replace(/\.$/, '')}.` : '';

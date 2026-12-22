@@ -17,7 +17,17 @@ export interface EoDocumentBodySectionProps {
 function countParts(sections: ExecutiveOrderSection[]): string {
   const numbered = sections.filter((sec) => !sec.label).length;
   const count = `${numbered} ${numbered === 1 ? 'section' : 'sections'}`;
-  return sections.length > numbered ? `${count} and an annex` : count;
+  return sections.some((sec) => sec.label && sec.missingText !== 'all') ? `${count} and an annex` : count;
+}
+
+/** What the page holds of the order. It is complete only when no annex page is missing. */
+function describeText(sections: ExecutiveOrderSection[]): string {
+  const missing = sections.find((sec) => sec.missingText)?.missingText;
+  if (sections.length === 0) return 'Complete text';
+  if (!missing) return `Complete text in ${countParts(sections)}`;
+  return missing === 'all'
+    ? `Text of ${countParts(sections)}; the annex was printed as pictures and is not shown`
+    : `Text of ${countParts(sections)}; some annex pages were printed as pictures and are not shown`;
 }
 
 export function EoDocumentBodySection({ content }: EoDocumentBodySectionProps) {
@@ -66,7 +76,7 @@ export function EoDocumentBodySection({ content }: EoDocumentBodySectionProps) {
     <Card
       as="section"
       padding="none"
-      ariaLabel="Full executive order text"
+      ariaLabel="Executive order text"
       className="overflow-hidden"
     >
       <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 p-4 sm:p-6 border-b border-line-subtle">
@@ -74,13 +84,11 @@ export function EoDocumentBodySection({ content }: EoDocumentBodySectionProps) {
           <div className="flex items-start gap-2">
             <FileText className="h-4 w-4 text-link shrink-0 mt-1" aria-hidden="true" />
             <h2 className="font-editorial font-normal text-xl sm:text-2xl text-ink">
-              Full order text from the Federal Register
+              Order text from the Federal Register
             </h2>
           </div>
           <p className="mt-1 text-xs text-ink-secondary">
-            {content.sections.length > 0
-              ? `Complete text in ${countParts(content.sections)}`
-              : 'Complete text'}
+            {describeText(content.sections)}
             {content.wordCount > 0
               ? ` · ${content.wordCount.toLocaleString('en-US')} words`
               : ''}
@@ -134,7 +142,7 @@ export function EoDocumentBodySection({ content }: EoDocumentBodySectionProps) {
                 <>
                   <span>
                     {isLongOrder
-                      ? `Read full order (${countParts(content.sections)})`
+                      ? `Read the order (${countParts(content.sections)})`
                       : `Expand all ${content.sections.length} parts`}
                   </span>
                   <ChevronDown className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -216,13 +224,13 @@ export function EoDocumentBodySection({ content }: EoDocumentBodySectionProps) {
           <div className="pt-3 border-t border-line-subtle flex flex-wrap items-center justify-between gap-3">
             <p className="text-xs text-ink-muted">
               {collapseAllByDefault
-                ? `Full text (${countParts(content.sections)}, ${content.wordCount.toLocaleString('en-US')} words) is collapsed by default. Search above or select any section outline link to jump in.`
+                ? `The text (${countParts(content.sections)}, ${content.wordCount.toLocaleString('en-US')} words) is closed at first. Search above, or choose a section to open it.`
                 : `Showing sections 1 to ${INITIAL_VISIBLE_SECTIONS} of ${content.sections.length}.`}
             </p>
             <Button variant="secondary" onClick={() => setExpanded(true)}>
               <span>
                 {collapseAllByDefault
-                  ? `Read full order (${countParts(content.sections)})`
+                  ? `Read the order (${countParts(content.sections)})`
                   : `Read remaining ${content.sections.length - INITIAL_VISIBLE_SECTIONS} ${
                       content.sections.length - INITIAL_VISIBLE_SECTIONS === 1
                         ? 'section'

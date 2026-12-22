@@ -286,7 +286,7 @@ function buildBankruptcySplit(base: InsightDashboard, parts: PartsMap): InsightD
   const [open] = pickStats(distress, ['bankruptcy-open']);
   const copied = dockets?.asOfDate ? formatUtcShortDate(dockets.asOfDate, dockets.asOfDate) : '';
   const asOf = copied ? ` as of ${copied}` : '';
-  const headline = `${dockets?.value ?? 'No'} federal bankruptcy cases are on record${asOf}`;
+  const headline = `${dockets?.value ?? 'No'} federal bankruptcy cases are in a copy of court records${copied ? ` made on ${copied}` : ''}`;
   return {
     ...applyCanonicalMeta(base, 'bankruptcy-filings'),
     kicker: 'Companies & ownership · CourtListener Bankruptcy Archive',

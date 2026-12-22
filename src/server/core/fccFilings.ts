@@ -9,7 +9,14 @@ export const FCC_FILINGS_BASE_COLUMNS = [
   'submission_type',
 ] as const;
 
+/** "Office of Engineering & Technology" and "... and Technology" are one office. */
+export function fccBureauName(raw: unknown): string {
+  return str(raw).replace(/\s+&\s+/g, ' and ').replace(/\s+/g, ' ').trim();
+}
+
 export interface ParsedFccFilingRow {
+  /** Every bureau the filing or one of its cases belongs to, each once. */
+  bureauNames: string[];
   submissionId: string;
   proceedingNames: string[];
   proceedingIds: string[];
@@ -53,7 +60,12 @@ export function parseFccFilingRow(r: Record<string, unknown>): ParsedFccFilingRo
     if (idOrName) proceedingIds.push(idOrName);
   }
 
+  const bureauNames = [
+    ...new Set([...bureaus.map((b) => fccBureauName(b?.name)), ...procs.map((p) => fccBureauName(p?.bureau_name))]),
+  ].filter(Boolean);
+
   return {
+    bureauNames,
     submissionId: str(r.id_submission),
     proceedingNames,
     proceedingIds,

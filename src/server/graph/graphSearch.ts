@@ -14,6 +14,7 @@ import { DIRECTORY_RESULT_LIMIT } from '../../utils/searchMatching.ts';
 import {
   buildUnsupportedQueryMessage,
   computeOrgInitials,
+  containsTokenAtBoundary,
   lookupSearchAlias,
   normalizeAliasKey,
   parseStructuredQuery,
@@ -110,9 +111,16 @@ function searchNames(data: SearchData, q: string): NameHits {
   return hits;
 }
 
+const hasCode = (hit: { codes: string[] }, q: string): boolean =>
+  hit.codes.some((code) => code.toLowerCase() === q.toLowerCase());
+
 function collectTopicMatches(data: SearchData, q: string): CollectedMatches {
-  const hits = data.atlas.search(q, 'all', Number.MAX_SAFE_INTEGER, true);
-  const listed = hits.slice(0, RESULT_LIMIT).map((hit): RankableSearchMatch => {
+  // Three letters are an acronym: "IRA" is a word of its own, not the start of "Iranian".
+  const isShort = /^[a-z]{1,3}$/i.test(q);
+  const hits = data.atlas
+    .search(q, 'all', Number.MAX_SAFE_INTEGER, true)
+    .filter((hit) => !isShort || containsTokenAtBoundary(hit.label, q) || hasCode(hit, q));
+  const listed = hits.slice(0, RESULT_LIMIT).map((hit): ExplainedMatch => {
     const entries = data.atlas.exact(hit.label);
     const vocabularies = new Set(entries.map((e) => e.scheme)).size;
     return {
@@ -124,6 +132,7 @@ function collectTopicMatches(data: SearchData, q: string): CollectedMatches {
       subtitle:
         vocabularies === 1 ? hit.schemeShortName : `${entries.length} entries across ${vocabularies} vocabularies`,
       catalog: 'refspec',
+      ...(hasCode(hit, q) ? { matchReason: `Official code or ID: ${q.toUpperCase()}` } : {}),
     };
   });
   return {
@@ -217,10 +226,10 @@ async function runCoreCatalogSearch(
   const byId = isNumberOnly ? null : collectOfficialIdMatches(data, parsed);
   const hasIdMatch = Boolean(byId?.matches.length);
   const idLike =
-    isNumberOnly || hasIdMatch || isIdentifierLikeQuery(q) || ['ein', 'executive_order', 'usc'].includes(parsed.kind);
+    isNumberOnly || hasIdMatch || isIdentifierLikeQuery(q) || ['ein', 'executive_order', 'usc', 'public_law'].includes(parsed.kind);
 
   // Bills, rules, tax IDs and lawmaker IDs are looked up even though no names are searched.
-  if (!idLike || isNumberOnly || parsed.kind === 'ein' || (parsed.kind === 'bioguide' && !hasIdMatch)) {
+  if (!idLike || isNumberOnly || parsed.kind === 'ein' || parsed.kind === 'public_law' || (parsed.kind === 'bioguide' && !hasIdMatch)) {
     const extended = await searchExtendedSafely(q, sources);
     add(extended);
     result.coverageNotes.push(...extended.coverageNotes);

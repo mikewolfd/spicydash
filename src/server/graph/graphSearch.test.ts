@@ -3,16 +3,18 @@ import test from 'node:test';
 import { createAtlas } from '../../utils/graphKernel.ts';
 import type { RankableSearchMatch } from '../../utils/searchRanking.ts';
 import { committeeIndex, DirectoryNames, indexPeople } from '../directory.ts';
+import { latestJudgePosts, mapJudgeSearchRows } from '../extendedSearchMappers.ts';
 import type { ExtendedSearchResult } from '../extendedSearchService.ts';
 import { latestCandidateRaces } from './candidateRaces.ts';
 import { searchCatalogData, type SearchData, type SearchSources } from './graphSearch.ts';
 import type { OrgEntityMeta, RefspecAgencyRow, RefspecPopularActRow } from './graphTypes.ts';
+import { describeMatchReason } from './matchReasons.ts';
 
 interface Fixture {
   agencies?: { name: string; short: string; orgId?: string; codes?: string[] }[];
   orgs?: (Partial<OrgEntityMeta> & Pick<OrgEntityMeta, 'orgId' | 'canonicalName' | 'orgKind'>)[];
   people?: { id: string; name: string; role?: string; bioguide?: string; termEnd?: string; candidate?: string }[];
-  acts?: { name: string; law: string }[];
+  acts?: { name: string; law: string; page?: string; seeAlso?: string }[];
 }
 
 /** A small directory built with the same classes as the live one. */
@@ -62,9 +64,9 @@ function directoryOf({ agencies = [], orgs = [], people = [], acts = [] }: Fixtu
     congressionalCommittees: [],
     edgeCountByEntityId: new Map(orgRows.map((o) => [o.orgId, o.edgeCount])),
     popularActs: acts.map(
-      ({ name, law }): RefspecPopularActRow => ({
+      ({ name, law, page = '', seeAlso = '' }): RefspecPopularActRow => ({
         name, name_key: name.toLowerCase(), table3_key: law, usc_title: '', usc_section: '', release_point: '',
-        statutes_at_large_volume: '', statutes_at_large_page: '',
+        statutes_at_large_volume: page ? '1' : '', statutes_at_large_page: page, see_also: seeAlso, see_also_key: seeAlso.toLowerCase(),
       })
     ),
     identifierDefinitions: [],
@@ -241,4 +243,108 @@ test('a law links to its bill when the index lists the law number on another row
   // When two public laws share the name, neither is stated as this one.
   const twoLaws = [{ name: 'Laken Riley Act', law: '119-1' }, { name: 'Laken Riley Act', law: '118-9' }, code];
   assert.equal(await billOf(twoLaws, [bill('119-s-5', '119-1')]), undefined);
+});
+
+test('only the law a short name stands for is commonly called that, not every law with its initials', async () => {
+  const acts = [
+    { name: 'Air Corps Act', law: '1926:721' },
+    { name: 'America COMPETES Act', law: '110-69' },
+    { name: 'Administrative Procedure Act', law: '1946:324' },
+    { name: 'Ash Pan Act (Railroads)', law: '1908:225' },
+    { name: 'Clean Air Act', law: '1955:360' },
+    { name: 'Health Information Technology for Economic and Clinical Health Act', law: '111-5' },
+  ];
+  const listed = async (query: string) =>
+    (await search({ acts }, query)).matches.map((m) => [m.title, m.matchReason]);
+  assert.deepEqual(await listed('apa'), [['Administrative Procedure Act', 'Commonly called APA']]);
+  assert.deepEqual(await listed('caa'), [['Clean Air Act', 'Commonly called CAA']]);
+  // Its initials do not spell HITECH, but it is the law of that name.
+  assert.deepEqual(await listed('hitech'), [
+    ['Health Information Technology for Economic and Clinical Health Act', 'Commonly called HITECH'],
+  ]);
+});
+
+test('ACA links to its bill although the short entry only points to the full name', async () => {
+  const acts = [
+    { name: 'Affordable Care Act', law: '', seeAlso: 'Patient Protection and Affordable Care Act' },
+    { name: 'Patient Protection and Affordable Care Act', law: '111-148', page: '119' },
+    { name: 'Air Corps Act', law: '1926:721' },
+  ];
+  const res = await search({ acts }, 'aca');
+  assert.deepEqual(
+    res.matches.map((m) => [m.title, m.relatedHref?.split('/')[2]]),
+    [['Affordable Care Act', 'popular-act'], ['Affordable Care Act', 'bill-diff'], ['Patient Protection and Affordable Care Act', 'bill-diff']]
+  );
+});
+
+test('a law is found by its number however it is written, the whole law first', async () => {
+  const acts = [
+    { name: 'CLASS Act', law: '111-148', page: '828' },
+    { name: 'Patient Protection and Affordable Care Act', law: '111-148', page: '119' },
+    { name: 'Laken Riley Act', law: '119-1', page: '3' },
+  ];
+  for (const query of ['Public Law 111-148', 'Pub. L. 111-148', 'P.L. No. 111-148', '111-148']) {
+    const res = await search({ acts }, query);
+    assert.deepEqual(res.matches.map((m) => m.title), ['Patient Protection and Affordable Care Act', 'Class Act'], query);
+    assert.equal(res.matches[0].matchReason, 'Public Law 111-148');
+  }
+});
+
+test('the ending "Inc." is not one of the initials', async () => {
+  const res = await search(
+    { orgs: [company('org:1', 'American Civil Liberties Union Inc.'), company('org:2', 'Automatic Coating Limited USA')] }, 'aclu'
+  );
+  assert.deepEqual(
+    res.matches.map((m) => `${m.title}: ${m.matchReason}`).sort(),
+    ['American Civil Liberties Union Inc.: Initials spell ACLU', 'Automatic Coating Limited USA: Initials spell ACLU']
+  );
+  const epa = await search(
+    { agencies: [{ name: 'Environmental Protection Agency', short: 'EPA', codes: ['EPA'] }], orgs: [company('org:3', 'Edsils Place Apartments Inc.')] }, 'EPA'
+  );
+  assert.deepEqual(epa.matches.map((m) => m.title), ['Environmental Protection Agency']);
+});
+
+test('a name in the title is told apart from the start of a longer one', () => {
+  const member = (title: string) =>
+    describeMatchReason({ key: title, archetype: 'member-of-congress', archetypeLabel: '', engineGroup: 'people', title, subtitle: '', catalog: 'spicygov' }, 'john roberts');
+  assert.equal(member('John Roberts Hackman'), 'Title contains “john roberts”');
+  assert.equal(member('John Glover Roberts Jr.'), 'Title contains every word');
+  assert.equal(member('John Robertson'), 'Has words that start with “john” and “roberts”');
+});
+
+test('a judge found in two sources is one result, which opens the full court history', async () => {
+  const data = directoryOf({ people: [
+    { id: 'person:00000000000000aa', name: 'John Roberts', role: 'judge' },
+    { id: 'person:00000000000000bb', name: 'John Roberts', role: 'hearing_witness' },
+  ] });
+  data.externalEntityIdMap!.set('fjc:1391841', 'person:00000000000000aa');
+  const [judge] = mapJudgeSearchRows(
+    [{ nid: '1391841', first_name: 'John', middle_name_raw: 'Glover', last_name: 'Roberts', suffix_raw: ', Jr.', birth_year_raw: '1955' }],
+    latestJudgePosts(
+      [
+        { nid: '1391841', service_ordinal: 1, court_label_id: 'dc', appointment_title_raw: 'Judge' },
+        { nid: '1391841', service_ordinal: 2, court_label_id: 'sc', appointment_title_raw: 'Chief Justice' },
+      ],
+      [{ nid: '1391841', service_ordinal: 1, termination_date: '2005-09-29' }],
+      [{ court_label_id: 'sc', court_name_raw: 'Supreme Court of the United States' }, { court_label_id: 'dc', court_name_raw: 'D.C. Circuit' }]
+    )
+  );
+  assert.equal(judge.post, 'Chief Justice, Supreme Court of the United States');
+  const history = {
+    key: judge.nid, archetype: 'federal-judge' as const, archetypeLabel: 'Federal judge', engineGroup: 'people' as const,
+    title: judge.name, subtitle: judge.post, catalog: 'spicygov' as const,
+  };
+  const res = await searchCatalogData(data, 'john roberts', {}, sourcesOf({ matches: [history] }));
+  assert.deepEqual(res.matches.filter((m) => m.archetype === 'federal-judge').map((m) => [m.key, m.subtitle]), [['1391841', judge.post]]);
+  assert.equal(res.matches[0].key, '1391841');
+});
+
+test('a three-letter search lists topics with that word, not longer words that begin with it', async () => {
+  const data = directoryOf({});
+  const concept = (label: string) => ({ resource: label, pref_label: label, scheme: 'cfr' });
+  data.atlas = createAtlas([concept('Iranian assets control regulations'), concept('IRA accounts')], []);
+  const res = await searchCatalogData(data, 'ira accounts', {}, sourcesOf());
+  assert.deepEqual(res.matches.map((m) => m.title), ['IRA accounts']);
+  const short = await searchCatalogData(data, 'IRA', {}, sourcesOf());
+  assert.deepEqual(short.matches.filter((m) => m.archetype === 'atlas-concept').map((m) => m.title), ['IRA accounts']);
 });

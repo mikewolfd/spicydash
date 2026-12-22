@@ -16,8 +16,8 @@ export function hydrateTopicAtlasInsight(
   const largestShare = largest ? shareOf(largest[1], entryCount) : null;
   const headline =
     largest && largestShare != null
-      ? `${vocabularyName(largest[0])} holds ${Math.round(largestShare)}% of the ${entryCount.toLocaleString('en-US')} terms in ${data.atlasSchemes.length} official vocabularies`
-      : `${entryCount.toLocaleString('en-US')} terms across ${data.atlasSchemes.length} official vocabularies`;
+      ? `${vocabularyName(largest[0])} holds ${Math.round(largestShare)}% of the ${entryCount.toLocaleString('en-US')} entries in ${data.atlasSchemes.length} official vocabularies`
+      : `${entryCount.toLocaleString('en-US')} entries across ${data.atlasSchemes.length} official vocabularies`;
 
   return {
     ...base,

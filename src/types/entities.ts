@@ -126,6 +126,8 @@ export interface ExecutiveOrderSection {
   label?: string;
   heading: string;
   paragraphs: string[];
+  /** Set when all or part of it was printed as pictures, so our copy lacks that text. */
+  missingText?: 'all' | 'part';
 }
 
 export interface ExecutiveOrderReferenceItem {

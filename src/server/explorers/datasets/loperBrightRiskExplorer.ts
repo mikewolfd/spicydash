@@ -111,10 +111,7 @@ export function transformApaCourtDocketRows(
   raw: Record<string, unknown>[],
   lookup?: ApaDocketLookup
 ): ExplorerRow[] {
-  return sortDescendingBy(
-    raw.filter((r) => s(r.case_name)),
-    (r) => s(r.date_filed)
-  ).map((r, i) => {
+  return sortDescendingBy(raw, (r) => s(r.date_filed)).map((r, i) => {
     const did = s(r.cl_docket_id);
     const courtId = s(r.court_id);
     const court = s(r.court) ? formatCourtName(s(r.court)) : NOT_REPORTED;
@@ -128,7 +125,7 @@ export function transformApaCourtDocketRows(
       id: `apa-dock-${did || i}`,
       _filterVal: court,
       cells: {
-        caseName: normalizeCaseName(s(r.case_name)),
+        caseName: normalizeCaseName(s(r.case_name)) || 'Case name not reported',
         court,
         docket: s(r.docket_number) || NOT_REPORTED,
         suit: describeCaseType(r.nature_of_suit),

@@ -33,6 +33,29 @@ export function isDirectoryRecordType(archetype: EntityArchetypeId): boolean {
   return DIRECTORY_ARCHETYPES.has(archetype);
 }
 
+const JUDGE_KEYS = new WeakMap<object, Map<string, string>>();
+
+/**
+ * The court-history key of a directory person: the Federal Judicial Center number, else the
+ * CourtListener number. The judge page opens by these keys; a `person:` ID holds much less.
+ */
+export function judgeRecordKey(index: ExactIdIndex, personId: string): string | undefined {
+  const crosswalk = index.externalEntityIdMap;
+  if (!crosswalk) return undefined;
+  let keys = JUDGE_KEYS.get(crosswalk);
+  if (!keys) {
+    keys = new Map();
+    for (const [external, id] of crosswalk) {
+      const fjc = external.match(/^fjc:(.+)$/)?.[1];
+      const courtListener = external.match(/^courtlistener_person:(.+)$/)?.[1];
+      if (fjc) keys.set(id, fjc);
+      else if (courtListener && !keys.has(id)) keys.set(id, `courtlistener:${courtListener}`);
+    }
+    JUDGE_KEYS.set(crosswalk, keys);
+  }
+  return keys.get(personId.toLowerCase());
+}
+
 function lookupSystems(index: ExactIdIndex, systems: string[], value: string): string | null {
   if (!value) return null;
   for (const system of systems) {

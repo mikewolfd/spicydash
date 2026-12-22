@@ -1,9 +1,11 @@
 import { groupOrderDocuments } from './graph/eoCorrections.ts';
+import { titleCaseOrg } from './insights/core/coreTypes.ts';
 import { normalizeDisplayName } from '../utils/displayNormalization.ts';
 import {
   asNumber as n,
   asString as s,
   formatBillCode as fmtBill,
+  formatIsoDate,
 } from '../utils/civicPrimitives.ts';
 
 export interface ExtendedSearchIndex {
@@ -30,6 +32,8 @@ export interface ExtendedSearchIndex {
     nid: string;
     name: string;
     birthYear: string;
+    /** Latest appointment, e.g. "Chief Justice, Supreme Court of the United States". */
+    post: string;
     searchText: string;
   }[];
   cases: {
@@ -142,7 +146,34 @@ export function mapMemberSearchRows(rows: Record<string, unknown>[]): ExtendedSe
     });
 }
 
-export function mapJudgeSearchRows(rows: Record<string, unknown>[]): ExtendedSearchIndex['judges'] {
+/** Each judge's latest appointment by court-history number, with the year it ended if it did. */
+export function latestJudgePosts(
+  appointments: Record<string, unknown>[],
+  terms: Record<string, unknown>[],
+  courts: Record<string, unknown>[]
+): Map<string, string> {
+  const courtNames = new Map(courts.map((c) => [s(c.court_label_id), s(c.court_name_raw)]));
+  const endYears = new Map(
+    terms.map((t) => [`${s(t.nid)}|${s(t.service_ordinal)}`, formatIsoDate(t.termination_date).slice(0, 4)])
+  );
+  const latest = new Map<string, Record<string, unknown>>();
+  for (const row of appointments) {
+    const known = latest.get(s(row.nid));
+    if (!known || Number(row.service_ordinal) > Number(known.service_ordinal)) latest.set(s(row.nid), row);
+  }
+  return new Map(
+    [...latest].map(([nid, row]) => {
+      const post = [s(row.appointment_title_raw), courtNames.get(s(row.court_label_id))].filter(Boolean).join(', ');
+      const ended = endYears.get(`${nid}|${s(row.service_ordinal)}`);
+      return [nid, post && ended ? `${post} until ${ended}` : post];
+    })
+  );
+}
+
+export function mapJudgeSearchRows(
+  rows: Record<string, unknown>[],
+  posts: ReadonlyMap<string, string> = new Map()
+): ExtendedSearchIndex['judges'] {
   return rows
     .filter((r) => s(r.nid) && s(r.last_name))
     .map((r) => {
@@ -155,6 +186,7 @@ export function mapJudgeSearchRows(rows: Record<string, unknown>[]): ExtendedSea
         nid: s(r.nid),
         name,
         birthYear: s(r.birth_year_raw),
+        post: posts.get(s(r.nid)) ?? '',
         searchText: `${s(r.nid)} ${name}`.toLowerCase(),
       };
     });
@@ -210,8 +242,8 @@ export function mapFaraSearchRows(rows: Record<string, unknown>[]): ExtendedSear
   for (const r of rows) {
     const regNum = s(r.registration_number);
     const filedName = s(r.principal_name);
-    const name = normalizeDisplayName(filedName);
-    if (!regNum || !name) continue;
+    if (!regNum || !filedName) continue;
+    const name = titleCaseOrg(filedName);
     const dedupeKey = `${regNum}:${name.toLowerCase()}`;
     if (seenFara.has(dedupeKey)) continue;
     seenFara.add(dedupeKey);
