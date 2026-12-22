@@ -314,7 +314,7 @@ function buildNextQuestions(params: {
 
   if (out.length < 2 && dashboardLinks[0]) {
     out.push({
-      question: `What does ${dashboardLinks[0].title.toLowerCase()} show?`,
+      question: `How does ${lower} connect to ${dashboardLinks[0].title.toLowerCase()}?`,
       href: `#/dashboard/${encodeURIComponent(dashboardLinks[0].slug)}`,
       hint: dashboardLinks[0].filterHint,
     });

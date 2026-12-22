@@ -122,7 +122,7 @@ const ARCHETYPE_VISUALS: Record<EntityArchetypeId, DataTypeVisual> = {
   },
   'hospital-research': {
     family: 'person',
-    shortLabel: 'Hospital or research',
+    shortLabel: 'Universities, hospitals and research centers',
     Icon: Hospital,
   },
   'member-of-congress': {

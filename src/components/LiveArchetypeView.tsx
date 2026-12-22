@@ -530,7 +530,7 @@ function DossierEvidenceBlocks({
     ? `Saved data from ${dossier.staleData.asOf}`
     : asOfMatch
       ? `As of ${asOfMatch[1]}`
-      : 'Current catalog release';
+      : 'Current public records';
   const fallbackSourceTable = dossier.ddkTables[0]?.tableName || dossier.servingTable;
 
   return (

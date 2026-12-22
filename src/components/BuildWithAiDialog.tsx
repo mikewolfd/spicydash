@@ -132,7 +132,6 @@ export function BuildWithAiDialog({
           manualPromptRef={manualPromptRef}
           catalogUrl={catalogUrl}
           hasResolvedCatalogJson={hasResolvedCatalogJson}
-          releaseShortId={liveDdkIndex?.releaseShortId}
           promptText={promptText}
           copiedPrompt={copiedPrompt}
           copiedCatalog={copiedCatalog}

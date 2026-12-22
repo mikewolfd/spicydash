@@ -117,7 +117,7 @@ export function transformTelecomIndependent(
       {
         label: 'FCC filings',
         value: fcc.totalRows.toLocaleString('en-US'),
-        plainNote: 'ECFS submissions in release',
+        plainNote: 'Total ECFS submissions',
         stafferNote: 'Total rows in fcc_filings',
       },
       {

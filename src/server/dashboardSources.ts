@@ -17,7 +17,7 @@ export class DashboardSources {
   count(tableName: string, counts: Record<string, number>) {
     const value = counts[tableName];
     if (value == null) throw new Error('Missing catalog count for ' + tableName);
-    if (!this.inputs.has(tableName)) this.add(tableName, 'Row count from the release manifest');
+    if (!this.inputs.has(tableName)) this.add(tableName, 'Total row count for this source table');
     return value;
   }
 

@@ -206,7 +206,7 @@ export function buildAgencyFccTable(
         cellSubtext:
           procTotalInRelease && procTotalInRelease > 0
             ? {
-                docket: `${procTotalInRelease.toLocaleString('en-US')} in release`,
+                docket: `${procTotalInRelease.toLocaleString('en-US')} total filings`,
               }
             : undefined,
         cellHrefs: Object.keys(cellHrefs).length > 0 ? cellHrefs : undefined,

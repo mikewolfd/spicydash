@@ -333,7 +333,7 @@ test('E2/E3 transforms: bankruptcy court labels, FCC casing, Part D scope split,
   });
   assert.ok(scQs.some((q) => /1 federal judge/i.test(q.hint ?? '')));
 
-  // F3: Georgetown org questions avoid templates
+  // F3 + G1: Georgetown org questions avoid templates and attribute total appearances to the university
   const guQs = buildRecordNextQuestions({
     ...scotusBase,
     archetype: 'hospital-research',
@@ -341,6 +341,7 @@ test('E2/E3 transforms: bankruptcy court labels, FCC casing, Part D scope split,
     title: 'Georgetown University',
     relationships: [
       { key: 't1', relationshipType: 'testified_representing', subjectId: 'pw1', subjectLabel: 'Jeffrey Huther', subjectKind: 'person', objectId: 'org:gu', objectLabel: 'Georgetown University', objectKind: 'organization', validFrom: '2026-03-18', isCurrent: false, conflict: false, sourceCatalog: 'spicyentities' },
+      { key: 't2', relationshipType: 'testified_representing', subjectId: 'pw2', subjectLabel: 'Laura K. Cooper', subjectKind: 'person', objectId: 'org:gu', objectLabel: 'Georgetown University', objectKind: 'organization', validFrom: '2025-12-16', isCurrent: false, conflict: false, sourceCatalog: 'spicyentities' },
     ],
     tables: [
       { id: 'archetype-edges', title: 'Public-record relationships', subtitle: '', sourceTable: 'spicyentities.projected_relationships', columns: [], rows: [{ id: '1', cells: {} }] },
@@ -348,9 +349,10 @@ test('E2/E3 transforms: bankruptcy court labels, FCC casing, Part D scope split,
     ],
   });
   assert.ok(guQs.some((q) => /who testified for georgetown university most recently/i.test(q.question)));
+  assert.ok(guQs.some((q) => /2 total appearances for georgetown university/i.test(q.hint ?? '')));
   assert.ok(!guQs.some((q) => /public-record relationships|other names appear/i.test(q.question)));
 
-  // F4: Low-link SAM.gov company still produces >= 2 real questions
+  // F4 + G2: Low-link SAM.gov company still produces >= 2 real questions and spells out Oklahoma
   const tepQs = buildRecordNextQuestions({
     ...scotusBase,
     archetype: 'corporate-family',
@@ -362,5 +364,7 @@ test('E2/E3 transforms: bankruptcy court labels, FCC casing, Part D scope split,
     tables: [],
   });
   assert.ok(tepQs.length >= 2);
+  assert.ok(tepQs.some((q) => /in Oklahoma\?$/i.test(q.question) && /in Oklahoma\.$/i.test(q.hint ?? '')));
+  assert.ok(!tepQs.some((q) => /in OK[?.]/.test(q.question) || /in OK[?.]/.test(q.hint ?? '')));
 });
 

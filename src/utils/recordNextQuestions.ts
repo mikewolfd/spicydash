@@ -1,6 +1,7 @@
 import type { LiveArchetypeDossier, NextQuestionLink } from '../types/entities.ts';
 import type { EntityArchetypeId } from '../types/navigation.ts';
 import { formatDisplayRecordTitle } from './dataTypeVisuals.ts';
+import { US_STATE_BY_ABBR } from './districtParser.ts';
 
 function shortRecordLabel(dossier: LiveArchetypeDossier): string {
   const clean = formatDisplayRecordTitle(dossier.title).trim();
@@ -354,8 +355,8 @@ function addOrganizationQuestions(
       question: `Who testified for ${name} most recently?`,
       href: buildSectionHref('profile-relationships'),
       hint: latest.subjectLabel
-        ? `${latest.subjectLabel}${latestDate ? ` on ${latestDate}` : ''}${testimonyRels.length > 1 ? ` (${countLabel(testimonyRels.length, 'appearance')})` : ''}.`
-        : `${countLabel(testimonyRels.length, 'congressional testimony appearance')}.`,
+        ? `${latest.subjectLabel}${latestDate ? ` on ${latestDate}` : ''}.${testimonyRels.length > 1 ? ` ${countLabel(testimonyRels.length, 'total appearance')} for ${name}.` : ''}`
+        : `${countLabel(testimonyRels.length, 'congressional testimony appearance')} for ${name}.`,
     });
     pushUniqueQuestion(out, seen, {
       question: `Which hearings featured witnesses from ${name}?`,
@@ -430,16 +431,17 @@ function addLowLinkFallbackQuestions(
     });
   }
   if (stateId && /^[A-Z]{2}$/.test(stateId)) {
+    const stateLabel = US_STATE_BY_ABBR[stateId]?.name ?? stateId;
     pushUniqueQuestion(out, seen, {
       question: isSam
-        ? `Which other SAM.gov registrants or awards are in ${stateId}?`
-        : `Which other records are linked to ${stateId}?`,
+        ? `Which other SAM.gov registrants or awards are in ${stateLabel}?`
+        : `Which other records are linked to ${stateLabel}?`,
       href: isSam
         ? `#/dashboard/awards-and-leases?q=${encodeURIComponent(stateId)}`
         : `#/search?q=${encodeURIComponent(stateId)}&type=${encodeURIComponent(dossier.archetype)}`,
       hint: isSam
-        ? `Browse federal awards, leases, and contractors in ${stateId}.`
-        : `Search ${stateId} records of the same type.`,
+        ? `Browse federal awards, leases, and contractors in ${stateLabel}.`
+        : `Search ${stateLabel} records of the same type.`,
     });
   }
   const fallbackDash = ARCHETYPE_DEFAULT_DASHBOARD[dossier.archetype];
@@ -470,7 +472,7 @@ function tableTitleToQuestion(title: string, name: string): string {
   if (/names|aliases/i.test(clean)) {
     return `What other names appear for ${name}?`;
   }
-  return `What appears in ${clean.toLowerCase()}?`;
+  return `Which ${clean.toLowerCase()} are linked to ${name}?`;
 }
 
 function addGenericDataQuestions(

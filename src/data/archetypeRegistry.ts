@@ -175,7 +175,7 @@ export const ALL_22_ARCHETYPES: ArchetypeSpec[] = [
   {
     id: 'hospital-research',
     taskId: 'P2-10',
-    label: 'Hospital and research institution',
+    label: 'Universities, hospitals and research centers',
     engineGroup: 'organizations',
     engineLabel: 'Organizations engine',
     primaryKey: 'ccn / ror_id / ipeds_unitid',

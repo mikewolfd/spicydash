@@ -16,7 +16,6 @@ import { downloadKeyFigures } from '../utils/downloadFile';
 import { formatCatalogUpdatedLabel } from '../utils/formatters';
 import { CatalogTablesBlock } from './blocks/CatalogTablesBlock';
 import { ComparisonChartBlock } from './blocks/ComparisonChartBlock';
-import { ConnectionTracerBlock } from './blocks/ConnectionTracerBlock';
 import { DashboardShell } from './blocks/DashboardShell';
 import { DataTableBlock } from './blocks/DataTableBlock';
 import { ProportionalBarBlock } from './blocks/ProportionalBarBlock';
@@ -274,16 +273,6 @@ export function InsightDashboardView({
       omitShellHeading={omitShellHeading}
       mainColumn={
         <>
-          {insight.id === 'insight-connection-tracer' && (
-            <ConnectionTracerBlock
-              onOpenArchetype={onOpenArchetype}
-              initialFrom="Federal Communications Commission"
-              initialTo="AT&T"
-              title="Trace public-record connections between any two records"
-              subtitle="Find the shortest documented path linking two federal agencies, companies, committees, or individuals across congressional, lobbying, and oversight records."
-            />
-          )}
-
           <ComparisonChartBlock
             key={`${insight.id}-comparison`}
             chart={insight.comparisonChart}

@@ -207,7 +207,7 @@ export function buildEntityGraphSummaryAndStats(
             ? `${displayTitle} is listed as a ${formatOrgKindLabel(resolvedOrg.orgKind)}, and no other public records are linked to it. Same-name registrations in other federal systems (such as SEC, SAM.gov, or FEC) remain separate records.`
             : exactCommittee
               ? `${exactCommittee.is_current ? 'Active' : 'Historical'} ${exactCommittee.chamber ? `${exactCommittee.chamber.charAt(0).toUpperCase() + exactCommittee.chamber.slice(1)} ` : 'congressional '}committee (${exactCommittee.system_code.toUpperCase()}) recorded in the congressional committee directory with no direct relationship records matched.`
-              : `No supporting relationship records matched "${displayTitle}" in the indexed records directory.`;
+              : `No other public records are linked to "${displayTitle}" yet.`;
 
   const stats: LiveArchetypeDossier['stats'] = [];
   if (totalEdgeCount > 0) {

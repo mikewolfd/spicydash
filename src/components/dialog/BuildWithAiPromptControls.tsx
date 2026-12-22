@@ -33,7 +33,6 @@ export interface BuildWithAiPromptControlsProps {
   manualPromptRef: RefObject<HTMLTextAreaElement | null>;
   catalogUrl: string;
   hasResolvedCatalogJson: boolean;
-  releaseShortId?: string;
   promptText: string;
   copiedPrompt: boolean;
   copiedCatalog: boolean;
@@ -52,7 +51,6 @@ export function BuildWithAiPromptControls({
   manualPromptRef,
   catalogUrl,
   hasResolvedCatalogJson,
-  releaseShortId,
   promptText,
   copiedPrompt,
   copiedCatalog,
@@ -109,8 +107,8 @@ export function BuildWithAiPromptControls({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="font-semibold text-ink">
             {hasResolvedCatalogJson
-              ? `Resolved catalog JSON${releaseShortId ? ` (${releaseShortId})` : ''}`
-              : 'SpicyGov release pointer'}
+              ? 'Resolved catalog JSON'
+              : 'SpicyGov catalog pointer'}
           </span>
           <ExternalLink
             href={catalogUrl}
