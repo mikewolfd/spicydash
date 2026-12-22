@@ -56,7 +56,11 @@ export { matchDirectExecutiveOrderSearch, matchPopularActSearchRows } from './gr
 const TOPIC_LIMIT = 5;
 const RESULT_LIMIT = Math.max(DIRECTORY_RESULT_LIMIT, 48);
 
-export interface DirectorySearchResponse extends MultiCatalogSearchResponse {
+/** Records only. The built-in search engine adds the site's own pages. */
+export interface DirectorySearchResponse
+  extends Omit<MultiCatalogSearchResponse, 'topics' | 'dashboards' | 'recognizedFormat'> {
+  totalMatches?: number;
+  detectedIdentifiers: { name: string; concept: string; description: string }[];
   /** Every match per type label, including records that are not listed. */
   matchTypeTotals?: Record<string, number>;
   /** Plain sentences about records this search could not cover. */
@@ -90,7 +94,7 @@ interface CoreSearchResult {
   more: RankableSearchMatch[];
   /** Every matching record by key, with its type label. */
   found: Map<string, string>;
-  detectedIdentifiers: MultiCatalogSearchResponse['detectedIdentifiers'];
+  detectedIdentifiers: DirectorySearchResponse['detectedIdentifiers'];
   coverageNotes: string[];
   /** Set when an executive order number is outside the archive. */
   orderCoverage?: string;
@@ -296,7 +300,7 @@ async function resolveAliasTarget(
       return matches.find((m) => m.archetype === 'court-case');
     }
     default:
-      return undefined; // Topics and dashboards are matched in the browser.
+      return undefined; // Topics and dashboards are matched in builtInSearchEngine.ts.
   }
 }
 

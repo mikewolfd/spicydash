@@ -235,9 +235,9 @@ describe('useCivicRouter navigation behavior (B1-B6)', () => {
       }
       return mockJsonResponse({
         query: 'pfizer',
-        totalMatches: 0,
-        detectedIdentifiers: [],
         matches: [],
+        topics: [],
+        dashboards: [],
       });
     }) as typeof fetch;
   });
@@ -461,7 +461,7 @@ describe('useCivicRouter navigation behavior (B1-B6)', () => {
           resolveDossier = resolve;
         });
       }
-      return mockJsonResponse({ query: '', totalMatches: 0, detectedIdentifiers: [], matches: [] });
+      return mockJsonResponse({ query: '', matches: [], topics: [], dashboards: [] });
     }) as typeof fetch;
 
     window.location.hash = '#/';

@@ -48,13 +48,11 @@ interface SearchResultsViewProps {
 function SearchResultsNotices({
   correction,
   aliasNote,
-  missingCaseNote,
   intentNote,
   onSearchOriginal,
 }: {
   correction: { reason: string; originalQuery: string } | null;
   aliasNote: string | null;
-  missingCaseNote: string | null;
   intentNote: { modifier: string; label: string; href: string } | null;
   onSearchOriginal: () => void;
 }) {
@@ -74,7 +72,7 @@ function SearchResultsNotices({
           </button>
         </Notice>
       )}
-      {aliasNote && !missingCaseNote && !correction && (
+      {aliasNote && !correction && (
         <Notice tone="info" className="mb-6">
           <GlossaryText text={aliasNote} />
         </Notice>
@@ -99,13 +97,13 @@ function SearchResultsNotices({
 
 /** One line under the heading: what was searched, or why nothing was. */
 function buildSearchIntro(results: ReturnType<typeof useSearchResults>): string {
-  const { intent } = results;
+  const { recognizedFormat } = results;
   if (results.searchError) return 'We could not reach the public records directory right now.';
   if (results.isTooShort) return 'One letter or digit matches too much to be useful.';
   if (results.guidanceMessage) return 'Try a supported search format below.';
   if (results.identifierNote) return results.identifierNote;
-  if (intent.kind !== 'general' && intent.kind !== 'placeholder') {
-    return `Recognized ${intent.label} format (${intent.normalized}).`;
+  if (recognizedFormat) {
+    return `Recognized ${recognizedFormat.label} format (${recognizedFormat.value}).`;
   }
   return results.liveMatches.length > 0
     ? 'The closest matches of each record type, not a full count. Add a word to narrow them down.'
@@ -149,7 +147,6 @@ export function SearchResultsView({
     searchLoading,
     searchError,
     guidanceMessage,
-    missingCaseNote,
     activeTypeFilter,
   } = results;
 
@@ -254,7 +251,6 @@ export function SearchResultsView({
         <SearchResultsNotices
           correction={results.correction}
           aliasNote={results.aliasNote}
-          missingCaseNote={missingCaseNote}
           intentNote={results.intentNote ?? null}
           onSearchOriginal={results.searchOriginalQuery}
         />
@@ -308,10 +304,9 @@ export function SearchResultsView({
 
         {!prioritizeTopics && dashboardsSection}
 
-        {!searchLoading && !searchError && !isTooShort && (guidanceMessage || missingCaseNote || !results.hasResults) && (
+        {!searchLoading && !searchError && !isTooShort && (guidanceMessage || !results.hasResults) && (
           <SearchEmptyOrGuidanceCard
             trimmedQuery={trimmedQuery}
-            missingCaseNote={missingCaseNote}
             guidanceMessage={guidanceMessage}
             suggestedExamples={results.suggestedExamples}
             onSubmitSearch={onSubmitSearch}
@@ -344,14 +339,12 @@ export function SearchResultsView({
 
 function SearchEmptyOrGuidanceCard({
   trimmedQuery,
-  missingCaseNote,
   guidanceMessage,
   suggestedExamples,
   onSubmitSearch,
   correctedSearch,
 }: {
   trimmedQuery: string;
-  missingCaseNote?: string | null;
   guidanceMessage?: string | null;
   suggestedExamples: string[];
   onSubmitSearch: (q: string) => void;
@@ -361,16 +354,11 @@ function SearchEmptyOrGuidanceCard({
   return (
     <Card as="section" className="p-8 text-center max-w-2xl">
       <h2 className="font-editorial font-normal text-2xl text-ink">
-        {missingCaseNote
-          ? 'Not in currently indexed records'
-          : guidanceMessage
-            ? 'Try a supported search'
-            : `No matches found for “${trimmedQuery}”`}
+        {guidanceMessage ? 'Try a supported search' : `No matches found for “${trimmedQuery}”`}
       </h2>
       <p className="mt-2 text-sm text-ink-secondary">
         <GlossaryText
           text={
-            missingCaseNote ??
             guidanceMessage ??
             'This search checks names, bill numbers, topics, and official IDs. It does not hold every bill, and its court cases are Supreme Court decisions only, not those of lower courts. Check the spelling or try one of the examples below.'
           }

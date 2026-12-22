@@ -2,21 +2,20 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { EntityArchetypeId } from '../types/navigation';
 import type {
   InsightDashboard,
-  LiveSearchMatch,
   MultiCatalogSearchResponse,
+  SitePageMatch,
   TopicLens,
 } from '../types/entities';
 import { sanitizeExternalUrl } from '../utils/civicPrimitives';
-import { detectQueryIntent } from '../utils/resolver';
-import { lookupSearchAlias } from '../utils/searchIntelligence';
-import { matchesBoundaryAwareQuery, matchesDashboard } from '../utils/searchMatching';
+import { findSitePages } from '../utils/sitePages';
 import { classifyFetchError, type SafeErrorInfo } from '../utils/userSafeError';
 import { useIsPhone } from './useMediaQuery';
 import { loadSearch, readLoadedSearch } from './searchRequests';
 import { useSlowLoading } from './useSlowLoading';
 
 const MIN_QUERY_CHARS = 2;
-const NO_MATCHES: LiveSearchMatch[] = [];
+const SUGGESTION_LIMIT = 8;
+const RECORD_SUGGESTION_LIMIT = 5;
 
 export type SearchDropdownItem =
   | {
@@ -62,115 +61,79 @@ export interface UseSearchBarStateOptions {
   onSelectArchetype?: (archetype: EntityArchetypeId, key: string, displayName?: string) => void;
 }
 
+function topicItem(topic: TopicLens): SearchDropdownItem {
+  return {
+    kind: 'topic',
+    id: `topic-${topic.id}`,
+    title: topic.name,
+    subtitle: topic.subtitle,
+    categoryLabel: 'Policy topic',
+    matchHint: 'Topic collection',
+    topic,
+  };
+}
+
+function dashboardItem(insight: InsightDashboard): SearchDropdownItem {
+  return {
+    kind: 'insight',
+    id: `ins-${insight.id}`,
+    title: insight.title,
+    subtitle: insight.cardSummary || insight.cardHeadline,
+    categoryLabel: insight.kicker,
+    matchHint: 'Dashboard',
+    insight,
+  };
+}
+
+function recordItem(m: MultiCatalogSearchResponse['matches'][number]): SearchDropdownItem {
+  return {
+    kind: 'archetype',
+    id: `live-${m.archetype}-${m.key}`,
+    title: m.title,
+    subtitle: m.subtitle,
+    categoryLabel: m.archetypeLabel,
+    matchHint: m.externalLabel || (m.conflictFlag ? 'Source data flag' : 'Directory record'),
+    archetype: m.archetype,
+    entityKey: m.key,
+    isIdentifier: Boolean(m.identifierMatched),
+    externalUrl: m.externalUrl,
+  };
+}
+
+/** Promoted pages, then records, then the other dashboards and topics, each in the engine's order. */
 function buildSearchSuggestions(
-  trimmed: string,
-  liveMatches: LiveSearchMatch[],
+  response: MultiCatalogSearchResponse | undefined,
   insights: InsightDashboard[],
   topics: TopicLens[]
 ): SearchDropdownItem[] {
-  if (!trimmed) return [];
-  const items: SearchDropdownItem[] = [];
-  const alias = lookupSearchAlias(trimmed);
-
-  // Promote mapped CRS policy-area aliases first (e.g. "climate change" -> Environmental Protection)
-  if (alias) {
-    for (const t of alias.targets) {
-      if (t.topicId) {
-        const topic = topics.find((tl) => tl.id === t.topicId);
-        if (topic && !items.some((x) => x.id === `topic-${topic.id}`)) {
-          items.push({
-            kind: 'topic',
-            id: `topic-${topic.id}`,
-            title: topic.name,
-            subtitle: topic.subtitle,
-            categoryLabel: 'Policy topic',
-            matchHint: 'Topic collection',
-            topic,
-          });
-        }
-      }
-      if (t.insightId) {
-        const ins = insights.find((i) => i.id === t.insightId);
-        if (ins && !items.some((x) => x.id === `ins-${ins.id}`)) {
-          items.push({
-            kind: 'insight',
-            id: `ins-${ins.id}`,
-            title: ins.title,
-            subtitle: ins.cardSummary || ins.cardHeadline,
-            categoryLabel: ins.kicker,
-            matchHint: 'Dashboard',
-            insight: ins,
-          });
-        }
-      }
-    }
-  }
-
-  for (const m of liveMatches.slice(0, 5)) {
-    if (items.length >= 8) break;
-    const id = `live-${m.archetype}-${m.key}`;
-    if (items.some((x) => x.id === id)) continue;
-    items.push({
-      kind: 'archetype',
-      id,
-      title: m.title,
-      subtitle: m.subtitle,
-      categoryLabel: m.archetypeLabel,
-      matchHint:
-        m.externalLabel || (m.conflictFlag ? 'Source data flag' : 'Directory record'),
-      archetype: m.archetype,
-      entityKey: m.key,
-      isIdentifier: Boolean(m.identifierMatched),
-      externalUrl: m.externalUrl,
-    });
-  }
-
-  for (const ins of insights) {
-    if (items.length >= 8) break;
-    if (items.some((x) => x.id === `ins-${ins.id}`)) continue;
-    if (matchesDashboard(trimmed, ins)) {
-      items.push({
-        kind: 'insight',
-        id: `ins-${ins.id}`,
-        title: ins.title,
-        subtitle: ins.cardSummary || ins.cardHeadline,
-        categoryLabel: ins.kicker,
-        matchHint: 'Dashboard',
-        insight: ins,
-      });
-    }
-  }
-
-  for (const topic of topics) {
-    if (items.length >= 8) break;
-    if (items.some((x) => x.id === `topic-${topic.id}`)) continue;
-    if (
-      matchesBoundaryAwareQuery(trimmed, {
-        title: topic.name,
-        subtitle: topic.subtitle,
-        keywords: topic.keywords,
-      })
-    ) {
-      items.push({
-        kind: 'topic',
-        id: `topic-${topic.id}`,
-        title: topic.name,
-        subtitle: topic.subtitle,
-        categoryLabel: 'Policy topic',
-        matchHint: 'Topic collection',
-        topic,
-      });
-    }
-  }
-
-  return items.slice(0, 8);
+  if (!response) return [];
+  const pagesOf = (promoted: boolean) => {
+    const wanted = (page: SitePageMatch) => Boolean(page.promoted) === promoted;
+    return {
+      topics: findSitePages(response.topics.filter(wanted), topics).map(topicItem),
+      dashboards: findSitePages(response.dashboards.filter(wanted), insights).map(dashboardItem),
+    };
+  };
+  const first = pagesOf(true);
+  const rest = pagesOf(false);
+  const items = [
+    ...first.topics,
+    ...first.dashboards,
+    ...response.matches.slice(0, RECORD_SUGGESTION_LIMIT).map(recordItem),
+    ...rest.dashboards,
+    ...rest.topics,
+  ];
+  const seen = new Set<string>();
+  return items
+    .filter(({ id }) => !seen.has(id) && seen.add(id))
+    .slice(0, SUGGESTION_LIMIT);
 }
 
 /**
- * Record matches for the text in the box. The answer is tied to its text, so a
+ * The search answer for the text in the box. The answer is tied to its text, so a
  * late answer to older text is never shown.
  */
-function useSuggestedRecords(trimmed: string, open: boolean) {
+function useSuggestedAnswer(trimmed: string, open: boolean) {
   const [answer, setAnswer] = useState<{
     query: string;
     response?: MultiCatalogSearchResponse;
@@ -205,8 +168,7 @@ function useSuggestedRecords(trimmed: string, open: boolean) {
   }, [trimmed, isPending]);
 
   return {
-    matches: current?.response?.matches ?? NO_MATCHES,
-    correction: current?.response?.correction ?? null,
+    response: current?.response,
     error: current?.error ?? null,
     isPending,
     retry: () => setAnswer(null),
@@ -256,17 +218,17 @@ export function useSearchBarState({
     placeholder ?? (isPhone ? 'Name or ID' : 'Name, topic, law, agency or federal ID');
 
   const trimmed = value.trim();
-  const intent = detectQueryIntent(value);
-  const lookup = useSuggestedRecords(trimmed, open);
+  const lookup = useSuggestedAnswer(trimmed, open);
   const suggestionsSlow = useSlowLoading(lookup.isPending);
   const suggestionsError = lookup.error?.userMessage ?? null;
-  const correctionLabel = lookup.correction
-    ? `Showing suggestions for “${lookup.correction.correctedQuery}”`
+  const correction = lookup.response?.correction;
+  const correctionLabel = correction
+    ? `Showing suggestions for “${correction.correctedQuery}”`
     : null;
 
   const suggestions = useMemo<SearchDropdownItem[]>(
-    () => buildSearchSuggestions(trimmed, lookup.matches, insights, topics),
-    [trimmed, lookup.matches, insights, topics]
+    () => buildSearchSuggestions(lookup.response, insights, topics),
+    [lookup.response, insights, topics]
   );
 
   const showDropdown =
@@ -381,7 +343,7 @@ export function useSearchBarState({
     containerRef,
     inputRef,
     resolvedPlaceholder,
-    intent,
+    recognizedFormat: lookup.response?.recognizedFormat ?? null,
     correctionLabel,
     liveAnnouncement,
     suggestions,

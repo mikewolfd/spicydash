@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { useState } from 'react';
-import type { InsightDashboard, TopicLens } from '../types/entities';
+import { searchAnswer } from '../test/searchAnswer';
+import type { InsightDashboard, LiveSearchMatch, MultiCatalogSearchResponse, TopicLens } from '../types/entities';
 import {
   installTestDom,
   mockJsonResponse,
@@ -79,7 +80,9 @@ describe('SearchBar keyboard navigation', () => {
   beforeEach(() => {
     installTestDom();
     globalThis.fetch = (async () =>
-      mockJsonResponse({ query: '', totalMatches: 0, matches: [] })) as typeof fetch;
+      mockJsonResponse(
+        searchAnswer({ topics: [{ id: 'health' }], dashboards: [{ id: 'insight-healthcare-oversight' }] })
+      )) as typeof fetch;
   });
 
   afterEach(async () => {
@@ -173,7 +176,7 @@ describe('SearchBar keyboard navigation', () => {
     assert.equal(selectedInsights.length + selectedTopics.length, 1);
   });
 
-  const GAO_MATCH = {
+  const GAO_MATCH: LiveSearchMatch = {
     key: 'GAO-24-106203',
     archetype: 'federal-rule',
     archetypeLabel: 'GAO report',
@@ -184,7 +187,7 @@ describe('SearchBar keyboard navigation', () => {
     externalUrl: 'https://www.gao.gov/products/gao-24-106203',
     externalLabel: 'GAO.gov',
   };
-  const AGENCY_MATCH = {
+  const AGENCY_MATCH: LiveSearchMatch = {
     key: 'HHS',
     archetype: 'federal-agency',
     archetypeLabel: 'Federal agency',
@@ -198,13 +201,11 @@ describe('SearchBar keyboard navigation', () => {
   async function renderWithDelayedSearch(initial = '') {
     const { render, screen } = await import('@testing-library/react');
     const { SearchBar } = await import('./SearchBar');
-    const answers = new Map<string, (matches: unknown[]) => void>();
+    const answers = new Map<string, (parts: Partial<MultiCatalogSearchResponse>) => void>();
     globalThis.fetch = ((input: RequestInfo | URL) => {
       const query = new URL(String(input), 'http://localhost').searchParams.get('q') ?? '';
       return new Promise<Response>((resolve) => {
-        answers.set(query, (matches) =>
-          resolve(mockJsonResponse({ query, detectedIdentifiers: [], matches }))
-        );
+        answers.set(query, (parts) => resolve(mockJsonResponse(searchAnswer({ query, ...parts }))));
       });
     }) as typeof fetch;
     const opened: string[] = [];
@@ -228,24 +229,31 @@ describe('SearchBar keyboard navigation', () => {
     return { screen, input, answers, opened };
   }
 
-  it('keeps the highlight on the same item when record matches arrive above it', async () => {
+  it('lists promoted pages first, then records, then the other pages, and matches nothing itself', async () => {
     const { fireEvent, waitFor } = await import('@testing-library/react');
     const { screen, input, answers, opened } = await renderWithDelayedSearch();
     input.focus();
-    fireEvent.change(input, { target: { value: 'healthcare' } });
-    await screen.findByRole('listbox');
-    fireEvent.keyDown(input, { key: 'ArrowDown' });
-    const highlighted = () =>
-      document.getElementById(input.getAttribute('aria-activedescendant') ?? '')?.textContent ?? '';
-    const before = highlighted();
-    assert.match(before, /Healthcare & Drug Safety Oversight/);
-
-    await waitFor(() => assert.ok(answers.has('healthcare')));
-    answers.get('healthcare')?.([AGENCY_MATCH]);
+    fireEvent.change(input, { target: { value: 'healthcare safety' } });
+    await waitFor(() => assert.ok(answers.has('healthcare safety')));
+    // Both sample dashboards are known here, but only the search says which ones fit
+    assert.ok(screen.queryByRole('listbox') === null);
+    answers.get('healthcare safety')?.({
+      matches: [AGENCY_MATCH],
+      topics: [{ id: 'health', promoted: true }],
+      dashboards: [{ id: 'insight-budget' }, { id: 'no-such-page' }],
+      recognizedFormat: { label: 'test format', value: 'HEALTHCARE' },
+    });
     await screen.findByText('Department of Health and Human Services');
-    assert.equal(highlighted(), before);
+    const rows = screen.getAllByRole('option').map((row) => row.textContent ?? '');
+    assert.equal(rows.length, 3);
+    assert.match(rows[0], /Official CRS policy area/);
+    assert.match(rows[1], /Department of Health and Human Services/);
+    assert.match(rows[2], /Federal Budget & Deficit/);
+    assert.ok(screen.getByText('Detected test format: HEALTHCARE'));
+
+    fireEvent.keyDown(input, { key: 'ArrowDown' });
     fireEvent.keyDown(input, { key: 'Enter' });
-    assert.deepEqual(opened, ['insight-healthcare-oversight']);
+    assert.deepEqual(opened, ['health']);
   });
 
   it('Enter on an outside record opens the same address as a click', async () => {
@@ -259,7 +267,7 @@ describe('SearchBar keyboard navigation', () => {
     input.focus();
     fireEvent.change(input, { target: { value: 'GAO-24-106203' } });
     await waitFor(() => assert.ok(answers.has('GAO-24-106203')));
-    answers.get('GAO-24-106203')?.([GAO_MATCH]);
+    answers.get('GAO-24-106203')?.({ matches: [GAO_MATCH] });
     const link = (await screen.findByText('Healthcare Fraud: Actions Needed')).closest('a');
 
     fireEvent.keyDown(input, { key: 'ArrowDown' });
@@ -280,7 +288,7 @@ describe('SearchBar keyboard navigation', () => {
     assert.equal(input.getAttribute('aria-controls'), null);
 
     await waitFor(() => assert.ok(answers.has('zoning variance')));
-    answers.get('zoning variance')?.([]);
+    answers.get('zoning variance')?.({});
     await waitFor(() =>
       assert.equal(status(), 'No instant suggestions. Press Enter to search all records.')
     );
@@ -296,17 +304,24 @@ describe('SearchBar keyboard navigation', () => {
     fireEvent.change(input, { target: { value: 'newer words' } });
     await waitFor(() => assert.ok(answers.has('newer words')));
     await act(async () => {
-      answers.get('newer words')?.([AGENCY_MATCH]);
-      answers.get('older words')?.([GAO_MATCH]);
+      answers.get('newer words')?.({ matches: [AGENCY_MATCH] });
+      answers.get('older words')?.({ matches: [GAO_MATCH] });
     });
     await screen.findByText('Department of Health and Human Services');
     assert.ok(screen.queryByText('Healthcare Fraud: Actions Needed') === null);
   });
 
   it('highlights the first row on the first Down Arrow of a closed list', async () => {
-    const { fireEvent } = await import('@testing-library/react');
-    const { screen, input } = await renderWithDelayedSearch('healthcare');
+    const { fireEvent, waitFor } = await import('@testing-library/react');
+    const { screen, input, answers } = await renderWithDelayedSearch();
+    input.focus();
+    fireEvent.change(input, { target: { value: 'health rules' } });
+    await waitFor(() => assert.ok(answers.has('health rules')));
+    answers.get('health rules')?.({ matches: [AGENCY_MATCH] });
+    await screen.findByRole('listbox');
+    fireEvent.keyDown(input, { key: 'Escape' });
     assert.ok(screen.queryByRole('listbox') === null);
+
     fireEvent.keyDown(input, { key: 'ArrowDown' });
     const listbox = await screen.findByRole('listbox');
     const first = listbox.querySelector('[role="option"]');
