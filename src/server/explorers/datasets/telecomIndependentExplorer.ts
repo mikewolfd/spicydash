@@ -1,19 +1,15 @@
-import type { CivicDestination } from '../../../types/navigation.ts';
 import { asString as s } from '../../../utils/civicPrimitives.ts';
 import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
-import { getMultiCatalogData } from '../../graph/graphStore.ts';
-import { warnEmpty } from '../../logger.ts';
 import {
-  readExplorerSliceRows,
+  buildSearchBlob,
   topFilterOptions,
   type ExplorerDataset,
   type ExplorerLoaderContext,
   type ExplorerRow,
 } from '../explorerCore.ts';
-import {
-  getExplorerEntityLookup,
-  type ExplorerEntityLookup,
-} from '../explorerEntityLinking.ts';
+import { NOT_REPORTED, readWholeTable, sortDescendingBy } from './explorerDatasetHelpers.ts';
+
+type RawRow = Record<string, unknown>;
 
 function formatFccLabelCase(raw: string): string {
   const cleaned = raw
@@ -26,71 +22,81 @@ function formatFccLabelCase(raw: string): string {
   );
 }
 
-export function transformFccFilingExplorerRows(
-  raw: Record<string, unknown>[],
-  lookup?: Pick<ExplorerEntityLookup, 'resolveFilerOrg'>
-): ExplorerRow[] {
-  return raw
-    .sort((a, b) => s(b.date_received).localeCompare(s(a.date_received)))
-    .map((r, i) => {
-      const procs = Array.isArray(r.proceedings) ? (r.proceedings as Record<string, unknown>[]) : [];
-      const filers = Array.isArray(r.filers) ? (r.filers as Record<string, unknown>[]) : [];
-      const bureaus = Array.isArray(r.bureaus) ? (r.bureaus as Record<string, unknown>[]) : [];
-      const p0 = procs[0] ?? {};
-      const f0 = filers[0] ?? {};
-      const b0 = bureaus[0] ?? {};
-      const subId = s(r.id_submission);
-      const procNum = s(p0.name || p0.id_proceeding);
-      const procDesc = s(p0.description_display || p0.description);
-      const bureau = formatFccLabelCase(s(b0.name || p0.bureau_name, 'FCC')) || 'FCC';
-      const filer = formatFccLabelCase(normalizeDisplayName(s(f0.name, 'Public filer'))) || 'Public filer';
-      const cellDestinations: Record<string, CivicDestination> = {};
-      if (lookup) {
-        const filerDest = lookup.resolveFilerOrg(filer);
-        if (filerDest) cellDestinations.filer = filerDest;
-      }
-      return {
-        id: `fcc-f-${subId || i}`,
-        _filterVal: bureau,
-        cells: {
-          proceeding: procDesc || (procNum ? `Proceeding ${procNum}` : 'FCC filing'),
-          docket: procNum || '—',
-          filer,
-          bureau,
-          received: s(r.date_received).slice(0, 10) || '—',
-        },
-        ...(Object.keys(cellDestinations).length > 0 ? { cellDestinations } : {}),
-        cellHrefs: subId
-          ? {
-              docket: {
+function asRows(value: unknown): RawRow[] {
+  return Array.isArray(value) ? (value as RawRow[]) : [];
+}
+
+function andMore(others: number, noun: string): string {
+  return `and ${others.toLocaleString('en-US')} more ${others === 1 ? noun : `${noun}s`}`;
+}
+
+/**
+ * One row per filing. Filers stay plain text: the FCC gives a typed name and no ID, and names
+ * such as "Lumen" or "Scott Wilson" also belong to unrelated companies.
+ */
+export function transformFccFilingExplorerRows(raw: RawRow[]): ExplorerRow[] {
+  return sortDescendingBy(raw, (r) => s(r.date_received)).map((r, i): ExplorerRow => {
+    const proceedings = asRows(r.proceedings);
+    const [proceeding = {}] = proceedings;
+    const dockets = proceedings.map((p) => s(p.name || p.id_proceeding)).filter(Boolean);
+    const filers = asRows(r.filers)
+      .map((f) => formatFccLabelCase(normalizeDisplayName(s(f.name))))
+      .filter(Boolean);
+    const [firstBureau = {}] = asRows(r.bureaus);
+    const bureau = formatFccLabelCase(s(firstBureau.name) || s(proceeding.bureau_name)) || NOT_REPORTED;
+    const subId = s(r.id_submission);
+    const received = s(r.date_received).slice(0, 10);
+    const row: ExplorerRow = {
+      id: `fcc-f-${subId || i}`,
+      _filterVal: bureau,
+      cells: {
+        proceeding:
+          s(proceeding.description_display || proceeding.description) ||
+          (dockets[0] ? `Proceeding ${dockets[0]}` : NOT_REPORTED),
+        docket: dockets[0] || NOT_REPORTED,
+        filer: filers[0] || NOT_REPORTED,
+        type: normalizeDisplayName(s(r.submission_type)) || NOT_REPORTED,
+        bureau,
+        received: received || NOT_REPORTED,
+      },
+      cellSubtext: {
+        ...(dockets.length > 1 ? { docket: andMore(dockets.length - 1, 'docket') } : {}),
+        ...(filers.length > 1 ? { filer: andMore(filers.length - 1, 'filer') } : {}),
+      },
+      ...(subId
+        ? {
+            cellHrefs: {
+              received: {
                 url: `https://www.fcc.gov/ecfs/document/${encodeURIComponent(subId)}/1`,
-                label: 'Open FCC ECFS filing',
+                label: 'View this filing on FCC.gov',
                 external: true,
               },
-            }
-          : undefined,
-        sortValues: { received: s(r.date_received) },
-      };
-    });
+            },
+          }
+        : {}),
+      sortValues: { received: s(r.date_received) },
+    };
+    row._searchBlob = [buildSearchBlob(row), ...dockets, ...filers].join(' ').toLowerCase();
+    return row;
+  });
 }
 
 export async function loadTelecomIndependentExplorer(
   ctx: ExplorerLoaderContext
 ): Promise<ExplorerDataset> {
-  const [raw, multi] = await Promise.all([
-    readExplorerSliceRows(
-      ctx.manifest,
-      'fcc_filings',
-      ['id_submission', 'bureaus', 'date_received', 'submission_type', 'proceedings', 'filers'],
-      2000,
-      3000
-    ).catch(warnEmpty('dashboardExplorer', 'slice')),
-    getMultiCatalogData(),
+  const raw = await readWholeTable(ctx, 'fcc_filings', [
+    'id_submission',
+    'bureaus',
+    'date_received',
+    'submission_type',
+    'proceedings',
+    'filers',
   ]);
-  const rows = transformFccFilingExplorerRows(raw, getExplorerEntityLookup(multi));
+  const rows = transformFccFilingExplorerRows(raw);
+  const oldest = rows[rows.length - 1]?.cells.received;
   return {
     title: 'Explore FCC ECFS proceedings and filings',
-    subtitle: 'Public comments, orders, and ex parte submissions filed at the Federal Communications Commission.',
+    subtitle: `Comments, notices, and other papers filed with the Federal Communications Commission${oldest && oldest !== NOT_REPORTED ? ` since ${oldest}` : ''}.`,
     searchPlaceholder: 'Search proceeding topic, docket number, filer, or bureau…',
     sourceTable: 'fcc_filings',
     activeTab: 'default',
@@ -102,8 +108,9 @@ export async function loadTelecomIndependentExplorer(
       { key: 'proceeding', label: 'Proceeding subject' },
       { key: 'docket', label: 'Docket', mono: true },
       { key: 'filer', label: 'Filer' },
+      { key: 'type', label: 'Filing type' },
       { key: 'bureau', label: 'Bureau' },
-      { key: 'received', label: 'Received', mono: true },
+      { key: 'received', label: 'Received (view filing)', mono: true },
     ],
     rows,
   };

@@ -1,235 +1,377 @@
-import { asOptionalNumber as optNum, asString as s } from '../../../utils/civicPrimitives.ts';
-import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
-import { warnEmpty } from '../../logger.ts';
 import {
-  readExplorerSliceRows,
+  asOptionalNumber,
+  asString as s,
+  formatCongressFilter,
+  sanitizeExternalUrl,
+} from '../../../utils/civicPrimitives.ts';
+import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
+import { readRowsByRowGroupKey } from '../../core/parquetSlice.ts';
+import {
   topFilterOptions,
   type ExplorerDataset,
   type ExplorerLoaderContext,
   type ExplorerRow,
 } from '../explorerCore.ts';
+import { NOT_REPORTED, readWholeTable } from './explorerDatasetHelpers.ts';
 
-function rankScorecardMetric(rawMetricId: string): number {
-  const m = rawMetricId.trim().toLowerCase();
-  if (!m) return -1;
-  // Exclude denominators, raw vote tallies, presence counts, and non-rating bookkeeping columns
-  if (
-    m === 'possible_score' ||
-    m === 'votes_possible' ||
-    m === 'total_votes' ||
-    m === 'presence_score' ||
-    m === 'vote_index' ||
-    m === 'session-right' ||
-    m === 'session-wrong' ||
-    m === 'cumulative-right' ||
-    m === 'cumulative-wrong' ||
-    m === 'nomination-votes' ||
-    m === 'reported-record' ||
-    /:(?:totalvotes|acuvotes|votes|total)$/.test(m)
-  ) {
-    return -1;
-  }
-  if (
-    m === 'score' ||
-    m === 'rating' ||
-    m === 'overall' ||
-    m === 'overall:score' ||
-    m === 'house:overall:score' ||
-    m === 'senate:overall:score' ||
-    m === 'house:score' ||
-    m === 'senate:score' ||
-    m === 'house:report-score' ||
-    m === 'senate:report-score' ||
-    m === 'annual:rating' ||
-    m === 'annual' ||
-    m === 'house:annual' ||
-    m === 'senate:annual' ||
-    m === 'current_score' ||
-    m.startsWith('current_score:')
-  ) {
-    return 100;
-  }
-  if (
-    m === 'lifetime:rating' ||
-    m === 'lifetime' ||
-    m === 'house:lifetime' ||
-    m === 'senate:lifetime' ||
-    m.endsWith(':career:score') ||
-    m === 'years-score' ||
-    m === 'lifetime-score' ||
-    m === 'lifetime-senate-assessment' ||
-    m === 'alignment' ||
-    m.endsWith(':alignment') ||
-    m === 'agreement' ||
-    m.endsWith(':agreement') ||
-    m === 'ss' ||
-    m === 'fs'
-  ) {
-    return 85;
-  }
-  if (
-    !m.includes('category:') &&
-    !m.includes('issue:') &&
-    (m === 'grade' || m === 'house:grade' || m === 'senate:grade' || m.endsWith(':overall:grade') || m === 'sg' || m === 'fg')
-  ) {
-    return 70;
-  }
-  if (
-    !m.includes('category:') &&
-    !m.includes('issue:') &&
-    !m.includes('printed-score:') &&
-    (m.startsWith('session-score:') || m.startsWith('rating:') || m.startsWith('prior_score:') || m.includes('score'))
-  ) {
-    return 60;
-  }
-  if (m.includes('category:') || m.includes('issue:') || m.includes('printed-score:')) {
-    return 30;
-  }
-  return 20;
+type RawRow = Record<string, unknown>;
+
+const SCORECARDS_TABLE = 'scorecard_member_ratings';
+
+/** Scorecards from this Congress and the one before it are listed. */
+const CONGRESSES_LISTED = 2;
+const FIRST_CONGRESS_YEAR = 1789;
+
+/** The numbers in "119" and "118th Congress". Null when the text holds none. */
+function leadingNumber(raw: unknown): number | null {
+  const digits = s(raw).match(/^\d+/);
+  return digits ? Number(digits[0]) : null;
 }
 
-export function transformScorecardExplorerRows(
-  ratingRows: Record<string, unknown>[],
-  linkRows: Record<string, unknown>[],
-  scorecardRows: Record<string, unknown>[],
-  memberRows: Record<string, unknown>[]
-): ExplorerRow[] {
-  const memberByBio = new Map<string, { name: string; meta: string }>();
-  for (const m of memberRows) {
-    const bio = s(m.bioguide_id);
-    if (!bio) continue;
-    const name = normalizeDisplayName(
-      s(m.name_official_full) || `${s(m.name_first)} ${s(m.name_last)}`.trim()
-    );
-    const party = s(m.current_term_party);
-    const state = s(m.current_term_state);
-    memberByBio.set(bio, {
-      name,
-      meta: [party ? party.charAt(0) : '', state].filter(Boolean).join('-'),
+function congressOfYear(year: number): number {
+  return Math.floor((year - FIRST_CONGRESS_YEAR) / 2) + 1;
+}
+
+/** The Congress a scorecard covers, from its stated Congress or year. Null when it states neither. */
+function scorecardCongress(scorecard: RawRow): number | null {
+  const year = leadingNumber(scorecard.year_text);
+  return leadingNumber(scorecard.congress_text) ?? (year === null ? null : congressOfYear(year));
+}
+
+/** Scorecards for the latest Congress in the source and the one before it. */
+export function recentScorecards(scorecards: RawRow[]): { scorecards: RawRow[]; congresses: number[] } {
+  const dated = scorecards
+    .map((scorecard) => ({ scorecard, congress: scorecardCongress(scorecard) }))
+    .filter((entry): entry is { scorecard: RawRow; congress: number } => entry.congress !== null);
+  if (dated.length === 0) return { scorecards: [], congresses: [] };
+  const latest = dated.reduce((max, entry) => Math.max(max, entry.congress), 0);
+  const recent = dated.filter((entry) => entry.congress > latest - CONGRESSES_LISTED);
+  return {
+    scorecards: recent.map((entry) => entry.scorecard),
+    congresses: Array.from(new Set(recent.map((entry) => entry.congress))).sort((a, b) => a - b),
+  };
+}
+
+function metricKey(scorecardId: unknown, metricId: unknown): string {
+  return `${s(scorecardId)}::${s(metricId)}`;
+}
+
+function isLifetimeMetric(metric: RawRow): boolean {
+  return /lifetime|career/i.test(`${s(metric.name)} ${s(metric.period_text)} ${s(metric.metric_id)}`);
+}
+
+/** IDs such as "score", "annual:rating" and "house:score". */
+const PLAIN_SCORE_ID = /^(?:(?:house|senate|annual|overall):)*(?:score|rating)$/i;
+
+/** True when a scorecard has at most one candidate measure for each chamber. */
+function hasOneMetricPerChamber(metrics: RawRow[]): boolean {
+  const chambers = metrics.map((m) => s(m.chamber_text).toLowerCase());
+  return chambers.length > 0 && new Set(chambers).size === chambers.length;
+}
+
+/**
+ * Picks the measure that is a scorecard's headline score. The source marks it on most
+ * scorecards. Where it does not, a measure is used only if it is the one possible choice in
+ * its chamber: among all measures, those simply called "score" or "rating", those for the
+ * scorecard's own Congress, or those that are not lifetime scores. Otherwise the scorecard
+ * gets none, because a vote count or an "oppose" share shown as the score would be a false
+ * claim about a lawmaker.
+ */
+function headlineMetrics(scorecard: RawRow, metrics: RawRow[]): RawRow[] {
+  const marked = metrics.filter((m) => m.is_primary === true);
+  if (marked.length > 0) return marked;
+  const congress = leadingNumber(scorecard.congress_text);
+  const choices = [
+    metrics,
+    metrics.filter((m) => PLAIN_SCORE_ID.test(s(m.metric_id))),
+    metrics.filter((m) => congress !== null && leadingNumber(m.period_text) === congress),
+    metrics.filter((m) => !isLifetimeMetric(m)),
+  ];
+  return choices.find(hasOneMetricPerChamber) ?? [];
+}
+
+interface HeadlineMetric {
+  /** Position in the scorecard's list, so a member with two headline measures shows the first. */
+  order: number;
+  label: string;
+  isPercent: boolean;
+}
+
+/** "vote_index" -> "Vote index"; names that are only a symbol, such as "%", become "Score". */
+function metricLabel(rawName: unknown): string {
+  const words = s(rawName).replace(/_/g, ' ');
+  if (!/[a-z]{2}/i.test(words)) return 'Score';
+  const readable = words
+    .replace(/([a-z])([A-Z])/g, '$1 $2')
+    .replace(/\b[A-Z]{4,}\b/g, (word) => word.toLowerCase());
+  return readable.charAt(0).toUpperCase() + readable.slice(1);
+}
+
+export function selectHeadlineMetrics(scorecards: RawRow[], metrics: RawRow[]): Map<string, HeadlineMetric> {
+  const byScorecard = new Map<string, RawRow[]>();
+  for (const m of metrics) {
+    const id = s(m.scorecard_id);
+    byScorecard.set(id, [...(byScorecard.get(id) ?? []), m]);
+  }
+  const selected = new Map<string, HeadlineMetric>();
+  for (const scorecard of scorecards) {
+    const id = s(scorecard.scorecard_id);
+    headlineMetrics(scorecard, byScorecard.get(id) ?? []).forEach((metric, order) => {
+      selected.set(metricKey(id, metric.metric_id), {
+        order,
+        label: metricLabel(metric.name),
+        isPercent: /^(?:%|percent|percentage)$/i.test(s(metric.value_unit_text)),
+      });
     });
   }
-  const linkMap = new Map<string, string>();
-  for (const l of linkRows) {
-    const sc = s(l.scorecard_id);
-    const mk = s(l.publisher_member_key);
-    const bio = s(l.bioguide_id);
-    if (sc && mk && bio) linkMap.set(`${sc}::${mk}`, bio);
+  return selected;
+}
+
+const NOT_RATED = 'Not rated';
+
+/** Writes a score the way the publisher did, adding "%" only when the source says it is a percentage. */
+function scorecardScoreText(rating: RawRow, metric: HeadlineMetric): string {
+  const text = s(rating.value_text);
+  if (/^(?:n\.?\/?a\.?|-+)$/i.test(text)) return NOT_RATED;
+  const value = asOptionalNumber(rating.value_number);
+  if (value === null) return text || NOT_REPORTED;
+  if (text && !/^-?\d+\.\d{2,}$/.test(text) && !/^-?\d+(?:\.\d+)?$/.test(text)) return text;
+  const rounded = (Math.round(value * 10) / 10).toLocaleString('en-US');
+  return metric.isPercent ? `${rounded}%` : rounded;
+}
+
+interface MemberIdentity {
+  name: string;
+  meta: string;
+}
+
+function indexMembers(memberRows: RawRow[]): Map<string, MemberIdentity> {
+  const byBioguide = new Map<string, MemberIdentity>();
+  for (const m of memberRows) {
+    const bioguide = s(m.bioguide_id);
+    if (!bioguide) continue;
+    byBioguide.set(bioguide, {
+      name: normalizeDisplayName(s(m.name_official_full) || `${s(m.name_first)} ${s(m.name_last)}`.trim()),
+      meta: [s(m.current_term_party).charAt(0), s(m.current_term_state)].filter(Boolean).join('-'),
+    });
   }
-  const scMeta = new Map<string, { label: string; publisher: string; url: string }>();
-  for (const sc of scorecardRows) {
-    const id = s(sc.scorecard_id);
-    if (!id) continue;
-    const pub = s(sc.publisher_name_text);
-    const title = s(sc.title);
-    const period =
-      s(sc.year_text) || (s(sc.congress_text) ? `${s(sc.congress_text)}th Congress` : '');
-    const label =
-      [pub, title || period].filter(Boolean).join(': ') ||
-      normalizeDisplayName(id.replace(/[:_-]+/g, ' '));
-    scMeta.set(id, { label, publisher: pub || label, url: s(sc.source_url) });
+  return byBioguide;
+}
+
+interface ScorecardIdentity {
+  label: string;
+  publisher: string;
+  period: string;
+  url: string;
+}
+
+function describeScorecard(scorecard: RawRow): ScorecardIdentity {
+  const publisher = normalizeDisplayName(s(scorecard.publisher_name_text)) || NOT_REPORTED;
+  const congress = leadingNumber(scorecard.congress_text);
+  const period = s(scorecard.year_text) || (congress === null ? '' : formatCongressFilter(congress));
+  return {
+    label: normalizeDisplayName(s(scorecard.title)) || 'Scorecard',
+    publisher,
+    period: period || NOT_REPORTED,
+    url: sanitizeExternalUrl(s(scorecard.source_url)) ?? '',
+  };
+}
+
+type MemberResolver = (rating: RawRow) => string;
+
+/** Finds a rated lawmaker's official ID from the source's own match, or '' when it has none. */
+function createMemberResolver(linkRows: RawRow[], members: ReadonlyMap<string, MemberIdentity>): MemberResolver {
+  const bioguideByKey = new Map(
+    linkRows.map((l) => [`${s(l.scorecard_id)}::${s(l.publisher_member_key)}`, s(l.bioguide_id)])
+  );
+  return (rating) => {
+    const memberKey = s(rating.publisher_member_key);
+    const bioguide = bioguideByKey.get(`${s(rating.scorecard_id)}::${memberKey}`) || memberKey;
+    return members.has(bioguide) ? bioguide : '';
+  };
+}
+
+/**
+ * Measures where -1 is the only negative value. Publishers' tools store "no score" that way;
+ * scales that really go below zero have other negative values too.
+ */
+function measuresWithNoScoreMark(ratingRows: RawRow[]): Set<string> {
+  const negatives = new Map<string, Set<number>>();
+  for (const rating of ratingRows) {
+    const value = asOptionalNumber(rating.value_number);
+    if (value === null || value >= 0) continue;
+    const key = metricKey(rating.scorecard_id, rating.metric_id);
+    negatives.set(key, (negatives.get(key) ?? new Set()).add(value));
   }
-  const bestByPair = new Map<
-    string,
-    { rank: number; hasNum: boolean; idx: number; scId: string; bio: string; member: { name: string; meta: string }; r: Record<string, unknown> }
-  >();
-  for (let i = 0; i < ratingRows.length; i++) {
-    const r = ratingRows[i];
-    const rank = rankScorecardMetric(s(r.metric_id));
-    if (rank < 0) continue;
-    const scId = s(r.scorecard_id);
-    const mkey = s(r.publisher_member_key);
-    const bio = linkMap.get(`${scId}::${mkey}`) || (memberByBio.has(mkey) ? mkey : '');
-    const member = bio ? memberByBio.get(bio) : undefined;
-    if (!member) continue;
-    const dedupeKey = `${scId}::${bio}`;
-    const hasNum = optNum(r.value_number) !== null;
-    const prev = bestByPair.get(dedupeKey);
-    if (
-      !prev ||
-      rank > prev.rank ||
-      (rank === prev.rank && hasNum && !prev.hasNum)
-    ) {
-      bestByPair.set(dedupeKey, { rank, hasNum, idx: i, scId, bio, member, r });
-    }
+  return new Set(Array.from(negatives).filter(([, values]) => values.size === 1 && values.has(-1)).map(([key]) => key));
+}
+
+/** Lists the measures that ratings use, for a scorecard whose measures are not described. */
+function measuresInUse(ratingRows: RawRow[]): RawRow[] {
+  const byKey = new Map<string, RawRow>();
+  for (const { scorecard_id, metric_id } of ratingRows) {
+    byKey.set(metricKey(scorecard_id, metric_id), { scorecard_id, metric_id, name: metric_id });
   }
+  return Array.from(byKey.values());
+}
+
+/** One row per lawmaker and scorecard, showing that scorecard's headline measure by name. */
+export function transformScorecardExplorerRows(
+  ratingRows: RawRow[],
+  linkRows: RawRow[],
+  scorecardRows: RawRow[],
+  memberRows: RawRow[],
+  metricRows: RawRow[] = measuresInUse(ratingRows)
+): ExplorerRow[] {
+  const members = indexMembers(memberRows);
+  const headline = selectHeadlineMetrics(scorecardRows, metricRows);
+  const scorecards = new Map(scorecardRows.map((sc) => [s(sc.scorecard_id), describeScorecard(sc)]));
+  const resolveMember = createMemberResolver(linkRows, members);
+  const marksNoScore = measuresWithNoScoreMark(ratingRows);
+
+  const best = new Map<string, { rating: RawRow; metric: HeadlineMetric; bioguide: string }>();
+  for (const rating of ratingRows) {
+    const metric = headline.get(metricKey(rating.scorecard_id, rating.metric_id));
+    if (!metric) continue;
+    const bioguide = resolveMember(rating);
+    if (!bioguide) continue;
+    const pair = `${s(rating.scorecard_id)}::${bioguide}`;
+    const known = best.get(pair);
+    if (!known || metric.order < known.metric.order) best.set(pair, { rating, metric, bioguide });
+  }
+
+  const shown = new Set<string>();
   const rows: ExplorerRow[] = [];
-  for (const { scId, bio, member, idx, r } of bestByPair.values()) {
-    const meta = scMeta.get(scId);
-    const scLabel = meta?.label || normalizeDisplayName(scId.replace(/[:_-]+/g, ' '));
-    const url = s(r.source_url) || meta?.url || '';
-    const valNum = optNum(r.value_number);
-    const rawText = s(r.value_text);
-    const scoreText = rawText || (valNum !== null ? `${valNum}%` : 'Not reported');
+  for (const { rating, metric, bioguide } of best.values()) {
+    const scorecardId = s(rating.scorecard_id);
+    const scorecard = scorecards.get(scorecardId);
+    const member = members.get(bioguide);
+    if (!scorecard || !member) continue;
+    const reported = asOptionalNumber(rating.value_number);
+    const isNoScoreMark = reported === -1 && marksNoScore.has(metricKey(rating.scorecard_id, rating.metric_id));
+    const value = isNoScoreMark ? null : reported;
+    const score = isNoScoreMark ? NOT_RATED : scorecardScoreText(rating, metric);
+    // Some editions are captured twice from the same publisher; the same score shows once.
+    const contents = [scorecard.publisher, scorecard.label, scorecard.period, bioguide, metric.label, score].join('|');
+    if (shown.has(contents)) continue;
+    shown.add(contents);
+    const url = sanitizeExternalUrl(s(rating.source_url)) ?? scorecard.url;
     rows.push({
-      id: `sc-rat-${scId}-${bio}-${idx}`,
-      _filterVal: meta?.publisher || scLabel,
+      id: `sc-rat-${scorecardId}-${bioguide}`,
+      _filterVal: scorecard.publisher,
       cells: {
         member: member.meta ? `${member.name} (${member.meta})` : member.name,
-        scorecard: scLabel,
-        score: scoreText,
-        status: normalizeDisplayName(s(r.value_status_text, 'Rated')),
+        publisher: scorecard.publisher,
+        scorecard: scorecard.label,
+        period: scorecard.period,
+        score,
+        measure: metric.label,
       },
       cellDestinations: {
-        member: { kind: 'archetype', archetype: 'member-of-congress', key: bio },
+        member: { kind: 'archetype', archetype: 'member-of-congress', key: bioguide },
       },
-      cellHrefs: url.startsWith('http')
-        ? { scorecard: { url, label: 'Open published scorecard', external: true } }
-        : undefined,
-      sortValues: valNum !== null ? { score: valNum } : undefined,
+      ...(url ? { cellHrefs: { scorecard: { url, label: 'Open the published scorecard', external: true } } } : {}),
+      ...(value === null ? {} : { sortValues: { score: value } }),
     });
   }
+  const hasNoScore = (row: ExplorerRow) => Number([NOT_REPORTED, NOT_RATED].includes(row.cells.score));
+  return rows.sort(
+    (a, b) =>
+      hasNoScore(a) - hasNoScore(b) ||
+      b.cells.period.localeCompare(a.cells.period, 'en-US', { numeric: true }) ||
+      a.cells.member.localeCompare(b.cells.member) ||
+      a.cells.publisher.localeCompare(b.cells.publisher)
+  );
+}
+
+/** How many of the scored lawmakers cannot be shown because the source has no official ID for them. */
+function countUnmatched(ratingRows: RawRow[], linkRows: RawRow[], memberRows: RawRow[], headline: Map<string, HeadlineMetric>) {
+  const resolveMember = createMemberResolver(linkRows, indexMembers(memberRows));
+  const scored = new Set<string>();
+  const unmatched = new Set<string>();
+  for (const rating of ratingRows) {
+    if (!headline.has(metricKey(rating.scorecard_id, rating.metric_id))) continue;
+    const pair = `${s(rating.scorecard_id)}::${s(rating.publisher_member_key)}`;
+    scored.add(pair);
+    if (!resolveMember(rating)) unmatched.add(pair);
+  }
+  return { scored: scored.size, unmatched: unmatched.size };
+}
+
+async function readScorecardRows(ctx: ExplorerLoaderContext, table: string, ids: string[], columns: string[]) {
+  const { rows } = await readRowsByRowGroupKey<RawRow>(ctx.manifest, table, 'scorecard_id', ids, columns);
   return rows;
 }
 
 export async function loadScorecardsExplorer(
   ctx: ExplorerLoaderContext
 ): Promise<ExplorerDataset> {
-  const [ratingRows, linkRows, scorecardRows, memberRows] = await Promise.all([
-    readExplorerSliceRows(
-      ctx.manifest,
-      'scorecard_member_ratings',
-      ['scorecard_id', 'metric_id', 'publisher_member_key', 'value_text', 'value_number', 'value_status_text', 'source_url'],
-      6000,
-      8000
-    ).catch(warnEmpty('dashboardExplorer', 'slice')),
-    readExplorerSliceRows(
-      ctx.manifest,
-      'scorecard_member_links',
-      ['scorecard_id', 'publisher_member_key', 'bioguide_id'],
-      220000,
-      250000
-    ).catch(warnEmpty('dashboardExplorer', 'slice')),
-    readExplorerSliceRows(
-      ctx.manifest,
-      'scorecards',
-      ['scorecard_id', 'publisher_name_text', 'title', 'congress_text', 'year_text', 'source_url'],
-      500,
-      600
-    ).catch(warnEmpty('dashboardExplorer', 'slice')),
-    readExplorerSliceRows(
-      ctx.manifest,
-      'members',
-      ['bioguide_id', 'name_official_full', 'name_first', 'name_last', 'current_term_party', 'current_term_state'],
-      15000,
-      20000
-    ).catch(warnEmpty('dashboardExplorer', 'slice')),
+  const [allScorecards, metricRows, memberRows] = await Promise.all([
+    readWholeTable(ctx, 'scorecards', [
+      'scorecard_id',
+      'publisher_name_text',
+      'title',
+      'congress_text',
+      'year_text',
+      'source_url',
+    ]),
+    readWholeTable(ctx, 'scorecard_metrics', [
+      'scorecard_id',
+      'metric_id',
+      'name',
+      'value_unit_text',
+      'chamber_text',
+      'period_text',
+      'is_primary',
+    ]),
+    readWholeTable(ctx, 'members', [
+      'bioguide_id',
+      'name_official_full',
+      'name_first',
+      'name_last',
+      'current_term_party',
+      'current_term_state',
+    ]),
   ]);
-  const rows = transformScorecardExplorerRows(ratingRows, linkRows, scorecardRows, memberRows);
+  const { scorecards, congresses } = recentScorecards(allScorecards);
+  const headline = selectHeadlineMetrics(scorecards, metricRows);
+  const listed = scorecards.filter((sc) =>
+    metricRows.some((m) => s(m.scorecard_id) === s(sc.scorecard_id) && headline.has(metricKey(m.scorecard_id, m.metric_id)))
+  );
+  const ids = listed.map((sc) => s(sc.scorecard_id));
+  const [ratingRows, linkRows] = await Promise.all([
+    readScorecardRows(ctx, SCORECARDS_TABLE, ids, [
+      'scorecard_id',
+      'metric_id',
+      'publisher_member_key',
+      'value_text',
+      'value_number',
+      'source_url',
+    ]),
+    readScorecardRows(ctx, 'scorecard_member_links', ids, ['scorecard_id', 'publisher_member_key', 'bioguide_id']),
+  ]);
+  const rows = transformScorecardExplorerRows(ratingRows, linkRows, listed, memberRows, metricRows);
+  const { scored, unmatched } = countUnmatched(ratingRows, linkRows, memberRows, headline);
+  const publishers = new Set(rows.map((r) => r.cells.publisher)).size;
+  const coverage = congresses.map((congress) => formatCongressFilter(congress)).join(' and ');
   return {
     title: 'Explore lawmaker advocacy scorecard ratings',
-    subtitle: 'Published individual lawmaker scores across advocacy scorecards, matched to official Congressional Bioguide profiles.',
+    subtitle: `How ${publishers.toLocaleString('en-US')} advocacy groups scored each lawmaker. Every group sets its own scale, so compare scores only within one scorecard.`,
     searchPlaceholder: 'Search lawmaker name, state, or advocacy group…',
-    sourceTable: 'scorecard_member_ratings',
+    sourceTable: SCORECARDS_TABLE,
     activeTab: 'default',
     filterLabel: 'Publisher',
-    filterOptions: topFilterOptions(rows.map((r) => r._filterVal || '')),
-    sourceTotalRows: ctx.tableCount('scorecard_member_ratings'),
-    scannedRows: ratingRows.length,
+    filterOptions: topFilterOptions(rows.map((r) => r._filterVal || ''), publishers),
+    sourceTotalRows: rows.length,
+    scannedRows: rows.length,
+    scopeNote: `Covers scorecards for the ${coverage} that give a year and one clear overall score. ${unmatched.toLocaleString('en-US')} of their ${scored.toLocaleString('en-US')} scores are left out because the source could not match the lawmaker to an official ID.`,
     columns: [
       { key: 'member', label: 'Lawmaker' },
-      { key: 'scorecard', label: 'Scorecard edition' },
+      { key: 'publisher', label: 'Scored by' },
+      { key: 'scorecard', label: 'Scorecard' },
+      { key: 'period', label: 'Period', mono: true },
       { key: 'score', label: 'Score', align: 'right', mono: true },
-      { key: 'status', label: 'Status' },
+      { key: 'measure', label: 'What the score is' },
     ],
     rows,
   };
