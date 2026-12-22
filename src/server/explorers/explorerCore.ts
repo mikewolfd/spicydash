@@ -14,7 +14,6 @@ import {
   normalizeDisplayName,
 } from '../../utils/displayNormalization.ts';
 import {
-  formatCleanDateToken,
 } from '../../utils/civicLabelFormatters.ts';
 import {
   formatRelationshipLabel,
