@@ -2,7 +2,6 @@
  * Ranks, merges and labels search results. Scores use typed `rank` signals set by
  * the code that found the record, never values read back out of display text.
  */
-import { isCommonlyCalled } from '../data/lawAcronyms.ts';
 import type { EntityArchetypeId } from '../types/navigation.ts';
 import type { LiveSearchMatch } from '../types/entities.ts';
 import {
@@ -20,6 +19,7 @@ import {
   computeOrgInitials,
   containsTokenAtBoundary,
   matchesPersonNameWithNicknames,
+  isCommonlyCalled,
   normalizeAliasKey,
   parseStructuredQuery,
   surnameOf,

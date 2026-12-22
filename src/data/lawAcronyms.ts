@@ -3,7 +3,7 @@
  * popular name index lists it. A law is said to be "commonly called" a short name only when it is
  * listed here: many other laws share the same initials (the Air Corps Act is not the ACA).
  */
-const LAWS_BY_ACRONYM: Readonly<Record<string, readonly string[]>> = {
+export const LAWS_BY_ACRONYM: Readonly<Record<string, readonly string[]>> = {
   aca: ['Patient Protection and Affordable Care Act', 'Affordable Care Act'],
   ada: ['Americans with Disabilities Act of 1990'],
   apa: ['Administrative Procedure Act'],
@@ -53,16 +53,3 @@ const LAWS_BY_ACRONYM: Readonly<Record<string, readonly string[]>> = {
   warn: ['Worker Adjustment and Retraining Notification Act'],
   wioa: ['Workforce Innovation and Opportunity Act'],
 };
-
-const nameKey = (name: string): string => name.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-
-const NAME_KEYS = new Map(
-  Object.entries(LAWS_BY_ACRONYM).map(([acronym, names]) => [acronym, new Set(names.map(nameKey))])
-);
-
-/** True when this law is the one that the short name stands for. */
-export function isCommonlyCalled(lawName: string, acronym: string): boolean {
-  return NAME_KEYS.get(acronym.toLowerCase())?.has(nameKey(lawName)) ?? false;
-}
-
-export { LAWS_BY_ACRONYM };

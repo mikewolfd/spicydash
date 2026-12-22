@@ -3,6 +3,7 @@
  * 1-5): identifiers, aliases, shortcuts, typo suggestions and name matching.
  * No server or DOM imports, so it runs fast in `check:search`.
  */
+import { LAWS_BY_ACRONYM } from '../data/lawAcronyms.ts';
 import { DASHBOARD_CATALOG_26 } from '../data/dashboardCatalog.ts';
 import {
   INTENT_MODIFIERS,
@@ -89,6 +90,15 @@ export function normalizeAliasKey(raw: string): string {
 const LAW_CONNECTOR_WORDS = new Set([
   'of', 'the', 'and', 'for', 'in', 'on', 'to', 'by', 'at', 'a', 'an', 'with', 'or', 'as', 'from',
 ]);
+
+const LAW_NAMES_BY_ACRONYM = new Map(
+  Object.entries(LAWS_BY_ACRONYM).map(([acronym, names]) => [acronym, new Set(names.map(normalizeAliasKey))])
+);
+
+/** True when this law is the one that the short name stands for. */
+export function isCommonlyCalled(lawName: string, acronym: string): boolean {
+  return LAW_NAMES_BY_ACRONYM.get(acronym.toLowerCase())?.has(normalizeAliasKey(lawName)) ?? false;
+}
 
 /**
  * Computes the standard initialism of a federal statute title by stripping

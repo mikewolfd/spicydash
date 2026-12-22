@@ -3,12 +3,12 @@
  * laws, committees and executive orders. Each collector returns the records worth
  * listing plus a key for every record that matched, so totals are real counts.
  */
-import { isCommonlyCalled } from '../../data/lawAcronyms.ts';
 import { normalizeEntityMatchText } from '../../utils/entityGraphMatching.ts';
 import { getAgencyNameVariants } from '../../utils/federalAgencyMatching.ts';
 import {
   computeLawAcronym,
   computeOrgInitials,
+  isCommonlyCalled,
   normalizeAliasKey,
   parseStructuredQuery,
   surnameOf,

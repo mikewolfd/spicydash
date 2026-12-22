@@ -54,7 +54,7 @@ export function awardRecipientsHeadline(ranking: AwardRecipientRanking): string 
 
 export function awardRecipientsTakeaways(ranking: AwardRecipientRanking): string[] {
   return [
-    `The ${TOP_GROUP} largest recipients were awarded ${Math.round(topGroupShare(ranking))}% of the ${formatUsdCompact(ranking.total)} over the past 12 months.`,
+    `The ${TOP_GROUP} largest recipients account for ${Math.round(topGroupShare(ranking))}% of the ${formatUsdCompact(ranking.total)} awarded over the past 12 months.`,
     'State agencies rank high because much federal money, such as Medicaid, reaches people through the states.',
   ];
 }

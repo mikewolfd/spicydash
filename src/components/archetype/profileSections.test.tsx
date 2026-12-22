@@ -130,7 +130,7 @@ describe('tables on a record page', () => {
     window.location.hash = `#/entity/x/y?${makeWidgetParamPrefix('agency-reviews', 'tb')}f=nothing`;
     const { DossierEvidenceTable } = await import('./DossierEvidenceTable');
     const { screen } = await renderNode(<DossierEvidenceTable tbl={reviews(3)} />);
-    assert.equal(screen.queryByText(/^See all/), null);
+    assert.ok(screen.queryByText(/^See all/) === null);
     assert.ok(screen.getByText('Rule 2'));
     assert.ok(screen.queryByText('1 filter active') === null);
   });

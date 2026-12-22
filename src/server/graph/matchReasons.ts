@@ -1,9 +1,9 @@
-import { isCommonlyCalled } from '../../data/lawAcronyms.ts';
 import {
   computeLawAcronym,
   computeOrgInitials,
   containsTokenAtBoundary,
   containsWholePhrase,
+  isCommonlyCalled,
   normalizeAliasKey,
   parseStructuredQuery,
 } from '../../utils/searchQuery.ts';
