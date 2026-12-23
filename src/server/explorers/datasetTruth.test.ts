@@ -189,13 +189,17 @@ describe('SEC facts and bankruptcy', () => {
 });
 
 describe('executive orders and White House statements', () => {
-  it('states the first date covered and how many documents have no order number', () => {
+  it('lists each order once, and says how many other documents are left out', () => {
     const rows = transformExecutiveOrderExplorerRows([
       { executive_order_number: '12890', document_number: '94-1', title: 'Amendment', president_name: 'William J. Clinton', signing_date: '1993-12-30T00:00:00.000Z' },
       { executive_order_number: null, document_number: 'C1-2010-27668', title: 'Correction', president_name: 'Barack Obama', signing_date: null },
+      { executive_order_number: '12890', document_number: 'R1-94-1', title: 'Correction to the amendment', president_name: 'William J. Clinton', signing_date: '1993-12-30' },
     ]);
-    assert.match(describeExecutiveOrderCoverage(rows), /signed since Dec 30, 1993, plus 1 related document without an order number/);
-    assert.deepEqual([rows[1].cells.eo, rows[1].cells.signed], ['Not numbered', 'Not reported']);
+    assert.deepEqual(rows.map((r) => [r.cells.eo, r.cells.title]), [['EO 12890', 'Amendment']]);
+    assert.match(
+      describeExecutiveOrderCoverage(rows, 3),
+      /signed since Dec 30, 1993, each listed once\. The list leaves out corrections, reprints and documents without an order number \(2 in all\)\./
+    );
   });
 
   it('uses correct ordinals', () => {
@@ -338,6 +342,16 @@ it('a hearing is listed once, from the latest saved copy of its transcript', () 
   ]);
   assert.equal(rows.length, 1);
   assert.match(rows[0].cells.title, /^Protecting America/);
+});
+
+it('a hearing whose latest copy has no title takes an earlier one, or says it has no name', () => {
+  const titleOf = (...copies: Record<string, unknown>[]) =>
+    transformHearingTranscriptRows(copies.map((copy) => ({ package_id: 'CHRG-119hhrg64429', ...copy }))).map((r) => r.cells.title);
+  const untitled = { title: '', last_modified: '2026-12-10' };
+  const titled = { title: 'Crop Insurance', last_modified: '2026-12-09' };
+  assert.deepEqual(titleOf(untitled, titled), ['Crop Insurance']);
+  assert.deepEqual(titleOf(titled, untitled), ['Crop Insurance']);
+  assert.deepEqual(titleOf(untitled), ['Unnamed hearing CHRG-119hhrg64429']);
 });
 
 describe('lifecycle changes', () => {

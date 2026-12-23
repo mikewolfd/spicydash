@@ -365,7 +365,7 @@ export async function loadScorecardsExplorer(
     filterOptions: topFilterOptions(rows.map((r) => r._filterVal || ''), publishers),
     sourceTotalRows: rows.length,
     scannedRows: rows.length,
-    scopeNote: `Covers scorecards for the ${coverage} that give a year and one clear overall score. ${unmatched.toLocaleString('en-US')} of their ${scored.toLocaleString('en-US')} scores are left out because the source could not match the lawmaker to an official ID.`,
+    scopeNote: `Covers ${publishers.toLocaleString('en-US')} of the ${(ctx.tableCount('scorecard_publishers') ?? publishers).toLocaleString('en-US')} groups in the data: those with a scorecard for the ${coverage} that gives a year and one clear overall score. ${unmatched.toLocaleString('en-US')} of their ${scored.toLocaleString('en-US')} scores are left out because the source could not match the lawmaker to an official ID.`,
     columns: [
       { key: 'member', label: 'Lawmaker' },
       { key: 'publisher', label: 'Scored by' },

@@ -50,7 +50,7 @@ export async function loadPopularActChurnExplorer(): Promise<ExplorerDataset> {
   const rows = transformPopularActRows(popularActs);
   return {
     title: 'Look up federal laws by popular name',
-    subtitle: 'Search federal laws by the name people use, by U.S. Code title, or by Statutes at Large citation.',
+    subtitle: 'Search federal laws by the name people use, by U.S. Code title, or by Statutes at Large citation. Entries that repeat the same law are combined.',
     searchPlaceholder: 'Search any law (e.g. Clean Water Act, Social Security, Title 42)…',
     sourceTable: 'refspec.popular_acts',
     activeTab: 'default',

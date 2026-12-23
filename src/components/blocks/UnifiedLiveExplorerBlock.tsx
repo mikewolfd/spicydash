@@ -31,8 +31,12 @@ function buildSearchedNote(data: DashboardExploreResponse): string | undefined {
   if (totalRows <= 0) return undefined;
   const total = totalRows.toLocaleString('en-US');
   if (!data.scannedRows) return `The source holds ${total} records`;
-  return totalRows > data.scannedRows
-    ? `Searches ${data.scannedRows.toLocaleString('en-US')} of ${total} records`
+  if (totalRows > data.scannedRows) {
+    return `Searches ${data.scannedRows.toLocaleString('en-US')} of ${total} records`;
+  }
+  // A table can leave out blanks, repeats and subtotals, so its count and the source's differ.
+  return data.listedRows !== undefined && data.listedRows < totalRows
+    ? `lists ${data.listedRows.toLocaleString('en-US')} records, from ${total} rows in the source`
     : `${total} records`;
 }
 

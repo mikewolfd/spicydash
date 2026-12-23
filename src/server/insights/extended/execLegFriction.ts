@@ -6,8 +6,8 @@ import {
   formatIsoDate,
   formatUtcShortDate,
 } from '../../../utils/civicPrimitives.ts';
+import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
 import { composeOfficialSourceLink } from '../../../utils/officialUrlComposer.ts';
-import { numberedOrdersFilter } from '../../tableFilterNames.ts';
 import { countStat, type KeyedStat } from '../insightStats.ts';
 import {
   makeBars,
@@ -207,7 +207,7 @@ export function transformExecLegFriction(
           valueLabel: `${p.orders.toLocaleString('en-US')} orders`,
           meta: readableSpan([p.firstSigned, p.lastSigned]),
           tableFilter:
-            p.name === NO_PRESIDENT ? undefined : { tab: 'orders', filter: numberedOrdersFilter(p.name) },
+            p.name === NO_PRESIDENT ? undefined : { tab: 'orders', filter: normalizeDisplayName(p.name) },
         }))
       ),
     },

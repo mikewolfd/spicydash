@@ -18,8 +18,9 @@ import {
   type ExplorerLoaderContext,
   type ExplorerRow,
 } from '../explorerCore.ts';
+import { latestCopyPerHearing } from '../../../utils/hearingCopies.ts';
 import { readHearingDate } from '../../../utils/hearingDate.ts';
-import { NOT_REPORTED } from '../../reportedText.ts';
+import { NOT_REPORTED, unnamedRecord } from '../../reportedText.ts';
 
 /** Returns the committee's name for an official committee code such as "hsag00". */
 export type CommitteeNameLookup = (code: string) => string | undefined;
@@ -36,17 +37,6 @@ function describeCommittees(codes: unknown, nameOf: CommitteeNameLookup) {
   return { text: names.join('; ') || NOT_REPORTED, destination };
 }
 
-/** The source keeps every saved copy of a transcript; this returns the latest copy of each hearing. */
-function latestCopyPerHearing(raw: Record<string, unknown>[]): Record<string, unknown>[] {
-  const latest = new Map<string, Record<string, unknown>>();
-  raw.forEach((r, i) => {
-    const key = s(r.package_id) || `row ${i}`;
-    const kept = latest.get(key);
-    if (!kept || s(r.last_modified) > s(kept.last_modified)) latest.set(key, r);
-  });
-  return [...latest.values()];
-}
-
 const hearingDay = (r: Record<string, unknown>): string =>
   readHearingDate(r.held_date, r.congress) || readHearingDate(r.date_issued, r.congress);
 
@@ -56,42 +46,35 @@ export function transformHearingTranscriptRows(
   committeeName: CommitteeNameLookup = () => undefined
 ): ExplorerRow[] {
   return latestCopyPerHearing(raw)
-    .filter((r) => s(r.title))
-    .sort((a, b) =>
-      hearingDay(b).localeCompare(hearingDay(a))
-    )
-    .map((r, i) => {
+    .sort((a, b) => hearingDay(b).localeCompare(hearingDay(a)))
+    .map((r) => {
       const pid = s(r.package_id);
       const chamber = s(r.chamber) ? normalizeDisplayName(s(r.chamber)) : NOT_REPORTED;
       const committee = describeCommittees(r.committee_system_codes, committeeName);
       const held = readHearingDate(r.held_date, r.congress);
       const issued = readHearingDate(r.date_issued, r.congress);
       const row: ExplorerRow = {
-        id: `hear-${pid || i}`,
+        id: `hear-${pid}`,
         _filterVal: chamber,
         cells: {
-          title: normalizeHearingTitle(s(r.title)),
+          title: normalizeHearingTitle(s(r.title)) || unnamedRecord('hearing', pid),
           committee: committee.text,
           chamber,
           congress: s(r.congress) ? formatOrdinal(s(r.congress)) : NOT_REPORTED,
           date: held || (issued ? `Published ${issued}` : NOT_REPORTED),
-          jacket: pid ? 'Read transcript' : NOT_REPORTED,
+          jacket: 'Read transcript',
         },
         cellDestinations: {
-          ...(pid
-            ? { title: { kind: 'archetype' as const, archetype: 'hearing-video' as const, key: pid } }
-            : {}),
+          title: { kind: 'archetype', archetype: 'hearing-video', key: pid },
           ...(committee.destination ? { committee: committee.destination } : {}),
         },
-        cellHrefs: pid
-          ? {
-              jacket: {
-                url: `https://www.govinfo.gov/app/details/${encodeURIComponent(pid)}`,
-                label: 'Open the transcript on GovInfo.gov',
-                external: true,
-              },
-            }
-          : undefined,
+        cellHrefs: {
+          jacket: {
+            url: `https://www.govinfo.gov/app/details/${encodeURIComponent(pid)}`,
+            label: 'Open the transcript on GovInfo.gov',
+            external: true,
+          },
+        },
         sortValues: reportedSortValues({ date: held || issued, congress: asOptionalNumber(r.congress) }),
       };
       // The jacket number and package ID are searchable but are not shown.

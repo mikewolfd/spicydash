@@ -10,6 +10,8 @@ import {
   truncateText as clip,
 } from '../../../utils/civicPrimitives.ts';
 import { formatReadableDate } from '../../../utils/homepageFormatting.ts';
+import { unnamedRecord } from '../../reportedText.ts';
+import { latestCopyPerHearing } from '../../../utils/hearingCopies.ts';
 import { readHearingDate } from '../../../utils/hearingDate.ts';
 import { normalizeHearingTitle } from '../../../utils/displayNormalization.ts';
 import { readRowsByRowGroupKey } from '../../core/parquetSlice.ts';
@@ -26,17 +28,6 @@ import {
 } from '../sameNameChoices.ts';
 
 const EXCERPT_LENGTH = 2200;
-
-/** The source keeps every revision of a record; this keeps the latest one for each hearing. */
-export function latestRevisionPerHearing(rows: RawDossierRow[]): RawDossierRow[] {
-  const latest = new Map<string, RawDossierRow>();
-  for (const row of rows) {
-    const id = s(row.package_id);
-    const current = latest.get(id);
-    if (!current || s(row.last_modified) > s(current.last_modified)) latest.set(id, row);
-  }
-  return Array.from(latest.values());
-}
 
 /** Matches a GovInfo package ID, else every hearing with that title; part of a title only suggests. */
 export function findHearingCandidates(
@@ -146,7 +137,7 @@ export function transformHearingVideoDossier(
   const matched = matches[0];
 
   const packageId = s(matched.package_id);
-  const title = normalizeHearingTitle(s(matched.title)) || packageId;
+  const title = normalizeHearingTitle(s(matched.title)) || unnamedRecord('hearing', packageId);
   const chamber = describeChamber(s(matched.chamber));
   const congress = describeCongress(matched.congress);
   const held = readHearingDate(matched.held_date, matched.congress);
@@ -258,7 +249,7 @@ async function readTranscriptText(
       ['package_id', 'last_modified', 'body_text'],
       { twoPhaseKeyScan: true }
     );
-    return { body: latestRevisionPerHearing(rows)[0]?.body_text, coverage };
+    return { body: latestCopyPerHearing(rows)[0]?.body_text, coverage };
   } catch (err) {
     logDegradedRead('hearingVideoDossier', 'hearing_transcripts', err);
     return {
@@ -277,7 +268,7 @@ export async function buildHearingVideoDossier(
     'package_id', 'congress', 'chamber', 'title', 'date_issued', 'held_date', 'jacket_number', 'witnesses', 'last_modified',
     'committee_system_codes',
   ]);
-  const hearings = latestRevisionPerHearing(rows);
+  const hearings = latestCopyPerHearing(rows);
   const { matches, exact } = findHearingCandidates(hearings, key);
   if (matches.length === 0) return null;
   if (!exact || matches.length > 1) {
@@ -292,7 +283,7 @@ export async function buildHearingVideoDossier(
         .sort((a, b) => readHearingDate(b.held_date, b.congress).localeCompare(readHearingDate(a.held_date, a.congress)))
         .map((h) => ({
           key: s(h.package_id),
-          name: normalizeHearingTitle(s(h.title)) || s(h.package_id),
+          name: normalizeHearingTitle(s(h.title)) || unnamedRecord('hearing', s(h.package_id)),
           detail: [
             `${describeChamber(s(h.chamber))} hearing`,
             describeCongress(h.congress),

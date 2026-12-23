@@ -7,7 +7,9 @@ import { DDK_CATALOG_WEB_URL } from '../../utils/ddkBridge';
 import { formatHumanSourceTableName, formatReadableDate } from '../../utils/homepageFormatting';
 import { fetchSourceDetail } from '../../utils/multiCatalogClient';
 import { withGeneralQuestions } from '../../utils/pageNextQuestions';
-import { buildYearChart, describeSourceLead, findDateGaps } from '../../utils/sourceCoverage';
+import { buildYearChart, describeSourceLead, describeSpan, findDateGaps } from '../../utils/sourceCoverage';
+import { CopyCitation } from '../CopyCitation';
+import { ControlRow } from '../ui/ControlRow';
 import { ComparisonChartBlock } from '../blocks/ComparisonChartBlock';
 import { PageToolbar, type PageSearchProps } from '../PageToolbar';
 import { AsyncState } from '../ui/AsyncState';
@@ -130,6 +132,15 @@ function SourceFigures({ guide, detail }: { guide: SourceGuide; detail: SourceDe
           Source: {formatHumanSourceTableName(guide.records.table)}
           {updatedDate && `. Site data refreshed ${updatedDate}`}
         </p>
+        <ControlRow>
+          <CopyCitation
+            source={{ publisher: guide.publisher, title: guide.name }}
+            coverage={
+              firstYear !== undefined ? `records from ${describeSpan(coverage)}` : updatedDate ? `site data refreshed ${updatedDate}` : undefined
+            }
+            title={guide.name}
+          />
+        </ControlRow>
         {guide.shownOn && (
           <p className="text-sm text-ink">
             {guide.shownOn.text}{' '}

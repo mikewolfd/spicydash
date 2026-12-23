@@ -291,7 +291,7 @@ function buildGaoStat(input: AgencyProfileMetricsInput): KeyStat | null {
   return {
     ...base,
     value: fmtCount(input.gaoRecommendationCount),
-    scopeNote: describeScope('recommendations', isExact, input.gaoSampleSize, input.gaoTableTotalRows),
+    scopeNote: describeScope('recommendations, open and closed,', isExact, input.gaoSampleSize, input.gaoTableTotalRows),
     plainNote: 'Changes that the Government Accountability Office asked this agency to make.',
     stafferNote: isExact
       ? 'Exact row count across gao_recommendations.'
@@ -347,8 +347,8 @@ function buildExecutiveOrderStat(input: AgencyProfileMetricsInput): KeyStat | nu
     ...base,
     value: fmtCount(input.recentOrdersCount),
     scopeNote: input.eoArchiveTotal
-      ? `of ${fmtCount(input.eoArchiveTotal)} orders in the archive`
-      : 'All orders in the archive',
+      ? `of ${fmtCount(input.eoArchiveTotal)} orders since the end of 1993`
+      : 'All orders since the end of 1993',
     plainNote: 'Executive orders that name this agency.',
     stafferNote: 'Uncapped matches across executive_order_observations.',
     targetSectionId: 'agency-executive-orders',

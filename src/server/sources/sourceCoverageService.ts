@@ -14,7 +14,7 @@ import {
   getTableNotes,
   type PublishedCopies,
 } from './catalogPublication.ts';
-import { tallyColumnByYear, type YearTally } from './yearTally.ts';
+import { tallyColumnByYear, tallyDistinctRecords, type YearTally } from './yearTally.ts';
 
 /** Reading one date from every row of a larger table would keep readers waiting for minutes. */
 const MAX_ROWS_TO_DATE = 5_000_000;
@@ -27,6 +27,11 @@ const CONCURRENT_SOURCES = 4;
  */
 const tallyCache = new TtlCache<YearTally>({ ttlMs: 7 * 24 * 60 * 60 * 1000, maxEntries: 128 });
 
+type RecordCount = Pick<
+  SourceCoverage,
+  'recordCount' | 'dateState' | 'years' | 'newest' | 'unusableDates'
+>;
+
 function today(): string {
   return new Date().toISOString().slice(0, 10);
 }
@@ -38,6 +43,30 @@ async function getPublishedCopiesOrNone(): Promise<PublishedCopies> {
   } catch (err) {
     logDegradedRead('sources', 'publication', err);
     return new Map();
+  }
+}
+
+/** Counts each record once, for a table that keeps several copies of some records. */
+async function countDistinctRecords(
+  guide: SourceGuide,
+  idColumn: string,
+  manifest: CatalogManifestCache,
+  asOf: string
+): Promise<RecordCount> {
+  const { table, dateColumn, earliestYear = 1789 } = guide.records;
+  try {
+    const tally = await tallyDistinctRecords(manifest, table, idColumn, dateColumn, { earliestYear, latestDay: asOf });
+    return {
+      recordCount: tally.records,
+      dateState: tally.years.length > 0 ? 'dated' : 'no-dates',
+      years: tally.years,
+      newest: tally.newest,
+      unusableDates: tally.unusable,
+    };
+  } catch (err) {
+    // The number of rows would be a wrong count, so there is none.
+    logDegradedRead('sources', `${table}.${idColumn}`, err);
+    return { recordCount: null, dateState: 'unreadable', years: [], newest: null, unusableDates: 0 };
   }
 }
 
@@ -75,7 +104,7 @@ async function measureSource(
   copies: PublishedCopies,
   asOf: string
 ): Promise<SourceCoverage> {
-  const { table } = guide.records;
+  const { table, idColumn } = guide.records;
   const entry = manifest.byTableName[table];
   if (!entry?.url) {
     logDegradedRead('sources', table, 'not listed in the catalog');
@@ -92,8 +121,9 @@ async function measureSource(
   }
   return {
     id: guide.id,
-    recordCount: entry.rowCount,
-    ...(await readDates(guide, manifest, asOf)),
+    ...(idColumn
+      ? await countDistinctRecords(guide, idColumn, manifest, asOf)
+      : { recordCount: entry.rowCount, ...(await readDates(guide, manifest, asOf)) }),
     ...describePublishedCopy(entry, copies.get(table)),
   };
 }

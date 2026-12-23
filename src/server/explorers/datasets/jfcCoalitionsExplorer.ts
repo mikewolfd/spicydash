@@ -7,7 +7,7 @@ import {
   type ExplorerRow,
 } from '../explorerCore.ts';
 import { readWholeTable, sortDescendingBy } from './explorerDatasetHelpers.ts';
-import { NOT_REPORTED } from '../../reportedText.ts';
+import { NOT_REPORTED, unnamedRecord } from '../../reportedText.ts';
 
 /** The FEC's word "Unauthorized" only means that no candidate authorized the committee. */
 function describeDesignation(raw: string): string {
@@ -19,7 +19,7 @@ export function transformFecCommitteeExplorerRows(
   raw: Record<string, unknown>[]
 ): ExplorerRow[] {
   return sortDescendingBy(
-    raw.filter((r) => s(r.committee_id) && s(r.name)),
+    raw.filter((r) => s(r.committee_id)),
     (r) => s(r.last_file_date)
   ).map((r) => {
     const cid = s(r.committee_id);
@@ -29,7 +29,7 @@ export function transformFecCommitteeExplorerRows(
       id: `fec-c-${cid}`,
       _filterVal: desig,
       cells: {
-        name: normalizeDisplayName(s(r.name)),
+        name: normalizeDisplayName(s(r.name)) || unnamedRecord('committee', cid),
         id: cid,
         designation: desig,
         party: normalizeDisplayName(s(r.party_full)) || NOT_REPORTED,

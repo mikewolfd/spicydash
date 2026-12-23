@@ -20,7 +20,6 @@ import {
   type ExplorerRow,
 } from '../explorerCore.ts';
 import { NOT_REPORTED } from '../../reportedText.ts';
-import { numberedOrdersFilter } from '../../tableFilterNames.ts';
 
 export const EXEC_LEG_TABS: DashboardExplorerTab[] = [
   { id: 'orders', label: 'Executive orders', sourceTable: 'executive_order_observations' },
@@ -56,38 +55,35 @@ export function transformPolicyStatementExplorerRows(
     });
 }
 
+/** One row per order number. Corrections and reprints are on the order's own page. */
 export function transformExecutiveOrderExplorerRows(
   raw: Record<string, unknown>[]
 ): ExplorerRow[] {
-  const titled = raw.filter((r) => s(r.title));
-  // Some orders were published twice. One document stands for the order, not its correction.
   const documentByOrder = new Map<string, Record<string, unknown>>();
-  for (const r of titled) {
-    const known = documentByOrder.get(s(r.executive_order_number));
-    if (!known || /^correction/i.test(s(known.title))) documentByOrder.set(s(r.executive_order_number), r);
+  for (const r of raw) {
+    const number = s(r.executive_order_number);
+    if (!number) continue;
+    const known = documentByOrder.get(number);
+    if (!known || !s(known.title) || /^correction/i.test(s(known.title))) documentByOrder.set(number, r);
   }
-  return titled
+  return [...documentByOrder.values()]
     .sort((a, b) => s(b.signing_date).localeCompare(s(a.signing_date)))
-    .map((r, i) => {
+    .map((r) => {
       const eo = s(r.executive_order_number);
       const pres = s(r.president_name) ? normalizeDisplayName(s(r.president_name)) : NOT_REPORTED;
       return {
-        id: `eo-${s(r.document_number) || eo || i}`,
+        id: `eo-${eo}`,
         _filterVal: pres,
-        ...(eo && documentByOrder.get(eo) === r ? { _extraFilterVals: [numberedOrdersFilter(pres)] } : {}),
         cells: {
-          eo: eo ? `EO ${eo}` : 'Not numbered',
-          title: s(r.title),
+          eo: `EO ${eo}`,
+          title: s(r.title, NOT_REPORTED),
           president: pres,
           signed: s(r.signing_date).slice(0, 10) || NOT_REPORTED,
         },
-        cellDestinations:
-          eo || s(r.document_number)
-            ? {
-                eo: { kind: 'archetype', archetype: 'executive-order', key: eo || s(r.document_number) },
-                title: { kind: 'archetype', archetype: 'executive-order', key: eo || s(r.document_number) },
-              }
-            : undefined,
+        cellDestinations: {
+          eo: { kind: 'archetype', archetype: 'executive-order', key: eo },
+          title: { kind: 'archetype', archetype: 'executive-order', key: eo },
+        },
         sortValues: reportedSortValues({
           signed: s(r.signing_date),
           // Amended numbers such as "12958-A" keep their place next to the base number.
@@ -97,18 +93,18 @@ export function transformExecutiveOrderExplorerRows(
     });
 }
 
-/** States the first signing date in the data and how many documents are not numbered orders. */
-export function describeExecutiveOrderCoverage(rows: ExplorerRow[]): string {
+/** States the first signing date in the data and how many other documents the list leaves out. */
+export function describeExecutiveOrderCoverage(rows: ExplorerRow[], documentCount: number): string {
   const first = formatUtcShortDate(
     rows.map((r) => r.sortValues?.signed).filter((d): d is string => typeof d === 'string').sort()[0]
   );
-  const unnumbered = rows.filter((r) => r.sortValues?.eo === undefined).length;
   const span = first ? `Presidential executive orders signed since ${first}` : 'Presidential executive orders';
+  const leftOut = documentCount - rows.length;
   const extra =
-    unnumbered > 0
-      ? `, plus ${unnumbered.toLocaleString('en-US')} related ${unnumbered === 1 ? 'document' : 'documents'} without an order number, such as corrections`
+    leftOut > 0
+      ? ` The list leaves out corrections, reprints and documents without an order number (${leftOut.toLocaleString('en-US')} in all).`
       : '';
-  return `${span}${extra}. Select any order to read its text and legal references.`;
+  return `${span}, each listed once.${extra} Select any order to read its text and legal references.`;
 }
 
 export async function loadExecLegFrictionExplorer(
@@ -151,14 +147,14 @@ export async function loadExecLegFrictionExplorer(
   const raw = await readExplorerSliceRows(
     ctx.manifest,
     'executive_order_observations',
-    ['executive_order_number', 'document_number', 'title', 'president_name', 'signing_date'],
+    ['executive_order_number', 'title', 'president_name', 'signing_date'],
     1600,
     2000
   );
   const rows = transformExecutiveOrderExplorerRows(raw);
   return {
     title: 'Explore executive orders and White House bill statements',
-    subtitle: describeExecutiveOrderCoverage(rows),
+    subtitle: describeExecutiveOrderCoverage(rows, raw.length),
     searchPlaceholder: 'Search EO number, title, topic, or President…',
     sourceTable: 'executive_order_observations',
     tabs: EXEC_LEG_TABS,

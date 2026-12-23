@@ -121,6 +121,7 @@ export const MONEY_SOURCES: readonly SourceGuide[] = [
     otherTables: [],
     knownLimits: [
       'Each record is a reported figure, not a single payment.',
+      'The same aid is measured in four ways, so adding all the figures together counts it four times.',
       'Figures for recent years can still be revised by the agencies that report them.',
     ],
     dashboards: [],
