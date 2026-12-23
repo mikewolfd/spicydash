@@ -28,7 +28,7 @@ export function HowWeCountedBlock({
         {guides.slice(0, MAX_SOURCES).map((guide) => (
           <div key={guide.id}>
             <dt className="font-semibold">
-              <a href={`#/source/${guide.id}`} className="text-link hover:underline underline-offset-2">
+              <a href={`#/source/${guide.id}`} className="inline-flex min-h-11 sm:min-h-6 items-center text-link hover:underline underline-offset-2">
                 {guide.name}
               </a>
             </dt>
@@ -41,7 +41,7 @@ export function HowWeCountedBlock({
       </dl>
       {others > 0 && (
         <p className="mt-4 text-sm">
-          <a href="#/sources" className="font-semibold text-link hover:underline underline-offset-2">
+          <a href="#/sources" className="inline-flex min-h-11 sm:min-h-6 items-center font-semibold text-link hover:underline underline-offset-2">
             See the limits of the other {others === 1 ? 'source' : `${others} sources`} used here
           </a>
         </p>

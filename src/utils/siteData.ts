@@ -12,6 +12,9 @@ const DIRECTORY_FILES = 8192;
 /** Large files can take a while on a phone connection. */
 const FILE_TIMEOUT_MS = 90_000;
 
+/** A page can ask for hundreds of files, and the host now and then refuses one of them for a moment. */
+const RETRY_DELAYS_MS = [300, 1000, 2500];
+
 /** One file of the directory. `ids` leads from an official number or a term to its records. */
 export interface DirectoryFile<Entry> {
   entries: Record<string, Entry>;
@@ -59,14 +62,25 @@ export function setDataAddress(address: string): void {
   dataAddress = address;
 }
 
+async function fetchSiteFile(path: string): Promise<unknown> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await fetchApiJson<unknown>(`${dataAddress}${path}.json.gz`, undefined, {
+        cache: 'default',
+        timeoutMs: FILE_TIMEOUT_MS,
+      });
+    } catch (err) {
+      // A download that took too long has already kept the reader waiting.
+      const canRetry = err instanceof ApiError && err.retryable && err.kind !== 'timeout';
+      if (!canRetry || attempt >= RETRY_DELAYS_MS.length) throw err;
+      await new Promise((resolve) => setTimeout(resolve, RETRY_DELAYS_MS[attempt]));
+    }
+  }
+}
+
 /** Loads one published file. Callers that ask at the same time share one download. */
 export function loadSiteFile<T>(path: string, signal?: AbortSignal): Promise<T> {
-  const load = recentFiles.getOrLoad(path, () =>
-    fetchApiJson<unknown>(`${dataAddress}${path}.json.gz`, undefined, {
-      cache: 'default',
-      timeoutMs: FILE_TIMEOUT_MS,
-    })
-  ) as Promise<T>;
+  const load = recentFiles.getOrLoad(path, () => fetchSiteFile(path)) as Promise<T>;
   if (!signal) return load;
   return load.then((value) => {
     signal.throwIfAborted();
