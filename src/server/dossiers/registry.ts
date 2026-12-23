@@ -15,7 +15,7 @@ import {
   type ArchetypeDossierContext,
 } from './dossierContext.ts';
 import type { SpecializedDossierBuilder } from './dossierHelpers.ts';
-import { isProvenByLists, linkedRecords, validateDossierDestinations } from './linkValidator.ts';
+import { isSettledByLists, linkedRecords, listsForLinks, validateDossierDestinations } from './linkValidator.ts';
 import { buildAtlasConceptDossier } from './archetypes/atlasConceptDossier.ts';
 import { buildBillDiffDossier } from './archetypes/billDiffDossier.ts';
 import { buildCourtCaseDossier } from './archetypes/courtCaseDossier.ts';
@@ -111,15 +111,15 @@ export const DOSSIER_REGISTRY: Record<EntityArchetypeId, ArchetypeDossierBuilder
 };
 
 /**
- * Turns links to records we do not have into plain text. Whole lists prove most links; each of
+ * Turns links to records we do not have into plain text. Whole lists settle most links; each of
  * the rest costs two files of about 20 KB, and a bill can name 900 subjects and cosponsors.
  */
 async function validateLinks(dossier: LiveArchetypeDossier): Promise<LiveArchetypeDossier> {
   const records = linkedRecords(dossier.tables);
-  const withTopicNames = records.some(({ archetype }) => archetype === 'atlas-concept');
-  const lists = await loadDirectory({ withTopicNames });
-  const linked = records.filter((record) => !isProvenByLists(lists, record)).map(({ key }) => key);
-  return validateDossierDestinations(linked.length > 0 ? await loadDirectory({ linked, withTopicNames }) : lists, dossier);
+  const needed = listsForLinks(records);
+  const lists = await loadDirectory(needed);
+  const linked = records.filter((record) => !isSettledByLists(lists, record)).map(({ key }) => key);
+  return validateDossierDestinations(linked.length > 0 ? await loadDirectory({ ...needed, linked }) : lists, dossier);
 }
 
 export async function getArchetypeDossier(

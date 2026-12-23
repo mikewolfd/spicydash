@@ -1,4 +1,4 @@
-/** Publishes a small site with one bill, opens its page as a reader would, and counts the files it loads. */
+/** Publishes a small site with one bill and two laws, opens pages as a reader would, and counts the files they load. */
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -7,6 +7,7 @@ import { after, before, beforeEach, test } from 'node:test';
 import { gunzipSync } from 'node:zlib';
 import { DDK_ALLOWED_CATALOG_HOST, DDK_POINTER_URL } from '../../config/catalogUrls.ts';
 import type { LiveArchetypeDossier } from '../../types/entities.ts';
+import type { EntityArchetypeId } from '../../types/navigation.ts';
 import { buildCsrGraphIndex } from '../../utils/csrGraphIndex.ts';
 import { createAtlas } from '../../utils/graphKernel.ts';
 import { forgetSiteFiles } from '../../utils/siteData.ts';
@@ -19,6 +20,7 @@ import { getTopicDirectory } from '../topicDirectory.ts';
 import { buildDirectoryFiles } from './directoryFiles.ts';
 import { LOOKUP_TABLES } from './lookupTables.ts';
 import { SiteFiles } from './siteFiles.ts';
+import { listTopicNames } from './topicNames.ts';
 
 const BILL = '118-hr-1';
 const FILES_PER_LOOKUP = 16;
@@ -26,10 +28,11 @@ const numbers = Array.from({ length: 40 }, (_, i) => i);
 const memberOf = (n: number) => `M${String(n).padStart(6, '0')}`;
 const topicOf = (n: number) => `Subject ${String(n).padStart(2, '0')}`;
 const TERM_WITHOUT_TOPIC = 'Government paperwork';
+const SUBJECTS = [...numbers.map(topicOf), TERM_WITHOUT_TOPIC, 'Retired subject'];
 
 const ROWS: Record<string, Record<string, unknown>[]> = {
   congress_bills: [{ bill_id: BILL, congress: 118, bill_type: 'hr', bill_number: 1, title: 'A long bill' }],
-  bill_subjects: [{ bill_id: BILL, subjects: [...numbers.map(topicOf), TERM_WITHOUT_TOPIC, 'Unknown subject'] }],
+  bill_subjects: [{ bill_id: BILL, subjects: SUBJECTS }],
   bill_cosponsors: [...numbers.map(memberOf), 'X999999'].map((bioguide_id, i) => ({
     bill_id: BILL, cosponsor_index: i, bioguide_id, full_name: `Rep. Member, No ${i} [D-VA-7]`, party: 'D', state: 'VA', district: '7',
   })),
@@ -54,6 +57,12 @@ const concepts = [
 const atlas = createAtlas(concepts, [], new Map([[SCHEME, 'CRS'], [OTHER_SCHEME, 'Another list']]));
 const topicSlugFor = (name: string) => getTopicDirectory({ atlas }).slugFor(name);
 
+const lawOf = (name: string, usc_section: string, see_also = '') => ({
+  name, name_key: name.toLowerCase(), content_type: '', table3_key: '', usc_title: '33', usc_section, see_also,
+  see_also_key: see_also.toLowerCase(), release_point: '', statutes_at_large_volume: '', statutes_at_large_page: '',
+});
+const popularActs = [lawOf('Clean Water Act', '1251'), lawOf('Federal Water Pollution Control Act', '1251')];
+
 function fullDirectory(): MultiCatalogDataCache {
   const members = numbers.map((n): Person => ({
     id: `person:${n}`, name: `Member ${n}`, role: 'member_of_congress', bioguide: memberOf(n), candidate: '', asOf: '', terms: [], names: [],
@@ -62,7 +71,7 @@ function fullDirectory(): MultiCatalogDataCache {
     projectedAsOfDate: '2026-11-22',
     agencies: [],
     agencyOrg: new Map(),
-    popularActs: [],
+    popularActs,
     congressionalCommittees: [],
     committeeOrgIdByCode: new Map(),
     edges: [],
@@ -84,15 +93,7 @@ const sourceOf = (table: string) => `https://${DDK_ALLOWED_CATALOG_HOST}/${table
 
 async function publish(files: SiteFiles): Promise<void> {
   await buildDirectoryFiles(fullDirectory(), files);
-  await files.addPage(
-    'topic-names',
-    Object.fromEntries(
-      concepts.flatMap(({ pref_label, resource }) => {
-        const slug = topicSlugFor(pref_label);
-        return slug ? [pref_label, resource].map((name) => [name.toLowerCase(), slug]) : [];
-      })
-    )
-  );
+  await files.addPage('topic-names', listTopicNames({ atlas }, SUBJECTS));
   for (const lookup of LOOKUP_TABLES) {
     const filer = createLookupFiler(lookup, FILES_PER_LOOKUP);
     filer.add(ROWS[lookup.table] ?? []);
@@ -155,13 +156,14 @@ beforeEach(() => {
 });
 
 /** Rows and files are kept between pages, so each visit gets a release of its own and starts with nothing. */
-async function openBill(key = BILL): Promise<LiveArchetypeDossier> {
+async function openPage(archetype: EntityArchetypeId, key: string): Promise<LiveArchetypeDossier> {
   visits += 1;
   await getLiveManifest(true);
   forgetSiteFiles();
   loaded = [];
-  return recordPages.buildRecordPage('bill-diff', key);
+  return recordPages.buildRecordPage(archetype, key);
 }
+const openBill = (key = BILL) => openPage('bill-diff', key);
 const loadedFrom = (start: string) => loaded.filter((name) => name.startsWith(start));
 const rowsOf = (page: LiveArchetypeDossier, table: string) => page.tables.find(({ id }) => id === table)?.rows ?? [];
 
@@ -170,23 +172,41 @@ test('a page with many subjects and cosponsors opens directory files only for na
   const subjects = new Map(rowsOf(page, 'bill-subjects').map((row) => [row.cells.subject, row.cellDestinations?.subject]));
   const cosponsors = rowsOf(page, 'bill-cosponsors').map((row) => row.cellDestinations?.name?.kind ?? 'none');
 
-  assert.equal(subjects.size, numbers.length + 2);
+  assert.equal(subjects.size, SUBJECTS.length);
   assert.equal([...subjects.values()].filter((link) => link?.kind === 'topic').length, numbers.length);
   assert.equal(subjects.get(TERM_WITHOUT_TOPIC)?.kind, 'archetype', 'a term without a topic page still has a page of its own');
-  assert.equal(subjects.get('Unknown subject')?.kind ?? 'none', 'none');
+  assert.equal(subjects.get('Retired subject')?.kind ?? 'none', 'none');
   assert.deepEqual(cosponsors, [...numbers.map(() => 'archetype'), 'none'], 'an unknown member is plain text');
-  // Two terms and a member are in no list: one file for each, and one more for the term that exists.
-  assert.ok(loadedFrom('directory/').length <= 4, `${loadedFrom('directory/').length} directory files`);
+  assert.equal(loadedFrom('directory/').length, 1, 'only the unknown member is looked up');
+  assert.deepEqual(loadedFrom('popular-acts'), [], 'this page links to no law');
 });
 
-test('files from an older build give the same page', async () => {
+test('files from an older build give the same bill page', async () => {
   const page = await openBill();
+  /** The names that have a topic page were once the whole list. */
+  const topicsOnly = (names: object) => Object.fromEntries(Object.entries(names).filter(([, slug]) => slug));
+  for (const olderNames of [topicsOnly, () => undefined]) {
+    publishedAs = (name, content) => {
+      if (name === 'topic-names') return olderNames(content);
+      return name === 'directory-lists' ? { ...content, memberIds: undefined, popularActs } : content;
+    };
+    assert.deepEqual(await openBill(), page);
+    assert.ok(loadedFrom('directory/').length > numbers.length, 'each name is looked up on its own');
+  }
+});
+
+test('a law page loads the index of laws, wherever the build put it, and keeps its links', async () => {
+  const page = await openPage('usc-section', '33 U.S.C. § 1251');
+  const laws = page.tables.flatMap(({ rows }) => rows.map((row) => row.cellDestinations?.act?.kind));
+  assert.deepEqual(laws, ['archetype', 'archetype']);
+  assert.deepEqual(loadedFrom('popular-acts'), ['popular-acts']);
+
   publishedAs = (name, content) => {
-    if (name === 'topic-names') return undefined;
-    return name === 'directory-lists' ? { ...content, memberIds: undefined } : content;
+    if (name === 'popular-acts') return undefined;
+    return name === 'directory-lists' ? { ...content, popularActs } : content;
   };
-  assert.deepEqual(await openBill(), page);
-  assert.ok(loadedFrom('directory/').length > numbers.length, 'each name is looked up on its own');
+  assert.deepEqual(await openPage('usc-section', '33 U.S.C. § 1251'), page);
+  assert.deepEqual(loadedFrom('popular-acts'), [], 'an older build has it in the lists');
 });
 
 test('reviews of a bill are read by ID, and only for this bill', async () => {

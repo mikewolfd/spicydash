@@ -17,6 +17,7 @@ import type {
   OrgEntityMeta,
   RefspecAgencyRow,
 } from '../graph/graphTypes.ts';
+import type { LinkLists } from '../graph/recordDirectory.ts';
 import { resolveExactEntityId } from './exactEntityIds.ts';
 
 export type LinkValidationIndex = Pick<
@@ -32,13 +33,11 @@ export type LinkValidationIndex = Pick<
   Partial<
     Pick<
       MultiCatalogDataCache,
-      'people' | 'edgeCountByEntityId' | 'externalEntityIdMap' | 'popularActs'
+      'people' | 'edgeCountByEntityId' | 'externalEntityIdMap'
     >
-  > & {
+  > & LinkLists & {
     /** Bioguide IDs of every member in the directory, in lower case. */
     memberIds?: ReadonlySet<string>;
-    /** Topic page by the name or resource of an official term, in lower case. */
-    topicNames?: ReadonlyMap<string, string>;
   };
 
 function resolveValidatedOrg(
@@ -178,6 +177,8 @@ const ORGANIZATION_ARCHETYPES: ReadonlySet<EntityArchetypeId> = new Set([
   'nonprofit-527',
 ]);
 
+const LAW_ARCHETYPES: ReadonlySet<EntityArchetypeId> = new Set(['popular-act', 'usc-section']);
+
 const PERSON_ARCHETYPES: ReadonlySet<EntityArchetypeId> = new Set([
   'lobbyist-witness',
   'executive-official',
@@ -257,9 +258,9 @@ export function validateArchetypeDestination(
     return org ? resolveValidatedOrg(data, org, label) : NO_LINK;
   }
   if (archetype === 'atlas-concept') {
-    const listedTopic = data.topicNames?.get(key.toLowerCase());
-    if (!listedTopic && data.atlas.exact(key).length === 0) return NO_LINK;
-    const topicId = listedTopic ?? data.topicSlugFor(key);
+    const listed = data.topicNames?.get(key.toLowerCase());
+    if (listed === null || (listed === undefined && data.atlas.exact(key).length === 0)) return NO_LINK;
+    const topicId = listed ?? data.topicSlugFor(key);
     return topicId ? { kind: 'topic', topicId, ...(label ? { label } : {}) } : linkTo(archetype, key, label);
   }
   if (archetype === 'congressional-committee') {
@@ -280,10 +281,8 @@ export function validateArchetypeDestination(
       label
     );
   }
-  if (archetype === 'popular-act' || archetype === 'usc-section') {
-    return !data.popularActs || isKnownPopularAct(data.popularActs, key)
-      ? linkTo(archetype, key, label)
-      : NO_LINK;
+  if (LAW_ARCHETYPES.has(archetype)) {
+    return data.popularActs && isKnownPopularAct(data.popularActs, key) ? linkTo(archetype, key, label) : NO_LINK;
   }
   if (ORGANIZATION_ARCHETYPES.has(archetype)) {
     return validateOrganizationLink(data, archetype, key, label);
@@ -353,9 +352,9 @@ export function validateRowCellDestinations(
   return Object.keys(out).length > 0 ? out : undefined;
 }
 
-/** Record types whose links are checked by the shape of their number alone. */
+/** The links to all other record types are checked by the shape of their number alone. */
 const needsDirectory = (archetype: EntityArchetypeId): boolean =>
-  ORGANIZATION_ARCHETYPES.has(archetype) || PERSON_ARCHETYPES.has(archetype) ||
+  ORGANIZATION_ARCHETYPES.has(archetype) || PERSON_ARCHETYPES.has(archetype) || LAW_ARCHETYPES.has(archetype) ||
   archetype === 'atlas-concept' || archetype === 'federal-agency' || archetype === 'congressional-committee';
 
 /** Every record in these tables that must exist before it can be a link. */
@@ -373,13 +372,25 @@ export function linkedRecords(tables: readonly DataTableSection[]): LinkedRecord
   return [...records.values()];
 }
 
+/** The lists that settle the links to these records. */
+export function listsForLinks(records: readonly LinkedRecord[]) {
+  return {
+    withTopicNames: records.some(({ archetype }) => archetype === 'atlas-concept'),
+    withPopularActs: records.some(({ archetype }) => LAW_ARCHETYPES.has(archetype)),
+  };
+}
+
 /**
- * Whether `lists`, a directory without any record's own entry, already proves a link. An
- * organization's number never settles it, because the directory can file that number under
+ * Whether `lists`, a directory without any record's own entry, already tells if a link has a page.
+ * An organization's number never settles it, because the directory can file that number under
  * another record type.
  */
-export function isProvenByLists(lists: LinkValidationIndex, { archetype, key }: LinkedRecord): boolean {
-  return !ORGANIZATION_ARCHETYPES.has(archetype) && validateArchetypeDestination(lists, archetype, key).kind !== 'none';
+export function isSettledByLists(lists: LinkValidationIndex, { archetype, key }: LinkedRecord): boolean {
+  if (ORGANIZATION_ARCHETYPES.has(archetype)) return false;
+  // No other file knows more laws, or more about a listed term.
+  if (LAW_ARCHETYPES.has(archetype)) return true;
+  if (archetype === 'atlas-concept' && lists.topicNames?.has(key.toLowerCase())) return true;
+  return validateArchetypeDestination(lists, archetype, key).kind !== 'none';
 }
 
 export function validateDossierDestinations(

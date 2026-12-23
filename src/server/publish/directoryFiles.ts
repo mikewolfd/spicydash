@@ -18,7 +18,6 @@ function listsOf(data: MultiCatalogDataCache): PublishedDirectoryLists {
   return {
     projectedAsOfDate: data.projectedAsOfDate,
     agencies: data.agencies,
-    popularActs: data.popularActs,
     congressionalCommittees: data.congressionalCommittees,
     committeeOrgIds: [...data.committeeOrgIdByCode],
     agencyOrgIds: [...data.agencyOrg],
@@ -130,6 +129,7 @@ const valueOf = (externalId: string): string => externalId.slice(externalId.inde
 
 export async function buildDirectoryFiles(data: MultiCatalogDataCache, files: SiteFiles): Promise<void> {
   await files.addPage('directory-lists', listsOf(data));
+  await files.addPage('popular-acts', data.popularActs);
   const externalIds = externalIdsByRecord(data);
   const recordsByFile = new Map<string, string[]>();
   const idsByFile = new Map<string, Map<string, Set<string>>>();
