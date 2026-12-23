@@ -230,7 +230,6 @@ export const AGENCY_AND_COURT_SOURCES: readonly SourceGuide[] = [
     },
     otherTables: ['court_financial_disclosure_reimbursements', 'court_financial_disclosure_gifts'],
     knownLimits: [
-      'Reports for years after 2022 are not here.',
       'Text was read from scanned pages by software, so names and amounts can be wrong.',
     ],
     dashboards: ['official-financial-disclosures'],

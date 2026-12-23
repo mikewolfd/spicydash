@@ -7,6 +7,8 @@ import { formatReadableDate } from './homepageFormatting.ts';
 const THIN_SHARE = 0.1;
 /** How many of the latest full years define a typical year. */
 const TYPICAL_YEARS = 10;
+/** Fewer full years in a row than this are too few to call steady. */
+const STEADY_YEARS = 3;
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** Newer than this many days counts as current. */
 export const CURRENT_WITHIN_DAYS = 30;
@@ -134,7 +136,8 @@ export function describeSourceLead(guide: SourceGuide, coverage: SourceCoverage,
     String(first.year) === coverage.newest
       ? `${held}, all from ${coverage.newest}.`
       : `${held}, from ${first.year} to ${formatReadableDate(coverage.newest)}.`;
-  return since !== null && since > first.year
+  const isSteady = since !== null && currentYear - since >= STEADY_YEARS;
+  return isSteady && since > first.year
     ? `${span} The records are thin or missing in some years before ${since}, and steady from then on.`
     : span;
 }

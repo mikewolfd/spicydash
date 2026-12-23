@@ -61,8 +61,13 @@ describe('source coverage', () => {
 
   it('says how far back the records go and when they become steady', () => {
     assert.equal(
-      describeSourceLead(GUIDE, coverage({ 1799: 1, 2024: 100, 2025: 100, 2026: 50 }), ASOF),
-      'The data catalog holds 251 votes, from 1799 to Dec 21, 2026. The records are thin or missing in some years before 2024, and steady from then on.'
+      describeSourceLead(GUIDE, coverage({ 1799: 1, 2023: 100, 2024: 100, 2025: 100, 2026: 50 }), ASOF),
+      'The data catalog holds 351 votes, from 1799 to Dec 21, 2026. The records are thin or missing in some years before 2023, and steady from then on.'
+    );
+    // One full year is not a steady record
+    assert.equal(
+      describeSourceLead(GUIDE, coverage({ 2015: 20, 2025: 41, 2026: 46 }), ASOF),
+      'The data catalog holds 107 votes, from 2015 to Dec 21, 2026.'
     );
     assert.equal(
       describeSourceLead(GUIDE, coverage({ 2024: 7 }, { newest: '2024' }), ASOF),
