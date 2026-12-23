@@ -88,6 +88,8 @@ This table is history: it records the site as it was before this standard, so it
 | **Recent activity** | `#/activity` | Stream of recent filings, rules, orders, court dockets, and reports. | Home | Direct links to the underlying record profile (`entity/*`) or official source, plus the related dashboard. |
 | **Dashboard** | `#/dashboard/<slug>` | Analytical overview + tabbed live explorer for one merged dataset family (all rows preserved). | Dashboards index → Group | Breadcrumb to Home / Dashboards / Group; ≥ 1 related dashboard; ≥ 1 related Topic page (when applicable); profile links on every row naming an indexed record (Section E). |
 | **Record profile** | `#/entity/<class>/<key>` | Unified public record dossier across **23** archetypes (including new `court`). | Search results or originating Dashboard/Topic | Breadcrumb to Home / Record class / Name; links to every verified connected profile (Section E); ≥ 1 link to the relevant Dashboard for that record class. |
+| **Sources index** | `#/sources` | How far back each main public source goes, how recent it is, and which years are thin or missing, drawn as one map. The list is hand-kept in `src/data/sourceRegistry.ts`; every figure is counted from the records. | Home | Every source page (`#/source/<id>`). |
+| **Source page** | `#/source/<id>` | One source: records held, newest record, counts per year, and known limits in plain words. Table names and the catalog's technical notes sit behind **`Show the data`**. Reached from the Sources index and from **Source datasets** on dashboards. | Home → Sources (`#/sources`) | The dashboards built on it, the Sources index, the official site. |
 | **Search results** | `#/search?q=<term>` | Ranked federated results across records, CRS policy-area topics, and dashboards with type filters + inline connection tracer toggle. | Home | Matching Topics, matching Dashboards, matching Record profiles, inline **"Check how two names connect"** button. |
 | **Not found** | any unmatched `#/...` or HTTP 404 record | Honest missing-page or missing-record screen with search box and recovery links (**no Retry button**). | Home | Home, Dashboards index, Topics index, Search input. |
 
@@ -158,10 +160,10 @@ The slugs and titles come from `src/data/dashboardCatalog.ts`; the tabs, in the 
 - `#/topics`, `#/topic/*` → `Topics` carries `aria-current="page"`.
 - `#/activity` → `Activity` carries `aria-current="page"`.
 - `#/search*` → `Search` carries `aria-current="page"`.
-- `#/entity/*` and Not Found → no primary nav tab carries `aria-current="page"`; breadcrumb shows final item with `aria-current="page"`.  
+- `#/entity/*`, `#/sources`, `#/source/*` and Not Found → no primary nav tab carries `aria-current="page"`; breadcrumb shows final item with `aria-current="page"`.  
 Implemented in `src/App.tsx` + `src/components/Header.tsx`. Verified by `scripts/check-ia.ts`.
 
-**IA-08 (`SCRIPT`):** Every non-home page (`dashboards`, `dashboard`, `topics`, `topic`, `activity`, `entity`, `search`, `not-found`) MUST render `<nav aria-label="Breadcrumb">` directly above the page `<h1>` (`src/components/ui/Breadcrumb.tsx`):
+**IA-08 (`SCRIPT`):** Every non-home page (`dashboards`, `dashboard`, `topics`, `topic`, `activity`, `entity`, `search`, `sources`, `source`, `not-found`) MUST render `<nav aria-label="Breadcrumb">` directly above the page `<h1>` (`src/components/ui/Breadcrumb.tsx`):
 - Home: *(no breadcrumb)*.
 - Dashboards index: `Home / Dashboards`
 - Dashboard: `Home / Dashboards / <Group name> / <Dashboard title>`
@@ -170,9 +172,11 @@ Implemented in `src/App.tsx` + `src/components/Header.tsx`. Verified by `scripts
 - Activity: `Home / Recent activity`
 - Record profile: `Home / <Record class label> / <Record title>`
 - Search: `Home / Search`
+- Sources index: `Home / Sources`
+- Source page: `Home / Sources / <Source name>`
 - At **`390px`**, breadcrumbs wrap cleanly with `min-w-0` — **zero horizontal overflow**, **no clipping of ancestors**. The final crumb ALWAYS has `aria-current="page"` and is plain text.
 
-**IA-09 (`SCRIPT`):** The site footer (`src/App.tsx`) MUST include internal links to **Home**, **All 26 dashboards** (`#/dashboards`), **All 32 topics** (`#/topics`), **Recent activity** (`#/activity`), and **Search** (`#/search`), alongside the existing external `Data catalog` and `Catalog JSON` links.
+**IA-09 (`SCRIPT`):** The site footer (`src/App.tsx`) MUST include internal links to **Home**, **All 26 dashboards** (`#/dashboards`), **All 32 topics** (`#/topics`), **Recent activity** (`#/activity`), **Search** (`#/search`), and **Sources** (`#/sources`), alongside the existing external `Data catalog` and `Catalog JSON` links.
 
 **IA-10 (`REVIEW`):** The contextual Back button may stay beside or below the breadcrumb (for scroll restoration), but it MUST NEVER replace the persistent breadcrumb. Implemented in `src/components/AppMainRouter.tsx`.
 

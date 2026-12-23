@@ -1,6 +1,7 @@
 import type { LiveArchetypeDossier } from '../../../types/entities.ts';
 import type { GraphEdgeRecord } from '../../../types/graph.ts';
 import { formatCleanDateToken } from '../../../utils/civicLabelFormatters.ts';
+import { capitalize } from '../../../utils/civicPrimitives.ts';
 import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
 import { formatOrgKindLabel } from '../../graph/graphIndexBuilders.ts';
 import { countOf, joinNames } from '../../joinNames.ts';
@@ -118,8 +119,6 @@ function collectSentences(resolved: ResolvedEntityGraphRecord): Sentence[] {
   }
   return sentences;
 }
-
-const capitalize = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
 
 /** Names such as "Southern Co." already end a sentence. */
 const endSentence = (text: string): string => (text.endsWith('.') ? text : `${text}.`);

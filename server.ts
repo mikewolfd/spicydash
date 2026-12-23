@@ -13,6 +13,7 @@ import { getLiveManifest } from './src/server/manifestService.ts';
 import { getPrecomputedTrailsBundle } from './src/server/precomputedTrailsService.ts';
 import { builtInSearchEngine } from './src/server/search/builtInSearchEngine.ts';
 import { resolveServerMode } from './src/server/serverMode.ts';
+import { getSourcesIndex } from './src/server/sources/sourceCoverageService.ts';
 import { createStartupPreload } from './src/server/startupPreload.ts';
 import { registerStaticSite } from './src/server/staticSite.ts';
 
@@ -38,15 +39,25 @@ const preload = createStartupPreload([
   { name: 'agencyActivitySlices', run: () => getAgencyActivitySlices() },
 ]);
 
+/**
+ * Dating every source takes about half a minute, so it is done before a reader asks. It
+ * waits for the preload: the site is ready without it.
+ */
+function warmSources(): void {
+  getSourcesIndex().catch((err) => logDegradedRead('server.rewarm', 'sources', err));
+}
+
 /** Costs one small request while the release is unchanged. */
 function rewarm(): void {
   getAllLiveInsights(false).catch((err) => logDegradedRead('server.rewarm', 'liveInsights', err));
   warmSearch().catch((err) => logDegradedRead('server.rewarm', 'search', err));
+  warmSources();
 }
 
 /** Loads shared data right after listen, and keeps retrying whatever failed. */
 async function runPreload(): Promise<void> {
   await preload.run();
+  warmSources();
   const { failed } = preload.status();
   console.log(`[startup-preload] settled after ${Date.now() - startedAt}ms, ${failed.length} failed`);
   if (failed.length > 0) setTimeout(runPreload, PRELOAD_RETRY_MS);

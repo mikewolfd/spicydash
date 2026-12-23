@@ -268,12 +268,16 @@ export function computeBarLineComboLayout(
     !barRects.some((b) => boxesOverlap(b, box, gap)) &&
     !nodeBoxes.some((n) => boxesOverlap(n, box, gap));
 
+  // Bars this close leave no room between them, so a label would run into a taller neighbour
+  const isDense = slotW < barW * 2;
+
   // Priority 1: Place primary bar labels above bars
   for (const item of plotted) {
     const label = extractShortBarValue(item.pt.primaryLabel);
     const box = estimateTextBox(item.pX + barW / 2, item.pY - 7, label);
     if (
       isInsidePlotBounds(box) &&
+      (!isDense || isClearOfShapes(box, 0)) &&
       !nodeBoxes.some((n) => boxesOverlap(n, box, 4)) &&
       !placedBoxes.some((b) => boxesOverlap(b, box, 6))
     ) {
