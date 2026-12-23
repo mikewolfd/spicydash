@@ -76,7 +76,7 @@ function runInSimulatedPage<T>(html: string, source: string, width = 1280, heigh
 }
 
 const shell = (main: string) =>
-  `<html><head><title>Federal budget · CivicLedger</title></head><body><main><h1>Federal budget</h1>${main}</main></body></html>`;
+  `<html><head><title>Federal budget · SpicyGov</title></head><body><main><h1>Federal budget</h1>${main}</main></body></html>`;
 
 // --- Loading -------------------------------------------------------------------------
 
@@ -105,7 +105,7 @@ test('a page that never settles is reported, and one that loads late is waited f
 
 // --- Test server ---------------------------------------------------------------------
 
-test('only a CivicLedger health answer that says ready counts as ready', () => {
+test('only a SpicyGov health answer that says ready counts as ready', () => {
   assert.equal(isHealthReady({ status: 200, body: '{"ok":true,"ready":true}' }), true);
   assert.equal(isHealthReady({ status: 200, body: '{"ok":true,"ready":false}' }), false);
   assert.equal(isHealthReady({ status: 404, body: '{"error":"not found"}' }), false);
@@ -187,7 +187,7 @@ const GOOD_FACTS: IaPageFacts = {
   isBreadcrumbAboveHeading: true,
   breadcrumbLast: 'Federal budget',
   heading: 'Federal budget',
-  docTitle: 'Federal budget · CivicLedger',
+  docTitle: 'Federal budget · SpicyGov',
   footerLinks: ['Home', 'Dashboards', 'Topics', 'Activity', 'Search', 'Sources'],
   hasSearchInput: true,
   nextQuestionLinks: ['#/a', '#/b'],
@@ -215,8 +215,8 @@ test('each IA rule fails for the page that breaks it, and a good page passes', (
     [{ hasSearchInput: false }, /^0\.2/],
     [{ nextQuestionLinks: ['#/a', '#/a'] }, /^0\.3/],
     [{ nextQuestionLinks: ['#/a', '#/b', '#/c', '#/d'] }, /^0\.3/],
-    [{ heading: 'Page not found', docTitle: 'Page not found · CivicLedger', breadcrumbLast: 'Page not found' }, /^Page exists/],
-    [{ docTitle: 'Budget · CivicLedger' }, /^IA-18/],
+    [{ heading: 'Page not found', docTitle: 'Page not found · SpicyGov', breadcrumbLast: 'Page not found' }, /^Page exists/],
+    [{ docTitle: 'Budget · SpicyGov' }, /^IA-18/],
     [{ breadcrumbLast: 'Budget' }, /^IA-18/],
     [{ hasBreadcrumb: false }, /^IA-08/],
     [{ footerLinks: ['Home'] }, /^IA-09/],

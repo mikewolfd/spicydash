@@ -7,6 +7,7 @@ import {
 import { DashboardSources } from '../../dashboardSources.ts';
 import { logDegradedRead } from '../../logger.ts';
 import { buildBillDiffsInsight } from './billDiffs.ts';
+import { buildCampaignFundraisersInsight } from './campaignFundraisers.ts';
 import { buildContractingAtlasInsight } from './contractingAtlas.ts';
 import { buildCorporateDistressInsight } from './corporateDistress.ts';
 import { buildExecLegFrictionInsight } from './execLegFriction.ts';
@@ -28,7 +29,7 @@ import { buildTelecomIndependentInsight } from './telecomIndependent.ts';
 import { buildThreeBranchTradingInsight } from './threeBranchTrading.ts';
 
 /**
- * Exhaustive compile-time registry of all 15 extended live insights.
+ * Exhaustive compile-time registry of all extended live insights.
  * Adding an ExtendedLiveInsightId without registering a builder is a compile error.
  */
 export const EXTENDED_INSIGHT_REGISTRY: Record<
@@ -38,6 +39,7 @@ export const EXTENDED_INSIGHT_REGISTRY: Record<
   'insight-contracting-atlas': buildContractingAtlasInsight,
   'insight-office-spending': buildOfficeSpendingInsight,
   'insight-foreign-footprint': buildForeignFootprintInsight,
+  'insight-campaign-fundraisers': buildCampaignFundraisersInsight,
   'insight-nonprofit-grant-flow': buildNonprofitGrantFlowInsight,
   'insight-fec-fara-enforcement': buildFecFaraEnforcementInsight,
   'insight-three-branch-trading': buildThreeBranchTradingInsight,
@@ -71,7 +73,7 @@ export function warnNearCeiling(table: string, rows: number, ceiling: number): b
 }
 
 /**
- * Builds any of the 15 extended live insight dashboards directly from live DDK Parquet tables.
+ * Builds any of the extended live insight dashboards directly from live DDK Parquet tables.
  * Throws cleanly on upstream failure so the server returns an explicit error with zero fallback data.
  */
 export async function buildExtendedLiveInsight(

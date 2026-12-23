@@ -1,4 +1,4 @@
-# CivicLedger UX Design Standard (`CL-UX-1`)
+# SpicyGov UX Design Standard (`CL-UX-1`)
 
 **Status:** Adopted and applied. The six decisions are recorded in Section 18.  
 **Companion Specifications:** `docs/CODING_STANDARD.md` (`CL-SPEC-1`), `docs/IA_STANDARD.md` (`CL-IA-1`), `docs/VISUAL_DESIGN_STANDARD.md` (`CL-VIS-1`)  
@@ -9,7 +9,7 @@
 
 ## 1. Purpose, Audience, and How Rules Are Tagged
 
-CivicLedger is a public-records tool for **ordinary citizens, journalists, and civic analysts**. Most readers arrive with a name, a topic, or a question — often on a phone and often from a shared link. They do **not** know federal agency acronyms, record identifiers, or this site's internal data model.
+SpicyGov is a public-records tool for **ordinary citizens, journalists, and civic analysts**. Most readers arrive with a name, a topic, or a question — often on a phone and often from a shared link. They do **not** know federal agency acronyms, record identifiers, or this site's internal data model.
 
 ### Non-Negotiable UX Principles
 1. **Answer the question first.** Lead every screen with what the reader came for and what matters most, not how the data is stored.
@@ -162,7 +162,7 @@ These 46 queries are the first cases in `npm run check:search`; more were added 
 | 42 | `federal budget` | Dashboard intent | **Federal budget, deficit and debt** dashboard | UX-05, UX-08 |
 | 43 | `20001` | Unsupported (ZIP) | Explicit guidance: `"ZIP codes aren't searchable yet. Try a bill number, agency, organization name, or policy topic."` + examples | Defect 4, UX-02, UX-11 |
 | 44 | `nope-zz` | Zero results | Honest zero-results message with clickable search examples (no broken/empty state) | UX-11 |
-| 45 | `   ` (whitespace) | Empty query | Prompt to enter a name, bill number, topic, or ID; document title is `"Search · CivicLedger"` (never `"Results for"`) | Defect 14, UX-11 |
+| 45 | `   ` (whitespace) | Empty query | Prompt to enter a name, bill number, topic, or ID; document title is `"Search · SpicyGov"` (never `"Results for"`) | Defect 14, UX-11 |
 | 46 | `Unknown` | Placeholder key | Never returns a fake entity profile (`federal-rule/Unknown` blocked); zero-results or guidance copy | UX-11, Axiom I |
 
 *(Benchmark rule: if a named entity like Roe v. Wade or Boeing is absent from the underlying catalog slice, the search test explicitly verifies the **honest not-covered / zero-results guidance** — never a wrong PAC or audit promoted as #1.)*
@@ -201,13 +201,13 @@ These 46 queries are the first cases in `npm run check:search`; more were added 
   - From a dashboard/topic/profile → `"Back to <title>"`.
   - Direct landing (empty in-app history) → `"Back to home"`, which is where the button goes. Never name a page the reader has not visited.
 - **`UX-20` `[SCRIPT]` — Unknown Route Handling:** Unknown hash routes (e.g., `#/bogus/path`) MUST render a dedicated **Page not found** view (HTTP-style 404 UX) — never silently render the Home page.
-- **`UX-21` `[SCRIPT]` — Clean Document Titles:** Every view but Home sets a truthful `<title>` ending in `· CivicLedger`:
-  - Home: `CivicLedger · Search public federal records`, the same title that `index.html` serves
-  - Search with query: the page heading, which holds the query, then `· CivicLedger`
-  - Search empty: `Search · CivicLedger` (never `Results for · CivicLedger`)
-  - Topic or dashboard: `<title> · CivicLedger`
-  - Profile (found): `<Entity title> · CivicLedger` (never generic `Public record` once loaded)
-  - Not found: `Page not found · CivicLedger` / `Record not found · CivicLedger`
+- **`UX-21` `[SCRIPT]` — Clean Document Titles:** Every view but Home sets a truthful `<title>` ending in `· SpicyGov`:
+  - Home: `SpicyGov · Search public federal records`, the same title that `index.html` serves
+  - Search with query: the page heading, which holds the query, then `· SpicyGov`
+  - Search empty: `Search · SpicyGov` (never `Results for · SpicyGov`)
+  - Topic or dashboard: `<title> · SpicyGov`
+  - Profile (found): `<Entity title> · SpicyGov` (never generic `Public record` once loaded)
+  - Not found: `Page not found · SpicyGov` / `Record not found · SpicyGov`
 
 ---
 
@@ -243,7 +243,7 @@ These 46 queries are the first cases in `npm run check:search`; more were added 
   - Show a compact **Jump to section** table of contents on desktop and collapsible list on phone.
   - Keep **all full tables** and **relationship lists beyond 10 rows** in collapsed panels labeled with what they hold and how many rows (e.g., `"Show 54 more related organizations"`).
   - Keep **default visible word count ≤ 1,200 words** and **default visible external links ≤ 15** before expanding disclosures (all records remain reachable in 1 click).
-- **`UX-28` `[REVIEW]` — Primary Action Stays On Site:** The single primary filled button (`bg-accent`) on any profile, topic, or dashboard MUST perform the core **in-site** action (e.g., `"Explore EPA records"`, `"Search this dashboard"`). Links leaving CivicLedger (Federal Register, Congress.gov, FEC.gov) MUST use **secondary or link styling**, never the primary CTA slot.
+- **`UX-28` `[REVIEW]` — Primary Action Stays On Site:** The single primary filled button (`bg-accent`) on any profile, topic, or dashboard MUST perform the core **in-site** action (e.g., `"Explore EPA records"`, `"Search this dashboard"`). Links leaving SpicyGov (Federal Register, Congress.gov, FEC.gov) MUST use **secondary or link styling**, never the primary CTA slot.
 - **`UX-29` `[REVIEW]` — No Repeated Tile Boilerplate:** Remove repeated `"Jump to records"` labels from every `StatTile`. A stat tile is either purely informational or a clean interactive tile with a concise accessible label (`aria-label="4,569 federal rules — jump to rules table"`) and subtle visual cue.
 
 ---
@@ -322,7 +322,7 @@ These 46 queries are the first cases in `npm run check:search`; more were added 
 ## 9. Links, Buttons & External Links
 
 - **`UX-32` `[REVIEW]` — Action-First Button & Link Wording:** Button labels start with a clear verb naming the exact result (`"Search records"`, `"Download CSV"`, `"Copy link"`, `"Show 40 more"`, `"View source data"`). Avoid vague labels (`"Click here"`, `"Submit"`, `"Learn more"`, `"Go"`, `"Open"`).
-- **`UX-33` `[REVIEW]` — External Links Clearly Marked & Safe:** Every link navigating off CivicLedger MUST:
+- **`UX-33` `[REVIEW]` — External Links Clearly Marked & Safe:** Every link navigating off SpicyGov MUST:
   - Carry `target="_blank" rel="noopener noreferrer"`.
   - Render an external-link icon (`ExternalLink`, `aria-hidden="true"`) **plus** an accessible indication (`<span className="sr-only"> (opens in new tab)</span>` or explicit destination name like `"View on Congress.gov"`).
   - Never masquerade as an internal route or primary CTA.
@@ -337,7 +337,7 @@ These 46 queries are the first cases in `npm run check:search`; more were added 
 - **`UX-37` `[REVIEW]` — Filter Clarity & Reset:** Show active filter count and a `"Clear filters"` action whenever ≥ 1 filter or table search is active. Filters update results immediately (debounced `150ms` for text input) and never wipe the user's input on error.
 - **`UX-38` `[REVIEW]` — Honest CSV Exports:** Every CSV export MUST:
   - Match the currently filtered view (or explicitly state `"Exports all <N> records"`).
-  - Use a descriptive filename with date (e.g., `civicledger-epa-rules-2026-12-20.csv`).
+  - Use a descriptive filename with date (e.g., `spicygov-epa-rules-2026-12-20.csv`).
   - Include a companion source/coverage note or comment/metadata row when the exported table is a partial sample (matching `formatExplorerScopeText` in `src/utils/coverageDisplay.ts`).
   - Announce `"Downloaded <N> rows"` or `"Export failed — try again"` to screen readers.
 

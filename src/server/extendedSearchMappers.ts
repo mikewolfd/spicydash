@@ -60,7 +60,9 @@ export interface ExtendedSearchIndex {
     filedName: string;
     name: string;
     country: string;
-    status: string;
+    registrationCount: number;
+    /** True when every registration of the client has ended. */
+    ended: boolean;
     searchText: string;
   }[];
   orgs527: {
@@ -237,28 +239,32 @@ export function mapOiraSearchRows(rows: Record<string, unknown>[]): ExtendedSear
   return oiraRules;
 }
 
+/** One result per client: a client that hired several U.S. firms has a registration with each. */
 export function mapFaraSearchRows(rows: Record<string, unknown>[]): ExtendedSearchIndex['faraPrincipals'] {
-  const seenFara = new Set<string>();
-  const faraPrincipals: ExtendedSearchIndex['faraPrincipals'] = [];
+  const byClient = new Map<string, ExtendedSearchIndex['faraPrincipals'][number]>();
+  const registrations = new Map<string, Set<string>>();
   for (const r of rows) {
     const regNum = s(r.registration_number);
     const filedName = s(r.principal_name);
     if (!regNum || !filedName) continue;
     const name = titleCaseOrg(filedName);
-    const dedupeKey = `${regNum}:${name.toLowerCase()}`;
-    if (seenFara.has(dedupeKey)) continue;
-    seenFara.add(dedupeKey);
     const country = normalizeDisplayName(s(r.country));
-    faraPrincipals.push({
-      regNum,
-      filedName,
+    const key = `${filedName}|${country}`.toLowerCase();
+    const ended = s(r.relationship_status) === 'terminated';
+    const known = byClient.get(key);
+    const numbers = (registrations.get(key) ?? new Set<string>()).add(regNum);
+    registrations.set(key, numbers);
+    byClient.set(key, {
+      regNum: known?.regNum ?? regNum,
+      filedName: known?.filedName ?? filedName,
       name,
       country,
-      status: s(r.relationship_status),
-      searchText: `${regNum} ${name} ${country}`.toLowerCase(),
+      registrationCount: numbers.size,
+      ended: ended && (known?.ended ?? true),
+      searchText: `${[...numbers].join(' ')} ${name} ${country}`.toLowerCase(),
     });
   }
-  return faraPrincipals;
+  return [...byClient.values()];
 }
 
 export function mapOrg527SearchRows(rows: Record<string, unknown>[]): ExtendedSearchIndex['orgs527'] {

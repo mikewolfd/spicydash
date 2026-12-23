@@ -1,3 +1,4 @@
+import { SITE_NAME } from './data/siteName';
 import { lazy, Suspense, useCallback, useMemo, useState } from 'react';
 import { Header, type HeaderSection } from './components/Header';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -259,7 +260,7 @@ function AppFooter({
             ✳
           </span>
           <span>
-            <strong className="font-semibold text-ink">CivicLedger</strong>.
+            <strong className="font-semibold text-ink">{SITE_NAME}</strong>.
             Public federal records search and research dashboards.
           </span>
         </div>

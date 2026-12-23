@@ -75,7 +75,7 @@ test('formatDashboardCard preserves stable directory titles before and after hyd
   assert.equal(corporateLive.heading, 'Company ownership, boards, and connected PACs');
   assert.equal(
     corporateLive.sourceAndPeriod,
-    'FEC, SEC, SAM.gov and hearing records, matched by CivicLedger; FEC and Regulations.gov names, matched by CivicLedger · Site data refreshed Dec 16, 2026'
+    'FEC, SEC, SAM.gov and hearing records, matched by SpicyGov; FEC and Regulations.gov names, matched by SpicyGov · Site data refreshed Dec 16, 2026'
   );
 
   const healthcare = formatDashboardCard({
@@ -183,7 +183,7 @@ test('every table that the server cites has a reader title and a public source',
 test('tables built by matching records name the public sources they came from', () => {
   for (const name of ['spicyentities.projected-relationships', 'spicyentities.organization_crosswalk', 'witness_appearance_decisions']) {
     const source = findSourceTable(name)?.source ?? '';
-    assert.match(source, /(?:SEC|FEC|Congress\.gov).* matched by CivicLedger$/, name);
+    assert.match(source, /(?:SEC|FEC|Congress\.gov).* matched by SpicyGov$/, name);
   }
   assert.equal(findSourceTable('house_disbursements')?.source, 'House Chief Administrative Officer');
   assert.equal(findSourceTable('congressional-tech.members')?.title, 'Congressional member service history');

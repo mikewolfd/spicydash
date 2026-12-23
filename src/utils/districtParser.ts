@@ -52,6 +52,7 @@ function buildParsedDistrict(
   if (!Number.isInteger(normalizedNum) || normalizedNum < 0 || normalizedNum > 53) {
     return null;
   }
+  const possessive = `${st.name}'${st.name.endsWith('s') ? '' : 's'}`;
   const pad = String(normalizedNum).padStart(2, '0');
   return {
     stateAbbr: abbr,
@@ -62,8 +63,8 @@ function buildParsedDistrict(
     geoid: `${st.fips}${pad}`,
     displayLabel:
       normalizedNum === 0
-        ? `${st.name} At-Large Congressional District`
-        : `${st.name}'s ${formatOrdinal(normalizedNum)} Congressional District`,
+        ? `${possessive} At-Large Congressional District`
+        : `${possessive} ${formatOrdinal(normalizedNum)} Congressional District`,
   };
 }
 

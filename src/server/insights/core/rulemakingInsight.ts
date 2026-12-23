@@ -6,6 +6,13 @@ import { asNumber, formatIsoDate } from '../../../utils/civicPrimitives.ts';
 import { reportedYes } from '../../dashboardSources.ts';
 import { oiraAgencyLinker } from '../../oiraAgencies.ts';
 import { warnEmpty } from '../../logger.ts';
+import {
+  loadOpenDockets,
+  OPEN_COMMENT_SOURCES,
+  openCommentStats,
+  openCommentsTable,
+  type OpenDocket,
+} from '../../openCommentPeriods.ts';
 import { getMultiCatalogData } from '../../graph/graphStore.ts';
 import type { KeyedStat } from '../insightStats.ts';
 import {
@@ -21,9 +28,10 @@ export function buildRulemakingInsight(
   oiraReviews: OiraReviewRow[],
   oiraMeetings: OiraMeetingRow[],
   lifecycleStats: AgencyLifecycleStatRow[],
-  commentPeriodsRowCount: number,
   ctx: LiveBuildContext,
-  agencies: AgencyLookupCandidate[] = []
+  agencies: AgencyLookupCandidate[] = [],
+  openDockets: OpenDocket[] = [],
+  today: string = new Date().toISOString().slice(0, 10)
 ): InsightDashboard {
   // Two offices can share a code ("FSA"), so the published name on each row decides. A row
   // without a name gets the name of its code only when no other office uses that code.
@@ -139,8 +147,9 @@ export function buildRulemakingInsight(
   const period = 'received since January 2024';
   const slowest = ranked[0].office.label;
   const headline = `${count} federal rules and notices are under White House review. Half of the finished reviews received since January 2024 took more than ${medianOiraDays} days`;
-  const summary = `The White House regulatory office (OIRA) lists ${count} rules and notices under review. Half of the finished reviews ${period} took more than ${medianOiraDays} days. ${slowest} rules waited longest, ${Math.round(ranked[0].mean)} days on average.`;
+  const summary = `The White House regulatory office (OIRA) lists ${count} rules and notices under review. Half of the finished reviews ${period} took more than ${medianOiraDays} days. ${slowest} rules waited longest, ${Math.round(ranked[0].mean)} days on average.${openDockets.length > 0 ? ` You can comment on at least ${openDockets.length.toLocaleString('en-US')} rules and notices now.` : ''}`;
   const stats: KeyedStat[] = [
+    ...openCommentStats(openDockets, today),
     {
       key: 'pending-reviews',
       label: 'Pending OIRA reviews',
@@ -181,7 +190,7 @@ export function buildRulemakingInsight(
       numericValue: completedMeetings.length,
       unitKind: 'count',
       plainNote: `Meetings outside groups held with White House reviewers, ${meetingPeriod}. The log can repeat an entry.`,
-      scopeNote: `${oiraMeetings.length.toLocaleString('en-US')} meetings in the log, including cancelled ones. The data also holds ${commentPeriodsRowCount.toLocaleString('en-US')} public comment periods.`,
+      scopeNote: `${oiraMeetings.length.toLocaleString('en-US')} meetings in the log, including cancelled ones.`,
       stafferNote: 'oira_meetings · Completed',
     },
   ];
@@ -211,6 +220,7 @@ export function buildRulemakingInsight(
       })),
     },
     tables: [
+      ...openCommentsTable(openDockets, agencies),
       {
         id: 'live-active-oira-rules',
         title: 'Oldest pending reviews by receipt date',
@@ -233,7 +243,8 @@ export function buildRulemakingInsight(
 export async function loadRulemakingInsight(
   loaderCtx: CoreInsightLoaderContext
 ): Promise<InsightDashboard> {
-  const [oiraReviews, oiraMeetings, lifecycleStats, agencies] =
+  const today = new Date().toISOString().slice(0, 10);
+  const [oiraReviews, oiraMeetings, lifecycleStats, agencies, openDockets] =
     await Promise.all([
       loaderCtx.read<OiraReviewRow>('oira_reviews', [
         'rin',
@@ -261,7 +272,12 @@ export async function loadRulemakingInsight(
       getMultiCatalogData()
         .then((data) => data.agencies)
         .catch(warnEmpty('liveInsightsService', 'agencies')),
+      loadOpenDockets(loaderCtx.manifest, today)
+        .catch(warnEmpty('liveInsightsService', 'open comment periods')),
     ]);
+  if (openDockets.length) {
+    for (const { tableName, plainRole } of OPEN_COMMENT_SOURCES) loaderCtx.sources.add(tableName, plainRole);
+  }
   if (agencies.length) {
     loaderCtx.sources.add(
       'refspec.agency-registry-organizations',
@@ -273,8 +289,9 @@ export async function loadRulemakingInsight(
     oiraReviews,
     oiraMeetings,
     lifecycleStats,
-    loaderCtx.sources.count('comment_periods', loaderCtx.manifest.tableRowCounts),
     loaderCtx.ctx,
-    agencies
+    agencies,
+    openDockets,
+    today
   );
 }

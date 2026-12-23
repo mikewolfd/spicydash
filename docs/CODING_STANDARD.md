@@ -1,4 +1,4 @@
-# The CivicLedger Invariant-First Coding Standard (`CL-SPEC-1`)
+# The SpicyGov Invariant-First Coding Standard (`CL-SPEC-1`)
 
 **Status:** Adopted  
 **Optimization target:** *The cost of the 50th change.*

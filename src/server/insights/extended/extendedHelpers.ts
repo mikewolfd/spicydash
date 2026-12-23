@@ -13,6 +13,7 @@ const EXTENDED_IDS = [
   'insight-contracting-atlas',
   'insight-office-spending',
   'insight-foreign-footprint',
+  'insight-campaign-fundraisers',
   'insight-nonprofit-grant-flow',
   'insight-fec-fara-enforcement',
   'insight-three-branch-trading',

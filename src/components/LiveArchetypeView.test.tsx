@@ -230,7 +230,7 @@ describe('LiveArchetypeView states', () => {
     assert.ok(screen.getByText(/We could not find this federal agency in our records/i));
     assert.ok(screen.getByRole('button', { name: /Go to home/i }));
     assert.ok(screen.queryByText('Retry record fetch') === null);
-    assert.equal(document.title, 'Record not found · CivicLedger');
+    assert.equal(document.title, 'Record not found · SpicyGov');
   });
 
   function makeTable(id: string, title: string, sourceTable: string) {

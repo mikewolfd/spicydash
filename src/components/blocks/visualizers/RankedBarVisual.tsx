@@ -13,12 +13,13 @@ export interface RankedBarVisualProps {
   title?: string;
   legend?: { label: string; color: string }[];
   items: RankedBarItem[];
+  fullBar?: number;
 }
 
-export function RankedBarVisual({ title, legend, items }: RankedBarVisualProps) {
+export function RankedBarVisual({ title, legend, items, fullBar }: RankedBarVisualProps) {
   const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
   const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
-  const domain = computeBarDomain(items.map((i) => i.value));
+  const domain = computeBarDomain([...items.map((i) => i.value), fullBar]);
   const safeIdx =
     selectedIdx !== null && selectedIdx < items.length ? selectedIdx : null;
   const activeItem = safeIdx !== null ? items[safeIdx] ?? null : null;

@@ -17,7 +17,7 @@ const SCRIPT = `console.log(${JSON.stringify('civic '.repeat(2000))});`;
 
 before(async () => {
   const files: Record<string, string> = {
-    'index.html': '<!doctype html><title>CivicLedger</title>',
+    'index.html': '<!doctype html><title>SpicyGov</title>',
     'assets/index-B7x_Qa9Z.js': SCRIPT,
     'src/assets/images/seal-official.svg': '<svg/>',
     'fonts/fraunces-latin.woff2': 'font',
@@ -52,7 +52,7 @@ test('the page is always revalidated, on every address that shows it', async () 
     const res = await fetch(`${base}${address}`);
     assert.equal(res.status, 200, address);
     assert.equal(res.headers.get('cache-control'), 'no-cache', address);
-    assert.match(await res.text(), /<title>CivicLedger/);
+    assert.match(await res.text(), /<title>SpicyGov/);
   }
 });
 

@@ -67,7 +67,7 @@ export function registerCatalogRoutes(
         if (req.query.format === 'csv') {
           const csv = previewToCsv(preview);
           const safeName = tableName.replace(/[^a-z0-9_-]+/gi, '-').toLowerCase();
-          sendCsvDownload(res, `civicledger-${safeName}-sample.csv`, csv);
+          sendCsvDownload(res, `spicygov-${safeName}-sample.csv`, csv);
           return;
         }
         sendJsonCached(res, preview, 300);

@@ -3,7 +3,7 @@ import test from 'node:test';
 import {
   DASHBOARD_CATALOG_26,
   DASHBOARD_DIRECTORY_26,
-  DASHBOARD_DIRECTORY_30,
+  DASHBOARD_DIRECTORY,
   getDashboardCatalogEntry,
 } from '../data/dashboardDirectory.ts';
 
@@ -32,14 +32,14 @@ test('no dashboard card carries a typed-in record count', () => {
 
 test('published titles and card text come from the catalog, and planning notes are not sent', () => {
   for (const d of DASHBOARD_DIRECTORY_26) assert.equal(d.title, getDashboardCatalogEntry(d.id)!.title);
-  for (const d of [...DASHBOARD_DIRECTORY_30, ...DASHBOARD_DIRECTORY_26]) {
+  for (const d of [...DASHBOARD_DIRECTORY, ...DASHBOARD_DIRECTORY_26]) {
     assert.equal(d.cardSummary, getDashboardCatalogEntry(d.id)!.cardSummary);
     assert.equal('taskId' in d || 'servingTable' in d, false, d.id);
   }
 });
 
 test('the two parts of one dashboard have different names, so a notice can say which is missing', () => {
-  const titleById = new Map(DASHBOARD_DIRECTORY_30.map((d) => [d.id, d.title]));
+  const titleById = new Map(DASHBOARD_DIRECTORY.map((d) => [d.id, d.title]));
   for (const entry of DASHBOARD_CATALOG_26) {
     const titles = entry.legacyIds.map((id) => titleById.get(id));
     assert.equal(new Set(titles).size, titles.length, entry.slug);

@@ -442,9 +442,11 @@ function buildRuleAtAGlance(d: LiveArchetypeDossier): string {
   ];
   const kind = kinds.find(([pattern]) => pattern.test(stage))?.[1] ?? 'federal rule';
   const from = agency ? ` from ${withThe(agency)}` : '';
+  const commentsUntil = d.stats.find((s) => s.label === 'Comments so far')?.scopeNote?.match(/^Open until (.+)$/)?.[1];
   const meetings = countNoun(completeStat(d.stats, /meetings with outside groups/i), 'time', 'times');
   return [
     `This is ${/^[aeiou]/.test(kind) ? 'an' : 'a'} ${kind.replace(/,.*/, '')}${from}${kind.match(/,.*/)?.[0] ?? ''}.`,
+    commentsUntil ? `You can comment on it until ${commentsUntil}.` : '',
     received ? `The White House last received it for review on ${received}.` : '',
     meetings ? `Outside groups met with White House reviewers about it ${meetings} in 2024.` : '',
   ].filter(Boolean).join(' ');
@@ -507,16 +509,6 @@ const PROFILE_SUMMARY_TEMPLATES: Partial<Record<EntityArchetypeId, ProfileSummar
   'corporate-family': buildOrganizationAtAGlance,
   'hospital-research': buildHospitalResearchAtAGlance,
   'pac-committee': buildPacAtAGlance,
-  'foreign-principal': (d) => {
-    // A page can stand for the U.S. firm that registered, not for a client
-    if (/^U\.S\. agent\b/i.test(d.subtitle ?? '')) return d.plainSummary.trim();
-    const country = findIdentifier(d, /country/i);
-    const isCountryPage = country?.toLowerCase() === d.title.toLowerCase();
-    const agents = countNoun(completeStat(d.stats, /u\.s\. registrant/i), 'U.S. agent');
-    const where = country && !isCountryPage ? `, based in ${country},` : '';
-    const who = isCountryPage ? `Clients in ${country} have` : `${d.title.trim()}${where} has`;
-    return `${who} been represented by ${agents ?? 'U.S. agents'} registered with the Justice Department, now or in the past.`;
-  },
   'congressional-committee': buildCommitteeAtAGlance,
   'bill-diff': buildBillAtAGlance,
   'federal-rule': buildRuleAtAGlance,

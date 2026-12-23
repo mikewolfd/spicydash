@@ -111,7 +111,7 @@ export function DossierHeader({
     !/[.!?]$/.test(rawSubtitle) &&
     rawSubtitle.toLowerCase() !== typeLabel.toLowerCase();
 
-  // Single filled primary button always acts inside CivicLedger (UX-28 / D3)
+  // Single filled primary button always acts inside the site (UX-28 / D3)
   const hasJumpPrimary = Boolean(primaryJumpTargetId && primaryJumpLabel);
   const hasGraphPrimary = !hasJumpPrimary && Boolean(dossier.inConnectionGraph);
   const hasDrawerPrimary =

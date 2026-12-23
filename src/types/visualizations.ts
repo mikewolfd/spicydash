@@ -68,7 +68,8 @@ export interface DataTableRow {
   id: string;
   cells: Record<string, string>;
   cellSubtext?: Record<string, string>;
-  cellHrefs?: Record<string, { url: string; label: string; external?: boolean }>;
+  /** `isAction` marks a page the reader came to use, so the value itself is drawn as the link. */
+  cellHrefs?: Record<string, { url: string; label: string; external?: boolean; isAction?: boolean }>;
   cellDestinations?: Record<string, CivicDestination>;
   rowDestination?: CivicDestination;
   sortValues?: Record<string, number | string>;
@@ -163,6 +164,8 @@ export type TableVisualConfig =
       kind: 'ranked-bar';
       legend?: { label: string; color: string }[];
       items: RankedBarItem[];
+      /** The value a full-width bar stands for, such as 100 for shares. Defaults to the longest bar. */
+      fullBar?: number;
     }
   | {
       kind: 'stacked-split';
@@ -207,6 +210,8 @@ export interface DataTableSection {
   rows: DataTableRow[];
   sourceTable?: string;
   visual?: TableVisualConfig;
+  /** Set when the rows hold what the reader came for, such as links to act on, and the chart is extra. */
+  startAsTable?: boolean;
   trailId?: string;
   trailLabel?: string;
   totalMatches?: number;
