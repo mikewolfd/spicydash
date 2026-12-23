@@ -74,9 +74,10 @@ export function hydrateHearingIntelligenceInsight(
     witnessAsOfDate,
     relationshipsTable,
   } = ctx;
-  const witnessCount = new Set(
-    hearingOrganizations.flatMap((org) => [...org.linked.keys()])
-  ).size;
+  const witnessCount = new Set([
+    ...hearingOrganizations.flatMap((org) => [...org.linked.keys()]),
+    ...(data.unlinkedWitnessIds ?? []),
+  ]).size;
   const activeCommittees = data.congressionalCommittees.filter((c) => c.is_current).length;
   const matchTable = witnessMatchTable(
     HEARING_MATCH_TABLE_ID,
