@@ -1,0 +1,34 @@
+name: Memory with open pull requests (temporary)
+on:
+  pull_request:
+    paths: ['.github/workflows/memory-temp.yml']
+permissions:
+  contents: read
+jobs:
+  measure:
+    name: PR 9 at ${{ matrix.heap }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        heap: [3072, 4096, 5120]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+          cache: npm
+      - run: |
+          git config user.email ci@example.invalid; git config user.name ci
+          git fetch origin pull/9/head
+          git merge -X ours --no-edit FETCH_HEAD
+          sed -i 's#`/api/entities/member-of-congress/${id}`\]#`/api/entities/member-of-congress/${id}`, `/api/entities/member-of-congress/${id}/votes`]#' scripts/measure-server.ts
+          grep -c '/votes`' scripts/measure-server.ts
+          sed -i 's/max-old-space-size=3072/max-old-space-size=${{ matrix.heap }}/' package.json
+          grep max-old package.json; free -m
+      - run: npm ci
+      - run: npm run build
+      - run: npm run measure:server

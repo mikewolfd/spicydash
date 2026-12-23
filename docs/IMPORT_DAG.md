@@ -7,8 +7,8 @@ Generated automatically by `npx tsx scripts/generate-dag.ts`.
 | Metric | Value |
 | --- | --- |
 | Total source files scanned | **587** (443 app/script, 144 tests) |
-| Total lines of code | **121,038** |
-| Total internal edges | **3101** (2381 runtime/side-effect/dynamic, 720 type-only, 60 dynamic) |
+| Total lines of code | **121,069** |
+| Total internal edges | **3102** (2382 runtime/side-effect/dynamic, 720 type-only, 60 dynamic) |
 | Runtime dependency cycles (SCC) | **0** |
 | All-edge dependency cycles (incl. type-only) | **0** |
 | CL-SPEC-1 layer violations (non-test) | **0** (0 runtime, 0 type-only) |
@@ -32,7 +32,7 @@ flowchart TD
   L6_composition_root["L6 composition-root\n4 files · 438 lines"]
   L7_root_config["L7 root-config\n1 files · 17 lines"]
   L7_test_helper["L7 test-helper\n3 files · 203 lines"]
-  L7_tooling_script["L7 tooling/script\n39 files · 10,208 lines"]
+  L7_tooling_script["L7 tooling/script\n39 files · 10,239 lines"]
   L2_data -->|6| L1_types
   L3_utils -->|5| L0_config
   L3_utils -->|86| L1_types
@@ -135,7 +135,7 @@ None detected.
 ## Zero-Importer Non-Test Files (Entry Points, Scripts & Potential Orphans)
 
 - `index.html` (L6 composition-root, 56 lines)
-- `scripts/measure-server.ts` (L7 tooling/script, 75 lines)
+- `scripts/measure-server.ts` (L7 tooling/script, 106 lines)
 - `server.ts` (L6 composition-root, 86 lines)
 - `vite.config.ts` (L7 root-config, 17 lines)
 
@@ -313,8 +313,8 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** *(none)*
 
 ### `scripts/measure-server.ts`
-- **Layer:** L7 tooling/script · **Lines:** 75 · **Fan-out:** 3 · **Fan-in:** 0
-- **Imports (internal):** `scripts/checkUxServer.ts`, `scripts/sampleRecords.ts`, `src/data/dashboardCatalog.ts`
+- **Layer:** L7 tooling/script · **Lines:** 106 · **Fan-out:** 4 · **Fan-in:** 0
+- **Imports (internal):** `scripts/checkUxServer.ts`, `scripts/sampleRecords.ts`, `scripts/sourceTables.ts`, `src/data/dashboardCatalog.ts`
 - **Imports (external):** `node:fs`
 - **Imported by:** *(none)*
 
@@ -341,10 +341,10 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** *(none)*
 
 ### `scripts/sourceTables.ts`
-- **Layer:** L7 tooling/script · **Lines:** 110 · **Fan-out:** 3 · **Fan-in:** 3
+- **Layer:** L7 tooling/script · **Lines:** 110 · **Fan-out:** 3 · **Fan-in:** 4
 - **Imports (internal):** `src/config/catalogUrls.ts`, `src/utils/ddkFetch.ts`, `src/utils/parquetRangeReader.ts`
 - **Imports (external):** `hyparquet`, `hyparquet-compressors`
-- **Imported by:** `scripts/check-coverage.ts`, `scripts/check-data.ts`, `scripts/dataTruthCases.ts` *(type)*
+- **Imported by:** `scripts/check-coverage.ts`, `scripts/check-data.ts`, `scripts/dataTruthCases.ts` *(type)*, `scripts/measure-server.ts`
 
 ### `scripts/standardsScanners.ts`
 - **Layer:** L7 tooling/script · **Lines:** 706 · **Fan-out:** 2 · **Fan-in:** 7

@@ -3,7 +3,8 @@
  * (`npm run measure:server`). Use it to choose the size of the machine that hosts the site.
  *
  * Starts this checkout's production build, waits until it is ready, then opens every
- * dashboard, its table and one record of every type, a few at a time. Prints the memory
+ * dashboard, its table, one record of every type, and many members and bills, a few at a time.
+ * The last two show whether memory keeps growing as readers open more pages. Prints the memory
  * in use when ready and the highest use so far after each page that raised it. Fails when
  * a page fails or the server stops.
  *
@@ -13,9 +14,12 @@ import fs from 'node:fs';
 import { DASHBOARD_CATALOG_26 } from '../src/data/dashboardCatalog.ts';
 import { httpGet, startProductionDistTarget, type ProductionDistTarget } from './checkUxServer.ts';
 import { SAMPLE_RECORDS } from './sampleRecords.ts';
+import { openSourceTables } from './sourceTables.ts';
 
 const REQUESTS_AT_ONCE = 4;
 const REQUEST_TIMEOUT_MS = 120_000;
+const RECORDS_PER_BATCH = 30;
+const BATCHES = 3;
 
 /** One field of /proc/<pid>/status, such as VmRSS or VmHWM, in MB. */
 function memoryMb(pid: number, field: string): number {
@@ -42,6 +46,32 @@ async function openAll({ baseUrl, pid }: ProductionDistTarget, paths: string[]):
   return failed;
 }
 
+/** `count` values spread evenly over the list. */
+const spread = (values: string[], count: number): string[] =>
+  Array.from({ length: count }, (_, i) => values[Math.floor((i * values.length) / count)]);
+
+/** Batches of serving members and recent bills, each batch with other records. */
+async function moreRecords(): Promise<Array<[string, string[]]>> {
+  const source = await openSourceTables();
+  const today = new Date().toISOString().slice(0, 10);
+  const day = (v: unknown) => (v instanceof Date ? v.toISOString() : String(v ?? '')).slice(0, 10);
+  const members = await source.select('members', ['bioguide_id', 'last_term_end'], (r) => day(r.last_term_end) >= today);
+  const bills = await source.select('congress_bills', ['bill_id', 'congress'], (r) => Number(r.congress) >= 118);
+  const total = RECORDS_PER_BATCH * BATCHES;
+  const memberIds = spread(members.map((r) => String(r.bioguide_id)), total);
+  const billIds = spread(bills.map((r) => String(r.bill_id)), total);
+  return Array.from({ length: BATCHES }, (_, i): [string, string[]] => {
+    const part = (ids: string[]) => ids.slice(i * RECORDS_PER_BATCH, (i + 1) * RECORDS_PER_BATCH);
+    return [
+      `more pages of members and bills (batch ${i + 1})`,
+      [
+        ...part(memberIds).flatMap((id) => [`/api/entities/member-of-congress/${id}`]),
+        ...part(billIds).map((id) => `/api/entities/bill-diff/${id}`),
+      ],
+    ];
+  });
+}
+
 async function run(): Promise<void> {
   const startedAt = Date.now();
   const target = await startProductionDistTarget();
@@ -52,6 +82,7 @@ async function run(): Promise<void> {
       ['dashboards', DASHBOARD_CATALOG_26.map((d) => `/api/insights/${d.slug}`)],
       ['dashboard tables', DASHBOARD_CATALOG_26.map((d) => `/api/insights/${d.slug}/explore`)],
       ['records', SAMPLE_RECORDS.map((r) => `/api/entities/${r.archetype}/${encodeURIComponent(r.key)}`)],
+      ...(await moreRecords()),
     ];
     const failed: string[] = [];
     for (const [name, paths] of steps) {
