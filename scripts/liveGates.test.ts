@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import { DDK_ALLOWED_CATALOG_HOST } from '../src/config/catalogUrls.ts';
 import { ALL_ARCHETYPES } from '../src/data/archetypeRegistry.ts';
 import type { MultiCatalogSearchResponse } from '../src/types/entities.ts';
 import { checkBundleSizes, MAX_ENTRY_JS_GZIP_BYTES, MAX_HOME_IMAGE_BYTES } from './check-bundle.ts';
@@ -15,10 +16,24 @@ import {
 } from './check-coverage.ts';
 import { DASHBOARD_CATALOG_26 } from '../src/data/dashboardCatalog.ts';
 import { findUncoveredRecordTypes, findWronglyEmptyTypes, listDashboards, runTruthCase, selectTruthCases } from './check-data.ts';
+import { findWeightProblems, MAX_SOURCE_TABLE_BYTES } from './check-page-weight.ts';
 import { CASES, findAnswerProblem, findOfflineProblems } from './check-search.ts';
 import { compareWithSource, parsePrintedNumber, type Shown } from './dataTruth.ts';
 import { latestFullYear, printedDay, TRUTH_CASES, type SiteView, type SourceView, type TruthCase } from './dataTruthCases.ts';
 import { EMPTY_RECORD_TYPES, sampleRecord, SAMPLE_RECORDS } from './sampleRecords.ts';
+
+// --- Page weight gate ------------------------------------------------------------------
+
+test('page weight gate: a page over its limit names its largest files, and a whole source table fails at any total', () => {
+  const lists = { url: 'http://localhost/data/directory-lists.json.gz', bytes: 100_000 };
+  const table = { url: `https://${DDK_ALLOWED_CATALOG_HOST}/tables/members.parquet`, bytes: MAX_SOURCE_TABLE_BYTES };
+  assert.deepEqual(findWeightProblems([lists, table], 200_000), []);
+  assert.match(findWeightProblems([lists, table], 120_000).join(), /150 KB of data, over the limit of 120 KB.*100 KB http.*directory-lists/);
+  // A table that is read in ranges arrives in several downloads.
+  assert.match(findWeightProblems([table, table], 200_000).join(), /reads 100 KB of a source table: .*members\.parquet/);
+  assert.deepEqual(findWeightProblems([table, table], 200_000, ['members']), []);
+  assert.match(findWeightProblems([], 200_000).join(), /loaded no data/);
+});
 
 // --- Data gate -------------------------------------------------------------------------
 

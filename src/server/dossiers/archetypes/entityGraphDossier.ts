@@ -86,7 +86,7 @@ async function loadEnrichment(
 ): Promise<EnrichmentParts> {
   try {
     if (resolved.person) return await enrichMember(ctx, resolved);
-    if (resolved.exactCommittee) return await loadCommitteeActivity(resolved.exactCommittee.system_code);
+    if (resolved.exactCommittee) return (await loadCommitteeActivity(resolved.exactCommittee.system_code)) ?? NO_ENRICHMENT;
     if (archetype === 'pac-committee') return await enrichPac(resolved);
     return await enrichCompany(resolved);
   } catch (err) {

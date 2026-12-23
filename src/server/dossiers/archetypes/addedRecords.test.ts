@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { buildBillReviewTables, type BillReviewRows } from './billReviews.ts';
-import { buildCommitteeActivity } from './committeeActivity.ts';
+import { buildCommitteeActivity, pickCommitteeRecords } from './committeeActivity.ts';
 import { buildHearingLinkTables, resolveHearingLinks } from './hearingLinks.ts';
 import { buildJusticeVotesTable } from './justiceVotes.ts';
 import { justiceSurname } from '../../justiceNames.ts';
@@ -100,22 +100,23 @@ test('a rule shows the newest description from the agency, without its markup', 
 
 test('a past meeting is never called scheduled or held, and only current subcommittees are listed', () => {
   const meeting = { congress: 119, chamber: 'House', committee_system_code: 'hsif00', meeting_status: 'Scheduled' };
-  const { tables, stats } = buildCommitteeActivity(
-    'HSIF00',
-    {
-      rows: [
-        { system_code: 'hsif14', name: 'Health Subcommittee', parent_system_code: 'hsif00', is_current: true },
-        { system_code: 'hsif01', name: 'Old Subcommittee', parent_system_code: 'hsif00', is_current: false },
-      ],
-    },
-    complete([
+  const records = pickCommitteeRecords(
+    ['hsif00', 'hsif14'],
+    [
+      { system_code: 'hsif00', name: 'Energy and Commerce Committee', parent_system_code: null, is_current: true },
+      { system_code: 'hsif14', name: 'Health Subcommittee', parent_system_code: 'hsif00', is_current: true },
+      { system_code: 'hsif01', name: 'Old Subcommittee', parent_system_code: 'hsif00', is_current: false },
+    ],
+    [
       { ...meeting, event_id: '1', title: 'Markup', meeting_date: '2026-09-16', bill_ids: ['119-hr-1', '119-hr-2'] },
       { ...meeting, event_id: '2', title: 'Hearing', meeting_date: '2027-01-10' },
       { ...meeting, event_id: '3', title: 'Dropped', meeting_date: '2026-07-01', meeting_status: 'Postponed' },
       { ...meeting, event_id: '4', title: 'Elsewhere', meeting_date: '2026-07-01', committee_system_code: 'hsvr00' },
-    ]),
+      { ...meeting, event_id: '5', title: 'Joint hearing', meeting_date: '2026-06-01', committee_system_code: 'hsvr00', committees: [{ systemCode: 'hsif14' }] },
+    ],
     '2026-12-23'
   );
+  const { tables, stats } = buildCommitteeActivity(records.get('hsif00')!, '2026-12-23');
   assert.deepEqual(tables[0].rows.map((r) => [r.cells.title, r.cells.bills, r.cells.status]), [
     ['Hearing', '—', 'Upcoming'],
     ['Markup', '2', 'Date has passed'],
@@ -124,6 +125,19 @@ test('a past meeting is never called scheduled or held, and only current subcomm
   assert.equal(tables[0].rows[1].cellHrefs?.title.url, 'https://www.congress.gov/event/119th-congress/house-event/1');
   assert.deepEqual(tables[1].rows.map((r) => r.cells.name), ['Health Subcommittee']);
   assert.equal(stats[0].value, '3');
+  assert.deepEqual(records.get('hsif14')?.meetings.map((r) => r.title), ['Joint hearing'], 'a meeting counts for every committee that holds it');
+});
+
+test('a committee file keeps the newest meetings and all that are to come, and counts the rest', () => {
+  const on = (event_id: number, meeting_date: string) => ({ congress: 119, committee_system_code: 'ssap00', event_id, meeting_date });
+  const past = Array.from({ length: 40 }, (_, i) => on(i, `2026-01-${String((i % 28) + 1).padStart(2, '0')}`));
+  const ahead = Array.from({ length: 30 }, (_, i) => on(100 + i, `2027-01-${String(i + 1).padStart(2, '0')}`));
+  const committee = [{ system_code: 'ssap00', name: 'Appropriations', is_current: true }];
+  const record = pickCommitteeRecords(['ssap00'], committee, [...past, ...ahead], '2026-12-23').get('ssap00')!;
+  assert.deepEqual([record.meetings.length, record.totalMeetings], [30, 70]);
+  const { tables, stats } = buildCommitteeActivity(record, '2026-12-23');
+  assert.equal(tables[0].scopeNote, 'Showing the newest 25 of 70.');
+  assert.match(stats[0].plainNote ?? '', /^30 are still to come/);
 });
 
 test('a district shows who serves it now, not a past member with the same seat', () => {

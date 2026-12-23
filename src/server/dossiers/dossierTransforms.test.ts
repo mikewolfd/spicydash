@@ -16,7 +16,6 @@ import {
   humanizeAgencyRelatedEdges,
 } from './archetypes/federalAgencyMatching.ts';
 import {
-  joinMemberScorecardRatings,
   matchMemberRecord,
   transformMemberOfCongressDossier,
 } from './archetypes/memberOfCongressDossier.ts';
@@ -39,6 +38,7 @@ import { transformPlaceDistrictDossier } from './archetypes/placeDistrictDossier
 import { transformFederalRuleDossier } from './archetypes/federalRuleDossier.ts';
 import { transformPacCommitteeEnrichment } from './archetypes/pacCommitteeDossier.ts';
 import { transformCorporateFamilyEnrichment } from './archetypes/corporateFamilyEnricher.ts';
+import { joinMemberScorecardRatings } from './archetypes/memberScorecards.ts';
 import { buildMemberCampaignMoney } from './archetypes/memberCampaignMoney.ts';
 import { transformPartDDrugDossier } from './archetypes/partDDrugDossier.ts';
 import { buildTopicTables } from '../crsTopicTables.ts';
@@ -100,9 +100,14 @@ test('transformMemberOfCongressDossier joins terms, bills, and scorecard ratings
     member,
     [{ bioguide_id: 'P000197', term_type: 'rep', term_start: '2023-01-03', term_end: '2025-01-03', term_state: 'CA', term_party: 'Democrat', term_district: '11' }],
     [{ bill_id: 'hr1-118', congress: 118, bill_type: 'hr', bill_number: '1', title: 'Sample Act', introduced_date: '2023-01-10', sponsor_bioguide_id: 'P000197', cosponsor_count: 5 }],
-    [{ scorecard_id: 'sc1', publisher_member_key: 'm1', bioguide_id: 'P000197' }],
-    [{ scorecard_id: 'sc1', publisher_name_text: 'LCV', title: 'LCV Scorecard', year_text: '2024', source_url: 'https://example.org' }],
-    [{ scorecard_id: 'sc1', metric_id: 'score', publisher_member_key: 'm1', value_number: 98 }]
+    {
+      ratings: joinMemberScorecardRatings(
+        'P000197',
+        [{ scorecard_id: 'sc1', publisher_member_key: 'm1', bioguide_id: 'P000197' }],
+        [{ scorecard_id: 'sc1', publisher_name_text: 'LCV', title: 'LCV Scorecard', year_text: '2024', source_url: 'https://example.org' }],
+        [{ scorecard_id: 'sc1', metric_id: 'score', publisher_member_key: 'm1', value_number: 98 }]
+      ),
+    }
   );
   assert.equal(dossier.key, 'P000197');
   assert.equal(dossier.tables.length, 3);
