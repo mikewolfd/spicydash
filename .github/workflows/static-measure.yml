@@ -1,0 +1,21 @@
+name: Static sizes (temporary)
+on:
+  push:
+    branches: [claude/project-thread-dei0kt]
+    paths: [scripts/tmp/**, .github/workflows/static-measure.yml]
+permissions:
+  contents: read
+concurrency:
+  group: static-measure
+  cancel-in-progress: true
+jobs:
+  measure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v5
+        with: { node-version: '22', cache: npm }
+      - run: npm ci
+      - run: node --max-old-space-size=6000 --import tsx scripts/tmp/measure-static.ts
