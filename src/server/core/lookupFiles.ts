@@ -7,8 +7,9 @@
  * read the source itself until the next build, so an old copy is never shown as the current one.
  */
 import { asString } from '../../utils/civicPrimitives.ts';
-import { loadSiteFile, shardOf } from '../../utils/siteData.ts';
+import { isNotFound, loadSiteFile, shardOf } from '../../utils/siteData.ts';
 import { logDegradedRead } from '../logger.ts';
+import type { CatalogManifestCache } from '../manifestService.ts';
 
 type Row = Record<string, unknown>;
 
@@ -68,6 +69,18 @@ export function useLookupFiles(): void {
   inUse = true;
 }
 
+/** The table list of the release that the last build read. Not always the current release. */
+export async function loadBuiltCatalog(): Promise<CatalogManifestCache | undefined> {
+  if (!inUse) return undefined;
+  try {
+    return await loadSiteFile<CatalogManifestCache>('catalog-tables');
+  } catch (err) {
+    // Older builds do not have it. The manifest itself says the same.
+    if (!isNotFound(err)) logDegradedRead('lookupFiles', 'catalog-tables', err);
+    return undefined;
+  }
+}
+
 /** The lookup that holds these columns of the current version of a table, if there is one. */
 export async function findLookup(
   entry: TableSource | undefined,
@@ -90,16 +103,21 @@ export async function findLookup(
   }
 }
 
-/** Every row of the given keys, which must be in lower case. */
+/**
+ * Every row of the given keys, which must be in lower case. Undefined when a browser still has the
+ * index or a file of another build, which spread the keys over another number of files.
+ */
 export async function readLookupRows(
   lookup: PublishedLookup,
   keys: Iterable<string>,
   columns: readonly string[]
-): Promise<Row[]> {
+): Promise<Row[] | undefined> {
   const positions = columns.map((column) => lookup.columns.indexOf(column));
-  const found = await Promise.all(
-    Array.from(keys, async (key) => (await loadSiteFile<LookupFile>(lookupFileOf(lookup, key)))[key] ?? [])
-  );
+  const names = Array.from(keys, (key): [key: string, name: string] => [key, lookupFileOf(lookup, key)]);
+  const contents = await Promise.all(names.map(([, name]) => loadSiteFile<LookupFile>(name)));
+  const isOneBuild = contents.every((file, i) => Object.keys(file).every((key) => lookupFileOf(lookup, key) === names[i][1]));
+  if (!isOneBuild) return undefined;
+  const found = names.map(([key], i) => contents[i][key] ?? []);
   return found
     .flat()
     .map((values) => Object.fromEntries(columns.map((column, i) => [column, unpackValue(values[positions[i]])])));
