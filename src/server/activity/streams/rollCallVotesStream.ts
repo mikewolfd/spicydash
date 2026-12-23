@@ -16,6 +16,8 @@ import {
 const VOTES_SHOWN = 8;
 /** Votes that decide a bill or a nomination. Most others settle procedure. */
 const DECIDING_VOTE_RE = /\b(?:passage|pass|agreeing to the resolution|concur|concurring|nomination|conference report|veto)\b/i;
+/** Votes on whether to go on with a debate, even when they name the deciding vote that would follow. */
+const PROCEDURAL_VOTE_RE = /\b(?:cloture|motion to (?:proceed|table|recommit|adjourn))\b/i;
 /** "S. 4668, as amended" and "Motion to Concur ... to S. 1353" name a bill without saying what it does. */
 const BARE_BILL_RE = /^(?:(?:motion|house|senate|amendments?|message|to|the|in|and|on|concur|accompany|with|re:?)\s+)*(?:H\.?\s?R|S|[HS]\.?\s?(?:J|Con)?\.?\s?Res)\.?\s?\d+(?:,?\s+as amended)?\.?$/i;
 
@@ -47,6 +49,7 @@ export function transformRollCallActivityRows(
     const ref = parseVoteId(voteId);
     const date = parseStrictIsoDate(vote.vote_day, maxIsoDate);
     const { question, detail } = describeVoteQuestion(vote);
+    if (PROCEDURAL_VOTE_RE.test(`${question} ${detail}`)) continue;
     if (!ref || !date || seen.has(voteId) || !DECIDING_VOTE_RE.test(`${question} ${detail}`)) continue;
     const billId = str(vote.bill_id);
     const subject = detail || question;

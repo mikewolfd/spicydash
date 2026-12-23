@@ -461,6 +461,7 @@ test('new laws and deciding votes reach the feed, and procedural votes do not', 
     [
       vote('119-house-2-9', 'On Motion to Adjourn', ''),
       vote('119-house-2-8', 'On Passage', 'Farm Act'),
+      vote('119-senate-2-9', 'On the Cloture Motion', 'Motion to Invoke Cloture: Motion to Concur in the House Amendments to S. 4668'),
       // Named after the House vote on the same bill
       vote('119-senate-2-7', 'On Passage of the Bill', 'S. 4668, as amended'),
       { ...vote('119-senate-2-6', 'On Passage of the Bill', 'S. 99, as amended'), bill_id: '119-s-99' },

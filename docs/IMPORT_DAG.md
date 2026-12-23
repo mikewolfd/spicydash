@@ -7,7 +7,7 @@ Generated automatically by `npx tsx scripts/generate-dag.ts`.
 | Metric | Value |
 | --- | --- |
 | Total source files scanned | **660** (500 app/script, 160 tests) |
-| Total lines of code | **130,379** |
+| Total lines of code | **130,383** |
 | Total internal edges | **3483** (2684 runtime/side-effect/dynamic, 799 type-only, 65 dynamic) |
 | Runtime dependency cycles (SCC) | **0** |
 | All-edge dependency cycles (incl. type-only) | **0** |
@@ -26,7 +26,7 @@ flowchart TD
   L4_context["L4 context\n1 files · 38 lines"]
   L4_hooks["L4 hooks\n23 files · 4,448 lines"]
   L4_server_core["L4 server-core\n6 files · 1,395 lines"]
-  L5_server_domain["L5 server-domain\n297 files · 57,683 lines"]
+  L5_server_domain["L5 server-domain\n297 files · 57,687 lines"]
   L5_ui_components["L5 ui-components\n146 files · 25,350 lines"]
   L5_ui_styles["L5 ui-styles\n1 files · 255 lines"]
   L6_composition_root["L6 composition-root\n4 files · 479 lines"]
@@ -132,7 +132,7 @@ None detected.
 | `src/server/dossiers/archetypes/federalAgencyDossier.ts` | L5 server-domain | 384 | 19 | 0 |
 | `src/server/dossiers/archetypes/federalRuleDossier.ts` | L5 server-domain | 357 | 19 | 0 |
 | `src/components/archetype/DossierHeader.tsx` | L5 ui-components | 343 | 18 | 1 |
-| `src/server/activity/activityTransforms.test.ts` | L5 server-domain | 477 | 18 | 2 |
+| `src/server/activity/activityTransforms.test.ts` | L5 server-domain | 478 | 18 | 2 |
 
 ## Zero-Importer Non-Test Files (Entry Points, Scripts & Potential Orphans)
 
@@ -1472,7 +1472,7 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/server/activity/activityTransforms.test.ts`, `src/server/activity/feedAssembly.ts`, `src/server/activity/feedService.ts` *(type)*, `src/server/activity/registry.ts` *(type)*, `src/server/activity/streams/committeeReportsStream.ts`, `src/server/activity/streams/courtDocketsStream.ts`, `src/server/activity/streams/executiveOrdersStream.ts`, `src/server/activity/streams/faraPrincipalsStream.ts`, `src/server/activity/streams/fccStream.ts`, `src/server/activity/streams/gaoRecommendationsStream.ts`, `src/server/activity/streams/newLawsStream.ts`, `src/server/activity/streams/oiraStream.ts`, `src/server/activity/streams/policyStatementsStream.ts`, `src/server/activity/streams/rollCallVotesStream.ts`, `src/server/activity/streams/scdbCasesStream.ts`, `src/server/activity/streams/senateDisclosuresStream.ts`
 
 ### `src/server/activity/activityTransforms.test.ts`
-- **Layer:** L5 server-domain · **Lines:** 477 · **Fan-out:** 18 · **Fan-in:** 0
+- **Layer:** L5 server-domain · **Lines:** 478 · **Fan-out:** 18 · **Fan-in:** 0
 - **Imports (internal):** `src/server/activity/activityHelpers.ts`, `src/server/activity/feedAssembly.ts`, `src/server/activity/registry.ts`, `src/server/activity/streams/committeeReportsStream.ts`, `src/server/activity/streams/courtDocketsStream.ts`, `src/server/activity/streams/executiveOrdersStream.ts`, `src/server/activity/streams/faraPrincipalsStream.ts`, `src/server/activity/streams/fccStream.ts`, `src/server/activity/streams/gaoRecommendationsStream.ts`, `src/server/activity/streams/newLawsStream.ts`, `src/server/activity/streams/oiraStream.ts`, `src/server/activity/streams/policyStatementsStream.ts`, `src/server/activity/streams/rollCallVotesStream.ts`, `src/server/activity/streams/scdbCasesStream.ts`, `src/server/activity/streams/senateDisclosuresStream.ts`, `src/server/fecMatters.ts`, `src/types/entities.ts` *(type)*, `src/utils/civicLabelFormatters.ts`
 - **Imports (external):** `node:assert/strict`, `node:test`
 - **Imported by:** *(none)*
@@ -1538,7 +1538,7 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/server/activity/activityTransforms.test.ts`, `src/server/activity/registry.ts`
 
 ### `src/server/activity/streams/rollCallVotesStream.ts`
-- **Layer:** L5 server-domain · **Lines:** 93 · **Fan-out:** 4 · **Fan-in:** 2
+- **Layer:** L5 server-domain · **Lines:** 96 · **Fan-out:** 4 · **Fan-in:** 2
 - **Imports (internal):** `src/server/activity/activityHelpers.ts`, `src/server/dossiers/rollCallVotes.ts`, `src/types/entities.ts` *(type)*, `src/utils/civicPrimitives.ts`
 - **Imported by:** `src/server/activity/activityTransforms.test.ts`, `src/server/activity/registry.ts`
 
