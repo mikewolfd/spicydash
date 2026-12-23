@@ -302,22 +302,28 @@ export function buildElectionTable(
 
 type ElectionOffice = PlaceElectionResult['office'];
 
-/** Says which years the source holds for each office, read from the source itself. */
-export function describeElectionYears(allRows: RawDossierRow[], offices: ElectionOffice[]): string {
-  const years = new Map<ElectionOffice, { min: number; max: number }>();
+export type ElectionYears = Partial<Record<ElectionOffice, { min: number; max: number }>>;
+
+/** The years that the source holds for each office, read from the source itself. */
+export function findElectionYears(allRows: RawDossierRow[]): ElectionYears {
+  const years: ElectionYears = {};
   for (const row of allRows) {
     const year = optNum(row.source_cycle);
+    if (year === null || !readVotes(row)) continue;
     const office = parseOffice(s(row.office));
-    if (year === null || !offices.includes(office) || !readVotes(row)) continue;
-    const seen = years.get(office);
-    years.set(office, { min: Math.min(seen?.min ?? year, year), max: Math.max(seen?.max ?? year, year) });
+    const seen = years[office];
+    years[office] = { min: Math.min(seen?.min ?? year, year), max: Math.max(seen?.max ?? year, year) };
   }
+  return years;
+}
+
+export function describeElectionYears(years: ElectionYears, offices: ElectionOffice[]): string {
   const labels: Record<ElectionOffice, string> = {
     president: 'President', senate: 'Senate', house: 'House', other: 'Other offices',
   };
   return offices
     .flatMap((office) => {
-      const span = years.get(office);
+      const span = years[office];
       return span ? [`${labels[office]} ${span.min === span.max ? span.min : `${span.min}–${span.max}`}`] : [];
     })
     .join(', ');

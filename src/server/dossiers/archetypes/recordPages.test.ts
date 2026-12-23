@@ -378,7 +378,7 @@ describe('executive order pages', () => {
 
   it('leaves the president out when the source names none', () => {
     const matched = order('', '95-23442', 'Continuation of Emergency With Respect to UNITA', 'White House');
-    const dossier = assembleExecutiveOrderDossier(specOf('executive-order'), 'executive-order', '95-23442', 'legal', matched, { stale: false, asOf: null }, []);
+    const dossier = assembleExecutiveOrderDossier(specOf('executive-order'), 'executive-order', '95-23442', 'legal', matched, []);
     assert.doesNotMatch(JSON.stringify([dossier.subtitle, dossier.plainSummary, dossier.identifiers]), /President|White House/);
     assert.match(dossier.subtitle, /^Signed 2009-12-29/);
   });
@@ -400,7 +400,7 @@ describe('executive order pages', () => {
       corrections: [{ documentNumber: 'R1-2026-03829', publicationDate: '2026-03-04', htmlUrl: 'https://www.federalregister.gov/d/R1-2026-03829' }],
     };
     assert.equal(matchExecutiveOrderByKey([corrected], 'R1-2026-03829').matched, corrected);
-    const page = assembleExecutiveOrderDossier(specOf('executive-order'), 'executive-order', '14400', 'legal', corrected, { stale: false, asOf: null }, []);
+    const page = assembleExecutiveOrderDossier(specOf('executive-order'), 'executive-order', '14400', 'legal', corrected, []);
     assert.equal(page.identifiers.find((i) => i.label === 'Corrected')?.value, '2026-03-04');
     assert.ok(page.externalLinks?.some((l) => l.url.endsWith('/R1-2026-03829')));
   });

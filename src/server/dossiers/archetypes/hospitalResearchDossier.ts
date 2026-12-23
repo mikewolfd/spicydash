@@ -14,8 +14,9 @@ import { readRowsByRowGroupKey } from '../../core/parquetSlice.ts';
 import { logDegradedRead } from '../../logger.ts';
 import { getLiveManifest } from '../../manifestService.ts';
 import { reportedAmounts } from '../../reportedText.ts';
-import type { RawDossierRow } from '../dossierHelpers.ts';
-import { readCompleteDossierTable, readRequiredDossierTable } from '../fullTableReads.ts';
+import type { FiledTable } from '../../core/lookupFiles.ts';
+import { requireReadableSource, type RawDossierRow } from '../dossierHelpers.ts';
+import { readFiledRows } from '../keyedReads.ts';
 import { isUnreadCoverage } from '../reportedValues.ts';
 
 /** Where form CMS-2552-10 holds the hospital's own name and address (Worksheet S-2, Part I). */
@@ -181,8 +182,24 @@ function sortReports(reports: RawDossierRow[]): RawDossierRow[] {
     );
 }
 
+const hospitalNumberOf = (key: string): string => key.trim().replace(/^ccn[:\s-]*/i, '').toLowerCase();
+
+export const HOSPITAL_REPORTS: FiledTable = {
+  table: 'hospital_cost_reports',
+  keyColumn: 'hospital-or-report',
+  columns: ['report_id', 'ccn', 'form', 'cohort_year', 'fiscal_begin', 'fiscal_end'],
+  keysOf: (row) => [s(row.ccn), s(row.report_id)],
+};
+
+export const HOSPITAL_MEASURES: FiledTable = {
+  table: 'hospital_cost_report_measures',
+  keyColumn: 'ccn',
+  columns: ['report_id', 'ccn', 'fiscal_begin', 'fiscal_end', 'measure', 'unit', 'value'],
+  keysOf: (row) => [s(row.ccn)],
+};
+
 export function findHospitalReports(reportRows: RawDossierRow[], key: string): RawDossierRow[] {
-  const wanted = key.trim().replace(/^ccn[:\s-]*/i, '').toLowerCase();
+  const wanted = hospitalNumberOf(key);
   if (!wanted) return [];
   const byCcn = reportRows.filter((r) => s(r.ccn).toLowerCase() === wanted);
   return sortReports(byCcn.length > 0 ? byCcn : reportRows.filter((r) => s(r.report_id) === wanted));
@@ -295,15 +312,12 @@ export async function buildHospitalResearchDossier(
 ): Promise<LiveArchetypeDossier | null> {
   // Relationship-graph IDs belong to universities and other organizations, never to a hospital report.
   if (/^org:/i.test(key.trim())) return null;
-  const { rows: allReports } = await readRequiredDossierTable('Hospital cost reports', 'hospital_cost_reports', [
-    'report_id', 'ccn', 'form', 'cohort_year', 'fiscal_begin', 'fiscal_end',
-  ]);
-  const reports = findHospitalReports(allReports, key);
+  const found = await readFiledRows(HOSPITAL_REPORTS, [hospitalNumberOf(key)]);
+  requireReadableSource(found, 'Hospital cost reports');
+  const reports = findHospitalReports(found.rows, key);
   if (reports.length === 0) return null;
   const [measures, identity] = await Promise.all([
-    readCompleteDossierTable('hospital_cost_report_measures', [
-      'report_id', 'ccn', 'fiscal_begin', 'fiscal_end', 'measure', 'unit', 'value',
-    ]),
+    readFiledRows(HOSPITAL_MEASURES, [s(reports[0].ccn)]),
     readHospitalIdentity(s(reports[0].report_id)),
   ]);
   return transformHospitalResearchDossier(

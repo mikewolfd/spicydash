@@ -4,6 +4,7 @@ import type { LiveArchetypeDossier } from '../../../types/entities.ts';
 import type { RollupMode } from '../../../types/navigation.ts';
 import type { DataTableSection } from '../../../types/visualizations.ts';
 import {
+  asNumber as n,
   asString as s,
   capitalize,
   formatOrdinal,
@@ -14,10 +15,9 @@ import { unnamedRecord } from '../../reportedText.ts';
 import { latestCopyPerHearing } from '../../../utils/hearingCopies.ts';
 import { readHearingDate } from '../../../utils/hearingDate.ts';
 import { normalizeHearingTitle } from '../../../utils/displayNormalization.ts';
-import { readRowsByRowGroupKey } from '../../core/parquetSlice.ts';
-import { logDegradedRead } from '../../logger.ts';
-import { getLiveManifest } from '../../manifestService.ts';
-import type { RawDossierRow } from '../dossierHelpers.ts';
+import { kindKey, type FiledTable, type LookupTable } from '../../core/lookupFiles.ts';
+import { readFiledRows, readKeyedRows } from '../keyedReads.ts';
+import { requireReadableSource, type RawDossierRow } from '../dossierHelpers.ts';
 import { buildHearingLinkTables, resolveHearingLinks, type HearingLinks } from './hearingLinks.ts';
 import { readCompleteDossierTable, readRequiredDossierTable } from '../fullTableReads.ts';
 import { isUnreadCoverage } from '../reportedValues.ts';
@@ -106,10 +106,55 @@ function buildWitnessTable(witnesses: string[]): DataTableSection {
   };
 }
 
-/** The opening text, or a note that the text could not be read; nothing when there is none. */
-function buildTranscriptTable(body: string, coverage?: CoverageState): DataTableSection[] {
-  const unread = isUnreadCoverage(coverage);
+/** What a page says about a transcript. The texts of all hearings together are over 600 MB. */
+export function describeTranscript(row: RawDossierRow): RawDossierRow {
+  // The printed text draws rules out of repeated characters, which read as noise on a page
+  const body = s(row.body_text).replace(/\s*([=_*~-])\1{3,}\s*/g, ' ').trim();
   const opening = skipFrontMatter(body);
+  return {
+    package_id: row.package_id,
+    last_modified: row.last_modified,
+    word_count: body ? body.split(' ').length : 0,
+    opening: opening && clip(opening, EXCERPT_LENGTH),
+    named_committee: readCommittee(body),
+    met_as_subcommittee: /^The [Ss]ubcommittee\b/.test(opening),
+  };
+}
+
+export const TRANSCRIPTS: LookupTable = {
+  table: 'hearing_transcripts',
+  keyColumn: 'package_id',
+  columns: ['package_id', 'last_modified', 'body_text'],
+  shape: {
+    columns: ['package_id', 'last_modified', 'word_count', 'opening', 'named_committee', 'met_as_subcommittee'],
+    of: describeTranscript,
+  },
+  rowsPerFile: 20,
+};
+
+const HEARING_COLUMNS = [
+  'package_id', 'congress', 'chamber', 'title', 'date_issued', 'held_date', 'jacket_number', 'witnesses',
+  'last_modified', 'committee_system_codes',
+];
+
+export const HEARINGS: FiledTable = {
+  table: 'hearing_transcripts',
+  keyColumn: 'hearing',
+  columns: HEARING_COLUMNS,
+  keysOf: (row) => [s(row.package_id), kindKey('title', foldName(s(row.title)))],
+};
+
+export const HEARING_COMMITTEES: FiledTable = {
+  table: 'committees',
+  keyColumn: 'system_code',
+  columns: ['system_code', 'name', 'parent_name'],
+  keysOf: (row) => [s(row.system_code)],
+  rowsPerFile: 50,
+};
+
+/** The opening text, or a note that the text could not be read; nothing when there is none. */
+function buildTranscriptTable(opening: string, coverage?: CoverageState): DataTableSection[] {
+  const unread = isUnreadCoverage(coverage);
   if (!opening && !unread) return [];
   return [
     {
@@ -119,7 +164,7 @@ function buildTranscriptTable(body: string, coverage?: CoverageState): DataTable
       sourceTable: 'hearing_transcripts',
       ...(unread ? { coverage } : {}),
       columns: [{ key: 'text', label: 'Transcript', fullWidth: true }],
-      rows: opening ? [{ id: 'excerpt-1', cells: { text: clip(opening, EXCERPT_LENGTH) } }] : [],
+      rows: opening ? [{ id: 'excerpt-1', cells: { text: opening } }] : [],
     },
   ];
 }
@@ -129,7 +174,7 @@ export function transformHearingVideoDossier(
   key: string,
   rollupMode: RollupMode,
   hearingRows: RawDossierRow[],
-  bodyCoverage?: CoverageState,
+  transcriptCoverage?: CoverageState,
   links: HearingLinks = { committees: [], billIds: [] }
 ): LiveArchetypeDossier | null {
   const { matches, exact } = findHearingCandidates(hearingRows, key);
@@ -144,18 +189,16 @@ export function transformHearingVideoDossier(
   // The source copies one date into both columns, so a wrong hearing date is a wrong issue date too
   const published = readHearingDate(matched.date_issued, matched.congress);
   const undated = !held && !published;
-  // The printed text draws rules out of repeated characters, which read as noise on a page
-  const body = s(matched.body_text).replace(/\s*([=_*~-])\1{3,}\s*/g, ' ').trim();
-  const wordCount = body ? body.split(' ').length : 0;
+  const wordCount = n(matched.word_count);
   const witnesses = listWitnesses(matched.witnesses);
   const govInfoUrl = `https://www.govinfo.gov/app/details/${encodeURIComponent(packageId)}`;
   const onRecord = links.committees.find((c) => /\bsubcommittee\b/i.test(c.name)) ?? links.committees[0];
-  const committee = onRecord?.name.replace(/, part of .*$/, '') || readCommittee(body);
+  const committee = onRecord?.name.replace(/, part of .*$/, '') || s(matched.named_committee);
   const heard =
     witnesses.length > 0
       ? `heard from ${witnesses.length.toLocaleString('en-US')} ${witnesses.length === 1 ? 'witness' : 'witnesses'}`
       : 'held this hearing';
-  const host = describeHost(chamber, committee, /^The [Ss]ubcommittee\b/.test(skipFrontMatter(body)));
+  const host = describeHost(chamber, committee, matched.met_as_subcommittee === true);
 
   return {
     key: packageId,
@@ -223,7 +266,7 @@ export function transformHearingVideoDossier(
     tables: [
       ...buildHearingLinkTables(links),
       ...(witnesses.length > 0 ? [buildWitnessTable(witnesses)] : []),
-      ...buildTranscriptTable(body, bodyCoverage),
+      ...buildTranscriptTable(s(matched.opening), transcriptCoverage),
     ],
     ddkTables: [
       {
@@ -235,28 +278,17 @@ export function transformHearingVideoDossier(
   };
 }
 
-/** Reads one transcript. The full text of all hearings is over 600 MB, so it is never loaded whole. */
-async function readTranscriptText(
-  packageId: string
-): Promise<{ body: unknown; coverage: CoverageState }> {
-  try {
-    const manifest = await getLiveManifest();
-    const { rows, coverage } = await readRowsByRowGroupKey<RawDossierRow>(
-      manifest,
-      'hearing_transcripts',
-      'package_id',
-      [packageId],
-      ['package_id', 'last_modified', 'body_text'],
-      { twoPhaseKeyScan: true }
-    );
-    return { body: latestCopyPerHearing(rows)[0]?.body_text, coverage };
-  } catch (err) {
-    logDegradedRead('hearingVideoDossier', 'hearing_transcripts', err);
-    return {
-      body: undefined,
-      coverage: { state: 'failed', reason: 'The transcript text could not be loaded right now. Use the GovInfo link to read it.' },
-    };
-  }
+/** Hearings by package ID or title. Only part of a title needs the list of all hearings. */
+async function readHearings(key: string): Promise<RawDossierRow[]> {
+  const found = await readFiledRows(HEARINGS, [key]);
+  requireReadableSource(found, 'Congressional hearings');
+  if (found.rows.length > 0) return latestCopyPerHearing(found.rows);
+  const sameTitle = await readFiledRows(HEARINGS, [`title:${foldName(key)}`]);
+  // The newest copy of a hearing can have another title
+  const copies = await readFiledRows(HEARINGS, [...new Set(sameTitle.rows.map((row) => s(row.package_id)))]);
+  const hearings = latestCopyPerHearing(copies.rows);
+  if (findHearingCandidates(hearings, key).exact) return hearings;
+  return latestCopyPerHearing((await readRequiredDossierTable('Congressional hearings', 'hearing_transcripts', HEARING_COLUMNS)).rows);
 }
 
 export async function buildHearingVideoDossier(
@@ -264,12 +296,7 @@ export async function buildHearingVideoDossier(
   key: string,
   rollupMode: RollupMode
 ): Promise<LiveArchetypeDossier | null> {
-  const { rows } = await readRequiredDossierTable('Congressional hearings', 'hearing_transcripts', [
-    'package_id', 'congress', 'chamber', 'title', 'date_issued', 'held_date', 'jacket_number', 'witnesses', 'last_modified',
-    'committee_system_codes',
-  ]);
-  const hearings = latestCopyPerHearing(rows);
-  const { matches, exact } = findHearingCandidates(hearings, key);
+  const { matches, exact } = findHearingCandidates(await readHearings(key), key);
   if (matches.length === 0) return null;
   if (!exact || matches.length > 1) {
     return buildSameNameChoicesDossier({
@@ -297,17 +324,18 @@ export async function buildHearingVideoDossier(
     });
   }
   const packageId = s(matches[0].package_id);
-  const [{ body, coverage }, committees, billLinks] = await Promise.all([
-    readTranscriptText(packageId),
-    readCompleteDossierTable('committees', ['system_code', 'name', 'parent_name']),
+  const committeeCodes = Array.isArray(matches[0].committee_system_codes) ? matches[0].committee_system_codes.map((code) => s(code)) : [];
+  const [transcript, committees, billLinks] = await Promise.all([
+    readKeyedRows(TRANSCRIPTS, [packageId]),
+    readFiledRows(HEARING_COMMITTEES, committeeCodes),
     readCompleteDossierTable('hearing_bill_links', ['package_id', 'bill_id']),
   ]);
   return transformHearingVideoDossier(
     spec,
     packageId,
     rollupMode,
-    [{ ...matches[0], body_text: body }],
-    coverage,
+    [{ ...latestCopyPerHearing(transcript.rows)[0], ...matches[0] }],
+    transcript.coverage,
     resolveHearingLinks(matches[0], committees.rows, billLinks.rows)
   );
 }

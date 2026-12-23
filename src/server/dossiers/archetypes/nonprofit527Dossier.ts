@@ -11,8 +11,10 @@ import {
 } from '../../../utils/civicPrimitives.ts';
 import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
 import { formatUsdCompact } from '../../../utils/formatters.ts';
-import { readCachedDossierSlice, type RawDossierRow } from '../dossierHelpers.ts';
-import { readCompleteDossierTable, readRequiredDossierTable } from '../fullTableReads.ts';
+import { kindKey, type FiledTable } from '../../core/lookupFiles.ts';
+import { requireReadableSource, type RawDossierRow } from '../dossierHelpers.ts';
+import { readRequiredDossierTable } from '../fullTableReads.ts';
+import { readFiledRows } from '../keyedReads.ts';
 import { countCoverage, isUnreadCoverage, sumReported } from '../reportedValues.ts';
 import {
   buildSameNameChoicesDossier,
@@ -29,6 +31,49 @@ const ITEMIZED_SHOWN = 50;
 function einDigits(raw: unknown): string {
   return s(raw).replace(/\D/g, '');
 }
+
+const byEin: FiledTable['keysOf'] = (row) => [einDigits(row.ein)];
+
+const NOTICE_COLUMNS = [
+  'ein', 'organization_name', 'mailing_address_city', 'mailing_address_state', 'established_date',
+  'custodian_name', 'insert_datetime_raw',
+];
+
+export const POLITICAL_GROUPS: FiledTable = {
+  table: 'irs527_form8871',
+  keyColumn: 'group',
+  columns: NOTICE_COLUMNS,
+  keysOf: (row) => [...byEin(row), kindKey('name', foldName(s(row.organization_name)))],
+};
+
+export const POLITICAL_GROUP_REPORTS: FiledTable = {
+  table: 'irs527_form8872',
+  keyColumn: 'ein',
+  columns: [
+    'form_id_number', 'ein', 'period_begin_date', 'period_end_date', 'amended_report_indicator',
+    'insert_datetime_raw', 'total_sched_a', 'total_sched_b',
+  ],
+  keysOf: byEin,
+};
+
+export const POLITICAL_GROUP_GIFTS: FiledTable = {
+  table: 'irs527_contributions',
+  keyColumn: 'ein',
+  columns: [
+    'ein', 'contributor_name', 'contributor_address_state', 'contributor_employer', 'contribution_amount',
+    'contribution_date',
+  ],
+  keysOf: byEin,
+  lastRows: ITEMIZED_ROWS_READ,
+};
+
+export const POLITICAL_GROUP_SPENDING: FiledTable = {
+  table: 'irs527_expenditures',
+  keyColumn: 'ein',
+  columns: ['ein', 'recipient_name', 'expenditure_amount', 'expenditure_date', 'expenditure_purpose'],
+  keysOf: byEin,
+  lastRows: ITEMIZED_ROWS_READ,
+};
 
 function isNewerFiling(a: RawDossierRow, b: RawDossierRow): boolean {
   const aFiled = s(a.insert_datetime_raw);
@@ -392,21 +437,21 @@ export function find527Candidates(
   };
 }
 
+/** Notices by EIN or name. Only part of a name needs the list of all groups. */
+async function readNotices(key: string): Promise<RawDossierRow[]> {
+  const isEin = /^\d{2}-?\d{7}$/.test(key.trim());
+  const found = await readFiledRows(POLITICAL_GROUPS, [isEin ? einDigits(key) : `name:${foldName(key)}`]);
+  requireReadableSource(found, 'IRS political group notices');
+  if (isEin || found.rows.length > 0) return found.rows;
+  return (await readRequiredDossierTable('IRS political group notices', 'irs527_form8871', NOTICE_COLUMNS)).rows;
+}
+
 export async function buildNonprofit527Dossier(
   spec: ArchetypeSpec,
   key: string,
   rollupMode: RollupMode
 ): Promise<LiveArchetypeDossier | null> {
-  const { rows: notices } = await readRequiredDossierTable('IRS political group notices', 'irs527_form8871', [
-    'ein',
-    'organization_name',
-    'mailing_address_city',
-    'mailing_address_state',
-    'established_date',
-    'custodian_name',
-    'insert_datetime_raw',
-  ]);
-  const { matches, exact } = find527Candidates(notices, key);
+  const { matches, exact } = find527Candidates(await readNotices(key), key);
   if (matches.length === 0) return null;
   if (!exact || matches.length > 1) {
     return buildSameNameChoicesDossier({
@@ -431,23 +476,11 @@ export async function buildNonprofit527Dossier(
     });
   }
 
+  const ein = einDigits(matches[0].ein);
   const [reports, contributions, expenditures] = await Promise.all([
-    readCompleteDossierTable('irs527_form8872', [
-      'form_id_number', 'ein', 'period_begin_date', 'period_end_date',
-      'amended_report_indicator', 'insert_datetime_raw', 'total_sched_a', 'total_sched_b',
-    ]),
-    readCachedDossierSlice(
-      'irs527_contributions',
-      ['ein', 'contributor_name', 'contributor_address_state', 'contributor_employer', 'contribution_amount', 'contribution_date'],
-      ITEMIZED_ROWS_READ,
-      true
-    ),
-    readCachedDossierSlice(
-      'irs527_expenditures',
-      ['ein', 'recipient_name', 'expenditure_amount', 'expenditure_date', 'expenditure_purpose'],
-      ITEMIZED_ROWS_READ,
-      true
-    ),
+    readFiledRows(POLITICAL_GROUP_REPORTS, [ein]),
+    readFiledRows(POLITICAL_GROUP_GIFTS, [ein]),
+    readFiledRows(POLITICAL_GROUP_SPENDING, [ein]),
   ]);
 
   return transformNonprofit527Dossier(

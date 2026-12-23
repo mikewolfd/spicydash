@@ -2,7 +2,7 @@
 import { ALL_ARCHETYPES } from '../../data/archetypeRegistry.ts';
 import { DASHBOARD_CATALOG_26 } from '../../data/dashboardCatalog.ts';
 import { SOURCE_GUIDES } from '../../data/sourceRegistry.ts';
-import { packConnections } from '../../utils/connectionFile.ts';
+import { packConnections, packNeighborhoods } from '../../utils/connectionFile.ts';
 import { fetchLiveDdkIndex } from '../../utils/ddkBridge.ts';
 import {
   EXPLORER_PAGE_SIZE,
@@ -175,7 +175,9 @@ export async function buildSitePages(
         await page('graph-summary', () => getGraphSummary());
         await page('federation', () => getFederationGraphPayload());
         await page('catalog', () => fetchLiveDdkIndex());
-        await page('connections', async () => buildConnections(data));
+        const connections = buildConnections(data);
+        await page('connections', async () => connections);
+        for (const [name, content] of packNeighborhoods(connections)) await files.addPage(name, content);
         await page('names', async () => listSearchNames(data));
         await page('public-laws', async () => loadPublicLaws(await getLiveManifest()));
         await page('open-dockets', async () => loadOpenDockets(await getLiveManifest()));

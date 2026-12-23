@@ -12,11 +12,11 @@ import {
   normalizeJudgeLookupName,
 } from '../../../utils/displayNormalization.ts';
 import { formatCleanDateToken } from '../../../utils/civicLabelFormatters.ts';
-import { JUDICIAL_GIFT_COLUMNS, JUDICIAL_TRIP_COLUMNS } from '../../judicialDisclosureRules.ts';
 import {
   buildCandidateMatchesDossier,
   type CandidateMatch,
 } from '../dossierContext.ts';
+import { readFiledRows } from '../keyedReads.ts';
 import {
   readWholeDossierTable,
   requireReadableSource,
@@ -27,15 +27,32 @@ import {
   buildJudicialDisclosureTables,
   collectJudgeDisclosures,
   describeJudgeDisclosures,
+  findArchiveYears,
+  type ArchiveYears,
   type JudgeSliceCoverages,
 } from './judgeDisclosures.ts';
 import {
+  birthKeyOf,
   courtListenerJudgeKey,
   findCourtPersonForFjcJudge,
   findCourtPersonMatches,
   findFjcJudgeMatches,
   findJudgesBySlug,
+  fjcNameParts,
+  JUDGE_SLUG,
+  lastWordOf,
+  parseCourtListenerJudgeKey,
+  peopleOnlyInCourtListener,
 } from './judgeIdentity.ts';
+import {
+  COURT_PEOPLE,
+  FJC_APPOINTMENTS,
+  FJC_JUDGES,
+  FJC_SERVICE_TERMS,
+  JUDGE_DISCLOSURES,
+  JUDGE_GIFTS,
+  JUDGE_TRIPS,
+} from './judgeTables.ts';
 import { NOT_REPORTED } from '../../reportedText.ts';
 
 function fjcDisplayName(judge: RawDossierRow): string {
@@ -209,7 +226,8 @@ export function transformFjcJudgeDossier(
   reimbRows: RawDossierRow[],
   giftRows: RawDossierRow[],
   coverages?: JudgeSliceCoverages,
-  courtRows: RawDossierRow[] = []
+  courtRows: RawDossierRow[] = [],
+  archiveYears: ArchiveYears | undefined = findArchiveYears(discRows)
 ): LiveArchetypeDossier {
   const nid = s(matched.nid);
   const fullName = fjcDisplayName(matched);
@@ -226,7 +244,8 @@ export function transformFjcJudgeDossier(
     discRows,
     reimbRows,
     giftRows,
-    getLastServiceYear(ownTerms, matched)
+    getLastServiceYear(ownTerms, matched),
+    archiveYears
   );
   const disclosures = describeJudgeDisclosures(records);
 
@@ -353,6 +372,62 @@ export function listJudgeCandidates(
   ];
 }
 
+/** Every row that could decide which judge a key means. */
+async function readJudgeCandidates(key: string): Promise<ReturnType<typeof resolveJudgeKey>> {
+  const wanted = key.trim();
+  const personId = parseCourtListenerJudgeKey(wanted);
+  const readPeople = async (peopleKey: string): Promise<RawDossierRow[]> => {
+    const slice = await readFiledRows(COURT_PEOPLE, [peopleKey]);
+    requireReadableSource(slice, 'CourtListener directory of judges');
+    return slice.rows;
+  };
+  const readJudges = async (keys: string[]): Promise<RawDossierRow[]> => {
+    const slice = await readFiledRows(FJC_JUDGES, keys);
+    requireReadableSource(slice, 'Federal judge directory');
+    return slice.rows;
+  };
+  const resolve = async (judges: RawDossierRow[], people: RawDossierRow[], filers: RawDossierRow[]) => {
+    const filings = await readFiledRows(JUDGE_DISCLOSURES, filers.map((p) => s(p.person_id)));
+    return resolveJudgeKey(judges, people, filings.rows, key);
+  };
+
+  if (/^\d+$/.test(wanted)) return resolve(await readJudges([wanted]), [], []);
+  if (personId) {
+    const people = await readPeople(`person:${personId}`);
+    const mainId = s(people[0]?.is_alias_of_id);
+    return resolve([], [...people, ...(mainId ? await readPeople(`person:${mainId}`) : [])], []);
+  }
+  const owners = JUDGE_SLUG.test(wanted.toLowerCase()) ? await readPeople(`slug:${wanted}`) : [];
+  if (owners.length > 0) {
+    return resolve(await readJudges(owners.map((p) => s(p.fjc_id))), owners, owners);
+  }
+  const lastName = `last:${lastWordOf(wanted)}`;
+  const [judges, people] = await Promise.all([readJudges([lastName]), readPeople(lastName)]);
+  return resolve(judges, people, peopleOnlyInCourtListener(people, wanted));
+}
+
+/** The disclosure reports of one person, and the trips and gifts that those reports list. */
+async function readJudgeDisclosures(personId: string) {
+  const reports = await readFiledRows(JUDGE_DISCLOSURES, [personId]);
+  const reportIds = reports.rows.map((report) => s(report.financial_disclosure_id));
+  const [trips, gifts] = await Promise.all([
+    readFiledRows(JUDGE_TRIPS, reportIds),
+    readFiledRows(JUDGE_GIFTS, reportIds),
+  ]);
+  const { coverage } = reports;
+  return {
+    reports,
+    trips,
+    gifts,
+    coverages: {
+      disc: coverage,
+      // A trip or gift is found through its report, so a failed report read hides both.
+      reimb: coverage.state === 'failed' ? coverage : trips.coverage,
+      gifts: coverage.state === 'failed' ? coverage : gifts.coverage,
+    },
+  };
+}
+
 export async function buildFederalJudgeDossier(
   spec: ArchetypeSpec,
   key: string,
@@ -361,73 +436,7 @@ export async function buildFederalJudgeDossier(
   // Relationship-graph IDs are resolved by the caller, which knows the ID crosswalk.
   if (/^(?:person|org):/i.test(key.trim())) return null;
 
-  const [judges, appts, terms, courts, people, disc, trips, gifts] = await Promise.all([
-    readWholeDossierTable('fjc_judges', [
-      'nid',
-      'jid_raw',
-      'last_name',
-      'first_name',
-      'middle_name_raw',
-      'suffix_raw',
-      'birth_year_raw',
-      'death_year_raw',
-      'biography_url',
-    ]),
-    readWholeDossierTable('fjc_appointments', [
-      'nid',
-      'service_ordinal',
-      'court_label_id',
-      'appointment_title_raw',
-      'appointing_president_raw',
-      'appointing_president_party_raw',
-      'aba_rating_raw',
-      'senate_vote_type_raw',
-      'ayes_nays_raw',
-      'nomination_date',
-    ]),
-    readWholeDossierTable('fjc_service_terms', [
-      'nid',
-      'service_ordinal',
-      'court_label_id',
-      'senior_status_date',
-      'termination_date',
-      'termination_reason_raw',
-    ]),
-    readWholeDossierTable('fjc_courts', ['court_label_id', 'court_name_raw']),
-    readWholeDossierTable('court_people', [
-      'person_id',
-      'fjc_id',
-      'slug',
-      'name_first',
-      'name_middle',
-      'name_last',
-      'name_suffix',
-      'date_dob',
-      'dob_city',
-      'dob_state',
-      'is_alias_of_id',
-    ]),
-    readWholeDossierTable('court_financial_disclosures', [
-      'financial_disclosure_id',
-      'year',
-      'person_id',
-      'report_type',
-      'filepath',
-    ]),
-    readWholeDossierTable('court_financial_disclosure_reimbursements', JUDICIAL_TRIP_COLUMNS),
-    readWholeDossierTable('court_financial_disclosure_gifts', JUDICIAL_GIFT_COLUMNS),
-  ]);
-  requireReadableSource(judges, 'Federal judge directory');
-
-  const { fjcMatches, courtPeople } = resolveJudgeKey(judges.rows, people.rows, disc.rows, key);
-  const coverages: JudgeSliceCoverages = {
-    appts: appts.coverage,
-    disc: disc.coverage,
-    // A trip or gift is found through its report, so a failed report read hides both.
-    reimb: disc.coverage.state === 'failed' ? disc.coverage : trips.coverage,
-    gifts: disc.coverage.state === 'failed' ? disc.coverage : gifts.coverage,
-  };
-
+  const { fjcMatches, courtPeople } = await readJudgeCandidates(key);
   if (fjcMatches.length + courtPeople.length > 1) {
     return buildCandidateMatchesDossier(
       spec,
@@ -438,26 +447,43 @@ export async function buildFederalJudgeDossier(
     );
   }
   if (fjcMatches.length === 1) {
+    const [judge] = fjcMatches;
+    const nid = s(judge.nid);
+    const [appts, terms, courts, people] = await Promise.all([
+      readFiledRows(FJC_APPOINTMENTS, [nid]),
+      readFiledRows(FJC_SERVICE_TERMS, [nid]),
+      readWholeDossierTable('fjc_courts', ['court_label_id', 'court_name_raw']),
+      readFiledRows(COURT_PEOPLE, [
+        `fjc:${nid}`,
+        `fjc:${s(judge.jid_raw)}`,
+        `born:${birthKeyOf(fjcNameParts(judge).last, judge.birth_year_raw)}`,
+      ]),
+    ]);
+    const { reports, trips, gifts, coverages } = await readJudgeDisclosures(
+      s(findCourtPersonForFjcJudge(judge, people.rows)?.person_id)
+    );
     return transformFjcJudgeDossier(
       spec,
       rollupMode,
-      fjcMatches[0],
+      judge,
       appts.rows,
       terms.rows,
       people.rows,
-      disc.rows,
+      reports.rows,
       trips.rows,
       gifts.rows,
-      coverages,
-      courts.rows
+      { ...coverages, appts: appts.coverage },
+      courts.rows,
+      reports.summary
     );
   }
   if (courtPeople.length === 1) {
+    const { reports, trips, gifts, coverages } = await readJudgeDisclosures(s(courtPeople[0].person_id));
     return transformCourtPeopleDossier(
       spec,
       rollupMode,
       courtPeople[0],
-      disc.rows,
+      reports.rows,
       trips.rows,
       gifts.rows,
       coverages

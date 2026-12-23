@@ -6,7 +6,7 @@ import { buildHearingLinkTables, resolveHearingLinks } from './hearingLinks.ts';
 import { buildJusticeVotesTable } from './justiceVotes.ts';
 import { justiceSurname } from '../../justiceNames.ts';
 import { joinMemberScorecardRatings } from './memberScorecards.ts';
-import { transformHearingVideoDossier } from './hearingVideoDossier.ts';
+import { describeTranscript, transformHearingVideoDossier } from './hearingVideoDossier.ts';
 import { ALL_ARCHETYPES } from '../../../data/archetypeRegistry.ts';
 import { stripDossierHtml } from '../dossierHelpers.ts';
 import { buildMemberCampaignMoney, principalCommitteeIds } from './memberCampaignMoney.ts';
@@ -189,7 +189,7 @@ test('a hearing dated the last day of the fiscal year shows no date', () => {
 });
 
 test('a hearing that a subcommittee opened is not credited to the full committee', () => {
-  const row = { ...hearing, held_date: '2026-02-24', date_issued: '2026-02-24', body_text: 'The subcommittee met, pursuant to call, at 10 a.m.' };
+  const row = { ...hearing, held_date: '2026-02-24', date_issued: '2026-02-24', ...describeTranscript({ body_text: 'The subcommittee met, pursuant to call, at 10 a.m.' }), package_id: hearing.package_id };
   const links = { committees: [{ code: 'hsif00', name: 'Energy and Commerce Committee' }], billIds: [] };
   const d = transformHearingVideoDossier(hearingSpec, hearing.package_id, 'legal', [row], undefined, links)!;
   assert.match(d.plainSummary, /^On Feb 24, 2026, a subcommittee of the Senate Energy and Commerce Committee held this hearing\./);

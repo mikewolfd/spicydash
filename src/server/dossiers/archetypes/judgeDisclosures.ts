@@ -39,21 +39,30 @@ export interface JudgeDisclosureRecords {
   yearByReportId: Map<string, string>;
 }
 
+export interface ArchiveYears {
+  first: number;
+  last: number;
+}
+
+export function findArchiveYears(disclosureRows: RawDossierRow[]): ArchiveYears | undefined {
+  const years = disclosureRows.map((d) => asOptionalNumber(d.year) ?? 0).filter((y) => y > 0);
+  if (years.length === 0) return undefined;
+  return {
+    first: years.reduce((min, y) => Math.min(min, y)),
+    last: years.reduce((max, y) => Math.max(max, y)),
+  };
+}
+
 function findArchiveGap(
   personId: string | undefined,
-  disclosureRows: RawDossierRow[],
+  archiveYears: ArchiveYears | undefined,
   lastServiceYear: number | undefined
 ): JudgeDisclosureRecords['gap'] {
-  const years = disclosureRows.map((d) => asOptionalNumber(d.year) ?? 0).filter((y) => y > 0);
-  if (years.length > 0 && lastServiceYear !== undefined) {
-    const first = years.reduce((min, y) => Math.min(min, y));
-    const last = years.reduce((max, y) => Math.max(max, y));
-    if (lastServiceYear < first) {
-      return {
-        reason: 'This judge left the bench before the disclosure archive begins',
-        coveredRange: `${first}–${last}`,
-      };
-    }
+  if (archiveYears && lastServiceYear !== undefined && lastServiceYear < archiveYears.first) {
+    return {
+      reason: 'This judge left the bench before the disclosure archive begins',
+      coveredRange: `${archiveYears.first}–${archiveYears.last}`,
+    };
   }
   return personId ? undefined : { reason: 'No financial disclosure record is linked to this judge.' };
 }
@@ -63,7 +72,8 @@ export function collectJudgeDisclosures(
   disclosureRows: RawDossierRow[],
   tripRows: RawDossierRow[],
   giftRows: RawDossierRow[],
-  lastServiceYear?: number
+  lastServiceYear?: number,
+  archiveYears: ArchiveYears | undefined = findArchiveYears(disclosureRows)
 ): JudgeDisclosureRecords {
   const reports = personId
     ? disclosureRows
@@ -79,7 +89,7 @@ export function collectJudgeDisclosures(
       .filter((r) => yearByReportId.has(s(r.financial_disclosure_id)))
       .sort((a, b) => yearOf(b).localeCompare(yearOf(a)));
   return {
-    ...(reports.length === 0 ? { gap: findArchiveGap(personId, disclosureRows, lastServiceYear) } : {}),
+    ...(reports.length === 0 ? { gap: findArchiveGap(personId, archiveYears, lastServiceYear) } : {}),
     reports,
     trips: ownNewestFirst(reportedJudicialTrips(tripRows).entries),
     gifts: ownNewestFirst(reportedJudicialGifts(giftRows).entries),

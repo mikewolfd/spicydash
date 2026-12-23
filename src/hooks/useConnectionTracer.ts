@@ -291,7 +291,7 @@ export function useConnectionTracer({
     const controller = new AbortController();
     setAnalysisLoading(true);
     setAnalysisError(null);
-    fetchGraphNeighborhood(anchorKey, 12, 6)
+    fetchGraphNeighborhood(anchorKey)
       .then((res) => {
         if (controller.signal.aborted) return;
         setAnalysis(res);

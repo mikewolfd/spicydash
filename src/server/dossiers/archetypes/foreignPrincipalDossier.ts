@@ -8,14 +8,12 @@ import { asString as s } from '../../../utils/civicPrimitives.ts';
 import { formatCleanDateToken } from '../../../utils/civicLabelFormatters.ts';
 import { formatCoverageStatDisplay } from '../../../utils/coverageDisplay.ts';
 import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
-import { readRowsByRowGroupKey } from '../../core/parquetSlice.ts';
+import { kindKey, type FiledTable, type LookupTable } from '../../core/lookupFiles.ts';
 import { titleCaseOrg } from '../../insights/core/coreTypes.ts';
-import { logDegradedRead } from '../../logger.ts';
-import { getLiveManifest } from '../../manifestService.ts';
+import { readFiledRows, readKeyedRows } from '../keyedReads.ts';
 import { buildCandidateMatchesDossier } from '../dossierContext.ts';
 import {
   parseDossierSortableDate,
-  readWholeDossierTable,
   requireReadableSource,
   type RawDossierRow,
 } from '../dossierHelpers.ts';
@@ -36,6 +34,41 @@ const lowerText = (value: unknown): string => s(value).toLowerCase();
 
 const clientKey = (registration: unknown, principal: unknown): string =>
   `${s(registration)}::${lowerText(principal)}`;
+
+const principalKeyOf = (row: RawDossierRow): string =>
+  `client:${lowerText(row.principal_name)}|${lowerText(row.country)}`;
+
+export const FOREIGN_PRINCIPALS: FiledTable = {
+  table: 'fara_foreign_principals',
+  keyColumn: 'client',
+  columns: [
+    'source_record_id', 'registration_number', 'principal_name', 'country', 'registration_date',
+    'termination_date', 'relationship_status',
+  ],
+  keysOf: (row) => [
+    s(row.registration_number),
+    kindKey('country', lowerText(row.country)),
+    kindKey('name', lowerText(row.principal_name)),
+    principalKeyOf(row),
+  ],
+  rowsPerFile: 100,
+};
+
+export const FARA_REGISTRANTS: FiledTable = {
+  table: 'fara_registrants',
+  keyColumn: 'registration_number',
+  columns: ['registration_number', 'registrant_name'],
+  keysOf: (row) => [s(row.registration_number)],
+};
+
+export const FARA_FILINGS: LookupTable = {
+  table: 'fara_filings',
+  keyColumn: 'registration_number',
+  columns: [
+    'registration_number', 'document_url', 'document_type', 'stamped_date', 'principal_name',
+    'foreign_principal_observation_id',
+  ],
+};
 
 const isTerminated = (row: RawDossierRow): boolean =>
   Boolean(s(row.termination_date)) || lowerText(row.relationship_status) === 'terminated';
@@ -396,33 +429,24 @@ export function transformForeignPrincipalDossier(
   };
 }
 
-export const FARA_FILING_COLUMNS = [
-  'registration_number',
-  'document_url',
-  'document_type',
-  'stamped_date',
-  'principal_name',
-  'foreign_principal_observation_id',
-];
-
-async function readFilingsOf(
-  registrations: string[]
-): Promise<{ rows: RawDossierRow[]; coverage: CoverageState }> {
-  try {
-    return await readRowsByRowGroupKey<RawDossierRow>(
-      await getLiveManifest(),
-      'fara_filings',
-      'registration_number',
-      registrations,
-      FARA_FILING_COLUMNS
+/** The rows that decide what a key stands for (see `resolveForeignPrincipalScope`). */
+async function readPrincipals(key: string): Promise<RawDossierRow[]> {
+  const read = async (principalKey: string) => {
+    const slice = await readFiledRows(FOREIGN_PRINCIPALS, [principalKey]);
+    requireReadableSource(slice, 'Foreign agent registrations');
+    return slice.rows;
+  };
+  const wanted = key.trim().toLowerCase();
+  const [registration, client] = wanted.split(/::(.*)/s);
+  if (registration && client !== undefined) {
+    const named = (await read(registration)).find(
+      (p) => clientKey(p.registration_number, p.principal_name) === clientKey(registration, client)
     );
-  } catch (err) {
-    logDegradedRead('foreignPrincipalDossier', 'fara_filings', err);
-    return {
-      rows: [],
-      coverage: { state: 'failed', reason: 'Justice Department filings could not be loaded.' },
-    };
+    return named ? read(principalKeyOf(named)) : [];
   }
+  if (/^\d{1,6}$/.test(wanted)) return read(wanted);
+  const ofCountry = await read(`country:${wanted}`);
+  return ofCountry.length > 0 ? ofCountry : read(`name:${wanted}`);
 }
 
 export async function buildForeignPrincipalDossier(
@@ -430,32 +454,22 @@ export async function buildForeignPrincipalDossier(
   key: string,
   rollupMode: RollupMode
 ): Promise<LiveArchetypeDossier | null> {
-  const [principalsSlice, registrantsSlice] = await Promise.all([
-    readWholeDossierTable('fara_foreign_principals', [
-      'source_record_id',
-      'registration_number',
-      'principal_name',
-      'country',
-      'registration_date',
-      'termination_date',
-      'relationship_status',
-    ]),
-    readWholeDossierTable('fara_registrants', ['registration_number', 'registrant_name']),
-  ]);
-  requireReadableSource(principalsSlice, 'Foreign agent registrations');
-
-  const scope = resolveForeignPrincipalScope(principalsSlice.rows, key);
+  const principals = await readPrincipals(key);
+  const scope = resolveForeignPrincipalScope(principals, key);
   if (!scope) return null;
   const registrations = Array.from(
     new Set(scope.rows.map((p) => s(p.registration_number)).filter(Boolean))
   );
-  const filings = await readFilingsOf(registrations);
+  const [registrants, filings] = await Promise.all([
+    readFiledRows(FARA_REGISTRANTS, registrations),
+    readKeyedRows(FARA_FILINGS, registrations),
+  ]);
   return transformForeignPrincipalDossier(
     spec,
     key,
     rollupMode,
-    principalsSlice.rows,
-    registrantsSlice.rows,
+    principals,
+    registrants.rows,
     filings.rows,
     filings.coverage
   );

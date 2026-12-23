@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { GraphEdgeRecord } from '../types/graph.ts';
 import { groupProfileRelationships } from './relationshipGrouping.ts';
+import { paginateEntityRelationships } from './relationshipPages.ts';
 
 function makeEdge(overrides: Partial<GraphEdgeRecord>): GraphEdgeRecord {
   return {
@@ -408,4 +409,36 @@ test('dates show no more than the source knows', () => {
     dates({ relationshipType: 'appointed_to', validFrom: '2013-01-01', validThrough: undefined, datePrecision: 'exact_day' }),
     'Jan 1, 2013'
   );
+});
+
+test('a committee page lists its current chair and ranking member first, and a member page keeps its order', () => {
+  const seat = (name: string, roleDetail: string, validFrom: string, isCurrent = true, committee = 'org:senate') =>
+    makeEdge({
+      relationshipType: 'committee_member', subjectId: `person:${name}`, subjectLabel: name,
+      objectId: committee, objectLabel: committee, roleDetail, validFrom, isCurrent,
+    });
+  const listed = (edges: GraphEdgeRecord[], selfId: string) => {
+    const { relationships } = paginateEntityRelationships({
+      rawAllEdges: edges, canonicalId: selfId, key: selfId, entityTitle: 'X', degreeOf: () => 1,
+    });
+    return {
+      paged: relationships.map((edge) => edge.roleDetail),
+      shown: groupProfileRelationships(relationships, { dossierKey: selfId, graphNodeId: selfId }).map((g) => g.detailSummary),
+    };
+  };
+  const committee = listed([
+    seat('New Member', 'Republican, UT', '2026-01-03'),
+    seat('Vice', 'Vice Chair · Republican, FL', '2025-01-03'),
+    seat('Ranking', 'Ranking Member · Democrat, WA', '2021-01-03'),
+    seat('Leader', 'Chair · Republican, TX', '2013-01-03'),
+    seat('Past', 'Former chair · Democrat, WA', '2021-01-03', false),
+  ], 'org:senate');
+  const order = ['Chair · Republican, TX', 'Ranking Member · Democrat, WA', 'Republican, UT', 'Vice Chair · Republican, FL', 'Former chair · Democrat, WA'];
+  assert.deepEqual(committee, { paged: order, shown: order });
+
+  const member = listed([
+    seat('Ted', 'Chair', '2013-01-03', true, 'org:commerce'),
+    seat('Ted', 'Member', '2025-01-03', true, 'org:rules'),
+  ], 'person:Ted');
+  assert.deepEqual(member, { paged: ['Member', 'Chair'], shown: ['Member', 'Chair'] });
 });

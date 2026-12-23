@@ -340,6 +340,9 @@ export async function readFullTableColumns<T extends Record<string, unknown>>(
   };
 }
 
+/** Some tables come in hundreds of small row groups, which take minutes to fetch one by one. */
+const ROWS_READ_AT_ONCE = 50_000;
+
 /**
  * Passes every row of a table to `visit`, one row group after another, so a table too
  * large to hold as rows can be reduced to an index. Nothing is cached here.
@@ -356,14 +359,25 @@ export async function scanReleaseTable(
   const parts = await openReleaseTableParts(manifest, tableName);
   for (const part of parts) {
     let rowStart = 0;
+    let waiting: Promise<Record<string, unknown>[]>[] = [];
+    let waitingRows = 0;
+    const visitWaiting = async (): Promise<void> => {
+      for (const rows of await Promise.all(waiting)) visit(rows);
+      waiting = [];
+      waitingRows = 0;
+    };
     for (const group of part.meta.row_groups) {
-      const rowEnd = rowStart + Number(group.num_rows);
+      const groupRows = Number(group.num_rows);
+      if (waitingRows + groupRows > ROWS_READ_AT_ONCE) await visitWaiting();
+      const rowEnd = rowStart + groupRows;
       const dates = group.columns.find((c) => c.meta_data?.path_in_schema.join('.') === older?.dateColumn);
       const lastDay = formatIsoDate(dates?.meta_data?.statistics?.max_value);
       const isOlder = older !== undefined && lastDay !== '' && lastDay < older.before;
-      visit(await readPartRange([part], isOlder ? olderColumns : columns, rowStart, rowEnd));
+      waiting.push(readPartRange([part], isOlder ? olderColumns : columns, rowStart, rowEnd));
+      waitingRows += groupRows;
       rowStart = rowEnd;
     }
+    await visitWaiting();
   }
 }
 

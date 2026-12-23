@@ -9,6 +9,7 @@ import { normalizeEntityMatchText, type EntityGraphMatchCandidate } from './enti
 import { formatNominationRecordLabel } from './federalAgencyProfile.ts';
 import { formatRelationshipLabel } from './formatters.ts';
 import { knownIsoDate } from './recordDates.ts';
+import { leaderRank } from './relationshipGrouping.ts';
 
 /** True for an endpoint that the source names only by a number or a hash. */
 export function isOpaqueEndpointId(val: string): boolean {
@@ -67,7 +68,7 @@ function counterpartOf(edge: GraphEdgeRecord, selfId: string): { id: string; lab
     : { id: edge.objectId, label: edge.objectLabel };
 }
 
-/** Named, current, recent and well-connected records first. */
+/** Named, current, recent and well-connected records first. A committee's leaders come before its members. */
 function sortRelationships<T extends GraphEdgeRecord>(
   edges: T[],
   selfId: string,
@@ -76,10 +77,12 @@ function sortRelationships<T extends GraphEdgeRecord>(
   const unnamedEnds = (e: GraphEdgeRecord) =>
     Number(isOpaqueEndpointId(e.subjectLabel)) + Number(isOpaqueEndpointId(e.objectLabel));
   const dateOf = (e: GraphEdgeRecord) => e.validFrom || e.validThrough || '';
+  const rankOf = (e: GraphEdgeRecord) => leaderRank(e, e.objectId.trim().toLowerCase() === selfId);
   return [...edges].sort(
     (a, b) =>
       unnamedEnds(a) - unnamedEnds(b) ||
       Number(Boolean(b.isCurrent)) - Number(Boolean(a.isCurrent)) ||
+      rankOf(a) - rankOf(b) ||
       dateOf(b).localeCompare(dateOf(a)) ||
       degreeOf(counterpartOf(b, selfId).id) - degreeOf(counterpartOf(a, selfId).id) ||
       a.subjectLabel.localeCompare(b.subjectLabel)

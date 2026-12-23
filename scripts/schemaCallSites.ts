@@ -279,7 +279,8 @@ export class CallSiteScanner {
     const declared = nodeList(param.fn, 'params')[param.index];
     const value = args[param.index] ?? (declared?.type === 'AssignmentPattern' ? nodeField(declared, 'right') : null);
     if (!value) return unknown('an argument is missing');
-    return this.namesAlong(this.registryItems(source, value) ?? [{ source, node: value }], param.path);
+    const entries = this.registryItems(source, value);
+    return entries ? this.namesAlong(entries, param.path) : this.namesUnder(source, value, param.path);
   }
 
   /**
@@ -411,7 +412,11 @@ export class CallSiteScanner {
       path.unshift(key);
       object = unwrapExpression(nodeField(object, 'object'));
     }
-    if (!object) return unknown(`"${this.text(source, node)}" cannot be read`);
+    return object ? this.namesUnder(source, object, path) : unknown(`"${this.text(source, node)}" cannot be read`);
+  }
+
+  /** The names at `path` inside a loop variable, a parameter or a constant object. */
+  private namesUnder(source: Source, object: AstNode, path: string[]): Names {
     const items = this.loopItems(source, object);
     if (items) return this.namesAlong(items, path);
     const bound = this.boundParameter(object, identifierName(object) ?? '');

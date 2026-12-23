@@ -292,6 +292,13 @@ function buildGroupDateSummary(edges: GraphEdgeRecord[]): string {
   return edges.some(isCurrentRole) ? 'Current' : 'Undated';
 }
 
+/** On a committee's own page, 0 for its current chair, 1 for its ranking member and 2 for everyone else. */
+export function leaderRank(edge: GraphEdgeRecord, isCommitteePage: boolean): number {
+  if (!isCommitteePage || edge.relationshipType !== 'committee_member' || !edge.isCurrent) return 2;
+  if (/^chair/i.test(edge.roleDetail ?? '')) return 0;
+  return /^ranking member/i.test(edge.roleDetail ?? '') ? 1 : 2;
+}
+
 /**
  * Groups raw relationship edges by connected person or organization so repeated
  * filings, multi-year testimonies, or overlapping roles appear as one scannable
@@ -349,6 +356,7 @@ export function groupProfileRelationships(
   }
 
   const grouped: GroupedRelationship[] = [];
+  const ranks = new Map<string, number>();
 
   for (const bucket of buckets.values()) {
     const roleMap = new Map<string, GroupedRoleSummary>();
@@ -428,6 +436,7 @@ export function groupProfileRelationships(
     const { summary: detailSummary, extraCount: extraDetailCount } =
       deduplicateDetails(allDetails);
 
+    ranks.set(bucket.groupKey, Math.min(...bucket.edges.map((x) => leaderRank(x.edge, x.selfSide === 'object'))));
     grouped.push({
       groupKey: bucket.groupKey,
       counterpartId: bucket.counterpartId,
@@ -447,6 +456,8 @@ export function groupProfileRelationships(
 
   return grouped.sort((a, b) => {
     if (a.hasCurrent !== b.hasCurrent) return a.hasCurrent ? -1 : 1;
+    const byRank = ranks.get(a.groupKey)! - ranks.get(b.groupKey)!;
+    if (byRank !== 0) return byRank;
     if (b.latestDate !== a.latestDate) return b.latestDate.localeCompare(a.latestDate);
     if (b.totalRecords !== a.totalRecords) return b.totalRecords - a.totalRecords;
     return a.counterpartLabel.localeCompare(b.counterpartLabel);

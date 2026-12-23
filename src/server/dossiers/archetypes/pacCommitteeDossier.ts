@@ -17,8 +17,9 @@ import {
 import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
 import type { CoverageState } from '../../../types/coverage.ts';
 import { formatUsdCompact } from '../../../utils/formatters.ts';
+import { kindKey, type FiledTable } from '../../core/lookupFiles.ts';
 import { requireReadableSource, withAsOfDate, type RawDossierRow } from '../dossierHelpers.ts';
-import { readCompleteDossierTable, readRequiredDossierTable } from '../fullTableReads.ts';
+import { readFiledRows } from '../keyedReads.ts';
 import { countCoverage, isUnreadCoverage, sumReported } from '../reportedValues.ts';
 import { readFecProfiles } from './fecProfiles.ts';
 import { buildSameNameChoicesDossier } from '../sameNameChoices.ts';
@@ -143,15 +144,36 @@ function groupSpendingByCycle(rows: RawDossierRow[]): CycleSpending[] {
   return Array.from(byCycle.values()).sort((a, b) => n(b.cycle) - n(a.cycle));
 }
 
+/** The source follows a chosen set of candidates, so it never holds a group's full spending. */
+const countCandidates = (rows: RawDossierRow[]): number =>
+  new Set(rows.map((r) => s(r.candidate_id || r.candidate_name)).filter(Boolean)).size;
+
+export const OUTSIDE_SPENDING: FiledTable<number> = {
+  table: 'fec_outside_spending_spenders',
+  keyColumn: 'spender_id',
+  columns: [
+    'spender_id', 'spender_name', 'candidate_id', 'candidate_name', 'support_oppose', 'total', 'source_cycle',
+  ],
+  keysOf: (row) => [s(row.spender_id)],
+  summarize: countCandidates,
+};
+
+export const FEC_COMMITTEES: FiledTable = {
+  table: 'fec_committees',
+  keyColumn: 'committee',
+  columns: [
+    'committee_id', 'name', 'committee_type_full', 'designation_full', 'state', 'treasurer_name', 'last_file_date',
+  ],
+  keysOf: (row) => [s(row.committee_id), kindKey('name', s(row.name))],
+};
+
 function buildOutsideSpendingSection(
   rows: RawDossierRow[],
-  allRows: RawDossierRow[],
+  candidatesCovered: number,
   coverage?: CoverageState
 ): CommitteeEnrichment {
   const cycles = groupSpendingByCycle(rows);
   const total = cycles.reduce((acc, c) => acc + c.total, 0);
-  // The source follows a chosen set of candidates, so this is never a group's full spending.
-  const candidatesCovered = new Set(allRows.map((r) => s(r.candidate_id || r.candidate_name)).filter(Boolean)).size;
   const scopeNote = `Counts only spending on the ${candidatesCovered.toLocaleString('en-US')} federal candidates this source follows. The group may have spent more on others.`;
   return {
     tables: [
@@ -220,7 +242,8 @@ export function transformPacCommitteeEnrichment(
   spenderRows: RawDossierRow[],
   profileRows: RawDossierRow[],
   profilesCoverage?: CoverageState,
-  spendersCoverage?: CoverageState
+  spendersCoverage?: CoverageState,
+  candidatesCovered = countCandidates(spenderRows)
 ): CommitteeEnrichment {
   const committeeId = (opts.fecCommitteeId ?? '').trim().toUpperCase();
   const finance = matchCommitteeRows(profileRows, 'entity_id', 'entity_name', committeeId, opts.name);
@@ -230,7 +253,7 @@ export function transformPacCommitteeEnrichment(
       ? buildFinanceSection(finance, profilesCoverage)
       : buildUnreadSection('FEC receipts', profilesCoverage),
     spending.length > 0
-      ? buildOutsideSpendingSection(spending, spenderRows, spendersCoverage)
+      ? buildOutsideSpendingSection(spending, candidatesCovered, spendersCoverage)
       : buildUnreadSection('Outside spending', spendersCoverage),
   ];
   return {
@@ -245,13 +268,11 @@ export async function enrichPacCommitteeDossier(opts: {
   fecCommitteeId: string;
 }): Promise<CommitteeEnrichment & { requireSources: () => void }> {
   const [spenders, profiles] = await Promise.all([
-    readCompleteDossierTable('fec_outside_spending_spenders', [
-      'spender_id', 'spender_name', 'candidate_id', 'candidate_name', 'support_oppose', 'total', 'source_cycle',
-    ]),
+    readFiledRows(OUTSIDE_SPENDING, [opts.fecCommitteeId]),
     readFecProfiles([opts.fecCommitteeId]),
   ]);
   return {
-    ...transformPacCommitteeEnrichment(opts, spenders.rows, profiles.rows, profiles.coverage, spenders.coverage),
+    ...transformPacCommitteeEnrichment(opts, spenders.rows, profiles.rows, profiles.coverage, spenders.coverage, spenders.summary),
     /** Throws when one of the two tables could not be read, so that "nothing found" is not certain. */
     requireSources: () => {
       requireReadableSource(spenders, 'FEC outside spending');
@@ -297,21 +318,11 @@ export async function buildPacCommitteeDossier(
 ): Promise<LiveArchetypeDossier | null> {
   const trimmed = key.trim();
   const upper = trimmed.toUpperCase();
-  const lower = trimmed.toLowerCase();
   const isFecId = FEC_COMMITTEE_ID_RE.test(upper);
 
-  const { rows: committees } = await readRequiredDossierTable('FEC committee list', 'fec_committees', [
-    'committee_id',
-    'name',
-    'committee_type_full',
-    'designation_full',
-    'state',
-    'treasurer_name',
-    'last_file_date',
-  ]);
-  const matches = isFecId
-    ? committees.filter((c) => s(c.committee_id).toUpperCase() === upper)
-    : committees.filter((c) => s(c.name).toLowerCase() === lower);
+  const committees = await readFiledRows(FEC_COMMITTEES, [isFecId ? upper : `name:${trimmed}`]);
+  requireReadableSource(committees, 'FEC committee list');
+  const matches = committees.rows;
   if (matches.length > 1) return buildCommitteeChoices(spec, rollupMode, trimmed, matches);
   const matched = matches[0];
   if (!matched && !isFecId) return null;

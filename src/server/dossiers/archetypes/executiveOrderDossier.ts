@@ -4,31 +4,34 @@ import type {
   RollupMode,
 } from '../../../types/navigation.ts';
 import type { LiveArchetypeDossier } from '../../../types/entities.ts';
+import { asRawString } from '../../../utils/civicPrimitives.ts';
 import {
   extractExecutiveOrderReferences,
   parseExecutiveOrderMetadata,
   parseExecutiveOrderSections,
 } from '../../../utils/executiveOrderParser.ts';
 import { parseExecutiveOrderRenditions } from '../../../utils/officialUrlComposer.ts';
-import { getExecutiveOrderArchive } from '../../graph/eoArchive.ts';
+import { EXECUTIVE_ORDERS, transformExecutiveOrderRows } from '../../graph/eoArchive.ts';
 import type {
   ExecutiveOrderArchiveRow,
   RefspecAgencyRow,
 } from '../../graph/graphTypes.ts';
-import { buildStaleDataNotice } from '../../graph/staleFallback.ts';
+import { readFiledRows } from '../keyedReads.ts';
+import { requireReadableSource } from '../dossierHelpers.ts';
 import {
   buildCandidateMatchesDossier,
   buildNotFoundDossier,
   type ArchetypeDossierContext,
 } from '../dossierContext.ts';
 
+const orderNumberOf = (key: string): string =>
+  key.replace(/^(?:Executive\s+Order|E\.?O\.?)[\s-]*(?:No\.?\s*)?/i, '').trim();
+
 export function matchExecutiveOrderByKey(
   orders: ExecutiveOrderArchiveRow[],
   key: string
 ): { matched: ExecutiveOrderArchiveRow | undefined; cleanedNum: string } {
-  const cleanedNum = key
-    .replace(/^(?:Executive\s+Order|E\.?O\.?)[\s-]*(?:No\.?\s*)?/i, '')
-    .trim();
+  const cleanedNum = orderNumberOf(key);
   const lowerKey = key.toLowerCase();
 
   // A correction notice can carry the order's number; the longest text is the order itself.
@@ -62,7 +65,6 @@ export function assembleExecutiveOrderDossier(
   key: string,
   rollupMode: RollupMode,
   matched: ExecutiveOrderArchiveRow,
-  eoArchive: { stale: boolean; asOf: string | null },
   agencies: RefspecAgencyRow[]
 ): LiveArchetypeDossier {
   const eoNum = matched.eoNumber;
@@ -164,14 +166,6 @@ export function assembleExecutiveOrderDossier(
     pubDate ? `Published ${pubDate}` : '',
   ].filter(Boolean);
 
-  const eoStaleData = buildStaleDataNotice([
-    {
-      label: 'Executive Orders archive',
-      stale: eoArchive.stale,
-      asOf: eoArchive.asOf,
-    },
-  ]);
-
   return {
     key: eoNum || docNum || key,
     archetype,
@@ -187,7 +181,6 @@ export function assembleExecutiveOrderDossier(
     notableTwoHopPaths: [],
     precomputedTrails: [],
     conflictCount: 0,
-    ...(eoStaleData ? { staleData: eoStaleData } : {}),
     plainSummary:
       parsedSections.leadSummary ||
       `${eoNum ? `Executive Order ${eoNum}` : 'This executive order'} was signed${president ? ` by President ${president}` : ''}${signingDate ? ` on ${signingDate}` : ''}${pubDate ? ` and published in the Federal Register on ${pubDate}` : ''}.`,
@@ -225,17 +218,27 @@ export function assembleExecutiveOrderDossier(
   };
 }
 
+/** Every order that a number, document number or title could mean, each with its corrections. */
+async function readOrders(key: string): Promise<ExecutiveOrderArchiveRow[]> {
+  const read = async (keys: string[]) => {
+    const slice = await readFiledRows(EXECUTIVE_ORDERS, keys);
+    requireReadableSource(slice, 'Executive orders');
+    return slice.rows;
+  };
+  const named = await read([...new Set([orderNumberOf(key), key.trim(), `title:${key.trim()}`])]);
+  const numbers = [...new Set(named.map((row) => asRawString(row.executive_order_number)).filter(Boolean))];
+  const unnumbered = named.filter((row) => !asRawString(row.executive_order_number));
+  return transformExecutiveOrderRows([...(await read(numbers)), ...unnumbered]);
+}
+
 export async function buildExecutiveOrderDossier(
   ctx: ArchetypeDossierContext
 ): Promise<LiveArchetypeDossier> {
   const { spec, archetype, key, rollupMode, data } = ctx;
-  const eoArchive = await getExecutiveOrderArchive();
-  const { matched } = matchExecutiveOrderByKey(eoArchive.rows, key);
+  const orders = await readOrders(key);
+  const { matched } = matchExecutiveOrderByKey(orders, key);
   if (!matched) {
-    if (eoArchive.failed) {
-      throw new Error('Executive Orders archive could not be read');
-    }
-    const sameTitle = findExecutiveOrdersByTitle(eoArchive.rows, key);
+    const sameTitle = findExecutiveOrdersByTitle(orders, key);
     if (sameTitle.length === 0) return buildNotFoundDossier(spec, key, rollupMode);
     return buildCandidateMatchesDossier(
       spec,
@@ -255,7 +258,6 @@ export async function buildExecutiveOrderDossier(
     key,
     rollupMode,
     matched,
-    eoArchive,
     data.agencies
   );
 }

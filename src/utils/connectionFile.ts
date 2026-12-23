@@ -2,9 +2,10 @@
  * Every published relationship in one compact file, for the connection finder. Names and types
  * are written once and relationships point to them, because the plain list is many times larger.
  */
-import type { GraphEdgeRecord } from '../types/graph.ts';
+import type { GraphEdgeRecord, GraphNeighborhoodAnalysis } from '../types/graph.ts';
 import type { CivicDestination, EntityArchetypeId } from '../types/navigation.ts';
 import { buildCsrGraphIndex, type CsrGraphIndex } from './csrGraphIndex.ts';
+import { shardOf } from './siteData.ts';
 
 /** The parts of a relationship that repeat, as places in `ConnectionFile.words`. */
 const WORD_FIELDS = [
@@ -134,4 +135,39 @@ export function indexConnections(file: ConnectionFile): ConnectionIndex {
         : { kind: 'none' };
     },
   };
+}
+
+/** Page of each record named in an answer, by record ID. `kind: 'none'` means it has no page. */
+export function destinationsOf(index: ConnectionIndex, ids: Iterable<string>): Record<string, CivicDestination> {
+  return Object.fromEntries(Array.from(new Set(ids), (id) => [id, index.destinationOf(id)]));
+}
+
+/** The connections of several records, by record ID in lower case. Every ID with a relationship is in its file. */
+export type NeighborhoodFile = Record<string, GraphNeighborhoodAnalysis>;
+
+const NEIGHBORHOOD_FILES = 8192;
+
+export const neighborhoodFileOf = (id: string): string =>
+  `neighborhoods/${shardOf(id.toLowerCase(), NEIGHBORHOOD_FILES)}`;
+
+/** What the connection section of a record page shows before the reader asks for more. */
+export function describeNeighborhood(index: ConnectionIndex, id: string): GraphNeighborhoodAnalysis {
+  const analysis = index.graph.analyzeNeighborhood(id, { maxLinks: 12, maxKeystones: 6 });
+  const nodes = [
+    ...analysis.strongestLinks.flatMap((link) => [link.target, ...link.bridges]),
+    ...analysis.keystoneBridges.flatMap((bridge) => [bridge.node, ...bridge.topConnections]),
+  ];
+  return { ...analysis, destinations: destinationsOf(index, nodes.map((node) => node.id)) };
+}
+
+/** One file after another, because together they are far larger than the relationships themselves. */
+export function* packNeighborhoods(file: ConnectionFile): Generator<[name: string, content: NeighborhoodFile]> {
+  const index = indexConnections(file);
+  const idsByFile = new Map(
+    Array.from({ length: NEIGHBORHOOD_FILES }, (_, n): [string, string[]] => [`neighborhoods/${n.toString(16).padStart(4, '0')}`, []])
+  );
+  for (const id of file.ids) idsByFile.get(neighborhoodFileOf(id))?.push(id);
+  for (const [name, ids] of idsByFile) {
+    yield [name, Object.fromEntries(ids.map((id) => [id.toLowerCase(), describeNeighborhood(index, id)]))];
+  }
 }

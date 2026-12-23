@@ -9,13 +9,29 @@ import {
 } from '../../../utils/civicPrimitives.ts';
 import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
 import { formatUsdCompact } from '../../../utils/formatters.ts';
-import { readRowsByRowGroupKey } from '../../core/parquetSlice.ts';
-import { logDegradedRead } from '../../logger.ts';
-import { getLiveManifest } from '../../manifestService.ts';
+import type { LookupTable } from '../../core/lookupFiles.ts';
 import { buildNotFoundDossier } from '../dossierContext.ts';
 import { requireReadableSource, type RawDossierRow } from '../dossierHelpers.ts';
+import { readKeyedRows } from '../keyedReads.ts';
 import { formatReportedCount, isUnreadCoverage, sumReported } from '../reportedValues.ts';
 import { fmtReportedUsd, reportedAmounts } from '../../reportedText.ts';
+
+export const MEDICARE_PROVIDERS: LookupTable = {
+  table: 'cms_medicare_provider',
+  keyColumn: 'npi',
+  columns: [
+    'npi', 'last_or_organization_name', 'first_name', 'specialty', 'city', 'state',
+    'beneficiaries', 'services', 'medicare_payment_usd', 'benefit_year',
+  ],
+};
+export const INDUSTRY_PAYMENTS: LookupTable = {
+  table: 'cms_open_payments_summaries',
+  keyColumn: 'npi',
+  columns: [
+    'npi', 'program_year', 'name', 'recipient_type', 'state',
+    'general_amount_usd', 'research_amount_usd', 'associated_research_amount_usd',
+  ],
+};
 
 /** Reads a 10-digit National Provider Identifier, or null when the key is anything else. */
 export function parseNpi(key: string): string | null {
@@ -249,23 +265,6 @@ export function transformHealthcareProviderDossier(
   };
 }
 
-async function readRowsForNpi(
-  tableName: string,
-  npi: string,
-  columns: string[]
-): Promise<{ rows: RawDossierRow[]; coverage: CoverageState }> {
-  try {
-    const manifest = await getLiveManifest();
-    return await readRowsByRowGroupKey<RawDossierRow>(manifest, tableName, 'npi', [npi], columns);
-  } catch (err) {
-    logDegradedRead('healthcareProviderDossier', tableName, err);
-    return {
-      rows: [],
-      coverage: { state: 'failed', reason: 'This source could not be read right now.' },
-    };
-  }
-}
-
 export async function buildHealthcareProviderDossier(
   spec: ArchetypeSpec,
   key: string,
@@ -281,14 +280,8 @@ export async function buildHealthcareProviderDossier(
     };
   }
   const [medicare, industry] = await Promise.all([
-    readRowsForNpi('cms_medicare_provider', npi, [
-      'npi', 'last_or_organization_name', 'first_name', 'specialty', 'city', 'state',
-      'beneficiaries', 'services', 'medicare_payment_usd', 'benefit_year',
-    ]),
-    readRowsForNpi('cms_open_payments_summaries', npi, [
-      'npi', 'program_year', 'name', 'recipient_type', 'state',
-      'general_amount_usd', 'research_amount_usd', 'associated_research_amount_usd',
-    ]),
+    readKeyedRows(MEDICARE_PROVIDERS, [npi]),
+    readKeyedRows(INDUSTRY_PAYMENTS, [npi]),
   ]);
   if (medicare.rows.length === 0 && industry.rows.length === 0) {
     requireReadableSource(medicare, 'Medicare provider payments');

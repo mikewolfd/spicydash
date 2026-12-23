@@ -14,11 +14,11 @@ import {
 import { formatCleanDateToken } from '../../../utils/civicLabelFormatters.ts';
 import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
 import { formatUsdCompact } from '../../../utils/formatters.ts';
+import type { FiledTable } from '../../core/lookupFiles.ts';
 import { readRowsByRowGroupKey } from '../../core/parquetSlice.ts';
 import { logDegradedRead } from '../../logger.ts';
 import { getLiveManifest } from '../../manifestService.ts';
 import {
-  
   readWholeDossierTable,
   type DossierSliceResult,
   type RawDossierRow,
@@ -31,8 +31,20 @@ import {
 import { NOT_REPORTED, reportedAmounts } from '../../reportedText.ts';
 import { LOBBYING_TABLE, readCompanyLobbying } from './companyLobbying.ts';
 import { normalizeLegalName } from './legalNames.ts';
+import { readFiledRows } from '../keyedReads.ts';
+import { findMeetingLogSpan, OIRA_MEETINGS, type MeetingLogSpan } from './oiraMeetings.ts';
 
 const MAX_ROWS_SHOWN = 30;
+
+const cikOf = (raw: unknown): string => s(raw).replace(/^0+/, '');
+
+export const SEC_FILINGS: FiledTable = {
+  table: 'sec_filings',
+  keyColumn: 'cik',
+  columns: ['cik', 'accession', 'form', 'filing_date', 'filing_url'],
+  keysOf: (row) => [cikOf(row.cik)],
+  rowsPerFile: 50,
+};
 
 export const COMPANY_KINDS: ReadonlySet<string> = new Set([
   'sec_registrant',
@@ -62,16 +74,15 @@ interface CorporateCoverage {
   meetings?: CoverageState;
 }
 
-/** First and last non-empty date of the whole loaded file, not only the matched rows. */
+const spanLabel = ({ first, last }: MeetingLogSpan): string => (first === last ? first : `${first} to ${last}`);
+
+/** First and last non-empty date of the rows. */
 function describeDateSpan(rows: RawDossierRow[], column: string): string {
   const dates = rows
     .map((row) => s(row[column]).slice(0, 10))
     .filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d))
     .sort();
-  if (dates.length === 0) return '';
-  const first = dates[0];
-  const last = dates[dates.length - 1];
-  return first === last ? first : `${first} to ${last}`;
+  return dates.length > 0 ? spanLabel({ first: dates[0], last: dates[dates.length - 1] }) : '';
 }
 
 function countDistinct(rows: RawDossierRow[], column: string): number {
@@ -89,10 +100,10 @@ function buildSecFilings(
   secRows: RawDossierRow[],
   coverage?: CoverageState
 ): Partial<CorporateEnrichment> {
-  const cik = (identity.secCik ?? '').replace(/^0+/, '').trim();
+  const cik = cikOf(identity.secCik);
   if (!cik) return {};
   const matches = secRows
-    .filter((f) => s(f.cik).replace(/^0+/, '') === cik)
+    .filter((f) => cikOf(f.cik) === cik)
     .sort((a, b) => s(b.filing_date).localeCompare(s(a.filing_date)));
   if (matches.length === 0) return {};
 
@@ -230,6 +241,7 @@ function buildFederalAwards(
 function buildReviewMeetings(
   identity: CorporateIdentity,
   meetingRows: RawDossierRow[],
+  logSpan: MeetingLogSpan | null,
   coverage?: CoverageState
 ): Partial<CorporateEnrichment> {
   const wanted = normalizeLegalName(identity.name);
@@ -239,7 +251,7 @@ function buildReviewMeetings(
     .sort((a, b) => s(b.meeting_date).localeCompare(s(a.meeting_date)));
   if (matches.length === 0) return {};
 
-  const span = describeDateSpan(meetingRows, 'meeting_date');
+  const span = logSpan && spanLabel(logSpan);
   return {
     tables: [
       {
@@ -297,13 +309,14 @@ export function transformCorporateFamilyEnrichment(
   awardRows: RawDossierRow[],
   meetingRows: RawDossierRow[],
   coverage?: CorporateCoverage,
-  awardTotals?: AwardTotalsRead
+  awardTotals?: AwardTotalsRead,
+  meetingLogSpan: MeetingLogSpan | null = findMeetingLogSpan(meetingRows)
 ): CorporateEnrichment {
   const parts: Partial<CorporateEnrichment>[] = [
     ...(awardTotals ? [buildFederalAwardTotals(identity.uei ?? '', awardTotals)] : []),
     buildSecFilings(identity, secRows, coverage?.sec),
     buildFederalAwards(identity, awardRows, coverage?.awards),
-    buildReviewMeetings(identity, meetingRows, coverage?.meetings),
+    buildReviewMeetings(identity, meetingRows, meetingLogSpan, coverage?.meetings),
   ];
   return {
     tables: parts.flatMap((p) => p.tables ?? []),
@@ -362,17 +375,10 @@ export async function enrichCorporateFamilyDossier(
   const uei = (identity.uei ?? '').trim().toUpperCase();
   const [secSlice, awardsSlice, meetingsSlice, awardTotals, lobbying] = await Promise.all([
     identity.secCik
-      ? readWholeDossierTable('sec_filings', ['cik', 'accession', 'form', 'filing_date', 'filing_url'])
+      ? readFiledRows(SEC_FILINGS, [cikOf(identity.secCik)])
       : skipped,
     uei ? readAwards(uei) : skipped,
-    readWholeDossierTable('oira_meetings', [
-      'rin',
-      'meeting_date',
-      'meeting_status',
-      'requestor_name',
-      'requestor_organization',
-      'title',
-    ]),
+    readFiledRows(OIRA_MEETINGS, [`org:${normalizeLegalName(identity.name)}`]),
     uei ? readFederalAwardTotals(uei) : undefined,
     identity.isLobbyingFirm ? undefined : readLobbying(identity.name),
   ]);
@@ -387,7 +393,8 @@ export async function enrichCorporateFamilyDossier(
       awards: awardsSlice.coverage,
       meetings: meetingsSlice.coverage,
     },
-    awardTotals
+    awardTotals,
+    meetingsSlice.summary
   );
   return {
     tables: [...(lobbying?.tables ?? []), ...enrichment.tables],

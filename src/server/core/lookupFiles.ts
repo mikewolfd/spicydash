@@ -6,6 +6,7 @@
  * Each lookup names the source files it was made from. When the catalog has newer ones, pages
  * read the source itself until the next build, so an old copy is never shown as the current one.
  */
+import type { CoverageState } from '../../types/coverage.ts';
 import { asString } from '../../utils/civicPrimitives.ts';
 import { isNotFound, loadSiteFile, shardOf } from '../../utils/siteData.ts';
 import { logDegradedRead } from '../logger.ts';
@@ -15,15 +16,35 @@ type Row = Record<string, unknown>;
 export interface LookupTable {
   table: string;
   keyColumn: string;
+  /** Columns to read from the source. */
   columns: string[];
+  /** For rows that are too large to publish: what a page needs from each one. */
+  shape?: { columns: string[]; of: (row: Row) => Row };
+  /** For a key that brings a page rows from many files, which then have to be small. */
+  rowsPerFile?: number;
 }
 
-export interface PublishedLookup extends LookupTable {
+/**
+ * A table small enough to be read whole when the build has no lookup of its current version.
+ * Its keys are worked out from each row, and `keyColumn` only names the lookup.
+ */
+export interface FiledTable<Summary = undefined> extends LookupTable {
+  keysOf: (row: Row) => string[];
+  /** What pages say about the table as a whole, such as the years it covers. */
+  summarize?: (rows: Row[]) => Summary;
+  /** For a table of millions of rows, of which pages show only the newest. */
+  lastRows?: number;
+}
+
+export interface PublishedLookup extends Pick<LookupTable, 'table' | 'keyColumn' | 'columns'> {
   /** Addresses of the source files. A new version of a table has new ones. */
   sources: string[];
   totalRows: number;
   files: number;
   congressRange: { minCongress: number; maxCongress: number } | null;
+  /** How much of the table was read, and its summary. Only for a `FiledTable`. */
+  coverage?: CoverageState;
+  summary?: unknown;
 }
 
 /** One file of a lookup: the values of each row, in the order of the lookup's columns. */
@@ -122,19 +143,33 @@ export async function readLookupRows(
     .map((values) => Object.fromEntries(columns.map((column, i) => [column, unpackValue(values[positions[i]])])));
 }
 
+/** A key that says what kind of value it is, or none for an empty value, which many rows would share. */
+export const kindKey = (kind: string, value: string): string => (value ? `${kind}:${value}` : '');
+
+/** The keys that a row is filed under, each once and in lower case. */
+export function lookupKeysOf(lookup: LookupTable | FiledTable<unknown>, row: Row): Set<string> {
+  const keys = 'keysOf' in lookup ? lookup.keysOf(row) : [asString(row[lookup.keyColumn])];
+  return new Set(keys.filter(Boolean).map((key) => key.toLowerCase()));
+}
+
 /** Files rows by key. Rows without a key cannot be looked up and are left out. */
-export function createLookupFiler(lookup: LookupTable, files: number) {
+export function createLookupFiler(lookup: LookupTable | FiledTable<unknown>, files: number) {
   const contents = new Map<string, LookupFile>();
+  const { columns, of: shapeRow } = lookup.shape ?? { columns: lookup.columns, of: (row: Row) => row };
   return {
     contents,
     add(rows: Row[]): void {
       for (const row of rows) {
-        const key = asString(row[lookup.keyColumn]).toLowerCase();
-        if (!key) continue;
-        const name = lookupFileOf({ ...lookup, files }, key);
-        const file = contents.get(name) ?? {};
-        contents.set(name, file);
-        (file[key] ??= []).push(lookup.columns.map((column) => packValue(row[column])));
+        const keys = lookupKeysOf(lookup, row);
+        if (keys.size === 0) continue;
+        const shaped = shapeRow(row);
+        const values = columns.map((column) => packValue(shaped[column]));
+        for (const key of keys) {
+          const name = lookupFileOf({ ...lookup, files }, key);
+          const file = contents.get(name) ?? {};
+          contents.set(name, file);
+          (file[key] ??= []).push(values);
+        }
       }
     },
   };

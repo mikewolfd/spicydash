@@ -16,8 +16,9 @@ import {
   US_STATE_BY_ABBR,
   type ParsedDistrictQuery,
 } from '../../../utils/districtParser.ts';
+import type { FiledTable } from '../../core/lookupFiles.ts';
 import { requireReadableSource, type RawDossierRow } from '../dossierHelpers.ts';
-import { readCompleteDossierTable } from '../fullTableReads.ts';
+import { readFiledRows } from '../keyedReads.ts';
 import {
   buildPlaceMembersTable,
   findRepresentative,
@@ -29,6 +30,8 @@ import { countCoverage, isUnreadCoverage } from '../reportedValues.ts';
 import {
   buildElectionTable,
   describeElectionYears,
+  findElectionYears,
+  type ElectionYears,
   readElectionResults,
   type PlaceElectionResult,
 } from './placeElections.ts';
@@ -62,6 +65,52 @@ function isInPlace(place: ParsedDistrictQuery, state: string, rawDistrict: strin
 function stateOfFips(fips: string): string {
   return Object.entries(US_STATE_BY_ABBR).find(([, meta]) => meta.fips === fips)?.[0] ?? '';
 }
+
+/** Each row belongs to its state, and to its district when it names one. */
+function placeKeysOf(state: unknown, district: unknown): string[] {
+  const abbr = s(state).toUpperCase();
+  return [abbr, normalizeCongressionalDistrictKey(abbr, s(district))?.key ?? ''];
+}
+
+export const PLACE_CENSUS: FiledTable = {
+  table: 'census_acs_congressional_district_observations',
+  keyColumn: 'place',
+  columns: [
+    'dataset', 'vintage', 'congressional_district', 'district_geoid', 'name', 'measure', 'unit', 'estimate', 'margin_of_error',
+  ],
+  keysOf: (row) => placeKeysOf(stateOfFips(s(row.district_geoid).slice(0, 2)), row.congressional_district),
+};
+
+export const PLACE_ELECTIONS: FiledTable<ElectionYears> = {
+  table: 'fec_election_results',
+  keyColumn: 'place',
+  columns: [
+    'office', 'state', 'district', 'seat_term', 'stage', 'round', 'vote_basis', 'row_kind',
+    'candidate_id', 'candidate_name', 'party', 'votes_raw', 'votes_status', 'votes', 'percentage_raw',
+    'general_winner_raw', 'primary_winner_raw', 'footnotes', 'source_cycle',
+  ],
+  keysOf: (row) => placeKeysOf(row.state, row.district),
+  summarize: findElectionYears,
+};
+
+export const PLACE_LEASES: FiledTable = {
+  table: 'gsa_iolp_leases',
+  keyColumn: 'place',
+  columns: [
+    'location_code', 'asset_name', 'street_address', 'city', 'state', 'rentable_square_feet_raw',
+    'congressional_district', 'lease_effective_date', 'lease_expiration_date', 'snapshot_date',
+  ],
+  keysOf: (row) => placeKeysOf(row.state, row.congressional_district),
+};
+
+/** The members who serve now, by state. */
+export const PLACE_MEMBERS: FiledTable = {
+  table: 'members',
+  keyColumn: 'state',
+  columns: PLACE_MEMBER_COLUMNS,
+  keysOf: (row) => (s(row.roster) === 'current' ? [s(row.current_term_state)] : []),
+  rowsPerFile: 400,
+};
 
 function formatEstimate(row: RawDossierRow | undefined, raw: unknown): string {
   const value = optNum(raw);
@@ -387,7 +436,8 @@ export function transformPlaceDistrictDossier(
   fecCoverage?: CoverageState,
   leasesCoverage?: CoverageState,
   today: string = new Date().toISOString().slice(0, 10),
-  memberRows: RawDossierRow[] = []
+  memberRows: RawDossierRow[] = [],
+  electionYearsHeld: ElectionYears = findElectionYears(fecRows)
 ): LiveArchetypeDossier | null {
   const place = parsePlaceKey(key);
   if (!place) return null;
@@ -414,7 +464,7 @@ export function transformPlaceDistrictDossier(
   const electionFmt = formatCoverageStatDisplay(electionCov);
   const leaseFmt = formatCoverageStatDisplay(leaseCov);
   const electionYears = describeElectionYears(
-    fecRows,
+    electionYearsHeld,
     isDistrict ? ['house'] : ['house', 'senate', 'president']
   );
   const members = selectPlaceMembers(memberRows, place.stateAbbr, (district) =>
@@ -504,21 +554,14 @@ export async function buildPlaceDistrictDossier(
   key: string,
   rollupMode: RollupMode
 ): Promise<LiveArchetypeDossier | null> {
-  if (!parsePlaceKey(key)) return null;
+  const place = parsePlaceKey(key);
+  if (!place) return null;
+  const placeKey = placeKeyOf(place);
   const [census, elections, leases, members] = await Promise.all([
-    readCompleteDossierTable('census_acs_congressional_district_observations', [
-      'dataset', 'vintage', 'congressional_district', 'district_geoid', 'name', 'measure', 'unit', 'estimate', 'margin_of_error',
-    ]),
-    readCompleteDossierTable('fec_election_results', [
-      'office', 'state', 'district', 'seat_term', 'stage', 'round', 'vote_basis', 'row_kind',
-      'candidate_id', 'candidate_name', 'party', 'votes_raw', 'votes_status', 'votes', 'percentage_raw',
-      'general_winner_raw', 'primary_winner_raw', 'footnotes', 'source_cycle',
-    ]),
-    readCompleteDossierTable('gsa_iolp_leases', [
-      'location_code', 'asset_name', 'street_address', 'city', 'state', 'rentable_square_feet_raw',
-      'congressional_district', 'lease_effective_date', 'lease_expiration_date', 'snapshot_date',
-    ]),
-    readCompleteDossierTable('members', PLACE_MEMBER_COLUMNS),
+    readFiledRows(PLACE_CENSUS, [placeKey]),
+    readFiledRows(PLACE_ELECTIONS, [placeKey]),
+    readFiledRows(PLACE_LEASES, [placeKey]),
+    readFiledRows(PLACE_MEMBERS, [place.stateAbbr]),
   ]);
   const dossier = transformPlaceDistrictDossier(
     spec,
@@ -530,7 +573,8 @@ export async function buildPlaceDistrictDossier(
     elections.coverage,
     leases.coverage,
     undefined,
-    members.rows
+    members.rows,
+    elections.summary
   );
   if (!dossier) {
     requireReadableSource(census, 'Census district figures');

@@ -134,7 +134,7 @@ let loadFinder = async (): Promise<ConnectionFinder> => import('./connectionFind
 export interface ConnectionFinder {
   suggestNodes(query: string, limit: number): Promise<GraphNodeSummary[]>;
   findPath(from: string, to: string, maxHops: number): Promise<GraphPathResult>;
-  analyzeNeighborhood(key: string, maxLinks: number, maxKeystones: number): Promise<GraphNeighborhoodAnalysis>;
+  analyzeNeighborhood(recordId: string): Promise<GraphNeighborhoodAnalysis>;
 }
 
 /** Puts another connection finder behind the connection tracer. */
@@ -151,11 +151,9 @@ export async function fetchGraphPath(from: string, to: string, maxHops = 4): Pro
 }
 
 export async function fetchGraphNeighborhood(
-  key: string,
-  maxLinks = 12,
-  maxKeystones = 6
+  recordId: string
 ): Promise<GraphNeighborhoodAnalysis> {
-  return (await loadFinder()).analyzeNeighborhood(key, maxLinks, maxKeystones);
+  return (await loadFinder()).analyzeNeighborhood(recordId);
 }
 
 export function fetchFederationGraph(signal?: AbortSignal): Promise<FederationGraphPayload> {

@@ -148,6 +148,23 @@ test('schema scan follows a registry entry, an optional part, a default reader a
   );
 });
 
+test('schema scan follows a table description that one function passes on to another', () => {
+  const { sites, unresolved } = scanColumnSites([
+    file(
+      'src/server/filed.ts',
+      `const VOTES = { table: 'votes', columns: ['vote_id'] };`,
+      `const BILLS = { table: 'bills', columns: ['title'] };`,
+      `const JUDGES = { table: 'judges', columns: ['nid'] };`,
+      `const whole = async (source: T) => readFullTableColumns(m, source.table, source.columns);`,
+      `const filed = async (source: T, keys: string[]) => (keys.length ? whole(source) : []);`,
+      `export const page = () => filed(VOTES, ['1']);`,
+      `export async function build() { for (const lookup of [BILLS, JUDGES]) await whole(lookup); }`
+    ),
+  ]);
+  assert.deepEqual(unresolved, []);
+  assert.deepEqual(sites.map((x) => `${x.tableName} ${x.columns.join()}`).sort(), ['bills title', 'judges nid', 'votes vote_id']);
+});
+
 test('schema scan follows a loop over a constant list, wherever the list is', () => {
   const { sites, unresolved } = scanColumnSites([
     file(

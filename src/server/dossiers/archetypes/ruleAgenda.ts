@@ -1,10 +1,23 @@
 import type { CoverageState } from '../../../types/coverage.ts';
 import type { DataTableSection } from '../../../types/visualizations.ts';
 import { asString as s, sanitizeExternalUrl, truncateText } from '../../../utils/civicPrimitives.ts';
+import type { FiledTable, LookupTable } from '../../core/lookupFiles.ts';
 import { dossierIsoDay, stripDossierHtml, type RawDossierRow } from '../dossierHelpers.ts';
 
-export const RULE_AGENDA_COLUMNS = ['rin', 'abstract', 'agenda_edition'];
-export const MAJOR_RULE_REPORT_COLUMNS = ['report_id', 'title', 'published_date', 'url', 'major_rule_rins'];
+/** The agenda lists each rule once per edition, so a rule has at most a few dozen rows of 240,000. */
+export const RULE_AGENDA: LookupTable = {
+  table: 'unified_agenda',
+  keyColumn: 'rin',
+  columns: ['rin', 'abstract', 'agenda_edition'],
+};
+
+/** GAO reports by the major rules that they are about. Most reports are about none. */
+export const MAJOR_RULE_REPORTS: FiledTable = {
+  table: 'gao_reports',
+  keyColumn: 'rin',
+  columns: ['report_id', 'title', 'published_date', 'url', 'major_rule_rins'],
+  keysOf: (row) => (Array.isArray(row.major_rule_rins) ? row.major_rule_rins.map((rin) => s(rin)) : []),
+};
 
 const ABSTRACT_LENGTH = 1500;
 

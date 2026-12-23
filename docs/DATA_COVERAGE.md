@@ -26,14 +26,13 @@ A capped read is complete when the table is smaller than the limit. Table sizes 
 ## Reads that can return part of a table
 
 <!-- generated: capped reads -->
-37 different reads in the code can return part of a table. Written by `npx tsx scripts/generate-data-coverage.ts`; do not edit by hand.
+36 different reads in the code can return part of a table. Written by `npx tsx scripts/generate-data-coverage.ts`; do not edit by hand.
 
 | File | Helper | Table | Row limit |
 | --- | --- | --- | ---: |
 | `src/server/activity/feedService.ts` | `readBoundedParquetSlice` | `(stream.table)` | (stream.maxRows), (stream.hardCap) |
-| `src/server/dossiers/archetypes/nonprofit527Dossier.ts` | `readCachedDossierSlice` | `irs527_contributions` | (ITEMIZED_ROWS_READ) |
-| `src/server/dossiers/archetypes/nonprofit527Dossier.ts` | `readCachedDossierSlice` | `irs527_expenditures` | (ITEMIZED_ROWS_READ) |
 | `src/server/dossiers/dossierHelpers.ts` | `readBoundedParquetSlice` | `(tableName)` | (maxRows), (Math.max(1500, maxRows)) |
+| `src/server/dossiers/keyedReads.ts` | `readBoundedParquetSlice` | `(source.table)` | (lastRows), (lastRows) |
 | `src/server/explorers/datasets/billDiffsExplorer.ts` | `readExplorerSliceRows` | `section_diff_items` | 2,500 |
 | `src/server/explorers/datasets/billDiffsExplorer.ts` | `readExplorerSliceRows` | `section_diffs` | 2,000 |
 | `src/server/explorers/datasets/budgetExplorer.ts` | `readExplorerSliceRows` | `cbo_cost_estimates` | 1,500 |
