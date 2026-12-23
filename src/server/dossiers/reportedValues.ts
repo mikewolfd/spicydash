@@ -20,3 +20,8 @@ export function countCoverage(read: CoverageState | undefined, count: number): C
   if (read && (read.state === 'partial_sample' || isUnreadCoverage(read))) return read;
   return count > 0 ? { state: 'complete', count } : { state: 'confirmed_empty' };
 }
+
+/** A count as reported; a gap reads as a gap, never as 0. */
+export function formatReportedCount(raw: unknown): string {
+  return optNum(raw)?.toLocaleString('en-US') ?? 'Not reported';
+}

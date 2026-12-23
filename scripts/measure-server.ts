@@ -65,7 +65,7 @@ async function moreRecords(): Promise<Array<[string, string[]]>> {
     return [
       `more pages of members and bills (batch ${i + 1})`,
       [
-        ...part(memberIds).flatMap((id) => [`/api/entities/member-of-congress/${id}`]),
+        ...part(memberIds).flatMap((id) => [`/api/entities/member-of-congress/${id}`, `/api/entities/member-of-congress/${id}/votes`]),
         ...part(billIds).map((id) => `/api/entities/bill-diff/${id}`),
       ],
     ];

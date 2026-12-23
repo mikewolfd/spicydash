@@ -5,7 +5,6 @@ import type { RollupMode } from '../../../types/navigation.ts';
 import type { DataTableSection, KeyStat } from '../../../types/visualizations.ts';
 import {
   asNumber as n,
-  asOptionalNumber as optNum,
   asString as s,
 } from '../../../utils/civicPrimitives.ts';
 import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
@@ -15,17 +14,13 @@ import { logDegradedRead } from '../../logger.ts';
 import { getLiveManifest } from '../../manifestService.ts';
 import { buildNotFoundDossier } from '../dossierContext.ts';
 import { requireReadableSource, type RawDossierRow } from '../dossierHelpers.ts';
-import { isUnreadCoverage, sumReported } from '../reportedValues.ts';
+import { formatReportedCount, isUnreadCoverage, sumReported } from '../reportedValues.ts';
 import { fmtReportedUsd } from '../../reportedText.ts';
 
 /** Reads a 10-digit National Provider Identifier, or null when the key is anything else. */
 export function parseNpi(key: string): string | null {
   const m = key.trim().match(/^(?:npi[\s:#-]*)?(\d{10})$/i);
   return m ? m[1] : null;
-}
-
-function formatReportedCount(raw: unknown): string {
-  return optNum(raw)?.toLocaleString('en-US') ?? 'Not reported';
 }
 
 function describeYears(rows: RawDossierRow[], column: string): string {

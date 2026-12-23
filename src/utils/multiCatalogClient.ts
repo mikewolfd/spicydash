@@ -19,6 +19,7 @@ import type {
   DashboardExploreResponse,
   LiveActivityFeedPayload,
   LiveArchetypeDossier,
+  MemberVotesPayload,
   MultiCatalogSearchResponse,
   TopicBriefingPayload,
 } from '../types/entities';
@@ -82,6 +83,16 @@ export function fetchBillPublisherSummary(
 ): Promise<{ summaryText: string; coverage: import('../types/coverage').CoverageState }> {
   return fetchApiJson(
     `/api/entities/bill-diff/${encodeURIComponent(billKey)}/summary`,
+    signal
+  );
+}
+
+export function fetchMemberVotes(
+  bioguideId: string,
+  signal?: AbortSignal
+): Promise<MemberVotesPayload> {
+  return fetchApiJson(
+    `/api/entities/member-of-congress/${encodeURIComponent(bioguideId)}/votes`,
     signal
   );
 }

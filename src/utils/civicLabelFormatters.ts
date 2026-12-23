@@ -106,6 +106,7 @@ const BILL_VERSION_LABELS: Record<string, string> = {
   'agreed-to-senate': 'Agreed to (Senate)',
   'public-print': 'Public print',
   'public-law': 'Public law',
+  'private-law': 'Private law',
   'reported-with-amendment-house': 'Reported with amendment (House)',
   'reported-with-amendment-senate': 'Reported with amendment (Senate)',
   'considered-and-passed-house': 'Considered and passed (House)',

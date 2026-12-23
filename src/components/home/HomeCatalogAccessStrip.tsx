@@ -1,14 +1,14 @@
 import { useState } from 'react';
 import { Database, Plug } from 'lucide-react';
 import type { LiveDdkIndex } from '../../types/catalog';
+import { AI_CONNECTION_URL } from '../../config/catalogUrls';
 import { DDK_CATALOG_WEB_URL, DDK_POINTER_URL } from '../../utils/ddkBridge';
 import { formatRowCount } from '../../utils/formatters';
+import { ConnectAiButton } from '../ConnectAiButton';
 import { Card } from '../ui/Card';
 import { ControlRow } from '../ui/ControlRow';
 import { CopyButton } from '../ui/CopyButton';
 import { ExternalLink } from '../ui/ExternalLink';
-
-const AI_CONNECTION_URL = 'https://spicygov.ai/mcp';
 
 const SECONDARY_LINK_CLASS =
   'inline-flex items-center justify-center gap-1.5 min-h-11 sm:min-h-0 sm:h-9 rounded-md border border-line-strong bg-card px-3.5 font-sans text-sm font-semibold text-ink transition-colors hover:border-accent-line hover:bg-subtle whitespace-nowrap';
@@ -106,13 +106,10 @@ export function HomeCatalogAccessStrip({
                 errorLabel="Copy failed"
                 onCopyResult={(ok) => setCopyAiFallback(!ok)}
               />
-              <ExternalLink
-                href="https://spicygov.ai/mcp/"
-                variant="plain"
-                className="inline-flex items-center justify-center gap-1.5 min-h-11 sm:min-h-0 sm:h-9 rounded-md px-3 text-sm font-semibold text-link hover:bg-subtle whitespace-nowrap"
-              >
-                <span>Setup guide</span>
-              </ExternalLink>
+              <ConnectAiButton
+                label="Show setup steps"
+                className="inline-flex items-center justify-center gap-1.5 min-h-11 sm:min-h-0 sm:h-9 rounded-md px-3 text-sm font-semibold text-link hover:bg-subtle whitespace-nowrap cursor-pointer"
+              />
             </ControlRow>
             {copyAiFallback && (
               <p role="status" className="mt-2 text-xs text-ink-secondary">

@@ -4,6 +4,8 @@
  * endpoint updates only ever touch one file.
  */
 export const DDK_CATALOG_WEB_URL = 'https://ddk.spicygov.ai/';
+/** The address people add to an AI assistant. The bare spicygov.ai/mcp address is a web page, not this service. */
+export const AI_CONNECTION_URL = 'https://mcp.spicygov.ai/mcp';
 export const DDK_DATA_ORIGIN = 'https://data.spicygov.ai/';
 export const DDK_ALLOWED_CATALOG_HOST = 'data.spicygov.ai';
 

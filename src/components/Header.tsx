@@ -1,5 +1,6 @@
 import { DDK_CATALOG_WEB_URL } from '../utils/ddkBridge';
 import { isPlainLeftClick } from '../utils/destinationModel';
+import { ConnectAiButton } from './ConnectAiButton';
 import { ExternalLink } from './ui/ExternalLink';
 
 export type HeaderSection =
@@ -89,13 +90,10 @@ export function Header({
             aria-label="External data links"
             className="flex shrink-0 items-center gap-3 md:gap-4"
           >
-            <ExternalLink
-              href="https://spicygov.ai/mcp/"
-              variant="plain"
-              className="hidden min-h-9 items-center gap-1 whitespace-nowrap text-sm font-medium text-ink-secondary lg:inline-flex transition-colors hover:text-link hover:underline underline-offset-4 rounded-sm px-1.5"
-            >
-              <span>Connect to AI</span>
-            </ExternalLink>
+            <ConnectAiButton
+              label="Connect to AI"
+              className="hidden min-h-9 items-center gap-1 whitespace-nowrap text-sm font-medium text-ink-secondary lg:inline-flex transition-colors hover:text-link hover:underline underline-offset-4 rounded-sm px-1.5 cursor-pointer"
+            />
             <ExternalLink
               href={DDK_CATALOG_WEB_URL}
               variant="plain"
