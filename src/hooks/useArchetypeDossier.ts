@@ -288,7 +288,7 @@ export function useArchetypeDossier(
     const controller = new AbortController();
     setDeferredSummaryLoading(true);
     setDeferredSummaryText(null);
-    fetchBillPublisherSummary(dossier.key, controller.signal)
+    fetchBillPublisherSummary(dossier.key)
       .then((summary) => {
         if (!controller.signal.aborted && summary) {
           setDeferredSummaryText(summary);

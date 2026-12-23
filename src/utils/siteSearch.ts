@@ -30,7 +30,8 @@ import {
   toPublicSearchMatch,
   type RankableSearchMatch,
 } from './searchRanking.ts';
-import { findRecord, loadSiteFile } from './siteData.ts';
+import { billWithCongress } from './civicPrimitives.ts';
+import { loadSiteFile } from './siteData.ts';
 
 const MIN_QUERY_CHARS = 2;
 const RESULT_LIMIT = 48;
@@ -148,36 +149,36 @@ export function recentCongresses(today: Date): number[] {
   return [current, current - 1, current - 2];
 }
 
-/** The record with exactly this official ID, if the site has its page. */
-async function matchOfficialId(rawQuery: string): Promise<RankableSearchMatch[]> {
+/**
+ * The record that an official ID names. Reading its source here would make every search wait,
+ * so a number that was never given out opens a page that says so.
+ */
+function matchOfficialId(rawQuery: string, names: readonly SearchName[]): RankableSearchMatch[] {
   const parsed = parseStructuredQuery(rawQuery);
   if (parsed.kind === 'bill_number') {
-    const keys = recentCongresses(new Date()).map((c) => `${c}-${parsed.billChamber}-${parsed.billNumber}`);
-    return (await Promise.all(keys.map(matchOfficialId))).flat();
+    return recentCongresses(new Date()).flatMap((c) =>
+      matchOfficialId(`${c}-${parsed.billChamber}-${parsed.billNumber}`, names)
+    );
   }
   const archetype = ID_PAGES[parsed.kind];
   const spec = ALL_ARCHETYPES.find((a) => a.id === archetype);
-  if (!archetype || !spec) return [];
-  const keys = [parsed.eoNumber, parsed.canonical, rawQuery.trim()].filter((k): k is string => Boolean(k));
-  for (const key of new Set(keys)) {
-    const record = await findRecord(archetype, key);
-    if (!record || record.dossier.notFound) continue;
-    const { dossier } = record;
-    return [
-      {
-        key: dossier.key,
-        archetype: dossier.archetype,
-        archetypeLabel: spec.label,
-        engineGroup: spec.engineGroup,
-        title: dossier.title,
-        subtitle: dossier.subtitle,
-        catalog: 'spicygov',
-        identifierMatched: key.toUpperCase(),
-        rank: { officialCode: true },
-      },
-    ];
+  const key = parsed.eoNumber ?? parsed.canonical ?? rawQuery.trim();
+  if (!archetype || !spec || names.some(({ codes }) => codes?.some((c) => c.toLowerCase() === key.toLowerCase()))) {
+    return [];
   }
-  return [];
+  return [
+    {
+      key,
+      archetype,
+      archetypeLabel: spec.label,
+      engineGroup: spec.engineGroup,
+      title: archetype === 'bill-diff' ? billWithCongress(key) : `${spec.label} ${key.toUpperCase()}`,
+      subtitle: 'Opens the record with this official number',
+      catalog: 'spicygov',
+      identifierMatched: key.toUpperCase(),
+      rank: { officialCode: true },
+    },
+  ];
 }
 
 function matchAliasTargets(names: readonly SearchName[], query: string): RankableSearchMatch[] {
@@ -192,8 +193,8 @@ function matchAliasTargets(names: readonly SearchName[], query: string): Rankabl
   });
 }
 
-async function answer(query: string, names: readonly SearchName[]): Promise<RankableSearchMatch[]> {
-  const byId = await matchOfficialId(query);
+function answer(query: string, names: readonly SearchName[]): RankableSearchMatch[] {
+  const byId = matchOfficialId(query, names);
   const promoted = [...byId, ...matchAliasTargets(names, query)];
   const taken = new Set(promoted.map(searchRecordKey));
   const ranked = rankSearchMatches(query, matchNames(names, query));
@@ -219,13 +220,13 @@ export const siteSearch: SearchEngine = {
       subtitle: t.definition ?? '',
       keywords: t.keywords,
     }));
-    let matches = await answer(query, names);
+    let matches = answer(query, names);
     let pages = matchSitePages(query, topics);
     const recognizedFormat = describeQueryFormat(query);
     let correction: MultiCatalogSearchResponse['correction'];
     if (matches.length + pages.topics.length + pages.dashboards.length === 0 && !exact && !recognizedFormat) {
       const suggestion = suggestTypoCorrection(query, false, names.filter((n) => n.match.archetype === 'federal-agency').map((n) => n.match.title));
-      const corrected = suggestion ? await answer(suggestion.corrected, names) : [];
+      const corrected = suggestion ? answer(suggestion.corrected, names) : [];
       if (suggestion && corrected.length > 0) {
         matches = corrected;
         pages = matchSitePages(suggestion.corrected, topics);

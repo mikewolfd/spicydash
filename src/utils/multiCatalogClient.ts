@@ -18,6 +18,7 @@ import type {
   LiveArchetypeDossier,
   MemberVotesPayload,
   MultiCatalogSearchResponse,
+  SearchEngine,
   TopicBriefingPayload,
 } from '../types/entities.ts';
 import type { SourceDetailPayload, SourcesPayload } from '../types/sources.ts';
@@ -32,12 +33,9 @@ import {
 } from './explorerPages.ts';
 import type { DashboardExploreParams } from './explorerRows.ts';
 import { getTrailsForContext } from './precomputedTrails.ts';
-import {
-  pageOfRelationshipSet,
-  type EntityRelationshipSet,
-  type RelationshipPage,
-} from './relationshipPages.ts';
-import { findRecord, isNotFound, loadSiteFile, previewFileOf } from './siteData.ts';
+import { loadRecordPages } from './recordPages.ts';
+import { pageOfRelationshipSet, type RelationshipPage } from './relationshipPages.ts';
+import { isNotFound, loadSiteFile } from './siteData.ts';
 import { toPolicyAreaSlug } from './topicSlug.ts';
 import { ApiError } from './userSafeError.ts';
 
@@ -69,12 +67,18 @@ export function fetchLiveActivity(signal?: AbortSignal): Promise<LiveActivityFee
 }
 
 /** Loaded on the first search: it is not needed to show a page. */
+let loadSearchEngine = async (): Promise<SearchEngine> => (await import('./siteSearch.ts')).siteSearch;
+
+/** Puts another search engine behind the search box. docs/SEARCH_ENGINE.md says what it must return. */
+export function provideSearchEngine(loader: () => Promise<SearchEngine>): void {
+  loadSearchEngine = loader;
+}
+
 export async function fetchMultiCatalogSearch(
   query: string,
   options?: { exact?: boolean }
 ): Promise<MultiCatalogSearchResponse> {
-  const { siteSearch } = await import('./siteSearch.ts');
-  return siteSearch.search(query, { exact: options?.exact ?? false });
+  return (await loadSearchEngine()).search(query, { exact: options?.exact ?? false });
 }
 
 /** Trails depend on the record type only, so they are not repeated in every record. */
@@ -88,27 +92,23 @@ async function loadTrailsFor(archetype: EntityArchetypeId): Promise<PrecomputedT
   }
 }
 
+const NO_SUCH_RECORD = { kind: 'not-found', retryable: false, status: 404 } as const;
+
 export async function fetchArchetypeDossier(
   archetype: EntityArchetypeId,
   key: string,
   signal?: AbortSignal
 ): Promise<LiveArchetypeDossier> {
-  const record = await findRecord(archetype, key, signal);
-  if (!record) {
-    throw new ApiError('We couldn’t find this public record.', {
-      kind: 'not-found',
-      retryable: false,
-      status: 404,
-    });
-  }
-  const { dossier } = record;
+  const { buildRecordPage } = await loadRecordPages();
+  const dossier = await buildRecordPage(archetype, key);
+  signal?.throwIfAborted();
   if (dossier.notFound) return dossier;
   return { ...dossier, precomputedTrails: await loadTrailsFor(dossier.archetype) };
 }
 
 /** Empty when the publisher has no summary of the bill. */
-export async function fetchBillPublisherSummary(billKey: string, signal?: AbortSignal): Promise<string> {
-  return (await findRecord('bill-diff', billKey, signal))?.summary ?? '';
+export async function fetchBillPublisherSummary(billKey: string): Promise<string> {
+  return (await loadRecordPages()).loadBillSummary(billKey);
 }
 
 export function fetchMemberVotes(
@@ -123,7 +123,18 @@ export function fetchGraphSummary(signal?: AbortSignal): Promise<GraphSummaryRes
 }
 
 /** The connection finder and its file are loaded when a reader first uses it. */
-const loadFinder = () => import('./connectionFinder.ts');
+let loadFinder = async (): Promise<ConnectionFinder> => import('./connectionFinder.ts');
+
+export interface ConnectionFinder {
+  findNodes(query: string, limit: number): Promise<GraphNodeSummary[]>;
+  findPath(from: string, to: string, maxHops: number): Promise<GraphPathResult>;
+  analyzeNeighborhood(key: string, maxLinks: number, maxKeystones: number): Promise<GraphNeighborhoodAnalysis>;
+}
+
+/** Puts another connection finder behind the connection tracer. */
+export function provideConnectionFinder(loader: () => Promise<ConnectionFinder>): void {
+  loadFinder = loader;
+}
 
 export async function fetchGraphNodes(query: string, limit = 8): Promise<GraphNodeSummary[]> {
   return (await loadFinder()).findNodes(query, limit);
@@ -178,11 +189,10 @@ export function fetchSourceDetail(sourceId: string, signal?: AbortSignal): Promi
   return loadSiteFile(`sources/${sourceId.trim().toLowerCase()}`, signal);
 }
 
-export function fetchTablePreview(
-  tableName: string,
-  signal?: AbortSignal
-): Promise<CatalogTablePreviewResponse> {
-  return loadSiteFile(previewFileOf(tableName), signal);
+export async function fetchTablePreview(tableName: string): Promise<CatalogTablePreviewResponse> {
+  const preview = await (await loadRecordPages()).previewTable(tableName);
+  if (!preview) throw new ApiError('No table with this name is in the catalog.', NO_SUCH_RECORD);
+  return preview;
 }
 
 export type ExploreParams = Omit<DashboardExploreParams, 'insightId'>;
@@ -231,13 +241,7 @@ export async function fetchEntityRelationshipsPage(
   params: { q?: string; role?: string; page?: number; pageSize?: number },
   signal?: AbortSignal
 ): Promise<RelationshipPage> {
-  const record = await findRecord(archetype, key, signal);
-  const links = record?.linksFile
-    ? await loadSiteFile<EntityRelationshipSet>(record.linksFile, signal)
-    : record?.links;
-  return pageOfRelationshipSet(
-    links ?? { entityTitle: record?.dossier.title ?? key, edges: [], degrees: {}, destinations: {} },
-    key,
-    params
-  );
+  const links = await (await loadRecordPages()).loadRelationships(archetype, key);
+  signal?.throwIfAborted();
+  return pageOfRelationshipSet(links, key, params);
 }

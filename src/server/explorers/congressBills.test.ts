@@ -1,6 +1,7 @@
-import { billWithCongress } from '../billVersions.ts';
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { matchCongressBills, sortCongressBills, toCongressBillRow } from '../../utils/billExplorer.ts';
+import { billWithCongress } from '../../utils/civicPrimitives.ts';
 import {
   transformBillSectionDiffItemRows,
   transformBillVersionDiffRows,
@@ -8,9 +9,6 @@ import {
 import {
   buildCongressBillsDataset,
   indexCongressBills,
-  matchCongressBills,
-  sortCongressBills,
-  toCongressBillRow,
 } from './datasets/congressBillsExplorer.ts';
 
 const SUBJECT_ROWS = [
@@ -20,6 +18,8 @@ const SUBJECT_ROWS = [
 ];
 const BILL_ROWS = [
   { bill_id: '119-hr-1', title: 'Medicare Act', sponsor_full_name: 'JANE DOE', latest_action_date: '2026-05-01', policy_area: 'Health' },
+  { bill_id: '119-hr-10', latest_action_date: '2026-04-01' },
+  { bill_id: '111-hr-3590', latest_action_date: '2010-03-23' },
   { bill_id: '93-hr-7', title: 'Old Act', latest_action_date: '1973-02-01', policy_area: null },
 ];
 
@@ -29,18 +29,14 @@ describe('bills and resolutions', () => {
 
   it('counts a bill that is in both tables once', () => {
     assert.equal(index.bills.length, 4);
-    assert.equal(index.titledCount, 2);
-    const dataset = buildCongressBillsDataset(index, index.bills, 423_246);
+    const dataset = buildCongressBillsDataset(index, 423_246);
     assert.equal(dataset.scannedRows, 4);
     assert.equal(dataset.sourceTotalRows, 423_246);
   });
 
-  it('says that a title search can miss a bill while titles are only partly loaded', () => {
-    const dataset = buildCongressBillsDataset(index, [], 423_246);
-    assert.match(dataset.scopeNote ?? '', /searchable for only 2 of them, so a title search can miss a bill/);
-    assert.doesNotMatch(dataset.searchPlaceholder, /title|sponsor/i);
-    const whole = indexCongressBills(SUBJECT_ROWS, BILL_ROWS, true);
-    assert.equal(buildCongressBillsDataset(whole, [], 4).scopeNote, undefined);
+  it('says how many bills the table leaves out', () => {
+    assert.match(buildCongressBillsDataset(index, 423_246).scopeNote ?? '', /4 bills with the latest action, of 423,246 in all/);
+    assert.equal(buildCongressBillsDataset(index, 4).scopeNote, undefined);
   });
 
   it('searches subjects, bill numbers and loaded titles, exact matches first', () => {
@@ -55,7 +51,8 @@ describe('bills and resolutions', () => {
 
   it('sorts all matches before a page is cut, so the oldest bill comes first', () => {
     const many = Array.from({ length: 3500 }, (_, i) => ({ bill_id: `119-hr-${i + 1}`, subjects: ['Taxation'] }));
-    const big = indexCongressBills([...many, { bill_id: '103-hr-2264', subjects: ['Taxation'] }], []);
+    const rows = [...many, { bill_id: '103-hr-2264', subjects: ['Taxation'] }];
+    const big = indexCongressBills(rows, rows);
     const oldestFirst = sortCongressBills(matchCongressBills(big, 'taxation', 'all'), 'congress', 'asc');
     assert.equal(oldestFirst.length, 3501);
     assert.equal(oldestFirst[0].billId, '103-hr-2264');
@@ -63,7 +60,7 @@ describe('bills and resolutions', () => {
 
   it('does not present subjects as a title', () => {
     const row = toCongressBillRow(index.bills.find((b) => b.billId === '111-hr-3590')!);
-    assert.equal(row.cells.title, 'Title not loaded; open the bill to read it');
+    assert.equal(row.cells.title, 'Title not reported');
     assert.equal(row.cells.congress, '111th Congress (2009–2010)');
     assert.equal(row.cellDestinations?.bill?.kind, 'archetype');
   });

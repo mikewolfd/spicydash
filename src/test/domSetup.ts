@@ -1,4 +1,5 @@
 import { Window } from 'happy-dom';
+import { answerPartsThroughFetch } from './servedParts.ts';
 
 type DomGlobalKey =
   | 'window'
@@ -108,6 +109,7 @@ function trackOverrides(win: Window): () => void {
  * they see.
  */
 export function installTestDom(url = 'http://localhost:3000/'): Window {
+  answerPartsThroughFetch();
   if (!sharedWindow || !sharedGlobals) {
     const win = new Window({ url });
     sharedWindow = win;

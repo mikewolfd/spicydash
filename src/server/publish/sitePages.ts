@@ -9,9 +9,8 @@ import {
   pageOfExplorer,
   type ExplorerFirstPages,
 } from '../../utils/explorerPages.ts';
-import { agencyFileOf, previewFileOf } from '../../utils/siteData.ts';
+import { agencyFileOf } from '../../utils/siteData.ts';
 import { getLiveActivityFeed } from '../activity/feedService.ts';
-import { getCatalogTablePreview } from '../catalogPreviewService.ts';
 import { getCrsTopicBriefing, getCrsTopicsIndex } from '../crsTopicService.ts';
 import { buildFederalAgencyDossier } from '../dossiers/archetypes/federalAgencyDossier.ts';
 import { getMemberVotes } from '../dossiers/archetypes/memberVotes.ts';
@@ -26,7 +25,6 @@ import { getGraphSummary } from '../graph/graphQueries.ts';
 import { getFederationGraphPayload } from '../graph/graphStore.ts';
 import type { MultiCatalogDataCache } from '../graph/graphTypes.ts';
 import { getAllLiveInsights, getLiveInsightById } from '../liveInsightsService.ts';
-import { getLiveManifest } from '../manifestService.ts';
 import {
   enrichInsightsWithPrecomputedTrails,
   enrichInsightWithPrecomputedTrails,
@@ -38,7 +36,6 @@ import { buildDirectoryFiles } from './directoryFiles.ts';
 import { listSearchNames } from './searchNames.ts';
 import type { SiteFiles } from './siteFiles.ts';
 
-const PREVIEW_ROWS = 20;
 const ATTEMPTS = 3;
 const TOPICS_AT_ONCE = 4;
 
@@ -142,10 +139,6 @@ async function buildTopics(data: MultiCatalogDataCache, page: PageBuilder): Prom
 async function buildSources(page: PageBuilder): Promise<void> {
   await page('sources', () => getSourcesIndex());
   for (const { id } of SOURCE_GUIDES) await page(`sources/${id}`, () => getSourceDetail(id));
-  const { byTableName } = await getLiveManifest();
-  await runAtOnce(Object.keys(byTableName), TOPICS_AT_ONCE, (table) =>
-    page(previewFileOf(table), () => getCatalogTablePreview(table, PREVIEW_ROWS))
-  );
 }
 
 /** Every part of the site that a reader can open without naming a record. */
@@ -161,7 +154,7 @@ export async function buildSitePages(
     ['dashboards', () => buildDashboards(page)],
     ['records tables', () => buildExplorers(files, page)],
     ['topics', () => buildTopics(data, page)],
-    ['sources and previews', () => buildSources(page)],
+    ['sources', () => buildSources(page)],
     ['agencies', () => buildAgencies(data, page)],
     ['votes', () => buildMemberVotes(page, members)],
     ['directory', () => buildDirectoryFiles(data, files)],

@@ -12,7 +12,7 @@ import {
   buildCandidateMatchesDossier,
   buildNotFoundDossier,
 } from '../dossierContext.ts';
-import { resolveRelationshipOwner } from '../../graph/graphQueries.ts';
+import { resolveRelationshipOwner } from '../../graph/entityRelationships.ts';
 import { buildEntityGraphSummaryAndStats } from './entityGraphDossierTransforms.ts';
 import { resolveEntityGraphRecord } from './entityGraphResolver.ts';
 import {

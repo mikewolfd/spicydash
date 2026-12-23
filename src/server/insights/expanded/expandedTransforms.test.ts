@@ -169,6 +169,7 @@ function buildSyntheticMultiCatalogData(): MultiCatalogDataCache {
     ],
     atlasSchemes: [{ scheme: 'urn:ref:scheme:crs', name: 'CRS Subjects' }],
     atlas: createAtlas([], [], new Map()),
+    topicSlugFor: () => undefined,
     atlasConcepts: [
       {
         resource: 'urn:ref:concept:energy',

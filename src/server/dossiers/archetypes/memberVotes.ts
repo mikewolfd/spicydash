@@ -1,11 +1,11 @@
 import type { MemberVotesPayload } from '../../../types/entities.ts';
 import type { DataTableRow, DataTableSection, KeyStat } from '../../../types/visualizations.ts';
 import {
+  billWithCongress,
   asNumber as n,
   asString as s,
   formatOrdinal,
 } from '../../../utils/civicPrimitives.ts';
-import { billWithCongress } from '../../billVersions.ts';
 import { getLiveManifest } from '../../manifestService.ts';
 import type { RawDossierRow } from '../dossierHelpers.ts';
 import { readRequiredDossierTable } from '../fullTableReads.ts';

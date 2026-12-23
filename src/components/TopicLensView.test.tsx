@@ -7,6 +7,7 @@ import {
   uninstallTestDom,
 } from '../test/domSetup';
 
+import { forgetSiteFiles } from '../utils/siteData';
 const originalFetch = globalThis.fetch;
 
 const HEALTH_TOPIC: TopicLens = {
@@ -216,6 +217,7 @@ describe('TopicLensView states', () => {
 
     const { cleanup } = await import('@testing-library/react');
     cleanup();
+    forgetSiteFiles();
     const again = await renderBriefing({ ...defense, lobbyingSummary: lobbying(['DEF']) });
     const oneCode = await again.findByRole('link', { name: 'Open lobbying dashboard' });
     assert.equal(

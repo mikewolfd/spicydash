@@ -55,7 +55,7 @@ function useTablePreview(tableName: string) {
     const controller = new AbortController();
     setPreviewLoading(true);
     setPreviewError(null);
-    fetchTablePreview(tableName, controller.signal)
+    fetchTablePreview(tableName)
       .then((data) => {
         if (controller.signal.aborted) return;
         setPreviewData(data);

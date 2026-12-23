@@ -1,4 +1,3 @@
-import { formatBillIdLabel, formatCongressFilter } from '../utils/civicPrimitives.ts';
 import { formatBillVersionCode } from '../utils/civicLabelFormatters.ts';
 
 /** Amendments as a chamber passed them: engrossed (EAS, EAH) and ordered printed (AS, AH). */
@@ -20,9 +19,3 @@ export function billVersionLabel(versionCode: string): string {
     : formatBillVersionCode(versionCode);
 }
 
-/** "116-hr-133" becomes "H.R. 133 (116th Congress)". */
-export function billWithCongress(billId: string): string {
-  const congress = Number(billId.split('-')[0]);
-  const label = formatBillIdLabel(billId);
-  return congress > 0 && label !== billId ? `${label} (${formatCongressFilter(congress)})` : billId;
-}

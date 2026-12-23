@@ -43,12 +43,7 @@ export function agencyFileOf(resourceIri: string): string {
   return `agencies/${resourceIri.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}`;
 }
 
-/** Other spellings of a table name open the same preview. */
-export function previewFileOf(tableName: string): string {
-  return `previews/${tableName.trim().replace(/^[a-z0-9_-]+\./i, '').replace(/[-_]/g, '').toLowerCase()}`;
-}
-
-const recentFiles = new TtlCache<unknown>({ ttlMs: 10 * 60 * 1000, maxEntries: 24 });
+const recentFiles = new TtlCache<unknown>({ ttlMs: 10 * 60 * 1000, maxEntries: 80 });
 
 function dataAddress(): string {
   // Set by Vite. Scripts and tests run without it.
@@ -69,6 +64,11 @@ export function loadSiteFile<T>(path: string, signal?: AbortSignal): Promise<T> 
     signal.throwIfAborted();
     return value;
   });
+}
+
+/** Tests use this so that one test does not see the files of another. */
+export function forgetSiteFiles(): void {
+  recentFiles.clear();
 }
 
 export function isNotFound(err: unknown): boolean {
