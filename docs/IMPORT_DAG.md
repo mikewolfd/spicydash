@@ -7,8 +7,8 @@ Generated automatically by `npx tsx scripts/generate-dag.ts`.
 | Metric | Value |
 | --- | --- |
 | Total source files scanned | **588** (443 app/script, 145 tests) |
-| Total lines of code | **121,282** |
-| Total internal edges | **3102** (2382 runtime/side-effect/dynamic, 720 type-only, 60 dynamic) |
+| Total lines of code | **121,303** |
+| Total internal edges | **3103** (2383 runtime/side-effect/dynamic, 720 type-only, 60 dynamic) |
 | Runtime dependency cycles (SCC) | **0** |
 | All-edge dependency cycles (incl. type-only) | **0** |
 | CL-SPEC-1 layer violations (non-test) | **0** (0 runtime, 0 type-only) |
@@ -22,11 +22,11 @@ flowchart TD
   L0_config["L0 config\n1 files · 36 lines"]
   L1_types["L1 types\n6 files · 1,345 lines"]
   L2_data["L2 data\n8 files · 2,105 lines"]
-  L3_utils["L3 utils\n109 files · 25,004 lines"]
+  L3_utils["L3 utils\n109 files · 25,009 lines"]
   L4_context["L4 context\n1 files · 38 lines"]
   L4_hooks["L4 hooks\n23 files · 4,433 lines"]
   L4_server_core["L4 server-core\n6 files · 1,374 lines"]
-  L5_server_domain["L5 server-domain\n258 files · 52,985 lines"]
+  L5_server_domain["L5 server-domain\n258 files · 53,001 lines"]
   L5_ui_components["L5 ui-components\n129 files · 22,948 lines"]
   L5_ui_styles["L5 ui-styles\n1 files · 252 lines"]
   L6_composition_root["L6 composition-root\n4 files · 438 lines"]
@@ -52,7 +52,7 @@ flowchart TD
   L5_server_domain -->|7| L0_config
   L5_server_domain -->|294| L1_types
   L5_server_domain -->|58| L2_data
-  L5_server_domain -->|382| L3_utils
+  L5_server_domain -->|383| L3_utils
   L5_server_domain -->|107| L4_server_core
   L5_server_domain -->|1| L7_test_helper
   L5_ui_components -->|113| L1_types
@@ -2110,13 +2110,13 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/server/extendedSearchMappers.test.ts`, `src/server/extendedSearchService.test.ts`, `src/server/extendedSearchService.ts`, `src/server/graph/graphSearch.test.ts`
 
 ### `src/server/extendedSearchService.test.ts`
-- **Layer:** L5 server-domain · **Lines:** 137 · **Fan-out:** 3 · **Fan-in:** 0
-- **Imports (internal):** `src/server/extendedSearchMappers.ts`, `src/server/extendedSearchService.ts`, `src/utils/searchQuery.ts`
+- **Layer:** L5 server-domain · **Lines:** 151 · **Fan-out:** 4 · **Fan-in:** 0
+- **Imports (internal):** `src/server/extendedSearchMappers.ts`, `src/server/extendedSearchService.ts`, `src/utils/searchQuery.ts`, `src/utils/searchRanking.ts`
 - **Imports (external):** `node:assert/strict`, `node:test`
 - **Imported by:** *(none)*
 
 ### `src/server/extendedSearchService.ts`
-- **Layer:** L5 server-domain · **Lines:** 566 · **Fan-out:** 13 · **Fan-in:** 3
+- **Layer:** L5 server-domain · **Lines:** 568 · **Fan-out:** 13 · **Fan-in:** 3
 - **Imports (internal):** `src/server/core/parquetSlice.ts`, `src/server/directory.ts`, `src/server/extendedSearchMappers.ts`, `src/server/graph/parquetLoaders.ts`, `src/server/graph/refreshingSnapshot.ts`, `src/server/logger.ts`, `src/server/manifestService.ts`, `src/server/search/spicyEngineBills.ts`, `src/utils/civicPrimitives.ts`, `src/utils/destinationModel.ts`, `src/utils/formatters.ts`, `src/utils/searchQuery.ts`, `src/utils/searchRanking.ts`
 - **Imported by:** `src/server/extendedSearchService.test.ts`, `src/server/graph/graphSearch.test.ts` *(type)*, `src/server/graph/graphSearch.ts`
 
@@ -3303,9 +3303,9 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/server/extendedSearchService.test.ts`, `src/server/extendedSearchService.ts`, `src/server/graph/graphSearch.ts`, `src/server/graph/graphSearchCollectors.ts`, `src/server/graph/matchReasons.ts`, `src/server/search/builtInSearchEngine.ts`, `src/test/rankSearchFixtures.ts`, `src/utils/searchIntelligence.ts`, `src/utils/searchRanking.ts`
 
 ### `src/utils/searchRanking.ts`
-- **Layer:** L3 utils · **Lines:** 459 · **Fan-out:** 5 · **Fan-in:** 8
+- **Layer:** L3 utils · **Lines:** 464 · **Fan-out:** 5 · **Fan-in:** 9
 - **Imports (internal):** `src/types/entities.ts` *(type)*, `src/types/navigation.ts` *(type)*, `src/utils/civicPrimitives.ts`, `src/utils/displayNormalization.ts`, `src/utils/searchQuery.ts`
-- **Imported by:** `src/server/directory.ts` *(type)*, `src/server/extendedSearchService.ts`, `src/server/graph/graphSearch.test.ts` *(type)*, `src/server/graph/graphSearch.ts`, `src/server/graph/graphSearchCollectors.ts`, `src/server/graph/matchReasons.ts` *(type)*, `src/test/rankSearchFixtures.ts`, `src/utils/searchIntelligence.test.ts`
+- **Imported by:** `src/server/directory.ts` *(type)*, `src/server/extendedSearchService.test.ts`, `src/server/extendedSearchService.ts`, `src/server/graph/graphSearch.test.ts` *(type)*, `src/server/graph/graphSearch.ts`, `src/server/graph/graphSearchCollectors.ts`, `src/server/graph/matchReasons.ts` *(type)*, `src/test/rankSearchFixtures.ts`, `src/utils/searchIntelligence.test.ts`
 
 ### `src/utils/sitePages.ts`
 - **Layer:** L3 utils · **Lines:** 11 · **Fan-out:** 1 · **Fan-in:** 3

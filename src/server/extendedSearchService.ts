@@ -463,8 +463,10 @@ export function searchIndexByWords(
         ? (joinBills(normQ, engineBills, ownHits as BillRecord[], index.records.bills) as typeof ownHits)
         : ownHits;
     // Titles that begin with the query come first; the order above decides the rest.
-    const matches = hits.map((record) => {
-      const match = toMatch[category](record);
+    const matches = hits.map((record, place) => {
+      const found = toMatch[category](record);
+      const isOrdered = category === 'bills' && engineBills !== null;
+      const match = isOrdered ? { ...found, rank: { ...found.rank, listPlace: place } } : found;
       const isCut = 'title' in record && match.title.endsWith('…');
       const isIn = (text: string) => patterns.every((p) => toMatchText(text).includes(p));
       // A long title is shortened for the list; say so when the words are in the part left out.

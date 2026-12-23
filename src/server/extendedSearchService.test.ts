@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { parseStructuredQuery } from '../utils/searchQuery.ts';
+import { rankSearchMatches } from '../utils/searchRanking.ts';
 import {
   mapBillSearchRows,
   mapCaseSearchRows,
@@ -132,5 +133,18 @@ test('the closest bill titles come first, and the newest of those', () => {
   assert.deepEqual(
     [...matches, ...more].map((m) => m.key),
     ['113-hr-2', '115-hr-1', '118-hr-4', '111-hr-3590', '109-hr-16', '105-hr-978']
+  );
+});
+
+test('the final ranking keeps the order of bills that score the same', () => {
+  const { matches } = searchIndexByWords(buildSearchIndex(EMPTY, [], 423_246), 'opioid treatment', [
+    engineBill('117-hr-4051', 'Opioid Treatment Providers Act'),
+    engineBill('117-s-9', 'Better Opioid Treatment Act'),
+    engineBill('119-hr-5381', 'Opioid Treatment Providers Act'),
+    engineBill('118-hr-4788', 'Opioid Treatment Providers Act'),
+  ]);
+  assert.deepEqual(
+    rankSearchMatches('opioid treatment', matches).map((m) => m.key),
+    ['119-hr-5381', '118-hr-4788', '117-hr-4051', '117-s-9']
   );
 });
