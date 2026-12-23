@@ -8,8 +8,10 @@ import { executiveOrdersStream } from './streams/executiveOrdersStream.ts';
 import { faraPrincipalsStream } from './streams/faraPrincipalsStream.ts';
 import { fccStream } from './streams/fccStream.ts';
 import { gaoRecommendationsStream } from './streams/gaoRecommendationsStream.ts';
+import { newLawsStream } from './streams/newLawsStream.ts';
 import { oiraStream } from './streams/oiraStream.ts';
 import { policyStatementsStream } from './streams/policyStatementsStream.ts';
+import { rollCallVotesStream } from './streams/rollCallVotesStream.ts';
 import { scdbCasesStream } from './streams/scdbCasesStream.ts';
 import { senateDisclosuresStream } from './streams/senateDisclosuresStream.ts';
 
@@ -34,6 +36,8 @@ export const ACTIVITY_STREAM_REGISTRY: Record<
   'fara-principals': faraPrincipalsStream,
   'gao-recommendations': gaoRecommendationsStream,
   'committee-reports': committeeReportsStream,
+  'new-laws': newLawsStream,
+  'roll-call-votes': rollCallVotesStream,
 };
 
 export const ACTIVITY_STREAM_ORDER: readonly ActivityStreamId[] = [
@@ -47,4 +51,6 @@ export const ACTIVITY_STREAM_ORDER: readonly ActivityStreamId[] = [
   'fara-principals',
   'gao-recommendations',
   'committee-reports',
+  'new-laws',
+  'roll-call-votes',
 ];

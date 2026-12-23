@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { transformNewLawActivityRows } from './streams/newLawsStream.ts';
+import { transformRollCallActivityRows } from './streams/rollCallVotesStream.ts';
 import test from 'node:test';
 import type { LiveActivityItem } from '../../types/entities.ts';
 import { formatFecMatterType } from '../../utils/civicLabelFormatters.ts';
@@ -107,9 +109,9 @@ test('buildHouseActivityReportTitle preserves real cleaned report title instead 
   );
 });
 
-test('ACTIVITY_STREAM_REGISTRY covers all 10 streams in deterministic order', () => {
-  assert.equal(ACTIVITY_STREAM_ORDER.length, 10);
-  assert.equal(Object.keys(ACTIVITY_STREAM_REGISTRY).length, 10);
+test('ACTIVITY_STREAM_REGISTRY covers all 12 streams in deterministic order', () => {
+  assert.equal(ACTIVITY_STREAM_ORDER.length, 12);
+  assert.equal(Object.keys(ACTIVITY_STREAM_REGISTRY).length, 12);
   for (const id of ACTIVITY_STREAM_ORDER) {
     assert.equal(ACTIVITY_STREAM_REGISTRY[id].id, id);
   }
@@ -439,4 +441,25 @@ test('every stream finds its newest rows by a date column that it reads', () => 
   for (const stream of Object.values(ACTIVITY_STREAM_REGISTRY)) {
     assert.ok(stream.columns.includes(stream.newestBy), stream.id);
   }
+});
+
+test('new laws and deciding votes reach the feed, and procedural votes do not', () => {
+  const [law, ...otherLaws] = transformNewLawActivityRows(
+    [
+      { bill_id: '119-hr-1', title: 'A big act', law_number: '119-21', law_type: 'Public', approved_date: '2026-07-04' },
+      { bill_id: '119-hr-1', title: 'A big act', law_number: '119-21', law_type: 'Public', approved_date: '2026-07-04' },
+    ],
+    '2026-12-23'
+  );
+  assert.equal(otherLaws.length, 0);
+  assert.deepEqual([law.entityName, law.date, law.targetKey], ['Public law 119-21', '2026-07-04', '119-hr-1']);
+
+  const vote = (vote_id: string, question: string, vote_desc: string) => ({
+    vote_id, question, vote_desc, vote_day: '2026-12-10', result: 'Passed', bill_id: '119-hr-2', yea: 218, nay: 210,
+  });
+  const votes = transformRollCallActivityRows(
+    [vote('119-house-2-9', 'On Motion to Adjourn', ''), vote('119-house-2-8', 'On Passage', 'Farm Act')],
+    '2026-12-23'
+  );
+  assert.deepEqual(votes.map((v) => [v.title, v.outcome, v.entityName]), [['Farm Act', 'Passed, 218 to 210', 'House']]);
 });

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createOpenDocketCollector, openCommentStats, openCommentsTable } from './openCommentPeriods.ts';
+import { agencyOpenComments, createOpenDocketCollector, openCommentStats, openCommentsTable, openDocketOfRule } from './openCommentPeriods.ts';
 
 const TODAY = '2026-12-23';
 
@@ -41,4 +41,23 @@ test('keeps dockets open today and counts comments only since they opened', () =
 test('shows nothing when no docket is open', () => {
   assert.deepEqual(openCommentsTable([], []), []);
   assert.deepEqual(openCommentStats([], TODAY), []);
+});
+
+test('finds the open dockets of one agency and of one rule', () => {
+  const c = createOpenDocketCollector(TODAY);
+  c.addPeriods([
+    { docket_ids: ['ACF-1'], rins: ['0970-ad29'], open_date: '2026-12-01', close_date: '2027-02-22' },
+    { docket_ids: ['ACF-2'], rins: [], open_date: '2026-12-01', close_date: '2026-12-30' },
+    { docket_ids: ['EPA-1'], rins: [], open_date: '2026-12-01', close_date: '2026-12-29' },
+  ]);
+  c.addTitles([
+    { docket_id: 'ACF-1', title: 'Foster care', agency_code: 'ACF' },
+    { docket_id: 'ACF-2', title: 'Head Start', agency_code: 'ACF' },
+    { docket_id: 'EPA-1', title: 'Water', agency_code: 'EPA' },
+  ]);
+  const dockets = [...c.dockets.values()];
+  assert.deepEqual(agencyOpenComments(dockets, ['acf'])?.rows.map((r) => r.cells.title), ['Head Start', 'Foster care']);
+  assert.equal(agencyOpenComments(dockets, []), null);
+  assert.equal(openDocketOfRule(dockets, '0970-AD29')?.id, 'ACF-1');
+  assert.equal(openDocketOfRule(dockets, '2060-AV09'), undefined);
 });

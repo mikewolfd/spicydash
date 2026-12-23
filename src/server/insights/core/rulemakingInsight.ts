@@ -6,6 +6,13 @@ import { asNumber, formatIsoDate } from '../../../utils/civicPrimitives.ts';
 import { reportedYes } from '../../dashboardSources.ts';
 import { oiraAgencyLinker } from '../../oiraAgencies.ts';
 import { warnEmpty } from '../../logger.ts';
+import {
+  loadOpenDockets,
+  OPEN_COMMENT_SOURCES,
+  openCommentStats,
+  openCommentsTable,
+  type OpenDocket,
+} from '../../openCommentPeriods.ts';
 import { getMultiCatalogData } from '../../graph/graphStore.ts';
 import type { KeyedStat } from '../insightStats.ts';
 import {
@@ -15,12 +22,6 @@ import {
   type OiraMeetingRow,
   type OiraReviewRow,
 } from './coreTypes.ts';
-import {
-  openCommentStats,
-  openCommentsTable,
-  readOpenDockets,
-  type OpenDocket,
-} from './openCommentPeriods.ts';
 
 export function buildRulemakingInsight(
   base: InsightDashboard,
@@ -271,9 +272,12 @@ export async function loadRulemakingInsight(
       getMultiCatalogData()
         .then((data) => data.agencies)
         .catch(warnEmpty('liveInsightsService', 'agencies')),
-      readOpenDockets(loaderCtx.manifest, loaderCtx.sources, today)
+      loadOpenDockets(loaderCtx.manifest, today)
         .catch(warnEmpty('liveInsightsService', 'open comment periods')),
     ]);
+  if (openDockets.length) {
+    for (const { tableName, plainRole } of OPEN_COMMENT_SOURCES) loaderCtx.sources.add(tableName, plainRole);
+  }
   if (agencies.length) {
     loaderCtx.sources.add(
       'refspec.agency-registry-organizations',
