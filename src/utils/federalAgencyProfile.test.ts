@@ -532,3 +532,22 @@ test('agency matching isolates Reagan-Udall Foundation, HHS OIG, EERE, TOIG, and
   );
 });
 
+
+test('matchesOiraAgency never gives a department another department’s rule through shared initials or office names', () => {
+  const fiscalService = { name: 'Fiscal Service', short_name: 'FS', regulations_gov_codes: ['FISCAL'] };
+  const secretary = { name: 'Office of the Secretary', short_name: 'OS', regulations_gov_codes: [] };
+  const treasury = (name: string, code: string, rin: string) =>
+    matchesOiraAgency(name, code, rin, 'Treasury Department', 'TREAS', ['TREAS'], [fiscalService]);
+  assert.equal(treasury('Forest Service', 'FS', '0596-AD76'), false);
+  assert.equal(treasury('Fiscal Service', 'FS', '1530-AA20'), true);
+  const interior = (name: string, code: string, rin: string) =>
+    matchesOiraAgency(name, code, rin, 'Interior Department', 'DOI', ['DOI'], [secretary]);
+  assert.equal(interior('Office of the Secretary', 'OST', '2105-AF35'), false);
+  assert.equal(interior('Office of the Secretary', 'OS', '1093-AA31'), true);
+  // An office that moved departments keeps the rules it wrote under its old numbers.
+  const coastGuard = { name: 'Coast Guard', short_name: 'USCG', regulations_gov_codes: ['USCG'] };
+  assert.equal(
+    matchesOiraAgency('Coast Guard', 'USCG', '2115-AE01', 'Homeland Security Department', 'DHS', ['DHS'], [coastGuard]),
+    true
+  );
+});
