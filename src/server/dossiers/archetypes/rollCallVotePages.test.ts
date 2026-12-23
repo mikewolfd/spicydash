@@ -17,7 +17,7 @@ describe('roll-call votes on a bill page', () => {
         { party: 'Independent', 'yea-total': 0n, 'nay-total': 0n },
       ],
     }),
-    roll('119-senate-1-372', '2025-07-01', { question: 'On Passage of the Bill', vote_title: 'H.R. 1, As Amended', result: 'Bill Passed', yea: null }),
+    roll('119-senate-1-372', '2025-07-01', { question: 'On Passage of the Bill', vote_title: 'H.R. 1, As Amended', result: 'Bill Passed', yea: null, tie_breaker_by_whom: 'Vice President', tie_breaker_vote: 'Yea' }),
     roll('119-senate-1-371', '2025-07-01'),
   ];
 
@@ -26,6 +26,7 @@ describe('roll-call votes on a bill page', () => {
     assert.deepEqual(table?.rows.map((r) => r.id), ['119-senate-1-372', '119-senate-1-371', '119-house-1-145']);
     assert.equal(stat.value, '3');
     assert.equal(table?.rows[0].cellSubtext?.title, 'H.R. 1, As Amended');
+    assert.equal(table?.rows[0].cellSubtext?.result, 'Vice President broke the tie, voting yes');
     assert.equal(table?.rows[2].cellSubtext?.result, 'Republicans 215 to 2 · Democrats 0 to 212');
     assert.equal(officialVoteUrl('119-house-1-145', '2025-05-22'), 'https://clerk.house.gov/Votes/2025145');
     assert.equal(
