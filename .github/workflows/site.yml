@@ -1,16 +1,24 @@
 name: Site
 
 # Builds the data and the site, and publishes them on GitHub Pages. The repository that holds
-# the address spicygov.ai (mikewolfd/spicygov) calls this every day. Started by hand here, it
-# publishes a copy at this repository's own address, to look at before a release.
+# the address spicygov.ai (mikewolfd/spicygov) calls this every day. Here it runs after every
+# merge and publishes a copy at this repository's own address, to look at before a release.
 #
 # The build stops when any part is missing, and the site that is up stays up.
 on:
   workflow_call:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths-ignore: ['docs/**', '*.md']
 
 permissions:
   contents: read
+
+# A newer merge replaces a build that is still running. A call has its caller's own group.
+concurrency:
+  group: site-${{ github.repository }}-${{ github.workflow }}
+  cancel-in-progress: true
 
 jobs:
   build:
