@@ -304,9 +304,24 @@ export interface ReadByRowGroupKeyOptions {
 }
 
 /**
- * Reads ALL rows of a table for the specified columns (cached per release).
- * Intended for small tables (under ~150k rows or compact multi-MB files) where
- * a full column-pruned scan is faster and always 100% exact.
+ * What a reader downloads for these columns of every row. Only this says whether a table is small
+ * enough to read whole: 3,520 hearings take 235 MB, because each row holds a transcript.
+ */
+export async function columnBytes(
+  manifest: ExtendedManifestView,
+  tableName: string,
+  columns: readonly string[]
+): Promise<number> {
+  const wanted = new Set(columns);
+  return (await openReleaseTableParts(manifest, tableName))
+    .flatMap(({ meta }) => meta.row_groups.flatMap((group) => group.columns.flatMap((chunk) => chunk.meta_data ?? [])))
+    .filter(({ path_in_schema: [column] }) => wanted.has(column))
+    .reduce((sum, chunk) => sum + Number(chunk.total_compressed_size), 0);
+}
+
+/**
+ * Reads ALL rows of a table for the specified columns (cached per release). This code runs in each
+ * reader's browser, so a page that needs a few rows reads them through dossiers/keyedReads.ts.
  */
 export async function readFullTableColumns<T extends Record<string, unknown>>(
   manifest: ExtendedManifestView,

@@ -13,7 +13,7 @@ import {
 } from '../../utils/displayNormalization.ts';
 import { formatRelationshipLabel } from '../../utils/formatters.ts';
 import {
-  openReleaseTableParts,
+  columnBytes,
   readBoundedParquetSlice,
   readFilteredReleaseTable,
 } from '../core/parquetSlice.ts';
@@ -80,25 +80,6 @@ export function failedExplorerReads(manifest: ExplorerManifest): string[] {
   return FAILED_READS.get(manifest) ?? [];
 }
 
-async function requestedColumnBytes(
-  manifest: ExplorerManifest,
-  tableName: string,
-  columns: string[]
-): Promise<number> {
-  const wanted = new Set(columns);
-  let bytes = 0;
-  for (const part of await openReleaseTableParts(manifest, tableName)) {
-    for (const group of part.meta.row_groups) {
-      for (const { meta_data: column } of group.columns) {
-        if (column && wanted.has(column.path_in_schema[0])) {
-          bytes += Number(column.total_compressed_size);
-        }
-      }
-    }
-  }
-  return bytes;
-}
-
 async function canReadAllRows(
   manifest: ExplorerManifest,
   tableName: string,
@@ -107,7 +88,7 @@ async function canReadAllRows(
 ): Promise<boolean> {
   const rowCount = manifest.byTableName[tableName]?.rowCount ?? 0;
   if (rowCount <= 0 || rowCount > maxFullRows) return false;
-  return (await requestedColumnBytes(manifest, tableName, columns)) <= FULL_READ_MAX_COLUMN_BYTES;
+  return (await columnBytes(manifest, tableName, columns)) <= FULL_READ_MAX_COLUMN_BYTES;
 }
 
 /**

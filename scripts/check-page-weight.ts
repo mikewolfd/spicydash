@@ -1,8 +1,8 @@
 /**
  * Page weight gate (`npx tsx scripts/check-page-weight.ts`).
  *
- * Opens one record of every type in a browser with an empty cache, and adds up the data that the
- * page downloads by itself. It fails when a type passes its limit, and when a page downloads a
+ * Opens one record of every type in a browser with an empty cache, and one list of matches for each
+ * type that accepts part of a name. It adds up the data that each page downloads by itself. It fails when a type passes its limit, and when a page downloads a
  * large source table to find a few rows in it. Such a table needs a lookup or a small file from
  * the build (src/server/publish). Scripts and styles have their own gate, check-bundle.ts.
  *
@@ -33,6 +33,25 @@ const LIMITS: Partial<Record<EntityArchetypeId, number>> = {
 };
 
 export const MAX_SOURCE_TABLE_BYTES = 50 * KB;
+
+export interface WeightSample extends Omit<SampleRecord, 'label'> {
+  limit: number;
+  /** A table that this page still reads whole. */
+  wholeTable?: string;
+}
+
+/**
+ * Pages that no sample record shows. A search by part of a name reads every name, so three of these
+ * read a whole table. Only ever take tables off, and lower their limits.
+ */
+const MORE_SAMPLES: readonly WeightSample[] = [
+  { archetype: 'member-of-congress', key: 'Pelosi', titleIncludes: 'matching “Pelosi”', limit: 800 * KB, wholeTable: 'members' },
+  { archetype: 'nonprofit-527', key: 'Grocers', titleIncludes: 'matching “Grocers”', limit: 4_700 * KB, wholeTable: 'irs527_form8871' },
+  { archetype: 'hearing-video', key: 'AI-Ready', titleIncludes: 'matching “AI-Ready”', limit: 3_800 * KB, wholeTable: 'hearing_transcripts' },
+  { archetype: 'popular-act', key: 'Clean Water', titleIncludes: 'matching “Clean Water”', limit: 850 * KB },
+  // Drugs share a record type with official terms, and are built from another source
+  { archetype: 'atlas-concept', key: 'Eliquis', titleIncludes: 'Eliquis', limit: DEFAULT_LIMIT },
+];
 const PAGES_AT_ONCE = 4;
 
 export interface Download {
@@ -47,14 +66,15 @@ export const isData = (url: string): boolean => new URL(url).host === DDK_ALLOWE
 /** What is wrong with one page, with the names of the files to look at first. */
 export function findWeightProblems(
   downloads: readonly Download[],
-  limit: number
+  limit: number,
+  wholeTable?: string
 ): string[] {
   const byUrl = new Map<string, number>();
   for (const { url, bytes } of downloads) byUrl.set(url, (byUrl.get(url) ?? 0) + bytes);
   const files = [...byUrl].sort(([, a], [, b]) => b - a);
   const total = files.reduce((sum, [, bytes]) => sum + bytes, 0);
   const problems = files
-    .filter(([url, bytes]) => isSourceTable(url) && bytes > MAX_SOURCE_TABLE_BYTES)
+    .filter(([url, bytes]) => isSourceTable(url) && bytes > MAX_SOURCE_TABLE_BYTES && !url.endsWith(`/${wholeTable}.parquet`))
     .map(([url, bytes]) => `reads ${inKb(bytes)} of a source table: ${url}`);
   if (total === 0) problems.push('loaded no data, so nothing was measured');
   if (total > limit) {
@@ -64,7 +84,7 @@ export function findWeightProblems(
   return problems;
 }
 
-async function measurePage(browser: Browser, baseUrl: string, record: SampleRecord): Promise<{ downloads: Download[]; problem: string | null }> {
+async function measurePage(browser: Browser, baseUrl: string, record: WeightSample): Promise<{ downloads: Download[]; problem: string | null }> {
   const context = await browser.newContext();
   try {
     const page = await context.newPage();
@@ -87,7 +107,8 @@ async function measurePage(browser: Browser, baseUrl: string, record: SampleReco
 
 async function runWeightGateCli(): Promise<void> {
   const option = (name: string) => process.argv.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3);
-  const records = SAMPLE_RECORDS.filter(({ archetype }) => archetype.includes(option('only') ?? ''));
+  const samples = SAMPLE_RECORDS.map((record): WeightSample => ({ ...record, limit: LIMITS[record.archetype] ?? DEFAULT_LIMIT }));
+  const records = [...samples, ...MORE_SAMPLES].filter(({ archetype }) => archetype.includes(option('only') ?? ''));
   if (records.length === 0) throw new Error('--only matches no record type, so nothing would be checked');
   const otherSite = option('base-url')?.replace(/\/$/, '');
   const target = otherSite ? null : await startSiteTarget();
@@ -98,15 +119,15 @@ async function runWeightGateCli(): Promise<void> {
     const measureNext = async (): Promise<void> => {
       const record = waiting.shift();
       if (!record) return;
-      const { archetype } = record;
+      const name = `${record.archetype} "${record.key}"`;
       const { downloads, problem } = await measurePage(browser, otherSite ?? target!.baseUrl, record);
       const total = downloads.reduce((sum, { bytes }) => sum + bytes, 0);
       const problems = [
         ...(problem ? [problem] : []),
-        ...findWeightProblems(downloads, LIMITS[archetype] ?? DEFAULT_LIMIT),
+        ...findWeightProblems(downloads, record.limit, record.wholeTable),
       ];
-      console.log(`  [${problems.length > 0 ? 'FAIL' : 'PASS'}] ${archetype}: ${inKb(total)} in ${downloads.length} files`);
-      failures.push(...problems.map((detail) => ({ check: archetype, detail })));
+      console.log(`  [${problems.length > 0 ? 'FAIL' : 'PASS'}] ${name}: ${inKb(total)} in ${downloads.length} files`);
+      failures.push(...problems.map((detail) => ({ check: name, detail })));
       return measureNext();
     };
     await Promise.all(Array.from({ length: PAGES_AT_ONCE }, measureNext));

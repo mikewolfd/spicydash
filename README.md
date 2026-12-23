@@ -44,7 +44,7 @@ Every merge here also publishes a copy at <https://mikewolfd.github.io/spicydash
 
 ## Checks
 
-GitHub runs `npm run check` on every pull request and on `main`. The checks that need the live catalog run every Monday, and can be started by hand under Actions, "Live data checks". Those can fail because the data changed and not the code, so they do not hold up a pull request.
+GitHub runs `npm run check` on every pull request and on `main`. The checks that need the live catalog run every Monday, and can be started by hand under Actions, "Live data checks". Those can fail because the data changed and not the code, so they do not hold up a pull request. A pull request that changes how pages read the data also runs the page size check (`page-size.yml`).
 
 | Command | What it does |
 | --- | --- |

@@ -8,14 +8,25 @@ import {
 } from '../../../utils/civicPrimitives.ts';
 import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
 import { formatUsdCompact } from '../../../utils/formatters.ts';
-import {
-  readWholeDossierTable,
-  requireReadableSource,
-  type RawDossierRow,
-} from '../dossierHelpers.ts';
+import type { FiledTable } from '../../core/lookupFiles.ts';
+import { requireReadableSource, type RawDossierRow } from '../dossierHelpers.ts';
+import { readFiledRows } from '../keyedReads.ts';
 import { NOT_REPORTED, reportedAmounts } from '../../reportedText.ts';
 
 const MAX_LISTED_MANUFACTURERS = 5;
+
+const brandOf = (row: RawDossierRow): string => normalizeDisplayName(s(row.brand_name));
+const genericOf = (row: RawDossierRow): string => normalizeDisplayName(s(row.generic_name));
+const fullNameOf = (brand: string, generic: string): string => `${brand} (${generic})`;
+
+export const DRUG_SPENDING: FiledTable = {
+  table: 'cms_part_d_drug_spending',
+  keyColumn: 'drug',
+  columns: [
+    'brand_name', 'generic_name', 'manufacturer_name', 'aggregation_level', 'benefit_year', 'total_spending_usd',
+  ],
+  keysOf: (row) => [brandOf(row), genericOf(row), fullNameOf(brandOf(row), genericOf(row))],
+};
 
 interface PartDDrugYear {
   brand: string;
@@ -37,13 +48,13 @@ export function selectLatestPartDDrugYear(
   if (!wanted) return null;
   const parsed = rows.map((row) => ({
     row,
-    brand: normalizeDisplayName(s(row.brand_name)),
-    generic: normalizeDisplayName(s(row.generic_name)),
+    brand: brandOf(row),
+    generic: genericOf(row),
     year: asOptionalNumber(row.benefit_year) ?? 0,
   }));
   const brandMatches = parsed.filter(
     ({ brand, generic }) =>
-      brand.toLowerCase() === wanted || `${brand} (${generic})`.toLowerCase() === wanted
+      brand.toLowerCase() === wanted || fullNameOf(brand, generic).toLowerCase() === wanted
   );
   const matches = brandMatches.length
     ? brandMatches
@@ -231,14 +242,7 @@ export async function buildPartDDrugDossier(
   key: string,
   rollupMode: RollupMode
 ): Promise<LiveArchetypeDossier | null> {
-  const slice = await readWholeDossierTable('cms_part_d_drug_spending', [
-    'brand_name',
-    'generic_name',
-    'manufacturer_name',
-    'aggregation_level',
-    'benefit_year',
-    'total_spending_usd',
-  ]);
+  const slice = await readFiledRows(DRUG_SPENDING, [key]);
   requireReadableSource(slice, 'Medicare Part D drug spending');
   return transformPartDDrugDossier(spec, key, rollupMode, slice.rows, slice.coverage);
 }
