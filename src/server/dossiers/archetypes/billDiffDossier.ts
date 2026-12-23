@@ -28,6 +28,8 @@ import {
   stripDossierHtml,
   type RawDossierRow,
 } from '../dossierHelpers.ts';
+import { readCompleteDossierTable } from '../fullTableReads.ts';
+import { buildBillReviewTables, type BillReviewRows } from './billReviews.ts';
 import { BILL_COSPONSOR_COLUMNS, buildBillCosponsors } from './billCosponsors.ts';
 import { readBillRowsComplete } from './billSourceReads.ts';
 import { BILL_VERSION_COLUMNS, buildBillTextVersions, type BillTextVersions } from './billTextVersions.ts';
@@ -46,11 +48,19 @@ const CONGRESS_BILL_TYPE_SLUGS: Record<string, string> = {
 
 const MAX_DISPLAYED_DIFF_ITEMS = 80;
 
+const EMPTY_READ = { rows: [], coverage: { state: 'confirmed_empty' as const } };
+const NO_REVIEW: Omit<BillReviewRows, 'committees'> = {
+  costEstimates: EMPTY_READ,
+  policyLinks: EMPTY_READ,
+  policyStatements: EMPTY_READ,
+};
+
 /** Parts of the page that have a table of their own and a figure at the top. */
 export interface BillDiffSections {
   votes?: BillVotes;
   cosponsors?: { rows: RawDossierRow[]; coverage: CoverageState };
   textVersions?: BillTextVersions;
+  review?: Omit<BillReviewRows, 'committees'>;
 }
 
 export interface BillDiffCoverageMeta {
@@ -467,7 +477,9 @@ export function transformBillDiffDossier(
     asOptionalNumber(matchedBill?.cosponsor_count)
   );
   const tables = [
-    ...[votes?.table, cosponsors.table, textVersions?.table].filter((t) => t !== undefined),
+    ...(votes?.table ? [votes.table] : []),
+    ...buildBillReviewTables({ committees, ...(sections.review ?? NO_REVIEW) }),
+    ...[cosponsors.table, textVersions?.table].filter((t) => t !== undefined),
     ...buildBillDiffTables(
       matchedDiffs,
       diffItems,
@@ -514,10 +526,7 @@ export function transformBillDiffDossier(
       (s(matchedBill?.latest_action_text)
         ? `${billCode}. Latest action (${formatCleanDateToken(s(matchedBill?.latest_action_date))}): ${s(matchedBill?.latest_action_text).replace(/[.\s]+$/, '')}.`
         : `${billCode}${sessionLabel ? ` from the ${sessionLabel}` : ''}${billSubjects.length > 0 ? `, tagged under ${billSubjects.slice(0, 4).join(', ')}${billSubjects.length > 4 ? ` and ${billSubjects.length - 4} more subjects` : ''}` : ''}.`),
-    whyItMatters:
-      committees.length > 0
-        ? `Referred to: ${committees.slice(0, 4).map((c) => s(c.name)).filter(Boolean).join('; ')}.`
-        : '',
+    whyItMatters: '',
     externalLinks: congressUrl ? [{ label: 'Read on Congress.gov', url: congressUrl }] : [],
     identifiersHeading: 'Bill record',
     identifiers: [
@@ -553,6 +562,9 @@ export function transformBillDiffDossier(
       { tableName: 'bill_cosponsors', plainRole: 'Members who cosponsored this bill', filterHint: `bill_id = '${billId}'` },
       { tableName: 'bill_versions', plainRole: 'Published texts of this bill', filterHint: `bill_id = '${billId}'` },
       { tableName: 'bill_actions', plainRole: 'Legislative actions recorded for this bill', filterHint: `bill_id = '${billId}'` },
+      { tableName: 'bill_committees', plainRole: 'Committees the bill was sent to', filterHint: `bill_id = '${billId}'` },
+      { tableName: 'cbo_cost_estimates', plainRole: 'Congressional Budget Office cost estimates', filterHint: `bill_id = '${billId}'` },
+      { tableName: 'administration_policy_bill_links', plainRole: 'White House statements about this bill', filterHint: `bill_id = '${billId}'` },
       { tableName: 'section_diffs', plainRole: 'Version-to-version bill section diff counts', filterHint: `bill_id = '${billId}'` },
       { tableName: 'section_diff_items', plainRole: 'Section-level bill text changes and dollar-amount flags', filterHint: `bill_id = '${billId}'` },
     ],
@@ -641,6 +653,9 @@ export async function buildBillDiffDossier(
     votesRes,
     cosponsorsRes,
     versionsRes,
+    estimatesRes,
+    policyLinksRes,
+    policyStatementsRes,
   ] = await Promise.all([
     readBillRowsComplete(manifest, 'congress_bills', candidateKeys, billCols, congressNum),
     readBillRowsComplete(manifest, 'section_diffs', candidateKeys, diffCols, congressNum),
@@ -656,7 +671,7 @@ export async function buildBillDiffDossier(
       manifest,
       'bill_committees',
       candidateKeys,
-      ['bill_id', 'system_code', 'name', 'chamber'],
+      ['bill_id', 'system_code', 'name', 'chamber', 'parent_system_code'],
       congressNum
     ),
     readBillRowsComplete(
@@ -669,6 +684,11 @@ export async function buildBillDiffDossier(
     readBillRowsComplete(manifest, 'roll_call_votes', candidateKeys, BILL_VOTE_COLUMNS, congressNum),
     readBillRowsComplete(manifest, 'bill_cosponsors', candidateKeys, BILL_COSPONSOR_COLUMNS, congressNum),
     readBillRowsComplete(manifest, 'bill_versions', candidateKeys, BILL_VERSION_COLUMNS, congressNum),
+    readCompleteDossierTable('cbo_cost_estimates', ['bill_id', 'publication_id', 'pub_date', 'title', 'description']),
+    readCompleteDossierTable('administration_policy_bill_links', ['bill_id', 'statement_id']),
+    readCompleteDossierTable('administration_policy_statements', [
+      'statement_id', 'administration', 'document_title', 'date_issued', 'archived_pdf_url',
+    ]),
   ]);
 
   const { matchedBill, matchedDiffs, matchedSubjectRow, billSubjects } = matchBillRecordAndSubjects(
@@ -686,6 +706,11 @@ export async function buildBillDiffDossier(
   const billId = s(
     matchedBill?.bill_id || matchedDiffs[0]?.bill_id || matchedSubjectRow?.bill_id || key.trim()
   );
+
+  const ofThisBill = (res: { rows: RawDossierRow[]; coverage: CoverageState }) => ({
+    rows: res.rows.filter((r) => s(r.bill_id).toLowerCase() === billId.toLowerCase()),
+    coverage: res.coverage,
+  });
 
   return transformBillDiffDossier(
     spec,
@@ -710,6 +735,11 @@ export async function buildBillDiffDossier(
       votes: buildBillVotes(votesRes.rows, votesRes.coverage),
       cosponsors: cosponsorsRes,
       textVersions: buildBillTextVersions(versionsRes.rows, versionsRes.coverage, matchedBill?.signed_date),
+      review: {
+        costEstimates: ofThisBill(estimatesRes),
+        policyLinks: ofThisBill(policyLinksRes),
+        policyStatements: policyStatementsRes,
+      },
     }
   );
 }

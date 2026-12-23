@@ -318,13 +318,8 @@ test('the Supreme Court page lists the dashboards that hold its records', () => 
   assert.ok(!appearsIn.some((item) => item.slug === 'agency-court-challenges'));
 });
 
-test('the Supreme Court page links to the law topic', () => {
-  const topics = buildDossierPolicyTopics({
-    ...SCOTUS_BASE,
-    relationships: [],
-    tables: [],
-  });
-  assert.ok(topics.some((t) => t.slug === 'law' && t.href === '#/topic/law'));
+test('a court gets no policy topic, because its type says nothing about its cases', () => {
+  assert.deepEqual(buildDossierPolicyTopics({ ...SCOTUS_BASE, relationships: [], tables: [] }), []);
 });
 
 test('member questions name stock trades and scorecard ratings, never disclosure rows', () => {

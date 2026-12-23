@@ -1,3 +1,4 @@
+import { endSentence } from '../../../utils/readerText.ts';
 import type { LiveArchetypeDossier } from '../../../types/entities.ts';
 import type { GraphEdgeRecord } from '../../../types/graph.ts';
 import { formatReadableDate } from '../../../utils/homepageFormatting.ts';
@@ -121,10 +122,7 @@ function collectSentences(resolved: ResolvedEntityGraphRecord): Sentence[] {
   return sentences;
 }
 
-/** Names such as "Southern Co." already end a sentence. */
-const endSentence = (text: string): string => (text.endsWith('.') ? text : `${text}.`);
-
-function laterMention(resolved: ResolvedEntityGraphRecord): string {
+function subjectAgain(resolved: ResolvedEntityGraphRecord): string {
   if (resolved.person) return 'this person';
   if (resolved.exactCommittee) return 'the committee';
   return resolved.resolvedOrg?.orgKind === 'court' ? 'the court' : 'the organization';
@@ -138,7 +136,7 @@ export function describeEntity(resolved: ResolvedEntityGraphRecord): string {
   const facts = collectSentences(resolved)
     .slice(0, 3)
     .map((sentence, index) =>
-      endSentence(index === 0 ? sentence(title) : capitalize(sentence(laterMention(resolved))))
+      endSentence(index === 0 ? sentence(title) : capitalize(sentence(subjectAgain(resolved))))
     );
 
   if (facts.length === 0) {

@@ -16,6 +16,10 @@ import {
   requireReadableSource,
   type RawDossierRow,
 } from '../dossierHelpers.ts';
+import { readRowsByRowGroupKey } from '../../core/parquetSlice.ts';
+import { logDegradedRead } from '../../logger.ts';
+import { getLiveManifest } from '../../manifestService.ts';
+import { buildJusticeVotesTable, JUSTICE_VOTE_COLUMNS } from './justiceVotes.ts';
 import { NOT_REPORTED, fmtCourtVote } from '../../reportedText.ts';
 
 /** Issue areas as defined in the Supreme Court Database codebook. */
@@ -143,7 +147,8 @@ export function transformCourtCaseDossier(
   key: string,
   rollupMode: RollupMode,
   caseRows: RawDossierRow[],
-  casesCoverage?: CoverageState
+  casesCoverage?: CoverageState,
+  justiceVotes?: { rows: RawDossierRow[]; coverage: CoverageState }
 ): LiveArchetypeDossier | null {
   const matches = findCourtCaseMatches(caseRows, key);
   if (matches.length === 0) return null;
@@ -172,6 +177,7 @@ export function transformCourtCaseDossier(
   const term = s(matched.term);
   const chief = s(matched.chief);
   const decided = formatCleanDateToken(s(matched.date_decision));
+  const argued = formatCleanDateToken(s(matched.date_argument));
   const voteSplit = fmtCourtVote(matched);
   const hasVote = voteSplit !== NOT_REPORTED;
   const precedent = describePrecedent(matched.precedent_alteration);
@@ -180,30 +186,7 @@ export function transformCourtCaseDossier(
   const sameTermCases = selectSameTermCases(caseRows, matched);
 
   const tables: DataTableSection[] = [
-    {
-      id: 'case-details',
-      title: 'Supreme Court decision profile',
-      subtitle: 'Structured Supreme Court Database (SCDB) metadata for this decision.',
-      sourceTable: 'scdb_cases',
-      ...(casesCoverage ? { coverage: casesCoverage } : {}),
-      columns: [
-        { key: 'field', label: 'Field' },
-        { key: 'value', label: 'Recorded value' },
-      ],
-      rows: [
-        { id: 'f-name', cells: { field: 'Case name', value: caseName } },
-        { id: 'f-issue', cells: { field: 'Issue area', value: issueArea ?? NOT_REPORTED } },
-        { id: 'f-direction', cells: { field: 'Outcome as coded by the database', value: direction ?? NOT_REPORTED } },
-        { id: 'f-docket', cells: { field: 'Docket number', value: s(matched.docket) || '—' } },
-        { id: 'f-cite', cells: { field: 'U.S. Reports citation', value: s(matched.us_cite) || s(matched.sct_cite) || '—' } },
-        { id: 'f-term', cells: { field: 'Supreme Court term', value: term ? `October Term ${term}` : NOT_REPORTED } },
-        { id: 'f-chief', cells: { field: 'Chief Justice court', value: chief || '—' } },
-        { id: 'f-arg', cells: { field: 'Oral argument date', value: formatCleanDateToken(s(matched.date_argument)) || '—' } },
-        { id: 'f-dec', cells: { field: 'Decision date', value: decided || '—' } },
-        { id: 'f-vote', cells: { field: 'Vote split', value: voteSplit } },
-        { id: 'f-prec', cells: { field: 'Effect on earlier rulings', value: precedent.detail } },
-      ],
-    },
+    ...(justiceVotes ? buildJusticeVotesTable(justiceVotes.rows, justiceVotes.coverage) : []),
   ];
 
   if (sameTermCases.length > 0) {
@@ -248,14 +231,28 @@ export function transformCourtCaseDossier(
       ...(s(matched.docket) ? [{ label: 'Docket', value: s(matched.docket), system: 'plain' }] : []),
       ...(s(matched.us_cite) ? [{ label: 'U.S. citation', value: s(matched.us_cite), system: 'plain' }] : []),
       ...(term ? [{ label: 'Term', value: `October Term ${term}`, system: 'plain' }] : []),
+      ...(argued ? [{ label: 'Argued', value: argued, system: 'plain' }] : []),
+      ...(decided ? [{ label: 'Decided', value: decided, system: 'plain' }] : []),
+      ...(chief ? [{ label: 'Chief Justice', value: chief, system: 'plain' }] : []),
     ],
     stats: [
       {
         label: 'Vote split',
         value: voteSplit,
-        plainNote: 'Majority vs. dissenting justices.',
+        targetSectionId: tables.some((t) => t.id === 'justice-votes') ? 'justice-votes' : undefined,
+        plainNote: 'Justices in the majority, then those who dissented.',
         stafferNote: 'scdb_cases maj_votes / min_votes.',
       },
+      ...(direction
+        ? [
+            {
+              label: 'Direction of the ruling',
+              value: direction,
+              plainNote: 'A label from the Supreme Court Database, based on who won and the type of case.',
+              stafferNote: 'scdb_cases.decision_direction.',
+            },
+          ]
+        : []),
       {
         label: 'Effect on earlier rulings',
         value: precedent.short,
@@ -281,8 +278,25 @@ export function transformCourtCaseDossier(
         plainRole: 'Supreme Court Database case outcomes, votes, and citations',
         filterHint: `case_id = '${s(matched.case_id)}'`,
       },
+      {
+        tableName: 'scdb_justice_votes',
+        plainRole: 'How each justice voted',
+        filterHint: `case_id = '${s(matched.case_id)}'`,
+      },
     ],
   };
+}
+
+async function readJusticeVotes(caseId: string): Promise<{ rows: RawDossierRow[]; coverage: CoverageState }> {
+  try {
+    const manifest = await getLiveManifest();
+    return await readRowsByRowGroupKey<RawDossierRow>(
+      manifest, 'scdb_justice_votes', 'case_id', [caseId], JUSTICE_VOTE_COLUMNS
+    );
+  } catch (err) {
+    logDegradedRead('courtCaseDossier', 'scdb_justice_votes', err);
+    return { rows: [], coverage: { state: 'failed', reason: 'The justices’ votes could not be read right now.' } };
+  }
 }
 
 export async function buildCourtCaseDossier(
@@ -311,5 +325,7 @@ export async function buildCourtCaseDossier(
     ]
   );
   requireReadableSource(casesSlice, 'Supreme Court cases');
-  return transformCourtCaseDossier(spec, key, rollupMode, casesSlice.rows, casesSlice.coverage);
+  const [matched, ...others] = findCourtCaseMatches(casesSlice.rows, key);
+  const justiceVotes = matched && others.length === 0 ? await readJusticeVotes(s(matched.case_id)) : undefined;
+  return transformCourtCaseDossier(spec, key, rollupMode, casesSlice.rows, casesSlice.coverage, justiceVotes);
 }

@@ -1,3 +1,4 @@
+import { withoutThe } from '../../../utils/civicPrimitives.ts';
 import type { ComparisonPoint } from '../../../types/visualizations.ts';
 import type { InsightDashboard } from '../../../types/entities.ts';
 import type { RefspecAgencyEventRow } from '../../graph/graphTypes.ts';
@@ -50,8 +51,6 @@ function eventsPerYear(reorganizations: Reorganization[]): ComparisonPoint[] {
       tableFilter: { filter: year },
     }));
 }
-
-const withoutThe = (name: string): string => name.replace(/^the /i, '');
 
 export function hydrateAgencyLineageInsight(
   base: InsightDashboard,

@@ -28,6 +28,11 @@ import {
 } from '../sameNameChoices.ts';
 import { loadMemberTradeDisclosures, type MemberTradeDisclosures } from './memberDisclosures.ts';
 import {
+  buildMemberCampaignMoney,
+  principalCommitteeIds,
+  type MemberCampaignMoney,
+} from './memberCampaignMoney.ts';
+import {
   describeScoreScale,
   joinMemberScorecardRatings,
   pickHeadlineRatings,
@@ -366,7 +371,8 @@ export function transformMemberOfCongressDossier(
   billsCoverage?: CoverageState,
   ratingsCoverage?: CoverageState,
   trades: MemberTradeDisclosures[] = [],
-  scMetricRows: RawDossierRow[] = []
+  scMetricRows: RawDossierRow[] = [],
+  campaignMoney: MemberCampaignMoney = { tables: [], stats: [] }
 ): LiveArchetypeDossier {
   const bioguideId = s(matched.bioguide_id);
   const lowerId = bioguideId.toLowerCase();
@@ -409,6 +415,7 @@ export function transformMemberOfCongressDossier(
   for (const trade of trades) {
     if (trade.table) tables.push(trade.table);
   }
+  tables.push(...campaignMoney.tables);
   const termCount = memberTerms.length;
   const bioguideUrl = `https://bioguide.congress.gov/search/bio/${encodeURIComponent(bioguideId)}`;
   const congressUrl = `https://www.congress.gov/member/${encodeURIComponent(bioguideId)}`;
@@ -445,15 +452,18 @@ export function transformMemberOfCongressDossier(
       ...(latestState ? [{ label: 'State', value: latestState, system: 'plain' }] : []),
       ...(serviceSpan ? [{ label: 'Service span', value: serviceSpan, system: 'plain' }] : []),
     ],
-    stats: buildMemberStats({
-      memberTerms,
-      serviceSpan,
-      sponsoredBills,
-      billsCoverage,
-      scorecards,
-      ratingsCoverage,
-      trades,
-    }),
+    stats: [
+      ...buildMemberStats({
+        memberTerms,
+        serviceSpan,
+        sponsoredBills,
+        billsCoverage,
+        scorecards,
+        ratingsCoverage,
+        trades,
+      }),
+      ...campaignMoney.stats,
+    ],
     relationships: [],
     tables,
     ddkTables: [
@@ -472,11 +482,15 @@ export function transformMemberOfCongressDossier(
         plainRole: 'Bills and resolutions sponsored in Congress',
         filterHint: `sponsor_bioguide_id = '${bioguideId}'`,
       },
+      ...(campaignMoney.tables.length > 0
+        ? [{ tableName: 'fec_financial_profiles', plainRole: 'Campaign money by committee and election cycle' }]
+        : []),
     ],
   };
 }
 
 const MEMBER_COLUMNS = [
+  'fec_ids',
   'bioguide_id',
   'name_official_full',
   'name_first',
@@ -557,6 +571,28 @@ async function loadMemberScorecards(bioguideId: string) {
   return { memberLinks, scorecards: scorecards.rows, metrics: metrics.rows, ratings };
 }
 
+async function loadCampaignMoney(rawFecIds: unknown): Promise<MemberCampaignMoney> {
+  const fecIds = Array.isArray(rawFecIds) ? rawFecIds.map((id) => s(id)).filter(Boolean) : [];
+  if (fecIds.length === 0) return { tables: [], stats: [] };
+  const candidates = await readRowsForKeys(
+    'fec_candidate_history',
+    'candidate_id',
+    fecIds,
+    ['candidate_id', 'principal_committee_id'],
+    'The candidate filings could not be read right now.'
+  );
+  const committeeIds = principalCommitteeIds(candidates.rows);
+  if (committeeIds.length === 0) return { tables: [], stats: [] };
+  const profiles = await readRowsForKeys(
+    'fec_financial_profiles',
+    'entity_id',
+    committeeIds,
+    ['entity_id', 'entity_kind', 'entity_name', 'source_cycle', 'receipts', 'disbursements', 'cash_on_hand', 'period_end'],
+    'The campaign finance totals could not be read right now.'
+  );
+  return buildMemberCampaignMoney(profiles.rows, profiles.coverage);
+}
+
 export async function buildMemberOfCongressDossier(
   spec: ArchetypeSpec,
   key: string,
@@ -600,7 +636,10 @@ export async function buildMemberOfCongressDossier(
     ),
     loadMemberScorecards(bioguideId),
   ]);
-  const trades = await loadMemberTradeDisclosures(bioguideId, terms.rows, members);
+  const [trades, campaignMoney] = await Promise.all([
+    loadMemberTradeDisclosures(bioguideId, terms.rows, members),
+    loadCampaignMoney(matched.fec_ids),
+  ]);
 
   return transformMemberOfCongressDossier(
     spec,
@@ -614,6 +653,7 @@ export async function buildMemberOfCongressDossier(
     bills.coverage,
     scores.ratings.coverage,
     trades,
-    scores.metrics
+    scores.metrics,
+    campaignMoney
   );
 }

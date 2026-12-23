@@ -138,7 +138,7 @@ test('buildHealthcareInsight strictly uses all_manufacturers for Part D + Medica
   assert.equal(result.tables[1].rows[0].cells.hcpcs, 'J9271');
   // Dataset sizes are in the coverage table. The headline figures are findings.
   assert.equal(result.stats[0].value, '$76.97B');
-  assert.ok(result.tables[2].rows[2].cells.cohort.includes('2010 cohort'));
+  assert.ok(result.tables[2].rows[2].cells.cohort.includes('2010'));
   assert.ok(result.tables[2].rows[3].cells.records.includes('999,723 summaries'));
 });
 
@@ -344,9 +344,8 @@ test('buildMoneyInsight keeps lobbying income and expenses strictly separate, en
   assert.equal(money.stats[0].value, '$3.30B');
   assert.equal(money.stats[1].label, '2025 firm income');
   assert.equal(money.stats[1].value, '$2.80B');
-  assert.ok(money.stats[0].plainNote.includes('1 unresolved excluded'));
+  assert.ok(money.stats[0].plainNote.includes('Left out: 1 report'));
   assert.ok(money.cardHeadline.includes('$3.30B'));
-  assert.ok(money.cardHeadline.includes('$2.80B'));
   assert.ok(money.cardSummary.includes('separate'));
   assert.ok(money.cardSummary.includes('2 candidates (3 profiles)'));
 

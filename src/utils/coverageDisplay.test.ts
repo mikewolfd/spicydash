@@ -16,7 +16,7 @@ describe('coverageDisplay (Axiom I)', () => {
       matchedInSample: 0,
       reason: 'tail slice',
     });
-    assert.equal(partialZero.displayValue, 'None found yet');
+    assert.equal(partialZero.displayValue, 'None found');
     assert.equal(partialZero.isExactCount, false);
     assert.ok(partialZero.scopeNote?.includes('8,000 of 939,574'));
 
@@ -43,11 +43,11 @@ describe('coverageDisplay (Axiom I)', () => {
       state: 'failed',
       reason: 'Network timeout',
     });
-    assert.equal(failed.displayValue, 'Unavailable');
+    assert.equal(failed.displayValue, 'Couldn’t load');
     assert.equal(failed.isExactCount, false);
 
     const notLoaded = formatCoverageStatDisplay({ state: 'not_loaded' });
-    assert.equal(notLoaded.displayValue, 'Not loaded');
+    assert.equal(notLoaded.displayValue, 'Couldn’t load');
     assert.equal(notLoaded.isExactCount, false);
   });
 
@@ -56,7 +56,7 @@ describe('coverageDisplay (Axiom I)', () => {
     assert.deepEqual([exact.displayValue, exact.isExactCount], ['84', true]);
 
     const empty = formatCoverageStatDisplay({ state: 'confirmed_empty', sourceTotalRows: 288258 });
-    assert.deepEqual([empty.displayValue, empty.isExactCount], ['0', true]);
+    assert.deepEqual([empty.displayValue, empty.isExactCount], ['None', true]);
     assert.ok(empty.scopeNote?.includes('288,258'));
   });
 

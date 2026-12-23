@@ -1,3 +1,4 @@
+import { countOf } from '../../joinNames.ts';
 import type { DataTableRow } from '../../../types/visualizations.ts';
 import type { InsightDashboard } from '../../../types/entities.ts';
 import {
@@ -60,7 +61,7 @@ export function transformLoperBrightRisk(
   const rows: DataTableRow[] = reviewCases.slice(0, 12).map(toDocketRow);
   const citations = cfrRefs.totalRows.toLocaleString('en-US');
   const top = byCfrTitle[0];
-  const headline = `We hold ${reviewCases.length.toLocaleString('en-US')} court cases that ask a judge to review a federal agency’s decision`;
+  const headline = `We hold ${countOf(reviewCases.length, 'court case that asks', 'court cases that ask')} a judge to review a federal agency’s decision`;
   const citationNote = top
     ? `Rules on ${cfrTitleLabel(top.key)} are cited most in the Federal Register: ${top.count.toLocaleString('en-US')} of ${citations} citations, ${yearSpan(published)}.`
     : 'No citations to federal regulations are on record.';

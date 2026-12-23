@@ -396,10 +396,7 @@ function normalizePunctuationAndAbbreviations(input: string): string {
     .replace(/\bU\.\s*S\.(?=$|[\s,;:])/gi, 'U.S.')
     .replace(/\b(Inc|Corp|Co|Ltd)\.\.,/gi, '$1.,')
     .replace(/\b(Inc|Corp|Co|Ltd)\.\.(?=$|\s|,)/gi, '$1.')
-    .replace(/\bet\s+al\.(?=$|[\s,;:])/gi, 'et al.')
-    // Typewriter quotes from the U.S. Code index, and a word that one source adds twice
-    .replace(/``(.+?)''/g, '“$1”')
-    .replace(/\bSubcommittee Subcommittee\b/gi, 'Subcommittee');
+    .replace(/\bet\s+al\.(?=$|[\s,;:])/gi, 'et al.');
 }
 
 function fixMixedCaseAcronyms(input: string): string {

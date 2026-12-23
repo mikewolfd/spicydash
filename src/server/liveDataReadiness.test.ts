@@ -154,8 +154,8 @@ test('buildBudgetInsight splits spending into 6 transparent funding/governance r
   assert.match(built.moneyItems![3].label, /National defense \(discretionary\)/i);
   assert.match(built.moneyItems![3].sourceLabel, /annually appropriated/i);
   assert.match(built.moneyItems![3].filingRef, /Defense/);
-  assert.match(built.plainSummary, /FY 2025/i);
-  assert.match(built.cardSummary, /CBO historical actuals/i);
+  assert.match(built.plainSummary, /fiscal year 2025/i);
+  assert.match(built.cardSummary, /^Congressional Budget Office figures for fiscal year 2025/);
   assert.ok(!built.plainSummary.includes('\u2014'));
   assert.ok(!built.cardSummary.includes('\u2014'));
 });

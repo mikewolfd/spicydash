@@ -19,6 +19,16 @@ import {
   requireReadableSource,
   type RawDossierRow,
 } from '../dossierHelpers.ts';
+import { readRowsByRowGroupKey } from '../../core/parquetSlice.ts';
+import { logDegradedRead } from '../../logger.ts';
+import { getLiveManifest } from '../../manifestService.ts';
+import { readCompleteDossierTable } from '../fullTableReads.ts';
+import {
+  buildRuleBackgroundTables,
+  MAJOR_RULE_REPORT_COLUMNS,
+  RULE_AGENDA_COLUMNS,
+  type RuleBackground,
+} from './ruleAgenda.ts';
 import { NOT_REPORTED } from '../../reportedText.ts';
 
 interface MeetingLogSpan {
@@ -158,7 +168,8 @@ export function transformFederalRuleDossier(
   reviewRows: RawDossierRow[],
   meetingRows: RawDossierRow[],
   reviewsCoverage?: CoverageState,
-  meetingsCoverage?: CoverageState
+  meetingsCoverage?: CoverageState,
+  background?: RuleBackground
 ): LiveArchetypeDossier | null {
   const rin = key.trim().toUpperCase();
   if (isPlaceholderEntityKey(rin)) return null;
@@ -203,10 +214,12 @@ export function transformFederalRuleDossier(
         ? ` Our log of outside meetings covers ${meetingSpan.label} only, so it cannot show any for this rule.`
         : '';
 
-  const tables = [buildReviewsTable(matchedReviews, effReviewsCoverage)];
+  const { first, last } = buildRuleBackgroundTables(rin, background);
+  const tables = [...first, buildReviewsTable(matchedReviews, effReviewsCoverage)];
   if (matchedMeetings.length > 0) {
     tables.push(buildMeetingsTable(matchedMeetings, effMeetingsCoverage));
   }
+  tables.push(...last);
 
   return {
     key: rin,
@@ -262,8 +275,23 @@ export function transformFederalRuleDossier(
     ddkTables: [
       { tableName: 'oira_reviews', plainRole: 'White House reviews of draft rules', filterHint: `rin = '${rin}'` },
       { tableName: 'oira_meetings', plainRole: 'Outside groups that met White House reviewers', filterHint: `rin = '${rin}'` },
+      { tableName: 'unified_agenda', plainRole: 'Agencies’ descriptions of planned rules', filterHint: `rin = '${rin}'` },
+      { tableName: 'gao_reports', plainRole: 'GAO reports to Congress on major rules' },
     ],
   };
+}
+
+/** The agenda lists each rule once per edition, so a rule has at most a few dozen rows of 240,000. */
+async function readRuleAgenda(rin: string): Promise<RuleBackground['agenda']> {
+  try {
+    const manifest = await getLiveManifest();
+    return await readRowsByRowGroupKey<RawDossierRow>(
+      manifest, 'unified_agenda', 'rin', [rin], RULE_AGENDA_COLUMNS, { twoPhaseKeyScan: true }
+    );
+  } catch (err) {
+    logDegradedRead('federalRuleDossier', 'unified_agenda', err);
+    return { rows: [], coverage: { state: 'failed', reason: 'The rule agenda could not be read right now.' } };
+  }
 }
 
 export async function buildFederalRuleDossier(
@@ -271,7 +299,7 @@ export async function buildFederalRuleDossier(
   key: string,
   rollupMode: RollupMode
 ): Promise<LiveArchetypeDossier | null> {
-  const [reviewsSlice, meetingsSlice] = await Promise.all([
+  const [reviewsSlice, meetingsSlice, agenda, gaoReports] = await Promise.all([
     readWholeDossierTable('oira_reviews', [
       'rin',
       'agency_name',
@@ -291,6 +319,8 @@ export async function buildFederalRuleDossier(
       'requestor_organization',
       'url',
     ]),
+    readRuleAgenda(key.trim().toUpperCase()),
+    readCompleteDossierTable('gao_reports', MAJOR_RULE_REPORT_COLUMNS),
   ]);
   requireReadableSource(reviewsSlice, 'White House rule reviews');
 
@@ -301,6 +331,7 @@ export async function buildFederalRuleDossier(
     reviewsSlice.rows,
     meetingsSlice.rows,
     reviewsSlice.coverage,
-    meetingsSlice.coverage
+    meetingsSlice.coverage,
+    { agenda, gaoReports }
   );
 }

@@ -186,7 +186,7 @@ describe('App', () => {
   it('moves focus to a dashboard group and keeps it in the address', async () => {
     const { fireEvent } = await import('@testing-library/react');
     const screen = await openApp('#/dashboards');
-    fireEvent.click(await screen.findByRole('link', { name: /Agencies & health/ }));
+    fireEvent.click(await screen.findByRole('link', { name: /Agencies, rules & health care/ }));
     assert.equal(window.location.hash, '#/dashboards?group=agencies-rules-and-health');
     assert.equal(document.activeElement?.id, 'group-agencies-rules-and-health');
   });

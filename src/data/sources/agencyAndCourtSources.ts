@@ -308,6 +308,6 @@ export const AGENCY_AND_COURT_SOURCES: readonly SourceGuide[] = [
       'A judge who moved to a higher court has more than one appointment.',
     ],
     dashboards: [],
-    shownOn: { text: 'You can see these appointments on the pages of judges and courts.', href: '#/entity/court/org%3A6c6ab6a741ef4ab8', linkText: 'See the Supreme Court' },
+    shownOn: { text: 'You can see these appointments on the pages of judges and courts.', href: '#/entity/court/org:6c6ab6a741ef4ab8', linkText: 'See the Supreme Court' },
   },
 ];

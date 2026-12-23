@@ -239,7 +239,7 @@ export function extractCompleteSentenceSummary(
 ): string {
   const clean = normalizeProse(text);
   if (!clean) return '';
-  if (clean.length <= maxChars && !clean.endsWith(':')) return clean;
+  if (clean.length <= maxChars) return clean.endsWith(':') ? `${clean.slice(0, -1)}…` : clean;
 
   // Split into sentences while avoiding breaks on "U.S.C.", "Sec.", "No.", "Dr.", "v."
   const sentenceEnds: number[] = [];

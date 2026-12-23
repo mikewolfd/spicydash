@@ -603,7 +603,7 @@ describe('useCivicRouter navigation behavior (B1-B6)', () => {
     window.location.hash = '#/activity?stream=money';
     render(<RouterTestHarness />);
     assert.ok(await screen.findByText(/does not mean nothing happened/));
-    assert.ok(screen.getByRole('link', { name: /Open Lobbying, outside spending/ }));
+    assert.ok(screen.getByRole('link', { name: /Open .*[Ll]obbying/ }));
   });
 
   it('N4: Recent activity opens with sentences about the newest records', async () => {

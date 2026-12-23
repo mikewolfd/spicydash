@@ -53,7 +53,7 @@ test('P5 ranks Supreme Court and Georgetown University #1 and groups same-name S
       archetypeLabel: 'SAM.gov registrant',
       engineGroup: 'organizations',
       title: 'Georgetown University',
-      subtitle: 'Federal contractor (SAM.gov) · UEI ZJEJMZ7MZ1F7 · DC · No linked public records found',
+      subtitle: 'Federal contractor (SAM.gov) · UEI ZJEJMZ7MZ1F7 · DC · No connections found',
       catalog: 'spicyentities',
     },
     {
@@ -62,7 +62,7 @@ test('P5 ranks Supreme Court and Georgetown University #1 and groups same-name S
       archetypeLabel: 'SAM.gov registrant',
       engineGroup: 'organizations',
       title: 'Georgetown University',
-      subtitle: 'Federal contractor (SAM.gov) · UEI HYNALLQ5HNL4 · DC · No linked public records found',
+      subtitle: 'Federal contractor (SAM.gov) · UEI HYNALLQ5HNL4 · DC · No connections found',
       catalog: 'spicyentities',
     },
     {

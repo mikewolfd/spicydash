@@ -1,3 +1,4 @@
+import { capitalize } from './civicPrimitives.ts';
 import type { EntityArchetypeId } from '../types/navigation.ts';
 import type { LiveArchetypeDossier } from '../types/entities.ts';
 import type { GraphEdgeRecord } from '../types/graph.ts';
@@ -38,14 +39,6 @@ function findIdentifier(dossier: LiveArchetypeDossier, labelPattern: RegExp): st
 
 function firstRow(dossier: LiveArchetypeDossier, tableId: string): Record<string, string> | null {
   return dossier.tables.find((t) => t.id === tableId)?.rows[0]?.cells ?? null;
-}
-
-function findKeyValueRow(dossier: LiveArchetypeDossier, tableId: string, field: RegExp): string | null {
-  const row = dossier.tables
-    .find((t) => t.id === tableId)
-    ?.rows.find((r) => field.test(r.cells.field ?? ''));
-  const val = row?.cells.value?.trim();
-  return val && isReportedValue(val) ? val : null;
 }
 
 function splitSubtitle(dossier: LiveArchetypeDossier): string[] {
@@ -96,7 +89,7 @@ interface RoleSentence {
 
 /** What each kind of link says about the profile, in the order worth telling. */
 const ROLE_SENTENCES: RoleSentence[] = [
-  { type: 'ultimate_parent', side: 'object', plural: 'companies', records: 'ownership records', text: (it, n) => `${it} is listed as the parent company of ${n}` },
+  { type: 'ultimate_parent', side: 'object', plural: 'companies', records: 'ownership records', text: (it, n) => `Federal records name ${it} as the parent company of ${n}` },
   { type: 'ultimate_parent', side: 'subject', plural: 'companies', records: 'ownership records', text: (it, n) => `${it} lists ${n} as its parent company` },
   { type: 'judge_of', side: 'subject', publicBodies: true, plural: 'courts', records: 'terms', text: (it, n) => `${it} served as a judge at ${n}` },
   { type: 'appointed_to', side: 'subject', publicBodies: true, plural: 'bodies', records: 'nominations', text: (it, n, many) => `${it} was nominated by the President to ${many ? 'posts' : 'a post'} at ${n}` },
@@ -121,8 +114,6 @@ function laterMention(dossier: LiveArchetypeDossier): string {
     ? 'this person'
     : 'the organization';
 }
-
-const capitalize = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
 
 /** Up to two sentences naming who the profile is linked to, and how. */
 function relationshipSentences(dossier: LiveArchetypeDossier, alreadyNamed = false): string[] {
@@ -184,7 +175,7 @@ function buildCourtAtAGlance(d: LiveArchetypeDossier): string {
   const place = comma >= 0
     ? expandCourtDistrict(d.title.slice(comma + 1))
     : stateName(findIdentifier(d, /^state$/i));
-  const name = withThe(d.title.trim());
+  const name = withThe(d.title.trim().replace(/([a-z]{3})\.$/, '$1'));
   const complete = relationshipsAreComplete(d);
   const { service, judges, otherNominees } = courtPeople(d);
 
@@ -209,7 +200,7 @@ function buildCourtAtAGlance(d: LiveArchetypeDossier): string {
   const nominees = countNoun(otherNominees, 'person', 'people');
   if (nominees) return `${head} ${nominees} ${otherNominees === 1 ? 'was' : 'were'} nominated to it.`;
   if (edgesForRole(d, 'testified_representing', 'object').length > 0) return `${head} ${testimonySentence(d)}`;
-  return `${head} We hold no records on its judges or cases.`;
+  return complete ? `${head} We hold no records on its judges or cases.` : head;
 }
 
 /** Every count comes from the server total, or from a list known to hold every link. */
@@ -246,7 +237,7 @@ function organizationSentence(d: LiveArchetypeDossier): string {
   const known = ORGANIZATION_KINDS.find(([pattern]) => label && pattern.test(label));
   const noun = label?.replace(/^(?!FEC|IRS|SEC|FDIC)./, (c) => c.toLowerCase());
   const says = known?.[1] ?? (noun ? `is ${/^[aeiou]/i.test(noun) ? 'an' : 'a'} ${noun}` : 'is an organization in our records');
-  const place = !state ? '' : known ? `. It is listed in ${withDistrictArticle(state)}` : ` in ${withDistrictArticle(state)}`;
+  const place = !state ? '' : known ? `. Its address is in ${withDistrictArticle(state)}` : ` in ${withDistrictArticle(state)}`;
   return endSentence(`${d.title.trim()} ${says}${place}`);
 }
 
@@ -341,7 +332,11 @@ function buildCommitteeAtAGlance(d: LiveArchetypeDossier): string {
   const historical = /historical|former|abolished|inactive/i.test(findIdentifier(d, /^status$/i) ?? '')
     || parts.some((p) => /^historical$/i.test(p));
   const parent = findIdentifier(d, /parent committee/i)?.replace(/\s*\([A-Z0-9]+\)\s*$/, '');
-  const ownName = d.title.trim().replace(/^the\s+/i, '');
+  const listedName = d.title.trim().replace(/^the\s+/i, '');
+  // Old committees are listed by subject alone: "Commerce and Manufactures"
+  const ownName = /\b(?:sub)?committee|commission|caucus|council|office|panel|task force\b/i.test(listedName)
+    ? listedName
+    : `${parent ? 'Subcommittee' : 'Committee'} on ${listedName}`;
   const prefix = chamber && !new RegExp(`^${chamber}\\b`, 'i').test(ownName) ? `${chamber} ` : '';
   const name = parent ? `The ${ownName} of the ${prefix}${parent}` : `The ${prefix}${ownName}`;
 
@@ -358,7 +353,7 @@ function buildCommitteeAtAGlance(d: LiveArchetypeDossier): string {
 }
 
 /** "Became Public Law No: 119-21." gives "119-21". */
-function publicLawNumber(action: string | undefined): string | null {
+function enactedLawNumber(action: string | undefined): string | null {
   return action?.match(/\bBecame (?:Public|Private) Law No:?\s*(\d+-\d+)/i)?.[1] ?? null;
 }
 
@@ -369,7 +364,7 @@ function buildBillAtAGlance(d: LiveArchetypeDossier): string {
   const introduced = readableDate(parts.find((p) => /^introduced\b/i.test(p))?.replace(/^introduced\s*/i, ''));
   const action = firstRow(d, 'bill-actions');
   const actionDate = readableDate(action?.date);
-  const law = publicLawNumber(action?.action);
+  const law = enactedLawNumber(action?.action);
 
   const who = sponsor?.includes(', a') ? `${sponsor},` : sponsor;
   const introduction = who
@@ -383,8 +378,8 @@ function buildBillAtAGlance(d: LiveArchetypeDossier): string {
 }
 
 function buildCourtCaseAtAGlance(d: LiveArchetypeDossier): string {
-  const decided = readableDate(findKeyValueRow(d, 'case-details', /decision date/i));
-  const votes = completeStat(d.stats, /vote split/i) || findKeyValueRow(d, 'case-details', /vote split/i);
+  const decided = readableDate(findIdentifier(d, /^decided$/i));
+  const votes = completeStat(d.stats, /vote split/i);
   const split = votes?.match(/^(\d+)\s*[–-]\s*(\d+)$/);
   const when = decided ? `On ${decided}, the` : 'The';
   const name = d.title.trim();
@@ -537,9 +532,8 @@ const PROFILE_SUMMARY_TEMPLATES: Partial<Record<EntityArchetypeId, ProfileSummar
 export function buildProfileAtAGlance(dossier: LiveArchetypeDossier): string {
   const describesOneRecord = !dossier.notFound && !isRecordChooser(dossier);
   const builder = describesOneRecord ? PROFILE_SUMMARY_TEMPLATES[dossier.archetype] : undefined;
-  if (builder) return readerProse(builder(dossier));
-  const written = dossier.plainSummary.trim();
-  if (written) return readerProse(written);
+  const opening = readerProse(builder ? builder(dossier) : dossier.plainSummary.trim());
+  if (opening) return opening;
   const noun = getRecordTypeLabel(dossier.archetype, 1);
-  return `${noun.charAt(0).toUpperCase()}${noun.slice(1)}.`;
+  return endSentence(`${dossier.title.trim()} is ${/^[aeiou]/i.test(noun) ? 'an' : 'a'} ${noun}`);
 }

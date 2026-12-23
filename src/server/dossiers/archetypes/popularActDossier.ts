@@ -1,3 +1,4 @@
+import { withoutThe } from '../../../utils/civicPrimitives.ts';
 import type { ArchetypeSpec } from '../../../data/archetypeRegistry.ts';
 import type {
   EntityArchetypeId,
@@ -116,8 +117,6 @@ function baseRecord(
     relationships: [],
   };
 }
-
-const withoutThe = (name: string): string => name.replace(/^the /i, '');
 
 function buildCitationRecord(
   spec: ArchetypeSpec,

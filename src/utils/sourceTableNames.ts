@@ -9,6 +9,7 @@ interface SourceTableName {
 
 /** Keyed by table name with underscores and without its catalog, except where two catalogs share a name. */
 const SOURCE_TABLES: Readonly<Record<string, SourceTableName>> = {
+  administration_policy_bill_links: { title: 'Bills named in White House policy statements', source: 'White House SAP' },
   administration_policy_statements: { title: 'White House policy statements', source: 'White House SAP' },
   agency_anchors: { title: 'Matching agency IDs', source: 'Federal Register' },
   agency_events: { title: 'Agency reorganization history', source: 'Federal Register' },
@@ -22,6 +23,7 @@ const SOURCE_TABLES: Readonly<Record<string, SourceTableName>> = {
   atlas_relations: { title: 'Related policy terms', source: 'CRS, CFR and other federal subject lists' },
   atlas_schemes: { title: 'Official government vocabularies', source: 'CRS, CFR and other federal subject lists' },
   bill_actions: { title: 'Congressional bill actions', source: 'Congress.gov' },
+  committees: { title: 'Congressional committees', source: 'Congress.gov' },
   bill_committees: { title: 'Bill committee referrals', source: 'Congress.gov' },
   bill_cosponsors: { title: 'Bill cosponsors', source: 'Congress.gov' },
   bill_publisher_summaries: { title: 'Congressional bill summaries', source: 'Congress.gov' },

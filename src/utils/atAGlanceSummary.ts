@@ -22,18 +22,6 @@ export function formatActionHeadingLabel(prefix: string, heading: string): strin
   return [prefix, keepsCapital ? first : first.toLowerCase(), ...rest].filter(Boolean).join(' ').trim();
 }
 
-/** "4,569 rule reviews", "1 rule review", or null when there is no figure to state. */
-export function formatCountNoun(
-  rawValue: string | number | undefined | null,
-  singular: string,
-  pluralWord?: string
-): string | null {
-  if (rawValue === undefined || rawValue === null) return null;
-  const text = typeof rawValue === 'number' ? rawValue.toLocaleString('en-US') : rawValue.trim();
-  if (!isUsableValue(text)) return null;
-  return `${text} ${text === '1' ? singular : (pluralWord ?? `${singular}s`)}`;
-}
-
 function isUsableValue(raw: string | undefined | null): boolean {
   const val = String(raw ?? '').trim();
   if (!val) return false;

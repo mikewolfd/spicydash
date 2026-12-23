@@ -87,7 +87,7 @@ test('an agency opens with the sentence of the server, which counts whole tables
     plainSummary,
   });
   assert.equal(buildProfileAtAGlance(epa), plainSummary);
-  assert.equal(buildProfileAtAGlance({ ...epa, plainSummary: '' }), 'Federal agency.');
+  assert.equal(buildProfileAtAGlance({ ...epa, plainSummary: '' }), 'Environmental Protection Agency is a federal agency.');
 });
 
 test('a parent company is described once, by the distinct companies under it', () => {
@@ -99,7 +99,7 @@ test('a parent company is described once, by the distinct companies under it', (
     title: 'Genuine Parts Company',
     identifiers: [{ label: 'State', value: 'GA' }],
     stats: [
-      makeStat('Linked records', '8', { filterRole: 'all' }),
+      makeStat('Connections', '8', { filterRole: 'all' }),
       makeStat('Corporate hierarchy', '8 linked', { filterRole: 'subsidiary_of' }),
     ],
     relationships: [
@@ -109,10 +109,10 @@ test('a parent company is described once, by the distinct companies under it', (
   });
   assert.equal(
     buildProfileAtAGlance(company),
-    'SAM.gov registrant (Georgia). Listed as the parent company of Genuine Cable Group, LLC and MOTION INDUSTRIES INC (8 ownership records).'
+    'Genuine Parts Company is registered on SAM.gov to do business with the federal government. Its address is in Georgia. Federal records name the organization as the parent company of Genuine Cable Group, LLC and MOTION INDUSTRIES INC (8 ownership records).'
   );
 
-  const partial = { ...company, stats: [makeStat('Linked records', '900', { filterRole: 'all' })] };
+  const partial = { ...company, stats: [makeStat('Connections', '900', { filterRole: 'all' })] };
   assert.match(buildProfileAtAGlance(partial), /parent company of companies including Genuine Cable Group, LLC and/);
   assert.doesNotMatch(buildProfileAtAGlance(partial), /\d+ (?:companies|ownership records)/);
 });
@@ -135,7 +135,7 @@ test('types whose server builder writes the opening sentence show that sentence'
   }
   assert.equal(
     buildProfileAtAGlance(makeDossier({ archetype: 'member-of-congress', title: 'Any record' })),
-    'Member of Congress.'
+    'Any record is a member of Congress.'
   );
 });
 
@@ -147,10 +147,7 @@ test('a hospital opens with what it reported, not a count of database rows', () 
     plainSummary: 'Sentara Leigh Hospital in Norfolk, VA reported 35 beds for the fiscal year 2010.',
     stats: [makeStat('Cost reports', '5')],
   });
-  assert.equal(
-    buildProfileAtAGlance(hospital),
-    `Medicare-certified hospital (CMS CCN 490046). ${hospital.plainSummary}`
-  );
+  assert.equal(buildProfileAtAGlance(hospital), hospital.plainSummary);
 });
 
 test('a page listing several matches is not described or questioned as one record', () => {
@@ -187,14 +184,14 @@ test('a judge appointed twice is not said to have taken both seats in one year',
   });
   assert.equal(
     buildProfileAtAGlance(roberts),
-    'Federal judge, Supreme Court of the United States. Appointed to 2 seats, most recently by George W. Bush. ' +
-      'This site lists 42 trips paid for by others.'
+    'John Glover Roberts Jr. is a Supreme Court justice appointed by George W. Bush. ' +
+      'The financial reports we hold list 42 trips paid for by others.'
   );
 });
 
 test('court district names expand without mangling the Dakotas', () => {
   const placeOf = (title: string) =>
-    buildProfileAtAGlance(makeDossier({ archetype: 'court', title })).match(/\((.*?)\)/)?.[1];
+    buildProfileAtAGlance(makeDossier({ archetype: 'court', title })).match(/ (?:for|in) the (.*?)\. We/)?.[1];
   assert.equal(placeOf('District Court, D. N.D.'), 'District of North Dakota');
   assert.equal(placeOf('District Court, D. S.D.'), 'District of South Dakota');
   assert.equal(placeOf('District Court, D. South Dakota'), 'District of South Dakota');
@@ -207,7 +204,7 @@ test('court district names expand without mangling the Dakotas', () => {
 test('a court with no links says so instead of printing an empty count', () => {
   assert.equal(
     buildProfileAtAGlance(makeDossier({ archetype: 'court', title: 'District Court, D. Idaho' })),
-    'Federal district court (District of Idaho). No judges or cases are linked to it here.'
+    'District Court, D. Idaho is a federal district court for the District of Idaho. We hold no records on its judges or cases.'
   );
 });
 
@@ -215,10 +212,10 @@ test('judge counts from a cut-off list are scoped to that list', () => {
   const court = makeDossier({
     archetype: 'court',
     title: 'District Court, S.D. New York',
-    stats: [makeStat('Linked records', '312', { filterRole: 'all' })],
+    stats: [makeStat('Connections', '312', { filterRole: 'all' })],
     relationships: [makeLink({ relationshipType: 'judge_of', validFrom: '2020-01-02' })],
   });
-  assert.match(buildProfileAtAGlance(court), /1 federal judge .* among the 1 newest of its 312 linked records/);
+  assert.match(buildProfileAtAGlance(court), /^Of the 1 newest records on District Court, S\.D\. New York, 1 names a judge\./);
 });
 
 test('people nominated to a court are not counted among its judges', () => {
@@ -234,9 +231,8 @@ test('people nominated to a court are not counted among its judges', () => {
   });
   assert.equal(
     buildProfileAtAGlance(court),
-    'Federal district court (Northern District of Illinois). ' +
-      'Links 2 federal judges (1 currently serving, latest appointment Nov 12, 2024) and 1 other nominee ' +
-      'across 4 linked records (Federal Judicial Center and Senate nominations).'
+    'District Court, N.D. Illinois has 1 judge now serving. We hold records on 2 judges in all, past and present. ' +
+      'The newest was appointed on Nov 12, 2024. 1 other person was nominated but has no recorded service.'
   );
   const [question] = buildRecordNextQuestions(court);
   assert.equal(question.hint, '2 federal judges and 1 other nominee listed.');
@@ -258,9 +254,9 @@ test('a case that altered no precedent is not said to have upheld one', () => {
         stats: [makeStat('Vote split', '6–3'), makeStat(label, precedent)],
       })
     );
-  assert.equal(decision('No change recorded'), 'U.S. Supreme Court ruling by a 6–3 vote.');
-  assert.equal(decision('Maintained', 'Precedent status'), 'U.S. Supreme Court ruling by a 6–3 vote.');
-  assert.equal(decision('Altered'), 'U.S. Supreme Court ruling by a 6–3 vote, altering prior Supreme Court precedent.');
+  assert.equal(decision('No change recorded'), 'The Supreme Court ruled 6–3 in A v. B.');
+  assert.equal(decision('Maintained', 'Precedent status'), 'The Supreme Court ruled 6–3 in A v. B.');
+  assert.equal(decision('Altered'), 'The Supreme Court ruled 6–3 in A v. B. The ruling changed one of the Court’s earlier decisions.');
 });
 
 const agency = (overrides: Partial<Parameters<typeof makeDossier>[0]> = {}) =>
@@ -317,7 +313,7 @@ test('a role count uses the server total when it is given', () => {
       archetype: 'congressional-committee',
       title: 'Commerce Committee',
       stats: [
-        makeStat('Linked records', '240', { filterRole: 'all' }),
+        makeStat('Connections', '240', { filterRole: 'all' }),
         makeStat('Former officials', '111', { filterRole: 'former_official_of' }),
       ],
       relationships: [
@@ -427,10 +423,10 @@ test('a year in brackets is not used as the short name of a case', () => {
     makeDossier({
       archetype: 'court-case',
       title: 'Trump v. United States (2024)',
-      tables: [makeTable('case-details', [{ field: 'Vote split' }])],
+      tables: [makeTable('justice-votes', [{ justice: 'Roberts' }])],
     })
   );
-  assert.equal(question.question, 'How did the Supreme Court decide Trump v. United States (2024)?');
+  assert.equal(question.question, 'How did each justice vote in Trump v. United States (2024)?');
   const [named] = buildRecordNextQuestions(
     makeDossier({
       archetype: 'popular-act',

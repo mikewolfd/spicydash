@@ -268,8 +268,8 @@ describe('dashboard tables', () => {
     const { container, screen, restore } = await renderExplorer({ sourceTotalRows: 913479 });
     try {
       await screen.findByText('Clean Water Standard');
-      assert.match(container.textContent ?? '', /Source holds 913,479 rows/);
-      assert.doesNotMatch(container.textContent ?? '', /indexed rows/);
+      assert.match(container.textContent ?? '', /The source holds 913,479 records/);
+      assert.doesNotMatch(container.textContent ?? '', /Searches \d|rows indexed/);
     } finally {
       restore();
     }

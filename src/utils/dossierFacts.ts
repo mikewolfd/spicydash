@@ -82,7 +82,7 @@ export function tableTotal(tbl: DataTableSection): number | null {
 
 export function relationshipsAreComplete(dossier: LiveArchetypeDossier): boolean {
   const stated = dossier.stats.find(
-    (s) => s.filterRole === 'all' || /^(?:linked|relationship) records$/i.test(s.label)
+    (s) => s.filterRole === 'all' || /^connections$/i.test(s.label)
   );
   if (stated) {
     return stated.value.trim() === dossier.relationships.length.toLocaleString('en-US');
@@ -148,7 +148,7 @@ export function counterpartNames(edges: GraphEdgeRecord[], side: SelfSide): stri
 }
 
 const TAKES_THE =
-  /(?:\b(?:agency|commission|administration|department|office|bureau|board|service|committee|subcommittee|council|authority|association|institute|foundation|center)$|^(?:(?:u\.s\. )?(?:department|office|bureau|court|house|supreme court|library|institute|federal bureau|national institutes) of\b|^centers for\b))/i;
+  /(?:\b(?:agency|commission|administration|department|office|bureau|board|service|committee|subcommittee|council|authority|association|institute|foundation|center)$|\b(?:army corps of engineers|(?:district|circuit) court|court of appeals)$|^(?:u\.s\. |united states )?(?:district|bankruptcy) court for\b|^(?:(?:u\.s\. )?(?:department|office|bureau|court|house|supreme court|library|institute|federal bureau|national institutes) of\b|^centers for\b))/i;
 
 /** "the Securities and Exchange Commission", but "Georgetown University". */
 export function withThe(name: string): string {

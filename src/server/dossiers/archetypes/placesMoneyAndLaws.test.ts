@@ -242,7 +242,7 @@ describe('laws and U.S. Code sections', () => {
     const d = build('usc-section', '15 U.S.C. § 78a');
     assert.equal(d.title, '15 U.S.C. § 78a');
     assert.equal(d.stats[0].value, '2');
-    assert.match(d.plainSummary, /^2 named laws are listed at 15 U\.S\.C\. § 78a: Capital Markets/);
+    assert.match(d.plainSummary, /^The official index places 2 named laws at 15 U\.S\.C\. § 78a: Capital Markets/);
     assert.equal(build('usc-section', '15 U.S.C. 78').notFound, true);
     assert.equal(build('usc-section', '15 USC 7801').tables[0].rows.length, 1);
   });

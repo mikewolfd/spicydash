@@ -16,7 +16,8 @@ import { readRowsByRowGroupKey } from '../../core/parquetSlice.ts';
 import { logDegradedRead } from '../../logger.ts';
 import { getLiveManifest } from '../../manifestService.ts';
 import type { RawDossierRow } from '../dossierHelpers.ts';
-import { readRequiredDossierTable } from '../fullTableReads.ts';
+import { buildHearingLinkTables, resolveHearingLinks, type HearingLinks } from './hearingLinks.ts';
+import { readCompleteDossierTable, readRequiredDossierTable } from '../fullTableReads.ts';
 import { isUnreadCoverage } from '../reportedValues.ts';
 import {
   buildSameNameChoicesDossier,
@@ -126,7 +127,8 @@ export function transformHearingVideoDossier(
   key: string,
   rollupMode: RollupMode,
   hearingRows: RawDossierRow[],
-  bodyCoverage?: CoverageState
+  bodyCoverage?: CoverageState,
+  links: HearingLinks = { committees: [], billIds: [] }
 ): LiveArchetypeDossier | null {
   const { matches, exact } = findHearingCandidates(hearingRows, key);
   if (!exact || matches.length !== 1) return null;
@@ -143,7 +145,7 @@ export function transformHearingVideoDossier(
   const wordCount = body ? body.split(' ').length : 0;
   const witnesses = listWitnesses(matched.witnesses);
   const govInfoUrl = `https://www.govinfo.gov/app/details/${encodeURIComponent(packageId)}`;
-  const committee = readCommittee(body);
+  const committee = links.committees[0]?.name.replace(/, part of .*$/, '') || readCommittee(body);
   const heard =
     witnesses.length > 0
       ? `heard from ${witnesses.length.toLocaleString('en-US')} ${witnesses.length === 1 ? 'witness' : 'witnesses'}`
@@ -214,6 +216,7 @@ export function transformHearingVideoDossier(
     ],
     relationships: [],
     tables: [
+      ...buildHearingLinkTables(links),
       ...(witnesses.length > 0 ? [buildWitnessTable(witnesses)] : []),
       ...buildTranscriptTable(body, bodyCoverage),
     ],
@@ -258,6 +261,7 @@ export async function buildHearingVideoDossier(
 ): Promise<LiveArchetypeDossier | null> {
   const { rows } = await readRequiredDossierTable('Congressional hearings', 'hearing_transcripts', [
     'package_id', 'congress', 'chamber', 'title', 'date_issued', 'held_date', 'jacket_number', 'witnesses', 'last_modified',
+    'committee_system_codes',
   ]);
   const hearings = latestRevisionPerHearing(rows);
   const { matches, exact } = findHearingCandidates(hearings, key);
@@ -288,12 +292,17 @@ export async function buildHearingVideoDossier(
     });
   }
   const packageId = s(matches[0].package_id);
-  const { body, coverage } = await readTranscriptText(packageId);
+  const [{ body, coverage }, committees, billLinks] = await Promise.all([
+    readTranscriptText(packageId),
+    readCompleteDossierTable('committees', ['system_code', 'name', 'parent_name']),
+    readCompleteDossierTable('hearing_bill_links', ['package_id', 'bill_id']),
+  ]);
   return transformHearingVideoDossier(
     spec,
     packageId,
     rollupMode,
     [{ ...matches[0], body_text: body }],
-    coverage
+    coverage,
+    resolveHearingLinks(matches[0], committees.rows, billLinks.rows)
   );
 }

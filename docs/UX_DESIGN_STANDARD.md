@@ -251,7 +251,7 @@ These 46 queries are the first cases in `npm run check:search`; more were added 
 ## 8. In-Place Term Explanations & Acronym Glossary
 
 - **`UX-30` `[REVIEW]` — First-Use Explanation in Place:** Every unfamiliar federal acronym or technical term listed in Section 8.1 MUST either be spelled out on first visible use on a page (e.g., `"Office of Information and Regulatory Affairs (OIRA)"`) **or** wrapped in a reusable accessible `<TermDef term="OIRA" />` component (dotted underline, tap/hover/focus popover or `<abbr title="…">` plus keyboard-reachable button popover — never hover-only on touch).
-- **`UX-31` `[SCRIPT]` — Ban Internal Jargon in Reader Copy:** Replace `"entity graph"` → `"linked public records"`, `"DDK"` (in prose) → `"source data catalog"`, `"archetype"` → `"record type"`, `"dossier"` → `"profile"`, `"rollup"` → `"totals including child offices"`, `"verified trails"` → `"multi-table query recipes"` (only inside the data drawer), `"direct joins"` → `"connected tables"`.
+- **`UX-31` `[SCRIPT]` — Ban Internal Jargon in Reader Copy:** Replace `"entity graph"` and `"linked records"` → `"connections"`, or the records themselves ("committee seats", "lobbying filings"), `"DDK"` (in prose) → `"source data catalog"`, `"archetype"` → `"record type"`, `"dossier"` → `"profile"`, `"rollup"` → `"totals including child offices"`, `"verified trails"` → `"multi-table query recipes"` (only inside the data drawer), `"direct joins"` → `"connected tables"`.
 
 ### 8.1 Mandatory Interface Glossary (Grounded in `src/` Scan)
 

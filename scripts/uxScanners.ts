@@ -83,7 +83,7 @@ export function findRawErrorRenderViolations(relPath: string, code: string): Vio
 }
 
 const BANNED_JARGON_RE =
-  /\b(?:entity graphs?|archetypes?|dossiers?|roll-?ups?|verified trails?|direct joins?|DDK)\b/i;
+  /\b(?:entity graphs?|archetypes?|dossiers?|roll-?ups?|verified trails?|direct joins?|DDK|linked (?:public )?records?|this page (?:also )?covers|indexed rows|rows indexed|unresolved excluded|the data catalog holds)\b|^(?:not listed|none found yet|none reported|not loaded|source query unavailable)$/i;
 
 /** Fields and attributes whose value is shown to a reader, even when it is a single word. */
 const READER_FIELD_RE =
