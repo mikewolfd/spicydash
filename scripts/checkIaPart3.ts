@@ -8,6 +8,8 @@
 import type { Browser, Page } from 'playwright';
 import { DASHBOARD_CATALOG_26 } from '../src/data/dashboardCatalog.ts';
 import { extractSourceTableFromNote } from '../src/utils/homepageFormatting.ts';
+import type { LiveArchetypeDossier } from '../src/types/entities.ts';
+import { buildDossierAppearsIn } from '../src/utils/dossierAppearsIn.ts';
 import { waitUntilSettled, type GateFailure } from './browserGate.ts';
 import type { SiteGet } from './checkSite.ts';
 import { recordHash, SAMPLE_RECORDS } from './sampleRecords.ts';
@@ -337,9 +339,11 @@ async function checkProfiles(page: Page, get: SiteGet, baseUrl: string, failures
     }
     for (const problem of findProfileTextProblems(text.body)) failures.push({ check: `Profile text (${tag})`, detail: problem });
     const links = await page.locator('[data-testid="profile-appears-in"] a[href^="#/dashboard/"]').count();
-    if (links < 1) failures.push({ check: `IA-13a Appears in (${tag})`, detail: 'No link to a dashboard that holds this record' });
+    const dossier = await requireSource<LiveArchetypeDossier>(get, `/entities/${record.archetype}/${encodeURIComponent(record.key)}`, failures);
+    // Some records are in no dashboard that can open on them, and those pages rightly have no link
+    const hasDashboard = dossier !== null && buildDossierAppearsIn(dossier).length > 0;
+    if (hasDashboard && links < 1) failures.push({ check: `IA-13a Appears in (${tag})`, detail: 'No link to a dashboard that holds this record' });
     if (record.key === 'org:6c6ab6a741ef4ab8') {
-      const dossier = await requireSource<{ relationships?: Parameters<typeof countCurrentJustices>[0] }>(get, `/entities/court/${encodeURIComponent(record.key)}`, failures);
       const serving = countCurrentJustices(dossier?.relationships ?? []);
       if (dossier && (serving === 0 || !new RegExp(`\\b${serving}\\s+currently serving\\b`, 'i').test(text.body))) {
         failures.push({ check: 'Supreme Court justices', detail: `The page does not say "${serving} currently serving", the number in the record` });

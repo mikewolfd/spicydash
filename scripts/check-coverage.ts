@@ -16,6 +16,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ALL_ARCHETYPES } from '../src/data/archetypeRegistry.ts';
 import type { LiveArchetypeDossier } from '../src/types/entities.ts';
+import type { SourcesPayload } from '../src/types/sources.ts';
 import { askSite, startSiteTarget } from './checkSite.ts';
 import { EMPTY_RECORD_TYPES, SAMPLE_RECORDS, type SampleRecord } from './sampleRecords.ts';
 import { openSourceTables } from './sourceTables.ts';
@@ -108,6 +109,14 @@ async function runCoverageGateCli(): Promise<void> {
     const dossier = await pageOf(record.archetype, record.key);
     report(`${record.archetype}/${record.key}: "${dossier?.title.slice(0, 60)}"`, findRecordProblems(record, dossier));
   }
+
+  const sources = (await ask<SourcesPayload>('/sources')).body?.sources ?? [];
+  report(
+    `${sources.length} sources could be counted and dated`,
+    sources.length === 0
+      ? ['The list of sources cannot be read']
+      : sources.filter((s) => s.dateState === 'unreadable').map((s) => `Source ${s.id}: its records or dates cannot be read`)
+  );
 
   if (failures.length > 0) {
     console.error(`\nCoverage gate FAILED: ${failures.length} problem(s).`);

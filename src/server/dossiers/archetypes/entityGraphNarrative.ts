@@ -80,8 +80,14 @@ function collectSentences(resolved: ResolvedEntityGraphRecord): Sentence[] {
   }
   const judges = names('judge_of', 'object');
   if (judges.length > 0) {
+    const serving = new Set(
+      resolved.allEdges
+        .filter((e) => e.relationshipType === 'judge_of' && e.isCurrent && e.objectId === resolved.canonicalEntityId)
+        .map((e) => e.subjectId)
+    ).size;
+    const servingNote = serving > 0 ? `, ${serving} currently serving` : '';
     sentences.push(
-      (it) => `${countOf(judges.length, 'federal judge is', 'federal judges are')} on record for ${it}`
+      (it) => `${countOf(judges.length, 'federal judge is', 'federal judges are')} on record for ${it}${servingNote}`
     );
   }
   const benches = names('judge_of', 'subject');
