@@ -71,11 +71,12 @@ export function scaledUsdChart(
 export function rankedBars(
   legendLabel: string,
   items: Omit<RankedBarItem, 'color'>[],
-  color = 'var(--color-chart-1)'
+  { color = 'var(--color-chart-1)', fullBar }: { color?: string; fullBar?: number } = {}
 ): TableVisualConfig {
   return {
     kind: 'ranked-bar',
     legend: [{ label: legendLabel, color }],
     items: items.map((item) => ({ ...item, color })),
+    ...(fullBar ? { fullBar } : {}),
   };
 }

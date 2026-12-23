@@ -19,6 +19,8 @@ const ROWS_LISTED = 25;
 /** What is known about a candidate beyond the money: the race and the page to open. */
 export interface CandidateContext {
   races: CandidateRaces;
+  /** The name on the candidate's page, where there is one. */
+  nameOf: (candidateId: string) => string | undefined;
   destinationOf: (candidateId: string) => CivicDestination;
 }
 
@@ -60,7 +62,7 @@ export function transformCampaignFundraisers(
     return {
       id,
       row: r,
-      name: candidateNameInOrder(str(r.entity_name)) || id,
+      name: context.nameOf(id) || candidateNameInOrder(str(r.entity_name)) || id,
       race: context.races.get(id) ?? '',
       raised: num(r.receipts),
       through: !end ? 'Not reported' : end > today ? today : end,
@@ -161,10 +163,12 @@ async function loadCandidateContext(): Promise<CandidateContext> {
     getCandidateRaces().catch(warnNull('campaign-fundraisers', 'fec_candidate_history')),
     getMultiCatalogData().catch(warnNull('campaign-fundraisers', 'candidate pages')),
   ]);
+  const personOf = (id: string) => directory?.externalEntityIdMap.get(`fec_candidate:${id.toLowerCase()}`);
   return {
     races: races ?? new Map(),
+    nameOf: (id) => directory?.people.byId.get(personOf(id) ?? '')?.name,
     destinationOf: (id) => {
-      const person = directory?.externalEntityIdMap.get(`fec_candidate:${id.toLowerCase()}`);
+      const person = personOf(id);
       return directory && person ? directoryDestination(directory, person) : { kind: 'none' };
     },
   };

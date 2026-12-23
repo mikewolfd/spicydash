@@ -147,7 +147,7 @@ export function buildRulemakingInsight(
   const period = 'received since January 2024';
   const slowest = ranked[0].office.label;
   const headline = `${count} federal rules and notices are under White House review. Half of the finished reviews received since January 2024 took more than ${medianOiraDays} days`;
-  const summary = `The White House regulatory office (OIRA) lists ${count} rules and notices under review. Half of the finished reviews ${period} took more than ${medianOiraDays} days. ${slowest} rules waited longest, ${Math.round(ranked[0].mean)} days on average.${openDockets.length > 0 ? ` You can comment on ${openDockets.length.toLocaleString('en-US')} rules and notices now.` : ''}`;
+  const summary = `The White House regulatory office (OIRA) lists ${count} rules and notices under review. Half of the finished reviews ${period} took more than ${medianOiraDays} days. ${slowest} rules waited longest, ${Math.round(ranked[0].mean)} days on average.${openDockets.length > 0 ? ` You can comment on at least ${openDockets.length.toLocaleString('en-US')} rules and notices now.` : ''}`;
   const stats: KeyedStat[] = [
     ...openCommentStats(openDockets, today),
     {

@@ -214,5 +214,9 @@ export function pickHeadlineRatings(ratings: MemberScorecardRating[]): MemberSco
     const current = best.get(rating.scorecardId);
     if (!current || rank < current.rank) best.set(rating.scorecardId, { rank, rating });
   }
-  return Array.from(best.values(), (entry) => entry.rating);
+  // Newest first. In one year, a bare number without a stated scale says least, so it comes last.
+  const isUnclear = (r: MemberScorecardRating) => Number(r.scale === 'unknown' && !r.maximum);
+  return Array.from(best.values(), (entry) => entry.rating).sort(
+    (a, b) => (b.sortYear ?? 0) - (a.sortYear ?? 0) || isUnclear(a) - isUnclear(b)
+  );
 }

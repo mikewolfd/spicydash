@@ -215,12 +215,13 @@ function describeClients(params: {
       summary: `${title} registered as the U.S. agent of ${countOf(clientCount, 'foreign client', 'foreign clients')}.${filings}`,
     };
   }
-  const firms = agentNames.length === agentCount ? joinNamesUpTo(agentNames, 3, 'U.S. firms') : '';
+  const firms = agentNames.length === agentCount ? joinNamesUpTo(agentNames, 3, 'agents') : '';
   const where = country && lowerText(country) !== lowerText(title) ? `, based in ${country}` : '';
+  const article = /^(?:embassy|consulate|ministry|government|republic|kingdom)\b/i.test(title) ? 'the ' : '';
   const ended = scope.rows.every(isTerminated) ? ' All of those registrations have ended.' : '';
   return {
     subtitle: ['Foreign client (FARA registry)', country].filter(Boolean).join(' · '),
-    summary: `${firms || agents} registered with the Justice Department as ${agentCount === 1 ? 'the U.S. agent' : 'U.S. agents'} of ${title}${where}.${ended}${filings}`,
+    summary: `${firms || agents} registered with the Justice Department as ${agentCount === 1 ? 'the U.S. agent' : 'U.S. agents'} of ${article}${title}${where}.${ended}${filings}`,
   };
 }
 

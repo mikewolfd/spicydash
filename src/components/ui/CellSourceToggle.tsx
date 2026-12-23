@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { SourceLink } from '../ActionDestination';
 
 export interface CellSourceToggleProps {
-  link: { url: string; label: string };
+  link: { url: string; label: string; isAction?: boolean };
   val: string;
   /** A second line that belongs to the value, so it stays above the source control. */
   subtext?: ReactNode;
@@ -25,6 +25,14 @@ export function CellSourceToggle({
   rowNumber,
 }: CellSourceToggleProps) {
   const [open, setOpen] = useState(false);
+  if (link.isAction) {
+    return (
+      <span className="inline-flex flex-col items-start gap-0.5">
+        <SourceLink link={link} text={val} accent={mono} />
+        {subtext}
+      </span>
+    );
+  }
   const trimmedVal = val.trim();
   const trimmedContext = rowContext?.trim().slice(0, 90);
   const baseSubject =

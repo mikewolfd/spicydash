@@ -294,7 +294,7 @@ const toMatch: { [K in CategoryId]: (record: ExtendedSearchIndex[K][number]) => 
       fp.country,
       fp.registrationCount === 1
         ? `Justice Department registration ${fp.regNum}`
-        : `${fp.registrationCount} Justice Department registrations`,
+        : `${fp.registrationCount} registered U.S. agents`,
       fp.ended && 'Ended'
     ),
     catalog: 'spicygov',

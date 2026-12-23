@@ -21,7 +21,7 @@ test('ranks candidates of the newest cycle once each, and leaves committees out'
       profile({ entity_id: 'S0OLD0001', entity_name: 'OLD, CYCLE', receipts: 900, source_cycle: 2024 }),
       profile({ entity_id: 'C00401224', entity_kind: 'committee', entity_name: 'ACTBLUE', receipts: 5000 }),
     ],
-    { races: new Map([['S6TX00001', 'U.S. Senate, TX, 2026']]), destinationOf: () => ({ kind: 'none' }) },
+    { races: new Map([['S6TX00001', 'U.S. Senate, TX, 2026']]), nameOf: () => undefined, destinationOf: () => ({ kind: 'none' }) },
     '2026-12-23'
   );
   assert.equal(out.cardHeadline, 'James Talarico (U.S. Senate, TX, 2026) raised $100, the most of any federal candidate in the 2026 election cycle');

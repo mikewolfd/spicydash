@@ -72,17 +72,23 @@ export function justiceAgreementTable(cases: SourceRow[], votes: SourceRow[]): D
   if (pairs.length < CHARTED_AT_EACH_END * 2) return [];
   const [most, least] = [pairs[0], pairs[pairs.length - 1]];
   const describe = (p: JusticePair) => p.names.join(' and ');
+  /** Names one pair and counts those with the same share, so a tie is not read as a lead. */
+  const describeTied = (p: JusticePair) => {
+    const others = pairs.filter((q) => q !== p && percent(q) === percent(p)).length;
+    return `${describe(p)}${others > 0 ? ` and ${others === 1 ? 'one other pair' : `${others} other pairs`}` : ''} took the same side in ${percent(p)}%`;
+  };
   const charted = [...pairs.slice(0, CHARTED_AT_EACH_END), ...pairs.slice(-CHARTED_AT_EACH_END)];
   return [
     {
       id: 'justice-agreement',
       title: 'Which justices vote together',
-      subtitle: `When the Court split in the ${term} term, ${describe(most)} took the same side in ${percent(most)}% of cases, and ${describe(least)} in ${percent(least)}%. Counts the ${splitCases.toLocaleString('en-US')} decisions with at least one dissent.`,
+      subtitle: `When the Court split in the ${term} term, ${describeTied(most)} of cases. ${describeTied(least)}. Counts the ${splitCases.toLocaleString('en-US')} decisions with at least one dissent.`,
       sourceTable: 'scdb_justice_votes',
       totalMatches: pairs.length,
       visual: rankedBars(
         'Share of split decisions on the same side, for the pairs at each end',
-        charted.map((p) => ({ id: p.names.join('-'), label: describe(p), value: percent(p), valueLabel: `${percent(p)}%` }))
+        charted.map((p) => ({ id: p.names.join('-'), label: describe(p), value: percent(p), valueLabel: `${percent(p)}%` })),
+        { fullBar: 100 }
       ),
       columns: [
         { key: 'pair', label: 'Justices' },
