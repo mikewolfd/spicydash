@@ -1,3 +1,4 @@
+import { findSourceGuideForTable } from '../../data/sourceRegistry';
 import type { DdkTableRef } from '../../types/navigation';
 import type { LiveDdkIndex } from '../../types/catalog';
 import { DDK_CATALOG_WEB_URL } from '../../utils/ddkBridge';
@@ -36,6 +37,7 @@ export function CatalogTablesBlock({
       <ul className="mt-4 divide-y divide-line-subtle">
         {tables.map((t) => {
           const live = liveDdkIndex?.byTableName[t.tableName];
+          const guide = findSourceGuideForTable(t.tableName);
           const displayTitle = formatHumanSourceTableName(t.tableName);
           return (
             <li
@@ -62,6 +64,15 @@ export function CatalogTablesBlock({
                     <span className="font-mono tabular-nums">{live.fileCount}</span>{' '}
                     {live.fileCount === 1 ? 'file' : 'files'}
                   </div>
+                )}
+                {guide && (
+                  <a
+                    href={`#/source/${guide.id}`}
+                    aria-label={`Dates and known limits of ${displayTitle}`}
+                    className="mt-1 inline-flex min-h-11 sm:min-h-6 items-center text-xs font-semibold text-link hover:underline underline-offset-2"
+                  >
+                    Dates and known limits
+                  </a>
                 )}
               </div>
               <Button

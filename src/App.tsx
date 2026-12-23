@@ -94,6 +94,8 @@ function getHeaderSection(view: ParsedAppRoute): HeaderSection {
       return 'activity';
     case 'results':
       return 'search';
+    case 'sources':
+    case 'source':
     case 'archetype':
     case 'not-found':
       return 'other';
@@ -226,16 +228,20 @@ export default function App() {
   );
 }
 
+const HOME_HREF = '#/';
+
+/** Items without a section are plain links, except Home. */
 const FOOTER_NAV_ITEMS: Array<{
   label: string;
   href: string;
   section?: 'dashboards' | 'topics' | 'activity' | 'search';
 }> = [
-  { label: 'Home', href: '#/' },
+  { label: 'Home', href: HOME_HREF },
   { label: 'Dashboards', href: '#/dashboards', section: 'dashboards' },
   { label: 'Topics', href: '#/topics', section: 'topics' },
   { label: 'Activity', href: '#/activity', section: 'activity' },
   { label: 'Search', href: '#/search', section: 'search' },
+  { label: 'Sources', href: '#/sources' },
 ];
 
 function AppFooter({
@@ -266,7 +272,7 @@ function AppFooter({
               key={item.label}
               href={item.href}
               onClick={(e) => {
-                if (!isPlainLeftClick(e)) return;
+                if (!isPlainLeftClick(e) || (!item.section && item.href !== HOME_HREF)) return;
                 e.preventDefault();
                 if (item.section) onGoToSection(item.section);
                 else onGoHome();

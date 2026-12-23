@@ -25,7 +25,9 @@ import {
   resolveDashboardLegacyId,
 } from '../src/data/dashboardCatalog.ts';
 import { DASHBOARD_DIRECTORY_30 } from '../src/data/dashboardDirectory.ts';
+import { getSourceGuide, SOURCE_GUIDES } from '../src/data/sourceRegistry.ts';
 import type { CrsTopicsIndexPayload } from '../src/types/entities.ts';
+import type { SourcesPayload } from '../src/types/sources.ts';
 import { finishGate, launchGateBrowser, waitUntilSettled, type GateFailure } from './browserGate.ts';
 import { runPart3AndLeftoverChecks } from './checkIaPart3.ts';
 import { httpGetJson, startProductionDistTarget } from './checkUxServer.ts';
@@ -39,7 +41,10 @@ import {
 } from './iaDomChecks.ts';
 import { recordHash, SAMPLE_RECORDS } from './sampleRecords.ts';
 
-const RESERVED_SLUGS = new Set(['home', 'search', 'dashboards', 'dashboard', 'topics', 'topic', 'activity', 'entity', 'api']);
+const RESERVED_SLUGS = new Set(['home', 'search', 'dashboards', 'dashboard', 'topics', 'topic', 'activity', 'entity', 'sources', 'source', 'api']);
+
+/** One source with dates, one without, and one too large to count by year. */
+const SAMPLE_SOURCE_IDS = ['federal-register', 'scorecards', 'bankruptcy-dockets'];
 
 const VIEWPORTS = [
   { width: 390, height: 844 },
@@ -85,6 +90,8 @@ export function buildIaRoutes(topicSlugs: readonly string[]): IaRoute[] {
     ...DASHBOARD_CATALOG_26.map((d): IaRoute => ({ id: d.slug, label: `Dashboard ${d.slug}`, hash: `#/dashboard/${d.slug}`, expectedNav: 'Dashboards', checkTitle: true })),
     ...topicSlugs.map((slug): IaRoute => ({ id: `topic-${slug}`, label: `Topic ${slug}`, hash: `#/topic/${slug}`, expectedNav: 'Topics', checkTitle: true })),
     ...SAMPLE_RECORDS.map((r): IaRoute => ({ id: `record-${r.archetype}`, label: `Record ${r.archetype}`, hash: recordHash(r), expectedNav: 'none' })),
+    { id: 'sources', label: 'Sources index', hash: '#/sources', expectedNav: 'none', checkTitle: true },
+    ...SAMPLE_SOURCE_IDS.map((id): IaRoute => ({ id: `source-${id}`, label: `Source ${id}`, hash: `#/source/${id}`, expectedNav: 'none', checkTitle: true })),
     { id: 'not-found', label: 'Not found page', hash: '#/no-such-page', expectedNav: 'none', isNotFoundPage: true },
   ];
 }
@@ -114,6 +121,19 @@ async function checkTopicsApi(baseUrl: string, failures: GateFailure[]): Promise
     if (bad) failures.push({ check: 'Topic text', detail: `Topic "${topic.slug}" shows a raw code: ${bad.slice(0, 120)}` });
   }
   return topics.map((t) => t.slug);
+}
+
+/** Every source on the Sources page must still have its table and a date column we can read. */
+async function checkSourcesApi(baseUrl: string, failures: GateFailure[]): Promise<void> {
+  const { status, body } = await httpGetJson<SourcesPayload>(`${baseUrl}/api/sources`, 180_000);
+  if (status !== 200 || body?.sources.length !== SOURCE_GUIDES.length) {
+    failures.push({ check: 'Sources (/api/sources)', detail: `HTTP ${status} with ${body?.sources.length ?? 0} sources; expected ${SOURCE_GUIDES.length}` });
+  }
+  for (const { id, dateState } of body?.sources ?? []) {
+    const guide = getSourceGuide(id);
+    const isExpected = dateState === 'dated' || dateState === 'too-large' || (dateState === 'no-dates' && !guide?.records.dateColumn);
+    if (!isExpected) failures.push({ check: 'Sources (dates)', detail: `"${id}" is ${dateState}; check ${guide?.records.table}.${guide?.records.dateColumn}` });
+  }
 }
 
 async function visitRoutes(
@@ -175,6 +195,7 @@ async function runIaGateCli(): Promise<void> {
   let questionCount = 0;
   try {
     const topicSlugs = await checkTopicsApi(target.baseUrl, failures);
+    await checkSourcesApi(target.baseUrl, failures);
     routes = buildIaRoutes(topicSlugs);
     const counts = { dashboards: DASHBOARD_CATALOG_26.length, topics: topicSlugs.length };
     const corePages = routes.filter((r) => /^#\/(?:dashboard|topic|activity|search)/.test(r.hash)).map((r) => r.hash);
