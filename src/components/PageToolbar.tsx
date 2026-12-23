@@ -55,7 +55,7 @@ export function PageToolbar({
             insights={search.insights}
             topics={search.topics}
             variant="compact"
-            placeholder={back ? 'Jump to an agency, law, company, committee, or ID…' : undefined}
+            placeholder={back ? 'Search people, bills, agencies' : undefined}
           />
         </div>
         {relatedLink && (

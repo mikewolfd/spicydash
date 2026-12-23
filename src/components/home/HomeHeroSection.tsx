@@ -92,8 +92,8 @@ export function HomeHeroSection({
 
   return (
     <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-10 items-center pt-6 sm:pt-9 pb-8 sm:pb-10">
-      <div className="lg:col-span-8 min-w-0">
-        <h1 className="font-editorial font-normal text-3xl tracking-tight text-ink leading-tight text-balance">
+      <div className="lg:col-span-7 min-w-0">
+        <h1 className="font-editorial font-normal text-3xl sm:text-hero text-ink text-balance">
           Search across
           <em className="italic text-link block">government.</em>
         </h1>
@@ -163,7 +163,7 @@ export function HomeHeroSection({
         </div>
       </div>
 
-      <div className="hidden lg:flex lg:col-span-4 items-center justify-end">
+      <div className="hidden lg:flex lg:col-span-5 items-center justify-end">
         {hasRoomForEngraving && !imgError && (
           <img
             src={HERO_ENGRAVING_URL}
@@ -172,7 +172,7 @@ export function HomeHeroSection({
             height={597}
             referrerPolicy="no-referrer"
             onError={() => setImgError(true)}
-            className="w-full max-w-sm h-auto object-contain hero-engraving select-none"
+            className="w-full h-auto object-contain hero-engraving select-none"
           />
         )}
         {imgError && (

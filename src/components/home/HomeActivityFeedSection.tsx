@@ -4,6 +4,7 @@ import type { FeedStream } from '../../types/navigation';
 import type {
   InsightDashboard,
   LiveActivityFeedPayload,
+  LiveActivityItem,
 } from '../../types/entities';
 import { formatReadableDate } from '../../utils/homepageFormatting';
 import { ActionDestination } from '../ActionDestination';
@@ -30,6 +31,22 @@ const STREAM_FALLBACK_DASHBOARD_ID: Partial<Record<FeedStream, string>> = {
   money: 'lobbying-and-outside-spending',
   oversight: 'gao-recommendations',
 };
+
+const PREVIEW_ROWS = 5;
+
+/** The newest record of each source first, so one busy source does not fill the whole preview. */
+function pickPreview(items: LiveActivityItem[]): LiveActivityItem[] {
+  const seen = new Set<string>();
+  const newestOfEach = items.filter((item) => {
+    if (seen.has(item.ddkTable)) return false;
+    seen.add(item.ddkTable);
+    return true;
+  });
+  const picked = new Set(
+    [...newestOfEach, ...items.filter((item) => !newestOfEach.includes(item))].slice(0, PREVIEW_ROWS)
+  );
+  return items.filter((item) => picked.has(item));
+}
 
 interface HomeActivityFeedSectionProps {
   insights: InsightDashboard[];
@@ -79,7 +96,7 @@ export function HomeActivityFeedSection({
     );
   }, [activityFeed, activityItems, activeStream]);
 
-  const visibleFeed = showAllFeed ? filteredFeed : filteredFeed.slice(0, 5);
+  const visibleFeed = showAllFeed ? filteredFeed : pickPreview(filteredFeed);
   const fallbackId = STREAM_FALLBACK_DASHBOARD_ID[activeStream];
   const fallbackInsight = fallbackId ? insightsById.get(fallbackId) : undefined;
   const fallbackTitle = fallbackId
@@ -256,7 +273,7 @@ export function HomeActivityFeedSection({
       )}
 
       <div className="mt-4 flex flex-wrap items-center gap-4">
-        {filteredFeed.length > 5 && (
+        {filteredFeed.length > PREVIEW_ROWS && (
           <Button
             variant="secondary"
             onClick={() => onChangeShowAllFeed(!showAllFeed)}

@@ -92,6 +92,9 @@
   --text-2xl--line-height: 1.18;
   --text-3xl: 2.25rem;
   --text-3xl--line-height: 1.12;
+  /* Home page headline only (VIS-09) */
+  --text-hero: 3.5rem;
+  --text-hero--line-height: 1.04;
 
   /* CL-VIS-1 3-Step Corner Radii */
   --radius-sm: 0.25rem;

@@ -230,6 +230,8 @@ export interface LiveArchetypeDossier {
 export interface MemberVotesPayload {
   /** Counts over every vote on file. Empty when there are none. */
   stats: KeyStat[];
+  /** Votes by answer. What they leave out of the total is a vote of present or for a named person. */
+  positions?: { yes: number; no: number; missed: number };
   table: DataTableSection;
 }
 

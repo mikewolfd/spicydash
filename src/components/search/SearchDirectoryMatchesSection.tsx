@@ -11,6 +11,7 @@ import {
   isPlainLeftClick,
 } from '../../utils/destinationModel';
 import { normalizeAliasKey } from '../../utils/searchIntelligence';
+import { normalizeSearchText } from '../../utils/searchMatching';
 import { Button } from '../ui/Button';
 import { ChipRow } from '../ui/ChipRow';
 import { ExternalLink } from '../ui/ExternalLink';
@@ -26,6 +27,7 @@ export interface DirectoryMatchBucket {
 }
 
 export interface SearchDirectoryMatchesSectionProps {
+  query: string;
   liveMatches: LiveSearchMatch[];
   filteredLiveMatches: LiveSearchMatch[];
   paginatedLiveMatches: LiveSearchMatch[];
@@ -211,15 +213,30 @@ function RelatedRecordLink({ match }: { match: LiveSearchMatch }) {
 
 const MATCH_CARD_CLASS =
   'group flex flex-col justify-between rounded-lg border border-line bg-card p-4 text-left transition-colors hover:border-accent-line hover:bg-subtle';
+const TOP_MATCH_FRAME_CLASS = 'md:col-span-2 lg:col-span-3 border-accent-line bg-tint';
+const TOP_MATCH_CARD_CLASS = `group flex flex-col justify-between rounded-lg border p-5 text-left ${TOP_MATCH_FRAME_CLASS}`;
 const MATCH_CARD_BODY_CLASS =
   'group flex flex-col justify-between rounded-t-lg p-4 text-left transition-colors hover:bg-subtle';
 
+/**
+ * Whether the first record is plainly what was asked for: found by its ID or another name,
+ * or named with every word typed. A looser first match gets no special place.
+ */
+export function isClearTopMatch(match: LiveSearchMatch, query: string): boolean {
+  if (match.identifierMatched || match.aliasNote) return true;
+  const titleWords = new Set(normalizeSearchText(match.title).split(' '));
+  const queryWords = normalizeSearchText(query).split(' ').filter(Boolean);
+  return queryWords.length > 0 && queryWords.every((word) => titleWords.has(word));
+}
+
 interface DirectoryMatchCardProps {
   match: LiveSearchMatch;
+  /** The clear best match takes the whole row and larger type. */
+  isTop?: boolean;
   onOpenArchetype: (archetype: EntityArchetypeId, key: string, displayName?: string) => void;
 }
 
-function DirectoryMatchCard({ match, onOpenArchetype }: DirectoryMatchCardProps) {
+function DirectoryMatchCard({ match, isTop = false, onOpenArchetype }: DirectoryMatchCardProps) {
   const TypeIcon = getArchetypeVisual(match.archetype, {
     isIdentifier: Boolean(match.identifierMatched),
   }).Icon;
@@ -227,7 +244,7 @@ function DirectoryMatchCard({ match, onOpenArchetype }: DirectoryMatchCardProps)
   // Some matches open a page of this site that is not a profile, such as a filtered dashboard
   const isInternalUrl = Boolean(match.externalUrl?.startsWith('#/'));
   const hasRelated = Boolean(match.relatedLabel && match.relatedHref);
-  const linkClass = hasRelated ? MATCH_CARD_BODY_CLASS : MATCH_CARD_CLASS;
+  const linkClass = hasRelated ? MATCH_CARD_BODY_CLASS : isTop ? TOP_MATCH_CARD_CLASS : MATCH_CARD_CLASS;
 
   const body = (
     <>
@@ -237,9 +254,12 @@ function DirectoryMatchCard({ match, onOpenArchetype }: DirectoryMatchCardProps)
             <TypeIcon className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span className="font-semibold truncate">{match.archetypeLabel}</span>
           </span>
+          {isTop && <span className="font-semibold text-link">Best match</span>}
           {match.conflictFlag && <StatusBadge tone="info">Source disagreement</StatusBadge>}
         </div>
-        <div className="mt-2 font-editorial text-lg text-ink group-hover:text-link leading-snug">
+        <div
+          className={`mt-2 font-editorial text-ink group-hover:text-link leading-snug ${isTop ? 'text-2xl' : 'text-lg'}`}
+        >
           {displayTitle}
         </div>
         <div className="mt-1 text-xs text-ink-secondary">{match.subtitle}</div>
@@ -293,7 +313,9 @@ function DirectoryMatchCard({ match, onOpenArchetype }: DirectoryMatchCardProps)
 
   if (!hasRelated) return cardLink;
   return (
-    <div className="flex flex-col rounded-lg border border-line bg-card">
+    <div
+      className={`flex flex-col rounded-lg border ${isTop ? TOP_MATCH_FRAME_CLASS : 'border-line bg-card'}`}
+    >
       {cardLink}
       <div className="border-t border-line-subtle px-4 py-2">
         <RelatedRecordLink match={match} />
@@ -422,6 +444,7 @@ function PrimaryWithGroupedSamCard({
 }
 
 export function SearchDirectoryMatchesSection({
+  query,
   liveMatches,
   filteredLiveMatches,
   paginatedLiveMatches,
@@ -512,7 +535,7 @@ export function SearchDirectoryMatchesSection({
         </div>
       )}
 
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5 items-start">
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
         {displayItems.map((item, idx) => {
           const m = item.primary;
           if (item.isCorporateGroup) {
@@ -549,6 +572,7 @@ export function SearchDirectoryMatchesSection({
             <DirectoryMatchCard
               key={`${m.archetype}-${m.key}-${idx}`}
               match={m}
+              isTop={idx === 0 && activeTypeFilter === 'all' && isClearTopMatch(m, query)}
               onOpenArchetype={onOpenArchetype}
             />
           );

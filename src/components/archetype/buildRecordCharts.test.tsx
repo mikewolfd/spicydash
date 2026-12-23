@@ -1,0 +1,141 @@
+import { afterEach, beforeEach, describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { installTestDom, uninstallTestDom } from '../../test/domSetup';
+import type { LiveArchetypeDossier } from '../../types/entities';
+import type { DataTableRow, DataTableSection } from '../../types/visualizations';
+import { buildRecordCharts, type RecordChart } from './buildRecordCharts';
+
+function table(id: string, rows: Partial<DataTableRow>[], totalMatches?: number): DataTableSection {
+  return {
+    id,
+    title: id,
+    columns: [],
+    rows: rows.map((r, idx) => ({ id: `${id}-${idx}`, cells: {}, ...r })),
+    totalMatches,
+  } as unknown as DataTableSection;
+}
+
+function dossier(
+  archetype: string,
+  tables: DataTableSection[],
+  stats: { label: string; value: string }[] = []
+): LiveArchetypeDossier {
+  return { archetype, tables, stats, title: 'Example' } as unknown as LiveArchetypeDossier;
+}
+
+const cosponsor = (party: string, joined: string): Partial<DataTableRow> => ({
+  cells: { party },
+  cellSubtext: { joined },
+});
+
+function onlyChart(d: LiveArchetypeDossier): RecordChart {
+  const charts = buildRecordCharts(d, undefined);
+  assert.equal(charts.length, 1);
+  return charts[0];
+}
+
+describe('charts on record pages', () => {
+  it('splits cosponsors by party, and by when they joined', () => {
+    const chart = onlyChart(
+      dossier('bill-diff', [
+        table('bill-cosponsors', [
+          cosponsor('Democrat', 'From the start'),
+          cosponsor('Republican', 'From the start'),
+          cosponsor('Democrat', '10 days later'),
+        ]),
+      ])
+    );
+    assert.equal(chart.kind, 'split');
+    if (chart.kind !== 'split') return;
+    assert.deepEqual(
+      chart.rows.map((r) => [r.label, r.segments.map((x) => `${x.label} ${x.valueLabel}`)]),
+      [
+        ['3 cosponsors', ['Democrats 2', 'Republicans 1']],
+        ['2 from the start', ['Democrats 1', 'Republicans 1']],
+        ['1 joined later', ['Democrats 1']],
+      ]
+    );
+  });
+
+  it('draws no party split from an incomplete list', () => {
+    const partial = table('bill-cosponsors', [cosponsor('Democrat', 'From the start')], 50);
+    assert.deepEqual(buildRecordCharts(dossier('bill-diff', [partial]), undefined), []);
+  });
+
+  it('reads a court vote, and calls neither side a majority in a tie', () => {
+    const labels = (value: string) => {
+      const chart = onlyChart(dossier('court-case', [], [{ label: 'Vote split', value }]));
+      return chart.kind === 'split' ? chart.rows[0].segments.map((x) => x.label) : [];
+    };
+    assert.deepEqual(labels('6–2'), ['Majority', 'Dissent']);
+    assert.deepEqual(labels('3–3'), ['One side', 'Other side']);
+    assert.deepEqual(labels('9–0'), ['Majority']);
+  });
+
+  it('draws nothing for a record without numbers to compare', () => {
+    assert.deepEqual(buildRecordCharts(dossier('popular-act', []), undefined), []);
+  });
+});
+
+describe('chart parts', () => {
+  beforeEach(() => installTestDom());
+  afterEach(async () => {
+    const { cleanup } = await import('@testing-library/react');
+    cleanup();
+    uninstallTestDom();
+  });
+
+  it('names both scores on a dashboard card when a chart compares two', async () => {
+    const { render } = await import('@testing-library/react');
+    const { CardChart } = await import('../blocks/charts/CardChart');
+    const point = (label: string, a: number, b: number) => ({
+      label,
+      primaryValue: a,
+      primaryLabel: `${a}% LCV`,
+      secondaryValue: b,
+      secondaryLabel: `${b}% Heritage`,
+    });
+    const chart = {
+      id: 'c',
+      variant: 'polarization-dumbbell',
+      title: 'Average ratings',
+      primarySeriesName: 'LCV',
+      points: [point('Senate Democrats', 95, 0), point('Senate Republicans', 3, 87)],
+    } as unknown as Parameters<typeof CardChart>[0]['chart'];
+    const { container } = render(<CardChart chart={chart} />);
+    const rows = [...container.querySelectorAll('li')].map((x) => x.textContent);
+    assert.deepEqual(rows, [
+      'Senate Democrats: LCV95%',
+      'Senate Democrats: Heritage0%',
+      'Senate Republicans: LCV3%',
+      'Senate Republicans: Heritage87%',
+    ]);
+  });
+
+  it('leaves out a card chart whose bars would all be one length', async () => {
+    const { render } = await import('@testing-library/react');
+    const { CardChart } = await import('../blocks/charts/CardChart');
+    const chart = {
+      id: 'c',
+      title: 'Reorganizations',
+      primarySeriesName: 'Count',
+      points: ['2006', '2008'].map((label) => ({ label, primaryValue: 1, primaryLabel: '1' })),
+    } as unknown as Parameters<typeof CardChart>[0]['chart'];
+    const { container } = render(<CardChart chart={chart} />);
+    assert.equal(container.innerHTML, '');
+  });
+});
+
+describe('best search match', () => {
+  it('needs an ID, another name, or every word typed', async () => {
+    const { isClearTopMatch } = await import('../search/SearchDirectoryMatchesSection');
+    const match = (title: string, extra = {}) =>
+      ({ title, ...extra }) as unknown as Parameters<typeof isClearTopMatch>[0];
+    assert.equal(isClearTopMatch(match('Nancy Pelosi'), 'pelosi'), true);
+    assert.equal(isClearTopMatch(match('Energy Subcommittee'), 'climate'), false);
+    assert.equal(
+      isClearTopMatch(match('Environmental Protection Agency', { identifierMatched: 'EPA' }), 'EPA'),
+      true
+    );
+  });
+});

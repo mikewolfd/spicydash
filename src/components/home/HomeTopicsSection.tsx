@@ -1,6 +1,7 @@
 import { ArrowRight } from 'lucide-react';
 import type { CrsTopicsIndexPayload } from '../../types/entities';
 import { formatOrdinal } from '../../utils/civicPrimitives';
+import { computeBarDomain, SignedBar } from '../blocks/charts/SignedBar';
 import { AsyncState } from '../ui/AsyncState';
 
 interface HomeTopicsSectionProps {
@@ -17,6 +18,7 @@ export function HomeTopicsSection({
   onRetry,
 }: HomeTopicsSectionProps) {
   const topTopics = topicsIndex?.topCurrentCongress ?? [];
+  const billDomain = computeBarDomain(topTopics.map((t) => t.currentCongressBills));
 
   return (
     <section
@@ -72,7 +74,14 @@ export function HomeTopicsSection({
                 <div className="text-base font-semibold text-ink group-hover:text-link group-hover:underline underline-offset-2 leading-snug">
                   {topic.name}
                 </div>
-                <div className="mt-3 flex items-center justify-between gap-2 text-xs text-ink-secondary tabular-nums">
+                <SignedBar
+                  value={topic.currentCongressBills}
+                  domain={billDomain}
+                  color="var(--color-chart-1)"
+                  height={8}
+                  className="mt-3 block h-1.5 w-full"
+                />
+                <div className="mt-2 flex items-center justify-between gap-2 text-xs text-ink-secondary tabular-nums">
                   <span>
                     {topic.currentCongressBills.toLocaleString('en-US')} bills in the{' '}
                     {formatOrdinal(topic.currentCongress)} Congress

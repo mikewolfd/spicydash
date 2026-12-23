@@ -52,6 +52,8 @@ const VISUAL_STYLE_KEY_RE =
   /^(?:color|background(?:Color|Image)?|border(?:Top|Left|Right|Bottom)?Color|fontSize|borderRadius|boxShadow)$/;
 
 const BANNED_FONT_CLASS_RE = /\btext-(?:4xl|5xl|6xl|7xl|8xl|9xl)\b/g;
+const HERO_FONT_CLASS_RE = /\btext-hero\b/g;
+const HERO_FONT_FILE = 'src/components/home/HomeHeroSection.tsx';
 const SVG_FONT_SIZE_RE = /\bfontSize=(?:\{\s*(\d+(?:\.\d+)?)\s*\}|["'](\d+(?:\.\d+)?)["'])/g;
 const UPPERCASE_RE = /\b(?:uppercase|tracking-wide|tracking-wider|tracking-widest)\b/g;
 const BANNED_RADIUS_RE = /\brounded-(?:full|xs|xl|2xl|3xl)\b/g;
@@ -122,6 +124,13 @@ const CLASS_PATTERNS: LinePattern[] = [
   { rule: 'vis-radius-and-effects', re: OPACITY_TEXT_RE, detail: (m) => `Opacity-slashed text color "${m[0]}" is banned (use solid WCAG AA text tokens)` },
 ];
 
+/** The homepage headline size is allowed in its own file only. */
+const HERO_FONT_PATTERN: LinePattern = {
+  rule: 'vis-typography-scale',
+  re: HERO_FONT_CLASS_RE,
+  detail: () => `"text-hero" is for the homepage headline only (${HERO_FONT_FILE})`,
+};
+
 /** Why a `style` object breaks the rule: a banned key, or a value nobody can check here. */
 function styleObjectProblem(parsed: ParsedSource, value: AstNode | null, depth = 0): string | null {
   const target = unwrapExpression(value);
@@ -169,7 +178,8 @@ function findInlineStyleViolations(parsed: ParsedSource): ViolationItem[] {
 export function findVisualStandardViolations(relPath: string, content: string): ViolationItem[] {
   if (!isVisualScanTarget(relPath)) return [];
   const parsed = parseSource(relPath, content);
-  const patterns = isClassBearingFile(relPath) ? [...COLOR_PATTERNS, ...CLASS_PATTERNS] : COLOR_PATTERNS;
+  const classPatterns = relPath === HERO_FONT_FILE ? CLASS_PATTERNS : [...CLASS_PATTERNS, HERO_FONT_PATTERN];
+  const patterns = isClassBearingFile(relPath) ? [...COLOR_PATTERNS, ...classPatterns] : COLOR_PATTERNS;
   const out: ViolationItem[] = [];
   blankComments(parsed).split('\n').forEach((line, i) => {
     for (const pattern of patterns) {
