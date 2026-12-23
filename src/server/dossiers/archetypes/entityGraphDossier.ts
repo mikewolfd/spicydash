@@ -1,5 +1,5 @@
 import { ALL_ARCHETYPES } from '../../../data/archetypeRegistry.ts';
-import type { LiveArchetypeDossier } from '../../../types/entities.ts';
+import type { LiveArchetypeDossier, RecordOpening } from '../../../types/entities.ts';
 import type { EntityArchetypeId } from '../../../types/navigation.ts';
 import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
 import {
@@ -205,6 +205,19 @@ export async function buildEntityGraphDossier(
 
   const { externalLinks, identifiers } = buildEntityGraphLinksAndIdentifiers(data, resolved);
   const { plainSummary, stats } = buildEntityGraphSummaryAndStats(data.projectedAsOfDate, resolved);
+  const opening: RecordOpening = {
+    archetype: resolvedArchetype,
+    archetypeLabel: recordTypeLabel(resolved, spec.label),
+    title: normalizeDisplayName(resolved.displayTitle),
+    subtitle: describeSubtitle(resolved, spec.label),
+    identifiersHeading: exactCommittee
+      ? 'Committee record'
+      : person
+        ? 'Person record'
+        : 'Organization record',
+    identifiers,
+  };
+  ctx.showOpening?.(opening);
   const [enrichment, relationships] = await Promise.all([
     loadEnrichment(ctx, resolved, resolvedArchetype),
     resolveRelationships(resolved, resolvedArchetype),
@@ -219,12 +232,9 @@ export async function buildEntityGraphDossier(
   );
 
   return {
+    ...opening,
     key: canonicalEntityId || key,
-    archetype: resolvedArchetype,
-    archetypeLabel: recordTypeLabel(resolved, spec.label),
     engineGroup: spec.engineGroup,
-    title: normalizeDisplayName(resolved.displayTitle),
-    subtitle: describeSubtitle(resolved, spec.label),
     suggestedSearchQuery: resolved.displayTitle,
     catalogSources: exactCommittee
       ? ['congressional-tech', ...(resolved.committeeOrg ? ['spicyentities'] : [])]
@@ -247,12 +257,6 @@ export async function buildEntityGraphDossier(
     plainSummary,
     whyItMatters: '',
     externalLinks: [...externalLinks, ...extraLinks],
-    identifiersHeading: exactCommittee
-      ? 'Committee record'
-      : person
-        ? 'Person record'
-        : 'Organization record',
-    identifiers,
     // Source figures (awards, filings) follow the record count, ahead of the link counts.
     stats: [...stats.slice(0, 1), ...enrichment.stats, ...stats.slice(1)].slice(0, MAX_STATS),
     relationships,

@@ -5,7 +5,7 @@ import {
   parseDossierSortableDate,
   stripDossierHtml,
 } from './dossierHelpers.ts';
-import { DOSSIER_REGISTRY } from './registry.ts';
+import { DIRECTORY_RECORDS, STANDALONE_RECORDS } from './registry.ts';
 import { assemblePopularActDossier } from './archetypes/popularActDossier.ts';
 import {
   assembleExecutiveOrderDossier,
@@ -50,8 +50,8 @@ const specById = (id: string) => {
   return found;
 };
 
-test('DOSSIER_REGISTRY covers all 22 entity archetype IDs', () => {
-  const keys = Object.keys(DOSSIER_REGISTRY).sort();
+test('every record type is built in exactly one way', () => {
+  const keys = [...Object.keys(DIRECTORY_RECORDS), ...Object.keys(STANDALONE_RECORDS)].sort();
   const expected = ALL_ARCHETYPES.map((a) => a.id).sort();
   assert.deepEqual(keys, expected);
 });
