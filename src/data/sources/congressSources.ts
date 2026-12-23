@@ -84,6 +84,7 @@ export const CONGRESS_SOURCES: readonly SourceGuide[] = [
     about: 'Nominations the President sent to the Senate, with their latest recorded action.',
     records: {
       table: 'nominations',
+      idColumn: 'nomination_id',
       dateColumn: 'received_date',
       singular: 'nomination',
       plural: 'nominations',
@@ -94,6 +95,7 @@ export const CONGRESS_SOURCES: readonly SourceGuide[] = [
     knownLimits: [
       'Only the latest action is kept, not the full history of each nomination.',
       'One nomination can name many people, such as a list of military officers.',
+      'The data keeps more than one copy of some nominations. Each is counted once here.',
     ],
     dashboards: [],
     shownOn: { text: 'You can see nominations on the pages of officials and courts.' },
@@ -133,6 +135,7 @@ export const CONGRESS_SOURCES: readonly SourceGuide[] = [
     about: 'The list of research reports written for Congress, each in its current version.',
     records: {
       table: 'crs_reports',
+      idColumn: 'report_id',
       dateColumn: 'published_date',
       singular: 'report',
       plural: 'reports',
@@ -143,6 +146,7 @@ export const CONGRESS_SOURCES: readonly SourceGuide[] = [
     knownLimits: [
       'The date belongs to the current version, so an old report that was updated counts as new.',
       'Report text and authors are not collected.',
+      'The data keeps more than one copy of some reports. Each is counted once here.',
     ],
     dashboards: [],
     shownOn: { text: 'No page on this site uses these records yet.' },

@@ -37,8 +37,7 @@ export function transformScdbCaseExplorerRows(
   const rows: ExplorerRow[] = [];
   for (const r of sortDescendingBy(raw, (row) => s(row.date_decision))) {
     const cid = s(r.case_id);
-    const name = normalizeCaseName(s(r.case_name));
-    if (!cid || !name || seen.has(cid)) continue;
+    if (!cid || seen.has(cid)) continue;
     seen.add(cid);
     const chief = normalizeDisplayName(s(r.chief));
     const term = s(r.term);
@@ -46,7 +45,7 @@ export function transformScdbCaseExplorerRows(
       id: `scdb-${cid}`,
       _filterVal: chief ? `${chief} Court` : NOT_REPORTED,
       cells: {
-        caseName: name,
+        caseName: normalizeCaseName(s(r.case_name)) || `Unnamed case ${cid}`,
         term: term ? `${term} term` : NOT_REPORTED,
         chief: chief || NOT_REPORTED,
         cite: s(r.us_cite) || s(r.sct_cite) || NOT_REPORTED,

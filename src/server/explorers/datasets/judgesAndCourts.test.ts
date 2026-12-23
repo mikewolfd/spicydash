@@ -115,6 +115,11 @@ describe('Supreme Court cases', () => {
     assert.deepEqual(rows.map((r) => r.cells.precedent), ['No change to precedent', 'Altered precedent', 'Not reported']);
     assert.equal(rows[0].cells.term, '1965 term');
   });
+
+  it('lists a case that has no name, so the list matches the number of cases', () => {
+    const [row] = transformScdbCaseExplorerRows([{ case_id: '1950-010', term: 1950, case_name: '' }]);
+    assert.equal(row.cells.caseName, 'Unnamed case 1950-010');
+  });
 });
 
 describe('agency court challenges', () => {

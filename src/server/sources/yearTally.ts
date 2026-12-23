@@ -76,7 +76,7 @@ export interface RecordTally extends YearTally {
 
 /**
  * Counts each record once, for tables that keep a row for every saved or reprinted copy.
- * A record takes its first usable date. Rows without an ID are not records.
+ * A record takes its latest usable date, the one on its current version. Rows without an ID are not records.
  */
 export function tallyRecords(
   rows: Iterable<{ id: string; date: unknown }>,
@@ -87,7 +87,7 @@ export function tallyRecords(
     if (!id) continue;
     const known = dateById.get(id);
     const day = readSourceDate(date);
-    if (known === undefined || (day !== null && (known === null || day < known))) dateById.set(id, day);
+    if (known === undefined || (day !== null && (known === null || day > known))) dateById.set(id, day);
   }
   const tally = createYearTally(bounds);
   dateById.forEach((day) => tally.add(day));

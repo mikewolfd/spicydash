@@ -92,10 +92,11 @@ describe('political committees and groups', () => {
     const rows = transformFecCommitteeExplorerRows([
       { committee_id: 'C00000000', name: 'UFWA COPE COMMITTEE', designation_full: 'Unauthorized', last_file_date: '1989-06-29' },
       { committee_id: 'C00504530', name: 'CLF', designation_full: 'Joint fundraising committee', last_file_date: '2026-12-20' },
-      { committee_id: 'C00000001', name: 'NO DATE PAC', last_file_date: null },
+      { committee_id: 'C00000001', name: '', last_file_date: null },
     ]);
     assert.deepEqual(rows.map((r) => r.cells.id), ['C00504530', 'C00000000', 'C00000001']);
     assert.equal(rows[1].cells.designation, 'Not authorized by a candidate');
+    assert.equal(rows[2].cells.name, 'Unnamed committee C00000001');
   });
 
   it('shows a 527 group under its latest name and keeps earlier names searchable', () => {

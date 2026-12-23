@@ -94,10 +94,10 @@ describe('dates read from source columns', () => {
 });
 
 describe('records that the data holds more than once', () => {
-  it('counts each ID once, by its first usable date, and skips rows without an ID', () => {
+  it('counts each ID once, by its latest usable date, and skips rows without an ID', () => {
     const rows = [
       { id: 'a', date: '2024-05-02' },
-      { id: 'a', date: '2024-05-01' },
+      { id: 'a', date: '2023-05-01' },
       { id: 'b', date: null },
       { id: 'b', date: '2026-01-01' },
       { id: 'c', date: null },
