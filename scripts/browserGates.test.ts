@@ -141,7 +141,7 @@ test('the gates start their own server, and a crash shows the reason', async () 
 
     const bad = path.join(dir, 'bad.mjs');
     fs.writeFileSync(bad, `throw new Error('catalog address is missing');`);
-    await assert.rejects(startServerProcess([bad], 8_000), /stopped before it was ready[\s\S]*catalog address is missing/);
+    await assert.rejects(startServerProcess([bad], 8_000), /The server stopped \(exit[\s\S]*catalog address is missing/);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

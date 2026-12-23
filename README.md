@@ -30,8 +30,10 @@ To run the built site from `dist/` instead of the development server:
 
 ```bash
 npm run build
-NODE_ENV=production npm start
+npm start
 ```
+
+Give the machine at least 4 GB of memory. The server keeps much of the catalog in memory: about 1.9 GB once loaded, and 2.8 to 3.3 GB after every dashboard and one record of every type were opened (`npm run measure:server`, 22 December 2026). `npm start` therefore raises Node's own limit to 3 GB; with the default of about 2 GB the server stopped while records were opened. Loading takes about a minute.
 
 ## Checks
 

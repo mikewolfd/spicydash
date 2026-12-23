@@ -8,7 +8,7 @@
   },
   "scripts": {
     "dev": "NODE_ENV=development tsx server.ts",
-    "start": "NODE_ENV=production node --import tsx server.ts",
+    "start": "NODE_ENV=production node --max-old-space-size=3072 --import tsx server.ts",
     "test": "node --import tsx --test --test-timeout=15000 'src/server/**/*.test.ts' 'src/utils/*.test.ts' 'scripts/*.test.ts' 'src/components/**/*.test.tsx' 'src/hooks/*.test.ts' 'src/hooks/*.test.tsx'",
     "build": "vite build",
     "clean": "rm -rf dist",

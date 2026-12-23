@@ -7,8 +7,6 @@
  * in use when ready and the highest use so far after each page that raised it. Fails when
  * a page fails or the server stops.
  *
- * Optional: --heap-mb=<n> starts the server with that JavaScript memory limit.
- *
  * Reads memory from /proc, so it runs on Linux only.
  */
 import fs from 'node:fs';
@@ -45,8 +43,6 @@ async function openAll({ baseUrl, pid }: ProductionDistTarget, paths: string[]):
 }
 
 async function run(): Promise<void> {
-  const heapMb = process.argv.find((a) => a.startsWith('--heap-mb='))?.slice('--heap-mb='.length);
-  if (heapMb) process.env.NODE_OPTIONS = `--max-old-space-size=${Number(heapMb)}`;
   const startedAt = Date.now();
   const target = await startProductionDistTarget();
   try {

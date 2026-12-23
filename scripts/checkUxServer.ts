@@ -145,5 +145,7 @@ export async function startProductionDistTarget(): Promise<ProductionDistTarget>
   if (!fs.existsSync(DIST_INDEX)) {
     throw new Error(`Production build not found at ${DIST_INDEX}. Run "npm run build" first.`);
   }
-  return startServerProcess(['--import', 'tsx', 'server.ts']);
+  // The options of `npm start`, so that the gates also test its memory limit.
+  const { scripts } = JSON.parse(fs.readFileSync('package.json', 'utf8')) as { scripts: { start: string } };
+  return startServerProcess(scripts.start.split(' node ')[1].split(' '));
 }
