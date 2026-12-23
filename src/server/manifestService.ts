@@ -20,6 +20,7 @@ import {
   type DdkFetchOptions,
 } from '../utils/ddkFetch.ts';
 import { TtlCache } from '../utils/ttlCache.ts';
+import { loadBuiltCatalog } from './core/lookupFiles.ts';
 import { logDegradedRead } from './logger.ts';
 
 const MANIFEST_TTL_MS = 15 * 60 * 1000;
@@ -51,6 +52,8 @@ export interface ManifestTableEntry {
 }
 
 export interface CatalogManifestCache {
+  /** The full manifest that this was read from. A new release has another address. */
+  manifestUrl?: string;
   releaseId: string;
   releaseShortId: string;
   /** Publication date of the release, or an empty string when the catalog does not report one. */
@@ -98,17 +101,22 @@ async function loadCatalogManifest(
 ): Promise<CatalogManifestCache> {
   const fetchOptions = { timeoutMs: FETCH_TIMEOUT_MS, ...options };
   assertAllowedCatalogUrl(pointerUrl);
-  const { data: pointer, lastModified: ptrLastMod } = await ddkFetchJsonWithMeta<{
-    release_id?: string;
-    published_at?: string;
-    created_at?: string;
-    release_manifest?: { remote_key?: string };
-  }>(pointerUrl, fetchOptions);
+  const [built, { data: pointer, lastModified: ptrLastMod }] = await Promise.all([
+    loadBuiltCatalog<CatalogManifestCache>(),
+    ddkFetchJsonWithMeta<{
+      release_id?: string;
+      published_at?: string;
+      created_at?: string;
+      release_manifest?: { remote_key?: string };
+    }>(pointerUrl, fetchOptions),
+  ]);
   const manifestKey = pointer.release_manifest?.remote_key;
   if (!manifestKey) throw new Error(`Missing release_manifest.remote_key for ${pointerUrl}`);
 
   const manUrl = `https://${ALLOWED_CATALOG_HOST}/${manifestKey.replace(/^\/+/, '')}`;
   assertAllowedCatalogUrl(manUrl);
+  // The build keeps the few fields used here, a fifth of the size. The pointer still says what is current.
+  if (built?.manifestUrl === manUrl) return { ...built, fetchedAt: Date.now() };
   const { data: manifest, lastModified: manLastMod } = await ddkFetchJsonWithMeta<{
     release_id?: string;
     published_at?: string;
@@ -151,6 +159,7 @@ async function loadCatalogManifest(
   );
 
   return {
+    manifestUrl: manUrl,
     releaseId,
     releaseShortId: releaseId.slice(0, 12),
     updatedDate,

@@ -4,6 +4,7 @@ import { forgetSiteFiles } from '../../utils/siteData.ts';
 import {
   createLookupFiler,
   findLookup,
+  lookupFileOf,
   readLookupRows,
   useLookupFiles,
   type LookupFile,
@@ -51,6 +52,15 @@ test('a lookup gives back the rows of a key as the source has them', async () =>
     { title: 'First', signed, votes: 51, subjects: ['Health'] },
     { title: 'Second', signed: null, votes: null, subjects: null },
   ]);
+});
+
+test('a file of a build that had another number of files is not used', async () => {
+  const filer = createLookupFiler(LOOKUP, 1);
+  filer.add(Array.from({ length: 20 }, (_, n) => ({ sponsor: `s${n}`, title: `Title ${n}` })));
+  const [file] = filer.contents.values();
+  published = Object.fromEntries(['s1', 's2'].map((key) => [lookupFileOf(LOOKUP, key), file]));
+  assert.equal(await readLookupRows(LOOKUP, ['s1', 's2'], ['title']), undefined);
+  assert.deepEqual(await readLookupRows({ ...LOOKUP, files: 1 }, ['s1'], ['title']), [{ title: 'Title 1' }]);
 });
 
 test('a lookup is used only in the browser, for the same version and columns of a table', async () => {

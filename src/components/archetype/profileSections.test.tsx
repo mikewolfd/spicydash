@@ -109,7 +109,36 @@ describe('tables on a record page', () => {
       <DossierEvidenceTable tbl={reviews(100, 163)} defaultCollapsed />
     );
     assert.ok(screen.getByText('100 of 163 rows loaded'));
-    assert.ok(screen.getByRole('button', { name: 'Show 100 rows' }));
+    assert.ok(screen.getByRole('button', { name: 'Show 100 rows of Regulatory reviews' }));
+  });
+
+  it('moves focus to the table that opens, then to the first row that is added', async () => {
+    const { DossierEvidenceTable } = await import('./DossierEvidenceTable');
+    const { screen, fireEvent } = await renderNode(
+      <DossierEvidenceTable tbl={reviews(9)} defaultCollapsed />
+    );
+    fireEvent.click(screen.getByRole('button', { name: /^Show 9 rows/ }));
+    assert.equal(document.activeElement?.id, 'agency-reviews');
+    fireEvent.click(screen.getByRole('button', { name: /^Show 4 more rows/ }));
+    assert.match(document.activeElement?.textContent ?? '', /^Rule 5/);
+    fireEvent.click(screen.getByRole('button', { name: /^Show first 5 rows/ }));
+    assert.match(document.activeElement?.textContent ?? '', /^Show 4 more rows/);
+  });
+
+  it('says that a filter searched only part of the rows', async () => {
+    const { DossierEvidenceTable } = await import('./DossierEvidenceTable');
+    const filterFor = 'Filter Regulatory reviews';
+    const { container, screen, fireEvent, rerender } = await renderNode(
+      <DossierEvidenceTable tbl={reviews(80, 2435)} />
+    );
+    assert.doesNotMatch(container.textContent ?? '', /Showing matches from/);
+    fireEvent.change(screen.getByLabelText(filterFor), { target: { value: 'tips' } });
+    assert.ok(screen.getByText('Showing 0 of 0 matching rows (80 searched)'));
+    assert.ok(screen.getByText(/^Showing matches from 80 of 2,435 rows\. A missing match here does not confirm/));
+
+    rerender(<DossierEvidenceTable tbl={reviews(80)} />);
+    assert.ok(screen.getByText('Showing 0 of 0 matching rows (80 searched)'));
+    assert.doesNotMatch(container.textContent ?? '', /Showing matches from/);
   });
 
   it('links to every record when the server gives a page that lists them', async () => {
@@ -140,7 +169,7 @@ describe('header, history and tiles', () => {
   async function renderHeader(parentOrg: LiveArchetypeDossier['parentOrg']) {
     const { DossierHeader } = await import('./DossierHeader');
     return renderNode(
-      <DossierHeader archetype="corporate-family" dossier={{ ...COMPANY, parentOrg }} />
+      <DossierHeader archetype="corporate-family" opening={COMPANY} dossier={{ ...COMPANY, parentOrg }} lead={null} />
     );
   }
 
@@ -255,6 +284,18 @@ describe('connected people and organizations', () => {
     // Pages hold whole people and organizations, so nobody is split over two of them.
     assert.ok(screen.getByText(/698 people and organizations, 725 connection records/));
     assert.ok(screen.queryByText(/listed on each/) === null);
+  });
+
+  it('moves focus to the first person that is added', async () => {
+    const edges = Array.from({ length: 8 }, (_, i) =>
+      edge(`e${i}`, { subjectId: `person:${i}`, subjectLabel: `Person Number${i}` })
+    );
+    const { container, screen, fireEvent } = await renderSection({ edges, withPage: true });
+    const before = container.querySelectorAll('tbody tr').length;
+    fireEvent.click(screen.getByRole('button', { name: /^Show 2 more/ }));
+    assert.ok(document.activeElement === container.querySelectorAll('tbody tr')[before]);
+    fireEvent.click(screen.getByRole('button', { name: 'Show first 6 people and organizations' }));
+    assert.match(document.activeElement?.textContent ?? '', /^Show 2 more/);
   });
 
   it('does not present the preview length as the total when the full list fails', async () => {

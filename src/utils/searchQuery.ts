@@ -212,7 +212,7 @@ const CONGRESS_LAST_PATTERN = new RegExp(
 /** Bill numbers have no leading zero, which tells S. 148 from the lawmaker ID S000148. */
 const BILL_NUMBER_PATTERN = new RegExp(`^(${BILL_TYPE})\\s*([1-9]\\d{0,4})$`, 'i');
 
-function parseBillKey(raw: string): Pick<ParsedStructuredQuery, 'congress' | 'billChamber' | 'billNumber'> | null {
+function parseWrittenBillKey(raw: string): Pick<ParsedStructuredQuery, 'congress' | 'billChamber' | 'billNumber'> | null {
   const [, congress, type, digits] = raw.match(CONGRESS_FIRST_PATTERN) ?? [];
   if (congress) return { congress, billChamber: billTypeCode(type), billNumber: String(Number(digits)) };
   const [, lastType, lastDigits, lastCongress] = raw.match(CONGRESS_LAST_PATTERN) ?? [];
@@ -244,7 +244,7 @@ export function parseStructuredQuery(rawQuery: string): ParsedStructuredQuery {
     return { raw, normalized, kind: 'sql_noise', canonical: raw };
   }
 
-  const billKey = parseBillKey(raw);
+  const billKey = parseWrittenBillKey(raw);
   if (billKey) {
     const { congress, billChamber, billNumber } = billKey;
     return { raw, normalized, kind: 'bill_key', canonical: `${congress}-${billChamber}-${billNumber}`, ...billKey };

@@ -45,6 +45,7 @@ import { buildLookupFiles } from './lookupTables.ts';
 import { loadPublicLaws } from './publicLaws.ts';
 import { listSearchNames } from './searchNames.ts';
 import type { SiteFiles } from './siteFiles.ts';
+import { listTopicNames, readBillSubjects } from './topicNames.ts';
 
 const ATTEMPTS = 3;
 const TOPICS_AT_ONCE = 4;
@@ -128,17 +129,8 @@ async function buildExplorers(files: SiteFiles, page: PageBuilder): Promise<void
 async function buildTopics(data: MultiCatalogDataCache, page: PageBuilder): Promise<void> {
   const index = await getCrsTopicsIndex();
   await page('topics', async () => index);
-  const { bySlug, slugFor } = getTopicDirectory(data);
-  await page('topic-names', async () => {
-    const names = [...data.atlas.search('', 'all', Number.MAX_SAFE_INTEGER)].flatMap((c) => [c.label, c.resource]);
-    return Object.fromEntries(
-      names.flatMap((name) => {
-        const slug = slugFor(name);
-        return slug ? [[name.trim().toLowerCase(), slug]] : [];
-      })
-    );
-  });
-  const slugs = [...new Set([...index.topics.map((topic) => topic.slug), ...bySlug.keys()])];
+  await page('topic-names', async () => listTopicNames(data, await readBillSubjects()));
+  const slugs = [...new Set([...index.topics.map((topic) => topic.slug), ...getTopicDirectory(data).bySlug.keys()])];
   await runAtOnce(slugs, TOPICS_AT_ONCE, (slug) =>
     page(`topics/${slug}`, async () => {
       const briefing = await getCrsTopicBriefing(slug);

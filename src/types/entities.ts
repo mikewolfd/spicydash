@@ -229,6 +229,18 @@ export interface LiveArchetypeDossier {
   staleData?: StaleDataNotice;
 }
 
+/**
+ * What heads a record's page, shown while the rest is still being read. It has no figures,
+ * tables or relationships on purpose: what is not read yet can then never look like "none".
+ */
+export type RecordOpening = Pick<
+  LiveArchetypeDossier,
+  'archetype' | 'archetypeLabel' | 'title' | 'subtitle' | 'identifiersHeading' | 'identifiers'
+>;
+
+/** Takes the opening of a page as soon as it is known. A later, fuller one replaces it. */
+export type ShowOpening = (opening: RecordOpening) => void;
+
 /** A member's voting record, which loads after the rest of the profile. */
 export interface MemberVotesPayload {
   /** Counts over every vote on file. Empty when there are none. */

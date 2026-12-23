@@ -8,10 +8,12 @@ interface RecordField<T> {
 }
 
 export function RecordList<T extends { id: string }>({
+  rowsId,
   rows,
   fields,
   emptyText,
 }: {
+  rowsId?: string;
   rows: T[];
   fields: RecordField<T>[];
   emptyText: string;
@@ -24,7 +26,7 @@ export function RecordList<T extends { id: string }>({
     );
   }
   return (
-    <ul className="divide-y divide-line-subtle rounded-lg border border-line bg-card">
+    <ul id={rowsId} className="divide-y divide-line-subtle rounded-lg border border-line bg-card">
       {rows.map((row) => (
         <li key={row.id} data-phone-record="true" className="px-4 py-4">
           <dl className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-4 gap-y-2.5">

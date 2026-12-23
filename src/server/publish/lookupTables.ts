@@ -1,11 +1,11 @@
-/** Makes the lookups (see core/lookupFiles.ts) that keep record pages light. */
+/** Makes the lookups and the table list (see core/lookupFiles.ts) that keep record pages light. */
 import {
   createLookupFiler,
   sourcesOf,
   type LookupTable,
   type PublishedLookup,
 } from '../core/lookupFiles.ts';
-import { getTableCongressRange, scanReleaseTable } from '../core/parquetSlice.ts';
+import { getTableCongressRange, openReleaseTableParts, scanReleaseTable } from '../core/parquetSlice.ts';
 import { BILL_COSPONSOR_COLUMNS } from '../dossiers/archetypes/billCosponsors.ts';
 import {
   BILL_ACTION_COLUMNS,
@@ -16,6 +16,11 @@ import {
   BILL_SUBJECT_COLUMNS,
   BILL_SUMMARY_COLUMNS,
 } from '../dossiers/archetypes/billDiffDossier.ts';
+import {
+  BILL_COST_ESTIMATE_COLUMNS,
+  BILL_POLICY_LINK_COLUMNS,
+  POLICY_STATEMENT_COLUMNS,
+} from '../dossiers/archetypes/billReviews.ts';
 import { BILL_VERSION_COLUMNS } from '../dossiers/archetypes/billTextVersions.ts';
 import { BILL_VOTE_COLUMNS } from '../dossiers/archetypes/billVotes.ts';
 import {
@@ -31,7 +36,14 @@ import { getLiveManifest } from '../manifestService.ts';
 import type { SiteFiles } from './siteFiles.ts';
 
 const ROWS_IN_A_FILE = 400;
+/** Long texts, such as summaries, fill a file before its rows do. */
+const BYTES_IN_A_FILE = 24_000;
 const MOST_FILES = 4096;
+
+/** A page reads a whole file to find its few rows, so no file may hold too much. */
+export function countLookupFiles(rows: number, compressedBytes: number): number {
+  return Math.min(MOST_FILES, Math.ceil(Math.max(rows / ROWS_IN_A_FILE, compressedBytes / BYTES_IN_A_FILE)));
+}
 
 export const LOOKUP_TABLES: readonly LookupTable[] = [
   { table: 'congress_bills', keyColumn: 'bill_id', columns: BILL_COLUMNS },
@@ -45,6 +57,9 @@ export const LOOKUP_TABLES: readonly LookupTable[] = [
   { table: 'bill_versions', keyColumn: 'bill_id', columns: BILL_VERSION_COLUMNS },
   { table: 'bill_publisher_summaries', keyColumn: 'bill_id', columns: BILL_SUMMARY_COLUMNS },
   { table: 'roll_call_votes', keyColumn: 'bill_id', columns: BILL_VOTE_COLUMNS },
+  { table: 'cbo_cost_estimates', keyColumn: 'bill_id', columns: BILL_COST_ESTIMATE_COLUMNS },
+  { table: 'administration_policy_bill_links', keyColumn: 'bill_id', columns: BILL_POLICY_LINK_COLUMNS },
+  { table: 'administration_policy_statements', keyColumn: 'statement_id', columns: POLICY_STATEMENT_COLUMNS },
   { table: 'scorecard_member_links', keyColumn: 'bioguide_id', columns: SCORECARD_LINK_COLUMNS },
   { table: 'scorecard_member_ratings', keyColumn: 'publisher_member_key', columns: RATING_COLUMNS },
   { table: 'fec_candidate_history', keyColumn: 'candidate_id', columns: CANDIDATE_COLUMNS },
@@ -59,7 +74,13 @@ export async function buildLookupFiles(files: SiteFiles): Promise<void> {
   for (const lookup of LOOKUP_TABLES) {
     const entry = manifest.byTableName[lookup.table];
     if (!entry) throw new Error(`The catalog has no table ${lookup.table}`);
-    const count = Math.min(MOST_FILES, Math.ceil(entry.rowCount / ROWS_IN_A_FILE));
+    const columnChunks = (await openReleaseTableParts(manifest, lookup.table)).flatMap(({ meta }) =>
+      meta.row_groups.flatMap(({ columns }) => columns.flatMap((chunk) => chunk.meta_data ?? []))
+    );
+    const bytes = columnChunks
+      .filter(({ path_in_schema: [column] }) => lookup.columns.includes(column))
+      .reduce((sum, chunk) => sum + Number(chunk.total_compressed_size), 0);
+    const count = countLookupFiles(entry.rowCount, bytes);
     const filer = createLookupFiler(lookup, count);
     await scanReleaseTable(manifest, lookup.table, lookup.columns, filer.add);
     // A number without rows still needs its file: a missing one would look like a failed read.
@@ -78,4 +99,5 @@ export async function buildLookupFiles(files: SiteFiles): Promise<void> {
     });
   }
   await files.addPage('lookups', published);
+  await files.addPage('catalog-tables', { ...manifest, stale: undefined });
 }

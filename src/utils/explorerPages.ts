@@ -8,13 +8,13 @@ import type {
 import type { DataTableColumn, DataTableRow } from '../types/visualizations.ts';
 import { selectCongressBills, type PublishedBills } from './billExplorer.ts';
 import { formatExplorerScopeClause, formatExplorerScopeText } from './coverageDisplay.ts';
-import { buildCsvDocument } from './displayNormalization.ts';
 import { buildCivicCsvFilename, formatCsvScopeComment } from './downloadFile.ts';
 import {
   filterSortPaginateExplorerRows,
   type DashboardExploreParams,
   type ExplorerRow,
 } from './explorerRows.ts';
+import { tableForCsv, writeCsv } from './tableCsv.ts';
 
 /** A dashboard's records table as published: every row, with checked links. */
 export interface PublishedExplorer {
@@ -128,7 +128,8 @@ export function csvOfExplorer(explorer: PublishedExplorer, params: DashboardExpl
         : undefined,
     queryText: params.query,
   });
-  const csv = buildCsvDocument(explorer.columns, matchingRows.map((row) => row.cells));
+  const { headings, lines } = tableForCsv(explorer.columns, matchingRows);
+  const csv = writeCsv([headings, ...lines]);
   return {
     filename,
     rowCount: matchingRows.length,

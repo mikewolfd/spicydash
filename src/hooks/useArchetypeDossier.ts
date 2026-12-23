@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { SITE_NAME } from '../data/siteName';
 import type { EntityArchetypeId } from '../types/navigation';
 import type { EntityRelationshipsPageResponse } from '../types/graph';
-import type { LiveArchetypeDossier } from '../types/entities';
+import type { LiveArchetypeDossier, RecordOpening } from '../types/entities';
 import { formatDisplayRecordTitle } from '../utils/dataTypeVisuals';
 import type { ArchetypeRelState } from '../utils/destinationModel';
 import { formatRelationshipLabel } from '../utils/formatters';
@@ -171,7 +171,11 @@ export function useArchetypeDossier(
   } = useRelationshipFilters(options.relState, options.onRelStateChange);
   const { role: activeRoleFilter, rq: relSubmittedQuery, page: relPage } = relState;
 
+  const recordId = `${archetype}:${entityKey}`;
   const [dossier, setDossier] = useState<LiveArchetypeDossier | null>(null);
+  /** Kept with its record's ID: it outlasts a new try, but never heads another record. */
+  const [shownOpening, setShownOpening] = useState<{ recordId: string; opening: RecordOpening } | null>(null);
+  const opening = shownOpening?.recordId === recordId ? shownOpening.opening : null;
   const [notFound, setNotFound] = useState(false);
   const [loading, setLoading] = useState(true);
   const slow = useSlowLoading(loading);
@@ -194,6 +198,11 @@ export function useArchetypeDossier(
   const onTitleResolved = options.onTitleResolved;
   useEffect(() => {
     const controller = new AbortController();
+    let hasOpening = opening !== null;
+    const showTitle = (title: string) => {
+      if (onTitleResolved) onTitleResolved(title);
+      else document.title = `${title} · ${SITE_NAME}`;
+    };
     setLoading(true);
     setDossier(null);
     setNotFound(false);
@@ -203,32 +212,32 @@ export function useArchetypeDossier(
     setExpandedRelGroups({});
     setDeferredSummaryText(null);
     setDeferredSummaryLoading(false);
-    fetchArchetypeDossier(archetype, entityKey, controller.signal)
+    fetchArchetypeDossier(archetype, entityKey, controller.signal, (early) => {
+      hasOpening = true;
+      setShownOpening({ recordId, opening: early });
+      showTitle(formatDisplayRecordTitle(early.title));
+    })
       .then((res) => {
         if (!controller.signal.aborted) {
           setDossier(res);
           setNotFound(Boolean(res.notFound));
-          const resolvedTitle = res.notFound
-            ? 'Record not found'
-            : formatDisplayRecordTitle(res.title);
-          if (onTitleResolved) onTitleResolved(resolvedTitle);
-          else document.title = `${resolvedTitle} · ${SITE_NAME}`;
+          showTitle(res.notFound ? 'Record not found' : formatDisplayRecordTitle(res.title));
         }
       })
       .catch((err) => {
         if (!controller.signal.aborted) {
-          const info = classifyFetchError(err, 'this public record');
-          if (info.kind === 'not-found') {
+          const info = classifyFetchError(err, hasOpening ? 'the rest of this page' : 'this public record');
+          if (info.kind === 'not-found' && !hasOpening) {
             setNotFound(true);
             setErrorRetryable(false);
             setError(null);
-            if (onTitleResolved) onTitleResolved('Record not found');
-            else document.title = `Record not found · ${SITE_NAME}`;
+            showTitle('Record not found');
             return;
           }
+          // A record with a heading exists, so the rest of its page is always worth another try.
           setError(info.userMessage);
-          setErrorRetryable(info.retryable);
-          if (onTitleResolved) onTitleResolved('Could not load record');
+          setErrorRetryable(hasOpening || info.retryable);
+          if (!hasOpening) onTitleResolved?.('Could not load record');
         }
       })
       .finally(() => {
@@ -325,6 +334,7 @@ export function useArchetypeDossier(
 
   return {
     dossier,
+    opening,
     notFound,
     loading,
     slow,

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
 import { useIsPhone } from '../../hooks/useMediaQuery';
 import {
   makeWidgetParamPrefix,
@@ -9,19 +9,19 @@ import type {
   DataTableRow,
   DataTableSection,
 } from '../../types/visualizations';
-import { jumpToSectionById } from '../../utils/destinationModel';
-import { formatCoverageEmptyMessage } from '../../utils/coverageDisplay';
+import { describeTableRowCount, formatCoverageEmptyMessage } from '../../utils/coverageDisplay';
 import { formatSourceAttributionLine } from '../../utils/homepageFormatting';
 import { composeOfficialSourceLink } from '../../utils/officialUrlComposer';
 import { spellOutDates } from '../../utils/readerText';
 import { ActionDestination } from '../ActionDestination';
+import { PartialRowsNotice } from '../blocks/table/PartialRowsNotice';
 import { sortTableRows } from '../blocks/table/sortTableRows';
 import { CivicLink } from '../CivicLink';
-import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
 import { CellSourceToggle } from '../ui/CellSourceToggle';
-import { ControlRow } from '../ui/ControlRow';
+import { CollapsedTableCard } from '../ui/CollapsedTableCard';
 import { ResponsiveDataTable } from '../ui/ResponsiveDataTable';
+import { ShowMore } from '../ui/ShowMore';
 import { GlossaryText } from '../ui/TermDef';
 import { EvidenceTableControls } from './EvidenceTableControls';
 
@@ -29,52 +29,6 @@ const DESKTOP_INITIAL_ROWS = 5;
 const PHONE_INITIAL_ROWS = 4;
 const TABLE_PAGE_STEP = 20;
 const FILTER_MIN_ROWS = 7;
-
-function describeRowCount(
-  tbl: DataTableSection,
-  shown: number,
-  matching: number,
-  isFiltered: boolean
-): string {
-  const n = (value: number) => value.toLocaleString('en-US');
-  const loaded = tbl.rows.length;
-  if (tbl.coverage?.state === 'failed' || tbl.fetchFailed) return 'Couldn’t load';
-  if (tbl.coverage?.state === 'not_covered') return 'Outside source coverage';
-  if (tbl.coverage?.state === 'not_loaded') return 'Couldn’t load';
-  if (tbl.coverage?.state === 'partial_sample' && loaded === 0) {
-    return `Sampled (${n(tbl.coverage.loadedRows)} of ${n(tbl.coverage.sourceTotalRows)} rows checked)`;
-  }
-  if (isFiltered) return `Showing ${n(shown)} of ${n(matching)} filtered rows (${n(loaded)} loaded)`;
-  if (typeof tbl.totalMatches === 'number' && tbl.totalMatches > loaded) {
-    return `Showing ${n(shown)} of ${n(loaded)} loaded (${n(tbl.totalMatches)} total matches)`;
-  }
-  return `Showing ${n(shown)} of ${n(loaded)} ${loaded === 1 ? 'record' : 'records'}`;
-}
-
-function CollapsedEvidenceTable({ tbl, onOpen }: { tbl: DataTableSection; onOpen: () => void }) {
-  const loaded = tbl.rows.length.toLocaleString('en-US');
-  const noun = tbl.rows.length === 1 ? 'row' : 'rows';
-  const isPartial = typeof tbl.totalMatches === 'number' && tbl.totalMatches > tbl.rows.length;
-  return (
-    <Card id={tbl.id} className="scroll-mt-24">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="min-w-0">
-          <h2 className="font-editorial font-semibold text-xl text-ink">
-            <GlossaryText text={tbl.title} />
-          </h2>
-          <p className="mt-0.5 font-sans text-xs text-ink-secondary">
-            {isPartial
-              ? `${loaded} of ${tbl.totalMatches!.toLocaleString('en-US')} rows loaded`
-              : `${loaded} ${noun} available`}
-          </p>
-        </div>
-        <Button variant="secondary" onClick={onOpen}>
-          Show {loaded} {noun}
-        </Button>
-      </div>
-    </Card>
-  );
-}
 
 function renderEvidenceCellContent(
   tbl: DataTableSection,
@@ -188,6 +142,7 @@ export function DossierEvidenceTable({
   forceExpanded?: boolean;
 }) {
   const isPhone = useIsPhone();
+  const rowsId = useId();
   const initialLimit = isPhone ? PHONE_INITIAL_ROWS : DESKTOP_INITIAL_ROWS;
   const paramPrefix = makeWidgetParamPrefix(tbl.id, 'tb');
   const [urlFilterText, setFilterText] = useUrlWidgetParam(`${paramPrefix}f`, '');
@@ -221,11 +176,6 @@ export function DossierEvidenceTable({
     return sortCol ? sortTableRows(matching, sortCol, sortDir) : matching;
   }, [tbl.rows, filterText, sortCol, sortDir]);
 
-  // The button that opens the table goes away, so the keyboard moves on to what it opened.
-  const openTable = () => {
-    setIsOpen(true);
-    requestAnimationFrame(() => jumpToSectionById(tbl.id));
-  };
   const selectSort = (col: string | null, dir: 'asc' | 'desc') => {
     setSortCol(col ?? '');
     setSortDir(dir);
@@ -237,18 +187,11 @@ export function DossierEvidenceTable({
   };
 
   const displayedRows = filteredRows.slice(0, visibleCount);
-  const hasMoreRows = filteredRows.length > displayedRows.length;
-  const isExpanded = visibleCount > initialLimit;
   const isEoTable =
     tbl.id === 'recent-executive-orders' ||
     tbl.id === 'agency-executive-orders';
 
-  const countSummary = describeRowCount(
-    tbl,
-    displayedRows.length,
-    filteredRows.length,
-    Boolean(filterText.trim())
-  );
+  const isFiltered = Boolean(filterText.trim());
 
   const titleColIndex = useMemo(() => {
     const preferred = tbl.columns.findIndex((c) =>
@@ -258,7 +201,7 @@ export function DossierEvidenceTable({
   }, [tbl.columns]);
 
   const emptyText =
-    filterText.trim() && tbl.rows.length > 0
+    isFiltered && tbl.rows.length > 0
       ? `No loaded rows match “${filterText.trim()}”.`
       : tbl.coverage
         ? formatCoverageEmptyMessage(tbl.coverage)
@@ -267,7 +210,7 @@ export function DossierEvidenceTable({
           : 'No matching rows were returned for this record.';
 
   if (defaultCollapsed && !isOpen) {
-    return <CollapsedEvidenceTable tbl={tbl} onOpen={openTable} />;
+    return <CollapsedTableCard table={tbl} onOpen={() => setIsOpen(true)} />;
   }
 
   return (
@@ -287,8 +230,12 @@ export function DossierEvidenceTable({
           )}
         </div>
         <div className="flex w-full sm:w-auto flex-col sm:items-end gap-2 min-w-0 max-w-full">
-          <span className="font-sans text-xs text-ink-muted">
-            {countSummary}
+          <span role="status" className="font-sans text-xs text-ink-muted">
+            {describeTableRowCount(tbl, {
+              shown: displayedRows.length,
+              matching: filteredRows.length,
+              isFiltered,
+            })}
           </span>
           <EvidenceTableControls
             tbl={tbl}
@@ -306,8 +253,10 @@ export function DossierEvidenceTable({
         </div>
       </div>
 
+      {isFiltered && <PartialRowsNotice table={tbl} />}
       <div className="mt-4">
         <ResponsiveDataTable<DataTableRow>
+          rowsId={rowsId}
           rows={displayedRows}
           rowKey={(row, idx) => `${row.id}-${idx}`}
           caption={tbl.title}
@@ -342,34 +291,22 @@ export function DossierEvidenceTable({
         />
       </div>
 
-      {(hasMoreRows || isExpanded) && (
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-line-subtle pt-3">
-          <span className="font-sans text-xs text-ink-muted">
-            Showing {displayedRows.length.toLocaleString('en-US')} of{' '}
-            {filteredRows.length.toLocaleString('en-US')}{' '}
-            {filterText.trim() ? 'filtered' : 'loaded'} rows
-          </span>
-          <ControlRow>
-            {hasMoreRows && (
-              <Button
-                variant="secondary"
-                onClick={() =>
-                  setVisibleCount((prev) =>
-                    Math.min(filteredRows.length, prev + TABLE_PAGE_STEP)
-                  )
-                }
-              >
-                Show {Math.min(TABLE_PAGE_STEP, filteredRows.length - displayedRows.length)} more
-              </Button>
-            )}
-            {isExpanded && (
-              <Button variant="ghost" onClick={() => setVisibleCount(initialLimit)}>
-                Show fewer
-              </Button>
-            )}
-          </ControlRow>
-        </div>
-      )}
+      <ShowMore
+        listId={rowsId}
+        shown={displayedRows.length}
+        total={filteredRows.length}
+        initial={initialLimit}
+        step={TABLE_PAGE_STEP}
+        noun={['row', 'rows']}
+        listName={tbl.title}
+        onChange={setVisibleCount}
+        className="mt-4 border-t border-line-subtle pt-3"
+      >
+        <span className="font-sans text-xs text-ink-muted">
+          Showing {displayedRows.length.toLocaleString('en-US')} of{' '}
+          {filteredRows.length.toLocaleString('en-US')} {isFiltered ? 'matching' : 'loaded'} rows
+        </span>
+      </ShowMore>
       {tbl.allRows && (
         <p className="mt-3 text-sm">
           <ActionDestination destination={tbl.allRows.destination} text={tbl.allRows.text} />

@@ -14,6 +14,19 @@ export function fmtReportedUsd(value: unknown): string {
   return amount === null ? NOT_REPORTED : formatUsdCompact(amount);
 }
 
+/**
+ * The full amounts behind a row's shown ones. Sorting and CSV files read them, since "$3.30B" is
+ * rounded. An amount the source does not give is left out.
+ */
+export function reportedAmounts(values: Record<string, unknown>): Record<string, number> {
+  const amounts: Record<string, number> = {};
+  for (const [key, value] of Object.entries(values)) {
+    const amount = asOptionalNumber(value);
+    if (amount !== null) amounts[key] = amount;
+  }
+  return amounts;
+}
+
 /** Formats a count as reported, with the same rule for missing values. */
 export function fmtReportedCount(value: unknown): string {
   const count = asOptionalNumber(value);

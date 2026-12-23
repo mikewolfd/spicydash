@@ -24,11 +24,10 @@ import { HowWeCountedBlock } from './blocks/HowWeCountedBlock';
 import { UnifiedLiveExplorerBlock } from './blocks/UnifiedLiveExplorerBlock';
 import { CopyCitation } from './CopyCitation';
 import { Button } from './ui/Button';
-import { Card } from './ui/Card';
+import { CollapsedTableCard } from './ui/CollapsedTableCard';
 import { Notice } from './ui/Notice';
 import { ShowTheData } from './ui/ShowTheData';
 import { StaleDataBanner } from './ui/StaleDataBanner';
-import { GlossaryText } from './ui/TermDef';
 
 interface InsightDashboardViewProps {
   insight: InsightDashboard;
@@ -41,38 +40,6 @@ interface InsightDashboardViewProps {
   onSubmitSearch: (query: string) => void;
   onOpenCatalogDrawer: (tableName?: string, trailId?: string) => void;
   liveDdkIndex: LiveDdkIndex | null;
-}
-
-function CollapsedDashboardTableCard({
-  id,
-  title,
-  rowCount,
-  onExpand,
-}: {
-  id: string;
-  title: string;
-  rowCount: number;
-  onExpand: () => void;
-}) {
-  const formattedCount = rowCount.toLocaleString('en-US');
-  const noun = rowCount === 1 ? 'row' : 'rows';
-  return (
-    <Card id={id} className="scroll-mt-24">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="min-w-0">
-          <h2 className="font-editorial font-semibold text-xl text-ink">
-            <GlossaryText text={title} />
-          </h2>
-          <p className="mt-0.5 text-xs text-ink-secondary">
-            {formattedCount} {noun} available
-          </p>
-        </div>
-        <Button variant="secondary" onClick={onExpand}>
-          Show {formattedCount} {noun}
-        </Button>
-      </div>
-    </Card>
-  );
 }
 
 function ExtraDashboardTablesSection({
@@ -116,12 +83,10 @@ function ExtraDashboardTablesSection({
             onInspectTrail={(trailId) => onOpenCatalogDrawer(undefined, trailId)}
           />
         ) : (
-          <CollapsedDashboardTableCard
+          <CollapsedTableCard
             key={section.id}
-            id={section.id}
-            title={section.title}
-            rowCount={section.rows.length}
-            onExpand={() => onExpandOne(section.id)}
+            table={section}
+            onOpen={() => onExpandOne(section.id)}
           />
         )
       )}

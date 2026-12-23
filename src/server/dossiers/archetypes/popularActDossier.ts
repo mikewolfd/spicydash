@@ -7,6 +7,7 @@ import type {
 import type { LiveArchetypeDossier } from '../../../types/entities.ts';
 import type { KeyStat } from '../../../types/visualizations.ts';
 import { composeOfficialSourceLink } from '../../../utils/officialUrlComposer.ts';
+import { loadPopularActs } from '../../graph/directoryReader.ts';
 import { formatStatutesAtLarge, formatUscCitation } from '../../graph/graphIndexBuilders.ts';
 import type { RefspecPopularActRow } from '../../graph/graphTypes.ts';
 import type { ArchetypeDossierContext } from '../dossierContext.ts';
@@ -312,6 +313,6 @@ export async function buildPopularActDossier(
     ctx.archetype,
     ctx.key,
     ctx.rollupMode,
-    ctx.data.popularActs
+    await loadPopularActs()
   );
 }

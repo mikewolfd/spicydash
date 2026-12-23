@@ -15,7 +15,7 @@ import { getLiveManifest } from '../../manifestService.ts';
 import { buildNotFoundDossier } from '../dossierContext.ts';
 import { requireReadableSource, type RawDossierRow } from '../dossierHelpers.ts';
 import { formatReportedCount, isUnreadCoverage, sumReported } from '../reportedValues.ts';
-import { fmtReportedUsd } from '../../reportedText.ts';
+import { fmtReportedUsd, reportedAmounts } from '../../reportedText.ts';
 
 /** Reads a 10-digit National Provider Identifier, or null when the key is anything else. */
 export function parseNpi(key: string): string | null {
@@ -54,6 +54,7 @@ function buildMedicareTable(rows: RawDossierRow[]): DataTableSection {
         services: formatReportedCount(r.services),
         paid: fmtReportedUsd(r.medicare_payment_usd),
       },
+      sortValues: reportedAmounts({ paid: r.medicare_payment_usd }),
     })),
   };
 }
@@ -73,16 +74,25 @@ function buildIndustryTable(rows: RawDossierRow[]): DataTableSection {
       { key: 'total', label: 'Total', align: 'right', mono: true },
       { key: 'associated', label: 'Research led', align: 'right', mono: true },
     ],
-    rows: rows.map((r, idx) => ({
-      id: `op-${idx}`,
-      cells: {
-        year: s(r.program_year) || 'Not reported',
-        general: fmtReportedUsd(r.general_amount_usd),
-        research: fmtReportedUsd(r.research_amount_usd),
-        total: fmtReportedUsd(sumReported([r], ['general_amount_usd', 'research_amount_usd'])),
-        associated: fmtReportedUsd(r.associated_research_amount_usd),
-      },
-    })),
+    rows: rows.map((r, idx) => {
+      const amounts = {
+        general: r.general_amount_usd,
+        research: r.research_amount_usd,
+        total: sumReported([r], ['general_amount_usd', 'research_amount_usd']),
+        associated: r.associated_research_amount_usd,
+      };
+      return {
+        id: `op-${idx}`,
+        cells: {
+          year: s(r.program_year) || 'Not reported',
+          general: fmtReportedUsd(amounts.general),
+          research: fmtReportedUsd(amounts.research),
+          total: fmtReportedUsd(amounts.total),
+          associated: fmtReportedUsd(amounts.associated),
+        },
+        sortValues: reportedAmounts(amounts),
+      };
+    }),
   };
 }
 

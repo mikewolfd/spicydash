@@ -19,7 +19,7 @@ import {
   containsAllNameWords,
   foldName,
 } from '../sameNameChoices.ts';
-import { fmtReportedUsd } from '../../reportedText.ts';
+import { fmtReportedUsd, reportedAmounts } from '../../reportedText.ts';
 
 /** Itemized rows read from the end of each multi-million-row IRS file (see buildNonprofit527Dossier). */
 const ITEMIZED_ROWS_READ = 18000;
@@ -101,6 +101,7 @@ function buildPeriodTable(reports: RawDossierRow[], overlapNote: string): DataTa
         schedB: fmtReportedUsd(r.total_sched_b),
         formId: s(r.form_id_number) || 'Not reported',
       },
+      sortValues: reportedAmounts({ schedA: r.total_sched_a, schedB: r.total_sched_b }),
     })),
   };
 }
@@ -142,6 +143,7 @@ function buildContributionTable(rows: RawDossierRow[], coverage?: CoverageState)
         date: formatIsoDate(c.contribution_date) || 'Not reported',
         amount: fmtReportedUsd(c.contribution_amount),
       },
+      sortValues: reportedAmounts({ amount: c.contribution_amount }),
     })),
   };
 }
@@ -168,6 +170,7 @@ function buildExpenditureTable(rows: RawDossierRow[], coverage?: CoverageState):
         date: formatIsoDate(e.expenditure_date) || 'Not reported',
         amount: fmtReportedUsd(e.expenditure_amount),
       },
+      sortValues: reportedAmounts({ amount: e.expenditure_amount }),
     })),
   };
 }

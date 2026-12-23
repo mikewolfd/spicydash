@@ -177,6 +177,34 @@ describe('page parts', () => {
     assert.ok(screen.getByText('Improve inventory records'));
   });
 
+  it('moves focus to an extra dashboard table when its button opens it', async () => {
+    const { render, screen, fireEvent } = await import('@testing-library/react');
+    const { InsightDashboardView } = await import('./InsightDashboardView');
+    globalThis.fetch = (async () => mockJsonResponse({ error: 'not used' }, 503)) as typeof fetch;
+    const base = DASHBOARD_DIRECTORY_26.find((d) => d.id === 'gao-recommendations') as InsightDashboard;
+    const tables = ['one', 'two', 'three'].map((id) => ({
+      id: `table-${id}`,
+      title: `Table ${id}`,
+      subtitle: '',
+      columns: [{ key: 'name', label: 'Name' }],
+      rows: [{ id: 'r1', cells: { name: `Row of ${id}` } }],
+      visual: { kind: 'ranked-bar' as const, items: [] },
+      startAsTable: true,
+    }));
+    render(
+      <InsightDashboardView
+        insight={{ ...base, dataSource: 'live', tables }}
+        onExplore={() => undefined}
+        onSubmitSearch={() => undefined}
+        onOpenCatalogDrawer={() => undefined}
+        liveDdkIndex={null}
+      />
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Show 1 row of Table three' }));
+    assert.ok(screen.getByText('Row of three'));
+    assert.equal(document.activeElement?.id, 'table-three');
+  });
+
   it('filters the records only for a bar that carries an exact filter', async () => {
     const { render, screen, fireEvent } = await import('@testing-library/react');
     const { InsightDashboardView } = await import('./InsightDashboardView');

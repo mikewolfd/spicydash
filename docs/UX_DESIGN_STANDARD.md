@@ -334,9 +334,10 @@ These 46 queries are the first cases in `npm run check:search`; more were added 
 
 - **`UX-35` `[REVIEW]` — Human Columns First; Hide Internal Plumbing:** Default visible columns in both main data tables and the **Source tables drawer** preview MUST begin with human-readable columns (title, name, date, amount, agency/status). Internal columns (`source_record_id`, `commit_sha`, `release_id`, `ingest_timestamp`, `row_hash`, `raw_json`, `urn`, `__index`) MUST be hidden by default behind a `"Show technical columns"` toggle (still included only when explicitly toggled or requested in raw Parquet/SQL export).
 - **`UX-36` `[REVIEW]` — Hide Zero-Count Source Drawer Modes:** In `DdkEtlDrawer.tsx`, never open on disabled chips showing `"Verified trails 0"` or `"Direct joins 0"`. Hide modes with count `0` (or replace with one calm note: `"No cross-table recipes exist for this table yet."`) and auto-select `"Single table"`.
-- **`UX-37` `[REVIEW]` — Filter Clarity & Reset:** Show active filter count and a `"Clear filters"` action whenever ≥ 1 filter or table search is active. Filters update results immediately (debounced `150ms` for text input) and never wipe the user's input on error.
+- **`UX-37` `[REVIEW]` — Filter Clarity & Reset:** Show active filter count and a `"Clear filters"` action whenever ≥ 1 filter or table search is active. A filter over a table that holds only part of its rows says so with the Partial message (`UX-22`), as `PartialRowsNotice` does. Filters update results immediately (debounced `150ms` for text input) and never wipe the user's input on error.
 - **`UX-38` `[REVIEW]` — Honest CSV Exports:** Every CSV export MUST:
   - Match the currently filtered view (or explicitly state `"Exports all <N> records"`).
+  - Give the full number where the page shows a short one such as `$3.30B`, and name the currency in the column heading. A column whose rows carry no full number is marked `(rounded)`. `src/utils/tableCsv.ts` does this for every table.
   - Use a descriptive filename with date (e.g., `spicygov-epa-rules-2026-12-20.csv`).
   - Include a companion source/coverage note or comment/metadata row when the exported table is a partial sample (matching `formatExplorerScopeText` in `src/utils/coverageDisplay.ts`).
   - Announce `"Downloaded <N> rows"` or `"Export failed — try again"` to screen readers.
@@ -370,6 +371,7 @@ These 46 queries are the first cases in `npm run check:search`; more were added 
   - All interactive controls show a crisp `≥ 2px` high-contrast focus ring (`border-accent-line` / `outline`, ≥ 3:1 contrast — WCAG 2.2 SC 2.4.11/2.4.13).
   - Focus is not obscured by sticky headers (`scroll-margin-top` on anchors and targets).
   - Modals and drawers trap focus while open, close on `Escape`, and restore focus to the triggering button on close.
+  - A button that adds rows (`ShowMore`) or opens a table (`CollapsedTableCard`) moves focus to what it added, never to the page body.
   - Route transitions move focus to `<main>` (without jumping scroll when restoring scroll position).
 - **`UX-48` `[REVIEW]` — Status & Error Announcements:** Async loading/completion notices use `role="status"` (`aria-live="polite"`); blocking/failed fetch errors use `role="alert"`.
 - **`UX-49` `[REVIEW]` — Reduced Motion:** Respect `@media (prefers-reduced-motion: reduce)` globally — disable transitions, smooth scrolling, and pulsing skeletons when enabled.

@@ -1,4 +1,4 @@
-import { SITE_NAME } from './data/siteName';
+import { REPORT_MISTAKE_URL, SITE_INDEPENDENCE_NOTE, SITE_NAME } from './data/siteName';
 import { lazy, Suspense, useCallback, useMemo, useState } from 'react';
 import { Header, type HeaderSection } from './components/Header';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -95,6 +95,7 @@ function getHeaderSection(view: ParsedAppRoute): HeaderSection {
       return 'activity';
     case 'results':
       return 'search';
+    case 'about':
     case 'sources':
     case 'source':
     case 'archetype':
@@ -232,9 +233,6 @@ export default function App() {
 const HOME_HREF = '#/';
 
 /** Items without a section are plain links, except Home. */
-/** Anyone can read what is posted here. */
-const REPORT_MISTAKE_URL = 'https://github.com/mikewolfd/spicydash/issues';
-
 const FOOTER_NAV_ITEMS: Array<{
   label: string;
   href: string;
@@ -246,6 +244,7 @@ const FOOTER_NAV_ITEMS: Array<{
   { label: 'Activity', href: '#/activity', section: 'activity' },
   { label: 'Search', href: '#/search', section: 'search' },
   { label: 'Sources', href: '#/sources' },
+  { label: 'About', href: '#/about' },
 ];
 
 function AppFooter({
@@ -263,8 +262,7 @@ function AppFooter({
             ✳
           </span>
           <span>
-            <strong className="font-semibold text-ink">{SITE_NAME}</strong>.
-            An independent site built from public federal records. It is not run by the U.S. government.{' '}
+            <strong className="font-semibold text-ink">{SITE_NAME}</strong>. {SITE_INDEPENDENCE_NOTE}{' '}
             <ExternalLink href={REPORT_MISTAKE_URL} className="font-medium">
               Report a mistake
             </ExternalLink>
@@ -272,7 +270,7 @@ function AppFooter({
         </div>
         <nav
           aria-label="Footer navigation"
-          className="flex flex-wrap items-center gap-x-5 gap-y-2"
+          className="flex flex-wrap items-center gap-x-5 gap-y-2 lg:shrink-0"
         >
           {FOOTER_NAV_ITEMS.map((item) => (
             <a

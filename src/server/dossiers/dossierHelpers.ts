@@ -1,7 +1,7 @@
 import type { ArchetypeSpec } from '../../data/archetypeRegistry.ts';
 import type { CoverageState } from '../../types/coverage.ts';
 import type { RollupMode } from '../../types/navigation.ts';
-import type { LiveArchetypeDossier } from '../../types/entities.ts';
+import type { LiveArchetypeDossier, ShowOpening } from '../../types/entities.ts';
 import type { DataTableSection } from '../../types/visualizations.ts';
 import { asString } from '../../utils/civicPrimitives.ts';
 import { readBoundedParquetSlice, readFullTableColumns } from '../core/parquetSlice.ts';
@@ -20,7 +20,8 @@ export interface DossierSliceResult {
 export type SpecializedDossierBuilder = (
   spec: ArchetypeSpec,
   key: string,
-  rollupMode: RollupMode
+  rollupMode: RollupMode,
+  showOpening?: ShowOpening
 ) => Promise<LiveArchetypeDossier | null>;
 
 /** Full reads are for small tables only. Larger tables need an exact key lookup. */

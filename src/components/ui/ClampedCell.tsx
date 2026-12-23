@@ -16,14 +16,20 @@ export function ClampedCell({
   useLayoutEffect(() => {
     const element = box.current;
     if (!element || isOpen) return;
-    const measure = () => setIsCut(element.scrollHeight > element.clientHeight + 1);
+    // Text inside a link is cut by its own rule in index.css, so the box alone would look whole
+    const measure = () =>
+      setIsCut(
+        [element, ...element.querySelectorAll('a > span:first-child')].some(
+          ({ scrollHeight, clientHeight }) => scrollHeight > clientHeight + 1
+        )
+      );
     measure();
     window.addEventListener('resize', measure);
     return () => window.removeEventListener('resize', measure);
   }, [children, isOpen]);
   return (
     <>
-      <div ref={box} data-clamp-cell="true" className={`${className} ${isOpen ? '' : clampClass}`.trim()}>
+      <div ref={box} data-clamp-cell={isOpen ? undefined : 'true'} className={`${className} ${isOpen ? '' : clampClass}`.trim()}>
         {children}
       </div>
       {(isCut || isOpen) && (

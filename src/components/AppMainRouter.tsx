@@ -32,6 +32,9 @@ const TopicsIndexView = lazy(() =>
 const ActivityPageView = lazy(() =>
   import('./ActivityPageView').then((module) => ({ default: module.ActivityPageView }))
 );
+const AboutView = lazy(() =>
+  import('./AboutView').then((module) => ({ default: module.AboutView }))
+);
 const SourcesIndexView = lazy(() =>
   import('./sources/SourcesIndexView').then((module) => ({ default: module.SourcesIndexView }))
 );
@@ -179,6 +182,16 @@ export function AppMainRouter(props: AppMainRouterProps) {
             backLabel={router.backLabel}
             onTitleResolved={router.setPageTitle}
           />
+        </Suspense>
+      );
+    case 'about':
+      return (
+        <Suspense
+          fallback={
+            <PageLoadingShell title="About" subject="this page" onGoHome={router.handleGoHome} />
+          }
+        >
+          <AboutView {...search} onGoHome={router.handleGoHome} />
         </Suspense>
       );
     case 'sources':

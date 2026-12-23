@@ -25,22 +25,39 @@ export type RecordDirectory = Pick<
   | 'orgMetaById'
   | 'parentOrgs'
   | 'people'
-  | 'popularActs'
   | 'projectedAsOfDate'
   | 'topicSlugFor'
 > & {
   atlas: Pick<MultiCatalogDataCache['atlas'], 'exact'>;
+  memberIds?: ReadonlySet<string>;
   csrIndex: Pick<MultiCatalogDataCache['csrIndex'], 'getNodeById' | 'getNotableTwoHopConnections' | 'resolveNode'>;
-};
+} & LinkLists;
+
+/** Whole lists that only some pages need, to tell which of their links have a page. */
+export interface LinkLists {
+  topicNames?: ReadonlyMap<string, string | null>;
+  popularActs?: MultiCatalogDataCache['popularActs'];
+}
+
+/**
+ * What a term's name or official identifier leads to, in lower case: the address of its topic
+ * page, or '' when the term only has a page of its own. The subjects of bills are all listed, with
+ * null for the thousands of retired ones that are in no official list and so have no page. Any
+ * other name that is missing here has to be looked up in the directory.
+ */
+export type TopicNames = Record<string, string | null>;
 
 /** Small lists that every record page needs whole. */
 export interface PublishedDirectoryLists {
   projectedAsOfDate: string;
   agencies: MultiCatalogDataCache['agencies'];
-  popularActs: MultiCatalogDataCache['popularActs'];
   congressionalCommittees: CommitteeEntry[];
   committeeOrgIds: [code: string, orgId: string][];
   agencyOrgIds: [iri: string, orgId: string][];
+  /** Bioguide IDs of the members in the directory, in lower case. Older builds lack it. */
+  memberIds?: string[];
+  /** Only in older builds. Now a file of its own, because it is over five times the size of the rest. */
+  popularActs?: MultiCatalogDataCache['popularActs'];
 }
 
 /** A record at the other end of a relationship: enough to name it and to choose its page. */
@@ -97,7 +114,8 @@ function stubOrg(id: string, name: string, { orgKind = '', committeeSystemCode, 
 /** Puts published entries back into the shape of the full directory. */
 export function assembleDirectory(
   lists: PublishedDirectoryLists,
-  entries: readonly DirectoryEntry[]
+  entries: readonly DirectoryEntry[],
+  linkLists: LinkLists = {}
 ): RecordDirectory {
   const people: RecordDirectory['people'] = { byId: new Map(), byExternal: new Map() };
   const orgMetaById = new Map<string, OrgEntityMeta>();
@@ -169,8 +187,9 @@ export function assembleDirectory(
     orgMetaById,
     parentOrgs,
     people,
-    popularActs: lists.popularActs,
     projectedAsOfDate: lists.projectedAsOfDate,
+    memberIds: lists.memberIds && new Set(lists.memberIds),
+    ...linkLists,
     atlas: { exact: (key) => termOf(key)?.listings ?? [] },
     topicSlugFor: (key) => termOf(key)?.topicSlugs?.[key.trim().toLowerCase()],
     csrIndex: {
