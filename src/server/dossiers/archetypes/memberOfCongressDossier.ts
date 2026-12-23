@@ -132,7 +132,7 @@ function buildScorecardTable(ratings: MemberScorecardRating[]): DataTableSection
         ? `Showing the ${SCORECARDS_SHOWN} most recent of ${ratings.length.toLocaleString('en-US')} scorecards.`
         : undefined,
     columns: [
-      { key: 'org', label: 'Scorecard' },
+      { key: 'org', label: 'Published by' },
       { key: 'year', label: 'Session or year', mono: true },
       { key: 'score', label: 'Score', align: 'right', mono: true },
       { key: 'scale', label: 'Scale' },
@@ -140,17 +140,17 @@ function buildScorecardTable(ratings: MemberScorecardRating[]): DataTableSection
     rows: ratings.slice(0, SCORECARDS_SHOWN).map((r) => ({
       id: `sc-${r.scorecardId}`,
       cells: {
-        org: r.scorecardTitle,
+        org: r.publisher || r.scorecardTitle,
         year: r.year,
         score: r.score,
         scale: describeScoreScale(r.scale),
       },
       cellSubtext:
         r.publisher && r.publisher.toLowerCase() !== r.scorecardTitle.toLowerCase()
-          ? { org: r.publisher }
+          ? { org: r.scorecardTitle }
           : undefined,
       cellHrefs: r.url.startsWith('http')
-        ? { org: { url: r.url, label: `Open ${r.scorecardTitle}`, external: true } }
+        ? { org: { url: r.url, label: `Open the ${r.publisher || r.scorecardTitle} scorecard`, external: true } }
         : undefined,
     })),
   };

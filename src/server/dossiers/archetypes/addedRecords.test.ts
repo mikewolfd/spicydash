@@ -4,6 +4,10 @@ import { buildBillReviewTables, type BillReviewRows } from './billReviews.ts';
 import { buildCommitteeActivity } from './committeeActivity.ts';
 import { buildHearingLinkTables, resolveHearingLinks } from './hearingLinks.ts';
 import { buildJusticeVotesTable, justiceSurname } from './justiceVotes.ts';
+import { joinMemberScorecardRatings } from './memberScorecards.ts';
+import { transformHearingVideoDossier } from './hearingVideoDossier.ts';
+import { ALL_ARCHETYPES } from '../../../data/archetypeRegistry.ts';
+import { stripDossierHtml } from '../dossierHelpers.ts';
 import { buildMemberCampaignMoney, principalCommitteeIds } from './memberCampaignMoney.ts';
 import { buildPlaceMembersTable, findRepresentative, selectPlaceMembers } from './placeMembers.ts';
 import { agendaEditionLabel, buildRuleBackgroundTables } from './ruleAgenda.ts';
@@ -158,4 +162,37 @@ test('a hearing names its committee and bills from its own codes', () => {
   const [committees, bills] = buildHearingLinkTables(links);
   assert.equal(committees.rows[0].cells.committee, 'Health Subcommittee, part of the Energy and Commerce Committee');
   assert.deepEqual(bills.rows.map((r) => r.cellDestinations?.bill), [{ kind: 'archetype', archetype: 'bill-diff', key: '119-hr-5342' }]);
+});
+
+const hearingSpec = ALL_ARCHETYPES.find((a) => a.id === 'hearing-video')!;
+const hearing = { package_id: 'CHRG-119shrg60252', congress: 119, chamber: 'Senate', title: 'Appropriations', witnesses: [], held_date: '2026-09-30', date_issued: '2026-09-30' };
+
+test('a hearing dated the last day of the fiscal year shows no date', () => {
+  const d = transformHearingVideoDossier(hearingSpec, hearing.package_id, 'legal', [hearing])!;
+  assert.match(d.plainSummary, /no reliable date/);
+  assert.doesNotMatch(JSON.stringify(d), /2026-09-30|Sep 30/);
+});
+
+test('a hearing that a subcommittee opened is not credited to the full committee', () => {
+  const row = { ...hearing, held_date: '2026-02-24', date_issued: '2026-02-24', body_text: 'The subcommittee met, pursuant to call, at 10 a.m.' };
+  const links = { committees: [{ code: 'hsif00', name: 'Energy and Commerce Committee' }], billIds: [] };
+  const d = transformHearingVideoDossier(hearingSpec, hearing.package_id, 'legal', [row], undefined, links)!;
+  assert.match(d.plainSummary, /^On Feb 24, 2026, a subcommittee of the Senate Energy and Commerce Committee held this hearing\./);
+});
+
+test('text from the source shows characters, not their codes', () => {
+  assert.equal(stripDossierHtml('CBO&#039;s and EPA&rsquo;s, &amp;#039;x&amp;rsquo; &amp;lt;'), 'CBO\'s and EPA’s, \'x’ &lt;');
+});
+
+test('a vote with no known justice is left out', () => {
+  assert.deepEqual(buildJusticeVotesTable([{ justice_name: '-99' }], { state: 'complete', count: 1 }), []);
+});
+
+test('a scorecard read from a data feed links to the publisher’s page or to nothing', () => {
+  const link = [{ scorecard_id: 'a', publisher_member_key: 'k', bioguide_id: 'P000197' }];
+  const rating = { scorecard_id: 'a', publisher_member_key: 'k', metric_id: 'score', value_number: 5, source_url: 'https://example.org/wp-json/x/v1/legislators' };
+  const urlWith = (source_url: string) =>
+    joinMemberScorecardRatings('P000197', link, [{ scorecard_id: 'a', source_url }], [rating])[0].url;
+  assert.equal(urlWith('https://example.org/scorecard'), 'https://example.org/scorecard');
+  assert.equal(urlWith('https://analysis.example.org/api/scores'), '');
 });

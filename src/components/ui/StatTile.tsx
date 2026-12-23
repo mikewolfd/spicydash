@@ -2,6 +2,7 @@ import type { MouseEvent } from 'react';
 import { ArrowDown } from 'lucide-react';
 import type { CoverageState } from '../../types/coverage';
 import { formatCoverageStatDisplay } from '../../utils/coverageDisplay';
+import { spellOutDates } from '../../utils/readerText';
 import { GlossaryText } from './TermDef';
 
 export interface StatTileProps {
@@ -59,7 +60,8 @@ export function StatTile({
     String(displayedValue).length > LONGEST_ONE_LINE_VALUE
       ? 'text-base sm:text-lg leading-snug break-words min-w-0'
       : 'text-lg sm:text-xl whitespace-nowrap';
-  const displayedScopeNote = scopeNote ?? formattedCoverage?.scopeNote;
+  const note = sublabel && spellOutDates(sublabel);
+  const displayedScopeNote = spellOutDates(scopeNote ?? formattedCoverage?.scopeNote ?? '');
   const displayedUnit =
     formattedCoverage && !formattedCoverage.isExactCount ? undefined : unit;
 
@@ -88,9 +90,9 @@ export function StatTile({
           </span>
         )}
       </div>
-      {sublabel && (
+      {note && (
         <p className="mt-1.5 font-sans text-xs leading-snug text-ink-secondary">
-          {isInteractive ? sublabel : <GlossaryText text={sublabel} />}
+          {isInteractive ? note : <GlossaryText text={note} />}
         </p>
       )}
       {displayedScopeNote && (

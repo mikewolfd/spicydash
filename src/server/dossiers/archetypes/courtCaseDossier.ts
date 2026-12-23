@@ -217,7 +217,7 @@ export function transformCourtCaseDossier(
     precomputedTrails: [],
     conflictCount: 0,
     plainSummary: [
-      `${caseName} was decided by the U.S. Supreme Court${decided ? ` on ${decided}` : ''}${hasVote ? ` by a ${voteSplit} vote` : ''}${chief ? ` under Chief Justice ${chief}` : ''}.`,
+      `${caseName} was decided by the U.S. Supreme Court${decided ? ` on ${decided}` : ''}${hasVote ? ` by ${/^8/.test(voteSplit) ? 'an' : 'a'} ${voteSplit} vote` : ''}${chief ? ` under Chief Justice ${chief}` : ''}.`,
       issueArea ? `Issue area: ${issueArea}.` : '',
       precedent.altered ? 'It formally altered an earlier Supreme Court ruling.' : '',
     ]

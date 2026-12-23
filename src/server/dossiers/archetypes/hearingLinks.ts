@@ -39,7 +39,7 @@ export function buildHearingLinkTables({ committees, billIds }: HearingLinks): D
           {
             id: 'hearing-committees',
             title: 'Who held it',
-            subtitle: 'The committee or subcommittee that called the hearing.',
+            subtitle: 'As named on the hearing record. A subcommittee may have run it for the full committee.',
             sourceTable: 'committees',
             coverage: { state: 'complete' as const, count: committees.length },
             columns: [{ key: 'committee', label: 'Committee', fullWidth: true }],

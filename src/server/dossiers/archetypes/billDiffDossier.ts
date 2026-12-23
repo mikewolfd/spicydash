@@ -340,7 +340,7 @@ export function summarizeSectionChanges(
   return {
     label: 'Section edits, all steps',
     count: diffs.reduce((sum, d) => sum + changed(d), 0),
-    note: `Added up over ${diffs.length} version-to-version comparisons. A section edited at two steps counts twice.`,
+    note: `Added up over ${diffs.length} version-to-version comparisons. A section edited at two steps counts twice, and sections that only moved are left out.`,
   };
 }
 

@@ -447,7 +447,7 @@ export function transformPlaceDistrictDossier(
     plainSummary: describePlace({
       today,
       representative: findRepresentative(members),
-      title,
+      title: isDistrict ? place.displayLabel.replace("'", "’") : title,
       census,
       isDistrict,
       latestWinner: elections.find((r) => r.outcome === 'won' && r.office === 'house'),

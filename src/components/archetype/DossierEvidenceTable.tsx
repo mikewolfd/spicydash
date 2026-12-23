@@ -12,6 +12,7 @@ import type {
 import { formatCoverageEmptyMessage } from '../../utils/coverageDisplay';
 import { formatSourceAttributionLine } from '../../utils/homepageFormatting';
 import { composeOfficialSourceLink } from '../../utils/officialUrlComposer';
+import { spellOutDates } from '../../utils/readerText';
 import { ActionDestination } from '../ActionDestination';
 import { sortTableRows } from '../blocks/table/sortTableRows';
 import { CivicLink } from '../CivicLink';
@@ -275,7 +276,7 @@ export function DossierEvidenceTable({
           </p>
           {tbl.scopeNote && (
             <p className="mt-2 inline-block rounded-md bg-subtle px-3 py-1.5 font-sans text-xs text-ink-secondary">
-              <GlossaryText text={tbl.scopeNote} />
+              <GlossaryText text={spellOutDates(tbl.scopeNote)} />
             </p>
           )}
         </div>

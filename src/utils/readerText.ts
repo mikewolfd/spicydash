@@ -19,7 +19,7 @@ export function spellOutMoney(text: string): string {
 }
 
 /** "held 2026-02-24" becomes "held Feb 24, 2026". IDs and addresses that hold a date are left alone. */
-function spellOutDates(text: string): string {
+export function spellOutDates(text: string): string {
   return text.replace(/(?<![\w/-])(?:17|18|19|20)\d{2}-\d{2}-\d{2}(?![\w/-])/g, (iso) => formatReadableDate(iso));
 }
 

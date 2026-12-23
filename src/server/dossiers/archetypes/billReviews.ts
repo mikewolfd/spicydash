@@ -2,7 +2,7 @@ import type { CoverageState } from '../../../types/coverage.ts';
 import type { DataTableSection } from '../../../types/visualizations.ts';
 import { asString as s, sanitizeExternalUrl } from '../../../utils/civicPrimitives.ts';
 import { formatAdministrationTag } from '../../../utils/civicLabelFormatters.ts';
-import { dossierIsoDay, type RawDossierRow } from '../dossierHelpers.ts';
+import { dossierIsoDay, stripDossierHtml, type RawDossierRow } from '../dossierHelpers.ts';
 import { isUnreadCoverage } from '../reportedValues.ts';
 
 /** Who examined a bill before it was voted on: committees, the budget office and the White House. */
@@ -77,8 +77,8 @@ function buildCostEstimatesTable(source: BillReviewRows['costEstimates']): DataT
           id: `cbo-${id}`,
           cells: {
             date: dossierIsoDay(row.pub_date) || 'Not reported',
-            report: s(row.title) || `CBO report ${id}`,
-            version: s(row.description) || 'Not reported',
+            report: stripDossierHtml(s(row.title)) || `CBO report ${id}`,
+            version: stripDossierHtml(s(row.description)) || 'Not reported',
           },
           cellHrefs: /^\d+$/.test(id)
             ? { report: { url: `https://www.cbo.gov/publication/${id}`, label: 'Read the estimate on cbo.gov', external: true } }

@@ -12,6 +12,7 @@ import { getCapitalizedRecordTypeLabel } from '../../data/recordTypeLabels';
 import type { EntityArchetypeId } from '../../types/navigation';
 import type { LiveArchetypeDossier } from '../../types/entities';
 import { buildProfileAtAGlance } from '../../utils/atAGlanceSummary';
+import { spellOutDates } from '../../utils/readerText';
 import {
   formatDisplayRecordTitle,
   getArchetypeVisual,
@@ -103,7 +104,7 @@ export function DossierHeader({
     );
   const typeLabel = useSpecificLabel && specificLabel ? specificLabel : defaultTypeLabel;
   const mergedSummary = buildProfileAtAGlance(dossier);
-  const rawSubtitle = (dossier.subtitle ?? '').trim();
+  const rawSubtitle = spellOutDates((dossier.subtitle ?? '').trim());
   const isCompactMetaSubtitle =
     Boolean(rawSubtitle) &&
     rawSubtitle.length <= 96 &&

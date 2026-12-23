@@ -408,7 +408,7 @@ function buildExecutiveOrderAtAGlance(d: LiveArchetypeDossier): string {
     // The source writes "Revoked by: EO 14178, January 23, 2025".
     const date = orders.length === 1 ? orders[0].context.match(/([A-Z][a-z]+ \d{1,2}, \d{4})\s*$/)?.[1] : undefined;
     const names = joinPhrases(orders.map((o) => `Executive Order ${o.eoNumber}`));
-    return { names, when: date ? ` on ${date}` : '' };
+    return { names, when: date ? ` on ${shortMonth(date)}` : '' };
   };
   const statuses: Array<[relation: string, says: string]> = [
     ['Revoked by', 'It is no longer in force: %s revoked it'],
@@ -423,6 +423,9 @@ function buildExecutiveOrderAtAGlance(d: LiveArchetypeDossier): string {
   }
   return lead;
 }
+
+/** "January 23, 2025" becomes "Jan 23, 2025", like every other date in an opening. */
+const shortMonth = (date: string): string => date.replace(/^([A-Z][a-z]{2})[a-z]+/, '$1');
 
 function buildRuleAtAGlance(d: LiveArchetypeDossier): string {
   const parts = splitSubtitle(d);

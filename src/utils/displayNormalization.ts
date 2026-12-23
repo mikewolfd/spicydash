@@ -454,7 +454,11 @@ export function normalizeCaseName(raw: string | null | undefined): string {
 }
 
 export function normalizeHearingTitle(raw: string | null | undefined): string {
-  let cleaned = String(raw ?? '').replace(/\s+/g, ' ').trim();
+  let cleaned = String(raw ?? '')
+    .replace(/\s+/g, ' ')
+    // A word broken over two lines in print: "Service- Members"
+    .replace(/([a-z])- (?=[A-Z](?!nd\b|r\b))/g, '$1-')
+    .trim();
   if (!cleaned) return '';
   cleaned = cleaned.replace(/^\[(?:House|Senate|Joint)\s+Hearing[^\]]*\]\s*/i, '').trim();
   if (!cleaned) return '';

@@ -42,7 +42,8 @@ export function buildJusticeVotesTable(
   rows: RawDossierRow[],
   coverage: CoverageState
 ): DataTableSection[] {
-  const byJustice = new Map(rows.filter((r) => s(r.justice_name)).map((r) => [s(r.justice_name), r]));
+  // A few old cases carry the code "-99" where the justice is unknown
+  const byJustice = new Map(rows.filter((r) => /[A-Za-z]/.test(s(r.justice_name))).map((r) => [s(r.justice_name), r]));
   if (byJustice.size === 0 && !isUnreadCoverage(coverage)) return [];
   const side = (row: RawDossierRow) => {
     const majority = asOptionalNumber(row.majority);
