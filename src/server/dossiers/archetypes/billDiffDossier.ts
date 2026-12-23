@@ -2,7 +2,7 @@ import type { ArchetypeSpec } from '../../../data/archetypeRegistry.ts';
 import type { CoverageState } from '../../../types/coverage.ts';
 import type { RollupMode } from '../../../types/navigation.ts';
 import type { DataTableSection, KeyStat } from '../../../types/visualizations.ts';
-import type { LiveArchetypeDossier } from '../../../types/entities.ts';
+import type { LiveArchetypeDossier, RecordOpening, ShowOpening } from '../../../types/entities.ts';
 import {
   asNumber as n,
   asOptionalNumber,
@@ -386,6 +386,59 @@ function buildBillStats(params: {
   ];
 }
 
+/** What heads a bill's page. Its own row is enough for this, so it is shown before the rest is read. */
+function describeBill(
+  spec: ArchetypeSpec,
+  billId: string,
+  matchedBill: RawDossierRow | undefined,
+  /** Stands in for a missing policy area. Empty while the subjects are not read yet. */
+  leadSubject = ''
+) {
+  const modernMatch = billId.match(/^(\d+)-([a-z]+)-(\d+)$/i);
+  const legacyMatch = billId.match(/^([a-z]+)(\d+)-(\d+)$/i);
+  const billCongress = s(matchedBill?.congress) || modernMatch?.[1] || legacyMatch?.[3] || '';
+  const billCongressNum = Number(billCongress);
+  const hasCongress = Number.isInteger(billCongressNum) && billCongressNum > 0;
+  const billType = (s(matchedBill?.bill_type) || modernMatch?.[2] || legacyMatch?.[1] || '').toLowerCase();
+  const billNum = s(matchedBill?.bill_number) || modernMatch?.[3] || legacyMatch?.[2] || '';
+  const billCode =
+    billType && billNum
+      ? `${BILL_TYPE_LABELS[billType] ?? billType.toUpperCase()} ${billNum}${hasCongress ? ` (${formatCongressFilter(billCongressNum)})` : ''}`
+      : billId;
+  const congressUrl =
+    billCongress && billNum && CONGRESS_BILL_TYPE_SLUGS[billType]
+      ? `https://www.congress.gov/bill/${formatOrdinal(billCongress)}-congress/${CONGRESS_BILL_TYPE_SLUGS[billType]}/${billNum}`
+      : undefined;
+  const sponsorName = normalizeDisplayName(s(matchedBill?.sponsor_full_name));
+  const sponsorBio = s(matchedBill?.sponsor_bioguide_id);
+  const policyArea = s(matchedBill?.policy_area);
+  const introduced = s(matchedBill?.introduced_date);
+  const sessionLabel = hasCongress ? formatCongressSession(billCongressNum) : '';
+
+  const opening: RecordOpening = {
+    archetype: 'bill-diff',
+    archetypeLabel: spec.label,
+    title: s(matchedBill?.title) ? `${billCode}: ${clip(s(matchedBill?.title), 140)}` : billCode,
+    subtitle: [
+      policyArea || leadSubject,
+      sessionLabel,
+      sponsorName ? `Sponsor: ${sponsorName}` : '',
+      introduced ? `Introduced ${formatCleanDateToken(introduced)}` : '',
+    ]
+      .filter(Boolean)
+      .join(' · '),
+    identifiersHeading: 'Bill record',
+    identifiers: [
+      { label: 'Bill ID', value: billId, system: 'congress_gov', href: congressUrl },
+      ...(sessionLabel ? [{ label: 'Congress', value: sessionLabel, system: 'plain' }] : []),
+      ...(sponsorName ? [{ label: 'Sponsor', value: sponsorName, system: 'plain' }] : []),
+      ...(sponsorBio ? [{ label: 'Sponsor Bioguide', value: sponsorBio, system: 'plain' }] : []),
+      ...(policyArea ? [{ label: 'Policy area', value: policyArea, system: 'plain' }] : []),
+    ],
+  };
+  return { opening, billCode, billCongressNum, sessionLabel, congressUrl };
+}
+
 export function transformBillDiffDossier(
   spec: ArchetypeSpec,
   rollupMode: RollupMode,
@@ -400,16 +453,12 @@ export function transformBillDiffDossier(
   coverageMeta?: BillDiffCoverageMeta,
   sections: BillDiffSections = {}
 ): LiveArchetypeDossier {
-  const modernMatch = billId.match(/^(\d+)-([a-z]+)-(\d+)$/i);
-  const legacyMatch = billId.match(/^([a-z]+)(\d+)-(\d+)$/i);
-  const billCongress = s(matchedBill?.congress) || modernMatch?.[1] || legacyMatch?.[3] || '';
-  const billCongressNum = Number(billCongress);
-  const billType = (s(matchedBill?.bill_type) || modernMatch?.[2] || legacyMatch?.[1] || '').toLowerCase();
-  const billNum = s(matchedBill?.bill_number) || modernMatch?.[3] || legacyMatch?.[2] || '';
-  const billCode =
-    billType && billNum
-      ? `${BILL_TYPE_LABELS[billType] ?? billType.toUpperCase()} ${billNum}${Number.isInteger(billCongressNum) && billCongressNum > 0 ? ` (${formatCongressFilter(billCongressNum)})` : ''}`
-      : billId;
+  const { opening, billCode, billCongressNum, sessionLabel, congressUrl } = describeBill(
+    spec,
+    billId,
+    matchedBill,
+    billSubjects[0] || 'Federal legislation'
+  );
 
   const billIdLower = billId.toLowerCase();
   const summaries = summaryRows.filter((x) => s(x.bill_id).toLowerCase() === billIdLower);
@@ -436,11 +485,6 @@ export function transformBillDiffDossier(
     ? clip(stripDossierHtml(s(bestSummary.summary_html)), 420)
     : '';
 
-  const congressUrl =
-    billCongress && billNum && CONGRESS_BILL_TYPE_SLUGS[billType]
-      ? `https://www.congress.gov/bill/${formatOrdinal(billCongress)}-congress/${CONGRESS_BILL_TYPE_SLUGS[billType]}/${billNum}`
-      : undefined;
-
   const { votes, textVersions } = sections;
   const cosponsors = buildBillCosponsors(
     sections.cosponsors?.rows ?? [],
@@ -461,29 +505,10 @@ export function transformBillDiffDossier(
     ),
   ];
 
-  const sponsorName = normalizeDisplayName(s(matchedBill?.sponsor_full_name));
-  const sponsorBio = s(matchedBill?.sponsor_bioguide_id);
-  const sessionLabel =
-    Number.isInteger(billCongressNum) && billCongressNum > 0
-      ? formatCongressSession(billCongressNum)
-      : '';
-
   return {
+    ...opening,
     key: billId,
-    archetype: 'bill-diff',
-    archetypeLabel: spec.label,
     engineGroup: spec.engineGroup,
-    title: s(matchedBill?.title) ? `${billCode}: ${clip(s(matchedBill?.title), 140)}` : billCode,
-    subtitle: [
-      s(matchedBill?.policy_area) || billSubjects[0] || 'Federal legislation',
-      sessionLabel,
-      sponsorName ? `Sponsor: ${sponsorName}` : '',
-      s(matchedBill?.introduced_date)
-        ? `Introduced ${formatCleanDateToken(s(matchedBill?.introduced_date))}`
-        : '',
-    ]
-      .filter(Boolean)
-      .join(' · '),
     catalogSources: ['spicygov'],
     servingTable: matchedBill ? 'congress_bills' : 'bill_subjects',
     rollupMode,
@@ -499,16 +524,6 @@ export function transformBillDiffDossier(
         : `${billCode}${sessionLabel ? ` from the ${sessionLabel}` : ''}${billSubjects.length > 0 ? `, tagged under ${billSubjects.slice(0, 4).join(', ')}${billSubjects.length > 4 ? ` and ${billSubjects.length - 4} more subjects` : ''}` : ''}.`),
     whyItMatters: '',
     externalLinks: congressUrl ? [{ label: 'Read on Congress.gov', url: congressUrl }] : [],
-    identifiersHeading: 'Bill record',
-    identifiers: [
-      { label: 'Bill ID', value: billId, system: 'congress_gov', href: congressUrl },
-      ...(sessionLabel ? [{ label: 'Congress', value: sessionLabel, system: 'plain' }] : []),
-      ...(sponsorName ? [{ label: 'Sponsor', value: sponsorName, system: 'plain' }] : []),
-      ...(sponsorBio ? [{ label: 'Sponsor Bioguide', value: sponsorBio, system: 'plain' }] : []),
-      ...(s(matchedBill?.policy_area)
-        ? [{ label: 'Policy area', value: s(matchedBill?.policy_area), system: 'plain' }]
-        : []),
-    ],
     stats: [
       ...(votes ? [votes.stat] : []),
       cosponsors.stat,
@@ -617,15 +632,20 @@ export const BILL_COMMITTEE_COLUMNS = ['bill_id', 'system_code', 'name', 'chambe
 export async function buildBillDiffDossier(
   spec: ArchetypeSpec,
   key: string,
-  rollupMode: RollupMode
+  rollupMode: RollupMode,
+  showOpening?: ShowOpening
 ): Promise<LiveArchetypeDossier | null> {
   const { billKey, congressNum } = parseBillKey(key);
   // Only a bill number identifies a bill. Words from a title belong in search.
   if (congressNum === null) return null;
   const manifest = await getLiveManifest();
 
+  // One small file names the bill. The rest can be over 2 MB, so it does not compete with that file.
+  const billsRes = await readBillRowsComplete(manifest, 'congress_bills', [billKey], BILL_COLUMNS, congressNum);
+  const named = matchBillRecordAndSubjects(key, billsRes.rows, [], []).matchedBill;
+  if (named) showOpening?.(describeBill(spec, s(named.bill_id), named).opening);
+
   const [
-    billsRes,
     diffsRes,
     subjectsRes,
     actionsRes,
@@ -637,7 +657,6 @@ export async function buildBillDiffDossier(
     costEstimates,
     policy,
   ] = await Promise.all([
-    readBillRowsComplete(manifest, 'congress_bills', [billKey], BILL_COLUMNS, congressNum),
     readBillRowsComplete(manifest, 'section_diffs', [billKey], BILL_DIFF_COLUMNS, congressNum),
     readBillRowsComplete(manifest, 'bill_subjects', [billKey], BILL_SUBJECT_COLUMNS, congressNum),
     readBillRowsComplete(

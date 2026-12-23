@@ -58,6 +58,7 @@ export function LoadingState({
   onRetry?: () => void;
 }) {
   const { bytes, isStalled } = useLoadWatch(isSlow);
+  const firstLabel = useRef(label).current;
   if (isSlow && isStalled) {
     return (
       <Notice
@@ -79,14 +80,16 @@ export function LoadingState({
       </Notice>
     );
   }
+  // A new label can come with a new place on the page. Then this is a new placeholder, because moving
+  // the old one is a layout jump. The slow message is read out once, not again for each label.
   return (
-    <div className={className}>
+    <div key={label} className={className}>
       <LoadingSkeleton label={label} variant={variant} rows={rows} />
       {isSlow && (
         <div className="mt-3 flex items-start gap-1.5 text-sm text-ink-muted">
           <Clock className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
           <div>
-            <p role="status">{detail ?? SLOW_LOAD_MESSAGE}</p>
+            <p role={label === firstLabel ? 'status' : undefined}>{detail ?? SLOW_LOAD_MESSAGE}</p>
             {bytes >= MIN_SHOWN_BYTES && <p>{(bytes / 1e6).toFixed(1)} MB downloaded so far.</p>}
           </div>
         </div>

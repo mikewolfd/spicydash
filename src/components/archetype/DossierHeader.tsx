@@ -1,54 +1,38 @@
-import {
-  ArrowDown,
-  Building2,
-  Database,
-  GitBranch,
-} from 'lucide-react';
+import type { ReactNode } from 'react';
+import { Building2 } from 'lucide-react';
 import {
   ALL_ARCHETYPES,
   ENGINE_GROUP_META,
 } from '../../data/archetypeRegistry';
 import { getCapitalizedRecordTypeLabel } from '../../data/recordTypeLabels';
 import type { EntityArchetypeId } from '../../types/navigation';
-import type { LiveArchetypeDossier } from '../../types/entities';
-import { buildProfileAtAGlance } from '../../utils/atAGlanceSummary';
-import { citedSourceOfTable } from '../../utils/citation';
+import type { LiveArchetypeDossier, RecordOpening } from '../../types/entities';
 import { spellOutDates } from '../../utils/readerText';
 import {
   formatDisplayRecordTitle,
   getArchetypeVisual,
 } from '../../utils/dataTypeVisuals';
-import { jumpToSectionById } from '../../utils/destinationModel';
-import {
-  composeOfficialSourceLink,
-  isSourceSearch,
-} from '../../utils/officialUrlComposer';
-import { ActionDestination, SourceLink } from '../ActionDestination';
+import { composeOfficialSourceLink } from '../../utils/officialUrlComposer';
+import { SourceLink } from '../ActionDestination';
 import { CivicLink } from '../CivicLink';
-import { CopyCitation } from '../CopyCitation';
-import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
 import { ControlRow } from '../ui/ControlRow';
-import { ExternalLink } from '../ui/ExternalLink';
 import { Notice } from '../ui/Notice';
 import { StaleDataBanner } from '../ui/StaleDataBanner';
 import { GlossaryText } from '../ui/TermDef';
 
 interface DossierHeaderProps {
   archetype: EntityArchetypeId;
-  dossier: LiveArchetypeDossier;
-  onOpenCatalogDrawer?: (record: LiveArchetypeDossier) => void;
-  deferredSummaryText?: string | null;
-  deferredSummaryLoading?: boolean;
+  /** The title and basic facts, which can be here before the rest of the page. */
+  opening: RecordOpening;
+  /** Null until the rest of the page is here. */
+  dossier: LiveArchetypeDossier | null;
+  /** The first sentence and the buttons, or their placeholder. */
+  lead: ReactNode;
   omitHeading?: boolean;
-  primaryJumpTargetId?: string | null;
-  primaryJumpLabel?: string | null;
-  onOpenConnections?: () => void;
 }
 
-function renderDossierIdentifierRow(
-  ident: LiveArchetypeDossier['identifiers'][number]
-) {
+function renderDossierIdentifierRow(ident: RecordOpening['identifiers'][number]) {
   const official = ident.href
     ? {
         url: ident.href,
@@ -77,47 +61,51 @@ function renderDossierIdentifierRow(
   );
 }
 
-export function DossierHeader({
-  archetype,
-  dossier,
-  onOpenCatalogDrawer,
-  deferredSummaryText,
-  deferredSummaryLoading,
-  omitHeading = false,
-  primaryJumpTargetId,
-  primaryJumpLabel,
-  onOpenConnections,
-}: DossierHeaderProps) {
-  const spec = ALL_ARCHETYPES.find((a) => a.id === dossier.archetype);
+const PLACEHOLDER_BAR = 'block animate-pulse rounded-sm bg-subtle';
+
+/**
+ * Keeps the room of the first sentence and the buttons, so the facts beside or below them stay in
+ * place. Hidden from screen readers, which hear the same from the loading message under the header.
+ * The words also hold when that message says that loading has stopped.
+ */
+export function DossierLeadPlaceholder() {
+  return (
+    <div aria-hidden="true" className="space-y-2.5">
+      <p className="text-sm sm:text-base leading-relaxed text-ink-secondary">The rest of this page hasn’t loaded yet.</p>
+      <span className={`${PLACEHOLDER_BAR} h-4 w-4/5`} />
+      <ControlRow className="py-1 max-sm:*:grow">
+        {['w-44', 'w-40', 'w-44', 'w-36'].map((width, idx) => (
+          <span key={idx} className={`${PLACEHOLDER_BAR} h-11 sm:h-9 ${width}`} />
+        ))}
+      </ControlRow>
+    </div>
+  );
+}
+
+export function DossierHeader({ archetype, opening, dossier, lead, omitHeading = false }: DossierHeaderProps) {
+  const spec = ALL_ARCHETYPES.find((a) => a.id === opening.archetype);
   const engineMeta = spec ? ENGINE_GROUP_META[spec.engineGroup] : null;
-  const typeVisual = getArchetypeVisual(dossier.archetype);
+  const typeVisual = getArchetypeVisual(opening.archetype);
   const TypeIcon = typeVisual.Icon;
   const defaultTypeLabel = getCapitalizedRecordTypeLabel(archetype, 1);
-  const specificLabel = dossier.archetypeLabel?.replace(/\s+profile$/i, '').trim();
+  const specificLabel = opening.archetypeLabel?.replace(/\s+profile$/i, '').trim();
   const useSpecificLabel =
     Boolean(specificLabel) &&
-    (dossier.archetype === 'corporate-family' ||
-      dossier.archetype === 'hospital-research' ||
-      dossier.archetype === 'court' ||
-      dossier.archetype === 'pac-committee' ||
-      dossier.archetype === 'nonprofit-527') &&
+    (opening.archetype === 'corporate-family' ||
+      opening.archetype === 'hospital-research' ||
+      opening.archetype === 'court' ||
+      opening.archetype === 'pac-committee' ||
+      opening.archetype === 'nonprofit-527') &&
     !/^(?:company|company and parent group|organization|hospital or research center|university,\s*hospital,?\s*or\s*research center|hospital\s*\/\s*research center)$/i.test(
       specificLabel ?? ''
     );
   const typeLabel = useSpecificLabel && specificLabel ? specificLabel : defaultTypeLabel;
-  const mergedSummary = buildProfileAtAGlance(dossier);
-  const rawSubtitle = spellOutDates((dossier.subtitle ?? '').trim());
+  const rawSubtitle = spellOutDates((opening.subtitle ?? '').trim());
   const isCompactMetaSubtitle =
     Boolean(rawSubtitle) &&
     rawSubtitle.length <= 96 &&
     !/[.!?]$/.test(rawSubtitle) &&
     rawSubtitle.toLowerCase() !== typeLabel.toLowerCase();
-
-  // Single filled primary button always acts inside the site (UX-28 / D3)
-  const hasJumpPrimary = Boolean(primaryJumpTargetId && primaryJumpLabel);
-  const hasGraphPrimary = !hasJumpPrimary && Boolean(dossier.inConnectionGraph);
-  const hasDrawerPrimary =
-    !hasJumpPrimary && !hasGraphPrimary && Boolean(onOpenCatalogDrawer && dossier.ddkTables.length > 0);
 
   return (
     <Card as="section">
@@ -138,7 +126,7 @@ export function DossierHeader({
       <div className="mt-3 max-w-4xl">
         {!omitHeading && (
           <h1 className="font-editorial font-normal text-2xl sm:text-3xl text-ink leading-tight">
-            {formatDisplayRecordTitle(dossier.title)}
+            {formatDisplayRecordTitle(opening.title)}
           </h1>
         )}
         {isCompactMetaSubtitle && (
@@ -148,7 +136,7 @@ export function DossierHeader({
         )}
       </div>
 
-      {dossier.staleData?.stale && (
+      {dossier?.staleData?.stale && (
         <StaleDataBanner
           asOf={dossier.staleData.asOf}
           sources={dossier.staleData.sources}
@@ -157,119 +145,22 @@ export function DossierHeader({
       )}
 
       <div className="mt-5 grid grid-cols-1 lg:grid-cols-12 gap-6 border-t border-line-subtle pt-4">
-        <div
-          className={
-            dossier.identifiers.length > 0 ? 'lg:col-span-8 space-y-2.5' : 'lg:col-span-12 space-y-2.5'
-          }
-        >
-          <p
-            data-lead-insight="true"
-            className="text-sm sm:text-base leading-relaxed text-ink"
+        {lead && (
+          <div
+            className={
+              opening.identifiers.length > 0 ? 'lg:col-span-8 space-y-2.5' : 'lg:col-span-12 space-y-2.5'
+            }
           >
-            <GlossaryText text={mergedSummary} />
-          </p>
-          <ControlRow className="min-w-0 max-w-full py-1 max-sm:*:grow max-sm:*:justify-center">
-            {hasJumpPrimary && primaryJumpTargetId && primaryJumpLabel && (
-              <Button
-                variant="primary"
-                data-primary-action="true"
-                onClick={() => jumpToSectionById(primaryJumpTargetId)}
-              >
-                <ArrowDown className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                <span>{primaryJumpLabel}</span>
-              </Button>
-            )}
-            {dossier.inConnectionGraph && (
-              <Button
-                variant={hasGraphPrimary ? 'primary' : 'secondary'}
-                data-primary-action={hasGraphPrimary ? 'true' : undefined}
-                onClick={() => {
-                  if (onOpenConnections) {
-                    onOpenConnections();
-                  } else {
-                    jumpToSectionById('dossier-connection-tracer');
-                  }
-                }}
-              >
-                <GitBranch className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                <span>Check connections</span>
-              </Button>
-            )}
-            {onOpenCatalogDrawer && dossier.ddkTables.length > 0 && (
-              <Button
-                variant={hasDrawerPrimary ? 'primary' : 'secondary'}
-                data-primary-action={hasDrawerPrimary ? 'true' : undefined}
-                onClick={() => onOpenCatalogDrawer(dossier)}
-              >
-                <Database className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                <span>View source tables</span>
-              </Button>
-            )}
-            {dossier.externalLinks?.map((ext) =>
-              isSourceSearch(ext.url) ? (
-                <SourceLink
-                  key={ext.url}
-                  link={ext}
-                  text={ext.label}
-                  className="sm:min-h-0 sm:h-9 px-2"
-                />
-              ) : (
-                <ExternalLink
-                  key={`${ext.label}-${ext.url}`}
-                  href={ext.url}
-                  variant="secondary"
-                  ariaLabel={`View ${ext.label}`}
-                >
-                  {ext.label}
-                </ExternalLink>
-              )
-            )}
-            <CopyCitation
-              source={citedSourceOfTable(dossier.servingTable) ?? citedSourceOfTable(dossier.ddkTables[0]?.tableName)}
-              title={formatDisplayRecordTitle(dossier.title)}
-            />
-          </ControlRow>
-          {deferredSummaryText && (
-            <p className="text-sm leading-relaxed text-ink-secondary">
-              <strong className="font-semibold text-ink">What it does, from Congress’s research service (CRS):</strong>{' '}
-              <GlossaryText text={deferredSummaryText} />
-            </p>
-          )}
-          {deferredSummaryLoading && !deferredSummaryText && (
-            <p className="text-xs text-ink-muted">
-              Loading full CRS bill summary…
-            </p>
-          )}
-          {archetype === 'executive-order' &&
-            dossier.documentContent &&
-            dossier.plainSummary?.trim() && (
-              <p className="text-sm leading-relaxed text-ink-secondary">
-                <strong className="font-semibold text-ink">
-                  In the order’s own words:
-                </strong>{' '}
-                “<GlossaryText text={dossier.plainSummary} />”
-              </p>
-            )}
-          {dossier.archetype === 'atlas-concept' && (
-            <div className="pt-1">
-              <ActionDestination
-                text={dossier.title}
-                destination={{
-                  kind: 'search',
-                  query: dossier.title,
-                  label: 'Search all records for “' + dossier.title + '”',
-                }}
-              />
-            </div>
-          )}
-        </div>
+            {lead}
+          </div>
+        )}
         <DossierIdentifiersAside
-          heading={dossier.identifiersHeading}
-          identifiers={dossier.identifiers}
+          heading={opening.identifiersHeading}
+          identifiers={opening.identifiers}
         />
       </div>
 
-      {dossier.conflictCount > 0 && (
+      {dossier && dossier.conflictCount > 0 && (
         <Notice tone="info" role="note" className="mt-4">
           <span className="font-semibold">
             Two sources disagree about {dossier.conflictCount}{' '}
@@ -279,7 +170,7 @@ export function DossierHeader({
         </Notice>
       )}
 
-      <DossierParentBanner dossier={dossier} />
+      {dossier && <DossierParentBanner dossier={dossier} />}
     </Card>
   );
 }
@@ -289,7 +180,7 @@ function DossierIdentifiersAside({
   identifiers,
 }: {
   heading?: string;
-  identifiers: LiveArchetypeDossier['identifiers'];
+  identifiers: RecordOpening['identifiers'];
 }) {
   if (identifiers.length === 0) return null;
   return (

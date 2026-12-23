@@ -169,7 +169,7 @@ describe('header, history and tiles', () => {
   async function renderHeader(parentOrg: LiveArchetypeDossier['parentOrg']) {
     const { DossierHeader } = await import('./DossierHeader');
     return renderNode(
-      <DossierHeader archetype="corporate-family" dossier={{ ...COMPANY, parentOrg }} />
+      <DossierHeader archetype="corporate-family" opening={COMPANY} dossier={{ ...COMPANY, parentOrg }} lead={null} />
     );
   }
 

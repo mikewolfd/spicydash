@@ -1,9 +1,9 @@
-import type { Term } from '../../directory.ts';
+import { isServingInCongress, type Person } from '../../directory.ts';
 import { readFecProfiles } from './fecProfiles.ts';
 import { formatRecordDate } from '../../../utils/recordDates.ts';
 import type { ArchetypeSpec } from '../../../data/archetypeRegistry.ts';
 import type { CoverageState } from '../../../types/coverage.ts';
-import type { LiveArchetypeDossier } from '../../../types/entities.ts';
+import type { LiveArchetypeDossier, RecordOpening, ShowOpening } from '../../../types/entities.ts';
 import type { RollupMode } from '../../../types/navigation.ts';
 import type { DataTableSection, KeyStat } from '../../../types/visualizations.ts';
 import {
@@ -280,6 +280,47 @@ function introducedYears(bills: RawDossierRow[]): string {
 
 const SPONSOR_GAP_NOTE = 'Most older bill records do not name a sponsor';
 
+/** What heads a member's page: the name and the latest term, known before bills, ratings and money. */
+function describeMember(spec: ArchetypeSpec, matched: RawDossierRow, termRows: RawDossierRow[]) {
+  const bioguideId = s(matched.bioguide_id);
+  const lowerId = bioguideId.toLowerCase();
+  const memberTerms = termRows
+    .filter((t) => s(t.bioguide_id).toLowerCase() === lowerId)
+    .sort((a, b) => s(b.term_start).localeCompare(s(a.term_start)));
+
+  const latestTerm = memberTerms[0];
+  const rawChamber = s(latestTerm?.term_type || matched.current_term_type).toLowerCase();
+  const latestChamber =
+    rawChamber === 'sen'
+      ? 'U.S. Senator'
+      : rawChamber === 'rep'
+        ? 'U.S. Representative'
+        : 'Member of Congress';
+  const latestState = s(latestTerm?.term_state || matched.current_term_state);
+  const latestParty = s(latestTerm?.term_party || matched.current_term_party);
+  const seat = describeMemberSeat(
+    latestState,
+    s(latestTerm ? latestTerm.term_district : matched.current_term_district)
+  );
+  const serviceSpan = describeServiceSpan(memberTerms);
+  const congressUrl = `https://www.congress.gov/member/${encodeURIComponent(bioguideId)}`;
+
+  const opening: RecordOpening = {
+    archetype: 'member-of-congress',
+    archetypeLabel: spec.label,
+    title: normalizeDisplayName(memberFullName(matched)) || bioguideId,
+    subtitle: [latestChamber, latestParty, seat.label, serviceSpan].filter(Boolean).join(' · '),
+    identifiersHeading: 'Member record',
+    identifiers: [
+      { label: 'Bioguide ID', value: bioguideId, system: 'congress_gov', href: congressUrl },
+      ...(latestParty ? [{ label: 'Party', value: latestParty, system: 'plain' }] : []),
+      ...(latestState ? [{ label: 'State', value: latestState, system: 'plain' }] : []),
+      ...(serviceSpan ? [{ label: 'Service span', value: serviceSpan, system: 'plain' }] : []),
+    ],
+  };
+  return { opening, memberTerms, latestParty, seat, serviceSpan, congressUrl };
+}
+
 /** Older bills lack a sponsor in the source, so a missing bill is never counted as zero. */
 function buildBillsStat(
   sponsoredBills: RawDossierRow[],
@@ -378,26 +419,7 @@ export function transformMemberOfCongressDossier(
 ): LiveArchetypeDossier {
   const bioguideId = s(matched.bioguide_id);
   const lowerId = bioguideId.toLowerCase();
-  const fullName = normalizeDisplayName(memberFullName(matched)) || bioguideId;
-
-  const memberTerms = termRows
-    .filter((t) => s(t.bioguide_id).toLowerCase() === lowerId)
-    .sort((a, b) => s(b.term_start).localeCompare(s(a.term_start)));
-
-  const latestTerm = memberTerms[0];
-  const rawChamber = s(latestTerm?.term_type || matched.current_term_type).toLowerCase();
-  const latestChamber =
-    rawChamber === 'sen'
-      ? 'U.S. Senator'
-      : rawChamber === 'rep'
-        ? 'U.S. Representative'
-        : 'Member of Congress';
-  const latestState = s(latestTerm?.term_state || matched.current_term_state);
-  const latestParty = s(latestTerm?.term_party || matched.current_term_party);
-  const seat = describeMemberSeat(
-    latestState,
-    s(latestTerm ? latestTerm.term_district : matched.current_term_district)
-  );
+  const { opening, memberTerms, latestParty, seat, serviceSpan, congressUrl } = describeMember(spec, matched, termRows);
 
   const sponsoredBills = billRows
     .filter((b) => s(b.sponsor_bioguide_id).toLowerCase() === lowerId)
@@ -409,7 +431,6 @@ export function transformMemberOfCongressDossier(
     joinMemberScorecardRatings(bioguideId, scLinkRows, scMetaRows, scRatingRows, scMetricRows)
   );
 
-  const serviceSpan = describeServiceSpan(memberTerms);
   const tables = buildMemberDossierTables(memberTerms, sponsoredBills, scorecards);
   for (const trade of trades) {
     if (trade.table) tables.push(trade.table);
@@ -417,15 +438,11 @@ export function transformMemberOfCongressDossier(
   tables.push(...campaignMoney.tables);
   const termCount = memberTerms.length;
   const bioguideUrl = `https://bioguide.congress.gov/search/bio/${encodeURIComponent(bioguideId)}`;
-  const congressUrl = `https://www.congress.gov/member/${encodeURIComponent(bioguideId)}`;
 
   return {
+    ...opening,
     key: bioguideId,
-    archetype: 'member-of-congress',
-    archetypeLabel: spec.label,
     engineGroup: spec.engineGroup,
-    title: fullName,
-    subtitle: [latestChamber, latestParty, seat.label, serviceSpan].filter(Boolean).join(' · '),
     catalogSources: ['spicygov'],
     servingTable: 'members',
     rollupMode,
@@ -434,7 +451,7 @@ export function transformMemberOfCongressDossier(
     notableTwoHopPaths: [],
     precomputedTrails: [],
     conflictCount: 0,
-    plainSummary: `${fullName}${latestParty ? ` (${latestParty})` : ''}${seat.label ? `, ${seat.label},` : ''} ${
+    plainSummary: `${opening.title}${latestParty ? ` (${latestParty})` : ''}${seat.label ? `, ${seat.label},` : ''} ${
       termCount > 0
         ? `has ${termCount} ${termCount === 1 ? 'term' : 'terms'} in Congress on record (${serviceSpan}).`
         : 'is listed in the directory of members of Congress.'
@@ -443,13 +460,6 @@ export function transformMemberOfCongressDossier(
     externalLinks: [
       { label: 'Congress.gov member profile', url: congressUrl },
       { label: 'Bioguide directory', url: bioguideUrl },
-    ],
-    identifiersHeading: 'Member record',
-    identifiers: [
-      { label: 'Bioguide ID', value: bioguideId, system: 'congress_gov', href: congressUrl },
-      ...(latestParty ? [{ label: 'Party', value: latestParty, system: 'plain' }] : []),
-      ...(latestState ? [{ label: 'State', value: latestState, system: 'plain' }] : []),
-      ...(serviceSpan ? [{ label: 'Service span', value: serviceSpan, system: 'plain' }] : []),
     ],
     stats: [
       ...buildMemberStats({
@@ -490,9 +500,9 @@ export function transformMemberOfCongressDossier(
 
 const TERM_TYPES: Readonly<Record<string, string>> = { Senate: 'sen', House: 'rep' };
 
-function toTermRows(bioguideId: string, terms: readonly Term[]): RawDossierRow[] {
+function toTermRows({ bioguide, terms }: Person): RawDossierRow[] {
   return terms.map((term) => ({
-    bioguide_id: bioguideId,
+    bioguide_id: bioguide,
     term_type: TERM_TYPES[term.chamber] ?? term.chamber,
     term_start: term.start,
     term_end: term.end,
@@ -612,9 +622,16 @@ export async function buildMemberOfCongressDossier(
   spec: ArchetypeSpec,
   key: string,
   rollupMode: RollupMode,
-  /** Terms from the people directory, which the build refreshes. Used in place of the catalog's own. */
-  directoryTerms: readonly Term[] = []
+  showOpening?: ShowOpening,
+  /** From the people directory. The build refreshes its terms, so they replace the catalog's own. */
+  person?: Person
 ): Promise<LiveArchetypeDossier | null> {
+  const directoryTerms = person ? toTermRows(person) : [];
+  // The directory adds middle names to most past members, so only a serving member is named from it.
+  if (person && isServingInCongress(person)) {
+    const row = { bioguide_id: person.bioguide, name_official_full: person.name };
+    showOpening?.(describeMember(spec, row, directoryTerms).opening);
+  }
   const { rows: members } = await readRequiredDossierTable('Members of Congress', 'members', MEMBER_COLUMNS);
   const { matches, exact } = findMemberCandidates(members, key);
   if (matches.length === 0) return null;
@@ -640,6 +657,7 @@ export async function buildMemberOfCongressDossier(
 
   const matched = matches[0];
   const bioguideId = s(matched.bioguide_id);
+  showOpening?.(describeMember(spec, matched, directoryTerms).opening);
   const [terms, bills, scores] = await Promise.all([
     readCompleteDossierTable('member_terms', [
       'bioguide_id', 'term_type', 'term_start', 'term_end', 'term_state', 'term_party', 'term_district',
@@ -653,7 +671,7 @@ export async function buildMemberOfCongressDossier(
     ),
     loadMemberScorecards(bioguideId),
   ]);
-  const memberTerms = directoryTerms.length > 0 ? toTermRows(bioguideId, directoryTerms) : terms.rows;
+  const memberTerms = directoryTerms.length > 0 ? directoryTerms : terms.rows;
   const [trades, campaignMoney] = await Promise.all([
     loadMemberTradeDisclosures(bioguideId, terms.rows, members),
     loadCampaignMoney(matched.fec_ids),

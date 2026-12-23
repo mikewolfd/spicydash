@@ -22,7 +22,8 @@ import { formatReadableDate } from '../utils/homepageFormatting';
 import { buildRecordNextQuestions } from '../utils/recordNextQuestions';
 import { DossierEmptyNotice } from './archetype/DossierEmptyNotice';
 import { DossierEvidenceTable } from './archetype/DossierEvidenceTable';
-import { DossierHeader } from './archetype/DossierHeader';
+import { DossierHeader, DossierLeadPlaceholder } from './archetype/DossierHeader';
+import { DossierLead } from './archetype/DossierLead';
 import { DossierLineageSection } from './archetype/DossierLineageAndPaths';
 import { DossierRelationshipsSection } from './archetype/DossierRelationshipsSection';
 import { DossierStatsStrip } from './archetype/DossierStatsStrip';
@@ -252,40 +253,39 @@ function ProfileStatusBlock({
   slow,
   error,
   errorRetryable,
-  singularLabel,
+  subject,
+  retryLabel,
   onRetry,
 }: {
   loading: boolean;
   slow: boolean;
   error: string | null;
   errorRetryable: boolean;
-  singularLabel: string;
+  subject: string;
+  retryLabel: string;
   onRetry: () => void;
 }) {
   if (loading) {
     return (
       <AsyncState
         kind={slow ? 'slow' : 'loading'}
-        subject={`this ${singularLabel}`}
+        subject={subject}
         variant="card"
         rows={4}
-        className="mt-4"
         onRetry={onRetry}
       />
     );
   }
   return (
-    <div className="mt-4">
-      <AsyncState
-        kind={errorRetryable ? 'failed' : 'not-found'}
-        subject={`this ${singularLabel}`}
-        title={errorRetryable ? `Could not load this ${singularLabel}` : undefined}
-        detail={error ?? undefined}
-        retryable={errorRetryable}
-        onRetry={errorRetryable ? onRetry : undefined}
-        retryLabel="Retry record fetch"
-      />
-    </div>
+    <AsyncState
+      kind={errorRetryable ? 'failed' : 'not-found'}
+      subject={subject}
+      title={errorRetryable ? `Could not load ${subject}` : undefined}
+      detail={error ?? undefined}
+      retryable={errorRetryable}
+      onRetry={errorRetryable ? onRetry : undefined}
+      retryLabel={retryLabel}
+    />
   );
 }
 
@@ -325,6 +325,10 @@ export function LiveArchetypeView({
     onTitleResolved,
   });
   const { dossier } = state;
+  // A policy topic has one page. Old addresses of the term's record open it, without a stop on the way back.
+  const topicSlug = dossier?.topicSlug;
+  /** What heads the page, before and after the rest of it is here. */
+  const opening = topicSlug ? null : dossier ?? state.opening;
 
   useEffect(() => {
     const onBeforePrint = () => {
@@ -335,8 +339,6 @@ export function LiveArchetypeView({
     return () => window.removeEventListener('beforeprint', onBeforePrint);
   }, []);
 
-  // A policy topic has one page. Old addresses of the term's record open it, without a stop on the way back.
-  const topicSlug = dossier?.topicSlug;
   useEffect(() => {
     if (topicSlug) window.location.replace(`#/topic/${encodeURIComponent(topicSlug)}`);
   }, [topicSlug]);
@@ -347,10 +349,10 @@ export function LiveArchetypeView({
   useEffect(() => {
     if (state.notFound || dossier?.notFound) {
       onTitleResolved?.('Record not found');
-    } else if (state.error && !state.errorRetryable && !dossier) {
+    } else if (state.error && !state.errorRetryable && !opening) {
       onTitleResolved?.(`${capitalizedLabel} not found`);
     }
-  }, [state.notFound, dossier?.notFound, dossier, state.error, state.errorRetryable, capitalizedLabel, onTitleResolved]);
+  }, [state.notFound, dossier?.notFound, opening, state.error, state.errorRetryable, capitalizedLabel, onTitleResolved]);
 
   if (state.notFound || dossier?.notFound) {
     return (
@@ -373,8 +375,8 @@ export function LiveArchetypeView({
     );
   }
 
-  const persistentHeading = dossier
-    ? formatDisplayRecordTitle(dossier.title)
+  const persistentHeading = opening
+    ? formatDisplayRecordTitle(opening.title)
     : state.error && !state.errorRetryable
       ? `${capitalizedLabel} not found`
       : capitalizedLabel;
@@ -402,35 +404,56 @@ export function LiveArchetypeView({
     }
   }
 
-  const body = (
-    <>
-      {topicSlug || (!dossier && (state.loading || state.error)) ? (
-        <ProfileStatusBlock
-          loading={state.loading || Boolean(topicSlug)}
-          slow={state.slow}
-          error={state.error}
-          errorRetryable={state.errorRetryable}
-          singularLabel={singularLabel}
-          onRetry={state.retry}
-        />
-      ) : dossier ? (
-        <div className="mt-4 space-y-6">
-          <UnreadSourcesNotice tables={dossier.unreadTables} onRetry={state.retry} />
-          <DossierHeader
-            archetype={archetype}
-            dossier={dossier}
-            onOpenCatalogDrawer={onOpenCatalogDrawer}
-            deferredSummaryText={state.deferredSummaryText}
-            deferredSummaryLoading={state.deferredSummaryLoading}
-            omitHeading
-            primaryJumpTargetId={primaryJumpTargetId}
-            primaryJumpLabel={primaryJumpLabel}
-            onOpenConnections={() => {
-              setShowTracer(true);
-              requestAnimationFrame(() => jumpToSectionById('dossier-connection-tracer'));
-            }}
-          />
+  const isWaiting = Boolean(topicSlug) || (!dossier && state.loading);
+  const status = (isWaiting || (!dossier && state.error)) && (
+    <ProfileStatusBlock
+      loading={isWaiting}
+      slow={state.slow}
+      error={state.error}
+      errorRetryable={state.errorRetryable}
+      subject={opening ? 'the rest of this page' : `this ${singularLabel}`}
+      retryLabel={opening ? 'Try again' : 'Retry record fetch'}
+      onRetry={state.retry}
+    />
+  );
 
+  const body = (
+    <div className="mt-4 space-y-6">
+      {opening && (
+        <DossierHeader
+          archetype={archetype}
+          opening={opening}
+          dossier={dossier}
+          omitHeading
+          lead={
+            dossier ? (
+              <DossierLead
+                archetype={archetype}
+                dossier={dossier}
+                onOpenCatalogDrawer={onOpenCatalogDrawer}
+                deferredSummaryText={state.deferredSummaryText}
+                deferredSummaryLoading={state.deferredSummaryLoading}
+                primaryJumpTargetId={primaryJumpTargetId}
+                primaryJumpLabel={primaryJumpLabel}
+                onOpenConnections={() => {
+                  setShowTracer(true);
+                  requestAnimationFrame(() => jumpToSectionById('dossier-connection-tracer'));
+                }}
+              />
+            ) : isWaiting ? (
+              <DossierLeadPlaceholder />
+            ) : (
+              status
+            )
+          }
+        />
+      )}
+      {/* A failure takes the place of the first sentence, so the facts beside it do not move. */}
+      {(isWaiting || !opening) && status}
+      {opening && dossier && (
+        <>
+          {/* Under the header, which can be on screen already and must not move. */}
+          <UnreadSourcesNotice tables={dossier.unreadTables} onRetry={state.retry} />
           <DossierEvidenceBlocks
             dossier={dossier}
             primaryTables={primaryTables}
@@ -474,9 +497,9 @@ export function LiveArchetypeView({
               return true;
             }}
           />
-        </div>
-      ) : null}
-    </>
+        </>
+      )}
+    </div>
   );
 
   return (

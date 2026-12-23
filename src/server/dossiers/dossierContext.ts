@@ -3,7 +3,7 @@ import type {
   EntityArchetypeId,
   RollupMode,
 } from '../../types/navigation.ts';
-import type { LiveArchetypeDossier } from '../../types/entities.ts';
+import type { LiveArchetypeDossier, ShowOpening } from '../../types/entities.ts';
 import {
   cleanRoleDetail,
   normalizeDisplayName,
@@ -20,6 +20,7 @@ export interface ArchetypeDossierContext {
   key: string;
   rollupMode: RollupMode;
   data: RecordDirectory;
+  showOpening?: ShowOpening;
 }
 
 export type ArchetypeDossierBuilder = (

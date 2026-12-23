@@ -19,6 +19,7 @@ import type {
   MemberVotesPayload,
   MultiCatalogSearchResponse,
   SearchEngine,
+  ShowOpening,
   TopicBriefingPayload,
 } from '../types/entities.ts';
 import type { SourceDetailPayload, SourcesPayload } from '../types/sources.ts';
@@ -97,10 +98,15 @@ const NO_SUCH_RECORD = { kind: 'not-found', retryable: false, status: 404 } as c
 export async function fetchArchetypeDossier(
   archetype: EntityArchetypeId,
   key: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  showOpening?: ShowOpening
 ): Promise<LiveArchetypeDossier> {
   const { buildRecordPage } = await loadRecordPages();
-  const dossier = await buildRecordPage(archetype, key);
+  const dossier = await buildRecordPage(archetype, key, (opening) => {
+    // A reader who has left also stops the reads that were still to come.
+    signal?.throwIfAborted();
+    showOpening?.(opening);
+  });
   signal?.throwIfAborted();
   if (dossier.notFound) return dossier;
   return { ...dossier, precomputedTrails: await loadTrailsFor(dossier.archetype) };
