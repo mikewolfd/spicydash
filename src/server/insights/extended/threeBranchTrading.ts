@@ -1,6 +1,6 @@
 import type { DataTableRow } from '../../../types/visualizations.ts';
 import type { InsightDashboard } from '../../../types/entities.ts';
-import { countOf, joinNames } from '../../joinNames.ts';
+import { countOf, joinNames } from '../../../utils/joinNames.ts';
 import {
   asOptionalNumber,
   asString as str,

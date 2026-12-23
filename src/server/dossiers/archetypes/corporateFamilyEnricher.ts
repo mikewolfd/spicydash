@@ -1,4 +1,4 @@
-import { countOf } from '../../joinNames.ts';
+import { countOf } from '../../../utils/joinNames.ts';
 import type { CoverageState } from '../../../types/coverage.ts';
 import type { DdkTableRef } from '../../../types/navigation.ts';
 import type {

@@ -1,4 +1,4 @@
-import { countOf } from '../../joinNames.ts';
+import { countOf } from '../../../utils/joinNames.ts';
 import type { FileMetaData } from 'hyparquet';
 import type { InsightDashboard } from '../../../types/entities.ts';
 import type { DataTableSection } from '../../../types/visualizations.ts';

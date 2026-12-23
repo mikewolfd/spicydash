@@ -324,6 +324,37 @@ function getOwnAgencyCodes(
   ].filter((c) => c.length > 0 && !excluded.has(c));
 }
 
+/** Names that offices in several departments share, so a name alone does not say whose rule it is. */
+const SHARED_OFFICE_NAME =
+  /^(?:departmental (?:offices|and others|management)|(?:immediate )?office of (?:the )?(?:secretary|inspector general|general counsel|chief financial officer))$/;
+
+/**
+ * True when the rule number belongs to another department and the review's own name does not
+ * settle it. The Forest Service and Treasury's Fiscal Service are both "FS", and most
+ * departments have an "Office of the Secretary".
+ */
+function isOtherDepartmentsRule(
+  candidateName: string,
+  cleanRin: string,
+  agencyName: string,
+  shortName: string | undefined,
+  agencyCodes: string[]
+): boolean {
+  const ruleDepartment = Object.keys(DEPARTMENT_OMB_RIN_PREFIX).find((code) =>
+    DEPARTMENT_OMB_RIN_PREFIX[code].test(cleanRin)
+  );
+  if (!ruleDepartment) return false;
+  const codes = new Set(agencyCodes.map((c) => c.trim().toUpperCase()));
+  const byName = DEPARTMENT_CODE_BY_EXACT_NAME[normalizeAgencyComparisonName(agencyName)];
+  if (byName) codes.add(byName);
+  const knownDepartment = [...codes].some((c) => c in DEPARTMENT_OMB_RIN_PREFIX);
+  if (!knownDepartment || codes.has(ruleDepartment)) return false;
+  const named =
+    !SHARED_OFFICE_NAME.test(normalizeAgencyComparisonName(candidateName)) &&
+    matchesExternalAgencyName(candidateName, '', agencyName, shortName);
+  return !named;
+}
+
 /**
  * Match an OIRA review row (with agencyName, agencyCode, and optional RIN) to a
  * federal agency. A parent agency may include its children's records, NEVER the
@@ -339,7 +370,17 @@ export function matchesOiraAgency(
   subAgencies: SubAgencyMatchCandidate[] = [],
   parentCodes: string[] = []
 ): boolean {
+  const cleanRin = candidateRin.trim();
+  const allCodes = [shortName ?? '', ...regGovCodes, ...parentCodes];
+  const otherDepartments = isOtherDepartmentsRule(
+    candidateName,
+    cleanRin,
+    agencyName,
+    shortName,
+    allCodes
+  );
   if (
+    !otherDepartments &&
     matchesExternalAgencyName(
       candidateName,
       candidateCode,
@@ -352,11 +393,10 @@ export function matchesOiraAgency(
     return true;
   }
 
-  const cleanRin = candidateRin.trim();
   const ownCodes = getOwnAgencyCodes(shortName, regGovCodes, parentCodes);
   const hasParent = parentCodes.length > 0;
 
-  if (cleanRin) {
+  if (cleanRin && !otherDepartments) {
     for (const code of ownCodes) {
       const subRe = SUB_AGENCY_OMB_RIN_PREFIX[code];
       if (subRe && subRe.test(cleanRin)) return true;

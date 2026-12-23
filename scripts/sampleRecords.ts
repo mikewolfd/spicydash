@@ -41,7 +41,7 @@ const RECORDS: Record<EntityArchetypeId, Omit<SampleRecord, 'archetype'> | null>
   'court-case': { key: '2023-015', label: 'Loper Bright', titleIncludes: 'Loper Bright' },
   court: { key: 'org:6c6ab6a741ef4ab8', label: 'Supreme Court', titleIncludes: 'Supreme Court of the United States' },
   'hearing-video': { key: 'CHRG-119hhrg65790', label: 'Hearing on AI in schools', titleIncludes: 'AI-Ready America' },
-  'atlas-concept': { key: 'Energy', label: 'Energy', titleIncludes: 'Energy' },
+  'atlas-concept': { key: 'Disaster Recovery Report', label: 'Official term', titleIncludes: 'Disaster Recovery Report' },
   'place-district': { key: 'CA-11', label: 'California district 11', titleIncludes: 'California' },
 };
 

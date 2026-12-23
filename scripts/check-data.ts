@@ -59,8 +59,8 @@ function openSite(): SiteView {
     dashboard,
     allDashboards: async () => listDashboards(await getAllLiveInsights()),
     billSummary: async (key) => (await getBillPublisherSummary(key)).summaryText,
-    topicBillsThisCongress: async (slug) => {
-      const stat = (await getCrsTopicBriefing(slug))?.stats.find((s) => /Congress bills$/.test(s.label));
+    topicFigure: async (slug, label) => {
+      const stat = (await getCrsTopicBriefing(slug))?.stats.find((s) => label.test(s.label));
       return stat ? { kind: 'figure', text: stat.value, numericValue: stat.numericValue } : null;
     },
     recordTableTotal: async (slug, tab) => {

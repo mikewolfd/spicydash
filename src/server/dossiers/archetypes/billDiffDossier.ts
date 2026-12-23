@@ -21,7 +21,7 @@ import {
   formatCoverageStatDisplay,
 } from '../../../utils/coverageDisplay.ts';
 import { getLiveManifest } from '../../manifestService.ts';
-import { formatCongressFilter, formatCongressSession } from '../../topics.ts';
+import { formatCongressFilter, formatCongressSession } from '../../../utils/civicPrimitives.ts';
 import { billVersionLabel } from '../../billVersions.ts';
 import {
   requireReadableSource,
@@ -270,7 +270,7 @@ export function buildBillDiffTables(
     tables.push({
       id: 'bill-subjects',
       title: 'Congressional Research Service (CRS) subjects',
-      subtitle: 'Official legislative policy subjects assigned to this bill. Select any subject to explore all legislation and federal glossary definitions for that topic.',
+      subtitle: 'Subjects that Congress’s researchers gave this bill. Select one to see its rules, bills, and reports.',
       sourceTable: 'bill_subjects',
       coverage: coverageMeta?.subjects,
       columns: [

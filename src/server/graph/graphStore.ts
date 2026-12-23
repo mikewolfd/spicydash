@@ -612,7 +612,6 @@ async function loadMultiCatalogFresh(
     agencyOrg,
     agencyByOrg,
     inactiveNames,
-    billSubjects: spicygovMan?.byTableName.bill_subjects,
     orgMetaById,
     orgIdByExternalId,
     externalEntityIdMap,

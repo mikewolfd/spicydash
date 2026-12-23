@@ -1,7 +1,7 @@
 import type { LiveArchetypeDossier } from '../../../types/entities.ts';
 import type { DataTableSection } from '../../../types/visualizations.ts';
 import { asString as s, formatOrdinal } from '../../../utils/civicPrimitives.ts';
-import { countOf } from '../../joinNames.ts';
+import { countOf } from '../../../utils/joinNames.ts';
 import { dossierIsoDay, type DossierSliceResult, type RawDossierRow } from '../dossierHelpers.ts';
 import { readCompleteDossierTable } from '../fullTableReads.ts';
 import { countCoverage, isUnreadCoverage } from '../reportedValues.ts';

@@ -237,7 +237,7 @@ function buildBudgetSpendingItems(params: {
     return [
       {
         label: 'Social Security (mandatory)',
-        destination: { kind: 'archetype', archetype: 'atlas-concept', key: 'Social Security' } as const,
+        destination: { kind: 'topic', topicId: 'social-security' } as const,
         amountUsd: latest.socialSecurity * 1e9,
         sharePct: outlayPct(latest.socialSecurity),
         sourceLabel: `Earned benefits funded by payroll taxes${latest.payrollTax > 0 ? ` (FY ${latestFy} payroll tax receipts: ${formatUsdCompact(latest.payrollTax * 1e9)})` : ''}.`,
@@ -245,7 +245,7 @@ function buildBudgetSpendingItems(params: {
       },
       {
         label: 'Medicare (mandatory)',
-        destination: { kind: 'archetype', archetype: 'atlas-concept', key: 'Medicare' } as const,
+        destination: { kind: 'topic', topicId: 'medicare' } as const,
         amountUsd: latest.medicare * 1e9,
         sharePct: outlayPct(latest.medicare),
         sourceLabel: 'Hospital care (Part A) via payroll taxes; Part B and Part D via premiums and general revenues.',

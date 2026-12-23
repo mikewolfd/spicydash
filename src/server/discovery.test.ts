@@ -4,13 +4,8 @@ import { isSourceSearch } from '../utils/officialUrlComposer.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { committeeIndex, committeeNameHistory, DirectoryNames, indexPeople, personMatch, termTable } from './directory.ts';
-import {
-  formatBillIdLabel,
-  formatCongressFilter,
-  formatCongressSession,
-  subjectBills,
-  topicProfile,
-} from './topics.ts';
+import { formatBillIdLabel, formatCongressFilter, formatCongressSession } from '../utils/civicPrimitives.ts';
+import { buildOfficialTermDossier } from './topics.ts';
 import { createAtlas } from '../utils/graphKernel.ts';
 import { duckDbTableFilter } from '../utils/ddkBridge.ts';
 
@@ -96,60 +91,23 @@ test('Rank exact labels before prefixes, group only after scheme filtering and r
   assert.equal(atlas.exact('a')[0].related.length, 0);
 });
 
-test('Count each bill once for exact subjects and preserve partial coverage and cross-vocabulary scope', async () => {
-  const bills = [
-    { bill_id: '118-hr-1', subjects: ['Medicare', 'Medicare'] },
-    { bill_id: '118-hr-1', subjects: ['Medicare'] },
-    { bill_id: '119-s-1', subjects: ['Medicare payments'] },
-    { bill_id: '119-s-2', subjects: ['Medicare'] },
-  ];
-  const result = subjectBills(bills, new Set(['Medicare']));
-  assert.equal(result.count, 2);
-  assert.deepEqual(result.groups.map(([n]) => n), [119, 118]);
-  const page = await topicProfile(atlas.exact('  Medicare  '), 'legal', async () => bills);
-  assert.deepEqual(page.stats.map(stat => stat.value), ['2', '2', '2']);
-  assert.match(page.stats[1].scopeNote!, /Partial archive/);
-  assert.equal(page.stats[2].scopeNote, '1 across vocabularies');
+test('An official term lists its definitions and related terms, and names its topic page', () => {
+  const page = buildOfficialTermDossier(atlas.exact('  Medicare  '), 'legal', 'medicare');
+  assert.deepEqual(page.stats.map((stat) => stat.value), ['2', '2']);
+  assert.equal(page.topicSlug, 'medicare');
   assert.equal(page.tables.at(-1)?.rows[1].cellDestinations?.term.kind, 'none');
-  assert.equal(duckDbTableFilter(page.ddkTables.at(-1)!), "WHERE list_contains(subjects, 'Medicare')");
+  assert.equal(buildOfficialTermDossier(atlas.exact('Medicare'), 'legal').archetypeLabel, 'Official term');
+});
 
-  // Verify Congress, bill count, and sample bill cells are all clickable links
+test('Congress and bill numbers read as people write them', () => {
   assert.equal(formatCongressSession(119), '119th Congress (2025–2026)');
   assert.equal(formatCongressFilter(101), '101st Congress');
   assert.equal(formatBillIdLabel('119-s-2'), 'S. 2');
-  const byCong = page.tables.find((t) => t.id === 'topic-bills')!;
-  assert.equal(byCong.rows[0].cells.congress, '119th Congress (2025–2026)');
-  assert.equal(byCong.rows[0].cells.example, 'S. 2');
-  assert.equal(byCong.rows[0].cellDestinations?.congress?.kind, 'dashboard');
-  assert.equal(byCong.rows[0].cellDestinations?.count?.kind, 'dashboard');
-  assert.equal(byCong.rows[0].cellDestinations?.example?.kind, 'archetype');
-  assert.equal(
-    byCong.rows[0].cellDestinations?.example?.kind === 'archetype'
-      ? byCong.rows[0].cellDestinations.example.archetype
-      : null,
-    'bill-diff'
-  );
-  const recentTbl = page.tables.find((t) => t.id === 'topic-recent-bills')!;
-  assert.equal(recentTbl.rows.length, 2);
-  assert.equal(recentTbl.rows[0].cellDestinations?.bill?.kind, 'archetype');
-  assert.equal(recentTbl.rows[0].cellDestinations?.title?.kind, 'archetype');
 });
 
-test('The newest bill of a Congress leads the recent list, wherever it sits in the file', async () => {
-  const bills = Array.from({ length: 300 }, (_, i) => ({ bill_id: `119-hr-${i + 1}`, subjects: ['Medicare'] }));
-  const dateOf = (id: string) => (id === '119-hr-300' ? '2026-12-18' : '2025-03-01');
-  const page = await topicProfile(atlas.exact('Medicare'), 'legal', async () => bills, async (ids) =>
-    new Map(ids.map((id) => [id, { title: 'A bill', latestActionDate: dateOf(id) }]))
-  );
-  const recent = page.tables.find((t) => t.id === 'topic-recent-bills')!;
-  assert.equal(recent.rows[0].id, 'recent-119-hr-300');
-});
-
-test('Escape text in executable subject filters, keep descriptive hints inert, and distinguish failed reads from zero', async () => {
-  const page = await topicProfile(atlas.exact('d'), 'legal', async () => []);
-  assert.equal(page.tables[1].fetchFailed, true);
-  assert.equal(page.stats.length, 1);
-  assert.equal(duckDbTableFilter(page.ddkTables.at(-1)!), "WHERE list_contains(subjects, 'Children''s health')");
+test('Escape text in executable filters and keep descriptive hints inert', () => {
+  const quoted = buildOfficialTermDossier([{ ...atlas.exact('d')[0], resource: "child's" }], 'legal');
+  assert.equal(duckDbTableFilter(quoted.ddkTables[0]), "WHERE resource IN ('child''s')");
   assert.equal(duckDbTableFilter({ tableName: 'x', plainRole: '', filterHint: 'Published labels\nLIMIT 1' }), '-- Published labels LIMIT 1');
 });
 

@@ -2,7 +2,7 @@ import type { LiveActivityItem } from '../../../types/entities.ts';
 import { asString as str } from '../../../utils/civicPrimitives.ts';
 import { composeOfficialSourceLink } from '../../../utils/officialUrlComposer.ts';
 import { reportedYes } from '../../dashboardSources.ts';
-import { joinNamesUpTo } from '../../joinNames.ts';
+import { joinNamesUpTo } from '../../../utils/joinNames.ts';
 import {
   clipActivityText,
   compareDescDate,
