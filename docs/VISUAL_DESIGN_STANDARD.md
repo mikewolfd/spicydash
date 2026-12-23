@@ -158,10 +158,11 @@ History: measured across `src/` and 116 live browser page views before this stan
 | `text-lg` (`--text-lg`) | **18px** (`1.125rem`) | `1.35` (`24px`) | `-0.01em` | `600` | Card titles, `h3` subsection headers, drawer section headings |
 | `text-xl` (`--text-xl`) | **22px** (`1.375rem`) | `1.25` (`28px`) | `-0.015em` | `600` | Major section `h2` headings, standard `StatTile` headline values |
 | `text-2xl` (`--text-2xl`) | **28px** (`1.75rem`) | `1.18` (`33px`) | `-0.02em` | `600` | Phone (`<768px`) page `h1` headings, featured KPI figures |
-| `text-3xl` (`--text-3xl`) | **36px** (`2.25rem`) | `1.12` (`40px`) | `-0.025em` | `600` | Desktop (`≥768px`) primary page `h1` & homepage hero headline |
+| `text-3xl` (`--text-3xl`) | **36px** (`2.25rem`) | `1.12` (`40px`) | `-0.025em` | `600` | Desktop (`≥768px`) primary page `h1`; homepage hero headline on phones |
+| `text-hero` (`--text-hero`) | **56px** (`3.5rem`) | `1.04` (`58px`) | `0` | `400` | Homepage hero headline from `640px` up, and nothing else |
 
 ### 4.2 Typography Rules
-- **`VIS-09` `[SCRIPT]` — 7-Step Scale & 12px Floor:** Only the 7 Tailwind text size classes (`text-xs`, `text-sm`, `text-base`, `text-lg`, `text-xl`, `text-2xl`, `text-3xl`) are permitted. `text-4xl`+, `text-[...]`, and SVG `fontSize` outside `{12, 14}` are prohibited. Verified both statically and in headless Chromium (zero rendered text `< 12px`, rendered sizes strictly in `{12, 14, 16, 18, 22, 28, 36}`).
+- **`VIS-09` `[SCRIPT]` — 7-Step Scale & 12px Floor:** Only the 7 Tailwind text size classes (`text-xs`, `text-sm`, `text-base`, `text-lg`, `text-xl`, `text-2xl`, `text-3xl`) are permitted, plus `text-hero` in `HomeHeroSection.tsx` alone. `text-4xl`+, `text-[...]`, and SVG `fontSize` outside `{12, 14}` are prohibited. Verified both statically and in headless Chromium (zero rendered text `< 12px`, rendered sizes strictly in `{12, 14, 16, 18, 22, 28, 36}`, and `56` for the homepage `h1`).
 - **`VIS-10` `[SCRIPT]` — No Uppercase Labels or Expanded Tracking Anywhere:** `uppercase`, `tracking-wide`, `tracking-wider`, `tracking-widest`, and `text-transform: uppercase` are prohibited across the codebase. Section kickers, table headers, badges, and category labels SHALL use **sentence case** with normal tracking (`0`). Delete any kicker that merely repeats its heading.
 - **`VIS-11` `[REVIEW]` — Strict Font-Family Assignment:**
   - **`Fraunces` (`font-serif`)**: ONLY page `h1`, major section `h2`, dossier/topic/dashboard titles, and homepage hero headline.
@@ -294,7 +295,7 @@ History: measured across `src/` and 116 live browser page views before this stan
   - Every SVG text label passes a `6px` bounding-box clearance check against neighboring bar labels, trend-line labels, and axis borders. Verified in Chromium by `scripts/check-visual.ts` (zero overlapping `<text>` bounding boxes inside any `<svg>`).
   - Any value suppressed from static SVG paint due to collision MUST still be readable without hovering: populate the chart's inspector strip by default (selecting the latest or highlighted period on initial load, with prev/next or tap selection) AND provide a clean accessible data summary/table toggle underneath.
   - Copy like `"Hover over a year"` SHALL NOT appear on touch screens (use device-neutral copy such as `"Select a period to inspect breakdown"`).
-- **`VIS-36` `[REVIEW]` — Narrow-Screen Chart Scroll Cue (Zero Gradients):** Wide charts on `<768px` render inside a focusable `overflow-x-auto rounded-lg border border-line bg-paper` frame with a visible non-gradient scroll cue (`Scroll chart horizontally →`, hidden once scrolled to end or when chart fits) and crisp `border-r-2 border-line-strong` edge cue while scrollable.
+- **`VIS-36` `[REVIEW]` — Narrow-Screen Chart Scroll Cue (Zero Gradients):** Wide charts on `<768px` render inside a focusable `overflow-x-auto` frame, without a border or background of its own because it already sits in a card (`VIS-16`), with a visible non-gradient scroll cue (`Scroll chart horizontally →`, hidden once scrolled to end or when chart fits) and crisp `border-r-2 border-line-strong` edge cue while scrollable.
 
 ---
 

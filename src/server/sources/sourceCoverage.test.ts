@@ -116,6 +116,15 @@ describe('the date a copy was published', () => {
 });
 
 describe('sources service', () => {
+  it('answers in time, and says which dates are still being counted', async () => {
+    const { sources } = await getSourcesIndex(0);
+    const states = sources.map((s) => s.dateState);
+    assert.ok(states.includes('counting'));
+    assert.ok(!states.includes('dated'));
+    const later = await getSourcesIndex();
+    assert.ok(later.sources.every((s) => s.dateState !== 'counting'));
+  });
+
   it('gives each source its own state, so one bad file does not fail the page', async () => {
     const { sources } = await getSourcesIndex();
     assert.equal(sources.length, SOURCE_GUIDES.length);

@@ -26,7 +26,7 @@ export const RECORD_TYPE_LABELS: Record<EntityArchetypeId, RecordTypeLabel> = {
     plural: 'universities, hospitals and research centers',
   },
   'federal-agency': { singular: 'federal agency', plural: 'federal agencies' },
-  'foreign-principal': { singular: 'foreign principal', plural: 'foreign principals' },
+  'foreign-principal': { singular: 'foreign client or U.S. agent', plural: 'foreign clients and U.S. agents' },
   'congressional-committee': { singular: 'congressional committee', plural: 'congressional committees' },
   'popular-act': { singular: 'federal law', plural: 'federal laws' },
   'usc-section': { singular: 'U.S. Code section', plural: 'U.S. Code sections' },

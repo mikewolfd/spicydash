@@ -6,6 +6,7 @@ import {
   isPlainLeftClick,
 } from '../../utils/destinationModel';
 import { formatDashboardCard } from '../../utils/homepageFormatting';
+import { CardChart } from '../blocks/charts/CardChart';
 import { CardInsight } from '../ui/CardInsight';
 
 interface HomeDashboardCardProps {
@@ -22,6 +23,7 @@ export function HomeDashboardCard({
   const visual = getPillarVisual(insight.pillar);
   const PillarIcon = visual.Icon;
   const card = formatDashboardCard(insight);
+  const hasFinding = insight.dataSource === 'live' && insight.cardHeadline.trim() !== '';
   const href = buildDestinationHref({
     kind: 'dashboard',
     insightId: insight.id,
@@ -58,13 +60,14 @@ export function HomeDashboardCard({
 
         <CardInsight insight={insight} shownText={[card.heading, card.detail]} />
 
-        <p className="mt-2 text-xs leading-relaxed text-ink-secondary">
-          {card.detail}
-        </p>
+        {!hasFinding && (
+          <p className="mt-2 text-sm leading-relaxed text-ink-secondary">{card.detail}</p>
+        )}
+        {hasFinding && <CardChart chart={insight.comparisonChart} />}
       </div>
 
       {card.sourceAndPeriod && (
-        <div className="mt-4 pt-3 border-t border-line-subtle text-xs leading-snug text-ink-muted">
+        <div className="mt-4 pt-3 border-t border-line-subtle text-xs leading-snug text-ink-muted line-clamp-2">
           {card.sourceAndPeriod}
         </div>
       )}

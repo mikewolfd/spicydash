@@ -136,20 +136,17 @@ function renderBubbleGridAndAxes(params: {
             fill="var(--color-ink-muted)"
             className="font-sans"
           >
-            {quadrantLabels.topLeft}
+            {`Upper left: ${quadrantLabels.topLeft.charAt(0).toLowerCase()}${quadrantLabels.topLeft.slice(1)}`}
           </text>
           <text
             x={padL + plotW - 6}
-            y={padT + plotH - 8}
+            y={padT - 8}
             textAnchor="end"
             fontSize="12"
             fill="var(--color-ink-muted)"
-            stroke="var(--color-paper)"
-            strokeWidth={4}
-            paintOrder="stroke"
             className="font-sans"
           >
-            {quadrantLabels.bottomRight}
+            {`Lower right: ${quadrantLabels.bottomRight.charAt(0).toLowerCase()}${quadrantLabels.bottomRight.slice(1)}`}
           </text>
         </>
       )}

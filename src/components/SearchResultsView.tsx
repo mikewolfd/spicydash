@@ -8,6 +8,7 @@ import { buildSearchNextQuestions } from '../utils/pageNextQuestions';
 import { SearchBar } from './SearchBar';
 import { SearchDashboardsSection } from './search/SearchDashboardsSection';
 import { SearchDirectoryMatchesSection } from './search/SearchDirectoryMatchesSection';
+import { SearchStart } from './search/SearchStart';
 import { AsyncState } from './ui/AsyncState';
 import { Breadcrumb } from './ui/Breadcrumb';
 import { Button } from './ui/Button';
@@ -158,6 +159,7 @@ export function SearchResultsView({
   const prioritizeTopics = matchingTopics.length > 0 && trimmedQuery.split(/\s+/).length >= 2;
   // A record type filter covers records only, so topics and dashboards step aside
   const showDashboards =
+    trimmedQuery !== '' &&
     !searchLoading &&
     !searchError &&
     activeTypeFilter === 'all' &&
@@ -247,7 +249,7 @@ export function SearchResultsView({
           )}
         </div>
 
-        <div className="min-h-screen">
+        <div className={trimmedQuery ? 'min-h-screen' : undefined}>
         <SearchResultsNotices
           correction={results.correction}
           aliasNote={results.aliasNote}
@@ -281,10 +283,13 @@ export function SearchResultsView({
           </div>
         )}
 
+        {!trimmedQuery && <SearchStart dashboardCount={insights.length} />}
+
         {prioritizeTopics && dashboardsSection}
 
         {!searchError && liveMatches.length > 0 && (
           <SearchDirectoryMatchesSection
+            query={trimmedQuery}
             liveMatches={liveMatches}
             filteredLiveMatches={results.filteredLiveMatches}
             paginatedLiveMatches={results.paginatedLiveMatches}

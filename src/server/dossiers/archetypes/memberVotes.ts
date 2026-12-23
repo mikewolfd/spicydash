@@ -161,7 +161,13 @@ export function transformMemberVotes(
     ],
     rows: votes.slice(0, VOTES_SHOWN).map(buildVoteRow),
   };
-  return { stats: votes.length > 0 ? buildStats(votes) : [], table };
+  const countPosition = (position: string) =>
+    votes.filter((v) => s(v.position_normalized) === position).length;
+  return {
+    stats: votes.length > 0 ? buildStats(votes) : [],
+    positions: { yes: countPosition('yea'), no: countPosition('nay'), missed: countPosition('not_voting') },
+    table,
+  };
 }
 
 /**

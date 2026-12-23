@@ -1,9 +1,11 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { SourceLink } from '../ActionDestination';
 
 export interface CellSourceToggleProps {
   link: { url: string; label: string };
   val: string;
+  /** A second line that belongs to the value, so it stays above the source control. */
+  subtext?: ReactNode;
   mono?: boolean;
   rowContext?: string;
   rowNumber?: number;
@@ -17,6 +19,7 @@ export interface CellSourceToggleProps {
 export function CellSourceToggle({
   link,
   val,
+  subtext,
   mono = false,
   rowContext,
   rowNumber,
@@ -35,6 +38,7 @@ export function CellSourceToggle({
   return (
     <span className="inline-flex flex-col items-start gap-0.5">
       <span className={mono ? 'font-mono text-ink' : 'text-ink'}>{val}</span>
+      {subtext}
       {open ? (
         <span className="inline-flex flex-wrap items-center gap-2 text-xs">
           <SourceLink link={link} text={`View source (${val})`} accent={mono} />

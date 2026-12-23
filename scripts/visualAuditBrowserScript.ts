@@ -154,7 +154,9 @@ function auditText(el: Element, cs: CSSStyleDeclaration, isSvgText: boolean, sta
   if (Number.isFinite(size)) {
     state.fontSizes.add(Math.round(size));
     if (size < 11.9) report('text-under-12px', `${size}px ${describeElement(el)}`);
-    if (!isNearAny(size, [12, 14, 16, 18, 22, 28, 36], 0.5)) report('font-size-off-scale', `${size}px ${describeElement(el)}`);
+    // 56px is the homepage headline only (VIS-09)
+    const isHero = isNearAny(size, [56], 0.5) && el.closest('h1') !== null;
+    if (!isHero && !isNearAny(size, [12, 14, 16, 18, 22, 28, 36], 0.5)) report('font-size-off-scale', `${size}px ${describeElement(el)}`);
   }
   const colorText = isSvgText ? cs.fill : cs.color;
   if (isSvgText && colorText === 'none') return;

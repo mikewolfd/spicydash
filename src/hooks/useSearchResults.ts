@@ -33,14 +33,13 @@ export interface UseSearchResultsOptions {
 function buildSearchHeadingText(args: {
   trimmedQuery: string;
   isTooShort: boolean;
-  insightCount: number;
   searchError: string | null;
   searchLoading: boolean;
   typeFilterLabel: string | null;
   hasResults: boolean;
 }): string {
   const quoted = `“${args.trimmedQuery}”`;
-  if (!args.trimmedQuery) return `Browse ${args.insightCount} research dashboards`;
+  if (!args.trimmedQuery) return 'Search public records';
   if (args.isTooShort) return 'Type at least two characters';
   if (args.searchError) return 'Search unavailable';
   if (args.searchLoading) return `Searching public records for ${quoted}…`;
@@ -173,7 +172,6 @@ export function useSearchResults(
   const headingText = buildSearchHeadingText({
     trimmedQuery,
     isTooShort,
-    insightCount: insights.length,
     searchError: error?.userMessage ?? null,
     searchLoading,
     typeFilterLabel: activeBucket?.label ?? null,

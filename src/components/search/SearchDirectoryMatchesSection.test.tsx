@@ -51,6 +51,7 @@ describe('SearchDirectoryMatchesSection duplicate corporate grouping (L5)', () =
     const opened: string[] = [];
     render(
       <SearchDirectoryMatchesSection
+        query="acme"
         liveMatches={RAYTHEON_MATCHES}
         filteredLiveMatches={RAYTHEON_MATCHES}
         paginatedLiveMatches={RAYTHEON_MATCHES}
@@ -99,6 +100,7 @@ describe('SearchDirectoryMatchesSection linked records', () => {
     const { SearchDirectoryMatchesSection } = await import('./SearchDirectoryMatchesSection');
     return render(
       <SearchDirectoryMatchesSection
+        query="acme"
         liveMatches={matches}
         filteredLiveMatches={matches}
         paginatedLiveMatches={matches}

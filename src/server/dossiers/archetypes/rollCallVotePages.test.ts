@@ -62,7 +62,7 @@ describe('voting record of a member', () => {
     roll('119-house-1-145', '2025-05-22'),
     roll('119-house-1-146', '2025-05-22', { conflict_count: 1n }),
   ];
-  const { stats, table } = transformMemberVotes(
+  const { stats, table, positions } = transformMemberVotes(
     [
       position('118-house-1-20', 'yea', 'Aye'),
       position('119-house-1-145', 'nay', 'Nay'),
@@ -72,6 +72,11 @@ describe('voting record of a member', () => {
     rolls
   );
   const stat = (label: string) => stats.find((x) => x.label === label);
+
+  it('counts yes, no and missed votes', () => {
+    // The vote for Speaker names a person, so it is neither a yes nor a no
+    assert.deepEqual(positions, { yes: 1, no: 1, missed: 1 });
+  });
 
   it('orders by the day of the vote and puts positions in plain words', () => {
     assert.deepEqual(table.rows.map((r) => r.cells.position), ['Did not vote', 'No', 'Voted for Jeffries', 'Yes']);

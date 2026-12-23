@@ -7,6 +7,9 @@ import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
 import { ExternalLink } from '../ui/ExternalLink';
 
+/** Roles that only say the row count is a row count. */
+const UNINFORMATIVE_ROLE_RE = /^total row count for this source table\.?$/i;
+
 interface CatalogTablesBlockProps {
   tables: DdkTableRef[];
   liveDdkIndex: LiveDdkIndex | null;
@@ -18,7 +21,9 @@ export function CatalogTablesBlock({
   liveDdkIndex,
   onOpenCatalogDrawer,
 }: CatalogTablesBlockProps) {
-  if (tables.length === 0) return null;
+  // A dashboard built from two reports can name the same table twice
+  const listed = [...new Map([...tables].reverse().map((t) => [t.tableName, t])).values()].reverse();
+  if (listed.length === 0) return null;
 
   return (
     <Card as="section">
@@ -34,46 +39,42 @@ export function CatalogTablesBlock({
         Open a query to inspect the underlying public files or calculate full totals.
       </p>
 
-      <ul className="mt-4 divide-y divide-line-subtle">
-        {tables.map((t) => {
+      <ul className={`mt-4 grid grid-cols-1 gap-x-10 ${listed.length > 1 ? 'lg:grid-cols-2' : ''}`}>
+        {listed.map((t) => {
           const live = liveDdkIndex?.byTableName[t.tableName];
           const guide = findSourceGuideForTable(t.tableName);
           const displayTitle = formatHumanSourceTableName(t.tableName);
           return (
             <li
               key={t.tableName}
-              className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 py-3 first:pt-1 last:pb-0"
+              className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 border-t border-line-subtle py-3"
             >
               <div className="min-w-0">
                 <div className="text-sm font-semibold text-ink leading-snug">
                   {displayTitle}
                 </div>
-                <div className="mt-0.5 text-xs text-ink-secondary">
-                  {t.plainRole}
+                {!UNINFORMATIVE_ROLE_RE.test(t.plainRole) && (
+                  <div className="mt-0.5 text-xs text-ink-secondary">{t.plainRole}</div>
+                )}
+                <div className="mt-0.5 flex flex-wrap items-center gap-x-3 text-xs text-ink-muted">
+                  {live && !/^(All|Last) [\d,]+ /.test(t.plainRole) && (
+                    <span>
+                      <span className="font-mono tabular-nums">
+                        {live.rowCount.toLocaleString('en-US')}
+                      </span>{' '}
+                      {live.rowCount === 1 ? 'row' : 'rows'}
+                    </span>
+                  )}
+                  {guide && (
+                    <a
+                      href={`#/source/${guide.id}`}
+                      aria-label={`Dates and known limits of ${displayTitle}`}
+                      className="inline-flex min-h-11 sm:min-h-6 items-center font-semibold text-link hover:underline underline-offset-2"
+                    >
+                      Dates and known limits
+                    </a>
+                  )}
                 </div>
-                {live && (
-                  <div className="mt-0.5 text-xs text-ink-muted">
-                    {!/^(All|Last) [\d,]+ /.test(t.plainRole) && (
-                      <>
-                        <span className="font-mono tabular-nums">
-                          {live.rowCount.toLocaleString('en-US')}
-                        </span>{' '}
-                        rows ·{' '}
-                      </>
-                    )}
-                    <span className="font-mono tabular-nums">{live.fileCount}</span>{' '}
-                    {live.fileCount === 1 ? 'file' : 'files'}
-                  </div>
-                )}
-                {guide && (
-                  <a
-                    href={`#/source/${guide.id}`}
-                    aria-label={`Dates and known limits of ${displayTitle}`}
-                    className="mt-1 inline-flex min-h-11 sm:min-h-6 items-center text-xs font-semibold text-link hover:underline underline-offset-2"
-                  >
-                    Dates and known limits
-                  </a>
-                )}
               </div>
               <Button
                 variant="secondary"

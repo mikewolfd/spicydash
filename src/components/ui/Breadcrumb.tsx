@@ -18,13 +18,13 @@ export function Breadcrumb({ items, className = '' }: BreadcrumbProps) {
       aria-label="Breadcrumb"
       className={`min-w-0 text-xs sm:text-sm text-ink-secondary ${className}`.trim()}
     >
-      <ol className="flex flex-wrap items-center gap-x-1.5 gap-y-1 min-w-0">
+      <ol className="flex items-center gap-x-1.5 min-w-0">
         {items.map((item, idx) => {
           const isLast = idx === items.length - 1;
           return (
             <li
               key={`${item.label}-${idx}`}
-              className="inline-flex min-w-0 items-center gap-1.5"
+              className={`inline-flex items-center gap-1.5 ${isLast ? 'min-w-0' : 'shrink-0'}`}
             >
               {idx > 0 && (
                 <span aria-hidden="true" className="text-ink-muted select-none">
@@ -34,7 +34,8 @@ export function Breadcrumb({ items, className = '' }: BreadcrumbProps) {
               {isLast ? (
                 <span
                   aria-current="page"
-                  className="font-medium text-ink break-words min-w-0"
+                  title={item.label}
+                  className="min-w-0 truncate font-medium text-ink"
                 >
                   {item.label}
                 </span>

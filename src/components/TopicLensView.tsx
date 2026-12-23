@@ -1,10 +1,12 @@
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { ArrowRight } from 'lucide-react';
 import { useTopicBriefing } from '../hooks/useTopicBriefing';
 import type { TopicBriefingPayload, TopicLens } from '../types/entities';
 import { buildDestinationHref } from '../utils/destinationModel';
 import { formatUsdCompact } from '../utils/formatters';
 import { formatHumanSourceTableName } from '../utils/homepageFormatting';
+import { BarList } from './blocks/charts/BarList';
+import { ColumnChart } from './blocks/charts/ColumnChart';
 import { DataTableBlock } from './blocks/DataTableBlock';
 import { NotFoundView } from './NotFoundView';
 import { PageToolbar, type PageSearchProps } from './PageToolbar';
@@ -12,6 +14,8 @@ import { AsyncState } from './ui/AsyncState';
 import { Breadcrumb } from './ui/Breadcrumb';
 import { NextQuestions } from './ui/NextQuestions';
 import { ShowTheData } from './ui/ShowTheData';
+import { StatGrid } from './ui/StatGrid';
+import { StatTile } from './ui/StatTile';
 
 const BILLS_SOURCE_TABLE = 'congress_bills';
 
@@ -31,11 +35,6 @@ function pluralize(count: number, singular: string): string {
 
 function CongressTrendChart({ briefing }: { briefing: TopicBriefingPayload }) {
   const trend = briefing.congressTrend;
-  const defaultIdx = Math.max(0, trend.length - 1);
-  const [selectedCongress, setSelectedCongress] = useState<number>(
-    trend[defaultIdx]?.congress ?? briefing.currentCongress
-  );
-
   if (trend.length === 0) {
     return (
       <p className="text-sm text-ink-secondary">
@@ -43,22 +42,13 @@ function CongressTrendChart({ briefing }: { briefing: TopicBriefingPayload }) {
       </p>
     );
   }
-  const maxBills = Math.max(1, ...trend.map((p) => p.billCount));
-  let peakIdx = 0;
-  for (let i = 1; i < trend.length; i += 1) {
-    if (trend[i].billCount > trend[peakIdx].billCount) peakIdx = i;
-  }
-  const activePoint =
-    trend.find((p) => p.congress === selectedCongress) ?? trend[defaultIdx];
-  const lastIdx = trend.length - 1;
-
   return (
     <section
       aria-labelledby="topic-trend-heading"
       className="rounded-lg border border-line bg-card p-5"
     >
       <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-1">
-        <h2 id="topic-trend-heading" className="text-base font-semibold text-ink">
+        <h2 id="topic-trend-heading" className="font-editorial text-xl font-semibold text-ink">
           Bills by Congress ({briefing.congressSpan})
         </h2>
         <span className="text-xs text-ink-secondary">
@@ -66,81 +56,19 @@ function CongressTrendChart({ briefing }: { briefing: TopicBriefingPayload }) {
           {briefing.updatedDate && ` · Updated ${briefing.updatedDate}`}
         </span>
       </div>
-      <div
-        role="status"
-        aria-live="polite"
-        data-testid="topic-trend-readout"
-        className="mt-2.5 flex flex-wrap items-baseline justify-between gap-2 rounded-md border border-line-subtle bg-subtle px-3 py-2 text-xs"
-      >
-        <span className="font-semibold text-ink tabular-nums">
-          {activePoint.label} Congress: {pluralize(activePoint.billCount, 'bill')}
-          {activePoint.congress === briefing.currentCongress ? ' so far' : ''}
-        </span>
-        <span className="text-ink-secondary">Choose a bar to see its count</span>
-      </div>
-      <div
-        role="group"
-        aria-label={`Bar chart showing ${briefing.name} bill counts from ${trend[0]?.label} through ${trend[lastIdx]?.label} Congress`}
-        className="mt-4 grid grid-flow-col auto-cols-fr items-end gap-0.5 sm:gap-2 h-40 pt-5"
-      >
-        {trend.map((pt, idx) => {
-          const pct = pt.billCount > 0 ? Math.max(4, Math.round((pt.billCount / maxBills) * 100)) : 0;
-          const isCurrent = pt.congress === briefing.currentCongress;
-          const isSelected = pt.congress === activePoint.congress;
-          // Next to the last bar, the number of the peak has no room of its own; the readout above has it
-          const showMobileValue = idx === lastIdx || (idx === peakIdx && lastIdx - peakIdx > 1);
-          const mobileAxisStep = Math.max(1, Math.ceil(trend.length / 4));
-          const showMobileAxis = idx === 0 || idx === lastIdx || idx % mobileAxisStep === 0;
-          return (
-            <div
-              key={pt.congress}
-              className="flex flex-col items-center justify-end h-full min-w-0"
-            >
-              <span
-                data-chart-value-label="true"
-                aria-hidden="true"
-                className={`${
-                  showMobileValue ? 'block' : 'hidden sm:block'
-                } text-xs font-medium tabular-nums mb-1 leading-none whitespace-nowrap ${
-                  isSelected ? 'text-ink font-semibold' : 'text-ink-secondary'
-                }`}
-              >
-                {pt.billCount > 0 ? pt.billCount.toLocaleString('en-US') : '0'}
-              </span>
-              <button
-                type="button"
-                aria-pressed={isSelected}
-                aria-label={`${pt.label} Congress: ${pluralize(pt.billCount, 'bill')}`}
-                onClick={() => setSelectedCongress(pt.congress)}
-                className="group w-full flex-1 flex flex-col items-center justify-end min-w-0 cursor-pointer rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-link"
-              >
-                <span className="w-full flex-1 flex items-end">
-                  <span
-                    className={`block w-full rounded-t-sm transition-colors ${
-                      isSelected
-                        ? 'bg-link'
-                        : isCurrent
-                          ? 'bg-link/80'
-                          : 'bg-accent-line group-hover:bg-link/60'
-                    }`}
-                    style={{ height: `${pct}%`, minHeight: pt.billCount > 0 ? '4px' : '1px' }}
-                  />
-                </span>
-                <span
-                  data-chart-axis-label="true"
-                  className={`${
-                    showMobileAxis ? 'block' : 'hidden sm:block'
-                  } mt-1.5 text-xs tabular-nums whitespace-nowrap ${
-                    isSelected || isCurrent ? 'font-semibold text-ink' : 'text-ink-secondary'
-                  }`}
-                >
-                  {pt.label}
-                </span>
-              </button>
-            </div>
-          );
-        })}
-      </div>
+      <ColumnChart
+        readoutTestId="topic-trend-readout"
+        ariaLabel={`Bar chart showing ${briefing.name} bill counts from ${trend[0].label} through ${trend[trend.length - 1].label} Congress`}
+        columns={trend.map((pt) => ({
+          id: String(pt.congress),
+          label: pt.label,
+          value: pt.billCount,
+          valueLabel: pt.billCount.toLocaleString('en-US'),
+          reading: `${pt.label} Congress: ${pluralize(pt.billCount, 'bill')}${
+            pt.congress === briefing.currentCongress ? ' so far' : ''
+          }`,
+        }))}
+      />
     </section>
   );
 }
@@ -166,7 +94,7 @@ function RankedActorsCard({
   const maxCount = Math.max(1, ...actors.map((a) => a.count));
   return (
     <section className="rounded-lg border border-line bg-card p-5">
-      <h2 className="text-base font-semibold text-ink">{heading}</h2>
+      <h2 className="font-editorial text-xl font-semibold text-ink">{heading}</h2>
       <ul className="mt-3 space-y-2.5">
         {actors.map((actor) => {
           const pct = Math.max(4, Math.round((actor.count / maxCount) * 100));
@@ -315,31 +243,20 @@ function buildLobbyingHref(issueCodes: string[]): string | undefined {
 function TopicBriefingBody({ briefing }: { briefing: TopicBriefingPayload }) {
   return (
     <>
-      <dl className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        {briefing.stats.map((stat) => (
-          <div
-            key={stat.label}
-            className="rounded-lg border border-line bg-card px-4 py-3"
-          >
-            <dt className="text-xs font-medium text-ink-secondary">
-              {stat.label}
-            </dt>
-            <dd className="mt-0.5 text-xl font-semibold text-ink tabular-nums">
-              {stat.value}
-              {stat.unit && (
-                <span className="block mt-0.5 text-xs font-normal text-ink-secondary">
-                  {stat.unit}
-                </span>
-              )}
-            </dd>
-            {[stat.plainNote, stat.scopeNote].filter(Boolean).map((note) => (
-              <dd key={note} className="mt-1 text-xs text-ink-secondary leading-relaxed">
-                {note}
-              </dd>
-            ))}
-          </div>
-        ))}
-      </dl>
+      <section aria-label="Topic in numbers">
+        <StatGrid>
+          {briefing.stats.map((stat) => (
+            <StatTile
+              key={stat.label}
+              label={stat.label}
+              value={stat.value}
+              unit={stat.unit}
+              sublabel={stat.plainNote}
+              scopeNote={stat.scopeNote}
+            />
+          ))}
+        </StatGrid>
+      </section>
 
       <CongressTrendChart briefing={briefing} />
 
@@ -361,7 +278,7 @@ function TopicBriefingBody({ briefing }: { briefing: TopicBriefingPayload }) {
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         {briefing.agencies.length > 0 ? (
           <section className="rounded-lg border border-line bg-card p-5">
-            <h2 className="text-base font-semibold text-ink">
+            <h2 className="font-editorial text-xl font-semibold text-ink">
               Federal agencies involved
             </h2>
             <ul className="mt-3 divide-y divide-line">
@@ -392,14 +309,27 @@ function TopicBriefingBody({ briefing }: { briefing: TopicBriefingPayload }) {
 
         {briefing.lobbyingSummary ? (
           <section className="rounded-lg border border-line bg-card p-5">
-            <h2 className="text-base font-semibold text-ink">
+            <h2 className="font-editorial text-xl font-semibold text-ink">
               Lobbying disclosures
             </h2>
-            <p className="mt-2 text-lg font-semibold text-ink tabular-nums">
-              {formatUsdCompact(briefing.lobbyingSummary.inHouseExpensesUsd)} in-house expenses ·{' '}
-              {formatUsdCompact(briefing.lobbyingSummary.firmIncomeUsd)} firm income
-            </p>
-            <p className="mt-1 text-sm text-ink-secondary">
+            <BarList
+              className="mt-3"
+              bars={[
+                {
+                  id: 'in-house',
+                  label: 'In-house expenses',
+                  value: briefing.lobbyingSummary.inHouseExpensesUsd,
+                  valueLabel: formatUsdCompact(briefing.lobbyingSummary.inHouseExpensesUsd),
+                },
+                {
+                  id: 'firms',
+                  label: 'Income of outside firms',
+                  value: briefing.lobbyingSummary.firmIncomeUsd,
+                  valueLabel: formatUsdCompact(briefing.lobbyingSummary.firmIncomeUsd),
+                },
+              ]}
+            />
+            <p className="mt-3 text-sm text-ink-secondary">
               Two separate totals: in-house expenses can include fees paid to outside firms, so do
               not add them. Covers {pluralize(briefing.lobbyingSummary.issueCount, 'lobbying issue')}{' '}
               that match this topic.
@@ -423,7 +353,7 @@ function TopicBriefingBody({ briefing }: { briefing: TopicBriefingPayload }) {
         <section aria-labelledby="topic-dashboards-heading" className="space-y-3">
           <h2
             id="topic-dashboards-heading"
-            className="text-base font-semibold text-ink"
+            className="font-editorial text-xl font-semibold text-ink"
           >
             Related dashboards
           </h2>
