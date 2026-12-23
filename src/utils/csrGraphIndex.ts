@@ -50,6 +50,31 @@ export interface CsrGraphIndex {
   getNodeById(id: string): GraphNodeSummary | null;
 }
 
+/** The answer for a record that no relationship names. */
+export function emptyNeighborhood(
+  key: string,
+  hubDegreeThreshold = DEFAULT_HUB_DEGREE_THRESHOLD
+): GraphNeighborhoodAnalysis {
+  return {
+    found: false,
+    anchor: { id: key, label: key, kind: 'unknown', degree: 0 },
+    narrativeHighlight: 'This record has no connections that we know of.',
+    summary: {
+      directConnections: 0,
+      weightedPartnersCount: 0,
+      multiBridgePartnersCount: 0,
+      closedTrianglesCount: 0,
+      keystoneCount: 0,
+      scannedNeighbors: 0,
+      skippedSuperHubs: 0,
+      hubDegreeThreshold,
+    },
+    clusters: [],
+    strongestLinks: [],
+    keystoneBridges: [],
+  };
+}
+
 function countDistinctNeighbors(offsets: Int32Array, neighbors: Int32Array): Int32Array {
   const nodeCount = offsets.length - 1;
   const degrees = new Int32Array(nodeCount);
@@ -389,25 +414,7 @@ export function buildCsrGraphIndex(
       const maxKeystones = Math.max(3, Math.min(10, opts?.maxKeystones ?? 6));
       const startIdx = resolveIdx(nodeQuery);
       if (startIdx < 0) {
-        return {
-          found: false,
-          anchor: { id: nodeQuery, label: nodeQuery, kind: 'unknown', degree: 0 },
-          narrativeHighlight:
-            'This record has no connections that we know of.',
-          summary: {
-            directConnections: 0,
-            weightedPartnersCount: 0,
-            multiBridgePartnersCount: 0,
-            closedTrianglesCount: 0,
-            keystoneCount: 0,
-            scannedNeighbors: 0,
-            skippedSuperHubs: 0,
-            hubDegreeThreshold: storage.hubDegreeThreshold,
-          },
-          clusters: [],
-          strongestLinks: [],
-          keystoneBridges: [],
-        };
+        return emptyNeighborhood(nodeQuery, storage.hubDegreeThreshold);
       }
       const cacheKey = `${startIdx}:${maxLinks}:${maxKeystones}`;
       const cached = neighborhoodCache.get(cacheKey);

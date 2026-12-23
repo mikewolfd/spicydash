@@ -4,15 +4,17 @@ import type {
   GraphNodeSummary,
   GraphPathResult,
 } from '../types/graph.ts';
-import type { CivicDestination } from '../types/navigation.ts';
-import { indexConnections, type ConnectionFile, type ConnectionIndex } from './connectionFile.ts';
+import {
+  destinationsOf,
+  indexConnections,
+  neighborhoodFileOf,
+  type ConnectionFile,
+  type ConnectionIndex,
+  type NeighborhoodFile,
+} from './connectionFile.ts';
+import { emptyNeighborhood } from './csrGraphIndex.ts';
 import { loadSiteFile } from './siteData.ts';
 import { TtlCache } from './ttlCache.ts';
-
-/** Page of each record named in an answer, by record ID. `kind: 'none'` means it has no page. */
-interface NodeDestinations {
-  destinations: Record<string, CivicDestination>;
-}
 
 /** Kept for the whole visit: the file is large, and a reader usually tries several names. */
 const indexCache = new TtlCache<ConnectionIndex>({ ttlMs: 24 * 60 * 60 * 1000, maxEntries: 1 });
@@ -23,10 +25,6 @@ function loadConnections(): Promise<ConnectionIndex> {
   );
 }
 
-function destinationsOf(index: ConnectionIndex, ids: Iterable<string>): NodeDestinations {
-  return { destinations: Object.fromEntries(Array.from(new Set(ids), (id) => [id, index.destinationOf(id)])) };
-}
-
 export async function suggestNodes(query: string, limit: number): Promise<GraphNodeSummary[]> {
   return (await loadConnections()).graph.searchNodes(query.trim(), limit);
 }
@@ -35,22 +33,15 @@ export async function findPath(
   from: string,
   to: string,
   maxHops: number
-): Promise<GraphPathResult & NodeDestinations> {
+): Promise<GraphPathResult> {
   const index = await loadConnections();
   const path = index.graph.findBidirectionalShortestPath(from.trim(), to.trim(), maxHops);
-  return { ...path, ...destinationsOf(index, path.edges.flatMap((e) => [e.subjectId, e.objectId])) };
+  return { ...path, destinations: destinationsOf(index, path.edges.flatMap((e) => [e.subjectId, e.objectId])) };
 }
 
-export async function analyzeNeighborhood(
-  key: string,
-  maxLinks: number,
-  maxKeystones: number
-): Promise<GraphNeighborhoodAnalysis & NodeDestinations> {
-  const index = await loadConnections();
-  const analysis = index.graph.analyzeNeighborhood(key.trim(), { maxLinks, maxKeystones });
-  const nodes = [
-    ...analysis.strongestLinks.flatMap((link) => [link.target, ...link.bridges]),
-    ...analysis.keystoneBridges.flatMap((bridge) => [bridge.node, ...bridge.topConnections]),
-  ];
-  return { ...analysis, ...destinationsOf(index, nodes.map((node) => node.id)) };
+/** Read from a small file for each record. The build works these out from the whole relationship file. */
+export async function analyzeNeighborhood(recordId: string): Promise<GraphNeighborhoodAnalysis> {
+  const id = recordId.trim();
+  const file = await loadSiteFile<NeighborhoodFile>(neighborhoodFileOf(id));
+  return file[id.toLowerCase()] ?? emptyNeighborhood(id);
 }
