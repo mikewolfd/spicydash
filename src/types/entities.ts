@@ -330,6 +330,8 @@ export interface DashboardExploreResponse {
   pageSize: number;
   totalRows: number;
   totalPages: number;
+  /** Rows in the whole table, before any search or filter. */
+  listedRows?: number;
   scannedRows?: number;
   sourceTotalRows?: number;
   sliceOrder?: 'first' | 'last' | 'most_recent';

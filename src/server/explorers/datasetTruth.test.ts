@@ -189,13 +189,17 @@ describe('SEC facts and bankruptcy', () => {
 });
 
 describe('executive orders and White House statements', () => {
-  it('states the first date covered and how many documents have no order number', () => {
+  it('lists each order once, and says how many corrections and reprints are left out', () => {
     const rows = transformExecutiveOrderExplorerRows([
       { executive_order_number: '12890', document_number: '94-1', title: 'Amendment', president_name: 'William J. Clinton', signing_date: '1993-12-30T00:00:00.000Z' },
       { executive_order_number: null, document_number: 'C1-2010-27668', title: 'Correction', president_name: 'Barack Obama', signing_date: null },
+      { executive_order_number: '12890', document_number: 'R1-94-1', title: 'Correction to the amendment', president_name: 'William J. Clinton', signing_date: '1993-12-30' },
     ]);
-    assert.match(describeExecutiveOrderCoverage(rows), /signed since Dec 30, 1993, plus 1 related document without an order number/);
-    assert.deepEqual([rows[1].cells.eo, rows[1].cells.signed], ['Not numbered', 'Not reported']);
+    assert.deepEqual(rows.map((r) => [r.cells.eo, r.cells.title]), [['EO 12890', 'Amendment']]);
+    assert.match(
+      describeExecutiveOrderCoverage(rows, 3),
+      /signed since Dec 30, 1993, each listed once\. The list leaves out 2 corrections and reprints\./
+    );
   });
 
   it('uses correct ordinals', () => {

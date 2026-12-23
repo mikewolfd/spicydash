@@ -12,6 +12,8 @@ import { getCapitalizedRecordTypeLabel } from '../../data/recordTypeLabels';
 import type { EntityArchetypeId } from '../../types/navigation';
 import type { LiveArchetypeDossier } from '../../types/entities';
 import { buildProfileAtAGlance } from '../../utils/atAGlanceSummary';
+import { citedSourceOfTable } from '../../utils/citation';
+import { formatReadableDate } from '../../utils/homepageFormatting';
 import { spellOutDates } from '../../utils/readerText';
 import {
   formatDisplayRecordTitle,
@@ -24,6 +26,7 @@ import {
 } from '../../utils/officialUrlComposer';
 import { ActionDestination, SourceLink } from '../ActionDestination';
 import { CivicLink } from '../CivicLink';
+import { CopyCitation } from '../CopyCitation';
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
 import { ControlRow } from '../ui/ControlRow';
@@ -222,6 +225,11 @@ export function DossierHeader({
                 </ExternalLink>
               )
             )}
+            <CopyCitation
+              source={citedSourceOfTable(dossier.servingTable) ?? citedSourceOfTable(dossier.ddkTables[0]?.tableName)}
+              coverage={dossier.asOfDate ? `as of ${formatReadableDate(dossier.asOfDate)}` : undefined}
+              title={formatDisplayRecordTitle(dossier.title)}
+            />
           </ControlRow>
           {deferredSummaryText && (
             <p className="text-sm leading-relaxed text-ink-secondary">

@@ -201,7 +201,8 @@ export async function buildFederalAgencyDossier(
     getExecutiveOrderArchive(),
     getLiveManifest().then((manifest) => loadOpenDockets(manifest)).catch(warnEmpty('federalAgencyDossier', 'comment_periods')),
   ]);
-  const eoOrders = eoArchive.rows;
+  // Corrections without an order number are not orders, so they are not counted as such.
+  const eoOrders = eoArchive.rows.filter((r) => r.eoNumber);
 
   const allMatchedEdges = orgId
     ? edgesOfRecord(data.edges, orgId)

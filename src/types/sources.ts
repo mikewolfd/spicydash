@@ -11,8 +11,10 @@ export interface SourceGuide {
   /** What the source holds, in one or two sentences. */
   about: string;
   records: {
-    /** The table whose rows are counted. */
+    /** The table that holds the records. Its rows are counted, unless `idColumn` is set. */
     table: string;
+    /** Set when the table has several rows for some records. Each ID counts once, and rows without one do not. */
+    idColumn?: string;
     /** Column that dates each row. Left out when the source has no usable dates. */
     dateColumn?: string;
     singular: string;
@@ -47,14 +49,14 @@ export interface YearCount {
 
 export interface SourceCoverage {
   id: string;
-  /** Rows of the main table, or null when the catalog no longer lists it. */
+  /** Records held, or null when they could not be counted. */
   recordCount: number | null;
   dateState: SourceDateState;
   /** Years that hold records, oldest first. Empty unless `dateState` is "dated". */
   years: YearCount[];
   /** Newest usable date: YYYY-MM-DD, or YYYY when the source gives only a year. */
   newest: string | null;
-  /** Rows whose date is blank, in the future or impossible. */
+  /** Records whose date is blank, in the future or impossible. */
   unusableDates: number;
   /** When the copy on this site was published (YYYY-MM-DD), or null when not known. */
   publishedOn: string | null;

@@ -1,15 +1,16 @@
-import { parquetRead } from 'hyparquet';
+import { parquetRead, parquetReadObjects } from 'hyparquet';
 import { compressors } from 'hyparquet-compressors';
 import type { YearCount } from '../../types/sources.ts';
 import type { ExtendedManifestView } from '../core/parquetSlice.ts';
 import { openReleaseTableParts } from '../core/parquetSlice.ts';
+import { asRawString } from '../../utils/civicPrimitives.ts';
 
 export interface YearTally {
   /** Years that hold records, oldest first. */
   years: YearCount[];
   /** Newest usable date: YYYY-MM-DD, or YYYY when the column holds only years. */
   newest: string | null;
-  /** Rows whose date is blank, impossible or outside the bounds. */
+  /** Records whose date is blank, impossible or outside the bounds. */
   unusable: number;
 }
 
@@ -66,6 +67,57 @@ export function createYearTally({ earliestYear, latestDay }: YearBounds): {
       unusable,
     }),
   };
+}
+
+export interface RecordTally extends YearTally {
+  /** Records in the table, each counted once. */
+  records: number;
+}
+
+/**
+ * Counts each record once, for tables that keep a row for every saved or reprinted copy.
+ * A record takes its first usable date. Rows without an ID are not records.
+ */
+export function tallyRecords(
+  rows: Iterable<{ id: string; date: unknown }>,
+  bounds: YearBounds
+): RecordTally {
+  const dateById = new Map<string, string | null>();
+  for (const { id, date } of rows) {
+    if (!id) continue;
+    const known = dateById.get(id);
+    const day = readSourceDate(date);
+    if (known === undefined || (day !== null && (known === null || day < known))) dateById.set(id, day);
+  }
+  const tally = createYearTally(bounds);
+  dateById.forEach((day) => tally.add(day));
+  return { ...tally.result(), records: dateById.size };
+}
+
+/** Counts the distinct records of a small table, with their years when it has a date column. */
+export async function tallyDistinctRecords(
+  manifest: ExtendedManifestView,
+  tableName: string,
+  idColumn: string,
+  dateColumn: string | undefined,
+  bounds: YearBounds
+): Promise<RecordTally> {
+  const rows: { id: string; date: unknown }[] = [];
+  for (const { file, meta } of await openReleaseTableParts(manifest, tableName)) {
+    const part = await parquetReadObjects({
+      file,
+      metadata: meta,
+      compressors,
+      columns: dateColumn ? [idColumn, dateColumn] : [idColumn],
+    });
+    if (part.length !== Number(meta.num_rows)) {
+      throw new Error(`Incomplete release table ${tableName}: read ${part.length} of ${meta.num_rows} rows`);
+    }
+    for (const row of part) {
+      rows.push({ id: asRawString(row[idColumn]).trim(), date: dateColumn ? row[dateColumn] : null });
+    }
+  }
+  return tallyRecords(rows, bounds);
 }
 
 /** Counts every row of a table by the year in one column, one row group at a time. */

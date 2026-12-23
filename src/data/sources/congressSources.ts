@@ -107,6 +107,7 @@ export const CONGRESS_SOURCES: readonly SourceGuide[] = [
     about: 'Published transcripts of committee hearings, linked to the meeting they belong to.',
     records: {
       table: 'hearing_transcripts',
+      idColumn: 'package_id',
       dateColumn: 'held_date',
       singular: 'transcript',
       plural: 'transcripts',
@@ -116,6 +117,7 @@ export const CONGRESS_SOURCES: readonly SourceGuide[] = [
     otherTables: ['committee_meetings'],
     knownLimits: [
       'This is a selection of hearings, not every hearing held.',
+      'The data keeps every saved copy of a transcript. Each hearing is counted once here.',
       'Transcripts are often published months after the hearing, so recent months look thin.',
       'Some entries hold only a notice that a PDF exists, not the full text.',
     ],
@@ -169,15 +171,17 @@ export const CONGRESS_SOURCES: readonly SourceGuide[] = [
     about: 'Executive orders with their number, title and signing date.',
     records: {
       table: 'executive_order_observations',
+      idColumn: 'executive_order_number',
       dateColumn: 'signing_date',
-      singular: 'executive order record',
-      plural: 'executive order records',
+      singular: 'executive order',
+      plural: 'executive orders',
       countedBy: 'orders by the day they were signed',
       earliestYear: 1789,
     },
     otherTables: [],
     knownLimits: [
       'Orders signed before December 1993 are not in this list.',
+      'Each order number is counted once. Reprints, corrections and documents without an order number are in the data but not in the count.',
       'An order appears in the Federal Register a few days after it is signed.',
     ],
     dashboards: ['executive-orders-and-statements'],

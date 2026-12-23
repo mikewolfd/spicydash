@@ -86,6 +86,7 @@ export function pageOfExplorer(
     pageSize,
     totalRows,
     totalPages,
+    listedRows: explorer.bills ? undefined : explorer.rows.length,
     sliceOrder: isSlice ? (explorer.sliceOrder ?? 'last') : undefined,
     rows: pageRows.map(toShownRow),
   };

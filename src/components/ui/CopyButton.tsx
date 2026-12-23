@@ -3,7 +3,8 @@ import { AlertCircle, Check, Copy } from 'lucide-react';
 import { copyTextToClipboard } from '../../utils/clipboard';
 
 export interface CopyButtonProps {
-  text: string;
+  /** The text, or a function that writes it at the moment of copying. */
+  text: string | (() => string);
   label?: string;
   copiedLabel?: string;
   errorLabel?: string;
@@ -28,9 +29,10 @@ export function CopyButton({
   const [status, setStatus] = useState<CopyStatus>('idle');
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  const fixedText = typeof text === 'string' ? text : null;
   useEffect(() => {
     setStatus('idle');
-  }, [text]);
+  }, [fixedText]);
 
   useEffect(() => {
     return () => {
@@ -47,7 +49,7 @@ export function CopyButton({
   };
 
   const handleCopy = async () => {
-    const ok = await copyTextToClipboard(text);
+    const ok = await copyTextToClipboard(typeof text === 'string' ? text : text());
     onCopyResult?.(ok);
     if (ok) {
       setStatus('copied');

@@ -7,7 +7,7 @@ import { findSourceTable } from '../../utils/sourceTableNames.ts';
 import type { ExtendedManifestView } from '../core/parquetSlice.ts';
 import { describePublishedCopy, readPublishedCopies } from './catalogPublication.ts';
 import { getSourceDetail, getSourcesIndex } from './sourceCoverageService.ts';
-import { createYearTally, readSourceDate, tallyColumnByYear } from './yearTally.ts';
+import { createYearTally, readSourceDate, tallyColumnByYear, tallyDistinctRecords, tallyRecords } from './yearTally.ts';
 
 // Six dockets in two row groups, filed 2026-12-20, 2026-11-02, 2026-04-13, 2014, 2013 and 1981.
 const DOCKETS = readFileSync(new URL('../core/fixtures/newest-first.parquet', import.meta.url));
@@ -89,6 +89,34 @@ describe('dates read from source columns', () => {
       latestDay: '2026-12-22',
     });
     assert.deepEqual(tally.years.map((y) => [y.year, y.count]), [[1981, 1], [2013, 1], [2014, 1], [2026, 3]]);
+    assert.equal(tally.newest, '2026-12-20');
+  });
+});
+
+describe('records that the data holds more than once', () => {
+  it('counts each ID once, by its first usable date, and skips rows without an ID', () => {
+    const rows = [
+      { id: 'a', date: '2024-05-02' },
+      { id: 'a', date: '2024-05-01' },
+      { id: 'b', date: null },
+      { id: 'b', date: '2026-01-01' },
+      { id: 'c', date: null },
+      { id: '', date: '2025-01-01' },
+    ];
+    assert.deepEqual(tallyRecords(rows, { earliestYear: 1789, latestDay: '2026-12-22' }), {
+      records: 3,
+      years: [{ year: 2024, count: 1 }, { year: 2026, count: 1 }],
+      newest: '2026-01-01',
+      unusable: 1,
+    });
+  });
+
+  it('reads the ID and date columns of a real file', async () => {
+    const tally = await tallyDistinctRecords(MANIFEST, 'court_dockets', 'date_filed', 'date_filed', {
+      earliestYear: 1938,
+      latestDay: '2026-12-22',
+    });
+    assert.equal(tally.records, 6);
     assert.equal(tally.newest, '2026-12-20');
   });
 });

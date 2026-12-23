@@ -35,6 +35,8 @@ export interface DashboardShellProps {
   /** Single filled primary in-site action button (CL-UX-1 D3) */
   primaryActionLabel?: string;
   primaryActionTargetId?: string;
+  /** More controls after the standard ones. */
+  extraActions?: ReactNode;
   /** Primary fallback source table when a KeyStat does not name a table in stafferNote */
   defaultSourceTable?: string;
 }
@@ -60,6 +62,7 @@ export function DashboardShell({
   primaryActionLabel,
   primaryActionTargetId,
   defaultSourceTable,
+  extraActions,
 }: DashboardShellProps) {
   const effectiveMetaItems = [
     ...metaItems.filter(
@@ -159,6 +162,7 @@ export function DashboardShell({
                   )}
                 </Button>
               )}
+              {extraActions}
             </ControlRow>
           </div>
 

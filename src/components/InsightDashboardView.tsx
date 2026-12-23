@@ -10,6 +10,7 @@ import type { InsightDashboard } from '../types/entities';
 import { buildDashboardAtAGlance } from '../utils/atAGlanceSummary';
 import { jumpToSectionById } from '../utils/destinationModel';
 import { downloadKeyFigures } from '../utils/downloadFile';
+import { citedSourceOfTable } from '../utils/citation';
 import { formatCatalogUpdatedLabel } from '../utils/formatters';
 import { CatalogTablesBlock } from './blocks/CatalogTablesBlock';
 import { ComparisonChartBlock } from './blocks/ComparisonChartBlock';
@@ -18,7 +19,9 @@ import { DataTableBlock } from './blocks/DataTableBlock';
 import { ProportionalBarBlock } from './blocks/ProportionalBarBlock';
 import { ScorecardListBlock } from './blocks/ScorecardListBlock';
 import { TakeawaysBlock } from './blocks/TakeawaysBlock';
+import { HowWeCountedBlock } from './blocks/HowWeCountedBlock';
 import { UnifiedLiveExplorerBlock } from './blocks/UnifiedLiveExplorerBlock';
+import { CopyCitation } from './CopyCitation';
 import { Button } from './ui/Button';
 import { Card } from './ui/Card';
 import { Notice } from './ui/Notice';
@@ -284,6 +287,13 @@ export function InsightDashboardView({
         onExportCsv={insight.stats.length > 0 ? handleExportCsv : undefined}
         csvSaved={csvSaved}
         csvStatus={csvStatus}
+        extraActions={
+          <CopyCitation
+            source={citedSourceOfTable(insight.comparisonChart.sourceTable ?? primarySourceTable)}
+            coverage={insight.updatedDate ? `site data refreshed ${insight.updatedDate}` : undefined}
+            title={stableTitle}
+          />
+        }
         stats={normalizedStats}
         mainColumn={
           <>
@@ -372,6 +382,14 @@ export function InsightDashboardView({
                 scorecards={insight.scorecards}
               />
             )}
+
+            <HowWeCountedBlock
+              tableNames={[
+                insight.comparisonChart.sourceTable,
+                ...(insight.supportingCharts ?? []).map((chart) => chart.sourceTable),
+                ...insight.ddkTables.map((table) => table.tableName),
+              ]}
+            />
 
             <CatalogTablesBlock
               tables={insight.ddkTables}
