@@ -7,7 +7,7 @@ Generated automatically by `npx tsx scripts/generate-dag.ts`.
 | Metric | Value |
 | --- | --- |
 | Total source files scanned | **653** (501 app/script, 152 tests) |
-| Total lines of code | **126,639** |
+| Total lines of code | **126,655** |
 | Total internal edges | **3477** (2656 runtime/side-effect/dynamic, 821 type-only, 69 dynamic) |
 | Runtime dependency cycles (SCC) | **0** |
 | All-edge dependency cycles (incl. type-only) | **0** |
@@ -26,13 +26,13 @@ flowchart TD
   L4_context["L4 context\n1 files · 38 lines"]
   L4_hooks["L4 hooks\n23 files · 4,455 lines"]
   L4_server_core["L4 server-core\n7 files · 1,397 lines"]
-  L5_server_domain["L5 server-domain\n280 files · 52,985 lines"]
+  L5_server_domain["L5 server-domain\n280 files · 52,998 lines"]
   L5_ui_components["L5 ui-components\n146 files · 25,350 lines"]
   L5_ui_styles["L5 ui-styles\n1 files · 255 lines"]
   L6_composition_root["L6 composition-root\n3 files · 361 lines"]
   L7_root_config["L7 root-config\n1 files · 19 lines"]
   L7_test_helper["L7 test-helper\n4 files · 239 lines"]
-  L7_tooling_script["L7 tooling/script\n39 files · 10,242 lines"]
+  L7_tooling_script["L7 tooling/script\n39 files · 10,245 lines"]
   L2_data -->|11| L1_types
   L3_utils -->|5| L0_config
   L3_utils -->|103| L1_types
@@ -284,7 +284,7 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `scripts/check-data.ts`, `scripts/dataTruthCases.ts` *(type)*, `scripts/liveGates.test.ts`
 
 ### `scripts/dataTruthCases.ts`
-- **Layer:** L7 tooling/script · **Lines:** 538 · **Fan-out:** 8 · **Fan-in:** 2
+- **Layer:** L7 tooling/script · **Lines:** 541 · **Fan-out:** 8 · **Fan-in:** 2
 - **Imports (internal):** `scripts/dataTruth.ts` *(type)*, `scripts/sampleRecords.ts`, `scripts/sourceTables.ts` *(type)*, `src/data/dashboardCatalog.ts`, `src/server/topicSubjects.ts`, `src/types/entities.ts` *(type)*, `src/types/navigation.ts` *(type)*, `src/types/visualizations.ts` *(type)*
 - **Imported by:** `scripts/check-data.ts`, `scripts/liveGates.test.ts`
 
@@ -1884,7 +1884,7 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/server/dossiers/archetypes/addedRecords.test.ts`, `src/server/dossiers/archetypes/memberOfCongressDossier.ts`, `src/server/dossiers/archetypes/peopleAndProviders.test.ts`
 
 ### `src/server/dossiers/archetypes/memberVotes.ts`
-- **Layer:** L5 server-domain · **Lines:** 185 · **Fan-out:** 8 · **Fan-in:** 2
+- **Layer:** L5 server-domain · **Lines:** 198 · **Fan-out:** 8 · **Fan-in:** 2
 - **Imports (internal):** `src/server/dossiers/dossierHelpers.ts` *(type)*, `src/server/dossiers/fullTableReads.ts`, `src/server/dossiers/memberVoteIndex.ts`, `src/server/dossiers/rollCallVotes.ts`, `src/server/manifestService.ts`, `src/types/entities.ts` *(type)*, `src/types/visualizations.ts` *(type)*, `src/utils/civicPrimitives.ts`
 - **Imported by:** `src/server/dossiers/archetypes/rollCallVotePages.test.ts`, `src/server/publish/sitePages.ts`
 
