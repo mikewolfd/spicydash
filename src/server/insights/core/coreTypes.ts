@@ -331,7 +331,7 @@ function isAcronymToken(token: string): boolean {
  */
 export function titleCaseOrg(raw: string): string {
   const cleaned = raw.trim().replace(/\s+/g, ' ');
-  if (!cleaned) return 'Name unavailable';
+  if (!cleaned) return 'Name not reported';
   if (cleaned !== cleaned.toUpperCase() || !/[A-Z]/.test(cleaned)) return cleaned;
   if (!cleaned.includes(' ')) return cleaned;
   const sourceTokens = cleaned.split(' ');

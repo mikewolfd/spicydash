@@ -33,12 +33,12 @@ export function transformFecFaraEnforcement(
     });
   const total = summary.determinations.length
     ? usd(summary.total)
-    : 'Unavailable';
+    : 'Couldn’t load';
   const rows: DataTableRow[] = summary.determinations.map((fine) => ({
     id: fine.number,
     cells: {
       matter: fine.number,
-      title: fine.title ? titleCaseOrg(fine.title) : 'Not listed',
+      title: fine.title ? titleCaseOrg(fine.title) : 'Not reported',
       year: fine.year || 'Not stated',
       determination: usd(fine.amount),
     },

@@ -186,7 +186,8 @@ async function scanOrganizationDirectoryTables(
       for (const o of rows) {
         if (o.audience !== 'publishable') continue;
         const orgId = str(o.org_id);
-        const canonicalName = str(o.canonical_name);
+        // One source adds the word to names that already end in it
+        const canonicalName = str(o.canonical_name).replace(/\bSubcommittee Subcommittee\b/i, 'Subcommittee');
         const orgKind = str(o.org_kind);
         if (!orgId || !canonicalName) continue;
         if (o.status !== 'active') {
@@ -334,7 +335,8 @@ function normalizeCatalogReferenceRows(raw: {
       result: str(r.result),
     })),
     popularActs: raw.popularActRows.map((r) => ({
-      name: str(r.name),
+      // The U.S. Code index still has typewriter quotes: ``Six Triple Eight''
+      name: str(r.name).replace(/``(.+?)''/g, '“$1”'),
       name_key: str(r.name_key),
       content_type: str(r.content_type),
       table3_key: str(r.table3_key),

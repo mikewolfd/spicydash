@@ -239,10 +239,10 @@ export function buildOrgSubtitle(org: OrgEntityMeta): string {
   if (org.state) parts.push(org.state);
   if (org.edgeCount > 0) {
     parts.push(
-      `${org.edgeCount.toLocaleString('en-US')} linked ${org.edgeCount === 1 ? 'record' : 'records'}`
+      `${org.edgeCount.toLocaleString('en-US')} ${org.edgeCount === 1 ? 'connection' : 'connections'} on record`
     );
   } else {
-    parts.push('No linked public records found');
+    parts.push('No connections on record');
   }
   return parts.join(' · ');
 }

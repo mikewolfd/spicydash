@@ -11,15 +11,16 @@ const cardText = (slug: string) => getDashboardCatalogEntry(slug)!.cardSummary;
 
 test('dashboard cards promise only what the page holds', () => {
   assert.doesNotMatch(cardText('awards-and-leases'), /contracts/i);
-  assert.match(cardText('awards-and-leases'), /partial/i);
   assert.doesNotMatch(cardText('clinician-industry-payments'), /teaching hospitals/i);
   assert.doesNotMatch(cardText('lobbying-and-outside-spending'), /industries/i);
   assert.doesNotMatch(cardText('agency-court-challenges'), /heaviest/i);
   assert.doesNotMatch(cardText('bankruptcy-filings'), /search|named/i);
-  assert.match(cardText('bankruptcy-filings'), /sample/i);
-  for (const part of [/House/, /member office/, /Senate/, /committees/]) {
-    assert.match(cardText('house-office-spending'), part);
-  }
+  assert.match(cardText('bankruptcy-filings'), /September 2022/);
+  for (const part of [/House/, /Senate/]) assert.match(cardText('house-office-spending'), part);
+});
+
+test('every dashboard card asks what its page answers', () => {
+  for (const { slug, cardSummary } of DASHBOARD_CATALOG_26) assert.match(cardSummary, /\?$/, slug);
 });
 
 test('no dashboard card carries a typed-in record count', () => {

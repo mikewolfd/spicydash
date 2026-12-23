@@ -195,7 +195,7 @@ const NOS_CODE_LABELS: Record<string, string> = {
 
 export function formatNatureOfSuit(raw: string | null | undefined): string {
   const cleaned = String(raw ?? '').replace(/\s+/g, ' ').trim();
-  if (!cleaned) return 'Not listed';
+  if (!cleaned) return 'Not reported';
   if (NOS_CODE_LABELS[cleaned]) return NOS_CODE_LABELS[cleaned];
   if (/^\d{3}$/.test(cleaned)) return `Suit type ${cleaned}`;
   const m = cleaned.match(/^(\d{3})\s+(.+)$/);

@@ -179,12 +179,13 @@ function tradingHeadline(assets: TradedAsset[], years: string): string | null {
   if (!top) return null;
   const leaders = assets.filter((a) => a.senators === top.senators);
   if (leaders.length > MAX_NAMED_LEADERS) {
-    return `No single stock or fund stands out: ${leaders.length} were each traded by ${countOf(top.senators, 'senator', 'senators')}, ${years}`;
+    return `No single stock or fund stands out: ${leaders.length} were each in the reports of ${countOf(top.senators, 'senator', 'senators')}, ${years}`;
   }
   const names = joinNames(leaders.map((a) => a.label));
+  const when = years.includes(' to ') ? `from ${years}` : `in ${years}`;
   return leaders.length === 1
-    ? `${names} was traded by ${countOf(top.senators, 'senator', 'senators')}, more than any other stock or fund, ${years}`
-    : `${names} were each traded by ${countOf(top.senators, 'senator', 'senators')}, more than any other stock or fund, ${years}`;
+    ? `${countOf(top.senators, 'senator', 'senators')} reported trades in ${names} ${when}, more than any other stock or fund we could identify`
+    : `${countOf(top.senators, 'senator', 'senators')} each reported trades in ${names} ${when}, more than any other stock or fund we could identify`;
 }
 
 export function transformThreeBranchTrading(

@@ -119,7 +119,7 @@ test('extractCompleteSentenceSummary preserves abbreviations like U.S.C. and end
     'Subject to sections 2 and 3 of this order, the following officials of the Department of Justice shall act as Attorney General:';
   assert.equal(
     extractCompleteSentenceSummary(colonLead, 480),
-    'Subject to sections 2 and 3 of this order, the following officials of the Department of Justice shall act as Attorney General.'
+    'Subject to sections 2 and 3 of this order, the following officials of the Department of Justice shall act as Attorney General…'
   );
 });
 

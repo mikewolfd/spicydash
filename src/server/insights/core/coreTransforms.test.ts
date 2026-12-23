@@ -259,7 +259,7 @@ test('scorecards lead with the party gap, and one member is never a group averag
     })),
     ctx
   );
-  assert.match(out.cardHeadline, /^Senate Democrats average 95% on the 2025 environmental scorecard and Republicans 3%/);
+  assert.match(out.cardHeadline, /^The League of Conservation Voters gave Senate Democrats an average of 95% for 2025 and Republicans 3%/);
   assert.deepEqual(out.comparisonChart.points.map((p) => p.label), ['Senate Democrats', 'Senate Republicans']);
   assert.match(out.comparisonChart.subtitle, /Senate Independents \(1\)/);
   const atLarge = out.tables[0].rows.find((r) => r.cells.lawmaker === 'Rep. Member A000001');

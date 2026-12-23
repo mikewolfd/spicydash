@@ -65,7 +65,7 @@ const distress = (withoutClosingDate: number | null) =>
 
 test('the bankruptcy page loads with raw counts, the right date and a real comparison', () => {
   const page = merge('bankruptcy-filings', [distress(821_225)]);
-  assert.equal(page.cardHeadline, '34,653,306 federal bankruptcy cases are in a copy of court records made on Sep 19, 2022');
+  assert.equal(page.cardHeadline, 'Federal court records listed 34,653,306 bankruptcy cases as of Sep 19, 2022');
   assert.deepEqual(
     page.comparisonChart.points.map((p) => p.primaryValue),
     [33_832_081, 821_225]
@@ -81,7 +81,7 @@ test('the SEC page says in its headline that it covers two companies', () => {
   const page = merge('sec-corporate-reports', [distress(null)]);
   assert.equal(
     page.cardHeadline,
-    'Insider trades (Form 4) make up 2 of the 3 SEC filings on record for Apple Inc. and Microsoft Corp., 2023 to 2024'
+    'Only Apple Inc. and Microsoft Corp. are covered so far: 3 reports filed with the SEC, 2023 to 2024. 2 of them are insider trades (Form 4)'
   );
   assert.deepEqual(page.stats.map((s) => s.label), ['SEC filings', 'SEC financial facts']);
 });

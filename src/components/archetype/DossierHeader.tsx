@@ -12,6 +12,7 @@ import { getCapitalizedRecordTypeLabel } from '../../data/recordTypeLabels';
 import type { EntityArchetypeId } from '../../types/navigation';
 import type { LiveArchetypeDossier } from '../../types/entities';
 import { buildProfileAtAGlance } from '../../utils/atAGlanceSummary';
+import { spellOutDates } from '../../utils/readerText';
 import {
   formatDisplayRecordTitle,
   getArchetypeVisual,
@@ -103,7 +104,7 @@ export function DossierHeader({
     );
   const typeLabel = useSpecificLabel && specificLabel ? specificLabel : defaultTypeLabel;
   const mergedSummary = buildProfileAtAGlance(dossier);
-  const rawSubtitle = (dossier.subtitle ?? '').trim();
+  const rawSubtitle = spellOutDates((dossier.subtitle ?? '').trim());
   const isCompactMetaSubtitle =
     Boolean(rawSubtitle) &&
     rawSubtitle.length <= 96 &&
@@ -224,7 +225,7 @@ export function DossierHeader({
           </ControlRow>
           {deferredSummaryText && (
             <p className="text-sm leading-relaxed text-ink-secondary">
-              <strong className="font-semibold text-ink">CRS bill summary:</strong>{' '}
+              <strong className="font-semibold text-ink">What it does, from Congress’s research service (CRS):</strong>{' '}
               <GlossaryText text={deferredSummaryText} />
             </p>
           )}
@@ -238,9 +239,9 @@ export function DossierHeader({
             dossier.plainSummary?.trim() && (
               <p className="text-sm leading-relaxed text-ink-secondary">
                 <strong className="font-semibold text-ink">
-                  Source excerpt (Federal Register):
+                  In the order’s own words:
                 </strong>{' '}
-                <GlossaryText text={dossier.plainSummary} />
+                “<GlossaryText text={dossier.plainSummary} />”
               </p>
             )}
           {dossier.archetype === 'atlas-concept' && (
@@ -266,7 +267,7 @@ export function DossierHeader({
         <Notice tone="info" role="note" className="mt-4">
           <span className="font-semibold">
             Two sources disagree about {dossier.conflictCount}{' '}
-            {dossier.conflictCount === 1 ? 'linked record' : 'linked records'}.
+            {dossier.conflictCount === 1 ? 'fact here' : 'facts here'}.
           </span>{' '}
           This notes a discrepancy between public source files (for example overlapping dates or mismatched names), not an accusation or finding of wrongdoing.
         </Notice>

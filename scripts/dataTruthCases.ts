@@ -198,14 +198,14 @@ const RECORD_CASES: TruthCase[] = [
   },
   {
     covers: 'executive-official',
-    what: 'Linked records',
-    shown: recordFigure('executive-official', /linked records|relationship records/i),
+    what: 'Connections',
+    shown: recordFigure('executive-official', /^connections$/i),
     truth: edgeCount(sampleRecord('executive-official').key),
   },
   {
     covers: 'lobbyist-witness',
-    what: 'Linked records',
-    shown: recordFigure('lobbyist-witness', /linked records|relationship records/i),
+    what: 'Connections',
+    shown: recordFigure('lobbyist-witness', /^connections$/i),
     truth: edgeCount(sampleRecord('lobbyist-witness').key),
   },
   {
@@ -231,8 +231,8 @@ const RECORD_CASES: TruthCase[] = [
   },
   {
     covers: 'corporate-family',
-    what: 'Linked records',
-    shown: recordFigure('corporate-family', /linked records|relationship records/i),
+    what: 'Connections',
+    shown: recordFigure('corporate-family', /^connections$/i),
     truth: edgeCount(sampleRecord('corporate-family').key),
   },
   {
@@ -348,8 +348,8 @@ const RECORD_CASES: TruthCase[] = [
   },
   {
     covers: 'court',
-    what: 'Linked records',
-    shown: recordFigure('court', 'Linked records'),
+    what: 'Connections',
+    shown: recordFigure('court', 'Connections'),
     truth: edgeCount(sampleRecord('court').key),
   },
   {

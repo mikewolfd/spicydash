@@ -15,6 +15,9 @@ export const CURRENT_WITHIN_DAYS = 30;
 /** A source this far behind gets a warning on its own page. */
 const BEHIND_AFTER_DAYS = 365;
 const MAX_LISTED_RANGES = 4;
+/** When this share of the years in a range is empty, the opening sentence says so. */
+const NOTABLE_GAP_SHARE = 0.2;
+const MAX_GAPS_IN_LEAD = 2;
 /** More bars than this are too narrow to read or press. */
 const MAX_CHART_YEARS = 25;
 
@@ -126,21 +129,32 @@ export function describeSpan(coverage: SourceCoverage): string {
 /** The main finding on a source's own page. */
 export function describeSourceLead(guide: SourceGuide, coverage: SourceCoverage, asOf: string): string {
   if (coverage.recordCount === null) {
-    return `The data catalog does not list ${guide.records.plural} right now, so there is nothing to count.`;
+    return `We could not load the ${guide.records.plural} just now, so there is nothing to count.`;
   }
-  const held = `The data catalog holds ${countRecords(guide, coverage.recordCount)}`;
+  const held = `We hold ${countRecords(guide, coverage.recordCount)}`;
+  const limit = guide.mainLimit ? ` ${guide.mainLimit}` : '';
   const first = coverage.years[0];
-  if (!first || !coverage.newest) return `${held}.`;
+  if (!first || !coverage.newest) return `${held}.${limit}`;
+  if (first.year === Number(coverage.newest.slice(0, 4))) return `${held}, all from ${first.year}.${limit}`;
+
   const currentYear = yearOf(asOf);
   const since = regularSince(coverage.years, currentYear);
-  const span =
-    String(first.year) === coverage.newest
-      ? `${held}, all from ${coverage.newest}.`
-      : `${held}, from ${first.year} to ${formatReadableDate(coverage.newest)}.`;
+  const span = `from ${first.year} to ${formatReadableDate(coverage.newest)}`;
+  // A range alone would read as complete, so a large hole in it is part of the same sentence.
+  const missing = missingYearRanges(coverage.years);
+  const last = coverage.years[coverage.years.length - 1].year;
+  const missingYears = last - first.year + 1 - coverage.years.length;
+  if (missingYears / (last - first.year + 1) >= NOTABLE_GAP_SHARE) {
+    const where = missing.length <= MAX_GAPS_IN_LEAD
+      ? `nothing for ${missing.join(' or ')}`
+      : `nothing for ${missingYears.toLocaleString('en-US')} of those years`;
+    return `${held}, ${span}, but ${where}.${limit}`;
+  }
   const isSteady = since !== null && currentYear - since >= STEADY_YEARS;
-  return isSteady && since > first.year
-    ? `${span} The records are thin or missing in some years before ${since}, and steady from then on.`
-    : span;
+  const thinStart = isSteady && since > first.year
+    ? ` The records are thin or missing in some years before ${since}, and steady from then on.`
+    : '';
+  return `${held}, ${span}.${thinStart}${limit}`;
 }
 
 function listRanges(ranges: string[]): string {
@@ -194,10 +208,10 @@ export function describeSourcesLead(
   const isBehind = lastDay(furthest) < `${yearOf(asOf) - 1}-01-01`;
   return [
     `${current} of these ${sources.length} sources have a record from the last ${CURRENT_WITHIN_DAYS} days.`,
-    `The longest is ${nameOf(oldest.id)}, which starts in ${oldest.years[0].year}.`,
     ...(isBehind
-      ? [`The one furthest behind is ${nameOf(furthest.id)}, which ends in ${lastDay(furthest).slice(0, 4)}.`]
+      ? [`${nameOf(furthest.id)} is the furthest behind: it stops in ${lastDay(furthest).slice(0, 4)}.`]
       : []),
+    `${nameOf(oldest.id)} goes back the furthest, to ${oldest.years[0].year}.`,
   ].join(' ');
 }
 

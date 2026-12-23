@@ -215,7 +215,7 @@ export function buildEntityGraphSummaryAndStats(
     plainSummary,
     stats: [
       {
-        label: 'Linked records',
+        label: 'Connections',
         value: total.toLocaleString('en-US'),
         unit: total === 1 ? 'record' : 'records',
         scopeNote: projectedAsOfDate ? `As of ${projectedAsOfDate}` : undefined,

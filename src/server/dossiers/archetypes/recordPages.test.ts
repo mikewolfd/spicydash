@@ -84,7 +84,7 @@ describe('federal rule pages', () => {
   const open = (key: string, meetings = log) =>
     transformFederalRuleDossier(specOf('federal-rule'), key, 'legal', reviews, meetings);
   const meetingState = (key: string) =>
-    open(key)?.stats.find((x) => x.label === 'Stakeholder meetings')?.coverage;
+    open(key)?.stats.find((x) => x.label === 'Meetings with outside groups')?.coverage;
 
   it('does not claim zero meetings for a rule reviewed outside the log', () => {
     const coverage = meetingState('0938-AW27');
@@ -257,7 +257,7 @@ describe('federal award totals of a company', () => {
     assert.deepEqual(missing.stats.map((x) => [x.value, x.numericValue]), [['Not reported', undefined]]);
     assert.deepEqual(missing.tables, []);
     const failed = buildFederalAwardTotals('ZFN2JJXBLZT3', { rows: [], coverage: { state: 'failed', reason: 'down' } });
-    assert.equal(failed.stats[0].value, 'Unavailable');
+    assert.equal(failed.stats[0].value, 'Couldn’t load');
   });
 });
 

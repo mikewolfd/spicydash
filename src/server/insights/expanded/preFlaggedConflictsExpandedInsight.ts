@@ -116,9 +116,9 @@ export function hydratePreFlaggedConflictsInsight(
   const peopleCount = people.length.toLocaleString('en-US');
   const headline =
     topOffice && topOfficeShare != null
-      ? `${Math.round(topOfficeShare)}% of the ${peopleCount} former officials in lobbying filings once worked for the ${topOffice.label.replace(/^The /, '')}`
+      ? `${Math.round(topOfficeShare)}% of the ${peopleCount} people who listed a past federal job in lobbying filings once worked for the ${topOffice.label.replace(/^The /, '')}`
       : `${disagreements.length.toLocaleString('en-US')} records have two sources that disagree`;
-  const summary = `${headline}. Separately, ${disagreements.length.toLocaleString('en-US')} records are flagged because two public sources disagree, which is not a finding of misconduct${nowSuffix}.`;
+  const summary = `${headline}. Separately, ${disagreements.length.toLocaleString('en-US')} records are flagged because two public sources disagree${nowSuffix}. That is not a finding of misconduct.`;
 
   return {
     ...base,
@@ -130,7 +130,6 @@ export function hydratePreFlaggedConflictsInsight(
     cardHeadline: headline,
     cardSummary: summary,
     plainSummary: summary,
-    whyItMatters: '',
     stats: [
       countStat({
         key: 'former-officials',

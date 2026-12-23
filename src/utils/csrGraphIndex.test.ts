@@ -269,7 +269,7 @@ test('path search goes around a very large organization, and says so when it can
   const both = buildCsrGraphIndex([...hubEdges, ...viaHub, ...specific], { hubDegreeThreshold: 4 });
   const around = both.findBidirectionalShortestPath('Ann Lee', 'Bo Diaz', 4);
   assert.deepEqual(around.edges.map((e) => e.key), ['a2', 'c1', 'c2', 'b2']);
-  assert.match(around.note, /across linked public records/);
+  assert.match(around.note, /^Connected in \d steps\.$/);
 
   const hubOnly = buildCsrGraphIndex([...hubEdges, ...viaHub], { hubDegreeThreshold: 4 });
   const through = hubOnly.findBidirectionalShortestPath('Ann Lee', 'Bo Diaz', 4);

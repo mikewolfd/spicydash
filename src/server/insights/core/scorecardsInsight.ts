@@ -266,7 +266,7 @@ function partyGapSentence(
   const dem = find('D');
   const rep = find('R');
   return dem && rep
-    ? `${chamber} Democrats average ${dem.lcv}% on the ${periods.lcv} environmental scorecard and Republicans ${rep.lcv}%. On the conservative scorecard for the ${periods.heritage}, it is ${dem.heritage}% and ${rep.heritage}%.`
+    ? `The League of Conservation Voters gave ${chamber} Democrats an average of ${dem.lcv}% for ${periods.lcv} and Republicans ${rep.lcv}%. Heritage Action, a conservative group, gave them ${dem.heritage}% and ${rep.heritage}% for the ${periods.heritage}.`
     : null;
 }
 
@@ -391,7 +391,7 @@ export function buildScorecardsInsight(
 
   return {
     ...base,
-    title: 'Advocacy scorecards and congressional votes',
+    title: 'How advocacy groups score lawmakers',
     dataSource: 'live',
     releaseId: ctx.releaseId,
     updatedDate: ctx.updatedDate,
@@ -407,8 +407,6 @@ export function buildScorecardsInsight(
       .join(' '),
     plainSummary:
       'Each group picks its own votes, time period and scoring method.',
-    whyItMatters:
-      'A small gap between these ratings cannot establish bipartisan voting.',
     takeaways: [
       `The data covers ${scorecards.length} scorecards from ${publishers.length} groups. ${numericRatings.toLocaleString('en-US')} of ${ratings.length.toLocaleString('en-US')} ratings are numbers rather than letter grades or blanks.`,
     ],

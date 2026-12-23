@@ -1,6 +1,7 @@
 import { groupOrderDocuments } from './graph/eoCorrections.ts';
 import { titleCaseOrg } from './insights/core/coreTypes.ts';
 import { normalizeDisplayName } from '../utils/displayNormalization.ts';
+import { readHearingDate } from '../utils/hearingDate.ts';
 import {
   asNumber as n,
   asString as s,
@@ -297,7 +298,7 @@ export function mapHearingSearchRows(rows: Record<string, unknown>[]): ExtendedS
       title,
       chamber,
       congress: s(r.congress),
-      date: s(r.held_date || r.date_issued).slice(0, 10),
+      date: readHearingDate(r.held_date, r.congress) || readHearingDate(r.date_issued, r.congress),
       searchText: `${s(r.package_id)} ${title} ${chamber}`.toLowerCase(),
     };
   });

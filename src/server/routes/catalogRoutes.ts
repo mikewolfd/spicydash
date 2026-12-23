@@ -95,7 +95,7 @@ export function registerCatalogRoutes(
     asyncRoute(
       {
         label: 'api/trails',
-        fallbackMessage: 'Unable to load linked public records.',
+        fallbackMessage: 'The connections could not be loaded.',
         retryable: true,
       },
       async (req, res) => {

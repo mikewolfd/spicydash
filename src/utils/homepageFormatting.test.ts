@@ -75,7 +75,7 @@ test('formatDashboardCard preserves stable directory titles before and after hyd
   assert.equal(corporateLive.heading, 'Company ownership, boards, and connected PACs');
   assert.equal(
     corporateLive.sourceAndPeriod,
-    'FEC, SEC, SAM.gov and hearing records, matched by CivicLedger; FEC and Regulations.gov names, matched by CivicLedger · Catalog updated Dec 16, 2026'
+    'FEC, SEC, SAM.gov and hearing records, matched by CivicLedger; FEC and Regulations.gov names, matched by CivicLedger · Site data refreshed Dec 16, 2026'
   );
 
   const healthcare = formatDashboardCard({
@@ -98,7 +98,7 @@ test('formatDashboardCard preserves stable directory titles before and after hyd
   );
   assert.ok(!/^Live\s/i.test(healthcare.detail));
   // The headline's 2024 describes drug spending, not the hospital cost reports beside it.
-  assert.equal(healthcare.sourceAndPeriod, 'CMS, CMS HCRIS · Catalog updated Dec 16, 2026');
+  assert.equal(healthcare.sourceAndPeriod, 'CMS, CMS HCRIS · Site data refreshed Dec 16, 2026');
 });
 
 test('formatHumanSourceTableName hides internal catalog prefixes like refspec and spicyentities', () => {
@@ -139,7 +139,7 @@ test('a year from the headline dates a card only when the card has one source', 
   assert.equal(card([{ tableName: 'lobbying_quarterly_profiles' }]), 'Senate LDA · 2025');
   assert.equal(
     card([{ tableName: 'lobbying_quarterly_profiles' }, { tableName: 'fec_outside_spending_profiles' }]),
-    'Senate LDA, FEC · Catalog updated Dec 16, 2026'
+    'Senate LDA, FEC · Site data refreshed Dec 16, 2026'
   );
 });
 

@@ -138,7 +138,7 @@ async function loadSecCorporateReportsExplorer(
     dataset,
     SEC_CORPORATE_TABS,
     activeTab,
-    'Explore SEC corporate reports and financial facts'
+    'Explore Company reports to the SEC'
   );
 }
 

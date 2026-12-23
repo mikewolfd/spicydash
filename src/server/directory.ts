@@ -15,6 +15,20 @@ const labelTypes: Record<string, string> = {
   former: 'Former name', short: 'Short name', alias: 'Also known as', dba: 'Doing business as',
 };
 
+/** Colleges list several other names in one field: "Pitzer|PZ|PTZ|". */
+const splitOtherNames = (label: string): string[] => label.split('|').map((l) => l.trim()).filter(Boolean);
+
+/**
+ * Misspellings that a college registered to help searches, and that are another organization's
+ * name. Shown as "Also known as", they are wrong.
+ */
+const MISLEADING_OTHER_NAMES: Readonly<Record<string, readonly string[]>> = {
+  'org:1ed2c8de404fa5c7': ['Pfizer'], // Pitzer College
+};
+
+const isSearchHelper = (id: string, label: string): boolean =>
+  Boolean(MISLEADING_OTHER_NAMES[id]?.some((name) => name.toLowerCase() === label.toLowerCase()));
+
 // Keep duplicate names. A match is a search candidate, never evidence of identity.
 export class DirectoryNames {
   readonly byId = new Map<string, Name[]>();
@@ -35,11 +49,14 @@ export class DirectoryNames {
       if (!known(id) || !row.label || isoDate(row.valid_from) > asOf) continue;
       const through = isoDate(row.valid_through);
       if (kind !== 'former' && through && through < asOf) continue;
-      const name = { label: String(row.label), kind: labelTypes[kind], through };
-      this.add(id, name.label, name);
       const others = this.byId.get(id) ?? [];
-      others.push(name);
-      this.byId.set(id, others);
+      for (const label of splitOtherNames(String(row.label))) {
+        if (isSearchHelper(id, label) || others.some((o) => o.label === label)) continue;
+        const name = { label, kind: labelTypes[kind], through };
+        this.add(id, label, name);
+        others.push(name);
+      }
+      if (others.length > 0) this.byId.set(id, others);
     }
   }
 

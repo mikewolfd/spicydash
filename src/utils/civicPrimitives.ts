@@ -71,6 +71,9 @@ export function capitalize(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
+/** "Department of Energy" from "the Department of Energy". */
+export const withoutThe = (name: string): string => name.replace(/^the /i, '');
+
 /**
  * Truncate text cleanly at a word boundary when possible.
  */
@@ -253,6 +256,7 @@ const PLACEHOLDER_ENTITY_KEYS = new Set([
   'not applicable',
   'not provided',
   'not reported',
+  // reader-copy-ok: a placeholder in source data, compared and never shown
   'none reported',
   'redacted',
   'anonymous',

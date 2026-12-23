@@ -271,15 +271,15 @@ export function formatTopicRelationLabel(raw: string | null | undefined): string
 }
 
 /**
- * Format a catalog manifest update date honestly as a catalog publication timestamp
- * rather than falsely claiming source records span through that date.
+ * The day this site last refreshed its data. It says nothing about how recent the records are,
+ * which each finding or its limits must say for itself.
  */
 export function formatCatalogUpdatedLabel(
   updatedDate?: string | null
 ): string | undefined {
   const trimmed = updatedDate?.trim();
   if (!trimmed || trimmed.toLowerCase() === 'live') return undefined;
-  return `Catalog updated ${trimmed}`;
+  return `Site data refreshed ${trimmed}`;
 }
 
 const PRESERVED_FILTER_TOKENS = new Set(['FCC', 'SEC', 'U.S.', 'OIRA', 'GAO', 'FEC', 'IRS', 'EPA', 'FDA', 'CMS', 'HHS', 'LDA', 'CFR']);

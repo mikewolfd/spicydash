@@ -393,7 +393,7 @@ export function buildCsrGraphIndex(
           found: false,
           anchor: { id: nodeQuery, label: nodeQuery, kind: 'unknown', degree: 0 },
           narrativeHighlight:
-            'This record has no linked public records in the connection index.',
+            'This record has no connections that we know of.',
           summary: {
             directConnections: 0,
             weightedPartnersCount: 0,

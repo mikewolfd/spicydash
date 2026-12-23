@@ -41,9 +41,9 @@ describe('roll-call votes on a bill page', () => {
   });
 
   it('tells no votes from votes that are not covered or could not be read', () => {
-    assert.equal(buildBillVotes([], { state: 'confirmed_empty' }).stat.value, '0');
+    assert.equal(buildBillVotes([], { state: 'confirmed_empty' }).stat.value, 'None');
     assert.equal(buildBillVotes([], { state: 'not_covered', reason: 'Too old' }).stat.value, 'Not covered');
-    assert.equal(buildBillVotes([], { state: 'failed', reason: 'Down' }).stat.value, 'Unavailable');
+    assert.equal(buildBillVotes([], { state: 'failed', reason: 'Down' }).stat.value, 'Couldn’t load');
   });
 
   it('says when sources disagree on the bill', () => {

@@ -153,13 +153,13 @@ export const ALL_ARCHETYPES: ArchetypeSpec[] = [
   },
   {
     id: 'foreign-principal',
-    label: 'Foreign principal and country',
+    label: 'Foreign client and country',
     engineGroup: 'organizations',
     servingTable: 'fara_foreign_principals',
     catalogs: ['spicygov', 'spicyentities'],
     supportsParentRollup: false,
     sampleKey: 'fara-foreign-principals',
-    sampleLabel: 'Foreign principal registry',
+    sampleLabel: 'Foreign client registry',
   },
   {
     id: 'congressional-committee',

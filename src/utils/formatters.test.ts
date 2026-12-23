@@ -62,8 +62,8 @@ test('connections name the public record they come from', () => {
 });
 
 test('formatCatalogUpdatedLabel labels manifest update dates honestly as catalog update timestamps', () => {
-  assert.equal(formatCatalogUpdatedLabel('Dec 19, 2026'), 'Catalog updated Dec 19, 2026');
-  assert.equal(formatCatalogUpdatedLabel('  2026-12-19  '), 'Catalog updated 2026-12-19');
+  assert.equal(formatCatalogUpdatedLabel('Dec 19, 2026'), 'Site data refreshed Dec 19, 2026');
+  assert.equal(formatCatalogUpdatedLabel('  2026-12-19  '), 'Site data refreshed 2026-12-19');
   assert.equal(formatCatalogUpdatedLabel('Live'), undefined);
   assert.equal(formatCatalogUpdatedLabel(''), undefined);
   assert.equal(formatCatalogUpdatedLabel(undefined), undefined);

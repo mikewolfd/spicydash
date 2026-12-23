@@ -41,7 +41,6 @@ export interface InsightDashboard {
   stackedPreview?: { label: string; pct: number; color: string }[];
   updatedDate: string;
   plainSummary: string;
-  whyItMatters: string;
   /** Findings and limits that the headline, key figures and chart of the page do not show. */
   takeaways: string[];
   stafferBrief: string;

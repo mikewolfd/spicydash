@@ -120,7 +120,7 @@ test('formatNominationRecordLabel formats congressional nomination IDs as nomina
   assert.equal(formatNominationRecordLabel('Jane Doe'), null);
 });
 
-test('buildFederalAgencyStats links metrics to evidence tables, distinguishes exact vs sampled, and shows Unavailable on failure', () => {
+test('buildFederalAgencyStats links metrics to evidence tables, distinguishes exact vs sampled, and says it couldn’t load on failure', () => {
   const fccStats = buildFederalAgencyStats({
     agencyName: 'Federal Communications Commission',
     shortName: 'FCC',
@@ -194,7 +194,7 @@ test('buildFederalAgencyStats links metrics to evidence tables, distinguishes ex
     eoFailed: true,
   });
   assert.ok(failedStats.length >= 2);
-  assert.ok(failedStats.every((s) => s.value === 'Unavailable'));
+  assert.ok(failedStats.every((s) => s.value === 'Couldn’t load'));
   assert.ok(failedStats.every((s) => s.value !== '0'));
 });
 

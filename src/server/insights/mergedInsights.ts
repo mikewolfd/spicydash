@@ -165,7 +165,6 @@ function mergeDashboardParts(opts: {
       lead.cardSummary || asSentence(headline),
       ...others.filter((part) => speakers.includes(part)).map((part) => part.cardSummary),
     ]).join(' '),
-    whyItMatters: parts.map((p) => p.whyItMatters).find(Boolean) ?? '',
     takeaways: dedupeTextList(speakers.flatMap((part) => part.takeaways)),
     stafferBrief: '',
     stats: dedupeStats(opts.stats).slice(0, 6),
@@ -247,7 +246,6 @@ function buildSecReportsSplit(base: InsightDashboard, parts: PartsMap): InsightD
     releaseId: distress.releaseId,
     cardHeadline: distress.cardHeadline,
     plainSummary: scope,
-    whyItMatters: '',
     takeaways: [],
     stats,
     comparisonChart: distress.comparisonChart,
@@ -287,7 +285,7 @@ function buildBankruptcySplit(base: InsightDashboard, parts: PartsMap): InsightD
   const [open] = pickStats(distress, ['bankruptcy-open']);
   const copied = dockets?.asOfDate ? formatUtcShortDate(dockets.asOfDate, dockets.asOfDate) : '';
   const asOf = copied ? ` as of ${copied}` : '';
-  const headline = `${dockets?.value ?? 'No'} federal bankruptcy cases are in a copy of court records${copied ? ` made on ${copied}` : ''}`;
+  const headline = `Federal court records listed ${dockets?.value ?? 'no'} bankruptcy cases${copied ? ` as of ${copied}` : ''}`;
   return {
     ...applyCanonicalMeta(base, 'bankruptcy-filings'),
     kicker: 'Companies & ownership · CourtListener Bankruptcy Archive',
@@ -295,8 +293,7 @@ function buildBankruptcySplit(base: InsightDashboard, parts: PartsMap): InsightD
     updatedDate: distress.updatedDate,
     releaseId: distress.releaseId,
     cardHeadline: headline,
-    plainSummary: `${headline}. This is a one-time copy of court records, so newer cases are not included.`,
-    whyItMatters: '',
+    plainSummary: `${headline}. Nothing newer is here.`,
     takeaways: [],
     stats,
     comparisonChart: {

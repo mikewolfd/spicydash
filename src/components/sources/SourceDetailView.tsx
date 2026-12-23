@@ -128,8 +128,18 @@ function SourceFigures({ guide, detail }: { guide: SourceGuide; detail: SourceDe
         </p>
         <p className="text-xs text-ink-secondary">
           Source: {formatHumanSourceTableName(guide.records.table)}
-          {updatedDate && `, in the data catalog of ${updatedDate}`}
+          {updatedDate && `. Site data refreshed ${updatedDate}`}
         </p>
+        {guide.shownOn && (
+          <p className="text-sm text-ink">
+            {guide.shownOn.text}{' '}
+            {guide.shownOn.href && (
+              <a href={guide.shownOn.href} className="font-semibold text-link hover:underline underline-offset-2">
+                {guide.shownOn.linkText}
+              </a>
+            )}
+          </p>
+        )}
       </div>
 
       <StatGrid>
@@ -147,7 +157,7 @@ function SourceFigures({ guide, detail }: { guide: SourceGuide; detail: SourceDe
           <StatTile
             label="Last collected copy"
             value="Newer copy waiting"
-            sublabel="The site will use it after the next catalog update."
+            sublabel="This site will show it after its next data refresh."
           />
         )}
       </StatGrid>
@@ -155,7 +165,7 @@ function SourceFigures({ guide, detail }: { guide: SourceGuide; detail: SourceDe
       {chart && (
         <ComparisonChartBlock
           chart={chart}
-          dataDateLabel={updatedDate ? `Updated ${updatedDate}` : undefined}
+          dataDateLabel={updatedDate ? `Site data refreshed ${updatedDate}` : undefined}
         />
       )}
     </>
@@ -171,9 +181,6 @@ function LimitsCard({ guide, detail }: { guide: SourceGuide; detail: SourceDetai
         {[...dateGaps, ...guide.knownLimits].map((limit) => (
           <li key={limit}>{limit}</li>
         ))}
-        {guide.dashboards.length === 0 && (
-          <li>No dashboard is built on this source yet. Its tables are in the data catalog.</li>
-        )}
       </ul>
       <p className="mt-4 text-xs text-ink-secondary">
         Limits last reviewed {formatReadableDate(SOURCE_LIMITS_REVIEWED)}.

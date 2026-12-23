@@ -20,9 +20,9 @@ test('formatCourtName names every federal district court, not only the busiest o
   assert.equal(formatCourtName('District Court, E.D. Pennsylvania'), 'District Court, E.D. Pennsylvania');
 });
 
-test('formatNatureOfSuit says a missing suit type is not listed', () => {
-  assert.equal(formatNatureOfSuit(''), 'Not listed');
-  assert.equal(formatNatureOfSuit(null), 'Not listed');
+test('formatNatureOfSuit says a missing suit type is not reported', () => {
+  assert.equal(formatNatureOfSuit(''), 'Not reported');
+  assert.equal(formatNatureOfSuit(null), 'Not reported');
   assert.equal(formatNatureOfSuit('863'), 'Suit type 863');
   assert.equal(formatNatureOfSuit('440 Civil Rights: Other'), 'Civil Rights: Other');
 });

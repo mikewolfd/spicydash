@@ -30,10 +30,10 @@ function buildSearchedNote(data: DashboardExploreResponse): string | undefined {
   const totalRows = data.sourceTotalRows ?? 0;
   if (totalRows <= 0) return undefined;
   const total = totalRows.toLocaleString('en-US');
-  if (!data.scannedRows) return `Source holds ${total} rows`;
+  if (!data.scannedRows) return `The source holds ${total} records`;
   return totalRows > data.scannedRows
-    ? `Partial sample (${data.scannedRows.toLocaleString('en-US')} of ${total} rows indexed)`
-    : `${total} indexed rows`;
+    ? `Searches ${data.scannedRows.toLocaleString('en-US')} of ${total} records`
+    : `${total} records`;
 }
 
 /** Text longer than this needs a wide column, or its rows become very tall. */

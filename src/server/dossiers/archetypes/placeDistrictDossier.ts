@@ -18,6 +18,13 @@ import {
 } from '../../../utils/districtParser.ts';
 import { requireReadableSource, type RawDossierRow } from '../dossierHelpers.ts';
 import { readCompleteDossierTable } from '../fullTableReads.ts';
+import {
+  buildPlaceMembersTable,
+  findRepresentative,
+  memberName,
+  PLACE_MEMBER_COLUMNS,
+  selectPlaceMembers,
+} from './placeMembers.ts';
 import { countCoverage, isUnreadCoverage } from '../reportedValues.ts';
 import {
   buildElectionTable,
@@ -328,6 +335,18 @@ function buildCensusStats(rows: RawDossierRow[], isDistrict: boolean): KeyStat[]
   return stats;
 }
 
+/** ", a Democrat," set between commas, or nothing when no party is given. */
+function describeParty(party: string): string {
+  if (!party) return '';
+  return /^independent$/i.test(party) ? ', an independent,' : `, a ${party},`;
+}
+
+/** House elections are held in November of every even year. */
+function missesLaterElection(cycle: string, today: string): boolean {
+  const nextElection = Number(cycle) + 2;
+  return `${nextElection}-12-01` <= today;
+}
+
 function describePlace(input: {
   title: string;
   census: RawDossierRow[];
@@ -335,14 +354,21 @@ function describePlace(input: {
   latestWinner?: PlaceElectionResult;
   buildingCount: number;
   leasesKnown: boolean;
+  representative: RawDossierRow | null;
+  today: string;
 }): string {
-  const { title, census, isDistrict, latestWinner, buildingCount, leasesKnown } = input;
+  const { today, representative, title, census, isDistrict, latestWinner, buildingCount, leasesKnown } = input;
   const population = isDistrict
     ? optNum(findCensusRow(census, 'population')?.estimate)
     : sumStatePopulation(census);
   return [
     population === null ? `${title}.` : `${title} has about ${population.toLocaleString('en-US')} people.`,
-    isDistrict && latestWinner ? `${latestWinner.candidate} won the ${latestWinner.cycle} House election here.` : '',
+    isDistrict && representative
+      ? `Rep. ${memberName(representative)}${describeParty(s(representative.current_term_party))} represents it in the House.`
+      : '',
+    isDistrict && latestWinner && !representative
+      ? `The newest House result we hold is from ${latestWinner.cycle}, when ${latestWinner.candidate} won.${missesLaterElection(latestWinner.cycle, today) ? ' Later elections are missing.' : ''}`
+      : '',
     leasesKnown && buildingCount > 0
       ? `The federal government rents space in ${buildingCount.toLocaleString('en-US')} ${buildingCount === 1 ? 'building' : 'buildings'} here.`
       : '',
@@ -360,7 +386,8 @@ export function transformPlaceDistrictDossier(
   leaseRows: RawDossierRow[],
   fecCoverage?: CoverageState,
   leasesCoverage?: CoverageState,
-  today: string = new Date().toISOString().slice(0, 10)
+  today: string = new Date().toISOString().slice(0, 10),
+  memberRows: RawDossierRow[] = []
 ): LiveArchetypeDossier | null {
   const place = parsePlaceKey(key);
   if (!place) return null;
@@ -390,7 +417,11 @@ export function transformPlaceDistrictDossier(
     fecRows,
     isDistrict ? ['house'] : ['house', 'senate', 'president']
   );
+  const members = selectPlaceMembers(memberRows, place.stateAbbr, (district) =>
+    isInPlace(place, place.stateAbbr, district)
+  );
   const tables: DataTableSection[] = [
+    ...buildPlaceMembersTable(members),
     ...(census.length > 0
       ? [isDistrict ? buildCensusTable(census) : buildStateCensusTable(census, place)]
       : []),
@@ -414,7 +445,9 @@ export function transformPlaceDistrictDossier(
     precomputedTrails: [],
     conflictCount: 0,
     plainSummary: describePlace({
-      title,
+      today,
+      representative: findRepresentative(members),
+      title: isDistrict ? place.displayLabel.replace("'", "’") : title,
       census,
       isDistrict,
       latestWinner: elections.find((r) => r.outcome === 'won' && r.office === 'house'),
@@ -461,6 +494,7 @@ export function transformPlaceDistrictDossier(
       { tableName: 'census_acs_congressional_district_observations', plainRole: 'Census ACS congressional district statistics' },
       { tableName: 'fec_election_results', plainRole: 'Official federal election returns' },
       { tableName: 'gsa_iolp_leases', plainRole: 'GSA federal office lease inventory' },
+      { tableName: 'members', plainRole: 'Current members of Congress', filterHint: `roster = 'current' AND current_term_state = '${place.stateAbbr}'` },
     ],
   };
 }
@@ -471,7 +505,7 @@ export async function buildPlaceDistrictDossier(
   rollupMode: RollupMode
 ): Promise<LiveArchetypeDossier | null> {
   if (!parsePlaceKey(key)) return null;
-  const [census, elections, leases] = await Promise.all([
+  const [census, elections, leases, members] = await Promise.all([
     readCompleteDossierTable('census_acs_congressional_district_observations', [
       'dataset', 'vintage', 'congressional_district', 'district_geoid', 'name', 'measure', 'unit', 'estimate', 'margin_of_error',
     ]),
@@ -484,6 +518,7 @@ export async function buildPlaceDistrictDossier(
       'location_code', 'asset_name', 'street_address', 'city', 'state', 'rentable_square_feet_raw',
       'congressional_district', 'lease_effective_date', 'lease_expiration_date', 'snapshot_date',
     ]),
+    readCompleteDossierTable('members', PLACE_MEMBER_COLUMNS),
   ]);
   const dossier = transformPlaceDistrictDossier(
     spec,
@@ -493,7 +528,9 @@ export async function buildPlaceDistrictDossier(
     elections.rows,
     leases.rows,
     elections.coverage,
-    leases.coverage
+    leases.coverage,
+    undefined,
+    members.rows
   );
   if (!dossier) {
     requireReadableSource(census, 'Census district figures');

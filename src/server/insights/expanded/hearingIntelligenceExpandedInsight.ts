@@ -116,12 +116,12 @@ export function hydrateHearingIntelligenceInsight(
   const lobbyists = distinctLobbyistCount.toLocaleString('en-US');
   const lobbyistSentence = `At least ${lobbyists} registered lobbyists testified at hearings, ${appearances} times in all${asOf}.`;
   const headline = top
-    ? `More witnesses spoke for the ${top.label} than for any other organization in the hearings on record: ${top.linked.size.toLocaleString('en-US')} people`
+    ? `In the hearings we hold, ${top.linked.size.toLocaleString('en-US')} people testified for the ${top.label.replace(/^the /i, '')}, more than for any other organization`
     : `At least ${lobbyists} registered lobbyists testified at hearings, ${appearances} times in all`;
 
   return {
     ...base,
-    title: 'Congressional hearings and witness appearances',
+    title: 'Congressional hearings and who testified',
     ddkTables: sourceTables({
       'spicyentities.witness-appearance-decisions': 'Matches between hearing witnesses and lobbyists',
       'congressional-tech.witnesses': 'Hearing appearance and organization records',

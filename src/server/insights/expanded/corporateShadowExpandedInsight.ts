@@ -19,7 +19,7 @@ export function hydrateCorporateShadowInsight(
   const top = topParents[0];
   const isOneParent = namesOfOneEntity(parents.map((p) => p.label));
   const summary = top
-    ? `${top.name} has had the most subsidiaries on record, ${top.linked.size.toLocaleString('en-US')} counting past and present ones. The data links ${subsidiaries.length.toLocaleString('en-US')} subsidiaries to ${parents.length.toLocaleString('en-US')} parent companies, and ${sponsoredPacs.length.toLocaleString('en-US')} political committees to the companies, unions and other groups they name${nowSuffix}.`
+    ? `${top.name} has more subsidiaries in our federal records than any other company: ${top.linked.size.toLocaleString('en-US')}, counting past ones. The records link ${subsidiaries.length.toLocaleString('en-US')} subsidiaries to ${parents.length.toLocaleString('en-US')} parent companies, and ${sponsoredPacs.length.toLocaleString('en-US')} political committees to the companies, unions and other groups they name${nowSuffix}.`
     : `The data links ${sponsoredPacs.length.toLocaleString('en-US')} political committees to the companies, unions and other groups they name${nowSuffix}.`;
 
   return {
@@ -30,7 +30,7 @@ export function hydrateCorporateShadowInsight(
     releaseId: data.entitiesRelease,
     updatedDate: entitiesDate,
     cardHeadline: top
-      ? `${top.name} has had the most subsidiaries on record: ${top.linked.size.toLocaleString('en-US')}, past and present`
+      ? `${top.name} has more subsidiaries in our federal records than any other company: ${top.linked.size.toLocaleString('en-US')}, counting past ones`
       : `${sponsoredPacs.length.toLocaleString('en-US')} political committees name a connected organization`,
     cardSummary: summary,
     plainSummary: summary,

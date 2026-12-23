@@ -49,6 +49,7 @@ export const CONGRESS_SOURCES: readonly SourceGuide[] = [
       'Votes of the sitting Congress are refreshed often. Votes of past Congresses are not checked again.',
     ],
     dashboards: [],
+    shownOn: { text: 'You can see these votes on bill pages and lawmakers’ pages.', href: '#/entity/member-of-congress/P000197', linkText: 'See one lawmaker’s votes' },
   },
   {
     id: 'enacted-laws',
@@ -72,6 +73,7 @@ export const CONGRESS_SOURCES: readonly SourceGuide[] = [
       'The text of a recent law can be missing until the government publishes it.',
     ],
     dashboards: [],
+    shownOn: { text: 'Pages for recent named laws use these records.' },
   },
   {
     id: 'nominations',
@@ -94,6 +96,7 @@ export const CONGRESS_SOURCES: readonly SourceGuide[] = [
       'One nomination can name many people, such as a list of military officers.',
     ],
     dashboards: [],
+    shownOn: { text: 'You can see nominations on the pages of officials and courts.' },
   },
   {
     id: 'hearing-transcripts',
@@ -116,6 +119,7 @@ export const CONGRESS_SOURCES: readonly SourceGuide[] = [
       'Transcripts are often published months after the hearing, so recent months look thin.',
       'Some entries hold only a notice that a PDF exists, not the full text.',
     ],
+    mainLimit: 'They are a selection, not every hearing.',
     dashboards: ['hearings-and-witnesses'],
   },
   {
@@ -139,6 +143,7 @@ export const CONGRESS_SOURCES: readonly SourceGuide[] = [
       'Report text and authors are not collected.',
     ],
     dashboards: [],
+    shownOn: { text: 'No page on this site uses these records yet.' },
   },
   {
     id: 'scorecards',

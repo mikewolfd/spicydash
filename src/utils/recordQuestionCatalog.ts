@@ -99,10 +99,27 @@ export const TABLE_QUESTIONS: Record<string, TableQuestion> = {
     rows: ['disclosure', 'disclosures'],
     newestFirst: true,
   },
-  'case-details': {
-    question: (n) => `How did the Supreme Court decide ${n}?`,
-    rows: ['detail', 'details'],
-    hint: 'See the vote split, the dates and the citation.',
+  'rule-abstract': {
+    question: () => 'What does the agency say this rule does?',
+    rows: ['description', 'descriptions'],
+  },
+  'bill-cost-estimates': {
+    question: () => 'What would this bill cost?',
+    rows: ['estimate', 'estimates'],
+    newestFirst: true,
+  },
+  'committee-meetings': {
+    question: (n) => `What has ${n} met about?`,
+    rows: ['meeting', 'meetings'],
+    newestFirst: true,
+  },
+  'member-campaign-money': {
+    question: (n) => `How much campaign money has ${n} raised?`,
+    rows: ['committee total', 'committee totals'],
+  },
+  'justice-votes': {
+    question: (n) => `How did each justice vote in ${n}?`,
+    rows: ['justice', 'justices'],
   },
   'same-term-cases': {
     question: () => 'What else did the Supreme Court decide that term?',

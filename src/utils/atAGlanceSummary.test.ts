@@ -13,7 +13,6 @@ import {
   buildDashboardAtAGlance,
   buildProfileAtAGlance,
   formatActionHeadingLabel,
-  formatCountNoun,
 } from './atAGlanceSummary';
 
 describe('recordTypeLabels', () => {
@@ -35,10 +34,7 @@ describe('recordTypeLabels', () => {
 });
 
 describe('atAGlanceSummary hand-written templates (N3, N4)', () => {
-  it('handles singular/plural and keeps names and acronyms in button labels', () => {
-    assert.equal(formatCountNoun('1', 'linked record'), '1 linked record');
-    assert.equal(formatCountNoun('25', 'linked record'), '25 linked records');
-    assert.equal(formatCountNoun('0', 'linked record'), null);
+  it('keeps names and acronyms in button labels', () => {
     assert.equal(
       formatActionHeadingLabel('View', 'OIRA rulemaking reviews'),
       'View OIRA rulemaking reviews'
@@ -54,7 +50,6 @@ describe('atAGlanceSummary hand-written templates (N3, N4)', () => {
     assert.equal(formatActionHeadingLabel('View', 'Payments to Pfizer in Virginia'), 'View payments to Pfizer in Virginia');
     assert.equal(formatActionHeadingLabel('View', 'U.S. Code sections'), 'View U.S. Code sections');
     assert.equal(formatActionHeadingLabel('View', ''), 'View');
-    assert.equal(formatCountNoun('Not available', 'filing'), null);
   });
 
   it('shows the sentence of the server for an agency and builds the others from complete data', () => {
@@ -178,8 +173,7 @@ describe('atAGlanceSummary hand-written templates (N3, N4)', () => {
       ],
     };
     const perezText = buildProfileAtAGlance(perez);
-    assert.match(perezText, /^Federal judge/);
-    assert.match(perezText, /1 seat in 2022/);
+    assert.match(perezText, /^Mia Roberts Perez is a judge on the U\.S\. District Court for the Eastern District of Pennsylvania/);
     assert.doesNotMatch(perezText, /profile|financial disclosure|travel|gift/i);
 
     const commerceHist: LiveArchetypeDossier = {
@@ -203,8 +197,7 @@ describe('atAGlanceSummary hand-written templates (N3, N4)', () => {
       ],
     };
     const commText = buildProfileAtAGlance(commerceHist);
-    assert.match(commText, /Historical Senate committee \(committee code N81096145\), active 1816–1825/);
-    assert.match(commText, /Committee on Commerce and Manufactures/);
+    assert.match(commText, /^The Senate Committee on Commerce and Manufactures no longer exists\. It was active from 1816 to 1825\./);
     assert.doesNotMatch(commText, /current member|hearing/i);
 
     const ndIll: LiveArchetypeDossier = {
@@ -214,12 +207,12 @@ describe('atAGlanceSummary hand-written templates (N3, N4)', () => {
       archetypeLabel: 'Court',
       title: 'District Court, N.D. Illinois',
       subtitle: 'Court',
-      stats: [{ label: 'Linked records', value: '30', plainNote: '', stafferNote: '' }],
+      stats: [{ label: 'Connections', value: '30', plainNote: '', stafferNote: '' }],
       relationships: [{ ...epa.relationships[0], validFrom: '2024-11-12', validThrough: undefined }],
     };
     const ndText = buildProfileAtAGlance(ndIll);
-    assert.match(ndText, /^Federal district court \(Northern District of Illinois\)/);
-    assert.match(ndText, /30 linked records on file, the newest dated Nov 12, 2024/);
+    // Only one of its 30 connections is loaded, so the page may not say that it has no judges
+    assert.equal(ndText, 'District Court, N.D. Illinois is a federal district court for the Northern District of Illinois.');
     assert.doesNotMatch(ndText, /company/i);
   });
 });
@@ -249,47 +242,28 @@ const PARAGRAPH_CASES: Record<string, { figures: Figure[]; headline: string; say
     headline: 'The federal government spent $7.01T and collected $5.23T in FY 2025, a $1.78T deficit (5.8% of GDP)',
     figures: [
       ['outlays', '$7.01T', { periodLabel: 'FY 2025' }],
-      ['revenue', '$5.23T', { periodLabel: 'FY 2025' }],
       ['net-interest', '$969.94B', { periodLabel: 'FY 2025' }],
       ['gross-debt', '$40.86T', { asOfDate: '2026-12-18' }],
     ],
-    says: 'This page also covers $969.94B in interest on the debt in FY 2025. The federal debt, a separate daily figure, was $40.86T on Dec 18, 2026.',
+    says: 'Interest on that debt cost $969.94 billion in fiscal year 2025. The debt was $40.86 trillion on Dec 18, 2026, counting money the government owes to itself.',
   },
   'awards-and-leases': {
     headline: 'California Department of Health Care Services received $119.15B in federal awards over the past 12 months, more than any other recipient',
     figures: [
       ['all-awards', '$2.31T', { periodLabel: 'Past 12 months' }],
-      ['leases', '7,075'],
       // One agency's extract: it must never stand for all federal awards.
       ['net-awards', '$177.86M', { periodLabel: 'FY 2025' }],
-      ['awards', '227', { periodLabel: 'FY 2025' }],
     ],
-    says: 'This page also covers $2.31T in contracts, grants, loans and other aid from the whole federal government over the past 12 months and 7,075 building leases.',
+    says: 'All recipients together were awarded $2.31 trillion in contracts, grants, loans and other aid.',
   },
   'lobbying-and-outside-spending': {
-    headline: 'Organizations reported $3.30B in lobbying costs in 2025, and lobbying firms reported $2.80B in client income',
+    headline: 'Organizations reported $3.30B in lobbying costs in 2025',
     figures: [
       ['lobbying-in-house', '$3.30B', { periodLabel: '2025' }],
       ['lobbying-firm-income', '$2.80B', { periodLabel: '2025' }],
       ['outside-spending', '$4.44B', { periodLabel: '2024 cycle' }],
-      ['fec-matters', '128'],
     ],
-    says: 'This page also covers $4.44B in outside election spending (2024 cycle) and 128 FEC legal matters. In-house lobbying costs and firm income overlap, so do not add them.',
-  },
-  'former-officials-and-data-flags': {
-    headline: '49% of the 9,478 former officials in lobbying filings once worked for the U.S. House of Representatives',
-    figures: [['former-officials', '9,478'], ['disagreements', '9,418']],
-    says: 'This page also covers 9,418 records where sources disagree.',
-  },
-  'federal-rulemaking': {
-    headline: '',
-    figures: [['pending-reviews', '174'], ['review-median', '36 days'], ['proposal-to-final-median', '259 days'], ['meetings', '1']],
-    says: 'This page covers 174 reviews under way, a 36-day median for finished reviews, a 259-day median from proposal to final rule, and 1 completed meeting with outside groups.',
-  },
-  'executive-orders-and-statements': {
-    headline: 'Donald Trump signed 518 of the 1,555 executive orders on record since Dec 30, 1993',
-    figures: [['orders', '1,555'], ['policy-statements', '5,663'], ['latest-order', 'Dec 11, 2026', { asOfDate: '2026-12-11' }]],
-    says: 'This page also covers 5,663 White House statements on bills. The latest order was signed on Dec 11, 2026.',
+    says: 'Lobbying firms separately reported $2.80 billion in client income. Some of it is the same money, so do not add the two. Outside groups reported spending $4.44 billion in the 2024 cycle.',
   },
 };
 
@@ -301,19 +275,18 @@ describe('the paragraph under a dashboard finding', () => {
     }
   });
 
-  it('says what each dashboard holds, even without figures', () => {
+  it('says what each finding means, even without figures', () => {
     for (const { slug } of DASHBOARD_CATALOG_26) {
       const text = buildDashboardAtAGlance({ id: slug, title: 'Title only', stats: [] });
       assert.match(text, /^\p{Lu}.{30,}\.$/u, slug);
-      assert.doesNotMatch(text, /Title only|This page/, slug);
+      assert.doesNotMatch(text, /Title only|This page (?:also )?covers/, slug);
     }
   });
 
-  it('compares whole figures, so 28 is not mistaken for a part of 128', () => {
-    assert.match(
-      paragraphFor('gao-recommendations', [['priority', '28'], ['reports', '5,539']], '128 of 15,539 items'),
-      /covers 28 priority recommendations and 5,539 reports/
-    );
+  it('leaves out a figure the finding already gives, and compares whole figures', () => {
+    const priority: Figure[] = [['priority', '28']];
+    assert.match(paragraphFor('gao-recommendations', priority, '128 of 15,539 items'), /marks 28 of the open ones/);
+    assert.doesNotMatch(paragraphFor('gao-recommendations', priority, '28 of 15,539 items'), /28/);
   });
 
   it('leaves out missing and partial figures instead of stating them', () => {

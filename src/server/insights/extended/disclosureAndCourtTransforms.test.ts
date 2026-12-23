@@ -92,7 +92,7 @@ test('foreign clients are grouped by the current country name, and one organizat
     out.comparisonChart.points.map((p) => [p.label, p.primaryValue]),
     [['Germany', 2], ['South Korea', 1]]
   );
-  assert.match(out.cardHeadline, /^More foreign agent registrations name clients in Germany .*2 of 3, 1950 to 2020/);
+  assert.match(out.cardHeadline, /^Since 1950, more foreign agent registrations have named clients in Germany than in any other country: 2 of 3/);
   assert.doesNotMatch(JSON.stringify([out.cardHeadline, out.comparisonChart.title, out.stats]), /\d foreign clients|registered foreign clients/);
   // An all-capitals name keeps its initials.
   assert.equal(out.tables[0].rows[0].cells.entity, 'PMI Mgmt. S.A.');
@@ -185,7 +185,7 @@ test('stocks are ranked by how many senators traded them, and an amended report 
       ],
     }
   );
-  assert.match(out.cardHeadline, /^Microsoft Corporation \(MSFT\) was traded by 2 senators, more than any other stock or fund/);
+  assert.match(out.cardHeadline, /^2 senators reported trades in Microsoft Corporation \(MSFT\) in 2025, more than any other stock or fund/);
   assert.deepEqual(
     out.comparisonChart.points.map((p) => [p.label, p.primaryLabel, p.meta]),
     [['Microsoft Corporation (MSFT)', '2 senators', '3 trades'], ['Bitwise Bitcoin ETF (BITB)', '1 senator', '3 trades']]
@@ -249,7 +249,7 @@ test('court cases link to their docket, and other suits are not counted as agenc
       { cl_docket_id: 71234568, case_name: 'Doe v. Roe', docket_number: '1:26-cv-1', date_filed: '2026-12-19', nature_of_suit: '442 Civil Rights: Jobs' },
     ])
   );
-  assert.match(out.cardHeadline, /Aeronautics and Space \(Title 14\).*2 of 3 citations, 1994 to 2026/);
+  assert.match(out.cardHeadline, /^We hold 1 court case that asks a judge to review a federal agency’s decision/);
   assert.deepEqual(values(out, ['agency-review-cases']), ['1']);
   const [row] = out.tables[0].rows;
   assert.equal(row.cellHrefs?.caseName.url, 'https://www.courtlistener.com/docket/71234567/');
@@ -282,7 +282,7 @@ test('FCC filings count once for each bureau of their cases, and unconfirmed ref
     out.comparisonChart.points.map((p) => [p.label, p.primaryValue]),
     [['Wireline Competition Bureau', 3], ['Media Bureau', 1]]
   );
-  assert.match(out.cardHeadline, /^Cases of the Wireline Competition Bureau drew the most FCC filings: 3 of 3/);
+  assert.match(out.cardHeadline, /^Cases of the Wireline Competition Bureau, which covers .*, drew the most FCC filings: 3 of 3/);
   assert.deepEqual(values(out, ['proceedings']), ['1']);
   assert.equal(out.tables[0].rows[0].cells.date, '2026-12-21');
   const references = out.stats.find((s) => s.label === 'Possible docket links');
@@ -356,7 +356,7 @@ test('amendment documents are ranked apart from full bill texts, and a bill has 
     5663,
     new Map([['117-hr-4521', 'America COMPETES Act of 2022']])
   );
-  assert.match(out.cardHeadline, /^America COMPETES Act of 2022, H\.R\. 4521 \(117th Congress\), changed the most/);
+  assert.match(out.cardHeadline, /^H\.R\. 4521 \(117th Congress\), the America COMPETES Act of 2022, changed more than any other bill we compared/);
   assert.deepEqual(
     out.comparisonChart.points.map((p) => p.label),
     ['H.R. 4521 (117th Congress)', 'H.R. 6395 (116th Congress)']

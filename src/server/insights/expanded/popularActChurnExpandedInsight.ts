@@ -67,12 +67,12 @@ export function hydratePopularActChurnInsight(
   const newest = newestNamedLaws(data.popularActs);
   const [topTitle, topCount] = topTitles[0] ?? ['', 0];
   const headline = topTitle
-    ? `More entries in the index of named laws point to ${uscTitleLabel(topTitle)} than to any other title of the U.S. Code: ${topCount.toLocaleString('en-US')} of ${entries}`
+    ? `The part of the U.S. Code with the most named laws is ${uscTitleLabel(topTitle)}: ${topCount.toLocaleString('en-US')} of the ${entries} index entries point there`
     : `The index of named laws has ${entries} entries`;
 
   return {
     ...base,
-    title: 'Popular Acts index and U.S. Code references',
+    title: 'Find a law by its common name',
     ddkTables: sourceTables({
       'refspec.usc-popular-names': 'Popular names, citations and cross-references in the U.S. Code',
     }),

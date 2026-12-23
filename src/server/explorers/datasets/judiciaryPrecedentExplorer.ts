@@ -26,7 +26,7 @@ const ALTERED = 'Altered precedent';
 
 function precedentEffectLabel(raw: unknown): string {
   const flag = asOptionalNumber(raw);
-  if (flag === null) return 'Unknown';
+  if (flag === null) return 'Not reported';
   return flag === 1 ? ALTERED : 'No change to precedent';
 }
 

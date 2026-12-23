@@ -38,7 +38,7 @@ export function buildRulemakingInsight(
     const code = String(r.agency_code ?? '').trim().toUpperCase();
     const names = namesByCode.get(code);
     const name = r.agency_name?.trim() || (names?.size === 1 ? [...names][0] : '');
-    return { code, label: name || code || 'Not listed' };
+    return { code, label: name || code || 'Not reported' };
   };
   const linkTo = ({ code, label }: { code: string; label: string }): CivicDestination =>
     linkAgency(code, label) ?? { kind: 'none' };
@@ -56,7 +56,7 @@ export function buildRulemakingInsight(
     .sort();
   const meetingPeriod = meetingDates.length
     ? `${meetingDates[0]} to ${meetingDates.at(-1)}`
-    : 'Dates unavailable';
+    : 'Dates not reported';
   const agencyDays = new Map<
     string,
     { office: ReturnType<typeof officeOf>; sumDays: number; count: number; majorCount: number }
@@ -124,10 +124,10 @@ export function buildRulemakingInsight(
       return {
         id: `live-oira-${idx}`,
         cells: {
-          rule: String(r.title || 'Title unavailable'),
+          rule: String(r.title || 'Title not reported'),
           agency: office.label,
-          rin: String(r.rin || 'Not listed'),
-          stage: String(r.stage || 'Not listed'),
+          rin: String(r.rin || 'Not reported'),
+          stage: String(r.stage || 'Not reported'),
           received: received || '—',
         },
         cellDestinations: { agency: linkTo(office) },
@@ -138,7 +138,7 @@ export function buildRulemakingInsight(
   const count = underReview.length.toLocaleString('en-US');
   const period = 'received since January 2024';
   const slowest = ranked[0].office.label;
-  const headline = `${count} federal rules and notices are under White House review, and half of the finished reviews received since January 2024 took more than ${medianOiraDays} days`;
+  const headline = `${count} federal rules and notices are under White House review. Half of the finished reviews received since January 2024 took more than ${medianOiraDays} days`;
   const summary = `The White House regulatory office (OIRA) lists ${count} rules and notices under review. Half of the finished reviews ${period} took more than ${medianOiraDays} days. ${slowest} rules waited longest, ${Math.round(ranked[0].mean)} days on average.`;
   const stats: KeyedStat[] = [
     {

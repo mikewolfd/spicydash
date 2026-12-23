@@ -397,7 +397,6 @@ test('Registry invariants: all 23 archetypes and all 30 insights across register
       ins.cardHeadline,
       ins.cardSummary,
       ins.plainSummary,
-      ins.whyItMatters,
       ...ins.takeaways,
       ...ins.cardStats.map((s) => `${s.label} ${s.value}`),
       ...ins.stats.map((s) => `${s.label} ${s.value} ${s.plainNote}`),

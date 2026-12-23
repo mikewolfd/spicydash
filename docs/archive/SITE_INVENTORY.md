@@ -119,9 +119,9 @@ Every dashboard renders: **Header + Key Figures + `ComparisonChartBlock` + [opti
 ### Category 1: Fiscal — *Federal budget and spending* (3 Dashboards · 9 Explorer Tabs)
 | Dashboard | Chart & Extra Blocks | Visual `DataTableBlock`s | `UnifiedLiveExplorerBlock` Tab(s) (1 Row Each) | Live Explorer Rows | Suppressed Legacy `insight.tables` |
 |---|---|---|---|---:|---|
-| **`insight-budget`**<br>Federal budget, debt, and CBO history | `bar-line-combo` (5 yrs)<br>+ `ProportionalBarBlock` (6 FY25 segments) | *(none)* | Tab 1: `estimates` — **CBO Cost Estimates** | **0** *(bug/empty!)* | `cbo-recent-cost-estimates` (6r) |
+| **`insight-budget`**<br>Federal budget, deficit and debt | `bar-line-combo` (5 yrs)<br>+ `ProportionalBarBlock` (6 FY25 segments) | *(none)* | Tab 1: `estimates` — **CBO Cost Estimates** | **0** *(bug/empty!)* | `cbo-recent-cost-estimates` (6r) |
 | ↳ *same dashboard* | — | — | Tab 2: `history` — **Historical Budget (1962–Present)** | live | — |
-| **`insight-contracting-atlas`**<br>Federal awards, exclusions, and GSA leases | `horizontal` (7 states) | *(none)* | Tab 1: `leases` — **GSA Leased Buildings** | 2,500 | `contracting-live-recipients` (12r) |
+| **`insight-contracting-atlas`**<br>Federal awards, barred companies and leased buildings | `horizontal` (7 states) | *(none)* | Tab 1: `leases` — **GSA Leased Buildings** | 2,500 | `contracting-live-recipients` (12r) |
 | ↳ *same dashboard* | — | — | Tab 2: `exclusions` — **SAM.gov Exclusions** | live | — |
 | ↳ *same dashboard* | — | — | Tab 3: `opportunities` — **SAM.gov Opportunities** | live | — |
 | ↳ *same dashboard* | — | — | Tab 4: `awards` — **USAspending Awards** | live | — |
@@ -161,11 +161,11 @@ Every dashboard renders: **Header + Key Figures + `ComparisonChartBlock` + [opti
 ### Category 4: Legislation — *Legislation, hearings and law* (5 Dashboards · 7 Explorer Tabs · 1 Visual Table + Scorecards)
 | Dashboard | Chart & Extra Blocks | Visual `DataTableBlock`s | `UnifiedLiveExplorerBlock` Tab(s) | Live Explorer Rows | Suppressed Legacy `insight.tables` |
 |---|---|---|---|---:|---|
-| **`insight-scorecards`**<br>Advocacy scorecards and congressional votes | `polarization-dumbbell` (6 caucuses)<br>+ `ScorecardListBlock` (3 items) | 1. `live-crossover-lawmakers` (*Members with smallest rating gaps*, `dumbbell`) | Single view: **Lawmaker Advocacy Scorecard Ratings** | 2,000 | *(none)* |
-| **`insight-bill-diffs`**<br>Changes between bill versions | `horizontal` (7 bills) | *(none)* | Tab 1: `diffs` — **Bill Version Comparisons** | 2,000 | `bill-diffs-table` (12r) |
+| **`insight-scorecards`**<br>How advocacy groups score lawmakers | `polarization-dumbbell` (6 caucuses)<br>+ `ScorecardListBlock` (3 items) | 1. `live-crossover-lawmakers` (*Members with smallest rating gaps*, `dumbbell`) | Single view: **Lawmaker Advocacy Scorecard Ratings** | 2,000 | *(none)* |
+| **`insight-bill-diffs`**<br>How bills change between versions | `horizontal` (7 bills) | *(none)* | Tab 1: `diffs` — **Bill Version Comparisons** | 2,000 | `bill-diffs-table` (12r) |
 | ↳ *same dashboard* | — | — | Tab 2: `sections` — **Section-Level Changes** | live | — |
-| **`insight-hearing-intelligence`**<br>Congressional hearings and witness appearances | `horizontal` (6 counts) | *(none)* | Single view: **Congressional Hearing Transcripts** | 1,998 | `hearing-witness-lobbyist-decisions` (18r)<br>`hearing-witness-top-table` (15r) *(unshown!)*<br>`ct-committee-channels` (18r) *(unshown!)* |
-| **`insight-popular-act-churn`**<br>Popular Acts index and U.S. Code references | `horizontal` (6 titles) | *(none)* | Single view: **Look Up Federal Laws by Popular Name** | 60 | `popular-acts-sample-table` (18r) |
+| **`insight-hearing-intelligence`**<br>Congressional hearings and who testified | `horizontal` (6 counts) | *(none)* | Single view: **Congressional Hearing Transcripts** | 1,998 | `hearing-witness-lobbyist-decisions` (18r)<br>`hearing-witness-top-table` (15r) *(unshown!)*<br>`ct-committee-channels` (18r) *(unshown!)* |
+| **`insight-popular-act-churn`**<br>Find a law by its common name | `horizontal` (6 titles) | *(none)* | Single view: **Look Up Federal Laws by Popular Name** | 60 | `popular-acts-sample-table` (18r) |
 | **`insight-exec-leg-friction`**<br>Executive orders and White House bill statements | `horizontal` (5 presidents) | *(none)* | Tab 1: `orders` — **Executive Orders** | 1,580 | `exec-recent-orders` (15r) |
 | ↳ *same dashboard* | — | — | Tab 2: `saps` — **White House Bill Statements (SAPs)** | live | — |
 
@@ -174,9 +174,9 @@ Every dashboard renders: **Header + Key Figures + `ComparisonChartBlock` + [opti
 |---|---|---|---|---:|---|
 | **`insight-rulemaking`**<br>Federal rulemaking and OIRA reviews | `horizontal` (6 offices) | *(none)* | Tab 1: `reviews` — **OIRA Regulatory Reviews** | 2,395 | `live-active-oira-rules` (6r) |
 | ↳ *same dashboard* | — | — | Tab 2: `meetings` — **Outside Stakeholder Meetings** | live | — |
-| **`insight-loper-bright-risk`**<br>Agency regulations and administrative court challenges | `horizontal` (7 CFR titles) | *(none)* | Single view: **Administrative Law Court Challenges (APA)** | 2,499 | `loper-admin-dockets` (12r) |
-| **`insight-telecom-independent`**<br>FCC filings and proceedings | `horizontal` (7 bureaus) | *(none)* | Single view: **FCC ECFS Proceedings & Filings** | **0** *(bug/empty!)* | `fcc-recent-filings-table` (15r) |
-| **`insight-gao-oversight`**<br>GAO audits and open recommendations | `horizontal` (7 agencies) | *(none)* | Single view: **GAO Watchdog Audits & Open Recommendations** | 3,000 | `gao-open-recommendations-table` (15r) |
+| **`insight-loper-bright-risk`**<br>Court challenges to federal agencies | `horizontal` (7 CFR titles) | *(none)* | Single view: **Administrative Law Court Challenges (APA)** | 2,499 | `loper-admin-dockets` (12r) |
+| **`insight-telecom-independent`**<br>Comments and filings at the FCC | `horizontal` (7 bureaus) | *(none)* | Single view: **FCC ECFS Proceedings & Filings** | **0** *(bug/empty!)* | `fcc-recent-filings-table` (15r) |
+| **`insight-gao-oversight`**<br>Recommendations from the government’s watchdog (GAO) | `horizontal` (7 agencies) | *(none)* | Single view: **GAO Watchdog Audits & Open Recommendations** | 3,000 | `gao-open-recommendations-table` (15r) |
 
 ### Category 6: Healthcare — *Healthcare spending and payments* (2 Dashboards · 6 Explorer Tabs · 2 Visual Tables)
 | Dashboard | Chart & Extra Blocks | Visual `DataTableBlock`s | `UnifiedLiveExplorerBlock` Tab(s) | Live Explorer Rows | Suppressed Legacy `insight.tables` |
@@ -199,9 +199,9 @@ Every dashboard renders: **Header + Key Figures + `ComparisonChartBlock` + [opti
 ### Category 8: Reference — *Reference tools* (3 Dashboards · 3 Explorer Tabs)
 | Dashboard | Chart & Extra Blocks | Visual `DataTableBlock`s | `UnifiedLiveExplorerBlock` Tab(s) | Live Explorer Rows | Suppressed Legacy `insight.tables` |
 |---|---|---|---|---:|---|
-| **`insight-agency-lineage`**<br>Federal agency history and reorganizations | `horizontal` (4 counts) | *(none)* | Single view: **Federal Agency Reorganizations & Lineage** | 15 | `agency-succession-table` (15r) |
-| **`insight-topic-atlas`**<br>Federal policy topic vocabularies | `horizontal` (6 vocabularies) | *(none)* | Single view: **Federal Policy Topic Vocabularies** | 50 | `atlas-schemes-table` (12r) |
-| **`insight-catalog-integrity`**<br>Entity matching and identifier verification | `horizontal` (4 archive counts) | *(none)* | Single view: **Organization Name & Identifier Changes** | 80 | `federated-archives-overview` (5r) *(unshown!)*<br>`catalog-lifecycle-table` (20r) |
+| **`insight-agency-lineage`**<br>How federal agencies were renamed and merged | `horizontal` (4 counts) | *(none)* | Single view: **Federal Agency Reorganizations & Lineage** | 15 | `agency-succession-table` (15r) |
+| **`insight-topic-atlas`**<br>Official subject lists behind bills and rules | `horizontal` (6 vocabularies) | *(none)* | Single view: **Federal Policy Topic Vocabularies** | 50 | `atlas-schemes-table` (12r) |
+| **`insight-catalog-integrity`**<br>Organizations that closed, merged or changed names | `horizontal` (4 archive counts) | *(none)* | Single view: **Organization Name & Identifier Changes** | 80 | `federated-archives-overview` (5r) *(unshown!)*<br>`catalog-lifecycle-table` (20r) |
 
 ---
 

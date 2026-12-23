@@ -204,7 +204,7 @@ test('without an official match, two records by initials come after every title 
   assert.equal(titles.length, 4);
   assert.deepEqual(new Set(titles.slice(0, 2)), new Set(['EPA Coatings LLC', 'New EPA Supply']));
   assert.deepEqual(res.matches.map((m) => m.matchReason), [
-    'Title contains “epa”', 'Title contains “epa”', 'Initials spell EPA', 'Initials spell EPA',
+    'Its name includes “epa”', 'Its name includes “epa”', 'Its initials spell EPA', 'Its initials spell EPA',
   ]);
   assert.equal(res.totalMatches, 4);
 });
@@ -224,7 +224,7 @@ test('two candidates of one name are told apart by the race each ran in', async 
   assert.deepEqual(new Set(res.matches.map((m) => m.subtitle)), new Set([
     'Federal candidate · U.S. House, AL-5, 2022', 'Federal candidate · U.S. House, CA-43, 2008',
   ]));
-  assert.deepEqual(res.matches.map((m) => m.matchReason), ['Name', 'Name']);
+  assert.deepEqual(res.matches.map((m) => m.matchReason), ['This is its exact name', 'This is its exact name']);
 });
 
 test('a law links to its bill when the index lists the law number on another row of the same name', async () => {
@@ -256,11 +256,11 @@ test('only the law a short name stands for is commonly called that, not every la
   ];
   const listed = async (query: string) =>
     (await search({ acts }, query)).matches.map((m) => [m.title, m.matchReason]);
-  assert.deepEqual(await listed('apa'), [['Administrative Procedure Act', 'Commonly called APA']]);
-  assert.deepEqual(await listed('caa'), [['Clean Air Act', 'Commonly called CAA']]);
+  assert.deepEqual(await listed('apa'), [['Administrative Procedure Act', 'Often called APA']]);
+  assert.deepEqual(await listed('caa'), [['Clean Air Act', 'Often called CAA']]);
   // Its initials do not spell HITECH, but it is the law of that name.
   assert.deepEqual(await listed('hitech'), [
-    ['Health Information Technology for Economic and Clinical Health Act', 'Commonly called HITECH'],
+    ['Health Information Technology for Economic and Clinical Health Act', 'Often called HITECH'],
   ]);
 });
 
@@ -286,7 +286,7 @@ test('a law is found by its number however it is written, the whole law first', 
   for (const query of ['Public Law 111-148', 'Pub. L. 111-148', 'P.L. No. 111-148', '111-148']) {
     const res = await search({ acts }, query);
     assert.deepEqual(res.matches.map((m) => m.title), ['Patient Protection and Affordable Care Act', 'Class Act'], query);
-    assert.equal(res.matches[0].matchReason, 'Public Law 111-148');
+    assert.equal(res.matches[0].matchReason, 'It became Public Law 111-148');
   }
 });
 
@@ -296,7 +296,7 @@ test('the ending "Inc." is not one of the initials', async () => {
   );
   assert.deepEqual(
     res.matches.map((m) => `${m.title}: ${m.matchReason}`).sort(),
-    ['American Civil Liberties Union Inc.: Initials spell ACLU', 'Automatic Coating Limited USA: Initials spell ACLU']
+    ['American Civil Liberties Union Inc.: Its initials spell ACLU', 'Automatic Coating Limited USA: Its initials spell ACLU']
   );
   const epa = await search(
     { agencies: [{ name: 'Environmental Protection Agency', short: 'EPA', codes: ['EPA'] }], orgs: [company('org:3', 'Edsils Place Apartments Inc.')] }, 'EPA'
@@ -307,9 +307,9 @@ test('the ending "Inc." is not one of the initials', async () => {
 test('a name in the title is told apart from the start of a longer one', () => {
   const member = (title: string) =>
     describeMatchReason({ key: title, archetype: 'member-of-congress', archetypeLabel: '', engineGroup: 'people', title, subtitle: '', catalog: 'spicygov' }, 'john roberts');
-  assert.equal(member('John Roberts Hackman'), 'Title contains “john roberts”');
-  assert.equal(member('John Glover Roberts Jr.'), 'Title contains every word');
-  assert.equal(member('John Robertson'), 'Has words that start with “john” and “roberts”');
+  assert.equal(member('John Roberts Hackman'), 'Its name includes “john roberts”');
+  assert.equal(member('John Glover Roberts Jr.'), 'Its name includes every word you typed');
+  assert.equal(member('John Robertson'), 'Its words start with “john” and “roberts”');
 });
 
 test('a judge found in two sources is one result, which opens the full court history', async () => {

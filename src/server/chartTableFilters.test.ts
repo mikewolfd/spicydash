@@ -125,7 +125,7 @@ test('SEC forms and building leases open their records, and blank values open no
     { state: 'VA', location_code: 'C' },
     { state: '', location_code: 'D' },
   ];
-  const atlas = transformContractingAtlas(base('insight-contracting-atlas'), 'r', 'd', table([]), table(leases));
+  const atlas = transformContractingAtlas(base('insight-contracting-atlas'), 'r', 'd', table(leases));
   assert.deepEqual(recordsBehindBars(atlas, transformGsaLeaseRows(leases), 'leases', CONTRACTING_TABS), {
     California: 2,
     'State not reported': null,

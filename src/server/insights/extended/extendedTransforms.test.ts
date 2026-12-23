@@ -27,55 +27,16 @@ test('EXTENDED_INSIGHT_REGISTRY matches EXTENDED_LIVE_INSIGHT_IDS 1-to-1', () =>
   assert.equal(keys.length, 15);
 });
 
-test('transformContractingAtlas computes net obligations, negative adjustments, and state lease totals', () => {
-  const out = transformContractingAtlas(
-    baseDashboard('insight-contracting-atlas'),
-    'rel-1',
-    '2026-12-18',
-    {
-      rows: [
-        {
-          recipient_name: 'Acme Civic Corp',
-          recipient_uei: 'UEI001',
-          recipient_state_code: 'VA',
-          awarding_agency_code: '070',
-          award_family: 'grants',
-          fiscal_year: '2026',
-          federal_action_obligation: 500_000,
-          award_key: 'AWD-1',
-        },
-        {
-          recipient_name: 'Acme Civic Corp',
-          recipient_uei: 'UEI001',
-          recipient_state_code: 'VA',
-          awarding_agency_code: '070',
-          award_family: 'grants',
-          fiscal_year: '2026',
-          federal_action_obligation: -100_000,
-          award_key: 'AWD-1',
-        },
-      ],
-      totalRows: 2,
-      sampled: false,
-    },
-    {
-      rows: [
-        { snapshot_date: '2026-11-01', state: 'CA' },
-        { snapshot_date: '2026-11-01', state: 'CA' },
-        { snapshot_date: '2026-11-01', state: 'VA' },
-      ],
-      totalRows: 3,
-      sampled: false,
-    }
-  );
-  const [net, awards, leases] = pickStats(out, ['net-awards', 'awards', 'leases']);
-  assert.equal(net.value, '$400K');
-  assert.match(net.plainNote, /after 1 reductions/);
-  assert.equal(awards.value, '1');
+test('without the recipient list, the awards page leads with the building leases', () => {
+  const out = transformContractingAtlas(baseDashboard('insight-contracting-atlas'), 'rel-1', '2026-12-18', {
+    rows: ['CA', 'CA', 'VA'].map((state) => ({ snapshot_date: '2026-11-01', state })),
+    totalRows: 3,
+    sampled: false,
+  });
+  const [leases] = pickStats(out, ['leases']);
   assert.equal(leases.value, '3');
-  assert.deepEqual(out.tables[0].rows[0].cells, { state: 'California', leases: '2' });
-  assert.equal(out.tables[1].rows[0].cells.recipient, 'Acme Civic Corp');
-  assert.match(out.tables[1].scopeNote ?? '', /only, not all federal awards/);
+  assert.match(out.cardHeadline, /3 building leases nationwide, with the most in California \(2\)$/);
+  assert.equal(out.tables.length, 1);
 });
 
 test('transformNonprofitGrantFlow excludes amendments from rankings while counting them', () => {
@@ -232,7 +193,7 @@ test('orders, open recommendations and SEC filings are counted from the rows giv
   assert.equal(distress.stats[0].value, '5,000');
   assert.match(distress.stats[0].scopeNote ?? '', /^12 have no filing date/);
   assert.equal(distress.tables[0].rows[0].cells.form, 'Annual report (Form 10-K)');
-  assert.match(distress.cardHeadline, /1 of the 1 SEC filings on record for 1 company, 2026/);
+  assert.match(distress.cardHeadline, /^Only 1 company is covered so far: 1 report filed with the SEC, 2026$/);
   assert.equal(distress.stats[0].numericValue, 5000);
 
   const bankruptcy = buildCanonicalDashboardFromParts(

@@ -1,6 +1,5 @@
 import { getDashboardCatalogEntry } from '../data/dashboardCatalog.ts';
 import type { LiveArchetypeDossier } from '../types/entities.ts';
-import type { EntityArchetypeId } from '../types/navigation.ts';
 import { buildDestinationHref } from './destinationModel.ts';
 import { parseDistrictCode } from './districtParser.ts';
 import { isExcludedPolicyAreaLabel, toPolicyAreaSlug } from './topicSlug.ts';
@@ -24,11 +23,9 @@ export interface ProfilePolicyTopicLink {
 /**
  * How the link opens the dashboard:
  * - `name`: search for the profile's name, where the rows carry it and the dashboard reads them all;
- * - `state`: filter to the place's state;
- * - `browse`: no search, because the dashboard reads only part of the table or its rows do not
- *   carry the name, so a name search could come back empty.
+ * - `state`: filter to the place's state.
  */
-type OpenWith = 'name' | 'state' | 'browse';
+type OpenWith = 'name' | 'state';
 
 export interface DashboardTarget {
   slug: string;
@@ -38,27 +35,38 @@ export interface DashboardTarget {
 
 /**
  * The dashboard that shows each source table used on a profile page, by exact table name.
- * `null` means no dashboard lists those rows, so the table adds nothing to "Appears in".
+ * `null` means no dashboard can open on this profile's rows: none lists them, or the one that
+ * does reads only part of the table or does not carry the name. A link would drop the reader at
+ * the start of a long list, so there is none.
  * A test reads the profile builders and fails when one of their tables is missing here.
  */
 export const DASHBOARD_BY_SOURCE_TABLE: Readonly<Record<string, DashboardTarget | null>> = {
-  'atlas-concepts': { slug: 'policy-topic-vocabularies', openWith: 'browse' },
-  bill_actions: { slug: 'bill-version-changes', tab: 'bills', openWith: 'browse' },
+  'atlas-concepts': null,
+  bill_actions: null,
   bill_cosponsors: null,
-  bill_subjects: { slug: 'bill-version-changes', tab: 'bills', openWith: 'browse' },
+  hearing_bill_links: null,
+  committees: null,
+  committee_meetings: null,
+  gao_reports: null,
+  unified_agenda: null,
+  scdb_justice_votes: null,
+  administration_policy_statements: null,
+  cbo_cost_estimates: null,
+  bill_committees: null,
+  bill_subjects: null,
   bill_versions: null,
   census_acs_congressional_district_observations: null,
   cms_medicare_provider: { slug: 'clinician-industry-payments', tab: 'providers', openWith: 'name' },
   cms_open_payments_summaries: { slug: 'clinician-industry-payments', tab: 'payments', openWith: 'name' },
-  cms_part_d_drug_spending: { slug: 'medicare-medicaid-drugs', tab: 'partd', openWith: 'browse' },
-  congress_bills: { slug: 'bill-version-changes', tab: 'bills', openWith: 'browse' },
+  cms_part_d_drug_spending: null,
+  congress_bills: null,
   court_dockets: { slug: 'agency-court-challenges', openWith: 'name' },
   court_financial_disclosure_gifts: { slug: 'official-financial-disclosures', tab: 'gifts', openWith: 'name' },
   court_financial_disclosure_reimbursements: { slug: 'official-financial-disclosures', tab: 'reimbursements', openWith: 'name' },
   court_financial_disclosures: null,
   executive_disclosure_transactions: { slug: 'official-financial-disclosures', tab: 'executive', openWith: 'name' },
-  // The orders tab searches titles, which rarely name the agencies an order concerns.
-  executive_order_observations: { slug: 'executive-orders-and-statements', tab: 'orders', openWith: 'browse' },
+  // The orders tab searches titles, which rarely name the agencies an order concerns
+  executive_order_observations: null,
   fara_filings: { slug: 'foreign-agent-registrations', tab: 'fara', openWith: 'name' },
   fara_foreign_principals: { slug: 'foreign-agent-registrations', tab: 'fara', openWith: 'name' },
   fcc_filings: { slug: 'fcc-filings', openWith: 'name' },
@@ -70,10 +78,10 @@ export const DASHBOARD_BY_SOURCE_TABLE: Readonly<Record<string, DashboardTarget 
   gao_recommendations: { slug: 'gao-recommendations', openWith: 'name' },
   gsa_iolp_leases: { slug: 'awards-and-leases', tab: 'leases', openWith: 'state' },
   hearing_transcripts: { slug: 'hearings-and-witnesses', tab: 'hearings', openWith: 'name' },
-  hospital_cost_report_measures: { slug: 'medicare-medicaid-drugs', tab: 'hospitals', openWith: 'browse' },
+  hospital_cost_report_measures: null,
   house_disclosure_transactions: { slug: 'official-financial-disclosures', tab: 'house', openWith: 'name' },
-  irs527_contributions: { slug: 'campaign-committees-and-groups', tab: 'contributions', openWith: 'browse' },
-  irs527_expenditures: { slug: 'campaign-committees-and-groups', tab: 'expenditures', openWith: 'browse' },
+  irs527_contributions: null,
+  irs527_expenditures: null,
   irs527_form8871: { slug: 'campaign-committees-and-groups', tab: 'orgs', openWith: 'name' },
   irs527_form8872: { slug: 'campaign-committees-and-groups', tab: 'orgs', openWith: 'name' },
   member_terms: null,
@@ -81,15 +89,14 @@ export const DASHBOARD_BY_SOURCE_TABLE: Readonly<Record<string, DashboardTarget 
   members: null,
   oira_meetings: { slug: 'federal-rulemaking', tab: 'meetings', openWith: 'name' },
   oira_reviews: { slug: 'federal-rulemaking', tab: 'reviews', openWith: 'name' },
-  'refspec.agency-registry-organizations': { slug: 'agency-history', openWith: 'browse' },
+  'refspec.agency-registry-organizations': null,
   roll_call_votes: null,
   scdb_cases: { slug: 'supreme-court-cases', openWith: 'name' },
-  scorecard_member_ratings: { slug: 'scorecards-and-votes', openWith: 'browse' },
+  scorecard_member_ratings: null,
   sec_filings: { slug: 'sec-corporate-reports', tab: 'sec', openWith: 'name' },
-  section_diff_items: { slug: 'bill-version-changes', tab: 'sections', openWith: 'browse' },
-  section_diffs: { slug: 'bill-version-changes', tab: 'diffs', openWith: 'browse' },
+  section_diff_items: null,
+  section_diffs: null,
   senate_disclosure_transactions: { slug: 'official-financial-disclosures', tab: 'senate', openWith: 'name' },
-  // Relationship records are matched one by one through RELATIONSHIP_DASHBOARDS below.
   'spicyentities.projected_relationships': null,
   'spicyentities.entity_labels': null,
   'spicygov.members': null,
@@ -99,18 +106,6 @@ export const DASHBOARD_BY_SOURCE_TABLE: Readonly<Record<string, DashboardTarget 
   usaspending_recipients: { slug: 'awards-and-leases', openWith: 'name' },
   usaspending_transactions: { slug: 'awards-and-leases', tab: 'recipients', openWith: 'name' },
   'usc-popular-names': { slug: 'popular-acts-and-us-code', openWith: 'name' },
-};
-
-/** The dashboard tab that lists each relationship type. */
-const RELATIONSHIP_DASHBOARDS: Readonly<Record<string, DashboardTarget>> = {
-  former_official_of: { slug: 'former-officials-and-data-flags', tab: 'former', openWith: 'browse' },
-  testified_representing: { slug: 'hearings-and-witnesses', tab: 'witnesses', openWith: 'browse' },
-  ultimate_parent: { slug: 'company-ownership-and-boards', tab: 'ownership', openWith: 'browse' },
-  connected_organization: { slug: 'company-ownership-and-boards', tab: 'ownership', openWith: 'browse' },
-  subsidiary_of: { slug: 'company-ownership-and-boards', tab: 'ownership', openWith: 'browse' },
-  director_of: { slug: 'company-ownership-and-boards', tab: 'interlocks', openWith: 'browse' },
-  officer_of: { slug: 'company-ownership-and-boards', tab: 'interlocks', openWith: 'browse' },
-  ten_percent_owner_of: { slug: 'company-ownership-and-boards', tab: 'interlocks', openWith: 'browse' },
 };
 
 const MAX_DASHBOARDS = 6;
@@ -126,7 +121,7 @@ function openDashboard(target: DashboardTarget, dossier: LiveArchetypeDossier): 
     insightId: target.slug,
     explorer: hasSearchState ? { query, filter: state?.stateAbbr ?? 'all', tab: target.tab } : undefined,
   });
-  const label = state ? `Browse ${state.stateName}` : query ? 'Search this name' : 'Browse';
+  const label = state ? `See ${state.stateName}` : 'Search this name';
   return { href: href ?? `#/dashboard/${target.slug}`, label };
 }
 
@@ -145,9 +140,6 @@ function countRecordsByDashboardTab(
   for (const table of dossier.tables) {
     add(DASHBOARD_BY_SOURCE_TABLE[(table.sourceTable ?? '').trim()], table.totalMatches ?? table.rows.length);
   }
-  // An order is itself a row of this dashboard, whatever tables its page has.
-  if (dossier.archetype === 'executive-order') add(DASHBOARD_BY_SOURCE_TABLE.executive_order_observations, 1);
-  for (const rel of dossier.relationships) add(RELATIONSHIP_DASHBOARDS[rel.relationshipType], 1);
   return [...byTab.values()];
 }
 
@@ -181,22 +173,10 @@ export function buildDossierAppearsIn(dossier: LiveArchetypeDossier): AppearsInI
     });
 }
 
-/** Record types that fall under one Congressional Research Service policy area by definition. */
-const POLICY_AREA_BY_RECORD_TYPE: Partial<Record<EntityArchetypeId, string>> = {
-  court: 'Law',
-  'court-case': 'Law',
-  'federal-judge': 'Law',
-  'hospital-research': 'Health',
-  'healthcare-provider': 'Health',
-  'foreign-principal': 'International Affairs',
-  'pac-committee': 'Government Operations and Politics',
-  'nonprofit-527': 'Government Operations and Politics',
-};
-
 /**
  * Policy topics for a profile, taken from the policy area the Congressional Research Service
- * assigned to the record's own bills, or from what the record type is. Returns nothing when
- * neither says so; words in a name or summary are never used.
+ * assigned to the record's own bills. Returns nothing when no bill says so: what kind of record
+ * this is, or a word in its name, says nothing about its subject.
  */
 export function buildDossierPolicyTopics(
   dossier: LiveArchetypeDossier
@@ -215,7 +195,6 @@ export function buildDossierPolicyTopics(
     if (table.sourceTable !== 'congress_bills') continue;
     for (const row of table.rows) add(row.cells.policy);
   }
-  if (counts.size === 0) add(POLICY_AREA_BY_RECORD_TYPE[dossier.archetype]);
 
   return [...counts.entries()]
     .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))

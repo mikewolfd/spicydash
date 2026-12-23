@@ -234,7 +234,7 @@ export function formatDashboardCard(
   if (period) {
     parts.push(period);
   } else if (insight.updatedDate) {
-    parts.push(`Catalog updated ${formatReadableDate(insight.updatedDate)}`);
+    parts.push(`Site data refreshed ${formatReadableDate(insight.updatedDate)}`);
   }
 
   return {
