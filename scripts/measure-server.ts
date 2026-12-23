@@ -60,7 +60,7 @@ async function run(): Promise<void> {
     const failed: string[] = [];
     for (const [name, paths] of steps) {
       failed.push(...(await openAll(target, paths)));
-      console.log(`After ${paths.length} ${name}: highest use ${memoryMb(target.pid, 'VmHWM')} MB`);
+      console.log(`After ${paths.length} ${name}: highest use ${memoryMb(target.pid, 'VmHWM')} MB, now ${memoryMb(target.pid, 'VmRSS')} MB`);
     }
     if (failed.length > 0) throw new Error(`Pages that failed:\n${failed.join('\n')}`);
   } catch (err) {

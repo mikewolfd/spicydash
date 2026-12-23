@@ -24,14 +24,14 @@ jobs:
     timeout-minutes: 30
     strategy:
       fail-fast: false
-      max-parallel: 4
+      max-parallel: 6
       matrix:
-        gate: ['measure:server', 'check:schemas', 'check:coverage', 'check:data', 'check:search', 'check:ux', 'check:ia', 'check:visual']
+        gate: ['measure:server -- --heap-mb=3000', 'measure:server -- --heap-mb=4000', 'measure:server -- --heap-mb=6000', 'check:schemas', 'check:coverage', 'check:data', 'check:search', 'check:ux', 'check:ia', 'check:visual']
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: '22'
           cache: npm
