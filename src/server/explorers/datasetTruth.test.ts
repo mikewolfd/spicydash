@@ -348,9 +348,9 @@ it('a hearing whose latest copy has no title takes an earlier one, or says it ha
   const titleOf = (...copies: Record<string, unknown>[]) =>
     transformHearingTranscriptRows(copies.map((copy) => ({ package_id: 'CHRG-119hhrg64429', ...copy }))).map((r) => r.cells.title);
   const untitled = { title: '', last_modified: '2026-12-10' };
-  const titled = { title: 'Crop insurance', last_modified: '2026-12-09' };
-  assert.deepEqual(titleOf(untitled, titled), ['Crop insurance']);
-  assert.deepEqual(titleOf(titled, untitled), ['Crop insurance']);
+  const titled = { title: 'Crop Insurance', last_modified: '2026-12-09' };
+  assert.deepEqual(titleOf(untitled, titled), ['Crop Insurance']);
+  assert.deepEqual(titleOf(titled, untitled), ['Crop Insurance']);
   assert.deepEqual(titleOf(untitled), ['Unnamed hearing CHRG-119hhrg64429']);
 });
 
