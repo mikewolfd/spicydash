@@ -610,6 +610,7 @@ export async function buildBillDiffDossier(
     'latest_action_date',
     'latest_action_text',
     'introduced_date',
+    'signed_date',
     'policy_area',
     'sponsor_bioguide_id',
     'sponsor_full_name',
@@ -708,7 +709,7 @@ export async function buildBillDiffDossier(
     {
       votes: buildBillVotes(votesRes.rows, votesRes.coverage),
       cosponsors: cosponsorsRes,
-      textVersions: buildBillTextVersions(versionsRes.rows, versionsRes.coverage),
+      textVersions: buildBillTextVersions(versionsRes.rows, versionsRes.coverage, matchedBill?.signed_date),
     }
   );
 }

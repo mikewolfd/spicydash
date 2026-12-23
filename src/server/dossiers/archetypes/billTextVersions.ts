@@ -3,7 +3,7 @@ import type { DataTableSection, KeyStat } from '../../../types/visualizations.ts
 import { asOptionalNumber, asString as s } from '../../../utils/civicPrimitives.ts';
 import { formatCoverageStatDisplay } from '../../../utils/coverageDisplay.ts';
 import { billVersionLabel } from '../../billVersions.ts';
-import type { RawDossierRow } from '../dossierHelpers.ts';
+import { dossierIsoDay, type RawDossierRow } from '../dossierHelpers.ts';
 import { countCoverage } from '../reportedValues.ts';
 
 export const BILL_VERSION_COLUMNS = [
@@ -44,7 +44,7 @@ const WHAT_IT_IS: Record<string, string> = {
   procedural_summary: 'Summary of steps, not the full bill',
 };
 
-const isPublicLaw = (code: string) => /^(?:public-law|pl)$/i.test(code);
+const isLaw = (code: string) => /^(?:(?:public|private)-law|pl)$/i.test(code);
 const isEnrolled = (code: string) => /^(?:enrolled-bill|enr)$/i.test(code);
 
 /**
@@ -54,7 +54,7 @@ const isEnrolled = (code: string) => /^(?:enrolled-bill|enr)$/i.test(code);
 function sortVersions(rows: RawDossierRow[]): RawDossierRow[] {
   const rank = (row: RawDossierRow) => {
     const code = s(row.version_code);
-    if (isPublicLaw(code)) return 0;
+    if (isLaw(code)) return 0;
     if (isEnrolled(code)) return 1;
     return s(row.version_date) ? 2 : 3;
   };
@@ -63,9 +63,14 @@ function sortVersions(rows: RawDossierRow[]): RawDossierRow[] {
   );
 }
 
+/**
+ * `signedDate` is the day the bill became law. It dates the law's text, because the version's
+ * own stamp is a day or more off for some laws (118-hr-82 was signed January 5, stamped the 4th).
+ */
 export function buildBillTextVersions(
   versionRows: RawDossierRow[],
   read: CoverageState,
+  signedDate: unknown,
   today = new Date().toISOString().slice(0, 10)
 ): BillTextVersions {
   const rows = sortVersions(versionRows);
@@ -79,7 +84,7 @@ export function buildBillTextVersions(
       coverage,
       targetSectionId: rows.length > 0 ? 'bill-text-versions' : undefined,
       plainNote: 'Texts of the bill published as it moved through Congress.',
-      stafferNote: 'bill_versions by bill_id (row-group filtered full read).',
+      stafferNote: 'bill_versions by bill_id (row-group filtered full read). A law is dated by congress_bills.signed_date.',
     },
     table:
       rows.length > 0
@@ -96,8 +101,9 @@ export function buildBillTextVersions(
               { key: 'sections', label: 'Sections', align: 'right', mono: true },
             ],
             rows: rows.map((r, idx) => {
-              const label = billVersionLabel(s(r.version_code));
-              const day = versionDay(s(r.version_date));
+              const code = s(r.version_code);
+              const label = billVersionLabel(code);
+              const day = (isLaw(code) && dossierIsoDay(signedDate)) || versionDay(s(r.version_date));
               const packageId = s(r.package_id);
               return {
                 id: `version-${idx}`,

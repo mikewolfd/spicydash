@@ -27,12 +27,13 @@ const PARTIES: Record<string, { name: string; one: string; many: string }> = {
   R: { name: 'Republican', one: 'Republican', many: 'Republicans' },
   I: { name: 'Independent', one: 'independent', many: 'independents' },
   ID: { name: 'Independent', one: 'independent', many: 'independents' },
+  L: { name: 'Libertarian', one: 'Libertarian', many: 'Libertarians' },
 };
 
 /** "Rep. Comer, James [R-KY-1]" becomes "Comer, James": the other columns hold the rest. */
 export function cosponsorName(fullName: string): string {
   return fullName
-    .replace(/^(?:Rep|Sen|Del|Resident Commissioner|Resident Comm|Commish|Com)\.?\s+/i, '')
+    .replace(/^(?:Rep|Sen|Del|Resident Commissioner|Resident Comm|Rescom|Commish|Com)\.?\s+/i, '')
     .replace(/\s*\[[^\]]*\]\s*$/, '')
     .trim();
 }

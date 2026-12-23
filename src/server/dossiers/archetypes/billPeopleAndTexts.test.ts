@@ -27,6 +27,17 @@ describe('cosponsors on a bill page', () => {
     assert.equal(table?.rows[1].cellSubtext?.joined, 'Withdrew 2024-07-08');
   });
 
+  it('reads the Resident Commissioner title and the Libertarian party', () => {
+    const built = buildBillCosponsors(
+      [person(0n, 'Rescom. Hernández, Pablo Jose [D-PR-At Large]', 'D'), person(1n, 'Rep. Amash, Justin [L-MI-3]', 'L')],
+      { state: 'complete', count: 2 },
+      2
+    );
+    assert.equal(built.table?.rows[0].cells.name, 'Hernández, Pablo Jose');
+    assert.equal(built.table?.rows[1].cells.party, 'Libertarian');
+    assert.equal(built.stat.scopeNote, '1 Democrat, 1 Libertarian');
+  });
+
   it('uses the count on the bill when no names are listed, and never turns a gap into zero', () => {
     assert.equal(buildBillCosponsors([], { state: 'not_covered', reason: 'Too old' }, 57).stat.value, '57');
     assert.equal(buildBillCosponsors([], { state: 'not_covered', reason: 'Too old' }, null).stat.value, 'Not covered');
@@ -47,7 +58,7 @@ describe('text versions on a bill page', () => {
   ];
 
   it('puts the law and the undated final bill first', () => {
-    const { table, stat } = buildBillTextVersions(rows, { state: 'complete', count: 4 }, '2026-12-22');
+    const { table, stat } = buildBillTextVersions(rows, { state: 'complete', count: 4 }, null, '2026-12-22');
     assert.deepEqual(table?.rows.map((r) => r.cells.title), ['Public law', 'Enrolled bill', 'Engrossed amendment (Senate)', 'Reported (House)']);
     assert.equal(table?.rows[1].cells.date, 'Not reported');
     assert.equal(table?.rows[2].cells.what, 'Changes only, not the full bill');
@@ -55,12 +66,23 @@ describe('text versions on a bill page', () => {
     assert.equal(stat.scopeNote, 'Latest: Public law');
   });
 
+  it('dates a law by the day it was signed, and treats a private law as a law', () => {
+    const { table, stat } = buildBillTextVersions(
+      [version('enrolled-bill', null), version('private-law', '2025-01-05T04:59:59Z')],
+      { state: 'complete', count: 2 },
+      '2025-01-05',
+      '2026-12-22'
+    );
+    assert.deepEqual(table?.rows.map((r) => [r.cells.title, r.cells.date]), [['Private law', '2025-01-05'], ['Enrolled bill', 'Not reported']]);
+    assert.equal(stat.scopeNote, 'Latest: Private law');
+  });
+
   it('reads the day in Eastern time and does not repeat a date in the future', () => {
     assert.equal(versionDay('2025-07-05T03:59:59Z'), '2025-07-04');
     assert.equal(versionDay('2025-01-03T05:00:00Z'), '2025-01-03');
     assert.equal(versionDay('2025-01-03T00:00:00Z'), '2025-01-03');
     assert.equal(versionDay('2006-06-07'), '2006-06-07');
-    const { table } = buildBillTextVersions([version('introduced-in-senate', '2066-06-07')], { state: 'complete', count: 1 }, '2026-12-22');
+    const { table } = buildBillTextVersions([version('introduced-in-senate', '2066-06-07')], { state: 'complete', count: 1 }, null, '2026-12-22');
     assert.equal(table?.rows[0].cells.date, 'Unclear in source');
   });
 });
