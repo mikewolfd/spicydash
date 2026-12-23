@@ -408,6 +408,13 @@ const PROFILE_SUMMARY_TEMPLATES: Partial<Record<EntityArchetypeId, ProfileSummar
   },
   'hospital-research': buildHospitalResearchAtAGlance,
   'foreign-principal': (d) => {
+    // A page can stand for the U.S. firm that registered, not for a client
+    if (/^U\.S\. agent\b/i.test(d.subtitle ?? '')) {
+      return `Registered as a U.S. agent for foreign clients under the Foreign Agents Registration Act.${listedHere([
+        countNoun(completeStat(d.stats, /fara registration/i), 'client registration'),
+        countNoun(completeStat(d.stats, /doj filings/i), 'Justice Department filing'),
+      ])}`;
+    }
     const country = findIdentifier(d, /country/i);
     const isCountryPage = country?.toLowerCase() === d.title.toLowerCase();
     const agents = countNoun(completeStat(d.stats, /u\.s\. registrant/i), 'U.S. agent');

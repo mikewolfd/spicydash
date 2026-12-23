@@ -54,7 +54,7 @@ export function transformFccActivityRows(
         proc: parsed.firstProceedingName || parsed.firstProceedingId,
         bureau: bureauName,
         date: parseStrictIsoDate(parsed.rawDateReceived, maxIsoDate),
-        subType: parsed.submissionType || 'Filing',
+        subType: describeFilingType(parsed.submissionType),
       };
     })
     .filter((r) => r.name && r.date)
@@ -105,6 +105,13 @@ export function transformFccActivityRows(
     added++;
   }
   return items;
+}
+
+/** The FCC writes its filing types in capitals; "OTHER" says nothing a reader can use. */
+function describeFilingType(type: string): string {
+  const name = type.trim();
+  if (!name || /^other$/i.test(name)) return 'Filing';
+  return name === name.toUpperCase() ? name.charAt(0) + name.slice(1).toLowerCase() : name;
 }
 
 export const fccStream: ActivityStreamDefinition = {

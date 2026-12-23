@@ -93,12 +93,14 @@ export function HomeActivityRow({ item, insightsById }: HomeActivityRowProps) {
       </div>
 
       <div className="flex-1 min-w-0">
-        <h3 className="font-editorial font-normal text-lg leading-snug text-ink">
+        <h3 className="text-base font-semibold leading-snug text-ink">
           <ActionDestination
             destination={primaryDest}
             text={title}
             className="text-left"
-          />
+          >
+            <span className="text-base font-semibold leading-snug">{title}</span>
+          </ActionDestination>
         </h3>
 
         {(item.plainDetail ||
@@ -170,7 +172,9 @@ export function HomeActivityRow({ item, insightsById }: HomeActivityRowProps) {
                   isGenericBrowse: true,
                 }}
                 text={item.sourceBrowse.label}
-              />
+              >
+                <span className="text-xs">{item.sourceBrowse.label}</span>
+              </ActionDestination>
             )}
 
             {showExplicitSearch && (

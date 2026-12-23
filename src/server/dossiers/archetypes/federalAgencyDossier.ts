@@ -356,16 +356,7 @@ export async function buildFederalAgencyDossier(
     identifiersHeading: 'Agency record',
     identifiers,
     stats,
-    lineageStages:
-      lineageStages.length > 0
-        ? lineageStages
-        : [
-            {
-              label: 'No reorganizations recorded',
-              detail: `The Federal Register agency history lists no mergers or renames for ${agencyName}.${parentAgency ? ` It is listed under ${parentAgency.name}.` : ''}`,
-              status: 'complete' as const,
-            },
-          ],
+    lineageStages,
     relationships: relatedEdges,
     destinations: profileDestinations(data, relatedEdges, agencyNotablePaths),
     tables,

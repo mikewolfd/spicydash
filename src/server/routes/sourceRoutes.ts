@@ -3,9 +3,12 @@ import type { SourceCoverage } from '../../types/sources.ts';
 import { asyncRoute, clampStr, sendJsonCached } from '../httpHelpers.ts';
 import { getSourceDetail, getSourcesIndex } from '../sources/sourceCoverageService.ts';
 
-/** A result with an unreadable source is kept only briefly, so a recovered source shows up soon. */
+/** The browser gives up after 20 seconds, and a first count of every source takes longer. */
+const INDEX_WAIT_MS = 10_000;
+
+/** A result with a missing source is kept only briefly, so its dates show up soon. */
 function maxAge(sources: SourceCoverage[]): number {
-  return sources.some((source) => source.dateState === 'unreadable') ? 30 : 300;
+  return sources.some((source) => source.dateState === 'unreadable' || source.dateState === 'counting') ? 30 : 300;
 }
 
 export function registerSourceRoutes(app: Express): void {
@@ -18,7 +21,7 @@ export function registerSourceRoutes(app: Express): void {
         retryable: true,
       },
       async (_req, res) => {
-        const payload = await getSourcesIndex();
+        const payload = await getSourcesIndex(INDEX_WAIT_MS);
         sendJsonCached(res, payload, maxAge(payload.sources));
       }
     )

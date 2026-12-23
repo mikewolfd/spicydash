@@ -26,7 +26,9 @@ export function NextQuestions({
       <h2 className="text-sm font-semibold text-ink-secondary">
         {heading}
       </h2>
-      <ul className="mt-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+      <ul className={`mt-3 grid grid-cols-1 gap-3 ${
+          items.length === 3 ? 'md:grid-cols-3' : items.length === 2 ? 'sm:grid-cols-2' : ''
+        }`}>
         {items.map((item) => (
           <li key={`${item.href}-${item.question}`} className="min-w-0">
             <a

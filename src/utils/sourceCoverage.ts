@@ -119,6 +119,7 @@ export function describeSpan(coverage: SourceCoverage): string {
   }
   if (coverage.dateState === 'too-large') return 'Too large to count by year';
   if (coverage.dateState === 'unreadable') return 'Could not be read just now';
+  if (coverage.dateState === 'counting') return 'Still being counted';
   return 'No usable dates';
 }
 
@@ -154,6 +155,7 @@ export function findDateGaps(guide: SourceGuide, coverage: SourceCoverage, asOf:
   if (dateState === 'too-large') {
     return ['This source is too large to count by year here, so gaps between years are not checked.'];
   }
+  if (dateState === 'counting') return ['The dates are still being counted. Reload this page in a minute.'];
   if (dateState === 'unreadable') return ['The dates could not be read just now, so gaps are not checked.'];
   if (!newest || years.length === 0) {
     return ['The records carry no usable dates, so we cannot say how far back they go or how recent they are.'];

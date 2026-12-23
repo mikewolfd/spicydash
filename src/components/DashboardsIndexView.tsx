@@ -7,6 +7,7 @@ import {
 import { dashboardGroupSectionId } from '../hooks/useCivicRouter';
 import { isPlainLeftClick, jumpToSectionById } from '../utils/destinationModel';
 import { withGeneralQuestions } from '../utils/pageNextQuestions';
+import { CardChart } from './blocks/charts/CardChart';
 import { PageToolbar, type PageSearchProps } from './PageToolbar';
 import { Breadcrumb } from './ui/Breadcrumb';
 import { NextQuestions } from './ui/NextQuestions';
@@ -24,10 +25,10 @@ export function DashboardsIndexView({
   onSelectGroup,
   ...search
 }: DashboardsIndexViewProps) {
-  const liveHeadlines = new Map(
+  const liveInsights = new Map(
     search.insights
       .filter((insight) => insight.dataSource === 'live')
-      .map((insight) => [insight.id, insight.cardHeadline.trim()])
+      .map((insight) => [insight.id, insight])
   );
 
   return (
@@ -104,7 +105,8 @@ export function DashboardsIndexView({
 
               <ul className="mt-4 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                 {getDashboardsInGroup(group.id).map((entry) => {
-                  const headline = liveHeadlines.get(entry.slug);
+                  const live = liveInsights.get(entry.slug);
+                  const headline = live?.cardHeadline.trim();
                   return (
                     <li key={entry.slug} className="min-w-0">
                       <a
@@ -120,9 +122,12 @@ export function DashboardsIndexView({
                               {headline}
                             </p>
                           )}
-                          <p className="mt-2 text-sm text-ink-secondary leading-relaxed">
-                            {entry.cardSummary}
-                          </p>
+                          {!headline && (
+                            <p className="mt-2 text-sm text-ink-secondary leading-relaxed">
+                              {entry.cardSummary}
+                            </p>
+                          )}
+                          <CardChart chart={live?.comparisonChart} />
                         </div>
                         <span className="mt-4 inline-flex items-center gap-1 text-xs font-semibold text-link">
                           <span>Open dashboard</span>

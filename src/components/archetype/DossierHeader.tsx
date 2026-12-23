@@ -58,10 +58,10 @@ function renderDossierIdentifierRow(
   return (
     <div
       key={`${ident.label}-${ident.value}`}
-      className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-1 min-w-0"
+      className="flex items-baseline justify-between gap-3 min-w-0"
     >
-      <dt className="text-ink-secondary">{ident.label}</dt>
-      <dd className="flex min-w-0 items-center sm:justify-end gap-1.5 font-mono text-ink sm:text-right">
+      <dt className="shrink-0 text-ink-secondary">{ident.label}</dt>
+      <dd className="flex min-w-0 items-center justify-end gap-1.5 text-right font-mono text-ink">
         {official ? (
           <SourceLink link={official} text={ident.value} />
         ) : ident.system === 'plain' ? (
@@ -89,7 +89,7 @@ export function DossierHeader({
   const engineMeta = spec ? ENGINE_GROUP_META[spec.engineGroup] : null;
   const typeVisual = getArchetypeVisual(dossier.archetype);
   const TypeIcon = typeVisual.Icon;
-  const defaultTypeLabel = getCapitalizedRecordTypeLabel(dossier.archetype, 1);
+  const defaultTypeLabel = getCapitalizedRecordTypeLabel(archetype, 1);
   const specificLabel = dossier.archetypeLabel?.replace(/\s+profile$/i, '').trim();
   const useSpecificLabel =
     Boolean(specificLabel) &&
@@ -165,7 +165,7 @@ export function DossierHeader({
           >
             <GlossaryText text={mergedSummary} />
           </p>
-          <ControlRow className="min-w-0 max-w-full py-1">
+          <ControlRow className="min-w-0 max-w-full py-1 max-sm:*:grow max-sm:*:justify-center">
             {hasJumpPrimary && primaryJumpTargetId && primaryJumpLabel && (
               <Button
                 variant="primary"

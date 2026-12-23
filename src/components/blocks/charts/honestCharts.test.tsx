@@ -225,12 +225,12 @@ describe('bubble chart', () => {
     assert.match(key, /\$35M/);
   });
 
-  it('prints the bottom-right note below the top-left one', async () => {
+  it('prints both corner notes above the plot, where no bubble can cover them', async () => {
     const { screen } = await renderBubbles();
-    const top = numberAttr(screen.getByText('Few and costly'), 'y');
-    const bottom = numberAttr(screen.getByText('Many and cheap'), 'y');
+    const top = numberAttr(screen.getByText('Upper left: few and costly'), 'y');
+    const bottom = numberAttr(screen.getByText('Lower right: many and cheap'), 'y');
     assert.ok(top < 40);
-    assert.ok(bottom > 200);
+    assert.equal(bottom, top);
   });
 
   it('describes points with the axis names it was given', async () => {
