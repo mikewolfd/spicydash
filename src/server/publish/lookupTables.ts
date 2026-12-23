@@ -25,10 +25,10 @@ import { BILL_VERSION_COLUMNS } from '../dossiers/archetypes/billTextVersions.ts
 import { BILL_VOTE_COLUMNS } from '../dossiers/archetypes/billVotes.ts';
 import {
   CANDIDATE_COLUMNS,
-  RATING_COLUMNS,
-  SCORECARD_LINK_COLUMNS,
+  MEMBER_COLUMNS,
   SPONSORED_BILL_COLUMNS,
 } from '../dossiers/archetypes/memberOfCongressDossier.ts';
+import { MEMBER_TERM_COLUMNS } from '../dossiers/archetypes/memberDisclosures.ts';
 import { FEC_PROFILE_COLUMNS } from '../dossiers/archetypes/fecProfiles.ts';
 import { FARA_FILING_COLUMNS } from '../dossiers/archetypes/foreignPrincipalDossier.ts';
 import { RULE_AGENDA_COLUMNS } from '../dossiers/archetypes/ruleAgenda.ts';
@@ -60,8 +60,8 @@ export const LOOKUP_TABLES: readonly LookupTable[] = [
   { table: 'cbo_cost_estimates', keyColumn: 'bill_id', columns: BILL_COST_ESTIMATE_COLUMNS },
   { table: 'administration_policy_bill_links', keyColumn: 'bill_id', columns: BILL_POLICY_LINK_COLUMNS },
   { table: 'administration_policy_statements', keyColumn: 'statement_id', columns: POLICY_STATEMENT_COLUMNS },
-  { table: 'scorecard_member_links', keyColumn: 'bioguide_id', columns: SCORECARD_LINK_COLUMNS },
-  { table: 'scorecard_member_ratings', keyColumn: 'publisher_member_key', columns: RATING_COLUMNS },
+  { table: 'members', keyColumn: 'bioguide_id', columns: MEMBER_COLUMNS },
+  { table: 'member_terms', keyColumn: 'bioguide_id', columns: MEMBER_TERM_COLUMNS },
   { table: 'fec_candidate_history', keyColumn: 'candidate_id', columns: CANDIDATE_COLUMNS },
   { table: 'fec_financial_profiles', keyColumn: 'entity_id', columns: FEC_PROFILE_COLUMNS },
   { table: 'fara_filings', keyColumn: 'registration_number', columns: FARA_FILING_COLUMNS },

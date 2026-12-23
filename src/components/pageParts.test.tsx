@@ -6,6 +6,7 @@ import type { CivicNavigationActions } from '../context/CivicNavigationContext';
 import type { InsightDashboard, TopicLens } from '../types/entities';
 import { installTestDom, mockJsonResponse, uninstallTestDom } from '../test/domSetup';
 import { ActionDestination } from './ActionDestination';
+import { UnreadSourcesNotice } from './archetype/UnreadSourcesNotice';
 import { ErrorBoundary } from './ErrorBoundary';
 import { Modal } from './Modal';
 import { NotFoundView } from './NotFoundView';
@@ -24,6 +25,19 @@ describe('page parts', () => {
     const { cleanup } = await import('@testing-library/react');
     cleanup();
     uninstallTestDom();
+  });
+
+  it('names the sources that failed to load, and says when there were others', async () => {
+    const { render } = await import('@testing-library/react');
+    const textFor = (tables: string[]) => {
+      const { container, unmount } = render(<UnreadSourcesNotice tables={tables} onRetry={() => {}} />);
+      const text = container.textContent ?? '';
+      unmount();
+      return text;
+    };
+    assert.match(textFor(['members', 'committee_meetings']), /We couldn’t load Members of Congress and /);
+    assert.match(textFor(['member_terms', 'enrich:corporate-family']), /load Congressional member service history and other sources\./);
+    assert.match(textFor(['enrich:corporate-family']), /We couldn’t load one or more sources\./);
   });
 
   it('shows an address inside this site that the server marks as external', async () => {

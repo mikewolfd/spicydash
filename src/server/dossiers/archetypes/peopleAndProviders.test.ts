@@ -172,7 +172,7 @@ describe('member scorecards', () => {
     const headline = pickHeadlineRatings(joinMemberScorecardRatings('G000583', links, metas, ratings, metrics));
     assert.deepEqual(headline.map((r) => [r.scorecardId, r.score]), [['ila:2025', '27.5%'], ['cpac:2017', '7.4']]);
     const dossier = transformMemberOfCongressDossier(
-      spec('member-of-congress'), 'legal', GOTTHEIMER, NJ05_TERMS, [], links, metas, ratings, undefined, undefined, [], metrics
+      spec('member-of-congress'), 'legal', GOTTHEIMER, NJ05_TERMS, [], { ratings: headline }
     );
     assert.equal(dossier.stats.find((s) => s.label === 'Scorecards')?.value, '2');
   });
@@ -209,7 +209,7 @@ describe('member identity and seats', () => {
     const terms = [{ bioguide_id: 'D000355', term_type: 'rep', term_state: 'MI', term_district: '16', term_start: '1965-01-04', term_end: '1967-01-03' }];
     const member = { bioguide_id: 'D000355', name_first: 'John', name_last: 'Dingell' };
     const build = (bills: Record<string, unknown>[]) =>
-      transformMemberOfCongressDossier(spec('member-of-congress'), 'legal', member, terms, bills, [], [], [])
+      transformMemberOfCongressDossier(spec('member-of-congress'), 'legal', member, terms, bills)
         .stats.find((s) => s.label === 'Sponsored bills');
     const none = build([]);
     assert.equal(none?.value, 'None found');

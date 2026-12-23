@@ -4,7 +4,7 @@ import { ALL_ARCHETYPES } from '../../data/archetypeRegistry.ts';
 import { SEARCH_ALIASES } from '../../data/searchAliases.ts';
 import { buildCsrGraphIndex } from '../../utils/csrGraphIndex.ts';
 import { attachGraphConnectionsToDossier } from './dossierContext.ts';
-import { joinMemberScorecardRatings } from './archetypes/memberOfCongressDossier.ts';
+import { joinMemberScorecardRatings } from './archetypes/memberScorecards.ts';
 import { transformFjcJudgeDossier } from './archetypes/federalJudgeDossier.ts';
 import { selectBestBillSummary } from './archetypes/billDiffDossier.ts';
 import { transformForeignPrincipalDossier } from './archetypes/foreignPrincipalDossier.ts';
