@@ -6,9 +6,9 @@ Generated automatically by `npx tsx scripts/generate-dag.ts`.
 
 | Metric | Value |
 | --- | --- |
-| Total source files scanned | **654** (502 app/script, 152 tests) |
-| Total lines of code | **126,625** |
-| Total internal edges | **3480** (2660 runtime/side-effect/dynamic, 820 type-only, 69 dynamic) |
+| Total source files scanned | **653** (501 app/script, 152 tests) |
+| Total lines of code | **126,592** |
+| Total internal edges | **3478** (2658 runtime/side-effect/dynamic, 820 type-only, 69 dynamic) |
 | Runtime dependency cycles (SCC) | **0** |
 | All-edge dependency cycles (incl. type-only) | **0** |
 | CL-SPEC-1 layer violations (non-test) | **0** (0 runtime, 0 type-only) |
@@ -32,7 +32,7 @@ flowchart TD
   L6_composition_root["L6 composition-root\n3 files · 361 lines"]
   L7_root_config["L7 root-config\n1 files · 19 lines"]
   L7_test_helper["L7 test-helper\n4 files · 239 lines"]
-  L7_tooling_script["L7 tooling/script\n40 files · 10,231 lines"]
+  L7_tooling_script["L7 tooling/script\n39 files · 10,198 lines"]
   L2_data -->|11| L1_types
   L3_utils -->|5| L0_config
   L3_utils -->|103| L1_types
@@ -136,7 +136,6 @@ None detected.
 
 - `index.html` (L6 composition-root, 56 lines)
 - `scripts/build-data.ts` (L7 tooling/script, 40 lines)
-- `scripts/tmp/smoke.ts` (L7 tooling/script, 33 lines)
 - `vite.config.ts` (L7 root-config, 19 lines)
 
 ## Complete File-by-File Inventory
@@ -161,10 +160,10 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `scripts/check-standards.test.ts`
 
 ### `scripts/browserGate.ts`
-- **Layer:** L7 tooling/script · **Lines:** 93 · **Fan-out:** 0 · **Fan-in:** 8
+- **Layer:** L7 tooling/script · **Lines:** 93 · **Fan-out:** 0 · **Fan-in:** 7
 - **Imports (internal):** *(none)*
 - **Imports (external):** `node:fs`, `playwright`
-- **Imported by:** `scripts/browserGates.test.ts`, `scripts/check-ia.ts`, `scripts/check-ux.ts`, `scripts/check-visual.ts`, `scripts/checkIaPart3.ts`, `scripts/iaDomChecks.ts` *(type)*, `scripts/tmp/smoke.ts`, `scripts/uxRules.ts` *(type)*
+- **Imported by:** `scripts/browserGates.test.ts`, `scripts/check-ia.ts`, `scripts/check-ux.ts`, `scripts/check-visual.ts`, `scripts/checkIaPart3.ts`, `scripts/iaDomChecks.ts` *(type)*, `scripts/uxRules.ts` *(type)*
 
 ### `scripts/browserGates.test.ts`
 - **Layer:** L7 tooling/script · **Lines:** 495 · **Fan-out:** 10 · **Fan-in:** 0
@@ -257,10 +256,10 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `scripts/browserGates.test.ts`, `scripts/check-ia.ts`
 
 ### `scripts/checkSite.ts`
-- **Layer:** L7 tooling/script · **Lines:** 123 · **Fan-out:** 6 · **Fan-in:** 7
+- **Layer:** L7 tooling/script · **Lines:** 123 · **Fan-out:** 6 · **Fan-in:** 6
 - **Imports (internal):** `src/server/recordPages.ts` *(dyn)*, `src/types/navigation.ts` *(type)*, `src/utils/multiCatalogClient.ts`, `src/utils/recordPages.ts`, `src/utils/siteData.ts`, `src/utils/userSafeError.ts`
 - **Imports (external):** `node:fs`, `node:http`, `node:path`
-- **Imported by:** `scripts/browserGates.test.ts`, `scripts/check-ia.ts`, `scripts/check-search.ts`, `scripts/check-ux.ts`, `scripts/check-visual.ts`, `scripts/checkIaPart3.ts` *(type)*, `scripts/tmp/smoke.ts`
+- **Imported by:** `scripts/browserGates.test.ts`, `scripts/check-ia.ts`, `scripts/check-search.ts`, `scripts/check-ux.ts`, `scripts/check-visual.ts`, `scripts/checkIaPart3.ts` *(type)*
 
 ### `scripts/committedInventory.test.ts`
 - **Layer:** L7 tooling/script · **Lines:** 11 · **Fan-out:** 1 · **Fan-in:** 0
@@ -351,12 +350,6 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imports (internal):** `scripts/astShared.ts`, `scripts/dagShared.ts`
 - **Imports (external):** `node:fs`, `node:path`
 - **Imported by:** `scripts/audit-dag-csv.ts`, `scripts/check-standards.test.ts` *(type)*, `scripts/check-standards.ts`, `scripts/coverageScanners.ts` *(type)*, `scripts/reviewInventory.ts` *(type)*, `scripts/uxScanners.ts` *(type)*, `scripts/visualScanners.ts` *(type)*
-
-### `scripts/tmp/smoke.ts`
-- **Layer:** L7 tooling/script · **Lines:** 33 · **Fan-out:** 2 · **Fan-in:** 0
-- **Imports (internal):** `scripts/browserGate.ts`, `scripts/checkSite.ts`
-- **Imports (external):** `playwright`
-- **Imported by:** *(none)*
 
 ### `scripts/uxRules.ts`
 - **Layer:** L7 tooling/script · **Lines:** 131 · **Fan-out:** 1 · **Fan-in:** 2
