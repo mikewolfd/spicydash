@@ -3,7 +3,11 @@ import {
   asString as s,
   formatOrdinal,
 } from '../../../utils/civicPrimitives.ts';
-import type { RawDossierRow } from '../dossierHelpers.ts';
+import type { CoverageState } from '../../../types/coverage.ts';
+import { loadSiteFile, shardOf } from '../../../utils/siteData.ts';
+import { logDegradedRead } from '../../logger.ts';
+import { groupRows, type RawDossierRow } from '../dossierHelpers.ts';
+import { readRequiredDossierTable } from '../fullTableReads.ts';
 
 type ScoreScale = 'percent' | 'grade' | 'points' | 'tier' | 'count' | 'unknown';
 
@@ -219,4 +223,59 @@ export function pickHeadlineRatings(ratings: MemberScorecardRating[]): MemberSco
   return Array.from(best.values(), (entry) => entry.rating).sort(
     (a, b) => (b.sortYear ?? 0) - (a.sortYear ?? 0) || isUnclear(a) - isUnclear(b)
   );
+}
+
+export const MEMBER_SCORECARD_FILES = 1024;
+
+/** Main scores by Bioguide ID. */
+export type MemberScorecardFile = Record<string, MemberScorecardRating[]>;
+
+export interface MemberScorecards {
+  ratings: MemberScorecardRating[];
+  coverage?: CoverageState;
+}
+
+/** Every member's main scores, for the build to publish. The scores are filed by each group's own member keys. */
+export async function buildAllMemberScorecards(): Promise<Map<string, MemberScorecardRating[]>> {
+  const read = async (table: string, columns: string[]) =>
+    (await readRequiredDossierTable('The scorecards', table, columns)).rows;
+  const [links, scorecards, metrics, ratings] = await Promise.all([
+    read('scorecard_member_links', ['scorecard_id', 'publisher_member_key', 'bioguide_id']),
+    read('scorecards', ['scorecard_id', 'publisher_name_text', 'title', 'congress_text', 'year_text', 'source_url']),
+    read('scorecard_metrics', ['scorecard_id', 'metric_id', 'name', 'value_unit_text', 'scale_text', 'is_primary']),
+    read('scorecard_member_ratings', [
+      'scorecard_id', 'metric_id', 'publisher_member_key', 'value_text', 'value_number', 'source_url',
+    ]),
+  ]);
+  const byScorecard = (row: RawDossierRow) => [s(row.scorecard_id)];
+  const byMemberKey = (row: RawDossierRow) => [s(row.publisher_member_key).toLowerCase()];
+  const metaRows = groupRows(scorecards, byScorecard);
+  const metricRows = groupRows(metrics, byScorecard);
+  const ratingRows = groupRows(ratings, byMemberKey);
+  const built = new Map<string, MemberScorecardRating[]>();
+  for (const [bioguideId, own] of groupRows(links, (row) => [s(row.bioguide_id)].filter(Boolean))) {
+    const scorecardIds = [...new Set(own.flatMap(byScorecard))];
+    const rowsOf = (groups: Map<string, RawDossierRow[]>, keys: string[]) => keys.flatMap((key) => groups.get(key) ?? []);
+    const headline = pickHeadlineRatings(
+      joinMemberScorecardRatings(
+        bioguideId,
+        own,
+        rowsOf(metaRows, scorecardIds),
+        rowsOf(ratingRows, [...new Set(own.flatMap(byMemberKey))]),
+        rowsOf(metricRows, scorecardIds)
+      )
+    );
+    if (headline.length > 0) built.set(bioguideId, headline);
+  }
+  return built;
+}
+
+export async function readMemberScorecards(bioguideId: string): Promise<MemberScorecards> {
+  try {
+    const file = `member-scorecards/${shardOf(bioguideId, MEMBER_SCORECARD_FILES)}`;
+    return { ratings: (await loadSiteFile<MemberScorecardFile>(file))[bioguideId] ?? [] };
+  } catch (err) {
+    logDegradedRead('memberScorecards', 'scorecard_member_ratings', err);
+    return { ratings: [], coverage: { state: 'failed', reason: 'The scorecards could not be read right now.' } };
+  }
 }

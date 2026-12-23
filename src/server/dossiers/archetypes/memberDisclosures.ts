@@ -7,6 +7,7 @@ import {
 } from '../../../utils/civicPrimitives.ts';
 import { formatCleanDateToken } from '../../../utils/civicLabelFormatters.ts';
 import {
+  groupRows,
   parseDossierSortableDate,
   type DossierSliceResult,
   type RawDossierRow,
@@ -23,6 +24,10 @@ import { isUnreadCoverage } from '../reportedValues.ts';
 import { foldName } from '../sameNameChoices.ts';
 import { loadSiteFile, shardOf } from '../../../utils/siteData.ts';
 import { logDegradedRead } from '../../logger.ts';
+
+export const MEMBER_TERM_COLUMNS = [
+  'bioguide_id', 'term_type', 'term_start', 'term_end', 'term_state', 'term_party', 'term_district',
+];
 
 const TRADES_SHOWN = 40;
 /** Members of Congress have had to report trades only since the STOCK Act of 2012. */
@@ -458,85 +463,69 @@ async function loadTradeSources(
   };
 }
 
-export const HOUSE_TRADE_FILES = 64;
+export const MEMBER_TRADE_FILES = 64;
 
-/** House trades by Bioguide ID. */
-export type HouseTradeFile = Record<string, MemberTradeDisclosures>;
+/** Trades in one chamber by Bioguide ID. */
+export type MemberTradeFile = Record<string, MemberTradeDisclosures>;
 
-const houseTradeFileOf = (bioguideId: string): string =>
-  `house-trades/${shardOf(bioguideId, HOUSE_TRADE_FILES)}`;
+const TERM_TYPE_OF = { house: 'rep', senate: 'sen' } as const;
 
-/**
- * Every member's House trades, for the build to publish. The Clerk's files name filers only by
- * surname and seat, so finding one member's trades takes all of them: 13 MB in a browser.
- */
-export async function buildAllHouseTrades(): Promise<Map<string, MemberTradeDisclosures>> {
-  const [{ sources, failed }, terms, members] = await Promise.all([
-    loadTradeSources('house'),
-    readCompleteDossierTable('member_terms', [
-      'bioguide_id', 'term_type', 'term_start', 'term_end', 'term_state', 'term_party', 'term_district',
-    ]),
-    readCompleteDossierTable('members', ['bioguide_id', 'name_first', 'name_last']),
-  ]);
-  if (failed || anyUnread([terms, members])) throw new Error('The House trade reports could not be read');
-  const years = filingYears(sources);
-  const groupRows = (rows: RawDossierRow[], keysOf: (row: RawDossierRow) => string[]) => {
-    const groups = new Map<string, RawDossierRow[]>();
-    for (const row of rows) {
-      for (const key of keysOf(row)) {
-        const group = groups.get(key);
-        if (group) group.push(row);
-        else groups.set(key, [row]);
-      }
-    }
-    return groups;
-  };
+/** Narrows the House sources to the filings under one member's surname. */
+function createHouseSourcePicker(sources: MemberTradeSources): (member: RawDossierRow) => MemberTradeSources {
   const tradeFilings = sources.filings.filter((f) => s(f.filing_type).toUpperCase() === HOUSE_TRADE_REPORT_TYPE);
-  const filingsByWord = groupRows(tradeFilings, (f) => [...new Set(surnameWords(s(f.last)))]);
+  const filingsByWord = groupRows(tradeFilings, (f) => new Set(surnameWords(s(f.last))));
   const reportsByFiling = groupRows(sources.reports, (r) => [s(r.filing_id)]);
   const tradesByReport = groupRows(sources.transactions, (t) => [s(t.report_id)]);
-
-  const built = new Map<string, MemberTradeDisclosures>();
-  const servedIds = new Set(tradeEraTerms(terms.rows, 'rep').map((t) => s(t.bioguide_id)));
-  for (const member of members.rows) {
-    const id = s(member.bioguide_id);
-    if (!servedIds.has(id)) continue;
+  return (member) => {
     const filings = [...new Set(surnameWords(s(member.name_last)).flatMap((word) => filingsByWord.get(word) ?? []))];
     const reports = filings.flatMap((f) => reportsByFiling.get(s(f.filing_id)) ?? []);
     const transactions = reports.flatMap((r) => tradesByReport.get(s(r.report_id)) ?? []);
-    const own: MemberTradeSources = { chamber: 'house', filings, reports, transactions };
-    built.set(id, buildMemberTradeDisclosures(id, own, terms.rows, members.rows, years));
-  }
-  return built;
+    return { chamber: 'house', filings, reports, transactions };
+  };
 }
 
-async function readHouseTrades(bioguideId: string): Promise<MemberTradeDisclosures> {
+/**
+ * Every member's trades in one chamber, for the build to publish. The reports name filers only by
+ * name and office, so finding one member's trades takes all of them and every member's terms.
+ */
+export async function buildAllTrades(chamber: DisclosureChamber): Promise<Map<string, MemberTradeDisclosures>> {
+  const [{ sources, failed }, terms, members] = await Promise.all([
+    loadTradeSources(chamber),
+    readCompleteDossierTable('member_terms', MEMBER_TERM_COLUMNS),
+    readCompleteDossierTable('members', ['bioguide_id', 'name_first', 'name_last']),
+  ]);
+  if (failed || anyUnread([terms, members])) throw new Error(`The ${chamber} trade reports could not be read`);
+  const years = filingYears(sources);
+  const sourcesFor = chamber === 'house' ? createHouseSourcePicker(sources) : () => sources;
+  const servedIds = new Set(tradeEraTerms(terms.rows, TERM_TYPE_OF[chamber]).map((t) => s(t.bioguide_id)));
+  return new Map(
+    members.rows
+      .filter((member) => servedIds.has(s(member.bioguide_id)))
+      .map((member) => {
+        const id = s(member.bioguide_id);
+        return [id, buildMemberTradeDisclosures(id, sourcesFor(member), terms.rows, members.rows, years)];
+      })
+  );
+}
+
+async function readTrades(chamber: DisclosureChamber, bioguideId: string): Promise<MemberTradeDisclosures> {
   try {
-    const trades = await loadSiteFile<HouseTradeFile>(houseTradeFileOf(bioguideId));
-    return trades[bioguideId] ?? { table: null, stat: null };
+    const file = `${chamber}-trades/${shardOf(bioguideId, MEMBER_TRADE_FILES)}`;
+    return (await loadSiteFile<MemberTradeFile>(file))[bioguideId] ?? { table: null, stat: null };
   } catch (err) {
-    logDegradedRead('memberDisclosures', 'house_disclosure_transactions', err);
-    return unavailableTrades('house');
+    logDegradedRead('memberDisclosures', `${chamber}_disclosure_transactions`, err);
+    return unavailableTrades(chamber);
   }
 }
 
-/** Loads and builds trades for each chamber the member served in since trade reports began. */
+/** The member's trades in each chamber they served in since trade reports began. */
 export async function loadMemberTradeDisclosures(
   bioguideId: string,
-  terms: RawDossierRow[],
-  members: RawDossierRow[]
+  ownTerms: RawDossierRow[]
 ): Promise<MemberTradeDisclosures[]> {
-  const ownTerms = terms.filter((t) => s(t.bioguide_id) === bioguideId);
-  const chambers: DisclosureChamber[] = [];
-  if (tradeEraTerms(ownTerms, 'rep').length > 0) chambers.push('house');
-  if (tradeEraTerms(ownTerms, 'sen').length > 0) chambers.push('senate');
-  const built = await Promise.all(
-    chambers.map(async (chamber) => {
-      if (chamber === 'house') return readHouseTrades(bioguideId);
-      const { sources, failed } = await loadTradeSources(chamber);
-      if (failed) return unavailableTrades(chamber);
-      return buildMemberTradeDisclosures(bioguideId, sources, terms, members);
-    })
+  const chambers = (['house', 'senate'] as const).filter(
+    (chamber) => tradeEraTerms(ownTerms, TERM_TYPE_OF[chamber]).length > 0
   );
-  return built.filter((b) => b.table || b.stat);
+  const trades = await Promise.all(chambers.map((chamber) => readTrades(chamber, bioguideId)));
+  return trades.filter((b) => b.table || b.stat);
 }

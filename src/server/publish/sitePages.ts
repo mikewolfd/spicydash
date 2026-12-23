@@ -13,11 +13,9 @@ import { agencyFileOf, shardOf } from '../../utils/siteData.ts';
 import { getLiveActivityFeed } from '../activity/feedService.ts';
 import { getCrsTopicBriefing, getCrsTopicsIndex } from '../crsTopicService.ts';
 import { buildFederalAgencyDossier } from '../dossiers/archetypes/federalAgencyDossier.ts';
-import {
-  buildAllHouseTrades,
-  HOUSE_TRADE_FILES,
-  type HouseTradeFile,
-} from '../dossiers/archetypes/memberDisclosures.ts';
+import { buildCommitteeRecords, committeeFileOf } from '../dossiers/archetypes/committeeActivity.ts';
+import { buildAllTrades, MEMBER_TRADE_FILES } from '../dossiers/archetypes/memberDisclosures.ts';
+import { buildAllMemberScorecards, MEMBER_SCORECARD_FILES } from '../dossiers/archetypes/memberScorecards.ts';
 import { getMemberVotes } from '../dossiers/archetypes/memberVotes.ts';
 import { validateDossierDestinations } from '../dossiers/linkValidator.ts';
 import { loadPublishedExplorer } from '../explorers/explorerService.ts';
@@ -161,7 +159,12 @@ export async function buildSitePages(
     ['sources', () => buildSources(page)],
     ['agencies', () => buildAgencies(data, page)],
     ['votes', () => buildMemberVotes(page, members)],
-    ['House trades', () => buildHouseTradeFiles(files)],
+    ['trades', () => buildTradeFiles(files)],
+    [
+      'scorecards',
+      async () => addMemberFiles(files, 'member-scorecards', MEMBER_SCORECARD_FILES, await buildAllMemberScorecards()),
+    ],
+    ['committees', () => buildCommitteeFiles(data, files)],
     ['directory', () => buildDirectoryFiles(data, files)],
     ['lookups', () => buildLookupFiles(files)],
     ['company lobbying', () => buildCompanyLobbyingFiles(data, files)],
@@ -193,16 +196,22 @@ async function buildMemberVotes(page: PageBuilder, bioguideIds: readonly string[
   for (const id of bioguideIds) await page(`votes/${id.toLowerCase()}`, () => getMemberVotes(id));
 }
 
-/** Each member's stock trades from their time in the House, several members to a file. */
-async function buildHouseTradeFiles(files: SiteFiles): Promise<void> {
-  const contents = Array.from({ length: HOUSE_TRADE_FILES }, (): HouseTradeFile => ({}));
-  const trades = await buildAllHouseTrades();
-  for (const [id, disclosures] of trades) {
-    contents[parseInt(shardOf(id, HOUSE_TRADE_FILES), 16)][id] = disclosures;
+/** Results for one member each, several members to a file. */
+async function addMemberFiles<T>(files: SiteFiles, folder: string, count: number, members: Map<string, T>): Promise<void> {
+  const contents = Array.from({ length: count }, (): Record<string, T> => ({}));
+  for (const [id, content] of members) contents[parseInt(shardOf(id, count), 16)][id] = content;
+  await Promise.all(contents.map((content, n) => files.addPage(`${folder}/${n.toString(16).padStart(4, '0')}`, content)));
+}
+
+async function buildTradeFiles(files: SiteFiles): Promise<void> {
+  for (const chamber of ['house', 'senate'] as const) {
+    await addMemberFiles(files, `${chamber}-trades`, MEMBER_TRADE_FILES, await buildAllTrades(chamber));
   }
-  await Promise.all(
-    contents.map((content, n) => files.addPage(`house-trades/${n.toString(16).padStart(4, '0')}`, content))
-  );
+}
+
+async function buildCommitteeFiles(data: MultiCatalogDataCache, files: SiteFiles): Promise<void> {
+  const codes = data.congressionalCommittees.map((committee) => committee.system_code);
+  for (const [code, record] of await buildCommitteeRecords(codes)) await files.addPage(committeeFileOf(code), record);
 }
 
 /** Agency profiles, whose sources are the whole archives of rules, reports, filings and orders. */

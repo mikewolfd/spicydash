@@ -20,15 +20,15 @@ import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
 import { readRowsByRowGroupKey } from '../../core/parquetSlice.ts';
 import { logDegradedRead } from '../../logger.ts';
 import { getLiveManifest } from '../../manifestService.ts';
-import { parseDossierSortableDate, type RawDossierRow } from '../dossierHelpers.ts';
-import { readCompleteDossierTable, readRequiredDossierTable } from '../fullTableReads.ts';
-import { countCoverage, isUnreadCoverage } from '../reportedValues.ts';
+import { parseDossierSortableDate, requireReadableSource, type RawDossierRow } from '../dossierHelpers.ts';
+import { readRequiredDossierTable } from '../fullTableReads.ts';
+import { countCoverage } from '../reportedValues.ts';
 import {
   buildSameNameChoicesDossier,
   containsAllNameWords,
   foldName,
 } from '../sameNameChoices.ts';
-import { loadMemberTradeDisclosures, type MemberTradeDisclosures } from './memberDisclosures.ts';
+import { loadMemberTradeDisclosures, MEMBER_TERM_COLUMNS, type MemberTradeDisclosures } from './memberDisclosures.ts';
 import {
   buildMemberCampaignMoney,
   principalCommitteeIds,
@@ -36,12 +36,10 @@ import {
 } from './memberCampaignMoney.ts';
 import {
   describeScoreScale,
-  joinMemberScorecardRatings,
-  pickHeadlineRatings,
+  readMemberScorecards,
   type MemberScorecardRating,
+  type MemberScorecards,
 } from './memberScorecards.ts';
-
-export { joinMemberScorecardRatings };
 
 function memberFullName(m: RawDossierRow): string {
   return s(m.name_official_full) || `${s(m.name_first)} ${s(m.name_last)}`.trim();
@@ -357,12 +355,12 @@ function buildMemberStats(input: {
   serviceSpan: string;
   sponsoredBills: RawDossierRow[];
   billsCoverage?: CoverageState;
-  scorecards: MemberScorecardRating[];
-  ratingsCoverage?: CoverageState;
+  scorecards: MemberScorecards;
   trades: MemberTradeDisclosures[];
 }): KeyStat[] {
-  const { memberTerms, serviceSpan, sponsoredBills, scorecards, trades } = input;
-  const scoresCov = countCoverage(input.ratingsCoverage, scorecards.length);
+  const { memberTerms, serviceSpan, sponsoredBills, trades } = input;
+  const { ratings: scorecards, coverage } = input.scorecards;
+  const scoresCov = countCoverage(coverage, scorecards.length);
   const scoresFmt = formatCoverageStatDisplay(scoresCov);
   const stats: KeyStat[] = [
     memberTerms.length > 0
@@ -408,13 +406,9 @@ export function transformMemberOfCongressDossier(
   matched: RawDossierRow,
   termRows: RawDossierRow[],
   billRows: RawDossierRow[],
-  scLinkRows: RawDossierRow[],
-  scMetaRows: RawDossierRow[],
-  scRatingRows: RawDossierRow[],
+  scorecards: MemberScorecards = { ratings: [] },
   billsCoverage?: CoverageState,
-  ratingsCoverage?: CoverageState,
   trades: MemberTradeDisclosures[] = [],
-  scMetricRows: RawDossierRow[] = [],
   campaignMoney: MemberCampaignMoney = { tables: [], stats: [] }
 ): LiveArchetypeDossier {
   const bioguideId = s(matched.bioguide_id);
@@ -427,11 +421,8 @@ export function transformMemberOfCongressDossier(
       (a, b) =>
         n(b.congress) - n(a.congress) || s(b.introduced_date).localeCompare(s(a.introduced_date))
     );
-  const scorecards = pickHeadlineRatings(
-    joinMemberScorecardRatings(bioguideId, scLinkRows, scMetaRows, scRatingRows, scMetricRows)
-  );
 
-  const tables = buildMemberDossierTables(memberTerms, sponsoredBills, scorecards);
+  const tables = buildMemberDossierTables(memberTerms, sponsoredBills, scorecards.ratings);
   for (const trade of trades) {
     if (trade.table) tables.push(trade.table);
   }
@@ -468,7 +459,6 @@ export function transformMemberOfCongressDossier(
         sponsoredBills,
         billsCoverage,
         scorecards,
-        ratingsCoverage,
         trades,
       }),
       ...campaignMoney.stats,
@@ -512,7 +502,7 @@ function toTermRows({ bioguide, terms }: Person): RawDossierRow[] {
   }));
 }
 
-const MEMBER_COLUMNS = [
+export const MEMBER_COLUMNS = [
   'fec_ids',
   'bioguide_id',
   'name_official_full',
@@ -541,10 +531,6 @@ export const SPONSORED_BILL_COLUMNS = [
   'cosponsor_count',
 ];
 
-export const SCORECARD_LINK_COLUMNS = ['scorecard_id', 'publisher_member_key', 'bioguide_id'];
-export const RATING_COLUMNS = [
-  'scorecard_id', 'metric_id', 'publisher_member_key', 'value_text', 'value_number', 'source_url',
-];
 export const CANDIDATE_COLUMNS = ['candidate_id', 'principal_committee_id'];
 
 interface KeyedRead {
@@ -568,38 +554,14 @@ async function readRowsForKeys(
   }
 }
 
-async function loadMemberScorecards(bioguideId: string) {
-  const [links, scorecards, metrics] = await Promise.all([
-    readRowsForKeys(
-      'scorecard_member_links',
-      'bioguide_id',
-      [bioguideId],
-      SCORECARD_LINK_COLUMNS,
-      'The scorecards could not be read right now.'
-    ),
-    readCompleteDossierTable('scorecards', [
-      'scorecard_id', 'publisher_name_text', 'title', 'congress_text', 'year_text', 'source_url',
-    ]),
-    readCompleteDossierTable('scorecard_metrics', [
-      'scorecard_id', 'metric_id', 'name', 'value_unit_text', 'scale_text', 'is_primary',
-    ]),
-  ]);
-  const unreadLinks = isUnreadCoverage(links.coverage);
-  const memberLinks = links.rows;
-  const memberKeys = Array.from(
-    new Set(memberLinks.map((lk) => s(lk.publisher_member_key)).filter(Boolean))
-  );
-  const ratings: KeyedRead =
-    unreadLinks || memberKeys.length === 0
-      ? { rows: [], coverage: unreadLinks ? links.coverage : { state: 'confirmed_empty' } }
-      : await readRowsForKeys(
-          'scorecard_member_ratings',
-          'publisher_member_key',
-          memberKeys,
-          RATING_COLUMNS,
-          'The scorecards could not be read right now.'
-        );
-  return { memberLinks, scorecards: scorecards.rows, metrics: metrics.rows, ratings };
+/** Only a name needs the whole list of members, to find everyone who has it. */
+async function readMembersForKey(key: string): Promise<RawDossierRow[]> {
+  if (!/^[a-z]\d{6}$/i.test(key.trim())) {
+    return (await readRequiredDossierTable('Members of Congress', 'members', MEMBER_COLUMNS)).rows;
+  }
+  const found = await readRowsForKeys('members', 'bioguide_id', [key], MEMBER_COLUMNS, 'This source could not be read right now.');
+  requireReadableSource(found, 'Members of Congress');
+  return found.rows;
 }
 
 async function loadCampaignMoney(rawFecIds: unknown): Promise<MemberCampaignMoney> {
@@ -632,8 +594,7 @@ export async function buildMemberOfCongressDossier(
     const row = { bioguide_id: person.bioguide, name_official_full: person.name };
     showOpening?.(describeMember(spec, row, directoryTerms).opening);
   }
-  const { rows: members } = await readRequiredDossierTable('Members of Congress', 'members', MEMBER_COLUMNS);
-  const { matches, exact } = findMemberCandidates(members, key);
+  const { matches, exact } = findMemberCandidates(await readMembersForKey(key), key);
   if (matches.length === 0) return null;
   if (!exact || matches.length > 1) {
     return buildSameNameChoicesDossier({
@@ -659,9 +620,13 @@ export async function buildMemberOfCongressDossier(
   const bioguideId = s(matched.bioguide_id);
   showOpening?.(describeMember(spec, matched, directoryTerms).opening);
   const [terms, bills, scores] = await Promise.all([
-    readCompleteDossierTable('member_terms', [
-      'bioguide_id', 'term_type', 'term_start', 'term_end', 'term_state', 'term_party', 'term_district',
-    ]),
+    readRowsForKeys(
+      'member_terms',
+      'bioguide_id',
+      [bioguideId],
+      MEMBER_TERM_COLUMNS,
+      'The terms could not be read right now.'
+    ),
     readRowsForKeys(
       'congress_bills',
       'sponsor_bioguide_id',
@@ -669,11 +634,11 @@ export async function buildMemberOfCongressDossier(
       SPONSORED_BILL_COLUMNS,
       'The bills could not be read right now.'
     ),
-    loadMemberScorecards(bioguideId),
+    readMemberScorecards(bioguideId),
   ]);
   const memberTerms = directoryTerms.length > 0 ? directoryTerms : terms.rows;
   const [trades, campaignMoney] = await Promise.all([
-    loadMemberTradeDisclosures(bioguideId, terms.rows, members),
+    loadMemberTradeDisclosures(bioguideId, terms.rows),
     loadCampaignMoney(matched.fec_ids),
   ]);
 
@@ -683,13 +648,9 @@ export async function buildMemberOfCongressDossier(
     matched,
     memberTerms,
     bills.rows,
-    scores.memberLinks,
-    scores.scorecards,
-    scores.ratings.rows,
+    scores,
     bills.coverage,
-    scores.ratings.coverage,
     trades,
-    scores.metrics,
     campaignMoney
   );
 }

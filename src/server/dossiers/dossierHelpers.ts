@@ -158,3 +158,16 @@ export function requireReadableSource(slice: Pick<DossierSliceResult, 'coverage'
     throw new Error(`${sourceLabel} could not be read: ${slice.coverage.reason ?? 'unknown reason'}`);
   }
 }
+
+/** Files each row under every key it has, so that a join does not search all rows again and again. */
+export function groupRows(rows: RawDossierRow[], keysOf: (row: RawDossierRow) => Iterable<string>): Map<string, RawDossierRow[]> {
+  const groups = new Map<string, RawDossierRow[]>();
+  for (const row of rows) {
+    for (const key of keysOf(row)) {
+      const group = groups.get(key);
+      if (group) group.push(row);
+      else groups.set(key, [row]);
+    }
+  }
+  return groups;
+}

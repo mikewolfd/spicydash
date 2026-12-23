@@ -56,7 +56,7 @@ const directory: Partial<MultiCatalogDataCache> = {
 };
 
 const sourceOf = (table: string) => `https://${DDK_ALLOWED_CATALOG_HOST}/${table}.parquet`;
-const TABLES = [...new Set([...LOOKUP_TABLES.map(({ table }) => table), 'members'])];
+const TABLES = [...new Set(LOOKUP_TABLES.map(({ table }) => table))];
 
 async function publish(files: SiteFiles): Promise<void> {
   await buildDirectoryFiles(directory as MultiCatalogDataCache, files);
@@ -197,7 +197,8 @@ test('a company is named from the directory, before its filings are read', async
 });
 
 test('a serving member is named from the directory, a past one only from the members table', async () => {
-  // The members table cannot be read here, so only the directory can give a name.
+  // With no way to read the members table, only the directory can give a name.
+  unreadable = /^(lookups\/members|https)/;
   const serving = await openPage('member-of-congress', 'S000001');
   assert.ok(serving.error);
   assert.deepEqual(serving.shown.map(({ opening }) => [opening.title, opening.subtitle]), [

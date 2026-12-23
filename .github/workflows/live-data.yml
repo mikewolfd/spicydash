@@ -62,7 +62,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        gate: ['check:data', 'check:coverage', 'check:ux', 'check:ia', 'check:visual']
+        gate: ['check:data', 'check:coverage', 'check:ux', 'check:ia', 'check:weight', 'check:visual']
     steps:
       - uses: actions/checkout@v5
         with:

@@ -1,4 +1,4 @@
-/** Publishes a small site with one bill and two laws, opens pages as a reader would, and counts the files they load. */
+/** Publishes a small site with one bill, one member and two laws, opens pages as a reader would, and counts the files they load. */
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -10,8 +10,10 @@ import type { LiveArchetypeDossier } from '../../types/entities.ts';
 import type { EntityArchetypeId } from '../../types/navigation.ts';
 import { buildCsrGraphIndex } from '../../utils/csrGraphIndex.ts';
 import { createAtlas } from '../../utils/graphKernel.ts';
-import { forgetSiteFiles } from '../../utils/siteData.ts';
+import { forgetSiteFiles, setSiteFileRetries, shardOf } from '../../utils/siteData.ts';
 import { createLookupFiler } from '../core/lookupFiles.ts';
+import { MEMBER_TRADE_FILES } from '../dossiers/archetypes/memberDisclosures.ts';
+import { MEMBER_SCORECARD_FILES } from '../dossiers/archetypes/memberScorecards.ts';
 import { DirectoryNames, type Person } from '../directory.ts';
 import type { MultiCatalogDataCache } from '../graph/graphTypes.ts';
 import { getLiveManifest } from '../manifestService.ts';
@@ -23,6 +25,7 @@ import { SiteFiles } from './siteFiles.ts';
 import { listTopicNames } from './topicNames.ts';
 
 const BILL = '118-hr-1';
+const SENATOR = 'S000001';
 const FILES_PER_LOOKUP = 16;
 const numbers = Array.from({ length: 40 }, (_, i) => i);
 const memberOf = (n: number) => `M${String(n).padStart(6, '0')}`;
@@ -39,6 +42,11 @@ const ROWS: Record<string, Record<string, unknown>[]> = {
   cbo_cost_estimates: [
     { bill_id: BILL, publication_id: 60001, pub_date: '2023-03-24', title: 'H.R. 1' },
     { bill_id: '118-hr-2', publication_id: 60002, pub_date: '2023-05-11', title: 'H.R. 2' },
+  ],
+  members: [{ bioguide_id: SENATOR, name_official_full: 'Ada Senator', name_last: 'Senator' }],
+  member_terms: [
+    { bioguide_id: SENATOR, term_type: 'rep', term_start: '2011-01-05', term_end: '2015-01-03', term_state: 'VA', term_district: 7 },
+    { bioguide_id: SENATOR, term_type: 'sen', term_start: '2015-01-03', term_end: '2021-01-03', term_state: 'VA' },
   ],
   administration_policy_bill_links: [{ bill_id: BILL, statement_id: 'SAP-1' }],
   administration_policy_statements: [
@@ -94,6 +102,11 @@ const sourceOf = (table: string) => `https://${DDK_ALLOWED_CATALOG_HOST}/${table
 async function publish(files: SiteFiles): Promise<void> {
   await buildDirectoryFiles(fullDirectory(), files);
   await files.addPage('topic-names', listTopicNames({ atlas }, SUBJECTS));
+  const stat = { label: 'Senate stock trades', value: '3' };
+  await files.addPage(`senate-trades/${shardOf(SENATOR, MEMBER_TRADE_FILES)}`, { [SENATOR]: { table: null, stat } });
+  await files.addPage(`house-trades/${shardOf(SENATOR, MEMBER_TRADE_FILES)}`, {});
+  const rating = { scorecardId: 'a', scorecardTitle: 'A scorecard', publisher: 'A group', year: '2020', score: '80%', scale: 'percent', url: '' };
+  await files.addPage(`member-scorecards/${shardOf(SENATOR, MEMBER_SCORECARD_FILES)}`, { [SENATOR]: [rating] });
   for (const lookup of LOOKUP_TABLES) {
     const filer = createLookupFiler(lookup, FILES_PER_LOOKUP);
     filer.add(ROWS[lookup.table] ?? []);
@@ -224,4 +237,22 @@ test('a bill loads one file from each table, however its address is written', as
     assert.ok(tables.includes('congress_bills-by-bill_id'), key);
     assert.deepEqual(tables, [...new Set(tables)], key);
   }
+});
+
+test('a member page reads small files only, and no whole source table', async () => {
+  const page = await openPage('member-of-congress', SENATOR);
+  const stats = new Map(page.stats.map(({ label, value }) => [label, value]));
+  assert.deepEqual([stats.get('Terms served'), stats.get('Scorecards'), stats.get('Senate stock trades')], ['2', '1', '3']);
+  assert.equal(page.unreadTables, undefined);
+  assert.deepEqual(loadedFrom('http'), []);
+  assert.equal(loadedFrom('member-scorecards/').length + loadedFrom('senate-trades/').length + loadedFrom('house-trades/').length, 3);
+});
+
+test('a member file that fails to load is named, and never shown as "none"', async () => {
+  setSiteFileRetries([]);
+  publishedAs = (name, content) => (/^(?:member-scorecards|senate-trades)\//.test(name) ? undefined : content);
+  const page = await openPage('member-of-congress', SENATOR);
+  assert.deepEqual([...(page.unreadTables ?? [])].sort(), ['scorecard_member_ratings', 'senate_disclosure_transactions']);
+  const shown = page.stats.filter(({ label }) => /Scorecards|Senate stock/.test(label)).map(({ coverage }) => coverage?.state);
+  assert.deepEqual(shown, ['failed', 'failed']);
 });
