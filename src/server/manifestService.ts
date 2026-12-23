@@ -102,7 +102,7 @@ async function loadCatalogManifest(
   const fetchOptions = { timeoutMs: FETCH_TIMEOUT_MS, ...options };
   assertAllowedCatalogUrl(pointerUrl);
   const [built, { data: pointer, lastModified: ptrLastMod }] = await Promise.all([
-    loadBuiltCatalog(),
+    loadBuiltCatalog<CatalogManifestCache>(),
     ddkFetchJsonWithMeta<{
       release_id?: string;
       published_at?: string;

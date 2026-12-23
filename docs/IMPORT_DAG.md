@@ -7,10 +7,10 @@ Generated automatically by `npx tsx scripts/generate-dag.ts`.
 | Metric | Value |
 | --- | --- |
 | Total source files scanned | **686** (522 app/script, 164 tests) |
-| Total lines of code | **129,770** |
-| Total internal edges | **3657** (2813 runtime/side-effect/dynamic, 844 type-only, 71 dynamic) |
+| Total lines of code | **129,769** |
+| Total internal edges | **3656** (2813 runtime/side-effect/dynamic, 843 type-only, 71 dynamic) |
 | Runtime dependency cycles (SCC) | **0** |
-| All-edge dependency cycles (incl. type-only) | **1** |
+| All-edge dependency cycles (incl. type-only) | **0** |
 | CL-SPEC-1 layer violations (non-test) | **0** (0 runtime, 0 type-only) |
 | Unresolved local specifiers | **0** |
 | Files exceeding CL-SPEC-1 hard ceiling (>800 lines) | **0** |
@@ -25,7 +25,7 @@ flowchart TD
   L3_utils["L3 utils\n133 files · 27,073 lines"]
   L4_context["L4 context\n1 files · 38 lines"]
   L4_hooks["L4 hooks\n23 files · 4,499 lines"]
-  L4_server_core["L4 server-core\n7 files · 1,449 lines"]
+  L4_server_core["L4 server-core\n7 files · 1,448 lines"]
   L5_server_domain["L5 server-domain\n294 files · 54,805 lines"]
   L5_ui_components["L5 ui-components\n157 files · 26,074 lines"]
   L5_ui_styles["L5 ui-styles\n1 files · 255 lines"]
@@ -84,8 +84,7 @@ flowchart TD
 
 - **Runtime cycles:** None (strict DAG at runtime).
 
-### Additional Cycles Including Type-Only Edges (1)
-- (2 files) `src/server/core/lookupFiles.ts` ↔ `src/server/manifestService.ts`
+- **Additional type-only cycles:** None.
 
 ## CL-SPEC-1 Layer Violations (Non-Test)
 
@@ -104,7 +103,7 @@ None detected.
 | `src/utils/displayNormalization.ts` | L3 utils | 535 | 77 |
 | `src/types/graph.ts` | L1 types | 218 | 63 |
 | `src/utils/formatters.ts` | L3 utils | 333 | 53 |
-| `src/server/manifestService.ts` | L4 server-core | 245 | 49 |
+| `src/server/manifestService.ts` | L4 server-core | 245 | 48 |
 | `src/server/reportedText.ts` | L5 server-domain | 42 | 48 |
 | `src/server/explorers/explorerCore.ts` | L5 server-domain | 258 | 47 |
 | `src/server/graph/graphTypes.ts` | L5 server-domain | 306 | 45 |
@@ -1665,8 +1664,8 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** *(none)*
 
 ### `src/server/core/lookupFiles.ts`
-- **Layer:** L4 server-core · **Lines:** 143 · **Fan-out:** 4 · **Fan-in:** 8
-- **Imports (internal):** `src/server/logger.ts`, `src/server/manifestService.ts` *(type)*, `src/utils/civicPrimitives.ts`, `src/utils/siteData.ts`
+- **Layer:** L4 server-core · **Lines:** 142 · **Fan-out:** 3 · **Fan-in:** 8
+- **Imports (internal):** `src/server/logger.ts`, `src/utils/civicPrimitives.ts`, `src/utils/siteData.ts`
 - **Imported by:** `src/server/core/lookupFiles.test.ts`, `src/server/core/parquetSlice.ts`, `src/server/graph/parquetLoaders.ts`, `src/server/manifestService.test.ts`, `src/server/manifestService.ts`, `src/server/publish/billPageFiles.test.ts`, `src/server/publish/lookupTables.ts`, `src/server/recordPages.ts`
 
 ### `src/server/core/parquetSlice.test.ts`
@@ -2888,10 +2887,10 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** *(none)*
 
 ### `src/server/manifestService.ts`
-- **Layer:** L4 server-core · **Lines:** 245 · **Fan-out:** 6 · **Fan-in:** 49
+- **Layer:** L4 server-core · **Lines:** 245 · **Fan-out:** 6 · **Fan-in:** 48
 - **Imports (internal):** `src/config/catalogUrls.ts`, `src/server/core/lookupFiles.ts`, `src/server/logger.ts`, `src/utils/civicPrimitives.ts`, `src/utils/ddkFetch.ts`, `src/utils/ttlCache.ts`
 - **Imports (external):** `hyparquet`, `hyparquet-compressors`
-- **Imported by:** `scripts/check-data.ts`, `scripts/check-schemas.ts`, `src/server/activity/feedService.ts`, `src/server/catalogPreviewService.test.ts` *(type)*, `src/server/catalogPreviewService.ts`, `src/server/core/lookupFiles.ts` *(type)*, `src/server/crsTopicData.ts`, `src/server/crsTopicEvidence.ts` *(type)*, `src/server/crsTopicService.ts`, `src/server/dossiers/archetypes/billDiffDossier.ts`, `src/server/dossiers/archetypes/corporateFamilyEnricher.ts`, `src/server/dossiers/archetypes/courtCaseDossier.ts`, `src/server/dossiers/archetypes/fecProfiles.ts`, `src/server/dossiers/archetypes/federalAgencyDossier.ts`, `src/server/dossiers/archetypes/federalAwardTotals.ts`, `src/server/dossiers/archetypes/federalRuleDossier.ts`, `src/server/dossiers/archetypes/foreignPrincipalDossier.ts`, `src/server/dossiers/archetypes/healthcareProviderDossier.ts`, `src/server/dossiers/archetypes/hearingVideoDossier.ts`, `src/server/dossiers/archetypes/hospitalResearchDossier.ts`, `src/server/dossiers/archetypes/memberOfCongressDossier.ts`, `src/server/dossiers/archetypes/memberVotes.ts`, `src/server/dossiers/dossierHelpers.test.ts`, `src/server/dossiers/dossierHelpers.ts`, `src/server/dossiers/fullTableReads.ts`, `src/server/dossiers/unreadableSources.test.ts`, `src/server/explorers/datasets/relationshipSourceRows.ts`, `src/server/explorers/explorerCore.ts` *(type)*, `src/server/explorers/explorerService.test.ts` *(type)*, `src/server/explorers/explorerService.ts`, `src/server/graph/agencyActivitySlices.ts`, `src/server/graph/candidateRaces.ts`, `src/server/graph/eoArchive.ts`, `src/server/graph/graphIndexBuilders.ts` *(type)*, `src/server/graph/graphStore.ts`, `src/server/graph/parquetLoaders.ts` *(type)*, `src/server/insights/core/coreTypes.ts` *(type)*, `src/server/liveInsightsService.ts`, `src/server/manifestService.test.ts`, `src/server/openCommentPeriods.ts` *(type)*, `src/server/publish/billPageFiles.test.ts`, `src/server/publish/companyLobbyingFiles.ts`, `src/server/publish/lookupTables.ts`, `src/server/publish/sitePages.ts`, `src/server/publish/topicNames.ts`, `src/server/sources/catalogPublication.ts` *(type)*, `src/server/sources/sourceCoverageService.ts`, `src/server/topicReports.ts` *(type)*, `src/server/topicRules.ts` *(type)*
+- **Imported by:** `scripts/check-data.ts`, `scripts/check-schemas.ts`, `src/server/activity/feedService.ts`, `src/server/catalogPreviewService.test.ts` *(type)*, `src/server/catalogPreviewService.ts`, `src/server/crsTopicData.ts`, `src/server/crsTopicEvidence.ts` *(type)*, `src/server/crsTopicService.ts`, `src/server/dossiers/archetypes/billDiffDossier.ts`, `src/server/dossiers/archetypes/corporateFamilyEnricher.ts`, `src/server/dossiers/archetypes/courtCaseDossier.ts`, `src/server/dossiers/archetypes/fecProfiles.ts`, `src/server/dossiers/archetypes/federalAgencyDossier.ts`, `src/server/dossiers/archetypes/federalAwardTotals.ts`, `src/server/dossiers/archetypes/federalRuleDossier.ts`, `src/server/dossiers/archetypes/foreignPrincipalDossier.ts`, `src/server/dossiers/archetypes/healthcareProviderDossier.ts`, `src/server/dossiers/archetypes/hearingVideoDossier.ts`, `src/server/dossiers/archetypes/hospitalResearchDossier.ts`, `src/server/dossiers/archetypes/memberOfCongressDossier.ts`, `src/server/dossiers/archetypes/memberVotes.ts`, `src/server/dossiers/dossierHelpers.test.ts`, `src/server/dossiers/dossierHelpers.ts`, `src/server/dossiers/fullTableReads.ts`, `src/server/dossiers/unreadableSources.test.ts`, `src/server/explorers/datasets/relationshipSourceRows.ts`, `src/server/explorers/explorerCore.ts` *(type)*, `src/server/explorers/explorerService.test.ts` *(type)*, `src/server/explorers/explorerService.ts`, `src/server/graph/agencyActivitySlices.ts`, `src/server/graph/candidateRaces.ts`, `src/server/graph/eoArchive.ts`, `src/server/graph/graphIndexBuilders.ts` *(type)*, `src/server/graph/graphStore.ts`, `src/server/graph/parquetLoaders.ts` *(type)*, `src/server/insights/core/coreTypes.ts` *(type)*, `src/server/liveInsightsService.ts`, `src/server/manifestService.test.ts`, `src/server/openCommentPeriods.ts` *(type)*, `src/server/publish/billPageFiles.test.ts`, `src/server/publish/companyLobbyingFiles.ts`, `src/server/publish/lookupTables.ts`, `src/server/publish/sitePages.ts`, `src/server/publish/topicNames.ts`, `src/server/sources/catalogPublication.ts` *(type)*, `src/server/sources/sourceCoverageService.ts`, `src/server/topicReports.ts` *(type)*, `src/server/topicRules.ts` *(type)*
 
 ### `src/server/memberSeatLookup.ts`
 - **Layer:** L5 server-domain · **Lines:** 124 · **Fan-out:** 2 · **Fan-in:** 6

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { REPORT_MISTAKE_URL, SITE_CODE_URL, SITE_INDEPENDENCE_NOTE, SITE_NAME } from '../data/siteName';
+import { REPORT_MISTAKE_URL, SITE_CODE_URL, SITE_INDEPENDENCE_NOTE } from '../data/siteName';
 import type { NextQuestionLink } from '../types/entities';
 import { DDK_CATALOG_WEB_URL } from '../utils/ddkBridge';
 import { withGeneralQuestions } from '../utils/pageNextQuestions';
@@ -43,7 +43,7 @@ export function AboutView({ onGoHome, ...search }: PageSearchProps & { onGoHome:
             className="mb-3"
           />
           <h1 className="font-editorial font-normal text-2xl sm:text-3xl text-ink">
-            About {SITE_NAME}
+            About
           </h1>
           <p data-lead-insight="true" className="mt-2 max-w-3xl text-base sm:text-lg text-ink leading-relaxed">
             {SITE_INDEPENDENCE_NOTE}

@@ -210,7 +210,7 @@ describe('App', () => {
   it('opens an About page from the footer that says the same as the footer', async () => {
     const { within } = await import('@testing-library/react');
     const screen = await openApp('#/about');
-    await screen.findByRole('heading', { level: 1, name: `About ${SITE_NAME}` });
+    await screen.findByRole('heading', { level: 1, name: 'About' });
     assert.equal(document.title, `About · ${SITE_NAME}`);
     const footer = screen.getByRole('contentinfo');
     const about = screen.getByRole('main');

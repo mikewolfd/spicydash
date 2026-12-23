@@ -9,7 +9,6 @@
 import { asString } from '../../utils/civicPrimitives.ts';
 import { isNotFound, loadSiteFile, shardOf } from '../../utils/siteData.ts';
 import { logDegradedRead } from '../logger.ts';
-import type { CatalogManifestCache } from '../manifestService.ts';
 
 type Row = Record<string, unknown>;
 
@@ -70,10 +69,10 @@ export function useLookupFiles(): void {
 }
 
 /** The table list of the release that the last build read. Not always the current release. */
-export async function loadBuiltCatalog(): Promise<CatalogManifestCache | undefined> {
+export async function loadBuiltCatalog<Catalog>(): Promise<Catalog | undefined> {
   if (!inUse) return undefined;
   try {
-    return await loadSiteFile<CatalogManifestCache>('catalog-tables');
+    return await loadSiteFile<Catalog>('catalog-tables');
   } catch (err) {
     // Older builds do not have it. The manifest itself says the same.
     if (!isNotFound(err)) logDegradedRead('lookupFiles', 'catalog-tables', err);
