@@ -3,7 +3,7 @@ import { Download, RotateCcw, Search } from 'lucide-react';
 import { useIsPhone } from '../../../hooks/useMediaQuery';
 import type { DashboardExploreResponse } from '../../../types/entities';
 import type { ExplorerRequest } from '../../../utils/destinationModel';
-import { fetchCsvDownload } from '../../../utils/api';
+import type { ExplorerCsv } from '../../../utils/explorerPages';
 import { formatExplorerScopeText } from '../../../utils/coverageDisplay';
 import { triggerBlobDownload } from '../../../utils/downloadFile';
 import { formatAllFilterOptionLabel } from '../../../utils/formatters';
@@ -28,7 +28,8 @@ export interface ExplorerFilterBarProps {
   hasFiltersActive: boolean;
   startIdx: number;
   endIdx: number;
-  csvHref: string;
+  /** Changes whenever the rows it would download change. */
+  loadCsv: (signal: AbortSignal) => Promise<ExplorerCsv>;
   onPushUpdate: (patch: Partial<ExplorerRequest>) => void;
 }
 
@@ -44,7 +45,7 @@ export function ExplorerFilterBar({
   hasFiltersActive,
   startIdx,
   endIdx,
-  csvHref,
+  loadCsv,
   onPushUpdate,
 }: ExplorerFilterBarProps) {
   const [exporting, setExporting] = useState(false);
@@ -59,7 +60,7 @@ export function ExplorerFilterBar({
   useEffect(() => {
     setExportStatus(null);
     return () => downloadRef.current?.abort();
-  }, [csvHref]);
+  }, [loadCsv]);
 
   const isPhone = useIsPhone();
   // Only what has been applied counts: text still being typed filters nothing yet.
@@ -76,13 +77,8 @@ export function ExplorerFilterBar({
     setExporting(true);
     setExportStatus(null);
     try {
-      const { blob, filename, rowCount: headerCount } = await fetchCsvDownload(
-        csvHref,
-        undefined,
-        { signal: controller.signal }
-      );
-      triggerBlobDownload(blob, filename);
-      const rowCount = headerCount ?? (data?.totalRows ?? 0);
+      const { csv, filename, rowCount } = await loadCsv(controller.signal);
+      triggerBlobDownload(new Blob([csv], { type: 'text/csv;charset=utf-8' }), filename);
       setExportStatus({
         kind: 'ok',
         message: `Downloaded ${rowCount.toLocaleString('en-US')} ${rowCount === 1 ? 'row' : 'rows'} to ${filename}.`,

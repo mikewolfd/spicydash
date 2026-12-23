@@ -11,11 +11,11 @@ concurrency:
 jobs:
   measure:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v5
         with: { persist-credentials: false }
       - uses: actions/setup-node@v5
         with: { node-version: '22', cache: npm }
       - run: npm ci
-      - run: node --max-old-space-size=6000 --import tsx scripts/tmp/measure-static.ts
+      - run: node --max-old-space-size=3000 --import tsx scripts/tmp/probe.ts

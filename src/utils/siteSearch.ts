@@ -140,9 +140,21 @@ const ID_PAGES: Partial<Record<ReturnType<typeof parseStructuredQuery>['kind'], 
   npi: 'healthcare-provider',
 };
 
+/** Congresses to look in for a bill number without one, newest first. */
+export function recentCongresses(today: Date): number[] {
+  // A new Congress starts on January 3 of each odd year.
+  const year = new Date(today.getTime() - 2 * 24 * 60 * 60 * 1000).getUTCFullYear();
+  const current = Math.floor((year - 1789) / 2) + 1;
+  return [current, current - 1, current - 2];
+}
+
 /** The record with exactly this official ID, if the site has its page. */
 async function matchOfficialId(rawQuery: string): Promise<RankableSearchMatch[]> {
   const parsed = parseStructuredQuery(rawQuery);
+  if (parsed.kind === 'bill_number') {
+    const keys = recentCongresses(new Date()).map((c) => `${c}-${parsed.billChamber}-${parsed.billNumber}`);
+    return (await Promise.all(keys.map(matchOfficialId))).flat();
+  }
   const archetype = ID_PAGES[parsed.kind];
   const spec = ALL_ARCHETYPES.find((a) => a.id === archetype);
   if (!archetype || !spec) return [];
@@ -217,7 +229,7 @@ export const siteSearch: SearchEngine = {
       if (suggestion && corrected.length > 0) {
         matches = corrected;
         pages = matchSitePages(suggestion.corrected, topics);
-        correction = { originalQuery: query, correctedQuery: suggestion.corrected, reason: suggestion.reason };
+        correction = { originalQuery: query, correctedQuery: suggestion.corrected, reason: 'Nothing matched the words as typed.' };
       }
     }
     return {
@@ -226,7 +238,7 @@ export const siteSearch: SearchEngine = {
       ...pages,
       ...(recognizedFormat ? { recognizedFormat } : {}),
       ...(correction ? { correction } : {}),
-      coverageNote: SEARCH_COVERAGE_NOTE,
+      ...(correction ? {} : { aliasNote: SEARCH_COVERAGE_NOTE }),
       suggestedExamples: [...VERIFIED_SEARCH_EXAMPLES],
     };
   },

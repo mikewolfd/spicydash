@@ -35,7 +35,7 @@ function useNodeLookup(value: string, open: boolean): LookupState {
     const controller = new AbortController();
     const timer = setTimeout(() => {
       setLookup({ status: 'loading', nodes: [] });
-      fetchGraphNodes(value, MAX_SUGGESTIONS, controller.signal)
+      fetchGraphNodes(value, MAX_SUGGESTIONS)
         .then((nodes) => {
           if (!controller.signal.aborted) setLookup({ status: 'done', nodes });
         })

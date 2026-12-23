@@ -155,7 +155,7 @@ function usePathTrace(maxHops: number) {
     setLoading(true);
     setError(null);
     try {
-      const res = await fetchGraphPath(start, target, maxHops, controller.signal);
+      const res = await fetchGraphPath(start, target, maxHops);
       if (!controller.signal.aborted) setResult(res);
     } catch (err) {
       if (controller.signal.aborted) return;
@@ -291,7 +291,7 @@ export function useConnectionTracer({
     const controller = new AbortController();
     setAnalysisLoading(true);
     setAnalysisError(null);
-    fetchGraphNeighborhood(anchorKey, 12, 6, controller.signal)
+    fetchGraphNeighborhood(anchorKey, 12, 6)
       .then((res) => {
         if (controller.signal.aborted) return;
         setAnalysis(res);

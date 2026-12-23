@@ -202,7 +202,7 @@ export function useArchetypeDossier(
     setExpandedRelGroups({});
     setDeferredSummaryText(null);
     setDeferredSummaryLoading(false);
-    fetchArchetypeDossier(archetype, entityKey, 'legal', controller.signal)
+    fetchArchetypeDossier(archetype, entityKey, controller.signal)
       .then((res) => {
         if (!controller.signal.aborted) {
           setDossier(res);
@@ -289,9 +289,9 @@ export function useArchetypeDossier(
     setDeferredSummaryLoading(true);
     setDeferredSummaryText(null);
     fetchBillPublisherSummary(dossier.key, controller.signal)
-      .then((res) => {
-        if (!controller.signal.aborted && res.summaryText) {
-          setDeferredSummaryText(res.summaryText);
+      .then((summary) => {
+        if (!controller.signal.aborted && summary) {
+          setDeferredSummaryText(summary);
         }
       })
       .catch((err) => {

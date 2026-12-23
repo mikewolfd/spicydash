@@ -7,7 +7,7 @@ import type {
   LiveDdkIndex,
   PrecomputedTrail,
 } from '../types/catalog';
-import { fetchApiJson } from '../utils/api';
+import { fetchTablePreview } from '../utils/multiCatalogClient';
 import {
   findConceptsForTable,
   findRelationshipsForTable,
@@ -55,10 +55,7 @@ function useTablePreview(tableName: string) {
     const controller = new AbortController();
     setPreviewLoading(true);
     setPreviewError(null);
-    fetchApiJson<CatalogTablePreviewResponse>(
-      `/api/catalog/preview?table=${encodeURIComponent(tableName)}&limit=20`,
-      controller.signal
-    )
+    fetchTablePreview(tableName, controller.signal)
       .then((data) => {
         if (controller.signal.aborted) return;
         setPreviewData(data);

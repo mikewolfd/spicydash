@@ -37,6 +37,15 @@ export interface PublishedExplorer {
   bills?: PublishedBills;
 }
 
+/** Rows the site shows at a time. */
+export const EXPLORER_PAGE_SIZE = 10;
+
+/** The first page of every tab of a dashboard, in one small file. */
+export interface ExplorerFirstPages {
+  defaultTab: string;
+  tabs: Record<string, DashboardExploreResponse>;
+}
+
 /** Addresses may name an agency by code; the build lists that code among the row's filter values. */
 function selectRows(explorer: PublishedExplorer, params: DashboardExploreParams) {
   if (explorer.bills) return selectCongressBills(explorer.bills, params);

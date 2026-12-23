@@ -22,6 +22,6 @@ export function readLoadedSearch(
 /** Loads a search once for all callers. Failures are not kept, so a retry asks again. */
 export function loadSearch(query: string, exact = false): Promise<MultiCatalogSearchResponse> {
   return searchResponses.getOrLoad(searchKey(query, exact), () =>
-    fetchMultiCatalogSearch(query, undefined, { exact })
+    fetchMultiCatalogSearch(query, { exact })
   );
 }

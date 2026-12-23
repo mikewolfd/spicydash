@@ -64,7 +64,7 @@ export function UnifiedLiveExplorerBlock({
     retry,
     pushUpdate,
     handleSort,
-    buildCsvHref,
+    loadCsv,
     startIdx,
     endIdx,
     hasFiltersActive,
@@ -150,7 +150,7 @@ export function UnifiedLiveExplorerBlock({
         hasFiltersActive={hasFiltersActive}
         startIdx={startIdx}
         endIdx={endIdx}
-        csvHref={buildCsvHref()}
+        loadCsv={loadCsv}
         onPushUpdate={pushUpdate}
       />
 
