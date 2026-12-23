@@ -28,7 +28,7 @@ import {
   readFederalAwardTotals,
   type AwardTotalsRead,
 } from './federalAwardTotals.ts';
-import { NOT_REPORTED } from '../../reportedText.ts';
+import { NOT_REPORTED, reportedAmounts } from '../../reportedText.ts';
 import { LOBBYING_TABLE, readCompanyLobbying } from './companyLobbying.ts';
 import { normalizeLegalName } from './legalNames.ts';
 
@@ -211,6 +211,7 @@ function buildFederalAwards(
               date: formatCleanDateToken(s(a.action_date)) || '—',
               amount: amount === null ? NOT_REPORTED : formatUsdCompact(amount),
             },
+            sortValues: reportedAmounts({ amount }),
             cellHrefs: details.url
               ? {
                   purpose: { url: details.url, label: 'Open award on USAspending.gov', external: true },

@@ -8,7 +8,7 @@ import { buildDossierAppearsIn, buildDossierPolicyTopics } from '../../utils/dos
 import { buildRecordNextQuestions } from '../../utils/recordNextQuestions.ts';
 import { CANONICAL_EXPLORER_REGISTRY } from './canonicalExplorerRegistry.ts';
 import { transformUsaspendingAwardRows } from './datasets/contractingAtlasExplorer.ts';
-import { transformPartDExplorerRows } from './datasets/healthcareExplorer.ts';
+import { transformMedicaidDrugExplorerRows, transformPartDExplorerRows } from './datasets/healthcareExplorer.ts';
 import {
   transformFecOutsideSpenderExplorerRows,
   transformLobbyingIssueExplorerRows,
@@ -252,6 +252,18 @@ test('Part D rows separate one manufacturer from all manufacturers combined', ()
   const totalsOnly = transformPartDExplorerRows(partDSample, { scope: 'totals' });
   assert.equal(totalsOnly.length, 1);
   assert.equal(totalsOnly[0].cells.manufacturer, 'All manufacturers combined');
+});
+
+test('Medicaid rows for each manufacturer and rows for all of them never share a list', () => {
+  // Humira pens in 2024, as CMS lists them.
+  const sample = [
+    { brand_name: 'Humira(CF) Pen', manufacturer_name: 'Overall', benefit_year: 2024, total_spending_usd: 3_450_541_206.8 },
+    { brand_name: 'Humira(CF) Pen', manufacturer_name: 'Abbvie US LLC', benefit_year: 2024, total_spending_usd: 3_450_541_206.8 },
+  ];
+  const makersIn = (scope: 'manufacturer' | 'totals') =>
+    transformMedicaidDrugExplorerRows(sample, { scope }).map((row) => row.cells.manufacturer);
+  assert.deepEqual(makersIn('manufacturer'), ['Abbvie US LLC']);
+  assert.deepEqual(makersIn('totals'), ['All manufacturers combined']);
 });
 
 test('a lobbying issue links to its policy topic', () => {

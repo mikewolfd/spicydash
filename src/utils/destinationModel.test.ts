@@ -210,10 +210,11 @@ test('a question mark inside a hand-typed address stays in the search text', () 
   });
 });
 
-test('source pages keep one address in links, the address bar and reloads', () => {
-  for (const route of [{ kind: 'sources' }, { kind: 'source', sourceId: 'federal-register' }] as const) {
+test('source pages and the About page keep one address in links, the address bar and reloads', () => {
+  for (const route of [{ kind: 'about' }, { kind: 'sources' }, { kind: 'source', sourceId: 'federal-register' }] as const) {
     assert.deepEqual(parseAppHashRoute(buildAppRouteHash(route)), route);
   }
   assert.equal(parseAppHashRoute('#/source')?.kind, 'not-found');
   assert.equal(parseAppHashRoute('#/sources/extra')?.kind, 'not-found');
+  assert.equal(parseAppHashRoute('#/about/extra')?.kind, 'not-found');
 });

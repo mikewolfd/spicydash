@@ -92,6 +92,7 @@ This table is history: it records the site as it was before this standard, so it
 | **Recent activity** | `#/activity` | Stream of recent filings, rules, orders, court dockets, and reports. | Home | Direct links to the underlying record profile (`entity/*`) or official source, plus the related dashboard. |
 | **Dashboard** | `#/dashboard/<slug>` | Analytical overview + tabbed live explorer for one merged dataset family (all rows preserved). | Dashboards index → Group | Breadcrumb to Home / Dashboards / Group; ≥ 1 related dashboard; ≥ 1 related Topic page (when applicable); profile links on every row naming an indexed record (Section E). |
 | **Record profile** | `#/entity/<class>/<key>` | Unified public record dossier across **23** archetypes (including new `court`). | Search results or originating Dashboard/Topic | Breadcrumb to Home / Record class / Name; links to every verified connected profile (Section E); ≥ 1 link to the relevant Dashboard for that record class. |
+| **About** | `#/about` | What the site is, where its records come from, and how to report a mistake. Reached from the footer. It links to the Sources index and does not repeat it. | Home | Sources index, the data catalog, the public code and its Issues page. |
 | **Sources index** | `#/sources` | How far back each main public source goes, how recent it is, and which years are thin or missing, drawn as one map. The list is hand-kept in `src/data/sourceRegistry.ts`; every figure is counted from the records. | Home | Every source page (`#/source/<id>`). |
 | **Source page** | `#/source/<id>` | One source: records held, newest record, counts per year, and known limits in plain words. Table names and the catalog's technical notes sit behind **`Show the data`**. Reached from the Sources index and from **Source datasets** on dashboards. | Home → Sources (`#/sources`) | The dashboards built on it, the Sources index, the official site. |
 | **Search results** | `#/search?q=<term>` | Ranked federated results across records, CRS policy-area topics, and dashboards with type filters + inline connection tracer toggle. | Home | Matching Topics, matching Dashboards, matching Record profiles, inline **"Check how two names connect"** button. |
@@ -136,7 +137,7 @@ The slugs and titles come from `src/data/dashboardCatalog.ts`; the tabs, in the 
 | **6. Agencies, rules & health care (6)** | 17 | `federal-rulemaking` | Federal rules under White House review | `insight-rulemaking` | **1.** Regulatory reviews (`oira_reviews`) · **2.** Outside stakeholder meetings (`oira_meetings`) |
 | | 18 | `fcc-filings` | Comments and filings at the FCC | `insight-telecom-independent` | FCC ECFS filings & bureaus |
 | | 19 | `gao-recommendations` | Recommendations from the government’s watchdog (GAO) | `insight-gao-oversight` | Open & priority GAO recommendations |
-| | 20 | `medicare-medicaid-drugs` | Medicare and Medicaid drug spending and hospitals | `insight-healthcare` | **1.** Medicare Part D by manufacturer · **2.** Medicare Part D, all manufacturers (`cms_part_d_drug_spending`) · **3.** Medicaid drugs (`cms_medicaid_drug_spending`) · **4.** Medicare Part B (`cms_part_b_drug_spending`) · **5.** Hospital cost reports (`hospital_cost_reports`) |
+| | 20 | `medicare-medicaid-drugs` | Medicare and Medicaid drug spending and hospitals | `insight-healthcare` | **1.** Medicare Part D by manufacturer · **2.** Medicare Part D, all manufacturers (`cms_part_d_drug_spending`) · **3.** Medicaid by manufacturer · **4.** Medicaid, all manufacturers (`cms_medicaid_drug_spending`) · **5.** Medicare Part B (`cms_part_b_drug_spending`) · **6.** Hospital cost reports (`hospital_cost_reports`) |
 | | 21 | `clinician-industry-payments` | Industry payments to clinicians | `insight-provider-integrity` | **1.** Industry payments (`cms_open_payments_summaries`), which is what drug and device makers paid them · **2.** Medicare clinicians (`cms_medicare_provider`), which is what Medicare paid them |
 | | 22 | `agency-history` | How federal agencies were renamed and merged | `insight-agency-lineage` | Agency splits, mergers, renames, predecessor/successor events |
 | **7. Courts & reference (4)** | 23 | `supreme-court-cases` | Supreme Court cases and votes | `insight-judiciary-precedent` | **1.** All decisions · **2.** Decisions that altered precedent (both `scdb_cases`) |
@@ -164,10 +165,10 @@ The slugs and titles come from `src/data/dashboardCatalog.ts`; the tabs, in the 
 - `#/topics`, `#/topic/*` → `Topics` carries `aria-current="page"`.
 - `#/activity` → `Activity` carries `aria-current="page"`.
 - `#/search*` → `Search` carries `aria-current="page"`.
-- `#/entity/*`, `#/sources`, `#/source/*` and Not Found → no primary nav tab carries `aria-current="page"`; breadcrumb shows final item with `aria-current="page"`.  
+- `#/entity/*`, `#/about`, `#/sources`, `#/source/*` and Not Found → no primary nav tab carries `aria-current="page"`; breadcrumb shows final item with `aria-current="page"`.  
 Implemented in `src/App.tsx` + `src/components/Header.tsx`. Verified by `scripts/check-ia.ts`.
 
-**IA-08 (`SCRIPT`):** Every non-home page (`dashboards`, `dashboard`, `topics`, `topic`, `activity`, `entity`, `search`, `sources`, `source`, `not-found`) MUST render `<nav aria-label="Breadcrumb">` directly above the page `<h1>` (`src/components/ui/Breadcrumb.tsx`):
+**IA-08 (`SCRIPT`):** Every non-home page (`dashboards`, `dashboard`, `topics`, `topic`, `activity`, `entity`, `search`, `about`, `sources`, `source`, `not-found`) MUST render `<nav aria-label="Breadcrumb">` directly above the page `<h1>` (`src/components/ui/Breadcrumb.tsx`):
 - Home: *(no breadcrumb)*.
 - Dashboards index: `Home / Dashboards`
 - Dashboard: `Home / Dashboards / <Group name> / <Dashboard title>`
@@ -176,11 +177,12 @@ Implemented in `src/App.tsx` + `src/components/Header.tsx`. Verified by `scripts
 - Activity: `Home / Recent activity`
 - Record profile: `Home / <Record class label> / <Record title>`
 - Search: `Home / Search`
+- About: `Home / About`
 - Sources index: `Home / Sources`
 - Source page: `Home / Sources / <Source name>`
 - At **`390px`**, breadcrumbs wrap cleanly with `min-w-0` — **zero horizontal overflow**, **no clipping of ancestors**. The final crumb ALWAYS has `aria-current="page"` and is plain text.
 
-**IA-09 (`SCRIPT`):** The site footer (`src/App.tsx`) MUST include internal links to **Home**, **All 26 dashboards** (`#/dashboards`), **All 32 topics** (`#/topics`), **Recent activity** (`#/activity`), **Search** (`#/search`), and **Sources** (`#/sources`), alongside the existing external `Data catalog` and `Catalog JSON` links.
+**IA-09 (`SCRIPT`):** The site footer (`src/App.tsx`) MUST include internal links to **Home**, **All 26 dashboards** (`#/dashboards`), **All 32 topics** (`#/topics`), **Recent activity** (`#/activity`), **Search** (`#/search`), **Sources** (`#/sources`), and **About** (`#/about`), alongside the existing external `Data catalog` and `Catalog JSON` links.
 
 **IA-10 (`REVIEW`):** The contextual Back button may stay beside or below the breadcrumb (for scroll restoration), but it MUST NEVER replace the persistent breadcrumb. Implemented in `src/components/AppMainRouter.tsx`.
 
@@ -226,7 +228,7 @@ Implemented in `src/App.tsx` + `src/components/Header.tsx`. Verified by `scripts
 1. `agency-court-challenges` (`loperBrightRiskExplorer.ts`): `court` cells link to `court` (`org:*`) and `judge` cells link to `federal-judge` (`person:*`), validated through `linkValidator.ts`.
 2. `bankruptcy-filings` (`corporateDistressExplorer.ts`): `court` cells link to `court` and `judge` cells link to `federal-judge`; all 85 CourtListener bankruptcy court codes (including `innb` -> `Bankr. N.D. Indiana`) display as readable court names in `formatCourtName`.
 3. `fcc-filings` (`telecomIndependentExplorer.ts`): `filer` cells link to matching organization profiles via `ExplorerEntityLookup`; minor words (`and`, `of`, `the`, `for`, `in`, `on`, `to`) are lowercased inside bureau and filer names (e.g., `Office of Economics and Analytics`).
-4. `medicare-medicaid-drugs` (`healthcareExplorer.ts`): `manufacturer` cells link to `corporate-family` profiles when matched (plain text otherwise; zero `Search for ...` button text inside cells). All-manufacturer Part D total rows (`Overall`) are split onto their own tab (`Medicare Part D (all manufacturers)`) and labeled `All manufacturers combined`, keeping every source row without repeating Eliquis on the default per-manufacturer view.
+4. `medicare-medicaid-drugs` (`healthcareExplorer.ts`): `manufacturer` cells link to `corporate-family` profiles when matched (plain text otherwise; zero `Search for ...` button text inside cells). All-manufacturer total rows (`Overall`) are split onto their own tabs (`Medicare Part D (all manufacturers)`, `Medicaid drugs (all manufacturers)`) and labeled `All manufacturers combined`, keeping every source row without repeating Eliquis on the default per-manufacturer view.
 5. `official-financial-disclosures` (`threeBranchTradingExplorer.ts`): `Senator` and `Representative` cells link to `member-of-congress` profiles when matched, with official filing links moved to the `asset` column so member names open profiles directly.
 6. `lobbying-and-outside-spending` (`moneyInfluenceExplorer.ts`): `Policy issue` cells link directly to their official CRS topic page (`#/topic/<slug>`, e.g., `Taxation` -> `#/topic/taxation`), keeping `FEC outside spenders` linked to `pac-committee`.
 
@@ -270,7 +272,7 @@ Implemented in `src/App.tsx` + `src/components/Header.tsx`. Verified by `scripts
 
 ## (H) Readable URL Slugs (Greenfield — No Legacy Redirects)
 
-**IA-20 (`SCRIPT`):** Because the site is greenfield with no external links to protect (**Decided #6**), all links and `buildAppRouteHash()` emit canonical readable slugs (`#/dashboard/<slug>`, `#/topic/<slug>`) with **no redirect layer** for old `insight-*`, `topic-*`, or `corporate-family/<court>` addresses (unrecognized URLs render `<NotFoundView />` with no Retry). Slugs MUST use plain words with **no form numbers or agency jargon** (`LD-203`, `OIRA`, `527`, `8872`, `SCDB`, `EFD`), though widely known acronyms (`FEC`, `SEC`, `IRS`, `FCC`, `GAO`) may stay. Whether a slug is plain enough is for a reviewer; `scripts/check-ia.ts` checks only uniqueness, format and the reserved words. No dashboard or topic slug may collide with reserved route words (`dashboards`, `dashboard`, `topics`, `topic`, `activity`, `search`, `entity`, `entities`, `api`, `home`, `not-found`, `explore-dashboards`, `recent-activity`).
+**IA-20 (`SCRIPT`):** Because the site is greenfield with no external links to protect (**Decided #6**), all links and `buildAppRouteHash()` emit canonical readable slugs (`#/dashboard/<slug>`, `#/topic/<slug>`) with **no redirect layer** for old `insight-*`, `topic-*`, or `corporate-family/<court>` addresses (unrecognized URLs render `<NotFoundView />` with no Retry). Slugs MUST use plain words with **no form numbers or agency jargon** (`LD-203`, `OIRA`, `527`, `8872`, `SCDB`, `EFD`), though widely known acronyms (`FEC`, `SEC`, `IRS`, `FCC`, `GAO`) may stay. Whether a slug is plain enough is for a reviewer; `scripts/check-ia.ts` checks only uniqueness, format and the reserved words. No dashboard or topic slug may collide with reserved route words (`dashboards`, `dashboard`, `topics`, `topic`, `activity`, `search`, `entity`, `entities`, `api`, `home`, `not-found`, `explore-dashboards`, `recent-activity`, `about`).
 
 **Route-word & slug collision check (verified 2026-12-21):** **0 collisions** between all **26** merged dashboard slugs (Section C), all **32** generated CRS policy-area slugs (Section J), and all `13` reserved route words (`federal-budget` ≠ `economics-and-public-finance`, `policy-topic-vocabularies` ≠ `topic`/`topics`, `sec-corporate-reports` and `bankruptcy-filings` are unique).
 

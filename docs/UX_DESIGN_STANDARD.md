@@ -337,6 +337,7 @@ These 46 queries are the first cases in `npm run check:search`; more were added 
 - **`UX-37` `[REVIEW]` — Filter Clarity & Reset:** Show active filter count and a `"Clear filters"` action whenever ≥ 1 filter or table search is active. A filter over a table that holds only part of its rows says so with the Partial message (`UX-22`), as `PartialRowsNotice` does. Filters update results immediately (debounced `150ms` for text input) and never wipe the user's input on error.
 - **`UX-38` `[REVIEW]` — Honest CSV Exports:** Every CSV export MUST:
   - Match the currently filtered view (or explicitly state `"Exports all <N> records"`).
+  - Give the full number where the page shows a short one such as `$3.30B`, and name the currency in the column heading. A column whose rows carry no full number is marked `(rounded)`. `src/utils/tableCsv.ts` does this for every table.
   - Use a descriptive filename with date (e.g., `spicygov-epa-rules-2026-12-20.csv`).
   - Include a companion source/coverage note or comment/metadata row when the exported table is a partial sample (matching `formatExplorerScopeText` in `src/utils/coverageDisplay.ts`).
   - Announce `"Downloaded <N> rows"` or `"Export failed — try again"` to screen readers.

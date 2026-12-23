@@ -220,6 +220,7 @@ function buildLobbyingIssuesTable(topicName: string, { issues }: TopicLobbyingEv
         inHouse: formatUsdCompact(item.inHouseExpensesUsd),
         firmIncome: formatUsdCompact(item.firmIncomeUsd),
       },
+      sortValues: { inHouse: item.inHouseExpensesUsd, firmIncome: item.firmIncomeUsd },
     })),
   };
 }

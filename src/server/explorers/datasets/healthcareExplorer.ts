@@ -21,13 +21,36 @@ import { NOT_REPORTED, fmtReportedCount, fmtReportedUsd } from '../../reportedTe
 const HEALTHCARE_TABS: DashboardExplorerTab[] = [
   { id: 'partd', label: 'Medicare Part D (by manufacturer)', sourceTable: 'cms_part_d_drug_spending' },
   { id: 'partd-totals', label: 'Medicare Part D (all manufacturers)', sourceTable: 'cms_part_d_drug_spending' },
-  { id: 'medicaid', label: 'Medicaid drugs', sourceTable: 'cms_medicaid_drug_spending' },
+  { id: 'medicaid', label: 'Medicaid drugs (by manufacturer)', sourceTable: 'cms_medicaid_drug_spending' },
+  { id: 'medicaid-totals', label: 'Medicaid drugs (all manufacturers)', sourceTable: 'cms_medicaid_drug_spending' },
   { id: 'partb', label: 'Medicare Part B drugs', sourceTable: 'cms_part_b_drug_spending' },
   { id: 'hospitals', label: 'Hospital cost reports', sourceTable: 'hospital_cost_reports' },
 ];
 
 function isAllManufacturerRow(rawMfg: unknown): boolean {
   return /^overall$/i.test(s(rawMfg));
+}
+
+interface DrugRowOptions {
+  scope?: 'manufacturer' | 'totals' | 'all';
+  lookup?: Pick<ExplorerEntityLookup, 'resolveCompany'>;
+}
+
+/**
+ * Rows with spending, highest first. CMS lists each drug once for each manufacturer and once for
+ * all of them together, so a list that holds both counts every dollar twice.
+ */
+function drugRowsInScope(
+  raw: Record<string, unknown>[],
+  scope: DrugRowOptions['scope']
+): Record<string, unknown>[] {
+  return raw
+    .filter(
+      (r) =>
+        n(r.total_spending_usd) > 0 &&
+        (scope === 'all' || isAllManufacturerRow(r.manufacturer_name) === (scope === 'totals'))
+    )
+    .sort((a, b) => n(b.total_spending_usd) - n(a.total_spending_usd));
 }
 
 /** CMS withholds small patient counts, so an empty count is unknown, and spending never comes with zero patients. */
@@ -65,11 +88,9 @@ export function transformPartBExplorerRows(
 
 export function transformMedicaidDrugExplorerRows(
   raw: Record<string, unknown>[],
-  lookup?: Pick<ExplorerEntityLookup, 'resolveCompany'>
+  { scope = 'all', lookup }: DrugRowOptions = {}
 ): ExplorerRow[] {
-  return raw
-    .filter((r) => n(r.total_spending_usd) > 0)
-    .sort((a, b) => n(b.total_spending_usd) - n(a.total_spending_usd))
+  return drugRowsInScope(raw, scope)
     .map((r, i) => {
       const spend = n(r.total_spending_usd);
       const yr = s(r.benefit_year);
@@ -80,7 +101,7 @@ export function transformMedicaidDrugExplorerRows(
       const dest: CivicDestination | undefined =
         !isOverall && lookup ? lookup.resolveCompany(mfg) : undefined;
       return {
-        id: `medicaid-${i}`,
+        id: `medicaid-${scope}-${i}`,
         _filterVal: yr || NOT_REPORTED,
         cells: {
           brand: normalizeDisplayName(s(r.brand_name)),
@@ -102,22 +123,9 @@ export function transformMedicaidDrugExplorerRows(
 
 export function transformPartDExplorerRows(
   raw: Record<string, unknown>[],
-  options?: {
-    scope?: 'manufacturer' | 'totals' | 'all';
-    lookup?: Pick<ExplorerEntityLookup, 'resolveCompany'>;
-  }
+  { scope = 'all', lookup }: DrugRowOptions = {}
 ): ExplorerRow[] {
-  const scope = options?.scope ?? 'all';
-  const lookup = options?.lookup;
-  return raw
-    .filter((r) => {
-      if (n(r.total_spending_usd) <= 0) return false;
-      const isOverall = isAllManufacturerRow(r.manufacturer_name);
-      if (scope === 'manufacturer') return !isOverall;
-      if (scope === 'totals') return isOverall;
-      return true;
-    })
-    .sort((a, b) => n(b.total_spending_usd) - n(a.total_spending_usd))
+  return drugRowsInScope(raw, scope)
     .map((r, i) => {
       const spend = n(r.total_spending_usd);
       const patients = reportedPatients(r.beneficiaries);
@@ -237,7 +245,8 @@ export async function loadHealthcareExplorer(
     };
   }
 
-  if (activeTab === 'medicaid') {
+  const isTotals = activeTab.endsWith('-totals');
+  if (activeTab.startsWith('medicaid')) {
     const [raw, multi] = await Promise.all([
       readExplorerSliceRows(
         ctx.manifest,
@@ -248,11 +257,18 @@ export async function loadHealthcareExplorer(
       ),
       getMultiCatalogData(),
     ]);
-    const rows = transformMedicaidDrugExplorerRows(raw, getExplorerEntityLookup(multi));
+    const rows = transformMedicaidDrugExplorerRows(raw, {
+      scope: isTotals ? 'totals' : 'manufacturer',
+      lookup: getExplorerEntityLookup(multi),
+    });
     return {
       title: 'Explore Medicare and Medicaid drug spending and hospital reports',
-      subtitle: 'Gross Medicaid prescription drug spending before statutory rebates.',
-      searchPlaceholder: 'Search drug brand, generic, or manufacturer (e.g. Humira, Biktarvy)…',
+      subtitle: isTotals
+        ? 'Gross Medicaid spending on each drug, all manufacturers together, before rebates. Switch to “Medicaid drugs (by manufacturer)” for company-level rows.'
+        : 'Gross Medicaid spending on each drug by manufacturer, before rebates. Switch to “Medicaid drugs (all manufacturers)” for combined drug totals.',
+      searchPlaceholder: isTotals
+        ? 'Search drug brand or generic name (e.g. Humira, Biktarvy)…'
+        : 'Search drug brand, generic, or manufacturer (e.g. Humira, Biktarvy)…',
       sourceTable: 'cms_medicaid_drug_spending',
       tabs: HEALTHCARE_TABS,
       activeTab,
@@ -263,7 +279,7 @@ export async function loadHealthcareExplorer(
       columns: [
         { key: 'brand', label: 'Brand name' },
         { key: 'generic', label: 'Generic name' },
-        { key: 'manufacturer', label: 'Manufacturer' },
+        { key: 'manufacturer', label: isTotals ? 'Scope' : 'Manufacturer' },
         { key: 'spending', label: 'Gross spending', align: 'right', mono: true },
         { key: 'claims', label: 'Claims', align: 'right', mono: true },
         { key: 'year', label: 'Year', align: 'right', mono: true },
@@ -282,7 +298,6 @@ export async function loadHealthcareExplorer(
     ),
     getMultiCatalogData(),
   ]);
-  const isTotals = activeTab === 'partd-totals';
   const rows = transformPartDExplorerRows(raw, {
     scope: isTotals ? 'totals' : 'manufacturer',
     lookup: getExplorerEntityLookup(multi),

@@ -7,6 +7,7 @@ import {
   formatOrdinal,
   truncateText,
 } from '../../../utils/civicPrimitives.ts';
+import { formatUsdBillions } from '../../../utils/formatters.ts';
 import {
   readExplorerSliceRows,
   reportedSortValues,
@@ -29,12 +30,12 @@ const HISTORY_MEASURES: Record<string, 'outlays' | 'revenues' | 'deficit' | 'deb
   debt_held_by_public: 'debt',
 };
 
+/** Whole dollars. The source counts in billions. */
 type BudgetYear = Partial<Record<'outlays' | 'revenues' | 'deficit' | 'debt', number>>;
 
-function formatBillions(value: number | undefined, signed = false): string {
-  if (value === undefined) return NOT_REPORTED;
-  const sign = value < 0 ? '-' : signed && value > 0 ? '+' : '';
-  return `${sign}$${Math.abs(value).toLocaleString('en-US', { maximumFractionDigits: 1 })}B`;
+function formatTotal(amount: number | undefined, signed = false): string {
+  if (amount === undefined) return NOT_REPORTED;
+  return `${signed && amount > 0 ? '+' : ''}${formatUsdBillions(amount)}`;
 }
 
 /** One row per fiscal year from the latest edition of CBO's historical budget data. */
@@ -48,7 +49,7 @@ export function transformBudgetHistoryRows(raw: Record<string, unknown>[]): Expl
     const measure = HISTORY_MEASURES[s(r.variable).toLowerCase()];
     const value = asOptionalNumber(r.value);
     if (!year || !measure || value === null) continue;
-    byYear.set(year, { ...byYear.get(year), [measure]: value });
+    byYear.set(year, { ...byYear.get(year), [measure]: value * 1e9 });
   }
 
   return [...byYear]
@@ -58,10 +59,10 @@ export function transformBudgetHistoryRows(raw: Record<string, unknown>[]): Expl
       _filterVal: `${Math.floor(year / 10) * 10}s`,
       cells: {
         year: `FY ${year}`,
-        outlays: formatBillions(d.outlays),
-        revenues: formatBillions(d.revenues),
-        deficit: formatBillions(d.deficit, true),
-        debt: formatBillions(d.debt),
+        outlays: formatTotal(d.outlays),
+        revenues: formatTotal(d.revenues),
+        deficit: formatTotal(d.deficit, true),
+        debt: formatTotal(d.debt),
       },
       sortValues: reportedSortValues({ year, ...d }),
     }));
