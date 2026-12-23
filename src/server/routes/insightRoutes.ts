@@ -167,7 +167,7 @@ export function registerInsightRoutes(app: Express): void {
         retryable: true,
       },
       async (req, res) => {
-        const topicId = clampStr(req.params.id, 80);
+        const topicId = clampStr(req.params.id, 120);
         const payload = await getCrsTopicBriefing(
           topicId,
           topicsRefresh.allow(req.query.refresh === '1')

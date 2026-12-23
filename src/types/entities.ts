@@ -185,6 +185,8 @@ export interface ExecutiveOrderDocumentContent {
 }
 
 export interface LiveArchetypeDossier {
+  /** Set when this record has a topic page, which then shows in its place. */
+  topicSlug?: string;
   destinations?: Record<string, CivicDestination>;
   key: string;
   archetype: EntityArchetypeId;
@@ -269,6 +271,8 @@ export interface LiveStarterChip {
   query: string;
   archetype?: EntityArchetypeId;
   entityKey?: string;
+  /** Opens a topic page instead of a record. */
+  topicId?: string;
 }
 
 export interface ActivitySourceStatus {
@@ -382,13 +386,85 @@ export interface TopicRankedActor {
   archetype: 'congressional-committee' | 'member-of-congress' | 'federal-agency';
 }
 
+export interface TopicLink {
+  slug: string;
+  name: string;
+  billCount?: number;
+}
+
+export interface TopicRuleItem {
+  id: string;
+  title: string;
+  kind: 'proposed' | 'final';
+  date: string;
+  /** Last day to comment, when it has not passed. */
+  commentsClose?: string;
+  agency: string;
+  url: string;
+}
+
+export interface TopicBillItem {
+  id: string;
+  code: string;
+  title: string;
+  status: string;
+  date: string;
+}
+
+export interface TopicReportItem {
+  id: string;
+  title: string;
+  date: string;
+  url: string;
+}
+
+export interface TopicAdviceItem {
+  id: string;
+  text: string;
+  agency: string;
+  reportTitle: string;
+  /** The report the advice comes from. */
+  url: string;
+  date: string;
+  priority: boolean;
+}
+
+export interface TopicRulesSection {
+  openForComment: TopicRuleItem[];
+  openCount: number;
+  latest: TopicRuleItem[];
+  proposedPastYear: number;
+  finalPastYear: number;
+  total: number;
+  byYear: { year: number; count: number }[];
+}
+
+export interface TopicReportsSection {
+  latest: TopicReportItem[];
+  total: number;
+  pastYear: number;
+  openAdvice: TopicAdviceItem[];
+  openAdviceCount: number;
+}
+
 export interface TopicBriefingPayload {
   id: string;
   slug: string;
   name: string;
+  /** An official policy area of Congress, or a narrower subject. */
+  kind: 'area' | 'subject';
+  /** What the subject covers, when an official list defines it. */
   subtitle: string;
   plainSummary: string;
   stats: KeyStat[];
+  parentTopics: TopicLink[];
+  relatedTopics: TopicLink[];
+  /** Absent when there are none or they could not be read; `missingNotes` says which. */
+  rules?: TopicRulesSection;
+  reports?: TopicReportsSection;
+  newLaws: TopicBillItem[];
+  newLawCount: number;
+  movingBills: TopicBillItem[];
   totalBills: number;
   currentCongress: number;
   currentCongressBills: number;
@@ -398,41 +474,31 @@ export interface TopicBriefingPayload {
   congressTrend: TopicCongressTrendPoint[];
   busiestCommittees: TopicRankedActor[];
   topSponsors: TopicRankedActor[];
-  agencies: {
-    key: string;
-    name: string;
-    shortName: string;
-    /** White House reviews of this agency's rules, on any subject. */
-    ruleCount: number;
-  }[];
+  /** Agencies whose recent rules carry this subject. */
+  agencies: { key: string; name: string; ruleCount: number }[];
   lobbyingSummary?: {
     firmIncomeUsd: number;
     inHouseExpensesUsd: number;
     issueCount: number;
     issueCodes: string[];
+    issueNames: string[];
   };
+  /** Opens every bill on this subject, where a list can be filtered to it. */
+  allBillsHref?: string;
+  /** What the page leaves out although records exist, such as rules without a subject tag. */
+  limits: { rules?: string; bills?: string };
   missingNotes: {
+    rules?: string;
+    reports?: string;
+    bills?: string;
     committees?: string;
     sponsors?: string;
     agencies?: string;
-    rules?: string;
     lobbying?: string;
-    dashboards?: string;
   };
   nextQuestions: NextQuestionLink[];
-  pendingRules: DataTableSection;
-  recentBills: DataTableSection;
-  lobbyingIssues: DataTableSection;
-  policyConcepts: {
-    label: string;
-    scheme: string;
-    definition?: string;
-    resourceIri?: string;
-  }[];
-  relatedSubjectTerms: {
-    label: string;
-    billCount: number;
-  }[];
+  /** Full lists under "Show the data"; empty ones are left out. */
+  tables: DataTableSection[];
   dashboardLinks: {
     insightId: string;
     slug: string;

@@ -2,17 +2,17 @@ import type {
   DashboardExplorerFilterOption,
   DashboardExplorerTab,
 } from '../../../types/entities.ts';
-import { asString as s } from '../../../utils/civicPrimitives.ts';
+import {
+  asString as s,
+  formatBillIdLabel,
+  formatCongressFilter,
+  formatCongressSession,
+} from '../../../utils/civicPrimitives.ts';
 import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
 import { composeCongressBillUrl } from '../../../utils/officialUrlComposer.ts';
 import { TtlCache } from '../../../utils/ttlCache.ts';
 import { readBoundedParquetSlice, readFullTableColumns } from '../../core/parquetSlice.ts';
 import { getLiveManifest } from '../../manifestService.ts';
-import {
-  formatBillIdLabel,
-  formatCongressFilter,
-  formatCongressSession,
-} from '../../topics.ts';
 import {
   compareSortKeys,
   reportedSortValues,

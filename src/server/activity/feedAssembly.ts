@@ -2,7 +2,7 @@ import type {
   ActivitySourceStatus,
   LiveActivityItem,
 } from '../../types/entities.ts';
-import { joinNames } from '../joinNames.ts';
+import { joinNames } from '../../utils/joinNames.ts';
 import {
   filterRecentActivityWindow,
   parseStrictIsoDate,

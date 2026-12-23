@@ -26,7 +26,7 @@ const HERO_ENGRAVING_URL = new URL(
 // Keys are published identifiers or official names. The catalog generates its own
 // organization ids and can change them in a new release.
 const STARTER_CHIPS: LiveStarterChip[] = [
-  { label: 'Medicare', query: 'Medicare', archetype: 'atlas-concept', entityKey: 'Medicare' },
+  { label: 'Medicare', query: 'Medicare', topicId: 'medicare' },
   {
     label: 'FCC',
     query: 'Federal Communications Commission',
@@ -64,6 +64,9 @@ const STARTER_CHIPS: LiveStarterChip[] = [
     entityKey: 'Senate Committee on Commerce, Science, and Transportation',
   },
 ];
+
+const CHIP_CLASS =
+  'inline-flex min-h-11 sm:min-h-8 max-w-full items-center gap-1.5 rounded-md border border-line bg-card px-2.5 py-1.5 text-xs font-medium text-ink transition-colors hover:border-accent-line hover:bg-subtle hover:text-link whitespace-nowrap';
 
 interface HomeHeroSectionProps {
   query: string;
@@ -127,6 +130,18 @@ export function HomeHeroSection({
               ? getArchetypeVisual(chip.archetype)
               : getTopicVisual();
             const ChipIcon = chipVisual.Icon;
+            if (chip.topicId) {
+              return (
+                <a
+                  key={chip.topicId}
+                  href={buildDestinationHref({ kind: 'topic', topicId: chip.topicId })}
+                  className={CHIP_CLASS}
+                >
+                  <ChipIcon className="h-3.5 w-3.5 shrink-0 text-ink-secondary" aria-hidden="true" />
+                  <span className="truncate">{chip.label}</span>
+                </a>
+              );
+            }
             if (chip.archetype && chip.entityKey) {
               const href = buildDestinationHref({
                 kind: 'archetype',
@@ -142,7 +157,7 @@ export function HomeHeroSection({
                     e.preventDefault();
                     onOpenArchetype(chip.archetype!, chip.entityKey!, chip.query || chip.label);
                   }}
-                  className="inline-flex min-h-11 sm:min-h-8 max-w-full items-center gap-1.5 rounded-md border border-line bg-card px-2.5 py-1.5 text-xs font-medium text-ink transition-colors hover:border-accent-line hover:bg-subtle hover:text-link whitespace-nowrap"
+                  className={CHIP_CLASS}
                 >
                   <ChipIcon
                     className="h-3.5 w-3.5 shrink-0 text-ink-secondary"

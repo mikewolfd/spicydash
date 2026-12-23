@@ -3,6 +3,7 @@ import type { DataTableRow } from '../types/visualizations.ts';
 import { buildDestinationHref } from '../utils/destinationModel.ts';
 import type { TopicIssueTotal } from './crsTopicEvidence.ts';
 import { logDegradedRead } from './logger.ts';
+import { formatSponsorInSentence } from './sponsorNames.ts';
 
 export interface QuestionTarget {
   insightId: string;
@@ -28,6 +29,8 @@ export interface TopicQuestionFacts {
   leadOffice?: { name: string; label: string };
   topSponsor?: { key: string; name: string };
   topCommittee?: { key: string; name: string };
+  topAgency?: { key: string; name: string };
+  parentTopic?: { slug: string; name: string };
   /** True when federal awards are the first dashboard linked to this topic. */
   leadsWithAwards?: boolean;
 }
@@ -71,12 +74,6 @@ function buildTableQuestions(facts: TopicQuestionFacts): TableQuestion[] {
   return questions;
 }
 
-/** The bill records list sponsors as "Sen. Murkowski, Lisa [R-AK]"; a sentence needs "Sen. Lisa Murkowski". */
-export function formatSponsorInSentence(name: string): string {
-  const parts = name.match(/^(Sen\.|Rep\.|Del\.) ([^,[]+), ([^[]+?)(?: \[[^\]]*\])?$/);
-  return parts ? `${parts[1]} ${parts[3]} ${parts[2]}` : name;
-}
-
 /** These open one record by its published ID, so there is no table to check. */
 function buildRecordQuestions(facts: TopicQuestionFacts): NextQuestionLink[] {
   const links: NextQuestionLink[] = [];
@@ -84,14 +81,28 @@ function buildRecordQuestions(facts: TopicQuestionFacts): NextQuestionLink[] {
     links.push({
       question: `What else has ${formatSponsorInSentence(facts.topSponsor.name)} introduced?`,
       href: `#/entity/member-of-congress/${encodeURIComponent(facts.topSponsor.key)}`,
-      hint: `The lawmaker who has sponsored the most “${facts.topicName}” bills.`,
+      hint: `The lawmaker who has sponsored the most “${facts.topicName}” bills since the last Congress began.`,
     });
   }
   if (facts.topCommittee) {
     links.push({
       question: `What does the ${facts.topCommittee.name} work on?`,
       href: `#/entity/congressional-committee/${encodeURIComponent(facts.topCommittee.key)}`,
-      hint: `The committee that has received the most “${facts.topicName}” bills.`,
+      hint: `The committee that has received the most “${facts.topicName}” bills since the last Congress began.`,
+    });
+  }
+  if (facts.topAgency) {
+    links.push({
+      question: `What else does the ${facts.topAgency.name} do?`,
+      href: `#/entity/federal-agency/${encodeURIComponent(facts.topAgency.key)}`,
+      hint: `The agency with the most “${facts.topicName}” rules in the past three years.`,
+    });
+  }
+  if (facts.parentTopic) {
+    links.push({
+      question: `What is happening in ${facts.parentTopic.name} as a whole?`,
+      href: `#/topic/${encodeURIComponent(facts.parentTopic.slug)}`,
+      hint: 'The broader policy area.',
     });
   }
   return links;
