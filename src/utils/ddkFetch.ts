@@ -201,3 +201,24 @@ export async function ddkFetchArrayBuffer(
   }
   return res.arrayBuffer();
 }
+
+/**
+ * Posts JSON to a service whose address comes from this server's own settings, so the host
+ * allowlist does not apply. Never pass an address that came from a reader or from data.
+ * It makes one attempt and follows no redirects.
+ */
+export async function postJsonToOwnService<T = unknown>(
+  serviceUrl: URL,
+  body: unknown,
+  { timeoutMs, fetchImpl = fetch }: { timeoutMs: number; fetchImpl?: typeof fetch }
+): Promise<T> {
+  const res = await fetchImpl(serviceUrl, {
+    method: 'POST',
+    headers: buildDdkRequestHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify(body),
+    redirect: 'error',
+    signal: AbortSignal.timeout(timeoutMs),
+  });
+  if (!res.ok) throw new Error(`HTTP ${res.status} from ${serviceUrl.pathname}`);
+  return (await res.json()) as T;
+}

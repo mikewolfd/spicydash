@@ -76,3 +76,15 @@ The key is the part an engine is most likely to get wrong, because a wrong one o
 3. Run `npm run check:search`. It asks `/api/search` 80 well-known queries and checks the first record, the topics and the dashboards of each answer. Its "query understanding" part tests only the built-in search.
 
 Two lookups do not go through the engine. The connection tracer finds its two names with `/api/graph/nodes`, and the filter boxes inside dashboard tables search only their own table.
+
+## Bill titles from SpicyEngine
+
+The built-in search holds the titles of the newest 2,500 bills. With `SPICYENGINE_URL` set, it also asks SpicyEngine, which holds over 420,000. The code is in `src/server/search/spicyEngineBills.ts`.
+
+- It asks the `legislation` collection for bills (`source_id` `congress_bills`) whose title has every word. The `member_key` of a bill is the key of its page here, such as `111-hr-3590`.
+- A search waits 250 ms for the engine and then goes on without it. The late answer is kept, so the same search finds more a moment later.
+- Answers are kept for 15 minutes. After three failures in a row the engine is not asked for a minute.
+- The engine does not match the start of a word. While a reader is still typing one, only the newest bills are found.
+- Everything else still comes from the built-in search. Its directory of people, companies, agencies and committees has the same source as the engine's `spicy_entities` collection.
+
+The first search for a word is slow while an index is on remote storage, so keep the `legislation` index on the engine's own disk.
