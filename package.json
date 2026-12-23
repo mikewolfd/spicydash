@@ -8,7 +8,7 @@
   },
   "scripts": {
     "dev": "NODE_ENV=development tsx server.ts",
-    "start": "NODE_ENV=production node --import tsx server.ts",
+    "start": "NODE_ENV=production node --max-old-space-size=3072 --import tsx server.ts",
     "test": "node --import tsx --test --test-timeout=15000 'src/server/**/*.test.ts' 'src/utils/*.test.ts' 'scripts/*.test.ts' 'src/components/**/*.test.tsx' 'src/hooks/*.test.ts' 'src/hooks/*.test.tsx'",
     "build": "vite build",
     "clean": "rm -rf dist",
@@ -23,6 +23,7 @@
     "check:ia": "tsx scripts/check-ia.ts",
     "check:data": "tsx scripts/check-data.ts",
     "check:all": "npm run check && npm run check:schemas && npm run check:coverage && npm run check:data && npm run check:search && npm run check:ux && npm run check:ia && npm run check:visual",
+    "measure:server": "tsx scripts/measure-server.ts",
     "check:links": "tsx scripts/check-links.ts"
   },
   "dependencies": {
