@@ -11,7 +11,7 @@ import { getAllLiveInsights } from './src/server/liveInsightsService.ts';
 import { logDegradedRead, logUnhandledRejections } from './src/server/logger.ts';
 import { getLiveManifest } from './src/server/manifestService.ts';
 import { getPrecomputedTrailsBundle } from './src/server/precomputedTrailsService.ts';
-import { searchMultiCatalog } from './src/server/graph/graphSearch.ts';
+import { builtInSearchEngine } from './src/server/search/builtInSearchEngine.ts';
 import { resolveServerMode } from './src/server/serverMode.ts';
 import { createStartupPreload } from './src/server/startupPreload.ts';
 import { registerStaticSite } from './src/server/staticSite.ts';
@@ -24,7 +24,7 @@ const startedAt = Date.now();
 
 /** One real search loads every index a search needs; without it the first reader waits. */
 async function warmSearch(): Promise<void> {
-  await searchMultiCatalog('EPA');
+  await builtInSearchEngine.search('EPA', { exact: false });
 }
 
 const preload = createStartupPreload([

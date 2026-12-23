@@ -10,7 +10,7 @@ import {
   sharedVoteCells,
 } from '../rollCallVotes.ts';
 
-export const BILL_VOTE_COLUMNS = [...ROLL_CALL_COLUMNS, 'yea', 'nay', 'not_voting', 'party_totals'];
+export const BILL_VOTE_COLUMNS = [...ROLL_CALL_COLUMNS, 'yea', 'nay', 'not_voting', 'party_totals', 'tie_breaker_by_whom', 'tie_breaker_vote'];
 
 export interface BillVotes {
   stat: KeyStat;
@@ -37,6 +37,14 @@ export function describePartySplit(partyTotals: unknown): string {
     .filter((p) => p.name && p.yes + p.no > 0)
     .map((p) => `${p.name} ${p.yes} to ${p.no}`)
     .join(' · ');
+}
+
+/** Without this a Senate vote of 50 to 50 that passed would look like a mistake. */
+export function describeTieBreaker(vote: RawDossierRow): string {
+  const who = s(vote.tie_breaker_by_whom);
+  const position = s(vote.tie_breaker_vote).toLowerCase();
+  const said = { yea: 'yes', nay: 'no' }[position];
+  return who && said ? `${who} broke the tie, voting ${said}` : '';
 }
 
 export function buildBillVotes(rows: RawDossierRow[], read: CoverageState): BillVotes {
@@ -78,7 +86,7 @@ export function buildBillVotes(rows: RawDossierRow[], read: CoverageState): Bill
             ],
             rows: votes.map((v) => {
               const shared = sharedVoteCells(v);
-              const parties = describePartySplit(v.party_totals);
+              const resultNote = describePartySplit(v.party_totals) || describeTieBreaker(v);
               return {
                 id: s(v.vote_id),
                 ...shared,
@@ -88,7 +96,7 @@ export function buildBillVotes(rows: RawDossierRow[], read: CoverageState): Bill
                   no: formatReportedCount(v.nay),
                   missed: formatReportedCount(v.not_voting),
                 },
-                cellSubtext: { ...shared.cellSubtext, ...(parties ? { result: parties } : {}) },
+                cellSubtext: { ...shared.cellSubtext, ...(resultNote ? { result: resultNote } : {}) },
               };
             }),
           }

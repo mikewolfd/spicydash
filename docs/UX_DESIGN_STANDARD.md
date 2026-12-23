@@ -391,7 +391,7 @@ Targets measured on a `390px` viewport (simulated mid-tier phone / 4× CPU slowd
   - **INP (Interaction to Next Paint):** `≤ 200ms` (typing in search, switching filters, opening drawers).
   - **CLS (Cumulative Layout Shift):** `≤ 0.05` (reserve space with skeletons and fixed aspect-ratio chart frames).
 - **`UX-54` `[REVIEW]` — API Latency Budgets (Warm Server):**
-  - Instant search / suggestions (`/api/directory/search`): **`≤ 400ms` p95**.
+  - Instant search / suggestions (`/api/search`): **`≤ 400ms` p95**.
   - Entity profile (cached / prewarmed): **`≤ 2.0s` p95** (cold first request shows the slow-load message past `4s`).
   - Dashboard payload (warm): **`≤ 2.0s` p95**.
 - **`UX-55` `[REVIEW]` — Request Hygiene:** Cancel obsolete suggestion/search fetches via `AbortController`; never fire duplicate identical API calls on mount; paginate large lists (default **25 rows** visible) rather than dumping thousands of DOM nodes.

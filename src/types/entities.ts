@@ -108,19 +108,38 @@ export interface SearchCorrectionMeta {
   reason: string;
 }
 
+/** A policy topic or dashboard page that fits a search. The site knows its title and text. */
+export interface SitePageMatch {
+  /** Topic slug or dashboard slug. The site leaves out an id it has no page for. */
+  id: string;
+  /** Listed before the records in the search box, as when a nickname stands for this page. */
+  promoted?: boolean;
+}
+
+/** What the pages read from `/api/search`. docs/SEARCH_ENGINE.md explains each field. */
 export interface MultiCatalogSearchResponse {
   query: string;
-  totalMatches?: number;
-  detectedIdentifiers: { name: string; concept: string; description: string }[];
+  /** Best match first. */
+  matches: LiveSearchMatch[];
+  /** Best match first. */
+  topics: SitePageMatch[];
+  /** Best match first. */
+  dashboards: SitePageMatch[];
+  /** The official ID format that the query is written in, such as a bill number. */
+  recognizedFormat?: { label: string; value: string };
   /** What an official code or ID in the search stands for, in one sentence. */
   identifierNote?: string;
-  matches: LiveSearchMatch[];
   correction?: SearchCorrectionMeta;
   guidanceMessage?: string;
   suggestedExamples?: string[];
   aliasNote?: string;
-  missingCaseNote?: string;
   intentNote?: { modifier: string; label: string; href: string };
+}
+
+/** Answers `/api/search`. All matching happens behind this, none in the browser. */
+export interface SearchEngine {
+  /** `exact` asks for the words as typed, without a spelling correction. */
+  search(query: string, options: { exact: boolean }): Promise<MultiCatalogSearchResponse>;
 }
 
 export interface ExecutiveOrderSection {
