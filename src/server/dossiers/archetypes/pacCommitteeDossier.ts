@@ -22,7 +22,7 @@ import { readCompleteDossierTable, readRequiredDossierTable } from '../fullTable
 import { countCoverage, isUnreadCoverage, sumReported } from '../reportedValues.ts';
 import { readFecProfiles } from './fecProfiles.ts';
 import { buildSameNameChoicesDossier } from '../sameNameChoices.ts';
-import { fmtReportedUsd, unnamedRecord } from '../../reportedText.ts';
+import { fmtReportedUsd, reportedAmounts, unnamedRecord } from '../../reportedText.ts';
 
 const FEC_COMMITTEE_ID_RE = /^C\d{8}$/;
 
@@ -87,6 +87,9 @@ function buildFinanceSection(rows: RawDossierRow[], coverage?: CoverageState): C
               coh: fmtReportedUsd(p.cash_on_hand),
               debts: fmtReportedUsd(p.debts_owed),
             },
+            sortValues: reportedAmounts({
+              receipts: p.receipts, disbursements: p.disbursements, coh: p.cash_on_hand, debts: p.debts_owed,
+            }),
           })),
         },
         through || undefined
@@ -173,6 +176,7 @@ function buildOutsideSpendingSection(
             oppose: formatUsdCompact(x.oppose),
             total: formatUsdCompact(x.total),
           },
+          sortValues: { support: x.support, oppose: x.oppose, total: x.total },
           cellSubtext: x.topCandidate ? { cycle: x.topCandidate } : undefined,
         })),
       },

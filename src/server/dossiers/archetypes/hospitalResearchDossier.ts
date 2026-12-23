@@ -13,6 +13,7 @@ import { formatUsdCompact } from '../../../utils/formatters.ts';
 import { readRowsByRowGroupKey } from '../../core/parquetSlice.ts';
 import { logDegradedRead } from '../../logger.ts';
 import { getLiveManifest } from '../../manifestService.ts';
+import { reportedAmounts } from '../../reportedText.ts';
 import type { RawDossierRow } from '../dossierHelpers.ts';
 import { readCompleteDossierTable, readRequiredDossierTable } from '../fullTableReads.ts';
 import { isUnreadCoverage } from '../reportedValues.ts';
@@ -101,6 +102,7 @@ function buildMeasureTable(
         period: formatPeriod(m),
         value: formatMeasureValue(m),
       },
+      sortValues: reportedAmounts({ value: m.value }),
     })),
   };
 }

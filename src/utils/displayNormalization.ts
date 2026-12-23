@@ -3,7 +3,7 @@
  * Keeps ALL-CAPS registry strings readable, removes noisy partial role strings,
  * and delegates formula-safe CSV escaping to `civicPrimitives.ts`.
  */
-import { escapeCsvCell } from './civicPrimitives.ts';
+import { writeCsv } from './tableCsv.ts';
 
 // Written in capitals wherever they appear in an ALL-CAPS source string.
 const PRESERVED_ACRONYMS = new Set([
@@ -527,9 +527,8 @@ export function buildCsvDocument(
   columns: { key: string; label: string }[],
   rows: Record<string, unknown>[]
 ): string {
-  const header = columns.map((c) => escapeCsvCell(c.label)).join(',');
-  const lines = rows.map((row) =>
-    columns.map((c) => escapeCsvCell(row[c.key] ?? '')).join(',')
-  );
-  return [header, ...lines].join('\n');
+  return writeCsv([
+    columns.map((c) => c.label),
+    ...rows.map((row) => columns.map((c) => row[c.key])),
+  ]);
 }

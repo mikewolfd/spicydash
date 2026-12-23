@@ -3,7 +3,7 @@ import type { DataTableSection, KeyStat } from '../../../types/visualizations.ts
 import { asString as s, formatIsoDate } from '../../../utils/civicPrimitives.ts';
 import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
 import { formatUsdCompact } from '../../../utils/formatters.ts';
-import { fmtReportedUsd } from '../../reportedText.ts';
+import { fmtReportedUsd, reportedAmounts } from '../../reportedText.ts';
 import type { RawDossierRow } from '../dossierHelpers.ts';
 import { sumReported } from '../reportedValues.ts';
 
@@ -59,6 +59,7 @@ export function buildMemberCampaignMoney(
             cash: fmtReportedUsd(r.cash_on_hand),
             through: formatIsoDate(r.period_end) || 'Not reported',
           },
+          sortValues: reportedAmounts({ raised: r.receipts, spent: r.disbursements, cash: r.cash_on_hand }),
           cellDestinations: {
             committee: { kind: 'archetype', archetype: 'pac-committee', key: s(r.entity_id) },
           },

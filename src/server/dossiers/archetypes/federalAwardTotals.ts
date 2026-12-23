@@ -7,6 +7,7 @@ import { formatUsdCompact } from '../../../utils/formatters.ts';
 import { readRowsByRowGroupKey } from '../../core/parquetSlice.ts';
 import { logDegradedRead } from '../../logger.ts';
 import { getLiveManifest } from '../../manifestService.ts';
+import { reportedAmounts } from '../../reportedText.ts';
 import type { RawDossierRow } from '../dossierHelpers.ts';
 
 const TABLE_ID = 'corp-award-totals';
@@ -162,7 +163,7 @@ export function buildFederalAwardTotals(rawUei: string, read: AwardTotalsRead): 
               meaning: LEVELS[level]?.meaning ?? '',
               amount: amount === null ? 'Not reported' : formatUsdCompact(amount),
             },
-            ...(amount === null ? {} : { sortValues: { amount } }),
+            sortValues: reportedAmounts({ amount }),
             cellHrefs: /^[0-9a-f-]+-[PCR]$/.test(id)
               ? {
                   level: {

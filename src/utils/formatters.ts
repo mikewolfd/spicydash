@@ -29,6 +29,12 @@ export function formatUsdCompact(amount: number): string {
   return `${sign}$${unit.suffix === 'T' ? scaled : scaled.replace(/\.00$/, '')}${unit.suffix}`;
 }
 
+/** Dollars counted in billions, so that budget totals from many years compare at a glance. */
+export function formatUsdBillions(amount: number): string {
+  const billions = Math.abs(amount) / 1e9;
+  return `${amount < 0 ? '-' : ''}$${billions.toLocaleString('en-US', { maximumFractionDigits: 1 })}B`;
+}
+
 export function formatRowCount(rows: number): string {
   if (!Number.isFinite(rows)) return 'Not reported';
   if (rows >= 999_950_000) {
