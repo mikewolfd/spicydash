@@ -458,8 +458,19 @@ test('new laws and deciding votes reach the feed, and procedural votes do not', 
     vote_id, question, vote_desc, vote_day: '2026-12-10', result: 'Passed', bill_id: '119-hr-2', yea: 218, nay: 210,
   });
   const votes = transformRollCallActivityRows(
-    [vote('119-house-2-9', 'On Motion to Adjourn', ''), vote('119-house-2-8', 'On Passage', 'Farm Act')],
+    [
+      vote('119-house-2-9', 'On Motion to Adjourn', ''),
+      vote('119-house-2-8', 'On Passage', 'Farm Act'),
+      // Named after the House vote on the same bill
+      vote('119-senate-2-7', 'On Passage of the Bill', 'S. 4668, as amended'),
+      { ...vote('119-senate-2-6', 'On Passage of the Bill', 'S. 99, as amended'), bill_id: '119-s-99' },
+      vote('119-senate-2-5', 'On the Nomination', 'Matthew R. Byrne, of T.X., to be a District Judge'),
+    ],
     '2026-12-23'
   );
-  assert.deepEqual(votes.map((v) => [v.title, v.outcome, v.entityName]), [['Farm Act', 'Passed, 218 to 210', 'House']]);
+  assert.deepEqual(votes.map((v) => [v.title, v.outcome, v.entityName]), [
+    ['Farm Act', 'Passed, 218 to 210', 'House'],
+    ['Farm Act', 'Passed, 218 to 210', 'Senate'],
+    ['Matthew R. Byrne, to be a District Judge', 'Passed, 218 to 210', 'Senate'],
+  ]);
 });

@@ -15,7 +15,23 @@ import {
 
 const VOTES_SHOWN = 8;
 /** Votes that decide a bill or a nomination. Most others settle procedure. */
-const DECIDING_VOTE_RE = /\b(?:passage|pass|agreeing to the resolution|concurring|nomination|conference report|veto)\b/i;
+const DECIDING_VOTE_RE = /\b(?:passage|pass|agreeing to the resolution|concur|concurring|nomination|conference report|veto)\b/i;
+/** "S. 4668, as amended" and "Motion to Concur ... to S. 1353" name a bill without saying what it does. */
+const BARE_BILL_RE = /^(?:(?:motion|house|senate|amendments?|message|to|the|in|and|on|concur|accompany|with|re:?)\s+)*(?:H\.?\s?R|S|[HS]\.?\s?(?:J|Con)?\.?\s?Res)\.?\s?\d+(?:,?\s+as amended)?\.?$/i;
+
+/** Senate votes often give only a bill's number. Another vote on the same bill can hold its name. */
+function billNames(rows: Record<string, unknown>[]): Map<string, string> {
+  const names = new Map<string, string>();
+  for (const row of rows) {
+    const billId = str(row.bill_id);
+    const name = str(row.vote_desc);
+    if (billId && name && !BARE_BILL_RE.test(name) && /\bAct\b|\bresolution\b/i.test(name)) names.set(billId, name);
+  }
+  return names;
+}
+
+/** "of T.X." is how the Senate prints a nominee's home state. */
+const withoutStateInitials = (text: string): string => text.replace(/,? of (?:the )?[A-Z]\.\s?[A-Z]\.(?=,|\s|$)/g, '');
 
 /** The newest votes that decided something, each with its result and count. */
 export function transformRollCallActivityRows(
@@ -24,24 +40,29 @@ export function transformRollCallActivityRows(
 ): LiveActivityItem[] {
   const items: LiveActivityItem[] = [];
   const seen = new Set<string>();
+  const names = billNames(rows);
   for (const vote of [...rows].sort(compareVotesNewestFirst)) {
     if (items.length >= VOTES_SHOWN) break;
     const voteId = str(vote.vote_id);
     const ref = parseVoteId(voteId);
     const date = parseStrictIsoDate(vote.vote_day, maxIsoDate);
     const { question, detail } = describeVoteQuestion(vote);
-    if (!ref || !date || seen.has(voteId) || !DECIDING_VOTE_RE.test(question)) continue;
+    if (!ref || !date || seen.has(voteId) || !DECIDING_VOTE_RE.test(`${question} ${detail}`)) continue;
+    const billId = str(vote.bill_id);
+    const subject = detail || question;
+    const title = BARE_BILL_RE.test(subject) || /^on the motion$/i.test(question) ? names.get(billId) : subject;
+    // A number alone tells a reader nothing, so a vote that cannot be named is left out
+    if (!title) continue;
     seen.add(voteId);
     const [yes, no] = [asOptionalNumber(vote.yea), asOptionalNumber(vote.nay)];
     const count = yes !== null && no !== null ? `${yes} to ${no}` : '';
-    const billId = str(vote.bill_id);
     const url = officialVoteUrl(voteId, date);
     items.push({
       id: `vote-${voteId}`,
       date,
       branch: 'legislative',
       stream: 'legislation',
-      title: clipActivityText(detail || question, 112),
+      title: clipActivityText(withoutStateInitials(title), 112),
       entityName: ref.chamber,
       entitySubtitle: `${ref.chamber} vote ${ref.roll}`,
       outcome: [str(vote.result), count].filter(Boolean).join(', '),
@@ -64,6 +85,8 @@ export const rollCallVotesStream: ActivityStreamDefinition = {
   table: 'roll_call_votes',
   columns: [...ROLL_CALL_COLUMNS, 'yea', 'nay'],
   newestBy: 'vote_day',
-  maxRows: 1_000,
+  // The table is not in date order, so the newest votes are found only by reading all of it
+  maxRows: 100_000,
+  hardCap: 100_000,
   transform: transformRollCallActivityRows,
 };
