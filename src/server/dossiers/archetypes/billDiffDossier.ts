@@ -20,12 +20,6 @@ import {
 import {
   formatCoverageStatDisplay,
 } from '../../../utils/coverageDisplay.ts';
-import {
-  getTableCongressRange,
-  readRowsByRowGroupKey,
-  type ExtendedManifestView,
-} from '../../core/parquetSlice.ts';
-import { logDegradedRead } from '../../logger.ts';
 import { getLiveManifest } from '../../manifestService.ts';
 import { formatCongressFilter, formatCongressSession } from '../../topics.ts';
 import { billVersionLabel } from '../../billVersions.ts';
@@ -34,6 +28,8 @@ import {
   stripDossierHtml,
   type RawDossierRow,
 } from '../dossierHelpers.ts';
+import { readBillRowsComplete } from './billSourceReads.ts';
+import { BILL_VOTE_COLUMNS, buildBillVotes, type BillVotes } from './billVotes.ts';
 
 const CONGRESS_BILL_TYPE_SLUGS: Record<string, string> = {
   hr: 'house-bill',
@@ -95,48 +91,6 @@ export function extractBillCandidateKeys(rawKey: string): {
     keys: Array.from(keys).filter(Boolean),
     congressNum: congressNum && congressNum > 0 ? congressNum : null,
   };
-}
-
-async function readBillRowsComplete(
-  manifest: ExtendedManifestView,
-  tableName: string,
-  candidateKeys: string[],
-  columns: string[],
-  congressNum: number | null
-): Promise<{ rows: RawDossierRow[]; coverage: CoverageState }> {
-  try {
-    if (congressNum != null) {
-      const range = await getTableCongressRange(manifest, tableName, 'bill_id');
-      if (range && (congressNum < range.minCongress || congressNum > range.maxCongress)) {
-        const coveredRange = `${formatOrdinal(range.minCongress)}–${formatOrdinal(range.maxCongress)} Congress`;
-        return {
-          rows: [],
-          coverage: {
-            state: 'not_covered',
-            reason: `This source does not cover the ${formatOrdinal(congressNum)} Congress`,
-            coveredRange,
-          },
-        };
-      }
-    }
-    const res = await readRowsByRowGroupKey<RawDossierRow>(
-      manifest,
-      tableName,
-      'bill_id',
-      candidateKeys,
-      columns
-    );
-    return { rows: res.rows, coverage: res.coverage };
-  } catch (err) {
-    logDegradedRead('billDiffDossier', tableName, err);
-    return {
-      rows: [],
-      coverage: {
-        state: 'failed',
-        reason: `Could not read ${tableName} from the live catalog.`,
-      },
-    };
-  }
 }
 
 export function matchBillRecordAndSubjects(
@@ -467,7 +421,8 @@ export function transformBillDiffDossier(
   actionRows: RawDossierRow[],
   committeeRows: RawDossierRow[],
   diffItemRows: RawDossierRow[],
-  coverageMeta?: BillDiffCoverageMeta
+  coverageMeta?: BillDiffCoverageMeta,
+  votes?: BillVotes
 ): LiveArchetypeDossier {
   const modernMatch = billId.match(/^(\d+)-([a-z]+)-(\d+)$/i);
   const legacyMatch = billId.match(/^([a-z]+)(\d+)-(\d+)$/i);
@@ -510,14 +465,17 @@ export function transformBillDiffDossier(
       ? `https://www.congress.gov/bill/${formatOrdinal(billCongress)}-congress/${CONGRESS_BILL_TYPE_SLUGS[billType]}/${billNum}`
       : undefined;
 
-  const tables = buildBillDiffTables(
-    matchedDiffs,
-    diffItems,
-    actions,
-    billSubjects,
-    billCongressNum,
-    coverageMeta
-  );
+  const tables = [
+    ...(votes?.table ? [votes.table] : []),
+    ...buildBillDiffTables(
+      matchedDiffs,
+      diffItems,
+      actions,
+      billSubjects,
+      billCongressNum,
+      coverageMeta
+    ),
+  ];
 
   const sponsorName = normalizeDisplayName(s(matchedBill?.sponsor_full_name));
   const sponsorBio = s(matchedBill?.sponsor_bioguide_id);
@@ -570,14 +528,17 @@ export function transformBillDiffDossier(
         ? [{ label: 'Policy area', value: s(matchedBill?.policy_area), system: 'plain' }]
         : []),
     ],
-    stats: buildBillStats({
-      matchedBill,
-      matchedDiffs,
-      billSubjects,
-      actionRowCount: actions.length,
-      diffItemRowCount: diffItems.length,
-      coverageMeta,
-    }),
+    stats: [
+      ...(votes ? [votes.stat] : []),
+      ...buildBillStats({
+        matchedBill,
+        matchedDiffs,
+        billSubjects,
+        actionRowCount: actions.length,
+        diffItemRowCount: diffItems.length,
+        coverageMeta,
+      }),
+    ],
     relationships: [],
     tables,
     ddkTables: [
@@ -585,6 +546,7 @@ export function transformBillDiffDossier(
       ...(billSubjects.length > 0
         ? [{ tableName: 'bill_subjects', plainRole: 'CRS legislative subject tags for this bill', filterHint: `bill_id = '${billId}'` }]
         : []),
+      { tableName: 'roll_call_votes', plainRole: 'House and Senate votes where each member’s position was recorded', filterHint: `bill_id = '${billId}'` },
       { tableName: 'bill_actions', plainRole: 'Legislative actions recorded for this bill', filterHint: `bill_id = '${billId}'` },
       { tableName: 'section_diffs', plainRole: 'Version-to-version bill section diff counts', filterHint: `bill_id = '${billId}'` },
       { tableName: 'section_diff_items', plainRole: 'Section-level bill text changes and dollar-amount flags', filterHint: `bill_id = '${billId}'` },
@@ -663,7 +625,7 @@ export async function buildBillDiffDossier(
     'item_count',
   ];
 
-  const [billsRes, diffsRes, subjectsRes, actionsRes, committeesRes, diffItemsRes] = await Promise.all([
+  const [billsRes, diffsRes, subjectsRes, actionsRes, committeesRes, diffItemsRes, votesRes] = await Promise.all([
     readBillRowsComplete(manifest, 'congress_bills', candidateKeys, billCols, congressNum),
     readBillRowsComplete(manifest, 'section_diffs', candidateKeys, diffCols, congressNum),
     readBillRowsComplete(manifest, 'bill_subjects', candidateKeys, ['bill_id', 'subjects'], congressNum),
@@ -688,6 +650,7 @@ export async function buildBillDiffDossier(
       ['bill_id', 'from_version_code', 'to_version_code', 'seq', 'op', 'section_number', 'heading', 'financial_amounts_changed'],
       congressNum
     ),
+    readBillRowsComplete(manifest, 'roll_call_votes', candidateKeys, BILL_VOTE_COLUMNS, congressNum),
   ]);
 
   const { matchedBill, matchedDiffs, matchedSubjectRow, billSubjects } = matchBillRecordAndSubjects(
@@ -724,6 +687,7 @@ export async function buildBillDiffDossier(
       actions: actionsRes.coverage,
       committees: committeesRes.coverage,
       diffItems: diffItemsRes.coverage,
-    }
+    },
+    buildBillVotes(votesRes.rows, votesRes.coverage)
   );
 }

@@ -5,6 +5,7 @@ import type {
   RollupMode,
 } from '../../types/navigation.ts';
 import { getBillPublisherSummary } from '../dossiers/archetypes/billDiffDossier.ts';
+import { getMemberVotes } from '../dossiers/archetypes/memberVotes.ts';
 import { getArchetypeDossier } from '../dossiers/registry.ts';
 import { getEntityRelationshipsPage } from '../graph/graphQueries.ts';
 import {
@@ -30,6 +31,25 @@ export function registerEntityRoutes(app: Express): void {
         const key = clampStr(req.params.key, 256);
         const payload = await getBillPublisherSummary(key);
         sendJsonCached(res, payload, 300);
+      }
+    )
+  );
+
+  app.get(
+    '/api/entities/member-of-congress/:key/votes',
+    asyncRoute(
+      {
+        label: 'api/entities/member-of-congress/:key/votes',
+        fallbackMessage: 'Unable to load the voting record from the source data catalog.',
+        retryable: true,
+      },
+      async (req, res) => {
+        const key = clampStr(req.params.key, 16).toUpperCase();
+        if (!/^[A-Z]\d{6}$/.test(key)) {
+          res.status(400).json({ error: 'Unknown member ID' });
+          return;
+        }
+        sendJsonCached(res, await getMemberVotes(key), 300);
       }
     )
   );

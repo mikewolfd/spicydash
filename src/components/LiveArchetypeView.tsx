@@ -26,6 +26,7 @@ import { DossierHeader } from './archetype/DossierHeader';
 import { DossierLineageSection } from './archetype/DossierLineageAndPaths';
 import { DossierRelationshipsSection } from './archetype/DossierRelationshipsSection';
 import { DossierStatsStrip } from './archetype/DossierStatsStrip';
+import { MEMBER_VOTES_SECTION_ID, MemberVotesSection } from './archetype/MemberVotesSection';
 import { ConnectionTracerBlock } from './blocks/ConnectionTracerBlock';
 import { ExecutiveOrderDocumentBlock } from './blocks/ExecutiveOrderDocumentBlock';
 import { NotFoundView } from './NotFoundView';
@@ -125,6 +126,11 @@ function getProfilePrimaryJump(
   return { targetId: null, label: null };
 }
 
+/** False on the page that lists members with the same name, which has no single member's ID. */
+function hasVotingRecord(dossier: LiveArchetypeDossier): boolean {
+  return dossier.archetype === 'member-of-congress' && /^[A-Z]\d{6}$/.test(dossier.key);
+}
+
 function buildProfileTocItems(
   dossier: LiveArchetypeDossier | null,
   primaryTables: LiveArchetypeDossier['tables'],
@@ -133,6 +139,9 @@ function buildProfileTocItems(
   if (!dossier) return [];
   return [
     ...primaryTables.map((t) => ({ id: t.id, label: t.title })),
+    ...(hasVotingRecord(dossier)
+      ? [{ id: MEMBER_VOTES_SECTION_ID, label: 'Voting record' }]
+      : []),
     ...(dossier.relationships.length > 0
       ? [{ id: 'profile-relationships', label: 'Connections' }]
       : []),
@@ -630,6 +639,10 @@ function DossierEvidenceBlocks({
             fallbackSourceTable={fallbackSourceTable}
           />
         ))}
+
+      {hasVotingRecord(dossier) && (
+        <MemberVotesSection key={dossier.key} bioguideId={dossier.key} />
+      )}
 
       {collapsedTables.map((tbl) => (
         <DossierEvidenceTable
