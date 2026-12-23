@@ -198,7 +198,6 @@ export function ExplorerFilterBar({
               disabled={exporting}
               onClick={handleExportCsv}
               className="sm:ml-auto"
-              data-export-csv-href={csvHref}
             >
               <Download className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span>

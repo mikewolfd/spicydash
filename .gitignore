@@ -7,3 +7,4 @@ coverage/
 .env*
 !.env.example
 .vis-shots-tmp/
+public/data/

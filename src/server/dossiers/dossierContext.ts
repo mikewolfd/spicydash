@@ -11,7 +11,7 @@ import {
 import { edgesOfRecord } from '../../utils/edgeLookup.ts';
 import { getRecordTypeLabel } from '../../data/recordTypeLabels.ts';
 import { profileDestinations } from '../graph/graphIndexBuilders.ts';
-import type { MultiCatalogDataCache } from '../graph/graphTypes.ts';
+import type { RecordDirectory } from '../graph/recordDirectory.ts';
 import { isDirectoryRecordType, resolveExactEntityId } from './exactEntityIds.ts';
 
 export interface ArchetypeDossierContext {
@@ -19,7 +19,7 @@ export interface ArchetypeDossierContext {
   archetype: EntityArchetypeId;
   key: string;
   rollupMode: RollupMode;
-  data: MultiCatalogDataCache;
+  data: RecordDirectory;
 }
 
 export type ArchetypeDossierBuilder = (
@@ -146,7 +146,7 @@ export function buildCandidateMatchesDossier(
 }
 
 function resolveExactGraphNodeId(
-  data: MultiCatalogDataCache,
+  data: RecordDirectory,
   archetype: EntityArchetypeId,
   key: string,
   identifiers: LiveArchetypeDossier['identifiers'] = []
@@ -198,7 +198,7 @@ function resolveExactGraphNodeId(
 }
 
 export function attachGraphConnectionsToDossier(
-  data: MultiCatalogDataCache,
+  data: RecordDirectory,
   dossier: LiveArchetypeDossier
 ): LiveArchetypeDossier {
   if (dossier.archetype === 'place-district' || CHOICE_TABLE_IDS.has(dossier.tables[0]?.id)) {

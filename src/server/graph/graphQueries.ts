@@ -1,20 +1,10 @@
-import type {
-  CivicDestination,
-  EntityArchetypeId,
-} from '../../types/navigation.ts';
+import type { CivicDestination } from '../../types/navigation.ts';
 import type {
   AtlasConceptHit,
   ConflictTriangleItem,
-  GraphNeighborhoodAnalysis,
-  GraphPathResult,
   LifecycleTimelineItem,
   PopularActLineageItem,
 } from '../../types/graph.ts';
-import {
-  normalizeEntityMatchText,
-  resolveEntityGraphMatch,
-} from '../../utils/entityGraphMatching.ts';
-import { findAgencyRecord } from '../../utils/federalAgencyMatching.ts';
 import { formatRelationshipLabel } from '../../utils/formatters.ts';
 import {
   AGENCY_REORGANIZATION_LABEL,
@@ -25,100 +15,9 @@ import {
 import { mergeCompatiblePopularActRows } from '../../utils/popularActsMerge.ts';
 import { distinctKeys } from '../dashboardSources.ts';
 import {
-  pageOfRelationshipSet,
-  type EntityRelationshipSet,
-  type RelationshipPage,
-} from '../../utils/relationshipPages.ts';
-import {
   directoryDestination,
-  profileDestinations,
-  uniqueCommitteeByName,
-  type DestinationDirectory,
 } from './graphIndexBuilders.ts';
-import { isDirectoryRecordType, resolveExactEntityId } from '../dossiers/exactEntityIds.ts';
-import { edgesOfRecord } from '../../utils/edgeLookup.ts';
 import { getMultiCatalogData } from './graphStore.ts';
-import type { MultiCatalogDataCache } from './graphTypes.ts';
-
-/**
- * The directory record a page is about. An official ID is read by the record type's own numbering
- * systems, because one number can be a judge in one system and a company in another.
- */
-export function resolveRelationshipOwner(
-  data: MultiCatalogDataCache,
-  archetype: EntityArchetypeId,
-  key: string
-): { canonicalId?: string; entityTitle: string } {
-  if (archetype === 'federal-agency' || data.agencyByOrg.has(key)) {
-    const agency = data.agencyByOrg.get(key) ?? findAgencyRecord(data.agencies, key);
-    if (agency) {
-      return { canonicalId: data.agencyOrg.get(agency.resource_iri), entityTitle: agency.name };
-    }
-  }
-  if (archetype === 'congressional-committee') {
-    const committee =
-      data.committees.lookup(key) ??
-      uniqueCommitteeByName(data.congressionalCommittees, normalizeEntityMatchText(key));
-    if (committee) {
-      return {
-        canonicalId: data.committeeOrgIdByCode.get(committee.system_code.toLowerCase()),
-        entityTitle: committee.name,
-      };
-    }
-  }
-  const node = data.csrIndex.getNodeById(key);
-  const id =
-    node?.id ??
-    (data.orgMetaById.has(key) ? key : undefined) ??
-    data.people.byId.get(key.toLowerCase())?.id ??
-    resolveExactEntityId(data, archetype, key) ??
-    undefined;
-  if (!id) return { canonicalId: undefined, entityTitle: key };
-  return {
-    canonicalId: id,
-    entityTitle:
-      data.people.byId.get(id)?.name ?? data.orgMetaById.get(id)?.canonicalName ?? node?.label ?? key,
-  };
-}
-
-export async function getEntityRelationshipSet(
-  archetype: EntityArchetypeId,
-  rawKey: string
-): Promise<EntityRelationshipSet> {
-  const data = await getMultiCatalogData();
-  const key = rawKey.trim().slice(0, 1024);
-  const { canonicalId, entityTitle } = resolveRelationshipOwner(data, archetype, key);
-
-  // A bill, rule or place has no relationships of its own, and its key is not a name to search for.
-  const canMatchByName = !canonicalId && isDirectoryRecordType(archetype) && !/^\d+$/.test(key);
-  const match = canMatchByName
-    ? resolveEntityGraphMatch(data.edges, key, { maxRows: Number.MAX_SAFE_INTEGER })
-    : null;
-  const edges = match?.edges ?? (canonicalId ? edgesOfRecord(data.edges, canonicalId) : []);
-  const ids = new Set(edges.flatMap((e) => [e.subjectId, e.objectId]));
-  return {
-    canonicalId,
-    entityTitle,
-    edges,
-    degrees: Object.fromEntries([...ids].map((id) => [id, data.csrIndex.resolveNode(id)?.degree ?? 0])),
-    destinations: profileDestinations(data, edges, []),
-    ...(match?.candidates.length
-      ? { candidates: match.candidates.map((c) => ({ ...c, destination: directoryDestination(data, c.id) })) }
-      : {}),
-  };
-}
-
-export async function getEntityRelationshipsPage(params: {
-  archetype: EntityArchetypeId;
-  key: string;
-  q?: string;
-  role?: string;
-  page?: number;
-  pageSize?: number;
-}): Promise<RelationshipPage> {
-  const set = await getEntityRelationshipSet(params.archetype, params.key);
-  return pageOfRelationshipSet(set, params.key.trim().slice(0, 1024), params);
-}
 
 export async function getGraphSummary() {
   const data = await getMultiCatalogData();
@@ -166,68 +65,6 @@ export async function getGraphSummary() {
     redirectCount: data.entityRedirects.length,
     demoPathPair: { from: demoFrom, to: demoTo },
   };
-}
-
-/** Page for each record named in a graph answer, by record ID. `kind: 'none'` means it has no page. */
-export interface NodeDestinations {
-  destinations: Record<string, CivicDestination>;
-}
-
-export function pathDestinations(
-  data: DestinationDirectory,
-  path: Pick<GraphPathResult, 'edges'>
-): NodeDestinations['destinations'] {
-  const ids = new Set(path.edges.flatMap((edge) => [edge.subjectId, edge.objectId]));
-  return Object.fromEntries(Array.from(ids, (id) => [id, directoryDestination(data, id)]));
-}
-
-export function neighborhoodDestinations(
-  data: DestinationDirectory,
-  analysis: Pick<GraphNeighborhoodAnalysis, 'strongestLinks' | 'keystoneBridges'>
-): NodeDestinations['destinations'] {
-  const nodes = [
-    ...analysis.strongestLinks.flatMap((link) => [link.target, ...link.bridges]),
-    ...analysis.keystoneBridges.flatMap((bridge) => [bridge.node, ...bridge.topConnections]),
-  ];
-  return Object.fromEntries(nodes.map(({ id }) => [id, directoryDestination(data, id)]));
-}
-
-export async function queryGraphPath(
-  rawFrom: string,
-  rawTo: string,
-  maxHops = 4
-): Promise<GraphPathResult & NodeDestinations> {
-  const data = await getMultiCatalogData();
-  const fromQuery = rawFrom.trim().slice(0, 120);
-  const toQuery = rawTo.trim().slice(0, 120);
-
-  if (!fromQuery || !toQuery) {
-    return {
-      fromId: fromQuery,
-      fromLabel: fromQuery,
-      toId: toQuery,
-      toLabel: toQuery,
-      found: false,
-      hopCount: 0,
-      edges: [],
-      destinations: {},
-      note: 'Enter two people or organizations to check how they connect.',
-    };
-  }
-
-  const path = data.csrIndex.findBidirectionalShortestPath(fromQuery, toQuery, maxHops);
-  return { ...path, destinations: pathDestinations(data, path) };
-}
-
-export async function queryGraphNeighborhood(
-  rawKey: string,
-  maxLinks = 12,
-  maxKeystones = 6
-): Promise<GraphNeighborhoodAnalysis & NodeDestinations> {
-  const data = await getMultiCatalogData();
-  const key = rawKey.trim().slice(0, 160);
-  const analysis = data.csrIndex.analyzeNeighborhood(key, { maxLinks, maxKeystones });
-  return { ...analysis, destinations: neighborhoodDestinations(data, analysis) };
 }
 
 /** Rows a caller may ask for. The public routes apply their own, smaller limits. */

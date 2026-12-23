@@ -27,6 +27,7 @@ import {
   type CommitteeEntry,
 } from '../directory.ts';
 import { logDegradedRead, warnNull } from '../logger.ts';
+import { getTopicDirectory } from '../topicDirectory.ts';
 import { getCatalogManifest, type CatalogManifestCache } from '../manifestService.ts';
 import {
   buildAgencyAndCommitteeNameMaps,
@@ -578,6 +579,7 @@ async function loadMultiCatalogFresh(
 
   return {
     loadedAt: Date.now(),
+    topicSlugFor: (key) => getTopicDirectory(normalizedRef).slugFor(key),
     statuses: buildCatalogStatuses({
       spicygovMan,
       entitiesMan,

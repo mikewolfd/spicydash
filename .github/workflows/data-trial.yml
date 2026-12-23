@@ -1,0 +1,24 @@
+name: Data build trial (temporary)
+on:
+  push:
+    branches: [claude/project-thread-dei0kt]
+    paths: [src/server/publish/**, scripts/build-data.ts, .github/workflows/data-trial.yml]
+permissions:
+  contents: read
+concurrency:
+  group: data-trial
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v5
+        with: { node-version: '22', cache: npm }
+      - run: npm ci
+      - run: node --max-old-space-size=6000 --import tsx scripts/build-data.ts
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: site-data, path: public/data, compression-level: 0, retention-days: 3 }

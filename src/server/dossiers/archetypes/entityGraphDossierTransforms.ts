@@ -4,12 +4,12 @@ import { formatRelationshipLabel } from '../../../utils/formatters.ts';
 import { composeOfficialSourceLink } from '../../../utils/officialUrlComposer.ts';
 import { formatEdgeDates } from '../../../utils/relationshipGrouping.ts';
 import type { Name } from '../../directory.ts';
-import type { MultiCatalogDataCache } from '../../graph/graphTypes.ts';
+import type { RecordDirectory } from '../../graph/recordDirectory.ts';
 import { buildDirectionalStats, describeEntity } from './entityGraphNarrative.ts';
 import type { ResolvedEntityGraphRecord } from './entityGraphResolver.ts';
 
 export function buildEntityGraphLinksAndIdentifiers(
-  data: MultiCatalogDataCache,
+  data: RecordDirectory,
   resolved: ResolvedEntityGraphRecord
 ): {
   externalLinks: { label: string; url: string }[];

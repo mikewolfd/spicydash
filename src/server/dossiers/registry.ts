@@ -5,21 +5,22 @@ import type {
 } from '../../types/navigation.ts';
 import type { LiveArchetypeDossier } from '../../types/entities.ts';
 import { isPlaceholderEntityKey } from '../../utils/civicPrimitives.ts';
-import { judgeRecordKey } from './exactEntityIds.ts';
-import { getMultiCatalogData } from '../graph/graphStore.ts';
+import { isDirectoryRecordType, judgeRecordKey } from './exactEntityIds.ts';
+import { loadDirectory } from '../graph/directoryReader.ts';
 import {
   attachGraphConnectionsToDossier,
   buildNotFoundDossier,
   type ArchetypeDossierBuilder,
+  type ArchetypeDossierContext,
 } from './dossierContext.ts';
 import type { SpecializedDossierBuilder } from './dossierHelpers.ts';
-import { validateDossierDestinations } from './linkValidator.ts';
+import { linkedKeys, validateDossierDestinations } from './linkValidator.ts';
 import { buildAtlasConceptDossier } from './archetypes/atlasConceptDossier.ts';
 import { buildBillDiffDossier } from './archetypes/billDiffDossier.ts';
 import { buildCourtCaseDossier } from './archetypes/courtCaseDossier.ts';
 import { buildEntityGraphDossier } from './archetypes/entityGraphDossier.ts';
 import { buildExecutiveOrderDossier } from './archetypes/executiveOrderDossier.ts';
-import { buildFederalAgencyDossier } from './archetypes/federalAgencyDossier.ts';
+import { loadAgencyDossier } from './archetypes/agencyPage.ts';
 import { buildFederalJudgeDossier } from './archetypes/federalJudgeDossier.ts';
 import { buildFederalRuleDossier } from './archetypes/federalRuleDossier.ts';
 import { buildForeignPrincipalDossier } from './archetypes/foreignPrincipalDossier.ts';
@@ -35,15 +36,23 @@ function findArchetypeSpec(archetype: EntityArchetypeId): ArchetypeSpec | undefi
   return ALL_ARCHETYPES.find((spec) => spec.id === archetype);
 }
 
+/** The source tables add official numbers that can lead to the record's relationships. */
+async function addConnections(
+  { key, data }: ArchetypeDossierContext,
+  dossier: LiveArchetypeDossier
+): Promise<LiveArchetypeDossier> {
+  if (!isDirectoryRecordType(dossier.archetype)) return dossier;
+  const numbers = dossier.identifiers.map(({ value }) => value).filter(Boolean);
+  const known = data.csrIndex.getNodeById(key) ? data : await loadDirectory({ about: [key, dossier.key, ...numbers] });
+  return attachGraphConnectionsToDossier(known, dossier);
+}
+
 function withSpecializedFallback(
   specializedBuilder: SpecializedDossierBuilder
 ): ArchetypeDossierBuilder {
   return async (ctx) => {
     const specialized = await specializedBuilder(ctx.spec, ctx.key, ctx.rollupMode);
-    if (specialized) {
-      return attachGraphConnectionsToDossier(ctx.data, specialized);
-    }
-    return buildEntityGraphDossier(ctx);
+    return specialized ? addConnections(ctx, specialized) : buildEntityGraphDossier(ctx);
   };
 }
 
@@ -52,7 +61,7 @@ function withNotFound(specializedBuilder: SpecializedDossierBuilder): ArchetypeD
   return async (ctx) => {
     const specialized = await specializedBuilder(ctx.spec, ctx.key, ctx.rollupMode);
     return specialized
-      ? attachGraphConnectionsToDossier(ctx.data, specialized)
+      ? addConnections(ctx, specialized)
       : buildNotFoundDossier(ctx.spec, ctx.key, ctx.rollupMode);
   };
 }
@@ -74,7 +83,7 @@ export const DOSSIER_REGISTRY: Record<EntityArchetypeId, ArchetypeDossierBuilder
   'nonprofit-527': withSpecializedFallback(buildNonprofit527Dossier),
   'pac-committee': buildEntityGraphDossier,
   'hospital-research': withSpecializedFallback(buildHospitalResearchDossier),
-  'federal-agency': buildFederalAgencyDossier,
+  'federal-agency': loadAgencyDossier,
   'foreign-principal': withNotFound(buildForeignPrincipalDossier),
   'congressional-committee': buildEntityGraphDossier,
 
@@ -106,8 +115,7 @@ export async function getArchetypeDossier(
   if (!key || isPlaceholderEntityKey(key)) {
     return buildNotFoundDossier(spec, key, rollupMode);
   }
-  const data = await getMultiCatalogData();
-  const builder = DOSSIER_REGISTRY[archetype];
-  const dossier = await builder({ spec, archetype, key, rollupMode, data });
-  return validateDossierDestinations(data, dossier);
+  const data = await loadDirectory({ about: isDirectoryRecordType(archetype) || archetype === 'atlas-concept' ? [key] : [] });
+  const dossier = await DOSSIER_REGISTRY[archetype]({ spec, archetype, key, rollupMode, data });
+  return validateDossierDestinations(await loadDirectory({ linked: linkedKeys(dossier.tables) }), dossier);
 }
