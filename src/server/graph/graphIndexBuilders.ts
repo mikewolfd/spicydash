@@ -31,6 +31,7 @@ import type {
   WitnessDecisionRow,
 } from './graphTypes.ts';
 import { createSeatStatus } from './committeeSeats.ts';
+import { currentCommitteeTitle, formerCommitteeTitle, type CommitteeTitles } from './committeeTitles.ts';
 import { parseGraphBool } from './parquetLoaders.ts';
 
 export function cleanNodeLabel(rawId: string, system: string, kind: string): string {
@@ -309,7 +310,8 @@ export function buildProjectedGraphEdges(
   agencyNameByIri: Map<string, string>,
   committeeNameByCode: Map<string, string>,
   /** Names of merged or closed organizations, by the same directory ID. */
-  inactiveNames: ReadonlyMap<string, string> = new Map()
+  inactiveNames: ReadonlyMap<string, string> = new Map(),
+  committeeTitles: CommitteeTitles = new Map()
 ): {
   edges: DatedGraphEdge[];
   /** Witnesses with a link that was left out. They testified all the same, so totals count them. */
@@ -402,6 +404,12 @@ export function buildProjectedGraphEdges(
     const datePrecision = str(r.date_precision);
     const hasDates = datePrecision !== 'unknown';
     const seat = relType === 'committee_member' ? seatStatus(r) : undefined;
+    if (seat) {
+      const member = people.byId.get(subjectId) ?? people.byExternal.get(subjectIdentifier.toLowerCase());
+      roleDetail = seat.isCurrent
+        ? currentCommitteeTitle(committeeTitles, objectIdentifier, member?.bioguide ?? subjectIdentifier)
+        : formerCommitteeTitle(r.role_detail);
+    }
     const end = hasDates && !seat?.lastConfirmed ? seat?.endedOn || formatIsoDate(r.valid_through) : '';
     const isAhead = end > today;
     edges.push({
