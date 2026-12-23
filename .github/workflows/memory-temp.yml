@@ -1,0 +1,41 @@
+name: Refresh stall (temporary)
+on:
+  pull_request:
+    paths: ['.github/workflows/memory-temp.yml']
+permissions:
+  contents: read
+jobs:
+  measure:
+    name: refresh ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: as-is, heap: 3072, cells: 8_000_000 }
+          - { name: smaller-cache, heap: 3072, cells: 3_000_000 }
+          - { name: bigger-heap, heap: 3584, cells: 8_000_000 }
+          - { name: roomy, heap: 6000, cells: 8_000_000 }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: '22', cache: npm }
+      - run: npm ci
+      - run: |
+          sed -i 's/max-old-space-size=3072/max-old-space-size=${{ matrix.heap }}/' package.json
+          sed -i 's/MAX_CACHED_CELLS = 8_000_000/MAX_CACHED_CELLS = ${{ matrix.cells }}/' src/server/core/parquetSlice.ts
+          grep -h "max-old\|MAX_CACHED_CELLS =" package.json src/server/core/parquetSlice.ts
+          npm run build >/dev/null
+          cat > /tmp/hook.mjs <<'H'
+          import fs from 'node:fs'; import { PerformanceObserver, monitorEventLoopDelay } from 'node:perf_hooks';
+          if (process.argv.join(' ').includes('server.ts') && !process.argv.join(' ').includes('measure')) {
+            let ms = 0, live = 0; const d = monitorEventLoopDelay(); d.enable();
+            new PerformanceObserver((l) => { for (const e of l.getEntries()) { ms += e.duration; if (e.detail.kind === 4) live = process.memoryUsage().heapUsed; } }).observe({ entryTypes: ['gc'] });
+            const t0 = Date.now();
+            setInterval(() => { const m = process.memoryUsage(); fs.appendFileSync('/tmp/gc.log', `${((Date.now()-t0)/60000).toFixed(1)}min rss=${m.rss>>20} heap=${m.heapUsed>>20} afterMajorGC=${Math.round(live/1048576)} gc=${Math.round(ms/300)}% worstPause=${Math.round(d.max/1e6)}ms\n`); ms = 0; d.reset(); }, 30000).unref();
+          }
+          H
+      - run: NODE_OPTIONS="--import /tmp/hook.mjs" npm run measure:server
+      - if: always()
+        run: cat /tmp/gc.log

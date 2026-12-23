@@ -18,6 +18,8 @@ import { openSourceTables } from './sourceTables.ts';
 
 const REQUESTS_AT_ONCE = 4;
 const REQUEST_TIMEOUT_MS = 120_000;
+/** Slower pages are listed. */
+const SLOW_PAGE_S = 30;
 const RECORDS_PER_BATCH = 30;
 const BATCHES = 3;
 
@@ -35,7 +37,10 @@ async function openAll({ baseUrl, pid }: ProductionDistTarget, paths: string[]):
   const failed: string[] = [];
   const worker = async () => {
     for (let next = waiting.shift(); next; next = waiting.shift()) {
+      const askedAt = Date.now();
       const { status } = await httpGet(baseUrl + next, REQUEST_TIMEOUT_MS);
+      const seconds = Math.round((Date.now() - askedAt) / 1000);
+      if (seconds >= SLOW_PAGE_S) console.log(`  ${seconds} s for ${next}`);
       if (status !== 200) failed.push(`${next}: HTTP ${status}`);
       const now = memoryMb(pid, 'VmHWM');
       if (now > highest) console.log(`  ${now} MB (+${now - highest}) by ${next}`);
