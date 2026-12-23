@@ -312,11 +312,14 @@ export function buildProjectedGraphEdges(
   inactiveNames: ReadonlyMap<string, string> = new Map()
 ): {
   edges: DatedGraphEdge[];
+  /** Witnesses with a link that was left out. They testified all the same, so totals count them. */
+  unlinkedWitnessIds: string[];
   relationshipCounts: Record<string, number>;
   conflictEdgeCount: number;
   maxProjectedAsOfIso: string;
 } {
   const relationshipCounts: Record<string, number> = {};
+  const unlinkedWitnessIds: string[] = [];
   let conflictEdgeCount = 0;
   let maxProjectedAsOfIso = '';
   const today = new Date().toISOString().slice(0, 10);
@@ -325,7 +328,10 @@ export function buildProjectedGraphEdges(
 
   for (const r of relRows) {
     const relType = str(r.relationship_type);
-    if (relType === 'testified_representing' && NAMES_FORMER_JOB.test(str(r.role_detail))) continue;
+    if (relType === 'testified_representing' && NAMES_FORMER_JOB.test(str(r.role_detail))) {
+      unlinkedWitnessIds.push(str(r.subject_entity_id).trim() || str(r.subject_identifier).trim());
+      continue;
+    }
     relationshipCounts[relType] = (relationshipCounts[relType] ?? 0) + 1;
     const isConflict = parseGraphBool(r.conflict);
     if (isConflict) conflictEdgeCount += 1;
@@ -419,7 +425,7 @@ export function buildProjectedGraphEdges(
     });
   }
 
-  return { edges, relationshipCounts, conflictEdgeCount, maxProjectedAsOfIso };
+  return { edges, unlinkedWitnessIds, relationshipCounts, conflictEdgeCount, maxProjectedAsOfIso };
 }
 
 export function buildEnrichedWitnessDecisions(

@@ -64,10 +64,11 @@ test('a witness is not linked to an organization on the strength of a former job
     relationship_type: 'testified_representing', relationship_key: role_detail, role_detail,
     subject_entity_id: 'person:0', object_entity_id: 'org:energy', object_identifier: 'Department of Energy',
   });
-  const { edges, relationshipCounts } = buildProjectedGraphEdges(
+  const { edges, relationshipCounts, unlinkedWitnessIds } = buildProjectedGraphEdges(
     [witness('President, Example Institute; Former Assistant Secretary'), witness('Assistant Secretary')],
     people, new Map(), new Map(), new Map()
   );
   assert.deepEqual(edges.map((edge) => edge.roleDetail), ['Assistant Secretary']);
   assert.equal(relationshipCounts.testified_representing, 1);
+  assert.deepEqual(unlinkedWitnessIds, ['person:0']);
 });

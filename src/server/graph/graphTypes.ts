@@ -187,6 +187,8 @@ export interface MultiCatalogDataCache {
   atlasRelations: RefspecAtlasRelationRow[];
   edges: GraphEdgeRecord[];
   csrIndex: CsrGraphIndex;
+  /** People who testified, but whose link to an organization is too doubtful to show. */
+  unlinkedWitnessIds?: string[];
   relationshipCounts: Record<string, number>;
   conflictEdgeCount: number;
   witnessDecisions: WitnessDecisionRow[];

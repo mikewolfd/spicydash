@@ -547,7 +547,7 @@ async function loadMultiCatalogFresh(
     names
   );
 
-  const { edges, relationshipCounts, conflictEdgeCount, maxProjectedAsOfIso } =
+  const { edges, unlinkedWitnessIds, relationshipCounts, conflictEdgeCount, maxProjectedAsOfIso } =
     buildProjectedGraphEdges(relRows, people, orgMetaById, agencyNameByIri, committeeNameByCode, inactiveNames);
 
   const { witnessDecisions, maxWitnessAsOfIso } = buildEnrichedWitnessDecisions(
@@ -602,6 +602,7 @@ async function loadMultiCatalogFresh(
       agencies: agencyOrg,
       committees: committeeOrgIdByCode,
     }),
+    unlinkedWitnessIds,
     relationshipCounts,
     conflictEdgeCount,
     witnessDecisions,
