@@ -23,6 +23,7 @@ import type {
   MultiCatalogSearchResponse,
   TopicBriefingPayload,
 } from '../types/entities';
+import type { SourceDetailPayload, SourcesPayload } from '../types/sources';
 
 export interface GraphSummaryResponse {
   catalogs: CatalogStatusSummary[];
@@ -173,6 +174,17 @@ export function fetchTopicBriefing(
   signal?: AbortSignal
 ): Promise<TopicBriefingPayload> {
   return fetchApiJson(`/api/topics/${encodeURIComponent(topicId)}`, signal);
+}
+
+export function fetchSourcesIndex(signal?: AbortSignal): Promise<SourcesPayload> {
+  return fetchApiJson('/api/sources', signal);
+}
+
+export function fetchSourceDetail(
+  sourceId: string,
+  signal?: AbortSignal
+): Promise<SourceDetailPayload> {
+  return fetchApiJson(`/api/sources/${encodeURIComponent(sourceId)}`, signal);
 }
 
 export function fetchDashboardExplore(

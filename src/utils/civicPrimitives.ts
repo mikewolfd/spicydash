@@ -67,6 +67,10 @@ export function asOptionalNumber(value: unknown): number | null {
   return null;
 }
 
+export function capitalize(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
 /**
  * Truncate text cleanly at a word boundary when possible.
  */

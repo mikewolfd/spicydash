@@ -163,7 +163,7 @@ function navigationProblems(route: IaRoute, width: number, facts: IaPageFacts): 
   const expected = route.expectedNav === 'home' || route.expectedNav === 'none' ? [] : [route.expectedNav];
   if (current.join() !== expected.join()) out.push({ check: 'IA-07', detail: `Header marks [${current.join(', ')}] as current; expected [${expected.join(', ')}]` });
   if (route.expectedNav === 'home' && !facts.isBrandCurrent) out.push({ check: 'IA-07', detail: 'The site name is not marked as the current page on Home' });
-  for (const label of ['Home', 'Dashboards', 'Topics', 'Activity', 'Search']) {
+  for (const label of ['Home', 'Dashboards', 'Topics', 'Activity', 'Search', 'Sources']) {
     if (!facts.footerLinks.includes(label)) out.push({ check: 'IA-09', detail: `Footer has no link "${label}"` });
   }
   if (route.id !== 'home' && !(facts.hasBreadcrumb && facts.isBreadcrumbAboveHeading && facts.breadcrumbLast)) {
