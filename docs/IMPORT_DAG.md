@@ -7,7 +7,7 @@ Generated automatically by `npx tsx scripts/generate-dag.ts`.
 | Metric | Value |
 | --- | --- |
 | Total source files scanned | **602** (455 app/script, 147 tests) |
-| Total lines of code | **123,522** |
+| Total lines of code | **123,529** |
 | Total internal edges | **3189** (2448 runtime/side-effect/dynamic, 741 type-only, 62 dynamic) |
 | Runtime dependency cycles (SCC) | **0** |
 | All-edge dependency cycles (incl. type-only) | **0** |
@@ -21,8 +21,8 @@ Generated automatically by `npx tsx scripts/generate-dag.ts`.
 flowchart TD
   L0_config["L0 config\n1 files · 42 lines"]
   L1_types["L1 types\n7 files · 1,424 lines"]
-  L2_data["L2 data\n12 files · 2,969 lines"]
-  L3_utils["L3 utils\n111 files · 25,388 lines"]
+  L2_data["L2 data\n12 files · 2,968 lines"]
+  L3_utils["L3 utils\n111 files · 25,396 lines"]
   L4_context["L4 context\n1 files · 38 lines"]
   L4_hooks["L4 hooks\n23 files · 4,447 lines"]
   L4_server_core["L4 server-core\n6 files · 1,374 lines"]
@@ -1209,7 +1209,7 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `scripts/check-ia.ts`, `src/components/AppMainRouter.tsx`, `src/components/blocks/CatalogTablesBlock.tsx`, `src/components/sources/SourceDetailView.tsx`, `src/components/sources/sourcePages.test.tsx`, `src/components/sources/SourcesIndexView.tsx`, `src/hooks/routeLabels.ts`, `src/server/sources/sourceCoverage.test.ts`, `src/server/sources/sourceCoverageService.ts`
 
 ### `src/data/sources/agencyAndCourtSources.ts`
-- **Layer:** L2 data · **Lines:** 306 · **Fan-out:** 1 · **Fan-in:** 1
+- **Layer:** L2 data · **Lines:** 305 · **Fan-out:** 1 · **Fan-in:** 1
 - **Imports (internal):** `src/types/sources.ts` *(type)*
 - **Imported by:** `src/data/sourceRegistry.ts`
 
@@ -3377,13 +3377,13 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `scripts/check-search.ts`, `src/hooks/useSearchBarState.ts`, `src/hooks/useSearchResults.ts`
 
 ### `src/utils/sourceCoverage.test.ts`
-- **Layer:** L3 utils · **Lines:** 120 · **Fan-out:** 2 · **Fan-in:** 0
+- **Layer:** L3 utils · **Lines:** 125 · **Fan-out:** 2 · **Fan-in:** 0
 - **Imports (internal):** `src/types/sources.ts` *(type)*, `src/utils/sourceCoverage.ts`
 - **Imports (external):** `node:assert/strict`, `node:test`
 - **Imported by:** *(none)*
 
 ### `src/utils/sourceCoverage.ts`
-- **Layer:** L3 utils · **Lines:** 230 · **Fan-out:** 4 · **Fan-in:** 4
+- **Layer:** L3 utils · **Lines:** 233 · **Fan-out:** 4 · **Fan-in:** 4
 - **Imports (internal):** `src/types/sources.ts` *(type)*, `src/types/visualizations.ts` *(type)*, `src/utils/civicPrimitives.ts`, `src/utils/homepageFormatting.ts`
 - **Imported by:** `src/components/sources/SourceCoverageMap.tsx`, `src/components/sources/SourceDetailView.tsx`, `src/components/sources/SourcesIndexView.tsx`, `src/utils/sourceCoverage.test.ts`
 
