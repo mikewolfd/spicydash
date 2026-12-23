@@ -1,0 +1,29 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { checkBillStage, findFailedSteps } from './topicStages.ts';
+
+const bill = (stage: string, latestActionText: string) => ({ stage, latestActionText, latestActionDate: '2026-07-16' });
+const stageOf = (stage: string, text: string, day?: string) => checkBillStage(bill(stage, text), day).stage;
+
+test('a bill that the Senate voted not to take up is not waiting for a vote', () => {
+  for (const text of [
+    'Motion to proceed to consideration of measure rejected in Senate by Yea-Nay Vote. 46 - 50. Record Vote Number: 199.',
+    'Motion to proceed to consideration of measure rejected in Senate by Voice Vote.',
+    'Cloture on the motion to proceed to the measure not invoked in Senate by Yea-Nay Vote. 52 - 47.',
+    'Upon reconsideration, cloture on the motion to proceed to the measure not invoked in Senate by Yea-Nay Vote. 53 - 43.',
+  ]) assert.equal(stageOf('calendared', text), 'held_by_vote', text);
+  assert.equal(stageOf('calendared', 'Indefinitely postponed by Senate by Unanimous Consent.'), 'postponed');
+  assert.equal(stageOf('calendared', 'Placed on Senate Legislative Calendar.'), 'calendared');
+  assert.equal(stageOf('law', 'Cloture not invoked'), 'law');
+});
+
+test('the vote table counts when the bill record is behind', () => {
+  const vote = (vote_id: string, vote_day: string, result: string, question = 'On Cloture on the Motion to Proceed') =>
+    ({ bill_id: '119-s-1', vote_id, vote_day, result, question });
+  const failed = findFailedSteps([vote('119-senate-2-9', '2026-12-20', 'Cloture Motion Rejected'), vote('119-senate-2-1', '2026-01-02', 'Cloture Motion Agreed to')]);
+  assert.deepEqual([...failed], [['119-s-1', '2026-12-20']]);
+  assert.deepEqual(checkBillStage(bill('calendared', 'Placed on calendar.'), failed.get('119-s-1')), { stage: 'held_by_vote', date: '2026-12-20' });
+  const later = findFailedSteps([vote('119-senate-2-9', '2026-12-20', 'Cloture Motion Agreed to'), vote('119-senate-2-1', '2026-01-02', 'Cloture Motion Rejected')]);
+  assert.equal(later.size, 0);
+  assert.equal(findFailedSteps([vote('119-senate-2-9', '2026-12-20', 'Amendment Rejected', 'On the Amendment')]).size, 0);
+});

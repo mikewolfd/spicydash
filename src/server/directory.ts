@@ -119,7 +119,7 @@ const roles: Record<string, [EntityArchetypeId, string]> = {
   lobbyist: ['lobbyist-witness', 'Lobbyist'],
 };
 
-type Term = { chamber: string; state: string; district: number | null; party: string; start: string; end: string };
+export type Term = { chamber: string; state: string; district: number | null; party: string; start: string; end: string };
 export type Person = {
   id: string; name: string; role: string; bioguide: string; candidate: string; asOf: string;
   terms: Term[]; names: Name[];
@@ -130,13 +130,22 @@ export function personType(person: Person): { archetype: EntityArchetypeId; arch
   return { archetype, archetypeLabel };
 }
 
+/**
+ * The key of a person's one page. A member of Congress goes by the Bioguide ID, which every
+ * other source uses too, so a lawmaker never has a second page under the directory ID.
+ */
+export function personPageKey(person: Pick<Person, 'id' | 'role' | 'bioguide'>): string {
+  return roles[person.role]?.[0] === 'member-of-congress' && person.bioguide ? person.bioguide : person.id;
+}
+
 function latestTerm(person: Person): Term | undefined {
   return person.terms.find(t => t.start <= person.asOf);
 }
 
-export function isServingInCongress(person: Person): boolean {
+/** With a chamber, only that chamber counts. */
+export function isServingInCongress(person: Person, chamber?: string): boolean {
   const latest = latestTerm(person);
-  return Boolean(latest && latest.end > person.asOf);
+  return Boolean(latest && latest.end > person.asOf && (!chamber || latest.chamber === chamber));
 }
 
 /** First and last year in Congress, e.g. "Served 1801–1815" or "Serving since 2018". */
@@ -161,7 +170,7 @@ export function personSummary(person: Person) {
   return [seat, latest.state, latest.party, serviceYears(person)].filter(Boolean).join(' · ');
 }
 
-export function indexPeople(people: Row[], members: Row[], names: DirectoryNames, memberNames: Row[] = []) {
+export function indexPeople(people: Row[], members: Row[], names: DirectoryNames, memberNames: Row[] = [], termsAsOf = '') {
   const sourceById = new Map(memberNames.map(m => [m.bioguide_id, m]));
   const membersById = new Map(members.map(m => [m.bioguide_id, m]));
   const byId = new Map<string, Person>();
@@ -177,7 +186,7 @@ export function indexPeople(people: Row[], members: Row[], names: DirectoryNames
     const person: Person = {
       id: String(p.person_id), name: String(p.canonical_name), role: String(p.primary_role),
       bioguide: String(p.bioguide_id ?? ''), candidate: String(p.fec_candidate_id ?? ''),
-      asOf: isoDate(p.as_of), terms, names: [],
+      asOf: termsAsOf || isoDate(p.as_of), terms, names: [],
     };
     byId.set(person.id, person);
     names.add(person.id, person.name);
@@ -191,7 +200,7 @@ export function indexPeople(people: Row[], members: Row[], names: DirectoryNames
 
 export function personMatch(person: Person): RankableSearchMatch {
   return {
-    key: person.id, ...personType(person), title: person.name, subtitle: personSummary(person),
+    key: personPageKey(person), ...personType(person), title: person.name, subtitle: personSummary(person),
     catalog: 'spicyentities', engineGroup: 'people',
     rank: {
       ...(person.bioguide ? { bioguide: person.bioguide } : {}),

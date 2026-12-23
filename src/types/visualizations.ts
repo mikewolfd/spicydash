@@ -254,6 +254,8 @@ export interface ComparisonChartSection {
     | 'bar-line-combo'
     | 'stacked-composition'
     | 'polarization-dumbbell';
+  /** Said under the card's bars when they count some amounts more than once. */
+  overlapNote?: string;
   primarySeriesName: string;
   secondarySeriesName?: string;
   lineSeriesName?: string;

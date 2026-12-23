@@ -16,6 +16,8 @@ export interface GraphEdgeRecord {
   scheduledEnd?: string;
   /** How exact the dates are in the source, such as 'exact_day' or 'year'. */
   datePrecision?: string;
+  /** Set when the newest list that the source read still had this role: the day of that list. */
+  lastConfirmed?: string;
   isCurrent?: boolean;
   conflict: boolean;
   sourceCatalog: string;

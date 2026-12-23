@@ -111,7 +111,11 @@ export function formatEdgeDates(
   edge: GraphEdgeRecord,
   undatedFallback = 'Undated'
 ): string {
-  const { validFrom: from, validThrough: through, datePrecision: precision } = edge;
+  const { validFrom: from, validThrough: through, datePrecision: precision, lastConfirmed } = edge;
+  if (lastConfirmed && isCurrentRole(edge)) {
+    const start = from ? `Since ${formatRecordDate(from, precision)}, last` : 'Last';
+    return `${start} confirmed ${formatRecordDate(lastConfirmed, 'exact_day')}`;
+  }
   const verb = FILING_DATE_VERBS[edge.relationshipType];
   const prefix = verb ? `${verb} ` : '';
   if (from && through && from !== through) {

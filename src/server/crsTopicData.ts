@@ -13,6 +13,7 @@ import {
 import { TtlCache } from '../utils/ttlCache.ts';
 import { openReleaseTableParts, readFullTableColumns } from './core/parquetSlice.ts';
 import { CRS_POLICY_CROSSWALK } from './crsTopicCrosswalk.ts';
+import { checkBillStage, findFailedSteps } from './topicStages.ts';
 import {
   getCatalogManifest,
   getLiveManifest,
@@ -193,11 +194,14 @@ const BILL_COLUMNS = [
   'title',
   'policy_area',
   'latest_action_date',
+  'latest_action_text',
   'stage',
   'sponsor_bioguide_id',
   'sponsor_full_name',
   'subjects',
 ];
+
+const VOTE_COLUMNS = ['vote_id', 'vote_day', 'question', 'result', 'bill_id'];
 
 const COMMITTEE_COLUMNS = ['bill_id', 'system_code', 'name', 'chamber', 'is_subcommittee'];
 
@@ -228,17 +232,30 @@ function increment<K>(counts: Map<K, number>, key: K): void {
   counts.set(key, (counts.get(key) ?? 0) + 1);
 }
 
-function readBill(row: Record<string, unknown>, congress: number): TopicBill {
+function readBill(
+  row: Record<string, unknown>,
+  congress: number,
+  failedSteps: ReadonlyMap<string, string>
+): TopicBill {
+  const billId = asString(row.bill_id).trim();
+  const { stage, date } = checkBillStage(
+    {
+      stage: asString(row.stage).trim(),
+      latestActionText: asString(row.latest_action_text).trim(),
+      latestActionDate: formatIsoDate(row.latest_action_date),
+    },
+    failedSteps.get(billId)
+  );
   return {
-    billId: asString(row.bill_id).trim(),
+    billId,
     congress,
     billType: asString(row.bill_type).trim(),
     billNumber: asString(row.bill_number).trim(),
     title: asString(row.title).trim(),
     sponsorBioguideId: asString(row.sponsor_bioguide_id).trim(),
     sponsorName: asString(row.sponsor_full_name).trim(),
-    latestActionDate: formatIsoDate(row.latest_action_date),
-    stage: asString(row.stage).trim(),
+    latestActionDate: date,
+    stage,
   };
 }
 
@@ -295,7 +312,9 @@ export type BillsAggregate = Pick<
 
 export function aggregateBills(
   billRows: readonly Record<string, unknown>[],
-  officialAreas: ReadonlyMap<string, unknown>
+  officialAreas: ReadonlyMap<string, unknown>,
+  /** Days of failed votes to go on with a bill, by bill. */
+  failedSteps: ReadonlyMap<string, string> = new Map()
 ): BillsAggregate {
   const byPolicyArea = new Map<string, BillAggregate>();
   const bySubject = new Map<string, BillAggregate>();
@@ -315,7 +334,7 @@ export function aggregateBills(
     const subjects = new Set(extractSubjectLabels(row.subjects));
     countLabeled(coverage, congress, policyArea !== '');
     countLabeled(subjectCoverage, congress, subjects.size > 0);
-    const bill = readBill(row, congress);
+    const bill = readBill(row, congress, failedSteps);
     if (subjects.size === 0 && isRecent) unlabeled.push(bill);
 
     const area = policyArea.toLowerCase();
@@ -439,7 +458,8 @@ export async function loadBillsAggregateSnapshot(): Promise<BillsSnapshotCache> 
     const concepts = await loadCrsConceptSnapshot();
     const { aggregatesByBill, ...bills } = aggregateBills(
       await readTableRows(manifest, 'congress_bills', BILL_COLUMNS),
-      concepts.conceptsByLowerName
+      concepts.conceptsByLowerName,
+      findFailedSteps(await readTableRows(manifest, 'roll_call_votes', VOTE_COLUMNS))
     );
     addCommitteeReferrals(
       { ...bills, aggregatesByBill },

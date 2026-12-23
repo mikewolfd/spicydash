@@ -21,7 +21,7 @@ import {
   type ArchetypeDossierContext,
 } from '../dossierContext.ts';
 import { loadCommitteeActivity } from './committeeActivity.ts';
-import { enrichCorporateFamilyDossier } from './corporateFamilyEnricher.ts';
+import { COMPANY_KINDS, enrichCorporateFamilyDossier } from './corporateFamilyEnricher.ts';
 import { loadCourtTerms, reconcileCourtJudgeEdges } from './courtJudgeStatus.ts';
 import {
   buildEntityGraphDdkTables,
@@ -49,14 +49,6 @@ type EnrichmentParts = Pick<LiveArchetypeDossier, 'tables' | 'stats' | 'ddkTable
 
 const NO_ENRICHMENT: EnrichmentParts = { tables: [], stats: [], ddkTables: [] };
 
-const COMPANY_KINDS = new Set([
-  'sec_registrant',
-  'sam_registrant',
-  'fdic_insured_institution',
-  'lda_client',
-  'lda_registrant',
-]);
-
 async function enrichCompany(resolved: ResolvedEntityGraphRecord): Promise<EnrichmentParts> {
   const org = resolved.resolvedOrg;
   if (!org || !COMPANY_KINDS.has(org.orgKind)) return NO_ENRICHMENT;
@@ -64,6 +56,7 @@ async function enrichCompany(resolved: ResolvedEntityGraphRecord): Promise<Enric
     name: org.canonicalName,
     secCik: org.secCik || undefined,
     uei: org.uei || undefined,
+    isLobbyingFirm: org.orgKind === 'lda_registrant',
   });
 }
 

@@ -1,3 +1,4 @@
+import { createStallGuard, readBodyChunks, type StallGuard } from './stallGuard';
 import {
   ApiError,
   buildDefaultLoadError,
@@ -5,8 +6,10 @@ import {
 } from './userSafeError';
 
 export interface FetchApiJsonOptions {
-  /** Request timeout in milliseconds. Defaults to 20,000 ms. */
+  /** Longest time for the whole request, in milliseconds. Defaults to 20,000 ms. */
   timeoutMs?: number;
+  /** Longest wait without any data, in milliseconds. Defaults to `timeoutMs`. */
+  stallMs?: number;
   /** Fetch cache mode. Defaults to 'no-cache' so same-origin API responses revalidate. */
   cache?: RequestCache;
   /** Optional custom fetch implementation for dependency-injected unit tests. */
@@ -21,8 +24,10 @@ const DEFAULT_API_TIMEOUT_MS = 20_000;
  * Reads a JSON body that may be a gzip file. Some hosts unpack it on the way and some do not,
  * so the first bytes decide.
  */
-async function readJsonBody(res: Response): Promise<unknown> {
-  const bytes = new Uint8Array(await res.arrayBuffer());
+async function readJsonBody(res: Response, guard: StallGuard): Promise<unknown> {
+  const bytes = res.body
+    ? new Uint8Array(await new Blob(await readBodyChunks(res.body, guard)).arrayBuffer())
+    : new Uint8Array(await res.arrayBuffer());
   if (bytes[0] !== 0x1f || bytes[1] !== 0x8b) return JSON.parse(new TextDecoder().decode(bytes));
   const unpacked = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
   return new Response(unpacked).json();
@@ -43,23 +48,10 @@ export async function fetchApiJson<T>(
   const fetchFn = options?.fetchImpl ?? fetch;
   const subject = options?.subject ?? 'this information';
 
-  const controller = new AbortController();
-  const onOuterAbort = () => controller.abort();
-  let timedOut = false;
-  if (signal) {
-    if (signal.aborted) {
-      controller.abort();
-    } else {
-      signal.addEventListener('abort', onOuterAbort, { once: true });
-    }
-  }
-  const timer = setTimeout(() => {
-    timedOut = true;
-    controller.abort();
-  }, timeoutMs);
+  const guard = createStallGuard({ stallMs: options?.stallMs ?? timeoutMs, maxMs: timeoutMs, outerSignal: signal });
 
   try {
-    const res = await fetchFn(url, { signal: controller.signal, cache });
+    const res = await fetchFn(url, { signal: guard.signal, cache });
     if (!res.ok) {
       if (res.status === 404) {
         throw new ApiError(`We couldn’t find ${subject}.`, {
@@ -92,8 +84,9 @@ export async function fetchApiJson<T>(
     }
 
     try {
-      return (await readJsonBody(res)) as T;
-    } catch {
+      return (await readJsonBody(res, guard)) as T;
+    } catch (err) {
+      if (guard.signal.aborted) throw err;
       // Proxy returning HTML with status 200 or truncated JSON never leaks "Unexpected token"
       throw new ApiError(buildDefaultLoadError(subject), {
         kind: 'bad-response',
@@ -104,7 +97,7 @@ export async function fetchApiJson<T>(
   } catch (err) {
     if (err instanceof ApiError) throw err;
     if (signal?.aborted) throw err;
-    if (timedOut) {
+    if (guard.timedOut()) {
       throw new ApiError(
         `This request took too long while loading ${subject}. Please try again.`,
         { kind: 'timeout', retryable: true }
@@ -117,9 +110,6 @@ export async function fetchApiJson<T>(
       status: safe.status,
     });
   } finally {
-    clearTimeout(timer);
-    if (signal) {
-      signal.removeEventListener('abort', onOuterAbort);
-    }
+    guard.dispose();
   }
 }

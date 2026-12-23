@@ -232,6 +232,9 @@ export default function App() {
 const HOME_HREF = '#/';
 
 /** Items without a section are plain links, except Home. */
+/** Anyone can read what is posted here. */
+const REPORT_MISTAKE_URL = 'https://github.com/mikewolfd/spicydash/issues';
+
 const FOOTER_NAV_ITEMS: Array<{
   label: string;
   href: string;
@@ -261,7 +264,10 @@ function AppFooter({
           </span>
           <span>
             <strong className="font-semibold text-ink">{SITE_NAME}</strong>.
-            Public federal records search and research dashboards.
+            An independent site built from public federal records. It is not run by the U.S. government.{' '}
+            <ExternalLink href={REPORT_MISTAKE_URL} className="font-medium">
+              Report a mistake
+            </ExternalLink>
           </span>
         </div>
         <nav

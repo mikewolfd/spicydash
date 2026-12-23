@@ -253,7 +253,7 @@ function mergeMemberMatch(
   prev: RankableSearchMatch,
   next: RankableSearchMatch
 ): RankableSearchMatch {
-  const canonical = next.key.startsWith('person:') && !prev.key.startsWith('person:') ? next : prev;
+  const canonical = prev.key.startsWith('person:') && !next.key.startsWith('person:') ? next : prev;
   const other = canonical === prev ? next : prev;
   const years = canonical.rank?.serviceYears ? undefined : other.rank?.serviceYears;
   // A subtitle that only repeats the type label says less than the years served.

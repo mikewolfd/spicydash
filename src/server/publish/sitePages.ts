@@ -35,6 +35,7 @@ import {
 import { getSourceDetail, getSourcesIndex } from '../sources/sourceCoverageService.ts';
 import { getTopicDirectory } from '../topicDirectory.ts';
 import { buildDirectoryFiles } from './directoryFiles.ts';
+import { buildCompanyLobbyingFiles } from './companyLobbyingFiles.ts';
 import { buildLookupFiles } from './lookupTables.ts';
 import { listSearchNames } from './searchNames.ts';
 import type { SiteFiles } from './siteFiles.ts';
@@ -165,6 +166,7 @@ export async function buildSitePages(
     ['votes', () => buildMemberVotes(page, members)],
     ['directory', () => buildDirectoryFiles(data, files)],
     ['lookups', () => buildLookupFiles(files)],
+    ['company lobbying', () => buildCompanyLobbyingFiles(data, files)],
     [
       'connections and names',
       async () => {

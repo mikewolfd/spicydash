@@ -9,6 +9,7 @@ import type {
   DataTableRow,
   DataTableSection,
 } from '../../types/visualizations';
+import { jumpToSectionById } from '../../utils/destinationModel';
 import { formatCoverageEmptyMessage } from '../../utils/coverageDisplay';
 import { formatSourceAttributionLine } from '../../utils/homepageFormatting';
 import { composeOfficialSourceLink } from '../../utils/officialUrlComposer';
@@ -220,6 +221,11 @@ export function DossierEvidenceTable({
     return sortCol ? sortTableRows(matching, sortCol, sortDir) : matching;
   }, [tbl.rows, filterText, sortCol, sortDir]);
 
+  // The button that opens the table goes away, so the keyboard moves on to what it opened.
+  const openTable = () => {
+    setIsOpen(true);
+    requestAnimationFrame(() => jumpToSectionById(tbl.id));
+  };
   const selectSort = (col: string | null, dir: 'asc' | 'desc') => {
     setSortCol(col ?? '');
     setSortDir(dir);
@@ -261,7 +267,7 @@ export function DossierEvidenceTable({
           : 'No matching rows were returned for this record.';
 
   if (defaultCollapsed && !isOpen) {
-    return <CollapsedEvidenceTable tbl={tbl} onOpen={() => setIsOpen(true)} />;
+    return <CollapsedEvidenceTable tbl={tbl} onOpen={openTable} />;
   }
 
   return (

@@ -9,8 +9,9 @@ import { ApiError } from './userSafeError.ts';
 /** Directory records share files, because one file per record would be far too many to publish. */
 const DIRECTORY_FILES = 8192;
 
-/** Large files can take a while on a phone connection. */
-const FILE_TIMEOUT_MS = 90_000;
+/** Large files can take a while on a phone connection, so only a download that stops is given up early. */
+const FILE_TIMEOUT_MS = 300_000;
+const FILE_STALL_MS = 30_000;
 
 /** A page can ask for hundreds of files, and the host now and then refuses one of them for a moment. */
 let retryDelaysMs: readonly number[] = [300, 1000, 2500];
@@ -68,6 +69,7 @@ async function fetchSiteFile(path: string): Promise<unknown> {
       return await fetchApiJson<unknown>(`${dataAddress}${path}.json.gz`, undefined, {
         cache: 'default',
         timeoutMs: FILE_TIMEOUT_MS,
+        stallMs: FILE_STALL_MS,
       });
     } catch (err) {
       // A download that took too long has already kept the reader waiting.

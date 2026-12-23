@@ -287,6 +287,7 @@ export function buildMoneyInsight(
           lobby.topIssues.length > 0
             ? 'Each report counts its full amount under every issue it names, so the bars overlap and cannot be added. In-house expenses can include outside firm fees.'
             : 'No lobbying reports with an issue and an amount are available.',
+        overlapNote: 'A report counts under every issue it names, so these add up to more than the total.',
         primarySeriesName: 'In-house expenses ($M)',
         secondarySeriesName: 'Outside firm income ($M)',
         unit: 'usd',

@@ -23,6 +23,7 @@ import {
 } from '../directory.ts';
 import { logDegradedRead, warnNull } from '../logger.ts';
 import { getTopicDirectory } from '../topicDirectory.ts';
+import { loadCongressRoster, mergeRoster } from './congressRoster.ts';
 import { getCatalogManifest, type CatalogManifestCache } from '../manifestService.ts';
 import {
   buildAgencyAndCommitteeNameMaps,
@@ -443,6 +444,7 @@ async function loadMultiCatalogFresh(
     lifecycleRows,
     redirectRows,
     congressional,
+    roster,
   ] = await Promise.all([
     readManifestParquet(refspecMan, 'identifier-definitions', ['name', 'concept', 'description', 'pattern', 'multiplicity']),
     readManifestParquet(refspecMan, 'agency-registry-organizations', ['resource_iri', 'fr_id', 'slug', 'name', 'short_name', 'parent', 'regulations_gov_codes', 'current_successors']),
@@ -453,13 +455,14 @@ async function loadMultiCatalogFresh(
     readManifestParquet(refspecMan, 'atlas-schemes', ['scheme', 'name']),
     readManifestParquet(refspecMan, 'atlas-concepts', ['resource', 'pref_label', 'definition', 'scheme', 'notations_json']),
     readManifestParquet(refspecMan, 'atlas-relations', ['statement_id', 'subject', 'predicate', 'object']),
-    readManifestParquet(entitiesMan, 'projected_relationships', ['relationship_key', 'as_of', 'relationship_type', 'subject_kind', 'subject_system', 'subject_identifier', 'subject_entity_id', 'object_kind', 'object_system', 'object_identifier', 'object_entity_id', 'role_detail', 'valid_from', 'valid_through', 'date_precision', 'is_current', 'conflict']),
+    readManifestParquet(entitiesMan, 'projected_relationships', ['relationship_key', 'as_of', 'relationship_type', 'subject_kind', 'subject_system', 'subject_identifier', 'subject_entity_id', 'object_kind', 'object_system', 'object_identifier', 'object_entity_id', 'role_detail', 'valid_from', 'valid_through', 'date_precision', 'is_current', 'conflict', 'asserted_by']),
     readManifestParquet(entitiesMan, 'person_crosswalk', ['person_id', 'canonical_name', 'primary_role', 'bioguide_id', 'fec_candidate_id', 'as_of', 'status', 'audience']),
     spicygovMan ? readManifestParquet(spicygovMan, 'members', ['bioguide_id', 'name_first', 'name_last', 'name_nickname', 'name_official_full', 'other_names']) : [],
     readManifestParquet(entitiesMan, 'witness_appearance_decisions', ['decision_event_id', 'as_of', 'decision', 'rule', 'witness_key', 'witness_key_current', 'lda_lobbyist_id', 'occasion', 'chamber']),
     readManifestParquet(entitiesMan, 'entity_lifecycle_events', ['event_id', 'entity_id', 'entity_kind', 'event_kind', 'effective_on', 'related_entity_id', 'evidence']),
     readManifestParquet(entitiesMan, 'entity_redirects', ['superseded_id', 'entity_kind', 'current_id', 'reason', 'since']),
     readCongressionalTables(federationGraph),
+    loadCongressRoster(),
   ]);
   const {
     members: memberRows,
@@ -523,7 +526,8 @@ async function loadMultiCatalogFresh(
   }
 
   const names = new DirectoryNames();
-  const people = indexPeople(peopleRows, memberRows, names, memberNames);
+  const today = new Date().toISOString().slice(0, 10);
+  const people = indexPeople(peopleRows, mergeRoster(memberRows, roster), names, memberNames, today);
   const asOf = isoDate(peopleRows[0].as_of);
 
   const {

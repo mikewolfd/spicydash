@@ -30,11 +30,13 @@ function neighborsOf(data: MultiCatalogDataCache, id: string): Record<string, Ne
   return Object.fromEntries(
     [...ends].map((end): [string, Neighbor] => {
       const org = data.orgMetaById.get(end);
+      const person = data.people.byId.get(end);
       return [
         end,
         {
           degree: data.csrIndex.getNodeById(end)?.degree ?? 0,
-          role: data.people.byId.get(end)?.role,
+          role: person?.role,
+          bioguide: person?.bioguide || undefined,
           orgKind: org?.orgKind,
           committeeSystemCode: org?.committeeSystemCode || undefined,
         },

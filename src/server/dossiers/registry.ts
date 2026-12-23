@@ -6,6 +6,7 @@ import type {
 import type { LiveArchetypeDossier } from '../../types/entities.ts';
 import { isPlaceholderEntityKey } from '../../utils/civicPrimitives.ts';
 import { isDirectoryRecordType, judgeRecordKey } from './exactEntityIds.ts';
+import { personPageKey } from '../directory.ts';
 import { loadDirectory } from '../graph/directoryReader.ts';
 import {
   attachGraphConnectionsToDossier,
@@ -27,6 +28,7 @@ import { buildForeignPrincipalDossier } from './archetypes/foreignPrincipalDossi
 import { buildHealthcareProviderDossier } from './archetypes/healthcareProviderDossier.ts';
 import { buildHearingVideoDossier } from './archetypes/hearingVideoDossier.ts';
 import { buildHospitalResearchDossier } from './archetypes/hospitalResearchDossier.ts';
+import { addMemberDirectoryFacts } from './archetypes/memberDirectory.ts';
 import { buildMemberOfCongressDossier } from './archetypes/memberOfCongressDossier.ts';
 import { buildNonprofit527Dossier } from './archetypes/nonprofit527Dossier.ts';
 import { buildPlaceDistrictDossier } from './archetypes/placeDistrictDossier.ts';
@@ -38,13 +40,16 @@ function findArchetypeSpec(archetype: EntityArchetypeId): ArchetypeSpec | undefi
 
 /** The source tables add official numbers that can lead to the record's relationships. */
 async function addConnections(
-  { key, data }: ArchetypeDossierContext,
+  { spec, key, data }: ArchetypeDossierContext,
   dossier: LiveArchetypeDossier
 ): Promise<LiveArchetypeDossier> {
   if (!isDirectoryRecordType(dossier.archetype)) return dossier;
   const numbers = dossier.identifiers.map(({ value }) => value).filter(Boolean);
   const known = data.csrIndex.getNodeById(key) ? data : await loadDirectory({ about: [key, dossier.key, ...numbers] });
-  return attachGraphConnectionsToDossier(known, dossier);
+  const connected = attachGraphConnectionsToDossier(known, dossier);
+  return dossier.archetype === 'member-of-congress'
+    ? addMemberDirectoryFacts({ spec, data: known }, connected)
+    : connected;
 }
 
 function withSpecializedFallback(
@@ -68,7 +73,10 @@ function withNotFound(specializedBuilder: SpecializedDossierBuilder): ArchetypeD
 
 export const DOSSIER_REGISTRY: Record<EntityArchetypeId, ArchetypeDossierBuilder> = {
   // Engine A: People (6)
-  'member-of-congress': withSpecializedFallback(buildMemberOfCongressDossier),
+  'member-of-congress': (ctx) =>
+    withSpecializedFallback((spec, key, rollupMode) =>
+      buildMemberOfCongressDossier(spec, key, rollupMode, ctx.data.people.byExternal.get(key.toLowerCase())?.terms)
+    )(ctx),
   'federal-judge': (ctx) => {
     const key = judgeRecordKey(ctx.data, ctx.key) ?? ctx.key;
     return withSpecializedFallback(buildFederalJudgeDossier)({ ...ctx, key });
@@ -116,6 +124,9 @@ export async function getArchetypeDossier(
     return buildNotFoundDossier(spec, key, rollupMode);
   }
   const data = await loadDirectory({ about: isDirectoryRecordType(archetype) || archetype === 'atlas-concept' ? [key] : [] });
+  const person = data.people.byId.get(key.toLowerCase());
+  const pageKey = person && personPageKey(person);
+  if (pageKey && pageKey !== person.id) return getArchetypeDossier('member-of-congress', pageKey, rollupMode);
   const dossier = await DOSSIER_REGISTRY[archetype]({ spec, archetype, key, rollupMode, data });
   return validateDossierDestinations(await loadDirectory({ linked: linkedKeys(dossier.tables) }), dossier);
 }

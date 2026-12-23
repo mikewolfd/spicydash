@@ -1,3 +1,4 @@
+import type { Term } from '../../directory.ts';
 import { readFecProfiles } from './fecProfiles.ts';
 import { formatRecordDate } from '../../../utils/recordDates.ts';
 import type { ArchetypeSpec } from '../../../data/archetypeRegistry.ts';
@@ -211,7 +212,7 @@ export function buildMemberDossierTables(
     tables.push({
       id: 'member-sponsored-bills',
       title: 'Sponsored legislation',
-      subtitle: 'Bills this member introduced as the primary sponsor, newest Congress first.',
+      subtitle: 'Bills this member introduced as the primary sponsor, newest first.',
       sourceTable: 'congress_bills',
       totalMatches: sponsoredBills.length,
       scopeNote:
@@ -402,10 +403,7 @@ export function transformMemberOfCongressDossier(
     .filter((b) => s(b.sponsor_bioguide_id).toLowerCase() === lowerId)
     .sort(
       (a, b) =>
-        n(b.congress) - n(a.congress) ||
-        s(b.latest_action_date || b.introduced_date).localeCompare(
-          s(a.latest_action_date || a.introduced_date)
-        )
+        n(b.congress) - n(a.congress) || s(b.introduced_date).localeCompare(s(a.introduced_date))
     );
   const scorecards = pickHeadlineRatings(
     joinMemberScorecardRatings(bioguideId, scLinkRows, scMetaRows, scRatingRows, scMetricRows)
@@ -488,6 +486,20 @@ export function transformMemberOfCongressDossier(
         : []),
     ],
   };
+}
+
+const TERM_TYPES: Readonly<Record<string, string>> = { Senate: 'sen', House: 'rep' };
+
+function toTermRows(bioguideId: string, terms: readonly Term[]): RawDossierRow[] {
+  return terms.map((term) => ({
+    bioguide_id: bioguideId,
+    term_type: TERM_TYPES[term.chamber] ?? term.chamber,
+    term_start: term.start,
+    term_end: term.end,
+    term_state: term.state,
+    term_party: term.party,
+    term_district: term.district,
+  }));
 }
 
 const MEMBER_COLUMNS = [
@@ -599,7 +611,9 @@ async function loadCampaignMoney(rawFecIds: unknown): Promise<MemberCampaignMone
 export async function buildMemberOfCongressDossier(
   spec: ArchetypeSpec,
   key: string,
-  rollupMode: RollupMode
+  rollupMode: RollupMode,
+  /** Terms from the people directory, which the build refreshes. Used in place of the catalog's own. */
+  directoryTerms: readonly Term[] = []
 ): Promise<LiveArchetypeDossier | null> {
   const { rows: members } = await readRequiredDossierTable('Members of Congress', 'members', MEMBER_COLUMNS);
   const { matches, exact } = findMemberCandidates(members, key);
@@ -639,6 +653,7 @@ export async function buildMemberOfCongressDossier(
     ),
     loadMemberScorecards(bioguideId),
   ]);
+  const memberTerms = directoryTerms.length > 0 ? toTermRows(bioguideId, directoryTerms) : terms.rows;
   const [trades, campaignMoney] = await Promise.all([
     loadMemberTradeDisclosures(bioguideId, terms.rows, members),
     loadCampaignMoney(matched.fec_ids),
@@ -648,7 +663,7 @@ export async function buildMemberOfCongressDossier(
     spec,
     rollupMode,
     matched,
-    terms.rows,
+    memberTerms,
     bills.rows,
     scores.memberLinks,
     scores.scorecards,

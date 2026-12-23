@@ -29,6 +29,7 @@ import { DossierStatsStrip } from './archetype/DossierStatsStrip';
 import { RecordCharts } from './archetype/RecordCharts';
 import { buildRecordCharts } from './archetype/buildRecordCharts';
 import { MEMBER_VOTES_SECTION_ID, MemberVotesSection } from './archetype/MemberVotesSection';
+import { UnreadSourcesNotice } from './archetype/UnreadSourcesNotice';
 import { ConnectionTracerBlock } from './blocks/ConnectionTracerBlock';
 import { ExecutiveOrderDocumentBlock } from './blocks/ExecutiveOrderDocumentBlock';
 import { NotFoundView } from './NotFoundView';
@@ -152,9 +153,10 @@ function getProfilePrimaryJump(
   return { targetId: null, label: null };
 }
 
-/** False on the page that lists members with the same name, which has no single member's ID. */
-function hasVotingRecord(dossier: LiveArchetypeDossier): boolean {
-  return dossier.archetype === 'member-of-congress' && /^[A-Z]\d{6}$/.test(dossier.key);
+/** The number that files a person's votes. Officials who once served in Congress have one too. */
+function findVotingRecordId(dossier: LiveArchetypeDossier): string | undefined {
+  const { value = '' } = dossier.identifiers.find(({ label }) => label === 'Bioguide ID') ?? {};
+  return /^[A-Z]\d{6}$/.test(value) ? value : undefined;
 }
 
 function buildProfileTocItems(
@@ -165,7 +167,7 @@ function buildProfileTocItems(
   if (!dossier) return [];
   return [
     ...primaryTables.map((t) => ({ id: t.id, label: t.title })),
-    ...(hasVotingRecord(dossier)
+    ...(findVotingRecordId(dossier)
       ? [{ id: MEMBER_VOTES_SECTION_ID, label: 'Voting record' }]
       : []),
     ...(dossier.relationships.length > 0
@@ -268,6 +270,7 @@ function ProfileStatusBlock({
         variant="card"
         rows={4}
         className="mt-4"
+        onRetry={onRetry}
       />
     );
   }
@@ -412,6 +415,7 @@ export function LiveArchetypeView({
         />
       ) : dossier ? (
         <div className="mt-4 space-y-6">
+          <UnreadSourcesNotice tables={dossier.unreadTables} onRetry={state.retry} />
           <DossierHeader
             archetype={archetype}
             dossier={dossier}
@@ -583,6 +587,7 @@ function DossierEvidenceBlocks({
     return RELATIONSHIP_SOURCE_RE.test(tbl.sourceTable ?? '') ? relationshipDateLabel : undefined;
   };
   const fallbackSourceTable = dossier.ddkTables[0]?.tableName || dossier.servingTable;
+  const votingRecordId = findVotingRecordId(dossier);
 
   return (
     <>
@@ -669,9 +674,7 @@ function DossierEvidenceBlocks({
           />
         ))}
 
-      {hasVotingRecord(dossier) && (
-        <MemberVotesSection key={dossier.key} bioguideId={dossier.key} />
-      )}
+      {votingRecordId && <MemberVotesSection key={votingRecordId} bioguideId={votingRecordId} />}
 
       {collapsedTables.map((tbl) => (
         <DossierEvidenceTable

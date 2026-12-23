@@ -1,3 +1,5 @@
+import { noteDownloadedBytes } from './downloadProgress.ts';
+
 /**
  * Time limits for a whole HTTP exchange, headers and body. A download is stopped
  * when no bytes arrive for `stallMs`, so a slow but moving large file can finish
@@ -77,6 +79,7 @@ export async function readBodyChunks(
         return chunks;
       }
       guard.touch();
+      noteDownloadedBytes(next.value.byteLength);
       chunks.push(next.value as Uint8Array<ArrayBuffer>);
     }
   } finally {

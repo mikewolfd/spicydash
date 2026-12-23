@@ -169,6 +169,12 @@ function RouterTestHarness() {
       <button type="button" onClick={() => router.handleSubmitSearch('pfizer')}>
         Go Pfizer Search
       </button>
+      <button type="button" onClick={() => router.replaceResultsQuery('m')}>
+        Type M
+      </button>
+      <button type="button" onClick={() => router.replaceResultsQuery('merck')}>
+        Type Merck
+      </button>
       <button type="button" onClick={() => router.updateResultsState({ typeFilter: 'Company' })}>
         Filter Company
       </button>
@@ -276,6 +282,19 @@ describe('useCivicRouter navigation behavior (B1-B6)', () => {
     await waitFor(() => {
       assert.equal(screen.getByTestId('active-type').textContent, 'Company');
     });
+  });
+
+  it('keeps a finished search on the way back, and not every letter of the next one', async () => {
+    const { render, fireEvent, screen } = await import('@testing-library/react');
+    window.location.hash = '#/';
+    render(<RouterTestHarness />);
+    fireEvent.click(screen.getByRole('button', { name: 'Go Pfizer Search' }));
+    const entries = window.history.length;
+    fireEvent.click(screen.getByRole('button', { name: 'Type M' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Type Merck' }));
+    assert.equal(window.location.hash, '#/search?q=merck');
+    assert.equal(window.history.length, entries + 1);
+    assert.equal(screen.getByTestId('back-label').textContent, 'Back to “pfizer”');
   });
 
   it('B2 & B6: restores saved scroll on Back without stealing scroll and focuses h1 on forward nav', async () => {

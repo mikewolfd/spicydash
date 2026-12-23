@@ -17,6 +17,7 @@ import {
   resolveRelationshipEndpointDisplay,
 } from '../../utils/federalAgencyProfile.ts';
 import {
+  personPageKey,
   personType,
   type CommitteeEntry,
   type indexPeople,
@@ -29,6 +30,7 @@ import type {
   RefspecPopularActRow,
   WitnessDecisionRow,
 } from './graphTypes.ts';
+import { createSeatStatus } from './committeeSeats.ts';
 import { parseGraphBool } from './parquetLoaders.ts';
 
 export function cleanNodeLabel(rawId: string, system: string, kind: string): string {
@@ -205,7 +207,7 @@ export function directoryDestination(
   const org = data.orgMetaById.get(key);
   const agency = data.agencyByOrg.get(key);
   if (agency) return { kind: 'archetype', archetype: 'federal-agency', key: agency.resource_iri };
-  if (person) return { kind: 'archetype', archetype: personType(person).archetype, key };
+  if (person) return { kind: 'archetype', archetype: personType(person).archetype, key: personPageKey(person) };
   if (org) {
     if (org.orgKind === 'congressional_committee') {
       return { kind: 'archetype', archetype: 'congressional-committee', key: org.committeeSystemCode || key };
@@ -312,6 +314,7 @@ export function buildProjectedGraphEdges(
   let maxProjectedAsOfIso = '';
   const today = new Date().toISOString().slice(0, 10);
   const edges: DatedGraphEdge[] = [];
+  const seatStatus = createSeatStatus(relRows, people);
 
   for (const r of relRows) {
     const relType = str(r.relationship_type);
@@ -384,7 +387,8 @@ export function buildProjectedGraphEdges(
     // An "unknown" date is a stand-in (1 January of some year), so the record is shown undated.
     const datePrecision = str(r.date_precision);
     const hasDates = datePrecision !== 'unknown';
-    const end = hasDates ? formatIsoDate(r.valid_through) : '';
+    const seat = relType === 'committee_member' ? seatStatus(r) : undefined;
+    const end = hasDates && !seat?.lastConfirmed ? seat?.endedOn || formatIsoDate(r.valid_through) : '';
     const isAhead = end > today;
     edges.push({
       key: str(r.relationship_key),
@@ -400,7 +404,8 @@ export function buildProjectedGraphEdges(
       validThrough: (!isAhead && end) || undefined,
       ...(isAhead ? { scheduledEnd: end } : {}),
       ...(datePrecision ? { datePrecision } : {}),
-      isCurrent: parseGraphBool(r.is_current),
+      ...(seat?.lastConfirmed ? { lastConfirmed: seat.lastConfirmed } : {}),
+      isCurrent: seat ? seat.isCurrent : parseGraphBool(r.is_current),
       conflict: isConflict,
       sourceCatalog: 'spicyentities',
     });

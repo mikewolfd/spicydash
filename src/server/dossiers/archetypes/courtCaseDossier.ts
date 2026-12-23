@@ -47,6 +47,29 @@ const SCDB_DIRECTIONS: Record<number, string | undefined> = {
   3: 'Could not be classified',
 };
 
+/** What the Court did with the ruling it reviewed, as coded in the Supreme Court Database codebook. */
+const SCDB_OUTCOMES: Record<number, { short: string; meaning: string } | undefined> = {
+  1: { short: 'Request granted', meaning: 'The Court granted a stay, petition or motion.' },
+  2: { short: 'Affirmed', meaning: 'The Court left the lower ruling in place, so the side that appealed lost.' },
+  3: { short: 'Reversed', meaning: 'The Court overturned the lower ruling, so the side that appealed won.' },
+  4: {
+    short: 'Reversed and sent back',
+    meaning: 'The Court overturned the lower ruling and returned the case, so the side that appealed won here.',
+  },
+  5: {
+    short: 'Set aside and sent back',
+    meaning: 'The Court canceled the lower ruling and returned the case to be decided again.',
+  },
+  6: { short: 'Partly reversed', meaning: 'The Court upheld part of the lower ruling and overturned the rest.' },
+  7: {
+    short: 'Partly reversed and sent back',
+    meaning: 'The Court upheld part of the lower ruling, overturned the rest and returned the case.',
+  },
+  8: { short: 'Set aside', meaning: 'The Court canceled the lower ruling.' },
+  9: { short: 'Petition denied or appeal dismissed', meaning: 'The lower ruling stays in place.' },
+  10: { short: 'Question certified', meaning: 'The case passed a legal question to or from a lower court.' },
+};
+
 const MAX_SAME_TERM_CASES = 20;
 
 /**
@@ -183,6 +206,7 @@ export function transformCourtCaseDossier(
   const precedent = describePrecedent(matched.precedent_alteration);
   const issueArea = SCDB_ISSUE_AREAS[asOptionalNumber(matched.issue_area) ?? 0];
   const direction = SCDB_DIRECTIONS[asOptionalNumber(matched.decision_direction) ?? 0];
+  const outcome = SCDB_OUTCOMES[asOptionalNumber(matched.case_disposition) ?? 0];
   const sameTermCases = selectSameTermCases(caseRows, matched);
 
   const tables: DataTableSection[] = [
@@ -218,6 +242,7 @@ export function transformCourtCaseDossier(
     conflictCount: 0,
     plainSummary: [
       `${caseName} was decided by the U.S. Supreme Court${decided ? ` on ${decided}` : ''}${hasVote ? ` by ${/^8/.test(voteSplit) ? 'an' : 'a'} ${voteSplit} vote` : ''}${chief ? ` under Chief Justice ${chief}` : ''}.`,
+      outcome?.meaning ?? '',
       issueArea ? `Issue area: ${issueArea}.` : '',
       precedent.altered ? 'It formally altered an earlier Supreme Court ruling.' : '',
     ]
@@ -243,6 +268,16 @@ export function transformCourtCaseDossier(
         plainNote: 'Justices in the majority, then those who dissented.',
         stafferNote: 'scdb_cases maj_votes / min_votes.',
       },
+      ...(outcome
+        ? [
+            {
+              label: 'Outcome',
+              value: outcome.short,
+              plainNote: outcome.meaning,
+              stafferNote: 'scdb_cases.case_disposition.',
+            },
+          ]
+        : []),
       ...(direction
         ? [
             {
@@ -319,6 +354,7 @@ export async function buildCourtCaseDossier(
       'sct_cite',
       'issue_area',
       'decision_direction',
+      'case_disposition',
       'precedent_alteration',
       'maj_votes',
       'min_votes',

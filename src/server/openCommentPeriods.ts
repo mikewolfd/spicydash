@@ -15,6 +15,8 @@ type SourceRow = Record<string, unknown>;
 
 export const OPEN_COMMENTS_TABLE_ID = 'open-comment-periods';
 const ROWS_LISTED = 12;
+/** The page opens with a few rows and shows more on request. */
+const AGENCY_ROWS_LISTED = 200;
 const BARS = 6;
 /** Agencies set comment windows in weeks or months, so a later end is a typing mistake. */
 const LONGEST_WAIT_DAYS = 366;
@@ -210,7 +212,7 @@ export function agencyOpenComments(dockets: OpenDocket[], regulationsGovCodes: r
     .filter((d) => codes.has(d.agencyCode.toUpperCase()))
     .sort((a, b) => a.closes.localeCompare(b.closes) || byComments(a, b));
   if (own.length === 0) return null;
-  const listed = own.slice(0, ROWS_LISTED);
+  const listed = own.slice(0, AGENCY_ROWS_LISTED);
   return {
     id: OPEN_COMMENTS_TABLE_ID,
     title: 'Rules you can comment on now',
