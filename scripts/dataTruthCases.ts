@@ -24,7 +24,7 @@ export interface SiteView {
   allDashboards(): Promise<string[]>;
   billSummary(key: string): Promise<string>;
   topicFigure(slug: string, label: RegExp): Promise<Shown | null>;
-  recordTableTotal(slug: string, tab?: string): Promise<Shown>;
+  recordTableTotal(slug: string, tab?: string): Promise<Shown | null>;
 }
 
 /** The source, read without the server's helpers. */

@@ -31,11 +31,11 @@ export const LOOKUP_TABLES: readonly LookupTable[] = [
   { table: 'bill_subjects', keyColumn: 'bill_id', columns: BILL_SUBJECT_COLUMNS },
   { table: 'bill_committees', keyColumn: 'bill_id', columns: BILL_COMMITTEE_COLUMNS },
   { table: 'section_diffs', keyColumn: 'bill_id', columns: BILL_DIFF_COLUMNS },
-  { table: 'roll_call_votes', keyColumn: 'bill_id', columns: ['bill_id', ...BILL_VOTE_COLUMNS] },
+  { table: 'roll_call_votes', keyColumn: 'bill_id', columns: BILL_VOTE_COLUMNS },
   { table: 'scorecard_member_links', keyColumn: 'bioguide_id', columns: SCORECARD_LINK_COLUMNS },
   { table: 'scorecard_member_ratings', keyColumn: 'publisher_member_key', columns: RATING_COLUMNS },
   { table: 'fec_candidate_history', keyColumn: 'candidate_id', columns: CANDIDATE_COLUMNS },
-].map((lookup) => ({ ...lookup, columns: [...new Set(lookup.columns)] }));
+];
 
 export async function buildLookupFiles(files: SiteFiles): Promise<void> {
   const manifest = await getLiveManifest();

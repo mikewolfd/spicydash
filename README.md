@@ -55,7 +55,7 @@ GitHub runs `npm run check` on every pull request and on `main`. The checks that
 
 `npm run check:all` runs everything below as well.
 
-`npm run check` does not open the site. These do, or they read the live catalog. `check:ux`, `check:ia`, `check:visual` and `check:search` need `npm run data` and `npm run build` first. Run them before a release.
+`npm run check` does not open the site. These do, or they read the live catalog. All but `check:schemas` and `check:links` need `npm run data` and `npm run build` first. Run them before a release.
 
 | Command | What it is for |
 | --- | --- |

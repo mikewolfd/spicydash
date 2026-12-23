@@ -8,13 +8,15 @@
  *    and fails when it is missing, untitled or misnamed, and when it prints a 0 that no
  *    complete read backs up.
  *
+ * Needs a complete build in dist/, whose pages it opens the way a browser does.
+ *
  * More figures are compared with the source in scripts/check-data.ts.
  */
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ALL_ARCHETYPES } from '../src/data/archetypeRegistry.ts';
 import type { LiveArchetypeDossier } from '../src/types/entities.ts';
-import { getArchetypeDossier } from '../src/server/dossiers/registry.ts';
+import { askSite, startSiteTarget } from './checkSite.ts';
 import { EMPTY_RECORD_TYPES, SAMPLE_RECORDS, type SampleRecord } from './sampleRecords.ts';
 import { openSourceTables } from './sourceTables.ts';
 
@@ -79,6 +81,10 @@ async function countActionsInSource(keys: string[]): Promise<Map<string, number>
 }
 
 async function runCoverageGateCli(): Promise<void> {
+  const site = await startSiteTarget();
+  const ask = askSite(site.baseUrl);
+  const pageOf = async (archetype: string, key: string): Promise<Dossier | null> =>
+    (await ask<Dossier>(`/entities/${archetype}/${encodeURIComponent(key)}`)).body;
   const failures: string[] = [];
   const report = (label: string, problems: string[]) => {
     failures.push(...problems);
@@ -92,14 +98,14 @@ async function runCoverageGateCli(): Promise<void> {
   const counts = await countActionsInSource([...BILL_BENCHMARKS, UNCOVERED_BILL]);
   for (const key of BILL_BENCHMARKS) {
     const rows = counts.get(key) ?? 0;
-    report(`${key}: ${rows} actions on the page and in the source`, findBillProblems(key, await getArchetypeDossier('bill-diff', key, 'parent'), rows));
+    report(`${key}: ${rows} actions on the page and in the source`, findBillProblems(key, await pageOf('bill-diff', key), rows));
   }
   report(
     `${UNCOVERED_BILL}: the page says it is not covered`,
-    findUncoveredBillProblems(UNCOVERED_BILL, await getArchetypeDossier('bill-diff', UNCOVERED_BILL, 'parent'), counts.get(UNCOVERED_BILL) ?? 0)
+    findUncoveredBillProblems(UNCOVERED_BILL, await pageOf('bill-diff', UNCOVERED_BILL), counts.get(UNCOVERED_BILL) ?? 0)
   );
   for (const record of SAMPLE_RECORDS) {
-    const dossier = await getArchetypeDossier(record.archetype, record.key, 'parent');
+    const dossier = await pageOf(record.archetype, record.key);
     report(`${record.archetype}/${record.key}: "${dossier?.title.slice(0, 60)}"`, findRecordProblems(record, dossier));
   }
 
