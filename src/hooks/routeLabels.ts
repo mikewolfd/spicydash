@@ -1,4 +1,5 @@
 import { getStableDashboardTitle, isKnownDashboardId } from '../data/dashboardDirectory';
+import { getSourceGuide } from '../data/sourceRegistry';
 import type { InsightDashboard, TopicLens } from '../types/entities';
 import type { EntityArchetypeId } from '../types/navigation';
 import { truncateText } from '../utils/civicPrimitives';
@@ -55,6 +56,12 @@ export function resolveDocumentTitle(
     case 'topic':
       name = resolveTopicName(view.topicId, topicsById, overrides.pageTitle);
       break;
+    case 'sources':
+      name = 'Sources';
+      break;
+    case 'source':
+      name = getSourceGuide(view.sourceId)?.name ?? 'Source not found';
+      break;
     case 'archetype':
       name = overrides.pageTitle || 'Public record';
       break;
@@ -94,6 +101,12 @@ export function resolveBackLabel(
     case 'topic': {
       const name = pageTitle ?? topicsById.get(prev.topicId)?.name;
       return name ? backTo(name) : 'Back to previous topic';
+    }
+    case 'sources':
+      return 'Back to sources';
+    case 'source': {
+      const name = getSourceGuide(prev.sourceId)?.name;
+      return name ? backTo(name) : 'Back to previous page';
     }
     case 'archetype':
       return pageTitle ? backTo(pageTitle) : 'Back to previous record';

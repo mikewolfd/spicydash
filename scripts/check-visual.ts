@@ -68,6 +68,8 @@ export function buildRouteMatrix(): RouteAuditTarget[] {
     { label: 'Dashboards index', hash: '#/dashboards' },
     { label: 'Topics index', hash: '#/topics' },
     { label: 'Activity page', hash: '#/activity' },
+    { label: 'Sources index', hash: '#/sources' },
+    { label: 'Source: federal-register', hash: '#/source/federal-register' },
     { label: 'Topic: health', hash: '#/topic/health' },
     { label: 'Topic: energy', hash: '#/topic/energy' },
     ...SAMPLE_RECORDS.map((r) => ({

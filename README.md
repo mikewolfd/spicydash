@@ -79,6 +79,7 @@ Also: [`docs/SEARCH_ENGINE.md`](docs/SEARCH_ENGINE.md) on what a search engine m
 - `GET /api/entities/:archetype/:key` and `/relationships`: one record and its connections.
 - `GET /api/insights`, `/api/insights/:id`, `/api/insights/:id/explore`: dashboards and their tables (`?format=csv` on the last one).
 - `GET /api/topics`, `/api/topics/:id`: the 32 policy areas.
+- `GET /api/sources`, `/api/sources/:id`: the main public sources, the years they cover and their newest record.
 - `GET /api/activity`: recent federal activity.
 - `GET /api/graph/*`, `/api/federation/*`: how records and tables connect.
 - `GET /api/catalog/preview`: a sample of one table (`?format=csv`).

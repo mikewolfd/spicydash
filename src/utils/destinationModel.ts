@@ -34,6 +34,8 @@ export type ParsedAppRoute =
     }
   | { kind: 'insight'; insightId: string; explorer?: ExplorerRequest }
   | { kind: 'topic'; topicId: string }
+  | { kind: 'sources' }
+  | { kind: 'source'; sourceId: string }
   | {
       kind: 'archetype';
       archetype: EntityArchetypeId;
@@ -169,6 +171,10 @@ export function buildAppRouteHash(route: ParsedAppRoute): string {
       );
     case 'topic':
       return `#/topic/${encodeURIComponent(route.topicId)}`;
+    case 'sources':
+      return '#/sources';
+    case 'source':
+      return `#/source/${encodeURIComponent(route.sourceId)}`;
     case 'archetype': {
       const base = `#/entity/${encodeURIComponent(route.archetype)}/${encodeURIComponent(route.key)}`;
       const rs = route.relState;
@@ -308,6 +314,12 @@ function parseRoutePath(segments: string[], params: URLSearchParams): ParsedAppR
     case 'topic': {
       const topicId = decodeSegment(segments[1] ?? '')?.trim();
       return topicId ? { kind: 'topic', topicId } : null;
+    }
+    case 'sources':
+      return isIndexPage ? { kind: 'sources' } : null;
+    case 'source': {
+      const sourceId = decodeSegment(segments[1] ?? '')?.trim();
+      return sourceId ? { kind: 'source', sourceId } : null;
     }
     case 'search':
       return parseSearchRoute(params);

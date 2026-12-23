@@ -1,6 +1,7 @@
 import { lazy, Suspense } from 'react';
 import { getDashboardGroupForEntry, getStableDashboardTitle, isKnownDashboardId } from '../data/dashboardDirectory';
 import { getCapitalizedRecordTypeLabel, getRecordTypeLabel } from '../data/recordTypeLabels';
+import { getSourceGuide } from '../data/sourceRegistry';
 import type { CivicAppData } from '../hooks/useCivicAppBootstrap';
 import type { AppViewState, useCivicRouter } from '../hooks/useCivicRouter';
 import type { InsightDashboard, TopicLens } from '../types/entities';
@@ -30,6 +31,12 @@ const TopicsIndexView = lazy(() =>
 );
 const ActivityPageView = lazy(() =>
   import('./ActivityPageView').then((module) => ({ default: module.ActivityPageView }))
+);
+const SourcesIndexView = lazy(() =>
+  import('./sources/SourcesIndexView').then((module) => ({ default: module.SourcesIndexView }))
+);
+const SourceDetailView = lazy(() =>
+  import('./sources/SourceDetailView').then((module) => ({ default: module.SourceDetailView }))
 );
 const NotFoundView = lazy(() =>
   import('./NotFoundView').then((module) => ({ default: module.NotFoundView }))
@@ -174,6 +181,18 @@ export function AppMainRouter(props: AppMainRouterProps) {
           />
         </Suspense>
       );
+    case 'sources':
+      return (
+        <Suspense
+          fallback={
+            <PageLoadingShell title="Sources" subject="sources" onGoHome={router.handleGoHome} />
+          }
+        >
+          <SourcesIndexView {...search} onGoHome={router.handleGoHome} />
+        </Suspense>
+      );
+    case 'source':
+      return <SourceRoute {...props} view={view} search={search} />;
     case 'archetype':
       return <RecordRoute {...props} view={view} search={search} />;
     case 'not-found':
@@ -261,6 +280,41 @@ function MissingPage({
         onOpenArchetype={search.onOpenArchetype}
         insights={search.insights}
         topics={search.topics}
+      />
+    </Suspense>
+  );
+}
+
+function SourceRoute({ router, view, search }: RouteProps<'source'>) {
+  const guide = getSourceGuide(view.sourceId);
+  if (!guide) {
+    return (
+      <MissingPage
+        router={router}
+        search={search}
+        heading="Source not found"
+        detail="We have no page for this source. The Sources page lists every source that has one."
+        missingName={view.sourceId}
+      />
+    );
+  }
+  return (
+    <Suspense
+      fallback={
+        <PageLoadingShell
+          title={guide.name}
+          subject="this source"
+          onGoHome={router.handleGoHome}
+          parent={{ label: 'Sources', href: '#/sources' }}
+        />
+      }
+    >
+      <SourceDetailView
+        {...search}
+        guide={guide}
+        onBack={router.handleBack}
+        onGoHome={router.handleGoHome}
+        backLabel={router.backLabel}
       />
     </Suspense>
   );
