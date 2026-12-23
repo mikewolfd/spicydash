@@ -97,10 +97,10 @@ test('bills from the search engine are listed first, and our own record is kept 
     engineBill('119-hr-7', 'Clean Water Now Act'),
     engineBill('96-hr-12', 'A bill on cleaning the waters'),
   ]);
-  assert.deepEqual(result.matches.map((m) => m.key), ['95-hr-3199', '119-hr-7', '96-hr-12', '119-hr-8']);
-  assert.equal(result.matches[0].title, 'H.R. 3199: Clean Water Act');
-  assert.equal(result.matches[0].subtitle, '95th Congress');
-  assert.match(result.matches[1].subtitle, /Environmental Protection/);
+  assert.deepEqual(result.matches.map((m) => m.key), ['119-hr-7', '95-hr-3199', '96-hr-12', '119-hr-8']);
+  assert.match(result.matches[0].subtitle, /Environmental Protection/);
+  assert.equal(result.matches[1].title, 'H.R. 3199: Clean Water Act');
+  assert.equal(result.matches[1].subtitle, '95th Congress');
   assert.equal(result.found.size, 4);
   assert.deepEqual(result.coverageNotes, []);
 });
@@ -110,7 +110,7 @@ test('a bill found by another form of a word says so', () => {
     engineBill('115-hr-6', 'Opioid Treatment Act'),
     engineBill('115-hr-9', 'Treating Opioids Act'),
   ]);
-  assert.deepEqual(matches.map((m) => m.matchReason), ['Title has a form of each word', undefined]);
+  assert.deepEqual(matches.map((m) => m.matchReason), [undefined, 'Title has a form of each word']);
 });
 
 test('the note on partly searched bills returns when the engine did not answer', () => {
@@ -118,4 +118,19 @@ test('the note on partly searched bills returns when the engine did not answer',
   const index = buildSearchIndex({ ...EMPTY, bills }, ['bills'], 423_246);
   assert.equal(searchIndexByWords(index, 'clean water', null).coverageNotes.length, 2);
   assert.deepEqual(searchIndexByWords(index, 'clean water', []).coverageNotes, []);
+});
+
+test('the closest bill titles come first, and the newest of those', () => {
+  const { matches, more } = searchIndexByWords(buildSearchIndex(EMPTY, [], 423_246), 'affordable care act', [
+    engineBill('105-hr-978', 'Affordable Child Care Act'),
+    engineBill('111-hr-3590', 'Patient Protection and Affordable Care Act'),
+    engineBill('115-hr-1', 'Affordable Care Act Repeal'),
+    engineBill('113-hr-2', 'The Affordable Care Act'),
+    engineBill('118-hr-4', 'Protecting the Affordable Care Act'),
+    engineBill('109-hr-16', 'Affordable Health Care Act'),
+  ]);
+  assert.deepEqual(
+    [...matches, ...more].map((m) => m.key),
+    ['113-hr-2', '115-hr-1', '118-hr-4', '111-hr-3590', '109-hr-16', '105-hr-978']
+  );
 });

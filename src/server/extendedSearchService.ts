@@ -401,15 +401,32 @@ const LISTED_PER_CATEGORY: [CategoryId, number][] = [
 
 type BillRecord = ExtendedSearchIndex['bills'][number];
 
+/** 0 when the query is the whole title, 1 when the title starts with it, 2 when it has it as a phrase. */
+function titleFit(title: string, normQ: string): number {
+  const text = toMatchText(title).replace(/^ the /, ' ');
+  if (text === ` ${normQ} `) return 0;
+  if (text.startsWith(` ${normQ} `)) return 1;
+  return text.includes(` ${normQ} `) ? 2 : 3;
+}
+
 /**
- * The engine's bills in its order, then bills that only our own index found, such as by the start
- * of a word. A bill in both keeps our record, which also has its sponsor and policy area.
+ * The engine's bills, then bills that only our own index found, such as by the start of a word.
+ * A bill in both keeps our record, which also has its sponsor and policy area. The engine scores
+ * dozens of short titles the same, so the closest titles come first, and the newest among those.
  */
-function joinBills(engineBills: EngineBill[], ownHits: BillRecord[], ownBills: BillRecord[]): BillRecord[] {
+function joinBills(
+  normQ: string,
+  engineBills: EngineBill[],
+  ownHits: BillRecord[],
+  ownBills: BillRecord[]
+): BillRecord[] {
   const ownById = new Map(ownBills.map((b) => [b.billId, b]));
   const listed = new Set(engineBills.map((b) => b.billId));
+  const ordered = [...engineBills].sort(
+    (a, b) => titleFit(a.title, normQ) - titleFit(b.title, normQ) || Number(b.congress) - Number(a.congress)
+  );
   return [
-    ...engineBills.map(
+    ...ordered.map(
       (b) => ownById.get(b.billId) ?? { ...b, policyArea: '', sponsor: '', latestDate: '', publicLaw: '', searchText: '' }
     ),
     ...ownHits.filter((b) => !listed.has(b.billId)),
@@ -443,9 +460,9 @@ export function searchIndexByWords(
     });
     const hits =
       category === 'bills' && engineBills
-        ? (joinBills(engineBills, ownHits as BillRecord[], index.records.bills) as typeof ownHits)
+        ? (joinBills(normQ, engineBills, ownHits as BillRecord[], index.records.bills) as typeof ownHits)
         : ownHits;
-    // Titles that begin with the query come first; the order found decides the rest.
+    // Titles that begin with the query come first; the order above decides the rest.
     const matches = hits.map((record) => {
       const match = toMatch[category](record);
       const isCut = 'title' in record && match.title.endsWith('…');

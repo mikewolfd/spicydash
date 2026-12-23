@@ -7,7 +7,7 @@ Generated automatically by `npx tsx scripts/generate-dag.ts`.
 | Metric | Value |
 | --- | --- |
 | Total source files scanned | **588** (443 app/script, 145 tests) |
-| Total lines of code | **121,249** |
+| Total lines of code | **121,282** |
 | Total internal edges | **3102** (2382 runtime/side-effect/dynamic, 720 type-only, 60 dynamic) |
 | Runtime dependency cycles (SCC) | **0** |
 | All-edge dependency cycles (incl. type-only) | **0** |
@@ -26,7 +26,7 @@ flowchart TD
   L4_context["L4 context\n1 files · 38 lines"]
   L4_hooks["L4 hooks\n23 files · 4,433 lines"]
   L4_server_core["L4 server-core\n6 files · 1,374 lines"]
-  L5_server_domain["L5 server-domain\n258 files · 52,952 lines"]
+  L5_server_domain["L5 server-domain\n258 files · 52,985 lines"]
   L5_ui_components["L5 ui-components\n129 files · 22,948 lines"]
   L5_ui_styles["L5 ui-styles\n1 files · 252 lines"]
   L6_composition_root["L6 composition-root\n4 files · 438 lines"]
@@ -2110,13 +2110,13 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/server/extendedSearchMappers.test.ts`, `src/server/extendedSearchService.test.ts`, `src/server/extendedSearchService.ts`, `src/server/graph/graphSearch.test.ts`
 
 ### `src/server/extendedSearchService.test.ts`
-- **Layer:** L5 server-domain · **Lines:** 122 · **Fan-out:** 3 · **Fan-in:** 0
+- **Layer:** L5 server-domain · **Lines:** 137 · **Fan-out:** 3 · **Fan-in:** 0
 - **Imports (internal):** `src/server/extendedSearchMappers.ts`, `src/server/extendedSearchService.ts`, `src/utils/searchQuery.ts`
 - **Imports (external):** `node:assert/strict`, `node:test`
 - **Imported by:** *(none)*
 
 ### `src/server/extendedSearchService.ts`
-- **Layer:** L5 server-domain · **Lines:** 549 · **Fan-out:** 13 · **Fan-in:** 3
+- **Layer:** L5 server-domain · **Lines:** 566 · **Fan-out:** 13 · **Fan-in:** 3
 - **Imports (internal):** `src/server/core/parquetSlice.ts`, `src/server/directory.ts`, `src/server/extendedSearchMappers.ts`, `src/server/graph/parquetLoaders.ts`, `src/server/graph/refreshingSnapshot.ts`, `src/server/logger.ts`, `src/server/manifestService.ts`, `src/server/search/spicyEngineBills.ts`, `src/utils/civicPrimitives.ts`, `src/utils/destinationModel.ts`, `src/utils/formatters.ts`, `src/utils/searchQuery.ts`, `src/utils/searchRanking.ts`
 - **Imported by:** `src/server/extendedSearchService.test.ts`, `src/server/graph/graphSearch.test.ts` *(type)*, `src/server/graph/graphSearch.ts`
 
@@ -2661,7 +2661,7 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** *(none)*
 
 ### `src/server/search/spicyEngineBills.ts`
-- **Layer:** L5 server-domain · **Lines:** 123 · **Fan-out:** 3 · **Fan-in:** 2
+- **Layer:** L5 server-domain · **Lines:** 124 · **Fan-out:** 3 · **Fan-in:** 2
 - **Imports (internal):** `src/server/logger.ts`, `src/utils/civicPrimitives.ts`, `src/utils/ddkFetch.ts`
 - **Imported by:** `src/server/extendedSearchService.ts`, `src/server/search/spicyEngineBills.test.ts`
 

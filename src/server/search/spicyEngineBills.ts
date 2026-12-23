@@ -16,7 +16,7 @@ export interface EngineBill {
   title: string;
 }
 
-/** Bills whose title has every word, best first, or null when the engine did not answer in time. */
+/** Bills whose title has every word, or null when the engine did not answer in time. */
 export type FindBillsByTitle = (query: string) => Promise<EngineBill[] | null>;
 
 export interface EngineBillOptions {
@@ -29,7 +29,8 @@ export interface EngineBillOptions {
   now?: () => number;
 }
 
-const RESULT_LIMIT = 45;
+/** The most the engine returns for one request. */
+const RESULT_LIMIT = 50;
 const CACHE_ENTRIES = 500;
 const CACHE_MS = 15 * 60 * 1000;
 const MAX_OPEN_REQUESTS = 4;
