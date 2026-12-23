@@ -332,6 +332,12 @@ export function LiveArchetypeView({
     return () => window.removeEventListener('beforeprint', onBeforePrint);
   }, []);
 
+  // A policy topic has one page. Old addresses of the term's record open it, without a stop on the way back.
+  const topicSlug = dossier?.topicSlug;
+  useEffect(() => {
+    if (topicSlug) window.location.replace(`#/topic/${encodeURIComponent(topicSlug)}`);
+  }, [topicSlug]);
+
   const singularLabel = getRecordTypeLabel(archetype, 1);
   const capitalizedLabel = singularLabel.charAt(0).toUpperCase() + singularLabel.slice(1);
 
@@ -395,9 +401,9 @@ export function LiveArchetypeView({
 
   const body = (
     <>
-      {!dossier && (state.loading || state.error) ? (
+      {topicSlug || (!dossier && (state.loading || state.error)) ? (
         <ProfileStatusBlock
-          loading={state.loading}
+          loading={state.loading || Boolean(topicSlug)}
           slow={state.slow}
           error={state.error}
           errorRetryable={state.errorRetryable}

@@ -11,6 +11,7 @@ import type { InsightDashboard, LiveArchetypeDossier } from '../src/types/entiti
 import type { EntityArchetypeId } from '../src/types/navigation.ts';
 import type { KeyStat } from '../src/types/visualizations.ts';
 import { DASHBOARD_CATALOG_26 } from '../src/data/dashboardCatalog.ts';
+import { TOPIC_SUBJECTS } from '../src/server/topicSubjects.ts';
 import type { Shown, Truth } from './dataTruth.ts';
 import { sampleRecord } from './sampleRecords.ts';
 import type { SourceCatalogName, SourceRow } from './sourceTables.ts';
@@ -21,7 +22,7 @@ export interface SiteView {
   dashboard(slug: string): Promise<InsightDashboard>;
   /** Every dashboard of the combined list behind /api/insights, and those that failed to build. */
   allDashboards(): Promise<string[]>;
-  topicBillsThisCongress(slug: string): Promise<Shown | null>;
+  topicFigure(slug: string, label: RegExp): Promise<Shown | null>;
   recordTableTotal(slug: string, tab?: string): Promise<Shown>;
 }
 
@@ -49,6 +50,26 @@ export function printedDay(shown: string): string {
 }
 const latest = (days: string[]): string => days.filter(Boolean).sort().at(-1) ?? '';
 const distinct = (values: string[]): number => new Set(values.filter(Boolean)).size;
+
+/** A list column in lower case; the files store plain values or `{ element }` items. */
+const listed = (v: unknown): string[] =>
+  (Array.isArray(v) ? v : []).map((item: unknown) =>
+    asText(item && typeof item === 'object' && 'element' in item ? item.element : item).toLowerCase()
+  );
+/** The subjects named in topicSubjects.ts, in lower case. */
+const chosenSubjects = (list: 'register' | 'gao'): string[] => [
+  ...new Set(Object.values(TOPIC_SUBJECTS).flatMap((s) => s[list].map((name) => name.toLowerCase()))),
+];
+
+/** Those of `subjects` that at least one row carries. */
+async function findUsedSubjects(source: SourceView, table: string, columns: string[], subjects: string[]): Promise<string[]> {
+  const used = new Set<string>();
+  await source.select(table, columns, (row) => {
+    for (const column of columns) for (const subject of listed(row[column])) used.add(subject);
+    return false;
+  });
+  return subjects.filter((s) => used.has(s));
+}
 
 function figure(stats: KeyStat[] | undefined, label: string | RegExp): Shown | null {
   const stat = stats?.find((s) => (typeof label === 'string' ? s.label === label : label.test(s.label)));
@@ -460,12 +481,38 @@ const DASHBOARD_CASES: TruthCase[] = [
   {
     covers: 'topic health',
     what: 'bills in the current Congress',
-    shown: (site) => site.topicBillsThisCongress('health'),
+    shown: (site) => site.topicFigure('health', /Congress bills$/),
     truth: async (source) => {
       const rows = await source.select('congress_bills', ['policy_area', 'congress'], (r) => asText(r.policy_area) === 'Health');
       const current = Math.max(...rows.map((r) => Number(r.congress)));
       return rows.filter((r) => Number(r.congress) === current).length;
     },
+  },
+  {
+    covers: 'topic medicare',
+    what: 'rules open for comment',
+    shown: (site) => site.topicFigure('medicare', /^Open for comment$/),
+    truth: async (source) => {
+      const today = new Date().toISOString().slice(0, 10);
+      const rows = await source.select(
+        'federal_register_documents',
+        ['type', 'topics', 'comments_close_on'],
+        (r) => /^(?:Proposed )?Rule$/.test(asText(r.type)) && day(r.comments_close_on) >= today && listed(r.topics).includes('medicare')
+      );
+      return rows.length;
+    },
+  },
+  {
+    covers: 'topic subjects',
+    what: 'every Federal Register subject chosen for a policy area is in use',
+    shown: async () => ({ kind: 'list', items: chosenSubjects('register') }),
+    truth: (source) => findUsedSubjects(source, 'federal_register_documents', ['topics'], chosenSubjects('register')),
+  },
+  {
+    covers: 'topic subjects',
+    what: 'every GAO subject chosen for a policy area is in use',
+    shown: async () => ({ kind: 'list', items: chosenSubjects('gao') }),
+    truth: (source) => findUsedSubjects(source, 'gao_reports', ['topics', 'subject_terms'], chosenSubjects('gao')),
   },
 ];
 

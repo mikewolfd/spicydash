@@ -27,6 +27,7 @@ import {
 import { personMatch } from '../directory.ts';
 import { searchExtendedRecords } from '../extendedSearchService.ts';
 import { logDegradedRead } from '../logger.ts';
+import { getTopicDirectory } from '../topicDirectory.ts';
 import { getAgencyActivitySlices } from './agencyActivitySlices.ts';
 import { getCandidateRaces } from './candidateRaces.ts';
 import { getExecutiveOrderArchive } from './eoArchive.ts';
@@ -124,25 +125,43 @@ function collectTopicMatches(data: SearchData, q: string): CollectedMatches {
   const hits = data.atlas
     .search(q, 'all', Number.MAX_SAFE_INTEGER, true)
     .filter((hit) => !isShort || containsTokenAtBoundary(hit.label, q) || hasCode(hit, q));
-  const listed = hits.slice(0, RESULT_LIMIT).map((hit): ExplainedMatch => {
+  const directory = getTopicDirectory(data);
+  // Several official lists can name one subject, which has a single page.
+  const pages = new Set<string>();
+  const pageHits = hits.filter((hit) => {
+    const page = directory.slugFor(hit.resource) ?? hit.label.toLowerCase();
+    if (pages.has(page)) return false;
+    pages.add(page);
+    return true;
+  });
+  const listed = pageHits.slice(0, RESULT_LIMIT).map((hit): ExplainedMatch => {
     const entries = data.atlas.exact(hit.label);
+    const topicId = directory.slugFor(hit.resource);
     const vocabularies = new Set(entries.map((e) => e.scheme)).size;
     return {
       key: hit.label,
       archetype: 'atlas-concept',
-      archetypeLabel: 'Policy topic',
+      archetypeLabel: topicId ? 'Policy topic' : 'Official term',
       engineGroup: 'legal-policy',
       title: hit.label,
       subtitle:
         vocabularies === 1 ? hit.schemeShortName : `${entries.length} entries across ${vocabularies} vocabularies`,
       catalog: 'refspec',
+      ...(topicId
+        ? { externalUrl: buildDestinationHref({ kind: 'topic', topicId }), externalLabel: 'Open topic' }
+        : {}),
       ...(hasCode(hit, q) ? { matchReason: `Official code or ID: ${q.toUpperCase()}` } : {}),
     };
   });
   return {
     matches: listed.slice(0, TOPIC_LIMIT),
     more: listed.slice(TOPIC_LIMIT),
-    found: new Map(hits.map((hit) => [`atlas-concept:${hit.label.toLowerCase()}`, 'Policy topic'])),
+    found: new Map(
+      pageHits.map((hit) => [
+        `atlas-concept:${hit.label.toLowerCase()}`,
+        directory.slugFor(hit.resource) ? 'Policy topic' : 'Official term',
+      ])
+    ),
   };
 }
 

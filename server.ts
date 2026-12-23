@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { getLiveActivityFeed } from './src/server/activity/feedService.ts';
 import { createApiApp } from './src/server/app.ts';
+import { getCrsTopicBriefing } from './src/server/crsTopicService.ts';
 import { getAgencyActivitySlices } from './src/server/graph/agencyActivitySlices.ts';
 import { getCandidateRaces } from './src/server/graph/candidateRaces.ts';
 import { getMultiCatalogData } from './src/server/graph/graphStore.ts';
@@ -39,6 +40,11 @@ const preload = createStartupPreload([
   { name: 'agencyActivitySlices', run: () => getAgencyActivitySlices() },
 ]);
 
+/** One topic page reads every rule and GAO report by subject, which all the others then share. */
+function warmTopics(): void {
+  getCrsTopicBriefing('health').catch((err) => logDegradedRead('server.rewarm', 'topics', err));
+}
+
 /**
  * Dating every source takes about half a minute, so it is done before a reader asks. It
  * waits for the preload: the site is ready without it.
@@ -51,12 +57,14 @@ function warmSources(): void {
 function rewarm(): void {
   getAllLiveInsights(false).catch((err) => logDegradedRead('server.rewarm', 'liveInsights', err));
   warmSearch().catch((err) => logDegradedRead('server.rewarm', 'search', err));
+  warmTopics();
   warmSources();
 }
 
 /** Loads shared data right after listen, and keeps retrying whatever failed. */
 async function runPreload(): Promise<void> {
   await preload.run();
+  warmTopics();
   warmSources();
   const { failed } = preload.status();
   console.log(`[startup-preload] settled after ${Date.now() - startedAt}ms, ${failed.length} failed`);

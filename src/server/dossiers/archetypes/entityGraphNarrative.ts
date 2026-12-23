@@ -4,7 +4,7 @@ import { formatCleanDateToken } from '../../../utils/civicLabelFormatters.ts';
 import { capitalize } from '../../../utils/civicPrimitives.ts';
 import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
 import { formatOrgKindLabel } from '../../graph/graphIndexBuilders.ts';
-import { countOf, joinNames } from '../../joinNames.ts';
+import { countOf, joinNames } from '../../../utils/joinNames.ts';
 import type { ResolvedEntityGraphRecord } from './entityGraphResolver.ts';
 
 const MAX_NAMES = 3;

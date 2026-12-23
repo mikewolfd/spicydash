@@ -1,7 +1,7 @@
 import type { ComparisonPoint, DataTableSection, KeyStat } from '../../../types/visualizations.ts';
 import type { InsightDashboard } from '../../../types/entities.ts';
 import { formatUsdCompact } from '../../../utils/formatters.ts';
-import { countOf } from '../../joinNames.ts';
+import { countOf } from '../../../utils/joinNames.ts';
 import { lobbyingIssueFilter } from '../../tableFilterNames.ts';
 import { countStat, scaledUsdChart, usdStat } from '../insightStats.ts';
 import {

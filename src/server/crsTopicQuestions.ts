@@ -3,6 +3,7 @@ import type { DataTableRow } from '../types/visualizations.ts';
 import { buildDestinationHref } from '../utils/destinationModel.ts';
 import type { TopicIssueTotal } from './crsTopicEvidence.ts';
 import { logDegradedRead } from './logger.ts';
+import { formatSponsorInSentence } from './sponsorNames.ts';
 
 export interface QuestionTarget {
   insightId: string;
@@ -69,12 +70,6 @@ function buildTableQuestions(facts: TopicQuestionFacts): TableQuestion[] {
     answers: (row) => Boolean(row.cellDestinations?.bill),
   });
   return questions;
-}
-
-/** The bill records list sponsors as "Sen. Murkowski, Lisa [R-AK]"; a sentence needs "Sen. Lisa Murkowski". */
-export function formatSponsorInSentence(name: string): string {
-  const parts = name.match(/^(Sen\.|Rep\.|Del\.) ([^,[]+), ([^[]+?)(?: \[[^\]]*\])?$/);
-  return parts ? `${parts[1]} ${parts[3]} ${parts[2]}` : name;
 }
 
 /** These open one record by its published ID, so there is no table to check. */

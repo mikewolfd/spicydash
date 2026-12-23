@@ -1,5 +1,6 @@
 import type { AtlasConceptHit } from '../types/graph.ts';
 import { toPolicyAreaSlug } from '../utils/topicSlug.ts';
+import type { MultiCatalogDataCache } from './graph/graphTypes.ts';
 import { TOPIC_SUBJECTS } from './topicSubjects.ts';
 
 const SCHEME = 'urn:ref:atlas-resource-scheme:';
@@ -91,7 +92,7 @@ function isTopicScheme(scheme: string): boolean {
   );
 }
 
-const nameKey = (name: string): string => name.trim().toLowerCase();
+const toLookupKey = (name: string): string => name.trim().toLowerCase();
 
 /** Prefers the spelling with lower-case words: "Health care" over "Health Care" or "medicare". */
 function pickName(entries: readonly AtlasConceptHit[]): string {
@@ -102,43 +103,45 @@ function pickName(entries: readonly AtlasConceptHit[]): string {
 /** One page per subject, whichever of the official lists name it. */
 export function buildTopicDirectory(concepts: Iterable<AtlasConceptHit>): TopicDirectory {
   const groupOf = new Map<string, readonly string[]>();
-  for (const group of SAME_SUBJECT) for (const name of group) groupOf.set(nameKey(name), group);
+  for (const group of SAME_SUBJECT) for (const name of group) groupOf.set(toPolicyAreaSlug(name), group);
 
-  const entriesByTitle = new Map<string, AtlasConceptHit[]>();
+  // Grouped by address, so "Hazardous waste" and "Hazardous-waste" cannot fight over one page.
+  const entriesBySlug = new Map<string, AtlasConceptHit[]>();
+  const areaSlugs = new Set<string>();
   const areaSlugByKey = new Map<string, string>();
   const slugByKey = new Map<string, string>();
   for (const concept of concepts) {
     if (concept.scheme === AREA_SCHEME) {
       const slug = toPolicyAreaSlug(concept.label);
-      areaSlugByKey.set(nameKey(concept.label), slug);
+      areaSlugs.add(slug);
+      areaSlugByKey.set(toLookupKey(concept.label), slug);
       areaSlugByKey.set(concept.resource, slug);
       continue;
     }
     if (!isTopicScheme(concept.scheme)) continue;
-    const title = nameKey(groupOf.get(nameKey(concept.label))?.[0] ?? concept.label);
-    entriesByTitle.set(title, [...(entriesByTitle.get(title) ?? []), concept]);
+    const ownSlug = toPolicyAreaSlug(concept.label);
+    const slug = toPolicyAreaSlug(groupOf.get(ownSlug)?.[0] ?? concept.label);
+    if (slug) entriesBySlug.set(slug, [...(entriesBySlug.get(slug) ?? []), concept]);
   }
 
   const bySlug = new Map<string, TopicTerm>();
   const relatedResources = new Map<string, string[]>();
-  for (const [title, entries] of entriesByTitle) {
-    const group = groupOf.get(title);
-    const name = group?.[0] ?? pickName(entries);
-    const slug = areaSlugByKey.get(title) ?? toPolicyAreaSlug(name);
+  for (const [slug, entries] of entriesBySlug) {
+    const group = groupOf.get(slug);
     for (const e of entries) {
-      slugByKey.set(nameKey(e.label), slug);
+      slugByKey.set(toLookupKey(e.label), slug);
       slugByKey.set(e.resource, slug);
     }
-    for (const alias of group ?? []) slugByKey.set(nameKey(alias), slug);
+    for (const alias of group ?? []) slugByKey.set(toLookupKey(alias), slug);
     // Energy, Health and a few others are policy areas, which have a page with more on it.
-    if (areaSlugByKey.has(title)) continue;
+    if (areaSlugs.has(slug)) continue;
     const labels = (match: (scheme: string) => boolean): string[] => [
       ...new Set(entries.filter((e) => match(e.scheme)).map((e) => e.label)),
     ];
-    const tags = new Map([...labels(() => true), ...(group ?? [])].map((label) => [nameKey(label), label]));
+    const tags = new Map([...labels(() => true), ...(group ?? [])].map((label) => [toLookupKey(label), label]));
     bySlug.set(slug, {
       slug,
-      name,
+      name: group?.[0] ?? pickName(entries),
       definition: entries.find((e) => e.definition)?.definition,
       billSubjects: labels((s) => s === BILL_SUBJECT_SCHEME),
       subjectTags: [...tags.values()],
@@ -149,7 +152,7 @@ export function buildTopicDirectory(concepts: Iterable<AtlasConceptHit>): TopicD
   }
 
   const slugFor = (key: string): string | undefined => {
-    const name = nameKey(key);
+    const name = toLookupKey(key);
     return areaSlugByKey.get(key) ?? areaSlugByKey.get(name) ?? slugByKey.get(key) ?? slugByKey.get(name);
   };
   for (const [slug, resources] of relatedResources) {
@@ -160,10 +163,21 @@ export function buildTopicDirectory(concepts: Iterable<AtlasConceptHit>): TopicD
   return { bySlug, slugFor };
 }
 
+const DIRECTORY_CACHE = new WeakMap<object, TopicDirectory>();
+
+/** The directory for one loaded copy of the official lists, built on first use. */
+export function getTopicDirectory({ atlas }: Pick<MultiCatalogDataCache, 'atlas'>): TopicDirectory {
+  const known = DIRECTORY_CACHE.get(atlas);
+  if (known) return known;
+  const directory = buildTopicDirectory(atlas.search('', 'all', Number.MAX_SAFE_INTEGER));
+  DIRECTORY_CACHE.set(atlas, directory);
+  return directory;
+}
+
 /** Policy areas whose hand-kept list of tags names this term. */
 export function areasTaggedWith(term: TopicTerm): string[] {
-  const tags = new Set(term.subjectTags.map(nameKey));
+  const tags = new Set(term.subjectTags.map(toLookupKey));
   return Object.entries(TOPIC_SUBJECTS)
-    .filter(([, { register, gao }]) => [...register, ...gao].some((s) => tags.has(nameKey(s))))
+    .filter(([, { register, gao }]) => [...register, ...gao].some((s) => tags.has(toLookupKey(s))))
     .map(([slug]) => slug);
 }

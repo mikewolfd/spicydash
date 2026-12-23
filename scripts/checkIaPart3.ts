@@ -143,12 +143,12 @@ export async function collectRecordLinks(get: ApiGet, insights: InsightLike[], f
   }
   const index = await requireSource<{ topics?: { slug: string }[] }>(get, '/api/topics', failures);
   for (const { slug } of (index?.topics ?? []).slice(0, 8)) {
-    const topic = await requireSource<Record<'recentBills' | 'pendingRules' | 'lobbyingIssues', { rows?: RowLike[] } | undefined>>(
+    const topic = await requireSource<{ tables?: { rows?: RowLike[] }[] }>(
       get,
       `/api/topics/${encodeURIComponent(slug)}`,
       failures
     );
-    for (const section of [topic?.recentBills, topic?.pendingRules, topic?.lobbyingIssues]) addLinks(links, rowLinks(section?.rows));
+    for (const section of topic?.tables ?? []) addLinks(links, rowLinks(section.rows));
   }
   return [...links.values()];
 }

@@ -8,97 +8,19 @@ import {
   aggregateBills,
   aggregateLobbyingFilings,
   buildConceptSnapshot,
-  type OiraReviewRow,
 } from './crsTopicData.ts';
+import { matchDraftsUnderReview, summarizeTopicLobbying, type TopicEvidenceSet } from './crsTopicEvidence.ts';
+import { buildTopicQuestions, type QuestionTarget } from './crsTopicQuestions.ts';
 import {
-  matchTopicReviews,
-  summarizeTopicLobbying,
-  type CrosswalkEvidence,
-} from './crsTopicEvidence.ts';
-import {
-  buildTopicQuestions,
-  formatSponsorInSentence,
-  type QuestionTarget,
-} from './crsTopicQuestions.ts';
-import {
+  buildTopicLimits,
   buildTopicNotes,
   buildTopicStats,
   buildTopicSummary,
   describeBillCoverage,
   type TopicBillFacts,
 } from './crsTopicSummary.ts';
-import { buildRulesTable } from './crsTopicTables.ts';
-
-type AgencyRecord = Parameters<typeof matchTopicReviews>[1][number];
-
-function agency(id: string, name: string, code: string, parent = ''): AgencyRecord {
-  return {
-    resource_iri: id,
-    fr_id: id,
-    slug: id,
-    name,
-    short_name: code,
-    parent,
-    regulations_gov_codes: code ? [code] : [],
-    current_successors: [],
-  };
-}
-
-function review(agencyCode: string, agencyName: string, rin: string, title: string): OiraReviewRow {
-  return {
-    agency_code: agencyCode,
-    agency_name: agencyName,
-    rin,
-    title,
-    stage: 'Final Rule',
-    review_status: 'Concluded',
-    received_date: '2026-11-02',
-  };
-}
-
-const AGENCIES = [
-  agency('epa', 'Environmental Protection Agency', 'EPA'),
-  agency('dhs', 'Homeland Security Department', 'DHS'),
-  agency('dos', 'State Department', 'DOS'),
-];
-
-test('reviews filed under a sub-office code count for the parent agency', () => {
-  const evidence = matchTopicReviews(
-    [
-      review('OAR', 'Office of Air and Radiation', '2060-AV09', 'Power plant emissions'),
-      review('OW', 'Office of Water', '2040-AG12', 'Lead and copper'),
-    ],
-    AGENCIES,
-    { agencyCodes: ['EPA'], ldaCodes: [], dashboardSlugs: [] }
-  );
-  assert.deepEqual(evidence.agencies.map((a) => [a.shortName, a.ruleCount]), [['EPA', 2]]);
-});
-
-test('immigration lists immigration rules, not every rule from the State Department', () => {
-  const evidence = matchTopicReviews(
-    [
-      review('STATE', 'Department of State', '1400-AF10', 'International Traffic in Arms: munitions list'),
-      review('STATE', 'Department of State', '1400-AF11', 'Visas: diversity visa fee'),
-      review('USCIS', 'U.S. Citizenship and Immigration Services', '1615-AC99', 'Fee schedule'),
-    ],
-    AGENCIES,
-    CRS_POLICY_CROSSWALK.immigration
-  );
-  assert.deepEqual(evidence.rules.map((r) => r.rin), ['1400-AF11', '1615-AC99']);
-  assert.equal(evidence.bySubject, true);
-});
-
-test('a topic matched by agency alone says its rules are not picked by subject', () => {
-  const crosswalk: PolicyCrosswalk = { agencyCodes: ['EPA'], ldaCodes: [], dashboardSlugs: [] };
-  const evidence = matchTopicReviews(
-    [review('OAR', 'Office of Air and Radiation', '2060-AV09', 'Power plant emissions')],
-    AGENCIES,
-    crosswalk
-  );
-  const table = buildRulesTable('Water Resources Development', evidence);
-  assert.equal(table.title, 'Recent rule reviews: Environmental Protection Agency');
-  assert.match(table.subtitle, /listed by agency, not by subject/);
-});
+import { formatSponsorInSentence, formatSponsorName } from './sponsorNames.ts';
+import type { RegisterRule } from './topicRules.ts';
 
 const FILINGS = [
   // One in-house report listing two health issues: its $100,000 is the whole report's total.
@@ -109,7 +31,7 @@ const FILINGS = [
 ];
 
 test('a lobbying report that lists two issues counts once, and the two measures stay apart', () => {
-  const crosswalk: PolicyCrosswalk = { agencyCodes: [], ldaCodes: ['HCR', 'MMM'], dashboardSlugs: [] };
+  const crosswalk: PolicyCrosswalk = { ldaCodes: ['HCR', 'MMM'], dashboardSlugs: [] };
   const totals = aggregateLobbyingFilings(FILINGS, { health: crosswalk.ldaCodes });
   const evidence = summarizeTopicLobbying('health', crosswalk, totals, new Map([['HCR', 'Health Issues']]));
   assert.deepEqual(evidence.total, {
@@ -211,64 +133,111 @@ test('a bill sent twice to one committee counts once', () => {
   ]);
 });
 
+const TODAY = '2026-12-23';
 const FACTS: TopicBillFacts = {
   topicName: 'Health',
+  kind: 'area',
+  isBillSubject: true,
   totalBills: 200,
   currentCongress: 119,
   currentCongressBills: 40,
   priorCongress: 118,
   priorCongressBills: 50,
+  newLawCount: 1,
   coverage: describeBillCoverage(new Map([[118, 50], [119, 40], [105, 1]]), 118, 119),
   committees: [{ key: 'hsif00', name: 'House Energy and Commerce Committee', count: 118, archetype: 'congressional-committee' }],
   sponsors: [{ key: 'X000001', name: 'Rep. Doe, Pat [D-CA-1]', count: 9, archetype: 'member-of-congress' }],
-  subjectTermCount: 12,
 };
-const NOTHING_MAPPED: CrosswalkEvidence = {
+const NOTHING_MAPPED: TopicEvidenceSet = {
+  rules: { state: 'not_mapped' },
+  reports: { state: 'not_mapped' },
   reviews: { state: 'not_mapped' },
   lobbying: { state: 'not_mapped' },
 };
 
-test('the committee tile names the leading committee and its share, not the length of the list', () => {
-  const tile = buildTopicStats(FACTS, NOTHING_MAPPED)[2];
-  assert.equal(tile.value, 'House Energy and Commerce Committee');
-  assert.equal(tile.unit, 'received 118 of 200 bills (59%)');
+function rule(kind: RegisterRule['kind'], date: string, commentsClose = '', rin = ''): RegisterRule {
+  return { documentNumber: `${kind}-${date}`, title: 'A rule', kind, date, commentsClose, url: '', rin, agencies: [], subjects: ['Health'] };
+}
+
+const OPEN_RULE = rule('proposed', '2026-12-01', '2027-01-30', '0938-AV00');
+const WITH_RULES: TopicEvidenceSet = {
+  ...NOTHING_MAPPED,
+  rules: {
+    state: 'loaded',
+    openForComment: [OPEN_RULE],
+    proposed: [OPEN_RULE],
+    final: [rule('final', '2026-06-01'), rule('final', '2024-06-01')],
+    byYear: [{ year: 2026, count: 2 }],
+    total: 3,
+    agencies: [],
+    coverage: { tagged: 75, total: 100 },
+  },
+};
+
+test('the opening says what agencies and Congress did lately, and calls an unfinished Congress no drop', () => {
+  assert.equal(
+    buildTopicSummary(FACTS, WITH_RULES, TODAY),
+    'Agencies published 1 proposed rule and 1 final rule on this in the past 12 months. One is open for public comment now. The 119th Congress has seen 40 bills on it so far, compared with 50 in all of the 118th. 1 bill has become law.'
+  );
 });
 
-test('one matched lobbying issue is written in the singular', () => {
+test('a bill count known to be too low is not compared with a complete one', () => {
+  const facts: TopicBillFacts = { ...FACTS, kind: 'subject', topicName: 'Medicare', weakCurrentShare: 0.25 };
+  assert.match(buildTopicSummary(facts, NOTHING_MAPPED, TODAY), /at least 40 bills on it so far\. /);
+  assert.match(buildTopicLimits(facts, NOTHING_MAPPED).bills!, /only 25% of 119th Congress bills/);
+});
+
+test('the page says how many rules carry no subject', () => {
+  assert.match(buildTopicLimits(FACTS, WITH_RULES).rules!, /left the subject off 25% of rules/);
+  assert.equal(buildTopicLimits(FACTS, NOTHING_MAPPED).rules, undefined);
+});
+
+test('figures cover now, and a source that was not read has none', () => {
+  assert.deepEqual(buildTopicStats(FACTS, WITH_RULES, TODAY).map((s) => [s.label, s.value]), [
+    ['Open for comment', '1'],
+    ['Rules in the past 12 months', '2'],
+    ['119th Congress bills', '40'],
+  ]);
   const total = { firmIncomeUsd: 1, inHouseExpensesUsd: 2, filings: 1 };
-  const stats = buildTopicStats(FACTS, {
+  const lobbied = buildTopicStats(FACTS, {
     ...NOTHING_MAPPED,
     lobbying: { state: 'loaded', total, issues: [{ code: 'HCR', title: 'Health Issues', ...total }], periodStart: '2025-01-01', periodEnd: '2025-12-31' },
-  });
-  assert.equal(stats[3].unit, '1 lobbying issue matched');
+  }, TODAY);
+  assert.equal(lobbied.at(-1)?.unit, '1 lobbying issue matched');
 });
 
-test('an unfinished Congress is not called a drop', () => {
-  assert.equal(
-    buildTopicSummary(FACTS),
-    '200 bills carry the official policy area “Health”, including 1 from before the 118th Congress. 40 are from the 119th Congress so far, compared with 50 in all of the 118th.'
+test('a draft at the White House is matched by the rule number of its proposal', () => {
+  const drafts = matchDraftsUnderReview(
+    [
+      { rin: '0938-AV00', review_status: 'Under Review', title: 'Final version' },
+      { rin: '0938-AV00', review_status: 'Concluded', title: 'The proposal' },
+      { rin: '2060-AV09', review_status: 'Under Review', title: 'Power plants' },
+      { rin: '', review_status: 'Under Review', title: 'No number' },
+    ],
+    { proposed: [OPEN_RULE], final: [rule('final', '2026-06-01')] }
   );
+  assert.deepEqual(drafts.map((d) => d.title), ['Final version']);
 });
 
 test('a failed read, a missing mapping and an empty result are three different statements', () => {
-  const failed = buildTopicNotes(FACTS, { reviews: { state: 'failed' }, lobbying: { state: 'failed' } }, 1);
-  assert.match(failed.rules!, /could not be loaded/);
-  assert.match(failed.lobbying!, /could not be loaded/);
+  const failed = buildTopicNotes(FACTS, {
+    rules: { state: 'failed' }, reports: { state: 'failed' }, reviews: { state: 'failed' }, lobbying: { state: 'failed' },
+  });
+  for (const note of [failed.rules, failed.reports, failed.lobbying, failed.agencies]) assert.match(note!, /could not be loaded/);
 
-  const notMapped = buildTopicNotes(FACTS, NOTHING_MAPPED, 1);
+  const notMapped = buildTopicNotes(FACTS, NOTHING_MAPPED);
   assert.match(notMapped.lobbying!, /not linked .* so no lobbying reports were looked up/);
+  assert.match(notMapped.rules!, /no subject tag .* so no rules were looked up/);
 
-  const empty = buildTopicNotes(
-    FACTS,
-    {
-      reviews: { state: 'loaded', agencies: [], sourceNames: [], bySubject: false, rules: [] },
-      lobbying: { state: 'loaded', total: { firmIncomeUsd: 0, inHouseExpensesUsd: 0, filings: 0 }, issues: [], periodStart: '', periodEnd: '' },
-    },
-    1
-  );
-  assert.match(empty.rules!, /No White House rule reviews were found/);
+  const empty = buildTopicNotes(FACTS, {
+    ...NOTHING_MAPPED,
+    rules: { ...WITH_RULES.rules, state: 'loaded', openForComment: [], proposed: [], final: [], byYear: [], total: 0, agencies: [], coverage: { tagged: 1, total: 1 } },
+    reports: { state: 'loaded', reports: [], openRecommendations: [] },
+    lobbying: { state: 'loaded', total: { firmIncomeUsd: 0, inHouseExpensesUsd: 0, filings: 0 }, issues: [], periodStart: '', periodEnd: '' },
+  });
+  assert.match(empty.rules!, /No rules in the Federal Register are tagged/);
+  assert.match(empty.reports!, /No GAO reports in our data/);
   assert.match(empty.lobbying!, /No lobbying reports in our data/);
-  assert.equal(buildRulesTable('Health', { state: 'failed' }).fetchFailed, true);
 });
 
 function page(rows: DataTableRow[]): DashboardExploreResponse {
@@ -332,4 +301,5 @@ test('rows about something else do not count as an answer, and a failed check is
 test('a sponsor name in an unexpected form is left as published', () => {
   assert.equal(formatSponsorInSentence('Rep. Johnson, Henry C. "Hank" [D-GA-4]'), 'Rep. Henry C. "Hank" Johnson');
   assert.equal(formatSponsorInSentence('Committee on Rules'), 'Committee on Rules');
+  assert.equal(formatSponsorName('Sen. Murkowski, Lisa [R-AK]'), 'Sen. Lisa Murkowski (R-AK)');
 });
