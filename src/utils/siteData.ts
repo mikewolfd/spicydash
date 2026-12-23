@@ -13,7 +13,7 @@ const DIRECTORY_FILES = 8192;
 const FILE_TIMEOUT_MS = 90_000;
 
 /** A page can ask for hundreds of files, and the host now and then refuses one of them for a moment. */
-const RETRY_DELAYS_MS = [300, 1000, 2500];
+let retryDelaysMs: readonly number[] = [300, 1000, 2500];
 
 /** One file of the directory. `ids` leads from an official number or a term to its records. */
 export interface DirectoryFile<Entry> {
@@ -72,8 +72,8 @@ async function fetchSiteFile(path: string): Promise<unknown> {
     } catch (err) {
       // A download that took too long has already kept the reader waiting.
       const canRetry = err instanceof ApiError && err.retryable && err.kind !== 'timeout';
-      if (!canRetry || attempt >= RETRY_DELAYS_MS.length) throw err;
-      await new Promise((resolve) => setTimeout(resolve, RETRY_DELAYS_MS[attempt]));
+      if (!canRetry || attempt >= retryDelaysMs.length) throw err;
+      await new Promise((resolve) => setTimeout(resolve, retryDelaysMs[attempt]));
     }
   }
 }
@@ -86,6 +86,11 @@ export function loadSiteFile<T>(path: string, signal?: AbortSignal): Promise<T> 
     signal.throwIfAborted();
     return value;
   });
+}
+
+/** Component tests use this to see an error at once. */
+export function setSiteFileRetries(delaysMs: readonly number[]): void {
+  retryDelaysMs = delaysMs;
 }
 
 /** Tests use this so that one test does not see the files of another. */

@@ -1,5 +1,9 @@
 import { Window } from 'happy-dom';
+import { setSiteFileRetries } from '../utils/siteData.ts';
 import { answerPartsThroughFetch } from './servedParts.ts';
+
+// Tests that answer with an error want to see the page's message at once
+setSiteFileRetries([]);
 
 type DomGlobalKey =
   | 'window'
