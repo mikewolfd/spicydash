@@ -1,5 +1,6 @@
 import type { AtlasConceptHit } from '../types/graph.ts';
-import { toPolicyAreaSlug } from '../utils/topicSlug.ts';
+import { isExcludedPolicyAreaLabel, toPolicyAreaSlug } from '../utils/topicSlug.ts';
+import { CRS_POLICY_CROSSWALK } from './crsTopicCrosswalk.ts';
 import type { MultiCatalogDataCache } from './graph/graphTypes.ts';
 import { TOPIC_SUBJECTS } from './topicSubjects.ts';
 
@@ -67,6 +68,25 @@ const SAME_SUBJECT: readonly (readonly string[])[] = [
   ['Trade agreements and negotiations', 'Trade agreements'],
 ];
 
+/** Subjects covered by a lobbying issue whose official name puts them in other words. */
+const LOBBYING_ISSUE_SUBJECTS: Readonly<Record<string, readonly string[]>> = {
+  MMM: ['Medicare', 'Medicaid'],
+  AVI: ['Aviation and airports'],
+  BNK: ['Bankruptcy'],
+  CPT: ['Intellectual property'],
+  FIR: ['Firearms and explosives'],
+  GAM: ['Gambling'],
+  INS: ['Insurance industry and regulation'],
+  PHA: ['Prescription drugs'],
+  POS: ['Postal service'],
+  RET: ['Employee benefits and pensions'],
+  ROD: ['Roads and highways'],
+  RRR: ['Railroads'],
+  SMB: ['Small business'],
+  TRU: ['Motor carriers'],
+  UNM: ['Unemployment'],
+};
+
 export interface TopicTerm {
   slug: string;
   name: string;
@@ -87,9 +107,7 @@ export interface TopicDirectory {
 }
 
 function isTopicScheme(scheme: string): boolean {
-  return (
-    scheme === BILL_SUBJECT_SCHEME || scheme === GAO_SCHEME || scheme === LOBBYING_SCHEME || REGISTER_SCHEMES.has(scheme)
-  );
+  return scheme === BILL_SUBJECT_SCHEME || scheme === GAO_SCHEME || REGISTER_SCHEMES.has(scheme);
 }
 
 const toLookupKey = (name: string): string => name.trim().toLowerCase();
@@ -106,6 +124,7 @@ export function buildTopicDirectory(concepts: Iterable<AtlasConceptHit>): TopicD
   for (const group of SAME_SUBJECT) for (const name of group) groupOf.set(toPolicyAreaSlug(name), group);
 
   // Grouped by address, so "Hazardous waste" and "Hazardous-waste" cannot fight over one page.
+  const issues: AtlasConceptHit[] = [];
   const entriesBySlug = new Map<string, AtlasConceptHit[]>();
   const areaSlugs = new Set<string>();
   const areaSlugByKey = new Map<string, string>();
@@ -118,7 +137,8 @@ export function buildTopicDirectory(concepts: Iterable<AtlasConceptHit>): TopicD
       areaSlugByKey.set(concept.resource, slug);
       continue;
     }
-    if (!isTopicScheme(concept.scheme)) continue;
+    if (concept.scheme === LOBBYING_SCHEME) issues.push(concept);
+    if (!isTopicScheme(concept.scheme) || isExcludedPolicyAreaLabel(concept.label)) continue;
     const ownSlug = toPolicyAreaSlug(concept.label);
     const slug = toPolicyAreaSlug(groupOf.get(ownSlug)?.[0] ?? concept.label);
     if (slug) entriesBySlug.set(slug, [...(entriesBySlug.get(slug) ?? []), concept]);
@@ -145,10 +165,21 @@ export function buildTopicDirectory(concepts: Iterable<AtlasConceptHit>): TopicD
       definition: entries.find((e) => e.definition)?.definition,
       billSubjects: labels((s) => s === BILL_SUBJECT_SCHEME),
       subjectTags: [...tags.values()],
-      lobbyingCodes: entries.filter((e) => e.scheme === LOBBYING_SCHEME).flatMap((e) => e.codes),
+      lobbyingCodes: [],
       related: [],
     });
     relatedResources.set(slug, entries.flatMap((e) => e.related.map((r) => r.targetResource)));
+  }
+
+  for (const issue of issues) {
+    const code = issue.codes[0] ?? '';
+    const terms = (LOBBYING_ISSUE_SUBJECTS[code] ?? [issue.label]).flatMap((name) => bySlug.get(toPolicyAreaSlug(name)) ?? []);
+    for (const term of terms) term.lobbyingCodes.push(code);
+    const area = Object.keys(CRS_POLICY_CROSSWALK).find((slug) => areaSlugs.has(slug) && CRS_POLICY_CROSSWALK[slug].ldaCodes.includes(code));
+    const page = terms[0]?.slug ?? area;
+    if (!page) continue;
+    slugByKey.set(issue.resource, page);
+    if (!slugByKey.has(toLookupKey(issue.label))) slugByKey.set(toLookupKey(issue.label), page);
   }
 
   const slugFor = (key: string): string | undefined => {

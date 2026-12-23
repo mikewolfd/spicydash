@@ -16,12 +16,13 @@ export interface TopicSubjects {
 
 export const TOPIC_SUBJECTS: Readonly<Record<string, TopicSubjects>> = {
   health: {
+    // Not "Drug abuse" or "Alcohol abuse": railroads and airlines put those on staff testing rules.
     register: [
       'Health', 'Health care', 'Health facilities', 'Health insurance', 'Health professions',
       'Health maintenance organizations (HMO)', 'Health statistics', 'Public health', 'Medicare', 'Medicaid',
       'Medical devices', 'Medical research', 'Drugs', 'Prescription drugs', 'Over-the-counter drugs',
       'Biologics', 'Hospitals', 'Nursing homes', 'Hospice care', 'Home health care', 'Mental health programs',
-      'Drug abuse', 'Alcoholism', 'Alcohol abuse', 'Kidney diseases', 'Emergency medical services',
+      'Alcoholism', 'Kidney diseases', 'Emergency medical services',
       'Maternal and child health', 'Family planning', 'Communicable diseases', 'Diseases', 'HIV/AIDS',
       'Immunization', 'Tuberculosis', 'Cancer', 'Blood', 'Human cells and tissue-based products',
       'Grant programs-health', 'Loan programs-health', 'Dental health', 'Smoking', 'Methadone',
@@ -262,7 +263,7 @@ export const TOPIC_SUBJECTS: Readonly<Record<string, TopicSubjects>> = {
     gao: ['Wildlife conservation', 'Endangered species', 'Animal diseases', 'Animals'],
   },
   'social-sciences-and-history': {
-    register: ['Archives and records', 'Historical records', 'Historic preservation', 'Statistics', 'Census data'],
+    register: ['Archives and records', 'Historical records', 'Historic preservation', 'Census data'],
     gao: [],
   },
 };

@@ -300,6 +300,7 @@ test('rows about something else do not count as an answer, and a failed check is
 
 test('a sponsor name in an unexpected form is left as published', () => {
   assert.equal(formatSponsorInSentence('Rep. Johnson, Henry C. "Hank" [D-GA-4]'), 'Rep. Henry C. "Hank" Johnson');
+  assert.equal(formatSponsorName('Sen. Casey, Robert P., Jr. [D-PA]'), 'Sen. Robert P. Casey Jr. (D-PA)');
   assert.equal(formatSponsorInSentence('Committee on Rules'), 'Committee on Rules');
   assert.equal(formatSponsorName('Sen. Murkowski, Lisa [R-AK]'), 'Sen. Lisa Murkowski (R-AK)');
 });

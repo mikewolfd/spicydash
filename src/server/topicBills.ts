@@ -27,9 +27,10 @@ export function collectSubjectBills(
     BillsSnapshotCache,
     'bySubject' | 'subjectCoverage' | 'unlabeledRecentBills' | 'currentCongress'
   >,
-  term: Pick<TopicTerm, 'name' | 'billSubjects'>
+  term: Pick<TopicTerm, 'billSubjects' | 'subjectTags'>
 ): SubjectBills {
-  const aggregate = term.billSubjects
+  // Bills can carry a name that the published list of bill subjects lacks, such as "Income tax".
+  const aggregate = [...new Set([...term.billSubjects, ...term.subjectTags])]
     .map((s) => bills.bySubject.get(s.toLowerCase()))
     .filter((a) => a !== undefined)
     .sort((a, b) => b.totalBills - a.totalBills)[0];

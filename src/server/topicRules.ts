@@ -220,7 +220,7 @@ export function selectTopicRules(index: RegisterRuleIndex, subjects: Iterable<st
     }
   }
   const matched = index.recent.filter((r) => r.subjects.some((s) => wanted.has(s.toLowerCase())));
-  const firstYear = Math.min(...index.years);
+  const firstYear = index.years.reduce((first, year) => Math.min(first, year), Infinity);
   const lastYear = Number(index.newest.slice(0, 4));
   const byYear: TopicRules['byYear'] = [];
   for (let year = firstYear; total > 0 && year <= lastYear; year += 1) {

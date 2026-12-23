@@ -189,6 +189,7 @@ describe('TopicLensView states', () => {
       inHouseExpensesUsd: 62_470_000,
       issueCount: issueCodes.length,
       issueCodes,
+      issueNames: issueCodes,
     });
     const defense: TopicBriefingPayload = {
       ...SAMPLE_BRIEFING,

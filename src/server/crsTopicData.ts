@@ -47,7 +47,6 @@ export interface TopicBill {
   sponsorBioguideId: string;
   sponsorName: string;
   latestActionDate: string;
-  latestActionText: string;
   stage: string;
 }
 
@@ -61,8 +60,10 @@ export interface BillAggregate {
   /** Bills signed into law, newest first. */
   laws: TopicBill[];
   lawsByCongress: Map<number, number>;
+  /** Of the two newest Congresses, so that the names are people active now. */
   sponsorCounts: Map<string, { name: string; count: number }>;
   subjectCounts: Map<string, number>;
+  /** Of the two newest Congresses. */
   committeeCounts: Map<string, { name: string; chamber: string; count: number }>;
   /** Official policy areas of these bills, lower case. */
   areaCounts: Map<string, number>;
@@ -192,7 +193,6 @@ const BILL_COLUMNS = [
   'title',
   'policy_area',
   'latest_action_date',
-  'latest_action_text',
   'stage',
   'sponsor_bioguide_id',
   'sponsor_full_name',
@@ -238,20 +238,20 @@ function readBill(row: Record<string, unknown>, congress: number): TopicBill {
     sponsorBioguideId: asString(row.sponsor_bioguide_id).trim(),
     sponsorName: asString(row.sponsor_full_name).trim(),
     latestActionDate: formatIsoDate(row.latest_action_date),
-    latestActionText: asString(row.latest_action_text).trim(),
     stage: asString(row.stage).trim(),
   };
+}
+
+function countSponsor({ sponsorCounts }: BillAggregate, { sponsorBioguideId: id, sponsorName: name }: TopicBill): void {
+  if (!id || !name) return;
+  const known = sponsorCounts.get(id);
+  if (known) known.count += 1;
+  else sponsorCounts.set(id, { name, count: 1 });
 }
 
 function addBillToAggregate(agg: BillAggregate, bill: TopicBill): void {
   agg.totalBills += 1;
   if (bill.congress > 0) increment(agg.byCongress, bill.congress);
-  const { sponsorBioguideId: sponsorId, sponsorName } = bill;
-  if (sponsorId && sponsorName) {
-    const known = agg.sponsorCounts.get(sponsorId);
-    if (known) known.count += 1;
-    else agg.sponsorCounts.set(sponsorId, { name: sponsorName, count: 1 });
-  }
   if (bill.stage === 'law') {
     increment(agg.lawsByCongress, bill.congress);
     keepNewest(agg.laws, bill, compareNewestCongress);
@@ -288,10 +288,13 @@ export type BillsAggregate = Pick<
   | 'subjectCoverage'
   | 'unlabeledRecentBills'
   | 'excludedNonScheme'
-> & { aggregatesByBill: Map<string, BillAggregate[]> };
+> & {
+  /** Bills of the two newest Congresses, for counting their committees. */
+  aggregatesByBill: Map<string, BillAggregate[]>;
+};
 
 export function aggregateBills(
-  billRows: Iterable<Record<string, unknown>>,
+  billRows: readonly Record<string, unknown>[],
   officialAreas: ReadonlyMap<string, unknown>
 ): BillsAggregate {
   const byPolicyArea = new Map<string, BillAggregate>();
@@ -302,18 +305,18 @@ export function aggregateBills(
   const subjectCoverage = new Map<number, { total: number; labeled: number }>();
   const unlabeled: TopicBill[] = [];
   let totalBillsScanned = 0;
-  let newestCongress = 0;
+  const newestCongress = billRows.reduce((newest, row) => Math.max(newest, asNumber(row.congress)), 0);
 
   for (const row of billRows) {
     totalBillsScanned += 1;
     const congress = asNumber(row.congress);
-    newestCongress = Math.max(newestCongress, congress);
+    const isRecent = congress >= newestCongress - 1;
     const policyArea = asString(row.policy_area).trim();
     const subjects = new Set(extractSubjectLabels(row.subjects));
     countLabeled(coverage, congress, policyArea !== '');
     countLabeled(subjectCoverage, congress, subjects.size > 0);
     const bill = readBill(row, congress);
-    if (subjects.size === 0 && congress >= newestCongress - 1) unlabeled.push(bill);
+    if (subjects.size === 0 && isRecent) unlabeled.push(bill);
 
     const area = policyArea.toLowerCase();
     const isOfficial = officialAreas.has(area);
@@ -332,7 +335,9 @@ export function aggregateBills(
       aggregates.push(agg);
     }
     for (const agg of aggregates) addBillToAggregate(agg, bill);
-    if (bill.billId && aggregates.length > 0) aggregatesByBill.set(bill.billId, aggregates);
+    if (!isRecent || aggregates.length === 0) continue;
+    for (const agg of aggregates) countSponsor(agg, bill);
+    if (bill.billId) aggregatesByBill.set(bill.billId, aggregates);
   }
   for (const agg of [...byPolicyArea.values(), ...bySubject.values()]) {
     trimNewest(agg.recentBills, compareNewestAction);
@@ -348,7 +353,7 @@ export function aggregateBills(
     byPolicyArea,
     bySubject,
     subjectCoverage,
-    unlabeledRecentBills: unlabeled.filter((b) => b.congress >= newestCongress - 1),
+    unlabeledRecentBills: unlabeled,
     excludedNonScheme,
     aggregatesByBill,
   };
@@ -378,7 +383,7 @@ function committeeDisplayName(name: string, chamber: string): string {
     : name;
 }
 
-/** Counts each topic's bills per full committee, under the committee's newest name. */
+/** Counts each topic's recent bills per full committee, under the committee's newest name. */
 export function addCommitteeReferrals(
   bills: Pick<BillsAggregate, 'byPolicyArea' | 'bySubject' | 'aggregatesByBill'>,
   committeeRows: Iterable<Record<string, unknown>>

@@ -481,6 +481,7 @@ export interface TopicBriefingPayload {
     inHouseExpensesUsd: number;
     issueCount: number;
     issueCodes: string[];
+    issueNames: string[];
   };
   /** Opens every bill on this subject, where a list can be filtered to it. */
   allBillsHref?: string;

@@ -237,10 +237,10 @@ export function buildTopicNotes(
     notes.bills = `No bills in our data are listed under ${topicName}.`;
   }
   if (facts.committees.length === 0) {
-    notes.committees = `No committee referrals are listed for ${topicName} bills in our data.`;
+    notes.committees = `No committee has received ${topicName} bills in the current or previous Congress.`;
   }
   if (facts.sponsors.length === 0) {
-    notes.sponsors = `No sponsors are listed for ${topicName} bills in our data.`;
+    notes.sponsors = `No sponsors are listed for ${topicName} bills in the current or previous Congress.`;
   }
 
   if (lobbying.state === 'failed') {

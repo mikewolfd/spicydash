@@ -1,5 +1,6 @@
 import { getDashboardCatalogEntry } from '../data/dashboardCatalog.ts';
 import type { TopicBriefingPayload, TopicLink, TopicRankedActor } from '../types/entities.ts';
+import { US_STATE_BY_ABBR } from '../utils/districtParser.ts';
 import { buildDestinationHref } from '../utils/destinationModel.ts';
 import { toPolicyAreaSlug } from '../utils/topicSlug.ts';
 import { CRS_POLICY_CROSSWALK, type PolicyCrosswalk } from './crsTopicCrosswalk.ts';
@@ -38,19 +39,24 @@ const GENERIC_SUBJECTS = new Set([
   'advisory bodies',
   'appropriations',
   'civil actions and liability',
+  'commemorative events and holidays',
   'congressional oversight',
-  'department of health and human services',
+  'congressional tributes',
   'executive agency funding and structure',
   'federal officials',
   'government employee pay, benefits, personnel management',
   'government information and archives',
   'government studies and investigations',
+  'government trust funds',
   'intergovernmental relations',
   'legislative rules and procedure',
+  'licensing and registrations',
   'performance measurement',
   'public-private cooperation',
   'state and local government operations',
 ]);
+
+const STATE_NAMES = new Set(Object.values(US_STATE_BY_ABBR).map((s) => s.name));
 
 export interface TopicContext {
   bills: BillsSnapshotCache;
@@ -105,7 +111,7 @@ function findRelatedToArea(agg: BillAggregate | undefined, ownSlug: string, dire
   const links = new Map<string, TopicLink>();
   for (const [label, billCount] of [...(agg?.subjectCounts ?? [])].sort((a, b) => b[1] - a[1])) {
     if (links.size >= RELATED_SHOWN) break;
-    if (GENERIC_SUBJECTS.has(label.toLowerCase())) continue;
+    if (GENERIC_SUBJECTS.has(label.toLowerCase()) || /^Department of /.test(label) || STATE_NAMES.has(label)) continue;
     const slug = directory.slugFor(label);
     const term = slug ? directory.bySlug.get(slug) : undefined;
     if (term && term.slug !== ownSlug && !links.has(term.slug)) {
@@ -185,7 +191,7 @@ export function describeTermTopic(term: TopicTerm, { bills, directory, areas }: 
     facts: {
       topicName: term.name,
       kind: 'subject',
-      isBillSubject: term.billSubjects.length > 0,
+      isBillSubject: term.billSubjects.length > 0 || agg !== undefined,
       totalBills: (agg?.totalBills ?? 0) + titleMatches.length,
       currentCongress,
       currentCongressBills: byCongress.get(currentCongress) ?? 0,
@@ -202,7 +208,7 @@ export function describeTermTopic(term: TopicTerm, { bills, directory, areas }: 
     movedBills: [...(agg?.movedBills ?? []), ...currentTitles.filter((b) => isMoving(b.stage))].filter(isCurrent).sort(byNewest),
     laws: [...(agg?.laws ?? []), ...currentTitles.filter((b) => b.stage === 'law')].filter(isCurrent).sort(byNewest),
     parentTopics,
-    billSubject: agg && term.billSubjects[0],
+    billSubject: agg && (term.billSubjects[0] ?? term.name),
     relatedTopics: term.related
       .filter((slug) => !parentTopics.some((p) => p.slug === slug))
       .flatMap((slug) => {
@@ -274,6 +280,14 @@ export async function composeBriefing(
   const { facts, crosswalk, name } = topic;
   const { rules, reviews } = evidence;
   const lobbying = evidence.lobbying.state === 'loaded' ? evidence.lobbying : null;
+  const agencies =
+    rules.state === 'loaded'
+      ? rules.agencies.slice(0, ACTORS_SHOWN).map((a) => ({
+          key: `urn:ref:federal-register-agency:${a.id}`,
+          name: a.name,
+          ruleCount: a.count,
+        }))
+      : [];
   const { questions, checkFailed } = await buildTopicQuestions(
     {
       topicName: name,
@@ -281,7 +295,9 @@ export async function composeBriefing(
       leadOffice: reviews.state === 'loaded' ? reviews.leadOffice : undefined,
       topSponsor: facts.sponsors[0],
       topCommittee: facts.committees[0],
-      leadsWithAwards: crosswalk.dashboardSlugs[0] === 'awards-and-leases',
+      topAgency: agencies[0],
+      parentTopic: topic.parentTopics[0],
+      leadsWithAwards: topic.kind === 'area' && crosswalk.dashboardSlugs[0] === 'awards-and-leases',
     },
     probe
   );
@@ -310,14 +326,7 @@ export async function composeBriefing(
     congressTrend: facts.totalBills > 0 ? facts.coverage.trend : [],
     busiestCommittees: facts.committees,
     topSponsors: facts.sponsors.map((s) => ({ ...s, name: formatSponsorName(s.name) })),
-    agencies:
-      rules.state === 'loaded'
-        ? rules.agencies.slice(0, ACTORS_SHOWN).map((a) => ({
-            key: `urn:ref:federal-register-agency:${a.id}`,
-            name: a.name,
-            ruleCount: a.count,
-          }))
-        : [],
+    agencies,
     lobbyingSummary:
       lobbying && lobbying.total.filings > 0
         ? {
@@ -325,6 +334,7 @@ export async function composeBriefing(
             inHouseExpensesUsd: lobbying.total.inHouseExpensesUsd,
             issueCount: lobbying.issues.length,
             issueCodes: lobbying.issues.map((t) => t.code),
+            issueNames: lobbying.issues.map((t) => t.title),
           }
         : undefined,
     allBillsHref: topic.billSubject

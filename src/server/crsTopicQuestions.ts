@@ -29,6 +29,8 @@ export interface TopicQuestionFacts {
   leadOffice?: { name: string; label: string };
   topSponsor?: { key: string; name: string };
   topCommittee?: { key: string; name: string };
+  topAgency?: { key: string; name: string };
+  parentTopic?: { slug: string; name: string };
   /** True when federal awards are the first dashboard linked to this topic. */
   leadsWithAwards?: boolean;
 }
@@ -79,14 +81,28 @@ function buildRecordQuestions(facts: TopicQuestionFacts): NextQuestionLink[] {
     links.push({
       question: `What else has ${formatSponsorInSentence(facts.topSponsor.name)} introduced?`,
       href: `#/entity/member-of-congress/${encodeURIComponent(facts.topSponsor.key)}`,
-      hint: `The lawmaker who has sponsored the most “${facts.topicName}” bills.`,
+      hint: `The lawmaker who has sponsored the most “${facts.topicName}” bills since the last Congress began.`,
     });
   }
   if (facts.topCommittee) {
     links.push({
       question: `What does the ${facts.topCommittee.name} work on?`,
       href: `#/entity/congressional-committee/${encodeURIComponent(facts.topCommittee.key)}`,
-      hint: `The committee that has received the most “${facts.topicName}” bills.`,
+      hint: `The committee that has received the most “${facts.topicName}” bills since the last Congress began.`,
+    });
+  }
+  if (facts.topAgency) {
+    links.push({
+      question: `What else does the ${facts.topAgency.name} do?`,
+      href: `#/entity/federal-agency/${encodeURIComponent(facts.topAgency.key)}`,
+      hint: `The agency with the most “${facts.topicName}” rules in the past three years.`,
+    });
+  }
+  if (facts.parentTopic) {
+    links.push({
+      question: `What is happening in ${facts.parentTopic.name} as a whole?`,
+      href: `#/topic/${encodeURIComponent(facts.parentTopic.slug)}`,
+      hint: 'The broader policy area.',
     });
   }
   return links;

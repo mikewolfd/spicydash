@@ -21,7 +21,9 @@ const CONCEPTS = [
   concept('Health', 'federal-register-api-topics'),
   concept('Medicare', 'crs-legislative-subject-terms'),
   concept('Medicare', 'federal-register-api-topics'),
-  concept('Medicare', 'lda-general-issue-codes', { codes: ['MMM'] }),
+  concept('Medicare/Medicaid', 'lda-general-issue-codes', { codes: ['MMM'] }),
+  concept('Pharmacy', 'lda-general-issue-codes', { codes: ['PHA'] }),
+  concept('Private Legislation', 'crs-legislative-subject-terms'),
   concept('Medicare', 'fjc-nature-of-suit', { codes: ['151'], definition: 'Recovery of overpayments' }),
   concept('Income tax', 'crs-legislative-subject-terms'),
   concept('Income taxes', 'federal-register-api-topics'),
@@ -38,6 +40,22 @@ test('lists that name one subject differently share one page, and court codes ar
   const medicare = directory.bySlug.get('medicare');
   assert.equal(medicare?.definition, undefined);
   assert.deepEqual(medicare?.lobbyingCodes, ['MMM']);
+});
+
+test('a lobbying issue belongs to the subjects it covers, and opens one of them or its policy area', () => {
+  assert.equal(directory.slugFor('Medicare/Medicaid'), 'medicare');
+  assert.equal(directory.bySlug.has('medicare-medicaid'), false);
+  assert.equal(directory.slugFor('Pharmacy'), 'health');
+});
+
+test('labels that stand for kinds of bills are not topics', () => {
+  assert.equal(directory.slugFor('Private Legislation'), undefined);
+});
+
+test('a real number of rules does not overflow the year count', () => {
+  const builder = createRuleIndexBuilder('2023-12-23');
+  for (let i = 0; i < 200_000; i += 1) builder.add({ type: 'Rule', publication_date: '2010-05-01', topics: ['Medicare'] });
+  assert.equal(selectTopicRules(builder.build(), ['Medicare'], TODAY).total, 200_000);
 });
 
 test('a term that is also a policy area opens the policy area', () => {
@@ -117,12 +135,12 @@ const context: TopicContext = {
 };
 
 test('bills without subjects yet are found by title, by whole words, and the gap is reported', () => {
-  const found = collectSubjectBills(context.bills, { name: 'Medicare', billSubjects: ['Medicare'] });
+  const found = collectSubjectBills(context.bills, { billSubjects: ['Medicare'], subjectTags: [] });
   assert.deepEqual(found.titleMatches.map((b) => b.billId), ['119-hr-1']);
   assert.equal(found.byCongress.get(119), 2);
   assert.equal(found.weakCurrentShare, 0.25);
   // "Lead" is a rule subject only, so titles are not searched for it
-  assert.equal(collectSubjectBills(context.bills, { name: 'Lead', billSubjects: [] }).titleMatches.length, 0);
+  assert.equal(collectSubjectBills(context.bills, { billSubjects: [], subjectTags: ['Lead'] }).titleMatches.length, 0);
 });
 
 test('a narrow topic gathers its bills, laws and rules and names the policy area above it', async () => {

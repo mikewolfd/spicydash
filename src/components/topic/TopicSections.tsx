@@ -401,10 +401,10 @@ function LobbyingCard({ briefing }: SectionProps) {
       <p className="mt-3 text-sm text-ink-secondary">
         Two separate totals: in-house expenses can include fees paid to outside firms, so do not add
         them. They come from reports that list{' '}
-        {summary.issueCount === 1
-          ? 'the lobbying issue that matches'
-          : `any of the ${summary.issueCount} lobbying issues that match`}{' '}
-        this topic, and a report’s full amount counts even when it lists other issues too.
+        {summary.issueNames.length === 1
+          ? `the issue “${summary.issueNames[0]}”`
+          : `any of ${summary.issueNames.length} issues related to this topic`}
+        . A report’s full amount counts even when it lists other issues too.
       </p>
       <a
         href={buildLobbyingHref(summary.issueCodes)}
@@ -457,7 +457,7 @@ export function TopicPeople({ briefing }: SectionProps) {
       </div>
       <p className="max-w-3xl text-sm text-ink-secondary">
         Agencies are counted over the past three years
-        {totalBills > 0 ? ', committees and sponsors over every Congress on file' : ''}.
+        {totalBills > 0 ? ', committees and sponsors over the current and previous Congress' : ''}.
       </p>
     </TopicSection>
   );
