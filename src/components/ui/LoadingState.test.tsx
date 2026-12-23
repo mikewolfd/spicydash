@@ -30,4 +30,18 @@ describe('a page that takes long to load', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     assert.equal(retries, 1);
   });
+
+  it('goes on counting under a new label, and reads the slow message out only once', async () => {
+    const { render, act } = await import('@testing-library/react');
+    const screen = render(<AsyncState kind="slow" subject="this bill" />);
+    const saidAloud = () => screen.getAllByRole('status').map((el) => el.getAttribute('aria-label') ?? el.textContent);
+    assert.deepEqual(saidAloud(), ['Loading this bill…', SLOW_LOAD_MESSAGE]);
+    noteDownloadedBytes(1_200_000);
+    screen.rerender(<AsyncState kind="slow" subject="the rest of this page" />);
+    noteDownloadedBytes(300_000);
+    act(() => mock.timers.tick(1000));
+    assert.ok(screen.getByText('1.5 MB downloaded so far.'));
+    assert.ok(screen.getByText(SLOW_LOAD_MESSAGE));
+    assert.deepEqual(saidAloud(), ['Loading the rest of this page…']);
+  });
 });

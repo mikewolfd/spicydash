@@ -8,11 +8,15 @@ import { committeeIndex } from '../directory.ts';
 import type { OrgEntityMeta, RefspecAgencyRow } from '../graph/graphTypes.ts';
 import { getTopicDirectory } from '../topicDirectory.ts';
 import {
+  isSettledByLists,
+  linkedRecords,
+  listsForLinks,
   validateActivityDestinations,
   validateArchetypeDestination,
   validateDossierDestinations,
   validateInsightDestinations,
   validateRowCellDestinations,
+  type LinkedRecord,
   type LinkValidationIndex,
 } from './linkValidator.ts';
 
@@ -463,4 +467,61 @@ test('names and malformed keys never pass as record identifiers', () => {
   for (const [archetype, key] of bad) {
     assert.equal(opens(archetype, key), false, `${archetype}/${key} should stay plain text`);
   }
+});
+
+test('the lists alone settle a listed member, topic or law, but never an organization', () => {
+  const lists: LinkValidationIndex = {
+    ...makeTestIndex(),
+    memberIds: new Set(['p000197']),
+    topicNames: new Map([['taxation', 'taxation'], ['patents', ''], ['income tax', null]]),
+    popularActs: [],
+  };
+  const settled: LinkedRecord[] = [
+    { archetype: 'member-of-congress', key: 'P000197' },
+    { archetype: 'atlas-concept', key: 'Taxation' },
+    { archetype: 'atlas-concept', key: 'Patents' },
+    { archetype: 'atlas-concept', key: 'Income tax' },
+    { archetype: 'congressional-committee', key: 'hsif00' },
+    { archetype: 'popular-act', key: 'Not A Real Act' },
+  ];
+  const open: LinkedRecord[] = [
+    { archetype: 'member-of-congress', key: 'X999999' },
+    { archetype: 'atlas-concept', key: 'Unlisted subject' },
+    { archetype: 'court', key: 'org:6c6ab6a741ef4ab8' },
+  ];
+  for (const record of settled) assert.ok(isSettledByLists(lists, record), record.key);
+  for (const record of open) assert.ok(!isSettledByLists(lists, record), record.key);
+});
+
+test('a listed name leads to its topic page, to the page of the term, or nowhere', () => {
+  const lists: LinkValidationIndex = {
+    ...makeTestIndex(),
+    topicNames: new Map([['taxation', 'taxation'], ['patents', ''], ['income tax', null]]),
+  };
+  const linkOf = (key: string) => validateArchetypeDestination(lists, 'atlas-concept', key);
+  assert.deepEqual(linkOf('Taxation'), { kind: 'topic', topicId: 'taxation' });
+  assert.deepEqual(linkOf('Patents'), { kind: 'archetype', archetype: 'atlas-concept', key: 'Patents' });
+  assert.deepEqual(linkOf('Income tax'), { kind: 'none' });
+});
+
+test('a link to a law asks for the index of laws, and is plain text without it', () => {
+  const law = { kind: 'archetype', archetype: 'popular-act', key: 'Clean Water Act' } as const;
+  const records = linkedRecords([
+    { id: 't', title: 'T', subtitle: '', columns: [], rows: [{ id: 'a', cells: { act: 'Clean Water Act' }, cellDestinations: { act: law } }] },
+  ]);
+  assert.deepEqual(listsForLinks(records), { withTopicNames: false, withPopularActs: true });
+  assert.deepEqual(listsForLinks([]), { withTopicNames: false, withPopularActs: false });
+  assert.deepEqual(validateArchetypeDestination(makeTestIndex(), 'popular-act', law.key), { kind: 'none' });
+});
+
+test('each linked record is listed once, with those that a cell only names by ID', () => {
+  const member = { kind: 'archetype', archetype: 'member-of-congress', key: 'P000197' } as const;
+  const rows = [
+    { id: 'a', cells: { name: 'Pelosi', company: 'org:0a84630e62b97cf8' }, cellDestinations: { name: member } },
+    { id: 'b', cells: { name: 'Pelosi', company: '119-hr-1' }, rowDestination: member },
+  ];
+  assert.deepEqual(linkedRecords([{ id: 't', title: 'T', subtitle: '', columns: [], rows }]), [
+    { archetype: 'member-of-congress', key: 'P000197' },
+    { archetype: 'corporate-family', key: 'org:0a84630e62b97cf8' },
+  ]);
 });

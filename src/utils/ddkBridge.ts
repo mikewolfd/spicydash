@@ -17,7 +17,7 @@ import {
   DDK_POINTER_URL,
 } from '../config/catalogUrls.ts';
 import { fetchApiJson, type FetchApiJsonOptions } from './api.ts';
-import { escapeCsvCell } from './civicPrimitives.ts';
+import { exactCsvCell, tableForCsv, writeCsv } from './tableCsv.ts';
 import { TtlCache } from './ttlCache.ts';
 
 export { DDK_CATALOG_WEB_URL, DDK_POINTER_URL };
@@ -653,14 +653,10 @@ curl -sL "${DDK_POINTER_URL}" | jq '.iceberg_snapshots[] | select(.table_name ==
 export function exportTableRowsToCsv(
   title: string,
   headers: string[],
-  rows: string[][]
+  rows: (string | number)[][]
 ): string {
   const safeTitle = title.replace(/[^a-z0-9]+/gi, '_').toLowerCase();
-  const headerLine = ['dataset', ...headers].map(escapeCsvCell).join(',');
-  const dataLines = rows.map((r) =>
-    [safeTitle, ...r].map(escapeCsvCell).join(',')
-  );
-  return [headerLine, ...dataLines].join('\n');
+  return writeCsv([['dataset', ...headers], ...rows.map((row) => [safeTitle, ...row])]);
 }
 
 export function exportKeyFigures(insight: Pick<InsightDashboard, 'id' | 'releaseId' | 'stats'>): string {
@@ -668,15 +664,17 @@ export function exportKeyFigures(insight: Pick<InsightDashboard, 'id' | 'release
     insight.id,
     ['Measure', 'Value', 'Unit', 'Explanation', 'Scope', 'Release'],
     insight.stats.map(stat => [
-      stat.label, stat.value, stat.unit ?? '', stat.plainNote, stat.scopeNote ?? '', insight.releaseId ?? '',
+      stat.label,
+      exactCsvCell(stat.value, stat.numericValue),
+      stat.unit ?? (stat.unitKind === 'usd' ? 'US dollars' : ''),
+      stat.plainNote,
+      stat.scopeNote ?? '',
+      insight.releaseId ?? '',
     ])
   );
 }
 
 export function exportVisibleRows(section: DataTableSection, rows: DataTableRow[]): string {
-  return exportTableRowsToCsv(
-    section.id,
-    section.columns.map(col => col.label),
-    rows.map(row => section.columns.map(col => row.cells[col.key] ?? ''))
-  );
+  const { headings, lines } = tableForCsv(section.columns, rows);
+  return exportTableRowsToCsv(section.id, headings, lines);
 }

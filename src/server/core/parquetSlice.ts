@@ -413,10 +413,8 @@ export async function readRowsByRowGroupKey<T extends Record<string, unknown>>(
     const lookup = stripNonDigits
       ? undefined
       : await findLookup(manifest.byTableName[tableName], tableName, keyColumn, columns);
-    if (lookup) {
-      const rows = await readLookupRows(lookup, normalizedKeys, columns);
-      return { rows, totalRows: lookup.totalRows, rowGroupsRead: 0, totalRowGroups: 0 };
-    }
+    const filed = lookup && (await readLookupRows(lookup, normalizedKeys, columns));
+    if (filed) return { rows: filed, totalRows: lookup.totalRows, rowGroupsRead: 0, totalRowGroups: 0 };
     const parts = await openReleaseTableParts(manifest, tableName);
     const totalRows = parts.reduce((sum, p) => sum + Number(p.meta.num_rows), 0);
     const rowGroups = parts.flatMap((p) => p.meta.row_groups ?? []);

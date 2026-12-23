@@ -239,6 +239,37 @@ describe('shared connections', () => {
     assert.match(container.textContent ?? '', /3 strongest of 50 shared connections/);
   });
 
+  it('moves focus to the first connection that "Show more" adds', async () => {
+    const { TracerCorridorsTab } = await import('./TracerCorridorsTab');
+    const links = Array.from({ length: 8 }, (_, i) => link(node(`org:${i}`, `Partner ${i}`), 2, 20));
+    function Tab() {
+      const [showAll, setShowAll] = useState(false);
+      return (
+        <TracerCorridorsTab
+          displayAnchor="Environmental Protection Agency"
+          analysis={analysisOf(links)}
+          analysisLoading={false}
+          corridorItems={links.map((l) => ({ kind: 'corridor', id: l.target.id, link: l }))}
+          allGroupedCorridorCount={links.length}
+          groupedCountByCluster={new Map()}
+          selectedCluster="all"
+          expandedTargetId={null}
+          showAllCorridors={showAll}
+          onSelectCluster={() => undefined}
+          onToggleExpand={() => undefined}
+          onToggleShowAll={() => setShowAll(!showAll)}
+          onSwitchToTrace={() => undefined}
+          onOpenInTracer={() => undefined}
+        />
+      );
+    }
+    const { screen, fireEvent } = await renderNode(<Tab />);
+    fireEvent.click(screen.getByRole('button', { name: 'Show 2 more rows' }));
+    assert.match(document.activeElement?.textContent ?? '', /^Partner 6/);
+    fireEvent.click(screen.getByRole('button', { name: 'Show first 6 rows' }));
+    assert.equal(document.activeElement?.textContent, 'Show 2 more rows');
+  });
+
   it('keeps the group buttons when the chosen group is empty', async () => {
     const { container, screen } = await renderTab({
       items: [],

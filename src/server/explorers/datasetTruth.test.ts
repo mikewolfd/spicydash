@@ -39,6 +39,7 @@ import {
   collectAgencyChanges,
   collectEntityChanges,
 } from './lifecycleExplorer.ts';
+import { exactCsvCell } from '../../utils/tableCsv.ts';
 
 const NO_ORGS = { orgIdByExternalId: new Map<string, string>(), orgMetaById: new Map() } as Pick<
   ExplorerMultiCatalogData,
@@ -59,6 +60,7 @@ describe('budget', () => {
     assert.equal(rows[0].cells.outlays, '$6,273.3B');
     assert.equal(rows[0].cells.deficit, '-$1,375.9B');
     assert.equal(rows[0].cells.revenues, 'Not reported');
+    assert.equal(exactCsvCell(rows[0].cells.outlays, rows[0].sortValues?.outlays), 6_273_261_000_000);
   });
 
   it('names the years that are in the data', () => {

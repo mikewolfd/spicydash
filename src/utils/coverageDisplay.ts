@@ -1,4 +1,5 @@
 import type { CoverageState } from '../types/coverage.ts';
+import type { DataTableSection } from '../types/visualizations.ts';
 
 export interface FormattedCoverageStat {
   displayValue: string;
@@ -93,6 +94,49 @@ export function formatCoverageEmptyMessage(coverage: CoverageState): string {
       return _exhaustive;
     }
   }
+}
+
+type TableRowTotals = Pick<
+  DataTableSection,
+  'rows' | 'totalMatches' | 'coverage' | 'fetchFailed' | 'isSampled' | 'sampleSize' | 'sourceTotalRows'
+>;
+
+/** How many rows a filter on this table looks through, and of how many. Null when the table holds them all. */
+export function findUnsearchedRows(table: TableRowTotals): { loaded: number; total: number } | null {
+  const { rows, totalMatches = 0, coverage, isSampled, sampleSize, sourceTotalRows } = table;
+  const sample = coverage?.state === 'partial_sample' ? coverage : null;
+  const found = Math.max(totalMatches, sample?.matchedInSample ?? 0);
+  if (found > rows.length) return { loaded: rows.length, total: found };
+  // Every row that was found is here, but only part of the source was read
+  if (sample) return { loaded: sample.loadedRows, total: sample.sourceTotalRows };
+  if (isSampled && sampleSize && sourceTotalRows && sampleSize < sourceTotalRows) {
+    return { loaded: sampleSize, total: sourceTotalRows };
+  }
+  return null;
+}
+
+/** The line above a table: how many rows are on screen, and of how many. */
+export function describeTableRowCount(
+  table: TableRowTotals,
+  view: { shown: number; matching: number; isFiltered: boolean }
+): string {
+  const n = (value: number) => value.toLocaleString('en-US');
+  const { coverage } = table;
+  const loaded = table.rows.length;
+  if (table.fetchFailed || coverage?.state === 'failed' || coverage?.state === 'not_loaded') {
+    return 'Couldn’t load';
+  }
+  if (coverage?.state === 'not_covered') return 'Outside source coverage';
+  if (coverage?.state === 'partial_sample' && loaded === 0) {
+    return `Sampled (${n(coverage.loadedRows)} of ${n(coverage.sourceTotalRows)} rows checked)`;
+  }
+  if (view.isFiltered) {
+    return `Showing ${n(view.shown)} of ${n(view.matching)} matching rows (${n(loaded)} searched)`;
+  }
+  if (table.totalMatches && table.totalMatches > loaded) {
+    return `Showing ${n(view.shown)} of ${n(loaded)} loaded rows (${n(table.totalMatches)} in total)`;
+  }
+  return `Showing ${n(view.shown)} of ${n(loaded)} ${loaded === 1 ? 'row' : 'rows'}`;
 }
 
 export type ExplorerSliceOrder = 'first' | 'last' | 'most_recent';

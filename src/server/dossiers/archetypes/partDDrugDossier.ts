@@ -13,7 +13,7 @@ import {
   requireReadableSource,
   type RawDossierRow,
 } from '../dossierHelpers.ts';
-import { NOT_REPORTED } from '../../reportedText.ts';
+import { NOT_REPORTED, reportedAmounts } from '../../reportedText.ts';
 
 const MAX_LISTED_MANUFACTURERS = 5;
 
@@ -204,6 +204,7 @@ export function transformPartDDrugDossier(
             year: drug.year > 0 ? String(drug.year) : '—',
             spending: drug.spendingUsd === null ? NOT_REPORTED : formatUsdCompact(drug.spendingUsd),
           },
+          sortValues: reportedAmounts({ spending: drug.spendingUsd }),
           cellDestinations: {
             brand: {
               kind: 'dashboard',

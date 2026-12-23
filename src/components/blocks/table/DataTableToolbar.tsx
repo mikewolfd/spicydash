@@ -1,6 +1,7 @@
 import { Download, RotateCcw } from 'lucide-react';
 import { useIsPhone } from '../../../hooks/useMediaQuery';
 import type { DataTableSection } from '../../../types/visualizations';
+import { describeTableRowCount } from '../../../utils/coverageDisplay';
 import { Button } from '../../ui/Button';
 import { ControlRow, TextInput } from '../../ui/ControlRow';
 import { SortSelect } from './SortSelect';
@@ -143,9 +144,11 @@ export function DataTableToolbar({
 
       {!showVisual && section.rows.length > 0 && (
         <p role="status" className="font-sans text-xs text-ink-muted">
-          {displayedRowCount < visibleRowCount
-            ? `Showing ${displayedRowCount.toLocaleString('en-US')} of ${visibleRowCount.toLocaleString('en-US')} matching rows (${section.rows.length.toLocaleString('en-US')} total)`
-            : `Showing ${visibleRowCount.toLocaleString('en-US')} of ${section.rows.length.toLocaleString('en-US')} ${section.rows.length === 1 ? 'row' : 'rows'}`}
+          {describeTableRowCount(section, {
+            shown: displayedRowCount,
+            matching: visibleRowCount,
+            isFiltered: hasFilterActive,
+          })}
         </p>
       )}
       {csvStatus && (

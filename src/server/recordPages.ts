@@ -12,10 +12,10 @@ const PREVIEW_ROWS = 20;
 useLookupFiles();
 
 export const recordPages: RecordPages = {
-  buildRecordPage: async (archetype, key) => {
+  buildRecordPage: async (archetype, key, showOpening) => {
     const stopWatching = watchFailedReads();
     try {
-      const dossier = await getArchetypeDossier(archetype, key, 'legal');
+      const dossier = await getArchetypeDossier(archetype, key, 'legal', showOpening);
       const unreadTables = stopWatching();
       return unreadTables.length > 0 ? { ...dossier, unreadTables } : dossier;
     } finally {

@@ -3,7 +3,7 @@ import type {
   EntityArchetypeId,
   RollupMode,
 } from '../../types/navigation.ts';
-import type { LiveArchetypeDossier } from '../../types/entities.ts';
+import type { LiveArchetypeDossier, ShowOpening } from '../../types/entities.ts';
 import { isPlaceholderEntityKey } from '../../utils/civicPrimitives.ts';
 import { isDirectoryRecordType, judgeRecordKey } from './exactEntityIds.ts';
 import { personPageKey } from '../directory.ts';
@@ -15,7 +15,7 @@ import {
   type ArchetypeDossierContext,
 } from './dossierContext.ts';
 import type { SpecializedDossierBuilder } from './dossierHelpers.ts';
-import { linkedKeys, validateDossierDestinations } from './linkValidator.ts';
+import { isSettledByLists, linkedRecords, listsForLinks, validateDossierDestinations } from './linkValidator.ts';
 import { buildAtlasConceptDossier } from './archetypes/atlasConceptDossier.ts';
 import { buildBillDiffDossier } from './archetypes/billDiffDossier.ts';
 import { buildCourtCaseDossier } from './archetypes/courtCaseDossier.ts';
@@ -56,26 +56,36 @@ function withSpecializedFallback(
   specializedBuilder: SpecializedDossierBuilder
 ): ArchetypeDossierBuilder {
   return async (ctx) => {
-    const specialized = await specializedBuilder(ctx.spec, ctx.key, ctx.rollupMode);
+    const specialized = await specializedBuilder(ctx.spec, ctx.key, ctx.rollupMode, ctx.showOpening);
     return specialized ? addConnections(ctx, specialized) : buildEntityGraphDossier(ctx);
   };
 }
 
-/** For record types that never appear in the relationship graph: no match means not found. */
-function withNotFound(specializedBuilder: SpecializedDossierBuilder): ArchetypeDossierBuilder {
-  return async (ctx) => {
-    const specialized = await specializedBuilder(ctx.spec, ctx.key, ctx.rollupMode);
-    return specialized
-      ? addConnections(ctx, specialized)
-      : buildNotFoundDossier(ctx.spec, ctx.key, ctx.rollupMode);
-  };
+/**
+ * Records outside the directory of people and organizations. Their pages have no relationships and
+ * need the directory's lists only to check links, so they are read without waiting for those lists.
+ */
+export const STANDALONE_RECORDS = {
+  'healthcare-provider': buildHealthcareProviderDossier,
+  'foreign-principal': buildForeignPrincipalDossier,
+  'bill-diff': buildBillDiffDossier,
+  'federal-rule': buildFederalRuleDossier,
+  'court-case': buildCourtCaseDossier,
+  'hearing-video': buildHearingVideoDossier,
+  'place-district': buildPlaceDistrictDossier,
+} satisfies Partial<Record<EntityArchetypeId, SpecializedDossierBuilder>>;
+
+type StandaloneRecordType = keyof typeof STANDALONE_RECORDS;
+
+function isStandaloneRecordType(archetype: EntityArchetypeId): archetype is StandaloneRecordType {
+  return archetype in STANDALONE_RECORDS;
 }
 
-export const DOSSIER_REGISTRY: Record<EntityArchetypeId, ArchetypeDossierBuilder> = {
-  // Engine A: People (6)
+export const DIRECTORY_RECORDS: Record<Exclude<EntityArchetypeId, StandaloneRecordType>, ArchetypeDossierBuilder> = {
+  // Engine A: People
   'member-of-congress': (ctx) =>
-    withSpecializedFallback((spec, key, rollupMode) =>
-      buildMemberOfCongressDossier(spec, key, rollupMode, ctx.data.people.byExternal.get(key.toLowerCase())?.terms)
+    withSpecializedFallback((spec, key, rollupMode, showOpening) =>
+      buildMemberOfCongressDossier(spec, key, rollupMode, showOpening, ctx.data.people.byExternal.get(key.toLowerCase()))
     )(ctx),
   'federal-judge': (ctx) => {
     const key = judgeRecordKey(ctx.data, ctx.key) ?? ctx.key;
@@ -84,36 +94,40 @@ export const DOSSIER_REGISTRY: Record<EntityArchetypeId, ArchetypeDossierBuilder
   'executive-official': buildEntityGraphDossier,
   'lobbyist-witness': buildEntityGraphDossier,
   'corporate-insider': buildEntityGraphDossier,
-  'healthcare-provider': withNotFound(buildHealthcareProviderDossier),
 
-  // Engine B: Organizations & Institutions (7)
+  // Engine B: Organizations & Institutions
   'corporate-family': buildEntityGraphDossier,
   'nonprofit-527': withSpecializedFallback(buildNonprofit527Dossier),
   'pac-committee': buildEntityGraphDossier,
   'hospital-research': withSpecializedFallback(buildHospitalResearchDossier),
   'federal-agency': loadAgencyDossier,
-  'foreign-principal': withNotFound(buildForeignPrincipalDossier),
   'congressional-committee': buildEntityGraphDossier,
 
-  // Engine C: Legal, Policy & Concepts (8)
+  // Engine C: Legal, Policy & Concepts
   'popular-act': buildPopularActDossier,
   'usc-section': buildPopularActDossier,
-  'bill-diff': withNotFound(buildBillDiffDossier),
-  'federal-rule': withNotFound(buildFederalRuleDossier),
   'executive-order': buildExecutiveOrderDossier,
-  'court-case': withNotFound(buildCourtCaseDossier),
   court: buildEntityGraphDossier,
-  'hearing-video': withNotFound(buildHearingVideoDossier),
   'atlas-concept': buildAtlasConceptDossier,
-
-  // Engine D: Geography (1)
-  'place-district': withNotFound(buildPlaceDistrictDossier),
 };
+
+/**
+ * Turns links to records we do not have into plain text. Whole lists settle most links; each of
+ * the rest costs two files of about 20 KB, and a bill can name 900 subjects and cosponsors.
+ */
+async function validateLinks(dossier: LiveArchetypeDossier): Promise<LiveArchetypeDossier> {
+  const records = linkedRecords(dossier.tables);
+  const needed = listsForLinks(records);
+  const lists = await loadDirectory(needed);
+  const linked = records.filter((record) => !isSettledByLists(lists, record)).map(({ key }) => key);
+  return validateDossierDestinations(linked.length > 0 ? await loadDirectory({ ...needed, linked }) : lists, dossier);
+}
 
 export async function getArchetypeDossier(
   archetype: EntityArchetypeId,
   rawKey: string,
-  rollupMode: RollupMode = 'parent'
+  rollupMode: RollupMode = 'parent',
+  showOpening?: ShowOpening
 ): Promise<LiveArchetypeDossier> {
   const spec = findArchetypeSpec(archetype);
   if (!spec) {
@@ -123,10 +137,20 @@ export async function getArchetypeDossier(
   if (!key || isPlaceholderEntityKey(key)) {
     return buildNotFoundDossier(spec, key, rollupMode);
   }
-  const data = await loadDirectory({ about: isDirectoryRecordType(archetype) || archetype === 'atlas-concept' ? [key] : [] });
-  const person = data.people.byId.get(key.toLowerCase());
-  const pageKey = person && personPageKey(person);
-  if (pageKey && pageKey !== person.id) return getArchetypeDossier('member-of-congress', pageKey, rollupMode);
-  const dossier = await DOSSIER_REGISTRY[archetype]({ spec, archetype, key, rollupMode, data });
-  return validateDossierDestinations(await loadDirectory({ linked: linkedKeys(dossier.tables) }), dossier);
+  let dossier: LiveArchetypeDossier;
+  if (isStandaloneRecordType(archetype)) {
+    const build: SpecializedDossierBuilder = STANDALONE_RECORDS[archetype];
+    dossier = (await build(spec, key, rollupMode, showOpening)) ?? buildNotFoundDossier(spec, key, rollupMode);
+  } else {
+    const data = await loadDirectory({ about: isDirectoryRecordType(archetype) || archetype === 'atlas-concept' ? [key] : [] });
+    const person = data.people.byId.get(key.toLowerCase());
+    const pageKey = person && personPageKey(person);
+    if (pageKey && pageKey !== person.id) {
+      return getArchetypeDossier('member-of-congress', pageKey, rollupMode, showOpening);
+    }
+    dossier = await DIRECTORY_RECORDS[archetype]({ spec, archetype, key, rollupMode, data, showOpening });
+  }
+  // Every record can show its heading while the links are checked. A topic opens another page.
+  if (!dossier.notFound && !dossier.topicSlug) showOpening?.(dossier);
+  return validateLinks(dossier);
 }

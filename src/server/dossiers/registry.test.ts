@@ -2,12 +2,12 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { ALL_ARCHETYPES } from '../../data/archetypeRegistry.ts';
 import { parseAppHashRoute } from '../../utils/destinationModel.ts';
-import { DOSSIER_REGISTRY } from './registry.ts';
+import { DIRECTORY_RECORDS, STANDALONE_RECORDS } from './registry.ts';
 
 test('P1 every server record type parses as a valid frontend route', () => {
-  const registryIds = Object.keys(DOSSIER_REGISTRY);
+  const registryIds = Object.keys({ ...DIRECTORY_RECORDS, ...STANDALONE_RECORDS });
   const specIds = ALL_ARCHETYPES.map((a) => a.id);
-  assert.ok(registryIds.includes('court'), 'DOSSIER_REGISTRY must include court');
+  assert.ok(registryIds.includes('court'), 'The registry must include court');
   assert.ok(specIds.includes('court'), 'ALL_ARCHETYPES must include court');
 
   for (const id of new Set([...registryIds, ...specIds])) {

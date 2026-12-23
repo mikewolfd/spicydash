@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { BookOpen, Building2, ScrollText } from 'lucide-react';
 import type {
   ExecutiveOrderDocumentContent,
@@ -7,9 +7,9 @@ import type {
 import { splitExecutiveOrderReferences } from '../../../utils/executiveOrderParser';
 import { composeOfficialSourceLink } from '../../../utils/officialUrlComposer';
 import { CivicLink } from '../../CivicLink';
-import { Button } from '../../ui/Button';
 import { Card } from '../../ui/Card';
 import { ExternalLink } from '../../ui/ExternalLink';
+import { ShowMore } from '../../ui/ShowMore';
 import { StatusBadge, type StatusTone } from '../../ui/StatusBadge';
 
 function getRelationTone(relation: ExecutiveOrderReferenceItem['relation']): StatusTone {
@@ -33,6 +33,7 @@ function getRelationTone(relation: ExecutiveOrderReferenceItem['relation']): Sta
 }
 
 const INITIAL_ORDERS = 12;
+const INITIAL_CITATIONS = 3;
 
 const LIST_HEADING_CLASS = 'flex items-center gap-1.5 text-xs font-semibold text-ink-secondary';
 
@@ -44,10 +45,10 @@ function OrderReferenceList({
   heading: string;
   orders: ExecutiveOrderReferenceItem[];
 }) {
-  const [showAll, setShowAll] = useState(false);
+  const listId = useId();
+  const [visibleCount, setVisibleCount] = useState(INITIAL_ORDERS);
   if (orders.length === 0) return null;
-  const visible = showAll ? orders : orders.slice(0, INITIAL_ORDERS);
-  const hiddenCount = orders.length - INITIAL_ORDERS;
+  const visible = orders.slice(0, visibleCount);
   return (
     <div>
       <h3 className={LIST_HEADING_CLASS}>
@@ -56,7 +57,7 @@ function OrderReferenceList({
           {heading} ({orders.length})
         </span>
       </h3>
-      <ul className="mt-2.5 space-y-2">
+      <ul id={listId} className="mt-2.5 space-y-2">
         {visible.map((ref) => (
           <li key={`${ref.eoNumber}-${ref.relation}`}>
             <div className="rounded-md border border-line bg-paper px-3 py-2">
@@ -79,15 +80,17 @@ function OrderReferenceList({
           </li>
         ))}
       </ul>
-      {hiddenCount > 0 && (
-        <div className="mt-2.5">
-          <Button variant="secondary" size="compact" onClick={() => setShowAll((v) => !v)}>
-            {showAll
-              ? `Show first ${INITIAL_ORDERS} orders`
-              : `Show ${hiddenCount} more ${hiddenCount === 1 ? 'order' : 'orders'}`}
-          </Button>
-        </div>
-      )}
+      <ShowMore
+        listId={listId}
+        shown={visible.length}
+        total={orders.length}
+        initial={INITIAL_ORDERS}
+        noun={['order', 'orders']}
+        listName={heading}
+        onChange={setVisibleCount}
+        size="compact"
+        className="mt-2.5"
+      />
     </div>
   );
 }
@@ -106,11 +109,9 @@ export interface EoReferencesSectionProps {
 }
 
 export function EoReferencesSection({ content, orderNumber }: EoReferencesSectionProps) {
-  const [showAllStatutes, setShowAllStatutes] = useState(false);
-  const visibleStatutes =
-    showAllStatutes || content.citedStatutes.length <= 3
-      ? content.citedStatutes
-      : content.citedStatutes.slice(0, 3);
+  const citationsId = useId();
+  const [citationCount, setCitationCount] = useState(INITIAL_CITATIONS);
+  const visibleStatutes = content.citedStatutes.slice(0, citationCount);
   const { mentioned, later } = splitExecutiveOrderReferences(content.referencedOrders, orderNumber);
   const refGroupCount = [
     content.mentionedAgencies.length > 0,
@@ -176,7 +177,7 @@ export function EoReferencesSection({ content, orderNumber }: EoReferencesSectio
               <BookOpen className="h-4 w-4 text-link shrink-0" aria-hidden="true" />
               <span>Statutes and rules cited ({content.citedStatutes.length})</span>
             </h3>
-            <ul className="mt-2.5 space-y-2">
+            <ul id={citationsId} className="mt-2.5 space-y-2">
               {visibleStatutes.map((cit) => {
                 const official = composeOfficialSourceLink(cit);
                 return (
@@ -199,19 +200,16 @@ export function EoReferencesSection({ content, orderNumber }: EoReferencesSectio
                 );
               })}
             </ul>
-            {content.citedStatutes.length > 3 && (
-              <div className="mt-2.5">
-                <Button
-                  variant="secondary"
-                  size="compact"
-                  onClick={() => setShowAllStatutes((v) => !v)}
-                >
-                  {showAllStatutes
-                    ? 'Show first 3 citations'
-                    : `Show ${content.citedStatutes.length - 3} more citations`}
-                </Button>
-              </div>
-            )}
+            <ShowMore
+              listId={citationsId}
+              shown={visibleStatutes.length}
+              total={content.citedStatutes.length}
+              initial={INITIAL_CITATIONS}
+              noun={['citation', 'citations']}
+              onChange={setCitationCount}
+              size="compact"
+              className="mt-2.5"
+            />
           </div>
         )}
       </div>

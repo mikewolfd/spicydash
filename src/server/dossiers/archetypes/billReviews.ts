@@ -5,6 +5,12 @@ import { formatAdministrationTag } from '../../../utils/civicLabelFormatters.ts'
 import { dossierIsoDay, stripDossierHtml, type RawDossierRow } from '../dossierHelpers.ts';
 import { isUnreadCoverage } from '../reportedValues.ts';
 
+export const BILL_COST_ESTIMATE_COLUMNS = ['bill_id', 'publication_id', 'pub_date', 'title', 'description'];
+export const BILL_POLICY_LINK_COLUMNS = ['bill_id', 'statement_id'];
+export const POLICY_STATEMENT_COLUMNS = [
+  'statement_id', 'administration', 'document_title', 'date_issued', 'archived_pdf_url',
+];
+
 /** Who examined a bill before it was voted on: committees, the budget office and the White House. */
 export interface BillReviewRows {
   committees: RawDossierRow[];

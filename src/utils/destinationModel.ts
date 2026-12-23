@@ -34,6 +34,7 @@ export type ParsedAppRoute =
     }
   | { kind: 'insight'; insightId: string; explorer?: ExplorerRequest }
   | { kind: 'topic'; topicId: string }
+  | { kind: 'about' }
   | { kind: 'sources' }
   | { kind: 'source'; sourceId: string }
   | {
@@ -171,6 +172,8 @@ export function buildAppRouteHash(route: ParsedAppRoute): string {
       );
     case 'topic':
       return `#/topic/${encodeURIComponent(route.topicId)}`;
+    case 'about':
+      return '#/about';
     case 'sources':
       return '#/sources';
     case 'source':
@@ -315,6 +318,8 @@ function parseRoutePath(segments: string[], params: URLSearchParams): ParsedAppR
       const topicId = decodeSegment(segments[1] ?? '')?.trim();
       return topicId ? { kind: 'topic', topicId } : null;
     }
+    case 'about':
+      return isIndexPage ? { kind: 'about' } : null;
     case 'sources':
       return isIndexPage ? { kind: 'sources' } : null;
     case 'source': {

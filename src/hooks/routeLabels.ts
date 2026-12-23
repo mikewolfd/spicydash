@@ -58,6 +58,9 @@ export function resolveDocumentTitle(
     case 'topic':
       name = resolveTopicName(view.topicId, topicsById, overrides.pageTitle);
       break;
+    case 'about':
+      name = 'About';
+      break;
     case 'sources':
       name = 'Sources';
       break;
@@ -104,6 +107,8 @@ export function resolveBackLabel(
       const name = pageTitle ?? topicsById.get(prev.topicId)?.name;
       return name ? backTo(name) : 'Back to previous topic';
     }
+    case 'about':
+      return backTo('About');
     case 'sources':
       return 'Back to sources';
     case 'source': {

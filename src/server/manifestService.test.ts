@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, it, mock } from 'node:test';
+import { forgetSiteFiles } from '../utils/siteData.ts';
+import { useLookupFiles } from './core/lookupFiles.ts';
 import {
   getCatalogManifest,
   readParquetTable,
@@ -79,6 +81,33 @@ describe('catalog manifest during an outage', () => {
       getCatalogManifest(`https://data.spicygov.ai/${name}/current.json`, false, catalog.fetchOptions);
     assert.equal((await get('undated', undated)).updatedDate, '');
     assert.equal((await get('dated', dated)).updatedDate, 'Dec 21, 2026');
+  });
+});
+
+describe('the table list that the build keeps', () => {
+  const originalFetch = globalThis.fetch;
+  afterEach(() => {
+    globalThis.fetch = originalFetch;
+  });
+
+  it('replaces the manifest in the browser, only while the catalog still points to that manifest', async () => {
+    const open = (name: string, { fetchOptions }: ReturnType<typeof fakeCatalog>) =>
+      getCatalogManifest(`https://data.spicygov.ai/${name}/current.json`, false, fetchOptions);
+    const full = await open('built', fakeCatalog());
+    useLookupFiles();
+    const visit = async (name: string, published: CatalogManifestCache | undefined) => {
+      forgetSiteFiles();
+      globalThis.fetch = (async () =>
+        published ? Response.json(published) : new Response('', { status: 404 })) as typeof fetch;
+      const catalog = fakeCatalog();
+      const manifest = await open(name, catalog);
+      return { requests: catalog.state.requests, manifest: { ...manifest, fetchedAt: full.fetchedAt } };
+    };
+
+    assert.deepEqual(await visit('same', full), { requests: 1, manifest: full });
+    const older = { ...full, manifestUrl: 'https://data.spicygov.ai/older/manifest.json', byTableName: {} };
+    assert.deepEqual(await visit('newer', older), { requests: 2, manifest: full });
+    assert.deepEqual(await visit('no-list', undefined), { requests: 2, manifest: full });
   });
 });
 

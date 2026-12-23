@@ -5,7 +5,7 @@ import {
   parseDossierSortableDate,
   stripDossierHtml,
 } from './dossierHelpers.ts';
-import { DOSSIER_REGISTRY } from './registry.ts';
+import { DIRECTORY_RECORDS, STANDALONE_RECORDS } from './registry.ts';
 import { assemblePopularActDossier } from './archetypes/popularActDossier.ts';
 import {
   assembleExecutiveOrderDossier,
@@ -39,6 +39,10 @@ import { transformPlaceDistrictDossier } from './archetypes/placeDistrictDossier
 import { transformFederalRuleDossier } from './archetypes/federalRuleDossier.ts';
 import { transformPacCommitteeEnrichment } from './archetypes/pacCommitteeDossier.ts';
 import { transformCorporateFamilyEnrichment } from './archetypes/corporateFamilyEnricher.ts';
+import { buildMemberCampaignMoney } from './archetypes/memberCampaignMoney.ts';
+import { transformPartDDrugDossier } from './archetypes/partDDrugDossier.ts';
+import { buildTopicTables } from '../crsTopicTables.ts';
+import { tableForCsv } from '../../utils/tableCsv.ts';
 
 const specById = (id: string) => {
   const found = ALL_ARCHETYPES.find((a) => a.id === id);
@@ -46,8 +50,8 @@ const specById = (id: string) => {
   return found;
 };
 
-test('DOSSIER_REGISTRY covers all 22 entity archetype IDs', () => {
-  const keys = Object.keys(DOSSIER_REGISTRY).sort();
+test('every record type is built in exactly one way', () => {
+  const keys = [...Object.keys(DIRECTORY_RECORDS), ...Object.keys(STANDALONE_RECORDS)].sort();
   const expected = ALL_ARCHETYPES.map((a) => a.id).sort();
   assert.deepEqual(keys, expected);
 });
@@ -433,3 +437,48 @@ test('placeholder entity keys never resolve to a federal-rule profile', async ()
   assert.equal(real.key, '2060-AV01');
 });
 
+test('every money column on a record or topic page downloads full amounts', () => {
+  const amount = 12_345_678.9;
+  const failed = { state: 'failed' as const };
+  const total = { firmIncomeUsd: amount, inHouseExpensesUsd: amount, filings: 2 };
+  const tables = [
+    ...(transformHealthcareProviderDossier(
+      specById('healthcare-provider'), '1234567890', 'legal',
+      [{ npi: '1234567890', medicare_payment_usd: amount }],
+      [{ npi: '1234567890', general_amount_usd: amount, research_amount_usd: amount, associated_research_amount_usd: amount }]
+    )?.tables ?? []),
+    ...transformNonprofit527Dossier(
+      specById('nonprofit-527'), 'legal', { ein: '123456789' },
+      [{ ein: '123456789', total_sched_a: amount, total_sched_b: amount }],
+      [{ ein: '123456789', contribution_amount: amount }],
+      [{ ein: '123456789', expenditure_amount: amount }]
+    ).tables,
+    ...(transformHospitalResearchDossier(
+      specById('hospital-research'), '050001', 'legal', [{ ccn: '050001' }],
+      [{ ccn: '050001', measure: 'total_costs', unit: '$', value: amount }]
+    )?.tables ?? []),
+    ...transformPacCommitteeEnrichment(
+      { name: 'Future Forward', fecCommitteeId: 'C00669259' },
+      [{ spender_id: 'C00669259', support_oppose: 'S', total: String(amount), source_cycle: '2024' }],
+      [{ entity_id: 'C00669259', receipts: amount, disbursements: amount, cash_on_hand: amount, debts_owed: amount }]
+    ).tables,
+    ...transformCorporateFamilyEnrichment(
+      { name: 'Boeing Co.', secCik: '0000012927', uei: 'NU2UC8MX6NK1' }, [],
+      [{ recipient_uei: 'NU2UC8MX6NK1', federal_action_obligation: amount }], []
+    ).tables,
+    ...buildMemberCampaignMoney(
+      [{ entity_id: 'C1', receipts: amount, disbursements: amount, cash_on_hand: amount }],
+      { state: 'complete', count: 1 }
+    ).tables,
+    ...(transformPartDDrugDossier(specById('atlas-concept'), 'humira', 'legal', [
+      { brand_name: 'Humira', aggregation_level: 'all_manufacturers', benefit_year: '2024', total_spending_usd: amount },
+    ])?.tables ?? []),
+    ...buildTopicTables('Health', {
+      rules: failed, reviews: failed, reports: failed,
+      lobbying: { state: 'loaded', total, issues: [{ ...total, code: 'HCR', title: 'Health' }], periodStart: '', periodEnd: '' },
+    }, [], '2026-12-23'),
+  ];
+  const headings = tables.flatMap((table) => tableForCsv(table.columns, table.rows).headings);
+  assert.deepEqual(headings.filter((heading) => heading.includes('(rounded)')), []);
+  assert.equal(headings.filter((heading) => heading.includes('(US dollars)')).length, 24);
+});

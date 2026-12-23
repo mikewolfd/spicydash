@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { DASHBOARD_DIRECTORY_26 } from '../data/dashboardDirectory';
+import { REPORT_MISTAKE_URL, SITE_INDEPENDENCE_NOTE, SITE_NAME } from '../data/siteName';
 import type { StaleDataNotice } from '../types/navigation';
 import { installTestDom, mockJsonResponse, uninstallTestDom } from '../test/domSetup';
 
@@ -204,6 +205,25 @@ describe('App', () => {
     for (const bar of document.querySelectorAll('[data-topic-bar="true"]')) {
       assert.ok(!bar.className.split(' ').includes('hidden'));
     }
+  });
+
+  it('opens an About page from the footer that says the same as the footer', async () => {
+    const { within } = await import('@testing-library/react');
+    const screen = await openApp('#/about');
+    // The loading placeholder has the same heading, so this waits for a link of the page itself.
+    await screen.findByRole('link', { name: 'Sources page' });
+    assert.ok(screen.getByRole('heading', { level: 1, name: 'About' }));
+    assert.equal(document.title, `About · ${SITE_NAME}`);
+    const footer = screen.getByRole('contentinfo');
+    const about = screen.getByRole('main');
+    assert.equal(within(footer).getByRole('link', { name: 'About' }).getAttribute('href'), '#/about');
+    for (const part of [about, footer]) {
+      assert.ok(part.textContent?.includes(SITE_INDEPENDENCE_NOTE));
+      const report = within(part).getByRole('link', { name: /^Report a mistake/ });
+      assert.equal(report.getAttribute('href'), REPORT_MISTAKE_URL);
+    }
+    assert.equal(within(about).getByRole('link', { name: 'Sources page' }).getAttribute('href'), '#/sources');
+    assert.ok(!document.querySelector('header [aria-current="page"]'));
   });
 
   it('never shows the release hash, in text or in a tooltip', async () => {

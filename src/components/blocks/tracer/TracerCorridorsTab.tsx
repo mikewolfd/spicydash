@@ -1,12 +1,13 @@
+import { useId } from 'react';
 import type {
   GraphNeighborhoodAnalysis,
   NetworkClusterId,
 } from '../../../types/graph';
 import type { CorridorDisplayItem } from '../../../utils/corridorGrouping';
 import { AsyncState } from '../../ui/AsyncState';
-import { Button } from '../../ui/Button';
 import { CardWell } from '../../ui/Card';
 import { FilterChip } from '../../ui/FilterChip';
+import { ShowMore } from '../../ui/ShowMore';
 import { TracerCorridorCard } from './TracerCorridorCard';
 
 const INITIAL_ROWS = 6;
@@ -52,6 +53,8 @@ export function TracerCorridorsTab({
   onSwitchToTrace,
   onOpenInTracer,
 }: TracerCorridorsTabProps) {
+  const listId = useId();
+  const visibleItems = showAllCorridors ? corridorItems : corridorItems.slice(0, INITIAL_ROWS);
   const listedCount = analysis?.strongestLinks.length ?? 0;
   const partnerCount = Math.max(analysis?.summary.weightedPartnersCount ?? 0, listedCount);
   const isTopSlice = partnerCount > listedCount;
@@ -130,39 +133,35 @@ export function TracerCorridorsTab({
               None of the shared connections listed for {displayAnchor} are in this group. Choose “All groups” to see them.
             </CardWell>
           ) : (
-            <div className="divide-y divide-line-subtle rounded-md border border-line bg-paper">
-              {(showAllCorridors ? corridorItems : corridorItems.slice(0, INITIAL_ROWS)).map(
-                (item) => {
-                  const itemId =
-                    item.kind === 'shared-connector'
-                      ? item.id
-                      : item.link.target.id;
-                  return (
-                    <TracerCorridorCard
-                      key={itemId}
-                      item={item}
-                      displayAnchor={displayAnchor}
-                      destinations={analysis.destinations}
-                      maxConnectorCount={maxConnectorCount}
-                      isExpanded={expandedTargetId === itemId}
-                      onToggleExpand={() => onToggleExpand(itemId)}
-                      onOpenInTracer={onOpenInTracer}
-                    />
-                  );
-                }
-              )}
+            <div id={listId} className="divide-y divide-line-subtle rounded-md border border-line bg-paper">
+              {visibleItems.map((item) => {
+                const itemId = item.kind === 'shared-connector' ? item.id : item.link.target.id;
+                return (
+                  <TracerCorridorCard
+                    key={itemId}
+                    item={item}
+                    displayAnchor={displayAnchor}
+                    destinations={analysis.destinations}
+                    maxConnectorCount={maxConnectorCount}
+                    isExpanded={expandedTargetId === itemId}
+                    onToggleExpand={() => onToggleExpand(itemId)}
+                    onOpenInTracer={onOpenInTracer}
+                  />
+                );
+              })}
             </div>
           )}
 
-          {corridorItems.length > INITIAL_ROWS && (
-            <div className="mt-2.5">
-              <Button variant="ghost" size="compact" onClick={onToggleShowAll}>
-                {showAllCorridors
-                  ? `Show first ${INITIAL_ROWS} rows`
-                  : `Show ${corridorItems.length - INITIAL_ROWS} more ${corridorItems.length - INITIAL_ROWS === 1 ? 'row' : 'rows'}`}
-              </Button>
-            </div>
-          )}
+          <ShowMore
+            listId={listId}
+            shown={visibleItems.length}
+            total={corridorItems.length}
+            initial={INITIAL_ROWS}
+            noun={['row', 'rows']}
+            onChange={onToggleShowAll}
+            size="compact"
+            className="mt-2.5"
+          />
 
           <p className="mt-2.5 text-xs leading-relaxed text-ink-muted">
             Bar length is the number of shared connectors. Ranked by how many specific people or organizations connect both sides, giving more weight to focused connectors and skipping broad shared institutions with more than{' '}
