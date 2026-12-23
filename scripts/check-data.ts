@@ -1,7 +1,9 @@
 /**
  * Data-truth gate (`npx tsx scripts/check-data.ts`).
  *
- * Asks the server's own functions for about 50 figures and links, covering every record
+ * Needs a complete build in dist/, and a release that is still current.
+ *
+ * Asks the site, the way its pages do, for about 50 figures and links, covering every record
  * type and the main dashboards, and compares each with a value computed separately from
  * the source tables (scripts/dataTruthCases.ts). Nothing is typed in: when the catalog
  * publishes a new release, both sides move together.
@@ -16,12 +18,15 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ALL_ARCHETYPES } from '../src/data/archetypeRegistry.ts';
-import { getBillPublisherSummary } from '../src/server/dossiers/archetypes/billDiffDossier.ts';
-import { getArchetypeDossier } from '../src/server/dossiers/registry.ts';
-import { queryDashboardExplorer } from '../src/server/explorers/explorerService.ts';
-import { getCrsTopicBriefing } from '../src/server/crsTopicService.ts';
-import { getAllLiveInsights, getLiveInsightById } from '../src/server/liveInsightsService.ts';
 import { getLiveManifest } from '../src/server/manifestService.ts';
+import type {
+  DashboardExploreResponse,
+  InsightDashboard,
+  LiveArchetypeDossier,
+  TopicBriefingPayload,
+} from '../src/types/entities.ts';
+import { fetchBillPublisherSummary } from '../src/utils/multiCatalogClient.ts';
+import { askSite, startSiteTarget } from './checkSite.ts';
 import { compareWithSource } from './dataTruth.ts';
 import {
   countRecordsOfEmptyTypes,
@@ -48,24 +53,26 @@ export function listDashboards(all: { insights: Array<{ id: string }>; failedIds
   return [...all.insights.map((i) => i.id), ...(all.failedIds ?? []).map((id) => `${id} (failed to build)`)];
 }
 
-function openSite(): SiteView {
-  const record = once((id) => {
-    const [archetype, ...key] = id.split('\u0000');
-    return getArchetypeDossier(archetype as Parameters<typeof getArchetypeDossier>[0], key.join('\u0000'), 'parent');
-  });
-  const dashboard = once(async (slug) => (await getLiveInsightById(slug)).insight);
+function openSite(baseUrl: string): SiteView {
+  const ask = askSite(baseUrl);
+  const load = once(async (question) => (await ask<unknown>(question)).body);
+  const page = <T>(question: string) => load(question) as Promise<T | null>;
   return {
-    record: (archetype, key) => record(`${archetype}\u0000${key}`),
-    dashboard,
-    allDashboards: async () => listDashboards(await getAllLiveInsights()),
-    billSummary: async (key) => (await getBillPublisherSummary(key)).summaryText,
+    record: (archetype, key) => page<LiveArchetypeDossier>(`/entities/${archetype}/${encodeURIComponent(key)}`),
+    dashboard: async (slug) => {
+      const answer = await page<{ insight: InsightDashboard }>(`/insights/${slug}`);
+      if (!answer) throw new Error(`The site has no dashboard ${slug}`);
+      return answer.insight;
+    },
+    allDashboards: async () => listDashboards((await page<Parameters<typeof listDashboards>[0]>('/insights')) ?? { insights: [] }),
+    billSummary: fetchBillPublisherSummary,
     topicFigure: async (slug, label) => {
-      const stat = (await getCrsTopicBriefing(slug))?.stats.find((s) => label.test(s.label));
+      const stat = (await page<Pick<TopicBriefingPayload, 'stats'>>(`/topics/${slug}`))?.stats.find((s) => label.test(s.label));
       return stat ? { kind: 'figure', text: stat.value, numericValue: stat.numericValue } : null;
     },
     recordTableTotal: async (slug, tab) => {
-      const table = await queryDashboardExplorer({ insightId: slug, query: '', filter: 'all', tab, dir: 'desc', page: 1, pageSize: 10 });
-      return { kind: 'figure', text: String(table.totalRows) };
+      const table = await page<DashboardExploreResponse>(`/insights/${slug}/explore${tab ? `?tab=${tab}` : ''}`);
+      return table ? { kind: 'figure', text: String(table.totalRows) } : null;
     },
   };
 }
@@ -126,7 +133,8 @@ export function selectTruthCases(cases: TruthCase[], argv: string[]): TruthCase[
 
 async function runDataGateCli(): Promise<void> {
   const cases = selectTruthCases(TRUTH_CASES, process.argv.slice(2));
-  const site = openSite();
+  const target = await startSiteTarget();
+  const site = openSite(target.baseUrl);
   const source = openSource();
   const before: SourceTables = await openSourceTables('spicygov');
   const failures = findUncoveredRecordTypes(TRUTH_CASES, ALL_ARCHETYPES.map((a) => a.id)).map(

@@ -104,9 +104,12 @@ async function buildExplorers(files: SiteFiles, page: PageBuilder): Promise<void
     await page(`explore/${insightId}`, async () => {
       const opened = await loadPublishedExplorer(insightId);
       const first: ExplorerFirstPages = { defaultTab: opened.activeTab, tabs: {} };
-      const tabs = [...new Set([opened.activeTab, ...(opened.tabs ?? []).map((tab) => tab.id)])];
-      for (const tab of tabs) {
-        const table = tab === opened.activeTab ? opened : await loadPublishedExplorer(insightId, tab);
+      const tables = new Map([[opened.activeTab, opened]]);
+      for (const { id } of opened.tabs ?? []) {
+        if (!tables.has(id)) tables.set(id, await loadPublishedExplorer(insightId, id));
+      }
+      // Written once all have loaded, because a second attempt starts from the first tab.
+      for (const [tab, table] of tables) {
         await files.addPage(`explore/${insightId}/${tab}`, table);
         first.tabs[tab] = pageOfExplorer(table, { insightId, tab, pageSize: EXPLORER_PAGE_SIZE });
       }

@@ -1,8 +1,6 @@
-import { parquetReadObjects } from 'hyparquet';
-import { compressors } from 'hyparquet-compressors';
 import { asString, formatIsoDate, sanitizeExternalUrl } from '../utils/civicPrimitives.ts';
 import { TtlCache } from '../utils/ttlCache.ts';
-import { openReleaseTableParts } from './core/parquetSlice.ts';
+import { scanReleaseTable } from './core/parquetSlice.ts';
 import type { CatalogManifestCache } from './manifestService.ts';
 
 const RULES_TABLE = 'federal_register_documents';
@@ -154,18 +152,13 @@ const RULE_INDEX_CACHE = new TtlCache<RegisterRuleIndex>({ ttlMs: 60 * 60 * 1000
 async function readRuleIndex(manifest: CatalogManifestCache, today: string): Promise<RegisterRuleIndex> {
   const detailFrom = `${Number(today.slice(0, 4)) - DETAIL_YEARS}${today.slice(4)}`;
   const builder = createRuleIndexBuilder(detailFrom);
-  for (const { file, meta } of await openReleaseTableParts(manifest, RULES_TABLE)) {
-    let rowStart = 0;
-    for (const group of meta.row_groups) {
-      const rowEnd = rowStart + Number(group.num_rows);
-      const dates = group.columns.find((c) => c.meta_data?.path_in_schema.join('.') === 'publication_date');
-      const last = formatIsoDate(dates?.meta_data?.statistics?.max_value);
-      const columns = last && last < detailFrom ? COUNT_COLUMNS : DETAIL_COLUMNS;
-      const rows = await parquetReadObjects({ file, metadata: meta, compressors, columns, rowStart, rowEnd });
-      for (const row of rows) builder.add(row);
-      rowStart = rowEnd;
-    }
-  }
+  await scanReleaseTable(
+    manifest,
+    RULES_TABLE,
+    DETAIL_COLUMNS,
+    (rows) => rows.forEach(builder.add),
+    { dateColumn: 'publication_date', before: detailFrom, columns: COUNT_COLUMNS }
+  );
   return builder.build();
 }
 

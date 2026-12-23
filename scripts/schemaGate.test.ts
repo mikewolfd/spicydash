@@ -147,3 +147,19 @@ test('schema scan follows a registry entry, an optional part, a default reader a
     ['bills title,bill_id', 'fara id', 'fara_docs url', 'links link_id,conflict,evidence', 'votes vote_id']
   );
 });
+
+test('schema scan follows a loop over a constant list, wherever the list is', () => {
+  const { sites, unresolved } = scanColumnSites([
+    file(
+      'src/server/publish.ts',
+      `import { LOOKUPS } from './lookups.ts';`,
+      `export async function publish(m: M) {`,
+      `  for (const lookup of LOOKUPS) await scanReleaseTable(m, lookup.table, lookup.columns, add);`,
+      `  for (const lookup of listFrom(m)) await scanReleaseTable(m, lookup.table, lookup.columns, add);`,
+      `}`
+    ),
+    file('src/server/lookups.ts', `export const LOOKUPS = [{ table: 'bills', columns: ['id'] }, { table: 'votes', columns: ['day'] }];`),
+  ]);
+  assert.deepEqual(sites.map((s) => [s.tableName, ...s.columns]), [['bills', 'id'], ['votes', 'day']]);
+  assert.deepEqual(unresolved.map((u) => u.line), [4]);
+});

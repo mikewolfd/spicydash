@@ -393,6 +393,8 @@ export class CallSiteScanner {
   private identifierNames(source: Source, node: AstNode): Names {
     const bound = this.boundParameter(node, identifierName(node) ?? '');
     if (bound) return this.parameterNames(source, bound.fn, bound.index, bound.path);
+    const items = this.loopItems(source, node);
+    if (items) return this.namesAlong(items, []);
     const value = this.constant(source, node);
     if (value) return this.names(value.source, value.node);
     return unknown(`"${identifierName(node)}" is not a constant this check can follow`);
@@ -409,10 +411,22 @@ export class CallSiteScanner {
       object = unwrapExpression(nodeField(object, 'object'));
     }
     if (!object) return unknown(`"${this.text(source, node)}" cannot be read`);
+    const items = this.loopItems(source, object);
+    if (items) return this.namesAlong(items, path);
     const bound = this.boundParameter(object, identifierName(object) ?? '');
     return bound
       ? this.parameterNames(source, bound.fn, bound.index, [...bound.path, ...path])
       : this.namesAlong([{ source, node: object }], path);
+  }
+
+  /** The values of `item` in `for (const item of LIST)`, when LIST is a constant list. */
+  private loopItems(source: Source, node: AstNode): Located[] | null {
+    const name = identifierName(node);
+    const loop = [...(this.parents.get(node) ?? [])].reverse().find((ancestor) => {
+      const declared = ancestor.type === 'ForOfStatement' ? nodeField(ancestor, 'left') : null;
+      return declared !== null && nodeList(declared, 'declarations').some((d) => identifierName(nodeField(d, 'id')) === name);
+    });
+    return loop ? this.listItems(source, nodeField(loop, 'right')) : null;
   }
 
   /** The nearest function parameter with this name, looking inside `({ a: { b } })` patterns. */
