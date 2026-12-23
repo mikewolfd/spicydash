@@ -287,7 +287,7 @@ const toMatch: { [K in CategoryId]: (record: ExtendedSearchIndex[K][number]) => 
   faraPrincipals: (fp) => ({
     key: `${fp.regNum}::${fp.filedName}`,
     archetype: 'foreign-principal',
-    archetypeLabel: 'FARA foreign principal',
+    archetypeLabel: 'Foreign client (FARA registry)',
     engineGroup: 'organizations',
     title: fp.name,
     subtitle: joinDetails(fp.country, `DOJ FARA registration ${fp.regNum}`, fp.status),

@@ -74,7 +74,7 @@ const SOURCE_TABLES: Readonly<Record<string, SourceTableName>> = {
   executive_disclosure_transactions: { title: 'Executive branch financial transactions', source: 'OGE' },
   executive_order_observations: { title: 'Presidential executive orders', source: 'Federal Register' },
   fara_filings: { title: 'DOJ FARA filings', source: 'DOJ FARA' },
-  fara_foreign_principals: { title: 'DOJ FARA foreign principals', source: 'DOJ FARA' },
+  fara_foreign_principals: { title: 'Foreign clients of registered U.S. agents', source: 'DOJ FARA' },
   fara_registrants: { title: 'DOJ FARA registered agents', source: 'DOJ FARA' },
   fcc_filings: { title: 'FCC public filings', source: 'FCC ECFS' },
   fcc_proceedings: { title: 'FCC proceedings', source: 'FCC ECFS' },

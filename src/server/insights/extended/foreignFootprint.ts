@@ -131,7 +131,7 @@ export function transformForeignFootprint(
       }),
       countStat({
         key: 'registrants',
-        label: 'FARA registrants',
+        label: 'Registered foreign agents',
         value: registrantCount,
         plainNote: 'Firms and people registered to act for foreign clients, past and present',
         stafferNote: 'fara_registrants · rows',

@@ -15,7 +15,7 @@ import { countryName } from '../../placeNames.ts';
 import { NOT_REPORTED, fmtReportedUsd } from '../../reportedText.ts';
 
 export const FOREIGN_TABS: DashboardExplorerTab[] = [
-  { id: 'fara', label: 'DOJ FARA foreign principals', sourceTable: 'fara_foreign_principals' },
+  { id: 'fara', label: 'Foreign clients (FARA)', sourceTable: 'fara_foreign_principals' },
   { id: 'lda', label: 'Foreign entities in Senate LDA', sourceTable: 'lobbying_foreign_entities' },
 ];
 
@@ -166,7 +166,7 @@ export async function loadForeignFootprintExplorer(
   return {
     title: 'Explore foreign agent registrations (FARA and LDA)',
     subtitle: 'Foreign governments, parties and companies, and the U.S. agents registered to represent them. Entries with no end date reported come first; that does not mean they are still active.',
-    searchPlaceholder: 'Search foreign principal, country, or U.S. lobbying firm…',
+    searchPlaceholder: 'Search foreign client, country, or U.S. lobbying firm…',
     sourceTable: 'fara_foreign_principals',
     tabs: FOREIGN_TABS,
     activeTab,
@@ -175,7 +175,7 @@ export async function loadForeignFootprintExplorer(
     sourceTotalRows: ctx.tableCount('fara_foreign_principals'),
     scannedRows: fpRows.length,
     columns: [
-      { key: 'principal', label: 'Foreign principal' },
+      { key: 'principal', label: 'Foreign client' },
       { key: 'country', label: 'Country' },
       { key: 'registrant', label: 'U.S. registrant' },
       { key: 'regNum', label: 'Registration number', mono: true },

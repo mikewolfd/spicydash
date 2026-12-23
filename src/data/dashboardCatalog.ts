@@ -39,7 +39,7 @@ export const DASHBOARD_GROUPS: readonly DashboardGroupDefinition[] = [
     id: 'elections-and-lobbying',
     title: 'Elections & lobbying',
     shortTitle: 'Elections & lobbying',
-    summary: 'Who lobbies Congress, funds outside election ads, registers political committees, or acts for foreign principals.',
+    summary: 'Who lobbies Congress, funds outside election ads, registers political committees, or acts for foreign clients.',
     dashboardSlugs: ['lobbying-and-outside-spending', 'campaign-committees-and-groups', 'foreign-agent-registrations'],
   },
   {
