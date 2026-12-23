@@ -209,10 +209,10 @@ describe('SearchResultsView', () => {
     assert.deepEqual(requests, ['/test/search?q=20001']);
   });
 
-  it('describes the court cases it holds when nothing is found', async () => {
+  it('says what search leaves out when nothing is found', async () => {
     respondWith(() => searchAnswer({ query: 'zzzz' }));
     const screen = await renderResults('zzzz');
-    assert.ok(await screen.findByText(/Supreme Court decisions only, not those of lower courts/));
+    assert.ok(await screen.findByText(/doesn’t cover bill titles, court case names/));
   });
 
   it('opens the connection tracer, and runs it, for an address that holds two names', async () => {

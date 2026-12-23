@@ -197,10 +197,30 @@ export function stripIntentModifier(rawQuery: string): IntentModifierMatch | nul
     : base;
 }
 
-const BILL_KEY_PATTERN = /^(\d{2,3})-(hr|s|hjres|sjres|hconres|sconres|hres|sres)-(\d+)$/i;
+const BILL_TYPE =
+  'h\\.?\\s*(?:j\\.?|con\\.?)\\s*res\\.?|s\\.?\\s*(?:j\\.?|con\\.?)\\s*res\\.?|h\\.?\\s*res\\.?|s\\.?\\s*res\\.?|h\\.?\\s*r\\.?|s\\.?';
+/** "119-hr-1", "119 HR 1" or "119th Congress H.R. 1". */
+const CONGRESS_FIRST_PATTERN = new RegExp(
+  `^(\\d{2,3})(?:st|nd|rd|th)?(?:\\s+congress)?[\\s,-]+(${BILL_TYPE})[\\s-]*(\\d{1,5})$`,
+  'i'
+);
+/** "H.R. 1 (119th Congress)" or "HR 1, 119th". */
+const CONGRESS_LAST_PATTERN = new RegExp(
+  `^(${BILL_TYPE})\\s*(\\d{1,5})[\\s,(-]+(\\d{2,3})(?:(?:st|nd|rd|th)(?:\\s+congress)?|\\s+congress)\\)?$`,
+  'i'
+);
 /** Bill numbers have no leading zero, which tells S. 148 from the lawmaker ID S000148. */
-const BILL_NUMBER_PATTERN =
-  /^(h\.?\s*(?:j\.?|con\.?)\s*res\.?|s\.?\s*(?:j\.?|con\.?)\s*res\.?|h\.?\s*res\.?|s\.?\s*res\.?|h\.?\s*r\.?|s\.?)\s*([1-9]\d{0,4})$/i;
+const BILL_NUMBER_PATTERN = new RegExp(`^(${BILL_TYPE})\\s*([1-9]\\d{0,4})$`, 'i');
+
+function parseBillKey(raw: string): Pick<ParsedStructuredQuery, 'congress' | 'billChamber' | 'billNumber'> | null {
+  const [, congress, type, digits] = raw.match(CONGRESS_FIRST_PATTERN) ?? [];
+  if (congress) return { congress, billChamber: billTypeCode(type), billNumber: String(Number(digits)) };
+  const [, lastType, lastDigits, lastCongress] = raw.match(CONGRESS_LAST_PATTERN) ?? [];
+  if (!lastCongress) return null;
+  return { congress: lastCongress, billChamber: billTypeCode(lastType), billNumber: String(Number(lastDigits)) };
+}
+
+const billTypeCode = (written: string) => written.toLowerCase().replace(/[^a-z]/g, '') as BillChamberCode;
 /** Section with optional "§" and subsections, e.g. "42 USC § 1395(a)". */
 const USC_PATTERN =
   /^(\d{1,2})\s*U\.?\s*S\.?\s*C\.?\s*(?:§+\s*)?(\d[\dA-Za-z.-]*)((?:\([0-9A-Za-z]+\))*)$/i;
@@ -224,16 +244,15 @@ export function parseStructuredQuery(rawQuery: string): ParsedStructuredQuery {
     return { raw, normalized, kind: 'sql_noise', canonical: raw };
   }
 
-  const billKeyMatch = raw.match(BILL_KEY_PATTERN);
-  if (billKeyMatch) {
-    const [, congress, chamberRaw, num] = billKeyMatch;
-    const billChamber = chamberRaw.toLowerCase() as BillChamberCode;
-    return { raw, normalized, kind: 'bill_key', canonical: `${congress}-${billChamber}-${num}`, congress, billChamber, billNumber: num };
+  const billKey = parseBillKey(raw);
+  if (billKey) {
+    const { congress, billChamber, billNumber } = billKey;
+    return { raw, normalized, kind: 'bill_key', canonical: `${congress}-${billChamber}-${billNumber}`, ...billKey };
   }
 
   const billNumMatch = raw.match(BILL_NUMBER_PATTERN);
   if (billNumMatch) {
-    const billChamber = billNumMatch[1].toLowerCase().replace(/[^a-z]/g, '') as BillChamberCode;
+    const billChamber = billTypeCode(billNumMatch[1]);
     const num = billNumMatch[2];
     return { raw, normalized, kind: 'bill_number', canonical: formatBillCode(billChamber, num), billChamber, billNumber: num };
   }

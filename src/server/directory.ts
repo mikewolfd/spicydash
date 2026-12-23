@@ -199,12 +199,15 @@ export function indexPeople(people: Row[], members: Row[], names: DirectoryNames
 }
 
 export function personMatch(person: Person): RankableSearchMatch {
+  const { chamber, state, district } = latestTerm(person) ?? {};
+  const isServing = isServingInCongress(person);
   return {
     key: personPageKey(person), ...personType(person), title: person.name, subtitle: personSummary(person),
     catalog: 'spicyentities', engineGroup: 'people',
     rank: {
       ...(person.bioguide ? { bioguide: person.bioguide } : {}),
-      currentlyServing: isServingInCongress(person),
+      currentlyServing: isServing,
+      ...(isServing && chamber && state ? { seat: { chamber, state, district: district ?? null } } : {}),
       ...(person.terms.length > 0 ? { serviceYears: serviceYears(person) } : {}),
     },
   };

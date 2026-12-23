@@ -26,6 +26,15 @@ import {
   type ParsedStructuredQuery,
 } from './searchQuery.ts';
 
+/** The seat that a member of Congress holds now. */
+export interface SeatHeld {
+  chamber: string;
+  /** Two capital letters. */
+  state: string;
+  /** 0 for a state with one seat, null for the Senate. */
+  district: number | null;
+}
+
 /** Facts about a match that decide its place. Never shown to readers. */
 export interface SearchRankSignals {
   /** The query is this record's published code, acronym or ID. */
@@ -43,6 +52,7 @@ export interface SearchRankSignals {
   congress?: number;
   bioguide?: string;
   currentlyServing?: boolean;
+  seat?: SeatHeld;
   /** Published service years, e.g. "1801–1815". */
   serviceYears?: string;
   /** The law's published title contains the query as its acronym, e.g. "(HIPAA)". */
