@@ -38,7 +38,9 @@ Vite prints the address to open. `npm run data` needs about 6 GB of memory and s
 
 ## Publishing
 
-`.github/workflows/site.yml` builds the data and the site every day and when `main` changes. A build that is missing any part stops, and the site that is up stays up.
+`.github/workflows/site.yml` builds the data and the site and puts them on GitHub Pages. The repository [spicygov](https://github.com/mikewolfd/spicygov), which holds the address spicygov.ai, runs it every day, always from this repository's `main`. A build that is missing any part stops, and the site that is up stays up.
+
+To look at a branch first, start "Site" by hand under Actions. That publishes a copy at this repository's own Pages address.
 
 ## Checks
 
