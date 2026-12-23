@@ -7,7 +7,7 @@ Generated automatically by `npx tsx scripts/generate-dag.ts`.
 | Metric | Value |
 | --- | --- |
 | Total source files scanned | **617** (466 app/script, 151 tests) |
-| Total lines of code | **125,202** |
+| Total lines of code | **125,207** |
 | Total internal edges | **3261** (2506 runtime/side-effect/dynamic, 755 type-only, 63 dynamic) |
 | Runtime dependency cycles (SCC) | **0** |
 | All-edge dependency cycles (incl. type-only) | **0** |
@@ -32,7 +32,7 @@ flowchart TD
   L6_composition_root["L6 composition-root\n4 files · 458 lines"]
   L7_root_config["L7 root-config\n1 files · 17 lines"]
   L7_test_helper["L7 test-helper\n3 files · 203 lines"]
-  L7_tooling_script["L7 tooling/script\n39 files · 10,269 lines"]
+  L7_tooling_script["L7 tooling/script\n39 files · 10,274 lines"]
   L2_data -->|10| L1_types
   L3_utils -->|5| L0_config
   L3_utils -->|90| L1_types
@@ -136,7 +136,7 @@ None detected.
 ## Zero-Importer Non-Test Files (Entry Points, Scripts & Potential Orphans)
 
 - `index.html` (L6 composition-root, 56 lines)
-- `scripts/measure-server.ts` (L7 tooling/script, 106 lines)
+- `scripts/measure-server.ts` (L7 tooling/script, 111 lines)
 - `server.ts` (L6 composition-root, 100 lines)
 - `vite.config.ts` (L7 root-config, 17 lines)
 
@@ -314,7 +314,7 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** *(none)*
 
 ### `scripts/measure-server.ts`
-- **Layer:** L7 tooling/script · **Lines:** 106 · **Fan-out:** 4 · **Fan-in:** 0
+- **Layer:** L7 tooling/script · **Lines:** 111 · **Fan-out:** 4 · **Fan-in:** 0
 - **Imports (internal):** `scripts/checkUxServer.ts`, `scripts/sampleRecords.ts`, `scripts/sourceTables.ts`, `src/data/dashboardCatalog.ts`
 - **Imports (external):** `node:fs`
 - **Imported by:** *(none)*
