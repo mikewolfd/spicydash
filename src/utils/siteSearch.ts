@@ -110,7 +110,13 @@ export function matchNames(names: readonly SearchName[], rawQuery: string): Rank
   for (const name of names) {
     const { match } = name;
     if (name.codes?.some((c) => c.toLowerCase() === code)) {
-      hits.push({ ...match, identifierMatched: rawQuery.trim().toUpperCase(), rank: { ...match.rank, officialCode: true } });
+      const identifier = rawQuery.trim().toUpperCase();
+      hits.push({
+        ...match,
+        identifierMatched: identifier,
+        matchReason: `Its official code or short name is “${identifier}”`,
+        rank: { ...match.rank, officialCode: true },
+      });
       continue;
     }
     const text = textOf(name);
