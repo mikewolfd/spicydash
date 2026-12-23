@@ -1,0 +1,233 @@
+/**
+ * The search this site ships with: official IDs, and the names in the published name list
+ * (agencies, committees, members of Congress, judges, named laws and the best-linked
+ * organizations). It answers until another `SearchEngine` takes its place in
+ * `multiCatalogClient.ts` (see docs/SEARCH_ENGINE.md).
+ */
+import { ALL_ARCHETYPES } from '../data/archetypeRegistry.ts';
+import { DASHBOARD_DIRECTORY_26 } from '../data/dashboardDirectory.ts';
+import type { EntityArchetypeId } from '../types/navigation.ts';
+import type {
+  CrsTopicsIndexPayload,
+  MultiCatalogSearchResponse,
+  SearchEngine,
+  SitePageMatch,
+  TopicLens,
+} from '../types/entities.ts';
+import { detectQueryIntent } from './resolver.ts';
+import { matchesBoundaryAwareQuery, matchesDashboard, normalizeSearchText } from './searchMatching.ts';
+import {
+  buildUnsupportedQueryMessage,
+  lookupSearchAlias,
+  normalizeAliasKey,
+  parseStructuredQuery,
+  suggestTypoCorrection,
+  VERIFIED_SEARCH_EXAMPLES,
+} from './searchQuery.ts';
+import {
+  rankSearchMatches,
+  searchRecordKey,
+  toPublicSearchMatch,
+  type RankableSearchMatch,
+} from './searchRanking.ts';
+import { findRecord, loadSiteFile } from './siteData.ts';
+
+const MIN_QUERY_CHARS = 2;
+const RESULT_LIMIT = 48;
+/** Ranking compares whole results, so very common words are cut to the best-linked records first. */
+const CANDIDATE_LIMIT = 400;
+
+export const SEARCH_COVERAGE_NOTE =
+  'Search covers agencies, committees, members of Congress, judges, named laws, the best-linked organizations, and official ID numbers. It doesn’t cover bill titles, court case names or other people and companies yet.';
+
+/** One searchable record of the published name list. */
+export interface SearchName {
+  match: RankableSearchMatch;
+  /** Other names, such as a short name or a former name. */
+  also?: string[];
+  /** Official codes. A search for exactly this text is a search for this record. */
+  codes?: string[];
+}
+
+type SitePages = Pick<MultiCatalogSearchResponse, 'topics' | 'dashboards'>;
+
+/** Topic and dashboard pages that fit the query. The ones a nickname stands for are promoted. */
+export function matchSitePages(rawQuery: string, topics: readonly TopicLens[]): SitePages {
+  const query = rawQuery.trim();
+  if (query.length < MIN_QUERY_CHARS || buildUnsupportedQueryMessage(parseStructuredQuery(query))) {
+    return { topics: [], dashboards: [] };
+  }
+  const targets = lookupSearchAlias(query)?.targets ?? [];
+  const pick = <T extends { id: string }>(
+    pages: readonly T[],
+    isPromoted: (page: T) => boolean,
+    isMatch: (page: T) => boolean
+  ): SitePageMatch[] =>
+    pages.flatMap((page) => {
+      if (isPromoted(page)) return [{ id: page.id, promoted: true }];
+      return isMatch(page) ? [{ id: page.id }] : [];
+    });
+  return {
+    topics: pick(
+      topics,
+      (topic) => targets.some((t) => t.topicId === topic.id),
+      ({ name, subtitle, keywords }) => matchesBoundaryAwareQuery(query, { title: name, subtitle, keywords })
+    ),
+    dashboards: pick(
+      DASHBOARD_DIRECTORY_26,
+      (dashboard) => targets.some((t) => t.insightId === dashboard.id),
+      (dashboard) => matchesDashboard(query, dashboard)
+    ),
+  };
+}
+
+/** The official ID format of the query, or nothing when it is a plain search. */
+export function describeQueryFormat(query: string): MultiCatalogSearchResponse['recognizedFormat'] {
+  const { kind, label, normalized } = detectQueryIntent(query);
+  return kind === 'general' || kind === 'placeholder' ? undefined : { label, value: normalized };
+}
+
+const nameText = new WeakMap<SearchName, string>();
+
+function textOf(name: SearchName): string {
+  let text = nameText.get(name);
+  if (text === undefined) {
+    text = [name.match.title, ...(name.also ?? [])].map((n) => ` ${normalizeSearchText(n)} `).join('|');
+    nameText.set(name, text);
+  }
+  return text;
+}
+
+/** Names that hold every word of the query. The last word may be unfinished. */
+export function matchNames(names: readonly SearchName[], rawQuery: string): RankableSearchMatch[] {
+  const query = normalizeSearchText(rawQuery);
+  if (query.length < MIN_QUERY_CHARS) return [];
+  const words = query.split(' ');
+  const wanted = words.map((word, i) => (i === words.length - 1 && word.length > 2 ? ` ${word}` : ` ${word} `));
+  const code = rawQuery.trim().toLowerCase();
+  const hits: RankableSearchMatch[] = [];
+  for (const name of names) {
+    const { match } = name;
+    if (name.codes?.some((c) => c.toLowerCase() === code)) {
+      hits.push({ ...match, identifierMatched: rawQuery.trim().toUpperCase(), rank: { ...match.rank, officialCode: true } });
+      continue;
+    }
+    const text = textOf(name);
+    if (!wanted.every((word) => text.includes(word))) continue;
+    const title = ` ${normalizeSearchText(match.title)} `;
+    const other = wanted.every((word) => title.includes(word))
+      ? undefined
+      : name.also?.find((alias) => wanted.every((word) => ` ${normalizeSearchText(alias)} `.includes(word)));
+    hits.push({
+      ...match,
+      matchReason: other ? `Also known as “${other}”` : 'Name',
+      rank: { ...match.rank, exactAlternateName: Boolean(other) && normalizeAliasKey(other ?? '') === normalizeAliasKey(rawQuery) },
+    });
+  }
+  if (hits.length <= CANDIDATE_LIMIT) return hits;
+  const weight = (m: RankableSearchMatch) => (m.rank?.linkedRecords ?? 0) + (m.rank?.currentlyServing ? 1000 : 0);
+  return hits.sort((a, b) => weight(b) - weight(a)).slice(0, CANDIDATE_LIMIT);
+}
+
+/** Record types whose official ID is the page's own key. */
+const ID_PAGES: Partial<Record<ReturnType<typeof parseStructuredQuery>['kind'], EntityArchetypeId>> = {
+  bill_key: 'bill-diff',
+  rin: 'federal-rule',
+  executive_order: 'executive-order',
+  bioguide: 'member-of-congress',
+  fec_committee: 'pac-committee',
+  ein: 'nonprofit-527',
+  npi: 'healthcare-provider',
+};
+
+/** The record with exactly this official ID, if the site has its page. */
+async function matchOfficialId(rawQuery: string): Promise<RankableSearchMatch[]> {
+  const parsed = parseStructuredQuery(rawQuery);
+  const archetype = ID_PAGES[parsed.kind];
+  const spec = ALL_ARCHETYPES.find((a) => a.id === archetype);
+  if (!archetype || !spec) return [];
+  const keys = [parsed.eoNumber, parsed.canonical, rawQuery.trim()].filter((k): k is string => Boolean(k));
+  for (const key of new Set(keys)) {
+    const record = await findRecord(archetype, key);
+    if (!record || record.dossier.notFound) continue;
+    const { dossier } = record;
+    return [
+      {
+        key: dossier.key,
+        archetype: dossier.archetype,
+        archetypeLabel: spec.label,
+        engineGroup: spec.engineGroup,
+        title: dossier.title,
+        subtitle: dossier.subtitle,
+        catalog: 'spicygov',
+        identifierMatched: key.toUpperCase(),
+        rank: { officialCode: true },
+      },
+    ];
+  }
+  return [];
+}
+
+function matchAliasTargets(names: readonly SearchName[], query: string): RankableSearchMatch[] {
+  return (lookupSearchAlias(query)?.targets ?? []).flatMap((target) => {
+    const wanted = normalizeAliasKey(target.preferredTitle);
+    const found = names.find(
+      ({ match }) =>
+        match.archetype === target.archetype &&
+        (match.key === target.entityKey || normalizeAliasKey(match.title) === wanted)
+    );
+    return found ? [{ ...found.match, aliasNote: target.sourceNote }] : [];
+  });
+}
+
+async function answer(query: string, names: readonly SearchName[]): Promise<RankableSearchMatch[]> {
+  const byId = await matchOfficialId(query);
+  const promoted = [...byId, ...matchAliasTargets(names, query)];
+  const taken = new Set(promoted.map(searchRecordKey));
+  const ranked = rankSearchMatches(query, matchNames(names, query));
+  return [...promoted, ...ranked.filter((m) => !taken.has(searchRecordKey(m)))].slice(0, RESULT_LIMIT);
+}
+
+export const siteSearch: SearchEngine = {
+  async search(rawQuery, { exact }) {
+    const query = rawQuery.trim();
+    const empty: MultiCatalogSearchResponse = { query, matches: [], topics: [], dashboards: [] };
+    if (query.length < MIN_QUERY_CHARS) return empty;
+    const guidanceMessage = buildUnsupportedQueryMessage(parseStructuredQuery(query));
+    if (guidanceMessage) {
+      return { ...empty, guidanceMessage, suggestedExamples: [...VERIFIED_SEARCH_EXAMPLES] };
+    }
+    const [names, topicsIndex] = await Promise.all([
+      loadSiteFile<SearchName[]>('names'),
+      loadSiteFile<CrsTopicsIndexPayload>('topics'),
+    ]);
+    const topics = topicsIndex.topics.map((t) => ({
+      id: t.slug,
+      name: t.name,
+      subtitle: t.definition ?? '',
+      keywords: t.keywords,
+    }));
+    let matches = await answer(query, names);
+    let pages = matchSitePages(query, topics);
+    const recognizedFormat = describeQueryFormat(query);
+    let correction: MultiCatalogSearchResponse['correction'];
+    if (matches.length + pages.topics.length + pages.dashboards.length === 0 && !exact && !recognizedFormat) {
+      const suggestion = suggestTypoCorrection(query, false, names.filter((n) => n.match.archetype === 'federal-agency').map((n) => n.match.title));
+      const corrected = suggestion ? await answer(suggestion.corrected, names) : [];
+      if (suggestion && corrected.length > 0) {
+        matches = corrected;
+        pages = matchSitePages(suggestion.corrected, topics);
+        correction = { originalQuery: query, correctedQuery: suggestion.corrected, reason: suggestion.reason };
+      }
+    }
+    return {
+      query,
+      matches: matches.map(toPublicSearchMatch),
+      ...pages,
+      ...(recognizedFormat ? { recognizedFormat } : {}),
+      ...(correction ? { correction } : {}),
+      coverageNote: SEARCH_COVERAGE_NOTE,
+      suggestedExamples: [...VERIFIED_SEARCH_EXAMPLES],
+    };
+  },
+};

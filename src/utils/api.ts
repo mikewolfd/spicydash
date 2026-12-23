@@ -19,6 +19,17 @@ export interface FetchApiJsonOptions {
 const DEFAULT_API_TIMEOUT_MS = 20_000;
 
 /**
+ * Reads a JSON body that may be a gzip file. Some hosts unpack it on the way and some do not,
+ * so the first bytes decide.
+ */
+async function readJsonBody(res: Response): Promise<unknown> {
+  const bytes = new Uint8Array(await res.arrayBuffer());
+  if (bytes[0] !== 0x1f || bytes[1] !== 0x8b) return JSON.parse(new TextDecoder().decode(bytes));
+  const unpacked = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+  return new Response(unpacked).json();
+}
+
+/**
  * Shared client-side JSON fetch helper with explicit timeout enforcement,
  * HTML/proxy response detection, and citizen-safe error translation (UX-22).
  * Never exposes raw server error bodies, HTTP status dumps, or JSON parse errors.
@@ -73,7 +84,7 @@ export async function fetchApiJson<T>(
     }
 
     const contentType = res.headers?.get?.('content-type') ?? '';
-    if (contentType && !/\bjson\b/i.test(contentType)) {
+    if (contentType && !/\b(?:json|gzip|x-gzip|octet-stream)\b/i.test(contentType)) {
       throw new ApiError(buildDefaultLoadError(subject), {
         kind: 'bad-response',
         retryable: true,
@@ -82,7 +93,7 @@ export async function fetchApiJson<T>(
     }
 
     try {
-      return (await res.json()) as T;
+      return (await readJsonBody(res)) as T;
     } catch {
       // Proxy returning HTML with status 200 or truncated JSON never leaks "Unexpected token"
       throw new ApiError(buildDefaultLoadError(subject), {
