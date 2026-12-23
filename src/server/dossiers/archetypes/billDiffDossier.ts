@@ -582,6 +582,8 @@ export function selectBestBillSummary(rows: RawDossierRow[]): RawDossierRow | nu
   return sorted[0] ?? null;
 }
 
+export const BILL_SUMMARY_COLUMNS = ['bill_id', 'action_date', 'action_desc', 'summary_html'];
+
 export async function getBillPublisherSummary(
   key: string
 ): Promise<{ summaryText: string; coverage: CoverageState }> {
@@ -591,7 +593,7 @@ export async function getBillPublisherSummary(
     manifest,
     'bill_publisher_summaries',
     candidateKeys,
-    ['bill_id', 'action_date', 'action_desc', 'summary_html'],
+    BILL_SUMMARY_COLUMNS,
     congressNum
   );
   const latest = selectBestBillSummary(res.rows);
@@ -634,6 +636,10 @@ export const BILL_DIFF_COLUMNS = [
   'item_count',
 ];
 
+export const BILL_ACTION_COLUMNS = ['bill_id', 'action_date', 'action_text', 'action_type', 'source_system_name'];
+export const BILL_DIFF_ITEM_COLUMNS = [
+  'bill_id', 'from_version_code', 'to_version_code', 'seq', 'op', 'section_number', 'heading', 'financial_amounts_changed',
+];
 export const BILL_SUBJECT_COLUMNS = ['bill_id', 'subjects'];
 export const BILL_COMMITTEE_COLUMNS = ['bill_id', 'system_code', 'name', 'chamber', 'parent_system_code'];
 
@@ -668,7 +674,7 @@ export async function buildBillDiffDossier(
       manifest,
       'bill_actions',
       candidateKeys,
-      ['bill_id', 'action_date', 'action_text', 'action_type', 'source_system_name'],
+      BILL_ACTION_COLUMNS,
       congressNum
     ),
     readBillRowsComplete(manifest, 'bill_committees', candidateKeys, BILL_COMMITTEE_COLUMNS, congressNum),
@@ -676,7 +682,7 @@ export async function buildBillDiffDossier(
       manifest,
       'section_diff_items',
       candidateKeys,
-      ['bill_id', 'from_version_code', 'to_version_code', 'seq', 'op', 'section_number', 'heading', 'financial_amounts_changed'],
+      BILL_DIFF_ITEM_COLUMNS,
       congressNum
     ),
     readBillRowsComplete(manifest, 'roll_call_votes', candidateKeys, BILL_VOTE_COLUMNS, congressNum),
