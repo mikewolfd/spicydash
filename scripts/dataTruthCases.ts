@@ -400,10 +400,13 @@ const DASHBOARD_CASES: TruthCase[] = [
   },
   {
     covers: 'awards-and-leases',
-    what: 'net obligations of the extract',
-    shown: dashboardFigure('awards-and-leases', /^Net obligations/),
+    what: 'federal awards of the past 12 months',
+    shown: dashboardFigure('awards-and-leases', 'Federal awards, past 12 months'),
+    // P is a parent company with its subsidiaries, R a recipient that has neither. C repeats part of a P.
     truth: async (source) =>
-      (await source.rows('usaspending_transactions', ['federal_action_obligation'])).reduce((sum, r) => sum + Number(r.federal_action_obligation), 0),
+      (await source.rows('usaspending_recipients', ['recipient_level', 'total_award_amount']))
+        .filter((r) => ['P', 'R'].includes(asText(r.recipient_level)))
+        .reduce((sum, r) => sum + Number(r.total_award_amount), 0),
   },
   { covers: 'awards-and-leases', what: 'GSA federal leases', shown: dashboardFigure('awards-and-leases', 'GSA federal leases'), truth: rowTotal('gsa_iolp_leases', 'source_record_id') },
   { covers: 'house-office-spending', what: 'House disclosures', shown: dashboardFigure('house-office-spending', 'House disclosures'), truth: rowTotal('house_disclosure_filings', 'filing_id') },
