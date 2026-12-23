@@ -6,18 +6,9 @@ import type {
   SearchCorrectionMeta,
   TopicLens,
 } from '../types/entities';
-import { detectQueryIntent } from '../utils/resolver';
-import {
-  buildUnsupportedQueryMessage,
-  lookupSearchAlias,
-  parseStructuredQuery,
-  VERIFIED_SEARCH_EXAMPLES,
-} from '../utils/searchIntelligence';
-import {
-  groupDirectoryMatches,
-  matchesBoundaryAwareQuery,
-  matchesDashboard,
-} from '../utils/searchMatching';
+import { VERIFIED_SEARCH_EXAMPLES } from '../data/searchAliases';
+import { groupDirectoryMatches } from '../utils/searchMatching';
+import { findSitePages } from '../utils/sitePages';
 import { classifyFetchError, type SafeErrorInfo } from '../utils/userSafeError';
 import { loadSearch, readLoadedSearch } from './searchRequests';
 import { useSlowLoading } from './useSlowLoading';
@@ -44,7 +35,6 @@ function buildSearchHeadingText(args: {
   isTooShort: boolean;
   insightCount: number;
   searchError: string | null;
-  isUnsupported: boolean;
   searchLoading: boolean;
   typeFilterLabel: string | null;
   hasResults: boolean;
@@ -54,37 +44,10 @@ function buildSearchHeadingText(args: {
   if (args.isTooShort) return 'Type at least two characters';
   if (args.searchError) return 'Search unavailable';
   if (args.searchLoading) return `Searching public records for ${quoted}…`;
-  if (args.isUnsupported || !args.hasResults) return `No matches for ${quoted}`;
+  if (!args.hasResults) return `No matches for ${quoted}`;
   return args.typeFilterLabel
     ? `${args.typeFilterLabel} results for ${quoted}`
     : `Top results for ${quoted}`;
-}
-
-function matchLocalTopicsAndInsights(
-  trimmedQuery: string,
-  canSearch: boolean,
-  insights: InsightDashboard[],
-  topics: TopicLens[]
-) {
-  if (!trimmedQuery) return { matchingTopics: [], matchingInsights: insights };
-  if (!canSearch) return { matchingTopics: [], matchingInsights: [] };
-  const alias = lookupSearchAlias(trimmedQuery);
-  const aliasTopicIds = new Set(
-    alias?.targets.map((t) => t.topicId).filter((x): x is string => Boolean(x)) ?? []
-  );
-  const aliasInsightIds = new Set(
-    alias?.targets.map((t) => t.insightId).filter((x): x is string => Boolean(x)) ?? []
-  );
-  return {
-    matchingTopics: topics.filter(
-      (t) =>
-        aliasTopicIds.has(t.id) ||
-        matchesBoundaryAwareQuery(trimmedQuery, { title: t.name, subtitle: t.subtitle, keywords: t.keywords })
-    ),
-    matchingInsights: insights.filter(
-      (ins) => aliasInsightIds.has(ins.id) || matchesDashboard(trimmedQuery, ins)
-    ),
-  };
 }
 
 interface SearchMeta {
@@ -94,24 +57,21 @@ interface SearchMeta {
   guidanceMessage: string | null;
   suggestedExamples: string[];
   aliasNote: string | null;
-  missingCaseNote: string | null;
+  recognizedFormat: MultiCatalogSearchResponse['recognizedFormat'] | null;
   intentNote: MultiCatalogSearchResponse['intentNote'] | null;
 }
 
-function mapResponseToMeta(
-  res: MultiCatalogSearchResponse | undefined,
-  localGuidance: string | null
-): SearchMeta {
+function mapResponseToMeta(res: MultiCatalogSearchResponse | undefined): SearchMeta {
   return {
     liveMatches: res?.matches ?? [],
     identifierNote: res?.identifierNote ?? null,
     correction: res?.correction ?? null,
-    guidanceMessage: res?.guidanceMessage ?? localGuidance,
+    guidanceMessage: res?.guidanceMessage ?? null,
     suggestedExamples: res?.suggestedExamples?.length
       ? res.suggestedExamples
       : [...VERIFIED_SEARCH_EXAMPLES],
     aliasNote: res?.aliasNote ?? null,
-    missingCaseNote: res?.missingCaseNote ?? null,
+    recognizedFormat: res?.recognizedFormat ?? null,
     intentNote: res?.intentNote ?? null,
   };
 }
@@ -174,20 +134,14 @@ export function useSearchResults(
 ) {
   const { typeFilter, onChangeTypeFilter, exactOnly, onChangeExactOnly, limit, onChangeLimit } = options;
   const trimmedQuery = query.trim();
-  const intent = detectQueryIntent(trimmedQuery);
-  const localUnsupported = buildUnsupportedQueryMessage(parseStructuredQuery(trimmedQuery));
   const isTooShort = trimmedQuery.length > 0 && trimmedQuery.length < MIN_QUERY_CHARS;
-  const canSearch = trimmedQuery.length >= MIN_QUERY_CHARS && !localUnsupported;
 
   const { response, error, loading: searchLoading, retry: retrySearch } = useSearchRequest(
-    canSearch ? trimmedQuery : null,
+    trimmedQuery.length >= MIN_QUERY_CHARS ? trimmedQuery : null,
     exactOnly
   );
   const searchSlow = useSlowLoading(searchLoading);
-  const meta = useMemo(
-    () => mapResponseToMeta(response, localUnsupported),
-    [response, localUnsupported]
-  );
+  const meta = useMemo(() => mapResponseToMeta(response), [response]);
   const { liveMatches, correction } = meta;
 
   const matchTypeBuckets = useMemo(() => groupDirectoryMatches(liveMatches), [liveMatches]);
@@ -205,9 +159,14 @@ export function useSearchResults(
   );
 
   const topics = options.topics;
-  const { matchingTopics, matchingInsights } = useMemo(
-    () => matchLocalTopicsAndInsights(trimmedQuery, canSearch, insights, topics ?? []),
-    [trimmedQuery, canSearch, insights, topics]
+  const matchingTopics = useMemo(
+    () => findSitePages(response?.topics, topics ?? []),
+    [response, topics]
+  );
+  // Without a query the page lists every dashboard
+  const matchingInsights = useMemo(
+    () => (trimmedQuery ? findSitePages(response?.dashboards, insights) : insights),
+    [trimmedQuery, response, insights]
   );
   const hasResults = matchingTopics.length + matchingInsights.length + liveMatches.length > 0;
 
@@ -216,7 +175,6 @@ export function useSearchResults(
     isTooShort,
     insightCount: insights.length,
     searchError: error?.userMessage ?? null,
-    isUnsupported: Boolean(localUnsupported),
     searchLoading,
     typeFilterLabel: activeBucket?.label ?? null,
     hasResults,
@@ -234,7 +192,6 @@ export function useSearchResults(
     ...meta,
     trimmedQuery,
     isTooShort,
-    intent,
     matchTypeBuckets,
     filteredLiveMatches,
     paginatedLiveMatches,

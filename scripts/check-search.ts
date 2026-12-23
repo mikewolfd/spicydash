@@ -25,7 +25,7 @@ import {
   stripIntentModifier,
   suggestTypoCorrection,
 } from '../src/utils/searchIntelligence.ts';
-import { matchesBoundaryAwareQuery } from '../src/utils/searchMatching.ts';
+import { findSitePages } from '../src/utils/sitePages.ts';
 import { httpGet, isHealthReady, httpGetJson, startProductionDistTarget } from './checkUxServer.ts';
 
 export interface SearchBenchmarkCase {
@@ -38,36 +38,6 @@ export interface SearchBenchmarkCase {
   /** Record type, and where it is certain the key, of the first result. */
   top?: { archetype: LiveSearchMatch['archetype']; key?: string };
   check: (res: MultiCatalogSearchResponse, matchedTopics: string[], matchedDashboards: string[]) => { ok: boolean; actual: string };
-}
-
-interface TopicLookupItem {
-  id: string;
-  name: string;
-  subtitle: string;
-  keywords: string[];
-}
-
-function getLocalTopicsAndDashboards(query: string, topicsList: TopicLookupItem[]): { topics: string[]; dashboards: string[] } {
-  const q = query.trim();
-  const parsed = parseStructuredQuery(q);
-  if (!q || buildUnsupportedQueryMessage(parsed)) return { topics: [], dashboards: [] };
-  const alias = lookupSearchAlias(q);
-  const aliasTopics = new Set(alias?.targets.map((t) => t.topicId).filter(Boolean) ?? []);
-  const aliasDash = new Set(alias?.targets.map((t) => t.insightId).filter(Boolean) ?? []);
-
-  const topics = topicsList.filter(
-    (t) =>
-      aliasTopics.has(t.id) ||
-      matchesBoundaryAwareQuery(q, { title: t.name, subtitle: t.subtitle, keywords: t.keywords })
-  ).map((t) => t.name);
-
-  const dashboards = DASHBOARD_DIRECTORY_26.filter(
-    (d) =>
-      aliasDash.has(d.id) ||
-      matchesBoundaryAwareQuery(q, { title: d.title, subtitle: d.cardSummary, keywords: d.searchKeywords })
-  ).map((d) => d.title);
-
-  return { topics, dashboards };
 }
 
 function firstTitle(res: MultiCatalogSearchResponse): string {
@@ -110,7 +80,7 @@ export const CASES: SearchBenchmarkCase[] = [
   { id: 22, query: 'infrastructure bill', category: 'Nickname', offline: 'alias bill-diff/117-hr-3684', top: { archetype: 'bill-diff', key: '117-hr-3684' }, expectDescription: 'Infrastructure Investment and Jobs Act (never Coast Guard audit)', check: (r) => ({ ok: /infrastructure investment/i.test(firstTitle(r)), actual: firstTitle(r) }) },
   { id: 23, query: 'boeing contracts', category: 'Entity + intent', // Single contracts are not loaded, so the word "contracts" is split off and no dashboard is offered.
     offline: 'intent boeing + no dashboard', top: { archetype: 'corporate-family' }, expectDescription: 'Boeing; a "contracts" link, if there is one, opens a dashboard', check: (r) => ({ ok: /boeing/i.test(firstTitle(r)) && (!r.intentNote || /dashboard\//.test(JSON.stringify(r.intentNote))), actual: `${firstTitle(r)}${r.intentNote ? ' [+intent link]' : ''}` }) },
-  { id: 24, query: 'roe v wade', category: 'Case nickname', offline: 'alias court-case/Roe v. Wade', top: { archetype: 'court-case', key: '1972-048' }, expectDescription: 'Roe v. Wade Supreme Court record (never PAC #1 or missingCaseNote)', check: (r) => ({ ok: /roe\b.*\bwade/i.test(firstTitle(r)) && !r.missingCaseNote && r.matches[0]?.archetype !== 'pac-committee', actual: r.missingCaseNote ? '(missingCaseNote)' : firstTitle(r) }) },
+  { id: 24, query: 'roe v wade', category: 'Case nickname', offline: 'alias court-case/Roe v. Wade', top: { archetype: 'court-case', key: '1972-048' }, expectDescription: 'Roe v. Wade Supreme Court record (never PAC #1)', check: (r) => ({ ok: /roe\b.*\bwade/i.test(firstTitle(r)) && r.matches[0]?.archetype !== 'pac-committee', actual: firstTitle(r) }) },
   { id: 25, query: 'loper bright', category: 'Case nickname', offline: 'alias court-case/Loper Bright Enterprises v. Raimondo', top: { archetype: 'court-case', key: '2023-015' }, expectDescription: 'Loper Bright Enterprises v. Raimondo', check: (r) => ({ ok: /loper bright/i.test(firstTitle(r)), actual: firstTitle(r) }) },
   { id: 26, query: 'aoc', category: 'Person alias', offline: 'alias member-of-congress/O000172', top: { archetype: 'member-of-congress' }, expectDescription: 'Alexandria Ocasio-Cortez #1, Architect of the Capitol #2', check: (r) => {
     const t1 = r.matches[0]?.title ?? '';
@@ -277,11 +247,12 @@ async function runLiveBenchmark(baseUrl: string): Promise<string[]> {
   if (index.status !== 200 || !index.body?.topics?.length) {
     return [`/api/topics returned HTTP ${index.status} without topics, so topic matches cannot be checked`];
   }
-  const topicList = index.body.topics.map((t) => ({ id: t.slug, name: t.name, subtitle: t.definition ?? '', keywords: t.keywords }));
+  const topicList = index.body.topics.map((t) => ({ id: t.slug, name: t.name }));
   const problems: string[] = [];
   for (const c of CASES) {
     const { status, body } = await httpGetJson<MultiCatalogSearchResponse>(`${baseUrl}/api/search?q=${encodeURIComponent(c.query)}`, 45_000);
-    const { topics, dashboards } = getLocalTopicsAndDashboards(c.query, topicList);
+    const topics = findSitePages(body?.topics, topicList).map((t) => t.name);
+    const dashboards = findSitePages(body?.dashboards, DASHBOARD_DIRECTORY_26).map((d) => d.title);
     const problem =
       status === 200 && Array.isArray(body?.matches) ? findAnswerProblem(c, body, topics, dashboards) : `HTTP ${status}`;
     console.log(`  [${problem ? 'FAIL' : 'PASS'}] #${String(c.id).padStart(2, '0')} "${c.query}"${problem ? `: ${problem}` : ` -> ${body?.matches[0]?.title ?? '(no match)'}`}`);

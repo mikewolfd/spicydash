@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { useState } from 'react';
 import { DASHBOARD_DIRECTORY_26 } from '../data/dashboardDirectory';
 import type { LiveSearchMatch, MultiCatalogSearchResponse } from '../types/entities';
+import { searchAnswer } from '../test/searchAnswer';
 import { installTestDom, mockJsonResponse, uninstallTestDom } from '../test/domSetup';
 
 const originalFetch = globalThis.fetch;
@@ -21,10 +22,11 @@ function makeMatch(index: number, archetypeLabel: string): LiveSearchMatch {
 }
 
 // What the server really sends for a broad word: 48 of the 60 matches it kept after its own caps
-const BROAD_RESPONSE: MultiCatalogSearchResponse = {
+const BROAD_RESPONSE: MultiCatalogSearchResponse & { totalMatches: number } = {
   query: 'health',
   totalMatches: 60,
-  detectedIdentifiers: [],
+  topics: [],
+  dashboards: [],
   matches: [
     ...Array.from({ length: 6 }, (_, i) => makeMatch(i, 'Federal agency')),
     ...Array.from({ length: 42 }, (_, i) => makeMatch(i, 'Member of Congress')),
@@ -112,7 +114,11 @@ describe('SearchResultsView', () => {
 
   it('names the chosen record type and leaves dashboards out of a filtered list', async () => {
     const { fireEvent } = await import('@testing-library/react');
-    respondWith(() => ({ ...BROAD_RESPONSE, query: 'medicare' }));
+    respondWith(() => ({
+      ...BROAD_RESPONSE,
+      query: 'medicare',
+      dashboards: [{ id: 'medicare-medicaid-drugs' }],
+    }));
     const screen = await renderResults('medicare');
     await screen.findByText('Medicare and Medicaid drug spending and hospitals');
     fireEvent.click(screen.getByRole('button', { name: /^Federal agency/ }));
@@ -134,17 +140,16 @@ describe('SearchResultsView', () => {
     const { fireEvent } = await import('@testing-library/react');
     respondWith((url) =>
       url.searchParams.get('exact') === '1'
-        ? { query: 'pfzer', detectedIdentifiers: [], matches: [] }
-        : {
+        ? searchAnswer({ query: 'pfzer' })
+        : searchAnswer({
             query: 'pfzer',
-            detectedIdentifiers: [],
             matches: [makeMatch(1, 'Company')],
             correction: {
               originalQuery: 'pfzer',
               correctedQuery: 'pfizer',
               reason: 'Showing results for “pfizer”.',
             },
-          }
+          })
     );
     const screen = await renderResults('pfzer');
     fireEvent.click(await screen.findByRole('button', { name: /Search “pfzer” instead/ }));
@@ -166,25 +171,52 @@ describe('SearchResultsView', () => {
 
   it('says what an official code in the search stands for', async () => {
     const note = 'EPA is the Regulations.gov code for the Environmental Protection Agency.';
-    respondWith(() => ({
-      query: 'EPA',
-      detectedIdentifiers: [{ name: 'agency_code', concept: '', description: 'x' }],
-      identifierNote: note,
-      matches: [makeMatch(1, 'Agency')],
-    }));
+    respondWith(() =>
+      searchAnswer({
+        query: 'EPA',
+        recognizedFormat: { label: 'agency code', value: 'EPA' },
+        identifierNote: note,
+        matches: [makeMatch(1, 'Agency')],
+      })
+    );
     const screen = await renderResults('EPA');
     assert.ok(await screen.findByText(note));
     assert.ok(screen.queryByText(/format/) === null);
   });
 
+  it('shows only the dashboards the search names, in its order, and does no matching of its own', async () => {
+    respondWith(() =>
+      searchAnswer({
+        query: 'medicare fraud',
+        dashboards: [{ id: 'gao-recommendations' }, { id: 'no-such-page' }, { id: 'federal-budget' }],
+      })
+    );
+    const screen = await renderResults('medicare fraud');
+    await screen.findByText('Matching dashboards');
+    const shown = Array.from(document.querySelectorAll('main section a[href^="#/dashboard/"]'), (a) => a.getAttribute('href'));
+    assert.deepEqual(shown.slice(0, 2), ['#/dashboard/gao-recommendations', '#/dashboard/federal-budget']);
+    assert.ok(screen.queryByText('Medicare and Medicaid drug spending and hospitals') === null);
+  });
+
+  it('asks the search about every query, and shows its guidance for one it cannot answer', async () => {
+    const guidance = 'ZIP codes are not searchable here.';
+    respondWith(() =>
+      searchAnswer({ query: '20001', guidanceMessage: guidance, recognizedFormat: { label: 'ZIP code', value: '20001' } })
+    );
+    const screen = await renderResults('20001');
+    assert.ok(await screen.findByText(guidance));
+    assert.equal(heading(), 'No matches for “20001”');
+    assert.deepEqual(requests, ['/api/search?q=20001']);
+  });
+
   it('describes the court cases it holds when nothing is found', async () => {
-    respondWith(() => ({ query: 'zzzz', detectedIdentifiers: [], matches: [] }));
+    respondWith(() => searchAnswer({ query: 'zzzz' }));
     const screen = await renderResults('zzzz');
     assert.ok(await screen.findByText(/Supreme Court decisions only, not those of lower courts/));
   });
 
   it('opens the connection tracer, and runs it, for an address that holds two names', async () => {
-    respondWith(() => ({ query: 'boeing', detectedIdentifiers: [], matches: [] }));
+    respondWith(() => searchAnswer({ query: 'boeing' }));
     window.location.hash = '#/search?q=boeing&tr_f=Boeing&tr_fi=org%3Aboeing&tr_to=FAA&tr_ti=org%3Afaa';
     const screen = await renderResults('boeing');
     const from = (await screen.findByLabelText('First person or organization')) as HTMLInputElement;
@@ -200,11 +232,11 @@ describe('SearchResultsView', () => {
 
   it('never replaces a name typed in the tracer when the search changes', async () => {
     const { fireEvent } = await import('@testing-library/react');
-    respondWith((url) => ({
-      query: url.searchParams.get('q'),
-      detectedIdentifiers: [],
-      matches: [{ ...makeMatch(1, 'Company'), title: `Top match for ${url.searchParams.get('q')}` }],
-    }));
+    respondWith((url) =>
+      searchAnswer({
+        matches: [{ ...makeMatch(1, 'Company'), title: `Top match for ${url.searchParams.get('q')}` }],
+      })
+    );
     const screen = await renderResults('lockheed');
     await screen.findByText('Top match for lockheed');
     fireEvent.click(screen.getByRole('button', { name: 'Check how two names connect' }));

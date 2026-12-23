@@ -68,14 +68,14 @@ There is no CI service, so nothing below runs by itself.
 - [`docs/VISUAL_DESIGN_STANDARD.md`](docs/VISUAL_DESIGN_STANDARD.md): color, type, spacing and components.
 - [`docs/CODING_STANDARD.md`](docs/CODING_STANDARD.md): how the code is organized, and what `npm run check` enforces.
 
-Also: [`docs/DATA_COVERAGE.md`](docs/DATA_COVERAGE.md) on whole tables and parts of tables, [`TASKS.md`](TASKS.md) for open work, and `docs/archive/` for documents that no longer describe the site.
+Also: [`docs/SEARCH_ENGINE.md`](docs/SEARCH_ENGINE.md) on what a search engine must return, [`docs/DATA_COVERAGE.md`](docs/DATA_COVERAGE.md) on whole tables and parts of tables, [`TASKS.md`](TASKS.md) for open work, and `docs/archive/` for documents that no longer describe the site.
 
 `data/trails/` holds ten example DuckDB queries that join tables across catalogs. The site does not use them.
 
 ## Main API addresses
 
 - `GET /api/health`: whether the server is up and has finished loading.
-- `GET /api/search`: search across records.
+- `GET /api/search`: search across records, topics and dashboards.
 - `GET /api/entities/:archetype/:key` and `/relationships`: one record and its connections.
 - `GET /api/insights`, `/api/insights/:id`, `/api/insights/:id/explore`: dashboards and their tables (`?format=csv` on the last one).
 - `GET /api/topics`, `/api/topics/:id`: the 32 policy areas.

@@ -12,6 +12,7 @@ const LIVING_DOCS = [
   'docs/CODING_STANDARD.md',
   'docs/DATA_COVERAGE.md',
   'docs/IA_STANDARD.md',
+  'docs/SEARCH_ENGINE.md',
   'docs/UX_DESIGN_STANDARD.md',
   'docs/VISUAL_DESIGN_STANDARD.md',
 ];
