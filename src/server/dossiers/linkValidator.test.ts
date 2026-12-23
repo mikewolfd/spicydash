@@ -6,6 +6,7 @@ import { normalizeCongressionalDistrictKey } from '../../utils/districtParser.ts
 import { createAtlas } from '../../utils/graphKernel.ts';
 import { committeeIndex } from '../directory.ts';
 import type { OrgEntityMeta, RefspecAgencyRow } from '../graph/graphTypes.ts';
+import { getTopicDirectory } from '../topicDirectory.ts';
 import {
   validateActivityDestinations,
   validateArchetypeDestination,
@@ -167,6 +168,7 @@ function makeTestIndex(): LinkValidationIndex {
     committees,
     committeeOrgIdByCode,
     atlas,
+    topicSlugFor: (key) => getTopicDirectory({ atlas }).slugFor(key),
     people,
     edgeCountByEntityId: new Map([['person:b66e5c6090ed706b', 4]]),
   };

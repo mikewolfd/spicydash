@@ -81,17 +81,18 @@ function isNewerParentRecord(candidate: GraphEdgeRecord, known: GraphEdgeRecord)
   return lastDate(candidate) > lastDate(known);
 }
 
-/**
- * Walks `ultimate_parent` links up to the top parent. When a company has had
- * several parents, the current or most recent record is followed. A company with no parent is
- * its own top parent. When companies name each other as parent there is no top
- * parent, so the company itself is returned with no subsidiaries and callers make
- * no ownership claim.
- */
-export function resolveUltimateParent(
-  orgId: string,
-  edges: GraphEdgeRecord[]
-): { parentId: string; parentName: string; subsidiaryIds: string[] } {
+interface ParentIndex {
+  parentEdgeOf: Map<string, GraphEdgeRecord>;
+  childrenOf: Map<string, Set<string>>;
+  nameOf: Map<string, string>;
+}
+
+const PARENT_INDEXES = new WeakMap<object, ParentIndex>();
+
+/** Parent and subsidiary lookups of a relationship list, built once per list. */
+function parentIndexOf(edges: GraphEdgeRecord[]): ParentIndex {
+  const built = PARENT_INDEXES.get(edges);
+  if (built) return built;
   const parentEdgeOf = new Map<string, GraphEdgeRecord>();
   const childrenOf = new Map<string, Set<string>>();
   const nameOf = new Map<string, string>();
@@ -109,7 +110,23 @@ export function resolveUltimateParent(
     children.add(e.subjectId);
     childrenOf.set(e.objectId, children);
   }
+  const index = { parentEdgeOf, childrenOf, nameOf };
+  PARENT_INDEXES.set(edges, index);
+  return index;
+}
 
+/**
+ * Walks `ultimate_parent` links up to the top parent. When a company has had
+ * several parents, the current or most recent record is followed. A company with no parent is
+ * its own top parent. When companies name each other as parent there is no top
+ * parent, so the company itself is returned with no subsidiaries and callers make
+ * no ownership claim.
+ */
+export function resolveUltimateParent(
+  orgId: string,
+  edges: GraphEdgeRecord[]
+): { parentId: string; parentName: string; subsidiaryIds: string[] } {
+  const { parentEdgeOf, childrenOf, nameOf } = parentIndexOf(edges);
   const describe = (id: string, subsidiaryIds: string[]) => ({
     parentId: id,
     parentName: nameOf.get(id) ?? UNNAMED_ORGANIZATION,

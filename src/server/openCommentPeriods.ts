@@ -3,6 +3,7 @@ import type { DataTableRow, DataTableSection } from '../types/visualizations.ts'
 import { asNumber, asString, formatIsoDate, truncateText } from '../utils/civicPrimitives.ts';
 import type { AgencyLookupCandidate } from '../utils/federalAgencyMatching.ts';
 import { findAgencyRecord } from '../utils/federalAgencyMatching.ts';
+import { loadSiteFile } from '../utils/siteData.ts';
 import { TtlCache } from '../utils/ttlCache.ts';
 import { scanReleaseTable } from './core/parquetSlice.ts';
 import { sourceTables } from './dashboardSources.ts';
@@ -96,6 +97,14 @@ export async function loadOpenDockets(
   today: string = new Date().toISOString().slice(0, 10)
 ): Promise<OpenDocket[]> {
   return OPEN_DOCKETS_CACHE.getOrLoad(`${manifest.releaseId}|${today}`, () => readOpenDockets(manifest, today));
+}
+
+/** Record pages read the list that the last build published, and leave out what has closed since. */
+export async function loadPublishedOpenDockets(
+  today: string = new Date().toISOString().slice(0, 10)
+): Promise<OpenDocket[]> {
+  const dockets = await loadSiteFile<OpenDocket[]>('open-dockets');
+  return dockets.filter((docket) => docket.closes >= today);
 }
 
 export const OPEN_COMMENT_SOURCES = sourceTables({

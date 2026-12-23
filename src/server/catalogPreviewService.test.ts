@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { after, before, test } from 'node:test';
-import { getCatalogTablePreview, previewToCsv } from './catalogPreviewService.ts';
+import { getCatalogTablePreview } from './catalogPreviewService.ts';
 import type { CatalogManifestCache } from './manifestService.ts';
 
 const fixture = (name: string) => readFileSync(new URL(`./core/fixtures/${name}`, import.meta.url));
@@ -61,37 +61,4 @@ test('a timestamp keeps its time and a plain date stays a date', async () => {
     filed_on: '2026-12-19',
   });
   assert.deepEqual(preview?.rows[1], { received_at: '', local_time: '', filed_on: '' });
-});
-
-test('a sample CSV says which rows and columns it leaves out', () => {
-  const csv = previewToCsv({
-    tableName: 'dockets',
-    rowCount: 15041,
-    columns: ['docket_id'],
-    omittedColumns: ['parties', 'body_text'],
-    rows: [{ docket_id: '2' }],
-  });
-  const [scope, header, row] = csv.split('\n');
-  assert.equal(
-    scope,
-    '"# Scope: Sample of 1 of 15,041 rows and 1 of 3 columns. Columns left out: parties, body_text. Long values are shortened."'
-  );
-  assert.deepEqual([header, row], ['docket_id', '2']);
-});
-
-test('previewToCsv guards spreadsheet formulas while preserving negative numbers', () => {
-  const csv = previewToCsv({
-    tableName: 'budget_test',
-    rowCount: 2,
-    columns: ['label', 'amount'],
-    omittedColumns: [],
-    rows: [
-      { label: '=1+1', amount: '-42.5' },
-      { label: 'Plain, "quoted"', amount: '-1+2' },
-    ],
-  });
-  const lines = csv.split('\n');
-  assert.equal(lines[0], 'label,amount');
-  assert.equal(lines[1], "'=1+1,-42.5");
-  assert.equal(lines[2], '"Plain, ""quoted""",\'-1+2');
 });

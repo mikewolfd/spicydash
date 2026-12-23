@@ -52,15 +52,15 @@ describe('App', () => {
       const url = new URL(String(input), 'http://localhost:3000');
       requests.push(url.host === 'localhost:3000' ? url.pathname : url.host);
       switch (url.pathname) {
-        case '/api/topics':
+        case '/data/topics.json.gz':
           return failTopics
             ? mockJsonResponse({ error: 'down' }, 503)
             : mockJsonResponse({ ...TOPICS_PAYLOAD, updatedDate: topicsUpdatedDate });
-        case '/api/insights':
+        case '/data/insights.json.gz':
           return mockJsonResponse({ releaseId: RELEASE_ID, source: 'live', insights: [LIVE_BUDGET] });
-        case '/api/insights/federal-budget':
+        case '/data/insights/federal-budget.json.gz':
           return mockJsonResponse({ releaseId: RELEASE_ID, source: 'live', insight: LIVE_BUDGET, staleData, missingParts });
-        case '/api/activity':
+        case '/data/activity.json.gz':
           return mockJsonResponse({ releaseId: RELEASE_ID, source: 'live', items: [] });
         case '/ddk-catalogs/spicy-regs/current.json':
           return mockJsonResponse({ release_id: RELEASE_ID, release_manifest: { remote_key: 'manifest.json' } });
@@ -94,7 +94,7 @@ describe('App', () => {
   it('loads only the record on a record page', async () => {
     const screen = await openApp('#/entity/federal-judge/1388686');
     await screen.findByRole('heading', { level: 1, name: 'Record not found' });
-    assert.deepEqual([...new Set(requests)], ['/api/entities/federal-judge/1388686']);
+    assert.deepEqual([...new Set(requests)], ['/test/records/federal-judge/1388686']);
   });
 
   it('loads topic names once the reader types in the search box of a record page', async () => {
@@ -102,19 +102,19 @@ describe('App', () => {
     const screen = await openApp('#/entity/federal-judge/1388686');
     await screen.findByRole('heading', { level: 1, name: 'Record not found' });
     fireEvent.change(screen.getAllByRole('combobox')[0], { target: { value: 'hea' } });
-    await waitFor(() => assert.ok(requests.includes('/api/topics')));
+    await waitFor(() => assert.ok(requests.includes('/data/topics.json.gz')));
   });
 
   it('loads a directly opened dashboard once, without all the others', async () => {
     const { waitFor } = await import('@testing-library/react');
     await openApp('#/dashboard/federal-budget');
     await waitFor(() =>
-      assert.ok(requests.includes('/api/insights/federal-budget/explore'), requests.join(' '))
+      assert.ok(requests.includes('/data/explore/federal-budget.json.gz'), requests.join(' '))
     );
-    assert.equal(requests.filter((path) => path === '/api/insights/federal-budget').length, 1);
-    assert.ok(!requests.includes('/api/insights'));
-    assert.ok(!requests.includes('/api/activity'));
-    assert.ok(!requests.includes('/api/trails'));
+    assert.equal(requests.filter((path) => path === '/data/insights/federal-budget.json.gz').length, 1);
+    assert.ok(!requests.includes('/data/insights.json.gz'));
+    assert.ok(!requests.includes('/data/activity.json.gz'));
+    assert.ok(!requests.includes('/data/trails.json.gz'));
   });
 
   it('says so when a dashboard comes from an earlier release', async () => {

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import type { DashboardExploreResponse } from '../../../types/entities';
+import type { ExplorerCsv } from '../../../utils/explorerPages';
 import type { DataTableRow, DataTableSection, TableVisualConfig } from '../../../types/visualizations';
 import type { ExplorerRequest } from '../../../utils/destinationModel';
 import { installTestDom, uninstallTestDom } from '../../../test/domSetup';
@@ -157,8 +158,9 @@ describe('dashboard tables', () => {
     assert.ok(screen.getByText('Department of Defense'));
   });
 
+  type LoadCsv = (signal: AbortSignal) => Promise<ExplorerCsv>;
   async function renderFilterBar(
-    overrides: { draftQuery?: string; activeFilter?: string; data?: DashboardExploreResponse; hasFiltersActive?: boolean } = {}
+    overrides: { draftQuery?: string; activeFilter?: string; data?: DashboardExploreResponse; hasFiltersActive?: boolean; loadCsv?: LoadCsv } = {}
   ) {
     const rtl = await import('@testing-library/react');
     const { ExplorerFilterBar } = await import('../explorer/ExplorerFilterBar');
@@ -175,7 +177,7 @@ describe('dashboard tables', () => {
         hasFiltersActive={overrides.hasFiltersActive ?? false}
         startIdx={1}
         endIdx={2}
-        csvHref="/api/x"
+        loadCsv={overrides.loadCsv ?? (async () => ({ filename: 'x.csv', rowCount: 0, csv: '' }))}
         onPushUpdate={(patch) => updates.push(patch)}
       />
     );
@@ -216,29 +218,26 @@ describe('dashboard tables', () => {
   });
 
   it('says why a download failed, and stops one when the reader leaves', async () => {
-    const { fireEvent, screen, unmount } = await renderFilterBar();
-    const originalFetch = globalThis.fetch;
     const originalError = console.error;
     console.error = () => undefined;
+    let signal: AbortSignal | undefined;
+    let fail = true;
+    const { fireEvent, screen, unmount } = await renderFilterBar({
+      loadCsv: (given) => {
+        if (fail) return Promise.reject(new TypeError('Failed to fetch'));
+        signal = given;
+        return new Promise(() => undefined);
+      },
+    });
     try {
-      globalThis.fetch = async () =>
-        new Response('a\n1\n', { headers: { 'content-type': 'text/csv', 'x-export-row-count': '3' } });
       fireEvent.click(screen.getByRole('button', { name: /CSV/ }));
-      assert.ok(await screen.findByText('The download stopped before every row arrived. Please try again.'));
-
-      let signal: AbortSignal | null | undefined;
-      globalThis.fetch = (_url, init) => {
-        signal = init?.signal;
-        return new Promise<Response>((_resolve, reject) => {
-          signal?.addEventListener('abort', () => reject(new DOMException('Stopped', 'AbortError')));
-        });
-      };
+      assert.doesNotMatch((await screen.findByRole('alert')).textContent ?? '', /Failed to fetch/);
+      fail = false;
       fireEvent.click(screen.getByRole('button', { name: /CSV/ }));
       assert.equal(signal?.aborted, false);
       unmount();
       assert.equal(signal?.aborted, true);
     } finally {
-      globalThis.fetch = originalFetch;
       console.error = originalError;
     }
   });
@@ -256,8 +255,8 @@ describe('dashboard tables', () => {
     const { mockJsonResponse } = await import('../../../test/domSetup');
     const { UnifiedLiveExplorerBlock } = await import('../UnifiedLiveExplorerBlock');
     const originalFetch = globalThis.fetch;
-    globalThis.fetch = (async () =>
-      mockJsonResponse({ ...EXPLORER_DATA, ...data }, status)) as typeof fetch;
+    const firstPages = { defaultTab: 'reviews', tabs: { reviews: { ...EXPLORER_DATA, ...data } } };
+    globalThis.fetch = (async () => mockJsonResponse(firstPages, status)) as typeof fetch;
     const view = rtl.render(
       <UnifiedLiveExplorerBlock insightId="federal-rulemaking" onExplore={() => undefined} />
     );

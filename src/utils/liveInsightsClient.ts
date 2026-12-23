@@ -1,4 +1,4 @@
-import { fetchApiJson } from './api';
+import { loadSiteFile } from './siteData.ts';
 import type { InsightDashboard } from '../types/entities';
 import type { StaleDataNotice } from '../types/navigation';
 
@@ -25,20 +25,10 @@ export interface LiveSingleInsightResponse {
   staleData?: StaleDataNotice;
 }
 
-export async function fetchAllLiveInsights(
-  refresh = false
-): Promise<LiveInsightsResponse> {
-  const url = refresh ? '/api/insights?refresh=1' : '/api/insights';
-  return fetchApiJson(url);
+export function fetchAllLiveInsights(): Promise<LiveInsightsResponse> {
+  return loadSiteFile('insights');
 }
 
-export async function fetchLiveInsightById(
-  insightId: string,
-  refresh = false
-): Promise<LiveSingleInsightResponse> {
-  const safeId = encodeURIComponent(insightId);
-  const url = refresh
-    ? `/api/insights/${safeId}?refresh=1`
-    : `/api/insights/${safeId}`;
-  return fetchApiJson(url);
+export function fetchLiveInsightById(insightId: string): Promise<LiveSingleInsightResponse> {
+  return loadSiteFile(`insights/${insightId}`);
 }

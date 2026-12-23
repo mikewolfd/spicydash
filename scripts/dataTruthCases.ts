@@ -20,11 +20,11 @@ import type { SourceCatalogName, SourceRow } from './sourceTables.ts';
 export interface SiteView {
   record(archetype: EntityArchetypeId, key: string): Promise<LiveArchetypeDossier | null>;
   dashboard(slug: string): Promise<InsightDashboard>;
-  /** Every dashboard of the combined list behind /api/insights, and those that failed to build. */
+  /** Every dashboard of the combined list, and those that failed to build. */
   allDashboards(): Promise<string[]>;
   billSummary(key: string): Promise<string>;
   topicFigure(slug: string, label: RegExp): Promise<Shown | null>;
-  recordTableTotal(slug: string, tab?: string): Promise<Shown>;
+  recordTableTotal(slug: string, tab?: string): Promise<Shown | null>;
 }
 
 /** The source, read without the server's helpers. */
@@ -90,7 +90,7 @@ const recordLinks = (archetype: EntityArchetypeId, prefix: string) => async (sit
 };
 
 /** Record keys that one table of a record page links to. */
-const linkedKeys = (archetype: EntityArchetypeId, tableId: string, column: string) => async (site: SiteView): Promise<Shown | null> => {
+const tableLinkKeys = (archetype: EntityArchetypeId, tableId: string, column: string) => async (site: SiteView): Promise<Shown | null> => {
   const table = (await site.record(archetype, sampleRecord(archetype).key))?.tables.find((t) => t.id === tableId);
   if (!table) return null;
   return {
@@ -173,7 +173,7 @@ const RECORD_CASES: TruthCase[] = [
   {
     covers: 'member-of-congress',
     what: 'every sponsored bill, linked to its page',
-    shown: linkedKeys('member-of-congress', 'member-sponsored-bills', 'bill'),
+    shown: tableLinkKeys('member-of-congress', 'member-sponsored-bills', 'bill'),
     truth: async (source) =>
       (await source.select('congress_bills', ['bill_id', 'sponsor_bioguide_id'], (r) => r.sponsor_bioguide_id === sampleRecord('member-of-congress').key)).map((r) => asText(r.bill_id)),
   },
@@ -318,8 +318,8 @@ const RECORD_CASES: TruthCase[] = [
   },
   {
     covers: 'federal-rule',
-    what: 'Stakeholder meetings',
-    shown: recordFigure('federal-rule', 'Stakeholder meetings'),
+    what: 'Meetings with outside groups',
+    shown: recordFigure('federal-rule', 'Meetings with outside groups'),
     truth: rowsWhere('oira_meetings', 'rin', sampleRecord('federal-rule').key),
   },
   {
@@ -400,10 +400,15 @@ const DASHBOARD_CASES: TruthCase[] = [
   },
   {
     covers: 'awards-and-leases',
-    what: 'net obligations of the extract',
-    shown: dashboardFigure('awards-and-leases', /^Net obligations/),
+    what: 'federal awards of the past 12 months',
+    shown: dashboardFigure('awards-and-leases', 'Federal awards, past 12 months'),
+    // P is a parent company with its subsidiaries, R a recipient that has neither. C repeats part of a P.
     truth: async (source) =>
-      (await source.rows('usaspending_transactions', ['federal_action_obligation'])).reduce((sum, r) => sum + Number(r.federal_action_obligation), 0),
+      (
+        await source.select('usaspending_recipients', ['recipient_level', 'total_award_amount'], (r) =>
+          ['P', 'R'].includes(asText(r.recipient_level))
+        )
+      ).reduce((sum, r) => sum + Number(r.total_award_amount), 0),
   },
   { covers: 'awards-and-leases', what: 'GSA federal leases', shown: dashboardFigure('awards-and-leases', 'GSA federal leases'), truth: rowTotal('gsa_iolp_leases', 'source_record_id') },
   { covers: 'house-office-spending', what: 'House disclosures', shown: dashboardFigure('house-office-spending', 'House disclosures'), truth: rowTotal('house_disclosure_filings', 'filing_id') },

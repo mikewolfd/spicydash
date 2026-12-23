@@ -1,19 +1,16 @@
-import { fetchApiJson } from './api';
-import type {
-  EntityArchetypeId,
-  RollupMode,
-} from '../types/navigation';
+import type { EntityArchetypeId } from '../types/navigation.ts';
 import type {
   CatalogStatusSummary,
+  CatalogTablePreviewResponse,
   FederationGraphPayload,
+  PrecomputedTrail,
   PrecomputedTrailsBundle,
-} from '../types/catalog';
+} from '../types/catalog.ts';
 import type {
-  EntityRelationshipsPageResponse,
   GraphNeighborhoodAnalysis,
   GraphNodeSummary,
   GraphPathResult,
-} from '../types/graph';
+} from '../types/graph.ts';
 import type {
   CrsTopicsIndexPayload,
   DashboardExploreResponse,
@@ -21,9 +18,26 @@ import type {
   LiveArchetypeDossier,
   MemberVotesPayload,
   MultiCatalogSearchResponse,
+  SearchEngine,
   TopicBriefingPayload,
-} from '../types/entities';
-import type { SourceDetailPayload, SourcesPayload } from '../types/sources';
+} from '../types/entities.ts';
+import type { SourceDetailPayload, SourcesPayload } from '../types/sources.ts';
+
+import {
+  csvOfExplorer,
+  EXPLORER_PAGE_SIZE,
+  pageOfExplorer,
+  type ExplorerCsv,
+  type ExplorerFirstPages,
+  type PublishedExplorer,
+} from './explorerPages.ts';
+import type { DashboardExploreParams } from './explorerRows.ts';
+import { getTrailsForContext } from './precomputedTrails.ts';
+import { loadRecordPages } from './recordPages.ts';
+import { pageOfRelationshipSet, type RelationshipPage } from './relationshipPages.ts';
+import { isNotFound, loadSiteFile } from './siteData.ts';
+import { toPolicyAreaSlug } from './topicSlug.ts';
+import { ApiError } from './userSafeError.ts';
 
 export interface GraphSummaryResponse {
   catalogs: CatalogStatusSummary[];
@@ -48,190 +62,186 @@ export interface GraphSummaryResponse {
   };
 }
 
-export function fetchLiveActivity(
-  refresh = false,
-  signal?: AbortSignal
-): Promise<LiveActivityFeedPayload> {
-  const url = refresh ? '/api/activity?refresh=1' : '/api/activity';
-  return fetchApiJson(url, signal);
+export function fetchLiveActivity(signal?: AbortSignal): Promise<LiveActivityFeedPayload> {
+  return loadSiteFile('activity', signal);
 }
 
-export function fetchMultiCatalogSearch(
+/** Loaded on the first search: it is not needed to show a page. */
+let loadSearchEngine = async (): Promise<SearchEngine> => (await import('./siteSearch.ts')).siteSearch;
+
+/** Puts another search engine behind the search box. docs/SEARCH_ENGINE.md says what it must return. */
+export function provideSearchEngine(loader: () => Promise<SearchEngine>): void {
+  loadSearchEngine = loader;
+}
+
+export async function fetchMultiCatalogSearch(
   query: string,
-  signal?: AbortSignal,
   options?: { exact?: boolean }
 ): Promise<MultiCatalogSearchResponse> {
-  const exactParam = options?.exact ? '&exact=1' : '';
-  return fetchApiJson(`/api/search?q=${encodeURIComponent(query)}${exactParam}`, signal);
+  return (await loadSearchEngine()).search(query, { exact: options?.exact ?? false });
 }
 
-export function fetchArchetypeDossier(
+/** Trails depend on the record type only, so they are not repeated in every record. */
+async function loadTrailsFor(archetype: EntityArchetypeId): Promise<PrecomputedTrail[] | undefined> {
+  try {
+    const { trails } = await fetchPrecomputedTrails();
+    return getTrailsForContext(trails, { archetype, limit: 2 });
+  } catch (err) {
+    console.warn('[multiCatalogClient] table guides unavailable:', err);
+    return undefined;
+  }
+}
+
+const NO_SUCH_RECORD = { kind: 'not-found', retryable: false, status: 404 } as const;
+
+export async function fetchArchetypeDossier(
   archetype: EntityArchetypeId,
   key: string,
-  rollupMode: RollupMode = 'legal',
   signal?: AbortSignal
 ): Promise<LiveArchetypeDossier> {
-  return fetchApiJson(
-    `/api/entities/${encodeURIComponent(archetype)}/${encodeURIComponent(key)}?rollup=${rollupMode}`,
-    signal
-  );
+  const { buildRecordPage } = await loadRecordPages();
+  const dossier = await buildRecordPage(archetype, key);
+  signal?.throwIfAborted();
+  if (dossier.notFound) return dossier;
+  return { ...dossier, precomputedTrails: await loadTrailsFor(dossier.archetype) };
 }
 
-export function fetchBillPublisherSummary(
-  billKey: string,
-  signal?: AbortSignal
-): Promise<{ summaryText: string; coverage: import('../types/coverage').CoverageState }> {
-  return fetchApiJson(
-    `/api/entities/bill-diff/${encodeURIComponent(billKey)}/summary`,
-    signal
-  );
+/** Empty when the publisher has no summary of the bill. */
+export async function fetchBillPublisherSummary(billKey: string): Promise<string> {
+  return (await loadRecordPages()).loadBillSummary(billKey);
 }
 
 export function fetchMemberVotes(
   bioguideId: string,
   signal?: AbortSignal
 ): Promise<MemberVotesPayload> {
-  return fetchApiJson(
-    `/api/entities/member-of-congress/${encodeURIComponent(bioguideId)}/votes`,
-    signal
-  );
+  return loadSiteFile(`votes/${bioguideId.trim().toLowerCase()}`, signal);
 }
 
-export function fetchGraphSummary(
-  signal?: AbortSignal
-): Promise<GraphSummaryResponse> {
-  return fetchApiJson('/api/graph/summary', signal);
+export function fetchGraphSummary(signal?: AbortSignal): Promise<GraphSummaryResponse> {
+  return loadSiteFile('graph-summary', signal);
 }
 
-export async function fetchGraphNodes(
-  query: string,
-  limit = 8,
-  signal?: AbortSignal
-): Promise<GraphNodeSummary[]> {
-  const data = await fetchApiJson<{ nodes: GraphNodeSummary[] }>(
-    `/api/graph/nodes?q=${encodeURIComponent(query)}&limit=${limit}`,
-    signal
-  );
-  return data.nodes ?? [];
+/** The connection finder and its file are loaded when a reader first uses it. */
+let loadFinder = async (): Promise<ConnectionFinder> => import('./connectionFinder.ts');
+
+export interface ConnectionFinder {
+  suggestNodes(query: string, limit: number): Promise<GraphNodeSummary[]>;
+  findPath(from: string, to: string, maxHops: number): Promise<GraphPathResult>;
+  analyzeNeighborhood(key: string, maxLinks: number, maxKeystones: number): Promise<GraphNeighborhoodAnalysis>;
 }
 
-export function fetchGraphPath(
-  from: string,
-  to: string,
-  maxHops = 4,
-  signal?: AbortSignal
-): Promise<GraphPathResult> {
-  return fetchApiJson(
-    `/api/graph/path?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&maxHops=${maxHops}`,
-    signal
-  );
+/** Puts another connection finder behind the connection tracer. */
+export function provideConnectionFinder(loader: () => Promise<ConnectionFinder>): void {
+  loadFinder = loader;
 }
 
-export function fetchGraphNeighborhood(
+export async function fetchGraphNodes(query: string, limit = 8): Promise<GraphNodeSummary[]> {
+  return (await loadFinder()).suggestNodes(query, limit);
+}
+
+export async function fetchGraphPath(from: string, to: string, maxHops = 4): Promise<GraphPathResult> {
+  return (await loadFinder()).findPath(from, to, maxHops);
+}
+
+export async function fetchGraphNeighborhood(
   key: string,
   maxLinks = 12,
-  maxKeystones = 6,
-  signal?: AbortSignal
+  maxKeystones = 6
 ): Promise<GraphNeighborhoodAnalysis> {
-  return fetchApiJson(
-    `/api/graph/neighborhood?key=${encodeURIComponent(key)}&maxLinks=${maxLinks}&maxKeystones=${maxKeystones}`,
-    signal
-  );
+  return (await loadFinder()).analyzeNeighborhood(key, maxLinks, maxKeystones);
 }
 
-export function fetchFederationGraph(
-  signal?: AbortSignal
-): Promise<FederationGraphPayload> {
-  return fetchApiJson('/api/federation/graph', signal);
+export function fetchFederationGraph(signal?: AbortSignal): Promise<FederationGraphPayload> {
+  return loadSiteFile('federation', signal);
 }
 
-export function fetchPrecomputedTrails(
-  params?: {
-    insightId?: string;
-    archetype?: EntityArchetypeId;
-    template?: string;
-    limit?: number;
-  },
-  signal?: AbortSignal
-): Promise<PrecomputedTrailsBundle> {
-  const qs = new URLSearchParams();
-  if (params?.insightId) qs.set('insightId', params.insightId);
-  if (params?.archetype) qs.set('archetype', params.archetype);
-  if (params?.template) qs.set('template', params.template);
-  if (params?.limit) qs.set('limit', String(params.limit));
-  const suffix = qs.toString() ? `?${qs.toString()}` : '';
-  return fetchApiJson(`/api/trails${suffix}`, signal);
+export function fetchPrecomputedTrails(signal?: AbortSignal): Promise<PrecomputedTrailsBundle> {
+  return loadSiteFile('trails', signal);
 }
 
-export function fetchTopicsIndex(
-  signal?: AbortSignal
-): Promise<CrsTopicsIndexPayload> {
-  return fetchApiJson('/api/topics', signal);
+export function fetchTopicsIndex(signal?: AbortSignal): Promise<CrsTopicsIndexPayload> {
+  return loadSiteFile('topics', signal);
 }
 
-export function fetchTopicBriefing(
+/** Other names of a topic, and its official identifiers, lead to the same page. */
+export async function fetchTopicBriefing(
   topicId: string,
   signal?: AbortSignal
 ): Promise<TopicBriefingPayload> {
-  return fetchApiJson(`/api/topics/${encodeURIComponent(topicId)}`, signal);
+  const slug = toPolicyAreaSlug(topicId);
+  try {
+    return await loadSiteFile(`topics/${slug}`, signal);
+  } catch (err) {
+    if (!isNotFound(err)) throw err;
+    const names = await loadSiteFile<Record<string, string>>('topic-names', signal);
+    const known = names[topicId.trim().toLowerCase()] ?? names[slug];
+    if (!known) throw err;
+    return loadSiteFile(`topics/${known}`, signal);
+  }
 }
 
 export function fetchSourcesIndex(signal?: AbortSignal): Promise<SourcesPayload> {
-  return fetchApiJson('/api/sources', signal);
+  return loadSiteFile('sources', signal);
 }
 
-export function fetchSourceDetail(
-  sourceId: string,
-  signal?: AbortSignal
-): Promise<SourceDetailPayload> {
-  return fetchApiJson(`/api/sources/${encodeURIComponent(sourceId)}`, signal);
+export function fetchSourceDetail(sourceId: string, signal?: AbortSignal): Promise<SourceDetailPayload> {
+  return loadSiteFile(`sources/${sourceId.trim().toLowerCase()}`, signal);
 }
 
-export function fetchDashboardExplore(
+export async function fetchTablePreview(tableName: string): Promise<CatalogTablePreviewResponse> {
+  const preview = await (await loadRecordPages()).previewTable(tableName);
+  if (!preview) throw new ApiError('No table with this name is in the catalog.', NO_SUCH_RECORD);
+  return preview;
+}
+
+export type ExploreParams = Omit<DashboardExploreParams, 'insightId'>;
+
+/** The first page is a small file of its own; the whole table loads when the reader asks for more. */
+async function loadFirstPage(
   insightId: string,
-  params: {
-    q?: string;
-    filter?: string;
-    tab?: string;
-    sort?: string;
-    dir?: 'asc' | 'desc';
-    page?: number;
-    pageSize?: number;
-  },
+  tab: string | undefined,
   signal?: AbortSignal
 ): Promise<DashboardExploreResponse> {
-  const qs = new URLSearchParams();
-  if (params.q) qs.set('q', params.q);
-  if (params.filter && params.filter !== 'all') qs.set('filter', params.filter);
-  if (params.tab) qs.set('tab', params.tab);
-  if (params.sort) qs.set('sort', params.sort);
-  if (params.dir) qs.set('dir', params.dir);
-  if (params.page && params.page > 1) qs.set('page', String(params.page));
-  if (params.pageSize) qs.set('pageSize', String(params.pageSize));
-  const suffix = qs.toString() ? `?${qs.toString()}` : '';
-  return fetchApiJson(`/api/insights/${encodeURIComponent(insightId)}/explore${suffix}`, signal);
+  const index = await loadSiteFile<ExplorerFirstPages>(`explore/${insightId}`, signal);
+  return (tab && index.tabs[tab]) || index.tabs[index.defaultTab];
 }
 
-export function fetchEntityRelationshipsPage(
+async function loadWholeTable(
+  insightId: string,
+  tab: string | undefined,
+  signal?: AbortSignal
+): Promise<PublishedExplorer> {
+  const { activeTab } = await loadFirstPage(insightId, tab, signal);
+  return loadSiteFile(`explore/${insightId}/${activeTab}`, signal);
+}
+
+export async function fetchDashboardExplore(
+  insightId: string,
+  params: ExploreParams,
+  signal?: AbortSignal
+): Promise<DashboardExploreResponse> {
+  const { query, filter, sort, page, pageSize, tab } = params;
+  const isPlain = !query?.trim() && (!filter || filter === 'all') && !sort && (page ?? 1) === 1;
+  if (isPlain && pageSize === EXPLORER_PAGE_SIZE) return loadFirstPage(insightId, tab, signal);
+  return pageOfExplorer(await loadWholeTable(insightId, tab, signal), { insightId, ...params });
+}
+
+export async function fetchDashboardCsv(
+  insightId: string,
+  params: ExploreParams,
+  signal?: AbortSignal
+): Promise<ExplorerCsv> {
+  return csvOfExplorer(await loadWholeTable(insightId, params.tab, signal), { insightId, ...params });
+}
+
+export async function fetchEntityRelationshipsPage(
   archetype: EntityArchetypeId,
   key: string,
-  params: {
-    q?: string;
-    role?: string;
-    page?: number;
-    pageSize?: number;
-  },
+  params: { q?: string; role?: string; page?: number; pageSize?: number },
   signal?: AbortSignal
-): Promise<EntityRelationshipsPageResponse> {
-  const qs = new URLSearchParams();
-  if (params.q) qs.set('q', params.q);
-  if (params.role && params.role !== 'all') qs.set('role', params.role);
-  if (params.page && params.page > 1) qs.set('page', String(params.page));
-  if (params.pageSize) qs.set('pageSize', String(params.pageSize));
-  const suffix = qs.toString() ? `?${qs.toString()}` : '';
-  return fetchApiJson(
-    `/api/entities/${encodeURIComponent(archetype)}/${encodeURIComponent(key)}/relationships${suffix}`,
-    signal
-  );
+): Promise<RelationshipPage> {
+  const links = await (await loadRecordPages()).loadRelationships(archetype, key);
+  signal?.throwIfAborted();
+  return pageOfRelationshipSet(links, key, params);
 }
-

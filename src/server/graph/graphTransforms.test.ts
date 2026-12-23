@@ -2,7 +2,11 @@ import { formatRelationshipLabel } from '../../utils/formatters.ts';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { GraphEdgeRecord } from '../../types/graph.ts';
-import { buildCsrGraphIndex } from '../../utils/csrGraphIndex.ts';
+import {
+  humanizeRelationshipEndpointLabel,
+  paginateEntityRelationships,
+} from '../../utils/relationshipPages.ts';
+import { indexConnections, packConnections, unpackConnections } from '../../utils/connectionFile.ts';
 import { DirectoryNames, indexPeople } from '../directory.ts';
 import {
   buildFccSlice,
@@ -19,17 +23,8 @@ import {
   buildAgencyAndCommitteeNameMaps,
   buildEnrichedWitnessDecisions,
   buildProjectedGraphEdges,
+  directoryDestination,
 } from './graphIndexBuilders.ts';
-import {
-  humanizeRelationshipEndpointLabel,
-  neighborhoodDestinations,
-  paginateEntityRelationships,
-  pathDestinations,
-} from './graphQueries.ts';
-import {
-  matchDirectExecutiveOrderSearch,
-  matchPopularActSearchRows,
-} from './graphSearch.ts';
 import { readCongressionalTables } from './graphStore.ts';
 import type { MultiCatalogDataCache, OrgEntityMeta, RefspecAgencyRow } from './graphTypes.ts';
 import { readParquetFromUrl, withParquetSlot } from './parquetLoaders.ts';
@@ -197,43 +192,7 @@ test('buildProjectedGraphEdges and buildEnrichedWitnessDecisions resolve labels 
   assert.equal(enriched.maxWitnessAsOfIso, '2025-01-15');
 });
 
-test('graphSearch pure matchers and paginateEntityRelationships filter and paginate', () => {
-  const actMatches = matchPopularActSearchRows(
-    [
-      {
-        name: 'Clean Water Act',
-        name_key: 'clean water act',
-        table3_key: '92-500',
-        usc_title: '33',
-        usc_section: '1251',
-        release_point: '119-10',
-        statutes_at_large_volume: '86',
-        statutes_at_large_page: '816',
-      },
-    ],
-    'Clean Water',
-    false
-  ).matches;
-  assert.equal(actMatches.length, 1);
-  assert.equal(actMatches[0]?.title, 'Clean Water Act');
-  assert.equal(actMatches[0]?.archetypeLabel, 'Federal law');
-  assert.match(actMatches[0]?.subtitle ?? '', /Public Law 92-500/);
-
-  const eoHit = matchDirectExecutiveOrderSearch('EO 14008', [
-    {
-      eoNumber: '14008',
-      documentNumber: '2021-02177',
-      signingDate: '2021-01-27',
-      publicationDate: '2021-02-01',
-      title: 'Climate Crisis',
-      president: 'Joseph R. Biden Jr.',
-      bodyText: '',
-      rawMetadataJson: '',
-      htmlUrl: 'https://www.federalregister.gov/d/2021-02177',
-    },
-  ]);
-  assert.equal(eoHit?.key, '14008');
-
+test('paginateEntityRelationships filters and paginates', () => {
   const page = paginateEntityRelationships({
     rawAllEdges: [
       {
@@ -289,7 +248,6 @@ test('an order and its correction are one entry, with the correction attached', 
   assert.equal(orders.length, 1);
   assert.equal(orders[0].documentNumber, '2026-03829');
   assert.deepEqual(orders[0].corrections?.map((c) => c.documentNumber), ['R1-2026-03829']);
-  assert.equal(matchDirectExecutiveOrderSearch('R1-2026-03829', orders)?.key, '14388');
 });
 
 const oiraRow = { rin: '2060-AV01', agency_code: '2060', agency_name: 'EPA', title: 'Air Rule', received_date: '2025-02-01' };
@@ -412,32 +370,35 @@ const edgeBetween = (key: string, subjectId: string, objectId: string, over: Par
   objectId, objectLabel: `Name of ${objectId}`, objectKind: 'organization', conflict: false, sourceCatalog: 'spicyentities', ...over,
 });
 
-test('path and neighborhood answers carry the right page for every record they name', () => {
+test('the published relationship file keeps every edge and the right page for each record', () => {
   const data = directory();
-  assert.deepEqual(pathDestinations(data, { edges: [edgeBetween('e1', 'person:1', 'org:epa'), edgeBetween('e2', 'person:1', 'org:finance')] }), {
-    'person:1': { kind: 'archetype', archetype: 'federal-judge', key: 'person:1' },
-    'org:epa': { kind: 'archetype', archetype: 'federal-agency', key: 'urn:ref:federal-register-agency:145' },
-    'org:finance': { kind: 'archetype', archetype: 'congressional-committee', key: 'ssfi00' },
-  });
-
-  const analysis = buildCsrGraphIndex([
-    edgeBetween('a', 'person:1', 'org:epa'),
-    edgeBetween('b', 'person:1', 'org:finance'),
-    edgeBetween('c', 'person:1', 'org:acme'),
-    edgeBetween('d', 'person:1', 'org:unlisted'),
-  ]).analyzeNeighborhood('org:epa');
-  const destinations = neighborhoodDestinations(data, analysis);
-  const named = [
-    ...analysis.strongestLinks.flatMap((l) => [l.target.id, ...l.bridges.map((b) => b.id)]),
-    ...analysis.keystoneBridges.flatMap((k) => [k.node.id, ...k.topConnections.map((c) => c.id)]),
+  const edges = [
+    edgeBetween('e1', 'person:1', 'org:epa', { validFrom: '2020-01-01', isCurrent: true }),
+    edgeBetween('e2', 'person:1', 'org:finance', { conflict: true }),
+    edgeBetween('e3', 'person:1', 'org:acme'),
+    edgeBetween('e4', 'person:1', 'org:unlisted'),
   ];
-  assert.ok(named.includes('org:acme') && named.includes('person:1'));
-  for (const id of named) assert.ok(destinations[id], `no destination for ${id}`);
-  assert.deepEqual(destinations['org:unlisted'], { kind: 'none' });
+  const file = packConnections(edges, [['epa', 'org:epa']], (id) => ({
+    label: `Name of ${id}`,
+    destination: directoryDestination(data, id),
+  }));
+  const read = JSON.parse(JSON.stringify(file)) as typeof file;
+  assert.deepEqual(
+    unpackConnections(read).map((e) => [e.subjectId, e.objectId, e.validFrom, e.isCurrent, e.conflict]),
+    edges.map((e) => [e.subjectId, e.objectId, e.validFrom, e.isCurrent, e.conflict])
+  );
+  const { graph, destinationOf } = indexConnections(read);
+  assert.equal(graph.resolveNode('EPA')?.id, 'org:epa');
+  assert.deepEqual(['person:1', 'org:epa', 'org:finance', 'org:unlisted'].map(destinationOf), [
+    { kind: 'archetype', archetype: 'federal-judge', key: 'person:1' },
+    { kind: 'archetype', archetype: 'federal-agency', key: 'urn:ref:federal-register-agency:145' },
+    { kind: 'archetype', archetype: 'congressional-committee', key: 'ssfi00' },
+    { kind: 'none' },
+  ]);
 });
 
 test('an agency without a Federal Register entry opens the organization profile', () => {
-  assert.deepEqual(pathDestinations(directory(), { edges: [edgeBetween('e', 'person:1', 'org:cisa')] })['org:cisa'], {
+  assert.deepEqual(directoryDestination(directory(), 'org:cisa'), {
     kind: 'archetype',
     archetype: 'corporate-family',
     key: 'org:cisa',

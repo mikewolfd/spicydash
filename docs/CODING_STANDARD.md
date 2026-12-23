@@ -49,10 +49,10 @@ Unbounded `Map` caches and manual `let cached / let inFlight` pairs leak memory 
 
 ### Axiom VI — Membrane Separation *(Wire Schema Never Crosses to UI)*
 Internal storage vocabulary (`urn:ref:...`, `spicyentities`, `snake_case` columns, raw agency slugs) is a contract defect when rendered to a citizen.
-- **SHALL:** Perform ingress normalization, query clamping, and filename/URL sanitization once at the server boundary (`httpHelpers.ts` + domain loaders).
+- **SHALL:** Perform ingress normalization, query clamping, and filename/URL sanitization once where data enters (the domain loaders).
 - **SHALL:** Expose only typed, citizen-legible view models to React components; every enum or relationship code crossing into UI passes through an explicit formatter map with a safe human-readable fallback.
 - **SHALL:** Keep all external links deterministically validated against allowlisted origins (no open redirects or unvalidated dynamic `href`s).
-- **Enforcement:** Contract tests checking UI display formatters reject raw URNs/slugs, plus `src/server/securityHeaders.test.ts` for the response headers (`X-Content-Type-Options: nosniff`, `Referrer-Policy`).
+- **Enforcement:** Contract tests checking UI display formatters reject raw URNs/slugs.
 
 ### Axiom VII — Proof Before Merge *(Mechanized Contracts)*
 Confidence comes from executable invariants, not visual spot-checks.
@@ -62,8 +62,8 @@ Confidence comes from executable invariants, not visual spot-checks.
 - **SHALL:** Require `npm run check` (standards scan, type check, tests, build and bundle size) before any change is marked complete, and `npm run check:visual`, which also fails on browser console errors, before a release.
 
 ### Axiom VIII — Layer Rule *(Typed Data Over Parsed Display Text)*
-The server owns facts, calculations, units, dates, sources, and coverage. The UI only formats them.
-- **SHALL:** Emit raw typed values from the server along with unit, as-of date, source, and coverage (`complete`, `partial` with rows read and rows held, or `missing` with a reason).
+The data code (`src/server/`) owns facts, calculations, units, dates, sources, and coverage. The UI only formats them.
+- **SHALL:** Emit raw typed values from the data code along with unit, as-of date, source, and coverage (`complete`, `partial` with rows read and rows held, or `missing` with a reason).
 - **SHALL NOT:** Parse a number, date, unit, or relationship back out of display text (for example, stripping `$`/`B` from a formatted stat string or regex-matching an `as of ...` date inside a summary sentence).
 - **Enforcement:** Typed fields (`numericValue`, `unitKind`, `asOfDate`, `coverage`) on view-model contracts; regression tests verifying raw source totals directly.
 
@@ -79,11 +79,11 @@ Level 1:  src/types/           (pure TypeScript contracts — zero runtime code)
 Level 2:  src/data/            (static registries & directory metadata — Level 0–1)
 Level 3:  src/utils/           (pure functions — may import Level 0–2)
 Level 4:  src/context/, src/hooks/ (browser side — Level 0–3)
-          src/server/core/, src/server/httpHelpers.ts, src/server/logger.ts,
-          src/server/manifestService.ts (shared server code — Level 0–3)
+          src/server/core/, src/server/logger.ts,
+          src/server/manifestService.ts (shared data code — Level 0–3)
 Level 5:  src/server/<domain>/ (explorers, dossiers, insights, graph — Level 0–4)
           src/components/      (React views & ErrorBoundary — Level 0–4; never imports src/server/)
-Level 6:  server.ts, src/App.tsx, src/main.tsx (composition roots only — wiring, routing, middleware)
+Level 6:  src/App.tsx, src/main.tsx (composition roots only — wiring and routing)
 ```
 
 ---
@@ -91,7 +91,7 @@ Level 6:  server.ts, src/App.tsx, src/main.tsx (composition roots only — wirin
 ## 3. AI-Agent Iteration Protocol
 
 Because both humans and coding agents evolve this repo, every change must follow four rules:
-1. **Reuse First:** Search `src/config/`, `src/utils/` (which holds `ttlCache.ts`), `src/hooks/`, `src/server/httpHelpers.ts` and `src/server/core/` before writing any new helper or constant.
+1. **Reuse First:** Search `src/config/`, `src/utils/` (which holds `ttlCache.ts`), `src/hooks/` and `src/server/core/` before writing any new helper or constant.
 2. **Surgical Scope:** Keep diffs strictly bounded to the task. Do not refactor unrelated working code inside a feature change; log structural debt separately.
 3. **Ratchet, Don't Rewrite:** When touching an oversized legacy file, extract the touched responsibility into the target registry/module rather than adding lines to the monolith.
 4. **No Orphan Debt:** Every intentional exception carries a searchable tag with an owner and exit condition:
@@ -113,7 +113,6 @@ GitHub runs `npm run check` on every pull request and on `main` (`.github/workfl
 | The site builds, and its scripts stay within budget | `vite build`, `scripts/check-bundle.ts` | `npm run check` |
 | File size (≤ 800 lines), function size (≤ 250 lines), import direction, cycles | Rules 8, 9, 11 and 12 (size baselines may only shrink) | `npm run check` |
 | Duplicate functions, hardcoded URLs, `Map` caches, raw `fetch`, hidden errors | Rules 2 to 7 | `npm run check` |
-| Security headers | `src/server/securityHeaders.test.ts` | `npm run check` |
 | No browser console errors on the audited pages | `scripts/check-visual.ts` | `npm run check:visual`, run by hand |
 | Plain words, no internal names on the page | Formatter tests, Rules 19 and 20, and review | `npm run check` and review |
 

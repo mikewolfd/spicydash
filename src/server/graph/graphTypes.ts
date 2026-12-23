@@ -147,6 +147,13 @@ export interface OrgEntityMeta {
   committeeSystemCode?: string;
 }
 
+export interface ParentOrgSummary {
+  id: string;
+  name: string;
+  subsidiaryCount: number;
+  isSelfParent?: boolean;
+}
+
 export interface GaoReportMeta {
   reportId: string;
   reportNumber: string;
@@ -174,6 +181,8 @@ export interface MultiCatalogDataCache {
   popularActs: RefspecPopularActRow[];
   atlasSchemes: RefspecAtlasSchemeRow[];
   atlas: ReturnType<typeof createAtlas>;
+  /** The topic page for a term's name or official identifier, when it has one. */
+  topicSlugFor: (nameOrResource: string) => string | undefined;
   atlasConcepts: RefspecAtlasConceptRow[];
   atlasRelations: RefspecAtlasRelationRow[];
   edges: GraphEdgeRecord[];
@@ -197,6 +206,8 @@ export interface MultiCatalogDataCache {
   externalEntityIdMap: Map<string, string>;
   committeeOrgIdByCode: Map<string, string>;
   edgeCountByEntityId: Map<string, number>;
+  /** Top parent of each organization, worked out ahead when `edges` holds only some relationships. */
+  parentOrgs?: ReadonlyMap<string, ParentOrgSummary>;
   /** Identifies the source releases this copy was built from. */
   releaseSignature?: string;
   /** Optional catalogs that could not be read for this copy. */

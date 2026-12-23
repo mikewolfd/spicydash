@@ -12,7 +12,7 @@
  * found" page where a record was expected, and when no page matches the options.
  *
  * Optional flags:
- *   --base-url=http://localhost:3000   (default: a fresh server for this checkout's dist/)
+ *   --base-url=http://localhost:3000   (default: this checkout's dist/)
  *   --viewports=desktop,tablet,phone
  *   --filter=<substring>
  *   --screenshots-dir=<dir>
@@ -23,7 +23,7 @@ import { fileURLToPath } from 'node:url';
 import type { Page } from 'playwright';
 import { DASHBOARD_CATALOG_26 } from '../src/data/dashboardCatalog.ts';
 import { finishGate, launchGateBrowser, waitUntilSettled, type GateFailure } from './browserGate.ts';
-import { startProductionDistTarget } from './checkUxServer.ts';
+import { startSiteTarget } from './checkSite.ts';
 import { recordHash, SAMPLE_RECORDS } from './sampleRecords.ts';
 import { parseCssColorTokens } from './visualScanners.ts';
 import {
@@ -207,7 +207,7 @@ async function runVisualGateCli(): Promise<void> {
 
   const target = options.baseUrl
     ? { baseUrl: options.baseUrl, description: options.baseUrl, close: async () => undefined }
-    : await startProductionDistTarget();
+    : await startSiteTarget();
   const failures: GateFailure[] = [];
   const audits: PageVisualAudit[] = [];
   try {

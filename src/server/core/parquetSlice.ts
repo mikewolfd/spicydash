@@ -9,8 +9,10 @@ import {
   assertAllowedParquetUrl,
   resilientParquetFetch,
 } from '../../utils/parquetRangeReader.ts';
+import { formatIsoDate } from '../../utils/civicPrimitives.ts';
 import { TtlCache } from '../../utils/ttlCache.ts';
 import { logDegradedRead } from '../logger.ts';
+import { findLookup, readLookupRows } from './lookupFiles.ts';
 
 export interface ExtendedManifestPart {
   url: string;
@@ -260,6 +262,8 @@ export async function getTableCongressRange(
 ): Promise<{ minCongress: number; maxCongress: number } | null> {
   const cacheKey = `${manifest.releaseId}::${tableName}::${keyColumn}`;
   return CONGRESS_RANGE_CACHE.getOrLoad(cacheKey, async () => {
+    const lookup = await findLookup(manifest.byTableName[tableName], tableName, keyColumn);
+    if (lookup) return lookup.congressRange;
     const parts = await openReleaseTableParts(manifest, tableName);
     let minCong = Infinity;
     let maxCong = -Infinity;
@@ -339,19 +343,25 @@ export async function readFullTableColumns<T extends Record<string, unknown>>(
 /**
  * Passes every row of a table to `visit`, one row group after another, so a table too
  * large to hold as rows can be reduced to an index. Nothing is cached here.
+ * Rows older than `older.before` can come with only some of the columns.
  */
 export async function scanReleaseTable(
   manifest: ExtendedManifestView,
   tableName: string,
   columns: string[],
-  visit: (rows: Record<string, unknown>[]) => void
+  visit: (rows: Record<string, unknown>[]) => void,
+  older?: { dateColumn: string; before: string; columns: readonly string[] }
 ): Promise<void> {
+  const olderColumns = columns.filter((column) => older?.columns.includes(column));
   const parts = await openReleaseTableParts(manifest, tableName);
   for (const part of parts) {
     let rowStart = 0;
     for (const group of part.meta.row_groups) {
       const rowEnd = rowStart + Number(group.num_rows);
-      visit(await readPartRange([part], columns, rowStart, rowEnd));
+      const dates = group.columns.find((c) => c.meta_data?.path_in_schema.join('.') === older?.dateColumn);
+      const lastDay = formatIsoDate(dates?.meta_data?.statistics?.max_value);
+      const isOlder = older !== undefined && lastDay !== '' && lastDay < older.before;
+      visit(await readPartRange([part], isOlder ? olderColumns : columns, rowStart, rowEnd));
       rowStart = rowEnd;
     }
   }
@@ -400,6 +410,13 @@ export async function readRowsByRowGroupKey<T extends Record<string, unknown>>(
   const concurrency = Math.max(1, Math.min(8, options?.concurrency ?? 5));
 
   const res = await ROW_GROUP_KEY_CACHE.getOrLoad(cacheKey, async () => {
+    const lookup = stripNonDigits
+      ? undefined
+      : await findLookup(manifest.byTableName[tableName], tableName, keyColumn, columns);
+    if (lookup) {
+      const rows = await readLookupRows(lookup, normalizedKeys, columns);
+      return { rows, totalRows: lookup.totalRows, rowGroupsRead: 0, totalRowGroups: 0 };
+    }
     const parts = await openReleaseTableParts(manifest, tableName);
     const totalRows = parts.reduce((sum, p) => sum + Number(p.meta.num_rows), 0);
     const rowGroups = parts.flatMap((p) => p.meta.row_groups ?? []);

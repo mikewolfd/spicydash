@@ -2,13 +2,14 @@ import type { CivicDestination } from '../../../types/navigation.ts';
 import type { DataTableRow } from '../../../types/visualizations.ts';
 import type { InsightDashboard } from '../../../types/entities.ts';
 import {
+  billWithCongress,
   asNumber as num,
   asString as str,
   formatIsoDate,
   formatUtcShortDate,
   truncateText,
 } from '../../../utils/civicPrimitives.ts';
-import { billVersionLabel, billWithCongress, isAmendmentDocument } from '../../billVersions.ts';
+import { billVersionLabel, isAmendmentDocument } from '../../billVersions.ts';
 import { readRowsByRowGroupKey } from '../../core/parquetSlice.ts';
 import { logDegradedRead } from '../../logger.ts';
 import { countStat } from '../insightStats.ts';

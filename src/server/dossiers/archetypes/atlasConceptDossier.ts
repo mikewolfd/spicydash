@@ -1,5 +1,4 @@
 import type { LiveArchetypeDossier } from '../../../types/entities.ts';
-import { getTopicDirectory } from '../../topicDirectory.ts';
 import { buildOfficialTermDossier } from '../../topics.ts';
 import {
   buildNotFoundDossier,
@@ -13,7 +12,7 @@ export async function buildAtlasConceptDossier(
   const { spec, key, rollupMode, data } = ctx;
   const entries = data.atlas.exact(key);
   if (entries.length > 0) {
-    return buildOfficialTermDossier(entries, rollupMode, getTopicDirectory(data).slugFor(key));
+    return buildOfficialTermDossier(entries, rollupMode, data.topicSlugFor(key));
   }
   const drug = await buildPartDDrugDossier(spec, key, rollupMode);
   return drug ?? buildNotFoundDossier(spec, key, rollupMode);

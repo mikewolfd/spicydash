@@ -4,18 +4,13 @@ import {
   SPICYENTITIES_POINTER_URL,
   SPICYGOV_POINTER_URL,
 } from '../../config/catalogUrls.ts';
-import type {
-  CatalogStatusSummary,
-  FederationGraphPayload,
-  FederationRoutePayload,
-} from '../../types/catalog.ts';
+import type { FederationGraphPayload } from '../../types/catalog.ts';
 import {
   asRawString as str,
   formatUtcShortDate,
 } from '../../utils/civicPrimitives.ts';
 import {
   DDK_FEDERATION_POINTER_URL,
-  findFederationRoute,
   parseFederationRecordGraph,
 } from '../../utils/federationGraph.ts';
 import { createAtlas, schemeLabel } from '../../utils/graphKernel.ts';
@@ -27,6 +22,7 @@ import {
   type CommitteeEntry,
 } from '../directory.ts';
 import { logDegradedRead, warnNull } from '../logger.ts';
+import { getTopicDirectory } from '../topicDirectory.ts';
 import { getCatalogManifest, type CatalogManifestCache } from '../manifestService.ts';
 import {
   buildAgencyAndCommitteeNameMaps,
@@ -578,6 +574,7 @@ async function loadMultiCatalogFresh(
 
   return {
     loadedAt: Date.now(),
+    topicSlugFor: (key) => getTopicDirectory(normalizedRef).slugFor(key),
     statuses: buildCatalogStatuses({
       spicygovMan,
       entitiesMan,
@@ -641,11 +638,6 @@ export async function getMultiCatalogData(forceRefresh = false): Promise<MultiCa
   return value;
 }
 
-export async function getCatalogStatuses(): Promise<CatalogStatusSummary[]> {
-  const data = await getMultiCatalogData();
-  return data.statuses;
-}
-
 export async function getWitnessAppearanceDecisions(): Promise<{
   rows: WitnessDecisionRow[];
   asOfDate: string;
@@ -662,27 +654,4 @@ export async function getWitnessAppearanceDecisions(): Promise<{
 export async function getFederationGraphPayload(): Promise<FederationGraphPayload | null> {
   const data = await getMultiCatalogData();
   return data.federationGraph;
-}
-
-export async function queryFederationRoute(
-  from: string,
-  to: string,
-  maxHops = 6
-): Promise<FederationRoutePayload> {
-  const data = await getMultiCatalogData();
-  if (!data.federationGraph) {
-    return {
-      found: false,
-      fromKey: from,
-      toKey: to,
-      hopCount: 0,
-      catalogsTouched: [],
-      hops: [],
-      duckdbSql: '',
-      pythonPolars: '',
-      cliCommand: '',
-      note: 'The federated catalog graph is currently unavailable.',
-    };
-  }
-  return findFederationRoute(data.federationGraph, from, to, maxHops);
 }

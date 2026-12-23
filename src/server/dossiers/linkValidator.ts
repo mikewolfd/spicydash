@@ -4,7 +4,7 @@ import type {
   LiveArchetypeDossier,
 } from '../../types/entities.ts';
 import type { CivicDestination, EntityArchetypeId } from '../../types/navigation.ts';
-import type { ComparisonChartSection } from '../../types/visualizations.ts';
+import type { ComparisonChartSection, DataTableSection } from '../../types/visualizations.ts';
 import { parseDistrictCode } from '../../utils/districtParser.ts';
 import {
   findAgencyRecord,
@@ -17,7 +17,6 @@ import type {
   OrgEntityMeta,
   RefspecAgencyRow,
 } from '../graph/graphTypes.ts';
-import { getTopicDirectory } from '../topicDirectory.ts';
 import { resolveExactEntityId } from './exactEntityIds.ts';
 
 export type LinkValidationIndex = Pick<
@@ -28,8 +27,8 @@ export type LinkValidationIndex = Pick<
   | 'orgIdByExternalId'
   | 'committees'
   | 'committeeOrgIdByCode'
-  | 'atlas'
-> &
+  | 'topicSlugFor'
+> & { atlas: Pick<MultiCatalogDataCache['atlas'], 'exact'> } &
   Partial<
     Pick<
       MultiCatalogDataCache,
@@ -253,7 +252,7 @@ export function validateArchetypeDestination(
   }
   if (archetype === 'atlas-concept') {
     if (data.atlas.exact(key).length === 0) return NO_LINK;
-    const topicId = getTopicDirectory(data).slugFor(key);
+    const topicId = data.topicSlugFor(key);
     return topicId ? { kind: 'topic', topicId, ...(label ? { label } : {}) } : linkTo(archetype, key, label);
   }
   if (archetype === 'congressional-committee') {
@@ -352,6 +351,25 @@ export function validateRowCellDestinations(
     }
   }
   return Object.keys(out).length > 0 ? out : undefined;
+}
+
+/** Record types whose links are checked by the shape of their number alone. */
+const needsDirectory = (archetype: EntityArchetypeId): boolean =>
+  ORGANIZATION_ARCHETYPES.has(archetype) || PERSON_ARCHETYPES.has(archetype) ||
+  archetype === 'atlas-concept' || archetype === 'federal-agency' || archetype === 'congressional-committee';
+
+/** Every key in these tables that has to be looked up in the directory before it can be a link. */
+export function linkedKeys(tables: readonly DataTableSection[]): string[] {
+  const keys = new Set<string>();
+  for (const row of tables.flatMap((table) => table.rows)) {
+    for (const link of [row.rowDestination, ...Object.values(row.cellDestinations ?? {})]) {
+      if (link?.kind === 'archetype' && needsDirectory(link.archetype)) keys.add(link.key);
+    }
+    for (const text of Object.values(row.cells)) {
+      if (/^(?:person:|org:|urn:ref:atlas-)\S+$/i.test(text)) keys.add(text);
+    }
+  }
+  return [...keys];
 }
 
 export function validateDossierDestinations(

@@ -1,11 +1,11 @@
 import type { MemberVotesPayload } from '../../../types/entities.ts';
 import type { DataTableRow, DataTableSection, KeyStat } from '../../../types/visualizations.ts';
 import {
+  billWithCongress,
   asNumber as n,
   asString as s,
   formatOrdinal,
 } from '../../../utils/civicPrimitives.ts';
-import { billWithCongress } from '../../billVersions.ts';
 import { getLiveManifest } from '../../manifestService.ts';
 import type { RawDossierRow } from '../dossierHelpers.ts';
 import { readRequiredDossierTable } from '../fullTableReads.ts';
@@ -128,15 +128,31 @@ function describeSourceSpan(rolls: RawDossierRow[]): string {
     .join(' and ');
 }
 
+interface RollIndex {
+  byId: Map<string, RawDossierRow>;
+  span: string;
+}
+
+const INDEX_OF_ROLLS = new WeakMap<RawDossierRow[], RollIndex>();
+
+/** Made once for a list of votes: CI writes thousands of members from the same list. */
+function rollIndexOf(rolls: RawDossierRow[]): RollIndex {
+  const index = INDEX_OF_ROLLS.get(rolls) ?? {
+    byId: new Map(rolls.map((r) => [s(r.vote_id), r])),
+    span: describeSourceSpan(rolls),
+  };
+  INDEX_OF_ROLLS.set(rolls, index);
+  return index;
+}
+
 export function transformMemberVotes(
   positions: RawDossierRow[],
   rolls: RawDossierRow[]
 ): MemberVotesPayload {
-  const rollById = new Map(rolls.map((r) => [s(r.vote_id), r]));
+  const { byId: rollById, span } = rollIndexOf(rolls);
   const votes = positions
     .map((p): RawDossierRow => ({ ...rollById.get(s(p.vote_id)), ...p }))
     .sort(compareVotesNewestFirst);
-  const span = describeSourceSpan(rolls);
   const table: DataTableSection = {
     ...SECTION,
     subtitle: `How this member voted, newest first.${span ? ` The record holds ${span}.` : ''}`,
@@ -170,10 +186,7 @@ export function transformMemberVotes(
   };
 }
 
-/**
- * Loads apart from the rest of the profile: the first reader after a new release may wait
- * for the index of all votes, which the server otherwise builds ahead of time.
- */
+/** Reads every vote of every member the first time, so CI does it for all members at once. */
 export async function getMemberVotes(bioguideId: string): Promise<MemberVotesPayload> {
   const manifest = await getLiveManifest();
   const [index, rolls] = await Promise.all([

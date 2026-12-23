@@ -1,14 +1,14 @@
 # What a search engine must return
 
-The search box and the results page do no matching of their own. Both ask `GET /api/search` and show what it answers, in the order it answers. The answer comes from one `SearchEngine`, so replacing the built-in search means replacing that one object.
+The search box and the results page do no matching of their own. Both call `fetchMultiCatalogSearch` in `src/utils/multiCatalogClient.ts` and show what it answers, in the order it answers. The answer comes from one `SearchEngine`, so replacing the built-in search means replacing that one object.
 
 The types are `SearchEngine`, `MultiCatalogSearchResponse`, `LiveSearchMatch` and `SitePageMatch` in `src/types/entities.ts`. If this page and the types disagree, the types are right.
 
 ## The request
 
-`GET /api/search?q=<words>&exact=1` becomes `engine.search(query, { exact })`.
+A search is `engine.search(query, { exact })`. It runs in the reader's browser, so an engine that is a separate service must allow requests from the site's address.
 
-- `query` is what the reader typed, cut to 120 characters. The browser sends every query of two or more characters, including ZIP codes and other things the built-in search cannot answer.
+- `query` is what the reader typed. The site asks for every query of two or more characters, including ZIP codes and other things the built-in search cannot answer.
 - `exact` is true after the reader rejects a spelling correction. Search for the words as typed and return no `correction`.
 - The search box asks after a pause of 180 ms in typing, and nothing is suggested until the answer arrives. The budget is 400 ms for 95% of answers (`UX-54` in `UX_DESIGN_STANDARD.md`).
 - To report a failure, throw. The reader then sees "Search unavailable" and a retry button. An empty answer means that nothing matched.
@@ -19,7 +19,7 @@ The types are `SearchEngine`, `MultiCatalogSearchResponse`, `LiveSearchMatch` an
 | --- | --- | --- |
 | `query` | yes | The query that was answered. |
 | `matches` | yes | Records, best first. The search box shows the first 5. The results page shows all of them, 18 at a time, with a filter for each `archetypeLabel`. |
-| `topics` | yes | Policy topics that fit, best first, as `{ id, promoted? }`. `id` is the topic slug, such as `health`. `/api/topics` lists all 32. |
+| `topics` | yes | Policy topics that fit, best first, as `{ id, promoted? }`. `id` is the topic slug, such as `health`. `fetchTopicsIndex()` lists all 32. |
 | `dashboards` | yes | Dashboards that fit, best first, in the same form. `id` is the dashboard slug, such as `federal-budget`. `src/data/dashboardCatalog.ts` lists all 26, with search keywords. |
 | `recognizedFormat` | no | `{ label, value }` when the query is written as an official ID: "Recognized Bill number format (H.R. 1)." |
 | `identifierNote` | no | One sentence on what a code stands for. It replaces the `recognizedFormat` line on the results page. |
@@ -72,21 +72,11 @@ The key is the part an engine is most likely to get wrong, because a wrong one o
 ## Switching engines
 
 1. Write an object that implements `SearchEngine`. If the engine is a separate service, this object calls it and turns its answer into the shape above.
-2. Use it in place of `builtInSearchEngine` in `src/server/routes/catalogRoutes.ts` and in `warmSearch` in `server.ts`.
-3. Run `npm run check:search`. It asks `/api/search` 80 well-known queries and checks the first record, the topics and the dashboards of each answer. Its "query understanding" part tests only the built-in search.
+2. In `src/main.tsx`, call `provideSearchEngine(async () => yourEngine)` from `src/utils/multiCatalogClient.ts`.
+3. Run `npm run check:search`. It asks 80 well-known queries and checks the first record, the topics and the dashboards of each answer. Its "query understanding" part tests only the built-in search.
 
-Two lookups do not go through the engine. The connection tracer finds its two names with `/api/graph/nodes`, and the filter boxes inside dashboard tables search only their own table.
+Two lookups do not go through the engine. The connection tracer finds its two names in its own file (`src/utils/connectionFinder.ts`), and the filter boxes inside dashboard tables search only their own table.
 
-## Bill titles from SpicyEngine
+## The built-in search
 
-The built-in search holds the titles of the newest 2,500 bills. With `SPICYENGINE_URL` set, it also asks SpicyEngine, which holds over 420,000. The code is in `src/server/search/spicyEngineBills.ts`.
-
-- It asks the `legislation` collection for bills (`source_id` `congress_bills`) whose title has every word. The `member_key` of a bill is the key of its page here, such as `111-hr-3590`.
-- The engine gives dozens of short titles the same score. So titles with the exact words come first, then the newest Congress.
-- Bill numbers are looked up without the engine, as before.
-- A search waits 250 ms for the engine and then goes on without it. The late answer is kept, so the same search finds more a moment later.
-- Answers are kept for 15 minutes. After three failures in a row the engine is not asked for a minute.
-- The engine does not match the start of a word. While a reader is still typing one, only the newest bills are found.
-- Everything else still comes from the built-in search. Its directory of people, companies, agencies and committees has the same source as the engine's `spicy_entities` collection.
-
-The first search for a word is slow while an index is on remote storage, so keep the `legislation` index on the engine's own disk.
+`src/utils/siteSearch.ts` is a stand-in. It knows official ID numbers, and the names in one published file: agencies, committees, members of Congress, judges, named laws and the best-linked organizations. It does not know bill titles, court case names, or other people and companies, and the results page says so.

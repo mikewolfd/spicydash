@@ -8,6 +8,7 @@ import {
   buildFederalAgencyStats,
   buildFederalAgencySummary,
 } from '../../../utils/federalAgencyProfile.ts';
+import { edgesOfRecord } from '../../../utils/edgeLookup.ts';
 import { buildAgencyLineageStages } from '../../../utils/graphKernel.ts';
 import {
   agencyOfRecordsFilter,
@@ -23,6 +24,7 @@ import type {
   AgencyActivitySlices,
   ExecutiveOrderArchiveRow,
   RefspecAgencyRow,
+  MultiCatalogDataCache,
 } from '../../graph/graphTypes.ts';
 import { withAsOfDate } from '../dossierHelpers.ts';
 import { warnEmpty } from '../../logger.ts';
@@ -162,8 +164,9 @@ function matchAgencyOperationalRecords(
   };
 }
 
+/** Reads the whole archives of rules, reports and orders, so the build does it once for all agencies. */
 export async function buildFederalAgencyDossier(
-  ctx: ArchetypeDossierContext
+  ctx: Omit<ArchetypeDossierContext, 'data'> & { data: MultiCatalogDataCache }
 ): Promise<LiveArchetypeDossier> {
   const { spec, key, rollupMode, data } = ctx;
   const agency = data.agencyByOrg.get(key) ?? findAgencyRecord(data.agencies, key);
@@ -201,7 +204,7 @@ export async function buildFederalAgencyDossier(
   const eoOrders = eoArchive.rows;
 
   const allMatchedEdges = orgId
-    ? data.edges.filter((e) => e.subjectId === orgId || e.objectId === orgId)
+    ? edgesOfRecord(data.edges, orgId)
     : [];
   const relatedEdges = humanizeAgencyRelatedEdges(allMatchedEdges);
 

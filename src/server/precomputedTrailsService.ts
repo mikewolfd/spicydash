@@ -1,20 +1,9 @@
-import type {
-  EntityArchetypeId,
-  EntityTemplate,
-} from '../types/navigation.ts';
-import type {
-  PrecomputedTrail,
-  PrecomputedTrailsBundle,
-} from '../types/catalog.ts';
+import type { PrecomputedTrailsBundle } from '../types/catalog.ts';
 import type { GraphEdgeRecord } from '../types/graph.ts';
-import type {
-  InsightDashboard,
-  LiveArchetypeDossier,
-} from '../types/entities.ts';
+import type { InsightDashboard } from '../types/entities.ts';
 import {
   attachTrailsAndEnrichInsight,
   buildAllPrecomputedTrails,
-  getTrailsForContext,
   type TrailExampleIds,
 } from '../utils/precomputedTrails.ts';
 import { getMultiCatalogData } from './graph/graphStore.ts';
@@ -85,35 +74,6 @@ export async function getPrecomputedTrailsBundle(
   return state.bundle;
 }
 
-export async function getPrecomputedTrailsForContext(ctx: {
-  insightId?: string;
-  archetype?: EntityArchetypeId;
-  recordTemplate?: EntityTemplate;
-  limit?: number;
-}): Promise<{
-  releaseId: string;
-  releaseShortId: string;
-  source: 'live' | 'bundle' | 'baseline';
-  graphUrl?: string;
-  routesSqlUrl?: string;
-  trails: PrecomputedTrail[];
-}> {
-  const bundle = await getPrecomputedTrailsBundle(false);
-  const trails =
-    ctx.insightId || ctx.archetype || ctx.recordTemplate
-      ? getTrailsForContext(bundle.trails, ctx)
-      : bundle.trails;
-
-  return {
-    releaseId: bundle.releaseId,
-    releaseShortId: bundle.releaseShortId,
-    source: bundle.source,
-    graphUrl: bundle.graphUrl,
-    routesSqlUrl: bundle.routesSqlUrl,
-    trails,
-  };
-}
-
 export async function enrichInsightWithPrecomputedTrails(
   insight: InsightDashboard
 ): Promise<InsightDashboard> {
@@ -134,21 +94,4 @@ export async function enrichInsightsWithPrecomputedTrails(
   return insights.map((ins) =>
     attachTrailsAndEnrichInsight(ins, state.bundle.trails)
   );
-}
-
-export async function attachPrecomputedTrailsToDossier(
-  dossier: LiveArchetypeDossier
-): Promise<LiveArchetypeDossier> {
-  const state = await getCachedState(false);
-  if (state.bundle.source === 'baseline') {
-    return dossier;
-  }
-  const trails = getTrailsForContext(state.bundle.trails, {
-    archetype: dossier.archetype,
-    limit: 2,
-  });
-  return {
-    ...dossier,
-    precomputedTrails: trails,
-  };
 }

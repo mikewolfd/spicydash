@@ -120,7 +120,7 @@ function useSingleDashboard(
     if (!isMissing) return;
     let active = true;
     setFailure(null);
-    fetchLiveInsightById(dashboardId, retryNonce > 0)
+    fetchLiveInsightById(dashboardId)
       .then((payload) => {
         if (active) onLoaded(payload);
       })
@@ -155,18 +155,18 @@ export function useCivicAppBootstrap(needs: PageDataNeeds, drawerOpen: boolean) 
   );
   const dashboards = useLazyResource<LiveInsightsResponse>(
     needs.allDashboards,
-    (refresh) => fetchAllLiveInsights(refresh),
+    () => fetchAllLiveInsights(),
     'dashboards'
   );
   const activity = useLazyResource(
     needs.activity,
-    (refresh, signal) => fetchLiveActivity(refresh, signal),
+    (_refresh, signal) => fetchLiveActivity(signal),
     'recent federal activity'
   );
   const { topics, topicsById, topicList } = useTopics(needs.topics);
   const trails = useLazyResource(
     drawerOpen,
-    (_refresh, signal) => fetchPrecomputedTrails(undefined, signal),
+    (_refresh, signal) => fetchPrecomputedTrails(signal),
     'table guides'
   );
   const catalogGraph = useLazyResource(

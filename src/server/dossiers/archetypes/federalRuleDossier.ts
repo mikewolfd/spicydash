@@ -23,7 +23,7 @@ import {
 import { readRowsByRowGroupKey } from '../../core/parquetSlice.ts';
 import { logDegradedRead, warnEmpty } from '../../logger.ts';
 import { getLiveManifest } from '../../manifestService.ts';
-import { docketUrl, loadOpenDockets, OPEN_COMMENT_SOURCES, openDocketOfRule, type OpenDocket } from '../../openCommentPeriods.ts';
+import { docketUrl, loadPublishedOpenDockets, OPEN_COMMENT_SOURCES, openDocketOfRule, type OpenDocket } from '../../openCommentPeriods.ts';
 import { readCompleteDossierTable } from '../fullTableReads.ts';
 import {
   buildRuleBackgroundTables,
@@ -338,7 +338,7 @@ export async function buildFederalRuleDossier(
     ]),
     readRuleAgenda(key.trim().toUpperCase()),
     readCompleteDossierTable('gao_reports', MAJOR_RULE_REPORT_COLUMNS),
-    getLiveManifest().then((manifest) => loadOpenDockets(manifest)).catch(warnEmpty('federalRuleDossier', 'comment_periods')),
+    loadPublishedOpenDockets().catch(warnEmpty('federalRuleDossier', 'comment_periods')),
   ]);
   requireReadableSource(reviewsSlice, 'White House rule reviews');
 

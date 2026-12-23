@@ -1,3 +1,4 @@
+import { readFecProfiles } from './fecProfiles.ts';
 import { formatRecordDate } from '../../../utils/recordDates.ts';
 import type { ArchetypeSpec } from '../../../data/archetypeRegistry.ts';
 import type { CoverageState } from '../../../types/coverage.ts';
@@ -504,7 +505,7 @@ const MEMBER_COLUMNS = [
   'current_term_district',
 ];
 
-const SPONSORED_BILL_COLUMNS = [
+export const SPONSORED_BILL_COLUMNS = [
   'bill_id',
   'congress',
   'bill_type',
@@ -517,6 +518,12 @@ const SPONSORED_BILL_COLUMNS = [
   'sponsor_bioguide_id',
   'cosponsor_count',
 ];
+
+export const SCORECARD_LINK_COLUMNS = ['scorecard_id', 'publisher_member_key', 'bioguide_id'];
+export const RATING_COLUMNS = [
+  'scorecard_id', 'metric_id', 'publisher_member_key', 'value_text', 'value_number', 'source_url',
+];
+export const CANDIDATE_COLUMNS = ['candidate_id', 'principal_committee_id'];
 
 interface KeyedRead {
   rows: RawDossierRow[];
@@ -541,9 +548,13 @@ async function readRowsForKeys(
 
 async function loadMemberScorecards(bioguideId: string) {
   const [links, scorecards, metrics] = await Promise.all([
-    readCompleteDossierTable('scorecard_member_links', [
-      'scorecard_id', 'publisher_member_key', 'bioguide_id',
-    ]),
+    readRowsForKeys(
+      'scorecard_member_links',
+      'bioguide_id',
+      [bioguideId],
+      SCORECARD_LINK_COLUMNS,
+      'The scorecards could not be read right now.'
+    ),
     readCompleteDossierTable('scorecards', [
       'scorecard_id', 'publisher_name_text', 'title', 'congress_text', 'year_text', 'source_url',
     ]),
@@ -552,9 +563,7 @@ async function loadMemberScorecards(bioguideId: string) {
     ]),
   ]);
   const unreadLinks = isUnreadCoverage(links.coverage);
-  const memberLinks = links.rows.filter(
-    (lk) => s(lk.bioguide_id).toLowerCase() === bioguideId.toLowerCase()
-  );
+  const memberLinks = links.rows;
   const memberKeys = Array.from(
     new Set(memberLinks.map((lk) => s(lk.publisher_member_key)).filter(Boolean))
   );
@@ -565,7 +574,7 @@ async function loadMemberScorecards(bioguideId: string) {
           'scorecard_member_ratings',
           'publisher_member_key',
           memberKeys,
-          ['scorecard_id', 'metric_id', 'publisher_member_key', 'value_text', 'value_number', 'source_url'],
+          RATING_COLUMNS,
           'The scorecards could not be read right now.'
         );
   return { memberLinks, scorecards: scorecards.rows, metrics: metrics.rows, ratings };
@@ -578,18 +587,12 @@ async function loadCampaignMoney(rawFecIds: unknown): Promise<MemberCampaignMone
     'fec_candidate_history',
     'candidate_id',
     fecIds,
-    ['candidate_id', 'principal_committee_id'],
+    CANDIDATE_COLUMNS,
     'The candidate filings could not be read right now.'
   );
   const committeeIds = principalCommitteeIds(candidates.rows);
   if (committeeIds.length === 0) return { tables: [], stats: [] };
-  const profiles = await readRowsForKeys(
-    'fec_financial_profiles',
-    'entity_id',
-    committeeIds,
-    ['entity_id', 'entity_kind', 'entity_name', 'source_cycle', 'receipts', 'disbursements', 'cash_on_hand', 'period_end'],
-    'The campaign finance totals could not be read right now.'
-  );
+  const profiles = await readFecProfiles(committeeIds);
   return buildMemberCampaignMoney(profiles.rows, profiles.coverage);
 }
 

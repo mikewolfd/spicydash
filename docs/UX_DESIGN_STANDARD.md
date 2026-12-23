@@ -390,10 +390,10 @@ Targets measured on a `390px` viewport (simulated mid-tier phone / 4× CPU slowd
   - **LCP (Largest Contentful Paint):** `≤ 2.5s` on warm cache, `≤ 4.0s` cold.
   - **INP (Interaction to Next Paint):** `≤ 200ms` (typing in search, switching filters, opening drawers).
   - **CLS (Cumulative Layout Shift):** `≤ 0.05` (reserve space with skeletons and fixed aspect-ratio chart frames).
-- **`UX-54` `[REVIEW]` — API Latency Budgets (Warm Server):**
-  - Instant search / suggestions (`/api/search`): **`≤ 400ms` p95**.
-  - Entity profile (cached / prewarmed): **`≤ 2.0s` p95** (cold first request shows the slow-load message past `4s`).
-  - Dashboard payload (warm): **`≤ 2.0s` p95**.
+- **`UX-54` `[REVIEW]` — Waiting Budgets:**
+  - Instant search / suggestions (once the name list has loaded): **`≤ 400ms` p95**.
+  - Entity profile (on a home connection): **`≤ 2.0s` p95** (cold first request shows the slow-load message past `4s`).
+  - Dashboard: **`≤ 2.0s` p95**.
 - **`UX-55` `[REVIEW]` — Request Hygiene:** Cancel obsolete suggestion/search fetches via `AbortController`; never fire duplicate identical API calls on mount; paginate large lists (default **25 rows** visible) rather than dumping thousands of DOM nodes.
 
 ---
@@ -416,7 +416,7 @@ GitHub runs `npm run check` on every pull request, and the checks that need live
 | Command | What it is for | Needs |
 |---|---|---|
 | `npm run check` | The static scan (`scripts/check-standards.ts`): raw technical errors in components (`UX-22`, `UX-43`) and banned internal words (`UX-31`). It also runs the unit tests, which cover page titles, back labels, not-found views and the shared state, link and glossary components (`UX-19`, `UX-21`, `UX-22`, `UX-25`), and the bundle size limits (`UX-52`). | No browser |
-| `npm run check:search` | Asks the running search for each benchmark query and compares the answer (`UX-02` to `UX-09`, `UX-11`, `UX-12`). With `--offline` it asks no server: it looks only at how each query is understood, so it says nothing about what a reader gets back. | The built site and the live catalog |
+| `npm run check:search` | Asks the built site's search each benchmark query and compares the answer (`UX-02` to `UX-09`, `UX-11`, `UX-12`). With `--offline` it opens no site: it looks only at how each query is understood, so it says nothing about what a reader gets back. | The built site and the live catalog |
 | `npm run check:ux` | A handful of reader journeys in a real browser: the search box by keyboard and its announcement (`UX-13` to `UX-15`), filter and scroll position after Back (`UX-17`, `UX-18`), not-found pages without Retry (`UX-20`, `UX-24`), the back label on a direct visit (`UX-19`), landmarks and headings (`UX-45`, `UX-46`), and focus after moving to a new page (`UX-47`). On ten pages it also looks for layout shift, sideways scroll, third-party hosts (`UX-58`), repeated requests and automated accessibility errors. | A browser and the live catalog |
 | `npm run check:visual` | Touch target sizes (`UX-51`), with the rest of `docs/VISUAL_DESIGN_STANDARD.md`. | A browser and the live catalog |
 

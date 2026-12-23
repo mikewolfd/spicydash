@@ -41,21 +41,10 @@ async function getPublishedCopiesOrNone(): Promise<PublishedCopies> {
   }
 }
 
-/** The value of `work`, or undefined when it is not there by the deadline. `work` goes on. */
-async function beforeDeadline<T>(work: Promise<T>, deadline: number): Promise<T | undefined> {
-  if (deadline === Infinity) return work;
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const timeUp = new Promise<undefined>((resolve) => {
-    timer = setTimeout(() => resolve(undefined), Math.max(0, deadline - Date.now()));
-  });
-  return Promise.race([work, timeUp]).finally(() => clearTimeout(timer));
-}
-
 async function readDates(
   guide: SourceGuide,
   manifest: CatalogManifestCache,
-  asOf: string,
-  deadline: number
+  asOf: string
 ): Promise<Pick<SourceCoverage, 'dateState' | 'years' | 'newest' | 'unusableDates'>> {
   const { table, dateColumn, earliestYear = 1789 } = guide.records;
   const none = { years: [], newest: null, unusableDates: 0 };
@@ -65,18 +54,9 @@ async function readDates(
   try {
     const files = (entry.parts ?? [entry]).map((part) => part.url).join('|');
     const key = `${dateColumn}::${files}`;
-    // Past the deadline nothing new is started; a count already under way goes on for the next reader
-    const tally =
-      tallyCache.get(key) ??
-      (Date.now() < deadline
-        ? await beforeDeadline(
-            tallyCache.getOrLoad(key, () =>
-              tallyColumnByYear(manifest, table, dateColumn, { earliestYear, latestDay: asOf })
-            ),
-            deadline
-          )
-        : undefined);
-    if (!tally) return { dateState: 'counting', ...none };
+    const tally = await tallyCache.getOrLoad(key, () =>
+      tallyColumnByYear(manifest, table, dateColumn, { earliestYear, latestDay: asOf })
+    );
     return {
       dateState: tally.years.length > 0 ? 'dated' : 'no-dates',
       years: tally.years,
@@ -93,8 +73,7 @@ async function measureSource(
   guide: SourceGuide,
   manifest: CatalogManifestCache,
   copies: PublishedCopies,
-  asOf: string,
-  deadline = Infinity
+  asOf: string
 ): Promise<SourceCoverage> {
   const { table } = guide.records;
   const entry = manifest.byTableName[table];
@@ -114,17 +93,15 @@ async function measureSource(
   return {
     id: guide.id,
     recordCount: entry.rowCount,
-    ...(await readDates(guide, manifest, asOf, deadline)),
+    ...(await readDates(guide, manifest, asOf)),
     ...describePublishedCopy(entry, copies.get(table)),
   };
 }
 
 /**
  * How far back each main source goes, how recent it is, and how many records each year holds.
- * With `waitMs`, sources not counted by then are marked as still being counted.
  */
-export async function getSourcesIndex(waitMs = Infinity): Promise<SourcesPayload> {
-  const deadline = Date.now() + waitMs;
+export async function getSourcesIndex(): Promise<SourcesPayload> {
   const [manifest, copies] = await Promise.all([getLiveManifest(), getPublishedCopiesOrNone()]);
   const asOf = today();
   const sources: SourceCoverage[] = new Array(SOURCE_GUIDES.length);
@@ -133,7 +110,7 @@ export async function getSourcesIndex(waitMs = Infinity): Promise<SourcesPayload
     Array.from({ length: CONCURRENT_SOURCES }, async () => {
       while (next < SOURCE_GUIDES.length) {
         const index = next++;
-        sources[index] = await measureSource(SOURCE_GUIDES[index], manifest, copies, asOf, deadline);
+        sources[index] = await measureSource(SOURCE_GUIDES[index], manifest, copies, asOf);
       }
     })
   );

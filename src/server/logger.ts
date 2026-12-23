@@ -3,6 +3,13 @@
  * Emits single-line JSON context so silent fallbacks remain observable without
  * crashing user-facing responses when an optional DDK table is unavailable.
  */
+const degradedReads: Record<string, number> = {};
+
+/** Failed reads so far, by source. A build must not publish pages that lack a source. */
+export function countDegradedReads(): Readonly<Record<string, number>> {
+  return degradedReads;
+}
+
 export function logDegradedRead(
   source: string,
   op: string,
@@ -12,6 +19,11 @@ export function logDegradedRead(
     err instanceof Error ? err.name || 'Error' : typeof err;
   const message =
     err instanceof Error ? err.message : String(err ?? 'Unknown error');
+  const key = `${source}/${op}: ${message.slice(0, 120)}`;
+  const seen = degradedReads[key] ?? 0;
+  degradedReads[key] = seen + 1;
+  // The same failure can repeat for thousands of records.
+  if (seen >= 5) return;
   console.warn(
     JSON.stringify({
       level: 'warn',
@@ -36,14 +48,4 @@ export function warnNull(source: string, op: string): (err: unknown) => null {
     logDegradedRead(source, op, err);
     return null;
   };
-}
-
-/**
- * Logs a rejected promise that nothing awaited. Node would otherwise stop the process,
- * so one failed catalog read could take the whole site down for every reader.
- */
-export function logUnhandledRejections(): void {
-  process.on('unhandledRejection', (err) => {
-    console.error('[server] unhandled rejection:', err);
-  });
 }

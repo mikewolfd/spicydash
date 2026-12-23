@@ -283,5 +283,9 @@ export function isPlaceholderEntityKey(raw: unknown): boolean {
   return false;
 }
 
-
-
+/** "116-hr-133" becomes "H.R. 133 (116th Congress)". */
+export function billWithCongress(billId: string): string {
+  const congress = Number(billId.split('-')[0]);
+  const label = formatBillIdLabel(billId);
+  return congress > 0 && label !== billId ? `${label} (${formatCongressFilter(congress)})` : billId;
+}

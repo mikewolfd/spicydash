@@ -1,0 +1,49 @@
+name: Site
+
+# Builds the data and the site, and publishes them on GitHub Pages. The repository that holds
+# the address spicygov.ai (mikewolfd/spicygov) calls this every day. Started by hand here, it
+# publishes a copy at this repository's own address, to look at before a release.
+#
+# The build stops when any part is missing, and the site that is up stays up.
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          # A call from another repository would check that one out instead.
+          repository: mikewolfd/spicydash
+          ref: ${{ github.repository == 'mikewolfd/spicydash' && github.ref || 'main' }}
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm run data
+      - run: npm run build
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

@@ -4,6 +4,8 @@ import {defineConfig} from 'vite';
 
 export default defineConfig(() => {
   return {
+    // Files are named from the page, so the site works in any folder of a host.
+    base: './',
     plugins: [react(), tailwindcss()],
     server: {
       // HMR is disabled in AI Studio via DISABLE_HMR env var.

@@ -30,7 +30,7 @@ import type { CrsTopicsIndexPayload } from '../src/types/entities.ts';
 import type { SourcesPayload } from '../src/types/sources.ts';
 import { finishGate, launchGateBrowser, waitUntilSettled, type GateFailure } from './browserGate.ts';
 import { runPart3AndLeftoverChecks } from './checkIaPart3.ts';
-import { httpGetJson, startProductionDistTarget } from './checkUxServer.ts';
+import { askSite, startSiteTarget, type SiteGet } from './checkSite.ts';
 import {
   findDistantPages,
   findIaProblems,
@@ -97,23 +97,20 @@ export function buildIaRoutes(topicSlugs: readonly string[]): IaRoute[] {
 }
 
 /** Checks the topic list and every topic's text; returns the topic slugs. */
-async function checkTopicsApi(baseUrl: string, failures: GateFailure[]): Promise<string[]> {
-  const { status, body } = await httpGetJson<CrsTopicsIndexPayload>(`${baseUrl}/api/topics`, 60_000);
+async function checkTopicPages(get: SiteGet, failures: GateFailure[]): Promise<string[]> {
+  const { status, body } = await get<CrsTopicsIndexPayload>(`/topics`);
   const topics = body?.topics ?? [];
-  if (status !== 200 || topics.length !== 32) failures.push({ check: 'Topics (/api/topics)', detail: `HTTP ${status} with ${topics.length} topics; expected 32` });
+  if (status !== 200 || topics.length !== 32) failures.push({ check: 'Topics (/topics)', detail: `HTTP ${status} with ${topics.length} topics; expected 32` });
   if (body?.topCurrentCongress?.length !== 6) failures.push({ check: 'Topics (top 6)', detail: `Expected 6 leading topics, got ${body?.topCurrentCongress?.length ?? 0}` });
   for (const slug of ['commemorations', 'private-legislation']) {
-    const res = await httpGetJson(`${baseUrl}/api/topics/${slug}`);
-    if (res.status !== 404) failures.push({ check: 'Topics (excluded labels)', detail: `/api/topics/${slug} returned HTTP ${res.status}; expected 404` });
+    const res = await get(`/topics/${slug}`);
+    if (res.status !== 404) failures.push({ check: 'Topics (excluded labels)', detail: `/topics/${slug} returned HTTP ${res.status}; expected 404` });
   }
   const rawCode = /\b(?:urn:|org:|hs[a-z]{2}\d{2}\b)|\bled by \d+(?:,\d+)*\s*$/i;
   for (const topic of topics) {
-    const res = await httpGetJson<{ plainSummary?: string; stats?: Array<{ label?: string; value?: string; unit?: string }> }>(
-      `${baseUrl}/api/topics/${encodeURIComponent(topic.slug)}`,
-      60_000
-    );
+    const res = await get<{ plainSummary?: string; stats?: Array<{ label?: string; value?: string; unit?: string }> }>(`/topics/${encodeURIComponent(topic.slug)}`);
     if (res.status !== 200 || !res.body) {
-      failures.push({ check: 'Topic loads', detail: `/api/topics/${topic.slug} returned HTTP ${res.status}` });
+      failures.push({ check: 'Topic loads', detail: `/topics/${topic.slug} returned HTTP ${res.status}` });
       continue;
     }
     const texts = [res.body.plainSummary ?? '', ...(res.body.stats ?? []).map((s) => `${s.label ?? ''} ${s.value ?? ''} ${s.unit ?? ''}`)];
@@ -123,24 +120,11 @@ async function checkTopicsApi(baseUrl: string, failures: GateFailure[]): Promise
   return topics.map((t) => t.slug);
 }
 
-const SOURCES_WAIT_MS = 180_000;
-
-/** A fresh server answers before it has counted every source, so ask again until none is left. */
-async function readCountedSources(baseUrl: string): ReturnType<typeof httpGetJson<SourcesPayload>> {
-  const deadline = Date.now() + SOURCES_WAIT_MS;
-  for (;;) {
-    const answer = await httpGetJson<SourcesPayload>(`${baseUrl}/api/sources`, SOURCES_WAIT_MS);
-    const isCounting = answer.body?.sources.some((source) => source.dateState === 'counting');
-    if (!isCounting || Date.now() > deadline) return answer;
-    await new Promise((resolve) => setTimeout(resolve, 5_000));
-  }
-}
-
 /** Every source on the Sources page must still have its table and a date column we can read. */
-async function checkSourcesApi(baseUrl: string, failures: GateFailure[]): Promise<void> {
-  const { status, body } = await readCountedSources(baseUrl);
+async function checkSourcePages(get: SiteGet, failures: GateFailure[]): Promise<void> {
+  const { status, body } = await get<SourcesPayload>('/sources');
   if (status !== 200 || body?.sources.length !== SOURCE_GUIDES.length) {
-    failures.push({ check: 'Sources (/api/sources)', detail: `HTTP ${status} with ${body?.sources.length ?? 0} sources; expected ${SOURCE_GUIDES.length}` });
+    failures.push({ check: 'Sources (/sources)', detail: `HTTP ${status} with ${body?.sources.length ?? 0} sources; expected ${SOURCE_GUIDES.length}` });
   }
   for (const { id, dateState } of body?.sources ?? []) {
     const guide = getSourceGuide(id);
@@ -202,13 +186,14 @@ async function runIaGateCli(): Promise<void> {
       failures.push({ check: 'IA-04 (Source view)', detail: `"${entry.slug}" resolves to "${resolveDashboardLegacyId(entry.slug)}"` });
     }
   }
-  const target = await startProductionDistTarget();
+  const target = await startSiteTarget();
   console.log(`Running check:ia against ${target.description}...`);
+  const get = askSite(target.baseUrl);
   let routes: IaRoute[] = [];
   let questionCount = 0;
   try {
-    const topicSlugs = await checkTopicsApi(target.baseUrl, failures);
-    await checkSourcesApi(target.baseUrl, failures);
+    const topicSlugs = await checkTopicPages(get, failures);
+    await checkSourcePages(get, failures);
     routes = buildIaRoutes(topicSlugs);
     const counts = { dashboards: DASHBOARD_CATALOG_26.length, topics: topicSlugs.length };
     const corePages = routes.filter((r) => /^#\/(?:dashboard|topic|activity|search)/.test(r.hash)).map((r) => r.hash);
@@ -225,7 +210,7 @@ async function runIaGateCli(): Promise<void> {
       const page = await browser.newPage({ viewport: VIEWPORTS[1] });
       questionCount = await checkNextQuestions(page, target.baseUrl, questions, failures);
       await page.close();
-      await runPart3AndLeftoverChecks(target.baseUrl, browser, failures);
+      await runPart3AndLeftoverChecks(target.baseUrl, get, browser, failures);
     } finally {
       await browser.close();
     }

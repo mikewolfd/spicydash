@@ -8,7 +8,7 @@ import {
   extractTreasuryAccountSymbol,
   matchesAgencyPrimaryCfr,
 } from '../../../utils/federalAgencyProfile.ts';
-import { isOpaqueEndpointId, toReaderEdge } from '../../graph/graphQueries.ts';
+import { isOpaqueEndpointId, toReaderEdge } from '../../../utils/relationshipPages.ts';
 import type {
   RefspecAgencyRow,
   RefspecAliasRow,

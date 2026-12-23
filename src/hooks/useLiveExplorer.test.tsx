@@ -31,16 +31,25 @@ const DEFENSE_AWARDS: DashboardExploreResponse = {
   rows: [{ id: '1', cells: { agency: 'Department of Defense', amount: '$4.2M', date: 'Dec 1, 2026' } }],
 };
 
+/** The build publishes the first page of each tab in one file, and each whole table in its own. */
+function publishedFile(url: string) {
+  const { insightId, title, subtitle, searchPlaceholder, sourceTable, tabs, columns, rows } = DEFENSE_AWARDS;
+  const table = { insightId, title, subtitle, searchPlaceholder, sourceTable, tabs, columns, rows };
+  const tab = url.match(/awards-and-leases\/(\w+)\.json/)?.[1];
+  if (tab) return { ...table, activeTab: tab };
+  return { defaultTab: 'awards', tabs: { awards: DEFENSE_AWARDS, leases: { ...DEFENSE_AWARDS, activeTab: 'leases' } } };
+}
+
 describe('useLiveExplorer', () => {
   let failing = false;
 
   beforeEach(() => {
     installTestDom();
     failing = false;
-    globalThis.fetch = (async () =>
+    globalThis.fetch = (async (url: unknown) =>
       failing
         ? mockJsonResponse({ error: 'upstream' }, 503)
-        : mockJsonResponse(DEFENSE_AWARDS)) as typeof fetch;
+        : mockJsonResponse(publishedFile(String(url)))) as typeof fetch;
   });
 
   afterEach(async () => {
@@ -89,12 +98,10 @@ describe('useLiveExplorer', () => {
   });
 
   it('exports the tab the reader asked for, not the one still on screen', async () => {
-    const { act, waitFor } = await import('@testing-library/react');
+    const { act } = await import('@testing-library/react');
     const result = await renderExplorer();
-    failing = true;
     act(() => result.current.explorer.pushUpdate({ tab: 'leases' }));
-    await waitFor(() => assert.ok(result.current.explorer.error));
-    assert.match(result.current.explorer.buildCsvHref(), /tab=leases/);
+    assert.match((await result.current.explorer.loadCsv(new AbortController().signal)).filename, /leases/);
   });
 
   it('drops the sort of one tab when another tab opens', async () => {

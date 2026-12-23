@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { DashboardExploreResponse } from '../types/entities';
 import type { ExplorerRequest } from '../utils/destinationModel';
-import { fetchDashboardExplore } from '../utils/multiCatalogClient';
+import { EXPLORER_PAGE_SIZE } from '../utils/explorerPages';
+import { fetchDashboardCsv, fetchDashboardExplore } from '../utils/multiCatalogClient';
 import { classifyFetchError } from '../utils/userSafeError';
 import { useSlowLoading } from './useSlowLoading';
 
@@ -58,13 +59,13 @@ export function useLiveExplorer(
     fetchDashboardExplore(
       insightId,
       {
-        q: activeQuery,
+        query: activeQuery,
         filter: activeFilter,
         tab: activeTab || undefined,
         sort: activeSort || undefined,
         dir: activeSort ? activeDir : undefined,
         page: activePage,
-        pageSize: 10,
+        pageSize: EXPLORER_PAGE_SIZE,
       },
       controller.signal
     )
@@ -136,18 +137,22 @@ export function useLiveExplorer(
     [activeSort, activeDir, data, pushUpdate]
   );
 
-  const buildCsvHref = useCallback(() => {
-    const qs = new URLSearchParams({ format: 'csv' });
-    if (activeQuery) qs.set('q', activeQuery);
-    if (activeFilter && activeFilter !== 'all') qs.set('filter', activeFilter);
-    const tab = activeTab || data?.activeTab;
-    if (tab) qs.set('tab', tab);
-    if (activeSort) {
-      qs.set('sort', activeSort);
-      qs.set('dir', activeDir);
-    }
-    return `/api/insights/${encodeURIComponent(insightId)}/explore?${qs.toString()}`;
-  }, [insightId, activeQuery, activeFilter, data?.activeTab, activeTab, activeSort, activeDir]);
+  const loadedTab = data?.activeTab;
+  const loadCsv = useCallback(
+    (signal: AbortSignal) =>
+      fetchDashboardCsv(
+        insightId,
+        {
+          query: activeQuery,
+          filter: activeFilter,
+          tab: activeTab || loadedTab,
+          sort: activeSort || undefined,
+          dir: activeDir,
+        },
+        signal
+      ),
+    [insightId, activeQuery, activeFilter, activeTab, loadedTab, activeSort, activeDir]
+  );
 
   const retry = useCallback(() => setRetryNonce((n) => n + 1), []);
 
@@ -173,7 +178,7 @@ export function useLiveExplorer(
     retry,
     pushUpdate,
     handleSort,
-    buildCsvHref,
+    loadCsv,
     startIdx,
     endIdx,
     hasFiltersActive,

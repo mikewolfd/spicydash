@@ -57,7 +57,7 @@ describe('useConnectionTracer', () => {
   }
 
   it('shows the newest trace even when an older one answers last', async () => {
-    const { act } = await import('@testing-library/react');
+    const { act, waitFor } = await import('@testing-library/react');
     const answers = new Map<string, (res: Response) => void>();
     globalThis.fetch = ((input: RequestInfo | URL) => {
       const url = new URL(String(input), 'http://localhost');
@@ -70,6 +70,7 @@ describe('useConnectionTracer', () => {
 
     act(() => void tracer.current.runTrace('A', 'B'));
     act(() => void tracer.current.runTrace('C', 'D'));
+    await waitFor(() => assert.equal(answers.size, 2));
     await act(async () => {
       answers.get('D')?.(mockJsonResponse(pathResult('newer')));
     });

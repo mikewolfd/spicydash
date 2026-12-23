@@ -55,7 +55,7 @@ describe('SearchResultsView', () => {
     globalThis.fetch = (async (input: RequestInfo | URL) => {
       const url = new URL(String(input), 'http://localhost');
       requests.push(`${url.pathname}${url.search}`);
-      return url.pathname === '/api/search'
+      return url.pathname === '/test/search'
         ? mockJsonResponse(respond(url))
         : mockJsonResponse({ error: 'not used' }, 503);
     }) as typeof fetch;
@@ -166,7 +166,7 @@ describe('SearchResultsView', () => {
     fireEvent.change(input, { target: { value: 'veterans' } });
     await screen.findByText('Showing 18 of 48 matches');
     await new Promise((resolve) => setTimeout(resolve, 250));
-    assert.deepEqual(requests, ['/api/search?q=veterans']);
+    assert.deepEqual(requests, ['/test/search?q=veterans']);
   });
 
   it('says what an official code in the search stands for', async () => {
@@ -206,7 +206,7 @@ describe('SearchResultsView', () => {
     const screen = await renderResults('20001');
     assert.ok(await screen.findByText(guidance));
     assert.equal(heading(), 'No matches for “20001”');
-    assert.deepEqual(requests, ['/api/search?q=20001']);
+    assert.deepEqual(requests, ['/test/search?q=20001']);
   });
 
   it('describes the court cases it holds when nothing is found', async () => {
@@ -224,7 +224,7 @@ describe('SearchResultsView', () => {
     const { waitFor } = await import('@testing-library/react');
     await waitFor(() =>
       assert.ok(
-        requests.includes('/api/graph/path?from=org%3Aboeing&to=org%3Afaa&maxHops=4'),
+        requests.includes('/test/connections/path?from=org%3Aboeing&to=org%3Afaa&maxHops=4'),
         requests.join(' ')
       )
     );

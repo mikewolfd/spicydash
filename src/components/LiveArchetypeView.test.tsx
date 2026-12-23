@@ -82,10 +82,12 @@ describe('LiveArchetypeView states', () => {
     const { LiveArchetypeView } = await import('./LiveArchetypeView');
 
     let resolveFetch!: (response: Response) => void;
-    globalThis.fetch = (() =>
-      new Promise<Response>((resolve) => {
-        resolveFetch = resolve;
-      })) as typeof fetch;
+    globalThis.fetch = ((url: string) =>
+      url.includes('/records/')
+        ? new Promise<Response>((resolve) => {
+            resolveFetch = resolve;
+          })
+        : Promise.resolve(mockJsonResponse({ error: 'not used' }, 404))) as typeof fetch;
 
     render(
       <LiveArchetypeView
@@ -99,6 +101,7 @@ describe('LiveArchetypeView states', () => {
 
     assert.ok(screen.getByText('Loading this federal agency…'));
 
+    await waitFor(() => assert.ok(resolveFetch));
     resolveFetch(mockJsonResponse(makeSampleDossier()));
 
     await waitFor(() => {
@@ -135,7 +138,8 @@ describe('LiveArchetypeView states', () => {
     const { LiveArchetypeView } = await import('./LiveArchetypeView');
 
     let calls = 0;
-    globalThis.fetch = (async () => {
+    globalThis.fetch = (async (url: string) => {
+      if (!url.includes('/records/')) return mockJsonResponse({ error: 'not used' }, 404);
       calls += 1;
       if (calls === 1) {
         return mockJsonResponse({ error: 'Upstream catalog timeout' }, 504);

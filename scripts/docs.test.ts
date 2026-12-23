@@ -57,12 +57,6 @@ test('commands named in the standards and README exist in package.json', () => {
   assert.deepEqual(missing, []);
 });
 
-test('the container starts the server with the command of npm start', () => {
-  const { scripts } = JSON.parse(read('package.json')) as { scripts: { start: string } };
-  const command = JSON.parse(read('Dockerfile').match(/^CMD (\[.*\])$/m)?.[1] ?? '[]') as string[];
-  assert.equal(`NODE_ENV=production ${command.join(' ')}`, scripts.start);
-});
-
 test('the IA dashboard table lists exactly the dashboards in the catalog', () => {
   const table = read('docs/IA_STANDARD.md').split('### Complete Merged Dashboard Table')[1].split('**Final count check')[0];
   const slugs = [...table.matchAll(/^\|[^|]*\| \d+ \| `([a-z-]+)` \|/gm)].map(([, slug]) => slug);

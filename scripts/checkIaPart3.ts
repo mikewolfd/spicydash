@@ -1,7 +1,7 @@
 /**
  * Record links, record classes and sampled profiles, for the IA gate (scripts/check-ia.ts).
  *
- * The checks that only need the API take a `get` function, so tests can feed them wrong
+ * The checks that only need answers take a `get` function, so tests can feed them wrong
  * answers. Every source that does not answer, every link that times out and every page
  * that does not load is a failure.
  */
@@ -9,12 +9,9 @@ import type { Browser, Page } from 'playwright';
 import { DASHBOARD_CATALOG_26 } from '../src/data/dashboardCatalog.ts';
 import { extractSourceTableFromNote } from '../src/utils/homepageFormatting.ts';
 import { waitUntilSettled, type GateFailure } from './browserGate.ts';
-import { httpGetJson } from './checkUxServer.ts';
+import type { SiteGet } from './checkSite.ts';
 import { recordHash, SAMPLE_RECORDS } from './sampleRecords.ts';
 import { findBannedWord } from './uxScanners.ts';
-
-/** Fetches a path of the API; `body` is null when the answer is not JSON. */
-export type ApiGet = <T>(path: string) => Promise<{ status: number; body: T | null }>;
 
 interface DestLike {
   kind?: string;
@@ -53,7 +50,7 @@ function describeError(err: unknown): string {
 }
 
 /** Asks for one source; anything but a 200 with a body is a failure, never a skipped source. */
-async function requireSource<T>(get: ApiGet, path: string, failures: GateFailure[]): Promise<T | null> {
+async function requireSource<T>(get: SiteGet, path: string, failures: GateFailure[]): Promise<T | null> {
   try {
     const { status, body } = await get<T>(path);
     if (status === 200 && body !== null) return body;
@@ -68,14 +65,14 @@ export function findDuplicateLabels(labels: string[]): string[] {
   return [...new Set(labels.filter((l, i) => labels.indexOf(l) !== i))];
 }
 
-export async function checkMergedSources(get: ApiGet, failures: GateFailure[]): Promise<InsightLike[]> {
-  const body = await requireSource<{ insights?: InsightLike[]; failedIds?: string[] }>(get, '/api/insights', failures);
+export async function checkMergedSources(get: SiteGet, failures: GateFailure[]): Promise<InsightLike[]> {
+  const body = await requireSource<{ insights?: InsightLike[]; failedIds?: string[] }>(get, '/insights', failures);
   if (!body) return [];
   const insights = body.insights ?? [];
   const present = new Set(insights.map((i) => i.id));
   const missing = DASHBOARD_CATALOG_26.map((d) => d.slug).filter((slug) => !present.has(slug));
-  if (missing.length > 0) failures.push({ check: 'Dashboards load', detail: `Missing from /api/insights: ${missing.join(', ')}` });
-  if (body.failedIds?.length) failures.push({ check: 'Dashboards load', detail: `Reported as failed by /api/insights: ${body.failedIds.join(', ')}` });
+  if (missing.length > 0) failures.push({ check: 'Dashboards load', detail: `Missing from /insights: ${missing.join(', ')}` });
+  if (body.failedIds?.length) failures.push({ check: 'Dashboards load', detail: `Reported as failed by /insights: ${body.failedIds.join(', ')}` });
   for (const insight of insights) {
     const repeated = findDuplicateLabels((insight.stats ?? []).map((s) => s.label ?? ''));
     if (repeated.length > 0) failures.push({ check: 'Figures are distinct', detail: `${insight.id} repeats: ${repeated.join(', ')}` });
@@ -91,14 +88,14 @@ function chartPoints(insight: InsightLike): NonNullable<ChartLike['points']> {
 }
 
 /** "Filter table" on a chart bar must open records, and in the tab that the bar names. */
-export async function checkChartFilters(get: ApiGet, insights: InsightLike[], failures: GateFailure[]): Promise<void> {
+export async function checkChartFilters(get: SiteGet, insights: InsightLike[], failures: GateFailure[]): Promise<void> {
   for (const insight of insights) {
     for (const { label, tableFilter } of chartPoints(insight)) {
       if (!tableFilter) continue;
       const params = new URLSearchParams({ page: '1', pageSize: '5', ...tableFilter });
       const records = await requireSource<{ totalRows?: number; activeTab?: string }>(
         get,
-        `/api/insights/${insight.id}/explore?${params}`,
+        `/insights/${insight.id}/explore?${params}`,
         failures
       );
       if (!records) continue;
@@ -129,7 +126,7 @@ const EXTRA_EXPLORER_TABS: Array<{ slug: string; tab: string }> = [
 ];
 
 /** Every record link the dashboards, their record tables and the policy topics offer. */
-export async function collectRecordLinks(get: ApiGet, insights: InsightLike[], failures: GateFailure[]): Promise<RecordLink[]> {
+export async function collectRecordLinks(get: SiteGet, insights: InsightLike[], failures: GateFailure[]): Promise<RecordLink[]> {
   const links = new Map<string, RecordLink>();
   for (const insight of insights) {
     addLinks(links, (insight.tables ?? []).flatMap((t) => rowLinks(t.rows)));
@@ -138,14 +135,14 @@ export async function collectRecordLinks(get: ApiGet, insights: InsightLike[], f
   }
   const explorers = [...DASHBOARD_CATALOG_26.map((d) => `${d.slug}/explore?page=1&pageSize=25`), ...EXTRA_EXPLORER_TABS.map((e) => `${e.slug}/explore?page=1&pageSize=25&tab=${e.tab}`)];
   for (const path of explorers) {
-    const body = await requireSource<{ rows?: RowLike[] }>(get, `/api/insights/${path}`, failures);
+    const body = await requireSource<{ rows?: RowLike[] }>(get, `/insights/${path}`, failures);
     addLinks(links, rowLinks(body?.rows));
   }
-  const index = await requireSource<{ topics?: { slug: string }[] }>(get, '/api/topics', failures);
+  const index = await requireSource<{ topics?: { slug: string }[] }>(get, '/topics', failures);
   for (const { slug } of (index?.topics ?? []).slice(0, 8)) {
     const topic = await requireSource<{ tables?: { rows?: RowLike[] }[] }>(
       get,
-      `/api/topics/${encodeURIComponent(slug)}`,
+      `/topics/${encodeURIComponent(slug)}`,
       failures
     );
     for (const section of topic?.tables ?? []) addLinks(links, rowLinks(section.rows));
@@ -163,11 +160,11 @@ export function balancedSample(links: RecordLink[], size: number): RecordLink[] 
 }
 
 /** Opens each link through the API; a slow answer gets one more try and then counts as broken. */
-export async function checkLinksResolve(get: ApiGet, links: RecordLink[], failures: GateFailure[]): Promise<void> {
+export async function checkLinksResolve(get: SiteGet, links: RecordLink[], failures: GateFailure[]): Promise<void> {
   const broken: string[] = [];
   const queue = [...links];
   const problemWith = async (link: RecordLink): Promise<string | null> => {
-    const path = `/api/entities/${encodeURIComponent(link.archetype)}/${encodeURIComponent(link.key)}`;
+    const path = `/entities/${encodeURIComponent(link.archetype)}/${encodeURIComponent(link.key)}`;
     let problem = '';
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
@@ -235,9 +232,9 @@ export function findRowProblems(slug: string, rows: RowLike[]): GateFailure[] {
   return out;
 }
 
-export async function checkDashboardRows(get: ApiGet, failures: GateFailure[]): Promise<void> {
+export async function checkDashboardRows(get: SiteGet, failures: GateFailure[]): Promise<void> {
   for (const { slug } of DASHBOARD_CATALOG_26) {
-    const body = await requireSource<{ rows?: RowLike[] }>(get, `/api/insights/${slug}/explore?page=1&pageSize=10`, failures);
+    const body = await requireSource<{ rows?: RowLike[] }>(get, `/insights/${slug}/explore?page=1&pageSize=10`, failures);
     if (body) failures.push(...findRowProblems(slug, body.rows ?? []));
   }
 }
@@ -259,13 +256,13 @@ const RECORD_CLASSES: Array<RecordLink & { label?: string }> = [
 ];
 
 /** IA-15, IA-21 and IA-22: wrong keys give 404, and records carry the right type and label. */
-export async function checkRecordClasses(get: ApiGet, failures: GateFailure[]): Promise<void> {
+export async function checkRecordClasses(get: SiteGet, failures: GateFailure[]): Promise<void> {
   for (const link of KNOWN_DEAD_LINKS) {
-    const res = await get(`/api/entities/${link.archetype}/${encodeURIComponent(link.key)}`);
+    const res = await get(`/entities/${link.archetype}/${encodeURIComponent(link.key)}`);
     if (res.status !== 404) failures.push({ check: 'Unknown records give 404', detail: `${link.archetype}/${link.key} returned HTTP ${res.status}` });
   }
   for (const expected of RECORD_CLASSES) {
-    const body = await requireSource<{ archetype?: string; archetypeLabel?: string }>(get, `/api/entities/${expected.archetype}/${encodeURIComponent(expected.key)}`, failures);
+    const body = await requireSource<{ archetype?: string; archetypeLabel?: string }>(get, `/entities/${expected.archetype}/${encodeURIComponent(expected.key)}`, failures);
     if (!body) continue;
     if (body.archetype !== expected.archetype || (expected.label && body.archetypeLabel !== expected.label)) {
       failures.push({ check: 'Record type', detail: `${expected.key} is ${body.archetype} "${body.archetypeLabel}"; expected ${expected.archetype} "${expected.label ?? ''}"` });
@@ -276,7 +273,7 @@ export async function checkRecordClasses(get: ApiGet, failures: GateFailure[]): 
     { query: 'Harvard University', archetype: 'hospital-research' },
   ];
   for (const s of searches) {
-    const body = await requireSource<{ matches?: RecordLink[] }>(get, `/api/search?q=${encodeURIComponent(s.query)}`, failures);
+    const body = await requireSource<{ matches?: RecordLink[] }>(get, `/search?q=${encodeURIComponent(s.query)}`, failures);
     const isHit = (body?.matches ?? []).some((m) => m.archetype === s.archetype && (!s.key || m.key === s.key));
     if (body && !isHit) failures.push({ check: 'Record type in search', detail: `"${s.query}" finds no ${s.archetype}${s.key ? ` ${s.key}` : ''}` });
   }
@@ -326,7 +323,7 @@ export function countCurrentJustices(relationships: Array<{ relationshipType?: s
   return new Set(relationships.filter((r) => r.relationshipType === 'judge_of' && r.isCurrent === true).map((r) => r.subjectId)).size;
 }
 
-async function checkProfiles(page: Page, get: ApiGet, baseUrl: string, failures: GateFailure[]): Promise<void> {
+async function checkProfiles(page: Page, get: SiteGet, baseUrl: string, failures: GateFailure[]): Promise<void> {
   for (const record of SAMPLE_RECORDS) {
     const tag = `${record.label} (${record.archetype})`;
     const text = await readPage(page, baseUrl, recordHash(record), failures);
@@ -342,7 +339,7 @@ async function checkProfiles(page: Page, get: ApiGet, baseUrl: string, failures:
     const links = await page.locator('[data-testid="profile-appears-in"] a[href^="#/dashboard/"]').count();
     if (links < 1) failures.push({ check: `IA-13a Appears in (${tag})`, detail: 'No link to a dashboard that holds this record' });
     if (record.key === 'org:6c6ab6a741ef4ab8') {
-      const dossier = await requireSource<{ relationships?: Parameters<typeof countCurrentJustices>[0] }>(get, `/api/entities/court/${encodeURIComponent(record.key)}`, failures);
+      const dossier = await requireSource<{ relationships?: Parameters<typeof countCurrentJustices>[0] }>(get, `/entities/court/${encodeURIComponent(record.key)}`, failures);
       const serving = countCurrentJustices(dossier?.relationships ?? []);
       if (dossier && (serving === 0 || !new RegExp(`\\b${serving}\\s+currently serving\\b`, 'i').test(text.body))) {
         failures.push({ check: 'Supreme Court justices', detail: `The page does not say "${serving} currently serving", the number in the record` });
@@ -355,8 +352,7 @@ async function checkProfiles(page: Page, get: ApiGet, baseUrl: string, failures:
   }
 }
 
-export async function runPart3AndLeftoverChecks(baseUrl: string, browser: Browser, failures: GateFailure[]): Promise<void> {
-  const get: ApiGet = (path) => httpGetJson(`${baseUrl}${path}`, 60_000);
+export async function runPart3AndLeftoverChecks(baseUrl: string, get: SiteGet, browser: Browser, failures: GateFailure[]): Promise<void> {
   const insights = await checkMergedSources(get, failures);
   await checkDashboardRows(get, failures);
   await checkChartFilters(get, insights, failures);

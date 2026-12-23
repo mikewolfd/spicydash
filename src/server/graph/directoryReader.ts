@@ -1,0 +1,83 @@
+/** Loads the few directory entries that one page needs. */
+import type { GraphEdgeRecord } from '../../types/graph.ts';
+import { directoryFileOf, isNotFound, loadSiteFile, type DirectoryFile } from '../../utils/siteData.ts';
+import {
+  assembleDirectory,
+  type DirectoryEntry,
+  type PublishedDirectoryLists,
+  type RecordDirectory,
+} from './recordDirectory.ts';
+
+type EntryFile = DirectoryFile<DirectoryEntry>;
+
+async function loadFileFor(value: string): Promise<EntryFile> {
+  try {
+    return await loadSiteFile<EntryFile>(directoryFileOf(value));
+  } catch (err) {
+    // No record happens to share this file.
+    if (isNotFound(err)) return { entries: {}, ids: {} };
+    throw err;
+  }
+}
+
+async function loadEntry(id: string): Promise<DirectoryEntry | undefined> {
+  return (await loadFileFor(id)).entries[id];
+}
+
+/** Links and pages write one official number in several ways. */
+function spellingsOf(key: string): string[] {
+  const value = key.trim().toLowerCase();
+  const withoutSystem = value.replace(/^(?:courtlistener|cik):/, '');
+  return [...new Set([value, withoutSystem, value.replace(/^(\d{2})-(\d{7})$/, '$1$2')])].filter(Boolean);
+}
+
+async function findEntries(key: string): Promise<DirectoryEntry[]> {
+  const found = await Promise.all(
+    spellingsOf(key).map(async (value) => {
+      const file = await loadFileFor(value);
+      const own = Object.hasOwn(file.entries, value) ? [file.entries[value]] : [];
+      const ids = Object.hasOwn(file.ids, value) ? file.ids[value] : [];
+      return [...own, ...(await Promise.all(ids.map(loadEntry)))];
+    })
+  );
+  return found.flat().filter((entry) => entry !== undefined);
+}
+
+export interface DirectoryRequest {
+  /** The record a page is about: all its relationships are loaded. */
+  about?: readonly string[];
+  /** Records that the page only links to. */
+  linked?: readonly string[];
+}
+
+async function withAllEdges(entry: DirectoryEntry): Promise<DirectoryEntry> {
+  if (!entry.edgesFile) return entry;
+  return { ...entry, edges: await loadSiteFile<GraphEdgeRecord[]>(entry.edgesFile) };
+}
+
+const loadLists = (): Promise<PublishedDirectoryLists> => loadSiteFile('directory-lists');
+
+/** Committees go by a code and agencies by an address, but both are filed under a directory ID. */
+async function findOwnEntries(keys: readonly string[]): Promise<DirectoryEntry[]> {
+  if (keys.length === 0) return [];
+  const wanted = new Set(keys.map((key) => key.trim().toLowerCase()));
+  const { committeeOrgIds, agencyOrgIds } = await loadLists();
+  const orgIds = [...committeeOrgIds, ...agencyOrgIds].flatMap(([key, orgId]) =>
+    wanted.has(key.toLowerCase()) ? [orgId] : []
+  );
+  const found = await Promise.all([...wanted, ...orgIds].map(findEntries));
+  return Promise.all([...new Map(found.flat().map((entry) => [entry.id, entry])).values()].map(withAllEdges));
+}
+
+export async function loadDirectory({ about = [], linked = [] }: DirectoryRequest): Promise<RecordDirectory> {
+  const [lists, own, others] = await Promise.all([
+    loadLists(),
+    findOwnEntries(about),
+    Promise.all(linked.map(findEntries)),
+  ]);
+  const owned = new Set(own.map((entry) => entry.id));
+  return assembleDirectory(lists, [
+    ...others.flat().flatMap((entry) => (owned.has(entry.id) ? [] : [{ ...entry, edges: undefined }])),
+    ...own,
+  ]);
+}

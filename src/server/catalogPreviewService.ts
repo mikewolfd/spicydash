@@ -12,8 +12,6 @@ import {
   type CatalogManifestCache,
   type ManifestTableEntry,
 } from './manifestService.ts';
-import { buildCsvDocument } from '../utils/displayNormalization.ts';
-import { formatCsvScopeComment } from '../utils/downloadFile.ts';
 import { TtlCache } from '../utils/ttlCache.ts';
 import { logDegradedRead } from './logger.ts';
 
@@ -138,20 +136,4 @@ export async function getCatalogTablePreview(
       parquetUrl: entry.url,
     };
   });
-}
-
-/** The sample as CSV. Its first line says how much of the table is not in the file. */
-export function previewToCsv(preview: CatalogTablePreview): string {
-  const { columns, omittedColumns, rows, rowCount } = preview;
-  const csv = buildCsvDocument(
-    columns.map((c) => ({ key: c, label: c })),
-    rows
-  );
-  if (omittedColumns.length === 0 && rows.length >= rowCount) return csv;
-  const scope =
-    `Sample of ${rows.length.toLocaleString('en-US')} of ${rowCount.toLocaleString('en-US')} rows` +
-    ` and ${columns.length} of ${columns.length + omittedColumns.length} columns.` +
-    (omittedColumns.length > 0 ? ` Columns left out: ${omittedColumns.join(', ')}.` : '') +
-    ' Long values are shortened.';
-  return `${formatCsvScopeComment(scope)}\n${csv}`;
 }

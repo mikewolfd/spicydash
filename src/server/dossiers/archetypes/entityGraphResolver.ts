@@ -9,9 +9,9 @@ import {
   cleanRoleDetail,
   normalizeDisplayName,
 } from '../../../utils/displayNormalization.ts';
+import { edgesOfRecord } from '../../../utils/edgeLookup.ts';
 import { normalizeEntityMatchText } from '../../../utils/entityGraphMatching.ts';
 import { formatNominationRecordLabel } from '../../../utils/federalAgencyProfile.ts';
-import { resolveUltimateParent } from '../../../utils/graphKernel.ts';
 import {
   personSummary,
   personType,
@@ -22,7 +22,8 @@ import {
   formatOrgKindLabel,
   uniqueCommitteeByName,
 } from '../../graph/graphIndexBuilders.ts';
-import type { MultiCatalogDataCache, OrgEntityMeta } from '../../graph/graphTypes.ts';
+import type { OrgEntityMeta, ParentOrgSummary } from '../../graph/graphTypes.ts';
+import { findParentOrg, type RecordDirectory } from '../../graph/recordDirectory.ts';
 import type { CandidateMatch } from '../dossierContext.ts';
 import { resolveExactEntityId } from '../exactEntityIds.ts';
 
@@ -40,15 +41,8 @@ const PEOPLE_ARCHETYPES: ReadonlySet<EntityArchetypeId> = new Set([
 ]);
 
 type IndexedPersonRecord = NonNullable<
-  ReturnType<MultiCatalogDataCache['people']['byId']['get']>
+  ReturnType<RecordDirectory['people']['byId']['get']>
 >;
-
-interface ParentOrgSummary {
-  id: string;
-  name: string;
-  subsidiaryCount: number;
-  isSelfParent?: boolean;
-}
 
 /** Counts of one relationship type, by which side of it this record is on. */
 export interface DirectionalCount {
@@ -84,7 +78,7 @@ const isOfficialIdLike = (key: string): boolean =>
 
 /** Every directory record of the requested kind that publishes exactly this name. */
 export function findEntitiesByPublishedName(
-  data: MultiCatalogDataCache,
+  data: RecordDirectory,
   archetype: EntityArchetypeId,
   key: string
 ): CandidateMatch[] {
@@ -133,7 +127,7 @@ interface ResolvedIdentity {
 }
 
 function resolveById(
-  data: MultiCatalogDataCache,
+  data: RecordDirectory,
   archetype: EntityArchetypeId,
   key: string
 ): ResolvedIdentity {
@@ -197,29 +191,12 @@ function countRelations(edges: GraphEdgeRecord[], entityId: string): Map<string,
   return counts;
 }
 
-function findParentOrg(
-  data: MultiCatalogDataCache,
-  spec: ArchetypeSpec,
-  entityId: string | undefined,
-  hasEdges: boolean
-): ParentOrgSummary | undefined {
-  if (!spec.supportsParentRollup || !entityId || !hasEdges) return undefined;
-  const parent = resolveUltimateParent(entityId, data.edges);
-  if (parent.subsidiaryIds.length === 0 && parent.parentId === entityId) return undefined;
-  return {
-    id: parent.parentId,
-    name: parent.parentName,
-    subsidiaryCount: parent.subsidiaryIds.length,
-    isSelfParent: parent.parentId === entityId,
-  };
-}
-
 /**
  * Finds the one directory record a key stands for: by official ID, or by a published name
  * that a single record carries. A shared name returns the candidates instead of a guess.
  */
 export function resolveEntityGraphRecord(
-  data: MultiCatalogDataCache,
+  data: RecordDirectory,
   spec: ArchetypeSpec,
   archetype: EntityArchetypeId,
   key: string
@@ -235,8 +212,7 @@ export function resolveEntityGraphRecord(
   const { org, committee, committeeOrg, person, graphId } = identity;
   const canonicalEntityId = org?.orgId ?? committeeOrg ?? person?.id ?? graphId;
   const allEdges = canonicalEntityId
-    ? data.edges
-        .filter((e) => e.subjectId === canonicalEntityId || e.objectId === canonicalEntityId)
+    ? edgesOfRecord(data.edges, canonicalEntityId)
         .sort(
           (a, b) =>
             Number(Boolean(b.isCurrent)) - Number(Boolean(a.isCurrent)) ||
@@ -275,7 +251,10 @@ export function resolveEntityGraphRecord(
     currentCommitteeSeats: allEdges.filter(
       (e) => e.relationshipType === 'committee_member' && e.isCurrent
     ).length,
-    parentOrg: findParentOrg(data, spec, canonicalEntityId, allEdges.length > 0),
+    parentOrg:
+      spec.supportsParentRollup && canonicalEntityId && allEdges.length > 0
+        ? findParentOrg(data, canonicalEntityId)
+        : undefined,
     conflictCount: allEdges.filter((e) => e.conflict).length,
     nominationTitle,
     displayTitle,

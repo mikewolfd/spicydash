@@ -1,10 +1,11 @@
 import {
+  billWithCongress,
   asNumber as n,
   asString as s,
   truncateText,
 } from '../../../utils/civicPrimitives.ts';
 import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
-import { billVersionLabel, billWithCongress, isAmendmentDocument } from '../../billVersions.ts';
+import { billVersionLabel, isAmendmentDocument } from '../../billVersions.ts';
 import { readFullTableColumns } from '../../core/parquetSlice.ts';
 import {
   readExplorerSliceRows,

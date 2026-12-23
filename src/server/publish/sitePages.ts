@@ -1,0 +1,208 @@
+/** Writes every published file that is not a record: home, dashboards, topics, sources and tables. */
+import { ALL_ARCHETYPES } from '../../data/archetypeRegistry.ts';
+import { DASHBOARD_CATALOG_26 } from '../../data/dashboardCatalog.ts';
+import { SOURCE_GUIDES } from '../../data/sourceRegistry.ts';
+import { packConnections } from '../../utils/connectionFile.ts';
+import { fetchLiveDdkIndex } from '../../utils/ddkBridge.ts';
+import {
+  EXPLORER_PAGE_SIZE,
+  pageOfExplorer,
+  type ExplorerFirstPages,
+} from '../../utils/explorerPages.ts';
+import { agencyFileOf } from '../../utils/siteData.ts';
+import { getLiveActivityFeed } from '../activity/feedService.ts';
+import { getCrsTopicBriefing, getCrsTopicsIndex } from '../crsTopicService.ts';
+import { buildFederalAgencyDossier } from '../dossiers/archetypes/federalAgencyDossier.ts';
+import { getMemberVotes } from '../dossiers/archetypes/memberVotes.ts';
+import { validateDossierDestinations } from '../dossiers/linkValidator.ts';
+import { loadPublishedExplorer } from '../explorers/explorerService.ts';
+import {
+  buildAgencyAliases,
+  buildAgencyAndCommitteeNameMaps,
+  directoryDestination,
+} from '../graph/graphIndexBuilders.ts';
+import { getGraphSummary } from '../graph/graphQueries.ts';
+import { getFederationGraphPayload } from '../graph/graphStore.ts';
+import type { MultiCatalogDataCache } from '../graph/graphTypes.ts';
+import { getLiveManifest } from '../manifestService.ts';
+import { loadOpenDockets } from '../openCommentPeriods.ts';
+import { getAllLiveInsights, getLiveInsightById } from '../liveInsightsService.ts';
+import {
+  enrichInsightsWithPrecomputedTrails,
+  enrichInsightWithPrecomputedTrails,
+  getPrecomputedTrailsBundle,
+} from '../precomputedTrailsService.ts';
+import { getSourceDetail, getSourcesIndex } from '../sources/sourceCoverageService.ts';
+import { getTopicDirectory } from '../topicDirectory.ts';
+import { buildDirectoryFiles } from './directoryFiles.ts';
+import { buildLookupFiles } from './lookupTables.ts';
+import { listSearchNames } from './searchNames.ts';
+import type { SiteFiles } from './siteFiles.ts';
+
+const ATTEMPTS = 3;
+const TOPICS_AT_ONCE = 4;
+
+/** Builds one page, trying again when a source did not answer. */
+export type PageBuilder = (name: string, build: () => Promise<unknown>) => Promise<void>;
+
+export function createPageBuilder(files: SiteFiles, failures: string[]): PageBuilder {
+  return async (name, build) => {
+    for (let attempt = 1; attempt <= ATTEMPTS; attempt++) {
+      try {
+        await files.addPage(name, await build());
+        return;
+      } catch (err) {
+        console.warn(`[publish] ${name}, attempt ${attempt}:`, err);
+        if (attempt === ATTEMPTS) failures.push(name);
+      }
+    }
+  };
+}
+
+async function runAtOnce<T>(items: readonly T[], limit: number, work: (item: T) => Promise<void>): Promise<void> {
+  const waiting = [...items].reverse();
+  await Promise.all(
+    Array.from({ length: limit }, async () => {
+      for (let item = waiting.pop(); item !== undefined; item = waiting.pop()) await work(item);
+    })
+  );
+}
+
+function buildConnections(data: MultiCatalogDataCache) {
+  const { committeeNameByCode } = buildAgencyAndCommitteeNameMaps(data.agencies, data.congressionalCommittees);
+  const aliases = new Map([
+    ...buildAgencyAliases(data.agencies, data.agencyOrg),
+    ...Array.from(committeeNameByCode, ([code, name]): [string, string] => [
+      code,
+      data.committeeOrgIdByCode.get(code) ?? name.toLowerCase(),
+    ]),
+  ]);
+  return packConnections(data.edges, aliases, (id) => ({
+    label: data.people.byId.get(id)?.name ?? data.orgMetaById.get(id)?.canonicalName ?? '',
+    destination: directoryDestination(data, id),
+  }));
+}
+
+async function buildDashboards(page: PageBuilder): Promise<void> {
+  await page('trails', () => getPrecomputedTrailsBundle());
+  await page('insights', async () => {
+    const all = await getAllLiveInsights();
+    if (all.failedIds?.length) throw new Error(`Missing dashboards: ${all.failedIds.join(', ')}`);
+    return { ...all, insights: await enrichInsightsWithPrecomputedTrails(all.insights) };
+  });
+  for (const { slug: id } of DASHBOARD_CATALOG_26) {
+    await page(`insights/${id}`, async () => {
+      const one = await getLiveInsightById(id);
+      return { ...one, insight: await enrichInsightWithPrecomputedTrails(one.insight) };
+    });
+  }
+}
+
+/** Each records table, and the first page of all its tabs in one small file. */
+async function buildExplorers(files: SiteFiles, page: PageBuilder): Promise<void> {
+  for (const { slug: insightId } of DASHBOARD_CATALOG_26) {
+    await page(`explore/${insightId}`, async () => {
+      const opened = await loadPublishedExplorer(insightId);
+      const first: ExplorerFirstPages = { defaultTab: opened.activeTab, tabs: {} };
+      const tables = new Map([[opened.activeTab, opened]]);
+      for (const { id } of opened.tabs ?? []) {
+        if (!tables.has(id)) tables.set(id, await loadPublishedExplorer(insightId, id));
+      }
+      // Written once all have loaded, because a second attempt starts from the first tab.
+      for (const [tab, table] of tables) {
+        await files.addPage(`explore/${insightId}/${tab}`, table);
+        first.tabs[tab] = pageOfExplorer(table, { insightId, tab, pageSize: EXPLORER_PAGE_SIZE });
+      }
+      return first;
+    });
+  }
+}
+
+async function buildTopics(data: MultiCatalogDataCache, page: PageBuilder): Promise<void> {
+  const index = await getCrsTopicsIndex();
+  await page('topics', async () => index);
+  const { bySlug, slugFor } = getTopicDirectory(data);
+  await page('topic-names', async () => {
+    const names = [...data.atlas.search('', 'all', Number.MAX_SAFE_INTEGER)].flatMap((c) => [c.label, c.resource]);
+    return Object.fromEntries(
+      names.flatMap((name) => {
+        const slug = slugFor(name);
+        return slug ? [[name.trim().toLowerCase(), slug]] : [];
+      })
+    );
+  });
+  const slugs = [...new Set([...index.topics.map((topic) => topic.slug), ...bySlug.keys()])];
+  await runAtOnce(slugs, TOPICS_AT_ONCE, (slug) =>
+    page(`topics/${slug}`, async () => {
+      const briefing = await getCrsTopicBriefing(slug);
+      const unread = Object.values(briefing?.missingNotes ?? {}).find((note) => note?.includes('could not be loaded'));
+      if (unread) throw new Error(unread);
+      return briefing;
+    })
+  );
+}
+
+async function buildSources(page: PageBuilder): Promise<void> {
+  await page('sources', () => getSourcesIndex());
+  for (const { id } of SOURCE_GUIDES) await page(`sources/${id}`, () => getSourceDetail(id));
+}
+
+/** Every part of the site that a reader can open without naming a record. */
+export async function buildSitePages(
+  data: MultiCatalogDataCache,
+  files: SiteFiles,
+  page: PageBuilder,
+  only: ReadonlySet<string>
+): Promise<void> {
+  const members = [...data.people.byId.values()].flatMap(({ bioguide }) => (bioguide ? [bioguide] : []));
+  const steps: [string, () => Promise<void>][] = [
+    ['activity', () => page('activity', () => getLiveActivityFeed())],
+    ['dashboards', () => buildDashboards(page)],
+    ['records tables', () => buildExplorers(files, page)],
+    ['topics', () => buildTopics(data, page)],
+    ['sources', () => buildSources(page)],
+    ['agencies', () => buildAgencies(data, page)],
+    ['votes', () => buildMemberVotes(page, members)],
+    ['directory', () => buildDirectoryFiles(data, files)],
+    ['lookups', () => buildLookupFiles(files)],
+    [
+      'connections and names',
+      async () => {
+        await page('graph-summary', () => getGraphSummary());
+        await page('federation', () => getFederationGraphPayload());
+        await page('catalog', () => fetchLiveDdkIndex());
+        await page('connections', async () => buildConnections(data));
+        await page('names', async () => listSearchNames(data));
+        await page('open-dockets', async () => loadOpenDockets(await getLiveManifest()));
+      },
+    ],
+  ];
+  for (const [name, run] of steps) {
+    if (only.size > 0 && !only.has(name)) continue;
+    const startedAt = Date.now();
+    await run();
+    console.log(`[publish] ${name}: ${((Date.now() - startedAt) / 1000).toFixed(0)} s`);
+  }
+}
+
+/**
+ * Each member's votes. The source files list millions of votes by date, not by member, so a
+ * browser would have to read all of them for one member.
+ */
+async function buildMemberVotes(page: PageBuilder, bioguideIds: readonly string[]): Promise<void> {
+  for (const id of bioguideIds) await page(`votes/${id.toLowerCase()}`, () => getMemberVotes(id));
+}
+
+/** Agency profiles, whose sources are the whole archives of rules, reports, filings and orders. */
+async function buildAgencies(data: MultiCatalogDataCache, page: PageBuilder): Promise<void> {
+  const spec = ALL_ARCHETYPES.find(({ id }) => id === 'federal-agency');
+  if (!spec) throw new Error('Unknown record type: federal-agency');
+  for (const { resource_iri: key } of data.agencies) {
+    await page(agencyFileOf(key), async () =>
+      validateDossierDestinations(
+        data,
+        await buildFederalAgencyDossier({ spec, archetype: spec.id, key, rollupMode: 'legal', data })
+      )
+    );
+  }
+}

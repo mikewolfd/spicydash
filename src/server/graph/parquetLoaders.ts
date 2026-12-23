@@ -5,7 +5,8 @@ import { ddkFetchArrayBuffer, ddkFetchJsonWithMeta } from '../../utils/ddkFetch.
 import {
   assertAllowedParquetUrl,
 } from '../../utils/parquetRangeReader.ts';
-import type { CatalogManifestCache, ManifestTableEntry } from '../manifestService.ts';
+import { sourcesOf } from '../core/lookupFiles.ts';
+import type { CatalogManifestCache } from '../manifestService.ts';
 
 export const GRAPH_CACHE_TTL_MS = 15 * 60 * 1000;
 /** Wait before a failed or partial load is tried again. */
@@ -89,11 +90,6 @@ export async function readParquetFromUrl(
   });
 }
 
-/** Every data file of a table, in manifest order. Large tables are split into several. */
-function tableFileUrls(entry: ManifestTableEntry): string[] {
-  return entry.parts?.length ? entry.parts.map((part) => part.url) : [entry.url];
-}
-
 export async function readManifestParquet(
   manifest: CatalogManifestCache,
   tableName: string,
@@ -102,7 +98,7 @@ export async function readManifestParquet(
   const entry = manifest.byTableName[tableName];
   if (!entry?.url) throw new Error('Missing release table ' + tableName);
   const parts = await Promise.all(
-    tableFileUrls(entry).map((url) => readParquetFromUrl(url, columns, tableName))
+    sourcesOf(entry).map((url) => readParquetFromUrl(url, columns, tableName))
   );
   const rows = parts.length === 1 ? parts[0] : parts.flat();
   if (rows.length !== entry.rowCount) throw new Error('Incomplete release table ' + tableName);
@@ -122,7 +118,7 @@ export async function scanCatalogTable(
   const entry = manifest.byTableName[table];
   if (!entry?.url) throw new Error('Missing identity table ' + table);
   let scannedRows = 0;
-  for (const url of tableFileUrls(entry)) {
+  for (const url of sourcesOf(entry)) {
     assertAllowedParquetUrl(url);
     await withParquetSlot(async () => {
       const file = await ddkFetchArrayBuffer(url, { timeoutMs: PARQUET_FETCH_TIMEOUT_MS, retries: 2 });

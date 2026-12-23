@@ -28,7 +28,6 @@ import {
 import { getMultiCatalogData } from './graph/graphStore.ts';
 import { validateInsightDestinations } from './dossiers/linkValidator.ts';
 import { logDegradedRead } from './logger.ts';
-import { createRefreshGate } from './refreshGate.ts';
 import type { StaleDataNotice } from '../types/navigation.ts';
 
 /**
@@ -66,7 +65,6 @@ const insightStore = new TtlCache<InsightDashboard>({
   ttlMs: CACHE_TTL_MS,
   maxEntries: 64,
 });
-const insightRefresh = createRefreshGate();
 
 /** Only the 26 canonical dashboard slugs are valid (greenfield — no legacy IDs). */
 export function isValidInsightId(id: string): boolean {
@@ -282,7 +280,7 @@ export async function getLiveInsightById(
 ): Promise<LiveInsightResult> {
   const catalogEntry = DASHBOARD_CATALOG_BY_SLUG.get(slug);
   if (!catalogEntry) throw new Error(`Unknown dashboard slug: ${slug}`);
-  const force = insightRefresh.allow(allowForceRefresh);
+  const force = allowForceRefresh;
 
   const requiredIds = getRequiredLegacyIdsForSlug(slug);
   const [manifest, graphParts] = await Promise.all([
@@ -322,7 +320,7 @@ export async function getLiveInsightById(
 export async function getAllLiveInsights(
   allowForceRefresh = false
 ): Promise<LiveInsightsEnvelope> {
-  const force = insightRefresh.allow(allowForceRefresh);
+  const force = allowForceRefresh;
   const [manifest, parts] = await Promise.all([getLiveManifest(force), loadGraphParts()]);
 
   const fileBackedIds = [...CORE_INSIGHT_IDS, ...EXTENDED_LIVE_INSIGHT_IDS];

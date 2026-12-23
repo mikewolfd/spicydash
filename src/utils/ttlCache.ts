@@ -47,6 +47,16 @@ function rejectAfter<V>(work: Promise<V>, timeoutMs: number): Promise<V> {
  * requests for the same key share a single upstream fetch instead of stampeding.
  */
 export class TtlCache<V, K = string> {
+  private static keepsForWholeRun = false;
+
+  /**
+   * For a build, which reads one release from start to end: nothing expires, and twice as much
+   * is kept, so that no table is fetched again halfway.
+   */
+  static keepForWholeRun(): void {
+    TtlCache.keepsForWholeRun = true;
+  }
+
   private readonly ttlMs: number;
   private readonly maxEntries: number;
   private readonly maxWeight: number;
@@ -67,7 +77,7 @@ export class TtlCache<V, K = string> {
   get(key: K): V | undefined {
     const entry = this.entries.get(key);
     if (!entry) return undefined;
-    if (Date.now() >= entry.expiresAt) {
+    if (!TtlCache.keepsForWholeRun && Date.now() >= entry.expiresAt) {
       this.delete(key);
       return undefined;
     }
@@ -82,9 +92,10 @@ export class TtlCache<V, K = string> {
     const weight = this.weigh(value);
     this.entries.set(key, { value, expiresAt: Date.now() + this.ttlMs, weight });
     this.totalWeight += weight;
+    const room = TtlCache.keepsForWholeRun ? 2 : 1;
     while (
-      this.entries.size > this.maxEntries ||
-      (this.totalWeight > this.maxWeight && this.entries.size > 1)
+      this.entries.size > this.maxEntries * room ||
+      (this.totalWeight > this.maxWeight * room && this.entries.size > 1)
     ) {
       const oldestKey = this.entries.keys().next().value;
       if (oldestKey === undefined) break;

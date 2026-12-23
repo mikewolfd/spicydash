@@ -8,9 +8,10 @@ import {
   cleanRoleDetail,
   normalizeDisplayName,
 } from '../../utils/displayNormalization.ts';
+import { edgesOfRecord } from '../../utils/edgeLookup.ts';
 import { getRecordTypeLabel } from '../../data/recordTypeLabels.ts';
 import { profileDestinations } from '../graph/graphIndexBuilders.ts';
-import type { MultiCatalogDataCache } from '../graph/graphTypes.ts';
+import type { RecordDirectory } from '../graph/recordDirectory.ts';
 import { isDirectoryRecordType, resolveExactEntityId } from './exactEntityIds.ts';
 
 export interface ArchetypeDossierContext {
@@ -18,7 +19,7 @@ export interface ArchetypeDossierContext {
   archetype: EntityArchetypeId;
   key: string;
   rollupMode: RollupMode;
-  data: MultiCatalogDataCache;
+  data: RecordDirectory;
 }
 
 export type ArchetypeDossierBuilder = (
@@ -145,7 +146,7 @@ export function buildCandidateMatchesDossier(
 }
 
 function resolveExactGraphNodeId(
-  data: MultiCatalogDataCache,
+  data: RecordDirectory,
   archetype: EntityArchetypeId,
   key: string,
   identifiers: LiveArchetypeDossier['identifiers'] = []
@@ -197,7 +198,7 @@ function resolveExactGraphNodeId(
 }
 
 export function attachGraphConnectionsToDossier(
-  data: MultiCatalogDataCache,
+  data: RecordDirectory,
   dossier: LiveArchetypeDossier
 ): LiveArchetypeDossier {
   if (dossier.archetype === 'place-district' || CHOICE_TABLE_IDS.has(dossier.tables[0]?.id)) {
@@ -213,8 +214,7 @@ export function attachGraphConnectionsToDossier(
   if (!graphNode) {
     return dossier;
   }
-  const directEdges = data.edges
-    .filter((e) => e.subjectId === graphNode.id || e.objectId === graphNode.id)
+  const directEdges = edgesOfRecord(data.edges, graphNode.id)
     .sort((a, b) => (b.validFrom || '').localeCompare(a.validFrom || ''))
     .slice(0, 40)
     .map((e) => ({
