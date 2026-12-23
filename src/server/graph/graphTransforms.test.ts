@@ -2,6 +2,10 @@ import { formatRelationshipLabel } from '../../utils/formatters.ts';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { GraphEdgeRecord } from '../../types/graph.ts';
+import {
+  humanizeRelationshipEndpointLabel,
+  paginateEntityRelationships,
+} from '../../utils/relationshipPages.ts';
 import { buildCsrGraphIndex } from '../../utils/csrGraphIndex.ts';
 import { DirectoryNames, indexPeople } from '../directory.ts';
 import {
@@ -21,9 +25,7 @@ import {
   buildProjectedGraphEdges,
 } from './graphIndexBuilders.ts';
 import {
-  humanizeRelationshipEndpointLabel,
   neighborhoodDestinations,
-  paginateEntityRelationships,
   pathDestinations,
 } from './graphQueries.ts';
 import {

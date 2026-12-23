@@ -9,6 +9,7 @@ import {
   cleanRoleDetail,
   normalizeDisplayName,
 } from '../../../utils/displayNormalization.ts';
+import { edgesOfRecord } from '../../../utils/edgeLookup.ts';
 import { normalizeEntityMatchText } from '../../../utils/entityGraphMatching.ts';
 import { formatNominationRecordLabel } from '../../../utils/federalAgencyProfile.ts';
 import { resolveUltimateParent } from '../../../utils/graphKernel.ts';
@@ -235,8 +236,7 @@ export function resolveEntityGraphRecord(
   const { org, committee, committeeOrg, person, graphId } = identity;
   const canonicalEntityId = org?.orgId ?? committeeOrg ?? person?.id ?? graphId;
   const allEdges = canonicalEntityId
-    ? data.edges
-        .filter((e) => e.subjectId === canonicalEntityId || e.objectId === canonicalEntityId)
+    ? edgesOfRecord(data.edges, canonicalEntityId)
         .sort(
           (a, b) =>
             Number(Boolean(b.isCurrent)) - Number(Boolean(a.isCurrent)) ||

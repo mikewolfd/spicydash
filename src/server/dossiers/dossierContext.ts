@@ -8,6 +8,7 @@ import {
   cleanRoleDetail,
   normalizeDisplayName,
 } from '../../utils/displayNormalization.ts';
+import { edgesOfRecord } from '../../utils/edgeLookup.ts';
 import { getRecordTypeLabel } from '../../data/recordTypeLabels.ts';
 import { profileDestinations } from '../graph/graphIndexBuilders.ts';
 import type { MultiCatalogDataCache } from '../graph/graphTypes.ts';
@@ -213,8 +214,7 @@ export function attachGraphConnectionsToDossier(
   if (!graphNode) {
     return dossier;
   }
-  const directEdges = data.edges
-    .filter((e) => e.subjectId === graphNode.id || e.objectId === graphNode.id)
+  const directEdges = edgesOfRecord(data.edges, graphNode.id)
     .sort((a, b) => (b.validFrom || '').localeCompare(a.validFrom || ''))
     .slice(0, 40)
     .map((e) => ({

@@ -8,6 +8,7 @@ import {
   buildFederalAgencyStats,
   buildFederalAgencySummary,
 } from '../../../utils/federalAgencyProfile.ts';
+import { edgesOfRecord } from '../../../utils/edgeLookup.ts';
 import { buildAgencyLineageStages } from '../../../utils/graphKernel.ts';
 import {
   agencyOfRecordsFilter,
@@ -197,7 +198,7 @@ export async function buildFederalAgencyDossier(
   const eoOrders = eoArchive.rows;
 
   const allMatchedEdges = orgId
-    ? data.edges.filter((e) => e.subjectId === orgId || e.objectId === orgId)
+    ? edgesOfRecord(data.edges, orgId)
     : [];
   const relatedEdges = humanizeAgencyRelatedEdges(allMatchedEdges);
 
