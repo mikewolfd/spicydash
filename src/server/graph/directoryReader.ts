@@ -48,6 +48,8 @@ export interface DirectoryRequest {
   about?: readonly string[];
   /** Records that the page only links to. */
   linked?: readonly string[];
+  /** Also loads every topic's name, for a page that links to official terms. */
+  withTopicNames?: boolean;
 }
 
 async function withAllEdges(entry: DirectoryEntry): Promise<DirectoryEntry> {
@@ -56,6 +58,17 @@ async function withAllEdges(entry: DirectoryEntry): Promise<DirectoryEntry> {
 }
 
 const loadLists = (): Promise<PublishedDirectoryLists> => loadSiteFile('directory-lists');
+
+/** Topic page by the name or resource of an official term. */
+async function loadTopicNames(): Promise<ReadonlyMap<string, string> | undefined> {
+  try {
+    return new Map(Object.entries(await loadSiteFile<Record<string, string>>('topic-names')));
+  } catch (err) {
+    // A build of some parts only can lack the list. Each term is then looked up on its own.
+    if (isNotFound(err)) return undefined;
+    throw err;
+  }
+}
 
 /** Committees go by a code and agencies by an address, but both are filed under a directory ID. */
 async function findOwnEntries(keys: readonly string[]): Promise<DirectoryEntry[]> {
@@ -69,15 +82,21 @@ async function findOwnEntries(keys: readonly string[]): Promise<DirectoryEntry[]
   return Promise.all([...new Map(found.flat().map((entry) => [entry.id, entry])).values()].map(withAllEdges));
 }
 
-export async function loadDirectory({ about = [], linked = [] }: DirectoryRequest): Promise<RecordDirectory> {
-  const [lists, own, others] = await Promise.all([
+export async function loadDirectory({
+  about = [],
+  linked = [],
+  withTopicNames = false,
+}: DirectoryRequest): Promise<RecordDirectory> {
+  const [lists, own, others, topicNames] = await Promise.all([
     loadLists(),
     findOwnEntries(about),
     Promise.all(linked.map(findEntries)),
+    withTopicNames ? loadTopicNames() : undefined,
   ]);
   const owned = new Set(own.map((entry) => entry.id));
-  return assembleDirectory(lists, [
+  const entries = [
     ...others.flat().flatMap((entry) => (owned.has(entry.id) ? [] : [{ ...entry, edges: undefined }])),
     ...own,
-  ]);
+  ];
+  return assembleDirectory(lists, entries, topicNames);
 }

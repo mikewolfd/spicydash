@@ -8,6 +8,8 @@ import { committeeIndex } from '../directory.ts';
 import type { OrgEntityMeta, RefspecAgencyRow } from '../graph/graphTypes.ts';
 import { getTopicDirectory } from '../topicDirectory.ts';
 import {
+  isProvenByLists,
+  linkedRecords,
   validateActivityDestinations,
   validateArchetypeDestination,
   validateDossierDestinations,
@@ -463,4 +465,31 @@ test('names and malformed keys never pass as record identifiers', () => {
   for (const [archetype, key] of bad) {
     assert.equal(opens(archetype, key), false, `${archetype}/${key} should stay plain text`);
   }
+});
+
+test('the lists alone prove a listed member or topic, but never an organization', () => {
+  const lists: LinkValidationIndex = {
+    ...makeTestIndex(),
+    memberIds: new Set(['p000197']),
+    topicNames: new Map([['taxation', 'taxation']]),
+  };
+  assert.ok(isProvenByLists(lists, { archetype: 'member-of-congress', key: 'P000197' }));
+  assert.ok(isProvenByLists(lists, { archetype: 'atlas-concept', key: 'Taxation' }));
+  assert.ok(isProvenByLists(lists, { archetype: 'congressional-committee', key: 'hsif00' }));
+  assert.ok(!isProvenByLists(lists, { archetype: 'member-of-congress', key: 'X999999' }));
+  assert.ok(!isProvenByLists(lists, { archetype: 'atlas-concept', key: 'Unknown subject' }));
+  assert.ok(!isProvenByLists(lists, { archetype: 'court', key: 'org:6c6ab6a741ef4ab8' }));
+  assert.deepEqual(validateArchetypeDestination(lists, 'atlas-concept', 'Taxation'), { kind: 'topic', topicId: 'taxation' });
+});
+
+test('each linked record is listed once, with those that a cell only names by ID', () => {
+  const member = { kind: 'archetype', archetype: 'member-of-congress', key: 'P000197' } as const;
+  const rows = [
+    { id: 'a', cells: { name: 'Pelosi', company: 'org:0a84630e62b97cf8' }, cellDestinations: { name: member } },
+    { id: 'b', cells: { name: 'Pelosi', company: '119-hr-1' }, rowDestination: member },
+  ];
+  assert.deepEqual(linkedRecords([{ id: 't', title: 'T', subtitle: '', columns: [], rows }]), [
+    { archetype: 'member-of-congress', key: 'P000197' },
+    { archetype: 'corporate-family', key: 'org:0a84630e62b97cf8' },
+  ]);
 });

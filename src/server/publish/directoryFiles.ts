@@ -22,6 +22,9 @@ function listsOf(data: MultiCatalogDataCache): PublishedDirectoryLists {
     congressionalCommittees: data.congressionalCommittees,
     committeeOrgIds: [...data.committeeOrgIdByCode],
     agencyOrgIds: [...data.agencyOrg],
+    memberIds: [...data.externalEntityIdMap].flatMap(([externalId, id]) =>
+      externalId.startsWith('bioguide:') && data.people.byId.has(id) ? [valueOf(externalId)] : []
+    ),
   };
 }
 

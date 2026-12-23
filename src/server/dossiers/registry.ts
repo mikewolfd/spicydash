@@ -15,7 +15,7 @@ import {
   type ArchetypeDossierContext,
 } from './dossierContext.ts';
 import type { SpecializedDossierBuilder } from './dossierHelpers.ts';
-import { linkedKeys, validateDossierDestinations } from './linkValidator.ts';
+import { isProvenByLists, linkedRecords, validateDossierDestinations } from './linkValidator.ts';
 import { buildAtlasConceptDossier } from './archetypes/atlasConceptDossier.ts';
 import { buildBillDiffDossier } from './archetypes/billDiffDossier.ts';
 import { buildCourtCaseDossier } from './archetypes/courtCaseDossier.ts';
@@ -110,6 +110,18 @@ export const DOSSIER_REGISTRY: Record<EntityArchetypeId, ArchetypeDossierBuilder
   'place-district': withNotFound(buildPlaceDistrictDossier),
 };
 
+/**
+ * Turns links to records we do not have into plain text. Whole lists prove most links; each of
+ * the rest costs two files of about 20 KB, and a bill can name 900 subjects and cosponsors.
+ */
+async function validateLinks(dossier: LiveArchetypeDossier): Promise<LiveArchetypeDossier> {
+  const records = linkedRecords(dossier.tables);
+  const withTopicNames = records.some(({ archetype }) => archetype === 'atlas-concept');
+  const lists = await loadDirectory({ withTopicNames });
+  const linked = records.filter((record) => !isProvenByLists(lists, record)).map(({ key }) => key);
+  return validateDossierDestinations(linked.length > 0 ? await loadDirectory({ linked, withTopicNames }) : lists, dossier);
+}
+
 export async function getArchetypeDossier(
   archetype: EntityArchetypeId,
   rawKey: string,
@@ -128,5 +140,5 @@ export async function getArchetypeDossier(
   const pageKey = person && personPageKey(person);
   if (pageKey && pageKey !== person.id) return getArchetypeDossier('member-of-congress', pageKey, rollupMode);
   const dossier = await DOSSIER_REGISTRY[archetype]({ spec, archetype, key, rollupMode, data });
-  return validateDossierDestinations(await loadDirectory({ linked: linkedKeys(dossier.tables) }), dossier);
+  return validateLinks(dossier);
 }

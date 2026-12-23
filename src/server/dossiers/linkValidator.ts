@@ -34,7 +34,12 @@ export type LinkValidationIndex = Pick<
       MultiCatalogDataCache,
       'people' | 'edgeCountByEntityId' | 'externalEntityIdMap' | 'popularActs'
     >
-  >;
+  > & {
+    /** Bioguide IDs of every member in the directory, in lower case. */
+    memberIds?: ReadonlySet<string>;
+    /** Topic page by the name or resource of an official term, in lower case. */
+    topicNames?: ReadonlyMap<string, string>;
+  };
 
 function resolveValidatedOrg(
   data: LinkValidationIndex,
@@ -219,7 +224,8 @@ function validatePersonLink(
     // without one are linked by CourtListener number or address name ("john-l-kane-jr").
     return /^(?:courtlistener:)?\d+$|^[a-z0-9]+(?:-[a-z0-9]+)+$/.test(lower) ? linkTo(archetype, key, label) : NO_LINK;
   }
-  return resolveExactEntityId(data, archetype, key) ? linkTo(archetype, key, label) : NO_LINK;
+  const isListedMember = archetype === 'member-of-congress' && data.memberIds?.has(lower);
+  return isListedMember || resolveExactEntityId(data, archetype, key) ? linkTo(archetype, key, label) : NO_LINK;
 }
 
 /**
@@ -251,8 +257,9 @@ export function validateArchetypeDestination(
     return org ? resolveValidatedOrg(data, org, label) : NO_LINK;
   }
   if (archetype === 'atlas-concept') {
-    if (data.atlas.exact(key).length === 0) return NO_LINK;
-    const topicId = data.topicSlugFor(key);
+    const listedTopic = data.topicNames?.get(key.toLowerCase());
+    if (!listedTopic && data.atlas.exact(key).length === 0) return NO_LINK;
+    const topicId = listedTopic ?? data.topicSlugFor(key);
     return topicId ? { kind: 'topic', topicId, ...(label ? { label } : {}) } : linkTo(archetype, key, label);
   }
   if (archetype === 'congressional-committee') {
@@ -296,24 +303,19 @@ export function validateCivicDestination(
   return validateArchetypeDestination(data, dest.archetype, dest.key, dest.label, publishedName);
 }
 
-function validateImplicitCellTextDestination(
-  data: LinkValidationIndex,
-  rawVal: string
-): CivicDestination | undefined {
-  const val = rawVal.trim();
-  if (!val) return undefined;
-  if (/^person:[0-9a-f]{8,}$/i.test(val)) {
-    return validateArchetypeDestination(data, 'lobbyist-witness', val);
-  }
-  if (/^org:[0-9a-f]{8,}$/i.test(val)) {
-    return validateArchetypeDestination(data, 'corporate-family', val);
-  }
-  if (val.startsWith('urn:ref:federal-register-agency:')) {
-    return validateArchetypeDestination(data, 'federal-agency', val);
-  }
-  if (val.startsWith('urn:ref:atlas-')) {
-    return validateArchetypeDestination(data, 'atlas-concept', val);
-  }
+/** A record that a table links to. */
+export interface LinkedRecord {
+  archetype: EntityArchetypeId;
+  key: string;
+}
+
+/** The record behind a cell whose text is an internal ID. */
+function recordNamedBy(text: string): LinkedRecord | undefined {
+  const key = text.trim();
+  if (/^person:[0-9a-f]{8,}$/i.test(key)) return { archetype: 'lobbyist-witness', key };
+  if (/^org:[0-9a-f]{8,}$/i.test(key)) return { archetype: 'corporate-family', key };
+  if (key.startsWith('urn:ref:federal-register-agency:')) return { archetype: 'federal-agency', key };
+  if (key.startsWith('urn:ref:atlas-')) return { archetype: 'atlas-concept', key };
   return undefined;
 }
 
@@ -344,10 +346,8 @@ export function validateRowCellDestinations(
   if (cells) {
     for (const [colKey, rawVal] of Object.entries(cells)) {
       if (out[colKey]) continue;
-      const implicit = validateImplicitCellTextDestination(data, rawVal);
-      if (implicit) {
-        out[colKey] = implicit;
-      }
+      const named = recordNamedBy(rawVal);
+      if (named) out[colKey] = validateArchetypeDestination(data, named.archetype, named.key);
     }
   }
   return Object.keys(out).length > 0 ? out : undefined;
@@ -358,18 +358,28 @@ const needsDirectory = (archetype: EntityArchetypeId): boolean =>
   ORGANIZATION_ARCHETYPES.has(archetype) || PERSON_ARCHETYPES.has(archetype) ||
   archetype === 'atlas-concept' || archetype === 'federal-agency' || archetype === 'congressional-committee';
 
-/** Every key in these tables that has to be looked up in the directory before it can be a link. */
-export function linkedKeys(tables: readonly DataTableSection[]): string[] {
-  const keys = new Set<string>();
+/** Every record in these tables that must exist before it can be a link. */
+export function linkedRecords(tables: readonly DataTableSection[]): LinkedRecord[] {
+  const records = new Map<string, LinkedRecord>();
+  const add = ({ archetype, key }: LinkedRecord) => {
+    if (needsDirectory(archetype)) records.set(`${archetype}/${key}`, { archetype, key });
+  };
   for (const row of tables.flatMap((table) => table.rows)) {
     for (const link of [row.rowDestination, ...Object.values(row.cellDestinations ?? {})]) {
-      if (link?.kind === 'archetype' && needsDirectory(link.archetype)) keys.add(link.key);
+      if (link?.kind === 'archetype') add(link);
     }
-    for (const text of Object.values(row.cells)) {
-      if (/^(?:person:|org:|urn:ref:atlas-)\S+$/i.test(text)) keys.add(text);
-    }
+    for (const named of Object.values(row.cells).map(recordNamedBy)) if (named) add(named);
   }
-  return [...keys];
+  return [...records.values()];
+}
+
+/**
+ * Whether `lists`, a directory without any record's own entry, already proves a link. An
+ * organization's number never settles it, because the directory can file that number under
+ * another record type.
+ */
+export function isProvenByLists(lists: LinkValidationIndex, { archetype, key }: LinkedRecord): boolean {
+  return !ORGANIZATION_ARCHETYPES.has(archetype) && validateArchetypeDestination(lists, archetype, key).kind !== 'none';
 }
 
 export function validateDossierDestinations(
