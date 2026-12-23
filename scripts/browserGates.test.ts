@@ -456,6 +456,7 @@ const TEXT = 'font-size: 16px; color: rgb(17, 17, 17); background-color: rgb(255
 
 test('the visual audit runs as page text and finds each kind of defect', () => {
   assert.deepEqual(auditOf(`<p style="${TEXT}">Plain text</p>`).issues, []);
+  assert.deepEqual(auditOf(`<h2 data-box="0 0 90 22" style="${TEXT}">Cosponsors</h2>`).issues, []);
   const cases: Array<[string, string]> = [
     [`<p style="${TEXT}; font-size: 10px">tiny</p>`, 'text-under-12px'],
     [`<p style="${TEXT}; color: rgb(200, 200, 200)">pale</p>`, 'low-contrast'],

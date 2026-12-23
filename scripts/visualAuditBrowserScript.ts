@@ -308,8 +308,10 @@ export function auditPageVisuals(cfg: VisualAuditConfig): PageVisualAudit {
     }
     auditRadii(el, cs, report);
     auditControl(el, cs, cfg.accentHex.toLowerCase(), primaryButtons, report);
-    if ((tag === 'h2' || tag === 'h3') && (el.textContent || '').trim().length >= 10 && el.getBoundingClientRect().width < 140) {
-      report('crushed-heading', `${Math.round(el.getBoundingClientRect().width)}px ${describeElement(el)}`);
+    // A short heading on one line is narrow by itself; one that wraps this early had no room.
+    const box = el.getBoundingClientRect();
+    if ((tag === 'h2' || tag === 'h3') && box.width < 140 && box.height > parseFloat(cs.fontSize) * 2) {
+      report('crushed-heading', `${Math.round(box.width)}px ${describeElement(el)}`);
     }
     if (!hasDirectText(el)) continue;
     auditText(el, cs, false, state);
