@@ -102,7 +102,7 @@ export function describeExecutiveOrderCoverage(rows: ExplorerRow[], documentCoun
   const leftOut = documentCount - rows.length;
   const extra =
     leftOut > 0
-      ? ` The list leaves out ${leftOut.toLocaleString('en-US')} ${leftOut === 1 ? 'correction or reprint' : 'corrections and reprints'}.`
+      ? ` The list leaves out corrections, reprints and documents without an order number (${leftOut.toLocaleString('en-US')} in all).`
       : '';
   return `${span}, each listed once.${extra} Select any order to read its text and legal references.`;
 }

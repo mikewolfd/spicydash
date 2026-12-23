@@ -21,7 +21,7 @@ import { requireReadableSource, withAsOfDate, type RawDossierRow } from '../doss
 import { readCompleteDossierTable, readRequiredDossierTable } from '../fullTableReads.ts';
 import { countCoverage, isUnreadCoverage, sumReported } from '../reportedValues.ts';
 import { buildSameNameChoicesDossier } from '../sameNameChoices.ts';
-import { fmtReportedUsd } from '../../reportedText.ts';
+import { fmtReportedUsd, unnamedRecord } from '../../reportedText.ts';
 
 const FEC_COMMITTEE_ID_RE = /^C\d{8}$/;
 
@@ -314,7 +314,7 @@ export async function buildPacCommitteeDossier(
   if (!matched && !isFecId) return null;
 
   const fecId = s(matched?.committee_id) || upper;
-  const displayName = normalizeDisplayName(s(matched?.name)) || fecId;
+  const displayName = normalizeDisplayName(s(matched?.name)) || unnamedRecord('committee', fecId);
   const enriched = await enrichPacCommitteeDossier({ name: displayName, fecCommitteeId: fecId });
   if (!matched && enriched.tables.length === 0) {
     enriched.requireSources();

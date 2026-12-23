@@ -1,4 +1,4 @@
-import { findSourceGuideForTable } from '../../data/sourceRegistry';
+import { findSourceGuideForTable, findSourceGuidesForDashboard } from '../../data/sourceRegistry';
 import { Card } from '../ui/Card';
 import { SectionHeader } from '../ui/SectionHeader';
 
@@ -6,8 +6,19 @@ import { SectionHeader } from '../ui/SectionHeader';
 const MAX_SOURCES = 3;
 
 /** What one record is and what is missing, for the main sources behind a page. */
-export function HowWeCountedBlock({ tableNames }: { tableNames: (string | undefined)[] }) {
-  const guides = [...new Set(tableNames.flatMap((name) => (name && findSourceGuideForTable(name)) || []))];
+export function HowWeCountedBlock({
+  dashboardSlug,
+  tableNames,
+}: {
+  dashboardSlug: string;
+  tableNames: (string | undefined)[];
+}) {
+  const guides = [
+    ...new Set([
+      ...findSourceGuidesForDashboard(dashboardSlug),
+      ...tableNames.flatMap((name) => (name && findSourceGuideForTable(name)) || []),
+    ]),
+  ];
   if (guides.length === 0) return null;
   const others = guides.length - MAX_SOURCES;
   return (
@@ -22,8 +33,7 @@ export function HowWeCountedBlock({ tableNames }: { tableNames: (string | undefi
               </a>
             </dt>
             <dd className="mt-1 text-ink-secondary">
-              {/* The other tables of a source hold records of another kind. */}
-              {tableNames.includes(guide.records.table) && `One record is one ${guide.records.singular}. `}
+              One record is one {guide.records.singular}.{' '}
               {guide.knownLimits.join(' ')}
             </dd>
           </div>

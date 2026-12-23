@@ -15,7 +15,7 @@ import {
   type ExplorerRow,
 } from '../explorerCore.ts';
 import { readWholeTable, sortDescendingBy } from './explorerDatasetHelpers.ts';
-import { fmtCourtVote, NOT_REPORTED } from '../../reportedText.ts';
+import { fmtCourtVote, NOT_REPORTED, unnamedRecord } from '../../reportedText.ts';
 
 const SCOTUS_TABS: DashboardExplorerTab[] = [
   { id: 'all', label: 'All decisions', sourceTable: 'scdb_cases' },
@@ -45,7 +45,7 @@ export function transformScdbCaseExplorerRows(
       id: `scdb-${cid}`,
       _filterVal: chief ? `${chief} Court` : NOT_REPORTED,
       cells: {
-        caseName: normalizeCaseName(s(r.case_name)) || `Unnamed case ${cid}`,
+        caseName: normalizeCaseName(s(r.case_name)) || unnamedRecord('case', cid),
         term: term ? `${term} term` : NOT_REPORTED,
         chief: chief || NOT_REPORTED,
         cite: s(r.us_cite) || s(r.sct_cite) || NOT_REPORTED,

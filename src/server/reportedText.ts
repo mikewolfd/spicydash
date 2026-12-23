@@ -3,6 +3,11 @@ import { formatUsdCompact } from '../utils/formatters.ts';
 
 export const NOT_REPORTED = 'Not reported';
 
+/** The name of a record whose source gives it none: "Unnamed case 1882-022". */
+export function unnamedRecord(noun: string, id: string): string {
+  return `Unnamed ${noun} ${id}`;
+}
+
 /** Formats a dollar amount as reported: a missing amount is not $0, and $0 is not missing. */
 export function fmtReportedUsd(value: unknown): string {
   const amount = asOptionalNumber(value);

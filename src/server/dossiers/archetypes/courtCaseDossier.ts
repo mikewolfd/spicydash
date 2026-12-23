@@ -20,7 +20,7 @@ import { readRowsByRowGroupKey } from '../../core/parquetSlice.ts';
 import { logDegradedRead } from '../../logger.ts';
 import { getLiveManifest } from '../../manifestService.ts';
 import { buildJusticeVotesTable, JUSTICE_VOTE_COLUMNS } from './justiceVotes.ts';
-import { NOT_REPORTED, fmtCourtVote } from '../../reportedText.ts';
+import { NOT_REPORTED, fmtCourtVote, unnamedRecord } from '../../reportedText.ts';
 
 /** Issue areas as defined in the Supreme Court Database codebook. */
 const SCDB_ISSUE_AREAS: Record<number, string | undefined> = {
@@ -130,7 +130,7 @@ function buildSameTermTable(
     rows: shown.map((c, idx) => ({
       id: `ot-${idx}`,
       cells: {
-        case: normalizeCaseName(s(c.case_name)) || s(c.case_id),
+        case: normalizeCaseName(s(c.case_name)) || unnamedRecord('case', s(c.case_id)),
         docket: s(c.docket) || '—',
         date: formatCleanDateToken(s(c.date_decision)) || '—',
         vote: fmtCourtVote(c),
@@ -159,7 +159,7 @@ export function transformCourtCaseDossier(
       rollupMode,
       matches.map((c) => ({
         key: s(c.case_id),
-        name: normalizeCaseName(s(c.case_name)) || s(c.case_id),
+        name: normalizeCaseName(s(c.case_name)) || unnamedRecord('case', s(c.case_id)),
         detail: [
           formatCleanDateToken(s(c.date_decision)),
           s(c.us_cite) || s(c.sct_cite),
@@ -173,7 +173,7 @@ export function transformCourtCaseDossier(
   }
 
   const matched = matches[0];
-  const caseName = normalizeCaseName(s(matched.case_name)) || s(matched.case_id);
+  const caseName = normalizeCaseName(s(matched.case_name)) || unnamedRecord('case', s(matched.case_id));
   const term = s(matched.term);
   const chief = s(matched.chief);
   const decided = formatCleanDateToken(s(matched.date_decision));

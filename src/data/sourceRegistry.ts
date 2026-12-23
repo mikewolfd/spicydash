@@ -27,6 +27,11 @@ export function getSourceGuide(id: string): SourceGuide | undefined {
   return GUIDES_BY_ID.get(id);
 }
 
+/** The sources that name a dashboard as one they feed. */
+export function findSourceGuidesForDashboard(slug: string): SourceGuide[] {
+  return SOURCE_GUIDES.filter((guide) => guide.dashboards.includes(slug));
+}
+
 /** The source that a catalog table comes from, when it has a page. */
 export function findSourceGuideForTable(tableName: string): SourceGuide | undefined {
   return GUIDES_BY_TABLE.get(tableName);

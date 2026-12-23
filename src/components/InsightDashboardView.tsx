@@ -1,5 +1,6 @@
 import type { ExplorerRequest } from '../utils/destinationModel';
 import { useEffect, useMemo, useState } from 'react';
+import { getCanonicalDashboardSlug } from '../data/dashboardCatalog';
 import {
   getStableDashboardKicker,
   getStableDashboardTitle,
@@ -384,6 +385,7 @@ export function InsightDashboardView({
             )}
 
             <HowWeCountedBlock
+              dashboardSlug={getCanonicalDashboardSlug(insight.id)}
               tableNames={[
                 insight.comparisonChart.sourceTable,
                 ...(insight.supportingCharts ?? []).map((chart) => chart.sourceTable),

@@ -7,7 +7,7 @@ import {
   type ExplorerRow,
 } from '../explorerCore.ts';
 import { readWholeTable, sortDescendingBy } from './explorerDatasetHelpers.ts';
-import { NOT_REPORTED } from '../../reportedText.ts';
+import { NOT_REPORTED, unnamedRecord } from '../../reportedText.ts';
 
 /** The FEC's word "Unauthorized" only means that no candidate authorized the committee. */
 function describeDesignation(raw: string): string {
@@ -29,7 +29,7 @@ export function transformFecCommitteeExplorerRows(
       id: `fec-c-${cid}`,
       _filterVal: desig,
       cells: {
-        name: normalizeDisplayName(s(r.name)) || `Unnamed committee ${cid}`,
+        name: normalizeDisplayName(s(r.name)) || unnamedRecord('committee', cid),
         id: cid,
         designation: desig,
         party: normalizeDisplayName(s(r.party_full)) || NOT_REPORTED,

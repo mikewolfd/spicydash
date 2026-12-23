@@ -13,7 +13,6 @@ import type { EntityArchetypeId } from '../../types/navigation';
 import type { LiveArchetypeDossier } from '../../types/entities';
 import { buildProfileAtAGlance } from '../../utils/atAGlanceSummary';
 import { citedSourceOfTable } from '../../utils/citation';
-import { formatReadableDate } from '../../utils/homepageFormatting';
 import { spellOutDates } from '../../utils/readerText';
 import {
   formatDisplayRecordTitle,
@@ -227,7 +226,6 @@ export function DossierHeader({
             )}
             <CopyCitation
               source={citedSourceOfTable(dossier.servingTable) ?? citedSourceOfTable(dossier.ddkTables[0]?.tableName)}
-              coverage={dossier.asOfDate ? `as of ${formatReadableDate(dossier.asOfDate)}` : undefined}
               title={formatDisplayRecordTitle(dossier.title)}
             />
           </ControlRow>

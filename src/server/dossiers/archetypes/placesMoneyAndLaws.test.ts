@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { ALL_ARCHETYPES } from '../../../data/archetypeRegistry.ts';
 import type { RefspecPopularActRow } from '../../graph/graphTypes.ts';
-import { findHearingCandidates, latestRevisionPerHearing, transformHearingVideoDossier } from './hearingVideoDossier.ts';
+import { latestCopyPerHearing } from '../../../utils/hearingCopies.ts';
+import { findHearingCandidates, transformHearingVideoDossier } from './hearingVideoDossier.ts';
 import { parseHospitalIdentity, transformHospitalResearchDossier } from './hospitalResearchDossier.ts';
 import { find527Candidates, transformNonprofit527Dossier } from './nonprofit527Dossier.ts';
 import { transformPacCommitteeEnrichment } from './pacCommitteeDossier.ts';
@@ -215,7 +216,7 @@ describe('hearings', () => {
       { ...hearing, last_modified: '2026-12-15T06:39:34Z', jacket_number: 'old' },
       { ...hearing, last_modified: '2026-12-17T20:37:06Z', jacket_number: 'new' },
     ];
-    assert.deepEqual(latestRevisionPerHearing(rows).map((r) => r.jacket_number), ['new']);
+    assert.deepEqual(latestCopyPerHearing(rows).map((r) => r.jacket_number), ['new']);
   });
 
   it('lists hearings that share a title', () => {
