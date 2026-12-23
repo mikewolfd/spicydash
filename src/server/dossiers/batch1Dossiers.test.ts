@@ -6,7 +6,7 @@ import { buildCsrGraphIndex } from '../../utils/csrGraphIndex.ts';
 import { attachGraphConnectionsToDossier } from './dossierContext.ts';
 import { joinMemberScorecardRatings } from './archetypes/memberOfCongressDossier.ts';
 import { transformFjcJudgeDossier } from './archetypes/federalJudgeDossier.ts';
-import { getBillPublisherSummary } from './archetypes/billDiffDossier.ts';
+import { selectBestBillSummary } from './archetypes/billDiffDossier.ts';
 import { transformForeignPrincipalDossier } from './archetypes/foreignPrincipalDossier.ts';
 import { transformCorporateFamilyEnrichment } from './archetypes/corporateFamilyEnricher.ts';
 import type { MultiCatalogDataCache } from '../graph/graphTypes.ts';
@@ -117,14 +117,14 @@ describe('Batch 1 dossier correctness (H1, H3, H4, H8, H9, H10, H13)', () => {
     assert.equal(bDossier.tables.find((t) => t.id === 'judge-reimbursements')?.rows.length, 1);
   });
 
-  it('H8: getBillPublisherSummary picks Public Law / latest action_date summary, not Build Back Better or RELIEVE Act', async () => {
-    const ira = await getBillPublisherSummary('117-hr-5376');
-    assert.match(ira.summaryText, /Deficit Reduction|Inflation Reduction/i);
-    assert.doesNotMatch(ira.summaryText, /This bill provides funding, establishes programs/i);
-
-    const hr815 = await getBillPublisherSummary('118-hr-815');
-    assert.match(hr815.summaryText, /supplemental appropriations/i);
-    assert.doesNotMatch(hr815.summaryText, /RELIEVE Act/i);
+  it('H8: selectBestBillSummary picks the Public Law summary, else the latest one, whatever the order of the rows', () => {
+    const introduced = { action_date: '2021-09-27', action_desc: 'Introduced in House', summary_html: 'Build Back Better Act' };
+    const passed = { action_date: '2022-08-07', action_desc: 'Passed Senate', summary_html: 'Inflation Reduction Act, as passed' };
+    const enacted = { action_date: '2022-08-16', action_desc: 'Public Law', summary_html: 'Inflation Reduction Act of 2022' };
+    assert.equal(selectBestBillSummary([introduced, enacted, passed]), enacted);
+    assert.equal(selectBestBillSummary([enacted, { ...introduced, action_date: '2022-09-01' }]), enacted);
+    assert.equal(selectBestBillSummary([introduced, passed]), passed);
+    assert.equal(selectBestBillSummary([]), null);
   });
 
   it('H9: searchAliases no longer claims Roe v. Wade is missing from the indexed data', () => {
