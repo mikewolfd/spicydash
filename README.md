@@ -46,7 +46,7 @@ sh deploy/push.sh root@<droplet>
 This builds the committed version on your computer, copies it over SSH and starts it as the service `spicydash`. If the new version is not ready within five minutes, the one before it is started again. The site is down for about a minute during an update, while the new version loads.
 
 - **Limits:** 4 GB of memory, no swap, and a low share of the processors, so that anything else on the machine comes first. A first install stops without changing anything when less than 4 GB is available.
-- **Address:** the service answers on `127.0.0.1:3100` only. To make it public, point a name at the droplet and add the block in `deploy/Caddyfile.example` to its Caddyfile. Another port goes in `/etc/spicydash/site.env` as `PORT=`.
+- **Address:** the service answers on `127.0.0.1:3100` only. To make it public, point a name at the droplet and add the block in `deploy/Caddyfile.example` to its Caddyfile. Another port goes in `/etc/spicydash/site.env` as `PORT=`; that file can also pass `SPICYENGINE_URL` to the server.
 - **Messages:** `journalctl -u spicydash`.
 
 ## Checks

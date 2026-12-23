@@ -40,7 +40,10 @@ jobs:
       - run: docker build --tag spicydash:first --tag spicydash:second .
       - name: Install, update and roll back as on the droplet
         run: |
+          sudo mkdir -p /etc/spicydash
+          echo SPICYENGINE_URL=http://127.0.0.1:8090 | sudo tee /etc/spicydash/site.env
           sudo sh deploy/install.sh spicydash:first
+          test "$(docker exec spicydash printenv SPICYENGINE_URL)" = http://127.0.0.1:8090
           curl -fsS http://127.0.0.1:3100/ | grep -q '<div id="root"'
           test "$(sudo ss -ltnH 'sport = :3100' | awk '{ print $4 }')" = 127.0.0.1:3100
           test "$(docker inspect spicydash --format '{{ .HostConfig.Memory }} {{ .HostConfig.MemorySwap }}')" = '4294967296 4294967296'

@@ -5,7 +5,8 @@ After=docker.service network-online.target
 Wants=network-online.target
 
 [Service]
-# IMAGE is written by install.sh. PORT is the port on this machine only.
+# IMAGE is written by install.sh. PORT is the port on this machine only. site.env can set
+# another PORT, and SPICYENGINE_URL, the address of the search engine.
 Environment=PORT=3100
 EnvironmentFile=/etc/spicydash/image.env
 EnvironmentFile=-/etc/spicydash/site.env
@@ -15,7 +16,7 @@ ExecStartPre=-/usr/bin/docker rm -f spicydash
 # stopped when the machine runs out of memory. The host network lets it reach the search
 # engine on 127.0.0.1; HOST keeps the site itself off the public addresses.
 ExecStart=/usr/bin/docker run --rm --init --name spicydash \
-    --network host --env HOST=127.0.0.1 --env PORT=${PORT} \
+    --network host --env HOST=127.0.0.1 --env PORT=${PORT} --env SPICYENGINE_URL \
     --memory 4g --memory-swap 4g --cpu-shares 256 --oom-score-adj 500 \
     --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges \
     --log-driver journald \
