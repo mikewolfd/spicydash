@@ -1,4 +1,4 @@
-# CivicLedger Visual Design Standard (`CL-VIS-1`)
+# SpicyGov Visual Design Standard (`CL-VIS-1`)
 
 **Status:** Adopted  
 **Companion Specifications:** `docs/CODING_STANDARD.md` (`CL-SPEC-1`), `docs/IA_STANDARD.md` (`CL-IA-1`), `docs/UX_DESIGN_STANDARD.md` (`CL-UX-1`)  
@@ -9,7 +9,7 @@
 
 ## 1. Purpose, Brand Identity, and Non-Negotiable Principles
 
-CivicLedger is a serious public-records research instrument built for journalists, civic analysts, and citizens inspecting primary federal datasets. Its visual design communicates **archival clarity, institutional neutrality, and verifiable data density** — never marketing polish or decorative UI trends.
+SpicyGov is a serious public-records research instrument built for journalists, civic analysts, and citizens inspecting primary federal datasets. Its visual design communicates **archival clarity, institutional neutrality, and verifiable data density** — never marketing polish or decorative UI trends.
 
 ### Preserved Identity
 - **Canvas:** Warm archival paper (`#fcfcf7`) paired with crisp white record surfaces (`#ffffff`) and subtle sage wells (`#f3f6f1`).

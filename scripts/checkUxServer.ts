@@ -56,7 +56,7 @@ export async function httpGetJson<T>(url: string, timeoutMs?: number): Promise<{
   }
 }
 
-/** Ready only when the CivicLedger health route says so. A 404 or any other page is not ready. */
+/** Ready only when the SpicyGov health route says so. A 404 or any other page is not ready. */
 export function isHealthReady(reply: HttpReply): boolean {
   if (reply.status !== 200) return false;
   try {

@@ -186,7 +186,7 @@ function assertCsvResponse(response: Response): void {
  */
 export async function fetchCsvDownload(
   url: string,
-  fallbackFilename = 'civicledger-records.csv',
+  fallbackFilename = 'spicygov-records.csv',
   options?: CsvDownloadOptions
 ): Promise<CsvDownloadResult> {
   const fetchFn = options?.fetchImpl ?? fetch;

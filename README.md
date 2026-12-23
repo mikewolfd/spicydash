@@ -1,4 +1,4 @@
-# CivicLedger
+# SpicyGov
 
 A search engine and dashboard site for US federal public records. It helps curious people find things and shows them what stands out, and it keeps the full data one click down for researchers and policy staff. The core concept is Section 0 of [`docs/IA_STANDARD.md`](docs/IA_STANDARD.md).
 

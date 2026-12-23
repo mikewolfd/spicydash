@@ -79,7 +79,7 @@ test('F2 & F3: CSV scope comments are quoted as one cell and filenames are reada
     queryText: 'HR 1',
     date: new Date('2026-12-20T12:00:00Z'),
   });
-  assert.equal(filename, 'civicledger-bill-diffs-enrolled-hr-1-2026-12-20.csv');
+  assert.equal(filename, 'spicygov-bill-diffs-enrolled-hr-1-2026-12-20.csv');
 });
 
 test('F6 & F7: Drawer preview puts readable columns first, hides technical hashes, trims ISO timestamps, and uses plain table titles', () => {

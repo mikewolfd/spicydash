@@ -36,8 +36,8 @@ export function formatCsvScopeComment(scopeText: string): string {
 }
 
 /**
- * Produces a readable, dated CivicLedger CSV filename with optional active
- * tab/filter slug (e.g. `civicledger-bill-version-changes-2026-12-20.csv`) (CL-UX-1 F3).
+ * Produces a readable, dated SpicyGov CSV filename with optional active
+ * tab/filter slug (e.g. `spicygov-bill-version-changes-2026-12-20.csv`) (CL-UX-1 F3).
  */
 export function buildCivicCsvFilename(options: CsvFilenameOptions): string {
   const dateObj = options.date ?? new Date();
@@ -51,7 +51,7 @@ export function buildCivicCsvFilename(options: CsvFilenameOptions): string {
   const queryPart = slugifyCsvSegment(options.queryText, 24);
   const suffixPart = slugifyCsvSegment(options.suffix, 24);
 
-  const segments = ['civicledger', baseSlug];
+  const segments = ['spicygov', baseSlug];
   if (tabSlug && !baseSlug.includes(tabSlug)) segments.push(tabSlug);
   if (filterPart) segments.push(filterPart);
   if (queryPart && queryPart !== filterPart) segments.push(queryPart);

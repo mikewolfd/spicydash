@@ -1,4 +1,4 @@
-# CivicLedger Information Architecture Standard (`CL-IA-1`)
+# SpicyGov Information Architecture Standard (`CL-IA-1`)
 
 **Status:** Adopted. The owner's **Core Concept (Section 0)** and all IA decisions **#1–#7 and A–E** were recorded on **2026-12-21** and are built: navigation, generated topics, the 26 merged dashboards, record classes, linking and HTTP 404 handling. Checks that are described here but not built say so.  
 **Scope:** Core product concept (**Section 0: `0.1`–`0.5`**, the test every other rule serves), navigation, site map, merged dashboard taxonomy (**30 → 26**), dynamic CRS policy-area Topics (**32 official CRS policy areas**, which replaced the hand-kept `TOPIC_LENSES`), URL design (greenfield, **no legacy redirects**), cross-linking, dead-link prevention, record-class disambiguation (`23` archetypes including `court`), naming consistency, and automated enforcement (`check:ia`).  
@@ -155,11 +155,11 @@ The slugs and titles come from `src/data/dashboardCatalog.ts`; the tabs, in the 
 ## (D) Global Navigation, Footer & Breadcrumbs
 
 **IA-06 (`SCRIPT`):** Top header (`src/components/Header.tsx`) MUST contain at most **5 primary internal destinations** plus external catalog utility links, fitting on **1 row at `1280px`** and **2 compact rows (no horizontal overflow, 44px touch targets) at `390px`**:
-- **Desktop (`1280px`):** `CivicLedger` (home link) | `Dashboards` (`#/dashboards`), `Topics` (`#/topics`), `Activity` (`#/activity`), `Search` (`#/search`) | `Connect to AI` (ext), `Data catalog` (ext).
-- **Phone (`390px`):** Row 1: `CivicLedger` + `Catalog` (ext). Row 2: `Dashboards`, `Topics`, `Activity`, `Search` (4 short single-word links, `min-h-11`, `whitespace-nowrap`, `gap-x-2`).
+- **Desktop (`1280px`):** `SpicyGov` (home link) | `Dashboards` (`#/dashboards`), `Topics` (`#/topics`), `Activity` (`#/activity`), `Search` (`#/search`) | `Connect to AI` (ext), `Data catalog` (ext).
+- **Phone (`390px`):** Row 1: `SpicyGov` + `Catalog` (ext). Row 2: `Dashboards`, `Topics`, `Activity`, `Search` (4 short single-word links, `min-h-11`, `whitespace-nowrap`, `gap-x-2`).
 
 **IA-07 (`SCRIPT`):** `aria-current="page"` MUST be set on the exact active top-nav link for **every** page type:
-- `#/` → brand link (`CivicLedger home`) carries `aria-current="page"`.
+- `#/` → brand link (`SpicyGov home`) carries `aria-current="page"`.
 - `#/dashboards`, `#/dashboard/*` → `Dashboards` carries `aria-current="page"`.
 - `#/topics`, `#/topic/*` → `Topics` carries `aria-current="page"`.
 - `#/activity` → `Activity` carries `aria-current="page"`.
@@ -262,7 +262,7 @@ Implemented in `src/App.tsx` + `src/components/Header.tsx`. Verified by `scripts
 - Topics: **generated dynamically from `congress_bills.policy_area` + `refspec.atlas-concepts` (`urn:ref:atlas-resource-scheme:crs-policy-areas`)** — The hand-kept `TOPIC_LENSES` list is gone (Decided #4), and `npm run check:ia` fails if the name returns.
 - Record types/classes (singular, plural, URL slug — all **23** including `court`): `src/data/recordTypeLabels.ts` + `src/data/archetypeRegistry.ts`.
 
-**IA-18 (`SCRIPT`, sampled pages):** For every dashboard and generated topic page, `document.title` MUST equal `<canonical title> · CivicLedger`, the rendered `<h1>` MUST equal `<canonical title>`, and the final breadcrumb item MUST equal `<canonical title>`. Section K lists the pages that `scripts/check-ia.ts` samples.
+**IA-18 (`SCRIPT`, sampled pages):** For every dashboard and generated topic page, `document.title` MUST equal `<canonical title> · SpicyGov`, the rendered `<h1>` MUST equal `<canonical title>`, and the final breadcrumb item MUST equal `<canonical title>`. Section K lists the pages that `scripts/check-ia.ts` samples.
 
 **IA-19 (`REVIEW`):** Do not use internal task IDs (`P3-07`, `S11`, `T14`), internal model names (`archetype`, `engine`, `lens`), or mismatched acronyms (`fara` on a non-FARA page, `recusal` without recusal rulings) in any reader-facing label, title, breadcrumb, or URL.
 

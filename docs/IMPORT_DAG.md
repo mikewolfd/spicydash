@@ -1,4 +1,4 @@
-# CivicLedger — Complete Import DAG Inventory
+# SpicyGov — Complete Import DAG Inventory
 
 Generated automatically by `npx tsx scripts/generate-dag.ts`.
 
@@ -6,9 +6,9 @@ Generated automatically by `npx tsx scripts/generate-dag.ts`.
 
 | Metric | Value |
 | --- | --- |
-| Total source files scanned | **649** (493 app/script, 156 tests) |
-| Total lines of code | **129,368** |
-| Total internal edges | **3425** (2634 runtime/side-effect/dynamic, 791 type-only, 65 dynamic) |
+| Total source files scanned | **651** (494 app/script, 157 tests) |
+| Total lines of code | **129,393** |
+| Total internal edges | **3432** (2641 runtime/side-effect/dynamic, 791 type-only, 65 dynamic) |
 | Runtime dependency cycles (SCC) | **0** |
 | All-edge dependency cycles (incl. type-only) | **0** |
 | CL-SPEC-1 layer violations (non-test) | **0** (0 runtime, 0 type-only) |
@@ -21,27 +21,27 @@ Generated automatically by `npx tsx scripts/generate-dag.ts`.
 flowchart TD
   L0_config["L0 config\n1 files · 44 lines"]
   L1_types["L1 types\n7 files · 1,505 lines"]
-  L2_data["L2 data\n13 files · 3,059 lines"]
-  L3_utils["L3 utils\n116 files · 25,536 lines"]
+  L2_data["L2 data\n15 files · 3,078 lines"]
+  L3_utils["L3 utils\n116 files · 25,537 lines"]
   L4_context["L4 context\n1 files · 38 lines"]
-  L4_hooks["L4 hooks\n23 files · 4,446 lines"]
+  L4_hooks["L4 hooks\n23 files · 4,448 lines"]
   L4_server_core["L4 server-core\n6 files · 1,395 lines"]
   L5_server_domain["L5 server-domain\n288 files · 56,705 lines"]
-  L5_ui_components["L5 ui-components\n146 files · 25,340 lines"]
+  L5_ui_components["L5 ui-components\n146 files · 25,341 lines"]
   L5_ui_styles["L5 ui-styles\n1 files · 255 lines"]
-  L6_composition_root["L6 composition-root\n4 files · 478 lines"]
+  L6_composition_root["L6 composition-root\n4 files · 479 lines"]
   L7_root_config["L7 root-config\n1 files · 17 lines"]
   L7_test_helper["L7 test-helper\n3 files · 203 lines"]
-  L7_tooling_script["L7 tooling/script\n39 files · 10,347 lines"]
+  L7_tooling_script["L7 tooling/script\n39 files · 10,348 lines"]
   L2_data -->|11| L1_types
   L3_utils -->|5| L0_config
   L3_utils -->|88| L1_types
-  L3_utils -->|27| L2_data
+  L3_utils -->|28| L2_data
   L3_utils -->|1| L5_server_domain
   L3_utils -->|2| L7_test_helper
   L4_context -->|1| L1_types
   L4_hooks -->|24| L1_types
-  L4_hooks -->|5| L2_data
+  L4_hooks -->|7| L2_data
   L4_hooks -->|39| L3_utils
   L4_hooks -->|1| L4_context
   L4_hooks -->|1| L5_ui_components
@@ -57,13 +57,14 @@ flowchart TD
   L5_server_domain -->|1| L7_test_helper
   L5_ui_components -->|2| L0_config
   L5_ui_components -->|126| L1_types
-  L5_ui_components -->|23| L2_data
+  L5_ui_components -->|24| L2_data
   L5_ui_components -->|143| L3_utils
   L5_ui_components -->|3| L4_context
   L5_ui_components -->|34| L4_hooks
   L5_ui_components -->|1| L6_composition_root
   L5_ui_components -->|28| L7_test_helper
   L6_composition_root -->|3| L1_types
+  L6_composition_root -->|1| L2_data
   L6_composition_root -->|4| L3_utils
   L6_composition_root -->|1| L4_context
   L6_composition_root -->|2| L4_hooks
@@ -75,7 +76,7 @@ flowchart TD
   L7_test_helper -->|2| L3_utils
   L7_tooling_script -->|2| L0_config
   L7_tooling_script -->|10| L1_types
-  L7_tooling_script -->|13| L2_data
+  L7_tooling_script -->|14| L2_data
   L7_tooling_script -->|12| L3_utils
   L7_tooling_script -->|2| L4_server_core
   L7_tooling_script -->|7| L5_server_domain
@@ -303,8 +304,8 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `scripts/docs.test.ts`
 
 ### `scripts/iaDomChecks.ts`
-- **Layer:** L7 tooling/script · **Lines:** 292 · **Fan-out:** 1 · **Fan-in:** 2
-- **Imports (internal):** `scripts/browserGate.ts` *(type)*
+- **Layer:** L7 tooling/script · **Lines:** 293 · **Fan-out:** 2 · **Fan-in:** 2
+- **Imports (internal):** `scripts/browserGate.ts` *(type)*, `src/data/siteName.ts`
 - **Imported by:** `scripts/browserGates.test.ts`, `scripts/check-ia.ts`
 
 ### `scripts/liveGates.test.ts`
@@ -381,8 +382,8 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** *(none)*
 
 ### `src/App.tsx`
-- **Layer:** L6 composition-root · **Lines:** 296 · **Fan-out:** 15 · **Fan-in:** 2
-- **Imports (internal):** `src/components/AppMainRouter.tsx`, `src/components/DdkEtlDrawer.tsx` *(dyn)*, `src/components/ErrorBoundary.tsx`, `src/components/Header.tsx`, `src/components/ui/ExternalLink.tsx`, `src/context/CivicNavigationContext.tsx`, `src/hooks/useCivicAppBootstrap.ts`, `src/hooks/useCivicRouter.ts`, `src/types/catalog.ts` *(type)*, `src/types/entities.ts` *(type)*, `src/types/navigation.ts` *(type)*, `src/utils/ddkBridge.ts`, `src/utils/destinationModel.ts`, `src/utils/downloadFile.ts`, `src/utils/precomputedTrails.ts`
+- **Layer:** L6 composition-root · **Lines:** 297 · **Fan-out:** 16 · **Fan-in:** 2
+- **Imports (internal):** `src/components/AppMainRouter.tsx`, `src/components/DdkEtlDrawer.tsx` *(dyn)*, `src/components/ErrorBoundary.tsx`, `src/components/Header.tsx`, `src/components/ui/ExternalLink.tsx`, `src/context/CivicNavigationContext.tsx`, `src/data/siteName.ts`, `src/hooks/useCivicAppBootstrap.ts`, `src/hooks/useCivicRouter.ts`, `src/types/catalog.ts` *(type)*, `src/types/entities.ts` *(type)*, `src/types/navigation.ts` *(type)*, `src/utils/ddkBridge.ts`, `src/utils/destinationModel.ts`, `src/utils/downloadFile.ts`, `src/utils/precomputedTrails.ts`
 - **Imports (external):** `react`
 - **Imported by:** `src/components/App.test.tsx` *(dyn)*, `src/main.tsx`
 
@@ -851,8 +852,8 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/App.tsx`, `src/components/pageParts.test.tsx`
 
 ### `src/components/Header.tsx`
-- **Layer:** L5 ui-components · **Lines:** 161 · **Fan-out:** 4 · **Fan-in:** 1
-- **Imports (internal):** `src/components/ConnectAiButton.tsx`, `src/components/ui/ExternalLink.tsx`, `src/utils/ddkBridge.ts`, `src/utils/destinationModel.ts`
+- **Layer:** L5 ui-components · **Lines:** 162 · **Fan-out:** 5 · **Fan-in:** 1
+- **Imports (internal):** `src/components/ConnectAiButton.tsx`, `src/components/ui/ExternalLink.tsx`, `src/data/siteName.ts`, `src/utils/ddkBridge.ts`, `src/utils/destinationModel.ts`
 - **Imported by:** `src/App.tsx`
 
 ### `src/components/home/HomeActivityFeedSection.tsx`
@@ -1287,6 +1288,17 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imports (internal):** `src/types/navigation.ts` *(type)*
 - **Imported by:** `src/components/search/SearchStart.tsx`
 
+### `src/data/siteName.test.ts`
+- **Layer:** L2 data · **Lines:** 13 · **Fan-out:** 1 · **Fan-in:** 0
+- **Imports (internal):** `src/data/siteName.ts`
+- **Imports (external):** `node:assert/strict`, `node:fs`, `node:test`
+- **Imported by:** *(none)*
+
+### `src/data/siteName.ts`
+- **Layer:** L2 data · **Lines:** 6 · **Fan-out:** 0 · **Fan-in:** 7
+- **Imports (internal):** *(none)*
+- **Imported by:** `scripts/iaDomChecks.ts`, `src/App.tsx`, `src/components/Header.tsx`, `src/data/siteName.test.ts`, `src/hooks/routeLabels.ts`, `src/hooks/useArchetypeDossier.ts`, `src/utils/sourceTableNames.ts`
+
 ### `src/data/sourceRegistry.ts`
 - **Layer:** L2 data · **Lines:** 34 · **Fan-out:** 4 · **Fan-in:** 9
 - **Imports (internal):** `src/data/sources/agencyAndCourtSources.ts`, `src/data/sources/congressSources.ts`, `src/data/sources/moneySources.ts`, `src/types/sources.ts` *(type)*
@@ -1319,8 +1331,8 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/hooks/routeLabels.ts` *(type)*, `src/hooks/useCivicRouter.test.tsx` *(type)*, `src/hooks/useCivicRouter.ts`, `src/hooks/useScrollRestoration.ts`
 
 ### `src/hooks/routeLabels.ts`
-- **Layer:** L4 hooks · **Lines:** 138 · **Fan-out:** 8 · **Fan-in:** 1
-- **Imports (internal):** `src/data/dashboardDirectory.ts`, `src/data/sourceRegistry.ts`, `src/hooks/routeHistory.ts` *(type)*, `src/types/entities.ts` *(type)*, `src/types/navigation.ts` *(type)*, `src/utils/civicPrimitives.ts`, `src/utils/dataTypeVisuals.ts`, `src/utils/destinationModel.ts` *(type)*
+- **Layer:** L4 hooks · **Lines:** 139 · **Fan-out:** 9 · **Fan-in:** 1
+- **Imports (internal):** `src/data/dashboardDirectory.ts`, `src/data/siteName.ts`, `src/data/sourceRegistry.ts`, `src/hooks/routeHistory.ts` *(type)*, `src/types/entities.ts` *(type)*, `src/types/navigation.ts` *(type)*, `src/utils/civicPrimitives.ts`, `src/utils/dataTypeVisuals.ts`, `src/utils/destinationModel.ts` *(type)*
 - **Imported by:** `src/hooks/useCivicRouter.ts`
 
 ### `src/hooks/searchRequests.ts`
@@ -1329,8 +1341,8 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/hooks/useSearchBarState.ts`, `src/hooks/useSearchResults.ts`
 
 ### `src/hooks/useArchetypeDossier.ts`
-- **Layer:** L4 hooks · **Lines:** 360 · **Fan-out:** 10 · **Fan-in:** 2
-- **Imports (internal):** `src/hooks/useSlowLoading.ts`, `src/types/entities.ts` *(type)*, `src/types/graph.ts` *(type)*, `src/types/navigation.ts` *(type)*, `src/utils/dataTypeVisuals.ts`, `src/utils/destinationModel.ts` *(type)*, `src/utils/formatters.ts`, `src/utils/multiCatalogClient.ts`, `src/utils/relationshipGrouping.ts`, `src/utils/userSafeError.ts`
+- **Layer:** L4 hooks · **Lines:** 361 · **Fan-out:** 11 · **Fan-in:** 2
+- **Imports (internal):** `src/data/siteName.ts`, `src/hooks/useSlowLoading.ts`, `src/types/entities.ts` *(type)*, `src/types/graph.ts` *(type)*, `src/types/navigation.ts` *(type)*, `src/utils/dataTypeVisuals.ts`, `src/utils/destinationModel.ts` *(type)*, `src/utils/formatters.ts`, `src/utils/multiCatalogClient.ts`, `src/utils/relationshipGrouping.ts`, `src/utils/userSafeError.ts`
 - **Imports (external):** `react`
 - **Imported by:** `src/components/archetype/DossierRelationshipsSection.tsx` *(type)*, `src/components/LiveArchetypeView.tsx`
 
@@ -3640,8 +3652,8 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/components/sources/SourceCoverageMap.tsx`, `src/components/sources/SourceDetailView.tsx`, `src/components/sources/SourcesIndexView.tsx`, `src/utils/sourceCoverage.test.ts`
 
 ### `src/utils/sourceTableNames.ts`
-- **Layer:** L3 utils · **Lines:** 198 · **Fan-out:** 0 · **Fan-in:** 3
-- **Imports (internal):** *(none)*
+- **Layer:** L3 utils · **Lines:** 199 · **Fan-out:** 1 · **Fan-in:** 3
+- **Imports (internal):** `src/data/siteName.ts`
 - **Imported by:** `src/server/sources/sourceCoverage.test.ts`, `src/utils/homepageFormatting.test.ts`, `src/utils/homepageFormatting.ts`
 
 ### `src/utils/stallGuard.ts`

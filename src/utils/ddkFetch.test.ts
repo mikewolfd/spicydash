@@ -3,7 +3,7 @@ import { createServer, type RequestListener } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import test from 'node:test';
 import {
-  CIVICLEDGER_USER_AGENT,
+  SITE_USER_AGENT,
   assertAllowedDdkUrl,
   buildDdkRequestHeaders,
   ddkFetch,
@@ -11,7 +11,7 @@ import {
   ddkFetchJsonWithMeta,
 } from './ddkFetch.ts';
 
-test('ddkFetch sends CivicLedger User-Agent and preserves Range headers without monkeypatching global fetch', async () => {
+test('ddkFetch sends SpicyGov User-Agent and preserves Range headers without monkeypatching global fetch', async () => {
   const captured: { url: string; headers?: Headers } = { url: '' };
 
   const mockFetch: typeof fetch = async (input, init) => {
@@ -31,7 +31,7 @@ test('ddkFetch sends CivicLedger User-Agent and preserves Range headers without 
 
   assert.equal(res.status, 206);
   assert.equal(captured.url, 'https://data.spicygov.ai/catalog/example.parquet');
-  assert.equal(captured.headers?.get('user-agent'), CIVICLEDGER_USER_AGENT);
+  assert.equal(captured.headers?.get('user-agent'), SITE_USER_AGENT);
   assert.equal(captured.headers?.get('range'), 'bytes=0-1023');
 });
 
@@ -86,7 +86,7 @@ test('assertAllowedDdkUrl and ddkFetch reject disallowed hosts and non-HTTPS URL
   assert.equal(called, false);
 
   const headers = buildDdkRequestHeaders({ Range: 'bytes=0-63' });
-  assert.equal(headers.get('user-agent'), CIVICLEDGER_USER_AGENT);
+  assert.equal(headers.get('user-agent'), SITE_USER_AGENT);
   assert.equal(headers.get('range'), 'bytes=0-63');
 });
 

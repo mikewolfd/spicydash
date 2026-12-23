@@ -108,7 +108,7 @@ async function startServer(): Promise<void> {
 
   const bindHost = process.env.HOST?.trim() || '0.0.0.0';
   const server = app.listen(PORT, bindHost, () => {
-    console.log(`CivicLedger ${mode} server listening on http://${bindHost}:${PORT}`);
+    console.log(`SpicyGov ${mode} server listening on http://${bindHost}:${PORT}`);
     // The refresh starts after the first load, even when one optional source is still failing.
     void runPreload().then(() => setInterval(rewarm, REWARM_MS).unref());
   });
