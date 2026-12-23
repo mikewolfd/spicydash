@@ -1,0 +1,24 @@
+name: Page speed (temporary)
+on:
+  pull_request:
+    paths: ['.github/workflows/speed-temp.yml', '.github/speed-temp/**']
+permissions:
+  contents: read
+concurrency:
+  group: page-speed
+  cancel-in-progress: true
+jobs:
+  speed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: '22', cache: npm }
+      - run: npm ci
+      - run: npm run build >/dev/null
+      - run: |
+          cp .github/speed-temp/drive.ts scripts/drive.ts
+          NODE_OPTIONS="--import $PWD/.github/speed-temp/hook.mjs" npx tsx scripts/drive.ts
+      - if: always()
+        run: node .github/speed-temp/report.mjs /tmp/p*.json; cat /tmp/gc.log
