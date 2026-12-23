@@ -34,6 +34,7 @@ import { GRAPH_CACHE_TTL_MS, GRAPH_RETRY_MS } from './graph/parquetLoaders.ts';
 import { RefreshingSnapshot } from './graph/refreshingSnapshot.ts';
 import { logDegradedRead } from './logger.ts';
 import { getLiveManifest } from './manifestService.ts';
+import { engineBillSearchFromEnv, type EngineBill } from './search/spicyEngineBills.ts';
 
 type Row = Record<string, unknown>;
 type CategoryId = Exclude<keyof ExtendedSearchIndex, 'fetchedAt'>;
@@ -398,30 +399,83 @@ const LISTED_PER_CATEGORY: [CategoryId, number][] = [
   ['gaoRecs', 3],
 ];
 
-/** Finds records in which every word of the query appears, as a word or the start of one. */
-export function searchIndexByWords(index: LoadedSearchIndex, rawQuery: string): ExtendedSearchResult {
+type BillRecord = ExtendedSearchIndex['bills'][number];
+
+/** 0 when the query is the whole title, 1 when the title starts with it, 2 when it has it as a phrase. */
+function titleFit(title: string, normQ: string): number {
+  const text = toMatchText(title).replace(/^ the /, ' ');
+  if (text === ` ${normQ} `) return 0;
+  if (text.startsWith(` ${normQ} `)) return 1;
+  return text.includes(` ${normQ} `) ? 2 : 3;
+}
+
+/**
+ * The engine's bills, then bills that only our own index found, such as by the start of a word.
+ * A bill in both keeps our record, which also has its sponsor and policy area. The engine scores
+ * dozens of short titles the same, so the closest titles come first, and the newest among those.
+ */
+function joinBills(
+  normQ: string,
+  engineBills: EngineBill[],
+  ownHits: BillRecord[],
+  ownBills: BillRecord[]
+): BillRecord[] {
+  const ownById = new Map(ownBills.map((b) => [b.billId, b]));
+  const listed = new Set(engineBills.map((b) => b.billId));
+  const ordered = [...engineBills].sort(
+    (a, b) => titleFit(a.title, normQ) - titleFit(b.title, normQ) || Number(b.congress) - Number(a.congress)
+  );
+  return [
+    ...ordered.map(
+      (b) => ownById.get(b.billId) ?? { ...b, policyArea: '', sponsor: '', latestDate: '', publicLaw: '', searchText: '' }
+    ),
+    ...ownHits.filter((b) => !listed.has(b.billId)),
+  ];
+}
+
+/**
+ * Finds records in which every word of the query appears, as a word or the start of one.
+ * `engineBills` is null when only our own bill titles were searched.
+ */
+export function searchIndexByWords(
+  index: LoadedSearchIndex,
+  rawQuery: string,
+  engineBills: EngineBill[] | null = null
+): ExtendedSearchResult {
   const result = emptyResult();
   const normQ = normalizeAliasKey(rawQuery);
   const terms = normQ.split(' ').filter((t) => t.length >= 2);
   if (terms.length === 0) return result;
   const patterns = terms.map((t) => (t.length <= 3 || /^\d+$/.test(t) ? ` ${t} ` : ` ${t}`));
 
+  const engineIds = new Set(engineBills?.map((b) => b.billId));
+
   const collect = <K extends CategoryId>(category: K, limit: number) => {
     const records: ExtendedSearchIndex[K][number][] = index.records[category];
-    const hits = records.filter((record, i) => {
+    const ownHits = records.filter((record, i) => {
       if (patterns.every((p) => index.text[category][i].includes(p))) {
         return !('rin' in record && isPlaceholderEntityKey(record.rin));
       }
       return category === 'members' && 'name' in record && matchesPersonNameWithNicknames(record.name, rawQuery);
     });
-    // Titles that begin with the query come first; the index order decides the rest.
-    const matches = hits.map((record) => {
-      const match = toMatch[category](record);
+    const hits =
+      category === 'bills' && engineBills
+        ? (joinBills(normQ, engineBills, ownHits as BillRecord[], index.records.bills) as typeof ownHits)
+        : ownHits;
+    // Titles that begin with the query come first; the order above decides the rest.
+    const matches = hits.map((record, place) => {
+      const found = toMatch[category](record);
+      const isOrdered = category === 'bills' && engineBills !== null;
+      const match = isOrdered ? { ...found, rank: { ...found.rank, listPlace: place } } : found;
       const isCut = 'title' in record && match.title.endsWith('…');
       const isIn = (text: string) => patterns.every((p) => toMatchText(text).includes(p));
       // A long title is shortened for the list; say so when the words are in the part left out.
-      return isCut && isIn(record.title) && !isIn(match.title)
-        ? { ...match, matchReason: `Full title contains “${rawQuery.trim()}”` }
+      if (isCut && isIn(record.title) && !isIn(match.title)) {
+        return { ...match, matchReason: `Full title contains “${rawQuery.trim()}”` };
+      }
+      // The engine also finds other forms of a word, such as "treating" for "treatment".
+      return category === 'bills' && engineIds.has(match.key) && !isIn(match.title)
+        ? { ...match, matchReason: 'Title has a form of each word' }
         : match;
     });
     const leads = (m: RankableSearchMatch) => normalizeAliasKey(m.title).startsWith(normQ);
@@ -431,8 +485,8 @@ export function searchIndexByWords(index: LoadedSearchIndex, rawQuery: string): 
 
   const listsBills = result.matches.some((m) => m.archetype === 'bill-diff');
   result.coverageNotes = [
-    ...describeFailures(index.failed),
-    ...(listsBills || result.found.size === 0 ? describeBillSearchLimit(index.billCoverage) : []),
+    ...describeFailures(engineBills ? index.failed.filter((id) => id !== 'bills') : index.failed),
+    ...(!engineBills && (listsBills || result.found.size === 0) ? describeBillSearchLimit(index.billCoverage) : []),
   ];
   return result;
 }
@@ -496,6 +550,8 @@ async function searchByOfficialNumber(parsed: ParsedStructuredQuery): Promise<Ex
 
 const UNSEARCHABLE_KINDS = new Set<ParsedStructuredQuery['kind']>(['empty', 'placeholder', 'zip', 'phone', 'sql_noise']);
 
+const findEngineBills = engineBillSearchFromEnv();
+
 /**
  * Searches bills, members, judges, Supreme Court cases, rules, executive orders,
  * FARA principals, 527 groups, hearings, Medicare drugs and GAO reports.
@@ -504,8 +560,8 @@ export async function searchExtendedRecords(rawQuery: string): Promise<ExtendedS
   const trimmed = rawQuery.trim();
   const parsed = parseStructuredQuery(trimmed);
   if (trimmed.length < 2 || UNSEARCHABLE_KINDS.has(parsed.kind)) return emptyResult();
-  return (
-    (await searchByOfficialNumber(parsed)) ??
-    searchIndexByWords(await getExtendedSearchIndex(), trimmed)
-  );
+  const byNumber = await searchByOfficialNumber(parsed);
+  if (byNumber) return byNumber;
+  const [index, engineBills] = await Promise.all([getExtendedSearchIndex(), findEngineBills?.(trimmed) ?? null]);
+  return searchIndexByWords(index, trimmed, engineBills);
 }

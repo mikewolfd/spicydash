@@ -53,6 +53,8 @@ export interface SearchRankSignals {
   isWholeLaw?: boolean;
   /** Public law number, e.g. "111-148". */
   publicLaw?: string;
+  /** Place in a list that arrived already ordered, from 0. It decides only between equal scores. */
+  listPlace?: number;
 }
 
 export interface RankableSearchMatch extends LiveSearchMatch {
@@ -165,6 +167,8 @@ function scoreCorporateMatch(normQ: string, match: RankableSearchMatch): number 
 }
 
 const MAX_LINK_SCORE = 250;
+/** Less than the smallest step between two record types, so a place never moves one type past another. */
+const MAX_PLACE_SCORE = 0.2;
 
 /**
  * Well-linked organizations come first, but links never lift a partial match above
@@ -219,6 +223,7 @@ function scoreMatchRelevance(
 
   if (match.engineGroup === 'organizations') score += scoreOrganizationMatch(normQ, match);
   if (match.rank?.exactAlternateName) score += 200;
+  if (match.rank?.listPlace !== undefined) score += MAX_PLACE_SCORE / (1 + match.rank.listPlace);
 
   // Person full name (including common first-name nicknames) beats PACs/programs (A4)
   if (
