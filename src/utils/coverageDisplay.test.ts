@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
+  findUnsearchedRows,
   formatCoverageEmptyMessage,
   formatCoverageStatDisplay,
   formatExplorerScopeClause,
@@ -114,5 +115,20 @@ describe('coverageDisplay (Axiom I)', () => {
       }),
       '0 matching records. Searched 2,000 of 34,653,306 records (not the whole table)'
     );
+  });
+});
+
+describe('findUnsearchedRows', () => {
+  const rows = [{ id: '1', cells: {} }, { id: '2', cells: {} }];
+
+  it('counts what a filter cannot reach, whether rows were left out or never read', () => {
+    assert.equal(findUnsearchedRows({ rows }), null);
+    assert.equal(findUnsearchedRows({ rows, totalMatches: 2 }), null);
+    assert.deepEqual(findUnsearchedRows({ rows, totalMatches: 9 }), { loaded: 2, total: 9 });
+    assert.deepEqual(
+      findUnsearchedRows({ rows, isSampled: true, sampleSize: 500, sourceTotalRows: 8000 }),
+      { loaded: 500, total: 8000 }
+    );
+    assert.equal(findUnsearchedRows({ rows, isSampled: true, sampleSize: 80, sourceTotalRows: 80 }), null);
   });
 });

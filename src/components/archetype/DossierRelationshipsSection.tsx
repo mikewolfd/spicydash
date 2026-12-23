@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { ChevronLeft, ChevronRight, RotateCcw, Search } from 'lucide-react';
 import type { RoleFilterOption } from '../../hooks/useArchetypeDossier';
 import { useIsPhone } from '../../hooks/useMediaQuery';
@@ -12,6 +12,7 @@ import { Card } from '../ui/Card';
 import { ChipRow } from '../ui/ChipRow';
 import { ControlRow, TextInput } from '../ui/ControlRow';
 import { FilterChip } from '../ui/FilterChip';
+import { ShowMore } from '../ui/ShowMore';
 import {
   DossierRelationshipGroupCard,
   DossierRelationshipGroupRow,
@@ -42,19 +43,6 @@ interface DossierRelationshipsSectionProps {
   onToggleGroup: (groupKey: string) => void;
   onPageChange: (nextPage: number) => void;
   dataDateLabel?: string;
-}
-
-/** Label for the list's expand button. Entries are grouped, so it counts people, not records. */
-function toggleGroupsLabel(
-  showAll: boolean,
-  initialLimit: number,
-  totalGroups: number
-): string {
-  if (showAll) return `Show first ${initialLimit} people and organizations`;
-  const hidden = totalGroups - initialLimit;
-  return `Show ${hidden.toLocaleString('en-US')} more ${
-    hidden === 1 ? 'person or organization' : 'people and organizations'
-  }`;
 }
 
 /** Counts connection records (one per filing, role or term), not people. */
@@ -99,7 +87,6 @@ interface RelationshipsListBodyProps {
   groupedRelationships: GroupedRelationship[];
   visibleGroups: GroupedRelationship[];
   initialLimit: number;
-  showAllGroups: boolean;
   expandedRelGroups: Record<string, boolean>;
   mergedDestinations: Record<string, CivicDestination>;
   onToggleGroup: (groupKey: string) => void;
@@ -112,12 +99,24 @@ function RelationshipsListBody({
   groupedRelationships,
   visibleGroups,
   initialLimit,
-  showAllGroups,
   expandedRelGroups,
   mergedDestinations,
   onToggleGroup,
   onToggleShowAllGroups,
 }: RelationshipsListBodyProps) {
+  const listId = useId();
+  // Entries are grouped, so this counts people and organizations, not records
+  const showMore = (
+    <ShowMore
+      listId={listId}
+      shown={visibleGroups.length}
+      total={groupedRelationships.length}
+      initial={initialLimit}
+      noun={['person or organization', 'people and organizations']}
+      onChange={onToggleShowAllGroups}
+      className="border-t border-line-subtle px-4 py-3"
+    />
+  );
   if (isPhone) {
     return (
       <div className={relLoading ? 'opacity-70' : ''}>
@@ -130,6 +129,7 @@ function RelationshipsListBody({
         ) : (
           <>
             <ul
+              id={listId}
               aria-label="Connected people and organizations"
               className="divide-y divide-line-subtle"
             >
@@ -144,13 +144,7 @@ function RelationshipsListBody({
                 />
               ))}
             </ul>
-            {groupedRelationships.length > initialLimit && (
-              <div className="border-t border-line-subtle px-4 py-3 flex justify-center">
-                <Button variant="secondary" onClick={onToggleShowAllGroups}>
-                  {toggleGroupsLabel(showAllGroups, initialLimit, groupedRelationships.length)}
-                </Button>
-              </div>
-            )}
+            {showMore}
           </>
         )}
       </div>
@@ -177,6 +171,7 @@ function RelationshipsListBody({
           </tr>
         </thead>
         <tbody
+          id={listId}
           className={`divide-y divide-line-subtle ${relLoading ? 'opacity-70' : ''}`}
         >
           {groupedRelationships.length === 0 ? (
@@ -204,13 +199,7 @@ function RelationshipsListBody({
           )}
         </tbody>
       </table>
-      {groupedRelationships.length > initialLimit && (
-        <div className="border-t border-line-subtle px-4 py-3 flex justify-start">
-          <Button variant="secondary" onClick={onToggleShowAllGroups}>
-            {toggleGroupsLabel(showAllGroups, initialLimit, groupedRelationships.length)}
-          </Button>
-        </div>
-      )}
+      {showMore}
     </div>
   );
 }
@@ -367,7 +356,6 @@ export function DossierRelationshipsSection({
         groupedRelationships={groupedRelationships}
         visibleGroups={visibleGroups}
         initialLimit={initialLimit}
-        showAllGroups={showAllGroups}
         expandedRelGroups={expandedRelGroups}
         mergedDestinations={mergedDestinations}
         onToggleGroup={onToggleGroup}

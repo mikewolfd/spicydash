@@ -17,6 +17,8 @@ export interface ResponsiveTableColumn<T> {
 }
 
 export interface ResponsiveDataTableProps<T> {
+  /** ID for the element whose children are the rows, which ShowMore needs. */
+  rowsId?: string;
   rows: T[];
   rowKey: (row: T, idx: number) => string;
   columns: ResponsiveTableColumn<T>[];
@@ -31,6 +33,7 @@ export interface ResponsiveDataTableProps<T> {
 }
 
 export function ResponsiveDataTable<T>({
+  rowsId,
   rows,
   rowKey,
   columns,
@@ -63,6 +66,7 @@ export function ResponsiveDataTable<T>({
     return (
       <>
         <ul
+          id={rowsId}
           aria-label={caption}
           className="divide-y divide-line-subtle rounded-lg border border-line bg-card"
         >
@@ -176,7 +180,7 @@ export function ResponsiveDataTable<T>({
             )}
           </tr>
         </thead>
-        <tbody className="divide-y divide-line-subtle">
+        <tbody id={rowsId} className="divide-y divide-line-subtle">
           {rows.map((row, rowIdx) => (
             <tr key={rowKey(row, rowIdx)} className="hover:bg-subtle transition-colors">
               {columns.map((col, colIdx) => (

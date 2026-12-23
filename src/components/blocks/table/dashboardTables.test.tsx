@@ -144,6 +144,35 @@ describe('dashboard tables', () => {
     assert.match(records[2], /Department of Energy/);
   });
 
+  const LONG_TABLE: DataTableSection = {
+    ...TESTIMONY_TABLE,
+    totalMatches: 164016,
+    rows: Array.from({ length: 12 }, (_, i) => ({
+      id: String(i),
+      cells: { org: `Organization ${i}`, appearances: String(i) },
+    })),
+  };
+
+  it('moves focus to the first row that a phone adds', async () => {
+    const { render, fireEvent, screen } = await import('@testing-library/react');
+    const { DataTableBlock } = await import('../DataTableBlock');
+    setPhone(true);
+    render(<DataTableBlock section={LONG_TABLE} />);
+    fireEvent.click(screen.getByRole('button', { name: /^Show 2 more rows in Organizations named/ }));
+    assert.match(document.activeElement?.textContent ?? '', /^Organization 10/);
+    fireEvent.click(screen.getByRole('button', { name: /^Show first 10 rows/ }));
+    assert.match(document.activeElement?.textContent ?? '', /^Show 2 more rows/);
+  });
+
+  it('never presents the loaded rows as all of them, with or without a filter', async () => {
+    const { render, fireEvent, screen } = await import('@testing-library/react');
+    const { DataTableBlock } = await import('../DataTableBlock');
+    render(<DataTableBlock section={LONG_TABLE} />);
+    assert.ok(screen.getByText('Showing 12 of 12 loaded rows (164,016 in total)'));
+    fireEvent.change(screen.getByLabelText(`Filter ${LONG_TABLE.title}`), { target: { value: 'boeing' } });
+    assert.ok(screen.getByText(/^Showing matches from 12 of 164,016 rows\./));
+  });
+
   it('shows the rows when a table arrives with a chart kind the page cannot draw', async () => {
     const { render, screen } = await import('@testing-library/react');
     const { DataTableBlock } = await import('../DataTableBlock');
