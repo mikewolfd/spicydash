@@ -61,6 +61,8 @@ export interface TopicBillFacts {
   sponsors: TopicRankedActor[];
   /** Share of this Congress's bills that have detailed subjects, when too low to rely on. */
   weakCurrentShare?: number;
+  /** Congress stopped using this name on bills when it replaced its list of subjects. */
+  isRetired?: boolean;
   /** False when Congress has no such subject, so no bills were looked up. */
   isBillSubject: boolean;
 }
@@ -268,7 +270,9 @@ export function buildTopicLimits(facts: TopicBillFacts, evidence: TopicEvidenceS
       limits.rules = `Agencies left the subject off ${Math.round(untagged * 100)}% of rules in the past three years, so some rules on ${facts.topicName} are missing here. Notices never carry one.`;
     }
   }
-  if (facts.weakCurrentShare !== undefined && facts.isBillSubject) {
+  if (facts.isRetired) {
+    limits.bills = `Congress has not used ${facts.topicName} as a bill subject since 2008. Newer bills are listed only when their title names it, so many are missing. The related topics may hold more.`;
+  } else if (facts.weakCurrentShare !== undefined && facts.isBillSubject) {
     const current = formatOrdinal(facts.currentCongress);
     limits.bills = `Congress has added detailed subjects to only ${Math.round(facts.weakCurrentShare * 100)}% of ${current} Congress bills so far. We also list newer bills that name ${facts.topicName} in the title, but the ${current} count is still too low.`;
   }

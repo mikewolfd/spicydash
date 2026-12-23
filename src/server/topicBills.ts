@@ -20,6 +20,8 @@ export interface SubjectBills {
   byCongress: Map<number, number>;
   /** First Congress whose bills mostly carry detailed subjects. */
   firstLabeledCongress: number;
+  /** Congress used this name on bills only until it replaced its list. */
+  isRetired: boolean;
   /** Share of the current Congress's bills with detailed subjects, when it is too low to rely on. */
   weakCurrentShare?: number;
 }
@@ -58,12 +60,15 @@ export function collectSubjectBills(
   const firstLabeled = labeled.length > 0 ? Math.min(...labeled) : bills.currentCongress;
   const before = byCongress.get(CURRENT_LIST_FROM - 1) ?? 0;
   const wasRenamed = before < (byCongress.get(CURRENT_LIST_FROM) ?? 0) * RENAMED_SHARE;
+  const labeledIn = [...(aggregate?.byCongress.keys() ?? [])];
+  const isRetired = labeledIn.length > 0 && labeledIn.every((c) => c < CURRENT_LIST_FROM);
   const currentShare = shareOf(bills.currentCongress);
   return {
     aggregate,
     titleMatches: titleMatches.sort((a, b) => b.latestActionDate.localeCompare(a.latestActionDate)),
     byCongress,
     firstLabeledCongress: wasRenamed ? Math.max(firstLabeled, CURRENT_LIST_FROM) : firstLabeled,
+    isRetired,
     weakCurrentShare: currentShare < RELIABLE_SHARE ? currentShare : undefined,
   };
 }

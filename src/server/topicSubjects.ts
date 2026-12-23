@@ -17,8 +17,9 @@ export interface TopicSubjects {
 export const TOPIC_SUBJECTS: Readonly<Record<string, TopicSubjects>> = {
   health: {
     // Not "Drug abuse" or "Alcohol abuse": railroads and airlines put those on staff testing rules.
+    // Nor "Health professions": visa rules carry it, and health agencies' own rules carry other tags too.
     register: [
-      'Health', 'Health care', 'Health facilities', 'Health insurance', 'Health professions',
+      'Health', 'Health care', 'Health facilities', 'Health insurance',
       'Health maintenance organizations (HMO)', 'Health statistics', 'Public health', 'Medicare', 'Medicaid',
       'Medical devices', 'Medical research', 'Drugs', 'Prescription drugs', 'Over-the-counter drugs',
       'Biologics', 'Hospitals', 'Nursing homes', 'Hospice care', 'Home health care', 'Mental health programs',

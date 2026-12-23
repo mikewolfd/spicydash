@@ -172,7 +172,7 @@ const isMoving = (stage: string): boolean => !['', 'introduced', 'committee', 'l
 
 export function describeTermTopic(term: TopicTerm, { bills, directory, areas }: TopicContext): TopicSubject {
   const { currentCongress, priorCongress } = bills;
-  const { aggregate: agg, titleMatches, byCongress, firstLabeledCongress, weakCurrentShare } = collectSubjectBills(bills, term);
+  const { aggregate: agg, titleMatches, byCongress, firstLabeledCongress, isRetired, weakCurrentShare } = collectSubjectBills(bills, term);
   const parentTopics = findParentAreas(term, agg, areas);
   const parents = parentTopics.flatMap((p) => CRS_POLICY_CROSSWALK[p.slug] ?? []);
   const isCurrent = (b: TopicBill): boolean => b.congress === currentCongress;
@@ -202,6 +202,7 @@ export function describeTermTopic(term: TopicTerm, { bills, directory, areas }: 
       coverage: describeBillCoverage(byCongress, firstLabeledCongress, currentCongress),
       committees: rankCommittees(agg),
       sponsors: rankSponsors(agg),
+      isRetired,
       weakCurrentShare,
     },
     recentBills: [...(agg?.recentBills ?? []), ...titleMatches].sort(byNewest).slice(0, TABLE_BILLS),
@@ -327,7 +328,8 @@ export async function composeBriefing(
     priorCongress: facts.priorCongress,
     priorCongressBills: facts.priorCongressBills,
     congressSpan: facts.coverage.span,
-    congressTrend: facts.totalBills > 0 ? facts.coverage.trend : [],
+    // A chart that drops to nothing when a name is retired would look like a loss of interest.
+    congressTrend: facts.totalBills > 0 && !facts.isRetired ? facts.coverage.trend : [],
     busiestCommittees: facts.committees,
     topSponsors: facts.sponsors.map((s) => ({ ...s, name: formatSponsorName(s.name) })),
     agencies,

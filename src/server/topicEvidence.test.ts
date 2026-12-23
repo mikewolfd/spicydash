@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { AtlasConceptHit } from '../types/graph.ts';
 import { aggregateBills } from './crsTopicData.ts';
+import { buildTopicLimits } from './crsTopicSummary.ts';
 import { collectSubjectBills } from './topicBills.ts';
 import { composeBriefing, describeAreaTopic, describeTermTopic, type TopicContext } from './topicBriefing.ts';
 import { buildTopicDirectory } from './topicDirectory.ts';
@@ -113,6 +114,14 @@ test('a subject that Congress renamed is charted from the renaming on', () => {
   };
   assert.equal(chartStart([[110, 7], [111, 190]]), 111);
   assert.equal(chartStart([[109, 80], [110, 90], [111, 95]]), 109);
+});
+
+test('a name Congress no longer uses gets a note in place of a chart that falls to zero', () => {
+  const found = { ...context.bills.bySubject.get('medicare')!, byCongress: new Map([[110, 90]]) };
+  const bills = { ...context.bills, bySubject: new Map([['medicare', found]]) };
+  const { facts } = describeTermTopic(directory.bySlug.get('medicare')!, { ...context, bills });
+  assert.equal(facts.isRetired, true);
+  assert.match(buildTopicLimits(facts, { rules: { state: 'failed' }, reports: { state: 'failed' }, reviews: { state: 'failed' }, lobbying: { state: 'failed' } }).bills!, /has not used Medicare .* since 2008/);
 });
 
 test('reports match on either GAO list, and only open advice is kept', () => {

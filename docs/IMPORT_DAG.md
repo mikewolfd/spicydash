@@ -7,8 +7,8 @@ Generated automatically by `npx tsx scripts/generate-dag.ts`.
 | Metric | Value |
 | --- | --- |
 | Total source files scanned | **637** (484 app/script, 153 tests) |
-| Total lines of code | **128,386** |
-| Total internal edges | **3345** (2567 runtime/side-effect/dynamic, 778 type-only, 65 dynamic) |
+| Total lines of code | **128,407** |
+| Total internal edges | **3346** (2568 runtime/side-effect/dynamic, 778 type-only, 65 dynamic) |
 | Runtime dependency cycles (SCC) | **0** |
 | All-edge dependency cycles (incl. type-only) | **0** |
 | CL-SPEC-1 layer violations (non-test) | **0** (0 runtime, 0 type-only) |
@@ -26,7 +26,7 @@ flowchart TD
   L4_context["L4 context\n1 files · 38 lines"]
   L4_hooks["L4 hooks\n23 files · 4,446 lines"]
   L4_server_core["L4 server-core\n6 files · 1,395 lines"]
-  L5_server_domain["L5 server-domain\n280 files · 55,774 lines"]
+  L5_server_domain["L5 server-domain\n280 files · 55,795 lines"]
   L5_ui_components["L5 ui-components\n146 files · 25,332 lines"]
   L5_ui_styles["L5 ui-styles\n1 files · 255 lines"]
   L6_composition_root["L6 composition-root\n4 files · 478 lines"]
@@ -1641,9 +1641,9 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `scripts/check-data.ts`, `server.ts`, `src/server/routes/insightRoutes.ts`, `src/server/search/builtInSearchEngine.ts`
 
 ### `src/server/crsTopicSummary.ts`
-- **Layer:** L5 server-domain · **Lines:** 277 · **Fan-out:** 7 · **Fan-in:** 3
+- **Layer:** L5 server-domain · **Lines:** 281 · **Fan-out:** 7 · **Fan-in:** 4
 - **Imports (internal):** `src/server/crsTopicEvidence.ts` *(type)*, `src/types/entities.ts` *(type)*, `src/types/visualizations.ts` *(type)*, `src/utils/civicPrimitives.ts`, `src/utils/formatters.ts`, `src/utils/joinNames.ts`, `src/utils/recordDates.ts`
-- **Imported by:** `src/server/crsTopics.test.ts`, `src/server/crsTopicService.ts`, `src/server/topicBriefing.ts`
+- **Imported by:** `src/server/crsTopics.test.ts`, `src/server/crsTopicService.ts`, `src/server/topicBriefing.ts`, `src/server/topicEvidence.test.ts`
 
 ### `src/server/crsTopicTables.ts`
 - **Layer:** L5 server-domain · **Lines:** 244 · **Fan-out:** 12 · **Fan-in:** 1
@@ -2918,12 +2918,12 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/server/explorers/datasets/execLegFrictionExplorer.ts`, `src/server/explorers/datasets/gaoOversightExplorer.ts`, `src/server/explorers/datasets/moneyInfluenceExplorer.ts`, `src/server/explorers/datasets/ownershipInterlocksExplorer.ts`, `src/server/explorers/explorerCore.ts`, `src/server/insights/core/moneyInsight.ts`, `src/server/insights/expanded/corporateShadowExpandedInsight.ts`, `src/server/insights/expanded/hearingIntelligenceExpandedInsight.ts`, `src/server/insights/expanded/ownershipInterlocksExpandedInsight.ts`, `src/server/insights/expanded/preFlaggedConflictsExpandedInsight.ts`, `src/server/insights/extended/execLegFriction.ts`, `src/server/insights/extended/gaoOversight.ts`
 
 ### `src/server/topicBills.ts`
-- **Layer:** L5 server-domain · **Lines:** 70 · **Fan-out:** 3 · **Fan-in:** 2
+- **Layer:** L5 server-domain · **Lines:** 75 · **Fan-out:** 3 · **Fan-in:** 2
 - **Imports (internal):** `src/server/crsTopicData.ts` *(type)*, `src/server/topicDirectory.ts` *(type)*, `src/utils/civicPrimitives.ts`
 - **Imported by:** `src/server/topicBriefing.ts`, `src/server/topicEvidence.test.ts`
 
 ### `src/server/topicBriefing.ts`
-- **Layer:** L5 server-domain · **Lines:** 369 · **Fan-out:** 16 · **Fan-in:** 2
+- **Layer:** L5 server-domain · **Lines:** 371 · **Fan-out:** 16 · **Fan-in:** 2
 - **Imports (internal):** `src/data/dashboardCatalog.ts`, `src/server/crsTopicCrosswalk.ts`, `src/server/crsTopicData.ts` *(type)*, `src/server/crsTopicEvidence.ts` *(type)*, `src/server/crsTopicQuestions.ts`, `src/server/crsTopicSummary.ts`, `src/server/crsTopicTables.ts`, `src/server/explorers/explorerService.ts`, `src/server/sponsorNames.ts`, `src/server/topicBills.ts`, `src/server/topicDirectory.ts`, `src/server/topicSubjects.ts`, `src/types/entities.ts` *(type)*, `src/utils/destinationModel.ts`, `src/utils/districtParser.ts`, `src/utils/topicSlug.ts`
 - **Imported by:** `src/server/crsTopicService.ts`, `src/server/topicEvidence.test.ts`
 
@@ -2933,8 +2933,8 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/server/crsTopicService.ts`, `src/server/dossiers/archetypes/atlasConceptDossier.ts`, `src/server/dossiers/linkValidator.ts`, `src/server/graph/graphSearch.ts`, `src/server/topicBills.ts` *(type)*, `src/server/topicBriefing.ts`, `src/server/topicEvidence.test.ts`
 
 ### `src/server/topicEvidence.test.ts`
-- **Layer:** L5 server-domain · **Lines:** 206 · **Fan-out:** 8 · **Fan-in:** 0
-- **Imports (internal):** `src/server/crsTopicData.ts`, `src/server/topicBills.ts`, `src/server/topicBriefing.ts`, `src/server/topicDirectory.ts`, `src/server/topicReports.ts`, `src/server/topicRules.ts`, `src/server/topicSubjects.ts`, `src/types/graph.ts` *(type)*
+- **Layer:** L5 server-domain · **Lines:** 215 · **Fan-out:** 9 · **Fan-in:** 0
+- **Imports (internal):** `src/server/crsTopicData.ts`, `src/server/crsTopicSummary.ts`, `src/server/topicBills.ts`, `src/server/topicBriefing.ts`, `src/server/topicDirectory.ts`, `src/server/topicReports.ts`, `src/server/topicRules.ts`, `src/server/topicSubjects.ts`, `src/types/graph.ts` *(type)*
 - **Imports (external):** `node:assert/strict`, `node:test`
 - **Imported by:** *(none)*
 
@@ -2960,7 +2960,7 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/server/crsTopicTables.ts`
 
 ### `src/server/topicSubjects.ts`
-- **Layer:** L5 server-domain · **Lines:** 270 · **Fan-out:** 0 · **Fan-in:** 5
+- **Layer:** L5 server-domain · **Lines:** 271 · **Fan-out:** 0 · **Fan-in:** 5
 - **Imports (internal):** *(none)*
 - **Imported by:** `scripts/dataTruthCases.ts`, `src/server/crsTopicEvidence.ts` *(type)*, `src/server/topicBriefing.ts`, `src/server/topicDirectory.ts`, `src/server/topicEvidence.test.ts`
 
