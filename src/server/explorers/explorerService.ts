@@ -1,7 +1,7 @@
 import type { DashboardExploreResponse } from '../../types/entities.ts';
 import { pageOfExplorer, type PublishedExplorer } from '../../utils/explorerPages.ts';
-import { agencyRecordsFilter } from '../agencyRecordRules.ts';
 import { TtlCache } from '../../utils/ttlCache.ts';
+import { agencyRecordsFilter } from '../agencyRecordRules.ts';
 import { validateRowCellDestinations } from '../dossiers/linkValidator.ts';
 import { getMultiCatalogData } from '../graph/graphStore.ts';
 import { getLiveManifest, type CatalogManifestCache } from '../manifestService.ts';
@@ -140,8 +140,15 @@ export async function loadPublishedExplorer(insightId: string, tab?: string): Pr
   };
 }
 
+/** Topic pages ask the same few tables thousands of times. */
+const ASKED_TABLES = new TtlCache<PublishedExplorer>({ ttlMs: 60 * 60 * 1000, maxEntries: 4 });
+
 export async function queryDashboardExplorer(
   params: DashboardExploreParams
 ): Promise<DashboardExploreResponse> {
-  return pageOfExplorer(await loadPublishedExplorer(params.insightId, params.tab), params);
+  const { releaseId } = await getLiveManifest();
+  const table = await ASKED_TABLES.getOrLoad([releaseId, params.insightId, params.tab].join('::'), () =>
+    loadPublishedExplorer(params.insightId, params.tab)
+  );
+  return pageOfExplorer(table, params);
 }

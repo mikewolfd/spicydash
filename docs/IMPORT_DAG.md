@@ -7,7 +7,7 @@ Generated automatically by `npx tsx scripts/generate-dag.ts`.
 | Metric | Value |
 | --- | --- |
 | Total source files scanned | **653** (501 app/script, 152 tests) |
-| Total lines of code | **126,655** |
+| Total lines of code | **126,662** |
 | Total internal edges | **3477** (2656 runtime/side-effect/dynamic, 821 type-only, 69 dynamic) |
 | Runtime dependency cycles (SCC) | **0** |
 | All-edge dependency cycles (incl. type-only) | **0** |
@@ -26,7 +26,7 @@ flowchart TD
   L4_context["L4 context\n1 files · 38 lines"]
   L4_hooks["L4 hooks\n23 files · 4,455 lines"]
   L4_server_core["L4 server-core\n7 files · 1,397 lines"]
-  L5_server_domain["L5 server-domain\n280 files · 52,998 lines"]
+  L5_server_domain["L5 server-domain\n280 files · 53,005 lines"]
   L5_ui_components["L5 ui-components\n146 files · 25,350 lines"]
   L5_ui_styles["L5 ui-styles\n1 files · 255 lines"]
   L6_composition_root["L6 composition-root\n3 files · 361 lines"]
@@ -2315,7 +2315,7 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** *(none)*
 
 ### `src/server/explorers/explorerService.ts`
-- **Layer:** L5 server-domain · **Lines:** 148 · **Fan-out:** 10 · **Fan-in:** 3
+- **Layer:** L5 server-domain · **Lines:** 155 · **Fan-out:** 10 · **Fan-in:** 3
 - **Imports (internal):** `src/server/agencyRecordRules.ts`, `src/server/dossiers/linkValidator.ts`, `src/server/explorers/canonicalExplorerRegistry.ts`, `src/server/explorers/datasets/congressBillsExplorer.ts`, `src/server/explorers/explorerCore.ts`, `src/server/graph/graphStore.ts`, `src/server/manifestService.ts`, `src/types/entities.ts` *(type)*, `src/utils/explorerPages.ts`, `src/utils/ttlCache.ts`
 - **Imported by:** `src/server/explorers/explorerService.test.ts`, `src/server/publish/sitePages.ts`, `src/server/topicBriefing.ts`
 
