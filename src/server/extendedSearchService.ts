@@ -290,7 +290,13 @@ const toMatch: { [K in CategoryId]: (record: ExtendedSearchIndex[K][number]) => 
     archetypeLabel: 'Foreign client (FARA registry)',
     engineGroup: 'organizations',
     title: fp.name,
-    subtitle: joinDetails(fp.country, `DOJ FARA registration ${fp.regNum}`, fp.status),
+    subtitle: joinDetails(
+      fp.country,
+      fp.registrationCount === 1
+        ? `Justice Department registration ${fp.regNum}`
+        : `${fp.registrationCount} Justice Department registrations`,
+      fp.ended && 'Ended'
+    ),
     catalog: 'spicygov',
   }),
   orgs527: (org) => ({

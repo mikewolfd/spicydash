@@ -186,7 +186,6 @@ test('the proposal-to-final time is attributed to finished rules only, and offic
     ],
     [],
     [{ agency_code: null, stratum: 'all', rules: 35515, finals: 26074, median_days: 259 }],
-    1,
     ctx,
     []
   );
@@ -210,7 +209,7 @@ test('two offices that share a code keep their own names, and an ambiguous code 
   const out = buildRulemakingInsight(
     base('insight-rulemaking'),
     [...concluded, pending('1845-AA01', 'FSA', 'Office of Federal Student Aid'), pending('2105-AA02', 'OST', 'Office of the Secretary')],
-    [], [], 1, ctx,
+    [], [], ctx,
     [agency('urn:fsa', 'Farm Service Agency', 'FSA'), agency('urn:ost', 'Special Trustee for American Indians Office', 'OST')]
   );
   const rows = out.tables[0].rows;

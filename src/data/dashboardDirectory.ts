@@ -39,6 +39,7 @@ const DASHBOARD_PART_SEEDS: readonly DashboardPartSeed[] = [
   { id: 'insight-corporate-shadow-footprint', pillar: 'money', kicker: 'Money · Company Records + PACs', partTitle: 'Corporate parent and committee links' },
   { id: 'insight-ownership-interlocks', pillar: 'money', kicker: 'Money · SEC + Corporate Governance', partTitle: 'SEC 10% ownership and corporate boards' },
   { id: 'insight-nonprofit-grant-flow', pillar: 'money', kicker: 'Money · IRS Form 8872', partTitle: 'Political organization filings (IRS 527)' },
+  { id: 'insight-campaign-fundraisers', pillar: 'money', kicker: 'Money · FEC Candidates', partTitle: 'Campaign money by candidate' },
   { id: 'insight-jfc-coalitions', pillar: 'money', kicker: 'Money · FEC Committees', partTitle: 'Joint fundraising and leadership PACs' },
   { id: 'insight-fec-fara-enforcement', pillar: 'money', kicker: 'Money · FEC + Senate LDA', partTitle: 'FEC legal matters and lobbying disclosures' },
   { id: 'insight-pre-flagged-conflicts', pillar: 'ethics', kicker: 'Ethics · Lobbying Filings', partTitle: 'Former officials and source disagreements' },
@@ -100,7 +101,7 @@ function makeDirectoryEntry(
 }
 
 /** Server-side building blocks; several can feed one published dashboard. */
-export const DASHBOARD_DIRECTORY_30: InsightDashboard[] = DASHBOARD_PART_SEEDS.map(
+export const DASHBOARD_DIRECTORY: InsightDashboard[] = DASHBOARD_PART_SEEDS.map(
   ({ id, pillar, kicker, partTitle }) => {
     const entry = DASHBOARD_CATALOG_BY_LEGACY_ID.get(id);
     if (!entry) throw new Error(`Dashboard part ${id} belongs to no catalog entry`);
@@ -130,7 +131,7 @@ export const CORE_INSIGHT_IDS = new Set([
 ]);
 
 export const DASHBOARD_DIRECTORY_BY_ID: ReadonlyMap<string, InsightDashboard> =
-  new Map(DASHBOARD_DIRECTORY_30.map((entry) => [entry.id, entry]));
+  new Map(DASHBOARD_DIRECTORY.map((entry) => [entry.id, entry]));
 
 /**
  * The published dashboards. Renders immediately on first paint while live

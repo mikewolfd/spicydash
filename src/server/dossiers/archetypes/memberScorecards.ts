@@ -27,6 +27,8 @@ export interface MemberScorecardRating {
   /** True when the metric names the same Congress or year as the scorecard. */
   matchesPeriod: boolean;
   hasValue: boolean;
+  /** The highest possible score, only where the group states one for a score that is not a percent. */
+  maximum: string;
   url: string;
 }
 
@@ -39,8 +41,9 @@ const SCALE_LABELS: Record<ScoreScale, string> = {
   unknown: 'Not stated',
 };
 
-export function describeScoreScale(scale: ScoreScale): string {
-  return SCALE_LABELS[scale];
+/** The scale in words. A maximum that the group states ("a scale of 100") says more than the unit. */
+export function describeScoreScale({ scale, maximum }: Pick<MemberScorecardRating, 'scale' | 'maximum'>): string {
+  return maximum ? `Out of ${maximum}` : SCALE_LABELS[scale];
 }
 
 /** Reads the scale from the publisher's unit field; the metric ID is used only without one. */
@@ -141,6 +144,7 @@ export function joinMemberScorecardRatings(
     const { text, hasValue } = formatScore(row, unitScale);
     // Some publishers give a letter grade without naming the unit; the value shows it.
     const scale = unitScale === 'unknown' && /^[A-F][+-]?$/i.test(text) ? 'grade' : unitScale;
+    const maximum = s(metric?.scale_text).match(/(?:scale of|out of)\s+(\d+)/i)?.[1] ?? '';
     const period = describeScorecardPeriod(meta);
     out.push({
       scorecardId,
@@ -156,6 +160,7 @@ export function joinMemberScorecardRatings(
       scorecardHasPrimary: scorecardsWithPrimary.has(scorecardId),
       matchesPeriod: metricNamesPeriod(`${metricId} ${s(metric?.name)}`, meta),
       hasValue,
+      maximum: scale === 'unknown' || scale === 'points' ? maximum : '',
       url: [s(row.source_url), s(meta?.source_url)].find((url) => url && !isDataAddress(url)) ?? '',
     });
   }

@@ -24,7 +24,7 @@ import {
   DASHBOARD_GROUPS,
   resolveDashboardLegacyId,
 } from '../src/data/dashboardCatalog.ts';
-import { DASHBOARD_DIRECTORY_30 } from '../src/data/dashboardDirectory.ts';
+import { DASHBOARD_DIRECTORY } from '../src/data/dashboardDirectory.ts';
 import { getSourceGuide, SOURCE_GUIDES } from '../src/data/sourceRegistry.ts';
 import type { CrsTopicsIndexPayload } from '../src/types/entities.ts';
 import type { SourcesPayload } from '../src/types/sources.ts';
@@ -196,7 +196,7 @@ async function checkNextQuestions(page: Page, baseUrl: string, hashes: Iterable<
 }
 
 async function runIaGateCli(): Promise<void> {
-  const failures = findCatalogProblems(DASHBOARD_CATALOG_26, DASHBOARD_GROUPS, new Set(DASHBOARD_DIRECTORY_30.map((d) => d.id)));
+  const failures = findCatalogProblems(DASHBOARD_CATALOG_26, DASHBOARD_GROUPS, new Set(DASHBOARD_DIRECTORY.map((d) => d.id)));
   for (const entry of DASHBOARD_CATALOG_26) {
     if (resolveDashboardLegacyId(entry.slug) !== entry.primaryLegacyId) {
       failures.push({ check: 'IA-04 (Source view)', detail: `"${entry.slug}" resolves to "${resolveDashboardLegacyId(entry.slug)}"` });

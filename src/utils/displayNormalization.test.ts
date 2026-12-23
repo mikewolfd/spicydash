@@ -230,7 +230,7 @@ test('parseDistrictCode rejects impossible district numbers in names as it does 
 });
 
 test('parseDistrictCode opens the delegate districts of the territories', () => {
-  for (const [code, name] of [['GU-98', 'Guam'], ['VI-00', 'U.S. Virgin Islands'], ['AS-AL', 'American Samoa'], ['MP-98', 'Northern Mariana Islands']]) {
+  for (const [code, name] of [['GU-98', "Guam's"], ['VI-00', "U.S. Virgin Islands'"], ['AS-AL', "American Samoa's"], ['MP-98', "Northern Mariana Islands'"]]) {
     const parsed = parseDistrictCode(code);
     assert.equal(parsed?.displayLabel, `${name} At-Large Congressional District`);
     assert.equal(parsed?.districtNum, 0);

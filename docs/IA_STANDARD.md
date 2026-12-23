@@ -43,7 +43,7 @@ This table is history: it records the site as it was before this standard, so it
 
 | Observation | Measured count | How measured |
 |---|---|---|
-| Current dashboards | **30** across **8** `InsightPillar` buckets (`fiscal`: 3, `money`: 6, `ethics`: 5, `legislation`: 5, `rulemaking`: 4, `healthcare`: 2, `courts`: 2, `reference`: 3) | Read `DASHBOARD_DIRECTORY_30` in `src/data/dashboardDirectory.ts`. |
+| Current dashboards | **30** across **8** `InsightPillar` buckets (`fiscal`: 3, `money`: 6, `ethics`: 5, `legislation`: 5, `rulemaking`: 4, `healthcare`: 2, `courts`: 2, `reference`: 3) | Read `DASHBOARD_DIRECTORY` in `src/data/dashboardDirectory.ts`. |
 | Dashboards linked from default home | **6** (`CORE_INSIGHT_IDS`: `budget`, `money-influence`, `rulemaking`, `healthcare`, `revolving-door`, `scorecards`). **24 of 30** require `Show all 30`, pillar filter, or search. | Read `CORE_INSIGHT_IDS` in `src/data/dashboardDirectory.ts` + checked `HomeDashboardsSection.tsx`. |
 | Dashboards linking to another dashboard or topic | **0 of 30** link to another dashboard (`dDash=0`); **0 of 30** link to any topic (`dTop=0`). | Walked full live JSON payload from `GET /api/insights` (30/30 loaded, 0 failed) for `kind: 'dashboard' | 'topic'`. |
 | Current hand-kept topics (`TOPIC_LENSES`) | **4** (`topic-energy`, `topic-healthcare`, `topic-environment`, `topic-budget`). **4 of 4** are unlinked from `Header.tsx`, footer (`App.tsx`), `SearchHomeView.tsx`, and `HomeDashboardsSection.tsx`. They reference **5 unique** core dashboards and **0** of the other 24. | Grep of `topic-`/`onOpenTopic` across header, footer, and home components + `src/data/insightsAndTopics.ts`. |

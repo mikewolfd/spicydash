@@ -146,6 +146,19 @@ describe('foreign principal pages', () => {
     assert.match(stat?.scopeNote ?? '', /20 documents that name no client/);
   });
 
+  it('gathers every U.S. firm of one client on its page and names them', () => {
+    const page = transformForeignPrincipalDossier(
+      specOf('foreign-principal'), '100::Peru', 'legal',
+      [...principals, principal('p8', '105', 'PERU', 'PERU', 'no_termination_reported')],
+      [...registrants, { registration_number: '100', registrant_name: 'Old Firm' }, { registration_number: '105', registrant_name: 'New Firm' }],
+      []
+    );
+    assert.match(
+      page?.plainSummary ?? '',
+      /^New Firm and Old Firm registered with the Justice Department as U\.S\. agents of Peru\.$/i
+    );
+  });
+
   it('titles a shared registration number after the firm', () => {
     assert.equal(open('6840')?.title, 'Ruder Finn');
     assert.equal(open('6840')?.key, '6840');

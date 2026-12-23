@@ -3,6 +3,7 @@ import type { DataTableSection } from '../../../types/visualizations.ts';
 import { asOptionalNumber, asString as s } from '../../../utils/civicPrimitives.ts';
 import type { RawDossierRow } from '../dossierHelpers.ts';
 import { isUnreadCoverage } from '../reportedValues.ts';
+import { justiceSurname } from '../../justiceNames.ts';
 import { NOT_REPORTED } from '../../reportedText.ts';
 
 export const JUSTICE_VOTE_COLUMNS = ['case_id', 'justice', 'justice_name', 'vote', 'opinion', 'majority'];
@@ -24,18 +25,6 @@ const OPINIONS: Record<number, string | undefined> = {
   2: 'Yes',
   3: 'Yes, with another justice',
 };
-
-/** Names the "strip the initials" rule cannot read. */
-const IRREGULAR_NAMES: Record<string, string | undefined> = {
-  SDOConnor: 'O’Connor',
-  WVanDevanter: 'Van Devanter',
-};
-
-/** The source writes initials and surname together: "KBJackson", "JHarlan2". */
-export function justiceSurname(raw: string): string {
-  const name = raw.trim();
-  return IRREGULAR_NAMES[name] ?? name.replace(/^[A-Z]+(?=[A-Z][a-z])/, '').replace(/\d+$/, '');
-}
 
 /** How each justice voted, the majority first and those who took no part last. */
 export function buildJusticeVotesTable(

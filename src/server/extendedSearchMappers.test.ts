@@ -3,6 +3,7 @@ import { describe, it } from 'node:test';
 import {
   mapDrugSearchRows,
   mapExecutiveOrderSearchRows,
+  mapFaraSearchRows,
   mapGaoSearchRows,
   mapHearingSearchRows,
   mapMemberSearchRows,
@@ -153,5 +154,23 @@ describe('mapExecutiveOrderSearchRows', () => {
     assert.equal(orders.length, 1);
     assert.equal(orders[0].docNumber, '2026-03829');
     assert.match(orders[0].searchText, /r1-2026-03829/);
+  });
+});
+
+describe('mapFaraSearchRows', () => {
+  it('lists a client once, however many U.S. firms registered for it', () => {
+    const row = (registration_number: string, principal_name: string, country: string, relationship_status: string) => ({
+      registration_number, principal_name, country, relationship_status,
+    });
+    const mapped = mapFaraSearchRows([
+      row('100', 'Embassy of Japan', 'JAPAN', 'terminated'),
+      row('200', 'EMBASSY OF JAPAN', 'JAPAN', 'no_termination_reported'),
+      row('300', 'Embassy of Japan', 'FRANCE', 'terminated'),
+    ]);
+    assert.deepEqual(
+      mapped.map((m) => [m.regNum, m.country, m.registrationCount, m.ended]),
+      [['100', 'Japan', 2, false], ['300', 'France', 1, true]]
+    );
+    assert.match(mapped[0].searchText, /100 200/);
   });
 });

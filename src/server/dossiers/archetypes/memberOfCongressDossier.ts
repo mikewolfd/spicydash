@@ -143,7 +143,7 @@ function buildScorecardTable(ratings: MemberScorecardRating[]): DataTableSection
         org: r.publisher || r.scorecardTitle,
         year: r.year,
         score: r.score,
-        scale: describeScoreScale(r.scale),
+        scale: describeScoreScale(r),
       },
       cellSubtext:
         r.publisher && r.publisher.toLowerCase() !== r.scorecardTitle.toLowerCase()
@@ -548,7 +548,7 @@ async function loadMemberScorecards(bioguideId: string) {
       'scorecard_id', 'publisher_name_text', 'title', 'congress_text', 'year_text', 'source_url',
     ]),
     readCompleteDossierTable('scorecard_metrics', [
-      'scorecard_id', 'metric_id', 'name', 'value_unit_text', 'is_primary',
+      'scorecard_id', 'metric_id', 'name', 'value_unit_text', 'scale_text', 'is_primary',
     ]),
   ]);
   const unreadLinks = isUnreadCoverage(links.coverage);

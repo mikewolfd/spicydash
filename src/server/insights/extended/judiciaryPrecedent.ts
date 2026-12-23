@@ -7,6 +7,7 @@ import {
 } from '../../../utils/civicPrimitives.ts';
 import { normalizeCaseName } from '../../../utils/displayNormalization.ts';
 import { fmtCourtVote } from '../../reportedText.ts';
+import { justiceAgreementTable } from './justiceAgreement.ts';
 import { countStat, shareOf } from '../insightStats.ts';
 import {
   formatDateOrFallback,
@@ -60,7 +61,8 @@ export function transformJudiciaryPrecedent(
   updatedDate: string,
   scdbCases: ExtendedTableSlice,
   justiceVotesTotal: number,
-  docketsTotal: number
+  docketsTotal: number,
+  justiceVotes: Record<string, unknown>[] = []
 ): InsightDashboard {
   const recentCases = [...scdbCases.rows]
     .filter((r) => str(r.case_name))
@@ -149,6 +151,7 @@ export function transformJudiciaryPrecedent(
       points: precedentBars(byAlterations),
     },
     tables: [
+      ...justiceAgreementTable(scdbCases.rows, justiceVotes),
       {
         id: 'scdb-recent-decisions-table',
         title: 'Newest Supreme Court decisions',
@@ -171,11 +174,11 @@ export function transformJudiciaryPrecedent(
 export async function buildJudiciaryPrecedentInsight(
   ctx: ExtendedInsightContext
 ): Promise<InsightDashboard> {
-  const justiceVotes = ctx.count('scdb_justice_votes');
   const dockets = ctx.count('court_dockets');
   const scdbCases = await ctx.read(
     'scdb_cases',
     [
+      'case_id',
       'term',
       'chief',
       'case_name',
@@ -187,12 +190,18 @@ export async function buildJudiciaryPrecedentInsight(
     ],
     60_000
   );
+  const justiceVotes = await ctx.read(
+    'scdb_justice_votes',
+    ['case_id', 'justice_name', 'majority'],
+    500_000
+  );
   return transformJudiciaryPrecedent(
     ctx.base,
     ctx.releaseId,
     ctx.updatedDate,
     scdbCases,
     justiceVotes.totalRows,
-    dockets.totalRows
+    dockets.totalRows,
+    justiceVotes.rows
   );
 }

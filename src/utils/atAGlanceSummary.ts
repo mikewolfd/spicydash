@@ -96,7 +96,7 @@ export const DASHBOARD_MEANINGS: Readonly<Record<string, DashboardMeaning>> = {
     ],
   },
   'campaign-committees-and-groups': {
-    text: 'A joint fundraising committee lets several candidates or party groups raise money with one check and split it. Because the records often name only one of them, other candidates may be undercounted.',
+    text: 'Money pays for ads and staff, but the candidate who raises the most does not always win. A joint fundraising committee lets several candidates or party groups raise money with one check and split it. Because the records often name only one of them, other candidates may be undercounted.',
   },
   'foreign-agent-registrations': {
     text: 'U.S. law requires people who do political or publicity work for a foreign government, party or company to register with the Justice Department. The count covers every registration since the records began, so it is not a ranking of who is active today.',

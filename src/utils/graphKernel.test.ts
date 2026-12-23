@@ -7,10 +7,10 @@ import {
 } from '../data/archetypeRegistry';
 import {
   CORE_INSIGHT_IDS,
-  DASHBOARD_DIRECTORY_30,
+  DASHBOARD_DIRECTORY,
 } from '../data/dashboardDirectory.ts';
 import {
-  EXPANDED_24_INSIGHTS,
+  EXPANDED_INSIGHTS,
 } from '../data/expandedInsightsRegistry';
 import type { GraphEdgeRecord } from '../types/graph';
 import {
@@ -353,7 +353,7 @@ test('Plain-English formatters translate raw schema predicates, relationships, e
   assert.equal(formatTopicRelationLabel('http://www.w3.org/2004/02/skos/core#broadMatch'), 'Broader topic');
 });
 
-test('Registry invariants: all 23 archetypes and all 30 insights across registered categories exist with zero em dashes and no schema leakage', () => {
+test('Registry invariants: all 23 archetypes and all 31 insights across registered categories exist with zero em dashes and no schema leakage', () => {
   assert.equal(ALL_ARCHETYPES.length, 23);
   const archIds = new Set(ALL_ARCHETYPES.map((a) => a.id));
   assert.equal(archIds.size, 23);
@@ -372,20 +372,20 @@ test('Registry invariants: all 23 archetypes and all 30 insights across register
     );
   }
 
-  const coreInsights = DASHBOARD_DIRECTORY_30.filter((d) => CORE_INSIGHT_IDS.has(d.id));
+  const coreInsights = DASHBOARD_DIRECTORY.filter((d) => CORE_INSIGHT_IDS.has(d.id));
   assert.equal(coreInsights.length, 6);
-  assert.equal(EXPANDED_24_INSIGHTS.length, 24);
-  const all30 = DASHBOARD_DIRECTORY_30;
-  assert.equal(all30.length, 30);
-  assert.equal(new Set(all30.map((i) => i.id)).size, 30);
+  assert.equal(EXPANDED_INSIGHTS.length, 25);
+  const allParts = DASHBOARD_DIRECTORY;
+  assert.equal(allParts.length, 31);
+  assert.equal(new Set(allParts.map((i) => i.id)).size, 31);
 
   // Every category has at least 2 dashboards
   for (const pillar of PILLAR_ORDER) {
-    const count = all30.filter((i) => i.pillar === pillar).length;
+    const count = allParts.filter((i) => i.pillar === pillar).length;
     assert.ok(count >= 2, `Pillar ${pillar} expected >= 2 insights, got ${count}`);
   }
 
-  for (const ins of EXPANDED_24_INSIGHTS) {
+  for (const ins of EXPANDED_INSIGHTS) {
     assert.equal(
       JSON.stringify(ins).includes('—'),
       false,

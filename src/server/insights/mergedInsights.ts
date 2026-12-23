@@ -200,18 +200,20 @@ function buildLobbyingMerged(base: InsightDashboard, parts: PartsMap): InsightDa
 }
 
 function buildCampaignCommitteesMerged(base: InsightDashboard, parts: PartsMap): InsightDashboard | null {
+  const candidates = parts.get('insight-campaign-fundraisers');
   const jfc = parts.get('insight-jfc-coalitions');
   const irs = parts.get('insight-nonprofit-grant-flow');
   return mergeDashboardParts({
     slug: 'campaign-committees-and-groups',
     base,
-    parts: [jfc, irs],
+    parts: [candidates, jfc, irs],
     kicker: 'Elections & lobbying · FEC + IRS Form 8872',
     stats: [
+      ...figuresFrom(candidates, ['candidates-raised', 'candidates-count']),
       ...figuresFrom(jfc, ['joint-committees', 'leadership-pacs']),
       ...figuresFrom(irs, ['irs-organizations', 'irs-reports', 'irs-amendments']),
     ],
-    tables: [jfc?.tables ?? [], irs?.tables ?? []],
+    tables: [candidates?.tables ?? [], jfc?.tables ?? [], irs?.tables ?? []],
   });
 }
 

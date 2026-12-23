@@ -1,4 +1,4 @@
-import { EXPANDED_24_INSIGHTS } from '../../../data/expandedInsightsRegistry.ts';
+import { EXPANDED_INSIGHTS } from '../../../data/expandedInsightsRegistry.ts';
 import type { InsightDashboard } from '../../../types/entities.ts';
 import { withCardFigures } from '../../dashboardSources.ts';
 import { logDegradedRead } from '../../logger.ts';
@@ -36,7 +36,7 @@ const EXPANDED_GRAPH_ID_SET = new Set<string>(EXPANDED_GRAPH_INSIGHT_IDS);
 
 export function hydrateExpandedGraphInsights(data: MultiCatalogDataCache): InsightDashboard[] {
   const ctx = buildExpandedGraphContext(data);
-  return EXPANDED_24_INSIGHTS.flatMap((base) => {
+  return EXPANDED_INSIGHTS.flatMap((base) => {
     if (!EXPANDED_GRAPH_ID_SET.has(base.id)) return [];
     const hydrator = EXPANDED_INSIGHT_REGISTRY[base.id as ExpandedGraphInsightId];
     try {
@@ -50,7 +50,7 @@ export function hydrateExpandedGraphInsights(data: MultiCatalogDataCache): Insig
 }
 
 /**
- * Live-hydrates the 9 refspec / spicyentities backed dashboards inside EXPANDED_24_INSIGHTS
+ * Live-hydrates the 9 refspec / spicyentities backed dashboards inside EXPANDED_INSIGHTS
  * with real counts, charts, and rows computed from the live Parquet catalogs.
  */
 export async function getHydratedExpandedInsights(): Promise<InsightDashboard[]> {
