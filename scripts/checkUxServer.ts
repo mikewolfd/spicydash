@@ -18,6 +18,10 @@ const READY_TIMEOUT_MS = 240_000;
 export interface ProductionDistTarget {
   baseUrl: string;
   description: string;
+  /** The server's process id. */
+  pid: number;
+  /** Why the server stopped, with its own error text; null while it runs. */
+  exitReason: () => string | null;
   close: () => Promise<void>;
 }
 
@@ -29,7 +33,8 @@ export interface HttpReply {
 /** One GET request; rejects when nothing answers in time. */
 export function httpGet(url: string, timeoutMs = 30_000): Promise<HttpReply> {
   return new Promise((resolve, reject) => {
-    const req = http.get(url, { timeout: timeoutMs }, (res) => {
+    // A kept connection can be closed by the server at the moment it is used again.
+    const req = http.get(url, { timeout: timeoutMs, agent: false }, (res) => {
       const chunks: Buffer[] = [];
       res.on('data', (chunk: Buffer) => chunks.push(chunk));
       res.on('end', () => resolve({ status: res.statusCode ?? 0, body: Buffer.concat(chunks).toString('utf8') }));
@@ -122,22 +127,26 @@ export async function startServerProcess(args: string[], timeoutMs?: number): Pr
   child.stderr?.on('data', (chunk: Buffer) => {
     errorText = (errorText + chunk.toString('utf8')).slice(-4_000);
   });
+  if (child.pid === undefined) throw new Error('The server process could not be started');
+  const pid = child.pid;
   const exitReason = () =>
     child.exitCode === null && child.signalCode === null
       ? null
-      : `The server stopped before it was ready (exit ${child.exitCode ?? child.signalCode}).\n${errorText.trim()}`;
+      : `The server stopped (exit ${child.exitCode ?? child.signalCode}).\n${errorText.trim()}`;
   try {
     await waitForServerReady(baseUrl, { timeoutMs, exitReason });
   } catch (err) {
     await stopChild(child);
     throw err;
   }
-  return { baseUrl, description: `a new server for this checkout at ${baseUrl}`, close: () => stopChild(child) };
+  return { baseUrl, description: `a new server for this checkout at ${baseUrl}`, pid, exitReason, close: () => stopChild(child) };
 }
 
 export async function startProductionDistTarget(): Promise<ProductionDistTarget> {
   if (!fs.existsSync(DIST_INDEX)) {
     throw new Error(`Production build not found at ${DIST_INDEX}. Run "npm run build" first.`);
   }
-  return startServerProcess(['--import', 'tsx', 'server.ts']);
+  // The options of `npm start`, so that the gates also test its memory limit.
+  const { scripts } = JSON.parse(fs.readFileSync('package.json', 'utf8')) as { scripts: { start: string } };
+  return startServerProcess(scripts.start.split(' node ')[1].split(' '));
 }

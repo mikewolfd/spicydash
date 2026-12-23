@@ -21,6 +21,7 @@ export interface SiteView {
   dashboard(slug: string): Promise<InsightDashboard>;
   /** Every dashboard of the combined list behind /api/insights, and those that failed to build. */
   allDashboards(): Promise<string[]>;
+  billSummary(key: string): Promise<string>;
   topicBillsThisCongress(slug: string): Promise<Shown | null>;
   recordTableTotal(slug: string, tab?: string): Promise<Shown>;
 }
@@ -126,6 +127,20 @@ const rowTotal = (table: string, column: string, catalog?: SourceCatalogName) =>
 
 const rowsWhere = (table: string, column: string, value: string) => async (source: SourceView) =>
   (await source.rows(table, [column])).filter((r) => asText(r[column]) === value).length;
+
+const SUMMARY_START = 60;
+const startOf = (html: string) => html.replace(/<[^>]*>|&nbsp;/g, ' ').replace(/\s+/g, ' ').trim().slice(0, SUMMARY_START);
+
+/** The summary shown for an enacted bill is the one written for the public law. */
+const billSummaryCase = (key: string): TruthCase => ({
+  covers: 'bill-diff',
+  what: `summary of ${key}`,
+  shown: async (site) => ({ kind: 'text', text: startOf(await site.billSummary(key)) }),
+  truth: async (source) => {
+    const rows = await source.select('bill_publisher_summaries', ['bill_id', 'action_desc', 'summary_html'], (r) => r.bill_id === key);
+    return startOf(asText(rows.find((r) => /public law/i.test(asText(r.action_desc)))?.summary_html));
+  },
+});
 
 const RECORD_CASES: TruthCase[] = [
   {
@@ -262,6 +277,9 @@ const RECORD_CASES: TruthCase[] = [
       return distinct(rows.map((r) => asText(r.name).toLowerCase()));
     },
   },
+  // Both bills changed subject between their first and their final version.
+  billSummaryCase('117-hr-5376'),
+  billSummaryCase('118-hr-815'),
   {
     covers: 'bill-diff',
     what: 'Recorded actions',
