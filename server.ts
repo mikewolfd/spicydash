@@ -15,6 +15,7 @@ import { builtInSearchEngine } from './src/server/search/builtInSearchEngine.ts'
 import { resolveServerMode } from './src/server/serverMode.ts';
 import { getSourcesIndex } from './src/server/sources/sourceCoverageService.ts';
 import { createStartupPreload } from './src/server/startupPreload.ts';
+import { getMemberVoteIndex } from './src/server/dossiers/memberVoteIndex.ts';
 import { registerStaticSite } from './src/server/staticSite.ts';
 
 const DIST_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), 'dist');
@@ -49,17 +50,28 @@ function warmSources(): void {
   getSourcesIndex().catch((err) => logDegradedRead('server.rewarm', 'sources', err));
 }
 
+/** Reading every member's votes takes longer than a reader should wait, so it is done ahead too. */
+async function warmMemberVotes(): Promise<void> {
+  try {
+    await getMemberVoteIndex(await getLiveManifest());
+  } catch (err) {
+    logDegradedRead('server.rewarm', 'memberVotes', err);
+  }
+}
+
 /** Costs one small request while the release is unchanged. */
 function rewarm(): void {
   getAllLiveInsights(false).catch((err) => logDegradedRead('server.rewarm', 'liveInsights', err));
   warmSearch().catch((err) => logDegradedRead('server.rewarm', 'search', err));
   warmSources();
+  void warmMemberVotes();
 }
 
 /** Loads shared data right after listen, and keeps retrying whatever failed. */
 async function runPreload(): Promise<void> {
   await preload.run();
   warmSources();
+  void warmMemberVotes();
   const { failed } = preload.status();
   console.log(`[startup-preload] settled after ${Date.now() - startedAt}ms, ${failed.length} failed`);
   if (failed.length > 0) setTimeout(runPreload, PRELOAD_RETRY_MS);

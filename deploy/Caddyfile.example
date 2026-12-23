@@ -1,6 +1,8 @@
-# Add this block to the droplet's Caddyfile with the real address, then run
-# `caddy validate` and `systemctl reload caddy`. The address must already point to the droplet.
-spicydash.example.org {
+# Add this block to the droplet's Caddyfile, then run `caddy validate` and
+# `systemctl reload caddy`. Caddy can get a certificate only once spicygov.ai points to the
+# droplet; until then the address still serves the old spicygov site.
+# The mcp., ddk. and data. addresses are separate services and stay as they are.
+spicygov.ai {
 	encode zstd gzip
 	reverse_proxy 127.0.0.1:3100
 }

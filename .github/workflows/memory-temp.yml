@@ -4,36 +4,52 @@ on:
     paths: ['.github/workflows/memory-temp.yml']
 permissions:
   contents: read
+concurrency:
+  group: refresh-stall
+  cancel-in-progress: true
 jobs:
   measure:
-    name: refresh ${{ matrix.name }}
+    name: 50 minutes of steady use
     runs-on: ubuntu-latest
-    timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { name: as-is, heap: 3072, cells: 8_000_000 }
-          - { name: smaller-cache, heap: 3072, cells: 3_000_000 }
-          - { name: bigger-heap, heap: 3584, cells: 8_000_000 }
-          - { name: roomy, heap: 6000, cells: 8_000_000 }
+    timeout-minutes: 80
     steps:
+      - name: Where the addresses point today
+        run: |
+          for h in spicygov.ai www.spicygov.ai mcp.spicygov.ai ddk.spicygov.ai data.spicygov.ai; do
+            echo "== $h: A $(dig +short A $h | tr '\n' ' ') AAAA $(dig +short AAAA $h | tr '\n' ' ') CNAME $(dig +short CNAME $h)"
+          done
+          echo "NS $(dig +short NS spicygov.ai | tr '\n' ' ')"; echo "CAA $(dig +short CAA spicygov.ai | tr '\n' ' ')"
+          dig +noall +answer A spicygov.ai
+          curl -sI https://spicygov.ai/ | grep -iE "^HTTP|^server|^x-github|^via|^cf-" || true
+          curl -sI https://www.spicygov.ai/ | grep -iE "^HTTP|^server|^location" || true
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with: { node-version: '22', cache: npm }
       - run: npm ci
       - run: |
-          sed -i 's/max-old-space-size=3072/max-old-space-size=${{ matrix.heap }}/' package.json
-          sed -i 's/MAX_CACHED_CELLS = 8_000_000/MAX_CACHED_CELLS = ${{ matrix.cells }}/' src/server/core/parquetSlice.ts
-          grep -h "max-old\|MAX_CACHED_CELLS =" package.json src/server/core/parquetSlice.ts
+          sed -i 's/SLOW_PAGE_S = 30/SLOW_PAGE_S = 8/; s/BATCHES = 3/BATCHES = 15/' scripts/measure-server.ts
+          python3 - <<'P'
+          p='scripts/measure-server.ts'; s=open(p).read()
+          a="    if (failed.length > 0) throw"
+          assert s.count(a)==1
+          s=s.replace(a,"""    while (Date.now() - startedAt < 50 * 60_000 && failed.length === 0) {
+                for (const [name, paths] of steps) {
+                  failed.push(...(await openAll(target, paths)));
+                  console.log(`${Math.round((Date.now() - startedAt) / 60_000)} min, again ${name}: highest ${memoryMb(target.pid, 'VmHWM')} MB, now ${memoryMb(target.pid, 'VmRSS')} MB`);
+                }
+              }
+          """+a)
+          open(p,'w').write(s)
+          P
           npm run build >/dev/null
           cat > /tmp/hook.mjs <<'H'
           import fs from 'node:fs'; import { PerformanceObserver, monitorEventLoopDelay } from 'node:perf_hooks';
           if (process.argv.join(' ').includes('server.ts') && !process.argv.join(' ').includes('measure')) {
             let ms = 0, live = 0; const d = monitorEventLoopDelay(); d.enable();
+            const mb = (x) => Math.round(x / 1048576);
             new PerformanceObserver((l) => { for (const e of l.getEntries()) { ms += e.duration; if (e.detail.kind === 4) live = process.memoryUsage().heapUsed; } }).observe({ entryTypes: ['gc'] });
             const t0 = Date.now();
-            setInterval(() => { const m = process.memoryUsage(); fs.appendFileSync('/tmp/gc.log', `${((Date.now()-t0)/60000).toFixed(1)}min rss=${m.rss>>20} heap=${m.heapUsed>>20} afterMajorGC=${Math.round(live/1048576)} gc=${Math.round(ms/300)}% worstPause=${Math.round(d.max/1e6)}ms\n`); ms = 0; d.reset(); }, 30000).unref();
+            setInterval(() => { const m = process.memoryUsage(); fs.appendFileSync('/tmp/gc.log', `${((Date.now()-t0)/60000).toFixed(1)}min rss=${mb(m.rss)} heap=${mb(m.heapUsed)} buffers=${mb(m.arrayBuffers)} afterMajorGC=${mb(live)} gc=${Math.round(ms/300)}% worstPause=${Math.round(d.max/1e6)}ms\n`); ms = 0; d.reset(); }, 30000).unref();
           }
           H
       - run: NODE_OPTIONS="--import /tmp/hook.mjs" npm run measure:server

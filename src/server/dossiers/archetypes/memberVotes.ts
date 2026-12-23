@@ -6,10 +6,10 @@ import {
   formatOrdinal,
 } from '../../../utils/civicPrimitives.ts';
 import { billWithCongress } from '../../billVersions.ts';
-import { readRowsByRowGroupKey } from '../../core/parquetSlice.ts';
 import { getLiveManifest } from '../../manifestService.ts';
 import type { RawDossierRow } from '../dossierHelpers.ts';
 import { readRequiredDossierTable } from '../fullTableReads.ts';
+import { getMemberVoteIndex } from '../memberVoteIndex.ts';
 import {
   compareVotesNewestFirst,
   parseVoteId,
@@ -165,22 +165,14 @@ export function transformMemberVotes(
 }
 
 /**
- * Loads apart from the rest of the profile: the votes are not stored by member, so finding
- * one member's means reading the whole column of members, which takes seconds.
+ * Loads apart from the rest of the profile: the first reader after a new release may wait
+ * for the index of all votes, which the server otherwise builds ahead of time.
  */
 export async function getMemberVotes(bioguideId: string): Promise<MemberVotesPayload> {
   const manifest = await getLiveManifest();
-  const [positions, rolls] = await Promise.all([
-    readRowsByRowGroupKey<RawDossierRow>(
-      manifest,
-      'member_votes',
-      'bioguide_id',
-      [bioguideId],
-      ['bioguide_id', 'vote_id', 'position', 'position_normalized'],
-      // Nearly every row group holds every serving member, so a first pass over the keys saves nothing.
-      { twoPhaseKeyScan: false }
-    ),
+  const [index, rolls] = await Promise.all([
+    getMemberVoteIndex(manifest),
     readRequiredDossierTable('Roll-call votes', 'roll_call_votes', ROLL_CALL_COLUMNS),
   ]);
-  return transformMemberVotes(positions.rows, rolls.rows);
+  return transformMemberVotes(index.votesOf(bioguideId), rolls.rows);
 }
