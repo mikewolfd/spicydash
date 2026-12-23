@@ -7,7 +7,7 @@ Generated automatically by `npx tsx scripts/generate-dag.ts`.
 | Metric | Value |
 | --- | --- |
 | Total source files scanned | **625** (473 app/script, 152 tests) |
-| Total lines of code | **126,429** |
+| Total lines of code | **126,442** |
 | Total internal edges | **3294** (2531 runtime/side-effect/dynamic, 763 type-only, 65 dynamic) |
 | Runtime dependency cycles (SCC) | **0** |
 | All-edge dependency cycles (incl. type-only) | **0** |
@@ -32,7 +32,7 @@ flowchart TD
   L6_composition_root["L6 composition-root\n4 files · 455 lines"]
   L7_root_config["L7 root-config\n1 files · 17 lines"]
   L7_test_helper["L7 test-helper\n3 files · 203 lines"]
-  L7_tooling_script["L7 tooling/script\n38 files · 10,139 lines"]
+  L7_tooling_script["L7 tooling/script\n38 files · 10,152 lines"]
   L2_data -->|11| L1_types
   L3_utils -->|5| L0_config
   L3_utils -->|90| L1_types
@@ -191,7 +191,7 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `scripts/liveGates.test.ts`
 
 ### `scripts/check-ia.ts`
-- **Layer:** L7 tooling/script · **Lines:** 234 · **Fan-out:** 10 · **Fan-in:** 1
+- **Layer:** L7 tooling/script · **Lines:** 247 · **Fan-out:** 10 · **Fan-in:** 1
 - **Imports (internal):** `scripts/browserGate.ts`, `scripts/checkIaPart3.ts`, `scripts/checkUxServer.ts`, `scripts/iaDomChecks.ts`, `scripts/sampleRecords.ts`, `src/data/dashboardCatalog.ts`, `src/data/dashboardDirectory.ts`, `src/data/sourceRegistry.ts`, `src/types/entities.ts` *(type)*, `src/types/sources.ts` *(type)*
 - **Imports (external):** `node:path`, `node:url`, `playwright`
 - **Imported by:** `scripts/browserGates.test.ts`
