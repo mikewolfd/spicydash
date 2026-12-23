@@ -21,6 +21,8 @@ import {
 import { readCompleteDossierTable } from '../fullTableReads.ts';
 import { isUnreadCoverage } from '../reportedValues.ts';
 import { foldName } from '../sameNameChoices.ts';
+import { loadSiteFile, shardOf } from '../../../utils/siteData.ts';
+import { logDegradedRead } from '../../logger.ts';
 
 const TRADES_SHOWN = 40;
 /** Members of Congress have had to report trades only since the STOCK Act of 2012. */
@@ -309,9 +311,10 @@ export function buildMemberTradeDisclosures(
   bioguideId: string,
   sources: MemberTradeSources,
   terms: RawDossierRow[],
-  members: RawDossierRow[]
+  members: RawDossierRow[],
+  /** The years that the whole source covers, when `sources` holds only part of it. */
+  years = filingYears(sources)
 ): MemberTradeDisclosures {
-  const years = filingYears(sources);
   const termType = sources.chamber === 'house' ? 'rep' : 'sen';
   const servedInRange =
     years !== null &&
@@ -455,6 +458,68 @@ async function loadTradeSources(
   };
 }
 
+export const HOUSE_TRADE_FILES = 64;
+
+/** House trades by Bioguide ID. */
+export type HouseTradeFile = Record<string, MemberTradeDisclosures>;
+
+const houseTradeFileOf = (bioguideId: string): string =>
+  `house-trades/${shardOf(bioguideId, HOUSE_TRADE_FILES)}`;
+
+/**
+ * Every member's House trades, for the build to publish. The Clerk's files name filers only by
+ * surname and seat, so finding one member's trades takes all of them: 13 MB in a browser.
+ */
+export async function buildAllHouseTrades(): Promise<Map<string, MemberTradeDisclosures>> {
+  const [{ sources, failed }, terms, members] = await Promise.all([
+    loadTradeSources('house'),
+    readCompleteDossierTable('member_terms', [
+      'bioguide_id', 'term_type', 'term_start', 'term_end', 'term_state', 'term_party', 'term_district',
+    ]),
+    readCompleteDossierTable('members', ['bioguide_id', 'name_first', 'name_last']),
+  ]);
+  if (failed || anyUnread([terms, members])) throw new Error('The House trade reports could not be read');
+  const years = filingYears(sources);
+  const groupRows = (rows: RawDossierRow[], keysOf: (row: RawDossierRow) => string[]) => {
+    const groups = new Map<string, RawDossierRow[]>();
+    for (const row of rows) {
+      for (const key of keysOf(row)) {
+        const group = groups.get(key);
+        if (group) group.push(row);
+        else groups.set(key, [row]);
+      }
+    }
+    return groups;
+  };
+  const tradeFilings = sources.filings.filter((f) => s(f.filing_type).toUpperCase() === HOUSE_TRADE_REPORT_TYPE);
+  const filingsByWord = groupRows(tradeFilings, (f) => [...new Set(surnameWords(s(f.last)))]);
+  const reportsByFiling = groupRows(sources.reports, (r) => [s(r.filing_id)]);
+  const tradesByReport = groupRows(sources.transactions, (t) => [s(t.report_id)]);
+
+  const built = new Map<string, MemberTradeDisclosures>();
+  const servedIds = new Set(tradeEraTerms(terms.rows, 'rep').map((t) => s(t.bioguide_id)));
+  for (const member of members.rows) {
+    const id = s(member.bioguide_id);
+    if (!servedIds.has(id)) continue;
+    const filings = [...new Set(surnameWords(s(member.name_last)).flatMap((word) => filingsByWord.get(word) ?? []))];
+    const reports = filings.flatMap((f) => reportsByFiling.get(s(f.filing_id)) ?? []);
+    const transactions = reports.flatMap((r) => tradesByReport.get(s(r.report_id)) ?? []);
+    const own: MemberTradeSources = { chamber: 'house', filings, reports, transactions };
+    built.set(id, buildMemberTradeDisclosures(id, own, terms.rows, members.rows, years));
+  }
+  return built;
+}
+
+async function readHouseTrades(bioguideId: string): Promise<MemberTradeDisclosures> {
+  try {
+    const trades = await loadSiteFile<HouseTradeFile>(houseTradeFileOf(bioguideId));
+    return trades[bioguideId] ?? { table: null, stat: null };
+  } catch (err) {
+    logDegradedRead('memberDisclosures', 'house_disclosure_transactions', err);
+    return unavailableTrades('house');
+  }
+}
+
 /** Loads and builds trades for each chamber the member served in since trade reports began. */
 export async function loadMemberTradeDisclosures(
   bioguideId: string,
@@ -467,6 +532,7 @@ export async function loadMemberTradeDisclosures(
   if (tradeEraTerms(ownTerms, 'sen').length > 0) chambers.push('senate');
   const built = await Promise.all(
     chambers.map(async (chamber) => {
+      if (chamber === 'house') return readHouseTrades(bioguideId);
       const { sources, failed } = await loadTradeSources(chamber);
       if (failed) return unavailableTrades(chamber);
       return buildMemberTradeDisclosures(bioguideId, sources, terms, members);

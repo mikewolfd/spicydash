@@ -295,6 +295,13 @@ function isOpaqueGraphId(val: string): boolean {
  */
 export type DatedGraphEdge = GraphEdgeRecord & { datePrecision?: string; scheduledEnd?: string };
 
+/**
+ * The source sometimes takes a witness's former employer for the one they spoke for: "President,
+ * Example Institute; Former Assistant Secretary" was linked to the department. Nothing in the
+ * record tells these from the right ones, so none of the few such links is shown.
+ */
+const NAMES_FORMER_JOB = /\b(?:former|formerly|retired)\b/i;
+
 export function buildProjectedGraphEdges(
   relRows: Record<string, unknown>[],
   people: ReturnType<typeof indexPeople>,
@@ -318,6 +325,7 @@ export function buildProjectedGraphEdges(
 
   for (const r of relRows) {
     const relType = str(r.relationship_type);
+    if (relType === 'testified_representing' && NAMES_FORMER_JOB.test(str(r.role_detail))) continue;
     relationshipCounts[relType] = (relationshipCounts[relType] ?? 0) + 1;
     const isConflict = parseGraphBool(r.conflict);
     if (isConflict) conflictEdgeCount += 1;

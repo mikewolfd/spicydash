@@ -1,10 +1,11 @@
 /** Company names as written in different official records, made comparable. */
 
-const LEGAL_FORM_WORDS: Record<string, string> = {
+const WRITTEN_OUT: Record<string, string> = {
   co: 'company',
   corp: 'corporation',
   inc: 'incorporated',
   ltd: 'limited',
+  us: 'united states',
 };
 
 const LEGAL_FORM_ENDINGS = new Set([
@@ -29,7 +30,7 @@ export function normalizeLegalName(raw: string): string {
     .replace(/\b[a-z](?: [a-z]\b)+/g, (letters) => letters.replace(/ /g, ''))
     .split(' ');
   if (words[0] === 'the') words.shift();
-  return words.map((word) => LEGAL_FORM_WORDS[word] ?? word).join(' ');
+  return words.map((word) => WRITTEN_OUT[word] ?? word).join(' ');
 }
 
 /** "eli lilly" from "eli lilly and company". A name made only of such words stays whole. */

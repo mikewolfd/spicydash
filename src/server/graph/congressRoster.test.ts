@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { DirectoryNames, indexPeople, isServingInCongress, personMatch, personPageKey } from '../directory.ts';
 import { createSeatStatus } from './committeeSeats.ts';
+import { buildProjectedGraphEdges } from './graphIndexBuilders.ts';
 import { mergeRoster, readRoster } from './congressRoster.ts';
 
 const TODAY = '2026-12-23';
@@ -56,4 +57,17 @@ test('a seat ends when its member leaves the chamber', () => {
   const statusOf = createSeatStatus([], people);
   assert.deepEqual(statusOf(seat({ object_identifier: 'hswm04', is_current: true })), { isCurrent: false, endedOn: '2026-11-30' });
   assert.deepEqual(statusOf(seat({ is_current: true })), { isCurrent: true });
+});
+
+test('a witness is not linked to an organization on the strength of a former job', () => {
+  const witness = (role_detail: string) => ({
+    relationship_type: 'testified_representing', relationship_key: role_detail, role_detail,
+    subject_entity_id: 'person:0', object_entity_id: 'org:energy', object_identifier: 'Department of Energy',
+  });
+  const { edges, relationshipCounts } = buildProjectedGraphEdges(
+    [witness('President, Example Institute; Former Assistant Secretary'), witness('Assistant Secretary')],
+    people, new Map(), new Map(), new Map()
+  );
+  assert.deepEqual(edges.map((edge) => edge.roleDetail), ['Assistant Secretary']);
+  assert.equal(relationshipCounts.testified_representing, 1);
 });

@@ -15,18 +15,22 @@ import { nameWithoutLegalForm, normalizeLegalName } from './legalNames.ts';
 
 type Row = Record<string, unknown>;
 
-export const LOBBYING_TABLE = 'lobbying_quarterly_profiles';
+export const LOBBYING_TABLE = 'lobbying_filings';
 export const LOBBYING_COLUMNS = [
   'client_name',
+  'client_id',
   'registrant_name',
+  'registrant_id',
+  'filing_type',
   'filing_year',
+  'filing_period',
+  'dt_posted',
   'income',
   'expenses',
-  'selection_status',
 ];
 export const COMPANY_LOBBYING_FILES = 256;
 
-const NAMES_LISTED = 5;
+const NAMES_LISTED = 8;
 const YEARS_LISTED = 12;
 const YEARS_TABLE_ID = 'corp-lobbying';
 const NAMES_TABLE_ID = 'corp-lobbying-names';
@@ -66,74 +70,154 @@ export const companyLobbyingFileAt = (n: number): string =>
 export const companyLobbyingFileOf = (normalizedName: string): string =>
   `company-lobbying/${shardOf(normalizedName, COMPANY_LOBBYING_FILES)}`;
 
-interface ClientYear extends Omit<LobbyingYear, 'firms'> {
-  firms: Set<string>;
+interface Report {
+  client: string;
+  year: number;
+  posted: string;
+  registrant: string;
+  income: number | null;
+  expenses: number | null;
 }
 
 interface Client {
   name: string;
-  years: Map<number, ClientYear>;
+  reports: Report[];
 }
 
-const addAmount = (sum: number | null, amount: number | null): number | null =>
-  amount === null ? sum : (sum ?? 0) + amount;
+function groupReports<K>(reports: Iterable<Report>, keyOf: (report: Report) => K): Map<K, Report[]> {
+  const groups = new Map<K, Report[]>();
+  for (const report of reports) {
+    const group = groups.get(keyOf(report));
+    if (group) group.push(report);
+    else groups.set(keyOf(report), [report]);
+  }
+  return groups;
+}
 
-/** Adds up reports by client. Reports that a later one replaced, or that conflict, are left out. */
-export function createLobbyingTally() {
-  const clients = new Map<string, Client>();
+/** Registrations and their amendments ("RR", "RA") say who will lobby, not what was spent. */
+const isRegistration = (row: Row): boolean => /^R/i.test(s(row.filing_type).trim());
+
+const timeOf = (value: unknown): string => (value instanceof Date ? value.toISOString() : s(value));
+
+/** How the names in the reports and in the directory are compared. */
+export function planCompanyMatch(companyNames: Iterable<string>) {
+  const wanted = new Set([...companyNames].map(normalizeLegalName).filter(Boolean));
+  const companiesByStem = new Map<string, string[]>();
+  for (const key of wanted) {
+    const stem = nameWithoutLegalForm(key);
+    companiesByStem.set(stem, [...(companiesByStem.get(stem) ?? []), key]);
+  }
+  const similarStems = new Set([...wanted].map(similarStem));
+  const startsOf = (key: string): string[] => {
+    const words = key.split(' ');
+    return words.map((_, n) => words.slice(0, n + 1).join(' ')).filter((start) => similarStems.has(start));
+  };
   return {
-    clients,
-    add(rows: readonly Row[]): void {
-      for (const row of rows) {
-        const name = s(row.client_name).trim();
-        const key = normalizeLegalName(name);
-        const year = asOptionalNumber(row.filing_year);
-        if (!key || year === null || s(row.selection_status).toLowerCase() !== 'selected') continue;
-        const client = clients.get(key) ?? { name, years: new Map<number, ClientYear>() };
-        clients.set(key, client);
-        const total = client.years.get(year) ?? { year, reports: 0, expenses: null, firmIncome: null, firms: new Set() };
-        client.years.set(year, total);
-        total.reports += 1;
-        total.expenses = addAmount(total.expenses, asOptionalNumber(row.expenses));
-        total.firmIncome = addAmount(total.firmIncome, asOptionalNumber(row.income));
-        const registrant = normalizeLegalName(s(row.registrant_name));
-        if (registrant && registrant !== key) total.firms.add(registrant);
-      }
+    wanted,
+    startsOf,
+    /** Whether a client name can matter to any company page. */
+    concerns: (key: string): boolean => wanted.has(key) || startsOf(key).length > 0,
+    /** "Amazon.com" is taken for "Amazon.com, Inc." while no other company here shares the short name. */
+    ownNames: (key: string): string[] => {
+      const stem = nameWithoutLegalForm(key);
+      return stem !== key && companiesByStem.get(stem)?.length === 1 ? [key, stem] : [key];
     },
   };
 }
 
-function summarizeName(client: Client): LobbyingName {
-  const years = [...client.years.keys()];
+const similarStem = (key: string): string => nameWithoutLegalForm(key).replace(/ com$/, '');
+
+/**
+ * Adds up reports by client. An amendment repeats the whole report, so only the version posted
+ * last counts for each registrant, client and period.
+ */
+export function createLobbyingTally(concerns: (normalizedName: string) => boolean) {
+  const keys = new Map<string, string>();
+  const names = new Map<string, string>();
+  const latest = new Map<string, Report>();
+  const keyOf = (name: string): string => {
+    const known = keys.get(name);
+    if (known !== undefined) return known;
+    const normalized = normalizeLegalName(name);
+    const key = normalized && concerns(normalized) ? normalized : '';
+    keys.set(name, key);
+    if (key && !names.has(key)) names.set(key, name);
+    return key;
+  };
   return {
-    name: client.name,
-    reports: [...client.years.values()].reduce((sum, year) => sum + year.reports, 0),
-    firstYear: Math.min(...years),
-    lastYear: Math.max(...years),
+    add(rows: readonly Row[]): void {
+      for (const row of rows) {
+        const client = keyOf(s(row.client_name).trim());
+        const year = asOptionalNumber(row.filing_year);
+        if (!client || year === null || isRegistration(row)) continue;
+        const id = [s(row.registrant_id), s(row.client_id) || client, year, s(row.filing_period)].join('|');
+        const posted = timeOf(row.dt_posted);
+        const known = latest.get(id);
+        if (known && known.posted >= posted) continue;
+        latest.set(id, {
+          client,
+          year,
+          posted,
+          registrant: normalizeLegalName(s(row.registrant_name)),
+          income: asOptionalNumber(row.income),
+          expenses: asOptionalNumber(row.expenses),
+        });
+      }
+    },
+    finish(): Map<string, Client> {
+      return new Map(
+        [...groupReports(latest.values(), (report) => report.client)].map(([key, reports]) => [
+          key,
+          { name: names.get(key) ?? key, reports },
+        ])
+      );
+    },
+  };
+}
+
+const sumAmounts = (amounts: (number | null)[]): number | null => {
+  const known = amounts.filter((amount) => amount !== null);
+  return known.length > 0 ? known.reduce((sum, amount) => sum + amount, 0) : null;
+};
+
+function addUpYears(reports: Report[], ownNames: readonly string[]): LobbyingYear[] {
+  const byYear = groupReports(reports, (report) => report.year);
+  return [...byYear]
+    .map(([year, own]) => ({
+      year,
+      reports: own.length,
+      expenses: sumAmounts(own.map((r) => r.expenses)),
+      firmIncome: sumAmounts(own.map((r) => r.income)),
+      firms: new Set(own.map((r) => r.registrant).filter((name) => name && !ownNames.includes(name))).size,
+    }))
+    .sort((a, b) => b.year - a.year);
+}
+function summarizeName({ name, reports }: Client): LobbyingName {
+  const years = reports.map((report) => report.year);
+  return {
+    name,
+    reports: reports.length,
+    firstYear: years.reduce((a, b) => Math.min(a, b)),
+    lastYear: years.reduce((a, b) => Math.max(a, b)),
   };
 }
 
 /** What to show for each company name. Companies without any match are left out. */
 export function matchCompanies(
-  companyNames: Iterable<string>,
+  plan: ReturnType<typeof planCompanyMatch>,
   clients: ReadonlyMap<string, Client>
 ): Map<string, CompanyLobbying> {
-  const wanted = new Set([...companyNames].map(normalizeLegalName).filter(Boolean));
-  const starts = new Map<string, string[]>();
-  for (const key of wanted) starts.set(nameWithoutLegalForm(key), []);
+  const clientsByStart = new Map<string, string[]>();
   for (const key of clients.keys()) {
-    const words = key.split(' ');
-    for (let n = 1; n <= words.length; n++) starts.get(words.slice(0, n).join(' '))?.push(key);
+    for (const start of plan.startsOf(key)) clientsByStart.set(start, [...(clientsByStart.get(start) ?? []), key]);
   }
-
   const found = new Map<string, CompanyLobbying>();
-  for (const key of wanted) {
-    const years = [...(clients.get(key)?.years.values() ?? [])]
-      .sort((a, b) => b.year - a.year)
-      .map((year) => ({ ...year, firms: year.firms.size }));
-    const similar = (starts.get(nameWithoutLegalForm(key)) ?? [])
+  for (const key of plan.wanted) {
+    const ownNames = plan.ownNames(key);
+    const years = addUpYears(ownNames.flatMap((name) => clients.get(name)?.reports ?? []), ownNames);
+    const similar = (clientsByStart.get(similarStem(key)) ?? [])
       .flatMap((other) => {
-        const client = other === key ? undefined : clients.get(other);
+        const client = ownNames.includes(other) ? undefined : clients.get(other);
         return client ? [summarizeName(client)] : [];
       })
       .sort((a, b) => b.lastYear - a.lastYear || b.reports - a.reports)
@@ -151,12 +235,12 @@ function buildYearsTable(years: LobbyingYear[], asOf: string): DataTableSection 
     id: YEARS_TABLE_ID,
     title: 'Lobbying reported under this name',
     subtitle:
-      'From quarterly reports to the Senate. A company’s own spending can include what it paid outside firms, so do not add the two amounts.',
+      'From lobbying reports to the Senate. A company’s own spending can include what it paid outside firms, so do not add the two amounts.',
     sourceTable: LOBBYING_TABLE,
     totalMatches: years.length,
     asOfDate: asOf,
     scopeNote:
-      'Matched by exact legal name, because lobbying reports give no ID that other records share. Another company with the same name could be included, and reports filed under a subsidiary’s name are not.',
+      `Matched by legal name, because lobbying reports give no ID that other records share. Another company with the same name could be included, and reports filed under a subsidiary’s name are not. Each corrected report counts once.${years.length > YEARS_LISTED ? ` Showing the ${YEARS_LISTED} newest of ${years.length} years.` : ''} The newest year may be incomplete.`,
     columns: [
       { key: 'year', label: 'Year', mono: true },
       { key: 'reports', label: 'Reports', align: 'right', mono: true },
@@ -207,14 +291,14 @@ function buildStat(lobbying: CompanyLobbying | undefined, asOf: string): KeyStat
   const base = {
     label: 'Lobbying reports',
     asOfDate: asOf,
-    stafferNote: `${LOBBYING_TABLE} by normalized client_name.`,
+    stafferNote: `${LOBBYING_TABLE} by normalized client_name, latest version of each report.`,
   };
   const years = lobbying?.years ?? [];
   if (years.length === 0) {
     return {
       ...base,
       value: 'None found',
-      scopeNote: 'No Senate lobbying report has exactly this name.',
+      scopeNote: 'No Senate lobbying report matches this name.',
       plainNote: 'The company may still lobby under another name, such as a subsidiary’s.',
       ...(lobbying ? { targetSectionId: NAMES_TABLE_ID } : {}),
     };
@@ -225,7 +309,7 @@ function buildStat(lobbying: CompanyLobbying | undefined, asOf: string): KeyStat
     value: reports.toLocaleString('en-US'),
     numericValue: reports,
     scopeNote: `Filed under this name for ${spanOfYears(years[years.length - 1].year, years[0].year)}.`,
-    plainNote: `Quarterly reports to the Senate, including those of ${countOf(years[0].firms, 'outside firm')} in ${years[0].year}.`,
+    plainNote: `Reports to the Senate, including those of ${countOf(years[0].firms, 'outside firm')} in ${years[0].year}.`,
     targetSectionId: YEARS_TABLE_ID,
   };
 }
@@ -240,7 +324,7 @@ export function describeCompanyLobbying(
       ...(lobbying?.similar.length ? [buildNamesTable(lobbying.similar, asOf)] : []),
     ],
     stats: [buildStat(lobbying, asOf)],
-    ddkTables: [{ tableName: LOBBYING_TABLE, plainRole: 'Quarterly lobbying reports to the Senate' }],
+    ddkTables: [{ tableName: LOBBYING_TABLE, plainRole: 'Lobbying reports to the Senate' }],
   };
 }
 

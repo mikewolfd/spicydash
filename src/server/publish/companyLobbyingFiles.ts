@@ -8,6 +8,7 @@ import {
   LOBBYING_COLUMNS,
   LOBBYING_TABLE,
   matchCompanies,
+  planCompanyMatch,
   type CompanyLobbyingFile,
 } from '../dossiers/archetypes/companyLobbying.ts';
 import { COMPANY_KINDS } from '../dossiers/archetypes/corporateFamilyEnricher.ts';
@@ -16,16 +17,14 @@ import { getLiveManifest } from '../manifestService.ts';
 import type { SiteFiles } from './siteFiles.ts';
 
 export async function buildCompanyLobbyingFiles(data: MultiCatalogDataCache, files: SiteFiles): Promise<void> {
-  const manifest = await getLiveManifest();
-  const tally = createLobbyingTally();
-  await scanReleaseTable(manifest, LOBBYING_TABLE, LOBBYING_COLUMNS, tally.add);
-  // A changed column would otherwise make every company look as if it never lobbied.
-  if (tally.clients.size === 0) throw new Error(`No client could be read from ${LOBBYING_TABLE}`);
-
   const names = [...data.orgMetaById.values()]
     .filter((org) => COMPANY_KINDS.has(org.orgKind))
     .map((org) => org.canonicalName);
-  const companies = matchCompanies(names, tally.clients);
+  const plan = planCompanyMatch(names);
+  const manifest = await getLiveManifest();
+  const tally = createLobbyingTally(plan.concerns);
+  await scanReleaseTable(manifest, LOBBYING_TABLE, LOBBYING_COLUMNS, tally.add);
+  const companies = matchCompanies(plan, tally.finish());
   const contents = new Map<string, CompanyLobbyingFile>();
   for (let n = 0; n < COMPANY_LOBBYING_FILES; n++) {
     contents.set(companyLobbyingFileAt(n), { asOf: manifest.updatedDate, companies: {} });
@@ -35,8 +34,8 @@ export async function buildCompanyLobbyingFiles(data: MultiCatalogDataCache, fil
     if (file) file.companies[name] = lobbying;
   }
   for (const [name, file] of contents) await files.addPage(name, file);
-  const exact = [...companies.values()].filter((company) => company.years.length > 0).length;
-  console.log(
-    `[publish] lobbying: ${tally.clients.size} client names, ${exact} companies matched exactly, ${companies.size - exact} by a similar name only`
-  );
+  const matched = [...companies.values()].filter((company) => company.years.length > 0).length;
+  // A changed column would otherwise make every company look as if it never lobbied.
+  if (matched === 0) throw new Error(`No company could be matched to ${LOBBYING_TABLE}`);
+  console.log(`[publish] lobbying: ${matched} companies matched, ${companies.size - matched} with similar names only`);
 }
