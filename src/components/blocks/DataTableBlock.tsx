@@ -137,8 +137,8 @@ export function DataTableBlock({
 
   return (
     <Card id={section.id} className="scroll-mt-24">
-      <div className="flex flex-col md:flex-row md:items-start md:justify-between gap-3 md:gap-6">
-        <div className="min-w-0 md:flex-1">
+      <div className="flex flex-col md:flex-row md:flex-wrap md:items-start md:justify-between gap-3 md:gap-x-6">
+        <div className="min-w-0 md:min-w-80 md:flex-1">
           <h2 className="font-editorial font-semibold text-xl text-ink">
             <GlossaryText text={section.title} />
           </h2>

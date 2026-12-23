@@ -396,6 +396,15 @@ export function transformForeignPrincipalDossier(
   };
 }
 
+export const FARA_FILING_COLUMNS = [
+  'registration_number',
+  'document_url',
+  'document_type',
+  'stamped_date',
+  'principal_name',
+  'foreign_principal_observation_id',
+];
+
 async function readFilingsOf(
   registrations: string[]
 ): Promise<{ rows: RawDossierRow[]; coverage: CoverageState }> {
@@ -405,14 +414,7 @@ async function readFilingsOf(
       'fara_filings',
       'registration_number',
       registrations,
-      [
-        'registration_number',
-        'document_url',
-        'document_type',
-        'stamped_date',
-        'principal_name',
-        'foreign_principal_observation_id',
-      ]
+      FARA_FILING_COLUMNS
     );
   } catch (err) {
     logDegradedRead('foreignPrincipalDossier', 'fara_filings', err);

@@ -57,13 +57,15 @@ async function withAllEdges(entry: DirectoryEntry): Promise<DirectoryEntry> {
 
 const loadLists = (): Promise<PublishedDirectoryLists> => loadSiteFile('directory-lists');
 
-/** A committee is asked for by its code, and its relationships are filed under its directory ID. */
+/** Committees go by a code and agencies by an address, but both are filed under a directory ID. */
 async function findOwnEntries(keys: readonly string[]): Promise<DirectoryEntry[]> {
   if (keys.length === 0) return [];
   const wanted = new Set(keys.map((key) => key.trim().toLowerCase()));
-  const { committeeOrgIds } = await loadLists();
-  const committees = committeeOrgIds.flatMap(([code, orgId]) => (wanted.has(code) ? [orgId] : []));
-  const found = await Promise.all([...wanted, ...committees].map(findEntries));
+  const { committeeOrgIds, agencyOrgIds } = await loadLists();
+  const orgIds = [...committeeOrgIds, ...agencyOrgIds].flatMap(([key, orgId]) =>
+    wanted.has(key.toLowerCase()) ? [orgId] : []
+  );
+  const found = await Promise.all([...wanted, ...orgIds].map(findEntries));
   return Promise.all([...new Map(found.flat().map((entry) => [entry.id, entry])).values()].map(withAllEdges));
 }
 

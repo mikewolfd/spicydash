@@ -20,6 +20,7 @@ import { formatUsdCompact } from '../../../utils/formatters.ts';
 import { requireReadableSource, withAsOfDate, type RawDossierRow } from '../dossierHelpers.ts';
 import { readCompleteDossierTable, readRequiredDossierTable } from '../fullTableReads.ts';
 import { countCoverage, isUnreadCoverage, sumReported } from '../reportedValues.ts';
+import { readFecProfiles } from './fecProfiles.ts';
 import { buildSameNameChoicesDossier } from '../sameNameChoices.ts';
 import { fmtReportedUsd, unnamedRecord } from '../../reportedText.ts';
 
@@ -101,7 +102,7 @@ function buildFinanceSection(rows: RawDossierRow[], coverage?: CoverageState): C
         asOfDate: through || undefined,
         targetSectionId: 'pac-fec-finances',
         plainNote: 'Money the committee reported raising.',
-        stafferNote: 'fec_financial_profiles by entity_id (full table read).',
+        stafferNote: 'fec_financial_profiles by entity_id.',
       },
     ],
     ddkTables: [{ tableName: 'fec_financial_profiles', plainRole: 'FEC committee financial summary profiles' }],
@@ -237,15 +238,13 @@ export function transformPacCommitteeEnrichment(
 
 export async function enrichPacCommitteeDossier(opts: {
   name: string;
-  fecCommitteeId?: string;
+  fecCommitteeId: string;
 }): Promise<CommitteeEnrichment & { requireSources: () => void }> {
   const [spenders, profiles] = await Promise.all([
     readCompleteDossierTable('fec_outside_spending_spenders', [
       'spender_id', 'spender_name', 'candidate_id', 'candidate_name', 'support_oppose', 'total', 'source_cycle',
     ]),
-    readCompleteDossierTable('fec_financial_profiles', [
-      'entity_id', 'entity_name', 'source_cycle', 'period_end', 'receipts', 'disbursements', 'cash_on_hand', 'debts_owed',
-    ]),
+    readFecProfiles([opts.fecCommitteeId]),
   ]);
   return {
     ...transformPacCommitteeEnrichment(opts, spenders.rows, profiles.rows, profiles.coverage, spenders.coverage),

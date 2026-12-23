@@ -318,8 +318,8 @@ const RECORD_CASES: TruthCase[] = [
   },
   {
     covers: 'federal-rule',
-    what: 'Stakeholder meetings',
-    shown: recordFigure('federal-rule', 'Stakeholder meetings'),
+    what: 'Meetings with outside groups',
+    shown: recordFigure('federal-rule', 'Meetings with outside groups'),
     truth: rowsWhere('oira_meetings', 'rin', sampleRecord('federal-rule').key),
   },
   {
@@ -404,9 +404,11 @@ const DASHBOARD_CASES: TruthCase[] = [
     shown: dashboardFigure('awards-and-leases', 'Federal awards, past 12 months'),
     // P is a parent company with its subsidiaries, R a recipient that has neither. C repeats part of a P.
     truth: async (source) =>
-      (await source.rows('usaspending_recipients', ['recipient_level', 'total_award_amount']))
-        .filter((r) => ['P', 'R'].includes(asText(r.recipient_level)))
-        .reduce((sum, r) => sum + Number(r.total_award_amount), 0),
+      (
+        await source.select('usaspending_recipients', ['recipient_level', 'total_award_amount'], (r) =>
+          ['P', 'R'].includes(asText(r.recipient_level))
+        )
+      ).reduce((sum, r) => sum + Number(r.total_award_amount), 0),
   },
   { covers: 'awards-and-leases', what: 'GSA federal leases', shown: dashboardFigure('awards-and-leases', 'GSA federal leases'), truth: rowTotal('gsa_iolp_leases', 'source_record_id') },
   { covers: 'house-office-spending', what: 'House disclosures', shown: dashboardFigure('house-office-spending', 'House disclosures'), truth: rowTotal('house_disclosure_filings', 'filing_id') },

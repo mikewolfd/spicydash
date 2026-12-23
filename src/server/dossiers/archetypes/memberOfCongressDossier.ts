@@ -1,3 +1,4 @@
+import { readFecProfiles } from './fecProfiles.ts';
 import { formatRecordDate } from '../../../utils/recordDates.ts';
 import type { ArchetypeSpec } from '../../../data/archetypeRegistry.ts';
 import type { CoverageState } from '../../../types/coverage.ts';
@@ -591,13 +592,7 @@ async function loadCampaignMoney(rawFecIds: unknown): Promise<MemberCampaignMone
   );
   const committeeIds = principalCommitteeIds(candidates.rows);
   if (committeeIds.length === 0) return { tables: [], stats: [] };
-  const profiles = await readRowsForKeys(
-    'fec_financial_profiles',
-    'entity_id',
-    committeeIds,
-    ['entity_id', 'entity_kind', 'entity_name', 'source_cycle', 'receipts', 'disbursements', 'cash_on_hand', 'period_end'],
-    'The campaign finance totals could not be read right now.'
-  );
+  const profiles = await readFecProfiles(committeeIds);
   return buildMemberCampaignMoney(profiles.rows, profiles.coverage);
 }
 
