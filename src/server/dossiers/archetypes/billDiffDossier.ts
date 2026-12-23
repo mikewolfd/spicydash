@@ -28,7 +28,9 @@ import {
   stripDossierHtml,
   type RawDossierRow,
 } from '../dossierHelpers.ts';
+import { BILL_COSPONSOR_COLUMNS, buildBillCosponsors } from './billCosponsors.ts';
 import { readBillRowsComplete } from './billSourceReads.ts';
+import { BILL_VERSION_COLUMNS, buildBillTextVersions, type BillTextVersions } from './billTextVersions.ts';
 import { BILL_VOTE_COLUMNS, buildBillVotes, type BillVotes } from './billVotes.ts';
 
 const CONGRESS_BILL_TYPE_SLUGS: Record<string, string> = {
@@ -43,6 +45,13 @@ const CONGRESS_BILL_TYPE_SLUGS: Record<string, string> = {
 };
 
 const MAX_DISPLAYED_DIFF_ITEMS = 80;
+
+/** Parts of the page that have a table of their own and a figure at the top. */
+export interface BillDiffSections {
+  votes?: BillVotes;
+  cosponsors?: { rows: RawDossierRow[]; coverage: CoverageState };
+  textVersions?: BillTextVersions;
+}
 
 export interface BillDiffCoverageMeta {
   diffs: CoverageState;
@@ -353,20 +362,12 @@ function buildBillStats(params: {
       : coverageMeta?.actions.state === 'not_covered' || coverageMeta?.actions.state === 'failed'
         ? coverageMeta.actions
         : { state: 'confirmed_empty' };
-  const cosponsors = asOptionalNumber(matchedBill?.cosponsor_count);
 
   const stat = (coverage: CoverageState) => {
     const { displayValue, scopeNote } = formatCoverageStatDisplay(coverage);
     return { value: displayValue, scopeNote, coverage };
   };
   return [
-    {
-      label: 'Version comparisons',
-      ...stat(diffsCoverage),
-      targetSectionId: matchedDiffs.length > 0 ? 'bill-version-diffs' : undefined,
-      plainNote: 'Published text transitions compared section-by-section.',
-      stafferNote: 'section_diffs by bill_id (row-group filtered full read).',
-    },
     {
       label: matchedDiffs.length > 0 ? sectionChanges.label : 'Changed sections',
       ...stat(changesCoverage),
@@ -377,24 +378,18 @@ function buildBillStats(params: {
           : 'Sections added, modified, or removed between versions.',
       stafferNote: 'Added, modified and removed counts from section_diffs.',
     },
-    billSubjects.length > 0
-      ? {
-          label: 'Policy subjects',
-          value: billSubjects.length.toLocaleString('en-US'),
-          coverage: { state: 'complete' as const, count: billSubjects.length },
-          targetSectionId: 'bill-subjects',
-          plainNote: 'CRS legislative subject tags mapped to this bill.',
-          stafferNote: 'bill_subjects by bill_id (row-group filtered full read).',
-        }
-      : {
-          label: 'Cosponsors',
-          value: cosponsors === null ? 'Not reported' : cosponsors.toLocaleString('en-US'),
-          ...(cosponsors === null
-            ? {}
-            : { coverage: { state: 'complete' as const, count: cosponsors } }),
-          plainNote: 'Lawmakers signed on as cosponsors.',
-          stafferNote: 'congress_bills.cosponsor_count.',
-        },
+    ...(billSubjects.length > 0
+      ? [
+          {
+            label: 'Policy subjects',
+            value: billSubjects.length.toLocaleString('en-US'),
+            coverage: { state: 'complete' as const, count: billSubjects.length },
+            targetSectionId: 'bill-subjects',
+            plainNote: 'CRS legislative subject tags mapped to this bill.',
+            stafferNote: 'bill_subjects by bill_id (row-group filtered full read).',
+          },
+        ]
+      : []),
     {
       label: 'Recorded actions',
       ...stat(actionsCoverage),
@@ -422,7 +417,7 @@ export function transformBillDiffDossier(
   committeeRows: RawDossierRow[],
   diffItemRows: RawDossierRow[],
   coverageMeta?: BillDiffCoverageMeta,
-  votes?: BillVotes
+  sections: BillDiffSections = {}
 ): LiveArchetypeDossier {
   const modernMatch = billId.match(/^(\d+)-([a-z]+)-(\d+)$/i);
   const legacyMatch = billId.match(/^([a-z]+)(\d+)-(\d+)$/i);
@@ -465,8 +460,14 @@ export function transformBillDiffDossier(
       ? `https://www.congress.gov/bill/${formatOrdinal(billCongress)}-congress/${CONGRESS_BILL_TYPE_SLUGS[billType]}/${billNum}`
       : undefined;
 
+  const { votes, textVersions } = sections;
+  const cosponsors = buildBillCosponsors(
+    sections.cosponsors?.rows ?? [],
+    sections.cosponsors?.coverage,
+    asOptionalNumber(matchedBill?.cosponsor_count)
+  );
   const tables = [
-    ...(votes?.table ? [votes.table] : []),
+    ...[votes?.table, cosponsors.table, textVersions?.table].filter((t) => t !== undefined),
     ...buildBillDiffTables(
       matchedDiffs,
       diffItems,
@@ -530,6 +531,8 @@ export function transformBillDiffDossier(
     ],
     stats: [
       ...(votes ? [votes.stat] : []),
+      cosponsors.stat,
+      ...(textVersions ? [textVersions.stat] : []),
       ...buildBillStats({
         matchedBill,
         matchedDiffs,
@@ -547,6 +550,8 @@ export function transformBillDiffDossier(
         ? [{ tableName: 'bill_subjects', plainRole: 'CRS legislative subject tags for this bill', filterHint: `bill_id = '${billId}'` }]
         : []),
       { tableName: 'roll_call_votes', plainRole: 'House and Senate votes where each member’s position was recorded', filterHint: `bill_id = '${billId}'` },
+      { tableName: 'bill_cosponsors', plainRole: 'Members who cosponsored this bill', filterHint: `bill_id = '${billId}'` },
+      { tableName: 'bill_versions', plainRole: 'Published texts of this bill', filterHint: `bill_id = '${billId}'` },
       { tableName: 'bill_actions', plainRole: 'Legislative actions recorded for this bill', filterHint: `bill_id = '${billId}'` },
       { tableName: 'section_diffs', plainRole: 'Version-to-version bill section diff counts', filterHint: `bill_id = '${billId}'` },
       { tableName: 'section_diff_items', plainRole: 'Section-level bill text changes and dollar-amount flags', filterHint: `bill_id = '${billId}'` },
@@ -625,7 +630,17 @@ export async function buildBillDiffDossier(
     'item_count',
   ];
 
-  const [billsRes, diffsRes, subjectsRes, actionsRes, committeesRes, diffItemsRes, votesRes] = await Promise.all([
+  const [
+    billsRes,
+    diffsRes,
+    subjectsRes,
+    actionsRes,
+    committeesRes,
+    diffItemsRes,
+    votesRes,
+    cosponsorsRes,
+    versionsRes,
+  ] = await Promise.all([
     readBillRowsComplete(manifest, 'congress_bills', candidateKeys, billCols, congressNum),
     readBillRowsComplete(manifest, 'section_diffs', candidateKeys, diffCols, congressNum),
     readBillRowsComplete(manifest, 'bill_subjects', candidateKeys, ['bill_id', 'subjects'], congressNum),
@@ -651,6 +666,8 @@ export async function buildBillDiffDossier(
       congressNum
     ),
     readBillRowsComplete(manifest, 'roll_call_votes', candidateKeys, BILL_VOTE_COLUMNS, congressNum),
+    readBillRowsComplete(manifest, 'bill_cosponsors', candidateKeys, BILL_COSPONSOR_COLUMNS, congressNum),
+    readBillRowsComplete(manifest, 'bill_versions', candidateKeys, BILL_VERSION_COLUMNS, congressNum),
   ]);
 
   const { matchedBill, matchedDiffs, matchedSubjectRow, billSubjects } = matchBillRecordAndSubjects(
@@ -688,6 +705,10 @@ export async function buildBillDiffDossier(
       committees: committeesRes.coverage,
       diffItems: diffItemsRes.coverage,
     },
-    buildBillVotes(votesRes.rows, votesRes.coverage)
+    {
+      votes: buildBillVotes(votesRes.rows, votesRes.coverage),
+      cosponsors: cosponsorsRes,
+      textVersions: buildBillTextVersions(versionsRes.rows, versionsRes.coverage),
+    }
   );
 }

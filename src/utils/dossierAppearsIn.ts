@@ -44,7 +44,9 @@ export interface DashboardTarget {
 export const DASHBOARD_BY_SOURCE_TABLE: Readonly<Record<string, DashboardTarget | null>> = {
   'atlas-concepts': { slug: 'policy-topic-vocabularies', openWith: 'browse' },
   bill_actions: { slug: 'bill-version-changes', tab: 'bills', openWith: 'browse' },
+  bill_cosponsors: null,
   bill_subjects: { slug: 'bill-version-changes', tab: 'bills', openWith: 'browse' },
+  bill_versions: null,
   census_acs_congressional_district_observations: null,
   cms_medicare_provider: { slug: 'clinician-industry-payments', tab: 'providers', openWith: 'name' },
   cms_open_payments_summaries: { slug: 'clinician-industry-payments', tab: 'payments', openWith: 'name' },
