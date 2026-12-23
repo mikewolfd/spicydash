@@ -26,6 +26,8 @@ import { DossierHeader } from './archetype/DossierHeader';
 import { DossierLineageSection } from './archetype/DossierLineageAndPaths';
 import { DossierRelationshipsSection } from './archetype/DossierRelationshipsSection';
 import { DossierStatsStrip } from './archetype/DossierStatsStrip';
+import { RecordCharts } from './archetype/RecordCharts';
+import { buildRecordCharts } from './archetype/buildRecordCharts';
 import { MEMBER_VOTES_SECTION_ID, MemberVotesSection } from './archetype/MemberVotesSection';
 import { ConnectionTracerBlock } from './blocks/ConnectionTracerBlock';
 import { ExecutiveOrderDocumentBlock } from './blocks/ExecutiveOrderDocumentBlock';
@@ -33,6 +35,7 @@ import { NotFoundView } from './NotFoundView';
 import { AsyncState } from './ui/AsyncState';
 import { Button } from './ui/Button';
 import { Card } from './ui/Card';
+import { SelectField } from './ui/ControlRow';
 import { NextQuestions } from './ui/NextQuestions';
 import { GlossaryPageProvider } from './ui/TermDef';
 
@@ -74,30 +77,53 @@ function ProfileSectionToc({
   onToggleAll,
 }: ProfileSectionTocProps) {
   if (tocItems.length <= 2) return null;
+  const openItem = (id: string) => {
+    onOpenItem(id);
+    requestAnimationFrame(() => jumpToSectionById(id));
+  };
   return (
     <nav
       aria-label="Jump to section"
-      className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-line bg-subtle px-4 py-2 text-xs"
+      className="flex flex-col sm:flex-row sm:items-start justify-between gap-x-6 gap-y-3 border-y border-line py-3"
     >
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <span className="font-semibold text-ink-secondary">Sections:</span>
+      <div className="sm:hidden">
+        <label htmlFor="profile-section-select" className="text-xs font-semibold text-ink-secondary">
+          On this page
+        </label>
+        <SelectField
+          id="profile-section-select"
+          value=""
+          onChange={(e) => openItem(e.target.value)}
+          className="mt-1 w-full"
+        >
+          <option value="" disabled>
+            Go to one of {tocItems.length} sections
+          </option>
+          {tocItems.map((item) => (
+            <option key={item.id} value={item.id}>
+              {item.label}
+            </option>
+          ))}
+        </SelectField>
+      </div>
+      <div className="hidden sm:flex flex-wrap items-center gap-x-5 gap-y-1 text-sm">
+        <span className="font-semibold text-ink">On this page</span>
         {tocItems.map((item) => (
           <a
             key={item.id}
             href={`#${item.id}`}
             onClick={(e) => {
               e.preventDefault();
-              onOpenItem(item.id);
-              requestAnimationFrame(() => jumpToSectionById(item.id));
+              openItem(item.id);
             }}
-            className="inline-flex min-h-11 sm:min-h-6 items-center px-1.5 sm:px-1 text-link underline underline-offset-2 decoration-line hover:decoration-accent-line"
+            className="inline-flex min-h-7 items-center text-link underline-offset-2 hover:underline"
           >
             {item.label}
           </a>
         ))}
       </div>
       {collapsedCount > 0 && (
-        <Button variant="secondary" size="compact" onClick={onToggleAll}>
+        <Button variant="secondary" size="compact" className="shrink-0" onClick={onToggleAll}>
           {openAllSections
             ? 'Collapse extra sections'
             : `Open all sections (${collapsedCount} more)`}
@@ -462,54 +488,49 @@ function ProfileAppearsInSection({ dossier }: { dossier: LiveArchetypeDossier })
   if (appearsIn.length === 0 && topics.length === 0) return null;
   return (
     <section
-      aria-labelledby="profile-appears-in-heading"
       data-testid="profile-appears-in"
-      className="mt-8 rounded-lg border border-line bg-card p-5 space-y-4"
+      aria-labelledby="profile-appears-in-heading"
+      className="mt-8"
     >
-      <div>
-        <h2
-          id="profile-appears-in-heading"
-          className="text-base font-semibold text-ink"
-        >
-          Appears in
-        </h2>
-        <p className="mt-0.5 text-xs text-ink-secondary">
+      <Card>
+        <h2 id="profile-appears-in-heading" className="font-editorial text-xl font-semibold text-ink">Appears in</h2>
+        <p className="mt-1 text-sm text-ink-secondary">
           Dashboards and policy topics linked to {formatDisplayRecordTitle(dossier.title)}.
         </p>
-      </div>
-      {appearsIn.length > 0 && (
-        <ul className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-          {appearsIn.map((item) => (
-            <li key={item.slug}>
+        {appearsIn.length > 0 && (
+          <ul className="mt-3 grid grid-cols-1 gap-x-8 md:grid-cols-2">
+            {appearsIn.map((item) => (
+              <li key={item.slug} className="border-t border-line-subtle">
+                <a
+                  href={item.href}
+                  className="group flex min-h-11 items-baseline justify-between gap-3 py-2.5 text-sm"
+                >
+                  <span className="min-w-0 font-medium text-link underline-offset-2 group-hover:underline">
+                    {item.title}
+                  </span>
+                  <span className="shrink-0 text-xs text-ink-secondary tabular-nums">
+                    {item.countLabel}
+                  </span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        )}
+        {topics.length > 0 && (
+          <div className="mt-1 flex flex-wrap items-center gap-2 border-t border-line-subtle pt-3">
+            <span className="text-xs font-medium text-ink-secondary">Policy topics:</span>
+            {topics.map((t) => (
               <a
-                href={item.href}
-                className="flex h-full min-h-11 items-center justify-between gap-3 rounded-md border border-line bg-subtle px-3 py-2.5 text-sm transition-colors hover:border-accent-line hover:bg-card"
+                key={t.slug}
+                href={t.href}
+                className="inline-flex min-h-11 sm:min-h-8 items-center rounded-md bg-subtle px-2.5 text-xs font-medium text-link hover:bg-tint hover:underline"
               >
-                <span className="font-medium text-link hover:underline min-w-0 truncate">
-                  {item.title}
-                </span>
-                <span className="shrink-0 text-xs font-medium text-ink-secondary tabular-nums">
-                  {item.countLabel}
-                </span>
+                {t.name}
               </a>
-            </li>
-          ))}
-        </ul>
-      )}
-      {topics.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-line">
-          <span className="text-xs font-medium text-ink-secondary">Policy topics:</span>
-          {topics.map((t) => (
-            <a
-              key={t.slug}
-              href={t.href}
-              className="inline-flex min-h-11 sm:min-h-8 items-center rounded-md border border-line bg-subtle px-2.5 text-xs font-medium text-link hover:border-accent-line hover:underline"
-            >
-              {t.name}
-            </a>
-          ))}
-        </div>
-      )}
+            ))}
+          </div>
+        )}
+      </Card>
     </section>
   );
 }
@@ -564,6 +585,8 @@ function DossierEvidenceBlocks({
         dataDateLabel={savedDataLabel}
         onJumpToRelationships={(filterRole) => state.resetRelationshipFilters(filterRole)}
       />
+
+      <RecordCharts charts={buildRecordCharts(dossier, state.roleFilterOptions)} />
 
       <ProfileSectionToc
         tocItems={tocItems}

@@ -153,7 +153,7 @@ function HomeDashboardsGroupFilter({
         </div>
         <span
           data-testid="home-dashboard-count"
-          className="min-w-0 text-xs text-ink-muted tabular-nums whitespace-nowrap"
+          className="shrink-0 text-xs text-ink-muted tabular-nums whitespace-nowrap"
         >
           {dashboardCountLabel}
         </span>
@@ -233,7 +233,7 @@ export function HomeDashboardsSection({
     <section
       id="explore-dashboards"
       aria-labelledby="dashboards-heading"
-      className="scroll-mt-24 border-t border-line pt-8 sm:pt-10"
+      className="scroll-mt-24 mt-12 sm:mt-14 border-t border-line pt-8 sm:pt-10"
     >
       <div className="mb-5 flex flex-col lg:flex-row lg:items-end justify-between gap-4">
         <div className="max-w-xl">
@@ -354,7 +354,7 @@ export function HomeDashboardsSection({
           href="#/dashboards"
           className="inline-flex min-h-11 sm:min-h-9 items-center text-sm font-semibold text-link hover:underline underline-offset-2"
         >
-          Browse all {DASHBOARD_CATALOG_26.length} dashboards by group →
+          See them by group →
         </a>
       </div>
     </section>

@@ -21,12 +21,13 @@ interface ProportionalBarBlockProps {
 export function ProportionalBarBlock({
   title,
   note,
-  items,
+  items: unsortedItems,
   barColor = 'var(--color-chart-1)',
   dataDateLabel,
 }: ProportionalBarBlockProps) {
   const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
   const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const items = [...unsortedItems].sort((a, b) => b.amountUsd - a.amountUsd);
   if (items.length === 0) return null;
 
   // Shares cannot show which way an amount runs, so any negative switches to the amount scale.

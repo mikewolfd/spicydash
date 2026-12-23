@@ -64,6 +64,12 @@ export function DataTableCell({
         ? null
         : officialLinkFor(row, col, val, linkKnownIdColumns);
 
+  const subtext = cellSubtext ? (
+    <span className="mt-0.5 block font-sans text-xs font-normal leading-snug text-ink-muted whitespace-normal">
+      {cellSubtext}
+    </span>
+  ) : null;
+
   return (
     <>
       <div
@@ -75,6 +81,7 @@ export function DataTableCell({
           <CellSourceToggle
             link={sourceLink}
             val={val}
+            subtext={subtext}
             mono={col.mono}
             rowContext={rowContextFor(row, col.key)}
             rowNumber={rowNumber}
@@ -91,11 +98,7 @@ export function DataTableCell({
           />
         )}
       </div>
-      {cellSubtext && (
-        <div className="mt-0.5 font-sans text-xs font-normal leading-snug text-ink-muted whitespace-normal">
-          {cellSubtext}
-        </div>
-      )}
+      {!sourceLink && subtext}
     </>
   );
 }

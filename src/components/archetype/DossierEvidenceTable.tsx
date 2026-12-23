@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useIsPhone } from '../../hooks/useMediaQuery';
 import {
   makeWidgetParamPrefix,
@@ -82,12 +82,24 @@ function renderEvidenceCellContent(
   rowEoNum: string,
   rowNumber: number
 ) {
+  const cellSubtext = row.cellSubtext?.[col.key];
+  const subtext = cellSubtext ? (
+    <span className="mt-0.5 block font-sans text-xs font-normal leading-snug text-ink-secondary whitespace-normal line-clamp-2">
+      {cellSubtext}
+    </span>
+  ) : null;
+  const withSubtext = (content: ReactNode) => (
+    <>
+      {content}
+      {subtext}
+    </>
+  );
   const val = row.cells[col.key] ?? '';
   const cellDestination = row.cellDestinations?.[col.key];
   const isEoTitleCell = isEoTable && col.key === 'title' && Boolean(rowEoNum);
 
   if (cellDestination && cellDestination.kind !== 'external') {
-    return (
+    return withSubtext(
       <ActionDestination
         destination={cellDestination}
         text={val}
@@ -101,10 +113,10 @@ function renderEvidenceCellContent(
     tbl.id === 'agency-subagencies' ||
     tbl.id.endsWith('-names')
   ) {
-    return <span>{val}</span>;
+    return withSubtext(<span>{val}</span>);
   }
   if (isEoTitleCell) {
-    return (
+    return withSubtext(
       <CivicLink
         text={val}
         explicitArchetype="executive-order"
@@ -146,10 +158,11 @@ function renderEvidenceCellContent(
         mono={col.mono}
         rowContext={contextVal}
         rowNumber={rowNumber}
+        subtext={subtext}
       />
     );
   }
-  return (
+  return withSubtext(
     <CivicLink
       text={val}
       colKey={col.key}
@@ -306,7 +319,6 @@ export function DossierEvidenceTable({
             hasValue: (row) => Boolean(row.cells[col.key] || row.cellSubtext?.[col.key]),
             renderCell: (row, rowIdx) => {
               const val = row.cells[col.key] ?? '';
-              const cellSubtext = row.cellSubtext?.[col.key];
               const isConflictCell =
                 col.key === 'flag' &&
                 /(?:conflict|disagree)/i.test(val);
@@ -316,11 +328,6 @@ export function DossierEvidenceTable({
               return (
                 <div className={isConflictCell ? 'font-medium text-info-ink' : ''}>
                   {renderEvidenceCellContent(tbl, row, col, isEoTable, rowEoNum, rowIdx + 1)}
-                  {cellSubtext && (
-                    <div className="mt-1 font-sans text-xs font-normal leading-snug text-ink-secondary whitespace-normal line-clamp-2">
-                      {cellSubtext}
-                    </div>
-                  )}
                 </div>
               );
             },

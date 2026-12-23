@@ -191,7 +191,7 @@ describe('attaching relationships to a specialized profile', () => {
 
 it('a missing record tells the reader what to do next', () => {
   const missing = buildNotFoundDossier(specOf('foreign-principal'), 'Huawey', 'legal');
-  assert.match(missing.plainSummary, /no foreign principal for “Huawey”.*search by name/i);
+  assert.match(missing.plainSummary, /no foreign client or U\.S\. agent for “Huawey”.*search by name/i);
   assert.equal(missing.suggestedSearchQuery, 'Huawey');
   assert.doesNotMatch(missing.plainSummary, /catalog|snapshot|loaded/i);
 });

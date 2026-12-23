@@ -313,7 +313,7 @@ function TopicsTopChart({
                 href={`#/topic/${encodeURIComponent(topic.slug)}`}
                 className="group flex min-h-11 sm:min-h-6 flex-wrap items-center content-center justify-between gap-x-3 sm:flex-nowrap sm:gap-4 rounded-sm py-1 hover:bg-subtle px-1 -mx-1"
               >
-                <span className="min-w-0 flex-1 sm:w-56 sm:flex-none text-sm font-medium text-ink group-hover:text-link group-hover:underline truncate">
+                <span className="min-w-0 flex-1 sm:w-56 sm:flex-none text-sm font-medium text-ink group-hover:text-link group-hover:underline sm:truncate">
                   {topic.name}
                 </span>
                 <span

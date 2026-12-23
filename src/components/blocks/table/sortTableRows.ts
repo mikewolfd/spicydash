@@ -13,7 +13,7 @@ const SCALE: Record<string, number> = { k: 1e3, m: 1e6, b: 1e9, t: 1e12 };
 type SortKey = number | string | null;
 type CellReader = (text: string) => number | null;
 
-function readNumberCell(text: string): number | null {
+export function readNumberCell(text: string): number | null {
   const m = text.match(NUMBER_CELL_RE);
   if (!m) return null;
   const magnitude = Number(m[3].replace(/,/g, '')) * (m[4] ? SCALE[m[4].toLowerCase()] : 1);

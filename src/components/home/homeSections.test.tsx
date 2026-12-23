@@ -158,14 +158,12 @@ describe('Home sections', () => {
     uninstallTestDom();
   });
 
-  it('leads a dashboard card with its computed finding, above the description', async () => {
+  it('shows the computed finding on a dashboard card in place of the general description', async () => {
     const { container } = await renderDashboards([BUDGET_INSIGHT]);
     const card = container.querySelector('a[href="#/dashboard/federal-budget"]');
     const text = card?.textContent ?? '';
-    const finding = text.indexOf('FY 2025 federal spending totaled $7.01T');
-    const description = text.indexOf('See how much the federal government');
-    assert.ok(finding >= 0, 'the finding is on the card');
-    assert.ok(description > finding, 'the description comes after the finding');
+    assert.match(text, /FY 2025 federal spending totaled \$7\.01T/);
+    assert.doesNotMatch(text, /See how much the federal government/);
   });
 
   it('shows no finding on cards whose data has not loaded', async () => {

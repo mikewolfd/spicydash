@@ -58,14 +58,14 @@ export function SearchDashboardsSection({
               e.preventDefault();
               onOpenTopic(topic);
             }}
-            className="group flex items-center justify-between gap-4 rounded-lg border border-line bg-card p-4 text-left transition-colors hover:border-accent-line hover:bg-subtle"
+            className="group flex items-start justify-between gap-4 rounded-lg border border-line bg-card p-4 text-left transition-colors hover:border-accent-line hover:bg-subtle"
           >
             <div className="min-w-0">
               <div className="inline-flex items-center gap-1.5 text-xs text-ink-secondary">
                 <TopicIcon className="h-4 w-4 shrink-0" aria-hidden="true" />
                 <span className="font-semibold">Policy topic</span>
               </div>
-              <div className="mt-1.5 font-editorial text-xl text-ink underline decoration-accent-line underline-offset-2 group-hover:text-link">
+              <div className="mt-1.5 font-editorial text-xl text-ink decoration-accent-line underline-offset-2 group-hover:text-link group-hover:underline">
                 {topic.name}
               </div>
               <div className="mt-0.5 text-xs text-ink-secondary">
@@ -91,7 +91,7 @@ export function SearchDashboardsSection({
                 e.preventDefault();
                 onOpenInsight(insight);
               }}
-              className="group flex items-center justify-between gap-4 rounded-lg border border-line bg-card p-4 text-left transition-colors hover:border-accent-line hover:bg-subtle"
+              className="group flex items-start justify-between gap-4 rounded-lg border border-line bg-card p-4 text-left transition-colors hover:border-accent-line hover:bg-subtle"
             >
               <div className="min-w-0">
                 <div className="inline-flex items-center gap-1.5 text-xs text-ink-secondary min-w-0 max-w-full">
@@ -100,7 +100,7 @@ export function SearchDashboardsSection({
                     Dashboard · {insight.kicker}
                   </span>
                 </div>
-                <div className="mt-1.5 font-editorial text-xl text-ink underline decoration-accent-line underline-offset-2 group-hover:text-link">
+                <div className="mt-1.5 font-editorial text-xl text-ink decoration-accent-line underline-offset-2 group-hover:text-link group-hover:underline">
                   {insight.title}
                 </div>
                 <CardInsight

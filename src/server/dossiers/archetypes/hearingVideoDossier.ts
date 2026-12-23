@@ -111,7 +111,8 @@ export function transformHearingVideoDossier(
   const congress = describeCongress(matched.congress);
   const held = formatIsoDate(matched.held_date);
   const published = formatIsoDate(matched.date_issued);
-  const body = s(matched.body_text);
+  // The printed text draws rules out of repeated characters, which read as noise on a page
+  const body = s(matched.body_text).replace(/\s*([=_*~-])\1{3,}\s*/g, ' ').trim();
   const wordCount = body ? body.split(' ').length : 0;
   const witnesses = listWitnesses(matched.witnesses);
   const govInfoUrl = `https://www.govinfo.gov/app/details/${encodeURIComponent(packageId)}`;

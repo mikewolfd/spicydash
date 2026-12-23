@@ -133,10 +133,8 @@ export function ChartFrame({
           role="region"
           aria-label={ariaLabel}
           tabIndex={0}
-          className={`w-full overflow-x-auto rounded-lg border bg-paper p-2 sm:p-3 ${
-            canScrollRight
-              ? 'border-line border-r-2 border-r-line-strong'
-              : 'border-line'
+          className={`w-full overflow-x-auto ${
+            canScrollRight ? 'border-r-2 border-r-line-strong' : ''
           }`}
         >
           {children}
