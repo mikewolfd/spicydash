@@ -260,7 +260,6 @@ export function transformContractingAtlas(
     cardSummary: ranking
       ? `${headline}. ${leaseSentence}`
       : `${oneAgencyOnly} ${agencySentence} ${leaseSentence}`,
-    whyItMatters: ranking ? '' : oneAgencyOnly,
     takeaways: [],
     stats: ranking
       ? [...awardRecipientStats(ranking), leaseStat(lease), ...agencyStats(totals, agency)]

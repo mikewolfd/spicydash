@@ -1,6 +1,5 @@
 import { getDashboardCatalogEntry } from '../data/dashboardCatalog.ts';
 import type { LiveArchetypeDossier } from '../types/entities.ts';
-import type { EntityArchetypeId } from '../types/navigation.ts';
 import { buildDestinationHref } from './destinationModel.ts';
 import { parseDistrictCode } from './districtParser.ts';
 import { isExcludedPolicyAreaLabel, toPolicyAreaSlug } from './topicSlug.ts';
@@ -25,8 +24,8 @@ export interface ProfilePolicyTopicLink {
  * How the link opens the dashboard:
  * - `name`: search for the profile's name, where the rows carry it and the dashboard reads them all;
  * - `state`: filter to the place's state;
- * - `browse`: no search, because the dashboard reads only part of the table or its rows do not
- *   carry the name, so a name search could come back empty.
+ * - `browse`: no link, because the dashboard reads only part of the table or its rows do not
+ *   carry the name, so it could not open on this record.
  */
 type OpenWith = 'name' | 'state' | 'browse';
 
@@ -126,7 +125,7 @@ function openDashboard(target: DashboardTarget, dossier: LiveArchetypeDossier): 
     insightId: target.slug,
     explorer: hasSearchState ? { query, filter: state?.stateAbbr ?? 'all', tab: target.tab } : undefined,
   });
-  const label = state ? `Browse ${state.stateName}` : query ? 'Search this name' : 'Browse';
+  const label = state ? `See ${state.stateName}` : 'Search this name';
   return { href: href ?? `#/dashboard/${target.slug}`, label };
 }
 
@@ -136,7 +135,8 @@ function countRecordsByDashboardTab(
 ): Array<{ target: DashboardTarget; count: number }> {
   const byTab = new Map<string, { target: DashboardTarget; count: number }>();
   const add = (target: DashboardTarget | null | undefined, count: number) => {
-    if (!target || count <= 0) return;
+    // A dashboard that cannot open on this record would drop the reader at the start of a long list
+    if (!target || target.openWith === 'browse' || count <= 0) return;
     const key = `${target.slug}|${target.tab ?? ''}`;
     const entry = byTab.get(key);
     if (entry) entry.count += count;
@@ -181,22 +181,10 @@ export function buildDossierAppearsIn(dossier: LiveArchetypeDossier): AppearsInI
     });
 }
 
-/** Record types that fall under one Congressional Research Service policy area by definition. */
-const POLICY_AREA_BY_RECORD_TYPE: Partial<Record<EntityArchetypeId, string>> = {
-  court: 'Law',
-  'court-case': 'Law',
-  'federal-judge': 'Law',
-  'hospital-research': 'Health',
-  'healthcare-provider': 'Health',
-  'foreign-principal': 'International Affairs',
-  'pac-committee': 'Government Operations and Politics',
-  'nonprofit-527': 'Government Operations and Politics',
-};
-
 /**
  * Policy topics for a profile, taken from the policy area the Congressional Research Service
- * assigned to the record's own bills, or from what the record type is. Returns nothing when
- * neither says so; words in a name or summary are never used.
+ * assigned to the record's own bills. Returns nothing when no bill says so: what kind of record
+ * this is, or a word in its name, says nothing about its subject.
  */
 export function buildDossierPolicyTopics(
   dossier: LiveArchetypeDossier
@@ -215,7 +203,6 @@ export function buildDossierPolicyTopics(
     if (table.sourceTable !== 'congress_bills') continue;
     for (const row of table.rows) add(row.cells.policy);
   }
-  if (counts.size === 0) add(POLICY_AREA_BY_RECORD_TYPE[dossier.archetype]);
 
   return [...counts.entries()]
     .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))

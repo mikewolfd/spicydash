@@ -138,7 +138,7 @@ These 46 queries are the first cases in `npm run check:search`; more were added 
 | 18 | `enviroment` | Typo | Suggests **Environment** → **Environmental Protection** topic | UX-07 |
 | 19 | `infrastucture` | Typo | Suggests **Infrastructure** → **Infrastructure Investment and Jobs Act** | UX-07 |
 | 20 | `pfiezer` | Typo | Suggests **Pfizer** → **Pfizer Inc.** | UX-07 |
-| 21 | `bidget` | Typo | Suggests **Budget** → **Federal budget, debt, and CBO history** dashboard | UX-07 |
+| 21 | `bidget` | Typo | Suggests **Budget** → **Federal budget, deficit and debt** dashboard | UX-07 |
 | 22 | `infrastructure bill` | Nickname | **Infrastructure Investment and Jobs Act** (`117-hr-3684`) (never Coast Guard audit) | Defect 4, UX-08 |
 | 23 | `boeing contracts` | Entity + intent | **Boeing** corporate profile with direct link to federal contracts/awards | Defect 4, UX-08 |
 | 24 | `roe v wade` | Case nickname | **Roe v. Wade** case profile if in SCDB source, OR explicit not-covered state explaining court coverage (never a PAC as #1) | Defect 4, UX-08 |
@@ -158,8 +158,8 @@ These 46 queries are the first cases in `npm run check:search`; more were added 
 | 38 | `charles grassley` | Legislator | **Chuck / Charles Grassley** (Member of Congress) | UX-05 |
 | 39 | `nancy pelosi` | Legislator | **Nancy Pelosi** (Member of Congress) | UX-05 |
 | 40 | `mike johnson` | Legislator | **Mike Johnson** (Member of Congress, disambiguated from other Mike Johnsons) | UX-09 |
-| 41 | `lobbying disclosures` | Dashboard intent | **Lobbying, outside spending, and FEC legal matters** dashboard | UX-05, UX-08 |
-| 42 | `federal budget` | Dashboard intent | **Federal budget, debt, and CBO history** dashboard | UX-05, UX-08 |
+| 41 | `lobbying disclosures` | Dashboard intent | **Lobbying, outside election spending and FEC cases** dashboard | UX-05, UX-08 |
+| 42 | `federal budget` | Dashboard intent | **Federal budget, deficit and debt** dashboard | UX-05, UX-08 |
 | 43 | `20001` | Unsupported (ZIP) | Explicit guidance: `"ZIP codes aren't searchable yet. Try a bill number, agency, organization name, or policy topic."` + examples | Defect 4, UX-02, UX-11 |
 | 44 | `nope-zz` | Zero results | Honest zero-results message with clickable search examples (no broken/empty state) | UX-11 |
 | 45 | `   ` (whitespace) | Empty query | Prompt to enter a name, bill number, topic, or ID; document title is `"Search · CivicLedger"` (never `"Results for"`) | Defect 14, UX-11 |

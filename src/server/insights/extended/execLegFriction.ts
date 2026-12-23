@@ -147,7 +147,7 @@ export function transformExecLegFriction(
   const latestPublished = formatIsoDate(latest?.publication_date);
   const top = presidents[0];
   const headline = top
-    ? `${top.name} signed ${top.orders.toLocaleString('en-US')} of the ${orderCount.toLocaleString('en-US')} executive orders on record${firstSigned ? ` since ${formatUtcShortDate(firstSigned)}` : ''}`
+    ? `${top.name} has signed ${top.orders.toLocaleString('en-US')} of the ${orderCount.toLocaleString('en-US')} executive orders published since ${firstSigned ? formatUtcShortDate(firstSigned) : 'records began'}, more than any other president in that time`
     : `${orderCount.toLocaleString('en-US')} executive orders are on record`;
 
   const latestOrder: KeyedStat = {
@@ -167,8 +167,6 @@ export function transformExecLegFriction(
     dataSource: 'live',
     cardHeadline: headline,
     cardSummary: `${headline}. The data also holds ${sapCount.toLocaleString('en-US')} White House statements on bills in Congress.`,
-    whyItMatters:
-      'Presidents serve different lengths of time, so a higher count does not mean a faster pace.',
     takeaways: latestTitle ? [`The newest order, EO ${str(latest?.executive_order_number)}, is titled “${latestTitle}”.`] : [],
     stats: [
       countStat({

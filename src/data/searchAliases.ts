@@ -417,7 +417,7 @@ export const SEARCH_ALIASES: readonly SearchAliasEntry[] = [
     targets: [
       {
         query: 'Economics and Public Finance',
-        preferredTitle: 'Federal budget, debt, and CBO history',
+        preferredTitle: 'Federal budget, deficit and debt',
         insightId: 'federal-budget',
         topicId: 'economics-and-public-finance',
         sourceNote: 'CBO historical outlays, revenues, deficits, and debt.',
@@ -430,7 +430,7 @@ export const SEARCH_ALIASES: readonly SearchAliasEntry[] = [
     targets: [
       {
         query: 'Lobbying filings and FEC outside spending',
-        preferredTitle: 'Lobbying, outside spending, and FEC legal matters',
+        preferredTitle: 'Lobbying, outside election spending and FEC cases',
         insightId: 'lobbying-and-outside-spending',
         sourceNote: 'Senate LDA filings and FEC outside spending.',
       },

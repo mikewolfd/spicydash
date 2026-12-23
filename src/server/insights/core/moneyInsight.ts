@@ -79,7 +79,7 @@ function lobbyingStats(lobby: LobbyingMetrics): KeyStat[] {
   const unresolved = lobby.unresolvedProfilesCount.toLocaleString('en-US');
   const excluded =
     lobby.unresolvedProfilesCount > 0
-      ? ` (${unresolved} unresolved excluded: the original is missing or versions conflict)`
+      ? `. Left out: ${unresolved} reports whose original is missing or whose versions disagree`
       : '';
   const stats: KeyStat[] = [];
   if (lobby.totalInHouseExpensesUsd > 0) {
@@ -162,11 +162,9 @@ function moneyHeadline({ lobby, tracked, national }: MoneyFigures, fallback: str
   const expenses = formatUsdCompact(lobby.totalInHouseExpensesUsd);
   const income = formatUsdCompact(lobby.totalFirmIncomeUsd);
   const period = lobbyingPeriod(lobby);
-  if (lobby.totalInHouseExpensesUsd > 0 && lobby.totalFirmIncomeUsd > 0) {
-    return `Organizations reported ${expenses} in lobbying costs in ${period}, and lobbying firms reported ${income} in client income`;
-  }
   if (lobby.totalInHouseExpensesUsd > 0) {
-    return `Organizations reported ${expenses} in lobbying costs in ${period}`;
+    // Firm income counts some of the same money, so it is not joined to this figure.
+    return `Organizations reported spending ${expenses} on lobbying in ${period}`;
   }
   if (lobby.totalFirmIncomeUsd > 0) {
     return `Lobbying firms reported ${income} in client income in ${period}`;
@@ -275,7 +273,6 @@ export function buildMoneyInsight(
     cardHeadline: moneyHeadline(figures, base.title),
     cardSummary: summary || base.cardSummary,
     plainSummary: summary || base.plainSummary,
-    whyItMatters: '',
     takeaways: [],
     stats,
     comparisonChart: scaledUsdChart(

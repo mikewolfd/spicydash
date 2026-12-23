@@ -370,7 +370,6 @@ test('Unverified paths leave dashboard measures and table columns unchanged', ()
     cardStats: [{ label: 'Pending Rules', value: '120' }],
     updatedDate: '2026-06-01',
     plainSummary: 'EPA and DOT lead current OIRA reviews.',
-    whyItMatters: 'Federal rules shape clean water, transport, and health standards.',
     takeaways: ['EPA leads active reviews.'],
     stafferBrief: 'Join agency codes against OIRA review queues.',
     stats: [

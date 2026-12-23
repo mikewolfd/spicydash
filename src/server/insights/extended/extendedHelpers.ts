@@ -82,7 +82,7 @@ function dateBounds(values: Iterable<string>): { start: string; end: string } {
 
 export function spanOf(values: Iterable<string>): string {
   const { start, end } = dateBounds(values);
-  if (!start) return 'Dates unavailable';
+  if (!start) return 'Dates not reported';
   return start === end ? start : `${start} to ${end}`;
 }
 

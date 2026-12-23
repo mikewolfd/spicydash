@@ -52,8 +52,8 @@ function buildPlacementTable(
       { key: 'stat', label: 'Statutes at Large', mono: true },
     ],
     rows: acts.slice(0, PLACEMENTS_SHOWN).map((a, idx) => {
-      const usc = citeCode(a) || (a.see_also ? `See: ${a.see_also}` : 'Not listed');
-      const stat = formatStatutesAtLarge(a) || 'Not listed';
+      const usc = citeCode(a) || (a.see_also ? `See: ${a.see_also}` : 'Not reported');
+      const stat = formatStatutesAtLarge(a) || 'Not reported';
       const cellHrefs: Record<string, { url: string; label: string; external?: boolean }> = {};
       const uscLink = citeCode(a) ? composeOfficialSourceLink(usc, 'usc') : null;
       const statLink = formatStatutesAtLarge(a) ? composeOfficialSourceLink(stat, 'stat') : null;
@@ -117,6 +117,8 @@ function baseRecord(
   };
 }
 
+const withoutThe = (name: string): string => name.replace(/^the /i, '');
+
 function buildCitationRecord(
   spec: ArchetypeSpec,
   archetype: EntityArchetypeId,
@@ -132,7 +134,7 @@ function buildCitationRecord(
     key: label,
     title: label,
     subtitle: citation.section ? 'Section of the U.S. Code' : 'Title of the U.S. Code',
-    plainSummary: `${lawCount.toLocaleString('en-US')} named ${lawCount === 1 ? 'law is' : 'laws are'} listed at ${label}: ${listNames(acts, 3)}.`,
+    plainSummary: `The official index places ${lawCount.toLocaleString('en-US')} named ${lawCount === 1 ? 'law' : 'laws'} at ${label}: ${listNames(acts, 3)}.`,
     externalLinks: link ? [{ label: `Read ${label}`, url: link.url }] : [],
     identifiersHeading: 'Place in the U.S. Code',
     identifiers: [
@@ -234,11 +236,11 @@ function buildLawRecord(
           },
         ]
       : [];
-  const location = code ? ` It is listed at ${code}.` : ' The index gives no U.S. Code section for it.';
+  const location = code ? ` Its text starts at ${code} in the U.S. Code.` : ' The index gives no U.S. Code section for it.';
   const lead =
     crossRefNames.length > 0
-      ? `${displayName} is listed in the U.S. Code under ${crossRefNames[0]}.`
-      : `${displayName}${enacted ? ` was enacted as ${enacted}` : ' is a named federal law'}.`;
+      ? `The official index files the ${withoutThe(displayName)} under the ${withoutThe(crossRefNames[0])}.`
+      : `The ${withoutThe(displayName)}${enacted ? ` became law as ${enacted}` : ' is a federal law'}.`;
   return {
     ...baseRecord(spec, archetype, rollupMode),
     key: displayName,

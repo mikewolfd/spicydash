@@ -102,7 +102,7 @@ export function transformCorporateDistress(
   const topForm = byForm[0];
   const filingsCount = filings.totalRows.toLocaleString('en-US');
   const headline = topForm
-    ? `${secFormLabel(topForm.key)} make up ${topForm.count.toLocaleString('en-US')} of the ${filingsCount} SEC filings on record for ${companies}, ${yearSpan(filings.rows.map((r) => formatIsoDate(r.filing_date)))}`
+    ? `Only ${companies} ${issuers === 1 ? 'is' : 'are'} covered so far: ${filingsCount} reports filed with the SEC, ${yearSpan(filings.rows.map((r) => formatIsoDate(r.filing_date)))}. ${topForm.count.toLocaleString('en-US')} of them are ${secFormLabel(topForm.key).replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase())}`
     : `${filingsCount} SEC filings are on record for ${companies}`;
   const open = bankruptcy.withoutClosingDate;
   const openShare = open == null ? null : shareOf(open, bankruptcy.docketsCount);

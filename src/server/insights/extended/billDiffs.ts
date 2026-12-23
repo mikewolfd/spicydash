@@ -131,11 +131,11 @@ export function transformBillDiffs(
   const topTitle = top ? titles.get(top.billId) : undefined;
   const topName = top
     ? topTitle
-      ? `${truncateText(topTitle, 90)}, ${billWithCongress(top.billId)},`
+      ? `${billWithCongress(top.billId)}, the ${truncateText(topTitle, 90).replace(/^the /i, '')},`
       : billWithCongress(top.billId)
     : '';
   const headline = top
-    ? `${topName} changed the most of the bills compared: ${top.total.toLocaleString('en-US')} sections between two versions`
+    ? `${topName} changed more than any other bill we compared: ${top.total.toLocaleString('en-US')} sections were added, removed or edited between two versions`
     : `${comparisons} pairs of bill versions compared`;
 
   return {
@@ -145,8 +145,6 @@ export function transformBillDiffs(
     dataSource: 'live',
     cardHeadline: headline,
     cardSummary: `${headline}. The data compares ${comparisons} pairs of versions across ${billCount.toLocaleString('en-US')} bills and counts sections added, removed or edited.`,
-    whyItMatters:
-      'A bill can be rewritten between two votes. Section counts show where to look, not how important each change is.',
     takeaways: [
       ...(top
         ? [

@@ -68,22 +68,22 @@ export function describeMatchReason(match: ExplainedMatch, query: string): strin
   const normQ = normalizeAliasKey(query);
   if (!normQ) return undefined;
   if (match.aliasNote) return match.aliasNote;
-  if (match.identifierMatched) return `Official code or ID: ${match.identifierMatched}`;
-  if (normalizeAliasKey(match.title) === normQ) return 'Name';
+  if (match.identifierMatched) return `Its official code or ID is ${match.identifierMatched}`;
+  if (normalizeAliasKey(match.title) === normQ) return 'This is its exact name';
   if (match.matchReason) return match.matchReason;
-  if (match.rank?.statedAcronym) return `Acronym in the title: ${query.toUpperCase()}`;
+  if (match.rank?.statedAcronym) return `Its title gives the short form ${query.toUpperCase()}`;
   const parsed = parseStructuredQuery(query);
-  if (parsed.kind === 'public_law' && match.rank?.publicLaw === parsed.canonical) return `Public Law ${parsed.canonical}`;
+  if (parsed.kind === 'public_law' && match.rank?.publicLaw === parsed.canonical) return `It became Public Law ${parsed.canonical}`;
   const words = normQ.split(' ');
-  if (containsWholePhrase(match.title, normQ)) return `Title contains “${query}”`;
-  if (words.every((word) => containsWholePhrase(match.title, word))) return 'Title contains every word';
-  if (match.archetype === 'popular-act' && isCommonlyCalled(match.title, normQ)) return `Commonly called ${query.toUpperCase()}`;
-  if (isInitialsOnly(match, query)) return `Initials spell ${query.toUpperCase()}`;
+  if (containsWholePhrase(match.title, normQ)) return `Its name includes “${query}”`;
+  if (words.every((word) => containsWholePhrase(match.title, word))) return 'Its name includes every word you typed';
+  if (match.archetype === 'popular-act' && isCommonlyCalled(match.title, normQ)) return `Often called ${query.toUpperCase()}`;
+  if (isInitialsOnly(match, query)) return `Its initials spell ${query.toUpperCase()}`;
   if (words.every((word) => containsWholePhrase(`${match.title} ${match.subtitle}`, word))) {
-    return `Details contain “${query}”`;
+    return `Its details mention “${query}”`;
   }
   if (words.every((word) => containsTokenAtBoundary(`${match.title} ${match.subtitle}`, word))) {
-    return words.length === 1 ? `Has a word that starts with “${query}”` : `Has words that start with “${words.join('” and “')}”`;
+    return words.length === 1 ? `One of its words starts with “${query}”` : `Its words start with “${words.join('” and “')}”`;
   }
   return undefined;
 }

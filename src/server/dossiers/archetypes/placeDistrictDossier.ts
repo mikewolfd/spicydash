@@ -328,6 +328,12 @@ function buildCensusStats(rows: RawDossierRow[], isDistrict: boolean): KeyStat[]
   return stats;
 }
 
+/** House elections are held in November of every even year. */
+function missesLaterElection(cycle: string, today: string): boolean {
+  const nextElection = Number(cycle) + 2;
+  return `${nextElection}-12-01` <= today;
+}
+
 function describePlace(input: {
   title: string;
   census: RawDossierRow[];
@@ -335,14 +341,17 @@ function describePlace(input: {
   latestWinner?: PlaceElectionResult;
   buildingCount: number;
   leasesKnown: boolean;
+  today: string;
 }): string {
-  const { title, census, isDistrict, latestWinner, buildingCount, leasesKnown } = input;
+  const { today, title, census, isDistrict, latestWinner, buildingCount, leasesKnown } = input;
   const population = isDistrict
     ? optNum(findCensusRow(census, 'population')?.estimate)
     : sumStatePopulation(census);
   return [
     population === null ? `${title}.` : `${title} has about ${population.toLocaleString('en-US')} people.`,
-    isDistrict && latestWinner ? `${latestWinner.candidate} won the ${latestWinner.cycle} House election here.` : '',
+    isDistrict && latestWinner
+      ? `The newest House result we hold is from ${latestWinner.cycle}, when ${latestWinner.candidate} won.${missesLaterElection(latestWinner.cycle, today) ? ' Later elections are missing.' : ''}`
+      : '',
     leasesKnown && buildingCount > 0
       ? `The federal government rents space in ${buildingCount.toLocaleString('en-US')} ${buildingCount === 1 ? 'building' : 'buildings'} here.`
       : '',
@@ -414,6 +423,7 @@ export function transformPlaceDistrictDossier(
     precomputedTrails: [],
     conflictCount: 0,
     plainSummary: describePlace({
+      today,
       title,
       census,
       isDistrict,

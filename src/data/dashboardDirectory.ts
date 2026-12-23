@@ -80,7 +80,6 @@ function makeDirectoryEntry(
     cardStats: [],
     updatedDate: '',
     plainSummary: '',
-    whyItMatters: '',
     takeaways: [],
     stafferBrief: '',
     stats: [],

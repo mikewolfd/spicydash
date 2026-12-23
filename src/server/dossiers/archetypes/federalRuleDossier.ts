@@ -14,7 +14,6 @@ import { formatCoverageStatDisplay } from '../../../utils/coverageDisplay.ts';
 import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
 import { composeOfficialSourceLink } from '../../../utils/officialUrlComposer.ts';
 import {
-  
   dossierIsoDay,
   readWholeDossierTable,
   requireReadableSource,
@@ -123,7 +122,7 @@ function formatYesNo(value: unknown): string {
 function buildMeetingsTable(meetings: RawDossierRow[], coverage: CoverageState): DataTableSection {
   return {
     id: 'rule-oira-meetings',
-    title: 'Outside stakeholder meetings at OIRA',
+    title: 'Outside groups that met White House reviewers',
     subtitle: 'Organizations and people who asked to meet White House reviewers about this rule.',
     sourceTable: 'oira_meetings',
     coverage,
@@ -237,32 +236,32 @@ export function transformFederalRuleDossier(
     ],
     stats: [
       {
-        label: 'OIRA reviews',
+        label: 'White House reviews',
         value: reviewsFmt.displayValue,
         scopeNote: reviewsFmt.scopeNote,
         coverage: effReviewsCoverage,
         targetSectionId: 'rule-oira-reviews',
-        plainNote: 'EO 12866 review cycles recorded for this RIN.',
+        plainNote: 'Times the White House regulatory office (OIRA) received a draft of this rule.',
         stafferNote: 'oira_reviews by rin (full table read).',
       },
       {
-        label: 'Stakeholder meetings',
-        value: notCovered ? NOT_REPORTED : meetingsFmt.displayValue,
+        label: 'Meetings with outside groups',
+        value: meetingsFmt.displayValue,
         scopeNote: meetingSpan ? `Meeting log covers ${meetingSpan.label} only` : meetingsFmt.scopeNote,
         coverage: effMeetingsCoverage,
         targetSectionId: matchedMeetings.length > 0 ? 'rule-oira-meetings' : undefined,
         plainNote:
           notCovered && meetingSpan
-            ? `No meeting data is loaded outside ${meetingSpan.label}.`
-            : 'Outside meetings logged with OIRA reviewers.',
+            ? `We hold no meeting records outside ${meetingSpan.label}.`
+            : 'Meetings that outside groups held with White House reviewers.',
         stafferNote: 'oira_meetings by rin (full table read).',
       },
     ],
     relationships: [],
     tables,
     ddkTables: [
-      { tableName: 'oira_reviews', plainRole: 'White House OIRA regulatory review history', filterHint: `rin = '${rin}'` },
-      { tableName: 'oira_meetings', plainRole: 'EO 12866 outside stakeholder meetings at OIRA', filterHint: `rin = '${rin}'` },
+      { tableName: 'oira_reviews', plainRole: 'White House reviews of draft rules', filterHint: `rin = '${rin}'` },
+      { tableName: 'oira_meetings', plainRole: 'Outside groups that met White House reviewers', filterHint: `rin = '${rin}'` },
     ],
   };
 }

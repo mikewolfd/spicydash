@@ -170,7 +170,7 @@ export function resolvePopularActMatches(
 /** "95-217" -> "Public Law 95-217"; "1934:466" -> "Act of 1934, chapter 466". */
 export function describeEnactment(table3Key: string): string {
   const key = table3Key.replace(/^pub\.?\s*l\.?\s*/i, '').trim();
-  if (!key) return 'Not listed';
+  if (!key) return 'Not reported';
   if (/^\d{2,3}-\d+$/.test(key)) return `Public Law ${key}`;
   const chapter = key.match(/^(\d{4}):(\w+)$/);
   return chapter ? `Act of ${chapter[1]}, chapter ${chapter[2]}` : key;

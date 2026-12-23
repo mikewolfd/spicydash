@@ -315,7 +315,7 @@ function buildBudgetCostEstimateRows(costEstimates: CboCostEstimateRow[]): DataT
       cells: {
         bill: titleStr,
         stage: descStr,
-        congress: b.congress ? formatOrdinal(b.congress) : 'Not listed',
+        congress: b.congress ? formatOrdinal(b.congress) : 'Not reported',
         published: pubIso || 'Undated',
       },
       cellHrefs: congressUrl
@@ -528,17 +528,14 @@ export function buildBudgetInsight(
 
   return {
     ...base,
-    title: 'Federal budget, debt, and CBO history',
+    title: 'Federal budget, deficit and debt',
     dataSource: 'live',
     releaseId: ctx.releaseId,
     updatedDate: ctx.updatedDate,
-    cardHeadline: `The federal government spent ${spent} and collected ${collected} in FY ${fy}, a ${latest.balanceText}${gdpShare}`,
-    cardSummary: `CBO historical actuals for FY ${fy} show ${spent} in spending, ${collected} in revenue and a ${latest.balanceText}${gdpShare}.${interest ? ` ${interest}` : ''}`,
+    cardHeadline: `The federal government spent ${spent} and collected ${collected} in fiscal year ${fy}, a ${latest.balanceText}${gdpShare}`,
+    cardSummary: `Congressional Budget Office figures for fiscal year ${fy} show ${spent} in spending, ${collected} in revenue and a ${latest.balanceText}${gdpShare}.${interest ? ` ${interest}` : ''}`,
     stackedPreview: budgetPreview(latest, hasFullSplit),
-    plainSummary: `In FY ${fy} the federal government spent ${spent} and collected ${collected}, leaving a ${latest.balanceText}${gdpShare}.${interest ? ` ${interest}` : ''}`,
-    whyItMatters: debt
-      ? `Federal debt stood at ${formatUsdCompact(debt.totalUsd)} on ${debt.asOfLabel}.`
-      : '',
+    plainSummary: `In fiscal year ${fy} the federal government spent ${spent} and collected ${collected}, leaving a ${latest.balanceText}${gdpShare}.${interest ? ` ${interest}` : ''}`,
     takeaways: [discretionary, revenueMix].filter((line): line is string => line !== null),
     stats: budgetStats(latest, debt, sourceNote, sourceTable),
     comparisonChart: scaledUsdChart(

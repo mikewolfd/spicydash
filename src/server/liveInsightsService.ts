@@ -1,3 +1,4 @@
+import { readerProse } from '../utils/readerText.ts';
 import { DashboardSources, withCardFigures } from './dashboardSources.ts';
 import {
   assertAllowedCatalogUrl,
@@ -169,6 +170,17 @@ function missingPartsSentence(missingParts: string[]): string {
   return `${names} could not be loaded right now, so ${missingParts.length === 1 ? 'its' : 'their'} figures and tables are missing from this page.`;
 }
 
+/** Every sentence of a dashboard gets the same dates and spelled-out amounts, whichever source wrote it. */
+function withReaderText(insight: InsightDashboard): InsightDashboard {
+  return {
+    ...insight,
+    cardHeadline: readerProse(insight.cardHeadline),
+    cardSummary: readerProse(insight.cardSummary),
+    plainSummary: readerProse(insight.plainSummary),
+    takeaways: insight.takeaways.map(readerProse),
+  };
+}
+
 /**
  * Builds one dashboard from whichever of its sources loaded. When some did not, the
  * summary says so, because a dashboard with figures silently missing reads as complete.
@@ -183,7 +195,7 @@ export function assembleDashboard(
   if (!base) return null;
   const merged = buildCanonicalDashboardFromParts(slug, base, parts);
   if (!merged) return null;
-  const insight = withCardFigures(merged);
+  const insight = withReaderText(withCardFigures(merged));
   const missingParts = getRequiredLegacyIdsForSlug(slug)
     .filter((id) => !parts.has(id))
     .map((id) => BASE_BY_ID.get(id)?.title ?? 'One source');

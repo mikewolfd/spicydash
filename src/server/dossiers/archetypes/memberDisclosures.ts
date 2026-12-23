@@ -409,7 +409,7 @@ function unavailableTrades(chamber: DisclosureChamber): MemberTradeDisclosures {
     table: null,
     stat: {
       label: `${chamberName} stock trades`,
-      value: 'Unavailable',
+      value: 'Couldn’t load',
       coverage: { state: 'failed', reason: 'The trade reports could not be read right now.' },
       plainNote: 'Trades were not checked for this visit. Try again later.',
       stafferNote: `${chamber}_disclosure_transactions read failed.`,

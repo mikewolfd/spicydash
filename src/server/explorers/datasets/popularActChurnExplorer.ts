@@ -4,7 +4,7 @@ import { getMultiCatalogData } from '../../graph/graphStore.ts';
 import type { RefspecPopularActRow } from '../../graph/graphTypes.ts';
 import type { ExplorerDataset, ExplorerRow } from '../explorerCore.ts';
 
-const NOT_LISTED = 'Not listed';
+const NOT_LISTED = 'Not reported';
 
 /** "95-217" is a public law number; "1935:531" is chapter 531 of the laws of 1935, the older way. */
 function enactmentCitation(act: RefspecPopularActRow): string {

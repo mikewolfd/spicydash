@@ -22,7 +22,7 @@ export function isRecordChooser(dossier: LiveArchetypeDossier): boolean {
 }
 
 const EMPTY_STAT_VALUE =
-  /^(?:n\/a|not covered|not loaded|not reported|unavailable|unknown|indexed|-|—|0(?:\.0+)?%?)$/i;
+  /^(?:n\/a|none found|not covered|not reported|couldn’t load|unknown|indexed|-|—|0(?:\.0+)?%?)$/i;
 
 export function isReportedValue(raw: string | undefined | null): boolean {
   const val = (raw ?? '').trim();

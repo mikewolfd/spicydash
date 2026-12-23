@@ -202,7 +202,7 @@ export function transformOfficeSpending(
   );
 
   const headline = latest
-    ? `A typical House office may spend ${formatUsdCompact(latest.median)} in ${latest.year}${lowest && lowest.year < latest.year ? `, up from a low of ${formatUsdCompact(lowest.median)} in ${lowest.year}` : ''}`
+    ? `The typical House office has a budget of ${formatUsdCompact(latest.median)} for ${latest.year}${lowest && lowest.year < latest.year ? `, up from a low of ${formatUsdCompact(lowest.median)} in ${lowest.year}` : ''}`
     : 'House office allowances are not available';
 
   return {

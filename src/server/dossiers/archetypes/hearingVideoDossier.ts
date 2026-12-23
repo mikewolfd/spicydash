@@ -5,10 +5,12 @@ import type { RollupMode } from '../../../types/navigation.ts';
 import type { DataTableSection } from '../../../types/visualizations.ts';
 import {
   asString as s,
+  capitalize,
   formatIsoDate,
   formatOrdinal,
   truncateText as clip,
 } from '../../../utils/civicPrimitives.ts';
+import { formatReadableDate } from '../../../utils/homepageFormatting.ts';
 import { normalizeHearingTitle } from '../../../utils/displayNormalization.ts';
 import { readRowsByRowGroupKey } from '../../core/parquetSlice.ts';
 import { logDegradedRead } from '../../logger.ts';
@@ -61,8 +63,32 @@ function describeCongress(raw: unknown): string {
   return s(raw) ? `${formatOrdinal(s(raw))} Congress` : '';
 }
 
+/** "Blatt, Ms. Michele, State Superintendent" becomes "Ms. Michele Blatt, State Superintendent". */
+function readableWitness(raw: string): string {
+  // A few entries carry a footnote from the printed contents page before the name
+  const name = raw.replace(/^.*\\\d+\\\s*/, '').trim();
+  return name.replace(/^([^,]+),\s*((?:Mr|Ms|Mrs|Miss|Dr|Hon|Rev|Prof|Gen|Col|Adm)\b\.?[^,]*)(?=,|$)/, '$2 $1');
+}
+
 function listWitnesses(raw: unknown): string[] {
-  return Array.isArray(raw) ? raw.map((w) => s(w)).filter(Boolean) : [];
+  return Array.isArray(raw) ? raw.map((w) => readableWitness(s(w))).filter(Boolean) : [];
+}
+
+/** The committee as the title page names it, such as "Committee on Energy and Commerce". */
+function readCommittee(body: string): string {
+  const named = body.match(
+    /\bBEFORE THE\s+((?:SUB|SELECT |SPECIAL |JOINT )?COMMITTEE [^_=]{4,220}?)\s+(?:U\.\s?S\. |UNITED STATES )?(?:HOUSE OF REPRESENTATIVES|SENATE|CONGRESS OF THE UNITED STATES|ONE HUNDRED)\b/
+  )?.[1];
+  return named ? normalizeHearingTitle(named) : '';
+}
+
+/**
+ * Where the hearing itself starts. The pages before it list the printer's address and every
+ * committee member, so without this sentence there is no useful excerpt to show.
+ */
+function skipFrontMatter(body: string): string {
+  const start = body.search(/\bThe\s+(?:[Ss]ubc|[Cc]|[Tt]ask [Ff]orce|[Cc]ommission)[^.]{0,120}?\bmet\b,?\s+(?:pursuant|at\b|in\b|remotely|via\b)/);
+  return start >= 0 ? body.slice(start) : '';
 }
 
 function buildWitnessTable(witnesses: string[]): DataTableSection {
@@ -80,16 +106,17 @@ function buildWitnessTable(witnesses: string[]): DataTableSection {
 /** The opening text, or a note that the text could not be read; nothing when there is none. */
 function buildTranscriptTable(body: string, coverage?: CoverageState): DataTableSection[] {
   const unread = isUnreadCoverage(coverage);
-  if (!body && !unread) return [];
+  const opening = skipFrontMatter(body);
+  if (!opening && !unread) return [];
   return [
     {
       id: 'hearing-transcript-excerpt',
-      title: 'Start of the transcript',
-      subtitle: 'The first part of the official transcript from the Government Publishing Office.',
+      title: 'How the hearing opened',
+      subtitle: 'From the official transcript, after its title pages.',
       sourceTable: 'hearing_transcripts',
       ...(unread ? { coverage } : {}),
       columns: [{ key: 'text', label: 'Transcript', fullWidth: true }],
-      rows: body ? [{ id: 'excerpt-1', cells: { text: clip(body, EXCERPT_LENGTH) } }] : [],
+      rows: opening ? [{ id: 'excerpt-1', cells: { text: clip(opening, EXCERPT_LENGTH) } }] : [],
     },
   ];
 }
@@ -116,10 +143,12 @@ export function transformHearingVideoDossier(
   const wordCount = body ? body.split(' ').length : 0;
   const witnesses = listWitnesses(matched.witnesses);
   const govInfoUrl = `https://www.govinfo.gov/app/details/${encodeURIComponent(packageId)}`;
-  const witnessText =
+  const committee = readCommittee(body);
+  const heard =
     witnesses.length > 0
-      ? ` ${witnesses.length.toLocaleString('en-US')} ${witnesses.length === 1 ? 'witness is' : 'witnesses are'} named in the record.`
-      : '';
+      ? `heard from ${witnesses.length.toLocaleString('en-US')} ${witnesses.length === 1 ? 'witness' : 'witnesses'}`
+      : 'held this hearing';
+  const host = committee ? `the ${chamber === 'Congressional' ? '' : `${chamber} `}${committee}` : `a ${chamber === 'Congressional' ? 'congressional' : chamber} committee`;
 
   return {
     key: packageId,
@@ -136,7 +165,7 @@ export function transformHearingVideoDossier(
     notableTwoHopPaths: [],
     precomputedTrails: [],
     conflictCount: 0,
-    plainSummary: `${chamber} hearing${held ? ` held ${held}` : ''}${congress ? ` in the ${congress}` : ''}.${witnessText}`,
+    plainSummary: `${held ? `On ${formatReadableDate(held)}, ` : ''}${held ? host : capitalize(host)} ${heard}.${witnesses.length > 0 ? '' : ' We hold no list of its witnesses.'}`,
     whyItMatters: 'The published record holds what witnesses said and what members asked.',
     externalLinks: [{ label: 'Read full transcript on GovInfo', url: govInfoUrl }],
     identifiersHeading: 'Hearing record',

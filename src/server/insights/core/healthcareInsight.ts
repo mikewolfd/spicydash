@@ -63,7 +63,7 @@ function aggregateCombinedDrugs(
 
   const formatMakerLabel = (key: string): string => {
     const map = mftrsByKey.get(key);
-    if (!map || map.size === 0) return 'Manufacturer unavailable';
+    if (!map || map.size === 0) return 'Manufacturer not reported';
     const sorted = [...map.entries()].sort((a, b) => b[1] - a[1]);
     if (sorted.length === 1) return sorted[0][0];
     return `${sorted[0][0]} (+${sorted.length - 1} more)`;
@@ -433,10 +433,10 @@ export function buildHealthcareInsight(
   ].sort((a, b) => a - b);
   const hospitalCohortLabel =
     hospitalCohortYears.length === 0
-      ? 'cohort year unavailable'
+      ? 'year not reported'
       : hospitalCohortYears.length === 1
-        ? `${hospitalCohortYears[0]} cohort`
-        : `${hospitalCohortYears[0]}-${hospitalCohortYears[hospitalCohortYears.length - 1]} cohorts`;
+        ? `${hospitalCohortYears[0]}`
+        : `${hospitalCohortYears[0]}-${hospitalCohortYears[hospitalCohortYears.length - 1]}`;
 
   const uniqueHospitalCcns = new Set(
     hospitalReports.map((h) => String(h.ccn ?? '')).filter(Boolean)
@@ -506,7 +506,7 @@ export function buildHealthcareInsight(
   const leader = leaders[0];
   const partDTotalUsd = sumSpending(partDAllMftrRows);
   const partBTotalUsd = sumSpending(partB.filter((r) => Math.round(asNumber(r.benefit_year)) === maxBY));
-  const headline = `Medicare Part D drugs cost ${formatUsdCompact(partDTotalUsd)} in ${combinedYear} before rebates, and ${leader.brand} alone cost ${formatUsdCompact(leader.partDUsd)}`;
+  const headline = `Medicare’s pharmacy drugs cost ${formatUsdCompact(partDTotalUsd)} in ${combinedYear} before rebates, and ${leader.brand} alone cost ${formatUsdCompact(leader.partDUsd)}`;
   const topDrugsSentence = `With Medicaid included, the ${leaders.length} costliest drugs came to ${formatUsdCompact(leadingTotalUsd)}. ${matchingNote(leaders)}`.trim();
   return {
     ...base,
@@ -517,7 +517,6 @@ export function buildHealthcareInsight(
     cardHeadline: headline,
     cardSummary: `${headline}. ${topDrugsSentence}`,
     plainSummary: `${headline}. ${topDrugsSentence} Drugs given in clinics (Medicare Part B, ${maxBY}) are counted separately.`,
-    whyItMatters: `The hospital cost reports here are old: they cover the ${hospitalCohortLabel} (${uniqueHospitalCcns.size.toLocaleString('en-US')} hospitals).`,
     takeaways: [],
     stats: [
       usdStat({

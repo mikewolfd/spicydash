@@ -17,13 +17,13 @@ export function formatCoverageStatDisplay(
   switch (coverage.state) {
     case 'not_loaded':
       return {
-        displayValue: 'Not loaded',
+        displayValue: 'Couldn’t load',
         scopeNote: coverage.reason,
         isExactCount: false,
       };
     case 'confirmed_empty':
       return {
-        displayValue: '0',
+        displayValue: 'None',
         scopeNote:
           coverage.reason ??
           (typeof coverage.sourceTotalRows === 'number'
@@ -41,14 +41,14 @@ export function formatCoverageStatDisplay(
         };
       }
       return {
-        displayValue: 'None found yet',
-        scopeNote: `${checkedNote} Total not verified.`,
+        displayValue: 'None found',
+        scopeNote: checkedNote,
         isExactCount: false,
       };
     }
     case 'failed':
       return {
-        displayValue: 'Unavailable',
+        displayValue: 'Couldn’t load',
         scopeNote: coverage.reason,
         isExactCount: false,
       };

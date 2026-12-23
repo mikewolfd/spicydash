@@ -51,6 +51,8 @@ function eventsPerYear(reorganizations: Reorganization[]): ComparisonPoint[] {
     }));
 }
 
+const withoutThe = (name: string): string => name.replace(/^the /i, '');
+
 export function hydrateAgencyLineageInsight(
   base: InsightDashboard,
   ctx: ExpandedGraphHydrationContext
@@ -64,13 +66,13 @@ export function hydrateAgencyLineageInsight(
   const agencyCount = data.agencies.length.toLocaleString('en-US');
   const scope = `${reorganizations.length} recorded reorganizations${firstYear ? ` since ${firstYear}` : ''}, among ${agencyCount} current and former agencies`;
   const headline = newest
-    ? `${newest.from.join(' and ')} became ${newest.to.join(' and ')} on ${formatShortDate(newest.date)}, the newest of ${reorganizations.length} recorded reorganizations`
+    ? `The ${newest.from.map(withoutThe).join(' and the ')} became the ${newest.to.map(withoutThe).join(' and the ')} on ${formatShortDate(newest.date)}, the newest of ${reorganizations.length} reorganizations on record`
     : `${agencyCount} current and former federal agencies`;
-  const summary = `The data holds ${scope}. This is not a full history of agency changes.`;
+  const summary = `We hold ${scope}. This is not a full history of agency changes.`;
 
   return {
     ...base,
-    title: 'Federal agency history and reorganizations',
+    title: 'How federal agencies were renamed and merged',
     ddkTables: sourceTables({
       'refspec.agency-registry-events': 'Dated agency changes and evidence',
       'refspec.agency-registry-organizations': 'Agency names and codes',

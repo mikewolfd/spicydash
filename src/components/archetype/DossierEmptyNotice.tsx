@@ -25,10 +25,10 @@ export function DossierEmptyNotice({
       className="bg-paper"
     >
       <h2 className="font-editorial font-normal text-xl text-ink">
-        No linked records in our data
+        Nothing else found about this record
       </h2>
       <p className="mt-1.5 text-sm leading-relaxed text-ink-secondary max-w-2xl">
-        The directory lists this record. Search its name to find related entries in other sources.
+        It is listed in a public registry, but no other record we hold names it. Search its name to check for similar ones.
       </p>
       <ControlRow className="mt-4">
         <ActionDestination

@@ -49,7 +49,9 @@ export const MONEY_SOURCES: readonly SourceGuide[] = [
       'Only a handful of monthly statements are here: one from 2015 and a few since September 2025. They show no trend.',
       'One statement has many lines, so the number of lines is not a number of months.',
     ],
+    mainLimit: 'That is too few monthly statements to show a trend.',
     dashboards: [],
+    shownOn: { text: 'No page on this site uses these records yet. The federal budget page takes its daily debt figure from another Treasury source.' },
   },
   {
     id: 'federal-awards',
@@ -57,21 +59,23 @@ export const MONEY_SOURCES: readonly SourceGuide[] = [
     publisher: 'USAspending.gov',
     officialUrl: 'https://www.usaspending.gov/',
     groupId: BUDGET,
-    about: 'A small set of single payments, and a separate ranking of who received the most money.',
+    about: 'A small set of single awards, and a separate ranking of who was awarded the most money.',
     records: {
       table: 'usaspending_transactions',
       dateColumn: 'action_date',
-      singular: 'payment record',
-      plural: 'payment records',
-      countedBy: 'payments by the day they were made',
+      singular: 'award record',
+      plural: 'award records',
+      countedBy: 'award records by the day the agency took the action',
       earliestYear: 1950,
     },
     otherTables: ['usaspending_recipients'],
     knownLimits: [
-      'Single payments cover one agency and one fiscal year so far, not the whole government.',
+      'Single awards cover one agency and one fiscal year so far, not the whole government.',
+      'An award is a promise to pay. It does not show how much was paid out.',
       'The ranking of recipients covers about 12 months at a time, not all years.',
       'Totals of a parent company and its parts overlap, so they cannot be added up.',
     ],
+    mainLimit: 'They come from one agency in one fiscal year. A separate ranking covers the whole government.',
     dashboards: ['awards-and-leases'],
   },
   {
@@ -95,7 +99,9 @@ export const MONEY_SOURCES: readonly SourceGuide[] = [
       'Years were collected on different days, so this is not a count for one day.',
       'One company can hold several registrations.',
     ],
+    mainLimit: 'Only active, public registrations are listed.',
     dashboards: [],
+    shownOn: { text: 'Companies in search results come partly from these registrations.', href: '#/search?q=Lockheed', linkText: 'Search for a company' },
   },
   {
     id: 'foreign-assistance',
@@ -114,10 +120,11 @@ export const MONEY_SOURCES: readonly SourceGuide[] = [
     },
     otherTables: [],
     knownLimits: [
-      'Each row is a reported figure, not a single payment.',
+      'Each record is a reported figure, not a single payment.',
       'Figures for recent years can still be revised by the agencies that report them.',
     ],
     dashboards: [],
+    shownOn: { text: 'No page on this site uses these records yet.' },
   },
   {
     id: 'house-spending',
@@ -274,6 +281,7 @@ export const MONEY_SOURCES: readonly SourceGuide[] = [
       'Only returns filed electronically are here, which leaves out many small groups in early years.',
     ],
     dashboards: [],
+    shownOn: { text: 'No page on this site uses these records yet.' },
   },
   {
     id: 'sec-filings',
@@ -294,6 +302,7 @@ export const MONEY_SOURCES: readonly SourceGuide[] = [
     knownLimits: [
       'Only Apple and Microsoft are covered so far. Every other company is missing.',
     ],
+    mainLimit: 'Only Apple and Microsoft are covered so far.',
     dashboards: ['sec-corporate-reports'],
   },
   {
@@ -316,6 +325,7 @@ export const MONEY_SOURCES: readonly SourceGuide[] = [
       'This copy was made on September 19, 2022. Nothing filed or changed after that day is here.',
       'Most cases belong to private people, not companies.',
     ],
+    mainLimit: 'They are a copy made on Sep 19, 2022, and nothing newer is here.',
     dashboards: ['bankruptcy-filings'],
   },
 ];

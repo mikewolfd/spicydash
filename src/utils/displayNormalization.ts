@@ -304,6 +304,11 @@ function titleCaseToken(token: string, ctx: TitleCaseContext): string {
   if (isAcronymHere(upperCore, prefix, suffix, ctx)) {
     return `${prefix}${upperCore}${suffix}`;
   }
+  // "EPA'S"
+  const possessive = core.match(/^(.+)(['’])s$/i);
+  if (possessive && isAcronymHere(possessive[1].toUpperCase(), prefix, suffix, ctx)) {
+    return `${prefix}${possessive[1].toUpperCase()}${possessive[2]}s${suffix}`;
+  }
 
   // "L3HARRIS"
   if (/^[a-z]\d[a-z]{3,}$/.test(lowerCore)) {
@@ -391,7 +396,10 @@ function normalizePunctuationAndAbbreviations(input: string): string {
     .replace(/\bU\.\s*S\.(?=$|[\s,;:])/gi, 'U.S.')
     .replace(/\b(Inc|Corp|Co|Ltd)\.\.,/gi, '$1.,')
     .replace(/\b(Inc|Corp|Co|Ltd)\.\.(?=$|\s|,)/gi, '$1.')
-    .replace(/\bet\s+al\.(?=$|[\s,;:])/gi, 'et al.');
+    .replace(/\bet\s+al\.(?=$|[\s,;:])/gi, 'et al.')
+    // Typewriter quotes from the U.S. Code index, and a word that one source adds twice
+    .replace(/``(.+?)''/g, '“$1”')
+    .replace(/\bSubcommittee Subcommittee\b/gi, 'Subcommittee');
 }
 
 function fixMixedCaseAcronyms(input: string): string {
@@ -473,6 +481,10 @@ export function normalizeJudgeLookupName(raw: string | null | undefined): string
 /**
  * Filters out noisy, broken, or uninformative raw role detail strings from source filings.
  */
+// Only before a word that starts a job title, so "PricewaterhouseCoopers" stays whole
+const JOBS_RUN_TOGETHER =
+  /(\p{Ll}{2})(?=(?:Associate|Assistant|Staff|General|Legislative|Leg|District|Director|Chief|Counsel|Senior|Deputy|Special|Professional|Press|Policy|Communications|Intern|Executive|Administrative|Member|Clerk|Research|Law|Attorney|Advisor|Adviser|Scheduler|Vice|President)\b)/gu;
+
 export function cleanRoleDetail(raw: string | null | undefined, personName?: string): string {
   let s = String(raw ?? '').replace(/\s+/g, ' ').trim();
   if (!s || s === '-' || s === '—' || /^n\/?a$/i.test(s) || /^none$/i.test(s)) {
@@ -497,6 +509,8 @@ export function cleanRoleDetail(raw: string | null | undefined, personName?: str
     };
     return map[code] ?? `FEC committee designation ${code}`;
   }
+  // Lobbying filings can run several jobs together: "Appropriations CommitteeGeneral Counsel"
+  s = s.replace(JOBS_RUN_TOGETHER, '$1; ');
   s = s.replace(/^(?:to\s+be\s+)?(?:an?\s+)(?=[A-Z])/i, '');
   s = s.replace(/^to\s+be\s+/i, '');
   if (s && /^[a-z]/.test(s)) {

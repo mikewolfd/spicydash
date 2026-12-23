@@ -19,6 +19,7 @@ import {
 } from './dossierFacts.ts';
 import { formatReadableDate } from './homepageFormatting.ts';
 import { formatRecordDate, latestDatedLink } from './recordDates.ts';
+import { endSentence, readableMember, readerProse } from './readerText.ts';
 import { isCurrentRole, type SelfSide } from './relationshipGrouping.ts';
 
 const ISO_DATE = /^(?:17|18|19|20)\d{2}-\d{2}-\d{2}$/;
@@ -71,16 +72,6 @@ function listedHere(items: Array<string | null>): string {
   return joined ? ` This site lists ${joined}.` : '';
 }
 
-function asOfDate(dossier: LiveArchetypeDossier): string | null {
-  const typed = dossier.staleData?.asOf ?? dossier.asOfDate;
-  if (typed) return readableDate(typed);
-  for (const stat of dossier.stats) {
-    const m = stat.scopeNote?.match(/\bas of\s+([A-Za-z]+\s+\d{1,2},\s+\d{4}|\d{4}-\d{2}-\d{2})/i);
-    if (m) return readableDate(m[1]);
-  }
-  return null;
-}
-
 /** Links are sorted newest first by the server, so the latest one is on the page if any is. */
 function latestStart(rels: GraphEdgeRecord[]): string | null {
   const latest = latestDatedLink(rels);
@@ -99,31 +90,42 @@ interface RoleSentence {
   records: string;
   /** Names are public bodies, which usually read better with "the". */
   publicBodies?: boolean;
-  text: (names: string, many: boolean) => string;
+  /** `it` is the profile's name, or a short later mention of it. */
+  text: (it: string, names: string, many: boolean) => string;
 }
 
 /** What each kind of link says about the profile, in the order worth telling. */
 const ROLE_SENTENCES: RoleSentence[] = [
-  { type: 'ultimate_parent', side: 'object', plural: 'companies', records: 'ownership records', text: (n) => `Listed as the parent company of ${n}` },
-  { type: 'ultimate_parent', side: 'subject', plural: 'companies', records: 'ownership records', text: (n) => `Its parent company is listed as ${n}` },
-  { type: 'judge_of', side: 'subject', publicBodies: true, plural: 'courts', records: 'terms', text: (n) => `Served as a judge at ${n}` },
-  { type: 'appointed_to', side: 'subject', publicBodies: true, plural: 'bodies', records: 'nominations', text: (n, many) => `Nominated by the President to ${many ? 'posts' : 'a post'} at ${n}` },
-  { type: 'testified_representing', side: 'subject', publicBodies: true, plural: 'organizations', records: 'appearances', text: (n) => `Testified before Congress for ${n}` },
-  { type: 'former_official_of', side: 'subject', publicBodies: true, plural: 'offices', records: 'filings', text: (n) => `Lobbying filings disclose past government work at ${n}` },
-  { type: 'director_of', side: 'subject', plural: 'companies', records: 'filings', text: (n) => `SEC filings name this filer as a board director of ${n}` },
-  { type: 'officer_of', side: 'subject', plural: 'companies', records: 'filings', text: (n) => `SEC filings name this filer as an officer of ${n}` },
-  { type: 'ten_percent_owner_of', side: 'subject', plural: 'companies', records: 'filings', text: (n) => `Reported owning 10% or more of ${n}` },
-  { type: 'ten_percent_owner_of', side: 'object', plural: 'shareholders', records: 'filings', text: (n) => `SEC filings report 10% or larger stakes held by ${n}` },
-  { type: 'director_of', side: 'object', plural: 'directors', records: 'filings', text: (n) => `SEC filings report board seats held by ${n}` },
-  { type: 'principal_campaign_committee', side: 'subject', plural: 'committees', records: 'filings', text: (n) => `Main campaign committee on file: ${n}` },
-  { type: 'principal_campaign_committee', side: 'object', plural: 'candidates', records: 'filings', text: (n) => `Main campaign committee for ${n}` },
-  { type: 'leadership_pac_sponsor', side: 'object', plural: 'sponsors', records: 'filings', text: (n) => `Leadership PAC sponsored by ${n}` },
-  { type: 'connected_organization', side: 'subject', plural: 'organizations', records: 'filings', text: (n) => `Its FEC filings connect it to ${n}` },
-  { type: 'connected_organization', side: 'object', plural: 'political committees', records: 'filings', text: (n) => `FEC filings connect it to ${n}` },
+  { type: 'ultimate_parent', side: 'object', plural: 'companies', records: 'ownership records', text: (it, n) => `${it} is listed as the parent company of ${n}` },
+  { type: 'ultimate_parent', side: 'subject', plural: 'companies', records: 'ownership records', text: (it, n) => `${it} lists ${n} as its parent company` },
+  { type: 'judge_of', side: 'subject', publicBodies: true, plural: 'courts', records: 'terms', text: (it, n) => `${it} served as a judge at ${n}` },
+  { type: 'appointed_to', side: 'subject', publicBodies: true, plural: 'bodies', records: 'nominations', text: (it, n, many) => `${it} was nominated by the President to ${many ? 'posts' : 'a post'} at ${n}` },
+  { type: 'testified_representing', side: 'subject', publicBodies: true, plural: 'organizations', records: 'appearances', text: (it, n) => `${it} testified before Congress for ${n}` },
+  { type: 'former_official_of', side: 'subject', publicBodies: true, plural: 'offices', records: 'filings', text: (it, n) => `Lobbying filings say ${it === it.toLowerCase() ? it : it.replace(/^This /, 'this ')} once worked at ${n}` },
+  { type: 'director_of', side: 'subject', plural: 'companies', records: 'filings', text: (it, n) => `${it} is or was a board director of ${n}, according to SEC filings` },
+  { type: 'officer_of', side: 'subject', plural: 'companies', records: 'filings', text: (it, n) => `${it} is or was an officer of ${n}, according to SEC filings` },
+  { type: 'ten_percent_owner_of', side: 'subject', plural: 'companies', records: 'filings', text: (it, n) => `${it} reported owning 10% or more of ${n}` },
+  { type: 'ten_percent_owner_of', side: 'object', plural: 'shareholders', records: 'filings', text: (it, n, many) => `${n} ${many ? 'have each' : 'has'} reported owning 10% or more of ${it}` },
+  { type: 'director_of', side: 'object', plural: 'directors', records: 'filings', text: (it, n) => `SEC filings list ${n} on the board of ${it}` },
+  { type: 'principal_campaign_committee', side: 'subject', plural: 'committees', records: 'filings', text: (it, n) => `${it} has raised campaign money through ${n}` },
+  { type: 'principal_campaign_committee', side: 'object', plural: 'candidates', records: 'filings', text: (it, n) => `${it} is the main campaign committee for ${n}` },
+  { type: 'leadership_pac_sponsor', side: 'object', plural: 'sponsors', records: 'filings', text: (it, n) => `${it} is a leadership PAC sponsored by ${n}` },
+  { type: 'connected_organization', side: 'subject', plural: 'organizations', records: 'filings', text: (it, n) => `${it} told the Federal Election Commission it is connected to ${n}` },
+  { type: 'connected_organization', side: 'object', plural: 'political committees', records: 'filings', text: (it, n) => `Federal election filings connect ${it} to ${n}` },
 ];
 
+/** How a sentence after the first one names the profile again. */
+function laterMention(dossier: LiveArchetypeDossier): string {
+  if (dossier.archetype === 'pac-committee') return 'the committee';
+  return /^(?:member-of-congress|federal-judge|executive-official|lobbyist-witness|corporate-insider)$/.test(dossier.archetype)
+    ? 'this person'
+    : 'the organization';
+}
+
+const capitalize = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
+
 /** Up to two sentences naming who the profile is linked to, and how. */
-function relationshipSentences(dossier: LiveArchetypeDossier): string {
+function relationshipSentences(dossier: LiveArchetypeDossier, alreadyNamed = false): string[] {
   const complete = relationshipsAreComplete(dossier);
   const sentences: string[] = [];
   for (const role of ROLE_SENTENCES) {
@@ -135,17 +137,18 @@ function relationshipSentences(dossier: LiveArchetypeDossier): string {
       complete && edges.length > names.length
         ? ` (${edges.length.toLocaleString('en-US')} ${role.records})`
         : '';
+    const latest = role.type === 'testified_representing' ? latestStart(edges) : null;
     const described = describeNames(
       role.publicBodies ? names.map(withThe) : names,
       role.plural,
       complete
     );
-    sentences.push(` ${role.text(described, names.length > 1)}${records}.`);
+    const it = alreadyNamed || sentences.length > 0 ? laterMention(dossier) : dossier.title.trim();
+    const recency = latest ? `${edges.length > 1 ? ', most recently' : ''} ${onDate(latest)}` : '';
+    sentences.push(endSentence(capitalize(`${role.text(it, described, names.length > 1)}${records}${recency}`)));
     if (sentences.length === 2) break;
   }
-  if (sentences.length > 0) return sentences.join('');
-  const linked = countNoun(completeStat(dossier.stats, /linked records/i), 'linked public record');
-  return listedHere([linked]);
+  return sentences;
 }
 
 const DISTRICT_PREFIXES: Record<string, string> = {
@@ -170,10 +173,10 @@ function expandCourtDistrict(raw: string): string {
 }
 
 function describeCourtKind(title: string): string {
-  if (/bankruptcy\s+court/i.test(title)) return 'Federal bankruptcy court';
-  if (/court\s+of\s+appeals/i.test(title)) return 'Federal appeals court';
-  if (/district\s+court/i.test(title)) return 'Federal district court';
-  return /supreme\s+court/i.test(title) ? 'Supreme court' : 'Court';
+  if (/bankruptcy\s+court/i.test(title)) return 'federal bankruptcy court';
+  if (/court\s+of\s+appeals/i.test(title)) return 'federal appeals court';
+  if (/district\s+court/i.test(title)) return 'federal district court';
+  return 'court';
 }
 
 function buildCourtAtAGlance(d: LiveArchetypeDossier): string {
@@ -181,50 +184,36 @@ function buildCourtAtAGlance(d: LiveArchetypeDossier): string {
   const place = comma >= 0
     ? expandCourtDistrict(d.title.slice(comma + 1))
     : stateName(findIdentifier(d, /^state$/i));
-  const head = `${describeCourtKind(d.title)}${place ? ` (${place})` : ''}`;
-  const asOf = asOfDate(d);
-  const asOfClause = asOf ? `, as of ${asOf}` : '';
-
+  const name = withThe(d.title.trim());
   const complete = relationshipsAreComplete(d);
-  const shown = d.relationships.length.toLocaleString('en-US');
-  const total = completeStat(d.stats, /linked records/i) ?? (complete ? shown : null);
-  const linkedRecords = countNoun(total, 'linked record') ?? 'linked records';
-
   const { service, judges, otherNominees } = courtPeople(d);
-  const testimony = d.relationships.filter((r) => r.relationshipType === 'testified_representing');
 
-  if (judges + otherNominees > 0) {
+  if (judges > 0) {
     const serving = new Set(service.filter(isCurrentRole).map((r) => r.subjectId || r.subjectLabel)).size;
     const latest = latestStart(service);
-    const detail = [
-      serving > 0 ? `${serving.toLocaleString('en-US')} currently serving` : null,
-      latest ? `latest appointment ${latest}` : null,
-    ].filter(Boolean).join(', ');
-    const judgeCount = countNoun(judges, 'federal judge');
-    const people = joinPhrases([
-      judgeCount && detail ? `${judgeCount} (${detail})` : judgeCount,
-      countNoun(otherNominees, judges > 0 ? 'other nominee' : 'nominee'),
-      countNoun(testimony.length, 'congressional testimony appearance'),
-    ]);
-    const scope = complete ? `across ${linkedRecords}` : `among the ${shown} newest of its ${linkedRecords}`;
-    const sources = joinPhrases([
-      judges > 0 ? 'Federal Judicial Center' : null,
-      otherNominees > 0 ? 'Senate nominations' : null,
-      testimony.length > 0 ? 'congressional hearings' : null,
-    ]);
-    return `${head}. Links ${people} ${scope} (${sources}${asOfClause}).`;
+    const isHighest = /^supreme court of the united states$/i.test(d.title.trim());
+    const sitting = countNoun(serving, isHighest ? 'justice' : 'judge');
+    if (!complete) {
+      const shown = d.relationships.length.toLocaleString('en-US');
+      return `Of the ${shown} newest records on ${name}, ${countNoun(judges, 'names a judge', 'name judges')}${sitting ? `, ${serving.toLocaleString('en-US')} of them now serving` : ''}.`;
+    }
+    const newest = latest ? ` The newest was appointed ${onDate(latest)}.` : '';
+    const nominees = countNoun(otherNominees, 'other person was', 'other people were');
+    return [
+      sitting ? `${capitalize(name)} has ${sitting} now serving.` : `${capitalize(name)} has no judge listed as now serving.`,
+      ` We hold records on ${countNoun(judges, isHighest ? 'justice' : 'judge')}${sitting ? ' in all, past and present' : ' from its past'}.${newest}`,
+      nominees ? ` ${nominees} nominated but ${otherNominees === 1 ? 'has' : 'have'} no recorded service.` : '',
+    ].join('');
   }
-
-  if (testimony.length > 0) return `${head}.${testimonySentence(d, asOfClause)}`;
-  if (d.relationships.length > 0 || isReportedValue(total)) {
-    const latest = latestStart(d.relationships);
-    return `${head}. ${linkedRecords.charAt(0).toUpperCase()}${linkedRecords.slice(1)} on file${latest ? `, the newest dated ${latest}` : ''}${asOf ? ` (as of ${asOf})` : ''}.`;
-  }
-  return `${head}. No judges or cases are linked to it here${asOf ? ` (as of ${asOf})` : ''}.`;
+  const head = `${capitalize(name)} is a ${describeCourtKind(d.title)}${place ? ` for the ${place}`.replace('for the District of Columbia', 'in the District of Columbia') : ''}.`;
+  const nominees = countNoun(otherNominees, 'person', 'people');
+  if (nominees) return `${head} ${nominees} ${otherNominees === 1 ? 'was' : 'were'} nominated to it.`;
+  if (edgesForRole(d, 'testified_representing', 'object').length > 0) return `${head} ${testimonySentence(d)}`;
+  return `${head} We hold no records on its judges or cases.`;
 }
 
 /** Every count comes from the server total, or from a list known to hold every link. */
-function testimonySentence(d: LiveArchetypeDossier, asOfClause: string): string {
+function testimonySentence(d: LiveArchetypeDossier): string {
   const testimony = edgesForRole(d, 'testified_representing', 'object');
   const complete = relationshipsAreComplete(d);
   const total =
@@ -232,41 +221,91 @@ function testimonySentence(d: LiveArchetypeDossier, asOfClause: string): string 
     (complete ? testimony.length.toLocaleString('en-US') : null);
   const witnesses = new Set(testimony.map((r) => r.subjectId || r.subjectLabel)).size;
   const latest = latestStart(testimony);
-  const others = d.relationships.length - testimony.length;
-  return (
-    ` Representatives testified before Congress${total ? ` ${countNoun(total, 'time')}` : ''}` +
-    (complete && witnesses > 1 ? ` (${witnesses.toLocaleString('en-US')} distinct witnesses)` : '') +
-    (latest ? `, most recently ${onDate(latest)}` : '') +
-    (complete && others > 0 ? `, alongside ${countNoun(others, 'other linked record')}` : '') +
-    ` (Congressional hearings${asOfClause}).`
-  );
+  const who = complete && witnesses > 0 ? countNoun(witnesses, 'person', 'people') : 'People';
+  const once = total === '1';
+  const times = total && !once && total !== witnesses.toLocaleString('en-US') ? ` ${total} times` : '';
+  const recency = latest ? `${once ? '' : ', most recently'} ${onDate(latest)}` : '';
+  return `${who} testified before Congress for ${withThe(d.title.trim())}${times}${recency}.`;
+}
+
+/** What an organization is, by the list it was found in, as the end of "Pfizer Inc. ...". */
+const ORGANIZATION_KINDS: Array<[label: RegExp, says: string]> = [
+  [/^SEC registrant$/i, 'files reports with the Securities and Exchange Commission (SEC)'],
+  [/^SAM\.gov registrant$/i, 'is registered on SAM.gov to do business with the federal government'],
+  [/^Tax-exempt organization/i, 'is a tax-exempt organization registered with the IRS'],
+  [/^FDIC insured/i, 'is a bank insured by the FDIC'],
+  [/^Lobbying firm/i, 'is registered as a lobbying firm'],
+  [/^Lobbying client/i, 'is named as a client in lobbying filings'],
+];
+
+function organizationSentence(d: LiveArchetypeDossier): string {
+  const label = [d.archetypeLabel, splitSubtitle(d)[0] ?? '']
+    .map(stripProfileWord)
+    .find((l) => l && !/^(?:company and parent group|org:|urn:|(?:hospital|universit)\S*,?.*research center)/i.test(l));
+  const state = stateName(findIdentifier(d, /^state$/i));
+  const known = ORGANIZATION_KINDS.find(([pattern]) => label && pattern.test(label));
+  const noun = label?.replace(/^(?!FEC|IRS|SEC|FDIC)./, (c) => c.toLowerCase());
+  const says = known?.[1] ?? (noun ? `is ${/^[aeiou]/i.test(noun) ? 'an' : 'a'} ${noun}` : 'is an organization in our records');
+  const place = !state ? '' : known ? `. It is listed in ${withDistrictArticle(state)}` : ` in ${withDistrictArticle(state)}`;
+  return endSentence(`${d.title.trim()} ${says}${place}`);
+}
+
+function withDistrictArticle(state: string): string {
+  return /^District of/.test(state) ? `the ${state}` : state;
+}
+
+function awardsSentence(d: LiveArchetypeDossier): string | null {
+  const awards = completeStat(d.stats, /^federal awards$/i);
+  return awards ? `It was awarded ${awards} in federal contracts, grants and other aid over the past 12 months.` : null;
+}
+
+function buildOrganizationAtAGlance(d: LiveArchetypeDossier): string {
+  const testified = edgesForRole(d, 'testified_representing', 'object').length > 0;
+  const facts = [
+    awardsSentence(d),
+    testified ? testimonySentence(d) : null,
+    ...(testified ? [] : relationshipSentences(d, true)),
+  ].filter(Boolean);
+  // What the organization is matters most when nothing else is known about it.
+  return [organizationSentence(d), ...facts.slice(0, 2)].join(' ');
 }
 
 function buildHospitalResearchAtAGlance(d: LiveArchetypeDossier): string {
   const ccn = findIdentifier(d, /ccn/i);
   if (ccn) {
     // Only the server's sentence can say which fiscal year the reported figures cover.
-    const reported = d.plainSummary.trim();
-    return `Medicare-certified hospital (CMS CCN ${ccn}).${reported ? ` ${reported}` : ''}`;
+    return d.plainSummary.trim() || `${d.title.trim()} is a hospital certified by Medicare.`;
   }
-  const label = stripProfileWord(d.archetypeLabel);
-  const recordClass = label && !/^(?:hospital(?:\s+or|\s*\/)\s*research center|universit(?:y|ies), hospitals?,? (?:and|or) research centers?)$/i.test(label)
-    ? label
-    : 'Education or health organization';
-  const state = stateName(findIdentifier(d, /^state$/i));
-  const head = `${recordClass}${state ? ` (${state})` : ''}`;
-  const asOf = asOfDate(d);
-  if (edgesForRole(d, 'testified_representing', 'object').length > 0) {
-    return `${head}.${testimonySentence(d, asOf ? `, as of ${asOf}` : '')}`;
-  }
-  const facts = relationshipSentences(d);
-  return facts
-    ? `${head}.${facts}`
-    : `${head}. No testimony or lobbying records are linked to it here${asOf ? ` (as of ${asOf})` : ''}.`;
+  return buildOrganizationAtAGlance(d);
 }
 
-function buildPersonAtAGlance(d: LiveArchetypeDossier, fallbackLabel: string): string {
-  return `${stripProfileWord(d.archetypeLabel || fallbackLabel)}.${relationshipSentences(d)}`;
+function buildPersonAtAGlance(d: LiveArchetypeDossier): string {
+  const facts = relationshipSentences(d);
+  if (facts.length > 0) return facts.join(' ');
+  const label = stripProfileWord(d.archetypeLabel || '').toLowerCase();
+  return `${d.title.trim()} is listed${label ? ` as ${/^[aeiou]/.test(label) ? 'an' : 'a'} ${label}` : ''} in public records. We found nothing more about this person.`;
+}
+
+function buildMemberAtAGlance(d: LiveArchetypeDossier): string {
+  const parts = splitSubtitle(d);
+  const party = findIdentifier(d, /^party$/i) ?? parts.find((p) => /^(?:democrat|republican|independent|libertarian)/i.test(p));
+  const inSenate = parts.some((p) => /senat/i.test(p));
+  const place = findIdentifier(d, /^state$/i) ?? parts.find((p) => /^[A-Z]{2}(?:-\d+)?$/.test(p));
+  const span = findIdentifier(d, /service span/i) ?? completeStat(d.stats, /^terms served$/i);
+  const since = parts.find((p) => /^serving since \d{4}/i.test(p))?.match(/\d{4}/)?.[0];
+  const years = (findIdentifier(d, /service span/i) ?? d.stats.find((s) => /^terms served$/i.test(s.label))?.scopeNote ?? '')
+    .match(/^(\d{4})\s*[–-]\s*(present|\d{4})$/i);
+  const state = stateName(place);
+  if (!state || !(years || since || span)) return d.plainSummary.trim();
+  const serving = years ? /present/i.test(years[2]) : Boolean(since);
+  const noun = party ? party.replace(/^Independent$/, 'independent').replace(/^Democratic$/, 'Democrat') : null;
+  const who = noun ? `, ${/^[aeiou]/i.test(noun) ? 'an' : 'a'} ${noun},` : '';
+  const chamber = inSenate ? 'Senate' : 'House';
+  // The span covers both chambers, so it is a time in Congress and not in the present chamber.
+  if (serving) return `${d.title.trim()}${who} represents ${state} in the ${chamber} and first joined Congress in ${years?.[1] ?? since}.`;
+  return years
+    ? `${d.title.trim()}${who} served in Congress from ${years[1]} to ${years[2]}, most recently representing ${state} in the ${chamber}.`
+    : d.plainSummary.trim();
 }
 
 function buildJudgeAtAGlance(d: LiveArchetypeDossier): string {
@@ -274,106 +313,179 @@ function buildJudgeAtAGlance(d: LiveArchetypeDossier): string {
   const nominations = edgesForRole(d, 'appointed_to', 'subject');
   const current = service.find(isCurrentRole);
   const court = (current ?? service[0] ?? nominations[0])?.objectLabel.trim();
-  const appointments = d.tables.find((t) => t.id === 'judge-appointments');
-  const latest = appointments?.rows[0]?.cells;
+  const latest = d.tables.find((t) => t.id === 'judge-appointments')?.rows[0]?.cells;
   const president = latest?.president?.replace(/\s*\([^)]*\)\s*$/, '').trim();
-  const by = president && isReportedValue(president) ? ` by ${president}` : '';
-
-  const seats = completeStat(d.stats, /judicial appointment/i);
-  const confirmed = service[0]?.validFrom ?? nominations[0]?.validFrom;
-  const year = confirmed?.match(/^\d{4}/)?.[0];
-  let appointment = '';
-  if (seats === '1') appointment = ` Appointed to 1 seat${year ? ` in ${year}` : ''}${by}.`;
-  else if (seats) appointment = ` Appointed to ${seats} seats${by ? `, most recently${by}` : ''}.`;
-  else if (by) appointment = ` Appointed${by}.`;
+  const by = president && isReportedValue(president) ? ` appointed by ${president}` : '';
+  const isJustice = /^supreme court of the united states$/i.test(court ?? '');
 
   // A judge with senior status is no longer "current" but may still hear cases.
-  const head = court
-    ? service.length > 0 && !current ? `Served as a federal judge at ${withThe(court)}` : `Federal judge, ${court}`
-    : 'Federal judge';
-  return `${head}.${appointment}${listedHere([
-    countNoun(completeStat(d.stats, /financial disclosure/i), 'financial disclosure'),
+  let role = 'is a federal judge';
+  if (court && (current || service.length === 0)) role = isJustice ? 'is a Supreme Court justice' : `is a judge on ${withThe(court)}`;
+  else if (court) role = isJustice ? 'served as a Supreme Court justice' : `has served as a judge on ${withThe(court)}`;
+  const listed = joinPhrases([
     countNoun(completeStat(d.stats, /travel reimbursement/i), 'trip paid for by others', 'trips paid for by others'),
-    countNoun(completeStat(d.stats, /disclosed gifts/i), 'disclosed gift'),
-  ])}`;
+    countNoun(completeStat(d.stats, /disclosed gifts/i), 'gift'),
+  ]);
+  const reports = countNoun(completeStat(d.stats, /financial disclosure/i), 'financial report');
+  const disclosures = listed
+    ? ` The financial reports we hold list ${listed}.`
+    : reports ? ` We hold ${reports}, with no gifts or paid trips listed.` : '';
+  return `${d.title.trim()} ${role}${by}.${disclosures}`;
 }
 
 function buildCommitteeAtAGlance(d: LiveArchetypeDossier): string {
   const parts = splitSubtitle(d);
-  const chamber = findIdentifier(d, /chamber/i);
-  const kind = parts.find((p) => /(?:senate|house|joint)\s+committee/i.test(p))
-    || (chamber ? `${chamber} committee` : 'Congressional committee');
+  const chamber = findIdentifier(d, /chamber/i)
+    ?? parts.map((p) => p.match(/^(senate|house|joint)\s+committee/i)?.[1]).find(Boolean)
+    ?? null;
   const historical = /historical|former|abolished|inactive/i.test(findIdentifier(d, /^status$/i) ?? '')
     || parts.some((p) => /^historical$/i.test(p));
-  const code = findIdentifier(d, /committee code/i) || parts.find((p) => /^[A-Z][A-Z0-9]{4,9}$/.test(p));
-  const parent = findIdentifier(d, /parent committee/i);
+  const parent = findIdentifier(d, /parent committee/i)?.replace(/\s*\([A-Z0-9]+\)\s*$/, '');
+  const ownName = d.title.trim().replace(/^the\s+/i, '');
+  const prefix = chamber && !new RegExp(`^${chamber}\\b`, 'i').test(ownName) ? `${chamber} ` : '';
+  const name = parent ? `The ${ownName} of the ${prefix}${parent}` : `The ${prefix}${ownName}`;
 
   const names = d.tables.find((t) => t.id === 'committee-names')?.rows.map((r) => r.cells) ?? [];
   const starts = names.map((n) => n.start ?? '').sort();
   const ends = names.map((n) => n.end ?? '').sort();
   const datesKnown = names.length > 0 && [...starts, ...ends].every((x) => ISO_DATE.test(x));
-  const span = historical && datesKnown
-    ? `, active ${starts[0].slice(0, 4)}–${ends[ends.length - 1].slice(0, 4)}`
-    : '';
-  const officialName = names[0]?.name && names[0].name.toLowerCase() !== d.title.toLowerCase()
-    ? ` under the official name ${names[0].name}`
-    : '';
+  const members = countNoun(roleTotal(d, 'committee_member:current') ?? completeStat(d.stats, /current members/i), 'member');
+  const former = countNoun(completeStat(d.stats, /former officials/i), 'entry reports', 'entries report');
+  const lead = historical
+    ? `${name} no longer exists${datesKnown ? `. It was active from ${starts[0].slice(0, 4)} to ${ends[ends.length - 1].slice(0, 4)}` : ''}.`
+    : members ? `${name} has ${members}.` : `${name} is active. We have no list of its members.`;
+  return `${lead}${former ? ` In lobbying filings, ${former} past work there.` : ''}`;
+}
 
-  const head = historical ? `Historical ${/^(?:senate|house)/i.test(kind) ? kind : kind.toLowerCase()}` : kind;
-  const lead = `${head}${code ? ` (committee code ${code})` : ''}${parent ? ` under ${parent}` : ''}${span}${historical ? officialName : ''}.`;
-  const members = countNoun(roleTotal(d, 'committee_member:current') ?? completeStat(d.stats, /current members/i), 'current member');
-  const former = completeStat(d.stats, /former officials/i);
-  const facts = [
-    members ? ` It has ${members}.` : '',
-    former ? ` ${countNoun(former, 'lobbying disclosure reports', 'lobbying disclosures report')} past work there.` : '',
-  ].join('');
-  const linked = listedHere([countNoun(completeStat(d.stats, /linked records/i), 'linked public record')]);
-  return `${lead}${facts || linked || ' No people or organizations are linked to it here.'}`;
+/** "Became Public Law No: 119-21." gives "119-21". */
+function publicLawNumber(action: string | undefined): string | null {
+  return action?.match(/\bBecame (?:Public|Private) Law No:?\s*(\d+-\d+)/i)?.[1] ?? null;
 }
 
 function buildBillAtAGlance(d: LiveArchetypeDossier): string {
   const parts = splitSubtitle(d);
-  const congress = parts.find((p) => /\b\d+(?:st|nd|rd|th)\s+congress\b/i.test(p));
-  const sponsor = parts.find((p) => /^sponsor:/i.test(p))?.replace(/^sponsor:\s*/i, '').trim();
+  const sponsorText = parts.find((p) => /^sponsor:/i.test(p))?.replace(/^sponsor:\s*/i, '').trim();
+  const sponsor = sponsorText ? readableMember(sponsorText) : null;
   const introduced = readableDate(parts.find((p) => /^introduced\b/i.test(p))?.replace(/^introduced\s*/i, ''));
-  const lead = [
-    congress ? `Bill in the ${congress}` : 'Congressional bill',
-    sponsor ? `sponsored by ${sponsor}` : null,
-    introduced ? `introduced ${introduced}` : null,
-  ].filter(Boolean).join(', ');
   const action = firstRow(d, 'bill-actions');
   const actionDate = readableDate(action?.date);
+  const law = publicLawNumber(action?.action);
+
+  const who = sponsor?.includes(', a') ? `${sponsor},` : sponsor;
+  const introduction = who
+    ? `${who} introduced ${law ? 'it' : 'this bill'}${introduced ? ` on ${introduced}` : ''}.`
+    : introduced ? `${law ? 'It' : 'This bill'} was introduced on ${introduced}.` : '';
+  if (law) return `This bill became law${actionDate ? ` on ${actionDate}` : ''}. ${introduction}`.trim();
   const latest = action?.action
-    ? ` Latest action${actionDate ? ` (${actionDate})` : ''}: ${truncateClause(action.action, 140)}.`
+    ? `The latest step we have${actionDate ? `, on ${actionDate},` : ''} is: ${endSentence(truncateClause(action.action, 140))}`
     : '';
-  // "Changed sections" adds up overlapping comparisons, so it is not a count of sections.
-  return `${lead}.${latest}${listedHere([
-    countNoun(completeStat(d.stats, /version comparison/i), 'comparison between its versions', 'comparisons between its versions'),
-    countNoun(completeStat(d.stats, /recorded action/i), 'action in Congress', 'actions in Congress'),
-  ])}`;
+  return [introduction || 'This bill was introduced in Congress.', latest].filter(Boolean).join(' ');
 }
 
 function buildCourtCaseAtAGlance(d: LiveArchetypeDossier): string {
   const decided = readableDate(findKeyValueRow(d, 'case-details', /decision date/i));
-  const chief = findKeyValueRow(d, 'case-details', /chief justice/i);
-  const cite = findKeyValueRow(d, 'case-details', /citation/i) || findIdentifier(d, /citation/i);
   const votes = completeStat(d.stats, /vote split/i) || findKeyValueRow(d, 'case-details', /vote split/i);
-  const split = votes && !votes.includes('?') ? votes : null;
+  const split = votes?.match(/^(\d+)\s*[–-]\s*(\d+)$/);
+  const when = decided ? `On ${decided}, the` : 'The';
+  const name = d.title.trim();
+  if (split && split[1] === split[2]) {
+    return endSentence(`${when} Supreme Court split ${votes} in ${name}`) + ' A tie leaves the lower court’s ruling in place.';
+  }
   // "Maintained" only means no change was recorded, not that the Court reaffirmed a precedent.
   const altered = /altered/i.test(completeStat(d.stats, /precedent|earlier rulings/i) ?? '');
-  if (decided || split || cite || chief) {
-    return `U.S. Supreme Court ruling${decided ? ` decided ${decided}` : ''}${split ? ` by a ${split} vote` : ''}${chief ? ` during the ${chief} Court` : ''}${cite ? ` (${cite})` : ''}${altered ? ', altering prior Supreme Court precedent' : ''}.`;
+  if (split || decided) {
+    return endSentence(`${when} Supreme Court ${split ? `ruled ${votes}` : 'decided the case'} in ${name}`)
+      + (altered ? ' The ruling changed one of the Court’s earlier decisions.' : '');
   }
   const sub = splitSubtitle(d).join(', ');
   return sub ? `Court case (${sub}).` : 'Court case.';
 }
+
+function buildExecutiveOrderAtAGlance(d: LiveArchetypeDossier): string {
+  const president = findIdentifier(d, /issuing president/i)?.replace(/^President\s+/i, '');
+  const signed = readableDate(findIdentifier(d, /^signed$/i));
+  const lead = president
+    ? `President ${president} signed this order${signed ? ` on ${signed}` : ''}.`
+    : signed ? `This order was signed on ${signed}.` : 'This is a presidential executive order.';
+  const later = (relation: string) => {
+    const orders = d.documentContent?.referencedOrders.filter((o) => o.relation === relation) ?? [];
+    if (orders.length === 0) return null;
+    // The source writes "Revoked by: EO 14178, January 23, 2025".
+    const date = orders.length === 1 ? orders[0].context.match(/([A-Z][a-z]+ \d{1,2}, \d{4})\s*$/)?.[1] : undefined;
+    const names = joinPhrases(orders.map((o) => `Executive Order ${o.eoNumber}`));
+    return { names, when: date ? ` on ${date}` : '' };
+  };
+  const statuses: Array<[relation: string, says: string]> = [
+    ['Revoked by', 'It is no longer in force: %s revoked it'],
+    ['Superseded by', 'It is no longer in force: %s replaced it'],
+    ['Suspended by', '%s suspended it'],
+    ['Revoked in part by', 'Part of it is no longer in force: %s revoked that part'],
+    ['Amended by', '%s later changed it'],
+  ];
+  for (const [relation, says] of statuses) {
+    const found = later(relation);
+    if (found) return `${lead} ${says.replace('%s', found.names)}${found.when}.`;
+  }
+  return lead;
+}
+
+function buildRuleAtAGlance(d: LiveArchetypeDossier): string {
+  const parts = splitSubtitle(d);
+  const agency = findIdentifier(d, /^agency$/i) || parts[0];
+  const review = firstRow(d, 'rule-oira-reviews');
+  const stage = (findIdentifier(d, /latest stage/i) || review?.stage || '').toLowerCase();
+  const received = readableDate(review?.received);
+  const kinds: Array<[RegExp, string]> = [
+    [/^final rule/, 'final rule'],
+    [/^interim final/, 'interim final rule, which takes effect before public comments are weighed'],
+    [/^(?:proposed rule|nprm)/, 'proposed rule'],
+    [/^prerule/, 'rule at its earliest stage'],
+    [/^notice/, 'notice'],
+  ];
+  const kind = kinds.find(([pattern]) => pattern.test(stage))?.[1] ?? 'federal rule';
+  const from = agency ? ` from ${withThe(agency)}` : '';
+  const meetings = countNoun(completeStat(d.stats, /meetings with outside groups/i), 'time', 'times');
+  return [
+    `This is ${/^[aeiou]/.test(kind) ? 'an' : 'a'} ${kind.replace(/,.*/, '')}${from}${kind.match(/,.*/)?.[0] ?? ''}.`,
+    received ? `The White House last received it for review on ${received}.` : '',
+    meetings ? `Outside groups met with White House reviewers about it ${meetings} in 2024.` : '',
+  ].filter(Boolean).join(' ');
+}
+
+function buildPacAtAGlance(d: LiveArchetypeDossier): string {
+  const committeeId = findIdentifier(d, /fec committee id/i)?.toUpperCase() ?? '';
+  const party = PARTY_COMMITTEES[committeeId];
+  const receipts = d.stats.find((s) => /^fec receipts$/i.test(s.label));
+  const raised = completeStat(d.stats, /^fec receipts$/i);
+  const [, cycles, through] = receipts?.scopeNote?.match(/^(.+? election cycles?)(?:, reported through (.+))?$/) ?? [];
+  const name = d.title.trim();
+  const money = raised && /^\$/.test(raised)
+    ? `${party ? 'It' : name} reported raising ${raised}${cycles ? ` in the ${cycles}` : ''}${through ? `, through ${readableDate(through) ?? through}` : ''}.`
+    : null;
+  const lead = party ? `${name} is ${party}.` : null;
+  if (money) return [lead, money].filter(Boolean).join(' ');
+  const links = relationshipSentences(d, Boolean(party));
+  if (lead || links.length > 0) return [lead, ...links].filter(Boolean).join(' ');
+  return `${name} is a political committee registered with the Federal Election Commission. We found no report of its money.`;
+}
+
+/** The national party committees, whose registered names do not say whose they are. */
+const PARTY_COMMITTEES: Readonly<Record<string, string>> = {
+  C00000935: 'the committee that works to elect Democrats to the House',
+  C00075820: 'the committee that works to elect Republicans to the House',
+  C00042366: 'the committee that works to elect Democrats to the Senate',
+  C00027466: 'the committee that works to elect Republicans to the Senate',
+  C00010603: 'the national committee of the Democratic Party',
+  C00003418: 'the national committee of the Republican Party',
+};
 
 function buildTopicOrDrugAtAGlance(d: LiveArchetypeDossier): string {
   const spending = completeStat(d.stats, /medicare part d spending/i);
   if (spending) {
     const year = completeStat(d.stats, /benefit year|reporting year/i);
     const maker = completeStat(d.stats, /manufacturer/i);
-    return `Prescription drug. Medicare Part D spending was ${spending}${year ? ` in ${year}` : ''}${maker && maker.toLowerCase() !== 'overall' ? `, reported under ${maker}` : ''}.`;
+    const named = maker && maker.toLowerCase() !== 'overall' ? `, reported under ${maker}` : '';
+    return `Medicare’s pharmacy drug plans (Part D) spent ${spending} on ${d.title.trim()}${year ? ` in ${year}` : ''}${named}, before rebates.`;
   }
   const classes = countNoun(completeStat(d.stats, /classification/i), 'official classification');
   const terms = countNoun(completeStat(d.stats, /related term/i), 'related term');
@@ -390,76 +502,44 @@ type ProfileSummaryBuilder = (dossier: LiveArchetypeDossier) => string;
  * every matched row and knows the years each figure covers.
  */
 const PROFILE_SUMMARY_TEMPLATES: Partial<Record<EntityArchetypeId, ProfileSummaryBuilder>> = {
+  'member-of-congress': buildMemberAtAGlance,
   'federal-judge': buildJudgeAtAGlance,
-  'executive-official': (d) => buildPersonAtAGlance(d, 'Executive branch official'),
-  'lobbyist-witness': (d) => buildPersonAtAGlance(d, 'Lobbyist or congressional witness'),
-  'corporate-insider': (d) => buildPersonAtAGlance(d, 'Corporate officer, director, or major shareholder'),
+  'executive-official': buildPersonAtAGlance,
+  'lobbyist-witness': buildPersonAtAGlance,
+  'corporate-insider': buildPersonAtAGlance,
   court: buildCourtAtAGlance,
-  'corporate-family': (d) => {
-    const label = [d.archetypeLabel, splitSubtitle(d)[0] ?? '']
-      .map(stripProfileWord)
-      .find((l) => l && !/^(?:company and parent group|org:|urn:)/i.test(l));
-    const state = stateName(findIdentifier(d, /^state$/i));
-    const testified = edgesForRole(d, 'testified_representing', 'object').length > 0;
-    const asOf = asOfDate(d);
-    return `${label ?? 'Organization'}${state ? ` (${state})` : ''}.${
-      testified ? testimonySentence(d, asOf ? `, as of ${asOf}` : '') : relationshipSentences(d)
-    }`;
-  },
+  'corporate-family': buildOrganizationAtAGlance,
   'hospital-research': buildHospitalResearchAtAGlance,
+  'pac-committee': buildPacAtAGlance,
   'foreign-principal': (d) => {
     // A page can stand for the U.S. firm that registered, not for a client
-    if (/^U\.S\. agent\b/i.test(d.subtitle ?? '')) {
-      return `Registered as a U.S. agent for foreign clients under the Foreign Agents Registration Act.${listedHere([
-        countNoun(completeStat(d.stats, /fara registration/i), 'client registration'),
-        countNoun(completeStat(d.stats, /doj filings/i), 'Justice Department filing'),
-      ])}`;
-    }
+    if (/^U\.S\. agent\b/i.test(d.subtitle ?? '')) return d.plainSummary.trim();
     const country = findIdentifier(d, /country/i);
     const isCountryPage = country?.toLowerCase() === d.title.toLowerCase();
     const agents = countNoun(completeStat(d.stats, /u\.s\. registrant/i), 'U.S. agent');
-    const head = `${isCountryPage ? 'Foreign clients' : 'Foreign client'}${country ? ` based in ${country}` : ''}`;
-    return `${head}${agents ? `, represented now or in the past by ${agents} registered` : ' of agents registered'} under the Foreign Agents Registration Act.${listedHere([
-      countNoun(completeStat(d.stats, /fara registration/i), 'registration'),
-      countNoun(completeStat(d.stats, /doj filings/i), 'Justice Department filing'),
-    ])}`;
+    const where = country && !isCountryPage ? `, based in ${country},` : '';
+    const who = isCountryPage ? `Clients in ${country} have` : `${d.title.trim()}${where} has`;
+    return `${who} been represented by ${agents ?? 'U.S. agents'} registered with the Justice Department, now or in the past.`;
   },
   'congressional-committee': buildCommitteeAtAGlance,
   'bill-diff': buildBillAtAGlance,
-  'federal-rule': (d) => {
-    const parts = splitSubtitle(d);
-    const agency = findIdentifier(d, /^agency$/i) || parts[0];
-    const rin = findIdentifier(d, /rin/i) || parts.find((p) => /^RIN\b/i.test(p))?.replace(/^RIN\s+/i, '');
-    const review = firstRow(d, 'rule-oira-reviews');
-    const stage = findIdentifier(d, /latest stage/i) || review?.stage;
-    const received = readableDate(review?.received);
-    return `Federal rule${agency ? ` from ${withThe(agency)}` : ''}${rin ? ` (RIN ${rin})` : ''}${stage ? ` at the ${stage} stage` : ''}${received ? `, last sent for White House review ${received}` : ''}.${listedHere([
-      countNoun(completeStat(d.stats, /oira review/i), 'White House review'),
-      countNoun(completeStat(d.stats, /stakeholder meeting/i), 'meeting with outside groups', 'meetings with outside groups'),
-    ])}`;
-  },
-  'executive-order': (d) => {
-    const eoNum = findIdentifier(d, /^executive order$/i)?.replace(/^EO\s+/i, '');
-    const president = findIdentifier(d, /issuing president/i)?.replace(/^President\s+/i, '');
-    const signed = readableDate(findIdentifier(d, /^signed$/i));
-    const published = readableDate(findIdentifier(d, /^published$/i));
-    const cites = countNoun(d.documentContent?.citedStatutes.length, 'statute');
-    return `Presidential executive order${eoNum ? ` (EO ${eoNum})` : ''}${signed ? ` signed ${signed}` : ''}${president ? ` by President ${president}` : ''}${published ? ` and published ${published}` : ''}.${cites ? ` Its text cites ${cites}.` : ''}`;
-  },
+  'federal-rule': buildRuleAtAGlance,
+  'executive-order': buildExecutiveOrderAtAGlance,
   'court-case': buildCourtCaseAtAGlance,
   'atlas-concept': buildTopicOrDrugAtAGlance,
 };
 
 /**
- * Plain-language summary for each profile type (CL-UX-1 P1, P2). Leads with what the
- * record is, then the few facts worth knowing. Counts are whole counts or left out.
+ * The sentence each profile opens with. It names the subject and says the fact a reader is most
+ * likely to want, not what kind of record this is or how many rows are attached: the page already
+ * shows both. Counts are whole counts or left out.
  */
 export function buildProfileAtAGlance(dossier: LiveArchetypeDossier): string {
   const describesOneRecord = !dossier.notFound && !isRecordChooser(dossier);
   const builder = describesOneRecord ? PROFILE_SUMMARY_TEMPLATES[dossier.archetype] : undefined;
-  if (builder) return builder(dossier);
+  if (builder) return readerProse(builder(dossier));
   const written = dossier.plainSummary.trim();
-  if (written) return written;
+  if (written) return readerProse(written);
   const noun = getRecordTypeLabel(dossier.archetype, 1);
   return `${noun.charAt(0).toUpperCase()}${noun.slice(1)}.`;
 }

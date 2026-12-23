@@ -60,9 +60,10 @@ export function transformLoperBrightRisk(
   const rows: DataTableRow[] = reviewCases.slice(0, 12).map(toDocketRow);
   const citations = cfrRefs.totalRows.toLocaleString('en-US');
   const top = byCfrTitle[0];
-  const headline = top
-    ? `Rules on ${cfrTitleLabel(top.key)} are cited most in the Federal Register: ${top.count.toLocaleString('en-US')} of ${citations} citations, ${yearSpan(published)}`
-    : 'No citations to federal regulations are on record';
+  const headline = `We hold ${reviewCases.length.toLocaleString('en-US')} court cases that ask a judge to review a federal agency’s decision`;
+  const citationNote = top
+    ? `Rules on ${cfrTitleLabel(top.key)} are cited most in the Federal Register: ${top.count.toLocaleString('en-US')} of ${citations} citations, ${yearSpan(published)}.`
+    : 'No citations to federal regulations are on record.';
   const docketNote = `${reviewCases.length.toLocaleString('en-US')} of ${dockets.totalRows.toLocaleString('en-US')} court cases in this selection ask a judge to review an agency decision.`;
 
   return {
@@ -71,7 +72,7 @@ export function transformLoperBrightRisk(
     releaseId,
     dataSource: 'live',
     cardHeadline: headline,
-    cardSummary: `${headline}. ${docketNote}`,
+    cardSummary: `${docketNote} ${citationNote}`,
     takeaways: [],
     stats: [
       countStat({

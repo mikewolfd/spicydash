@@ -36,9 +36,9 @@ function describeRowCount(
 ): string {
   const n = (value: number) => value.toLocaleString('en-US');
   const loaded = tbl.rows.length;
-  if (tbl.coverage?.state === 'failed' || tbl.fetchFailed) return 'Source query unavailable';
+  if (tbl.coverage?.state === 'failed' || tbl.fetchFailed) return 'Couldn’t load';
   if (tbl.coverage?.state === 'not_covered') return 'Outside source coverage';
-  if (tbl.coverage?.state === 'not_loaded') return 'Not loaded';
+  if (tbl.coverage?.state === 'not_loaded') return 'Couldn’t load';
   if (tbl.coverage?.state === 'partial_sample' && loaded === 0) {
     return `Sampled (${n(tbl.coverage.loadedRows)} of ${n(tbl.coverage.sourceTotalRows)} rows checked)`;
   }

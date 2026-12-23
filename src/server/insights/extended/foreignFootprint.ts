@@ -78,8 +78,9 @@ export function transformForeignFootprint(
   const contributors = largestContributors(foreignLobby.rows);
   const top = countries[0];
   const topOpen = openCountries[0];
+  const firstYear = yearSpan(registered).slice(0, 4);
   const headline = top
-    ? `More foreign agent registrations name clients in ${top.key} than in any other country: ${top.count.toLocaleString('en-US')} of ${total}, ${yearSpan(registered)}`
+    ? `${firstYear ? `Since ${firstYear}, more` : 'More'} foreign agent registrations have named clients in ${top.key} than in any other country: ${top.count.toLocaleString('en-US')} of ${total}`
     : `${total} foreign agent registrations are on file with the Justice Department`;
 
   const rows: DataTableRow[] = contributors.slice(0, 12).map((c, idx) => ({
@@ -105,8 +106,6 @@ export function transformForeignFootprint(
     dataSource: 'live',
     cardHeadline: headline,
     cardSummary: `${headline}. The records cover registrations from ${dates}.${topOpen ? ` Among those without an end date, ${topOpen.key} leads with ${topOpen.count.toLocaleString('en-US')} of ${withoutEnd.length.toLocaleString('en-US')}.` : ''}`,
-    whyItMatters:
-      'U.S. law requires people who do political or publicity work for a foreign government, party or company to register with the Justice Department.',
     takeaways:
       topOpen && topOpen.key !== top?.key
         ? [

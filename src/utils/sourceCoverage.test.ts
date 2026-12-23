@@ -62,18 +62,23 @@ describe('source coverage', () => {
   it('says how far back the records go and when they become steady', () => {
     assert.equal(
       describeSourceLead(GUIDE, coverage({ 1799: 1, 2023: 100, 2024: 100, 2025: 100, 2026: 50 }), ASOF),
-      'The data catalog holds 351 votes, from 1799 to Dec 21, 2026. The records are thin or missing in some years before 2023, and steady from then on.'
+      'We hold 351 votes, from 1799 to Dec 21, 2026. The records are thin or missing in some years before 2023, and steady from then on.'
     );
     // One full year is not a steady record
     assert.equal(
       describeSourceLead(GUIDE, coverage({ 2015: 20, 2025: 41, 2026: 46 }), ASOF),
-      'The data catalog holds 107 votes, from 2015 to Dec 21, 2026.'
+      'We hold 107 votes, from 2015 to Dec 21, 2026, but nothing for 2016 to 2024.'
     );
     assert.equal(
       describeSourceLead(GUIDE, coverage({ 2024: 7 }, { newest: '2024' }), ASOF),
-      'The data catalog holds 7 votes, all from 2024.'
+      'We hold 7 votes, all from 2024.'
     );
-    assert.equal(describeSourceLead(GUIDE, coverage({}, { recordCount: 1 }), ASOF), 'The data catalog holds 1 vote.');
+    assert.equal(describeSourceLead(GUIDE, coverage({}, { recordCount: 1 }), ASOF), 'We hold 1 vote.');
+    // The one limit that dates cannot show is part of the opening
+    assert.equal(
+      describeSourceLead({ ...GUIDE, mainLimit: 'Only one chamber is covered.' }, coverage({ 2024: 7 }, { newest: '2024' }), ASOF),
+      'We hold 7 votes, all from 2024. Only one chamber is covered.'
+    );
   });
 
   it('turns the dates into limits a reader should know', () => {
@@ -108,7 +113,7 @@ describe('source coverage', () => {
     ];
     assert.equal(
       describeSourcesLead(sources, (id) => id, ASOF),
-      '1 of these 3 sources have a record from the last 30 days. The longest is votes, which starts in 1990. The one furthest behind is judges, which ends in 2022.'
+      '1 of these 3 sources have a record from the last 30 days. judges is the furthest behind: it stops in 2022. votes goes back the furthest, to 1990.'
     );
     assert.equal(describeSourcesLead([coverage({})], (id) => id, ASOF), null);
   });

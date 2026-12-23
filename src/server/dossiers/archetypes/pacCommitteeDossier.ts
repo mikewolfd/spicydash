@@ -200,7 +200,7 @@ function buildUnreadSection(label: string, coverage?: CoverageState): CommitteeE
     stats: [
       {
         label,
-        value: 'Unavailable',
+        value: 'Couldn’t load',
         coverage,
         plainNote: 'This was not checked for this visit. Try again later.',
         stafferNote: 'Source table read did not complete.',

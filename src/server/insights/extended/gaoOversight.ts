@@ -60,7 +60,7 @@ export function transformGaoOversight(
       cells: {
         reportNum: pubNum,
         title: str(r.publication_title, 'GAO report'),
-        recommendation: str(r.recommendation, 'Text unavailable'),
+        recommendation: str(r.recommendation, 'Text not reported'),
         agency: str(r.agency, 'Not reported'),
         status: str(r.status, 'Open'),
         published: formatDateOrFallback(r.publication_date),
@@ -79,7 +79,7 @@ export function transformGaoOversight(
   const open = openRecs.length.toLocaleString('en-US');
   const top = byAgency[0];
   const headline = top
-    ? `${top.key} has the most open GAO recommendations: ${top.count.toLocaleString('en-US')} of ${open}${asOf}`
+    ? `The ${top.key.replace(/^the /i, '')} has the most unfinished recommendations from the government’s watchdog, the GAO: ${top.count.toLocaleString('en-US')} of ${open}${asOf}`
     : 'No open GAO recommendations are on record';
 
   return {
@@ -89,8 +89,6 @@ export function transformGaoOversight(
     dataSource: 'live',
     cardHeadline: headline,
     cardSummary: `${headline}. They come from ${openReportSet.size.toLocaleString('en-US')} reports and are addressed to ${openAgencySet.size.toLocaleString('en-US')} agencies and offices. Closed recommendations are not in this data.`,
-    whyItMatters:
-      'The Government Accountability Office (GAO) checks how agencies spend money and tells them what to fix. A recommendation stays open until GAO agrees it was carried out.',
     takeaways: [
       'This data holds only recommendations that are or were recently open, so it cannot show how often agencies follow GAO advice.',
     ],

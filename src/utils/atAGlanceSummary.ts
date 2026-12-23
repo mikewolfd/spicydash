@@ -1,7 +1,7 @@
 import { getCanonicalDashboardSlug } from '../data/dashboardCatalog.ts';
 import type { KeyStat } from '../types/visualizations.ts';
-import { joinPhrases } from './dossierFacts.ts';
 import { formatReadableDate } from './homepageFormatting.ts';
+import { readerProse, spellOutMoney } from './readerText.ts';
 export { buildProfileAtAGlance } from './profileAtAGlance.ts';
 
 /** Proper nouns that open section headings. Acronyms are recognized by their capitals. */
@@ -37,7 +37,7 @@ export function formatCountNoun(
 function isUsableValue(raw: string | undefined | null): boolean {
   const val = String(raw ?? '').trim();
   if (!val) return false;
-  if (/^(?:n\/a|not (?:covered|available|loaded|reported)|none found yet|listed|undated|unavailable|unknown|-|—|0(?:\.0+)?%?)$/i.test(val)) {
+  if (/^(?:n\/a|not (?:covered|reported)|none found|couldn’t load|listed|undated|unknown|-|—|0(?:\.0+)?%?)$/i.test(val)) {
     return false;
   }
   return true;
@@ -51,11 +51,6 @@ function findFigure(stats: KeyStat[], key: string): KeyStat | null {
   return stat;
 }
 
-/** A typed date for reading, or nothing when the source gives none. */
-function statDate(iso?: string): string | null {
-  return iso ? formatReadableDate(iso) : null;
-}
-
 interface DashboardSummaryArgs {
   id?: string;
   title: string;
@@ -65,312 +60,162 @@ interface DashboardSummaryArgs {
   fallbackSummary?: string;
 }
 
-/** One figure of the "This page covers" sentence, named by the key its server builder gives it. */
-interface SummaryFigure {
-  key: string;
-  phrase: (value: string, stat: KeyStat) => string | null;
-}
-
-interface DashboardSummary {
-  /** What the page holds, true with or without figures. */
-  lead: string;
-  figures: SummaryFigure[];
-  /** Whole sentences that follow the figures. */
-  notes?: (stats: KeyStat[]) => Array<string | null>;
-}
-
-const count = (key: string, singular: string, plural?: string): SummaryFigure => ({
-  key,
-  phrase: (value) => formatCountNoun(value, singular, plural),
-});
-
-const inPeriod = (stat: KeyStat): string => (stat.periodLabel ? ` in ${stat.periodLabel}` : '');
-
-const amount = (key: string, wording: string): SummaryFigure => ({
-  key,
-  phrase: (value, stat) => `${value} ${wording}${inPeriod(stat)}`,
-});
-
-const medianFigure = (key: string, wording: string): SummaryFigure => ({
-  key,
-  phrase: (value) => `a ${value.replace(/\s+days$/i, '-day')} ${wording}`,
-});
-
 /** True when the finding above already gives this exact figure. */
 function isStatedIn(headline: string, value: string): boolean {
-  const escaped = value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  return new RegExp(`(?<![\\w$.,])${escaped}(?![\\w%]|[.,]\\d)`).test(headline);
+  const spelled = spellOutMoney(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`(?<![\\w$.,])${spelled}(?![\\w%]|[.,]\\d)`).test(spellOutMoney(headline));
 }
 
-/** In-house expenses and firm income count some of the same money. */
-function lobbyingOverlapNote(stats: KeyStat[]): string | null {
-  return findFigure(stats, 'lobbying-in-house') && findFigure(stats, 'lobbying-firm-income')
-    ? 'In-house lobbying costs and firm income overlap, so do not add them.'
-    : null;
+/** What a finding means and what it leaves out, with the figures that help to read it. */
+interface DashboardMeaning {
+  /** True whatever the figures are, so it needs no data. */
+  text: string;
+  /** Sentences built from the page's own figures. One without its figures is left out. */
+  facts?: (figure: (key: string) => KeyStat | null) => Array<string | null>;
 }
 
-function latestOrderNote(stats: KeyStat[]): string | null {
-  const stat = findFigure(stats, 'latest-order');
-  const date = statDate(stat?.asOfDate);
-  return date ? `The latest order was signed on ${date}.` : null;
+/** A sentence about one figure, or nothing when the page does not have it. */
+function about(stat: KeyStat | null, say: (value: string, stat: KeyStat) => string): string | null {
+  return stat ? say(stat.value, stat) : null;
 }
 
-/** The debt comes from a daily source, so it carries its own date and its own sentence. */
-function federalDebtNote(stats: KeyStat[]): string | null {
-  const debt = findFigure(stats, 'gross-debt');
-  if (!debt) return null;
-  const date = statDate(debt.asOfDate);
-  return `The federal debt, a separate daily figure, was ${debt.value}${date ? ` on ${date}` : ''}.`;
-}
-
-/** The supporting paragraph of each dashboard, by address. */
-const DASHBOARD_SUMMARIES: Readonly<Record<string, DashboardSummary>> = {
+/** The paragraph under each dashboard's finding, by address. */
+export const DASHBOARD_MEANINGS: Readonly<Record<string, DashboardMeaning>> = {
   'federal-budget': {
-    lead: 'What the federal government collects, spends, and owes.',
-    figures: [
-      amount('outlays', 'in federal spending'),
-      amount('revenue', 'in federal revenue'),
-      amount('net-interest', 'in interest on the debt'),
+    text: 'When the government spends more than it collects, it borrows the difference, and each year’s gap adds to the debt.',
+    facts: (figure) => [
+      about(figure('net-interest'), (value, stat) => `Interest on that debt cost ${value}${stat.periodLabel ? ` in ${stat.periodLabel.replace(/^FY /, 'fiscal year ')}` : ''}.`),
+      about(figure('gross-debt'), (value, stat) => `The debt was ${value}${stat.asOfDate ? ` on ${formatReadableDate(stat.asOfDate)}` : ''}, counting money the government owes to itself.`),
     ],
-    notes: (stats) => [federalDebtNote(stats)],
   },
   'awards-and-leases': {
-    lead: 'Who receives federal award money, who is barred from federal work, and which buildings the government leases.',
-    figures: [
-      {
-        key: 'all-awards',
-        phrase: (value, stat) =>
-          `${value} in contracts, grants, loans and other aid from the whole federal government${stat.periodLabel ? ` over the ${stat.periodLabel.toLowerCase()}` : ''}`,
-      },
-      count('leases', 'building lease'),
+    text: 'An award is a promise to pay, not a payment. Much federal money, such as Medicaid, goes to state agencies first, so they lead this list.',
+    facts: (figure) => [
+      about(figure('all-awards'), (value) => `All recipients together were awarded ${value} in contracts, grants, loans and other aid.`),
     ],
   },
   'house-office-spending': {
-    lead: 'What House offices may spend, how the Senate spends by account, and what congressional committees report doing.',
-    figures: [
-      {
-        key: 'total-allowance',
-        phrase: (value, stat) => `${value} in House office allowances${stat.periodLabel ? ` for ${stat.periodLabel}` : ''}`,
-      },
-      count('committee-reports', 'committee activity report'),
-      count('house-disclosures', 'House financial disclosure'),
+    text: 'The budget is a yearly limit for staff, travel, mail and rent, not what each office spent. Amounts are not adjusted for inflation.',
+    facts: (figure) => [
+      about(figure('total-allowance'), (value, stat) => `All House offices together have ${value}${stat.periodLabel ? ` for ${stat.periodLabel}` : ''}.`),
     ],
   },
   'lobbying-and-outside-spending': {
-    lead: 'Who pays to lobby Congress, who pays for outside election spending, and which cases reach the Federal Election Commission.',
-    figures: [
-      amount('lobbying-in-house', 'that organizations spent on their own lobbying'),
-      amount('lobbying-firm-income', 'paid to lobbying firms'),
-      {
-        key: 'outside-spending',
-        phrase: (value, stat) => `${value} in outside election spending${stat.periodLabel ? ` (${stat.periodLabel})` : ''}`,
-      },
-      count('fec-matters', 'FEC legal matter'),
+    text: 'Lobbying means paying people to press lawmakers and officials for a decision. Outside spending pays for election messages that a candidate’s own campaign does not run.',
+    facts: (figure) => [
+      about(figure('lobbying-firm-income'), (value) => `Lobbying firms separately reported ${value} in client income. Some of it is the same money, so do not add the two.`),
+      about(figure('outside-spending'), (value, stat) => `Outside groups reported spending ${value}${stat.periodLabel ? ` in the ${stat.periodLabel}` : ''}.`),
     ],
-    notes: (stats) => [lobbyingOverlapNote(stats)],
   },
   'campaign-committees-and-groups': {
-    lead: 'Campaign committees, candidates who raise money together, and political groups that file with the IRS.',
-    figures: [
-      count('joint-committees', 'joint fundraising committee'),
-      count('leadership-pacs', 'leadership PAC'),
-      {
-        key: 'irs-organizations',
-        phrase: (value, stat) =>
-          `${formatCountNoun(value, 'political group')} that filed with the IRS${stat.periodLabel ? ` for ${stat.periodLabel}` : ''}`,
-      },
-    ],
+    text: 'A joint fundraising committee lets several candidates or party groups raise money with one check and split it. Because the records often name only one of them, other candidates may be undercounted.',
   },
   'foreign-agent-registrations': {
-    lead: 'Foreign governments, parties, and companies whose U.S. agents registered with the Justice Department.',
-    figures: [
-      count('principals', 'registration of a foreign client', 'registrations of foreign clients'),
-      count('registrants', 'registered agent'),
-      count('without-end-date', 'entry with no end date reported', 'entries with no end date reported'),
+    text: 'U.S. law requires people who do political or publicity work for a foreign government, party or company to register with the Justice Department. The count covers every registration since the records began, so it is not a ranking of who is active today.',
+    facts: (figure) => [
+      about(figure('without-end-date'), (value) => `${value} registrations have no end date on file, which does not prove they are still active.`),
     ],
   },
   'company-ownership-and-boards': {
-    lead: 'Parent companies and their subsidiaries, major shareholders, shared directors, and company-sponsored PACs.',
-    figures: [
-      count('subsidiaries', 'subsidiary linked to a parent company', 'subsidiaries linked to a parent company'),
-      count('sponsored-pacs', 'political committee linked to a sponsor', 'political committees linked to a sponsor'),
-      count('owners', 'investor that reported owning more than 10% of a company', 'investors that reported owning more than 10% of a company'),
-    ],
+    text: 'Only companies that appear in federal records are counted, such as those that registered for contracts and named a parent. A company’s own list of subsidiaries can be much longer.',
   },
   'sec-corporate-reports': {
-    lead: 'Reports that a small set of public companies filed with the SEC, and the figures in them.',
-    figures: [count('sec-filings', 'SEC filing'), count('sec-facts', 'reported figure')],
+    text: 'Public companies must report their finances and their insiders’ trades to the Securities and Exchange Commission (SEC). With so few companies here, these counts say nothing about companies in general.',
   },
   'bankruptcy-filings': {
-    lead: 'Federal bankruptcy cases from an older court archive.',
-    figures: [
-      {
-        key: 'bankruptcy-dockets',
-        phrase: (value, stat) => {
-          const copied = statDate(stat.asOfDate);
-          return `${formatCountNoun(value, 'archived case')}${copied ? ` copied on ${copied}` : ''}`;
-        },
-      },
-      count('bankruptcy-open', 'case without a closing date', 'cases without a closing date'),
+    text: 'The records are a one-time copy from a court archive, so they cannot show recent trends.',
+    facts: (figure) => [
+      about(figure('bankruptcy-open'), (value) => `${value} cases had no closing date. Some were still open, and for others the date may be missing.`),
     ],
   },
   'official-financial-disclosures': {
-    lead: 'Stock trades that lawmakers and senior officials reported, with travel and gifts that federal judges reported.',
-    figures: [
-      count('senate-trades', 'Senate trade'),
-      count('house-trades', 'House trade'),
-      count('executive-trades', 'executive branch trade'),
-      count('judge-reimbursements', 'trip or meal paid for a judge', 'trips or meals paid for judges'),
-      count('judge-gifts', 'gift to a judge', 'gifts to judges'),
-    ],
+    text: 'Officials must report trades by their spouse and dependent children too, so a reported trade is not always the official’s own. Reporting a trade is required and is not a sign of wrongdoing.',
   },
   'former-officials-and-data-flags': {
-    lead: 'Lobbyists who used to work for the federal government, and records on which public sources disagree.',
-    figures: [
-      count('former-officials', 'former official'),
-      count('disagreements', 'record where sources disagree', 'records where sources disagree'),
+    text: 'Lobbyists must list certain government jobs they held in the past 20 years, including many congressional staff jobs. Listing one is not a sign of wrongdoing.',
+    facts: (figure) => [
+      about(figure('disagreements'), (value) => `This page also lists ${value} records on which two public sources disagree.`),
     ],
   },
   'hearings-and-witnesses': {
-    lead: 'Congressional hearings, the witnesses who testified, and the witnesses who are registered lobbyists.',
-    figures: [
-      count('witnesses', 'person who testified', 'people who testified'),
-      count('witness-appearances', 'appearance by a registered lobbyist', 'appearances by registered lobbyists'),
-      count('videos', 'hearing video'),
-    ],
+    text: 'Congress calls witnesses to question them before it writes laws or checks on agencies. These records are a selection, not every hearing, so an organization may have testified more often than shown.',
   },
   'scorecards-and-votes': {
-    lead: 'How advocacy groups rate members of Congress, next to the votes behind the ratings.',
-    figures: [
-      count('members-in-both', 'member rated by both groups', 'members rated by both groups'),
-      count('roll-calls', 'recorded vote'),
-    ],
+    text: 'Advocacy groups score lawmakers on votes that the group picks, so a high score means agreement with that group. Two similar scores do not show that lawmakers vote together.',
   },
   'bill-version-changes': {
-    lead: 'What changed in a bill from one version to the next, with White House statements on bills.',
-    figures: [
-      count('comparisons', 'version comparison'),
-      count('policy-statements', 'White House statement on a bill', 'White House statements on bills'),
-    ],
+    text: 'A bill can be rewritten between two votes. Section counts show where to look, not how important each change is.',
   },
   'popular-acts-and-us-code': {
-    lead: 'Federal laws by their common names, and where each one sits in the U.S. Code.',
-    figures: [
-      count('entries', 'name in the index', 'names in the index'),
-      count('cited-entries', 'entry with a U.S. Code section', 'entries with a U.S. Code section'),
-    ],
+    text: 'Most people know a law by a name, such as the Clean Air Act, but the text sits in numbered parts of the U.S. Code. Use this page to get from the name to the text. One law can have several entries.',
   },
   'executive-orders-and-statements': {
-    lead: 'Orders that presidents signed, and statements the White House published on bills in Congress.',
-    figures: [
-      count('orders', 'executive order'),
-      count('policy-statements', 'White House statement on a bill', 'White House statements on bills'),
+    text: 'An executive order tells federal agencies what to do without a new law. Presidents serve different lengths of time, so a higher count does not mean a faster pace.',
+    facts: (figure) => [
+      about(figure('latest-order'), (value, stat) => `The latest order here was signed on ${stat.asOfDate ? formatReadableDate(stat.asOfDate) : value}.`),
     ],
-    notes: (stats) => [latestOrderNote(stats)],
   },
   'federal-rulemaking': {
-    lead: 'Federal rules under White House review, meetings about them, and how long rules take.',
-    figures: [
-      count('pending-reviews', 'review under way', 'reviews under way'),
-      medianFigure('review-median', 'median for finished reviews'),
-      medianFigure('proposal-to-final-median', 'median from proposal to final rule'),
-      count('meetings', 'completed meeting with outside groups', 'completed meetings with outside groups'),
+    text: 'The White House checks many important rules before agencies can publish them. A long review can mean that a rule is complex, disputed or on hold.',
+    facts: (figure) => [
+      about(figure('proposal-to-final-median'), (value) => `Half of finished rules took more than ${value} from proposal to final rule.`),
     ],
   },
   'fcc-filings': {
-    lead: 'Comments and other filings that people and companies sent to the Federal Communications Commission.',
-    figures: [count('fcc-filings', 'filing'), count('proceedings', 'proceeding')],
+    text: 'The Federal Communications Commission (FCC) takes public comments on its own website, so they do not appear with comments on other federal rules. Mass comment campaigns can raise the count for one case.',
   },
   'gao-recommendations': {
-    lead: 'Fixes that the Government Accountability Office asked agencies to make, and which are still open.',
-    figures: [
-      count('open', 'open recommendation'),
-      count('priority', 'priority recommendation'),
-      count('reports', 'report'),
-    ],
+    text: 'The Government Accountability Office (GAO) checks how agencies spend money and tells them what to fix. A recommendation stays open until GAO agrees it was carried out.',
+    facts: (figure) => [about(figure('priority'), (value) => `GAO marks ${value} of the open ones as a priority.`)],
   },
   'medicare-medicaid-drugs': {
-    lead: 'What Medicare and Medicaid spend on drugs, before rebates, and what hospitals report about their costs.',
-    figures: [
-      amount('part-d-total', 'for pharmacy drugs in Medicare'),
-      amount('top-drugs-combined', 'for the costliest drugs in Medicare and Medicaid combined'),
-      amount('part-b-total', 'for drugs given in clinics'),
+    text: 'Drug makers later pay back part of these costs as rebates, so the final cost to Medicare is lower.',
+    facts: (figure) => [
+      about(figure('part-b-total'), (value, stat) => `Drugs given in clinics are counted separately and cost ${value}${stat.periodLabel ? ` in ${stat.periodLabel}` : ''}.`),
     ],
   },
   'clinician-industry-payments': {
-    lead: 'What drug and device companies paid doctors and other clinicians.',
-    figures: [
-      amount('general-amount', 'in payments that are not for research'),
-      amount('research-amount', 'in research payments'),
-      count('general-count', 'general payment'),
-      count('research-count', 'research payment'),
+    text: 'Companies must report meals, travel, speaking fees and other payments to doctors and other clinicians. A payment does not show that a clinician’s care was affected. Payments to teaching hospitals are not included.',
+    facts: (figure) => [
+      about(figure('research-amount'), (value, stat) => `Research payments came to another ${value}${stat.periodLabel ? ` in ${stat.periodLabel}` : ''}.`),
     ],
   },
   'agency-history': {
-    lead: 'How federal agencies were renamed, split, and merged over time.',
-    figures: [
-      count('agencies', 'agency record'),
-      count('aliases', 'other name'),
-      count('reorganizations', 'reorganization'),
-    ],
+    text: 'When an agency is renamed, split or merged, its older rules and reports stay under the old name. Use this page to follow an agency across names. It is not a full history of agency changes.',
   },
   'supreme-court-cases': {
-    lead: 'Supreme Court decisions, how each justice voted, and rulings that changed earlier precedent.',
-    figures: [
-      count('decisions', 'decision'),
-      count('justice-votes', 'vote by a justice', 'votes by justices'),
-      count('altered-precedent', 'ruling that changed precedent', 'rulings that changed precedent'),
-    ],
+    text: 'A precedent is an earlier decision that courts are expected to follow. The Court rarely changes one, so each case that did is worth a look.',
+    facts: (figure) => [about(figure('justice-votes'), (value) => `The records also hold ${value} votes by individual justices.`)],
   },
   'agency-court-challenges': {
-    lead: 'Recent federal court cases over agency decisions, and the parts of the federal rulebook cited most.',
-    figures: [
-      count('agency-review-cases', 'court case over an agency decision', 'court cases over agency decisions'),
-      count('fr-citations', 'citation of federal rules', 'citations of federal rules'),
+    text: 'People and companies can ask a court to overturn a federal agency’s decision. These cases are a selection, not every one filed.',
+    facts: (figure) => [
+      about(figure('fr-citations'), (value) => `The page also ranks which federal rules are cited most, from ${value} citations in the Federal Register.`),
     ],
   },
   'policy-topic-vocabularies': {
-    lead: 'The official subject lists that Congress and agencies use to sort bills, rules, and lobbying reports.',
-    figures: [
-      count('vocabularies', 'subject list'),
-      count('terms', 'entry', 'entries'),
-      count('relationships', 'link between entries', 'links between entries'),
-    ],
+    text: 'Each list names subjects in its own way, so the same subject can have several official names. Check them when a search for one name misses records.',
   },
   'identifier-verification': {
-    lead: 'How organizations are matched across public records, and which ones merged, split, or closed.',
-    figures: [
-      count('archives', 'connected archive'),
-      count('datasets', 'dataset'),
-      count('record-changes', 'recorded change'),
-    ],
+    text: 'Organizations close, merge and change names. This page shows those changes, so that older records are matched to the right organization.',
   },
 };
 
 /**
- * The paragraph under a dashboard's finding: what the page holds, then the main figures
- * that the finding does not state already. Only complete figures are stated, and a figure
- * that is missing is left out.
+ * The paragraph under a dashboard's finding: what the finding means, then the figures needed to
+ * read it. It never lists what else the page holds, because the sections below show that.
  */
 export function buildDashboardAtAGlance(args: DashboardSummaryArgs): string {
   const { stats } = args;
   const headline = args.headline?.trim() ?? '';
-  const summary = DASHBOARD_SUMMARIES[getCanonicalDashboardSlug(args.id ?? '')];
-  if (!summary) {
+  const meaning = DASHBOARD_MEANINGS[getCanonicalDashboardSlug(args.id ?? '')];
+  if (!meaning) {
     const text = args.fallbackSummary?.trim().replace(/\.$/, '') || `${args.title} from federal public records`;
     return `${text}.`;
   }
-  const figures = joinPhrases(
-    summary.figures.map(({ key, phrase }) => {
-      const stat = findFigure(stats, key);
-      return stat && !isStatedIn(headline, stat.value) ? phrase(stat.value, stat) : null;
-    })
-  );
-  return [
-    summary.lead,
-    figures ? `This page ${headline ? 'also ' : ''}covers ${figures}.` : null,
-    ...(summary.notes?.(stats) ?? []),
-  ]
-    .filter(Boolean)
-    .join(' ');
+  const figure = (key: string): KeyStat | null => {
+    const stat = findFigure(stats, key);
+    return stat && !isStatedIn(headline, stat.value) ? stat : null;
+  };
+  return readerProse([meaning.text, ...(meaning.facts?.(figure) ?? [])].filter(Boolean).join(' '));
 }

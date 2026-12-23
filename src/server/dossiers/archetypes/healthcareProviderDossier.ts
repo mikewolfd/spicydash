@@ -98,9 +98,9 @@ function buildPaymentStat(input: {
 }): KeyStat {
   const { label, total, years, coverage, sectionId, plainNote, emptyNote, stafferNote } = input;
   if (isUnreadCoverage(coverage)) {
-    return { label, value: 'Unavailable', coverage, plainNote: 'This was not checked for this visit. Try again later.', stafferNote };
+    return { label, value: 'Couldn’t load', coverage, plainNote: 'This was not checked for this visit. Try again later.', stafferNote };
   }
-  if (total === null) return { label, value: 'None reported', plainNote: emptyNote, stafferNote };
+  if (total === null) return { label, value: 'None found', plainNote: emptyNote, stafferNote };
   return {
     label,
     value: formatUsdCompact(total),
