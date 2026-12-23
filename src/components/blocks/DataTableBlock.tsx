@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import { ArrowRight } from 'lucide-react';
 import { useIsPhone } from '../../hooks/useMediaQuery';
 import {
@@ -14,14 +14,15 @@ import {
 import { formatSourceAttributionLine } from '../../utils/homepageFormatting';
 import { spellOutDates } from '../../utils/readerText';
 import { ActionDestination } from '../ActionDestination';
-import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
 import { ResponsiveDataTable } from '../ui/ResponsiveDataTable';
+import { ShowMore } from '../ui/ShowMore';
 import { GlossaryText } from '../ui/TermDef';
 import { RecordList } from './RecordList';
 import { canDrawVisual, TableVisualizer } from './TableVisualizers';
 import { DataTableCell } from './table/DataTableCell';
 import { DataTableToolbar } from './table/DataTableToolbar';
+import { PartialRowsNotice } from './table/PartialRowsNotice';
 import { sortTableRows } from './table/sortTableRows';
 
 const PHONE_INITIAL_ROWS = 10;
@@ -45,6 +46,7 @@ export function DataTableBlock({
   onInspectTrail,
 }: DataTableBlockProps) {
   const isPhone = useIsPhone();
+  const rowsId = useId();
   const hasVisual = canDrawVisual(section.visual);
   const paramPrefix = makeWidgetParamPrefix(section.id, 'tb');
   const defaultViewMode: 'visual' | 'table' = hasVisual && !section.startAsTable ? 'visual' : 'table';
@@ -91,7 +93,6 @@ export function DataTableBlock({
   }, [section.rows, section.columns, sortCol, sortDir, filterText]);
 
   const renderedRows = isPhone ? visibleRows.slice(0, phoneVisibleCount) : visibleRows;
-  const hasMoreOnPhone = isPhone && visibleRows.length > renderedRows.length;
 
   function downloadRows() {
     try {
@@ -176,6 +177,7 @@ export function DataTableBlock({
         />
       </div>
 
+      {!showVisual && filterText.trim() && <PartialRowsNotice table={section} />}
       {showVisual && section.visual ? (
         <TableVisualizer
           title={section.title}
@@ -185,6 +187,7 @@ export function DataTableBlock({
       ) : useRecords ? (
         <div className="mt-4">
           <RecordList<DataTableRow>
+            rowsId={rowsId}
             rows={renderedRows}
             emptyText={emptyText}
             fields={section.columns.map((col, colIdx) => ({
@@ -200,6 +203,7 @@ export function DataTableBlock({
       ) : (
         <div className="mt-4">
           <ResponsiveDataTable<DataTableRow>
+            rowsId={rowsId}
             rows={renderedRows}
             rowKey={(row, idx) => `${row.id}-${idx}`}
             caption={section.title}
@@ -247,33 +251,23 @@ export function DataTableBlock({
         </div>
       )}
 
-      {!showVisual && (hasMoreOnPhone || (isPhone && phoneVisibleCount > PHONE_INITIAL_ROWS)) && (
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-line-subtle">
+      {!showVisual && isPhone && (
+        <ShowMore
+          listId={rowsId}
+          shown={renderedRows.length}
+          total={visibleRows.length}
+          initial={PHONE_INITIAL_ROWS}
+          step={PHONE_PAGE_STEP}
+          noun={['row', 'rows']}
+          listName={section.title}
+          onChange={setPhoneVisibleCount}
+          className="mt-3 pt-3 border-t border-line-subtle"
+        >
           <span className="font-sans text-xs text-ink-muted">
             Showing {renderedRows.length.toLocaleString('en-US')} of{' '}
             {visibleRows.length.toLocaleString('en-US')} rows
           </span>
-          <div className="flex items-center gap-2">
-            {hasMoreOnPhone && (
-              <Button
-                variant="secondary"
-                onClick={() =>
-                  setPhoneVisibleCount((c) => Math.min(visibleRows.length, c + PHONE_PAGE_STEP))
-                }
-              >
-                Show {Math.min(PHONE_PAGE_STEP, visibleRows.length - renderedRows.length)} more
-              </Button>
-            )}
-            {isPhone && phoneVisibleCount > PHONE_INITIAL_ROWS && (
-              <Button
-                variant="ghost"
-                onClick={() => setPhoneVisibleCount(PHONE_INITIAL_ROWS)}
-              >
-                Show fewer
-              </Button>
-            )}
-          </div>
-        </div>
+        </ShowMore>
       )}
       <DataTableAttributionFooter
         section={section}
