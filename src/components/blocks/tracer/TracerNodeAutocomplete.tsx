@@ -83,20 +83,19 @@ export function TracerNodeAutocomplete({
   onSelectNode,
 }: TracerNodeAutocompleteProps) {
   const [open, setOpen] = useState(false);
-  const [activeIndex, setActiveIndex] = useState(-1);
+  const [highlight, setHighlight] = useState<{ nodes: GraphNodeSummary[]; index: number } | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const isOpen = open && !busy;
   const lookup = useNodeLookup(value, isOpen);
   const { nodes } = lookup;
+  // Kept with its list, so a new list starts without one. Resetting it afterwards could undo a key press.
+  const activeIndex = highlight?.nodes === nodes ? highlight.index : -1;
+  const setActiveIndex = (index: number) => setHighlight({ nodes, index });
   const listboxId = `${id}-listbox`;
   const statusId = `${id}-status`;
   const showList = isOpen && nodes.length > 0;
   const message = isOpen ? describeLookup(lookup, value) : '';
   const optionId = (idx: number) => `${listboxId}-option-${idx}`;
-
-  useEffect(() => {
-    setActiveIndex(-1);
-  }, [nodes]);
 
   useEffect(() => {
     function handleOutsideClick(event: MouseEvent) {

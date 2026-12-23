@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { DirectoryNames, indexPeople, isServingInCongress, personMatch, personPageKey } from '../directory.ts';
 import { createSeatStatus } from './committeeSeats.ts';
+import { readCommitteeTitles } from './committeeTitles.ts';
 import { buildProjectedGraphEdges } from './graphIndexBuilders.ts';
 import { mergeRoster, readRoster } from './congressRoster.ts';
 
@@ -71,4 +72,23 @@ test('a witness is not linked to an organization on the strength of a former job
   assert.deepEqual(edges.map((edge) => edge.roleDetail), ['Assistant Secretary']);
   assert.equal(relationshipCounts.testified_representing, 1);
   assert.deepEqual(unlinkedWitnessIds, ['person:0']);
+});
+
+test('a current seat takes its title from the committee roster, never from an earlier Congress', () => {
+  const titles = readCommitteeTitles({
+    SSCM: [{ bioguide: 'A000001', title: 'Chairman' }],
+    SSCM33: [{ bioguide: 'A000001' }],
+  });
+  const held = (object_identifier: string, over: Record<string, unknown> = {}) =>
+    seat({ object_identifier, is_current: true, valid_through: null, role_detail: 'Title Ranking; rank 1', ...over });
+  const { edges } = buildProjectedGraphEdges(
+    [
+      held('sscm00'),
+      held('sscm33'),
+      held('sscm34', { is_current: false, valid_through: '2025-01-02', role_detail: 'Title (inferred) Ranking Member' }),
+      held('sscm35', { is_current: false, valid_through: '2025-01-02', role_detail: 'rank 4' }),
+    ],
+    people, new Map(), new Map(), new Map(), new Map(), titles
+  );
+  assert.deepEqual(edges.map((edge) => edge.roleDetail), ['Chair', undefined, 'Former ranking member', undefined]);
 });

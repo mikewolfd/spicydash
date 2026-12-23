@@ -37,6 +37,7 @@ export const CONGRESSIONAL_TECH_CATALOG_URL =
 export const CONGRESS_ROSTER_URLS = {
   current: 'https://unitedstates.github.io/congress-legislators/legislators-current.json',
   historical: 'https://unitedstates.github.io/congress-legislators/legislators-historical.json',
+  committees: 'https://unitedstates.github.io/congress-legislators/committee-membership-current.json',
 } as const;
 
 export const ALLOWED_DDK_HOSTS: ReadonlySet<string> = new Set([
