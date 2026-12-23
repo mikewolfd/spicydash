@@ -148,7 +148,7 @@ async function resolveRelationships(
 ): Promise<LiveArchetypeDossier['relationships']> {
   if (archetype !== 'court') return resolved.matchedEdges;
   try {
-    return reconcileCourtJudgeEdges(resolved.matchedEdges, await loadCourtTerms());
+    return reconcileCourtJudgeEdges(resolved.matchedEdges, await loadCourtTerms(resolved.matchedEdges));
   } catch (err) {
     logDegradedRead('multiCatalog', 'reconcileCourtJudgeEdges', err);
     return resolved.matchedEdges;

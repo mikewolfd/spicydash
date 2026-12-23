@@ -26,42 +26,13 @@ const KB = 1000;
 const DEFAULT_LIMIT = 600 * KB;
 /** Types that need more. Each limit is what the sample took on 2026-12-23 and room to grow by about a quarter. */
 const LIMITS: Partial<Record<EntityArchetypeId, number>> = {
-  'federal-judge': 17_500 * KB,
-  'hearing-video': 14_000 * KB,
-  'nonprofit-527': 12_500 * KB,
-  'place-district': 10_000 * KB,
-  'healthcare-provider': 7_000 * KB,
-  'executive-order': 6_200 * KB,
-  'federal-rule': 5_900 * KB,
-  'court-case': 5_900 * KB,
-  'foreign-principal': 2_700 * KB,
   'federal-agency': 2_100 * KB,
-  court: 1_250 * KB,
   'popular-act': 850 * KB,
   'usc-section': 850 * KB,
   'bill-diff': 800 * KB,
 };
 
 export const MAX_SOURCE_TABLE_BYTES = 50 * KB;
-/** Pages that still read whole tables. Only ever shorten this list. */
-const KNOWN_WHOLE_TABLES: Partial<Record<EntityArchetypeId, readonly string[]>> = {
-  'federal-judge': [
-    'court_financial_disclosures', 'court_financial_disclosure_reimbursements', 'court_financial_disclosure_gifts',
-    'court_people', 'fjc_judges', 'fjc_appointments', 'fjc_service_terms',
-  ],
-  'hearing-video': ['hearing_transcripts', 'committees'],
-  'nonprofit-527': ['irs527_form8872', 'irs527_form8871', 'irs527_contributions', 'irs527_expenditures'],
-  'place-district': [
-    'fec_election_results', 'gsa_iolp_leases', 'members', 'census_acs_congressional_district_observations',
-  ],
-  'healthcare-provider': ['cms_open_payments_summaries', 'cms_medicare_provider'],
-  'executive-order': ['executive_order_observations'],
-  'federal-rule': ['gao_reports', 'oira_reviews'],
-  'court-case': ['scdb_justice_votes', 'scdb_cases'],
-  'foreign-principal': ['fara_foreign_principals', 'fara_registrants'],
-  'pac-committee': ['fec_outside_spending_spenders'],
-  court: ['fjc_service_terms'],
-};
 const PAGES_AT_ONCE = 4;
 
 export interface Download {
@@ -76,8 +47,7 @@ export const isData = (url: string): boolean => new URL(url).host === DDK_ALLOWE
 /** What is wrong with one page, with the names of the files to look at first. */
 export function findWeightProblems(
   downloads: readonly Download[],
-  limit: number,
-  knownTables: readonly string[] = []
+  limit: number
 ): string[] {
   const byUrl = new Map<string, number>();
   for (const { url, bytes } of downloads) byUrl.set(url, (byUrl.get(url) ?? 0) + bytes);
@@ -85,7 +55,6 @@ export function findWeightProblems(
   const total = files.reduce((sum, [, bytes]) => sum + bytes, 0);
   const problems = files
     .filter(([url, bytes]) => isSourceTable(url) && bytes > MAX_SOURCE_TABLE_BYTES)
-    .filter(([url]) => !knownTables.some((table) => url.endsWith(`/${table}.parquet`)))
     .map(([url, bytes]) => `reads ${inKb(bytes)} of a source table: ${url}`);
   if (total === 0) problems.push('loaded no data, so nothing was measured');
   if (total > limit) {
@@ -134,7 +103,7 @@ async function runWeightGateCli(): Promise<void> {
       const total = downloads.reduce((sum, { bytes }) => sum + bytes, 0);
       const problems = [
         ...(problem ? [problem] : []),
-        ...findWeightProblems(downloads, LIMITS[archetype] ?? DEFAULT_LIMIT, KNOWN_WHOLE_TABLES[archetype]),
+        ...findWeightProblems(downloads, LIMITS[archetype] ?? DEFAULT_LIMIT),
       ];
       console.log(`  [${problems.length > 0 ? 'FAIL' : 'PASS'}] ${archetype}: ${inKb(total)} in ${downloads.length} files`);
       failures.push(...problems.map((detail) => ({ check: archetype, detail })));

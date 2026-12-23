@@ -343,11 +343,9 @@ test('matchExecutiveOrderByKey and assembleExecutiveOrderDossier preserve stale 
     'EO 14008',
     'parent',
     matched,
-    { stale: true, asOf: '2026-12-01T00:00:00.000Z' },
     []
   );
   assert.equal(dossier.title, 'Executive Order 14008: Tackling the Climate Crisis at Home and Abroad');
-  assert.ok(dossier.staleData?.stale);
 });
 
 test('humanizeAgencyRelatedEdges and buildAgencyHierarchyTable transform agency records cleanly', () => {

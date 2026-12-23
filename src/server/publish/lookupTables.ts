@@ -2,6 +2,7 @@
 import {
   createLookupFiler,
   sourcesOf,
+  type FiledTable,
   type LookupTable,
   type PublishedLookup,
 } from '../core/lookupFiles.ts';
@@ -30,8 +31,39 @@ import {
 } from '../dossiers/archetypes/memberOfCongressDossier.ts';
 import { MEMBER_TERM_COLUMNS } from '../dossiers/archetypes/memberDisclosures.ts';
 import { FEC_PROFILE_COLUMNS } from '../dossiers/archetypes/fecProfiles.ts';
-import { FARA_FILING_COLUMNS } from '../dossiers/archetypes/foreignPrincipalDossier.ts';
-import { RULE_AGENDA_COLUMNS } from '../dossiers/archetypes/ruleAgenda.ts';
+import { SEC_FILINGS } from '../dossiers/archetypes/corporateFamilyEnricher.ts';
+import { JUSTICE_VOTES, SUPREME_COURT_CASES } from '../dossiers/archetypes/courtCaseDossier.ts';
+import { OIRA_REVIEWS } from '../dossiers/archetypes/federalRuleDossier.ts';
+import { FARA_FILINGS, FARA_REGISTRANTS, FOREIGN_PRINCIPALS } from '../dossiers/archetypes/foreignPrincipalDossier.ts';
+import { INDUSTRY_PAYMENTS, MEDICARE_PROVIDERS } from '../dossiers/archetypes/healthcareProviderDossier.ts';
+import { HEARING_COMMITTEES, HEARINGS, TRANSCRIPTS } from '../dossiers/archetypes/hearingVideoDossier.ts';
+import { HOSPITAL_MEASURES, HOSPITAL_REPORTS } from '../dossiers/archetypes/hospitalResearchDossier.ts';
+import {
+  COURT_PEOPLE,
+  FJC_APPOINTMENTS,
+  FJC_JUDGES,
+  FJC_SERVICE_TERMS,
+  JUDGE_DISCLOSURES,
+  JUDGE_GIFTS,
+  JUDGE_TRIPS,
+} from '../dossiers/archetypes/judgeTables.ts';
+import {
+  POLITICAL_GROUP_GIFTS,
+  POLITICAL_GROUP_REPORTS,
+  POLITICAL_GROUP_SPENDING,
+  POLITICAL_GROUPS,
+} from '../dossiers/archetypes/nonprofit527Dossier.ts';
+import { OIRA_MEETINGS } from '../dossiers/archetypes/oiraMeetings.ts';
+import { FEC_COMMITTEES, OUTSIDE_SPENDING } from '../dossiers/archetypes/pacCommitteeDossier.ts';
+import {
+  PLACE_CENSUS,
+  PLACE_ELECTIONS,
+  PLACE_LEASES,
+  PLACE_MEMBERS,
+} from '../dossiers/archetypes/placeDistrictDossier.ts';
+import { MAJOR_RULE_REPORTS, RULE_AGENDA } from '../dossiers/archetypes/ruleAgenda.ts';
+import { readTableToFile } from '../dossiers/keyedReads.ts';
+import { EXECUTIVE_ORDERS } from '../graph/eoArchive.ts';
 import { getLiveManifest } from '../manifestService.ts';
 import type { SiteFiles } from './siteFiles.ts';
 
@@ -64,39 +96,93 @@ export const LOOKUP_TABLES: readonly LookupTable[] = [
   { table: 'member_terms', keyColumn: 'bioguide_id', columns: MEMBER_TERM_COLUMNS },
   { table: 'fec_candidate_history', keyColumn: 'candidate_id', columns: CANDIDATE_COLUMNS },
   { table: 'fec_financial_profiles', keyColumn: 'entity_id', columns: FEC_PROFILE_COLUMNS },
-  { table: 'fara_filings', keyColumn: 'registration_number', columns: FARA_FILING_COLUMNS },
-  { table: 'unified_agenda', keyColumn: 'rin', columns: RULE_AGENDA_COLUMNS },
+  FARA_FILINGS,
+  RULE_AGENDA,
+  JUSTICE_VOTES,
+  MEDICARE_PROVIDERS,
+  INDUSTRY_PAYMENTS,
+  TRANSCRIPTS,
 ];
+
+/** Tables that the build reads whole, because their keys or summaries are worked out from the rows. */
+export const FILED_TABLES: readonly FiledTable<unknown>[] = [
+  FJC_JUDGES,
+  FJC_APPOINTMENTS,
+  FJC_SERVICE_TERMS,
+  COURT_PEOPLE,
+  JUDGE_DISCLOSURES,
+  JUDGE_TRIPS,
+  JUDGE_GIFTS,
+  SUPREME_COURT_CASES,
+  HEARINGS,
+  HEARING_COMMITTEES,
+  POLITICAL_GROUPS,
+  POLITICAL_GROUP_REPORTS,
+  POLITICAL_GROUP_GIFTS,
+  POLITICAL_GROUP_SPENDING,
+  PLACE_CENSUS,
+  PLACE_ELECTIONS,
+  PLACE_LEASES,
+  PLACE_MEMBERS,
+  EXECUTIVE_ORDERS,
+  OIRA_REVIEWS,
+  OIRA_MEETINGS,
+  MAJOR_RULE_REPORTS,
+  FOREIGN_PRINCIPALS,
+  FARA_REGISTRANTS,
+  OUTSIDE_SPENDING,
+  FEC_COMMITTEES,
+  HOSPITAL_REPORTS,
+  HOSPITAL_MEASURES,
+  SEC_FILINGS,
+];
+
+type Filer = ReturnType<typeof createLookupFiler>;
+
+async function addLookup(files: SiteFiles, lookup: LookupTable, count: number, fill: (filer: Filer) => Promise<void> | void): Promise<void> {
+  const filer = createLookupFiler(lookup, count);
+  await fill(filer);
+  // A number without rows still needs its file: a missing one would look like a failed read.
+  for (let n = 0; n < count; n++) {
+    const name = `lookups/${lookup.table}-by-${lookup.keyColumn}/${n.toString(16).padStart(4, '0')}`;
+    await files.addPage(name, filer.contents.get(name) ?? {});
+    filer.contents.delete(name);
+  }
+}
 
 export async function buildLookupFiles(files: SiteFiles): Promise<void> {
   const manifest = await getLiveManifest();
   const published: PublishedLookup[] = [];
+  const describe = ({ table, keyColumn, columns, shape }: LookupTable) => {
+    const entry = manifest.byTableName[table];
+    if (!entry) throw new Error(`The catalog has no table ${table}`);
+    return { table, keyColumn, columns: shape?.columns ?? columns, sources: sourcesOf(entry), totalRows: entry.rowCount };
+  };
   for (const lookup of LOOKUP_TABLES) {
-    const entry = manifest.byTableName[lookup.table];
-    if (!entry) throw new Error(`The catalog has no table ${lookup.table}`);
+    const description = describe(lookup);
     const columnChunks = (await openReleaseTableParts(manifest, lookup.table)).flatMap(({ meta }) =>
       meta.row_groups.flatMap(({ columns }) => columns.flatMap((chunk) => chunk.meta_data ?? []))
     );
     const bytes = columnChunks
       .filter(({ path_in_schema: [column] }) => lookup.columns.includes(column))
       .reduce((sum, chunk) => sum + Number(chunk.total_compressed_size), 0);
-    const count = countLookupFiles(entry.rowCount, bytes);
-    const filer = createLookupFiler(lookup, count);
-    await scanReleaseTable(manifest, lookup.table, lookup.columns, filer.add);
-    // A number without rows still needs its file: a missing one would look like a failed read.
-    for (let n = 0; n < count; n++) {
-      const name = `lookups/${lookup.table}-by-${lookup.keyColumn}/${n.toString(16).padStart(4, '0')}`;
-      await files.addPage(name, filer.contents.get(name) ?? {});
-      filer.contents.delete(name);
-    }
+    const count = lookup.rowsPerFile
+      ? Math.ceil(description.totalRows / lookup.rowsPerFile)
+      : countLookupFiles(description.totalRows, bytes);
+    await addLookup(files, lookup, count, ({ add }) => scanReleaseTable(manifest, lookup.table, lookup.columns, add));
     published.push({
-      ...lookup,
-      sources: sourcesOf(entry),
-      totalRows: entry.rowCount,
+      ...description,
       files: count,
       congressRange:
         lookup.keyColumn === 'bill_id' ? await getTableCongressRange(manifest, lookup.table, 'bill_id') : null,
     });
+  }
+  for (const lookup of FILED_TABLES) {
+    const description = describe(lookup);
+    const { rows, coverage, summary } = await readTableToFile(lookup);
+    const count = Math.ceil(rows.length / (lookup.rowsPerFile ?? ROWS_IN_A_FILE));
+    await addLookup(files, lookup, count, ({ add }) => add(rows));
+    published.push({ ...description, files: count, congressRange: null, coverage, summary });
   }
   await files.addPage('lookups', published);
   await files.addPage('catalog-tables', { ...manifest, stale: undefined });

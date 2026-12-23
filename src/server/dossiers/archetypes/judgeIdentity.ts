@@ -64,6 +64,15 @@ export function courtPersonNameParts(person: RawDossierRow): JudgeNameParts {
   };
 }
 
+/** The last word of a judge's name without "Jr.", which every name that `couldBeNamed` accepts must share. */
+export const lastWordOf = (name: unknown): string => splitSuffix(nameText(name)).rest.split(' ').at(-1) ?? '';
+
+/** Last name and year of birth, which join a court-history judge to a CourtListener row without its ID. */
+export function birthKeyOf(lastName: string, birthDate: unknown): string {
+  const year = s(birthDate).slice(0, 4);
+  return lastName && year ? `${lastName}|${year}` : '';
+}
+
 function isSameMiddle(a: string, b: string): boolean {
   if (a === b) return true;
   if (!a || !b) return false;
@@ -94,7 +103,7 @@ export function findFjcJudgeMatches(judges: RawDossierRow[], key: string): RawDo
   return judges.filter((j) => couldBeNamed(fjcNameParts(j), wanted));
 }
 
-const JUDGE_SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)+$/;
+export const JUDGE_SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)+$/;
 
 /**
  * Judges filed under a CourtListener address name such as "john-l-kane-jr", or null when
@@ -141,10 +150,14 @@ export function findCourtPersonMatches(
   }
   if (/^\d+$/.test(wanted)) return [];
   const federalFilers = new Set(disclosures.map((d) => s(d.person_id)));
-  const candidates = people.filter(
-    (p) => !s(p.fjc_id) && !s(p.is_alias_of_id) && federalFilers.has(s(p.person_id))
+  return peopleOnlyInCourtListener(people, wanted).filter((p) => federalFilers.has(s(p.person_id)));
+}
+
+/** People whom a typed name could mean and who are not in the court history, state judges included. */
+export function peopleOnlyInCourtListener(people: RawDossierRow[], name: string): RawDossierRow[] {
+  return people.filter(
+    (p) => !s(p.fjc_id) && !s(p.is_alias_of_id) && couldBeNamed(courtPersonNameParts(p), name)
   );
-  return candidates.filter((p) => couldBeNamed(courtPersonNameParts(p), wanted));
 }
 
 /**

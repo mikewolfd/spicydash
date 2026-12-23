@@ -11,16 +11,33 @@ import {
   formatCleanDateToken,
 } from '../../../utils/civicLabelFormatters.ts';
 import { buildCandidateMatchesDossier } from '../dossierContext.ts';
-import {
-  readWholeDossierTable,
-  requireReadableSource,
-  type RawDossierRow,
-} from '../dossierHelpers.ts';
-import { readRowsByRowGroupKey } from '../../core/parquetSlice.ts';
-import { logDegradedRead } from '../../logger.ts';
-import { getLiveManifest } from '../../manifestService.ts';
+import { kindKey, type FiledTable, type LookupTable } from '../../core/lookupFiles.ts';
+import { requireReadableSource, type RawDossierRow } from '../dossierHelpers.ts';
+import { readFiledRows, readKeyedRows } from '../keyedReads.ts';
 import { buildJusticeVotesTable, JUSTICE_VOTE_COLUMNS } from './justiceVotes.ts';
 import { NOT_REPORTED, fmtCourtVote, unnamedRecord } from '../../reportedText.ts';
+
+export const JUSTICE_VOTES: LookupTable = {
+  table: 'scdb_justice_votes',
+  keyColumn: 'case_id',
+  columns: JUSTICE_VOTE_COLUMNS,
+};
+
+/** Filed by everything that can name a case, and by term for the list of other cases. */
+export const SUPREME_COURT_CASES: FiledTable = {
+  table: 'scdb_cases',
+  keyColumn: 'case',
+  columns: [
+    'case_id', 'docket_id', 'term', 'chief', 'docket', 'case_name', 'date_decision', 'date_argument',
+    'us_cite', 'sct_cite', 'issue_area', 'decision_direction', 'case_disposition', 'precedent_alteration',
+    'maj_votes', 'min_votes',
+  ],
+  keysOf: (row) => [
+    s(row.case_id), s(row.docket_id), s(row.docket), s(row.case_name), normalizeCaseName(s(row.case_name)),
+    kindKey('term', s(row.term)),
+  ],
+  rowsPerFile: 80,
+};
 
 /** Issue areas as defined in the Supreme Court Database codebook. */
 const SCDB_ISSUE_AREAS: Record<number, string | undefined> = {
@@ -322,46 +339,21 @@ export function transformCourtCaseDossier(
   };
 }
 
-async function readJusticeVotes(caseId: string): Promise<{ rows: RawDossierRow[]; coverage: CoverageState }> {
-  try {
-    const manifest = await getLiveManifest();
-    return await readRowsByRowGroupKey<RawDossierRow>(
-      manifest, 'scdb_justice_votes', 'case_id', [caseId], JUSTICE_VOTE_COLUMNS
-    );
-  } catch (err) {
-    logDegradedRead('courtCaseDossier', 'scdb_justice_votes', err);
-    return { rows: [], coverage: { state: 'failed', reason: 'The justices’ votes could not be read right now.' } };
-  }
-}
-
 export async function buildCourtCaseDossier(
   spec: ArchetypeSpec,
   key: string,
   rollupMode: RollupMode
 ): Promise<LiveArchetypeDossier | null> {
-  const casesSlice = await readWholeDossierTable(
-    'scdb_cases',
-    [
-      'case_id',
-      'docket_id',
-      'term',
-      'chief',
-      'docket',
-      'case_name',
-      'date_decision',
-      'date_argument',
-      'us_cite',
-      'sct_cite',
-      'issue_area',
-      'decision_direction',
-      'case_disposition',
-      'precedent_alteration',
-      'maj_votes',
-      'min_votes',
-    ]
-  );
-  requireReadableSource(casesSlice, 'Supreme Court cases');
-  const [matched, ...others] = findCourtCaseMatches(casesSlice.rows, key);
-  const justiceVotes = matched && others.length === 0 ? await readJusticeVotes(s(matched.case_id)) : undefined;
-  return transformCourtCaseDossier(spec, key, rollupMode, casesSlice.rows, casesSlice.coverage, justiceVotes);
+  const found = await readFiledRows(SUPREME_COURT_CASES, [key]);
+  requireReadableSource(found, 'Supreme Court cases');
+  const [matched, ...others] = findCourtCaseMatches(found.rows, key);
+  if (!matched || others.length > 0) {
+    return transformCourtCaseDossier(spec, key, rollupMode, found.rows, found.coverage);
+  }
+  const [sameTerm, justiceVotes] = await Promise.all([
+    readFiledRows(SUPREME_COURT_CASES, [`term:${s(matched.term)}`]),
+    readKeyedRows(JUSTICE_VOTES, [s(matched.case_id)]),
+  ]);
+  const cases = sameTerm.rows.some((c) => s(c.case_id) === s(matched.case_id)) ? sameTerm : found;
+  return transformCourtCaseDossier(spec, s(matched.case_id), rollupMode, cases.rows, cases.coverage, justiceVotes);
 }

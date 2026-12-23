@@ -4,6 +4,7 @@ import { forgetSiteFiles } from '../../utils/siteData.ts';
 import {
   createLookupFiler,
   findLookup,
+  kindKey,
   lookupFileOf,
   readLookupRows,
   useLookupFiles,
@@ -71,4 +72,25 @@ test('a lookup is used only in the browser, for the same version and columns of 
   assert.equal(await findLookup(ENTRY, 'bills', 'sponsor', ['committee']), undefined);
   assert.equal(await findLookup(ENTRY, 'bills', 'bill_id', ['title']), undefined);
   assert.equal(await findLookup({ url: 'https://data.example/bills-v2.parquet' }, 'bills', 'sponsor'), undefined);
+});
+
+test('a row is filed once under each of its keys, and never under an empty one', () => {
+  const byNameOrId = {
+    ...LOOKUP,
+    keysOf: (row: Record<string, unknown>) => [String(row.sponsor ?? ''), kindKey('title', String(row.title ?? ''))],
+  };
+  const filer = createLookupFiler(byNameOrId, 1);
+  filer.add([{ sponsor: 'A1', title: 'Clean Air' }, { sponsor: 'a1' }, { title: '' }]);
+  const [file] = filer.contents.values();
+  assert.deepEqual(Object.entries(file).map(([key, rows]) => [key, rows.length]), [['a1', 2], ['title:clean air', 1]]);
+});
+
+test('a lookup of long texts keeps only what a page needs from them', () => {
+  const shaped = {
+    ...LOOKUP,
+    shape: { columns: ['sponsor', 'words'], of: ({ sponsor, title }: Record<string, unknown>) => ({ sponsor, words: String(title).split(' ').length }) },
+  };
+  const filer = createLookupFiler(shaped, 1);
+  filer.add([{ sponsor: 'A1', title: 'a very long text' }]);
+  assert.deepEqual([...filer.contents.values()], [{ a1: [['A1', 4]] }]);
 });

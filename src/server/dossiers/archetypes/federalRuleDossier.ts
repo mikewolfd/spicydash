@@ -16,36 +16,36 @@ import { normalizeDisplayName } from '../../../utils/displayNormalization.ts';
 import { composeOfficialSourceLink } from '../../../utils/officialUrlComposer.ts';
 import {
   dossierIsoDay,
-  readWholeDossierTable,
   requireReadableSource,
   type RawDossierRow,
 } from '../dossierHelpers.ts';
-import { readRowsByRowGroupKey } from '../../core/parquetSlice.ts';
-import { logDegradedRead, warnEmpty } from '../../logger.ts';
-import { getLiveManifest } from '../../manifestService.ts';
+import type { FiledTable } from '../../core/lookupFiles.ts';
+import { warnEmpty } from '../../logger.ts';
 import { docketUrl, loadPublishedOpenDockets, OPEN_COMMENT_SOURCES, openDocketOfRule, type OpenDocket } from '../../openCommentPeriods.ts';
-import { readCompleteDossierTable } from '../fullTableReads.ts';
+import { readFiledRows, readKeyedRows } from '../keyedReads.ts';
+import { findMeetingLogSpan, OIRA_MEETINGS, type MeetingLogSpan } from './oiraMeetings.ts';
 import {
   buildRuleBackgroundTables,
-  MAJOR_RULE_REPORT_COLUMNS,
-  RULE_AGENDA_COLUMNS,
+  MAJOR_RULE_REPORTS,
+  RULE_AGENDA,
   type RuleBackground,
 } from './ruleAgenda.ts';
 import { NOT_REPORTED } from '../../reportedText.ts';
 
-interface MeetingLogSpan {
-  first: string;
-  last: string;
-  label: string;
-}
+export const OIRA_REVIEWS: FiledTable = {
+  table: 'oira_reviews',
+  keyColumn: 'rin',
+  columns: [
+    'rin', 'agency_name', 'title', 'stage', 'received_date', 'concluded_date', 'review_status', 'review_days',
+    'economically_significant',
+  ],
+  // Thousands of reviews have "UNKNOWN" for a rule number
+  keysOf: (row) => (isPlaceholderEntityKey(s(row.rin)) ? [] : [s(row.rin)]),
+};
 
-function getMeetingLogSpan(meetingRows: RawDossierRow[]): MeetingLogSpan | null {
-  const days = meetingRows.map((m) => dossierIsoDay(m.meeting_date)).filter(Boolean).sort();
-  if (days.length === 0) return null;
-  const first = days[0];
-  const last = days[days.length - 1];
+function describeLogYears({ first, last }: MeetingLogSpan): string {
   const [firstYear, lastYear] = [first.slice(0, 4), last.slice(0, 4)];
-  return { first, last, label: firstYear === lastYear ? firstYear : `${firstYear}–${lastYear}` };
+  return firstYear === lastYear ? firstYear : `${firstYear}–${lastYear}`;
 }
 
 /** Meetings happen while a review is open, so only an overlapping review could have one logged. */
@@ -83,10 +83,10 @@ function getMeetingsCoverage(
     return {
       state: 'not_covered',
       reason: 'The meeting log does not reach the dates this rule was reviewed',
-      coveredRange: span.label,
+      coveredRange: describeLogYears(span),
     };
   }
-  return { state: 'confirmed_empty', reason: `The meeting log covers ${span.label} only.` };
+  return { state: 'confirmed_empty', reason: `The meeting log covers ${describeLogYears(span)} only.` };
 }
 
 function buildReviewsTable(reviews: RawDossierRow[], coverage: CoverageState): DataTableSection {
@@ -172,7 +172,8 @@ export function transformFederalRuleDossier(
   reviewsCoverage?: CoverageState,
   meetingsCoverage?: CoverageState,
   background?: RuleBackground,
-  openDocket?: OpenDocket
+  openDocket?: OpenDocket,
+  meetingSpan: MeetingLogSpan | null = findMeetingLogSpan(meetingRows)
 ): LiveArchetypeDossier | null {
   const rin = key.trim().toUpperCase();
   if (isPlaceholderEntityKey(rin)) return null;
@@ -190,7 +191,6 @@ export function transformFederalRuleDossier(
     reviewsCoverage?.state === 'partial_sample'
       ? { ...reviewsCoverage, matchedInSample: matchedReviews.length }
       : { state: 'complete', count: matchedReviews.length };
-  const meetingSpan = getMeetingLogSpan(meetingRows);
   const effMeetingsCoverage = getMeetingsCoverage(
     matchedReviews,
     heldMeetings,
@@ -214,7 +214,7 @@ export function transformFederalRuleDossier(
     heldMeetings.length > 0
       ? ` Outside groups had ${countOf(heldMeetings.length, 'logged meeting', 'logged meetings')} with reviewers.`
       : notCovered && meetingSpan
-        ? ` Our log of outside meetings covers ${meetingSpan.label} only, so it cannot show any for this rule.`
+        ? ` Our log of outside meetings covers ${describeLogYears(meetingSpan)} only, so it cannot show any for this rule.`
         : '';
 
   const { first, last } = buildRuleBackgroundTables(rin, background);
@@ -276,12 +276,12 @@ export function transformFederalRuleDossier(
       {
         label: 'Meetings with outside groups',
         value: meetingsFmt.displayValue,
-        scopeNote: meetingSpan ? `Meeting log covers ${meetingSpan.label} only` : meetingsFmt.scopeNote,
+        scopeNote: meetingSpan ? `Meeting log covers ${describeLogYears(meetingSpan)} only` : meetingsFmt.scopeNote,
         coverage: effMeetingsCoverage,
         targetSectionId: matchedMeetings.length > 0 ? 'rule-oira-meetings' : undefined,
         plainNote:
           notCovered && meetingSpan
-            ? `We hold no meeting records outside ${meetingSpan.label}.`
+            ? `We hold no meeting records outside ${describeLogYears(meetingSpan)}.`
             : 'Meetings that outside groups held with White House reviewers.',
         stafferNote: 'oira_meetings by rin (full table read).',
       },
@@ -298,46 +298,17 @@ export function transformFederalRuleDossier(
   };
 }
 
-/** The agenda lists each rule once per edition, so a rule has at most a few dozen rows of 240,000. */
-async function readRuleAgenda(rin: string): Promise<RuleBackground['agenda']> {
-  try {
-    const manifest = await getLiveManifest();
-    return await readRowsByRowGroupKey<RawDossierRow>(
-      manifest, 'unified_agenda', 'rin', [rin], RULE_AGENDA_COLUMNS, { twoPhaseKeyScan: true }
-    );
-  } catch (err) {
-    logDegradedRead('federalRuleDossier', 'unified_agenda', err);
-    return { rows: [], coverage: { state: 'failed', reason: 'The rule agenda could not be read right now.' } };
-  }
-}
-
 export async function buildFederalRuleDossier(
   spec: ArchetypeSpec,
   key: string,
   rollupMode: RollupMode
 ): Promise<LiveArchetypeDossier | null> {
+  const rin = key.trim();
   const [reviewsSlice, meetingsSlice, agenda, gaoReports, openDockets] = await Promise.all([
-    readWholeDossierTable('oira_reviews', [
-      'rin',
-      'agency_name',
-      'title',
-      'stage',
-      'received_date',
-      'concluded_date',
-      'review_status',
-      'review_days',
-      'economically_significant',
-    ]),
-    readWholeDossierTable('oira_meetings', [
-      'rin',
-      'meeting_date',
-      'meeting_status',
-      'requestor_name',
-      'requestor_organization',
-      'url',
-    ]),
-    readRuleAgenda(key.trim().toUpperCase()),
-    readCompleteDossierTable('gao_reports', MAJOR_RULE_REPORT_COLUMNS),
+    readFiledRows(OIRA_REVIEWS, [rin]),
+    readFiledRows(OIRA_MEETINGS, [rin]),
+    readKeyedRows(RULE_AGENDA, [rin]),
+    readFiledRows(MAJOR_RULE_REPORTS, [rin]),
     loadPublishedOpenDockets().catch(warnEmpty('federalRuleDossier', 'comment_periods')),
   ]);
   requireReadableSource(reviewsSlice, 'White House rule reviews');
@@ -351,6 +322,7 @@ export async function buildFederalRuleDossier(
     reviewsSlice.coverage,
     meetingsSlice.coverage,
     { agenda, gaoReports },
-    openDocketOfRule(openDockets, key.trim())
+    openDocketOfRule(openDockets, rin),
+    meetingsSlice.summary
   );
 }

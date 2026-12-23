@@ -5,10 +5,11 @@ import {
 } from '../../../utils/civicPrimitives.ts';
 import {
   dossierIsoDay,
-  readWholeDossierTable,
   requireReadableSource,
   type RawDossierRow,
 } from '../dossierHelpers.ts';
+import { readFiledRows } from '../keyedReads.ts';
+import { courtHashOf, FJC_SERVICE_TERMS } from './judgeTables.ts';
 
 /** A judge's term on one court, keyed by the judge ID and court ID the graph edge carries. */
 interface CourtTerm {
@@ -27,7 +28,7 @@ export function indexCourtTerms(termRows: RawDossierRow[]): Map<string, CourtTer
   const terms = new Map<string, CourtTerm>();
   for (const row of termRows) {
     const judgeId = s(row.nid);
-    const courtHash = s(row.court_label_id).split(':').pop() ?? '';
+    const courtHash = courtHashOf(row.court_label_id);
     if (!judgeId || !courtHash) continue;
     const key = termKey(judgeId, courtHash);
     const ordinal = n(row.service_ordinal);
@@ -56,6 +57,13 @@ function applyTerm(edge: GraphEdgeRecord, term: CourtTerm | undefined): GraphEdg
   };
 }
 
+/** The judge and the court that a bench edge names by their official IDs. */
+function judgeOfEdge(edge: GraphEdgeRecord): { judgeId: string; courtHash: string } | null {
+  if (edge.relationshipType !== 'judge_of') return null;
+  const ids = edge.key.match(/^fjc:([^|]+)\|judge_of\|fjc_court_label:([0-9a-f]+)$/i);
+  return ids ? { judgeId: ids[1], courtHash: ids[2] } : null;
+}
+
 /**
  * Marks judges who retired or took senior status. A bench edge names its judge and court
  * by Federal Judicial Center ID, so a father and son with one name are never mixed up.
@@ -66,9 +74,8 @@ export function reconcileCourtJudgeEdges(
 ): GraphEdgeRecord[] {
   const termByPersonCourt = new Map<string, CourtTerm>();
   for (const edge of edges) {
-    if (edge.relationshipType !== 'judge_of') continue;
-    const ids = edge.key.match(/^fjc:([^|]+)\|judge_of\|fjc_court_label:([0-9a-f]+)$/i);
-    const term = ids ? terms.get(termKey(ids[1], ids[2])) : undefined;
+    const ids = judgeOfEdge(edge);
+    const term = ids ? terms.get(termKey(ids.judgeId, ids.courtHash)) : undefined;
     if (term) termByPersonCourt.set(personCourtKey(edge), term);
   }
   return edges.map((edge) =>
@@ -78,16 +85,10 @@ export function reconcileCourtJudgeEdges(
   );
 }
 
-/** Throws when the term table cannot be read, so a failure is never kept as "all active". */
-export async function loadCourtTerms(): Promise<Map<string, CourtTerm>> {
-  const slice = await readWholeDossierTable('fjc_service_terms', [
-    'nid',
-    'service_ordinal',
-    'court_label_id',
-    'senior_status_date',
-    'termination_date',
-    'termination_reason_raw',
-  ]);
+/** Throws when the terms cannot be read, so a failure is never kept as "all active". */
+export async function loadCourtTerms(edges: GraphEdgeRecord[]): Promise<Map<string, CourtTerm>> {
+  const courts = edges.flatMap((edge) => judgeOfEdge(edge)?.courtHash ?? []);
+  const slice = await readFiledRows(FJC_SERVICE_TERMS, courts.map((hash) => `court:${hash}`));
   requireReadableSource(slice, 'Federal judge service terms');
   return indexCourtTerms(slice.rows);
 }

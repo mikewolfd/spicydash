@@ -2,12 +2,25 @@ import { SPICYGOV_POINTER_URL } from '../../config/catalogUrls.ts';
 import { asRawString as str, formatIsoDate } from '../../utils/civicPrimitives.ts';
 import { parseExecutiveOrderRenditions } from '../../utils/officialUrlComposer.ts';
 import { TtlCache } from '../../utils/ttlCache.ts';
+import { kindKey, type FiledTable } from '../core/lookupFiles.ts';
 import { logDegradedRead } from '../logger.ts';
 import { getCatalogManifest } from '../manifestService.ts';
 import type { ExecutiveOrderArchiveRow, StaleFallbackSlot } from './graphTypes.ts';
 import { groupOrderDocuments } from './eoCorrections.ts';
 import { GRAPH_CACHE_TTL_MS, readManifestParquet } from './parquetLoaders.ts';
 import { loadWithStaleFallback } from './staleFallback.ts';
+
+export const EXECUTIVE_ORDERS: FiledTable = {
+  table: 'executive_order_observations',
+  keyColumn: 'order',
+  columns: [
+    'executive_order_number', 'document_number', 'signing_date', 'publication_date', 'title',
+    'president_name', 'body_text', 'offered_renditions_json', 'raw_metadata_json',
+  ],
+  keysOf: (row) => [str(row.executive_order_number), str(row.document_number), kindKey('title', str(row.title).trim())],
+  // An order comes with its whole text
+  rowsPerFile: 4,
+};
 
 const EO_ARCHIVE_STORE = new TtlCache<{
   rows: ExecutiveOrderArchiveRow[];
@@ -86,17 +99,7 @@ export async function getExecutiveOrderArchive(): Promise<{
         const rawRows = await readManifestParquet(
           spicygovMan,
           'executive_order_observations',
-          [
-            'executive_order_number',
-            'document_number',
-            'signing_date',
-            'publication_date',
-            'title',
-            'president_name',
-            'body_text',
-            'offered_renditions_json',
-            'raw_metadata_json',
-          ]
+          EXECUTIVE_ORDERS.columns
         );
 
         const rows = transformExecutiveOrderRows(rawRows);
