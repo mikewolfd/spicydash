@@ -22,6 +22,12 @@ export const SPICYENTITIES_POINTER_URL =
 export const DDK_FEDERATION_POINTER_URL =
   'https://data.spicygov.ai/ddk-catalogs/federation/current.json';
 
+/** When each family of tables was last published. It can be newer than the release. */
+export const CATALOG_PUBLICATION_URL = 'https://data.spicygov.ai/publication.v2.json';
+
+/** The catalog's own technical notes on every table. */
+export const CATALOG_TABLE_NOTES_URL = 'https://data.spicygov.ai/explorer-metadata.v1.json';
+
 export const CONGRESSIONAL_TECH_CATALOG_URL =
   'https://ddk.spicygov.ai/api/catalogs/congressional-tech';
 

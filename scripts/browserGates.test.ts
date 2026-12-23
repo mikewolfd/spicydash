@@ -188,7 +188,7 @@ const GOOD_FACTS: IaPageFacts = {
   breadcrumbLast: 'Federal budget',
   heading: 'Federal budget',
   docTitle: 'Federal budget · CivicLedger',
-  footerLinks: ['Home', 'Dashboards', 'Topics', 'Activity', 'Search'],
+  footerLinks: ['Home', 'Dashboards', 'Topics', 'Activity', 'Search', 'Sources'],
   hasSearchInput: true,
   nextQuestionLinks: ['#/a', '#/b'],
   visibleLinks: [],

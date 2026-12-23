@@ -53,6 +53,7 @@ function isSamePage(a: AppViewState, b: AppViewState): boolean {
   if (a.kind !== b.kind) return false;
   if (a.kind === 'insight' && b.kind === 'insight') return a.insightId === b.insightId;
   if (a.kind === 'topic' && b.kind === 'topic') return a.topicId === b.topicId;
+  if (a.kind === 'source' && b.kind === 'source') return a.sourceId === b.sourceId;
   if (a.kind === 'archetype' && b.kind === 'archetype') {
     return a.archetype === b.archetype && a.key === b.key;
   }
