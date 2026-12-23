@@ -7,7 +7,7 @@ Generated automatically by `npx tsx scripts/generate-dag.ts`.
 | Metric | Value |
 | --- | --- |
 | Total source files scanned | **587** (443 app/script, 144 tests) |
-| Total lines of code | **121,069** |
+| Total lines of code | **121,070** |
 | Total internal edges | **3102** (2382 runtime/side-effect/dynamic, 720 type-only, 60 dynamic) |
 | Runtime dependency cycles (SCC) | **0** |
 | All-edge dependency cycles (incl. type-only) | **0** |
@@ -32,7 +32,7 @@ flowchart TD
   L6_composition_root["L6 composition-root\n4 files · 438 lines"]
   L7_root_config["L7 root-config\n1 files · 17 lines"]
   L7_test_helper["L7 test-helper\n3 files · 203 lines"]
-  L7_tooling_script["L7 tooling/script\n39 files · 10,239 lines"]
+  L7_tooling_script["L7 tooling/script\n39 files · 10,240 lines"]
   L2_data -->|6| L1_types
   L3_utils -->|5| L0_config
   L3_utils -->|86| L1_types
@@ -251,7 +251,7 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `scripts/browserGates.test.ts`, `scripts/check-ia.ts`
 
 ### `scripts/checkUxServer.ts`
-- **Layer:** L7 tooling/script · **Lines:** 152 · **Fan-out:** 0 · **Fan-in:** 7
+- **Layer:** L7 tooling/script · **Lines:** 153 · **Fan-out:** 0 · **Fan-in:** 7
 - **Imports (internal):** *(none)*
 - **Imports (external):** `node:child_process`, `node:fs`, `node:http`, `node:net`, `node:path`
 - **Imported by:** `scripts/browserGates.test.ts`, `scripts/check-ia.ts`, `scripts/check-search.ts`, `scripts/check-ux.ts`, `scripts/check-visual.ts`, `scripts/checkIaPart3.ts`, `scripts/measure-server.ts`

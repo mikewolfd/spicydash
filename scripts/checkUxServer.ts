@@ -33,7 +33,8 @@ export interface HttpReply {
 /** One GET request; rejects when nothing answers in time. */
 export function httpGet(url: string, timeoutMs = 30_000): Promise<HttpReply> {
   return new Promise((resolve, reject) => {
-    const req = http.get(url, { timeout: timeoutMs }, (res) => {
+    // A kept connection can be closed by the server at the moment it is used again.
+    const req = http.get(url, { timeout: timeoutMs, agent: false }, (res) => {
       const chunks: Buffer[] = [];
       res.on('data', (chunk: Buffer) => chunks.push(chunk));
       res.on('end', () => resolve({ status: res.statusCode ?? 0, body: Buffer.concat(chunks).toString('utf8') }));
