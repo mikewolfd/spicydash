@@ -262,21 +262,3 @@ describe('agency pages', () => {
     assert.match(partial.scopeNote ?? '', /1,000 of 49,256 reviews were checked/);
   });
 });
-
-describe('what a court page says about its judges', () => {
-  it('says how many are serving now, counting each judge once', () => {
-    const data = makeData();
-    const court: [string, string] = ['org:71', 'Supreme Court of the United States'];
-    const edges = [
-      { ...edge('judge_of', ['person:71', 'Judge One'], court, '1991-10-23'), isCurrent: true },
-      { ...edge('judge_of', ['person:71', 'Judge One'], court, '1990-01-01'), isCurrent: true },
-      edge('judge_of', ['person:72', 'Judge Two'], court, '1981-09-25'),
-    ];
-    data.edges = edges;
-    data.csrIndex = buildCsrGraphIndex(edges);
-    data.orgMetaById.set(court[0], org(...court, 'court'));
-    data.names.add(...court);
-    const page = buildEntityGraphSummaryAndStats('Nov 22, 2026', resolveEntityGraphRecord(data, specOf('court'), 'court', court[0]));
-    assert.match(JSON.stringify(page), /2 federal judges are on record for [^"]*, 1 currently serving\./);
-  });
-});

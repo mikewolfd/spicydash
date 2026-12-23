@@ -345,8 +345,8 @@ async function checkProfiles(page: Page, get: SiteGet, baseUrl: string, failures
     if (hasDashboard && links < 1) failures.push({ check: `IA-13a Appears in (${tag})`, detail: 'No link to a dashboard that holds this record' });
     if (record.key === 'org:6c6ab6a741ef4ab8') {
       const serving = countCurrentJustices(dossier?.relationships ?? []);
-      if (dossier && (serving === 0 || !new RegExp(`\\b${serving}\\s+currently serving\\b`, 'i').test(text.body))) {
-        failures.push({ check: 'Supreme Court justices', detail: `The page does not say "${serving} currently serving", the number in the record` });
+      if (dossier && (serving === 0 || !new RegExp(`\\b${serving} (?:justices?|of them) now serving\\b`, 'i').test(text.body))) {
+        failures.push({ check: 'Supreme Court justices', detail: `The page does not say that ${serving} are "now serving", the number in the record` });
       }
     }
     if (record.key === 'org:d96dad9ec8acc521') {
