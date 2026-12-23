@@ -442,9 +442,11 @@ function buildRuleAtAGlance(d: LiveArchetypeDossier): string {
   ];
   const kind = kinds.find(([pattern]) => pattern.test(stage))?.[1] ?? 'federal rule';
   const from = agency ? ` from ${withThe(agency)}` : '';
+  const commentsUntil = d.stats.find((s) => s.label === 'Comments so far')?.scopeNote?.match(/^Open until (.+)$/)?.[1];
   const meetings = countNoun(completeStat(d.stats, /meetings with outside groups/i), 'time', 'times');
   return [
     `This is ${/^[aeiou]/.test(kind) ? 'an' : 'a'} ${kind.replace(/,.*/, '')}${from}${kind.match(/,.*/)?.[0] ?? ''}.`,
+    commentsUntil ? `You can comment on it until ${commentsUntil}.` : '',
     received ? `The White House last received it for review on ${received}.` : '',
     meetings ? `Outside groups met with White House reviewers about it ${meetings} in 2024.` : '',
   ].filter(Boolean).join(' ');

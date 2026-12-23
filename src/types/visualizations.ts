@@ -210,6 +210,8 @@ export interface DataTableSection {
   rows: DataTableRow[];
   sourceTable?: string;
   visual?: TableVisualConfig;
+  /** Set when the rows hold what the reader came for, such as links to act on, and the chart is extra. */
+  startAsTable?: boolean;
   trailId?: string;
   trailLabel?: string;
   totalMatches?: number;

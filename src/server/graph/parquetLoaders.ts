@@ -6,7 +6,7 @@ import {
   assertAllowedParquetUrl,
 } from '../../utils/parquetRangeReader.ts';
 import { sourcesOf } from '../core/lookupFiles.ts';
-import type { CatalogManifestCache, ManifestTableEntry } from '../manifestService.ts';
+import type { CatalogManifestCache } from '../manifestService.ts';
 
 export const GRAPH_CACHE_TTL_MS = 15 * 60 * 1000;
 /** Wait before a failed or partial load is tried again. */

@@ -7,7 +7,7 @@ import { loadSiteFile } from '../utils/siteData.ts';
 import { TtlCache } from '../utils/ttlCache.ts';
 import { scanReleaseTable } from './core/parquetSlice.ts';
 import { sourceTables } from './dashboardSources.ts';
-import { countStat, type KeyedStat } from './insights/insightStats.ts';
+import { countStat, rankedBars, type KeyedStat } from './insights/insightStats.ts';
 import type { CatalogManifestCache } from './manifestService.ts';
 import { readTextList } from './topicRules.ts';
 
@@ -15,6 +15,7 @@ type SourceRow = Record<string, unknown>;
 
 export const OPEN_COMMENTS_TABLE_ID = 'open-comment-periods';
 const ROWS_LISTED = 12;
+const BARS = 6;
 /** Agencies set comment windows in weeks or months, so a later end is a typing mistake. */
 const LONGEST_WAIT_DAYS = 366;
 const DAY_MS = 86_400_000;
@@ -164,6 +165,7 @@ function docketRow(d: OpenDocket): DataTableRow & { sortValues: Record<string, s
 export function openCommentsTable(dockets: OpenDocket[], agencies: AgencyLookupCandidate[]): DataTableSection[] {
   if (dockets.length === 0) return [];
   const listed = [...dockets].sort(byComments).slice(0, ROWS_LISTED);
+  const charted = listed.slice(0, BARS).filter((d) => d.comments > 0);
   const agencyOf = (code: string): { name: string; destination: CivicDestination } => {
     const agency = code ? findAgencyRecord(agencies, code) : undefined;
     return agency
@@ -177,6 +179,16 @@ export function openCommentsTable(dockets: OpenDocket[], agencies: AgencyLookupC
       subtitle: `The ${listed.length} with the most comments since they opened, out of ${dockets.length.toLocaleString('en-US')}. Each title opens the page on Regulations.gov where comments are sent. Many comments can come from one campaign.`,
       sourceTable: 'comment_periods',
       totalMatches: dockets.length,
+      startAsTable: true,
+      visual: rankedBars(
+        'Comments since the period opened',
+        charted.map((d) => ({
+          id: d.id,
+          label: truncateText(d.title, 70, '…'),
+          value: d.comments,
+          valueLabel: d.comments.toLocaleString('en-US'),
+        }))
+      ),
       columns: [{ key: 'title', label: 'Rule or notice' }, { key: 'agency', label: 'Agency' }, ...COMMENT_COLUMNS],
       rows: listed.map((d) => {
         const agency = agencyOf(d.agencyCode);

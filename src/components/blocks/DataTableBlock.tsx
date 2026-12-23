@@ -47,7 +47,7 @@ export function DataTableBlock({
   const isPhone = useIsPhone();
   const hasVisual = canDrawVisual(section.visual);
   const paramPrefix = makeWidgetParamPrefix(section.id, 'tb');
-  const defaultViewMode: 'visual' | 'table' = hasVisual ? 'visual' : 'table';
+  const defaultViewMode: 'visual' | 'table' = hasVisual && !section.startAsTable ? 'visual' : 'table';
   const [rawViewMode, setRawViewMode] = useUrlWidgetParam(
     `${paramPrefix}v`,
     defaultViewMode
