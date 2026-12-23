@@ -7,7 +7,7 @@ Generated automatically by `npx tsx scripts/generate-dag.ts`.
 | Metric | Value |
 | --- | --- |
 | Total source files scanned | **689** (523 app/script, 166 tests) |
-| Total lines of code | **130,312** |
+| Total lines of code | **130,328** |
 | Total internal edges | **3684** (2836 runtime/side-effect/dynamic, 848 type-only, 72 dynamic) |
 | Runtime dependency cycles (SCC) | **0** |
 | All-edge dependency cycles (incl. type-only) | **0** |
@@ -27,7 +27,7 @@ flowchart TD
   L4_hooks["L4 hooks\n23 files · 4,509 lines"]
   L4_server_core["L4 server-core\n7 files · 1,448 lines"]
   L5_server_domain["L5 server-domain\n295 files · 55,072 lines"]
-  L5_ui_components["L5 ui-components\n159 files · 26,317 lines"]
+  L5_ui_components["L5 ui-components\n159 files · 26,333 lines"]
   L5_ui_styles["L5 ui-styles\n1 files · 255 lines"]
   L6_composition_root["L6 composition-root\n3 files · 365 lines"]
   L7_root_config["L7 root-config\n1 files · 19 lines"]
@@ -693,7 +693,7 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/components/blocks/tracer/TracerCorridorCard.tsx`, `src/components/blocks/tracer/TracerSharedConnectorCard.tsx`
 
 ### `src/components/blocks/tracer/tracer.test.tsx`
-- **Layer:** L5 ui-components · **Lines:** 353 · **Fan-out:** 8 · **Fan-in:** 0
+- **Layer:** L5 ui-components · **Lines:** 370 · **Fan-out:** 8 · **Fan-in:** 0
 - **Imports (internal):** `src/components/blocks/ConnectionTracerBlock.tsx` *(dyn)*, `src/components/blocks/tracer/TracerCorridorsTab.tsx` *(dyn)*, `src/components/blocks/tracer/TracerNodeAutocomplete.tsx` *(dyn)*, `src/components/blocks/tracer/TracerNodeLink.tsx`, `src/components/blocks/tracer/TracerPathTab.tsx` *(dyn)*, `src/test/domSetup.ts`, `src/types/graph.ts` *(type)*, `src/utils/corridorGrouping.ts` *(type)*
 - **Imports (external):** `@testing-library/react`, `node:assert/strict`, `node:test`, `react`
 - **Imported by:** *(none)*
@@ -717,7 +717,7 @@ Legend: *(type)* = type-only import, *(dyn)* = dynamic `import()`, *(fx)* = side
 - **Imported by:** `src/components/blocks/ConnectionTracerBlock.tsx`
 
 ### `src/components/blocks/tracer/TracerNodeAutocomplete.tsx`
-- **Layer:** L5 ui-components · **Lines:** 249 · **Fan-out:** 4 · **Fan-in:** 2
+- **Layer:** L5 ui-components · **Lines:** 248 · **Fan-out:** 4 · **Fan-in:** 2
 - **Imports (internal):** `src/components/blocks/tracer/TracerNodeLink.tsx`, `src/components/ui/ControlRow.tsx`, `src/types/graph.ts` *(type)*, `src/utils/multiCatalogClient.ts`
 - **Imports (external):** `lucide-react`, `react`
 - **Imported by:** `src/components/blocks/tracer/tracer.test.tsx` *(dyn)*, `src/components/blocks/tracer/TracerPathTab.tsx`

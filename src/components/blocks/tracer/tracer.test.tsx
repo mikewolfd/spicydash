@@ -340,6 +340,23 @@ describe('name suggestions', () => {
     assert.ok(screen.queryByRole('listbox') === null);
   });
 
+  it('keeps a key press that comes the moment the suggestions appear', async () => {
+    globalThis.fetch = (async () =>
+      mockJsonResponse({ nodes: [node(AGENCY_ID, 'Agriculture Department')] })) as typeof fetch;
+    const { screen, fireEvent, input } = await renderBox();
+    await new Promise<void>((resolve) => {
+      const observer = new MutationObserver(() => {
+        if (!screen.queryByRole('option')) return;
+        observer.disconnect();
+        fireEvent.keyDown(input, { key: 'ArrowDown' });
+        resolve();
+      });
+      observer.observe(document.body, { childList: true, subtree: true });
+    });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    assert.ok(screen.getByRole('option', { selected: true }));
+  });
+
   it('tells a misspelling apart from an outage', async () => {
     globalThis.fetch = (async () => mockJsonResponse({ nodes: [] })) as typeof fetch;
     const first = await renderBox();
