@@ -40,7 +40,7 @@ const originalFetch = globalThis.fetch;
 before(() => {
   globalThis.fetch = (async (input: RequestInfo | URL) => {
     const name = String(input instanceof Request ? input.url : input).split('/').pop() ?? '';
-    return new Response(new Uint8Array(FILES[name]), { status: 200 });
+    return FILES[name] ? new Response(new Uint8Array(FILES[name])) : new Response('', { status: 404 });
   }) as typeof fetch;
 });
 after(() => {
@@ -68,6 +68,18 @@ describe('tables split across several Parquet files', () => {
     );
     assert.equal(res.totalRows, 5);
     assert.deepEqual(res.rows.map((r) => r.id).slice(0, 4), ['a1', 'a2', 'a3', 'b1']);
+  });
+
+  it('reads the newest release when the catalog no longer keeps a file of the site build', async () => {
+    const gone = { url: `${ORIGIN}gone.parquet`, rowCount: 9 };
+    const ofTheBuild: ExtendedManifestView = {
+      ...splitTableManifest('build'), byTableName: { split: gone }, tableRowCounts: { split: 9 },
+    };
+    await assert.rejects(readFullTableColumns(ofTheBuild, 'split', COLUMNS), /HTTP 404/);
+    const manifest = { ...ofTheBuild, newest: async () => splitTableManifest('newest') };
+    assert.equal((await readFullTableColumns(manifest, 'split', COLUMNS)).rows.length, 5);
+    const tail = await readBoundedParquetSlice<{ id: string }>(manifest, 'split', COLUMNS, 1500, 1500, { fromHead: false });
+    assert.deepEqual([tail.rows.length, tail.totalRows], [5, 5]);
   });
 
   it('refuses a table whose part does not match the published row count', async () => {

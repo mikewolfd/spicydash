@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, it, mock } from 'node:test';
+import { DDK_POINTER_URL } from '../config/catalogUrls.ts';
 import { forgetSiteFiles } from '../utils/siteData.ts';
 import { useLookupFiles } from './core/lookupFiles.ts';
 import {
@@ -90,24 +91,30 @@ describe('the table list that the build keeps', () => {
     globalThis.fetch = originalFetch;
   });
 
-  it('replaces the manifest in the browser, only while the catalog still points to that manifest', async () => {
-    const open = (name: string, { fetchOptions }: ReturnType<typeof fakeCatalog>) =>
-      getCatalogManifest(`https://data.spicygov.ai/${name}/current.json`, false, fetchOptions);
-    const full = await open('built', fakeCatalog());
-    useLookupFiles();
-    const visit = async (name: string, published: CatalogManifestCache | undefined) => {
+  it('is the release that pages read, until the build is 48 hours old', async () => {
+    const newest = fakeCatalog();
+    const visit = async (published?: { builtHoursAgo: number }) => {
       forgetSiteFiles();
+      newest.state.requests = 0;
+      const built = { releaseId: 'of-the-build', updatedDate: 'Dec 20, 2026', byTableName: {} };
       globalThis.fetch = (async () =>
-        published ? Response.json(published) : new Response('', { status: 404 })) as typeof fetch;
-      const catalog = fakeCatalog();
-      const manifest = await open(name, catalog);
-      return { requests: catalog.state.requests, manifest: { ...manifest, fetchedAt: full.fetchedAt } };
+        published
+          ? Response.json({ ...built, fetchedAt: Date.now() - published.builtHoursAgo * 60 * 60 * 1000 })
+          : new Response('', { status: 404 })) as typeof fetch;
+      const manifest = await getCatalogManifest(DDK_POINTER_URL, true, newest.fetchOptions);
+      return { manifest, requests: newest.state.requests };
     };
 
-    assert.deepEqual(await visit('same', full), { requests: 1, manifest: full });
-    const older = { ...full, manifestUrl: 'https://data.spicygov.ai/older/manifest.json', byTableName: {} };
-    assert.deepEqual(await visit('newer', older), { requests: 2, manifest: full });
-    assert.deepEqual(await visit('no-list', undefined), { requests: 2, manifest: full });
+    // The build itself always reads the newest release.
+    assert.equal((await visit({ builtHoursAgo: 1 })).manifest.releaseId, RELEASE.release_id);
+
+    useLookupFiles();
+    const { manifest, requests } = await visit({ builtHoursAgo: 47 });
+    assert.deepEqual([manifest.releaseId, manifest.updatedDate, requests], ['of-the-build', 'Dec 20, 2026', 0]);
+    assert.equal((await manifest.newest?.())?.releaseId, RELEASE.release_id);
+
+    assert.equal((await visit({ builtHoursAgo: 49 })).manifest.releaseId, RELEASE.release_id);
+    assert.equal((await visit()).manifest.releaseId, RELEASE.release_id);
   });
 });
 

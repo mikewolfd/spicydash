@@ -8,8 +8,8 @@ The records come from the public data catalog at `data.spicygov.ai` and its rela
 
 There is no server. The site is a folder of files on GitHub Pages.
 
-- **Record pages** (a bill, a member, a company) are put together in the reader's browser. It reads the rows it needs from the catalog's public Parquet files with [hyparquet](https://github.com/hyparam/hyparquet), so they are as current as the catalog.
-- **A daily build** (`scripts/build-data.ts`) makes only what a browser cannot work out quickly, and writes it to `public/data` as compressed JSON: dashboards and topics, how people and organizations connect, each member's votes, agency profiles, the search names, and lookups that file the rows of large tables by ID.
+- **Record pages** (a bill, a member, a company) are put together in the reader's browser. It reads the rows it needs from the catalog's public Parquet files with [hyparquet](https://github.com/hyparam/hyparquet). Pages read the catalog release that the site was last built from, not a newer one, so that they match the lookups below, and a catalog date on a page is the date of that release. The site at spicygov.ai is built every six hours. If its last build is more than 48 hours old, pages read the newest release instead.
+- **A build** (`scripts/build-data.ts`) makes only what a browser cannot work out quickly, always from the newest release, and writes it to `public/data` as compressed JSON: dashboards and topics, how people and organizations connect, each member's votes, agency profiles, the search names, and lookups that file the rows of large tables by ID.
 
 Where the code is:
 

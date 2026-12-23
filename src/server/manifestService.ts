@@ -29,6 +29,8 @@ const LAST_GOOD_TTL_MS = 24 * 60 * 60 * 1000;
 /** During an outage, how often to try the catalog again. */
 const OUTAGE_RETRY_MS = 60 * 1000;
 const FETCH_TIMEOUT_MS = 35_000;
+/** The site is built every six hours. Past this age its builds are failing, so pages read the newest release. */
+const MAX_BUILT_CATALOG_AGE_MS = 48 * 60 * 60 * 1000;
 
 interface RawManifestTable {
   table_name: string;
@@ -52,8 +54,6 @@ export interface ManifestTableEntry {
 }
 
 export interface CatalogManifestCache {
-  /** The full manifest that this was read from. A new release has another address. */
-  manifestUrl?: string;
   releaseId: string;
   releaseShortId: string;
   /** Publication date of the release, or an empty string when the catalog does not report one. */
@@ -61,6 +61,8 @@ export interface CatalogManifestCache {
   fetchedAt: number;
   /** True when the catalog could not be reached and this is the copy loaded at `fetchedAt`. */
   stale?: boolean;
+  /** Set when this is the release of the site's build: the newest one, for a file that is gone. */
+  newest?: () => Promise<CatalogManifestCache>;
   tableCount: number;
   totalRows: number;
   byTableName: Record<string, ManifestTableEntry>;
@@ -95,28 +97,39 @@ async function fetchArrayBufferWithRetry(url: string, retries = 3): Promise<Arra
   return ddkFetchArrayBuffer(url, { timeoutMs: FETCH_TIMEOUT_MS, retries });
 }
 
+/**
+ * In the browser, the release that the site was built from, so that a page and the files the build
+ * made for it say the same. Otherwise the newest release.
+ */
 async function loadCatalogManifest(
+  pointerUrl: string,
+  options: DdkFetchOptions
+): Promise<CatalogManifestCache> {
+  const built = pointerUrl === DDK_POINTER_URL ? await loadBuiltCatalog<CatalogManifestCache>() : undefined;
+  if (!built || Date.now() - built.fetchedAt > MAX_BUILT_CATALOG_AGE_MS) return loadNewestManifest(pointerUrl, options);
+  return {
+    ...built,
+    newest: () => manifestStore.getOrLoad(`${pointerUrl}#newest`, () => loadNewestManifest(pointerUrl, options)),
+  };
+}
+
+async function loadNewestManifest(
   pointerUrl: string,
   options: DdkFetchOptions
 ): Promise<CatalogManifestCache> {
   const fetchOptions = { timeoutMs: FETCH_TIMEOUT_MS, ...options };
   assertAllowedCatalogUrl(pointerUrl);
-  const [built, { data: pointer, lastModified: ptrLastMod }] = await Promise.all([
-    loadBuiltCatalog<CatalogManifestCache>(),
-    ddkFetchJsonWithMeta<{
-      release_id?: string;
-      published_at?: string;
-      created_at?: string;
-      release_manifest?: { remote_key?: string };
-    }>(pointerUrl, fetchOptions),
-  ]);
+  const { data: pointer, lastModified: ptrLastMod } = await ddkFetchJsonWithMeta<{
+    release_id?: string;
+    published_at?: string;
+    created_at?: string;
+    release_manifest?: { remote_key?: string };
+  }>(pointerUrl, fetchOptions);
   const manifestKey = pointer.release_manifest?.remote_key;
   if (!manifestKey) throw new Error(`Missing release_manifest.remote_key for ${pointerUrl}`);
 
   const manUrl = `https://${ALLOWED_CATALOG_HOST}/${manifestKey.replace(/^\/+/, '')}`;
   assertAllowedCatalogUrl(manUrl);
-  // The build keeps the few fields used here, a fifth of the size. The pointer still says what is current.
-  if (built?.manifestUrl === manUrl) return { ...built, fetchedAt: Date.now() };
   const { data: manifest, lastModified: manLastMod } = await ddkFetchJsonWithMeta<{
     release_id?: string;
     published_at?: string;
@@ -159,7 +172,6 @@ async function loadCatalogManifest(
   );
 
   return {
-    manifestUrl: manUrl,
     releaseId,
     releaseShortId: releaseId.slice(0, 12),
     updatedDate,

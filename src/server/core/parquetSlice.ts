@@ -31,7 +31,11 @@ export interface ExtendedManifestView {
   updatedDate: string;
   byTableName: Record<string, ExtendedManifestEntry>;
   tableRowCounts: Record<string, number>;
+  newest?: () => Promise<ExtendedManifestView>;
 }
+
+/** The catalog keeps only the last few versions of a table. */
+export class MissingFileError extends Error {}
 
 /** Which end of the file a bounded slice was read from. */
 type SliceEnd = 'head' | 'tail';
@@ -156,6 +160,11 @@ export async function openTablePart(
   part: ExtendedManifestPart
 ): Promise<OpenedReleaseTable> {
   assertAllowedParquetUrl(part.url);
+  const fetchPart = async (input: RequestInfo | URL, init: RequestInit | undefined, timeoutMs: number) => {
+    const res = await resilientParquetFetch(input, init, { retries: 3, timeoutMs });
+    if (res.status === 404) throw new MissingFileError(`HTTP 404 fetching ${tableName}`);
+    return res;
+  };
   const canBufferDirectly =
     typeof part.byteLength === 'number' &&
     part.byteLength > 0 &&
@@ -163,11 +172,7 @@ export async function openTablePart(
 
   let file: OpenedReleaseTable['file'];
   if (canBufferDirectly) {
-    const res = await resilientParquetFetch(
-      part.url,
-      { redirect: 'error' },
-      { retries: 3, timeoutMs: 35_000 }
-    );
+    const res = await fetchPart(part.url, { redirect: 'error' }, 35_000);
     if (!res.ok) {
       throw new Error(`HTTP ${res.status} fetching ${tableName}`);
     }
@@ -176,8 +181,7 @@ export async function openTablePart(
     file = await asyncBufferFromUrl({
       url: part.url,
       byteLength: part.byteLength,
-      fetch: (input, init) =>
-        resilientParquetFetch(input, init, { retries: 3, timeoutMs: 30_000 }),
+      fetch: (input, init) => fetchPart(input, init, 30_000),
     });
   }
   const meta = await parquetMetadataAsync(file);
@@ -197,18 +201,25 @@ export async function openReleaseTableParts(
   tableName: string
 ): Promise<OpenedReleaseTable[]> {
   const cacheKey = `${manifest.releaseId}::${tableName}`;
-  return TABLE_HANDLE_CACHE.getOrLoad(cacheKey, async () => {
-    const entry = manifest.byTableName[tableName];
-    if (!entry?.url) throw new Error(`Missing release table ${tableName}`);
-    const parts = entry.parts?.length ? entry.parts : [entry];
-    const opened = await runBatched(parts, 4, (part) => openTablePart(tableName, part));
-    const fileRows = opened.reduce((sum, p) => sum + Number(p.meta.num_rows), 0);
-    if (fileRows !== entry.rowCount) throw new Error('Incomplete release table ' + tableName);
-    if (entry.rowCount !== manifest.tableRowCounts[tableName]) {
-      throw new Error('Inconsistent release count ' + tableName);
-    }
-    return opened;
-  });
+  try {
+    return await TABLE_HANDLE_CACHE.getOrLoad(cacheKey, () => openAllParts(manifest, tableName));
+  } catch (err) {
+    if (!(err instanceof MissingFileError) || !manifest.newest) throw err;
+    return openReleaseTableParts(await manifest.newest(), tableName);
+  }
+}
+
+async function openAllParts(manifest: ExtendedManifestView, tableName: string): Promise<OpenedReleaseTable[]> {
+  const entry = manifest.byTableName[tableName];
+  if (!entry?.url) throw new Error(`Missing release table ${tableName}`);
+  const parts = entry.parts?.length ? entry.parts : [entry];
+  const opened = await runBatched(parts, 4, (part) => openTablePart(tableName, part));
+  const fileRows = opened.reduce((sum, p) => sum + Number(p.meta.num_rows), 0);
+  if (fileRows !== entry.rowCount) throw new Error('Incomplete release table ' + tableName);
+  if (entry.rowCount !== manifest.tableRowCounts[tableName]) {
+    throw new Error('Inconsistent release count ' + tableName);
+  }
+  return opened;
 }
 
 /** Opens a table stored in a single file. Use `openReleaseTableParts` for split tables. */
@@ -675,7 +686,7 @@ export async function readBoundedParquetSlice<T extends Record<string, unknown>>
   const slice = await SLICE_STORE.getOrLoad(cacheKey, () =>
     withReadRetries(async (): Promise<CachedSlice> => {
       const parts = await openReleaseTableParts(manifest, tableName);
-      const totalRows = entry.rowCount;
+      const totalRows = parts.reduce((sum, p) => sum + Number(p.meta.num_rows), 0);
       if (totalRows <= boundedMax) {
         const rows = totalRows === 0 ? [] : await readPartRange(parts, columns, 0, totalRows);
         return { rows, totalRows, sampled: false, end: position };

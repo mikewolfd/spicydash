@@ -6,7 +6,7 @@ import {
 } from 'hyparquet';
 import { compressors } from 'hyparquet-compressors';
 import type { CatalogTablePreviewResponse } from '../types/catalog.ts';
-import { openTablePart } from './core/parquetSlice.ts';
+import { MissingFileError, openTablePart } from './core/parquetSlice.ts';
 import {
   getLiveManifest,
   type CatalogManifestCache,
@@ -105,7 +105,7 @@ export async function getCatalogTablePreview(
   const { tableName, entry } = found;
   const safeLimit = Math.max(1, Math.min(50, limit));
 
-  return PREVIEW_CACHE.getOrLoad(`${manifest.releaseId}:${tableName}:${safeLimit}`, async () => {
+  const load = () => PREVIEW_CACHE.getOrLoad(`${manifest.releaseId}:${tableName}:${safeLimit}`, async () => {
     // A preview needs only the first rows, so one non-empty file of a split table is enough.
     const parts = entry.parts?.length ? entry.parts : [entry];
     const { file, meta } = await openTablePart(
@@ -135,5 +135,9 @@ export async function getCatalogTablePreview(
       omittedColumns: [...elements.keys()].filter((name) => !columns.includes(name)),
       parquetUrl: entry.url,
     };
+  });
+  return load().catch(async (err: unknown) => {
+    if (!(err instanceof MissingFileError) || !manifest.newest) throw err;
+    return getCatalogTablePreview(rawTableName, limit, await manifest.newest());
   });
 }
