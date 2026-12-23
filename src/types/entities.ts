@@ -115,7 +115,7 @@ export interface SitePageMatch {
   promoted?: boolean;
 }
 
-/** What the pages read from `/api/search`. docs/SEARCH_ENGINE.md explains each field. */
+/** What the pages read from search. docs/SEARCH_ENGINE.md explains each field. */
 export interface MultiCatalogSearchResponse {
   query: string;
   /** Best match first. */
@@ -135,7 +135,7 @@ export interface MultiCatalogSearchResponse {
   intentNote?: { modifier: string; label: string; href: string };
 }
 
-/** Answers `/api/search`. All matching happens behind this, none in the browser. */
+/** Answers searches. All matching happens behind this, none in the browser. */
 export interface SearchEngine {
   /** `exact` asks for the words as typed, without a spelling correction. */
   search(query: string, options: { exact: boolean }): Promise<MultiCatalogSearchResponse>;
