@@ -64,7 +64,7 @@ const NO_SITE: SiteView = {
   dashboard: async () => { throw new Error('dashboard failed to load'); },
   allDashboards: async () => [],
   billSummary: async () => '',
-  topicBillsThisCongress: async () => null,
+  topicFigure: async () => null,
   recordTableTotal: async () => figure('0'),
 };
 const NO_SOURCE: SourceView = { rows: async () => [], select: async () => [] };

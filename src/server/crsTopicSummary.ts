@@ -7,8 +7,8 @@ import type {
 import type { KeyStat } from '../types/visualizations.ts';
 import { formatOrdinal } from '../utils/civicPrimitives.ts';
 import { formatUsdCompact } from '../utils/formatters.ts';
-import { countOf } from './joinNames.ts';
-import type { CrosswalkEvidence, TopicLobbyingEvidence } from './crsTopicEvidence.ts';
+import { countOf } from '../utils/joinNames.ts';
+import type { TopicEvidenceSet, TopicLobbyingEvidence, TopicRulesEvidence } from './crsTopicEvidence.ts';
 
 export interface TopicBillCoverage {
   /** Congresses drawn in the chart, for example "108th–119th Congress". */
@@ -48,44 +48,148 @@ export function describeBillCoverage(
 
 export interface TopicBillFacts {
   topicName: string;
+  kind: 'area' | 'subject';
   totalBills: number;
   currentCongress: number;
   currentCongressBills: number;
   priorCongress: number;
   priorCongressBills: number;
+  /** Bills of the current Congress signed into law. */
+  newLawCount: number;
   coverage: TopicBillCoverage;
   committees: TopicRankedActor[];
   sponsors: TopicRankedActor[];
-  subjectTermCount: number;
+  /** Share of this Congress's bills that have detailed subjects, when too low to rely on. */
+  weakCurrentShare?: number;
+  /** Congress stopped using this name on bills when it replaced its list of subjects. */
+  isRetired?: boolean;
+  /** False when Congress has no such subject, so no bills were looked up. */
+  isBillSubject: boolean;
 }
 
-export function buildTopicSummary(facts: TopicBillFacts): string {
-  const { topicName, totalBills, currentCongressBills, priorCongressBills, coverage } = facts;
+const YEAR_MS = 365 * 24 * 60 * 60 * 1000;
+
+/** The day one year before `today`, both as YYYY-MM-DD. */
+export function yearBefore(today: string): string {
+  return new Date(Date.parse(today) - YEAR_MS).toISOString().slice(0, 10);
+}
+
+export interface PastYearRules {
+  proposed: number;
+  final: number;
+}
+
+export function countPastYearRules(
+  rules: Pick<TopicRulesEvidence, 'proposed' | 'final'>,
+  today: string
+): PastYearRules {
+  const since = yearBefore(today);
+  const count = (list: readonly { date: string }[]): number => list.filter((r) => r.date >= since).length;
+  return { proposed: count(rules.proposed), final: count(rules.final) };
+}
+
+function describeRecentRules(evidence: TopicEvidenceSet, today: string): string {
+  const { rules } = evidence;
+  if (rules.state !== 'loaded' || rules.total === 0) return '';
+  const { proposed, final } = countPastYearRules(rules, today);
+  const open = rules.openForComment.length;
+  if (proposed + final === 0) {
+    return `Agencies have published no rules tagged with this subject in the past 12 months.`;
+  }
+  const published = `Agencies published ${countOf(proposed, 'proposed rule')} and ${countOf(final, 'final rule')} on this in the past 12 months.`;
+  return open > 0
+    ? `${published} ${open === 1 ? 'One is' : `${open.toLocaleString('en-US')} are`} open for public comment now.`
+    : published;
+}
+
+function describeRecentBills(facts: TopicBillFacts): string {
+  const { currentCongressBills, priorCongressBills, newLawCount, kind, weakCurrentShare } = facts;
+  if (facts.totalBills === 0) return '';
   const current = formatOrdinal(facts.currentCongress);
   const prior = formatOrdinal(facts.priorCongress);
-  const older =
-    coverage.earlierBills > 0
-      ? `, including ${coverage.earlierBills.toLocaleString('en-US')} from before the ${coverage.trend[0]?.label ?? current} Congress`
+  // With most new bills still unlabelled, a zero only means that none has been found yet.
+  if (currentCongressBills === 0 && weakCurrentShare !== undefined) return '';
+  if (currentCongressBills === 0) return `No bills on it are listed from the ${current} Congress so far.`;
+  // A count that misses most new bills must not be set against a complete one.
+  const comparison =
+    kind === 'area' && weakCurrentShare === undefined
+      ? `, compared with ${priorCongressBills.toLocaleString('en-US')} in all of the ${prior}`
       : '';
-  const total = `${countOf(totalBills, 'bill carries', 'bills carry')} the official policy area “${topicName}”${older}.`;
-  const recent =
-    currentCongressBills === 0
-      ? `None are from the ${current} Congress so far.`
-      : `${countOf(currentCongressBills, 'is', 'are')} from the ${current} Congress so far, compared with ${priorCongressBills.toLocaleString('en-US')} in all of the ${prior}.`;
-  return `${total} ${recent}`;
+  const atLeast = weakCurrentShare === undefined ? '' : 'at least ';
+  const laws = newLawCount > 0 ? ` ${countOf(newLawCount, 'bill has', 'bills have')} become law.` : '';
+  return `The ${current} Congress has seen ${atLeast}${countOf(currentCongressBills, 'bill')} on it so far${comparison}.${laws}`;
 }
 
-function buildCommitteeStat({ committees, totalBills }: TopicBillFacts): KeyStat {
-  const leader = committees[0];
+/** What changed lately, in up to four short sentences. */
+export function buildTopicSummary(facts: TopicBillFacts, evidence: TopicEvidenceSet, today: string): string {
+  const text = [describeRecentRules(evidence, today), describeRecentBills(facts)].filter(Boolean).join(' ');
+  return text || `Our records hold little on “${facts.topicName}” yet. What there is appears below.`;
+}
+
+function countTile(label: string, count: number, unit: string | undefined, plainNote: string, stafferNote: string): KeyStat {
   return {
-    label: 'Busiest committee',
-    value: leader?.name ?? 'Not reported',
-    unit: leader
-      ? `received ${leader.count.toLocaleString('en-US')} of ${countOf(totalBills, 'bill')} (${Math.round((leader.count / totalBills) * 100)}%)`
-      : undefined,
-    plainNote: 'A bill can be sent to more than one committee.',
-    stafferNote: 'Full committees by distinct referred bills, bill_committees joined on bill_id.',
+    label,
+    value: count.toLocaleString('en-US'),
+    numericValue: count,
+    unitKind: 'count',
+    unit,
+    plainNote,
+    stafferNote,
   };
+}
+
+/** Up to four figures about now. A figure whose source failed or holds nothing is left out. */
+export function buildTopicStats(facts: TopicBillFacts, evidence: TopicEvidenceSet, today: string): KeyStat[] {
+  const stats: KeyStat[] = [];
+  const { rules, reports, lobbying } = evidence;
+  if (rules.state === 'loaded' && rules.total > 0) {
+    const { proposed, final } = countPastYearRules(rules, today);
+    stats.push(
+      countTile(
+        'Open for comment',
+        rules.openForComment.length,
+        rules.openForComment.length === 1 ? 'rule' : 'rules',
+        'Rules on this subject that still take public comments.',
+        'federal_register_documents · comments_close_on not passed'
+      ),
+      countTile(
+        'Rules in the past 12 months',
+        proposed + final,
+        `${proposed.toLocaleString('en-US')} proposed, ${final.toLocaleString('en-US')} final`,
+        'Published in the Federal Register with this subject.',
+        'federal_register_documents · by topics'
+      )
+    );
+  }
+  if (facts.totalBills > 0 && (facts.currentCongressBills > 0 || facts.weakCurrentShare === undefined)) {
+    const prior = `${facts.priorCongressBills.toLocaleString('en-US')} in the ${formatOrdinal(facts.priorCongress)}`;
+    stats.push(
+      countTile(
+        `${formatOrdinal(facts.currentCongress)} Congress bills`,
+        facts.currentCongressBills,
+        facts.weakCurrentShare === undefined ? `so far, ${prior}` : 'or more so far',
+        facts.kind === 'area'
+          ? `Bills labeled ${facts.topicName} in the current Congress.`
+          : 'Bills with this subject, or with its name in the title.',
+        `congress_bills · congress=${facts.currentCongress}`
+      )
+    );
+  }
+  if (reports.state === 'loaded' && (reports.reports.length > 0 || reports.openRecommendations.length > 0)) {
+    stats.push(
+      countTile(
+        'Open GAO advice',
+        reports.openRecommendations.length,
+        reports.openRecommendations.length === 1 ? 'recommendation' : 'recommendations',
+        'Advice to agencies or Congress that GAO still lists as open.',
+        'gao_recommendations · listed_open'
+      )
+    );
+  }
+  if (stats.length < 4 && lobbying.state === 'loaded' && lobbying.total.filings > 0) {
+    stats.push(buildLobbyingStat(lobbying));
+  }
+  return stats;
 }
 
 function buildLobbyingStat(lobbying: TopicLobbyingEvidence): KeyStat {
@@ -95,96 +199,82 @@ function buildLobbyingStat(lobbying: TopicLobbyingEvidence): KeyStat {
     numericValue: lobbying.total.inHouseExpensesUsd,
     unitKind: 'usd',
     unit: `${countOf(lobbying.issues.length, 'lobbying issue')} matched`,
-    scopeNote: `Outside firms separately reported ${formatUsdCompact(lobbying.total.firmIncomeUsd)} in income. The two overlap, so do not add them.`,
-    asOfDate: lobbying.periodEnd || undefined,
-    plainNote: `Full totals of the reports filed for ${formatRecordDate(lobbying.periodStart, 'exact_day')} to ${formatRecordDate(lobbying.periodEnd, 'exact_day')} that list a related issue. A report can also cover other issues.`,
-    stafferNote: 'lobbying_issue_financial_observations, each filing_uuid counted once per topic.',
+    asOfDate: lobbying.periodEnd,
+    plainNote: `Full totals of the reports filed for ${formatRecordDate(lobbying.periodStart)} to ${formatRecordDate(lobbying.periodEnd)} that list a related issue.`,
+    stafferNote: 'lobbying_issue_financial_observations, each filing counted once.',
   };
 }
 
-function buildSubjectTermStat({ subjectTermCount }: TopicBillFacts): KeyStat {
-  return {
-    label: 'Detailed subjects',
-    value: subjectTermCount.toLocaleString('en-US'),
-    numericValue: subjectTermCount,
-    unitKind: 'count',
-    unit: subjectTermCount === 1 ? 'subject term' : 'subject terms',
-    plainNote: 'More specific official subjects listed on these bills.',
-    stafferNote: 'Distinct labels in congress_bills.subjects.',
-  };
-}
-
-export function buildTopicStats(facts: TopicBillFacts, evidence: CrosswalkEvidence): KeyStat[] {
-  const { topicName, totalBills, currentCongressBills, priorCongressBills } = facts;
-  const current = formatOrdinal(facts.currentCongress);
-  const prior = formatOrdinal(facts.priorCongress);
-  return [
-    {
-      label: `${current} Congress bills`,
-      value: currentCongressBills.toLocaleString('en-US'),
-      numericValue: currentCongressBills,
-      unitKind: 'count',
-      unit: `so far, ${priorCongressBills.toLocaleString('en-US')} in the ${prior}`,
-      plainNote: `Bills labeled ${topicName} in the current Congress.`,
-      stafferNote: `congress_bills with policy_area='${topicName}' and congress=${facts.currentCongress}.`,
-    },
-    {
-      label: 'All bills',
-      value: totalBills.toLocaleString('en-US'),
-      numericValue: totalBills,
-      unitKind: 'count',
-      unit: facts.coverage.fullSpan,
-      plainNote: 'Bills and resolutions with this official policy area.',
-      stafferNote: `congress_bills with policy_area='${topicName}'.`,
-    },
-    buildCommitteeStat(facts),
-    evidence.lobbying.state === 'loaded' && evidence.lobbying.total.filings > 0
-      ? buildLobbyingStat(evidence.lobbying)
-      : buildSubjectTermStat(facts),
-  ];
-}
+const TRY_AGAIN = 'could not be loaded just now. Try again in a few minutes.';
 
 /** Each note says whether nothing was found, nothing was looked up, or the read failed. */
 export function buildTopicNotes(
   facts: TopicBillFacts,
-  evidence: CrosswalkEvidence,
-  dashboardCount: number
+  evidence: TopicEvidenceSet
 ): TopicBriefingPayload['missingNotes'] {
   const { topicName } = facts;
+  const { rules, reports, lobbying } = evidence;
   const notes: TopicBriefingPayload['missingNotes'] = {};
-  if (facts.committees.length === 0) {
-    notes.committees = `No committee referrals are listed for ${topicName} bills in our data.`;
+
+  if (rules.state === 'failed') {
+    notes.rules = `Rules ${TRY_AGAIN}`;
+  } else if (rules.state === 'not_mapped') {
+    notes.rules = `The Federal Register has no subject tag that matches ${topicName}, so no rules were looked up.`;
+  } else if (rules.total === 0) {
+    notes.rules = `No rules in the Federal Register are tagged ${topicName}.`;
   }
-  if (facts.sponsors.length === 0) {
-    notes.sponsors = `No sponsors are listed for ${topicName} bills in our data.`;
+  if (rules.state !== 'loaded' || rules.agencies.length === 0) {
+    notes.agencies = rules.state === 'failed' ? `Agencies ${TRY_AGAIN}` : `No agency has published a rule tagged ${topicName} in the past three years.`;
   }
 
-  const { reviews, lobbying } = evidence;
-  if (reviews.state === 'failed') {
-    notes.agencies = 'Federal agency rule reviews could not be loaded just now. Try again in a few minutes.';
-    notes.rules = notes.agencies;
-  } else if (reviews.state === 'not_mapped') {
-    notes.agencies = `We have not linked any federal agency to ${topicName}, so no rule reviews were looked up.`;
-    notes.rules = notes.agencies;
-  } else {
-    if (reviews.agencies.length === 0) {
-      notes.agencies = `None of the agencies linked to ${topicName} appear in the White House rule review records.`;
-    }
-    if (reviews.rules.length === 0) {
-      notes.rules = `No White House rule reviews were found for ${topicName}.`;
-    }
+  if (reports.state === 'failed') {
+    notes.reports = `GAO reports ${TRY_AGAIN}`;
+  } else if (reports.state === 'not_mapped') {
+    notes.reports = `GAO has no subject that matches ${topicName}, so no reports were looked up.`;
+  } else if (reports.reports.length === 0 && reports.openRecommendations.length === 0) {
+    notes.reports = `No GAO reports in our data are listed under ${topicName}.`;
+  }
+
+  if (!facts.isBillSubject) {
+    notes.bills = `Congress does not use ${topicName} as a subject on bills, so no bills were looked up.`;
+  } else if (facts.totalBills === 0) {
+    notes.bills = `No bills in our data are listed under ${topicName}.`;
+  }
+  if (facts.committees.length === 0) {
+    notes.committees = `No committee has received ${topicName} bills in the current or previous Congress.`;
+  }
+  if (facts.sponsors.length === 0) {
+    notes.sponsors = `No sponsors are listed for ${topicName} bills in the current or previous Congress.`;
   }
 
   if (lobbying.state === 'failed') {
-    notes.lobbying = 'Lobbying reports could not be loaded just now. Try again in a few minutes.';
+    notes.lobbying = `Lobbying reports ${TRY_AGAIN}`;
   } else if (lobbying.state === 'not_mapped') {
     notes.lobbying = `We have not linked any Senate lobbying issue to ${topicName}, so no lobbying reports were looked up.`;
   } else if (lobbying.issues.length === 0) {
     notes.lobbying = `No lobbying reports in our data list an issue related to ${topicName}.`;
   }
-
-  if (dashboardCount === 0) {
-    notes.dashboards = `No dashboard covers ${topicName} specifically yet.`;
-  }
   return notes;
+}
+
+/** Below this many untagged rules in a hundred, the gap is not worth a sentence. */
+const UNTAGGED_WORTH_NOTING = 0.05;
+
+/** What the lists on this page are known to miss. */
+export function buildTopicLimits(facts: TopicBillFacts, evidence: TopicEvidenceSet): TopicBriefingPayload['limits'] {
+  const limits: TopicBriefingPayload['limits'] = {};
+  const { rules } = evidence;
+  if (rules.state === 'loaded' && rules.total > 0 && rules.coverage.total > 0) {
+    const untagged = 1 - rules.coverage.tagged / rules.coverage.total;
+    if (untagged >= UNTAGGED_WORTH_NOTING) {
+      limits.rules = `Agencies left the subject off ${Math.round(untagged * 100)}% of rules in the past three years, so some rules on ${facts.topicName} are missing here. Notices never carry one.`;
+    }
+  }
+  if (facts.isRetired) {
+    limits.bills = `Congress has not used ${facts.topicName} as a bill subject since 2008. Newer bills are listed only when their title names it, so many are missing. The related topics may hold more.`;
+  } else if (facts.weakCurrentShare !== undefined && facts.isBillSubject) {
+    const current = formatOrdinal(facts.currentCongress);
+    limits.bills = `Congress has added detailed subjects to only ${Math.round(facts.weakCurrentShare * 100)}% of ${current} Congress bills so far. We also list newer bills that name ${facts.topicName} in the title, but the ${current} count is still too low.`;
+  }
+  return limits;
 }

@@ -38,24 +38,35 @@ export interface CrsConceptRecord {
   definition?: string;
 }
 
-export interface PolicyAreaAggregate {
+export interface TopicBill {
+  billId: string;
+  congress: number;
+  billType: string;
+  billNumber: string;
+  title: string;
+  sponsorBioguideId: string;
+  sponsorName: string;
+  latestActionDate: string;
+  stage: string;
+}
+
+/** The bills of one policy area or of one detailed subject. */
+export interface BillAggregate {
   totalBills: number;
   byCongress: Map<number, number>;
-  recentBills: {
-    billId: string;
-    congress: number;
-    billType: string;
-    billNumber: string;
-    title: string;
-    sponsorBioguideId: string;
-    sponsorName: string;
-    latestActionDate: string;
-    latestActionText: string;
-    stage: string;
-  }[];
+  recentBills: TopicBill[];
+  /** Bills that got past committee but are not law, newest Congress and newest action first. */
+  movedBills: TopicBill[];
+  /** Bills signed into law, newest first. */
+  laws: TopicBill[];
+  lawsByCongress: Map<number, number>;
+  /** Of the two newest Congresses, so that the names are people active now. */
   sponsorCounts: Map<string, { name: string; count: number }>;
   subjectCounts: Map<string, number>;
+  /** Of the two newest Congresses. */
   committeeCounts: Map<string, { name: string; chamber: string; count: number }>;
+  /** Official policy areas of these bills, lower case. */
+  areaCounts: Map<string, number>;
 }
 
 export interface BillsSnapshotCache {
@@ -67,7 +78,13 @@ export interface BillsSnapshotCache {
   priorCongress: number;
   /** First Congress whose bills are routinely labeled with a policy area. */
   firstLabeledCongress: number;
-  byPolicyArea: Map<string, PolicyAreaAggregate>;
+  byPolicyArea: Map<string, BillAggregate>;
+  /** The same for each detailed subject that Congress lists on bills, lower case. */
+  bySubject: Map<string, BillAggregate>;
+  /** How many bills of each Congress have any detailed subject. Newer bills often have none yet. */
+  subjectCoverage: Map<number, { total: number; labeled: number }>;
+  /** Bills of the two newest Congresses that have no detailed subject yet. */
+  unlabeledRecentBills: TopicBill[];
   excludedNonScheme: Map<string, number>;
 }
 
@@ -132,18 +149,22 @@ export async function loadCrsConceptSnapshot(): Promise<ConceptSnapshotCache> {
 }
 
 function getOrCreateAggregate(
-  map: Map<string, PolicyAreaAggregate>,
+  map: Map<string, BillAggregate>,
   lowerName: string
-): PolicyAreaAggregate {
+): BillAggregate {
   let agg = map.get(lowerName);
   if (!agg) {
     agg = {
       totalBills: 0,
       byCongress: new Map(),
       recentBills: [],
+      movedBills: [],
+      laws: [],
+      lawsByCongress: new Map(),
       sponsorCounts: new Map(),
       subjectCounts: new Map(),
       committeeCounts: new Map(),
+      areaCounts: new Map(),
     };
     map.set(lowerName, agg);
   }
@@ -172,7 +193,6 @@ const BILL_COLUMNS = [
   'title',
   'policy_area',
   'latest_action_date',
-  'latest_action_text',
   'stage',
   'sponsor_bioguide_id',
   'sponsor_full_name',
@@ -183,54 +203,62 @@ const COMMITTEE_COLUMNS = ['bill_id', 'system_code', 'name', 'chamber', 'is_subc
 
 const RECENT_BILLS_KEPT = 30;
 
-type RecentBill = PolicyAreaAggregate['recentBills'][number];
+/** Stages the bill records use for a bill that has not left committee. */
+const EARLY_STAGES = new Set(['', 'introduced', 'committee']);
 
-function compareNewestAction(a: RecentBill, b: RecentBill): number {
+function compareNewestAction(a: TopicBill, b: TopicBill): number {
   return b.latestActionDate.localeCompare(a.latestActionDate) || b.congress - a.congress;
 }
 
+function compareNewestCongress(a: TopicBill, b: TopicBill): number {
+  return b.congress - a.congress || compareNewestAction(a, b);
+}
+
 /** Keeps the newest bills whatever order the file is in, without holding them all. */
-function addRecentBill(agg: PolicyAreaAggregate, bill: RecentBill): void {
-  agg.recentBills.push(bill);
-  if (agg.recentBills.length >= RECENT_BILLS_KEPT * 20) trimRecentBills(agg);
+function keepNewest(bills: TopicBill[], bill: TopicBill, compare: typeof compareNewestAction): void {
+  bills.push(bill);
+  if (bills.length >= RECENT_BILLS_KEPT * 20) trimNewest(bills, compare);
 }
 
-function trimRecentBills(agg: PolicyAreaAggregate): void {
-  agg.recentBills = agg.recentBills.sort(compareNewestAction).slice(0, RECENT_BILLS_KEPT);
+function trimNewest(bills: TopicBill[], compare: typeof compareNewestAction): void {
+  bills.sort(compare).splice(RECENT_BILLS_KEPT);
 }
 
-function addBillToAggregate(
-  agg: PolicyAreaAggregate,
-  row: Record<string, unknown>,
-  congress: number
-): void {
-  agg.totalBills += 1;
-  if (congress > 0) agg.byCongress.set(congress, (agg.byCongress.get(congress) ?? 0) + 1);
+function increment<K>(counts: Map<K, number>, key: K): void {
+  counts.set(key, (counts.get(key) ?? 0) + 1);
+}
 
-  const sponsorId = asString(row.sponsor_bioguide_id).trim();
-  const sponsorName = asString(row.sponsor_full_name).trim();
-  if (sponsorId && sponsorName) {
-    const prev = agg.sponsorCounts.get(sponsorId);
-    agg.sponsorCounts.set(sponsorId, {
-      name: prev?.name ?? sponsorName,
-      count: (prev?.count ?? 0) + 1,
-    });
-  }
-  for (const subject of new Set(extractSubjectLabels(row.subjects))) {
-    agg.subjectCounts.set(subject, (agg.subjectCounts.get(subject) ?? 0) + 1);
-  }
-  addRecentBill(agg, {
+function readBill(row: Record<string, unknown>, congress: number): TopicBill {
+  return {
     billId: asString(row.bill_id).trim(),
     congress,
     billType: asString(row.bill_type).trim(),
     billNumber: asString(row.bill_number).trim(),
     title: asString(row.title).trim(),
-    sponsorBioguideId: sponsorId,
-    sponsorName,
+    sponsorBioguideId: asString(row.sponsor_bioguide_id).trim(),
+    sponsorName: asString(row.sponsor_full_name).trim(),
     latestActionDate: formatIsoDate(row.latest_action_date),
-    latestActionText: asString(row.latest_action_text).trim(),
     stage: asString(row.stage).trim(),
-  });
+  };
+}
+
+function countSponsor({ sponsorCounts }: BillAggregate, { sponsorBioguideId: id, sponsorName: name }: TopicBill): void {
+  if (!id || !name) return;
+  const known = sponsorCounts.get(id);
+  if (known) known.count += 1;
+  else sponsorCounts.set(id, { name, count: 1 });
+}
+
+function addBillToAggregate(agg: BillAggregate, bill: TopicBill): void {
+  agg.totalBills += 1;
+  if (bill.congress > 0) increment(agg.byCongress, bill.congress);
+  if (bill.stage === 'law') {
+    increment(agg.lawsByCongress, bill.congress);
+    keepNewest(agg.laws, bill, compareNewestCongress);
+  } else if (!EARLY_STAGES.has(bill.stage)) {
+    keepNewest(agg.movedBills, bill, compareNewestCongress);
+  }
+  keepNewest(agg.recentBills, bill, compareNewestAction);
 }
 
 /**
@@ -256,52 +284,97 @@ export type BillsAggregate = Pick<
   | 'priorCongress'
   | 'firstLabeledCongress'
   | 'byPolicyArea'
+  | 'bySubject'
+  | 'subjectCoverage'
+  | 'unlabeledRecentBills'
   | 'excludedNonScheme'
-> & { policyAreaByBill: Map<string, string> };
+> & {
+  /** Bills of the two newest Congresses, for counting their committees. */
+  aggregatesByBill: Map<string, BillAggregate[]>;
+};
 
 export function aggregateBills(
-  billRows: Iterable<Record<string, unknown>>,
+  billRows: readonly Record<string, unknown>[],
   officialAreas: ReadonlyMap<string, unknown>
 ): BillsAggregate {
-  const byPolicyArea = new Map<string, PolicyAreaAggregate>();
+  const byPolicyArea = new Map<string, BillAggregate>();
+  const bySubject = new Map<string, BillAggregate>();
   const excludedNonScheme = new Map<string, number>();
-  const policyAreaByBill = new Map<string, string>();
+  const aggregatesByBill = new Map<string, BillAggregate[]>();
   const coverage = new Map<number, { total: number; labeled: number }>();
+  const subjectCoverage = new Map<number, { total: number; labeled: number }>();
+  const unlabeled: TopicBill[] = [];
   let totalBillsScanned = 0;
+  const newestCongress = billRows.reduce((newest, row) => Math.max(newest, asNumber(row.congress)), 0);
 
   for (const row of billRows) {
     totalBillsScanned += 1;
     const congress = asNumber(row.congress);
+    const isRecent = congress >= newestCongress - 1;
     const policyArea = asString(row.policy_area).trim();
-    const counts = coverage.get(congress) ?? { total: 0, labeled: 0 };
-    counts.total += 1;
-    if (policyArea) counts.labeled += 1;
-    coverage.set(congress, counts);
-    if (!policyArea) continue;
+    const subjects = new Set(extractSubjectLabels(row.subjects));
+    countLabeled(coverage, congress, policyArea !== '');
+    countLabeled(subjectCoverage, congress, subjects.size > 0);
+    const bill = readBill(row, congress);
+    if (subjects.size === 0 && isRecent) unlabeled.push(bill);
 
-    const lower = policyArea.toLowerCase();
-    if (!officialAreas.has(lower)) {
-      if (isExcludedPolicyAreaLabel(policyArea)) {
-        excludedNonScheme.set(policyArea, (excludedNonScheme.get(policyArea) ?? 0) + 1);
-      }
-      continue;
+    const area = policyArea.toLowerCase();
+    const isOfficial = officialAreas.has(area);
+    if (policyArea && !isOfficial && isExcludedPolicyAreaLabel(policyArea)) {
+      increment(excludedNonScheme, policyArea);
     }
-    addBillToAggregate(getOrCreateAggregate(byPolicyArea, lower), row, congress);
-    const billId = asString(row.bill_id).trim();
-    if (billId) policyAreaByBill.set(billId, lower);
+    const aggregates: BillAggregate[] = [];
+    if (isOfficial) {
+      const agg = getOrCreateAggregate(byPolicyArea, area);
+      for (const subject of subjects) increment(agg.subjectCounts, subject);
+      aggregates.push(agg);
+    }
+    for (const subject of subjects) {
+      const agg = getOrCreateAggregate(bySubject, subject.toLowerCase());
+      if (isOfficial) increment(agg.areaCounts, area);
+      aggregates.push(agg);
+    }
+    for (const agg of aggregates) addBillToAggregate(agg, bill);
+    if (!isRecent || aggregates.length === 0) continue;
+    for (const agg of aggregates) countSponsor(agg, bill);
+    if (bill.billId) aggregatesByBill.set(bill.billId, aggregates);
   }
-  for (const agg of byPolicyArea.values()) trimRecentBills(agg);
+  for (const agg of [...byPolicyArea.values(), ...bySubject.values()]) {
+    trimNewest(agg.recentBills, compareNewestAction);
+    trimNewest(agg.movedBills, compareNewestCongress);
+    trimNewest(agg.laws, compareNewestCongress);
+  }
 
-  const currentCongress = Math.max(0, ...coverage.keys());
   return {
     totalBillsScanned,
-    currentCongress,
-    priorCongress: currentCongress - 1,
+    currentCongress: newestCongress,
+    priorCongress: newestCongress - 1,
     firstLabeledCongress: findFirstLabeledCongress(coverage),
     byPolicyArea,
+    bySubject,
+    subjectCoverage,
+    unlabeledRecentBills: unlabeled,
     excludedNonScheme,
-    policyAreaByBill,
+    aggregatesByBill,
   };
+}
+
+function countLabeled(
+  coverage: Map<number, { total: number; labeled: number }>,
+  congress: number,
+  isLabeled: boolean
+): void {
+  const counts = coverage.get(congress) ?? { total: 0, labeled: 0 };
+  counts.total += 1;
+  if (isLabeled) counts.labeled += 1;
+  coverage.set(congress, counts);
+}
+
+const LEADERS_KEPT = 12;
+
+/** A thousand subjects each list hundreds of sponsors, and a page shows a few, so the rest are dropped. */
+function keepLeaders<T extends { count: number }>(counts: Map<string, T>): Map<string, T> {
+  return new Map([...counts].sort(([, a], [, b]) => b.count - a.count).slice(0, LEADERS_KEPT));
 }
 
 function committeeDisplayName(name: string, chamber: string): string {
@@ -310,9 +383,9 @@ function committeeDisplayName(name: string, chamber: string): string {
     : name;
 }
 
-/** Counts each topic's bills per full committee, under the committee's newest name. */
+/** Counts each topic's recent bills per full committee, under the committee's newest name. */
 export function addCommitteeReferrals(
-  bills: Pick<BillsAggregate, 'byPolicyArea' | 'policyAreaByBill'>,
+  bills: Pick<BillsAggregate, 'byPolicyArea' | 'bySubject' | 'aggregatesByBill'>,
   committeeRows: Iterable<Record<string, unknown>>
 ): void {
   const newestName = new Map<string, { congress: number; name: string }>();
@@ -322,8 +395,8 @@ export function addCommitteeReferrals(
     const billId = asString(row.bill_id).trim();
     const systemCode = asString(row.system_code).trim();
     const name = asString(row.name).trim();
-    const agg = bills.byPolicyArea.get(bills.policyAreaByBill.get(billId) ?? '');
-    if (!agg || !systemCode || !name) continue;
+    const aggregates = bills.aggregatesByBill.get(billId);
+    if (!aggregates || !systemCode || !name) continue;
     const chamber = asString(row.chamber).trim();
     const congress = Number(billId.split('-')[0]) || 0;
     const known = newestName.get(systemCode);
@@ -333,10 +406,13 @@ export function addCommitteeReferrals(
     const referral = `${billId}|${systemCode}`;
     if (seenReferrals.has(referral)) continue;
     seenReferrals.add(referral);
-    const prev = agg.committeeCounts.get(systemCode);
-    agg.committeeCounts.set(systemCode, { name, chamber, count: (prev?.count ?? 0) + 1 });
+    for (const agg of aggregates) {
+      const known = agg.committeeCounts.get(systemCode);
+      if (known) known.count += 1;
+      else agg.committeeCounts.set(systemCode, { name, chamber, count: 1 });
+    }
   }
-  for (const agg of bills.byPolicyArea.values()) {
+  for (const agg of [...bills.byPolicyArea.values(), ...bills.bySubject.values()]) {
     for (const [code, entry] of agg.committeeCounts) {
       entry.name = newestName.get(code)?.name ?? entry.name;
     }
@@ -361,14 +437,18 @@ export async function loadBillsAggregateSnapshot(): Promise<BillsSnapshotCache> 
   const manifest = await getLiveManifest();
   return BILLS_AGG_CACHE.getOrLoad(`bills-agg::${manifest.releaseId}`, async () => {
     const concepts = await loadCrsConceptSnapshot();
-    const { policyAreaByBill, ...bills } = aggregateBills(
+    const { aggregatesByBill, ...bills } = aggregateBills(
       await readTableRows(manifest, 'congress_bills', BILL_COLUMNS),
       concepts.conceptsByLowerName
     );
     addCommitteeReferrals(
-      { byPolicyArea: bills.byPolicyArea, policyAreaByBill },
+      { ...bills, aggregatesByBill },
       await readTableRows(manifest, 'bill_committees', COMMITTEE_COLUMNS)
     );
+    for (const agg of bills.bySubject.values()) {
+      agg.sponsorCounts = keepLeaders(agg.sponsorCounts);
+      agg.committeeCounts = keepLeaders(agg.committeeCounts);
+    }
     return {
       releaseId: manifest.releaseId,
       releaseShortId: manifest.releaseShortId,

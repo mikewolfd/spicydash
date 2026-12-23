@@ -377,10 +377,8 @@ function buildTopicOrDrugAtAGlance(d: LiveArchetypeDossier): string {
   }
   const classes = countNoun(completeStat(d.stats, /classification/i), 'official classification');
   const terms = countNoun(completeStat(d.stats, /related term/i), 'related term');
-  // The bill archive is partial, so its count is a floor.
-  const bills = countNoun(completeStat(d.stats, /bills and resolutions/i), 'bill');
-  const facts = listedHere([classes, bills ? `at least ${bills} tagged with it` : null, terms]);
-  return `Federal policy subject${facts ? '.' : ' in the public records index.'}${facts}`;
+  const facts = listedHere([classes, terms]);
+  return `Term from an official federal list${facts ? '.' : ' in the public records index.'}${facts}`;
 }
 
 type ProfileSummaryBuilder = (dossier: LiveArchetypeDossier) => string;

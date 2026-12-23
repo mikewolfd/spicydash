@@ -11,8 +11,6 @@ import type {
   DirectoryNames,
   indexPeople,
 } from '../directory.ts';
-import type { ManifestTableEntry } from '../manifestService.ts';
-import type { Bill } from '../topics.ts';
 
 export interface RefspecIdentifierRow {
   name: string;
@@ -193,8 +191,6 @@ export interface MultiCatalogDataCache {
   names: DirectoryNames;
   agencyOrg: Map<string, string>;
   agencyByOrg: Map<string, RefspecAgencyRow>;
-  billSubjects?: ManifestTableEntry;
-  bills?: Promise<Bill[]>;
   orgMetaById: Map<string, OrgEntityMeta>;
   inactiveNames: Map<string, string>;
   orgIdByExternalId: Map<string, string>;

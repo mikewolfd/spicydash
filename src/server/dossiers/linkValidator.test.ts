@@ -129,7 +129,7 @@ function makeTestIndex(): LinkValidationIndex {
         resource: 'urn:c:health',
         pref_label: 'Health',
         definition: 'Health policy',
-        scheme: 'urn:s:crs',
+        scheme: 'urn:ref:atlas-resource-scheme:crs-policy-areas',
         notations_json: '[]',
       },
     ],
@@ -191,16 +191,16 @@ test('linkValidator blocks all 5 reported dead links and reroutes known orgs', (
     { kind: 'none' }
   );
 
-  // Valid agency and valid atlas concept still pass through
+  // A valid agency still passes through
   assert.deepEqual(validateArchetypeDestination(index, 'federal-agency', 'EPA'), {
     kind: 'archetype',
     archetype: 'federal-agency',
     key: 'urn:agency:145',
   });
+  // A policy topic has a page of its own
   assert.deepEqual(validateArchetypeDestination(index, 'atlas-concept', 'Health'), {
-    kind: 'archetype',
-    archetype: 'atlas-concept',
-    key: 'Health',
+    kind: 'topic',
+    topicId: 'health',
   });
 
   // Court, hospital-research, unlinked sub-office, SAM registrant, unmapped federal_agency
@@ -274,7 +274,7 @@ test('validateDossierDestinations strips dead cellDestinations cleanly', () => {
 
   const out = validateDossierDestinations(index, dossier);
   assert.deepEqual(out.tables[0].rows[0].cellDestinations, {
-    live: { kind: 'archetype', archetype: 'atlas-concept', key: 'Health' },
+    live: { kind: 'topic', topicId: 'health' },
   });
 });
 

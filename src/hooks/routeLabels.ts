@@ -23,7 +23,8 @@ function resolveTopicName(
   if (pageTitle) return pageTitle;
   const topic = topicsById.get(topicId);
   if (topic) return topic.name;
-  return topicsById.size > 0 ? 'Topic not found' : 'Policy topic';
+  // The list holds policy areas only. The page itself reports a narrower topic's name, or that none exists.
+  return 'Policy topic';
 }
 
 export function resolveDocumentTitle(

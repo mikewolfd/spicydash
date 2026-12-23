@@ -17,6 +17,7 @@ import type {
   OrgEntityMeta,
   RefspecAgencyRow,
 } from '../graph/graphTypes.ts';
+import { getTopicDirectory } from '../topicDirectory.ts';
 import { resolveExactEntityId } from './exactEntityIds.ts';
 
 export type LinkValidationIndex = Pick<
@@ -251,7 +252,9 @@ export function validateArchetypeDestination(
     return org ? resolveValidatedOrg(data, org, label) : NO_LINK;
   }
   if (archetype === 'atlas-concept') {
-    return data.atlas.exact(key).length > 0 ? linkTo(archetype, key, label) : NO_LINK;
+    if (data.atlas.exact(key).length === 0) return NO_LINK;
+    const topicId = getTopicDirectory(data).slugFor(key);
+    return topicId ? { kind: 'topic', topicId, ...(label ? { label } : {}) } : linkTo(archetype, key, label);
   }
   if (archetype === 'congressional-committee') {
     const committee = data.committees.lookup(key);

@@ -1,7 +1,7 @@
 import type { InsightDashboard } from '../../../types/entities.ts';
 import type { DataTableSection } from '../../../types/visualizations.ts';
 import { truncateText } from '../../../utils/civicPrimitives.ts';
-import { countOf } from '../../joinNames.ts';
+import { countOf } from '../../../utils/joinNames.ts';
 import { namesOfOneEntity, tenPercentStakesFilter } from '../../tableFilterNames.ts';
 import { titleCaseOrg } from '../core/coreTypes.ts';
 import { countStat, rankedBars } from '../insightStats.ts';

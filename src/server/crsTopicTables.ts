@@ -1,3 +1,4 @@
+import type { TopicAdviceItem, TopicBillItem, TopicReportItem, TopicRuleItem } from '../types/entities.ts';
 import type { CivicDestination } from '../types/navigation.ts';
 import type { DataTableSection } from '../types/visualizations.ts';
 import {
@@ -9,116 +10,119 @@ import {
 } from '../utils/civicPrimitives.ts';
 import { normalizeDisplayName } from '../utils/displayNormalization.ts';
 import { formatUsdCompact } from '../utils/formatters.ts';
-import { joinNamesUpTo } from './joinNames.ts';
-import type { PolicyAreaAggregate } from './crsTopicData.ts';
-import type {
-  TopicEvidence,
-  TopicLobbyingEvidence,
-  TopicReviewEvidence,
-} from './crsTopicEvidence.ts';
+import type { TopicBill } from './crsTopicData.ts';
+import type { TopicEvidenceSet, TopicLobbyingEvidence } from './crsTopicEvidence.ts';
+import { formatSponsorName } from './sponsorNames.ts';
+import type { GaoRecommendation, GaoReport } from './topicReports.ts';
+import type { RegisterRule } from './topicRules.ts';
+import { formatBillStage } from './topicStages.ts';
 
-const RULES_LISTED = 20;
+const ROWS_LISTED = 50;
 
-export function buildTopicBillsTable(
-  topicName: string,
-  bills: PolicyAreaAggregate['recentBills']
-): DataTableSection {
+/** The most specific agency: the FAA rather than the Transportation Department. */
+function ruleAgency({ agencies }: RegisterRule): string {
+  const parents = new Set(agencies.map((a) => a.parentId).filter(Boolean));
+  return agencies.find((a) => !parents.has(a.id))?.name ?? agencies[0]?.name ?? 'Agency not reported';
+}
+
+export function toRuleItem(rule: RegisterRule, today: string): TopicRuleItem {
   return {
-    id: 'topic-bills',
-    title: `Recent ${topicName} bills`,
-    subtitle: `The ${bills.length.toLocaleString('en-US')} bills with this official policy area that were acted on most recently.`,
-    sourceTable: 'congress_bills',
-    columns: [
-      { key: 'bill', label: 'Bill', align: 'left' },
-      { key: 'title', label: 'Title', align: 'left' },
-      { key: 'sponsor', label: 'Sponsor', align: 'left' },
-      { key: 'date', label: 'Latest action', align: 'right' },
-      { key: 'status', label: 'Action', align: 'left' },
-    ],
-    rows: bills.map((b) => {
-      const code = formatBillCode(b.billType, b.billNumber) || b.billId;
-      const cellDestinations: Record<string, CivicDestination> = {};
-      if (b.billId && !isPlaceholderEntityKey(b.billId)) {
-        cellDestinations.bill = {
-          kind: 'archetype',
-          archetype: 'bill-diff',
-          key: b.billId,
-          label: code,
-        };
-      }
-      if (b.sponsorBioguideId) {
-        cellDestinations.sponsor = {
-          kind: 'archetype',
-          archetype: 'member-of-congress',
-          key: b.sponsorBioguideId,
-          label: b.sponsorName,
-        };
-      }
-      return {
-        id: b.billId || code,
-        cells: {
-          bill: code,
-          title: truncateText(b.title, 96, '…') || code,
-          sponsor: b.sponsorName || 'Not reported',
-          date: b.latestActionDate || 'Not reported',
-          status: truncateText(b.latestActionText || b.stage, 64, '…') || 'Not reported',
-        },
-        cellDestinations,
-      };
-    }),
+    id: rule.documentNumber,
+    title: rule.title || 'Title not reported',
+    kind: rule.kind,
+    date: rule.date,
+    ...(rule.commentsClose >= today ? { commentsClose: rule.commentsClose } : {}),
+    agency: ruleAgency(rule),
+    url: rule.url,
   };
 }
 
-function describeRules(topicName: string, reviews: TopicReviewEvidence) {
-  const total = reviews.rules.length.toLocaleString('en-US');
-  const listed = Math.min(RULES_LISTED, reviews.rules.length);
-  const agencies = joinNamesUpTo(reviews.sourceNames, 3, 'agencies');
-  const whose = reviews.sourceNames.length === 1 ? 'this agency’s rules' : 'these agencies’ rules';
-  if (reviews.bySubject) {
-    return {
-      title: `Recent ${topicName} rule reviews`,
-      subtitle: `The ${listed} newest of ${total} White House reviews. Includes every rule from the offices that handle ${topicName}, and rules from the ${agencies} whose titles use related words.`,
-    };
-  }
+export function toBillItem(bill: TopicBill): TopicBillItem {
+  const code = formatBillCode(bill.billType, bill.billNumber) || bill.billId;
   return {
-    title: `Recent rule reviews: ${agencies}`,
-    subtitle: `The ${listed} newest of ${total} White House reviews of ${whose}. They are listed by agency, not by subject, so some are not about ${topicName}.`,
+    id: bill.billId,
+    code,
+    title: bill.title || code,
+    status: formatBillStage(bill.stage),
+    date: bill.latestActionDate,
   };
 }
 
-export function buildRulesTable(
-  topicName: string,
-  reviews: TopicEvidence<TopicReviewEvidence>
-): DataTableSection {
-  const loaded = reviews.state === 'loaded' ? reviews : null;
-  const rules = loaded?.rules ?? [];
+export function toReportItem({ id, title, date, url }: GaoReport): TopicReportItem {
+  return { id, title, date, url };
+}
+
+export function toAdviceItem(advice: GaoRecommendation): TopicAdviceItem {
+  const { id, reportId, text, agency, reportTitle, date, priority } = advice;
+  return {
+    id,
+    text: truncateText(text, 320, '…'),
+    agency,
+    reportTitle,
+    url: reportId ? `https://www.gao.gov/products/${encodeURIComponent(reportId.toLowerCase())}` : '',
+    date,
+    priority,
+  };
+}
+
+function describeListed(shown: number, total: number, noun: string): string {
+  return total > shown
+    ? `The ${shown} newest of ${total.toLocaleString('en-US')} ${noun}.`
+    : `All ${total.toLocaleString('en-US')} ${noun}.`;
+}
+
+function buildRulesTable(topicName: string, rules: RegisterRule[], today: string): DataTableSection {
+  const listed = [...rules].sort((a, b) => b.date.localeCompare(a.date)).slice(0, ROWS_LISTED);
   return {
     id: 'topic-rules',
-    title: 'Recent White House rule reviews',
-    subtitle: '',
-    ...(loaded && rules.length > 0 ? describeRules(topicName, loaded) : {}),
-    sourceTable: 'oira_reviews',
-    ...(reviews.state === 'failed' ? { fetchFailed: true } : { totalMatches: rules.length }),
+    title: `${topicName} rules`,
+    subtitle: `${describeListed(listed.length, rules.length, 'rules and proposed rules published in the past three years')}`,
+    sourceTable: 'federal_register_documents',
+    totalMatches: rules.length,
     columns: [
-      { key: 'rin', label: 'RIN', align: 'left' },
+      { key: 'title', label: 'Rule', align: 'left' },
+      { key: 'kind', label: 'Type', align: 'left' },
       { key: 'agency', label: 'Agency', align: 'left' },
+      { key: 'date', label: 'Published', align: 'right' },
+      { key: 'comments', label: 'Comments close', align: 'right' },
+    ],
+    rows: listed.map((rule) => ({
+      id: rule.documentNumber,
+      cells: {
+        title: truncateText(rule.title, 140, '…') || 'Title not reported',
+        kind: rule.kind === 'proposed' ? 'Proposed' : 'Final',
+        agency: ruleAgency(rule),
+        date: rule.date,
+        comments: rule.commentsClose >= today ? rule.commentsClose : rule.commentsClose ? 'Closed' : 'None listed',
+      },
+      cellHrefs: rule.url
+        ? { title: { url: rule.url, label: `Read “${truncateText(rule.title, 60, '…')}” in the Federal Register`, external: true } }
+        : undefined,
+    })),
+  };
+}
+
+function buildDraftsTable(topicName: string, drafts: readonly Record<string, unknown>[]): DataTableSection {
+  return {
+    id: 'topic-drafts',
+    title: 'Drafts at the White House',
+    subtitle: `Rules now under White House review that share a rule number with a published rule on ${topicName}. Drafts of brand-new rules are not matched.`,
+    sourceTable: 'oira_reviews',
+    totalMatches: drafts.length,
+    columns: [
       { key: 'title', label: 'Rule title', align: 'left' },
-      { key: 'status', label: 'Status', align: 'left' },
+      { key: 'agency', label: 'Agency', align: 'left' },
+      { key: 'rin', label: 'RIN', align: 'left' },
       { key: 'date', label: 'Received', align: 'right' },
     ],
-    rows: rules.slice(0, RULES_LISTED).map((r, i) => {
-      const rin = asString(r.rin).trim();
-      const title = asString(r.title).trim();
+    rows: drafts.slice(0, ROWS_LISTED).map((r, i) => {
+      const rin = asString(r.rin);
       return {
-        id: `${rin || title}-${i}`,
+        id: `${rin}-${i}`,
         cells: {
-          rin: rin || 'Not assigned',
-          agency:
-            normalizeDisplayName(asString(r.agency_name)) ||
-            asString(r.agency_code) ||
-            'Not reported',
-          title: truncateText(title, 88, '…') || 'Not reported',
-          status: asString(r.review_status) || asString(r.stage) || 'Not reported',
+          title: truncateText(asString(r.title), 140, '…') || 'Not reported',
+          agency: normalizeDisplayName(asString(r.agency_name)) || asString(r.agency_code) || 'Not reported',
+          rin,
           date: formatIsoDate(r.received_date) || 'Not reported',
         },
         cellDestinations: isPlaceholderEntityKey(rin)
@@ -129,18 +133,77 @@ export function buildRulesTable(
   };
 }
 
-export function buildLobbyingIssuesTable(
-  topicName: string,
-  lobbying: TopicEvidence<TopicLobbyingEvidence>
-): DataTableSection {
-  const issues = lobbying.state === 'loaded' ? lobbying.issues : [];
+export function buildTopicBillsTable(topicName: string, bills: TopicBill[]): DataTableSection {
+  return {
+    id: 'topic-bills',
+    title: `Recent ${topicName} bills`,
+    subtitle: `The ${bills.length.toLocaleString('en-US')} bills on this topic that were acted on most recently.`,
+    sourceTable: 'congress_bills',
+    columns: [
+      { key: 'bill', label: 'Bill', align: 'left' },
+      { key: 'title', label: 'Title', align: 'left' },
+      { key: 'sponsor', label: 'Sponsor', align: 'left' },
+      { key: 'date', label: 'Latest action', align: 'right' },
+      { key: 'status', label: 'Stage', align: 'left' },
+    ],
+    rows: bills.map((b) => {
+      const code = formatBillCode(b.billType, b.billNumber) || b.billId;
+      const cellDestinations: Record<string, CivicDestination> = {};
+      if (b.billId && !isPlaceholderEntityKey(b.billId)) {
+        cellDestinations.bill = { kind: 'archetype', archetype: 'bill-diff', key: b.billId, label: code };
+      }
+      if (b.sponsorBioguideId) {
+        cellDestinations.sponsor = {
+          kind: 'archetype',
+          archetype: 'member-of-congress',
+          key: b.sponsorBioguideId,
+          label: formatSponsorName(b.sponsorName),
+        };
+      }
+      return {
+        id: b.billId || code,
+        cells: {
+          bill: code,
+          title: truncateText(b.title, 140, '…') || code,
+          sponsor: formatSponsorName(b.sponsorName) || 'Not reported',
+          date: b.latestActionDate || 'Not reported',
+          status: formatBillStage(b.stage),
+        },
+        cellDestinations,
+      };
+    }),
+  };
+}
+
+function buildReportsTable(topicName: string, reports: GaoReport[]): DataTableSection {
+  const listed = reports.slice(0, ROWS_LISTED);
+  return {
+    id: 'topic-reports',
+    title: `GAO reports on ${topicName}`,
+    subtitle: describeListed(listed.length, reports.length, 'reports that GAO lists under this subject'),
+    sourceTable: 'gao_reports',
+    totalMatches: reports.length,
+    columns: [
+      { key: 'title', label: 'Report', align: 'left' },
+      { key: 'date', label: 'Published', align: 'right' },
+    ],
+    rows: listed.map((r) => ({
+      id: r.id,
+      cells: { title: r.title || 'Title not reported', date: r.date || 'Not reported' },
+      cellHrefs: r.url
+        ? { title: { url: r.url, label: `Read “${truncateText(r.title, 60, '…')}” at GAO`, external: true } }
+        : undefined,
+    })),
+  };
+}
+
+function buildLobbyingIssuesTable(topicName: string, { issues }: TopicLobbyingEvidence): DataTableSection {
   return {
     id: 'topic-lobbying',
     title: `Lobbying issues related to ${topicName}`,
     subtitle:
       'Senate lobbying reports by official issue. Each amount is the whole report’s total, so a report that lists several issues counts in full under each one. Do not add the rows, and do not add the two amount columns.',
     sourceTable: 'lobbying_issue_financial_observations',
-    ...(lobbying.state === 'failed' ? { fetchFailed: true } : {}),
     columns: [
       { key: 'code', label: 'Code', align: 'left' },
       { key: 'issue', label: 'Issue area', align: 'left' },
@@ -159,4 +222,22 @@ export function buildLobbyingIssuesTable(
       },
     })),
   };
+}
+
+/** Every list with rows, in the order of the page. */
+export function buildTopicTables(
+  topicName: string,
+  evidence: TopicEvidenceSet,
+  bills: TopicBill[],
+  today: string
+): DataTableSection[] {
+  const { rules, reviews, reports, lobbying } = evidence;
+  const tables = [
+    ...(rules.state === 'loaded' ? [buildRulesTable(topicName, [...rules.proposed, ...rules.final], today)] : []),
+    ...(reviews.state === 'loaded' ? [buildDraftsTable(topicName, reviews.underReview)] : []),
+    buildTopicBillsTable(topicName, bills),
+    ...(reports.state === 'loaded' ? [buildReportsTable(topicName, reports.reports)] : []),
+    ...(lobbying.state === 'loaded' ? [buildLobbyingIssuesTable(topicName, lobbying)] : []),
+  ];
+  return tables.filter((t) => t.rows.length > 0);
 }

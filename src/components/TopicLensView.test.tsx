@@ -45,15 +45,21 @@ const SAMPLE_BRIEFING: TopicBriefingPayload = {
     committees: 'No committee rows.',
     sponsors: 'No sponsor rows.',
     agencies: 'No agency rows.',
-    rules: 'No regulatory review rows.',
+    rules: 'No rules in the Federal Register are tagged Health.',
+    reports: 'No GAO reports in our data are listed under Health.',
     lobbying: 'No lobbying issue code maps directly to Health in our data.',
-    dashboards: 'No related dashboards.',
   },
   nextQuestions: [
     { question: 'Browse all 32 official CRS policy areas', href: '#/topics' },
     { question: 'Browse all 26 research dashboards', href: '#/dashboards' },
   ],
-  relatedSubjectTerms: [],
+  kind: 'area',
+  parentTopics: [],
+  relatedTopics: [{ slug: 'medicare', name: 'Medicare', billCount: 90 }],
+  newLaws: [],
+  newLawCount: 0,
+  movingBills: [],
+  limits: {},
   stats: [
     {
       label: 'Total bills',
@@ -67,7 +73,6 @@ const SAMPLE_BRIEFING: TopicBriefingPayload = {
     {
       key: 'urn:ref:federal-register-agency:145',
       name: 'Food and Drug Administration',
-      shortName: 'FDA',
       ruleCount: 396,
     },
   ],
@@ -79,28 +84,7 @@ const SAMPLE_BRIEFING: TopicBriefingPayload = {
       summary: 'Drug spending trends across federal programs.',
     },
   ],
-  pendingRules: {
-    id: 'topic-rules',
-    title: 'Pending Rules',
-    subtitle: 'Active regulatory reviews',
-    columns: [{ key: 'title', label: 'Rule' }],
-    rows: [],
-  },
-  recentBills: {
-    id: 'topic-bills',
-    title: 'Recent Bills',
-    subtitle: 'Current Congress bills',
-    columns: [{ key: 'title', label: 'Bill' }],
-    rows: [],
-  },
-  lobbyingIssues: {
-    id: 'topic-lobbying',
-    title: 'Lobbying Issues',
-    subtitle: 'Recent LDA disclosures',
-    columns: [{ key: 'issue', label: 'Issue' }],
-    rows: [],
-  },
-  policyConcepts: [],
+  tables: [],
   ddkTables: [],
 };
 
@@ -152,12 +136,12 @@ describe('TopicLensView states', () => {
       />
     );
 
-    assert.ok(screen.getByText('Loading Health policy area…'));
+    assert.ok(screen.getByText('Loading the Health topic…'));
 
     resolveFirst(mockJsonResponse({ error: 'Topic service unavailable' }, 503));
 
     assert.ok(
-      await screen.findByText('Could not load this policy area')
+      await screen.findByText('Could not load this topic')
     );
 
     fireEvent.click(
@@ -205,6 +189,7 @@ describe('TopicLensView states', () => {
       inHouseExpensesUsd: 62_470_000,
       issueCount: issueCodes.length,
       issueCodes,
+      issueNames: issueCodes,
     });
     const defense: TopicBriefingPayload = {
       ...SAMPLE_BRIEFING,
@@ -251,12 +236,51 @@ describe('TopicLensView states', () => {
     // Before the name is known the page does not invent one from the address
     assert.ok(screen.getByRole('heading', { level: 1, name: 'Policy topic' }));
     assert.ok(await screen.findByText('1 bill'));
-    assert.ok(screen.getByText(/Source: Congressional bills/));
-    assert.ok(screen.getByText('Federal agencies involved'));
+    assert.ok(screen.getByText(/^Source: Congressional bills$/));
+    assert.ok(screen.getByText('Agencies writing the rules'));
     assert.doesNotMatch(document.body.textContent ?? '', /congress_bills/);
     // The name is reported in an effect, a moment after the text appears
     const { waitFor } = await import('@testing-library/react');
     await waitFor(() => assert.deepEqual(titles, ['Health']));
+  });
+
+  it('lists rules, laws, reports and open advice, each with a way to read it', async () => {
+    const screen = await renderBriefing({
+      ...SAMPLE_BRIEFING,
+      slug: 'medicare',
+      name: 'Medicare',
+      kind: 'subject',
+      parentTopics: [{ slug: 'health', name: 'Health' }],
+      rules: {
+        openForComment: [
+          { id: 'r1', title: 'Hospital payment rates', kind: 'proposed', date: '2026-12-01', commentsClose: '2027-01-30', agency: 'Centers for Medicare & Medicaid Services', url: 'https://www.federalregister.gov/d/r1' },
+        ],
+        openCount: 1,
+        latest: [],
+        proposedPastYear: 1,
+        finalPastYear: 0,
+        total: 1,
+        byYear: [{ year: 2026, count: 1 }],
+      },
+      newLaws: [{ id: '119-hr-9', code: 'H.R. 9', title: 'Medicare Card Act', status: 'Became law', date: '2026-03-02' }],
+      newLawCount: 1,
+      reports: {
+        latest: [{ id: 'gao-1', title: 'Medicare billing', date: '2026-05-01', url: 'https://www.gao.gov/products/gao-1' }],
+        total: 93,
+        pastYear: 4,
+        openAdvice: [{ id: 'a1', text: 'CMS should check claims.', agency: 'CMS', reportTitle: 'Medicare billing', url: 'https://www.gao.gov/products/gao-1', date: '2026-05-01', priority: true }],
+        openAdviceCount: 1,
+      },
+      limits: { rules: 'Some rules on Medicare are missing here.' },
+    });
+    const rule = await screen.findByRole('link', { name: /Hospital payment rates/ });
+    assert.equal(rule.getAttribute('href'), 'https://www.federalregister.gov/d/r1');
+    assert.ok(screen.getByText('Comments close Jan 30, 2027'));
+    assert.equal(screen.getByRole('link', { name: 'H.R. 9: Medicare Card Act' }).getAttribute('href'), '#/entity/bill-diff/119-hr-9');
+    assert.ok(screen.getByText('GAO priority'));
+    assert.ok(screen.getByText('Some rules on Medicare are missing here.'));
+    assert.equal(screen.getByRole('link', { name: 'Health' }).getAttribute('href'), '#/topic/health');
+    assert.doesNotMatch(document.body.textContent ?? '', /How agencies use this term/);
   });
 
   it('suggests topics when the topic does not exist', async () => {
