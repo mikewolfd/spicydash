@@ -1,4 +1,4 @@
-import { CORE_INSIGHT_IDS, DASHBOARD_DIRECTORY_30 } from './dashboardDirectory.ts';
+import { CORE_INSIGHT_IDS, DASHBOARD_DIRECTORY } from './dashboardDirectory.ts';
 import type { DataTableSection } from '../types/visualizations.ts';
 
 // Graph views provide rows at query time. A layout cannot supply example
@@ -113,7 +113,7 @@ const graphTables: Record<string, Omit<DataTableSection, 'rows'>> = {
   },
 };
 
-export const EXPANDED_24_INSIGHTS = DASHBOARD_DIRECTORY_30
+export const EXPANDED_INSIGHTS = DASHBOARD_DIRECTORY
   .filter(d => !CORE_INSIGHT_IDS.has(d.id))
   .map(d => {
     const table = graphTables[d.id];

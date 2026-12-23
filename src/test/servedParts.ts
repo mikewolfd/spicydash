@@ -22,7 +22,7 @@ export function answerPartsThroughFetch(): void {
       fetchApiJson(`/test/search?${new URLSearchParams({ q: query, ...(exact ? { exact: '1' } : {}) })}`),
   }));
   provideConnectionFinder(async () => ({
-    findNodes: async (query) => (await ask<{ nodes: GraphNodeSummary[] }>('nodes', { q: query })).nodes,
+    suggestNodes: async (query) => (await ask<{ nodes: GraphNodeSummary[] }>('nodes', { q: query })).nodes,
     findPath: (from, to, maxHops) => ask('path', { from, to, maxHops: String(maxHops) }),
     analyzeNeighborhood: (key) => ask('neighborhood', { key }),
   }));

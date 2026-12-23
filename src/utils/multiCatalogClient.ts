@@ -126,7 +126,7 @@ export function fetchGraphSummary(signal?: AbortSignal): Promise<GraphSummaryRes
 let loadFinder = async (): Promise<ConnectionFinder> => import('./connectionFinder.ts');
 
 export interface ConnectionFinder {
-  findNodes(query: string, limit: number): Promise<GraphNodeSummary[]>;
+  suggestNodes(query: string, limit: number): Promise<GraphNodeSummary[]>;
   findPath(from: string, to: string, maxHops: number): Promise<GraphPathResult>;
   analyzeNeighborhood(key: string, maxLinks: number, maxKeystones: number): Promise<GraphNeighborhoodAnalysis>;
 }
@@ -137,7 +137,7 @@ export function provideConnectionFinder(loader: () => Promise<ConnectionFinder>)
 }
 
 export async function fetchGraphNodes(query: string, limit = 8): Promise<GraphNodeSummary[]> {
-  return (await loadFinder()).findNodes(query, limit);
+  return (await loadFinder()).suggestNodes(query, limit);
 }
 
 export async function fetchGraphPath(from: string, to: string, maxHops = 4): Promise<GraphPathResult> {

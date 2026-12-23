@@ -624,7 +624,7 @@ test('Rule 8: catches a server module that imports a UI component', () => {
   const hits = hitsFor('no-layer-violation', {
     'src/components/Badge.tsx': `export const badgeText = 'x';\n`,
     'src/server/topics.ts': `import { badgeText } from '../components/Badge.tsx';\nexport const t = badgeText;\n`,
-    'server.ts': `import { t } from './src/server/topics.ts';\nconsole.log(t);\n`,
+    'src/main.tsx': `import { t } from './server/topics.ts';\nconsole.log(t);\n`,
   });
   assert.equal(hits.length, 1);
   assert.match(hits[0].detail, /Server module imports UI module/);
@@ -744,7 +744,7 @@ test('Rule 16: follows each bounded read in every server module', () => {
       `}`,
       `export const whole = (m: unknown) => readBoundedParquetSlice(m, 'i', ['id']);`
     ),
-    'server.ts': `import './src/server/crsTopicService.ts';\n`,
+    'src/main.tsx': `import './server/crsTopicService.ts';\n`,
   });
   assert.deepEqual(hits.map((h) => h.line), [3, 9, 14, 17, 20, 24], JSON.stringify(hits, null, 1));
 });

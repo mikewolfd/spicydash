@@ -11,6 +11,7 @@ import {
 } from '../../utils/parquetRangeReader.ts';
 import { TtlCache } from '../../utils/ttlCache.ts';
 import { logDegradedRead } from '../logger.ts';
+import { findLookup, readLookupRows } from './lookupFiles.ts';
 
 export interface ExtendedManifestPart {
   url: string;
@@ -260,6 +261,8 @@ export async function getTableCongressRange(
 ): Promise<{ minCongress: number; maxCongress: number } | null> {
   const cacheKey = `${manifest.releaseId}::${tableName}::${keyColumn}`;
   return CONGRESS_RANGE_CACHE.getOrLoad(cacheKey, async () => {
+    const lookup = await findLookup(manifest.byTableName[tableName], tableName, keyColumn);
+    if (lookup) return lookup.congressRange;
     const parts = await openReleaseTableParts(manifest, tableName);
     let minCong = Infinity;
     let maxCong = -Infinity;
@@ -400,6 +403,13 @@ export async function readRowsByRowGroupKey<T extends Record<string, unknown>>(
   const concurrency = Math.max(1, Math.min(8, options?.concurrency ?? 5));
 
   const res = await ROW_GROUP_KEY_CACHE.getOrLoad(cacheKey, async () => {
+    const lookup = stripNonDigits
+      ? undefined
+      : await findLookup(manifest.byTableName[tableName], tableName, keyColumn, columns);
+    if (lookup) {
+      const rows = await readLookupRows(lookup, normalizedKeys, columns);
+      return { rows, totalRows: lookup.totalRows, rowGroupsRead: 0, totalRowGroups: 0 };
+    }
     const parts = await openReleaseTableParts(manifest, tableName);
     const totalRows = parts.reduce((sum, p) => sum + Number(p.meta.num_rows), 0);
     const rowGroups = parts.flatMap((p) => p.meta.row_groups ?? []);

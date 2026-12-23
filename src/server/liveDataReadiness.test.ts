@@ -10,7 +10,7 @@ import {
 } from '../utils/precomputedTrails.ts';
 import { ALL_ARCHETYPES } from '../data/archetypeRegistry.ts';
 import { DASHBOARD_CATALOG_26 } from '../data/dashboardCatalog.ts';
-import { DASHBOARD_DIRECTORY_30 } from '../data/dashboardDirectory.ts';
+import { DASHBOARD_DIRECTORY } from '../data/dashboardDirectory.ts';
 import { getRequiredLegacyIdsForSlug } from './insights/mergedInsights.ts';
 import { buildBudgetInsight } from './insights/core/budgetInsight.ts';
 
@@ -31,7 +31,7 @@ const BANNED_FICTIONAL_PATTERNS = [
 const RELEASE_ID_PATTERN =
   /\bseed-v\d+-[0-9a-f]+|(?<!\b(?:org|person):)\b(?=[0-9a-f]*\d)(?=[0-9a-f]*[a-f])[0-9a-f]{12,}\b/i;
 
-const SOURCE_IDS = new Set(DASHBOARD_DIRECTORY_30.map((entry) => entry.id));
+const SOURCE_IDS = new Set(DASHBOARD_DIRECTORY.map((entry) => entry.id));
 
 function listFilesRecursive(dir: string): string[] {
   const out: string[] = [];
@@ -56,7 +56,7 @@ test('every one of the 26 dashboards is reachable by its slug and by no source i
       assert.ok(SOURCE_IDS.has(id), `${slug} is built from unknown source "${id}"`);
     }
   }
-  assert.equal(EXTENDED_LIVE_INSIGHT_IDS.size, 15);
+  assert.equal(EXTENDED_LIVE_INSIGHT_IDS.size, 16);
   for (const id of EXTENDED_LIVE_INSIGHT_IDS) assert.equal(isValidInsightId(id), false, id);
 });
 
@@ -120,7 +120,7 @@ test('buildSpicyEntitiesSqlRecipes resolves manifest fallback cleanly when feder
 });
 
 test('buildBudgetInsight splits spending into 6 transparent funding/governance rows with payroll-tax and annual-vote clarity', () => {
-  const base = DASHBOARD_DIRECTORY_30.find((d) => d.id === 'insight-budget');
+  const base = DASHBOARD_DIRECTORY.find((d) => d.id === 'insight-budget');
   assert.ok(base);
   const sampleActuals = [
     { fiscal_year: 2025, component: 'outlay', category: 'Total', subcategory: 'Total', actual_value_billions: 7020, gdp_billions: 30000 },

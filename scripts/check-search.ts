@@ -5,14 +5,14 @@
  * additions. Each query states two expectations:
  *   - `offline`: how the query is understood before any data is read (a bill number, an
  *     alias, a corrected typo, ...), checked in both modes and in `npm test`;
- *   - `top` and `check`: what the search must return, checked against a running server.
+ *   - `top` and `check`: what the search must return, checked against the built site.
  *
  * By default it starts this checkout's production build on a free port.
  *
  * Usage:
  *   npm run check:search
  *   npm run check:search -- --offline              only how queries are understood
- *   SEARCH_BASE_URL=http://... npm run check:search   an already-running server
+ *   SEARCH_BASE_URL=http://... npm run check:search   another copy of the site
  */
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -26,7 +26,7 @@ import {
   suggestTypoCorrection,
 } from '../src/utils/searchIntelligence.ts';
 import { findSitePages } from '../src/utils/sitePages.ts';
-import { httpGet, isHealthReady, httpGetJson, startProductionDistTarget } from './checkUxServer.ts';
+import { askSite, startSiteTarget } from './checkSite.ts';
 
 export interface SearchBenchmarkCase {
   id: number;
@@ -243,14 +243,15 @@ export function findAnswerProblem(
 }
 
 async function runLiveBenchmark(baseUrl: string): Promise<string[]> {
-  const index = await httpGetJson<CrsTopicsIndexPayload>(`${baseUrl}/api/topics`, 60_000);
+  const get = askSite(baseUrl);
+  const index = await get<CrsTopicsIndexPayload>('/topics');
   if (index.status !== 200 || !index.body?.topics?.length) {
-    return [`/api/topics returned HTTP ${index.status} without topics, so topic matches cannot be checked`];
+    return [`/topics returned HTTP ${index.status} without topics, so topic matches cannot be checked`];
   }
   const topicList = index.body.topics.map((t) => ({ id: t.slug, name: t.name }));
   const problems: string[] = [];
   for (const c of CASES) {
-    const { status, body } = await httpGetJson<MultiCatalogSearchResponse>(`${baseUrl}/api/search?q=${encodeURIComponent(c.query)}`, 45_000);
+    const { status, body } = await get<MultiCatalogSearchResponse>(`/search?q=${encodeURIComponent(c.query)}`);
     const topics = findSitePages(body?.topics, topicList).map((t) => t.name);
     const dashboards = findSitePages(body?.dashboards, DASHBOARD_DIRECTORY_26).map((d) => d.title);
     const problem =
@@ -266,12 +267,9 @@ async function runSearchGateCli(): Promise<void> {
   console.log(`Query understanding: ${CASES.length - problems.length} of ${CASES.length} as expected.`);
   if (!process.argv.includes('--offline')) {
     const explicitBaseUrl = process.env.SEARCH_BASE_URL?.trim().replace(/\/$/, '');
-    if (explicitBaseUrl && !isHealthReady(await httpGet(`${explicitBaseUrl}/api/health`))) {
-      throw new Error(`The server at ${explicitBaseUrl} is not ready`);
-    }
     const target = explicitBaseUrl
       ? { baseUrl: explicitBaseUrl, description: explicitBaseUrl, close: async () => undefined }
-      : await startProductionDistTarget();
+      : await startSiteTarget();
     console.log(`Running check:search against ${target.description}...`);
     try {
       problems.push(...(await runLiveBenchmark(target.baseUrl)));

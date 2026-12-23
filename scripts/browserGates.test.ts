@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
-import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -19,9 +18,8 @@ import {
   countCurrentJustices,
   findProfileTextProblems,
   findRowProblems,
-  type ApiGet,
 } from './checkIaPart3.ts';
-import { httpGet, isHealthReady, startServerProcess, waitForServerReady } from './checkUxServer.ts';
+import { serveFolder, type SiteGet } from './checkSite.ts';
 import { attachNetworkTracker, selectUxChecks } from './check-ux.ts';
 import { buildRouteMatrix, describeViewProblems, parseVisualOptions, screenshotRoutes } from './check-visual.ts';
 import {
@@ -76,7 +74,7 @@ function runInSimulatedPage<T>(html: string, source: string, width = 1280, heigh
 }
 
 const shell = (main: string) =>
-  `<html><head><title>Federal budget · CivicLedger</title></head><body><main><h1>Federal budget</h1>${main}</main></body></html>`;
+  `<html><head><title>Federal budget · SpicyGov</title></head><body><main><h1>Federal budget</h1>${main}</main></body></html>`;
 
 // --- Loading -------------------------------------------------------------------------
 
@@ -103,45 +101,22 @@ test('a page that never settles is reported, and one that loads late is waited f
   assert.match((await waitUntilSettled(pageWith([[], ['1 busy region(s)']]), 5_000)) ?? '', /busy/);
 });
 
-// --- Test server ---------------------------------------------------------------------
+// --- Test site -----------------------------------------------------------------------
 
-test('only a CivicLedger health answer that says ready counts as ready', () => {
-  assert.equal(isHealthReady({ status: 200, body: '{"ok":true,"ready":true}' }), true);
-  assert.equal(isHealthReady({ status: 200, body: '{"ok":true,"ready":false}' }), false);
-  assert.equal(isHealthReady({ status: 404, body: '{"error":"not found"}' }), false);
-  assert.equal(isHealthReady({ status: 200, body: '<html>Another app</html>' }), false);
-  assert.equal(isHealthReady({ status: 200, body: 'null' }), false);
-});
-
-test('another app on the port is never accepted, and the last answer is reported', async () => {
-  const other = http.createServer((_req, res) => res.writeHead(404).end('nope'));
-  await new Promise<void>((resolve) => other.listen(0, '127.0.0.1', resolve));
-  const address = other.address();
-  assert.ok(address && typeof address === 'object');
+test('the gates read the built files, and nothing outside their folder', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gate-site-'));
   try {
-    await assert.rejects(waitForServerReady(`http://127.0.0.1:${address.port}`, { timeoutMs: 700 }), /HTTP 404 nope/);
-  } finally {
-    other.close();
-  }
-});
-
-test('the gates start their own server, and a crash shows the reason', async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gate-server-'));
-  try {
-    const good = path.join(dir, 'good.mjs');
-    fs.writeFileSync(
-      good,
-      `import http from 'node:http';
-       http.createServer((q, r) => r.end(q.url === '/api/health' ? '{"ok":true,"ready":true}' : process.env.NODE_ENV)).listen(process.env.PORT, '127.0.0.1');`
-    );
-    const target = await startServerProcess([good], 8_000);
-    assert.equal((await httpGet(target.baseUrl)).body, 'production');
-    await target.close();
-    await assert.rejects(httpGet(target.baseUrl, 500));
-
-    const bad = path.join(dir, 'bad.mjs');
-    fs.writeFileSync(bad, `throw new Error('catalog address is missing');`);
-    await assert.rejects(startServerProcess([bad], 8_000), /The server stopped \(exit[\s\S]*catalog address is missing/);
+    fs.mkdirSync(path.join(dir, 'dist'));
+    fs.writeFileSync(path.join(dir, 'dist', 'index.html'), '<title>SpicyGov</title>');
+    fs.writeFileSync(path.join(dir, 'secret.txt'), 'secret');
+    const site = await serveFolder(path.join(dir, 'dist'));
+    const page = await fetch(`${site.baseUrl}/`);
+    assert.match(page.headers.get('content-type') ?? '', /text\/html/);
+    assert.equal(await page.text(), '<title>SpicyGov</title>');
+    assert.equal((await fetch(`${site.baseUrl}/data/none.json.gz`)).status, 404);
+    assert.equal((await fetch(`${site.baseUrl}/..%2fsecret.txt`)).status, 404);
+    await site.close();
+    await assert.rejects(fetch(site.baseUrl));
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -187,7 +162,7 @@ const GOOD_FACTS: IaPageFacts = {
   isBreadcrumbAboveHeading: true,
   breadcrumbLast: 'Federal budget',
   heading: 'Federal budget',
-  docTitle: 'Federal budget · CivicLedger',
+  docTitle: 'Federal budget · SpicyGov',
   footerLinks: ['Home', 'Dashboards', 'Topics', 'Activity', 'Search', 'Sources'],
   hasSearchInput: true,
   nextQuestionLinks: ['#/a', '#/b'],
@@ -215,8 +190,8 @@ test('each IA rule fails for the page that breaks it, and a good page passes', (
     [{ hasSearchInput: false }, /^0\.2/],
     [{ nextQuestionLinks: ['#/a', '#/a'] }, /^0\.3/],
     [{ nextQuestionLinks: ['#/a', '#/b', '#/c', '#/d'] }, /^0\.3/],
-    [{ heading: 'Page not found', docTitle: 'Page not found · CivicLedger', breadcrumbLast: 'Page not found' }, /^Page exists/],
-    [{ docTitle: 'Budget · CivicLedger' }, /^IA-18/],
+    [{ heading: 'Page not found', docTitle: 'Page not found · SpicyGov', breadcrumbLast: 'Page not found' }, /^Page exists/],
+    [{ docTitle: 'Budget · SpicyGov' }, /^IA-18/],
     [{ breadcrumbLast: 'Budget' }, /^IA-18/],
     [{ hasBreadcrumb: false }, /^IA-08/],
     [{ footerLinks: ['Home'] }, /^IA-09/],
@@ -278,18 +253,18 @@ test('the dashboard catalog check fails on a duplicate, an odd slug, an unknown 
 
 // --- IA gate: record links -------------------------------------------------------------
 
-const answer = (status: number, body: unknown): ApiGet => async <T>() => ({ status, body: body as T });
+const answer = (status: number, body: unknown): SiteGet => async <T>() => ({ status, body: body as T });
 
 test('a source that does not answer is a failure, not a shorter list of links', async () => {
   const failures: GateFailure[] = [];
   await checkMergedSources(answer(500, { error: 'x' }), failures);
-  assert.match(failures[0].detail, /\/api\/insights returned HTTP 500/);
+  assert.match(failures[0].detail, /\/insights returned HTTP 500/);
 
   const failed: GateFailure[] = [];
-  const get: ApiGet = async <T>(url: string) =>
+  const get: SiteGet = async <T>(url: string) =>
     url.includes('fcc-filings') ? { status: 502, body: null } : { status: 200, body: { rows: [], topics: [{ slug: 'health' }] } as T };
   await collectRecordLinks(get, [], failed);
-  assert.deepEqual(failed.map((f) => f.detail), ['/api/insights/fcc-filings/explore?page=1&pageSize=25 returned HTTP 502 without JSON']);
+  assert.deepEqual(failed.map((f) => f.detail), ['/insights/fcc-filings/explore?page=1&pageSize=25 returned HTTP 502 without JSON']);
 });
 
 test('a dashboard missing from the list and a repeated figure are failures', async () => {
@@ -300,7 +275,7 @@ test('a dashboard missing from the list and a repeated figure are failures', asy
 
   const failed: GateFailure[] = [];
   await checkMergedSources(answer(200, { insights: [], failedIds: ['bankruptcy-filings'] }), failed);
-  assert.ok(failed.some((f) => /failed by \/api\/insights: bankruptcy-filings/.test(f.detail)));
+  assert.ok(failed.some((f) => /failed by \/insights: bankruptcy-filings/.test(f.detail)));
 });
 
 test('a chart bar that opens no records, or another tab, is a failure on any chart of the page', async () => {
@@ -321,7 +296,7 @@ test('a chart bar that opens no records, or another tab, is a failure on any cha
 
 test('links that time out, give an error or are not found all count as broken', async () => {
   const links = Array.from({ length: 200 }, (_, i) => ({ archetype: 'court', key: String(i) }));
-  const run = async (get: ApiGet) => {
+  const run = async (get: SiteGet) => {
     const failures: GateFailure[] = [];
     await checkLinksResolve(get, links, failures);
     return failures.map((f) => f.check);
@@ -425,7 +400,7 @@ test('each UX rule fails for the page that breaks it, and a good page passes', (
 });
 
 test('each measurement of the page matrix can fail, also one the browser did not take', () => {
-  const good = { cls: 0.01, shifts: [], scrollWidth: 390, innerWidth: 390, h1Count: 1, thirdPartyHosts: [], apiCallCounts: new Map([['/api/topics', 1]]), axeViolations: [] };
+  const good = { cls: 0.01, shifts: [], scrollWidth: 390, innerWidth: 390, h1Count: 1, thirdPartyHosts: [], apiCallCounts: new Map([['/data/topics.json.gz', 1]]), axeViolations: [] };
   assert.deepEqual(findMatrixProblems('Home', good), []);
   const cases: Array<[Partial<Parameters<typeof findMatrixProblems>[1]>, RegExp]> = [
     [{ cls: 0.06 }, /^CLS/],
@@ -434,7 +409,7 @@ test('each measurement of the page matrix can fail, also one the browser did not
     [{ scrollWidth: 1300, innerWidth: 1280 }, /^Sideways/],
     [{ h1Count: 2 }, /^Single H1/],
     [{ thirdPartyHosts: ['fonts.example.com'] }, /^Zero 3P/],
-    [{ apiCallCounts: new Map([['/api/topics', 2]]) }, /^No duplicate/],
+    [{ apiCallCounts: new Map([['/data/topics.json.gz', 2]]) }, /^No duplicate/],
     [{ axeViolations: [{ id: 'label', impact: 'critical', count: 1, sample: '<input>' }] }, /^axe-core/],
   ];
   for (const [change, expected] of cases) {
@@ -448,15 +423,15 @@ test('requests to other hosts and repeated API calls are recorded', () => {
   const page = new EventEmitter();
   const net = attachNetworkTracker(page as unknown as Parameters<typeof attachNetworkTracker>[0], 'http://localhost:3000');
   const request = (url: string, method = 'GET') => page.emit('request', { url: () => url, method: () => method });
-  request('http://localhost:3000/api/topics');
-  request('http://localhost:3000/api/topics');
+  request('http://localhost:3000/data/topics.json.gz');
+  request('http://localhost:3000/data/topics.json.gz');
   request('http://localhost:3000/assets/i.js');
   request('data:image/png;base64,x');
   request('https://fonts.example.com/a.woff2');
   net.stop();
   request('https://late.example.com/');
   assert.deepEqual([...net.thirdPartyHosts], ['fonts.example.com']);
-  assert.deepEqual([...net.apiCallCounts], [['/api/topics', 2]]);
+  assert.deepEqual([...net.apiCallCounts], [['/data/topics.json.gz', 2]]);
 });
 
 // --- Visual gate -------------------------------------------------------------------------

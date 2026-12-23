@@ -3,7 +3,7 @@ import test from 'node:test';
 import { exportKeyFigures, exportVisibleRows } from './ddkBridge.ts';
 import { groupDirectoryMatches } from './searchMatching.ts';
 import { formatDashboardCard } from './homepageFormatting.ts';
-import { DASHBOARD_DIRECTORY_30 } from '../data/dashboardDirectory.ts';
+import { DASHBOARD_DIRECTORY } from '../data/dashboardDirectory.ts';
 import { DASHBOARD_CATALOG_26, DASHBOARD_GROUPS } from '../data/dashboardCatalog.ts';
 import { buildCivicCsvFilename, formatCsvScopeComment } from './downloadFile.ts';
 import {
@@ -49,7 +49,7 @@ test('Key figures carry the release and scope. Table exports follow visible colu
 });
 
 test('DASHBOARD_CATALOG_26 has 26 dashboards in 7 Option B groups (max 6) and every primaryLegacyId resolves', () => {
-  const liveIds = new Set(DASHBOARD_DIRECTORY_30.map((d) => d.id));
+  const liveIds = new Set(DASHBOARD_DIRECTORY.map((d) => d.id));
   assert.equal(DASHBOARD_CATALOG_26.length, 26);
   assert.equal(DASHBOARD_GROUPS.length, 7);
   for (const group of DASHBOARD_GROUPS) {
@@ -79,7 +79,7 @@ test('F2 & F3: CSV scope comments are quoted as one cell and filenames are reada
     queryText: 'HR 1',
     date: new Date('2026-12-20T12:00:00Z'),
   });
-  assert.equal(filename, 'civicledger-bill-diffs-enrolled-hr-1-2026-12-20.csv');
+  assert.equal(filename, 'spicygov-bill-diffs-enrolled-hr-1-2026-12-20.csv');
 });
 
 test('F6 & F7: Drawer preview puts readable columns first, hides technical hashes, trims ISO timestamps, and uses plain table titles', () => {
@@ -109,7 +109,7 @@ test('F6 & F7: Drawer preview puts readable columns first, hides technical hashe
 test('F10: Bill version codes and diff transitions use plain names and real arrows', () => {
   assert.equal(formatBillVersionCode('engrossed-amendment-senate'), 'Engrossed amendment (Senate)');
   assert.equal(formatBillVersionCode('passed-house'), 'Passed House');
-  const base = DASHBOARD_DIRECTORY_30.find((d) => d.id === 'insight-bill-diffs') as InsightDashboard;
+  const base = DASHBOARD_DIRECTORY.find((d) => d.id === 'insight-bill-diffs') as InsightDashboard;
   const dashboard = transformBillDiffs(
     base,
     'test-release',

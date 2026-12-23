@@ -3,10 +3,10 @@
  * Emits single-line JSON context so silent fallbacks remain observable without
  * crashing user-facing responses when an optional DDK table is unavailable.
  */
-const degradedReads = new Map<string, number>();
+const degradedReads: Record<string, number> = {};
 
 /** Failed reads so far, by source. A build must not publish pages that lack a source. */
-export function countDegradedReads(): ReadonlyMap<string, number> {
+export function countDegradedReads(): Readonly<Record<string, number>> {
   return degradedReads;
 }
 
@@ -20,8 +20,8 @@ export function logDegradedRead(
   const message =
     err instanceof Error ? err.message : String(err ?? 'Unknown error');
   const key = `${source}/${op}: ${message.slice(0, 120)}`;
-  const seen = degradedReads.get(key) ?? 0;
-  degradedReads.set(key, seen + 1);
+  const seen = degradedReads[key] ?? 0;
+  degradedReads[key] = seen + 1;
   // The same failure can repeat for thousands of records.
   if (seen >= 5) return;
   console.warn(

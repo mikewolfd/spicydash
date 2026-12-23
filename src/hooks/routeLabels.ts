@@ -1,4 +1,5 @@
 import { getStableDashboardTitle, isKnownDashboardId } from '../data/dashboardDirectory';
+import { SITE_NAME } from '../data/siteName';
 import { getSourceGuide } from '../data/sourceRegistry';
 import type { InsightDashboard, TopicLens } from '../types/entities';
 import type { EntityArchetypeId } from '../types/navigation';
@@ -8,7 +9,7 @@ import type { ParsedAppRoute } from '../utils/destinationModel';
 import type { TrailEntry } from './routeHistory';
 
 /** The one home title, also written in index.html (UX-21). */
-export const HOME_DOCUMENT_TITLE = 'CivicLedger · Search public federal records';
+export const HOME_DOCUMENT_TITLE = `${SITE_NAME} · Search public federal records`;
 
 const BACK_LABEL_MAX_CHARS = 60;
 
@@ -70,7 +71,7 @@ export function resolveDocumentTitle(
       name = 'Page not found';
       break;
   }
-  return `${name} · CivicLedger`;
+  return `${name} · ${SITE_NAME}`;
 }
 
 function backTo(name: string): string {

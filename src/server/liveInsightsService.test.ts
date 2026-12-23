@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { DASHBOARD_DIRECTORY_30 } from '../data/dashboardDirectory.ts';
+import { DASHBOARD_DIRECTORY } from '../data/dashboardDirectory.ts';
 import type { InsightDashboard } from '../types/entities.ts';
 import { measuredCounts } from './dashboardSources.ts';
 import { assembleAllDashboards, assembleDashboard, loadGraphParts } from './liveInsightsService.ts';
 
 function livePart(id: string, label: string, count: number): InsightDashboard {
-  const base = DASHBOARD_DIRECTORY_30.find((entry) => entry.id === id);
+  const base = DASHBOARD_DIRECTORY.find((entry) => entry.id === id);
   assert.ok(base, `Unknown source ${id}`);
   return {
     ...base,
@@ -66,7 +66,7 @@ test('a graph outage leaves the file-backed half of a mixed dashboard on the pag
   const politicalOrgs = livePart('insight-nonprofit-grant-flow', 'Periodic reports', 40210);
   parts.set(politicalOrgs.id, politicalOrgs);
   const dashboard = assembleDashboard('campaign-committees-and-groups', parts);
-  assert.deepEqual(dashboard?.missingParts, ['Joint fundraising and leadership PACs']);
+  assert.deepEqual(dashboard?.missingParts, ['Campaign money by candidate', 'Joint fundraising and leadership PACs']);
   assert.equal(dashboard?.insight.stats[0].value, '40,210');
 });
 

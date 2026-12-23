@@ -380,7 +380,7 @@ describe('useCivicRouter navigation behavior (B1-B6)', () => {
 
     const h1Page = await screen.findByRole('heading', { level: 1, name: 'Page not found' });
     assert.ok(h1Page);
-    assert.equal(document.title, 'Page not found · CivicLedger');
+    assert.equal(document.title, 'Page not found · SpicyGov');
     assert.ok(await screen.findByRole('button', { name: /Go to home/i }));
     assert.ok(screen.queryByRole('button', { name: /Retry/i }) === null);
 
@@ -390,7 +390,7 @@ describe('useCivicRouter navigation behavior (B1-B6)', () => {
     });
     await waitFor(() => {
       assert.ok(screen.getByRole('heading', { level: 1, name: 'Topic not found' }));
-      assert.equal(document.title, 'Topic not found · CivicLedger');
+      assert.equal(document.title, 'Topic not found · SpicyGov');
     });
     assert.ok(screen.queryByRole('button', { name: /Retry/i }) === null);
 
@@ -400,7 +400,7 @@ describe('useCivicRouter navigation behavior (B1-B6)', () => {
     });
     await waitFor(() => {
       assert.ok(screen.getByRole('heading', { level: 1, name: 'Dashboard not found' }));
-      assert.equal(document.title, 'Dashboard not found · CivicLedger');
+      assert.equal(document.title, 'Dashboard not found · SpicyGov');
     });
     assert.ok(screen.queryByRole('button', { name: /Retry/i }) === null);
   });
@@ -410,44 +410,44 @@ describe('useCivicRouter navigation behavior (B1-B6)', () => {
     const topicsById = new Map(TEST_TOPICS.map((t) => [t.id, t]));
     const title = (insightId: string) =>
       resolveDocumentTitle({ kind: 'insight', insightId }, insightsById, topicsById);
-    assert.equal(title('federal-budget'), 'Federal budget, deficit and debt · CivicLedger');
-    assert.equal(title('supreme-court-cases'), 'Supreme Court cases and votes · CivicLedger');
+    assert.equal(title('federal-budget'), 'Federal budget, deficit and debt · SpicyGov');
+    assert.equal(title('supreme-court-cases'), 'Supreme Court cases and votes · SpicyGov');
     assert.equal(
       title('former-officials-and-data-flags'),
-      'Former officials in lobbying, and records that disagree · CivicLedger'
+      'Former officials in lobbying, and records that disagree · SpicyGov'
     );
     const allTitles = DASHBOARD_DIRECTORY_26.map((d) => title(d.id));
     assert.equal(new Set(allTitles).size, 26, 'every dashboard has its own title');
-    assert.ok(!allTitles.includes('Dashboard not found · CivicLedger'));
+    assert.ok(!allTitles.includes('Dashboard not found · SpicyGov'));
     for (const t of TEST_TOPICS) {
       assert.equal(
         resolveDocumentTitle({ kind: 'topic', topicId: t.id }, insightsById, topicsById),
-        `${t.name} · CivicLedger`
+        `${t.name} · SpicyGov`
       );
     }
     assert.equal(
       resolveDocumentTitle({ kind: 'dashboards' }, insightsById, topicsById),
-      'Dashboards · CivicLedger'
+      'Dashboards · SpicyGov'
     );
     assert.equal(
       resolveDocumentTitle({ kind: 'topics' }, insightsById, topicsById),
-      'Topics · CivicLedger'
+      'Topics · SpicyGov'
     );
     assert.equal(
       resolveDocumentTitle({ kind: 'activity' }, insightsById, topicsById),
-      'Recent activity · CivicLedger'
+      'Recent activity · SpicyGov'
     );
     assert.equal(
       resolveDocumentTitle({ kind: 'home' }, insightsById, topicsById),
-      'CivicLedger · Search public federal records'
+      'SpicyGov · Search public federal records'
     );
     assert.equal(
       resolveDocumentTitle({ kind: 'results', query: 'epa' }, insightsById, topicsById),
-      'Results for “epa” · CivicLedger'
+      'Results for “epa” · SpicyGov'
     );
     assert.equal(
       resolveDocumentTitle({ kind: 'results', query: '' }, insightsById, topicsById),
-      'Search · CivicLedger'
+      'Search · SpicyGov'
     );
   });
 

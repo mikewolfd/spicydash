@@ -11,7 +11,9 @@ export type ActivityStreamId =
   | 'senate-disclosures'
   | 'fara-principals'
   | 'gao-recommendations'
-  | 'committee-reports';
+  | 'committee-reports'
+  | 'new-laws'
+  | 'roll-call-votes';
 
 export interface ActivityStreamDefinition {
   readonly id: ActivityStreamId;

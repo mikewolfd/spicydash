@@ -32,7 +32,7 @@ for (const [folder, { files: count, bytes, largest }] of folders) {
 }
 const memory = process.resourceUsage().maxRSS / 1e6;
 console.log(`Built in ${((Date.now() - startedAt) / 1000).toFixed(0)} s with ${memory.toFixed(1)} GB of memory`);
-for (const [source, count] of countDegradedReads()) failures.push(`Read failed ${count} times: ${source}`);
+for (const [source, count] of Object.entries(countDegradedReads())) failures.push(`Read failed ${count} times: ${source}`);
 if (failures.length > 0) {
   console.error(`Not complete:\n${failures.join('\n')}`);
   process.exitCode = 1;

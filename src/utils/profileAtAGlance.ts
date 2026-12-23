@@ -507,16 +507,6 @@ const PROFILE_SUMMARY_TEMPLATES: Partial<Record<EntityArchetypeId, ProfileSummar
   'corporate-family': buildOrganizationAtAGlance,
   'hospital-research': buildHospitalResearchAtAGlance,
   'pac-committee': buildPacAtAGlance,
-  'foreign-principal': (d) => {
-    // A page can stand for the U.S. firm that registered, not for a client
-    if (/^U\.S\. agent\b/i.test(d.subtitle ?? '')) return d.plainSummary.trim();
-    const country = findIdentifier(d, /country/i);
-    const isCountryPage = country?.toLowerCase() === d.title.toLowerCase();
-    const agents = countNoun(completeStat(d.stats, /u\.s\. registrant/i), 'U.S. agent');
-    const where = country && !isCountryPage ? `, based in ${country},` : '';
-    const who = isCountryPage ? `Clients in ${country} have` : `${d.title.trim()}${where} has`;
-    return `${who} been represented by ${agents ?? 'U.S. agents'} registered with the Justice Department, now or in the past.`;
-  },
   'congressional-committee': buildCommitteeAtAGlance,
   'bill-diff': buildBillAtAGlance,
   'federal-rule': buildRuleAtAGlance,

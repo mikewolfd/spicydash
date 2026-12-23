@@ -27,9 +27,14 @@ function hashText(text: string): number {
   return hash >>> 0;
 }
 
+/** The number, as text, of the file that holds a value when values are spread over `files` files. */
+export function shardOf(value: string, files: number): string {
+  return (hashText(value) % files).toString(16).padStart(4, '0');
+}
+
 /** The file that holds a directory ID, an official number or a term. All are in lower case. */
 export function directoryFileOf(value: string): string {
-  const file = (hashText(value) % DIRECTORY_FILES).toString(16).padStart(4, '0');
+  const file = shardOf(value, DIRECTORY_FILES);
   return `directory/${file.slice(0, 2)}/${file}`;
 }
 
@@ -45,16 +50,19 @@ export function agencyFileOf(resourceIri: string): string {
 
 const recentFiles = new TtlCache<unknown>({ ttlMs: 10 * 60 * 1000, maxEntries: 80 });
 
-function dataAddress(): string {
-  // Set by Vite. Scripts and tests run without it.
-  const env = import.meta.env as ImportMetaEnv | undefined;
-  return env?.VITE_DATA_URL || 'data/';
+// Set by Vite. Scripts and tests run without it.
+const buildSettings = import.meta.env as ImportMetaEnv | undefined;
+let dataAddress = buildSettings?.VITE_DATA_URL || 'data/';
+
+/** For scripts, which have no page address to start from. */
+export function setDataAddress(address: string): void {
+  dataAddress = address;
 }
 
 /** Loads one published file. Callers that ask at the same time share one download. */
 export function loadSiteFile<T>(path: string, signal?: AbortSignal): Promise<T> {
   const load = recentFiles.getOrLoad(path, () =>
-    fetchApiJson<unknown>(`${dataAddress()}${path}.json.gz`, undefined, {
+    fetchApiJson<unknown>(`${dataAddress}${path}.json.gz`, undefined, {
       cache: 'default',
       timeoutMs: FILE_TIMEOUT_MS,
     })

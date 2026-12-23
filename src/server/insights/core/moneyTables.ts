@@ -88,7 +88,7 @@ export function lobbyingFirmsTable(lobby: LobbyingMetrics): DashboardTable | nul
         value: agg.income,
         valueLabel: formatUsdCompact(agg.income),
       })),
-      'var(--color-chart-3)'
+      { color: 'var(--color-chart-3)' }
     ),
   };
 }

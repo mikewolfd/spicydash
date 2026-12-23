@@ -61,7 +61,7 @@ export function renderMarkdown(data: RepoGraph): string {
     .sort((a, b) => b.lines - a.lines);
 
   const lines: string[] = [];
-  lines.push('# CivicLedger — Complete Import DAG Inventory');
+  lines.push('# SpicyGov — Complete Import DAG Inventory');
   lines.push('');
   lines.push('Generated automatically by `npx tsx scripts/generate-dag.ts`.');
   lines.push('');

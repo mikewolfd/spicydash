@@ -24,7 +24,7 @@ test('EXTENDED_INSIGHT_REGISTRY matches EXTENDED_LIVE_INSIGHT_IDS 1-to-1', () =>
   const keys = Object.keys(EXTENDED_INSIGHT_REGISTRY).sort();
   const ids = Array.from(EXTENDED_LIVE_INSIGHT_IDS).sort();
   assert.deepEqual(keys, ids);
-  assert.equal(keys.length, 15);
+  assert.equal(keys.length, 16);
 });
 
 test('without the recipient list, the awards page leads with the building leases', () => {

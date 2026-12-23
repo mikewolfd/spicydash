@@ -1,5 +1,5 @@
 import { DashboardSources } from './dashboardSources.ts';
-import { DASHBOARD_DIRECTORY_30 } from '../data/dashboardDirectory.ts';
+import { DASHBOARD_DIRECTORY } from '../data/dashboardDirectory.ts';
 import { isSourceSearch } from '../utils/officialUrlComposer.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -113,7 +113,7 @@ test('Escape text in executable filters and keep descriptive hints inert', () =>
 
 test('Build sources from the actual inputs and reject both missing counts and template-only results', () => {
   const sources = new DashboardSources();
-  const example = DASHBOARD_DIRECTORY_30[0];
+  const example = DASHBOARD_DIRECTORY[0];
   assert.throws(() => sources.describe(example), /No verified results/);
   assert.throws(() => sources.count('absent', {}), /Missing catalog count/);
   sources.add('oira_reviews', 'Review times');

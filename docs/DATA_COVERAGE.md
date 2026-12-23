@@ -1,6 +1,6 @@
 # Data coverage
 
-How the server keeps track of whether it read a whole table or part of one (Axiom I in `docs/CODING_STANDARD.md`).
+How the data code keeps track of whether it read a whole table or part of one (Axiom I in `docs/CODING_STANDARD.md`).
 
 ## The rule
 
@@ -9,7 +9,7 @@ A count, total, ranking or "none found" is only stated as fact when the whole ta
 | Read helper | What it returns |
 | --- | --- |
 | `readFullTableColumns` | Every row of the table. |
-| `readRowsByRowGroupKey` | Every row for the given IDs, found by checking each block of the table. |
+| `readRowsByRowGroupKey` | Every row for the given IDs, found by checking each block of the table, or in the lookups that the daily build makes from the same version of it. |
 | `readFilteredReleaseTable` | Every row that passes the filter. |
 | `readBoundedParquetSlice`, `readCachedDossierSlice` | At most the given number of rows, with a `coverage` value (`src/types/coverage.ts`) that says whether that was the whole table. |
 | `readExplorerSliceRows` | The whole table when it has at most 100,000 rows and 20 MB; otherwise at most the given number of rows. |
@@ -26,7 +26,7 @@ A capped read is complete when the table is smaller than the limit. Table sizes 
 ## Reads that can return part of a table
 
 <!-- generated: capped reads -->
-39 different reads in the code can return part of a table. Written by `npx tsx scripts/generate-data-coverage.ts`; do not edit by hand.
+38 different reads in the code can return part of a table. Written by `npx tsx scripts/generate-data-coverage.ts`; do not edit by hand.
 
 | File | Helper | Table | Row limit |
 | --- | --- | --- | ---: |
@@ -66,7 +66,6 @@ A capped read is complete when the table is smaller than the limit. Table sizes 
 | `src/server/explorers/datasets/providerIntegrityExplorer.ts` | `readExplorerSliceRows` | `cms_medicare_provider` | (SAMPLE_ROWS), (SAMPLE_ROWS) |
 | `src/server/explorers/datasets/providerIntegrityExplorer.ts` | `readExplorerSliceRows` | `cms_open_payments_summaries` | (SAMPLE_ROWS), (SAMPLE_ROWS) |
 | `src/server/explorers/explorerCore.ts` | `readBoundedParquetSlice` | `(tableName)` | (readAll ? rowCount : maxRows), (readAll ? rowCount : hardCap) |
-| `src/server/extendedSearchService.ts` | `readBoundedParquetSlice` | `congress_bills` | (BILL_TITLE_SAMPLE_ROWS), (BILL_TITLE_SAMPLE_ROWS) |
 | `src/server/graph/agencyActivitySlices.ts` | `readBoundedParquetSlice` | `(table)` | (FULL_READ_MAX_ROWS), (FULL_READ_MAX_ROWS) |
 | `src/server/insights/extended/registry.ts` | `readBoundedParquetSlice` | `(table)` | (ceiling), (ceiling) |
 <!-- end generated -->

@@ -20,7 +20,7 @@ import type { SourceCatalogName, SourceRow } from './sourceTables.ts';
 export interface SiteView {
   record(archetype: EntityArchetypeId, key: string): Promise<LiveArchetypeDossier | null>;
   dashboard(slug: string): Promise<InsightDashboard>;
-  /** Every dashboard of the combined list behind /api/insights, and those that failed to build. */
+  /** Every dashboard of the combined list, and those that failed to build. */
   allDashboards(): Promise<string[]>;
   billSummary(key: string): Promise<string>;
   topicFigure(slug: string, label: RegExp): Promise<Shown | null>;
@@ -90,7 +90,7 @@ const recordLinks = (archetype: EntityArchetypeId, prefix: string) => async (sit
 };
 
 /** Record keys that one table of a record page links to. */
-const linkedKeys = (archetype: EntityArchetypeId, tableId: string, column: string) => async (site: SiteView): Promise<Shown | null> => {
+const tableLinkKeys = (archetype: EntityArchetypeId, tableId: string, column: string) => async (site: SiteView): Promise<Shown | null> => {
   const table = (await site.record(archetype, sampleRecord(archetype).key))?.tables.find((t) => t.id === tableId);
   if (!table) return null;
   return {
@@ -173,7 +173,7 @@ const RECORD_CASES: TruthCase[] = [
   {
     covers: 'member-of-congress',
     what: 'every sponsored bill, linked to its page',
-    shown: linkedKeys('member-of-congress', 'member-sponsored-bills', 'bill'),
+    shown: tableLinkKeys('member-of-congress', 'member-sponsored-bills', 'bill'),
     truth: async (source) =>
       (await source.select('congress_bills', ['bill_id', 'sponsor_bioguide_id'], (r) => r.sponsor_bioguide_id === sampleRecord('member-of-congress').key)).map((r) => asText(r.bill_id)),
   },

@@ -1,3 +1,4 @@
+import { SITE_NAME } from '../data/siteName';
 import { DDK_CATALOG_WEB_URL } from '../utils/ddkBridge';
 import { isPlainLeftClick } from '../utils/destinationModel';
 import { ConnectAiButton } from './ConnectAiButton';
@@ -51,11 +52,11 @@ export function Header({
               e.preventDefault();
               onGoHome();
             }}
-            aria-label="CivicLedger home"
+            aria-label={`${SITE_NAME} home`}
             aria-current={activeSection === 'home' ? 'page' : undefined}
             className="inline-flex min-h-9 shrink-0 items-center gap-1 text-left text-lg font-bold tracking-tight text-ink whitespace-nowrap rounded-sm"
           >
-            <span>CivicLedger</span>
+            <span>{SITE_NAME}</span>
             <span
               aria-hidden="true"
               className="text-link font-normal text-base leading-none"
@@ -113,11 +114,11 @@ export function Header({
                 e.preventDefault();
                 onGoHome();
               }}
-              aria-label="CivicLedger home"
+              aria-label={`${SITE_NAME} home`}
               aria-current={activeSection === 'home' ? 'page' : undefined}
               className="inline-flex min-h-11 shrink-0 items-center gap-1 text-left text-lg font-bold tracking-tight text-ink whitespace-nowrap rounded-sm"
             >
-              <span>CivicLedger</span>
+              <span>{SITE_NAME}</span>
               <span
                 aria-hidden="true"
                 className="text-link font-normal text-base leading-none"

@@ -1,6 +1,7 @@
+import { SITE_NAME } from '../data/siteName.ts';
 /**
  * Reader names for source tables: what the table holds, and which public body publishes it.
- * Tables that CivicLedger builds by matching records name the sources they were built from.
+ * Tables that this site builds by matching records name the sources they were built from.
  */
 interface SourceTableName {
   title: string;
@@ -66,10 +67,10 @@ const SOURCE_TABLES: Readonly<Record<string, SourceTableName>> = {
   crs_reports: { title: 'Congressional Research Service reports', source: 'Congress.gov' },
   dockets: { title: 'Rulemaking dockets', source: 'Regulations.gov' },
   documents: { title: 'Rulemaking documents', source: 'Regulations.gov' },
-  entity_identifiers: { title: 'Cross-agency IDs', source: 'SAM.gov, SEC and FEC records, matched by CivicLedger' },
-  entity_labels: { title: 'Alternate and historical names', source: 'SAM.gov, SEC and FEC records, matched by CivicLedger' },
+  entity_identifiers: { title: 'Cross-agency IDs', source: `SAM.gov, SEC and FEC records, matched by ${SITE_NAME}` },
+  entity_labels: { title: 'Alternate and historical names', source: `SAM.gov, SEC and FEC records, matched by ${SITE_NAME}` },
   entity_lifecycle_events: { title: 'Organization name and status changes', source: 'IPEDS college records' },
-  entity_redirects: { title: 'Merged organization and person IDs', source: 'SAM.gov, SEC and FEC records, matched by CivicLedger' },
+  entity_redirects: { title: 'Merged organization and person IDs', source: `SAM.gov, SEC and FEC records, matched by ${SITE_NAME}` },
   executive_disclosure_filings: { title: 'Executive branch financial disclosure reports', source: 'OGE' },
   executive_disclosure_transactions: { title: 'Executive branch financial transactions', source: 'OGE' },
   executive_order_observations: { title: 'Presidential executive orders', source: 'Federal Register' },
@@ -141,14 +142,14 @@ const SOURCE_TABLES: Readonly<Record<string, SourceTableName>> = {
   ofac_entity_observations: { title: 'Treasury sanctions list', source: 'OFAC' },
   oira_meetings: { title: 'White House OIRA stakeholder meetings', source: 'OIRA' },
   oira_reviews: { title: 'White House OIRA rule reviews', source: 'OIRA' },
-  org_committee_links: { title: 'Possible matches between organizations and FEC committees', source: 'FEC and Regulations.gov names, matched by CivicLedger' },
-  organization_crosswalk: { title: 'Organization directory', source: 'SAM.gov, SEC and FEC records, matched by CivicLedger' },
-  organizations: { title: 'Organizations directory', source: 'SAM.gov, SEC and FEC records, matched by CivicLedger' },
-  people: { title: 'Public figure directory', source: 'FEC, Senate LDA and Congress records, matched by CivicLedger' },
-  person_crosswalk: { title: 'Public officials and people directory', source: 'FEC, Senate LDA and Congress records, matched by CivicLedger' },
-  person_identity_decisions: { title: 'Person record matches', source: 'Lobbying and official records, matched by CivicLedger' },
+  org_committee_links: { title: 'Possible matches between organizations and FEC committees', source: `FEC and Regulations.gov names, matched by ${SITE_NAME}` },
+  organization_crosswalk: { title: 'Organization directory', source: `SAM.gov, SEC and FEC records, matched by ${SITE_NAME}` },
+  organizations: { title: 'Organizations directory', source: `SAM.gov, SEC and FEC records, matched by ${SITE_NAME}` },
+  people: { title: 'Public figure directory', source: `FEC, Senate LDA and Congress records, matched by ${SITE_NAME}` },
+  person_crosswalk: { title: 'Public officials and people directory', source: `FEC, Senate LDA and Congress records, matched by ${SITE_NAME}` },
+  person_identity_decisions: { title: 'Person record matches', source: `Lobbying and official records, matched by ${SITE_NAME}` },
   popular_acts: { title: 'U.S. Code popular names', source: 'U.S. Code' },
-  projected_relationships: { title: 'Public-record relationships', source: 'FEC, SEC, SAM.gov and hearing records, matched by CivicLedger' },
+  projected_relationships: { title: 'Public-record relationships', source: `FEC, SEC, SAM.gov and hearing records, matched by ${SITE_NAME}` },
   roll_call_votes: { title: 'Roll-call votes', source: 'House Clerk and Senate' },
   rule_targets: { title: 'Code of Federal Regulations parts changed by rules', source: 'eCFR' },
   sam_entities: { title: 'SAM.gov registered organizations', source: 'SAM.gov' },
@@ -182,7 +183,7 @@ const SOURCE_TABLES: Readonly<Record<string, SourceTableName>> = {
   usaspending_transactions: { title: 'USAspending award payments', source: 'USAspending' },
   usc_popular_names: { title: 'U.S. Code popular names', source: 'U.S. Code' },
   uscode_edition_sections: { title: 'U.S. Code sections', source: 'U.S. Code' },
-  witness_appearance_decisions: { title: 'Witness and lobbyist matches', source: 'Congress.gov hearings and Senate LDA filings, matched by CivicLedger' },
+  witness_appearance_decisions: { title: 'Witness and lobbyist matches', source: `Congress.gov hearings and Senate LDA filings, matched by ${SITE_NAME}` },
 };
 
 const CATALOG_PREFIX_RE = /^(?:refspec|spicyentities|spicygov|spicyregs)\./;

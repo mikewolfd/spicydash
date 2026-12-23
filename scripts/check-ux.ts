@@ -8,20 +8,21 @@
  *   profile    Direct profile load has no "Back to search"; landmarks, single <h1>, skip link
  *   drawer     The source-table drawers of several dashboards show no internal columns
  *   matrix     Ten pages at 390px (4x CPU) and 1280px: CLS <= 0.05, no sideways scroll, no
- *              third-party hosts, no duplicate /api requests, no axe-core WCAG 2.2 AA violation
+ *              third-party hosts, no published file asked for twice, no axe-core WCAG 2.2 AA violation
  * A page that does not finish loading is a failure.
  *
  * It starts this checkout's production build (`dist/`) on a free port.
  *
  * Optional flags:
- *   --base-url=http://localhost:3000   (check an already-running server instead)
+ *   --base-url=http://localhost:3000   (check another copy of the site instead)
  *   --only=<name of a check above, or part of a matrix page id>
  */
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import type { Browser, BrowserContext, Page } from 'playwright';
 import { finishGate, launchGateBrowser, waitUntilSettled, type GateFailure } from './browserGate.ts';
-import { startProductionDistTarget } from './checkUxServer.ts';
+import { DDK_DATA_ORIGIN } from '../src/config/catalogUrls.ts';
+import { startSiteTarget } from './checkSite.ts';
 import {
   findComboboxProblems,
   findDirectProfileProblems,
@@ -136,15 +137,19 @@ async function createMeasuredContext(
   return context;
 }
 
+/** Pages read the public Parquet files from here. */
+const DATA_HOST = new URL(DDK_DATA_ORIGIN).host;
+
 export function attachNetworkTracker(page: Pick<Page, 'on' | 'off'>, baseOrigin: string): NetworkTracker {
   const thirdPartyHosts = new Set<string>();
   const apiCallCounts = new Map<string, number>();
   const onRequest = (req: { url: () => string; method: () => string }) => {
     const parsed = new URL(req.url());
     if (parsed.protocol === 'data:' || parsed.protocol === 'blob:') return;
+    if (parsed.host === DATA_HOST) return;
     if (parsed.origin !== baseOrigin) {
       thirdPartyHosts.add(parsed.host);
-    } else if (req.method() === 'GET' && parsed.pathname.startsWith('/api/')) {
+    } else if (req.method() === 'GET' && parsed.pathname.startsWith('/data/')) {
       const key = `${parsed.pathname}${parsed.search}`;
       apiCallCounts.set(key, (apiCallCounts.get(key) ?? 0) + 1);
     }
@@ -552,7 +557,7 @@ async function runUxGateCli(): Promise<void> {
   const { journeys, pages } = selectUxChecks(only);
   const target = explicitBaseUrl
     ? { baseUrl: explicitBaseUrl, description: explicitBaseUrl, close: async () => undefined }
-    : await startProductionDistTarget();
+    : await startSiteTarget();
   const failures: GateFailure[] = [];
   console.log(`Running CL-UX-1 check:ux against ${target.description}...`);
   try {

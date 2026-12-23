@@ -24,6 +24,8 @@ import {
 import { getGraphSummary } from '../graph/graphQueries.ts';
 import { getFederationGraphPayload } from '../graph/graphStore.ts';
 import type { MultiCatalogDataCache } from '../graph/graphTypes.ts';
+import { getLiveManifest } from '../manifestService.ts';
+import { loadOpenDockets } from '../openCommentPeriods.ts';
 import { getAllLiveInsights, getLiveInsightById } from '../liveInsightsService.ts';
 import {
   enrichInsightsWithPrecomputedTrails,
@@ -33,6 +35,7 @@ import {
 import { getSourceDetail, getSourcesIndex } from '../sources/sourceCoverageService.ts';
 import { getTopicDirectory } from '../topicDirectory.ts';
 import { buildDirectoryFiles } from './directoryFiles.ts';
+import { buildLookupFiles } from './lookupTables.ts';
 import { listSearchNames } from './searchNames.ts';
 import type { SiteFiles } from './siteFiles.ts';
 
@@ -158,6 +161,7 @@ export async function buildSitePages(
     ['agencies', () => buildAgencies(data, page)],
     ['votes', () => buildMemberVotes(page, members)],
     ['directory', () => buildDirectoryFiles(data, files)],
+    ['lookups', () => buildLookupFiles(files)],
     [
       'connections and names',
       async () => {
@@ -166,6 +170,7 @@ export async function buildSitePages(
         await page('catalog', () => fetchLiveDdkIndex());
         await page('connections', async () => buildConnections(data));
         await page('names', async () => listSearchNames(data));
+        await page('open-dockets', async () => loadOpenDockets(await getLiveManifest()));
       },
     ],
   ];

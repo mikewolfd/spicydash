@@ -27,6 +27,9 @@ import type {
   MultiCatalogDataCache,
 } from '../../graph/graphTypes.ts';
 import { withAsOfDate } from '../dossierHelpers.ts';
+import { warnEmpty } from '../../logger.ts';
+import { getLiveManifest } from '../../manifestService.ts';
+import { agencyOpenComments, loadOpenDockets, OPEN_COMMENT_SOURCES } from '../../openCommentPeriods.ts';
 import { buildStaleDataNotice } from '../../graph/staleFallback.ts';
 import {
   buildNotFoundDossier,
@@ -193,9 +196,10 @@ export async function buildFederalAgencyDossier(
   const agencyNames = data.names.byId.get(orgId ?? '') ?? [];
   const subAgencies = data.agencies.filter((a) => a.parent === agency.resource_iri);
 
-  const [activitySlices, eoArchive] = await Promise.all([
+  const [activitySlices, eoArchive, openDockets] = await Promise.all([
     getAgencyActivitySlices(),
     getExecutiveOrderArchive(),
+    getLiveManifest().then((manifest) => loadOpenDockets(manifest)).catch(warnEmpty('federalAgencyDossier', 'comment_periods')),
   ]);
   const eoOrders = eoArchive.rows;
 
@@ -300,6 +304,19 @@ export async function buildFederalAgencyDossier(
   if (allMatchedOrders.length > 0) {
     tables.push(buildAgencyExecutiveOrdersTable(allMatchedOrders, eoOrders.length));
   }
+  const openComments = agencyOpenComments(openDockets, agency.regulations_gov_codes);
+  if (openComments) {
+    tables.unshift(openComments);
+    stats.unshift({
+      label: 'Open for public comment',
+      value: (openComments.totalMatches ?? 0).toLocaleString('en-US'),
+      numericValue: openComments.totalMatches,
+      unitKind: 'count',
+      targetSectionId: openComments.id,
+      plainNote: 'Rules and notices from this agency that anyone can comment on now.',
+      stafferNote: 'comment_periods · open today, distinct dockets',
+    });
+  }
   const hierarchyTable = buildAgencyHierarchyTable(data.agencies, agency, registryNames);
   if (hierarchyTable) {
     tables.unshift(hierarchyTable);
@@ -363,7 +380,7 @@ export async function buildFederalAgencyDossier(
     relationships: relatedEdges,
     destinations: profileDestinations(data, relatedEdges, agencyNotablePaths),
     tables,
-    ddkTables,
+    ddkTables: openComments ? [...ddkTables, ...OPEN_COMMENT_SOURCES] : ddkTables,
     ...(agencyStaleData ? { staleData: agencyStaleData } : {}),
   };
 }

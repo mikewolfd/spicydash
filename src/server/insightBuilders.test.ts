@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DASHBOARD_DIRECTORY_30 } from '../data/dashboardDirectory.ts';
+import { DASHBOARD_DIRECTORY } from '../data/dashboardDirectory.ts';
 import { buildBudgetInsight } from './insights/core/budgetInsight.ts';
 import { CORE_INSIGHT_IDS, type LiveBuildContext } from './insights/core/coreTypes.ts';
 import { buildHealthcareInsight } from './insights/core/healthcareInsight.ts';
@@ -23,7 +23,7 @@ const ctx: LiveBuildContext = {
 };
 
 function baseOf(id: string) {
-  const found = DASHBOARD_DIRECTORY_30.find((i) => i.id === id);
+  const found = DASHBOARD_DIRECTORY.find((i) => i.id === id);
   assert.ok(found, `Missing base insight ${id}`);
   return found;
 }
@@ -191,7 +191,6 @@ test('buildMoneyInsight, buildRulemakingInsight, buildRevolvingDoorInsight, and 
       { rin: '1557-AF63', meeting_date: '2024-03-01', meeting_status: 'Cancelled' },
     ],
     [{ agency_code: null, stratum: 'all', rules: 35449, finals: 26057, median_days: 259 }],
-    642056,
     ctx,
     [{ resource_iri: 'urn:agency:145', fr_id: '145', short_name: 'EPA', parent: '',
        regulations_gov_codes: ['EPA'], name: 'Environmental Protection Agency', slug: 'environmental-protection-agency' }]

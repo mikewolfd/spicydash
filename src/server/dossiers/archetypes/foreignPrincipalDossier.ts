@@ -1,4 +1,4 @@
-import { countOf } from '../../../utils/joinNames.ts';
+import { countOf, joinNamesUpTo } from '../../../utils/joinNames.ts';
 import type { ArchetypeSpec } from '../../../data/archetypeRegistry.ts';
 import type { CoverageState } from '../../../types/coverage.ts';
 import type { RollupMode } from '../../../types/navigation.ts';
@@ -14,7 +14,6 @@ import { logDegradedRead } from '../../logger.ts';
 import { getLiveManifest } from '../../manifestService.ts';
 import { buildCandidateMatchesDossier } from '../dossierContext.ts';
 import {
-  
   parseDossierSortableDate,
   readWholeDossierTable,
   requireReadableSource,
@@ -50,10 +49,15 @@ export function resolveForeignPrincipalScope(
   const separator = wanted.indexOf('::');
   if (separator > 0) {
     const client = clientKey(wanted.slice(0, separator), wanted.slice(separator + 2));
+    const named = principalRows.find((p) => clientKey(p.registration_number, p.principal_name) === client);
+    if (!named) return null;
+    // One client often hires several U.S. firms, each under its own registration number
     const rows = principalRows.filter(
-      (p) => clientKey(p.registration_number, p.principal_name) === client
+      (p) =>
+        lowerText(p.principal_name) === lowerText(named.principal_name) &&
+        lowerText(p.country) === lowerText(named.country)
     );
-    return rows.length > 0 ? { kind: 'principal', rows } : null;
+    return { kind: 'principal', rows };
   }
   if (/^\d{1,6}$/.test(wanted)) {
     const rows = principalRows.filter((p) => s(p.registration_number) === wanted);
@@ -189,9 +193,11 @@ function describeClients(params: {
   scope: ForeignPrincipalScope;
   title: string;
   agentCount: number;
+  /** Firms of this client, those still registered first. */
+  agentNames: string[];
   filings: string;
 }): { subtitle: string; summary: string } {
-  const { scope, title, agentCount, filings } = params;
+  const { scope, title, agentCount, agentNames, filings } = params;
   const country = normalizeDisplayName(s(scope.rows[0].country));
   const clientCount = new Set(
     scope.rows.map((p) => `${lowerText(p.principal_name)}|${lowerText(p.country)}`)
@@ -209,9 +215,13 @@ function describeClients(params: {
       summary: `${title} registered as the U.S. agent of ${countOf(clientCount, 'foreign client', 'foreign clients')}.${filings}`,
     };
   }
+  const firms = agentNames.length === agentCount ? joinNamesUpTo(agentNames, 3, 'agents') : '';
+  const where = country && lowerText(country) !== lowerText(title) ? `, based in ${country}` : '';
+  const article = /^(?:embassy|consulate|ministry|government|republic|kingdom)\b/i.test(title) ? 'the ' : '';
+  const ended = scope.rows.every(isTerminated) ? ' All of those registrations have ended.' : '';
   return {
     subtitle: ['Foreign client (FARA registry)', country].filter(Boolean).join(' · '),
-    summary: `${title} worked with ${agents}.${filings}`,
+    summary: `${firms || agents} registered with the Justice Department as ${agentCount === 1 ? 'the U.S. agent' : 'U.S. agents'} of ${article}${title}${where}.${ended}${filings}`,
   };
 }
 
@@ -298,7 +308,7 @@ export function transformForeignPrincipalDossier(
     registrant: registrantName(firstRegistration) || `FARA registration ${firstRegistration}`,
     principal: titleCaseOrg(s(first.principal_name)),
   }[scope.kind];
-  const filingsSentence = !filingsKnown
+  const filingsSentence = !filingsKnown || filings.length === 0
     ? ''
     : scope.kind === 'registrant'
       ? ` The firm has ${countOf(filings.length, 'filing', 'filings')} at the Justice Department.`
@@ -307,6 +317,7 @@ export function transformForeignPrincipalDossier(
     scope,
     title,
     agentCount: registrations.size,
+    agentNames: [...registrations].map(registrantName).filter(Boolean),
     filings: filingsSentence,
   });
 
@@ -317,10 +328,7 @@ export function transformForeignPrincipalDossier(
     key: {
       country: s(first.country),
       registrant: firstRegistration,
-      principal:
-        registrations.size === 1
-          ? `${firstRegistration}::${s(first.principal_name)}`
-          : s(first.principal_name),
+      principal: `${firstRegistration}::${s(first.principal_name)}`,
     }[scope.kind],
     archetype: 'foreign-principal',
     archetypeLabel: spec.label,

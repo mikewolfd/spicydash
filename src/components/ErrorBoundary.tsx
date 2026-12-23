@@ -18,7 +18,7 @@ interface ErrorBoundaryState {
 
 /**
  * Catches unexpected runtime errors inside lazy-loaded views or drawers so
- * CivicLedger shows a recoverable, citizen-safe fallback instead of blanking
+ * the site shows a recoverable, citizen-safe fallback instead of blanking
  * the page or exposing raw runtime exception messages (CL-UX-1 UX-22, UX-43).
  */
 export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {

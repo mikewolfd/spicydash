@@ -3,6 +3,7 @@
  * applies to that. `iaPageSource` is run inside the browser; the rules are plain
  * functions, so tests can feed them a bad page.
  */
+import { SITE_NAME } from '../src/data/siteName.ts';
 import type { GateFailure } from './browserGate.ts';
 
 export interface IaRoute {
@@ -170,7 +171,7 @@ function navigationProblems(route: IaRoute, width: number, facts: IaPageFacts): 
     out.push({ check: 'IA-08', detail: `Breadcrumb exists=${facts.hasBreadcrumb}, above heading=${facts.isBreadcrumbAboveHeading}, last="${facts.breadcrumbLast}"` });
   }
   if (route.checkTitle) {
-    if (!facts.heading || facts.docTitle !== `${facts.heading} · CivicLedger`) out.push({ check: 'IA-18', detail: `Window title "${facts.docTitle}" does not match the heading "${facts.heading}"` });
+    if (!facts.heading || facts.docTitle !== `${facts.heading} · ${SITE_NAME}`) out.push({ check: 'IA-18', detail: `Window title "${facts.docTitle}" does not match the heading "${facts.heading}"` });
     if (facts.breadcrumbLast !== facts.heading) out.push({ check: 'IA-18', detail: `Breadcrumb "${facts.breadcrumbLast}" does not match the heading "${facts.heading}"` });
   }
   return out;

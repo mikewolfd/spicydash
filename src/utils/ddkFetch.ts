@@ -2,7 +2,7 @@
  * Single shared server-side HTTP fetch helper for all DDK / SpicyGov requests.
  *
  * - Enforces an explicit HTTPS host allowlist
- * - Sends an explicit `User-Agent: CivicLedger/1.0` header while preserving `Range`
+ * - Sends an explicit `User-Agent: SpicyGov/1.0` header while preserving `Range`
  *   and all caller-supplied headers
  * - Handles timeouts and bounded retries with exponential backoff + jitter on
  *   transient CDN/egress errors (408, 409, 425, 429, 5xx) and AbortError timeouts
@@ -15,7 +15,7 @@
 import { ALLOWED_DDK_HOSTS } from '../config/catalogUrls.ts';
 import { createStallGuard, readBodyChunks, type StallGuard } from './stallGuard.ts';
 
-export const CIVICLEDGER_USER_AGENT = 'CivicLedger/1.0';
+export const SITE_USER_AGENT = 'SpicyGov/1.0';
 export { ALLOWED_DDK_HOSTS };
 
 /** An attempt that keeps receiving data may run this many times longer than `timeoutMs`. */
@@ -53,12 +53,12 @@ export function assertAllowedDdkUrl(rawUrl: string): URL {
 }
 
 /**
- * Merges caller headers with the required `User-Agent: CivicLedger/1.0` header
+ * Merges caller headers with the required `User-Agent: SpicyGov/1.0` header
  * while strictly preserving `Range` and all other headers.
  */
 export function buildDdkRequestHeaders(existing?: HeadersInit): Headers {
   const headers = new Headers(existing);
-  headers.set('User-Agent', CIVICLEDGER_USER_AGENT);
+  headers.set('User-Agent', SITE_USER_AGENT);
   return headers;
 }
 

@@ -602,6 +602,41 @@ export async function getBillPublisherSummary(
   return { summaryText, coverage: res.coverage };
 }
 
+export const BILL_COLUMNS = [
+  'bill_id',
+  'congress',
+  'bill_type',
+  'bill_number',
+  'title',
+  'origin_chamber',
+  'latest_action_date',
+  'latest_action_text',
+  'introduced_date',
+  'signed_date',
+  'policy_area',
+  'sponsor_bioguide_id',
+  'sponsor_full_name',
+  'cosponsor_count',
+  'action_count',
+  'committee_count',
+];
+
+export const BILL_DIFF_COLUMNS = [
+  'bill_id',
+  'from_version_code',
+  'to_version_code',
+  'from_version_date',
+  'to_version_date',
+  'added_count',
+  'removed_count',
+  'modified_count',
+  'unchanged_count',
+  'item_count',
+];
+
+export const BILL_SUBJECT_COLUMNS = ['bill_id', 'subjects'];
+export const BILL_COMMITTEE_COLUMNS = ['bill_id', 'system_code', 'name', 'chamber', 'parent_system_code'];
+
 export async function buildBillDiffDossier(
   spec: ArchetypeSpec,
   key: string,
@@ -611,37 +646,6 @@ export async function buildBillDiffDossier(
   // Only a bill number identifies a bill. Words from a title belong in search.
   if (congressNum === null) return null;
   const manifest = await getLiveManifest();
-
-  const billCols = [
-    'bill_id',
-    'congress',
-    'bill_type',
-    'bill_number',
-    'title',
-    'origin_chamber',
-    'latest_action_date',
-    'latest_action_text',
-    'introduced_date',
-    'signed_date',
-    'policy_area',
-    'sponsor_bioguide_id',
-    'sponsor_full_name',
-    'cosponsor_count',
-    'action_count',
-    'committee_count',
-  ];
-  const diffCols = [
-    'bill_id',
-    'from_version_code',
-    'to_version_code',
-    'from_version_date',
-    'to_version_date',
-    'added_count',
-    'removed_count',
-    'modified_count',
-    'unchanged_count',
-    'item_count',
-  ];
 
   const [
     billsRes,
@@ -657,9 +661,9 @@ export async function buildBillDiffDossier(
     policyLinksRes,
     policyStatementsRes,
   ] = await Promise.all([
-    readBillRowsComplete(manifest, 'congress_bills', candidateKeys, billCols, congressNum),
-    readBillRowsComplete(manifest, 'section_diffs', candidateKeys, diffCols, congressNum),
-    readBillRowsComplete(manifest, 'bill_subjects', candidateKeys, ['bill_id', 'subjects'], congressNum),
+    readBillRowsComplete(manifest, 'congress_bills', candidateKeys, BILL_COLUMNS, congressNum),
+    readBillRowsComplete(manifest, 'section_diffs', candidateKeys, BILL_DIFF_COLUMNS, congressNum),
+    readBillRowsComplete(manifest, 'bill_subjects', candidateKeys, BILL_SUBJECT_COLUMNS, congressNum),
     readBillRowsComplete(
       manifest,
       'bill_actions',
@@ -667,13 +671,7 @@ export async function buildBillDiffDossier(
       ['bill_id', 'action_date', 'action_text', 'action_type', 'source_system_name'],
       congressNum
     ),
-    readBillRowsComplete(
-      manifest,
-      'bill_committees',
-      candidateKeys,
-      ['bill_id', 'system_code', 'name', 'chamber', 'parent_system_code'],
-      congressNum
-    ),
+    readBillRowsComplete(manifest, 'bill_committees', candidateKeys, BILL_COMMITTEE_COLUMNS, congressNum),
     readBillRowsComplete(
       manifest,
       'section_diff_items',

@@ -89,7 +89,7 @@ function organizationMatch(org: OrgEntityMeta): RankableSearchMatch {
   };
 }
 
-function personName(data: MultiCatalogDataCache, person: Person): SearchName {
+function listedPerson(data: MultiCatalogDataCache, person: Person): SearchName {
   const match = personMatch(person);
   // A judge with a number in the official court history opens that page.
   const judgeKey = match.archetype === 'federal-judge' ? judgeRecordKey(data, person.id) : undefined;
@@ -158,7 +158,7 @@ export function listSearchNames(data: MultiCatalogDataCache): SearchName[] {
   return [
     ...data.agencies.map((ag) => agencyName(ag, nameByIri)),
     ...data.congressionalCommittees.map((c) => ({ match: committeeMatch(data, c) })),
-    ...[...data.people.byId.values()].filter((p) => LISTED_ROLES.has(p.role)).map((p) => personName(data, p)),
+    ...[...data.people.byId.values()].filter((p) => LISTED_ROLES.has(p.role)).map((p) => listedPerson(data, p)),
     ...organizations.map((org) => ({
       match: organizationMatch(org),
       also: labelsOf(data.names.byId.get(org.orgId), org.canonicalName),

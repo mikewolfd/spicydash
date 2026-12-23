@@ -7,6 +7,7 @@ import type { LiveArchetypeDossier } from '../../../types/entities.ts';
 import {
   asOptionalNumber,
   asString as s,
+  formatUtcShortDate,
   isPlaceholderEntityKey,
 } from '../../../utils/civicPrimitives.ts';
 import { formatCleanDateToken } from '../../../utils/civicLabelFormatters.ts';
@@ -20,8 +21,9 @@ import {
   type RawDossierRow,
 } from '../dossierHelpers.ts';
 import { readRowsByRowGroupKey } from '../../core/parquetSlice.ts';
-import { logDegradedRead } from '../../logger.ts';
+import { logDegradedRead, warnEmpty } from '../../logger.ts';
 import { getLiveManifest } from '../../manifestService.ts';
+import { docketUrl, loadPublishedOpenDockets, OPEN_COMMENT_SOURCES, openDocketOfRule, type OpenDocket } from '../../openCommentPeriods.ts';
 import { readCompleteDossierTable } from '../fullTableReads.ts';
 import {
   buildRuleBackgroundTables,
@@ -169,7 +171,8 @@ export function transformFederalRuleDossier(
   meetingRows: RawDossierRow[],
   reviewsCoverage?: CoverageState,
   meetingsCoverage?: CoverageState,
-  background?: RuleBackground
+  background?: RuleBackground,
+  openDocket?: OpenDocket
 ): LiveArchetypeDossier | null {
   const rin = key.trim().toUpperCase();
   if (isPlaceholderEntityKey(rin)) return null;
@@ -236,11 +239,12 @@ export function transformFederalRuleDossier(
     notableTwoHopPaths: [],
     precomputedTrails: [],
     conflictCount: 0,
-    plainSummary: `This federal rule${agencyName ? ` from the ${agencyName.replace(/^the\s+/i, '')}` : ''} has ${reviewPhrase} on record.${meetingPhrase}`,
+    plainSummary: `This federal rule${agencyName ? ` from the ${agencyName.replace(/^the\s+/i, '')}` : ''} has ${reviewPhrase} on record.${meetingPhrase}${openDocket ? ` You can comment on it until ${formatUtcShortDate(openDocket.closes)}.` : ''}`,
     whyItMatters: '',
-    externalLinks: registerLink
-      ? [{ label: 'Find this rule in the Federal Register', url: registerLink.url }]
-      : [],
+    externalLinks: [
+      ...(openDocket ? [{ label: 'Comment on this rule at Regulations.gov', url: docketUrl(openDocket.id) }] : []),
+      ...(registerLink ? [{ label: 'Find this rule in the Federal Register', url: registerLink.url }] : []),
+    ],
     identifiersHeading: 'Rulemaking docket',
     identifiers: [
       { label: 'Rule RIN', value: rin, system: 'federal_register', href: registerLink?.url },
@@ -248,6 +252,18 @@ export function transformFederalRuleDossier(
       ...(stage ? [{ label: 'Latest stage', value: stage, system: 'plain' }] : []),
     ],
     stats: [
+      ...(openDocket
+        ? [
+            {
+              label: 'Comments so far',
+              value: openDocket.comments.toLocaleString('en-US'),
+              numericValue: openDocket.comments,
+              scopeNote: `Open until ${formatUtcShortDate(openDocket.closes)}`,
+              plainNote: `Public comments since the period opened on ${formatUtcShortDate(openDocket.opened)}. Many can come from one campaign.`,
+              stafferNote: 'docket_daily_comment_volume by docket, from comment_periods by rin.',
+            },
+          ]
+        : []),
       {
         label: 'White House reviews',
         value: reviewsFmt.displayValue,
@@ -277,6 +293,7 @@ export function transformFederalRuleDossier(
       { tableName: 'oira_meetings', plainRole: 'Outside groups that met White House reviewers', filterHint: `rin = '${rin}'` },
       { tableName: 'unified_agenda', plainRole: 'Agencies’ descriptions of planned rules', filterHint: `rin = '${rin}'` },
       { tableName: 'gao_reports', plainRole: 'GAO reports to Congress on major rules' },
+      ...(openDocket ? OPEN_COMMENT_SOURCES : []),
     ],
   };
 }
@@ -299,7 +316,7 @@ export async function buildFederalRuleDossier(
   key: string,
   rollupMode: RollupMode
 ): Promise<LiveArchetypeDossier | null> {
-  const [reviewsSlice, meetingsSlice, agenda, gaoReports] = await Promise.all([
+  const [reviewsSlice, meetingsSlice, agenda, gaoReports, openDockets] = await Promise.all([
     readWholeDossierTable('oira_reviews', [
       'rin',
       'agency_name',
@@ -321,6 +338,7 @@ export async function buildFederalRuleDossier(
     ]),
     readRuleAgenda(key.trim().toUpperCase()),
     readCompleteDossierTable('gao_reports', MAJOR_RULE_REPORT_COLUMNS),
+    loadPublishedOpenDockets().catch(warnEmpty('federalRuleDossier', 'comment_periods')),
   ]);
   requireReadableSource(reviewsSlice, 'White House rule reviews');
 
@@ -332,6 +350,7 @@ export async function buildFederalRuleDossier(
     meetingsSlice.rows,
     reviewsSlice.coverage,
     meetingsSlice.coverage,
-    { agenda, gaoReports }
+    { agenda, gaoReports },
+    openDocketOfRule(openDockets, key.trim())
   );
 }

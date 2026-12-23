@@ -84,7 +84,7 @@ export async function loadPublishedBills(
     readTitledBillRows(manifest),
   ]);
   const bills = indexCongressBills(subjects.rows, titled.rows);
-  return { bills, totalBills: Math.max(titled.totalRows, bills.bills.length) };
+  return { bills, totalBills: titled.sampled ? titled.totalRows : bills.bills.length };
 }
 
 export function buildCongressBillsDataset(bills: PublishedBills, totalBills: number): ExplorerDataset {

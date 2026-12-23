@@ -27,7 +27,7 @@ function destinationsOf(index: ConnectionIndex, ids: Iterable<string>): NodeDest
   return { destinations: Object.fromEntries(Array.from(new Set(ids), (id) => [id, index.destinationOf(id)])) };
 }
 
-export async function findNodes(query: string, limit: number): Promise<GraphNodeSummary[]> {
+export async function suggestNodes(query: string, limit: number): Promise<GraphNodeSummary[]> {
   return (await loadConnections()).graph.searchNodes(query.trim(), limit);
 }
 

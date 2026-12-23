@@ -141,7 +141,6 @@ export function classifyLayer(relPath: string): LayerInfo {
   if (relPath.startsWith('src/hooks/')) return { rank: 4, label: 'L4 hooks' };
   if (relPath.startsWith('src/test/')) return { rank: 7, label: 'L7 test-helper' };
   if (
-    relPath === 'src/server/httpHelpers.ts' ||
     relPath === 'src/server/logger.ts' ||
     relPath === 'src/server/manifestService.ts' ||
     relPath.startsWith('src/server/core/')
@@ -152,7 +151,6 @@ export function classifyLayer(relPath: string): LayerInfo {
   if (relPath.startsWith('src/components/')) return { rank: 5, label: 'L5 ui-components' };
   if (relPath === 'src/index.css') return { rank: 5, label: 'L5 ui-styles' };
   if (
-    relPath === 'server.ts' ||
     relPath === 'src/App.tsx' ||
     relPath === 'src/main.tsx' ||
     relPath === 'index.html'

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { SITE_NAME } from '../data/siteName';
 import type { EntityArchetypeId } from '../types/navigation';
 import type { EntityRelationshipsPageResponse } from '../types/graph';
 import type { LiveArchetypeDossier } from '../types/entities';
@@ -211,7 +212,7 @@ export function useArchetypeDossier(
             ? 'Record not found'
             : formatDisplayRecordTitle(res.title);
           if (onTitleResolved) onTitleResolved(resolvedTitle);
-          else document.title = resolvedTitle + ' · CivicLedger';
+          else document.title = `${resolvedTitle} · ${SITE_NAME}`;
         }
       })
       .catch((err) => {
@@ -222,7 +223,7 @@ export function useArchetypeDossier(
             setErrorRetryable(false);
             setError(null);
             if (onTitleResolved) onTitleResolved('Record not found');
-            else document.title = 'Record not found · CivicLedger';
+            else document.title = `Record not found · ${SITE_NAME}`;
             return;
           }
           setError(info.userMessage);

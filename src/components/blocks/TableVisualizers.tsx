@@ -31,7 +31,7 @@ export function TableVisualizer({
 }: TableVisualizerProps) {
   switch (visual.kind) {
     case 'ranked-bar':
-      return <RankedBarVisual title={title} legend={visual.legend} items={visual.items} />;
+      return <RankedBarVisual title={title} legend={visual.legend} items={visual.items} fullBar={visual.fullBar} />;
     case 'stacked-split':
       return (
         <StackedSplitVisual

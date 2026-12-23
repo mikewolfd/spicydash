@@ -1,4 +1,4 @@
-# CivicLedger Information Architecture Standard (`CL-IA-1`)
+# SpicyGov Information Architecture Standard (`CL-IA-1`)
 
 **Status:** Adopted. The owner's **Core Concept (Section 0)** and all IA decisions **#1–#7 and A–E** were recorded on **2026-12-21** and are built: navigation, generated topics, the 26 merged dashboards, record classes, linking and HTTP 404 handling. Checks that are described here but not built say so.  
 **Scope:** Core product concept (**Section 0: `0.1`–`0.5`**, the test every other rule serves), navigation, site map, merged dashboard taxonomy (**30 → 26**), dynamic CRS policy-area Topics (**32 official CRS policy areas**, which replaced the hand-kept `TOPIC_LENSES`), URL design (greenfield, **no legacy redirects**), cross-linking, dead-link prevention, record-class disambiguation (`23` archetypes including `court`), naming consistency, and automated enforcement (`check:ia`).  
@@ -17,7 +17,7 @@ Every IA rule (`IA-01`…`IA-27`), page template, dashboard, topic page, and sea
 | Rule | Mode | Requirement | Implementing surfaces & checks |
 |---|---|---|---|
 | **0.1** | `SCRIPT` | **Lead with insight, never a table.** Every page opens with what a curious person would want to know — plain sentences plus a chart or a few highlighted figures computed from real data — **before any table**. Tables are the evidence underneath, one click away, **never** the first thing on screen. On both `390×844` and `1280×800`, no page's first screen (`y: 0..viewportHeight`) may be mostly a table (`<table>` area must be `< 35%` of the main content viewport, and a summary + chart or highlighted figures must precede the first `<table>` in DOM/visual order). The paragraph that carries the finding is marked `data-lead-insight`; on a dashboard it is the computed headline, first and largest under the title, and the text below must not repeat it. | `src/components/*View.tsx`, `src/components/blocks/DashboardShell.tsx`, `src/components/TopicLensView.tsx`; enforced by `scripts/check-ia.ts` (**IA-26**). |
-| **0.2** | `SCRIPT` | **Search is the front door.** Every page includes the search box (directly usable without digging into nested menus), and **every search result** states in one plain-English line **why it matched** and **what is notable about it** (from real record data, never boilerplate). The reason stands in the element marked `data-match-reason`. | `src/components/Header.tsx`, `src/components/SearchResultsView.tsx`, `src/server/graph/graphSearch.ts`, `src/server/extendedSearchService.ts`; the search box is enforced by `scripts/check-ia.ts` (**IA-26**). |
+| **0.2** | `SCRIPT` | **Search is the front door.** Every page includes the search box (directly usable without digging into nested menus), and **every search result** states in one plain-English line **why it matched** and **what is notable about it** (from real record data, never boilerplate). The reason stands in the element marked `data-match-reason`. | `src/components/Header.tsx`, `src/components/SearchResultsView.tsx`, `src/server/publish/searchNames.ts`, `src/utils/siteSearch.ts`; the search box is enforced by `scripts/check-ia.ts` (**IA-26**). |
 | **0.3** | `SCRIPT` | **Offer 2 or 3 next questions.** Every content page (Home, Topics, Dashboards, Record profiles, Recent activity) displays **2 or 3 plain-language next questions as clickable links** (for example: *"Who lobbied on this?"*, *"Which bills changed most?"*, *"Which agencies write rules in this area?"*) leading to **real, resolving internal pages** (HTTP 200, `notFound !== true`). | `src/components/ui/NextQuestions.tsx`, topic/dashboard/dossier builders; enforced by `scripts/check-ia.ts` (**IA-26**). |
 | **0.4** | `REVIEW` | **Power for researchers lives one layer down.** Filters, full sortable tables, CSV exports, source table names, and technical identifiers stay complete and intact — tucked behind **`Show the data`** and similar disclosure controls rather than crowding the opening view. | `src/components/blocks/DataTableBlock.tsx`, `src/components/blocks/UnifiedLiveExplorerBlock.tsx`, `src/components/TopicLensView.tsx`, `src/components/archetype/*`. |
 | **0.5** | `REVIEW` | **Insights are computed by rule and cited.** Every insight sentence, trend, rank, and highlighted figure is computed deterministically from real data — **never invented or embellished** — and displays its **source dataset name and data/release date** alongside or directly beneath it. | `src/server/insights/*`, `src/server/crsTopicService.ts`, `src/server/dossiers/archetypes/*`, `src/components/ActionDestination.tsx` (`SourceLink`). |
@@ -43,7 +43,7 @@ This table is history: it records the site as it was before this standard, so it
 
 | Observation | Measured count | How measured |
 |---|---|---|
-| Current dashboards | **30** across **8** `InsightPillar` buckets (`fiscal`: 3, `money`: 6, `ethics`: 5, `legislation`: 5, `rulemaking`: 4, `healthcare`: 2, `courts`: 2, `reference`: 3) | Read `DASHBOARD_DIRECTORY_30` in `src/data/dashboardDirectory.ts`. |
+| Current dashboards | **30** across **8** `InsightPillar` buckets (`fiscal`: 3, `money`: 6, `ethics`: 5, `legislation`: 5, `rulemaking`: 4, `healthcare`: 2, `courts`: 2, `reference`: 3) | Read `DASHBOARD_DIRECTORY` in `src/data/dashboardDirectory.ts`. |
 | Dashboards linked from default home | **6** (`CORE_INSIGHT_IDS`: `budget`, `money-influence`, `rulemaking`, `healthcare`, `revolving-door`, `scorecards`). **24 of 30** require `Show all 30`, pillar filter, or search. | Read `CORE_INSIGHT_IDS` in `src/data/dashboardDirectory.ts` + checked `HomeDashboardsSection.tsx`. |
 | Dashboards linking to another dashboard or topic | **0 of 30** link to another dashboard (`dDash=0`); **0 of 30** link to any topic (`dTop=0`). | Walked full live JSON payload from `GET /api/insights` (30/30 loaded, 0 failed) for `kind: 'dashboard' | 'topic'`. |
 | Current hand-kept topics (`TOPIC_LENSES`) | **4** (`topic-energy`, `topic-healthcare`, `topic-environment`, `topic-budget`). **4 of 4** are unlinked from `Header.tsx`, footer (`App.tsx`), `SearchHomeView.tsx`, and `HomeDashboardsSection.tsx`. They reference **5 unique** core dashboards and **0** of the other 24. | Grep of `topic-`/`onOpenTopic` across header, footer, and home components + `src/data/insightsAndTopics.ts`. |
@@ -155,11 +155,11 @@ The slugs and titles come from `src/data/dashboardCatalog.ts`; the tabs, in the 
 ## (D) Global Navigation, Footer & Breadcrumbs
 
 **IA-06 (`SCRIPT`):** Top header (`src/components/Header.tsx`) MUST contain at most **5 primary internal destinations** plus external catalog utility links, fitting on **1 row at `1280px`** and **2 compact rows (no horizontal overflow, 44px touch targets) at `390px`**:
-- **Desktop (`1280px`):** `CivicLedger` (home link) | `Dashboards` (`#/dashboards`), `Topics` (`#/topics`), `Activity` (`#/activity`), `Search` (`#/search`) | `Connect to AI` (ext), `Data catalog` (ext).
-- **Phone (`390px`):** Row 1: `CivicLedger` + `Catalog` (ext). Row 2: `Dashboards`, `Topics`, `Activity`, `Search` (4 short single-word links, `min-h-11`, `whitespace-nowrap`, `gap-x-2`).
+- **Desktop (`1280px`):** `SpicyGov` (home link) | `Dashboards` (`#/dashboards`), `Topics` (`#/topics`), `Activity` (`#/activity`), `Search` (`#/search`) | `Connect to AI` (ext), `Data catalog` (ext).
+- **Phone (`390px`):** Row 1: `SpicyGov` + `Catalog` (ext). Row 2: `Dashboards`, `Topics`, `Activity`, `Search` (4 short single-word links, `min-h-11`, `whitespace-nowrap`, `gap-x-2`).
 
 **IA-07 (`SCRIPT`):** `aria-current="page"` MUST be set on the exact active top-nav link for **every** page type:
-- `#/` → brand link (`CivicLedger home`) carries `aria-current="page"`.
+- `#/` → brand link (`SpicyGov home`) carries `aria-current="page"`.
 - `#/dashboards`, `#/dashboard/*` → `Dashboards` carries `aria-current="page"`.
 - `#/topics`, `#/topic/*` → `Topics` carries `aria-current="page"`.
 - `#/activity` → `Activity` carries `aria-current="page"`.
@@ -248,10 +248,10 @@ Implemented in `src/App.tsx` + `src/components/Header.tsx`. Verified by `scripts
 - All remaining archetypes validate against their lookup table or return `undefined` (plain text).
 
 **IA-15 (`SCRIPT` — Decided #7):**
-1. **Server (`src/server/routes/entityRoutes.ts`):** `GET /api/entities/:archetype/:key` MUST return **HTTP 404** (not HTTP 200) with JSON `{ notFound: true, ... }` when a record is missing or invalid.
-2. **Client (`src/hooks/useArchetypeDossier.ts` + `src/components/LiveArchetypeView.tsx`):** When the API returns **HTTP 404** (`ApiError` with `status === 404` / `kind === 'not-found'`), the profile page MUST render **`<NotFoundView />` with NO Retry / Try again button** — **never** the generic error view (`<ProfileStatusBlock />`).
+1. **Data (`src/server/dossiers/registry.ts`):** `getArchetypeDossier` MUST return `{ notFound: true, ... }` when a record is missing or invalid, and MUST throw when its main source could not be read.
+2. **Client (`src/hooks/useArchetypeDossier.ts` + `src/components/LiveArchetypeView.tsx`):** When the record has `notFound: true`, or an `ApiError` has `kind === 'not-found'`, the profile page MUST render **`<NotFoundView />` with NO Retry / Try again button** — **never** the generic error view (`<ProfileStatusBlock />`).
 
-**IA-16 (`SCRIPT`):** `npm run check:ia` follows a sample of internal `#/entity/`, `#/dashboard/`, and `#/topic/` links taken from live responses (`scripts/checkIaPart3.ts`) and fails if **any** of them returns HTTP 404 or `notFound: true`. A link that times out has not been checked, and must not be counted as working. Target: **0 dead links**.
+**IA-16 (`SCRIPT`):** `npm run check:ia` follows a sample of internal `#/entity/`, `#/dashboard/`, and `#/topic/` links taken from live responses (`scripts/checkIaPart3.ts`) and fails if **any** of them is not found. A link that times out has not been checked, and must not be counted as working. Target: **0 dead links**.
 
 ---
 
@@ -262,7 +262,7 @@ Implemented in `src/App.tsx` + `src/components/Header.tsx`. Verified by `scripts
 - Topics: **generated dynamically from `congress_bills.policy_area` + `refspec.atlas-concepts` (`urn:ref:atlas-resource-scheme:crs-policy-areas`)** — The hand-kept `TOPIC_LENSES` list is gone (Decided #4), and `npm run check:ia` fails if the name returns.
 - Record types/classes (singular, plural, URL slug — all **23** including `court`): `src/data/recordTypeLabels.ts` + `src/data/archetypeRegistry.ts`.
 
-**IA-18 (`SCRIPT`, sampled pages):** For every dashboard and generated topic page, `document.title` MUST equal `<canonical title> · CivicLedger`, the rendered `<h1>` MUST equal `<canonical title>`, and the final breadcrumb item MUST equal `<canonical title>`. Section K lists the pages that `scripts/check-ia.ts` samples.
+**IA-18 (`SCRIPT`, sampled pages):** For every dashboard and generated topic page, `document.title` MUST equal `<canonical title> · SpicyGov`, the rendered `<h1>` MUST equal `<canonical title>`, and the final breadcrumb item MUST equal `<canonical title>`. Section K lists the pages that `scripts/check-ia.ts` samples.
 
 **IA-19 (`REVIEW`):** Do not use internal task IDs (`P3-07`, `S11`, `T14`), internal model names (`archetype`, `engine`, `lens`), or mismatched acronyms (`fara` on a non-FARA page, `recusal` without recusal rulings) in any reader-facing label, title, breadcrumb, or URL.
 
@@ -280,7 +280,7 @@ Implemented in `src/App.tsx` + `src/components/Header.tsx`. Verified by `scripts
 
 Measured across **all 916,396 rows** of `spicyentities.organization_crosswalk` (`data.orgMetaById`). Every rule uses **structured catalog fields**, **never** regex matches on `canonicalName` (**64** non-court orgs contain court terms like `TEP FLINT BANKRUPTCY COURT LLC`).
 
-**IA-21 (`SCRIPT`):** Record class routing (`src/server/dossiers/registry.ts` + `src/server/graph/graphSearch.ts` + `src/server/explorers/`) MUST classify every `org:*` entity strictly in the precedence order below (**Decisions #1 and #5 applied**).
+**IA-21 (`SCRIPT`):** Record class routing (`src/server/dossiers/registry.ts` + `src/server/publish/searchNames.ts` + `src/server/explorers/`) MUST classify every `org:*` entity strictly in the precedence order below (**Decisions #1 and #5 applied**).
 
 | Precedence | Rule (structured data fields) | Target record class | Records in `orgMetaById` moved from `corporate-family` | In graph (`edgeCount > 0`) | Example |
 |---:|---|---|---:|---:|---|
@@ -428,7 +428,7 @@ A reviewer checks these rules by hand, unless the top of the script lists them:
 | **4** | **Retire hand-kept `TOPIC_LENSES`** | **Decided** | Fold `Health care` → `Health`, `Energy and clean grid` → `Energy`, `Environment and clean water` → `Environmental Protection`, and `Federal budget and spending` → `Economics and Public Finance`; **remove `TOPIC_LENSES`**. |
 | **5** | **Federal sub-offices (`488` orgs)** | **Decided** | Promote to `federal-agency` **only** when linked to a known agency in `data.agencies`; otherwise label **`"Federal office"`** (never `"Company"`). |
 | **6** | **Merge overlapping dashboards now; no legacy redirects** | **Decided** | Greenfield site: merge **30 → 26** dashboards (with Decision **B**) keeping **100%** of data rows (Section C) and skip permanent redirect work for old `insight-*` / `topic-*` / `corporate-family/<court>` URLs. |
-| **7** | **Missing record HTTP status & UI** | **Decided** | Return **HTTP 404** from `GET /api/entities/:archetype/:key` and render **`<NotFoundView />` with no Retry button** on the client (never the error view). |
+| **7** | **Missing record HTTP status & UI** | **Decided** | Return `notFound: true` and render **`<NotFoundView />` with no Retry button** on the client (never the error view). |
 | **A** | **Topics index scope (`32` vs `34`)** | **Decided** | `#/topics` lists **only the 32 official CRS policy areas**. `Commemorations` (`4,172` bills) and `Private Legislation` (`831` bills) remain searchable with **no topic page**. |
 | **B** | **Split SEC corporate reports from bankruptcy filings** | **Decided** | Split SEC corporate reports (`sec_filings`, `sec_reported_facts`) out of `bankruptcy-and-sec-reports` into `sec-corporate-reports` alongside `bankruptcy-filings` under **Companies & ownership** (**26 dashboards total**; Group 3 = `3`, max group size still `6`). |
 | **C** | **Low-record topic page layout** | **Decided** | **No special low-record layout.** Hide any section with no rows and show a one-line plain-language note saying what is missing in the current release. |
