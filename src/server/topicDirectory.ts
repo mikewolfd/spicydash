@@ -1,0 +1,169 @@
+import type { AtlasConceptHit } from '../types/graph.ts';
+import { toPolicyAreaSlug } from '../utils/topicSlug.ts';
+import { TOPIC_SUBJECTS } from './topicSubjects.ts';
+
+const SCHEME = 'urn:ref:atlas-resource-scheme:';
+const AREA_SCHEME = `${SCHEME}crs-policy-areas`;
+const BILL_SUBJECT_SCHEME = `${SCHEME}crs-legislative-subject-terms`;
+const REGISTER_SCHEMES = new Set([`${SCHEME}federal-register-api-topics`, `${SCHEME}federal-register-thesaurus-2025`]);
+const GAO_SCHEME = `${SCHEME}gao-topics`;
+const LOBBYING_SCHEME = `${SCHEME}lda-general-issue-codes`;
+
+/**
+ * Different lists' names for one subject. The first name titles the page, and every name
+ * collects its records. Only true equivalents belong here: "Coal" is not "Energy".
+ */
+const SAME_SUBJECT: readonly (readonly string[])[] = [
+  ['Small business', 'Small businesses'],
+  ['Visas and passports', 'Passports and visas'],
+  ['Refugees, asylum, displaced persons', 'Refugees'],
+  ['Low- and moderate-income housing', 'Low and moderate income housing'],
+  ['Social security', 'Social security and elderly assistance', 'Old-age, Survivors and Disability Insurance'],
+  ['Food stamps (SNAP)', 'Food stamps', 'Supplemental Nutrition Assistance Program'],
+  ['Nuclear power', 'Nuclear energy', 'Nuclear power plants and reactors'],
+  ['Worker safety and health', 'Occupational safety and health'],
+  ['Employee benefits and pensions', 'Employee benefit plans', 'Pensions'],
+  ['Labor-management relations', 'Labor management relations'],
+  ['Climate change and greenhouse gases', 'Greenhouse gases', 'Climate change'],
+  ['Air quality', 'Air pollution control'],
+  ['Water quality', 'Water pollution control'],
+  ['Hazardous wastes and toxic substances', 'Hazardous waste', 'Hazardous substances'],
+  ['Solid waste and recycling', 'Recycling', 'Waste treatment and disposal'],
+  ['Oil and gas', 'Petroleum', 'Natural gas', 'Oil and gas exploration'],
+  ['Alternative and renewable resources', 'Renewable energy'],
+  ['Energy efficiency and conservation', 'Energy conservation'],
+  ['Income tax', 'Income taxes'],
+  ['Sales and excise taxes', 'Excise taxes'],
+  ['Banking and financial institutions regulation', 'Banks, banking'],
+  ['Consumer credit', 'Credit', 'Truth-in-lending'],
+  ['Competition and antitrust', 'Antitrust'],
+  ['Homelessness and emergency shelter', 'Homeless'],
+  ['Housing discrimination', 'Fair housing'],
+  ['Employment discrimination and employee rights', 'Equal employment opportunity'],
+  ['Student aid and college costs', 'Student aid', 'Scholarships and fellowships'],
+  ['Higher education', 'Colleges and universities'],
+  ['Special education', 'Education of individuals with disabilities'],
+  ['Vocational and technical education', 'Vocational education'],
+  ['Child care and development', 'Day care', 'Child care programs'],
+  ['Food supply, safety, and labeling', 'Food labeling', 'Food safety'],
+  ['Agricultural insurance', 'Crop insurance'],
+  ['Mental health', 'Mental health programs'],
+  ['Telephone and wireless communication', 'Telephone'],
+  ['Broadcasting, cable, digital technologies', 'Television', 'Cable television', 'Radio'],
+  ['Computer security and identity theft', 'Cybersecurity', 'Computer security'],
+  ['Right of privacy', 'Privacy'],
+  ['Elections, voting, political campaign regulation', 'Elections'],
+  ['Public contracts and procurement', 'Government procurement', 'Government contracts'],
+  ['Aviation and airports', 'Airports', 'Aviation safety'],
+  ['Roads and highways', 'Highways and roads'],
+  ['Public transit', 'Mass transportation'],
+  ['Disaster relief and insurance', 'Disaster assistance'],
+  ['Floods and storm protection', 'Flood control', 'Flood plains'],
+  ['Wildlife conservation and habitat protection', 'Wildlife', 'Wildlife conservation'],
+  ['Forests, forestry, trees', 'Forests and forest products', 'National forests'],
+  ['Hunting and fishing', 'Hunting', 'Fishing'],
+  ['Foreign aid and international relief', 'Foreign aid', 'Humanitarian aid'],
+  ['Trade agreements and negotiations', 'Trade agreements'],
+];
+
+export interface TopicTerm {
+  slug: string;
+  name: string;
+  definition?: string;
+  /** Names Congress uses on bills. */
+  billSubjects: string[];
+  /** Names that can appear as subject tags in the Federal Register and on GAO reports. */
+  subjectTags: string[];
+  lobbyingCodes: string[];
+  /** Slugs of terms the published lists call related or narrower. */
+  related: string[];
+}
+
+export interface TopicDirectory {
+  bySlug: ReadonlyMap<string, TopicTerm>;
+  /** The page for a name or an official identifier: an official policy area or one term. */
+  slugFor: (nameOrResource: string) => string | undefined;
+}
+
+function isTopicScheme(scheme: string): boolean {
+  return (
+    scheme === BILL_SUBJECT_SCHEME || scheme === GAO_SCHEME || scheme === LOBBYING_SCHEME || REGISTER_SCHEMES.has(scheme)
+  );
+}
+
+const nameKey = (name: string): string => name.trim().toLowerCase();
+
+/** Prefers the spelling with lower-case words: "Health care" over "Health Care" or "medicare". */
+function pickName(entries: readonly AtlasConceptHit[]): string {
+  const congress = entries.find((e) => e.scheme === BILL_SUBJECT_SCHEME);
+  return (congress ?? entries.find((e) => /^[A-Z]/.test(e.label)) ?? entries[0]).label;
+}
+
+/** One page per subject, whichever of the official lists name it. */
+export function buildTopicDirectory(concepts: Iterable<AtlasConceptHit>): TopicDirectory {
+  const groupOf = new Map<string, readonly string[]>();
+  for (const group of SAME_SUBJECT) for (const name of group) groupOf.set(nameKey(name), group);
+
+  const entriesByTitle = new Map<string, AtlasConceptHit[]>();
+  const areaSlugByKey = new Map<string, string>();
+  const slugByKey = new Map<string, string>();
+  for (const concept of concepts) {
+    if (concept.scheme === AREA_SCHEME) {
+      const slug = toPolicyAreaSlug(concept.label);
+      areaSlugByKey.set(nameKey(concept.label), slug);
+      areaSlugByKey.set(concept.resource, slug);
+      continue;
+    }
+    if (!isTopicScheme(concept.scheme)) continue;
+    const title = nameKey(groupOf.get(nameKey(concept.label))?.[0] ?? concept.label);
+    entriesByTitle.set(title, [...(entriesByTitle.get(title) ?? []), concept]);
+  }
+
+  const bySlug = new Map<string, TopicTerm>();
+  const relatedResources = new Map<string, string[]>();
+  for (const [title, entries] of entriesByTitle) {
+    const group = groupOf.get(title);
+    const name = group?.[0] ?? pickName(entries);
+    const slug = areaSlugByKey.get(title) ?? toPolicyAreaSlug(name);
+    for (const e of entries) {
+      slugByKey.set(nameKey(e.label), slug);
+      slugByKey.set(e.resource, slug);
+    }
+    for (const alias of group ?? []) slugByKey.set(nameKey(alias), slug);
+    // Energy, Health and a few others are policy areas, which have a page with more on it.
+    if (areaSlugByKey.has(title)) continue;
+    const labels = (match: (scheme: string) => boolean): string[] => [
+      ...new Set(entries.filter((e) => match(e.scheme)).map((e) => e.label)),
+    ];
+    const tags = new Map([...labels(() => true), ...(group ?? [])].map((label) => [nameKey(label), label]));
+    bySlug.set(slug, {
+      slug,
+      name,
+      definition: entries.find((e) => e.definition)?.definition,
+      billSubjects: labels((s) => s === BILL_SUBJECT_SCHEME),
+      subjectTags: [...tags.values()],
+      lobbyingCodes: entries.filter((e) => e.scheme === LOBBYING_SCHEME).flatMap((e) => e.codes),
+      related: [],
+    });
+    relatedResources.set(slug, entries.flatMap((e) => e.related.map((r) => r.targetResource)));
+  }
+
+  const slugFor = (key: string): string | undefined => {
+    const name = nameKey(key);
+    return areaSlugByKey.get(key) ?? areaSlugByKey.get(name) ?? slugByKey.get(key) ?? slugByKey.get(name);
+  };
+  for (const [slug, resources] of relatedResources) {
+    const term = bySlug.get(slug);
+    if (!term) continue;
+    term.related = [...new Set(resources.flatMap((r) => slugFor(r) ?? []))].filter((s) => s !== slug);
+  }
+  return { bySlug, slugFor };
+}
+
+/** Policy areas whose hand-kept list of tags names this term. */
+export function areasTaggedWith(term: TopicTerm): string[] {
+  const tags = new Set(term.subjectTags.map(nameKey));
+  return Object.entries(TOPIC_SUBJECTS)
+    .filter(([, { register, gao }]) => [...register, ...gao].some((s) => tags.has(nameKey(s))))
+    .map(([slug]) => slug);
+}
