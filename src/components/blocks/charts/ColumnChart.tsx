@@ -129,10 +129,10 @@ export function ColumnChart({ columns, ariaLabel, compact = false, readoutTestId
               key={col.id}
               type="button"
               aria-pressed={isActive}
-              aria-label={col.reading}
               onClick={() => setSelectedId(col.id)}
               className="group flex h-full min-w-0 cursor-pointer flex-col items-center rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-link"
             >
+              <span className="sr-only">{col.reading}</span>
               {content}
             </button>
           );
